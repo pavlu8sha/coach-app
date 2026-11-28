@@ -150,3 +150,54 @@ describe('«Должники»: следующий месяц с 22-го', () =>
     vi.setSystemTime(new Date(2026, 10, 15, 12, 0, 0));
   });
 });
+
+describe('«Должники»: месяц по умолчанию и порог (docs/DEBTORS_DEFAULT_MONTH_ACCEPTANCE.md)', () => {
+  const at = (d: number) => vi.setSystemTime(new Date(2026, 10, d, 12, 0, 0));
+  const threshold = (v: string | null) => {
+    seed();
+    fake.db.club_settings = v ? [{ club_id: 'c1', key: 'payments.nextMonthDay', scope: null, value: v }] : [];
+  };
+  const optionValues = async () => within(await screen.findByRole('combobox', { name: 'Месяц' })).getAllByRole('option').map(o => (o as HTMLOptionElement).value);
+
+  it('порог 25, 23-е: ноябрь, декабря нет, один запрос за ноябрь', async () => {
+    threshold('25'); at(23);
+    render(<Debtors />);
+    expect(await optionValues()).not.toContain('2026-12-01');
+    expect(fake.rpcCalls('debtors')).toEqual([{ m: '2026-11-01' }]);
+    at(15);
+  });
+
+  it('порог 25, 25-е: декабрь, один запрос за декабрь', async () => {
+    threshold('25'); at(25);
+    render(<Debtors />);
+    expect(await optionValues()).toContain('2026-12-01');
+    await screen.findByText(/Должны/);
+    expect(fake.rpcCalls('debtors')).toEqual([{ m: '2026-12-01' }]);
+    at(15);
+  });
+
+  it('порог по умолчанию: 21-го ноябрь, 22-го декабрь', async () => {
+    threshold(null); at(21);
+    const a = render(<Debtors />);
+    await screen.findByText(/Должны/);
+    expect(fake.rpcCalls('debtors')).toEqual([{ m: '2026-11-01' }]);
+    a.unmount();
+    threshold(null); at(22);
+    render(<Debtors />);
+    await screen.findByText(/Должны/);
+    expect(fake.rpcCalls('debtors')).toEqual([{ m: '2026-11-01' }, { m: '2026-12-01' }]); // второй рендер: только декабрь
+    at(15);
+  });
+
+  it('пока настройки грузятся, запросов debtors нет', async () => {
+    threshold('25'); at(23);
+    const h = fake.hold('club_settings');
+    render(<Debtors />);
+    await new Promise(r => setTimeout(r, 30));
+    expect(fake.rpcCalls('debtors')).toEqual([]);
+    h.release();
+    await screen.findByText(/Должны/);
+    expect(fake.rpcCalls('debtors')).toEqual([{ m: '2026-11-01' }]);
+    at(15);
+  });
+});
