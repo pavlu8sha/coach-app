@@ -273,7 +273,6 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
   const isDirty = baseSig.current !== null && sig !== baseSig.current;
   useEffect(() => { onDirty?.(isDirty); }, [isDirty]); // eslint-disable-line react-hooks/exhaustive-deps
   const markClean = () => { baseSig.current = sigNow.current; markCleanGuard(); };
-  const [editLineup, setEditLineup] = useState(false); // кнопки «Убрать из матча» показываем только в режиме правки состава
 
   useEffect(() => {
     setPlayers(null);
@@ -528,12 +527,6 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
       <p className="muted" style={{ fontSize: 13, marginBottom: 8 }}>
         Баллы начисляются автоматически, когда внесён счёт, только тем, кто играл: оценка тренера от 1 до 5, лучшему игроку матча ещё +1, всего не больше 6 за матч. Голы и результат команды на баллы игрока не влияют. За технический результат баллов нет.
       </p>
-      {/* «Править состав» только открывает «Убрать из матча» у добавленных вручную; приглашённых он не трогает, поэтому без таких игроков кнопки нет, а состав приглашённых меняется в «Состав и ответы» */}
-      {savedId && lineupPlayers.some(p => !invitedIds.includes(p.id)) && (
-        <button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 36, marginBottom: 8 }} aria-pressed={editLineup} onClick={() => setEditLineup(v => !v)}>
-          {editLineup ? 'Готово' : 'Править состав'}
-        </button>
-      )}
       {savedId && rsvpLocked && invitedIds.length > 0 && <p className="muted" style={{ fontSize: 13, marginBottom: 8 }}>Приглашённых добавляют и убирают в разделе «Состав и ответы»; здесь отмечается, кто играл.</p>}
       {players.length === 0 ? (
         <EmptyState icon="users" title="В составе пока никого" text="Найдите игрока ниже, чтобы добавить его в состав." />
@@ -562,7 +555,7 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
                 </button>
               </>
             )}
-            {savedId && editLineup && !invitedIds.includes(p.id) && ( // приглашённых RSVP-матча «Убрать из матча» не стирает: приглашение остаётся, для «не играл» снимается галочка
+            {savedId && !invitedIds.includes(p.id) && ( // приглашённых RSVP-матча «Убрать из матча» не стирает: приглашение остаётся, для «не играл» снимается галочка
               <button type="button" className="ks-btn secondary" style={{ marginTop: 8, minHeight: 40 }} disabled={busy} aria-label={`Убрать из матча: ${p.full_name}`} onClick={() => void removeFromMatch(p)}>
                 Убрать из матча
               </button>
