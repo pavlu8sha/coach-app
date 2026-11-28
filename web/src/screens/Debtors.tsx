@@ -33,9 +33,14 @@ const monthsList = (withNext = false) => {
 };
 
 // Для администратора: должники по абонементу за месяц, скидки и включение показа долга родителям (docs/DEBT_RULES.md).
+// Месяц по умолчанию зависит от порога payments.nextMonthDay: пока настройки не загружены, экран не открываем (иначе при пороге не 22 мелькал бы декабрь).
 export default function Debtors() {
   const settings = useClubSettings();
-  const withNext = nextMonthDueFor(settings.values);
+  if (!settings.loaded) return <Loading title="Должники" bar />;
+  return <DebtorsView withNext={nextMonthDueFor(settings.values)} />;
+}
+
+function DebtorsView({ withNext }: { withNext: boolean }) {
   const months = useMemo(() => monthsList(withNext), [withNext]);
   const [month, setMonth] = useNavState('db.month', months[0] ?? DEBT_START);
   const [rows, setRows] = useState<Row[] | null>(null);
