@@ -81,8 +81,9 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
   const debt = fees.reduce((s, f) => s + Math.max(0, f.due - f.paid), 0);
   // взнос только с игравших (0233): пока игравшие отмечены, «оплатили из N» считается от них; оплатившие неигравшие показаны отдельно
   const played = mode === 'match' && playedIds && playedIds.length > 0 ? new Set(playedIds) : null;
-  const playedFees = played ? fees.filter(f => played.has(f.player_id)) : [];
-  const paidPlayed = playedFees.filter(f => f.due > 0 && f.due - f.paid <= 0).length;
+  // N считается по составу игравших, а не по существующим строкам взноса: игравший без строки взноса остаётся неоплатившим (P2 ревью #884)
+  const playedTotal = played ? played.size : 0;
+  const paidPlayed = played ? fees.filter(f => played.has(f.player_id) && f.due > 0 && f.due - f.paid <= 0).length : 0;
   const notPlayedPaid = played ? fees.filter(f => !played.has(f.player_id) && f.paid > 0) : [];
   const toggle = (id: string) => setSel(s => { const c = new Set(s); if (c.has(id)) c.delete(id); else c.add(id); return c; });
   const locked = rsvp && mode === 'match' && matchFee !== undefined; // сумму задаёт раздел «Состав и ответы»
@@ -157,9 +158,9 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
     <section>
       <h2 className="ks-sub">Взносы</h2>
       <p className="muted" style={{ marginBottom: 8 }}>Не оплачено всего: {money(debt)}</p>
-      {played && (
+      {played && fees.length > 0 && (
         <p className="muted" style={{ marginBottom: 8 }}>
-          Оплатили {paidPlayed} из {playedFees.length} игравших{notPlayedPaid.length > 0 ? `. Оплатили, но не играли: ${notPlayedPaid.length}` : ''}
+          Оплатили {paidPlayed} из {playedTotal} игравших{notPlayedPaid.length > 0 ? `. Оплатили, но не играли: ${notPlayedPaid.length}` : ''}
         </p>
       )}
       {locked ? (

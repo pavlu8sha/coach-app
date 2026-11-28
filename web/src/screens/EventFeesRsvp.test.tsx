@@ -156,4 +156,17 @@ describe('взносы матча с подтверждением: сумма в
     await screen.findByText('Иванов Пётр');
     expect(screen.getByRole('button', { name: /Добавить игроков состава во взнос.*\(2\)/ })).toBeInTheDocument();
   });
+  it('игравший без строки взноса входит в N как неоплативший (P2 ревью #884)', async () => {
+    seed(25, [{ player_id: 'p1', full_name: 'Иванов Пётр', group_name: 'U7', due: 25, paid: 25 }]);
+    render(<EventFees eventId="m1" mode="match" rsvp reloadKey={0} onChanged={() => {}} addable={[]} playedIds={['p1', 'p2']} />);
+    await screen.findByText('Иванов Пётр');
+    expect(screen.getByText(/Оплатили 1 из 2 игравших/)).toBeInTheDocument();
+  });
+
+  it('нет ни одной строки взноса: счётчик «игравших» не показывается (нет «0 из N» до назначения взноса)', async () => {
+    seed(25, []);
+    render(<EventFees eventId="m1" mode="match" rsvp reloadKey={0} onChanged={() => {}} addable={[]} playedIds={['p1', 'p2']} />);
+    await waitFor(() => expect(screen.getByText(/Не оплачено всего/)).toBeInTheDocument());
+    expect(screen.queryByText(/игравших/)).toBeNull();
+  });
 });
