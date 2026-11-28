@@ -299,8 +299,6 @@ describe('«Матчи» администратора', () => {
     render(<CoachMatches groups={allGroups} admin />);
     fireEvent.click(await screen.findByText('Олимп'));
     await screen.findByText('Гость Игорь');
-    expect(screen.queryByRole('button', { name: /Убрать из матча/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Править состав' }));
     fireEvent.click(screen.getByRole('button', { name: 'Убрать из матча: Гость Игорь' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Убрать' }));
     await waitFor(() => expect(screen.queryByText('Гость Игорь')).not.toBeInTheDocument());
@@ -363,7 +361,6 @@ describe('«Матчи» администратора', () => {
     render(<CoachMatches groups={allGroups} admin />);
     fireEvent.click(await screen.findByText('Олимп'));
     await screen.findByText('Гость Игорь');
-    fireEvent.click(screen.getByRole('button', { name: 'Править состав' }));
     fireEvent.click(screen.getByRole('button', { name: 'Убрать из матча: Гость Игорь' }));
     const dlg = await screen.findByRole('dialog');
     expect(within(dlg).getByText(/назначен лучшим игроком/)).toBeInTheDocument();
@@ -380,14 +377,12 @@ describe('«Матчи» администратора', () => {
     expect(fake.rpcCalls('save_match')[0].roster).toEqual(expect.arrayContaining([expect.objectContaining({ player_id: 'p1', best: true })]));
   });
 
-  it('тренер видит «Править состав» и убирает игрока через remove_match_player', async () => {
+  it('тренер видит «Убрать из матча» сразу, без переключателя, и убирает игрока через remove_match_player', async () => {
     seed();
     removeRpc();
     render(<CoachMatches groups={groups} />);
     fireEvent.click(await screen.findByText('Олимп'));
     await screen.findByText('Иванов Пётр');
-    expect(screen.queryByRole('button', { name: /Убрать из матча/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Править состав' }));
     fireEvent.click(screen.getByRole('button', { name: 'Убрать из матча: Иванов Пётр' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Убрать' }));
     await waitFor(() => expect(screen.queryByText('Иванов Пётр')).not.toBeInTheDocument());
@@ -402,7 +397,6 @@ describe('«Матчи» администратора', () => {
     render(<CoachMatches groups={groups} />);
     fireEvent.click(await screen.findByText('Олимп'));
     await screen.findByText('Иванов Пётр');
-    fireEvent.click(screen.getByRole('button', { name: 'Править состав' }));
     fireEvent.click(screen.getByRole('button', { name: 'Убрать из матча: Иванов Пётр' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Убрать' }));
     expect(await screen.findByText('Нет прав на это действие для выбранной группы.')).toBeInTheDocument();
@@ -547,7 +541,6 @@ describe('«Новое событие»', () => {
     // после сохранения состав остаётся только группы
     await screen.findByText(/Матч сохранён/);
     expect(screen.queryByText('Алиев Анар')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Править состав' }));
     expect(screen.queryByText('Алиев Анар')).not.toBeInTheDocument();
   });
 
@@ -1293,7 +1286,7 @@ describe('Состав матча с подтверждением в форме 
     expect(screen.getByText('Гость Игорь')).toBeInTheDocument();
   });
 
-  it('если в составе только приглашённые, кнопки «Править состав» нет: она ничего бы не делала, вместо неё пояснение', async () => {
+  it('если в составе только приглашённые, кнопок «Убрать из матча» нет, вместо них пояснение; «Править состав» больше нет', async () => {
     fake.db.match_invitations = [{ match_id: 'r1', player_id: 'p1', status: 'invited' }, { match_id: 'r1', player_id: 'p2', status: 'invited' }];
     fake.db.matches = [{ id: 'r1', club_id: 'c1', team: 'U9', played_on: '2099-01-01', opponent: 'Икс', goals_for: null, goals_against: null, lifecycle_status: 'published', starts_at: future }];
     fake.db.players = [
@@ -1308,6 +1301,7 @@ describe('Состав матча с подтверждением в форме 
     fireEvent.click(await screen.findByRole('tab', { name: 'Результат' }));
     await screen.findByText('Иванов Пётр');
     expect(screen.queryByRole('button', { name: 'Править состав' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Убрать из матча/ })).toBeNull();
     expect(screen.getByText(/Приглашённых добавляют и убирают в разделе «Состав и ответы»/)).toBeInTheDocument();
   });
 
@@ -1327,7 +1321,6 @@ describe('Состав матча с подтверждением в форме 
     render(<CoachMatches groups={groups} />);
     fireEvent.click(await screen.findByText(/Икс/));
     fireEvent.click(await screen.findByRole('tab', { name: 'Результат' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Править состав' }));
     expect(await screen.findByRole('button', { name: 'Убрать из матча: Гость Игорь' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Убрать из матча: Иванов Пётр' })).toBeNull();
   });
