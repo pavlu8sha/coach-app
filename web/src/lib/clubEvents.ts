@@ -20,8 +20,12 @@ export interface Participant {
 // Статусы мероприятия по макету v3 (UI9, UI18): цвет всегда сопровождается текстом
 export const STATUS_LABEL: Record<EventStatus, string> = { draft: 'Черновик', active: 'Активное', finished: 'Завершённое', cancelled: 'Отменённое' };
 export const STATUS_TONE: Record<EventStatus, Tone> = { draft: 'primary', active: 'success', finished: 'neutral', cancelled: 'danger' };
-export const RECORD_LABEL: Record<Participant['status'], string> = { active: 'Активна', cancelled: 'Отменена' };
-export const RECORD_TONE: Record<Participant['status'], Tone> = { active: 'success', cancelled: 'danger' };
+/** Подпись записи по аналогии с экипировкой и сборами: «Оплачен» или «внесено из цены»; отменённая запись — «Отмена». */
+export function recordPill(p: Pick<Participant, 'status' | 'pay_state' | 'counted' | 'price'>): { label: string; tone: Tone } {
+  if (p.status === 'cancelled') return { label: 'Отмена', tone: 'neutral' };
+  if (p.pay_state === 'debt') return { label: `${gel(p.counted)} из ${gel(p.price)}`, tone: 'danger' };
+  return { label: 'Оплачен', tone: 'success' };
+}
 
 export const num = (v: number | string | null | undefined) => Number(v ?? 0);
 export const gel = (v: number | string) => { const n = num(v); return `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`; };
