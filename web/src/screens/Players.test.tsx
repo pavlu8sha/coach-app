@@ -34,6 +34,15 @@ describe('«Игроки»', () => {
     expect(screen.queryByText('Старый Игрок')).not.toBeInTheDocument();
   });
 
+  // Запись 28.11.2026: карточка игрока из четырёх строк; название группы в строке повторяло заголовок группы над списком.
+  it('в карточке игрока нет строки с названием группы: оно только в заголовке группы', async () => {
+    seed();
+    render(<Players />);
+    await screen.findByText('Andreev Boris');
+    expect(screen.getAllByText('U7-A')).toHaveLength(1);
+    expect(screen.getByText('KS-0004 · р. 15.02.2020')).toBeInTheDocument();
+  });
+
   it('без фильтра группы показаны все игроки, а не первые 80', async () => {
     seed();
     for (let i = 0; i < 100; i++) fake.db.players.push({ id: `x${i}`, full_name: `Игрок ${i}`, group_id: 'g1', birth_date: null, status: 'active', external_id: `KS-9${i}` });
