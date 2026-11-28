@@ -8,7 +8,10 @@ declare mt matches; uclub uuid; n int := 0; old_fee numeric;
 begin
   if current_user_id() is null then raise exception 'not authenticated' using errcode = '42501'; end if;
   if not is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
-  if p_fee is null or p_fee <= 0 then raise exception 'bad fee' using errcode = '22023'; end if;
+  -- сумма: не NULL, не NaN, от 0,01 до 99 999 999,99 (numeric(10,2)); округляется до копеек до всех сравнений (ревью тестировщика, D1)
+  if p_fee is null or p_fee = 'NaN'::numeric or p_fee < 0.01 or p_fee >= 100000000 then raise exception 'bad fee' using errcode = '22023'; end if;
+  p_fee := round(p_fee, 2);
+  if p_fee < 0.01 then raise exception 'bad fee' using errcode = '22023'; end if;
   select * into mt from matches where id = m for update;
   if mt.id is null then raise exception 'match not found' using errcode = 'P0002'; end if;
   uclub := club_event_current_club();
@@ -16,6 +19,8 @@ begin
   if mt.lifecycle_status is distinct from 'published' then raise exception 'match is not published' using errcode = '55000'; end if;
   if clock_timestamp() < mt.starts_at then raise exception 'match not started' using errcode = '55000'; end if;
   if not rsvp_fee_allowed(mt.kind, mt.tournament_id) then raise exception 'fee not allowed' using errcode = '22023'; end if;
+  -- строки взносов блокируются в порядке player_id, как в match_pay (0232): параллельная оплата либо уже зафиксирована и видна проверке «нет оплат», либо ждёт (ревью тестировщика, D2)
+  perform 1 from match_fees where match_id = m order by player_id for update;
   old_fee := mt.fee;
   if old_fee is distinct from p_fee then
     update matches set fee = p_fee where id = m;

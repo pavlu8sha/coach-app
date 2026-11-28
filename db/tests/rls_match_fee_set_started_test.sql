@@ -1,7 +1,7 @@
 -- pgTAP: взнос за матч с подтверждением после начала матча (0234). Условия: docs/MATCH_FEE_AFTER_START_ACCEPTANCE.md. Фикстуры вымышленные.
 begin;
 create extension if not exists pgtap;
-select plan(39);
+select plan(48);
 
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 \i db/migrations/0234_match_fee_set_started.sql
@@ -84,6 +84,11 @@ select throws_ok($$select match_fee_set_started('00000000-0000-0000-0000-0000000
 select throws_ok($$select match_fee_set_started('00000000-0000-0000-0000-00000000f001', null)$$, '22023', 'bad fee', 'сумма NULL: отказ');
 select throws_ok($$select match_fee_set_started('00000000-0000-0000-0000-00000000f001', 0)$$, '22023', 'bad fee', 'сумма 0: отказ');
 select throws_ok($$select match_fee_set_started('00000000-0000-0000-0000-00000000f001', -5)$$, '22023', 'bad fee', 'отрицательная сумма: отказ');
+select throws_ok($$select match_fee_set_started('00000000-0000-0000-0000-00000000f001', 'NaN'::numeric)$$, '22023', 'bad fee', 'сумма NaN: отказ');
+select throws_ok($$select match_fee_set_started('00000000-0000-0000-0000-00000000f001', 0.001)$$, '22023', 'bad fee', 'сумма 0.001 (меньше копейки): отказ');
+select throws_ok($$select match_fee_set_started('00000000-0000-0000-0000-00000000f001', 0.004)$$, '22023', 'bad fee', 'сумма 0.004 округляется до 0: отказ');
+select throws_ok($$select match_fee_set_started('00000000-0000-0000-0000-00000000f001', 1000000000000)$$, '22023', 'bad fee', 'сумма 1e12: отказ');
+select throws_ok($$select match_fee_set_started('00000000-0000-0000-0000-00000000f001', 'Infinity'::numeric)$$, '22023', 'bad fee', 'сумма Infinity: отказ');
 reset role;
 select is((select count(*)::int from match_fees where match_id in ('00000000-0000-0000-0000-00000000f003', '00000000-0000-0000-0000-00000000f004', '00000000-0000-0000-0000-00000000f005', '00000000-0000-0000-0000-00000000f006', '00000000-0000-0000-0000-00000000f008')), 0, 'при отказах взносов нет');
 
@@ -95,7 +100,7 @@ select is((select matches.fee from matches where id = '00000000-0000-0000-0000-0
 select is(fee_of('00000000-0000-0000-0000-00000000f001', '00000000-0000-0000-0000-00000000d001'), 25.00::numeric, 'у игравшего взнос 25');
 select is(fee_of('00000000-0000-0000-0000-00000000f001', '00000000-0000-0000-0000-00000000d003'), null, 'у неигравшего взноса нет');
 select is(fee_of('00000000-0000-0000-0000-00000000f001', '00000000-0000-0000-0000-00000000d009'), null, 'игрок чужого клуба взноса не получил');
-select is((select count(*)::int from match_activity where match_id = '00000000-0000-0000-0000-00000000f001' and action = 'details_changed' and payload->'after'->>'fee' = '25' and payload->>'after_start' = 'true'), 1, 'журнал: одна запись об изменении суммы');
+select is((select count(*)::int from match_activity where match_id = '00000000-0000-0000-0000-00000000f001' and action = 'details_changed' and (payload->'after'->>'fee')::numeric = 25 and payload->>'after_start' = 'true'), 1, 'журнал: одна запись об изменении суммы');
 
 -- 6. идемпотентность
 select as_user('00000000-0000-0000-0000-0000000000a1');
@@ -103,6 +108,14 @@ select is(match_fee_set_started('00000000-0000-0000-0000-00000000f001', 25), 0, 
 reset role;
 select is(fee_cnt('00000000-0000-0000-0000-00000000f001'), 3::bigint, 'после повтора по-прежнему 3 строки');
 select is((select count(*)::int from match_activity where match_id = '00000000-0000-0000-0000-00000000f001'), 1, 'повтор журнал не дублирует');
+
+-- 6а. дробная сумма: округляется до копеек, повтор с 25.004 ничего не меняет и журнал не дублирует
+select as_user('00000000-0000-0000-0000-0000000000a1');
+select is(match_fee_set_started('00000000-0000-0000-0000-00000000f001', 25.004), 0, 'сумма 25.004 при 25.00: ничего не меняется');
+select is(match_fee_set_started('00000000-0000-0000-0000-00000000f001', 25.004), 0, 'повтор 25.004: по-прежнему ничего');
+reset role;
+select is((select count(*)::int from match_activity where match_id = '00000000-0000-0000-0000-00000000f001'), 1, 'журнал по-прежнему одна запись (25.004 не пишет)');
+select is((select amount from match_fees where match_id = '00000000-0000-0000-0000-00000000f001' and player_id = '00000000-0000-0000-0000-00000000d001'), 25.00::numeric, 'сумма взноса осталась 25.00');
 
 -- 7. игрока отметили позже: повтор добавляет только его
 insert into match_players (match_id, player_id, played) values ('00000000-0000-0000-0000-00000000f001', '00000000-0000-0000-0000-00000000d005', true);
