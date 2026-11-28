@@ -141,4 +141,19 @@ describe('взносы матча с подтверждением: сумма в
     await screen.findByText('Иванов Пётр');
     expect(screen.queryByText(/игравших/)).toBeNull();
   });
+  it('когда игравшие отмечены, кнопка «Добавить игроков состава» считает только игравших без взноса', async () => {
+    seed(25);
+    const addable = [{ id: 'p1', name: 'Иванов Пётр' }, { id: 'p8', name: 'Не играл' }, { id: 'p9', name: 'Играл без взноса' }];
+    render(<EventFees eventId="m1" mode="match" rsvp reloadKey={0} onChanged={() => {}} addable={addable} playedIds={['p1', 'p9']} />);
+    await screen.findByText('Иванов Пётр');
+    fireEvent.click(screen.getByRole('button', { name: /Добавить игроков состава во взнос.*\(1\)/ }));
+    await waitFor(() => expect(fake.rpcCalls('match_fee_add')).toEqual([{ m: 'm1', ids: ['p9'], amt: 25 }]));
+  });
+
+  it('никто не отмечен «Играл»: кнопка добавляет весь состав, как до игры', async () => {
+    seed(25);
+    render(<EventFees eventId="m1" mode="match" rsvp reloadKey={0} onChanged={() => {}} addable={[{ id: 'p8', name: 'Новый' }, { id: 'p9', name: 'Ещё' }]} playedIds={[]} />);
+    await screen.findByText('Иванов Пётр');
+    expect(screen.getByRole('button', { name: /Добавить игроков состава во взнос.*\(2\)/ })).toBeInTheDocument();
+  });
 });

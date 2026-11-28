@@ -87,7 +87,8 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
   const toggle = (id: string) => setSel(s => { const c = new Set(s); if (c.has(id)) c.delete(id); else c.add(id); return c; });
   const locked = rsvp && mode === 'match' && matchFee !== undefined; // сумму задаёт раздел «Состав и ответы»
   const FEE_HINT = 'Укажите взнос в разделе «Состав и ответы» → «Изменить данные матча».';
-  const missing = addable.filter(a => !fees.some(f => f.player_id === a.id));
+  // когда игравшие отмечены, во взнос добавляются только они: неигравших кнопка не возвращает (0233)
+  const missing = addable.filter(a => !fees.some(f => f.player_id === a.id) && (!played || played.has(a.id)));
   const addAll = async () => {
     // у матча с подтверждением сумму берём заново: её могли сменить в «Состав и ответы», пока этот блок открыт
     let cur = matchFee;

@@ -855,7 +855,7 @@ describe('Взносы за матч (администратор)', () => {
     fireEvent.click(await screen.findByText(/Добавить игроков состава во взнос/));
     await waitFor(() => expect(fake.rpcCalls('match_fee_add')).toHaveLength(1));
     expect(fake.rpcCalls('match_fee_add')[0]).toMatchObject({ m: 'm1', amt: 20 });
-    expect([...(fake.rpcCalls('match_fee_add')[0].ids as string[])].sort()).toEqual(['p1', 'p2', 'p9']); // весь состав формы, не только сыгравшие
+    expect([...(fake.rpcCalls('match_fee_add')[0].ids as string[])].sort()).toEqual(['p1', 'p9']); // когда игравшие отмечены, добавляются только они (0233); весь состав добавляется до игры, см. следующий тест
     fireEvent.click(await screen.findByLabelText('Платит: Иванов Пётр'));
     fireEvent.change(screen.getByLabelText(/^Способ/), { target: { value: 'Наличные' } });
     fireEvent.click(screen.getByText(/Записать оплату/));
