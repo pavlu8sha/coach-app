@@ -71,4 +71,25 @@ describe('взнос матча с подтверждением после на�
     fireEvent.click(await screen.findByRole('button', { name: 'Назначить' }));
     expect(await screen.findByText('Миграция 0234 ещё не применена.')).toBeInTheDocument();
   });
+
+  it('ошибка чтения матча: показано сообщение с «Повторить загрузку», «Назначить игравшим» не предлагается; после повтора кнопка появляется', async () => {
+    seed({ fee: null, starts_at: past, lifecycle_status: 'published' });
+    fake.errors.matches = 'network down';
+    await open();
+    expect(await screen.findByText(/Не удалось проверить состояние матча/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Назначить игравшим' })).toBeNull();
+    expect(fake.rpcCalls('match_fee_set_started')).toHaveLength(0);
+    delete fake.errors.matches;
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить загрузку' }));
+    expect(await screen.findByRole('button', { name: 'Назначить игравшим' })).toBeInTheDocument();
+    expect(screen.queryByText(/Не удалось проверить состояние матча/)).toBeNull();
+  });
+
+  it('строки матча нет (не найдена): та же ошибка, функция не предлагается', async () => {
+    seed({ fee: null, starts_at: past, lifecycle_status: 'published' });
+    fake.db.matches = [];
+    await open();
+    expect(await screen.findByText(/Не удалось проверить состояние матча/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Назначить игравшим' })).toBeNull();
+  });
 });

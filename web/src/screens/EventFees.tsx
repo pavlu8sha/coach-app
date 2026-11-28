@@ -45,6 +45,8 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
   // матч с подтверждением уже начался: сумму после начала задаёт только администратор через match_fee_set_started (0234)
   const [started, setStarted] = useState(false);
   const [lateFee, setLateFee] = useState('');
+  // чтение matches не удалось (или строки нет): статус «начался» неизвестен, это не «матч ещё не начался»
+  const [readFailed, setReadFailed] = useState(false);
 
   useEffect(() => {
     void (async () => {
@@ -55,6 +57,7 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
         const mf = await supabase.from('matches').select('fee, starts_at, lifecycle_status').eq('id', eventId).maybeSingle();
         const row = mf.data as { fee?: number | string | null; starts_at?: string | null; lifecycle_status?: string | null } | null;
         setMatchFee(mf.error || !row ? undefined : row.fee == null ? null : Number(row.fee));
+        setReadFailed(Boolean(mf.error || !row));
         setStarted(Boolean(row && !mf.error && row.lifecycle_status === 'published' && row.starts_at && new Date(row.starts_at).getTime() <= Date.now()));
       }
       setFees(((f.data ?? []) as FeeRow[]).map(x => ({ ...x, due: Number(x.due), paid: Number(x.paid) })));
@@ -197,6 +200,12 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
             <button type="button" className="ks-btn secondary" style={{ width: 'auto' }} disabled={busy || feeInput === ''} onClick={saveFee}>Сохранить</button>
           </div>
         </>
+      )}
+      {readFailed && (
+        <p className="error" role="alert">
+          Не удалось проверить состояние матча, поэтому кнопка «Назначить игравшим» недоступна. Если матч уже начался, повторите загрузку.{' '}
+          <button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 36 }} disabled={busy} onClick={() => setN(x => x + 1)}>Повторить загрузку</button>
+        </p>
       )}
       {msg?.top && <p className={msg.ok ? 'ks-ok' : 'error'}>{msg.text}</p>}
       {api.add && missing.length > 0 && (
