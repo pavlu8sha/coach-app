@@ -147,6 +147,8 @@ preflight_partial "без 0226" '0226_match_rsvp_fee' 0226_match_rsvp_fee
 preflight_partial "без 0227" '0227_match_unified_pr2' 0227_match_unified_pr2
 # 0232 (сериализация оплат event_pay / match_pay, #722): на базе без неё функции есть со старым телом без блокировки.
 preflight_partial "без 0232" '0232_fee_pay_serialization' 0232_fee_pay_serialization
+# 0234 (взнос за матч после начала, match_fee_set_started) самостоятельна: на базе без неё функции нет (to_regprocedure), строка 0234 даёт NOT_APPLIED.
+preflight_partial "без 0234" '0234_match_fee_set_started' 0234_match_fee_set_started
 for t in db/tests/*_test.sql; do
   echo "== $t"
   out=$($PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f "$t" 2>&1) || { echo "$out"; fail=1; continue; }
@@ -198,6 +200,8 @@ echo "== db/tests/concurrency_club_event_pay.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_club_event_pay.sh || fail=1
 echo "== db/tests/concurrency_fee_pay.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_fee_pay.sh || fail=1
+echo "== db/tests/concurrency_match_fee_set_started.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_match_fee_set_started.sh || fail=1
 echo "== db/tests/concurrency_payment_add.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_payment_add.sh || fail=1
 echo "== db/tests/concurrency_player_save.sh"
