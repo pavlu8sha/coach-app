@@ -42,6 +42,9 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
   const [n, setN] = useState(0);
   // сумма матча с подтверждением (matches.fee): undefined — не прочитана (тогда блок работает как раньше), null — не задана
   const [matchFee, setMatchFee] = useState<number | null | undefined>(undefined);
+  // матч с подтверждением уже начался: сумму после начала задаёт только администратор через match_fee_set_started (0234)
+  const [started, setStarted] = useState(false);
+  const [lateFee, setLateFee] = useState('');
 
   useEffect(() => {
     void (async () => {
@@ -49,9 +52,10 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
       if (f.error) return setError(errMsg(f.error));
       // сумма матча читается до публикации взносов: иначе короткое время виден ручной ввод суммы (второй путь задания)
       if (rsvp && mode === 'match') {
-        const mf = await supabase.from('matches').select('fee').eq('id', eventId).maybeSingle();
-        const row = mf.data as { fee?: number | string | null } | null;
+        const mf = await supabase.from('matches').select('fee, starts_at, lifecycle_status').eq('id', eventId).maybeSingle();
+        const row = mf.data as { fee?: number | string | null; starts_at?: string | null; lifecycle_status?: string | null } | null;
         setMatchFee(mf.error || !row ? undefined : row.fee == null ? null : Number(row.fee));
+        setStarted(Boolean(row && !mf.error && row.lifecycle_status === 'published' && row.starts_at && new Date(row.starts_at).getTime() <= Date.now()));
       }
       setFees(((f.data ?? []) as FeeRow[]).map(x => ({ ...x, due: Number(x.due), paid: Number(x.paid) })));
       setPays(p.error ? [] : ((p.data ?? []) as PayRow[]).map(x => ({ ...x, amount: Number(x.amount) })));
@@ -115,6 +119,24 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
       setN(x => x + 1);
     })();
   };
+  const setLate = async () => {
+    const amount = Number(lateFee);
+    if (lateFee === '' || !(amount > 0)) return setMsg({ ok: false, top: true, text: 'Укажите взнос с игрока больше нуля.' });
+    if (!(await ask({ title: 'Назначить взнос игравшим?', lines: [['Взнос с игрока', money(amount)]], note: 'Взнос получат игроки, отмеченные «Играл». Остальные взнос не получат. Уже оплаченные и со скидкой не меняются.', confirmLabel: 'Назначить' }))) return;
+    setBusy(true);
+    setMsg(null);
+    const r = await supabase.rpc('match_fee_set_started', { m: eventId, p_fee: amount });
+    setBusy(false);
+    if (r.error) {
+      const m = r.error.message;
+      return setMsg({ ok: false, top: true, text: /match_fee_set_started/.test(m) && /(does not exist|schema cache|not find)/i.test(m) ? 'Миграция 0234 ещё не применена.' : /match not started/.test(m) ? 'Матч ещё не начался: сумма меняется в «Состав и ответы».' : coachError(m) });
+    }
+    const got = Number((r as { data?: unknown }).data ?? 0);
+    setMsg({ ok: true, top: true, text: got > 0 ? `Взнос назначен игравшим: ${got}.` : 'Взнос сохранён. Новых игроков для взноса нет: отметьте «Играл» и повторите.' });
+    setLateFee('');
+    setMatchFee(amount);
+    setN(x => x + 1);
+  };
   const pay = () => {
     if (sel.size === 0) return setMsg({ ok: false, text: 'Отметьте игроков, которые платят.' });
     if (!method) return setMsg({ ok: false, text: 'Выберите способ оплаты.' });
@@ -154,7 +176,17 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
       {locked ? (
         <p style={{ marginBottom: 8 }}>
           {matchFee && matchFee > 0 ? `Взнос с игрока: ${feeText(matchFee)}` : 'Взнос не задан.'}
-          <span className="muted" style={{ display: 'block', fontSize: 13 }}>{matchFee && matchFee > 0 ? 'Сумма меняется в разделе «Состав и ответы» → «Изменить данные матча».' : FEE_HINT}</span>
+          <span className="muted" style={{ display: 'block', fontSize: 13 }}>{!coach && started ? 'Матч уже начался: сумму задаёт администратор ниже.' : matchFee && matchFee > 0 ? 'Сумма меняется в разделе «Состав и ответы» → «Изменить данные матча».' : FEE_HINT}</span>
+          {!coach && started && (
+            <>
+              <label className="ks-label" htmlFor="ef-late-fee" style={{ marginTop: 8 }}>{matchFee && matchFee > 0 ? 'Изменить взнос с игрока, ₾' : 'Взнос с игрока, ₾'}</label>
+              <span className="ks-line" style={{ display: 'flex' }}>
+                <input id="ef-late-fee" className="ks-input" inputMode="decimal" value={lateFee} onChange={e => setLateFee(e.target.value.replace(/[^\d.]/g, '').slice(0, 7))} placeholder="Сумма" />
+                <button type="button" className="ks-btn secondary" style={{ width: 'auto' }} disabled={busy || lateFee === ''} onClick={() => void setLate()}>Назначить игравшим</button>
+              </span>
+              <span className="muted" style={{ display: 'block', fontSize: 13 }}>Матч уже начался: взнос получают только игроки, отмеченные «Играл».</span>
+            </>
+          )}
           {fees.some(f => f.due !== Number(matchFee ?? 0)) && <span className="muted" style={{ display: 'block', fontSize: 13 }}>У части игроков сумма отличается от суммы матча (скидка, ручная сумма или взнос, созданный до этой правки). Менять её можно только кнопкой «Скидка» у игрока.</span>}
         </p>
       ) : (
