@@ -176,14 +176,15 @@ describe('участники: UI5/UI14', () => {
     await open();
     expect(screen.getByText('Долг 100 ₾')).toBeInTheDocument();
     expect(screen.getByText('Переплата 50 ₾')).toBeInTheDocument();
-    expect(screen.getByText('Оплачено')).toBeInTheDocument();
     expect(screen.getByText('Не из группы мероприятия')).toBeInTheDocument();
     expect(screen.queryByText('Отменённый Олег')).not.toBeInTheDocument();
     expect(screen.queryByText(/-\d+ ₾/)).not.toBeInTheDocument(); // отрицательного остатка нет
-    expect(screen.getAllByText('Активна')).toHaveLength(3);
+    expect(screen.queryByText('Активна')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Оплачен')).toHaveLength(2); // переплата и оплачено
+    expect(screen.getByText(/из 100 ₾/)).toBeInTheDocument(); // долг: внесено из цены
     fireEvent.click(screen.getByRole('button', { name: /^Отменённые записи \(\d+\)$/ }));
     expect(screen.getByText('Отменённый Олег')).toBeInTheDocument();
-    expect(screen.getByText('Отменена')).toBeInTheDocument();
+    expect(screen.getAllByText('Отмена').length).toBeGreaterThan(0);
     expect(screen.getByText('Долг 60 ₾')).toBeInTheDocument();
   });
 

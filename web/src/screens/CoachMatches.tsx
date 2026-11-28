@@ -342,7 +342,8 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
       setBestId(best);
       const playedIds = Object.entries(init).filter(([, l]) => l.played).map(([id]) => id);
       setInvitedIds(invitedIds);
-      const shown = [...new Set([...invitedIds, ...playedIds])];
+      // когда игравшие отмечены, приглашённые без отметки скрыты (кнопка «Показать всех» возвращает их); до игры видны все приглашённые
+      const shown = playedIds.length > 0 ? playedIds : [...new Set([...invitedIds])];
       setShownIds(shown.length ? shown : null);
       setPlayers(list);
     })();
@@ -436,7 +437,7 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
     setSavedId(r.data as string);
     if (techChanged) setSavedTech(technical);
     const playedNow = Object.entries(lines).filter(([, l]) => l.played).map(([id]) => id);
-    const shownNow = [...new Set([...invitedIds, ...playedNow])];
+    const shownNow = playedNow.length > 0 ? playedNow : [...new Set(invitedIds)];
     setShownIds(shownNow.length ? shownNow : null);
     setShowAll(false);
     let saved = 'Матч сохранён. Баллы за матч начислены автоматически.';
@@ -582,7 +583,7 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
       {msg && <p className={msg.ok ? 'ks-ok' : 'error'}>{msg.text}</p>}
       {/* взнос можно назначить и отметить оплаты до игры: добавляются все игроки из состава формы, а не только отмеченные «Играл» */}
       {feeMode && savedId && (
-        <EventFees mode="match" rsvp={rsvpLocked} coach={!admin} eventId={savedId} reloadKey={reload} onChanged={() => undefined} addable={players.map(p => ({ id: p.id, name: p.full_name }))} />
+        <EventFees mode="match" rsvp={rsvpLocked} coach={!admin} eventId={savedId} reloadKey={reload} onChanged={() => undefined} playedIds={players.filter(p => line(p.id).played).map(p => p.id)} addable={players.map(p => ({ id: p.id, name: p.full_name }))} />
       )}
       {/* гости чемпионата или фестиваля (играли, но не в заявке события): при сохранении матча им автоматически назначается разовый взнос за матч */}
       {!feeMode && admin && savedId && guests.length > 0 && (

@@ -21,7 +21,7 @@ const API = {
 
 // Взносы события или матча (только администратор): сумма, оплата одному или нескольким со способом и датой, скидка, отмена оплаты.
 // Для матча участников взноса добавляют из состава (addable): сумма берётся из поля «Взнос с игрока».
-export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event', addable = [], coach = false, rsvp = false }: { eventId: string; reloadKey: number; onChanged: () => void; mode?: 'event' | 'match'; coach?: boolean; rsvp?: boolean; addable?: { id: string; name: string }[] }) {
+export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event', addable = [], coach = false, rsvp = false, playedIds }: { eventId: string; reloadKey: number; onChanged: () => void; mode?: 'event' | 'match'; coach?: boolean; rsvp?: boolean; playedIds?: string[]; addable?: { id: string; name: string }[] }) {
   const api = API[mode];
   const [fees, setFees] = useState<FeeRow[] | null>(null);
   const [pays, setPays] = useState<PayRow[]>([]);
@@ -86,10 +86,17 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
   if (error) return <p className="error">Взносы: {coachError(error)}</p>;
   if (!fees) return null;
   const debt = fees.reduce((s, f) => s + Math.max(0, f.due - f.paid), 0);
+  // взнос только с игравших (0233): пока игравшие отмечены, «оплатили из N» считается от них; оплатившие неигравшие показаны отдельно
+  const played = mode === 'match' && playedIds && playedIds.length > 0 ? new Set(playedIds) : null;
+  // N считается по составу игравших, а не по существующим строкам взноса: игравший без строки взноса остаётся неоплатившим (P2 ревью #884)
+  const playedTotal = played ? played.size : 0;
+  const paidPlayed = played ? fees.filter(f => played.has(f.player_id) && f.due > 0 && f.due - f.paid <= 0).length : 0;
+  const notPlayedPaid = played ? fees.filter(f => !played.has(f.player_id) && f.paid > 0) : [];
   const toggle = (id: string) => setSel(s => { const c = new Set(s); if (c.has(id)) c.delete(id); else c.add(id); return c; });
   const locked = rsvp && mode === 'match' && matchFee !== undefined; // сумму задаёт раздел «Состав и ответы»
   const FEE_HINT = 'Укажите взнос в разделе «Состав и ответы» → «Изменить данные матча».';
-  const missing = addable.filter(a => !fees.some(f => f.player_id === a.id));
+  // когда игравшие отмечены, во взнос добавляются только они: неигравших кнопка не возвращает (0233)
+  const missing = addable.filter(a => !fees.some(f => f.player_id === a.id) && (!played || played.has(a.id)));
   const addAll = async () => {
     // у матча с подтверждением сумму берём заново: её могли сменить в «Состав и ответы», пока этот блок открыт
     let cur = matchFee;
@@ -176,6 +183,11 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
     <section>
       <h2 className="ks-sub">Взносы</h2>
       <p className="muted" style={{ marginBottom: 8 }}>Не оплачено всего: {money(debt)}</p>
+      {played && fees.length > 0 && (
+        <p className="muted" style={{ marginBottom: 8 }}>
+          Оплатили {paidPlayed} из {playedTotal} игравших{notPlayedPaid.length > 0 ? `. Оплатили, но не играли: ${notPlayedPaid.length}` : ''}
+        </p>
+      )}
       {locked ? (
         <p style={{ marginBottom: 8 }}>
           {matchFee && matchFee > 0 ? `Взнос с игрока: ${feeText(matchFee)}` : 'Взнос не задан.'}
@@ -220,7 +232,7 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
               avatar={f.full_name}
               title={f.full_name}
               sub={[`К оплате ${money(f.due)} · оплачено ${money(f.paid)}`, ...(discs[f.player_id] ? [`${left <= 0 ? 'Сумма изменена' : 'Скидка'}: было ${money(discs[f.player_id].old_amount)}, стало ${money(discs[f.player_id].new_amount)} · ${discs[f.player_id].reason} · ${[discs[f.player_id].by_name, fmtDate(discs[f.player_id].at.slice(0, 10))].filter(Boolean).join(', ')}`] : [])]}
-              end={f.due === 0 ? <Pill tone="neutral">Без взноса</Pill> : left <= 0 ? <Pill tone="success">Оплачен</Pill> : <Pill tone="danger">Долг {money(left)}</Pill>}
+              end={played && !played.has(f.player_id) && f.paid > 0 ? <Pill tone="neutral">{`Не играл, оплатил ${money(f.paid)}`}</Pill> : f.due === 0 ? <Pill tone="neutral">Без взноса</Pill> : left <= 0 ? <Pill tone="success">Оплачен</Pill> : <Pill tone="danger">Долг {money(left)}</Pill>}
             />
             {/* «Изменить сумму» нужна и у полностью оплаченного взноса (оплата из импорта, играл часть турнира): сумма к оплате меняется, оплаты нет */}
             {(left > 0 || (!coach && f.due > 0)) && <div className="ks-line" style={{ marginBottom: 8 }}>

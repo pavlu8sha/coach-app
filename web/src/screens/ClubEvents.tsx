@@ -3,7 +3,7 @@ import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { useDirtySignature, useNav, useNavState } from '../nav';
 import { fmtDate } from '../lib/coach';
 import { tbilisiToday } from '../lib/campAttention';
-import { RECORD_LABEL, RECORD_TONE, STATUS_LABEL, STATUS_TONE, clubEventErr, deadlineText, gel, moneyOk, num, parseMoney, seatsText, whenText, type ClubEvent, type EventStatus, type Participant } from '../lib/clubEvents';
+import { recordPill, STATUS_LABEL, STATUS_TONE, clubEventErr, deadlineText, gel, moneyOk, num, parseMoney, seatsText, whenText, type ClubEvent, type EventStatus, type Participant } from '../lib/clubEvents';
 import { supabase } from '../lib/supabase';
 import { EmptyState, ListRow, Pill, Segmented, SkeletonRows } from '../ui/components';
 import { MoreMenu, type MoreItem } from '../ui/MoreMenu';
@@ -299,10 +299,10 @@ function EventView({ id, index, ver, onBack }: { id: string; index: number; ver:
               title={p.full_name}
               sub={[
                 `${p.group_name ?? 'Без группы'} · ${gel(p.price)}`,
-                num(p.debt) > 0 ? `Долг ${gel(p.debt)}` : num(p.overpay) > 0 ? `Переплата ${gel(p.overpay)}` : 'Оплачено',
+                ...(num(p.debt) > 0 ? [`Долг ${gel(p.debt)}`] : num(p.overpay) > 0 ? [`Переплата ${gel(p.overpay)}`] : []),
                 ...(p.not_in_group ? [<Pill key="g" tone="warning">Не из группы мероприятия</Pill>] : []),
               ]}
-              end={<Pill tone={RECORD_TONE[p.status]}>{RECORD_LABEL[p.status]}</Pill>}
+              end={<Pill tone={recordPill(p).tone} dot>{recordPill(p).label}</Pill>}
               onClick={() => nav.push('ce.person', { id: p.id })}
             />
           ))}
@@ -317,7 +317,7 @@ function EventView({ id, index, ver, onBack }: { id: string; index: number; ver:
           <p>Переплата: {gel(fin.overpay)}</p>
           <p className="muted" style={{ fontSize: 13 }}>Переплата не вычитается из долга других игроков.</p>
           {debtors.length > 0 && <h2>Долги по игрокам</h2>}
-          {debtors.map(p => <ListRow key={p.id} title={p.full_name} sub={[`Долг ${gel(p.debt)}`]} end={p.status === 'cancelled' ? <Pill tone="danger">Отменена</Pill> : undefined} onClick={() => nav.push('ce.person', { id: p.id })} />)}
+          {debtors.map(p => <ListRow key={p.id} title={p.full_name} sub={[`Долг ${gel(p.debt)}`]} end={p.status === 'cancelled' ? <Pill>Отмена</Pill> : undefined} onClick={() => nav.push('ce.person', { id: p.id })} />)}
         </section>
       )}
     </main>
@@ -515,7 +515,7 @@ function PersonCard({ ev, p, onBack, onChanged }: { ev: ClubEvent; p: Participan
     <main className="page ks-still">
       <BackNav onBack={onBack} managed />
       <h1>{p.full_name}</h1>
-      <p><Pill tone={RECORD_TONE[p.status]}>{RECORD_LABEL[p.status]}</Pill> {p.not_in_group && <Pill tone="warning">Не из группы мероприятия</Pill>}</p>
+      <p><Pill tone={recordPill(p).tone} dot>{recordPill(p).label}</Pill> {p.not_in_group && <Pill tone="warning">Не из группы мероприятия</Pill>}</p>
       <p className="muted">{ev.name} · {p.group_name ?? 'Без группы'}</p>
       <section className="ks-card">
         <p>Цена: <b>{gel(p.price)}</b>{p.individual_price != null ? ' (индивидуальная)' : ''}</p>

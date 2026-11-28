@@ -190,12 +190,13 @@ export default function Players() {
             <summary><div className="ks-line"><b>{team}</b><span className="muted">{items.length} игр.</span></div></summary>
             {items.map(p => {
               const s = state(p);
+              // название группы уже в заголовке списка: отдельная строка с ним делала карточку выше
               return (
                 <ListRow
                   key={p.id}
                   avatar={p.full_name}
                   title={p.full_name}
-                  sub={[groupName.get(p.group_id ?? '') ?? 'без группы', [p.external_id, p.birth_date ? `р. ${fmtDate(p.birth_date)}` : null].filter(Boolean).join(' · ')].filter(Boolean)}
+                  sub={[[p.external_id, p.birth_date ? `р. ${fmtDate(p.birth_date)}` : null].filter(Boolean).join(' · ')].filter(Boolean)}
                   end={p.status !== 'active' ? <Pill tone={statusTone(p.status)}>{statusLabel(p.status, p.external_id)}</Pill> : <Pill tone={s.tone} dot>{s.label}</Pill>}
                   onClick={() => openCard(p)}
                 />

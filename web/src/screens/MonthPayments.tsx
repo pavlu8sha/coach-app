@@ -61,11 +61,8 @@ export default function MonthPayments() {
   // Пока он не выбран, с заданного числа (по умолчанию с 22-го) экран открывается на следующем месяце.
   const [pickedMonth, setPickedMonth] = useNavState<string | null>('mp.month', null);
   const settings = useClubSettings();
-  const [autoMonth, setAutoMonth] = useState(monthIso(new Date()));
-  useEffect(() => {
-    if (!settings.loaded) return;
-    if (new Date().getDate() >= settingNumber(settings.values, 'payments.nextMonthDay')) setAutoMonth(nextMonth(monthIso(new Date())));
-  }, [settings.loaded, settings.values]);
+  // Месяц по умолчанию считается сразу по настройке, без промежуточного кадра с текущим месяцем.
+  const autoMonth = settings.loaded && new Date().getDate() >= settingNumber(settings.values, 'payments.nextMonthDay') ? nextMonth(monthIso(new Date())) : monthIso(new Date());
   const month = pickedMonth ?? autoMonth;
   const nextDayError = settingNumberError(settings.values, 'payments.nextMonthDay');
   const [groups, setGroups] = useState<Group[]>([]);
@@ -155,6 +152,9 @@ export default function MonthPayments() {
   const expected = all.reduce((s, p) => s + (tariffOf(p) ?? 0), 0);
   const nPaid = all.filter(done).length;
   const needle = q.trim().toLowerCase();
+
+  // Пока настройки не загружены и месяц не выбран вручную, выбор месяца не показываем: иначе мелькал бы текущий месяц, а затем следующий.
+  if (!pickedMonth && !settings.loaded) return <Loading title="Оплаты за месяц" bar />;
 
   return (
     <main className="page">
