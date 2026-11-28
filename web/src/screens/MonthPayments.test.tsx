@@ -215,6 +215,21 @@ describe('«Оплаты за месяц»: когда предлагать сл
     expect(screen.getByText('165 ₾ из 165 ₾')).toBeInTheDocument();
   });
 
+  // Запись 28.11.2026 (запись экрана Павла): при открытии с 22-го выбор месяца на кадр показывал текущий месяц, затем следующий.
+  it('с 22-го выбор месяца не показывается, пока настройки грузятся, и сразу появляется на следующем месяце', async () => {
+    vi.setSystemTime(new Date(2026, 9, 22, 12, 0, 0));
+    seed();
+    fake.db.club_settings = [];
+    fake.db.clubs = [{ id: 'c1' }];
+    const h = fake.hold('club_settings');
+    render(<MonthPayments />);
+    await new Promise(r => setTimeout(r, 30));
+    expect(screen.queryByRole('combobox', { name: 'Месяц' })).toBeNull();
+    h.release();
+    const select = (await screen.findByRole('combobox', { name: 'Месяц' })) as HTMLSelectElement;
+    expect(select.value).toBe('2026-11-01'); // в первом же кадре, без промежуточного текущего месяца
+  });
+
   it('число берётся из настроек клуба', async () => {
     vi.setSystemTime(new Date(2026, 9, 22, 12, 0, 0));
     fake.db.club_settings = [{ club_id: 'c1', key: 'payments.nextMonthDay', scope: '', value: '25' }];
