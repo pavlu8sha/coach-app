@@ -855,7 +855,7 @@ describe('Взносы за матч (администратор)', () => {
     fireEvent.click(await screen.findByText(/Добавить игроков состава во взнос/));
     await waitFor(() => expect(fake.rpcCalls('match_fee_add')).toHaveLength(1));
     expect(fake.rpcCalls('match_fee_add')[0]).toMatchObject({ m: 'm1', amt: 20 });
-    expect([...(fake.rpcCalls('match_fee_add')[0].ids as string[])].sort()).toEqual(['p1', 'p2', 'p9']); // весь состав формы, не только сыгравшие
+    expect([...(fake.rpcCalls('match_fee_add')[0].ids as string[])].sort()).toEqual(['p1', 'p9']); // когда игравшие отмечены, добавляются только они (0233); весь состав добавляется до игры, см. следующий тест
     fireEvent.click(await screen.findByLabelText('Платит: Иванов Пётр'));
     fireEvent.change(screen.getByLabelText(/^Способ/), { target: { value: 'Наличные' } });
     fireEvent.click(screen.getByText(/Записать оплату/));
@@ -1241,7 +1241,7 @@ describe('Состав матча с подтверждением в форме 
     expect(screen.queryByRole('button', { name: /Показать всех игроков команды/ })).toBeNull(); // остальных игроков группы ищут в «Добавить в состав»
   });
 
-  it('исключённый, но с отметкой в match_players остаётся в составе', async () => {
+  it('исключённый, но с отметкой «Играл» остаётся в составе; приглашённый без отметки скрыт, когда игравшие отмечены', async () => {
     fake.db.match_invitations = [{ match_id: 'r1', player_id: 'p1', status: 'invited' }, { match_id: 'r1', player_id: 'p2', status: 'removed' }];
     fake.db.match_players = [{ match_id: 'r1', player_id: 'p2', played: true, goals: 0, best: false, performance_rating: null }];
     fake.db.matches = [{ id: 'r1', club_id: 'c1', team: 'U9', played_on: '2099-01-01', opponent: 'Икс', goals_for: null, goals_against: null, lifecycle_status: 'published', starts_at: future }];
@@ -1256,7 +1256,8 @@ describe('Состав матча с подтверждением в форме 
     fireEvent.click(await screen.findByText(/Икс/));
     fireEvent.click(await screen.findByRole('tab', { name: 'Результат' }));
     expect(await screen.findByText('Сидоров Ян')).toBeInTheDocument();
-    expect(screen.getByText('Иванов Пётр')).toBeInTheDocument();
+    expect(screen.queryByText('Иванов Пётр')).toBeNull(); // приглашён, но не «Играл»: скрыт (docs/MATCH_FEE_PLAYED_ONLY_ACCEPTANCE.md)
+    expect(screen.getByRole('button', { name: /Показать всех игроков команды \(1\)/ })).toBeInTheDocument();
     expect(screen.queryByText('Петров Лев')).toBeNull();
   });
 
@@ -1273,8 +1274,12 @@ describe('Состав матча с подтверждением в форме 
     expect(screen.getByText('Иванов Пётр')).toBeInTheDocument();
   });
 
-  it('после «Сохранить» с одним отмеченным остальные приглашённые остаются в составе', async () => {
-    fake.rpc.save_match = (a: { m?: string }) => a.m ?? 'r1';
+  it('после «Сохранить» с одним отмеченным остальные приглашённые скрыты, «Показать всех» возвращает их', async () => {
+    // как в базе: сохранение записывает отмеченных в match_players
+    fake.rpc.save_match = (a: { m?: string; roster?: { player_id: string; played: boolean }[] }) => {
+      fake.db.match_players = (a.roster ?? []).map(r => ({ match_id: 'r1', player_id: r.player_id, played: r.played, goals: 0, best: false, performance_rating: null }));
+      return a.m ?? 'r1';
+    };
     fake.db.match_invitations = [{ match_id: 'r1', player_id: 'p1', status: 'invited' }, { match_id: 'r1', player_id: 'p9', status: 'invited' }];
     await open();
     await screen.findByText('Гость Игорь');
@@ -1282,8 +1287,9 @@ describe('Состав матча с подтверждением в форме 
     fireEvent.click(screen.getByText('Сохранить матч'));
     await waitFor(() => expect(fake.rpcCalls('save_match')).toHaveLength(1));
     await waitFor(() => expect(screen.getByText('Иванов Пётр')).toBeInTheDocument());
-    expect(screen.queryByRole('button', { name: /Показать всех игроков команды/ })).toBeNull();
     expect(screen.queryByText('Сидоров Ян')).toBeNull();
+    await waitFor(() => expect(screen.queryByText('Гость Игорь')).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: /Показать всех игроков команды/ }));
     expect(screen.getByText('Гость Игорь')).toBeInTheDocument();
   });
 
