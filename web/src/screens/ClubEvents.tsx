@@ -174,7 +174,7 @@ function EventFormBody({ ev, onBack, onDone }: { ev: ClubEvent | null; onBack: (
   );
 }
 
-type Tab = 'people' | 'finance';
+type Tab = 'people' | 'finance' | 'list';
 
 // Длинное описание сворачивается до двух строк; ссылка есть только у длинного текста
 function Description({ text }: { text: string }) {
@@ -188,9 +188,35 @@ function Description({ text }: { text: string }) {
   );
 }
 
+// Текст списка по образцу «Сборов»: группы (U9-A и U9-B вместе), «1 — Фамилия Имя»; без сумм
+function ListText({ parts }: { parts: Participant[] }) {
+  const [copied, setCopied] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const groups = new Map<string, string[]>();
+  parts.forEach(p => {
+    const g = (p.group_name ?? 'Без группы').replace(/-[A-Za-zА-Яа-я]$/, '');
+    groups.set(g, [...(groups.get(g) ?? []), p.full_name]);
+  });
+  const text = [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0], 'ru')).map(([g, names]) => `${g}\n${[...names].sort((a, b) => a.localeCompare(b, 'ru')).map((n, i) => `${i + 1} — ${n}`).join('\n')}`).join('\n\n');
+  const copy = () => {
+    setFailed(false);
+    const w = navigator.clipboard?.writeText;
+    if (!w) return setFailed(true);
+    void navigator.clipboard.writeText(text).then(() => setCopied(true), () => setFailed(true));
+  };
+  return (
+    <>
+      <p className="muted" style={{ margin: '10px 0' }}>Активные записи по группам (U9-A и U9-B объединены). Скопируйте и отправьте.</p>
+      <div style={{ marginBottom: 10 }}><ExpandableTextarea label="Список" readOnly hideLabel rows={Math.min(20, text.split('\n').length + 1)} value={text || 'Пока никого'} /></div>
+      {failed && <p className="error" role="alert">Не удалось скопировать. Выделите текст и скопируйте вручную.</p>}
+      <button type="button" className="ks-btn" disabled={!text} onClick={copy}>{copied && !failed ? 'Скопировано' : 'Скопировать'}</button>
+    </>
+  );
+}
+
 function EventView({ id, index, ver, onBack }: { id: string; index: number; ver: number; onBack: () => void }) {
   const nav = useNav();
-  const [tab, setTab] = useNavState<Tab>('ce.tab', 'people', { entry: index, persist: { kind: 'enum', values: ['people', 'finance'] } });
+  const [tab, setTab] = useNavState<Tab>('ce.tab', 'people', { entry: index, persist: { kind: 'enum', values: ['people', 'finance', 'list'] } });
   const [rec, setRec] = useState<'active' | 'cancelled'>('active');
   const [addOpen, setAddOpen] = useState(false);
   const [ev, setEv] = useState<ClubEvent | null>(cache.ev.get(id)?.ev ?? null);
@@ -276,7 +302,7 @@ function EventView({ id, index, ver, onBack }: { id: string; index: number; ver:
       )}
       {actErr && <p className="error">{actErr}</p>}
       {dialog}
-      <Segmented label="Раздел" value={tab} onChange={setTab} items={[{ value: 'people', label: 'Участники' }, { value: 'finance', label: 'Финансы' }]} />
+      <Segmented label="Раздел" value={tab} onChange={setTab} items={[{ value: 'people', label: 'Участники' }, { value: 'finance', label: 'Финансы' }, { value: 'list', label: 'Список' }]} />
       {tab === 'people' && (
         <>
           {rec === 'active' && (
@@ -310,6 +336,7 @@ function EventView({ id, index, ver, onBack }: { id: string; index: number; ver:
           {rec === 'cancelled' && <button type="button" className="ks-btn secondary" onClick={() => setRec('active')}>К активным записям</button>}
         </>
       )}
+      {tab === 'list' && <ListText parts={parts.filter(p => p.status === 'active')} />}
       {tab === 'finance' && fin && (
         <section className="ks-card">
           <p><b>Принято: {gel(fin.counted)}</b></p>
