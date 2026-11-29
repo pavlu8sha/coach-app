@@ -652,3 +652,60 @@ describe('группы при создании и при добавлении у
     expect(select.querySelectorAll('optgroup')).toHaveLength(0);
   });
 });
+
+describe('L1–L7: копирование списка записавшихся', () => {
+  const writes: string[] = [];
+  const clip = (impl?: (t: string) => Promise<void>) => Object.defineProperty(navigator, 'clipboard', { value: { writeText: impl ?? ((t: string) => { writes.push(t); return Promise.resolve(); }) }, configurable: true });
+  const LIST = [
+    part({ full_name: 'Яковлев Артём', group_name: 'U9-B' }),
+    part({ id: 'pt2', player_id: 'p2', full_name: 'Петров Сергей', group_name: 'U9-A', counted: 100, debt: 0, pay_state: 'paid' }),
+    part({ id: 'pt3', player_id: 'p3', full_name: 'Абрамов Иван', group_name: 'U9-A' }),
+    part({ id: 'pt4', player_id: 'p4', full_name: 'Без Группы Игорь', group_name: null }),
+    part({ id: 'pt5', player_id: 'p5', full_name: 'Отменённый Олег', group_name: 'U9-A', status: 'cancelled' }),
+  ];
+  const openList = async (parts: unknown[]) => { seed(ev({}), parts); await open(); fireEvent.click(screen.getByRole('tab', { name: 'Список' })); };
+  afterEach(() => { writes.length = 0; });
+
+  it('L1–L4: вкладка «Список», группы объединены, отменённые и суммы не выводятся', async () => {
+    clip();
+    await openList(LIST);
+    const text = (screen.getByLabelText('Список') as HTMLTextAreaElement).value;
+    expect(text).toBe('Без группы\n1 — Без Группы Игорь\n\nU9\n1 — Абрамов Иван\n2 — Петров Сергей\n3 — Яковлев Артём');
+    expect(text).not.toMatch(/Отменённый|₾/);
+    expect(screen.getByRole('tab', { name: 'Участники' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Финансы' })).toBeInTheDocument();
+  });
+  it('L6: «Скопировать» кладёт текст в буфер и показывает «Скопировано»', async () => {
+    clip();
+    await openList(LIST);
+    fireEvent.click(screen.getByRole('button', { name: 'Скопировать' }));
+    expect(await screen.findByRole('button', { name: 'Скопировано' })).toBeInTheDocument();
+    expect(writes).toEqual([(screen.getByLabelText('Список') as HTMLTextAreaElement).value]);
+  });
+  it('L6: буфер отклонил запись — надпись прежняя и сообщение', async () => {
+    clip(() => Promise.reject(new Error('denied')));
+    await openList(LIST);
+    fireEvent.click(screen.getByRole('button', { name: 'Скопировать' }));
+    expect(await screen.findByText(/Не удалось скопировать/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Скопировано' })).toBeNull();
+  });
+  it('L6: буфера нет — сообщение, без падения', async () => {
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+    await openList(LIST);
+    fireEvent.click(screen.getByRole('button', { name: 'Скопировать' }));
+    expect(await screen.findByText(/Не удалось скопировать/)).toBeInTheDocument();
+  });
+  it('L5: нет активных записей — «Пока никого», кнопка неактивна', async () => {
+    clip();
+    await openList([LIST[4]]);
+    expect((screen.getByLabelText('Список') as HTMLTextAreaElement).value).toBe('Пока никого');
+    expect(screen.getByRole('button', { name: 'Скопировать' })).toBeDisabled();
+  });
+  it('L7: «Участники» по-прежнему показывает подписи оплаты', async () => {
+    clip();
+    await openList(LIST);
+    fireEvent.click(screen.getByRole('tab', { name: 'Участники' }));
+    expect(await screen.findByText('Оплачен')).toBeInTheDocument();
+    expect(screen.getAllByText('0 ₾ из 100 ₾').length).toBe(3);
+  });
+});
