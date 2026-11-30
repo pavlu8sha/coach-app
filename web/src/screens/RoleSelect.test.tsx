@@ -61,12 +61,12 @@ describe('RoleSelect: выбор роли', () => {
     expect(onDone).not.toHaveBeenCalled();
   });
 
-  it('ошибка RPC 42501 без признака сессии: общий русский текст без технических подробностей, кнопки доступны, повтор сохраняет роль (#704 №9, #705 №10–12)', async () => {
+  it('ошибка RPC 42501 «permission denied» (запрос без сессии, инцидент 30.11), входа через Telegram нет: сообщение о входе без технических подробностей, кнопки доступны, повтор сохраняет роль (#704 №9, #705 №10–12)', async () => {
     fake.rpc.set_my_role = () => ({ error: { message: RAW, code: '42501' } });
     const onDone = vi.fn();
     render(<RoleSelect onDone={onDone} />);
     click('Родитель');
-    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось сохранить роль. Попробуйте ещё раз.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось подтвердить вход. Закройте приложение и откройте его заново.');
     noTech();
     expect(onDone).not.toHaveBeenCalled();
     roleButtons().forEach(b => expect(b).toBeEnabled());

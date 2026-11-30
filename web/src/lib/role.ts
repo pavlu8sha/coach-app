@@ -1,4 +1,6 @@
 import { supabase } from './supabase';
+import { signInWithTelegram } from './auth';
+import { initData } from './telegram';
 import { ERR_NETWORK } from './userError';
 
 export type RoleErrorKind = 'network' | 'profile' | 'session' | 'generic';
@@ -37,6 +39,26 @@ export function roleErrorMessage(err: unknown): string {
   return classify(err).text;
 }
 
+/** Запрос ушёл без сессии пользователя (роль anon): «permission denied for function» (42501), 401 или JWT. Признак потерянной сессии, а не отказа прав. */
+function sessionLost(err: unknown): boolean {
+  const e = (err ?? {}) as { code?: unknown; status?: unknown; message?: unknown };
+  const text = String(e.message ?? '').toLowerCase();
+  return String(e.code ?? '') === '42501' || e.status === 401 || text.includes('jwt') || text.includes('permission denied');
+}
+
+/** Один раз восстанавливает сессию штатным входом по initData Telegram (в Telegram WebView сессия иногда пропадает после входа). */
+async function restoreSession(): Promise<boolean> {
+  const data = initData();
+  if (!data) return false;
+  try {
+    await signInWithTelegram(data);
+    return true;
+  } catch (e) {
+    console.error('set_my_role: повторный вход', e);
+    return false;
+  }
+}
+
 /**
  * Сохраняет роль и подтверждает её чтением строки текущего пользователя (#704): успех — только если база вернула выбранную роль.
  * Не бросает исключений: отказ RPC и отклонённый Promise превращаются в { ok: false, message } с понятным текстом.
@@ -44,7 +66,17 @@ export function roleErrorMessage(err: unknown): string {
  */
 export async function saveMyRole(r: string): Promise<SaveRoleResult> {
   try {
-    const res = await supabase.rpc('set_my_role', { r });
+    let res = await supabase.rpc('set_my_role', { r });
+    if (res.error && sessionLost(res.error)) {
+      // запрос ушёл как anon: один раз входим заново и повторяем; не вышло — просим открыть приложение заново
+      console.error('set_my_role: нет сессии, повторный вход', res.error);
+      if (!(await restoreSession())) return { ok: false, text: ROLE_ERR_SESSION, kind: 'session' };
+      res = await supabase.rpc('set_my_role', { r });
+      if (res.error && sessionLost(res.error)) {
+        console.error('set_my_role: после повторного входа', res.error);
+        return { ok: false, text: ROLE_ERR_SESSION, kind: 'session' };
+      }
+    }
     if (res.error) {
       console.error('set_my_role', res.error);
       return failure(res.error);
