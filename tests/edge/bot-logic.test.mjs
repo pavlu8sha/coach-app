@@ -41,9 +41,9 @@ test('чужая callback-кнопка только снимает «часик�
 test('тексты помещаются в лимит Telegram (4096)', () => {
   assert.ok(WELCOME.length < 4096 && BEFORE_START.length < 4096);
 });
-test('правки редактора: «статус», «Тренера группе», «на канале»', () => {
+test('правки редактора: «статус», «Тренера группы», «на канале»', () => {
   assert.ok(BEFORE_START.includes('выберите статус: родитель, тренер, ребёнок или гость. Его можно сменить позже'));
-  assert.ok(BEFORE_START.includes('Тренера группе назначает администратор: напишите ему после первого входа'));
+  assert.ok(BEFORE_START.includes('Тренера группы назначает администратор: напишите ему после первого входа'));
   assert.ok(BEFORE_START.includes('следите за новостями на канале.'));
   assert.ok(BEFORE_START.includes('или в наш канал'));
   assert.ok(!/ро(ль|ли|лью)\b/i.test(WELCOME + BEFORE_START));
