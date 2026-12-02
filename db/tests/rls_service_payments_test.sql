@@ -38,6 +38,11 @@ select throws_ok($$select eq_add_payment((select id from ids where k = 'eq'), 50
 
 -- сторно оплаты — строка с минусом (0188: минус только через eq_reverse_payment)
 select eq_reverse_payment((select id from service_payments where kind = 'equipment' and amount = 100 and paid_on = '2026-11-03'), 'исправление кассира', null);
+-- eq_reverse_payment не принимает дату и пишет сторно текущим днём; для отчёта за ноябрь фиксируем дату явно,
+-- иначе тест зависит от дня запуска (в декабре сторно выпадает из периода).
+reset role;
+update service_payments set paid_on = '2026-11-03' where kind = 'equipment' and op = 'reversal' and cancels is not null;
+select as_user('00000000-0000-0000-0000-0000000000a1');
 select is(
   (select count(*)::int from service_payments where kind = 'equipment' and amount = -100 and op = 'reversal' and cancels is not null),
   1, 'исправление экипировки — строка с минусом (сторно со ссылкой на оплату)');
