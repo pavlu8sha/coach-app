@@ -85,6 +85,9 @@ describe('«Матчи» тренера', () => {
     fireEvent.click(screen.getByText('Сохранить матч'));
     await waitFor(() => expect(fake.rpcCalls('save_match')).toHaveLength(1));
     expect(fake.rpcCalls('save_match_tech')).toHaveLength(0);
+    // сохранение с взносом перечитывает состав: дожидаемся конца перечитывания, иначе чекбокс исчезает из-за «Загрузки»
+    await new Promise(r => setTimeout(r, 0));
+    await waitFor(() => expect(screen.queryByRole('status', { name: 'Загрузка' })).not.toBeInTheDocument());
     fireEvent.click(screen.getByLabelText('Технический результат (матч не играли)'));
     expect(screen.getByText(/баллы игрокам не начисляются/)).toBeInTheDocument();
     fireEvent.click(screen.getByText('Сохранить матч'));
