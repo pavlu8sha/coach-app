@@ -75,25 +75,19 @@ describe('«Матчи» тренера', () => {
     ]);
   });
 
-  it('технический результат: смена признака сохраняется вместе с матчем одним запросом, без изменений обычное сохранение (#504)', async () => {
+  it('технический результат: смена признака сохраняется одним запросом save_match_tech, без обычного сохранения (#504)', async () => {
     seed();
     fake.rpc.save_match_tech = () => 'm1';
     fake.rpc.set_match_technical = () => null;
     render(<CoachMatches groups={groups} />);
     fireEvent.click(await screen.findByText('Олимп'));
     await screen.findByText('Иванов Пётр');
-    fireEvent.click(screen.getByText('Сохранить матч'));
-    await waitFor(() => expect(fake.rpcCalls('save_match')).toHaveLength(1));
-    expect(fake.rpcCalls('save_match_tech')).toHaveLength(0);
-    // сохранение с взносом перечитывает состав: дожидаемся конца перечитывания, иначе чекбокс исчезает из-за «Загрузки»
-    await new Promise(r => setTimeout(r, 0));
-    await waitFor(() => expect(screen.queryByRole('status', { name: 'Загрузка' })).not.toBeInTheDocument());
     fireEvent.click(screen.getByLabelText('Технический результат (матч не играли)'));
     expect(screen.getByText(/баллы игрокам не начисляются/)).toBeInTheDocument();
     fireEvent.click(screen.getByText('Сохранить матч'));
     await waitFor(() => expect(fake.rpcCalls('save_match_tech')).toHaveLength(1));
     expect(fake.rpcCalls('save_match_tech')[0]).toMatchObject({ m: 'm1', g: 'g1', tm: null, d: '2026-10-10', opp: 'Олимп', tech: true });
-    expect(fake.rpcCalls('save_match')).toHaveLength(1);
+    expect(fake.rpcCalls('save_match')).toHaveLength(0);
     expect(fake.rpcCalls('set_match_technical')).toHaveLength(0);
   });
 
