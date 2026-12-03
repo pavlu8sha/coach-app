@@ -75,21 +75,33 @@ describe('«Матчи» тренера', () => {
     ]);
   });
 
-  it('обычное сохранение и последующее обновление состава идут через save_match', async () => {
+  it('обычное сохранение дожидается повторной загрузки состава и сохраняет обновлённый состав', async () => {
     seed();
     render(<CoachMatches groups={groups} />);
     fireEvent.click(await screen.findByText('Олимп'));
     await screen.findByText('Иванов Пётр');
+    const held = fake.hold('players');
     fireEvent.click(screen.getByText('Сохранить матч'));
     await waitFor(() => expect(fake.rpcCalls('save_match')).toHaveLength(1));
-    // после сохранения состав перечитывается: ждём завершения Loading и возврата controls
+    // hold снят только когда эффект reload реально начал запрос players
+    await waitFor(() => expect(fake.holds.players ?? []).toHaveLength(0), { timeout: 2000 });
+    expect(screen.getByRole('status', { name: 'Загрузка' })).toBeInTheDocument();
+    expect(screen.queryByText('Иванов Пётр')).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'Иванов Пётр' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Сохранить матч')).not.toBeInTheDocument();
+    // второй ответ отличается от первого состава: новый игрок виден только после release
+    fake.db.players = [...fake.db.players, { id: 'p3', full_name: 'Новиков Лев', group_id: 'g1', status: 'active' }];
+    held.release();
     await waitFor(() => expect(screen.queryByRole('status', { name: 'Загрузка' })).not.toBeInTheDocument());
-    fireEvent.click(await screen.findByRole('button', { name: /Показать всех игроков команды/ }));
+    await screen.findByText('Иванов Пётр');
+    fireEvent.click(await screen.findByRole('button', { name: 'Показать всех игроков команды (2)' }));
+    await screen.findByText('Новиков Лев');
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Сидоров Ян' }));
     fireEvent.click(within(screen.getByText('Сидоров Ян').closest('.ks-card') as HTMLElement).getByRole('button', { name: 'Оценка 3: Сидоров Ян' }));
     fireEvent.click(screen.getByText('Сохранить матч'));
     await waitFor(() => expect(fake.rpcCalls('save_match')).toHaveLength(2));
     expect(fake.rpcCalls('save_match')[1].roster).toContainEqual({ player_id: 'p2', played: true, goals: 0, best: false, performance_rating: 3 });
+    expect(fake.rpcCalls('save_match')[1].roster).toContainEqual({ player_id: 'p3', played: false, goals: 0, best: false, performance_rating: null });
     expect(fake.rpcCalls('save_match_tech')).toHaveLength(0);
   });
 
