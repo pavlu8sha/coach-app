@@ -183,7 +183,7 @@ function TopScorers({ players }: { players: MRow[] }) {
       {top.map((p, i) => (
         <div className="ks-line" key={p.name ?? i} style={{ padding: '4px 0' }}>
           <span style={{ overflowWrap: 'anywhere', minWidth: 0 }}>{i + 1}. {p.name}</span>
-          <Pill tone="primary">{p.goals} гол.</Pill>
+          <Pill tone="primary">{p.goals} гол</Pill>
         </div>
       ))}
     </div>

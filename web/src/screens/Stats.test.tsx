@@ -55,7 +55,7 @@ describe('«Статистика»', () => {
     expect(screen.queryByText('Забито')).toBeNull();
     expect(screen.queryByText('Победы')).toBeNull();
     expect(screen.getAllByText(/^(Аня|Боря)$/).map(e => e.textContent)).toEqual(['Боря', 'Аня']);
-    expect(screen.getByLabelText('Лучшие бомбардиры')).toHaveTextContent(/1\. Боря.*4 гол\..*2\. Аня.*1 гол\./);
+    expect(screen.getByLabelText('Лучшие бомбардиры')).toHaveTextContent(/1\. Боря.*4 гол.*2\. Аня.*1 гол/);
     expect(fake.rpcCalls('match_stats')).toHaveLength(1);
   });
 
