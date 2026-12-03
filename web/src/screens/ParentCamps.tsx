@@ -114,6 +114,10 @@ function CampCard({ camp, onBack }: { camp: Camp; onBack: () => void }) {
   const [periods, setPeriods] = useState<Period[]>([]);
   const [seats, setSeats] = useState<number | null>(null);
   const [docs, setDocs] = useState<Doc[] | null>(null);
+  // Сбой чтения не выдаём за «нет данных» (условия 82-84): отдельные признаки вместо пустых списков
+  const [termsFailed, setTermsFailed] = useState(false);
+  const [docsFailed, setDocsFailed] = useState(false);
+  const [seatsFailed, setSeatsFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const refresh = useCallback(() => setReload(n => n + 1), []);
@@ -121,25 +125,34 @@ function CampCard({ camp, onBack }: { camp: Camp; onBack: () => void }) {
   useEffect(() => {
     let live = true;
     void (async () => {
-      const [m, t, k, s] = await Promise.all([
-        loadMine(camp.id),
-        supabase.from('camp_tariffs').select('id, name, price, active').eq('camp_id', camp.id).order('price'),
-        supabase.from('camp_cancel_terms').select('version, periods').eq('camp_id', camp.id).order('version', { ascending: false }).limit(1),
-        supabase.rpc('camp_seats', { cid: camp.id }),
-      ]);
-      if (!live) return;
-      if ('error' in m) return setError(m.error);
-      if (t.error) return setError(errMsg(t.error));
-      setTariffs((t.data ?? []) as Tariff[]);
-      setPeriods(k.error ? [] : (((k.data ?? [])[0]?.periods ?? []) as Period[]));
-      // места: при отказе базы строку просто не показываем
-      setSeats(s.error || typeof s.data !== 'number' ? null : s.data);
-      setMine({ kids: m.kids, parts: m.parts });
-      // документы видят только записанные участники: без записи список не запрашиваем
-      if (m.parts.some(p => p.status === 'registered')) {
-        const d = await supabase.rpc('camp_documents_list', { cid: camp.id });
-        if (live) setDocs(d.error ? [] : ((d.data ?? []) as Doc[]));
-      } else setDocs(null);
+      try {
+        const [m, t, k, s] = await Promise.all([
+          loadMine(camp.id),
+          supabase.from('camp_tariffs').select('id, name, price, active').eq('camp_id', camp.id).order('price'),
+          supabase.from('camp_cancel_terms').select('version, periods').eq('camp_id', camp.id).order('version', { ascending: false }).limit(1),
+          supabase.rpc('camp_seats', { cid: camp.id }),
+        ]);
+        if (!live) return;
+        if ('error' in m) return setError(m.error);
+        if (t.error) return setError(errMsg(t.error));
+        setTariffs((t.data ?? []) as Tariff[]);
+        setTermsFailed(Boolean(k.error));
+        setPeriods(k.error ? [] : (((k.data ?? [])[0]?.periods ?? []) as Period[]));
+        // места: при отказе базы нейтральная строка, не ноль (условие 82)
+        setSeatsFailed(Boolean(s.error) || typeof s.data !== 'number');
+        setSeats(s.error || typeof s.data !== 'number' ? null : s.data);
+        setMine({ kids: m.kids, parts: m.parts });
+        // документы видят только записанные участники: без записи список не запрашиваем
+        if (m.parts.some(p => p.status === 'registered')) {
+          const d = await supabase.rpc('camp_documents_list', { cid: camp.id });
+          if (!live) return;
+          setDocsFailed(Boolean(d.error));
+          setDocs(d.error ? [] : ((d.data ?? []) as Doc[]));
+        } else { setDocsFailed(false); setDocs(null); }
+      } catch {
+        // запрос отклонён целиком (сбой сети): экран ошибки с «Повторить», а не вечная загрузка (условие 85)
+        if (live) setError('Нет связи с сервером. Попробуйте ещё раз.');
+      }
     })();
     return () => { live = false; };
   }, [camp.id, reload]);
@@ -160,6 +173,7 @@ function CampCard({ camp, onBack }: { camp: Camp; onBack: () => void }) {
       <h1>{camp.name}</h1>
       <p className="muted">{fmtDate(camp.starts_on)} — {fmtDate(camp.ends_on)}{camp.location ? ` · ${camp.location}` : ''}</p>
       {seats !== null && <p>Свободно мест: {seats}</p>}
+      {seatsFailed && <p className="muted">Не удалось загрузить количество мест</p>}
       {camp.booking_deadline && <p className="muted">Бронь{camp.booking_fee ? ` ${money(Number(camp.booking_fee))}` : ''} до {fmtDate(camp.booking_deadline)}</p>}
       {camp.full_payment_deadline && <p className="muted">Полная оплата до {fmtDate(camp.full_payment_deadline)}</p>}
       {activeTariffs.length > 0 && (
@@ -168,22 +182,36 @@ function CampCard({ camp, onBack }: { camp: Camp; onBack: () => void }) {
           <ul>{activeTariffs.map(t => <li key={t.id}>{t.name}: {money(Number(t.price))}</li>)}</ul>
         </section>
       )}
-      {periods.length > 0 && (
+      {termsFailed && (
+        <section className="ks-card" aria-label="Условия отмены">
+          <h2>Условия отмены</h2>
+          <p role="alert" className="error">Не удалось загрузить условия отмены</p>
+          <button type="button" className="ks-btn secondary sm" style={{ width: 'auto' }} onClick={refresh}>Повторить</button>
+        </section>
+      )}
+      {!termsFailed && periods.length > 0 && (
         <section className="ks-card" aria-label="Условия отмены">
           <h2>Условия отмены</h2>
           <ul>{periods.map((p, i) => <li key={i}>{periodText(p)}</li>)}</ul>
         </section>
       )}
       {[...kidRows, ...guestRows].map(r => (
-        <PartRow key={r.key} name={r.name} kid={r.kid} part={r.part} camp={camp} open={open} tariffs={tariffs} periods={periods} onChanged={refresh} />
+        <PartRow key={r.key} name={r.name} kid={r.kid} part={r.part} camp={camp} open={open} tariffs={tariffs} periods={periods} termsFailed={termsFailed} onChanged={refresh} />
       ))}
-      {docs && docs.length > 0 && <Docs docs={docs} />}
+      {docsFailed && (
+        <section className="ks-card" aria-label="Документы">
+          <h2>Документы</h2>
+          <p role="alert" className="error">Не удалось загрузить документы</p>
+          <button type="button" className="ks-btn secondary sm" style={{ width: 'auto' }} onClick={refresh}>Повторить</button>
+        </section>
+      )}
+      {!docsFailed && docs && docs.length > 0 && <Docs docs={docs} />}
     </main>
   );
 }
 
-function PartRow(props: { name: string; kid: Kid | null; part: Part | null; camp: Camp; open: boolean; tariffs: Tariff[]; periods: Period[]; onChanged: () => void }) {
-  const { name, kid, part, camp, open, tariffs, periods, onChanged } = props;
+function PartRow(props: { name: string; kid: Kid | null; part: Part | null; camp: Camp; open: boolean; tariffs: Tariff[]; periods: Period[]; termsFailed: boolean; onChanged: () => void }) {
+  const { name, kid, part, camp, open, tariffs, periods, termsFailed, onChanged } = props;
   const { ask, dialog } = useConfirm();
   const [mode, setMode] = useState<'none' | 'register' | 'edit'>('none');
   const active = tariffs.filter(t => t.active);
@@ -212,6 +240,9 @@ function PartRow(props: { name: string; kid: Kid | null; part: Part | null; camp
           onChanged();
         }
       }
+    } catch {
+      // вызов отклонён целиком (сбой сети), а не ответ базы: понятный текст и возможность повторить (условие 85)
+      setMsg({ ok: false, text: 'Не удалось выполнить действие. Проверьте соединение и повторите.' });
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -241,7 +272,7 @@ function PartRow(props: { name: string; kid: Kid | null; part: Part | null; camp
     const ok = await ask({
       title: 'Отменить запись?',
       lines: [['Ребёнок', name], ['Сбор', camp.name], ['Внесено', money(paid)]],
-      note: periods.length ? `Условия отмены: ${periods.map(periodText).join('; ')}. Сумму возврата определяет администратор.` : 'Сумму возврата определяет администратор.',
+      note: termsFailed ? 'Условия отмены не удалось загрузить, уточните их у администратора. Сумму возврата определяет администратор.' : periods.length ? `Условия отмены: ${periods.map(periodText).join('; ')}. Сумму возврата определяет администратор.` : 'Сумму возврата определяет администратор.',
       confirmLabel: 'Отменить запись',
       danger: true,
     });

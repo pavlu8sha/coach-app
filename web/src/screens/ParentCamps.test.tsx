@@ -93,11 +93,12 @@ describe('Родитель: карточка сбора (условие 51)', ()
     // ребёнок без доступа (база не отдала players) не показывается и не запрашивается
     expect(screen.getAllByRole('region').map(r => r.getAttribute('aria-label'))).toEqual(['Тарифы', 'Условия отмены', 'Иванов Пётр', 'Иванова Аня', 'Гость Маша', 'Документы']);
   });
-  it('ошибка мест: строка мест не показывается, остальное на месте', async () => {
+  it('ошибка мест: нейтральная строка вместо числа, остальное на месте (условие 82)', async () => {
     seed();
     fake.rpc.camp_seats = () => ({ error: { message: 'forbidden' } });
     await openCamp();
     expect(await section('Иванов Пётр')).toBeInTheDocument();
+    expect(screen.getByText('Не удалось загрузить количество мест')).toBeInTheDocument();
     expect(screen.queryByText(/Свободно мест/)).not.toBeInTheDocument();
   });
   it('закончившийся сбор: отменённая запись видна, записать нельзя', async () => {
@@ -277,6 +278,96 @@ describe('Родитель: ошибки загрузки (условие 56)', 
     fake.errors = {};
     fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
     expect(await screen.findByText('Зимний лагерь')).toBeInTheDocument();
+  });
+});
+
+describe('Родитель: сбой источника не выдаётся за «ничего нет» (условия 82-85, приёмка #602)', () => {
+  it('условия отмены не загрузились: текст и «Повторить», в подтверждении отмены это сказано; после повтора условия на месте (83)', async () => {
+    seed();
+    fake.errors.camp_cancel_terms = 'boom';
+    await openCamp();
+    const terms = await section('Условия отмены');
+    expect(within(terms).getByText('Не удалось загрузить условия отмены')).toBeInTheDocument();
+    const petr = await section('Иванов Пётр');
+    fireEvent.click(within(petr).getByRole('button', { name: 'Отменить запись' }));
+    const dlg = await screen.findByRole('dialog');
+    expect(within(dlg).getByText(/Условия отмены не удалось загрузить/)).toBeInTheDocument();
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Отмена' }));
+    fake.errors = {};
+    fireEvent.click(within(terms).getByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByText(/Возврат полный/)).toBeInTheDocument();
+    expect(screen.queryByText('Не удалось загрузить условия отмены')).not.toBeInTheDocument();
+  });
+  it('условий действительно нет: блока нет и сообщения об ошибке нет (83)', async () => {
+    seed();
+    fake.db.camp_cancel_terms = [];
+    await openCamp();
+    await section('Иванов Пётр');
+    expect(screen.queryByRole('region', { name: 'Условия отмены' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Не удалось загрузить условия/)).not.toBeInTheDocument();
+  });
+  it('документы не загрузились: текст и «Повторить», после повтора список (84)', async () => {
+    seed();
+    let fail = true;
+    fake.rpc.camp_documents_list = () => (fail ? { error: { message: 'boom' } } : [{ id: 'd1', title: 'Памятка', version: 2, size_bytes: 1000, ready_at: '2026-11-02T10:00:00Z' }]);
+    await openCamp();
+    const docs = await section('Документы');
+    expect(within(docs).getByText('Не удалось загрузить документы')).toBeInTheDocument();
+    expect(within(docs).queryByText(/Памятка/)).not.toBeInTheDocument();
+    fail = false;
+    fireEvent.click(within(docs).getByRole('button', { name: 'Повторить' }));
+    await waitFor(() => expect(screen.getByText(/Памятка/)).toBeInTheDocument());
+    expect(screen.queryByText('Не удалось загрузить документы')).not.toBeInTheDocument();
+  });
+  it('документов действительно нет: блока нет (84)', async () => {
+    seed();
+    fake.rpc.camp_documents_list = () => [];
+    await openCamp();
+    await section('Иванов Пётр');
+    await waitFor(() => expect(fake.rpcCalls('camp_documents_list')).toHaveLength(1));
+    expect(screen.queryByRole('region', { name: 'Документы' })).not.toBeInTheDocument();
+  });
+  it('запись: вызов отклонён целиком, понятный текст, кнопка снова доступна (85)', async () => {
+    seed();
+    fake.rpc.camp_parent_register = () => Promise.reject(new Error('Failed to fetch'));
+    await openCamp();
+    const anya = await section('Иванова Аня');
+    fireEvent.click(within(anya).getByRole('button', { name: 'Записать' }));
+    fireEvent.click(within(anya).getByRole('button', { name: 'Записать на сбор' }));
+    const dlg = await screen.findByRole('dialog');
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Записать' }));
+    expect(await screen.findByText('Не удалось выполнить действие. Проверьте соединение и повторите.')).toBeInTheDocument();
+    expect(within(anya).getByRole('button', { name: 'Записать на сбор' })).not.toBeDisabled();
+  });
+  it('отмена: вызов отклонён целиком, понятный текст (85)', async () => {
+    seed();
+    fake.rpc.camp_parent_cancel = () => Promise.reject(new Error('Failed to fetch'));
+    await openCamp();
+    const petr = await section('Иванов Пётр');
+    fireEvent.click(within(petr).getByRole('button', { name: 'Отменить запись' }));
+    const dlg = await screen.findByRole('dialog');
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Отменить запись' }));
+    expect(await screen.findByText('Не удалось выполнить действие. Проверьте соединение и повторите.')).toBeInTheDocument();
+    expect(within(petr).getByRole('button', { name: 'Отменить запись' })).not.toBeDisabled();
+  });
+  it('открытие документа: сбой сети даёт понятный текст (85)', async () => {
+    seed();
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('Failed to fetch'); }));
+    vi.stubGlobal('open', vi.fn(() => ({ location: { href: '' }, opener: 'x', close: vi.fn() })));
+    await openCamp();
+    const docs = await section('Документы');
+    fireEvent.click(within(docs).getByRole('button', { name: 'Открыть' }));
+    expect(await within(docs).findByText('Нет связи с сервером. Попробуйте ещё раз.')).toBeInTheDocument();
+  });
+  it('начальная загрузка карточки отклонена целиком: экран ошибки с «Повторить», а не вечная загрузка (85)', async () => {
+    seed();
+    fake.rpc.camp_seats = () => Promise.reject(new Error('Failed to fetch'));
+    render(<ParentCamps />);
+    fireEvent.click(await screen.findByText('Зимний лагерь'));
+    expect(await screen.findByRole('button', { name: 'Повторить' })).toBeInTheDocument();
+    fake.rpc.camp_seats = () => 5;
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByText('Свободно мест: 5')).toBeInTheDocument();
   });
 });
 
