@@ -21,7 +21,7 @@
 О11. Права на функции: `owner_private.*` недоступны никому из `public/anon/authenticated/service_role`; `public.owner_me()` только `authenticated`. Новая функция внесена в список-страж `rls_definer_hardening_test.sql`.
 О12. Существующие права ролей не меняются: админ по-прежнему пишет и читает свои таблицы, политики RLS и старые cash-функции не изменены; полный `scripts/run-db-tests.sh` зелёный.
 О13. Реальный Owner в миграции не назначается (никакого seed). В реестре после миграции 0 строк. Назначение и отзыв только SQL владельцем БД по шаблонам `db/ops/owner-grant-template.sql` и `db/ops/owner-revoke-template.sql` (не применяются автоматически).
-О14. Операционные файлы: строка `0239_owner_foundation` в `db/ops/preflight.sql` (на базе без миграции даёт NOT_APPLIED, не падает; шаг `preflight_partial`), проверки в `db/ops/postcheck.sql`, откат `db/ops/rollback-0239-owner-foundation.sql`, который удаляет контур только при пустом реестре.
+О14. Операционные файлы: строка `0240_owner_foundation` в `db/ops/preflight.sql` (на базе без миграции даёт NOT_APPLIED, не падает; шаг `preflight_partial`), проверки в `db/ops/postcheck.sql`, откат `db/ops/rollback-0240-owner-foundation.sql`, который удаляет контур только при пустом реестре.
 
 ## Не входит
 PR-B (источники, list/detail RPC, экран), расходы, зарплаты, интерфейс управления Owner/Super Admin, изменение старых RLS и cash-RPC, назначение Owner в проде, применение миграции в проде, закрытие #819.

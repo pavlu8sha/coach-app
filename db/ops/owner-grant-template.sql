@@ -1,6 +1,6 @@
 -- ШАБЛОН назначения владельца клуба (#269, PR-A). Не выполняется автоматически и не входит в миграции.
 -- Запускает только владелец БД (SQL Editor, роль postgres) и только после отдельного решения владельца продукта.
--- Перед запуском: db/ops/preflight.sql даёт APPLIED для 0239_owner_foundation; подставьте реальные значения ниже.
+-- Перед запуском: db/ops/preflight.sql даёт APPLIED для 0240_owner_foundation; подставьте реальные значения ниже.
 -- Один do-блок без begin/commit, без пустых строк и комментариев внутри (SQL Editor режет иначе).
 -- 1. Проверка: найти пользователя и клуб.
 select u.id as user_id, u.display_name, u.telegram_id, u.club_id from public.users u where u.telegram_id = 0 /* подставить telegram_id */;

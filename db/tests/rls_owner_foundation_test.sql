@@ -1,4 +1,4 @@
--- pgTAP: #269 PR-A, основа полномочий Owner / Super Admin (0239). Условия: docs/acceptance/owner-foundation-269-pr-a-2026-12-03.md (О1–О14).
+-- pgTAP: #269 PR-A, основа полномочий Owner / Super Admin (0240). Условия: docs/acceptance/owner-foundation-269-pr-a-2026-12-03.md (О1–О14).
 begin;
 create extension if not exists pgtap;
 select plan(78);
@@ -38,7 +38,7 @@ alter default privileges in schema public grant all on tables to anon, authentic
 alter default privileges grant usage on schemas to anon, authenticated, service_role;
 drop function if exists public.owner_me();
 drop schema if exists owner_private cascade;
-\i db/migrations/0239_owner_foundation.sql
+\i db/migrations/0240_owner_foundation.sql
 select is(pg_temp.leaks(), '', 'О2: проход 1 (схема создаётся миграцией при USAGE по умолчанию): у anon, authenticated, service_role и PUBLIC нет никаких прав на схему, таблицу и функции');
 
 -- Проход 2: привилегии по умолчанию внутри самой схемы (худший случай: схема уже существует, объекты получают всё автоматически).
@@ -48,10 +48,10 @@ create schema owner_private;
 alter default privileges in schema owner_private grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema owner_private grant execute on functions to anon, authenticated, service_role;
 alter default privileges in schema owner_private grant all on sequences to anon, authenticated, service_role;
-\i db/migrations/0239_owner_foundation.sql
+\i db/migrations/0240_owner_foundation.sql
 select is(pg_temp.leaks(), '', 'О2: проход 2 (привилегии по умолчанию внутри схемы): прав по-прежнему нет');
 -- Повторный запуск миграции не ломает и не дублирует.
-\i db/migrations/0239_owner_foundation.sql
+\i db/migrations/0240_owner_foundation.sql
 select is(pg_temp.leaks(), '', 'О2: повторный запуск миграции: прав нет');
 select is((select count(*)::int from owner_private.grants), 0, 'О13: после миграции в реестре нет ни одной строки (нет seed)');
 

@@ -1,4 +1,4 @@
--- 0239 (#269, PR-A): основа полномочий Owner / Super Admin для будущего финансового кабинета.
+-- 0240 (#269, PR-A): основа полномочий Owner / Super Admin для будущего финансового кабинета.
 -- Условия: docs/acceptance/owner-foundation-269-pr-a-2026-12-03.md (О1–О14). Тест: db/tests/rls_owner_foundation_test.sql.
 --
 -- Что создаётся:
