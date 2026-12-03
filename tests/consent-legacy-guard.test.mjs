@@ -29,8 +29,9 @@ test('миграции после 0173 не содержат consent_revoked_at'
 
 test('0236: consent_revoked_at только в legacy-ветке revoke_consent', () => {
   const sql = fs.readFileSync(path.join(ROOT, 'db/migrations/0236_revoke_consent_idempotent.sql'), 'utf8');
-  const fnAt = sql.indexOf('create or replace function revoke_consent');
-  assert.notEqual(fnAt, -1, 'в 0236 не найдена функция revoke_consent');
+  const fn = /create or replace function (?:public\.)?revoke_consent/.exec(sql);
+  assert.ok(fn, 'в 0236 не найдена функция revoke_consent');
+  const fnAt = fn.index;
   const bodyAt = sql.indexOf('begin', fnAt);
   const bodyEnd = sql.indexOf('$$;', bodyAt);
   assert.notEqual(bodyEnd, -1, 'не найден конец функции revoke_consent');
