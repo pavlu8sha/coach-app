@@ -14,8 +14,6 @@ interface Row { id: string; kind: string; player: string; amount: number; paid_o
 interface Report { total: number; by_method: MethodSum[]; by_staff: StaffSum[]; rows: Row[] }
 
 type Preset = 'today' | 'day' | 'month' | 'custom';
-type Kind = 'all' | 'camps' | 'nocamps';
-const KIND_FILTERS: { value: Kind; label: string }[] = [{ value: 'all', label: 'Всё' }, { value: 'camps', label: 'Сборы' }, { value: 'nocamps', label: 'Без сборов' }];
 const CAMP_KIND = 'Сбор'; // вид операции из cash_report (0210)
 const METHOD_FILTERS = [{ value: '', label: 'Все' }, { value: 'Наличные', label: 'Наличные' }, { value: 'Перевод', label: 'Перевод' }, { value: 'не указан', label: 'Не указан' }];
 
@@ -35,10 +33,7 @@ function subset(r: Report, keep: (x: Row) => boolean): Report {
   };
 }
 
-/** Фильтр «Что показывать»: «Всё» — данные сервера как есть. */
-function byKind(r: Report, kind: Kind): Report {
-  return kind === 'all' ? r : subset(r, x => (x.kind === CAMP_KIND) === (kind === 'camps'));
-}
+const NO_CAMPS = '__nocamps'; // пункт списка «Без сборов»: все виды, кроме сбора
 
 export const lastDay = (monthStart: string) => {
   const [y, m] = monthStart.split('-').map(Number);
@@ -60,8 +55,7 @@ export default function CashReport() {
   const [location, setLocation] = useNavState('cr.location', '');
   const [method, setMethod] = useNavState('cr.method', '');
   const [report, setReport] = useState<Report | null>(null);
-  const [kind, setKind] = useNavState<Kind>('cr.kind', 'all');
-  const [vid, setVid] = useNavState('cr.vid', ''); // вид оплаты (#920): пусто = все виды
+  const [vid, setVid] = useNavState('cr.vid', ''); // вид оплаты (#920): пусто = все виды, NO_CAMPS = без сборов
   const [err, setErr] = useState<string | null>(null);
 
   const choose = (p: Preset) => {
@@ -85,11 +79,11 @@ export default function CashReport() {
 
   // в rows нет идентификатора сотрудника: при двух сотрудниках с одним именем суммы по людям после фильтра вида были бы склеены, поэтому фильтр недоступен
   const ambiguousStaff = report ? new Set(report.by_staff.map(x => x.name)).size < report.by_staff.length : false;
-  const base = report ? byKind(report, ambiguousStaff ? 'all' : kind) : null;
-  const vids = base ? [...new Set(base.rows.map(x => x.kind))] : [];
-  const vidNow = !ambiguousStaff && vids.includes(vid) ? vid : '';
-  const shown = base ? (vidNow ? subset(base, x => x.kind === vidNow) : base) : null;
-  const byVid = base ? vids.map(k => ({ kind: k, sum: base.rows.filter(x => x.kind === k).reduce((a, x) => a + x.amount, 0) })) : [];
+  const vids = report ? [...new Set(report.rows.map(x => x.kind))] : [];
+  const vidOk = vid === NO_CAMPS ? vids.includes(CAMP_KIND) : vids.includes(vid);
+  const vidNow = !ambiguousStaff && vidOk ? vid : '';
+  const sumOf = (k: string) => (report ? report.rows.filter(x => x.kind === k).reduce((a, x) => a + x.amount, 0) : 0);
+  const shown = report ? (vidNow === NO_CAMPS ? subset(report, x => x.kind !== CAMP_KIND) : vidNow ? subset(report, x => x.kind === vidNow) : report) : null;
 
   return (
     <main style={{ maxWidth: 560, margin: '0 auto', padding: '12px 16px calc(88px + var(--ks-safe-b))' }}>
@@ -115,23 +109,24 @@ export default function CashReport() {
           <label className="field">По<input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
         </div>
       )}
-      <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-        <label className="field" style={{ flex: 1 }}>Локация
+      <div className="ks-pair" style={{ marginTop: 8 }}>
+        <label className="field">Локация
           <select value={canonicalLocation(location)} onChange={e => setLocation(e.target.value)}>
             <option value="">Все локации</option>
             {locationOptions(location).map(l => <option key={l} value={l}>{l}</option>)}
           </select>
         </label>
+        <label className="field">Вид оплаты
+          <select value={vidNow} disabled={ambiguousStaff} onChange={e => setVid(e.target.value)}>
+            <option value="">Все виды</option>
+            {vids.includes(CAMP_KIND) && <option value={NO_CAMPS}>Без сборов</option>}
+            {vids.map(k => <option key={k} value={k}>{k} · {gel(sumOf(k))}</option>)}
+          </select>
+        </label>
       </div>
+      {ambiguousStaff && <p role="status" className="ks-muted" style={{ margin: '0 0 8px' }}>Фильтр по виду недоступен: в отчёте есть сотрудники с одинаковым именем, суммы по ним нельзя разделить.</p>}
       <div style={{ marginTop: 8 }}>
         <Segmented label="Способ оплаты" value={method} onChange={setMethod} items={METHOD_FILTERS} />
-      </div>
-      <div style={{ marginTop: 8 }}>
-        <Segmented label="Что показывать" value={ambiguousStaff ? 'all' : kind} disabled={ambiguousStaff} onChange={v => { if (!ambiguousStaff) setKind(v); }} items={KIND_FILTERS} />
-        <div style={{ marginTop: 8 }}>
-          <Segmented label="Вид оплаты" value={vidNow} disabled={ambiguousStaff} onChange={v => { if (!ambiguousStaff) setVid(v); }} wrap items={[{ value: '', label: 'Все виды' }, ...vids.map(k => ({ value: k, label: k }))]} />
-        </div>
-        {ambiguousStaff && <p role="status" className="ks-muted" style={{ margin: '4px 0 0' }}>Фильтр по виду недоступен: в отчёте есть сотрудники с одинаковым именем, суммы по ним нельзя разделить.</p>}
       </div>
 
       {to < from && <p role="alert" className="ks-muted">Конец периода раньше начала.</p>}
@@ -144,15 +139,6 @@ export default function CashReport() {
           <div className="ks-tiles">
             {shown.by_method.map(m => <div key={m.method} className="ks-tile"><b>{m.method}</b>{gel(m.sum)}</div>)}
           </div>
-
-          {byVid.length > 0 && (
-            <section aria-label="По видам">
-              <h2 className="ks-list-head"><span>По видам</span></h2>
-              <div className="ks-tiles">
-                {byVid.map(v => <div key={v.kind} className="ks-tile"><b>{v.kind}</b>{gel(v.sum)}</div>)}
-              </div>
-            </section>
-          )}
 
           <h2 className="ks-list-head"><span>По сотрудникам</span></h2>
           {shown.by_staff.length === 0 && <div className="ks-muted">Нет поступлений</div>}
