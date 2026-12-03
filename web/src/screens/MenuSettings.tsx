@@ -57,6 +57,7 @@ export default function MenuSettings({ onChanged }: { onChanged: () => void }) {
       {bar.map((id, i) => (
         <ListRow
           key={id}
+          icon={sectionById(id)?.icon}
           title={sectionById(id)?.title ?? id}
           end={
             <span className="ks-line">
@@ -71,6 +72,7 @@ export default function MenuSettings({ onChanged }: { onChanged: () => void }) {
       {rest.filter(s => s.id !== 'menu').map(s => (
         <ListRow
           key={s.id}
+          icon={s.icon}
           title={s.title}
           sub={[s.sub]}
           end={<button type="button" className="ks-btn secondary sm" style={{ width: 'auto' }} aria-label={`На панель: ${s.title}`} disabled={bar.length >= MAX_BAR} onClick={() => change([...bar, s.id])}>На панель</button>}

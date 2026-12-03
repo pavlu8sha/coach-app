@@ -29,10 +29,15 @@ export function Avatar({ name, large = false }: { name: string; large?: boolean 
 }
 
 /** Строка списка: аватар, заголовок, подписи, статус справа, стрелка. С onClick — кнопка. */
-export function ListRow(props: { title: string; sub?: ReactNode[]; avatar?: string; end?: ReactNode; onClick?: () => void; selected?: boolean; endInline?: boolean }) {
+export function ListRow(props: { title: string; sub?: ReactNode[]; avatar?: string; end?: ReactNode; onClick?: () => void; selected?: boolean; endInline?: boolean; icon?: NavIcon }) {
   const inner = (
     <>
       {props.avatar !== undefined && <Avatar name={props.avatar} />}
+      {props.icon && (
+        <span className="ks-row-ico" aria-hidden="true">
+          <NavSvg icon={props.icon} size={22} />
+        </span>
+      )}
       <span className="ks-row-main">
         <span className="ks-row-title">{props.title}</span>
         {props.sub?.map((s, i) => (
@@ -260,10 +265,98 @@ const NAV_ICONS = {
       <path d="M12 7v5l3 2" />
     </>
   ),
+  'clipboard-check': (
+    <>
+      <rect x="5" y="4" width="14" height="17" rx="2" />
+      <path d="M9 2.5h6V6H9zM9 13.5l2 2 4-4" />
+    </>
+  ),
+  ticket: (
+    <>
+      <path d="M4 6h16a1 1 0 0 1 1 1v3a2 2 0 0 0 0 4v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3a2 2 0 0 0 0-4V7a1 1 0 0 1 1-1z" />
+      <path d="M14 8v1.5M14 11.25v1.5M14 14.5V16" />
+    </>
+  ),
+  dumbbell: <path d="M6 8v8M3.5 10v4M18 8v8M20.5 10v4M6 12h12" />,
+  package: ICONS.box,
+  tent: <path d="M3 20h18M12 5L4.5 20M12 5l7.5 15M10 20l2-5 2 5" />,
+  image: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <circle cx="9" cy="10" r="1.5" />
+      <path d="M21 16l-5-5L6 20" />
+    </>
+  ),
+  'book-open': <path d="M12 6.5C10.5 5.3 8.2 5 4 5v12c4.2 0 6.5.3 8 1.5 1.5-1.2 3.8-1.5 8-1.5V5c-4.2 0-6.5.3-8 1.5zM12 6.5V18.5" />,
+  'user-plus': (
+    <>
+      <circle cx="9" cy="8" r="4" />
+      <path d="M2 21a7 7 0 0 1 14 0M19 8v6M16 11h6" />
+    </>
+  ),
+  star: <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z" />,
+  'user-round-cog': (
+    <>
+      <circle cx="10" cy="8" r="4" />
+      <path d="M3 21a7 7 0 0 1 11-5.7" />
+      <circle cx="18" cy="18" r="2" />
+      <path d="M18 14v1M18 21v1M14 18h1M21 18h1" />
+    </>
+  ),
+  tag: (
+    <>
+      <path d="M3.5 12.5V4.5h8l9 9-8 8z" />
+      <circle cx="8" cy="9" r="1.2" />
+    </>
+  ),
+  'wallet-cards': (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="M3 10h18M7 15h3" />
+    </>
+  ),
+  settings: (
+    <>
+      <circle cx="12" cy="12" r="6" />
+      <circle cx="12" cy="12" r="2.5" />
+      <path d="M12 3v3M12 18v3M3 12h3M18 12h3M16.2 7.8l2.1-2.1M16.2 16.2l2.1 2.1M7.8 16.2l-2.1 2.1M7.8 7.8L5.7 5.7" />
+    </>
+  ),
+  'calendar-clock': (
+    <>
+      <path d="M20 11V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M4 10h16M8 3v4M16 3v4" />
+      <circle cx="17" cy="17" r="4" />
+      <path d="M17 15v2l1.2 1" />
+    </>
+  ),
+  'list-check': <path d="M10 6h10M10 12h10M10 18h10M3.5 6l1.5 1.5L7.5 5M3.5 12l1.5 1.5 2.5-2.5M3.5 18l1.5 1.5 2.5-2.5" />,
+  'sliders-horizontal': (
+    <>
+      <path d="M3 7h9M16 7h5M3 17h5M12 17h9" />
+      <circle cx="14" cy="7" r="2" />
+      <circle cx="10" cy="17" r="2" />
+    </>
+  ),
+  info: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5M12 8h.01" />
+    </>
+  ),
 };
 
 /** Нижняя навигация: иконка и подпись, текущий раздел — aria-current. Закреплена внизу с учётом безопасной зоны. */
 export type NavIcon = keyof typeof NAV_ICONS;
+
+/** Контурная иконка из словаря NAV_ICONS (24×24, stroke 1.8): нижняя панель и каталоги разделов. */
+export function NavSvg(props: { icon: NavIcon; size?: number; className?: string }) {
+  const size = props.size ?? 24;
+  return (
+    <svg className={props.className} viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      {NAV_ICONS[props.icon]}
+    </svg>
+  );
+}
 
 export function BottomNav<T extends string>(props: { value: T; items: { value: T; label: string; icon: NavIcon; ariaLabel?: string }[]; onChange: (v: T) => void; label: string }) {
   return (
@@ -271,9 +364,7 @@ export function BottomNav<T extends string>(props: { value: T; items: { value: T
       <div>
         {props.items.map(it => (
           <button key={it.value} type="button" aria-label={it.ariaLabel} aria-current={it.value === props.value ? 'page' : undefined} onClick={() => (it.value === props.value ? props.onChange(it.value) : dirtyGuard.leave(() => props.onChange(it.value)))}>
-            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              {NAV_ICONS[it.icon]}
-            </svg>
+            <NavSvg icon={it.icon} />
             <span>{it.label}</span>
           </button>
         ))}

@@ -335,7 +335,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
             { value: 'home', label: 'Главная', icon: 'child' },
             ...(linked ? [{ value: 'matches' as const, label: 'Матчи', icon: 'trophy' as const }] : []),
             { value: 'schedule', label: 'Расписание', icon: 'calendar' },
-            { value: 'about', label: 'О клубе', icon: 'user' },
+            { value: 'about', label: 'О клубе', icon: 'info' },
           ]}
         />
       </>
@@ -353,7 +353,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
           value={tab === 'schedule' ? 'schedule' : 'about'}
           onChange={setTab}
           items={[
-            { value: 'about', label: 'О клубе', icon: 'user' },
+            { value: 'about', label: 'О клубе', icon: 'info' },
             { value: 'schedule', label: 'Расписание', icon: 'calendar' },
           ]}
         />
