@@ -7,6 +7,7 @@ with expected(fn, for_app) as (values
   ('ind_create_session(date,time,boolean,text)', true), ('ind_set_paid(uuid,uuid,boolean)', true), ('ind_set_attended(uuid,uuid,boolean)', true), ('ind_book(uuid,uuid)', false),
   ('extra_create_session(date,numeric,text)', true), ('extra_set_paid(uuid,uuid,boolean,text,numeric)', true), ('extra_set_attended(uuid,uuid,boolean)', true),
   ('eq_create_order(uuid,jsonb,text,text,boolean,text,numeric,uuid)', true), ('eq_add_payment(uuid,numeric)', true), ('eq_set_issued(uuid,text,boolean,text,date)', true), ('eq_catalog_save(text,numeric,date)', true),
+  ('eq_kit_sizes()', true), ('eq_sizes_save(text,text[])', true), ('eq_size_assert(uuid,text,text)', false), ('eq_player_location(uuid)', false),
   ('camp_save(uuid,text,text,date,date,numeric,date,date,boolean)', true), ('camp_pay(uuid,numeric,text,date,text,text)', true), ('camp_cancel_payment(uuid)', true),
   ('tl_add(date,text,text,text,time,time,text,boolean)', true), ('tl_confirm(date,text,text,time,time,text,text[])', true),
   ('parent_calendar(uuid,date,date)', true),
@@ -20,8 +21,8 @@ select fn,
 from expected
 union all
 select 'таблица ' || t, to_regclass(t) is not null, null, null, to_regclass(t) is not null
-from unnest(array['child_codes', 'child_links', 'extra_sessions', 'extra_bookings', 'equipment_issues', 'individual_regulars', 'lead_drafts', 'notifications']) t
+from unnest(array['child_codes', 'child_links', 'extra_sessions', 'extra_bookings', 'equipment_issues', 'individual_regulars', 'lead_drafts', 'notifications', 'equipment_sizes']) t
 union all
 select 'RLS включён: ' || t, true, null, null, coalesce((select relrowsecurity from pg_class where oid = to_regclass(t)), false)
-from unnest(array['child_codes', 'extra_sessions', 'extra_bookings', 'equipment_issues', 'individual_regulars', 'lead_drafts', 'notifications']) t
+from unnest(array['child_codes', 'extra_sessions', 'extra_bookings', 'equipment_issues', 'individual_regulars', 'lead_drafts', 'notifications', 'equipment_sizes']) t
 order by ok, 1;
