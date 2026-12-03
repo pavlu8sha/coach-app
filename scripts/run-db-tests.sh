@@ -153,6 +153,24 @@ preflight_partial "без 0232" '0232_fee_pay_serialization' 0232_fee_pay_serial
 preflight_partial "без 0234" '0234_match_fee_set_started' 0234_match_fee_set_started
 # 0236 (идемпотентный revoke_consent) самостоятельна: на базе без неё строка 0236 даёт NOT_APPLIED.
 preflight_partial "без 0236" '0236_revoke_consent_idempotent' 0236_revoke_consent_idempotent
+# 0239 (основа Owner, #269 PR-A) самостоятельна: на базе без неё схемы и функций нет (to_regnamespace/to_regclass/to_regprocedure), строка 0239 даёт NOT_APPLIED.
+preflight_partial "без 0239" '0239_owner_foundation' 0239_owner_foundation
+# Откат 0239 (#269 PR-A): на пустом реестре убирает контур, при непустом отказывает и ничего не теряет (O14).
+echo "== rollback 0239 (db/ops/rollback-0239-owner-foundation.sql)"
+rbdb="${DB}_rb"
+$PSQL -q -d postgres -c "drop database if exists $rbdb" -c "create database $rbdb"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0239: миграция $f не применилась"; fail=1; }; done
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0239-owner-foundation.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -q -At -d "$rbdb" -c "select to_regnamespace('owner_private') is null and to_regprocedure('public.owner_me()') is null")" = "t" ]; then
+  echo "ok - rollback 0239 на пустом реестре убрал схему и owner_me"
+else echo "not ok - rollback 0239 на пустом реестре не отработал"; fail=1; fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0239_owner_foundation.sql >/dev/null 2>&1
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -c "insert into public.clubs (id, name) values ('00000000-0000-0000-0000-000000000c39', 'c'); insert into public.users (id, telegram_id) values ('00000000-0000-0000-0000-000000000a39', 3939); insert into owner_private.grants (user_id, role, club_id) values ('00000000-0000-0000-0000-000000000a39', 'owner', '00000000-0000-0000-0000-000000000c39')" >/dev/null 2>&1
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0239-owner-foundation.sql >/dev/null 2>&1; then echo "not ok - rollback 0239 не отказал при непустом реестре"; fail=1
+elif [ "$($PSQL -q -At -d "$rbdb" -c "select count(*) from owner_private.grants")" = "1" ]; then echo "ok - rollback 0239 при непустом реестре отказал, строка на месте"
+else echo "not ok - rollback 0239 при непустом реестре потерял данные"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rbdb"
 for t in db/tests/*_test.sql; do
   echo "== $t"
   out=$($PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f "$t" 2>&1) || { echo "$out"; fail=1; continue; }
