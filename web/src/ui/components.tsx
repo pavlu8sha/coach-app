@@ -345,6 +345,16 @@ const NAV_ICONS = {
   ),
 };
 
+/** Шеврон «назад/вперёд» (контурный SVG 24×24, stroke 1.8) для кнопок листания, например месяцев календаря. */
+export function ChevronSvg(props: { dir: 'left' | 'right'; size?: number }) {
+  const size = props.size ?? 20;
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d={props.dir === 'left' ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'} />
+    </svg>
+  );
+}
+
 /** Нижняя навигация: иконка и подпись, текущий раздел — aria-current. Закреплена внизу с учётом безопасной зоны. */
 export type NavIcon = keyof typeof NAV_ICONS;
 

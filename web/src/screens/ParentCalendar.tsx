@@ -3,7 +3,7 @@ import { useNavState } from '../nav';
 import { canonicalLocation } from '../lib/branches';
 import { loadMyChildren } from '../lib/myChildren';
 import { supabase } from '../lib/supabase';
-import { EmptyState } from '../ui/components';
+import { ChevronSvg, EmptyState } from '../ui/components';
 import { Failure, Loading } from './Message';
 
 interface Child {
@@ -229,9 +229,9 @@ export default function ParentCalendar() {
 
       <section aria-label="Календарь событий" style={{ maxWidth: 560, margin: '0 auto' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 12 }}>
-          <button type="button" className="ks-btn sm ks-tap" aria-label="Предыдущий месяц" disabled={month <= minMonth} onClick={() => shiftMonth(-1)}>‹</button>
+          <button type="button" className="ks-btn sm ks-tap" aria-label="Предыдущий месяц" disabled={month <= minMonth} onClick={() => shiftMonth(-1)}><ChevronSvg dir="left" /></button>
           <h2 style={{ margin: 0, fontSize: 18 }}>{upFirst(formatMonth(month))}</h2>
-          <button type="button" className="ks-btn sm ks-tap" aria-label="Следующий месяц" onClick={() => shiftMonth(1)}>›</button>
+          <button type="button" className="ks-btn sm ks-tap" aria-label="Следующий месяц" onClick={() => shiftMonth(1)}><ChevronSvg dir="right" /></button>
         </div>
         <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}>
           <button type="button" className="ks-btn secondary sm ks-tap" onClick={goToday}>Сегодня</button>
