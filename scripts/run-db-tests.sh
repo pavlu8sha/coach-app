@@ -158,6 +158,67 @@ preflight_partial "без 0234" '0234_match_fee_set_started' 0234_match_fee_set_
 preflight_partial "без 0236" '0236_revoke_consent_idempotent' 0236_revoke_consent_idempotent
 # 0239 (права service_role на сборы, #602) самостоятельна: на базе без неё preflight не падает (to_regclass, has_table_privilege), строка 0239 даёт NOT_APPLIED.
 preflight_partial "без 0239" '0239_camp_service_role_privileges' 0239_camp_service_role_privileges
+# 0240 (основа Owner, #269 PR-A) самостоятельна: на базе без неё схемы и функций нет (to_regnamespace/to_regclass/to_regprocedure), строка 0240 даёт NOT_APPLIED.
+preflight_partial "без 0240" '0240_owner_foundation' 0240_owner_foundation
+# Откат 0240 (#269 PR-A): на пустом реестре убирает контур, при непустом отказывает и ничего не теряет (O14).
+echo "== rollback 0240 (db/ops/rollback-0240-owner-foundation.sql)"
+rbdb="${DB}_rb"
+$PSQL -q -d postgres -c "drop database if exists $rbdb" -c "create database $rbdb"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0240: миграция $f не применилась"; fail=1; }; done
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0240-owner-foundation.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -q -At -d "$rbdb" -c "select to_regnamespace('owner_private') is null and to_regprocedure('public.owner_me()') is null")" = "t" ]; then
+  echo "ok - rollback 0240 на пустом реестре убрал схему и owner_me"
+else echo "not ok - rollback 0240 на пустом реестре не отработал"; fail=1; fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0240_owner_foundation.sql >/dev/null 2>&1
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -c "insert into public.clubs (id, name) values ('00000000-0000-0000-0000-000000000c39', 'c'); insert into public.users (id, telegram_id) values ('00000000-0000-0000-0000-000000000a39', 3939); insert into owner_private.grants (user_id, role, club_id) values ('00000000-0000-0000-0000-000000000a39', 'owner', '00000000-0000-0000-0000-000000000c39')" >/dev/null 2>&1
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0240-owner-foundation.sql >/dev/null 2>&1; then echo "not ok - rollback 0240 не отказал при непустом реестре"; fail=1
+elif [ "$($PSQL -q -At -d "$rbdb" -c "select count(*) from owner_private.grants")" = "1" ]; then echo "ok - rollback 0240 при непустом реестре отказал, строка на месте"
+else echo "not ok - rollback 0240 при непустом реестре потерял данные"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rbdb"
+# TECH-01 (#941): preflight и postcheck сами ловят любую лишнюю привилегию на контуре Owner (схема, таблица, колонки, функции; PUBLIC, anon, authenticated, service_role).
+echo "== preflight/postcheck 0240: выдача запрещённой привилегии даёт NOT APPLIED / ok=f"
+acldb="${DB}_acl"
+$PSQL -q -d postgres -c "drop database if exists $acldb" -c "create database $acldb"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$acldb" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$acldb" -f "$f" >/dev/null 2>&1 || { echo "not ok - acl 0240: миграция $f не применилась"; fail=1; }; done
+acl_status() { $PSQL -q -At -v ON_ERROR_STOP=1 -d "$acldb" -f db/ops/preflight.sql | awk -F'|' '$1 == "0240_owner_foundation" {print $3}'; }
+acl_post() { $PSQL -q -At -v ON_ERROR_STOP=1 -d "$acldb" -f db/ops/postcheck.sql | awk -F'|' '$1 ~ /^ACL контура owner_private/ || $1 ~ /^owner_me\(\): EXECUTE/ {n++; if ($5 != "t") bad = 1} END {print (n == 2 && !bad) ? "t" : "f"}'; }
+[ "$(acl_status)" = "APPLIED" ] && [ "$(acl_post)" = "t" ] && echo "ok - 0240: чистая база: preflight APPLIED, postcheck ACL ok" || { echo "not ok - 0240: чистая база не APPLIED/ok ($(acl_status)/$(acl_post))"; fail=1; }
+while IFS='|' read -r bad good; do
+  [ -z "$bad" ] && continue
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$acldb" -c "$bad" >/dev/null 2>&1 || { echo "not ok - 0240: не удалось смоделировать: $bad"; fail=1; continue; }
+  st=$(acl_status); pc=$(acl_post)
+  if [ "$st" = "NOT_APPLIED" ] && { [ "$pc" = "f" ] || [ -z "$pc" ]; }; then echo "ok - 0240: «$bad» даёт NOT_APPLIED и ok=f"; else echo "not ok - 0240: «$bad» не замечено (preflight=$st, postcheck=$pc)"; fail=1; fi
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$acldb" -c "$good" >/dev/null 2>&1 || { echo "not ok - 0240: не удалось откатить: $good"; fail=1; }
+done <<'ACLCASES'
+grant usage on schema owner_private to public|revoke usage on schema owner_private from public
+grant create on schema owner_private to anon|revoke create on schema owner_private from anon
+grant usage on schema owner_private to authenticated|revoke usage on schema owner_private from authenticated
+grant usage on schema owner_private to service_role|revoke usage on schema owner_private from service_role
+grant select on owner_private.grants to anon|revoke select on owner_private.grants from anon
+grant insert on owner_private.grants to authenticated|revoke insert on owner_private.grants from authenticated
+grant update on owner_private.grants to service_role|revoke update on owner_private.grants from service_role
+grant delete on owner_private.grants to public|revoke delete on owner_private.grants from public
+grant truncate on owner_private.grants to anon|revoke truncate on owner_private.grants from anon
+grant references on owner_private.grants to authenticated|revoke references on owner_private.grants from authenticated
+grant trigger on owner_private.grants to service_role|revoke trigger on owner_private.grants from service_role
+grant select (note) on owner_private.grants to public|revoke select (note) on owner_private.grants from public
+grant update (note) on owner_private.grants to public|revoke update (note) on owner_private.grants from public
+grant references (note) on owner_private.grants to public|revoke references (note) on owner_private.grants from public
+grant select (note) on owner_private.grants to authenticated|revoke select (note) on owner_private.grants from authenticated
+grant update (note) on owner_private.grants to anon|revoke update (note) on owner_private.grants from anon
+grant execute on function owner_private.is_owner(uuid) to public|revoke execute on function owner_private.is_owner(uuid) from public
+grant execute on function owner_private.require_owner(uuid) to authenticated|revoke execute on function owner_private.require_owner(uuid) from authenticated
+grant execute on function owner_private.grants_audit() to anon|revoke execute on function owner_private.grants_audit() from anon
+grant execute on function owner_private.grants_guard() to service_role|revoke execute on function owner_private.grants_guard() from service_role
+grant execute on function public.owner_me() to public|revoke execute on function public.owner_me() from public
+grant execute on function public.owner_me() to anon|revoke execute on function public.owner_me() from anon
+grant execute on function public.owner_me() to service_role|revoke execute on function public.owner_me() from service_role
+revoke execute on function public.owner_me() from authenticated|grant execute on function public.owner_me() to authenticated
+ACLCASES
+[ "$(acl_status)" = "APPLIED" ] && [ "$(acl_post)" = "t" ] && echo "ok - 0240: после отката всех выдач снова APPLIED / ok" || { echo "not ok - 0240: после отката выдач не APPLIED ($(acl_status)/$(acl_post))"; fail=1; }
+$PSQL -q -d postgres -c "drop database if exists $acldb"
 for t in db/tests/*_test.sql; do
   echo "== $t"
   out=$($PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f "$t" 2>&1) || { echo "$out"; fail=1; continue; }

@@ -33,7 +33,7 @@ test('preflight.sql использует статусы и не советует
 
 test('preflight.sql не угадывает объекты через pg_proc limit 1 и не теряет схему', () => {
   assert.doesNotMatch(preflight, /from\s+pg_proc[\s\S]*?limit\s+1/i);
-  assert.doesNotMatch(preflight, /to_reg(class|procedure|proc)\('(?!public\.)/);
+  assert.doesNotMatch(preflight, /to_reg(class|procedure|proc)\('(?!public\.|owner_private\.)/);
   assert.doesNotMatch(preflight, /pg_policies\s+where\s+tablename/i);
   for (const [i, line] of preflight.split(/\r?\n/).entries()) {
     if (!/information_schema\.(columns|tables)/.test(line)) continue;
