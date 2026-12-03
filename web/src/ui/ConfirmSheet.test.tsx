@@ -108,6 +108,14 @@ describe('опасная кнопка: токены и контраст', () => 
   const light = tokens.slice(0, tokens.indexOf('@media'));
   const dark = tokens.slice(tokens.indexOf(":root[data-theme='dark']"));
   const auto = tokens.slice(tokens.indexOf('@media'), tokens.indexOf(":root[data-theme='dark']"));
+  it('утверждённые значения токенов закреплены', () => {
+    expect(val(light, '--ks-danger')).toBe('#c0392b');
+    expect(val(light, '--ks-on-danger')).toBe('#ffffff');
+    for (const b of [dark, auto]) { expect(val(b, '--ks-danger')).toBe('#f0866f'); expect(val(b, '--ks-on-danger')).toBe('#0b1020'); }
+  });
+  it('отступ заголовка не перекрывается `.ks-card h2`', () => {
+    expect(kit).toMatch(/\.ks-card h2\.ks-confirm-title[^{]*\{[^}]*margin: 0 0 8px/);
+  });
   it('светлая тема', () => { expect(ratio(val(light, '--ks-danger'), val(light, '--ks-on-danger'))).toBeGreaterThanOrEqual(4.5); });
   it('тёмная тема (явная и по системе)', () => {
     expect(ratio(val(dark, '--ks-danger'), val(dark, '--ks-on-danger'))).toBeGreaterThanOrEqual(4.5);
