@@ -75,6 +75,24 @@ describe('«Матчи» тренера', () => {
     ]);
   });
 
+  it('обычное сохранение и последующее обновление состава идут через save_match', async () => {
+    seed();
+    render(<CoachMatches groups={groups} />);
+    fireEvent.click(await screen.findByText('Олимп'));
+    await screen.findByText('Иванов Пётр');
+    fireEvent.click(screen.getByText('Сохранить матч'));
+    await waitFor(() => expect(fake.rpcCalls('save_match')).toHaveLength(1));
+    // после сохранения состав перечитывается: ждём завершения Loading и возврата controls
+    await waitFor(() => expect(screen.queryByRole('status', { name: 'Загрузка' })).not.toBeInTheDocument());
+    fireEvent.click(await screen.findByRole('button', { name: /Показать всех игроков команды/ }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Сидоров Ян' }));
+    fireEvent.click(within(screen.getByText('Сидоров Ян').closest('.ks-card') as HTMLElement).getByRole('button', { name: 'Оценка 3: Сидоров Ян' }));
+    fireEvent.click(screen.getByText('Сохранить матч'));
+    await waitFor(() => expect(fake.rpcCalls('save_match')).toHaveLength(2));
+    expect(fake.rpcCalls('save_match')[1].roster).toContainEqual({ player_id: 'p2', played: true, goals: 0, best: false, performance_rating: 3 });
+    expect(fake.rpcCalls('save_match_tech')).toHaveLength(0);
+  });
+
   it('технический результат: смена признака сохраняется одним запросом save_match_tech, без обычного сохранения (#504)', async () => {
     seed();
     fake.rpc.save_match_tech = () => 'm1';
