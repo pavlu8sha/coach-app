@@ -1,7 +1,7 @@
 -- pgTAP: #652, заказ экипировки родителем (0238). Условия: docs/acceptance/eq-652-stage4-parent-create-order-2026-12-03.md (Ч1–Ч11, Ч13).
 begin;
 create extension if not exists pgtap;
-select plan(125);
+select plan(134);
 
 -- Права проверяются на базе с привилегиями по умолчанию Supabase: объекты миграции создаются заново и получают их автоматически.
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
@@ -265,6 +265,30 @@ select throws_ok($$select eq_parent_create_batch(jsonb_build_array(jsonb_build_o
 select as_pg();
 select is(n_orders() = :ob and n_lines() = :lb, true, 'Ч10/TECH-02: после этого отказа заказов и строк не прибавилось');
 select is((select count(*)::int from equipment_order_batches where request_id = k(4161)), 1, 'Ч10/TECH-02: отпечаток пакета один');
+
+-- TECH-03 (ревью #935): отсутствующее quantity и JSON null дают один отпечаток (оба = 1)
+select as_user(k(4013));
+insert into res select 'qa1', eq_parent_create_batch(jsonb_build_array(jsonb_build_object('player_id', k(4037), 'lines', '[{"kit":"Дождевик","size":"M"}]'::jsonb)), k(4171));
+insert into res select 'qa2', eq_parent_create_batch(jsonb_build_array(jsonb_build_object('player_id', k(4037), 'lines', '[{"kit":"Дождевик","size":"M","quantity":null}]'::jsonb)), k(4171));
+insert into res select 'qb1', eq_parent_create_batch(jsonb_build_array(jsonb_build_object('player_id', k(4032), 'lines', '[{"kit":"Дождевик","size":"M","quantity":null}]'::jsonb)), k(4172));
+insert into res select 'qb2', eq_parent_create_batch(jsonb_build_array(jsonb_build_object('player_id', k(4032), 'lines', '[{"kit":"Дождевик","size":"M"}]'::jsonb)), k(4172));
+select as_pg();
+select is((select v->>'duplicate' from res where k = 'qa2'), 'true', 'TECH-03: сначала quantity нет, повтор с quantity: null: duplicate = true');
+select is((select v->'orders' from res where k = 'qa2'), (select v->'orders' from res where k = 'qa1'), 'TECH-03: сначала quantity нет, повтор с null: те же заказы');
+select is((select v->>'duplicate' from res where k = 'qb2'), 'true', 'TECH-03: сначала quantity: null, повтор без поля: duplicate = true');
+select is((select v->'orders' from res where k = 'qb2'), (select v->'orders' from res where k = 'qb1'), 'TECH-03: сначала null, повтор без поля: те же заказы');
+select as_user(k(4013));
+insert into res select 'q3a', eq_parent_create_batch(jsonb_build_array(jsonb_build_object('player_id', k(4032), 'lines', '[{"kit":"Дождевик","size":"M","quantity":3}]'::jsonb)), k(4173));
+insert into res select 'q3b', eq_parent_create_batch(jsonb_build_array(jsonb_build_object('player_id', k(4032), 'lines', '[{"kit":"Дождевик","size":"M","quantity":3}]'::jsonb)), k(4173));
+select as_pg();
+select is((select v->>'duplicate' from res where k = 'q3b') || '/' || (select (v->'orders'->0->>'order_id') = (select v->'orders'->0->>'order_id' from res where k = 'q3a') from res where k = 'q3b'), 'true/true', 'TECH-03: обычное quantity = 3 работает, точный повтор возвращает тот же заказ');
+select is((select sum(quantity)::int from equipment_order_lines where order_id = (select (v->'orders'->0->>'order_id')::uuid from res where k = 'q3a')), 3, 'TECH-03: количество 3 сохранено');
+select n_orders() as oq, n_lines() as lq \gset
+select as_user(k(4013));
+select throws_ok($$select eq_parent_create_batch(jsonb_build_array(jsonb_build_object('player_id', k(4037), 'lines', '[{"kit":"Дождевик","size":"M","quantity":2}]'::jsonb)), k(4171))$$, '22023', 'request id reused', 'TECH-03: действительное изменение quantity под тем же ключом: request id reused');
+select throws_ok($$select eq_parent_create_batch(jsonb_build_array(jsonb_build_object('player_id', k(4032), 'lines', '[{"kit":"Дождевик","size":"M","quantity":2}]'::jsonb)), k(4173))$$, '22023', 'request id reused', 'TECH-03: quantity 3 → 2 под тем же ключом: request id reused');
+select as_pg();
+select is(n_orders() = :oq and n_lines() = :lq, true, 'TECH-03: после отказов заказов и строк не прибавилось');
 select as_pg();
 select n_orders() as o1, n_lines() as l1 \gset
 select as_user(k(4013));

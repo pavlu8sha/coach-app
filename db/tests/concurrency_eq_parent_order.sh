@@ -74,6 +74,24 @@ no=$(q -c "select count(*) from equipment_orders where created_by = '$P1' and re
 losers=$(cat "$T"/x?.out "$T"/y?.out | grep -c "request id reused" || true)
 [ "$losers" = 4 ] && ok "все четыре вызова чужого состава отклонены: request id reused" || bad "отклонено $losers из 4"
 
+# 2в. Шесть одновременных вызовов пакета с ОДИНАКОВЫМ составом и одним ключом (ревью #935, TECH-04): один пакет, один набор заказов
+RQ2=00000000-0000-0000-0000-0000ee654d01
+for i in 1 2 3 4 5 6; do
+  { as "$P1"; echo "select pg_sleep(0.1); select eq_parent_create_batch('$X'::jsonb, '$RQ2');"; } > "$T/z$i.sql"
+done
+for i in 1 2 3 4 5 6; do $PSQL -q -t -A -d "$DB" -f "$T/z$i.sql" > "$T/z$i.out" 2>&1 & done; wait
+errs=$(cat "$T"/z?.out | grep -c "ERROR" || true)
+newc=$(cat "$T"/z?.out | grep -c '"duplicate": *false' || true)
+dupc=$(cat "$T"/z?.out | grep -c '"duplicate": *true' || true)
+sets=$(for i in 1 2 3 4 5 6; do grep -o '"order_id": *"[0-9a-f-]*"' "$T/z$i.out" | sort | tr -d '\n'; echo; done | sort -u | wc -l)
+nb=$(q -c "select count(*) from equipment_order_batches where created_by = '$P1' and request_id = '$RQ2'")
+keys=$(q -c "select count(*) from equipment_orders where created_by = '$P1' and request_id in (select md5('$RQ2:' || x)::uuid from unnest(array['$KA', '$KB']) x)")
+nl=$(q -c "select count(*) from equipment_order_lines where order_id in (select id from equipment_orders where created_by = '$P1' and request_id in (select md5('$RQ2:' || x)::uuid from unnest(array['$KA', '$KB']) x))")
+[ "$errs" = 0 ] && ok "одинаковые пакеты с одним ключом: ни одной ошибки" || { bad "ошибок $errs"; cat "$T"/z?.out; }
+[ "$newc" = 1 ] && [ "$dupc" = 5 ] && ok "ровно один вызов duplicate = false, пять duplicate = true" || bad "false: $newc, true: $dupc"
+[ "$sets" = 1 ] && ok "во всех ответах один и тот же набор order_id" || bad "разных наборов order_id: $sets"
+[ "$nb" = 1 ] && [ "$keys" = 2 ] && [ "$nl" = 2 ] && ok "один отпечаток, два заказа, две строки: дополнительных записей нет" || bad "отпечатков $nb, заказов $keys, строк $nl"
+
 # 3. Откат 0238 и повторное применение не меняют заказы
 fp() { q -c "select md5(coalesce((select string_agg(concat_ws('|', id, total, paid, location, status, source), ',' order by id) from equipment_orders), '') || coalesce((select string_agg(concat_ws('|', order_id, kit, size, quantity, unit_price), ',' order by order_id, kit, size) from equipment_order_lines), ''))"; }
 before=$(fp)

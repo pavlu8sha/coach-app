@@ -143,11 +143,12 @@ begin
   end loop;
 
   -- Отпечаток состава пакета: дети по возрастанию идентификатора, строки по возрастанию, надпись и номер без пробелов по краям (пустые = NULL).
+  -- Количество нормализуется как при создании строки: отсутствующее поле и JSON null означают 1 (nullif сводит jsonb null к SQL NULL).
   select md5(coalesce(jsonb_agg(jsonb_build_object('p', x.pid, 'l', x.ls, 'i', x.ins, 'n', x.nm) order by x.pid)::text, '')) into fp
   from (select (e->>'player_id')::uuid as pid,
                case when jsonb_typeof(e->'lines') = 'array' then
                  (select coalesce(jsonb_agg(w order by w), '[]'::jsonb) from (
-                    select jsonb_build_array(coalesce(btrim(l->>'kit'), ''), coalesce(btrim(l->>'size'), ''), coalesce(l->'quantity', '1'::jsonb)) as w
+                    select jsonb_build_array(coalesce(btrim(l->>'kit'), ''), coalesce(btrim(l->>'size'), ''), coalesce(nullif(l->'quantity', 'null'::jsonb), '1'::jsonb)) as w
                     from jsonb_array_elements(e->'lines') l where jsonb_typeof(l) = 'object') q)
                else to_jsonb('invalid'::text) end as ls,
                nullif(btrim(e->>'inscription'), '') as ins, nullif(btrim(e->>'number'), '') as nm
