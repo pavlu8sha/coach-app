@@ -35,7 +35,15 @@ res=$(q -c "select string_agg(size, ',' order by sort) from equipment_sizes wher
 # 2. Откат 0237 и повторное применение не меняют заказы
 fp() { q -c "select md5(coalesce((select string_agg(concat_ws('|', id, total, paid, location), ',' order by id) from equipment_orders), '') || coalesce((select string_agg(concat_ws('|', order_id, kit, size, quantity, unit_price), ',' order by order_id, kit) from equipment_order_lines), ''))"; }
 before=$(fp)
-$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0237-eq-sizes-location.sql >/dev/null && ok "откат 0237 выполнен" || bad "откат 0237 не выполнился"
+# Откат выполняется в сеансе, где pg_temp идёт первым и содержит одноимённую временную таблицу: она не должна подменить public.equipment_sizes.
+cat > "$T/rollback-shadow.sql" <<SQL
+set search_path = pg_temp, public;
+create temp table equipment_sizes (club_id uuid);
+\\i db/ops/rollback-0237-eq-sizes-location.sql
+select to_regclass('pg_temp.equipment_sizes') is not null as shadow_kept;
+SQL
+shadow=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f "$T/rollback-shadow.sql" | tail -1) && ok "откат 0237 выполнен" || bad "откат 0237 не выполнился"
+[ "$shadow" = t ] && ok "откат удалил public.equipment_sizes, а не временную таблицу-тень" || bad "откат тронул тень в pg_temp ($shadow)"
 gone=$(q -c "select (to_regclass('public.equipment_sizes') is null and to_regprocedure('public.eq_kit_sizes()') is null and to_regprocedure('public.eq_sizes_save(text,text[])') is null and to_regprocedure('public.eq_size_assert(uuid,text,text)') is null and to_regprocedure('public.eq_player_location(uuid)') is null)::text")
 [ "$gone" = true ] && ok "после отката объектов 0237 нет" || bad "после отката остались объекты"
 [ "$(fp)" = "$before" ] && ok "откат не меняет заказы, строки и локации" || bad "откат изменил заказы"

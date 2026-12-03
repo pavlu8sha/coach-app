@@ -1,7 +1,7 @@
 -- pgTAP: #652, каталог размеров и серверная локация (0237). Условия: docs/acceptance/eq-652-stage3-sizes-location-2026-12-03.md (Р1–Р9).
 begin;
 create extension if not exists pgtap;
-select plan(62);
+select plan(63);
 
 -- Права проверяются на базе с привилегиями по умолчанию Supabase: объекты миграции создаются заново и получают их автоматически.
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
@@ -51,10 +51,10 @@ grant execute on function t_sizes() to authenticated;
 -- Р1, Р2: права и закрытая таблица
 select ok(to_regclass('public.equipment_sizes') is not null, 'Р1: таблица есть');
 select ok((select relrowsecurity from pg_class where oid = 'equipment_sizes'::regclass), 'Р1: RLS включён');
-select ok(not has_table_privilege('anon', 'equipment_sizes', 'select') and not has_table_privilege('authenticated', 'equipment_sizes', 'select')
-  and not has_table_privilege('authenticated', 'equipment_sizes', 'insert') and not has_table_privilege('authenticated', 'equipment_sizes', 'update')
-  and not has_table_privilege('authenticated', 'equipment_sizes', 'delete') and not has_table_privilege('service_role', 'equipment_sizes', 'select'),
-  'Р1: прямого доступа к таблице нет (привилегии по умолчанию Supabase)');
+select is((select count(*)::int from unnest(array['anon', 'authenticated', 'service_role', 'public']) r cross join unnest(array['select', 'insert', 'update', 'delete', 'truncate', 'references', 'trigger']) pr
+  where has_table_privilege(r, 'public.equipment_sizes', pr)), 0, 'Р1: ни у anon, authenticated, service_role, PUBLIC нет ни одной привилегии на таблицу (привилегии по умолчанию Supabase)');
+select is((select count(*)::int from unnest(array['anon', 'authenticated', 'service_role', 'public']) r cross join unnest(array['select', 'insert', 'update', 'references']) pr
+  where has_any_column_privilege(r, 'public.equipment_sizes', pr)), 0, 'Р1: и колоночных привилегий нет');
 select ok(has_function_privilege('authenticated', 'eq_kit_sizes()', 'execute') and not has_function_privilege('anon', 'eq_kit_sizes()', 'execute'), 'Р2: eq_kit_sizes: authenticated да, anon нет');
 select ok(has_function_privilege('authenticated', 'eq_sizes_save(text,text[])', 'execute') and not has_function_privilege('anon', 'eq_sizes_save(text,text[])', 'execute'), 'Р3: eq_sizes_save: authenticated да, anon нет');
 select ok(not has_function_privilege('authenticated', 'eq_size_assert(uuid,text,text)', 'execute') and not has_function_privilege('anon', 'eq_size_assert(uuid,text,text)', 'execute') and not has_function_privilege('service_role', 'eq_size_assert(uuid,text,text)', 'execute'), 'Р4: eq_size_assert внутренняя');
