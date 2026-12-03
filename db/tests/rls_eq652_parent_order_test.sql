@@ -1,11 +1,12 @@
 -- pgTAP: #652, заказ экипировки родителем (0238). Условия: docs/acceptance/eq-652-stage4-parent-create-order-2026-12-03.md (Ч1–Ч11, Ч13).
 begin;
 create extension if not exists pgtap;
-select plan(113);
+select plan(125);
 
 -- Права проверяются на базе с привилегиями по умолчанию Supabase: объекты миграции создаются заново и получают их автоматически.
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 drop function if exists eq_parent_create_order(uuid, jsonb, text, text, uuid), eq_parent_create_batch(jsonb, uuid), eq_parent_make_order(uuid, jsonb, text, text, uuid), eq_parent_batch_key(uuid, uuid);
+drop table if exists equipment_order_batches;
 \i db/migrations/0238_eq_parent_order.sql
 
 create or replace function k(n int) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-00000065' || lpad(n::text, 4, '0'))::uuid $$;
@@ -82,6 +83,10 @@ select is((select count(*)::int from pg_proc p where p.pronamespace = 'public'::
   and p.prosecdef and p.proconfig = array['search_path=""']), 4, 'Ч11: все четыре: security definer и search_path пустой');
 select is((select count(*)::int from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('eq_parent_create_order', 'eq_parent_create_batch', 'eq_parent_make_order', 'eq_parent_batch_key') and has_function_privilege('public', p.oid, 'execute')), 0, 'Ч11: PUBLIC не имеет права на выполнение');
 select is((select count(*)::int from unnest(array['insert', 'update', 'delete']) pr where has_table_privilege('authenticated', 'public.equipment_orders', pr) or has_table_privilege('authenticated', 'public.equipment_order_lines', pr)), 0, 'Ч11: прямой insert/update/delete по заказам у authenticated закрыт');
+
+select ok(to_regclass('public.equipment_order_batches') is not null and (select relrowsecurity from pg_class where oid = 'public.equipment_order_batches'::regclass), 'Ч11: таблица отпечатков пакетов есть, RLS включён');
+select is((select count(*)::int from unnest(array['anon', 'authenticated', 'service_role', 'public']) r cross join unnest(array['select', 'insert', 'update', 'delete', 'truncate', 'references', 'trigger']) pr
+  where has_table_privilege(r, 'public.equipment_order_batches', pr)), 0, 'Ч11: у anon, authenticated, service_role, PUBLIC на таблицу отпечатков привилегий нет (привилегии по умолчанию Supabase)');
 
 -- Ч3: выключатель (строки нет = выключено)
 select as_user(k(4013));
@@ -242,6 +247,25 @@ select as_user(k(4013));
 select throws_ok($$select eq_parent_create_batch(jsonb_build_array(jsonb_build_object('player_id', k(4032), 'lines', '[{"kit":"Тренировочная форма","size":"L","quantity":1}]'::jsonb), jsonb_build_object('player_id', k(4031), 'lines', '[{"kit":"Дождевик","size":"L","quantity":1}]'::jsonb)), k(4161))$$, '22023', 'request id reused', 'Ч10: тот же ключ пакета, другой состав');
 select throws_ok($$select eq_parent_create_batch(jsonb_build_array(jsonb_build_object('player_id', k(4032), 'lines', '[{"kit":"Тренировочная форма","size":"M","quantity":1}]'::jsonb, 'inscription', 'Боря', 'number', '5'), jsonb_build_object('player_id', k(4031), 'lines', '[{"kit":"Дождевик","size":"L","quantity":1}]'::jsonb), jsonb_build_object('player_id', k(4037), 'lines', '[{"kit":"Дождевик","size":"L","quantity":1}]'::jsonb)), k(4161))$$, '22023', 'request id reused', 'Ч10: тот же ключ, добавлен третий ребёнок: частичный повтор отклонён');
 select as_pg();
+select n_orders() as ob, n_lines() as lb \gset
+select as_user(k(4013));
+select throws_ok($$select eq_parent_create_batch(jsonb_build_array(jsonb_build_object('player_id', k(4032), 'lines', '[{"kit":"Тренировочная форма","size":"M","quantity":1}]'::jsonb, 'inscription', 'Боря', 'number', '5')), k(4161))$$, '22023', 'request id reused', 'Ч10/TECH-02: тот же ключ, ребёнок убран: отклонён');
+select as_pg();
+select is(n_orders() = :ob and n_lines() = :lb, true, 'Ч10/TECH-02: после этого отказа заказов и строк не прибавилось');
+select as_user(k(4013));
+select throws_ok($$select eq_parent_create_batch(jsonb_build_array(jsonb_build_object('player_id', k(4037), 'lines', '[{"kit":"Дождевик","size":"M","quantity":1}]'::jsonb)), k(4161))$$, '22023', 'request id reused', 'Ч10/TECH-02: тот же ключ, дети полностью заменены: отклонён');
+select as_pg();
+select is(n_orders() = :ob and n_lines() = :lb, true, 'Ч10/TECH-02: после этого отказа заказов и строк не прибавилось');
+select as_user(k(4013));
+select throws_ok($$select eq_parent_create_batch(jsonb_build_array(jsonb_build_object('player_id', k(4032), 'lines', '[{"kit":"Тренировочная форма","size":"M","quantity":1}]'::jsonb, 'inscription', 'Боря2', 'number', '5'), jsonb_build_object('player_id', k(4031), 'lines', '[{"kit":"Дождевик","size":"L","quantity":1}]'::jsonb)), k(4161))$$, '22023', 'request id reused', 'Ч10/TECH-02: тот же ключ, другая надпись: отклонён');
+select as_pg();
+select is(n_orders() = :ob and n_lines() = :lb, true, 'Ч10/TECH-02: после этого отказа заказов и строк не прибавилось');
+select as_user(k(4013));
+select throws_ok($$select eq_parent_create_batch(jsonb_build_array(jsonb_build_object('player_id', k(4032), 'lines', '[{"kit":"Тренировочная форма","size":"M","quantity":1}]'::jsonb, 'inscription', 'Боря', 'number', '6'), jsonb_build_object('player_id', k(4031), 'lines', '[{"kit":"Дождевик","size":"L","quantity":1}]'::jsonb)), k(4161))$$, '22023', 'request id reused', 'Ч10/TECH-02: тот же ключ, другой номер: отклонён');
+select as_pg();
+select is(n_orders() = :ob and n_lines() = :lb, true, 'Ч10/TECH-02: после этого отказа заказов и строк не прибавилось');
+select is((select count(*)::int from equipment_order_batches where request_id = k(4161)), 1, 'Ч10/TECH-02: отпечаток пакета один');
+select as_pg();
 select n_orders() as o1, n_lines() as l1 \gset
 select as_user(k(4013));
 select throws_ok($$select eq_parent_create_batch(jsonb_build_array(jsonb_build_object('player_id', k(4032), 'lines', '[{"kit":"Игровая форма","size":"M","quantity":1}]'::jsonb), jsonb_build_object('player_id', k(4034), 'lines', '[{"kit":"Игровая форма","size":"M","quantity":1}]'::jsonb)), k(4162))$$, '42501', 'forbidden', 'Ч10: чужой ребёнок в пакете отклоняет весь пакет');
@@ -253,6 +277,7 @@ select throws_ok($$select eq_parent_create_batch(jsonb_build_array(jsonb_build_o
 select throws_ok($$select eq_parent_create_batch(jsonb_build_array(jsonb_build_object('player_id', k(4032), 'lines', '[{"kit":"Игровая форма","size":"M","quantity":1}]'::jsonb)), null)$$, '22023', 'request id required', 'Ч10: ключ пакета обязателен');
 select as_pg();
 select is(n_orders() = :o1 and n_lines() = :l1, true, 'Ч10: после отказов пакета записей не прибавилось (всё или ничего)');
+select is((select count(*)::int from equipment_order_batches where request_id in (k(4162), k(4163), k(4164), k(4165), k(4166), k(4167))), 0, 'Ч10/TECH-02: неудавшийся пакет не оставляет отпечатка');
 update club_settings set value = 'off' where club_id = k(4001) and key = 'equipment.parent_order';
 select as_user(k(4013));
 select throws_ok($$select eq_parent_create_batch(jsonb_build_array(jsonb_build_object('player_id', k(4032), 'lines', '[{"kit":"Игровая форма","size":"M","quantity":1}]'::jsonb)), k(4168))$$, '55000', 'parent order disabled', 'Ч3: пакет при выключенном выключателе: отказ');
@@ -284,7 +309,7 @@ select as_pg();
 update player_guardians set consent_revoked_at = now() where player_id = k(4031) and user_id = k(4013);
 select as_user(k(4013));
 select throws_ok($$select eq_parent_create_order(k(4031), '[{"kit":"Игровая форма","size":"M","quantity":1},{"kit":"Тренировочная форма","size":"L","quantity":1}]'::jsonb, '  Аня  ', ' 7 ', k(4121))$$, '42501', 'forbidden', 'Ч16: повтор после потери доступа к ребёнку отклонён: сведения о заказе не раскрываются');
-select throws_ok($$select eq_parent_create_batch(jsonb_build_array(jsonb_build_object('player_id', k(4031), 'lines', '[{"kit":"Дождевик","size":"L","quantity":1}]'::jsonb)), k(4161))$$, '42501', 'forbidden', 'Ч16: пакетный повтор после потери доступа отклонён');
+select throws_ok($$select eq_parent_create_batch(jsonb_build_array(jsonb_build_object('player_id', k(4032), 'lines', '[{"kit":"Тренировочная форма","size":"M","quantity":1}]'::jsonb, 'inscription', 'Боря', 'number', '5'), jsonb_build_object('player_id', k(4031), 'lines', '[{"kit":"Дождевик","size":"L","quantity":1}]'::jsonb)), k(4161))$$, '42501', 'forbidden', 'Ч16: точный пакетный повтор после потери доступа к одному ребёнку отклонён');
 select as_pg();
 select is(n_orders(), :o2, 'Ч16: все повторы и отказы не создали заказов');
 update player_guardians set consent_revoked_at = null where player_id = k(4031) and user_id = k(4013);

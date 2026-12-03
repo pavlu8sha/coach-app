@@ -2,12 +2,25 @@
 -- Новые функции:
 --  * eq_parent_create_order(p, lines, insc, num, req): заказ одного ребёнка родителем (статус «Новый», source = 'parent');
 --  * eq_parent_create_batch(items, req): пакет заказов на нескольких детей одного родителя, всё или ничего;
---  * eq_parent_make_order(...) и eq_parent_batch_key(...): внутренние (у клиентов нет права).
+--  * eq_parent_make_order(...) и eq_parent_batch_key(...): внутренние (у клиентов нет права);
+--  * таблица equipment_order_batches: отпечаток исходного состава пакета по паре (автор, ключ пакета); закрыта для клиентов.
 -- Родитель не передаёт цену, рассрочку, итог, локацию и статус: цена из каталога, локация по группе ребёнка (eq_player_location, 0237),
 -- размер из списка позиции (eq_size_assert, 0237), итог и скидка комплекта считает сервер (eq_bundle_auto, 0208).
 -- Приём заказов выключен: включает настройка club_settings 'equipment.parent_order' ('on', 'true', '1', 'да'); без строки выключено.
 -- Функции SECURITY DEFINER: search_path = '' (пусто), все объекты квалифицированы как public.*.
 -- Админские eq_create_order / eq_edit_* и существующие таблицы и права не меняются. Применять в SQL Editor целиком, сначала db/ops/preflight.sql.
+
+-- Идентичность пакета (ревью #935): для пары «автор + ключ пакета» сервер хранит отпечаток исходного состава (дети, строки, надписи, номера).
+-- Запись создаётся в той же транзакции, что и заказы пакета: при ошибке откатывается вместе с ними. Таблица закрыта: RLS без политик, прав у клиентов нет.
+create table if not exists public.equipment_order_batches (
+  created_by uuid not null,
+  request_id uuid not null,
+  fingerprint text not null,
+  created_at timestamptz not null default now(),
+  primary key (created_by, request_id)
+);
+alter table public.equipment_order_batches enable row level security;
+revoke all on public.equipment_order_batches from public, anon, authenticated, service_role;
 
 -- Ключ заказа ребёнка в пакете: детерминированно из ключа пакета и ребёнка.
 create or replace function public.eq_parent_batch_key(req uuid, p uuid) returns uuid
@@ -107,7 +120,7 @@ create or replace function public.eq_parent_create_batch(items jsonb, req uuid) 
 language plpgsql security definer set search_path = '' as $$
 declare
   uid uuid := public.current_user_id();
-  n int; it jsonb; pid uuid; r jsonb; ex int;
+  n int; it jsonb; pid uuid; r jsonb; fp text; fp_old text;
   ids uuid[] := '{}'::uuid[];
   keys uuid[] := '{}'::uuid[];
   res jsonb := '{}'::jsonb;
@@ -129,10 +142,29 @@ begin
     keys := keys || public.eq_parent_batch_key(req, pid);
   end loop;
 
-  -- Частичный повтор (часть ключей пакета уже использована) значит, что состав пакета изменился.
+  -- Отпечаток состава пакета: дети по возрастанию идентификатора, строки по возрастанию, надпись и номер без пробелов по краям (пустые = NULL).
+  select md5(coalesce(jsonb_agg(jsonb_build_object('p', x.pid, 'l', x.ls, 'i', x.ins, 'n', x.nm) order by x.pid)::text, '')) into fp
+  from (select (e->>'player_id')::uuid as pid,
+               case when jsonb_typeof(e->'lines') = 'array' then
+                 (select coalesce(jsonb_agg(w order by w), '[]'::jsonb) from (
+                    select jsonb_build_array(coalesce(btrim(l->>'kit'), ''), coalesce(btrim(l->>'size'), ''), coalesce(l->'quantity', '1'::jsonb)) as w
+                    from jsonb_array_elements(e->'lines') l where jsonb_typeof(l) = 'object') q)
+               else to_jsonb('invalid'::text) end as ls,
+               nullif(btrim(e->>'inscription'), '') as ins, nullif(btrim(e->>'number'), '') as nm
+        from jsonb_array_elements(items) e) x;
+
+  -- Один ключ пакета одного автора обрабатывается по очереди; повтор возможен только с тем же составом.
   perform pg_advisory_xact_lock(hashtextextended('eq_parent_create_batch:' || uid::text || ':' || req::text, 0));
-  select count(*)::int into ex from public.equipment_orders where created_by = uid and request_id = any(keys);
-  if ex > 0 and ex < n then raise exception 'request id reused' using errcode = '22023'; end if;
+  select fingerprint into fp_old from public.equipment_order_batches where created_by = uid and request_id = req;
+  if found then
+    if fp_old is distinct from fp then raise exception 'request id reused' using errcode = '22023'; end if;
+  else
+    -- Заказы по ключам пакета без записи отпечатка (другим путём) значат изменившийся состав.
+    if exists (select 1 from public.equipment_orders where created_by = uid and request_id = any(keys)) then
+      raise exception 'request id reused' using errcode = '22023';
+    end if;
+    insert into public.equipment_order_batches (created_by, request_id, fingerprint) values (uid, req, fp);
+  end if;
 
   for it in select e from jsonb_array_elements(items) e order by (e->>'player_id')::uuid loop
     pid := (it->>'player_id')::uuid;

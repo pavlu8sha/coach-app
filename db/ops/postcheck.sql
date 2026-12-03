@@ -22,7 +22,7 @@ select fn,
 from expected
 union all
 select 'таблица ' || t, to_regclass(t) is not null, null, null, to_regclass(t) is not null
-from unnest(array['child_codes', 'child_links', 'extra_sessions', 'extra_bookings', 'equipment_issues', 'individual_regulars', 'lead_drafts', 'notifications', 'equipment_sizes']) t
+from unnest(array['child_codes', 'child_links', 'extra_sessions', 'extra_bookings', 'equipment_issues', 'individual_regulars', 'lead_drafts', 'notifications', 'equipment_sizes', 'equipment_order_batches']) t
 union all
 select 'RLS включён: ' || t, true, null, null, coalesce((select relrowsecurity from pg_class where oid = to_regclass(t)), false)
 from unnest(array['child_codes', 'extra_sessions', 'extra_bookings', 'equipment_issues', 'individual_regulars', 'lead_drafts', 'notifications', 'equipment_sizes']) t

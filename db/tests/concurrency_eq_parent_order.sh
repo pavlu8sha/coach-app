@@ -11,6 +11,8 @@ P1=00000000-0000-0000-0000-0000ee6540b1
 P2=00000000-0000-0000-0000-0000ee6540b2
 KA=00000000-0000-0000-0000-0000ee65d401
 KB=00000000-0000-0000-0000-0000ee65d402
+KC=00000000-0000-0000-0000-0000ee65d403
+KD=00000000-0000-0000-0000-0000ee65d404
 GR=00000000-0000-0000-0000-0000ee6540e1
 fail=0; ok() { echo "ok - $1"; }; bad() { echo "not ok - $1"; fail=1; }
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
@@ -21,9 +23,10 @@ insert into clubs (id, name) values ('$CL', 'Конкурентность зак
 insert into users (id, telegram_id, display_name, is_admin, club_id) values
   ('$P1', 996540, 'Родитель 1', false, '$CL'), ('$P2', 996541, 'Родитель 2', false, '$CL');
 insert into groups (id, club_id, name, location) values ('$GR', '$CL', 'U9', 'Isani');
-insert into players (id, club_id, full_name, status, group_id) values ('$KA', '$CL', 'Аня', 'active', '$GR'), ('$KB', '$CL', 'Боря', 'active', '$GR');
+insert into players (id, club_id, full_name, status, group_id) values ('$KA', '$CL', 'Аня', 'active', '$GR'), ('$KB', '$CL', 'Боря', 'active', '$GR'), ('$KC', '$CL', 'Вика', 'active', '$GR'), ('$KD', '$CL', 'Гена', 'active', '$GR');
 insert into player_guardians (player_id, user_id, relation, consent_version, consent_given_at) values
-  ('$KA', '$P1', 'parent', 'v1', now()), ('$KB', '$P1', 'parent', 'v1', now()), ('$KA', '$P2', 'parent', 'v1', now()), ('$KB', '$P2', 'parent', 'v1', now());
+  ('$KA', '$P1', 'parent', 'v1', now()), ('$KB', '$P1', 'parent', 'v1', now()), ('$KA', '$P2', 'parent', 'v1', now()), ('$KB', '$P2', 'parent', 'v1', now()),
+  ('$KC', '$P1', 'parent', 'v1', now()), ('$KD', '$P1', 'parent', 'v1', now());
 insert into equipment_catalog (club_id, kit, price, valid_from) values ('$CL', 'Конкурентная форма', 300, '2026-09-01');
 insert into equipment_sizes (club_id, kit, size, sort) values ('$CL', 'Конкурентная форма', 'M', 1), ('$CL', 'Конкурентная форма', 'L', 2);
 insert into club_settings (club_id, key, value) values ('$CL', 'equipment.parent_order', 'on');
@@ -54,6 +57,23 @@ errs=$(cat "$T"/b1.out "$T"/b2.out | grep -c "ERROR" || true)
 [ "$errs" = 0 ] && ok "два встречных пакета без взаимной блокировки и ошибок" || { bad "ошибок $errs"; cat "$T"/b1.out "$T"/b2.out; }
 [ "$(q -c "select count(*) from equipment_orders where request_id in (select md5('00000000-0000-0000-0000-0000ee654b01:' || x)::uuid from unnest(array['$KA', '$KB']) x union all select md5('00000000-0000-0000-0000-0000ee654b02:' || x)::uuid from unnest(array['$KA', '$KB']) x)")" = 4 ] && ok "созданы четыре заказа (по два на пакет)" || bad "заказов в пакетах не четыре"
 
+# 2б. Один ключ пакета и два РАЗНЫХ состава одновременно (ревью #935, TECH-02): создаётся ровно один пакет, второй состав отклоняется
+X="[{\"player_id\":\"$KA\",\"lines\":$LINES},{\"player_id\":\"$KB\",\"lines\":$LINES}]"
+Y="[{\"player_id\":\"$KC\",\"lines\":$LINES},{\"player_id\":\"$KD\",\"lines\":$LINES}]"
+RQ=00000000-0000-0000-0000-0000ee654c01
+for i in 1 2 3 4; do
+  { as "$P1"; echo "select pg_sleep(0.1); select eq_parent_create_batch('$X'::jsonb, '$RQ');"; } > "$T/x$i.sql"
+  { as "$P1"; echo "select pg_sleep(0.1); select eq_parent_create_batch('$Y'::jsonb, '$RQ');"; } > "$T/y$i.sql"
+done
+for i in 1 2 3 4; do $PSQL -q -t -A -d "$DB" -f "$T/x$i.sql" > "$T/x$i.out" 2>&1 & $PSQL -q -t -A -d "$DB" -f "$T/y$i.sql" > "$T/y$i.out" 2>&1 & done; wait
+okx=$(cat "$T"/x?.out | grep -c '"orders"' || true); oky=$(cat "$T"/y?.out | grep -c '"orders"' || true)
+nb=$(q -c "select count(*) from equipment_order_batches where created_by = '$P1' and request_id = '$RQ'")
+no=$(q -c "select count(*) from equipment_orders where created_by = '$P1' and request_id in (select md5('$RQ:' || x)::uuid from unnest(array['$KA', '$KB', '$KC', '$KD']) x)")
+{ [ "$okx" = 4 ] && [ "$oky" = 0 ]; } || { [ "$okx" = 0 ] && [ "$oky" = 4 ]; } && ok "конкурирующие составы под одним ключом: проходит только один состав целиком (x=$okx, y=$oky)" || bad "прошли оба состава (x=$okx, y=$oky)"
+[ "$nb" = 1 ] && [ "$no" = 2 ] && ok "отпечаток один, заказов ровно два (один пакет)" || bad "отпечатков $nb, заказов $no"
+losers=$(cat "$T"/x?.out "$T"/y?.out | grep -c "request id reused" || true)
+[ "$losers" = 4 ] && ok "все четыре вызова чужого состава отклонены: request id reused" || bad "отклонено $losers из 4"
+
 # 3. Откат 0238 и повторное применение не меняют заказы
 fp() { q -c "select md5(coalesce((select string_agg(concat_ws('|', id, total, paid, location, status, source), ',' order by id) from equipment_orders), '') || coalesce((select string_agg(concat_ws('|', order_id, kit, size, quantity, unit_price), ',' order by order_id, kit, size) from equipment_order_lines), ''))"; }
 before=$(fp)
@@ -66,7 +86,7 @@ select to_regprocedure('pg_temp.eq_parent_create_order(uuid,jsonb,text,text,uuid
 SQL
 shadow=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f "$T/rollback-shadow.sql" | tail -1) && ok "откат 0238 выполнен" || bad "откат 0238 не выполнился"
 [ "$shadow" = t ] && ok "откат удалил public.*, а не функцию-тень в pg_temp" || bad "откат тронул тень в pg_temp ($shadow)"
-gone=$(q -c "select (to_regprocedure('public.eq_parent_create_order(uuid,jsonb,text,text,uuid)') is null and to_regprocedure('public.eq_parent_create_batch(jsonb,uuid)') is null and to_regprocedure('public.eq_parent_make_order(uuid,jsonb,text,text,uuid)') is null and to_regprocedure('public.eq_parent_batch_key(uuid,uuid)') is null)::text")
+gone=$(q -c "select (to_regprocedure('public.eq_parent_create_order(uuid,jsonb,text,text,uuid)') is null and to_regprocedure('public.eq_parent_create_batch(jsonb,uuid)') is null and to_regprocedure('public.eq_parent_make_order(uuid,jsonb,text,text,uuid)') is null and to_regprocedure('public.eq_parent_batch_key(uuid,uuid)') is null and to_regclass('public.equipment_order_batches') is null)::text")
 [ "$gone" = true ] && ok "после отката функций 0238 нет" || bad "после отката остались функции"
 [ "$(q -c "select (to_regprocedure('public.eq_create_order(uuid,jsonb,text,text,boolean,text,numeric,uuid)') is not null and to_regprocedure('public.eq_kit_sizes()') is not null)::text")" = true ] && ok "админская eq_create_order и 0237 на месте" || bad "откат задел чужие функции"
 [ "$(fp)" = "$before" ] && ok "откат не меняет заказы, строки и локации" || bad "откат изменил заказы"
