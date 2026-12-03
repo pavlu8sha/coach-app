@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { fake } from './test/fakeSupabase';
+import { resetStartParam } from './lib/startParam';
 
 const CG = [{ user_id: 'u', groups: { id: 'g1', name: 'U9' } }];
 const GROUPS = [{ id: 'g1', name: 'U9' }];
@@ -122,6 +123,20 @@ describe('нижняя панель по ролям', () => {
 });
 
 // Условия приёмки: docs/ROLE_SELECT_ACCEPTANCE.md (#704 №8, №9; #705 №13, №14)
+describe('ссылка на сбор (условие 62, редакция 03.12.2026)', () => {
+  afterEach(() => { delete (window as any).Telegram; resetStartParam(); });
+  it('родитель с детьми: приложение открывается на «Профиль → О клубе → Winter Camp» с кнопкой «Записаться»', async () => {
+    fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'parent' }];
+    fake.db.player_guardians = [{ user_id: 'u', player_id: 'p1', consent_revoked_at: null, players: { id: 'p1', full_name: 'Аня', club_id: 'club1', status: 'active' } }];
+    (window as any).Telegram = { WebApp: { initData: 'x', initDataUnsafe: { start_param: 'camp_surami-2027' }, ready: () => {}, expand: () => {}, close: () => {}, themeParams: {}, setHeaderColor: () => {}, setBackgroundColor: () => {}, onEvent: () => {}, offEvent: () => {} } };
+    resetStartParam();
+    render(<App />);
+    expect(await screen.findByRole('button', { name: 'Записаться' })).toBeInTheDocument();
+    expect(await current()).toEqual(['Профиль']);
+    expect(screen.getByRole('heading', { name: /Winter Camp/ })).toBeInTheDocument();
+  });
+});
+
 describe('первый вход: выбор роли и переход в гостя', () => {
   let spy: ReturnType<typeof vi.spyOn>;
   beforeEach(() => { spy = vi.spyOn(console, 'error').mockImplementation(() => undefined); });

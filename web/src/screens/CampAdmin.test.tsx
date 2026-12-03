@@ -78,6 +78,25 @@ describe('Админ: настройки и условия отмены (усл�
     expect(await screen.findByText('Свободно мест: 18')).toBeInTheDocument();
     expect(fake.rpcCalls('camp_seats')[0]).toEqual({ cid: 'c1' });
   });
+  it('кнопка «Скопировать» копирует показанную ссылку; подсказка без чужого примера (условия 99-100)', async () => {
+    seed();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    await openCamp('Настройки');
+    await screen.findByLabelText('Лимит мест');
+    expect(screen.queryByText(/zima-2027 получится/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Скопировать ссылку' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('https://t.me/kicksapp?startapp=camp_zima'));
+    expect(await screen.findByRole('button', { name: 'Скопировано' })).toBeInTheDocument();
+  });
+  it('отказ буфера: подпись об ошибке и ссылка выделена (условие 99)', async () => {
+    seed();
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) }, configurable: true });
+    await openCamp('Настройки');
+    await screen.findByLabelText('Лимит мест');
+    fireEvent.click(screen.getByRole('button', { name: 'Скопировать ссылку' }));
+    expect(await screen.findByText('Не удалось скопировать, ссылка выделена')).toBeInTheDocument();
+  });
   it('сохранение: лимит и имя ссылки уходят в camp_set_public; пустой лимит значит без лимита', async () => {
     seed();
     fake.rpc.camp_set_public = () => null;

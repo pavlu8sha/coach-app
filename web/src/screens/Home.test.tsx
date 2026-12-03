@@ -143,56 +143,51 @@ describe('главная родителя', () => {
   });
 });
 
-// Вход по ссылке t.me/kicksapp?startapp=camp_<имя> (Issue #470, условие 62)
+// Вход по ссылке t.me/kicksapp?startapp=camp_<имя> (Issue #470, условие 62 в редакции 03.12.2026):
+// ссылка открывает Профиль → О клубе → Winter Camp, откуда «Записаться» ведёт к сборам
 describe('вход по ссылке на сбор', () => {
   const start = (v?: string) => { (window as any).Telegram = { WebApp: { initData: 'x', initDataUnsafe: { start_param: v } } }; resetStartParam(); };
-  const seedCamps = () => {
+  let store!: ReturnType<typeof useNavStore>;
+  const Probe = () => { store = useNavStore(); return null; };
+  const seedKid = () => {
     fake.db.player_guardians = [{ ...kid('p1', 'Алексей Петров', null), players: { id: 'p1', full_name: 'Алексей Петров', club_id: 'club1', status: 'active', groups: null } }];
-    fake.db.camps = [
-      { id: 'c1', club_id: 'club1', slug: 'zima', name: 'Зимний лагерь', location: null, starts_on: '2027-01-02', ends_on: '2027-01-09', booking_fee: 0, booking_deadline: null, full_payment_deadline: null, active: true },
-      { id: 'c2', club_id: 'club2', slug: 'chuzhoy', name: 'Чужой сбор', location: null, starts_on: '2027-02-01', ends_on: '2027-02-05', booking_fee: 0, booking_deadline: null, full_payment_deadline: null, active: true },
-    ];
   };
   afterEach(() => { delete (window as any).Telegram; resetStartParam(); });
 
-  it('родитель с детьми: открывается карточка сбора из ссылки, «назад» ведёт в список и повторно не открывает', async () => {
-    seedCamps();
+  it('родитель с детьми: открывается раздел «О клубе» со страницей Winter Camp в профиле', async () => {
+    seedKid();
     start('camp_Zima');
-    render(<Home />);
-    // «Назад» есть и у списка, поэтому ждём загруженную карточку (экран перерисовывается при загрузке).
-    // Заголовок «Зимний лагерь» виден и в заглушке загрузки (role=status), поэтому ждём и её исчезновения: иначе «Назад» ещё нет
-    await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Зимний лагерь' })).toBeInTheDocument();
-      expect(screen.queryByRole('status', { name: 'Загрузка' })).not.toBeInTheDocument();
-    });
-    const back = screen.getByRole('button', { name: 'Назад' });
-    fireEvent.click(back);
-    expect(await screen.findByText('Зимний лагерь', { selector: '.ks-row-title' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Сборы' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Зимний лагерь' })).not.toBeInTheDocument();
+    render(<><Probe /><Home /></>);
+    await waitFor(() => expect(store.getActive()).toBe('profile'));
+    expect(store.entries('profile').map(e => [e.screen, e.params])).toEqual([['profile', {}], ['p.view', { v: 'about' }], ['ab.open', { id: 'camp' }]]);
   });
-  it('сбор другого клуба или неизвестное имя: список сборов, без ошибок и без чужого сбора', async () => {
-    seedCamps();
-    start('camp_chuzhoy');
-    render(<Home />);
-    expect(await screen.findByText('Зимний лагерь', { selector: '.ks-row-title' })).toBeInTheDocument(); // загруженный список
-    expect(screen.getByRole('heading', { name: 'Сборы' })).toBeInTheDocument();
-    expect(screen.queryByText('Чужой сбор')).not.toBeInTheDocument();
+  it('повторно за запуск не открывается: параметр применяется один раз', async () => {
+    seedKid();
+    start('camp_zima');
+    const first = render(<><Probe /><Home /></>);
+    await waitFor(() => expect(store.getActive()).toBe('profile'));
+    act(() => { store.backToRoot('profile'); store.selectRoot('home'); });
+    first.unmount();
+    render(<><Probe /><Home /></>);
+    expect(await screen.findByText('Алексей Петров')).toBeInTheDocument();
+    expect(store.getActive()).not.toBe('profile');
+    expect(store.entries('profile')).toHaveLength(1);
   });
   it('чужой параметр запуска: обычная главная', async () => {
-    seedCamps();
+    seedKid();
     start('link_zima');
-    render(<Home />);
+    render(<><Probe /><Home /></>);
     expect(await screen.findByText('Алексей Петров')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Сборы' })).not.toBeInTheDocument();
+    expect(store.getActive()).not.toBe('profile');
+    expect(store.entries('profile')).toHaveLength(1);
   });
   it('без детей параметр игнорируется: привязка ребёнка как раньше', async () => {
-    seedCamps();
     fake.db.player_guardians = [];
     start('camp_zima');
-    render(<Home />);
+    render(<><Probe /><Home /></>);
     expect(await screen.findByRole('heading', { name: 'Подключите профиль ребёнка' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Сборы' })).not.toBeInTheDocument();
+    expect(store.getActive()).not.toBe('profile');
+    expect(store.entries('profile')).toHaveLength(1);
   });
 });
 
