@@ -199,7 +199,7 @@ select lives_ok($$insert into owner_private.grants (user_id, role, club_id) valu
 select throws_ok($$insert into owner_private.grants (user_id, role, club_id) values ('00000000-0000-0000-0000-00000269a005', 'owner', null)$$, '23514', null, 'О3: owner без клуба запрещён');
 select throws_ok($$insert into owner_private.grants (user_id, role, club_id) values ('00000000-0000-0000-0000-00000269a005', 'super_admin', '00000000-0000-0000-0000-00000269c001')$$, '23514', null, 'О3: super_admin с клубом запрещён');
 select throws_ok($$insert into owner_private.grants (user_id, role, club_id) values ('00000000-0000-0000-0000-00000269a005', 'admin', '00000000-0000-0000-0000-00000269c001')$$, '23514', null, 'О3: неизвестная роль запрещена');
-select throws_ok($$delete from public.users where id = '00000000-0000-0000-0000-00000269a007'$$, '23503', null, 'О8: пользователя с назначением нельзя удалить молча (RESTRICT)');
+select throws_like($$delete from public.users where id = '00000000-0000-0000-0000-00000269a007'$$, '%grants_user_id_fkey%', 'О8: пользователя с назначением нельзя удалить молча (RESTRICT)');
 
 -- О9: журнал
 select is((select count(*)::int from audit_log where entity = 'owner_grant' and entity_id = '00000000-0000-0000-0000-00000269b002' and action = 'owner_grant.insert' and after ->> 'club_id' = '00000000-0000-0000-0000-00000269c002'), 1, 'О9: назначение записано в audit_log');
