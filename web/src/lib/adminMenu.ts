@@ -45,8 +45,9 @@ export const barLabel = (s: Section | undefined, fallback: string) => s?.shortLa
 
 /** Пункты нижней панели администратора: выбранные разделы и «Ещё». */
 export const adminBarItems = (bar: SectionId[]) => [
-  ...bar.map(id => ({ value: id as SectionId | 'more', label: barLabel(sectionById(id), id), icon: (sectionById(id)?.icon ?? 'more') as NavIcon })),
-  { value: 'more' as SectionId | 'more', label: 'Ещё', icon: 'more' as NavIcon },
+  // ariaLabel: при короткой видимой подписи скринридер получает полное название раздела
+  ...bar.map(id => ({ value: id as SectionId | 'more', label: barLabel(sectionById(id), id), icon: (sectionById(id)?.icon ?? 'more') as NavIcon, ariaLabel: sectionById(id)?.shortLabel ? sectionById(id)?.title : undefined })),
+  { value: 'more' as SectionId | 'more', label: 'Ещё', icon: 'more' as NavIcon, ariaLabel: undefined as string | undefined },
 ];
 
 export const sectionById = (id: string): Section | undefined => SECTIONS.find(s => s.id === id);
