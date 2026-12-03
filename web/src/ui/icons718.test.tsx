@@ -76,7 +76,7 @@ describe('«Меню»: иконки в обоих списках', () => {
 });
 
 describe('панель тренера: тот же экран «отметки» — тот же значок, что у администратора (#718)', () => {
-  it('«Занятия» тренера используют значок раздела «Отметки»', async () => {
+  it('«Отметки» тренера используют значок раздела «Отметки»', async () => {
     const { COACH_BAR } = await import('../lib/coachMenu');
     const sessions = COACH_BAR.find(i => i.value === 'sessions');
     expect(sessions?.icon).toBe(SECTIONS.find(s => s.id === 'sessions')?.icon);

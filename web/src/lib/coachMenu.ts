@@ -3,9 +3,9 @@ import type { NavIcon } from '../ui/components';
 export type CoachTab = 'sessions' | 'attendance' | 'ledger' | 'cmatches' | 'group' | 'home';
 export interface CoachNavItem { value: CoachTab; label: string; icon: NavIcon }
 
-// Нижняя панель тренера: «Занятия» — отметки, «Посещаемость» — статистика по группам, «Учёт» — кто и сколько проводил.
+// Нижняя панель тренера: «Отметки» — посещаемость занятий, «Посещаемость» — статистика по группам, «Учёт» — кто и сколько проводил.
 export const COACH_BAR: CoachNavItem[] = [
-  { value: 'sessions', label: 'Занятия', icon: 'clipboard-check' },
+  { value: 'sessions', label: 'Отметки', icon: 'clipboard-check' },
   { value: 'cmatches', label: 'Матчи', icon: 'trophy' },
   { value: 'attendance', label: 'Посещаемость', icon: 'chart' },
   { value: 'ledger', label: 'Учёт', icon: 'clock' },
