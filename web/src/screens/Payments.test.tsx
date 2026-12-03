@@ -125,3 +125,106 @@ describe('Оплата родителя: ребёнок на оплате за �
     expect(screen.getByRole('button', { name: 'Повторить загрузку' })).toBeInTheDocument();
   });
 });
+
+describe('Оплата родителя: задолженности и история (#903)', () => {
+  beforeEach(() => { seed(); });
+
+  it('показывает долг по абонементу: месяц, остаток и внесённую часть', async () => {
+    fake.rpc.parent_debts = () => [
+      { player_id: 'p1', month: '2026-10-01', tariff: 165, paid: 65, debt: 100 },
+    ];
+    render(<Payments />);
+
+    expect(await screen.findByText('К оплате: 100 ₾')).toBeInTheDocument();
+    expect(screen.getByText('Октябрь 2026 г.')).toBeInTheDocument();
+    expect(screen.getByText('внесено 65 ₾ из 165 ₾')).toBeInTheDocument();
+  });
+
+  it('показывает долги по доп. тренировке, экипировке и сбору и складывает их без двойного учёта', async () => {
+    fake.rpc.parent_debts = () => [
+      { player_id: 'p1', month: '2026-10-01', tariff: 165, paid: 65, debt: 100 },
+    ];
+    fake.rpc.parent_dues = () => [
+      { player_id: 'p1', kind: 'extra', title: 'Дополнительная тренировка, U9-A', on_date: '2026-11-05', due: 20, paid: 5, debt: 15 },
+      { player_id: 'p1', kind: 'eq', title: 'Форма', on_date: '2026-09-10', due: 160, paid: 60, debt: 100 },
+      { player_id: 'p1', kind: 'eq', title: 'Носки', on_date: '2026-09-12', due: 40, paid: 40, debt: 0 },
+      { player_id: 'p1', kind: 'camp', title: 'Winter Camp 2027', on_date: '2027-01-10', due: 1350, paid: 350, debt: 1000 },
+    ];
+    render(<Payments />);
+
+    expect(await screen.findByText('К оплате: 1215 ₾')).toBeInTheDocument();
+    expect(screen.getByText('Дополнительные тренировки · внесено 5 ₾ из 20 ₾')).toBeInTheDocument();
+    expect(screen.getByText('Экипировка · внесено 60 ₾ из 160 ₾')).toBeInTheDocument();
+    expect(screen.getByText('Сборы · внесено 350 ₾ из 1350 ₾')).toBeInTheDocument();
+    expect(screen.getAllByText('Дополнительная тренировка, U9-A · 05.11.2026').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Форма · 10.09.2026').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Winter Camp 2027 · 10.01.2027').length).toBeGreaterThan(0);
+    expect(screen.getByText('Оплаты по другим видам')).toBeInTheDocument();
+    expect(screen.getByText('Носки · 12.09.2026')).toBeInTheDocument();
+  });
+
+  it('показывает долг и историю оплат одновременно, не дублируя историю', async () => {
+    fake.rpc.parent_debts = () => [
+      { player_id: 'p1', month: '2026-10-01', tariff: 165, paid: 65, debt: 100 },
+    ];
+    fake.rpc.parent_dues = () => [
+      { player_id: 'p1', kind: 'eq', title: 'Форма', on_date: '2026-09-10', due: 160, paid: 60, debt: 100 },
+    ];
+    fake.db.payments = [
+      { player_id: 'p1', amount: 65, paid_on: '2026-10-03' },
+      { player_id: 'p1', amount: 165, paid_on: '2026-09-05' },
+    ];
+    render(<Payments />);
+
+    expect(await screen.findByText('К оплате: 200 ₾')).toBeInTheDocument();
+    expect(screen.getAllByText('Абонемент · Октябрь 2026 г.')).toHaveLength(1);
+    expect(screen.getAllByText('Абонемент · Сентябрь 2026 г.')).toHaveLength(1);
+    expect(screen.getByText('65 ₾')).toBeInTheDocument();
+    expect(screen.getByText('165 ₾')).toBeInTheDocument();
+    expect(screen.getByText('Оплаты по другим видам')).toBeInTheDocument();
+    expect(screen.getByText('60 ₾')).toBeInTheDocument();
+  });
+
+  it('без задолженности не показывает «К оплате», но оставляет историю оплат', async () => {
+    fake.rpc.parent_dues = () => [
+      { player_id: 'p1', kind: 'eq', title: 'Форма', on_date: '2026-09-10', due: 160, paid: 160, debt: 0 },
+    ];
+    fake.db.payments = [{ player_id: 'p1', amount: 165, paid_on: '2026-10-01' }];
+    render(<Payments />);
+
+    expect(await screen.findByText('Абонемент · Октябрь 2026 г.')).toBeInTheDocument();
+    expect(screen.getByText('165 ₾')).toBeInTheDocument();
+    expect(screen.queryByText(/К оплате:/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Платежей пока нет.')).not.toBeInTheDocument();
+    expect(screen.getByText('Оплаты по другим видам')).toBeInTheDocument();
+    expect(screen.getByText('Форма · 10.09.2026')).toBeInTheDocument();
+  });
+
+  it('при ошибке одного RPC предупреждает о неполных долгах и показывает известные данные', async () => {
+    fake.rpc.parent_debts = () => [
+      { player_id: 'p1', month: '2026-10-01', tariff: 165, paid: 65, debt: 100 },
+    ];
+    fake.rpc.parent_dues = () => ({ data: null, error: { message: 'dues unavailable' } });
+    fake.db.payments = [{ player_id: 'p1', amount: 65, paid_on: '2026-10-03' }];
+    render(<Payments />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось загрузить задолженность');
+    expect(screen.getByRole('alert')).toHaveTextContent('сведения о долгах могут быть неполными');
+    expect(screen.getByRole('button', { name: 'Повторить загрузку' })).toBeInTheDocument();
+    expect(screen.getByText('К оплате: 100 ₾')).toBeInTheDocument();
+    expect(screen.getByText('Абонемент · Октябрь 2026 г.')).toBeInTheDocument();
+  });
+
+  it('при ошибке обоих RPC предупреждает, а не показывает ложное отсутствие долга', async () => {
+    fake.rpc.parent_debts = () => ({ data: null, error: { message: 'debts unavailable' } });
+    fake.rpc.parent_dues = () => ({ data: null, error: { message: 'dues unavailable' } });
+    fake.db.payments = [{ player_id: 'p1', amount: 165, paid_on: '2026-09-05' }];
+    render(<Payments />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось загрузить задолженность');
+    expect(screen.getByRole('alert')).toHaveTextContent('сведения о долгах могут быть неполными');
+    expect(screen.getByRole('button', { name: 'Повторить загрузку' })).toBeInTheDocument();
+    expect(screen.queryByText(/К оплате:/)).not.toBeInTheDocument();
+    expect(screen.getByText('Абонемент · Сентябрь 2026 г.')).toBeInTheDocument();
+  });
+});
