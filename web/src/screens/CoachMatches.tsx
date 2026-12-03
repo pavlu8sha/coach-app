@@ -215,6 +215,15 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
 }
 
 // Баллы игрока за матч по правилу владельца (2026-11-26): оценка тренера 1-5 и +1 лучшему игроку, не больше 6; технический результат баллов не даёт
+// Что сказать после сохранения про баллы: только то, что действительно произошло. model: null, пока правила не загрузились (ничего не утверждаем)
+export function pointsNote(model: boolean | null, hasScore: boolean, technical: boolean, played: number): string {
+  if (model === null) return '';
+  if (!model) return 'За матчи с этой датой баллы не начисляются: новая система баллов действует с 1 декабря 2026.';
+  if (technical) return 'За технический результат баллы не начисляются.';
+  if (!hasScore) return 'Баллы появятся после ввода счёта.';
+  if (played === 0) return 'Баллы получают только игравшие: отметьте «Играл» и выставьте оценки.';
+  return 'Баллы за матч начислены автоматически.';
+}
 const matchPoints = (rating: number | null, best: boolean) => (rating === null ? 0 : Math.min(rating + (best ? 1 : 0), 6));
 // feeMode: у товарищеских и кубковых матчей взнос свой (на матч); у чемпионатов и фестивалей он на событие
 // embedded: форма внутри единого экрана матча (без своей кнопки «Назад» и заголовка); active: раздел «Результат» открыт, только тогда видна кнопка «Сохранить матч»;
@@ -439,7 +448,7 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
     const shownNow = playedNow.length > 0 ? playedNow : [...new Set(invitedIds)];
     setShownIds(shownNow.length ? shownNow : null);
     setShowAll(false);
-    let saved = 'Матч сохранён. Баллы за матч начислены автоматически.';
+    let saved = `Матч сохранён. ${pointsNote(ruleVersions === null ? null : ratingModel, gf !== '', technical, playedNow.length)}`.trim();
     // взнос неигравших без оплаты снимается сам (0197); пока никто не отмечен «Играл», взносы остаются
     if (feeMode && playedNow.length > 0) {
       const sy = await supabase.rpc('match_fees_sync_played', { m: r.data as string });
