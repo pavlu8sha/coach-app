@@ -40,7 +40,7 @@ function byKind(r: Report, kind: Kind): Report {
   return kind === 'all' ? r : subset(r, x => (x.kind === CAMP_KIND) === (kind === 'camps'));
 }
 
-const lastDay = (monthStart: string) => {
+export const lastDay = (monthStart: string) => {
   const [y, m] = monthStart.split('-').map(Number);
   return `${monthStart.slice(0, 8)}${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`;
 };
@@ -127,9 +127,9 @@ export default function CashReport() {
         <Segmented label="Способ оплаты" value={method} onChange={setMethod} items={METHOD_FILTERS} />
       </div>
       <div style={{ marginTop: 8 }}>
-        <Segmented label="Что показывать" value={ambiguousStaff ? 'all' : kind} onChange={v => { if (!ambiguousStaff) setKind(v); }} items={KIND_FILTERS} />
+        <Segmented label="Что показывать" value={ambiguousStaff ? 'all' : kind} disabled={ambiguousStaff} onChange={v => { if (!ambiguousStaff) setKind(v); }} items={KIND_FILTERS} />
         <div style={{ marginTop: 8 }}>
-          <Segmented label="Вид оплаты" value={vidNow} onChange={v => { if (!ambiguousStaff) setVid(v); }} wrap items={[{ value: '', label: 'Все виды' }, ...vids.map(k => ({ value: k, label: k }))]} />
+          <Segmented label="Вид оплаты" value={vidNow} disabled={ambiguousStaff} onChange={v => { if (!ambiguousStaff) setVid(v); }} wrap items={[{ value: '', label: 'Все виды' }, ...vids.map(k => ({ value: k, label: k }))]} />
         </div>
         {ambiguousStaff && <p role="status" className="ks-muted" style={{ margin: '4px 0 0' }}>Фильтр по виду недоступен: в отчёте есть сотрудники с одинаковым именем, суммы по ним нельзя разделить.</p>}
       </div>

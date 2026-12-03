@@ -70,6 +70,8 @@ button.ks-row.selected { border-color: var(--ks-primary); box-shadow: 0 0 0 1px 
 .ks-row .ks-more-menu { z-index: 40; }
 /* строка или карточка с открытым меню «⋯» поднимается над соседями (у прямых детей .page свой слой из-за анимации появления, поэтому поднимается и обёртка строки), иначе меню уходит под следующую карточку */
 .ks-row:has(.ks-more-menu), .ks-card:has(.ks-more-menu), .page > :has(.ks-more-menu) { position: relative; z-index: 50; }
+.ks-seg button:disabled { opacity: 0.5; cursor: not-allowed; }
+.ks-seg button:disabled:active { transform: none; filter: none; }
 .ks-seg button[aria-selected='true'] { background: var(--ks-primary); color: var(--ks-on-primary); }
 
 /* Тумблер (role=switch) в строке с подписью */

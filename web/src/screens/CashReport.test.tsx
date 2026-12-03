@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, describe, expect, it } from 'vitest';
 import { today } from '../lib/coach';
 import { fake } from '../test/fakeSupabase';
-import CashReport from './CashReport';
+import CashReport, { lastDay } from './CashReport';
 
 const report = {
   total: 245,
@@ -219,9 +219,19 @@ describe('Кассовый отчёт: вид оплаты (#920)', () => {
     fake.rpc.cash_report = () => ({ data: r, error: null });
     render(<CashReport />);
     await screen.findByText('По сотрудникам');
+    for (const label of ['Что показывать', 'Вид оплаты']) {
+      for (const tab of within(screen.getByRole('tablist', { name: label })).getAllByRole('tab')) expect(tab).toBeDisabled();
+    }
     fireEvent.click(screen.getByRole('tab', { name: 'Абонемент' }));
     expect(screen.getByText('Глеб')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: /430/ })).toBeInTheDocument();
+  });
+
+  it('без тёзок фильтры доступны', async () => {
+    fake.rpc.cash_report = () => ({ data: kindsReport(), error: null });
+    render(<CashReport />);
+    await screen.findByText('По сотрудникам');
+    for (const tab of screen.getAllByRole('tab', { name: /Все виды|Сбор/ })) expect(tab).toBeEnabled();
   });
 });
 
@@ -263,4 +273,11 @@ describe('Кассовый отчёт: календарный месяц (#921)'
     await waitFor(() => expect(fake.rpcCalls('cash_report').at(-1)).toMatchObject({ p_from: today(), p_to: today() }));
     expect(screen.queryByLabelText('Месяц')).toBeNull();
   });
+});
+
+describe('lastDay: последнее число месяца (#921)', () => {
+  it.each([
+    ['2026-09-01', '2026-09-30'], ['2026-10-01', '2026-10-31'], ['2026-12-01', '2026-12-31'],
+    ['2027-02-01', '2027-02-28'], ['2028-02-01', '2028-02-29'], ['2100-02-01', '2100-02-28'],
+  ])('%s → %s', (from, to) => expect(lastDay(from)).toBe(to));
 });
