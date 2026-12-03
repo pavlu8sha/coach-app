@@ -5,7 +5,7 @@ export interface CoachNavItem { value: CoachTab; label: string; icon: NavIcon }
 
 // Нижняя панель тренера: «Занятия» — отметки, «Посещаемость» — статистика по группам, «Учёт» — кто и сколько проводил.
 export const COACH_BAR: CoachNavItem[] = [
-  { value: 'sessions', label: 'Занятия', icon: 'calendar' },
+  { value: 'sessions', label: 'Занятия', icon: 'clipboard-check' },
   { value: 'cmatches', label: 'Матчи', icon: 'trophy' },
   { value: 'attendance', label: 'Посещаемость', icon: 'chart' },
   { value: 'ledger', label: 'Учёт', icon: 'clock' },
