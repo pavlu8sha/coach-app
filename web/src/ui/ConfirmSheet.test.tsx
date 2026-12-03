@@ -1,12 +1,14 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
+// @ts-expect-error в проекте нет типов node; vitest читает файлы напрямую
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { useConfirm } from './ConfirmSheet';
+import { useConfirm, type ConfirmRequest } from './ConfirmSheet';
 
-function Probe({ onResult }: { onResult: (ok: boolean) => void }) {
+function Probe({ onResult, req }: { onResult: (ok: boolean) => void; req?: Partial<ConfirmRequest> }) {
   const { ask, dialog } = useConfirm();
   return (
     <>
-      <button type="button" onClick={() => void ask({ title: 'Записать платёж?', lines: [['Сумма', '50 ₾'], ['Игрок', null]], confirmLabel: 'Записать' }).then(onResult)}>открыть</button>
+      <button type="button" onClick={() => void ask({ title: 'Записать платёж?', lines: [['Сумма', '50 ₾'], ['Игрок', null]], confirmLabel: 'Записать', ...req }).then(onResult)}>открыть</button>
       {dialog}
     </>
   );
@@ -60,5 +62,60 @@ describe('окно подтверждения', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Отмена' })); });
     expect(document.body.style.position).toBe('');
     expect(document.body.style.top).toBe('');
+  });
+
+  it('заголовок — настоящий заголовок, диалог связан с ним через aria-labelledby (#718, A1/C3)', async () => {
+    render(<Probe onResult={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'открыть' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Записать платёж?' });
+    const heading = screen.getByRole('heading', { name: 'Записать платёж?' });
+    expect(heading.className).toContain('ks-confirm-title');
+    expect(dialog.getAttribute('aria-labelledby')).toBe(heading.id);
+    expect(dialog.hasAttribute('aria-label')).toBe(false);
+  });
+
+  it('опасное действие: тематическая кнопка без фиксированного цвета, фокус на «Отмена»', async () => {
+    const results: boolean[] = [];
+    render(<Probe onResult={ok => { results.push(ok); }} req={{ danger: true, confirmLabel: 'Отменить платёж' }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'открыть' }));
+    await screen.findByRole('dialog');
+    const danger = screen.getByRole('button', { name: 'Отменить платёж' });
+    expect(danger.className).toContain('ks-confirm-danger');
+    expect(danger.getAttribute('style') ?? '').not.toContain('background');
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Отмена' }));
+    await act(async () => { fireEvent.click(danger); });
+    expect(results).toEqual([true]);
+  });
+
+  it('безопасное подтверждение не получает опасный класс', async () => {
+    render(<Probe onResult={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'открыть' }));
+    await screen.findByRole('dialog');
+    expect(screen.getByRole('button', { name: 'Записать' }).className).not.toContain('danger');
+  });
+});
+
+// Токены: контраст текста на опасной кнопке ≥ 4,5:1 в обеих темах (стили vitest не считает, поэтому читаем сами файлы)
+describe('опасная кнопка: токены и контраст', () => {
+  const tokens: string = readFileSync('src/ui/tokens.css', 'utf8');
+  const kit: string = readFileSync('src/ui/kit.css', 'utf8');
+  const lum = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+  const val = (block: string, name: string) => new RegExp(`${name}:\\s*(#[0-9a-fA-F]{6})`).exec(block)?.[1] ?? '';
+  const light = tokens.slice(0, tokens.indexOf('@media'));
+  const dark = tokens.slice(tokens.indexOf(":root[data-theme='dark']"));
+  const auto = tokens.slice(tokens.indexOf('@media'), tokens.indexOf(":root[data-theme='dark']"));
+  it('светлая тема', () => { expect(ratio(val(light, '--ks-danger'), val(light, '--ks-on-danger'))).toBeGreaterThanOrEqual(4.5); });
+  it('тёмная тема (явная и по системе)', () => {
+    expect(ratio(val(dark, '--ks-danger'), val(dark, '--ks-on-danger'))).toBeGreaterThanOrEqual(4.5);
+    expect(ratio(val(auto, '--ks-danger'), val(auto, '--ks-on-danger'))).toBeGreaterThanOrEqual(4.5);
+  });
+  it('кнопка и заголовок используют токены, глобальный h3 не тронут', () => {
+    expect(kit).toMatch(/\.ks-btn\.ks-confirm-danger\s*\{[^}]*var\(--ks-danger\)[^}]*var\(--ks-on-danger\)/);
+    expect(kit).toMatch(/\.ks-confirm-title\s*\{[^}]*font-size: 18px[^}]*text-transform: none/);
+    expect(readFileSync('src/styles.css', 'utf8')).toContain('h3 { font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase;');
   });
 });
