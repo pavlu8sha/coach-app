@@ -198,6 +198,9 @@ grant delete on owner_private.grants to public|revoke delete on owner_private.gr
 grant truncate on owner_private.grants to anon|revoke truncate on owner_private.grants from anon
 grant references on owner_private.grants to authenticated|revoke references on owner_private.grants from authenticated
 grant trigger on owner_private.grants to service_role|revoke trigger on owner_private.grants from service_role
+grant select (note) on owner_private.grants to public|revoke select (note) on owner_private.grants from public
+grant update (note) on owner_private.grants to public|revoke update (note) on owner_private.grants from public
+grant references (note) on owner_private.grants to public|revoke references (note) on owner_private.grants from public
 grant select (note) on owner_private.grants to authenticated|revoke select (note) on owner_private.grants from authenticated
 grant update (note) on owner_private.grants to anon|revoke update (note) on owner_private.grants from anon
 grant execute on function owner_private.is_owner(uuid) to public|revoke execute on function owner_private.is_owner(uuid) from public
