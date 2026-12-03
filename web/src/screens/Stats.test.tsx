@@ -1,10 +1,13 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import { addDays, today } from '../lib/coach';
 import { seasonStart } from '../lib/seasonStats';
 import Stats from './Stats';
 import { resetDetachedNav } from '../nav';
+
+vi.useFakeTimers({ toFake: ['Date'] });
+vi.setSystemTime(new Date(2026, 10, 15, 12, 0, 0));
 
 describe('«Статистика»', () => {
   it('посещаемость: группы, игроки по возрастанию, красным ниже порога; период — текущий месяц', async () => {
