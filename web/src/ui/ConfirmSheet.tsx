@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 export interface ConfirmRequest {
@@ -30,6 +30,7 @@ export const sheetCardStyle: CSSProperties = {
 /** Окно подтверждения: показывает, что именно будет сделано, и ждёт явного нажатия. Esc и фон закрывают без действия. */
 export function ConfirmSheet({ title, lines = [], note, confirmLabel, danger, onConfirm, onCancel }: ConfirmRequest & { onConfirm: () => void; onCancel: () => void }) {
   const cancelRef = useRef<HTMLButtonElement | null>(null);
+  const titleId = useId();
 
   useEffect(() => {
     cancelRef.current?.focus();
@@ -45,12 +46,12 @@ export function ConfirmSheet({ title, lines = [], note, confirmLabel, danger, on
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={title}
+      aria-labelledby={titleId}
       onClick={onCancel}
       style={sheetOverlayStyle}
     >
       <div className="ks-card" onClick={e => e.stopPropagation()} style={sheetCardStyle}>
-        <h3 style={{ marginTop: 0, textAlign: 'center' }}>{title}</h3>
+        <h2 id={titleId} className="ks-confirm-title">{title}</h2>
         {shown.length > 0 && (
           <dl style={{ margin: '12px 0', display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', gap: '8px 16px', alignItems: 'baseline' }}>
             {shown.map(([label, value]) => (
@@ -64,7 +65,7 @@ export function ConfirmSheet({ title, lines = [], note, confirmLabel, danger, on
         {note && <p className="muted" style={{ fontSize: 13, textAlign: 'center' }}>{note}</p>}
         <div className="ks-actions" style={{ flexWrap: 'wrap' }}>
           <button ref={cancelRef} type="button" className="ks-btn secondary" style={{ flex: '1 1 120px' }} onClick={onCancel}>Отмена</button>
-          <button type="button" className="ks-btn" style={{ flex: '1 1 120px', ...(danger ? { background: 'var(--danger, #c0392b)' } : {}) }} onClick={onConfirm}>{confirmLabel}</button>
+          <button type="button" className={danger ? 'ks-btn ks-confirm-danger' : 'ks-btn'} style={{ flex: '1 1 120px' }} onClick={onConfirm}>{confirmLabel}</button>
         </div>
       </div>
     </div>,

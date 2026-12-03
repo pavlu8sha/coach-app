@@ -24,6 +24,7 @@
   --ks-danger: #c0392b;
   --ks-danger-subtle: #f8e1dd;
   --ks-danger-strong: #9e2b1f;
+  --ks-on-danger: #ffffff; /* текст на залитой опасной кнопке: 5,44:1 на --ks-danger */
   --ks-neutral-strong: #4a5575;
   /* Геометрия */
   --ks-radius: 12px;
@@ -56,6 +57,7 @@
     --ks-danger: #f0866f;
     --ks-danger-subtle: #3c1f1b;
     --ks-danger-strong: #f0866f;
+    --ks-on-danger: #0b1020; /* 7,52:1 на --ks-danger */
     --ks-neutral-strong: #a8b3d0;
     --ks-shadow: none;
     color-scheme: dark;
@@ -80,6 +82,7 @@
   --ks-danger: #f0866f;
   --ks-danger-subtle: #3c1f1b;
   --ks-danger-strong: #f0866f;
+  --ks-on-danger: #0b1020;
   --ks-neutral-strong: #a8b3d0;
   --ks-shadow: none;
   color-scheme: dark;
