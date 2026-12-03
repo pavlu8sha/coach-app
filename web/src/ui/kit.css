@@ -13,6 +13,7 @@
 button.ks-row { cursor: pointer; }
 button.ks-row:focus-visible { outline: 3px solid var(--ks-primary); outline-offset: 1px; }
 .ks-row-main { flex: 1 1 8rem; min-width: 0; }
+.ks-row-ico { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; color: var(--ks-primary); }
 .ks-row-title { display: block; font-weight: 700; overflow-wrap: anywhere; }
 .ks-row-sub { display: block; font-size: 13px; color: var(--ks-text-muted); margin-top: 2px; overflow-wrap: anywhere; }
 .ks-row-end { flex: 0 1 auto; max-width: 100%; margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; }
