@@ -3,7 +3,7 @@
 -- ниже, если она должна вызываться из приложения, или отзовите права).
 begin;
 create extension if not exists pgtap;
-select plan(5);
+select plan(7);
 
 select is(
   (select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -157,6 +157,18 @@ select is(
   (select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.prosecdef and p.prokind = 'f' and p.provolatile = 'v' and p.proname like 'is\_%'),
   0, 'проверочные функции is_* объявлены stable');
+
+-- Новый стандарт для SECURITY DEFINER (ревью #926): фиксированный пустой search_path и полностью квалифицированные объекты.
+-- Функции с этим стандартом перечислены здесь; каждую новую SECURITY DEFINER функцию добавляйте в список сразу при создании.
+select is(
+  (select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname in ('eq_kit_sizes', 'eq_sizes_save', 'eq_size_assert', 'eq_player_location')
+      and not (p.prosecdef and p.proconfig = array['search_path=""'])),
+  '', 'функции нового стандарта (0237) объявлены SECURITY DEFINER с search_path = пусто');
+select is(
+  (select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname in ('eq_kit_sizes', 'eq_sizes_save', 'eq_size_assert', 'eq_player_location')),
+  4, 'функции нового стандарта (0237) на месте');
 
 select * from finish();
 rollback;

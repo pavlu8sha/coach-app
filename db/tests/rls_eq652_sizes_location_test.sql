@@ -1,7 +1,7 @@
 -- pgTAP: #652, каталог размеров и серверная локация (0237). Условия: docs/acceptance/eq-652-stage3-sizes-location-2026-12-03.md (Р1–Р9).
 begin;
 create extension if not exists pgtap;
-select plan(52);
+select plan(61);
 
 -- Права проверяются на базе с привилегиями по умолчанию Supabase: объекты миграции создаются заново и получают их автоматически.
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
@@ -39,11 +39,11 @@ begin
   perform set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true);
 end $$;
 -- Внутренняя функция вызывается из обёртки владельца: так она работает в контексте вошедшего, как из будущей родительской функции.
-create function t_loc(p uuid) returns text language sql security definer set search_path = public as $$ select eq_player_location(p) $$;
+create function t_loc(p uuid) returns text language sql security definer set search_path = '' as $$ select public.eq_player_location(p) $$;
 grant execute on function t_loc(uuid) to authenticated;
-create function t_assert(c uuid, k text, s text) returns void language sql security definer set search_path = public as $$ select eq_size_assert(c, k, s) $$;
+create function t_assert(c uuid, k text, s text) returns void language sql security definer set search_path = '' as $$ select public.eq_size_assert(c, k, s) $$;
 grant execute on function t_assert(uuid, text, text) to authenticated;
-create function t_sizes() returns text language sql stable as $$ select coalesce(string_agg(size, ',' order by sort), '') from eq_kit_sizes() where kit = 'Тренировочная форма' $$;
+create function t_sizes() returns text language sql stable set search_path = '' as $$ select coalesce(string_agg(size, ',' order by sort), '') from public.eq_kit_sizes() where kit = 'Тренировочная форма' $$;
 grant execute on function t_sizes() to authenticated;
 
 -- Р1, Р2: права и закрытая таблица
@@ -142,6 +142,36 @@ update players set group_id = '00000000-0000-0000-0000-0000006531e2' where id = 
 select is((select location from equipment_orders where id = '00000000-0000-0000-0000-000000653101'), 'Isani', 'Р7: старый заказ сохранил локацию');
 select as_user('00000000-0000-0000-0000-0000006531a1');
 select is(t_loc('00000000-0000-0000-0000-0000006531d1'), 'Ortachala', 'Р7: функция возвращает локацию новой группы');
+
+-- Р13: SECURITY DEFINER с пустым search_path, права PUBLIC/anon, тени в pg_temp (ревью Павла по #926)
+reset role;
+select is((select count(*)::int from pg_proc p where p.oid in ('eq_kit_sizes()'::regprocedure, 'eq_sizes_save(text,text[])'::regprocedure, 'eq_size_assert(uuid,text,text)'::regprocedure, 'eq_player_location(uuid)'::regprocedure)
+  and p.prosecdef and p.proconfig = array['search_path=""']), 4, 'Р13: все четыре функции SECURITY DEFINER с search_path = пусто');
+select ok(not has_function_privilege('public', 'eq_kit_sizes()', 'execute') and not has_function_privilege('public', 'eq_sizes_save(text,text[])', 'execute')
+  and not has_function_privilege('public', 'eq_size_assert(uuid,text,text)', 'execute') and not has_function_privilege('public', 'eq_player_location(uuid)', 'execute'), 'Р13: у PUBLIC нет EXECUTE ни на одной функции');
+select ok(not has_table_privilege('public', 'equipment_sizes', 'select'), 'Р13: у PUBLIC нет доступа к таблице');
+
+-- Объекты-тени в pg_temp, найденные раньше public, не должны влиять на функции. Миграция выполняется повторно, чтобы функции
+-- перекомпилировались и не использовали планы, закэшированные в этом сеансе до появления теней (повтор безопасен: Р9).
+\i db/migrations/0237_eq_sizes_location.sql
+set local search_path = pg_temp, public;
+create temp table equipment_sizes (club_id uuid, kit text, size text, sort int);
+insert into pg_temp.equipment_sizes values ('00000000-0000-0000-0000-0000006531c1', 'Тренировочная форма', 'SHADOW', 1);
+create temp table equipment_catalog (club_id uuid, kit text, price numeric, valid_from date);
+insert into pg_temp.equipment_catalog values ('00000000-0000-0000-0000-0000006531c1', 'Только в тени', 1, '2026-01-01');
+create temp table players (id uuid, club_id uuid, group_id uuid);
+insert into pg_temp.players values ('00000000-0000-0000-0000-0000006531d1', '00000000-0000-0000-0000-0000006531c2', '00000000-0000-0000-0000-0000006531e1');
+create temp table groups (id uuid, club_id uuid, name text, location text);
+insert into pg_temp.groups values ('00000000-0000-0000-0000-0000006531e2', '00000000-0000-0000-0000-0000006531c1', 'Тень', 'ТЕНЬ');
+select as_user('00000000-0000-0000-0000-0000006531a1');
+select eq_sizes_save('Спортивный костюм', array['X1', 'X2']);
+select is((select string_agg(size, ',' order by sort) from eq_kit_sizes() where kit = 'Спортивный костюм'), 'X1,X2', 'Р13: сохранение и чтение идут в public.equipment_sizes при тени в pg_temp');
+select is((select count(*)::int from eq_kit_sizes() where size = 'SHADOW'), 0, 'Р13: строки из теневой таблицы размеров не читаются');
+select throws_ok($$select eq_sizes_save('Только в тени', array['M'])$$, '22023', 'kit not in catalog', 'Р13: теневой каталог не принимается');
+select throws_ok($$select t_assert('00000000-0000-0000-0000-0000006531c1', 'Тренировочная форма', 'SHADOW')$$, '22023', 'bad size', 'Р13: размер из тени не проходит проверку');
+select is(t_loc('00000000-0000-0000-0000-0000006531d1'), 'Ortachala', 'Р13: локация берётся из public.players/groups, а не из теней');
+reset role;
+select is((select count(*)::int from pg_temp.equipment_sizes), 1, 'Р13: теневая таблица размеров не изменена функциями');
 
 select * from finish();
 rollback;
