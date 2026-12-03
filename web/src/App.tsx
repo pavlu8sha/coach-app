@@ -7,7 +7,7 @@ import { syncTelegramUsername } from './lib/tgUsername';
 import { configured } from './lib/supabase';
 import { initData, prepareTelegram } from './lib/telegram';
 import AdminSection from './screens/AdminSection';
-import { DEFAULT_BAR, MENU_KEY, isSection, parseBar, sectionById, type SectionId } from './lib/adminMenu';
+import { DEFAULT_BAR, MENU_KEY, adminBarItems, isSection, parseBar, type SectionId } from './lib/adminMenu';
 import Home from './screens/Home';
 import { pointsAuthEvent } from './screens/PointsLedger';
 import { myKidsAuthEvent } from './screens/MyKids';
@@ -392,10 +392,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
         onChange={setTab} // повторное нажатие активного пункта ничего не сбрасывает
         items={
           admin
-            ? [
-                ...bar.map(id => ({ value: id as Tab, label: sectionById(id)?.title ?? id, icon: sectionById(id)?.icon ?? ('more' as const) })),
-                { value: 'more', label: 'Ещё', icon: 'more' },
-              ]
+            ? adminBarItems(bar)
             : coach
               ? [...coachBar(false), ...(locAdmin ? [cashItem] : [])]
               : locAdmin
