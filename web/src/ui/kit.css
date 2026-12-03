@@ -176,6 +176,9 @@ h2.ks-sub, h2.ks-list-head { font-size: 0.8rem; letter-spacing: 0.06em; text-tra
 /* Компактная кнопка, опасное действие, строка слота расписания */
 .ks-btn.sm { width: auto; min-height: var(--ks-tap); padding: 0 14px; font-size: 14px; flex: none; }
 .ks-btn.danger { background: var(--ks-danger-subtle); color: var(--ks-danger-strong); }
+/* Подтверждение опасного действия (ConfirmSheet): залитая кнопка и заголовок диалога (#718, A1/C3) */
+.ks-btn.ks-confirm-danger { background: var(--ks-danger); color: var(--ks-on-danger); }
+.ks-card h2.ks-confirm-title, .ks-confirm-title { margin: 0 0 8px; text-align: center; font-size: 18px; font-weight: 700; line-height: 1.3; letter-spacing: 0; text-transform: none; color: var(--ks-text); overflow-wrap: anywhere; }
 .ks-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .ks-btns .ks-btn { flex: 1 1 140px; }
 .ks-card h2 { margin: 0 0 4px; }
