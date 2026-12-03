@@ -55,6 +55,80 @@ describe('список группы', () => {
   });
 });
 
+describe('ошибки загрузки баллов (#504, D2, D3)', () => {
+  it('D3: если баллы не загрузились, есть предупреждение и повтор; после повтора появляются баллы и места', async () => {
+    seed();
+    fake.errorsNext.points_ledger = 'сбой связи';
+    render(<Group groups={groups} />);
+    expect(await screen.findByText('Иванов Пётр')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось загрузить баллы');
+    expect(screen.queryByText(/Место/)).not.toBeInTheDocument();
+    expect(screen.queryByText('0')).not.toBeInTheDocument(); // не выдаётся за достоверный нулевой результат
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByText('Место 1 по баллам')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('D3: при успешной загрузке предупреждения нет', async () => {
+    seed();
+    render(<Group groups={groups} />);
+    expect(await screen.findByText('Место 1 по баллам')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  // журнал отвечает ошибкой только на запрос, идущий сразу за функцией статуса (ручные начисления); остальные чтения журнала идут как обычно
+  const failBriefly = () => { fake.errors.points_ledger = 'сбой связи'; setTimeout(() => { delete fake.errors.points_ledger; }, 0); };
+  // чтение журнала ручных баллов падает, пока broken = true
+  let broken = true;
+  const failManualOnce = () => {
+    broken = true;
+    fake.rpc.points_manual_status = async () => {
+      await new Promise(r => setTimeout(r, 30)); // чтение суммы и истории журнала карточкой уже завершилось
+      if (broken) failBriefly(); // карточка при открытии монтируется дважды, поэтому ломаем все чтения, пока тест не «починит» связь
+      return { active: true, remaining: { '1': 3, '2': 2, '3': 1 }, month_total: 0, month_cap: 10 };
+    };
+  };
+
+  it('D2: ошибка чтения ручных начислений не выдаётся за «начислений нет»; повтор показывает историю и отмену', async () => {
+    seed();
+    fake.db.points_ledger = [
+      { id: 'l1', player_id: 'p1', source_type: 'manual', points: 1, event_date: '2026-12-02', status: 'active', cancel_reason: null, created_at: '2026-12-02T10:00:00Z', components: { note: 'Старание' } },
+    ];
+    failManualOnce();
+    render(<Group groups={groups} />);
+    fireEvent.click(await screen.findByText('Иванов Пётр'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Не удалось загрузить ручные начисления/);
+    expect(screen.getByRole('heading', { name: 'Ручные начисления' })).toBeInTheDocument();
+    expect(screen.queryByText('Старание')).not.toBeInTheDocument();
+    broken = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByText('Старание')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Отменить' })).toBeInTheDocument();
+  });
+
+  it('D2: при ошибке повтора уже загруженная история остаётся на экране вместе с предупреждением', async () => {
+    seed();
+    fake.db.points_ledger = [
+      { id: 'l1', player_id: 'p1', source_type: 'manual', points: 1, event_date: '2026-12-02', status: 'active', cancel_reason: null, created_at: '2026-12-02T10:00:00Z', components: { note: 'Старание' } },
+    ];
+    let failNow = false;
+    fake.rpc.points_manual_status = async () => {
+      await new Promise(r => setTimeout(r, 30)); // чтение суммы и истории журнала карточкой уже завершилось
+      if (failNow) { failNow = false; failBriefly(); } // перечитывание после начисления падает
+      return { active: true, remaining: { '1': 3, '2': 2, '3': 1 }, month_total: 0, month_cap: 10 };
+    };
+    render(<Group groups={groups} />);
+    fireEvent.click(await screen.findByText('Иванов Пётр'));
+    expect(await screen.findByText('Старание')).toBeInTheDocument();
+    failNow = true;
+    fireEvent.change(screen.getByLabelText(/За что/), { target: { value: 'Ещё одно' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Начислить' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Не удалось загрузить ручные начисления, показаны ранее загруженные/);
+    expect(screen.getByText('Старание')).toBeInTheDocument();
+  });
+});
+
 describe('карточка игрока', () => {
   it('показывает сумму баллов и контакт родителя со ссылкой на Telegram', async () => {
     seed();

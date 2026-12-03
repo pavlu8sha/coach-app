@@ -26,12 +26,14 @@ export default function Group({ groups, notify = false }: { groups: CoachGroup[]
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [totals, setTotals] = useState<Record<string, number> | null>(null);
+  const [totalsError, setTotalsError] = useState(false); // баллы не загрузились: список без баллов и мест, с предупреждением и повтором
   const [ranked, setRanked] = useState(false); // баллы загружены (или не загрузились): до этого список не показываем, чтобы он не мелькал по алфавиту, а потом по баллам
 
   useEffect(() => {
     setPlayers(null);
     setTotals(null);
     setRanked(false);
+    setTotalsError(false);
     void (async () => {
       const p = await supabase.from('players').select('id, full_name').eq('group_id', gid).eq('status', 'active').order('full_name');
       if (p.error) return setError(errMsg(p.error));
@@ -39,7 +41,7 @@ export default function Group({ groups, notify = false }: { groups: CoachGroup[]
       setPlayers(list);
       // Рейтинг по баллам: если баллы не загрузились, список остаётся по алфавиту
       const led = await fetchLedgerTotals(list.map(x => x.id)); // чтение по ключу, общий порядок с карточкой игрока
-      if (led.error) return setRanked(true);
+      if (led.error) { setTotalsError(true); return setRanked(true); }
       const sums = led.totals;
       setTotals(sums);
       setRanked(true);
@@ -55,6 +57,12 @@ export default function Group({ groups, notify = false }: { groups: CoachGroup[]
     <main className="page">
       <h1>Группа</h1>
       <GroupPicker groups={groups} value={gid} onChange={setGid} />
+      {totalsError && (
+        <p className="muted" role="alert">
+          Не удалось загрузить баллы, поэтому баллов и мест нет. Список показан по алфавиту.{' '}
+          <button type="button" className="ks-back" onClick={() => setReload(n => n + 1)}>Повторить</button>
+        </p>
+      )}
       {players.length === 0 ? (
         <EmptyState icon="users" title="В группе нет игроков" />
       ) : (
@@ -99,6 +107,8 @@ function PlayerCard({ gid, player, onBack }: { gid: string; player: Player; onBa
   // ручные баллы по правилам (миграция 0123); пока правила не действуют, начислять нельзя
   const [manual, setManual] = useState<ManualStatus | null>(null);
   const [manualRows, setManualRows] = useState<ManualRow[]>([]);
+  const [manualError, setManualError] = useState<string | null>(null); // ошибка чтения журнала ручных баллов: не выдаётся за «начислений нет»
+  const [manualTry, setManualTry] = useState(0);
   const [req, setReq] = useState(() => crypto.randomUUID());
   const [cancelId, setCancelId] = useState<string | null>(null);
   const [reason, setReason] = useState('');
@@ -108,11 +118,13 @@ function PlayerCard({ gid, player, onBack }: { gid: string; player: Player; onBa
       const st = await supabase.rpc('points_manual_status', { p: player.id });
       const info = st.error ? null : (st.data as ManualStatus | null);
       setManual(info?.active ? info : null);
-      if (!info?.active) return setManualRows([]);
+      if (!info?.active) { setManualError(null); return setManualRows([]); }
       const rows = await supabase.from('points_ledger').select('id, points, event_date, status, cancel_reason, components').eq('player_id', player.id).eq('source_type', 'manual').order('event_date', { ascending: false }).order('created_at', { ascending: false }).limit(30);
-      setManualRows(rows.error ? [] : ((rows.data ?? []) as ManualRow[]));
+      if (rows.error) return setManualError(errMsg(rows.error)); // уже загруженные строки остаются на экране
+      setManualError(null);
+      setManualRows((rows.data ?? []) as ManualRow[]);
     })();
-  }, [player.id, reload]);
+  }, [player.id, reload, manualTry]);
 
   useEffect(() => {
     void (async () => {
@@ -227,9 +239,15 @@ function PlayerCard({ gid, player, onBack }: { gid: string; player: Player; onBa
         ))
       )}
 
-      {manual && manualRows.length > 0 && (
+      {manual && (manualRows.length > 0 || manualError) && (
         <>
           <h2 className="ks-sub">Ручные начисления</h2>
+          {manualError && (
+            <p className="muted" role="alert">
+              Не удалось загрузить ручные начисления{manualRows.length > 0 ? ', показаны ранее загруженные' : ''}: {manualError}{' '}
+              <button type="button" className="ks-back" onClick={() => setManualTry(n => n + 1)}>Повторить</button>
+            </p>
+          )}
           {manualRows.map(m => (
             <div className="ks-card" key={m.id}>
               <div className="ks-line">
