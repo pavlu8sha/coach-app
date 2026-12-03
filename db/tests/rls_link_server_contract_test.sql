@@ -182,7 +182,7 @@ select lives_ok($$select revoke_consent(tx(36))$$, 'Усл.11: повторны�
 reset role;
 select is((select count(*) from parental_consent_events where parent_user_id = tx(25)), (select n from snap where k = 'events25'), 'Усл.11: новых событий согласия нет');
 select is((select status from parental_consents where parent_user_id = tx(25) and player_id = tx(36) and consent_type = 'data_processing'), 'revoked', 'Усл.11: статус остаётся revoked');
-select is((select count(*)::int from audit_log where actor_id = tx(25) and action = 'revoke_consent'), 2, 'Усл.11: в аудит добавляется ещё одна запись (текущее поведение)');
+select is((select count(*)::int from audit_log where actor_id = tx(25) and action = 'revoke_consent'), 1, 'Усл.11: повтор не добавляет запись в аудит (#889)');
 select as_user(tx(25));
 select lives_ok($$select request_link(tx(36), 'ok-v1')$$, 'Усл.13: после отзыва (новая модель) можно подать запрос заново');
 reset role;
