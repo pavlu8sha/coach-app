@@ -156,6 +156,8 @@ preflight_partial "без 0232" '0232_fee_pay_serialization' 0232_fee_pay_serial
 preflight_partial "без 0234" '0234_match_fee_set_started' 0234_match_fee_set_started
 # 0236 (идемпотентный revoke_consent) самостоятельна: на базе без неё строка 0236 даёт NOT_APPLIED.
 preflight_partial "без 0236" '0236_revoke_consent_idempotent' 0236_revoke_consent_idempotent
+# 0239 (права service_role на сборы, #602) самостоятельна: на базе без неё preflight не падает (to_regclass, has_table_privilege), строка 0239 даёт NOT_APPLIED.
+preflight_partial "без 0239" '0239_camp_service_role_privileges' 0239_camp_service_role_privileges
 for t in db/tests/*_test.sql; do
   echo "== $t"
   out=$($PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f "$t" 2>&1) || { echo "$out"; fail=1; continue; }
