@@ -1,8 +1,8 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { today } from '../lib/coach';
 import { fake } from '../test/fakeSupabase';
-import CashReport from './CashReport';
+import CashReport, { lastDay } from './CashReport';
 
 const report = {
   total: 245,
@@ -141,4 +141,143 @@ describe('Кассовый отчёт', () => {
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(screen.queryByText('По сотрудникам')).not.toBeInTheDocument();
   });
+});
+
+const mkRow = (id: string, kind: string, player: string, amount: number, staff = 'Дима', method = 'Наличные') => ({ id, kind, player, amount, paid_on: today(), method, staff, recorded_at: null, location: 'Isani' });
+const kindsReport = () => {
+  const rows = [mkRow('a', 'Абонемент', 'Аня', 100), mkRow('b', 'Индивидуальное', 'Боря', 50, 'Гил', 'Перевод'), mkRow('c', 'Индивидуальное', 'Вера', -20, 'Дима', 'Перевод'), mkRow('d', 'Сбор', 'Глеб', 300, 'Гил', 'Перевод')];
+  return { total: 430, by_method: [{ method: 'Наличные', sum: 100 }, { method: 'Перевод', sum: 330 }], by_staff: [{ staff_id: 'x', name: 'Гил', sum: 350 }, { staff_id: 'y', name: 'Дима', sum: 80 }], rows };
+};
+
+describe('Кассовый отчёт: вид оплаты (#920)', () => {
+  beforeEach(() => fake.reset());
+
+  it('K1/K2/K9: «Все виды» по умолчанию, суммы по видам сходятся с итогом, индивидуальное одной строкой', async () => {
+    fake.rpc.cash_report = () => ({ data: kindsReport(), error: null });
+    render(<CashReport />);
+    await screen.findByText('По сотрудникам');
+    const tabs = within(screen.getByRole('tablist', { name: 'Вид оплаты' })).getAllByRole('tab').map(t => t.textContent);
+    expect(tabs).toEqual(['Все виды', 'Абонемент', 'Индивидуальное', 'Сбор']);
+    expect(screen.getByRole('tab', { name: 'Все виды' })).toHaveAttribute('aria-selected', 'true');
+    const box = screen.getByRole('region', { name: 'По видам' });
+    expect(within(box).getByText('Индивидуальное').parentElement).toHaveTextContent('30 ₾'); // 50 − 20
+    expect(within(box).getByText('Абонемент').parentElement).toHaveTextContent('100 ₾');
+    expect(within(box).getByText('Сбор').parentElement).toHaveTextContent('300 ₾');
+    expect(screen.getByRole('heading', { level: 2, name: /430/ })).toBeInTheDocument();
+  });
+
+  it('K3: выбор вида оставляет его операции, итоги по способам и сотрудникам пересчитаны и сходятся; «Все виды» возвращает всё', async () => {
+    fake.rpc.cash_report = () => ({ data: kindsReport(), error: null });
+    render(<CashReport />);
+    await screen.findByText('По сотрудникам');
+    fireEvent.click(screen.getByRole('tab', { name: 'Индивидуальное' }));
+    expect(screen.queryByText('Аня')).toBeNull();
+    expect(screen.queryByText('Глеб')).toBeNull();
+    expect(screen.getByText('Боря')).toBeInTheDocument();
+    expect(screen.getByText('Вера')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: /30 ₾/ })).toBeInTheDocument();
+    expect(screen.getByText('Операции').parentElement).toHaveTextContent('2');
+    expect(screen.getAllByText('30 ₾').length).toBeGreaterThan(1); // итог и «Перевод» (50 − 20)
+    fireEvent.click(screen.getByRole('tab', { name: 'Все виды' }));
+    expect(screen.getByText('Аня')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: /430/ })).toBeInTheDocument();
+  });
+
+  it('K4: сочетается с «Без сборов»: блок «По видам» без сборов, выбор вида не прячет остальные виды', async () => {
+    fake.rpc.cash_report = () => ({ data: kindsReport(), error: null });
+    render(<CashReport />);
+    await screen.findByText('По сотрудникам');
+    fireEvent.click(screen.getByRole('tab', { name: 'Без сборов' }));
+    expect(within(screen.getByRole('tablist', { name: 'Вид оплаты' })).queryByRole('tab', { name: 'Сбор' })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Абонемент' }));
+    expect(screen.getByRole('heading', { level: 2, name: /100 ₾/ })).toBeInTheDocument();
+    expect(within(screen.getByRole('tablist', { name: 'Вид оплаты' })).getByRole('tab', { name: 'Индивидуальное' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Сборы' })); // выбранного вида «Абонемент» среди сборов нет → как «Все виды» (K5)
+    expect(screen.getByRole('heading', { level: 2, name: /300 ₾/ })).toBeInTheDocument();
+    expect(screen.getByText('Глеб')).toBeInTheDocument();
+  });
+
+  it('K6/K8: пустой отчёт без видов; смена вида не создаёт новых запросов', async () => {
+    fake.rpc.cash_report = () => ({ data: kindsReport(), error: null });
+    render(<CashReport />);
+    await screen.findByText('По сотрудникам');
+    fireEvent.click(screen.getByRole('tab', { name: 'Сбор' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Все виды' }));
+    expect(fake.rpcCalls('cash_report')).toHaveLength(1);
+  });
+
+  it('K6: за период платежей нет', async () => {
+    fake.rpc.cash_report = () => ({ data: { total: 0, by_method: [], by_staff: [], rows: [] }, error: null });
+    render(<CashReport />);
+    expect(await screen.findByText('За период платежей нет')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Все виды' })).toBeInTheDocument();
+  });
+
+  it('K7: тёзки-сотрудники: фильтр вида недоступен, показано всё', async () => {
+    const r = kindsReport();
+    r.by_staff = [{ staff_id: 'x', name: 'Дима', sum: 350 }, { staff_id: 'y', name: 'Дима', sum: 80 }];
+    fake.rpc.cash_report = () => ({ data: r, error: null });
+    render(<CashReport />);
+    await screen.findByText('По сотрудникам');
+    for (const label of ['Что показывать', 'Вид оплаты']) {
+      for (const tab of within(screen.getByRole('tablist', { name: label })).getAllByRole('tab')) expect(tab).toBeDisabled();
+    }
+    fireEvent.click(screen.getByRole('tab', { name: 'Абонемент' }));
+    expect(screen.getByText('Глеб')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: /430/ })).toBeInTheDocument();
+  });
+
+  it('без тёзок фильтры доступны', async () => {
+    fake.rpc.cash_report = () => ({ data: kindsReport(), error: null });
+    render(<CashReport />);
+    await screen.findByText('По сотрудникам');
+    for (const tab of screen.getAllByRole('tab', { name: /Все виды|Сбор/ })) expect(tab).toBeEnabled();
+  });
+});
+
+describe('Кассовый отчёт: календарный месяц (#921)', () => {
+  beforeEach(() => fake.reset());
+
+  it('M1/M2: «Месяц» даёт выбор месяца; границы — 1-е и последнее число', async () => {
+    fake.rpc.cash_report = () => ({ data: report, error: null });
+    render(<CashReport />);
+    await screen.findByText('По сотрудникам');
+    fireEvent.click(screen.getByRole('tab', { name: 'Месяц' }));
+    const sel = screen.getByLabelText('Месяц') as HTMLSelectElement;
+    expect(sel.value).toBe(today().slice(0, 8) + '01');
+    fireEvent.change(sel, { target: { value: '2026-10-01' } });
+    await waitFor(() => expect(fake.rpcCalls('cash_report').at(-1)).toMatchObject({ p_from: '2026-10-01', p_to: '2026-10-31' }));
+    fireEvent.change(sel, { target: { value: '2026-09-01' } });
+    await waitFor(() => expect(fake.rpcCalls('cash_report').at(-1)).toMatchObject({ p_from: '2026-09-01', p_to: '2026-09-30' }));
+  });
+
+  it('M3/M4: итог месяца включает индивидуальное один раз; пустой месяц показывает «За период платежей нет»', async () => {
+    fake.rpc.cash_report = (a: { p_from: string }) => ({ data: a.p_from === '2026-10-01' ? kindsReport() : { total: 0, by_method: [], by_staff: [], rows: [] }, error: null });
+    render(<CashReport />);
+    await screen.findByText('По сотрудникам');
+    fireEvent.click(screen.getByRole('tab', { name: 'Месяц' }));
+    fireEvent.change(screen.getByLabelText('Месяц'), { target: { value: '2026-10-01' } });
+    const box = await screen.findByRole('region', { name: 'По видам' });
+    expect(within(box).getByText('Индивидуальное').parentElement).toHaveTextContent('30 ₾');
+    expect(screen.getByRole('heading', { level: 2, name: /430/ })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Месяц'), { target: { value: '2026-09-01' } });
+    expect(await screen.findByText('За период платежей нет')).toBeInTheDocument();
+  });
+
+  it('M5: «День» и «Сегодня» работают как раньше', async () => {
+    fake.rpc.cash_report = () => ({ data: report, error: null });
+    render(<CashReport />);
+    await screen.findByText('По сотрудникам');
+    fireEvent.click(screen.getByRole('tab', { name: 'Месяц' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Сегодня' }));
+    await waitFor(() => expect(fake.rpcCalls('cash_report').at(-1)).toMatchObject({ p_from: today(), p_to: today() }));
+    expect(screen.queryByLabelText('Месяц')).toBeNull();
+  });
+});
+
+describe('lastDay: последнее число месяца (#921)', () => {
+  it.each([
+    ['2026-09-01', '2026-09-30'], ['2026-10-01', '2026-10-31'], ['2026-12-01', '2026-12-31'],
+    ['2027-02-01', '2027-02-28'], ['2028-02-01', '2028-02-29'], ['2100-02-01', '2100-02-28'],
+  ])('%s → %s', (from, to) => expect(lastDay(from)).toBe(to));
 });
