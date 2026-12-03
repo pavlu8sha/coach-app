@@ -201,6 +201,8 @@ echo "== db/tests/concurrency_eq_sizes_save.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_sizes_save.sh || fail=1
 echo "== db/tests/concurrency_eq_parent_order.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_parent_order.sh || fail=1
+echo "== db/tests/postcheck_acl.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/postcheck_acl.sh || fail=1
 echo "== db/tests/concurrency_eq_bundle_recalc.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_bundle_recalc.sh || fail=1
 echo "== db/tests/concurrency_eq_auto_recalc.sh"
