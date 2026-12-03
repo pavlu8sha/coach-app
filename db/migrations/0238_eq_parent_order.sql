@@ -14,7 +14,8 @@ create or replace function public.eq_parent_batch_key(req uuid, p uuid) returns 
 language sql immutable security definer set search_path = '' as $$ select md5(req::text || ':' || p::text)::uuid $$;
 revoke execute on function public.eq_parent_batch_key(uuid, uuid) from public, anon, authenticated, service_role;
 
--- Внутренняя: один заказ ребёнка. Порядок: доступ, выключатель, ключ, проверка состава (до любой записи), блокировка ребёнка, идемпотентность, запись.
+-- Внутренняя: один заказ ребёнка. Порядок: вход, блокировка ребёнка и доступ родителя (всегда), форма запроса, повтор по ключу (возврат прежнего заказа
+-- без проверки выключателя и каталога; другой ребёнок, состав, надпись или номер под тем же ключом отклоняются), для нового запроса выключатель, каталог и размеры, запись.
 create or replace function public.eq_parent_make_order(p uuid, lines jsonb, insc text, num text, req uuid) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -31,15 +32,13 @@ begin
   if c is null or c is distinct from public.club_event_current_club() or not public.parent_access_ok(uid, p) then
     raise exception 'forbidden' using errcode = '42501';
   end if;
-  select coalesce((select lower(btrim(value)) in ('on', 'true', '1', 'да') from public.club_settings where club_id = c and key = 'equipment.parent_order' limit 1), false) into sw;
-  if not sw then raise exception 'parent order disabled' using errcode = '55000'; end if;
   if req is null then raise exception 'request id required' using errcode = '22023'; end if;
   if coalesce(jsonb_typeof(lines), '') <> 'array' or jsonb_array_length(lines) = 0 then raise exception 'no items' using errcode = '22023'; end if;
   if jsonb_array_length(lines) > 20 then raise exception 'too many lines' using errcode = '22023'; end if;
   if length(coalesce(ins, '')) > 40 then raise exception 'bad inscription' using errcode = '22023'; end if;
   if length(coalesce(nm, '')) > 40 then raise exception 'bad number' using errcode = '22023'; end if;
 
-  -- Состав приводится к виду [позиция, размер, количество]; принимаются только kit, size, quantity; любая ошибка отклоняет запрос до записи.
+  -- Форма состава (не зависит от каталога): [позиция, размер, количество]; принимаются только kit, size, quantity.
   for l in select * from jsonb_array_elements(lines) loop
     if jsonb_typeof(l) <> 'object' then raise exception 'bad line' using errcode = '22023'; end if;
     if l->'quantity' is null or jsonb_typeof(l->'quantity') = 'null' then
@@ -50,18 +49,16 @@ begin
       raise exception 'bad quantity' using errcode = '22023';
     end if;
     if q < 1 or q > 10 then raise exception 'bad quantity' using errcode = '22023'; end if;
-    kk := btrim(l->>'kit');
-    sz := btrim(l->>'size');
-    if kk is null or public.eq_price(c, kk, current_date) is null then raise exception 'kit not in catalog' using errcode = '22023'; end if;
-    perform public.eq_size_assert(c, kk, sz);
-    norm := norm || jsonb_build_array(jsonb_build_array(kk, sz, q));
+    norm := norm || jsonb_build_array(jsonb_build_array(coalesce(btrim(l->>'kit'), ''), coalesce(btrim(l->>'size'), ''), q));
   end loop;
 
-  -- Один и тот же ключ одного автора обрабатывается по очереди; повтор возвращает прежний заказ без пересчёта.
+  -- Повтор проверяется ДО изменяемых условий (выключатель, каталог, список размеров): уже созданный заказ возвращается как был,
+  -- если у родителя по-прежнему есть доступ к ребёнку (проверен выше). Один и тот же ключ одного автора обрабатывается по очереди.
   perform pg_advisory_xact_lock(hashtextextended('eq_parent_make_order:' || uid::text || ':' || req::text, 0));
   select * into ex from public.equipment_orders where created_by = uid and request_id = req;
   if found then
     if ex.player_id is distinct from p
+       or ex.inscription is distinct from ins or ex.number is distinct from nm
        or (select coalesce(jsonb_agg(x order by x), '[]'::jsonb)
              from (select jsonb_build_array(kit, coalesce(size, ''), quantity) as x from public.equipment_order_lines where order_id = ex.id) s)
           is distinct from (select coalesce(jsonb_agg(x order by x), '[]'::jsonb) from jsonb_array_elements(norm) as x) then
@@ -69,6 +66,14 @@ begin
     end if;
     return jsonb_build_object('order_id', ex.id, 'location_missing', ex.location is null, 'duplicate', true);
   end if;
+
+  -- Новый запрос: выключатель, затем каталог и список размеров по текущим данным.
+  select coalesce((select lower(btrim(value)) in ('on', 'true', '1', 'да') from public.club_settings where club_id = c and key = 'equipment.parent_order' limit 1), false) into sw;
+  if not sw then raise exception 'parent order disabled' using errcode = '55000'; end if;
+  for l in select * from jsonb_array_elements(norm) loop
+    if public.eq_price(c, l->>0, current_date) is null then raise exception 'kit not in catalog' using errcode = '22023'; end if;
+    perform public.eq_size_assert(c, l->>0, l->>1);
+  end loop;
   perform public.eq_bundle_assert_ready();
 
   loc := public.eq_player_location(p);

@@ -1,7 +1,7 @@
 -- pgTAP: #652, заказ экипировки родителем (0238). Условия: docs/acceptance/eq-652-stage4-parent-create-order-2026-12-03.md (Ч1–Ч11, Ч13).
 begin;
 create extension if not exists pgtap;
-select plan(101);
+select plan(113);
 
 -- Права проверяются на базе с привилегиями по умолчанию Supabase: объекты миграции создаются заново и получают их автоматически.
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
@@ -256,6 +256,40 @@ select is(n_orders() = :o1 and n_lines() = :l1, true, 'Ч10: после отка
 update club_settings set value = 'off' where club_id = k(4001) and key = 'equipment.parent_order';
 select as_user(k(4013));
 select throws_ok($$select eq_parent_create_batch(jsonb_build_array(jsonb_build_object('player_id', k(4032), 'lines', '[{"kit":"Игровая форма","size":"M","quantity":1}]'::jsonb)), k(4168))$$, '55000', 'parent order disabled', 'Ч3: пакет при выключенном выключателе: отказ');
+
+-- Ч16 (ревью #935): повтор уже созданного заказа возвращает его без проверки выключателя и каталога; доступ проверяется всегда
+select as_pg();
+select n_orders() as o2 \gset
+select as_user(k(4013));
+insert into res select 'a1s', eq_parent_create_order(k(4031), '[{"kit":"Игровая форма","size":"M","quantity":1},{"kit":"Тренировочная форма","size":"L","quantity":1}]'::jsonb, '  Аня  ', ' 7 ', k(4121));
+select as_pg();
+select is((select v->>'order_id' from res where k = 'a1s'), (select v->>'order_id' from res where k = 'a1'), 'Ч16: повтор при выключенном equipment.parent_order возвращает исходный заказ');
+select is((select v->>'duplicate' from res where k = 'a1s'), 'true', 'Ч16: повтор при выключателе: duplicate = true');
+delete from equipment_sizes where kit in ('Тренировочная форма', 'Дождевик') and size = 'L';
+select as_user(k(4013));
+insert into res select 'a1t', eq_parent_create_order(k(4031), '[{"kit":"Игровая форма","size":"M","quantity":1},{"kit":"Тренировочная форма","size":"L","quantity":1}]'::jsonb, '  Аня  ', ' 7 ', k(4121));
+insert into res select 'bt1t', eq_parent_create_batch(jsonb_build_array(
+  jsonb_build_object('player_id', k(4032), 'lines', '[{"kit":"Тренировочная форма","size":"M","quantity":1}]'::jsonb, 'inscription', 'Боря', 'number', '5'),
+  jsonb_build_object('player_id', k(4031), 'lines', '[{"kit":"Дождевик","size":"L","quantity":1}]'::jsonb)), k(4161));
+select as_pg();
+select is((select v->>'order_id' from res where k = 'a1t'), (select v->>'order_id' from res where k = 'a1'), 'Ч16: повтор после удаления размера из каталога возвращает исходный заказ');
+select is((select v->'orders' from res where k = 'bt1t'), (select v->'orders' from res where k = 'bt1'), 'Ч16: пакетный повтор после удаления размера и при выключателе: те же заказы');
+select is((select v->>'duplicate' from res where k = 'bt1t'), 'true', 'Ч16: пакетный повтор: duplicate = true');
+select as_user(k(4013));
+select throws_ok($$select eq_parent_create_order(k(4031), '[{"kit":"Игровая форма","size":"M","quantity":1},{"kit":"Тренировочная форма","size":"L","quantity":1}]'::jsonb, 'Другая', ' 7 ', k(4121))$$, '22023', 'request id reused', 'Ч16: тот же ключ, другая надпись: отклонён');
+select throws_ok($$select eq_parent_create_order(k(4031), '[{"kit":"Игровая форма","size":"M","quantity":1},{"kit":"Тренировочная форма","size":"L","quantity":1}]'::jsonb, '  Аня  ', '8', k(4121))$$, '22023', 'request id reused', 'Ч16: тот же ключ, другой номер: отклонён');
+select throws_ok($$select eq_parent_create_order(k(4031), '[{"kit":"Игровая форма","size":"M","quantity":1},{"kit":"Тренировочная форма","size":"L","quantity":1}]'::jsonb, null, ' 7 ', k(4121))$$, '22023', 'request id reused', 'Ч16: тот же ключ, надпись убрана: отклонён');
+select throws_ok($$select eq_parent_create_order(k(4031), '[{"kit":"Игровая форма","size":"M","quantity":1}]'::jsonb, null, null, k(4181))$$, '55000', 'parent order disabled', 'Ч16: новый запрос при выключенном приёме по-прежнему отклоняется');
+select as_pg();
+update player_guardians set consent_revoked_at = now() where player_id = k(4031) and user_id = k(4013);
+select as_user(k(4013));
+select throws_ok($$select eq_parent_create_order(k(4031), '[{"kit":"Игровая форма","size":"M","quantity":1},{"kit":"Тренировочная форма","size":"L","quantity":1}]'::jsonb, '  Аня  ', ' 7 ', k(4121))$$, '42501', 'forbidden', 'Ч16: повтор после потери доступа к ребёнку отклонён: сведения о заказе не раскрываются');
+select throws_ok($$select eq_parent_create_batch(jsonb_build_array(jsonb_build_object('player_id', k(4031), 'lines', '[{"kit":"Дождевик","size":"L","quantity":1}]'::jsonb)), k(4161))$$, '42501', 'forbidden', 'Ч16: пакетный повтор после потери доступа отклонён');
+select as_pg();
+select is(n_orders(), :o2, 'Ч16: все повторы и отказы не создали заказов');
+update player_guardians set consent_revoked_at = null where player_id = k(4031) and user_id = k(4013);
+insert into equipment_sizes (club_id, kit, size, sort) select k(4001), x, 'L', 2 from unnest(array['Тренировочная форма', 'Дождевик']) x;
+select as_user(k(4013));
 
 -- Ч11: прямая запись у родителя по-прежнему закрыта
 select throws_ok($$insert into equipment_orders (club_id, player_id, total, paid) values (k(4001), k(4031), 1, 0)$$, '42501', null, 'Ч11: прямой insert заказа запрещён');
