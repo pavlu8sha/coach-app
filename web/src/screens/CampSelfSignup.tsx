@@ -1,8 +1,9 @@
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { coachError, fmtDate } from '../lib/coach';
 import { checkPdfFile, openCampDoc, uploadCampDoc } from '../lib/campDocs';
 import { supabase } from '../lib/supabase';
+import { telegramLink } from '../camp/publicCamp';
 import { EmptyState, ListRow, Pill, Segmented } from '../ui/components';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { Loading } from './Message';
@@ -136,6 +137,34 @@ export function CampApplications({ camp }: { camp: CampLite }) {
 // ===== Настройки: лимит, ссылка, условия отмены (44-45) =====
 interface Period { from: string; to: string; text: string }
 
+// Публичная ссылка: текст можно выделить, кнопка копирует; без доступа к буферу ссылка выделяется для ручного копирования (условие 99)
+function CopyLink({ url }: { url: string }) {
+  const [state, setState] = useState<'idle' | 'done' | 'error'>('idle');
+  const ref = useRef<HTMLSpanElement>(null);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setState('done');
+      setTimeout(() => setState('idle'), 1800);
+    } catch {
+      const el = ref.current;
+      const sel = window.getSelection();
+      if (el && sel) { const r = document.createRange(); r.selectNodeContents(el); sel.removeAllRanges(); sel.addRange(r); }
+      setState('error');
+    }
+  };
+  return (
+    <div style={{ margin: '4px 0 8px' }}>
+      <p className="muted" style={{ margin: '0 0 6px' }}>Публичная ссылка:</p>
+      <span ref={ref} style={{ display: 'block', overflowWrap: 'anywhere', userSelect: 'text', WebkitUserSelect: 'text' }}>{url}</span>
+      <button type="button" className="ks-btn secondary sm" style={{ width: 'auto', marginTop: 8 }} aria-label={state === 'done' ? undefined : 'Скопировать ссылку'} onClick={() => void copy()}>
+        {state === 'done' ? 'Скопировано' : 'Скопировать'}
+      </button>
+      {state === 'error' && <p role="alert" className="muted" style={{ margin: '6px 0 0' }}>Не удалось скопировать, ссылка выделена</p>}
+    </div>
+  );
+}
+
 export function CampSettings({ camp, onPatched }: { camp: CampLite; onPatched: (p: Partial<CampLite>) => void }) {
   const [cap, setCap] = useState(camp.capacity === null ? '' : String(camp.capacity));
   const [slug, setSlug] = useState(camp.slug ?? '');
@@ -196,8 +225,8 @@ export function CampSettings({ camp, onPatched }: { camp: CampLite; onPatched: (
       <p className="muted" style={{ margin: '4px 0' }}>Пусто: без лимита.</p>
       {seats !== null && capNum !== null && <p className="muted" style={{ margin: '4px 0' }}>{`Свободно мест: ${seats}`}</p>}
       <label className="field">Адрес публичной ссылки<input value={slug} maxLength={60} placeholder="например, zima-2027" onChange={e => setSlug(e.target.value)} /></label>
-      <p className="muted" style={{ margin: '4px 0' }}>Короткое имя в конце ссылки на сбор: из zima-2027 получится ссылка ниже. Пусто: публичной ссылки нет.</p>
-      {slugClean && <p className="muted" style={{ overflowWrap: 'anywhere' }}>Публичная ссылка:<br /><span>{`https://t.me/kicksapp?startapp=camp_${slugClean}`}</span></p>}
+      <p className="muted" style={{ margin: '4px 0' }}>Короткое имя латиницей: оно становится концом ссылки ниже. Пусто: публичной ссылки нет.</p>
+      {slugClean && <CopyLink url={telegramLink(slugClean)} />}
       {msg && <p className={msg.ok ? 'muted' : 'error'}>{msg.text}</p>}
       <button type="button" className="ks-btn" disabled={busy || !capOk} onClick={() => void save()}>Сохранить настройки</button>
 
