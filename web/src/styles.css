@@ -30,7 +30,7 @@ p { margin: 0; line-height: 1.45; }
 .events { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 10px; }
 .events li { display: flex; justify-content: space-between; gap: 12px; font-size: 0.92rem; }
 .events li span:last-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.btn { margin-top: 12px; min-height: var(--ks-tap); background: var(--accent); color: var(--accent-fg); border: 0; border-radius: 14px; padding: 12px 20px; font-size: 1rem; font-weight: 700; }
+.btn { margin-top: 12px; min-height: var(--ks-tap); background: var(--accent); color: var(--accent-fg); border: 0; border-radius: var(--ks-radius-card); padding: 12px 20px; font-size: 1rem; font-weight: 700; }
 .search { display: flex; gap: 8px; margin-top: 12px; }
 .search input { flex: 1; min-width: 0; font-size: 1rem; padding: 12px; border-radius: var(--ks-radius); border: 1px solid var(--ks-border-strong); background: var(--bg-2); color: var(--fg); }
 .search .btn { margin-top: 0; }
@@ -44,7 +44,7 @@ p { margin: 0; line-height: 1.45; }
 .error { color: var(--ks-danger); margin-top: 10px; }
 .reqs { border-top: 1px solid var(--bg); padding-top: 12px; }
 .card .events li > span:first-child { min-width: 0; }
-.consent { margin-top: 14px; padding: 12px; border-radius: 12px; background: var(--bg); font-size: 0.88rem; }
+.consent { margin-top: 14px; padding: 12px; border-radius: var(--ks-radius); background: var(--bg); font-size: 0.88rem; }
 .policy { margin: 8px 0; padding-left: 18px; display: grid; gap: 8px; line-height: 1.45; }
 .consent ul { margin: 8px 0; padding-left: 18px; display: grid; gap: 6px; line-height: 1.4; }
 .consent .lang { background: transparent; border: 1px solid var(--ks-border-strong); color: var(--fg); border-radius: 8px; padding: 2px 8px; font-size: 0.8rem; }
@@ -52,7 +52,7 @@ p { margin: 0; line-height: 1.45; }
 .check input { width: 20px; height: 20px; }
 h3 { font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 16px 0 8px; }
 .note { margin-top: 4px; font-size: 0.85rem; }
-.debt { margin: 10px 0 14px; padding: 10px 12px; border-radius: 12px; background: var(--ks-warning-subtle); color: var(--ks-warning); }
+.debt { margin: 10px 0 14px; padding: 10px 12px; border-radius: var(--ks-radius); background: var(--ks-warning-subtle); color: var(--ks-warning); }
 .debt-row { margin-top: 8px; }
 .debt-sub { font-size: 0.85rem; }
 .ks-btn.ks-tap { min-height: var(--ks-tap); min-width: var(--ks-tap); }
