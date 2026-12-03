@@ -113,7 +113,7 @@ export default function IndTemplates() {
       {notice && <p className={notice.ok ? 'muted' : 'error'} role={notice.ok ? 'status' : 'alert'}>{notice.text}</p>}
       {open && (
         <form className="ks-card" onSubmit={e => { e.preventDefault(); void save(); }}>
-          <h3>{editing ? 'Изменить шаблон' : 'Новый шаблон'}</h3>
+          <h3 className="ks-section-title">{editing ? 'Изменить шаблон' : 'Новый шаблон'}</h3>
           <label className="field">День недели<select value={form.isodow} onChange={e => setForm(f => ({ ...f, isodow: e.target.value }))}>{DAYS.slice(1).map((d, i) => <option key={d} value={i + 1}>{d}</option>)}</select></label>
           <div className="two">
             <label className="field">Начало<input type="time" value={form.start} onChange={e => setForm(f => ({ ...f, start: e.target.value }))} /></label>
@@ -127,7 +127,7 @@ export default function IndTemplates() {
           </div>
         </form>
       )}
-      <h3>Все шаблоны</h3>
+      <h3 className="ks-section-title">Все шаблоны</h3>
       {list.length === 0 ? (
         <EmptyState icon="calendar" title="Шаблонов нет" text="Создайте первый шаблон кнопкой выше." />
       ) : list.map(t => (

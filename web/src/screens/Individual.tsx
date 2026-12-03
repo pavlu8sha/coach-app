@@ -277,7 +277,7 @@ function SessionView({ session, onBack }: { session: Session; onBack: () => void
       {msg && <p className={msg.ok ? 'muted' : 'error'}>{msg.text}</p>}
 
       <div className="two"><label className="field">Способ оплаты<select value={method} onChange={e => setMethod(e.target.value)}><option value="">Выберите способ</option>{METHODS.map(m => <option key={m}>{m}</option>)}</select></label><label className="field">Дата платежа<input type="date" value={payDate} max={today()} onChange={e => e.target.value && setPayDate(e.target.value)} /></label></div>
-      <h3>Записанные</h3>
+      <h3 className="ks-section-title">Записанные</h3>
       {sorted.length > 0 && (
         <button type="button" className="ks-btn secondary" style={{ marginBottom: 8 }} onClick={() => {
           const text = sorted.map((b, i) => `${i + 1} — ${b.players?.full_name ?? 'Игрок'}`).join('\n');
@@ -308,13 +308,13 @@ function SessionView({ session, onBack }: { session: Session; onBack: () => void
 
       <WaitlistList sessionId={session.id} />
 
-      <h3>Записать игрока</h3>
+      <h3 className="ks-section-title">Записать игрока</h3>
       <SearchInput label="Найти игрока" placeholder="Фамилия или имя (от 2 букв)" value={q} onChange={setQ} suggestions={found.map(f => f.full_name)} />
       {found.map(p => (
         <ListRow key={p.id} avatar={p.full_name} title={p.full_name} end={<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} disabled={busy === 'a' + p.id} onClick={() => void clashConfirmed(ask, gk ? 'goalkeeper' : 'individual', session.id, p.id, p.full_name).then(go => go ? run('a' + p.id, () => supabase.rpc('ind_add_player', { s: session.id, p: p.id }), 'Записан.').then(ok => { if (ok) setQ(''); }) : undefined)}>Записать</button>} />
       ))}
 
-      <h3>Занятие</h3>
+      <h3 className="ks-section-title">Занятие</h3>
       <Segmented label="Тип занятия" value={gk ? 'gk' : 'ind'} onChange={v => setGk(v === 'gk')} items={[{ value: 'ind', label: 'Индивидуальное' }, { value: 'gk', label: 'Вратари' }]} />
       <label className="field">Дата<input type="date" value={date} disabled={anyPaid} onChange={e => setDate(e.target.value)} /></label>
       <label className="field">Начало<input type="time" value={time} disabled={anyPaid} onChange={e => setTime(e.target.value)} /></label>

@@ -84,7 +84,7 @@ export default function AdminPrices() {
       <p className="muted" style={{ marginBottom: 12 }}>Цена действует с выбранного месяца; прошлые месяцы остаются по своей цене. Своя цена группы важнее общей. По ним считается долг в «Должниках» и у родителей.</p>
       <h2 className="ks-sub">Новая цена</h2>
       <div className="ks-card">
-        <label className="ks-label" htmlFor="pr-kind">Что</label>
+        <label className="ks-field-label" htmlFor="pr-kind">Что</label>
         <select id="pr-kind" className="ks-select" value={kind} onChange={e => setKind(e.target.value)}>
           {Object.entries(KINDS).map(([k, v]) => (
             <option key={k} value={k}>{v}</option>
@@ -92,7 +92,7 @@ export default function AdminPrices() {
         </select>
         {kind === 'subscription' && (
           <>
-            <label className="ks-label" htmlFor="pr-group">Группа</label>
+            <label className="ks-field-label" htmlFor="pr-group">Группа</label>
             <select id="pr-group" className="ks-select" value={group} onChange={e => setGroup(e.target.value)}>
               <option value="">Все группы</option>
               {groups.map(g => (
@@ -101,9 +101,9 @@ export default function AdminPrices() {
             </select>
           </>
         )}
-        <label className="ks-label" htmlFor="pr-amount">Цена, ₾</label>
+        <label className="ks-field-label" htmlFor="pr-amount">Цена, ₾</label>
         <input id="pr-amount" className="ks-input" inputMode="decimal" value={amount} onChange={e => { setAmount(e.target.value); setMsg(null); }} placeholder="Например: 170" />
-        <label className="ks-label" htmlFor="pr-from">С месяца</label>
+        <label className="ks-field-label" htmlFor="pr-from">С месяца</label>
         <input id="pr-from" className="ks-input" type="month" value={from} onChange={e => setFrom(e.target.value)} />
         {msg && <p className={msg.ok ? 'ks-ok' : 'error'}>{msg.text}</p>}
         <div style={{ height: 10 }} />

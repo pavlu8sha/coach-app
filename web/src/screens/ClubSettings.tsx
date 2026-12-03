@@ -109,7 +109,7 @@ function TeamValues({ settingKey, labels, clubId, teams, onSaved }: { settingKey
   };
   return (
     <>
-      <h3>{labels.heading}</h3>
+      <h3 className="ks-section-title">{labels.heading}</h3>
       {Object.entries(teams).sort(([a], [b]) => a.localeCompare(b, 'ru', { numeric: true })).map(([t, v]) => (
         <Row key={t} def={def} scope={t} title={t} saved={v} clubId={clubId} resetLabel="К общему" resetText={labels.reset} showDefault={false} onSaved={onSaved} />
       ))}
@@ -138,7 +138,7 @@ export default function ClubSettings() {
       <p className="muted" style={{ marginBottom: 12 }}>Общие значения для всего приложения. Цены, расписание и реквизиты оплаты правятся в своих разделах.</p>
       {groups.map(g => (
         <section key={g}>
-          <h3>{g}</h3>
+          <h3 className="ks-section-title">{g}</h3>
           {SETTINGS.filter(x => x.group === g).map(d => <Row key={d.key} def={d} saved={values[d.key]} clubId={s.clubId!} onSaved={s.reload} />)}
           {g === 'Матчи' && <TeamValues settingKey={CHAMP_FEE_KEY} labels={FEE_LABELS} clubId={s.clubId!} teams={s.scoped[CHAMP_FEE_KEY] ?? {}} onSaved={s.reload} />}
           {g === 'Матчи' && <TeamValues settingKey={MATCH_DURATION_KEY} labels={DURATION_LABELS} clubId={s.clubId!} teams={s.scoped[MATCH_DURATION_KEY] ?? {}} onSaved={s.reload} />}
