@@ -150,7 +150,9 @@ select is(
         -- 0221: скидка на доп. посещение и закрытие без оплаты; только глобальный администратор (проверка внутри), запись в fee_discount_log
         'session_guest_discount',
         -- 0237 (#652): списки допустимых размеров по позициям (чтение любым вошедшим, нужно родителю для выбора; сохранение только глобальный администратор, проверка внутри)
-        'eq_kit_sizes', 'eq_sizes_save')),
+        'eq_kit_sizes', 'eq_sizes_save',
+        -- 0238 (#652): заказ экипировки родителем; проверка «родитель этого ребёнка» (parent_access_ok) и выключатель внутри, без пользователя forbidden
+        'eq_parent_create_order', 'eq_parent_create_batch')),
   '', 'список функций, доступных вошедшим пользователям, не расширился без решения');
 
 select is(
@@ -162,13 +164,13 @@ select is(
 -- Функции с этим стандартом перечислены здесь; каждую новую SECURITY DEFINER функцию добавляйте в список сразу при создании.
 select is(
   (select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'public' and p.proname in ('eq_kit_sizes', 'eq_sizes_save', 'eq_size_assert', 'eq_player_location')
+    where n.nspname = 'public' and p.proname in ('eq_kit_sizes', 'eq_sizes_save', 'eq_size_assert', 'eq_player_location', 'eq_parent_create_order', 'eq_parent_create_batch', 'eq_parent_make_order', 'eq_parent_batch_key')
       and not (p.prosecdef and p.proconfig = array['search_path=""'])),
-  '', 'функции нового стандарта (0237) объявлены SECURITY DEFINER с search_path = пусто');
+  '', 'функции нового стандарта (0237, 0238) объявлены SECURITY DEFINER с search_path = пусто');
 select is(
   (select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'public' and p.proname in ('eq_kit_sizes', 'eq_sizes_save', 'eq_size_assert', 'eq_player_location')),
-  4, 'функции нового стандарта (0237) на месте');
+    where n.nspname = 'public' and p.proname in ('eq_kit_sizes', 'eq_sizes_save', 'eq_size_assert', 'eq_player_location', 'eq_parent_create_order', 'eq_parent_create_batch', 'eq_parent_make_order', 'eq_parent_batch_key')),
+  8, 'функции нового стандарта (0237, 0238) на месте');
 
 select * from finish();
 rollback;
