@@ -5,7 +5,8 @@
 --  * eq_kit_sizes(): чтение списков своего клуба любым вошедшим (родителю нужно для выбора размера).
 --  * eq_sizes_save(kit, sizes[]): только глобальный администратор, список заменяется целиком.
 --  * eq_size_assert(club, kit, size): внутренняя проверка для будущей родительской функции (без права у клиентов).
---  * eq_player_location(player): внутренняя, текущая groups.location игрока или NULL (ничего не подставляется).
+--  * eq_player_location(player): внутренняя, текущая groups.location игрока или NULL (ничего не подставляется); группа другого клуба (несогласованная
+--    связь players.group_id → groups без составного ключа) игнорируется: результат NULL, чужая локация не возвращается.
 -- Функции SECURITY DEFINER: search_path = '' (пусто), все объекты квалифицированы как public.*, встроенные берутся из pg_catalog (подключён неявно).
 -- Админские eq_create_order / eq_edit_* и существующие таблицы не меняются. Начальные списки (SIZES_KIT / SIZES_OUTER из web/src/lib/clubInfo.ts)
 -- вставляются только в новую таблицу и только для позиций, которые есть в каталоге. Применять в SQL Editor целиком, сначала db/ops/preflight.sql.
@@ -70,7 +71,7 @@ begin
   select club_id into pc from public.players where id = p;
   if pc is null then raise exception 'player not found' using errcode = 'P0002'; end if;
   if pc is distinct from public.club_event_current_club() then raise exception 'forbidden' using errcode = '42501'; end if;
-  select nullif(btrim(g.location), '') into loc from public.players pl left join public.groups g on g.id = pl.group_id where pl.id = p;
+  select nullif(btrim(g.location), '') into loc from public.players pl left join public.groups g on g.id = pl.group_id and g.club_id = pl.club_id where pl.id = p;
   return loc;
 end $$;
 
