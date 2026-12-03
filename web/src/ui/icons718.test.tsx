@@ -74,3 +74,11 @@ describe('«Меню»: иконки в обоих списках', () => {
     for (const r of rows) expect(r.querySelector('.ks-row-ico svg')).not.toBeNull();
   });
 });
+
+describe('панель тренера: тот же экран «отметки» — тот же значок, что у администратора (#718)', () => {
+  it('«Отметки» тренера используют значок раздела «Отметки»', async () => {
+    const { COACH_BAR } = await import('../lib/coachMenu');
+    const sessions = COACH_BAR.find(i => i.value === 'sessions');
+    expect(sessions?.icon).toBe(SECTIONS.find(s => s.id === 'sessions')?.icon);
+  });
+});
