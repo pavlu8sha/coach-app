@@ -7,6 +7,8 @@ with expected(fn, for_app) as (values
   ('ind_create_session(date,time,boolean,text)', true), ('ind_set_paid(uuid,uuid,boolean)', true), ('ind_set_attended(uuid,uuid,boolean)', true), ('ind_book(uuid,uuid)', false),
   ('extra_create_session(date,numeric,text)', true), ('extra_set_paid(uuid,uuid,boolean,text,numeric)', true), ('extra_set_attended(uuid,uuid,boolean)', true),
   ('eq_create_order(uuid,jsonb,text,text,boolean,text,numeric,uuid)', true), ('eq_add_payment(uuid,numeric)', true), ('eq_set_issued(uuid,text,boolean,text,date)', true), ('eq_catalog_save(text,numeric,date)', true),
+  ('eq_kit_sizes()', true), ('eq_sizes_save(text,text[])', true), ('eq_size_assert(uuid,text,text)', false), ('eq_player_location(uuid)', false),
+  ('eq_parent_create_order(uuid,jsonb,text,text,uuid)', true), ('eq_parent_create_batch(jsonb,uuid)', true), ('eq_parent_make_order(uuid,jsonb,text,text,uuid)', false), ('eq_parent_batch_key(uuid,uuid)', false),
   ('camp_save(uuid,text,text,date,date,numeric,date,date,boolean)', true), ('camp_pay(uuid,numeric,text,date,text,text)', true), ('camp_cancel_payment(uuid)', true),
   ('tl_add(date,text,text,text,time,time,text,boolean)', true), ('tl_confirm(date,text,text,time,time,text,text[])', true),
   ('parent_calendar(uuid,date,date)', true),
@@ -20,8 +22,21 @@ select fn,
 from expected
 union all
 select 'таблица ' || t, to_regclass(t) is not null, null, null, to_regclass(t) is not null
-from unnest(array['child_codes', 'child_links', 'extra_sessions', 'extra_bookings', 'equipment_issues', 'individual_regulars', 'lead_drafts', 'notifications']) t
+from unnest(array['child_codes', 'child_links', 'extra_sessions', 'extra_bookings', 'equipment_issues', 'individual_regulars', 'lead_drafts', 'notifications', 'equipment_sizes', 'equipment_order_batches']) t
 union all
 select 'RLS включён: ' || t, true, null, null, coalesce((select relrowsecurity from pg_class where oid = to_regclass(t)), false)
-from unnest(array['child_codes', 'extra_sessions', 'extra_bookings', 'equipment_issues', 'individual_regulars', 'lead_drafts', 'notifications']) t
+from unnest(array['child_codes', 'extra_sessions', 'extra_bookings', 'equipment_issues', 'individual_regulars', 'lead_drafts', 'notifications', 'equipment_sizes', 'equipment_order_batches']) t
+union all
+-- Закрытые таблицы (0237, 0238): у PUBLIC, anon, authenticated, service_role нет ни одной привилегии на таблицу и на её колонки.
+-- has_table_privilege / has_any_column_privilege учитывают фактические ACL, в том числе права, выданные через PUBLIC; 'public' означает псевдороль PUBLIC.
+-- Дополнительно проверяется сам ACL таблицы (aclexplode): записей для этих ролей нет, в том числе с grant option. Любое нарушение даёт строку с ok = false.
+select 'нет привилегий у ' || r || ': ' || t, true, null, null,
+       to_regclass(t) is not null
+       and not exists (select 1 from unnest(array['select', 'insert', 'update', 'delete', 'truncate', 'references', 'trigger']) pr where has_table_privilege(r, to_regclass(t), pr))
+       and not exists (select 1 from unnest(array['select', 'insert', 'update', 'references']) pr where has_any_column_privilege(r, to_regclass(t), pr))
+       -- и в самом ACL таблицы нет записей для роли (в том числе с grant option); relacl IS NULL (только владелец) даёт пустой набор, ложных срабатываний нет
+       and not exists (select 1 from pg_class c cross join lateral aclexplode(c.relacl) x
+                       where c.oid = to_regclass(t)
+                         and ((r = 'public' and x.grantee = 0) or (r <> 'public' and x.grantee = (select oid from pg_roles where rolname = r))))
+from unnest(array['equipment_sizes', 'equipment_order_batches']) t cross join unnest(array['public', 'anon', 'authenticated', 'service_role']) r
 order by ok, 1;

@@ -5,6 +5,8 @@ import { fmtDate, errMsg } from '../lib/coach';
 import { openCampDoc } from '../lib/campDocs';
 import { supabase } from '../lib/supabase';
 import { useNav, useSubEntry } from '../nav';
+import { CAMP, INSTALLMENT_CHAT } from '../lib/clubInfo';
+import { CoverBanner } from '../ui/Cover';
 import { EmptyState, ListRow, Pill } from '../ui/components';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { campErr } from './CampSelfSignup';
@@ -29,6 +31,8 @@ const STATUS: Record<Part['status'] | 'none', { label: string; tone: 'success' |
   declined: { label: 'Отказ', tone: 'danger' },
   none: { label: 'Не записан', tone: 'neutral' },
 };
+// Сбор с презентацией Surami: у него есть рекламные блоки из CAMP; у остальных сборов их нет (условия 92, 96)
+const SURAMI = 'surami-2027';
 const money = (n: number) => `${Math.round(n * 100) / 100} ₾`;
 const paidOf = (p: Part) => (p.camp_payments ?? []).reduce((s, x) => s + Number(x.amount), 0);
 const tbilisiToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tbilisi' });
@@ -114,6 +118,10 @@ function CampCard({ camp, onBack }: { camp: Camp; onBack: () => void }) {
   const [periods, setPeriods] = useState<Period[]>([]);
   const [seats, setSeats] = useState<number | null>(null);
   const [docs, setDocs] = useState<Doc[] | null>(null);
+  // Сбой чтения не выдаём за «нет данных» (условия 82-84): отдельные признаки вместо пустых списков
+  const [termsFailed, setTermsFailed] = useState(false);
+  const [docsFailed, setDocsFailed] = useState(false);
+  const [seatsFailed, setSeatsFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const refresh = useCallback(() => setReload(n => n + 1), []);
@@ -121,25 +129,34 @@ function CampCard({ camp, onBack }: { camp: Camp; onBack: () => void }) {
   useEffect(() => {
     let live = true;
     void (async () => {
-      const [m, t, k, s] = await Promise.all([
-        loadMine(camp.id),
-        supabase.from('camp_tariffs').select('id, name, price, active').eq('camp_id', camp.id).order('price'),
-        supabase.from('camp_cancel_terms').select('version, periods').eq('camp_id', camp.id).order('version', { ascending: false }).limit(1),
-        supabase.rpc('camp_seats', { cid: camp.id }),
-      ]);
-      if (!live) return;
-      if ('error' in m) return setError(m.error);
-      if (t.error) return setError(errMsg(t.error));
-      setTariffs((t.data ?? []) as Tariff[]);
-      setPeriods(k.error ? [] : (((k.data ?? [])[0]?.periods ?? []) as Period[]));
-      // места: при отказе базы строку просто не показываем
-      setSeats(s.error || typeof s.data !== 'number' ? null : s.data);
-      setMine({ kids: m.kids, parts: m.parts });
-      // документы видят только записанные участники: без записи список не запрашиваем
-      if (m.parts.some(p => p.status === 'registered')) {
-        const d = await supabase.rpc('camp_documents_list', { cid: camp.id });
-        if (live) setDocs(d.error ? [] : ((d.data ?? []) as Doc[]));
-      } else setDocs(null);
+      try {
+        const [m, t, k, s] = await Promise.all([
+          loadMine(camp.id),
+          supabase.from('camp_tariffs').select('id, name, price, active').eq('camp_id', camp.id).order('price'),
+          supabase.from('camp_cancel_terms').select('version, periods').eq('camp_id', camp.id).order('version', { ascending: false }).limit(1),
+          supabase.rpc('camp_seats', { cid: camp.id }),
+        ]);
+        if (!live) return;
+        if ('error' in m) return setError(m.error);
+        if (t.error) return setError(errMsg(t.error));
+        setTariffs((t.data ?? []) as Tariff[]);
+        setTermsFailed(Boolean(k.error));
+        setPeriods(k.error ? [] : (((k.data ?? [])[0]?.periods ?? []) as Period[]));
+        // места: при отказе базы нейтральная строка, не ноль (условие 82)
+        setSeatsFailed(Boolean(s.error) || typeof s.data !== 'number');
+        setSeats(s.error || typeof s.data !== 'number' ? null : s.data);
+        setMine({ kids: m.kids, parts: m.parts });
+        // документы видят только записанные участники: без записи список не запрашиваем
+        if (m.parts.some(p => p.status === 'registered')) {
+          const d = await supabase.rpc('camp_documents_list', { cid: camp.id });
+          if (!live) return;
+          setDocsFailed(Boolean(d.error));
+          setDocs(d.error ? [] : ((d.data ?? []) as Doc[]));
+        } else { setDocsFailed(false); setDocs(null); }
+      } catch {
+        // запрос отклонён целиком (сбой сети): экран ошибки с «Повторить», а не вечная загрузка (условие 85)
+        if (live) setError('Нет связи с сервером. Попробуйте ещё раз.');
+      }
     })();
     return () => { live = false; };
   }, [camp.id, reload]);
@@ -147,6 +164,7 @@ function CampCard({ camp, onBack }: { camp: Camp; onBack: () => void }) {
   if (error) return <Failure title="Не удалось загрузить сбор" text={error} onRetry={() => { setError(null); refresh(); }} back={<button type="button" className="ks-btn secondary" onClick={onBack}>Назад</button>} />;
   if (!mine) return <Loading title={camp.name} />;
   const open = camp.active && camp.ends_on >= tbilisiToday();
+  const isSurami = camp.slug === SURAMI;
   const activeTariffs = tariffs.filter(t => t.active);
   // Строки: свои дети этого клуба (и те, кто уже был записан), затем свои гостевые записи
   const kidRows = mine.kids
@@ -157,33 +175,78 @@ function CampCard({ camp, onBack }: { camp: Camp; onBack: () => void }) {
   return (
     <main className="page">
       <BackNav onBack={onBack} managed />
-      <h1>{camp.name}</h1>
-      <p className="muted">{fmtDate(camp.starts_on)} — {fmtDate(camp.ends_on)}{camp.location ? ` · ${camp.location}` : ''}</p>
-      {seats !== null && <p>Свободно мест: {seats}</p>}
-      {camp.booking_deadline && <p className="muted">Бронь{camp.booking_fee ? ` ${money(Number(camp.booking_fee))}` : ''} до {fmtDate(camp.booking_deadline)}</p>}
-      {camp.full_payment_deadline && <p className="muted">Полная оплата до {fmtDate(camp.full_payment_deadline)}</p>}
+      <CoverBanner id="camp" title={camp.name} sub={`${fmtDate(camp.starts_on)} — ${fmtDate(camp.ends_on)}${camp.location ? ` · ${camp.location}` : ''}`} photo={isSurami ? 'camp-hero' : undefined} />
+      <div className="ks-camp-facts">
+        {seats !== null && <span className="ks-camp-fact">Свободно мест: {seats}</span>}
+        {seatsFailed && <span className="ks-camp-fact muted">Не удалось загрузить количество мест</span>}
+        {camp.booking_deadline && <span className="ks-camp-fact">Бронь{camp.booking_fee ? ` ${money(Number(camp.booking_fee))}` : ''} до {fmtDate(camp.booking_deadline)}</span>}
+        {camp.full_payment_deadline && <span className="ks-camp-fact">Полная оплата до {fmtDate(camp.full_payment_deadline)}</span>}
+      </div>
+      {isSurami && (
+        <section className="ks-card" aria-label="Что входит">
+          <h2>Что входит</h2>
+          <ul className="ks-checks">{[CAMP.program.lead, CAMP.hotel.lead, ...CAMP.hotel.items, CAMP.price.transfer].map(x => <li key={x}>{x}</li>)}</ul>
+        </section>
+      )}
       {activeTariffs.length > 0 && (
         <section className="ks-card" aria-label="Тарифы">
           <h2>Тарифы</h2>
-          <ul>{activeTariffs.map(t => <li key={t.id}>{t.name}: {money(Number(t.price))}</li>)}</ul>
-        </section>
-      )}
-      {periods.length > 0 && (
-        <section className="ks-card" aria-label="Условия отмены">
-          <h2>Условия отмены</h2>
-          <ul>{periods.map((p, i) => <li key={i}>{periodText(p)}</li>)}</ul>
+          <ul className="ks-camp-tariffs">
+            {activeTariffs.map(t => {
+              const family = isSurami && /родител/i.test(t.name);
+              return (
+                <li key={t.id} className={`ks-camp-tariff${family ? ' feat' : ''}`}>
+                  <span className="nm">{t.name}{family && <span className="ks-camp-badge">Для семьи</span>}</span>
+                  <b className="pr">{money(Number(t.price))}</b>
+                </li>
+              );
+            })}
+          </ul>
         </section>
       )}
       {[...kidRows, ...guestRows].map(r => (
-        <PartRow key={r.key} name={r.name} kid={r.kid} part={r.part} camp={camp} open={open} tariffs={tariffs} periods={periods} onChanged={refresh} />
+        <PartRow key={r.key} name={r.name} kid={r.kid} part={r.part} camp={camp} open={open} tariffs={tariffs} periods={periods} termsFailed={termsFailed} onChanged={refresh} />
       ))}
-      {docs && docs.length > 0 && <Docs docs={docs} />}
+      {isSurami && (
+        <section className="ks-card" aria-label="Рассрочка">
+          <h2>{CAMP.installment.label}</h2>
+          <p className="ks-lead">{CAMP.installment.title}</p>
+          <ul className="ks-steps2">
+            {CAMP.installment.steps.map(x => <li key={x.amount}><b>{x.amount} · {x.due}</b>{x.text}</li>)}
+          </ul>
+          <p className="ks-callout"><b>{CAMP.installment.total}</b></p>
+          <a className="ks-btn secondary" href={INSTALLMENT_CHAT} target="_blank" rel="noreferrer">{CAMP.installment.contact}</a>
+        </section>
+      )}
+      {termsFailed && (
+        <section className="ks-card" aria-label="Условия отмены">
+          <h2>Условия отмены</h2>
+          <p role="alert" className="error">Не удалось загрузить условия отмены</p>
+          <button type="button" className="ks-btn secondary sm" style={{ width: 'auto' }} onClick={refresh}>Повторить</button>
+        </section>
+      )}
+      {!termsFailed && periods.length > 0 && (
+        <section className="ks-card" aria-label="Условия отмены">
+          <details className="ks-camp-terms">
+            <summary>Условия отмены</summary>
+            <ul>{periods.map((p, i) => <li key={i}>{periodText(p)}</li>)}</ul>
+          </details>
+        </section>
+      )}
+      {docsFailed && (
+        <section className="ks-card" aria-label="Документы">
+          <h2>Документы</h2>
+          <p role="alert" className="error">Не удалось загрузить документы</p>
+          <button type="button" className="ks-btn secondary sm" style={{ width: 'auto' }} onClick={refresh}>Повторить</button>
+        </section>
+      )}
+      {!docsFailed && docs && docs.length > 0 && <Docs docs={docs} />}
     </main>
   );
 }
 
-function PartRow(props: { name: string; kid: Kid | null; part: Part | null; camp: Camp; open: boolean; tariffs: Tariff[]; periods: Period[]; onChanged: () => void }) {
-  const { name, kid, part, camp, open, tariffs, periods, onChanged } = props;
+function PartRow(props: { name: string; kid: Kid | null; part: Part | null; camp: Camp; open: boolean; tariffs: Tariff[]; periods: Period[]; termsFailed: boolean; onChanged: () => void }) {
+  const { name, kid, part, camp, open, tariffs, periods, termsFailed, onChanged } = props;
   const { ask, dialog } = useConfirm();
   const [mode, setMode] = useState<'none' | 'register' | 'edit'>('none');
   const active = tariffs.filter(t => t.active);
@@ -212,6 +275,9 @@ function PartRow(props: { name: string; kid: Kid | null; part: Part | null; camp
           onChanged();
         }
       }
+    } catch {
+      // вызов отклонён целиком (сбой сети), а не ответ базы: понятный текст и возможность повторить (условие 85)
+      setMsg({ ok: false, text: 'Не удалось выполнить действие. Проверьте соединение и повторите.' });
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -241,7 +307,7 @@ function PartRow(props: { name: string; kid: Kid | null; part: Part | null; camp
     const ok = await ask({
       title: 'Отменить запись?',
       lines: [['Ребёнок', name], ['Сбор', camp.name], ['Внесено', money(paid)]],
-      note: periods.length ? `Условия отмены: ${periods.map(periodText).join('; ')}. Сумму возврата определяет администратор.` : 'Сумму возврата определяет администратор.',
+      note: termsFailed ? 'Условия отмены не удалось загрузить, уточните их у администратора. Сумму возврата определяет администратор.' : periods.length ? `Условия отмены: ${periods.map(periodText).join('; ')}. Сумму возврата определяет администратор.` : 'Сумму возврата определяет администратор.',
       confirmLabel: 'Отменить запись',
       danger: true,
     });
@@ -255,12 +321,14 @@ function PartRow(props: { name: string; kid: Kid | null; part: Part | null; camp
   const form = (submitLabel: string, onSubmit: () => void) => (
     <div style={{ display: 'grid', gap: 8, marginTop: 8 }}>
       {mode === 'edit' && camp.full_payment_deadline && <p className="muted">Сменить тариф можно до {fmtDate(camp.full_payment_deadline)}.</p>}
-      <label>
-        Тариф
-        <select className="ks-input" value={tid} onChange={e => setTid(e.target.value)}>
-          {choices.map(t => <option key={t.id} value={t.id}>{t.name} — {money(Number(t.price))}</option>)}
-        </select>
-      </label>
+      <div className="ks-camp-pick" role="radiogroup" aria-label="Тариф">
+        {choices.map(t => (
+          <button key={t.id} type="button" role="radio" aria-checked={t.id === tid} className="ks-camp-opt" onClick={() => setTid(t.id)}>
+            <span>{t.name}</span>
+            <b>{money(Number(t.price))}</b>
+          </button>
+        ))}
+      </div>
       <ExpandableTextarea label="Комментарий" rows={3} maxLength={500} value={cmt} onChange={setCmt} />
       <div style={{ display: 'flex', gap: 8 }}>
         <button type="button" className="ks-btn" disabled={busy} onClick={onSubmit}>{submitLabel}</button>
@@ -275,6 +343,11 @@ function PartRow(props: { name: string; kid: Kid | null; part: Part | null; camp
       {part && (
         <>
           <p className="muted">Тариф: {part.camp_tariffs?.name ?? '—'}{part.comment ? ` · ${part.comment}` : ''}</p>
+          {status === 'registered' && Number(part.amount) > 0 && (
+            <div className="ks-camp-bar" role="progressbar" aria-label="Внесено" aria-valuemin={0} aria-valuemax={Number(part.amount)} aria-valuenow={Math.max(paid, 0)}>
+              <span style={{ width: `${Math.min(100, Math.max(0, (paid / Number(part.amount)) * 100))}%` }} />
+            </div>
+          )}
           <p>Сумма: {money(Number(part.amount))} · внесено: {money(paid)} · остаток: {money(Math.max(Number(part.amount) - paid, 0))}</p>
           {(part.camp_payments ?? []).length > 0 && (
             <ul aria-label="Платежи">

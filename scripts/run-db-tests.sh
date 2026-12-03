@@ -73,6 +73,11 @@ preflight_partial "без 0205, 0207 и 0208" '0205_eq_bundle_model|0207_eq_free
 preflight_partial "без 0208" '0208_eq_auto_recalc' 0208_eq_auto_recalc
 # 0209 (профиль игрока, #654) самостоятельна: на базе без неё preflight не должен падать (to_regclass), строка 0209 даёт NOT_APPLIED.
 preflight_partial "без 0209" '0209_player_profile_attributes' 0209_player_profile_attributes
+# 0237 (каталог размеров, #652) самостоятельна: на базе без неё preflight не падает (to_regclass/to_regprocedure), строка 0237 даёт NOT_APPLIED.
+preflight_partial "без 0237" '0237_eq_sizes_location' 0237_eq_sizes_location
+# 0238 (заказ родителем, #652) зависит от 0237 (размеры и локация): при пропуске 0237 пропускается и 0238; на базе без обеих preflight не падает.
+preflight_partial "без 0238" '0238_eq_parent_order' 0238_eq_parent_order
+preflight_partial "без 0237 и 0238" '0237_eq_sizes_location|0238_eq_parent_order' 0237_eq_sizes_location 0238_eq_parent_order
 # 0214 (идемпотентность платежей, #724) самостоятельна: на базе без неё preflight не должен падать, строка 0214 даёт NOT_APPLIED.
 preflight_partial "без 0214" '0214_payment_idempotency' 0214_payment_idempotency
 # 0215 (my_children, серверный список детей) самостоятельна: на базе без неё preflight не падает (to_regprocedure), строка 0215 даёт NOT_APPLIED.
@@ -149,6 +154,8 @@ preflight_partial "без 0227" '0227_match_unified_pr2' 0227_match_unified_pr2
 preflight_partial "без 0232" '0232_fee_pay_serialization' 0232_fee_pay_serialization
 # 0234 (взнос за матч после начала, match_fee_set_started) самостоятельна: на базе без неё функции нет (to_regprocedure), строка 0234 даёт NOT_APPLIED.
 preflight_partial "без 0234" '0234_match_fee_set_started' 0234_match_fee_set_started
+# 0236 (идемпотентный revoke_consent) самостоятельна: на базе без неё строка 0236 даёт NOT_APPLIED.
+preflight_partial "без 0236" '0236_revoke_consent_idempotent' 0236_revoke_consent_idempotent
 for t in db/tests/*_test.sql; do
   echo "== $t"
   out=$($PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f "$t" 2>&1) || { echo "$out"; fail=1; continue; }
@@ -179,6 +186,8 @@ echo "== db/tests/concurrency_consent_record.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_consent_record.sh || fail=1
 echo "== db/tests/concurrency_consent_claim.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_consent_claim.sh || fail=1
+echo "== db/tests/concurrency_revoke_consent_889.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_revoke_consent_889.sh || fail=1
 # Цикл 2c проверяет откат 0207 «до пересчётов»: идёт до скриптов, создающих заказы (с 0208 их создание оставляет запуски расчёта).
 echo "== db/tests/eq_freeze_2c_cycle.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/eq_freeze_2c_cycle.sh || fail=1
@@ -188,6 +197,12 @@ echo "== db/tests/concurrency_eq_payments.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_payments.sh || fail=1
 echo "== db/tests/concurrency_eq_create_order.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_create_order.sh || fail=1
+echo "== db/tests/concurrency_eq_sizes_save.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_sizes_save.sh || fail=1
+echo "== db/tests/concurrency_eq_parent_order.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_parent_order.sh || fail=1
+echo "== db/tests/postcheck_acl.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/postcheck_acl.sh || fail=1
 echo "== db/tests/concurrency_eq_bundle_recalc.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_bundle_recalc.sh || fail=1
 echo "== db/tests/concurrency_eq_auto_recalc.sh"
