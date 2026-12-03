@@ -116,7 +116,9 @@ function PlayerCard({ gid, player, onBack }: { gid: string; player: Player; onBa
   useEffect(() => {
     void (async () => {
       const st = await supabase.rpc('points_manual_status', { p: player.id });
-      const info = st.error ? null : (st.data as ManualStatus | null);
+      // ошибка статуса не равна «ручных начислений нет»: прежние данные остаются, показываются предупреждение и повтор
+      if (st.error) return setManualError(errMsg(st.error));
+      const info = st.data as ManualStatus | null;
       setManual(info?.active ? info : null);
       if (!info?.active) { setManualError(null); return setManualRows([]); }
       const rows = await supabase.from('points_ledger').select('id, points, event_date, status, cancel_reason, components').eq('player_id', player.id).eq('source_type', 'manual').order('event_date', { ascending: false }).order('created_at', { ascending: false }).limit(30);
@@ -192,7 +194,14 @@ function PlayerCard({ gid, player, onBack }: { gid: string; player: Player; onBa
 
       <h2 className="ks-sub">Ручные баллы</h2>
       {!manual ? (
-        <p className="muted">Ручные баллы доступны, когда действуют правила баллов.</p>
+        manualError ? (
+          <p className="muted" role="alert">
+            Не удалось проверить, доступны ли ручные баллы: {manualError}{' '}
+            <button type="button" className="ks-back" onClick={() => setManualTry(n => n + 1)}>Повторить</button>
+          </p>
+        ) : (
+          <p className="muted">Ручные баллы доступны, когда действуют правила баллов.</p>
+        )
       ) : (
       <div className="ks-card">
         <Segmented

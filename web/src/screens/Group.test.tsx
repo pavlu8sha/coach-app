@@ -129,6 +129,55 @@ describe('ошибки загрузки баллов (#504, D2, D3)', () => {
   });
 });
 
+describe('ошибка статуса ручных баллов (#504, TECH-01)', () => {
+  it('ошибка points_manual_status не выглядит как «ручных баллов нет»: предупреждение и повтор, после повтора форма и история', async () => {
+    seed();
+    fake.db.points_ledger = [
+      { id: 'l1', player_id: 'p1', source_type: 'manual', points: 1, event_date: '2026-12-02', status: 'active', cancel_reason: null, created_at: '2026-12-02T10:00:00Z', components: { note: 'Старание' } },
+    ];
+    let broken = true;
+    fake.rpc.points_manual_status = () => (broken ? { data: null, error: { message: 'сбой связи' } } : { active: true, remaining: { '1': 3, '2': 2, '3': 1 }, month_total: 0, month_cap: 10 });
+    render(<Group groups={groups} />);
+    fireEvent.click(await screen.findByText('Иванов Пётр'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось проверить, доступны ли ручные баллы');
+    expect(screen.queryByText('Ручные баллы доступны, когда действуют правила баллов.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Начислить' })).not.toBeInTheDocument();
+    broken = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByText('Старание')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Начислить' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('при ошибке повторной проверки статуса уже загруженные ручные баллы и история остаются, есть предупреждение', async () => {
+    seed();
+    fake.db.points_ledger = [
+      { id: 'l1', player_id: 'p1', source_type: 'manual', points: 1, event_date: '2026-12-02', status: 'active', cancel_reason: null, created_at: '2026-12-02T10:00:00Z', components: { note: 'Старание' } },
+    ];
+    let broken = false;
+    fake.rpc.points_manual_status = () => (broken ? { data: null, error: { message: 'сбой связи' } } : { active: true, remaining: { '1': 3, '2': 2, '3': 1 }, month_total: 0, month_cap: 10 });
+    render(<Group groups={groups} />);
+    fireEvent.click(await screen.findByText('Иванов Пётр'));
+    expect(await screen.findByText('Старание')).toBeInTheDocument();
+    broken = true;
+    fireEvent.change(screen.getByLabelText(/За что/), { target: { value: 'Ещё одно' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Начислить' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Не удалось загрузить ручные начисления/);
+    expect(screen.getByText('Старание')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Начислить' })).toBeInTheDocument();
+  });
+
+  it('успешный ответ active: false: блока истории и ошибки нет, показан прежний текст', async () => {
+    seed();
+    fake.rpc.points_manual_status = () => ({ active: false });
+    render(<Group groups={groups} />);
+    fireEvent.click(await screen.findByText('Иванов Пётр'));
+    expect(await screen.findByText('Ручные баллы доступны, когда действуют правила баллов.')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Ручные начисления' })).not.toBeInTheDocument();
+  });
+});
+
 describe('карточка игрока', () => {
   it('показывает сумму баллов и контакт родителя со ссылкой на Telegram', async () => {
     seed();
