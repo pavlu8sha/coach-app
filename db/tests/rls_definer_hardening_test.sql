@@ -158,7 +158,9 @@ select is(
         -- 0238 (#652): заказ экипировки родителем; проверка «родитель этого ребёнка» (parent_access_ok) и выключатель внутри, без пользователя forbidden
         'eq_parent_create_order', 'eq_parent_create_batch',
         -- 0244 (#652): правка и отмена заказа родителем; доступ (parent_access_ok), выключатель, статус и оплата внутри, без пользователя forbidden
-        'eq_parent_edit_order', 'eq_parent_cancel_order')),
+        'eq_parent_edit_order', 'eq_parent_cancel_order',
+        -- 0241: «К пошиву»; только администратор (is_admin() внутри), без пользователя отказ 42501
+        'eq_sewing_summary', 'eq_sewing_mark', 'eq_sewing_unmark')),
   '', 'список функций, доступных вошедшим пользователям, не расширился без решения');
 
 select is(

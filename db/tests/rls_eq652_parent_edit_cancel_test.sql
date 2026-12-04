@@ -1,7 +1,7 @@
 -- pgTAP: #652, правка и отмена заказа родителем (0244). Условия: docs/acceptance/eq-652-stage5-parent-edit-cancel-2026-12-04.md (П1–П13).
 begin;
 create extension if not exists pgtap;
-select plan(83);
+select plan(94);
 
 -- Права проверяются на базе с привилегиями по умолчанию Supabase: объекты миграции создаются заново и получают их автоматически.
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
@@ -49,8 +49,8 @@ insert into equipment_catalog (club_id, kit, price, valid_from) values
 insert into equipment_sizes (club_id, kit, size, sort)
   select k(5001), x, s, o from unnest(array['Игровая форма', 'Тренировочная форма', 'Спортивный костюм', 'Дождевик']) x cross join (values ('M', 1), ('L', 2)) v(s, o);
 insert into club_settings (club_id, key, value) values (k(5001), 'equipment.parent_order', 'on');
-insert into players (id, club_id, full_name, status, group_id) values (k(5061), k(5001), 'Лёва', 'active', k(5021)), (k(5062), k(5001), 'Маша', 'active', k(5021));
-insert into player_guardians (player_id, user_id, relation, consent_version, consent_given_at) values (k(5061), k(5013), 'parent', 'v1', now()), (k(5062), k(5013), 'parent', 'v1', now());
+insert into players (id, club_id, full_name, status, group_id) values (k(5061), k(5001), 'Лёва', 'active', k(5021)), (k(5062), k(5001), 'Маша', 'active', k(5021)), (k(5065), k(5001), 'Нина', 'active', k(5021));
+insert into player_guardians (player_id, user_id, relation, consent_version, consent_given_at) values (k(5061), k(5013), 'parent', 'v1', now()), (k(5062), k(5013), 'parent', 'v1', now()), (k(5065), k(5013), 'parent', 'v1', now());
 
 create or replace function as_user(uid uuid) returns void language plpgsql as $$
 begin
@@ -88,6 +88,7 @@ insert into res select 'o6', eq_parent_create_order(k(5036), '[{"kit":"Игро�
 insert into res select 'o7', eq_parent_create_order(k(5037), '[{"kit":"Игровая форма","size":"M","quantity":1}]'::jsonb, null, null, k(5047));
 insert into res select 'o8', eq_parent_create_order(k(5061), '[{"kit":"Игровая форма","size":"M","quantity":1}]'::jsonb, null, null, k(5063));
 insert into res select 'o9', eq_parent_create_order(k(5062), '[{"kit":"Игровая форма","size":"M","quantity":1}]'::jsonb, null, null, k(5064));
+insert into res select 'o10', eq_parent_create_order(k(5065), '[{"kit":"Игровая форма","size":"M","quantity":1}]'::jsonb, null, null, k(5066));
 select as_user(k(5011));
 -- заказ администратора (источник admin) для проверки «родитель его не правит»
 insert into res select 'adm', to_jsonb(eq_create_order(k(5031), '[{"kit":"Носки","size":"M","quantity":1}]'::jsonb, null, null, false, 'Isani', null, k(5048)));
@@ -284,6 +285,29 @@ insert into res select 'q2', to_jsonb(eq_create_order(k(5038), '[{"kit":"Спо�
 select as_pg();
 select isnt((ord(oi('p2'))).total, 0::numeric, 'П1: итог после правки посчитан');
 select is((ord(oi('p2'))).total, (ord(oi('q2'))).total, 'П1: итог правки родителя равен итогу админского близнеца');
+
+-- 0241 («К пошиву»): события sewing_mark / sewing_unmark сохранены, строка в пошиве блокирует правку и отмену родителя
+select lives_ok($$insert into equipment_order_events (order_id, event, data) values (oi('adm'), 'sewing_mark', '{}'::jsonb)$$, '0241: ограничение событий принимает sewing_mark');
+select lives_ok($$insert into equipment_order_events (order_id, event, data) values (oi('adm'), 'sewing_unmark', '{}'::jsonb)$$, '0241: ограничение событий принимает sewing_unmark');
+select lives_ok($$insert into equipment_order_events (order_id, event, data) values (oi('adm'), 'edit', '{}'::jsonb)$$, '0244: ограничение событий принимает edit');
+select is((select count(*)::int from pg_constraint where conrelid = 'public.equipment_order_events'::regclass and conname = 'equipment_order_events_event_check' and pg_get_constraintdef(oid) like '%sewing_mark%' and pg_get_constraintdef(oid) like '%sewing_unmark%' and pg_get_constraintdef(oid) like '%forfeit_reset%' and pg_get_constraintdef(oid) like '%recalc%' and pg_get_constraintdef(oid) like '%edit%'), 1, 'П8: полный набор событий: 0185, 0205, 0241 и edit');
+select as_user(k(5011));
+insert into res select 'sw', eq_sewing_mark(array[(select id from equipment_order_lines where order_id = oi('o10') limit 1)], k(5067));
+select as_pg();
+select is(n_ev(oi('o10'), 'sewing_mark'), 1, '0241: eq_sewing_mark записал событие sewing_mark');
+select as_user(k(5013));
+select throws_ok($$select eq_parent_edit_order(oi('o10'), '[{"kit":"Игровая форма","size":"L","quantity":1}]'::jsonb, null, null)$$, '22023', 'order locked', 'П3: строка передана в пошив: правка отклонена');
+select throws_ok($$select eq_parent_cancel_order(oi('o10'), null)$$, '22023', 'order locked', 'П3: строка передана в пошив: отмена отклонена');
+select as_user(k(5011));
+select eq_sewing_unmark(((select v from res where k = 'sw')->>'batch_id')::uuid);
+select as_pg();
+select is(n_ev(oi('o10'), 'sewing_unmark'), 1, '0241: eq_sewing_unmark записал событие sewing_unmark');
+select as_user(k(5013));
+select lives_ok($$select eq_parent_edit_order(oi('o10'), '[{"kit":"Игровая форма","size":"L","quantity":1}]'::jsonb, null, null)$$, 'П3: после снятия передачи правка снова возможна');
+select as_pg();
+select is(n_ev(oi('o10'), 'edit'), 1, 'П8: после снятия передачи одно событие edit');
+-- полный ACL всех четырёх функций: ни у PUBLIC, anon, service_role нет EXECUTE; внутренние недоступны и authenticated
+select is((select count(*)::int from (values ('public.eq_parent_edit_order(uuid,jsonb,text,text)', true), ('public.eq_parent_cancel_order(uuid,text)', true), ('public.eq_parent_lock_order(uuid,boolean)', false), ('public.eq_parent_lines_snapshot(uuid)', false)) f(fn, pub) cross join unnest(array['public', 'anon', 'authenticated', 'service_role']) r where has_function_privilege(r, to_regprocedure(f.fn), 'execute') <> (r = 'authenticated' and f.pub)), 0, 'П10: полный ACL четырёх функций соответствует контракту');
 
 -- П12: повторное применение
 select ok(to_regprocedure('public.eq_create_order(uuid,jsonb,text,text,boolean,text,numeric,uuid)') is not null and to_regprocedure('public.eq_parent_create_order(uuid,jsonb,text,text,uuid)') is not null, 'П11: админская и родительская функции создания на месте');

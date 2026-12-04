@@ -7,9 +7,10 @@
 -- Обе функции требуют включённого 'equipment.parent_order'. Админские функции и права существующих таблиц не меняются.
 -- Функции SECURITY DEFINER: search_path = '' (пусто), все объекты квалифицированы как public.*. Применять в SQL Editor целиком, сначала db/ops/preflight.sql.
 
+-- Полный актуальный набор событий: 0185/0205 (cancel, restore, recalc, forfeit, forfeit_reset), 0241 (sewing_mark, sewing_unmark) и новое edit.
 alter table public.equipment_order_events drop constraint if exists equipment_order_events_event_check;
 alter table public.equipment_order_events add constraint equipment_order_events_event_check
-  check (event in ('cancel', 'restore', 'recalc', 'forfeit', 'forfeit_reset', 'edit'));
+  check (event in ('cancel', 'restore', 'recalc', 'forfeit', 'forfeit_reset', 'sewing_mark', 'sewing_unmark', 'edit'));
 
 -- Снимок состава заказа для журнала: [{kit, size, quantity, unit_price}] по порядку (позиция, размер, количество).
 create or replace function public.eq_parent_lines_snapshot(o uuid) returns jsonb
@@ -42,7 +43,9 @@ begin
   if not sw then raise exception 'parent order disabled' using errcode = '55000'; end if;
   if allow_cancelled and eo.status = 'cancelled' then return eo; end if;
   if eo.status <> 'new' or eo.paid <> 0
-     or exists (select 1 from public.service_payments where kind = 'equipment' and ref_id = o) then
+     or exists (select 1 from public.service_payments where kind = 'equipment' and ref_id = o)
+     -- строка уже передана в пошив («К пошиву», 0241): заказ принят в работу, замена строк стёрла бы отметку передачи
+     or exists (select 1 from public.equipment_order_lines where order_id = o and sewing_batch_id is not null) then
     raise exception 'order locked' using errcode = '22023';
   end if;
   return eo;
