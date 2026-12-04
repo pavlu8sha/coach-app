@@ -42,6 +42,7 @@ select set_config('eq.op', '', true);
 
 \i db/migrations/0241_eq_order_alerts.sql
 \i db/migrations/0241_eq_order_alerts.sql
+\i db/migrations/0246_eq_digest_admin_orders.sql
 
 create or replace function as_user(uid uuid) returns void language plpgsql as $$
 begin
@@ -165,10 +166,10 @@ select is((select count(distinct user_id)::int from notifications where kind = '
 select is((select count(*)::int from notifications where kind = 'eq_digest' and user_id in (k(5014), k(5016), k(5012), k(5013))), 0, 'А5: чужой админ, админ без уведомлений, тренер и родитель не получают');
 select is((select count(*)::int from notifications where kind = 'eq_digest' and state = 'pending' and player_ids is null), 2, 'А5: сообщения общие (player_ids пусто), ожидают отправки');
 select is((select text from notifications where kind = 'eq_digest' and user_id = k(5011)),
-  E'🧵 Заказы экипировки за сутки\n\nГамаши\n  без размера — 2\nИгровая форма\n  M — 3\n  L — 1\nШорты\n  M — 1\n\nИтого: 7 шт., заказов: 2\nПередать в пошив: приложение → Экипировка → К пошиву',
-  'А1/А5: текст сводки: только родительские не отменённые заказы, группировка по позиции и размеру');
-select is((select count(*)::int from equipment_orders where id in (oid_of('d1'), oid_of('d2')) and digest_sent_at is not null), 2, 'А3: оба заказа помечены');
-select is((select count(*)::int from equipment_orders where id in (oid_of('d3'), oid_of('d4'), oid_of('dx')) and digest_sent_at is not null), 0, 'А1: заказ админа, отменённый и чужого клуба не помечены');
+  E'🧵 Заказы экипировки за сутки\n\nГамаши\n  без размера — 2\nИгровая форма\n  M — 3\n  L — 1\nШорты\n  M — 1\n  L — 5\n\nИтого: 12 шт., заказов: 3\nПередать в пошив: приложение → Экипировка → К пошиву',
+  'А1/А5: текст сводки: заказы родителей и админа, не отменённые, группировка по позиции и размеру (0246)');
+select is((select count(*)::int from equipment_orders where id in (oid_of('d1'), oid_of('d2'), oid_of('d3')) and digest_sent_at is not null), 3, 'А3: заказы родителей и админа помечены (0246)');
+select is((select count(*)::int from equipment_orders where id in (oid_of('d4'), oid_of('dx')) and digest_sent_at is not null), 0, 'А1: отменённый и чужого клуба не помечены');
 
 -- А3: повтор не дублирует
 select as_service();

@@ -162,6 +162,21 @@ preflight_partial "без 0239" '0239_camp_service_role_privileges' 0239_camp_se
 preflight_partial "без 0240 и 0242" '0240_owner_foundation|0242_owner_income' 0240_owner_foundation 0242_owner_income
 # 0242 (подтверждённые поступления Owner, #269 PR-B): на базе без неё (0240 применена) строка 0242 даёт NOT_APPLIED и preflight не падает.
 preflight_partial "без 0242" '0242_owner_income' 0242_owner_income
+# 0246 (сводка считает и заказы админа): на базе без неё строка 0246 даёт NOT_APPLIED и preflight не падает.
+preflight_partial "без 0246" '0246_eq_digest_admin_orders' 0246_eq_digest_admin_orders
+# Откат 0246: сводка снова считает только заказы родителей; повторное применение проходит без ошибок.
+echo "== rollback 0246 (db/ops/rollback-0246-eq-digest-admin-orders.sql)"
+rb46="${DB}_rb46"
+$PSQL -q -d postgres -c "drop database if exists $rb46" -c "create database $rb46"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb46" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rb46" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0246: миграция $f не применилась"; fail=1; }; done
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rb46" -f db/ops/rollback-0246-eq-digest-admin-orders.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -q -At -d "$rb46" -c "select pg_get_functiondef(to_regprocedure('public.eq_digest_run()')) like '%source = ''parent''%'")" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb46" -f db/migrations/0246_eq_digest_admin_orders.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -q -At -d "$rb46" -c "select pg_get_functiondef(to_regprocedure('public.eq_digest_run()')) not like '%source = ''parent''%'")" = "t" ]; then
+  echo "ok - rollback 0246 вернул сводку только для заказов родителей, повторное применение проходит"
+else echo "not ok - rollback 0246 не отработал"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb46"
 # 0241 (оповещения о заказах экипировки) самостоятельна: на базе без неё preflight не падает (to_regclass/to_regprocedure), строка 0241 даёт NOT_APPLIED.
 preflight_partial "без 0241" '0241_eq_order_alerts' 0241_eq_order_alerts
 # Откат 0241: убирает функции, триггеры, таблицу передач и колонки; повторное применение проходит без ошибок.
