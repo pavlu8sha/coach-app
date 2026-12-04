@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useDirtyGuard } from '../nav';
 import { fmtDate, playerTeam, today } from '../lib/coach';
+import { tbilisiToday } from '../lib/campAttention';
 import { seasonStart } from '../lib/seasonStats';
 import { supabase } from '../lib/supabase';
 import type { PlayerStatus } from '../lib/playerStatus';
@@ -47,7 +48,7 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
   const initialTeam = playerTeam(groupName(initial.group_id));
   const initialJersey = initial.jersey_number !== null && initial.jersey_team === initialTeam && initial.jersey_season_start === currentSeason ? initial.jersey_number : null;
   const initialJerseyText = initialJersey === null ? '' : String(initialJersey);
-  const startForm: PlayerForm = { ...initial, jersey_number: initialJersey, jersey_team: initialTeam, jersey_season_start: currentSeason, ...(!initial.id && initial.joined_on === null && !initial.external_id ? { joined_on: today() } : {}) };
+  const startForm: PlayerForm = { ...initial, jersey_number: initialJersey, jersey_team: initialTeam, jersey_season_start: currentSeason, ...(!initial.id && initial.joined_on === null && !initial.external_id ? { joined_on: tbilisiToday() } : {}) };
   const [f, setF] = useState<PlayerForm>(startForm);
   const [jersey, setJersey] = useState(initialJerseyText);
   const [busy, setBusy] = useState(false);

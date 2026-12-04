@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { today } from '../lib/coach';
+import { tbilisiToday } from '../lib/campAttention';
 import { seasonStart } from '../lib/seasonStats';
 import { fake } from '../test/fakeSupabase';
 import PlayerEdit, { type PlayerForm } from './PlayerEdit';
@@ -219,13 +220,23 @@ describe('Дата вступления (0251, #895)', () => {
   const withJoined: PlayerForm = { ...blank, external_id: null, joined_on: null };
   it('новый игрок: подставлена сегодняшняя дата, она уходит в player_save', async () => {
     const onDone = open(vi.fn(), withJoined);
-    expect(screen.getByLabelText('Дата вступления')).toHaveValue(today());
+    expect(screen.getByLabelText('Дата вступления')).toHaveValue(tbilisiToday());
     fireEvent.change(screen.getByLabelText('Фамилия'), { target: { value: 'Петров' } });
     fireEvent.change(screen.getByLabelText('Имя'), { target: { value: 'Пётр' } });
     fireEvent.change(screen.getByLabelText('Дата вступления'), { target: { value: '2026-12-05' } });
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(fake.rpcCalls('player_save')).toEqual([expect.objectContaining({ p_row: expect.objectContaining({ joined_on: '2026-12-05' }) })]);
+  });
+  it('дата по умолчанию считается по Тбилиси, а не по часовому поясу телефона (граница суток)', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-04T21:30:00Z')); // 01:30 5 декабря в Тбилиси, ещё 4 декабря в UTC
+      open(vi.fn(), withJoined);
+      expect(screen.getByLabelText('Дата вступления')).toHaveValue('2026-12-05');
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('правка без изменения даты не отправляет joined_on, с изменением отправляет, пустое значение сбрасывает', async () => {
     const onDone = open(vi.fn(), { ...initial, external_id: null, joined_on: '2026-11-01' });
