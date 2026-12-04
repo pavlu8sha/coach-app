@@ -163,7 +163,28 @@ preflight_partial "без 0236" '0236_revoke_consent_idempotent' 0236_revoke_con
 preflight_partial "без 0239" '0239_camp_service_role_privileges' 0239_camp_service_role_privileges
 # 0240 (основа Owner, #269 PR-A) самостоятельна: на базе без неё схемы и функций нет (to_regnamespace/to_regclass/to_regprocedure), строка 0240 даёт NOT_APPLIED.
 preflight_partial "без 0240, 0242 и 0243" '0240_owner_foundation|0242_owner_income|0243_owner_income_breakdown' 0240_owner_foundation 0242_owner_income 0243_owner_income_breakdown
-# 0242 (подтверждённые поступления Owner, #269 PR-B): на базе без неё (0240 применена) строка 0242 даёт NOT_APPLIED и preflight не падает.
+# 0246 (сводка считает и заказы админа): на базе без неё строка 0246 даёт NOT_APPLIED и preflight не падает.
+preflight_partial "без 0246" '0246_eq_digest_admin_orders' 0246_eq_digest_admin_orders
+# Откат 0246: сводка снова считает только заказы родителей; повторное применение проходит без ошибок.
+echo "== rollback 0246 (db/ops/rollback-0246-eq-digest-admin-orders.sql)"
+rb46="${DB}_rb46"
+$PSQL -q -d postgres -c "drop database if exists $rb46" -c "create database $rb46"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb46" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rb46" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0246: миграция $f не применилась"; fail=1; }; done
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rb46" -f db/ops/rollback-0246-eq-digest-admin-orders.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -q -At -d "$rb46" -c "select pg_get_functiondef(to_regprocedure('public.eq_digest_run()')) like '%source = ''parent''%'")" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb46" -f db/migrations/0246_eq_digest_admin_orders.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -q -At -d "$rb46" -c "select pg_get_functiondef(to_regprocedure('public.eq_digest_run()')) not like '%source = ''parent''%'")" = "t" ]; then
+  echo "ok - rollback 0246 вернул сводку только для заказов родителей, повторное применение проходит"
+else echo "not ok - rollback 0246 не отработал"; fail=1; fi
+# Строка 0246 проверяет и закрытие функции от anon: лишний EXECUTE у anon даёт NOT_APPLIED, после REVOKE снова APPLIED (ревью #960).
+st46() { $PSQL -q -At -d "$rb46" -f db/ops/preflight.sql | awk -F'|' '$1 == "0246_eq_digest_admin_orders" {print $3}'; }
+[ "$(st46)" = "APPLIED" ] || { echo "not ok - preflight 0246 до проверки ACL не APPLIED ($(st46))"; fail=1; }
+$PSQL -q -d "$rb46" -c "grant execute on function public.eq_digest_run() to anon"
+[ "$(st46)" = "NOT_APPLIED" ] && echo "ok - preflight 0246: EXECUTE у anon даёт NOT_APPLIED" || { echo "not ok - preflight 0246 не заметил EXECUTE у anon ($(st46))"; fail=1; }
+$PSQL -q -d "$rb46" -c "revoke execute on function public.eq_digest_run() from anon"
+[ "$(st46)" = "APPLIED" ] && echo "ok - preflight 0246: после REVOKE снова APPLIED" || { echo "not ok - preflight 0246 после REVOKE не APPLIED ($(st46))"; fail=1; }
+$PSQL -q -d postgres -c "drop database if exists $rb46"
 preflight_partial "без 0242 и 0243" '0242_owner_income|0243_owner_income_breakdown' 0242_owner_income 0243_owner_income_breakdown
 # 0243 (разрезы поступлений Owner, #269 PR-D): на базе без неё (0240 и 0242 применены) строка 0243 даёт NOT_APPLIED и preflight не падает.
 preflight_partial "без 0243" '0243_owner_income_breakdown' 0243_owner_income_breakdown
