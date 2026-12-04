@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { errMsg, fmtDate, hasSubscription, playerTeam, today } from '../lib/coach';
 import { seasonStart } from '../lib/seasonStats';
-import { afterLeftMonthTest, pausedMonthTest, type PlayerStatus, type StatusLogPoint } from '../lib/playerStatus';
+import { afterLeftMonthTest, pausedMonthTest, playerAddedDay, type PlayerStatus, type StatusLogPoint } from '../lib/playerStatus';
 import { supabase } from '../lib/supabase';
 import { Avatar, Segmented } from '../ui/components';
 import { BackNav } from '../ui/nav';
@@ -53,7 +53,8 @@ export default function PlayerCard({ player, onBack, onEdit, onStatus, managed }
   const [prices, setPrices] = useState<Price[]>([]);
   const [pays, setPays] = useState<Pay[] | null>(null);
   const [subs, setSubs] = useState<Map<string, Sub>>(new Map());
-  const [created, setCreated] = useState<string | null>(null); // месяц создания игрока
+  const [created, setCreated] = useState<string | null>(null); // месяц добавления игрока (только созданные в приложении, не импорт)
+  const [addedLimited, setAddedLimited] = useState(false); // игрок добавлен в приложении: абонементы до месяца добавления не считаем началом истории (0248)
   const [endsOn, setEndsOn] = useState<string | null>(null); // дата ухода из старой таблицы (если нет журнала)
   const [payModeFailed, setPayModeFailed] = useState(false);
   const [payMode, setPayMode] = useState<PayMode | null>(null); // тип оплаты (0200): у игрока «за визит» месяцы абонемента с месяца начала не показываются
@@ -69,9 +70,9 @@ export default function PlayerCard({ player, onBack, onEdit, onStatus, managed }
       const pr = await supabase.from('prices').select('group_id, amount, valid_from, valid_to').eq('kind', 'subscription');
       const pay = await supabase.from('payments').select('amount, paid_on, pay_month').eq('player_id', player.id).gte('pay_month', DEBT_START).limit(1000);
       const sb = await supabase.from('subscriptions').select('player_id, month, discount, written_off, closed_kind, closed_reason').eq('player_id', player.id);
-      const cr = await supabase.from('players').select('created_at, ends_on').eq('id', player.id).maybeSingle();
+      const cr = await supabase.from('players').select('created_at, ends_on, external_id').eq('id', player.id).maybeSingle();
       try { setPayMode(await loadPayMode(player.id)); setPayModeFailed(false); } catch { setPayModeFailed(true); } // 0200/0229: «Платит за визит» и дата возврата; сбой — явное сообщение, не «абонемент»
-      if (!cr.error && cr.data?.created_at) setCreated(monthIso(new Date(cr.data.created_at)));
+      { const d = cr.error ? null : playerAddedDay((cr.data as { created_at?: string } | null)?.created_at, (cr.data as { external_id?: string | null } | null)?.external_id); setCreated(d ? `${d.slice(0, 7)}-01` : null); setAddedLimited(!!d); }
       if (!cr.error) setEndsOn((cr.data as { ends_on?: string | null } | null)?.ends_on ?? null);
       const eq = await supabase.from('equipment_orders').select('number, ordered_on').eq('player_id', player.id);
       if (!eq.error) setShirt(((eq.data ?? []) as { number: string | null; ordered_on: string | null }[]).sort((a, b) => (b.ordered_on ?? '').localeCompare(a.ordered_on ?? '')).map(o => (o.number ?? '').trim()).find(Boolean) ?? null);
@@ -138,7 +139,7 @@ export default function PlayerCard({ player, onBack, onEdit, onStatus, managed }
       {tab === 'sub' && payMode?.pay_mode === 'subscription' && payMode.pay_mode_from && payMode.pay_mode_until && (
         <p className="muted" style={{ margin: '0 0 8px' }}>С {fmtDate(payMode.pay_mode_from)} по {fmtDate(payMode.pay_mode_until)} (не включая) игрок платил за визит: абонемент за эти месяцы не начисляется. С {fmtDate(payMode.pay_mode_until)} снова абонемент.</p>
       )}
-      {tab === 'sub' && hasSubscription(player.group_name) && (pays === null ? <Loading /> : visibleMonths(months, firstMonth([...subs.keys()], payMonths, created, DEBT_START), status !== 'active' ? lastMonth([...subs.keys()], payMonths, firstMonth([...subs.keys()], payMonths, created, DEBT_START)) : null).filter(m => !((isPausedMonth(m) || afterLeft(m)) && gotIn(m) <= 0) && !perVisitMonth(payMode, m)).map(m => {
+      {tab === 'sub' && hasSubscription(player.group_name) && (pays === null ? <Loading /> : visibleMonths(months, firstMonth(addedLimited ? [] : [...subs.keys()], payMonths, created, DEBT_START), status !== 'active' ? lastMonth([...subs.keys()], payMonths, firstMonth(addedLimited ? [] : [...subs.keys()], payMonths, created, DEBT_START)) : null).filter(m => !((isPausedMonth(m) || afterLeft(m)) && gotIn(m) <= 0) && !perVisitMonth(payMode, m)).map(m => {
         const tariff = player.group_id ? tariffFor(prices, player.group_id, m) : null;
         const got = gotIn(m);
         const sub = subs.get(m);
