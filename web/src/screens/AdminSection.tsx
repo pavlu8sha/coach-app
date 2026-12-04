@@ -16,6 +16,7 @@ import Individual from './Individual';
 import Leads from './Leads';
 import MenuSettings from './MenuSettings';
 import Money from './Money';
+import OwnerIncome from './OwnerIncome';
 import PaymentInfoEditor from './PaymentInfoEditor';
 import Players from './Players';
 import PointsCheck from './PointsCheck';
@@ -26,7 +27,7 @@ import Stats from './Stats';
 import TrainerLog from './TrainerLog';
 
 // Экран раздела администратора: одинаков, лежит ли раздел на нижней панели или в «Ещё»
-export default function AdminSection({ id, groups, onMenuChanged }: { id: SectionId; groups: CoachGroup[]; onMenuChanged: () => void }) {
+export default function AdminSection({ id, groups, onMenuChanged }: { id: SectionId | 'owner'; groups: CoachGroup[]; onMenuChanged: () => void }) {
   switch (id) {
     case 'sessions': return <Sessions groups={groups} admin />;
     case 'players': return <Players />;
@@ -52,5 +53,6 @@ export default function AdminSection({ id, groups, onMenuChanged }: { id: Sectio
     case 'pstart': return <PointsStart />;
     case 'pcheck': return <PointsCheck />;
     case 'menu': return <MenuSettings onChanged={onMenuChanged} />;
+    case 'owner': return <OwnerIncome />; // право проверяет сервер (0242); пункт в «Ещё» виден только владельцу
   }
 }
