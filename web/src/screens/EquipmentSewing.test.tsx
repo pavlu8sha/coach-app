@@ -34,6 +34,10 @@ describe('«К пошиву»', () => {
     expect(screen.getByText('M × 3')).toBeInTheDocument();
     expect(screen.getByText('Иванов Иван')).toBeInTheDocument(); // У5: имя отдельной строкой
     expect(screen.getByText('U10 · Игровая форма M × 2 · «IVANOV» · №7')).toBeInTheDocument();
+    // имя ближе к своим данным, чем к строке прошлого игрока: малый зазор внутри и отступ между игроками
+    const row = screen.getByText('Иванов Иван').parentElement as HTMLElement;
+    expect(row.style.gap).toBe('2px');
+    expect(row.style.marginBottom).toBe('14px');
     expect(screen.getByText(/Нажмите «Передано в пошив», когда отправили список мастеру/)).toBeInTheDocument(); // У6
     expect(screen.queryByText('Размер нужно уточнить')).not.toBeInTheDocument();
   });
