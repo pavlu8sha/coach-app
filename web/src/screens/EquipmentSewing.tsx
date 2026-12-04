@@ -167,8 +167,8 @@ export default function EquipmentSewing({ onBack }: { onBack: () => void }) {
     return (
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
         <Pill>{orderStatusLabel(cur)}</Pill>
-        <button type="button" className="ks-btn secondary" disabled={stBusy || busy} onClick={() => void changeStatus(l, 'next')}>Дальше: {orderStatusLabel(ORDER_STATUSES[i + 1].value)}</button>
-        {i < stepsOf('sewing') && <button type="button" className="ks-btn secondary" disabled={stBusy || busy} onClick={() => void changeStatus(l, 'ready')}>Сразу в «Готов к выдаче»</button>}
+        <button type="button" className="ks-btn sm secondary" disabled={stBusy || busy} onClick={() => void changeStatus(l, 'next')}>Дальше: {orderStatusLabel(ORDER_STATUSES[i + 1].value)}</button>
+        {i < stepsOf('sewing') && <button type="button" className="ks-btn sm secondary" disabled={stBusy || busy} onClick={() => void changeStatus(l, 'ready')}>Сразу в «Готов к выдаче»</button>}
       </div>
     );
   };
