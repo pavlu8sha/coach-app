@@ -95,7 +95,7 @@ export default function ParentCamps({ onBack, openSlug }: { onBack?: () => void;
   }, [data, openSlug, nav]);
 
   if (error) return <Failure title="Не удалось загрузить сборы" text={error} onRetry={() => { setError(null); setData(null); setReload(n => n + 1); }} />;
-  if (!data) return <Loading title="Сборы" />;
+  if (!data) return <Loading card rows={2} />;
   // Единственный сбор открывается сразу, без промежуточного списка (условие 109); «Назад» ведёт туда, откуда пришли
   const single = !open && data.camps.length === 1 && data.camps[0].active ? data.camps[0] : undefined;
   const camp = open ? data.camps.find(c => c.id === open.params.id) : single;
