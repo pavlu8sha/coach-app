@@ -185,6 +185,23 @@ $PSQL -q -d "$rb46" -c "grant execute on function public.eq_digest_run() to anon
 $PSQL -q -d "$rb46" -c "revoke execute on function public.eq_digest_run() from anon"
 [ "$(st46)" = "APPLIED" ] && echo "ok - preflight 0246: после REVOKE снова APPLIED" || { echo "not ok - preflight 0246 после REVOKE не APPLIED ($(st46))"; fail=1; }
 $PSQL -q -d postgres -c "drop database if exists $rb46"
+# 0252 («К пошиву» не показывает выданные вещи): на базе без неё строка 0252 даёт NOT_APPLIED и preflight не падает.
+preflight_partial "без 0252" '0252_eq_sewing_skip_issued' 0252_eq_sewing_skip_issued
+# Откат 0252: тело eq_sewing_summary из 0241 (без проверки выдачи); повторное применение проходит без ошибок.
+echo "== rollback 0252 (db/ops/rollback-0252-eq-sewing-skip-issued.sql)"
+rb52="${DB}_rb52"
+$PSQL -q -d postgres -c "drop database if exists $rb52" -c "create database $rb52"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb52" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rb52" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0252: миграция $f не применилась"; fail=1; }; done
+has52() { $PSQL -q -At -d "$rb52" -c "select pg_get_functiondef(to_regprocedure('public.eq_sewing_summary()')) like '%equipment_issues%'"; }
+if [ "$(has52)" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb52" -f db/ops/rollback-0252-eq-sewing-skip-issued.sql >/dev/null 2>&1 \
+   && [ "$(has52)" = "f" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb52" -f db/migrations/0252_eq_sewing_skip_issued.sql >/dev/null 2>&1 \
+   && [ "$(has52)" = "t" ]; then
+  echo "ok - rollback 0252 вернул «К пошиву» без учёта выдачи, повторное применение проходит"
+else echo "not ok - rollback 0252 не отработал"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb52"
 preflight_partial "без 0242 и 0243" '0242_owner_income|0243_owner_income_breakdown' 0242_owner_income 0243_owner_income_breakdown
 # 0243 (разрезы поступлений Owner, #269 PR-D): на базе без неё (0240 и 0242 применены) строка 0243 даёт NOT_APPLIED и preflight не падает.
 preflight_partial "без 0243" '0243_owner_income_breakdown' 0243_owner_income_breakdown
