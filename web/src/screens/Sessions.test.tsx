@@ -251,3 +251,23 @@ describe('«Отметки»: вкладка «Индивидуальные»', 
     expect(await screen.findByText('Индивидуальных занятий нет')).toBeInTheDocument();
   });
 });
+
+// 0248 / #895: игрок, добавленный в приложении, не в списке отметок за дату раньше добавления
+describe('«Занятия»: состав на дату добавления', () => {
+  it('новый игрок (создан позже этой даты) не в списке, импортный и с сохранённой отметкой в списке', async () => {
+    seed();
+    fake.db.players = [
+      { id: 'p1', full_name: 'Иванов Пётр', group_id: 'g1', status: 'active', created_at: '2020-01-01T10:00:00Z', external_id: null },
+      { id: 'p2', full_name: 'Новый Игрок', group_id: 'g1', status: 'active', created_at: '2999-01-01T10:00:00Z', external_id: null },
+      { id: 'p3', full_name: 'Импорт Игрок', group_id: 'g1', status: 'active', created_at: '2999-01-01T10:00:00Z', external_id: 'KS-0001' },
+      { id: 'p4', full_name: 'Отмеченный Игрок', group_id: 'g1', status: 'active', created_at: '2999-01-01T10:00:00Z', external_id: null },
+    ];
+    fake.db.sessions = [{ id: 'sid-1', group_id: 'g1', source_key: `ATT|${today()}` }];
+    fake.db.attendance = [{ session_id: 'sid-1', player_id: 'p4', status: 'present' }];
+    render(<Sessions groups={groups} />);
+    await screen.findByText('Иванов Пётр');
+    expect(screen.queryByText('Новый Игрок')).not.toBeInTheDocument();
+    expect(screen.getByText('Импорт Игрок')).toBeInTheDocument();
+    expect(screen.getByText('Отмеченный Игрок')).toBeInTheDocument();
+  });
+});

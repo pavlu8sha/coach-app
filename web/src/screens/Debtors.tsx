@@ -165,7 +165,7 @@ function DebtorsView({ withNext }: { withNext: boolean }) {
       <div className="ks-card">
         <b>Показ долга родителям: {enabled ? 'включён' : 'выключен'}</b>
         <p className="ks-muted" style={{ margin: '6px 0 10px' }}>
-          Включайте, когда внесены скидки: у детей со скидкой иначе покажется неверный долг. Сначала сверьте этот список со старым приложением.
+          Включение откроет родителям рассчитанные долги. Перед включением проверьте в Coach App скидки, суммы и этот список должников: у детей со скидкой иначе покажется неверный долг.
         </p>
         <button type="button" className="ks-btn secondary" disabled={busy === 'flag' || enabled === null} onClick={() => void toggleEnabled()}>
           {enabled ? 'Выключить показ родителям' : 'Включить показ родителям'}
