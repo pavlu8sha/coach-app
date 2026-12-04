@@ -42,8 +42,8 @@ select 'нет привилегий у ' || r || ': ' || t, true, null, null,
                          and ((r = 'public' and x.grantee = 0) or (r <> 'public' and x.grantee = (select oid from pg_roles where rolname = r))))
 from unnest(array['equipment_sizes', 'equipment_order_batches', 'equipment_sewing_batches']) t cross join unnest(array['public', 'anon', 'authenticated', 'service_role']) r
 union all
--- 0244: полный ACL функций правки и отмены: публичные RPC исполняет только authenticated; внутренние функции не исполняет никто из PUBLIC, anon, authenticated, service_role.
-select 'ACL 0244: ' || f.fn || ' у ' || r, true, null, null,
+-- 0245: полный ACL функций правки и отмены: публичные RPC исполняет только authenticated; внутренние функции не исполняет никто из PUBLIC, anon, authenticated, service_role.
+select 'ACL 0245: ' || f.fn || ' у ' || r, true, null, null,
        to_regprocedure(f.fn) is not null and has_function_privilege(r, to_regprocedure(f.fn), 'execute') = (r = 'authenticated' and f.pub)
 from (values ('public.eq_parent_edit_order(uuid,jsonb,text,text)', true), ('public.eq_parent_cancel_order(uuid,text)', true), ('public.eq_parent_lock_order(uuid,boolean)', false), ('public.eq_parent_lines_snapshot(uuid)', false)) f(fn, pub)
 cross join unnest(array['public', 'anon', 'authenticated', 'service_role']) r

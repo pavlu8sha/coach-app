@@ -1,4 +1,4 @@
--- pgTAP: #652, правка и отмена заказа родителем (0244). Условия: docs/acceptance/eq-652-stage5-parent-edit-cancel-2026-12-04.md (П1–П13).
+-- pgTAP: #652, правка и отмена заказа родителем (0245). Условия: docs/acceptance/eq-652-stage5-parent-edit-cancel-2026-12-04.md (П1–П13).
 begin;
 create extension if not exists pgtap;
 select plan(94);
@@ -6,7 +6,7 @@ select plan(94);
 -- Права проверяются на базе с привилегиями по умолчанию Supabase: объекты миграции создаются заново и получают их автоматически.
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 drop function if exists eq_parent_edit_order(uuid, jsonb, text, text), eq_parent_cancel_order(uuid, text);
-\i db/migrations/0244_eq_parent_edit_cancel.sql
+\i db/migrations/0245_eq_parent_edit_cancel.sql
 
 create or replace function k(n int) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-00000065' || lpad(n::text, 4, '0'))::uuid $$;
 -- 5001-5002 клубы; 5011.. пользователи; 5021.. группы; 5031.. дети; 5041.. ключи
@@ -289,7 +289,7 @@ select is((ord(oi('p2'))).total, (ord(oi('q2'))).total, 'П1: итог прав�
 -- 0241 («К пошиву»): события sewing_mark / sewing_unmark сохранены, строка в пошиве блокирует правку и отмену родителя
 select lives_ok($$insert into equipment_order_events (order_id, event, data) values (oi('adm'), 'sewing_mark', '{}'::jsonb)$$, '0241: ограничение событий принимает sewing_mark');
 select lives_ok($$insert into equipment_order_events (order_id, event, data) values (oi('adm'), 'sewing_unmark', '{}'::jsonb)$$, '0241: ограничение событий принимает sewing_unmark');
-select lives_ok($$insert into equipment_order_events (order_id, event, data) values (oi('adm'), 'edit', '{}'::jsonb)$$, '0244: ограничение событий принимает edit');
+select lives_ok($$insert into equipment_order_events (order_id, event, data) values (oi('adm'), 'edit', '{}'::jsonb)$$, '0245: ограничение событий принимает edit');
 select is((select count(*)::int from pg_constraint where conrelid = 'public.equipment_order_events'::regclass and conname = 'equipment_order_events_event_check' and pg_get_constraintdef(oid) like '%sewing_mark%' and pg_get_constraintdef(oid) like '%sewing_unmark%' and pg_get_constraintdef(oid) like '%forfeit_reset%' and pg_get_constraintdef(oid) like '%recalc%' and pg_get_constraintdef(oid) like '%edit%'), 1, 'П8: полный набор событий: 0185, 0205, 0241 и edit');
 select as_user(k(5011));
 insert into res select 'sw', eq_sewing_mark(array[(select id from equipment_order_lines where order_id = oi('o10') limit 1)], k(5067));
@@ -311,7 +311,7 @@ select is((select count(*)::int from (values ('public.eq_parent_edit_order(uuid,
 
 -- П12: повторное применение
 select ok(to_regprocedure('public.eq_create_order(uuid,jsonb,text,text,boolean,text,numeric,uuid)') is not null and to_regprocedure('public.eq_parent_create_order(uuid,jsonb,text,text,uuid)') is not null, 'П11: админская и родительская функции создания на месте');
-\i db/migrations/0244_eq_parent_edit_cancel.sql
+\i db/migrations/0245_eq_parent_edit_cancel.sql
 select is((select count(*)::int from pg_proc where pronamespace = 'public'::regnamespace and proname in ('eq_parent_edit_order', 'eq_parent_cancel_order')), 2, 'П12: повторное применение без ошибок и без дублей функций');
 
 select * from finish();
