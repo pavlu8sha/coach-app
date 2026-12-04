@@ -445,7 +445,7 @@ export function CampBroadcasts({ camp }: { camp: CampLite }) {
           {e.body && <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: '6px 0' }}>{e.body}</p>}
           <p className="muted" style={{ margin: '4px 0' }}>{`Получателей ${e.recipients}: ждёт ${e.pending}, отправлено ${e.sent}, не доставлено ${e.failed}${e.skipped ? `, не отправлено из-за согласия ${e.skipped}` : ''}, очищено ${e.cleared}`}</p>
           <button type="button" className="ks-btn secondary" onClick={() => void showResult(e.id)}>Результат</button>
-          {results[e.id] && <ul aria-label="Результат по получателям" style={{ margin: '8px 0 0', paddingLeft: 18 }}>{results[e.id].map((r, i) => <li key={i}>{`${r.name}: ${resultText(r)}`}</li>)}</ul>}
+          {results[e.id] && <ul aria-label="Результат по получателям" style={{ margin: '8px 0 0', paddingLeft: 18, overflowWrap: 'anywhere' }}>{results[e.id].map((r, i) => <li key={i}>{`${r.name}: ${resultText(r)}`}</li>)}</ul>}
         </div>
       ))}
     </>
