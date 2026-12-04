@@ -1,0 +1,168 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { NavProvider, NavRoot } from '../nav';
+import { today } from '../lib/coach';
+import { resetOwnerAccess } from '../lib/ownerAccess';
+import { fake } from '../test/fakeSupabase';
+import AdminSection from './AdminSection';
+import More from './More';
+import OwnerExpenses from './OwnerExpenses';
+
+// Условия приёмки: docs/acceptance/owner-finance-269-expenses-2026-12-04.md (Р10–Р16)
+const cat = (id: string, name: string, over: Record<string, unknown> = {}) => ({ id, name, archived_at: null, expense_count: 0, ...over });
+const exp = (id: string, over: Record<string, unknown> = {}) => ({
+  id, category_id: 'k1', category_name: 'Аренда', spent_on: today(), amount: 1500, location: 'Isani', method: 'Перевод', comment: 'поле', created_at: '', updated_at: '',
+  voided: false, voided_at: null, void_reason: null, ...over,
+});
+const summary = (total = 1500) => ({
+  total_sum: total, count: 1, currency_not_stored: true,
+  by_category: [{ category_id: 'k1', name: 'Аренда', total_sum: total, count: 1 }],
+  by_location: [{ location: 'Isani', total_sum: total, count: 1 }],
+  by_method: [{ method: 'Перевод', total_sum: total, count: 1 }],
+});
+const setup = (items: unknown[] = [exp('e1')], cats = [cat('k1', 'Аренда'), cat('k2', 'Инвентарь')]) => {
+  fake.rpc.owner_expense_summary = () => summary();
+  fake.rpc.owner_expense_list = () => ({ total: items.length, items });
+  fake.rpc.owner_expense_categories = () => cats;
+};
+const open = () => render(<NavProvider initial="x"><NavRoot root="x"><OwnerExpenses /></NavRoot></NavProvider>);
+
+describe('Экран «Расходы» владельца', () => {
+  it('Р15: пока данные грузятся, итога и пустого списка нет', async () => {
+    fake.hang = true;
+    const { container } = open();
+    await new Promise(r => setTimeout(r, 30));
+    expect(container.querySelector('h1')?.textContent).toBe('Расходы');
+    expect(container.textContent).not.toMatch(/0 ₾|расходов нет/i);
+  });
+
+  it('Р11: запрашивает за текущий месяц без клуба и пользователя, показывает итог и строки', async () => {
+    setup();
+    open();
+    await screen.findByText('Операции');
+    const from = today().slice(0, 8) + '01';
+    const a = fake.rpcCalls('owner_expense_summary')[0];
+    expect(a.p_from).toBe(from);
+    for (const x of [...fake.rpcCalls('owner_expense_summary'), ...fake.rpcCalls('owner_expense_list')]) expect(Object.keys(x).some(k => /club|user|owner/i.test(k))).toBe(false);
+    expect(screen.getAllByText(/^1.500 ₾$/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Аренда/).length).toBeGreaterThan(0);
+    expect(fake.rpcCalls('owner_expense_list')[0].p_include_voided).toBe(false);
+  });
+
+  it('Р11: пустой период — «Расходов за период нет», без нулевых плиток', async () => {
+    fake.rpc.owner_expense_summary = () => ({ ...summary(0), count: 0, by_category: [], by_location: [], by_method: [] });
+    fake.rpc.owner_expense_list = () => ({ total: 0, items: [] });
+    fake.rpc.owner_expense_categories = () => [cat('k1', 'Аренда')];
+    open();
+    await screen.findByText('Расходов за период нет');
+  });
+
+  it('Р11: переключатель «Показать отменённые» просит отменённые и показывает причину', async () => {
+    setup([exp('e1'), exp('e2', { voided: true, void_reason: 'ошибка ввода', amount: 10 })]);
+    open();
+    await screen.findByText('Операции');
+    fireEvent.click(screen.getByRole('button', { name: 'Показать отменённые' }));
+    await waitFor(() => expect(fake.rpcCalls('owner_expense_list').some(a => a.p_include_voided === true)).toBe(true));
+    await screen.findByText(/ошибка ввода/);
+  });
+
+  it('Р12: добавление отправляет поля, блокирует кнопку на время запроса и обновляет данные', async () => {
+    setup();
+    fake.rpc.owner_expense_add = () => exp('e9');
+    open();
+    await screen.findByText('Операции');
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить расход' }));
+    fireEvent.change(screen.getByLabelText('Сумма, ₾'), { target: { value: '99,5' } });
+    fireEvent.change(screen.getByLabelText('Категория'), { target: { value: 'k2' } });
+    fireEvent.change(screen.getByLabelText('Комментарий'), { target: { value: 'мячи' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => expect(fake.rpcCalls('owner_expense_add')).toHaveLength(1));
+    const a = fake.rpcCalls('owner_expense_add')[0];
+    expect(a).toMatchObject({ p_category: 'k2', p_amount: 99.5, p_comment: 'мячи', p_spent_on: today() });
+    await waitFor(() => expect(fake.rpcCalls('owner_expense_summary').length).toBeGreaterThan(1));
+  });
+
+  it('Р12: ошибка сервера показывается понятным текстом, форма остаётся', async () => {
+    setup();
+    fake.rpc.owner_expense_add = () => ({ data: null, error: { message: 'bad amount' } });
+    open();
+    await screen.findByText('Операции');
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить расход' }));
+    fireEvent.change(screen.getByLabelText('Сумма, ₾'), { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Сумма должна быть больше нуля/);
+    expect(screen.getByLabelText('Сумма, ₾')).toBeTruthy();
+  });
+
+  it('Р12: пустая сумма не отправляется', async () => {
+    setup();
+    open();
+    await screen.findByText('Операции');
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить расход' }));
+    expect((screen.getByRole('button', { name: 'Сохранить' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('Р13: без категорий форма предлагает сначала создать категорию', async () => {
+    setup([], []);
+    open();
+    await screen.findByText('Расходов за период нет');
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить расход' }));
+    expect(screen.getByText(/Сначала создайте категорию/)).toBeTruthy();
+  });
+
+  it('Р13: категории — добавление и архив', async () => {
+    setup();
+    fake.rpc.owner_expense_category_save = () => cat('k3', 'Транспорт');
+    fake.rpc.owner_expense_category_archive = () => cat('k2', 'Инвентарь', { archived_at: 'x' });
+    open();
+    await screen.findByText('Операции');
+    fireEvent.click(screen.getByRole('button', { name: 'Категории' }));
+    fireEvent.change(screen.getByLabelText('Новая категория'), { target: { value: 'Транспорт' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить категорию' }));
+    await waitFor(() => expect(fake.rpcCalls('owner_expense_category_save')[0]).toEqual({ p_id: null, p_name: 'Транспорт' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'В архив' })[1]);
+    await waitFor(() => expect(fake.rpcCalls('owner_expense_category_archive')[0]).toEqual({ p_id: 'k2', p_archived: true }));
+  });
+
+  it('Р14: отмена требует причину; с причиной вызывает owner_expense_void', async () => {
+    setup();
+    fake.rpc.owner_expense_void = () => exp('e1', { voided: true, void_reason: 'ошибка' });
+    open();
+    await screen.findByText('Операции');
+    fireEvent.click(screen.getByRole('button', { name: /^Отменить расход/ }));
+    const go = screen.getByRole('button', { name: 'Подтвердить отмену' }) as HTMLButtonElement;
+    expect(go.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Причина отмены'), { target: { value: 'ошибка' } });
+    expect(go.disabled).toBe(false);
+    fireEvent.click(go);
+    await waitFor(() => expect(fake.rpcCalls('owner_expense_void')[0]).toEqual({ p_id: 'e1', p_reason: 'ошибка' }));
+  });
+
+  it('Р15: отказ сервера (не владелец) — только «Нет доступа», без сумм', async () => {
+    fake.rpc.owner_expense_summary = () => ({ data: null, error: { message: 'forbidden', code: '42501' } });
+    fake.rpc.owner_expense_list = () => ({ data: null, error: { message: 'forbidden', code: '42501' } });
+    fake.rpc.owner_expense_categories = () => ({ data: null, error: { message: 'forbidden', code: '42501' } });
+    const { container } = open();
+    await screen.findByText('Нет доступа к этому разделу.');
+    expect(container.textContent).not.toMatch(/₾/);
+  });
+
+  it('Р10: пункт «Расходы» в «Ещё» виден владельцу и не виден остальным', async () => {
+    fake.rpc.owner_me = () => ({ is_owner: true, club_ids: ['c1'] });
+    const r = render(<NavProvider initial="x"><NavRoot root="x"><More groups={[]} bar={[]} onMenuChanged={() => {}} /></NavRoot></NavProvider>);
+    await screen.findByText('Расходы');
+    r.unmount();
+    fake.reset();
+    resetOwnerAccess();
+    fake.rpc.owner_me = () => ({ is_owner: false, club_ids: [] });
+    render(<NavProvider initial="x"><NavRoot root="x"><More groups={[]} bar={[]} onMenuChanged={() => {}} /></NavRoot></NavProvider>);
+    await waitFor(() => expect(fake.rpcCalls('owner_me')).toHaveLength(1));
+    expect(screen.queryByText('Расходы')).toBeNull();
+  });
+
+  it('Р10: раздел owner-expenses открывается через AdminSection', async () => {
+    setup();
+    render(<NavProvider initial="x"><NavRoot root="x"><AdminSection id="owner-expenses" groups={[]} onMenuChanged={() => {}} /></NavRoot></NavProvider>);
+    await screen.findByText('Операции');
+  });
+});
