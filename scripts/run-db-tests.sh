@@ -176,6 +176,13 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rb46" -f db/ops/rollback-0246-eq-digest-admi
    && [ "$($PSQL -q -At -d "$rb46" -c "select pg_get_functiondef(to_regprocedure('public.eq_digest_run()')) not like '%source = ''parent''%'")" = "t" ]; then
   echo "ok - rollback 0246 вернул сводку только для заказов родителей, повторное применение проходит"
 else echo "not ok - rollback 0246 не отработал"; fail=1; fi
+# Строка 0246 проверяет и закрытие функции от anon: лишний EXECUTE у anon даёт NOT_APPLIED, после REVOKE снова APPLIED (ревью #960).
+st46() { $PSQL -q -At -d "$rb46" -f db/ops/preflight.sql | awk -F'|' '$1 == "0246_eq_digest_admin_orders" {print $3}'; }
+[ "$(st46)" = "APPLIED" ] || { echo "not ok - preflight 0246 до проверки ACL не APPLIED ($(st46))"; fail=1; }
+$PSQL -q -d "$rb46" -c "grant execute on function public.eq_digest_run() to anon"
+[ "$(st46)" = "NOT_APPLIED" ] && echo "ok - preflight 0246: EXECUTE у anon даёт NOT_APPLIED" || { echo "not ok - preflight 0246 не заметил EXECUTE у anon ($(st46))"; fail=1; }
+$PSQL -q -d "$rb46" -c "revoke execute on function public.eq_digest_run() from anon"
+[ "$(st46)" = "APPLIED" ] && echo "ok - preflight 0246: после REVOKE снова APPLIED" || { echo "not ok - preflight 0246 после REVOKE не APPLIED ($(st46))"; fail=1; }
 $PSQL -q -d postgres -c "drop database if exists $rb46"
 # 0241 (оповещения о заказах экипировки) самостоятельна: на базе без неё preflight не падает (to_regclass/to_regprocedure), строка 0241 даёт NOT_APPLIED.
 preflight_partial "без 0241" '0241_eq_order_alerts' 0241_eq_order_alerts
