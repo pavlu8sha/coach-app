@@ -89,14 +89,17 @@ export default function ParentCamps({ onBack, openSlug }: { onBack?: () => void;
   useEffect(() => {
     if (!data || !openSlug || deepLinkDone.current) return;
     deepLinkDone.current = true;
+    if (data.camps.length === 1 && data.camps[0].active) return; // единственный действующий сбор и так открыт сразу (условие 109)
     const c = data.camps.find(x => x.slug === openSlug);
     if (c) nav.push('pc.camp', { id: c.id });
   }, [data, openSlug, nav]);
 
   if (error) return <Failure title="Не удалось загрузить сборы" text={error} onRetry={() => { setError(null); setData(null); setReload(n => n + 1); }} />;
-  if (!data) return <Loading title="Сборы" />;
-  const camp = open ? data.camps.find(c => c.id === open.params.id) : undefined;
-  if (camp) return <CampCard camp={camp} onBack={() => nav.back()} />;
+  if (!data) return <Loading card rows={2} />;
+  // Единственный сбор открывается сразу, без промежуточного списка (условие 109); «Назад» ведёт туда, откуда пришли
+  const single = !open && data.camps.length === 1 && data.camps[0].active ? data.camps[0] : undefined;
+  const camp = open ? data.camps.find(c => c.id === open.params.id) : single;
+  if (camp) return <CampCard camp={camp} onBack={() => (single ? onBack?.() : nav.back())} />;
   return (
     <main className="page">
       {onBack && <BackNav onBack={onBack} managed />}
@@ -193,10 +196,9 @@ function CampCard({ camp, onBack }: { camp: Camp; onBack: () => void }) {
           <h2>Тарифы</h2>
           <ul className="ks-camp-tariffs">
             {activeTariffs.map(t => {
-              const family = isSurami && /родител/i.test(t.name);
               return (
-                <li key={t.id} className={`ks-camp-tariff${family ? ' feat' : ''}`}>
-                  <span className="nm">{t.name}{family && <span className="ks-camp-badge">Для семьи</span>}</span>
+                <li key={t.id} className="ks-camp-tariff">
+                  <span className="nm">{t.name}</span>
                   <b className="pr">{money(Number(t.price))}</b>
                 </li>
               );

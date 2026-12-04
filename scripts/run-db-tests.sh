@@ -77,6 +77,9 @@ preflight_partial "без 0209" '0209_player_profile_attributes' 0209_player_pro
 preflight_partial "без 0237" '0237_eq_sizes_location' 0237_eq_sizes_location
 # 0238 (заказ родителем, #652) зависит от 0237 (размеры и локация): при пропуске 0237 пропускается и 0238; на базе без обеих preflight не падает.
 preflight_partial "без 0238" '0238_eq_parent_order' 0238_eq_parent_order
+# 0245 (правка и отмена заказа родителем, #652) зависит от 0238 и расширяет ограничение событий: на базе без неё preflight не падает, строка 0245 даёт NOT_APPLIED.
+preflight_partial "без 0245" '0245_eq_parent_edit_cancel' 0245_eq_parent_edit_cancel
+preflight_partial "без 0241 и 0245" '0241_eq_order_alerts|0245_eq_parent_edit_cancel' 0241_eq_order_alerts 0245_eq_parent_edit_cancel
 preflight_partial "без 0237 и 0238" '0237_eq_sizes_location|0238_eq_parent_order' 0237_eq_sizes_location 0238_eq_parent_order
 # 0214 (идемпотентность платежей, #724) самостоятельна: на базе без неё preflight не должен падать, строка 0214 даёт NOT_APPLIED.
 preflight_partial "без 0214" '0214_payment_idempotency' 0214_payment_idempotency
@@ -201,6 +204,36 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rb41" -f db/migrations/0241_eq_order_alerts.
   echo "ok - 0241 применяется после отката и повторно без ошибок"
 else echo "not ok - 0241 после отката или повторно не применилась"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb41"
+# 0244 (рассылка «не записанным на сбор», #602) пересоздаёт функции рассылок 0187/0190: на базе без неё функции есть со старыми телами, строка 0244 даёт NOT_APPLIED.
+preflight_partial "без 0244" '0244_camp_broadcast_unregistered' 0244_camp_broadcast_unregistered
+# 0244: права EXECUTE у service_role и anon на функции рассылок (ревью #955): выдача права портит состояние, REVOKE возвращает APPLIED.
+preflight_0244_state() {  # $1 метка, $2 sql порчи, $3 sql возврата
+  local label=$1 bad=$2 fix=$3 pdb="${DB}_pre" out st
+  $PSQL -q -d postgres -c "drop database if exists $pdb" -c "create database $pdb"
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$pdb" -f db/tests/setup_local.sql
+  for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$pdb" -f "$f" >/dev/null 2>&1 || { echo "not ok - preflight 0244 ($label): миграция $f не применилась"; fail=1; }; done
+  st=$($PSQL -q -At -d "$pdb" -f db/ops/preflight.sql 2>&1 | awk -F'|' '$1 == "0244_camp_broadcast_unregistered" {print $3}')
+  [ "$st" = "APPLIED" ] || { echo "not ok - preflight 0244 ($label): до порчи ожидался APPLIED, получено '$st'"; fail=1; }
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$pdb" -c "$bad" >/dev/null
+  st=$($PSQL -q -At -d "$pdb" -f db/ops/preflight.sql 2>&1 | awk -F'|' '$1 == "0244_camp_broadcast_unregistered" {print $3}')
+  if [ "$st" = "NOT_APPLIED" ]; then echo "ok - preflight 0244 ($label): право выдано, статус NOT_APPLIED"; else echo "not ok - preflight 0244 ($label): ожидался NOT_APPLIED, получено '$st'"; fail=1; fi
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$pdb" -c "$fix" >/dev/null
+  st=$($PSQL -q -At -d "$pdb" -f db/ops/preflight.sql 2>&1 | awk -F'|' '$1 == "0244_camp_broadcast_unregistered" {print $3}')
+  if [ "$st" = "APPLIED" ]; then echo "ok - preflight 0244 ($label): после REVOKE снова APPLIED"; else echo "not ok - preflight 0244 ($label): после REVOKE ожидался APPLIED, получено '$st'"; fail=1; fi
+  $PSQL -q -d postgres -c "drop database if exists $pdb"
+}
+for fn in "camp_broadcast_check(uuid,text,text)" "camp_broadcast_audience(uuid,text,text)" "camp_broadcast_preview(uuid,text,text)" "camp_broadcast_send(uuid,text,text,integer,text)"; do
+  preflight_0244_state "service_role: $fn" "grant execute on function public.$fn to service_role" "revoke execute on function public.$fn from service_role"
+done
+for fn in "camp_broadcast_check(uuid,text,text)" "camp_broadcast_audience(uuid,text,text)" "camp_broadcast_preview(uuid,text,text)" "camp_broadcast_send(uuid,text,text,integer,text)"; do
+  preflight_0244_state "PUBLIC: $fn" "grant execute on function public.$fn to public" "revoke execute on function public.$fn from public"
+done
+for fn in "camp_broadcast_check(uuid,text,text)" "camp_broadcast_audience(uuid,text,text)" "camp_broadcast_preview(uuid,text,text)" "camp_broadcast_send(uuid,text,text,integer,text)"; do
+  preflight_0244_state "anon: $fn" "grant execute on function public.$fn to anon" "revoke execute on function public.$fn from anon"
+done
+for fn in "camp_broadcast_check(uuid,text,text)" "camp_broadcast_audience(uuid,text,text)"; do
+  preflight_0244_state "authenticated: $fn" "grant execute on function public.$fn to authenticated" "revoke execute on function public.$fn from authenticated"
+done
 # Откат 0240 (#269 PR-A): на пустом реестре убирает контур, при непустом отказывает и ничего не теряет (O14).
 echo "== rollback 0240 (db/ops/rollback-0240-owner-foundation.sql)"
 rbdb="${DB}_rb"
@@ -331,6 +364,8 @@ echo "== db/tests/concurrency_eq_sizes_save.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_sizes_save.sh || fail=1
 echo "== db/tests/concurrency_eq_parent_order.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_parent_order.sh || fail=1
+echo "== db/tests/concurrency_eq_parent_edit_cancel.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_parent_edit_cancel.sh || fail=1
 echo "== db/tests/concurrency_eq_alerts.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_alerts.sh || fail=1
 echo "== db/tests/postcheck_acl.sh"
