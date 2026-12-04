@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { coachError, fmtDate, today } from '../lib/coach';
 import { supabase } from '../lib/supabase';
-import { EmptyState } from '../ui/components';
+import { EmptyState, Pill } from '../ui/components';
 import { BackNav } from '../ui/nav';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { Failure, Loading } from './Message';
@@ -15,6 +15,8 @@ interface Summary { rows: SewingRow[]; lines: SewingLine[]; total_qty: number; t
 
 const newReqKey = () => globalThis.crypto?.randomUUID?.() ?? 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.floor(Math.random() * 16); return (c === 'x' ? r : (r & 3) | 8).toString(16); });
 const sizeText = (s: string | null) => s ?? 'без размера';
+// Распознанный размер: пусто, рост из 2-3 цифр (128, 140) или буквенный XXS…XXXL. Остальное (свободный текст старых заказов) нужно уточнить.
+export const isPlainSize = (s: string | null) => s === null || /^(\d{2,3}|XXS|XS|S|M|L|XL|XXL|XXXL)$/i.test(s.trim());
 
 const sewingError = (m: string) =>
   m.includes('already sent') ? 'Часть позиций уже передана: список обновлён, проверьте его и повторите.'
@@ -28,12 +30,12 @@ const sewingError = (m: string) =>
   : m.includes('Could not find the function') ? 'Экран «К пошиву» ещё не установлен в базе (миграция 0241).'
   : coachError(m);
 
-// Текст для кнопки «Скопировать»: без имён детей.
-export function sewingCopyText(rows: SewingRow[], totalQty: number, date: string): string {
+// Текст для кнопки «Скопировать»: без имён детей, только распознанные размеры; неясные упоминаются одной строкой.
+export function sewingCopyText(rows: SewingRow[], totalQty: number, date: string, unclear = 0): string {
   const kits: string[] = [];
   rows.forEach(r => { if (!kits.includes(r.kit)) kits.push(r.kit); });
   const body = kits.map(k => `${k} — ${rows.filter(r => r.kit === k).map(r => `${sizeText(r.size)}: ${r.qty}`).join(', ')}`);
-  return [`К пошиву, ${fmtDate(date)}`, ...body, `Итого: ${totalQty} шт.`].join('\n');
+  return [`К пошиву, ${fmtDate(date)}`, ...body, `Итого: ${totalQty} шт.`, ...(unclear > 0 ? [`Не включено, размер нужно уточнить: ${unclear} поз.`] : [])].join('\n');
 }
 
 // Кнопка входа на экране списка экипировки; число штук берётся с сервера, при ошибке кнопка остаётся без числа.
@@ -71,12 +73,18 @@ export default function EquipmentSewing({ onBack }: { onBack: () => void }) {
   if (error && !data) return <Failure title="Не удалось загрузить список «К пошиву»" text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={<BackNav onBack={onBack} managed />} />;
   if (!data) return <main className="page"><BackNav onBack={onBack} managed /><Loading /></main>;
 
+  // Только распознанные размеры идут в таблицу, копирование и передачу; свободный текст размера показывается отдельно (У1–У3, У7)
+  const plainRows = data.rows.filter(r => isPlainSize(r.size));
+  const plainLines = data.lines.filter(l => isPlainSize(l.size));
+  const unclear = data.lines.filter(l => !isPlainSize(l.size));
+  const plainQty = plainRows.reduce((n, r) => n + r.qty, 0);
+  const plainOrders = new Set(plainLines.map(l => l.order_id)).size;
   const kits: string[] = [];
-  data.rows.forEach(r => { if (!kits.includes(r.kit)) kits.push(r.kit); });
+  plainRows.forEach(r => { if (!kits.includes(r.kit)) kits.push(r.kit); });
 
   const copy = async () => {
     setMsg(null);
-    const text = sewingCopyText(data.rows, data.total_qty, today());
+    const text = sewingCopyText(plainRows, plainQty, today(), unclear.length);
     try {
       await navigator.clipboard.writeText(text);
       setManual(null);
@@ -88,17 +96,17 @@ export default function EquipmentSewing({ onBack }: { onBack: () => void }) {
   };
 
   const mark = async () => {
-    if (busy || data.lines.length === 0) return;
+    if (busy || plainLines.length === 0) return;
     if (!(await ask({
       title: 'Передать в пошив?',
-      lines: [['Штук', String(data.total_qty)], ['Заказов', String(data.total_orders)]],
+      lines: [['Штук', String(plainQty)], ['Заказов', String(plainOrders)]],
       note: 'Эти позиции пропадут из списка. Если ошиблись, передачу можно отменить в блоке «Передано раньше».',
       confirmLabel: 'Передать',
     }))) return;
     setBusy(true);
     setMsg(null);
     reqKey.current ??= newReqKey();
-    const r = await supabase.rpc('eq_sewing_mark', { line_ids: data.lines.map(l => l.line_id), req: reqKey.current });
+    const r = await supabase.rpc('eq_sewing_mark', { line_ids: plainLines.map(l => l.line_id), req: reqKey.current });
     setBusy(false);
     if (r.error) {
       // ответ базы известен (отказ): ключ больше не нужен; при сбое сети ключ сохраняется, повтор не создаст вторую передачу
@@ -136,32 +144,52 @@ export default function EquipmentSewing({ onBack }: { onBack: () => void }) {
       <h1>К пошиву</h1>
       {msg && <p role={msg.ok ? 'status' : 'alert'} className={msg.ok ? 'muted' : 'error'}>{msg.text}</p>}
       {error && <p role="alert" className="error">{error}</p>}
-      {data.rows.length === 0 ? (
+      {plainLines.length === 0 && unclear.length === 0 ? (
         <EmptyState icon="box" title="Нечего передавать в пошив" text="Новые заказы появятся здесь сами." />
       ) : (
         <>
-          <div className="ks-tile" style={{ marginBottom: 12 }}><b>{data.total_qty} шт.</b>ждут передачи в пошив · заказов: {data.total_orders}</div>
-          {kits.map(k => {
-            const rs = data.rows.filter(r => r.kit === k);
-            return (
-              <section className="ks-card" key={k} style={{ marginBottom: 12 }}>
-                <div className="ks-line"><b>{k}</b><span className="muted">{rs.reduce((n, r) => n + r.qty, 0)} шт.</span></div>
-                {rs.map(r => <div className="ks-line" key={`${k}|${r.size ?? ''}`}><span>{sizeText(r.size)}</span><b>{r.qty}</b></div>)}
-              </section>
-            );
-          })}
-          <details style={{ marginBottom: 12 }}>
-            <summary>По игрокам (с надписью и номером)</summary>
-            {data.lines.map(l => (
-              <div className="ks-line" key={l.line_id} style={{ flexWrap: 'wrap' }}>
-                <span>{[l.player ?? 'Игрок', l.group, `${l.kit} ${sizeText(l.size)}${l.qty > 1 ? ` × ${l.qty}` : ''}`, l.inscription ? `«${l.inscription}»` : null, l.number ? `№${l.number}` : null].filter(Boolean).join(' · ')}</span>
+          <p className="muted">Нажмите «Передано в пошив», когда отправили список мастеру: позиции уйдут из списка.</p>
+          {unclear.length > 0 && (
+            <section className="ks-card" style={{ marginBottom: 12 }}>
+              <div className="ks-line"><b>Размер нужно уточнить</b><span className="muted">{unclear.length} поз.</span></div>
+              <p className="muted">Эти позиции не будут переданы, пока размер не исправлен в заказе.</p>
+              {unclear.map(l => (
+                <div className="ks-line" key={l.line_id} style={{ flexWrap: 'wrap' }}>
+                  <span><b>{l.player ?? 'Игрок'}</b>{l.group ? ` · ${l.group}` : ''}</span>
+                  <span className="muted">{l.kit}: «{l.size}»{l.qty > 1 ? ` × ${l.qty}` : ''}</span>
+                </div>
+              ))}
+            </section>
+          )}
+          {plainRows.length > 0 && (
+            <>
+              <div className="ks-tile" style={{ marginBottom: 12 }}><b>{plainQty} шт.</b>ждут передачи в пошив · заказов: {plainOrders}{unclear.length > 0 ? ` · ещё ${unclear.length} поз. с неясным размером` : ''}</div>
+              {kits.map(k => {
+                const rs = plainRows.filter(r => r.kit === k);
+                return (
+                  <section className="ks-card" key={k} style={{ marginBottom: 12 }}>
+                    <div className="ks-line"><b>{k}</b><span className="muted">{rs.reduce((n, r) => n + r.qty, 0)} шт.</span></div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                      {rs.map(r => <Pill key={`${k}|${r.size ?? ''}`}>{sizeText(r.size)} × {r.qty}</Pill>)}
+                    </div>
+                  </section>
+                );
+              })}
+              <details style={{ marginBottom: 12 }}>
+                <summary>По игрокам (с надписью и номером)</summary>
+                {plainLines.map(l => (
+                  <div className="ks-line" key={l.line_id} style={{ flexDirection: 'column', alignItems: 'flex-start' }}>
+                    <b>{l.player ?? 'Игрок'}</b>
+                    <span className="muted">{[l.group, `${l.kit} ${sizeText(l.size)}${l.qty > 1 ? ` × ${l.qty}` : ''}`, l.inscription ? `«${l.inscription}»` : null, l.number ? `№${l.number}` : null].filter(Boolean).join(' · ')}</span>
+                  </div>
+                ))}
+              </details>
+              <div className="ks-pair" style={{ marginBottom: 12 }}>
+                <button type="button" className="ks-btn secondary" onClick={() => void copy()}>Скопировать</button>
+                <button type="button" className="ks-btn" disabled={busy} onClick={() => void mark()}>Передано в пошив</button>
               </div>
-            ))}
-          </details>
-          <div className="ks-pair" style={{ marginBottom: 12 }}>
-            <button type="button" className="ks-btn secondary" onClick={() => void copy()}>Скопировать</button>
-            <button type="button" className="ks-btn" disabled={busy} onClick={() => void mark()}>Передано в пошив</button>
-          </div>
+            </>
+          )}
           {manual && <div role="region" aria-label="Текст для копирования"><pre className="ks-line" tabIndex={0} style={{ whiteSpace: 'pre-wrap', userSelect: 'all', marginBottom: 12 }}>{manual}</pre></div>}
         </>
       )}
