@@ -405,6 +405,16 @@ describe('Экран «Поступления»: разрезы (PR-D)', () => {
     expect(screen.getByText(/разбивки по филиалам нет/)).toBeInTheDocument();
   });
 
+  it('Р12: breakdown отвергнут (сетевой сбой), сводка и операции остаются', async () => {
+    setup();
+    fake.rpc.owner_income_breakdown = () => { throw new Error('network down'); };
+    open();
+    await screen.findByText('По источникам');
+    await screen.findByText(/Разрезы сейчас недоступны/);
+    expect(screen.queryByText(/Не получилось|ошибка/i)).toBeNull();
+    expect(screen.getByText('Игрок 1')).toBeInTheDocument();
+  });
+
   it('Р12: previousPeriod — месяц и произвольный период', () => {
     expect(previousPeriod('month', '2026-03-01', '2026-03-31')).toEqual({ from: '2026-02-01', to: '2026-02-28' });
     expect(previousPeriod('month', '2026-01-01', '2026-01-31')).toEqual({ from: '2025-12-01', to: '2025-12-31' });

@@ -176,7 +176,8 @@ export default function OwnerIncome() {
         const [s, l, b] = await Promise.all([
           supabase.rpc('owner_income_summary', { p_from: from, p_to: to }),
           supabase.rpc('owner_income_list', { p_from: from, p_to: to, p_direction: dir || null, p_limit: PAGE, p_offset: 0 }),
-          supabase.rpc('owner_income_breakdown', { p_from: from, p_to: to, p_prev_from: prev.from, p_prev_to: prev.to }),
+          // сбой разрезов (в том числе сетевой отказ) не должен прятать уже полученные сводку и операции
+          Promise.resolve(supabase.rpc('owner_income_breakdown', { p_from: from, p_to: to, p_prev_from: prev.from, p_prev_to: prev.to })).catch(() => ({ data: null, error: { message: 'network' } })),
         ]);
         if (my !== token.current) return;
         const bad = s.error ?? l.error;
