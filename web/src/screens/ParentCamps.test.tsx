@@ -73,6 +73,14 @@ describe('Родитель: единственный сбор открывает
     fireEvent.click(screen.getByRole('button', { name: /Назад/ }));
     expect(onBack).toHaveBeenCalledTimes(1);
   });
+  it('единственный сбор уже прошёл (история записи): список остаётся (условие 110)', async () => {
+    seed();
+    fake.db.camps = [{ ...fake.db.camps[0], active: false }];
+    render(<ParentCamps />);
+    expect(await screen.findByText('Зимний лагерь')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Сборы' })).toBeInTheDocument();
+    expect(screen.queryByText(/Свободно мест/)).toBeNull();
+  });
   it('несколько сборов: список по-прежнему показывается', async () => {
     seed();
     render(<ParentCamps />);

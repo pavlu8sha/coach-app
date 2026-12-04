@@ -89,7 +89,7 @@ export default function ParentCamps({ onBack, openSlug }: { onBack?: () => void;
   useEffect(() => {
     if (!data || !openSlug || deepLinkDone.current) return;
     deepLinkDone.current = true;
-    if (data.camps.length === 1) return; // единственный сбор и так открыт сразу (условие 109)
+    if (data.camps.length === 1 && data.camps[0].active) return; // единственный действующий сбор и так открыт сразу (условие 109)
     const c = data.camps.find(x => x.slug === openSlug);
     if (c) nav.push('pc.camp', { id: c.id });
   }, [data, openSlug, nav]);
@@ -97,7 +97,7 @@ export default function ParentCamps({ onBack, openSlug }: { onBack?: () => void;
   if (error) return <Failure title="Не удалось загрузить сборы" text={error} onRetry={() => { setError(null); setData(null); setReload(n => n + 1); }} />;
   if (!data) return <Loading title="Сборы" />;
   // Единственный сбор открывается сразу, без промежуточного списка (условие 109); «Назад» ведёт туда, откуда пришли
-  const single = !open && data.camps.length === 1 ? data.camps[0] : undefined;
+  const single = !open && data.camps.length === 1 && data.camps[0].active ? data.camps[0] : undefined;
   const camp = open ? data.camps.find(c => c.id === open.params.id) : single;
   if (camp) return <CampCard camp={camp} onBack={() => (single ? onBack?.() : nav.back())} />;
   return (
