@@ -75,7 +75,7 @@ describe('Экран «Поступления» владельца', () => {
     await screen.findByText('Что учтено');
     expect(screen.getByText(/Валюта в данных не хранится/)).toBeInTheDocument();
     expect(screen.getByText(/разбивки по филиалам нет/)).toBeInTheDocument();
-    expect(screen.getByText(/Отметок «оплачено» без записи о деньгах: 3 \(матчи 1, турниры 0, индивидуальные 2, дополнительные 0\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Отметок «оплачено» без записи о деньгах за всё время \(не по периоду\): 3 \(матчи 1, турниры 0, индивидуальные 2, дополнительные 0\)/)).toBeInTheDocument();
     expect(screen.getByText(/Старых записей без времени внесения: 4/)).toBeInTheDocument();
   });
 
@@ -123,6 +123,62 @@ describe('Экран «Поступления» владельца', () => {
     await act(async () => { await new Promise(r => setTimeout(r, 20)); });
     const calls = fake.rpcCalls('owner_income_summary').slice(n0);
     expect(calls.every(c => c.p_from <= c.p_to && (Date.parse(c.p_to) - Date.parse(c.p_from)) / 86400000 <= 400)).toBe(true);
+  });
+
+  it('Э8: после загрузки данных переход к некорректному периоду убирает суммы и операции', async () => {
+    setup();
+    open();
+    await screen.findByText('По источникам');
+    fireEvent.click(screen.getByRole('tab', { name: 'Период' }));
+    fireEvent.change(screen.getByLabelText('С'), { target: { value: '2026-12-20' } });
+    fireEvent.change(screen.getByLabelText('По'), { target: { value: '2026-12-10' } });
+    expect(await screen.findByText('Конец периода раньше начала.')).toBeInTheDocument();
+    expect(screen.queryByText('По источникам')).toBeNull();
+    expect(screen.queryByText('Игрок 1')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/₾/);
+    // и длинный период (больше 400 дней) тоже ничего не показывает
+    fireEvent.change(screen.getByLabelText('С'), { target: { value: '2024-01-01' } });
+    fireEvent.change(screen.getByLabelText('По'), { target: { value: '2026-12-31' } });
+    expect(await screen.findByText(/Период не длиннее 400 дней/)).toBeInTheDocument();
+    expect(screen.queryByText('По источникам')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/₾/);
+  });
+
+  it('Э8: запрос ещё идёт, период стал некорректным — поздний ответ ничего не показывает', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>(ok => { release = ok; });
+    fake.rpc.owner_income_summary = async () => { await gate; return summary; };
+    fake.rpc.owner_income_list = async () => { await gate; return listOf([row(1)]); };
+    open();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Период' }));
+    fireEvent.change(screen.getByLabelText('С'), { target: { value: '2026-12-20' } });
+    fireEvent.change(screen.getByLabelText('По'), { target: { value: '2026-12-10' } });
+    expect(await screen.findByText('Конец периода раньше начала.')).toBeInTheDocument();
+    await act(async () => { release(); await new Promise(r => setTimeout(r, 30)); });
+    expect(screen.queryByText('По источникам')).toBeNull();
+    expect(screen.queryByText('Игрок 1')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/₾/);
+  });
+
+  it('Э8: «Показать ещё» в полёте, период стал некорректным — подгруженные строки не появляются', async () => {
+    const all = Array.from({ length: 60 }, (_, i) => row(i + 1));
+    fake.rpc.owner_income_summary = () => summary;
+    let release: () => void = () => {};
+    const gate = new Promise<void>(ok => { release = ok; });
+    fake.rpc.owner_income_list = async (a: { p_offset: number; p_limit: number }) => {
+      if (a.p_offset > 0) await gate;
+      return listOf(all.slice(a.p_offset, a.p_offset + a.p_limit), 60);
+    };
+    open();
+    await screen.findByText('Игрок 50');
+    fireEvent.click(screen.getByRole('button', { name: 'Показать ещё' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Период' }));
+    fireEvent.change(screen.getByLabelText('С'), { target: { value: '2026-12-20' } });
+    fireEvent.change(screen.getByLabelText('По'), { target: { value: '2026-12-10' } });
+    await screen.findByText('Конец периода раньше начала.');
+    await act(async () => { release(); await new Promise(r => setTimeout(r, 30)); });
+    expect(screen.queryByText('Игрок 55')).toBeNull();
+    expect(screen.queryByText('Игрок 1')).toBeNull();
   });
 
   it('Э9: фильтр «Отмены и возвраты» уходит на сервер и список грузится с начала', async () => {

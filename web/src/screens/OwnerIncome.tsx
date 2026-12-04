@@ -66,9 +66,10 @@ export default function OwnerIncome() {
   const periodOk = Boolean(from) && Boolean(to) && to >= from && days(from, to) <= MAX_DAYS;
 
   useEffect(() => {
-    if (!periodOk) return;
+    // любое изменение периода или фильтра сначала отменяет прежние запросы и убирает показанные суммы: на экране не бывает данных чужого периода
     const my = ++token.current;
     setErr(null); setDenied(false); setSummary(null); setPage(null); setMore(false);
+    if (!periodOk) return;
     void (async () => {
       try {
         const [s, l] = await Promise.all([
@@ -168,7 +169,7 @@ export default function OwnerIncome() {
           {summary.branch_unknown && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>Филиал в платежах не хранится: разбивки по филиалам нет.</p>}
           {flagsTotal > 0 && flags && (
             <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>
-              Отметок «оплачено» без записи о деньгах: {flagsTotal} (матчи {flags.match}, турниры {flags.tournament}, индивидуальные {flags.individual}, дополнительные {flags.extra}). В суммы они не входят.
+              Отметок «оплачено» без записи о деньгах за всё время (не по периоду): {flagsTotal} (матчи {flags.match}, турниры {flags.tournament}, индивидуальные {flags.individual}, дополнительные {flags.extra}). В суммы они не входят.
             </p>
           )}
           {summary.legacy_without_recorded_at > 0 && (
