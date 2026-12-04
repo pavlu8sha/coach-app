@@ -75,12 +75,13 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 -- Общая проверка полей расхода (добавление и правка). Возвращает приведённые значения.
-create or replace function owner_private.expense_check(p_club uuid, p_category uuid, p_spent_on date, p_amount numeric, p_location text, p_method text, p_comment text)
+-- p_current: прежняя категория правимого расхода; её можно оставить, даже если она в архиве (при добавлении null: только активная).
+create or replace function owner_private.expense_check(p_club uuid, p_current uuid, p_category uuid, p_spent_on date, p_amount numeric, p_location text, p_method text, p_comment text)
 returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare loc text; met text; com text;
 begin
-  if p_category is null or not exists (select 1 from owner_private.expense_categories c where c.id = p_category and c.club_id = p_club and c.archived_at is null) then
+  if p_category is null or not exists (select 1 from owner_private.expense_categories c where c.id = p_category and c.club_id = p_club and (c.archived_at is null or c.id = p_current)) then
     raise exception 'bad category' using errcode = '22023';
   end if;
   if p_amount is null or round(p_amount, 2) <= 0 or round(p_amount, 2) > 10000000 then
@@ -154,7 +155,7 @@ language plpgsql security definer set search_path = '' as $$
 declare club uuid; v jsonb; r owner_private.expenses;
 begin
   club := owner_private.expense_club();
-  v := owner_private.expense_check(club, p_category, p_spent_on, p_amount, p_location, p_method, p_comment);
+  v := owner_private.expense_check(club, null, p_category, p_spent_on, p_amount, p_location, p_method, p_comment);
   insert into owner_private.expenses (club_id, category_id, spent_on, amount, location, method, comment, created_by)
     values (club, p_category, p_spent_on, (v ->> 'amount')::numeric, v ->> 'location', v ->> 'method', v ->> 'comment', public.current_user_id())
     returning * into r;
@@ -170,7 +171,7 @@ begin
   select * into old from owner_private.expenses e where e.id = p_id and e.club_id = club for update;
   if not found then raise exception 'not found' using errcode = '22023'; end if;
   if old.voided_at is not null then raise exception 'voided' using errcode = '22023'; end if;
-  v := owner_private.expense_check(club, p_category, p_spent_on, p_amount, p_location, p_method, p_comment);
+  v := owner_private.expense_check(club, old.category_id, p_category, p_spent_on, p_amount, p_location, p_method, p_comment);
   update owner_private.expenses e set category_id = p_category, spent_on = p_spent_on, amount = (v ->> 'amount')::numeric,
       location = v ->> 'location', method = v ->> 'method', comment = v ->> 'comment', updated_at = clock_timestamp()
     where e.id = p_id returning * into r;
@@ -239,7 +240,7 @@ begin
 end $$;
 
 revoke all on function owner_private.expense_club(), owner_private.expense_period(date, date), owner_private.expense_to_json(owner_private.expenses),
-  owner_private.expense_check(uuid, uuid, date, numeric, text, text, text) from public, anon, authenticated, service_role;
+  owner_private.expense_check(uuid, uuid, uuid, date, numeric, text, text, text) from public, anon, authenticated, service_role;
 revoke all on function public.owner_expense_categories(), public.owner_expense_category_save(uuid, text), public.owner_expense_category_archive(uuid, boolean),
   public.owner_expense_add(uuid, date, numeric, text, text, text), public.owner_expense_update(uuid, uuid, date, numeric, text, text, text),
   public.owner_expense_void(uuid, text), public.owner_expense_list(date, date, uuid, text, boolean, integer, integer),

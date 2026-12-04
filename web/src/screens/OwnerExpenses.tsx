@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { locationOptions } from '../lib/branches';
-import { fmtDate, today } from '../lib/coach';
+import { fmtDate } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { useNavState } from '../nav';
 import { EmptyState, ListRow, Pill } from '../ui/components';
@@ -20,6 +20,8 @@ interface Sum {
 }
 interface Form { id: string | null; category: string; spent_on: string; amount: string; location: string; method: string; comment: string }
 
+/** Календарный день Asia/Tbilisi: по нему сервер проверяет дату расхода (0250), а не по часовому поясу устройства. */
+export const tbilisiToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tbilisi' });
 const PAGE = 50;
 const METHODS = ['Наличные', 'Перевод'];
 const ERR: [string, string][] = [
@@ -46,11 +48,11 @@ const monthsBack = () => {
   for (let i = 0; i < 13; i++) out.push(monthIso(new Date(now.getFullYear(), now.getMonth() - i, 1)));
   return out;
 };
-const blank = (cat: string): Form => ({ id: null, category: cat, spent_on: today(), amount: '', location: '', method: '', comment: '' });
+const blank = (cat: string): Form => ({ id: null, category: cat, spent_on: tbilisiToday(), amount: '', location: '', method: '', comment: '' });
 const num = (s: string) => Number(s.replace(/\s/g, '').replace(',', '.'));
 
 export default function OwnerExpenses() {
-  const [month, setMonth] = useNavState('oe.month', today().slice(0, 8) + '01');
+  const [month, setMonth] = useNavState('oe.month', tbilisiToday().slice(0, 8) + '01');
   const [catFilter, setCatFilter] = useNavState('oe.cat', '');
   const [showVoided, setShowVoided] = useNavState('oe.voided', false);
   const [sum, setSum] = useState<Sum | null>(null);

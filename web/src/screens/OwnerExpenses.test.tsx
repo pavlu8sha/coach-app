@@ -1,12 +1,11 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { NavProvider, NavRoot } from '../nav';
-import { today } from '../lib/coach';
 import { resetOwnerAccess } from '../lib/ownerAccess';
 import { fake } from '../test/fakeSupabase';
 import AdminSection from './AdminSection';
 import More from './More';
-import OwnerExpenses from './OwnerExpenses';
+import OwnerExpenses, { tbilisiToday as today } from './OwnerExpenses';
 
 // Условия приёмки: docs/acceptance/owner-finance-269-expenses-2026-12-04.md (Р10–Р16)
 const cat = (id: string, name: string, over: Record<string, unknown> = {}) => ({ id, name, archived_at: null, expense_count: 0, ...over });
@@ -92,6 +91,28 @@ describe('Экран «Расходы» владельца', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/Сумма должна быть больше нуля/);
     expect(screen.getByLabelText('Сумма, ₾')).toBeTruthy();
+  });
+
+  it('Р4: расход в архивной категории правится без смены категории (ревью #971)', async () => {
+    setup([exp('e1', { category_id: 'k9', category_name: 'Старая' })], [cat('k1', 'Аренда'), cat('k9', 'Старая', { archived_at: 'x' })]);
+    fake.rpc.owner_expense_update = () => exp('e1');
+    open();
+    await screen.findByText('Операции');
+    fireEvent.click(screen.getByRole('button', { name: /^Изменить расход/ }));
+    expect((screen.getByLabelText('Категория') as HTMLSelectElement).value).toBe('k9');
+    fireEvent.change(screen.getByLabelText('Комментарий'), { target: { value: 'новый' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => expect(fake.rpcCalls('owner_expense_update')[0]).toMatchObject({ p_id: 'e1', p_category: 'k9', p_comment: 'новый' }));
+  });
+
+  it('Р11: даты по Asia/Tbilisi, а не по часовому поясу устройства (ревью #971)', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-04T21:30:00Z')); // в Тбилиси уже 5 декабря
+      expect(today()).toBe('2026-12-05');
+      vi.setSystemTime(new Date('2026-12-04T19:30:00Z'));
+      expect(today()).toBe('2026-12-04');
+    } finally { vi.useRealTimers(); }
   });
 
   it('Р12: пустая сумма не отправляется', async () => {

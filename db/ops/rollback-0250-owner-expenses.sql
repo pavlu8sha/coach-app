@@ -12,7 +12,7 @@ drop function if exists public.owner_expense_update(uuid, uuid, date, numeric, t
 drop function if exists public.owner_expense_void(uuid, text);
 drop function if exists public.owner_expense_list(date, date, uuid, text, boolean, integer, integer);
 drop function if exists public.owner_expense_summary(date, date);
-drop function if exists owner_private.expense_check(uuid, uuid, date, numeric, text, text, text);
+drop function if exists owner_private.expense_check(uuid, uuid, uuid, date, numeric, text, text, text);
 drop function if exists owner_private.expense_to_json(owner_private.expenses);
 drop function if exists owner_private.expense_period(date, date);
 drop function if exists owner_private.expense_club();

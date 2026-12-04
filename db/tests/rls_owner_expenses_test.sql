@@ -1,7 +1,7 @@
 -- pgTAP: #269 шаг 1, журнал расходов клуба для Owner (0250). Условия: docs/acceptance/owner-finance-269-expenses-2026-12-04.md (Р1–Р9, Р17).
 begin;
 create extension if not exists pgtap;
-select plan(64);
+select plan(67);
 
 create function pg_temp.leaks() returns text language sql as $$
   select coalesce(string_agg(x, ', ' order by x), '') from (
@@ -150,6 +150,15 @@ select is((select (e ->> 'total_sum')::numeric from s1, jsonb_array_elements(j -
 select is((select array_agg((e ->> 'total_sum')::numeric order by ord) from s1, jsonb_array_elements(j -> 'by_category') with ordinality t(e, ord)), array[2150.50, 99.99]::numeric[], 'Р8: сортировка по сумме убывающе');
 select is((select sum((e ->> 'total_sum')::numeric) from s1, jsonb_array_elements(j -> 'by_location') e), 2250.49, 'Р8: сумма по филиалам = итогу');
 select is((select sum((e ->> 'total_sum')::numeric) from s1, jsonb_array_elements(j -> 'by_method') e), 2250.49, 'Р8: сумма по способам = итогу');
+
+-- Р4: правка расхода, чья категория позже ушла в архив (ревью #971, P2)
+create temp table c4 on commit drop as select public.owner_expense_category_save(null, 'Временная') j;
+create temp table e5 on commit drop as select public.owner_expense_add((select (j ->> 'id')::uuid from c4), current_date - 1, 40, 'Isani', null, 'до архива') j;
+grant select on c4, e5 to authenticated;
+select public.owner_expense_category_archive((select (j ->> 'id')::uuid from c4), true);
+select is((select j ->> 'comment' from (select public.owner_expense_update((select (j ->> 'id')::uuid from e5), (select (j ->> 'category_id')::uuid from e5), current_date - 1, 40, 'Red Garden', null, 'после архива') j) q), 'после архива', 'Р4: расход в архивной категории можно править, не меняя категорию');
+select throws_ok(format($$select public.owner_expense_update(%L, %L, current_date - 1, 40, null, null, null)$$, (select j ->> 'id' from e5), (select j ->> 'id' from c3)), '22023', 'bad category', 'Р4: сменить категорию на другую архивную нельзя');
+select is((select j ->> 'category_name' from (select public.owner_expense_update((select (j ->> 'id')::uuid from e5), (select (j ->> 'id')::uuid from c1), current_date - 1, 40, null, null, null) j) q), 'Аренда', 'Р4: из архивной категории можно перейти в активную');
 reset role;
 
 -- Р1: владелец Б видит только своё
