@@ -7,7 +7,7 @@ import { today } from '../lib/coach';
 import { fake } from '../test/fakeSupabase';
 import AdminSection from './AdminSection';
 import More from './More';
-import OwnerIncome, { lastDay, rowKind } from './OwnerIncome';
+import OwnerIncome, { lastDay, previousPeriod, rowKind } from './OwnerIncome';
 
 // Условия приёмки: docs/acceptance/owner-finance-269-pr-c-2026-12-04.md (Э1–Э14)
 const C = 'c1';
@@ -240,12 +240,12 @@ describe('Экран «Поступления» владельца', () => {
     expect(document.body.textContent).not.toMatch(/owner_private|relation/);
   });
 
-  it('Э13: экран не меняет данные и не вызывает ничего, кроме двух RPC', async () => {
+  it('Э13: экран не меняет данные и не вызывает ничего, кроме трёх RPC owner_income_*', async () => {
     setup();
     open();
     await screen.findByText('По источникам');
     const names = new Set(fake.calls.map(c => `${c.kind}:${c.name}`));
-    expect([...names].sort()).toEqual(['rpc:owner_income_list', 'rpc:owner_income_summary']);
+    expect([...names].sort()).toEqual(['rpc:owner_income_breakdown', 'rpc:owner_income_list', 'rpc:owner_income_summary']);
     const src = readFileSync('src/screens/OwnerIncome.tsx', 'utf8');
     expect(src).not.toMatch(/\.(insert|update|delete|upsert)\(|\.from\(/);
   });
@@ -297,5 +297,125 @@ describe('«Ещё»: пункт «Поступления» только для 
     const { restorableEntry } = await import('../nav/restore');
     expect(restorableEntry('section', { id: 'owner' })).toBe(true);
     expect(restorableEntry('section', { id: 'нет такого' })).toBe(false);
+  });
+});
+
+// Условия приёмки: docs/acceptance/owner-finance-269-pr-d-2026-12-04.md (Р10–Р13, раздел «Разрезы»)
+const sl = (rc: number, rs: number, vc: number, vs: number) => ({ receipts_count: rc, receipts_sum: rs, reversals_count: vc, reversals_sum: vs, total_sum: rs + vs });
+const bdata = (over: Record<string, unknown> = {}) => ({
+  from: '2026-12-01', to: '2026-12-31', currency_not_stored: true, branch_unknown: true,
+  by_location: [
+    { club_id: C, location: 'Isani', ...sl(2, 300, 0, 0) },
+    { club_id: C, location: 'isani ', ...sl(1, 100, 0, 0) },
+    { club_id: C, location: null, ...sl(1, 50, 1, -20) },
+  ],
+  by_group: [
+    { club_id: C, group_id: 'g1', group_name: 'U9 Isani', ...sl(2, 300, 0, 0) },
+    { club_id: C, group_id: null, group_name: null, ...sl(2, 150, 1, -20) },
+  ],
+  by_method: [{ method: 'Наличные', ...sl(2, 300, 0, 0) }, { method: 'не указан', ...sl(2, 150, 1, -20) }],
+  by_week: [{ week_start: '2026-11-30', ...sl(3, 400, 0, 0) }, { week_start: '2026-12-07', ...sl(1, 50, 1, -20) }],
+  current: { receipts_sum: 450, reversals_sum: -20, total_sum: 430 },
+  previous: { from: '2026-11-01', to: '2026-11-30', receipts_sum: 300, reversals_sum: 0, total_sum: 300 },
+  ...over,
+});
+
+describe('Экран «Поступления»: разрезы (PR-D)', () => {
+  it('Р12: вызывает owner_income_breakdown с прошлым календарным месяцем, клуб и пользователь не передаются', async () => {
+    setup();
+    fake.rpc.owner_income_breakdown = () => bdata();
+    open();
+    await screen.findByText('Прошлый период');
+    const from = today().slice(0, 8) + '01';
+    const c = fake.rpcCalls('owner_income_breakdown')[0] as Record<string, string>;
+    expect(c.p_from).toBe(from);
+    expect(c.p_to).toBe(lastDay(from));
+    expect(c.p_prev_to < from).toBe(true);
+    expect(c.p_prev_from.endsWith('-01')).toBe(true);
+    expect(Object.keys(c).some(k => /club|user|owner/i.test(k))).toBe(false);
+  });
+
+  it('Р12: пока данные грузятся блока «Разрезы» нет', async () => {
+    fake.hang = true;
+    const { container } = open();
+    await act(async () => { await new Promise(r => setTimeout(r, 30)); });
+    expect(container.textContent).not.toMatch(/Филиалы|Недели|Способ оплаты/);
+  });
+
+  it('Р10: сравнение — разница и процент считает экран; при нулевой базе «нет данных»', async () => {
+    setup();
+    fake.rpc.owner_income_breakdown = () => bdata();
+    open();
+    await screen.findByText('Прошлый период');
+    expect(screen.getByText(/Разница: \+.*130.*\(\+43%\)/)).toBeInTheDocument();
+  });
+  it('Р10: нулевая прошлая база — процент не показывается', async () => {
+    setup();
+    fake.rpc.owner_income_breakdown = () => bdata({ previous: { from: '2026-11-01', to: '2026-11-30', receipts_sum: 0, reversals_sum: 0, total_sum: 0 } });
+    open();
+    await screen.findByText(/процент: нет данных/);
+  });
+  it('Р10: если сервер не вернул previous, блока сравнения нет', async () => {
+    setup();
+    fake.rpc.owner_income_breakdown = () => bdata({ previous: null });
+    open();
+    await screen.findByText('Филиалы');
+    expect(screen.queryByText('Прошлый период')).toBeNull();
+  });
+
+  it('Р5/Р11: филиалы сводятся к справочнику, «Филиал не определён» отдельной строкой с пояснением', async () => {
+    setup();
+    fake.rpc.owner_income_breakdown = () => bdata();
+    open();
+    await screen.findByText('Филиалы');
+    expect(screen.getByText('Isani')).toBeInTheDocument();      // два написания слились в одну строку
+    expect(screen.getAllByText('Isani')).toHaveLength(1);
+    expect(screen.getByText('Филиал не определён')).toBeInTheDocument();
+    expect(screen.getByText(/индивидуальные занятия и мероприятия филиала не имеют/)).toBeInTheDocument();
+  });
+  it('Р11: если во всех строках филиала нет, экран пишет, что филиалов в данных нет', async () => {
+    setup();
+    fake.rpc.owner_income_breakdown = () => bdata({ by_location: [{ club_id: C, location: null, ...sl(4, 450, 1, -20) }] });
+    open();
+    await screen.findByText(/Филиалов в данных нет/);
+  });
+
+  it('Р6/Р7/Р8/Р9: группы, способы оплаты, недели; доли считает экран из чисел сервера', async () => {
+    setup();
+    fake.rpc.owner_income_breakdown = () => bdata();
+    open();
+    await screen.findByText('Группы');
+    expect(screen.getByText('U9 Isani')).toBeInTheDocument();
+    expect(screen.getByText('Без группы')).toBeInTheDocument();
+    expect(screen.getByText('Наличные')).toBeInTheDocument();
+    expect(screen.getByText('не указан')).toBeInTheDocument();
+    expect(screen.getByText(/Неделя с 30/)).toBeInTheDocument();
+    expect(screen.getByText(/Неделя с 07/)).toBeInTheDocument();
+    expect(screen.getAllByText(/70% от итога/).length).toBeGreaterThan(0);   // 300 / 430
+    expect(screen.getAllByText(/возвраты .*-20/).length).toBeGreaterThan(0);
+  });
+
+  it('Р12: при отказе разреза сводка и операции остаются, блока разрезов нет', async () => {
+    setup();
+    fake.rpc.owner_income_breakdown = () => ({ error: { message: 'boom', code: 'XX000' } });
+    open();
+    await screen.findByText('По источникам');
+    await screen.findByText(/Разрезы сейчас недоступны/);
+    expect(screen.queryByText('Филиалы')).toBeNull();
+    expect(screen.getByText(/разбивки по филиалам нет/)).toBeInTheDocument();
+  });
+
+  it('Р12: previousPeriod — месяц и произвольный период', () => {
+    expect(previousPeriod('month', '2026-03-01', '2026-03-31')).toEqual({ from: '2026-02-01', to: '2026-02-28' });
+    expect(previousPeriod('month', '2026-01-01', '2026-01-31')).toEqual({ from: '2025-12-01', to: '2025-12-31' });
+    expect(previousPeriod('custom', '2026-12-08', '2026-12-14')).toEqual({ from: '2026-12-01', to: '2026-12-07' });
+    expect(previousPeriod('custom', '2026-12-10', '2026-12-10')).toEqual({ from: '2026-12-09', to: '2026-12-09' });
+  });
+
+  it('Р13: виды услуг «Доп. посещение», «Оплата за визит», «Мероприятие»', () => {
+    const r = (kind: string) => rowKind({ source: 'service', source_id: 'x', club_id: C, player_name: null, kind, direction: 'receipt', amount: 1, paid_on: '2026-12-01', method: null });
+    expect(r('visit')).toBe('Доп. посещение');
+    expect(r('own_visit')).toBe('Оплата за визит');
+    expect(r('event')).toBe('Мероприятие');
   });
 });
