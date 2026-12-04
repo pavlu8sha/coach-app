@@ -9,8 +9,12 @@ begin
     raise exception 'rollback 0240 refused: owner_private.grants is not empty' using errcode = '55000';
   end if;
 end $$;
-drop function if exists public.owner_income_summary(date, date);
-drop function if exists public.owner_income_list(date, date, text, int, int);
+do $$
+begin
+  if to_regprocedure('public.owner_income_summary(date,date)') is not null or to_regprocedure('public.owner_income_list(date,date,text,integer,integer)') is not null then
+    raise exception 'rollback 0240 refused: 0242 objects exist, run db/ops/rollback-0242-owner-income.sql first' using errcode = '55000';
+  end if;
+end $$;
 drop function if exists public.owner_me();
 drop schema if exists owner_private cascade;
 commit;

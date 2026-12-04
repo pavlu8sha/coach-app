@@ -168,6 +168,11 @@ rbdb="${DB}_rb"
 $PSQL -q -d postgres -c "drop database if exists $rbdb" -c "create database $rbdb"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/tests/setup_local.sql
 for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0240: миграция $f не применилась"; fail=1; }; done
+# Порядок отката (ревью #949): пока есть объекты 0242, rollback 0240 отказывает и ничего не удаляет; сначала rollback 0242.
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0240-owner-foundation.sql >/dev/null 2>&1; then echo "not ok - rollback 0240 не отказал при наличии объектов 0242"; fail=1
+elif [ "$($PSQL -q -At -d "$rbdb" -c "select to_regprocedure('public.owner_income_summary(date,date)') is not null and to_regprocedure('public.owner_income_list(date,date,text,integer,integer)') is not null and to_regprocedure('public.owner_me()') is not null and to_regclass('owner_private.grants') is not null")" = "t" ]; then echo "ok - rollback 0240 при наличии 0242 отказал, функции 0242 и контур 0240 на месте"
+else echo "not ok - rollback 0240 при наличии 0242 что-то удалил"; fail=1; fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0242-owner-income.sql >/dev/null 2>&1 || { echo "not ok - rollback 0242 перед rollback 0240 не отработал"; fail=1; }
 if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0240-owner-foundation.sql >/dev/null 2>&1 \
    && [ "$($PSQL -q -At -d "$rbdb" -c "select to_regnamespace('owner_private') is null and to_regprocedure('public.owner_me()') is null")" = "t" ]; then
   echo "ok - rollback 0240 на пустом реестре убрал схему и owner_me"
@@ -182,7 +187,7 @@ echo "== rollback 0242 (db/ops/rollback-0242-owner-income.sql)"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0240_owner_foundation.sql >/dev/null 2>&1
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0242_owner_income.sql >/dev/null 2>&1
 if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0242-owner-income.sql >/dev/null 2>&1 \
-   && [ "$($PSQL -q -At -d "$rbdb" -c "select to_regprocedure('public.owner_income_summary(date,date)') is null and to_regprocedure('public.owner_income_list(date,date,text,integer,integer)') is null and to_regprocedure('owner_private.income_guard(date,date)') is null and to_regprocedure('owner_private.income_rows(uuid[],date,date)') is null and to_regclass('owner_private.grants') is not null")" = "t" ]; then
+   && [ "$($PSQL -q -At -d "$rbdb" -c "select to_regprocedure('public.owner_income_summary(date,date)') is null and to_regprocedure('public.owner_income_list(date,date,text,integer,integer)') is null and to_regprocedure('owner_private.income_guard(date,date)') is null and to_regprocedure('owner_private.income_rows(uuid[],date,date)') is null and to_regclass('owner_private.grants') is not null and to_regprocedure('public.owner_me()') is not null")" = "t" ]; then
   echo "ok - rollback 0242 убрал функции поступлений, реестр 0240 на месте"
 else echo "not ok - rollback 0242 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rbdb"
