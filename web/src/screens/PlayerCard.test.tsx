@@ -6,6 +6,7 @@ import PlayerCard from './PlayerCard';
 
 const player = { id: 'p1', full_name: 'Иванов Пётр', first_name: null, last_name: null, primary_position: null, jersey_number: null, jersey_team: null, jersey_season_start: null, birth_date: '2017-03-10', group_id: 'g1', status: 'active' as const, external_id: 'KS-001', group_name: 'U9-A' };
 function seed() {
+  fake.db.players = [{ id: 'p1', created_at: '2026-09-01T00:00:00Z', ends_on: null, external_id: 'KS-0001' }]; // строка игрока обязательна: без неё карточка показывает ошибку (0248)
   fake.db.prices = [{ group_id: null, kind: 'subscription', amount: 165, valid_from: '2026-09-01', valid_to: null }];
   fake.db.payments = [];
   fake.db.subscriptions = [];
@@ -234,5 +235,16 @@ describe('карточка нового игрока: ошибка загруз�
     expect(await screen.findByText('Не удалось загрузить игрока')).toBeInTheDocument();
     expect(screen.queryByText(/Октябрь 2026/)).not.toBeInTheDocument();
     fake.errors = {};
+  });
+});
+
+describe('карточка: нет строки игрока', () => {
+  it('maybeSingle даёт data: null без ошибки: карточка показывает ошибку и не рисует старые месяцы по абонементам', async () => {
+    seed();
+    fake.db.players = [];
+    fake.db.subscriptions = [{ player_id: 'p1', month: '2026-10-01', group_id: 'g1', discount: false, written_off: false }];
+    render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+    expect(await screen.findByText('Не удалось загрузить игрока')).toBeInTheDocument();
+    expect(screen.queryByText(/Октябрь 2026/)).not.toBeInTheDocument();
   });
 });

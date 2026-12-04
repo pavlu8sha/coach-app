@@ -76,7 +76,7 @@ export default function PlayerCard({ player, onBack, onEdit, onStatus, managed }
       if (!cr.error) setEndsOn((cr.data as { ends_on?: string | null } | null)?.ends_on ?? null);
       const eq = await supabase.from('equipment_orders').select('number, ordered_on').eq('player_id', player.id);
       if (!eq.error) setShirt(((eq.data ?? []) as { number: string | null; ordered_on: string | null }[]).sort((a, b) => (b.ordered_on ?? '').localeCompare(a.ordered_on ?? '')).map(o => (o.number ?? '').trim()).find(Boolean) ?? null);
-      const bad = pr.error ?? pay.error ?? sb.error ?? cr.error; // ошибка даты добавления не должна молча снимать ограничение 0248
+      const bad = pr.error ?? pay.error ?? sb.error ?? cr.error ?? (cr.data ? null : { message: 'Игрок не найден' }); // нет даты добавления (ошибка или нет строки) — не снимаем ограничение 0248, показываем ошибку
       if (bad) return setError(errMsg(bad));
       setPrices(((pr.data ?? []) as Price[]).map(x => ({ ...x, amount: Number(x.amount) })));
       setPays(((pay.data ?? []) as Pay[]).map(x => ({ ...x, amount: Number(x.amount) })));

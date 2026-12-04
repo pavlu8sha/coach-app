@@ -60,6 +60,7 @@ describe('«К пошиву»', () => {
     render(<EquipmentSewing onBack={() => {}} />);
     expect(await screen.findByText('Размер нужно уточнить')).toBeInTheDocument();
     expect(screen.getByText('Сидоров Сидор')).toBeInTheDocument();
+    expect((screen.getByText('Сидоров Сидор').closest('.ks-line') as HTMLElement).style.marginBottom).toBe('14px'); // отступ между позициями, как в «По игрокам»
     expect(screen.getByText(/«майка - 164, шорты - S»/)).toBeInTheDocument();
     expect(screen.getByText('2 шт.', { selector: 'b' })).toBeInTheDocument();
     expect(screen.getByText(/заказов: 1 · ещё 1 поз\. с неясным размером/)).toBeInTheDocument();
