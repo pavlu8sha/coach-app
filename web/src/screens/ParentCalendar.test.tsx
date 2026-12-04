@@ -88,6 +88,9 @@ describe('календарь родителя', () => {
     expect(await screen.findByText('Товарищеский матч')).toBeInTheDocument();
     expect(await screen.findByText('Матч чемпионата')).toBeInTheDocument();
     expect(await screen.findByText('Матч кубка')).toBeInTheDocument();
+    const calls = fake.rpcCalls('match_tournaments');
+    expect(calls).toHaveLength(1);
+    expect([...calls[0].p_match_ids].sort()).toEqual(['c1', 'f1', 'k1']);
     expect(screen.queryByText('Футбольный матч')).toBeNull();
   });
 
@@ -96,6 +99,7 @@ describe('календарь родителя', () => {
     fake.rpc.parent_calendar = () => [];
     render(<ParentCalendar />);
     await screen.findByText('Календарь ребёнка');
+    expect(fake.rpcCalls('match_tournaments')).toHaveLength(0);
     await new Promise(r => setTimeout(r, 50)); // дать загрузиться первой отметке
     const prev = screen.getByRole('button', { name: 'Предыдущий месяц' });
     for (let i = 0; i < 24 && !(prev as HTMLButtonElement).disabled; i++) fireEvent.click(prev);

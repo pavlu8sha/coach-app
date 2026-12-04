@@ -130,7 +130,7 @@ export default function Matches() {
         rows.sort((a, b) => (a.played_on < b.played_on ? 1 : -1));
       }
       // турнир нужен только для фильтра: при ошибке просто не показываем фильтр
-      const tr = await supabase.rpc('match_tournaments');
+      const tr = rows.length ? await supabase.rpc('match_tournaments', { p_match_ids: rows.map(m => m.id) }) : { data: [] as Tour[], error: null };
       if (cancelled) return;
       const tm = new Map<string, string>();
       for (const t of (tr.data ?? []) as Tour[]) { const l = tourLabel(t); if (l) tm.set(t.match_id, l); }

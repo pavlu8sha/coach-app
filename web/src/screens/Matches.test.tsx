@@ -25,6 +25,9 @@ describe('«Матчи» родителя: итоги и турнир', () => {
     seed();
     render(<Matches />);
     const card = await screen.findByLabelText('Итоги команды');
+    const calls = fake.rpcCalls('match_tournaments');
+    expect(calls).toHaveLength(1);
+    expect(calls[0].p_match_ids).toEqual(['m3', 'm2', 'm1']);
     expect(within(card).getByText('Сыграно: 3')).toBeInTheDocument();
     const tiles = within(card).getByRole('group', { name: 'Результаты матчей' });
     expect(within(tiles).getByText('побед').parentElement).toHaveTextContent('2');

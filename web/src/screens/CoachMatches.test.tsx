@@ -42,6 +42,9 @@ describe('«Матчи» по категориям', () => {
     ];
     render(<CoachMatches groups={groups} />);
     expect(await screen.findByText('Championship 1')).toBeInTheDocument();
+    const calls = fake.rpcCalls('match_tournaments');
+    expect(calls).toHaveLength(1);
+    expect([...calls[0].p_match_ids].sort()).toEqual(['a', 'b', 'c', 'd']);
     expect(screen.getByText('Товарищеские и кубки')).toBeInTheDocument();
     expect(screen.getByText(/Newton cup/)).toBeInTheDocument();
   });
