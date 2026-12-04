@@ -156,7 +156,9 @@ select is(
         -- 0242 (#269 PR-B): сводка и список подтверждённых поступлений; только активный Owner (проверка по реестру внутри), только чтение
         'owner_income_summary', 'owner_income_list',
         -- 0238 (#652): заказ экипировки родителем; проверка «родитель этого ребёнка» (parent_access_ok) и выключатель внутри, без пользователя forbidden
-        'eq_parent_create_order', 'eq_parent_create_batch')),
+        'eq_parent_create_order', 'eq_parent_create_batch',
+        -- 0241: «К пошиву»; только администратор (is_admin() внутри), без пользователя отказ 42501
+        'eq_sewing_summary', 'eq_sewing_mark', 'eq_sewing_unmark')),
   '', 'список функций, доступных вошедшим пользователям, не расширился без решения');
 
 select is(

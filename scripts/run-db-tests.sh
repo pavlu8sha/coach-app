@@ -162,6 +162,22 @@ preflight_partial "без 0239" '0239_camp_service_role_privileges' 0239_camp_se
 preflight_partial "без 0240 и 0242" '0240_owner_foundation|0242_owner_income' 0240_owner_foundation 0242_owner_income
 # 0242 (подтверждённые поступления Owner, #269 PR-B): на базе без неё (0240 применена) строка 0242 даёт NOT_APPLIED и preflight не падает.
 preflight_partial "без 0242" '0242_owner_income' 0242_owner_income
+# 0241 (оповещения о заказах экипировки) самостоятельна: на базе без неё preflight не падает (to_regclass/to_regprocedure), строка 0241 даёт NOT_APPLIED.
+preflight_partial "без 0241" '0241_eq_order_alerts' 0241_eq_order_alerts
+# Откат 0241: убирает функции, триггеры, таблицу передач и колонки; повторное применение проходит без ошибок.
+echo "== rollback 0241 (db/ops/rollback-0241-equipment-alerts.sql)"
+rb41="${DB}_rb41"
+$PSQL -q -d postgres -c "drop database if exists $rb41" -c "create database $rb41"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb41" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rb41" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0241: миграция $f не применилась"; fail=1; }; done
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rb41" -f db/ops/rollback-0241-equipment-alerts.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -q -At -d "$rb41" -c "select to_regclass('public.equipment_sewing_batches') is null and to_regprocedure('public.eq_digest_run()') is null and to_regprocedure('public.eq_sewing_mark(uuid[],uuid)') is null and not exists (select 1 from information_schema.columns where table_schema = 'public' and column_name in ('digest_sent_at', 'sewing_batch_id')) and not exists (select 1 from pg_trigger where tgname in ('equipment_orders_notify_each', 'equipment_lines_sewing_reset'))")" = "t" ]; then
+  echo "ok - rollback 0241 убрал функции, триггеры, таблицу передач и колонки"
+else echo "not ok - rollback 0241 не отработал"; fail=1; fi
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rb41" -f db/migrations/0241_eq_order_alerts.sql >/dev/null 2>&1 && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb41" -f db/migrations/0241_eq_order_alerts.sql >/dev/null 2>&1; then
+  echo "ok - 0241 применяется после отката и повторно без ошибок"
+else echo "not ok - 0241 после отката или повторно не применилась"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb41"
 # 0244 (рассылка «не записанным на сбор», #602) пересоздаёт функции рассылок 0187/0190: на базе без неё функции есть со старыми телами, строка 0244 даёт NOT_APPLIED.
 preflight_partial "без 0244" '0244_camp_broadcast_unregistered' 0244_camp_broadcast_unregistered
 # 0244: права EXECUTE у service_role и anon на функции рассылок (ревью #955): выдача права портит состояние, REVOKE возвращает APPLIED.
@@ -303,6 +319,8 @@ echo "== db/tests/concurrency_eq_sizes_save.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_sizes_save.sh || fail=1
 echo "== db/tests/concurrency_eq_parent_order.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_parent_order.sh || fail=1
+echo "== db/tests/concurrency_eq_alerts.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_alerts.sh || fail=1
 echo "== db/tests/postcheck_acl.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/postcheck_acl.sh || fail=1
 echo "== db/tests/concurrency_eq_bundle_recalc.sh"

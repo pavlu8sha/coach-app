@@ -1,0 +1,182 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { coachError, fmtDate, today } from '../lib/coach';
+import { supabase } from '../lib/supabase';
+import { EmptyState } from '../ui/components';
+import { BackNav } from '../ui/nav';
+import { useConfirm } from '../ui/ConfirmSheet';
+import { Failure, Loading } from './Message';
+
+// Экран «К пошиву» (0241): сводка позиция/размер по новым заказам, «Скопировать» и отметка «Передано в пошив».
+// Данные считает сервер (eq_sewing_summary); отметка передаёт идентификаторы строк, которые админ видел на экране.
+interface SewingRow { kit: string; size: string | null; qty: number; orders: number }
+interface SewingLine { line_id: string; order_id: string; player: string | null; group: string | null; kit: string; size: string | null; qty: number; inscription: string | null; number: string | null; source: string }
+interface SewingBatch { id: string; created_at: string; by: string | null; qty: number; can_undo: boolean }
+interface Summary { rows: SewingRow[]; lines: SewingLine[]; total_qty: number; total_orders: number; batches: SewingBatch[] }
+
+const newReqKey = () => globalThis.crypto?.randomUUID?.() ?? 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.floor(Math.random() * 16); return (c === 'x' ? r : (r & 3) | 8).toString(16); });
+const sizeText = (s: string | null) => s ?? 'без размера';
+
+const sewingError = (m: string) =>
+  m.includes('already sent') ? 'Часть позиций уже передана: список обновлён, проверьте его и повторите.'
+  : m.includes('order cancelled') ? 'Один из заказов отменён: список обновлён, проверьте его и повторите.'
+  : m.includes('not eligible') ? 'Статус одного из заказов изменился: список обновлён, проверьте его и повторите.'
+  : m.includes('line not found') ? 'Состав заказов изменился: список обновлён, проверьте его и повторите.'
+  : m.includes('bad lines') ? 'Нечего передавать или список слишком большой (не больше 500 позиций за раз).'
+  : m.includes('not latest') ? 'Отменить можно только последнюю передачу.'
+  : m.includes('already undone') || m.includes('batch not found') ? 'Эта передача уже отменена или не найдена: список обновлён.'
+  : m.includes('request id reused') ? 'Эта передача уже была отправлена. Обновите список.'
+  : m.includes('Could not find the function') ? 'Экран «К пошиву» ещё не установлен в базе (миграция 0241).'
+  : coachError(m);
+
+// Текст для кнопки «Скопировать»: без имён детей.
+export function sewingCopyText(rows: SewingRow[], totalQty: number, date: string): string {
+  const kits: string[] = [];
+  rows.forEach(r => { if (!kits.includes(r.kit)) kits.push(r.kit); });
+  const body = kits.map(k => `${k} — ${rows.filter(r => r.kit === k).map(r => `${sizeText(r.size)}: ${r.qty}`).join(', ')}`);
+  return [`К пошиву, ${fmtDate(date)}`, ...body, `Итого: ${totalQty} шт.`].join('\n');
+}
+
+// Кнопка входа на экране списка экипировки; число штук берётся с сервера, при ошибке кнопка остаётся без числа.
+export function SewingEntry({ onOpen }: { onOpen: () => void }) {
+  const [qty, setQty] = useState<number | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void Promise.resolve(supabase.rpc('eq_sewing_summary')).then(r => {
+      const d = (r as { data: Summary | null; error: unknown }).data;
+      if (alive && d && typeof d.total_qty === 'number') setQty(d.total_qty);
+    }).catch(() => undefined);
+    return () => { alive = false; };
+  }, []);
+  return <button type="button" className="ks-btn secondary" onClick={onOpen}>{qty ? `К пошиву · ${qty}` : 'К пошиву'}</button>;
+}
+
+export default function EquipmentSewing({ onBack }: { onBack: () => void }) {
+  const [data, setData] = useState<Summary | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [manual, setManual] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
+  const reqKey = useRef<string | null>(null);
+  const { ask, dialog } = useConfirm();
+
+  const load = useCallback(async () => {
+    const r = await supabase.rpc('eq_sewing_summary');
+    if (r.error) return setError(sewingError(r.error.message));
+    setError(null);
+    setData(r.data as Summary);
+  }, []);
+  useEffect(() => { void load(); }, [load, reload]);
+
+  if (error && !data) return <Failure title="Не удалось загрузить список «К пошиву»" text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={<BackNav onBack={onBack} managed />} />;
+  if (!data) return <main className="page"><BackNav onBack={onBack} managed /><Loading /></main>;
+
+  const kits: string[] = [];
+  data.rows.forEach(r => { if (!kits.includes(r.kit)) kits.push(r.kit); });
+
+  const copy = async () => {
+    setMsg(null);
+    const text = sewingCopyText(data.rows, data.total_qty, today());
+    try {
+      await navigator.clipboard.writeText(text);
+      setManual(null);
+      setMsg({ ok: true, text: 'Список скопирован.' });
+    } catch {
+      setManual(text);
+      setMsg({ ok: false, text: 'Не удалось скопировать автоматически: выделите текст ниже и скопируйте его вручную.' });
+    }
+  };
+
+  const mark = async () => {
+    if (busy || data.lines.length === 0) return;
+    if (!(await ask({
+      title: 'Передать в пошив?',
+      lines: [['Штук', String(data.total_qty)], ['Заказов', String(data.total_orders)]],
+      note: 'Эти позиции пропадут из списка. Если ошиблись, передачу можно отменить в блоке «Передано раньше».',
+      confirmLabel: 'Передать',
+    }))) return;
+    setBusy(true);
+    setMsg(null);
+    reqKey.current ??= newReqKey();
+    const r = await supabase.rpc('eq_sewing_mark', { line_ids: data.lines.map(l => l.line_id), req: reqKey.current });
+    setBusy(false);
+    if (r.error) {
+      // ответ базы известен (отказ): ключ больше не нужен; при сбое сети ключ сохраняется, повтор не создаст вторую передачу
+      reqKey.current = null;
+      setMsg({ ok: false, text: sewingError(r.error.message) });
+      setReload(n => n + 1);
+      return;
+    }
+    reqKey.current = null;
+    setMsg({ ok: true, text: `Передано в пошив: ${(r.data as { qty: number }).qty} шт.` });
+    setReload(n => n + 1);
+  };
+
+  const unmark = async (b: SewingBatch) => {
+    if (busy) return;
+    if (!(await ask({
+      title: 'Отменить передачу?',
+      lines: [['Передано', fmtDate(b.created_at.slice(0, 10))], ['Штук', String(b.qty)], ['Кто', b.by]],
+      note: 'Позиции вернутся в список «К пошиву».',
+      confirmLabel: 'Отменить передачу',
+      danger: true,
+    }))) return;
+    setBusy(true);
+    setMsg(null);
+    const r = await supabase.rpc('eq_sewing_unmark', { batch: b.id });
+    setBusy(false);
+    if (r.error) setMsg({ ok: false, text: sewingError(r.error.message) });
+    else setMsg({ ok: true, text: 'Передача отменена, позиции вернулись в список.' });
+    setReload(n => n + 1);
+  };
+
+  return (
+    <main className="page">
+      <BackNav onBack={onBack} managed />
+      <h1>К пошиву</h1>
+      {msg && <p role={msg.ok ? 'status' : 'alert'} className={msg.ok ? 'muted' : 'error'}>{msg.text}</p>}
+      {error && <p role="alert" className="error">{error}</p>}
+      {data.rows.length === 0 ? (
+        <EmptyState icon="box" title="Нечего передавать в пошив" text="Новые заказы появятся здесь сами." />
+      ) : (
+        <>
+          <div className="ks-tile" style={{ marginBottom: 12 }}><b>{data.total_qty} шт.</b>ждут передачи в пошив · заказов: {data.total_orders}</div>
+          {kits.map(k => {
+            const rs = data.rows.filter(r => r.kit === k);
+            return (
+              <section className="ks-card" key={k} style={{ marginBottom: 12 }}>
+                <div className="ks-line"><b>{k}</b><span className="muted">{rs.reduce((n, r) => n + r.qty, 0)} шт.</span></div>
+                {rs.map(r => <div className="ks-line" key={`${k}|${r.size ?? ''}`}><span>{sizeText(r.size)}</span><b>{r.qty}</b></div>)}
+              </section>
+            );
+          })}
+          <details style={{ marginBottom: 12 }}>
+            <summary>По игрокам (с надписью и номером)</summary>
+            {data.lines.map(l => (
+              <div className="ks-line" key={l.line_id} style={{ flexWrap: 'wrap' }}>
+                <span>{[l.player ?? 'Игрок', l.group, `${l.kit} ${sizeText(l.size)}${l.qty > 1 ? ` × ${l.qty}` : ''}`, l.inscription ? `«${l.inscription}»` : null, l.number ? `№${l.number}` : null].filter(Boolean).join(' · ')}</span>
+              </div>
+            ))}
+          </details>
+          <div className="ks-pair" style={{ marginBottom: 12 }}>
+            <button type="button" className="ks-btn secondary" onClick={() => void copy()}>Скопировать</button>
+            <button type="button" className="ks-btn" disabled={busy} onClick={() => void mark()}>Передано в пошив</button>
+          </div>
+          {manual && <div role="region" aria-label="Текст для копирования"><pre className="ks-line" tabIndex={0} style={{ whiteSpace: 'pre-wrap', userSelect: 'all', marginBottom: 12 }}>{manual}</pre></div>}
+        </>
+      )}
+      {data.batches.length > 0 && (
+        <details>
+          <summary>Передано раньше</summary>
+          {data.batches.map(b => (
+            <div className="ks-line" key={b.id} style={{ flexWrap: 'wrap' }}>
+              <span>{fmtDate(b.created_at.slice(0, 10))} · {b.by ?? '—'} · {b.qty} шт.</span>
+              {b.can_undo && <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void unmark(b)}>Отменить</button>}
+            </div>
+          ))}
+        </details>
+      )}
+      {dialog}
+    </main>
+  );
+}

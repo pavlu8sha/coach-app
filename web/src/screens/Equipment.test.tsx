@@ -536,7 +536,7 @@ describe('Экипировка: выгрузка в CSV (docs/acceptance/eq-expo
     const bytes = await new Promise<Uint8Array>(res => { const fr = new FileReader(); fr.onload = () => res(new Uint8Array(fr.result as ArrayBuffer)); fr.readAsArrayBuffer(blob); });
     expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     expect(new TextDecoder().decode(bytes.slice(3, 40))).toMatch(/^дата заказа;/);
-    expect(fake.calls).toEqual([]); // ни RPC, ни записей
+    expect(fake.calls.filter(c => c.name !== 'eq_sewing_summary')).toEqual([]); // ни RPC, ни записей (кроме фонового числа на кнопке «К пошиву», 0241: только чтение)
   });
 
   it('условие 10: ошибка загрузки заказов видна рядом с кнопками', async () => {
