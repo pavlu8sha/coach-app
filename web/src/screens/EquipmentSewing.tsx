@@ -5,6 +5,7 @@ import { EmptyState, Pill } from '../ui/components';
 import { BackNav } from '../ui/nav';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { Failure, Loading } from './Message';
+import { ORDER_STATUSES, orderStatusLabel } from '../lib/equipment';
 
 // Экран «К пошиву» (0241): сводка позиция/размер по новым заказам, «Скопировать» и отметка «Передано в пошив».
 // Данные считает сервер (eq_sewing_summary); отметка передаёт идентификаторы строк, которые админ видел на экране.
@@ -19,7 +20,9 @@ const sizeText = (s: string | null) => s ?? 'без размера';
 export const isPlainSize = (s: string | null) => s === null || /^(\d{2,3}|XXS|XS|S|M|L|XL|XXL|XXXL)$/i.test(s.trim());
 
 const sewingError = (m: string) =>
-  m.includes('already sent') ? 'Часть позиций уже передана: список обновлён, проверьте его и повторите.'
+  m.includes('bad transition') ? 'Статус можно менять только на один шаг вперёд (назад — в карточке заказа).'
+  : m.includes('not all issued') ? 'Статус «Выдан» можно поставить, только когда выданы все вещи заказа.'
+  :   m.includes('already sent') ? 'Часть позиций уже передана: список обновлён, проверьте его и повторите.'
   : m.includes('order cancelled') ? 'Один из заказов отменён: список обновлён, проверьте его и повторите.'
   : m.includes('not eligible') ? 'Статус одного из заказов изменился: список обновлён, проверьте его и повторите.'
   : m.includes('line not found') ? 'Состав заказов изменился: список обновлён, проверьте его и повторите.'
@@ -61,6 +64,8 @@ export default function EquipmentSewing({ onBack }: { onBack: () => void }) {
   const [reload, setReload] = useState(0);
   const reqKey = useRef<string | null>(null);
   const { ask, dialog } = useConfirm();
+  const [statuses, setStatuses] = useState<Record<string, string>>({});
+  const [stBusy, setStBusy] = useState(false);
 
   const load = useCallback(async () => {
     const r = await supabase.rpc('eq_sewing_summary');
@@ -69,6 +74,17 @@ export default function EquipmentSewing({ onBack }: { onBack: () => void }) {
     setData(r.data as Summary);
   }, []);
   useEffect(() => { void load(); }, [load, reload]);
+  // Статусы заказов экрана (С1): одним запросом; при сбое кнопок статуса просто нет
+  const orderIds = data ? [...new Set(data.lines.map(l => l.order_id))].sort().join(',') : '';
+  useEffect(() => {
+    if (!orderIds) return;
+    let alive = true;
+    void Promise.resolve(supabase.from('equipment_orders').select('id, status').in('id', orderIds.split(','))).then(r => {
+      const rows = (r as { data: { id: string; status: string }[] | null }).data;
+      if (alive && rows) setStatuses(Object.fromEntries(rows.map(x => [x.id, x.status])));
+    }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [orderIds, reload]);
 
   if (error && !data) return <Failure title="Не удалось загрузить список «К пошиву»" text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={<BackNav onBack={onBack} managed />} />;
   if (!data) return <main className="page"><BackNav onBack={onBack} managed /><Loading /></main>;
@@ -120,6 +136,43 @@ export default function EquipmentSewing({ onBack }: { onBack: () => void }) {
     setReload(n => n + 1);
   };
 
+  const stepsOf = (cur: string) => ORDER_STATUSES.map(x => x.value as string).indexOf(cur);
+  // С2–С3: на один шаг или сразу в «Готов к выдаче» (цепочка вызовов eq_set_order_status; на ошибке останавливается)
+  const changeStatus = async (l: SewingLine, target: 'next' | 'ready') => {
+    const cur = statuses[l.order_id];
+    const i = stepsOf(cur);
+    const goal = target === 'ready' ? stepsOf('ready') : i + 1;
+    if (busy || stBusy || i < 0 || goal <= i) return;
+    if (!(await ask({
+      title: 'Изменить статус заказа?',
+      lines: [['Игрок', l.player ?? 'Игрок'], ['Было', orderStatusLabel(cur)], ['Станет', orderStatusLabel(ORDER_STATUSES[goal].value)]],
+      note: goal >= stepsOf('sewing') ? 'Статус меняется у всего заказа. Заказ уйдёт из списка «К пошиву». Назад статус возвращается в карточке заказа.' : 'Статус меняется у всего заказа.',
+      confirmLabel: 'Изменить',
+    }))) return;
+    setStBusy(true);
+    setMsg(null);
+    let failed: string | null = null;
+    for (let k = i + 1; k <= goal && !failed; k++) {
+      const r = await supabase.rpc('eq_set_order_status', { o: l.order_id, st: ORDER_STATUSES[k].value });
+      if (r.error) failed = sewingError(r.error.message);
+    }
+    setStBusy(false);
+    setMsg(failed ? { ok: false, text: `${l.player ?? 'Заказ'}: ${failed}` } : { ok: true, text: 'Статус заказа изменён.' });
+    setReload(n => n + 1);
+  };
+  const statusRow = (l: SewingLine) => {
+    const cur = statuses[l.order_id];
+    const i = stepsOf(cur);
+    if (i < 0 || i >= stepsOf('ready')) return cur ? <Pill>{orderStatusLabel(cur)}</Pill> : null;
+    return (
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+        <Pill>{orderStatusLabel(cur)}</Pill>
+        <button type="button" className="ks-btn secondary" disabled={stBusy || busy} onClick={() => void changeStatus(l, 'next')}>Дальше: {orderStatusLabel(ORDER_STATUSES[i + 1].value)}</button>
+        {i < stepsOf('sewing') && <button type="button" className="ks-btn secondary" disabled={stBusy || busy} onClick={() => void changeStatus(l, 'ready')}>Сразу в «Готов к выдаче»</button>}
+      </div>
+    );
+  };
+
   const unmark = async (b: SewingBatch) => {
     if (busy) return;
     if (!(await ask({
@@ -157,6 +210,7 @@ export default function EquipmentSewing({ onBack }: { onBack: () => void }) {
                 <div className="ks-line" key={l.line_id} style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2, marginBottom: 14 }}>
                   <span><b>{l.player ?? 'Игрок'}</b>{l.group ? ` · ${l.group}` : ''}</span>
                   <span className="muted">{l.kit}: «{l.size}»{l.qty > 1 ? ` × ${l.qty}` : ''}</span>
+                  {statusRow(l)}
                 </div>
               ))}
             </section>
@@ -181,6 +235,7 @@ export default function EquipmentSewing({ onBack }: { onBack: () => void }) {
                   <div className="ks-line" key={l.line_id} style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2, marginBottom: 14 }}>
                     <b>{l.player ?? 'Игрок'}</b>
                     <span className="muted">{[l.group, `${l.kit} ${sizeText(l.size)}${l.qty > 1 ? ` × ${l.qty}` : ''}`, l.inscription ? `«${l.inscription}»` : null, l.number ? `№${l.number}` : null].filter(Boolean).join(' · ')}</span>
+                    {statusRow(l)}
                   </div>
                 ))}
               </details>
