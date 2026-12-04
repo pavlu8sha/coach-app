@@ -199,9 +199,15 @@ preflight_0244_state() {  # $1 метка, $2 sql порчи, $3 sql возвр�
 for fn in "camp_broadcast_check(uuid,text,text)" "camp_broadcast_audience(uuid,text,text)" "camp_broadcast_preview(uuid,text,text)" "camp_broadcast_send(uuid,text,text,integer,text)"; do
   preflight_0244_state "service_role: $fn" "grant execute on function public.$fn to service_role" "revoke execute on function public.$fn from service_role"
 done
-preflight_0244_state "PUBLIC: camp_broadcast_audience" "grant execute on function public.camp_broadcast_audience(uuid,text,text) to public" "revoke execute on function public.camp_broadcast_audience(uuid,text,text) from public"
-preflight_0244_state "anon: camp_broadcast_send" "grant execute on function public.camp_broadcast_send(uuid,text,text,integer,text) to anon" "revoke execute on function public.camp_broadcast_send(uuid,text,text,integer,text) from anon"
-preflight_0244_state "authenticated: camp_broadcast_check" "grant execute on function public.camp_broadcast_check(uuid,text,text) to authenticated" "revoke execute on function public.camp_broadcast_check(uuid,text,text) from authenticated"
+for fn in "camp_broadcast_check(uuid,text,text)" "camp_broadcast_audience(uuid,text,text)" "camp_broadcast_preview(uuid,text,text)" "camp_broadcast_send(uuid,text,text,integer,text)"; do
+  preflight_0244_state "PUBLIC: $fn" "grant execute on function public.$fn to public" "revoke execute on function public.$fn from public"
+done
+for fn in "camp_broadcast_check(uuid,text,text)" "camp_broadcast_audience(uuid,text,text)" "camp_broadcast_preview(uuid,text,text)" "camp_broadcast_send(uuid,text,text,integer,text)"; do
+  preflight_0244_state "anon: $fn" "grant execute on function public.$fn to anon" "revoke execute on function public.$fn from anon"
+done
+for fn in "camp_broadcast_check(uuid,text,text)" "camp_broadcast_audience(uuid,text,text)"; do
+  preflight_0244_state "authenticated: $fn" "grant execute on function public.$fn to authenticated" "revoke execute on function public.$fn from authenticated"
+done
 # Откат 0240 (#269 PR-A): на пустом реестре убирает контур, при непустом отказывает и ничего не теряет (O14).
 echo "== rollback 0240 (db/ops/rollback-0240-owner-foundation.sql)"
 rbdb="${DB}_rb"
