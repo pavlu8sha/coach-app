@@ -81,6 +81,16 @@ describe('Родитель: единственный сбор открывает
     expect(screen.getByRole('heading', { name: 'Сборы' })).toBeInTheDocument();
     expect(screen.queryByText(/Свободно мест/)).toBeNull();
   });
+  it('пока сборы грузятся, заголовка списка «Сборы» нет: он не мелькает перед карточкой единственного сбора', async () => {
+    seed();
+    fake.db.camps = [fake.db.camps[0]];
+    fake.db.camp_participants = [];
+    render(<ParentCamps />);
+    expect(screen.getByRole('status', { name: 'Загрузка' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Сборы' })).toBeNull();
+    expect(await screen.findByText('Свободно мест: 5')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Сборы' })).toBeNull();
+  });
   it('несколько сборов: список по-прежнему показывается', async () => {
     seed();
     render(<ParentCamps />);
