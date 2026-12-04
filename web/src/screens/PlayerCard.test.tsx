@@ -223,3 +223,16 @@ describe('карточка нового игрока (добавлен в при
     expect(await screen.findByText(/Октябрь 2026/)).toBeInTheDocument();
   });
 });
+
+describe('карточка нового игрока: ошибка загрузки даты добавления', () => {
+  it('при ошибке запроса players карточка показывает ошибку и не рисует старые месяцы по строкам абонементов', async () => {
+    seed();
+    fake.db.players = [{ id: 'p1', created_at: '2026-11-15T10:00:00Z', ends_on: null, external_id: null }];
+    fake.db.subscriptions = [{ player_id: 'p1', month: '2026-10-01', group_id: 'g1', discount: false, written_off: false }];
+    fake.errors.players = 'players недоступны';
+    render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+    expect(await screen.findByText('Не удалось загрузить игрока')).toBeInTheDocument();
+    expect(screen.queryByText(/Октябрь 2026/)).not.toBeInTheDocument();
+    fake.errors = {};
+  });
+});

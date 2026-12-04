@@ -31,11 +31,13 @@ order by p.full_name, s.month;
 
 -- 3. Строки до даты добавления, которые остаются (есть платёж, скидка, списание или закрытие)
 select p.full_name, s.month, s.amount_due, s.discount, s.written_off, s.closed_kind,
-       (select coalesce(sum(pay.amount), 0) from payments pay where pay.player_id = s.player_id and pay.pay_month = s.month) as paid
+       (select coalesce(sum(pay.amount), 0) from payments pay where pay.player_id = s.player_id and pay.pay_month = s.month) as paid,
+       exists (select 1 from payments pay where pay.subscription_id = s.id) as linked_payment
 from subscriptions s join players p on p.id = s.player_id and p.external_id is null
 where s.month < date_trunc('month', (p.created_at at time zone 'Asia/Tbilisi')::date)::date
   and (coalesce(s.discount, false) or coalesce(s.written_off, false) or s.closed_kind is not null
-       or exists (select 1 from payments pay where pay.player_id = s.player_id and pay.pay_month = s.month))
+       or exists (select 1 from payments pay where pay.player_id = s.player_id and pay.pay_month = s.month)
+       or exists (select 1 from payments pay where pay.subscription_id = s.id))
 order by p.full_name, s.month;
 
 -- 4. Отметки посещаемости до даты добавления (информация; не удаляются)
