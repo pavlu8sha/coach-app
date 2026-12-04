@@ -152,7 +152,7 @@ export default function EquipmentSewing({ onBack }: { onBack: () => void }) {
           {unclear.length > 0 && (
             <section className="ks-card" style={{ marginBottom: 12 }}>
               <div className="ks-line"><b>Размер нужно уточнить</b><span className="muted">{unclear.length} поз.</span></div>
-              <p className="muted">Эти позиции не будут переданы, пока размер не исправлен в заказе.</p>
+              <p className="muted" style={{ marginBottom: 14 }}>Эти позиции не будут переданы, пока размер не исправлен в заказе.</p>
               {unclear.map(l => (
                 <div className="ks-line" key={l.line_id} style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2, marginBottom: 14 }}>
                   <span><b>{l.player ?? 'Игрок'}</b>{l.group ? ` · ${l.group}` : ''}</span>
