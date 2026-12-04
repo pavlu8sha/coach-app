@@ -22,18 +22,25 @@ select set_config('eq.op', 'cancel', true);
 update equipment_orders set status = 'cancelled', status_before_cancel = 'new', cancelled_at = now() where id = k(26);
 select set_config('eq.op', '', true);
 
+select count(*) as lines, coalesce(sum(l.quantity), 0) as qty, md5(coalesce(string_agg(o.club_id::text || ':' || o.id::text || ':' || l.id::text || ':' || l.quantity::text, ',' order by l.id), '')) as fp
+  from equipment_orders o join equipment_order_lines l on l.order_id = o.id
+ where o.status in ('new', 'accepted') and l.sewing_batch_id is null and o.ordered_on < (now() at time zone 'Asia/Tbilisi')::date \gset
 -- без чисел из шага 1 блок отказывает и ничего не меняет
 \set ON_ERROR_STOP off
 savepoint s0;
 \i db/ops/equipment_sewing_baseline.sql
 rollback to savepoint s0;
-\! sed 's/exp_lines int := null; exp_qty int := null;/exp_lines int := 99; exp_qty int := 99;/' db/ops/equipment_sewing_baseline.sql > /tmp/eq_baseline_wrong.sql
+select format($q$sed "s/%s/%s/" db/ops/equipment_sewing_baseline.sql > /tmp/eq_baseline_wrong.sql$q$, 'exp_lines int := null; exp_qty int := null; exp_fp text := null;', 'exp_lines int := 99; exp_qty int := 99; exp_fp text := ''x'';') \g | sh
 savepoint s1;
 \i /tmp/eq_baseline_wrong.sql
 rollback to savepoint s1;
+select format($q$sed "s/%s/%s/" db/ops/equipment_sewing_baseline.sql > /tmp/eq_baseline_fp.sql$q$, 'exp_lines int := null; exp_qty int := null; exp_fp text := null;', format('exp_lines int := %s; exp_qty int := %s; exp_fp text := ''другой набор'';', :lines, :qty)) \g | sh
+savepoint s2;
+\i /tmp/eq_baseline_fp.sql
+rollback to savepoint s2;
 \set ON_ERROR_STOP on
-select is((select count(*)::int from equipment_sewing_batches where club_id in (k(1), k(2))), 0, 'без чисел или с неверными числами ничего не отмечено');
-\! sed 's/exp_lines int := null; exp_qty int := null;/exp_lines int := 4; exp_qty int := 12;/' db/ops/equipment_sewing_baseline.sql > /tmp/eq_baseline_ok.sql
+select is((select count(*)::int from equipment_sewing_batches where club_id in (k(1), k(2))), 0, 'без чисел, с неверными числами и с тем же числом позиций, но другим набором ничего не отмечено');
+select format($q$sed "s/%s/%s/" db/ops/equipment_sewing_baseline.sql > /tmp/eq_baseline_ok.sql$q$, 'exp_lines int := null; exp_qty int := null; exp_fp text := null;', format('exp_lines int := %s; exp_qty int := %s; exp_fp text := ''%s'';', :lines, :qty, :'fp')) \g | sh
 
 \i /tmp/eq_baseline_ok.sql
 
@@ -48,7 +55,7 @@ select is((select created_by from equipment_sewing_batches where club_id = k(2))
 select is((select count(*)::int from equipment_order_events where event = 'sewing_mark' and order_id in (k(21), k(22), k(25))), 3, 'в журнале заказов по событию на заказ');
 select is((select status from equipment_orders where id = k(21)), 'new', 'статус заказа не изменился');
 
-\! sed 's/exp_lines int := null; exp_qty int := null;/exp_lines int := 0; exp_qty int := 0;/' db/ops/equipment_sewing_baseline.sql > /tmp/eq_baseline_again.sql
+select format($q$sed "s/%s/%s/" db/ops/equipment_sewing_baseline.sql > /tmp/eq_baseline_again.sql$q$, 'exp_lines int := null; exp_qty int := null; exp_fp text := null;', format('exp_lines int := 0; exp_qty int := 0; exp_fp text := ''%s'';', md5(''))) \g | sh
 \i /tmp/eq_baseline_again.sql
 select is((select count(*)::int from equipment_sewing_batches where club_id in (k(1), k(2))), 2, 'повторный запуск новых передач не создаёт');
 
