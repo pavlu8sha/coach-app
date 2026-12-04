@@ -157,7 +157,7 @@ select is(
         'owner_income_summary', 'owner_income_list',
         -- 0238 (#652): заказ экипировки родителем; проверка «родитель этого ребёнка» (parent_access_ok) и выключатель внутри, без пользователя forbidden
         'eq_parent_create_order', 'eq_parent_create_batch',
-        -- 0241 (#652): правка и отмена заказа родителем; доступ (parent_access_ok), выключатель, статус и оплата внутри, без пользователя forbidden
+        -- 0244 (#652): правка и отмена заказа родителем; доступ (parent_access_ok), выключатель, статус и оплата внутри, без пользователя forbidden
         'eq_parent_edit_order', 'eq_parent_cancel_order')),
   '', 'список функций, доступных вошедшим пользователям, не расширился без решения');
 
@@ -172,11 +172,11 @@ select is(
   (select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.proname in ('eq_kit_sizes', 'eq_sizes_save', 'eq_size_assert', 'eq_player_location', 'eq_parent_create_order', 'eq_parent_create_batch', 'eq_parent_make_order', 'eq_parent_batch_key', 'eq_parent_edit_order', 'eq_parent_cancel_order', 'eq_parent_lock_order', 'eq_parent_lines_snapshot', 'owner_income_summary', 'owner_income_list')
       and not (p.prosecdef and p.proconfig = array['search_path=""'])),
-  '', 'функции нового стандарта (0237, 0238, 0241, 0242) объявлены SECURITY DEFINER с search_path = пусто');
+  '', 'функции нового стандарта (0237, 0238, 0244, 0242) объявлены SECURITY DEFINER с search_path = пусто');
 select is(
   (select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.proname in ('eq_kit_sizes', 'eq_sizes_save', 'eq_size_assert', 'eq_player_location', 'eq_parent_create_order', 'eq_parent_create_batch', 'eq_parent_make_order', 'eq_parent_batch_key', 'eq_parent_edit_order', 'eq_parent_cancel_order', 'eq_parent_lock_order', 'eq_parent_lines_snapshot', 'owner_income_summary', 'owner_income_list')),
-  14, 'функции нового стандарта (0237, 0238, 0241, 0242) на месте');
+  14, 'функции нового стандарта (0237, 0238, 0244, 0242) на месте');
 
 select * from finish();
 rollback;

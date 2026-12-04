@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Конкурентность правки и отмены заказа родителем и откат 0241 (#652): одинаковые параллельные правки дают одно изменение и одно событие edit;
+# Конкурентность правки и отмены заказа родителем и откат 0244 (#652): одинаковые параллельные правки дают одно изменение и одно событие edit;
 # правка и принятие заказа администратором одновременно: выигрывает первый, после принятия правка отклоняется; параллельная отмена записывается один раз;
 # откат убирает функции, оставляет расширенное ограничение событий и не меняет заказы. Запуск из scripts/run-db-tests.sh после миграций.
 set -euo pipefail
@@ -88,22 +88,22 @@ for g in 2 3 4 5 6 7 8 9; do
 done
 [ "$badrace" = 0 ] && ok "правка и принятие: исходы согласованы (правок $edited, отклонено после принятия $locked), ошибок и взаимных блокировок нет" || bad "гонка правки и принятия дала неконсистентный результат"
 
-# 4. Откат 0241 не меняет заказы; расширенное ограничение событий остаётся; повторное применение
+# 4. Откат 0244 не меняет заказы; расширенное ограничение событий остаётся; повторное применение
 fp() { q -c "select md5(coalesce((select string_agg(concat_ws('|', id, total, paid, status, source), ',' order by id) from equipment_orders), '') || coalesce((select string_agg(concat_ws('|', order_id, kit, size, quantity, unit_price), ',' order by order_id, kit, size) from equipment_order_lines), '') || coalesce((select string_agg(concat_ws('|', id, order_id, event), ',' order by id) from equipment_order_events), ''))"; }
 before=$(fp)
 cat > "$T/rollback-shadow.sql" <<SQL
 set search_path = pg_temp, public;
 create function pg_temp.eq_parent_edit_order(uuid, jsonb, text, text) returns int language sql as 'select 1';
-\\i db/ops/rollback-0241-eq-parent-edit-cancel.sql
+\\i db/ops/rollback-0244-eq-parent-edit-cancel.sql
 select to_regprocedure('pg_temp.eq_parent_edit_order(uuid,jsonb,text,text)') is not null as shadow_kept;
 SQL
-shadow=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f "$T/rollback-shadow.sql" | tail -1) && ok "откат 0241 выполнен" || bad "откат 0241 не выполнился"
+shadow=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f "$T/rollback-shadow.sql" | tail -1) && ok "откат 0244 выполнен" || bad "откат 0244 не выполнился"
 [ "$shadow" = t ] && ok "откат удалил public.*, а не функцию-тень в pg_temp" || bad "откат тронул тень в pg_temp ($shadow)"
 gone=$(q -c "select (to_regprocedure('public.eq_parent_edit_order(uuid,jsonb,text,text)') is null and to_regprocedure('public.eq_parent_cancel_order(uuid,text)') is null and to_regprocedure('public.eq_parent_lock_order(uuid,boolean)') is null and to_regprocedure('public.eq_parent_lines_snapshot(uuid)') is null)::text")
-[ "$gone" = true ] && ok "после отката функций 0241 нет" || bad "после отката остались функции"
+[ "$gone" = true ] && ok "после отката функций 0244 нет" || bad "после отката остались функции"
 [ "$(q -c "select (to_regprocedure('public.eq_parent_create_order(uuid,jsonb,text,text,uuid)') is not null and to_regprocedure('public.eq_create_order(uuid,jsonb,text,text,boolean,text,numeric,uuid)') is not null)::text")" = true ] && ok "создание заказа (0238) и админская функция на месте" || bad "откат задел чужие функции"
 [ "$(q -c "select (pg_get_constraintdef(oid) like '%''edit''%')::text from pg_constraint where conrelid = 'public.equipment_order_events'::regclass and conname = 'equipment_order_events_event_check'")" = true ] && ok "ограничение событий с edit осталось" || bad "ограничение событий потеряло edit"
 [ "$(fp)" = "$before" ] && ok "откат не меняет заказы, строки и события" || bad "откат изменил заказы"
-$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0241_eq_parent_edit_cancel.sql >/dev/null && ok "повторное применение 0241 после отката" || bad "повторное применение не удалось"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0244_eq_parent_edit_cancel.sql >/dev/null && ok "повторное применение 0244 после отката" || bad "повторное применение не удалось"
 [ "$(fp)" = "$before" ] && ok "повторное применение не меняет заказы" || bad "повторное применение изменило заказы"
 exit $fail
