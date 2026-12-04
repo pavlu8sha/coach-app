@@ -95,7 +95,7 @@ describe('Экран «Поступления» владельца', () => {
     await screen.findByText('Игрок 1');
     expect(screen.getByText(/Сбор · бронь · 02\.12/)).toBeInTheDocument();
     expect(screen.getByText(/Экипировка/)).toBeInTheDocument();
-    expect(screen.getByText(/Отмена\/возврат/)).toBeInTheDocument();
+    expect(screen.getByText(/Отмена · Экипировка/)).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/recorded_by|comment|комментар/i);
   });
 

@@ -158,7 +158,7 @@ export default function OwnerIncome() {
           <h2 className="ks-list-head"><span>По источникам</span></h2>
           {SOURCE_ORDER.map(([key, label]) => (
             <ListRow key={key} title={label}
-              sub={[`Поступления ${gel(sum(key, 'receipts_sum'))} · отмены и возвраты ${gel(sum(key, 'reversals_sum'))}`]}
+              sub={[sum(key, 'reversals_sum') === 0 ? `Поступления ${gel(sum(key, 'receipts_sum'))}` : `Поступления ${gel(sum(key, 'receipts_sum'))} · возвраты ${gel(sum(key, 'reversals_sum'))}`]}
               end={<Pill tone={sum(key, 'total_sum') < 0 ? 'danger' : 'success'}>{gel(sum(key, 'total_sum'))}</Pill>} />
           ))}
 
@@ -179,8 +179,8 @@ export default function OwnerIncome() {
           {page.rows.length === 0 && <EmptyState icon="box" title="За период поступлений нет" />}
           {page.rows.map(r => (
             <ListRow key={`${r.source}:${r.source_id}`} title={r.player_name ?? 'Без имени'}
-              sub={[[rowKind(r), fmtDate(r.paid_on), r.method].filter(Boolean).join(' · ')]}
-              end={r.direction === 'reversal' ? <Pill tone="danger">Отмена/возврат {gel(r.amount)}</Pill> : <Pill tone="success">{gel(r.amount)}</Pill>} />
+              sub={[[r.direction === 'reversal' ? 'Отмена' : null, rowKind(r), fmtDate(r.paid_on), r.method].filter(Boolean).join(' · ')]}
+              end={<Pill tone={r.direction === 'reversal' ? 'danger' : 'success'}>{gel(r.amount)}</Pill>} />
           ))}
           {page.rows.length < page.total_count && (
             <button type="button" className="ks-btn" disabled={more} onClick={() => void loadMore()}>{more ? 'Загружаю…' : 'Показать ещё'}</button>
