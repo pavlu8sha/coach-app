@@ -6,6 +6,7 @@ import { EmptyState, ListRow, Pill, SearchInput, Segmented, SwitchRow } from '..
 import { BackNav } from '../ui/nav';
 import { useDirtyGuard, useNav, useNavState } from '../nav';
 import { Failure, Loading } from './Message';
+import EquipmentSewing, { SewingEntry } from './EquipmentSewing';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { settingNumberError, useClubSettings } from '../lib/clubSettings';
 import { CSV_BOM, csvFileName, equipmentCsv, notOrderedCsv, notOrderedFileName, notOrderedPlayers, type RosterPlayer } from '../lib/equipmentExport';
@@ -269,6 +270,7 @@ export default function Equipment() {
   if (error) return <Failure title="Не удалось загрузить заказы" text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   const screen = nav.top.screen;
   if (screen === 'new') return <NewOrder onBack={() => nav.back()} onDone={done} />;
+  if (screen === 'sewing') return <EquipmentSewing onBack={() => nav.back()} />;
   if (screen === 'catalog') return <Catalog onBack={() => nav.back()} />;
   if (screen === 'text') return <RequirementEditor onBack={() => nav.back()} />;
   const open = screen === 'order' ? orders?.find(o => o.id === nav.top.params.id) : undefined;
@@ -280,6 +282,8 @@ export default function Equipment() {
       <Segmented label="Раздел" value={tab} onChange={v => (v === 'catalog' || v === 'text' ? nav.push(v) : setTab(v))} items={[{ value: 'all', label: 'Все' }, { value: 'unpaid', label: 'Не оплачены' }, { value: 'noissue', label: 'Не выданы' }, { value: 'incomplete', label: 'Неполные' }, { value: 'catalog', label: 'Каталог' }, { value: 'text', label: 'Текст' }]} />
       <div style={{ height: 10 }} />
       <button type="button" className="ks-btn" onClick={() => nav.push('new')}>Новый заказ</button>
+      <div style={{ height: 10 }} />
+      <SewingEntry onOpen={() => nav.push('sewing')} />
       <div style={{ height: 10 }} />
       <SearchInput label="Найти игрока" placeholder="Фамилия или имя" value={q} onChange={setQ} suggestions={q.trim().length >= 2 ? shown.slice(0, 8).map(o => o.players?.full_name ?? "") .filter(Boolean) : []} />
       <div className="ks-pair">
