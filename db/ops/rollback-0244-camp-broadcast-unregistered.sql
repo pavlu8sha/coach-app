@@ -1,4 +1,4 @@
--- Откат 0243 (рассылка «не записанным на сбор»). Возвращает тела camp_broadcast_check, camp_broadcast_audience, camp_broadcast_preview (0187),
+-- Откат 0244 (рассылка «не записанным на сбор»). Возвращает тела camp_broadcast_check, camp_broadcast_audience, camp_broadcast_preview (0187),
 -- camp_broadcast_send (0190) и ограничение вида без unregistered.
 -- Отказывается, если рассылки вида unregistered уже были (журнал неизменяем; их строки нарушили бы прежнее ограничение).
 -- Запускает только владелец в SQL Editor.
@@ -6,7 +6,7 @@ begin;
 do $$
 begin
   if exists (select 1 from camp_broadcasts where kind = 'unregistered') then
-    raise exception 'rollback-0243: есть рассылки вида unregistered, откат невозможен без ручного решения';
+    raise exception 'rollback-0244: есть рассылки вида unregistered, откат невозможен без ручного решения';
   end if;
 end $$;
 

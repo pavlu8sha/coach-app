@@ -1,4 +1,4 @@
--- pgTAP: рассылка «не записанным на сбор» (0243, docs/CAMP_SELF_SIGNUP_ACCEPTANCE.md, условия 102-108).
+-- pgTAP: рассылка «не записанным на сбор» (0244, docs/CAMP_SELF_SIGNUP_ACCEPTANCE.md, условия 102-108).
 -- Фикстура как в rls_camp_broadcasts_test.sql.
 begin;
 create extension if not exists pgtap;

@@ -162,8 +162,30 @@ preflight_partial "без 0239" '0239_camp_service_role_privileges' 0239_camp_se
 preflight_partial "без 0240 и 0242" '0240_owner_foundation|0242_owner_income' 0240_owner_foundation 0242_owner_income
 # 0242 (подтверждённые поступления Owner, #269 PR-B): на базе без неё (0240 применена) строка 0242 даёт NOT_APPLIED и preflight не падает.
 preflight_partial "без 0242" '0242_owner_income' 0242_owner_income
-# 0243 (рассылка «не записанным на сбор», #602) пересоздаёт функции рассылок 0187/0190: на базе без неё функции есть со старыми телами, строка 0243 даёт NOT_APPLIED.
-preflight_partial "без 0243" '0243_camp_broadcast_unregistered' 0243_camp_broadcast_unregistered
+# 0244 (рассылка «не записанным на сбор», #602) пересоздаёт функции рассылок 0187/0190: на базе без неё функции есть со старыми телами, строка 0244 даёт NOT_APPLIED.
+preflight_partial "без 0244" '0244_camp_broadcast_unregistered' 0244_camp_broadcast_unregistered
+# 0244: права EXECUTE у service_role и anon на функции рассылок (ревью #955): выдача права портит состояние, REVOKE возвращает APPLIED.
+preflight_0244_state() {  # $1 метка, $2 sql порчи, $3 sql возврата
+  local label=$1 bad=$2 fix=$3 pdb="${DB}_pre" out st
+  $PSQL -q -d postgres -c "drop database if exists $pdb" -c "create database $pdb"
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$pdb" -f db/tests/setup_local.sql
+  for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$pdb" -f "$f" >/dev/null 2>&1 || { echo "not ok - preflight 0244 ($label): миграция $f не применилась"; fail=1; }; done
+  st=$($PSQL -q -At -d "$pdb" -f db/ops/preflight.sql 2>&1 | awk -F'|' '$1 == "0244_camp_broadcast_unregistered" {print $3}')
+  [ "$st" = "APPLIED" ] || { echo "not ok - preflight 0244 ($label): до порчи ожидался APPLIED, получено '$st'"; fail=1; }
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$pdb" -c "$bad" >/dev/null
+  st=$($PSQL -q -At -d "$pdb" -f db/ops/preflight.sql 2>&1 | awk -F'|' '$1 == "0244_camp_broadcast_unregistered" {print $3}')
+  if [ "$st" = "NOT_APPLIED" ]; then echo "ok - preflight 0244 ($label): право выдано, статус NOT_APPLIED"; else echo "not ok - preflight 0244 ($label): ожидался NOT_APPLIED, получено '$st'"; fail=1; fi
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$pdb" -c "$fix" >/dev/null
+  st=$($PSQL -q -At -d "$pdb" -f db/ops/preflight.sql 2>&1 | awk -F'|' '$1 == "0244_camp_broadcast_unregistered" {print $3}')
+  if [ "$st" = "APPLIED" ]; then echo "ok - preflight 0244 ($label): после REVOKE снова APPLIED"; else echo "not ok - preflight 0244 ($label): после REVOKE ожидался APPLIED, получено '$st'"; fail=1; fi
+  $PSQL -q -d postgres -c "drop database if exists $pdb"
+}
+for fn in "camp_broadcast_check(uuid,text,text)" "camp_broadcast_audience(uuid,text,text)" "camp_broadcast_preview(uuid,text,text)" "camp_broadcast_send(uuid,text,text,integer,text)"; do
+  preflight_0244_state "service_role: $fn" "grant execute on function public.$fn to service_role" "revoke execute on function public.$fn from service_role"
+done
+preflight_0244_state "PUBLIC: camp_broadcast_audience" "grant execute on function public.camp_broadcast_audience(uuid,text,text) to public" "revoke execute on function public.camp_broadcast_audience(uuid,text,text) from public"
+preflight_0244_state "anon: camp_broadcast_send" "grant execute on function public.camp_broadcast_send(uuid,text,text,integer,text) to anon" "revoke execute on function public.camp_broadcast_send(uuid,text,text,integer,text) from anon"
+preflight_0244_state "authenticated: camp_broadcast_check" "grant execute on function public.camp_broadcast_check(uuid,text,text) to authenticated" "revoke execute on function public.camp_broadcast_check(uuid,text,text) from authenticated"
 # Откат 0240 (#269 PR-A): на пустом реестре убирает контур, при непустом отказывает и ничего не теряет (O14).
 echo "== rollback 0240 (db/ops/rollback-0240-owner-foundation.sql)"
 rbdb="${DB}_rb"

@@ -1,9 +1,9 @@
--- 0243 (#602, просьба Павла 04.12): рассылка «не записанным на сбор». Условия приёмки: docs/CAMP_SELF_SIGNUP_ACCEPTANCE.md (102-108).
+-- 0244 (#602, просьба Павла 04.12): рассылка «не записанным на сбор». Условия приёмки: docs/CAMP_SELF_SIGNUP_ACCEPTANCE.md (102-108).
 -- Новый вид unregistered: родители активных игроков клуба (parent_access_ok), у которых ни один ребёнок не записан на этот сбор.
 -- info, participants и reminder не меняются. Тела функций взяты из последних определений master: camp_broadcast_check,
 -- camp_broadcast_audience, camp_broadcast_preview (0187), camp_broadcast_send (0190); правки только для нового вида.
 -- Требует 0187 и 0190 (иначе их применение позже вернёт прежние тела). Данные не меняет, ничего не отправляет.
--- Откат: db/ops/rollback-0243-camp-broadcast-unregistered.sql.
+-- Откат: db/ops/rollback-0244-camp-broadcast-unregistered.sql.
 begin;
 
 alter table camp_broadcasts drop constraint if exists camp_broadcasts_kind_check;
@@ -37,7 +37,7 @@ begin
                 join players p on p.id = g.player_id and p.club_id = c.club_id and p.status = 'active'
                where k = 'info' and parent_access_ok(g.user_id, g.player_id)
               union
-              -- unregistered: родители активных игроков клуба, у которых ни один ребёнок не записан на этот сбор (0243)
+              -- unregistered: родители активных игроков клуба, у которых ни один ребёнок не записан на этот сбор (0244)
               select g.user_id
                 from player_guardians g
                 join players p on p.id = g.player_id and p.club_id = c.club_id and p.status = 'active'
