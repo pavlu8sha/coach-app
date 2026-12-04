@@ -1,7 +1,7 @@
 -- pgTAP: разовая отметка старых заказов «К пошиву» (db/ops/equipment_sewing_baseline.sql, решение владельца 04.12).
 begin;
 create extension if not exists pgtap;
-select plan(12);
+select plan(14);
 
 create or replace function k(n int) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-00000077' || lpad(n::text, 4, '0'))::uuid $$;
 insert into clubs (id, name) values (k(1), 'Клуб'), (k(2), 'Второй клуб');
@@ -12,14 +12,32 @@ insert into equipment_orders (id, club_id, ordered_on, source, status) values
   (k(22), k(1), current_date - 1, 'admin', 'accepted'),
   (k(23), k(1), (now() at time zone 'Asia/Tbilisi')::date, 'parent', 'new'),
   (k(24), k(1), current_date - 5, 'parent', 'sewing'),
-  (k(25), k(2), current_date - 3, 'parent', 'new');
+  (k(25), k(2), current_date - 3, 'parent', 'new'),
+  (k(26), k(1), current_date - 4, 'parent', 'new');
 insert into equipment_order_lines (id, order_id, kit, size, quantity, unit_price) values
   (k(31), k(21), 'Игровая форма', 'M', 2, 10), (k(32), k(21), 'Гамаши', null, 1, 10),
   (k(33), k(22), 'Шорты', 'S', 3, 10), (k(34), k(23), 'Шорты', 'S', 4, 10),
-  (k(35), k(24), 'Шорты', 'L', 5, 10), (k(36), k(25), 'Шорты', 'M', 6, 10);
+  (k(35), k(24), 'Шорты', 'L', 5, 10), (k(36), k(25), 'Шорты', 'M', 6, 10), (k(37), k(26), 'Шорты', 'XL', 7, 10);
+select set_config('eq.op', 'cancel', true);
+update equipment_orders set status = 'cancelled', status_before_cancel = 'new', cancelled_at = now() where id = k(26);
+select set_config('eq.op', '', true);
 
+-- без чисел из шага 1 блок отказывает и ничего не меняет
+\set ON_ERROR_STOP off
+savepoint s0;
 \i db/ops/equipment_sewing_baseline.sql
+rollback to savepoint s0;
+\! sed 's/exp_lines int := null; exp_qty int := null;/exp_lines int := 99; exp_qty int := 99;/' db/ops/equipment_sewing_baseline.sql > /tmp/eq_baseline_wrong.sql
+savepoint s1;
+\i /tmp/eq_baseline_wrong.sql
+rollback to savepoint s1;
+\set ON_ERROR_STOP on
+select is((select count(*)::int from equipment_sewing_batches where club_id in (k(1), k(2))), 0, 'без чисел или с неверными числами ничего не отмечено');
+\! sed 's/exp_lines int := null; exp_qty int := null;/exp_lines int := 4; exp_qty int := 12;/' db/ops/equipment_sewing_baseline.sql > /tmp/eq_baseline_ok.sql
 
+\i /tmp/eq_baseline_ok.sql
+
+select ok((select sewing_batch_id is null from equipment_order_lines where id = k(37)), 'заказ, отменённый до отметки, в передачу не попал');
 select is((select count(*)::int from equipment_order_lines where id in (k(31), k(32), k(33)) and sewing_batch_id is not null), 3, 'старые заказы new/accepted отмечены');
 select is((select count(distinct sewing_batch_id)::int from equipment_order_lines where id in (k(31), k(32), k(33))), 1, 'одной общей передачей');
 select is((select qty from equipment_sewing_batches where id = (select sewing_batch_id from equipment_order_lines where id = k(31))), 6, 'в передаче 2+1+3 шт.');
@@ -30,7 +48,8 @@ select is((select created_by from equipment_sewing_batches where club_id = k(2))
 select is((select count(*)::int from equipment_order_events where event = 'sewing_mark' and order_id in (k(21), k(22), k(25))), 3, 'в журнале заказов по событию на заказ');
 select is((select status from equipment_orders where id = k(21)), 'new', 'статус заказа не изменился');
 
-\i db/ops/equipment_sewing_baseline.sql
+\! sed 's/exp_lines int := null; exp_qty int := null;/exp_lines int := 0; exp_qty int := 0;/' db/ops/equipment_sewing_baseline.sql > /tmp/eq_baseline_again.sql
+\i /tmp/eq_baseline_again.sql
 select is((select count(*)::int from equipment_sewing_batches where club_id in (k(1), k(2))), 2, 'повторный запуск новых передач не создаёт');
 
 select set_config('role', 'authenticated', true);
