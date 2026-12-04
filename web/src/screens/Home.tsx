@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNav, useNavStore, useSubEntry } from '../nav';
-import { peekCampSlug, takeCampSlug } from '../lib/startParam';
+import { useNav, useSubEntry } from '../nav';
 import { loadMyChildren } from '../lib/myChildren';
 import { loadMyLinkRequests, loadPendingConsents, type PendingConsent } from '../lib/linkRequests';
 import ConsentAccept from './ConsentAccept';
@@ -56,7 +55,6 @@ export default function Home({ isAdmin = false, onGuest }: { isAdmin?: boolean; 
   const policyOpen = useLinkPolicyOpen();
   const addMore = Boolean(useSubEntry('hm.link')); // «Добавить ещё одного ребёнка» — запись стека (#732)
   const statusOpen = Boolean(useSubEntry('hm.status')); // статусы запросов — запись стека
-  const store = useNavStore();
   const campsEntry = useSubEntry('hm.camps'); // сборы родителя (#470, условие 49)
   const campsOpen = Boolean(campsEntry);
   const profileEntry = useSubEntry('hm.profile'); // профиль выбранного ребёнка (#266, П1.1)
@@ -92,15 +90,6 @@ export default function Home({ isAdmin = false, onGuest }: { isAdmin?: boolean; 
     if (wasLink.current && !addMore) setReload(n => n + 1);
     wasLink.current = addMore;
   }, [addMore]);
-  useEffect(() => {
-    if (!hasKids || !peekCampSlug()) return;
-    // Ссылка на сбор ведёт на страницу Winter Camp в «О клубе» (Профиль → О клубе → Winter Camp); «Записаться» оттуда открывает сборы (условие 62)
-    if (!takeCampSlug()) return;
-    store.backToRoot('profile');
-    store.push('profile', { screen: 'p.view', params: { v: 'about' } });
-    store.push('profile', { screen: 'ab.open', params: { id: 'camp' } });
-    store.selectRoot('profile');
-  }, [hasKids, store]);
 
   useEffect(() => {
     let cancelled = false; // ответ устаревшей загрузки (повтор, уход с экрана) не применяется
