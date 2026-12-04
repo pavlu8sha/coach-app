@@ -223,18 +223,28 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0243-owner-income-b
    && [ "$($PSQL -q -At -d "$rbdb" -c "select to_regprocedure('public.owner_income_breakdown(date,date,date,date)') is null and to_regprocedure('owner_private.income_dims(uuid[],date,date)') is null and to_regprocedure('public.owner_income_summary(date,date)') is not null and to_regprocedure('public.owner_income_list(date,date,text,integer,integer)') is not null and to_regclass('owner_private.grants') is not null")" = "t" ]; then
   echo "ok - rollback 0243 убрал функции разрезов, 0242 и реестр 0240 на месте"
 else echo "not ok - rollback 0243 не отработал"; fail=1; fi
-# Откат 0247 (#951–#953, пачка 1): возвращает прежнюю конфигурацию search_path, функции работают; повторное применение проходит.
+# Откат 0247 (#951–#953, пачка 1): конфигурация search_path всех 26 функций до 0247 фиксируется, после отката совпадает точно; повторное применение даёт пустой путь у всех 26.
 echo "== rollback 0247 (db/ops/rollback-0247-definer-batch1.sql)"
 rb47="${DB}_rb47"
+q47="select string_agg(p.oid::regprocedure::text || '=' || coalesce(array_to_string(p.proconfig, ','), '-'), E'\\n' order by p.oid::regprocedure::text) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('camp_has_my_child', 'camp_location', 'camp_owns_participant', 'camp_public', 'camp_visible_to_parent', 'can_see_team', 'club_event_current_club', 'extra_place', 'group_location', 'group_rating', 'is_admin', 'is_any_coach', 'is_any_guardian', 'is_coach_of_club', 'is_coach_of_group', 'is_coach_of_player', 'is_coach_of_subscription', 'is_guardian_in_group', 'is_guardian_of', 'is_location_admin', 'is_match_staff', 'is_self_player', 'player_location', 'points_start', 'rsvp_is_invited_guardian', 'rsvp_match_visible')"
+n47="select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('camp_has_my_child', 'camp_location', 'camp_owns_participant', 'camp_public', 'camp_visible_to_parent', 'can_see_team', 'club_event_current_club', 'extra_place', 'group_location', 'group_rating', 'is_admin', 'is_any_coach', 'is_any_guardian', 'is_coach_of_club', 'is_coach_of_group', 'is_coach_of_player', 'is_coach_of_subscription', 'is_guardian_in_group', 'is_guardian_of', 'is_location_admin', 'is_match_staff', 'is_self_player', 'player_location', 'points_start', 'rsvp_is_invited_guardian', 'rsvp_match_visible') and p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=\"\"']"
 $PSQL -q -d postgres -c "drop database if exists $rb47" -c "create database $rb47"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rb47" -f db/tests/setup_local.sql
-for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rb47" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0247: миграция $f не применилась"; fail=1; }; done
+for f in db/migrations/*.sql; do
+  case "$f" in *0247_definer_batch1.sql) continue;; esac
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$rb47" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0247: миграция $f не применилась"; fail=1; }
+done
+before47=$($PSQL -q -At -d "$rb47" -c "$q47")
+if [ "$($PSQL -q -At -d "$rb47" -c "$n47")" = "0" ] && [ "$(printf '%s\n' "$before47" | wc -l)" = "26" ]; then echo "ok - до 0247 ни одна из 26 функций не на пустом search_path (снимок 26 конфигураций)"; else echo "not ok - до 0247 состояние 26 функций неожиданное"; fail=1; fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb47" -f db/migrations/0247_definer_batch1.sql >/dev/null 2>&1 || { echo "not ok - 0247 не применилась"; fail=1; }
+if [ "$($PSQL -q -At -d "$rb47" -c "$n47")" = "26" ]; then echo "ok - после 0247 у всех 26 функций search_path пустой"; else echo "not ok - после 0247 не у всех 26 пустой search_path"; fail=1; fi
 if $PSQL -q -v ON_ERROR_STOP=1 -d "$rb47" -f db/ops/rollback-0247-definer-batch1.sql >/dev/null 2>&1 \
-   && [ "$($PSQL -q -At -d "$rb47" -c "select count(*) = 0 and (select proconfig = array['search_path=public, pg_temp'] from pg_proc where oid = 'public.is_admin()'::regprocedure) and (select proconfig = array['search_path=public'] from pg_proc where oid = 'public.is_guardian_of(uuid)'::regprocedure) from pg_proc where oid in ('public.is_admin()'::regprocedure, 'public.is_guardian_of(uuid)'::regprocedure) and proconfig = array['search_path=\"\"']")" = "t" ]; then
-  echo "ok - rollback 0247 вернул прежний search_path (is_admin: public, pg_temp; is_guardian_of: public)"
-else echo "not ok - rollback 0247 не отработал"; fail=1; fi
-if $PSQL -q -v ON_ERROR_STOP=1 -d "$rb47" -f db/migrations/0247_definer_batch1.sql >/dev/null 2>&1 && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb47" -f db/migrations/0247_definer_batch1.sql >/dev/null 2>&1; then
-  echo "ok - 0247 применяется после отката и повторно без ошибок"
+   && [ "$($PSQL -q -At -d "$rb47" -c "$q47")" = "$before47" ]; then
+  echo "ok - rollback 0247 вернул точную прежнюю конфигурацию всех 26 функций"
+else echo "not ok - rollback 0247 не вернул прежнюю конфигурацию 26 функций"; fail=1; fi
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rb47" -f db/migrations/0247_definer_batch1.sql >/dev/null 2>&1 && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb47" -f db/migrations/0247_definer_batch1.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -q -At -d "$rb47" -c "$n47")" = "26" ]; then
+  echo "ok - 0247 применяется после отката и повторно; у всех 26 снова пустой search_path"
 else echo "not ok - 0247 после отката или повторно не применилась"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb47"
 $PSQL -q -d postgres -c "drop database if exists $rbdb"
