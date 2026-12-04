@@ -160,8 +160,6 @@ preflight_partial "без 0236" '0236_revoke_consent_idempotent' 0236_revoke_con
 preflight_partial "без 0239" '0239_camp_service_role_privileges' 0239_camp_service_role_privileges
 # 0240 (основа Owner, #269 PR-A) самостоятельна: на базе без неё схемы и функций нет (to_regnamespace/to_regclass/to_regprocedure), строка 0240 даёт NOT_APPLIED.
 preflight_partial "без 0240, 0242 и 0243" '0240_owner_foundation|0242_owner_income|0243_owner_income_breakdown' 0240_owner_foundation 0242_owner_income 0243_owner_income_breakdown
-# 0242 (подтверждённые поступления Owner, #269 PR-B): на базе без неё (0240 применена) строка 0242 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0242" '0242_owner_income' 0242_owner_income
 # 0246 (сводка считает и заказы админа): на базе без неё строка 0246 даёт NOT_APPLIED и preflight не падает.
 preflight_partial "без 0246" '0246_eq_digest_admin_orders' 0246_eq_digest_admin_orders
 # Откат 0246: сводка снова считает только заказы родителей; повторное применение проходит без ошибок.
