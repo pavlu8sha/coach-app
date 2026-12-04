@@ -9,6 +9,8 @@ begin
     raise exception 'rollback 0240 refused: owner_private.grants is not empty' using errcode = '55000';
   end if;
 end $$;
+drop function if exists public.owner_income_summary(date, date);
+drop function if exists public.owner_income_list(date, date, text, int, int);
 drop function if exists public.owner_me();
 drop schema if exists owner_private cascade;
 commit;
