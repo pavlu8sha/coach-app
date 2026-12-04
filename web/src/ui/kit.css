@@ -614,10 +614,8 @@ main.page.ks-still { animation: none; }
 .ks-camp-fact.muted { background: var(--ks-neutral-fill); color: var(--ks-text-muted); font-weight: 400; }
 .ks-camp-tariffs { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .ks-camp-tariff { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px; border-radius: 14px; border: 1px solid var(--ks-border); }
-.ks-camp-tariff.feat { border-color: var(--ks-primary); background: var(--ks-primary-subtle); }
 .ks-camp-tariff .nm { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-weight: 700; min-width: 0; }
 .ks-camp-tariff .pr { flex: none; font-size: 1.35rem; font-weight: 800; color: var(--ks-primary); white-space: nowrap; }
-.ks-camp-badge { padding: 2px 8px; border-radius: var(--ks-radius-pill); background: var(--ks-primary); color: var(--ks-on-primary); font-size: 0.72rem; font-weight: 700; }
 .ks-camp-pick { display: grid; gap: 8px; }
 .ks-camp-opt { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: var(--ks-tap); padding: 10px 14px; border-radius: 14px; border: 1px solid var(--ks-border-strong); background: var(--ks-surface); color: var(--ks-text); font: 600 15px var(--ks-font); text-align: left; cursor: pointer; }
 .ks-camp-opt b { flex: none; white-space: nowrap; color: var(--ks-primary); }

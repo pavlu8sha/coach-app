@@ -92,14 +92,14 @@ describe('«О клубе» для гостя', () => {
     for (const img of Array.from(document.querySelectorAll('img'))) expect(img.getAttribute('src') ?? '').not.toMatch(/camp-(resort|garden|sunset|play|room[123]|class|fields|shirt)\b/);
   });
 
-  it('родитель: из карточки Winter Camp кнопка «Записаться» открывает сборы родителя', async () => {
+  it('родитель: кнопка «Записаться» в карточке Winter Camp сразу открывает единственный сбор без списка', async () => {
     fake.db.player_guardians = [{ player_id: 'p1', user_id: 'u', consent_revoked_at: null, players: { id: 'p1', full_name: 'Алексей Петров', club_id: 'club1', status: 'active', groups: { name: 'U10-A' } } }];
     fake.db.camps = [{ id: 'c1', club_id: 'club1', name: 'Зимний лагерь', location: null, starts_on: '2027-01-02', ends_on: '2027-01-09', booking_fee: 0, booking_deadline: null, full_payment_deadline: null, active: true }];
     render(<About role="parent" cabinet onChangeRole={() => undefined} />);
     open(/Winter Camp 2027/);
     fireEvent.click(screen.getByRole('button', { name: 'Записаться' }));
-    expect(await screen.findByText('Зимний лагерь')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Сборы' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Зимний лагерь' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Сборы' })).toBeNull();
   });
 
   it('гость: в карточке Winter Camp кнопки «Записаться» нет, запись через чат администратора', () => {

@@ -61,6 +61,26 @@ describe('Родитель: список сборов (условие 50)', () =
   });
 });
 
+describe('Родитель: единственный сбор открывается сразу (условия 109-110)', () => {
+  it('один сбор: без промежуточного списка сразу карточка, «Назад» уходит из раздела', async () => {
+    seed();
+    fake.db.camps = [fake.db.camps[0]];
+    fake.db.camp_participants = [];
+    const onBack = vi.fn();
+    render(<ParentCamps onBack={onBack} />);
+    expect(await screen.findByText('Свободно мест: 5')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Сборы' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Назад/ }));
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+  it('несколько сборов: список по-прежнему показывается', async () => {
+    seed();
+    render(<ParentCamps />);
+    expect(await screen.findByText('Летний лагерь 2026')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Сборы' })).toBeInTheDocument();
+  });
+});
+
 describe('Родитель: карточка сбора (условие 51)', () => {
   it('тарифы, места, сроки, последние условия отмены', async () => {
     seed();
@@ -434,7 +454,8 @@ describe('Родитель: страница записи, оформление 
     expect(within(inc).getByText('2–3 тренировки в день')).toBeInTheDocument();
     expect(within(inc).getByText('Трансфер туда и обратно включён.')).toBeInTheDocument();
     const t = await section('Тарифы');
-    expect(within(t).getAllByText('Для семьи')).toHaveLength(1);
+    expect(within(t).queryByText('Для семьи')).toBeNull();
+    expect(t.querySelector('.feat')).toBeNull();
     const inst = await section('Рассрочка');
     expect(within(inst).getByText('500 GEL · до 10 декабря')).toBeInTheDocument();
     expect(within(inst).getByRole('link', { name: /@coach_siordia/ })).toHaveAttribute('href', 'https://t.me/coach_siordia');
