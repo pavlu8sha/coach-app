@@ -158,7 +158,9 @@ select is(
         -- 0245 (#269 PR-D): разрезы поступлений (филиалы, группы, способ оплаты, недели, сравнение); только активный Owner, только чтение
         'owner_income_breakdown',
         -- 0238 (#652): заказ экипировки родителем; проверка «родитель этого ребёнка» (parent_access_ok) и выключатель внутри, без пользователя forbidden
-        'eq_parent_create_order', 'eq_parent_create_batch')),
+        'eq_parent_create_order', 'eq_parent_create_batch',
+        -- 0241: «К пошиву»; только администратор (is_admin() внутри), без пользователя отказ 42501
+        'eq_sewing_summary', 'eq_sewing_mark', 'eq_sewing_unmark')),
   '', 'список функций, доступных вошедшим пользователям, не расширился без решения');
 
 select is(
