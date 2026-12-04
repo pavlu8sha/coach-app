@@ -38,7 +38,7 @@ export default function More({ groups, bar, onMenuChanged, onPreview }: { groups
         <div key={g}>
           <p className="ks-label">{g}</p>
           {items.filter(s => s.group === g).map(s => (
-            <ListRow key={s.id} title={s.title} sub={[s.sub]} onClick={() => nav.push('section', { id: s.id })} />
+            <ListRow key={s.id} icon={s.icon} title={s.title} sub={[s.sub]} onClick={() => nav.push('section', { id: s.id })} />
           ))}
         </div>
       ))}

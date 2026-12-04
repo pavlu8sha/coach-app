@@ -232,7 +232,7 @@ function View({ session, onBack }: { session: Session; onBack: () => void }) {
       {cancelled && <p className="error">Тренировка отменена{session.cancel_reason ? `: ${session.cancel_reason}` : ''}. Записи перенесены в историю отмен, оплаты не менялись.</p>}
       {msg && <p className={msg.ok ? 'muted' : 'error'}>{msg.text}</p>}
 
-      <h3>Записанные</h3>
+      <h3 className="ks-section-title">Записанные</h3>
       <label className="field">Способ оплаты<select value={method} onChange={e => setMethod(e.target.value)}><option value="">Выберите способ</option>{METHODS.map(m => <option key={m}>{m}</option>)}</select></label>
       {sorted.length === 0 ? <p className="muted">Пока никого.</p> : sorted.map(b => (
         <div className="ks-card" key={b.player_id}>
@@ -260,25 +260,25 @@ function View({ session, onBack }: { session: Session; onBack: () => void }) {
 
       <WaitlistList sessionId={session.id} />
 
-      <h3>Записать игрока</h3>
+      <h3 className="ks-section-title">Записать игрока</h3>
       <SearchInput label="Найти игрока" placeholder="Фамилия или имя (от 2 букв)" value={q} onChange={setQ} suggestions={found.map(f => f.full_name)} />
       {found.map(p => (
         <ListRow key={p.id} avatar={p.full_name} title={p.full_name} end={<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} disabled={busy === 'a' + p.id} onClick={() => void clashConfirmed(ask, 'extra', session.id, p.id, p.full_name).then(go => go ? run('a' + p.id, () => supabase.rpc('extra_add_player', { s: session.id, p: p.id }), 'Записан.').then(ok => { if (ok) setQ(''); }) : undefined)}>Записать</button>} />
       ))}
 
-      <h3>Тренировка</h3>
+      <h3 className="ks-section-title">Тренировка</h3>
       <label className="field">Дата<input type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
       <label className="field">Сумма, ₾<input inputMode="decimal" value={amount} disabled={anyPaid} onChange={e => setAmount(e.target.value)} /></label>
       <label className="field">Место<input value={place} maxLength={80} onChange={e => setPlace(e.target.value)} /></label>
       <button type="button" className="ks-btn" disabled={busy === 'edit' || !date || Number.isNaN(Number(amount.replace(',', '.')))} onClick={() => void run('edit', () => supabase.rpc('extra_edit_session', { s: session.id, d: date, amt: Number(amount.replace(',', '.')), plc: place }), 'Сохранено.')}>Сохранить</button>
-      <h3>Время</h3>
+      <h3 className="ks-section-title">Время</h3>
       <label className="field">Начало<input type="time" value={tStart} onChange={e => setTStart(e.target.value)} /></label>
       <label className="field">Окончание<input type="time" value={tEnd} onChange={e => setTEnd(e.target.value)} /></label>
       <button type="button" className="ks-btn secondary" disabled={busy === 'time'} onClick={() => void run('time', () => supabase.rpc('extra_set_time', { s: session.id, t_start: tStart || null, t_end: tEnd || null }), 'Время сохранено.')}>Сохранить время</button>
-      <h3>Вместимость</h3>
+      <h3 className="ks-section-title">Вместимость</h3>
       <label className="field">Мест (пусто — как в настройках клуба)<input inputMode="numeric" value={cap} onChange={e => setCap(e.target.value)} /></label>
       <button type="button" className="ks-btn secondary" disabled={busy === 'cap'} onClick={() => void saveCapacity()}>Сохранить вместимость</button>
-      <h3>Отмена</h3>
+      <h3 className="ks-section-title">Отмена</h3>
       <label className="field">Причина (необязательно)<input value={reason} maxLength={200} onChange={e => setReason(e.target.value)} /></label>
       <button type="button" className="ks-btn secondary" disabled={busy === 'cancel'} onClick={() => void cancelSession()}>Отменить тренировку</button>
       <div style={{ height: 8 }} />
