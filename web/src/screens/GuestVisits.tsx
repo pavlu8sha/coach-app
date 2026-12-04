@@ -140,7 +140,7 @@ export default function GuestVisits({ gid, date, admin = false }: { gid: string;
         </div>
         );
       })}
-      <SearchInput label="Добавить гостя" placeholder="Добавить гостя: имя игрока другой группы" value={q} onChange={setQ} />
+      <SearchInput label="Добавить гостя" placeholder="Имя игрока другой группы" value={q} onChange={setQ} />
       {found.filter(p => !have.has(p.id)).map(p => (
         <div className="ks-mark" key={p.id}>
           <b>{p.full_name}</b>

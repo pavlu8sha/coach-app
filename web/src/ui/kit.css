@@ -389,6 +389,8 @@ a.ks-cover { text-decoration: none; display: block; }
 /* «Доп. посещения»: имя гостя на всю ширину строки, остальное под ним (иначе имя сжималось до ширины одной буквы) */
 .ks-mark.ks-mark-guest { flex-wrap: wrap; }
 .ks-mark.ks-mark-guest b { flex: 1 1 100%; }
+.ks-mark.ks-mark-guest > span { flex: 1 1 100%; min-width: 0; }
+.ks-mark.ks-mark-guest .ks-actions { flex-wrap: wrap; margin-bottom: 0; }
 .ks-mark .mk { flex: none; min-height: 44px; padding: 0 12px; border: 1px solid var(--ks-border); border-radius: 12px; background: var(--ks-bg, transparent); color: var(--ks-text-muted); font: 700 14px var(--ks-font); cursor: pointer; }
 .ks-mark .mk.on { border-width: 2px; }
 .ks-mark .mk.on.present { background: var(--ks-success-subtle); border-color: var(--ks-success); color: var(--ks-success); }
