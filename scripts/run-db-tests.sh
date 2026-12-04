@@ -159,11 +159,11 @@ preflight_partial "без 0236" '0236_revoke_consent_idempotent' 0236_revoke_con
 # 0239 (права service_role на сборы, #602) самостоятельна: на базе без неё preflight не падает (to_regclass, has_table_privilege), строка 0239 даёт NOT_APPLIED.
 preflight_partial "без 0239" '0239_camp_service_role_privileges' 0239_camp_service_role_privileges
 # 0240 (основа Owner, #269 PR-A) самостоятельна: на базе без неё схемы и функций нет (to_regnamespace/to_regclass/to_regprocedure), строка 0240 даёт NOT_APPLIED.
-preflight_partial "без 0240, 0242 и 0245" '0240_owner_foundation|0242_owner_income|0245_owner_income_breakdown' 0240_owner_foundation 0242_owner_income 0245_owner_income_breakdown
+preflight_partial "без 0240, 0242 и 0243" '0240_owner_foundation|0242_owner_income|0243_owner_income_breakdown' 0240_owner_foundation 0242_owner_income 0243_owner_income_breakdown
 # 0242 (подтверждённые поступления Owner, #269 PR-B): на базе без неё (0240 применена) строка 0242 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0242 и 0245" '0242_owner_income|0245_owner_income_breakdown' 0242_owner_income 0245_owner_income_breakdown
-# 0245 (разрезы поступлений Owner, #269 PR-D): на базе без неё (0240 и 0242 применены) строка 0245 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0245" '0245_owner_income_breakdown' 0245_owner_income_breakdown
+preflight_partial "без 0242 и 0243" '0242_owner_income|0243_owner_income_breakdown' 0242_owner_income 0243_owner_income_breakdown
+# 0243 (разрезы поступлений Owner, #269 PR-D): на базе без неё (0240 и 0242 применены) строка 0243 даёт NOT_APPLIED и preflight не падает.
+preflight_partial "без 0243" '0243_owner_income_breakdown' 0243_owner_income_breakdown
 # 0241 (оповещения о заказах экипировки) самостоятельна: на базе без неё preflight не падает (to_regclass/to_regprocedure), строка 0241 даёт NOT_APPLIED.
 preflight_partial "без 0241" '0241_eq_order_alerts' 0241_eq_order_alerts
 # Откат 0241: убирает функции, триггеры, таблицу передач и колонки; повторное применение проходит без ошибок.
@@ -190,11 +190,11 @@ for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f "$f" 
 if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0240-owner-foundation.sql >/dev/null 2>&1; then echo "not ok - rollback 0240 не отказал при наличии объектов 0242"; fail=1
 elif [ "$($PSQL -q -At -d "$rbdb" -c "select to_regprocedure('public.owner_income_summary(date,date)') is not null and to_regprocedure('public.owner_income_list(date,date,text,integer,integer)') is not null and to_regprocedure('public.owner_me()') is not null and to_regclass('owner_private.grants') is not null")" = "t" ]; then echo "ok - rollback 0240 при наличии 0242 отказал, функции 0242 и контур 0240 на месте"
 else echo "not ok - rollback 0240 при наличии 0242 что-то удалил"; fail=1; fi
-# Порядок отката (PR-D): пока есть объекты 0245, rollback 0242 и rollback 0240 отказывают; сначала rollback 0245.
-if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0242-owner-income.sql >/dev/null 2>&1; then echo "not ok - rollback 0242 не отказал при наличии объектов 0245"; fail=1
-elif [ "$($PSQL -q -At -d "$rbdb" -c "select to_regprocedure('public.owner_income_breakdown(date,date,date,date)') is not null and to_regprocedure('public.owner_income_summary(date,date)') is not null")" = "t" ]; then echo "ok - rollback 0242 при наличии 0245 отказал, функции 0242 и 0245 на месте"
-else echo "not ok - rollback 0242 при наличии 0245 что-то удалил"; fail=1; fi
-$PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0245-owner-income-breakdown.sql >/dev/null 2>&1 || { echo "not ok - rollback 0245 не отработал"; fail=1; }
+# Порядок отката (PR-D): пока есть объекты 0243, rollback 0242 и rollback 0240 отказывают; сначала rollback 0243.
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0242-owner-income.sql >/dev/null 2>&1; then echo "not ok - rollback 0242 не отказал при наличии объектов 0243"; fail=1
+elif [ "$($PSQL -q -At -d "$rbdb" -c "select to_regprocedure('public.owner_income_breakdown(date,date,date,date)') is not null and to_regprocedure('public.owner_income_summary(date,date)') is not null")" = "t" ]; then echo "ok - rollback 0242 при наличии 0243 отказал, функции 0242 и 0243 на месте"
+else echo "not ok - rollback 0242 при наличии 0243 что-то удалил"; fail=1; fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0243-owner-income-breakdown.sql >/dev/null 2>&1 || { echo "not ok - rollback 0243 не отработал"; fail=1; }
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0242-owner-income.sql >/dev/null 2>&1 || { echo "not ok - rollback 0242 перед rollback 0240 не отработал"; fail=1; }
 if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0240-owner-foundation.sql >/dev/null 2>&1 \
    && [ "$($PSQL -q -At -d "$rbdb" -c "select to_regnamespace('owner_private') is null and to_regprocedure('public.owner_me()') is null")" = "t" ]; then
@@ -213,14 +213,14 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0242-owner-income.s
    && [ "$($PSQL -q -At -d "$rbdb" -c "select to_regprocedure('public.owner_income_summary(date,date)') is null and to_regprocedure('public.owner_income_list(date,date,text,integer,integer)') is null and to_regprocedure('owner_private.income_guard(date,date)') is null and to_regprocedure('owner_private.income_rows(uuid[],date,date)') is null and to_regclass('owner_private.grants') is not null and to_regprocedure('public.owner_me()') is not null")" = "t" ]; then
   echo "ok - rollback 0242 убрал функции поступлений, реестр 0240 на месте"
 else echo "not ok - rollback 0242 не отработал"; fail=1; fi
-# Откат 0245 (#269 PR-D): убирает только функции разрезов; сводка и список 0242 и реестр 0240 остаются.
-echo "== rollback 0245 (db/ops/rollback-0245-owner-income-breakdown.sql)"
+# Откат 0243 (#269 PR-D): убирает только функции разрезов; сводка и список 0242 и реестр 0240 остаются.
+echo "== rollback 0243 (db/ops/rollback-0243-owner-income-breakdown.sql)"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0242_owner_income.sql >/dev/null 2>&1
-$PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0245_owner_income_breakdown.sql >/dev/null 2>&1
-if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0245-owner-income-breakdown.sql >/dev/null 2>&1 \
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0243_owner_income_breakdown.sql >/dev/null 2>&1
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0243-owner-income-breakdown.sql >/dev/null 2>&1 \
    && [ "$($PSQL -q -At -d "$rbdb" -c "select to_regprocedure('public.owner_income_breakdown(date,date,date,date)') is null and to_regprocedure('owner_private.income_dims(uuid[],date,date)') is null and to_regprocedure('public.owner_income_summary(date,date)') is not null and to_regprocedure('public.owner_income_list(date,date,text,integer,integer)') is not null and to_regclass('owner_private.grants') is not null")" = "t" ]; then
-  echo "ok - rollback 0245 убрал функции разрезов, 0242 и реестр 0240 на месте"
-else echo "not ok - rollback 0245 не отработал"; fail=1; fi
+  echo "ok - rollback 0243 убрал функции разрезов, 0242 и реестр 0240 на месте"
+else echo "not ok - rollback 0243 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rbdb"
 # TECH-01 (#941): preflight и postcheck сами ловят любую лишнюю привилегию на контуре Owner (схема, таблица, колонки, функции; PUBLIC, anon, authenticated, service_role).
 echo "== preflight/postcheck 0240: выдача запрещённой привилегии даёт NOT APPLIED / ok=f"

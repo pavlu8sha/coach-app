@@ -1,4 +1,4 @@
--- pgTAP: #269 PR-D, разрезы поступлений для Owner (0245). Условия: docs/acceptance/owner-finance-269-pr-d-2026-12-04.md (Р1–Р14).
+-- pgTAP: #269 PR-D, разрезы поступлений для Owner (0243). Условия: docs/acceptance/owner-finance-269-pr-d-2026-12-04.md (Р1–Р14).
 begin;
 create extension if not exists pgtap;
 select plan(55);
@@ -25,9 +25,9 @@ alter default privileges in schema owner_private grant all on tables to anon, au
 alter default privileges in schema owner_private grant execute on functions to anon, authenticated, service_role;
 drop function if exists public.owner_income_breakdown(date, date, date, date);
 drop function if exists owner_private.income_dims(uuid[], date, date);
-\i db/migrations/0245_owner_income_breakdown.sql
+\i db/migrations/0243_owner_income_breakdown.sql
 select is(pg_temp.leaks(), '', 'Р2: при привилегиях по умолчанию Supabase прав нет, кроме authenticated на RPC');
-\i db/migrations/0245_owner_income_breakdown.sql
+\i db/migrations/0243_owner_income_breakdown.sql
 select is(pg_temp.leaks(), '', 'Р2: повторный запуск миграции: прав по-прежнему нет');
 
 set local session_replication_role = replica;

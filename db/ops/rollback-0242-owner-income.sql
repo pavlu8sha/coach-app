@@ -5,7 +5,7 @@ begin;
 do $$
 begin
   if to_regprocedure('public.owner_income_breakdown(date,date,date,date)') is not null then
-    raise exception 'rollback 0242 refused: 0245 objects exist, run db/ops/rollback-0245-owner-income-breakdown.sql first' using errcode = '55000';
+    raise exception 'rollback 0242 refused: 0243 objects exist, run db/ops/rollback-0243-owner-income-breakdown.sql first' using errcode = '55000';
   end if;
 end $$;
 drop function if exists public.owner_income_summary(date, date);
