@@ -67,3 +67,23 @@ describe('wasActiveOn: кто занимался в день тренировк�
     expect(wasActiveOn('inactive', [], '2026-11-04')).toBe(false);
   });
 });
+
+describe('playerAddedDay / onRosterOn (0248: новый игрок не считается до даты добавления)', () => {
+  it('день по Тбилиси; импорт (external_id) без ограничения', async () => {
+    const { playerAddedDay } = await import('./playerStatus');
+    expect(playerAddedDay('2026-11-29T21:30:00Z', null)).toBe('2026-11-30'); // 01:30 по Тбилиси
+    expect(playerAddedDay('2026-11-29T10:00:00Z', null)).toBe('2026-11-29');
+    expect(playerAddedDay('2026-11-29T10:00:00Z', 'KS-0001')).toBeNull();
+    expect(playerAddedDay(null, null)).toBeNull();
+  });
+  it('не в списке отметок раньше даты добавления, в день добавления и позже — по журналу', async () => {
+    const { onRosterOn } = await import('./playerStatus');
+    const created = '2026-11-29T10:00:00Z';
+    expect(onRosterOn('active', [], '2026-11-28', created, null)).toBe(false);
+    expect(onRosterOn('active', [], '2026-11-29', created, null)).toBe(true);
+    expect(onRosterOn('active', [], '2026-12-02', created, null)).toBe(true);
+    expect(onRosterOn('paused', [{ status: 'paused', on_date: '2026-11-30' }], '2026-12-02', created, null)).toBe(false);
+    expect(onRosterOn('active', [], '2026-10-01', created, 'KS-0001')).toBe(true); // импорт: ограничения нет
+    expect(onRosterOn('active', [], '2026-10-01')).toBe(true);
+  });
+});
