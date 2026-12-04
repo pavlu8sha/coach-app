@@ -178,7 +178,7 @@ export default function EquipmentSewing({ onBack }: { onBack: () => void }) {
               <details style={{ marginBottom: 12 }}>
                 <summary>По игрокам (с надписью и номером)</summary>
                 {plainLines.map(l => (
-                  <div className="ks-line" key={l.line_id} style={{ flexDirection: 'column', alignItems: 'flex-start' }}>
+                  <div className="ks-line" key={l.line_id} style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2, marginBottom: 14 }}>
                     <b>{l.player ?? 'Игрок'}</b>
                     <span className="muted">{[l.group, `${l.kit} ${sizeText(l.size)}${l.qty > 1 ? ` × ${l.qty}` : ''}`, l.inscription ? `«${l.inscription}»` : null, l.number ? `№${l.number}` : null].filter(Boolean).join(' · ')}</span>
                   </div>
