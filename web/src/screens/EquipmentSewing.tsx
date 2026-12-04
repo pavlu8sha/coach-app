@@ -154,7 +154,7 @@ export default function EquipmentSewing({ onBack }: { onBack: () => void }) {
               <div className="ks-line"><b>Размер нужно уточнить</b><span className="muted">{unclear.length} поз.</span></div>
               <p className="muted">Эти позиции не будут переданы, пока размер не исправлен в заказе.</p>
               {unclear.map(l => (
-                <div className="ks-line" key={l.line_id} style={{ flexWrap: 'wrap' }}>
+                <div className="ks-line" key={l.line_id} style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2, marginBottom: 14 }}>
                   <span><b>{l.player ?? 'Игрок'}</b>{l.group ? ` · ${l.group}` : ''}</span>
                   <span className="muted">{l.kit}: «{l.size}»{l.qty > 1 ? ` × ${l.qty}` : ''}</span>
                 </div>
