@@ -197,4 +197,59 @@ describe('вход «К пошиву» в списке экипировки', ()
     render(<Equipment />);
     expect(await screen.findByRole('button', { name: 'К пошиву · 6' })).toBeInTheDocument();
   });
+
+  describe('кнопки статуса (С1–С5)', () => {
+    const withUnclear = () => summary({
+      lines: [
+        { line_id: 'l1', order_id: 'o1', player: 'Иванов Иван', group: 'U10', kit: 'Игровая форма', size: '134, костюм - 134', qty: 1, inscription: null, number: null, source: 'parent' },
+        { line_id: 'l2', order_id: 'o2', player: 'Петров Пётр', group: 'U9', kit: 'Дождевик', size: 'M', qty: 1, inscription: null, number: null, source: 'parent' },
+      ],
+      rows: [{ kit: 'Дождевик', size: 'M', qty: 1, orders: 1 }],
+    });
+    beforeEach(() => {
+      fake.db.equipment_orders = [{ id: 'o1', status: 'accepted' }, { id: 'o2', status: 'sewing' }];
+      fake.rpc.eq_sewing_summary = () => withUnclear();
+      fake.rpc.eq_set_order_status = () => null;
+    });
+
+    it('С1: плашка статуса в строках; С4: у «Начался пошив» нет «Сразу в Готов»', async () => {
+      render(<EquipmentSewing onBack={() => {}} />);
+      expect(await screen.findByText('Принят в заказ')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Дальше: Начался пошив' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Сразу в/ })).toBeInTheDocument();
+      fireEvent.click(screen.getByText('По игрокам (с надписью и номером)'));
+      expect(screen.getByText('Начался пошив')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Дальше: Готов к выдаче' })).toBeInTheDocument();
+      expect(screen.getAllByRole('button', { name: /Сразу в/ })).toHaveLength(1);
+    });
+
+    it('С2: «Дальше» после подтверждения вызывает один шаг и перезагружает список', async () => {
+      render(<EquipmentSewing onBack={() => {}} />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Дальше: Начался пошив' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Изменить' }));
+      await waitFor(() => expect(fake.rpcCalls('eq_set_order_status')).toEqual([{ o: 'o1', st: 'sewing' }]));
+      expect(await screen.findByText('Статус заказа изменён.')).toBeInTheDocument();
+      expect(fake.rpcCalls('eq_sewing_summary').length).toBeGreaterThan(1);
+    });
+
+    it('С3: «Сразу в Готов» идёт по шагам; ошибка останавливает цепочку', async () => {
+      render(<EquipmentSewing onBack={() => {}} />);
+      fireEvent.click(await screen.findByRole('button', { name: /Сразу в/ }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Изменить' }));
+      await waitFor(() => expect(fake.rpcCalls('eq_set_order_status')).toEqual([{ o: 'o1', st: 'sewing' }, { o: 'o1', st: 'ready' }]));
+      fake.calls.length = 0;
+      fake.rpc.eq_set_order_status = () => ({ error: { message: 'bad transition' } });
+      fireEvent.click(await screen.findByRole('button', { name: /Сразу в/ }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Изменить' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('один шаг вперёд');
+      expect(fake.rpcCalls('eq_set_order_status')).toHaveLength(1);
+    });
+
+    it('С1: статусы не прочитались — экран без кнопок, но работает', async () => {
+      fake.db.equipment_orders = [];
+      render(<EquipmentSewing onBack={() => {}} />);
+      expect(await screen.findByText('Размер нужно уточнить')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Дальше|Сразу в/ })).not.toBeInTheDocument();
+    });
+  });
 });

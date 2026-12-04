@@ -1,0 +1,30 @@
+-- Откат 0247 (#951–#953, пачка 1): вернуть прежнюю конфигурацию search_path у 26 функций. Тела функций остаются квалифицированными схемой и работают при любом пути поиска; логика не меняется.
+-- Применять только владельцу БД, после решения владельца продукта. Все имена квалифицированы схемой.
+begin;
+alter function public.camp_has_my_child(uuid) set search_path = public;
+alter function public.camp_location(uuid) set search_path = public;
+alter function public.camp_owns_participant(uuid) set search_path = public;
+alter function public.camp_public(text) set search_path = public;
+alter function public.camp_visible_to_parent(uuid) set search_path = public;
+alter function public.can_see_team(uuid, text) set search_path = public;
+alter function public.club_event_current_club() set search_path = public, pg_temp;
+alter function public.extra_place(uuid) set search_path = public;
+alter function public.group_location(uuid) set search_path = public;
+alter function public.group_rating(uuid, uuid) set search_path = public;
+alter function public.is_admin() set search_path = public, pg_temp;
+alter function public.is_any_coach() set search_path = public, pg_temp;
+alter function public.is_any_guardian() set search_path = public;
+alter function public.is_coach_of_club(uuid) set search_path = public;
+alter function public.is_coach_of_group(uuid) set search_path = public;
+alter function public.is_coach_of_player(uuid) set search_path = public;
+alter function public.is_coach_of_subscription(uuid) set search_path = public;
+alter function public.is_guardian_in_group(uuid) set search_path = public;
+alter function public.is_guardian_of(uuid) set search_path = public;
+alter function public.is_location_admin(text) set search_path = public;
+alter function public.is_match_staff(uuid) set search_path = public;
+alter function public.is_self_player(uuid) set search_path = public;
+alter function public.player_location(uuid) set search_path = public;
+alter function public.points_start() set search_path = public;
+alter function public.rsvp_is_invited_guardian(uuid) set search_path = public;
+alter function public.rsvp_match_visible(uuid) set search_path = public;
+commit;
