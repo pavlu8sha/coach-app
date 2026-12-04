@@ -77,6 +77,9 @@ preflight_partial "без 0209" '0209_player_profile_attributes' 0209_player_pro
 preflight_partial "без 0237" '0237_eq_sizes_location' 0237_eq_sizes_location
 # 0238 (заказ родителем, #652) зависит от 0237 (размеры и локация): при пропуске 0237 пропускается и 0238; на базе без обеих preflight не падает.
 preflight_partial "без 0238" '0238_eq_parent_order' 0238_eq_parent_order
+# 0245 (правка и отмена заказа родителем, #652) зависит от 0238 и расширяет ограничение событий: на базе без неё preflight не падает, строка 0245 даёт NOT_APPLIED.
+preflight_partial "без 0245" '0245_eq_parent_edit_cancel' 0245_eq_parent_edit_cancel
+preflight_partial "без 0241 и 0245" '0241_eq_order_alerts|0245_eq_parent_edit_cancel' 0241_eq_order_alerts 0245_eq_parent_edit_cancel
 preflight_partial "без 0237 и 0238" '0237_eq_sizes_location|0238_eq_parent_order' 0237_eq_sizes_location 0238_eq_parent_order
 # 0214 (идемпотентность платежей, #724) самостоятельна: на базе без неё preflight не должен падать, строка 0214 даёт NOT_APPLIED.
 preflight_partial "без 0214" '0214_payment_idempotency' 0214_payment_idempotency
@@ -366,6 +369,8 @@ echo "== db/tests/concurrency_eq_sizes_save.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_sizes_save.sh || fail=1
 echo "== db/tests/concurrency_eq_parent_order.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_parent_order.sh || fail=1
+echo "== db/tests/concurrency_eq_parent_edit_cancel.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_parent_edit_cancel.sh || fail=1
 echo "== db/tests/concurrency_eq_alerts.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_alerts.sh || fail=1
 echo "== db/tests/postcheck_acl.sh"

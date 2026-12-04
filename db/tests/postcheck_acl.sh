@@ -12,7 +12,7 @@ T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 # (сигнатуры функций прежних этапов) этим скриптом не оцениваются.
 run_pc() { # $1 мутация (SQL), выводит строки с ok = f
   { echo "begin;"; echo "$1"; cat db/ops/postcheck.sql; echo "rollback;"; } > "$T/pc.sql"
-  $PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f "$T/pc.sql" | awk -F'|' '$NF == "f"' | grep -E '^(RLS включён: |нет привилегий у |таблица )' || true
+  $PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f "$T/pc.sql" | awk -F'|' '$NF == "f"' | grep -E '^(RLS включён: |нет привилегий у |таблица |ACL 0245: )' || true
 }
 
 base=$(run_pc "select 1;")
@@ -36,5 +36,43 @@ for t in equipment_order_batches equipment_sizes; do
       echo "$out" | grep -q "нет привилегий у $r: $t" && ok "колоночная привилегия у $r на $t даёт провал" || bad "колоночная привилегия у $r на $t не обнаружена"
     fi
   done
+done
+
+# Функции 0245: любая лишняя выдача EXECUTE и отзыв у authenticated на публичных RPC дают провал.
+FN_PUB="public.eq_parent_edit_order(uuid,jsonb,text,text) public.eq_parent_cancel_order(uuid,text)"
+FN_INT="public.eq_parent_lock_order(uuid,boolean) public.eq_parent_lines_snapshot(uuid)"
+for fn in $FN_PUB $FN_INT; do
+  for r in anon service_role PUBLIC; do
+    out=$(run_pc "grant execute on function $fn to $r;")
+    rl=$(echo "$r" | tr 'A-Z' 'a-z')
+    echo "$out" | grep -q "ACL 0245: $fn у $rl" && ok "лишний EXECUTE у $r на $fn даёт провал" || bad "лишний EXECUTE у $r на $fn не обнаружен"
+  done
+done
+for fn in $FN_INT; do
+  out=$(run_pc "grant execute on function $fn to authenticated;")
+  echo "$out" | grep -q "ACL 0245: $fn у authenticated" && ok "EXECUTE у authenticated на внутренней $fn даёт провал" || bad "EXECUTE у authenticated на $fn не обнаружен"
+done
+for fn in $FN_PUB; do
+  out=$(run_pc "revoke execute on function $fn from authenticated;")
+  echo "$out" | grep -q "ACL 0245: $fn у authenticated" && ok "отзыв EXECUTE у authenticated на $fn даёт провал" || bad "отзыв EXECUTE на $fn не обнаружен"
+done
+# Preflight: строка 0245 без лишних прав и со всеми событиями журнала.
+pf() { { echo "begin;"; echo "$1"; cat db/ops/preflight.sql; echo "rollback;"; } > "$T/pf.sql"
+  $PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f "$T/pf.sql" | awk -F'|' '$1 == "0245_eq_parent_edit_cancel" {print $3}'; }
+[ "$(pf 'select 1;')" = APPLIED ] && ok "preflight 0245: APPLIED на защищённой базе" || bad "preflight 0245 не APPLIED на защищённой базе"
+for fn in $FN_PUB $FN_INT; do
+  for r in anon service_role PUBLIC; do
+    [ "$(pf "grant execute on function $fn to $r;")" != APPLIED ] && ok "preflight 0245: лишний EXECUTE у $r на $fn не считается APPLIED" || bad "preflight 0245 принял EXECUTE у $r на $fn"
+  done
+done
+for fn in $FN_PUB; do
+  [ "$(pf "revoke execute on function $fn from authenticated;")" != APPLIED ] && ok "preflight 0245: без EXECUTE у authenticated на $fn не APPLIED" || bad "preflight 0245 принял отзыв EXECUTE на $fn"
+done
+for v in edit sewing_mark sewing_unmark; do
+  lst=$(for e in cancel restore recalc forfeit forfeit_reset sewing_mark sewing_unmark edit; do [ "$e" = "$v" ] || printf "'%s'," "$e"; done); lst=${lst%,}
+  # not valid: уже записанные события не мешают проверке самого ограничения
+  mut="alter table public.equipment_order_events drop constraint equipment_order_events_event_check; alter table public.equipment_order_events add constraint equipment_order_events_event_check check (event in ($lst)) not valid;"
+  st=$(pf "$mut")
+  [ "$st" = NOT_APPLIED ] && ok "preflight 0245: без значения $v в ограничении событий NOT_APPLIED" || bad "preflight 0245 дал '$st' без $v"
 done
 exit $fail
