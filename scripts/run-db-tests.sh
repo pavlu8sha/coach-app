@@ -159,7 +159,9 @@ preflight_partial "без 0236" '0236_revoke_consent_idempotent' 0236_revoke_con
 # 0239 (права service_role на сборы, #602) самостоятельна: на базе без неё preflight не падает (to_regclass, has_table_privilege), строка 0239 даёт NOT_APPLIED.
 preflight_partial "без 0239" '0239_camp_service_role_privileges' 0239_camp_service_role_privileges
 # 0240 (основа Owner, #269 PR-A) самостоятельна: на базе без неё схемы и функций нет (to_regnamespace/to_regclass/to_regprocedure), строка 0240 даёт NOT_APPLIED.
-preflight_partial "без 0240" '0240_owner_foundation' 0240_owner_foundation
+preflight_partial "без 0240 и 0242" '0240_owner_foundation|0242_owner_income' 0240_owner_foundation 0242_owner_income
+# 0242 (подтверждённые поступления Owner, #269 PR-B): на базе без неё (0240 применена) строка 0242 даёт NOT_APPLIED и preflight не падает.
+preflight_partial "без 0242" '0242_owner_income' 0242_owner_income
 # 0243 (рассылка «не записанным на сбор», #602) пересоздаёт функции рассылок 0187/0190: на базе без неё функции есть со старыми телами, строка 0243 даёт NOT_APPLIED.
 preflight_partial "без 0243" '0243_camp_broadcast_unregistered' 0243_camp_broadcast_unregistered
 # Откат 0240 (#269 PR-A): на пустом реестре убирает контур, при непустом отказывает и ничего не теряет (O14).
@@ -168,6 +170,11 @@ rbdb="${DB}_rb"
 $PSQL -q -d postgres -c "drop database if exists $rbdb" -c "create database $rbdb"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/tests/setup_local.sql
 for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0240: миграция $f не применилась"; fail=1; }; done
+# Порядок отката (ревью #949): пока есть объекты 0242, rollback 0240 отказывает и ничего не удаляет; сначала rollback 0242.
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0240-owner-foundation.sql >/dev/null 2>&1; then echo "not ok - rollback 0240 не отказал при наличии объектов 0242"; fail=1
+elif [ "$($PSQL -q -At -d "$rbdb" -c "select to_regprocedure('public.owner_income_summary(date,date)') is not null and to_regprocedure('public.owner_income_list(date,date,text,integer,integer)') is not null and to_regprocedure('public.owner_me()') is not null and to_regclass('owner_private.grants') is not null")" = "t" ]; then echo "ok - rollback 0240 при наличии 0242 отказал, функции 0242 и контур 0240 на месте"
+else echo "not ok - rollback 0240 при наличии 0242 что-то удалил"; fail=1; fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0242-owner-income.sql >/dev/null 2>&1 || { echo "not ok - rollback 0242 перед rollback 0240 не отработал"; fail=1; }
 if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0240-owner-foundation.sql >/dev/null 2>&1 \
    && [ "$($PSQL -q -At -d "$rbdb" -c "select to_regnamespace('owner_private') is null and to_regprocedure('public.owner_me()') is null")" = "t" ]; then
   echo "ok - rollback 0240 на пустом реестре убрал схему и owner_me"
@@ -177,6 +184,14 @@ $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -c "insert into public.clubs (id, name) v
 if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0240-owner-foundation.sql >/dev/null 2>&1; then echo "not ok - rollback 0240 не отказал при непустом реестре"; fail=1
 elif [ "$($PSQL -q -At -d "$rbdb" -c "select count(*) from owner_private.grants")" = "1" ]; then echo "ok - rollback 0240 при непустом реестре отказал, строка на месте"
 else echo "not ok - rollback 0240 при непустом реестре потерял данные"; fail=1; fi
+# Откат 0242 (#269 PR-B): убирает только функции поступлений, реестр владельцев (0240) остаётся.
+echo "== rollback 0242 (db/ops/rollback-0242-owner-income.sql)"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0240_owner_foundation.sql >/dev/null 2>&1
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0242_owner_income.sql >/dev/null 2>&1
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0242-owner-income.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -q -At -d "$rbdb" -c "select to_regprocedure('public.owner_income_summary(date,date)') is null and to_regprocedure('public.owner_income_list(date,date,text,integer,integer)') is null and to_regprocedure('owner_private.income_guard(date,date)') is null and to_regprocedure('owner_private.income_rows(uuid[],date,date)') is null and to_regclass('owner_private.grants') is not null and to_regprocedure('public.owner_me()') is not null")" = "t" ]; then
+  echo "ok - rollback 0242 убрал функции поступлений, реестр 0240 на месте"
+else echo "not ok - rollback 0242 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rbdb"
 # TECH-01 (#941): preflight и postcheck сами ловят любую лишнюю привилегию на контуре Owner (схема, таблица, колонки, функции; PUBLIC, anon, authenticated, service_role).
 echo "== preflight/postcheck 0240: выдача запрещённой привилегии даёт NOT APPLIED / ok=f"
