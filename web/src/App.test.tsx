@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { fake } from './test/fakeSupabase';
 import { resetStartParam } from './lib/startParam';
+import { saveSnapshot } from './nav/storage';
 
 const CG = [{ user_id: 'u', groups: { id: 'g1', name: 'U9' } }];
 const GROUPS = [{ id: 'g1', name: 'U9' }];
@@ -134,6 +135,49 @@ describe('ссылка на сбор (условие 62, редакция 03.12.
     expect(await screen.findByRole('button', { name: 'Записаться' })).toBeInTheDocument();
     expect(await current()).toEqual(['Профиль']);
     expect(screen.getByRole('heading', { name: /Winter Camp/ })).toBeInTheDocument();
+  });
+});
+
+describe('ссылка на сбор при восстановленной вкладке (условие 62а, 04.12.2026)', () => {
+  afterEach(() => { delete (window as any).Telegram; resetStartParam(); });
+  const tg = () => { (window as any).Telegram = { WebApp: { initData: 'x', initDataUnsafe: { start_param: 'camp_surami-2027' }, ready: () => {}, expand: () => {}, close: () => {}, themeParams: {}, setHeaderColor: () => {}, setBackgroundColor: () => {}, onEvent: () => {}, offEvent: () => {} } }; resetStartParam(); };
+  const parent = () => {
+    fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'parent' }];
+    fake.db.player_guardians = [{ user_id: 'u', player_id: 'p1', consent_revoked_at: null, players: { id: 'p1', full_name: 'Аня', club_id: 'club1', status: 'active' } }];
+  };
+  const saved = (active: string) => saveSnapshot('u', 'real', { v: 1, active, day: new Date().toLocaleDateString('en-CA'), stacks: { [active]: [{ screen: active, params: {}, ui: {}, scrollY: 0 }] } } as never);
+  it.each(['profile', 'schedule', 'payments'])('последняя вкладка «%s»: ссылка всё равно открывает «Профиль → О клубе → Winter Camp»', async tab => {
+    parent();
+    saved(tab);
+    tg();
+    render(<App />);
+    expect(await screen.findByRole('button', { name: 'Записаться' })).toBeInTheDocument();
+    expect(await current()).toEqual(['Профиль']);
+    expect(screen.getByRole('heading', { name: /Winter Camp/ })).toBeInTheDocument();
+  });
+  it('ссылка обрабатывается один раз за запуск: после «Назад» экран снова не открывается', async () => {
+    parent();
+    saved('schedule');
+    tg();
+    render(<App />);
+    await screen.findByRole('button', { name: 'Записаться' });
+    fireEvent.click((await bar()).getByRole('button', { name: 'Расписание' }));
+    await waitFor(async () => expect(await current()).toEqual(['Расписание']));
+    expect(screen.queryByRole('button', { name: 'Записаться' })).toBeNull();
+  });
+  it('чужой параметр запуска и родитель без детей: ссылка игнорируется', async () => {
+    fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'parent' }];
+    fake.db.player_guardians = [];
+    tg();
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Подключите профиль ребёнка' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Записаться' })).toBeNull();
+  });
+  it('без ссылки восстановленная вкладка остаётся как была', async () => {
+    parent();
+    saved('schedule');
+    render(<App />);
+    await waitFor(async () => expect(await current()).toEqual(['Расписание']));
   });
 });
 

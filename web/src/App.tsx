@@ -34,7 +34,8 @@ import { BottomNav } from './ui/components';
 import { coachBar } from './lib/coachMenu';
 import Stats from './screens/Stats';
 import TrainerLog from './screens/TrainerLog';
-import { DirtyGuardHost, NavProvider, NavRoot, clearNavStorage, useActiveRoot, useNavScope, useResetNav } from './nav';
+import { DirtyGuardHost, NavProvider, NavRoot, clearNavStorage, useActiveRoot, useNavScope, useNavStore, useResetNav } from './nav';
+import { peekCampSlug, takeCampSlug } from './lib/startParam';
 
 const MODE_KEY = 'ks.parentMode';
 function readParentMode(): boolean {
@@ -291,6 +292,18 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
     : locAdmin ? ['cash', 'profile']
     : ['home', 'schedule', 'matches', 'payments', 'profile'];
   const navReady = useNavScope(uid && loaded ? `${uid}:${preview ?? (asParent ? 'parent' : 'real')}` : null, { allowRoot: r => allowedRoots.includes(r) });
+  // Ссылка t.me/kicksapp?startapp=camp_<имя> (условие 62): раз за запуск открываем «Профиль → О клубе → Winter Camp».
+  // Обрабатывается здесь, а не на вкладке «Ребёнок»: после перезапуска открыта последняя вкладка, и ссылка иначе молча терялась (04.12.2026)
+  const navStore = useNavStore();
+  // navReady истинно и пока область не задана (scope === null): ждём пользователя и профиль, иначе стек сбросится при смене области
+  const canCampLink = Boolean(uid && loaded) && navReady && hasKids && allowedRoots.includes('profile');
+  useEffect(() => {
+    if (!canCampLink || !peekCampSlug() || !takeCampSlug()) return;
+    navStore.backToRoot('profile');
+    navStore.push('profile', { screen: 'p.view', params: { v: 'about' } });
+    navStore.push('profile', { screen: 'ab.open', params: { id: 'camp' } });
+    navStore.selectRoot('profile');
+  }, [canCampLink, navStore]);
   const cashItem = { value: 'cash' as Tab, label: 'Касса', icon: 'wallet' as const };
   if (!loaded) return <Splash />;
   if (profileError) return <Failure title="Профиль недоступен" text={profileError} onRetry={retryProfile} />;
