@@ -69,7 +69,10 @@ for fn in $FN_PUB; do
   [ "$(pf "revoke execute on function $fn from authenticated;")" != APPLIED ] && ok "preflight 0245: без EXECUTE у authenticated на $fn не APPLIED" || bad "preflight 0245 принял отзыв EXECUTE на $fn"
 done
 for v in edit sewing_mark sewing_unmark; do
-  mut="alter table public.equipment_order_events drop constraint equipment_order_events_event_check; alter table public.equipment_order_events add constraint equipment_order_events_event_check check (event in ('cancel','restore','recalc','forfeit','forfeit_reset','sewing_mark','sewing_unmark','edit') and event <> '$v');"
-  [ "$(pf "$mut")" != APPLIED ] && ok "preflight 0245: без значения $v в ограничении событий не APPLIED" || bad "preflight 0245 принял ограничение без $v"
+  lst=$(for e in cancel restore recalc forfeit forfeit_reset sewing_mark sewing_unmark edit; do [ "$e" = "$v" ] || printf "'%s'," "$e"; done); lst=${lst%,}
+  # not valid: уже записанные события не мешают проверке самого ограничения
+  mut="alter table public.equipment_order_events drop constraint equipment_order_events_event_check; alter table public.equipment_order_events add constraint equipment_order_events_event_check check (event in ($lst)) not valid;"
+  st=$(pf "$mut")
+  [ "$st" = NOT_APPLIED ] && ok "preflight 0245: без значения $v в ограничении событий NOT_APPLIED" || bad "preflight 0245 дал '$st' без $v"
 done
 exit $fail
