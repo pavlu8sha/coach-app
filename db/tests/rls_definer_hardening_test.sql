@@ -153,6 +153,8 @@ select is(
         'eq_kit_sizes', 'eq_sizes_save',
         -- 0240 (#269 PR-A): «я владелец?» для будущего финансового кабинета; отдаёт только собственные клубы вошедшего, пользователя и клуб указать нельзя
         'owner_me',
+        -- 0242 (#269 PR-B): сводка и список подтверждённых поступлений; только активный Owner (проверка по реестру внутри), только чтение
+        'owner_income_summary', 'owner_income_list',
         -- 0238 (#652): заказ экипировки родителем; проверка «родитель этого ребёнка» (parent_access_ok) и выключатель внутри, без пользователя forbidden
         'eq_parent_create_order', 'eq_parent_create_batch')),
   '', 'список функций, доступных вошедшим пользователям, не расширился без решения');
@@ -166,13 +168,13 @@ select is(
 -- Функции с этим стандартом перечислены здесь; каждую новую SECURITY DEFINER функцию добавляйте в список сразу при создании.
 select is(
   (select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'public' and p.proname in ('eq_kit_sizes', 'eq_sizes_save', 'eq_size_assert', 'eq_player_location', 'eq_parent_create_order', 'eq_parent_create_batch', 'eq_parent_make_order', 'eq_parent_batch_key')
+    where n.nspname = 'public' and p.proname in ('eq_kit_sizes', 'eq_sizes_save', 'eq_size_assert', 'eq_player_location', 'eq_parent_create_order', 'eq_parent_create_batch', 'eq_parent_make_order', 'eq_parent_batch_key', 'owner_income_summary', 'owner_income_list')
       and not (p.prosecdef and p.proconfig = array['search_path=""'])),
-  '', 'функции нового стандарта (0237, 0238) объявлены SECURITY DEFINER с search_path = пусто');
+  '', 'функции нового стандарта (0237, 0238, 0242) объявлены SECURITY DEFINER с search_path = пусто');
 select is(
   (select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'public' and p.proname in ('eq_kit_sizes', 'eq_sizes_save', 'eq_size_assert', 'eq_player_location', 'eq_parent_create_order', 'eq_parent_create_batch', 'eq_parent_make_order', 'eq_parent_batch_key')),
-  8, 'функции нового стандарта (0237, 0238) на месте');
+    where n.nspname = 'public' and p.proname in ('eq_kit_sizes', 'eq_sizes_save', 'eq_size_assert', 'eq_player_location', 'eq_parent_create_order', 'eq_parent_create_batch', 'eq_parent_make_order', 'eq_parent_batch_key', 'owner_income_summary', 'owner_income_list')),
+  10, 'функции нового стандарта (0237, 0238, 0242) на месте');
 
 select * from finish();
 rollback;
