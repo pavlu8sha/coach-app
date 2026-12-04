@@ -2,7 +2,7 @@
 -- Условия: docs/acceptance/eq-order-alerts-2026-12-04.md (А1–А7, Б1–Б10, В1).
 begin;
 create extension if not exists pgtap;
-select plan(103);
+select plan(108);
 
 -- Права проверяются на базе с привилегиями по умолчанию Supabase: объекты миграции создаются заново и получают их.
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
@@ -193,6 +193,24 @@ select as_service();
 insert into res select 'run4', to_jsonb(eq_digest_run());
 select as_pg();
 select is((select v from res where k = 'run4'), '0'::jsonb, 'А4: отменённый до сводки заказ в неё не попадает');
+
+-- А2/А3 (замечание ревью): нет получателей — заказы не помечаются и попадут в сводку, когда получатель появится
+update users set notifications_enabled = false where id in (k(5011), k(5015));
+select mk_order('d7', 'parent', 'new', '[["Шорты","M",1]]', k(5031));
+select as_service();
+insert into res select 'run_norecip', to_jsonb(eq_digest_run());
+select as_pg();
+select is((select v from res where k = 'run_norecip'), '0'::jsonb, 'А2: нет получателей — сообщений 0');
+select is((select digest_sent_at from equipment_orders where id = oid_of('d7')), null, 'А2: нет получателей — заказ не помечен учтённым');
+update users set notifications_enabled = true where id = k(5011);
+select as_service();
+insert into res select 'run_recip', to_jsonb(eq_digest_run());
+select as_pg();
+select is((select v from res where k = 'run_recip'), '1'::jsonb, 'А3: получатель появился — одно сообщение');
+select is((select count(*)::int from notifications where kind = 'eq_digest' and user_id = k(5011)
+  and text = E'🧵 Заказы экипировки за сутки\n\nШорты\n  M — 1\n\nИтого: 1 шт., заказов: 1\nПередать в пошив: приложение → Экипировка → К пошиву'), 1, 'А3: заказ из периода без получателей вошёл в сводку');
+select ok((select digest_sent_at is not null from equipment_orders where id = oid_of('d7')), 'А3: заказ помечен после постановки в очередь');
+update users set notifications_enabled = true where id = k(5015);
 
 -- А5: длинный список обрезается
 select mk_order('big', 'parent', 'new', '[]', k(5031));

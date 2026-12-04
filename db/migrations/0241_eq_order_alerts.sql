@@ -53,12 +53,20 @@ revoke execute on function public.eq_notify_each_enabled(uuid) from public, anon
 create or replace function public.eq_digest_run() returns integer
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
-  c uuid; ids uuid[]; n int := 0; u uuid; r record;
+  c uuid; ids uuid[]; recips uuid[]; n int := 0; u uuid; r record;
   total int; ords int; cur_kit text; chunk text; acc text; rest int; cut boolean; body text;
 begin
   for c in select id from public.clubs order by id loop
     if not public.eq_digest_enabled(c) then continue; end if;
     perform pg_advisory_xact_lock(hashtextextended('eq_digest:' || c::text, 0));
+    -- Получатели определяются ДО того, как заказы помечаются: нет получателей (нет админов или у всех отключены уведомления) — заказы остаются непомеченными
+    -- и попадут в сводку после появления получателя. Строки получателей блокируются (for share): отключить уведомления между проверкой и постановкой нельзя.
+    select array_agg(rc.id order by rc.id) into recips from (
+      select x.id from public.users x
+       where x.is_admin and x.notifications_enabled
+         and (x.club_id = c or (x.club_id is null and (select count(*) from public.clubs) = 1))
+       order by x.id for share) rc;
+    if recips is null then continue; end if;
     with claimed as (
       update public.equipment_orders o set digest_sent_at = now()
        where o.club_id = c and o.source = 'parent' and o.status <> 'cancelled' and o.digest_sent_at is null
@@ -90,12 +98,7 @@ begin
             || 'Итого: ' || total::text || ' шт., заказов: ' || ords::text || E'\n'
             || 'Передать в пошив: приложение → Экипировка → К пошиву';
 
-    for u in
-      select x.id from public.users x
-       where x.is_admin and x.notifications_enabled
-         and (x.club_id = c or (x.club_id is null and (select count(*) from public.clubs) = 1))
-       order by x.id
-    loop
+    foreach u in array recips loop
       perform public.enqueue_notification(u, 'eq_digest', body);
       n := n + 1;
     end loop;
