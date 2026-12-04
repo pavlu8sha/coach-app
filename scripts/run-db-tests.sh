@@ -160,6 +160,8 @@ preflight_partial "без 0236" '0236_revoke_consent_idempotent' 0236_revoke_con
 preflight_partial "без 0239" '0239_camp_service_role_privileges' 0239_camp_service_role_privileges
 # 0240 (основа Owner, #269 PR-A) самостоятельна: на базе без неё схемы и функций нет (to_regnamespace/to_regclass/to_regprocedure), строка 0240 даёт NOT_APPLIED.
 preflight_partial "без 0240" '0240_owner_foundation' 0240_owner_foundation
+# 0243 (рассылка «не записанным на сбор», #602) пересоздаёт функции рассылок 0187/0190: на базе без неё функции есть со старыми телами, строка 0243 даёт NOT_APPLIED.
+preflight_partial "без 0243" '0243_camp_broadcast_unregistered' 0243_camp_broadcast_unregistered
 # Откат 0240 (#269 PR-A): на пустом реестре убирает контур, при непустом отказывает и ничего не теряет (O14).
 echo "== rollback 0240 (db/ops/rollback-0240-owner-foundation.sql)"
 rbdb="${DB}_rb"
