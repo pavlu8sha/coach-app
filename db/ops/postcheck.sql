@@ -9,6 +9,7 @@ with expected(fn, for_app) as (values
   ('eq_create_order(uuid,jsonb,text,text,boolean,text,numeric,uuid)', true), ('eq_add_payment(uuid,numeric)', true), ('eq_set_issued(uuid,text,boolean,text,date)', true), ('eq_catalog_save(text,numeric,date)', true),
   ('owner_me()', true), ('owner_income_summary(date,date)', true), ('owner_income_list(date,date,text,integer,integer)', true), ('eq_kit_sizes()', true), ('eq_sizes_save(text,text[])', true), ('eq_size_assert(uuid,text,text)', false), ('eq_player_location(uuid)', false),
   ('eq_parent_create_order(uuid,jsonb,text,text,uuid)', true), ('eq_parent_create_batch(jsonb,uuid)', true), ('eq_parent_make_order(uuid,jsonb,text,text,uuid)', false), ('eq_parent_batch_key(uuid,uuid)', false),
+  ('eq_parent_edit_order(uuid,jsonb,text,text)', true), ('eq_parent_cancel_order(uuid,text)', true), ('eq_parent_lock_order(uuid,boolean)', false), ('eq_parent_lines_snapshot(uuid)', false),
   ('camp_save(uuid,text,text,date,date,numeric,date,date,boolean)', true), ('camp_pay(uuid,numeric,text,date,text,text)', true), ('camp_cancel_payment(uuid)', true),
   ('tl_add(date,text,text,text,time,time,text,boolean)', true), ('tl_confirm(date,text,text,time,time,text,text[])', true),
   ('parent_calendar(uuid,date,date)', true),
