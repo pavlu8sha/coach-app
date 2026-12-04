@@ -1,5 +1,6 @@
 import type { CoachGroup } from '../lib/coach';
 import { SECTIONS, isSection, type SectionId } from '../lib/adminMenu';
+import { useIsOwner } from '../lib/ownerAccess';
 import { NavEntry, dirtyGuard, useNav } from '../nav';
 import { ListRow } from '../ui/components';
 import HomeScreenPrompt from '../ui/HomeScreenPrompt';
@@ -10,10 +11,11 @@ import AdminSection from './AdminSection';
 // «Назад» и системная кнопка возвращают в каталог на прежнее место, повторное нажатие «Ещё» ничего не сбрасывает.
 export default function More({ groups, bar, onMenuChanged, onPreview }: { groups: CoachGroup[]; bar: SectionId[]; onMenuChanged: () => void; onPreview?: (r: 'guest' | 'parent' | 'child') => void }) {
   const nav = useNav();
+  const owner = useIsOwner(); // пункт «Поступления» (#269): только если сервер подтвердил роль владельца
   // раздел — вторая запись стека; вложенные экраны раздела (карточка, форма) лежат выше и каталогом не подменяются
   const base = nav.entries[1];
   const subId = base?.screen === 'section' ? base.params.id : null;
-  const sub: SectionId | null = subId && isSection(subId) ? subId : null;
+  const sub: SectionId | 'owner' | null = subId === 'owner' && owner ? 'owner' : subId && isSection(subId) ? subId : null;
   if (sub) {
     return (
       <NavEntry index={nav.depth - 1}>
@@ -42,6 +44,12 @@ export default function More({ groups, bar, onMenuChanged, onPreview }: { groups
           ))}
         </div>
       ))}
+      {owner && (
+        <div>
+          <p className="ks-label">Владелец</p>
+          <ListRow icon="wallet-cards" title="Поступления" sub={['Подтверждённые поступления клуба за период']} onClick={() => nav.push('section', { id: 'owner' })} />
+        </div>
+      )}
       {onPreview && (
         <>
           <p className="ks-label">Посмотреть как</p>
