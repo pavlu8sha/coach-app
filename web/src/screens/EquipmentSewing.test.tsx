@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import Equipment from './Equipment';
-import EquipmentSewing, { SewingEntry, sewingCopyText } from './EquipmentSewing';
+import EquipmentSewing, { SewingEntry, isPlainSize, sewingCopyText } from './EquipmentSewing';
 
 // Условия: docs/acceptance/eq-order-alerts-2026-12-04.md (Б2, Б3, Б4, Б5, Б6, Б9).
 const summary = (over: Record<string, unknown> = {}) => ({
@@ -30,8 +30,59 @@ describe('«К пошиву»', () => {
     expect(screen.getByText('6 шт.')).toBeInTheDocument();
     expect(screen.getByText(/ждут передачи в пошив · заказов: 2/)).toBeInTheDocument();
     expect(screen.getByText('Игровая форма')).toBeInTheDocument();
-    expect(screen.getByText('без размера')).toBeInTheDocument();
-    expect(screen.getByText('Иванов Иван · U10 · Игровая форма M × 2 · «IVANOV» · №7')).toBeInTheDocument();
+    expect(screen.getByText('без размера × 2')).toBeInTheDocument(); // У4: размеры плашками
+    expect(screen.getByText('M × 3')).toBeInTheDocument();
+    expect(screen.getByText('Иванов Иван')).toBeInTheDocument(); // У5: имя отдельной строкой
+    expect(screen.getByText('U10 · Игровая форма M × 2 · «IVANOV» · №7')).toBeInTheDocument();
+    expect(screen.getByText(/Нажмите «Передано в пошив», когда отправили список мастеру/)).toBeInTheDocument(); // У6
+    expect(screen.queryByText('Размер нужно уточнить')).not.toBeInTheDocument();
+  });
+
+  it('У1–У3, У7: неясный размер идёт в отдельный блок и не попадает в итог, копирование и передачу', async () => {
+    fake.rpc.eq_sewing_summary = () => summary({
+      rows: [
+        { kit: 'Игровая форма', size: 'M', qty: 2, orders: 1 },
+        { kit: 'Игровая форма', size: 'майка - 164, шорты - S', qty: 1, orders: 1 },
+      ],
+      lines: [
+        { line_id: 'l1', order_id: 'o1', player: 'Иванов Иван', group: 'U10', kit: 'Игровая форма', size: ' m ', qty: 2, inscription: null, number: null, source: 'parent' },
+        { line_id: 'l9', order_id: 'o9', player: 'Сидоров Сидор', group: 'U12', kit: 'Игровая форма', size: 'майка - 164, шорты - S', qty: 1, inscription: null, number: null, source: 'parent' },
+      ],
+      total_qty: 3, total_orders: 2,
+    });
+    fake.rpc.eq_sewing_mark = () => ({ batch_id: 'b1', qty: 2, duplicate: false });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    render(<EquipmentSewing onBack={() => {}} />);
+    expect(await screen.findByText('Размер нужно уточнить')).toBeInTheDocument();
+    expect(screen.getByText('Сидоров Сидор')).toBeInTheDocument();
+    expect(screen.getByText(/«майка - 164, шорты - S»/)).toBeInTheDocument();
+    expect(screen.getByText('2 шт.', { selector: 'b' })).toBeInTheDocument();
+    expect(screen.getByText(/заказов: 1 · ещё 1 поз\. с неясным размером/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Скопировать' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    expect(writeText.mock.calls[0][0]).toMatch(/Итого: 2 шт\.\nНе включено, размер нужно уточнить: 1 поз\.$/);
+    expect(writeText.mock.calls[0][0]).not.toContain('майка');
+    fireEvent.click(screen.getByRole('button', { name: 'Передано в пошив' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Передать' }));
+    await waitFor(() => expect(fake.rpcCalls('eq_sewing_mark')).toEqual([{ line_ids: ['l1'], req: expect.any(String) }]));
+  });
+
+  it('У7: остались только неясные размеры — блок есть, кнопок передачи нет', async () => {
+    fake.rpc.eq_sewing_summary = () => summary({
+      rows: [{ kit: 'Футболка', size: 'шорты - S', qty: 1, orders: 1 }],
+      lines: [{ line_id: 'l9', order_id: 'o9', player: 'Сидоров Сидор', group: null, kit: 'Футболка', size: 'шорты - S', qty: 1, inscription: null, number: null, source: 'parent' }],
+      total_qty: 1, total_orders: 1,
+    });
+    render(<EquipmentSewing onBack={() => {}} />);
+    expect(await screen.findByText('Размер нужно уточнить')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Передано в пошив' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Скопировать' })).not.toBeInTheDocument();
+  });
+
+  it('распознавание размера: рост, буквенные, пусто; свободный текст нет', () => {
+    for (const ok of [null, '128', '140', ' 98 ', 'S', 'xl', 'XXXL', 'XXS']) expect(isPlainSize(ok)).toBe(true);
+    for (const bad of ['134, спортивный костюм - 134', 'майка - 164', '1', '1234', '', 'M/L', 'XXXXL']) expect(isPlainSize(bad)).toBe(false);
   });
 
   it('пусто: «Нечего передавать в пошив», кнопок передачи нет', async () => {
@@ -44,6 +95,7 @@ describe('«К пошиву»', () => {
   it('текст для копирования: позиция — размеры, без имён детей', () => {
     const s = summary();
     expect(sewingCopyText(s.rows, s.total_qty, '2026-12-04')).toBe('К пошиву, 04.12.2026\nИгровая форма — S: 1, M: 3\nГамаши — без размера: 2\nИтого: 6 шт.');
+    expect(sewingCopyText(s.rows, s.total_qty, '2026-12-04', 3)).toMatch(/Итого: 6 шт\.\nНе включено, размер нужно уточнить: 3 поз\.$/);
   });
 
   it('«Скопировать» кладёт текст в буфер и ничего не отмечает', async () => {
