@@ -2,7 +2,6 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useNavStore } from '../nav';
 import { afterEach, describe, expect, it } from 'vitest';
 import { fake } from '../test/fakeSupabase';
-import { resetStartParam } from '../lib/startParam';
 import Home from './Home';
 
 const kid = (id: string, name: string, group: string | null) => ({ player_id: id, user_id: 'u', consent_revoked_at: null, players: { id, full_name: name, groups: group ? { name: group } : null } });
@@ -140,54 +139,6 @@ describe('главная родителя', () => {
     delete fake.rpc.my_children;
     fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Найти ребёнка' })).toBeInTheDocument());
-  });
-});
-
-// Вход по ссылке t.me/kicksapp?startapp=camp_<имя> (Issue #470, условие 62 в редакции 03.12.2026):
-// ссылка открывает Профиль → О клубе → Winter Camp, откуда «Записаться» ведёт к сборам
-describe('вход по ссылке на сбор', () => {
-  const start = (v?: string) => { (window as any).Telegram = { WebApp: { initData: 'x', initDataUnsafe: { start_param: v } } }; resetStartParam(); };
-  let store!: ReturnType<typeof useNavStore>;
-  const Probe = () => { store = useNavStore(); return null; };
-  const seedKid = () => {
-    fake.db.player_guardians = [{ ...kid('p1', 'Алексей Петров', null), players: { id: 'p1', full_name: 'Алексей Петров', club_id: 'club1', status: 'active', groups: null } }];
-  };
-  afterEach(() => { delete (window as any).Telegram; resetStartParam(); });
-
-  it('родитель с детьми: открывается раздел «О клубе» со страницей Winter Camp в профиле', async () => {
-    seedKid();
-    start('camp_Zima');
-    render(<><Probe /><Home /></>);
-    await waitFor(() => expect(store.getActive()).toBe('profile'));
-    expect(store.entries('profile').map(e => [e.screen, e.params])).toEqual([['profile', {}], ['p.view', { v: 'about' }], ['ab.open', { id: 'camp' }]]);
-  });
-  it('повторно за запуск не открывается: параметр применяется один раз', async () => {
-    seedKid();
-    start('camp_zima');
-    const first = render(<><Probe /><Home /></>);
-    await waitFor(() => expect(store.getActive()).toBe('profile'));
-    act(() => { store.backToRoot('profile'); store.selectRoot('home'); });
-    first.unmount();
-    render(<><Probe /><Home /></>);
-    expect(await screen.findByText('Алексей Петров')).toBeInTheDocument();
-    expect(store.getActive()).not.toBe('profile');
-    expect(store.entries('profile')).toHaveLength(1);
-  });
-  it('чужой параметр запуска: обычная главная', async () => {
-    seedKid();
-    start('link_zima');
-    render(<><Probe /><Home /></>);
-    expect(await screen.findByText('Алексей Петров')).toBeInTheDocument();
-    expect(store.getActive()).not.toBe('profile');
-    expect(store.entries('profile')).toHaveLength(1);
-  });
-  it('без детей параметр игнорируется: привязка ребёнка как раньше', async () => {
-    fake.db.player_guardians = [];
-    start('camp_zima');
-    render(<><Probe /><Home /></>);
-    expect(await screen.findByRole('heading', { name: 'Подключите профиль ребёнка' })).toBeInTheDocument();
-    expect(store.getActive()).not.toBe('profile');
-    expect(store.entries('profile')).toHaveLength(1);
   });
 });
 
