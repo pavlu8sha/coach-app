@@ -37,6 +37,16 @@ describe('Экран родителя «Экипировка» (#652, этап 7
     expect(fake.rpcCalls('eq_parent_orders')).toHaveLength(1);
   });
 
+  it('заказ без даты (импорт, ordered_on = null): экран не падает, «Заказ без даты»', async () => {
+    answer([order({ ordered_on: null as unknown as string, created_at: null, statuses: [] })]);
+    render(<ParentEquipment onBack={() => {}} />);
+    const card = await screen.findByRole('region', { name: 'Заказ без даты' });
+    expect(card).toHaveTextContent('Заказ без даты');
+    expect(card.textContent).not.toMatch(/NaN|undefined|null/);
+    fireEvent.click(within(card).getByRole('button', { name: 'История заказа' }));
+    expect(within(card).getByRole('list', { name: 'История заказа' })).toBeInTheDocument();
+  });
+
   it('пустой список: «Заказов пока нет»', async () => {
     answer([]);
     render(<ParentEquipment onBack={() => {}} />);
@@ -66,14 +76,12 @@ describe('Экран родителя «Экипировка» (#652, этап 7
     expect(within(card).queryByRole('button', { name: 'Изменить' })).toBeNull();
   });
 
-  it('кнопки «Изменить» и «Отменить заказ» только при can_edit и включённом приёме; пока дают подсказку', async () => {
+  it('кнопки «Изменить» и «Отменить заказ» только при can_edit и включённом приёме', async () => {
     answer([order({ can_edit: true }), order({ id: 'o2', can_edit: false, status: 'accepted' })]);
     render(<ParentEquipment onBack={() => {}} />);
     await screen.findAllByRole('region');
     expect(screen.getAllByRole('button', { name: 'Изменить' })).toHaveLength(1);
     expect(screen.getAllByRole('button', { name: 'Отменить заказ' })).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Изменить' }));
-    expect(screen.getByRole('note')).toHaveTextContent('в ближайшем обновлении');
   });
 
   it('приём выключен: кнопок нет, история остаётся видимой', async () => {
