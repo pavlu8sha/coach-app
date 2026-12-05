@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0254 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0255 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -279,7 +279,8 @@ with m(migration, applied) as (values
   ('0251_player_joined_on', coalesce(to_regprocedure('public.player_added_day(uuid)') is not null and exists (select 1 from pg_attribute where attrelid = to_regclass('public.players') and attname = 'joined_on' and not attisdropped) and position('joined_on' in pg_get_functiondef(to_regprocedure('public.player_added_day(uuid)'))) > 0, false)),
   ('0252_eq_sewing_skip_issued', coalesce(to_regprocedure('public.eq_sewing_summary()') is not null and regexp_replace(lower(pg_get_functiondef(to_regprocedure('public.eq_sewing_summary()'))), '\s+', ' ', 'g') like '%and not exists (select 1 from public.equipment_issues i where i.order_id = l.order_id and i.kit = l.kit)%' and has_function_privilege('authenticated', to_regprocedure('public.eq_sewing_summary()'), 'execute') and not has_function_privilege('anon', to_regprocedure('public.eq_sewing_summary()'), 'execute') and not has_function_privilege('service_role', to_regprocedure('public.eq_sewing_summary()'), 'execute'), false)),
   ('0253_roster_by_group_history', coalesce(to_regprocedure('public.group_roster_on_date(uuid,date)') is not null and has_function_privilege('authenticated', to_regprocedure('public.group_roster_on_date(uuid,date)'), 'execute') and not has_function_privilege('anon', to_regprocedure('public.group_roster_on_date(uuid,date)'), 'execute') and position('points_group_at' in pg_get_functiondef(to_regprocedure('public.mark_attendance(uuid,jsonb)'))) > 0, false)),
-  ('0254_eq_parent_orders', coalesce((select count(*) = 1 from pg_proc p where p.oid = to_regprocedure('public.eq_parent_orders(uuid)') and p.prosecdef and p.proconfig = array['search_path=""'] and p.provolatile = 's') and (select bool_and(has_function_privilege(r, to_regprocedure('public.eq_parent_orders(uuid)'), 'execute') = (r = 'authenticated')) from unnest(array['public', 'anon', 'authenticated', 'service_role']) r), false))
+  ('0254_eq_parent_orders', coalesce((select count(*) = 1 from pg_proc p where p.oid = to_regprocedure('public.eq_parent_orders(uuid)') and p.prosecdef and p.proconfig = array['search_path=""'] and p.provolatile = 's') and (select bool_and(has_function_privilege(r, to_regprocedure('public.eq_parent_orders(uuid)'), 'execute') = (r = 'authenticated')) from unnest(array['public', 'anon', 'authenticated', 'service_role']) r), false)),
+  ('0255_guest_joined_date', coalesce((select position('else p.joined_on' in lower(pr.prosrc)) > 0 from pg_proc pr where pr.oid = to_regprocedure('public.player_added_day(uuid)')), false))
 ),
 overrides(migration, status) as (
   select '0047_ind_no_autobook', case

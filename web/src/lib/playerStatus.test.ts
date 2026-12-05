@@ -74,6 +74,9 @@ describe('playerAddedDay / onRosterOn (0248: новый игрок не счит
     expect(playerAddedDay('2026-11-29T21:30:00Z', null)).toBe('2026-11-30'); // 01:30 по Тбилиси
     expect(playerAddedDay('2026-11-29T10:00:00Z', null)).toBe('2026-11-29');
     expect(playerAddedDay('2026-11-29T10:00:00Z', 'KS-0001')).toBeNull();
+    expect(playerAddedDay('2026-10-26T12:00:00Z', 'GUEST-RAK-DORIAN')).toBeNull(); // гость без даты вступления: ограничения нет (0255)
+    expect(playerAddedDay('2026-10-26T12:00:00Z', 'GUEST-RAK-DORIAN', '2026-12-03')).toBe('2026-12-03'); // с датой вступления — от неё
+    expect(playerAddedDay('2026-10-26T12:00:00Z', null, '2026-12-03')).toBe('2026-12-03');
     expect(playerAddedDay(null, null)).toBeNull();
   });
   it('не в списке отметок раньше даты добавления, в день добавления и позже — по журналу', async () => {
@@ -89,12 +92,13 @@ describe('playerAddedDay / onRosterOn (0248: новый игрок не счит
 });
 
 describe('playerAddedDay с датой вступления (0251, #895)', () => {
-  it('joined_on имеет приоритет над created_at, у импортных игроков ограничения нет', async () => {
+  it('joined_on имеет приоритет над created_at; у игроков с external_id ограничение только при заданной дате (0255)', async () => {
     const { playerAddedDay, onRosterOn } = await import('./playerStatus');
     expect(playerAddedDay('2026-11-29T10:00:00Z', null, '2026-11-01')).toBe('2026-11-01');
     expect(playerAddedDay('2026-11-29T10:00:00Z', null, '2026-12-10')).toBe('2026-12-10');
     expect(playerAddedDay('2026-11-29T10:00:00Z', null, null)).toBe('2026-11-29');
-    expect(playerAddedDay('2026-11-29T10:00:00Z', 'KS-0001', '2026-12-10')).toBeNull();
+    expect(playerAddedDay('2026-11-29T10:00:00Z', 'KS-0001', null)).toBeNull();
+    expect(playerAddedDay('2026-11-29T10:00:00Z', 'KS-0001', '2026-12-10')).toBe('2026-12-10');
     expect(onRosterOn('active', [], '2026-10-31', '2026-11-29T10:00:00Z', null, '2026-11-01')).toBe(false);
     expect(onRosterOn('active', [], '2026-11-01', '2026-11-29T10:00:00Z', null, '2026-11-01')).toBe(true);
     expect(onRosterOn('active', [], '2026-12-09', '2026-11-29T10:00:00Z', null, '2026-12-10')).toBe(false);
