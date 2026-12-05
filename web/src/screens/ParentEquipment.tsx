@@ -17,7 +17,7 @@ interface StatusEv { status: string; at: string }
 interface OrderEv { event: 'cancel' | 'restore' | 'edit'; at: string; by: 'parent' | 'club'; reason: string | null }
 interface Pay { op: 'payment' | 'reversal' | 'refund'; amount: number; paid_on: string }
 export interface ParentOrder {
-  id: string; player_id: string; player_name: string; status: string; source: string; ordered_on: string; created_at: string | null;
+  id: string; player_id: string; player_name: string; status: string; source: string; ordered_on: string | null; created_at: string | null;
   total: number; paid: number; due: number; bundle_adjustment: number; inscription: string | null; number: string | null; location: string | null;
   cancel_reason: string | null; can_edit: boolean; lines: Line[]; statuses: StatusEv[]; events: OrderEv[]; payments: Pay[];
 }
@@ -27,6 +27,8 @@ const money = (n: number | string | null | undefined) => `${Math.round((Number(n
 const TONE: Record<string, Tone> = { new: 'neutral', accepted: 'primary', sewing: 'primary', ready: 'warning', issued: 'success', cancelled: 'danger' };
 const tbilisiDay = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Tbilisi' });
 const when = (iso: string) => fmtDate(tbilisiDay(iso));
+// ordered_on в базе может быть пустым (импортные заказы, миграция 0006): дата не обязательна, иначе экран падает.
+const orderTitle = (o: ParentOrder) => (o.ordered_on ? `Заказ от\u00a0${fmtDate(o.ordered_on)}` : 'Заказ без даты');
 const NBSP = ' ';
 
 // Запомненный ответ между открытиями экрана: показывается в первом кадре и тихо обновляется (без пустого экрана и прыжка страницы).
@@ -83,9 +85,9 @@ function OrderCard({ o, enabled, onEdit, onDone, onStale }: { o: ParentOrder; en
   const timeline = open ? orderTimeline(o) : [];
   const loc = o.location ? canonicalLocation(o.location) : null;
   return (
-    <section className="ks-card" style={{ padding: 14, display: 'grid', gap: 8 }} aria-label={`Заказ от ${fmtDate(o.ordered_on)}`}>
+    <section className="ks-card" style={{ padding: 14, display: 'grid', gap: 8 }} aria-label={o.ordered_on ? `Заказ от ${fmtDate(o.ordered_on)}` : 'Заказ без даты'}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        <b>Заказ от{NBSP}{fmtDate(o.ordered_on)}</b>
+        <b>{orderTitle(o)}</b>
         <Pill tone={TONE[o.status] ?? 'neutral'}>{orderStatusLabel(o.status)}</Pill>
       </div>
       {cancelled && o.cancel_reason && <div className="ks-muted">Причина отмены: {o.cancel_reason}</div>}
