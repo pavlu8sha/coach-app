@@ -83,8 +83,8 @@ preflight_partial "без 0245 и 0249" '0245_eq_parent_edit_cancel|0249_eq_admi
 preflight_partial "без 0241, 0245 и 0249" '0241_eq_order_alerts|0245_eq_parent_edit_cancel|0249_eq_admin_edit_journal' 0241_eq_order_alerts 0245_eq_parent_edit_cancel 0249_eq_admin_edit_journal
 # 0249 (журнал правок админа, #652) зависит от 0245 (eq_parent_lines_snapshot): на базе без неё preflight не падает, строка 0249 даёт NOT_APPLIED.
 preflight_partial "без 0249" '0249_eq_admin_edit_journal' 0249_eq_admin_edit_journal
-# 0255 (безопасный вид заказов родителя, #652) самостоятельна: на базе без неё preflight не падает (to_regprocedure), строка 0255 даёт NOT_APPLIED.
-preflight_partial "без 0255" '0255_eq_parent_orders' 0255_eq_parent_orders
+# 0254 (безопасный вид заказов родителя, #652) самостоятельна: на базе без неё preflight не падает (to_regprocedure), строка 0254 даёт NOT_APPLIED.
+preflight_partial "без 0254" '0254_eq_parent_orders' 0254_eq_parent_orders
 preflight_partial "без 0237 и 0238" '0237_eq_sizes_location|0238_eq_parent_order' 0237_eq_sizes_location 0238_eq_parent_order
 # 0214 (идемпотентность платежей, #724) самостоятельна: на базе без неё preflight не должен падать, строка 0214 даёт NOT_APPLIED.
 preflight_partial "без 0214" '0214_payment_idempotency' 0214_payment_idempotency
