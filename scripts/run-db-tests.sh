@@ -332,6 +332,17 @@ else echo "not ok - rollback 0256 не отработал"; fail=1; fi
 preflight_partial "без 0257 и 0258" '0257_owner_salaries|0258_pay_rates' 0257_owner_salaries 0258_pay_rates
 # 0258 (ставки оплаты, этап 2б-1): на базе без неё (0257 применена) строка 0258 даёт NOT_APPLIED и preflight не падает.
 preflight_partial "без 0258" '0258_pay_rates' 0258_pay_rates
+# 0260 (уведомления родителю о заказе экипировки, #652 этап 8) самостоятельна: на базе без неё preflight не падает, строка 0260 даёт NOT_APPLIED.
+preflight_partial "без 0260" '0260_eq_parent_notify' 0260_eq_parent_notify
+# Откат 0260: убирает триггеры и функции уведомлений родителю, остальное остаётся; повторное применение проходит.
+echo "== rollback 0260 (db/ops/rollback-0260-eq-parent-notify.sql)"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0260_eq_parent_notify.sql >/dev/null 2>&1
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0260-eq-parent-notify.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -q -At -d "$rbdb" -c "select to_regprocedure('public.eq_notify_parent_status()') is null and to_regprocedure('public.eq_notify_parent_event()') is null and to_regprocedure('public.eq_notify_parent_send(uuid,text,uuid,boolean)') is null and to_regprocedure('public.eq_notify_parent_enabled(uuid)') is null and to_regprocedure('public.eq_parent_orders(uuid)') is not null and to_regprocedure('public.enqueue_notification(uuid,text,text,uuid[])') is not null and not exists (select 1 from pg_trigger where tgname in ('equipment_status_notify_parent', 'equipment_events_notify_parent'))")" = t ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0260_eq_parent_notify.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0260_eq_parent_notify.sql >/dev/null 2>&1; then
+  echo "ok - rollback 0260 убрал триггеры и функции уведомлений, остальное на месте, повторное применение проходит"
+else echo "not ok - rollback 0260 не отработал"; fail=1; fi
 # Откат 0257: убирает таблицы и функции зарплат, журнал расходов 0250 и шаблоны 0256 остаются; повторное применение проходит.
 echo "== rollback 0257 (db/ops/rollback-0257-owner-salaries.sql)"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0257_owner_salaries.sql >/dev/null 2>&1
