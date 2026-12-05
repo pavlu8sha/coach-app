@@ -16,6 +16,7 @@ insert into players (id, club_id, group_id, full_name, status) values
   ('00000000-0000-0000-0000-00000000d001', '00000000-0000-0000-0000-00000000c001', '00000000-0000-0000-0000-0000000000e1', 'Аня', 'active'),
   ('00000000-0000-0000-0000-00000000d002', '00000000-0000-0000-0000-00000000c001', '00000000-0000-0000-0000-0000000000e1', 'Боря', 'active'),
   ('00000000-0000-0000-0000-00000000d003', '00000000-0000-0000-0000-00000000c001', null, 'Вера (ушла)', 'inactive');
+update players set created_at = timestamptz '2026-01-01 12:00+04';
 insert into consent_versions (version) values ('v1') on conflict do nothing;
 insert into player_guardians (player_id, user_id, consent_version, consent_given_at)
   values ('00000000-0000-0000-0000-00000000d001', '00000000-0000-0000-0000-0000000000b1', 'v1', now());

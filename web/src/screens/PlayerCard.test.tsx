@@ -248,3 +248,23 @@ describe('карточка: нет строки игрока', () => {
     expect(screen.queryByText(/Октябрь 2026/)).not.toBeInTheDocument();
   });
 });
+
+describe('карточка гостя с датой вступления (0255)', () => {
+  it('гость с joined_on: месяцы раньше месяца вступления без платежей не рисуются, месяц вступления и платёж остаются', async () => {
+    seed();
+    fake.db.players = [{ id: 'p1', created_at: '2026-10-26T12:00:00Z', ends_on: null, external_id: 'GUEST-RAK-DORIAN', joined_on: '2026-12-03' }];
+    fake.db.subscriptions = [];
+    fake.db.payments = [{ player_id: 'p1', amount: 165, paid_on: '2026-12-05', pay_month: '2026-12-01' }];
+    render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+    expect(await screen.findByText(/Декабрь 2026/)).toBeInTheDocument();
+    expect(screen.queryByText(/Ноябрь 2026/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Октябрь 2026/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Сентябрь 2026/)).not.toBeInTheDocument();
+  });
+  it('гость без joined_on: ограничения нет, как раньше (история с сентября)', async () => {
+    seed();
+    fake.db.players = [{ id: 'p1', created_at: '2026-10-26T12:00:00Z', ends_on: null, external_id: 'GUEST-RAK-DORIAN', joined_on: null }];
+    render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+    expect(await screen.findByText(/Сентябрь 2026/)).toBeInTheDocument();
+  });
+});

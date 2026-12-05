@@ -54,6 +54,11 @@ select 'ACL 0249: ' || f.fn || ' у ' || r, true, null, null,
 from (values ('public.eq_edit_order(uuid,text,text,boolean,text,numeric)', true), ('public.eq_edit_line(uuid,text,int)', true), ('public.eq_add_line(uuid,text,text,int)', true), ('public.eq_delete_line(uuid)', true), ('public.eq_edit_snapshot(uuid)', false), ('public.eq_admin_edit_log(uuid,text,jsonb)', false)) f(fn, pub)
 cross join unnest(array['public', 'anon', 'authenticated', 'service_role']) r
 union all
+-- 0254: полный ACL функции безопасного вида заказов родителя: исполняет только authenticated.
+select 'ACL 0254: public.eq_parent_orders(uuid) у ' || r, true, null, null,
+       to_regprocedure('public.eq_parent_orders(uuid)') is not null and has_function_privilege(r, to_regprocedure('public.eq_parent_orders(uuid)'), 'execute') = (r = 'authenticated')
+from unnest(array['public', 'anon', 'authenticated', 'service_role']) r
+union all
 select '0249: тела админских функций правки пишут журнал (eq_admin_edit_log)', true, null, null,
        (select count(*) = 4 from pg_proc p where p.oid in (to_regprocedure('public.eq_edit_order(uuid,text,text,boolean,text,numeric)'), to_regprocedure('public.eq_edit_line(uuid,text,int)'), to_regprocedure('public.eq_add_line(uuid,text,text,int)'), to_regprocedure('public.eq_delete_line(uuid)')) and p.prosecdef and p.proconfig = array['search_path=""'] and position('eq_admin_edit_log' in p.prosrc) > 0)
 union all
