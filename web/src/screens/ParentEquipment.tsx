@@ -6,10 +6,11 @@ import { errMsg, fmtDate } from '../lib/coach';
 import { canonicalLocation } from '../lib/branches';
 import { orderStatusLabel } from '../lib/equipment';
 import { Failure, Loading } from './Message';
+import ParentOrderForm, { parentOrderError } from './ParentOrderForm';
 
 // Экран родителя «Экипировка» (#652, этап 7, AC-20; docs/acceptance/eq-652-stage7-parent-orders-history-2026-12-05.md, Р11–Р12).
 // Только читает безопасный вид eq_parent_orders (миграция 0254): права, состав ответа и признак can_edit решает база.
-// Создание, правка и отмена заказа родителем на экране появятся в этапе 7б; здесь кнопки видны только при can_edit и показывают подсказку.
+// Этап 7б (docs/acceptance/eq-652-stage7b-parent-order-forms-2026-12-05.md): создание, правка и отмена заказа родителем; кнопки видны только при enabled и can_edit (решает сервер).
 
 interface Line { kit: string; size: string | null; quantity: number; unit_price: number }
 interface StatusEv { status: string; at: string }
@@ -63,9 +64,21 @@ export function orderTimeline(o: ParentOrder): Item[] {
   return items.filter(i => Number.isFinite(i.ts)).sort((a, b) => a.ts - b.ts || a.key.localeCompare(b.key));
 }
 
-function OrderCard({ o, enabled }: { o: ParentOrder; enabled: boolean }) {
+function OrderCard({ o, enabled, onEdit, onDone, onStale }: { o: ParentOrder; enabled: boolean; onEdit: (o: ParentOrder) => void; onDone: (notice: string) => void; onStale: () => void }) {
   const [open, setOpen] = useState(false);
-  const [hint, setHint] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const cancel = async () => {
+    if (busy) return;
+    setBusy(true); setErr(null);
+    let r: any;
+    try { r = await supabase.rpc('eq_parent_cancel_order', { o: o.id, reason }); } catch { r = { error: { message: 'network' } }; }
+    setBusy(false);
+    if (r?.error) { const e = parentOrderError(r.error.message, r.error.code); setErr(e.text); if (e.stale) onStale(); return; }
+    onDone('Заказ отменён');
+  };
   const cancelled = o.status === 'cancelled';
   const timeline = open ? orderTimeline(o) : [];
   const loc = o.location ? canonicalLocation(o.location) : null;
@@ -95,14 +108,22 @@ function OrderCard({ o, enabled }: { o: ParentOrder; enabled: boolean }) {
           {timeline.map(t => <li key={t.key}>{when(new Date(t.ts).toISOString())}: {t.text}</li>)}
         </ol>
       )}
-      {enabled && o.can_edit && (
-        <>
+      {enabled && o.can_edit && !asking && (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="ks-btn secondary" onClick={() => onEdit(o)}>Изменить</button>
+          <button type="button" className="ks-btn secondary" onClick={() => setAsking(true)}>Отменить заказ</button>
+        </div>
+      )}
+      {enabled && o.can_edit && asking && (
+        <div style={{ display: 'grid', gap: 8 }}>
+          <b>Отменить заказ?</b>
+          <label className="field">Причина (необязательно)<input aria-label="Причина (необязательно)" value={reason} maxLength={200} onChange={e => setReason(e.target.value)} /></label>
+          {err && <div role="alert">{err}</div>}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button type="button" className="ks-btn secondary" onClick={() => setHint(true)}>Изменить</button>
-            <button type="button" className="ks-btn secondary" onClick={() => setHint(true)}>Отменить заказ</button>
+            <button type="button" className="ks-btn" disabled={busy} onClick={() => void cancel()}>Да, отменить заказ</button>
+            <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => { setAsking(false); setErr(null); }}>Не отменять</button>
           </div>
-          {hint && <div className="ks-muted" role="note">Изменить и отменить заказ можно будет здесь в ближайшем обновлении. Пока напишите администратору.</div>}
-        </>
+        </div>
       )}
     </section>
   );
@@ -112,6 +133,9 @@ export default function ParentEquipment({ onBack }: { onBack: () => void }) {
   const [data, setData] = useState<Loaded | null>(cache);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  const [kids, setKids] = useState<{ id: string; name: string }[]>([]);
+  const [mode, setMode] = useState<null | { type: 'create' } | { type: 'edit'; o: ParentOrder }>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const load = useCallback(async (): Promise<{ ok: true; v: Loaded } | { ok: false; e: string }> => {
     const r = await supabase.rpc('eq_parent_orders', { p: null });
     if (r.error) return { ok: false, e: errMsg(r.error) };
@@ -129,25 +153,44 @@ export default function ParentEquipment({ onBack }: { onBack: () => void }) {
     return () => { alive = false; };
   }, [load, reload]);
 
+  useEffect(() => {
+    let alive = true;
+    void Promise.resolve(supabase.rpc('my_children')).then((r: any) => {
+      if (alive && !r.error) setKids(((r.data ?? []) as { player_id: string; full_name: string }[]).map(k => ({ id: k.player_id, name: k.full_name })));
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+
   if (error && !data) return <Failure title="Не удалось загрузить экипировку" text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={<BackNav onBack={onBack} managed />} />;
   if (!data) return <Loading title="Экипировка" rows={3} card />;
 
-  const kids: string[] = [];
-  for (const o of data.orders) if (!kids.includes(o.player_id)) kids.push(o.player_id);
+  const groups: string[] = [];
+  for (const o of data.orders) if (!groups.includes(o.player_id)) groups.push(o.player_id);
+  const done = (text: string) => { setMode(null); setNotice(text); setReload(n => n + 1); };
+  const stale = () => setReload(n => n + 1);
   return (
     <main className="page">
       <BackNav onBack={onBack} managed />
       <h1>Экипировка</h1>
-      {data.orders.length === 0 && <EmptyState icon="box" title="Заказов пока нет" text="Здесь появятся заказы экипировки ваших детей и их история." />}
-      {kids.map(pid => {
-        const orders = data.orders.filter(o => o.player_id === pid);
-        return (
-          <div key={pid} style={{ display: 'grid', gap: 8 }}>
-            <p className="ks-label">{orders[0].player_name}</p>
-            {orders.map(o => <OrderCard key={o.id} o={o} enabled={data.enabled} />)}
-          </div>
-        );
-      })}
+      {notice && <div className="ks-card" role="status" style={{ padding: 12 }}>{notice}</div>}
+      {mode ? (
+        <ParentOrderForm kids={kids} order={mode.type === 'edit' ? mode.o : undefined} onClose={() => setMode(null)} onDone={done} onStale={stale} />
+      ) : (
+        <>
+          {data.enabled && kids.length > 0 && <button type="button" className="ks-btn" onClick={() => { setNotice(null); setMode({ type: 'create' }); }}>Заказать экипировку</button>}
+          {!data.enabled && <div className="ks-muted">Приём заказов сейчас закрыт. Историю уже оформленных заказов можно смотреть здесь.</div>}
+          {data.orders.length === 0 && <EmptyState icon="box" title="Заказов пока нет" text="Здесь появятся заказы экипировки ваших детей и их история." />}
+          {groups.map(pid => {
+            const orders = data.orders.filter(o => o.player_id === pid);
+            return (
+              <div key={pid} style={{ display: 'grid', gap: 8 }}>
+                <p className="ks-label">{orders[0].player_name}</p>
+                {orders.map(o => <OrderCard key={o.id} o={o} enabled={data.enabled} onEdit={x => { setNotice(null); setMode({ type: 'edit', o: x }); }} onDone={done} onStale={stale} />)}
+              </div>
+            );
+          })}
+        </>
+      )}
     </main>
   );
 }

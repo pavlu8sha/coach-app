@@ -66,14 +66,12 @@ describe('Экран родителя «Экипировка» (#652, этап 7
     expect(within(card).queryByRole('button', { name: 'Изменить' })).toBeNull();
   });
 
-  it('кнопки «Изменить» и «Отменить заказ» только при can_edit и включённом приёме; пока дают подсказку', async () => {
+  it('кнопки «Изменить» и «Отменить заказ» только при can_edit и включённом приёме', async () => {
     answer([order({ can_edit: true }), order({ id: 'o2', can_edit: false, status: 'accepted' })]);
     render(<ParentEquipment onBack={() => {}} />);
     await screen.findAllByRole('region');
     expect(screen.getAllByRole('button', { name: 'Изменить' })).toHaveLength(1);
     expect(screen.getAllByRole('button', { name: 'Отменить заказ' })).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Изменить' }));
-    expect(screen.getByRole('note')).toHaveTextContent('в ближайшем обновлении');
   });
 
   it('приём выключен: кнопок нет, история остаётся видимой', async () => {
