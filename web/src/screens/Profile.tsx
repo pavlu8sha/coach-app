@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNav, useSubEntry } from '../nav';
+import { useNav } from '../nav';
 import { closeApp, telegramName } from '../lib/telegram';
 import { supabase } from '../lib/supabase';
 import { getThemePref, saveThemePref, type ThemePref } from '../lib/theme';
@@ -21,7 +21,8 @@ export default function Profile() {
   type View = 'main' | 'kids' | 'equipment' | 'data' | 'articles' | 'news' | 'tournaments' | 'about';
   const nav = useNav();
   // подэкран профиля — запись стека: «Назад» и системная кнопка возвращают в профиль на прежнее место
-  const view = ((useSubEntry('p.view')?.params.v as View | undefined) ?? 'main') as View;
+  // последняя запись стека: из раздела «О клубе» можно перейти к заказу экипировки (следом идёт вторая запись p.view), «Назад» возвращает в раздел
+  const view = ((nav.entries.filter(e => e.screen === 'p.view').at(-1)?.params?.v as View | undefined) ?? 'main') as View;
   const setView = (v: View) => (v === 'main' ? nav.back() : nav.push('p.view', { v }));
   const [pref, setPref] = useState<ThemePref>(getThemePref());
   const [busy, setBusy] = useState(false);
@@ -29,7 +30,7 @@ export default function Profile() {
   if (view === 'kids') return <MyKids onBack={() => setView('main')} />;
   if (view === 'equipment') return <ParentEquipment onBack={() => setView('main')} />;
   if (view === 'data') return <MyData onBack={() => setView('main')} />;
-  if (view === 'about') return <About role="parent" cabinet onChangeRole={() => undefined} onBack={() => setView('main')} />;
+  if (view === 'about') return <About role="parent" cabinet onOrder={() => nav.push('p.view', { v: 'equipment' })} onChangeRole={() => undefined} onBack={() => setView('main')} />;
   if (view === 'news' || view === 'tournaments') return <ClubArticles role="parent" section={view} onBack={() => setView('main')} />;
   if (view === 'articles') return <ClubArticles role="parent" onBack={() => setView('main')} />;
 
