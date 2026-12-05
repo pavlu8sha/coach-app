@@ -1,4 +1,4 @@
--- pgTAP: #269 шаг 1б, шаблоны постоянных расходов Owner (0253). Условия: docs/acceptance/owner-finance-269-expense-templates-2026-12-05.md (Ш1–Ш10).
+-- pgTAP: #269 шаг 1б, шаблоны постоянных расходов Owner (0256). Условия: docs/acceptance/owner-finance-269-expense-templates-2026-12-05.md (Ш1–Ш10).
 begin;
 create extension if not exists pgtap;
 select plan(59);
@@ -32,9 +32,9 @@ alter default privileges in schema public grant execute on functions to anon, au
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema owner_private grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema owner_private grant execute on functions to anon, authenticated, service_role;
-\i db/migrations/0253_owner_expense_templates.sql
+\i db/migrations/0256_owner_expense_templates.sql
 select is(pg_temp.leaks(), '', 'Ш10: при привилегиях по умолчанию Supabase прав нет, кроме authenticated на RPC');
-\i db/migrations/0253_owner_expense_templates.sql
+\i db/migrations/0256_owner_expense_templates.sql
 select is(pg_temp.leaks(), '', 'Ш10: повторный запуск миграции: прав по-прежнему нет');
 select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where n.nspname in ('public', 'owner_private') and p.proname like '%expense%' and not (p.prosecdef and p.proconfig = array['search_path=""'])), 0, 'Ш10: все функции расходов SECURITY DEFINER с search_path = пусто');

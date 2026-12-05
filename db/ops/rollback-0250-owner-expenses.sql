@@ -1,5 +1,5 @@
 -- Откат 0250 (#269, шаг 1): убрать журнал расходов клуба для Owner.
--- Если применена 0253 (шаблоны), сначала откатите её (rollback-0253-owner-expense-templates.sql): шаблоны ссылаются на категории и расходы.
+-- Если применена 0256 (шаблоны), сначала откатите её (rollback-0256-owner-expense-templates.sql): шаблоны ссылаются на категории и расходы.
 -- ВНИМАНИЕ: откат УНИЧТОЖАЕТ все внесённые расходы и категории (drop table). Перед откатом выгрузите данные:
 --   select * from owner_private.expenses; select * from owner_private.expense_categories;
 -- Записи public.audit_log (entity owner_expense, owner_expense_category) остаются. Реестр владельцев (0240), поступления (0242, 0243) не затрагиваются.

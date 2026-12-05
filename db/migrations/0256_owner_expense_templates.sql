@@ -1,4 +1,4 @@
--- 0253: #269, шаг 1б. Шаблоны постоянных расходов Owner. Условия: docs/acceptance/owner-finance-269-expense-templates-2026-12-05.md (Ш1–Ш14).
+-- 0256: #269, шаг 1б. Шаблоны постоянных расходов Owner. Условия: docs/acceptance/owner-finance-269-expense-templates-2026-12-05.md (Ш1–Ш14).
 -- Что создаётся:
 --  * owner_private.expense_templates: закрытая таблица заготовок (прав у public, anon, authenticated, service_role нет);
 --  * owner_private.expenses.template_id: какой шаблон применён (значения расхода хранятся в самом расходе, от шаблона не зависят);
