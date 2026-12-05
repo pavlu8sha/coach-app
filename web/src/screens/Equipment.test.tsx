@@ -369,6 +369,16 @@ describe('«Экипировка»', () => {
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Удалить' }));
     expect(await screen.findByText(/удалить его нельзя, его можно отменить/)).toBeInTheDocument();
   });
+
+  it('заказ с историей правок не удаляется: понятная ошибка', async () => {
+    seed();
+    fake.rpc.eq_delete_order = () => ({ error: { message: 'order has events' } });
+    render(<Equipment />);
+    fireEvent.click(await screen.findByText('Сидоров Ян'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Удалить заказ' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Удалить' }));
+    expect(await screen.findByText(/правки\): удалить его нельзя, его можно отменить/)).toBeInTheDocument();
+  });
 });
 
 describe('Экипировка: фильтры как в старом приложении', () => {

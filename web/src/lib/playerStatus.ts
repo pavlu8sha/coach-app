@@ -62,18 +62,20 @@ export function wasActiveOn(currentStatus: string | undefined, log: StatusLogPoi
 
 /**
  * Дата добавления игрока (день по Тбилиси, ГГГГ-ММ-ДД) для игрока, созданного в приложении. У игроков из импорта реестра
- * (есть external_id) created_at — дата импорта, а не начало занятий, поэтому для них null (ограничения нет). Как player_added_day в базе (0248).
+ * (есть external_id) created_at — дата импорта, а не начало занятий, поэтому для них null (ограничения нет). Как player_added_day в базе (0248, 0251: joined_on приоритетнее created_at).
  */
-export function playerAddedDay(createdAt: string | null | undefined, externalId: string | null | undefined): string | null {
-  if (externalId || !createdAt) return null;
+export function playerAddedDay(createdAt: string | null | undefined, externalId: string | null | undefined, joinedOn?: string | null): string | null {
+  if (externalId) return null;
+  if (joinedOn) return joinedOn; // дата вступления, выбранная в форме (0251), приоритетнее created_at
+  if (!createdAt) return null;
   const d = new Date(createdAt);
   if (Number.isNaN(d.getTime())) return null;
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tbilisi', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 }
 
 /** Может ли игрок быть в списке новых отметок за день: не раньше даты добавления, затем по журналу статусов. */
-export function onRosterOn(currentStatus: string | undefined, log: StatusLogPoint[], day: string, createdAt?: string | null, externalId?: string | null): boolean {
-  const added = playerAddedDay(createdAt, externalId);
+export function onRosterOn(currentStatus: string | undefined, log: StatusLogPoint[], day: string, createdAt?: string | null, externalId?: string | null, joinedOn?: string | null): boolean {
+  const added = playerAddedDay(createdAt, externalId, joinedOn);
   if (added && day < added) return false;
   return wasActiveOn(currentStatus, log, day);
 }
