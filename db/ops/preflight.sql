@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0248 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0249 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -273,7 +273,23 @@ with m(migration, applied) as (values
   ('0245_eq_parent_edit_cancel', coalesce((select pg_get_constraintdef(c.oid) like '%''edit''%' and pg_get_constraintdef(c.oid) like '%''sewing_mark''%' and pg_get_constraintdef(c.oid) like '%''sewing_unmark''%' from pg_constraint c where c.conrelid = to_regclass('public.equipment_order_events') and c.conname = 'equipment_order_events_event_check') and (select count(*) = 4 from pg_proc p where p.oid in (to_regprocedure('public.eq_parent_edit_order(uuid,jsonb,text,text)'), to_regprocedure('public.eq_parent_cancel_order(uuid,text)'), to_regprocedure('public.eq_parent_lock_order(uuid,boolean)'), to_regprocedure('public.eq_parent_lines_snapshot(uuid)')) and p.prosecdef and p.proconfig = array['search_path=""']) and (select bool_and(has_function_privilege(r, to_regprocedure(f.fn), 'execute') = (r = 'authenticated' and f.pub)) from (values ('public.eq_parent_edit_order(uuid,jsonb,text,text)', true), ('public.eq_parent_cancel_order(uuid,text)', true), ('public.eq_parent_lock_order(uuid,boolean)', false), ('public.eq_parent_lines_snapshot(uuid)', false)) f(fn, pub) cross join unnest(array['public', 'anon', 'authenticated', 'service_role']) r), false)),
   ('0246_eq_digest_admin_orders', coalesce(to_regprocedure('public.eq_digest_run()') is not null and pg_get_functiondef(to_regprocedure('public.eq_digest_run()')) not like '%source = ''parent''%' and has_function_privilege('service_role', to_regprocedure('public.eq_digest_run()'), 'execute') and not has_function_privilege('authenticated', to_regprocedure('public.eq_digest_run()'), 'execute') and not has_function_privilege('anon', to_regprocedure('public.eq_digest_run()'), 'execute'), false)),
   ('0247_definer_batch1', coalesce((select count(*) = 26 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('camp_has_my_child', 'camp_location', 'camp_owns_participant', 'camp_public', 'camp_visible_to_parent', 'can_see_team', 'club_event_current_club', 'extra_place', 'group_location', 'group_rating', 'is_admin', 'is_any_coach', 'is_any_guardian', 'is_coach_of_club', 'is_coach_of_group', 'is_coach_of_player', 'is_coach_of_subscription', 'is_guardian_in_group', 'is_guardian_of', 'is_location_admin', 'is_match_staff', 'is_self_player', 'player_location', 'points_start', 'rsvp_is_invited_guardian', 'rsvp_match_visible') and p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']), false)),
-  ('0248_player_added_date', coalesce((select count(*) = 5 from pg_proc p where p.oid in (to_regprocedure('public.debtors(date)'), to_regprocedure('public.parent_debts()'), to_regprocedure('public.create_subscription_month(date)'), to_regprocedure('public.subscription_month_auto(date)'), to_regprocedure('public.points_player_on_roster(uuid,date)')) and position('player_added' in p.prosrc) > 0) and to_regprocedure('public.player_added_day(uuid)') is not null and to_regprocedure('public.player_added_month(uuid)') is not null, false))
+  ('0248_player_added_date', coalesce((select count(*) = 5 from pg_proc p where p.oid in (to_regprocedure('public.debtors(date)'), to_regprocedure('public.parent_debts()'), to_regprocedure('public.create_subscription_month(date)'), to_regprocedure('public.subscription_month_auto(date)'), to_regprocedure('public.points_player_on_roster(uuid,date)')) and position('player_added' in p.prosrc) > 0) and to_regprocedure('public.player_added_day(uuid)') is not null and to_regprocedure('public.player_added_month(uuid)') is not null, false)),
+  ('0249_match_tournaments_ids', coalesce((
+    to_regprocedure('public.match_tournaments(uuid[])') is not null
+    and to_regprocedure('public.match_tournaments()') is not null
+    and not (select p.prosecdef from pg_proc p where p.oid = to_regprocedure('public.match_tournaments(uuid[])'))
+    and not (select p.prosecdef from pg_proc p where p.oid = to_regprocedure('public.match_tournaments()'))
+    and (select p.proconfig @> array['search_path=public'] from pg_proc p where p.oid = to_regprocedure('public.match_tournaments(uuid[])'))
+    and (select p.proconfig @> array['search_path=public'] from pg_proc p where p.oid = to_regprocedure('public.match_tournaments()'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_tournaments(uuid[])') and position('p_match_ids' in p.prosrc) > 0 and position('select distinct' in lower(p.prosrc)) > 0)
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_tournaments()') and position('match_tournaments(null::uuid[])' in lower(p.prosrc)) > 0)
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_tournaments(uuid[])') and has_function_privilege('authenticated', p.oid, 'execute'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_tournaments()') and has_function_privilege('authenticated', p.oid, 'execute'))
+    and not exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_tournaments(uuid[])') and has_function_privilege('anon', p.oid, 'execute'))
+    and not exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_tournaments()') and has_function_privilege('anon', p.oid, 'execute'))
+    and not exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_tournaments(uuid[])') and has_function_privilege('public', p.oid, 'execute'))
+    and not exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_tournaments()') and has_function_privilege('public', p.oid, 'execute'))
+  ), false))
 ),
 overrides(migration, status) as (
   select '0047_ind_no_autobook', case

@@ -190,6 +190,8 @@ preflight_partial "без 0242 и 0243" '0242_owner_income|0243_owner_income_bre
 preflight_partial "без 0243" '0243_owner_income_breakdown' 0243_owner_income_breakdown
 # 0247 (пачка 1 закрепления search_path, #951–#953): на базе без неё строка 0247 даёт NOT_APPLIED и preflight не падает.
 preflight_partial "без 0247" '0247_definer_batch1' 0247_definer_batch1
+# 0249 (match_tournaments с p_match_ids, #904): на базе без неё строка 0249 даёт NOT_APPLIED и preflight не падает.
+preflight_partial "без 0249" '0249_match_tournaments_ids' 0249_match_tournaments_ids
 # 0241 (оповещения о заказах экипировки) самостоятельна: на базе без неё preflight не падает (to_regclass/to_regprocedure), строка 0241 даёт NOT_APPLIED.
 preflight_partial "без 0241" '0241_eq_order_alerts' 0241_eq_order_alerts
 # Откат 0241: убирает функции, триггеры, таблицу передач и колонки; повторное применение проходит без ошибок.

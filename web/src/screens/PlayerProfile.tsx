@@ -228,7 +228,7 @@ export default function PlayerProfile({ playerId, onBack }: { playerId: string; 
       for (const x of ((tm && !tm.error ? tm.data : null) ?? []) as (MatchInfo & { id: string })[]) if (!byId.has(x.id)) byId.set(x.id, { id: x.id, m: x, part: undefined });
       setList([...byId.values()].sort((a, b) => (a.m.played_on < b.m.played_on ? 1 : -1)));
       // турниры нужны только для фильтра: при ошибке фильтр турнира просто не показывается
-      const tr = await supabase.rpc('match_tournaments');
+      const tr = byId.size ? await supabase.rpc('match_tournaments', { p_match_ids: [...byId.keys()] }) : { data: [] as Tour[], error: null };
       if (!live) return;
       const tmap = new Map<string, string>();
       for (const t of ((tr.error ? [] : tr.data) ?? []) as Tour[]) { const l = tourLabel(t); if (l) tmap.set(t.match_id, l); }

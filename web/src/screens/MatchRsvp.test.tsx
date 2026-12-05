@@ -40,6 +40,7 @@ describe('«Матчи» родителя: подтверждение участ
     seedParent([]);
     render(<Matches />);
     expect(await screen.findByText('Матчей пока нет')).toBeInTheDocument();
+    expect(fake.rpcCalls('match_tournaments')).toHaveLength(0);
     expect(screen.queryByRole('alert')).toBeNull();
   });
 });

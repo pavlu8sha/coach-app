@@ -105,10 +105,13 @@ export default function ParentCalendar() {
 
   // тип матча по настоящему виду: товарищеский, чемпионат, фестиваль, кубок (как на экране «Матчи»)
   useEffect(() => {
+    const ids = [...new Set(events.filter(event => event.event_type === 'match').map(event => event.event_id.replace(/^match:/, '')))];
+    if (!ids.length) { setMatchLabels(new Map()); return; }
     let cancelled = false;
     void (async () => {
-      const { data, error } = await supabase.rpc('match_tournaments');
-      if (cancelled || error) return;
+      const { data, error } = await supabase.rpc('match_tournaments', { p_match_ids: ids });
+      if (cancelled) return;
+      if (error) { setMatchLabels(new Map()); return; }
       const labels = new Map<string, string>();
       for (const t of (data ?? []) as { match_id: string; tournament_name: string | null; tournament_kind: string | null; match_kind: string | null }[]) {
         const label = t.match_kind === 'friendly' || (!t.tournament_name && !t.tournament_kind) ? 'Товарищеский матч' : MATCH_KIND_LABEL[t.tournament_kind ?? ''];
@@ -117,7 +120,7 @@ export default function ParentCalendar() {
       setMatchLabels(labels);
     })();
     return () => { cancelled = true; };
-  }, []);
+  }, [events]);
 
   // самая ранняя отметка ребёнка задаёт, с какого месяца показывать календарь
   useEffect(() => {
