@@ -484,7 +484,7 @@ describe('Экипировка: выгрузка в CSV (docs/acceptance/eq-expo
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1), { timeout: 5000 });
     expect(copied().split('\r\n')).toHaveLength(1101); // заголовок + 1100 вещей
     expect(new Set(copied().split('\r\n').slice(1).map(l => l.split(';')[8])).size).toBe(1100);
-  });
+  }, 20000); // 500 строк с кнопкой шага и галочкой (04.12) в jsdom рисуются дольше: прежний предел 5 с стал тесен
 
   it('#471 Ф9: отменённый заказ в выгрузку не попадает', async () => {
     seedExport(); mockClipboard();
@@ -536,7 +536,7 @@ describe('Экипировка: выгрузка в CSV (docs/acceptance/eq-expo
     const bytes = await new Promise<Uint8Array>(res => { const fr = new FileReader(); fr.onload = () => res(new Uint8Array(fr.result as ArrayBuffer)); fr.readAsArrayBuffer(blob); });
     expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     expect(new TextDecoder().decode(bytes.slice(3, 40))).toMatch(/^дата заказа;/);
-    expect(fake.calls).toEqual([]); // ни RPC, ни записей
+    expect(fake.calls.filter(c => c.name !== 'eq_sewing_summary')).toEqual([]); // ни RPC, ни записей (кроме фонового числа на кнопке «К пошиву», 0241: только чтение)
   });
 
   it('условие 10: ошибка загрузки заказов видна рядом с кнопками', async () => {
@@ -733,5 +733,100 @@ describe('Экипировка: отмена и восстановление з�
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Записать возврат' }));
     expect(await screen.findByText('Возврат больше оплаченной суммы.')).toBeInTheDocument();
     expect(fake.rpcCalls('eq_refund')).toEqual([{ o: 'o2', amt: 30, d: null, mth: 'Наличные', note: 'отказ', req: expect.any(String) }]);
+  });
+});
+
+// Условия: docs/acceptance/eq-quick-status-2026-12-04.md (Б1–Б6).
+describe('«Экипировка»: быстрая смена статуса из списка', () => {
+  const st = (id: string, name: string, status: string, issued: string[] = ['Форма', 'Куртка']) => ({ ...order(id, name, 160, 160, issued), status });
+  function seedStatus() {
+    fake.db.equipment_orders = [
+      st('a1', 'Иванов Пётр', 'new'),
+      st('a2', 'Сидоров Ян', 'sewing'),
+      st('a3', 'Петров Иван', 'ready', ['Форма']), // выдана только часть: «Выдан» ставить нельзя
+      st('a4', 'Козлов Лев', 'ready'),
+      st('a5', 'Орлов Глеб', 'issued'),
+      { ...st('a6', 'Волков Марк', 'accepted'), status: 'cancelled', cancel_reason: 'x', cancelled_at: '2026-10-01' },
+    ];
+    fake.db.equipment_catalog = [{ kit: 'Форма', price: 100, valid_from: '2026-08-01' }, { kit: 'Куртка', price: 60, valid_from: '2026-08-01' }];
+    fake.db.players = [];
+    fake.rpc.eq_set_order_status = () => null;
+  }
+  // блок действий стоит сразу под строкой заказа; у заказов без шага его нет (следующий элемент — другая строка)
+  const actionsOf = (name: string) => { const n = screen.getByText(name).closest('button')!.nextElementSibling; return n?.classList.contains('ks-line') ? (n as HTMLElement) : null; };
+
+  it('Б1: фильтр «Статус» оставляет заказы выбранного статуса', async () => {
+    seedStatus();
+    render(<Equipment />);
+    await screen.findByText('Иванов Пётр');
+    fireEvent.click(screen.getByRole('tab', { name: 'Все' }));
+    fireEvent.change(screen.getByLabelText('Статус'), { target: { value: 'ready' } });
+    expect(screen.getByText('Козлов Лев')).toBeInTheDocument();
+    expect(screen.getByText('Петров Иван')).toBeInTheDocument();
+    expect(screen.queryByText('Иванов Пётр')).not.toBeInTheDocument();
+    expect(screen.queryByText('Орлов Глеб')).not.toBeInTheDocument();
+  });
+
+  it('Б2: кнопка «Дальше» вызывает eq_set_order_status на один шаг и обновляет строку', async () => {
+    seedStatus();
+    render(<Equipment />);
+    await screen.findByText('Иванов Пётр');
+    const btn = screen.getByRole('button', { name: 'Дальше: Принят в заказ' });
+    fireEvent.click(btn);
+    await waitFor(() => expect(fake.rpcCalls('eq_set_order_status')).toEqual([{ o: 'a1', st: 'accepted' }]));
+    expect(await screen.findByRole('button', { name: 'Дальше: Начался пошив' })).toBeInTheDocument();
+  });
+
+  it('Б2: ошибка сервера показывается понятно и статус не меняется', async () => {
+    seedStatus();
+    fake.rpc.eq_set_order_status = () => ({ error: { message: 'bad transition' } });
+    render(<Equipment />);
+    await screen.findByText('Иванов Пётр');
+    fireEvent.click(screen.getByRole('button', { name: 'Дальше: Принят в заказ' }));
+    expect(await screen.findByText(/Статус можно менять только на один шаг вперёд/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Дальше: Принят в заказ' })).toBeInTheDocument();
+  });
+
+  it('Б3: кнопки нет у «Выдан», у отменённого; при невыданных вещах «Выдан» не предлагается', async () => {
+    seedStatus();
+    render(<Equipment />);
+    await screen.findByText('Иванов Пётр');
+    fireEvent.click(screen.getByRole('tab', { name: 'Все' }));
+    expect(actionsOf('Орлов Глеб')).toBeNull();
+    expect(actionsOf('Волков Марк')).toBeNull();
+    expect(within(actionsOf('Петров Иван')!).queryByRole('button')).not.toBeInTheDocument();
+    expect(within(actionsOf('Петров Иван')!).getByText(/Сначала отметьте выдачу всех вещей/)).toBeInTheDocument();
+    expect(within(actionsOf('Козлов Лев')!).getByRole('button', { name: 'Дальше: Выдан' })).toBeInTheDocument();
+  });
+
+  it('Б4–Б5: массовая смена: подтверждение со сводкой, по заказу на свой шаг, частичная ошибка остаётся выбранной', async () => {
+    seedStatus();
+    fake.rpc.eq_set_order_status = (a: { o: string }) => (a.o === 'a2' ? { error: { message: 'bad transition' } } : null);
+    render(<Equipment />);
+    await screen.findByText('Иванов Пётр');
+    fireEvent.click(screen.getByLabelText('Выбрать: Иванов Пётр'));
+    fireEvent.click(screen.getByLabelText('Выбрать: Сидоров Ян'));
+    expect(screen.queryByLabelText('Выбрать: Петров Иван')).not.toBeInTheDocument(); // шаг невозможен
+    expect(screen.getByText('Выбрано: 2')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Перевести на шаг вперёд' }));
+    const dlg = await screen.findByRole('dialog');
+    expect(fake.rpcCalls('eq_set_order_status')).toEqual([]); // без подтверждения ничего не записано
+    expect(within(dlg).getByText(/Новый → Принят в заказ/)).toBeInTheDocument();
+    expect(within(dlg).getByText(/Начался пошив → Готов к выдаче/)).toBeInTheDocument();
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Перевести' }));
+    await waitFor(() => expect(fake.rpcCalls('eq_set_order_status')).toEqual([{ o: 'a1', st: 'accepted' }, { o: 'a2', st: 'ready' }]));
+    expect(await screen.findByText(/Переведено: 1 из 2/)).toBeInTheDocument();
+    expect(screen.getByText(/Не удалось: 1/)).toBeInTheDocument();
+    expect(screen.getByText('Выбрано: 1')).toBeInTheDocument(); // неуспешный остался выбранным
+  });
+
+  it('Б6: выбор сбрасывается при смене фильтра', async () => {
+    seedStatus();
+    render(<Equipment />);
+    await screen.findByText('Иванов Пётр');
+    fireEvent.click(screen.getByLabelText('Выбрать: Иванов Пётр'));
+    expect(screen.getByText('Выбрано: 1')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Статус'), { target: { value: 'sewing' } });
+    expect(screen.queryByText(/^Выбрано:/)).not.toBeInTheDocument();
   });
 });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { coachError, compareGroups, fmtDate, groupByGroupName, today, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
@@ -6,11 +6,12 @@ import { EmptyState, ListRow, Pill, SearchInput, Segmented, SwitchRow } from '..
 import { BackNav } from '../ui/nav';
 import { useDirtyGuard, useNav, useNavState } from '../nav';
 import { Failure, Loading } from './Message';
+import EquipmentSewing, { SewingEntry } from './EquipmentSewing';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { settingNumberError, useClubSettings } from '../lib/clubSettings';
 import { CSV_BOM, csvFileName, equipmentCsv, notOrderedCsv, notOrderedFileName, notOrderedPlayers, type RosterPlayer } from '../lib/equipmentExport';
 import { initData } from '../lib/telegram';
-import { allKitsIssued, EQUIPMENT_REQUIRED_KEY, EQUIPMENT_REQUIRED_TEXT, isCancelled, issueStateLabel, kitIssued, lastStatusDate, orderDue, orderMatchesIssue, nextStatus, orderStatusLabel, prevStatus, type StatusEvent } from '../lib/equipment';
+import { allKitsIssued, EQUIPMENT_REQUIRED_KEY, ORDER_STATUSES, EQUIPMENT_REQUIRED_TEXT, isCancelled, issueStateLabel, kitIssued, lastStatusDate, orderDue, orderMatchesIssue, nextStatus, orderStatusLabel, prevStatus, type StatusEvent } from '../lib/equipment';
 
 interface Line { id?: string; kit: string; size: string | null; quantity: number; unit_price?: number | string | null }
 interface Order {
@@ -108,6 +109,7 @@ export default function Equipment() {
   const [fLoc, setFLoc] = useNavState('eq.loc', '', { entry: 0 });
   const [fIssue, setFIssue] = useNavState<'' | 'yes' | 'no'>('eq.issue', '', { entry: 0, persist: { kind: 'enum', values: ['', 'yes', 'no'] } });
   const [fOrd, setFOrd] = useNavState<'' | 'no'>('eq.ord', '', { entry: 0, persist: { kind: 'enum', values: ['', 'no'] } });
+  const [fStatus, setFStatus] = useNavState('eq.status', '', { entry: 0 });
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [exportMsg, setExportMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -132,8 +134,9 @@ export default function Equipment() {
       && (!fGroup || o.players?.groups?.name === fGroup)
       && (!fKit || o.equipment_order_lines.some(l => l.kit === fKit))
       && (!fLoc || (o.location ?? '') === fLoc)
+      && (!fStatus || o.status === fStatus)
       && (!fIssue || orderMatchesIssue(o.equipment_order_lines, o.equipment_issues, fIssue === 'yes', fKit));
-  }, [q, tab, fGroup, fKit, fLoc, fIssue]);
+  }, [q, tab, fGroup, fKit, fLoc, fIssue, fStatus]);
   // Для CSV: строка файла = вещь, поэтому состояние выдачи проверяется по самой вещи, а не по заказу.
   const lineOk = useCallback((o: { equipment_issues?: { kit: string }[] }, kit: string) => {
     const done = kitIssued(o.equipment_issues ?? [], kit);
@@ -155,6 +158,55 @@ export default function Equipment() {
     const total = live.reduce((s, o) => s + o.total, 0), paid = live.reduce((s, o) => s + Math.min(o.paid, o.total), 0);
     return { players: new Set(shown.map(o => o.players?.full_name ?? o.id)).size, total, paid, debt: total - paid };
   }, [shown]);
+
+  // Быстрая смена статуса из списка (docs/acceptance/eq-quick-status-2026-12-04.md): кнопка на строке и массовая смена по галочкам.
+  // Правила шагов проверяет сервер (eq_set_order_status); здесь только показываем, у кого шаг возможен.
+  const [picked, setPicked] = useState<Set<string>>(() => new Set());
+  const [stepBusy, setStepBusy] = useState<string | null>(null); // id заказа или 'bulk'
+  const [stepMsg, setStepMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const { ask: askStep, dialog: stepDialog } = useConfirm();
+  useEffect(() => { setPicked(new Set()); }, [q, tab, fGroup, fKit, fLoc, fIssue, fOrd, fStatus]);
+  const stepOf = (o: Order) => (isCancelled(o) ? undefined : nextStatus(o.status));
+  const needIssue = (o: Order) => stepOf(o) === 'issued' && !allKitsIssued(o.equipment_order_lines, o.equipment_issues);
+  const canStep = (o: Order) => !!stepOf(o) && !needIssue(o);
+  const pickedOrders = shown.filter(o => picked.has(o.id) && canStep(o));
+  const setStatusLocal = (id: string, status: string) => setOrders(prev => prev && prev.map(x => (x.id === id ? { ...x, status } : x)));
+  const stepOne = async (o: Order) => {
+    const next = stepOf(o);
+    if (!next || stepBusy) return;
+    setStepBusy(o.id);
+    setStepMsg(null);
+    const r = await supabase.rpc('eq_set_order_status', { o: o.id, st: next });
+    setStepBusy(null);
+    if (r.error) return setStepMsg({ ok: false, text: `${o.players?.full_name ?? 'Заказ'}: ${errText(r.error.message)}` });
+    setStatusLocal(o.id, next);
+  };
+  const stepMany = async () => {
+    if (stepBusy || pickedOrders.length === 0) return;
+    const plan = new Map<string, number>();
+    pickedOrders.forEach(o => { const k = `${orderStatusLabel(o.status)} → ${orderStatusLabel(stepOf(o))}`; plan.set(k, (plan.get(k) ?? 0) + 1); });
+    if (!(await askStep({
+      title: 'Перевести заказы на шаг вперёд?',
+      lines: [...plan.entries()].map(([k, n]) => [k, String(n)] as [string, string]),
+      note: 'Каждый заказ переходит на один следующий шаг. Назад можно вернуть в карточке заказа.',
+      confirmLabel: 'Перевести',
+    }))) return;
+    setStepBusy('bulk');
+    setStepMsg(null);
+    let ok = 0;
+    const failed: string[] = [];
+    const left = new Set(picked);
+    for (const o of pickedOrders) {
+      const next = stepOf(o)!;
+      const r = await supabase.rpc('eq_set_order_status', { o: o.id, st: next });
+      if (r.error) failed.push(`${o.players?.full_name ?? 'Заказ'}: ${errText(r.error.message)}`);
+      else { ok++; left.delete(o.id); setStatusLocal(o.id, next); }
+    }
+    setStepBusy(null);
+    setPicked(left);
+    setStepMsg({ ok: failed.length === 0, text: `Переведено: ${ok} из ${pickedOrders.length}.${failed.length ? ` Не удалось: ${failed.length}. ${failed.join('; ')}` : ''}` });
+    setReload(n => n + 1);
+  };
 
   // Выгрузка в CSV (docs/acceptance/eq-export-csv-2026-11-09.md): все заказы клуба (экран держит только последние 500)
   // с теми же фильтрами, что на экране; файл и копирование (в Mini App скачивание может быть закрыто).
@@ -269,6 +321,7 @@ export default function Equipment() {
   if (error) return <Failure title="Не удалось загрузить заказы" text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   const screen = nav.top.screen;
   if (screen === 'new') return <NewOrder onBack={() => nav.back()} onDone={done} />;
+  if (screen === 'sewing') return <EquipmentSewing onBack={() => nav.back()} />;
   if (screen === 'catalog') return <Catalog onBack={() => nav.back()} />;
   if (screen === 'text') return <RequirementEditor onBack={() => nav.back()} />;
   const open = screen === 'order' ? orders?.find(o => o.id === nav.top.params.id) : undefined;
@@ -281,6 +334,8 @@ export default function Equipment() {
       <div style={{ height: 10 }} />
       <button type="button" className="ks-btn" onClick={() => nav.push('new')}>Новый заказ</button>
       <div style={{ height: 10 }} />
+      <SewingEntry onOpen={() => nav.push('sewing')} />
+      <div style={{ height: 10 }} />
       <SearchInput label="Найти игрока" placeholder="Фамилия или имя" value={q} onChange={setQ} suggestions={q.trim().length >= 2 ? shown.slice(0, 8).map(o => o.players?.full_name ?? "") .filter(Boolean) : []} />
       <div className="ks-pair">
         <select className="ks-select" aria-label="Группа" value={fGroup} onChange={e => setFGroup(e.target.value)}><option value="">Все группы</option>{options.groups.map(g => <option key={g}>{g}</option>)}</select>
@@ -292,6 +347,7 @@ export default function Equipment() {
       </div>
       <div className="ks-pair">
         <select className="ks-select" aria-label="Заказ" disabled={!fKit} value={fKit ? fOrd : ''} onChange={e => setFOrd(e.target.value as '' | 'no')}><option value="">Заказ: любой</option><option value="no">Не заказан</option></select>
+        <select className="ks-select" aria-label="Статус" disabled={notMode} value={fStatus} onChange={e => setFStatus(e.target.value)}><option value="">Статус: любой</option>{ORDER_STATUSES.map(x => <option key={x.value} value={x.value}>{x.label}</option>)}<option value="cancelled">Отменён</option></select>
       </div>
       {orders && !notMode && (
         <div className="ks-tiles" style={{ marginBottom: 12, gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
@@ -306,6 +362,13 @@ export default function Equipment() {
         <button type="button" className="ks-btn secondary" disabled={exporting || !orders} onClick={() => void exportCsv('copy')}>Скопировать</button>
       </div>
       {exportMsg && <div role="status" className={exportMsg.ok ? 'ks-muted' : 'ks-error'} style={{ marginBottom: 12, fontSize: 13 }}>{exportMsg.text}</div>}
+      {stepMsg && <div role={stepMsg.ok ? 'status' : 'alert'} className={stepMsg.ok ? 'ks-muted' : 'ks-error'} style={{ marginBottom: 12, fontSize: 13 }}>{stepMsg.text}</div>}
+      {pickedOrders.length > 0 && (
+        <div className="ks-card" style={{ marginBottom: 12 }}>
+          <div className="ks-line"><b>Выбрано: {pickedOrders.length}</b><button type="button" className="ks-btn secondary" disabled={!!stepBusy} onClick={() => setPicked(new Set())}>Снять выбор</button></div>
+          <button type="button" className="ks-btn" style={{ marginTop: 8 }} disabled={!!stepBusy} onClick={() => void stepMany()}>Перевести на шаг вперёд</button>
+        </div>
+      )}
       {notMode ? (
         !notOrdered ? <Loading /> : notOrdered.length === 0 ? (
           <EmptyState icon="box" title="Все заказали" text={`Нет активных игроков без заказа: ${fKit}.`} />
@@ -327,8 +390,8 @@ export default function Equipment() {
           <details className="ks-group" key={group} open={!!fGroup || !!q.trim()}>
             <summary><div className="ks-line"><b>{group}</b><span className="muted">{items.length} заказ.</span></div></summary>
             {items.map(o => (
+              <Fragment key={o.id}>
               <ListRow
-                key={o.id}
                 avatar={o.players?.full_name ?? '—'}
                 title={o.players?.full_name ?? 'Игрок'}
                 sub={[[...new Set(o.equipment_order_lines.map(l => l.kit))].join(' + ') || 'без позиций', `${o.ordered_on ? fmtDate(o.ordered_on) : 'без даты'} · ${orderStatusLabel(o.status)} · выдано: ${issueState(o)}${missingOf(o).length ? ` · не заполнено: ${missingOf(o).join(', ')}${missingOf(o).includes('номер') && o.player_id && numbers.has(o.player_id) ? ` (номер ${numbers.get(o.player_id)} есть в другом заказе)` : ''}` : ''}`]}
@@ -337,10 +400,22 @@ export default function Equipment() {
                   : <Pill tone={o.paid >= o.total ? 'success' : 'danger'} dot>{o.paid >= o.total ? 'Оплачен' : `${o.paid} из ${gel(o.total)}`}</Pill>}
                 onClick={() => nav.push('order', { id: o.id })}
               />
+              {(canStep(o) || needIssue(o)) && (
+                <div className="ks-line" style={{ margin: '0 0 12px', padding: '0 4px' }}>
+                  {canStep(o) ? (
+                    <>
+                      <label className="ks-check"><input type="checkbox" aria-label={`Выбрать: ${o.players?.full_name ?? 'заказ'}`} checked={picked.has(o.id)} disabled={!!stepBusy} onChange={e => setPicked(prev => { const n = new Set(prev); if (e.target.checked) n.add(o.id); else n.delete(o.id); return n; })} /><span>Выбрать</span></label>
+                      <button type="button" className="ks-btn secondary" disabled={!!stepBusy} onClick={() => void stepOne(o)}>Дальше: {orderStatusLabel(stepOf(o))}</button>
+                    </>
+                  ) : <span className="muted">Сначала отметьте выдачу всех вещей</span>}
+                </div>
+              )}
+              </Fragment>
             ))}
           </details>
         ))
       )}
+      {stepDialog}
     </main>
   );
 }

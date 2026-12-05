@@ -77,6 +77,9 @@ preflight_partial "без 0209" '0209_player_profile_attributes' 0209_player_pro
 preflight_partial "без 0237" '0237_eq_sizes_location' 0237_eq_sizes_location
 # 0238 (заказ родителем, #652) зависит от 0237 (размеры и локация): при пропуске 0237 пропускается и 0238; на базе без обеих preflight не падает.
 preflight_partial "без 0238" '0238_eq_parent_order' 0238_eq_parent_order
+# 0245 (правка и отмена заказа родителем, #652) зависит от 0238 и расширяет ограничение событий: на базе без неё preflight не падает, строка 0245 даёт NOT_APPLIED.
+preflight_partial "без 0245" '0245_eq_parent_edit_cancel' 0245_eq_parent_edit_cancel
+preflight_partial "без 0241 и 0245" '0241_eq_order_alerts|0245_eq_parent_edit_cancel' 0241_eq_order_alerts 0245_eq_parent_edit_cancel
 preflight_partial "без 0237 и 0238" '0237_eq_sizes_location|0238_eq_parent_order' 0237_eq_sizes_location 0238_eq_parent_order
 # 0214 (идемпотентность платежей, #724) самостоятельна: на базе без неё preflight не должен падать, строка 0214 даёт NOT_APPLIED.
 preflight_partial "без 0214" '0214_payment_idempotency' 0214_payment_idempotency
@@ -97,7 +100,7 @@ preflight_partial "без 0220" '0220_notifications_finish_lease' 0220_notificat
 # 0221 (session_guest_discount, расширение fee_discount_log) самостоятельна: на базе без неё preflight не падает (to_regprocedure, to_regclass), строка 0221 даёт NOT_APPLIED.
 preflight_partial "без 0221" '0221_visit_discount' 0221_visit_discount
 # 0222 (is_admin против pg_temp) пересоздаёт функцию, существующую с 0002: на базе без 0222 функция есть со старым телом (search_path=public), строка 0222 даёт NOT_APPLIED, preflight не падает.
-preflight_partial "без 0222" '0222_is_admin_pg_temp_hardening' 0222_is_admin_pg_temp_hardening
+preflight_partial "без 0222 и 0247" '0222_is_admin_pg_temp_hardening|0247_definer_batch1' 0222_is_admin_pg_temp_hardening
 # 0223 (оценка тренера за матч) самостоятельна: на базе без неё preflight не падает (information_schema, to_regprocedure), строка 0223 даёт NOT_APPLIED.
 # Строка 0224 (версия правил от 2026-12-01): на пустой базе без клуба версии нет, статус NOT_APPLIED; её проверяет db/tests/migration_match_rating.sh (нет версии, старая, новая).
 preflight_partial "без 0223" '0223_match_rating_points' 0223_match_rating_points
@@ -136,12 +139,12 @@ preflight_0225_state "is_any_coach без pg_temp в search_path" "alter functio
 preflight_0225_state "club_event_current_club без pg_temp в search_path" "alter function public.club_event_current_club() set search_path = public"
 preflight_0225_state "is_any_coach доступна anon" "grant execute on function public.is_any_coach() to anon"
 preflight_0225_state "club_event_current_club недоступна authenticated" "revoke execute on function public.club_event_current_club() from authenticated"
-preflight_0225_state "is_any_coach со старым телом (таблица без public.)" "do \$f\$ begin execute replace(pg_get_functiondef('public.is_any_coach()'::regprocedure), 'public.coach_groups', 'coach_groups'); end \$f\$"
-preflight_0225_state "is_any_coach без public.current_user_id()" "do \$f\$ begin execute replace(pg_get_functiondef('public.is_any_coach()'::regprocedure), 'public.current_user_id()', 'current_user_id()'); end \$f\$"
+preflight_0225_state "is_any_coach со старым телом (таблица без public.)" "do \$f\$ begin execute replace(replace(pg_get_functiondef('public.is_any_coach()'::regprocedure), 'public.coach_groups', 'coach_groups'), 'SET search_path TO ''''', 'SET search_path TO public, pg_temp'); end \$f\$"
+preflight_0225_state "is_any_coach без public.current_user_id()" "do \$f\$ begin execute replace(replace(pg_get_functiondef('public.is_any_coach()'::regprocedure), 'public.current_user_id()', 'current_user_id()'), 'SET search_path TO ''''', 'SET search_path TO public, pg_temp'); end \$f\$"
 preflight_0225_state "is_any_coach не SECURITY DEFINER" "alter function public.is_any_coach() security invoker"
-preflight_0225_state "club_event_current_club теряет public.users" "do \$f\$ begin execute replace(pg_get_functiondef('public.club_event_current_club()'::regprocedure), 'public.users', 'users'); end \$f\$"
-preflight_0225_state "club_event_current_club теряет public.clubs" "do \$f\$ begin execute replace(pg_get_functiondef('public.club_event_current_club()'::regprocedure), 'public.clubs', 'clubs'); end \$f\$"
-preflight_0225_state "club_event_current_club теряет public.current_user_id()" "do \$f\$ begin execute replace(pg_get_functiondef('public.club_event_current_club()'::regprocedure), 'public.current_user_id()', 'current_user_id()'); end \$f\$"
+preflight_0225_state "club_event_current_club теряет public.users" "do \$f\$ begin execute replace(replace(pg_get_functiondef('public.club_event_current_club()'::regprocedure), 'public.users', 'users'), 'SET search_path TO ''''', 'SET search_path TO public, pg_temp'); end \$f\$"
+preflight_0225_state "club_event_current_club теряет public.clubs" "do \$f\$ begin execute replace(replace(pg_get_functiondef('public.club_event_current_club()'::regprocedure), 'public.clubs', 'clubs'), 'SET search_path TO ''''', 'SET search_path TO public, pg_temp'); end \$f\$"
+preflight_0225_state "club_event_current_club теряет public.current_user_id()" "do \$f\$ begin execute replace(replace(pg_get_functiondef('public.club_event_current_club()'::regprocedure), 'public.current_user_id()', 'current_user_id()'), 'SET search_path TO ''''', 'SET search_path TO public, pg_temp'); end \$f\$"
 preflight_0225_state "club_event_current_club не SECURITY DEFINER" "alter function public.club_event_current_club() security invoker"
 preflight_0225_state "save_match_team со старым телом (первый клуб по id)" "do \$f\$ begin execute replace(pg_get_functiondef('public.save_match_team(text,date,text,integer,integer,jsonb)'::regprocedure), 'club := club_event_current_club();', 'select c.id into club from clubs c order by c.id limit 1;'); end \$f\$"
 preflight_0225_state "save_match_team без pg_temp в search_path" "alter function public.save_match_team(text,date,text,integer,integer,jsonb) set search_path = public"
@@ -159,10 +162,82 @@ preflight_partial "без 0236" '0236_revoke_consent_idempotent' 0236_revoke_con
 # 0239 (права service_role на сборы, #602) самостоятельна: на базе без неё preflight не падает (to_regclass, has_table_privilege), строка 0239 даёт NOT_APPLIED.
 preflight_partial "без 0239" '0239_camp_service_role_privileges' 0239_camp_service_role_privileges
 # 0240 (основа Owner, #269 PR-A) самостоятельна: на базе без неё схемы и функций нет (to_regnamespace/to_regclass/to_regprocedure), строка 0240 даёт NOT_APPLIED.
-preflight_partial "без 0240 и 0242" '0240_owner_foundation|0242_owner_income' 0240_owner_foundation 0242_owner_income
-# 0242 (подтверждённые поступления Owner, #269 PR-B): на базе без неё (0240 применена) строка 0242 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0242" '0242_owner_income' 0242_owner_income
-preflight_partial "без 0243" '0243_match_tournaments_ids' 0243_match_tournaments_ids
+preflight_partial "без 0240, 0242 и 0243" '0240_owner_foundation|0242_owner_income|0243_owner_income_breakdown' 0240_owner_foundation 0242_owner_income 0243_owner_income_breakdown
+# 0246 (сводка считает и заказы админа): на базе без неё строка 0246 даёт NOT_APPLIED и preflight не падает.
+preflight_partial "без 0246" '0246_eq_digest_admin_orders' 0246_eq_digest_admin_orders
+# Откат 0246: сводка снова считает только заказы родителей; повторное применение проходит без ошибок.
+echo "== rollback 0246 (db/ops/rollback-0246-eq-digest-admin-orders.sql)"
+rb46="${DB}_rb46"
+$PSQL -q -d postgres -c "drop database if exists $rb46" -c "create database $rb46"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb46" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rb46" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0246: миграция $f не применилась"; fail=1; }; done
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rb46" -f db/ops/rollback-0246-eq-digest-admin-orders.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -q -At -d "$rb46" -c "select pg_get_functiondef(to_regprocedure('public.eq_digest_run()')) like '%source = ''parent''%'")" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb46" -f db/migrations/0246_eq_digest_admin_orders.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -q -At -d "$rb46" -c "select pg_get_functiondef(to_regprocedure('public.eq_digest_run()')) not like '%source = ''parent''%'")" = "t" ]; then
+  echo "ok - rollback 0246 вернул сводку только для заказов родителей, повторное применение проходит"
+else echo "not ok - rollback 0246 не отработал"; fail=1; fi
+# Строка 0246 проверяет и закрытие функции от anon: лишний EXECUTE у anon даёт NOT_APPLIED, после REVOKE снова APPLIED (ревью #960).
+st46() { $PSQL -q -At -d "$rb46" -f db/ops/preflight.sql | awk -F'|' '$1 == "0246_eq_digest_admin_orders" {print $3}'; }
+[ "$(st46)" = "APPLIED" ] || { echo "not ok - preflight 0246 до проверки ACL не APPLIED ($(st46))"; fail=1; }
+$PSQL -q -d "$rb46" -c "grant execute on function public.eq_digest_run() to anon"
+[ "$(st46)" = "NOT_APPLIED" ] && echo "ok - preflight 0246: EXECUTE у anon даёт NOT_APPLIED" || { echo "not ok - preflight 0246 не заметил EXECUTE у anon ($(st46))"; fail=1; }
+$PSQL -q -d "$rb46" -c "revoke execute on function public.eq_digest_run() from anon"
+[ "$(st46)" = "APPLIED" ] && echo "ok - preflight 0246: после REVOKE снова APPLIED" || { echo "not ok - preflight 0246 после REVOKE не APPLIED ($(st46))"; fail=1; }
+$PSQL -q -d postgres -c "drop database if exists $rb46"
+preflight_partial "без 0242 и 0243" '0242_owner_income|0243_owner_income_breakdown' 0242_owner_income 0243_owner_income_breakdown
+# 0243 (разрезы поступлений Owner, #269 PR-D): на базе без неё (0240 и 0242 применены) строка 0243 даёт NOT_APPLIED и preflight не падает.
+preflight_partial "без 0243" '0243_owner_income_breakdown' 0243_owner_income_breakdown
+# 0247 (пачка 1 закрепления search_path, #951–#953): на базе без неё строка 0247 даёт NOT_APPLIED и preflight не падает.
+preflight_partial "без 0247" '0247_definer_batch1' 0247_definer_batch1
+# 0249 (match_tournaments с p_match_ids, #904): на базе без неё строка 0249 даёт NOT_APPLIED и preflight не падает.
+preflight_partial "без 0249" '0249_match_tournaments_ids' 0249_match_tournaments_ids
+# 0241 (оповещения о заказах экипировки) самостоятельна: на базе без неё preflight не падает (to_regclass/to_regprocedure), строка 0241 даёт NOT_APPLIED.
+preflight_partial "без 0241" '0241_eq_order_alerts' 0241_eq_order_alerts
+# Откат 0241: убирает функции, триггеры, таблицу передач и колонки; повторное применение проходит без ошибок.
+echo "== rollback 0241 (db/ops/rollback-0241-equipment-alerts.sql)"
+rb41="${DB}_rb41"
+$PSQL -q -d postgres -c "drop database if exists $rb41" -c "create database $rb41"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb41" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rb41" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0241: миграция $f не применилась"; fail=1; }; done
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rb41" -f db/ops/rollback-0241-equipment-alerts.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -q -At -d "$rb41" -c "select to_regclass('public.equipment_sewing_batches') is null and to_regprocedure('public.eq_digest_run()') is null and to_regprocedure('public.eq_sewing_mark(uuid[],uuid)') is null and not exists (select 1 from information_schema.columns where table_schema = 'public' and column_name in ('digest_sent_at', 'sewing_batch_id')) and not exists (select 1 from pg_trigger where tgname in ('equipment_orders_notify_each', 'equipment_lines_sewing_reset'))")" = "t" ]; then
+  echo "ok - rollback 0241 убрал функции, триггеры, таблицу передач и колонки"
+else echo "not ok - rollback 0241 не отработал"; fail=1; fi
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rb41" -f db/migrations/0241_eq_order_alerts.sql >/dev/null 2>&1 && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb41" -f db/migrations/0241_eq_order_alerts.sql >/dev/null 2>&1; then
+  echo "ok - 0241 применяется после отката и повторно без ошибок"
+else echo "not ok - 0241 после отката или повторно не применилась"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb41"
+# 0244 (рассылка «не записанным на сбор», #602) пересоздаёт функции рассылок 0187/0190: на базе без неё функции есть со старыми телами, строка 0244 даёт NOT_APPLIED.
+preflight_partial "без 0244" '0244_camp_broadcast_unregistered' 0244_camp_broadcast_unregistered
+# 0244: права EXECUTE у service_role и anon на функции рассылок (ревью #955): выдача права портит состояние, REVOKE возвращает APPLIED.
+preflight_0244_state() {  # $1 метка, $2 sql порчи, $3 sql возврата
+  local label=$1 bad=$2 fix=$3 pdb="${DB}_pre" out st
+  $PSQL -q -d postgres -c "drop database if exists $pdb" -c "create database $pdb"
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$pdb" -f db/tests/setup_local.sql
+  for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$pdb" -f "$f" >/dev/null 2>&1 || { echo "not ok - preflight 0244 ($label): миграция $f не применилась"; fail=1; }; done
+  st=$($PSQL -q -At -d "$pdb" -f db/ops/preflight.sql 2>&1 | awk -F'|' '$1 == "0244_camp_broadcast_unregistered" {print $3}')
+  [ "$st" = "APPLIED" ] || { echo "not ok - preflight 0244 ($label): до порчи ожидался APPLIED, получено '$st'"; fail=1; }
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$pdb" -c "$bad" >/dev/null
+  st=$($PSQL -q -At -d "$pdb" -f db/ops/preflight.sql 2>&1 | awk -F'|' '$1 == "0244_camp_broadcast_unregistered" {print $3}')
+  if [ "$st" = "NOT_APPLIED" ]; then echo "ok - preflight 0244 ($label): право выдано, статус NOT_APPLIED"; else echo "not ok - preflight 0244 ($label): ожидался NOT_APPLIED, получено '$st'"; fail=1; fi
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$pdb" -c "$fix" >/dev/null
+  st=$($PSQL -q -At -d "$pdb" -f db/ops/preflight.sql 2>&1 | awk -F'|' '$1 == "0244_camp_broadcast_unregistered" {print $3}')
+  if [ "$st" = "APPLIED" ]; then echo "ok - preflight 0244 ($label): после REVOKE снова APPLIED"; else echo "not ok - preflight 0244 ($label): после REVOKE ожидался APPLIED, получено '$st'"; fail=1; fi
+  $PSQL -q -d postgres -c "drop database if exists $pdb"
+}
+for fn in "camp_broadcast_check(uuid,text,text)" "camp_broadcast_audience(uuid,text,text)" "camp_broadcast_preview(uuid,text,text)" "camp_broadcast_send(uuid,text,text,integer,text)"; do
+  preflight_0244_state "service_role: $fn" "grant execute on function public.$fn to service_role" "revoke execute on function public.$fn from service_role"
+done
+for fn in "camp_broadcast_check(uuid,text,text)" "camp_broadcast_audience(uuid,text,text)" "camp_broadcast_preview(uuid,text,text)" "camp_broadcast_send(uuid,text,text,integer,text)"; do
+  preflight_0244_state "PUBLIC: $fn" "grant execute on function public.$fn to public" "revoke execute on function public.$fn from public"
+done
+for fn in "camp_broadcast_check(uuid,text,text)" "camp_broadcast_audience(uuid,text,text)" "camp_broadcast_preview(uuid,text,text)" "camp_broadcast_send(uuid,text,text,integer,text)"; do
+  preflight_0244_state "anon: $fn" "grant execute on function public.$fn to anon" "revoke execute on function public.$fn from anon"
+done
+for fn in "camp_broadcast_check(uuid,text,text)" "camp_broadcast_audience(uuid,text,text)"; do
+  preflight_0244_state "authenticated: $fn" "grant execute on function public.$fn to authenticated" "revoke execute on function public.$fn from authenticated"
+done
 # Откат 0240 (#269 PR-A): на пустом реестре убирает контур, при непустом отказывает и ничего не теряет (O14).
 echo "== rollback 0240 (db/ops/rollback-0240-owner-foundation.sql)"
 rbdb="${DB}_rb"
@@ -173,6 +248,11 @@ for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f "$f" 
 if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0240-owner-foundation.sql >/dev/null 2>&1; then echo "not ok - rollback 0240 не отказал при наличии объектов 0242"; fail=1
 elif [ "$($PSQL -q -At -d "$rbdb" -c "select to_regprocedure('public.owner_income_summary(date,date)') is not null and to_regprocedure('public.owner_income_list(date,date,text,integer,integer)') is not null and to_regprocedure('public.owner_me()') is not null and to_regclass('owner_private.grants') is not null")" = "t" ]; then echo "ok - rollback 0240 при наличии 0242 отказал, функции 0242 и контур 0240 на месте"
 else echo "not ok - rollback 0240 при наличии 0242 что-то удалил"; fail=1; fi
+# Порядок отката (PR-D): пока есть объекты 0243, rollback 0242 и rollback 0240 отказывают; сначала rollback 0243.
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0242-owner-income.sql >/dev/null 2>&1; then echo "not ok - rollback 0242 не отказал при наличии объектов 0243"; fail=1
+elif [ "$($PSQL -q -At -d "$rbdb" -c "select to_regprocedure('public.owner_income_breakdown(date,date,date,date)') is not null and to_regprocedure('public.owner_income_summary(date,date)') is not null")" = "t" ]; then echo "ok - rollback 0242 при наличии 0243 отказал, функции 0242 и 0243 на месте"
+else echo "not ok - rollback 0242 при наличии 0243 что-то удалил"; fail=1; fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0243-owner-income-breakdown.sql >/dev/null 2>&1 || { echo "not ok - rollback 0243 не отработал"; fail=1; }
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0242-owner-income.sql >/dev/null 2>&1 || { echo "not ok - rollback 0242 перед rollback 0240 не отработал"; fail=1; }
 if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0240-owner-foundation.sql >/dev/null 2>&1 \
    && [ "$($PSQL -q -At -d "$rbdb" -c "select to_regnamespace('owner_private') is null and to_regprocedure('public.owner_me()') is null")" = "t" ]; then
@@ -191,6 +271,38 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0242-owner-income.s
    && [ "$($PSQL -q -At -d "$rbdb" -c "select to_regprocedure('public.owner_income_summary(date,date)') is null and to_regprocedure('public.owner_income_list(date,date,text,integer,integer)') is null and to_regprocedure('owner_private.income_guard(date,date)') is null and to_regprocedure('owner_private.income_rows(uuid[],date,date)') is null and to_regclass('owner_private.grants') is not null and to_regprocedure('public.owner_me()') is not null")" = "t" ]; then
   echo "ok - rollback 0242 убрал функции поступлений, реестр 0240 на месте"
 else echo "not ok - rollback 0242 не отработал"; fail=1; fi
+# Откат 0243 (#269 PR-D): убирает только функции разрезов; сводка и список 0242 и реестр 0240 остаются.
+echo "== rollback 0243 (db/ops/rollback-0243-owner-income-breakdown.sql)"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0242_owner_income.sql >/dev/null 2>&1
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0243_owner_income_breakdown.sql >/dev/null 2>&1
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0243-owner-income-breakdown.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -q -At -d "$rbdb" -c "select to_regprocedure('public.owner_income_breakdown(date,date,date,date)') is null and to_regprocedure('owner_private.income_dims(uuid[],date,date)') is null and to_regprocedure('public.owner_income_summary(date,date)') is not null and to_regprocedure('public.owner_income_list(date,date,text,integer,integer)') is not null and to_regclass('owner_private.grants') is not null")" = "t" ]; then
+  echo "ok - rollback 0243 убрал функции разрезов, 0242 и реестр 0240 на месте"
+else echo "not ok - rollback 0243 не отработал"; fail=1; fi
+# Откат 0247 (#951–#953, пачка 1): конфигурация search_path всех 26 функций до 0247 фиксируется, после отката совпадает точно; повторное применение даёт пустой путь у всех 26.
+echo "== rollback 0247 (db/ops/rollback-0247-definer-batch1.sql)"
+rb47="${DB}_rb47"
+q47="select string_agg(p.oid::regprocedure::text || '=' || coalesce(array_to_string(p.proconfig, ','), '-'), E'\\n' order by p.oid::regprocedure::text) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('camp_has_my_child', 'camp_location', 'camp_owns_participant', 'camp_public', 'camp_visible_to_parent', 'can_see_team', 'club_event_current_club', 'extra_place', 'group_location', 'group_rating', 'is_admin', 'is_any_coach', 'is_any_guardian', 'is_coach_of_club', 'is_coach_of_group', 'is_coach_of_player', 'is_coach_of_subscription', 'is_guardian_in_group', 'is_guardian_of', 'is_location_admin', 'is_match_staff', 'is_self_player', 'player_location', 'points_start', 'rsvp_is_invited_guardian', 'rsvp_match_visible')"
+n47="select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('camp_has_my_child', 'camp_location', 'camp_owns_participant', 'camp_public', 'camp_visible_to_parent', 'can_see_team', 'club_event_current_club', 'extra_place', 'group_location', 'group_rating', 'is_admin', 'is_any_coach', 'is_any_guardian', 'is_coach_of_club', 'is_coach_of_group', 'is_coach_of_player', 'is_coach_of_subscription', 'is_guardian_in_group', 'is_guardian_of', 'is_location_admin', 'is_match_staff', 'is_self_player', 'player_location', 'points_start', 'rsvp_is_invited_guardian', 'rsvp_match_visible') and p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=\"\"']"
+$PSQL -q -d postgres -c "drop database if exists $rb47" -c "create database $rb47"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb47" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do
+  case "$f" in *0247_definer_batch1.sql) continue;; esac
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$rb47" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0247: миграция $f не применилась"; fail=1; }
+done
+before47=$($PSQL -q -At -d "$rb47" -c "$q47")
+if [ "$($PSQL -q -At -d "$rb47" -c "$n47")" = "0" ] && [ "$(printf '%s\n' "$before47" | wc -l)" = "26" ]; then echo "ok - до 0247 ни одна из 26 функций не на пустом search_path (снимок 26 конфигураций)"; else echo "not ok - до 0247 состояние 26 функций неожиданное"; fail=1; fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb47" -f db/migrations/0247_definer_batch1.sql >/dev/null 2>&1 || { echo "not ok - 0247 не применилась"; fail=1; }
+if [ "$($PSQL -q -At -d "$rb47" -c "$n47")" = "26" ]; then echo "ok - после 0247 у всех 26 функций search_path пустой"; else echo "not ok - после 0247 не у всех 26 пустой search_path"; fail=1; fi
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rb47" -f db/ops/rollback-0247-definer-batch1.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -q -At -d "$rb47" -c "$q47")" = "$before47" ]; then
+  echo "ok - rollback 0247 вернул точную прежнюю конфигурацию всех 26 функций"
+else echo "not ok - rollback 0247 не вернул прежнюю конфигурацию 26 функций"; fail=1; fi
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rb47" -f db/migrations/0247_definer_batch1.sql >/dev/null 2>&1 && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb47" -f db/migrations/0247_definer_batch1.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -q -At -d "$rb47" -c "$n47")" = "26" ]; then
+  echo "ok - 0247 применяется после отката и повторно; у всех 26 снова пустой search_path"
+else echo "not ok - 0247 после отката или повторно не применилась"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb47"
 $PSQL -q -d postgres -c "drop database if exists $rbdb"
 # TECH-01 (#941): preflight и postcheck сами ловят любую лишнюю привилегию на контуре Owner (схема, таблица, колонки, функции; PUBLIC, anon, authenticated, service_role).
 echo "== preflight/postcheck 0240: выдача запрещённой привилегии даёт NOT APPLIED / ok=f"
@@ -280,6 +392,10 @@ echo "== db/tests/concurrency_eq_sizes_save.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_sizes_save.sh || fail=1
 echo "== db/tests/concurrency_eq_parent_order.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_parent_order.sh || fail=1
+echo "== db/tests/concurrency_eq_parent_edit_cancel.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_parent_edit_cancel.sh || fail=1
+echo "== db/tests/concurrency_eq_alerts.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_alerts.sh || fail=1
 echo "== db/tests/postcheck_acl.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/postcheck_acl.sh || fail=1
 echo "== db/tests/concurrency_eq_bundle_recalc.sh"

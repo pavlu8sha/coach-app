@@ -6,6 +6,7 @@ import PlayerCard from './PlayerCard';
 
 const player = { id: 'p1', full_name: 'Иванов Пётр', first_name: null, last_name: null, primary_position: null, jersey_number: null, jersey_team: null, jersey_season_start: null, birth_date: '2017-03-10', group_id: 'g1', status: 'active' as const, external_id: 'KS-001', group_name: 'U9-A' };
 function seed() {
+  fake.db.players = [{ id: 'p1', created_at: '2026-09-01T00:00:00Z', ends_on: null, external_id: 'KS-0001' }]; // строка игрока обязательна: без неё карточка показывает ошибку (0248)
   fake.db.prices = [{ group_id: null, kind: 'subscription', amount: 165, valid_from: '2026-09-01', valid_to: null }];
   fake.db.payments = [];
   fake.db.subscriptions = [];
@@ -190,5 +191,60 @@ describe('карточка игрока «Платит за визит»', () =>
     expect(screen.queryByText(/Октябрь 2026/)).toBeNull();
     expect(screen.queryByText(/Декабрь 2026/)).toBeNull();
     expect(screen.getAllByRole('button', { name: 'Закрыть без оплаты' })).toHaveLength(1); // только сентябрь (до начала)
+  });
+});
+
+// 0248: новый игрок не считается до даты добавления (docs/PLAYER_ADDED_DATE_ACCEPTANCE.md, п. 4)
+describe('карточка нового игрока (добавлен в приложении)', () => {
+  it('ложные строки абонементов за месяцы до добавления не рисуются; месяц с платежом и месяц добавления рисуются', async () => {
+    seed();
+    fake.db.players = [{ id: 'p1', created_at: '2026-11-15T10:00:00Z', ends_on: null, external_id: null }];
+    fake.db.subscriptions = [
+      { player_id: 'p1', month: '2026-10-01', group_id: 'g1', discount: false, written_off: false },
+      { player_id: 'p1', month: '2026-11-01', group_id: 'g1', discount: false, written_off: false },
+    ];
+    fake.db.payments = [];
+    render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+    expect(await screen.findByText(/Ноябрь 2026/)).toBeInTheDocument();
+    expect(screen.queryByText(/Октябрь 2026/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Сентябрь 2026/)).not.toBeInTheDocument();
+  });
+  it('игрок из импорта (external_id): строки абонементов задают начало истории, как раньше', async () => {
+    seed();
+    fake.db.players = [{ id: 'p1', created_at: '2026-11-15T10:00:00Z', ends_on: null, external_id: 'KS-0001' }];
+    fake.db.subscriptions = [{ player_id: 'p1', month: '2026-10-01', group_id: 'g1', discount: false, written_off: false }];
+    render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+    expect(await screen.findByText(/Октябрь 2026/)).toBeInTheDocument();
+  });
+  it('новый игрок: месяц до добавления с платежом остаётся', async () => {
+    seed();
+    fake.db.players = [{ id: 'p1', created_at: '2026-11-15T10:00:00Z', ends_on: null, external_id: null }];
+    fake.db.payments = [{ player_id: 'p1', amount: 165, paid_on: '2026-10-05', pay_month: '2026-10-01' }];
+    render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+    expect(await screen.findByText(/Октябрь 2026/)).toBeInTheDocument();
+  });
+});
+
+describe('карточка нового игрока: ошибка загрузки даты добавления', () => {
+  it('при ошибке запроса players карточка показывает ошибку и не рисует старые месяцы по строкам абонементов', async () => {
+    seed();
+    fake.db.players = [{ id: 'p1', created_at: '2026-11-15T10:00:00Z', ends_on: null, external_id: null }];
+    fake.db.subscriptions = [{ player_id: 'p1', month: '2026-10-01', group_id: 'g1', discount: false, written_off: false }];
+    fake.errors.players = 'players недоступны';
+    render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+    expect(await screen.findByText('Не удалось загрузить игрока')).toBeInTheDocument();
+    expect(screen.queryByText(/Октябрь 2026/)).not.toBeInTheDocument();
+    fake.errors = {};
+  });
+});
+
+describe('карточка: нет строки игрока', () => {
+  it('maybeSingle даёт data: null без ошибки: карточка показывает ошибку и не рисует старые месяцы по абонементам', async () => {
+    seed();
+    fake.db.players = [];
+    fake.db.subscriptions = [{ player_id: 'p1', month: '2026-10-01', group_id: 'g1', discount: false, written_off: false }];
+    render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+    expect(await screen.findByText('Не удалось загрузить игрока')).toBeInTheDocument();
+    expect(screen.queryByText(/Октябрь 2026/)).not.toBeInTheDocument();
   });
 });

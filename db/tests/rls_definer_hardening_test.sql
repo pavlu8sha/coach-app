@@ -155,8 +155,14 @@ select is(
         'owner_me',
         -- 0242 (#269 PR-B): сводка и список подтверждённых поступлений; только активный Owner (проверка по реестру внутри), только чтение
         'owner_income_summary', 'owner_income_list',
+        -- 0243 (#269 PR-D): разрезы поступлений (филиалы, группы, способ оплаты, недели, сравнение); только активный Owner, только чтение
+        'owner_income_breakdown',
         -- 0238 (#652): заказ экипировки родителем; проверка «родитель этого ребёнка» (parent_access_ok) и выключатель внутри, без пользователя forbidden
-        'eq_parent_create_order', 'eq_parent_create_batch')),
+        'eq_parent_create_order', 'eq_parent_create_batch',
+        -- 0245 (#652): правка и отмена заказа родителем; доступ (parent_access_ok), выключатель, статус и оплата внутри, без пользователя forbidden
+        'eq_parent_edit_order', 'eq_parent_cancel_order',
+        -- 0241: «К пошиву»; только администратор (is_admin() внутри), без пользователя отказ 42501
+        'eq_sewing_summary', 'eq_sewing_mark', 'eq_sewing_unmark')),
   '', 'список функций, доступных вошедшим пользователям, не расширился без решения');
 
 select is(
@@ -168,13 +174,13 @@ select is(
 -- Функции с этим стандартом перечислены здесь; каждую новую SECURITY DEFINER функцию добавляйте в список сразу при создании.
 select is(
   (select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'public' and p.proname in ('eq_kit_sizes', 'eq_sizes_save', 'eq_size_assert', 'eq_player_location', 'eq_parent_create_order', 'eq_parent_create_batch', 'eq_parent_make_order', 'eq_parent_batch_key', 'owner_income_summary', 'owner_income_list')
+    where n.nspname = 'public' and p.proname in ('eq_kit_sizes', 'eq_sizes_save', 'eq_size_assert', 'eq_player_location', 'eq_parent_create_order', 'eq_parent_create_batch', 'eq_parent_make_order', 'eq_parent_batch_key', 'eq_parent_edit_order', 'eq_parent_cancel_order', 'eq_parent_lock_order', 'eq_parent_lines_snapshot', 'owner_income_summary', 'owner_income_list', 'owner_income_breakdown', 'camp_has_my_child', 'camp_location', 'camp_owns_participant', 'camp_public', 'camp_visible_to_parent', 'can_see_team', 'club_event_current_club', 'extra_place', 'group_location', 'group_rating', 'is_admin', 'is_any_coach', 'is_any_guardian', 'is_coach_of_club', 'is_coach_of_group', 'is_coach_of_player', 'is_coach_of_subscription', 'is_guardian_in_group', 'is_guardian_of', 'is_location_admin', 'is_match_staff', 'is_self_player', 'player_location', 'points_start', 'rsvp_is_invited_guardian', 'rsvp_match_visible')
       and not (p.prosecdef and p.proconfig = array['search_path=""'])),
-  '', 'функции нового стандарта (0237, 0238, 0242) объявлены SECURITY DEFINER с search_path = пусто');
+  '', 'функции нового стандарта (0237, 0238, 0242, 0243, 0245, 0247) объявлены SECURITY DEFINER с search_path = пусто');
 select is(
   (select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'public' and p.proname in ('eq_kit_sizes', 'eq_sizes_save', 'eq_size_assert', 'eq_player_location', 'eq_parent_create_order', 'eq_parent_create_batch', 'eq_parent_make_order', 'eq_parent_batch_key', 'owner_income_summary', 'owner_income_list')),
-  10, 'функции нового стандарта (0237, 0238, 0242) на месте');
+    where n.nspname = 'public' and p.proname in ('eq_kit_sizes', 'eq_sizes_save', 'eq_size_assert', 'eq_player_location', 'eq_parent_create_order', 'eq_parent_create_batch', 'eq_parent_make_order', 'eq_parent_batch_key', 'eq_parent_edit_order', 'eq_parent_cancel_order', 'eq_parent_lock_order', 'eq_parent_lines_snapshot', 'owner_income_summary', 'owner_income_list', 'owner_income_breakdown', 'camp_has_my_child', 'camp_location', 'camp_owns_participant', 'camp_public', 'camp_visible_to_parent', 'can_see_team', 'club_event_current_club', 'extra_place', 'group_location', 'group_rating', 'is_admin', 'is_any_coach', 'is_any_guardian', 'is_coach_of_club', 'is_coach_of_group', 'is_coach_of_player', 'is_coach_of_subscription', 'is_guardian_in_group', 'is_guardian_of', 'is_location_admin', 'is_match_staff', 'is_self_player', 'player_location', 'points_start', 'rsvp_is_invited_guardian', 'rsvp_match_visible')),
+  41, 'функции нового стандарта (0237, 0238, 0242, 0243, 0245, 0247) на месте');
 
 select * from finish();
 rollback;

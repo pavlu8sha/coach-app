@@ -369,6 +369,7 @@ describe('Админ: рассылки (условие 47)', () => {
       'Мама Вера: ждёт отправки',
       'Папа Глеб: очищено из очереди',
     ]);
+    expect(list.style.overflowWrap).toBe('anywhere'); // длинный текст ошибки не выходит за край экрана (113)
   });
   it('подавленные по согласию (skipped): отдельный счётчик журнала и строка результата', async () => {
     seed();
@@ -541,6 +542,20 @@ describe('Админ: рассылка записанным на сбор (ус�
     fireEvent.click(screen.getByRole('button', { name: 'Предпросмотр' }));
     await waitFor(() => expect(fake.rpcCalls('camp_broadcast_preview')).toHaveLength(2));
     expect(fake.rpcCalls('camp_broadcast_preview').map(c => (c as { k: string }).k)).toEqual(['participants', 'info']);
+  });
+  it('«Не записанным на сбор» уходит видом unregistered, по умолчанию остаётся «Записанным» (условие 106)', async () => {
+    seed();
+    fake.rpc.camp_broadcast_list = () => [{ id: 'b2', kind: 'unregistered', body: 'Бронь', recipients: 4, author_name: 'Админ', created_at: '2026-12-04T10:00:00Z', pending: 0, sent: 4, failed: 0, skipped: 0, cleared: 0 }];
+    fake.rpc.camp_broadcast_preview = () => ({ ...preview, unreachable: null });
+    await openCamp('Рассылки');
+    expect(await screen.findByRole('tab', { name: 'Записанным на сбор', selected: true })).toBeInTheDocument();
+    expect(await screen.findByText('Не записанным на сбор', { selector: 'b' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Не записанным на сбор' }));
+    fireEvent.change(screen.getByPlaceholderText('Сообщение родителям, чьи дети ещё не записаны'), { target: { value: 'Бронь до 5 декабря' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Предпросмотр' }));
+    await waitFor(() => expect(fake.rpcCalls('camp_broadcast_preview')).toHaveLength(1));
+    expect(fake.rpcCalls('camp_broadcast_preview')[0]).toEqual({ cid: 'c1', k: 'unregistered', b: 'Бронь до 5 декабря' });
+    expect(screen.queryByText(/не дойдёт/)).toBeNull();
   });
   it('журнал подписывает вид записанным', async () => {
     seed();
