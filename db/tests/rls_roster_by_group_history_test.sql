@@ -1,13 +1,19 @@
 -- pgTAP: состав «Отметок» по истории групп (0253). Условия: docs/ROSTER_BY_GROUP_HISTORY_ACCEPTANCE.md. Фикстуры вымышленные.
 begin;
 create extension if not exists pgtap;
-select plan(21);
+select plan(28);
 
 insert into clubs (id, name) values ('00000000-0000-0000-0000-00000000c001', 'Клуб');
 insert into users (id, telegram_id, display_name, is_admin) values
   ('00000000-0000-0000-0000-0000000000a1', 7701, 'Админ', true),
   ('00000000-0000-0000-0000-0000000000c1', 7702, 'Тренер', false),
   ('00000000-0000-0000-0000-0000000000b1', 7703, 'Родитель', false);
+insert into clubs (id, name) values ('00000000-0000-0000-0000-00000000c002', 'Другой клуб');
+insert into users (id, telegram_id, display_name, is_admin, club_id) values
+  ('00000000-0000-0000-0000-0000000000a2', 7704, 'Админ другого клуба', true, '00000000-0000-0000-0000-00000000c002'),
+  ('00000000-0000-0000-0000-0000000000c2', 7705, 'Тренер другого клуба', false, null);
+insert into groups (id, club_id, name) values ('00000000-0000-0000-0000-0000000000e3', '00000000-0000-0000-0000-00000000c002', 'X1');
+insert into coach_groups (user_id, group_id) values ('00000000-0000-0000-0000-0000000000c2', '00000000-0000-0000-0000-0000000000e3');
 insert into groups (id, club_id, name) values
   ('00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-00000000c001', 'G1'),
   ('00000000-0000-0000-0000-0000000000e2', '00000000-0000-0000-0000-00000000c001', 'G2');
@@ -78,6 +84,26 @@ select is((select count(*)::int from pg_proc p where p.oid = to_regprocedure('pu
 -- страж: mark_attendance использует историю групп, а не текущую группу
 select is((select count(*)::int from pg_proc p where p.oid = to_regprocedure('public.mark_attendance(uuid,jsonb)') and position('points_group_at' in p.prosrc) > 0 and position('points_player_on_roster' in p.prosrc) > 0), 1, 'страж: mark_attendance считает состав по points_group_at и points_player_on_roster');
 select is((select count(*)::int from pg_proc p where p.oid = to_regprocedure('public.points_player_on_roster(uuid,date)') and position('player_added' in p.prosrc) > 0), 1, 'страж: points_player_on_roster учитывает дату добавления (0248)');
+
+-- клубная изоляция (ревью #975): чужой клуб — отказ и на чтение состава, и на запись отметок
+select as_user('00000000-0000-0000-0000-0000000000c2');
+select throws_ok($$select * from group_roster_on_date('00000000-0000-0000-0000-0000000000e1', date '2026-12-03')$$, '42501', 'forbidden', 'тренер другого клуба не читает состав группы клуба 1');
+select throws_ok($$select mark_attendance('00000000-0000-0000-0000-0000000005b3', '[{"player_id":"00000000-0000-0000-0000-00000000d001","status":"present"}]')$$, '42501', 'forbidden', 'тренер другого клуба не отмечает в группе клуба 1 (прямой RPC)');
+reset role;
+select as_user('00000000-0000-0000-0000-0000000000c1');
+select throws_ok($$select * from group_roster_on_date('00000000-0000-0000-0000-0000000000e3', date '2026-12-03')$$, '42501', 'forbidden', 'тренер клуба 1 не читает состав группы клуба 2');
+reset role;
+select as_user('00000000-0000-0000-0000-0000000000a2');
+select throws_ok($$select * from group_roster_on_date('00000000-0000-0000-0000-0000000000e1', date '2026-12-03')$$, '42501', 'forbidden', 'администратор клуба 2 не читает состав группы клуба 1');
+reset role;
+select as_user('00000000-0000-0000-0000-0000000000a1');
+select lives_ok($$select * from group_roster_on_date('00000000-0000-0000-0000-0000000000e1', date '2026-12-03')$$, 'администратор без клуба в профиле при двух клубах работает как раньше (клуб не определён)');
+reset role;
+-- прямой RPC до даты вступления (ревью #975): Гоша вступил 12-02, на занятии 11-28 новой отметки быть не может
+select as_user('00000000-0000-0000-0000-0000000000c1');
+select throws_ok($$select mark_attendance('00000000-0000-0000-0000-0000000005b1', '[{"player_id":"00000000-0000-0000-0000-00000000d001","status":"present"},{"player_id":"00000000-0000-0000-0000-00000000d002","status":"absent"},{"player_id":"00000000-0000-0000-0000-00000000d003","status":"present"}]')$$, '22023', 'player not joined yet', 'новая отметка до даты вступления отклоняется');
+reset role;
+select is((select count(*)::int from pg_proc p cross join unnest(array['anon', 'authenticated', 'service_role']) r where p.oid = to_regprocedure('public.roster_access_ok(uuid)') and has_function_privilege(r, p.oid, 'execute')), 0, 'roster_access_ok закрыта для клиентских ролей');
 
 select * from finish();
 rollback;

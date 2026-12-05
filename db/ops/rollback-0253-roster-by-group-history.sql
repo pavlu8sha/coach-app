@@ -48,5 +48,6 @@ end $$;
 
 
 drop function if exists group_roster_on_date(uuid, date);
+drop function if exists roster_access_ok(uuid);
 
 commit;
