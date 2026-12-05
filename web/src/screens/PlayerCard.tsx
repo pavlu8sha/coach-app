@@ -14,6 +14,8 @@ import { EquipmentTab, MatchesTab, PointsTab, SessionsTab } from './PlayerCardTa
 import { prefetchPoints } from './PointsLedger';
 import { DEBT_START } from '../lib/debtSeason';
 import { isMissingColumn, loadPayMode, perVisitMonth, type PayMode } from '../lib/payMode';
+import { useClubSettings } from '../lib/clubSettings';
+import { nextMonthDueFor } from '../lib/nextMonth';
 import { monthIso, monthName, nextMonth, Row, tariffFor, type Sub } from './MonthPayments';
 import type { PlayerForm } from './PlayerEdit';
 
@@ -43,6 +45,7 @@ export interface CardPlayer extends PlayerForm { id: string; external_id: string
 // managed: карточка открыта через стек навигации (Players), её «Назад» зарегистрирован слоем навигации
 export default function PlayerCard({ player, onBack, onEdit, onStatus, managed }: { player: CardPlayer; onBack: () => void; onEdit: () => void; onStatus?: (s: PlayerStatus) => void; managed?: boolean }) {
   const [status, setStatus] = useState<PlayerStatus>(player.status);
+  const nextDue = nextMonthDueFor(useClubSettings().values); // следующий месяц красный только с N-го числа (по умолчанию 22), раньше это оплата вперёд (0230)
   const months = useMemo(() => {
     const out: string[] = [];
     const now = new Date();
@@ -146,7 +149,7 @@ export default function PlayerCard({ player, onBack, onEdit, onStatus, managed }
         const sub = subs.get(m);
         const paidUp = !!sub?.written_off || !!sub?.discount || (tariff !== null && got >= tariff);
         return (
-          <Row key={`${m}|${got}`} player={{ id: player.id, full_name: player.full_name }} title={monthName(m)} month={m} tariff={tariff} got={got} sub={sub} paidUp={paidUp} open={openMonth === m} onOpen={() => setOpenMonth(openMonth === m ? null : m)} onSaved={() => { setOpenMonth(null); setReload(n => n + 1); }} />
+          <Row key={`${m}|${got}`} player={{ id: player.id, full_name: player.full_name }} title={monthName(m)} month={m} tariff={tariff} got={got} sub={sub} paidUp={paidUp} advance={m > monthIso(new Date()) && !nextDue} open={openMonth === m} onOpen={() => setOpenMonth(openMonth === m ? null : m)} onSaved={() => { setOpenMonth(null); setReload(n => n + 1); }} />
         );
       }))}
     </main>

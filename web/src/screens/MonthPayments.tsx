@@ -212,7 +212,7 @@ export default function MonthPayments() {
   );
 }
 
-export function Row({ player, title, month, tariff, got, sub, paidUp, uncalc = false, open, onOpen, onSaved }: { player: Player; title?: string; month: string; tariff: number | null; got: number; sub?: Sub; paidUp: boolean; uncalc?: boolean; open: boolean; onOpen: () => void; onSaved: (note?: string) => void }) {
+export function Row({ player, title, month, tariff, got, sub, paidUp, uncalc = false, advance = false, open, onOpen, onSaved }: { player: Player; title?: string; month: string; tariff: number | null; got: number; sub?: Sub; paidUp: boolean; uncalc?: boolean; advance?: boolean; open: boolean; onOpen: () => void; onSaved: (note?: string) => void }) {
   const [amount, setAmount] = useState(String(Math.max((tariff ?? 0) - got, 0) || ''));
   const [date, setDate] = useState(today());
   const [method, setMethod] = useState('');
@@ -245,7 +245,7 @@ export function Row({ player, title, month, tariff, got, sub, paidUp, uncalc = f
     <div className="ks-card">
       <div className="ks-line pin-end">
         <b style={{ overflowWrap: 'anywhere' }}>{title ?? player.full_name}</b>
-        <Pill tone={uncalc ? 'neutral' : paidUp ? 'success' : 'danger'} dot>{sub?.written_off || sub?.discount ? `${CLOSURE_LABELS[sub.closed_kind ?? (sub.written_off ? 'forgiven' : 'discount')]}${got > 0 ? ` · внесено ${gel(got)}` : ''}` : `${gel(got)}${tariff !== null && !uncalc ? ` из ${gel(tariff)}` : ''}`}</Pill>
+        <Pill tone={uncalc || (advance && !paidUp) ? 'neutral' : paidUp ? 'success' : 'danger'} dot>{sub?.written_off || sub?.discount ? `${CLOSURE_LABELS[sub.closed_kind ?? (sub.written_off ? 'forgiven' : 'discount')]}${got > 0 ? ` · внесено ${gel(got)}` : ''}` : `${gel(got)}${tariff !== null && !uncalc ? ` из ${gel(tariff)}` : ''}`}</Pill>
       </div>
       {(sub?.discount || sub?.written_off) && sub.closed_reason && sub.closed_reason !== LEGACY_REASON && <p className="ks-muted" style={{ fontSize: 13, margin: '4px 0 0' }}>Причина: {sub.closed_reason}</p>}
       {uncalc && <p className="ks-muted" style={{ fontSize: 13, margin: '8px 0 0' }}>Режим оплаты не загружен: платёж и закрытие месяца недоступны, пока не выполнена повторная загрузка.</p>}

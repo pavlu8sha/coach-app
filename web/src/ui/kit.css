@@ -624,3 +624,5 @@ main.page.ks-still { animation: none; }
 .ks-camp-bar { height: 8px; border-radius: 4px; background: var(--ks-neutral-fill); overflow: hidden; margin: 8px 0; }
 .ks-camp-bar span { display: block; height: 100%; border-radius: 4px; background: var(--ks-success); }
 .ks-camp-terms summary { font-weight: 700; cursor: pointer; min-height: var(--ks-tap); display: flex; align-items: center; }
+/* форма правки игрока: только вход экрана, без повторного проявления содержимого (мигание при открытии, 05.12.2026) */
+main.page.ks-edit > *:not(h1) { animation: none; }
