@@ -17,6 +17,9 @@ interface Detail { staff: string; accrued: number; paid: number; balance: number
 interface AccForm { staff: string; period: string; kind: string; amount: string; basis: string }
 interface PayForm { staff: string; paid_on: string; amount: string; method: string; period: string; comment: string }
 type VoidTarget = { kind: 'acc' | 'pay'; id: string };
+interface CalcRow { staff: string; trainings: number; matches: number; amount: number; done: number }
+interface CalcExc { source: 'training' | 'match'; work_date: string; staff: string; title: string; reason: string }
+interface Calc { rows: CalcRow[]; totals: { trainings: number; matches: number; amount: number; done: number }; exceptions: CalcExc[] }
 
 const KINDS: [string, string][] = [
   ['fixed', 'Фиксированная оплата'], ['training', 'За тренировки'], ['match', 'За матчи'], ['initiative', 'Инициатива'],
@@ -65,6 +68,11 @@ export default function OwnerSalaries() {
   const [reason, setReason] = useState('');
   const [formErr, setFormErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [calc, setCalc] = useState<Calc | null>(null);
+  const [calcBusy, setCalcBusy] = useState(false);
+  const [calcErr, setCalcErr] = useState<string | null>(null);
+  const [calcMsg, setCalcMsg] = useState<string | null>(null);
+  const cToken = useRef(0);
   const token = useRef(0);
   const dToken = useRef(0);
   const m1 = month.slice(0, 8) + '01';
@@ -111,6 +119,29 @@ export default function OwnerSalaries() {
       if (r.error) setFormErr(salErr(r.error.message)); else { ok(); reload(); }
     } catch { setFormErr(salErr('network')); } finally { setBusy(false); }
   };
+  const loadCalc = async (msg: string | null) => {
+    const my = ++cToken.current; // ответ на прежний месяц не затирает свежий
+    setCalcBusy(true); setCalcErr(null); setCalcMsg(msg);
+    try {
+      const r = await supabase.rpc('owner_salary_calc_preview', { p_month: m1 });
+      if (my !== cToken.current) return;
+      if (r.error) { setCalc(null); setCalcErr(salErr(r.error.message)); } else setCalc(r.data as Calc);
+    } catch { if (my === cToken.current) { setCalc(null); setCalcErr(salErr('network')); } } finally { if (my === cToken.current) setCalcBusy(false); }
+  };
+  const applyCalc = async () => {
+    if (!calc || calcBusy) return;
+    const my = ++cToken.current;
+    setCalcBusy(true); setCalcErr(null);
+    try {
+      const r = await supabase.rpc('owner_salary_calc_apply', { p_month: m1 });
+      if (my !== cToken.current) return;
+      if (r.error) { setCalcErr(salErr(r.error.message)); setCalcBusy(false); return; }
+      const d = r.data as { created: number; amount: number };
+      setCalcBusy(false); reload();
+      void loadCalc(`Создано начислений: ${d.created} на ${gel(d.amount)}.`);
+    } catch { if (my === cToken.current) { setCalcErr(salErr('network')); setCalcBusy(false); } }
+  };
+  const openCalc = () => { setAcc(null); setPay(null); setVoidT(null); setFormErr(null); void loadCalc(null); };
   const openAcc = () => { setFormErr(null); setPay(null); setVoidT(null); setAcc({ staff: sel, period: m1, kind: 'fixed', amount: '', basis: '' }); };
   const openPay = () => { setFormErr(null); setAcc(null); setVoidT(null); setPay({ staff: sel, paid_on: tbilisiToday(), amount: '', method: 'Перевод', period: m1, comment: '' }); };
   const saveAcc = () => {
@@ -136,7 +167,7 @@ export default function OwnerSalaries() {
     <main style={{ maxWidth: 560, margin: '0 auto', padding: '12px 16px calc(88px + var(--ks-safe-b))' }}>
       <h1>Зарплаты</h1>
       <label className="field">Месяц
-        <select value={m1} onChange={e => { setMonth(e.target.value); setSel(''); }}>
+        <select value={m1} onChange={e => { setMonth(e.target.value); setSel(''); cToken.current++; setCalc(null); setCalcErr(null); setCalcMsg(null); setCalcBusy(false); }}>
           {months.map(m => <option key={m} value={m}>{monthName(m)}</option>)}
         </select>
       </label>
@@ -150,8 +181,40 @@ export default function OwnerSalaries() {
           <div className="ks-btns" style={{ marginTop: 8 }}>
             <button type="button" className="ks-btn" onClick={openAcc}>Начислить</button>
             <button type="button" className="ks-btn secondary" onClick={openPay}>Выплатить</button>
+            <button type="button" className="ks-btn secondary" onClick={openCalc}>Расчёт за месяц</button>
           </div>
           <datalist id={listId}>{names.map(n => <option key={n} value={n} />)}</datalist>
+
+          {(calc || calcErr || calcBusy || calcMsg) && (
+            <>
+              <h2 className="ks-list-head"><span>{`Расчёт за ${monthName(m1).toLowerCase()}`}</span></h2>
+              {calcBusy && !calc && <Loading />}
+              {calcErr && <p role="alert" className="ks-muted">{calcErr}</p>}
+              {calcMsg && <p role="status" className="ks-muted">{calcMsg}</p>}
+              {calc && (
+                <>
+                  <p className="ks-muted" role="note" style={{ margin: '4px 0' }}>Считаются проведённые тренировки и матчи из журнала по ставке на дату самой работы. Уже начисленное (в том числе отменённое) повторно не создаётся.</p>
+                  {calc.rows.filter(r => r.trainings + r.matches > 0).map(r => (
+                    <ListRow key={r.staff} title={r.staff} sub={[`Тренировок ${r.trainings} · матчей ${r.matches}${r.done ? ` · уже начислено ${r.done}` : ''}`]} end={<Pill tone="neutral">{gel(r.amount)}</Pill>} />
+                  ))}
+                  {calc.totals.trainings + calc.totals.matches === 0 && <p className="ks-muted" role="note">Новых начислений нет.</p>}
+                  {calc.exceptions.length > 0 && (
+                    <>
+                      <h2 className="ks-list-head"><span>Не начислено</span><span>{calc.exceptions.length}</span></h2>
+                      {calc.exceptions.map((e, i) => (
+                        <ListRow key={`${e.source}${e.work_date}${e.staff}${i}`} title={e.staff}
+                          sub={[`${e.reason === 'no_rate' ? 'Нет ставки на дату' : 'Некорректное имя в журнале'} ${fmtDate(e.work_date)}`, e.source === 'match' ? e.title : `Тренировка: ${e.title}`]} />
+                      ))}
+                    </>
+                  )}
+                  <div className="ks-btns">
+                    <button type="button" className="ks-btn" disabled={calcBusy || calc.totals.trainings + calc.totals.matches === 0} onClick={() => void applyCalc()}>{calcBusy ? 'Считаю…' : `Создать начисления на ${gel(calc.totals.amount)}`}</button>
+                    <button type="button" className="ks-btn secondary" onClick={() => { cToken.current++; setCalc(null); setCalcErr(null); setCalcMsg(null); setCalcBusy(false); }}>Закрыть</button>
+                  </div>
+                </>
+              )}
+            </>
+          )}
 
           {acc && (
             <>

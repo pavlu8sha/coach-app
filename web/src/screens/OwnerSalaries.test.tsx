@@ -204,4 +204,63 @@ describe('Экран «Зарплаты» владельца', () => {
     render(<NavProvider initial="x"><NavRoot root="x"><AdminSection id="owner-salaries" groups={[]} onMenuChanged={() => {}} /></NavRoot></NavProvider>);
     await screen.findByText('Сотрудники');
   });
+  // Условия приёмки 2б-2: docs/acceptance/owner-finance-269-salary-calc-2026-12-06.md (В11)
+  const calcData = () => ({
+    month: today().slice(0, 8) + '01',
+    rows: [{ staff: 'Иванов Иван', trainings: 3, matches: 1, amount: 110, done: 0 }, { staff: 'Сидоров Сидор', trainings: 0, matches: 0, amount: 0, done: 2 }],
+    totals: { trainings: 3, matches: 1, amount: 110, done: 2 },
+    exceptions: [{ source: 'training', work_date: '2026-11-05', staff: 'Петров Пётр', title: 'U12 · Групповая', reason: 'no_rate' }],
+  });
+
+  it('В11: «Расчёт за месяц» показывает предпросмотр и исключения, ничего не создавая', async () => {
+    setup();
+    fake.rpc.owner_salary_calc_preview = () => calcData();
+    open();
+    await screen.findByText('Сотрудники');
+    fireEvent.click(screen.getByRole('button', { name: 'Расчёт за месяц' }));
+    await screen.findByText('Тренировок 3 · матчей 1');
+    expect(fake.rpcCalls('owner_salary_calc_preview')[0]).toEqual({ p_month: today().slice(0, 8) + '01' });
+    expect(fake.rpcCalls('owner_salary_calc_apply')).toHaveLength(0);
+    expect(screen.queryByText('Сидоров Сидор')).toBeNull();
+    expect(screen.getByText(/Нет ставки на дату 05\.11\.2026/)).toBeTruthy();
+    expect(screen.getByText('Тренировка: U12 · Групповая')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Создать начисления на 110 ₾' })).toBeTruthy();
+  });
+
+  it('В11: пока считается, нулей нет; ошибка предпросмотра текстом', async () => {
+    setup();
+    fake.rpc.owner_salary_calc_preview = () => ({ data: null, error: { message: 'network' } });
+    open();
+    await screen.findByText('Сотрудники');
+    fireEvent.click(screen.getByRole('button', { name: 'Расчёт за месяц' }));
+    await screen.findAllByText('Нет связи. Попробуйте ещё раз.');
+    expect(screen.queryByRole('button', { name: /Создать начисления/ })).toBeNull();
+  });
+
+  it('В11: «Создать начисления» вызывает owner_salary_calc_apply и показывает результат', async () => {
+    setup();
+    let applied = false;
+    fake.rpc.owner_salary_calc_preview = () => (applied ? { ...calcData(), rows: [], totals: { trainings: 0, matches: 0, amount: 0, done: 4 } } : calcData());
+    fake.rpc.owner_salary_calc_apply = () => { applied = true; return { created: 4, amount: 110 }; };
+    open();
+    await screen.findByText('Сотрудники');
+    fireEvent.click(screen.getByRole('button', { name: 'Расчёт за месяц' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Создать начисления на 110 ₾' }));
+    await screen.findByText('Создано начислений: 4 на 110 ₾.');
+    expect(fake.rpcCalls('owner_salary_calc_apply')[0]).toEqual({ p_month: today().slice(0, 8) + '01' });
+    await screen.findByText('Новых начислений нет.');
+    expect((screen.getByRole('button', { name: /Создать начисления/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('В11: смена месяца закрывает расчёт', async () => {
+    setup();
+    fake.rpc.owner_salary_calc_preview = () => calcData();
+    open();
+    await screen.findByText('Сотрудники');
+    fireEvent.click(screen.getByRole('button', { name: 'Расчёт за месяц' }));
+    await screen.findByText('Тренировок 3 · матчей 1');
+    const sel = screen.getByLabelText('Месяц') as HTMLSelectElement;
+    fireEvent.change(sel, { target: { value: sel.options[1].value } });
+    await waitFor(() => expect(screen.queryByText('Тренировок 3 · матчей 1')).toBeNull());
+  });
 });

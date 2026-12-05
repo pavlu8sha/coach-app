@@ -37,14 +37,18 @@ describe('Экран родителя «Экипировка» (#652, этап 7
     expect(fake.rpcCalls('eq_parent_orders')).toHaveLength(1);
   });
 
-  it('заказ без даты (импорт, ordered_on = null): экран не падает, «Заказ без даты»', async () => {
-    answer([order({ ordered_on: null as unknown as string, created_at: null, statuses: [] })]);
+  it('заказ без даты (импорт, ordered_on = null): экран не падает, заголовок «Заказ», в истории нет даты 01.01.2000', async () => {
+    answer([order({
+      ordered_on: null as unknown as string, created_at: '2000-01-01T00:00:00Z', status: 'issued',
+      statuses: [{ status: 'new', at: '2000-01-01T00:00:00Z' }, { status: 'issued', at: '2026-11-05T08:00:00Z' }],
+      payments: [{ op: 'payment', amount: 300, paid_on: '2026-11-22' }],
+    })]);
     render(<ParentEquipment onBack={() => {}} />);
-    const card = await screen.findByRole('region', { name: 'Заказ без даты' });
-    expect(card).toHaveTextContent('Заказ без даты');
-    expect(card.textContent).not.toMatch(/NaN|undefined|null/);
+    const card = await screen.findByRole('region', { name: 'Заказ' });
+    expect(card.textContent).not.toMatch(/без даты|NaN|undefined|null/);
     fireEvent.click(within(card).getByRole('button', { name: 'История заказа' }));
-    expect(within(card).getByRole('list', { name: 'История заказа' })).toBeInTheDocument();
+    const lines = within(within(card).getByRole('list', { name: 'История заказа' })).getAllByRole('listitem').map(li => li.textContent!.replace(/\u00a0/g, ' '));
+    expect(lines).toEqual(['Заказ создан', '05.11.2026: Выдан', '22.11.2026: Оплата 300 ₾']);
   });
 
   it('пустой список: «Заказов пока нет»', async () => {

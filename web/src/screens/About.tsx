@@ -28,6 +28,13 @@ const Price = ({ name, note, price }: { name: string; note?: string; price: stri
 const Sign = ({ text = 'Записаться' }: { text?: string }) => (
   <a className="ks-btn" href={ADMIN_CHAT} target="_blank" rel="noreferrer">{text}</a>
 );
+// Заказ экипировки: родителю в кабинете две кнопки (заказ в приложении и вопрос админу), остальным прежняя ссылка в чат (#652, этап 7в).
+const OrderButtons = ({ onOrder }: { onOrder?: () => void }) => onOrder ? (
+  <>
+    <button type="button" className="ks-btn" onClick={onOrder}>Заказать в приложении</button>
+    <a className="ks-btn secondary" href={ADMIN_CHAT} target="_blank" rel="noreferrer">Спросить админа</a>
+  </>
+) : <Sign text="Заказать" />;
 // Родителю с привязанным ребёнком запись доступна в приложении, чат админа не нужен.
 const BookHint = () => <p className="ks-hint">Записаться на свободное место можно во вкладке «Расписание» → «Запись на занятия».</p>;
 const Card = ({ title, children }: { title?: string; children: ReactNode }) => (
@@ -121,7 +128,7 @@ function ProductCard({ p, onOpen }: { p: Product; onOpen: () => void }) {
   );
 }
 
-function ProductDetail({ p }: { p: Product }) {
+function ProductDetail({ p, onOrder }: { p: Product; onOrder?: () => void }) {
   return (
     <>
       <h1 className="ks-ptitle">{p.name}</h1>
@@ -151,14 +158,14 @@ function ProductDetail({ p }: { p: Product }) {
           <p className="ks-hint">Длины в сантиметрах, включают пояс и манжеты. Допуск ±1 см. Размеры можно примерить на тренировке.</p>
         </Card>
       )}
-      <Sign text="Заказать" />
+      <OrderButtons onOrder={onOrder} />
     </>
   );
 }
 
-function Equipment({ product, setProduct }: { product: Product['id'] | null; setProduct: (id: Product['id'] | null) => void }) {
+function Equipment({ product, setProduct, onOrder }: { product: Product['id'] | null; setProduct: (id: Product['id'] | null) => void; onOrder?: () => void }) {
   const cur = PRODUCTS.find(p => p.id === product);
-  if (cur) return <ProductDetail p={cur} />;
+  if (cur) return <ProductDetail p={cur} onOrder={onOrder} />;
   const E = EQUIPMENT;
   return (
     <>
@@ -187,7 +194,7 @@ function Equipment({ product, setProduct }: { product: Product['id'] | null; set
         <ol className="ks-steps2 ks-eq-steps">
           {E.order.steps.map(x => <li key={x.title}><b>{x.title}</b>{x.text}</li>)}
         </ol>
-        <Sign text="Заказать" />
+        <OrderButtons onOrder={onOrder} />
         <a className="ks-btn secondary" href={INSTALLMENT_CHAT} target="_blank" rel="noreferrer">Вопросы по рассрочке</a>
       </Card>
     </>
@@ -303,7 +310,7 @@ const SCREENS: Record<Exclude<CoverId, 'channel'>, (p: { cabinet?: boolean }) =>
 
 // «О клубе» для гостя, ребёнка и тренера без назначенных групп: только открытая информация, без данных детей и результатов игроков.
 // Главный экран — плитки-разделы; каждый раздел открывается отдельным экраном.
-export default function About({ role, onChangeRole, onBack, cabinet }: { role: Role | null; onChangeRole: () => void; onBack?: () => void; cabinet?: boolean }) {
+export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: { role: Role | null; onChangeRole: () => void; onBack?: () => void; cabinet?: boolean; onOrder?: () => void }) {
   // раздел, товар и материалы — записи стека: «Назад» и системная кнопка идут по шагам, плитки остаются на прежнем месте
   const nav = useNav();
   const open = (useSubEntry('ab.open')?.params.id as Id | undefined) ?? null;
@@ -324,7 +331,7 @@ export default function About({ role, onChangeRole, onBack, cabinet }: { role: R
     return (
       <main className="page">
         <BackNav onBack={() => nav.back()} managed />
-        {open === 'equipment' ? <Equipment product={product} setProduct={setProduct} /> : Screen ? <Screen cabinet={cabinet} /> : <TrialForm startOpen />}
+        {open === 'equipment' ? <Equipment product={product} setProduct={setProduct} onOrder={onOrder} /> : Screen ? <Screen cabinet={cabinet} /> : <TrialForm startOpen />}
       </main>
     );
   }
