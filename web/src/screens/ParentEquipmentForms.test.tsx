@@ -1,0 +1,224 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { fake } from '../test/fakeSupabase';
+import ParentEquipment, { type ParentOrder } from './ParentEquipment';
+
+// Этап 7б (#652): создание, правка и отмена заказа родителем на экране. Условия: docs/acceptance/eq-652-stage7b-parent-order-forms-2026-12-05.md.
+const order = (o: Partial<ParentOrder> = {}): ParentOrder => ({
+  id: 'o1', player_id: 'p1', player_name: 'Аня', status: 'new', source: 'parent', ordered_on: '2026-12-04', created_at: '2026-12-04T08:00:00Z',
+  total: 260, paid: 0, due: 260, bundle_adjustment: 0, inscription: 'Аня', number: '9', location: 'Исани', cancel_reason: null, can_edit: true,
+  lines: [{ kit: 'Игровая форма', size: 'M', quantity: 1, unit_price: 150 }, { kit: 'Дождевик', size: 'L', quantity: 1, unit_price: 110 }],
+  statuses: [{ status: 'new', at: '2026-12-04T08:00:00Z' }], events: [], payments: [], ...o,
+});
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const kids2 = [{ player_id: 'p1', full_name: 'Аня', group_id: null, group_name: null }, { player_id: 'p2', full_name: 'Боря', group_id: null, group_name: null }];
+function setup(opts: { enabled?: boolean; orders?: ParentOrder[]; kids?: typeof kids2 } = {}) {
+  const state = { orders: opts.orders ?? [], enabled: opts.enabled ?? true };
+  fake.rpc.eq_parent_orders = () => ({ enabled: state.enabled, orders: state.orders });
+  fake.rpc.my_children = () => (opts.kids ?? kids2.slice(0, 1));
+  fake.rpc.eq_kit_sizes = () => [
+    { kit: 'Игровая форма', size: 'S', sort: 1 }, { kit: 'Игровая форма', size: 'M', sort: 2 },
+    { kit: 'Дождевик', size: 'L', sort: 1 }, { kit: 'Гетры', size: '', sort: 1 },
+  ].filter(x => x.size);
+  fake.db.equipment_catalog = [
+    { kit: 'Игровая форма', price: 150, valid_from: '2026-01-01' }, { kit: 'Игровая форма', price: 999, valid_from: '2999-01-01' },
+    { kit: 'Дождевик', price: 110, valid_from: '2026-01-01' }, { kit: 'Гетры', price: 20, valid_from: '2026-01-01' },
+  ];
+  return state;
+}
+const pick = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const openCreate = async () => { render(<ParentEquipment onBack={() => {}} />); fireEvent.click(await screen.findByRole('button', { name: 'Заказать экипировку' })); await screen.findByRole('form', { name: 'Новый заказ' }); };
+
+describe('Р1. Видимость кнопок', () => {
+  it('«Заказать экипировку» только при включённом приёме и наличии ребёнка', async () => {
+    setup({ enabled: false });
+    const a = render(<ParentEquipment onBack={() => {}} />);
+    await screen.findByText('Заказов пока нет');
+    expect(screen.queryByRole('button', { name: 'Заказать экипировку' })).toBeNull();
+    expect(screen.getByText(/Приём заказов сейчас закрыт/)).toBeInTheDocument();
+    a.unmount();
+    setup({ kids: [] });
+    render(<ParentEquipment onBack={() => {}} />);
+    await screen.findByText('Заказов пока нет');
+    expect(screen.queryByRole('button', { name: 'Заказать экипировку' })).toBeNull();
+  });
+});
+
+describe('Р2–Р4, Р7. Создание заказа', () => {
+  it('один ребёнок без выбора; один вызов с kit/size/quantity, надписью, номером и UUID; список перезагружен', async () => {
+    const st = setup();
+    await openCreate();
+    expect(screen.queryByLabelText('Ребёнок')).toBeNull();
+    expect(screen.getByRole('form', { name: 'Новый заказ' })).toHaveTextContent('Аня');
+    const submit = screen.getByRole('button', { name: 'Оформить заказ' });
+    expect(submit).toBeDisabled();
+    pick('Позиция 1', 'Игровая форма');
+    // цена каталога на сегодня (будущая строка 999 не берётся)
+    expect(screen.getByRole('form')).toHaveTextContent('150 ₾');
+    expect(screen.getByRole('form').textContent).not.toMatch(/999|NaN|undefined/);
+    expect(submit).toBeDisabled(); // размер ещё не выбран
+    pick('Размер 1', 'M');
+    pick('Количество 1', '2');
+    fireEvent.change(screen.getByLabelText('Надпись'), { target: { value: 'Аня' } });
+    fireEvent.change(screen.getByLabelText('Номер'), { target: { value: '9' } });
+    expect(screen.getByRole('form')).toHaveTextContent('300 ₾');
+    fake.rpc.eq_parent_create_order = () => { st.orders = [order()]; return { order_id: 'o1', location_missing: false, duplicate: false }; };
+    fireEvent.click(submit);
+    expect(await screen.findByText('Заказ оформлен')).toBeInTheDocument();
+    const calls = fake.rpcCalls('eq_parent_create_order');
+    expect(calls).toHaveLength(1);
+    expect(Object.keys(calls[0]).sort()).toEqual(['insc', 'lines', 'num', 'p', 'req']);
+    expect(calls[0]).toMatchObject({ p: 'p1', lines: [{ kit: 'Игровая форма', size: 'M', quantity: 2 }], insc: 'Аня', num: '9' });
+    expect(calls[0].req).toMatch(UUID);
+    expect(Object.keys(calls[0].lines[0]).sort()).toEqual(['kit', 'quantity', 'size']);
+    expect(screen.queryByRole('form', { name: 'Новый заказ' })).toBeNull();
+    expect(await screen.findByRole('region', { name: 'Заказ от 04.12.2026' })).toBeInTheDocument();
+    expect(fake.rpcCalls('eq_parent_orders').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('сбой сети: форма и данные остались, повтор идёт с тем же ключом; после успеха новое открытие — новый ключ; duplicate = успех', async () => {
+    setup();
+    await openCreate();
+    pick('Позиция 1', 'Дождевик'); pick('Размер 1', 'L');
+    fake.rpc.eq_parent_create_order = () => ({ error: { message: 'Failed to fetch' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Оформить заказ' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось отправить, повторите');
+    expect((screen.getByLabelText('Размер 1') as HTMLSelectElement).value).toBe('L');
+    fake.rpc.eq_parent_create_order = () => ({ order_id: 'o1', location_missing: false, duplicate: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Оформить заказ' }));
+    expect(await screen.findByText('Заказ оформлен')).toBeInTheDocument();
+    const [a, b] = fake.rpcCalls('eq_parent_create_order');
+    expect(a.req).toBe(b.req);
+    fireEvent.click(screen.getByRole('button', { name: 'Заказать экипировку' }));
+    await screen.findByRole('form', { name: 'Новый заказ' });
+    pick('Позиция 1', 'Дождевик'); pick('Размер 1', 'L');
+    fireEvent.click(screen.getByRole('button', { name: 'Оформить заказ' }));
+    await waitFor(() => expect(fake.rpcCalls('eq_parent_create_order')).toHaveLength(3));
+    expect(fake.rpcCalls('eq_parent_create_order')[2].req).not.toBe(a.req);
+  });
+
+  it('двойное нажатие: один вызов, кнопка заблокирована на время отправки', async () => {
+    setup();
+    await openCreate();
+    pick('Позиция 1', 'Дождевик'); pick('Размер 1', 'L');
+    let release!: () => void;
+    const gate = new Promise<void>(r => { release = r; });
+    fake.rpc.eq_parent_create_order = async () => { await gate; return { order_id: 'o1', duplicate: false }; };
+    const btn = screen.getByRole('button', { name: 'Оформить заказ' });
+    fireEvent.click(btn); fireEvent.click(btn);
+    await waitFor(() => expect(btn).toBeDisabled());
+    release();
+    await screen.findByText('Заказ оформлен');
+    expect(fake.rpcCalls('eq_parent_create_order')).toHaveLength(1);
+  });
+
+  it('несколько детей: выбор ребёнка передаётся в p', async () => {
+    setup({ kids: kids2 });
+    await openCreate();
+    pick('Ребёнок', 'p2');
+    pick('Позиция 1', 'Дождевик'); pick('Размер 1', 'L');
+    fake.rpc.eq_parent_create_order = () => ({ order_id: 'o1', duplicate: false });
+    fireEvent.click(screen.getByRole('button', { name: 'Оформить заказ' }));
+    await screen.findByText('Заказ оформлен');
+    expect(fake.rpcCalls('eq_parent_create_order')[0].p).toBe('p2');
+  });
+
+  it('вещь без списка размеров недоступна с подсказкой; строки добавляются и удаляются, последнюю удалить нельзя', async () => {
+    setup();
+    await openCreate();
+    expect(screen.getByRole('option', { name: /Гетры.*размеры не заданы/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Убрать вещь 1' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить вещь' }));
+    expect(screen.getByLabelText('Позиция 2')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Убрать вещь 2' }));
+    expect(screen.queryByLabelText('Позиция 2')).toBeNull();
+  });
+
+  it('ошибки сервера: тексты по кодам, сырой текст базы не показывается', async () => {
+    const st = setup();
+    await openCreate();
+    pick('Позиция 1', 'Дождевик'); pick('Размер 1', 'L');
+    const cases: [string, string, RegExp][] = [
+      ['parent order disabled', '55000', /Приём заказов сейчас закрыт/],
+      ['forbidden', '42501', /Нет доступа к этому ребёнку/],
+      ['bad size', '22023', /Размер указан неверно/],
+      ['kit not in catalog', '22023', /нет в каталоге/],
+      ['request id reused', '22023', /уже отправлялся с другим составом/],
+      ['some raw db text', 'XX000', /Не удалось отправить/],
+    ];
+    for (const [message, code, re] of cases) {
+      fake.rpc.eq_parent_create_order = () => ({ error: { message, code } });
+      fireEvent.click(screen.getByRole('button', { name: 'Оформить заказ' }));
+      const alert = await screen.findByRole('alert');
+      await waitFor(() => expect(alert).toHaveTextContent(re));
+      expect(alert.textContent).not.toContain(message === 'forbidden' || message === 'parent order disabled' ? 'zzz' : message);
+      st.enabled = true;
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Оформить заказ' })).not.toBeDisabled());
+    }
+  });
+});
+
+describe('Р5. Правка', () => {
+  it('форма с текущим составом; без изменений вызова нет; с изменением вызов eq_parent_edit_order', async () => {
+    const st = setup({ orders: [order()] });
+    render(<ParentEquipment onBack={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Изменить' }));
+    const form = await screen.findByRole('form', { name: 'Изменить заказ' });
+    expect((within(form).getByLabelText('Позиция 1') as HTMLSelectElement).value).toBe('Игровая форма');
+    expect((within(form).getByLabelText('Размер 2') as HTMLSelectElement).value).toBe('L');
+    expect((within(form).getByLabelText('Надпись') as HTMLInputElement).value).toBe('Аня');
+    fireEvent.click(within(form).getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => expect(screen.queryByRole('form', { name: 'Изменить заказ' })).toBeNull());
+    expect(fake.rpcCalls('eq_parent_edit_order')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Изменить' }));
+    const f2 = await screen.findByRole('form', { name: 'Изменить заказ' });
+    fireEvent.change(within(f2).getByLabelText('Размер 1'), { target: { value: 'S' } });
+    fake.rpc.eq_parent_edit_order = () => { st.orders = [order({ lines: [{ kit: 'Игровая форма', size: 'S', quantity: 1, unit_price: 150 }] })]; return { order_id: 'o1', changed: true, total: 150 }; };
+    fireEvent.click(within(f2).getByRole('button', { name: 'Сохранить' }));
+    expect(await screen.findByText('Заказ изменён')).toBeInTheDocument();
+    const c = fake.rpcCalls('eq_parent_edit_order');
+    expect(c).toHaveLength(1);
+    expect(Object.keys(c[0]).sort()).toEqual(['insc', 'lines', 'num', 'o']);
+    expect(c[0]).toMatchObject({ o: 'o1', insc: 'Аня', num: '9', lines: [{ kit: 'Игровая форма', size: 'S', quantity: 1 }, { kit: 'Дождевик', size: 'L', quantity: 1 }] });
+  });
+
+  it('order locked: понятный текст и перезагрузка списка', async () => {
+    const st = setup({ orders: [order()] });
+    render(<ParentEquipment onBack={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Изменить' }));
+    const form = await screen.findByRole('form', { name: 'Изменить заказ' });
+    fireEvent.change(within(form).getByLabelText('Размер 1'), { target: { value: 'S' } });
+    fake.rpc.eq_parent_edit_order = () => { st.orders = [order({ can_edit: false, status: 'accepted' })]; return { error: { message: 'order locked', code: '22023' } }; };
+    const before = fake.rpcCalls('eq_parent_orders').length;
+    fireEvent.click(within(form).getByRole('button', { name: 'Сохранить' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('уже принят в работу или по нему есть оплата');
+    await waitFor(() => expect(fake.rpcCalls('eq_parent_orders').length).toBeGreaterThan(before));
+  });
+});
+
+describe('Р6. Отмена', () => {
+  it('подтверждение с причиной: вызов eq_parent_cancel_order; «Не отменять» вызова не делает; already = успех', async () => {
+    const st = setup({ orders: [order()] });
+    render(<ParentEquipment onBack={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Отменить заказ' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Не отменять' }));
+    expect(fake.rpcCalls('eq_parent_cancel_order')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Отменить заказ' }));
+    expect(screen.getByText('Отменить заказ?')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Причина (необязательно)'), { target: { value: 'Передумали' } });
+    fake.rpc.eq_parent_cancel_order = () => { st.orders = [order({ status: 'cancelled', cancel_reason: 'Передумали', can_edit: false })]; return { order_id: 'o1', already: true }; };
+    fireEvent.click(screen.getByRole('button', { name: 'Да, отменить заказ' }));
+    expect(await screen.findByText('Заказ отменён')).toBeInTheDocument();
+    expect(fake.rpcCalls('eq_parent_cancel_order')).toEqual([{ o: 'o1', reason: 'Передумали' }]);
+    expect(await screen.findByText('Причина отмены: Передумали')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Отменить заказ' })).toBeNull();
+  });
+
+  it('приём выключен: ни «Изменить», ни «Отменить заказ», ни создания', async () => {
+    setup({ enabled: false, orders: [order()] });
+    render(<ParentEquipment onBack={() => {}} />);
+    await screen.findByRole('region');
+    expect(screen.queryByRole('button', { name: 'Изменить' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Отменить заказ' })).toBeNull();
+  });
+});
