@@ -1,0 +1,290 @@
+import { useEffect, useRef, useState } from 'react';
+import { fmtDate } from '../lib/coach';
+import { supabase } from '../lib/supabase';
+import { useNavState } from '../nav';
+import { EmptyState, ListRow, Pill } from '../ui/components';
+import { Loading } from './Message';
+import { gel, monthIso, monthName } from './MonthPayments';
+import { tbilisiToday } from './OwnerExpenses';
+
+// Экран владельца клуба (#269, шаг 2, этап 2а): зарплаты. Начислено, выплачено, остаток по сотруднику и месяцу.
+// Условия: docs/acceptance/owner-finance-269-salaries-2026-12-05.md. Данные и право доступа даёт сервер (owner_salary_*; 0257).
+interface Row { staff: string; accrued: number; paid: number; balance: number }
+interface Sum { rows: Row[]; totals: { accrued: number; paid: number; balance: number } }
+interface Acc { id: string; period: string; kind: string; amount: number; basis: string; voided: boolean; void_reason: string | null }
+interface Pay { id: string; paid_on: string; amount: number; method: string; period: string | null; comment: string | null; voided: boolean; void_reason: string | null }
+interface Detail { staff: string; accrued: number; paid: number; balance: number; accruals: Acc[]; payments: Pay[] }
+interface AccForm { staff: string; period: string; kind: string; amount: string; basis: string }
+interface PayForm { staff: string; paid_on: string; amount: string; method: string; period: string; comment: string }
+type VoidTarget = { kind: 'acc' | 'pay'; id: string };
+
+const KINDS: [string, string][] = [
+  ['fixed', 'Фиксированная оплата'], ['training', 'За тренировки'], ['match', 'За матчи'], ['initiative', 'Инициатива'],
+  ['bonus', 'Премия'], ['compensation', 'Компенсация за отменённое занятие'], ['correction', 'Корректировка'],
+];
+const kindName = (k: string) => KINDS.find(([v]) => v === k)?.[1] ?? k;
+const METHODS = ['Наличные', 'Перевод'];
+const ERR: [string, string][] = [
+  ['bad staff', 'Укажите имя сотрудника (до 80 символов).'],
+  ['bad period', 'Месяц указан неверно.'],
+  ['bad kind', 'Выберите вид начисления из списка.'],
+  ['bad amount', 'Сумма: не ноль и не больше 10 000 000 (минус только у корректировки; выплата больше нуля).'],
+  ['bad basis', 'Основание обязательно (до 500 символов).'],
+  ['bad date', 'Дата выплаты указана неверно.'],
+  ['bad method', 'Способ выплаты: наличные или перевод.'],
+  ['bad comment', 'Комментарий не длиннее 500 символов.'],
+  ['bad reason', 'Укажите причину отмены (до 500 символов).'],
+  ['already voided', 'Запись уже отменена: обновите экран.'],
+  ['not found', 'Запись не найдена: обновите экран.'],
+  ['ambiguous club', 'У владельца несколько клубов: раздел пока не поддерживает такой случай.'],
+  ['network', 'Нет связи. Попробуйте ещё раз.'],
+];
+const salErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? 'Не получилось. Попробуйте ещё раз.';
+const isForbidden = (e: { message: string; code?: string }) => e.code === '42501' || /forbidden/i.test(e.message);
+const monthsBack = () => {
+  const out: string[] = [];
+  const [y, m] = tbilisiToday().split('-').map(Number); // месяцы по календарю Asia/Tbilisi, как и сервер
+  for (let i = 0; i < 13; i++) out.push(monthIso(new Date(y, m - 1 - i, 1)));
+  return out;
+};
+const num = (s: string) => Number(s.replace(/\s/g, '').replace(',', '.'));
+const balanceText = (b: number) => (b > 0 ? `К выплате ${gel(b)}` : b < 0 ? `Переплачено ${gel(-b)}` : 'Остаток 0 ₾');
+
+export default function OwnerSalaries() {
+  const [month, setMonth] = useNavState('os.month', tbilisiToday().slice(0, 8) + '01');
+  const [sel, setSel] = useNavState('os.staff', '');
+  const [sum, setSum] = useState<Sum | null>(null);
+  const [detail, setDetail] = useState<Detail | null>(null);
+  const [names, setNames] = useState<string[]>([]);
+  const [err, setErr] = useState<string | null>(null);
+  const [denied, setDenied] = useState(false);
+  const [bump, setBump] = useState(0);
+  const [acc, setAcc] = useState<AccForm | null>(null);
+  const [pay, setPay] = useState<PayForm | null>(null);
+  const [voidT, setVoidT] = useState<VoidTarget | null>(null);
+  const [reason, setReason] = useState('');
+  const [formErr, setFormErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const token = useRef(0);
+  const dToken = useRef(0);
+  const m1 = month.slice(0, 8) + '01';
+  const reload = () => setBump(b => b + 1);
+
+  useEffect(() => {
+    const my = ++token.current; // ответ на прежний месяц не затирает свежий
+    setErr(null); setDenied(false); setSum(null);
+    void (async () => {
+      try {
+        const [s, n] = await Promise.all([
+          supabase.rpc('owner_salary_summary', { p_from: m1, p_to: m1 }),
+          Promise.resolve(supabase.rpc('owner_salary_staff')).catch(() => ({ data: null, error: { message: 'network' } })),
+        ]);
+        if (my !== token.current) return;
+        if (s.error) { if (isForbidden(s.error)) setDenied(true); else setErr(salErr(s.error.message)); return; }
+        setSum(s.data as Sum); setNames(n.error ? [] : ((n.data as string[] | null) ?? []));
+      } catch {
+        if (my === token.current) setErr(salErr('network'));
+      }
+    })();
+  }, [m1, bump]);
+
+  useEffect(() => {
+    const my = ++dToken.current; // ответ по прежнему сотруднику или месяцу не затирает свежий
+    setDetail(null);
+    if (!sel) return;
+    void (async () => {
+      try {
+        const d = await supabase.rpc('owner_salary_detail', { p_staff: sel, p_from: m1, p_to: m1 });
+        if (my !== dToken.current) return;
+        if (d.error) { if (!isForbidden(d.error)) setErr(salErr(d.error.message)); return; }
+        setDetail(d.data as Detail);
+      } catch {
+        if (my === dToken.current) setErr(salErr('network'));
+      }
+    })();
+  }, [m1, sel, bump]);
+
+  const call = async (name: string, args: Record<string, unknown>, ok: () => void) => {
+    setBusy(true);
+    try {
+      const r = await supabase.rpc(name, args);
+      if (r.error) setFormErr(salErr(r.error.message)); else { ok(); reload(); }
+    } catch { setFormErr(salErr('network')); } finally { setBusy(false); }
+  };
+  const openAcc = () => { setFormErr(null); setPay(null); setVoidT(null); setAcc({ staff: sel, period: m1, kind: 'fixed', amount: '', basis: '' }); };
+  const openPay = () => { setFormErr(null); setAcc(null); setVoidT(null); setPay({ staff: sel, paid_on: tbilisiToday(), amount: '', method: 'Перевод', period: m1, comment: '' }); };
+  const saveAcc = () => {
+    if (!acc || busy) return;
+    const amount = num(acc.amount);
+    if (!acc.staff.trim() || !Number.isFinite(amount) || amount === 0 || !acc.basis.trim()) return;
+    void call('owner_salary_accrual_add', { p_staff: acc.staff, p_period: acc.period, p_kind: acc.kind, p_amount: amount, p_basis: acc.basis.trim() }, () => { setSel(acc.staff.trim().replace(/\s+/g, ' ')); setAcc(null); setFormErr(null); });
+  };
+  const savePay = () => {
+    if (!pay || busy) return;
+    const amount = num(pay.amount);
+    if (!pay.staff.trim() || !(amount > 0)) return;
+    void call('owner_salary_payment_add', { p_staff: pay.staff, p_paid_on: pay.paid_on, p_amount: amount, p_method: pay.method, p_period: pay.period || null, p_comment: pay.comment.trim() || null }, () => { setSel(pay.staff.trim().replace(/\s+/g, ' ')); setPay(null); setFormErr(null); });
+  };
+  const doVoid = () => {
+    if (!voidT || !reason.trim() || busy) return;
+    void call(voidT.kind === 'acc' ? 'owner_salary_accrual_void' : 'owner_salary_payment_void', { p_id: voidT.id, p_reason: reason.trim() }, () => { setVoidT(null); setReason(''); setFormErr(null); });
+  };
+  const months = [...new Set([...monthsBack(), m1])].sort().reverse();
+  const listId = 'os-staff-names';
+
+  return (
+    <main style={{ maxWidth: 560, margin: '0 auto', padding: '12px 16px calc(88px + var(--ks-safe-b))' }}>
+      <h1>Зарплаты</h1>
+      <label className="field">Месяц
+        <select value={m1} onChange={e => { setMonth(e.target.value); setSel(''); }}>
+          {months.map(m => <option key={m} value={m}>{monthName(m)}</option>)}
+        </select>
+      </label>
+
+      {denied && <p role="alert" className="ks-muted">Нет доступа к этому разделу.</p>}
+      {err && <p role="alert" className="ks-muted">{err}</p>}
+      {!denied && !err && !sum && <Loading />}
+
+      {sum && !denied && (
+        <>
+          <div className="ks-btns" style={{ marginTop: 8 }}>
+            <button type="button" className="ks-btn" onClick={openAcc}>Начислить</button>
+            <button type="button" className="ks-btn secondary" onClick={openPay}>Выплатить</button>
+          </div>
+          <datalist id={listId}>{names.map(n => <option key={n} value={n} />)}</datalist>
+
+          {acc && (
+            <>
+              <h2 className="ks-list-head"><span>Новое начисление</span></h2>
+              <label className="field">Сотрудник
+                <input list={listId} value={acc.staff} maxLength={80} onChange={e => setAcc({ ...acc, staff: e.target.value })} />
+              </label>
+              <label className="field">За месяц
+                <select value={acc.period} onChange={e => setAcc({ ...acc, period: e.target.value })}>
+                  {months.map(m => <option key={m} value={m}>{monthName(m)}</option>)}
+                </select>
+              </label>
+              <label className="field">Вид
+                <select value={acc.kind} onChange={e => setAcc({ ...acc, kind: e.target.value })}>
+                  {KINDS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+                </select>
+              </label>
+              <label className="field">Сумма, ₾
+                <input inputMode="decimal" value={acc.amount} onChange={e => setAcc({ ...acc, amount: e.target.value })} />
+              </label>
+              <label className="field">Основание
+                <input value={acc.basis} maxLength={500} onChange={e => setAcc({ ...acc, basis: e.target.value })} />
+              </label>
+              {formErr && <p role="alert" className="ks-muted">{formErr}</p>}
+              <div className="ks-btns">
+                <button type="button" className="ks-btn" disabled={busy || !acc.staff.trim() || !Number.isFinite(num(acc.amount)) || num(acc.amount) === 0 || !acc.basis.trim()} onClick={saveAcc}>{busy ? 'Сохраняю…' : 'Сохранить начисление'}</button>
+                <button type="button" className="ks-btn secondary" onClick={() => { setAcc(null); setFormErr(null); }}>Закрыть</button>
+              </div>
+            </>
+          )}
+
+          {pay && (
+            <>
+              <h2 className="ks-list-head"><span>Новая выплата</span></h2>
+              <label className="field">Сотрудник
+                <input list={listId} value={pay.staff} maxLength={80} onChange={e => setPay({ ...pay, staff: e.target.value })} />
+              </label>
+              <label className="field">Сумма, ₾
+                <input inputMode="decimal" value={pay.amount} onChange={e => setPay({ ...pay, amount: e.target.value })} />
+              </label>
+              <label className="field">Дата выплаты
+                <input type="date" value={pay.paid_on} onChange={e => setPay({ ...pay, paid_on: e.target.value })} />
+              </label>
+              <label className="field">Способ
+                <select value={pay.method} onChange={e => setPay({ ...pay, method: e.target.value })}>
+                  {METHODS.map(m => <option key={m} value={m}>{m}</option>)}
+                </select>
+              </label>
+              <label className="field">За месяц
+                <select value={pay.period} onChange={e => setPay({ ...pay, period: e.target.value })}>
+                  <option value="">Без привязки (аванс)</option>
+                  {months.map(m => <option key={m} value={m}>{monthName(m)}</option>)}
+                </select>
+              </label>
+              <label className="field">Комментарий
+                <input value={pay.comment} maxLength={500} onChange={e => setPay({ ...pay, comment: e.target.value })} />
+              </label>
+              {formErr && <p role="alert" className="ks-muted">{formErr}</p>}
+              <div className="ks-btns">
+                <button type="button" className="ks-btn" disabled={busy || !pay.staff.trim() || !(num(pay.amount) > 0)} onClick={savePay}>{busy ? 'Сохраняю…' : 'Сохранить выплату'}</button>
+                <button type="button" className="ks-btn secondary" onClick={() => { setPay(null); setFormErr(null); }}>Закрыть</button>
+              </div>
+            </>
+          )}
+
+          {voidT && (
+            <>
+              <h2 className="ks-list-head"><span>{voidT.kind === 'acc' ? 'Отмена начисления' : 'Отмена выплаты'}</span></h2>
+              <label className="field">Причина отмены
+                <input value={reason} maxLength={500} onChange={e => setReason(e.target.value)} />
+              </label>
+              {formErr && <p role="alert" className="ks-muted">{formErr}</p>}
+              <div className="ks-btns">
+                <button type="button" className="ks-btn danger" disabled={busy || !reason.trim()} onClick={doVoid}>Подтвердить отмену</button>
+                <button type="button" className="ks-btn secondary" onClick={() => { setVoidT(null); setReason(''); setFormErr(null); }}>Не отменять</button>
+              </div>
+            </>
+          )}
+
+          <h2 className="ks-list-head"><span>{monthName(m1)}</span></h2>
+          <div className="ks-tiles">
+            <div className="ks-tile"><b>Начислено</b>{gel(sum.totals.accrued)}</div>
+            <div className="ks-tile"><b>Выплачено</b>{gel(sum.totals.paid)}</div>
+            <div className="ks-tile"><b>Остаток</b>{gel(sum.totals.balance)}</div>
+          </div>
+          <p className="ks-muted" role="note" style={{ margin: '4px 0' }}>Начислено — за выбранный месяц работы, выплачено — по дате выплаты в этом месяце, остаток — накопленный на конец месяца. Валюта в данных не хранится: суммы в лари.</p>
+
+          <h2 className="ks-list-head"><span>Сотрудники</span><span>{sum.rows.length}</span></h2>
+          {sum.rows.length === 0 && <EmptyState icon="box" title="Начислений и выплат нет" />}
+          {sum.rows.map(r => (
+            <div key={r.staff}>
+              <ListRow title={r.staff} selected={sel === r.staff}
+                sub={[`Начислено ${gel(r.accrued)} · выплачено ${gel(r.paid)}`]}
+                end={<Pill tone="neutral">{balanceText(r.balance)}</Pill>}
+                onClick={() => setSel(sel === r.staff ? '' : r.staff)} />
+              {sel === r.staff && !detail && <Loading />}
+              {sel === r.staff && detail && (
+                <>
+                  <h2 className="ks-list-head"><span>Начисления</span><span>{gel(detail.accrued)}</span></h2>
+                  {detail.accruals.length === 0 && <p className="ks-muted" role="note">Начислений за месяц нет.</p>}
+                  {detail.accruals.map(a => (
+                    <div key={a.id}>
+                      <ListRow title={kindName(a.kind)}
+                        sub={[[a.voided ? 'Отменено' : null, a.basis].filter(Boolean).join(' · '), a.voided && a.void_reason ? `Причина: ${a.void_reason}` : null].filter(Boolean) as string[]}
+                        end={<Pill tone="neutral">{gel(a.amount)}</Pill>} />
+                      {!a.voided && (
+                        <div className="ks-btns">
+                          <button type="button" className="ks-btn secondary sm" aria-label={`Отменить начисление ${kindName(a.kind)} ${gel(a.amount)}`} onClick={() => { setAcc(null); setPay(null); setFormErr(null); setReason(''); setVoidT({ kind: 'acc', id: a.id }); }}>Отменить начисление</button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                  <h2 className="ks-list-head"><span>Выплаты</span><span>{gel(detail.paid)}</span></h2>
+                  {detail.payments.length === 0 && <p className="ks-muted" role="note">Выплат за месяц нет.</p>}
+                  {detail.payments.map(p => (
+                    <div key={p.id}>
+                      <ListRow title={fmtDate(p.paid_on)}
+                        sub={[[p.voided ? 'Отменено' : null, p.method, p.period ? `за ${monthName(p.period).toLowerCase()}` : 'аванс', p.comment].filter(Boolean).join(' · '), p.voided && p.void_reason ? `Причина: ${p.void_reason}` : null].filter(Boolean) as string[]}
+                        end={<Pill tone="neutral">{gel(p.amount)}</Pill>} />
+                      {!p.voided && (
+                        <div className="ks-btns">
+                          <button type="button" className="ks-btn secondary sm" aria-label={`Отменить выплату ${fmtDate(p.paid_on)} ${gel(p.amount)}`} onClick={() => { setAcc(null); setPay(null); setFormErr(null); setReason(''); setVoidT({ kind: 'pay', id: p.id }); }}>Отменить выплату</button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                  <p className="ks-muted" role="note">{`${balanceText(detail.balance)} на конец месяца`}</p>
+                </>
+              )}
+            </div>
+          ))}
+        </>
+      )}
+    </main>
+  );
+}
