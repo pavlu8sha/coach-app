@@ -15,7 +15,7 @@ export default function More({ groups, bar, onMenuChanged, onPreview }: { groups
   // раздел — вторая запись стека; вложенные экраны раздела (карточка, форма) лежат выше и каталогом не подменяются
   const base = nav.entries[1];
   const subId = base?.screen === 'section' ? base.params.id : null;
-  const sub: SectionId | 'owner' | null = subId === 'owner' && owner ? 'owner' : subId && isSection(subId) ? subId : null;
+  const sub: SectionId | 'owner' | 'owner-expenses' | null = (subId === 'owner' || subId === 'owner-expenses') && owner ? subId : subId && isSection(subId) ? subId : null;
   if (sub) {
     return (
       <NavEntry index={nav.depth - 1}>
@@ -48,6 +48,7 @@ export default function More({ groups, bar, onMenuChanged, onPreview }: { groups
         <div>
           <p className="ks-label">Владелец</p>
           <ListRow icon="wallet-cards" title="Поступления" sub={['Подтверждённые поступления клуба за период']} onClick={() => nav.push('section', { id: 'owner' })} />
+          <ListRow icon="wallet-cards" title="Расходы" sub={['Оплаченные расходы клуба за месяц']} onClick={() => nav.push('section', { id: 'owner-expenses' })} />
         </div>
       )}
       {onPreview && (
