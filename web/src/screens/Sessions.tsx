@@ -9,6 +9,7 @@ import IndMarks, { indDay, indTitle, type IndSession } from './IndMarks';
 import { Failure, Loading } from './Message';
 import GuestVisits from './GuestVisits';
 import OwnVisits, { ATTENDANCE_SAVED } from './OwnVisits';
+import { isMissingColumn } from '../lib/payMode';
 import { onRosterOn, type StatusLogPoint } from '../lib/playerStatus';
 
 type Status = 'present' | 'absent' | 'excused';
@@ -145,9 +146,11 @@ function Roster({ gid, date }: { gid: string; date: string }) {
 
   useEffect(() => {
     void (async () => {
-      const p = await supabase.from('players').select('id, full_name, status, created_at, external_id').eq('group_id', gid).order('full_name');
+      const selectRoster = (cols: string) => supabase.from('players').select(cols).eq('group_id', gid).order('full_name');
+      let p = await selectRoster('id, full_name, status, created_at, external_id, joined_on');
+      if (p.error && isMissingColumn(p.error)) p = await selectRoster('id, full_name, status, created_at, external_id'); // 0251 ещё не применена
       if (p.error) return setError(errMsg(p.error));
-      const all = (p.data ?? []) as (Player & { status: string; created_at?: string | null; external_id?: string | null })[];
+      const all = (p.data ?? []) as unknown as (Player & { status: string; created_at?: string | null; external_id?: string | null; joined_on?: string | null })[];
       const lg = await supabase.from('player_status_log').select('player_id, status, on_date, created_at').in('player_id', all.map(x => x.id)).limit(5000);
       if (lg.error) return setError(errMsg(lg.error));
       const logBy = new Map<string, StatusLogPoint[]>();
@@ -162,7 +165,7 @@ function Roster({ gid, date }: { gid: string; date: string }) {
       }
       setMarks(existing);
       // в списке: кто занимался в этот день (ушедшие, вернувшиеся и добавленные позже не попадают; 0248), плюс те, у кого отметка уже есть
-      setPlayers(all.filter(x => existing[x.id] || onRosterOn(x.status, logBy.get(x.id) ?? [], date, x.created_at, x.external_id)).map(x => ({ id: x.id, full_name: x.full_name })));
+      setPlayers(all.filter(x => existing[x.id] || onRosterOn(x.status, logBy.get(x.id) ?? [], date, x.created_at, x.external_id, x.joined_on)).map(x => ({ id: x.id, full_name: x.full_name })));
     })();
   }, [gid, date, reload]);
 

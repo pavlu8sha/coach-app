@@ -87,3 +87,16 @@ describe('playerAddedDay / onRosterOn (0248: новый игрок не счит
     expect(onRosterOn('active', [], '2026-10-01')).toBe(true);
   });
 });
+
+describe('playerAddedDay с датой вступления (0251, #895)', () => {
+  it('joined_on имеет приоритет над created_at, у импортных игроков ограничения нет', async () => {
+    const { playerAddedDay, onRosterOn } = await import('./playerStatus');
+    expect(playerAddedDay('2026-11-29T10:00:00Z', null, '2026-11-01')).toBe('2026-11-01');
+    expect(playerAddedDay('2026-11-29T10:00:00Z', null, '2026-12-10')).toBe('2026-12-10');
+    expect(playerAddedDay('2026-11-29T10:00:00Z', null, null)).toBe('2026-11-29');
+    expect(playerAddedDay('2026-11-29T10:00:00Z', 'KS-0001', '2026-12-10')).toBeNull();
+    expect(onRosterOn('active', [], '2026-10-31', '2026-11-29T10:00:00Z', null, '2026-11-01')).toBe(false);
+    expect(onRosterOn('active', [], '2026-11-01', '2026-11-29T10:00:00Z', null, '2026-11-01')).toBe(true);
+    expect(onRosterOn('active', [], '2026-12-09', '2026-11-29T10:00:00Z', null, '2026-12-10')).toBe(false);
+  });
+});
