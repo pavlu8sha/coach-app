@@ -252,8 +252,17 @@ describe('Дата вступления (0251, #895)', () => {
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(fake.rpcCalls('player_save')[0].p_row).toEqual(expect.objectContaining({ joined_on: null }));
   });
-  it('поля нет у игрока из импорта и пока миграция не применена (joined_on не загружена)', () => {
-    open(vi.fn(), { ...initial, external_id: 'KS-0001', joined_on: null });
+  it('0254: у гостя и игрока из импорта поле есть (пусто по умолчанию) и дата уходит в player_save', async () => {
+    const onDone = open(vi.fn(), { ...initial, external_id: 'GUEST-RAK-DORIAN', joined_on: null });
+    const field = screen.getByLabelText('Дата вступления');
+    expect(field).toHaveValue('');
+    fireEvent.change(field, { target: { value: '2026-12-03' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(fake.rpcCalls('player_save')[0].p_row).toEqual(expect.objectContaining({ joined_on: '2026-12-03' }));
+  });
+  it('поля нет, пока миграция не применена (joined_on не загружена), в том числе у игрока из импорта', () => {
+    open(vi.fn(), { ...initial, external_id: 'KS-0001' });
     expect(screen.queryByLabelText('Дата вступления')).toBeNull();
   });
   it('поля нет, если колонка joined_on не пришла с сервера', () => {

@@ -19,7 +19,7 @@ export interface PlayerForm {
   birth_date: string | null;
   group_id: string | null;
   status: PlayerStatus;
-  external_id?: string | null; // есть у игроков из импорта реестра: им дата вступления не нужна
+  external_id?: string | null; // есть у гостей и игроков из импорта: у них ограничение по дате действует только при заданной дате вступления (0254)
   joined_on?: string | null; // 0251: дата вступления; undefined = колонка ещё не загружена (миграция не применена), поле скрыто
 }
 interface GroupRow { id: string; name: string }
@@ -57,7 +57,7 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
   const [history, setHistory] = useState<{ fields: ProfileChange[]; jerseys: JerseyChange[] } | null>(null);
   const playerId = initial.id ?? null;
   const isNew = !playerId;
-  const showJoined = initial.joined_on !== undefined && !initial.external_id;
+  const showJoined = initial.joined_on !== undefined; // 0254: и гостям, и импортным (пусто = ограничения нет)
   const team = playerTeam(groupName(f.group_id));
   useDirtyGuard(JSON.stringify(f) !== JSON.stringify(startForm) || jersey !== initialJerseyText);
 
