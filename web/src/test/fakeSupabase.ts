@@ -170,6 +170,8 @@ export const supabase: any = {
             return (fake.db.link_requests ?? []).filter(r => r.user_id === fake.user?.id)
               .map(r => ({ id: r.id, status: r.status, player_id: r.player_id ?? null, full_name: r.players?.full_name ?? null, group_name: r.players?.groups?.name ?? null }));
           }
+        : name === 'group_roster_on_date'
+        ? () => ({ error: { code: 'PGRST202', message: 'Could not find the function public.group_roster_on_date(d, g) in the schema cache' } }) // по умолчанию «0253 не применена»: экран берёт прежний выбор по текущей группе; тест подставляет fake.rpc.group_roster_on_date
         : name === 'my_pending_consents'
         ? () => [] // как сервер (0217): нечего принимать — пустой список, не null
         : name === 'cash_find_players'
