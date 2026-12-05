@@ -37,6 +37,16 @@ describe('Экран родителя «Экипировка» (#652, этап 7
     expect(fake.rpcCalls('eq_parent_orders')).toHaveLength(1);
   });
 
+  it('заказ без даты (импорт, ordered_on = null): экран не падает, «Заказ без даты»', async () => {
+    answer([order({ ordered_on: null as unknown as string, created_at: null, statuses: [] })]);
+    render(<ParentEquipment onBack={() => {}} />);
+    const card = await screen.findByRole('region', { name: 'Заказ без даты' });
+    expect(card).toHaveTextContent('Заказ без даты');
+    expect(card.textContent).not.toMatch(/NaN|undefined|null/);
+    fireEvent.click(within(card).getByRole('button', { name: 'История заказа' }));
+    expect(within(card).getByRole('list', { name: 'История заказа' })).toBeInTheDocument();
+  });
+
   it('пустой список: «Заказов пока нет»', async () => {
     answer([]);
     render(<ParentEquipment onBack={() => {}} />);
