@@ -1,4 +1,4 @@
--- pgTAP: дата вступления у гостей и импортных игроков (0254). Условия: docs/GUEST_JOINED_DATE_ACCEPTANCE.md. Фикстуры вымышленные.
+-- pgTAP: дата вступления у гостей и импортных игроков (0255). Условия: docs/GUEST_JOINED_DATE_ACCEPTANCE.md. Фикстуры вымышленные.
 begin;
 create extension if not exists pgtap;
 select plan(13);

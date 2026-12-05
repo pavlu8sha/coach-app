@@ -19,7 +19,7 @@ export interface PlayerForm {
   birth_date: string | null;
   group_id: string | null;
   status: PlayerStatus;
-  external_id?: string | null; // есть у гостей и игроков из импорта: у них ограничение по дате действует только при заданной дате вступления (0254)
+  external_id?: string | null; // есть у гостей и игроков из импорта: у них ограничение по дате действует только при заданной дате вступления (0255)
   joined_on?: string | null; // 0251: дата вступления; undefined = колонка ещё не загружена (миграция не применена), поле скрыто
 }
 interface GroupRow { id: string; name: string }
@@ -57,7 +57,7 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
   const [history, setHistory] = useState<{ fields: ProfileChange[]; jerseys: JerseyChange[] } | null>(null);
   const playerId = initial.id ?? null;
   const isNew = !playerId;
-  const showJoined = initial.joined_on !== undefined; // 0254: и гостям, и импортным (пусто = ограничения нет)
+  const showJoined = initial.joined_on !== undefined; // 0255: и гостям, и импортным (пусто = ограничения нет)
   const team = playerTeam(groupName(f.group_id));
   useDirtyGuard(JSON.stringify(f) !== JSON.stringify(startForm) || jersey !== initialJerseyText);
 
@@ -194,7 +194,7 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
         <label className="field">
           Дата вступления
           <input type="date" aria-label="Дата вступления" value={f.joined_on ?? ''} onChange={e => setF({ ...f, joined_on: e.target.value || null })} />
-          <span className="muted" style={{ fontSize: 13 }}>С этой даты игрок попадает в отметки и долги. Если пусто, считается день добавления игрока.</span>
+          <span className="muted" style={{ fontSize: 13 }}>С этой даты игрок попадает в отметки и долги. {initial.external_id ? 'Если пусто, ограничения по дате нет: игрок считается с самого начала.' : 'Если пусто, считается день добавления игрока.'}</span>
         </label>
       )}
       <label className="field">

@@ -28,8 +28,8 @@ grant execute on function as_user(uuid) to authenticated;
 select is(player_added_day('00000000-0000-0000-0000-00000000d001'), date '2026-11-15', 'У2: без joined_on дата добавления = день created_at (как в 0248)');
 select is(player_added_day('00000000-0000-0000-0000-00000000d002'), date '2026-11-01', 'У1: joined_on задана, дата добавления = joined_on (раньше created_at)');
 select is(player_added_day('00000000-0000-0000-0000-00000000d003'), date '2026-12-10', 'У1: joined_on позже created_at');
--- 0254: у игрока с external_id ограничение действует только при заданной joined_on (здесь задана 2026-12-10)
-select is(player_added_day('00000000-0000-0000-0000-00000000d004'), date '2026-12-10', 'У1 (0254): игрок из импорта с joined_on ограничен ею');
+-- 0255: у игрока с external_id ограничение действует только при заданной joined_on (здесь задана 2026-12-10)
+select is(player_added_day('00000000-0000-0000-0000-00000000d004'), date '2026-12-10', 'У1 (0255): игрок из импорта с joined_on ограничен ею');
 select is(player_added_month('00000000-0000-0000-0000-00000000d002'), date '2026-11-01', 'У1: месяц добавления от joined_on');
 
 -- У5/У6: «Отметки»: состав на дату занятия
@@ -37,7 +37,7 @@ select is(points_player_on_roster('00000000-0000-0000-0000-00000000d002', date '
 select is(points_player_on_roster('00000000-0000-0000-0000-00000000d002', date '2026-11-01'), true, 'У5: в составе с joined_on, раньше created_at');
 select is(points_player_on_roster('00000000-0000-0000-0000-00000000d003', date '2026-12-09'), false, 'У6: до joined_on (позже created_at) не в составе');
 select is(points_player_on_roster('00000000-0000-0000-0000-00000000d003', date '2026-12-10'), true, 'У6: в день joined_on в составе');
-select is(points_player_on_roster('00000000-0000-0000-0000-00000000d004', date '2026-10-01'), false, 'У1 (0254): игрок из импорта с joined_on не в составе до неё');
+select is(points_player_on_roster('00000000-0000-0000-0000-00000000d004', date '2026-10-01'), false, 'У1 (0255): игрок из импорта с joined_on не в составе до неё');
 
 -- У3/У8: player_save
 select as_user('00000000-0000-0000-0000-0000000000a1');

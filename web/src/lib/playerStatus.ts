@@ -62,10 +62,10 @@ export function wasActiveOn(currentStatus: string | undefined, log: StatusLogPoi
 
 /**
  * Дата добавления игрока (день по Тбилиси, ГГГГ-ММ-ДД) для игрока, созданного в приложении. У игроков из импорта реестра
- * (есть external_id) created_at — дата импорта, а не начало занятий, поэтому без `joinedOn` для них null (ограничения нет, 0254). Как player_added_day в базе (0248, 0251: joined_on приоритетнее created_at).
+ * (есть external_id) created_at — дата импорта, а не начало занятий, поэтому без `joinedOn` для них null (ограничения нет, 0255). Как player_added_day в базе (0248, 0251: joined_on приоритетнее created_at).
  */
 export function playerAddedDay(createdAt: string | null | undefined, externalId: string | null | undefined, joinedOn?: string | null): string | null {
-  if (joinedOn) return joinedOn; // дата вступления, выбранная в форме (0251, у гостей и импортных 0254), приоритетнее created_at
+  if (joinedOn) return joinedOn; // дата вступления, выбранная в форме (0251, у гостей и импортных 0255), приоритетнее created_at
   if (externalId) return null; // гость или импорт без даты вступления: ограничения нет, даты не придумываем
   if (!createdAt) return null;
   const d = new Date(createdAt);

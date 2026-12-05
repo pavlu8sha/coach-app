@@ -1,4 +1,4 @@
--- ОТКАТ 0254: player_added_day снова из 0251 (у игроков с external_id даты нет). Данные не меняются. Сначала db/ops/preflight.sql.
+-- ОТКАТ 0255: player_added_day снова из 0251 (у игроков с external_id даты нет). Данные не меняются. Сначала db/ops/preflight.sql.
 begin;
 create or replace function player_added_day(pid uuid) returns date
 language sql stable security definer set search_path = public, pg_temp as $$
