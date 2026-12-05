@@ -1,4 +1,4 @@
--- pgTAP: #652, безопасный вид заказов экипировки для родителя (0253). Условия: docs/acceptance/eq-652-stage7-parent-orders-history-2026-12-05.md (Р1–Р10).
+-- pgTAP: #652, безопасный вид заказов экипировки для родителя (0255). Условия: docs/acceptance/eq-652-stage7-parent-orders-history-2026-12-05.md (Р1–Р10).
 begin;
 create extension if not exists pgtap;
 select plan(56);
@@ -6,7 +6,7 @@ select plan(56);
 -- Права проверяются на базе с привилегиями по умолчанию Supabase: объект миграции создаётся заново и получает их автоматически.
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 drop function if exists eq_parent_orders(uuid);
-\i db/migrations/0253_eq_parent_orders.sql
+\i db/migrations/0255_eq_parent_orders.sql
 
 create or replace function k(n int) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-00000067' || lpad(n::text, 4, '0'))::uuid $$;
 -- 7001-7002 клубы; 7011.. пользователи; 7021.. группы; 7031.. дети; 7041.. ключи

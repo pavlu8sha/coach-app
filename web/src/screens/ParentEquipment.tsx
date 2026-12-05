@@ -8,7 +8,7 @@ import { orderStatusLabel } from '../lib/equipment';
 import { Failure, Loading } from './Message';
 
 // Экран родителя «Экипировка» (#652, этап 7, AC-20; docs/acceptance/eq-652-stage7-parent-orders-history-2026-12-05.md, Р11–Р12).
-// Только читает безопасный вид eq_parent_orders (миграция 0253): права, состав ответа и признак can_edit решает база.
+// Только читает безопасный вид eq_parent_orders (миграция 0255): права, состав ответа и признак can_edit решает база.
 // Создание, правка и отмена заказа родителем на экране появятся в этапе 7б; здесь кнопки видны только при can_edit и показывают подсказку.
 
 interface Line { kit: string; size: string | null; quantity: number; unit_price: number }

@@ -12,7 +12,7 @@ T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 # (сигнатуры функций прежних этапов) этим скриптом не оцениваются.
 run_pc() { # $1 мутация (SQL), выводит строки с ok = f
   { echo "begin;"; echo "$1"; cat db/ops/postcheck.sql; echo "rollback;"; } > "$T/pc.sql"
-  $PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f "$T/pc.sql" | awk -F'|' '$NF == "f"' | grep -E '^(RLS включён: |нет привилегий у |таблица |ACL 0245: |ACL 0249: |ACL 0253: |0249: )' || true
+  $PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f "$T/pc.sql" | awk -F'|' '$NF == "f"' | grep -E '^(RLS включён: |нет привилегий у |таблица |ACL 0245: |ACL 0249: |ACL 0255: |0249: )' || true
 }
 
 base=$(run_pc "select 1;")
@@ -99,18 +99,18 @@ done
 old="create or replace function public.eq_edit_line(l uuid, sz text, qty int) returns void language sql security definer set search_path = '' as \$q\$ select 1 \$q\$;"
 [ "$(pf "$old" 0249_eq_admin_edit_journal)" != APPLIED ] && ok "preflight 0249: тело без журнала не APPLIED" || bad "preflight 0249 принял тело без журнала"
 echo "$(run_pc "$old")" | grep -q "0249: тела админских функций правки пишут журнал" && ok "postcheck: тело без журнала даёт провал" || bad "postcheck не обнаружил тело без журнала"
-# Функция 0253: лишний EXECUTE у PUBLIC, anon, service_role и отзыв у authenticated; тело и режим не нарушены.
+# Функция 0255: лишний EXECUTE у PUBLIC, anon, service_role и отзыв у authenticated; тело и режим не нарушены.
 F53="public.eq_parent_orders(uuid)"
 for r in anon service_role PUBLIC; do
   rl=$(echo "$r" | tr 'A-Z' 'a-z')
   out=$(run_pc "grant execute on function $F53 to $r;")
-  echo "$out" | grep -q "ACL 0253: $F53 у $rl" && ok "0253: лишний EXECUTE у $r даёт провал" || bad "0253: лишний EXECUTE у $r не обнаружен"
-  [ "$(pf "grant execute on function $F53 to $r;" 0253_eq_parent_orders)" != APPLIED ] && ok "preflight 0253: лишний EXECUTE у $r не APPLIED" || bad "preflight 0253 принял EXECUTE у $r"
+  echo "$out" | grep -q "ACL 0255: $F53 у $rl" && ok "0255: лишний EXECUTE у $r даёт провал" || bad "0255: лишний EXECUTE у $r не обнаружен"
+  [ "$(pf "grant execute on function $F53 to $r;" 0255_eq_parent_orders)" != APPLIED ] && ok "preflight 0255: лишний EXECUTE у $r не APPLIED" || bad "preflight 0255 принял EXECUTE у $r"
 done
 out=$(run_pc "revoke execute on function $F53 from authenticated;")
-echo "$out" | grep -q "ACL 0253: $F53 у authenticated" && ok "0253: отзыв EXECUTE у authenticated даёт провал" || bad "0253: отзыв EXECUTE не обнаружен"
-[ "$(pf "revoke execute on function $F53 from authenticated;" 0253_eq_parent_orders)" != APPLIED ] && ok "preflight 0253: отзыв EXECUTE не APPLIED" || bad "preflight 0253 принял отзыв EXECUTE"
-[ "$(pf 'select 1;' 0253_eq_parent_orders)" = APPLIED ] && ok "preflight 0253: APPLIED на защищённой базе" || bad "preflight 0253 не APPLIED на защищённой базе"
-[ "$(pf "alter function $F53 volatile;" 0253_eq_parent_orders)" != APPLIED ] && ok "preflight 0253: функция не stable не APPLIED" || bad "preflight 0253 принял не stable"
-[ "$(pf "alter function $F53 reset search_path;" 0253_eq_parent_orders)" != APPLIED ] && ok "preflight 0253: без закрытого search_path не APPLIED" || bad "preflight 0253 принял открытый search_path"
+echo "$out" | grep -q "ACL 0255: $F53 у authenticated" && ok "0255: отзыв EXECUTE у authenticated даёт провал" || bad "0255: отзыв EXECUTE не обнаружен"
+[ "$(pf "revoke execute on function $F53 from authenticated;" 0255_eq_parent_orders)" != APPLIED ] && ok "preflight 0255: отзыв EXECUTE не APPLIED" || bad "preflight 0255 принял отзыв EXECUTE"
+[ "$(pf 'select 1;' 0255_eq_parent_orders)" = APPLIED ] && ok "preflight 0255: APPLIED на защищённой базе" || bad "preflight 0255 не APPLIED на защищённой базе"
+[ "$(pf "alter function $F53 volatile;" 0255_eq_parent_orders)" != APPLIED ] && ok "preflight 0255: функция не stable не APPLIED" || bad "preflight 0255 принял не stable"
+[ "$(pf "alter function $F53 reset search_path;" 0255_eq_parent_orders)" != APPLIED ] && ok "preflight 0255: без закрытого search_path не APPLIED" || bad "preflight 0255 принял открытый search_path"
 exit $fail

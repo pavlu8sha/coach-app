@@ -54,8 +54,8 @@ select 'ACL 0249: ' || f.fn || ' у ' || r, true, null, null,
 from (values ('public.eq_edit_order(uuid,text,text,boolean,text,numeric)', true), ('public.eq_edit_line(uuid,text,int)', true), ('public.eq_add_line(uuid,text,text,int)', true), ('public.eq_delete_line(uuid)', true), ('public.eq_edit_snapshot(uuid)', false), ('public.eq_admin_edit_log(uuid,text,jsonb)', false)) f(fn, pub)
 cross join unnest(array['public', 'anon', 'authenticated', 'service_role']) r
 union all
--- 0253: полный ACL функции безопасного вида заказов родителя: исполняет только authenticated.
-select 'ACL 0253: public.eq_parent_orders(uuid) у ' || r, true, null, null,
+-- 0255: полный ACL функции безопасного вида заказов родителя: исполняет только authenticated.
+select 'ACL 0255: public.eq_parent_orders(uuid) у ' || r, true, null, null,
        to_regprocedure('public.eq_parent_orders(uuid)') is not null and has_function_privilege(r, to_regprocedure('public.eq_parent_orders(uuid)'), 'execute') = (r = 'authenticated')
 from unnest(array['public', 'anon', 'authenticated', 'service_role']) r
 union all
