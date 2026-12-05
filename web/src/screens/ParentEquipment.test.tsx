@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { fake } from '../test/fakeSupabase';
-import ParentEquipment, { orderTimeline, type ParentOrder } from './ParentEquipment';
+import ParentEquipment, { orderTimeline, parentEquipmentAuthEvent, type ParentOrder } from './ParentEquipment';
 import Profile from './Profile';
 
 const order = (o: Partial<ParentOrder> = {}): ParentOrder => ({
@@ -59,7 +59,7 @@ describe('Экран родителя «Экипировка» (#652, этап 7
     expect(card.textContent).not.toMatch(/Остаток/);
     fireEvent.click(within(card).getByRole('button', { name: 'История заказа' }));
     const hist = await within(card).findByRole('list', { name: 'История заказа' });
-    const lines = within(hist).getAllByRole('listitem').map(li => li.textContent);
+    const lines = within(hist).getAllByRole('listitem').map(li => li.textContent!.replace(/\u00a0/g, ' '));
     expect(lines).toEqual([
       '04.12.2026: Заказ создан', '04.12.2026: Оплата 50 ₾', '05.12.2026: Заказ отменён клубом: Передумали', '05.12.2026: Возврат 30 ₾',
     ]);
@@ -106,6 +106,42 @@ describe('Экран родителя «Экипировка» (#652, этап 7
     expect(screen.getByRole('region', { name: 'Заказ от 04.12.2026' })).toBeInTheDocument();
     release();
     expect(await screen.findByRole('region', { name: 'Заказ от 06.12.2026' })).toBeInTheDocument();
+  });
+
+  it('смена аккаунта: после выхода родителя A родитель B до ответа сервера не видит заказы A ни в одном кадре (приватность)', async () => {
+    answer([order({ player_name: 'Ребёнок родителя А' })]);
+    parentEquipmentAuthEvent('SIGNED_IN', { user: { id: 'A' } });
+    const a = render(<ParentEquipment onBack={() => {}} />);
+    await screen.findByText('Ребёнок родителя А');
+    a.unmount();
+    parentEquipmentAuthEvent('SIGNED_OUT', null);
+    parentEquipmentAuthEvent('SIGNED_IN', { user: { id: 'B' } });
+    let release!: () => void;
+    const gate = new Promise<void>(r => { release = r; });
+    fake.rpc.eq_parent_orders = async () => { await gate; return { enabled: true, orders: [order({ id: 'ob', player_name: 'Ребёнок родителя Б' })] }; };
+    render(<ParentEquipment onBack={() => {}} />);
+    expect(screen.queryByText('Ребёнок родителя А')).toBeNull();
+    expect(screen.queryByRole('region')).toBeNull();
+    expect(screen.getByRole('status', { name: 'Загрузка' })).toBeInTheDocument();
+    release();
+    expect(await screen.findByText('Ребёнок родителя Б')).toBeInTheDocument();
+    expect(screen.queryByText('Ребёнок родителя А')).toBeNull();
+  });
+
+  it('смена пользователя без выхода (другой id в событии) тоже сбрасывает запомненное; поздний ответ прежнего пользователя не попадает в кэш', async () => {
+    parentEquipmentAuthEvent('SIGNED_IN', { user: { id: 'A' } });
+    let releaseA!: () => void;
+    const gateA = new Promise<void>(r => { releaseA = r; });
+    fake.rpc.eq_parent_orders = async () => { await gateA; return { enabled: true, orders: [order({ player_name: 'Ребёнок родителя А' })] }; };
+    const a = render(<ParentEquipment onBack={() => {}} />);
+    parentEquipmentAuthEvent('TOKEN_REFRESHED', { user: { id: 'B' } }); // другой пользователь, пока ответ A в пути
+    releaseA();
+    await new Promise(r => setTimeout(r, 20));
+    a.unmount();
+    answer([]);
+    render(<ParentEquipment onBack={() => {}} />);
+    expect(screen.queryByText('Ребёнок родителя А')).toBeNull();
+    expect(await screen.findByText('Заказов пока нет')).toBeInTheDocument();
   });
 
   it('история без имён сотрудников: события родителя и клуба, правка и восстановление', () => {

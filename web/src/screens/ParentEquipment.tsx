@@ -22,7 +22,7 @@ export interface ParentOrder {
 }
 interface Loaded { enabled: boolean; orders: ParentOrder[] }
 
-const money = (n: number | string | null | undefined) => `${Math.round((Number(n) || 0) * 100) / 100} ₾`;
+const money = (n: number | string | null | undefined) => `${Math.round((Number(n) || 0) * 100) / 100}\u00a0₾`;
 const TONE: Record<string, Tone> = { new: 'neutral', accepted: 'primary', sewing: 'primary', ready: 'warning', issued: 'success', cancelled: 'danger' };
 const tbilisiDay = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Tbilisi' });
 const when = (iso: string) => fmtDate(tbilisiDay(iso));
@@ -30,7 +30,16 @@ const NBSP = ' ';
 
 // Запомненный ответ между открытиями экрана: показывается в первом кадре и тихо обновляется (без пустого экрана и прыжка страницы).
 let cache: Loaded | null = null;
-export function resetParentEquipmentCache(): void { cache = null; }
+let generation = 0; // номер «сессии» кэша: ответ, начатый до сброса, в кэш не попадает
+let lastAuthUser: string | undefined;
+export function resetParentEquipmentCache(): void { cache = null; generation++; lastAuthUser = undefined; }
+/** Событие входа/выхода: при выходе и смене пользователя запомненные заказы забываются (чужие заказы и оплаты не показываются новому пользователю). */
+export function parentEquipmentAuthEvent(ev: string, session: { user?: { id?: string } } | null): void {
+  const id = session?.user?.id;
+  if (ev === 'SIGNED_OUT' || (id && lastAuthUser && id !== lastAuthUser)) { cache = null; generation++; }
+  if (ev === 'SIGNED_OUT') lastAuthUser = undefined;
+  else if (id) lastAuthUser = id;
+}
 
 interface Item { key: string; ts: number; text: string }
 // История заказа одним списком по времени: статусы, события и платежи без имён сотрудников.
@@ -112,8 +121,9 @@ export default function ParentEquipment({ onBack }: { onBack: () => void }) {
   }, []);
   useEffect(() => {
     let alive = true;
+    const gen = generation;
     void load().then(r => {
-      if (!alive) return;
+      if (!alive || gen !== generation) return; // экран закрыт или пользователь сменился: ответ не используется
       if (r.ok) { cache = r.v; setData(r.v); setError(null); } else if (!cache) setError(r.e);
     });
     return () => { alive = false; };
