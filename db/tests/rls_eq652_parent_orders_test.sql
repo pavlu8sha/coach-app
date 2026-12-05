@@ -106,7 +106,9 @@ set local session_replication_role = origin;
 select ok(to_regprocedure('public.eq_parent_orders(uuid)') is not null, 'Р8: eq_parent_orders(uuid) есть');
 select ok(has_function_privilege('authenticated', 'eq_parent_orders(uuid)', 'execute') and not has_function_privilege('anon', 'eq_parent_orders(uuid)', 'execute') and not has_function_privilege('service_role', 'eq_parent_orders(uuid)', 'execute') and not has_function_privilege('public', 'eq_parent_orders(uuid)', 'execute'), 'Р8: execute только у authenticated (база с привилегиями по умолчанию Supabase)');
 select is((select count(*)::int from pg_proc p where p.oid = to_regprocedure('public.eq_parent_orders(uuid)') and p.prosecdef and p.proconfig = array['search_path=""'] and p.provolatile = 's'), 1, 'Р8, Р7: security definer, search_path пусто, stable');
-select is((select count(*)::int from information_schema.routine_privileges where specific_schema = 'public' and routine_name like 'eq\_parent\_orders%' and grantee not in ('authenticated', 'postgres')), 0, 'Р8: других получателей execute нет');
+select is((select count(*)::int from pg_proc p cross join lateral aclexplode(p.proacl) a
+            where p.oid = to_regprocedure('public.eq_parent_orders(uuid)') and a.privilege_type = 'EXECUTE'
+              and a.grantee not in (p.proowner, (select oid from pg_roles where rolname = 'authenticated'))), 0, 'Р8: других получателей execute нет (кроме владельца)');
 
 -- Р1: вход без пользователя
 select as_anon();
