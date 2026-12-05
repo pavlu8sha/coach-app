@@ -19,7 +19,11 @@ const summary = (total = 1500) => ({
   by_location: [{ location: 'Isani', total_sum: total, count: 1 }],
   by_method: [{ method: 'Перевод', total_sum: total, count: 1 }],
 });
-const setup = (items: unknown[] = [exp('e1')], cats = [cat('k1', 'Аренда'), cat('k2', 'Инвентарь')]) => {
+const tpl = (id: string, name: string, over: Record<string, unknown> = {}) => ({
+  id, name, category_id: 'k1', category_name: 'Аренда', category_archived: false, amount: 1500, location: 'Isani', method: 'Перевод', comment: 'поле', archived_at: null, used_count: 0, ...over,
+});
+const setup = (items: unknown[] = [exp('e1')], cats = [cat('k1', 'Аренда'), cat('k2', 'Инвентарь')], tpls: unknown[] = []) => {
+  fake.rpc.owner_expense_templates = () => tpls;
   fake.rpc.owner_expense_summary = () => summary();
   fake.rpc.owner_expense_list = () => ({ total: items.length, items });
   fake.rpc.owner_expense_categories = () => cats;
@@ -185,5 +189,107 @@ describe('Экран «Расходы» владельца', () => {
     setup();
     render(<NavProvider initial="x"><NavRoot root="x"><AdminSection id="owner-expenses" groups={[]} onMenuChanged={() => {}} /></NavRoot></NavProvider>);
     await screen.findByText('Операции');
+  });
+
+  it('Ш11: выбор шаблона подставляет поля, расход уходит через owner_expense_add_from_template', async () => {
+    setup([exp('e1')], undefined, [tpl('t1', 'Аренда Isani'), tpl('t2', 'В архиве', { archived_at: 'x' }), tpl('t3', 'Старая категория', { category_archived: true })]);
+    fake.rpc.owner_expense_add_from_template = () => exp('e9');
+    open();
+    await screen.findByText('Операции');
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить расход' }));
+    const sel = screen.getByLabelText('Шаблон') as HTMLSelectElement;
+    expect(Array.from(sel.options).map(o => o.textContent)).toEqual(['Без шаблона', 'Аренда Isani']);
+    fireEvent.change(sel, { target: { value: 't1' } });
+    expect((screen.getByLabelText('Сумма, ₾') as HTMLInputElement).value).toBe('1500');
+    expect((screen.getByLabelText('Категория') as HTMLSelectElement).value).toBe('k1');
+    expect((screen.getByLabelText('Филиал') as HTMLSelectElement).value).toBe('Isani');
+    expect((screen.getByLabelText('Способ оплаты') as HTMLSelectElement).value).toBe('Перевод');
+    expect((screen.getByLabelText('Комментарий') as HTMLInputElement).value).toBe('поле');
+    fireEvent.change(screen.getByLabelText('Сумма, ₾'), { target: { value: '1400' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => expect(fake.rpcCalls('owner_expense_add_from_template')).toHaveLength(1));
+    expect(fake.rpcCalls('owner_expense_add_from_template')[0]).toMatchObject({ p_template: 't1', p_category: 'k1', p_amount: 1400, p_location: 'Isani' });
+    expect(fake.rpcCalls('owner_expense_add')).toHaveLength(0);
+  });
+
+  it('Ш11: без шаблона форма работает как раньше (owner_expense_add)', async () => {
+    setup([exp('e1')], undefined, [tpl('t1', 'Аренда Isani')]);
+    fake.rpc.owner_expense_add = () => exp('e9');
+    open();
+    await screen.findByText('Операции');
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить расход' }));
+    fireEvent.change(screen.getByLabelText('Сумма, ₾'), { target: { value: '10' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => expect(fake.rpcCalls('owner_expense_add')).toHaveLength(1));
+    expect(fake.rpcCalls('owner_expense_add_from_template')).toHaveLength(0);
+  });
+
+  it('Ш12: список шаблонов, архив и удаление только у неиспользованных', async () => {
+    setup([exp('e1')], undefined, [tpl('t1', 'Используемый', { used_count: 2 }), tpl('t2', 'Свободный'), tpl('t3', 'Старый', { archived_at: 'x' })]);
+    fake.rpc.owner_expense_template_archive = () => tpl('t2', 'Свободный', { archived_at: 'x' });
+    fake.rpc.owner_expense_template_delete = () => ({ id: 't2', deleted: true });
+    open();
+    await screen.findByText('Операции');
+    fireEvent.click(screen.getByRole('button', { name: 'Шаблоны' }));
+    expect(screen.getByText(/Используемый/)).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /^Удалить шаблон/ })).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: 'Удалить шаблон Используемый' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'В архив шаблон Свободный' }));
+    await waitFor(() => expect(fake.rpcCalls('owner_expense_template_archive')[0]).toEqual({ p_id: 't2', p_archived: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Удалить шаблон Свободный' }));
+    await waitFor(() => expect(fake.rpcCalls('owner_expense_template_delete')[0]).toEqual({ p_id: 't2' }));
+  });
+
+  it('Ш12: создание шаблона отправляет поля без клуба и пользователя', async () => {
+    setup();
+    fake.rpc.owner_expense_template_save = () => tpl('t9', 'Новый');
+    open();
+    await screen.findByText('Операции');
+    fireEvent.click(screen.getByRole('button', { name: 'Шаблоны' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Новый шаблон' }));
+    fireEvent.change(screen.getByLabelText('Название шаблона'), { target: { value: 'Новый' } });
+    fireEvent.change(screen.getByLabelText('Категория шаблона'), { target: { value: 'k2' } });
+    fireEvent.change(screen.getByLabelText('Сумма шаблона, ₾'), { target: { value: '25,5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить шаблон' }));
+    await waitFor(() => expect(fake.rpcCalls('owner_expense_template_save')).toHaveLength(1));
+    const a = fake.rpcCalls('owner_expense_template_save')[0];
+    expect(a).toMatchObject({ p_id: null, p_name: 'Новый', p_category: 'k2', p_amount: 25.5 });
+    expect(Object.keys(a).some(k => /club|user|owner/i.test(k))).toBe(false);
+  });
+
+  it('Ш12: ошибка сервера по шаблону показывается понятным текстом', async () => {
+    setup();
+    fake.rpc.owner_expense_template_save = () => ({ data: null, error: { message: 'duplicate' } });
+    open();
+    await screen.findByText('Операции');
+    fireEvent.click(screen.getByRole('button', { name: 'Шаблоны' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Новый шаблон' }));
+    fireEvent.change(screen.getByLabelText('Название шаблона'), { target: { value: 'Дубль' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить шаблон' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Такой шаблон или категория уже есть/);
+  });
+
+  it('Ш12: сбой загрузки шаблонов не прячет журнал расходов', async () => {
+    setup();
+    fake.rpc.owner_expense_templates = () => ({ data: null, error: { message: 'network' } });
+    open();
+    await screen.findByText('Операции');
+    expect(screen.getAllByText(/Аренда/).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Шаблоны' }));
+    expect(screen.getByText(/Шаблоны сейчас недоступны/)).toBeTruthy();
+  });
+
+  it('Р11/P3: список месяцев строится от даты Asia/Tbilisi (граница месяца)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-31T21:30:00Z')); // в Тбилиси уже 1 января 2027
+      setup();
+      open();
+      await screen.findByText('Операции');
+      const opts = Array.from((screen.getAllByLabelText('Месяц')[0] as HTMLSelectElement).options).map(o => o.value);
+      expect(opts[0]).toBe('2027-01-01');
+      expect(opts).toContain('2026-01-01');
+      expect(opts).not.toContain('2025-12-01');
+    } finally { vi.useRealTimers(); }
   });
 });
