@@ -18,7 +18,9 @@ interface Sum {
   by_location: { location: string | null; total_sum: number; count: number }[];
   by_method: { method: string; total_sum: number; count: number }[];
 }
-interface Form { id: string | null; category: string; spent_on: string; amount: string; location: string; method: string; comment: string }
+interface Tpl { id: string; name: string; category_id: string; category_name: string; category_archived: boolean; amount: number | null; location: string | null; method: string | null; comment: string | null; archived_at: string | null; used_count: number }
+interface TplForm { id: string | null; name: string; category: string; amount: string; location: string; method: string; comment: string }
+interface Form { template: string; id: string | null; category: string; spent_on: string; amount: string; location: string; method: string; comment: string }
 
 /** Календарный день Asia/Tbilisi: по нему сервер проверяет дату расхода (0250), а не по часовому поясу устройства. */
 export const tbilisiToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tbilisi' });
@@ -32,7 +34,9 @@ const ERR: [string, string][] = [
   ['bad comment', 'Комментарий не длиннее 500 символов.'],
   ['bad location', 'Филиал слишком длинный.'],
   ['bad name', 'Название категории: от 1 до 60 символов.'],
-  ['duplicate', 'Такая категория уже есть.'],
+  ['duplicate', 'Такой шаблон или категория уже есть.'],
+  ['bad template', 'Шаблон не найден или в архиве: обновите экран.'],
+  ['template used', 'По шаблону уже вносились расходы: его можно только отправить в архив.'],
   ['reason required', 'Укажите причину отмены (до 300 символов).'],
   ['voided', 'Расход уже отменён.'],
   ['not found', 'Запись не найдена: обновите экран.'],
@@ -44,11 +48,12 @@ const expErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? 'Не п�
 const isForbidden = (e: { message: string; code?: string }) => e.code === '42501' || /forbidden/i.test(e.message);
 const monthsBack = () => {
   const out: string[] = [];
-  const now = new Date();
-  for (let i = 0; i < 13; i++) out.push(monthIso(new Date(now.getFullYear(), now.getMonth() - i, 1)));
+  const [y, m] = tbilisiToday().split('-').map(Number); // месяцы по календарю Asia/Tbilisi, как и сервер
+  for (let i = 0; i < 13; i++) out.push(monthIso(new Date(y, m - 1 - i, 1)));
   return out;
 };
-const blank = (cat: string): Form => ({ id: null, category: cat, spent_on: tbilisiToday(), amount: '', location: '', method: '', comment: '' });
+const blank = (cat: string): Form => ({ template: '', id: null, category: cat, spent_on: tbilisiToday(), amount: '', location: '', method: '', comment: '' });
+const blankTpl = (cat: string): TplForm => ({ id: null, name: '', category: cat, amount: '', location: '', method: '', comment: '' });
 const num = (s: string) => Number(s.replace(/\s/g, '').replace(',', '.'));
 
 export default function OwnerExpenses() {
@@ -70,6 +75,11 @@ export default function OwnerExpenses() {
   const [newCat, setNewCat] = useState('');
   const [rename, setRename] = useState<{ id: string; name: string } | null>(null);
   const [more, setMore] = useState(false);
+  const [tpls, setTpls] = useState<Tpl[]>([]);
+  const [tplFailed, setTplFailed] = useState(false);
+  const [tplPanel, setTplPanel] = useState(false);
+  const [tplForm, setTplForm] = useState<TplForm | null>(null);
+  const [tplErr, setTplErr] = useState<string | null>(null);
   const token = useRef(0);
   const from = month;
   const to = lastDay(month);
@@ -80,15 +90,18 @@ export default function OwnerExpenses() {
     setErr(null); setDenied(false); setSum(null); setList(null);
     void (async () => {
       try {
-        const [s, l, c] = await Promise.all([
+        const [s, l, c, tp] = await Promise.all([
           supabase.rpc('owner_expense_summary', { p_from: from, p_to: to }),
           supabase.rpc('owner_expense_list', { p_from: from, p_to: to, p_category: catFilter || null, p_location: null, p_include_voided: showVoided, p_limit: PAGE, p_offset: 0 }),
           supabase.rpc('owner_expense_categories'),
+          // сбой шаблонов (в том числе сетевой) не должен прятать журнал расходов
+          Promise.resolve(supabase.rpc('owner_expense_templates', { p_for_entry: false })).catch(() => ({ data: null, error: { message: 'network' } })),
         ]);
         if (my !== token.current) return;
         const bad = s.error ?? l.error ?? c.error;
         if (bad) { if (isForbidden(bad)) setDenied(true); else setErr(expErr(bad.message)); return; }
         setSum(s.data as Sum); setList(l.data as { total: number; items: Exp[] }); setCats(c.data as Cat[]);
+        setTplFailed(Boolean(tp.error)); setTpls(tp.error ? [] : ((tp.data as Tpl[] | null) ?? []));
       } catch {
         if (my === token.current) setErr(expErr('network'));
       }
@@ -126,7 +139,9 @@ export default function OwnerExpenses() {
     const amount = num(form.amount);
     if (!(amount > 0)) return;
     const base = { p_category: form.category || null, p_spent_on: form.spent_on, p_amount: amount, p_location: form.location || null, p_method: form.method || null, p_comment: form.comment.trim() || null };
-    void call(form.id ? 'owner_expense_update' : 'owner_expense_add', form.id ? { p_id: form.id, ...base } : base, () => { setForm(null); setFormErr(null); }, setFormErr);
+    const name = form.id ? 'owner_expense_update' : form.template ? 'owner_expense_add_from_template' : 'owner_expense_add';
+    const args = form.id ? { p_id: form.id, ...base } : form.template ? { p_template: form.template, ...base } : base;
+    void call(name, args, () => { setForm(null); setFormErr(null); }, setFormErr);
   };
   const doVoid = () => {
     if (!voidId || !reason.trim() || busy) return;
@@ -137,7 +152,21 @@ export default function OwnerExpenses() {
     void call('owner_expense_category_save', { p_id: id, p_name: name.trim() }, done, setFormErr);
   };
 
-  const startEdit = (e: Exp) => { setFormErr(null); setVoidId(null); setForm({ id: e.id, category: e.category_id, spent_on: e.spent_on, amount: String(e.amount), location: e.location ?? '', method: e.method ?? '', comment: e.comment ?? '' }); };
+  const entryTpls = tpls.filter(t => !t.archived_at && !t.category_archived);
+  const pickTemplate = (id: string) => {
+    if (!form) return;
+    const t = entryTpls.find(x => x.id === id);
+    if (!t) { setForm({ ...form, template: '' }); return; }
+    setForm({ ...form, template: t.id, category: t.category_id, amount: t.amount == null ? '' : String(t.amount), location: t.location ?? '', method: t.method ?? '', comment: t.comment ?? '', spent_on: tbilisiToday() });
+  };
+  const saveTpl = () => {
+    if (!tplForm || busy || !tplForm.name.trim() || !tplForm.category) return;
+    const amount = tplForm.amount.trim() ? num(tplForm.amount) : null;
+    if (amount !== null && !(amount > 0)) return;
+    void call('owner_expense_template_save', { p_id: tplForm.id, p_name: tplForm.name.trim(), p_category: tplForm.category, p_amount: amount, p_location: tplForm.location || null, p_method: tplForm.method || null, p_comment: tplForm.comment.trim() || null },
+      () => { setTplForm(null); setTplErr(null); }, setTplErr);
+  };
+  const startEdit = (e: Exp) => { setFormErr(null); setVoidId(null); setForm({ template: '', id: e.id, category: e.category_id, spent_on: e.spent_on, amount: String(e.amount), location: e.location ?? '', method: e.method ?? '', comment: e.comment ?? '' }); };
   const m1 = month.slice(0, 8) + '01';
 
   return (
@@ -158,7 +187,75 @@ export default function OwnerExpenses() {
           <div className="ks-btns" style={{ marginTop: 8 }}>
             <button type="button" className="ks-btn" onClick={() => { setFormErr(null); setVoidId(null); setForm(blank(active[0]?.id ?? '')); }}>Добавить расход</button>
             <button type="button" className="ks-btn secondary" onClick={() => setCatPanel(v => !v)}>Категории</button>
+            <button type="button" className="ks-btn secondary" onClick={() => setTplPanel(v => !v)}>Шаблоны</button>
           </div>
+
+          {tplPanel && (
+            <>
+              <h2 className="ks-list-head"><span>Шаблоны</span></h2>
+              {tplFailed && <p className="ks-muted" role="note">Шаблоны сейчас недоступны, журнал расходов работает как обычно.</p>}
+              {!tplFailed && (
+                <>
+                  <button type="button" className="ks-btn secondary" onClick={() => { setTplErr(null); setTplForm(blankTpl(active[0]?.id ?? '')); }}>Новый шаблон</button>
+                  {tpls.length === 0 && <p className="ks-muted" role="note">Шаблонов пока нет.</p>}
+                  {tpls.map(t => (
+                    <div key={t.id}>
+                      <ListRow title={t.name}
+                        sub={[[t.archived_at ? 'В архиве' : null, t.category_archived ? `${t.category_name} (категория в архиве)` : t.category_name, t.location, t.method].filter(Boolean).join(' · '), `Расходов по шаблону: ${t.used_count}`]}
+                        end={t.amount == null ? undefined : <Pill tone="neutral">{gel(t.amount)}</Pill>} />
+                      <div className="ks-btns">
+                        <button type="button" className="ks-btn secondary sm" aria-label={`Изменить шаблон ${t.name}`} onClick={() => { setTplErr(null); setTplForm({ id: t.id, name: t.name, category: t.category_id, amount: t.amount == null ? '' : String(t.amount), location: t.location ?? '', method: t.method ?? '', comment: t.comment ?? '' }); }}>Изменить</button>
+                        <button type="button" className="ks-btn secondary sm" disabled={busy} aria-label={`${t.archived_at ? 'Вернуть' : 'В архив'} шаблон ${t.name}`}
+                          onClick={() => void call('owner_expense_template_archive', { p_id: t.id, p_archived: !t.archived_at }, () => setTplErr(null), setTplErr)}>{t.archived_at ? 'Вернуть' : 'В архив'}</button>
+                        {t.used_count === 0 && (
+                          <button type="button" className="ks-btn secondary sm" disabled={busy} aria-label={`Удалить шаблон ${t.name}`}
+                            onClick={() => void call('owner_expense_template_delete', { p_id: t.id }, () => setTplErr(null), setTplErr)}>Удалить</button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                  {tplErr && !tplForm && <p role="alert" className="ks-muted">{tplErr}</p>}
+                  {tplForm && (
+                    <>
+                      <h2 className="ks-list-head"><span>{tplForm.id ? 'Изменить шаблон' : 'Новый шаблон'}</span></h2>
+                      <label className="field">Название шаблона
+                        <input value={tplForm.name} maxLength={60} onChange={e => setTplForm({ ...tplForm, name: e.target.value })} />
+                      </label>
+                      <label className="field">Категория шаблона
+                        <select value={tplForm.category} onChange={e => setTplForm({ ...tplForm, category: e.target.value })}>
+                          {active.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                          {tplForm.category && !active.some(c => c.id === tplForm.category) && <option value={tplForm.category}>{(cats ?? []).find(c => c.id === tplForm.category)?.name ?? 'Категория'}</option>}
+                        </select>
+                      </label>
+                      <label className="field">Сумма шаблона, ₾
+                        <input inputMode="decimal" value={tplForm.amount} onChange={e => setTplForm({ ...tplForm, amount: e.target.value })} />
+                      </label>
+                      <label className="field">Филиал шаблона
+                        <select value={tplForm.location} onChange={e => setTplForm({ ...tplForm, location: e.target.value })}>
+                          <option value="">Не указан</option>
+                          {locationOptions(tplForm.location).map(l => <option key={l} value={l}>{l}</option>)}
+                        </select>
+                      </label>
+                      <label className="field">Способ шаблона
+                        <select value={tplForm.method} onChange={e => setTplForm({ ...tplForm, method: e.target.value })}>
+                          <option value="">Не указан</option>
+                          {METHODS.map(m => <option key={m} value={m}>{m}</option>)}
+                        </select>
+                      </label>
+                      <label className="field">Комментарий шаблона
+                        <input value={tplForm.comment} maxLength={500} onChange={e => setTplForm({ ...tplForm, comment: e.target.value })} />
+                      </label>
+                      {tplErr && <p role="alert" className="ks-muted">{tplErr}</p>}
+                      <div className="ks-btns">
+                        <button type="button" className="ks-btn" disabled={busy || !tplForm.name.trim() || !tplForm.category} onClick={saveTpl}>{busy ? 'Сохраняю…' : 'Сохранить шаблон'}</button>
+                        <button type="button" className="ks-btn secondary" onClick={() => { setTplForm(null); setTplErr(null); }}>Закрыть</button>
+                      </div>
+                    </>
+                  )}
+                </>
+              )}
+            </>
+          )}
 
           {catPanel && (
             <>
@@ -202,6 +299,14 @@ export default function OwnerExpenses() {
                 <p className="ks-muted" role="note">Сначала создайте категорию (кнопка «Категории»).</p>
               ) : (
                 <>
+                  {!form.id && entryTpls.length > 0 && (
+                    <label className="field">Шаблон
+                      <select value={form.template} onChange={e => pickTemplate(e.target.value)}>
+                        <option value="">Без шаблона</option>
+                        {entryTpls.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                      </select>
+                    </label>
+                  )}
                   <label className="field">Сумма, ₾
                     <input inputMode="decimal" value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} />
                   </label>
