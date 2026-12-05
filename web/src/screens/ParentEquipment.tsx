@@ -28,7 +28,7 @@ const TONE: Record<string, Tone> = { new: 'neutral', accepted: 'primary', sewing
 const tbilisiDay = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Tbilisi' });
 const when = (iso: string) => fmtDate(tbilisiDay(iso));
 // ordered_on в базе может быть пустым (импортные заказы, миграция 0006): дата не обязательна, иначе экран падает.
-const orderTitle = (o: ParentOrder) => (o.ordered_on ? `Заказ от\u00a0${fmtDate(o.ordered_on)}` : 'Заказ без даты');
+const orderTitle = (o: ParentOrder) => (o.ordered_on ? `Заказ от\u00a0${fmtDate(o.ordered_on)}` : 'Заказ');
 const NBSP = ' ';
 
 // Запомненный ответ между открытиями экрана: показывается в первом кадре и тихо обновляется (без пустого экрана и прыжка страницы).
@@ -44,6 +44,8 @@ export function parentEquipmentAuthEvent(ev: string, session: { user?: { id?: st
   else if (id) lastAuthUser = id;
 }
 
+// У импортных заказов дата создания условная (01.01.2000): такой год показываем без даты, это «давно, дата неизвестна».
+const UNKNOWN_BEFORE = Date.parse('2001-01-01T00:00:00Z');
 interface Item { key: string; ts: number; text: string }
 // История заказа одним списком по времени: статусы, события и платежи без имён сотрудников.
 export function orderTimeline(o: ParentOrder): Item[] {
@@ -85,7 +87,7 @@ function OrderCard({ o, enabled, onEdit, onDone, onStale }: { o: ParentOrder; en
   const timeline = open ? orderTimeline(o) : [];
   const loc = o.location ? canonicalLocation(o.location) : null;
   return (
-    <section className="ks-card" style={{ padding: 14, display: 'grid', gap: 8 }} aria-label={o.ordered_on ? `Заказ от ${fmtDate(o.ordered_on)}` : 'Заказ без даты'}>
+    <section className="ks-card" style={{ padding: 14, display: 'grid', gap: 8 }} aria-label={o.ordered_on ? `Заказ от ${fmtDate(o.ordered_on)}` : 'Заказ'}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         <b>{orderTitle(o)}</b>
         <Pill tone={TONE[o.status] ?? 'neutral'}>{orderStatusLabel(o.status)}</Pill>
@@ -107,7 +109,7 @@ function OrderCard({ o, enabled, onEdit, onDone, onStale }: { o: ParentOrder; en
       <button type="button" className="ks-btn secondary" aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? 'Скрыть историю' : 'История заказа'}</button>
       {open && (
         <ol aria-label="История заказа" style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 4 }}>
-          {timeline.map(t => <li key={t.key}>{when(new Date(t.ts).toISOString())}: {t.text}</li>)}
+          {timeline.map(t => <li key={t.key}>{t.ts < UNKNOWN_BEFORE ? t.text : `${when(new Date(t.ts).toISOString())}: ${t.text}`}</li>)}
         </ol>
       )}
       {enabled && o.can_edit && !asking && (
