@@ -201,6 +201,12 @@ if [ "$(has52)" = "t" ] \
    && [ "$(has52)" = "t" ]; then
   echo "ok - rollback 0252 вернул «К пошиву» без учёта выдачи, повторное применение проходит"
 else echo "not ok - rollback 0252 не отработал"; fail=1; fi
+# Строка 0252 проверяет сам фильтр (not exists по заказу и комплекту), а не упоминание таблицы (ревью #974, P3).
+st52() { $PSQL -q -At -d "$rb52" -f db/ops/preflight.sql | awk -F'|' '$1 == "0252_eq_sewing_skip_issued" {print $3}'; }
+[ "$(st52)" = "APPLIED" ] || { echo "not ok - preflight 0252 после повторного применения не APPLIED ($(st52))"; fail=1; }
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb52" -f db/ops/rollback-0252-eq-sewing-skip-issued.sql >/dev/null 2>&1
+$PSQL -q -d "$rb52" -c "comment on function public.eq_sewing_summary() is 'equipment_issues'" >/dev/null
+[ "$(st52)" = "NOT_APPLIED" ] && echo "ok - preflight 0252: после отката NOT_APPLIED (упоминание equipment_issues вне фильтра не засчитывается)" || { echo "not ok - preflight 0252 после отката не NOT_APPLIED ($(st52))"; fail=1; }
 $PSQL -q -d postgres -c "drop database if exists $rb52"
 preflight_partial "без 0242 и 0243" '0242_owner_income|0243_owner_income_breakdown' 0242_owner_income 0243_owner_income_breakdown
 # 0243 (разрезы поступлений Owner, #269 PR-D): на базе без неё (0240 и 0242 применены) строка 0243 даёт NOT_APPLIED и preflight не падает.
