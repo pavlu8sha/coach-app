@@ -167,7 +167,7 @@ preflight_partial "без 0236" '0236_revoke_consent_idempotent' 0236_revoke_con
 # 0239 (права service_role на сборы, #602) самостоятельна: на базе без неё preflight не падает (to_regclass, has_table_privilege), строка 0239 даёт NOT_APPLIED.
 preflight_partial "без 0239" '0239_camp_service_role_privileges' 0239_camp_service_role_privileges
 # 0240 (основа Owner, #269 PR-A) самостоятельна: на базе без неё схемы и функций нет (to_regnamespace/to_regclass/to_regprocedure), строка 0240 даёт NOT_APPLIED.
-preflight_partial "без 0240, 0242, 0243, 0250, 0256, 0257 и 0258" '0240_owner_foundation|0242_owner_income|0243_owner_income_breakdown|0250_owner_expenses|0256_owner_expense_templates|0257_owner_salaries|0258_pay_rates' 0240_owner_foundation 0242_owner_income 0243_owner_income_breakdown 0250_owner_expenses 0256_owner_expense_templates 0257_owner_salaries 0258_pay_rates
+preflight_partial "без 0240, 0242, 0243, 0250, 0256, 0257, 0258 и 0259" '0240_owner_foundation|0242_owner_income|0243_owner_income_breakdown|0250_owner_expenses|0256_owner_expense_templates|0257_owner_salaries|0258_pay_rates|0259_salary_calc' 0240_owner_foundation 0242_owner_income 0243_owner_income_breakdown 0250_owner_expenses 0256_owner_expense_templates 0257_owner_salaries 0258_pay_rates 0259_salary_calc
 # 0246 (сводка считает и заказы админа): на базе без неё строка 0246 даёт NOT_APPLIED и preflight не падает.
 preflight_partial "без 0246" '0246_eq_digest_admin_orders' 0246_eq_digest_admin_orders
 # Откат 0246: сводка снова считает только заказы родителей; повторное применение проходит без ошибок.
@@ -219,7 +219,7 @@ preflight_partial "без 0243" '0243_owner_income_breakdown' 0243_owner_income_
 # 0247 (пачка 1 закрепления search_path, #951–#953): на базе без неё строка 0247 даёт NOT_APPLIED и preflight не падает.
 preflight_partial "без 0247" '0247_definer_batch1' 0247_definer_batch1
 # 0250 (журнал расходов Owner, #269 шаг 1): на базе без неё строка 0250 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0250, 0256, 0257 и 0258" '0250_owner_expenses|0256_owner_expense_templates|0257_owner_salaries|0258_pay_rates' 0250_owner_expenses 0256_owner_expense_templates 0257_owner_salaries 0258_pay_rates
+preflight_partial "без 0250, 0256, 0257, 0258 и 0259" '0250_owner_expenses|0256_owner_expense_templates|0257_owner_salaries|0258_pay_rates|0259_salary_calc' 0250_owner_expenses 0256_owner_expense_templates 0257_owner_salaries 0258_pay_rates 0259_salary_calc
 # 0241 (оповещения о заказах экипировки) самостоятельна: на базе без неё preflight не падает (to_regclass/to_regprocedure), строка 0241 даёт NOT_APPLIED.
 preflight_partial "без 0241" '0241_eq_order_alerts' 0241_eq_order_alerts
 # Откат 0241: убирает функции, триггеры, таблицу передач и колонки; повторное применение проходит без ошибок.
@@ -329,9 +329,11 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0256-owner-expense-
   echo "ok - rollback 0256 убрал шаблоны, журнал расходов 0250 на месте, повторное применение проходит"
 else echo "not ok - rollback 0256 не отработал"; fail=1; fi
 # 0257 (зарплаты Owner, #269 шаг 2, этап 2а): на базе без неё (0250 применена) строка 0257 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0257 и 0258" '0257_owner_salaries|0258_pay_rates' 0257_owner_salaries 0258_pay_rates
+preflight_partial "без 0257, 0258 и 0259" '0257_owner_salaries|0258_pay_rates|0259_salary_calc' 0257_owner_salaries 0258_pay_rates 0259_salary_calc
 # 0258 (ставки оплаты, этап 2б-1): на базе без неё (0257 применена) строка 0258 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0258" '0258_pay_rates' 0258_pay_rates
+preflight_partial "без 0258 и 0259" '0258_pay_rates|0259_salary_calc' 0258_pay_rates 0259_salary_calc
+# 0259 (расчёт начислений, этап 2б-2): на базе без неё (0258 применена) строка 0259 даёт NOT_APPLIED и preflight не падает.
+preflight_partial "без 0259" '0259_salary_calc' 0259_salary_calc
 # Откат 0257: убирает таблицы и функции зарплат, журнал расходов 0250 и шаблоны 0256 остаются; повторное применение проходит.
 echo "== rollback 0257 (db/ops/rollback-0257-owner-salaries.sql)"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0257_owner_salaries.sql >/dev/null 2>&1
@@ -350,6 +352,15 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0258-pay-rates.sql 
    && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0258_pay_rates.sql >/dev/null 2>&1; then
   echo "ok - rollback 0258 убрал ставки, зарплаты на месте, повторное применение проходит"
 else echo "not ok - rollback 0258 не отработал"; fail=1; fi
+# Откат 0259: убирает расчёт и колонки источника; ставки 0258 и зарплаты 0257 остаются; повторное применение проходит.
+echo "== rollback 0259 (db/ops/rollback-0259-salary-calc.sql)"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0259_salary_calc.sql >/dev/null 2>&1
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0259-salary-calc.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -q -At -d "$rbdb" -c "select to_regprocedure('public.owner_salary_calc_apply(date)') is null and to_regprocedure('public.owner_salary_calc_preview(date)') is null and to_regprocedure('owner_private.salary_calc_rows(uuid,date)') is null and not exists (select 1 from pg_attribute where attrelid = to_regclass('owner_private.salary_accruals') and attname in ('source', 'source_key', 'work_date', 'rate_amount', 'rate_valid_from') and not attisdropped) and to_regclass('owner_private.pay_rates') is not null and to_regprocedure('public.owner_salary_summary(date,date)') is not null and to_regprocedure('owner_private.salary_accrual_to_json(owner_private.salary_accruals)') is not null")" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0259_salary_calc.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0259_salary_calc.sql >/dev/null 2>&1; then
+  echo "ok - rollback 0259 убрал расчёт, ставки и зарплаты на месте, повторное применение проходит"
+else echo "not ok - rollback 0259 не отработал"; fail=1; fi
 # Откат 0247 (#951–#953, пачка 1): конфигурация search_path всех 26 функций до 0247 фиксируется, после отката совпадает точно; повторное применение даёт пустой путь у всех 26.
 echo "== rollback 0247 (db/ops/rollback-0247-definer-batch1.sql)"
 rb47="${DB}_rb47"
