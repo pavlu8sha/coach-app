@@ -282,7 +282,7 @@ with m(migration, applied) as (values
     and not exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_tournaments()') and has_function_privilege('anon', p.oid, 'execute'))
     and not exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_tournaments(uuid[])') and has_function_privilege('public', p.oid, 'execute'))
     and not exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_tournaments()') and has_function_privilege('public', p.oid, 'execute'))
-  ), false)),
+  ), false))
 ),
 overrides(migration, status) as (
   select '0047_ind_no_autobook', case
