@@ -24,6 +24,7 @@ insert into coach_groups (user_id, group_id) values
   ('00000000-0000-0000-0000-0000000000c2', '00000000-0000-0000-0000-0000000000e2');
 insert into players (id, club_id, group_id, full_name) values
   ('00000000-0000-0000-0000-00000000d001', '00000000-0000-0000-0000-00000000c001', '00000000-0000-0000-0000-0000000000e1', 'Игрок U9');
+update players set created_at = timestamptz '2026-01-01 12:00+04';
 insert into player_guardians (player_id, user_id, consent_version, consent_given_at)
   values ('00000000-0000-0000-0000-00000000d001', '00000000-0000-0000-0000-0000000000b1', 'test', now());
 insert into rules (club_id, code, points, explanation, active_from) values

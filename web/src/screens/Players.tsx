@@ -14,7 +14,7 @@ import PlayerCard, { type CardPlayer } from './PlayerCard';
 import PlayerEdit, { type PlayerForm } from './PlayerEdit';
 
 interface ProfileRow { first_name: string | null; last_name: string | null; primary_position: string | null; jersey_number: number | null; jersey_team: string | null; jersey_season_start: string | null }
-interface Row extends Partial<PayMode> { id: string; full_name: string; group_id: string | null; birth_date: string | null; status: PlayerStatus; external_id: string | null; player_profiles: ProfileRow | ProfileRow[] | null }
+interface Row extends Partial<PayMode> { id: string; full_name: string; group_id: string | null; birth_date: string | null; status: PlayerStatus; external_id: string | null; joined_on?: string | null; player_profiles: ProfileRow | ProfileRow[] | null }
 interface GroupRow { id: string; name: string; club_id: string }
 interface Price { group_id: string | null; amount: number; valid_from: string; valid_to: string | null }
 interface Sub { player_id: string; discount: boolean; written_off: boolean }
@@ -40,6 +40,7 @@ function payState(got: number, tariff: number | null, sub?: Sub): { tone: Tone; 
 // «Игроки» для администратора: поиск, фильтры, статус оплаты за текущий месяц. Права проверяет база (администратор читает всё).
 export default function Players() {
   const [players, setPlayers] = useState<Row[] | null>(null);
+  const [hasJoinedColumn, setHasJoinedColumn] = useState(false); // 0251 применена: колонка players.joined_on читается
   const [groups, setGroups] = useState<GroupRow[]>([]);
   const [paid, setPaid] = useState<Map<string, number>>(new Map());
   const [subs, setSubs] = useState<Map<string, Sub>>(new Map());
@@ -65,7 +66,10 @@ export default function Players() {
       const profile = 'player_profiles(first_name, last_name, primary_position, jersey_number, jersey_team, jersey_season_start)';
       const base = 'id, full_name, group_id, birth_date, status, external_id';
       const selectPlayers = (cols: string) => supabase.from('players').select(`${base}, ${cols}${profile}`).order('full_name').limit(1000) as unknown as PromiseLike<{ data: Row[] | null; error: { code?: string; message: string } | null }>;
-      let p = await selectPlayers('pay_mode, pay_mode_from, pay_mode_until, ');
+      // дата вступления (0251): без миграции колонки нет — читаем без неё, поле в форме скрыто
+      let p = await selectPlayers('joined_on, pay_mode, pay_mode_from, pay_mode_until, ');
+      const joinedLoaded = !p.error;
+      if (p.error && isMissingColumn(p.error)) p = await selectPlayers('pay_mode, pay_mode_from, pay_mode_until, ');
       if (p.error && isMissingColumn(p.error)) p = await selectPlayers('pay_mode, pay_mode_from, ');
       if (p.error && isMissingColumn(p.error)) p = await selectPlayers('');
       const pr = await supabase.from('prices').select('group_id, amount, valid_from, valid_to').eq('kind', 'subscription');
@@ -76,6 +80,7 @@ export default function Players() {
       const m = new Map<string, number>();
       ((pay.data ?? []) as { player_id: string; amount: number }[]).forEach(x => m.set(x.player_id, (m.get(x.player_id) ?? 0) + Number(x.amount)));
       setGroups(sortGroups((g.data ?? []) as GroupRow[]));
+      setHasJoinedColumn(joinedLoaded);
       setPlayers((p.data ?? []) as Row[]);
       setPrices(((pr.data ?? []) as Price[]).map(x => ({ ...x, amount: Number(x.amount) })));
       setPaid(m);
@@ -121,9 +126,9 @@ export default function Players() {
   if (nav.top.screen === 'edit') {
     if (topId && !found) return <Loading title="Игроки" />; // игрока уже нет в списке: вернёмся к списку
     const initial: PlayerForm = found
-      ? { ...profileOf(found), id: found.id, full_name: found.full_name, birth_date: found.birth_date, group_id: found.group_id, status: found.status }
-      : { full_name: '', first_name: null, last_name: null, primary_position: null, jersey_number: null, jersey_team: null, jersey_season_start: null, birth_date: null, group_id: null, status: 'active' };
-    return <main className="page"><PlayerEdit initial={initial} groups={groups} clubId={groups[0]?.club_id ?? null} onDone={done} onCancel={() => nav.back()} /></main>;
+      ? { ...profileOf(found), id: found.id, full_name: found.full_name, birth_date: found.birth_date, group_id: found.group_id, status: found.status, external_id: found.external_id, joined_on: found.joined_on }
+      : { full_name: '', first_name: null, last_name: null, primary_position: null, jersey_number: null, jersey_team: null, jersey_season_start: null, birth_date: null, group_id: null, status: 'active', external_id: null, joined_on: hasJoinedColumn ? null : undefined };
+    return <main className="page ks-edit"><PlayerEdit initial={initial} groups={groups} clubId={groups[0]?.club_id ?? null} onDone={done} onCancel={() => nav.back()} /></main>;
   }
   if (nav.top.screen === 'card' && found) {
     return <PlayerCard managed player={asCard(found)} onBack={() => nav.back()} onStatus={() => setReload(n => n + 1)} onEdit={() => nav.push('edit', { id: found.id })} />;

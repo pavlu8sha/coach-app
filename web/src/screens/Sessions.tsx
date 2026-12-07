@@ -9,7 +9,17 @@ import IndMarks, { indDay, indTitle, type IndSession } from './IndMarks';
 import { Failure, Loading } from './Message';
 import GuestVisits from './GuestVisits';
 import OwnVisits, { ATTENDANCE_SAVED } from './OwnVisits';
+import { isMissingColumn } from '../lib/payMode';
+
 import { onRosterOn, type StatusLogPoint } from '../lib/playerStatus';
+
+// «Функции group_roster_on_date в базе нет» (0253 не применена): только PGRST202 либо точное сообщение об этой функции; остальные ошибки показываются.
+const isMissingRpc = (e: unknown): boolean => {
+  if (e && typeof e === 'object' && (e as { code?: unknown }).code === 'PGRST202') return true;
+  let m = '';
+  try { m = JSON.stringify(e) ?? ''; } catch { /* не разобрать: обычная ошибка */ }
+  return m.includes('Could not find the function public.group_roster_on_date');
+};
 
 type Status = 'present' | 'absent' | 'excused';
 interface Slot { group_id: string; weekday: number; kind: string }
@@ -145,9 +155,19 @@ function Roster({ gid, date }: { gid: string; date: string }) {
 
   useEffect(() => {
     void (async () => {
-      const p = await supabase.from('players').select('id, full_name, status, created_at, external_id').eq('group_id', gid).order('full_name');
-      if (p.error) return setError(errMsg(p.error));
-      const all = (p.data ?? []) as (Player & { status: string; created_at?: string | null; external_id?: string | null })[];
+      // 0253: кандидаты по истории групп и дате добавления (группа на день занятия, не текущая); пока функции нет в базе, прежний выбор по текущей группе
+      type Cand = Player & { status: string; created_at?: string | null; external_id?: string | null; joined_on?: string | null };
+      let all: Cand[];
+      const rr = await supabase.rpc('group_roster_on_date', { g: gid, d: date });
+      if (!rr.error) {
+        all = (rr.data ?? []) as Cand[];
+      } else if (isMissingRpc(rr.error)) {
+        const selectRoster = (cols: string) => supabase.from('players').select(cols).eq('group_id', gid).order('full_name');
+        let p = await selectRoster('id, full_name, status, created_at, external_id, joined_on');
+        if (p.error && isMissingColumn(p.error)) p = await selectRoster('id, full_name, status, created_at, external_id'); // 0251 ещё не применена
+        if (p.error) return setError(errMsg(p.error));
+        all = (p.data ?? []) as unknown as Cand[];
+      } else return setError(errMsg(rr.error));
       const lg = await supabase.from('player_status_log').select('player_id, status, on_date, created_at').in('player_id', all.map(x => x.id)).limit(5000);
       if (lg.error) return setError(errMsg(lg.error));
       const logBy = new Map<string, StatusLogPoint[]>();
@@ -162,7 +182,7 @@ function Roster({ gid, date }: { gid: string; date: string }) {
       }
       setMarks(existing);
       // в списке: кто занимался в этот день (ушедшие, вернувшиеся и добавленные позже не попадают; 0248), плюс те, у кого отметка уже есть
-      setPlayers(all.filter(x => existing[x.id] || onRosterOn(x.status, logBy.get(x.id) ?? [], date, x.created_at, x.external_id)).map(x => ({ id: x.id, full_name: x.full_name })));
+      setPlayers(all.filter(x => existing[x.id] || onRosterOn(x.status, logBy.get(x.id) ?? [], date, x.created_at, x.external_id, x.joined_on)).map(x => ({ id: x.id, full_name: x.full_name })));
     })();
   }, [gid, date, reload]);
 

@@ -271,3 +271,35 @@ describe('«Занятия»: состав на дату добавления', 
     expect(screen.getByText('Отмеченный Игрок')).toBeInTheDocument();
   });
 });
+
+// 0253 / #895: состав по истории групп (сервер отдаёт кандидатов на день)
+describe('«Занятия»: состав по истории групп', () => {
+  it('берёт кандидатов у group_roster_on_date с группой и датой, а не текущую группу игроков', async () => {
+    seed();
+    fake.db.players = [
+      { id: 'p1', full_name: 'Иванов Пётр', group_id: 'g1', status: 'active' },
+      { id: 'p2', full_name: 'Переведённый Игрок', group_id: 'g1', status: 'active' }, // сейчас в g1, но на дату занятия в другой группе
+    ];
+    fake.rpc.group_roster_on_date = () => [{ id: 'p1', full_name: 'Иванов Пётр', status: 'active' }];
+    render(<Sessions groups={groups} />);
+    await screen.findByText('Иванов Пётр');
+    expect(screen.queryByText('Переведённый Игрок')).not.toBeInTheDocument();
+    expect(fake.rpcCalls('group_roster_on_date')[0]).toEqual({ g: 'g1', d: today() });
+  });
+  it('ошибка функции (не «функции нет») показывается, список не подменяется текущей группой', async () => {
+    seed();
+    fake.rpc.group_roster_on_date = () => ({ error: { code: '42501', message: 'forbidden' } });
+    render(<Sessions groups={groups} />);
+    await screen.findByText(/Не удалось загрузить|forbidden|запрещ/i);
+    expect(screen.queryByText('Иванов Пётр')).not.toBeInTheDocument();
+  });
+  it('журнал статусов по-прежнему отсеивает вернувшегося позже среди кандидатов сервера', async () => {
+    seed();
+    fake.rpc.group_roster_on_date = () => [{ id: 'p1', full_name: 'Иванов Пётр', status: 'active' }, { id: 'p2', full_name: 'Сидоров Ян', status: 'active' }];
+    fake.db.player_status_log = [{ player_id: 'p2', status: 'inactive', on_date: '2020-01-01' }, { player_id: 'p2', status: 'active', on_date: '2999-01-01' }];
+    render(<Sessions groups={groups} />);
+    await screen.findByText('Иванов Пётр');
+    expect(screen.queryByText('Сидоров Ян')).not.toBeInTheDocument();
+    fake.db.player_status_log = [];
+  });
+});

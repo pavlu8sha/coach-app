@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEBT_START } from '../lib/debtSeason';
 import { fake } from '../test/fakeSupabase';
 import PlayerCard from './PlayerCard';
@@ -246,5 +246,45 @@ describe('карточка: нет строки игрока', () => {
     render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
     expect(await screen.findByText('Не удалось загрузить игрока')).toBeInTheDocument();
     expect(screen.queryByText(/Октябрь 2026/)).not.toBeInTheDocument();
+  });
+});
+
+describe('карточка гостя с датой вступления (0255)', () => {
+  it('гость с joined_on: месяцы раньше месяца вступления без платежей не рисуются, месяц вступления и платёж остаются', async () => {
+    seed();
+    fake.db.players = [{ id: 'p1', created_at: '2026-10-26T12:00:00Z', ends_on: null, external_id: 'GUEST-RAK-DORIAN', joined_on: '2026-12-03' }];
+    fake.db.subscriptions = [];
+    fake.db.payments = [{ player_id: 'p1', amount: 165, paid_on: '2026-12-05', pay_month: '2026-12-01' }];
+    render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+    expect(await screen.findByText(/Декабрь 2026/)).toBeInTheDocument();
+    expect(screen.queryByText(/Ноябрь 2026/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Октябрь 2026/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Сентябрь 2026/)).not.toBeInTheDocument();
+  });
+  it('гость без joined_on: ограничения нет, как раньше (история с сентября)', async () => {
+    seed();
+    fake.db.players = [{ id: 'p1', created_at: '2026-10-26T12:00:00Z', ends_on: null, external_id: 'GUEST-RAK-DORIAN', joined_on: null }];
+    render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+    expect(await screen.findByText(/Сентябрь 2026/)).toBeInTheDocument();
+  });
+});
+
+describe('следующий месяц на карточке: красный только с 22 числа', () => {
+  afterEach(() => vi.useRealTimers());
+  const pillOf = async (title: RegExp) => (await screen.findByText(title)).closest('.ks-card')!.querySelector('.ks-pill')!;
+  it('до 22 числа «Январь 2027» без долга — нейтральная метка, текущий месяц красный', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 5, 12, 0, 0));
+    seed();
+    render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+    expect((await pillOf(/Январь 2027/)).className).not.toContain('danger');
+    expect((await pillOf(/Декабрь 2026/)).className).toContain('danger');
+  });
+  it('с 22 числа следующий месяц красный как обычный долг', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 22, 12, 0, 0));
+    seed();
+    render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+    expect((await pillOf(/Январь 2027/)).className).toContain('danger');
   });
 });

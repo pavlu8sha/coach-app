@@ -78,8 +78,13 @@ preflight_partial "без 0237" '0237_eq_sizes_location' 0237_eq_sizes_location
 # 0238 (заказ родителем, #652) зависит от 0237 (размеры и локация): при пропуске 0237 пропускается и 0238; на базе без обеих preflight не падает.
 preflight_partial "без 0238" '0238_eq_parent_order' 0238_eq_parent_order
 # 0245 (правка и отмена заказа родителем, #652) зависит от 0238 и расширяет ограничение событий: на базе без неё preflight не падает, строка 0245 даёт NOT_APPLIED.
-preflight_partial "без 0245" '0245_eq_parent_edit_cancel' 0245_eq_parent_edit_cancel
-preflight_partial "без 0241 и 0245" '0241_eq_order_alerts|0245_eq_parent_edit_cancel' 0241_eq_order_alerts 0245_eq_parent_edit_cancel
+# 0249 требует 0245 (eq_parent_lines_snapshot): при пропуске 0245 пропускается и 0249.
+preflight_partial "без 0245 и 0249" '0245_eq_parent_edit_cancel|0249_eq_admin_edit_journal' 0245_eq_parent_edit_cancel 0249_eq_admin_edit_journal
+preflight_partial "без 0241, 0245 и 0249" '0241_eq_order_alerts|0245_eq_parent_edit_cancel|0249_eq_admin_edit_journal' 0241_eq_order_alerts 0245_eq_parent_edit_cancel 0249_eq_admin_edit_journal
+# 0249 (журнал правок админа, #652) зависит от 0245 (eq_parent_lines_snapshot): на базе без неё preflight не падает, строка 0249 даёт NOT_APPLIED.
+preflight_partial "без 0249" '0249_eq_admin_edit_journal' 0249_eq_admin_edit_journal
+# 0254 (безопасный вид заказов родителя, #652) самостоятельна: на базе без неё preflight не падает (to_regprocedure), строка 0254 даёт NOT_APPLIED.
+preflight_partial "без 0254" '0254_eq_parent_orders' 0254_eq_parent_orders
 preflight_partial "без 0237 и 0238" '0237_eq_sizes_location|0238_eq_parent_order' 0237_eq_sizes_location 0238_eq_parent_order
 # 0214 (идемпотентность платежей, #724) самостоятельна: на базе без неё preflight не должен падать, строка 0214 даёт NOT_APPLIED.
 preflight_partial "без 0214" '0214_payment_idempotency' 0214_payment_idempotency
@@ -162,7 +167,7 @@ preflight_partial "без 0236" '0236_revoke_consent_idempotent' 0236_revoke_con
 # 0239 (права service_role на сборы, #602) самостоятельна: на базе без неё preflight не падает (to_regclass, has_table_privilege), строка 0239 даёт NOT_APPLIED.
 preflight_partial "без 0239" '0239_camp_service_role_privileges' 0239_camp_service_role_privileges
 # 0240 (основа Owner, #269 PR-A) самостоятельна: на базе без неё схемы и функций нет (to_regnamespace/to_regclass/to_regprocedure), строка 0240 даёт NOT_APPLIED.
-preflight_partial "без 0240, 0242 и 0243" '0240_owner_foundation|0242_owner_income|0243_owner_income_breakdown' 0240_owner_foundation 0242_owner_income 0243_owner_income_breakdown
+preflight_partial "без 0240, 0242, 0243, 0250, 0256, 0257, 0258 и 0259" '0240_owner_foundation|0242_owner_income|0243_owner_income_breakdown|0250_owner_expenses|0256_owner_expense_templates|0257_owner_salaries|0258_pay_rates|0259_salary_calc' 0240_owner_foundation 0242_owner_income 0243_owner_income_breakdown 0250_owner_expenses 0256_owner_expense_templates 0257_owner_salaries 0258_pay_rates 0259_salary_calc
 # 0246 (сводка считает и заказы админа): на базе без неё строка 0246 даёт NOT_APPLIED и preflight не падает.
 preflight_partial "без 0246" '0246_eq_digest_admin_orders' 0246_eq_digest_admin_orders
 # Откат 0246: сводка снова считает только заказы родителей; повторное применение проходит без ошибок.
@@ -185,13 +190,36 @@ $PSQL -q -d "$rb46" -c "grant execute on function public.eq_digest_run() to anon
 $PSQL -q -d "$rb46" -c "revoke execute on function public.eq_digest_run() from anon"
 [ "$(st46)" = "APPLIED" ] && echo "ok - preflight 0246: после REVOKE снова APPLIED" || { echo "not ok - preflight 0246 после REVOKE не APPLIED ($(st46))"; fail=1; }
 $PSQL -q -d postgres -c "drop database if exists $rb46"
+# 0252 («К пошиву» не показывает выданные вещи): на базе без неё строка 0252 даёт NOT_APPLIED и preflight не падает.
+preflight_partial "без 0252" '0252_eq_sewing_skip_issued' 0252_eq_sewing_skip_issued
+# Откат 0252: тело eq_sewing_summary из 0241 (без проверки выдачи); повторное применение проходит без ошибок.
+echo "== rollback 0252 (db/ops/rollback-0252-eq-sewing-skip-issued.sql)"
+rb52="${DB}_rb52"
+$PSQL -q -d postgres -c "drop database if exists $rb52" -c "create database $rb52"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb52" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rb52" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0252: миграция $f не применилась"; fail=1; }; done
+has52() { $PSQL -q -At -d "$rb52" -c "select pg_get_functiondef(to_regprocedure('public.eq_sewing_summary()')) like '%equipment_issues%'"; }
+if [ "$(has52)" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb52" -f db/ops/rollback-0252-eq-sewing-skip-issued.sql >/dev/null 2>&1 \
+   && [ "$(has52)" = "f" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb52" -f db/migrations/0252_eq_sewing_skip_issued.sql >/dev/null 2>&1 \
+   && [ "$(has52)" = "t" ]; then
+  echo "ok - rollback 0252 вернул «К пошиву» без учёта выдачи, повторное применение проходит"
+else echo "not ok - rollback 0252 не отработал"; fail=1; fi
+# Строка 0252 проверяет сам фильтр (not exists по заказу и комплекту), а не упоминание таблицы (ревью #974, P3).
+st52() { $PSQL -q -At -d "$rb52" -f db/ops/preflight.sql | awk -F'|' '$1 == "0252_eq_sewing_skip_issued" {print $3}'; }
+[ "$(st52)" = "APPLIED" ] || { echo "not ok - preflight 0252 после повторного применения не APPLIED ($(st52))"; fail=1; }
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb52" -f db/ops/rollback-0252-eq-sewing-skip-issued.sql >/dev/null 2>&1
+$PSQL -q -d "$rb52" -c "comment on function public.eq_sewing_summary() is 'equipment_issues'" >/dev/null
+[ "$(st52)" = "NOT_APPLIED" ] && echo "ok - preflight 0252: после отката NOT_APPLIED (упоминание equipment_issues вне фильтра не засчитывается)" || { echo "not ok - preflight 0252 после отката не NOT_APPLIED ($(st52))"; fail=1; }
+$PSQL -q -d postgres -c "drop database if exists $rb52"
 preflight_partial "без 0242 и 0243" '0242_owner_income|0243_owner_income_breakdown' 0242_owner_income 0243_owner_income_breakdown
 # 0243 (разрезы поступлений Owner, #269 PR-D): на базе без неё (0240 и 0242 применены) строка 0243 даёт NOT_APPLIED и preflight не падает.
 preflight_partial "без 0243" '0243_owner_income_breakdown' 0243_owner_income_breakdown
 # 0247 (пачка 1 закрепления search_path, #951–#953): на базе без неё строка 0247 даёт NOT_APPLIED и preflight не падает.
 preflight_partial "без 0247" '0247_definer_batch1' 0247_definer_batch1
-# 0249 (match_tournaments с p_match_ids, #904): на базе без неё строка 0249 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0249" '0249_match_tournaments_ids' 0249_match_tournaments_ids
+# 0250 (журнал расходов Owner, #269 шаг 1): на базе без неё строка 0250 даёт NOT_APPLIED и preflight не падает.
+preflight_partial "без 0250, 0256, 0257, 0258 и 0259" '0250_owner_expenses|0256_owner_expense_templates|0257_owner_salaries|0258_pay_rates|0259_salary_calc' 0250_owner_expenses 0256_owner_expense_templates 0257_owner_salaries 0258_pay_rates 0259_salary_calc
 # 0241 (оповещения о заказах экипировки) самостоятельна: на базе без неё preflight не падает (to_regclass/to_regprocedure), строка 0241 даёт NOT_APPLIED.
 preflight_partial "без 0241" '0241_eq_order_alerts' 0241_eq_order_alerts
 # Откат 0241: убирает функции, триггеры, таблицу передач и колонки; повторное применение проходит без ошибок.
@@ -279,6 +307,73 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0243-owner-income-b
    && [ "$($PSQL -q -At -d "$rbdb" -c "select to_regprocedure('public.owner_income_breakdown(date,date,date,date)') is null and to_regprocedure('owner_private.income_dims(uuid[],date,date)') is null and to_regprocedure('public.owner_income_summary(date,date)') is not null and to_regprocedure('public.owner_income_list(date,date,text,integer,integer)') is not null and to_regclass('owner_private.grants') is not null")" = "t" ]; then
   echo "ok - rollback 0243 убрал функции разрезов, 0242 и реестр 0240 на месте"
 else echo "not ok - rollback 0243 не отработал"; fail=1; fi
+# Откат 0250: убирает функции и таблицы расходов; реестр 0240 и поступления 0242/0243 остаются; повторное применение проходит.
+echo "== rollback 0250 (db/ops/rollback-0250-owner-expenses.sql)"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0250_owner_expenses.sql >/dev/null 2>&1
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0250-owner-expenses.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -q -At -d "$rbdb" -c "select to_regclass('owner_private.expenses') is null and to_regclass('owner_private.expense_categories') is null and to_regprocedure('public.owner_expense_add(uuid,date,numeric,text,text,text)') is null and to_regprocedure('owner_private.expense_club()') is null and to_regclass('owner_private.grants') is not null and to_regprocedure('public.owner_income_summary(date,date)') is not null")" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0250_owner_expenses.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0250_owner_expenses.sql >/dev/null 2>&1; then
+  echo "ok - rollback 0250 убрал расходы, реестр 0240 и поступления на месте, повторное применение проходит"
+else echo "not ok - rollback 0250 не отработал"; fail=1; fi
+# 0256 (шаблоны расходов Owner, #269 шаг 1б): на базе без неё (0250 применена) строка 0256 даёт NOT_APPLIED и preflight не падает.
+preflight_partial "без 0256" '0256_owner_expense_templates' 0256_owner_expense_templates
+# Откат 0256: убирает шаблоны и template_id, расходы 0250 остаются, сериализация расхода возвращается к виду 0250; повторное применение проходит.
+echo "== rollback 0256 (db/ops/rollback-0256-owner-expense-templates.sql)"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0250_owner_expenses.sql >/dev/null 2>&1
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0256_owner_expense_templates.sql >/dev/null 2>&1
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0256-owner-expense-templates.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -q -At -d "$rbdb" -c "select to_regclass('owner_private.expense_templates') is null and to_regprocedure('public.owner_expense_add_from_template(uuid,uuid,date,numeric,text,text,text)') is null and to_regprocedure('owner_private.expense_template_check(uuid,uuid,uuid,numeric,text,text,text)') is null and to_regclass('owner_private.expenses') is not null and to_regprocedure('public.owner_expense_add(uuid,date,numeric,text,text,text)') is not null and not exists (select 1 from information_schema.columns where table_schema = 'owner_private' and table_name = 'expenses' and column_name = 'template_id')")" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0256_owner_expense_templates.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0256_owner_expense_templates.sql >/dev/null 2>&1; then
+  echo "ok - rollback 0256 убрал шаблоны, журнал расходов 0250 на месте, повторное применение проходит"
+else echo "not ok - rollback 0256 не отработал"; fail=1; fi
+# 0257 (зарплаты Owner, #269 шаг 2, этап 2а): на базе без неё (0250 применена) строка 0257 даёт NOT_APPLIED и preflight не падает.
+preflight_partial "без 0257, 0258 и 0259" '0257_owner_salaries|0258_pay_rates|0259_salary_calc' 0257_owner_salaries 0258_pay_rates 0259_salary_calc
+# 0258 (ставки оплаты, этап 2б-1): на базе без неё (0257 применена) строка 0258 даёт NOT_APPLIED и preflight не падает.
+preflight_partial "без 0258 и 0259" '0258_pay_rates|0259_salary_calc' 0258_pay_rates 0259_salary_calc
+# 0259 (расчёт начислений, этап 2б-2): на базе без неё (0258 применена) строка 0259 даёт NOT_APPLIED и preflight не падает.
+preflight_partial "без 0259" '0259_salary_calc' 0259_salary_calc
+# 0260 (уведомления родителю о заказе экипировки, #652 этап 8) самостоятельна: на базе без неё preflight не падает, строка 0260 даёт NOT_APPLIED.
+preflight_partial "без 0260" '0260_eq_parent_notify' 0260_eq_parent_notify
+# 0261 (метки турниров только для выбранных матчей, #904) независима; на базе без неё строка 0261 даёт NOT_APPLIED.
+preflight_partial "без 0261" '0261_match_tournaments_ids' 0261_match_tournaments_ids
+# Откат 0260: убирает триггеры и функции уведомлений родителю, остальное остаётся; повторное применение проходит.
+echo "== rollback 0260 (db/ops/rollback-0260-eq-parent-notify.sql)"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0260_eq_parent_notify.sql >/dev/null 2>&1
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0260-eq-parent-notify.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -q -At -d "$rbdb" -c "select to_regprocedure('public.eq_notify_parent_status()') is null and to_regprocedure('public.eq_notify_parent_event()') is null and to_regprocedure('public.eq_notify_parent_send(uuid,text,uuid,boolean)') is null and to_regprocedure('public.eq_notify_parent_enabled(uuid)') is null and to_regprocedure('public.eq_parent_orders(uuid)') is not null and to_regprocedure('public.enqueue_notification(uuid,text,text,uuid[])') is not null and not exists (select 1 from pg_trigger where tgname in ('equipment_status_notify_parent', 'equipment_events_notify_parent'))")" = t ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0260_eq_parent_notify.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0260_eq_parent_notify.sql >/dev/null 2>&1; then
+  echo "ok - rollback 0260 убрал триггеры и функции уведомлений, остальное на месте, повторное применение проходит"
+else echo "not ok - rollback 0260 не отработал"; fail=1; fi
+# Откат 0257: убирает таблицы и функции зарплат, журнал расходов 0250 и шаблоны 0256 остаются; повторное применение проходит.
+echo "== rollback 0257 (db/ops/rollback-0257-owner-salaries.sql)"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0257_owner_salaries.sql >/dev/null 2>&1
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0257-owner-salaries.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -q -At -d "$rbdb" -c "select to_regclass('owner_private.salary_accruals') is null and to_regclass('owner_private.salary_payments') is null and to_regprocedure('public.owner_salary_summary(date,date)') is null and to_regprocedure('owner_private.salary_known(uuid)') is null and to_regclass('owner_private.expenses') is not null and to_regclass('owner_private.expense_templates') is not null")" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0257_owner_salaries.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0257_owner_salaries.sql >/dev/null 2>&1; then
+  echo "ok - rollback 0257 убрал зарплаты, журнал расходов и шаблоны на месте, повторное применение проходит"
+else echo "not ok - rollback 0257 не отработал"; fail=1; fi
+# Откат 0258: убирает ставки; зарплаты 0257 остаются; повторное применение проходит.
+echo "== rollback 0258 (db/ops/rollback-0258-pay-rates.sql)"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0258_pay_rates.sql >/dev/null 2>&1
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0258-pay-rates.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -q -At -d "$rbdb" -c "select to_regclass('owner_private.pay_rates') is null and to_regprocedure('public.owner_pay_rates()') is null and to_regprocedure('owner_private.pay_rate_on(uuid,text,text,date)') is null and to_regclass('owner_private.salary_accruals') is not null and to_regprocedure('public.owner_salary_summary(date,date)') is not null")" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0258_pay_rates.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0258_pay_rates.sql >/dev/null 2>&1; then
+  echo "ok - rollback 0258 убрал ставки, зарплаты на месте, повторное применение проходит"
+else echo "not ok - rollback 0258 не отработал"; fail=1; fi
+# Откат 0259: убирает расчёт и колонки источника; ставки 0258 и зарплаты 0257 остаются; повторное применение проходит.
+echo "== rollback 0259 (db/ops/rollback-0259-salary-calc.sql)"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0259_salary_calc.sql >/dev/null 2>&1
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0259-salary-calc.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -q -At -d "$rbdb" -c "select to_regprocedure('public.owner_salary_calc_apply(date)') is null and to_regprocedure('public.owner_salary_calc_preview(date)') is null and to_regprocedure('owner_private.salary_calc_rows(uuid,date)') is null and not exists (select 1 from pg_attribute where attrelid = to_regclass('owner_private.salary_accruals') and attname in ('source', 'source_key', 'work_date', 'rate_amount', 'rate_valid_from') and not attisdropped) and to_regclass('owner_private.pay_rates') is not null and to_regprocedure('public.owner_salary_summary(date,date)') is not null and to_regprocedure('owner_private.salary_accrual_to_json(owner_private.salary_accruals)') is not null")" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0259_salary_calc.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0259_salary_calc.sql >/dev/null 2>&1; then
+  echo "ok - rollback 0259 убрал расчёт, ставки и зарплаты на месте, повторное применение проходит"
+else echo "not ok - rollback 0259 не отработал"; fail=1; fi
 # Откат 0247 (#951–#953, пачка 1): конфигурация search_path всех 26 функций до 0247 фиксируется, после отката совпадает точно; повторное применение даёт пустой путь у всех 26.
 echo "== rollback 0247 (db/ops/rollback-0247-definer-batch1.sql)"
 rb47="${DB}_rb47"
@@ -396,6 +491,8 @@ echo "== db/tests/concurrency_eq_parent_edit_cancel.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_parent_edit_cancel.sh || fail=1
 echo "== db/tests/concurrency_eq_alerts.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_alerts.sh || fail=1
+echo "== db/tests/concurrency_eq_admin_edit_journal.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_admin_edit_journal.sh || fail=1
 echo "== db/tests/postcheck_acl.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/postcheck_acl.sh || fail=1
 echo "== db/tests/concurrency_eq_bundle_recalc.sh"

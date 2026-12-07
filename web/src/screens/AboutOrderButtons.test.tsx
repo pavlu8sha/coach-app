@@ -1,0 +1,55 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import About from './About';
+
+// #652 этап 7в: в «О клубе → Экипировка» родителю две кнопки: заказ в приложении и вопрос админу; гостю один чат.
+const openEquipment = () => fireEvent.click(screen.getByRole('button', { name: /^Экипировка/ }));
+const CHAT = 'https://t.me/fc_kickstart_tbs_admin';
+
+describe('Кнопка «Заказать» в «О клубе → Экипировка»', () => {
+  it('родитель (onOrder): «Заказать в приложении» открывает заказ, «Спросить админа» ведёт в чат; прежней «Заказать» нет', () => {
+    const onOrder = vi.fn();
+    render(<About role="parent" cabinet onOrder={onOrder} onChangeRole={() => undefined} />);
+    openEquipment();
+    const inApp = screen.getAllByRole('button', { name: 'Заказать в приложении' });
+    expect(inApp.length).toBeGreaterThan(0);
+    fireEvent.click(inApp[0]);
+    expect(onOrder).toHaveBeenCalledTimes(1);
+    const ask = screen.getAllByRole('link', { name: 'Спросить админа' });
+    expect(ask[0]).toHaveAttribute('href', CHAT);
+    expect(screen.queryByRole('link', { name: 'Заказать' })).toBeNull();
+  });
+
+  it('без onOrder (гость, превью): прежняя ссылка «Заказать» в чат, кнопки приложения нет', () => {
+    render(<About role="parent" cabinet onChangeRole={() => undefined} />);
+    openEquipment();
+    expect(screen.getAllByRole('link', { name: 'Заказать' })[0]).toHaveAttribute('href', CHAT);
+    expect(screen.queryByRole('button', { name: 'Заказать в приложении' })).toBeNull();
+  });
+
+  it('карточка товара у родителя: те же две кнопки', () => {
+    render(<About role="parent" cabinet onOrder={() => undefined} onChangeRole={() => undefined} />);
+    openEquipment();
+    fireEvent.click(screen.getAllByRole('button', { name: /Тренировочный комплект/ })[0]);
+    expect(screen.getByRole('button', { name: 'Заказать в приложении' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Спросить админа' })).toHaveAttribute('href', CHAT);
+  });
+});
+
+describe('Переход из «Профиль → О клубе → Экипировка» к заказу', () => {
+  it('«Заказать в приложении» открывает экран «Экипировка» родителя, «Назад» возвращает в раздел', async () => {
+    const { NavProvider, NavRoot } = await import('../nav');
+    const { fake } = await import('../test/fakeSupabase');
+    const Profile = (await import('./Profile')).default;
+    fake.db.users = [{ id: 'u', notifications_enabled: true }];
+    fake.rpc.eq_parent_orders = () => ({ enabled: true, orders: [] });
+    fake.rpc.my_children = () => [];
+    render(<NavProvider initial="profile"><NavRoot root="profile"><Profile /></NavRoot></NavProvider>);
+    fireEvent.click(await screen.findByRole('button', { name: /^О клубе/ }));
+    openEquipment();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Заказать в приложении' })[0]);
+    expect(await screen.findByText('Заказов пока нет')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Назад/ }));
+    expect(await screen.findAllByRole('button', { name: 'Заказать в приложении' })).not.toHaveLength(0);
+  });
+});

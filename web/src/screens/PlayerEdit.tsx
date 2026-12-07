@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useDirtyGuard } from '../nav';
 import { fmtDate, playerTeam, today } from '../lib/coach';
+import { tbilisiToday } from '../lib/campAttention';
 import { seasonStart } from '../lib/seasonStats';
 import { supabase } from '../lib/supabase';
 import type { PlayerStatus } from '../lib/playerStatus';
@@ -18,6 +19,8 @@ export interface PlayerForm {
   birth_date: string | null;
   group_id: string | null;
   status: PlayerStatus;
+  external_id?: string | null; // есть у гостей и игроков из импорта: у них ограничение по дате действует только при заданной дате вступления (0255)
+  joined_on?: string | null; // 0251: дата вступления; undefined = колонка ещё не загружена (миграция не применена), поле скрыто
 }
 interface GroupRow { id: string; name: string }
 interface ProfileChange { field: 'first_name' | 'last_name' | 'primary_position'; old_value: string | null; new_value: string | null; changed_at: string }
@@ -33,6 +36,7 @@ function saveErrorText(message: string): string {
   if (/duplicate key|unique|player_jersey_history_open/i.test(message)) return NUMBER_TAKEN;
   if (/forbidden|permission denied|row-level security/i.test(message)) return 'Нет прав на сохранение.';
   if (/group belongs to another club/i.test(message)) return 'Группа не относится к клубу игрока.';
+  if (/invalid joined_on/i.test(message)) return 'Дата вступления вне допустимых границ (не раньше 2020 года и не позже чем через год).';
   if (/player not found/i.test(message)) return 'Игрок не найден. Обновите список.';
   return SAVE_FAILED;
 }
@@ -44,7 +48,8 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
   const initialTeam = playerTeam(groupName(initial.group_id));
   const initialJersey = initial.jersey_number !== null && initial.jersey_team === initialTeam && initial.jersey_season_start === currentSeason ? initial.jersey_number : null;
   const initialJerseyText = initialJersey === null ? '' : String(initialJersey);
-  const [f, setF] = useState<PlayerForm>({ ...initial, jersey_number: initialJersey, jersey_team: initialTeam, jersey_season_start: currentSeason });
+  const startForm: PlayerForm = { ...initial, jersey_number: initialJersey, jersey_team: initialTeam, jersey_season_start: currentSeason, ...(!initial.id && initial.joined_on === null && !initial.external_id ? { joined_on: tbilisiToday() } : {}) };
+  const [f, setF] = useState<PlayerForm>(startForm);
   const [jersey, setJersey] = useState(initialJerseyText);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -52,8 +57,9 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
   const [history, setHistory] = useState<{ fields: ProfileChange[]; jerseys: JerseyChange[] } | null>(null);
   const playerId = initial.id ?? null;
   const isNew = !playerId;
+  const showJoined = initial.joined_on !== undefined; // 0255: и гостям, и импортным (пусто = ограничения нет)
   const team = playerTeam(groupName(f.group_id));
-  useDirtyGuard(JSON.stringify(f) !== JSON.stringify({ ...initial, jersey_number: initialJersey, jersey_team: initialTeam, jersey_season_start: currentSeason }) || jersey !== initialJerseyText);
+  useDirtyGuard(JSON.stringify(f) !== JSON.stringify(startForm) || jersey !== initialJerseyText);
 
   useEffect(() => {
     if (!initial.id) return;
@@ -132,7 +138,8 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
       const r = await supabase.rpc('player_save', {
         p_id: playerId,
         p_club: playerId ? null : clubId,
-        p_row: { full_name: full, birth_date: f.birth_date || null, group_id: f.group_id || null, status: f.status },
+        // дата вступления: новому игроку всегда, при правке только если её изменили (ключа нет — сервер дату не трогает)
+        p_row: { full_name: full, birth_date: f.birth_date || null, group_id: f.group_id || null, status: f.status, ...(showJoined && (isNew || (f.joined_on ?? null) !== (initial.joined_on ?? null)) ? { joined_on: f.joined_on || null } : {}) },
         p_profile: { first_name: first || null, last_name: last || null, primary_position: position || null, jersey_number: number },
       });
       if (r.error) {
@@ -183,6 +190,13 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
         Дата рождения
         <input type="date" value={f.birth_date ?? ''} onChange={e => setF({ ...f, birth_date: e.target.value || null })} />
       </label>
+      {showJoined && (
+        <label className="field">
+          Дата вступления
+          <input type="date" aria-label="Дата вступления" value={f.joined_on ?? ''} onChange={e => setF({ ...f, joined_on: e.target.value || null })} />
+          <span className="muted" style={{ fontSize: 13 }}>С этой даты игрок попадает в отметки и долги. {initial.external_id ? 'Если пусто, ограничения по дате нет: игрок считается с самого начала.' : 'Если пусто, считается день добавления игрока.'}</span>
+        </label>
+      )}
       <label className="field">
         Группа
         <select value={f.group_id ?? ''} onChange={e => setGroup(e.target.value)}>

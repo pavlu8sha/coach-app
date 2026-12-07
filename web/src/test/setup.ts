@@ -7,6 +7,7 @@ import { resetPaymentKeys } from '../lib/paymentAdd';
 import { resetRefundKeys } from '../lib/campRefund';
 import { resetTgUsernameSync } from '../lib/tgUsername';
 import { resetPointsCache } from '../screens/PointsLedger';
+import { resetParentEquipmentCache } from '../screens/ParentEquipment';
 import { resetMyKidsCache } from '../screens/MyKids';
 import { resetClubEventsCache } from '../screens/ClubEvents';
 import { resetOwnerAccess } from '../lib/ownerAccess';
@@ -20,6 +21,7 @@ beforeEach(() => {
   resetRefundKeys();
   resetTgUsernameSync();
   resetPointsCache();
+  resetParentEquipmentCache();
   resetMyKidsCache();
   resetClubEventsCache();
   resetOwnerAccess();

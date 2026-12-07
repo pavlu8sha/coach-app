@@ -13,7 +13,9 @@ import { Failure, Loading } from './Message';
 import { EquipmentTab, MatchesTab, PointsTab, SessionsTab } from './PlayerCardTabs';
 import { prefetchPoints } from './PointsLedger';
 import { DEBT_START } from '../lib/debtSeason';
-import { loadPayMode, perVisitMonth, type PayMode } from '../lib/payMode';
+import { isMissingColumn, loadPayMode, perVisitMonth, type PayMode } from '../lib/payMode';
+import { useClubSettings } from '../lib/clubSettings';
+import { nextMonthDueFor } from '../lib/nextMonth';
 import { monthIso, monthName, nextMonth, Row, tariffFor, type Sub } from './MonthPayments';
 import type { PlayerForm } from './PlayerEdit';
 
@@ -43,6 +45,7 @@ export interface CardPlayer extends PlayerForm { id: string; external_id: string
 // managed: карточка открыта через стек навигации (Players), её «Назад» зарегистрирован слоем навигации
 export default function PlayerCard({ player, onBack, onEdit, onStatus, managed }: { player: CardPlayer; onBack: () => void; onEdit: () => void; onStatus?: (s: PlayerStatus) => void; managed?: boolean }) {
   const [status, setStatus] = useState<PlayerStatus>(player.status);
+  const nextDue = nextMonthDueFor(useClubSettings().values); // следующий месяц красный только с N-го числа (по умолчанию 22), раньше это оплата вперёд (0230)
   const months = useMemo(() => {
     const out: string[] = [];
     const now = new Date();
@@ -70,9 +73,10 @@ export default function PlayerCard({ player, onBack, onEdit, onStatus, managed }
       const pr = await supabase.from('prices').select('group_id, amount, valid_from, valid_to').eq('kind', 'subscription');
       const pay = await supabase.from('payments').select('amount, paid_on, pay_month').eq('player_id', player.id).gte('pay_month', DEBT_START).limit(1000);
       const sb = await supabase.from('subscriptions').select('player_id, month, discount, written_off, closed_kind, closed_reason').eq('player_id', player.id);
-      const cr = await supabase.from('players').select('created_at, ends_on, external_id').eq('id', player.id).maybeSingle();
+      let cr = await supabase.from('players').select('created_at, ends_on, external_id, joined_on').eq('id', player.id).maybeSingle();
+      if (cr.error && isMissingColumn(cr.error)) cr = await supabase.from('players').select('created_at, ends_on, external_id').eq('id', player.id).maybeSingle(); // 0251 ещё не применена
       try { setPayMode(await loadPayMode(player.id)); setPayModeFailed(false); } catch { setPayModeFailed(true); } // 0200/0229: «Платит за визит» и дата возврата; сбой — явное сообщение, не «абонемент»
-      { const d = cr.error ? null : playerAddedDay((cr.data as { created_at?: string } | null)?.created_at, (cr.data as { external_id?: string | null } | null)?.external_id); setCreated(d ? `${d.slice(0, 7)}-01` : null); setAddedLimited(!!d); }
+      { const d = cr.error ? null : playerAddedDay((cr.data as { created_at?: string } | null)?.created_at, (cr.data as { external_id?: string | null } | null)?.external_id, (cr.data as { joined_on?: string | null } | null)?.joined_on); setCreated(d ? `${d.slice(0, 7)}-01` : null); setAddedLimited(!!d); }
       if (!cr.error) setEndsOn((cr.data as { ends_on?: string | null } | null)?.ends_on ?? null);
       const eq = await supabase.from('equipment_orders').select('number, ordered_on').eq('player_id', player.id);
       if (!eq.error) setShirt(((eq.data ?? []) as { number: string | null; ordered_on: string | null }[]).sort((a, b) => (b.ordered_on ?? '').localeCompare(a.ordered_on ?? '')).map(o => (o.number ?? '').trim()).find(Boolean) ?? null);
@@ -145,7 +149,7 @@ export default function PlayerCard({ player, onBack, onEdit, onStatus, managed }
         const sub = subs.get(m);
         const paidUp = !!sub?.written_off || !!sub?.discount || (tariff !== null && got >= tariff);
         return (
-          <Row key={`${m}|${got}`} player={{ id: player.id, full_name: player.full_name }} title={monthName(m)} month={m} tariff={tariff} got={got} sub={sub} paidUp={paidUp} open={openMonth === m} onOpen={() => setOpenMonth(openMonth === m ? null : m)} onSaved={() => { setOpenMonth(null); setReload(n => n + 1); }} />
+          <Row key={`${m}|${got}`} player={{ id: player.id, full_name: player.full_name }} title={monthName(m)} month={m} tariff={tariff} got={got} sub={sub} paidUp={paidUp} advance={m > monthIso(new Date()) && !nextDue} open={openMonth === m} onOpen={() => setOpenMonth(openMonth === m ? null : m)} onSaved={() => { setOpenMonth(null); setReload(n => n + 1); }} />
         );
       }))}
     </main>

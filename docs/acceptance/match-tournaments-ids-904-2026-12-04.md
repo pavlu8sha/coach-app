@@ -12,11 +12,11 @@
 - AC5. Права не расширены: EXECUTE у `authenticated`, нет у `anon` и `public`; `tournament_label()` по-прежнему не отдаёт `fee`.
 - AC6. Экраны передают только свои матчи: «Матчи» — отображаемые строки, профиль игрока — матчи профиля, «Матчи» тренера — загруженный список, календарь родителя — события выбранного месяца. Ошибка меток не блокирует список.
 - AC7. Пустой набор матчей не вызывает бесполезную загрузку меток и не показывает чужие/старые метки.
-- AC8. `match_stats()` продолжает работать; preflight 0249 подтверждает обе функции, invoker-режим, `search_path` и права.
-- AC9. Rollback 0249 возвращает прежнее тело `match_tournaments()` и удаляет uuid-версию.
+- AC8. `match_stats()` продолжает работать; preflight 0261 подтверждает обе функции, invoker-режим, `search_path` и права.
+- AC9. Rollback 0261 возвращает прежнее тело `match_tournaments()` и удаляет uuid-версию.
 
 ## Проверки
 - `db/tests/rls_match_tournaments_ids_test.sql` — AC1–AC5, AC8.
 - `db/tests/rls_match_tournaments_test.sql` — совместимость названия/вида и закрытого `fee`.
 - `web/src/screens/*.test.tsx` — AC6–AC7.
-- `db/ops/preflight.sql` — строка 0249; `db/ops/rollback-0249-match-tournaments-ids.sql` — AC9.
+- `db/ops/preflight.sql` — строка 0261; `db/ops/rollback-0261-match-tournaments-ids.sql` — AC9.
