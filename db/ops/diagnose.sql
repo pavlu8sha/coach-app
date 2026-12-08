@@ -1,5 +1,5 @@
 -- Что из объектов миграций 0029–0046 уже есть в базе. Только чтение, ничего не меняет.
--- Нужна, если пакет apply_all.sql упал с «already exists»: показывает, какие части уже применены.
+-- Нужна, если собранный bundle упал с «already exists»: показывает, какие части уже применены.
 select 'таблица' as вид, n as имя, to_regclass(n) is not null as есть
 from unnest(array['extra_sessions','extra_bookings','lead_drafts','match_staff','club_photos','individual_regulars','equipment_issues','equipment_catalog']) n
 union all
