@@ -1,8 +1,9 @@
 // Issue #702: в репозитории не должно быть готового bundle, который можно принять за актуальный.
-// Единственный безопасный путь — scripts/make-apply-bundle.sh FROM, где FROM — первый NOT_APPLIED из preflight.sql.
+// Генератор собирает только непрерывный диапазон NOT_APPLIED по сохранённому результату preflight.sql.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -16,6 +17,32 @@ const scriptPath = path.join(ROOT, 'scripts/make-apply-bundle.sh');
 const script = fs.readFileSync(scriptPath, 'utf8');
 const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const hasBash = spawnSync('bash', ['--version'], { stdio: 'ignore' }).status === 0;
+
+const withTransactions = migrations.filter(f =>
+  /^\s*(begin|commit)\s*;\s*$/im.test(read(`db/migrations/${f}`)));
+const source = withTransactions.at(-1) || (migrations.length > 1 ? migrations.at(-2) : migrations.at(-1));
+const from = source.slice(0, 4);
+
+const statusLine = (migration, status) => `${migration}\tfalse\t${status}\t`;
+const statusesFor = (start, overrides = {}) => migrations.map(migration => {
+  const num = migration.slice(0, 4);
+  return [migration, overrides[num] ?? (num >= start ? 'NOT_APPLIED' : 'APPLIED')];
+});
+const writeStatusFile = (dir, rows) => {
+  const file = path.join(dir, 'preflight.tsv');
+  fs.writeFileSync(file, rows.map(([migration, status]) => statusLine(migration, status)).join('\n') + '\n');
+  return file;
+};
+const withStatusDir = fn => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bundle702-'));
+  try {
+    return fn(dir);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+};
+const runBundle = (args, options = {}) =>
+  spawnSync('bash', [scriptPath, ...args], { cwd: ROOT, encoding: 'utf8', maxBuffer: 20 * 1024 * 1024, ...options });
 
 test('в репозитории нет готового apply_all.sql', () => {
   assert.equal(fs.existsSync(path.join(ROOT, 'db/ops/apply_all.sql')), false,
@@ -32,8 +59,10 @@ test('инструкции не отправляют к удалённому app
 test('документация использует статусы preflight и генератор bundle', () => {
   const doc = read('docs/MONDAY_MIGRATIONS.md');
   assert.doesNotMatch(doc, /applied\s*=\s*(true|false)/, 'старая инструкция про applied = true/false вернулась');
-  assert.match(doc, /scripts\/make-apply-bundle\.sh\s+0028/);
+  assert.match(doc, /scripts\/make-apply-bundle\.sh\s+0048\s+\/tmp\/preflight\.tsv/);
   assert.match(doc, /NOT_APPLIED/);
+  assert.match(doc, /SUPERSEDED/);
+  assert.match(doc, /UNKNOWN/);
   assert.match(doc, /preflight\.sql/);
 });
 
@@ -44,29 +73,86 @@ test('preflight.sql и последняя миграция согласован�
   assert.equal(header[2], latest, 'обновите диапазон в preflight.sql');
 });
 
-test('генератор требует FROM и собирает одну транзакцию без вложенных begin/commit', { skip: !hasBash }, () => {
-  const noArg = spawnSync('bash', [scriptPath], { cwd: ROOT, encoding: 'utf8' });
-  assert.notEqual(noArg.status, 0, 'без FROM генератор должен завершиться ошибкой');
-  assert.match(noArg.stderr, /Использование/);
+test('генератор требует FROM и файл статусов', { skip: !hasBash }, () => {
+  const noArgs = runBundle([]);
+  assert.notEqual(noArgs.status, 0, 'без аргументов генератор должен завершиться ошибкой');
+  assert.match(noArgs.stderr, /Использование/);
 
-  const missing = spawnSync('bash', [scriptPath, '9999'], { cwd: ROOT, encoding: 'utf8' });
-  assert.notEqual(missing.status, 0, 'несуществующий FROM должен завершиться ошибкой');
+  const missingFile = runBundle([from, path.join(ROOT, 'no-such-preflight.tsv')]);
+  assert.notEqual(missingFile.status, 0, 'отсутствующий файл статусов должен отклоняться');
+  assert.match(missingFile.stderr, /не найден/);
 
-  const withTransactions = migrations.filter(f =>
-    /^\s*(begin|commit)\s*;\s*$/im.test(fs.readFileSync(path.join(ROOT, 'db/migrations', f), 'utf8')));
-  const source = withTransactions.at(-1) || (migrations.length > 1 ? migrations.at(-2) : migrations.at(-1));
-  const from = source.slice(0, 4);
-  const result = spawnSync('bash', [scriptPath, from], { cwd: ROOT, encoding: 'utf8', maxBuffer: 20 * 1024 * 1024 });
-  assert.equal(result.status, 0, result.stderr);
-  const out = result.stdout;
+  withStatusDir(dir => {
+    const statusFile = writeStatusFile(dir, statusesFor(from));
+    const missingMigration = runBundle(['9999', statusFile]);
+    assert.notEqual(missingMigration.status, 0, 'несуществующий FROM должен отклоняться');
+    assert.match(missingMigration.stderr, /не найдена/);
+  });
+});
 
-  assert.match(out, new RegExp(`^-- Миграции ${from}–${latest} одной транзакцией`, 'm'));
+test('генератор собирает чистый NOT_APPLIED диапазон одной транзакцией', { skip: !hasBash }, () => {
+  withStatusDir(dir => {
+    const statusFile = writeStatusFile(dir, statusesFor(from));
+    const result = runBundle([from, statusFile]);
+    assert.equal(result.status, 0, result.stderr);
+    const out = result.stdout;
 
-  const included = [...out.matchAll(/^-- ===== (\d{4}_[^ ]+\.sql) =====$/gm)].map(m => m[1]);
-  const expected = migrations.filter(f => f.slice(0, 4) >= from);
-  assert.deepEqual(included, expected, 'bundle должен содержать все миграции от FROM до последней');
+    assert.match(out, new RegExp(`^-- Миграции ${from}–${latest} одной транзакцией`, 'm'));
 
-  const transactions = out.match(/^\s*(begin|commit)\s*;\s*$/gim) || [];
-  assert.deepEqual(transactions.map(s => s.trim().toLowerCase()), ['begin;', 'commit;'],
-    'в bundle должна быть ровно одна внешняя транзакция');
+    const included = [...out.matchAll(/^-- ===== (\d{4}_[^ ]+\.sql) =====$/gm)].map(m => m[1]);
+    const expected = migrations.filter(f => f.slice(0, 4) >= from);
+    assert.deepEqual(included, expected, 'bundle должен содержать только подтверждённый диапазон');
+
+    const transactions = out.match(/^\s*(begin|commit)\s*;\s*$/gim) || [];
+    assert.deepEqual(transactions.map(s => s.trim().toLowerCase()), ['begin;', 'commit;'],
+      'в bundle должна быть ровно одна внешняя транзакция');
+  });
+});
+
+test('генератор отказывает при APPLIED/SUPERSEDED/UNKNOWN в диапазоне', { skip: !hasBash }, () => {
+  withStatusDir(dir => {
+    for (const bad of ['APPLIED', 'SUPERSEDED', 'UNKNOWN']) {
+      const statusFile = writeStatusFile(dir, statusesFor(from, { [from]: bad }));
+      const result = runBundle([from, statusFile]);
+      assert.notEqual(result.status, 0, `${bad} в диапазоне должен блокировать bundle`);
+      assert.match(result.stderr, new RegExp(bad));
+    }
+  });
+});
+
+test('генератор отказывает при UNKNOWN даже до FROM', { skip: !hasBash }, () => {
+  withStatusDir(dir => {
+    const before = migrations.find(f => f.slice(0, 4) < from);
+    assert.ok(before, 'нужна миграция до FROM для проверки UNKNOWN');
+    const statusFile = writeStatusFile(dir, statusesFor(from, { [before.slice(0, 4)]: 'UNKNOWN' }));
+    const result = runBundle([from, statusFile]);
+    assert.notEqual(result.status, 0, 'UNKNOWN до FROM должен блокировать bundle');
+    assert.match(result.stderr, /UNKNOWN/);
+  });
+});
+
+test('генератор отказывает при NOT_APPLIED до FROM', { skip: !hasBash }, () => {
+  withStatusDir(dir => {
+    const index = migrations.indexOf(source);
+    assert.ok(index > 0, 'нужна миграция до FROM для проверки пропуска');
+    const previous = migrations[index - 1].slice(0, 4);
+    const statusFile = writeStatusFile(dir, statusesFor(from, { [previous]: 'NOT_APPLIED' }));
+    const result = runBundle([from, statusFile]);
+    assert.notEqual(result.status, 0, 'NOT_APPLIED до FROM должен блокировать bundle');
+    assert.match(result.stderr, /До FROM/);
+  });
+});
+
+test('генератор отказывает при отсутствующем статусе или мусорном файле', { skip: !hasBash }, () => {
+  withStatusDir(dir => {
+    const statusFile = writeStatusFile(dir, statusesFor(from).filter(([migration]) => migration !== migrations.at(-1)));
+    const missingStatus = runBundle([from, statusFile]);
+    assert.notEqual(missingStatus.status, 0, 'отсутствующий статус должен блокировать bundle');
+    assert.match(missingStatus.stderr, /нет .*\.sql/);
+
+    fs.writeFileSync(statusFile, 'это не результат preflight\n');
+    const garbage = runBundle([from, statusFile]);
+    assert.notEqual(garbage.status, 0, 'файл без статусов должен блокироваться');
+    assert.match(garbage.stderr, /нет строк/);
+  });
 });
