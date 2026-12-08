@@ -336,6 +336,8 @@ preflight_partial "без 0258 и 0259" '0258_pay_rates|0259_salary_calc' 0258_p
 preflight_partial "без 0259" '0259_salary_calc' 0259_salary_calc
 # 0260 (уведомления родителю о заказе экипировки, #652 этап 8) самостоятельна: на базе без неё preflight не падает, строка 0260 даёт NOT_APPLIED.
 preflight_partial "без 0260" '0260_eq_parent_notify' 0260_eq_parent_notify
+# 0261 (метки турниров только для выбранных матчей, #904) независима; на базе без неё строка 0261 даёт NOT_APPLIED.
+preflight_partial "без 0261" '0261_match_tournaments_ids' 0261_match_tournaments_ids
 # Откат 0260: убирает триггеры и функции уведомлений родителю, остальное остаётся; повторное применение проходит.
 echo "== rollback 0260 (db/ops/rollback-0260-eq-parent-notify.sql)"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0260_eq_parent_notify.sql >/dev/null 2>&1

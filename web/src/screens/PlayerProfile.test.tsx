@@ -229,6 +229,9 @@ describe('профиль игрока: обзор и матчи', () => {
       { match_id: 'm2', tournament_name: null, tournament_kind: null, match_kind: 'friendly' },
     ];
     await open('Матчи');
+    const calls = fake.rpcCalls('match_tournaments');
+    expect(calls).toHaveLength(1);
+    expect([...calls[0].p_match_ids].sort()).toEqual(['m1', 'm2', 'm3']);
     const list = screen.getByRole('region', { name: 'Матчи' });
     const sel = within(list).getByLabelText('Турнир');
     expect([...(sel as HTMLSelectElement).options].map(o => o.textContent)).toEqual(['Все турниры', 'Товарищеские', 'Чемпионат 1']);

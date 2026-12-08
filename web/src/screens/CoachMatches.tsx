@@ -50,9 +50,6 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
 
   useEffect(() => {
     void (async () => {
-      // турниры матчей: без них (старая база, нет связи) список остаётся плоским
-      const t = await supabase.rpc('match_tournaments');
-      if (!t.error) setTours(new Map(((t.data ?? []) as Tour[]).map(x => [x.match_id, x])));
       // события (чемпионаты, фестивали, кубки) со счётчиками; без миграции 0051 список остаётся прежним
       const ev = await supabase.rpc('event_list');
       setEvents(ev.error ? [] : ((ev.data ?? []) as EventRow[]));
@@ -73,6 +70,12 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
       const n = new Map<string, number>();
       for (const x of res) for (const row of (x.error ? [] : (x.data ?? [])) as { match_id: string }[]) n.set(row.match_id, (n.get(row.match_id) ?? 0) + 1);
       setPlayedBy(n);
+      if (ids.length) {
+        const tr = await supabase.rpc('match_tournaments', { p_match_ids: ids });
+        setTours(tr.error ? new Map() : new Map(((tr.data ?? []) as Tour[]).map(x => [x.match_id, x])));
+      } else {
+        setTours(new Map());
+      }
     })();
   }, [groups, showAll, reload]);
 
