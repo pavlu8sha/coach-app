@@ -98,7 +98,9 @@ describe('«О клубе» для гостя', () => {
     render(<About role="parent" cabinet onChangeRole={() => undefined} />);
     open(/Winter Camp 2027/);
     fireEvent.click(screen.getByRole('button', { name: 'Записаться' }));
-    expect(await screen.findByRole('heading', { name: 'Зимний лагерь' })).toBeInTheDocument();
+    // Заголовок есть и во временной загрузке, поэтому ждём устойчивый признак загруженной карточки — имя ребёнка.
+    await waitFor(() => expect(screen.getByRole('heading', { name: /Алексей Петров/ })).toBeInTheDocument());
+    expect(screen.getByRole('heading', { name: 'Зимний лагерь' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Сборы' })).toBeNull();
   });
 
