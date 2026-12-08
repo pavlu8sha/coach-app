@@ -98,7 +98,9 @@ describe('«О клубе» для гостя', () => {
     render(<About role="parent" cabinet onChangeRole={() => undefined} />);
     open(/Winter Camp 2027/);
     fireEvent.click(screen.getByRole('button', { name: 'Записаться' }));
-    expect(await screen.findByRole('heading', { name: 'Зимний лагерь' })).toBeInTheDocument();
+    // Карточка сбора сначала показывает загрузку с тем же заголовком, затем заменяет её данными.
+    // Повторный поиск внутри waitFor не держит ссылку на временный заголовок, который React уже убрал.
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Зимний лагерь' })).toBeInTheDocument());
     expect(screen.queryByRole('heading', { name: 'Сборы' })).toBeNull();
   });
 
