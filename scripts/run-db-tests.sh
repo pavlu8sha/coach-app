@@ -89,7 +89,8 @@ preflight_partial "без 0237 и 0238" '0237_eq_sizes_location|0238_eq_parent_o
 # 0214 (идемпотентность платежей, #724) самостоятельна: на базе без неё preflight не должен падать, строка 0214 даёт NOT_APPLIED.
 preflight_partial "без 0214" '0214_payment_idempotency' 0214_payment_idempotency
 # 0215 (my_children, серверный список детей) самостоятельна: на базе без неё preflight не падает (to_regprocedure), строка 0215 даёт NOT_APPLIED.
-preflight_partial "без 0215" '0215_my_children' 0215_my_children
+# 0262 зависит от my_children(), поэтому на базе без 0215 её тоже не применяем и ждём NOT_APPLIED.
+preflight_partial "без 0215 и 0262" '0215_my_children|0262_parent_match_totals' 0215_my_children 0262_parent_match_totals
 # 0231 (идемпотентность возврата за сбор, #721) самостоятельна: на базе без неё preflight не падает, строка 0231 даёт NOT_APPLIED.
 preflight_partial "без 0231" '0231_camp_refund_idempotency' 0231_camp_refund_idempotency
 # 0216 (payment_set_method) самостоятельна: на базе без неё preflight не падает, строка 0216 даёт NOT_APPLIED.
