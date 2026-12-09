@@ -22,6 +22,24 @@ describe('главная родителя', () => {
     expect(screen.queryByText('Баллов пока нет')).toBeNull();
   });
 
+  it('статистика из серверного агрегата: >1000 строк не обрезаются, match_players на клиенте не читается', async () => {
+    fake.db.player_guardians = [kid('p1', 'Алексей Петров', 'U10-A')];
+    fake.errors.match_players = 'клиент не должен читать match_players';
+    fake.rpc.parent_match_totals = () => [{ player_id: 'p1', played: 801, goals: 1501 }];
+    render(<Home />);
+    expect(await screen.findByText('Матчей сыграно: 801 · голов: 1501')).toBeInTheDocument();
+    expect(screen.queryByText('клиент не должен читать match_players')).toBeNull();
+    expect(fake.rpcCalls('parent_match_totals')).toHaveLength(1);
+  });
+
+  it('ошибка статистики не превращается в 0 матчей и голов', async () => {
+    fake.db.player_guardians = [kid('p1', 'Алексей Петров', 'U10-A')];
+    fake.rpc.parent_match_totals = () => ({ error: { message: 'stats failed' } });
+    render(<Home />);
+    expect(await screen.findByText('Не удалось загрузить данные')).toBeInTheDocument();
+    expect(screen.queryByText(/Матчей сыграно/)).toBeNull();
+  });
+
   it('несколько детей: заголовок во множественном числе, баллов нет', async () => {
     fake.db.player_guardians = [kid('p1', 'Алексей Петров', null), kid('p2', 'Мария Петрова', null)];
     fake.db.points_ledger = [led('p1', 2, 3), led('p2', 1, 2)];

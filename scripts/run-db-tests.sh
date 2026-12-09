@@ -338,6 +338,8 @@ preflight_partial "без 0259" '0259_salary_calc' 0259_salary_calc
 preflight_partial "без 0260" '0260_eq_parent_notify' 0260_eq_parent_notify
 # 0261 (метки турниров только для выбранных матчей, #904) независима; на базе без неё строка 0261 даёт NOT_APPLIED.
 preflight_partial "без 0261" '0261_match_tournaments_ids' 0261_match_tournaments_ids
+# 0262 (серверный агрегат матчей родителя, #703) независима; на базе без неё строка 0262 даёт NOT_APPLIED.
+preflight_partial "без 0262" '0262_parent_match_totals' 0262_parent_match_totals
 # Откат 0260: убирает триггеры и функции уведомлений родителю, остальное остаётся; повторное применение проходит.
 echo "== rollback 0260 (db/ops/rollback-0260-eq-parent-notify.sql)"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0260_eq_parent_notify.sql >/dev/null 2>&1
@@ -347,6 +349,14 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0260-eq-parent-noti
    && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0260_eq_parent_notify.sql >/dev/null 2>&1; then
   echo "ok - rollback 0260 убрал триггеры и функции уведомлений, остальное на месте, повторное применение проходит"
 else echo "not ok - rollback 0260 не отработал"; fail=1; fi
+# Откат 0262: убирает агрегат и индекс, повторное применение проходит.
+echo "== rollback 0262 (db/ops/rollback-0262-parent-match-totals.sql)"
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0262-parent-match-totals.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -q -At -d "$rbdb" -c "select to_regprocedure('public.parent_match_totals()') is null and to_regclass('public.match_players_player_id_idx') is null")" = t ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0262_parent_match_totals.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -q -At -d "$rbdb" -c "select to_regprocedure('public.parent_match_totals()') is not null and to_regclass('public.match_players_player_id_idx') is not null")" = t ]; then
+  echo "ok - rollback 0262 убрал агрегат и индекс, повторное применение проходит"
+else echo "not ok - rollback 0262 не отработал"; fail=1; fi
 # Откат 0257: убирает таблицы и функции зарплат, журнал расходов 0250 и шаблоны 0256 остаются; повторное применение проходит.
 echo "== rollback 0257 (db/ops/rollback-0257-owner-salaries.sql)"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0257_owner_salaries.sql >/dev/null 2>&1
