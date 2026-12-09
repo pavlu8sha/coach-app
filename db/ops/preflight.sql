@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0261 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0262 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -301,6 +301,17 @@ with m(migration, applied) as (values
     and not exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_tournaments()') and has_function_privilege('anon', p.oid, 'execute'))
     and not exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_tournaments(uuid[])') and has_function_privilege('public', p.oid, 'execute'))
     and not exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_tournaments()') and has_function_privilege('public', p.oid, 'execute'))
+  ), false)),
+  ('0262_parent_match_totals', coalesce((
+    to_regprocedure('public.parent_match_totals()') is not null
+    and not (select p.prosecdef from pg_proc p where p.oid = to_regprocedure('public.parent_match_totals()'))
+    and (select p.provolatile = 's' from pg_proc p where p.oid = to_regprocedure('public.parent_match_totals()'))
+    and (select p.proconfig @> array['search_path=public'] from pg_proc p where p.oid = to_regprocedure('public.parent_match_totals()'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.parent_match_totals()') and position('my_children' in p.prosrc) > 0 and position('match_players' in p.prosrc) > 0)
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.parent_match_totals()') and has_function_privilege('authenticated', p.oid, 'execute'))
+    and not exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.parent_match_totals()') and has_function_privilege('anon', p.oid, 'execute'))
+    and not exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.parent_match_totals()') and has_function_privilege('public', p.oid, 'execute'))
+    and to_regclass('public.match_players_player_id_idx') is not null
   ), false))
 ),
 overrides(migration, status) as (

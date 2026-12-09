@@ -162,6 +162,16 @@ export const supabase: any = {
             return (fake.db.player_guardians ?? []).filter(g => g.user_id === fake.user!.id && g.players)
               .map(g => ({ player_id: g.players.id, full_name: g.players.full_name, group_id: g.players.group_id ?? null, group_name: g.players.groups?.name ?? null }));
           }
+        : name === 'parent_match_totals'
+        // серверный агрегат (0262): по умолчанию считает fake.db.match_players по детям пользователя; тест может подставить большие значения или ошибку
+        ? () => {
+            if (!fake.user) return { error: { message: 'forbidden', code: '42501' } };
+            const ids = (fake.db.player_guardians ?? []).filter(g => g.user_id === fake.user!.id && g.players).map(g => g.players.id);
+            return ids.map(pid => {
+              const rows = (fake.db.match_players ?? []).filter(r => r.player_id === pid);
+              return { player_id: pid, played: rows.filter(r => r.played).length, goals: rows.reduce((s, r) => s + (r.goals ?? 0), 0) };
+            });
+          }
         : name === 'my_link_requests'
         // свои запросы (0217): как сервер, всегда массив; таблица link_requests тестов задаёт и ошибки (errors/rejects), как прямой выбор
         ? () => {

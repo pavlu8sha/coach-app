@@ -13,7 +13,7 @@ with expected(fn, for_app) as (values
   ('eq_parent_edit_order(uuid,jsonb,text,text)', true), ('eq_parent_cancel_order(uuid,text)', true), ('eq_parent_lock_order(uuid,boolean)', false), ('eq_parent_lines_snapshot(uuid)', false),
   ('camp_save(uuid,text,text,date,date,numeric,date,date,boolean)', true), ('camp_pay(uuid,numeric,text,date,text,text)', true), ('camp_cancel_payment(uuid)', true),
   ('tl_add(date,text,text,text,time,time,text,boolean)', true), ('tl_confirm(date,text,text,time,time,text,text[])', true),
-  ('parent_calendar(uuid,date,date)', true),
+  ('parent_calendar(uuid,date,date)', true), ('parent_match_totals()', true),
   ('lead_set_status(uuid,text,text)', true), ('points_start()', true), ('set_points_start(date)', true)
 )
 select fn,
@@ -100,4 +100,8 @@ cross join unnest(array['public', 'anon', 'authenticated', 'service_role']) r
 union all
 select '0260: триггеры уведомлений на журналах статусов и событий', true, null, null,
        (select count(*) = 2 from pg_trigger t where t.tgname in ('equipment_status_notify_parent', 'equipment_events_notify_parent') and not t.tgisinternal)
+union all
+select '0262: parent_match_totals() — SECURITY INVOKER, STABLE, search_path; индекс match_players(player_id)', true, null, null,
+       (select count(*) = 1 from pg_proc p where p.oid = to_regprocedure('public.parent_match_totals()') and not p.prosecdef and p.provolatile = 's' and p.proconfig @> array['search_path=public'] and position('my_children' in p.prosrc) > 0)
+       and to_regclass('public.match_players_player_id_idx') is not null
 order by ok, 1;

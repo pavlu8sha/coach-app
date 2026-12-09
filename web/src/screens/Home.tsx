@@ -111,14 +111,14 @@ export default function Home({ isAdmin = false, onGuest }: { isAdmin?: boolean; 
         const kids = (links.kids ?? []).map(k => ({ id: k.player_id, name: k.full_name ?? '', group: k.group_name })).filter(k => k.id);
         // сбой запросов без детей не выдаём за онбординг «запросов нет»: ошибка с повтором; с детьми — предупреждение рядом с ними
         if (rq.error && !kids.length) return setError(errMsg(rq.error));
-        const ids = kids.map(k => k.id);
-        // Голы и матчи видны только своему ребёнку: чужие карточки родитель не получает (RLS), других детей здесь нет
-        const mp = ids.length
-          ? await supabase.from('match_players').select('player_id, played, goals').in('player_id', ids)
-          : { data: [], error: null };
+        // Серверный агрегат по каждому ребёнку: не зависит от лимита PostgREST и не читает все строки на клиенте.
+        // Доступ к match_players остаётся под RLS: чужие карточки родитель не получает.
+        const totals = await supabase.rpc('parent_match_totals');
         if (cancelled) return;
-        if (mp.error) return setError(errMsg(mp.error));
-        const parts = (mp.data ?? []) as { player_id: string; played: boolean; goals: number }[];
+        if (totals.error) return setError(errMsg(totals.error));
+        const byPlayer = new Map(
+          ((totals.data ?? []) as { player_id: string; played: number; goals: number }[]).map(t => [t.player_id, t] as const),
+        );
         // «подтверждён, но не виден»: и когда детей нет, и когда второй ребёнок ждёт согласия. Сбой проверки не выдаём за «согласий нет»: ошибка с повтором
         const pc = await loadPendingConsents();
         if (cancelled) return;
@@ -128,8 +128,8 @@ export default function Home({ isAdmin = false, onGuest }: { isAdmin?: boolean; 
         setPendingConsents(pc.items);
         setChildren(
           kids.map(k => {
-            const played = parts.filter(p => p.player_id === k.id);
-            return { ...k, played: played.filter(p => p.played).length, goals: played.reduce((s, p) => s + (p.goals ?? 0), 0) };
+            const t = byPlayer.get(k.id);
+            return { ...k, played: t?.played ?? 0, goals: t?.goals ?? 0 };
           }),
         );
       } finally {
