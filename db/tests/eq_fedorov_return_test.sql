@@ -1,16 +1,17 @@
 -- pgTAP: разовый возврат двух позиций в «К пошиву» (db/ops/fedorov-return-to-sewing.sql, решение владельца 10.12, #652).
 begin;
 create extension if not exists pgtap;
-select plan(9);
+select plan(10);
 
 create or replace function k(n int) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-00000078' || lpad(n::text, 4, '0'))::uuid $$;
 insert into clubs (id, name) values (k(1), 'Клуб');
 insert into users (id, telegram_id, display_name, is_admin, club_id, notifications_enabled) values (k(11), 978001, 'Coach_Siordia', true, k(1), true);
+insert into players (id, club_id, full_name, status) values (k(6), k(1), 'Fedorov Lev', 'active'), (k(7), k(1), 'Fedorov Matvey', 'active');
 insert into equipment_sewing_batches (id, club_id, created_by, created_by_name, request_id, qty) values ('b826b28b-a7b0-49dc-b64c-1f7ae92a325d', k(1), k(11), 'Coach_Siordia', gen_random_uuid(), 5);
-insert into equipment_orders (id, club_id, ordered_on, source, status) values
-  ('30441f16-21ff-40ba-ac3c-4412393aafce', k(1), '2026-12-01', 'admin', 'accepted'),
-  ('f12f8771-7068-449f-bfb4-fa35c10f5650', k(1), '2026-12-01', 'admin', 'accepted'),
-  (k(22), k(1), '2026-12-01', 'admin', 'accepted');
+insert into equipment_orders (id, club_id, player_id, ordered_on, source, status) values
+  ('30441f16-21ff-40ba-ac3c-4412393aafce', k(1), k(6), '2026-12-01', 'admin', 'accepted'),
+  ('f12f8771-7068-449f-bfb4-fa35c10f5650', k(1), k(7), '2026-12-01', 'admin', 'accepted'),
+  (k(22), k(1), null, '2026-12-01', 'admin', 'accepted');
 insert into equipment_order_lines (id, order_id, kit, size, quantity, unit_price, sewing_batch_id) values
   (k(31), '30441f16-21ff-40ba-ac3c-4412393aafce', 'Игровая форма', '140', 1, 10, 'b826b28b-a7b0-49dc-b64c-1f7ae92a325d'),
   (k(32), 'f12f8771-7068-449f-bfb4-fa35c10f5650', 'Игровая форма', '116', 1, 10, 'b826b28b-a7b0-49dc-b64c-1f7ae92a325d'),
@@ -26,6 +27,16 @@ rollback to savepoint s0;
 select is((select count(*)::int from equipment_order_lines where sewing_batch_id is not null), 3, 'при выдаче по одной позиции блок отказал и ничего не изменил');
 delete from equipment_issues where order_id = '30441f16-21ff-40ba-ac3c-4412393aafce';
 update equipment_orders set status = 'accepted' where id = '30441f16-21ff-40ba-ac3c-4412393aafce';
+
+-- другой игрок в заказе (данные изменились): блок отказывает и ничего не меняет
+update players set full_name = 'Fedorov Ivan' where id = k(6);
+\set ON_ERROR_STOP off
+savepoint s1;
+\i db/ops/fedorov-return-to-sewing.sql
+rollback to savepoint s1;
+\set ON_ERROR_STOP on
+select is((select count(*)::int from equipment_order_lines where sewing_batch_id is not null), 3, 'при другом игроке в заказе блок отказал и ничего не изменил');
+update players set full_name = 'Fedorov Lev' where id = k(6);
 
 \i db/ops/fedorov-return-to-sewing.sql
 
