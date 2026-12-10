@@ -7,7 +7,7 @@ select t.external_id, t.team, t.name, t.kind, t.status, t.fee,
        (select count(*) from tournament_payments p where p.tournament_id = t.id) as payments_now
   from tournaments t where t.external_id like 'T26W-%' order by t.external_id;
 
--- 2) 59 игроков из списков: сколько нашлось по точному имени (нужно ровно 1 в колонке found), группа и статус.
+-- 2) 60 игроков из списков: сколько нашлось по точному имени (нужно ровно 1 в колонке found), группа и статус.
 with src(t, n, name_in, name_db) as (values
   ('T26W-LABUCHA-U10-A', 1, 'Kotov Rodion', 'Kotov Rodion'),
   ('T26W-LABUCHA-U10-A', 2, 'Dialameh Kian', 'Dialameh Kian'),
@@ -21,6 +21,7 @@ with src(t, n, name_in, name_db) as (values
   ('T26W-LABUCHA-U10-A', 10, 'Starostenko Tima', 'Starostenko Timofey'),
   ('T26W-LABUCHA-U10-A', 11, 'Khitarishvili Levan', 'Khitarishvili Levan'),
   ('T26W-LABUCHA-U10-A', 12, 'Pankov Ivan', 'Pankov Ivan'),
+  ('T26W-LABUCHA-U10-A', 13, 'Poilchuk George', 'Podilchuk George'),
   ('T26W-LABUCHA-U10-A', 14, 'Zaporozhetc Egor', 'Zaporozhetc Egor'),
   ('T26W-LABUCHA-U13-A', 1, 'Sokovetc Sema', 'Sokovets Semen'),
   ('T26W-LABUCHA-U13-A', 2, 'Ishanov Sanzhar', 'Ishanov Sanzhar'),
@@ -86,6 +87,7 @@ with src(t, n, name_in, name_db) as (values
   ('T26W-LABUCHA-U10-A', 10, 'Starostenko Tima', 'Starostenko Timofey'),
   ('T26W-LABUCHA-U10-A', 11, 'Khitarishvili Levan', 'Khitarishvili Levan'),
   ('T26W-LABUCHA-U10-A', 12, 'Pankov Ivan', 'Pankov Ivan'),
+  ('T26W-LABUCHA-U10-A', 13, 'Poilchuk George', 'Podilchuk George'),
   ('T26W-LABUCHA-U10-A', 14, 'Zaporozhetc Egor', 'Zaporozhetc Egor'),
   ('T26W-LABUCHA-U13-A', 1, 'Sokovetc Sema', 'Sokovets Semen'),
   ('T26W-LABUCHA-U13-A', 2, 'Ishanov Sanzhar', 'Ishanov Sanzhar'),
