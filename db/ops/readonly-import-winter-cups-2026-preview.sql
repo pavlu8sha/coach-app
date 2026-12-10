@@ -7,14 +7,14 @@ select g.name, count(p.id) filter (where p.status = 'active') as active_players,
  where g.name in ('U13-A', 'U10-A', 'U9', 'U13-B', 'U9-A', 'U9-B')
  group by g.name order by g.name;
 
--- 2) Бомбардиры (12 фамилий): кандидаты в игроки. «в группе команды» = да — первый выбор скрипта; если в группе их нет, скрипт берёт любого
---    игрока клуба по фамилии, но только если он один. 22 строки составов будут записаны. Нужно ровно один кандидат на строку.
+-- 2) Бомбардиры (12 фамилий): кандидаты в игроки. Скрипт записи берёт только кандидатов с in_team_group = true (для U9 это U9-A и U9-B);
+--    игрок из другой группы допускается лишь для явного списка fb в скрипте (сейчас только U10-A|Khitarishvili) или через ov. 22 строки составов будут записаны. Нужно ровно один кандидат на строку.
 with sc(team, surname, rx, n_matches, goals) as (values
   ('U13-A', 'Yaremchuk', 'yarem', 1, 2), ('U13-A', 'Kabanov', 'kaban', 1, 1), ('U13-A', 'Omelchenko', 'omel', 1, 1), ('U13-A', 'Sechko', 'se?chko|siachko|sia?chk', 1, 1),
   ('U10-A', 'Kotov', 'kotov', 3, 6), ('U10-A', 'Matusevich', 'matus', 4, 6), ('U10-A', 'Parfenov', 'parfen', 4, 6), ('U10-A', 'Khitarishvili', 'k?hitar', 2, 2),
   ('U10-A', 'Zaporozhets', 'zaporozhet', 1, 1), ('U10-A', 'Dialameh', 'dial|dilam', 2, 2), ('U9', 'Kyral', 'kyral|kiral', 1, 1), ('U9', 'Goltsev', 'gol[tc]', 1, 1))
 select sc.team, sc.surname, sc.n_matches as matches_in_list, sc.goals,
-       p.full_name, g.name as player_group, p.status, p.birth_date, (g.name = sc.team) as in_team_group,
+       p.full_name, g.name as player_group, p.status, p.birth_date, (g.name = sc.team or g.name like sc.team || '-%') as in_team_group,
        count(*) over (partition by sc.team, sc.surname) as candidates
   from sc left join players p on p.full_name ~* ('(^|[\s-])(' || sc.rx || ')') left join groups g on g.id = p.group_id
  order by sc.team, sc.surname, in_team_group desc nulls last, p.full_name;

@@ -2,12 +2,15 @@
 -- Условия приёмки: docs/acceptance/import-winter-cups-2026-2026-12-10.md. Баллы, взносы, платежи не создаются.
 -- Порядок: 1) readonly-import-winter-cups-2026-preview.sql; 2) do-блок ниже отдельным запуском (без begin/commit);
 -- 3) сверка из конца файла отдельным запуском. Откат: rollback-import-winter-cups-2026.sql.
+-- Игрок ищется только в группах команды (U9 = U9-A и U9-B). Поиск по всему клубу разрешён лишь для явного списка fb («команда|фамилия»),
+-- иначе однофамилец из другой возрастной группы получил бы голы; для остальных случаев используйте ov.
 -- Неоднозначных игроков скрипт не угадывает: он останавливается и ничего не пишет. Тогда впишите замену в ov
 -- (формат: {"U10-A|Kotov": "Полное имя игрока"}; значение "-" означает: бомбардира в базе нет, его голы не записывать) и запустите снова. Повторный запуск ничего не дублирует.
 do $$
 declare
   club uuid; n_club int;
   ov jsonb := '{}'::jsonb;
+  fb jsonb := '["U10-A|Khitarishvili"]';
   rx jsonb := '{"Yaremchuk":"yarem","Kabanov":"kaban","Omelchenko":"omel","Sechko":"se?chko|siachko|sia?chk","Kotov":"kotov","Matusevich":"matus","Parfenov":"parfen","Khitarishvili":"k?hitar","Zaporozhets":"zaporozhet","Dialameh":"dial|dilam","Kyral":"kyral|kiral","Goltsev":"gol[tc]"}';
   tours jsonb := '[{"x":"T26W-LABUCHA-U13-A","name":"Labucha cup","team":"U13-A","from":"2026-01-17"},{"x":"T26W-LABUCHA-U10-A","name":"Labucha cup","team":"U10-A","from":"2026-01-31"},{"x":"T26W-VAKHO-U9","name":"Vakho cup","team":"U9","from":"2026-02-01"},{"x":"T26W-VAKHO-U13-B","name":"Vakho cup","team":"U13-B","from":"2026-01-31"}]';
   ms jsonb := '[{"t":"T26W-LABUCHA-U13-A","team":"U13-A","d":"2026-01-17","opp":"Vere","gf":3,"ga":2,"sc":[["Yaremchuk",2],["Kabanov",1]]},{"t":"T26W-LABUCHA-U13-A","team":"U13-A","d":"2026-01-31","opp":"Golden","gf":1,"ga":2,"sc":[["Omelchenko",1]]},{"t":"T26W-LABUCHA-U13-A","team":"U13-A","d":"2026-02-01","opp":"Iberia","gf":1,"ga":9,"sc":[["Sechko",1]]},{"t":"T26W-LABUCHA-U10-A","team":"U10-A","d":"2026-01-31","opp":"Vere","gf":8,"ga":4,"sc":[["Kotov",3],["Matusevich",2],["Parfenov",1],["Khitarishvili",1],["Zaporozhets",1]]},{"t":"T26W-LABUCHA-U10-A","team":"U10-A","d":"2026-02-01","opp":"Mtawminda","gf":5,"ga":2,"sc":[["Kotov",2],["Parfenov",1],["Khitarishvili",1],["Matusevich",1]]},{"t":"T26W-LABUCHA-U10-A","team":"U10-A","d":"2026-02-07","opp":"Golden","gf":4,"ga":6,"sc":[["Parfenov",2],["Matusevich",1],["Dialameh",1]]},{"t":"T26W-LABUCHA-U10-A","team":"U10-A","d":"2026-02-08","opp":"Vikings","gf":5,"ga":0,"sc":[["Matusevich",2],["Parfenov",2],["Kotov",1]]},{"t":"T26W-LABUCHA-U10-A","team":"U10-A","d":"2026-02-12","opp":"Didube","gf":2,"ga":1,"sc":[["Dialameh",1]]},{"t":"T26W-LABUCHA-U10-A","team":"U10-A","d":"2026-02-14","opp":"Junker","gf":0,"ga":7,"sc":[]},{"t":"T26W-VAKHO-U9","team":"U9","d":"2026-02-01","opp":"Sansona","gf":0,"ga":5,"sc":[]},{"t":"T26W-VAKHO-U9","team":"U9","d":"2026-02-08","opp":"Gldani","gf":1,"ga":6,"sc":[["Kyral",1]]},{"t":"T26W-VAKHO-U9","team":"U9","d":"2026-02-15","opp":"Vazisubani","gf":1,"ga":2,"sc":[["Goltsev",1]]},{"t":"T26W-VAKHO-U13-B","team":"U13-B","d":"2026-01-31","opp":"Mimino-2","gf":1,"ga":4,"sc":[]},{"t":"T26W-VAKHO-U13-B","team":"U13-B","d":"2026-02-07","opp":"Lomebi","gf":1,"ga":5,"sc":[]},{"t":"T26W-VAKHO-U13-B","team":"U13-B","d":"2026-02-15","opp":"Sansona","gf":0,"ga":17,"sc":[]}]';
@@ -33,8 +36,8 @@ begin
       if ov ? key then
         select array_agg(p.id) into cands from players p where p.club_id = club and p.full_name = ov->>key;
       else
-        select array_agg(p.id) into cands from players p join groups g on g.id = p.group_id where p.club_id = club and g.name = m->>'team' and p.full_name ~* ('(^|[\s-])(' || (rx->>(s->>0)) || ')');
-        if cands is null then
+        select array_agg(p.id) into cands from players p join groups g on g.id = p.group_id where p.club_id = club and (g.name = m->>'team' or g.name like (m->>'team') || '-%') and p.full_name ~* ('(^|[\s-])(' || (rx->>(s->>0)) || ')');
+        if cands is null and fb @> to_jsonb(key) then
           select array_agg(p.id) into cands from players p where p.club_id = club and p.full_name ~* ('(^|[\s-])(' || (rx->>(s->>0)) || ')');
         end if;
       end if;
@@ -42,7 +45,7 @@ begin
         res := res || jsonb_build_object(key, cands[1]);
       else
         select string_agg(p.full_name || ' (' || coalesce(g.name, 'без группы') || ', ' || p.status || ', ' || coalesce(p.birth_date::text, 'дата рождения не указана') || ')', '; ') into names from players p left join groups g on g.id = p.group_id where p.club_id = club and p.full_name ~* ('(^|[\s-])(' || (rx->>(s->>0)) || ')');
-        probs := probs || format(E'\n%s: найдено %s, нужен ровно один. Кандидаты по фамилии: %s', key, coalesce(cardinality(cands), 0), coalesce(names, 'нет'));
+        probs := probs || format(E'\n%s: в группах команды найдено %s, нужен ровно один (игрок из другой группы допускается только через ov или fb). Кандидаты по фамилии: %s', key, coalesce(cardinality(cands), 0), coalesce(names, 'нет'));
       end if;
     end loop;
   end loop;

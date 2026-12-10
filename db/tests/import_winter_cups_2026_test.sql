@@ -1,7 +1,7 @@
 -- pgTAP: импорт зимних кубков 2026 (db/ops/import-winter-cups-2026.sql). Условия: docs/acceptance/import-winter-cups-2026-2026-12-10.md.
 begin;
 create extension if not exists pgtap;
-select plan(47);
+select plan(51);
 
 create function tx(n int) returns uuid language sql immutable as $$
   select ('00000000-0000-0000-0000-' || lpad(to_hex(n), 12, '0'))::uuid
@@ -78,6 +78,17 @@ update groups set name = 'U13-B' where id = tx(13);
 update players set full_name = 'Другое Имя' where id = tx(113);
 select throws_like(:'body', 'импорт остановлен, ничего не записано:%', 'О1: бомбардир не найден останавливает импорт');
 update players set full_name = 'Goltsev Lev' where id = tx(113);
+
+-- Игрок из другой возрастной группы автоматически не берётся (ревью #1042): Goltsev не в U9-A/U9-B, а в U13-B, при этом в U9-A есть его однофамилец с другим именем.
+update players set group_id = tx(13) where id = tx(113);
+select throws_like(:'body', 'импорт остановлен, ничего не записано:%', 'О1: однофамилец из U13-B не получает голы U9, импорт останавливается');
+select is((select count(*)::int from match_players), 0, 'О1: при этом ничего не записано');
+update players set group_id = tx(14) where id = tx(113);
+-- Явный список fb: Khitarishvili допускается из другой группы (в базе он в U11)
+update players set group_id = tx(13) where id = tx(109);
+select lives_ok(:'body', 'О1: Khitarishvili из другой группы допускается явным списком fb');
+select lives_ok(:'rollback', 'Р1: откат после fb выполняется');
+update players set group_id = tx(11) where id = tx(109);
 
 -- Явный пропуск бомбардира, которого нет в базе (ov = "-"): остальное пишется, его голы нет.
 update players set full_name = 'Другое Имя 2' where id = tx(108);
