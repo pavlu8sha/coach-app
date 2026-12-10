@@ -1,6 +1,9 @@
 -- ТОЛЬКО ЧТЕНИЕ. Предпросмотр записи составов зимних кубков 2026 (условия: docs/acceptance/import-winter-cups-rosters-2026-2026-12-10.md).
 -- Запускать блоки по очереди; ничего не пишет. Поле name_db уже учитывает замены из ov скрипта записи.
 
+-- 0) Клубы: нужен ровно один (как в скрипте записи); иначе сопоставление ниже ничего не найдёт и запись остановится.
+select count(*) as clubs, case when count(*) = 1 then 'ok' else 'ОШИБКА: нужен ровно один клуб' end as status from clubs;
+
 -- 1) Турниры: должны быть 4 строки (запись из import-winter-cups-2026.sql); взнос 0 (или уже 100 при повторе).
 select t.external_id, t.team, t.name, t.kind, t.status, t.fee,
        (select count(*) from tournament_fees f where f.tournament_id = t.id) as roster_now,
@@ -70,7 +73,7 @@ with src(t, n, name_in, name_db) as (values
   ('T26W-VAKHO-U13-B', 18, 'Pollack Veniamin', 'Pollack Veniamin'),
   ('T26W-VAKHO-U13-B', 19, 'Imnaishvili George', 'Imnaishvili Giorgi'))
 select s.t, s.n, s.name_in, s.name_db, count(p.id) as found, string_agg(g.name || ' / ' || p.status, '; ') as group_status
-  from src s left join players p on lower(btrim(p.full_name)) = lower(btrim(s.name_db)) left join groups g on g.id = p.group_id
+  from src s left join players p on lower(btrim(p.full_name)) = lower(btrim(s.name_db)) and p.club_id = (select c.id from clubs c where (select count(*) from clubs) = 1) left join groups g on g.id = p.group_id
  group by s.t, s.n, s.name_in, s.name_db order by s.t, s.n;
 
 -- 3) Только те, кого нужно разобрать: не нашлись или найдены неоднозначно, с похожими именами по первым четырём буквам.
@@ -137,8 +140,8 @@ with src(t, n, name_in, name_db) as (values
   ('T26W-VAKHO-U13-B', 19, 'Imnaishvili George', 'Imnaishvili Giorgi'))
 select s.t, s.name_in, count(p.id) as found,
        (select string_agg(q.full_name || ' (' || coalesce(gq.name, 'без группы') || ', ' || q.status || ')', '; ')
-          from players q left join groups gq on gq.id = q.group_id where lower(left(q.full_name, 4)) = lower(left(s.name_db, 4))) as similar
-  from src s left join players p on lower(btrim(p.full_name)) = lower(btrim(s.name_db))
+          from players q left join groups gq on gq.id = q.group_id where lower(left(q.full_name, 4)) = lower(left(s.name_db, 4)) and q.club_id = (select c.id from clubs c where (select count(*) from clubs) = 1)) as similar
+  from src s left join players p on lower(btrim(p.full_name)) = lower(btrim(s.name_db)) and p.club_id = (select c.id from clubs c where (select count(*) from clubs) = 1)
  group by s.t, s.n, s.name_in, s.name_db having count(p.id) <> 1 order by s.t, s.n;
 
 -- 4) Бомбардиры матчей этих турниров, которых нет в заявке (для информации; скрипт записи их в заявку НЕ добавляет).

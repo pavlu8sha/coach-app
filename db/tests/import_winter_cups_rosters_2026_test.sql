@@ -1,7 +1,7 @@
 -- pgTAP: составы зимних кубков 2026 (db/ops/import-winter-cups-rosters-2026.sql). Условия: docs/acceptance/import-winter-cups-rosters-2026-2026-12-10.md.
 begin;
 create extension if not exists pgtap;
-select plan(34);
+select plan(39);
 
 create function tx(n int) returns uuid language sql immutable as $$
   select ('00000000-0000-0000-0000-' || lpad(to_hex(n), 12, '0'))::uuid
@@ -92,6 +92,16 @@ select is((select count(*)::int from players), 61, 'до импорта 61 иг�
 \o
 select is((select count(*)::int from tournament_fees), 0, 'П1: предпросмотр ничего не записал');
 select is((select sum(fee)::int from tournaments), 0, 'П1: предпросмотр не менял взнос турниров');
+-- П1: поиск игроков в предпросмотре ограничен клубом (как в скрипте записи): блок 3 без проблем при одном клубе, при втором клубе с тем же именем ничего не сопоставляется
+\set pvblk `awk '/^-- 3\)/{f=1;next} /^-- 4\)/{f=0} f && !/^--/ && NF' db/ops/readonly-import-winter-cups-rosters-2026-preview.sql`
+create temp table pv3a as :pvblk
+select is((select count(*)::int from pv3a), 0, 'П1: при одном клубе в блоке 3 нет проблемных имён');
+insert into clubs (id, name) values (tx(2), 'Другой клуб');
+insert into groups (id, club_id, name) values (tx(20), tx(2), 'U10-A');
+insert into players (id, club_id, group_id, full_name, status) values (tx(905), tx(2), tx(20), 'Kotov Rodion', 'active');
+create temp table pv3b as :pvblk
+select is((select count(*)::int from pv3b), 60, 'П1: при втором клубе с тем же именем предпросмотр не сопоставляет игроков между клубами');
+delete from players where id = tx(905); delete from groups where id = tx(20); delete from clubs where id = tx(2);
 
 -- О1: игрок не найден
 update players set full_name = 'Другое Имя' where full_name = 'Kotov Rodion';
@@ -115,6 +125,11 @@ insert into tournament_fees (tournament_id, player_id, amount, paid) select t.id
 select throws_like(:'body', 'импорт составов остановлен, ничего не записано:%', 'О1: строка с другой суммой останавливает импорт');
 select is((select count(*)::int from tournament_fees), 1, 'О1: чужая строка не тронута, ничего не добавлено');
 delete from tournament_fees;
+-- О1: уже есть корректная строка 100 и оплачено: импорт останавливается, чтобы откат не удалил то, что создал не он
+insert into tournament_fees (tournament_id, player_id, amount, paid) select t.id, p.id, 100, true from tournaments t, players p where t.external_id = 'T26W-LABUCHA-U10-A' and p.full_name = 'Kotov Rodion';
+select throws_like(:'body', 'импорт составов остановлен, ничего не записано:%', 'О1: уже существующая корректная строка останавливает импорт');
+select is((select count(*)::int from tournament_fees), 1, 'О1: существующая строка не тронута, ничего не добавлено');
+delete from tournament_fees;
 
 -- Основной прогон
 select lives_ok(:'body', 'З1: запись составов выполняется');
@@ -130,8 +145,8 @@ select is((select count(*)::int from tournament_fees where player_id = tx(900)),
 select is((select count(*)::int from tournament_payments), 0, 'З2: платежей по турнирам нет');
 select is((select count(*)::int from service_payments) + (select count(*)::int from notifications) + (select count(*)::int from points_ledger) + (select count(*)::int from match_fees), 0, 'З2: нет платежей услуг, уведомлений, баллов и взносов матчей');
 select is((select count(*)::int from tournament_fees where amount > 0 and not paid), 0, 'З2: неоплаченных строк (долга в кассе) нет');
-select lives_ok(:'body', 'И1: повторный запуск проходит');
-select is((select count(*)::int from tournament_fees), 60, 'И1: повтор не дублирует');
+select throws_like(:'body', 'импорт составов остановлен, ничего не записано:%', 'И1: повторный запуск останавливается, строки уже есть');
+select is((select count(*)::int from tournament_fees), 60, 'И1: повтор ничего не добавил и не удалил');
 -- В1
 select as_user(tx(21));
 select is((select count(*)::int from my_tournaments() where name = 'Cup'), 1, 'В1: родитель игрока из заявки видит турнир');
@@ -140,15 +155,23 @@ select is((select count(*)::int from my_tournaments()), 0, 'В1: родител�
 reset role;
 -- Р1
 update tournament_fees set amount = 80 where tournament_id = (select id from tournaments where external_id = 'T26W-VAKHO-U13-B') and player_id = (select id from players where full_name = 'Dvali Daniil');
-select throws_like(:'rollback', 'откат остановлен:%', 'Р1: откат отказывает, если строку правили вручную');
+select throws_like(:'rollback', 'откат остановлен, ничего не удалено:%', 'Р1: откат отказывает, если строку правили вручную');
 update tournament_fees set amount = 100 where amount = 80;
+-- Р1: строка, добавленная руками (игрок вне списков), и другой турнир T26W-% не затрагиваются
+insert into tournament_fees (tournament_id, player_id, amount, paid) values ((select id from tournaments where external_id = 'T26W-VAKHO-U13-B'), tx(900), 100, true);
+insert into tournaments (id, club_id, team, external_id, kind, name, fee, starts_on, status) values (tx(104), tx(1), 'U9', 'T26W-DECOY', 'festival', 'Decoy', 100, '2026-01-31', 'finished');
+insert into tournament_fees (tournament_id, player_id, amount, paid) values (tx(104), tx(900), 100, true);
 select lives_ok(:'rollback', 'Р1: откат выполняется');
-select is((select count(*)::int from tournament_fees), 0, 'Р1: составов не осталось');
-select is((select count(*)::int from tournaments where fee = 0), 4, 'Р1: взнос турниров снова 0');
+select is((select count(*)::int from tournament_fees), 2, 'Р1: удалены только строки из списков, остались ручная строка и строка другого турнира');
+select is((select count(*)::int from tournaments where fee = 0 and external_id <> 'T26W-DECOY'), 3, 'Р1: взнос вернулся в 0 у трёх турниров без оставшихся строк, у четвёртого с ручной строкой остался 100');
+select is((select fee::int from tournaments where external_id = 'T26W-DECOY') + (select count(*)::int from tournament_fees where tournament_id = tx(104)), 101, 'Р1: другой турнир T26W-% не тронут (взнос 100 и его строка)');
+delete from tournament_fees where player_id = tx(900);
+delete from tournaments where id = tx(104);
+update tournaments set fee = 0 where external_id = 'T26W-VAKHO-U13-B';
 select is((select count(*)::int from players), 61, 'Р1: игроки не тронуты');
 select lives_ok(:'body', 'Р1: после отката запись составов снова проходит');
 insert into tournament_payments (tournament_id, player_id, amount, paid_on, method) select t.id, f.player_id, 10, '2026-12-10', 'cash' from tournament_fees f join tournaments t on t.id = f.tournament_id where t.external_id = 'T26W-VAKHO-U9' limit 1;
-select throws_like(:'rollback', 'откат остановлен:%', 'Р1: откат отказывает при платежах по турниру');
+select throws_like(:'rollback', 'откат остановлен, ничего не удалено:%', 'Р1: откат отказывает при платежах по турниру');
 
 select * from finish();
 rollback;

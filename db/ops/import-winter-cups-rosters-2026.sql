@@ -4,7 +4,7 @@
 -- Порядок: 1) readonly-import-winter-cups-rosters-2026-preview.sql; 2) do-блок ниже отдельным запуском (без begin/commit); 3) сверка в конце файла.
 -- Откат: rollback-import-winter-cups-rosters-2026.sql. Скрипт останавливается и ничего не пишет, если игрок не найден или найден неоднозначно
 -- (замены имён из списка Павла на написание в базе вписаны в ov, при необходимости добавьте свои), у турнира нет записи (сначала import-winter-cups-2026.sql),
--- у турнира взнос не 0 и не 100, или у игрока уже есть строка состава с другими суммой или признаком оплаты. Повторный запуск ничего не дублирует.
+-- у турнира взнос не 0 и не 100, или у игрока в этом турнире уже есть строка состава (любая). Повторный запуск поэтому останавливается и ничего не дублирует; откат удаляет только строки из этих списков.
 do $$
 declare
   club uuid; n_club int; v_fee numeric := 100;
@@ -27,8 +27,8 @@ begin
         e := jsonb_build_object('t', tid, 'p', pid);
         if plan @> jsonb_build_array(e) then probs := probs || format(E'\n %s: игрок %s указан дважды', tk, nm #>> '{}'); end if;
         plan := plan || e;
-        if exists (select 1 from tournament_fees f where f.tournament_id = tid and f.player_id = pid and (f.amount <> v_fee or not f.paid)) then
-          probs := probs || format(E'\n %s: у игрока %s уже есть строка состава с другими суммой или признаком оплаты', tk, nm #>> '{}');
+        if exists (select 1 from tournament_fees f where f.tournament_id = tid and f.player_id = pid) then
+          probs := probs || format(E'\n %s: у игрока %s уже есть строка состава; импорт не пишет поверх существующих, иначе откат удалил бы то, что создал не он', tk, nm #>> '{}');
         end if;
       else
         select string_agg(p.full_name || ' (' || coalesce(g.name, 'без группы') || ', ' || p.status || ')', '; ') into names from players p left join groups g on g.id = p.group_id
