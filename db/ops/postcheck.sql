@@ -108,6 +108,13 @@ union all
 select '0266: отложенный триггер «оформлен клубом» на заказах', true, null, null,
        (select count(*) = 1 from pg_trigger t where t.tgname = 'equipment_admin_created_notice' and not t.tgisinternal and t.tgdeferrable and t.tginitdeferred)
 union all
+select 'ACL 0268: public.eq_notify_each_order() у ' || r, true, null, null,
+       to_regprocedure('public.eq_notify_each_order()') is not null and not has_function_privilege(r, to_regprocedure('public.eq_notify_each_order()'), 'execute')
+from unnest(array['public', 'anon', 'authenticated', 'service_role']) r
+union all
+select '0268: eq_notify_each_order() собирает сообщение по детям пакета', true, null, null,
+       position('sib uuid[]' in coalesce(pg_get_functiondef(to_regprocedure('public.eq_notify_each_order()')), '')) > 0
+union all
 select '0262: parent_match_totals() — SECURITY INVOKER, STABLE, search_path; индекс match_players(player_id)', true, null, null,
        (select count(*) = 1 from pg_proc p where p.oid = to_regprocedure('public.parent_match_totals()') and not p.prosecdef and p.provolatile = 's' and p.proconfig @> array['search_path=public'] and position('my_children' in p.prosrc) > 0)
        and to_regclass('public.match_players_player_id_idx') is not null
