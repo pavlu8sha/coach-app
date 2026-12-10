@@ -104,4 +104,7 @@ union all
 select '0262: parent_match_totals() — SECURITY INVOKER, STABLE, search_path; индекс match_players(player_id)', true, null, null,
        (select count(*) = 1 from pg_proc p where p.oid = to_regprocedure('public.parent_match_totals()') and not p.prosecdef and p.provolatile = 's' and p.proconfig @> array['search_path=public'] and position('my_children' in p.prosrc) > 0)
        and to_regclass('public.match_players_player_id_idx') is not null
+union all
+select '0264 поступления: абонементы за месяц: SECURITY DEFINER, STABLE, search_path пусто; исполняет только authenticated', to_regprocedure('public.owner_income_subscriptions(date)') is not null, null, null,
+       (to_regprocedure('public.owner_income_subscriptions(date)') is not null and (select p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = to_regprocedure('public.owner_income_subscriptions(date)')) and not exists (select 1 from pg_proc p cross join unnest(array['anon', 'service_role']) r where p.oid = to_regprocedure('public.owner_income_subscriptions(date)') and has_function_privilege(r, p.oid, 'execute')) and has_function_privilege('authenticated', to_regprocedure('public.owner_income_subscriptions(date)'), 'execute') and not exists (select 1 from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where p.oid = to_regprocedure('public.owner_income_subscriptions(date)') and a.grantee = 0))
 order by ok, 1;
