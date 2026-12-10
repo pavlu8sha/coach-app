@@ -147,6 +147,46 @@ function Breakdowns({ bd, branchNote }: { bd: Breakdown; branchNote: boolean }) 
   );
 }
 
+interface SubsInfo { month: string; count: number; due_sum: number; paid_sum: number; paid_count: number; partial_count: number; unpaid_count: number; closed_count: number; other_paid_sum: number; paid_in_month_for_other_sum: number; paid_for_month_outside_sum: number }
+
+// Абонементы по месяцу абонемента (а не по дате платежа): родители платят за следующий месяц с 22 числа. Сбой блока не прячет остальной экран.
+function SubsBlock({ month }: { month: string }) {
+  const [info, setInfo] = useState<SubsInfo | null>(null);
+  const [failed, setFailed] = useState(false);
+  const token = useRef(0);
+  useEffect(() => {
+    const my = ++token.current; // ответ на прежний месяц не затирает свежий
+    setInfo(null); setFailed(false);
+    void (async () => {
+      try {
+        const r = await supabase.rpc('owner_income_subscriptions', { p_month: month });
+        if (my !== token.current) return;
+        if (r.error) setFailed(true); else setInfo(r.data as SubsInfo);
+      } catch {
+        if (my === token.current) setFailed(true);
+      }
+    })();
+  }, [month]);
+  if (failed) return <p className="ks-muted" role="note">Абонементы за месяц сейчас недоступны, остальные данные показаны.</p>;
+  if (!info) return <Loading />;
+  return (
+    <>
+      <h2 className="ks-list-head"><span>{`Абонементы за ${monthName(month).toLowerCase()}`}</span><span>{`${info.count}`}</span></h2>
+      <div className="ks-tiles">
+        <div className="ks-tile"><b>Начислено</b>{gel(Number(info.due_sum))}</div>
+        <div className="ks-tile"><b>Оплачено</b>{gel(Number(info.paid_sum))}</div>
+      </div>
+      <ListRow title="Оплачено полностью" end={<Pill tone="success">{info.paid_count}</Pill>} />
+      <ListRow title="Оплачено частично" end={<Pill tone="neutral">{info.partial_count}</Pill>} />
+      <ListRow title="Не оплачено" end={<Pill tone={info.unpaid_count > 0 ? 'danger' : 'neutral'}>{info.unpaid_count}</Pill>} />
+      {info.closed_count > 0 && <ListRow title="Закрыто вручную (скидка, списание или оплата вне приложения)" end={<Pill tone="neutral">{info.closed_count}</Pill>} />}
+      <p className="ks-muted" role="note" style={{ margin: '4px 0' }}>
+        {`Платёж считается за тот месяц, за который его внесли (родители платят за следующий месяц с 22 числа). Внесено в этом месяце за другие месяцы: ${gel(Number(info.paid_in_month_for_other_sum))}; за этот месяц внесено в другие месяцы: ${gel(Number(info.paid_for_month_outside_sum))}.${Number(info.other_paid_sum) !== 0 ? ` Игроки без абонемента этого месяца: ${gel(Number(info.other_paid_sum))}.` : ''}`}
+      </p>
+    </>
+  );
+}
+
 const isForbidden = (e: { message: string; code?: string }) => e.code === '42501' || /forbidden/i.test(e.message);
 
 export default function OwnerIncome() {
@@ -250,6 +290,8 @@ export default function OwnerIncome() {
       {denied && <p role="alert" className="ks-muted">Нет доступа к этому разделу.</p>}
       {err && <p role="alert" className="ks-muted">{err}</p>}
       {periodOk && !denied && !err && !summary && <Loading />}
+
+      {preset === 'month' && !denied && <SubsBlock month={from.slice(0, 8) + '01'} />}
 
       {summary && page && !denied && (
         <>

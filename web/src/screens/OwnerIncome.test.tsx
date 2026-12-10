@@ -245,7 +245,7 @@ describe('Экран «Поступления» владельца', () => {
     open();
     await screen.findByText('По источникам');
     const names = new Set(fake.calls.map(c => `${c.kind}:${c.name}`));
-    expect([...names].sort()).toEqual(['rpc:owner_income_breakdown', 'rpc:owner_income_list', 'rpc:owner_income_summary']);
+    expect([...names].sort()).toEqual(['rpc:owner_income_breakdown', 'rpc:owner_income_list', 'rpc:owner_income_subscriptions', 'rpc:owner_income_summary']);
     const src = readFileSync('src/screens/OwnerIncome.tsx', 'utf8');
     expect(src).not.toMatch(/\.(insert|update|delete|upsert)\(|\.from\(/);
   });
@@ -427,5 +427,25 @@ describe('Экран «Поступления»: разрезы (PR-D)', () => {
     expect(r('visit')).toBe('Доп. посещение');
     expect(r('own_visit')).toBe('Оплата за визит');
     expect(r('event')).toBe('Мероприятие');
+  });
+  it('А6: блок «Абонементы за месяц»: плитки, статусы, пояснение; запрос за выбранный месяц без клуба', async () => {
+    setup();
+    fake.rpc.owner_income_subscriptions = () => ({ month: today().slice(0, 8) + '01', count: 3, due_sum: 450, paid_sum: 230, paid_count: 1, partial_count: 1, unpaid_count: 1, closed_count: 1, other_paid_sum: 40, paid_in_month_for_other_sum: 150, paid_for_month_outside_sum: 150 });
+    render(<NavProvider initial="x"><NavRoot root="x"><OwnerIncome /></NavRoot></NavProvider>);
+    await screen.findByText(/^Абонементы за /);
+    expect(fake.rpcCalls('owner_income_subscriptions')[0]).toEqual({ p_month: today().slice(0, 8) + '01' });
+    expect(screen.getByText('Оплачено полностью')).toBeTruthy();
+    expect(screen.getByText('Не оплачено')).toBeTruthy();
+    expect(screen.getByText('Закрыто вручную (скидка, списание или оплата вне приложения)')).toBeTruthy();
+    expect(screen.queryByText(/без оплаты/)).toBeNull(); // paid_elsewhere не выдаётся за «без оплаты»
+    expect(screen.getByText(/Внесено в этом месяце за другие месяцы: 150 ₾; за этот месяц внесено в другие месяцы: 150 ₾/)).toBeTruthy();
+  });
+
+  it('А6: сбой блока абонементов не прячет остальной экран', async () => {
+    setup();
+    fake.rpc.owner_income_subscriptions = () => ({ data: null, error: { message: 'boom' } });
+    render(<NavProvider initial="x"><NavRoot root="x"><OwnerIncome /></NavRoot></NavProvider>);
+    await screen.findByText(/Абонементы за месяц сейчас недоступны/);
+    expect(screen.getByText('Поступления', { selector: 'h1' })).toBeTruthy();
   });
 });

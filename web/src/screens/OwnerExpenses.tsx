@@ -223,10 +223,17 @@ export default function OwnerExpenses() {
                       </label>
                       <label className="field">Категория шаблона
                         <select value={tplForm.category} onChange={e => setTplForm({ ...tplForm, category: e.target.value })}>
+                          {!tplForm.category && <option value="">Выберите категорию</option>}
                           {active.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                           {tplForm.category && !active.some(c => c.id === tplForm.category) && <option value={tplForm.category}>{(cats ?? []).find(c => c.id === tplForm.category)?.name ?? 'Категория'}</option>}
                         </select>
                       </label>
+                      {active.length === 0 && (
+                        <>
+                          <p className="ks-muted" role="note">Категорий пока нет. Сначала добавьте категорию (например, «Аренда»): без неё шаблон не сохранить.</p>
+                          <button type="button" className="ks-btn secondary sm" onClick={() => setCatPanel(true)}>Добавить категорию</button>
+                        </>
+                      )}
                       <label className="field">Сумма шаблона, ₾
                         <input inputMode="decimal" value={tplForm.amount} onChange={e => setTplForm({ ...tplForm, amount: e.target.value })} />
                       </label>
