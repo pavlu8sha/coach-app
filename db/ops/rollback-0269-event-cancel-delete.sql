@@ -1,4 +1,4 @@
--- Откат 0267: убирает функции отмены/удаления и триггеры; возвращает статус к active/finished и прежние event_set_status и my_tournaments.
+-- Откат 0269: убирает функции отмены/удаления и триггеры; возвращает статус к active/finished и прежние event_set_status и my_tournaments.
 -- Выполнять только если нет отменённых событий (иначе сначала event_restore или ручное решение): проверка ниже остановит откат.
 do $$ begin
   if exists (select 1 from public.tournaments where status = 'cancelled') then raise exception 'есть отменённые события: сначала верните их (event_restore)'; end if;

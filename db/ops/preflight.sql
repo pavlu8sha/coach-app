@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0267 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0269 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -327,7 +327,16 @@ with m(migration, applied) as (values
     and not has_table_privilege('authenticated', to_regclass('owner_private.salary_period_closes'), 'select')
   ), false)),
   ('0266_eq_admin_created_notice', coalesce(to_regprocedure('public.eq_notify_parent_created()') is not null and exists (select 1 from pg_trigger t where t.tgname = 'equipment_admin_created_notice' and not t.tgisinternal and t.tgrelid = to_regclass('public.equipment_orders') and t.tgdeferrable and t.tginitdeferred) and not has_function_privilege('authenticated', to_regprocedure('public.eq_notify_parent_created()'), 'execute') and not has_function_privilege('anon', to_regprocedure('public.eq_notify_parent_created()'), 'execute') and not has_function_privilege('service_role', to_regprocedure('public.eq_notify_parent_created()'), 'execute'), false)),
-  ('0267_event_cancel_delete', coalesce(to_regprocedure('public.event_cancel(uuid,text)') is not null and to_regprocedure('public.event_restore(uuid)') is not null and to_regprocedure('public.event_delete(uuid)') is not null and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'tournaments' and column_name = 'cancel_reason') and exists (select 1 from pg_trigger t where t.tgname = 'tournament_payments_cancelled_guard' and not t.tgisinternal) and not has_function_privilege('anon', to_regprocedure('public.event_cancel(uuid,text)'), 'execute') and has_function_privilege('authenticated', to_regprocedure('public.event_delete(uuid)'), 'execute'), false))
+  ('0267_owner_report', coalesce((
+    to_regclass('owner_private.report_sources') is not null
+    and (select count(*) = 2 from pg_proc p where p.oid in (to_regprocedure('public.owner_report_summary(date,date)'), to_regprocedure('public.owner_report_set_complete(boolean)')) and p.prosecdef and p.proconfig = array['search_path=""'])
+    and has_function_privilege('authenticated', to_regprocedure('public.owner_report_summary(date,date)'), 'execute')
+    and has_function_privilege('authenticated', to_regprocedure('public.owner_report_set_complete(boolean)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.owner_report_summary(date,date)'), 'execute')
+    and not has_function_privilege('public', to_regprocedure('public.owner_report_summary(date,date)'), 'execute')
+    and not has_table_privilege('authenticated', to_regclass('owner_private.report_sources'), 'select')
+  ), false)),
+  ('0269_event_cancel_delete', coalesce(to_regprocedure('public.event_cancel(uuid,text)') is not null and to_regprocedure('public.event_restore(uuid)') is not null and to_regprocedure('public.event_delete(uuid)') is not null and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'tournaments' and column_name = 'cancel_reason') and exists (select 1 from pg_trigger t where t.tgname = 'tournament_payments_cancelled_guard' and not t.tgisinternal) and not has_function_privilege('anon', to_regprocedure('public.event_cancel(uuid,text)'), 'execute') and has_function_privilege('authenticated', to_regprocedure('public.event_delete(uuid)'), 'execute'), false))
 ),
 overrides(migration, status) as (
   select '0047_ind_no_autobook', case

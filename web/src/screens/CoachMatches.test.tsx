@@ -672,7 +672,7 @@ describe('«Новое событие»', () => {
     expect(screen.queryByRole('button', { name: /Завершить соревнование|Вернуть в работу/ })).not.toBeInTheDocument();
   });
 
-  it('0267: администратор отменяет турнир с причиной, затем возвращает; отменённый не предлагается в «Добавить матч»', async () => {
+  it('0269: администратор отменяет турнир с причиной, затем возвращает; отменённый не предлагается в «Добавить матч»', async () => {
     fake.db.matches = [];
     fake.rpc.event_list = () => [{ id: 'e1', team: 'U9', kind: 'cup', name: 'Кубок', starts_on: '2026-12-23', players: 3, games: 0, status: 'active' }];
     fake.rpc.event_roster = () => [];
@@ -696,7 +696,7 @@ describe('«Новое событие»', () => {
     expect(await screen.findByRole('button', { name: 'Завершить соревнование' })).toBeInTheDocument();
   });
 
-  it('0267: администратор удаляет пустое событие после подтверждения; ошибка «не пустое» показывается понятно; у события с играми кнопки нет', async () => {
+  it('0269: администратор удаляет пустое событие после подтверждения; ошибка «не пустое» показывается понятно; у события с играми кнопки нет', async () => {
     fake.db.matches = [];
     fake.rpc.event_list = () => [{ id: 'e1', team: 'U9', kind: 'cup', name: 'Кубок', starts_on: '2026-12-23', players: 0, games: 0, status: 'active' }];
     fake.rpc.event_roster = () => [];
@@ -711,7 +711,7 @@ describe('«Новое событие»', () => {
     fail = false;
   });
 
-  it('0267: события с играми не удалить из экрана, а тренеру отмена и удаление не показываются', async () => {
+  it('0269: события с играми не удалить из экрана, а тренеру отмена и удаление не показываются', async () => {
     fake.db.matches = [];
     fake.rpc.event_list = () => [{ id: 'e1', team: 'U9', kind: 'cup', name: 'Кубок', starts_on: '2026-12-23', players: 2, games: 2, status: 'active' }];
     fake.rpc.event_roster = () => [];
@@ -727,7 +727,7 @@ describe('«Новое событие»', () => {
     expect(screen.queryByRole('button', { name: /Отменить турнир|Удалить событие|Вернуть турнир/ })).not.toBeInTheDocument();
   });
 
-  it('0267: отменённое событие не предлагается в «Добавить матч» и помечено «отменён»', async () => {
+  it('0269: отменённое событие не предлагается в «Добавить матч» и помечено «отменён»', async () => {
     fake.db.matches = [];
     fake.rpc.event_list = () => [
       { id: 'e1', team: 'U9', kind: 'championship', name: 'Championship 2', starts_on: '2026-10-20', players: 0, games: 0, status: 'active' },
