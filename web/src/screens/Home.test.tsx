@@ -48,11 +48,11 @@ describe('главная родителя', () => {
     expect(screen.queryByLabelText(/балл/)).toBeNull();
   });
 
-  it('на главной родителя строки «Сборы» нет: единый вход через «О клубе» → Winter Camp', async () => {
+  it('на главной родителя есть строка «Сборы» (решение владельца 05.12, #652 этап 9; заменяет решение 11.11): вход в сборы не только из «О клубе»', async () => {
     fake.db.player_guardians = [{ ...kid('p1', 'Алексей Петров', 'U10-A'), players: { id: 'p1', full_name: 'Алексей Петров', club_id: 'club1', status: 'active', groups: { name: 'U10-A' } } }];
     render(<Home />);
     expect(await screen.findByRole('heading', { name: 'Мой ребёнок' })).toBeInTheDocument();
-    expect(screen.queryByText('Сборы')).toBeNull();
+    expect(screen.getByRole('button', { name: /^Сборы/ })).toBeInTheDocument();
   });
 
   it('«Добавить ещё ребёнка»: политика открывается без списка детей над ней', async () => {
