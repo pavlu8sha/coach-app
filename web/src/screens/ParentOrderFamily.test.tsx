@@ -106,10 +106,15 @@ describe('Э4–Э5. Проверка и ошибки', () => {
     expect(submit).not.toBeDisabled();
     addKid();
     expect(submit).toBeDisabled(); // у Бори пустая позиция
+    expect(screen.getByRole('status')).toHaveTextContent('Заполните вещи и размеры: Боря.'); // подсказка называет ребёнка
     pick('Боря: Позиция 1', 'Дождевик');
     expect(submit).toBeDisabled(); // размер не выбран
+    expect(screen.getByRole('status')).toHaveTextContent('Боря');
     pick('Боря: Размер 1', 'L');
     expect(submit).not.toBeDisabled();
+    expect(screen.queryByRole('status')).toBeNull();
+    pick('Позиция 1', '');
+    expect(screen.getByRole('status')).toHaveTextContent('Заполните вещи и размеры: Аня.'); // первый ребёнок тоже называется
   });
 
   it('too many children и duplicate player: понятный текст без сырой ошибки', async () => {

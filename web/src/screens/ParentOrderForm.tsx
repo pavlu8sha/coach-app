@@ -194,6 +194,7 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
       })}
       {canAddKid && <button type="button" className="ks-btn secondary" onClick={addKid}>Добавить ещё ребёнка</button>}
       <div>По каталогу: <b>{money(total)}</b><div className="ks-muted">Скидку за комплект посчитает клуб.</div></div>
+      {extra.length > 0 && !complete && <div role="status" className="ks-muted">Заполните вещи и размеры: {[{ id: player, ls: lines }, ...extra.map(x => ({ id: x.player, ls: x.lines }))].filter(k => !doneLines(k.ls)).map(k => nameOf(k.id)).join(', ')}.</div>}
       {err && <div role="alert">{err}</div>}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button type="submit" className="ks-btn" disabled={busy || !complete}>{order ? 'Сохранить' : 'Оформить заказ'}</button>
