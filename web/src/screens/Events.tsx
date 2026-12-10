@@ -9,8 +9,11 @@ import EventFees from './EventFees';
 import { Failure, Loading } from './Message';
 
 // status появился в миграции 0103; без неё поле не приходит, и событие считается идущим
-export interface EventRow { id: string; team: string; kind: string; name: string | null; starts_on: string | null; players: number; games: number; status?: 'active' | 'finished' }
+export interface EventRow { id: string; team: string; kind: string; name: string | null; starts_on: string | null; players: number; games: number; status?: 'active' | 'finished' | 'cancelled'; cancel_reason?: string | null }
 export const isFinished = (e: Pick<EventRow, 'status'>) => e.status === 'finished';
+export const isCancelled = (e: Pick<EventRow, 'status'>) => e.status === 'cancelled';
+// закрытое событие (завершено или отменено) не предлагается в «Добавить матч» и RSVP
+export const isClosed = (e: Pick<EventRow, 'status'>) => isFinished(e) || isCancelled(e);
 interface RosterRow { player_id: string; full_name: string; group_name: string | null }
 interface Player { id: string; full_name: string }
 
@@ -90,6 +93,8 @@ export function EventScreen({ event, groups, admin = false, onBack }: { event: E
   const [opp, setOpp] = useState('');
   const [busy, setBusy] = useState(false);
   const [finished, setFinished] = useState(isFinished(event));
+  const [cancelledEv, setCancelledEv] = useState(isCancelled(event));
+  const [reason, setReason] = useState('');
   const [statusErr, setStatusErr] = useState<string | null>(null);
   // команда «U10» объединяет группы U10-A и U10-B
   const teamGroups = groups.filter(g => g.name === event.team || matchTeam(g.name) === event.team);
@@ -154,22 +159,61 @@ export function EventScreen({ event, groups, admin = false, onBack }: { event: E
     setFinished(!finished);
   };
 
+  // отмена, возврат и удаление события (миграция 0267): только администратор; отмена и удаление через окно подтверждения
+  const cancelEvent = async () => {
+    const r0 = reason.trim();
+    if (!r0) return;
+    if (!(await ask({ title: 'Отменить турнир?', lines: [['Турнир', eventTitle(event)], ['Команда', event.team], ['Причина', r0]], note: 'В отменённый турнир нельзя добавлять игроков и игры и принимать платежи. Состав и принятые платежи сохранятся; вернуть деньги нужно отдельно.', confirmLabel: 'Отменить турнир', danger: true }))) return;
+    setBusy(true);
+    setStatusErr(null);
+    const r = await supabase.rpc('event_cancel', { t: event.id, reason: r0 });
+    setBusy(false);
+    if (r.error) return setStatusErr(coachError(r.error.message));
+    setCancelledEv(true);
+  };
+  const restoreEvent = async () => {
+    setBusy(true);
+    setStatusErr(null);
+    const r = await supabase.rpc('event_restore', { t: event.id });
+    setBusy(false);
+    if (r.error) return setStatusErr(coachError(r.error.message));
+    setCancelledEv(false);
+    setFinished(false);
+  };
+  const deleteEvent = async () => {
+    if (!(await ask({ title: 'Удалить событие?', lines: [['Событие', eventTitle(event)], ['Команда', event.team], ['В составе', String(roster?.length ?? event.players)]], note: 'Событие и его неоплаченный состав будут удалены безвозвратно. Если есть игры или платежи, удаление не выполнится: используйте «Отменить турнир».', confirmLabel: 'Удалить событие', danger: true }))) return;
+    setBusy(true);
+    setStatusErr(null);
+    const r = await supabase.rpc('event_delete', { t: event.id });
+    setBusy(false);
+    if (r.error) return setStatusErr(coachError(r.error.message));
+    onBack();
+  };
+
   if (error) return <Failure title="Не удалось загрузить состав" text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={<BackNav onBack={onBack} managed />} />;
   if (!roster) return <Loading />;
   return (
     <main className="page">
       <BackNav onBack={onBack} managed />
       <h1>{eventTitle(event)}</h1>
-      <p className="muted">{KIND_TITLE[event.kind]} · {event.team}{event.starts_on ? ` · ${fmtDate(event.starts_on)}` : ''} · {finished ? 'завершено' : 'идёт'}</p>
-      {admin && (
+      <p className="muted">{KIND_TITLE[event.kind]} · {event.team}{event.starts_on ? ` · ${fmtDate(event.starts_on)}` : ''} · {cancelledEv ? 'отменён' : finished ? 'завершено' : 'идёт'}</p>
+      {cancelledEv && <p className="ks-card note" role="status">Турнир отменён{event.cancel_reason ? `: ${event.cancel_reason}` : ''}. Состав, игры и платежи не меняются.</p>}
+      {admin && !cancelledEv && (
+        <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void toggleStatus()}>{finished ? 'Вернуть в работу' : 'Завершить соревнование'}</button>
+      )}
+      {admin && cancelledEv && <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void restoreEvent()}>Вернуть турнир</button>}
+      {admin && !cancelledEv && (
         <>
-          <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void toggleStatus()}>{finished ? 'Вернуть в работу' : 'Завершить соревнование'}</button>
-          {statusErr && <p className="error">{statusErr}</p>}
+          <label className="ks-label" htmlFor="e-cancel-reason">Причина отмены турнира</label>
+          <input id="e-cancel-reason" className="ks-input" value={reason} onChange={e => setReason(e.target.value)} maxLength={200} placeholder="Например, не набрали команды" />
+          <button type="button" className="ks-btn secondary" disabled={busy || !reason.trim()} onClick={() => void cancelEvent()}>Отменить турнир</button>
         </>
       )}
+      {admin && event.games === 0 && <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void deleteEvent()}>Удалить событие</button>}
+      {statusErr && <p className="error">{statusErr}</p>}
       <h2 className="ks-sub">Состав на чемпионат: {roster.length}</h2>
       <p className="muted" style={{ fontSize: 13, marginBottom: 8 }}>Эти игроки автоматически попадают во все матчи события. Внутри матча отмечается, кто играл; гостя, которого нет в списке, добавляют в конкретный матч.</p>
-      {teamGroups.length > 0 && <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void addGroup()}>Добавить всю команду {event.team}</button>}
+      {teamGroups.length > 0 && !cancelledEv && <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void addGroup()}>Добавить всю команду {event.team}</button>}
       {roster.length === 0 ? (
         <EmptyState icon="users" title="В составе пока никого" text="Добавьте игроков группы или найдите игрока по имени." />
       ) : (
@@ -178,18 +222,22 @@ export function EventScreen({ event, groups, admin = false, onBack }: { event: E
             end={<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} aria-label={`Убрать: ${p.full_name}`} disabled={busy} onClick={() => void run(supabase.rpc('event_roster_remove', { t: event.id, pid: p.player_id }))}>Убрать</button>} />
         ))
       )}
+      {!cancelledEv && <>
       <h2 className="ks-sub">Добавить игрока</h2>
       <input className="ks-input" value={q} onChange={e => setQ(e.target.value)} placeholder="Фамилия или имя (от 2 букв)" aria-label="Найти игрока" list="ks-found-names" autoComplete="off" {...searchFocusProps} /><NameDatalist id="ks-found-names" names={found.map(f => f.full_name)} />
       {found.filter(f => !roster.some(r => r.player_id === f.id)).map(f => (
         <ListRow key={f.id} avatar={f.full_name} title={f.full_name} end={<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} disabled={busy} onClick={() => { setQ(''); setFound([]); void add([f.id]); }}>Добавить</button>} />
       ))}
+      </>}
       {admin && <EventFees eventId={event.id} reloadKey={reload} onChanged={() => setReload(n => n + 1)} />}
+      {!cancelledEv && <>
       <h2 className="ks-sub">Добавить игру</h2>
       <label className="ks-label" htmlFor="g-date">Дата</label>
       <input id="g-date" className="ks-input" type="date" value={gameDate} onChange={e => setGameDate(e.target.value)} />
       <label className="ks-label" htmlFor="g-opp">Соперник</label>
       <input id="g-opp" className="ks-input" value={opp} onChange={e => setOpp(e.target.value)} placeholder="Название команды" maxLength={80} />
       <button type="button" className="ks-btn" disabled={busy || !gameDate} onClick={() => void addGame()}>Добавить игру</button>
+      </>}
       {msg && <p className="error">{msg}</p>}
       {confirmDialog}
     </main>

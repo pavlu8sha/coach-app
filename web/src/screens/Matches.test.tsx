@@ -21,6 +21,21 @@ function seed() {
 }
 
 describe('«Матчи» родителя: итоги и турнир', () => {
+  it('0267: отменённый турнир ребёнка показан с меткой «Отменён» и не считается предстоящим', async () => {
+    seed();
+    fake.rpc.my_tournaments = () => [
+      { id: 't1', team: 'U9', kind: 'cup', name: 'Кубок отмена', starts_on: '2999-12-23', games: 0, status: 'cancelled' },
+      { id: 't2', team: 'U9', kind: 'cup', name: 'Кубок идёт', starts_on: '2999-12-24', games: 0, status: 'active' },
+    ];
+    render(<Matches />);
+    expect(await screen.findByText('Кубок отмена')).toBeInTheDocument();
+    expect(screen.getByText('Отменён')).toBeInTheDocument();
+    expect(screen.getByText('Турнир отменён')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Предстоящие' }));
+    await waitFor(() => expect(screen.queryByText('Кубок отмена')).not.toBeInTheDocument());
+    expect(screen.getByText('Кубок идёт')).toBeInTheDocument();
+  });
+
   it('показывает командные итоги без личных голов других детей', async () => {
     seed();
     render(<Matches />);

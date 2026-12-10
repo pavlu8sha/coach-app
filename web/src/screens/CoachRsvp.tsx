@@ -7,7 +7,7 @@ import { PlayerSearch } from '../ui/PlayerSearch';
 import { useNav } from '../nav';
 import { BackNav } from '../ui/nav';
 import { useConfirm } from '../ui/ConfirmSheet';
-import { eventTitle, isFinished, type EventRow } from './Events';
+import { eventTitle, isClosed, type EventRow } from './Events';
 import { Failure, Loading } from './Message';
 
 export interface RsvpMatch { id: string; team: string; opponent: string | null; starts_at: string | null; lifecycle_status: Lifecycle; kind: string | null; venue: string | null; address: string | null; notes: string | null; tournament_id: string | null }
@@ -89,7 +89,7 @@ export function RsvpCreate({ groups, all, onBack, onCreated }: { groups: CoachGr
   }, []);
   // события, куда можно добавить игру, те же, что в «Добавить матч»: идущие, своих команд тренера (у администратора и тренера всех команд любые);
   // команда события может быть и «U9», и «U9-B», поэтому сверяем и с названием группы, и с командой без буквы
-  const tours = events.filter(e => !isFinished(e) && (all || groups.some(g => g.name === e.team || matchTeam(g.name) === e.team)));
+  const tours = events.filter(e => !isClosed(e) && (all || groups.some(g => g.name === e.team || matchTeam(g.name) === e.team)));
   const tourEvent = kind === 'game' ? events.find(e => e.id === tour) : undefined;
   const feeShown = feeAllowed(kind, tourEvent?.kind);
   const matchTeamName = tourEvent ? tourEvent.team : team; // игра события получает команду события, как в event_add_game
