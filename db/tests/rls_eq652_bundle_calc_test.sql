@@ -399,8 +399,10 @@ select is((select trim_scale(manual_adjustment) from equipment_orders where id =
 
 -- Бэкфилл: повторное применение заполняет manual_adjustment у несогласованных заказов (в том числе отменённых)
 select set_config('eq.op', 'backfill', true);
+set constraints equipment_admin_created_notice immediate; set constraints equipment_admin_created_notice deferred;
 alter table equipment_orders disable trigger equipment_orders_guard;
 update equipment_orders set manual_adjustment = 0 where id in (u(142), u(112));
+set constraints equipment_admin_created_notice immediate; set constraints equipment_admin_created_notice deferred;
 alter table equipment_orders enable trigger equipment_orders_guard;
 select set_config('eq.op', '', true);
 select isnt(inv4(), 0, 'бэкфилл: заказы рассогласованы до повторного применения');

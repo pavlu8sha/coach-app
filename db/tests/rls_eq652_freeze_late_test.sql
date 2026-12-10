@@ -100,12 +100,16 @@ insert into equipment_legacy_bundles (id, player_id, kind, reason) values ('0000
 alter table equipment_legacy_bundles enable trigger equipment_legacy_bundles_guard;
 -- Заказ, замороженный той же записью, но не из ожидаемого набора: остановка
 select mk(u(41), pu(4), '2026-10-02', false, 0, '[{"kit":"Игровая форма","price":150}]');
+set constraints equipment_admin_created_notice immediate; set constraints equipment_admin_created_notice deferred;
 alter table equipment_orders disable trigger user;
 update equipment_orders set legacy_bundle_id = lb(u(12)) where id = u(41);
+set constraints equipment_admin_created_notice immediate; set constraints equipment_admin_created_notice deferred;
 alter table equipment_orders enable trigger user;
 select throws_ok(:'rollback', '55000', null, 'Л10: в записи комплекта лишний замороженный заказ: откат останавливается');
+set constraints equipment_admin_created_notice immediate; set constraints equipment_admin_created_notice deferred;
 alter table equipment_orders disable trigger user;
 update equipment_orders set legacy_bundle_id = null where id = u(41);
+set constraints equipment_admin_created_notice immediate; set constraints equipment_admin_created_notice deferred;
 alter table equipment_orders enable trigger user;
 -- Л12: запись того же ребёнка, с тем же маркером, kind confirmed, автор не задан, но другого происхождения (другой идентификатор); заказы на неё не ссылаются
 alter table equipment_legacy_bundles disable trigger equipment_legacy_bundles_guard;
