@@ -33,15 +33,15 @@ begin
       if ov ? key then
         select array_agg(p.id) into cands from players p where p.club_id = club and p.full_name = ov->>key;
       else
-        select array_agg(p.id) into cands from players p join groups g on g.id = p.group_id where p.club_id = club and g.name = m->>'team' and p.full_name ~* ('(^|\s)(' || (rx->>(s->>0)) || ')');
+        select array_agg(p.id) into cands from players p join groups g on g.id = p.group_id where p.club_id = club and g.name = m->>'team' and p.full_name ~* ('(^|[\s-])(' || (rx->>(s->>0)) || ')');
         if cands is null then
-          select array_agg(p.id) into cands from players p where p.club_id = club and p.full_name ~* ('(^|\s)(' || (rx->>(s->>0)) || ')');
+          select array_agg(p.id) into cands from players p where p.club_id = club and p.full_name ~* ('(^|[\s-])(' || (rx->>(s->>0)) || ')');
         end if;
       end if;
       if cardinality(cands) = 1 then
         res := res || jsonb_build_object(key, cands[1]);
       else
-        select string_agg(p.full_name || ' (' || coalesce(g.name, 'без группы') || ', ' || p.status || ', ' || coalesce(p.birth_date::text, 'дата рождения не указана') || ')', '; ') into names from players p left join groups g on g.id = p.group_id where p.club_id = club and p.full_name ~* ('(^|\s)(' || (rx->>(s->>0)) || ')');
+        select string_agg(p.full_name || ' (' || coalesce(g.name, 'без группы') || ', ' || p.status || ', ' || coalesce(p.birth_date::text, 'дата рождения не указана') || ')', '; ') into names from players p left join groups g on g.id = p.group_id where p.club_id = club and p.full_name ~* ('(^|[\s-])(' || (rx->>(s->>0)) || ')');
         probs := probs || format(E'\n%s: найдено %s, нужен ровно один. Кандидаты по фамилии: %s', key, coalesce(cardinality(cands), 0), coalesce(names, 'нет'));
       end if;
     end loop;

@@ -16,7 +16,7 @@ with sc(team, surname, rx, n_matches, goals) as (values
 select sc.team, sc.surname, sc.n_matches as matches_in_list, sc.goals,
        p.full_name, g.name as player_group, p.status, p.birth_date, (g.name = sc.team) as in_team_group,
        count(*) over (partition by sc.team, sc.surname) as candidates
-  from sc left join players p on p.full_name ~* ('(^|\s)(' || sc.rx || ')') left join groups g on g.id = p.group_id
+  from sc left join players p on p.full_name ~* ('(^|[\s-])(' || sc.rx || ')') left join groups g on g.id = p.group_id
  order by sc.team, sc.surname, in_team_group desc nulls last, p.full_name;
 
 -- 3) Матчи, которые уже есть в базе на те же команды и даты (ожидается 0 строк).

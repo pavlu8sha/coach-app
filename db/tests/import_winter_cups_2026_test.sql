@@ -25,7 +25,7 @@ insert into players (id, club_id, group_id, full_name, status, birth_date) value
   (tx(105), tx(1), tx(14), 'Sechko Danil', 'active', '2017-06-01'),
   (tx(106), tx(1), tx(11), 'Kotov Alex', 'active', '2016-01-01'),
   (tx(107), tx(1), tx(11), 'Matusevich Nikita', 'active', '2016-02-01'),
-  (tx(108), tx(1), tx(11), 'Parfenov Artem', 'active', '2016-03-01'),
+  (tx(108), tx(1), tx(11), 'Broytman-Parfenov Mika', 'active', '2016-03-01'),
   (tx(109), tx(1), tx(11), 'Khitarishvili Giorgi', 'active', '2016-04-01'),
   (tx(110), tx(1), tx(11), 'Zaporozhets Roman', 'active', '2016-05-01'),
   (tx(111), tx(1), tx(11), 'Dialameh Karim', 'active', '2016-06-01'),
@@ -85,7 +85,7 @@ select throws_like(:'body', 'импорт остановлен, ничего н�
 select lives_ok(replace(:'body', 'ov jsonb := ''{}''::jsonb', 'ov jsonb := ''{"U10-A|Parfenov": "-"}''::jsonb'), 'О1: ov "-" пропускает отсутствующего бомбардира');
 select is((select count(*)::int from match_players mp join matches m on m.id = mp.match_id where m.external_id like 'T26W-%'), 18, 'О1: при пропуске записано 18 строк составов');
 select lives_ok(:'rollback', 'Р1: откат после пропуска выполняется');
-update players set full_name = 'Parfenov Artem' where id = tx(108);
+update players set full_name = 'Broytman-Parfenov Mika' where id = tx(108);
 
 -- Основной прогон.
 select lives_ok(:'body', 'З1: импорт выполняется');
