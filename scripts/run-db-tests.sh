@@ -216,6 +216,23 @@ $PSQL -q -d "$rb52" -c "comment on function public.eq_sewing_summary() is 'equip
 $PSQL -q -d postgres -c "drop database if exists $rb52"
 # 0263 («К пошиву»: список sent): на базе без неё строка 0263 даёт NOT_APPLIED и preflight не падает.
 preflight_partial "без 0263" '0263_eq_sewing_sent' 0263_eq_sewing_sent
+# 0265 (сообщение «оформлен клубом»): на базе без неё строка 0265 даёт NOT_APPLIED и preflight не падает.
+preflight_partial "без 0265" '0265_eq_admin_created_notice' 0265_eq_admin_created_notice
+# Откат 0265: убирает триггер и функцию; повторное применение проходит.
+echo "== rollback 0265 (db/ops/rollback-0265-eq-admin-created-notice.sql)"
+rb65="${DB}_rb65"
+$PSQL -q -d postgres -c "drop database if exists $rb65" -c "create database $rb65"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb65" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rb65" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0265: миграция $f не применилась"; fail=1; }; done
+st65() { $PSQL -q -At -d "$rb65" -f db/ops/preflight.sql | awk -F'|' '$1 == "0265_eq_admin_created_notice" {print $3}'; }
+if [ "$(st65)" = "APPLIED" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb65" -f db/ops/rollback-0265-eq-admin-created-notice.sql >/dev/null 2>&1 \
+   && [ "$(st65)" = "NOT_APPLIED" ] \
+   && [ "$($PSQL -q -At -d "$rb65" -c "select to_regprocedure('public.eq_notify_parent_created()') is null and not exists (select 1 from pg_trigger where tgname = 'equipment_admin_created_notice')")" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb65" -f db/migrations/0265_eq_admin_created_notice.sql >/dev/null 2>&1 \
+   && [ "$(st65)" = "APPLIED" ]; then
+  echo "ok - rollback 0265 убрал триггер и функцию, повторное применение проходит, preflight 0265 APPLIED/NOT_APPLIED"
+else echo "not ok - rollback 0265 не отработал"; fail=1; fi
 # Откат 0263: тело eq_sewing_summary из 0252 (без sent, с учётом выдачи); повторное применение проходит.
 echo "== rollback 0263 (db/ops/rollback-0263-eq-sewing-sent.sql)"
 rb63="${DB}_rb63"
