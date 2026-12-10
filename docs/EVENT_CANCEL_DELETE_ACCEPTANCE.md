@@ -1,4 +1,4 @@
-# Отмена и удаление турнира (миграция 0269)
+# Отмена и удаление турнира (миграция 0270)
 
 Условия приёмки. Тесты пишутся от них: `db/tests/rls_event_cancel_delete_test.sql`, `web/src/screens/Events.test.tsx` (отмена и удаление), `web/src/screens/Matches*.test.tsx` (метка «Отменён» у родителя).
 

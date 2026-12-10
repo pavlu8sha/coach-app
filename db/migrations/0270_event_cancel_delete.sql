@@ -1,8 +1,8 @@
--- 0269: отмена и удаление события (чемпионат, фестиваль, кубок). Условия приёмки: docs/EVENT_CANCEL_DELETE_ACCEPTANCE.md.
+-- 0270: отмена и удаление события (чемпионат, фестиваль, кубок). Условия приёмки: docs/EVENT_CANCEL_DELETE_ACCEPTANCE.md.
 -- Статус cancelled (причина и время), event_cancel / event_restore / event_delete только для администратора.
 -- На отменённом событии нельзя добавлять состав, игры и принимать платежи (триггеры, чтобы не пересоздавать тела event_pay, event_roster_add, event_add_game).
 -- event_set_status: тело из 0103 + запрет менять отменённое событие. my_tournaments: тело из 0173 + статус (последние определения найдены grep -lEi "function +(public\.)?имя *\(").
--- Откат: db/ops/rollback-0269-event-cancel-delete.sql.
+-- Откат: db/ops/rollback-0270-event-cancel-delete.sql.
 
 alter table public.tournaments drop constraint if exists tournaments_status_check;
 alter table public.tournaments add constraint tournaments_status_check check (status in ('active', 'finished', 'cancelled'));

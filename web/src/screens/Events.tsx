@@ -159,7 +159,7 @@ export function EventScreen({ event, groups, admin = false, onBack }: { event: E
     setFinished(!finished);
   };
 
-  // отмена, возврат и удаление события (миграция 0269): только администратор; отмена и удаление через окно подтверждения
+  // отмена, возврат и удаление события (миграция 0270): только администратор; отмена и удаление через окно подтверждения
   const cancelEvent = async () => {
     const r0 = reason.trim();
     if (!r0) return;

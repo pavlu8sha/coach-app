@@ -218,8 +218,8 @@ $PSQL -q -d postgres -c "drop database if exists $rb52"
 preflight_partial "без 0263" '0263_eq_sewing_sent' 0263_eq_sewing_sent
 # 0266 (сообщение «оформлен клубом»): на базе без неё строка 0266 даёт NOT_APPLIED и preflight не падает.
 preflight_partial "без 0266" '0266_eq_admin_created_notice' 0266_eq_admin_created_notice
-# 0269 (отмена и удаление события): на базе без неё строка 0269 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0269" '0269_event_cancel_delete' 0269_event_cancel_delete
+# 0270 (отмена и удаление события): на базе без неё строка 0270 даёт NOT_APPLIED и preflight не падает.
+preflight_partial "без 0270" '0270_event_cancel_delete' 0270_event_cancel_delete
 # Откат 0266: убирает триггер и функцию; повторное применение проходит.
 echo "== rollback 0266 (db/ops/rollback-0266-eq-admin-created-notice.sql)"
 rb66="${DB}_rb66"
