@@ -1,7 +1,7 @@
 -- pgTAP: разовый возврат двух позиций в «К пошиву» (db/ops/fedorov-return-to-sewing.sql, решение владельца 10.12, #652).
 begin;
 create extension if not exists pgtap;
-select plan(11);
+select plan(12);
 
 create or replace function k(n int) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-00000078' || lpad(n::text, 4, '0'))::uuid $$;
 insert into clubs (id, name) values (k(1), 'Клуб');
@@ -49,6 +49,16 @@ rollback to savepoint s2;
 select is((select count(*)::int from equipment_order_lines where sewing_batch_id is not null), 3, 'две позиции в одном заказе и ноль в другом: блок отказал и ничего не изменил');
 update equipment_order_lines set order_id = 'f12f8771-7068-449f-bfb4-fa35c10f5650', size = '116' where id = k(32);
 update equipment_order_lines set sewing_batch_id = 'b826b28b-a7b0-49dc-b64c-1f7ae92a325d' where id = k(32);
+
+-- счётчик передачи меньше возвращаемого (qty = 1): блок отказывает и ничего не меняет
+update equipment_sewing_batches set qty = 1 where id = 'b826b28b-a7b0-49dc-b64c-1f7ae92a325d';
+\set ON_ERROR_STOP off
+savepoint s3;
+\i db/ops/fedorov-return-to-sewing.sql
+rollback to savepoint s3;
+\set ON_ERROR_STOP on
+select is((select count(*)::int from equipment_order_lines where sewing_batch_id is not null), 3, 'qty передачи меньше возвращаемого: блок отказал и ничего не изменил');
+update equipment_sewing_batches set qty = 5 where id = 'b826b28b-a7b0-49dc-b64c-1f7ae92a325d';
 
 \i db/ops/fedorov-return-to-sewing.sql
 

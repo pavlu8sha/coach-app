@@ -9,13 +9,14 @@ select p.full_name, o.id as order_id, o.status, l.id as line_id, l.kit, l.size, 
  where o.id in ('30441f16-21ff-40ba-ac3c-4412393aafce', 'f12f8771-7068-449f-bfb4-fa35c10f5650');
 -- Шаг 2: выполнить целиком одним блоком.
 do $$
-declare bid uuid := 'b826b28b-a7b0-49dc-b64c-1f7ae92a325d'; oids uuid[] := array['30441f16-21ff-40ba-ac3c-4412393aafce', 'f12f8771-7068-449f-bfb4-fa35c10f5650']::uuid[]; c uuid; n int; q int; adm uuid; adm_name text; undone timestamptz; ids uuid[];
+declare bid uuid := 'b826b28b-a7b0-49dc-b64c-1f7ae92a325d'; oids uuid[] := array['30441f16-21ff-40ba-ac3c-4412393aafce', 'f12f8771-7068-449f-bfb4-fa35c10f5650']::uuid[]; c uuid; n int; q int; adm uuid; adm_name text; undone timestamptz; ids uuid[]; bq int;
 begin
 select b.club_id into c from public.equipment_sewing_batches b where b.id = bid;
 if c is null then raise exception 'передача % не найдена', bid; end if;
 perform pg_advisory_xact_lock(hashtextextended('eq_sewing:' || c::text, 0));
-select b.created_by, b.created_by_name, b.undone_at into adm, adm_name, undone from public.equipment_sewing_batches b where b.id = bid for update;
+select b.created_by, b.created_by_name, b.undone_at, b.qty into adm, adm_name, undone, bq from public.equipment_sewing_batches b where b.id = bid for update;
 if undone is not null then raise exception 'передача % уже отменена', bid; end if;
+if coalesce(bq, 0) < 2 then raise exception 'в передаче % записано % шт., меньше двух возвращаемых; ничего не изменено', bid, bq; end if;
 perform 1 from public.equipment_orders o where o.id = any (oids) order by o.id for update;
 perform 1 from public.equipment_order_lines l where l.order_id = any (oids) order by l.id for update;
 select array_agg(l.id order by l.id) into ids from public.equipment_order_lines l join public.equipment_orders o on o.id = l.order_id join public.players p on p.id = o.player_id
@@ -27,7 +28,8 @@ with u as (update public.equipment_order_lines l set sewing_batch_id = null wher
 ev as (insert into public.equipment_order_events (order_id, event, data, created_by, created_by_name) select u.order_id, 'sewing_unmark', jsonb_build_object('batch_id', bid, 'qty', sum(u.quantity)::int, 'lines', jsonb_agg(u.id), 'manual', true), adm, adm_name from u group by u.order_id returning 1)
 select count(*)::int, coalesce(sum(u.quantity), 0)::int into n, q from u;
 if n <> 2 then raise exception 'ожидали 2 позиции, найдено %; ничего не изменено', n; end if;
-update public.equipment_sewing_batches set qty = qty - q where id = bid;
+update public.equipment_sewing_batches set qty = qty - q where id = bid and qty >= q;
+if not found then raise exception 'количество передачи % не уменьшилось; транзакция отменена', bid; end if;
 raise notice 'возвращено % поз., % шт.', n, q;
 end $$;
 -- Проверка после: повторите шаг 1 (sewing_batch_id пустой), откройте «К пошиву»: обе позиции видны.
