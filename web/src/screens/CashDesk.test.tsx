@@ -350,6 +350,7 @@ describe('«Приём оплат»', () => {
     expect(await screen.findByText(/Долгов нет/)).toBeInTheDocument();
     const next = nextMonth(M);
     const c = card(/\(вперёд\)/);
+    expect(c.querySelector('.ks-pill')!.className).not.toContain('danger'); // оплата вперёд не красная, как месяц на вкладке «Абонемент»
     fireEvent.click(within(c).getByRole('button', { name: 'Принять оплату' }));
     fireEvent.click(screen.getByRole('button', { name: 'Перевод' }));
     fireEvent.click(within(c).getByRole('button', { name: 'Записать платёж' }));
@@ -372,6 +373,7 @@ describe('«Приём оплат»', () => {
       expect(await screen.findByText(/к оплате: 165 ₾/)).toBeInTheDocument();
       expect(screen.queryByText(/\(вперёд\)/)).toBeNull();
       expect(screen.getByText(/Ноябрь 2026/)).toBeInTheDocument();
+      expect(card(/Ноябрь 2026/).querySelector('.ks-pill')!.className).toContain('danger'); // с 22-го долг красный
     } finally {
       vi.setSystemTime(new Date(2026, 9, 15, 12, 0, 0));
     }
