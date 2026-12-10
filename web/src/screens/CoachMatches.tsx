@@ -20,6 +20,8 @@ interface Tour { match_id: string; tournament_id: string | null; tournament_name
 interface Player { id: string; full_name: string }
 interface Line { played: boolean; goals: number; rating: number | null }
 
+const MATCH_COLS = 'id, club_id, team, played_on, opponent, goals_for, goals_against, technical, lifecycle_status, starts_at';
+
 // «Матчи»: матчи групп тренера (у администратора — всех команд), добавление матча, ввод результата, состава, голов и лучшего игрока.
 // Тренеры видят матчи всех команд (allTeams), как и администратор; взносы и поиск чужих игроков остаются у администратора.
 export default function CoachMatches({ groups, admin = false, allTeams = false }: { groups: CoachGroup[]; admin?: boolean; allTeams?: boolean }) {
@@ -53,13 +55,22 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
       // события (чемпионаты, фестивали, кубки) со счётчиками; без миграции 0051 список остаётся прежним
       const ev = await supabase.rpc('event_list');
       setEvents(ev.error ? [] : ((ev.data ?? []) as EventRow[]));
-      let q = supabase.from('matches').select('id, club_id, team, played_on, opponent, goals_for, goals_against, technical, lifecycle_status, starts_at');
+      let q = supabase.from('matches').select(MATCH_COLS);
       // команда матча может быть общей для возраста («U9»), когда у тренера группы «U9-A» и «U9-B» (так создаёт матч RsvpCreate): ищем и по группе, и по её возрасту
       if (!showAll) q = q.in('team', [...new Set(groups.flatMap(g => [g.name, matchTeam(g.name)]))]);
       const r = await q.order('played_on', { ascending: false }).limit(showAll ? 150 : 60);
       if (r.error) return setError(errMsg(r.error));
       // единый экран матча (PR 1): в общем списке матчи с подтверждением во всех состояниях, черновик и отменённый с пометкой (раньше решение владельца 2026-11-13 показывало только опубликованные)
-      const list = (r.data ?? []) as Match[];
+      let list = (r.data ?? []) as Match[];
+      // игры событий старше последних N матчей иначе пропадают из списка при том, что в событии счётчик игр верный (зимние кубки 2026): дочитываем их по турнирам
+      const evIds = (ev.error ? [] : ((ev.data ?? []) as EventRow[])).filter(e => showAll || groups.some(g => g.name === e.team || matchTeam(g.name) === e.team)).map(e => e.id);
+      if (evIds.length) {
+        const er = await supabase.from('matches').select(MATCH_COLS).in('tournament_id', evIds).order('played_on', { ascending: false }).limit(1000);
+        if (!er.error) {
+          const have = new Set(list.map(m => m.id));
+          list = [...list, ...((er.data ?? []) as Match[]).filter(m => !have.has(m.id))].sort((a, b) => (a.played_on < b.played_on ? 1 : a.played_on > b.played_on ? -1 : 0));
+        }
+      }
       setMatches(list);
       setLoadedRev(reload);
       // сколько сыграло в каждом матче; порциями, чтобы не упереться в лимит строк; без доступа список остаётся прежним
