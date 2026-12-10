@@ -1,7 +1,7 @@
 -- pgTAP: #269 шаг 4а, бюджет мероприятий и сборов (0269). Условия: docs/acceptance/owner-finance-269-event-budget-2026-12-10.md (Б1–Б10).
 begin;
 create extension if not exists pgtap;
-select plan(47);
+select plan(48);
 
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
@@ -13,6 +13,7 @@ select is((select count(*)::int from pg_class c join pg_namespace n on n.oid = c
 \i db/migrations/0269_owner_event_budget.sql
 select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'owner_private') and p.proname in ('owner_event_budget', 'owner_budget_line_save', 'owner_budget_line_archive', 'owner_expense_link', 'owner_expense_unlink', 'owner_event_expense_add', 'owner_budget_expense_candidates', 'budget_target', 'budget_line_for_expense') and (pg_get_functiondef(p.oid) ~* '\mexecute\M' or pg_get_functiondef(p.oid) ~* 'exception\s+when')), 0, 'Б1: нет динамического SQL и обработчиков исключений; повторный запуск миграции проходит');
 
+select ok((select p.provolatile = 'v' and pg_get_functiondef(p.oid) ~* 'for share' from pg_proc p where p.oid = to_regprocedure('owner_private.budget_line_for_expense(uuid,text,uuid,uuid,uuid)')), 'Б2: проверка строки блокирует её FOR SHARE и объявлена VOLATILE (не STABLE), гонка с архивированием закрыта');
 set local session_replication_role = replica;
 insert into clubs (id, name) values ('00000000-0000-0000-0000-0000269d0c01', 'Клуб А'), ('00000000-0000-0000-0000-0000269d0c02', 'Клуб Б');
 insert into users (id, telegram_id, display_name, is_admin, club_id) values

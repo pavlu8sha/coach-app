@@ -593,6 +593,8 @@ echo "== db/tests/concurrency_eq_auto_recalc.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_eq_auto_recalc.sh || fail=1
 echo "== db/tests/atomic_0188.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/atomic_0188.sh || fail=1
+echo "== db/tests/concurrency_owner_budget_line.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_owner_budget_line.sh || fail=1
 echo "== db/tests/concurrency_club_event_seats.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_club_event_seats.sh || fail=1
 echo "== db/tests/concurrency_club_event_pay.sh"

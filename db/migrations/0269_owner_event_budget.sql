@@ -54,15 +54,18 @@ begin
 end $$;
 
 -- Строка бюджета для привязки расхода: той же цели, тип «расход», не в архиве (кроме уже выбранной).
+-- Строка блокируется FOR SHARE до конца транзакции: архивирование (owner_budget_line_archive, FOR UPDATE) ждёт привязку, а привязка после
+-- архивирования видит новое состояние строки и получает 'bad line'. Функция изменяющая (VOLATILE), не STABLE: блокировка не допускается в STABLE.
 create or replace function owner_private.budget_line_for_expense(p_club uuid, p_kind text, p_target uuid, p_line uuid, p_current uuid) returns void
-language plpgsql stable security definer set search_path = '' as $$
+language plpgsql security definer set search_path = '' as $$
+declare ok uuid;
 begin
   if p_line is null then return; end if;
-  if not exists (select 1 from owner_private.event_budget_lines l
-                  where l.id = p_line and l.club_id = p_club and l.target_kind = p_kind and l.target_id = p_target
-                    and l.line_type = 'expense' and (l.archived_at is null or l.id = p_current)) then
-    raise exception 'bad line' using errcode = '22023';
-  end if;
+  select l.id into ok from owner_private.event_budget_lines l
+    where l.id = p_line and l.club_id = p_club and l.target_kind = p_kind and l.target_id = p_target
+      and l.line_type = 'expense' and (l.archived_at is null or l.id = p_current)
+    for share;
+  if ok is null then raise exception 'bad line' using errcode = '22023'; end if;
 end $$;
 
 create or replace function public.owner_budget_line_save(p_kind text, p_target uuid, p_id uuid, p_name text, p_type text, p_planned numeric) returns jsonb
