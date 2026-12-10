@@ -22,6 +22,22 @@ begin
   update tournaments set status = s where id = t;
   if not found then raise exception 'event not found'; end if;
 end $$;
+drop function if exists public.event_list();
+create function public.event_list()
+returns table (id uuid, team text, kind text, name text, starts_on date, players int, games int, status text)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  perform event_assert_staff();
+  return query
+    select t.id, t.team, t.kind, t.name, t.starts_on,
+           (select count(*)::int from tournament_fees f where f.tournament_id = t.id),
+           (select count(*)::int from matches m where m.tournament_id = t.id),
+           t.status
+      from tournaments t
+     order by t.starts_on desc nulls last, t.name;
+end $$;
+revoke execute on function public.event_list() from public, anon;
+grant execute on function public.event_list() to authenticated;
 drop function if exists public.my_tournaments();
 create function public.my_tournaments()
  returns table(id uuid, team text, kind text, name text, starts_on date, games integer)

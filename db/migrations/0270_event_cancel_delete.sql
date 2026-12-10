@@ -74,14 +74,17 @@ grant execute on function public.event_delete(uuid) to authenticated;
 -- Запреты на отменённом событии
 create or replace function public.event_cancelled_guard() returns trigger
 language plpgsql security definer set search_path = public, pg_temp as $$
-declare tid uuid;
+declare tid uuid; st text;
 begin
   if tg_table_name = 'tournament_payments' then
     if new.amount <= 0 then return new; end if;
   end if;
   tid := new.tournament_id;
-  if tid is not null and exists (select 1 from public.tournaments where id = tid and status = 'cancelled') then
-    raise exception 'event cancelled';
+  if tid is not null then
+    -- FOR KEY SHARE конфликтует с FOR UPDATE из event_cancel/event_delete/event_set_status: запись и отмена сериализуются,
+    -- запись не может оказаться в событии, отменённом параллельной транзакцией (ревью #1041, P1)
+    select status into st from public.tournaments where id = tid for key share;
+    if st = 'cancelled' then raise exception 'event cancelled'; end if;
   end if;
   return new;
 end $$;
@@ -93,14 +96,32 @@ create trigger tournament_payments_cancelled_guard before insert on public.tourn
 drop trigger if exists matches_event_cancelled_guard on public.matches;
 create trigger matches_event_cancelled_guard before insert or update of tournament_id on public.matches for each row execute function public.event_cancelled_guard();
 
+-- event_list: тело из 0103 + причина отмены (последнее определение: grep -lEi "function +(public\.)?event_list *\(" даёт 0103)
+drop function if exists public.event_list();
+create function public.event_list()
+returns table (id uuid, team text, kind text, name text, starts_on date, players int, games int, status text, cancel_reason text)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  perform event_assert_staff();
+  return query
+    select t.id, t.team, t.kind, t.name, t.starts_on,
+           (select count(*)::int from tournament_fees f where f.tournament_id = t.id),
+           (select count(*)::int from matches m where m.tournament_id = t.id),
+           t.status, t.cancel_reason
+      from tournaments t
+     order by t.starts_on desc nulls last, t.name;
+end $$;
+revoke execute on function public.event_list() from public, anon;
+grant execute on function public.event_list() to authenticated;
+
 drop function if exists public.my_tournaments();
 create function public.my_tournaments()
- returns table(id uuid, team text, kind text, name text, starts_on date, games integer, status text)
+ returns table(id uuid, team text, kind text, name text, starts_on date, games integer, status text, cancel_reason text)
  language sql stable security definer set search_path to 'public'
 as $function$
   select t.id, t.team, t.kind, t.name, t.starts_on,
     (select count(*)::int from matches m where m.tournament_id = t.id),
-    t.status
+    t.status, t.cancel_reason
   from tournaments t
   where exists (
     select 1

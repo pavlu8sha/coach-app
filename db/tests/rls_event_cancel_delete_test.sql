@@ -1,7 +1,7 @@
 -- pgTAP: отмена и удаление события (0270): права, запреты на отменённом событии, удаление только пустого, статус у родителя.
 begin;
 create extension if not exists pgtap;
-select plan(33);
+select plan(35);
 
 insert into clubs (id, name) values ('00000000-0000-0000-0000-00000000c001', 'Клуб');
 insert into users (id, telegram_id, display_name, is_admin) values
@@ -58,6 +58,7 @@ select throws_ok($$select event_cancel('00000000-0000-0000-0000-0000000007a1', '
 select throws_ok($$select event_cancel('00000000-0000-0000-0000-0000000007ff', 'Причина')$$, 'P0001', 'event not found', 'несуществующее событие');
 select lives_ok($$select event_cancel('00000000-0000-0000-0000-0000000007a1', ' Не набрали команды ')$$, 'админ отменяет событие');
 select is((select status from event_list() where id = '00000000-0000-0000-0000-0000000007a1'), 'cancelled', 'event_list отдаёт cancelled');
+select is((select cancel_reason from event_list() where id = '00000000-0000-0000-0000-0000000007a1'), 'Не набрали команды', 'event_list отдаёт причину отмены');
 reset role;
 select is((select cancel_reason from tournaments where id = '00000000-0000-0000-0000-0000000007a1'), 'Не набрали команды', 'причина обрезана и сохранена');
 select ok((select cancelled_at is not null from tournaments where id = '00000000-0000-0000-0000-0000000007a1'), 'время отмены записано');
@@ -77,6 +78,7 @@ select throws_ok($$select event_delete('00000000-0000-0000-0000-0000000007a3')$$
 -- родитель видит статус
 select as_user('00000000-0000-0000-0000-0000000000b1');
 select is((select status from my_tournaments() where name = 'A'), 'cancelled', 'родитель видит cancelled');
+select is((select cancel_reason from my_tournaments() where name = 'A'), 'Не набрали команды', 'родитель видит причину отмены');
 select is((select status from my_tournaments() where name = 'E'), 'active', 'у идущего active');
 
 -- возврат
