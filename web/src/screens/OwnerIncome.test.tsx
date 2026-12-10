@@ -436,7 +436,8 @@ describe('Экран «Поступления»: разрезы (PR-D)', () => {
     expect(fake.rpcCalls('owner_income_subscriptions')[0]).toEqual({ p_month: today().slice(0, 8) + '01' });
     expect(screen.getByText('Оплачено полностью')).toBeTruthy();
     expect(screen.getByText('Не оплачено')).toBeTruthy();
-    expect(screen.getByText('Долг закрыт без оплаты')).toBeTruthy();
+    expect(screen.getByText('Закрыто вручную (скидка, списание или оплата вне приложения)')).toBeTruthy();
+    expect(screen.queryByText(/без оплаты/)).toBeNull(); // paid_elsewhere не выдаётся за «без оплаты»
     expect(screen.getByText(/Внесено в этом месяце за другие месяцы: 150 ₾; за этот месяц внесено в другие месяцы: 150 ₾/)).toBeTruthy();
   });
 

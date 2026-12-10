@@ -179,7 +179,7 @@ function SubsBlock({ month }: { month: string }) {
       <ListRow title="Оплачено полностью" end={<Pill tone="success">{info.paid_count}</Pill>} />
       <ListRow title="Оплачено частично" end={<Pill tone="neutral">{info.partial_count}</Pill>} />
       <ListRow title="Не оплачено" end={<Pill tone={info.unpaid_count > 0 ? 'danger' : 'neutral'}>{info.unpaid_count}</Pill>} />
-      {info.closed_count > 0 && <ListRow title="Долг закрыт без оплаты" end={<Pill tone="neutral">{info.closed_count}</Pill>} />}
+      {info.closed_count > 0 && <ListRow title="Закрыто вручную (скидка, списание или оплата вне приложения)" end={<Pill tone="neutral">{info.closed_count}</Pill>} />}
       <p className="ks-muted" role="note" style={{ margin: '4px 0' }}>
         {`Платёж считается за тот месяц, за который его внесли (родители платят за следующий месяц с 22 числа). Внесено в этом месяце за другие месяцы: ${gel(Number(info.paid_in_month_for_other_sum))}; за этот месяц внесено в другие месяцы: ${gel(Number(info.paid_for_month_outside_sum))}.${Number(info.other_paid_sum) !== 0 ? ` Игроки без абонемента этого месяца: ${gel(Number(info.other_paid_sum))}.` : ''}`}
       </p>
