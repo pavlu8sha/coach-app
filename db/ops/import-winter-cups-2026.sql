@@ -21,8 +21,15 @@ begin
   select id into club from clubs;
   for m in select * from jsonb_array_elements(tours) loop
     if not exists (select 1 from groups g where g.club_id = club and (g.name = m->>'team' or g.name like (m->>'team') || '-%')) then probs := probs || format(E'\nгруппа не найдена: %s', m->>'team'); end if;
+    if exists (select 1 from tournaments t where t.club_id = club and t.external_id = m->>'x') and not exists (select 1 from tournaments t where t.club_id = club and t.external_id = m->>'x' and t.team = m->>'team' and t.kind = 'festival' and t.name is not distinct from m->>'name' and t.starts_on = (m->>'from')::date and t.status = 'finished' and t.fee = 0) then
+      probs := probs || format(E'\nтурнир %s уже есть, но поля отличаются от импортируемых (команда, тип, название, дата начала, статус или взнос): разберите вручную', m->>'x');
+    end if;
   end loop;
   for m in select * from jsonb_array_elements(ms) loop
+    x := 'T26W-' || (m->>'team') || '-' || replace(m->>'d', '-', '');
+    if exists (select 1 from matches z where z.club_id = club and z.external_id = x) and not exists (select 1 from matches z join tournaments tt on tt.id = z.tournament_id where z.club_id = club and z.external_id = x and z.team = m->>'team' and z.played_on = (m->>'d')::date and z.opponent is not distinct from m->>'opp' and z.goals_for = (m->>'gf')::int and z.goals_against = (m->>'ga')::int and z.kind = 'game' and tt.club_id = club and tt.external_id = m->>'t') then
+      probs := probs || format(E'\nматч %s уже есть, но поля отличаются от импортируемых (команда, дата, соперник, счёт, тип или турнир): разберите вручную', x);
+    end if;
     if exists (select 1 from matches z where z.club_id = club and z.team = m->>'team' and z.played_on = (m->>'d')::date and lower(coalesce(z.opponent, '')) = lower(m->>'opp') and z.external_id is distinct from ('T26W-' || (m->>'team') || '-' || replace(m->>'d', '-', ''))) then
       probs := probs || format(E'\nматч уже есть под другим external_id: %s %s %s', m->>'team', m->>'d', m->>'opp');
     end if;

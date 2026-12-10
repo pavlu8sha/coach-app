@@ -1,7 +1,7 @@
 -- pgTAP: импорт зимних кубков 2026 (db/ops/import-winter-cups-2026.sql). Условия: docs/acceptance/import-winter-cups-2026-2026-12-10.md.
 begin;
 create extension if not exists pgtap;
-select plan(51);
+select plan(57);
 
 create function tx(n int) returns uuid language sql immutable as $$
   select ('00000000-0000-0000-0000-' || lpad(to_hex(n), 12, '0'))::uuid
@@ -132,6 +132,21 @@ select is((select count(*)::int from matches where external_id is null or extern
 select is((select count(*)::int from players), 15, 'З3: игроки не тронуты');
 select lives_ok(:'body', 'И1: повторный запуск не падает');
 select is((select count(*)::int from matches where external_id like 'T26W-%') * 100 + (select count(*)::int from match_players mp join matches m on m.id = mp.match_id where m.external_id like 'T26W-%') + (select count(*)::int from tournaments where external_id like 'T26W-%') * 10000, 41522, 'И1: повтор ничего не дублирует');
+
+-- Повтор при расхождении с уже записанным (ревью #1042, P2): импорт останавливается и ничего не меняет
+update matches set goals_for = 9 where external_id = 'T26W-U13-A-20260117';
+select throws_like(:'body', 'импорт остановлен, ничего не записано:%', 'И1: тот же external_id с другим счётом останавливает импорт');
+select is((select goals_for from matches where external_id = 'T26W-U13-A-20260117'), 9, 'И1: расхождение не затёрто импортом');
+update matches set goals_for = 3 where external_id = 'T26W-U13-A-20260117';
+update matches set played_on = '2026-01-18' where external_id = 'T26W-U13-A-20260117';
+select throws_like(:'body', 'импорт остановлен, ничего не записано:%', 'И1: тот же external_id с другой датой останавливает импорт');
+update matches set played_on = '2026-01-17' where external_id = 'T26W-U13-A-20260117';
+update tournaments set fee = 5 where external_id = 'T26W-VAKHO-U9';
+select throws_like(:'body', 'импорт остановлен, ничего не записано:%', 'И1: турнир с другим взносом останавливает импорт');
+update tournaments set fee = 0, status = 'active' where external_id = 'T26W-VAKHO-U9';
+select throws_like(:'body', 'импорт остановлен, ничего не записано:%', 'И1: турнир с другим статусом останавливает импорт');
+update tournaments set status = 'finished' where external_id = 'T26W-VAKHO-U9';
+select lives_ok(:'body', 'И1: после восстановления полей повтор снова проходит');
 
 -- В1: видимость голов
 select as_user(tx(21));
