@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0264 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0265 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -314,7 +314,18 @@ with m(migration, applied) as (values
     and to_regclass('public.match_players_player_id_idx') is not null
   ), false)),
   ('0263_eq_sewing_sent', coalesce(to_regprocedure('public.eq_sewing_summary()') is not null and regexp_replace(lower(pg_get_functiondef(to_regprocedure('public.eq_sewing_summary()'))), '\s+', ' ', 'g') like '%), sentl as (%' and regexp_replace(lower(pg_get_functiondef(to_regprocedure('public.eq_sewing_summary()'))), '\s+', ' ', 'g') like '%''sent'', coalesce(%' and has_function_privilege('authenticated', to_regprocedure('public.eq_sewing_summary()'), 'execute') and not has_function_privilege('anon', to_regprocedure('public.eq_sewing_summary()'), 'execute') and not has_function_privilege('service_role', to_regprocedure('public.eq_sewing_summary()'), 'execute'), false)),
-  ('0264_owner_income_subscriptions', coalesce((to_regprocedure('public.owner_income_subscriptions(date)') is not null and (select p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = to_regprocedure('public.owner_income_subscriptions(date)')) and not exists (select 1 from pg_proc p cross join unnest(array['anon', 'service_role']) r where p.oid = to_regprocedure('public.owner_income_subscriptions(date)') and has_function_privilege(r, p.oid, 'execute')) and has_function_privilege('authenticated', to_regprocedure('public.owner_income_subscriptions(date)'), 'execute') and not exists (select 1 from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where p.oid = to_regprocedure('public.owner_income_subscriptions(date)') and a.grantee = 0)), false))
+  ('0264_owner_income_subscriptions', coalesce((to_regprocedure('public.owner_income_subscriptions(date)') is not null and (select p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = to_regprocedure('public.owner_income_subscriptions(date)')) and not exists (select 1 from pg_proc p cross join unnest(array['anon', 'service_role']) r where p.oid = to_regprocedure('public.owner_income_subscriptions(date)') and has_function_privilege(r, p.oid, 'execute')) and has_function_privilege('authenticated', to_regprocedure('public.owner_income_subscriptions(date)'), 'execute') and not exists (select 1 from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where p.oid = to_regprocedure('public.owner_income_subscriptions(date)') and a.grantee = 0)), false)),
+  ('0265_salary_period_close', coalesce((
+    to_regclass('owner_private.salary_period_closes') is not null
+    and (select count(*) = 8 from pg_proc p where p.oid in (to_regprocedure('public.owner_salary_close_preview(date)'), to_regprocedure('public.owner_salary_close(date,boolean)'), to_regprocedure('public.owner_salary_closes()'), to_regprocedure('public.owner_salary_close_detail(date)'), to_regprocedure('owner_private.salary_close_check_month(date)'), to_regprocedure('owner_private.salary_period_open(uuid,date)'), to_regprocedure('owner_private.salary_close_snapshot(uuid,date)'), to_regprocedure('owner_private.salary_close_to_json(owner_private.salary_period_closes)')) and p.prosecdef and p.proconfig = array['search_path=""'])
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.owner_salary_calc_apply(date)') and position('salary_period_open' in p.prosrc) > 0)
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.owner_salary_accrual_add(text,date,text,numeric,text)') and position('salary_period_open' in p.prosrc) > 0)
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.owner_salary_accrual_void(uuid,text)') and position('salary_period_open' in p.prosrc) > 0)
+    and has_function_privilege('authenticated', to_regprocedure('public.owner_salary_close(date,boolean)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.owner_salary_close(date,boolean)'), 'execute')
+    and not has_function_privilege('public', to_regprocedure('public.owner_salary_close(date,boolean)'), 'execute')
+    and not has_table_privilege('authenticated', to_regclass('owner_private.salary_period_closes'), 'select')
+  ), false))
 ),
 overrides(migration, status) as (
   select '0047_ind_no_autobook', case

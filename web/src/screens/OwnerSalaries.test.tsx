@@ -263,4 +263,78 @@ describe('Экран «Зарплаты» владельца', () => {
     fireEvent.change(sel, { target: { value: sel.options[1].value } });
     await waitFor(() => expect(screen.queryByText('Тренировок 3 · матчей 1')).toBeNull());
   });
+
+  // Условия: docs/acceptance/owner-finance-269-salary-close-2026-12-10.md (Г9–Г12)
+  const closePrev = (over: Record<string, unknown> = {}) => ({ month: '', closed: false, can_close: true, unaccrued_count: 0, total: 60, rows: [{ staff: 'Иванов Иван', count: 2, accrued: 60 }], closed_at: null, ...over });
+  const prevMonth = () => { const [y, m] = today().split('-').map(Number); return new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 10); };
+  const toPrev = async () => {
+    await screen.findByText('Сотрудники');
+    const sel = screen.getByLabelText('Месяц') as HTMLSelectElement;
+    fireEvent.change(sel, { target: { value: prevMonth() } });
+    await screen.findByText('Сотрудники');
+  };
+
+  it('Г9: текущий месяц ещё идёт — кнопки «Закрыть месяц» нет', async () => {
+    setup();
+    open();
+    await screen.findByText('Сотрудники');
+    expect(screen.queryByRole('button', { name: 'Закрыть месяц' })).toBeNull();
+  });
+
+  it('Г9: закрытие прошлого месяца: предпросмотр, подтверждение невыполненных фактов, вызов owner_salary_close', async () => {
+    setup();
+    fake.rpc.owner_salary_close_preview = () => closePrev({ unaccrued_count: 2 });
+    const done = { period: prevMonth(), closed_at: '2026-12-10T08:00:00+00:00', total: 60, count: 2, unaccrued_count: 2 };
+    fake.rpc.owner_salary_close = () => { fake.rpc.owner_salary_closes = () => [done]; return done; };
+    open();
+    await toPrev();
+    fireEvent.click(screen.getByRole('button', { name: 'Закрыть месяц' }));
+    await screen.findByText('Итого начислено 60 ₾');
+    expect(fake.rpcCalls('owner_salary_close_preview')[0]).toEqual({ p_month: prevMonth() });
+    const go = screen.getAllByRole('button', { name: 'Закрыть месяц' }).pop() as HTMLButtonElement;
+    expect(go.disabled).toBe(true);
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(go.disabled).toBe(false);
+    fireEvent.click(go);
+    await waitFor(() => expect(fake.rpcCalls('owner_salary_close')[0]).toEqual({ p_month: prevMonth(), p_ack: true }));
+    await screen.findByText(/Месяц закрыт 10\.12/);
+    expect(screen.queryByRole('button', { name: 'Начислить' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Расчёт за месяц' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Выплатить' })).toBeTruthy();
+  });
+
+  it('Г10: закрытый месяц: нет «Начислить», «Расчёт», «Отменить начисление», «Выплатить» есть', async () => {
+    setup();
+    fake.rpc.owner_salary_closes = () => [{ period: prevMonth(), closed_at: '2026-12-02T08:00:00+00:00', closed_by_name: 'Павел', total: 60, count: 2, unaccrued_count: 0 }];
+    open();
+    await toPrev();
+    await screen.findByText(/Месяц закрыт 02\.12\.2026, закрыл\(а\): Павел/);
+    expect(screen.queryByRole('button', { name: 'Начислить' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Закрыть месяц' })).toBeNull();
+    fireEvent.click(screen.getByText('Иванов Иван'));
+    await screen.findByText('Начисления');
+    expect(screen.queryByRole('button', { name: /Отменить начисление/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Выплатить' })).toBeTruthy();
+  });
+
+  it('Г11: ошибка закрытия показывается текстом, месяц остаётся открытым', async () => {
+    setup();
+    fake.rpc.owner_salary_close_preview = () => closePrev();
+    fake.rpc.owner_salary_close = () => ({ data: null, error: { message: 'already closed' } });
+    open();
+    await toPrev();
+    fireEvent.click(screen.getByRole('button', { name: 'Закрыть месяц' }));
+    await screen.findByText('Итого начислено 60 ₾');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Закрыть месяц' }).pop() as HTMLElement);
+    await screen.findByText('Месяц уже закрыт: обновите экран.');
+    expect(screen.getByRole('button', { name: 'Начислить' })).toBeTruthy();
+  });
+
+  it('Г12: сбой списка закрытий не прячет экран', async () => {
+    setup();
+    fake.rpc.owner_salary_closes = () => ({ data: null, error: { message: 'network' } });
+    open();
+    await screen.findByText('Сотрудники');
+    expect(screen.getByRole('button', { name: 'Начислить' })).toBeTruthy();
+  });
 });
