@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0262 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0263 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -312,7 +312,8 @@ with m(migration, applied) as (values
     and not exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.parent_match_totals()') and has_function_privilege('anon', p.oid, 'execute'))
     and not exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.parent_match_totals()') and has_function_privilege('public', p.oid, 'execute'))
     and to_regclass('public.match_players_player_id_idx') is not null
-  ), false))
+  ), false)),
+  ('0263_eq_sewing_sent', coalesce(to_regprocedure('public.eq_sewing_summary()') is not null and regexp_replace(lower(pg_get_functiondef(to_regprocedure('public.eq_sewing_summary()'))), '\s+', ' ', 'g') like '%), sentl as (%' and regexp_replace(lower(pg_get_functiondef(to_regprocedure('public.eq_sewing_summary()'))), '\s+', ' ', 'g') like '%''sent'', coalesce(%' and has_function_privilege('authenticated', to_regprocedure('public.eq_sewing_summary()'), 'execute') and not has_function_privilege('anon', to_regprocedure('public.eq_sewing_summary()'), 'execute') and not has_function_privilege('service_role', to_regprocedure('public.eq_sewing_summary()'), 'execute'), false))
 ),
 overrides(migration, status) as (
   select '0047_ind_no_autobook', case
