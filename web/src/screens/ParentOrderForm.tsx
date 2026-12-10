@@ -5,6 +5,10 @@ import { today } from '../lib/coach';
 // Форма заказа экипировки родителем (#652, этап 7б; docs/acceptance/eq-652-stage7b-parent-order-forms-2026-12-05.md).
 // Цену, итог, скидку за комплект, площадку и статус считает сервер (eq_parent_create_order, eq_parent_edit_order); здесь только выбор позиций, размеров и количества.
 
+/** Позиция без выбора размера (шапка, носки, гетры): в списке размеров клуба одна запись «Единый». */
+export const ONE_SIZE = 'Единый';
+export const isOneSize = (list: string[] | undefined) => !!list && list.length === 1 && list[0] === ONE_SIZE;
+
 export interface FormLine { kit: string; size: string; quantity: number }
 export interface FormOrder { id: string; player_id: string; inscription: string | null; number: string | null; lines: { kit: string; size: string | null; quantity: number; unit_price: number }[] }
 interface Kit { kit: string; price: number }
@@ -126,18 +130,20 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
         return (
           <div key={i} style={{ display: 'grid', gap: 6 }}>
             <label className="field">Позиция {i + 1}
-              <select aria-label={`Позиция ${i + 1}`} value={l.kit} onChange={e => setLine(i, { kit: e.target.value, size: '' })}>
+              <select aria-label={`Позиция ${i + 1}`} value={l.kit} onChange={e => setLine(i, { kit: e.target.value, size: isOneSize(sizes[e.target.value]) ? ONE_SIZE : '' })}>
                 <option value="">Выберите</option>
                 {kits.map(k => { const none = !(sizes[k.kit]?.length); return <option key={k.kit} value={k.kit} disabled={none && k.kit !== l.kit}>{k.kit}, {money(k.price)}{none ? ' (размеры не заданы)' : ''}</option>; })}
               </select>
             </label>
             <div className="ks-pair">
-              <label className="field">Размер {i + 1}
-                <select aria-label={`Размер ${i + 1}`} value={l.size} disabled={!l.kit} onChange={e => setLine(i, { size: e.target.value })}>
-                  <option value="">Выберите</option>
-                  {opts.map(s => <option key={s} value={s}>{s}</option>)}
-                </select>
-              </label>
+              {isOneSize(list)
+                ? <div className="field"><span>Размер</span><span className="ks-muted">Один размер для всех</span></div>
+                : <label className="field">Размер {i + 1}
+                  <select aria-label={`Размер ${i + 1}`} value={l.size} disabled={!l.kit} onChange={e => setLine(i, { size: e.target.value })}>
+                    <option value="">Выберите</option>
+                    {opts.map(s => <option key={s} value={s}>{s}</option>)}
+                  </select>
+                </label>}
               <label className="field">Количество {i + 1}
                 <select aria-label={`Количество ${i + 1}`} value={l.quantity} onChange={e => setLine(i, { quantity: Number(e.target.value) })}>
                   {Array.from({ length: 10 }, (_, n) => n + 1).map(n => <option key={n} value={n}>{n}</option>)}
