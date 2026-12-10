@@ -46,6 +46,7 @@ describe('Э2–Э3. Несколько детей', () => {
     addKid();
     // второй ребёнок по умолчанию первый свободный (Боря), своё имя в метках
     expect((screen.getByLabelText('Ребёнок 2') as HTMLSelectElement).value).toBe('p2');
+    expect(screen.getByTestId('first-kid')).toHaveTextContent('Аня'); // у первого ребёнка свой заголовок, когда детей несколько
     fillSecond();
     fireEvent.change(screen.getByLabelText('Боря: Надпись'), { target: { value: 'Боря' } });
     fireEvent.change(screen.getByLabelText('Боря: Номер'), { target: { value: '7' } });

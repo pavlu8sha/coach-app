@@ -169,6 +169,7 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
       {order ? <div className="ks-muted">{kidName}</div> : kids.length > 1
         ? <label className="field">Ребёнок<select aria-label="Ребёнок" value={player} onChange={e => setPlayer(e.target.value)}>{kids.map(k => <option key={k.id} value={k.id} disabled={extra.some(x => x.player === k.id)}>{k.name}</option>)}</select></label>
         : <div className="ks-muted">{kidName}</div>}
+      {extra.length > 0 && <b data-testid="first-kid">{kidName}</b>}
       {renderLines(lines, setLines, '')}
       <button type="button" className="ks-btn secondary" disabled={lines.length >= 20} onClick={() => setLines(ls => [...ls, { kit: '', size: '', quantity: 1 }])}>Добавить вещь</button>
       <label className="field">Надпись<input aria-label="Надпись" value={insc} maxLength={40} onChange={e => setInsc(e.target.value)} /></label>
