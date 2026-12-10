@@ -184,6 +184,7 @@ export default function OwnerSalaries() {
             <button type="button" className="ks-btn secondary" onClick={openCalc}>Расчёт за месяц</button>
           </div>
           <datalist id={listId}>{names.map(n => <option key={n} value={n} />)}</datalist>
+          <p className="ks-muted" role="note" style={{ margin: '4px 0' }}>«Начислить» — сколько клуб должен сотруднику за работу. «Выплатить» — записать деньги, которые уже отданы (зарплата или аванс); сама кнопка деньги не переводит. Остаток = начислено минус выплачено.</p>
 
           {(calc || calcErr || calcBusy || calcMsg) && (
             <>
