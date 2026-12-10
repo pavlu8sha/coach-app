@@ -9,7 +9,9 @@ import { EmptyState, ListRow, Pill, Segmented, SkeletonRows } from '../ui/compon
 import { MoreMenu, type MoreItem } from '../ui/MoreMenu';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { BackNav } from '../ui/nav';
+import { useIsOwner } from '../lib/ownerAccess';
 import { Failure, Loading } from './Message';
+import OwnerBudget from './OwnerBudget';
 
 const METHODS = ['Наличные', 'Перевод'];
 const newKey = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
@@ -216,6 +218,7 @@ function ListText({ parts }: { parts: Participant[] }) {
 
 function EventView({ id, index, ver, onBack }: { id: string; index: number; ver: number; onBack: () => void }) {
   const nav = useNav();
+  const owner = useIsOwner(); // блок «Бюджет» (#269, шаг 4а): только если сервер подтвердил роль владельца
   const [tab, setTab] = useNavState<Tab>('ce.tab', 'people', { entry: index, persist: { kind: 'enum', values: ['people', 'finance', 'list'] } });
   const [rec, setRec] = useState<'active' | 'cancelled'>('active');
   const [addOpen, setAddOpen] = useState(false);
@@ -347,6 +350,7 @@ function EventView({ id, index, ver, onBack }: { id: string; index: number; ver:
           {debtors.map(p => <ListRow key={p.id} title={p.full_name} sub={[`Долг ${gel(p.debt)}`]} end={p.status === 'cancelled' ? <Pill>Отмена</Pill> : undefined} onClick={() => nav.push('ce.person', { id: p.id })} />)}
         </section>
       )}
+      {tab === 'finance' && owner && <OwnerBudget kind="event" id={ev.id} />}
     </main>
   );
 }

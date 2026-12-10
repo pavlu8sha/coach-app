@@ -10,7 +10,9 @@ import { useConfirm } from '../ui/ConfirmSheet';
 import { BackNav } from '../ui/nav';
 import { useNav, useNavState } from '../nav';
 import { CampApplications, CampBroadcasts, CampDocuments, CampSettings, campErr } from './CampSelfSignup';
+import { useIsOwner } from '../lib/ownerAccess';
 import { Failure, Loading } from './Message';
+import OwnerBudget from './OwnerBudget';
 
 interface Camp { id: string; name: string; location: string | null; starts_on: string; ends_on: string; booking_fee: number; booking_deadline: string | null; full_payment_deadline: string | null; active: boolean; capacity: number | null; slug: string | null }
 interface Tariff { id: string; name: string; price: number; active: boolean }
@@ -104,11 +106,12 @@ function CampForm({ camp, onBack, onDone }: { camp: Camp | null; onBack: () => v
   );
 }
 
-type Tab = 'people' | 'apps' | 'tariffs' | 'settings' | 'docs' | 'broadcasts' | 'list';
+type Tab = 'people' | 'apps' | 'tariffs' | 'settings' | 'docs' | 'broadcasts' | 'list' | 'budget';
 
 function CampView({ camp, campIndex, onBack, onEdit, onPatched }: { camp: Camp; campIndex: number; onBack: () => void; onEdit: () => void; onPatched: (p: Partial<Camp>) => void }) {
   const nav = useNav();
-  const [tab, setTab] = useNavState<Tab>('camp.tab', 'people', { entry: campIndex, persist: { kind: 'enum', values: ['people', 'apps', 'tariffs', 'settings', 'docs', 'broadcasts', 'list'] } });
+  const owner = useIsOwner(); // вкладка «Бюджет» (#269, шаг 4а): только если сервер подтвердил роль владельца
+  const [tab, setTab] = useNavState<Tab>('camp.tab', 'people', { entry: campIndex, persist: { kind: 'enum', values: ['people', 'apps', 'tariffs', 'settings', 'docs', 'broadcasts', 'list', 'budget'] } });
   const [parts, setParts] = useState<Part[] | null>(null);
   const [tariffs, setTariffs] = useState<Tariff[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -141,8 +144,8 @@ function CampView({ camp, campIndex, onBack, onEdit, onPatched }: { camp: Camp; 
       <p className="muted">{fmtDate(camp.starts_on)} — {fmtDate(camp.ends_on)}{camp.location ? ` · ${camp.location}` : ''}{camp.booking_fee ? ` · бронь ${gel(camp.booking_fee)}` : ''}</p>
       <button type="button" className="ks-btn secondary" onClick={onEdit}>Данные сбора</button>
       <div style={{ height: 10 }} />
-      <Segmented label="Раздел" value={tab} onChange={setTab} items={[{ value: 'people', label: 'Участники' }, { value: 'apps', label: 'Заявки' }, { value: 'tariffs', label: 'Тарифы' }, { value: 'settings', label: 'Настройки' }, { value: 'docs', label: 'Документы' }, { value: 'broadcasts', label: 'Рассылки' }, { value: 'list', label: 'Список' }]} />
-      {tab === 'apps' ? <CampApplications camp={camp} /> : tab === 'settings' ? <CampSettings camp={camp} onPatched={onPatched} /> : tab === 'docs' ? <CampDocuments camp={camp} /> : tab === 'broadcasts' ? <CampBroadcasts camp={camp} /> : tab === 'tariffs' ? <Tariffs camp={camp} tariffs={tariffs} onChanged={refresh} /> : !parts ? <Loading /> : tab === 'list' ? <ListText parts={reg} /> : (
+      <Segmented label="Раздел" value={tab} onChange={setTab} items={[{ value: 'people', label: 'Участники' }, { value: 'apps', label: 'Заявки' }, { value: 'tariffs', label: 'Тарифы' }, { value: 'settings', label: 'Настройки' }, { value: 'docs', label: 'Документы' }, { value: 'broadcasts', label: 'Рассылки' }, { value: 'list', label: 'Список' }, ...(owner ? [{ value: 'budget' as Tab, label: 'Бюджет' }] : [])]} />
+      {tab === 'budget' && owner ? <OwnerBudget kind="camp" id={camp.id} /> : tab === 'apps' ? <CampApplications camp={camp} /> : tab === 'settings' ? <CampSettings camp={camp} onPatched={onPatched} /> : tab === 'docs' ? <CampDocuments camp={camp} /> : tab === 'broadcasts' ? <CampBroadcasts camp={camp} /> : tab === 'tariffs' ? <Tariffs camp={camp} tariffs={tariffs} onChanged={refresh} /> : !parts ? <Loading /> : tab === 'list' ? <ListText parts={reg} /> : (
         <>
           <p className="muted" style={{ margin: '10px 0' }}>Записано: {reg.length} · оплачено {gel(paid)} из {gel(owed)}</p>
           <button type="button" className="ks-btn" onClick={() => nav.push('camp.add')} disabled={tariffs.filter(t => t.active).length === 0}>{tariffs.some(t => t.active) ? 'Записать игрока' : 'Сначала добавьте тариф'}</button>
