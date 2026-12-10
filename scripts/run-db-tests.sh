@@ -192,7 +192,7 @@ $PSQL -q -d "$rb46" -c "revoke execute on function public.eq_digest_run() from a
 [ "$(st46)" = "APPLIED" ] && echo "ok - preflight 0246: после REVOKE снова APPLIED" || { echo "not ok - preflight 0246 после REVOKE не APPLIED ($(st46))"; fail=1; }
 $PSQL -q -d postgres -c "drop database if exists $rb46"
 # 0252 («К пошиву» не показывает выданные вещи): на базе без неё строка 0252 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0252" '0252_eq_sewing_skip_issued' 0252_eq_sewing_skip_issued
+preflight_partial "без 0252" '0252_eq_sewing_skip_issued|0263_eq_sewing_sent' 0252_eq_sewing_skip_issued 0263_eq_sewing_sent
 # Откат 0252: тело eq_sewing_summary из 0241 (без проверки выдачи); повторное применение проходит без ошибок.
 echo "== rollback 0252 (db/ops/rollback-0252-eq-sewing-skip-issued.sql)"
 rb52="${DB}_rb52"
