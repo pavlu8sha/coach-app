@@ -101,11 +101,11 @@ union all
 select '0260: триггеры уведомлений на журналах статусов и событий', true, null, null,
        (select count(*) = 2 from pg_trigger t where t.tgname in ('equipment_status_notify_parent', 'equipment_events_notify_parent') and not t.tgisinternal)
 union all
-select 'ACL 0265: public.eq_notify_parent_created() у ' || r, true, null, null,
+select 'ACL 0266: public.eq_notify_parent_created() у ' || r, true, null, null,
        to_regprocedure('public.eq_notify_parent_created()') is not null and not has_function_privilege(r, to_regprocedure('public.eq_notify_parent_created()'), 'execute')
 from unnest(array['public', 'anon', 'authenticated', 'service_role']) r
 union all
-select '0265: отложенный триггер «оформлен клубом» на заказах', true, null, null,
+select '0266: отложенный триггер «оформлен клубом» на заказах', true, null, null,
        (select count(*) = 1 from pg_trigger t where t.tgname = 'equipment_admin_created_notice' and not t.tgisinternal and t.tgdeferrable and t.tginitdeferred)
 union all
 select '0262: parent_match_totals() — SECURITY INVOKER, STABLE, search_path; индекс match_players(player_id)', true, null, null,

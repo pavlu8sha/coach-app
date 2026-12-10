@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0265 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0266 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -314,7 +314,7 @@ with m(migration, applied) as (values
     and to_regclass('public.match_players_player_id_idx') is not null
   ), false)),
   ('0263_eq_sewing_sent', coalesce(to_regprocedure('public.eq_sewing_summary()') is not null and regexp_replace(lower(pg_get_functiondef(to_regprocedure('public.eq_sewing_summary()'))), '\s+', ' ', 'g') like '%), sentl as (%' and regexp_replace(lower(pg_get_functiondef(to_regprocedure('public.eq_sewing_summary()'))), '\s+', ' ', 'g') like '%''sent'', coalesce(%' and has_function_privilege('authenticated', to_regprocedure('public.eq_sewing_summary()'), 'execute') and not has_function_privilege('anon', to_regprocedure('public.eq_sewing_summary()'), 'execute') and not has_function_privilege('service_role', to_regprocedure('public.eq_sewing_summary()'), 'execute'), false)),
-  ('0265_eq_admin_created_notice', coalesce(to_regprocedure('public.eq_notify_parent_created()') is not null and exists (select 1 from pg_trigger t where t.tgname = 'equipment_admin_created_notice' and not t.tgisinternal and t.tgrelid = to_regclass('public.equipment_orders') and t.tgdeferrable and t.tginitdeferred) and not has_function_privilege('authenticated', to_regprocedure('public.eq_notify_parent_created()'), 'execute') and not has_function_privilege('anon', to_regprocedure('public.eq_notify_parent_created()'), 'execute') and not has_function_privilege('service_role', to_regprocedure('public.eq_notify_parent_created()'), 'execute'), false))
+  ('0266_eq_admin_created_notice', coalesce(to_regprocedure('public.eq_notify_parent_created()') is not null and exists (select 1 from pg_trigger t where t.tgname = 'equipment_admin_created_notice' and not t.tgisinternal and t.tgrelid = to_regclass('public.equipment_orders') and t.tgdeferrable and t.tginitdeferred) and not has_function_privilege('authenticated', to_regprocedure('public.eq_notify_parent_created()'), 'execute') and not has_function_privilege('anon', to_regprocedure('public.eq_notify_parent_created()'), 'execute') and not has_function_privilege('service_role', to_regprocedure('public.eq_notify_parent_created()'), 'execute'), false))
 ),
 overrides(migration, status) as (
   select '0047_ind_no_autobook', case

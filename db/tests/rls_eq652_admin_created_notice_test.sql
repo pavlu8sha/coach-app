@@ -1,11 +1,11 @@
--- pgTAP: #652, сообщение родителю «заказ оформлен клубом» (0265). Условия: docs/acceptance/eq-652-admin-created-notice-2026-12-10.md (С1–С10).
+-- pgTAP: #652, сообщение родителю «заказ оформлен клубом» (0266). Условия: docs/acceptance/eq-652-admin-created-notice-2026-12-10.md (С1–С10).
 begin;
 create extension if not exists pgtap;
 select plan(17);
 
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 \i db/migrations/0260_eq_parent_notify.sql
-\i db/migrations/0265_eq_admin_created_notice.sql
+\i db/migrations/0266_eq_admin_created_notice.sql
 
 create or replace function k(n int) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-00000065' || lpad(n::text, 4, '0'))::uuid $$;
 insert into clubs (id, name) values (k(1), 'Клуб');
@@ -120,7 +120,7 @@ select is((select count(*)::int from equipment_orders where request_id = k(45)),
 select is(nn(k(13), 'оформлен клубом'), 1, 'С5: сбой не добавил сообщений и не уронил операцию');
 
 -- С8: повторное применение
-\i db/migrations/0265_eq_admin_created_notice.sql
+\i db/migrations/0266_eq_admin_created_notice.sql
 select is((select count(*)::int from pg_trigger where tgname = 'equipment_admin_created_notice' and not tgisinternal), 1, 'С8: повторное применение не дублирует триггер');
 
 select * from finish();
