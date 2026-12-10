@@ -16,6 +16,7 @@ interface Pay { id: string; paid_on: string; amount: number; method: string; per
 interface Detail { staff: string; accrued: number; paid: number; balance: number; accruals: Acc[]; payments: Pay[] }
 interface AccForm { staff: string; period: string; kind: string; amount: string; basis: string }
 interface PayForm { staff: string; paid_on: string; amount: string; method: string; period: string; comment: string }
+interface ClosePrev { total: number; unaccrued_count: number; closed: boolean; rows: { staff: string; count: number; accrued: number }[] }
 type VoidTarget = { kind: 'acc' | 'pay'; id: string };
 interface CalcRow { staff: string; trainings: number; matches: number; amount: number; done: number }
 interface CalcExc { source: 'training' | 'match'; work_date: string; staff: string; title: string; reason: string }
@@ -37,6 +38,9 @@ const ERR: [string, string][] = [
   ['bad method', 'Способ выплаты: наличные или перевод.'],
   ['bad comment', 'Комментарий не длиннее 500 символов.'],
   ['bad reason', 'Укажите причину отмены (до 500 символов).'],
+  ['period closed', 'Месяц закрыт: исправляйте корректировкой в открытом месяце.'],
+  ['already closed', 'Месяц уже закрыт: обновите экран.'],
+  ['unaccrued facts', 'Есть проведённые занятия без начисления: подтвердите закрытие галочкой или сначала сделайте расчёт.'],
   ['already voided', 'Запись уже отменена: обновите экран.'],
   ['not found', 'Запись не найдена: обновите экран.'],
   ['ambiguous club', 'У владельца несколько клубов: раздел пока не поддерживает такой случай.'],
@@ -72,6 +76,13 @@ export default function OwnerSalaries() {
   const [calcBusy, setCalcBusy] = useState(false);
   const [calcErr, setCalcErr] = useState<string | null>(null);
   const [calcMsg, setCalcMsg] = useState<string | null>(null);
+  const [closedAt, setClosedAt] = useState<string | null>(null);
+  const [closedBy, setClosedBy] = useState<string | null>(null);
+  const [cl, setCl] = useState<ClosePrev | null>(null);
+  const [clAck, setClAck] = useState(false);
+  const [clBusy, setClBusy] = useState(false);
+  const [clErr, setClErr] = useState<string | null>(null);
+  const clToken = useRef(0);
   const cToken = useRef(0);
   const token = useRef(0);
   const dToken = useRef(0);
@@ -80,16 +91,20 @@ export default function OwnerSalaries() {
 
   useEffect(() => {
     const my = ++token.current; // ответ на прежний месяц не затирает свежий
-    setErr(null); setDenied(false); setSum(null);
+    setErr(null); setDenied(false); setSum(null); setClosedAt(null); setClosedBy(null);
     void (async () => {
       try {
-        const [s, n] = await Promise.all([
+        const [s, n, c] = await Promise.all([
           supabase.rpc('owner_salary_summary', { p_from: m1, p_to: m1 }),
           Promise.resolve(supabase.rpc('owner_salary_staff')).catch(() => ({ data: null, error: { message: 'network' } })),
+          Promise.resolve(supabase.rpc('owner_salary_closes')).catch(() => ({ data: null, error: { message: 'network' } })),
         ]);
         if (my !== token.current) return;
         if (s.error) { if (isForbidden(s.error)) setDenied(true); else setErr(salErr(s.error.message)); return; }
         setSum(s.data as Sum); setNames(n.error ? [] : ((n.data as string[] | null) ?? []));
+        // сбой списка закрытий не прячет экран: сервер всё равно не даст изменить закрытый месяц
+        const hit = c.error ? undefined : ((c.data as { period: string; closed_at: string; closed_by_name?: string }[] | null) ?? []).find(x => x.period === m1);
+        setClosedAt(hit?.closed_at ?? null); setClosedBy(hit?.closed_by_name ?? null);
       } catch {
         if (my === token.current) setErr(salErr('network'));
       }
@@ -141,7 +156,30 @@ export default function OwnerSalaries() {
       void loadCalc(`Создано начислений: ${d.created} на ${gel(d.amount)}.`);
     } catch { if (my === cToken.current) { setCalcErr(salErr('network')); setCalcBusy(false); } }
   };
-  const openCalc = () => { setAcc(null); setPay(null); setVoidT(null); setFormErr(null); void loadCalc(null); };
+  const resetClose = () => { clToken.current++; setCl(null); setClAck(false); setClBusy(false); setClErr(null); };
+  const openClose = async () => {
+    setAcc(null); setPay(null); setVoidT(null); setFormErr(null); setCalc(null); setCalcErr(null); setCalcMsg(null);
+    const my = ++clToken.current;
+    setCl(null); setClAck(false); setClErr(null); setClBusy(true);
+    try {
+      const r = await supabase.rpc('owner_salary_close_preview', { p_month: m1 });
+      if (my !== clToken.current) return;
+      if (r.error) setClErr(salErr(r.error.message)); else setCl(r.data as ClosePrev);
+    } catch { if (my === clToken.current) setClErr(salErr('network')); } finally { if (my === clToken.current) setClBusy(false); }
+  };
+  const doClose = async () => {
+    if (!cl || clBusy) return;
+    const my = ++clToken.current;
+    setClBusy(true); setClErr(null);
+    try {
+      const r = await supabase.rpc('owner_salary_close', { p_month: m1, p_ack: clAck });
+      if (my !== clToken.current) return;
+      if (r.error) { setClErr(salErr(r.error.message)); setClBusy(false); return; }
+      setClBusy(false); setCl(null); setClAck(false);
+      setClosedAt((r.data as { closed_at: string }).closed_at); setClosedBy((r.data as { closed_by_name?: string }).closed_by_name ?? null); reload();
+    } catch { if (my === clToken.current) { setClErr(salErr('network')); setClBusy(false); } }
+  };
+  const openCalc = () => { resetClose(); setAcc(null); setPay(null); setVoidT(null); setFormErr(null); void loadCalc(null); };
   const openAcc = () => { setFormErr(null); setPay(null); setVoidT(null); setAcc({ staff: sel, period: m1, kind: 'fixed', amount: '', basis: '' }); };
   const openPay = () => { setFormErr(null); setAcc(null); setVoidT(null); setPay({ staff: sel, paid_on: tbilisiToday(), amount: '', method: 'Перевод', period: m1, comment: '' }); };
   const saveAcc = () => {
@@ -167,7 +205,7 @@ export default function OwnerSalaries() {
     <main style={{ maxWidth: 560, margin: '0 auto', padding: '12px 16px calc(88px + var(--ks-safe-b))' }}>
       <h1>Зарплаты</h1>
       <label className="field">Месяц
-        <select value={m1} onChange={e => { setMonth(e.target.value); setSel(''); cToken.current++; setCalc(null); setCalcErr(null); setCalcMsg(null); setCalcBusy(false); }}>
+        <select value={m1} onChange={e => { setMonth(e.target.value); setSel(''); resetClose(); cToken.current++; setCalc(null); setCalcErr(null); setCalcMsg(null); setCalcBusy(false); }}>
           {months.map(m => <option key={m} value={m}>{monthName(m)}</option>)}
         </select>
       </label>
@@ -179,10 +217,36 @@ export default function OwnerSalaries() {
       {sum && !denied && (
         <>
           <div className="ks-btns" style={{ marginTop: 8 }}>
-            <button type="button" className="ks-btn" onClick={openAcc}>Начислить</button>
-            <button type="button" className="ks-btn secondary" onClick={openPay}>Выплатить</button>
-            <button type="button" className="ks-btn secondary" onClick={openCalc}>Расчёт за месяц</button>
+            {!closedAt && <button type="button" className="ks-btn" onClick={openAcc}>Начислить</button>}
+            <button type="button" className={closedAt ? 'ks-btn' : 'ks-btn secondary'} onClick={openPay}>Выплатить</button>
+            {!closedAt && <button type="button" className="ks-btn secondary" onClick={openCalc}>Расчёт за месяц</button>}
+            {!closedAt && m1 < tbilisiToday().slice(0, 8) + '01' && <button type="button" className="ks-btn secondary" onClick={() => void openClose()}>Закрыть месяц</button>}
           </div>
+          {closedAt && <p role="status" className="ks-muted" style={{ margin: '8px 0' }}>{`Месяц закрыт ${fmtDate(closedAt.slice(0, 10))}${closedBy ? `, закрыл(а): ${closedBy}` : ''}. Начисления зафиксированы: исправляйте ошибки корректировкой в открытом месяце. Выплаты можно записывать.`}</p>}
+          {(cl || clErr || clBusy) && (
+            <>
+              <h2 className="ks-list-head"><span>{`Закрыть ${monthName(m1).toLowerCase()}`}</span></h2>
+              {clBusy && !cl && <Loading />}
+              {clErr && <p role="alert" className="ks-muted">{clErr}</p>}
+              {cl && (
+                <>
+                  <p className="ks-muted" role="note" style={{ margin: '4px 0' }}>После закрытия начислять, отменять начисления и считать за этот месяц больше нельзя. Закрытие не отменяется из приложения.</p>
+                  {cl.rows.map(r => <ListRow key={r.staff} title={r.staff} sub={[`Начислений ${r.count}`]} end={<Pill tone="neutral">{gel(r.accrued)}</Pill>} />)}
+                  <p role="status" style={{ margin: '4px 0' }}>{`Итого начислено ${gel(cl.total)}`}</p>
+                  {cl.unaccrued_count > 0 && (
+                    <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', margin: '8px 0' }}>
+                      <input type="checkbox" checked={clAck} style={{ width: 22, height: 22, flex: 'none', margin: 0 }} onChange={e => setClAck(e.target.checked)} />
+                      <span>{`Проведённых занятий без начисления: ${cl.unaccrued_count}. Закрыть, оставив их без начисления.`}</span>
+                    </label>
+                  )}
+                  <div className="ks-btns">
+                    <button type="button" className="ks-btn" disabled={clBusy || (cl.unaccrued_count > 0 && !clAck)} onClick={() => void doClose()}>{clBusy ? 'Закрываю…' : 'Закрыть месяц'}</button>
+                    <button type="button" className="ks-btn secondary" onClick={resetClose}>Отмена</button>
+                  </div>
+                </>
+              )}
+            </>
+          )}
           <datalist id={listId}>{names.map(n => <option key={n} value={n} />)}</datalist>
           <p className="ks-muted" role="note" style={{ margin: '4px 0' }}>«Начислить» — сколько клуб должен сотруднику за работу. «Выплатить» — записать деньги, которые уже отданы (зарплата или аванс); сама кнопка деньги не переводит. Остаток — накопленная разница между всеми начислениями и выплатами по конец выбранного месяца.</p>
 
@@ -321,7 +385,7 @@ export default function OwnerSalaries() {
                       <ListRow title={kindName(a.kind)}
                         sub={[[a.voided ? 'Отменено' : null, a.basis].filter(Boolean).join(' · '), a.voided && a.void_reason ? `Причина: ${a.void_reason}` : null].filter(Boolean) as string[]}
                         end={<Pill tone="neutral">{gel(a.amount)}</Pill>} />
-                      {!a.voided && (
+                      {!a.voided && !closedAt && (
                         <div className="ks-btns">
                           <button type="button" className="ks-btn secondary sm" aria-label={`Отменить начисление ${kindName(a.kind)} ${gel(a.amount)}`} onClick={() => { setAcc(null); setPay(null); setFormErr(null); setReason(''); setVoidT({ kind: 'acc', id: a.id }); }}>Отменить начисление</button>
                         </div>
