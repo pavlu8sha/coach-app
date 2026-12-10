@@ -83,14 +83,14 @@ insert into players (id, club_id, group_id, full_name, status) values
   (tx(259), tx(1), tx(13), 'Bagulin Filipp', 'active'),
   (tx(260), tx(1), tx(13), 'Pollack Veniamin', 'active'),
   (tx(261), tx(1), tx(13), 'Imnaishvili George', 'active');
-insert into players (id, club_id, group_id, full_name, status) values (tx(900), tx(1), tx(13), 'Посторонний Игрок', 'active');
+insert into players (id, club_id, group_id, full_name, status) values (tx(900), tx(1), tx(13), 'Посторонний Игрок', 'active'), (tx(902), tx(1), tx(11), 'Zaporozhetc Egor', 'active'), (tx(903), tx(1), tx(10), 'Siachko Vladimir', 'active');
 insert into player_guardians (player_id, user_id, consent_version, consent_given_at) values
   ((select id from players where full_name = 'Kotov Rodion'), tx(21), 'test', now()), (tx(900), tx(22), 'test', now());
 
 \set body `cat db/ops/import-winter-cups-rosters-2026.sql | awk '/^-- Сверка/{exit} {print}'`
 \set rollback `cat db/ops/rollback-import-winter-cups-rosters-2026.sql | awk '/^select t.external_id/{exit} {print}'`
 
-select is((select count(*)::int from players), 62, 'до импорта 62 игрока');
+select is((select count(*)::int from players), 64, 'до импорта 64 игрока');
 \o /dev/null
 \i db/ops/readonly-import-winter-cups-rosters-2026-preview.sql
 \o
@@ -122,12 +122,12 @@ delete from tournament_fees;
 
 -- Основной прогон
 select lives_ok(:'body', 'З1: запись составов выполняется');
-select is((select count(*)::int from tournament_fees), 61, 'З1: 61 строка состава');
-select is((select count(*)::int from tournament_fees f join tournaments t on t.id = f.tournament_id where t.external_id = 'T26W-LABUCHA-U10-A'), 13, 'З1: Labucha U10-A 13');
-select is((select count(*)::int from tournament_fees f join tournaments t on t.id = f.tournament_id where t.external_id = 'T26W-LABUCHA-U13-A'), 14, 'З1: Labucha U13-A 14');
+select is((select count(*)::int from tournament_fees), 63, 'З1: 63 строки состава');
+select is((select count(*)::int from tournament_fees f join tournaments t on t.id = f.tournament_id where t.external_id = 'T26W-LABUCHA-U10-A'), 14, 'З1: Labucha U10-A 14 (с Zaporozhetc Egor)');
+select is((select count(*)::int from tournament_fees f join tournaments t on t.id = f.tournament_id where t.external_id = 'T26W-LABUCHA-U13-A'), 15, 'З1: Labucha U13-A 15 (с Siachko Vladimir)');
 select is((select count(*)::int from tournament_fees f join tournaments t on t.id = f.tournament_id where t.external_id = 'T26W-VAKHO-U9'), 15, 'З1: Vakho U9 15');
 select is((select count(*)::int from tournament_fees f join tournaments t on t.id = f.tournament_id where t.external_id = 'T26W-VAKHO-U13-B'), 19, 'З1: Vakho U13-B 19');
-select is((select count(*)::int from tournament_fees where amount = 100 and paid), 61, 'З1: у всех взнос 100 и оплачено');
+select is((select count(*)::int from tournament_fees where amount = 100 and paid), 63, 'З1: у всех взнос 100 и оплачено');
 select is((select count(*)::int from tournaments where fee = 100), 4, 'З1: взнос четырёх турниров 100');
 select is((select count(*)::int from tournament_fees f join players p on p.id = f.player_id where p.full_name in ('Broytman-Parfenov Mika', 'Goltsev Max', 'Siachko Ilia')), 3, 'З1: замены имён ov (Parfenov-Broytman, Goltcev, Sechko) нашлись');
 select is((select count(*)::int from tournament_fees where player_id = tx(900)), 0, 'З1: посторонний игрок в составы не попал');
@@ -135,7 +135,7 @@ select is((select count(*)::int from tournament_payments), 0, 'З2: платеж
 select is((select count(*)::int from service_payments) + (select count(*)::int from notifications) + (select count(*)::int from points_ledger) + (select count(*)::int from match_fees), 0, 'З2: нет платежей услуг, уведомлений, баллов и взносов матчей');
 select is((select count(*)::int from tournament_fees where amount > 0 and not paid), 0, 'З2: неоплаченных строк (долга в кассе) нет');
 select lives_ok(:'body', 'И1: повторный запуск проходит');
-select is((select count(*)::int from tournament_fees), 61, 'И1: повтор не дублирует');
+select is((select count(*)::int from tournament_fees), 63, 'И1: повтор не дублирует');
 -- В1
 select as_user(tx(21));
 select is((select count(*)::int from my_tournaments() where name = 'Cup'), 1, 'В1: родитель игрока из заявки видит турнир');
@@ -149,7 +149,7 @@ update tournament_fees set amount = 100 where amount = 80;
 select lives_ok(:'rollback', 'Р1: откат выполняется');
 select is((select count(*)::int from tournament_fees), 0, 'Р1: составов не осталось');
 select is((select count(*)::int from tournaments where fee = 0), 4, 'Р1: взнос турниров снова 0');
-select is((select count(*)::int from players), 62, 'Р1: игроки не тронуты');
+select is((select count(*)::int from players), 64, 'Р1: игроки не тронуты');
 select lives_ok(:'body', 'Р1: после отката запись составов снова проходит');
 insert into tournament_payments (tournament_id, player_id, amount, paid_on, method) select t.id, f.player_id, 10, '2026-12-10', 'cash' from tournament_fees f join tournaments t on t.id = f.tournament_id where t.external_id = 'T26W-VAKHO-U9' limit 1;
 select throws_like(:'rollback', 'откат остановлен:%', 'Р1: откат отказывает при платежах по турниру');

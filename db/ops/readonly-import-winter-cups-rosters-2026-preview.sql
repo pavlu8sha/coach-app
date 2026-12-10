@@ -7,7 +7,7 @@ select t.external_id, t.team, t.name, t.kind, t.status, t.fee,
        (select count(*) from tournament_payments p where p.tournament_id = t.id) as payments_now
   from tournaments t where t.external_id like 'T26W-%' order by t.external_id;
 
--- 2) 61 игрок из списков: сколько нашлось по точному имени (нужно ровно 1 в колонке found), группа и статус.
+-- 2) 63 игрока из списков: сколько нашлось по точному имени (нужно ровно 1 в колонке found), группа и статус.
 with src(t, n, name_in, name_db) as (values
   ('T26W-LABUCHA-U10-A', 1, 'Kotov Rodion', 'Kotov Rodion'),
   ('T26W-LABUCHA-U10-A', 2, 'Dialameh Kian', 'Dialameh Kian'),
@@ -22,6 +22,7 @@ with src(t, n, name_in, name_db) as (values
   ('T26W-LABUCHA-U10-A', 11, 'Khitarishvili Levan', 'Khitarishvili Levan'),
   ('T26W-LABUCHA-U10-A', 12, 'Pankov Ivan', 'Pankov Ivan'),
   ('T26W-LABUCHA-U10-A', 13, 'Poilchuk George', 'Poilchuk George'),
+  ('T26W-LABUCHA-U10-A', 14, 'Zaporozhetc Egor', 'Zaporozhetc Egor'),
   ('T26W-LABUCHA-U13-A', 1, 'Sokovetc Sema', 'Sokovetc Sema'),
   ('T26W-LABUCHA-U13-A', 2, 'Ishanov Sanzhar', 'Ishanov Sanzhar'),
   ('T26W-LABUCHA-U13-A', 3, 'Yaremchuk Vova', 'Yaremchuk Vova'),
@@ -36,6 +37,7 @@ with src(t, n, name_in, name_db) as (values
   ('T26W-LABUCHA-U13-A', 12, 'Rak Dorian', 'Rak Dorian'),
   ('T26W-LABUCHA-U13-A', 13, 'Babilua Vaso', 'Babilua Vaso'),
   ('T26W-LABUCHA-U13-A', 14, 'Kulinich Denis', 'Kulinich Denis'),
+  ('T26W-LABUCHA-U13-A', 15, 'Siachko Vladimir', 'Siachko Vladimir'),
   ('T26W-VAKHO-U9', 1, 'Goltcev Max', 'Goltsev Max'),
   ('T26W-VAKHO-U9', 2, 'Krivopalov Timofey', 'Krivopalov Timofey'),
   ('T26W-VAKHO-U9', 3, 'Perebeynos Roman', 'Perebeynos Roman'),
@@ -89,6 +91,7 @@ with src(t, n, name_in, name_db) as (values
   ('T26W-LABUCHA-U10-A', 11, 'Khitarishvili Levan', 'Khitarishvili Levan'),
   ('T26W-LABUCHA-U10-A', 12, 'Pankov Ivan', 'Pankov Ivan'),
   ('T26W-LABUCHA-U10-A', 13, 'Poilchuk George', 'Poilchuk George'),
+  ('T26W-LABUCHA-U10-A', 14, 'Zaporozhetc Egor', 'Zaporozhetc Egor'),
   ('T26W-LABUCHA-U13-A', 1, 'Sokovetc Sema', 'Sokovetc Sema'),
   ('T26W-LABUCHA-U13-A', 2, 'Ishanov Sanzhar', 'Ishanov Sanzhar'),
   ('T26W-LABUCHA-U13-A', 3, 'Yaremchuk Vova', 'Yaremchuk Vova'),
@@ -103,6 +106,7 @@ with src(t, n, name_in, name_db) as (values
   ('T26W-LABUCHA-U13-A', 12, 'Rak Dorian', 'Rak Dorian'),
   ('T26W-LABUCHA-U13-A', 13, 'Babilua Vaso', 'Babilua Vaso'),
   ('T26W-LABUCHA-U13-A', 14, 'Kulinich Denis', 'Kulinich Denis'),
+  ('T26W-LABUCHA-U13-A', 15, 'Siachko Vladimir', 'Siachko Vladimir'),
   ('T26W-VAKHO-U9', 1, 'Goltcev Max', 'Goltsev Max'),
   ('T26W-VAKHO-U9', 2, 'Krivopalov Timofey', 'Krivopalov Timofey'),
   ('T26W-VAKHO-U9', 3, 'Perebeynos Roman', 'Perebeynos Roman'),

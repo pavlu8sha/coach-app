@@ -1,4 +1,4 @@
--- Составы зимних кубков 2026 (заявка: кто был приглашён на турнир), 61 игрок, взнос 100 ₾ как уже оплаченный (исторический).
+-- Составы зимних кубков 2026 (заявка: кто был приглашён на турнир), 63 игрока, взнос 100 ₾ как уже оплаченный (исторический).
 -- Условия приёмки: docs/acceptance/import-winter-cups-rosters-2026-2026-12-10.md. Решение Павла 10.12: состав без долга, взнос оплачен.
 -- Платежей, долгов, баллов и уведомлений не создаётся: у строки состава paid = true без строк оплат (как у прежнего импорта, 0071).
 -- Порядок: 1) readonly-import-winter-cups-rosters-2026-preview.sql; 2) do-блок ниже отдельным запуском (без begin/commit); 3) сверка в конце файла.
@@ -9,7 +9,7 @@ do $$
 declare
   club uuid; n_club int; v_fee numeric := 100;
   ov jsonb := '{"Parfenov-Broytman Mika":"Broytman-Parfenov Mika","Goltcev Max":"Goltsev Max","Sechko Ilia":"Siachko Ilia"}';
-  rosters jsonb := '{"T26W-LABUCHA-U10-A":["Kotov Rodion","Dialameh Kian","Parfenov-Broytman Mika","Livenskiy Sasha","Matusevich Matvey","Zinchenko Mark","Rudenko Egor","Bagulin Misha","Beresnev Fedor","Starostenko Tima","Khitarishvili Levan","Pankov Ivan","Poilchuk George"],"T26W-LABUCHA-U13-A":["Sokovetc Sema","Ishanov Sanzhar","Yaremchuk Vova","Malyi Ilia","Kobylskiy Misha","Kabanov Daniil","Holubov Denys","Chernyshov Peter","Omelchenko Egor","Rybchinskiy Daniil","Sumarokov Seva","Rak Dorian","Babilua Vaso","Kulinich Denis"],"T26W-VAKHO-U9":["Goltcev Max","Krivopalov Timofey","Perebeynos Roman","Semenov Misha","Slepakurov Egor","Pashkin Denis","Kyral Dzhan","Belich Luka","Sechko Ilia","Cherkasov Mikhail","Bykov Peter","Polosin Kirill","Kazintsev Lev","Kiriyak Vova","German Georgiy"],"T26W-VAKHO-U13-B":["Semenov Slava","Degtyarenko Daniil","Lutikov Mart","Voronov Artem","Vasilev Ivan","Stulnikov Yaroslav","Khambatov Fuad","Eliseev Evgeniy","Chebotarev Andrey","Zaripov Ruslan","Sevim Mert","Goldenzweig Filipp","Mikhaylenko Bogdan","Ugulava Sasha","Fedorov Evgeniy","Dvali Daniil","Bagulin Filipp","Pollack Veniamin","Imnaishvili George"]}';
+  rosters jsonb := '{"T26W-LABUCHA-U10-A":["Kotov Rodion","Dialameh Kian","Parfenov-Broytman Mika","Livenskiy Sasha","Matusevich Matvey","Zinchenko Mark","Rudenko Egor","Bagulin Misha","Beresnev Fedor","Starostenko Tima","Khitarishvili Levan","Pankov Ivan","Poilchuk George","Zaporozhetc Egor"],"T26W-LABUCHA-U13-A":["Sokovetc Sema","Ishanov Sanzhar","Yaremchuk Vova","Malyi Ilia","Kobylskiy Misha","Kabanov Daniil","Holubov Denys","Chernyshov Peter","Omelchenko Egor","Rybchinskiy Daniil","Sumarokov Seva","Rak Dorian","Babilua Vaso","Kulinich Denis","Siachko Vladimir"],"T26W-VAKHO-U9":["Goltcev Max","Krivopalov Timofey","Perebeynos Roman","Semenov Misha","Slepakurov Egor","Pashkin Denis","Kyral Dzhan","Belich Luka","Sechko Ilia","Cherkasov Mikhail","Bykov Peter","Polosin Kirill","Kazintsev Lev","Kiriyak Vova","German Georgiy"],"T26W-VAKHO-U13-B":["Semenov Slava","Degtyarenko Daniil","Lutikov Mart","Voronov Artem","Vasilev Ivan","Stulnikov Yaroslav","Khambatov Fuad","Eliseev Evgeniy","Chebotarev Andrey","Zaripov Ruslan","Sevim Mert","Goldenzweig Filipp","Mikhaylenko Bogdan","Ugulava Sasha","Fedorov Evgeniy","Dvali Daniil","Bagulin Filipp","Pollack Veniamin","Imnaishvili George"]}';
   tk text; nm jsonb; key text; cands uuid[]; names text; tid uuid; pid uuid; probs text := ''; plan jsonb := '[]'::jsonb; n_new int := 0; n_t int := 0; e jsonb;
 begin
   select count(*) into n_club from clubs;
@@ -48,7 +48,7 @@ begin
   raise notice 'добавлено в составы: %, всего в заявках: %', n_new, jsonb_array_length(plan);
 end $$;
 
--- Сверка (отдельным запуском). Ожидается: в составах 61 (13 + 14 + 15 + 19), все по 100 и оплачено, платежей и неоплаченных 0, взнос турниров 100.
+-- Сверка (отдельным запуском). Ожидается: в составах 63 (14 + 15 + 15 + 19), все по 100 и оплачено, платежей и неоплаченных 0, взнос турниров 100.
 select t.external_id, t.fee as tournament_fee, count(f.player_id) as roster, count(f.player_id) filter (where f.amount = 100 and f.paid) as paid_100,
        count(f.player_id) filter (where not f.paid or f.amount <> 100) as not_ok,
        (select count(*) from tournament_payments p where p.tournament_id = t.id) as payments
