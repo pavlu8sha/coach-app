@@ -327,6 +327,15 @@ with m(migration, applied) as (values
     and not has_table_privilege('authenticated', to_regclass('owner_private.salary_period_closes'), 'select')
   ), false)),
   ('0266_eq_admin_created_notice', coalesce(to_regprocedure('public.eq_notify_parent_created()') is not null and exists (select 1 from pg_trigger t where t.tgname = 'equipment_admin_created_notice' and not t.tgisinternal and t.tgrelid = to_regclass('public.equipment_orders') and t.tgdeferrable and t.tginitdeferred) and not has_function_privilege('authenticated', to_regprocedure('public.eq_notify_parent_created()'), 'execute') and not has_function_privilege('anon', to_regprocedure('public.eq_notify_parent_created()'), 'execute') and not has_function_privilege('service_role', to_regprocedure('public.eq_notify_parent_created()'), 'execute'), false)),
+  ('0267_owner_report', coalesce((
+    to_regclass('owner_private.report_sources') is not null
+    and (select count(*) = 2 from pg_proc p where p.oid in (to_regprocedure('public.owner_report_summary(date,date)'), to_regprocedure('public.owner_report_set_complete(boolean)')) and p.prosecdef and p.proconfig = array['search_path=""'])
+    and has_function_privilege('authenticated', to_regprocedure('public.owner_report_summary(date,date)'), 'execute')
+    and has_function_privilege('authenticated', to_regprocedure('public.owner_report_set_complete(boolean)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.owner_report_summary(date,date)'), 'execute')
+    and not has_function_privilege('public', to_regprocedure('public.owner_report_summary(date,date)'), 'execute')
+    and not has_table_privilege('authenticated', to_regclass('owner_private.report_sources'), 'select')
+  ), false)),
   ('0268_eq_notify_each_family', coalesce(to_regprocedure('public.eq_notify_each_order()') is not null and position('sib uuid[]' in pg_get_functiondef(to_regprocedure('public.eq_notify_each_order()'))) > 0 and not has_function_privilege('authenticated', to_regprocedure('public.eq_notify_each_order()'), 'execute') and not has_function_privilege('anon', to_regprocedure('public.eq_notify_each_order()'), 'execute') and not has_function_privilege('service_role', to_regprocedure('public.eq_notify_each_order()'), 'execute'), false))
 ),
 overrides(migration, status) as (

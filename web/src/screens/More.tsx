@@ -15,7 +15,7 @@ export default function More({ groups, bar, onMenuChanged, onPreview }: { groups
   // раздел — вторая запись стека; вложенные экраны раздела (карточка, форма) лежат выше и каталогом не подменяются
   const base = nav.entries[1];
   const subId = base?.screen === 'section' ? base.params.id : null;
-  const sub: SectionId | 'owner' | 'owner-expenses' | 'owner-salaries' | 'owner-pay-rates' | null = (subId === 'owner' || subId === 'owner-expenses' || subId === 'owner-salaries' || subId === 'owner-pay-rates') && owner ? subId : subId && isSection(subId) ? subId : null;
+  const sub: SectionId | 'owner' | 'owner-expenses' | 'owner-salaries' | 'owner-pay-rates' | 'owner-report' | null = (subId === 'owner' || subId === 'owner-expenses' || subId === 'owner-salaries' || subId === 'owner-pay-rates' || subId === 'owner-report') && owner ? subId : subId && isSection(subId) ? subId : null;
   if (sub) {
     return (
       <NavEntry index={nav.depth - 1}>
@@ -51,6 +51,7 @@ export default function More({ groups, bar, onMenuChanged, onPreview }: { groups
           <ListRow icon="wallet-cards" title="Расходы" sub={['Оплаченные расходы клуба за месяц']} onClick={() => nav.push('section', { id: 'owner-expenses' })} />
           <ListRow icon="wallet-cards" title="Зарплаты" sub={['Начислено, выплачено и остаток по тренерам']} onClick={() => nav.push('section', { id: 'owner-salaries' })} />
           <ListRow icon="wallet-cards" title="Ставки" sub={['Оплата тренировки и матча по тренерам, с датой действия']} onClick={() => nav.push('section', { id: 'owner-pay-rates' })} />
+          <ListRow icon="wallet-cards" title="Итоги за период" sub={['Получено, расходы, выплаты и остаток к выплате']} onClick={() => nav.push('section', { id: 'owner-report' })} />
         </div>
       )}
       {onPreview && (

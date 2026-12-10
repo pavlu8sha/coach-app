@@ -4,9 +4,9 @@ with expected(fn, for_app) as (values
   ('enqueue_to_guardians(uuid,text,text)', false), ('notify_payment()', false), ('notify_bonus()', false), ('notify_coach_group()', false),
   ('create_subscription_month(date)', true), ('debtors(date)', true), ('parent_debts()', true),
   ('attendance_stats(date,date)', true), ('match_stats(date,date,text)', true),
-  ('ind_create_session(date,time,boolean,text)', true), ('ind_set_paid(uuid,uuid,boolean)', true), ('ind_set_attended(uuid,uuid,boolean)', true), ('ind_book(uuid,uuid)', false),
-  ('extra_create_session(date,numeric,text)', true), ('extra_set_paid(uuid,uuid,boolean,text,numeric)', true), ('extra_set_attended(uuid,uuid,boolean)', true),
-  ('eq_create_order(uuid,jsonb,text,text,boolean,text,numeric,uuid)', true), ('eq_add_payment(uuid,numeric)', true), ('eq_set_issued(uuid,text,boolean,text,date)', true), ('eq_catalog_save(text,numeric,date)', true),
+  ('ind_create_session(date,time,boolean,text,time)', true), ('ind_set_paid(uuid,uuid,boolean,text,date)', true), ('ind_set_attended(uuid,uuid,boolean)', true), ('ind_book(uuid,uuid)', false),
+  ('extra_create_session(date,numeric,text,uuid[],uuid[])', true), ('extra_set_paid(uuid,uuid,boolean,text,numeric,date)', true), ('extra_set_attended(uuid,uuid,boolean)', true),
+  ('eq_create_order(uuid,jsonb,text,text,boolean,text,numeric,uuid)', true), ('eq_add_payment(uuid,numeric,date,text,uuid)', true), ('eq_set_issued(uuid,text,boolean,text,date)', true), ('eq_catalog_save(text,numeric,date)', true),
   ('eq_digest_run()', false), ('eq_sewing_summary()', true), ('eq_sewing_mark(uuid[],uuid)', true), ('eq_sewing_unmark(uuid)', true), ('eq_digest_enabled(uuid)', false), ('eq_notify_each_enabled(uuid)', false), ('eq_notify_each_order()', false), ('eq_sewing_lines_reset()', false),
   ('owner_me()', true), ('owner_income_summary(date,date)', true), ('owner_income_breakdown(date,date,date,date)', true), ('owner_income_list(date,date,text,integer,integer)', true), ('eq_kit_sizes()', true), ('eq_sizes_save(text,text[])', true), ('eq_size_assert(uuid,text,text)', false), ('eq_player_location(uuid)', false),
   ('eq_parent_create_order(uuid,jsonb,text,text,uuid)', true), ('eq_parent_create_batch(jsonb,uuid)', true), ('eq_parent_make_order(uuid,jsonb,text,text,uuid)', false), ('eq_parent_batch_key(uuid,uuid)', false),
@@ -128,4 +128,9 @@ select '0265 закрытие зарплатного периода Owner: та�
         and (select count(*) = 3 from pg_proc p where p.oid in (to_regprocedure('public.owner_salary_calc_apply(date)'), to_regprocedure('public.owner_salary_accrual_add(text,date,text,numeric,text)'), to_regprocedure('public.owner_salary_accrual_void(uuid,text)')) and position('salary_period_open' in p.prosrc) > 0)
         and (select count(*) = 4 from pg_proc p where p.oid in (to_regprocedure('public.owner_salary_close_preview(date)'), to_regprocedure('public.owner_salary_close(date,boolean)'), to_regprocedure('public.owner_salary_closes()'), to_regprocedure('public.owner_salary_close_detail(date)')) and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('public', p.oid, 'execute'))
         and not has_table_privilege('authenticated', to_regclass('owner_private.salary_period_closes'), 'select'))
+union all
+select '0267 отчёт владельца: таблица отметки закрыта, 2 RPC SECURITY DEFINER, search_path пусто; RPC исполняет только authenticated', to_regclass('owner_private.report_sources') is not null, null, null,
+       (to_regclass('owner_private.report_sources') is not null
+        and (select count(*) = 2 from pg_proc p where p.oid in (to_regprocedure('public.owner_report_summary(date,date)'), to_regprocedure('public.owner_report_set_complete(boolean)')) and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('public', p.oid, 'execute'))
+        and not has_table_privilege('authenticated', to_regclass('owner_private.report_sources'), 'select'))
 order by ok, 1;
