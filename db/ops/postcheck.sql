@@ -133,4 +133,13 @@ select '0267 отчёт владельца: таблица отметки зак
        (to_regclass('owner_private.report_sources') is not null
         and (select count(*) = 2 from pg_proc p where p.oid in (to_regprocedure('public.owner_report_summary(date,date)'), to_regprocedure('public.owner_report_set_complete(boolean)')) and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('public', p.oid, 'execute'))
         and not has_table_privilege('authenticated', to_regclass('owner_private.report_sources'), 'select'))
+union all
+select '0270 отмена и удаление события: event_cancel/restore/delete SECURITY DEFINER, anon и public без EXECUTE, у authenticated есть; 3 триггера запрета; guard закрыт', true, null, null,
+       (select count(*) = 3 from pg_proc p where p.oid in (to_regprocedure('public.event_cancel(uuid,text)'), to_regprocedure('public.event_restore(uuid)'), to_regprocedure('public.event_delete(uuid)')) and p.prosecdef and p.proconfig @> array['search_path=public, pg_temp'])
+       and not has_function_privilege('anon', to_regprocedure('public.event_cancel(uuid,text)'), 'execute')
+       and not has_function_privilege('anon', to_regprocedure('public.event_restore(uuid)'), 'execute')
+       and not has_function_privilege('anon', to_regprocedure('public.event_delete(uuid)'), 'execute')
+       and has_function_privilege('authenticated', to_regprocedure('public.event_delete(uuid)'), 'execute')
+       and not has_function_privilege('authenticated', to_regprocedure('public.event_cancelled_guard()'), 'execute')
+       and (select count(*) = 3 from pg_trigger t where t.tgname in ('tournament_fees_cancelled_guard', 'tournament_payments_cancelled_guard', 'matches_event_cancelled_guard') and not t.tgisinternal)
 order by ok, 1;
