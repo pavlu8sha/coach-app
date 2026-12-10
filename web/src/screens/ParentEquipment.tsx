@@ -6,7 +6,7 @@ import { errMsg, fmtDate } from '../lib/coach';
 import { canonicalLocation } from '../lib/branches';
 import { orderStatusLabel } from '../lib/equipment';
 import { Failure, Loading } from './Message';
-import ParentOrderForm, { parentOrderError } from './ParentOrderForm';
+import ParentOrderForm, { ONE_SIZE, parentOrderError } from './ParentOrderForm';
 
 // Экран родителя «Экипировка» (#652, этап 7, AC-20; docs/acceptance/eq-652-stage7-parent-orders-history-2026-12-05.md, Р11–Р12).
 // Только читает безопасный вид eq_parent_orders (миграция 0254): права, состав ответа и признак can_edit решает база.
@@ -95,7 +95,7 @@ function OrderCard({ o, enabled, onEdit, onDone, onStale }: { o: ParentOrder; en
       {cancelled && o.cancel_reason && <div className="ks-muted">Причина отмены: {o.cancel_reason}</div>}
       <ul style={{ margin: 0, paddingLeft: 18 }}>
         {o.lines.map((l, i) => (
-          <li key={i}>{l.kit}{l.size ? `, размер${NBSP}${l.size}` : ''}{l.quantity > 1 ? `, ${l.quantity}${NBSP}шт.` : ''} — {money(Number(l.unit_price) * l.quantity)}</li>
+          <li key={i}>{l.kit}{l.size && l.size !== ONE_SIZE ? `, размер${NBSP}${l.size}` : ''}{l.quantity > 1 ? `, ${l.quantity}${NBSP}шт.` : ''} — {money(Number(l.unit_price) * l.quantity)}</li>
         ))}
       </ul>
       {(o.inscription || o.number) && <div className="ks-muted">{[o.inscription && `Надпись: ${o.inscription}`, o.number && `Номер: ${o.number}`].filter(Boolean).join(' · ')}</div>}
