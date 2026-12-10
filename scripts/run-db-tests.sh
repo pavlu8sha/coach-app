@@ -218,6 +218,25 @@ $PSQL -q -d postgres -c "drop database if exists $rb52"
 preflight_partial "без 0263" '0263_eq_sewing_sent' 0263_eq_sewing_sent
 # 0266 (сообщение «оформлен клубом»): на базе без неё строка 0266 даёт NOT_APPLIED и preflight не падает.
 preflight_partial "без 0266" '0266_eq_admin_created_notice' 0266_eq_admin_created_notice
+# 0270 (отмена и удаление события): на базе без неё строка 0270 даёт NOT_APPLIED и preflight не падает.
+preflight_partial "без 0270" '0270_event_cancel_delete' 0270_event_cancel_delete
+# Откат 0270: убирает функции, триггеры, статус cancelled; прежние event_list/event_set_status/my_tournaments возвращены; повторное применение проходит (ревью #1041 P2).
+echo "== rollback 0270 (db/ops/rollback-0270-event-cancel-delete.sql)"
+rb70="${DB}_rb70"
+$PSQL -q -d postgres -c "drop database if exists $rb70" -c "create database $rb70"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb70" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rb70" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0270: миграция $f не применилась"; fail=1; }; done
+st70() { $PSQL -q -At -d "$rb70" -f db/ops/preflight.sql | awk -F'|' '$1 == "0270_event_cancel_delete" {print $3}'; }
+if [ "$(st70)" = "APPLIED" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb70" -f db/ops/rollback-0270-event-cancel-delete.sql >/dev/null 2>&1 \
+   && [ "$(st70)" = "NOT_APPLIED" ] \
+   && [ "$($PSQL -q -At -d "$rb70" -c "select to_regprocedure('public.event_cancel(uuid,text)') is null and to_regprocedure('public.event_delete(uuid)') is null and to_regprocedure('public.event_restore(uuid)') is null and not exists (select 1 from pg_trigger where tgname like '%cancelled_guard') and not exists (select 1 from information_schema.columns where table_name = 'tournaments' and column_name = 'cancel_reason') and pg_get_function_result(to_regprocedure('public.my_tournaments()')) = 'TABLE(id uuid, team text, kind text, name text, starts_on date, games integer)' and pg_get_function_result(to_regprocedure('public.event_list()')) = 'TABLE(id uuid, team text, kind text, name text, starts_on date, players integer, games integer, status text)' and has_function_privilege('authenticated', to_regprocedure('public.my_tournaments()'), 'execute') and not has_function_privilege('anon', to_regprocedure('public.my_tournaments()'), 'execute') and has_function_privilege('authenticated', to_regprocedure('public.event_list()'), 'execute') and not has_function_privilege('anon', to_regprocedure('public.event_list()'), 'execute') and (select p.proconfig = array['search_path=public'] from pg_proc p where p.oid = to_regprocedure('public.event_set_status(uuid,text)')) and not exists (select 1 from pg_constraint where conname = 'tournaments_status_check' and pg_get_constraintdef(oid) like '%cancelled%')")" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb70" -f db/migrations/0270_event_cancel_delete.sql >/dev/null 2>&1 \
+   && [ "$(st70)" = "APPLIED" ] \
+   && [ "$($PSQL -q -At -d "$rb70" -c "select pg_get_function_result(to_regprocedure('public.my_tournaments()')) = 'TABLE(id uuid, team text, kind text, name text, starts_on date, games integer, status text, cancel_reason text)' and pg_get_function_result(to_regprocedure('public.event_list()')) = 'TABLE(id uuid, team text, kind text, name text, starts_on date, players integer, games integer, status text, cancel_reason text)' and has_function_privilege('authenticated', to_regprocedure('public.my_tournaments()'), 'execute') and not has_function_privilege('anon', to_regprocedure('public.my_tournaments()'), 'execute') and has_function_privilege('authenticated', to_regprocedure('public.event_list()'), 'execute') and not has_function_privilege('anon', to_regprocedure('public.event_list()'), 'execute') and (select p.proconfig @> array['search_path=public, pg_temp'] from pg_proc p where p.oid = to_regprocedure('public.event_set_status(uuid,text)'))")" = "t" ]; then
+  echo "ok - rollback 0270 убрал функции и триггеры, вернул прежние сигнатуры и доступы event_list/my_tournaments/event_set_status, повторное применение возвращает новые, preflight 0270 APPLIED/NOT_APPLIED"
+else echo "not ok - rollback 0270 не отработал"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb70"
 # Откат 0266: убирает триггер и функцию; повторное применение проходит.
 echo "== rollback 0266 (db/ops/rollback-0266-eq-admin-created-notice.sql)"
 rb66="${DB}_rb66"
@@ -616,6 +635,8 @@ echo "== db/tests/concurrency_club_event_seats.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_club_event_seats.sh || fail=1
 echo "== db/tests/concurrency_club_event_pay.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_club_event_pay.sh || fail=1
+echo "== db/tests/concurrency_event_cancel.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_event_cancel.sh || fail=1
 echo "== db/tests/concurrency_fee_pay.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_fee_pay.sh || fail=1
 echo "== db/tests/concurrency_match_fee_set_started.sh"

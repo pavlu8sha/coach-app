@@ -21,7 +21,7 @@ export function teamNames(groupNames: string[]): string[] {
 type Filter = 'all' | 'upcoming' | 'past';
 type ScoreCheck = 'loading' | 'success' | 'error';
 export interface Tour { match_id: string; tournament_name: string | null; tournament_kind: string | null; match_kind: string | null }
-interface MyTour { id: string; team: string; kind: string; name: string | null; starts_on: string | null; games: number }
+interface MyTour { id: string; team: string; kind: string; name: string | null; starts_on: string | null; games: number; status?: string; cancel_reason?: string | null }
 const FORM: Record<'w' | 'd' | 'l', { letter: string; name: string; tone: Tone }> = { w: { letter: 'В', name: 'Победа', tone: 'success' }, d: { letter: 'Н', name: 'Ничья', tone: 'warning' }, l: { letter: 'П', name: 'Поражение', tone: 'danger' } };
 const KIND_LABEL: Record<string, string> = { championship: 'Чемпионат', festival: 'Фестиваль', cup: 'Кубок' };
 const FRIENDLY = 'friendly';
@@ -175,7 +175,7 @@ export default function Matches() {
   const res = teamResults(past.map(m => ({ played_on: m.played_on, opponent: m.opponent, goals_for: m.goals_for ?? 0, goals_against: m.goals_against ?? 0 })));
   const showUpcoming = filter !== 'past';
   const showPast = filter !== 'upcoming';
-  const eventCards = myTours.filter(e => filter === 'upcoming' ? (e.starts_on ?? '') >= t : filter === 'past' ? (!e.starts_on || e.starts_on < t) : true);
+  const eventCards = myTours.filter(e => filter === 'upcoming' ? e.status !== 'cancelled' && (e.starts_on ?? '') >= t : filter === 'past' ? (!e.starts_on || e.starts_on < t) : true);
   const sub = (m: Match) => [fmtDate(m.played_on), ...(multi ? [m.team] : [])].join(' · ');
   // «играл, голов: N» показываем только там, где запись об участии есть; отсутствие записи не значит «не играл»
   const kidShort = (n: string) => n.split(/\s+/)[1] ?? n;
@@ -237,7 +237,7 @@ export default function Matches() {
         <>
           <h2 className="ks-sub">Турниры</h2>
           {eventCards.map(e => (
-            <ListRow key={e.id} title={e.name ?? KIND_LABEL[e.kind] ?? 'Турнир'} sub={[e.starts_on ? fmtDate(e.starts_on) : '', e.team, 'Матчей пока нет'].filter(Boolean)} end={<Pill tone="primary">Турнир</Pill>} />
+            <ListRow key={e.id} title={e.name ?? KIND_LABEL[e.kind] ?? 'Турнир'} sub={[e.starts_on ? fmtDate(e.starts_on) : '', e.team, e.status === 'cancelled' ? `Турнир отменён${e.cancel_reason ? `: ${e.cancel_reason}` : ''}` : 'Матчей пока нет'].filter(Boolean)} end={e.status === 'cancelled' ? <Pill tone="neutral">Отменён</Pill> : <Pill tone="primary">Турнир</Pill>} />
           ))}
         </>
       )}

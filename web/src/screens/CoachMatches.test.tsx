@@ -672,6 +672,76 @@ describe('«Новое событие»', () => {
     expect(screen.queryByRole('button', { name: /Завершить соревнование|Вернуть в работу/ })).not.toBeInTheDocument();
   });
 
+  it('0270: администратор отменяет турнир с причиной, затем возвращает; отменённый не предлагается в «Добавить матч»', async () => {
+    fake.db.matches = [];
+    fake.rpc.event_list = () => [{ id: 'e1', team: 'U9', kind: 'cup', name: 'Кубок', starts_on: '2026-12-23', players: 3, games: 0, status: 'active' }];
+    fake.rpc.event_roster = () => [];
+    fake.rpc.event_cancel = () => null;
+    fake.rpc.event_restore = () => null;
+    render(<CoachMatches groups={groups} admin />);
+    fireEvent.click(await screen.findByText('Состав и игры события'));
+    const cancelBtn = await screen.findByRole('button', { name: 'Отменить турнир' });
+    expect(cancelBtn).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Причина отмены турнира'), { target: { value: ' Не набрали команды ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Отменить турнир' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Не набрали команды')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Отменить турнир' }));
+    await waitFor(() => expect(fake.rpcCalls('event_cancel')).toEqual([{ t: 'e1', reason: 'Не набрали команды' }]));
+    expect(await screen.findByText(/Турнир отменён/)).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Добавить игру' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Добавить игру' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Вернуть турнир' }));
+    await waitFor(() => expect(fake.rpcCalls('event_restore')).toEqual([{ t: 'e1' }]));
+    expect(await screen.findByRole('button', { name: 'Завершить соревнование' })).toBeInTheDocument();
+  });
+
+  it('0270: администратор удаляет пустое событие после подтверждения; ошибка «не пустое» показывается понятно; у события с играми кнопки нет', async () => {
+    fake.db.matches = [];
+    fake.rpc.event_list = () => [{ id: 'e1', team: 'U9', kind: 'cup', name: 'Кубок', starts_on: '2026-12-23', players: 0, games: 0, status: 'active' }];
+    fake.rpc.event_roster = () => [];
+    let fail = true;
+    fake.rpc.event_delete = () => (fail ? { data: null, error: { message: 'event not empty' } } : null);
+    render(<CoachMatches groups={groups} admin />);
+    fireEvent.click(await screen.findByText('Состав и игры события'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Удалить событие' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Удалить событие' }));
+    await waitFor(() => expect(fake.rpcCalls('event_delete')).toEqual([{ t: 'e1' }]));
+    expect(await screen.findByText(/удалить его нельзя/)).toBeInTheDocument();
+    fail = false;
+  });
+
+  it('0270: события с играми не удалить из экрана, а тренеру отмена и удаление не показываются', async () => {
+    fake.db.matches = [];
+    fake.rpc.event_list = () => [{ id: 'e1', team: 'U9', kind: 'cup', name: 'Кубок', starts_on: '2026-12-23', players: 2, games: 2, status: 'active' }];
+    fake.rpc.event_roster = () => [];
+    const first = render(<CoachMatches groups={groups} admin />);
+    fireEvent.click(await screen.findByText('Состав и игры события'));
+    await screen.findByRole('button', { name: 'Отменить турнир' });
+    expect(screen.queryByRole('button', { name: 'Удалить событие' })).not.toBeInTheDocument();
+    first.unmount();
+    resetDetachedNav();
+    render(<CoachMatches groups={groups} />);
+    fireEvent.click(await screen.findByText('Состав и игры события'));
+    await screen.findByText('Добавить игру', { selector: 'h2' });
+    expect(screen.queryByRole('button', { name: /Отменить турнир|Удалить событие|Вернуть турнир/ })).not.toBeInTheDocument();
+  });
+
+  it('0270: отменённое событие не предлагается в «Добавить матч» и помечено «отменён»', async () => {
+    fake.db.matches = [];
+    fake.rpc.event_list = () => [
+      { id: 'e1', team: 'U9', kind: 'championship', name: 'Championship 2', starts_on: '2026-10-20', players: 0, games: 0, status: 'active' },
+      { id: 'e2', team: 'U9', kind: 'cup', name: 'Кубок отменён', starts_on: '2026-12-23', players: 0, games: 0, status: 'cancelled' },
+    ];
+    render(<CoachMatches groups={groups} />);
+    fireEvent.click(await screen.findByRole('button', { name: '+ Матч' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Матч уже сыгран, ввести результат' }));
+    const card = screen.getByLabelText('Добавить матч');
+    expect(within(card).getByText('Championship 2')).toBeInTheDocument();
+    expect(within(card).queryByText('Кубок отменён')).not.toBeInTheDocument();
+    expect(screen.getByText('отменён')).toBeInTheDocument();
+  });
+
   describe('матч чемпионата и ушедшие игроки', () => {
     const setupChamp = (rows: Record<string, unknown>[]) => {
       fake.db.matches = [{ id: 'm1', team: 'U9', played_on: '2026-11-02', opponent: 'Олимп', goals_for: null, goals_against: null }];
