@@ -1,4 +1,4 @@
--- pgTAP: #269, Поступления: абонементы за месяц (0263). Условия: docs/acceptance/owner-finance-269-income-subs-2026-12-10.md (А1–А5).
+-- pgTAP: #269, Поступления: абонементы за месяц (0264). Условия: docs/acceptance/owner-finance-269-income-subs-2026-12-10.md (А1–А5).
 begin;
 create extension if not exists pgtap;
 select plan(24);
@@ -7,7 +7,7 @@ alter default privileges in schema public grant execute on functions to anon, au
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema owner_private grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema owner_private grant execute on functions to anon, authenticated, service_role;
-\i db/migrations/0263_owner_income_subscriptions.sql
+\i db/migrations/0264_owner_income_subscriptions.sql
 select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'owner_income_subscriptions'
   and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('service_role', p.oid, 'execute') or not has_function_privilege('authenticated', p.oid, 'execute')
        or exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0))), 0, 'А1: права: только authenticated, на базе с привилегиями по умолчанию Supabase');
