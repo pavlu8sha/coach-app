@@ -198,6 +198,7 @@ export default function Home({ isAdmin = false, onGuest }: { isAdmin?: boolean; 
             </div>
           )}
           {statusRow}
+          <ListRow title="Сборы" sub={['Лагеря и сборы клуба']} onClick={() => nav.push('hm.camps')} />
           <button className="ks-btn secondary" onClick={() => nav.push('hm.link')}>
             + Добавить ещё одного ребёнка
           </button>

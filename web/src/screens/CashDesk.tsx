@@ -577,7 +577,7 @@ function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, locke
   };
   return (
     <div className="ks-card ks-due">
-      <div className="ks-line"><b style={{ overflowWrap: 'anywhere' }}>{due.title}</b><span role="img" aria-label={`Осталось оплатить ${gel(left)}`}><Pill tone="danger" dot>{gel(left)}</Pill></span></div>
+      <div className="ks-line"><b style={{ overflowWrap: 'anywhere' }}>{due.title}</b><span role="img" aria-label={`Осталось оплатить ${gel(left)}`}><Pill tone={due.advance ? 'neutral' : 'danger'} dot>{gel(left)}</Pill></span></div>
       <div className="ks-muted" style={{ fontSize: 13 }}>{due.paid > 0 ? `Внесено ${gel(due.paid)} из ${gel(due.due)}` : `К оплате ${gel(due.due)}`}{due.sub ? ` · ${due.sub}` : ''}</div>
       <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={locked} onClick={onOpen}>{open ? 'Свернуть' : 'Принять оплату'}</button>
       {open && (
