@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0265 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0266 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -325,7 +325,8 @@ with m(migration, applied) as (values
     and not has_function_privilege('anon', to_regprocedure('public.owner_salary_close(date,boolean)'), 'execute')
     and not has_function_privilege('public', to_regprocedure('public.owner_salary_close(date,boolean)'), 'execute')
     and not has_table_privilege('authenticated', to_regclass('owner_private.salary_period_closes'), 'select')
-  ), false))
+  ), false)),
+  ('0266_eq_admin_created_notice', coalesce(to_regprocedure('public.eq_notify_parent_created()') is not null and exists (select 1 from pg_trigger t where t.tgname = 'equipment_admin_created_notice' and not t.tgisinternal and t.tgrelid = to_regclass('public.equipment_orders') and t.tgdeferrable and t.tginitdeferred) and not has_function_privilege('authenticated', to_regprocedure('public.eq_notify_parent_created()'), 'execute') and not has_function_privilege('anon', to_regprocedure('public.eq_notify_parent_created()'), 'execute') and not has_function_privilege('service_role', to_regprocedure('public.eq_notify_parent_created()'), 'execute'), false))
 ),
 overrides(migration, status) as (
   select '0047_ind_no_autobook', case

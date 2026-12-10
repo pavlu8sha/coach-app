@@ -9,6 +9,7 @@ alter default privileges in schema public grant execute on functions to anon, au
 drop function if exists eq_digest_run(), eq_sewing_summary(), eq_sewing_mark(uuid[], uuid), eq_sewing_unmark(uuid), eq_digest_enabled(uuid), eq_notify_each_enabled(uuid), eq_notify_each_order(), eq_sewing_lines_reset() cascade;
 alter table equipment_order_lines drop column if exists sewing_batch_id;
 drop table if exists equipment_sewing_batches;
+set constraints equipment_admin_created_notice immediate; set constraints equipment_admin_created_notice deferred;
 alter table equipment_orders drop column if exists digest_sent_at;
 
 create or replace function k(n int) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-00000066' || lpad(n::text, 4, '0'))::uuid $$;
