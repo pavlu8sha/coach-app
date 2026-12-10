@@ -261,7 +261,7 @@ export default function EquipmentSewing({ onBack }: { onBack: () => void }) {
           ))}
           {sent.length > 0 && (
             <>
-              <p className="ks-label" style={{ marginTop: 12 }}>Передано в пошив, заказ ещё «Принят»: {sent.length} поз.</p>
+              <p className="ks-label" style={{ marginTop: 12 }}>Передано в пошив, ещё не выдано: {sent.length} поз.</p>
               {sent.map(l => (
                 <div key={l.line_id} style={{ display: 'flex', flexDirection: 'column', gap: 2, marginBottom: 14 }}>
                   <b>{l.player ?? 'Игрок'}</b>

@@ -19,7 +19,7 @@ describe('«К пошиву»: передано, но не выдано (Б5)', 
     });
     render(<EquipmentSewing onBack={() => {}} />);
     const details = (await screen.findByText('Передано раньше')).closest('details') as HTMLElement;
-    expect(within(details).getByText('Передано в пошив, заказ ещё «Принят»: 2 поз.')).toBeInTheDocument();
+    expect(within(details).getByText('Передано в пошив, ещё не выдано: 2 поз.')).toBeInTheDocument();
     expect(within(details).getByText('Fedorov Lev')).toBeInTheDocument();
     expect(within(details).getByText('U7-A · Игровая форма 140 × 1 · передано 04.12.2026')).toBeInTheDocument();
     expect(within(details).getByText('Игрок')).toBeInTheDocument();
@@ -31,17 +31,17 @@ describe('«К пошиву»: передано, но не выдано (Б5)', 
     fake.rpc.eq_sewing_summary = () => ({ ...base, sent: [] });
     const { unmount } = render(<EquipmentSewing onBack={() => {}} />);
     expect(await screen.findByText('Передано раньше')).toBeInTheDocument();
-    expect(screen.queryByText(/заказ ещё «Принят»/)).toBeNull();
+    expect(screen.queryByText(/ещё не выдано/)).toBeNull();
     unmount();
     fake.rpc.eq_sewing_summary = () => base;
     render(<EquipmentSewing onBack={() => {}} />);
     expect(await screen.findByText('Передано раньше')).toBeInTheDocument();
-    expect(screen.queryByText(/заказ ещё «Принят»/)).toBeNull();
+    expect(screen.queryByText(/ещё не выдано/)).toBeNull();
   });
 
   it('если передач нет, но sent есть, блок «Передано раньше» всё равно показан', async () => {
     fake.rpc.eq_sewing_summary = () => ({ ...base, batches: [], sent: [{ line_id: 'l1', order_id: 'o1', player: 'Fedorov Lev', group: 'U7-A', kit: 'Игровая форма', size: '140', qty: 1, batch_at: '2026-12-04T11:04:03Z' }] });
     render(<EquipmentSewing onBack={() => {}} />);
-    expect(await screen.findByText('Передано в пошив, заказ ещё «Принят»: 1 поз.')).toBeInTheDocument();
+    expect(await screen.findByText('Передано в пошив, ещё не выдано: 1 поз.')).toBeInTheDocument();
   });
 });

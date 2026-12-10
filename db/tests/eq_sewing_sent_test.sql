@@ -1,7 +1,7 @@
 -- pgTAP: «К пошиву», список sent: переданные в пошив, но не выданные позиции (0263; docs/acceptance/eq-652-sewing-sent-block-2026-12-10.md, Б1-Б4).
 begin;
 create extension if not exists pgtap;
-select plan(13);
+select plan(14);
 
 create or replace function k(n int) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-00000079' || lpad(n::text, 4, '0'))::uuid $$;
 insert into clubs (id, name) values (k(1), 'Клуб'), (k(2), 'Второй клуб');
@@ -16,14 +16,16 @@ insert into equipment_orders (id, club_id, player_id, ordered_on, source, status
   (k(23), k(1), k(6), '2026-12-02', 'parent', 'new'),      -- без передачи: основной список, не sent
   (k(24), k(1), k(6), '2026-12-02', 'parent', 'sewing'),   -- другой статус
   (k(25), k(2), k(7), '2026-12-01', 'admin', 'accepted'),  -- чужой клуб
-  (k(26), k(1), k(6), '2026-12-01', 'admin', 'accepted');  -- передача отменена
+  (k(26), k(1), k(6), '2026-12-01', 'admin', 'accepted'),  -- передача отменена
+  (k(27), k(1), k(6), '2026-12-01', 'parent', 'new');      -- передана, заказ ещё «Новый»: в sent
 insert into equipment_order_lines (id, order_id, kit, size, quantity, unit_price, sewing_batch_id) values
   (k(31), k(21), 'Игровая форма', '140', 2, 10, k(41)),
   (k(32), k(22), 'Шорты', 'S', 1, 10, k(41)),
   (k(33), k(23), 'Гамаши', null, 1, 10, null),
   (k(34), k(24), 'Шорты', 'M', 1, 10, k(41)),
   (k(35), k(25), 'Шорты', 'L', 1, 10, k(42)),
-  (k(36), k(26), 'Шапка', null, 1, 10, k(41));
+  (k(36), k(26), 'Шапка', null, 1, 10, k(41)),
+  (k(37), k(27), 'Шорты', 'M', 1, 10, k(41));
 insert into equipment_issues (order_id, kit) values (k(22), 'Шорты');
 -- заказ 26: передача отменена (строка снова без передачи, но с отметкой старой передачи быть не может, поэтому снимаем отметку и ставим отмену у второй передачи)
 insert into equipment_sewing_batches (id, club_id, created_by, created_by_name, request_id, qty, undone_at, undone_by, undone_by_name) values (k(43), k(1), k(11), 'Админ', gen_random_uuid(), 1, now(), k(11), 'Админ');
@@ -34,7 +36,8 @@ select set_config('request.jwt.claims', json_build_object('sub', k(11), 'role', 
 create temp table res on commit drop as select public.eq_sewing_summary() as j;
 grant all on res to authenticated;
 
-select is((select jsonb_array_length(j->'sent') from res), 1, 'Б1/Б2: в sent одна позиция (передана, не выдана, не отменена, свой клуб, статус accepted)');
+select is((select jsonb_array_length(j->'sent') from res), 2, 'Б1/Б2: в sent две позиции: заказы accepted и new (передана, не выдана, не отменена, свой клуб)');
+select is((select j->'sent'->1->>'line_id' from res), k(37)::text, 'Б1: вторая позиция: заказ в статусе «Новый»');
 select is((select j->'sent'->0->>'line_id' from res), k(31)::text, 'Б1: это позиция заказа 21');
 select is((select j->'sent'->0->>'player' from res), 'Fedorov Lev', 'Б1: имя игрока');
 select is((select j->'sent'->0->>'group' from res), 'U7-A', 'Б1: группа');
@@ -45,7 +48,7 @@ select is((select (j->>'total_qty')::int from res), 1, 'Б3: основной с
 select is((select j->'lines'->0->>'line_id' from res), k(33)::text, 'Б3: lines без изменений');
 select is((select jsonb_array_length(j->'batches') from res), 1, 'Б3: batches без изменений (одна неотменённая передача клуба)');
 
-select is((select jsonb_array_length(public.eq_sewing_summary()->'sent')), 1, 'Б3: повторный вызов даёт тот же sent');
+select is((select jsonb_array_length(public.eq_sewing_summary()->'sent')), 2, 'Б3: повторный вызов даёт тот же sent');
 
 select set_config('request.jwt.claims', json_build_object('sub', k(12), 'role', 'authenticated')::text, true);
 select throws_ok($$ select public.eq_sewing_summary() $$, '42501', 'forbidden', 'Б4: не администратору forbidden');
