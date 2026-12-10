@@ -385,6 +385,17 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0259-salary-calc.sq
    && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0259_salary_calc.sql >/dev/null 2>&1; then
   echo "ok - rollback 0259 убрал расчёт, ставки и зарплаты на месте, повторное применение проходит"
 else echo "not ok - rollback 0259 не отработал"; fail=1; fi
+# 0263 (Поступления: абонементы за месяц): на базе без неё строка 0263 даёт NOT_APPLIED и preflight не падает.
+preflight_partial "без 0263" '0263_owner_income_subscriptions' 0263_owner_income_subscriptions
+# Откат 0263: убирает функцию; повторное применение проходит.
+echo "== rollback 0263 (db/ops/rollback-0263-owner-income-subscriptions.sql)"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0263_owner_income_subscriptions.sql >/dev/null 2>&1
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0263-owner-income-subscriptions.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -q -At -d "$rbdb" -c "select to_regprocedure('public.owner_income_subscriptions(date)') is null and to_regprocedure('public.owner_income_summary(date,date)') is not null")" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0263_owner_income_subscriptions.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0263_owner_income_subscriptions.sql >/dev/null 2>&1; then
+  echo "ok - rollback 0263 убрал функцию, поступления на месте, повторное применение проходит"
+else echo "not ok - rollback 0263 не отработал"; fail=1; fi
 # Откат 0247 (#951–#953, пачка 1): конфигурация search_path всех 26 функций до 0247 фиксируется, после отката совпадает точно; повторное применение даёт пустой путь у всех 26.
 echo "== rollback 0247 (db/ops/rollback-0247-definer-batch1.sql)"
 rb47="${DB}_rb47"
