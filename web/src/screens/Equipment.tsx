@@ -35,6 +35,7 @@ const errText = (m: string) =>
   m.includes('order cancelled') ? 'Заказ отменён: менять его нельзя. Сначала восстановите заказ.' : m.includes('already cancelled') ? 'Заказ уже отменён.' : m.includes('not cancelled') ? 'Заказ не отменён.' : m.includes('reason required') ? 'Укажите причину отмены.' :
   m.includes('parent order') ? 'Заказ оформил родитель: удалить его нельзя, можно только отменить.' : m.includes('order has events') ? 'У заказа есть история (отмена, восстановление или правки): удалить его нельзя, его можно отменить.' :
   m.includes('bad transition') ? 'Статус можно менять только на один шаг вперёд (назад — администратору).' : m.includes('bad status') ? 'Такого статуса нет.' : m.includes('not all issued') ? 'Статус «Выдан» можно поставить, только когда выданы все вещи заказа.' :
+  m.includes('bad size list') ? 'Размеры указаны неверно: до 20 размеров, каждый не длиннее 12 знаков, без повторов.' :
   m.includes('bundle freeze not applied') ? 'Скидка на комплект ещё не включена в базе (нужна заморозка прежних скидок, шаг 2c). Обратитесь к администратору.' : m.includes('preview changed') ? 'Данные заказов игрока изменились после расчёта. Ничего не применено: нажмите кнопку ещё раз, проверьте новые суммы и подтвердите.' : m.includes('confirm required') ? 'Нужно подтверждение: обновите экран и повторите.' : m.includes('discount fields are managed') ? 'Скидка на комплект считается системой: править её вручную нельзя.' :
   m.includes('Could not find the function') || m.includes('equipment_issues') ? 'Модуль ещё не установлен в базе (миграция 0036).' : coachError(m);
 // Предпросмотр расчёта скидки (eq_bundle_preview / eq_restore_preview): суммы заказов игрока до и после, переплата.
@@ -439,6 +440,37 @@ function Catalog({ onBack }: { onBack: () => void }) {
   const [price, setPrice] = useState('');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  // Размеры позиций (#652): список по каждой вещи; «Единый» у вещи без размера (шапка).
+  const [sizesBy, setSizesBy] = useState<Record<string, string[]>>({});
+  const [sizesText, setSizesText] = useState('');
+  const [sizesMsg, setSizesMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [sizesReload, setSizesReload] = useState(0);
+  // Пока размеры не загружены (или загрузка не удалась), редактировать их нельзя: пустое поле не должно стереть настроенный список.
+  const [sizesState, setSizesState] = useState<'loading' | 'ok' | 'error'>('loading');
+  useEffect(() => {
+    let live = true;
+    void Promise.resolve(supabase.rpc('eq_kit_sizes')).then((r: any) => {
+      if (!live) return;
+      if (!r || r.error) { setSizesState('error'); return; }
+      const by: Record<string, string[]> = {};
+      ((r.data ?? []) as { kit: string; size: string }[]).forEach(x => { (by[x.kit] ??= []).push(x.size); });
+      setSizesBy(by);
+      setSizesState('ok');
+    }).catch(() => { if (live) setSizesState('error'); });
+    return () => { live = false; };
+  }, [sizesReload]);
+  const sizesReady = sizesState === 'ok';
+  const pickKit = (k: Kit) => { if (!sizesReady) { setKit(k.kit); setPrice(String(k.price)); return; } setKit(k.kit); setPrice(String(k.price)); setSizesText((sizesBy[k.kit] ?? []).join(', ')); setSizesMsg(null); };
+  const parsedSizes = sizesText.split(/[,;/\n]+/).map(x => x.trim()).filter(Boolean).filter((x, i, a) => a.findIndex(y => y.toLowerCase() === x.toLowerCase()) === i);
+  const inCatalog = sizesReady && !!kits?.some(k => k.kit === kit.trim());
+  const saveSizes = async () => {
+    setBusy(true);
+    const r = await supabase.rpc('eq_sizes_save', { k: kit.trim(), sizes: parsedSizes });
+    setBusy(false);
+    if (r.error) return setSizesMsg({ ok: false, text: errText(r.error.message) });
+    setSizesMsg({ ok: true, text: parsedSizes.length ? 'Размеры сохранены. Родитель увидит их при заказе.' : 'Размеры убраны: родитель эту вещь заказать не сможет, пока их нет.' });
+    setSizesReload(n => n + 1);
+  };
   const save = async () => {
     setBusy(true);
     const r = await supabase.rpc('eq_catalog_save', { k: kit, pr: num(price), d: today() });
@@ -453,13 +485,21 @@ function Catalog({ onBack }: { onBack: () => void }) {
     <main className="page">
       <BackNav onBack={onBack} managed />
       <h1>Каталог</h1>
-      {!kits ? <Loading /> : kits.map(k => <ListRow key={k.kit} title={k.kit} end={<b>{gel(k.price)}</b>} onClick={() => { setKit(k.kit); setPrice(String(k.price)); }} />)}
+      {!kits ? <Loading /> : kits.map(k => <ListRow key={k.kit} title={k.kit} sub={sizesReady ? [sizesBy[k.kit]?.length ? `Размеры: ${sizesBy[k.kit].join(', ')}` : 'Размеры не заданы'] : undefined} end={<b>{gel(k.price)}</b>} onClick={() => pickKit(k)} />)}
       <h3>Позиция и цена</h3>
       <p className="muted">Выберите позицию выше, чтобы изменить цену, или введите новое название. Новая цена действует с сегодняшнего дня.</p>
       <label className="field">Название<input value={kit} maxLength={80} onChange={e => setKit(e.target.value)} /></label>
       <label className="field">Цена, ₾<input inputMode="decimal" value={price} onChange={e => setPrice(e.target.value)} /></label>
       {msg && <p className={msg.ok ? 'muted' : 'error'}>{msg.text}</p>}
       <button type="button" className="ks-btn" disabled={busy || !kit.trim() || price.trim() === '' || Number.isNaN(num(price))} onClick={() => void save()}>Сохранить</button>
+      <h3>Размеры</h3>
+      <p className="muted">Выберите позицию выше и перечислите размеры через запятую (например: 28-30, 31-33, 34-36). Для вещи без размера (шапка) напишите: Единый, родитель выберет её без размера. Без размеров вещь родитель заказать не сможет.</p>
+      <label className="field">Размеры<input aria-label="Размеры позиции" value={sizesText} disabled={!inCatalog} onChange={e => setSizesText(e.target.value)} /></label>
+      {sizesState === 'loading' && <p className="muted">Загружаю размеры…</p>}
+      {sizesState === 'error' && <p className="error">Не удалось загрузить размеры, поэтому менять их сейчас нельзя. <button type="button" className="ks-btn secondary" onClick={() => { setSizesState('loading'); setSizesReload(n => n + 1); }}>Повторить</button></p>}
+      {sizesReady && kit.trim() && !kits?.some(k => k.kit === kit.trim()) && <p className="muted">Сначала сохраните позицию с ценой, потом задайте размеры.</p>}
+      {sizesMsg && <p className={sizesMsg.ok ? 'muted' : 'error'}>{sizesMsg.text}</p>}
+      <button type="button" className="ks-btn secondary" disabled={busy || !inCatalog} onClick={() => void saveSizes()}>Сохранить размеры</button>
     </main>
   );
 }
