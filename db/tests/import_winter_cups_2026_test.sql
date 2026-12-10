@@ -1,7 +1,7 @@
 -- pgTAP: импорт зимних кубков 2026 (db/ops/import-winter-cups-2026.sql). Условия: docs/acceptance/import-winter-cups-2026-2026-12-10.md.
 begin;
 create extension if not exists pgtap;
-select plan(42);
+select plan(47);
 
 create function tx(n int) returns uuid language sql immutable as $$
   select ('00000000-0000-0000-0000-' || lpad(to_hex(n), 12, '0'))::uuid
@@ -14,7 +14,7 @@ end $$;
 
 insert into clubs (id, name) values (tx(1), 'Клуб');
 insert into groups (id, club_id, name) values
-  (tx(10), tx(1), 'U13-A'), (tx(11), tx(1), 'U10-A'), (tx(12), tx(1), 'U9'), (tx(13), tx(1), 'U13-B'), (tx(14), tx(1), 'U9-A');
+  (tx(10), tx(1), 'U13-A'), (tx(11), tx(1), 'U10-A'), (tx(12), tx(1), 'U9-B'), (tx(13), tx(1), 'U13-B'), (tx(14), tx(1), 'U9-A');
 insert into users (id, telegram_id, display_name, is_admin) values
   (tx(21), 9101, 'Родитель Kotov', false), (tx(22), 9102, 'Родитель Kyral', false);
 insert into players (id, club_id, group_id, full_name, status, birth_date) values
@@ -29,9 +29,10 @@ insert into players (id, club_id, group_id, full_name, status, birth_date) value
   (tx(109), tx(1), tx(11), 'Khitarishvili Giorgi', 'active', '2016-04-01'),
   (tx(110), tx(1), tx(11), 'Zaporozhets Roman', 'active', '2016-05-01'),
   (tx(111), tx(1), tx(11), 'Dialameh Karim', 'active', '2016-06-01'),
-  (tx(112), tx(1), tx(12), 'Kyral Misha', 'active', '2017-01-01'),
-  (tx(113), tx(1), tx(12), 'Goltsev Lev', 'active', '2017-02-01'),
-  (tx(114), tx(1), tx(13), 'Другой Игрок', 'active', '2012-01-01');
+  (tx(112), tx(1), tx(14), 'Kyral Misha', 'active', '2017-01-01'),
+  (tx(113), tx(1), tx(14), 'Goltsev Lev', 'active', '2017-02-01'),
+  (tx(114), tx(1), tx(13), 'Другой Игрок', 'active', '2012-01-01'),
+  (tx(115), tx(1), null, 'Zaporozhichenko Maksim', 'inactive', null);
 insert into player_guardians (player_id, user_id, consent_version, consent_given_at) values
   (tx(106), tx(21), 'test', now()), (tx(112), tx(22), 'test', now());
 insert into matches (id, club_id, played_on, team, opponent, goals_for, goals_against, kind)
@@ -78,6 +79,14 @@ update players set full_name = 'Другое Имя' where id = tx(113);
 select throws_like(:'body', 'импорт остановлен, ничего не записано:%', 'О1: бомбардир не найден останавливает импорт');
 update players set full_name = 'Goltsev Lev' where id = tx(113);
 
+-- Явный пропуск бомбардира, которого нет в базе (ov = "-"): остальное пишется, его голы нет.
+update players set full_name = 'Другое Имя 2' where id = tx(108);
+select throws_like(:'body', 'импорт остановлен, ничего не записано:%', 'О1: Parfenov не найден останавливает импорт');
+select lives_ok(replace(:'body', 'ov jsonb := ''{}''::jsonb', 'ov jsonb := ''{"U10-A|Parfenov": "-"}''::jsonb'), 'О1: ov "-" пропускает отсутствующего бомбардира');
+select is((select count(*)::int from match_players mp join matches m on m.id = mp.match_id where m.external_id like 'T26W-%'), 18, 'О1: при пропуске записано 18 строк составов');
+select lives_ok(:'rollback', 'Р1: откат после пропуска выполняется');
+update players set full_name = 'Parfenov Artem' where id = tx(108);
+
 -- Основной прогон.
 select lives_ok(:'body', 'З1: импорт выполняется');
 select is((select count(*)::int from tournaments where external_id like 'T26W-%'), 4, 'З1: 4 турнира');
@@ -92,6 +101,7 @@ select is((select sum(mp.goals)::int from match_players mp join matches m on m.i
 select is((select count(*)::int from matches m where m.external_id like 'T26W-%' and not exists (select 1 from match_players x where x.match_id = m.id)), 5, 'З1: 5 матчей без бомбардиров остались без строк составов');
 select is((select mp.player_id from match_players mp join matches m on m.id = mp.match_id where m.external_id = 'T26W-U13-A-20260201'), tx(104), 'О2: Sechko в U13-A — старший брат');
 select is((select count(*)::int from match_players where player_id = tx(105)), 0, 'О2: младший Sechko без записей');
+select is((select count(*)::int from match_players where player_id = tx(110)) + (select count(*)::int from match_players where player_id = tx(115)), 1, 'З1: Zaporozhets — игрок группы, а не Zaporozhichenko');
 select is((select count(*)::int from match_players where player_id = tx(103)), 1, 'З1: неактивный игрок группы находится (Omelchenko)');
 
 -- З2: ничего не начисляется
@@ -108,7 +118,7 @@ delete from matches where id = tx(902);
 
 -- З3 и И1
 select is((select count(*)::int from matches where external_id is null or external_id not like 'T26W-%'), 1, 'З3: чужие матчи не тронуты');
-select is((select count(*)::int from players), 14, 'З3: игроки не тронуты');
+select is((select count(*)::int from players), 15, 'З3: игроки не тронуты');
 select lives_ok(:'body', 'И1: повторный запуск не падает');
 select is((select count(*)::int from matches where external_id like 'T26W-%') * 100 + (select count(*)::int from match_players mp join matches m on m.id = mp.match_id where m.external_id like 'T26W-%') + (select count(*)::int from tournaments where external_id like 'T26W-%') * 10000, 41522, 'И1: повтор ничего не дублирует');
 

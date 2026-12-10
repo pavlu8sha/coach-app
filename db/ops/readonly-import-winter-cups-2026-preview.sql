@@ -1,10 +1,10 @@
 -- ТОЛЬКО ЧТЕНИЕ. Предпросмотр импорта зимних кубков 2026 (условия приёмки: docs/acceptance/import-winter-cups-2026-2026-12-10.md).
 -- Запускать блоки по очереди; ничего не пишет.
 
--- 1) Группы: должно быть 4 строки (U13-A, U10-A, U9, U13-B).
+-- 1) Группы: U13-A, U10-A, U13-B обязательны; для команды U9 нужна хотя бы одна из U9-A/U9-B (отдельной группы «U9» может не быть).
 select g.name, count(p.id) filter (where p.status = 'active') as active_players, count(p.id) as all_players
   from groups g left join players p on p.group_id = g.id
- where g.name in ('U13-A', 'U10-A', 'U9', 'U13-B')
+ where g.name in ('U13-A', 'U10-A', 'U9', 'U13-B', 'U9-A', 'U9-B')
  group by g.name order by g.name;
 
 -- 2) Бомбардиры (12 фамилий): кандидаты в игроки. «в группе команды» = да — первый выбор скрипта; если в группе их нет, скрипт берёт любого
@@ -12,7 +12,7 @@ select g.name, count(p.id) filter (where p.status = 'active') as active_players,
 with sc(team, surname, rx, n_matches, goals) as (values
   ('U13-A', 'Yaremchuk', 'yarem', 1, 2), ('U13-A', 'Kabanov', 'kaban', 1, 1), ('U13-A', 'Omelchenko', 'omel', 1, 1), ('U13-A', 'Sechko', 'se?chko|siachko|sia?chk', 1, 1),
   ('U10-A', 'Kotov', 'kotov', 3, 6), ('U10-A', 'Matusevich', 'matus', 4, 6), ('U10-A', 'Parfenov', 'parfen', 4, 6), ('U10-A', 'Khitarishvili', 'k?hitar', 2, 2),
-  ('U10-A', 'Zaporozhets', 'zaporo', 1, 1), ('U10-A', 'Dialameh', 'dial|dilam', 2, 2), ('U9', 'Kyral', 'kyral|kiral', 1, 1), ('U9', 'Goltsev', 'gol[tc]', 1, 1))
+  ('U10-A', 'Zaporozhets', 'zaporozhet', 1, 1), ('U10-A', 'Dialameh', 'dial|dilam', 2, 2), ('U9', 'Kyral', 'kyral|kiral', 1, 1), ('U9', 'Goltsev', 'gol[tc]', 1, 1))
 select sc.team, sc.surname, sc.n_matches as matches_in_list, sc.goals,
        p.full_name, g.name as player_group, p.status, p.birth_date, (g.name = sc.team) as in_team_group,
        count(*) over (partition by sc.team, sc.surname) as candidates
@@ -31,3 +31,9 @@ select m.id, m.team, m.played_on, m.opponent, m.goals_for, m.goals_against, m.ex
 select (select count(*) from tournaments where external_id like 'T26W-%') as tournaments_imported,
        (select count(*) from matches where external_id like 'T26W-%') as matches_imported,
        (select count(*) from matches where played_on between '2026-01-01' and '2026-02-28') as matches_in_jan_feb_all;
+
+-- 5) Поиск игрока, которого не нашли по фамилии из таблицы (подставьте часть фамилии/имени).
+select p.id, p.full_name, g.name as player_group, p.status, p.birth_date
+  from players p left join groups g on g.id = p.group_id
+ where p.full_name ~* 'par[fph]|farf|парф'
+ order by p.full_name;

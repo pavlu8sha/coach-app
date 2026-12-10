@@ -3,12 +3,12 @@
 -- Порядок: 1) readonly-import-winter-cups-2026-preview.sql; 2) do-блок ниже отдельным запуском (без begin/commit);
 -- 3) сверка из конца файла отдельным запуском. Откат: rollback-import-winter-cups-2026.sql.
 -- Неоднозначных игроков скрипт не угадывает: он останавливается и ничего не пишет. Тогда впишите замену в ov
--- (формат: {"U10-A|Kotov": "Полное имя игрока"}) и запустите снова. Повторный запуск ничего не дублирует.
+-- (формат: {"U10-A|Kotov": "Полное имя игрока"}; значение "-" означает: бомбардира в базе нет, его голы не записывать) и запустите снова. Повторный запуск ничего не дублирует.
 do $$
 declare
   club uuid; n_club int;
   ov jsonb := '{}'::jsonb;
-  rx jsonb := '{"Yaremchuk":"yarem","Kabanov":"kaban","Omelchenko":"omel","Sechko":"se?chko|siachko|sia?chk","Kotov":"kotov","Matusevich":"matus","Parfenov":"parfen","Khitarishvili":"k?hitar","Zaporozhets":"zaporo","Dialameh":"dial|dilam","Kyral":"kyral|kiral","Goltsev":"gol[tc]"}';
+  rx jsonb := '{"Yaremchuk":"yarem","Kabanov":"kaban","Omelchenko":"omel","Sechko":"se?chko|siachko|sia?chk","Kotov":"kotov","Matusevich":"matus","Parfenov":"parfen","Khitarishvili":"k?hitar","Zaporozhets":"zaporozhet","Dialameh":"dial|dilam","Kyral":"kyral|kiral","Goltsev":"gol[tc]"}';
   tours jsonb := '[{"x":"T26W-LABUCHA-U13-A","name":"Labucha cup","team":"U13-A","from":"2026-01-17"},{"x":"T26W-LABUCHA-U10-A","name":"Labucha cup","team":"U10-A","from":"2026-01-31"},{"x":"T26W-VAKHO-U9","name":"Vakho cup","team":"U9","from":"2026-02-01"},{"x":"T26W-VAKHO-U13-B","name":"Vakho cup","team":"U13-B","from":"2026-01-31"}]';
   ms jsonb := '[{"t":"T26W-LABUCHA-U13-A","team":"U13-A","d":"2026-01-17","opp":"Vere","gf":3,"ga":2,"sc":[["Yaremchuk",2],["Kabanov",1]]},{"t":"T26W-LABUCHA-U13-A","team":"U13-A","d":"2026-01-31","opp":"Golden","gf":1,"ga":2,"sc":[["Omelchenko",1]]},{"t":"T26W-LABUCHA-U13-A","team":"U13-A","d":"2026-02-01","opp":"Iberia","gf":1,"ga":9,"sc":[["Sechko",1]]},{"t":"T26W-LABUCHA-U10-A","team":"U10-A","d":"2026-01-31","opp":"Vere","gf":8,"ga":4,"sc":[["Kotov",3],["Matusevich",2],["Parfenov",1],["Khitarishvili",1],["Zaporozhets",1]]},{"t":"T26W-LABUCHA-U10-A","team":"U10-A","d":"2026-02-01","opp":"Mtawminda","gf":5,"ga":2,"sc":[["Kotov",2],["Parfenov",1],["Khitarishvili",1],["Matusevich",1]]},{"t":"T26W-LABUCHA-U10-A","team":"U10-A","d":"2026-02-07","opp":"Golden","gf":4,"ga":6,"sc":[["Parfenov",2],["Matusevich",1],["Dialameh",1]]},{"t":"T26W-LABUCHA-U10-A","team":"U10-A","d":"2026-02-08","opp":"Vikings","gf":5,"ga":0,"sc":[["Matusevich",2],["Parfenov",2],["Kotov",1]]},{"t":"T26W-LABUCHA-U10-A","team":"U10-A","d":"2026-02-12","opp":"Didube","gf":2,"ga":1,"sc":[["Dialameh",1]]},{"t":"T26W-LABUCHA-U10-A","team":"U10-A","d":"2026-02-14","opp":"Junker","gf":0,"ga":7,"sc":[]},{"t":"T26W-VAKHO-U9","team":"U9","d":"2026-02-01","opp":"Sansona","gf":0,"ga":5,"sc":[]},{"t":"T26W-VAKHO-U9","team":"U9","d":"2026-02-08","opp":"Gldani","gf":1,"ga":6,"sc":[["Kyral",1]]},{"t":"T26W-VAKHO-U9","team":"U9","d":"2026-02-15","opp":"Vazisubani","gf":1,"ga":2,"sc":[["Goltsev",1]]},{"t":"T26W-VAKHO-U13-B","team":"U13-B","d":"2026-01-31","opp":"Mimino-2","gf":1,"ga":4,"sc":[]},{"t":"T26W-VAKHO-U13-B","team":"U13-B","d":"2026-02-07","opp":"Lomebi","gf":1,"ga":5,"sc":[]},{"t":"T26W-VAKHO-U13-B","team":"U13-B","d":"2026-02-15","opp":"Sansona","gf":0,"ga":17,"sc":[]}]';
   m jsonb; s jsonb; tid uuid; mid uuid; cands uuid[]; names text; probs text := ''; res jsonb := '{}'::jsonb; key text; x text; n_tour int := 0; n_match int := 0; n_pl int := 0;
@@ -17,7 +17,7 @@ begin
   if n_club <> 1 then raise exception 'ожидался ровно один клуб, найдено %', n_club; end if;
   select id into club from clubs;
   for m in select * from jsonb_array_elements(tours) loop
-    if not exists (select 1 from groups g where g.club_id = club and g.name = m->>'team') then probs := probs || format(E'\nгруппа не найдена: %s', m->>'team'); end if;
+    if not exists (select 1 from groups g where g.club_id = club and (g.name = m->>'team' or g.name like (m->>'team') || '-%')) then probs := probs || format(E'\nгруппа не найдена: %s', m->>'team'); end if;
   end loop;
   for m in select * from jsonb_array_elements(ms) loop
     if exists (select 1 from matches z where z.club_id = club and z.team = m->>'team' and z.played_on = (m->>'d')::date and lower(coalesce(z.opponent, '')) = lower(m->>'opp') and z.external_id is distinct from ('T26W-' || (m->>'team') || '-' || replace(m->>'d', '-', ''))) then
@@ -26,6 +26,10 @@ begin
     for s in select * from jsonb_array_elements(m->'sc') loop
       key := (m->>'team') || '|' || (s->>0);
       if res ? key then continue; end if;
+      if ov ? key and ov->>key = '-' then
+        res := res || jsonb_build_object(key, null);
+        continue;
+      end if;
       if ov ? key then
         select array_agg(p.id) into cands from players p where p.club_id = club and p.full_name = ov->>key;
       else
@@ -58,6 +62,7 @@ begin
       returning id into mid;
     n_match := n_match + 1;
     for s in select * from jsonb_array_elements(m->'sc') loop
+      if res->>((m->>'team') || '|' || (s->>0)) is null then continue; end if;
       insert into match_players (match_id, player_id, played, goals)
         values (mid, (res->>((m->>'team') || '|' || (s->>0)))::uuid, true, (s->>1)::int);
       n_pl := n_pl + 1;
