@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0265 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0267 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -325,6 +325,15 @@ with m(migration, applied) as (values
     and not has_function_privilege('anon', to_regprocedure('public.owner_salary_close(date,boolean)'), 'execute')
     and not has_function_privilege('public', to_regprocedure('public.owner_salary_close(date,boolean)'), 'execute')
     and not has_table_privilege('authenticated', to_regclass('owner_private.salary_period_closes'), 'select')
+  ), false)),
+  ('0267_owner_report', coalesce((
+    to_regclass('owner_private.report_sources') is not null
+    and (select count(*) = 2 from pg_proc p where p.oid in (to_regprocedure('public.owner_report_summary(date,date)'), to_regprocedure('public.owner_report_set_complete(boolean)')) and p.prosecdef and p.proconfig = array['search_path=""'])
+    and has_function_privilege('authenticated', to_regprocedure('public.owner_report_summary(date,date)'), 'execute')
+    and has_function_privilege('authenticated', to_regprocedure('public.owner_report_set_complete(boolean)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.owner_report_summary(date,date)'), 'execute')
+    and not has_function_privilege('public', to_regprocedure('public.owner_report_summary(date,date)'), 'execute')
+    and not has_table_privilege('authenticated', to_regclass('owner_private.report_sources'), 'select')
   ), false))
 ),
 overrides(migration, status) as (

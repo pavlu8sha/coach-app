@@ -114,4 +114,9 @@ select '0265 закрытие зарплатного периода Owner: та�
         and (select count(*) = 3 from pg_proc p where p.oid in (to_regprocedure('public.owner_salary_calc_apply(date)'), to_regprocedure('public.owner_salary_accrual_add(text,date,text,numeric,text)'), to_regprocedure('public.owner_salary_accrual_void(uuid,text)')) and position('salary_period_open' in p.prosrc) > 0)
         and (select count(*) = 4 from pg_proc p where p.oid in (to_regprocedure('public.owner_salary_close_preview(date)'), to_regprocedure('public.owner_salary_close(date,boolean)'), to_regprocedure('public.owner_salary_closes()'), to_regprocedure('public.owner_salary_close_detail(date)')) and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('public', p.oid, 'execute'))
         and not has_table_privilege('authenticated', to_regclass('owner_private.salary_period_closes'), 'select'))
+union all
+select '0267 отчёт владельца: таблица отметки закрыта, 2 RPC SECURITY DEFINER, search_path пусто; RPC исполняет только authenticated', to_regclass('owner_private.report_sources') is not null, null, null,
+       (to_regclass('owner_private.report_sources') is not null
+        and (select count(*) = 2 from pg_proc p where p.oid in (to_regprocedure('public.owner_report_summary(date,date)'), to_regprocedure('public.owner_report_set_complete(boolean)')) and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('public', p.oid, 'execute'))
+        and not has_table_privilege('authenticated', to_regclass('owner_private.report_sources'), 'select'))
 order by ok, 1;
