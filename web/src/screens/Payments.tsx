@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { loadMyChildren } from '../lib/myChildren';
 import { loadPayMode, type PayMode } from '../lib/payMode';
 import { supabase } from '../lib/supabase';
+import { useNavStore } from '../nav';
 import { EmptyState, Pill, SkeletonRows } from '../ui/components';
 import PaymentInfo from './PaymentInfo';
 import { errMsg } from '../lib/coach';
@@ -39,6 +40,9 @@ export default function Payments() {
   const [error, setError] = useState<string | null>(null);
   const [debtError, setDebtError] = useState(false);
   const [reload, setReload] = useState(0);
+  const navStore = useNavStore();
+  // долг по экипировке: переход в «Профиль → Экипировка» (запись стека профиля, «Назад» возвращает в профиль)
+  const openOrder = () => { navStore.push('profile', { screen: 'p.view', params: { v: 'equipment' } }); navStore.selectRoot('profile'); };
 
   useEffect(() => {
     setDebtError(false);
@@ -133,6 +137,7 @@ export default function Payments() {
                     <b>{gel(d.debt)}</b>
                   </div>
                   <div className="debt-sub">{KIND_NAME[d.kind]} · внесено {gel(d.paid)} из {gel(d.due)}</div>
+                  {d.kind === 'eq' && <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} onClick={openOrder}>Открыть заказ</button>}
                 </div>
               ))}
             </div>
