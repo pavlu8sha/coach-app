@@ -8,6 +8,7 @@ import { tbilisiToday as today } from './OwnerExpenses';
 // Условия приёмки: docs/acceptance/owner-finance-269-report-2026-12-10.md (Д2–Д6)
 const data = (over: Record<string, unknown> = {}) => ({
   received: 1500, expenses: 300, salary_paid: 700, salary_accrued: 1000, salary_balance_end: 400,
+  received_by_method: [{ method: 'Наличные', total_sum: 1000 }, { method: 'Перевод', total_sum: 500 }],
   expenses_by_category: [{ name: 'Аренда', total_sum: 250 }, { name: 'Мячи', total_sum: 50 }],
   sources_complete: false, net: null, ...over,
 });
@@ -33,7 +34,7 @@ describe('Экран «Итоги за период» владельца', () =>
     expect(screen.getByText('1 500 ₾')).toBeTruthy();
     expect(screen.getByText('Расходы клуба')).toBeTruthy();
     expect(screen.getByText('Выплачено сотрудникам')).toBeTruthy();
-    expect(screen.getByText('К выплате на конец месяца')).toBeTruthy();
+    expect(screen.getByText('К выплате на конец периода')).toBeTruthy();
     expect(screen.getByText('Аренда')).toBeTruthy();
   });
 
@@ -54,7 +55,7 @@ describe('Экран «Итоги за период» владельца', () =>
     fireEvent.click(await screen.findByRole('button', { name: 'Источники полные: показывать итог' }));
     await screen.findByText('Чистое движение');
     expect(fake.rpcCalls('owner_report_set_complete')[0]).toEqual({ p_complete: true });
-    expect(screen.getByText('500 ₾')).toBeTruthy();
+    expect(screen.getAllByText('500 ₾').length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: 'Снять отметку о полноте' })).toBeTruthy();
   });
 
@@ -98,6 +99,30 @@ describe('Экран «Итоги за период» владельца', () =>
   it('Переплата подписывается «Переплачено»', async () => {
     fake.rpc.owner_report_summary = () => data({ salary_balance_end: -50 });
     open();
-    await screen.findByText('Переплачено на конец месяца');
+    await screen.findByText('Переплачено на конец периода');
+  });
+
+  it('Д4: показывает поступления по способу оплаты', async () => {
+    fake.rpc.owner_report_summary = () => data();
+    open();
+    await screen.findByText('Получено по способу оплаты');
+    expect(screen.getByText('Наличные')).toBeTruthy();
+    expect(screen.getByText('Перевод')).toBeTruthy();
+  });
+
+  it('Д7: произвольный период отправляет выбранные даты; конец раньше начала запрос не шлёт', async () => {
+    fake.rpc.owner_report_summary = () => data();
+    const { container } = open();
+    await screen.findByText('Получено');
+    fireEvent.click(screen.getByRole('tab', { name: 'Период' }));
+    const [a, b] = Array.from(container.querySelectorAll('input[type="date"]')) as HTMLInputElement[];
+    fireEvent.change(a, { target: { value: '2026-10-05' } });
+    fireEvent.change(b, { target: { value: '2026-11-20' } });
+    await waitFor(() => expect((fake.rpcCalls('owner_report_summary').at(-1) as Record<string, unknown>).p_to).toBe('2026-11-20'));
+    expect((fake.rpcCalls('owner_report_summary').at(-1) as Record<string, unknown>).p_from).toBe('2026-10-05');
+    const n = fake.rpcCalls('owner_report_summary').length;
+    fireEvent.change(b, { target: { value: '2026-10-01' } });
+    await screen.findByText('Конец периода раньше начала.');
+    expect(fake.rpcCalls('owner_report_summary').length).toBe(n);
   });
 });

@@ -1,7 +1,7 @@
 -- pgTAP: #269 шаг 3, отчёт «Итоги за период» (0267). Условия: docs/acceptance/owner-finance-269-report-2026-12-10.md (Д1–Д8).
 begin;
 create extension if not exists pgtap;
-select plan(38);
+select plan(40);
 
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
@@ -81,6 +81,8 @@ select is((select (j ->> 'salary_accrued')::numeric from r1), 400::numeric, 'Д3
 select is((select (j ->> 'salary_balance_end')::numeric from r1), 300::numeric, 'Д3: остаток накопленный: 400 + 100 начислено, 200 выплачено до конца периода');
 select is((select (j ->> 'sources_complete')::boolean from r1), false, 'Д5: по умолчанию источники не подтверждены полными');
 select ok((select j -> 'net' = 'null'::jsonb from r1), 'Д5: чистое движение скрыто (null) без подтверждения полноты');
+select is((select jsonb_array_length(j -> 'received_by_method') from r1), 1, 'Д2: поступления по способу оплаты: один способ (чужой клуб не входит)');
+select is((select (j -> 'received_by_method' -> 0 ->> 'total_sum')::numeric from r1), 100::numeric, 'Д2: способ «Наличные» 100 с учётом отмены');
 select is((select jsonb_array_length(j -> 'expenses_by_category') from r1), 1, 'Д2: расходы по категориям: одна категория');
 select is((select (j -> 'expenses_by_category' -> 0 ->> 'total_sum')::numeric from r1), 30::numeric, 'Д2: категория «Аренда» 30');
 select is((select (public.owner_report_summary(date '2026-12-01', date '2026-12-31') ->> 'salary_paid')::numeric), 40::numeric, 'Д3: декабрь: выплата 40');

@@ -40,6 +40,8 @@ begin
     'received', recv,
     'received_by_source', coalesce((select jsonb_agg(jsonb_build_object('source', q.source, 'total_sum', q.s) order by q.s desc, q.source)
         from (select r.source, sum(r.amount) s from owner_private.income_rows(array[club], p_from, p_to) r group by r.source) q), '[]'::jsonb),
+    'received_by_method', coalesce((select jsonb_agg(jsonb_build_object('method', q.method, 'total_sum', q.s) order by q.s desc, q.method)
+        from (select coalesce(r.method, '') as method, sum(r.amount) s from owner_private.income_rows(array[club], p_from, p_to) r group by coalesce(r.method, '')) q), '[]'::jsonb),
     'expenses', exp_sum,
     'expenses_by_category', coalesce((select jsonb_agg(jsonb_build_object('name', t.name, 'total_sum', t.s) order by t.s desc, t.name)
         from (select c.name, sum(e.amount) s from owner_private.expenses e join owner_private.expense_categories c on c.id = e.category_id
