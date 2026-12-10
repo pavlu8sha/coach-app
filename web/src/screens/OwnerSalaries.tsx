@@ -248,6 +248,7 @@ export default function OwnerSalaries() {
             </>
           )}
           <datalist id={listId}>{names.map(n => <option key={n} value={n} />)}</datalist>
+          <p className="ks-muted" role="note" style={{ margin: '4px 0' }}>«Начислить» — сколько клуб должен сотруднику за работу. «Выплатить» — записать деньги, которые уже отданы (зарплата или аванс); сама кнопка деньги не переводит. Остаток — накопленная разница между всеми начислениями и выплатами по конец выбранного месяца.</p>
 
           {(calc || calcErr || calcBusy || calcMsg) && (
             <>

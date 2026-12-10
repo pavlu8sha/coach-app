@@ -192,7 +192,7 @@ $PSQL -q -d "$rb46" -c "revoke execute on function public.eq_digest_run() from a
 [ "$(st46)" = "APPLIED" ] && echo "ok - preflight 0246: после REVOKE снова APPLIED" || { echo "not ok - preflight 0246 после REVOKE не APPLIED ($(st46))"; fail=1; }
 $PSQL -q -d postgres -c "drop database if exists $rb46"
 # 0252 («К пошиву» не показывает выданные вещи): на базе без неё строка 0252 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0252" '0252_eq_sewing_skip_issued' 0252_eq_sewing_skip_issued
+preflight_partial "без 0252" '0252_eq_sewing_skip_issued|0263_eq_sewing_sent' 0252_eq_sewing_skip_issued 0263_eq_sewing_sent
 # Откат 0252: тело eq_sewing_summary из 0241 (без проверки выдачи); повторное применение проходит без ошибок.
 echo "== rollback 0252 (db/ops/rollback-0252-eq-sewing-skip-issued.sql)"
 rb52="${DB}_rb52"
@@ -214,6 +214,25 @@ $PSQL -q -v ON_ERROR_STOP=1 -d "$rb52" -f db/ops/rollback-0252-eq-sewing-skip-is
 $PSQL -q -d "$rb52" -c "comment on function public.eq_sewing_summary() is 'equipment_issues'" >/dev/null
 [ "$(st52)" = "NOT_APPLIED" ] && echo "ok - preflight 0252: после отката NOT_APPLIED (упоминание equipment_issues вне фильтра не засчитывается)" || { echo "not ok - preflight 0252 после отката не NOT_APPLIED ($(st52))"; fail=1; }
 $PSQL -q -d postgres -c "drop database if exists $rb52"
+# 0263 («К пошиву»: список sent): на базе без неё строка 0263 даёт NOT_APPLIED и preflight не падает.
+preflight_partial "без 0263" '0263_eq_sewing_sent' 0263_eq_sewing_sent
+# Откат 0263: тело eq_sewing_summary из 0252 (без sent, с учётом выдачи); повторное применение проходит.
+echo "== rollback 0263 (db/ops/rollback-0263-eq-sewing-sent.sql)"
+rb63="${DB}_rb63"
+$PSQL -q -d postgres -c "drop database if exists $rb63" -c "create database $rb63"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb63" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rb63" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0263: миграция $f не применилась"; fail=1; }; done
+has63() { $PSQL -q -At -d "$rb63" -c "select pg_get_functiondef(to_regprocedure('public.eq_sewing_summary()')) like '%sentl%'"; }
+st63() { $PSQL -q -At -d "$rb63" -f db/ops/preflight.sql | awk -F'|' '$1 == "0263_eq_sewing_sent" {print $3}'; }
+if [ "$(has63)" = "t" ] && [ "$(st63)" = "APPLIED" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb63" -f db/ops/rollback-0263-eq-sewing-sent.sql >/dev/null 2>&1 \
+   && [ "$(has63)" = "f" ] && [ "$(st63)" = "NOT_APPLIED" ] \
+   && [ "$($PSQL -q -At -d "$rb63" -c "select pg_get_functiondef(to_regprocedure('public.eq_sewing_summary()')) like '%equipment_issues%'")" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb63" -f db/migrations/0263_eq_sewing_sent.sql >/dev/null 2>&1 \
+   && [ "$(has63)" = "t" ] && [ "$(st63)" = "APPLIED" ]; then
+  echo "ok - rollback 0263 убрал список sent, учёт выдачи (0252) остался, повторное применение проходит, preflight 0263 APPLIED/NOT_APPLIED"
+else echo "not ok - rollback 0263 не отработал"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb63"
 preflight_partial "без 0242 и 0243" '0242_owner_income|0243_owner_income_breakdown' 0242_owner_income 0243_owner_income_breakdown
 # 0243 (разрезы поступлений Owner, #269 PR-D): на базе без неё (0240 и 0242 применены) строка 0243 даёт NOT_APPLIED и preflight не падает.
 preflight_partial "без 0243" '0243_owner_income_breakdown' 0243_owner_income_breakdown
@@ -387,6 +406,17 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0259-salary-calc.sq
    && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0259_salary_calc.sql >/dev/null 2>&1; then
   echo "ok - rollback 0259 убрал расчёт, ставки и зарплаты на месте, повторное применение проходит"
 else echo "not ok - rollback 0259 не отработал"; fail=1; fi
+# 0264 (Поступления: абонементы за месяц): на базе без неё строка 0264 даёт NOT_APPLIED и preflight не падает.
+preflight_partial "без 0264" '0264_owner_income_subscriptions' 0264_owner_income_subscriptions
+# Откат 0264: убирает функцию; повторное применение проходит.
+echo "== rollback 0264 (db/ops/rollback-0264-owner-income-subscriptions.sql)"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0264_owner_income_subscriptions.sql >/dev/null 2>&1
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0264-owner-income-subscriptions.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -q -At -d "$rbdb" -c "select to_regprocedure('public.owner_income_subscriptions(date)') is null and to_regprocedure('public.owner_income_summary(date,date)') is not null")" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0264_owner_income_subscriptions.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0264_owner_income_subscriptions.sql >/dev/null 2>&1; then
+  echo "ok - rollback 0264 убрал функцию, поступления на месте, повторное применение проходит"
+else echo "not ok - rollback 0264 не отработал"; fail=1; fi
 # Откат 0265: убирает закрытие периода и снимки; начисления, ставки и зарплаты остаются; функции начисления возвращаются к прежним версиям; повторное применение проходит.
 echo "== rollback 0265 (db/ops/rollback-0265-salary-period-close.sql)"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0259_salary_calc.sql >/dev/null 2>&1

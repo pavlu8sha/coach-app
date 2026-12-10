@@ -12,7 +12,8 @@ import { ORDER_STATUSES, orderStatusLabel } from '../lib/equipment';
 interface SewingRow { kit: string; size: string | null; qty: number; orders: number }
 interface SewingLine { line_id: string; order_id: string; player: string | null; group: string | null; kit: string; size: string | null; qty: number; inscription: string | null; number: string | null; source: string }
 interface SewingBatch { id: string; created_at: string; by: string | null; qty: number; can_undo: boolean }
-interface Summary { rows: SewingRow[]; lines: SewingLine[]; total_qty: number; total_orders: number; batches: SewingBatch[] }
+interface SewingSent { line_id: string; order_id: string; player: string | null; group: string | null; kit: string; size: string | null; qty: number; batch_at: string }
+interface Summary { rows: SewingRow[]; lines: SewingLine[]; total_qty: number; total_orders: number; batches: SewingBatch[]; sent?: SewingSent[] }
 
 const newReqKey = () => globalThis.crypto?.randomUUID?.() ?? 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.floor(Math.random() * 16); return (c === 'x' ? r : (r & 3) | 8).toString(16); });
 const sizeText = (s: string | null) => s ?? 'без размера';
@@ -93,6 +94,7 @@ export default function EquipmentSewing({ onBack }: { onBack: () => void }) {
   const plainRows = data.rows.filter(r => isPlainSize(r.size));
   const plainLines = data.lines.filter(l => isPlainSize(l.size));
   const unclear = data.lines.filter(l => !isPlainSize(l.size));
+  const sent = data.sent ?? []; // передано в пошив, но не выдано (0263); у старого сервера ключа нет
   const plainQty = plainRows.reduce((n, r) => n + r.qty, 0);
   const plainOrders = new Set(plainLines.map(l => l.order_id)).size;
   const kits: string[] = [];
@@ -248,7 +250,7 @@ export default function EquipmentSewing({ onBack }: { onBack: () => void }) {
           {manual && <div role="region" aria-label="Текст для копирования"><pre className="ks-line" tabIndex={0} style={{ whiteSpace: 'pre-wrap', userSelect: 'all', marginBottom: 12 }}>{manual}</pre></div>}
         </>
       )}
-      {data.batches.length > 0 && (
+      {(data.batches.length > 0 || sent.length > 0) && (
         <details>
           <summary>Передано раньше</summary>
           {data.batches.map(b => (
@@ -257,6 +259,17 @@ export default function EquipmentSewing({ onBack }: { onBack: () => void }) {
               {b.can_undo && <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void unmark(b)}>Отменить</button>}
             </div>
           ))}
+          {sent.length > 0 && (
+            <>
+              <p className="ks-label" style={{ marginTop: 12 }}>Передано в пошив, ещё не выдано: {sent.length} поз.</p>
+              {sent.map(l => (
+                <div key={l.line_id} style={{ display: 'flex', flexDirection: 'column', gap: 2, marginBottom: 14 }}>
+                  <b>{l.player ?? 'Игрок'}</b>
+                  <span className="muted">{`${l.group ? `${l.group} · ` : ''}${l.kit} ${l.size ?? 'без размера'} × ${l.qty} · передано ${fmtDate(l.batch_at.slice(0, 10))}`}</span>
+                </div>
+              ))}
+            </>
+          )}
         </details>
       )}
       {dialog}
