@@ -21,7 +21,7 @@ begin
   select id into club from clubs;
   for m in select * from jsonb_array_elements(tours) loop
     if not exists (select 1 from groups g where g.club_id = club and (g.name = m->>'team' or g.name like (m->>'team') || '-%')) then probs := probs || format(E'\nгруппа не найдена: %s', m->>'team'); end if;
-    if exists (select 1 from tournaments t where t.club_id = club and t.external_id = m->>'x') and not exists (select 1 from tournaments t where t.club_id = club and t.external_id = m->>'x' and t.team = m->>'team' and t.kind = 'festival' and t.name is not distinct from m->>'name' and t.starts_on = (m->>'from')::date and t.status = 'finished' and t.fee = 0) then
+    if exists (select 1 from tournaments t where t.club_id = club and t.external_id = m->>'x') and not exists (select 1 from tournaments t where t.club_id = club and t.external_id = m->>'x' and t.team = m->>'team' and t.kind = 'festival' and t.name is not distinct from m->>'name' and t.starts_on = (m->>'from')::date and t.status = 'finished' and t.fee in (0, 100)) then
       probs := probs || format(E'\nтурнир %s уже есть, но поля отличаются от импортируемых (команда, тип, название, дата начала, статус или взнос): разберите вручную', m->>'x');
     end if;
   end loop;
