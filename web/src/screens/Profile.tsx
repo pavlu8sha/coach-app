@@ -12,13 +12,14 @@ import ClubArticles from './ClubArticles';
 import { SECTION_HINT } from '../lib/articles';
 import MyData from './MyData';
 import MyKids from './MyKids';
+import ParentCamps from './ParentCamps';
 import ParentEquipment from './ParentEquipment';
 import { useConfirm } from '../ui/ConfirmSheet';
 
 // Профиль родителя. Имя берётся из Telegram и видно только владельцу. Уведомления в Telegram — миграция 0026, docs/NOTIFICATIONS.md.
 export default function Profile() {
   const { ask, dialog: confirmDialog } = useConfirm();
-  type View = 'main' | 'kids' | 'equipment' | 'data' | 'articles' | 'news' | 'tournaments' | 'about';
+  type View = 'main' | 'kids' | 'equipment' | 'camps' | 'data' | 'articles' | 'news' | 'tournaments' | 'about';
   const nav = useNav();
   // подэкран профиля — запись стека: «Назад» и системная кнопка возвращают в профиль на прежнее место
   // последняя запись стека: из раздела «О клубе» можно перейти к заказу экипировки (следом идёт вторая запись p.view), «Назад» возвращает в раздел
@@ -29,6 +30,7 @@ export default function Profile() {
   const name = telegramName();
   if (view === 'kids') return <MyKids onBack={() => setView('main')} />;
   if (view === 'equipment') return <ParentEquipment onBack={() => setView('main')} />;
+  if (view === 'camps') return <ParentCamps onBack={() => setView('main')} />;
   if (view === 'data') return <MyData onBack={() => setView('main')} />;
   if (view === 'about') return <About role="parent" cabinet onOrder={() => nav.push('p.view', { v: 'equipment' })} onChangeRole={() => undefined} onBack={() => setView('main')} />;
   if (view === 'news' || view === 'tournaments') return <ClubArticles role="parent" section={view} onBack={() => setView('main')} />;
@@ -61,8 +63,13 @@ export default function Profile() {
       </div>
 
       <ListRow title="Мои дети" onClick={() => setView('kids')} />
-      <ListRow title="Экипировка" sub={['Заказы и их история']} onClick={() => setView('equipment')} />
       <ListRow title="Мои данные" sub={['Скачать, удалить']} onClick={() => setView('data')} />
+
+      <p className="ks-label">Заказы и записи</p>
+      <ListRow title="Экипировка" sub={['Заказы и их история']} onClick={() => setView('equipment')} />
+      <ListRow title="Сборы" sub={['Записи и платежи по сборам']} onClick={() => setView('camps')} />
+
+      <p className="ks-label">О клубе</p>
       <ListRow title="О клубе" sub={['Филиалы, чемпионаты, экипировка, сборы']} onClick={() => setView('about')} />
       <ListRow title="Новости клуба" sub={[SECTION_HINT.news]} onClick={() => setView('news')} />
       <ListRow title="Турниры и матчи" sub={[SECTION_HINT.tournaments]} onClick={() => setView('tournaments')} />
