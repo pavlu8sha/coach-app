@@ -322,7 +322,7 @@ with m(migration, applied) as (values
     and has_function_privilege('authenticated', to_regprocedure('public.owner_salary_close(date,boolean)'), 'execute')
     and not has_function_privilege('anon', to_regprocedure('public.owner_salary_close(date,boolean)'), 'execute')
     and not has_function_privilege('public', to_regprocedure('public.owner_salary_close(date,boolean)'), 'execute')
-    and not has_table_privilege('authenticated', 'owner_private.salary_period_closes', 'select')
+    and not has_table_privilege('authenticated', to_regclass('owner_private.salary_period_closes'), 'select')
   ), false))
 ),
 overrides(migration, status) as (
