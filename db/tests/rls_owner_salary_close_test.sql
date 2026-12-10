@@ -1,7 +1,7 @@
 -- pgTAP: #269 шаг 2, этап 2в, закрытие зарплатного периода (0265). Условия: docs/acceptance/owner-finance-269-salary-close-2026-12-10.md (Г1–Г9).
 begin;
 create extension if not exists pgtap;
-select plan(48);
+select plan(49);
 
 create function pg_temp.leaks() returns text language sql as $$
   select coalesce(string_agg(x, ', ' order by x), '') from (
@@ -124,6 +124,7 @@ select is((public.owner_salary_close_detail(date '2026-11-01') ->> 'total')::num
 select is((select jsonb_array_length(public.owner_salary_close_detail(date '2026-11-01') -> 'accruals')), 3, 'Г6: в снимке три начисления');
 select is((select (r ->> 'accrued')::numeric from jsonb_array_elements(public.owner_salary_close_detail(date '2026-11-01') -> 'rows') r where r ->> 'staff' = 'Иванов Иван'), 60::numeric, 'Г6: по сотруднику 60');
 select is((select jsonb_agg(c ->> 'period' order by ord) from jsonb_array_elements(public.owner_salary_closes()) with ordinality t(c, ord)), '["2026-11-01", "2026-10-01"]'::jsonb, 'Г7: список закрытых месяцев по убыванию');
+select is((select c ->> 'closed_by_name' from jsonb_array_elements(public.owner_salary_closes()) c where c ->> 'period' = '2026-11-01'), 'Владелец А', 'Г7: в списке закрытий виден автор закрытия (имя по closed_by, не текущего пользователя)');
 select throws_ok($$select public.owner_salary_close_detail(date '2026-09-01')$$, '22023', 'not found', 'Г7: детализация незакрытого месяца');
 reset role;
 

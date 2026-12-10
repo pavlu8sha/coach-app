@@ -77,6 +77,7 @@ export default function OwnerSalaries() {
   const [calcErr, setCalcErr] = useState<string | null>(null);
   const [calcMsg, setCalcMsg] = useState<string | null>(null);
   const [closedAt, setClosedAt] = useState<string | null>(null);
+  const [closedBy, setClosedBy] = useState<string | null>(null);
   const [cl, setCl] = useState<ClosePrev | null>(null);
   const [clAck, setClAck] = useState(false);
   const [clBusy, setClBusy] = useState(false);
@@ -90,7 +91,7 @@ export default function OwnerSalaries() {
 
   useEffect(() => {
     const my = ++token.current; // ответ на прежний месяц не затирает свежий
-    setErr(null); setDenied(false); setSum(null); setClosedAt(null);
+    setErr(null); setDenied(false); setSum(null); setClosedAt(null); setClosedBy(null);
     void (async () => {
       try {
         const [s, n, c] = await Promise.all([
@@ -102,7 +103,8 @@ export default function OwnerSalaries() {
         if (s.error) { if (isForbidden(s.error)) setDenied(true); else setErr(salErr(s.error.message)); return; }
         setSum(s.data as Sum); setNames(n.error ? [] : ((n.data as string[] | null) ?? []));
         // сбой списка закрытий не прячет экран: сервер всё равно не даст изменить закрытый месяц
-        setClosedAt(c.error ? null : (((c.data as { period: string; closed_at: string }[] | null) ?? []).find(x => x.period === m1)?.closed_at ?? null));
+        const hit = c.error ? undefined : ((c.data as { period: string; closed_at: string; closed_by_name?: string }[] | null) ?? []).find(x => x.period === m1);
+        setClosedAt(hit?.closed_at ?? null); setClosedBy(hit?.closed_by_name ?? null);
       } catch {
         if (my === token.current) setErr(salErr('network'));
       }
@@ -174,7 +176,7 @@ export default function OwnerSalaries() {
       if (my !== clToken.current) return;
       if (r.error) { setClErr(salErr(r.error.message)); setClBusy(false); return; }
       setClBusy(false); setCl(null); setClAck(false);
-      setClosedAt((r.data as { closed_at: string }).closed_at); reload();
+      setClosedAt((r.data as { closed_at: string }).closed_at); setClosedBy((r.data as { closed_by_name?: string }).closed_by_name ?? null); reload();
     } catch { if (my === clToken.current) { setClErr(salErr('network')); setClBusy(false); } }
   };
   const openCalc = () => { resetClose(); setAcc(null); setPay(null); setVoidT(null); setFormErr(null); void loadCalc(null); };
@@ -220,7 +222,7 @@ export default function OwnerSalaries() {
             {!closedAt && <button type="button" className="ks-btn secondary" onClick={openCalc}>Расчёт за месяц</button>}
             {!closedAt && m1 < tbilisiToday().slice(0, 8) + '01' && <button type="button" className="ks-btn secondary" onClick={() => void openClose()}>Закрыть месяц</button>}
           </div>
-          {closedAt && <p role="status" className="ks-muted" style={{ margin: '8px 0' }}>{`Месяц закрыт ${fmtDate(closedAt.slice(0, 10))}. Начисления зафиксированы: исправляйте ошибки корректировкой в открытом месяце. Выплаты можно записывать.`}</p>}
+          {closedAt && <p role="status" className="ks-muted" style={{ margin: '8px 0' }}>{`Месяц закрыт ${fmtDate(closedAt.slice(0, 10))}${closedBy ? `, закрыл(а): ${closedBy}` : ''}. Начисления зафиксированы: исправляйте ошибки корректировкой в открытом месяце. Выплаты можно записывать.`}</p>}
           {(cl || clErr || clBusy) && (
             <>
               <h2 className="ks-list-head"><span>{`Закрыть ${monthName(m1).toLowerCase()}`}</span></h2>

@@ -305,10 +305,10 @@ describe('Экран «Зарплаты» владельца', () => {
 
   it('Г10: закрытый месяц: нет «Начислить», «Расчёт», «Отменить начисление», «Выплатить» есть', async () => {
     setup();
-    fake.rpc.owner_salary_closes = () => [{ period: prevMonth(), closed_at: '2026-12-02T08:00:00+00:00', total: 60, count: 2, unaccrued_count: 0 }];
+    fake.rpc.owner_salary_closes = () => [{ period: prevMonth(), closed_at: '2026-12-02T08:00:00+00:00', closed_by_name: 'Павел', total: 60, count: 2, unaccrued_count: 0 }];
     open();
     await toPrev();
-    await screen.findByText(/Месяц закрыт 02\.12/);
+    await screen.findByText(/Месяц закрыт 02\.12\.2026, закрыл\(а\): Павел/);
     expect(screen.queryByRole('button', { name: 'Начислить' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Закрыть месяц' })).toBeNull();
     fireEvent.click(screen.getByText('Иванов Иван'));

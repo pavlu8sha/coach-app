@@ -59,7 +59,8 @@ $$;
 create or replace function owner_private.salary_close_to_json(c owner_private.salary_period_closes) returns jsonb
 language sql stable security definer set search_path = '' as $$
   select jsonb_build_object('period', c.period, 'closed_at', c.closed_at, 'unaccrued_count', c.unaccrued_count,
-    'total', c.snapshot -> 'total', 'count', jsonb_array_length(c.snapshot -> 'accruals'))
+    'total', c.snapshot -> 'total', 'count', jsonb_array_length(c.snapshot -> 'accruals'),
+    'closed_by_name', (select coalesce(nullif(btrim(u.display_name), ''), 'без имени') from public.users u where u.id = c.closed_by))
 $$;
 
 create or replace function public.owner_salary_close_preview(p_month date) returns jsonb
