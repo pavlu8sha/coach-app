@@ -17,7 +17,7 @@ fail=0; ok() { echo "ok - $1"; }; bad() { echo "not ok - $1"; fail=1; }
 
 q <<SQL
 insert into clubs (id, name) values ('$CL', 'Конкурентность бюджета');
-insert into users (id, telegram_id, display_name, is_admin, club_id) values ('$OW', 995101, 'Владелец', false, '$CL');
+insert into users (id, telegram_id, display_name, is_admin, club_id) values ('$OW', 995391, 'Владелец', false, '$CL');
 insert into owner_private.grants (id, user_id, role, club_id, note) values ('00000000-0000-0000-0000-0000b0d00b01', '$OW', 'owner', '$CL', 'тест');
 insert into club_events (id, club_id, name, starts_on, base_price, status) values ('$EV', '$CL', 'Конкурентность', date '2099-01-01', 10, 'active');
 insert into owner_private.expense_categories (id, club_id, name) values ('$CAT', '$CL', 'Аренда');
