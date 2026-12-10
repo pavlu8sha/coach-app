@@ -252,6 +252,23 @@ if [ "$(st66)" = "APPLIED" ] \
    && [ "$(st66)" = "APPLIED" ]; then
   echo "ok - rollback 0266 убрал триггер и функцию, повторное применение проходит, preflight 0266 APPLIED/NOT_APPLIED"
 else echo "not ok - rollback 0266 не отработал"; fail=1; fi
+# 0268 (одно сообщение админам на заказ нескольких детей): на базе без неё строка 0268 даёт NOT_APPLIED и preflight не падает.
+preflight_partial "без 0268" '0268_eq_notify_each_family' 0268_eq_notify_each_family
+# Откат 0268: возвращает тело eq_notify_each_order из 0241; повторное применение проходит.
+echo "== rollback 0268 (db/ops/rollback-0268-eq-notify-each-family.sql)"
+rb68="${DB}_rb68"
+$PSQL -q -d postgres -c "drop database if exists $rb68" -c "create database $rb68"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb68" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rb68" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0268: миграция $f не применилась"; fail=1; }; done
+st68() { $PSQL -q -At -d "$rb68" -f db/ops/preflight.sql | awk -F'|' '$1 == "0268_eq_notify_each_family" {print $3}'; }
+if [ "$(st68)" = "APPLIED" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb68" -f db/ops/rollback-0268-eq-notify-each-family.sql >/dev/null 2>&1 \
+   && [ "$(st68)" = "NOT_APPLIED" ] \
+   && [ "$($PSQL -q -At -d "$rb68" -c "select to_regprocedure('public.eq_notify_each_order()') is not null and exists (select 1 from pg_trigger where tgname = 'equipment_orders_notify_each')")" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb68" -f db/migrations/0268_eq_notify_each_family.sql >/dev/null 2>&1 \
+   && [ "$(st68)" = "APPLIED" ]; then
+  echo "ok - rollback 0268 вернул тело 0241, повторное применение проходит, preflight 0268 APPLIED/NOT_APPLIED"
+else echo "not ok - rollback 0268 не отработал"; fail=1; fi
 # Откат 0263: тело eq_sewing_summary из 0252 (без sent, с учётом выдачи); повторное применение проходит.
 echo "== rollback 0263 (db/ops/rollback-0263-eq-sewing-sent.sql)"
 rb63="${DB}_rb63"

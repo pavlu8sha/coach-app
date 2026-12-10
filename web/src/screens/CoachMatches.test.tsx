@@ -1713,3 +1713,45 @@ describe('Единый экран матча с подтверждением', (
     expect(screen.queryByRole('tablist')).toBeNull();
   });
 });
+
+describe('«Матчи»: игры старых событий (зимние кубки 2026)', () => {
+  // свежие матчи занимают весь лимит списка; игры события за январь остаются старше него и не должны пропадать
+  const seedOld = (count: number) => {
+    const recent = Array.from({ length: count }, (_, i) => ({ id: `r${i}`, club_id: 'c1', team: 'U9', played_on: `2026-11-${String(1 + (i % 28)).padStart(2, '0')}`, opponent: `Свежий ${i}`, goals_for: 1, goals_against: 0, tournament_id: null }));
+    const old = [
+      { id: 'o1', club_id: 'c1', team: 'U9', played_on: '2026-02-15', opponent: 'Vazisubani', goals_for: 1, goals_against: 2, tournament_id: 't-vakho' },
+      { id: 'o2', club_id: 'c1', team: 'U9', played_on: '2026-02-08', opponent: 'Gldani', goals_for: 1, goals_against: 6, tournament_id: 't-vakho' },
+      { id: 'o3', club_id: 'c1', team: 'U9', played_on: '2026-02-01', opponent: 'Sansona', goals_for: 0, goals_against: 5, tournament_id: 't-vakho' },
+    ];
+    fake.db.matches = [...recent, ...old];
+    fake.rpc.event_list = () => [{ id: 't-vakho', team: 'U9', kind: 'festival', name: 'Vakho cup', starts_on: '2026-02-01', players: 0, games: 3, status: 'finished' }];
+    fake.rpc.match_tournaments = (a: { p_match_ids: string[] }) => a.p_match_ids.map(id => id.startsWith('o')
+      ? { match_id: id, tournament_id: 't-vakho', tournament_name: 'Vakho cup', tournament_kind: 'festival', match_kind: 'game' }
+      : { match_id: id, tournament_id: null, tournament_name: null, tournament_kind: null, match_kind: 'friendly' });
+  };
+
+  it('администратор: все три игры события видны, хотя свежих матчей больше лимита 150', async () => {
+    seedOld(160);
+    render(<CoachMatches groups={groups} admin />);
+    expect(await screen.findByText('Vazisubani')).toBeInTheDocument();
+    expect(screen.getByText('Gldani')).toBeInTheDocument();
+    expect(screen.getByText('Sansona')).toBeInTheDocument();
+  });
+
+  it('тренер: игры события своей команды видны сверх лимита 60 и без дублей', async () => {
+    seedOld(70);
+    render(<CoachMatches groups={groups} />);
+    expect(await screen.findByText('Vazisubani')).toBeInTheDocument();
+    expect(screen.getByText('Sansona')).toBeInTheDocument();
+    expect(screen.getAllByText('Gldani')).toHaveLength(1);
+  });
+
+  it('игры события чужой команды тренеру не добавляются', async () => {
+    seedOld(70);
+    fake.db.matches = fake.db.matches.map(m => (m.tournament_id === 't-vakho' ? { ...m, team: 'U13-B' } : m));
+    fake.rpc.event_list = () => [{ id: 't-vakho', team: 'U13-B', kind: 'festival', name: 'Vakho cup', starts_on: '2026-02-01', players: 0, games: 3, status: 'finished' }];
+    render(<CoachMatches groups={groups} />);
+    await screen.findAllByText(/Свежий/);
+    expect(screen.queryByText('Vazisubani')).toBeNull();
+  });
+});

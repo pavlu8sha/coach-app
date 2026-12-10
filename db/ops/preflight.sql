@@ -336,6 +336,7 @@ with m(migration, applied) as (values
     and not has_function_privilege('public', to_regprocedure('public.owner_report_summary(date,date)'), 'execute')
     and not has_table_privilege('authenticated', to_regclass('owner_private.report_sources'), 'select')
   ), false)),
+  ('0268_eq_notify_each_family', coalesce(to_regprocedure('public.eq_notify_each_order()') is not null and position('sib uuid[]' in pg_get_functiondef(to_regprocedure('public.eq_notify_each_order()'))) > 0 and not has_function_privilege('authenticated', to_regprocedure('public.eq_notify_each_order()'), 'execute') and not has_function_privilege('anon', to_regprocedure('public.eq_notify_each_order()'), 'execute') and not has_function_privilege('service_role', to_regprocedure('public.eq_notify_each_order()'), 'execute'), false)),
   ('0270_event_cancel_delete', coalesce(to_regprocedure('public.event_cancel(uuid,text)') is not null and to_regprocedure('public.event_restore(uuid)') is not null and to_regprocedure('public.event_delete(uuid)') is not null and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'tournaments' and column_name = 'cancel_reason') and exists (select 1 from pg_trigger t where t.tgname = 'tournament_payments_cancelled_guard' and not t.tgisinternal) and not has_function_privilege('anon', to_regprocedure('public.event_cancel(uuid,text)'), 'execute') and has_function_privilege('authenticated', to_regprocedure('public.event_delete(uuid)'), 'execute'), false))
 ),
 overrides(migration, status) as (
