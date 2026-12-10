@@ -53,3 +53,51 @@ describe('Размеры позиций в каталоге', () => {
     expect(await screen.findByText(/Размеры указаны неверно/)).toBeInTheDocument();
   });
 });
+
+describe('Размеры позиций: загрузка и ошибка (ревью PR 1037, P2)', () => {
+  it('до ответа eq_kit_sizes сохранить размеры нельзя, подписей «не заданы» нет; после ответа можно', async () => {
+    seed([{ kit: 'Гетры', size: '28-30', sort: 1 }]);
+    let release: (v: unknown) => void = () => {};
+    fake.rpc.eq_kit_sizes = () => new Promise(res => { release = res; });
+    await openCatalog();
+    fireEvent.click(await screen.findByText('Гетры'));
+    expect(screen.getByLabelText('Размеры позиции')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Сохранить размеры' })).toBeDisabled();
+    expect(screen.queryByText('Размеры не заданы')).toBeNull();
+    release([{ kit: 'Гетры', size: '28-30', sort: 1 }]);
+    await screen.findByText('Размеры: 28-30');
+    fireEvent.click(screen.getByText('Гетры'));
+    await waitFor(() => expect(screen.getByLabelText('Размеры позиции')).not.toBeDisabled());
+    expect(screen.getByLabelText('Размеры позиции')).toHaveValue('28-30');
+  });
+
+  it('ошибка загрузки размеров: сообщение и «Повторить», eq_sizes_save не вызывается, существующий список не стирается; после повтора работает', async () => {
+    seed();
+    let fail = true;
+    fake.rpc.eq_kit_sizes = () => (fail ? { error: { message: 'network down' } } : [{ kit: 'Гетры', size: '28-30', sort: 1 }]);
+    fake.rpc.eq_sizes_save = () => null;
+    await openCatalog();
+    expect(await screen.findByText(/Не удалось загрузить размеры/)).toBeInTheDocument();
+    fireEvent.click(await screen.findByText('Гетры'));
+    expect(screen.getByLabelText('Размеры позиции')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Сохранить размеры' })).toBeDisabled();
+    expect(fake.rpcCalls('eq_sizes_save')).toHaveLength(0);
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    await screen.findByText('Размеры: 28-30');
+    fireEvent.click(screen.getByText('Гетры'));
+    await waitFor(() => expect(screen.getByLabelText('Размеры позиции')).toHaveValue('28-30'));
+    fireEvent.change(screen.getByLabelText('Размеры позиции'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить размеры' }));
+    await screen.findByText(/Размеры убраны/);
+    expect(fake.rpcCalls('eq_sizes_save')).toEqual([{ k: 'Гетры', sizes: [] }]);
+  });
+
+  it('rejected promise тоже считается ошибкой загрузки', async () => {
+    seed();
+    fake.rpc.eq_kit_sizes = () => { throw new Error('boom'); };
+    await openCatalog();
+    expect(await screen.findByText(/Не удалось загрузить размеры/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Сохранить размеры' })).toBeDisabled();
+  });
+});

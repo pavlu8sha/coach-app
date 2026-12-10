@@ -445,16 +445,24 @@ function Catalog({ onBack }: { onBack: () => void }) {
   const [sizesText, setSizesText] = useState('');
   const [sizesMsg, setSizesMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [sizesReload, setSizesReload] = useState(0);
+  // Пока размеры не загружены (или загрузка не удалась), редактировать их нельзя: пустое поле не должно стереть настроенный список.
+  const [sizesState, setSizesState] = useState<'loading' | 'ok' | 'error'>('loading');
   useEffect(() => {
+    let live = true;
     void Promise.resolve(supabase.rpc('eq_kit_sizes')).then((r: any) => {
+      if (!live) return;
+      if (!r || r.error) { setSizesState('error'); return; }
       const by: Record<string, string[]> = {};
-      ((r?.data ?? []) as { kit: string; size: string }[]).forEach(x => { (by[x.kit] ??= []).push(x.size); });
+      ((r.data ?? []) as { kit: string; size: string }[]).forEach(x => { (by[x.kit] ??= []).push(x.size); });
       setSizesBy(by);
-    });
+      setSizesState('ok');
+    }).catch(() => { if (live) setSizesState('error'); });
+    return () => { live = false; };
   }, [sizesReload]);
-  const pickKit = (k: Kit) => { setKit(k.kit); setPrice(String(k.price)); setSizesText((sizesBy[k.kit] ?? []).join(', ')); setSizesMsg(null); };
+  const sizesReady = sizesState === 'ok';
+  const pickKit = (k: Kit) => { if (!sizesReady) { setKit(k.kit); setPrice(String(k.price)); return; } setKit(k.kit); setPrice(String(k.price)); setSizesText((sizesBy[k.kit] ?? []).join(', ')); setSizesMsg(null); };
   const parsedSizes = sizesText.split(/[,;/\n]+/).map(x => x.trim()).filter(Boolean).filter((x, i, a) => a.findIndex(y => y.toLowerCase() === x.toLowerCase()) === i);
-  const inCatalog = !!kits?.some(k => k.kit === kit.trim());
+  const inCatalog = sizesReady && !!kits?.some(k => k.kit === kit.trim());
   const saveSizes = async () => {
     setBusy(true);
     const r = await supabase.rpc('eq_sizes_save', { k: kit.trim(), sizes: parsedSizes });
@@ -477,7 +485,7 @@ function Catalog({ onBack }: { onBack: () => void }) {
     <main className="page">
       <BackNav onBack={onBack} managed />
       <h1>Каталог</h1>
-      {!kits ? <Loading /> : kits.map(k => <ListRow key={k.kit} title={k.kit} sub={[sizesBy[k.kit]?.length ? `Размеры: ${sizesBy[k.kit].join(', ')}` : 'Размеры не заданы']} end={<b>{gel(k.price)}</b>} onClick={() => pickKit(k)} />)}
+      {!kits ? <Loading /> : kits.map(k => <ListRow key={k.kit} title={k.kit} sub={sizesReady ? [sizesBy[k.kit]?.length ? `Размеры: ${sizesBy[k.kit].join(', ')}` : 'Размеры не заданы'] : undefined} end={<b>{gel(k.price)}</b>} onClick={() => pickKit(k)} />)}
       <h3>Позиция и цена</h3>
       <p className="muted">Выберите позицию выше, чтобы изменить цену, или введите новое название. Новая цена действует с сегодняшнего дня.</p>
       <label className="field">Название<input value={kit} maxLength={80} onChange={e => setKit(e.target.value)} /></label>
@@ -487,7 +495,9 @@ function Catalog({ onBack }: { onBack: () => void }) {
       <h3>Размеры</h3>
       <p className="muted">Выберите позицию выше и перечислите размеры через запятую (например: 28-30, 31-33, 34-36). Для вещи без размера (шапка) напишите: Единый, родитель выберет её без размера. Без размеров вещь родитель заказать не сможет.</p>
       <label className="field">Размеры<input aria-label="Размеры позиции" value={sizesText} disabled={!inCatalog} onChange={e => setSizesText(e.target.value)} /></label>
-      {kit.trim() && !inCatalog && <p className="muted">Сначала сохраните позицию с ценой, потом задайте размеры.</p>}
+      {sizesState === 'loading' && <p className="muted">Загружаю размеры…</p>}
+      {sizesState === 'error' && <p className="error">Не удалось загрузить размеры, поэтому менять их сейчас нельзя. <button type="button" className="ks-btn secondary" onClick={() => { setSizesState('loading'); setSizesReload(n => n + 1); }}>Повторить</button></p>}
+      {sizesReady && kit.trim() && !kits?.some(k => k.kit === kit.trim()) && <p className="muted">Сначала сохраните позицию с ценой, потом задайте размеры.</p>}
       {sizesMsg && <p className={sizesMsg.ok ? 'muted' : 'error'}>{sizesMsg.text}</p>}
       <button type="button" className="ks-btn secondary" disabled={busy || !inCatalog} onClick={() => void saveSizes()}>Сохранить размеры</button>
     </main>
