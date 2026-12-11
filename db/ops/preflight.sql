@@ -379,7 +379,8 @@ with m(migration, applied) as (values
     and case when to_regprocedure('public.player_team(text)') is null then false else
       (xpath('/row/r/text()', query_to_xml($q$select concat_ws('|', coalesce(public.player_team('Индивидуальные'),'~'), coalesce(public.player_team('Вратарская группа'),'~'), coalesce(public.player_team('Isani'),'~'), coalesce(public.player_team(' Ortachala U9 '),'~'), coalesce(public.player_team('U10-A'),'~'), coalesce(public.player_team('U13-B'),'~'), coalesce(public.player_team('U13-A'),'~')) as r$q$, false, true, '')))[1]::text
       = '~|~|ISANI|ORTACHALA U9|U10|U13-B/C|U13-A' end
-    and exists (select 1 from pg_proc where oid = to_regprocedure('public.player_profiles_before_write()') and position('already taken' in prosrc) = 0),
+    and exists (select 1 from pg_proc where oid = to_regprocedure('public.player_profiles_before_write()') and position('already taken' in prosrc) = 0)
+  ), false)),
   ('0278_owner_request_id', coalesce((
     exists (select 1 from pg_attribute a where a.attrelid = to_regclass('owner_private.expenses') and a.attname = 'request_id' and not a.attisdropped)
     and exists (select 1 from pg_index x where x.indexrelid = to_regclass('owner_private.expenses_request_uq') and x.indisunique and x.indrelid = to_regclass('owner_private.expenses'))
