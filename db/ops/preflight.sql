@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0275 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0277 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -371,6 +371,7 @@ with m(migration, applied) as (values
     and pg_get_functiondef(to_regprocedure('public.owner_direction_report(date,date)')) like '%other_income%'
     and pg_get_functiondef(to_regprocedure('public.owner_event_budget(text,uuid)')) like '%other_income%'
   ), false)),
+  ('0277_owner_income_services', coalesce((to_regprocedure('public.owner_income_services(date)') is not null and (select p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = to_regprocedure('public.owner_income_services(date)')) and not exists (select 1 from pg_proc p cross join unnest(array['anon', 'service_role']) r where p.oid = to_regprocedure('public.owner_income_services(date)') and has_function_privilege(r, p.oid, 'execute')) and has_function_privilege('authenticated', to_regprocedure('public.owner_income_services(date)'), 'execute') and not exists (select 1 from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where p.oid = to_regprocedure('public.owner_income_services(date)') and a.grantee = 0)), false)),
   ('0280_schedule_day_change', coalesce((
     to_regclass('public.schedule_day_changes') is not null
     and to_regclass('public.schedule_day_change_log') is not null

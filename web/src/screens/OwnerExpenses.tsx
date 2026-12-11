@@ -152,6 +152,10 @@ export default function OwnerExpenses() {
     void call('owner_expense_category_save', { p_id: id, p_name: name.trim() }, done, setFormErr);
   };
 
+  useEffect(() => {
+    if (tplForm && !tplForm.id && !tplForm.category && active.length > 0) setTplForm({ ...tplForm, category: active[0].id });
+  }, [tplForm, active]);
+
   const entryTpls = tpls.filter(t => !t.archived_at && !t.category_archived);
   const pickTemplate = (id: string) => {
     if (!form) return;
@@ -230,8 +234,12 @@ export default function OwnerExpenses() {
                       </label>
                       {active.length === 0 && (
                         <>
-                          <p className="ks-muted" role="note">Категорий пока нет. Сначала добавьте категорию (например, «Аренда»): без неё шаблон не сохранить.</p>
-                          <button type="button" className="ks-btn secondary sm" onClick={() => setCatPanel(true)}>Добавить категорию</button>
+                          <p className="ks-muted" role="note">Категорий пока нет, а шаблон и расход привязываются к категории. Создайте первую здесь (например, «Аренда»): она сразу выберется в шаблоне.</p>
+                          <label className="field">Название новой категории
+                            <input value={newCat} maxLength={60} onChange={e => setNewCat(e.target.value)} />
+                          </label>
+                          <button type="button" className="ks-btn secondary" disabled={busy || !newCat.trim()} onClick={() => saveCat(null, newCat, () => { setNewCat(''); setFormErr(null); })}>Создать категорию</button>
+                          {formErr && <p role="alert" className="ks-muted">{formErr}</p>}
                         </>
                       )}
                       <label className="field">Сумма шаблона, ₾
