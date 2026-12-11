@@ -253,6 +253,35 @@ if [ "$(st76)" = "APPLIED" ] \
   echo "ok - rollback 0276 вернул прежние тела, повторное применение даёт APPLIED, preflight 0276 APPLIED/NOT_APPLIED"
 else echo "not ok - rollback 0276 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb76"
+# Preflight 0276 проверяет точные предикаты и права (ревью #1067 P2): мутации не должны давать APPLIED.
+echo "== preflight 0276: мутации (точный предикат и права)"
+mu76="${DB}_mu76"
+$PSQL -q -d postgres -c "drop database if exists $mu76" -c "create database $mu76"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$mu76" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$mu76" -f "$f" >/dev/null 2>&1 || { echo "not ok - preflight 0276 мутации: миграция $f не применилась"; fail=1; }; done
+mst76() { $PSQL -q -At -d "$mu76" -f db/ops/preflight.sql | awk -F'|' '$1 == "0276_owner_income_import_not_money" {print $3}'; }
+mutate76() {  # $1 метка, $2 sql мутации; после неё статус не APPLIED, затем повторное применение 0276 возвращает APPLIED
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$mu76" -c "$2" >/dev/null 2>&1 || { echo "not ok - preflight 0276 мутация '$1' не выполнилась"; fail=1; return; }
+  local st; st=$(mst76)
+  if [ "$st" != "APPLIED" ]; then echo "ok - preflight 0276: мутация '$1' даёт $st, не APPLIED"; else echo "not ok - preflight 0276: мутация '$1' осталась APPLIED"; fail=1; fi
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$mu76" -f db/migrations/0276_owner_income_import_not_money.sql >/dev/null 2>&1
+  [ "$(mst76)" = "APPLIED" ] || { echo "not ok - preflight 0276: после повторного применения не APPLIED ('$1')"; fail=1; }
+}
+[ "$(mst76)" = "APPLIED" ] || { echo "not ok - preflight 0276: до мутаций не APPLIED"; fail=1; }
+inv76() {  # $1 сигнатура, $2 исходный предикат, $3 искажённый: пересоздаёт функцию с подменой текста
+  echo "do \$m\$ declare d text; begin d := pg_get_functiondef(to_regprocedure('$1')); d := replace(d, '$2', '$3'); if d = pg_get_functiondef(to_regprocedure('$1')) then raise exception 'нет подмены'; end if; execute d; end \$m\$;"
+}
+mutate76 "income_rows: фильтр match инвертирован" "$(inv76 'owner_private.income_rows(uuid[],date,date)' "mp.method is distinct from ''import''" "mp.method = ''import''")"
+mutate76 "income_rows: фильтр турнира убран" "$(inv76 'owner_private.income_rows(uuid[],date,date)' "tp.method is distinct from ''import''" "tp.method is distinct from ''x''")"
+mutate76 "cash_report: фильтр матча инвертирован" "$(inv76 'public.cash_report(date,date,text,uuid,text)' "m.method is distinct from ''import''" "m.method = ''import''")"
+mutate76 "cash_day_service: фильтр турнира инвертирован" "$(inv76 'public.cash_day_service(date)' "tp.method is distinct from ''import''" "tp.method = ''import''")"
+mutate76 "owner_income_summary: диагностика считает import деньгами" "$(inv76 'public.owner_income_summary(date,date)' "p.method is distinct from ''import''" "p.method is not null")"
+mutate76 "cash_report: EXECUTE у anon" "grant execute on function public.cash_report(date, date, text, uuid, text) to anon"
+mutate76 "cash_day_service: EXECUTE у public" "grant execute on function public.cash_day_service(date) to public"
+mutate76 "cash_report: нет EXECUTE у authenticated" "revoke execute on function public.cash_report(date, date, text, uuid, text) from authenticated"
+mutate76 "owner_income_summary: EXECUTE у anon" "grant execute on function public.owner_income_summary(date, date) to anon"
+mutate76 "income_rows: EXECUTE у authenticated" "grant execute on function owner_private.income_rows(uuid[], date, date) to authenticated"
+$PSQL -q -d postgres -c "drop database if exists $mu76"
 # 0270 (отмена и удаление события): на базе без неё строка 0270 даёт NOT_APPLIED и preflight не падает.
 preflight_partial "без 0270" '0270_event_cancel_delete' 0270_event_cancel_delete
 # Откат 0270: убирает функции, триггеры, статус cancelled; прежние event_list/event_set_status/my_tournaments возвращены; повторное применение проходит (ревью #1041 P2).
