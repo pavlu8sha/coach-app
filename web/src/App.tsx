@@ -61,8 +61,8 @@ type State = { kind: 'loading' } | { kind: 'ready' } | { kind: 'outside' } | { k
 type Tab = 'about' | 'home' | 'schedule' | 'matches' | 'payments' | 'profile' | 'more' | 'group' | 'attendance' | 'ledger' | 'cash' | SectionId;
 
 const PREVIEW_LABEL: Record<Role, string> = { parent: 'Родитель', child: 'Ребенок', guest: 'Гость', coach: 'Тренер без групп' };
-const PROFILE_ERR_AUTH = 'Не удалось подтвердить вход. Закройте приложение и откройте его заново.';
-const PROFILE_ERR_MISSING = 'Профиль не найден. Попробуйте войти еще раз.';
+const PROFILE_ERR_AUTH = tr('Не удалось подтвердить вход. Закройте приложение и откройте его заново.');
+const PROFILE_ERR_MISSING = tr('Профиль не найден. Попробуйте войти еще раз.');
 
 // Администратор может посмотреть экраны гостя, родителя и ребенка: это только предпросмотр, права остаются администраторскими (проверяет база).
 export function Shell() {
@@ -309,9 +309,9 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
     navStore.push('profile', { screen: 'ab.open', params: { id: 'camp' } });
     navStore.selectRoot('profile');
   }, [canCampLink, navStore]);
-  const cashItem = { value: 'cash' as Tab, label: 'Касса', icon: 'wallet' as const };
+  const cashItem = { value: 'cash' as Tab, label: tr('Касса'), icon: 'wallet' as const };
   if (!loaded) return <Splash />;
-  if (profileError) return <Failure title="Профиль недоступен" text={profileError} onRetry={retryProfile} />;
+  if (profileError) return <Failure title={tr('Профиль недоступен')} text={profileError} onRetry={retryProfile} />;
   if (!navReady) return <Splash />;
   // Роль спрашиваем при первом входе. Администратора, тренера с группами и тех, у кого уже есть дети, не трогаем.
   if (!admin && !coach && !locAdmin && !hasKids && (role === null || changingRole)) {
@@ -350,10 +350,10 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
           value={cur}
           onChange={setTab}
           items={[
-            { value: 'home', label: 'Главная', icon: 'child' },
-            ...(linked ? [{ value: 'matches' as const, label: 'Матчи', icon: 'trophy' as const }] : []),
+            { value: 'home', label: tr('Главная'), icon: 'child' },
+            ...(linked ? [{ value: 'matches' as const, label: tr('Матчи'), icon: 'trophy' as const }] : []),
             { value: 'schedule', label: tr('Расписание'), icon: 'calendar' },
-            { value: 'about', label: 'О клубе', icon: 'info' },
+            { value: 'about', label: tr('О клубе'), icon: 'info' },
           ]}
         />
       </>
@@ -371,8 +371,8 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
           value={tab === 'schedule' ? 'schedule' : 'about'}
           onChange={setTab}
           items={[
-            { value: 'about', label: 'О клубе', icon: 'info' },
-            { value: 'schedule', label: 'Расписание', icon: 'calendar' },
+            { value: 'about', label: tr('О клубе'), icon: 'info' },
+            { value: 'schedule', label: tr('Расписание'), icon: 'calendar' },
           ]}
         />
       </>
@@ -417,7 +417,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
                 ? [cashItem, { value: 'profile' as Tab, label: tr('Профиль'), icon: 'user' as const }]
                 : [
                   { value: 'home', label: tr('Ребенок'), icon: 'child' },
-                  { value: 'schedule', label: 'Расписание', icon: 'calendar' },
+                  { value: 'schedule', label: tr('Расписание'), icon: 'calendar' },
                   { value: 'matches', label: tr('Матчи'), icon: 'trophy' },
                   { value: 'payments', label: tr('Оплата'), icon: 'wallet' },
                   { value: 'profile', label: tr('Профиль'), icon: 'user' },
@@ -437,7 +437,7 @@ function OutsideGate({ onUser }: { onUser: (u: Record<string, unknown>) => void 
         <BrowserLogin onUser={onUser} />
         <main className="page center">
           <button type="button" className="ks-btn secondary" onClick={() => setLogin(false)}>
-            Назад
+            {tr('Назад')}
           </button>
         </main>
       </>

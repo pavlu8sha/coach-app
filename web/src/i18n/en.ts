@@ -595,7 +595,7 @@ export const EN: Record<string, string> = {
   'Не получилось войти': 'Could not sign in',
   // Тренер: экраны занятий, матчей, событий, взносов, учета
   'Не удалось загрузить расписание': 'Couldn\'t load the schedule',
-  'Отметки': 'Attendance',
+  'Отметки': 'Roll call',
   'Тип занятий': 'Session type',
   'Индивидуальные': 'Individual',
   'Дата': 'Date',
@@ -1280,4 +1280,17 @@ export const EN: Record<string, string> = {
   'Неверная дата возвращения: она нужна только для паузы и не раньше ее начала.': 'Invalid return date: it\'s needed only for a pause and can\'t be before the pause starts.',
   'Неизвестный статус.': 'Unknown status.',
   'Не настроено правило начисления баллов. Сообщите администратору.': 'No points rule is set up. Tell the administrator.',
+  // Меню, выход без сохранения, статусы заказа экипировки
+  'Касса': 'Cash desk',
+  'Главная': 'Home',
+  'Уйти без сохранения?': 'Leave without saving?',
+  'Введенные изменения не сохранятся.': 'Your changes won\'t be saved.',
+  'Уйти': 'Leave',
+  'Не удалось подтвердить вход. Закройте приложение и откройте его заново.': 'Couldn\'t confirm sign-in. Close the app and open it again.',
+  'Профиль не найден. Попробуйте войти еще раз.': 'Profile not found. Try signing in again.',
+  'Новый': 'New',
+  'Принят в заказ': 'Accepted',
+  'Начался пошив': 'Sewing started',
+  'Готов к выдаче': 'Ready for pickup',
+  'Выдан': 'Handed out',
 };
