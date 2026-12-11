@@ -2,7 +2,7 @@
 -- Права проверяются на базе с привилегиями по умолчанию Supabase: объекты пересоздаются после alter default privileges.
 begin;
 create extension if not exists pgtap;
-select plan(70);
+select plan(69);
 
 alter default privileges in schema public grant select, insert, update, delete on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
@@ -116,10 +116,9 @@ select throws_ok($$select player_card_link_get(tx(31))$$, '42501', null, 'П1.3:
 
 -- Публичная выдача: только включённые поля, нет player_id, нет фамилии
 select as_anon();
-select is(keys_of(public_player_card(current_setting('pc.tok'))), 'first_name,number,season', 'П1.8: только включённые поля и сезон');
+select is(keys_of(public_player_card(current_setting('pc.tok'))), 'first_name,number', 'П1.8: только включённые поля (сезона и других служебных ключей нет)');
 select is(public_player_card(current_setting('pc.tok')) ->> 'first_name', 'Альфа', 'П1.8: имя без фамилии');
 select is((public_player_card(current_setting('pc.tok')) ->> 'number')::int, 10, 'П1.8: номер');
-select is(public_player_card(current_setting('pc.tok')) ->> 'season' ~ '^[0-9]{4}/[0-9]{2}$', true, 'П1.8: сезон в формате 2026/27');
 select is(public_player_card(current_setting('pc.tok'))::text like '%' || tx(31)::text || '%', false, 'П1.8: player_id в ответе нет');
 
 -- Неизвестные токены: один ответ
@@ -135,7 +134,7 @@ select throws_ok($$select player_card_link_set(tx(31), '{"first_name": false}')$
 select as_user(tx(22));
 select throws_ok($$select player_card_link_set(tx(31), '{"first_name": true}')$$, '42501', null, 'П1.5: чужой родитель не меняет поля');
 select as_anon();
-select is(keys_of(public_player_card(current_setting('pc.tok'))), 'birth_year,first_name,group,position,season', 'П1.5: токен прежний, поля новые');
+select is(keys_of(public_player_card(current_setting('pc.tok'))), 'birth_year,first_name,group,position', 'П1.5: токен прежний, поля новые');
 select is((public_player_card(current_setting('pc.tok')) ->> 'birth_year')::int, 2016, 'П1.8: год рождения');
 select is(public_player_card(current_setting('pc.tok')) ->> 'group', 'U10-A', 'П1.8: группа');
 
@@ -146,7 +145,7 @@ select is((select count(*)::int from audit_log where action = 'player_card_link_
 reset role;
 update player_profiles set first_name = null, last_name = null where player_id = tx(31);
 select as_anon();
-select is(keys_of(public_player_card(current_setting('pc.tok'))), 'birth_year,group,position,season', 'П1.8: нет имени: ключа first_name нет, полное имя не подставляется');
+select is(keys_of(public_player_card(current_setting('pc.tok'))), 'birth_year,group,position', 'П1.8: нет имени: ключа first_name нет, полное имя не подставляется');
 reset role;
 update player_profiles set first_name = 'Альфа', last_name = 'Синтетик' where player_id = tx(31);
 
@@ -169,7 +168,7 @@ select as_user(tx(21));
 select set_config('pc.tok2', player_card_link_regen(tx(31)), true);
 select as_anon();
 select is(public_player_card(current_setting('pc.tok')), null, 'П1.6: старый токен после перевыпуска не работает');
-select is(keys_of(public_player_card(current_setting('pc.tok2'))), 'birth_year,first_name,group,position,season', 'П1.6: новый токен, поля сохранены');
+select is(keys_of(public_player_card(current_setting('pc.tok2'))), 'birth_year,first_name,group,position', 'П1.6: новый токен, поля сохранены');
 select as_user(tx(22));
 select throws_ok($$select player_card_link_regen(tx(31))$$, '42501', null, 'П1.6: чужой родитель не перевыпускает');
 
@@ -189,7 +188,7 @@ select is((select count(*)::int from audit_log where action = 'player_card_link_
 select as_user(tx(21));
 select set_config('pc.tok3', player_card_link_create(tx(31), '{"position": true}'), true);
 select as_anon();
-select is(keys_of(public_player_card(current_setting('pc.tok3'))), 'position,season', 'П1.4: новый выпуск после отключения');
+select is(keys_of(public_player_card(current_setting('pc.tok3'))), 'position', 'П1.4: новый выпуск после отключения');
 select is(public_player_card(current_setting('pc.tok2')), null, 'П1.4: прежние токены остаются мёртвыми');
 
 select * from finish();

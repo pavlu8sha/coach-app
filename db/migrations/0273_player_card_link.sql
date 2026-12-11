@@ -133,7 +133,7 @@ begin
   select * into pr from player_profiles where player_id = pl.id;
   select g.name into gname from groups g where g.id = pl.group_id;
   d := tbilisi_day(now());
-  res := jsonb_build_object('season', to_char(current_season_start(d), 'YYYY') || '/' || to_char(current_season_start(d) + interval '1 year', 'YY'));
+  res := '{}'::jsonb;
   if l.show_first_name and pr.first_name is not null then res := res || jsonb_build_object('first_name', pr.first_name); end if;
   if l.show_position and pr.primary_position is not null then res := res || jsonb_build_object('position', pr.primary_position); end if;
   if l.show_number and pr.jersey_number is not null and pr.jersey_team is not distinct from player_team_of(pl.id)

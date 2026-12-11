@@ -37,7 +37,7 @@ describe('адрес карточки', () => {
 describe('публичная карточка', () => {
   beforeEach(() => { vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null); }); // jsdom не рисует: страница показывает те же поля текстом
   it('П2.2: включённые поля показываются, лишнего нет; запрос анонимный, без кэша и без referrer', async () => {
-    api({ season: '2026/27', first_name: 'Аня', position: 'Нападающий', number: 10, group: 'U10-A', birth_year: 2016 });
+    api({ first_name: 'Аня', position: 'Нападающий', number: 10, group: 'U10-A', birth_year: 2016 });
     const root = mount(`/card/${TOK}`);
     await waitFor(() => expect(screen.getByLabelText(/Карточка игрока: Аня/)).toBeInTheDocument());
     const t = root.textContent ?? '';
@@ -55,7 +55,7 @@ describe('публичная карточка', () => {
   });
 
   it('П2.2: отсутствующее поле не превращается в нуль или прочерк', async () => {
-    api({ season: '2026/27', group: 'U10-A' });
+    api({ group: 'U10-A' });
     const root = mount(`/card/${TOK}`);
     await waitFor(() => expect(screen.getByLabelText(/Карточка игрока: Игрок/)).toBeInTheDocument());
     const t = root.textContent ?? '';
@@ -70,7 +70,7 @@ describe('публичная карточка', () => {
   });
 
   it('П2.2: неверный адрес не вызывает сервер', async () => {
-    api({ season: '2026/27' });
+    api({});
     mount('/card/abc');
     expect(screen.getByText('Ссылка не работает')).toBeInTheDocument();
     expect(calls).toHaveLength(0);
@@ -87,14 +87,14 @@ describe('публичная карточка', () => {
   });
 
   it('текст из базы выводится как текст, разметка не создаётся', async () => {
-    api({ season: '2026/27', first_name: '<img src=x onerror=alert(1)>' });
+    api({ first_name: '<img src=x onerror=alert(1)>' });
     const root = mount(`/card/${TOK}`);
     await waitFor(() => expect(root.textContent).toContain('<img src=x'));
     expect(root.querySelector('img[src="x"]')).toBeNull();
   });
 
   it('неузнаваемый ответ не рисуется', async () => {
-    api({ season: '2026/27', number: 'десять' });
+    api({ number: 'десять' });
     mount(`/card/${TOK}`);
     await waitFor(() => expect(screen.getByText('Не удалось загрузить карточку')).toBeInTheDocument());
   });
