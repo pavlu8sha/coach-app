@@ -206,7 +206,7 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
         sections.map(sec => (
           <section key={sec.key}>
             <p className="ks-label">{sec.title}</p>
-            {sec.event && <ListRow title="Состав и игры события" sub={[eventCounts(sec.event), ...(isCancelled(sec.event) ? ['отменён'] : isFinished(sec.event) ? ['завершено'] : [])]} onClick={() => nav.push('event', sec.event ? { id: sec.event.id } : undefined)} />}
+            {sec.event && <ListRow title="Состав и игры события" sub={[eventCounts(sec.event)]} end={isCancelled(sec.event) ? <Pill tone="danger">Отменён</Pill> : isFinished(sec.event) ? <Pill tone="neutral">Завершён</Pill> : <Pill tone="success">Идёт</Pill>} onClick={() => nav.push('event', sec.event ? { id: sec.event.id } : undefined)} />}
             {sec.items.map(m => {
               const done = m.goals_for !== null && m.goals_against !== null;
               const cup = sec.key === 'other' ? tours.get(m.id) : undefined;

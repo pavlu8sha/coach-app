@@ -651,7 +651,8 @@ describe('«Новое событие»', () => {
     const card = screen.getByLabelText('Добавить матч');
     expect(within(card).getByText('Championship 2')).toBeInTheDocument();
     expect(within(card).queryByText('Championship 1')).not.toBeInTheDocument();
-    expect(screen.getByText('завершено')).toBeInTheDocument();
+    expect(screen.getByText('Завершён')).toBeInTheDocument();
+    expect(screen.getByText('Идёт')).toBeInTheDocument();
   });
 
   it('администратор завершает и возвращает соревнование, тренеру кнопки нет', async () => {
@@ -664,6 +665,7 @@ describe('«Новое событие»', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Завершить соревнование' }));
     await waitFor(() => expect(fake.rpcCalls('event_set_status')).toEqual([{ t: 'e1', s: 'finished' }]));
     expect(await screen.findByRole('button', { name: 'Вернуть в работу' })).toBeInTheDocument();
+    expect(screen.getByText('Завершён')).toBeInTheDocument(); // статус соревнования выделен в шапке события
     first.unmount();
     resetDetachedNav(); // второй экран — как новый вход
     render(<CoachMatches groups={groups} />);
@@ -739,7 +741,7 @@ describe('«Новое событие»', () => {
     const card = screen.getByLabelText('Добавить матч');
     expect(within(card).getByText('Championship 2')).toBeInTheDocument();
     expect(within(card).queryByText('Кубок отменён')).not.toBeInTheDocument();
-    expect(screen.getByText('отменён')).toBeInTheDocument();
+    expect(screen.getByText('Отменён')).toBeInTheDocument();
   });
 
   describe('матч чемпионата и ушедшие игроки', () => {
