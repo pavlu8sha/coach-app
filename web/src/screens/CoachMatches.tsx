@@ -9,7 +9,7 @@ import { BackNav, useMainButton } from '../ui/nav';
 import EventFees from './EventFees';
 import { EventForm, EventScreen, eventCounts, eventTitle, isClosed, isFinished, isCancelled, type EventRow } from './Events';
 import { Failure, Loading } from './Message';
-import { RsvpCreate, RsvpDetail, type Note, type RsvpMatch } from './CoachRsvp';
+import { RsvpCreate, RsvpDetail, SeriesCreate, type Note, type RsvpMatch } from './CoachRsvp';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { MoreMenu } from '../ui/MoreMenu';
 
@@ -44,6 +44,7 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
   const [openAfter, setOpenAfter] = useState<{ id: string; rev: number } | null>(null); // rev: номер перечитывания списка, после которого матч уже в списке
   const [loadedRev, setLoadedRev] = useState(-1);
   const [createdNote, setCreatedNote] = useState<{ id: string; note: Note } | undefined>(undefined);
+  const [seriesNote, setSeriesNote] = useState<string | null>(null); // итог создания серии матчей, показывается над списком
   useEffect(() => {
     if (!openAfter || !matches || loadedRev < openAfter.rev) return;
     if (matches.some(m => m.id === openAfter.id)) nav.push('form', { id: openAfter.id });
@@ -93,14 +94,15 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
   if (error) return <Failure title="Не удалось загрузить матчи" text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   const screen = nav.top.screen;
   const topId = nav.top.params.id;
-  const back = () => { nav.back(); setCreatedNote(undefined); setReload(n => n + 1); };
+  const back = () => { nav.back(); setCreatedNote(undefined); setSeriesNote(null); setReload(n => n + 1); };
   const openedNote = createdNote && createdNote.id === topId ? createdNote.note : undefined;
   // создание матча с подтверждением: после создания открывается единый экран матча (раздел «Состав и ответы») с сообщением о создании
-  if (screen === 'rsvp.create') return <RsvpCreate groups={groups} all={showAll} onBack={() => nav.back()} onCreated={(id, note) => { nav.back(); setCreatedNote({ id, note }); setOpenAfter({ id, rev: reload + 1 }); setReload(n => n + 1); }} />;
+  if (screen === 'rsvp.create') return <RsvpCreate groups={groups} all={showAll} preset={nav.top.params.tournament || undefined} onBack={() => nav.back()} onCreated={(id, note) => { nav.back(); setCreatedNote({ id, note }); setOpenAfter({ id, rev: reload + 1 }); setReload(n => n + 1); }} />;
   const openEvent = events.find(e => e.id === topId);
+  if (screen === 'rsvp.series' && openEvent) return <SeriesCreate event={openEvent} onBack={() => nav.back()} onDone={text => { nav.back(); setSeriesNote(text); }} />;
   // форму нового события открывает только администратор (миграция 0195); тренер ведёт состав и игры уже созданных событий
   if (screen === 'event' && (openEvent || (!topId && admin))) {
-    if (openEvent) return <EventScreen event={openEvent} groups={groups} admin={admin} onBack={back} />;
+    if (openEvent) return <EventScreen event={openEvent} groups={groups} admin={admin} onBack={back} notice={seriesNote} onAddMatch={() => nav.push('rsvp.create', { tournament: openEvent.id })} onAddSeries={() => nav.push('rsvp.series', { id: openEvent.id })} />;
     const openCreated = async (id: string) => {
       const ev = await supabase.rpc('event_list');
       const list = ev.error ? [] : ((ev.data ?? []) as EventRow[]);

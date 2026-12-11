@@ -531,7 +531,7 @@ describe('«Новое событие»', () => {
     const card = screen.getByLabelText('Добавить матч');
     expect(within(card).getByText('Товарищеский или кубковый матч')).toBeInTheDocument();
     fireEvent.click(within(card).getByText('Чемпионат осени'));
-    expect(await screen.findByRole('button', { name: 'Добавить игру' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Добавить матчи (серия)' })).toBeInTheDocument();
     expect(screen.queryByText('Сохранить матч')).not.toBeInTheDocument();
   });
 
@@ -670,7 +670,7 @@ describe('«Новое событие»', () => {
     resetDetachedNav(); // второй экран — как новый вход
     render(<CoachMatches groups={groups} />);
     fireEvent.click(await screen.findByText('Состав и игры события'));
-    await screen.findByText('Добавить игру', { selector: 'h2' });
+    await screen.findByText('Матчи турнира', { selector: 'h2' });
     expect(screen.queryByRole('button', { name: /Завершить соревнование|Вернуть в работу/ })).not.toBeInTheDocument();
   });
 
@@ -691,8 +691,8 @@ describe('«Новое событие»', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Отменить турнир' }));
     await waitFor(() => expect(fake.rpcCalls('event_cancel')).toEqual([{ t: 'e1', reason: 'Не набрали команды' }]));
     expect(await screen.findByText(/Турнир отменён: Не набрали команды\. Состав/)).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Добавить игру' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Добавить игру' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Матчи турнира' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Добавить матчи (серия)' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Вернуть турнир' }));
     await waitFor(() => expect(fake.rpcCalls('event_restore')).toEqual([{ t: 'e1' }]));
     expect(await screen.findByRole('button', { name: 'Завершить соревнование' })).toBeInTheDocument();
@@ -725,7 +725,7 @@ describe('«Новое событие»', () => {
     resetDetachedNav();
     render(<CoachMatches groups={groups} />);
     fireEvent.click(await screen.findByText('Состав и игры события'));
-    await screen.findByText('Добавить игру', { selector: 'h2' });
+    await screen.findByText('Матчи турнира', { selector: 'h2' });
     expect(screen.queryByRole('button', { name: /Отменить турнир|Удалить событие|Вернуть турнир/ })).not.toBeInTheDocument();
   });
 
@@ -1207,6 +1207,79 @@ describe('«Матчи»: «+ Матч» в шапке и меню «⋯»', () 
     fireEvent.click(screen.getByRole('button', { name: /Назад/ }));
     expect(await screen.findByText(/Новый-соперник/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '+ Матч' })).toBeInTheDocument();
+  });
+
+  it('#997: «Добавить матч» из события открывает ту же форму с выбранным событием, состав берётся из заявки события', async () => {
+    seed();
+    fake.db.clubs = [{ id: 'c1' }];
+    fake.rpc.event_list = () => [{ id: 'e1', team: 'U9', kind: 'cup', name: 'Зимний кубок', starts_on: '2026-12-23', players: 3, games: 0, status: 'active' }];
+    fake.rpc.event_roster = () => [];
+    fake.rpc.match_rsvp_summary = () => [{ invited: 0, yes: 0, no: 0, unanswered: 0, reminders: 0, last_reminder_at: null }];
+    fake.rpc.match_rsvp_roster = () => [];
+    fake.rpc.match_rsvp_seed = () => 3;
+    fake.rpc.match_rsvp_create_draft = () => 'g1';
+    render(<CoachMatches groups={groups} admin />);
+    fireEvent.click(await screen.findByText('Состав и игры события'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Добавить матч' }));
+    expect(await screen.findByLabelText('Чемпионат или фестиваль')).toHaveValue('e1');
+    expect(screen.getByLabelText('Тип')).toHaveValue('game');
+    fireEvent.change(screen.getByLabelText('Дата и время (Тбилиси)'), { target: { value: '2099-01-01T11:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Создать черновик' }));
+    await waitFor(() => expect(fake.rpcCalls('match_rsvp_create_draft')).toHaveLength(1));
+    expect(fake.rpcCalls('match_rsvp_create_draft')[0]).toMatchObject({ p_kind: 'game', p_tournament: 'e1', p_team: 'U9' });
+    expect(fake.rpcCalls('match_rsvp_seed')).toEqual([{ m: 'g1' }]); // состав события, без группы
+    expect(fake.rpcCalls('event_add_game')).toHaveLength(0); // старый путь без приглашений не используется
+  });
+
+  it('#997: серия матчей создаётся одним действием, публикуется одним вызовом, родителям одно сообщение', async () => {
+    seed();
+    fake.db.clubs = [{ id: 'c1' }];
+    fake.rpc.event_list = () => [{ id: 'e1', team: 'U9', kind: 'cup', name: 'Зимний кубок', starts_on: '2026-12-23', players: 3, games: 0, status: 'active' }];
+    fake.rpc.event_roster = () => [];
+    fake.rpc.match_rsvp_create_series = () => ['s1', 's2', 's3'];
+    fake.rpc.match_rsvp_publish_series = () => null;
+    render(<CoachMatches groups={groups} admin />);
+    fireEvent.click(await screen.findByText('Состав и игры события'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Добавить матчи (серия)' }));
+    fireEvent.change(await screen.findByLabelText('Матч 1: дата и время (Тбилиси)'), { target: { value: '2099-01-03T10:00' } });
+    fireEvent.change(screen.getByLabelText('Матч 2: дата и время (Тбилиси)'), { target: { value: '2099-01-01T10:00' } });
+    fireEvent.change(screen.getByLabelText('Матч 3: дата и время (Тбилиси)'), { target: { value: '2099-01-02T10:00' } });
+    fireEvent.change(screen.getByLabelText('Матч 2: соперник'), { target: { value: 'Олимп' } });
+    fireEvent.change(screen.getByLabelText('Место (для всех матчей)'), { target: { value: 'Стадион' } });
+    fireEvent.change(screen.getByLabelText('Взнос за каждый матч, ₾'), { target: { value: '30' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Создать матчи' }));
+    await waitFor(() => expect(fake.rpcCalls('match_rsvp_create_series')).toHaveLength(1));
+    const call = fake.rpcCalls('match_rsvp_create_series')[0] as { p_club: string; p_tournament: string; p_fee: number; p_items: { starts_at: string; opponent: string; venue: string }[] };
+    expect(call).toMatchObject({ p_club: 'c1', p_tournament: 'e1', p_fee: 30 });
+    expect(call.p_items).toHaveLength(3);
+    expect(call.p_items[1]).toMatchObject({ starts_at: '2099-01-01T10:00:00+04:00', opponent: 'Олимп', venue: 'Стадион' });
+    expect(await screen.findByRole('heading', { name: 'Проверьте серию' })).toBeInTheDocument();
+    expect(fake.rpcCalls('match_rsvp_publish_series')).toHaveLength(0); // пока только черновики
+    fireEvent.click(screen.getByRole('button', { name: 'Опубликовать серию (одно сообщение)' }));
+    await waitFor(() => expect(fake.rpcCalls('match_rsvp_publish_series')).toEqual([{ p_ids: ['s1', 's2', 's3'] }]));
+    expect(await screen.findByText(/Серия опубликована: матчей 3\. Родители получили одно сообщение/)).toBeInTheDocument();
+  });
+
+  it('#997: серия: ошибка базы показывается понятно и ничего не публикуется; без даты не отправляется; день можно убрать, но меньше двух нельзя', async () => {
+    seed();
+    fake.db.clubs = [{ id: 'c1' }];
+    fake.rpc.event_list = () => [{ id: 'e1', team: 'U9', kind: 'cup', name: 'Зимний кубок', starts_on: '2026-12-23', players: 0, games: 0, status: 'active' }];
+    fake.rpc.event_roster = () => [];
+    fake.rpc.match_rsvp_create_series = () => ({ data: null, error: { message: 'event roster is empty' } });
+    render(<CoachMatches groups={groups} admin />);
+    fireEvent.click(await screen.findByText('Состав и игры события'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Добавить матчи (серия)' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Создать матчи' }));
+    expect(await screen.findByText('Укажите дату и время каждого матча.')).toBeInTheDocument();
+    expect(fake.rpcCalls('match_rsvp_create_series')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Убрать матч 3' }));
+    expect(screen.queryByLabelText('Матч 3: дата и время (Тбилиси)')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Убрать матч/ })).not.toBeInTheDocument(); // осталось два
+    fireEvent.change(screen.getByLabelText('Матч 1: дата и время (Тбилиси)'), { target: { value: '2099-01-01T10:00' } });
+    fireEvent.change(screen.getByLabelText('Матч 2: дата и время (Тбилиси)'), { target: { value: '2099-01-02T10:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Создать матчи' }));
+    expect(await screen.findByText('В заявке турнира нет игроков: сначала добавьте состав в событии')).toBeInTheDocument();
+    expect(fake.rpcCalls('match_rsvp_publish_series')).toHaveLength(0);
   });
 
   it('тренер с группами U9-A и U9-B создаёт матч общей команды U9: матч виден в списке и открывается единым экраном', async () => {
