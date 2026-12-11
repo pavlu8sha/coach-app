@@ -3,6 +3,7 @@ import { Segmented } from '../ui/components';
 import Booking from './Booking';
 import ParentCalendar from './ParentCalendar';
 import Schedule from './Schedule';
+import { tr } from '../i18n';
 
 // «Расписание» родителя: календарь ребенка, расписание групп и запись на занятия.
 // Заголовок совпадает с открытой вкладкой и на всех вкладках стоит над переключателем (#1044, пункт 5);
@@ -10,16 +11,16 @@ import Schedule from './Schedule';
 export default function ParentSchedule() {
   const [tab, setTab] = useNavState<'calendar' | 'groups' | 'booking'>('ps.tab', 'calendar', { persist: { kind: 'enum', values: ['calendar', 'groups', 'booking'] } });
   const items = [
-    { value: 'calendar' as const, label: 'Календарь' },
-    { value: 'groups' as const, label: 'Группы' },
-    { value: 'booking' as const, label: 'Запись на занятия' },
+    { value: 'calendar' as const, label: tr('Календарь') },
+    { value: 'groups' as const, label: tr('Группы') },
+    { value: 'booking' as const, label: tr('Запись на занятия') },
   ];
-  const title = items.find(i => i.value === tab)?.label ?? 'Расписание';
+  const title = items.find(i => i.value === tab)?.label ?? tr('Расписание');
   return (
     <>
       <header className="ks-ps-head">
         <h1>{title}</h1>
-        <Segmented label="Раздел расписания" value={tab} onChange={setTab} items={items} />
+        <Segmented label={tr('Раздел расписания')} value={tab} onChange={setTab} items={items} />
       </header>
       {tab === 'calendar' ? <ParentCalendar heading={false} /> : tab === 'groups' ? <Schedule heading={false} /> : <main className="page"><Booking /></main>}
     </>

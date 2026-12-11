@@ -1,0 +1,92 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { EN } from './en';
+import { lang, locale, setLangForTests, tr, trn } from './index';
+
+// Условия приемки: docs/I18N_ACCEPTANCE.md
+const SOURCES = import.meta.glob(['../**/*.ts', '../**/*.tsx', '!../**/*.test.ts', '!../**/*.test.tsx', '!./en.ts', '!./index.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+
+/** Ключи tr() из исходников: русский текст как он записан в кавычках. */
+const keysIn = (src: string) => [...src.matchAll(/\btr\('((?:[^'\\]|\\.)*)'/g)].map(m => m[1].replace(/\\'/g, "'").replace(/\\u00a0/g, ' ').replace(/\\\\/g, '\\'));
+
+type TgWindow = { Telegram?: { WebApp?: { initDataUnsafe?: { user?: { language_code?: string } } } } };
+const setTelegramLang = (code: string | undefined) => {
+  (window as unknown as TgWindow).Telegram = code === undefined ? undefined : { WebApp: { initDataUnsafe: { user: { language_code: code } } } };
+};
+
+afterEach(() => {
+  setLangForTests(null);
+  setTelegramLang(undefined);
+  window.localStorage.removeItem('ks.lang');
+  window.history.replaceState(null, '', '/');
+});
+
+describe('язык интерфейса', () => {
+  it('Я1: без Telegram (веб-версия, тесты) интерфейс русский', () => {
+    expect(lang()).toBe('ru');
+    expect(tr('Расписание')).toBe('Расписание');
+    expect(locale()).toBe('ru-RU');
+  });
+
+  it('Я2: язык Telegram не русский — английский; русский — русский', () => {
+    setTelegramLang('en');
+    expect(lang()).toBe('en');
+    expect(tr('Расписание')).toBe('Schedule');
+    setTelegramLang('ka');
+    expect(lang()).toBe('en');
+    setTelegramLang('ru');
+    expect(lang()).toBe('ru');
+    setTelegramLang('');
+    expect(lang()).toBe('ru');
+  });
+
+  it('Я3: ?lang=en включает английский и запоминается на устройстве, ?lang=ru возвращает русский', () => {
+    window.history.replaceState(null, '', '/?lang=en');
+    expect(lang()).toBe('en');
+    window.history.replaceState(null, '', '/');
+    expect(lang()).toBe('en');
+    window.history.replaceState(null, '', '/?lang=ru');
+    setTelegramLang('en');
+    expect(lang()).toBe('ru');
+  });
+
+  it('Я4: подстановки и строка без перевода', () => {
+    setLangForTests('en');
+    expect(tr('Мест: {left}', { left: 3 })).toBe('Places: 3');
+    expect(tr('Строка без перевода {n}', { n: 1 })).toBe('Строка без перевода 1');
+    setLangForTests('ru');
+    expect(tr('Мест: {left}', { left: 3 })).toBe('Мест: 3');
+  });
+
+  it('Я5: число со словом', () => {
+    const w = (n: number) => trn(n, ['матч', 'матча', 'матчей'], ['match', 'matches']);
+    expect([1, 2, 5, 11, 21, 22].map(w)).toEqual(['матч', 'матча', 'матчей', 'матчей', 'матч', 'матча']);
+    setLangForTests('en');
+    expect([1, 2, 21].map(w)).toEqual(['match', 'matches', 'matches']);
+  });
+});
+
+describe('словарь: страж', () => {
+  it('Я6: у каждой строки tr() в приложении есть английский перевод', () => {
+    const missing = Object.entries(SOURCES).flatMap(([path, src]) => keysIn(src).filter(k => !(k in EN)).map(k => `${path}: ${k}`));
+    expect(missing).toEqual([]);
+  });
+
+  it('Я7: переводы на английском, с теми же подстановками и пробелами по краям', () => {
+    const bad = Object.entries(EN).filter(([ru, en]) => {
+      const ph = (s: string) => [...s.matchAll(/\{\w+\}/g)].map(m => m[0]).sort().join();
+      return !en.trim() || /[\u0400-\u04FF]/.test(en) || ph(ru) !== ph(en) || /^\s/.test(ru) !== /^\s/.test(en) || /\s$/.test(ru) !== /\s$/.test(en);
+    });
+    expect(bad).toEqual([]);
+  });
+});
+
+describe('экран на английском', () => {
+  it('Я8: строка результата матча без счета и участие ребенка показываются по-английски', async () => {
+    const { render, screen } = await import('@testing-library/react');
+    const { default: MatchResultRow } = await import('../ui/MatchResultRow');
+    setLangForTests('en');
+    render(<MatchResultRow title="FC Test" meta="12.12" gf={null} ga={null} kids={[{ status: 'played', goals: 2 }]} />);
+    expect(screen.getByText('No score')).toBeInTheDocument();
+    expect(screen.getByText(/goals: 2/)).toBeInTheDocument();
+  });
+});

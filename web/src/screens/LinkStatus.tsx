@@ -7,6 +7,7 @@ import { Failure, Loading } from './Message';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { loadMyLinkRequests, loadPendingConsents } from '../lib/linkRequests';
 import { loadMyChildren } from '../lib/myChildren';
+import { tr } from '../i18n';
 
 export interface Req { id: string; status: 'pending' | 'approved' | 'rejected'; player_id?: string | null; players: { full_name: string } | null }
 
@@ -15,32 +16,32 @@ type Access = 'visible' | 'consent' | 'missing' | 'unknown';
 
 // Статус и пояснение показываем только те, что следуют из самого статуса: сроков не обещаем, причин отказа не знаем.
 export const STATUS: Record<Req['status'], { label: string; tone: Tone; text: string }> = {
-  pending: { label: 'Ждет подтверждения', tone: 'warning', text: 'Администратор клуба проверит запрос. Пока ждете, приложением можно пользоваться: ребенок появится на вкладке «Ребенок» после подтверждения.' },
-  approved: { label: 'Подтверждено', tone: 'success', text: 'Запрос подтвержден.' }, // подробный текст зависит от фактического доступа: ACCESS_TEXT
-  rejected: { label: 'Отклонено', tone: 'danger', text: 'Можно попробовать снова или спросить администратора клуба.' },
+  pending: { label: tr('Ждет подтверждения'), tone: 'warning', text: tr('Администратор клуба проверит запрос. Пока ждете, приложением можно пользоваться: ребенок появится на вкладке «Ребенок» после подтверждения.') },
+  approved: { label: tr('Подтверждено'), tone: 'success', text: tr('Запрос подтвержден.') }, // подробный текст зависит от фактического доступа: ACCESS_TEXT
+  rejected: { label: tr('Отклонено'), tone: 'danger', text: tr('Можно попробовать снова или спросить администратора клуба.') },
 };
 
 const ACCESS_TEXT: Record<Access, string> = {
-  visible: 'Ребенок привязан и виден на вкладке «Ребенок».',
-  consent: 'Запрос подтвержден. Осталось принять согласие, после этого ребенок появится на вкладке «Ребенок».',
-  missing: 'Запрос подтвержден, но ребенок пока не отображается. Нажмите «Проверить снова». Если не помогло, напишите администратору клуба.',
-  unknown: 'Запрос подтвержден. Не удалось проверить, виден ли ребенок. Нажмите «Проверить снова».',
+  visible: tr('Ребенок привязан и виден на вкладке «Ребенок».'),
+  consent: tr('Запрос подтвержден. Осталось принять согласие, после этого ребенок появится на вкладке «Ребенок».'),
+  missing: tr('Запрос подтвержден, но ребенок пока не отображается. Нажмите «Проверить снова». Если не помогло, напишите администратору клуба.'),
+  unknown: tr('Запрос подтвержден. Не удалось проверить, виден ли ребенок. Нажмите «Проверить снова».'),
 };
 
 // Сообщения по ответам функций cancel_link / retry_link (см. db/migrations/0017_link_cancel_retry.sql)
 const actionKnown = (m: string): string | null =>
   m.includes('link request limit')
-    ? 'Слишком много запросов и отмен за час. Попробуйте позже.'
+    ? tr('Слишком много запросов и отмен за час. Попробуйте позже.')
     : m.includes('retry too soon')
-    ? 'Повторить можно не раньше чем через сутки после отказа.'
+    ? tr('Повторить можно не раньше чем через сутки после отказа.')
     : m.includes('too many pending')
-      ? 'Слишком много неподтвержденных запросов. Дождитесь ответа администратора.'
+      ? tr('Слишком много неподтвержденных запросов. Дождитесь ответа администратора.')
       : m.includes('already decided') || m.includes('not rejected')
-        ? 'Запрос уже обработан администратором. Список обновлен.'
+        ? tr('Запрос уже обработан администратором. Список обновлен.')
         : m.includes('consent required')
-          ? 'Для повторного запроса нужно действующее согласие. Обратитесь к администратору клуба.'
+          ? tr('Для повторного запроса нужно действующее согласие. Обратитесь к администратору клуба.')
           : m.includes('Could not find the function') || m.includes('schema cache')
-            ? 'Это действие пока недоступно.'
+            ? tr('Это действие пока недоступно.')
             : null;
 const actionError = (e: unknown) => userError(e, actionKnown);
 
@@ -54,7 +55,7 @@ export default function LinkStatus({ onBack }: { onBack: () => void }) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ id: string; text: string } | null>(null);
   const askCancel = async (id: string) => {
-    if (!(await ask({ title: 'Отменить запрос?', note: 'Ребенок снова появится в поиске.', confirmLabel: 'Отменить запрос', danger: true }))) return;
+    if (!(await ask({ title: tr('Отменить запрос?'), note: tr('Ребенок снова появится в поиске.'), confirmLabel: tr('Отменить запрос'), danger: true }))) return;
     await act(id, 'cancel_link');
   };
 
@@ -64,7 +65,7 @@ export default function LinkStatus({ onBack }: { onBack: () => void }) {
       try {
         const me = (await supabase.auth.getUser()).data.user?.id;
         if (cancelled) return;
-        if (!me) return setError('Нет сессии');
+        if (!me) return setError(tr('Нет сессии'));
         const r = await loadMyLinkRequests(me); // имя ребенка из my_link_requests() (0217): до подтверждения родитель не видит строку players
         if (cancelled) return;
         if (r.error) return setError(actionError(r.error));
@@ -105,19 +106,19 @@ export default function LinkStatus({ onBack }: { onBack: () => void }) {
     }
   };
 
-  if (error) return <Failure title="Не удалось загрузить запросы" text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={<BackNav onBack={onBack} managed />} />;
+  if (error) return <Failure title={tr('Не удалось загрузить запросы')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={<BackNav onBack={onBack} managed />} />;
   if (!reqs) return <Loading />;
 
   return (
     <main className="page">
       <BackNav onBack={onBack} managed />
-      <h1>Статус привязки</h1>
+      <h1>{tr('Статус привязки')}</h1>
       {reqs.length === 0 ? (
-        <EmptyState icon="users" title="Запросов пока нет" text="Найдите ребенка и отправьте запрос на привязку." />
+        <EmptyState icon="users" title={tr('Запросов пока нет')} text={tr('Найдите ребенка и отправьте запрос на привязку.')} />
       ) : (
         reqs.map(r => {
           const s = STATUS[r.status];
-          const name = r.players?.full_name ?? 'Игрок';
+          const name = r.players?.full_name ?? tr('Игрок');
           const busy = busyId === r.id;
           const acc = r.status === 'approved' ? accessOf(r) : null;
           return (
@@ -134,13 +135,13 @@ export default function LinkStatus({ onBack }: { onBack: () => void }) {
               </div>
               {notice?.id === r.id && <p className="error" role="alert">{notice.text}</p>}
               {r.status === 'pending' &&
-                <button type="button" className="ks-btn secondary" style={{ marginTop: 10 }} disabled={busy} onClick={() => void askCancel(r.id)}>Отменить запрос</button>
+                <button type="button" className="ks-btn secondary" style={{ marginTop: 10 }} disabled={busy} onClick={() => void askCancel(r.id)}>{tr('Отменить запрос')}</button>
               }
               {(acc === 'missing' || acc === 'unknown') &&
-                <button type="button" className="ks-btn secondary" style={{ marginTop: 10 }} onClick={() => setReload(n => n + 1)}>Проверить снова</button>
+                <button type="button" className="ks-btn secondary" style={{ marginTop: 10 }} onClick={() => setReload(n => n + 1)}>{tr('Проверить снова')}</button>
               }
               {r.status === 'rejected' && (
-                <button type="button" className="ks-btn secondary" style={{ marginTop: 10 }} disabled={busy} onClick={() => void act(r.id, 'retry_link')}>Попробовать снова</button>
+                <button type="button" className="ks-btn secondary" style={{ marginTop: 10 }} disabled={busy} onClick={() => void act(r.id, 'retry_link')}>{tr('Попробовать снова')}</button>
               )}
             </div>
           );

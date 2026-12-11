@@ -1,0 +1,73 @@
+/**
+ * Язык интерфейса и перевод строк.
+ *
+ * Ключ перевода — сам русский текст: tr('Расписание'). Русский остается
+ * языком по умолчанию; английский берется из словаря en.ts. Если перевода
+ * нет, показывается русский текст (страж i18n.test.ts ловит пропуски на
+ * переведенных экранах).
+ *
+ * Язык: английский, только если Telegram сообщил язык пользователя и он не
+ * русский. В веб-версии и в тестах — русский. Для проверки можно открыть
+ * приложение с ?lang=en или ?lang=ru: выбор запоминается на устройстве.
+ */
+import { tgApp } from '../lib/telegram';
+import { EN } from './en';
+
+export type Lang = 'ru' | 'en';
+export type Vars = Record<string, string | number>;
+
+const KEY = 'ks.lang';
+let forced: Lang | null = null;
+
+const isLang = (x: unknown): x is Lang => x === 'ru' || x === 'en';
+
+function stored(): Lang | null {
+  try {
+    const q = new URLSearchParams(window.location.search).get('lang');
+    if (isLang(q)) {
+      window.localStorage.setItem(KEY, q);
+      return q;
+    }
+    const s = window.localStorage.getItem(KEY);
+    return isLang(s) ? s : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Язык интерфейса для этого запуска. */
+export function lang(): Lang {
+  if (forced) return forced;
+  const s = stored();
+  if (s) return s;
+  const code = tgApp()?.initDataUnsafe?.user?.language_code;
+  return code && !code.startsWith('ru') ? 'en' : 'ru';
+}
+
+/** Только для тестов: принудительно включить язык (null — снять). */
+export function setLangForTests(l: Lang | null): void {
+  forced = l;
+}
+
+const fill = (s: string, vars?: Vars) =>
+  vars ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : s;
+
+/** Перевод строки. Ключ — русский текст, подстановки в фигурных скобках: tr('Осталось {n} мест', { n }). */
+export function tr(ru: string, vars?: Vars): string {
+  const text = lang() === 'en' ? EN[ru] ?? ru : ru;
+  return fill(text, vars);
+}
+
+/**
+ * Число со словом: trn(n, ['игрок', 'игрока', 'игроков'], ['player', 'players']).
+ * Возвращает только слово, без числа.
+ */
+export function trn(n: number, ru: [string, string, string], en: [string, string]): string {
+  if (lang() === 'en') return Math.abs(n) === 1 ? en[0] : en[1];
+  const a = Math.abs(n) % 100;
+  const b = a % 10;
+  return b === 1 && a !== 11 ? ru[0] : b >= 2 && b <= 4 && (a < 10 || a >= 20) ? ru[1] : ru[2];
+}
+
+/** Локаль для дат и чисел: ru-RU или en-GB (день перед месяцем, как привычно в клубе). */
+export const locale = (): string => (lang() === 'en' ? 'en-GB' : 'ru-RU');

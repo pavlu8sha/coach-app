@@ -13,6 +13,7 @@ import { Failure, Loading } from './Message';
 import ParentCamps from './ParentCamps';
 import PlayerProfile from './PlayerProfile';
 import { errMsg } from '../lib/coach';
+import { tr } from '../i18n';
 
 interface Child {
   id: string;
@@ -33,9 +34,9 @@ function ChildCard({ c, onProfile }: { c: Child; onProfile: () => void }) {
           {c.group && <p className="muted">{c.group}</p>}
         </div>
       </div>
-      <p className="muted ks-kid-stats">Матчей сыграно: {c.played} · голов: {c.goals}</p>
-      <button type="button" className="ks-btn secondary" onClick={onProfile} aria-label={`Профиль игрока: ${c.name}`}>
-        Профиль игрока
+      <p className="muted ks-kid-stats">{tr('Матчей сыграно: {played} · голов: {goals}', { played: c.played, goals: c.goals })}</p>
+      <button type="button" className="ks-btn secondary" onClick={onProfile} aria-label={tr('Профиль игрока: {name}', { name: c.name })}>
+        {tr('Профиль игрока')}
       </button>
     </section>
   );
@@ -99,7 +100,7 @@ export default function Home({ isAdmin = false, onGuest }: { isAdmin?: boolean; 
         // Администратору RLS отдает все связи, поэтому берем только свои: «Мой ребенок» — это дети текущего пользователя
         const me = (await supabase.auth.getUser()).data.user?.id;
         if (cancelled) return;
-        if (!me) return setError('Нет сессии');
+        if (!me) return setError(tr('Нет сессии'));
         // Запросы читаются раньше связей: если одобрение пришло между чтениями, связи уже новые, а запросы устаревшие, что безопаснее обратного (#761)
         const rq = await loadMyLinkRequests(me); // имя ребенка из my_link_requests() (0217)
         if (cancelled) return;
@@ -139,7 +140,7 @@ export default function Home({ isAdmin = false, onGuest }: { isAdmin?: boolean; 
     return () => { cancelled = true; };
   }, [reload]);
 
-  if (error) return <Failure title="Не удалось загрузить данные" text={error} onRetry={retry} />;
+  if (error) return <Failure title={tr('Не удалось загрузить данные')} text={error} onRetry={retry} />;
   if (!children) return <Loading />;
   if (statusOpen) return <LinkStatus onBack={() => nav.back()} />;
   if (profileEntry?.params.pid) return <PlayerProfile key={profileEntry.params.pid} playerId={profileEntry.params.pid} onBack={() => nav.back()} />;
@@ -149,7 +150,7 @@ export default function Home({ isAdmin = false, onGuest }: { isAdmin?: boolean; 
   const rejected = reqs.filter(r => r.status === 'rejected').length;
   const statusRow = waiting + rejected > 0 && (
     <ListRow
-      title="Запросы на привязку"
+      title={tr('Запросы на привязку')}
       sub={[
         ...(waiting ? [<Pill tone={STATUS.pending.tone} dot>{STATUS.pending.label}: {waiting}</Pill>] : []),
         ...(rejected ? [<Pill tone={STATUS.rejected.tone} dot>{STATUS.rejected.label}: {rejected}</Pill>] : []),
@@ -163,10 +164,10 @@ export default function Home({ isAdmin = false, onGuest }: { isAdmin?: boolean; 
     if (isAdmin && !showLink) {
       return (
         <main className="page">
-          <h1>Мой ребенок</h1>
-          <p className="muted" style={{ marginBottom: 14 }}>У вас нет привязанных детей. Запросы родителей — во вкладке «Запросы».</p>
+          <h1>{tr('Мой ребенок')}</h1>
+          <p className="muted" style={{ marginBottom: 14 }}>{tr('У вас нет привязанных детей. Запросы родителей — во вкладке «Запросы».')}</p>
           <button className="ks-btn secondary" onClick={() => setShowLink(true)}>
-            Привязать своего ребенка
+            {tr('Привязать своего ребенка')}
           </button>
         </main>
       );
@@ -178,7 +179,7 @@ export default function Home({ isAdmin = false, onGuest }: { isAdmin?: boolean; 
     <main className="page">
       {pendingConsents.length > 0 && !addMore && <ConsentAccept embedded items={pendingConsents} onDone={refresh} />}
       <HideWhen hide={policyOpen}>
-        <h1>{children.length > 1 ? 'Мои дети' : 'Мой ребенок'}</h1>
+        <h1>{children.length > 1 ? tr('Мои дети') : tr('Мой ребенок')}</h1>
         {children.map(c => (
           <ChildCard c={c} key={c.id} onProfile={() => nav.push('hm.profile', { pid: c.id })} />
         ))}
@@ -192,15 +193,15 @@ export default function Home({ isAdmin = false, onGuest }: { isAdmin?: boolean; 
         <>
           {reqsError && (
             <div className="ks-card" role="alert" style={{ marginBottom: 12 }}>
-              <b>Не удалось загрузить запросы на привязку</b>
-              <p className="muted" style={{ margin: '4px 0 8px' }}>Дети показаны, а статусы запросов пока недоступны.</p>
-              <button type="button" className="ks-btn secondary" disabled={syncing} onClick={refresh}>{syncing ? 'Загружаю…' : 'Повторить загрузку'}</button>
+              <b>{tr('Не удалось загрузить запросы на привязку')}</b>
+              <p className="muted" style={{ margin: '4px 0 8px' }}>{tr('Дети показаны, а статусы запросов пока недоступны.')}</p>
+              <button type="button" className="ks-btn secondary" disabled={syncing} onClick={refresh}>{syncing ? tr('Загружаю…') : tr('Повторить загрузку')}</button>
             </div>
           )}
           {statusRow}
-          <ListRow title="Сборы" sub={['Лагеря и сборы клуба']} onClick={() => nav.push('hm.camps')} />
+          <ListRow title={tr('Сборы')} sub={[tr('Лагеря и сборы клуба')]} onClick={() => nav.push('hm.camps')} />
           <button className="ks-btn secondary" onClick={() => nav.push('hm.link')}>
-            + Добавить еще одного ребенка
+            {tr('+ Добавить еще одного ребенка')}
           </button>
         </>
       )}

@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { SwitchRow } from './components';
+import { tr } from '../i18n';
 
 const DIRECTIONS: { id: string; label: string }[] = [
-  { id: 'ind_sat', label: 'Индивидуальные тренировки: суббота' },
-  { id: 'ind_sun', label: 'Индивидуальные тренировки: воскресенье' },
-  { id: 'goalkeeper', label: 'Вратарские тренировки' },
-  { id: 'extra', label: 'Дополнительные тренировки' },
+  { id: 'ind_sat', label: tr('Индивидуальные тренировки: суббота') },
+  { id: 'ind_sun', label: tr('Индивидуальные тренировки: воскресенье') },
+  { id: 'goalkeeper', label: tr('Вратарские тренировки') },
+  { id: 'extra', label: tr('Дополнительные тренировки') },
 ];
 
 // Переключатель сообщений от бота. Не показывается, пока не известно значение (функция не установлена).
@@ -33,7 +34,7 @@ export default function NotifyToggle({ hint, directions = false }: { hint: strin
     const r = await supabase.rpc('notify_pref_set', { d: id, on_: on });
     if (r.error) {
       setPrefs(p => ({ ...(p ?? {}), [id]: !on }));
-      setErr('Не удалось сохранить настройку.');
+      setErr(tr('Не удалось сохранить настройку.'));
     }
   };
 
@@ -52,21 +53,21 @@ export default function NotifyToggle({ hint, directions = false }: { hint: strin
     const r = await supabase.rpc('set_notifications', { on_: on });
     if (r.error) {
       setNotify(!on);
-      setErr('Не удалось сохранить настройку.');
+      setErr(tr('Не удалось сохранить настройку.'));
     }
   };
 
   if (notify === null) return null;
   return (
     <>
-      <p className="ks-label">Уведомления</p>
-      <SwitchRow id="notify" label="Сообщения от бота в Telegram" checked={notify} onChange={v => void toggle(v)} />
+      <p className="ks-label">{tr('Уведомления')}</p>
+      <SwitchRow id="notify" label={tr('Сообщения от бота в Telegram')} checked={notify} onChange={v => void toggle(v)} />
       <p className="ks-muted" style={{ fontSize: 13, margin: '6px 0 12px' }}>{hint}</p>
       {directions && prefs && notify && (
         <>
-          <p className="ks-label">О каких тренировках сообщать</p>
+          <p className="ks-label">{tr('О каких тренировках сообщать')}</p>
           {DIRECTIONS.map(d => <SwitchRow key={d.id} id={'notify-' + d.id} label={d.label} checked={Boolean(prefs[d.id])} onChange={v => void setPref(d.id, v)} />)}
-          <p className="ks-muted" style={{ fontSize: 13, margin: '6px 0 12px' }}>Настройки действуют, пока включены сообщения от бота.</p>
+          <p className="ks-muted" style={{ fontSize: 13, margin: '6px 0 12px' }}>{tr('Настройки действуют, пока включены сообщения от бота.')}</p>
         </>
       )}
       {err && <p className="error">{err}</p>}
