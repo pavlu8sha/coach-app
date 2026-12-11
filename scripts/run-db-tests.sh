@@ -168,7 +168,7 @@ preflight_partial "без 0236" '0236_revoke_consent_idempotent' 0236_revoke_con
 # 0239 (права service_role на сборы, #602) самостоятельна: на базе без неё preflight не падает (to_regclass, has_table_privilege), строка 0239 даёт NOT_APPLIED.
 preflight_partial "без 0239" '0239_camp_service_role_privileges' 0239_camp_service_role_privileges
 # 0240 (основа Owner, #269 PR-A) самостоятельна: на базе без неё схемы и функций нет (to_regnamespace/to_regclass/to_regprocedure), строка 0240 даёт NOT_APPLIED.
-preflight_partial "без 0240, 0242, 0243, 0250, 0256, 0257, 0258 и 0259" '0240_owner_foundation|0242_owner_income|0243_owner_income_breakdown|0250_owner_expenses|0256_owner_expense_templates|0257_owner_salaries|0258_pay_rates|0259_salary_calc|0265_salary_period_close|0267_owner_report|0269_owner_event_budget|0272_owner_directions|0275_owner_other_income' 0240_owner_foundation 0242_owner_income 0243_owner_income_breakdown 0250_owner_expenses 0256_owner_expense_templates 0257_owner_salaries 0258_pay_rates 0259_salary_calc 0265_salary_period_close 0267_owner_report 0269_owner_event_budget 0272_owner_directions 0275_owner_other_income
+preflight_partial "без 0240, 0242, 0243, 0250, 0256, 0257, 0258 и 0259" '0240_owner_foundation|0242_owner_income|0243_owner_income_breakdown|0250_owner_expenses|0256_owner_expense_templates|0257_owner_salaries|0258_pay_rates|0259_salary_calc|0265_salary_period_close|0267_owner_report|0269_owner_event_budget|0272_owner_directions|0275_owner_other_income|0276_owner_income_import_not_money' 0240_owner_foundation 0242_owner_income 0243_owner_income_breakdown 0250_owner_expenses 0256_owner_expense_templates 0257_owner_salaries 0258_pay_rates 0259_salary_calc 0265_salary_period_close 0267_owner_report 0269_owner_event_budget 0272_owner_directions 0275_owner_other_income 0276_owner_income_import_not_money
 # 0246 (сводка считает и заказы админа): на базе без неё строка 0246 даёт NOT_APPLIED и preflight не падает.
 preflight_partial "без 0246" '0246_eq_digest_admin_orders' 0246_eq_digest_admin_orders
 # Откат 0246: сводка снова считает только заказы родителей; повторное применение проходит без ошибок.
@@ -236,6 +236,58 @@ if [ "$(st74)" = "APPLIED" ] \
   echo "ok - rollback 0274 убрал функции серии и признак в триггере, повторное применение возвращает их, preflight 0274 APPLIED/NOT_APPLIED"
 else echo "not ok - rollback 0274 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb74"
+# 0276 (#1025: import не деньги): на базе без неё строка 0276 даёт NOT_APPLIED и preflight не падает.
+preflight_partial "без 0276" '0276_owner_income_import_not_money' 0276_owner_income_import_not_money
+# Откат 0276: тела возвращены к 0242/0210 (import снова деньги), preflight NOT_APPLIED; повторное применение возвращает APPLIED.
+echo "== rollback 0276 (db/ops/rollback-0276-import-not-money.sql)"
+rb76="${DB}_rb76"
+$PSQL -q -d postgres -c "drop database if exists $rb76" -c "create database $rb76"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb76" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rb76" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0276: миграция $f не применилась"; fail=1; }; done
+st76() { $PSQL -q -At -d "$rb76" -f db/ops/preflight.sql | awk -F'|' '$1 == "0276_owner_income_import_not_money" {print $3}'; }
+if [ "$(st76)" = "APPLIED" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb76" -f db/ops/rollback-0276-import-not-money.sql >/dev/null 2>&1 \
+   && [ "$(st76)" = "NOT_APPLIED" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb76" -f db/migrations/0276_owner_income_import_not_money.sql >/dev/null 2>&1 \
+   && [ "$(st76)" = "APPLIED" ]; then
+  echo "ok - rollback 0276 вернул прежние тела, повторное применение даёт APPLIED, preflight 0276 APPLIED/NOT_APPLIED"
+else echo "not ok - rollback 0276 не отработал"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb76"
+# Preflight 0276 проверяет точные предикаты и права (ревью #1067 P2): мутации не должны давать APPLIED.
+echo "== preflight 0276: мутации (точный предикат и права)"
+mu76="${DB}_mu76"
+$PSQL -q -d postgres -c "drop database if exists $mu76" -c "create database $mu76"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$mu76" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$mu76" -f "$f" >/dev/null 2>&1 || { echo "not ok - preflight 0276 мутации: миграция $f не применилась"; fail=1; }; done
+mst76() { $PSQL -q -At -d "$mu76" -f db/ops/preflight.sql | awk -F'|' '$1 == "0276_owner_income_import_not_money" {print $3}'; }
+mutate76() {  # $1 метка, $2 sql мутации; после неё статус не APPLIED, затем повторное применение 0276 возвращает APPLIED
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$mu76" -c "$2" >/dev/null 2>&1 || { echo "not ok - preflight 0276 мутация '$1' не выполнилась"; fail=1; return; }
+  local st; st=$(mst76)
+  if [ "$st" != "APPLIED" ]; then echo "ok - preflight 0276: мутация '$1' даёт $st, не APPLIED"; else echo "not ok - preflight 0276: мутация '$1' осталась APPLIED"; fail=1; fi
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$mu76" -f db/migrations/0276_owner_income_import_not_money.sql >/dev/null 2>&1
+  [ "$(mst76)" = "APPLIED" ] || { echo "not ok - preflight 0276: после повторного применения не APPLIED ('$1')"; fail=1; }
+}
+[ "$(mst76)" = "APPLIED" ] || { echo "not ok - preflight 0276: до мутаций не APPLIED"; fail=1; }
+inv76() {  # $1 сигнатура, $2 исходный предикат, $3 искажённый: пересоздаёт функцию с подменой текста
+  echo "do \$m\$ declare d text; begin d := pg_get_functiondef(to_regprocedure('$1')); d := replace(d, '$2', '$3'); if d = pg_get_functiondef(to_regprocedure('$1')) then raise exception 'нет подмены'; end if; execute d; end \$m\$;"
+}
+mutate76 "income_rows: фильтр match инвертирован" "$(inv76 'owner_private.income_rows(uuid[],date,date)' "mp.method is distinct from ''import''" "mp.method = ''import''")"
+mutate76 "income_rows: фильтр турнира убран" "$(inv76 'owner_private.income_rows(uuid[],date,date)' "tp.method is distinct from ''import''" "tp.method is distinct from ''x''")"
+mutate76 "cash_report: фильтр матча инвертирован" "$(inv76 'public.cash_report(date,date,text,uuid,text)' "m.method is distinct from ''import''" "m.method = ''import''")"
+mutate76 "cash_day_service: фильтр турнира инвертирован" "$(inv76 'public.cash_day_service(date)' "tp.method is distinct from ''import''" "tp.method = ''import''")"
+mutate76 "owner_income_summary: диагностика считает import деньгами" "$(inv76 'public.owner_income_summary(date,date)' "p.method is distinct from ''import''" "p.method is not null")"
+mutate76 "cash_report: фильтр турнира инвертирован" "$(inv76 'public.cash_report(date,date,text,uuid,text)' "t.method is distinct from ''import''" "t.method = ''import''")"
+mutate76 "cash_day_service: фильтр матча инвертирован" "$(inv76 'public.cash_day_service(date)' "mp.method is distinct from ''import''" "mp.method = ''import''")"
+mutate76 "income_rows: фильтр match остался только в блочном комментарии" "$(inv76 'owner_private.income_rows(uuid[],date,date)' "mp.method is distinct from ''import''" "mp.method = ''import'' /* mp.method is distinct from ''import'' */")"
+mutate76 "cash_report: фильтр матча остался только в строчном комментарии" "$(inv76 'public.cash_report(date,date,text,uuid,text)' "m.method is distinct from ''import''" "m.method = ''import'' -- m.method is distinct from ''import''
+")"
+mutate76 "owner_income_summary: нет диагностики paid_flags_info" "$(inv76 'public.owner_income_summary(date,date)' "paid_flags_info" "paid_flags_gone")"
+mutate76 "cash_report: EXECUTE у anon" "grant execute on function public.cash_report(date, date, text, uuid, text) to anon"
+mutate76 "cash_day_service: EXECUTE у public" "grant execute on function public.cash_day_service(date) to public"
+mutate76 "cash_report: нет EXECUTE у authenticated" "revoke execute on function public.cash_report(date, date, text, uuid, text) from authenticated"
+mutate76 "owner_income_summary: EXECUTE у anon" "grant execute on function public.owner_income_summary(date, date) to anon"
+mutate76 "income_rows: EXECUTE у authenticated" "grant execute on function owner_private.income_rows(uuid[], date, date) to authenticated"
+$PSQL -q -d postgres -c "drop database if exists $mu76"
 # 0270 (отмена и удаление события): на базе без неё строка 0270 даёт NOT_APPLIED и preflight не падает.
 preflight_partial "без 0270" '0270_event_cancel_delete' 0270_event_cancel_delete
 # Откат 0270: убирает функции, триггеры, статус cancelled; прежние event_list/event_set_status/my_tournaments возвращены; повторное применение проходит (ревью #1041 P2).
