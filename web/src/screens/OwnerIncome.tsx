@@ -149,6 +149,32 @@ function Breakdowns({ bd, branchNote }: { bd: Breakdown; branchNote: boolean }) 
 
 interface SubsInfo { month: string; count: number; due_sum: number; paid_sum: number; paid_count: number; partial_count: number; unpaid_count: number; closed_count: number; other_paid_sum: number; paid_in_month_for_other_sum: number; paid_for_month_outside_sum: number }
 
+interface OtherInc { id: string; received_on: string; amount: number; source: string; target_name: string | null }
+
+// Прочие поступления, внесённые владельцем вручную (спонсоры и т.п.): отдельно, в суммы родителей ниже не входят (#269, шаг 4б).
+function OtherIncomeBlock({ from, to }: { from: string; to: string }) {
+  const [data, setData] = useState<{ total_sum: number; items: OtherInc[] } | null>(null);
+  const token = useRef(0);
+  useEffect(() => {
+    const my = ++token.current;
+    setData(null);
+    void (async () => {
+      try {
+        const r = await supabase.rpc('owner_other_income_list', { p_from: from, p_to: to, p_include_voided: false });
+        if (my === token.current && !r.error) setData(r.data as { total_sum: number; items: OtherInc[] });
+      } catch { /* блок необязательный: при сбое поступления родителей показываются как обычно */ }
+    })();
+  }, [from, to]);
+  if (!data || data.items.length === 0) return null;
+  return (
+    <>
+      <h2 className="ks-list-head"><span>Прочие поступления</span><span>{gel(round2(Number(data.total_sum)))}</span></h2>
+      <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>Внесены вручную (спонсоры и т.п.), в суммы платежей родителей ниже не входят. Журнал: «Ещё → Прочие поступления».</p>
+      {data.items.map(i => <ListRow key={i.id} title={i.source} sub={[[fmtDate(i.received_on), i.target_name].filter(Boolean).join(' · ')]} end={<Pill tone="neutral">{gel(Number(i.amount))}</Pill>} />)}
+    </>
+  );
+}
+
 // Абонементы по месяцу абонемента (а не по дате платежа): родители платят за следующий месяц с 22 числа. Сбой блока не прячет остальной экран.
 function SubsBlock({ month }: { month: string }) {
   const [info, setInfo] = useState<SubsInfo | null>(null);
@@ -292,6 +318,7 @@ export default function OwnerIncome() {
       {periodOk && !denied && !err && !summary && <Loading />}
 
       {preset === 'month' && !denied && <SubsBlock month={from.slice(0, 8) + '01'} />}
+      {periodOk && !denied && !err && <OtherIncomeBlock from={from} to={to} />}
 
       {summary && page && !denied && (
         <>
