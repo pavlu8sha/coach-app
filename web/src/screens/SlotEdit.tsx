@@ -33,7 +33,7 @@ export default function SlotEdit({ groupId, initial, onDone, onCancel }: { group
 
   const remove = async () => {
     if (!initial.id) return;
-    if (!(await ask({ title: 'Удалить тренировку из расписания?', note: 'Слот пропадёт из расписания группы. Отменить нельзя.', confirmLabel: 'Удалить', danger: true }))) return;
+    if (!(await ask({ title: 'Удалить тренировку из расписания?', note: 'Слот пропадет из расписания группы. Отменить нельзя.', confirmLabel: 'Удалить', danger: true }))) return;
     void run(supabase.from('weekly_schedule').delete().eq('id', initial.id));
   };
 

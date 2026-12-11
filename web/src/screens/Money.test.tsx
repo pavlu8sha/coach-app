@@ -8,6 +8,6 @@ describe('«Оплаты»: вкладки разделов', () => {
     const tabs = screen.getByRole('tablist', { name: 'Раздел оплат' });
     expect(tabs.className).toContain('quad');
     expect(tabs.className).not.toContain('row');
-    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Приём оплат', 'По месяцам', 'Должники', 'Отчёт']);
+    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Прием оплат', 'По месяцам', 'Должники', 'Отчет']);
   });
 });

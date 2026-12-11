@@ -36,7 +36,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
   );
 }
 
-// Реквизиты и утверждённые правила оплаты для родителя. Значения из таблицы payment_info (правит администратор); запасной вариант в lib/clubInfo.
+// Реквизиты и утвержденные правила оплаты для родителя. Значения из таблицы payment_info (правит администратор); запасной вариант в lib/clubInfo.
 export default function PaymentInfo() {
   const info = usePaymentInfo();
   return (

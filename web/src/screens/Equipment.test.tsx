@@ -13,25 +13,25 @@ const order = (id: string, name: string, total: number, paid: number, issued: st
   equipment_issues: issued.map(kit => ({ kit, issued_on: '2026-09-20', issued_by: 'Павел' })),
 });
 function seed() {
-  fake.db.equipment_orders = [order('o1', 'Иванов Пётр', 160, 160, ['Форма', 'Куртка']), order('o2', 'Сидоров Ян', 160, 60), order('o3', 'Петров Иван', 160, 160, ['Форма'])];
+  fake.db.equipment_orders = [order('o1', 'Иванов Петр', 160, 160, ['Форма', 'Куртка']), order('o2', 'Сидоров Ян', 160, 60), order('o3', 'Петров Иван', 160, 160, ['Форма'])];
   fake.db.equipment_catalog = [
     { kit: 'Форма', price: 100, valid_from: '2026-08-01' },
     { kit: 'Куртка', price: 60, valid_from: '2026-08-01' },
   ];
-  fake.db.players = [{ id: 'p1', full_name: 'Иванов Пётр' }];
+  fake.db.players = [{ id: 'p1', full_name: 'Иванов Петр' }];
 }
 
 describe('«Экипировка»', () => {
   it('список: оплата и выдача; фильтры «Не оплачены» и «Не выданы»', async () => {
     seed();
     render(<Equipment />);
-    expect(await screen.findByText('Иванов Пётр')).toBeInTheDocument();
+    expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
     expect(screen.getByText('60 из 160 ₾')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Не оплачены' }));
-    expect(screen.queryByText('Иванов Пётр')).not.toBeInTheDocument();
+    expect(screen.queryByText('Иванов Петр')).not.toBeInTheDocument();
     expect(screen.getByText('Сидоров Ян')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Не выданы' }));
-    expect(screen.queryByText('Иванов Пётр')).not.toBeInTheDocument(); // выдан полностью
+    expect(screen.queryByText('Иванов Петр')).not.toBeInTheDocument(); // выдан полностью
     expect(screen.getByText('Петров Иван')).toBeInTheDocument(); // выдана часть
     expect(screen.getByText('Сидоров Ян')).toBeInTheDocument();
   });
@@ -43,9 +43,9 @@ describe('«Экипировка»', () => {
     o[2].number = '';
     o.push({ ...order('o4', 'Носков Олег', 35, 35), number: '', equipment_order_lines: [{ id: 'o4-g', kit: 'Гетры', size: '30', quantity: 1 }] });
     render(<Equipment />);
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     fireEvent.click(screen.getByRole('tab', { name: 'Неполные' }));
-    expect(screen.queryByText('Иванов Пётр')).not.toBeInTheDocument();
+    expect(screen.queryByText('Иванов Петр')).not.toBeInTheDocument();
     expect(screen.queryByText('Носков Олег')).not.toBeInTheDocument();
     expect(screen.getByText(/не заполнено: размер/)).toBeInTheDocument();
     expect(screen.getByText(/не заполнено: номер/)).toBeInTheDocument();
@@ -55,12 +55,12 @@ describe('«Экипировка»', () => {
     seed();
     const o = fake.db.equipment_orders as (ReturnType<typeof order> & { player_id?: string })[];
     o[0].player_id = 'p1'; o[0].number = '7';
-    o.push({ ...order('o5', 'Иванов Пётр', 100, 100), number: '', player_id: 'p1' });
+    o.push({ ...order('o5', 'Иванов Петр', 100, 100), number: '', player_id: 'p1' });
     render(<Equipment />);
-    await screen.findAllByText('Иванов Пётр');
+    await screen.findAllByText('Иванов Петр');
     fireEvent.click(screen.getByRole('tab', { name: 'Неполные' }));
     expect(await screen.findByText(/номер 7 есть в другом заказе/)).toBeInTheDocument();
-    fireEvent.click(screen.getByText('Иванов Пётр'));
+    fireEvent.click(screen.getByText('Иванов Петр'));
     fireEvent.click(await screen.findByRole('button', { name: /Подставить номер 7/ }));
     expect(screen.getByLabelText('Номер')).toHaveValue('7');
   });
@@ -68,20 +68,20 @@ describe('«Экипировка»', () => {
   it('поиск по имени', async () => {
     seed();
     render(<Equipment />);
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     fireEvent.change(screen.getByLabelText('Найти игрока'), { target: { value: 'сидор' } });
-    expect(screen.queryByText('Иванов Пётр')).not.toBeInTheDocument();
+    expect(screen.queryByText('Иванов Петр')).not.toBeInTheDocument();
     expect(screen.getByText('Сидоров Ян')).toBeInTheDocument();
   });
 
-  it('платёж по заказу и понятное сообщение о переплате', async () => {
+  it('платеж по заказу и понятное сообщение о переплате', async () => {
     seed();
     fake.rpc.eq_add_payment = () => ({ error: { message: 'paid above total' } });
     render(<Equipment />);
     fireEvent.click(await screen.findByText('Сидоров Ян'));
     fireEvent.change(await screen.findByLabelText(/^Способ оплаты/), { target: { value: 'Наличные' } });
     fireEvent.change(await screen.findByLabelText(/Сумма платежа, ₾/), { target: { value: '500' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Записать платёж' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Записать платеж' }));
     expect(await screen.findByText('Оплата больше суммы заказа.')).toBeInTheDocument();
     expect(fake.rpcCalls('eq_add_payment')).toEqual([{ o: 'o2', amt: 500, d: today(), mth: 'Наличные', req: expect.any(String) }]);
   });
@@ -97,7 +97,7 @@ describe('«Экипировка»', () => {
     fireEvent.change(dateInput, { target: { value: '2026-10-13' } });
     fireEvent.change(await screen.findByLabelText(/^Способ оплаты/), { target: { value: 'Перевод' } });
     fireEvent.change(await screen.findByLabelText(/Сумма платежа, ₾/), { target: { value: '100' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Записать платёж' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Записать платеж' }));
     await waitFor(() => expect(fake.rpcCalls('eq_add_payment')).toEqual([{ o: 'o2', amt: 100, d: '2026-10-13', mth: 'Перевод', req: expect.any(String) }]));
     await waitFor(() => expect((screen.getByLabelText('Дата платежа') as HTMLInputElement).value).toBe(today()));
   });
@@ -110,7 +110,7 @@ describe('«Экипировка»', () => {
     fireEvent.change(await screen.findByLabelText('Дата платежа'), { target: { value: '2999-01-05' } });
     fireEvent.change(await screen.findByLabelText(/^Способ оплаты/), { target: { value: 'Наличные' } });
     fireEvent.change(await screen.findByLabelText(/Сумма платежа, ₾/), { target: { value: '100' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Записать платёж' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Записать платеж' }));
     expect(await screen.findByText('Дата платежа не может быть в будущем.')).toBeInTheDocument();
     expect(fake.rpcCalls('eq_add_payment')).toHaveLength(0);
   });
@@ -131,7 +131,7 @@ describe('«Экипировка»', () => {
     render(<Equipment />);
     fireEvent.click(await screen.findByRole('button', { name: 'Новый заказ' }));
     fireEvent.change(screen.getByLabelText('Найти игрока'), { target: { value: 'Иванов' } });
-    fireEvent.click(await screen.findByText('Иванов Пётр'));
+    fireEvent.click(await screen.findByText('Иванов Петр'));
     fireEvent.click(await screen.findByLabelText(/Форма/));
     fireEvent.click(screen.getByLabelText(/Куртка/));
     expect(screen.getByText('По каталогу: 160 ₾')).toBeInTheDocument();
@@ -145,18 +145,18 @@ describe('«Экипировка»', () => {
     expect(call.custom_total).toBeNull();
   });
 
-  it('после создания заказа остаёмся на списке экипировки, а не уходим на «Ещё» (правка 24.11)', async () => {
+  it('после создания заказа остаемся на списке экипировки, а не уходим на «Еще» (правка 24.11)', async () => {
     seed();
     fake.rpc.eq_create_order = () => 'new-order';
     let nav: ReturnType<typeof useNav> | undefined;
     const Probe = () => { nav = useNav(); return null; };
     render(<><Probe /><Equipment /></>);
-    await screen.findByText('Иванов Пётр');
-    act(() => nav!.push('under')); // как в приложении: под экраном экипировки лежит «Ещё»
+    await screen.findByText('Иванов Петр');
+    act(() => nav!.push('under')); // как в приложении: под экраном экипировки лежит «Еще»
     const depth = nav!.depth;
     fireEvent.click(await screen.findByRole('button', { name: 'Новый заказ' }));
     fireEvent.change(screen.getByLabelText('Найти игрока'), { target: { value: 'Иванов' } });
-    fireEvent.click(await screen.findByText('Иванов Пётр'));
+    fireEvent.click(await screen.findByText('Иванов Петр'));
     fireEvent.click(await screen.findByLabelText(/Форма/));
     fireEvent.change(screen.getByLabelText('Размер: Форма'), { target: { value: '128' } });
     fireEvent.change(screen.getByLabelText('Номер'), { target: { value: '7' } });
@@ -167,21 +167,21 @@ describe('«Экипировка»', () => {
     expect(nav!.top.screen).toBe('under');
   });
 
-  it('новый заказ: клиент не считает скидку и не шлёт сумму, скидку посчитает база (#652, 0208)', async () => {
+  it('новый заказ: клиент не считает скидку и не шлет сумму, скидку посчитает база (#652, 0208)', async () => {
     seed();
     fake.db.equipment_catalog = [
       { kit: 'Тренировочная форма', price: 160, valid_from: '2026-01-01' },
       { kit: 'Спортивный костюм', price: 150, valid_from: '2026-01-01' },
       { kit: 'Дождевик', price: 110, valid_from: '2026-01-01' },
     ];
-    fake.db.equipment_orders = [{ id: 'o9', player_id: 'p1', ordered_on: '2026-09-01', total: 200, paid: 200, installment: false, number: '7', inscription: null, location: null, status: 'issued', equipment_order_status_history: [], players: { full_name: 'Иванов Пётр' }, equipment_order_lines: [{ kit: 'Игровая форма', size: '128', quantity: 1 }], equipment_issues: [] }];
+    fake.db.equipment_orders = [{ id: 'o9', player_id: 'p1', ordered_on: '2026-09-01', total: 200, paid: 200, installment: false, number: '7', inscription: null, location: null, status: 'issued', equipment_order_status_history: [], players: { full_name: 'Иванов Петр' }, equipment_order_lines: [{ kit: 'Игровая форма', size: '128', quantity: 1 }], equipment_issues: [] }];
     fake.db.clubs = [{ id: 'c1' }];
     fake.db.club_settings = [];
     fake.rpc.eq_create_order = () => 'o10';
     render(<Equipment />);
     fireEvent.click(await screen.findByRole('button', { name: 'Новый заказ' }));
     fireEvent.change(screen.getByLabelText('Найти игрока'), { target: { value: 'Иванов' } });
-    fireEvent.click(await screen.findByText('Иванов Пётр'));
+    fireEvent.click(await screen.findByText('Иванов Петр'));
     fireEvent.click(await screen.findByLabelText(/Тренировочная форма/));
     fireEvent.click(screen.getByLabelText(/Спортивный костюм/));
     fireEvent.click(screen.getByLabelText(/Дождевик/));
@@ -199,7 +199,7 @@ describe('«Экипировка»', () => {
     render(<Equipment />);
     fireEvent.click(await screen.findByRole('button', { name: 'Новый заказ' }));
     fireEvent.change(screen.getByLabelText('Найти игрока'), { target: { value: 'Иванов' } });
-    fireEvent.click(await screen.findByText('Иванов Пётр'));
+    fireEvent.click(await screen.findByText('Иванов Петр'));
     fireEvent.click(await screen.findByLabelText(/Форма/));
     fireEvent.click(screen.getByRole('button', { name: 'Создать заказ' }));
     await waitFor(() => expect(fake.rpcCalls('eq_create_order')).toHaveLength(1));
@@ -219,12 +219,12 @@ describe('«Экипировка»', () => {
       ord('o8', 'p8', 'Другая Группа', 'U11', '19'),
       ord('o9', 'p9', 'Площадка Исани', 'Isani', '19'),
     ];
-    fake.db.players = [{ id: 'p1', full_name: 'Иванов Пётр', groups: { location: null, name: 'U9-A' } }];
+    fake.db.players = [{ id: 'p1', full_name: 'Иванов Петр', groups: { location: null, name: 'U9-A' } }];
     fake.rpc.eq_create_order = () => 'new-order';
     render(<Equipment />);
     fireEvent.click(await screen.findByRole('button', { name: 'Новый заказ' }));
     fireEvent.change(screen.getByLabelText('Найти игрока'), { target: { value: 'Иванов' } });
-    fireEvent.click(await screen.findByText('Иванов Пётр'));
+    fireEvent.click(await screen.findByText('Иванов Петр'));
     fireEvent.click(await screen.findByLabelText(/Форма/));
     fireEvent.change(screen.getByLabelText('Номер'), { target: { value: '19' } });
     const msg = await screen.findByText(/Номер 19 уже есть в группе U9-A/);
@@ -273,7 +273,7 @@ describe('«Экипировка»', () => {
   });
 
 
-  it('вещь, добавленная в заказ, остаётся после выхода через «Назад» стека навигации и повторного входа', async () => {
+  it('вещь, добавленная в заказ, остается после выхода через «Назад» стека навигации и повторного входа', async () => {
     seed();
     fake.db.equipment_catalog = [...(fake.db.equipment_catalog as object[]), { kit: 'Дождевик', price: 150, valid_from: '2026-08-01' }];
     fake.rpc.eq_add_line = (a: { o: string; k: string; sz: string; qty: number }) => {
@@ -302,7 +302,7 @@ describe('«Экипировка»', () => {
       equipment_order_lines: [{ id: 'k1-a', kit: 'Игровая форма', size: '152', quantity: 1, unit_price: 200 }], equipment_issues: [] }];
   };
 
-  it('после добавления вещи клиент не предлагает пересчёт и не пишет сумму: скидку считает база (0208)', async () => {
+  it('после добавления вещи клиент не предлагает пересчет и не пишет сумму: скидку считает база (0208)', async () => {
     bundleSeed();
     fake.rpc.eq_add_line = () => 'k1-d';
     render(<Equipment />);
@@ -338,7 +338,7 @@ describe('«Экипировка»', () => {
     fireEvent.click(await screen.findByText('Котов Родион'));
     fireEvent.click(await screen.findByRole('button', { name: 'Пересчитать по скидке на комплект' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Применить' }));
-    expect(await screen.findByText(/Ничего не применено: нажмите кнопку ещё раз/)).toBeInTheDocument();
+    expect(await screen.findByText(/Ничего не применено: нажмите кнопку еще раз/)).toBeInTheDocument();
   });
 
   it('«Пересчитать»: если суммы уже верные, подтверждения нет', async () => {
@@ -385,35 +385,35 @@ describe('«Экипировка»', () => {
 describe('Экипировка: фильтры как в старом приложении', () => {
   it('фильтры по группе, товару и выдаче сужают список, сводка считает по видимому', async () => {
     fake.db.equipment_orders = [
-      { id: 'o1', ordered_on: '2026-09-10', total: 160, paid: 60, installment: false, number: null, inscription: null, location: 'Красный парк', players: { full_name: 'Иванов Пётр', groups: { name: 'U9-A' } }, equipment_order_lines: [{ kit: 'Форма', size: 'M', quantity: 1 }], equipment_issues: [] },
+      { id: 'o1', ordered_on: '2026-09-10', total: 160, paid: 60, installment: false, number: null, inscription: null, location: 'Красный парк', players: { full_name: 'Иванов Петр', groups: { name: 'U9-A' } }, equipment_order_lines: [{ kit: 'Форма', size: 'M', quantity: 1 }], equipment_issues: [] },
       { id: 'o2', ordered_on: '2026-09-11', total: 100, paid: 100, installment: false, number: null, inscription: null, location: 'Исани', players: { full_name: 'Сидоров Ян', groups: { name: 'U11' } }, equipment_order_lines: [{ kit: 'Куртка', size: 'L', quantity: 1 }], equipment_issues: [{ kit: 'Куртка', issued_on: '2026-09-12', issued_by: null }] },
     ];
     render(<Equipment />);
-    expect(await screen.findByText('Иванов Пётр')).toBeInTheDocument();
+    expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
     expect(screen.getByText('Сидоров Ян')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Группа'), { target: { value: 'U11' } });
-    expect(screen.queryByText('Иванов Пётр')).toBeNull();
+    expect(screen.queryByText('Иванов Петр')).toBeNull();
     fireEvent.change(screen.getByLabelText('Группа'), { target: { value: '' } });
     fireEvent.change(screen.getByLabelText('Выдача'), { target: { value: 'no' } });
     expect(screen.queryByText('Сидоров Ян')).toBeNull();
-    expect(screen.getByText('Иванов Пётр')).toBeInTheDocument();
+    expect(screen.getByText('Иванов Петр')).toBeInTheDocument();
     expect(screen.getByText('100 ₾')).toBeInTheDocument(); // долг по видимому заказу: 160 − 60
   });
 });
 
 describe('Экипировка: «Выдача» считается по вещи (условия docs/acceptance/eq-issue-filter-per-kit-2026-11-11.md)', () => {
   it('условия 1-2: Товар «Форма» + «Не выдано» не включает того, кому форму выдали, а куртку нет', async () => {
-    seed(); // o1: всё выдано; o2: ничего; o3: выдана форма, куртка нет
+    seed(); // o1: все выдано; o2: ничего; o3: выдана форма, куртка нет
     render(<Equipment />);
     expect(await screen.findByText('Петров Иван')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Товар'), { target: { value: 'Форма' } });
     fireEvent.change(screen.getByLabelText('Выдача'), { target: { value: 'no' } });
     expect(screen.getByText('Сидоров Ян')).toBeInTheDocument();
     expect(screen.queryByText('Петров Иван')).toBeNull();
-    expect(screen.queryByText('Иванов Пётр')).toBeNull();
+    expect(screen.queryByText('Иванов Петр')).toBeNull();
     fireEvent.change(screen.getByLabelText('Выдача'), { target: { value: 'yes' } });
     expect(screen.getByText('Петров Иван')).toBeInTheDocument();
-    expect(screen.getByText('Иванов Пётр')).toBeInTheDocument();
+    expect(screen.getByText('Иванов Петр')).toBeInTheDocument();
     expect(screen.queryByText('Сидоров Ян')).toBeNull();
   });
   it('условие 3: вкладка «Не выданы» вместе с «Товар» тоже смотрит на вещь', async () => {
@@ -425,25 +425,25 @@ describe('Экипировка: «Выдача» считается по вещ�
     expect(screen.getByText('Сидоров Ян')).toBeInTheDocument();
     expect(screen.queryByText('Петров Иван')).toBeNull();
   });
-  it('условие 4: без «Товар» заказ целиком (частично выданный остаётся в «Не выдано»)', async () => {
+  it('условие 4: без «Товар» заказ целиком (частично выданный остается в «Не выдано»)', async () => {
     seed();
     render(<Equipment />);
     expect(await screen.findByText('Петров Иван')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Выдача'), { target: { value: 'no' } });
     expect(screen.getByText('Петров Иван')).toBeInTheDocument();
-    expect(screen.queryByText('Иванов Пётр')).toBeNull();
+    expect(screen.queryByText('Иванов Петр')).toBeNull();
   });
 });
 
 describe('Новый заказ: локация', () => {
-  it('локация подставляется из группы выбранного игрока и остаётся редактируемой', async () => {
+  it('локация подставляется из группы выбранного игрока и остается редактируемой', async () => {
     fake.db.equipment_orders = [];
     fake.db.equipment_catalog = [{ kit: 'Носки', price: 15, valid_from: '2026-08-01' }];
-    fake.db.players = [{ id: 'p1', full_name: 'Иванов Пётр', groups: { location: 'Красный парк' } }];
+    fake.db.players = [{ id: 'p1', full_name: 'Иванов Петр', groups: { location: 'Красный парк' } }];
     render(<Equipment />);
     fireEvent.click(await screen.findByRole('button', { name: 'Новый заказ' }));
     fireEvent.change(await screen.findByLabelText(/Найти игрока/), { target: { value: 'Иван' } });
-    fireEvent.click(await screen.findByText('Иванов Пётр'));
+    fireEvent.click(await screen.findByText('Иванов Петр'));
     expect(await screen.findByLabelText('Локация')).toHaveValue('Красный парк');
   });
 });
@@ -453,11 +453,11 @@ describe('Новый заказ: номер из профиля (docs/EQUIPMENT_
   const startOrder = async (player: Record<string, unknown>, failProfile = false) => {
     fake.db.equipment_orders = [{ id: 'o-old', player_id: 'p1', ordered_on: '2026-01-10', number: '5', status: 'accepted', equipment_order_lines: [], equipment_issues: [] }];
     fake.db.equipment_catalog = [{ kit: 'Носки', price: 15, valid_from: '2026-08-01' }];
-    fake.db.players = [{ id: 'p1', full_name: 'Иванов Пётр', groups: { location: 'Красный парк', name: 'U10-A' }, ...player }];
+    fake.db.players = [{ id: 'p1', full_name: 'Иванов Петр', groups: { location: 'Красный парк', name: 'U10-A' }, ...player }];
     render(<Equipment />);
     fireEvent.click(await screen.findByRole('button', { name: 'Новый заказ' }));
     fireEvent.change(await screen.findByLabelText(/Найти игрока/), { target: { value: 'Иван' } });
-    const row = await screen.findByText('Иванов Пётр');
+    const row = await screen.findByText('Иванов Петр');
     if (failProfile) fake.errorsNext.players = 'permission denied for table player_profiles';
     fireEvent.click(row);
   };
@@ -467,19 +467,19 @@ describe('Новый заказ: номер из профиля (docs/EQUIPMENT_
     await waitFor(() => expect(screen.getAllByLabelText('Номер').at(-1)).toHaveValue('23'));
   });
 
-  it('П2.1: номер профиля прошлого сезона не подставляется, берётся номер из прежнего заказа', async () => {
+  it('П2.1: номер профиля прошлого сезона не подставляется, берется номер из прежнего заказа', async () => {
     await startOrder({ player_profiles: [{ jersey_number: 23, jersey_team: playerTeam('U10-A'), jersey_season_start: '2001-09-01' }] });
     await waitFor(() => expect(screen.getAllByLabelText('Номер').at(-1)).toHaveValue('5'));
   });
 
-  it('П2.2: номер, введённый вручную до ответа профиля, не затирается', async () => {
+  it('П2.2: номер, введенный вручную до ответа профиля, не затирается', async () => {
     fake.db.equipment_orders = [];
     fake.db.equipment_catalog = [{ kit: 'Носки', price: 15, valid_from: '2026-08-01' }];
-    fake.db.players = [{ id: 'p1', full_name: 'Иванов Пётр', groups: { location: 'Красный парк', name: 'U10-A' }, player_profiles: { jersey_number: 23, jersey_team: playerTeam('U10-A'), jersey_season_start: season() } }];
+    fake.db.players = [{ id: 'p1', full_name: 'Иванов Петр', groups: { location: 'Красный парк', name: 'U10-A' }, player_profiles: { jersey_number: 23, jersey_team: playerTeam('U10-A'), jersey_season_start: season() } }];
     render(<Equipment />);
     fireEvent.click(await screen.findByRole('button', { name: 'Новый заказ' }));
     fireEvent.change(await screen.findByLabelText(/Найти игрока/), { target: { value: 'Иван' } });
-    const row = await screen.findByText('Иванов Пётр');
+    const row = await screen.findByText('Иванов Петр');
     const held = fake.hold('players');
     fireEvent.click(row);
     const field = (await screen.findAllByLabelText('Номер')).at(-1) as HTMLInputElement;
@@ -489,7 +489,7 @@ describe('Новый заказ: номер из профиля (docs/EQUIPMENT_
     expect((screen.getAllByLabelText('Номер').at(-1) as HTMLInputElement).value).toBe('9');
   });
 
-  it('П2.3: ошибка чтения профиля не мешает заказу: номер берётся из прежнего заказа', async () => {
+  it('П2.3: ошибка чтения профиля не мешает заказу: номер берется из прежнего заказа', async () => {
     await startOrder({}, true);
     await waitFor(() => expect(screen.getAllByLabelText('Номер').at(-1)).toHaveValue('5'));
     expect(screen.queryByText(/permission denied/)).toBeNull();
@@ -504,7 +504,7 @@ describe('Экипировка: выгрузка в CSV (docs/acceptance/eq-expo
   });
   const seedExport = () => {
     fake.db.equipment_orders = [
-      ord('o1', 'Иванов Пётр', '2026-09-10', [{ kit: 'Дождевик', size: '140' }, { kit: 'Форма', size: 'M' }]),
+      ord('o1', 'Иванов Петр', '2026-09-10', [{ kit: 'Дождевик', size: '140' }, { kit: 'Форма', size: 'M' }]),
       ord('o2', 'Сидоров Ян', '2026-09-11', [{ kit: 'Форма', size: 'L' }]),
     ];
   };
@@ -517,22 +517,22 @@ describe('Экипировка: выгрузка в CSV (docs/acceptance/eq-expo
   const mockClipboard = () => Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
   const copied = () => (writeText.mock.calls[0] as unknown as [string])[0];
 
-  it('условия 1, 3, 4, 13: «Скопировать» отдаёт строки только выбранного товара в колонках эталонного запроса', async () => {
+  it('условия 1, 3, 4, 13: «Скопировать» отдает строки только выбранного товара в колонках эталонного запроса', async () => {
     seedExport(); mockClipboard();
     render(<Equipment />);
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     fireEvent.change(screen.getByLabelText('Товар'), { target: { value: 'Дождевик' } });
     fireEvent.click(screen.getByRole('button', { name: 'Скопировать' }));
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     expect(copied().startsWith('﻿')).toBe(false); // в буфер без BOM
     expect(copied().split('\r\n')).toEqual([
       'дата заказа;номер;игрок;группа;локация;вещь;размер;количество;id заказа',
-      '2026-09-10;7;Иванов Пётр;U9-A;Исани;Дождевик;140;1;o1',
+      '2026-09-10;7;Иванов Петр;U9-A;Исани;Дождевик;140;1;o1',
     ]);
     expect(await screen.findByText('Список скопирован.')).toBeInTheDocument();
   });
 
-  it('условие 2: выгрузка берёт все заказы клуба, а не только 500 с экрана, и следует фильтру «Товар»', async () => {
+  it('условие 2: выгрузка берет все заказы клуба, а не только 500 с экрана, и следует фильтру «Товар»', async () => {
     fake.db.equipment_orders = Array.from({ length: 1100 }, (_, n) =>
       ord(`o${n}`, `Игрок ${String(n).padStart(4, '0')}`, `2026-09-${String(1 + (n % 28)).padStart(2, '0')}`, [{ kit: 'Дождевик', size: '140' }]));
     mockClipboard();
@@ -545,7 +545,7 @@ describe('Экипировка: выгрузка в CSV (docs/acceptance/eq-expo
     expect(new Set(copied().split('\r\n').slice(1).map(l => l.split(';')[8])).size).toBe(1100);
   }, 20000); // 500 строк с кнопкой шага и галочкой (04.12) в jsdom рисуются дольше: прежний предел 5 с стал тесен
 
-  it('#471 Ф9: отменённый заказ в выгрузку не попадает', async () => {
+  it('#471 Ф9: отмененный заказ в выгрузку не попадает', async () => {
     seedExport(); mockClipboard();
     (fake.db.equipment_orders as ReturnType<typeof ord>[]).push(ord('o3', 'Отменов Лев', '2026-09-12', [{ kit: 'Форма', size: 'S' }], { status: 'cancelled' }));
     render(<Equipment />);
@@ -559,25 +559,25 @@ describe('Экипировка: выгрузка в CSV (docs/acceptance/eq-expo
   it('условие 2: выгрузка следует за поиском экрана', async () => {
     seedExport(); mockClipboard();
     render(<Equipment />);
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     fireEvent.change(screen.getByLabelText('Найти игрока'), { target: { value: 'Сидоров' } });
     fireEvent.click(screen.getByRole('button', { name: 'Скопировать' }));
     await waitFor(() => expect(writeText).toHaveBeenCalled());
     expect(copied()).toContain('Сидоров Ян');
-    expect(copied()).not.toContain('Иванов Пётр');
+    expect(copied()).not.toContain('Иванов Петр');
   });
 
   it('условие 9: нет строк, файл и буфер не создаются, видно сообщение', async () => {
     seedExport(); mockClipboard();
     render(<Equipment />);
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     fireEvent.change(screen.getByLabelText('Найти игрока'), { target: { value: 'Никто' } });
     fireEvent.click(screen.getByRole('button', { name: 'Скопировать' }));
     expect(await screen.findByText('Нет заказов по выбранным фильтрам.')).toBeInTheDocument();
     expect(writeText).not.toHaveBeenCalled();
   });
 
-  it('условия 7, 11, 12: «Скачать CSV» создаёт файл equipment-<дата>.csv с BOM и не вызывает RPC', async () => {
+  it('условия 7, 11, 12: «Скачать CSV» создает файл equipment-<дата>.csv с BOM и не вызывает RPC', async () => {
     seedExport();
     const create = vi.fn(() => 'blob:x');
     Object.defineProperty(URL, 'createObjectURL', { value: create, configurable: true });
@@ -585,7 +585,7 @@ describe('Экипировка: выгрузка в CSV (docs/acceptance/eq-expo
     let name = '';
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { name = this.download; });
     render(<Equipment />);
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     fireEvent.click(screen.getByRole('button', { name: 'Скачать CSV' }));
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
     expect(name).toBe(`equipment-${today()}.csv`);
@@ -601,7 +601,7 @@ describe('Экипировка: выгрузка в CSV (docs/acceptance/eq-expo
   it('условие 10: ошибка загрузки заказов видна рядом с кнопками', async () => {
     seedExport(); mockClipboard();
     render(<Equipment />);
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     fake.errors.equipment_orders = 'boom';
     fireEvent.click(screen.getByRole('button', { name: 'Скопировать' }));
     expect(await screen.findByRole('status')).toHaveTextContent(/boom|Не удалось/);
@@ -627,7 +627,7 @@ describe('Экипировка: выгрузка в CSV (docs/acceptance/eq-expo
       const share = vi.fn(() => Promise.resolve());
       setShare(share);
       render(<Equipment />);
-      await screen.findByText('Иванов Пётр');
+      await screen.findByText('Иванов Петр');
       fireEvent.click(screen.getByRole('button', { name: 'Скачать CSV' }));
       await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
       const file = ((share.mock.calls[0] as unknown as [ShareData])[0].files ?? [])[0];
@@ -640,7 +640,7 @@ describe('Экипировка: выгрузка в CSV (docs/acceptance/eq-expo
       seedExport(); inTelegram();
       const { create, click } = spyLinks();
       render(<Equipment />);
-      await screen.findByText('Иванов Пётр');
+      await screen.findByText('Иванов Петр');
       fireEvent.click(screen.getByRole('button', { name: 'Скачать CSV' }));
       expect(await screen.findByText(/в Telegram файл скачать нельзя/i)).toBeInTheDocument();
       expect(screen.getByText('Экипировка')).toBeInTheDocument();
@@ -653,14 +653,14 @@ describe('Экипировка: выгрузка в CSV (docs/acceptance/eq-expo
       const share = vi.fn(() => Promise.reject(Object.assign(new Error('cancel'), { name: 'AbortError' })));
       setShare(share);
       render(<Equipment />);
-      await screen.findByText('Иванов Пётр');
+      await screen.findByText('Иванов Петр');
       fireEvent.click(screen.getByRole('button', { name: 'Скачать CSV' }));
       await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
       await waitFor(() => expect(screen.getByRole('button', { name: 'Скачать CSV' })).toBeEnabled());
       expect(screen.queryByRole('status')).toBeNull();
       share.mockImplementationOnce(() => Promise.reject(Object.assign(new Error('x'), { name: 'NotAllowedError' })));
       fireEvent.click(screen.getByRole('button', { name: 'Скачать CSV' }));
-      expect(await screen.findByText(/нажмите «Скачать CSV» ещё раз/)).toBeInTheDocument();
+      expect(await screen.findByText(/нажмите «Скачать CSV» еще раз/)).toBeInTheDocument();
     });
   });
 });
@@ -673,13 +673,13 @@ describe('Экипировка: отмена и восстановление з�
     o.push({ ...order('o9', 'Отменов Лев', 300, 100), status: 'cancelled', cancel_reason: 'семья переехала', cancelled_at: '2026-11-12T10:00:00+04:00' });
   };
 
-  it('Ф9: отменённый заказ виден только во «Все», с подписью; в «Не оплачены» и сводку долга не входит', async () => {
+  it('Ф9: отмененный заказ виден только во «Все», с подписью; в «Не оплачены» и сводку долга не входит', async () => {
     seedCancelled();
     render(<Equipment />);
     expect(await screen.findByText('Отменов Лев')).toBeInTheDocument();
-    expect(screen.getByText('Отменён, оплачено 100 ₾')).toBeInTheDocument();
-    expect(screen.getByText(/Отменён · выдано/)).toBeInTheDocument();
-    expect(screen.getByText('480 ₾').closest('.ks-tile')).toHaveTextContent('заказано'); // 160 × 3, отменённые 300 не входят
+    expect(screen.getByText('Отменен, оплачено 100 ₾')).toBeInTheDocument();
+    expect(screen.getByText(/Отменен · выдано/)).toBeInTheDocument();
+    expect(screen.getByText('480 ₾').closest('.ks-tile')).toHaveTextContent('заказано'); // 160 × 3, отмененные 300 не входят
     expect(screen.getByText('100 ₾').closest('.ks-tile')).toHaveTextContent('долг');
     fireEvent.click(screen.getByRole('tab', { name: 'Не оплачены' }));
     expect(screen.queryByText('Отменов Лев')).not.toBeInTheDocument();
@@ -702,7 +702,7 @@ describe('Экипировка: отмена и восстановление з�
     await waitFor(() => expect(fake.rpcCalls('eq_cancel_order')).toEqual([{ o: 'o2', reason: 'передумали' }]));
   });
 
-  it('Ф6: отменённый заказ: причина, нет правок и оплаты, есть «Восстановить заказ» (eq_restore_order)', async () => {
+  it('Ф6: отмененный заказ: причина, нет правок и оплаты, есть «Восстановить заказ» (eq_restore_order)', async () => {
     seedCancelled();
     fake.rpc.eq_restore_order = () => null;
     fake.rpc.eq_restore_preview = () => ({ fingerprint: 'fp-r', state: 'active', changed: true, overpaid: 30, orders: [{ order_id: 'o9', total_before: 160, total_after: 130, paid: 160 }] });
@@ -710,7 +710,7 @@ describe('Экипировка: отмена и восстановление з�
     fireEvent.click(await screen.findByText('Отменов Лев'));
     expect(await screen.findByText('Причина: семья переехала')).toBeInTheDocument();
     expect(screen.getByText(/Оплачено 100 ₾: к возврату, решает администратор/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Записать платёж' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Записать платеж' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Отметить выдачу' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Удалить заказ' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Перевести/ })).not.toBeInTheDocument();
@@ -751,16 +751,16 @@ describe('Экипировка: отмена и восстановление з�
     expect(screen.getAllByRole('button', { name: 'Отменить оплату' })).toHaveLength(1);
   });
 
-  it('правка 6: входящий остаток — одна строка «Внесено до начала учёта», без даты 01.01.2000 и без дубля', async () => {
+  it('правка 6: входящий остаток — одна строка «Внесено до начала учета», без даты 01.01.2000 и без дубля', async () => {
     seed();
     fake.db.service_payments = [
-      { id: 'sp9', kind: 'equipment', ref_id: 'o2', amount: 100, paid_on: '2000-01-01', method: null, op: 'opening_balance', cancels: null, note: 'Внесено до начала учёта в приложении' },
+      { id: 'sp9', kind: 'equipment', ref_id: 'o2', amount: 100, paid_on: '2000-01-01', method: null, op: 'opening_balance', cancels: null, note: 'Внесено до начала учета в приложении' },
     ];
     render(<Equipment />);
     fireEvent.click(await screen.findByText('Сидоров Ян'));
     await screen.findByText('Журнал оплат');
-    const row = screen.getByText(/Внесено до начала учёта/);
-    expect(row.textContent).toBe('Внесено до начала учёта');
+    const row = screen.getByText(/Внесено до начала учета/);
+    expect(row.textContent).toBe('Внесено до начала учета');
     expect(document.body.textContent).not.toContain('01.01');
     expect(document.body.textContent).not.toContain('в приложении');
   });
@@ -800,7 +800,7 @@ describe('«Экипировка»: быстрая смена статуса и�
   const st = (id: string, name: string, status: string, issued: string[] = ['Форма', 'Куртка']) => ({ ...order(id, name, 160, 160, issued), status });
   function seedStatus() {
     fake.db.equipment_orders = [
-      st('a1', 'Иванов Пётр', 'new'),
+      st('a1', 'Иванов Петр', 'new'),
       st('a2', 'Сидоров Ян', 'sewing'),
       st('a3', 'Петров Иван', 'ready', ['Форма']), // выдана только часть: «Выдан» ставить нельзя
       st('a4', 'Козлов Лев', 'ready'),
@@ -817,19 +817,19 @@ describe('«Экипировка»: быстрая смена статуса и�
   it('Б1: фильтр «Статус» оставляет заказы выбранного статуса', async () => {
     seedStatus();
     render(<Equipment />);
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     fireEvent.click(screen.getByRole('tab', { name: 'Все' }));
     fireEvent.change(screen.getByLabelText('Статус'), { target: { value: 'ready' } });
     expect(screen.getByText('Козлов Лев')).toBeInTheDocument();
     expect(screen.getByText('Петров Иван')).toBeInTheDocument();
-    expect(screen.queryByText('Иванов Пётр')).not.toBeInTheDocument();
+    expect(screen.queryByText('Иванов Петр')).not.toBeInTheDocument();
     expect(screen.queryByText('Орлов Глеб')).not.toBeInTheDocument();
   });
 
   it('Б2: кнопка «Дальше» вызывает eq_set_order_status на один шаг и обновляет строку', async () => {
     seedStatus();
     render(<Equipment />);
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     const btn = screen.getByRole('button', { name: 'Дальше: Принят в заказ' });
     fireEvent.click(btn);
     await waitFor(() => expect(fake.rpcCalls('eq_set_order_status')).toEqual([{ o: 'a1', st: 'accepted' }]));
@@ -840,16 +840,16 @@ describe('«Экипировка»: быстрая смена статуса и�
     seedStatus();
     fake.rpc.eq_set_order_status = () => ({ error: { message: 'bad transition' } });
     render(<Equipment />);
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     fireEvent.click(screen.getByRole('button', { name: 'Дальше: Принят в заказ' }));
-    expect(await screen.findByText(/Статус можно менять только на один шаг вперёд/)).toBeInTheDocument();
+    expect(await screen.findByText(/Статус можно менять только на один шаг вперед/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Дальше: Принят в заказ' })).toBeInTheDocument();
   });
 
-  it('Б3: кнопки нет у «Выдан», у отменённого; при невыданных вещах «Выдан» не предлагается', async () => {
+  it('Б3: кнопки нет у «Выдан», у отмененного; при невыданных вещах «Выдан» не предлагается', async () => {
     seedStatus();
     render(<Equipment />);
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     fireEvent.click(screen.getByRole('tab', { name: 'Все' }));
     expect(actionsOf('Орлов Глеб')).toBeNull();
     expect(actionsOf('Волков Марк')).toBeNull();
@@ -858,16 +858,16 @@ describe('«Экипировка»: быстрая смена статуса и�
     expect(within(actionsOf('Козлов Лев')!).getByRole('button', { name: 'Дальше: Выдан' })).toBeInTheDocument();
   });
 
-  it('Б4–Б5: массовая смена: подтверждение со сводкой, по заказу на свой шаг, частичная ошибка остаётся выбранной', async () => {
+  it('Б4–Б5: массовая смена: подтверждение со сводкой, по заказу на свой шаг, частичная ошибка остается выбранной', async () => {
     seedStatus();
     fake.rpc.eq_set_order_status = (a: { o: string }) => (a.o === 'a2' ? { error: { message: 'bad transition' } } : null);
     render(<Equipment />);
-    await screen.findByText('Иванов Пётр');
-    fireEvent.click(screen.getByLabelText('Выбрать: Иванов Пётр'));
+    await screen.findByText('Иванов Петр');
+    fireEvent.click(screen.getByLabelText('Выбрать: Иванов Петр'));
     fireEvent.click(screen.getByLabelText('Выбрать: Сидоров Ян'));
     expect(screen.queryByLabelText('Выбрать: Петров Иван')).not.toBeInTheDocument(); // шаг невозможен
     expect(screen.getByText('Выбрано: 2')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Перевести на шаг вперёд' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Перевести на шаг вперед' }));
     const dlg = await screen.findByRole('dialog');
     expect(fake.rpcCalls('eq_set_order_status')).toEqual([]); // без подтверждения ничего не записано
     expect(within(dlg).getByText(/Новый → Принят в заказ/)).toBeInTheDocument();
@@ -882,8 +882,8 @@ describe('«Экипировка»: быстрая смена статуса и�
   it('Б6: выбор сбрасывается при смене фильтра', async () => {
     seedStatus();
     render(<Equipment />);
-    await screen.findByText('Иванов Пётр');
-    fireEvent.click(screen.getByLabelText('Выбрать: Иванов Пётр'));
+    await screen.findByText('Иванов Петр');
+    fireEvent.click(screen.getByLabelText('Выбрать: Иванов Петр'));
     expect(screen.getByText('Выбрано: 1')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Статус'), { target: { value: 'sewing' } });
     expect(screen.queryByText(/^Выбрано:/)).not.toBeInTheDocument();

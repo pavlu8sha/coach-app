@@ -7,7 +7,7 @@ const row = (o: Partial<LedgerRow>): LedgerRow => ({ id: 'x', event_date: '2026-
 describe('подписи начислений', () => {
   it('тренировки по видам', () => {
     expect(ledgerLabel(row({ components: { class: 'regular' } })).title).toBe('Тренировка — посещение');
-    expect(ledgerLabel(row({ components: { class: 'moved' } })).title).toBe('Перенесённая тренировка — посещение');
+    expect(ledgerLabel(row({ components: { class: 'moved' } })).title).toBe('Перенесенная тренировка — посещение');
     expect(ledgerLabel(row({ components: { class: 'unscheduled' } })).title).toBe('Внеплановая тренировка — посещение');
     expect(ledgerLabel(row({ source_type: 'individual' })).title).toBe('Индивидуальная тренировка — посещение');
     expect(ledgerLabel(row({ source_type: 'goalkeeper' })).title).toBe('Вратарская тренировка — посещение');
@@ -61,7 +61,7 @@ describe('месяцы и итоги', () => {
 
 describe('fetchLedgerTotals: итог по журналу любой длины', () => {
   const bulk = (n: number, player: string, status = 'active') => Array.from({ length: n }, (_, i) => ({ id: `${player}-${String(i).padStart(5, '0')}`, player_id: player, status, points: 1 }));
-  it.each([999, 1000, 1001, 2500])('%i действующих записей суммируются полностью; отменённые не входят', async n => {
+  it.each([999, 1000, 1001, 2500])('%i действующих записей суммируются полностью; отмененные не входят', async n => {
     fake.db.points_ledger = [...bulk(n, 'p1'), ...bulk(5, 'p1x', 'cancelled').map(r => ({ ...r, player_id: 'p1' })), ...bulk(3, 'p2')];
     const r = await fetchLedgerTotals(['p1', 'p2']);
     expect(r.error).toBeNull();

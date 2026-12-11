@@ -7,9 +7,9 @@ import { cleanup } from '@testing-library/react';
 
 const kid = (id: string, name: string) => ({ user_id: 'u', consent_revoked_at: null, players: { id, full_name: name, groups: { name: 'U9' } } });
 const realGetUser = supabase.auth.getUser;
-const row = (name: string) => screen.getByText(name).closest('div')!.parentElement!; // блок ребёнка: строка и действия под ней
-const CODE = 'Код для ребёнка';
-const UNLINK = 'Отвязать аккаунт ребёнка';
+const row = (name: string) => screen.getByText(name).closest('div')!.parentElement!; // блок ребенка: строка и действия под ней
+const CODE = 'Код для ребенка';
+const UNLINK = 'Отвязать аккаунт ребенка';
 const RETRY = 'Повторить проверку';
 
 // ответ child_linked под управлением теста
@@ -19,14 +19,14 @@ const deferred = <T,>() => {
   return { promise, resolve };
 };
 
-describe('«Мои дети»: статус привязки ребёнка (#735)', () => {
+describe('«Мои дети»: статус привязки ребенка (#735)', () => {
   beforeEach(() => {
     fake.reset();
     fake.db.player_guardians = [kid('p1', 'Иван Петров')];
   });
   afterEach(() => { supabase.auth.getUser = realGetUser; });
 
-  it('пока статус неизвестен: ни «Код для ребёнка», ни «Отвязать», есть «Проверяю…»; нажать нечего', async () => {
+  it('пока статус неизвестен: ни «Код для ребенка», ни «Отвязать», есть «Проверяю…»; нажать нечего', async () => {
     const d = deferred<boolean>();
     fake.rpc.child_linked = () => d.promise;
     render(<MyKids onBack={() => {}} />);
@@ -48,14 +48,14 @@ describe('«Мои дети»: статус привязки ребёнка (#73
     expect(screen.queryByRole('status')).toBeNull();
   });
 
-  it('linked: только «Отвязать аккаунт ребёнка»', async () => {
+  it('linked: только «Отвязать аккаунт ребенка»', async () => {
     fake.rpc.child_linked = () => true;
     render(<MyKids onBack={() => {}} />);
     expect(await screen.findByRole('button', { name: UNLINK })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: CODE })).toBeNull();
   });
 
-  it('не привязан: только «Код для ребёнка», код создаётся и показывается', async () => {
+  it('не привязан: только «Код для ребенка», код создается и показывается', async () => {
     fake.rpc.child_linked = () => false;
     fake.rpc.create_child_code = () => 'ABC123';
     render(<MyKids onBack={() => {}} />);
@@ -68,7 +68,7 @@ describe('«Мои дети»: статус привязки ребёнка (#73
   it('ошибка RPC: безопасное сообщение без техтекста, действий нет, ошибка не равна «не привязан»', async () => {
     fake.rpc.child_linked = () => ({ error: { message: 'JWT expired: relation child_links 42P01' } });
     render(<MyKids onBack={() => {}} />);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось проверить привязку аккаунта ребёнка');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось проверить привязку аккаунта ребенка');
     expect(document.body.textContent).not.toMatch(/JWT|42P01|child_links/);
     expect(screen.queryByRole('button', { name: CODE })).toBeNull();
     expect(screen.queryByRole('button', { name: UNLINK })).toBeNull();
@@ -76,11 +76,11 @@ describe('«Мои дети»: статус привязки ребёнка (#73
     expect(fake.rpcCalls('create_child_code')).toHaveLength(0);
   });
 
-  it('отклонённый запрос (rejection): безопасное сообщение и повтор, действий нет, исключение не уходит в unhandled', async () => {
+  it('отклоненный запрос (rejection): безопасное сообщение и повтор, действий нет, исключение не уходит в unhandled', async () => {
     let n = 0;
     fake.rpc.child_linked = () => (++n === 1 ? Promise.reject(new Error('network failure 502 secret-host')) : false);
     render(<MyKids onBack={() => {}} />);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось проверить привязку аккаунта ребёнка');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось проверить привязку аккаунта ребенка');
     expect(document.body.textContent).not.toMatch(/network failure|502|secret-host/);
     expect(screen.queryByRole('button', { name: CODE })).toBeNull();
     expect(screen.queryByRole('button', { name: UNLINK })).toBeNull();
@@ -96,7 +96,7 @@ describe('«Мои дети»: статус привязки ребёнка (#73
     expect(screen.queryByRole('button', { name: CODE })).toBeNull();
   });
 
-  it('повтор после ошибки: заново child_linked для ребёнка, затем действие по ответу', async () => {
+  it('повтор после ошибки: заново child_linked для ребенка, затем действие по ответу', async () => {
     let n = 0;
     fake.rpc.child_linked = () => (++n === 1 ? { error: { message: 'сеть' } } : true);
     render(<MyKids onBack={() => {}} />);
@@ -107,7 +107,7 @@ describe('«Мои дети»: статус привязки ребёнка (#73
     expect(screen.queryByRole('button', { name: CODE })).toBeNull();
   });
 
-  it('несколько детей: состояния независимы (linked, ещё грузится, ошибка)', async () => {
+  it('несколько детей: состояния независимы (linked, еще грузится, ошибка)', async () => {
     fake.db.player_guardians = [kid('p1', 'Иван Петров'), kid('p2', 'Мария Иванова'), kid('p3', 'Олег Сидоров')];
     const pending = deferred<boolean>();
     fake.rpc.child_linked = ({ p }: { p: string }) => (p === 'p1' ? true : p === 'p2' ? pending.promise : { error: { message: 'сбой' } });
@@ -130,7 +130,7 @@ describe('«Мои дети»: статус привязки ребёнка (#73
     expect(fake.rpcCalls('child_linked')).toEqual([{ p: 'p3' }]);
   });
 
-  it('устаревший ответ проверки не затирает более новый (перезагрузка списка после отзыва другого ребёнка)', async () => {
+  it('устаревший ответ проверки не затирает более новый (перезагрузка списка после отзыва другого ребенка)', async () => {
     fake.db.player_guardians = [kid('p1', 'Иван Петров'), kid('p2', 'Мария Иванова')];
     const first = deferred<boolean>();
     let calls = 0;
@@ -138,7 +138,7 @@ describe('«Мои дети»: статус привязки ребёнка (#73
     fake.rpc.revoke_consent = () => null;
     render(<MyKids onBack={() => {}} />);
     await within(await findRow('Мария Иванова')).findByRole('button', { name: CODE });
-    // первая проверка p1 ещё висит; отзыв p2 перезагружает список и запускает вторую проверку p1
+    // первая проверка p1 еще висит; отзыв p2 перезагружает список и запускает вторую проверку p1
     fireEvent.click(within(row('Мария Иванова')).getByRole('button', { name: 'Отозвать согласие' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Отозвать согласие' }));
     await within(await findRow('Иван Петров')).findByRole('button', { name: UNLINK });
@@ -186,7 +186,7 @@ describe('«Мои дети»: статус привязки ребёнка (#73
     render(<MyKids onBack={() => {}} />);
     await within(await findRow('Иван Петров')).findByRole('button', { name: UNLINK });
     await within(row('Мария Иванова')).findByRole('button', { name: CODE });
-    // перезагрузка списка «зависает» на получении пользователя: новая проверка ещё не началась
+    // перезагрузка списка «зависает» на получении пользователя: новая проверка еще не началась
     const gate = deferred<void>();
     supabase.auth.getUser = async () => { await gate.promise; return realGetUser(); };
     fireEvent.click(within(row('Иван Петров')).getByRole('button', { name: 'Отозвать согласие' }));
@@ -228,7 +228,7 @@ describe('«Мои дети»: запоминание между открыти�
     await screen.findByRole('button', { name: CODE });
     first.unmount();
     const d = deferred<boolean>();
-    fake.rpc.child_linked = () => d.promise; // перепроверка зависла: экран всё равно готов
+    fake.rpc.child_linked = () => d.promise; // перепроверка зависла: экран все равно готов
     render(<MyKids onBack={() => {}} />);
     expect(screen.getByText('Иван Петров')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: CODE })).toBeInTheDocument();
@@ -261,13 +261,13 @@ describe('«Мои дети»: запоминание между открыти�
 // #761, условия 1-2: доступ решает сервер (my_children), старое поле клиент не читает
 describe('«Мои дети»: критерий доступа (#761)', () => {
   beforeEach(() => { fake.reset(); });
-  it('заполненный старый consent_revoked_at не скрывает ребёнка, которого отдаёт сервер', async () => {
+  it('заполненный старый consent_revoked_at не скрывает ребенка, которого отдает сервер', async () => {
     fake.db.player_guardians = [{ ...kid('p1', 'Иван Петров'), consent_revoked_at: '2026-10-01T00:00:00Z' }];
     fake.rpc.child_linked = () => false;
     render(<MyKids onBack={() => {}} />);
     expect(await screen.findByText('Иван Петров')).toBeInTheDocument();
   });
-  it('ребёнок, которого сервер не отдаёт, не показывается, даже если старое поле пустое', async () => {
+  it('ребенок, которого сервер не отдает, не показывается, даже если старое поле пустое', async () => {
     fake.db.player_guardians = [kid('p1', 'Иван Петров')];
     fake.rpc.my_children = () => [];
     render(<MyKids onBack={() => {}} />);

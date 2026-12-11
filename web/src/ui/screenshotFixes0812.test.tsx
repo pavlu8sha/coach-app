@@ -21,10 +21,10 @@ const month = '2026-10-01';
 
 describe('п.2 и п.4: «Последние матчи» в статистике группы', () => {
   const stats: string = readFileSync('src/screens/Stats.tsx', 'utf8');
-  it('счёт и бейдж закреплены справа (pin-end), длинное название не сдвигает их на новую строку', () => {
+  it('счет и бейдж закреплены справа (pin-end), длинное название не сдвигает их на новую строку', () => {
     expect(stats).toMatch(/<li className="ks-line pin-end"/);
   });
-  it('ничья жёлтая (warning), как в «Матчах» родителя и профиле игрока', () => {
+  it('ничья желтая (warning), как в «Матчах» родителя и профиле игрока', () => {
     expect(stats).toMatch(/const RES_TONE = \{ В: 'success', Н: 'warning', П: 'danger' \}/);
     const matches: string = readFileSync('src/screens/Matches.tsx', 'utf8');
     expect(matches).toMatch(/d: \{ letter: 'Н', name: 'Ничья', tone: 'warning' \}/);
@@ -39,7 +39,7 @@ describe('п.3: «Матчи» родителя, отступ над рядом 
 });
 
 describe('п.5: «Расписание» родителя, заголовок совпадает с вкладкой и стоит над переключателем', () => {
-  it('на каждой вкладке один заголовок с её названием, над переключателем', async () => {
+  it('на каждой вкладке один заголовок с ее названием, над переключателем', async () => {
     fake.db.player_guardians = [];
     fake.db.groups = [];
     fake.db.sessions = [];
@@ -84,7 +84,7 @@ const groupBar = async () => {
 };
 
 describe('Цвет полосы оплаты группы по доле оплативших (как светофор посещаемости)', () => {
-  it('пороги по умолчанию 50 и 80: ниже 50% красный, от 80% зелёный, между ними жёлтый', () => {
+  it('пороги по умолчанию 50 и 80: ниже 50% красный, от 80% зеленый, между ними желтый', () => {
     expect(payBarTone(25, 50, 80, false, false)).toBe('danger');
     expect(payBarTone(49, 50, 80, false, false)).toBe('danger');
     expect(payBarTone(50, 50, 80, false, false)).toBe('warning');
@@ -95,7 +95,7 @@ describe('Цвет полосы оплаты группы по доле опла
     expect(payBarTone(10, 50, 80, true, false)).toBe('neutral');
     expect(payBarTone(10, 50, 80, false, true)).toBe('neutral');
   });
-  it('оплатил 1 из 4: полоса красная, а не зелёная; суммы не меняются', async () => {
+  it('оплатил 1 из 4: полоса красная, а не зеленая; суммы не меняются', async () => {
     seedPayments({ p1: 100 });
     render(<MonthPayments />);
     const bar = await groupBar();
@@ -104,7 +104,7 @@ describe('Цвет полосы оплаты группы по доле опла
     expect((bar.firstElementChild as HTMLElement).style.background).toBe(BAR_COLOR.danger);
     expect(screen.getByText('внесено 100 ₾ из 400 ₾')).toBeInTheDocument();
   });
-  it('оплатили 2 из 4: жёлтая; все: зелёная', async () => {
+  it('оплатили 2 из 4: желтая; все: зеленая', async () => {
     seedPayments({ p1: 100, p2: 100 });
     const { unmount } = render(<MonthPayments />);
     expect((await groupBar()).dataset.tone).toBe('warning');

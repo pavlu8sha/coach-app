@@ -1,4 +1,4 @@
-/* Цвета — из UI-kit (ui/tokens.css): синяя гамма клуба, светлая/тёмная тема; в Telegram — гибрид (ui/telegram-theme.ts).
+/* Цвета — из UI-kit (ui/tokens.css): синяя гамма клуба, светлая/темная тема; в Telegram — гибрид (ui/telegram-theme.ts).
    Старые имена переменных оставлены алиасами, чтобы экраны работали без переделки. */
 :root {
   --bg: var(--ks-bg);
@@ -13,7 +13,7 @@
 body { margin: 0; background: var(--bg); color: var(--fg); }
 /* Страница не двигается вбок: ни свайпом, ни «резиновым» отскоком (было на экране матча на телефоне) */
 html, body { max-width: 100%; overflow-x: hidden; overscroll-behavior-x: none; }
-/* Поля даты, месяца и времени на iPhone не сужаются до ширины экрана и раздвигают страницу: задаём ширину явно */
+/* Поля даты, месяца и времени на iPhone не сужаются до ширины экрана и раздвигают страницу: задаем ширину явно */
 input[type='date'], input[type='month'], input[type='time'], input[type='datetime-local'] { -webkit-appearance: none; appearance: none; display: block; width: 100%; min-width: 0; max-width: 100%; }
 input[type='date']::-webkit-date-and-time-value, input[type='month']::-webkit-date-and-time-value, input[type='time']::-webkit-date-and-time-value { text-align: left; min-height: 1.4em; }
 input, select, textarea, button { max-width: 100%; }

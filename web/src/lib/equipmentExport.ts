@@ -21,7 +21,7 @@ const cell = (v: string | number | null | undefined, isText = true): string => {
 
 /** Текст CSV или пустая строка, если подходящих строк нет. kit — фильтр «Товар» (пустая строка = все вещи); lineOk — доп. условие на вещь (например, по состоянию выдачи). */
 export function equipmentCsv(orders: ExportOrder[], kit: string, lineOk?: (o: ExportOrder, kit: string) => boolean): string {
-  // как в эталоне: по дате заказа, затем по имени игрока (сортировка устойчивая, вещи внутри заказа остаются в своём порядке)
+  // как в эталоне: по дате заказа, затем по имени игрока (сортировка устойчивая, вещи внутри заказа остаются в своем порядке)
   const sorted = [...orders].sort((a, b) =>
     (a.ordered_on ?? '￿').localeCompare(b.ordered_on ?? '￿') || (a.players?.full_name ?? '').localeCompare(b.players?.full_name ?? '', 'ru'));
   const rows: string[] = [];
@@ -44,7 +44,7 @@ export const csvFileName = (isoDate: string) => `equipment-${isoDate}.csv`;
 export interface RosterPlayer { id: string; full_name: string; status: string; groups?: { name: string } | null }
 export interface NotOrderedOrder { player_id: string | null; status?: string | null; equipment_order_lines: { kit: string }[] }
 
-/** Активные игроки без неотменённого заказа с вещью kit; q — поиск по имени, group — название группы (пустая строка = любые). */
+/** Активные игроки без неотмененного заказа с вещью kit; q — поиск по имени, group — название группы (пустая строка = любые). */
 export function notOrderedPlayers(players: RosterPlayer[], orders: NotOrderedOrder[], kit: string, q: string, group: string): RosterPlayer[] {
   const have = new Set(orders.filter(o => o.status !== 'cancelled' && o.player_id && o.equipment_order_lines.some(l => l.kit === kit)).map(o => o.player_id as string));
   const t = q.trim().toLowerCase();

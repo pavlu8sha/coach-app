@@ -38,12 +38,12 @@ export const plural = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? 'балл
 export function coachError(m: string): string {
   const map: [string, string][] = [
     ['forbidden', 'Нет прав на это действие для выбранной группы.'],
-    ['match is a draft', 'Матч ещё не опубликован: результат вносится после публикации.'],
-    ['match is cancelled', 'Матч отменён: результат не вносится.'],
+    ['match is a draft', 'Матч еще не опубликован: результат вносится после публикации.'],
+    ['match is cancelled', 'Матч отменен: результат не вносится.'],
     ['no training scheduled', 'В этот день нет занятия по расписанию группы.'],
-    ['date in the future', 'Нельзя отметить занятие, которое ещё не прошло.'],
-    ['result for future match', 'Счёт нельзя внести для матча, который ещё не прошёл.'],
-    ['score incomplete', 'Укажите оба числа счёта или оставьте оба пустыми.'],
+    ['date in the future', 'Нельзя отметить занятие, которое еще не прошло.'],
+    ['result for future match', 'Счет нельзя внести для матча, который еще не прошел.'],
+    ['score incomplete', 'Укажите оба числа счета или оставьте оба пустыми.'],
     ['goals exceed team score', 'Голов у игроков больше, чем забила команда.'],
     ['goals without playing', 'Гол записан игроку, который не играл.'],
     ['player not in group', 'Игрок не из этой группы.'],
@@ -66,30 +66,30 @@ export function coachError(m: string): string {
     ['bonus not found', 'Начисление не найдено или уже отменено.'],
     ['monthly limit reached', 'В этом месяце такое начисление уже использовано максимальное число раз. Выберите другое значение.'],
     ['monthly cap reached', 'В этом месяце игроку уже начислено максимум ручных баллов.'],
-    ['points rules not active', 'Новые правила баллов ещё не действуют.'],
+    ['points rules not active', 'Новые правила баллов еще не действуют.'],
     ['points value not allowed', 'Такого значения баллов нет в правилах.'],
     ['reason required', 'Напишите причину отмены.'],
     ['reason too long', 'Причина слишком длинная (до 200 знаков).'],
     ['entry not found', 'Начисление не найдено.'],
     ['fee already paid', 'Взнос уже оплачен: убрать игрока нельзя.'],
     ['event not found', 'Событие не найдено.'],
-    ['event cancelled', 'Турнир отменён: изменить его нельзя. Верните турнир, если отмена была ошибкой.'],
+    ['event cancelled', 'Турнир отменен: изменить его нельзя. Верните турнир, если отмена была ошибкой.'],
     ['event not empty', 'В событии есть игры или платежи: удалить его нельзя. Используйте «Отменить турнир».'],
     ['reason required', 'Напишите причину отмены.'],
     ['reason too long', 'Причина слишком длинная (до 200 знаков).'],
-    ['already cancelled', 'Турнир уже отменён.'],
-    ['not cancelled', 'Турнир не отменён.'],
+    ['already cancelled', 'Турнир уже отменен.'],
+    ['not cancelled', 'Турнир не отменен.'],
     ['player not found', 'Игрок не найден.'],
-    ['invalid return date', 'Неверная дата возвращения: она нужна только для паузы и не раньше её начала.'],
+    ['invalid return date', 'Неверная дата возвращения: она нужна только для паузы и не раньше ее начала.'],
     ['invalid status', 'Неизвестный статус.'],
     ['not found', 'Не настроено правило начисления баллов. Сообщите администратору.'],
-    ['Could not find the function', 'Эта функция ещё не установлена в базе. Сообщите администратору.'],
-    ['schema cache', 'Эта функция ещё не установлена в базе. Сообщите администратору.'],
+    ['Could not find the function', 'Эта функция еще не установлена в базе. Сообщите администратору.'],
+    ['schema cache', 'Эта функция еще не установлена в базе. Сообщите администратору.'],
   ];
   return map.find(([k]) => m.includes(k))?.[1] ?? fallbackError(m);
 }
 
-// Единый порядок групп во всём приложении: сначала возрастные (U7-A, U7-B, U9-A … U13-C), затем
+// Единый порядок групп во всем приложении: сначала возрастные (U7-A, U7-B, U9-A … U13-C), затем
 // Ortachala, затем Isani, затем новые группы, weekends и индивидуальные, «без группы» в самом конце.
 function groupRank(name: string): [number, number, string] {
   const n = name.trim();
@@ -111,7 +111,7 @@ export function setGroupOrder(list: string): void {
 const customRank = (name: string) => { const i = customOrder.indexOf(name.trim().toLowerCase()); return i < 0 ? Infinity : i; };
 export function compareGroups(a: string, b: string): number {
   const ca = customRank(a), cb = customRank(b);
-  if (ca !== cb) return ca < cb ? -1 : 1; // оба вне списка: Infinity === Infinity, идём дальше
+  if (ca !== cb) return ca < cb ? -1 : 1; // оба вне списка: Infinity === Infinity, идем дальше
   const x = groupRank(a), y = groupRank(b);
   return x[0] - y[0] || x[1] - y[1] || x[2].localeCompare(y[2], 'ru', { numeric: true });
 }

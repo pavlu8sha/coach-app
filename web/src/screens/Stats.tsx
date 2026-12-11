@@ -25,7 +25,7 @@ const RANGES = ['thisweek', 'week', 'month', 'prev', 'season', 'custom'];
 type Kind = 'att' | 'matches';
 
 // Статистика для администратора и тренера: посещаемость групп и матчи за период.
-// own — экран тренера: база отдаёт только его группы и их команды (0080), пустой результат объясняем отдельно.
+// own — экран тренера: база отдает только его группы и их команды (0080), пустой результат объясняем отдельно.
 export default function Stats({ own = false }: { own?: boolean }) {
   const [kind, setKind] = useNavState<Kind>('st.kind', 'att', { entry: 0, persist: { kind: 'enum', values: ['att', 'matches'] } });
   return (
@@ -155,7 +155,7 @@ function Matches({ own }: { own: boolean }) {
         </>
       )}
       {!rows ? <Loading /> : teams.length === 0 ? (
-        <EmptyState icon="trophy" title={own ? 'Нет матчей ваших команд' : 'Нет матчей со счётом'} text={own ? 'За выбранный период нет матчей со счётом у команд ваших групп. Здесь только ваши группы; матчи других команд видны в разделе «Матчи».' : 'За выбранный период нет сыгранных матчей с внесённым счётом.'} />
+        <EmptyState icon="trophy" title={own ? 'Нет матчей ваших команд' : 'Нет матчей со счетом'} text={own ? 'За выбранный период нет матчей со счетом у команд ваших групп. Здесь только ваши группы; матчи других команд видны в разделе «Матчи».' : 'За выбранный период нет сыгранных матчей с внесенным счетом.'} />
       ) : teams.map(t => (
         <section key={t.team}>
           <h3>{t.team}</h3>
@@ -189,7 +189,7 @@ function TopScorers({ players }: { players: MRow[] }) {
   );
 }
 
-// compact: команда одна (выбрана или единственная), её цифры уже в сводке выше, остаются только серия побед и лучший матч
+// compact: команда одна (выбрана или единственная), ее цифры уже в сводке выше, остаются только серия побед и лучший матч
 function SeasonTiles({ t, games, compact = false }: { t: MRow; games: ScoredMatch[]; compact?: boolean }) {
   const diff = (t.goals_for ?? 0) - (t.goals_against ?? 0);
   const { streak, best } = matchHighlights(games);
@@ -208,7 +208,7 @@ function SeasonTiles({ t, games, compact = false }: { t: MRow; games: ScoredMatc
   );
 }
 
-// Посещаемость по группам за период. Занятие считается проведённым, если кто-то отмечен «был».
+// Посещаемость по группам за период. Занятие считается проведенным, если кто-то отмечен «был».
 function Attendance({ own }: { own: boolean }) {
   const settings = useClubSettings().values;
   const lowPct = settingNumber(settings, 'stats.lowPct');
@@ -249,7 +249,7 @@ function Attendance({ own }: { own: boolean }) {
     return [...m.entries()];
   }, [rows]);
 
-  // светофор: красный ниже низкого порога, жёлтый между порогами, зелёный от высокого; неверные пороги: без подсветки
+  // светофор: красный ниже низкого порога, желтый между порогами, зеленый от высокого; неверные пороги: без подсветки
   const toneOf = (v: number | null) => (lowPctError || highPctError ? 'neutral' : attendanceTone(v, lowPct, highPct));
 
   // сводка клуба: занятия групп, отметки «был» из возможных (игроки × занятия)
@@ -287,7 +287,7 @@ function Attendance({ own }: { own: boolean }) {
       {!rows ? (
         <Loading />
       ) : groups.length === 0 ? (
-        <EmptyState icon="trophy" title={own ? 'Нет проведённых занятий в ваших группах' : 'Нет проведённых занятий'} text={own ? 'За выбранный период ни на одном занятии ваших групп не отмечены присутствующие. Здесь только ваши группы.' : 'За выбранный период ни на одном занятии не отмечены присутствующие.'} />
+        <EmptyState icon="trophy" title={own ? 'Нет проведенных занятий в ваших группах' : 'Нет проведенных занятий'} text={own ? 'За выбранный период ни на одном занятии ваших групп не отмечены присутствующие. Здесь только ваши группы.' : 'За выбранный период ни на одном занятии не отмечены присутствующие.'} />
       ) : (
         <>
           <div className="ks-tiles" role="group" aria-label="Сводка посещаемости" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', marginBottom: 12 }}>

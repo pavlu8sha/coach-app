@@ -8,7 +8,7 @@ import { Failure, Loading } from './Message';
 import { ORDER_STATUSES, orderStatusLabel } from '../lib/equipment';
 
 // Экран «К пошиву» (0241): сводка позиция/размер по новым заказам, «Скопировать» и отметка «Передано в пошив».
-// Данные считает сервер (eq_sewing_summary); отметка передаёт идентификаторы строк, которые админ видел на экране.
+// Данные считает сервер (eq_sewing_summary); отметка передает идентификаторы строк, которые админ видел на экране.
 interface SewingRow { kit: string; size: string | null; qty: number; orders: number }
 interface SewingLine { line_id: string; order_id: string; player: string | null; group: string | null; kit: string; size: string | null; qty: number; inscription: string | null; number: string | null; source: string }
 interface SewingBatch { id: string; created_at: string; by: string | null; qty: number; can_undo: boolean }
@@ -21,20 +21,20 @@ const sizeText = (s: string | null) => s ?? 'без размера';
 export const isPlainSize = (s: string | null) => s === null || /^(\d{2,3}|XXS|XS|S|M|L|XL|XXL|XXXL)$/i.test(s.trim());
 
 const sewingError = (m: string) =>
-  m.includes('bad transition') ? 'Статус можно менять только на один шаг вперёд (назад — в карточке заказа).'
+  m.includes('bad transition') ? 'Статус можно менять только на один шаг вперед (назад — в карточке заказа).'
   : m.includes('not all issued') ? 'Статус «Выдан» можно поставить, только когда выданы все вещи заказа.'
-  :   m.includes('already sent') ? 'Часть позиций уже передана: список обновлён, проверьте его и повторите.'
-  : m.includes('order cancelled') ? 'Один из заказов отменён: список обновлён, проверьте его и повторите.'
-  : m.includes('not eligible') ? 'Статус одного из заказов изменился: список обновлён, проверьте его и повторите.'
-  : m.includes('line not found') ? 'Состав заказов изменился: список обновлён, проверьте его и повторите.'
+  :   m.includes('already sent') ? 'Часть позиций уже передана: список обновлен, проверьте его и повторите.'
+  : m.includes('order cancelled') ? 'Один из заказов отменен: список обновлен, проверьте его и повторите.'
+  : m.includes('not eligible') ? 'Статус одного из заказов изменился: список обновлен, проверьте его и повторите.'
+  : m.includes('line not found') ? 'Состав заказов изменился: список обновлен, проверьте его и повторите.'
   : m.includes('bad lines') ? 'Нечего передавать или список слишком большой (не больше 500 позиций за раз).'
   : m.includes('not latest') ? 'Отменить можно только последнюю передачу.'
-  : m.includes('already undone') || m.includes('batch not found') ? 'Эта передача уже отменена или не найдена: список обновлён.'
+  : m.includes('already undone') || m.includes('batch not found') ? 'Эта передача уже отменена или не найдена: список обновлен.'
   : m.includes('request id reused') ? 'Эта передача уже была отправлена. Обновите список.'
-  : m.includes('Could not find the function') ? 'Экран «К пошиву» ещё не установлен в базе (миграция 0241).'
+  : m.includes('Could not find the function') ? 'Экран «К пошиву» еще не установлен в базе (миграция 0241).'
   : coachError(m);
 
-// Текст для кнопки «Скопировать»: без имён детей, только распознанные размеры; неясные упоминаются одной строкой.
+// Текст для кнопки «Скопировать»: без имен детей, только распознанные размеры; неясные упоминаются одной строкой.
 export function sewingCopyText(rows: SewingRow[], totalQty: number, date: string, unclear = 0): string {
   const kits: string[] = [];
   rows.forEach(r => { if (!kits.includes(r.kit)) kits.push(r.kit); });
@@ -42,7 +42,7 @@ export function sewingCopyText(rows: SewingRow[], totalQty: number, date: string
   return [`К пошиву, ${fmtDate(date)}`, ...body, `Итого: ${totalQty} шт.`, ...(unclear > 0 ? [`Не включено, размер нужно уточнить: ${unclear} поз.`] : [])].join('\n');
 }
 
-// Кнопка входа на экране списка экипировки; число штук берётся с сервера, при ошибке кнопка остаётся без числа.
+// Кнопка входа на экране списка экипировки; число штук берется с сервера, при ошибке кнопка остается без числа.
 export function SewingEntry({ onOpen }: { onOpen: () => void }) {
   const [qty, setQty] = useState<number | null>(null);
   useEffect(() => {
@@ -148,7 +148,7 @@ export default function EquipmentSewing({ onBack }: { onBack: () => void }) {
     if (!(await ask({
       title: 'Изменить статус заказа?',
       lines: [['Игрок', l.player ?? 'Игрок'], ['Было', orderStatusLabel(cur)], ['Станет', orderStatusLabel(ORDER_STATUSES[goal].value)]],
-      note: goal >= stepsOf('sewing') ? 'Статус меняется у всего заказа. Заказ уйдёт из списка «К пошиву». Назад статус возвращается в карточке заказа.' : 'Статус меняется у всего заказа.',
+      note: goal >= stepsOf('sewing') ? 'Статус меняется у всего заказа. Заказ уйдет из списка «К пошиву». Назад статус возвращается в карточке заказа.' : 'Статус меняется у всего заказа.',
       confirmLabel: 'Изменить',
     }))) return;
     setStBusy(true);
@@ -159,7 +159,7 @@ export default function EquipmentSewing({ onBack }: { onBack: () => void }) {
       if (r.error) failed = sewingError(r.error.message);
     }
     setStBusy(false);
-    setMsg(failed ? { ok: false, text: `${l.player ?? 'Заказ'}: ${failed}` } : { ok: true, text: 'Статус заказа изменён.' });
+    setMsg(failed ? { ok: false, text: `${l.player ?? 'Заказ'}: ${failed}` } : { ok: true, text: 'Статус заказа изменен.' });
     setReload(n => n + 1);
   };
   const statusRow = (l: SewingLine) => {
@@ -219,7 +219,7 @@ export default function EquipmentSewing({ onBack }: { onBack: () => void }) {
           )}
           {plainRows.length > 0 && (
             <>
-              <div className="ks-tile" style={{ marginBottom: 12 }}><b>{plainQty} шт.</b>ждут передачи в пошив · заказов: {plainOrders}{unclear.length > 0 ? ` · ещё ${unclear.length} поз. с неясным размером` : ''}</div>
+              <div className="ks-tile" style={{ marginBottom: 12 }}><b>{plainQty} шт.</b>ждут передачи в пошив · заказов: {plainOrders}{unclear.length > 0 ? ` · еще ${unclear.length} поз. с неясным размером` : ''}</div>
               {kits.map(k => {
                 const rs = plainRows.filter(r => r.kit === k);
                 return (
@@ -261,7 +261,7 @@ export default function EquipmentSewing({ onBack }: { onBack: () => void }) {
           ))}
           {sent.length > 0 && (
             <>
-              <p className="ks-label" style={{ marginTop: 12 }}>Передано в пошив, ещё не выдано: {sent.length} поз.</p>
+              <p className="ks-label" style={{ marginTop: 12 }}>Передано в пошив, еще не выдано: {sent.length} поз.</p>
               {sent.map(l => (
                 <div key={l.line_id} style={{ display: 'flex', flexDirection: 'column', gap: 2, marginBottom: 14 }}>
                   <b>{l.player ?? 'Игрок'}</b>

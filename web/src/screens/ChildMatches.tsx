@@ -14,7 +14,7 @@ type Filter = 'upcoming' | 'past';
 const fmtDate = (iso: string) => iso.split('-').reverse().join('.');
 const today = () => new Date().toLocaleDateString('en-CA');
 
-// Матчи группы ребёнка: предстоящие и результаты, с его участием и голами.
+// Матчи группы ребенка: предстоящие и результаты, с его участием и голами.
 export default function ChildMatches({ player }: { player: ChildPlayer }) {
   const [matches, setMatches] = useState<Match[] | null>(null);
   const [parts, setParts] = useState<Map<string, Part>>(new Map());

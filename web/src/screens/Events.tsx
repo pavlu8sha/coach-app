@@ -9,7 +9,7 @@ import { useConfirm } from '../ui/ConfirmSheet';
 import EventFees from './EventFees';
 import { Failure, Loading } from './Message';
 
-// status появился в миграции 0103; без неё поле не приходит, и событие считается идущим
+// status появился в миграции 0103; без нее поле не приходит, и событие считается идущим
 export interface EventRow { id: string; team: string; kind: string; name: string | null; starts_on: string | null; players: number; games: number; status?: 'active' | 'finished' | 'cancelled'; cancel_reason?: string | null }
 export const isFinished = (e: Pick<EventRow, 'status'>) => e.status === 'finished';
 export const isCancelled = (e: Pick<EventRow, 'status'>) => e.status === 'cancelled';
@@ -23,7 +23,7 @@ export const KIND_TITLE: Record<string, string> = { championship: 'Чемпио�
 export const eventTitle = (e: Pick<EventRow, 'kind' | 'name'>) => e.name ?? KIND_TITLE[e.kind] ?? 'Событие';
 export const eventCounts = (e: Pick<EventRow, 'players' | 'games'>) => `Игроков: ${e.players} · игр: ${e.games}`;
 
-// «Новое событие»: тип, команда, название, дата; сумму взноса задаёт только администратор; состав можно скопировать из другого события.
+// «Новое событие»: тип, команда, название, дата; сумму взноса задает только администратор; состав можно скопировать из другого события.
 export function EventForm({ teams, events, admin, onBack, onCreated }: { teams: string[]; events: EventRow[]; admin: boolean; onBack: () => void; onCreated: (id: string) => void }) {
   const [kind, setKind] = useState<Kind>('championship');
   const [team, setTeam] = useState(teams[0] ?? '');
@@ -31,7 +31,7 @@ export function EventForm({ teams, events, admin, onBack, onCreated }: { teams: 
   const [date, setDate] = useState(today());
   const [fee, setFee] = useState('');
   const cfg = useClubSettings();
-  // Для чемпионата подставляется взнос из настроек клуба (свой у команды или общий); любое введённое значение важнее.
+  // Для чемпионата подставляется взнос из настроек клуба (свой у команды или общий); любое введенное значение важнее.
   const defaultFee = admin && kind === 'championship' ? champFeeFor(cfg.values, cfg.scoped, team) : null;
   const [copy, setCopy] = useState('');
   const [busy, setBusy] = useState(false);
@@ -128,7 +128,7 @@ export function EventScreen({ event, groups, admin = false, onBack, onAddMatch, 
     setReload(n => n + 1);
   };
   const add = (ids: string[]) => run(supabase.rpc('event_roster_add', { t: event.id, ids }));
-  // Массовое добавление: сначала показываем, сколько игроков добавится (без уже стоящих в составе), и ждём подтверждения.
+  // Массовое добавление: сначала показываем, сколько игроков добавится (без уже стоящих в составе), и ждем подтверждения.
   // Каждому добавленному ставится взнос события, поэтому случайное нажатие дорого стоит.
   const addGroup = async () => {
     if (teamGroups.length === 0) return;
@@ -156,7 +156,7 @@ export function EventScreen({ event, groups, admin = false, onBack, onAddMatch, 
   const cancelEvent = async () => {
     const r0 = reason.trim();
     if (!r0) return;
-    if (!(await ask({ title: 'Отменить турнир?', lines: [['Турнир', eventTitle(event)], ['Команда', event.team], ['Причина', r0]], note: 'В отменённый турнир нельзя добавлять игроков и игры и принимать платежи. Состав и принятые платежи сохранятся; вернуть деньги нужно отдельно.', confirmLabel: 'Отменить турнир', danger: true }))) return;
+    if (!(await ask({ title: 'Отменить турнир?', lines: [['Турнир', eventTitle(event)], ['Команда', event.team], ['Причина', r0]], note: 'В отмененный турнир нельзя добавлять игроков и игры и принимать платежи. Состав и принятые платежи сохранятся; вернуть деньги нужно отдельно.', confirmLabel: 'Отменить турнир', danger: true }))) return;
     setBusy(true);
     setStatusErr(null);
     const r = await supabase.rpc('event_cancel', { t: event.id, reason: r0 });
@@ -190,8 +190,8 @@ export function EventScreen({ event, groups, admin = false, onBack, onAddMatch, 
     <main className="page">
       <BackNav onBack={onBack} managed />
       <h1>{eventTitle(event)}</h1>
-      <p className="muted">{KIND_TITLE[event.kind]} · {event.team}{event.starts_on ? ` · ${fmtDate(event.starts_on)}` : ''} {cancelledEv ? <Pill tone="danger">Отменён</Pill> : finished ? <Pill tone="neutral">Завершён</Pill> : <Pill tone="success">Идёт</Pill>}</p>
-      {cancelledEv && <p className="ks-card note" role="status">Турнир отменён{cancelNote ? `: ${cancelNote}` : ''}. Состав, игры и платежи не меняются.</p>}
+      <p className="muted">{KIND_TITLE[event.kind]} · {event.team}{event.starts_on ? ` · ${fmtDate(event.starts_on)}` : ''} {cancelledEv ? <Pill tone="danger">Отменен</Pill> : finished ? <Pill tone="neutral">Завершен</Pill> : <Pill tone="success">Идет</Pill>}</p>
+      {cancelledEv && <p className="ks-card note" role="status">Турнир отменен{cancelNote ? `: ${cancelNote}` : ''}. Состав, игры и платежи не меняются.</p>}
       {admin && !cancelledEv && (
         <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void toggleStatus()}>{finished ? 'Вернуть в работу' : 'Завершить соревнование'}</button>
       )}
@@ -229,7 +229,7 @@ export function EventScreen({ event, groups, admin = false, onBack, onAddMatch, 
       {onPublishDrafts && (seriesDrafts ?? []).map(g => (
         <div key={g.id} className="ks-card" aria-label="Черновики серии">
           <h2 className="ks-sub">Черновики серии</h2>
-          <p className="muted" style={{ fontSize: 13 }}>Матчей серии, ещё не опубликованных: {g.items.length}. Родители получат одно сообщение со всеми днями. Публикация матчей по одному даст отдельное сообщение на каждый.</p>
+          <p className="muted" style={{ fontSize: 13 }}>Матчей серии, еще не опубликованных: {g.items.length}. Родители получат одно сообщение со всеми днями. Публикация матчей по одному даст отдельное сообщение на каждый.</p>
           {[...g.items].sort((x, y) => String(x.starts_at).localeCompare(String(y.starts_at))).map(d => (
             <p key={d.id} style={{ margin: '2px 0', fontSize: 14 }}>{d.starts_at ? fmtWhen(d.starts_at) : 'без даты'}{d.opponent ? ` · ${d.opponent}` : ''}</p>
           ))}
@@ -246,7 +246,7 @@ export function EventScreen({ event, groups, admin = false, onBack, onAddMatch, 
         </div>
       ))}
       <h2 className="ks-sub">Матчи турнира</h2>
-      <p className="muted" style={{ fontSize: 13 }}>Состав матча берётся из заявки турнира, правка состава матча заявку не меняет.</p>
+      <p className="muted" style={{ fontSize: 13 }}>Состав матча берется из заявки турнира, правка состава матча заявку не меняет.</p>
       <button type="button" className="ks-btn" disabled={!onAddMatch} onClick={() => onAddMatch?.()}>Добавить матч</button>
       <button type="button" className="ks-btn secondary" disabled={!onAddSeries} onClick={() => onAddSeries?.()}>Добавить матчи (серия)</button>
       </>}

@@ -33,7 +33,7 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 const today = () => new Date().toISOString().slice(0, 7);
-// История читается страницами: сервер отдаёт не больше 1000 строк за запрос, больше ограничения в приложении нет
+// История читается страницами: сервер отдает не больше 1000 строк за запрос, больше ограничения в приложении нет
 const PAGE = 1000;
 
 // Последние загруженные баллы игрока держатся в памяти: повторное открытие вкладки показывает их сразу (без пустого экрана и прыжка страницы),
@@ -54,7 +54,7 @@ function remember(playerId: string, v: Loaded) {
 
 async function fetchLedger(playerId: string): Promise<Loaded> {
   // Страницы читаются по ключу (id больше последнего прочитанного), а не по смещению: запись, добавленная или закрытая между страницами,
-  // не сдвигает границу и не даёт дубля или пропуска. Порядок показа (новые сверху, при одной дате по id) задаётся уже здесь, на клиенте.
+  // не сдвигает границу и не дает дубля или пропуска. Порядок показа (новые сверху, при одной дате по id) задается уже здесь, на клиенте.
   const list: LedgerRow[] = [];
   let after: string | null = null;
   for (;;) {
@@ -91,7 +91,7 @@ export function loadLedger(playerId: string, force = false): Promise<Loaded> {
   return p;
 }
 
-/** Забыть всё, что запомнено между экранами: при выходе из аккаунта, смене пользователя и в тестах. */
+/** Забыть все, что запомнено между экранами: при выходе из аккаунта, смене пользователя и в тестах. */
 export function resetPointsCache(): void {
   lastAuthUser = undefined;
   ledgerCache.clear();
@@ -117,7 +117,7 @@ export function prefetchPoints(playerId: string): void {
 }
 
 // Баллы по новым правилам (#18): итог за месяц, всего накоплено, история начислений с пояснениями и серия посещаемости.
-// Блок появляется, когда у игрока есть хотя бы одно начисление в новом журнале; до этого остаётся прежний показ баллов.
+// Блок появляется, когда у игрока есть хотя бы одно начисление в новом журнале; до этого остается прежний показ баллов.
 export default function PointsLedger({ playerId, showEmpty = false }: { playerId: string; showEmpty?: boolean }) {
   const cached = ledgerCache.get(playerId);
   const [rows, setRows] = useState<LedgerRow[] | null>(cached?.rows ?? null);
@@ -127,10 +127,10 @@ export default function PointsLedger({ playerId, showEmpty = false }: { playerId
   const [bench, setBench] = useState<Bench | null>(month ? benchCache.get(`${playerId}|${month}`) ?? null : null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
-  const [stale, setStale] = useState(false); // обновление не удалось: на экране сохранённые баллы
+  const [stale, setStale] = useState(false); // обновление не удалось: на экране сохраненные баллы
 
   useEffect(() => {
-    // показанное из памяти остаётся на экране, пока тихо подтягиваются свежие данные: вкладка не мигает пустотой
+    // показанное из памяти остается на экране, пока тихо подтягиваются свежие данные: вкладка не мигает пустотой
     const c = ledgerCache.get(playerId);
     setRows(c?.rows ?? null);
     setSeries(c?.series ?? null);
@@ -143,7 +143,7 @@ export default function PointsLedger({ playerId, showEmpty = false }: { playerId
       if (off) return;
       if (!ledgerCache.has(playerId)) return setError(errMsg(e)); // ошибка загрузки не превращается в пустой список
       if (again) retry = setTimeout(() => { loadLedger(playerId, true).then(apply, err => fail(err, false)); }, 2000); // один тихий повтор
-      else setStale(true); // показаны сохранённые баллы: честно говорим, что они могли устареть
+      else setStale(true); // показаны сохраненные баллы: честно говорим, что они могли устареть
     };
     loadLedger(playerId, reload > 0).then(apply, e => fail(e, true));
     return () => { off = true; clearTimeout(retry); };
@@ -253,12 +253,12 @@ export default function PointsLedger({ playerId, showEmpty = false }: { playerId
               )}
             </>
           ) : (
-            <p className="muted">{series.last_break ? `Серия прервана после пропуска тренировки ${fmtDate(series.last_break)}. Новая серия начнётся с ближайшего занятия.` : 'Новая серия начнётся с ближайшего занятия.'}</p>
+            <p className="muted">{series.last_break ? `Серия прервана после пропуска тренировки ${fmtDate(series.last_break)}. Новая серия начнется с ближайшего занятия.` : 'Новая серия начнется с ближайшего занятия.'}</p>
           )}
           {series.record > 0 && <Row label="Личный рекорд" value={`${series.record} подряд`} />}
           {series.finished_runs.length > 0 && (
             <div>
-              <p className="ks-label">Завершённые серии</p>
+              <p className="ks-label">Завершенные серии</p>
               {[...series.finished_runs].reverse().map((s, i) => (
                 <div className="ks-slot" key={i}>
                   <span className="ks-slot-main">{s.length} подряд<span className="ks-muted">{fmtDate(s.from)} — {fmtDate(s.to)}</span></span>

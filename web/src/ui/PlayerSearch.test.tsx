@@ -5,7 +5,7 @@ import { PlayerSearch } from './PlayerSearch';
 
 // Условия: docs/MATCH_UNIFIED_SCREEN_PR2_ACCEPTANCE.md, Э2.
 const players = [
-  { id: 'p1', full_name: 'Иванов Пётр' },
+  { id: 'p1', full_name: 'Иванов Петр' },
   { id: 'p2', full_name: 'Иванов Павел' },
   { id: 'p3', full_name: 'Сидоров Ян' },
 ];
@@ -22,13 +22,13 @@ describe('Общий поиск игрока', () => {
     fireEvent.change(input, { target: { value: 'И' } });
     await new Promise(r => setTimeout(r, 250));
     expect(screen.queryByRole('status')).toBeNull();
-    expect(screen.queryByText('Иванов Пётр')).toBeNull();
+    expect(screen.queryByText('Иванов Петр')).toBeNull();
   });
 
-  it('от двух символов находит игроков, «Добавить» отдаёт игрока и очищает поле', async () => {
+  it('от двух символов находит игроков, «Добавить» отдает игрока и очищает поле', async () => {
     const { input, onPick } = setup();
     fireEvent.change(input, { target: { value: 'Иван' } });
-    expect(await screen.findByText('Иванов Пётр')).toBeInTheDocument();
+    expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
     expect(screen.getByText('Иванов Павел')).toBeInTheDocument();
     expect(screen.queryByText('Сидоров Ян')).toBeNull();
     fireEvent.click(screen.getAllByRole('button', { name: 'Добавить' })[0]);
@@ -41,20 +41,20 @@ describe('Общий поиск игрока', () => {
     const { input } = setup({ exclude: id => id === 'p1' });
     fireEvent.change(input, { target: { value: 'Иван' } });
     expect(await screen.findByText('Иванов Павел')).toBeInTheDocument();
-    expect(screen.queryByText('Иванов Пётр')).toBeNull();
+    expect(screen.queryByText('Иванов Петр')).toBeNull();
   });
 
   it('при новом запросе старый список скрыт до ответа (защита от устаревшего ответа)', async () => {
     const { input } = setup();
     fireEvent.change(input, { target: { value: 'Иван' } });
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     fireEvent.change(input, { target: { value: 'Сидор' } });
-    expect(screen.queryByText('Иванов Пётр')).toBeNull();
+    expect(screen.queryByText('Иванов Петр')).toBeNull();
     expect(screen.getByRole('status')).toHaveTextContent('Поиск…');
     expect(await screen.findByText('Сидоров Ян')).toBeInTheDocument();
   });
 
-  it('ошибка поиска не выдаётся за «Никого не найдено», «Повторить поиск» повторяет запрос', async () => {
+  it('ошибка поиска не выдается за «Никого не найдено», «Повторить поиск» повторяет запрос', async () => {
     const { input } = setup();
     fake.errors.players = 'boom';
     fireEvent.change(input, { target: { value: 'Иван' } });
@@ -62,7 +62,7 @@ describe('Общий поиск игрока', () => {
     expect(screen.queryByText('Никого не найдено')).toBeNull();
     delete fake.errors.players;
     fireEvent.click(screen.getByRole('button', { name: 'Повторить поиск' }));
-    expect(await screen.findByText('Иванов Пётр')).toBeInTheDocument();
+    expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
     expect(screen.queryByText('Не удалось выполнить поиск')).toBeNull();
   });
 

@@ -7,8 +7,8 @@ import { EmptyState, ListRow, Pill, Segmented } from '../ui/components';
 import { Loading } from './Message';
 import { gel, monthIso, monthName } from './MonthPayments';
 
-// Экран владельца клуба (#269, PR-C): подтверждённые поступления за период, только чтение.
-// Данные и право доступа даёт сервер (owner_income_summary, owner_income_list; 0242): клуб и пользователь в вызов не передаются.
+// Экран владельца клуба (#269, PR-C): подтвержденные поступления за период, только чтение.
+// Данные и право доступа дает сервер (owner_income_summary, owner_income_list; 0242): клуб и пользователь в вызов не передаются.
 interface SrcSum { club_id: string; source: string; receipts_count: number; receipts_sum: number; reversals_count: number; reversals_sum: number; total_sum: number }
 interface Summary {
   sources: SrcSum[];
@@ -35,7 +35,7 @@ type Dir = '' | 'receipt' | 'reversal';
 const PAGE = 50;
 const MAX_DAYS = 400;
 const SOURCE_ORDER: [string, string][] = [['subscription', 'Абонементы'], ['camp', 'Сборы'], ['match', 'Взносы за матчи'], ['tournament', 'Взносы за турниры'], ['service', 'Услуги']];
-const CAMP_KIND: Record<string, string> = { booking: 'бронь', payment: 'платёж', refund: 'возврат' };
+const CAMP_KIND: Record<string, string> = { booking: 'бронь', payment: 'платеж', refund: 'возврат' };
 const SERVICE_KIND: Record<string, string> = { equipment: 'Экипировка', individual: 'Индивидуальное', extra: 'Доп. занятие', visit: 'Доп. посещение', own_visit: 'Оплата за визит', event: 'Мероприятие' };
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -79,7 +79,7 @@ function merge<T extends Slice>(rows: T[], keyOf: (r: T) => { key: string; label
   }
   return [...m.values()].sort((a, b) => b.slice.total_sum - a.slice.total_sum || a.label.localeCompare(b.label));
 }
-const NO_BRANCH = 'Филиал не определён';
+const NO_BRANCH = 'Филиал не определен';
 const NO_GROUP = 'Без группы';
 
 const pct = (part: number, base: number) => (base > 0 ? `${Math.round((part / base) * 100)}%` : null);
@@ -96,7 +96,7 @@ export const rowKind = (r: IncomeRow): string => {
   if (r.source === 'match') return 'Взнос за матч';
   if (r.source === 'tournament') return 'Взнос за турнир';
   if (r.source === 'service') return (r.kind && SERVICE_KIND[r.kind]) || 'Услуга';
-  return 'Платёж';
+  return 'Платеж';
 };
 
 function Breakdowns({ bd, branchNote }: { bd: Breakdown; branchNote: boolean }) {
@@ -134,7 +134,7 @@ function Breakdowns({ bd, branchNote }: { bd: Breakdown; branchNote: boolean }) 
       {loc.some(x => x.unknown) && !noBranchAtAll && (
         <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>«{NO_BRANCH}»: взносы за матчи и турниры, индивидуальные занятия и мероприятия филиала не имеют, к филиалу их никто не приписывает.</p>
       )}
-      {branchNote && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>Филиал берётся по группе игрока, сбору, заказу или месту занятия, как в кассовом отчёте; платёжные записи его не хранят.</p>}
+      {branchNote && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>Филиал берется по группе игрока, сбору, заказу или месту занятия, как в кассовом отчете; платежные записи его не хранят.</p>}
       <h2 className="ks-list-head"><span>Группы</span></h2>
       {rows(grp)}
       <h2 className="ks-list-head"><span>Способ оплаты</span></h2>
@@ -151,7 +151,7 @@ interface SubsInfo { month: string; count: number; due_sum: number; paid_sum: nu
 
 interface OtherInc { id: string; received_on: string; amount: number; source: string; target_name: string | null }
 
-// Прочие поступления, внесённые владельцем вручную (спонсоры и т.п.): отдельно, в суммы родителей ниже не входят (#269, шаг 4б).
+// Прочие поступления, внесенные владельцем вручную (спонсоры и т.п.): отдельно, в суммы родителей ниже не входят (#269, шаг 4б).
 function OtherIncomeBlock({ from, to }: { from: string; to: string }) {
   const [data, setData] = useState<{ total_sum: number; items: OtherInc[] } | null>(null);
   const token = useRef(0);
@@ -169,7 +169,7 @@ function OtherIncomeBlock({ from, to }: { from: string; to: string }) {
   return (
     <>
       <h2 className="ks-list-head"><span>Прочие поступления</span><span>{gel(round2(Number(data.total_sum)))}</span></h2>
-      <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>Внесены вручную (спонсоры и т.п.), в суммы платежей родителей ниже не входят. Журнал: «Ещё → Прочие поступления».</p>
+      <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>Внесены вручную (спонсоры и т.п.), в суммы платежей родителей ниже не входят. Журнал: «Еще → Прочие поступления».</p>
       {data.items.map(i => <ListRow key={i.id} title={i.source} sub={[[fmtDate(i.received_on), i.target_name].filter(Boolean).join(' · ')]} end={<Pill tone="neutral">{gel(Number(i.amount))}</Pill>} />)}
     </>
   );
@@ -207,7 +207,7 @@ function SubsBlock({ month }: { month: string }) {
       <ListRow title="Не оплачено" end={<Pill tone={info.unpaid_count > 0 ? 'danger' : 'neutral'}>{info.unpaid_count}</Pill>} />
       {info.closed_count > 0 && <ListRow title="Закрыто вручную (скидка, списание или оплата вне приложения)" end={<Pill tone="neutral">{info.closed_count}</Pill>} />}
       <p className="ks-muted" role="note" style={{ margin: '4px 0' }}>
-        {`Платёж считается за тот месяц, за который его внесли (родители платят за следующий месяц с 22 числа). Внесено в этом месяце за другие месяцы: ${gel(Number(info.paid_in_month_for_other_sum))}; за этот месяц внесено в другие месяцы: ${gel(Number(info.paid_for_month_outside_sum))}.${Number(info.other_paid_sum) !== 0 ? ` Игроки без абонемента этого месяца: ${gel(Number(info.other_paid_sum))}.` : ''}`}
+        {`Платеж считается за тот месяц, за который его внесли (родители платят за следующий месяц с 22 числа). Внесено в этом месяце за другие месяцы: ${gel(Number(info.paid_in_month_for_other_sum))}; за этот месяц внесено в другие месяцы: ${gel(Number(info.paid_for_month_outside_sum))}.${Number(info.other_paid_sum) !== 0 ? ` Игроки без абонемента этого месяца: ${gel(Number(info.other_paid_sum))}.` : ''}`}
       </p>
     </>
   );
@@ -385,12 +385,12 @@ export default function OwnerIncome() {
           ))}
 
           <h2 className="ks-list-head"><span>Что учтено</span></h2>
-          <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>Считаются только записи о деньгах: платёж, отмена, возврат.</p>
+          <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>Считаются только записи о деньгах: платеж, отмена, возврат.</p>
           {summary.currency_not_stored && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>Валюта в данных не хранится: суммы показаны в лари, как в остальном приложении.</p>}
           {summary.branch_unknown && !bd && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>Филиал в платежах не хранится: разбивки по филиалам нет.</p>}
           {flagsTotal > 0 && flags && (
             <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>
-              Отметок «оплачено» без записи о деньгах за всё время (не по периоду): {flagsTotal} (матчи {flags.match}, турниры {flags.tournament}, индивидуальные {flags.individual}, дополнительные {flags.extra}). В суммы они не входят.
+              Отметок «оплачено» без записи о деньгах за все время (не по периоду): {flagsTotal} (матчи {flags.match}, турниры {flags.tournament}, индивидуальные {flags.individual}, дополнительные {flags.extra}). В суммы они не входят.
             </p>
           )}
           {summary.legacy_without_recorded_at > 0 && (
@@ -408,7 +408,7 @@ export default function OwnerIncome() {
               end={<Pill tone={r.direction === 'reversal' ? 'danger' : 'success'}>{gel(r.amount)}</Pill>} />
           ))}
           {page.rows.length < page.total_count && (
-            <button type="button" className="ks-btn" disabled={more} onClick={() => void loadMore()}>{more ? 'Загружаю…' : 'Показать ещё'}</button>
+            <button type="button" className="ks-btn" disabled={more} onClick={() => void loadMore()}>{more ? 'Загружаю…' : 'Показать еще'}</button>
           )}
         </>
       )}

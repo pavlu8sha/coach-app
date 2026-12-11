@@ -10,7 +10,7 @@ beforeEach(() => { localStorage.clear(); dirtyGuard.reset(); });
 function seed() {
   fake.db.weekly_schedule = [1, 2, 3, 4, 5, 6, 7].map(w => ({ group_id: 'g1', weekday: w, starts_at: '18:00:00', location: 'Стадион', kind: 'Групповая' }));
   fake.db.players = [
-    { id: 'p1', full_name: 'Иванов Пётр', group_id: 'g1', status: 'active' },
+    { id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', status: 'active' },
     { id: 'p2', full_name: 'Сидоров Ян', group_id: 'g1', status: 'active' },
   ];
   fake.db.sessions = [];
@@ -22,7 +22,7 @@ describe('«Занятия»', () => {
   it('тренер отмечает всех и сохраняет: сначала открывается занятие, затем уходят отметки', async () => {
     seed();
     render(<Sessions groups={groups} />);
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     fireEvent.click(await screen.findByText('Все были'));
     fireEvent.click(screen.getByText('Сохранить отметки'));
     await waitFor(() => expect(fake.rpcCalls('mark_attendance')).toHaveLength(1));
@@ -39,10 +39,10 @@ describe('«Занятия»', () => {
     fake.db.sessions = [{ id: 'sid-1', group_id: 'g1', source_key: `ATT|${today()}` }];
     fake.db.attendance = [{ session_id: 'sid-1', player_id: 'p1', status: 'excused' }];
     render(<Sessions groups={groups} />);
-    await screen.findByText('Иванов Пётр');
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
+    await screen.findByText('Иванов Петр');
     expect(screen.getByText('Сохранить отметки')).toBeDisabled();
-    expect(fake.rpcCalls('open_session')).toHaveLength(0); // просмотр занятие не создаёт
+    expect(fake.rpcCalls('open_session')).toHaveLength(0); // просмотр занятие не создает
   });
 
   it('вернувшийся позже этой даты в список отметок не попадает', async () => {
@@ -52,27 +52,27 @@ describe('«Занятия»', () => {
       { player_id: 'p2', status: 'active', on_date: '2999-01-01' },
     ];
     render(<Sessions groups={groups} />);
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     expect(screen.queryByText('Сидоров Ян')).not.toBeInTheDocument();
     fake.db.player_status_log = [];
   });
 
   it('если нет занятий в расписании, показывает пустое состояние', async () => {
     fake.db.weekly_schedule = [];
-    fake.db.players = [{ id: 'p1', full_name: 'Иванов Пётр', group_id: 'g1', status: 'active' }];
+    fake.db.players = [{ id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', status: 'active' }];
     fake.db.sessions = [];
     fake.db.attendance = [];
     render(<Sessions groups={groups} />);
     expect(await screen.findByText('Нет занятий в расписании')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Другая группа/ }));
-    expect(await screen.findByText('Иванов Пётр')).toBeInTheDocument(); // доп. или перенесённая тренировка
+    expect(await screen.findByText('Иванов Петр')).toBeInTheDocument(); // доп. или перенесенная тренировка
   });
 
   it('сохранить можно, только когда отмечены все дети', async () => {
     seed();
     render(<Sessions groups={groups} />);
-    await screen.findByText('Иванов Пётр');
-    fireEvent.click(within(screen.getByRole('group', { name: 'Посещаемость: Иванов Пётр' })).getByRole('button', { name: 'Был' }));
+    await screen.findByText('Иванов Петр');
+    fireEvent.click(within(screen.getByRole('group', { name: 'Посещаемость: Иванов Петр' })).getByRole('button', { name: 'Был' }));
     expect(screen.getByText('Сохранить отметки')).toBeDisabled();
     fireEvent.click(within(screen.getByRole('group', { name: 'Посещаемость: Сидоров Ян' })).getByRole('button', { name: 'Не был' }));
     expect(screen.getByText('Сохранить отметки')).toBeEnabled();
@@ -82,7 +82,7 @@ describe('«Занятия»', () => {
     seed();
     fake.rpc.mark_attendance = () => ({ error: { message: 'player not in group' } });
     render(<Sessions groups={groups} />);
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     fireEvent.click(await screen.findByText('Все были'));
     fireEvent.click(screen.getByText('Сохранить отметки'));
     expect(await screen.findByText('Игрок не из этой группы.')).toBeInTheDocument();
@@ -92,16 +92,16 @@ describe('«Занятия»', () => {
 const markOf = (n: string, label: 'Был' | 'Не был') => fireEvent.click(within(screen.getByRole('group', { name: `Посещаемость: ${n}` })).getByRole('button', { name: label }));
 
 describe('«Отметки»: компактная сводка (UI-016)', () => {
-  it('полоса, счётчики и кнопки собраны в закреплённый блок', async () => {
+  it('полоса, счетчики и кнопки собраны в закрепленный блок', async () => {
     seed();
     render(<Sessions groups={groups} />);
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     const bar = screen.getByRole('button', { name: 'Все были' }).closest('.ks-sumbar') as HTMLElement;
     expect(bar).not.toBeNull();
     expect(within(bar).getByText('осталось')).toBeInTheDocument();
     expect(bar.querySelector('.ks-progress')).not.toBeNull();
     expect(within(bar).getByRole('button', { name: 'Сбросить' })).toBeDisabled();
-    markOf('Иванов Пётр', 'Был');
+    markOf('Иванов Петр', 'Был');
     expect(within(bar).getByRole('button', { name: 'Сбросить' })).toBeEnabled();
     expect(within(bar).getByText('были').querySelector('b')?.textContent).toBe('1');
     fireEvent.click(within(bar).getByRole('button', { name: 'Сбросить' }));
@@ -111,7 +111,7 @@ describe('«Отметки»: компактная сводка (UI-016)', () =>
   it('«Другая группа» — кнопка с aria-pressed, доступна и со списком, и без занятий', async () => {
     seed();
     render(<Sessions groups={groups} />);
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     const b = screen.getByRole('button', { name: /Другая группа/ });
     expect(b).toHaveAttribute('aria-pressed', 'false');
     fireEvent.click(b);
@@ -128,15 +128,15 @@ describe('«Отметки»: компактная сводка (UI-016)', () =>
   });
 });
 
-describe('«Отметки»: несохранённые отметки (UI-016)', () => {
+describe('«Отметки»: несохраненные отметки (UI-016)', () => {
   beforeEach(() => { vi.spyOn(window, 'scrollTo').mockImplementation(() => {}); }); // окно подтверждения возвращает прокрутку; в jsdom метода нет
 
-  it('после отметки включён guard, после сохранения снят', async () => {
+  it('после отметки включен guard, после сохранения снят', async () => {
     seed();
     render(<Sessions groups={groups} />);
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     expect(dirtyGuard.isDirty()).toBe(false);
-    markOf('Иванов Пётр', 'Был');
+    markOf('Иванов Петр', 'Был');
     expect(dirtyGuard.isDirty()).toBe(true);
     markOf('Сидоров Ян', 'Был');
     fireEvent.click(screen.getByText('Сохранить отметки'));
@@ -144,61 +144,61 @@ describe('«Отметки»: несохранённые отметки (UI-016)
     expect(dirtyGuard.isDirty()).toBe(false);
   });
 
-  it('смена вкладки при несохранённых отметках: «Отмена» оставляет всё, «Уйти» меняет', async () => {
+  it('смена вкладки при несохраненных отметках: «Отмена» оставляет все, «Уйти» меняет', async () => {
     seed();
     fake.rpc.ind_roster_list = () => [];
     fake.rpc.extra_roster_list = () => [];
     render(<><Sessions groups={groups} /><DirtyGuardHost /></>);
-    await screen.findByText('Иванов Пётр');
-    markOf('Иванов Пётр', 'Был');
+    await screen.findByText('Иванов Петр');
+    markOf('Иванов Петр', 'Был');
     fireEvent.click(screen.getByRole('tab', { name: 'Индивидуальные' }));
     expect(await screen.findByRole('dialog', { name: 'Уйти без сохранения?' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Отмена' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.getByRole('tab', { name: 'Группы' })).toHaveAttribute('aria-selected', 'true');
-    expect(within(screen.getByRole('group', { name: 'Посещаемость: Иванов Пётр' })).getByRole('button', { name: 'Был' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(screen.getByRole('group', { name: 'Посещаемость: Иванов Петр' })).getByRole('button', { name: 'Был' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(screen.getByRole('tab', { name: 'Индивидуальные' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Уйти' }));
     expect(await screen.findByText('Индивидуальных занятий нет')).toBeInTheDocument();
     expect(dirtyGuard.isDirty()).toBe(false);
   });
 
-  it('смена группы при несохранённых отметках: «Отмена» оставляет группу и отметки, «Уйти» меняет группу', async () => {
+  it('смена группы при несохраненных отметках: «Отмена» оставляет группу и отметки, «Уйти» меняет группу', async () => {
     seed();
     const two = [{ id: 'g1', name: 'U9' }, { id: 'g2', name: 'U11' }];
     fake.db.weekly_schedule = ['g1', 'g2'].flatMap(g => [1, 2, 3, 4, 5, 6, 7].map(w => ({ group_id: g, weekday: w, starts_at: '18:00:00', location: 'Стадион', kind: 'Групповая' })));
     fake.db.players = [
-      { id: 'p1', full_name: 'Иванов Пётр', group_id: 'g1', status: 'active' },
+      { id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', status: 'active' },
       { id: 'p2', full_name: 'Сидоров Ян', group_id: 'g1', status: 'active' },
-      { id: 'p3', full_name: 'Козлов Артём', group_id: 'g2', status: 'active' },
+      { id: 'p3', full_name: 'Козлов Артем', group_id: 'g2', status: 'active' },
     ];
     render(<><Sessions groups={two} /><DirtyGuardHost /></>);
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     const picker = screen.getByRole('combobox', { name: 'Группа' }) as HTMLSelectElement;
     expect(picker.value).toBe('g1');
-    markOf('Иванов Пётр', 'Был');
+    markOf('Иванов Петр', 'Был');
     fireEvent.change(picker, { target: { value: 'g2' } });
     expect(await screen.findByRole('dialog', { name: 'Уйти без сохранения?' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Отмена' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect((screen.getByRole('combobox', { name: 'Группа' }) as HTMLSelectElement).value).toBe('g1');
-    expect(within(screen.getByRole('group', { name: 'Посещаемость: Иванов Пётр' })).getByRole('button', { name: 'Был' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.queryByText('Козлов Артём')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Посещаемость: Иванов Петр' })).getByRole('button', { name: 'Был' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByText('Козлов Артем')).not.toBeInTheDocument();
     fireEvent.change(screen.getByRole('combobox', { name: 'Группа' }), { target: { value: 'g2' } });
     fireEvent.click(await screen.findByRole('button', { name: 'Уйти' }));
-    expect(await screen.findByText('Козлов Артём')).toBeInTheDocument();
-    expect(screen.queryByText('Иванов Пётр')).not.toBeInTheDocument();
+    expect(await screen.findByText('Козлов Артем')).toBeInTheDocument();
+    expect(screen.queryByText('Иванов Петр')).not.toBeInTheDocument();
     expect(dirtyGuard.isDirty()).toBe(false);
   });
 
   it('смена даты и режима «Другая группа» тоже спрашивают; без правок — без вопроса', async () => {
     seed();
     render(<><Sessions groups={groups} /><DirtyGuardHost /></>);
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     fireEvent.click(screen.getByRole('button', { name: /Другая группа/ })); // без правок: сразу
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Только группы по расписанию' })).toBeInTheDocument();
-    markOf('Иванов Пётр', 'Был');
+    markOf('Иванов Петр', 'Был');
     fireEvent.change(screen.getByLabelText('Дата'), { target: { value: '2026-01-05' } });
     expect(await screen.findByRole('dialog', { name: 'Уйти без сохранения?' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Отмена' }));
@@ -210,12 +210,12 @@ describe('«Отметки»: несохранённые отметки (UI-016)
 });
 
 describe('«Отметки»: вкладка «Индивидуальные»', () => {
-  it('показывает занятия выбранной даты, отметка идёт в ind_set_attended', async () => {
+  it('показывает занятия выбранной даты, отметка идет в ind_set_attended', async () => {
     const t = today();
     seed();
     fake.db.individual_sessions = [];
     fake.rpc.ind_roster_list = () => [
-      { session_id: 's1', starts_at: `${t}T19:00:00`, topic: 'Дриблинг', goalkeepers: true, player_id: 'p1', full_name: 'Иванов Пётр', attended: null },
+      { session_id: 's1', starts_at: `${t}T19:00:00`, topic: 'Дриблинг', goalkeepers: true, player_id: 'p1', full_name: 'Иванов Петр', attended: null },
       { session_id: 's1', starts_at: `${t}T19:00:00`, topic: 'Дриблинг', goalkeepers: true, player_id: 'p2', full_name: 'Сидоров Ян', attended: false },
     ];
     fake.rpc.extra_roster_list = () => [];
@@ -223,8 +223,8 @@ describe('«Отметки»: вкладка «Индивидуальные»', 
     render(<Sessions groups={groups} />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Индивидуальные' }));
     fireEvent.click(await screen.findByText('Записано: 2'));
-    expect(await screen.findByText('Иванов Пётр')).toBeInTheDocument();
-    fireEvent.click(within(screen.getByRole('group', { name: 'Посещаемость: Иванов Пётр' })).getByRole('button', { name: 'Был' }));
+    expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Посещаемость: Иванов Петр' })).getByRole('button', { name: 'Был' }));
     fireEvent.click(screen.getByText('Сохранить отметки'));
     await waitFor(() => expect(fake.rpcCalls('ind_set_attended')).toEqual([{ s: 's1', p: 'p1', was: true }]));
   });
@@ -238,7 +238,7 @@ describe('«Отметки»: вкладка «Индивидуальные»', 
     expect(await screen.findByText('Индивидуальных занятий нет')).toBeInTheDocument();
   });
 
-  it('сбой загрузки не выдаётся за «занятий нет»: показывает ошибку и повтор', async () => {
+  it('сбой загрузки не выдается за «занятий нет»: показывает ошибку и повтор', async () => {
     seed();
     fake.rpc.ind_roster_list = () => ({ data: null, error: { message: 'boom' } });
     fake.rpc.extra_roster_list = () => [];
@@ -254,10 +254,10 @@ describe('«Отметки»: вкладка «Индивидуальные»', 
 
 // 0248 / #895: игрок, добавленный в приложении, не в списке отметок за дату раньше добавления
 describe('«Занятия»: состав на дату добавления', () => {
-  it('новый игрок (создан позже этой даты) не в списке, импортный и с сохранённой отметкой в списке', async () => {
+  it('новый игрок (создан позже этой даты) не в списке, импортный и с сохраненной отметкой в списке', async () => {
     seed();
     fake.db.players = [
-      { id: 'p1', full_name: 'Иванов Пётр', group_id: 'g1', status: 'active', created_at: '2020-01-01T10:00:00Z', external_id: null },
+      { id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', status: 'active', created_at: '2020-01-01T10:00:00Z', external_id: null },
       { id: 'p2', full_name: 'Новый Игрок', group_id: 'g1', status: 'active', created_at: '2999-01-01T10:00:00Z', external_id: null },
       { id: 'p3', full_name: 'Импорт Игрок', group_id: 'g1', status: 'active', created_at: '2999-01-01T10:00:00Z', external_id: 'KS-0001' },
       { id: 'p4', full_name: 'Отмеченный Игрок', group_id: 'g1', status: 'active', created_at: '2999-01-01T10:00:00Z', external_id: null },
@@ -265,25 +265,25 @@ describe('«Занятия»: состав на дату добавления', 
     fake.db.sessions = [{ id: 'sid-1', group_id: 'g1', source_key: `ATT|${today()}` }];
     fake.db.attendance = [{ session_id: 'sid-1', player_id: 'p4', status: 'present' }];
     render(<Sessions groups={groups} />);
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     expect(screen.queryByText('Новый Игрок')).not.toBeInTheDocument();
     expect(screen.getByText('Импорт Игрок')).toBeInTheDocument();
     expect(screen.getByText('Отмеченный Игрок')).toBeInTheDocument();
   });
 });
 
-// 0253 / #895: состав по истории групп (сервер отдаёт кандидатов на день)
+// 0253 / #895: состав по истории групп (сервер отдает кандидатов на день)
 describe('«Занятия»: состав по истории групп', () => {
-  it('берёт кандидатов у group_roster_on_date с группой и датой, а не текущую группу игроков', async () => {
+  it('берет кандидатов у group_roster_on_date с группой и датой, а не текущую группу игроков', async () => {
     seed();
     fake.db.players = [
-      { id: 'p1', full_name: 'Иванов Пётр', group_id: 'g1', status: 'active' },
-      { id: 'p2', full_name: 'Переведённый Игрок', group_id: 'g1', status: 'active' }, // сейчас в g1, но на дату занятия в другой группе
+      { id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', status: 'active' },
+      { id: 'p2', full_name: 'Переведенный Игрок', group_id: 'g1', status: 'active' }, // сейчас в g1, но на дату занятия в другой группе
     ];
-    fake.rpc.group_roster_on_date = () => [{ id: 'p1', full_name: 'Иванов Пётр', status: 'active' }];
+    fake.rpc.group_roster_on_date = () => [{ id: 'p1', full_name: 'Иванов Петр', status: 'active' }];
     render(<Sessions groups={groups} />);
-    await screen.findByText('Иванов Пётр');
-    expect(screen.queryByText('Переведённый Игрок')).not.toBeInTheDocument();
+    await screen.findByText('Иванов Петр');
+    expect(screen.queryByText('Переведенный Игрок')).not.toBeInTheDocument();
     expect(fake.rpcCalls('group_roster_on_date')[0]).toEqual({ g: 'g1', d: today() });
   });
   it('ошибка функции (не «функции нет») показывается, список не подменяется текущей группой', async () => {
@@ -291,14 +291,14 @@ describe('«Занятия»: состав по истории групп', () =
     fake.rpc.group_roster_on_date = () => ({ error: { code: '42501', message: 'forbidden' } });
     render(<Sessions groups={groups} />);
     await screen.findByText(/Не удалось загрузить|forbidden|запрещ/i);
-    expect(screen.queryByText('Иванов Пётр')).not.toBeInTheDocument();
+    expect(screen.queryByText('Иванов Петр')).not.toBeInTheDocument();
   });
   it('журнал статусов по-прежнему отсеивает вернувшегося позже среди кандидатов сервера', async () => {
     seed();
-    fake.rpc.group_roster_on_date = () => [{ id: 'p1', full_name: 'Иванов Пётр', status: 'active' }, { id: 'p2', full_name: 'Сидоров Ян', status: 'active' }];
+    fake.rpc.group_roster_on_date = () => [{ id: 'p1', full_name: 'Иванов Петр', status: 'active' }, { id: 'p2', full_name: 'Сидоров Ян', status: 'active' }];
     fake.db.player_status_log = [{ player_id: 'p2', status: 'inactive', on_date: '2020-01-01' }, { player_id: 'p2', status: 'active', on_date: '2999-01-01' }];
     render(<Sessions groups={groups} />);
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     expect(screen.queryByText('Сидоров Ян')).not.toBeInTheDocument();
     fake.db.player_status_log = [];
   });

@@ -10,7 +10,7 @@ interface GameRow { match_id: string; played_on: string; team: string; opponent:
 interface StatRow { coach: string; trainings: number; hours: number | null; as_coach: number; as_operator: number; parts: number; reg_pct: number | null }
 
 const errText = (m: string) =>
-  m.includes('Could not find the function') ? 'Функция ещё не установлена в базе (миграция 0043).' : m.includes('bad role') ? 'Неизвестная роль.' : m.includes('fields required') ? 'Выберите сотрудника.' : coachError(m);
+  m.includes('Could not find the function') ? 'Функция еще не установлена в базе (миграция 0043).' : m.includes('bad role') ? 'Неизвестная роль.' : m.includes('fields required') ? 'Выберите сотрудника.' : coachError(m);
 
 /** Период месяца «YYYY-MM» → первый и последний день. */
 export function monthPeriod(ym: string): Period {
@@ -55,7 +55,7 @@ export function StaffGames({ period, admin }: { period: Period; admin: boolean }
 
   if (error) return <Failure title="Не удалось загрузить игры" text={error} onRetry={() => { setError(null); setRows(null); setReload(n => n + 1); }} />;
   if (!rows) return <Loading />;
-  if (rows.length === 0) return <EmptyState icon="users" title="Нет игр" text="За выбранный период нет сыгранных игр со счётом." />;
+  if (rows.length === 0) return <EmptyState icon="users" title="Нет игр" text="За выбранный период нет сыгранных игр со счетом." />;
   return (
     <>
       {msg && <p className="error" role="alert">{msg}</p>}
@@ -97,7 +97,7 @@ export function StaffGames({ period, admin }: { period: Period; admin: boolean }
   );
 }
 
-// Статистика по тренерам за период: проведённые тренировки, игры как тренер и как оператор, % выполнения регламента.
+// Статистика по тренерам за период: проведенные тренировки, игры как тренер и как оператор, % выполнения регламента.
 export function StaffStats({ period }: { period: Period }) {
   const [rows, setRows] = useState<StatRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -113,7 +113,7 @@ export function StaffStats({ period }: { period: Period }) {
 
   if (error) return <Failure title="Не удалось загрузить статистику" text={error} onRetry={() => { setError(null); setRows(null); setReload(n => n + 1); }} />;
   if (!rows) return <Loading />;
-  if (rows.length === 0) return <EmptyState icon="users" title="Нет данных" text="За выбранный период нет проведённых тренировок и игр." />;
+  if (rows.length === 0) return <EmptyState icon="users" title="Нет данных" text="За выбранный период нет проведенных тренировок и игр." />;
   return (
     <>
       {rows.map(s => <StaffRow key={s.coach} s={s} period={period} />)}
@@ -125,7 +125,7 @@ export function StaffStats({ period }: { period: Period }) {
 interface Held { id: string; held_on: string; group_label: string; hours: number | null }
 const fmtHours = (h: number) => `${String(Math.round(h * 100) / 100).replace('.', ',')} ч`;
 
-// Строка тренера: сводка; если у него есть проведённые тренировки, раскрывается в список по датам (журнал читается при первом раскрытии).
+// Строка тренера: сводка; если у него есть проведенные тренировки, раскрывается в список по датам (журнал читается при первом раскрытии).
 // Часы в списке показываются, только если база отдала их в сводке (администратору).
 function StaffRow({ s, period }: { s: StatRow; period: Period }) {
   const [open, setOpen] = useState(false);

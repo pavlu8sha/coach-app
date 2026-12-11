@@ -16,7 +16,7 @@ function seed(logs: Record<string, unknown>[] = []) {
 }
 const row = (id: string, coach: string, held = true) => ({ id, held_on: today(), coach, location: 'Зал', group_label: 'U9', kind: 'Групповая', starts_at: '17:00:00', ends_at: '18:30:00', hours: 1.5, held });
 
-describe('«Учёт тренеров»', () => {
+describe('«Учет тренеров»', () => {
   it('план из расписания показывается один раз; «Проведена» подтверждает с тренерами по плану', async () => {
     seed();
     fake.rpc.tl_confirm = () => 2;
@@ -44,7 +44,7 @@ describe('«Учёт тренеров»', () => {
     await waitFor(() => expect(fake.rpcCalls('tl_confirm')[0]).toMatchObject({ label: 'U10-A/B', st: '16:45', coaches: ['Павел', 'Соприк'] }));
   });
 
-  it('проведённая запись с другим временем не даёт второй карточки «Не отмечена»', async () => {
+  it('проведенная запись с другим временем не дает второй карточки «Не отмечена»', async () => {
     const dow = isoDow(today());
     fake.db.weekly_schedule = [
       { weekday: dow, starts_at: '17:15:00', ends_at: '18:30:00', location: 'Зал', coaches: 'Паша, Цотне', kind: 'Групповая', source_key: `${dow}|17:15|U10-A/B` },
@@ -57,7 +57,7 @@ describe('«Учёт тренеров»', () => {
     expect(screen.getByText(/Паша · 1.5 ч/)).toBeInTheDocument();
   });
 
-  it('проведённая тренировка: тренеры и часы, замена и добавление', async () => {
+  it('проведенная тренировка: тренеры и часы, замена и добавление', async () => {
     seed([row('l1', 'Павел')]);
     fake.rpc.tl_replace_coach = () => null;
     fake.rpc.tl_add = () => 'x';
@@ -88,7 +88,7 @@ describe('«Учёт тренеров»', () => {
     expect(fake.rpcCalls('tl_confirm')[0]).toMatchObject({ st: '18:00', en: '19:30', loc: 'Стадион', coaches: ['Павел'] });
   });
 
-  it('у проведённой тренировки время и место меняются в базе', async () => {
+  it('у проведенной тренировки время и место меняются в базе', async () => {
     seed([row('l1', 'Павел'), row('l2', 'Соприк')]);
     fake.rpc.tl_edit_session = () => 2;
     render(<TrainerLog />);
@@ -106,7 +106,7 @@ describe('«Учёт тренеров»', () => {
     fake.rpc.tl_confirm = () => ({ error: { message: 'date in the future' } });
     render(<TrainerLog />);
     fireEvent.click(await screen.findByRole('button', { name: 'Проведена' }));
-    expect(await screen.findByText('Тренировку, которая ещё не прошла, подтвердить нельзя.')).toBeInTheDocument();
+    expect(await screen.findByText('Тренировку, которая еще не прошла, подтвердить нельзя.')).toBeInTheDocument();
   });
 
   it('месяц: часы и число тренировок по тренерам', async () => {
@@ -151,7 +151,7 @@ describe('«Учёт тренеров»', () => {
     expect(await screen.findByRole('button', { name: 'Изменить' })).toBeInTheDocument();
   });
 
-  it('тренер: пустой журнал объясняет возможную причину (миграция 0079 ещё не применена)', async () => {
+  it('тренер: пустой журнал объясняет возможную причину (миграция 0079 еще не применена)', async () => {
     seed();
     fake.db.weekly_schedule = [];
     render(<TrainerLog readOnly />);

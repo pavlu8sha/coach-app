@@ -30,7 +30,7 @@ function Host({ scope }: { scope?: string }) {
   );
 }
 
-// Общий стек страницы один; даём jsdom доиграть откаты истории от предыдущих тестов
+// Общий стек страницы один; даем jsdom доиграть откаты истории от предыдущих тестов
 beforeEach(() => new Promise<void>(r => setTimeout(r, 30)));
 
 describe('слой навигации в React', () => {
@@ -39,7 +39,7 @@ describe('слой навигации в React', () => {
     fireEvent.click(screen.getByText('a:0'));
     fireEvent.change(screen.getByLabelText('q-a'), { target: { value: 'иван' } });
     fireEvent.click(screen.getByText('to-b'));
-    expect(screen.getByText('b:0')).toBeInTheDocument(); // у раздела b своё состояние
+    expect(screen.getByText('b:0')).toBeInTheDocument(); // у раздела b свое состояние
     fireEvent.click(screen.getByText('to-a'));
     expect(screen.getByText('a:1')).toBeInTheDocument();
     expect(screen.getByLabelText('q-a')).toHaveValue('иван');
@@ -82,7 +82,7 @@ function Section() {
 }
 
 describe('вложенные экраны и системная «Назад»', () => {
-  it('push → back восстанавливает состояние списка; системная «Назад» ведёт по внутренней истории', async () => {
+  it('push → back восстанавливает состояние списка; системная «Назад» ведет по внутренней истории', async () => {
     const hist = vi.spyOn(window.history, 'pushState');
     render(<NavProvider initial="m"><NavRoot root="m"><Section /></NavRoot></NavProvider>);
     fireEvent.click(screen.getByText('setTab'));
@@ -96,7 +96,7 @@ describe('вложенные экраны и системная «Назад»',
     expect(screen.getByText('list tab=two')).toBeInTheDocument();
   });
 
-  it('кнопка «Назад» на экране возвращает тем же путём', async () => {
+  it('кнопка «Назад» на экране возвращает тем же путем', async () => {
     render(<NavProvider initial="m"><NavRoot root="m"><Section /></NavRoot></NavProvider>);
     fireEvent.click(screen.getByText('open'));
     fireEvent.click(screen.getByText('closeInner'));
@@ -105,7 +105,7 @@ describe('вложенные экраны и системная «Назад»',
 });
 
 describe('BackNav: совместимая оболочка', () => {
-  it('в браузере рисует кнопку, и её вызывает системная «Назад»', async () => {
+  it('в браузере рисует кнопку, и ее вызывает системная «Назад»', async () => {
     const onBack = vi.fn();
     const { unmount } = render(<BackNav onBack={onBack} />);
     fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
@@ -123,7 +123,7 @@ describe('восстановление прокрутки', () => {
     useRestoreScroll(ready);
     return <div />;
   }
-  it('возвращает сохранённую позицию только когда экран готов', () => {
+  it('возвращает сохраненную позицию только когда экран готов', () => {
     const scrollTo = vi.fn();
     vi.stubGlobal('scrollTo', scrollTo);
     Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
@@ -148,8 +148,8 @@ describe('восстановление прокрутки', () => {
   });
 });
 
-describe('«Ещё» у администратора в приложении', () => {
-  it('подраздел сохраняется при переключении вкладок и при повторном нажатии «Ещё»; «Назад» возвращает в каталог', async () => {
+describe('«Еще» у администратора в приложении', () => {
+  it('подраздел сохраняется при переключении вкладок и при повторном нажатии «Еще»; «Назад» возвращает в каталог', async () => {
     const { fake } = await import('../test/fakeSupabase');
     const { Shell } = await import('../App');
     fake.db.users = [{ id: 'u', is_admin: true, chosen_role: null }];
@@ -161,21 +161,21 @@ describe('«Ещё» у администратора в приложении', (
     render(<Shell />);
     const nav = await screen.findByRole('navigation', { name: 'Разделы' });
     const bar = (name: string | RegExp) => Array.from(nav.querySelectorAll('button')).find(b => (typeof name === 'string' ? b.textContent === name : name.test(b.textContent ?? '')))!;
-    fireEvent.click(bar(/Ещё/));
-    expect(await screen.findByRole('heading', { name: 'Ещё' })).toBeInTheDocument();
+    fireEvent.click(bar(/Еще/));
+    expect(await screen.findByRole('heading', { name: 'Еще' })).toBeInTheDocument();
     // открыть первый подраздел каталога
     const firstRow = document.querySelector('.ks-menu button')!;
     fireEvent.click(firstRow);
-    await waitFor(() => expect(document.querySelector('.ks-back')).not.toBeNull()); // ссылка «Ещё» вверху подраздела
-    // повторное нажатие «Ещё» не сбрасывает подраздел
-    fireEvent.click(bar(/Ещё/));
-    expect(screen.queryByRole('heading', { name: 'Ещё' })).toBeNull();
+    await waitFor(() => expect(document.querySelector('.ks-back')).not.toBeNull()); // ссылка «Еще» вверху подраздела
+    // повторное нажатие «Еще» не сбрасывает подраздел
+    fireEvent.click(bar(/Еще/));
+    expect(screen.queryByRole('heading', { name: 'Еще' })).toBeNull();
     // уходим на другую вкладку и возвращаемся
     fireEvent.click(nav.querySelectorAll('button')[0]);
-    fireEvent.click(bar(/Ещё/));
-    expect(screen.queryByRole('heading', { name: 'Ещё' })).toBeNull();
+    fireEvent.click(bar(/Еще/));
+    expect(screen.queryByRole('heading', { name: 'Еще' })).toBeNull();
     // «Назад» (ссылка вверху) возвращает в каталог
     fireEvent.click(document.querySelector('.ks-back')!);
-    expect(await screen.findByRole('heading', { name: 'Ещё' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Еще' })).toBeInTheDocument();
   });
 });

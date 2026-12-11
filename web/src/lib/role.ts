@@ -6,15 +6,15 @@ import { ERR_NETWORK } from './userError';
 export type RoleErrorKind = 'network' | 'profile' | 'session' | 'generic';
 export type SaveRoleResult = { ok: true } | { ok: false; text: string; kind: RoleErrorKind };
 
-export const ROLE_ERR_NETWORK = 'Не удалось сохранить роль. Проверьте соединение и попробуйте ещё раз.';
+export const ROLE_ERR_NETWORK = 'Не удалось сохранить роль. Проверьте соединение и попробуйте еще раз.';
 export const ROLE_ERR_PROFILE = 'Не удалось найти ваш профиль. Закройте приложение и откройте его заново.';
 export const ROLE_ERR_SESSION = 'Не удалось подтвердить вход. Закройте приложение и откройте его заново.';
-export const ROLE_ERR_GENERIC = 'Не удалось сохранить роль. Попробуйте ещё раз.';
+export const ROLE_ERR_GENERIC = 'Не удалось сохранить роль. Попробуйте еще раз.';
 
 type Failure = { message?: unknown; code?: unknown } | null | undefined;
 type Classified = { kind: RoleErrorKind; text: string };
 
-/** Причина ошибки важна для восстановления (#816): пропавший профиль, истёкшая сессия и отказ прав — разные ситуации. */
+/** Причина ошибки важна для восстановления (#816): пропавший профиль, истекшая сессия и отказ прав — разные ситуации. */
 function classify(err: unknown): Classified {
   const e = (err ?? {}) as Failure;
   const code = String(e?.code ?? '');
@@ -39,7 +39,7 @@ export function roleErrorMessage(err: unknown): string {
   return classify(err).text;
 }
 
-/** Запрос ушёл без сессии пользователя (роль anon): «permission denied for function» (42501), 401 или JWT. Признак потерянной сессии, а не отказа прав. */
+/** Запрос ушел без сессии пользователя (роль anon): «permission denied for function» (42501), 401 или JWT. Признак потерянной сессии, а не отказа прав. */
 function sessionLost(err: unknown): boolean {
   const e = (err ?? {}) as { code?: unknown; status?: unknown; message?: unknown };
   const text = String(e.message ?? '').toLowerCase();
@@ -60,15 +60,15 @@ async function restoreSession(): Promise<boolean> {
 }
 
 /**
- * Сохраняет роль и подтверждает её чтением строки текущего пользователя (#704): успех — только если база вернула выбранную роль.
- * Не бросает исключений: отказ RPC и отклонённый Promise превращаются в { ok: false, message } с понятным текстом.
+ * Сохраняет роль и подтверждает ее чтением строки текущего пользователя (#704): успех — только если база вернула выбранную роль.
+ * Не бросает исключений: отказ RPC и отклоненный Promise превращаются в { ok: false, message } с понятным текстом.
  * Технические подробности уходят только в console.error.
  */
 export async function saveMyRole(r: string): Promise<SaveRoleResult> {
   try {
     let res = await supabase.rpc('set_my_role', { r });
     if (res.error && sessionLost(res.error)) {
-      // запрос ушёл как anon: один раз входим заново и повторяем; не вышло — просим открыть приложение заново
+      // запрос ушел как anon: один раз входим заново и повторяем; не вышло — просим открыть приложение заново
       console.error('set_my_role: нет сессии, повторный вход', res.error);
       if (!(await restoreSession())) return { ok: false, text: ROLE_ERR_SESSION, kind: 'session' };
       res = await supabase.rpc('set_my_role', { r });

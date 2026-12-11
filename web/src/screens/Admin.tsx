@@ -16,13 +16,13 @@ interface Pending {
   players: { full_name: string; groups: { name: string } | null } | null;
 }
 
-// Подсказка админу: кто уже привязан к этому ребёнку и сколько детей уже у этого родителя.
+// Подсказка админу: кто уже привязан к этому ребенку и сколько детей уже у этого родителя.
 interface Hint { guardians: string[]; childCount: number }
 interface GuardianRow { player_id: string; user_id: string; users: { display_name: string | null } | null; players: { full_name: string } | null }
 
 interface Del { id: string; created_at: string; users: { display_name: string | null; telegram_id: number } | null }
 
-// Подтверждение связей «родитель — ребёнок». Видно только администратору (проверяет и база).
+// Подтверждение связей «родитель — ребенок». Видно только администратору (проверяет и база).
 export default function Admin() {
   const [rows, setRows] = useState<Pending[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -60,7 +60,7 @@ export default function Admin() {
       }
       setHints(byPlayer.error || byUser.error ? {} : h);
     }
-    // запросы на удаление данных (миграция 0025); если таблицы ещё нет, блок просто пуст
+    // запросы на удаление данных (миграция 0025); если таблицы еще нет, блок просто пуст
     const d = await supabase.from('data_requests').select('id, created_at, users!data_requests_user_id_fkey(display_name, telegram_id)').eq('status', 'open').order('created_at');
     setDels(d.error ? [] : ((d.data ?? []) as unknown as Del[]));
   }, []);
@@ -74,8 +74,8 @@ export default function Admin() {
   const decide = async (row: Pending, approve: boolean) => {
     const ok = await ask({
       title: approve ? 'Подтвердить связь?' : 'Отклонить связь?',
-      lines: [['Ребёнок', row.players?.full_name], ['Группа', row.players?.groups?.name], ['Родитель', row.users?.display_name ?? 'без имени']],
-      note: approve ? 'Родитель получит доступ к карточке этого ребёнка.' : 'Родитель не получит доступ к карточке ребёнка.',
+      lines: [['Ребенок', row.players?.full_name], ['Группа', row.players?.groups?.name], ['Родитель', row.users?.display_name ?? 'без имени']],
+      note: approve ? 'Родитель получит доступ к карточке этого ребенка.' : 'Родитель не получит доступ к карточке ребенка.',
       confirmLabel: approve ? 'Подтвердить' : 'Отклонить',
       danger: !approve,
     });
@@ -97,7 +97,7 @@ export default function Admin() {
     await load();
   };
   const rejectDel = async (d: Del) => {
-    const why = window.prompt('Причина отказа (её увидит родитель; можно оставить пустой)');
+    const why = window.prompt('Причина отказа (ее увидит родитель; можно оставить пустой)');
     if (why === null) return;
     setBusy(d.id);
     const r = await supabase.rpc('reject_data_request', { r: d.id, why });
@@ -114,7 +114,7 @@ export default function Admin() {
       <Segmented label="Раздел" value={tab} onChange={setTab} items={[{ value: 'requests', label: `Запросы${rows.length ? ` (${rows.length})` : ''}` }, { value: 'parents', label: 'Родители' }]} />
       {tab === 'parents' && <ParentsRoster />}
       {dialog}
-      {tab === 'requests' && rows.length === 0 && <EmptyState icon="box" title="Новых запросов нет" text="Когда родитель попросит связать его с ребёнком, запрос появится здесь." />}
+      {tab === 'requests' && rows.length === 0 && <EmptyState icon="box" title="Новых запросов нет" text="Когда родитель попросит связать его с ребенком, запрос появится здесь." />}
       {tab === 'requests' && rows.map(r => (
         <section className="ks-card" key={r.id}>
           <h2>{r.players?.full_name}</h2>
@@ -124,7 +124,7 @@ export default function Admin() {
           </p>
           {hints[r.id] && (
             <p className="muted">
-              {hints[r.id].guardians.length ? `У ребёнка уже привязаны: ${hints[r.id].guardians.join(', ')}.` : 'У ребёнка пока нет привязанных родителей.'}{' '}
+              {hints[r.id].guardians.length ? `У ребенка уже привязаны: ${hints[r.id].guardians.join(', ')}.` : 'У ребенка пока нет привязанных родителей.'}{' '}
               {hints[r.id].childCount ? `У этого родителя уже привязано детей: ${hints[r.id].childCount}.` : 'Это первая привязка родителя.'}
             </p>
           )}
@@ -142,7 +142,7 @@ export default function Admin() {
         <>
           <h1 style={{ marginTop: 28 }}>Запросы на удаление данных</h1>
           <p className="muted" style={{ marginBottom: 10 }}>
-            «Удалить» убирает связи родителя с детьми, его запросы, отметки о согласии и имя в профиле. Данные игроков остаются у клуба. Учётную запись Telegram в Supabase (Authentication) при необходимости удалите вручную.
+            «Удалить» убирает связи родителя с детьми, его запросы, отметки о согласии и имя в профиле. Данные игроков остаются у клуба. Учетную запись Telegram в Supabase (Authentication) при необходимости удалите вручную.
           </p>
           {dels.map(d => (
             <section className="ks-card" key={d.id}>

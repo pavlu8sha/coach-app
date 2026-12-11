@@ -21,7 +21,7 @@ const seed = () => {
     { group_id: 'g2', kind: 'subscription', amount: 130, valid_from: '2026-09-01', valid_to: null },
   ];
   fake.db.players = [
-    { id: 'p1', full_name: 'Иванов Пётр', group_id: 'g1', status: 'active' },
+    { id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', status: 'active' },
     { id: 'p2', full_name: 'Сидоров Ян', group_id: 'g1', status: 'active' },
     { id: 'p3', full_name: 'Со Скидкой', group_id: 'g1', status: 'active' },
   ];
@@ -61,7 +61,7 @@ describe('inMonth: кто в списке месяца', () => {
 });
 
 describe('«Оплаты за месяц»', () => {
-  it('показывает кто сколько внёс, скидку и итог группы', async () => {
+  it('показывает кто сколько внес, скидку и итог группы', async () => {
     seed();
     render(<MonthPayments />);
     expect(await screen.findByText('100 ₾ из 165 ₾')).toBeInTheDocument();
@@ -95,15 +95,15 @@ describe('«Оплаты за месяц»', () => {
 
   it('деньги ушедшего игрока остаются в итоге месяца, а должником он не становится', async () => {
     seed();
-    fake.db.players = [...fake.db.players, { id: 'p9', full_name: 'Ушедший Лёва', group_id: 'g1', status: 'inactive' }, { id: 'p8', full_name: 'Ушедший Без Денег', group_id: 'g1', status: 'inactive' }];
+    fake.db.players = [...fake.db.players, { id: 'p9', full_name: 'Ушедший Лева', group_id: 'g1', status: 'inactive' }, { id: 'p8', full_name: 'Ушедший Без Денег', group_id: 'g1', status: 'inactive' }];
     fake.db.payments = [...fake.db.payments, { player_id: 'p9', amount: 165, paid_on: monthIso() }];
     render(<MonthPayments />);
-    expect(await screen.findByText('Ушедший Лёва')).toBeInTheDocument();
+    expect(await screen.findByText('Ушедший Лева')).toBeInTheDocument();
     expect(screen.queryByText('Ушедший Без Денег')).toBeNull();
-    expect(screen.getByText(/внесено 315 ₾ из 660 ₾/)).toBeInTheDocument(); // 100 + 50 + 165 при четырёх в группе
+    expect(screen.getByText(/внесено 315 ₾ из 660 ₾/)).toBeInTheDocument(); // 100 + 50 + 165 при четырех в группе
   });
 
-  it('списки групп свёрнуты по умолчанию, поиск раскрывает их', async () => {
+  it('списки групп свернуты по умолчанию, поиск раскрывает их', async () => {
     seed();
     const { container } = render(<MonthPayments />);
     await screen.findByText('100 ₾ из 165 ₾');
@@ -124,15 +124,15 @@ describe('«Оплаты за месяц»', () => {
     expect(screen.queryByText('Скидка')).toBeNull();
     fireEvent.change(screen.getByLabelText('Поиск по ФИ'), { target: { value: 'сидор' } });
     expect(screen.getByText('Сидоров Ян')).toBeInTheDocument();
-    expect(screen.queryByText('Иванов Пётр')).toBeNull();
+    expect(screen.queryByText('Иванов Петр')).toBeNull();
   });
 
-  it('«Закрыть без оплаты» есть у всех неоплативших, в том числе с нулём, и пишет вид и причину', async () => {
+  it('«Закрыть без оплаты» есть у всех неоплативших, в том числе с нулем, и пишет вид и причину', async () => {
     seed();
     render(<MonthPayments />);
     await screen.findByText('100 ₾ из 165 ₾');
     const btns = screen.getAllByRole('button', { name: 'Закрыть без оплаты' });
-    expect(btns).toHaveLength(2); // Иванов: внесено 100 из 165 и игрок с нулём
+    expect(btns).toHaveLength(2); // Иванов: внесено 100 из 165 и игрок с нулем
     fireEvent.click(btns[0]);
     const dlg = within(await screen.findByRole('dialog'));
     fireEvent.change(dlg.getByLabelText(/Вид закрытия/), { target: { value: 'paid_elsewhere' } });
@@ -141,14 +141,14 @@ describe('«Оплаты за месяц»', () => {
     await waitFor(() => expect(fake.writes('subscriptions', 'upsert')).toEqual([{ player_id: 'p1', month: monthIso(), discount: true, written_off: false, closed_kind: 'paid_elsewhere', closed_reason: 'отдал тренеру наличными' }]));
   });
 
-  it('быстрый платёж: сумма по умолчанию — остаток, запись в журнал', async () => {
+  it('быстрый платеж: сумма по умолчанию — остаток, запись в журнал', async () => {
     seed();
     render(<MonthPayments />);
     await screen.findByText('100 ₾ из 165 ₾');
-    fireEvent.click(screen.getAllByRole('button', { name: 'Внести платёж' })[0]); // Иванов: внесено 100
+    fireEvent.click(screen.getAllByRole('button', { name: 'Внести платеж' })[0]); // Иванов: внесено 100
     expect(screen.getByLabelText(/Сумма/)).toHaveValue('65');
     fireEvent.change(screen.getByLabelText(/^Способ/), { target: { value: 'Наличные' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Записать платёж' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Записать платеж' }));
     await waitFor(() => expect(fake.paymentAdds()).toHaveLength(1));
     expect(fake.paymentAdds()[0]).toMatchObject({ player_id: 'p1', amount: 65, method: 'Наличные' });
   });
@@ -157,15 +157,15 @@ describe('«Оплаты за месяц»', () => {
     seed();
     render(<MonthPayments />);
     await screen.findByText('100 ₾ из 165 ₾');
-    fireEvent.click(screen.getAllByRole('button', { name: 'Внести платёж' })[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Внести платеж' })[0]);
     fireEvent.change(screen.getByLabelText(/Сумма/), { target: { value: '0' } });
     fireEvent.change(screen.getByLabelText(/^Способ/), { target: { value: 'Наличные' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Записать платёж' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Записать платеж' }));
     expect(await screen.findByText('Введите сумму (не ноль).')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/Сумма/), { target: { value: '10' } });
     fireEvent.change(screen.getByLabelText('Дата'), { target: { value: '2999-01-05' } });
     fireEvent.change(screen.getByLabelText(/^Способ/), { target: { value: 'Наличные' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Записать платёж' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Записать платеж' }));
     expect(await screen.findByText(/Дата платежа не может быть в будущем/)).toBeInTheDocument();
     expect(fake.paymentAdds()).toHaveLength(0);
   });
@@ -193,7 +193,7 @@ describe('«Оплаты за месяц»: когда предлагать сл
     await waitFor(() => expect((screen.getByRole('combobox', { name: 'Месяц' }) as HTMLSelectElement).value).toBe('2026-11-01'));
   });
 
-  // Условия приёмки: docs/PLAYERS_PAY_STATUS_ACCEPTANCE.md, п. 7. Запись 28.11.2026: при открытии с 22-го экран сначала грузил старый месяц, потом новый,
+  // Условия приемки: docs/PLAYERS_PAY_STATUS_ACCEPTANCE.md, п. 7. Запись 28.11.2026: при открытии с 22-го экран сначала грузил старый месяц, потом новый,
   // и запоздавший ответ за старый месяц оказывался под заголовком нового.
   it('с 22-го данные грузятся один раз за итоговый месяц: запоздавший ответ за прежний не подменяет его', async () => {
     vi.setSystemTime(new Date(2026, 9, 22, 12, 0, 0));
@@ -204,7 +204,7 @@ describe('«Оплаты за месяц»: когда предлагать сл
     ];
     fake.db.club_settings = [];
     fake.db.clubs = [{ id: 'c1' }];
-    const held = fake.hold('payments'); // первый запрос платежей ждёт
+    const held = fake.hold('payments'); // первый запрос платежей ждет
     render(<MonthPayments />);
     await waitFor(() => expect((screen.getByRole('combobox', { name: 'Месяц' }) as HTMLSelectElement).value).toBe('2026-11-01'));
     await new Promise(r => setTimeout(r, 30));
@@ -230,7 +230,7 @@ describe('«Оплаты за месяц»: когда предлагать сл
     expect(select.value).toBe('2026-11-01'); // в первом же кадре, без промежуточного текущего месяца
   });
 
-  it('число берётся из настроек клуба', async () => {
+  it('число берется из настроек клуба', async () => {
     vi.setSystemTime(new Date(2026, 9, 22, 12, 0, 0));
     fake.db.club_settings = [{ club_id: 'c1', key: 'payments.nextMonthDay', scope: '', value: '25' }];
     await opened();
@@ -264,28 +264,28 @@ describe('закрытие без оплаты показывает вид и п
   });
 });
 
-// Условия приёмки: docs/PAY_PER_VISIT_ACCEPTANCE.md, п. 14
+// Условия приемки: docs/PAY_PER_VISIT_ACCEPTANCE.md, п. 14
 describe('«Оплаты за месяц»: игрок «Платит за визит»', () => {
-  it('в месяцах с месяца начала в списке абонементов не показывается; с платежом за месяц остаётся', async () => {
+  it('в месяцах с месяца начала в списке абонементов не показывается; с платежом за месяц остается', async () => {
     seed();
     fake.db.players = [
-      { id: 'p1', full_name: 'Иванов Пётр', group_id: 'g1', status: 'active', pay_mode: 'per_visit', pay_mode_from: monthIso() },
+      { id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', status: 'active', pay_mode: 'per_visit', pay_mode_from: monthIso() },
       { id: 'p2', full_name: 'Сидоров Ян', group_id: 'g1', status: 'active' },
       { id: 'p3', full_name: 'Со Скидкой', group_id: 'g1', status: 'active', pay_mode: 'per_visit', pay_mode_from: monthIso() },
     ];
     fake.db.payments = [{ player_id: 'p3', amount: 50, paid_on: monthIso() }];
     render(<MonthPayments />);
     expect(await screen.findByText('Сидоров Ян')).toBeInTheDocument();
-    expect(screen.queryByText('Иванов Пётр')).toBeNull(); // за визит, платежей за месяц нет
-    expect(screen.getByText('Со Скидкой')).toBeInTheDocument(); // за визит, но за месяц есть платёж: деньги не прячем
+    expect(screen.queryByText('Иванов Петр')).toBeNull(); // за визит, платежей за месяц нет
+    expect(screen.getByText('Со Скидкой')).toBeInTheDocument(); // за визит, но за месяц есть платеж: деньги не прячем
   });
 });
 
 // #701: сбой чтения pay_mode не равен «игроков за визит нет»
 describe('«Оплаты за месяц»: сбой чтения режима оплаты (#701)', () => {
-  const TEXT = 'Не удалось загрузить данные, необходимые для расчёта задолженности. Сумма долга временно недоступна.';
+  const TEXT = 'Не удалось загрузить данные, необходимые для расчета задолженности. Сумма долга временно недоступна.';
   const tile = (name: string) => screen.getByText(name).closest('.ks-tile') as HTMLElement;
-  it('сбой: суммы долга «Не рассчитано», внесённые деньги и список остаются, экран не заменён ошибкой', async () => {
+  it('сбой: суммы долга «Не рассчитано», внесенные деньги и список остаются, экран не заменен ошибкой', async () => {
     seed();
     const f = failNth('players', 2); // 1-й запрос — список игроков, 2-й — игроки «за визит»
     render(<MonthPayments />);
@@ -297,24 +297,24 @@ describe('«Оплаты за месяц»: сбой чтения режима �
     expect(within(tile('Внесено')).getByText(/150/)).toBeInTheDocument();
     f.restore();
   });
-  it('при сбое строки видны, но абонементный платёж и «Закрыть без оплаты» недоступны; после повтора возвращаются', async () => {
+  it('при сбое строки видны, но абонементный платеж и «Закрыть без оплаты» недоступны; после повтора возвращаются', async () => {
     seed();
     const f = failNth('players', 2);
     render(<MonthPayments />);
     await screen.findByText(TEXT);
-    fireEvent.click(await screen.findByText('Иванов Пётр').then(el => el.closest('details')!.querySelector('summary')!));
-    expect(screen.getByText('Иванов Пётр')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Внести платёж' })).toBeNull();
+    fireEvent.click(await screen.findByText('Иванов Петр').then(el => el.closest('details')!.querySelector('summary')!));
+    expect(screen.getByText('Иванов Петр')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Внести платеж' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Закрыть без оплаты' })).toBeNull();
     f.restore();
     fireEvent.click(screen.getByRole('button', { name: 'Повторить загрузку' }));
     await waitFor(() => expect(screen.queryByText(TEXT)).not.toBeInTheDocument());
-    expect(screen.getAllByRole('button', { name: 'Внести платёж' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: 'Внести платеж' }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('button', { name: 'Закрыть без оплаты' }).length).toBeGreaterThan(0);
   });
-  it('«Повторить загрузку»: после успеха расчёт восстановлен, платежей не создано', async () => {
+  it('«Повторить загрузку»: после успеха расчет восстановлен, платежей не создано', async () => {
     seed();
-    fake.db.players = [{ id: 'p1', full_name: 'Иванов Пётр', group_id: 'g1', status: 'active', pay_mode: 'per_visit', pay_mode_from: monthIso() }, ...((fake.db.players as any[]).slice(1))];
+    fake.db.players = [{ id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', status: 'active', pay_mode: 'per_visit', pay_mode_from: monthIso() }, ...((fake.db.players as any[]).slice(1))];
     fake.db.payments = [];
     const f = failNth('players', 2);
     render(<MonthPayments />);
@@ -323,7 +323,7 @@ describe('«Оплаты за месяц»: сбой чтения режима �
     const before = fake.db.payments.length;
     fireEvent.click(screen.getByRole('button', { name: 'Повторить загрузку' }));
     await waitFor(() => expect(screen.queryByText(TEXT)).not.toBeInTheDocument());
-    expect(screen.queryByText('Иванов Пётр')).toBeNull(); // «за визит», платежей нет: не в списке абонементов
+    expect(screen.queryByText('Иванов Петр')).toBeNull(); // «за визит», платежей нет: не в списке абонементов
     expect(screen.getByText('Сидоров Ян')).toBeInTheDocument();
     expect(fake.db.payments.length).toBe(before);
   });

@@ -21,7 +21,7 @@ beforeEach(() => {
 });
 
 describe('публичная ссылка: оборот с QR (О1)', () => {
-  it('кнопка «Оборот с QR» только пока адрес показан, передаёт полный адрес', async () => {
+  it('кнопка «Оборот с QR» только пока адрес показан, передает полный адрес', async () => {
     const onShowBack = vi.fn();
     open(undefined, onShowBack);
     await ready();
@@ -52,7 +52,7 @@ describe('публичная ссылка: оборот с QR (О1)', () => {
 });
 
 describe('публичная ссылка: пометки пустых полей', () => {
-  it('поле без данных в профиле помечено, поле с данными нет; выбрать пустое всё равно можно', async () => {
+  it('поле без данных в профиле помечено, поле с данными нет; выбрать пустое все равно можно', async () => {
     open({ first_name: false, position: false, number: false, group: true, birth_year: true });
     await ready();
     expect(screen.getByText('— не заполнено в профиле')).toBeInTheDocument();
@@ -124,7 +124,7 @@ describe('публичная ссылка: выпуск', () => {
     expect(addr.style.userSelect).toBe('all'); // одно касание выделяет адрес целиком
   });
 
-  it('отмена подтверждения ничего не создаёт', async () => {
+  it('отмена подтверждения ничего не создает', async () => {
     open();
     fireEvent.click(await ready());
     fireEvent.click(screen.getByRole('button', { name: 'Создать ссылку' }));

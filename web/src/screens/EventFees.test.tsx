@@ -5,7 +5,7 @@ import EventFees from './EventFees';
 
 function seed() {
   fake.rpc.match_fees_list = () => [
-    { player_id: 'p1', full_name: 'Иванов Пётр', group_name: 'U9', due: 20, paid: 0 },
+    { player_id: 'p1', full_name: 'Иванов Петр', group_name: 'U9', due: 20, paid: 0 },
     { player_id: 'p2', full_name: 'Сидоров Ян', group_name: 'U9', due: 20, paid: 20 },
     { player_id: 'p3', full_name: 'Петров Иван', group_name: 'U9', due: 20, paid: 5 },
   ];
@@ -14,29 +14,29 @@ function seed() {
 }
 
 describe('взносы: вид сумм', () => {
-  it('знак ₾ отделён от суммы неразрывным пробелом и не переносится отдельно', async () => {
+  it('знак ₾ отделен от суммы неразрывным пробелом и не переносится отдельно', async () => {
     seed();
     render(<EventFees eventId="m1" mode="match" reloadKey={0} onChanged={() => {}} />);
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     expect(document.body.textContent).toContain('К оплате 20\u00A0₾ · оплачено 0\u00A0₾');
     expect(document.body.textContent).not.toMatch(/\d ₾/);
   });
 });
 
-describe('взносы отменённого турнира (0270)', () => {
+describe('взносы отмененного турнира (0270)', () => {
   it('долгов нет, принять оплату и менять суммы нельзя; оплатившим подсказан возврат', async () => {
     seed();
     fake.rpc.event_fees = () => [
-      { player_id: 'p1', full_name: 'Иванов Пётр', group_name: 'U9', due: 120, paid: 0 },
+      { player_id: 'p1', full_name: 'Иванов Петр', group_name: 'U9', due: 120, paid: 0 },
       { player_id: 'p2', full_name: 'Сидоров Ян', group_name: 'U9', due: 120, paid: 120 },
     ];
     fake.rpc.event_payments = () => [];
     fake.rpc.fee_discounts = () => [];
     render(<EventFees eventId="e1" reloadKey={0} cancelled onChanged={() => {}} />);
-    expect(await screen.findByText(/Турнир отменён: долги по взносам не начисляются/)).toBeInTheDocument();
+    expect(await screen.findByText(/Турнир отменен: долги по взносам не начисляются/)).toBeInTheDocument();
     expect(screen.queryByText(/Долг/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Не оплачено всего/)).not.toBeInTheDocument();
-    expect(screen.queryByText('Иванов Пётр')).not.toBeInTheDocument();
+    expect(screen.queryByText('Иванов Петр')).not.toBeInTheDocument();
     expect(screen.getByText('Сидоров Ян')).toBeInTheDocument();
     expect(screen.getByText('Нужен возврат')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Принять оплату' })).not.toBeInTheDocument();
@@ -68,34 +68,34 @@ describe('взносы: скидка у оплаченного', () => {
 });
 
 describe('освободить от взноса турнира', () => {
-  it('администратор освобождает неоплатившего: уходит event_discount с суммой 0 и причиной; у оплатившего, в матче, у тренера и в отменённом турнире кнопки нет', async () => {
+  it('администратор освобождает неоплатившего: уходит event_discount с суммой 0 и причиной; у оплатившего, в матче, у тренера и в отмененном турнире кнопки нет', async () => {
     seed();
     fake.rpc.event_discount = () => null;
     fake.rpc.event_fees = () => [
-      { player_id: 'p1', full_name: 'Иванов Пётр', group_name: 'U9', due: 100, paid: 0 },
+      { player_id: 'p1', full_name: 'Иванов Петр', group_name: 'U9', due: 100, paid: 0 },
       { player_id: 'p2', full_name: 'Сидоров Ян', group_name: 'U9', due: 100, paid: 100 },
       { player_id: 'p3', full_name: 'Петров Иван', group_name: 'U9', due: 100, paid: 30 },
     ];
     fake.rpc.event_payments = () => [];
     fake.rpc.fee_discounts = () => [];
     const first = render(<EventFees eventId="e1" reloadKey={0} onChanged={() => {}} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Освободить от взноса: Иванов Пётр' }));
-    fireEvent.change(await screen.findByLabelText(/Причина/), { target: { value: 'освобождён решением клуба' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Освободить от взноса: Иванов Петр' }));
+    fireEvent.change(await screen.findByLabelText(/Причина/), { target: { value: 'освобожден решением клуба' } });
     fireEvent.click(screen.getByRole('button', { name: 'Освободить' }));
     await waitFor(() => expect(fake.rpcCalls('event_discount')).toHaveLength(1));
-    expect(fake.rpcCalls('event_discount')[0]).toEqual({ t: 'e1', pid: 'p1', due: 0, why: 'освобождён решением клуба' });
+    expect(fake.rpcCalls('event_discount')[0]).toEqual({ t: 'e1', pid: 'p1', due: 0, why: 'освобожден решением клуба' });
     expect(screen.queryByRole('button', { name: 'Освободить от взноса: Сидоров Ян' })).not.toBeInTheDocument(); // оплачено
     expect(screen.queryByRole('button', { name: 'Освободить от взноса: Петров Иван' })).not.toBeInTheDocument(); // частично оплачено
     first.unmount();
     render(<EventFees eventId="e1" reloadKey={0} coach onChanged={() => {}} />);
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     expect(screen.queryByRole('button', { name: /Освободить от взноса/ })).not.toBeInTheDocument();
   });
 
   it('в матче кнопки «Освободить» нет (там «Убрать из взноса»)', async () => {
     seed();
     render(<EventFees eventId="m1" mode="match" reloadKey={0} onChanged={() => {}} />);
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     expect(screen.queryByRole('button', { name: /Освободить от взноса/ })).not.toBeInTheDocument();
   });
 });
@@ -126,11 +126,11 @@ describe('взносы: скидка у оплаченного (матч и ну
   });
 });
 
-describe('взносы: подпись изменённой суммы', () => {
+describe('взносы: подпись измененной суммы', () => {
   it('у оплаченного взноса запись об изменении называется «Сумма изменена», у неоплаченного «Скидка»', async () => {
     fake.rpc.event_fees = () => [
       { player_id: 'p2', full_name: 'Сидоров Ян', group_name: 'U9', due: 100, paid: 100 },
-      { player_id: 'p1', full_name: 'Иванов Пётр', group_name: 'U9', due: 150, paid: 0 },
+      { player_id: 'p1', full_name: 'Иванов Петр', group_name: 'U9', due: 150, paid: 0 },
     ];
     fake.rpc.event_payments = () => [];
     fake.rpc.fee_discounts = () => [
@@ -140,7 +140,7 @@ describe('взносы: подпись изменённой суммы', () => {
     render(<EventFees eventId="e1" reloadKey={0} onChanged={() => {}} />);
     expect(await screen.findByText(/^Сумма изменена: было 200 ₾, стало 100 ₾ · половина чемпионата/)).toBeInTheDocument();
     expect(screen.getByText(/^Скидка: было 200 ₾, стало 150 ₾ · скидка семье/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Скидка: Иванов Пётр' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Скидка: Иванов Петр' })).toBeInTheDocument();
   });
 });
 
@@ -149,7 +149,7 @@ describe('взносы матча: массовая оплата', () => {
     seed();
     render(<EventFees eventId="m1" mode="match" reloadKey={0} onChanged={() => {}} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Выбрать всех должников' }));
-    expect(screen.getByLabelText('Платит: Иванов Пётр')).toBeChecked();
+    expect(screen.getByLabelText('Платит: Иванов Петр')).toBeChecked();
     expect(screen.getByLabelText('Платит: Петров Иван')).toBeChecked();
     const paidBox = screen.queryByLabelText('Платит: Сидоров Ян') as HTMLInputElement | null;
     expect(paidBox === null || !paidBox.checked).toBe(true); // уже оплатил: отметки нет (или поля нет совсем)
@@ -164,7 +164,7 @@ describe('взносы матча: массовая оплата', () => {
     const { unmount } = render(<EventFees eventId="m1" mode="match" reloadKey={0} onChanged={() => {}} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Выбрать всех должников' }));
     fireEvent.click(screen.getByRole('button', { name: 'Снять выбор' }));
-    expect(screen.getByLabelText('Платит: Иванов Пётр')).not.toBeChecked();
+    expect(screen.getByLabelText('Платит: Иванов Петр')).not.toBeChecked();
     unmount();
     fake.rpc.match_fees_list = () => [{ player_id: 'p2', full_name: 'Сидоров Ян', group_name: 'U9', due: 20, paid: 20 }];
     render(<EventFees eventId="m1" mode="match" reloadKey={0} onChanged={() => {}} />);

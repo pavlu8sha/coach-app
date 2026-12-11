@@ -12,7 +12,7 @@ beforeEach(() => {
 const card = (title: RegExp) => screen.getByText(title).closest('.ks-card') as HTMLElement;
 
 describe('Настройки клуба (#339)', () => {
-  it('показывает сохранённое значение и значения по умолчанию', async () => {
+  it('показывает сохраненное значение и значения по умолчанию', async () => {
     render(<ClubSettings />);
     const low = await screen.findByText(/Порог низкой посещаемости/);
     expect(within(low.closest('.ks-card') as HTMLElement).getByRole('textbox')).toHaveValue('40');
@@ -20,16 +20,16 @@ describe('Настройки клуба (#339)', () => {
     expect(within(card(/С какого числа/)).getByRole('textbox')).toHaveValue('22');
     expect(within(card(/С какого числа/)).getByText('по умолчанию')).toBeInTheDocument();
     expect(within(card(/С какого числа/)).queryByRole('button', { name: 'По умолчанию' })).toBeNull();
-    expect(within(card(/Порог низкой посещаемости/)).getByText('своё')).toBeInTheDocument();
+    expect(within(card(/Порог низкой посещаемости/)).getByText('свое')).toBeInTheDocument();
     expect(within(card(/Порог низкой посещаемости/)).getByText('По умолчанию: 50')).toBeInTheDocument();
     expect(within(card(/Мест на индивидуальном занятии/)).getByRole('textbox')).toHaveValue('6');
     expect(within(card(/Мест на вратарском занятии/)).getByRole('textbox')).toHaveValue('7');
   });
 
-  it('показывает предупреждение о сохранённом значении вне границ', async () => {
+  it('показывает предупреждение о сохраненном значении вне границ', async () => {
     fake.db.club_settings = [{ club_id: 'c1', key: 'payments.nextMonthDay', scope: '', value: '40' }];
     render(<ClubSettings />);
-    expect(await screen.findByText('Сохранённое значение недопустимо: Не больше 31.')).toBeInTheDocument();
+    expect(await screen.findByText('Сохраненное значение недопустимо: Не больше 31.')).toBeInTheDocument();
     expect(within(card(/С какого числа/)).getByRole('textbox')).toHaveValue('40');
   });
 

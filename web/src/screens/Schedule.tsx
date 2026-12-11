@@ -22,7 +22,7 @@ const today = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD по �
 // heading=false: заголовок рисует экран-обертка («Расписание» родителя с переключателем вкладок, #1044)
 export default function Schedule({ all = false, editable = all, results = true, heading = true }: { all?: boolean; editable?: boolean; results?: boolean; heading?: boolean }) {
   const [groups, setGroups] = useState<GroupView[] | null>(null);
-  const [ungrouped, setUngrouped] = useState<string[]>([]); // привязанные дети без группы (#733): не прячем и не выдаём за «связь не подтверждена»
+  const [ungrouped, setUngrouped] = useState<string[]>([]); // привязанные дети без группы (#733): не прячем и не выдаем за «связь не подтверждена»
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [editing, setEditing] = useState<{ group: string; slot: SlotForm; key: string } | null>(null);
@@ -75,15 +75,15 @@ export default function Schedule({ all = false, editable = all, results = true, 
   if (!groups) return <Loading title={heading ? 'Расписание' : undefined} />;
   const nameList = ungrouped.filter(Boolean).join(', ');
   if (!groups.length && ungrouped.length) {
-    // ребёнок привязан, но группу ему ещё не назначили: это не «связь не подтверждена»
+    // ребенок привязан, но группу ему еще не назначили: это не «связь не подтверждена»
     return (
       <main className="page">
         {heading && <h1>Расписание</h1>}
-        <EmptyState icon="calendar" title="Группа ещё не назначена" text={`Расписание появится, когда администратор клуба назначит группу${nameList ? `: ${nameList}` : ' ребёнку'}.`} />
+        <EmptyState icon="calendar" title="Группа еще не назначена" text={`Расписание появится, когда администратор клуба назначит группу${nameList ? `: ${nameList}` : ' ребенку'}.`} />
       </main>
     );
   }
-  if (!groups.length) return <main className="page">{heading && <h1>Расписание</h1>}<EmptyState icon="box" title="Пока пусто" text={all ? 'Расписание групп пока не опубликовано. Загляните позже.' : 'Расписание появится, когда администратор подтвердит связь с ребёнком.'} /></main>;
+  if (!groups.length) return <main className="page">{heading && <h1>Расписание</h1>}<EmptyState icon="box" title="Пока пусто" text={all ? 'Расписание групп пока не опубликовано. Загляните позже.' : 'Расписание появится, когда администратор подтвердит связь с ребенком.'} /></main>;
 
   const done = () => {
     setEditing(null);
@@ -166,7 +166,7 @@ export default function Schedule({ all = false, editable = all, results = true, 
       ))}
       {ungrouped.length > 0 && (
         <section className="ks-card" aria-label="Дети без группы">
-          <h2>Группа ещё не назначена</h2>
+          <h2>Группа еще не назначена</h2>
           {nameList && <p className="muted">{nameList}</p>}
           <p className="muted">Расписание появится, когда администратор клуба назначит группу.</p>
         </section>

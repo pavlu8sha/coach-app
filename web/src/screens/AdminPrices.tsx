@@ -57,7 +57,7 @@ export default function AdminPrices() {
     if (from < thisMonth()) return setMsg({ ok: false, text: 'Цену можно задать с текущего или будущего месяца: прошлые месяцы остаются по своей цене.' });
     const gid = kind === 'subscription' && group ? group : null;
     const validFrom = `${from}-01`;
-    if ((prices ?? []).some(p => p.kind === kind && p.group_id === gid && p.valid_from === validFrom)) return setMsg({ ok: false, text: 'Такая цена на этот месяц уже есть: удалите её (если она будущая) и добавьте заново.' });
+    if ((prices ?? []).some(p => p.kind === kind && p.group_id === gid && p.valid_from === validFrom)) return setMsg({ ok: false, text: 'Такая цена на этот месяц уже есть: удалите ее (если она будущая) и добавьте заново.' });
     if (!clubId) return setMsg({ ok: false, text: 'Не найден клуб.' });
     setBusy(true);
     setMsg(null);
@@ -119,7 +119,7 @@ export default function AdminPrices() {
               <b>{KINDS[p.kind] ?? p.kind}{p.kind === 'subscription' ? ` · ${gname(p.group_id)}` : ''}</b>
               <Pill tone="primary">{gel(p.amount)}</Pill>
             </div>
-            <div className="ks-muted" style={{ fontSize: 13 }}>с {monthLabel(p.valid_from)}{p.valid_to ? ` по ${monthLabel(p.valid_to)}` : ''}{future ? ' · ещё не действует' : ''}</div>
+            <div className="ks-muted" style={{ fontSize: 13 }}>с {monthLabel(p.valid_from)}{p.valid_to ? ` по ${monthLabel(p.valid_to)}` : ''}{future ? ' · еще не действует' : ''}</div>
             {future && <button type="button" className="ks-back" onClick={() => void remove(p)}>Удалить будущую цену</button>}
           </div>
         );

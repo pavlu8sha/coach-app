@@ -80,7 +80,7 @@ describe('предпросмотр карточки', () => {
     expect((await cardImg()).getAttribute('alt')).not.toMatch(/Нападающий/);
   });
 
-  it('К1.5/К1.13: имя отключить нельзя; стиль выбирается из трёх и запоминается', async () => {
+  it('К1.5/К1.13: имя отключить нельзя; стиль выбирается из трех и запоминается', async () => {
     const { unmount } = open();
     expect(screen.queryByRole('checkbox', { name: /Имя|Фамилия/ })).toBeNull();
     expect(screen.getAllByRole('radio').map(r => r.parentElement?.textContent)).toEqual(['Классика', 'Динамика', 'Премиум']);
@@ -91,7 +91,7 @@ describe('предпросмотр карточки', () => {
     expect(screen.getByRole('radio', { name: 'Премиум' })).toBeChecked();
   });
 
-  it('К1.13: выбранный стиль уходит в рисунок: PNG строится в нём же', async () => {
+  it('К1.13: выбранный стиль уходит в рисунок: PNG строится в нем же', async () => {
     open();
     fireEvent.click(screen.getByRole('radio', { name: 'Динамика' }));
     fireEvent.click(await saveBtn());
@@ -131,7 +131,7 @@ describe('оборот карточки с QR (О2, О5, О6)', () => {
     return screen.findByRole('button', { name: 'Оборот с QR' });
   };
 
-  it('«Оборот с QR» открывает режим поверх карточки; «Назад» закрывает его, адрес остаётся', async () => {
+  it('«Оборот с QR» открывает режим поверх карточки; «Назад» закрывает его, адрес остается', async () => {
     fireEvent.click(await issue());
     const back = await screen.findByRole('img', { name: /^Оборот карточки/ });
     expect(back.getAttribute('src')).toBe('blob:card');
@@ -230,7 +230,7 @@ describe('сохранить и поделиться', () => {
     }
   });
 
-  it('К1.17: в режиме сохранения при поддержке системного «Поделиться» есть кнопка отправки файла, подсказка про неё', async () => {
+  it('К1.17: в режиме сохранения при поддержке системного «Поделиться» есть кнопка отправки файла, подсказка про нее', async () => {
     (window as unknown as { Telegram: unknown }).Telegram = { WebApp: { initData: 'query_id=1', ready() {}, expand() {}, themeParams: {} } };
     const share = vi.fn(async () => undefined);
     Object.defineProperty(navigator, 'canShare', { value: () => true, configurable: true });
@@ -252,7 +252,7 @@ describe('сохранить и поделиться', () => {
     expect(screen.queryByRole('button', { name: 'Поделиться' })).toBeNull();
   });
 
-  it('К1.6: с поддержкой файлов «Поделиться» передаёт тот же PNG', async () => {
+  it('К1.6: с поддержкой файлов «Поделиться» передает тот же PNG', async () => {
     const share = vi.fn(async () => undefined);
     Object.defineProperty(navigator, 'canShare', { value: () => true, configurable: true });
     Object.defineProperty(navigator, 'share', { value: share, configurable: true });
@@ -304,11 +304,11 @@ describe('фото в карточке', () => {
   it('Ф2.1/Ф2.2: родителю без фото: «Добавить фото» и подсказка, чекбокса согласия нет', async () => {
     open();
     expect(await screen.findByRole('button', { name: 'Добавить фото' })).toBeInTheDocument();
-    expect(screen.getByText(/Фото видите только вы и ребёнок/)).toBeInTheDocument();
+    expect(screen.getByText(/Фото видите только вы и ребенок/)).toBeInTheDocument();
     expect(screen.queryByRole('checkbox', { name: /огласи/i })).toBeNull();
   });
 
-  it('Ф2.1: ребёнку фото видно, кнопок изменения нет', async () => {
+  it('Ф2.1: ребенку фото видно, кнопок изменения нет', async () => {
     fake.rpc.player_photo_get = () => ({ photo: b64, can_edit: false });
     open();
     await waitFor(() => expect(screen.getByRole('img', { name: /с фото$/ })).toBeInTheDocument());
@@ -452,7 +452,7 @@ describe('фото в карточке', () => {
     expect(screen.getByRole('button', { name: 'Заменить фото' })).toBeEnabled();
   });
 
-  it('К3: блок «Публичная ссылка» только у родителя (can_edit), у ребёнка и других его нет', async () => {
+  it('К3: блок «Публичная ссылка» только у родителя (can_edit), у ребенка и других его нет', async () => {
     fake.rpc.player_photo_get = () => ({ photo: null, can_edit: false });
     open();
     await screen.findByText('Фото добавляет родитель.');

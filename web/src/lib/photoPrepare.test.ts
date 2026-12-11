@@ -29,7 +29,7 @@ describe('подготовка фото', () => {
     expect(draws).toHaveLength(0);
   });
 
-  it('Ф2.3: файл, который не открылся, даёт ошибку open', async () => {
+  it('Ф2.3: файл, который не открылся, дает ошибку open', async () => {
     vi.stubGlobal('createImageBitmap', async () => { throw new Error('bad'); });
     vi.stubGlobal('Image', class { onerror: () => void = () => {}; set src(_v: string) { queueMicrotask(() => this.onerror()); } });
     URL.createObjectURL = vi.fn(() => 'blob:x');

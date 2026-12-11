@@ -8,11 +8,11 @@ interface LogRow { status: PlayerStatus; on_date: string; until_on: string | nul
 type Mode = PlayerStatus | null;
 
 const HINT: Record<PlayerStatus, string> = {
-  paused: 'Плату за паузу не берём. Игрок не попадает в отметки и новые матчи, в списке должников не показывается. История и баллы сохраняются.',
+  paused: 'Плату за паузу не берем. Игрок не попадает в отметки и новые матчи, в списке должников не показывается. История и баллы сохраняются.',
   inactive: 'Игрок не попадает в отметки и новые матчи, в списке должников не показывается. История матчей, баллы и платежи сохраняются.',
   active: 'Игрок возвращается в отметки и списки группы.',
 };
-const TITLE: Record<PlayerStatus, string> = { paused: 'Поставить на паузу', inactive: 'Игрок ушёл', active: 'Вернуть в группу' };
+const TITLE: Record<PlayerStatus, string> = { paused: 'Поставить на паузу', inactive: 'Игрок ушел', active: 'Вернуть в группу' };
 
 // Статус игрока в карточке: текущий статус с датами, смена (пауза, уход, возвращение) и история. Меняет администратор (player_set_status, миграция 0104).
 export default function PlayerStatusPanel({ playerId, status, externalId, onChanged }: { playerId: string; status: PlayerStatus; externalId: string | null; onChanged: (s: PlayerStatus) => void }) {
@@ -55,10 +55,10 @@ export default function PlayerStatusPanel({ playerId, status, externalId, onChan
   };
 
   const last = log[0];
-  const fromLog = last && last.status === status ? `с ${fmtDate(last.on_date)}${status === 'paused' && last.until_on ? `, вернётся ${fmtDate(last.until_on)}` : ''}` : '';
+  const fromLog = last && last.status === status ? `с ${fmtDate(last.on_date)}${status === 'paused' && last.until_on ? `, вернется ${fmtDate(last.until_on)}` : ''}` : '';
   // 01.09.2026 в старой таблице стоит у большинства по умолчанию, а начало позже ухода противоречиво: такую дату начала не показываем
   const startShown = dates.starts_on && dates.starts_on !== '2026-09-01' && !(dates.ends_on && dates.ends_on < dates.starts_on) ? dates.starts_on : null;
-  const legacy = [startShown ? `занимался с ${fmtDate(startShown)}` : '', status === 'inactive' && dates.ends_on ? `ушёл ${fmtDate(dates.ends_on)}` : ''].filter(Boolean).join(', ');
+  const legacy = [startShown ? `занимался с ${fmtDate(startShown)}` : '', status === 'inactive' && dates.ends_on ? `ушел ${fmtDate(dates.ends_on)}` : ''].filter(Boolean).join(', ');
   const detail = fromLog || legacy;
   const guest = status === 'inactive' && isGuest(externalId);
 
@@ -82,7 +82,7 @@ export default function PlayerStatusPanel({ playerId, status, externalId, onChan
           <input id="ps-date" className="ks-input" type="date" value={date} onChange={e => setDate(e.target.value)} />
           {mode === 'paused' && (
             <>
-              <label className="ks-label" htmlFor="ps-until">Вернётся (необязательно)</label>
+              <label className="ks-label" htmlFor="ps-until">Вернется (необязательно)</label>
               <input id="ps-until" className="ks-input" type="date" value={until} onChange={e => setUntil(e.target.value)} />
             </>
           )}
@@ -100,7 +100,7 @@ export default function PlayerStatusPanel({ playerId, status, externalId, onChan
           <summary className="muted">История статуса ({log.length})</summary>
           {log.map((l, i) => (
             <p key={i} className="muted" style={{ fontSize: 13, margin: '4px 0' }}>
-              {fmtDate(l.on_date)} · {statusLabel(l.status)}{l.until_on ? `, вернётся ${fmtDate(l.until_on)}` : ''}{l.comment ? ` · ${l.comment}` : ''}
+              {fmtDate(l.on_date)} · {statusLabel(l.status)}{l.until_on ? `, вернется ${fmtDate(l.until_on)}` : ''}{l.comment ? ` · ${l.comment}` : ''}
             </p>
           ))}
         </details>

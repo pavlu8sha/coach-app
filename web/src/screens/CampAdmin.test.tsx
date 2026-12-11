@@ -8,12 +8,12 @@ function seed(extra: Record<string, unknown> = {}) {
   fake.db.camps = [{ id: 'c1', name: 'Зимний лагерь', location: 'Бакуриани', starts_on: '2027-01-02', ends_on: '2027-01-09', booking_fee: 0, booking_deadline: null, full_payment_deadline: '2026-12-20', active: true, capacity: 20, slug: 'zima', ...extra }];
   fake.db.camp_tariffs = [{ id: 't1', camp_id: 'c1', name: 'Футболист', price: 850, active: true }];
   fake.db.camp_participants = [
-    { id: 'cp1', camp_id: 'c1', player_id: 'p1', tariff_id: 't1', amount: 850, tshirt_size: null, comment: null, status: 'registered', players: { full_name: 'Иванов Пётр', groups: { name: 'U9-A' } }, camp_tariffs: { name: 'Футболист' }, camp_payments: [{ id: 'pay1', amount: 500, paid_on: '2026-11-01', kind: 'payment', method: 'Наличные', comment: null }] },
+    { id: 'cp1', camp_id: 'c1', player_id: 'p1', tariff_id: 't1', amount: 850, tshirt_size: null, comment: null, status: 'registered', players: { full_name: 'Иванов Петр', groups: { name: 'U9-A' } }, camp_tariffs: { name: 'Футболист' }, camp_payments: [{ id: 'pay1', amount: 500, paid_on: '2026-11-01', kind: 'payment', method: 'Наличные', comment: null }] },
     { id: 'cp2', camp_id: 'c1', player_id: 'p2', tariff_id: 't1', amount: 850, tshirt_size: null, comment: null, status: 'cancelled', players: { full_name: 'Сидоров Ян', groups: { name: 'U9-B' } }, camp_tariffs: { name: 'Футболист' }, camp_payments: [{ id: 'pay2', amount: 300, paid_on: '2026-11-02', kind: 'payment', method: 'Наличные', comment: null }] },
   ];
   fake.db.camp_applications = [
     { id: 'a1', camp_id: 'c1', child_name: 'Гость Новый', child_birth: '2015-03-04', parent_name: 'Мама Гостя', parent_phone: '555 11 22 33', tariff_id: 't1', comment: 'Вратарь', status: 'new', created_at: '2026-11-10T08:00:00Z', decision_note: null, camp_tariffs: { name: 'Футболист' } },
-    { id: 'a2', camp_id: 'c1', child_name: 'Гость Принятый', child_birth: '2014-01-01', parent_name: 'Папа', parent_phone: '555 00 00 00', tariff_id: 't1', comment: null, status: 'approved', created_at: '2026-11-09T08:00:00Z', decision_note: 'Ждём', camp_tariffs: { name: 'Футболист' } },
+    { id: 'a2', camp_id: 'c1', child_name: 'Гость Принятый', child_birth: '2014-01-01', parent_name: 'Папа', parent_phone: '555 00 00 00', tariff_id: 't1', comment: null, status: 'approved', created_at: '2026-11-09T08:00:00Z', decision_note: 'Ждем', camp_tariffs: { name: 'Футболист' } },
   ];
   fake.db.camp_cancel_terms = [{ id: 'k1', camp_id: 'c1', version: 2, periods: [{ from: null, to: '2026-12-01', text: 'Возврат полный' }, { from: '2026-12-02', to: null, text: 'Возврат 50%' }], created_at: '2026-11-01T00:00:00Z' }];
   fake.rpc.camp_seats = () => 18;
@@ -26,7 +26,7 @@ async function openCamp(tab?: string) {
 }
 
 describe('Админ: заявки (условие 43)', () => {
-  it('показывает заявки: новая сверху, у решённой нет кнопок', async () => {
+  it('показывает заявки: новая сверху, у решенной нет кнопок', async () => {
     seed();
     await openCamp('Заявки');
     expect(await screen.findByText('Гость Новый')).toBeInTheDocument();
@@ -49,7 +49,7 @@ describe('Админ: заявки (условие 43)', () => {
     await waitFor(() => expect(fake.rpcCalls('camp_application_decide')).toHaveLength(1));
     expect(fake.rpcCalls('camp_application_decide')[0]).toEqual({ aid: 'a1', approve: true, note: 'Добро пожаловать' });
   });
-  it('отклонение без комментария передаёт null; ошибка базы показывается текстом', async () => {
+  it('отклонение без комментария передает null; ошибка базы показывается текстом', async () => {
     seed();
     fake.rpc.camp_application_decide = () => ({ error: { message: 'already decided' } });
     await openCamp('Заявки');
@@ -107,7 +107,7 @@ describe('Админ: настройки и условия отмены (усл�
     await waitFor(() => expect(fake.rpcCalls('camp_set_public')).toHaveLength(1));
     expect(fake.rpcCalls('camp_set_public')[0]).toEqual({ cid: 'c1', sl: 'zima-2027', cap: null });
   });
-  it('пустое имя убирает ссылку (передаётся пустая строка); ссылка не показывается', async () => {
+  it('пустое имя убирает ссылку (передается пустая строка); ссылка не показывается', async () => {
     seed();
     fake.rpc.camp_set_public = () => null;
     await openCamp('Настройки');
@@ -122,7 +122,7 @@ describe('Админ: настройки и условия отмены (усл�
     await openCamp('Настройки');
     fireEvent.change(await screen.findByLabelText('Лимит мест'), { target: { value: '1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить настройки' }));
-    expect(await screen.findByText('Лимит не может быть меньше числа подтверждённых участников.')).toBeInTheDocument();
+    expect(await screen.findByText('Лимит не может быть меньше числа подтвержденных участников.')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Лимит мест'), { target: { value: '0' } });
     expect(screen.getByRole('button', { name: 'Сохранить настройки' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Лимит мест'), { target: { value: '2.5' } });
@@ -307,7 +307,7 @@ describe('Админ: рассылки (условие 47)', () => {
     fireEvent.click(await screen.findByRole('tab', { name: 'Напоминание об оплате' }));
     fireEvent.click(screen.getByRole('button', { name: 'Предпросмотр' }));
     expect(await screen.findByText('Получателей: 3')).toBeInTheDocument();
-    expect(screen.getByText('Должников, до которых рассылка не дойдёт: 2')).toBeInTheDocument();
+    expect(screen.getByText('Должников, до которых рассылка не дойдет: 2')).toBeInTheDocument();
     expect(fake.rpcCalls('camp_broadcast_preview')[0]).toEqual({ cid: 'c1', k: 'reminder', b: null });
   });
   it('при выключенных уведомлениях по сборам отправка недоступна, виден запрет', async () => {
@@ -350,7 +350,7 @@ describe('Админ: рассылки (условие 47)', () => {
     ]);
     expect(screen.getByText(/другим членом семьи не заменяются/)).toBeInTheDocument();
   });
-  it('результат рассылки по получателям: отправлено, не доставлено с причиной, очищено, ждёт', async () => {
+  it('результат рассылки по получателям: отправлено, не доставлено с причиной, очищено, ждет', async () => {
     seed();
     fake.rpc.camp_broadcast_list = () => [{ id: 'b1', kind: 'info', body: 'Выезд', recipients: 4, author_name: 'Админ', created_at: '2026-11-10T08:00:00Z', pending: 1, sent: 1, failed: 1, cleared: 1 }];
     fake.rpc.camp_broadcast_recipients = () => [
@@ -366,12 +366,12 @@ describe('Админ: рассылки (условие 47)', () => {
     expect(within(list).getAllByRole('listitem').map(e => e.textContent)).toEqual([
       'Мама Анна: отправлено',
       'Папа Борис: не доставлено (Forbidden: bot was blocked by the user)',
-      'Мама Вера: ждёт отправки',
+      'Мама Вера: ждет отправки',
       'Папа Глеб: очищено из очереди',
     ]);
     expect(list.style.overflowWrap).toBe('anywhere'); // длинный текст ошибки не выходит за край экрана (113)
   });
-  it('подавленные по согласию (skipped): отдельный счётчик журнала и строка результата', async () => {
+  it('подавленные по согласию (skipped): отдельный счетчик журнала и строка результата', async () => {
     seed();
     fake.rpc.camp_broadcast_list = () => [{ id: 'b3', kind: 'reminder', body: 'Напоминание', recipients: 3, author_name: 'Админ', created_at: '2026-11-10T08:00:00Z', pending: 0, sent: 1, failed: 0, skipped: 1, cleared: 1 }];
     fake.rpc.camp_broadcast_recipients = () => [
@@ -380,7 +380,7 @@ describe('Админ: рассылки (условие 47)', () => {
       { name: 'Мама Вера', state: 'cleared', error: null },
     ];
     await openCamp('Рассылки');
-    expect(await screen.findByText('Получателей 3: ждёт 0, отправлено 1, не доставлено 0, не отправлено из-за согласия 1, очищено 1')).toBeInTheDocument();
+    expect(await screen.findByText('Получателей 3: ждет 0, отправлено 1, не доставлено 0, не отправлено из-за согласия 1, очищено 1')).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: 'Результат' }));
     const list = await screen.findByRole('list', { name: 'Результат по получателям' });
     expect(within(list).getAllByRole('listitem').map(e => e.textContent)).toEqual([
@@ -410,15 +410,15 @@ describe('Админ: рассылки (условие 47)', () => {
     ];
     await openCamp('Рассылки');
     expect(await screen.findByText(/Выезд в 9:00/)).toBeInTheDocument();
-    expect(screen.getByText('Получателей 12: ждёт 2, отправлено 8, не доставлено 1, очищено 1')).toBeInTheDocument();
-    expect(screen.getByText('Получателей 3: ждёт 0, отправлено 3, не доставлено 0, очищено 0')).toBeInTheDocument();
+    expect(screen.getByText('Получателей 12: ждет 2, отправлено 8, не доставлено 1, очищено 1')).toBeInTheDocument();
+    expect(screen.getByText('Получателей 3: ждет 0, отправлено 3, не доставлено 0, очищено 0')).toBeInTheDocument();
   });
 });
 
 describe('Админ: возврат и замена (условие 48)', () => {
   async function openPart(name: string) {
     await openCamp();
-    // отменённая запись с деньгами есть и в блоке «Требует внимания» (условие 66), открываем строку общего списка
+    // отмененная запись с деньгами есть и в блоке «Требует внимания» (условие 66), открываем строку общего списка
     const rows = await screen.findAllByText(name);
     fireEvent.click(rows[rows.length - 1]);
   }
@@ -484,7 +484,7 @@ describe('Админ: возврат и замена (условие 48)', () =>
     await doRefund('150');
     expect(await screen.findByText(/Возврат с такими данными уже записан с другими параметрами/)).toBeInTheDocument();
   });
-  it('возврат выше внесённого и неверная сумма: кнопка недоступна или показывается ответ базы', async () => {
+  it('возврат выше внесенного и неверная сумма: кнопка недоступна или показывается ответ базы', async () => {
     seed();
     fake.rpc.camp_refund = () => ({ error: { message: 'refund above paid' } });
     await openPart('Сидоров Ян');
@@ -495,9 +495,9 @@ describe('Админ: возврат и замена (условие 48)', () =>
     fireEvent.change(screen.getByLabelText('Сумма возврата, ₾'), { target: { value: '999' } });
     fireEvent.click(btn);
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Вернуть деньги' }));
-    expect(await screen.findByText('Возврат больше внесённой суммы.')).toBeInTheDocument();
+    expect(await screen.findByText('Возврат больше внесенной суммы.')).toBeInTheDocument();
   });
-  it('без внесённых денег раздела возврата нет', async () => {
+  it('без внесенных денег раздела возврата нет', async () => {
     seed();
     (fake.db.camp_participants as Array<Record<string, unknown>>)[1].camp_payments = [];
     await openPart('Сидоров Ян');
@@ -509,7 +509,7 @@ describe('Админ: возврат и замена (условие 48)', () =>
     fake.rpc.camp_replace_participant = () => 'rp1';
     await openPart('Сидоров Ян');
     const sel = await screen.findByLabelText('Кто занял место');
-    expect(within(sel).getAllByRole('option').map(o => o.textContent)).toEqual(['Выберите участника', 'Иванов Пётр']);
+    expect(within(sel).getAllByRole('option').map(o => o.textContent)).toEqual(['Выберите участника', 'Иванов Петр']);
     fireEvent.change(sel, { target: { value: 'cp1' } });
     fireEvent.change(screen.getByLabelText('Комментарий к замене'), { target: { value: 'Деньги переданы вручную' } });
     fireEvent.click(screen.getByRole('button', { name: 'Оформить замену' }));
@@ -518,8 +518,8 @@ describe('Админ: возврат и замена (условие 48)', () =>
   });
   it('у записанного участника раздела замены нет', async () => {
     seed();
-    await openPart('Иванов Пётр');
-    await screen.findByRole('heading', { name: 'Иванов Пётр' });
+    await openPart('Иванов Петр');
+    await screen.findByRole('heading', { name: 'Иванов Петр' });
     expect(screen.queryByLabelText('Кто занял место')).toBeNull();
   });
 });
@@ -537,13 +537,13 @@ describe('Админ: рассылка записанным на сбор (ус�
     expect(screen.getByRole('button', { name: 'Предпросмотр' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Текст рассылки'), { target: { value: 'Выезд' } });
     fireEvent.click(screen.getByRole('button', { name: 'Предпросмотр' }));
-    expect(await screen.findByText('Записанных участников, до семьи которых рассылка не дойдёт: 2')).toBeInTheDocument();
+    expect(await screen.findByText('Записанных участников, до семьи которых рассылка не дойдет: 2')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Всем родителям клуба' }));
     fireEvent.click(screen.getByRole('button', { name: 'Предпросмотр' }));
     await waitFor(() => expect(fake.rpcCalls('camp_broadcast_preview')).toHaveLength(2));
     expect(fake.rpcCalls('camp_broadcast_preview').map(c => (c as { k: string }).k)).toEqual(['participants', 'info']);
   });
-  it('«Не записанным на сбор» уходит видом unregistered, по умолчанию остаётся «Записанным» (условие 106)', async () => {
+  it('«Не записанным на сбор» уходит видом unregistered, по умолчанию остается «Записанным» (условие 106)', async () => {
     seed();
     fake.rpc.camp_broadcast_list = () => [{ id: 'b2', kind: 'unregistered', body: 'Бронь', recipients: 4, author_name: 'Админ', created_at: '2026-12-04T10:00:00Z', pending: 0, sent: 4, failed: 0, skipped: 0, cleared: 0 }];
     fake.rpc.camp_broadcast_preview = () => ({ ...preview, unreachable: null });
@@ -551,11 +551,11 @@ describe('Админ: рассылка записанным на сбор (ус�
     expect(await screen.findByRole('tab', { name: 'Записанным на сбор', selected: true })).toBeInTheDocument();
     expect(await screen.findByText('Не записанным на сбор', { selector: 'b' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Не записанным на сбор' }));
-    fireEvent.change(screen.getByPlaceholderText('Сообщение родителям, чьи дети ещё не записаны'), { target: { value: 'Бронь до 5 декабря' } });
+    fireEvent.change(screen.getByPlaceholderText('Сообщение родителям, чьи дети еще не записаны'), { target: { value: 'Бронь до 5 декабря' } });
     fireEvent.click(screen.getByRole('button', { name: 'Предпросмотр' }));
     await waitFor(() => expect(fake.rpcCalls('camp_broadcast_preview')).toHaveLength(1));
     expect(fake.rpcCalls('camp_broadcast_preview')[0]).toEqual({ cid: 'c1', k: 'unregistered', b: 'Бронь до 5 декабря' });
-    expect(screen.queryByText(/не дойдёт/)).toBeNull();
+    expect(screen.queryByText(/не дойдет/)).toBeNull();
   });
   it('журнал подписывает вид записанным', async () => {
     seed();

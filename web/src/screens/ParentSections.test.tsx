@@ -12,18 +12,18 @@ vi.setSystemTime(new Date(2026, 11, 15, 12, 0, 0));
 
 const kid = { player_id: 'p1', user_id: 'u', consent_revoked_at: null, players: { id: 'p1', full_name: 'Алексей Петров', club_id: 'club1', status: 'active', groups: { name: 'U10-A' } } };
 
-describe('С1. «Сборы» на экране «Ребёнок»', () => {
-  it('строка «Сборы» с подписью есть при наличии ребёнка, открывает сборы, «Назад» возвращает', async () => {
+describe('С1. «Сборы» на экране «Ребенок»', () => {
+  it('строка «Сборы» с подписью есть при наличии ребенка, открывает сборы, «Назад» возвращает', async () => {
     fake.db.player_guardians = [kid];
     fake.db.camps = [];
     render(<NavProvider initial="home"><NavRoot root="home"><Home /></NavRoot></NavProvider>);
-    expect(await screen.findByRole('heading', { name: 'Мой ребёнок' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Мой ребенок' })).toBeInTheDocument();
     const row = screen.getByRole('button', { name: /^Сборы/ });
     expect(row).toHaveTextContent('Лагеря и сборы клуба');
     fireEvent.click(row);
     expect(await screen.findByText('Сборов пока нет')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Назад/ }));
-    expect(await screen.findByRole('heading', { name: 'Мой ребёнок' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Мой ребенок' })).toBeInTheDocument();
   });
 
   it('без детей строки «Сборы» нет', async () => {

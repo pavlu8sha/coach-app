@@ -14,8 +14,8 @@ import { Failure, Loading } from './Message';
 import PointsLedger, { prefetchPoints } from './PointsLedger';
 import PlayerCardImage from './PlayerCardImage';
 
-// Профиль игрока для родителя и ребёнка (#266, этапы 1–2; условия П1.*, П2.11–П2.14 в docs/PLAYER_PROFILE_ACCEPTANCE.md).
-// Только данные этого ребёнка: строку игрока, его матчи и посещения отдаёт сервер по правам (RLS и player_training_history).
+// Профиль игрока для родителя и ребенка (#266, этапы 1–2; условия П1.*, П2.11–П2.14 в docs/PLAYER_PROFILE_ACCEPTANCE.md).
+// Только данные этого ребенка: строку игрока, его матчи и посещения отдает сервер по правам (RLS и player_training_history).
 // Фото, номера, позиции, «Прогресса» и «Достижений» пока нет: не показываем их как работающие.
 
 type PartFilter = 'all' | 'played' | 'not';
@@ -25,7 +25,7 @@ interface Profile { first_name: string | null; last_name: string | null; primary
 interface Player { id: string; full_name: string; birth_date: string | null; groups: { name: string } | null; player_profiles: Profile | null }
 interface MatchInfo { played_on: string; team: string; opponent: string | null; goals_for: number | null; goals_against: number | null }
 interface MatchRow { match_id: string; played: boolean; goals: number; best?: boolean; performance_rating?: number | null; matches: MatchInfo | null }
-/** Строка списка матчей ребёнка: матч и его участие (если запись есть) */
+/** Строка списка матчей ребенка: матч и его участие (если запись есть) */
 interface ChildMatch { id: string; m: MatchInfo; part: Part | undefined }
 export interface TrainingRow { day: string; starts_at: string | null; kind: 'group' | 'guest' | 'individual' | 'goalkeeper' | 'extra'; title: string; group_name: string | null; status: 'present' | 'absent' | 'excused' | 'unmarked' }
 
@@ -57,7 +57,7 @@ function Trainings(props: { rows: TrainingRow[] | null; error: string | null; bu
   return (
     <section className="ks-card" aria-label="Тренировки">
       <p className="muted" style={{ marginTop: 0 }}>
-        История групповых занятий собирается с первой отметки ребёнка. «Нет отметки» значит, что тренер не отметил посещение.
+        История групповых занятий собирается с первой отметки ребенка. «Нет отметки» значит, что тренер не отметил посещение.
       </p>
       {rows && rows.length === 0 && !props.error && <EmptyState icon="calendar" title="Отмеченных тренировок за этот период нет" />}
       {rows && rows.length > 0 && (
@@ -83,25 +83,25 @@ function Trainings(props: { rows: TrainingRow[] | null; error: string | null; bu
       )}
       {rows && props.canMore && !props.error && (
         <button type="button" className="ks-btn secondary" disabled={props.busy} onClick={props.onMore}>
-          Показать ещё {WINDOW} дней
+          Показать еще {WINDOW} дней
         </button>
       )}
     </section>
   );
 }
 
-/** Вкладка «Матчи» ребёнка: матчи команды с пометкой «Играл / Не играл», светофором результата и оценкой (условия К1-К4). */
+/** Вкладка «Матчи» ребенка: матчи команды с пометкой «Играл / Не играл», светофором результата и оценкой (условия К1-К4). */
 function ChildMatchesList({ list, tours }: { list: ChildMatch[]; tours: Map<string, string> }) {
   const [partF, setPartF] = useNavState<PartFilter>('pc.part', 'all', { persist: { kind: 'enum', values: ['all', 'played', 'not'] } });
   const [tourF, setTourF] = useNavState('pc.tour', ''); // название турнира на диск не пишем
   const firstOn = firstRecordDate(list.filter(x => x.part).map(x => x.m.played_on));
-  // матчи раньше первой записи ребёнка (его ещё не было в команде) не показываем; будущие матчи без счёта здесь не нужны
+  // матчи раньше первой записи ребенка (его еще не было в команде) не показываем; будущие матчи без счета здесь не нужны
   const today = tbilisiToday();
   const visible = list.filter(x => firstOn !== null && x.m.played_on >= firstOn && (x.m.goals_for !== null || x.m.played_on < today || x.part?.played));
   if (!visible.length) {
     return (
       <section className="ks-card" aria-label="Матчи">
-        <EmptyState icon="trophy" title="Отмеченных матчей пока нет" text="Здесь матчи, где тренер отметил участие ребёнка. Все матчи команды есть во вкладке «Матчи»." />
+        <EmptyState icon="trophy" title="Отмеченных матчей пока нет" text="Здесь матчи, где тренер отметил участие ребенка. Все матчи команды есть во вкладке «Матчи»." />
       </section>
     );
   }
@@ -126,8 +126,8 @@ function ChildMatchesList({ list, tours }: { list: ChildMatch[]; tours: Map<stri
         </select>
       )}
       {!shown.length && <p className="muted" role="status">По выбранным условиям матчей нет</p>}
-      {shown.length > 0 && <div className="ks-card" aria-label="Итоги ребёнка">
-        {/* верхние плитки зависят от фильтра: «играл» только при «Все» (иначе он равен «матчей»), «голов» только если ребёнок играл */}
+      {shown.length > 0 && <div className="ks-card" aria-label="Итоги ребенка">
+        {/* верхние плитки зависят от фильтра: «играл» только при «Все» (иначе он равен «матчей»), «голов» только если ребенок играл */}
         <div className="ks-mres-tiles" style={{ gridTemplateColumns: `repeat(${1 + (partF === 'all' ? 1 : 0) + (partF !== 'not' ? 1 : 0)}, minmax(0, 1fr))` }}>
           <div className="ks-tile"><b>матчей</b>{shown.length}</div>
           {partF === 'all' && <div className="ks-tile"><b>играл</b>{playedN}</div>}
@@ -164,15 +164,15 @@ function ChildMatchesList({ list, tours }: { list: ChildMatch[]; tours: Map<stri
 
 export default function PlayerProfile({ playerId, onBack }: { playerId: string; onBack: () => void }) {
   const [player, setPlayer] = useState<Player | null | undefined>(undefined); // undefined — загрузка, null — нет доступа
-  const [matches, setMatches] = useState<MatchRow[]>([]); // матчи, где ребёнок играл
+  const [matches, setMatches] = useState<MatchRow[]>([]); // матчи, где ребенок играл
   const [tours, setTours] = useState<Map<string, string>>(new Map()); // матч → подпись турнира (для фильтра)
-  const [list, setList] = useState<ChildMatch[]>([]); // все матчи команды ребёнка для вкладки «Матчи»
+  const [list, setList] = useState<ChildMatch[]>([]); // все матчи команды ребенка для вкладки «Матчи»
   const [points, setPoints] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [showCard, setShowCard] = useState(false);
   const [section, setSection] = useNavState<Section>('profile.section', 'overview');
-  // при смене вкладки обёртка на миг держит прежнюю высоту: страница не схлопывается и не прыгает
+  // при смене вкладки обертка на миг держит прежнюю высоту: страница не схлопывается и не прыгает
   const bodyRef = useRef<HTMLDivElement>(null);
   const [hold, setHold] = useState<number | null>(null);
   const holdTimer = useRef<number | undefined>(undefined);
@@ -221,7 +221,7 @@ export default function PlayerProfile({ playerId, onBack }: { playerId: string; 
       const own = ((mp.data ?? []) as unknown as MatchRow[]).filter(r => r.matches);
       const rows = own.filter(r => r.played);
       rows.sort((a, b) => (a.matches!.played_on < b.matches!.played_on ? 1 : -1));
-      // матчи команды ребёнка: чтобы показать и те, где он не играл; ошибка этого запроса не ломает профиль (остаются матчи с записью)
+      // матчи команды ребенка: чтобы показать и те, где он не играл; ошибка этого запроса не ломает профиль (остаются матчи с записью)
       const gname = (pl.data as unknown as Player).groups?.name;
       const tm = gname ? await supabase.from('matches').select('id, team, played_on, opponent, goals_for, goals_against').in('team', teamNames([gname])).order('played_on', { ascending: false }).limit(100) : null;
       if (!live) return;

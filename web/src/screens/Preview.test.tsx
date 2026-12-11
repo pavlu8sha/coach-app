@@ -16,7 +16,7 @@ describe('Администратор: «Посмотреть как»', () => {
     );
     fireEvent.click(screen.getByText('Гость'));
     fireEvent.click(screen.getByText('Родитель'));
-    fireEvent.click(screen.getByText('Ребёнок'));
+    fireEvent.click(screen.getByText('Ребенок'));
     await waitFor(() => expect(calls).toEqual(['guest', 'parent', 'child']));
   });
 });
@@ -32,7 +32,7 @@ describe('Предпросмотр в приложении', () => {
     fake.db.link_requests = [];
     fake.db.data_requests = [];
     render(<Shell />);
-    fireEvent.click(await screen.findByRole('button', { name: /Ещё/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Еще/ }));
     fireEvent.click(await screen.findByText('Гость'));
     expect(await screen.findByText('Режим просмотра: Гость')).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: /^Филиалы/ })).toBeInTheDocument();

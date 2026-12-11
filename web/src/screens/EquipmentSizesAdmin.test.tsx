@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import Equipment from './Equipment';
 
-// #652: админ задаёт размеры позиций в «Каталоге». Условия: docs/acceptance/eq-652-one-size-kits-2026-12-10.md (О9–О12).
+// #652: админ задает размеры позиций в «Каталоге». Условия: docs/acceptance/eq-652-one-size-kits-2026-12-10.md (О9–О12).
 function seed(sizes: { kit: string; size: string; sort: number }[] = []) {
   fake.db.equipment_orders = [];
   fake.db.players = [];

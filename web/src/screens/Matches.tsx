@@ -42,25 +42,25 @@ export default function Matches() {
   const [noGroups, setNoGroups] = useState(false);
   const [ungrouped, setUngrouped] = useState<string[]>([]); // привязанные дети без группы (#733): состояние отличается от «нет привязанных детей»
   const [kids, setKids] = useState<Kid[]>([]);
-  const [parts, setParts] = useState<Map<string, Part>>(new Map()); // «матч|ребёнок» → участие
+  const [parts, setParts] = useState<Map<string, Part>>(new Map()); // «матч|ребенок» → участие
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useNavState<Filter>('pm.filter', 'all', { persist: { kind: 'enum', values: ['all', 'upcoming', 'past'] } });
   const [tours, setTours] = useState<Map<string, string>>(new Map()); // матч → подпись турнира
-  const [myTours, setMyTours] = useState<MyTour[]>([]); // турниры ребёнка, в том числе без матчей
+  const [myTours, setMyTours] = useState<MyTour[]>([]); // турниры ребенка, в том числе без матчей
   const [tour, setTour] = useNavState('pm.tour', ''); // название турнира на диск не пишем
   const [reload, setReload] = useState(0);
-  const [loading, setLoading] = useState(false); // идёт загрузка: «Повторить» на это время отключена
+  const [loading, setLoading] = useState(false); // идет загрузка: «Повторить» на это время отключена
   const [rsvpFailed, setRsvpFailed] = useState(false); // загрузка подтверждений не удалась (#737): это не «подтверждений нет»
-  const [rsvp, setRsvp] = useState<MyRsvp[]>([]); // матчи с подтверждением участия (миграция 0134); без неё список пуст
-  const [scoreCheck, setScoreCheck] = useState<ScoreCheck>('loading'); // проверка счёта матчей с подтверждением: до успеха «счёта нет» неизвестно (#770, #804)
-  const [rsvpScored, setRsvpScored] = useState<Set<string>>(new Set()); // матчи с подтверждением, у которых внесён счёт
+  const [rsvp, setRsvp] = useState<MyRsvp[]>([]); // матчи с подтверждением участия (миграция 0134); без нее список пуст
+  const [scoreCheck, setScoreCheck] = useState<ScoreCheck>('loading'); // проверка счета матчей с подтверждением: до успеха «счета нет» неизвестно (#770, #804)
+  const [rsvpScored, setRsvpScored] = useState<Set<string>>(new Set()); // матчи с подтверждением, у которых внесен счет
   const [durations, setDurations] = useState<{ values: SettingValues; scoped: ScopedValues }>({ values: {}, scoped: {} }); // длительность матча из настроек клуба (0168)
 
   useEffect(() => {
     // устаревший ответ (перекрывающиеся перезагрузки, #737) не применяется: после каждого ожидания проверяем, что эта загрузка последняя
     let cancelled = false;
     setLoading(true);
-    // после ошибки оставляем error: блок с повтором остаётся видимым и на время новой проверки; при обычной перезагрузке счёт снова неизвестен
+    // после ошибки оставляем error: блок с повтором остается видимым и на время новой проверки; при обычной перезагрузке счет снова неизвестен
     setScoreCheck(s => s === 'error' ? 'error' : 'loading');
     const load = async () => {
       const me = (await supabase.auth.getUser()).data.user?.id;
@@ -77,7 +77,7 @@ export default function Matches() {
       setNoGroups(!names.length);
       setUngrouped(ps.filter(p => !p.groups?.name).map(p => (p.full_name ?? '') as string).filter(Boolean));
       if (!names.length) return setMatches([]);
-      // участие своих детей: база отдаёт родителю только записи его ребёнка (без чужих голов)
+      // участие своих детей: база отдает родителю только записи его ребенка (без чужих голов)
       const mp = await supabase.from('match_players').select('match_id, player_id, played, goals, best, performance_rating').in('player_id', myKids.map(k => k.id));
       if (cancelled) return;
       if (mp.error) return setError(errMsg(mp.error));
@@ -86,12 +86,12 @@ export default function Matches() {
       setParts(map);
       const rs = await supabase.rpc('match_rsvp_my_matches');
       if (cancelled) return;
-      setRsvpFailed(Boolean(rs.error)); // ошибку не выдаём за пустой список: ниже показывается блок с повтором
+      setRsvpFailed(Boolean(rs.error)); // ошибку не выдаем за пустой список: ниже показывается блок с повтором
       const rsRows = rs.error ? [] : ((rs.data ?? []) as MyRsvp[]);
       setRsvp(rsRows);
-      // счёт прошедших матчей с подтверждением: без него статус «Прошёл» не определить
+      // счет прошедших матчей с подтверждением: без него статус «Прошел» не определить
       const rsIds = [...new Set(rsRows.map(r => r.match_id))];
-      // сбой сети (отклонённый запрос) тоже ошибка проверки счёта, а не «счёта нет»
+      // сбой сети (отклоненный запрос) тоже ошибка проверки счета, а не «счета нет»
       let sc: { error?: unknown; data?: unknown } | null = null;
       if (rsIds.length) {
         try {
@@ -112,7 +112,7 @@ export default function Matches() {
         else dt[x.team as string] = x.value ?? '';
       }
       setDurations({ values: dv, scoped: { [MATCH_DURATION_KEY]: dt } });
-      // ошибка или некорректный ответ проверки счёта не равны «счёта нет»: матчи с неизвестным счётом ниже скрываются, показывается блок с повтором
+      // ошибка или некорректный ответ проверки счета не равны «счета нет»: матчи с неизвестным счетом ниже скрываются, показывается блок с повтором
       const scoreBad = Boolean(sc && (sc.error || !Array.isArray(sc.data)));
       setRsvpScored(new Set(scoreBad ? [] : ((sc?.data ?? []) as { id: string; goals_for: number | null; goals_against: number | null }[]).filter(x => x.goals_for !== null && x.goals_against !== null).map(x => x.id)));
       setScoreCheck(scoreBad ? 'error' : 'success');
@@ -120,7 +120,7 @@ export default function Matches() {
       if (cancelled) return;
       if (m.error) return setError(errMsg(m.error));
       const rows = (m.data ?? []) as Match[];
-      // матчи другой команды, в которых играл ребёнок (например, гостем)
+      // матчи другой команды, в которых играл ребенок (например, гостем)
       const extraIds = [...new Set([...map.entries()].filter(([, v]) => v.played).map(([k]) => k.split('|')[0]))].filter(id => !rows.some(r => r.id === id));
       if (extraIds.length) {
         const ex = await supabase.from('matches').select('id, team, played_on, opponent, goals_for, goals_against').in('id', extraIds);
@@ -135,7 +135,7 @@ export default function Matches() {
       const tm = new Map<string, string>();
       for (const t of (tr.data ?? []) as Tour[]) { const l = tourLabel(t); if (l) tm.set(t.match_id, l); }
       setTours(tm);
-      // турниры ребёнка без матчей: в источнике могут быть только состав и взносы
+      // турниры ребенка без матчей: в источнике могут быть только состав и взносы
       const mt = await supabase.rpc('my_tournaments');
       if (cancelled) return;
       setMyTours(((mt.data ?? []) as MyTour[]).filter(t => t.games === 0));
@@ -150,15 +150,15 @@ export default function Matches() {
   let matches = matches0;
   const nameList = ungrouped.join(', ');
   if (noGroups && ungrouped.length) {
-    // ребёнок привязан, но группу ему ещё не назначили: это не «связь не подтверждена»
-    return <main className="page"><h1>Матчи</h1><EmptyState icon="trophy" title="Группа ещё не назначена" text={`Матчи появятся, когда администратор клуба назначит группу: ${nameList}.`} /></main>;
+    // ребенок привязан, но группу ему еще не назначили: это не «связь не подтверждена»
+    return <main className="page"><h1>Матчи</h1><EmptyState icon="trophy" title="Группа еще не назначена" text={`Матчи появятся, когда администратор клуба назначит группу: ${nameList}.`} /></main>;
   }
-  if (noGroups) return <main className="page"><h1>Матчи</h1><EmptyState icon="box" title="Пока пусто" text="Матчи появятся, когда администратор подтвердит связь с ребёнком." /></main>;
+  if (noGroups) return <main className="page"><h1>Матчи</h1><EmptyState icon="box" title="Пока пусто" text="Матчи появятся, когда администратор подтвердит связь с ребенком." /></main>;
 
   const t = today();
   // матчи с подтверждением показываются карточками ниже и в общем списке не дублируются
-  // со счётом матч переходит в «Результаты» и в итоги команды; отменённый остаётся карточкой
-  // пока проверка счёта не завершилась успешно (идёт или ошибка), начавшиеся неотменённые матчи с подтверждением не показываем ни карточкой «результат не внесён», ни в общем списке: счёт неизвестен
+  // со счетом матч переходит в «Результаты» и в итоги команды; отмененный остается карточкой
+  // пока проверка счета не завершилась успешно (идет или ошибка), начавшиеся неотмененные матчи с подтверждением не показываем ни карточкой «результат не внесен», ни в общем списке: счет неизвестен
   const isUpcomingRsvp = (r: MyRsvp) => r.lifecycle_status === 'published' && new Date(r.starts_at).getTime() > Date.now();
   const scoreUnknown = (r: MyRsvp) => scoreCheck !== 'success' && r.lifecycle_status !== 'cancelled' && !isUpcomingRsvp(r);
   const rsvpShown = rsvp.filter(r => !scoreUnknown(r));
@@ -167,7 +167,7 @@ export default function Matches() {
   const hasRsvpUpcoming = rsvpShown.some(isUpcomingRsvp);
   const hasRsvpPast = rsvpShown.some(r => !isUpcomingRsvp(r) && (r.lifecycle_status === 'cancelled' || !rsvpScored.has(r.match_id)));
   const upcoming = matches.filter(m => m.played_on >= t && m.goals_for === null).reverse();
-  // сыгранные: со счётом, а также прошедшие без счёта (например, товарищеские без результата): их тоже показываем, но в итоги команды они не входят
+  // сыгранные: со счетом, а также прошедшие без счета (например, товарищеские без результата): их тоже показываем, но в итоги команды они не входят
   const finished = (m: Match) => isResult(m) || m.played_on < t;
   const tourNames = [...new Set(matches.filter(finished).map(m => tours.get(m.id)).filter((n): n is string => Boolean(n)))].sort();
   const played = matches.filter(finished).filter(m => !tour || tours.get(m.id) === tour);
@@ -185,7 +185,7 @@ export default function Matches() {
       return r?.played ? [`${kids.length > 1 ? kidShort(k.name) + ': ' : ''}играл${r.goals > 0 ? `, голов: ${r.goals}` : ''}`] : [];
     });
 
-  // первая запись ребёнка в матчах: до неё «не играл» не ставим (его ещё не было в команде)
+  // первая запись ребенка в матчах: до нее «не играл» не ставим (его еще не было в команде)
   const firstOn = new Map(kids.map(k => [k.id, firstRecordDate(matches0.filter(m => parts.has(`${m.id}|${k.id}`)).map(m => m.played_on))]));
   const kidRows = (m: Match) => kids.map(k => { const r = parts.get(`${m.id}|${k.id}`); return { name: kids.length > 1 ? kidShort(k.name) : undefined, status: participation(r, m.played_on, firstOn.get(k.id) ?? null), goals: r?.goals, best: r?.best, rating: r?.rating }; });
 
@@ -194,7 +194,7 @@ export default function Matches() {
       <h1>Матчи</h1>
       {ungrouped.length > 0 && (
         <p className="ks-card note" role="status">
-          Группа ещё не назначена: {nameList}. Матчи появятся после назначения группы.
+          Группа еще не назначена: {nameList}. Матчи появятся после назначения группы.
         </p>
       )}
       {rsvpFailed && (
@@ -209,7 +209,7 @@ export default function Matches() {
       {scoreCheck === 'error' && (
         <div className="ks-card" role="alert">
           <b>Не удалось проверить результаты матчей</b>
-          <p className="muted note">Часть прошедших матчей скрыта: пока неизвестно, внесён ли по ним счёт. Повторите загрузку.</p>
+          <p className="muted note">Часть прошедших матчей скрыта: пока неизвестно, внесен ли по ним счет. Повторите загрузку.</p>
           <button type="button" className="ks-btn secondary" disabled={loading} onClick={() => setReload(n => n + 1)}>
             {loading ? 'Загружаю…' : 'Повторить'}
           </button>
@@ -237,7 +237,7 @@ export default function Matches() {
         <>
           <h2 className="ks-sub">Турниры</h2>
           {eventCards.map(e => (
-            <ListRow key={e.id} title={e.name ?? KIND_LABEL[e.kind] ?? 'Турнир'} sub={[e.starts_on ? fmtDate(e.starts_on) : '', e.team, e.status === 'cancelled' ? `Турнир отменён${e.cancel_reason ? `: ${e.cancel_reason}` : ''}` : 'Матчей пока нет'].filter(Boolean)} end={e.status === 'cancelled' ? <Pill tone="neutral">Отменён</Pill> : <Pill tone="primary">Турнир</Pill>} />
+            <ListRow key={e.id} title={e.name ?? KIND_LABEL[e.kind] ?? 'Турнир'} sub={[e.starts_on ? fmtDate(e.starts_on) : '', e.team, e.status === 'cancelled' ? `Турнир отменен${e.cancel_reason ? `: ${e.cancel_reason}` : ''}` : 'Матчей пока нет'].filter(Boolean)} end={e.status === 'cancelled' ? <Pill tone="neutral">Отменен</Pill> : <Pill tone="primary">Турнир</Pill>} />
           ))}
         </>
       )}

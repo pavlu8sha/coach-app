@@ -5,7 +5,7 @@ import { dirtyGuard } from '../nav/dirtyGuard';
 
 export type Tone = 'success' | 'danger' | 'warning' | 'primary' | 'neutral';
 
-/** Пилюля статуса. Смысл передаёт текст; цвет и точка — дополнительный признак. */
+/** Пилюля статуса. Смысл передает текст; цвет и точка — дополнительный признак. */
 export function Pill({ tone = 'neutral', dot = false, children }: { tone?: Tone; dot?: boolean; children: ReactNode }) {
   return <span className={`ks-pill ${tone === 'neutral' ? '' : tone}${dot ? ' dot' : ''}`}>{children}</span>;
 }
@@ -111,7 +111,7 @@ export const searchFocusProps = {
   onBlur() { document.documentElement.classList.remove('ks-kbd'); },
 };
 
-/** Подсказки имён: на iPhone показываются в полосе над клавиатурой, как в старом приложении. */
+/** Подсказки имен: на iPhone показываются в полосе над клавиатурой, как в старом приложении. */
 export function NameDatalist({ id, names }: { id: string; names: string[] }) {
   return <datalist id={id}>{[...new Set(names)].map(n => <option key={n} value={n} />)}</datalist>;
 }
@@ -345,7 +345,7 @@ const NAV_ICONS = {
   ),
 };
 
-/** Шеврон «назад/вперёд» (контурный SVG 24×24, stroke 1.8) для кнопок листания, например месяцев календаря. */
+/** Шеврон «назад/вперед» (контурный SVG 24×24, stroke 1.8) для кнопок листания, например месяцев календаря. */
 export function ChevronSvg(props: { dir: 'left' | 'right'; size?: number }) {
   const size = props.size ?? 20;
   return (
@@ -355,7 +355,7 @@ export function ChevronSvg(props: { dir: 'left' | 'right'; size?: number }) {
   );
 }
 
-/** Нижняя навигация: иконка и подпись, текущий раздел — aria-current. Закреплена внизу с учётом безопасной зоны. */
+/** Нижняя навигация: иконка и подпись, текущий раздел — aria-current. Закреплена внизу с учетом безопасной зоны. */
 export type NavIcon = keyof typeof NAV_ICONS;
 
 /** Контурная иконка из словаря NAV_ICONS (24×24, stroke 1.8): нижняя панель и каталоги разделов. */

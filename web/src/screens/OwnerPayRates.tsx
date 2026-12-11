@@ -8,7 +8,7 @@ import { gel } from './MonthPayments';
 import { tbilisiToday } from './OwnerExpenses';
 
 // Экран владельца клуба (#269, шаг 2, этап 2б-1): ставки оплаты тренировки и матча с датой действия.
-// Условия: docs/acceptance/owner-finance-269-salary-rates-2026-12-05.md. Данные и право доступа даёт сервер (owner_pay_rate*; 0258).
+// Условия: docs/acceptance/owner-finance-269-salary-rates-2026-12-05.md. Данные и право доступа дает сервер (owner_pay_rate*; 0258).
 interface Rate { id: string; staff: string; kind: 'training' | 'match'; amount: number; valid_from: string; voided: boolean; void_reason: string | null; current: boolean }
 interface Form { staff: string; kind: string; amount: string; valid_from: string }
 
@@ -18,15 +18,15 @@ const ERR: [string, string][] = [
   ['bad staff', 'Укажите имя сотрудника (до 80 символов).'],
   ['bad kind', 'Выберите вид: тренировка или матч.'],
   ['bad amount', 'Сумма: больше нуля и не больше 100 000.'],
-  ['bad date', 'Дата начала указана неверно: не раньше 2020 года и не дальше года вперёд.'],
+  ['bad date', 'Дата начала указана неверно: не раньше 2020 года и не дальше года вперед.'],
   ['duplicate', 'На эту дату у сотрудника уже есть такая ставка: задайте другую дату или отмените прежнюю.'],
   ['bad reason', 'Укажите причину отмены (до 500 символов).'],
   ['already voided', 'Ставка уже отменена: обновите экран.'],
   ['not found', 'Ставка не найдена: обновите экран.'],
   ['ambiguous club', 'У владельца несколько клубов: раздел пока не поддерживает такой случай.'],
-  ['network', 'Нет связи. Попробуйте ещё раз.'],
+  ['network', 'Нет связи. Попробуйте еще раз.'],
 ];
-const rateErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? 'Не получилось. Попробуйте ещё раз.';
+const rateErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? 'Не получилось. Попробуйте еще раз.';
 const isForbidden = (e: { message: string; code?: string }) => e.code === '42501' || /forbidden/i.test(e.message);
 const num = (s: string) => Number(s.replace(/\s/g, '').replace(',', '.'));
 const clean = (s: string) => s.trim().replace(/\s+/g, ' ');
@@ -103,7 +103,7 @@ export default function OwnerPayRates() {
             <button type="button" className="ks-btn" onClick={openForm}>Новая ставка</button>
           </div>
           <datalist id={listId}>{names.map(n => <option key={n} value={n} />)}</datalist>
-          <p className="ks-muted" role="note" style={{ margin: '4px 0' }}>Ставка действует с даты начала и до следующей версии. Для работы берётся ставка на дату самой работы. Ошибочную версию не правят, а отменяют с причиной. Суммы в лари.</p>
+          <p className="ks-muted" role="note" style={{ margin: '4px 0' }}>Ставка действует с даты начала и до следующей версии. Для работы берется ставка на дату самой работы. Ошибочную версию не правят, а отменяют с причиной. Суммы в лари.</p>
 
           {form && (
             <>

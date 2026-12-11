@@ -9,7 +9,7 @@ interface Report { fix: boolean; checked: number; changes: number; drift: Drift[
 
 const SOURCE: Record<string, string> = { group_session: 'Групповое занятие', individual: 'Индивидуальное', goalkeeper: 'Вратарское', extra: 'Дополнительное', match: 'Матч', series_bonus: 'Серия' };
 const KIND: Record<string, string> = {
-  match_without_score: 'Матч без счёта: баллы не начислены',
+  match_without_score: 'Матч без счета: баллы не начислены',
   ledger_without_group: 'Начисление без группы',
   match_without_ratings: 'Матч: у сыгравших нет оценки тренера, баллы не начислены',
   match_without_best: 'Матч: не выбран лучший игрок',
@@ -29,7 +29,7 @@ export default function PointsCheck() {
     const r = await supabase.rpc('points_consistency', { fix });
     setBusy(false);
     if (r.error) {
-      return setMsg({ ok: false, text: r.error.message.includes('Could not find the function') ? 'Сверка ещё не установлена в базе (миграция 0127).' : r.error.message.includes('forbidden') ? 'Нет прав: сверка доступна только администратору.' : errMsg(r.error) });
+      return setMsg({ ok: false, text: r.error.message.includes('Could not find the function') ? 'Сверка еще не установлена в базе (миграция 0127).' : r.error.message.includes('forbidden') ? 'Нет прав: сверка доступна только администратору.' : errMsg(r.error) });
     }
     const data = r.data as Report;
     setRep(data);
@@ -37,7 +37,7 @@ export default function PointsCheck() {
   };
 
   const askFix = async () => {
-    if (!(await ask({ title: 'Исправить журнал баллов?', note: 'Журнал будет приведён к занятиям и матчам. Старые строки останутся в истории со статусом «исправлено».', confirmLabel: 'Исправить' }))) return;
+    if (!(await ask({ title: 'Исправить журнал баллов?', note: 'Журнал будет приведен к занятиям и матчам. Старые строки останутся в истории со статусом «исправлено».', confirmLabel: 'Исправить' }))) return;
     await run(true);
   };
 

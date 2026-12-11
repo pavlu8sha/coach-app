@@ -4,7 +4,7 @@ import { supabase } from './supabase';
 // (parent_access_ok), что и RLS, поэтому экраны не фильтруют связи по полю отзыва старой модели.
 export interface MyChild { player_id: string; full_name: string; group_id: string | null; group_name: string | null }
 
-/** Ошибка ответа и отклонённый запрос (сбой сети) одинаково возвращаются как error: экран показывает ошибку с повтором, а не вечную загрузку.
+/** Ошибка ответа и отклоненный запрос (сбой сети) одинаково возвращаются как error: экран показывает ошибку с повтором, а не вечную загрузку.
  *  Пустой список (kids = []) — успешный ответ «детей нет», а не ошибка. */
 export async function loadMyChildren(): Promise<{ kids: MyChild[] | null; error: unknown }> {
   try {

@@ -30,7 +30,7 @@ describe('«Статистика»', () => {
   it('пустой период и слишком большой период — понятные сообщения', async () => {
     fake.rpc.attendance_stats = () => [];
     const { unmount } = render(<Stats />);
-    expect(await screen.findByText('Нет проведённых занятий')).toBeInTheDocument();
+    expect(await screen.findByText('Нет проведенных занятий')).toBeInTheDocument();
     unmount();
     fake.rpc.attendance_stats = () => ({ error: { message: 'period too large' } });
     render(<Stats />);
@@ -51,7 +51,7 @@ describe('«Статистика»', () => {
     expect(sm).toHaveTextContent('7:2голы');
     expect(sm).toHaveTextContent('+5разница голов');
     expect(sm).toHaveTextContent('2Впобед');
-    // команда одна: её цифры уже в сводке, плитки не дублируются
+    // команда одна: ее цифры уже в сводке, плитки не дублируются
     expect(screen.queryByText('Забито')).toBeNull();
     expect(screen.queryByText('Победы')).toBeNull();
     expect(screen.getAllByText(/^(Аня|Боря)$/).map(e => e.textContent)).toEqual(['Боря', 'Аня']);
@@ -131,7 +131,7 @@ describe('«Статистика»', () => {
       { team: 'U9', played_on: addDays(today(), -3), opponent: 'Динамо', goals_for: 4, goals_against: 1 },
       { team: 'U9', played_on: addDays(today(), -2), opponent: 'Мерани', goals_for: 3, goals_against: 3 },
       { team: 'U11', played_on: addDays(today(), -1), opponent: 'Басиани', goals_for: 1, goals_against: 5 },
-      { team: 'U11', played_on: addDays(today(), -1), opponent: 'Без счёта', goals_for: null, goals_against: null },
+      { team: 'U11', played_on: addDays(today(), -1), opponent: 'Без счета', goals_for: null, goals_against: null },
     ];
     render(<Stats />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Матчи' }));
@@ -144,7 +144,7 @@ describe('«Статистика»', () => {
     expect(sum).toHaveTextContent('2Ппоражений');
     const last = screen.getByText('Последние матчи').closest('details') as HTMLElement;
     const items = within(last).getAllByRole('listitem').map(e => e.textContent);
-    expect(items).toHaveLength(3); // матч без счёта не показывается
+    expect(items).toHaveLength(3); // матч без счета не показывается
     expect(items[0]).toMatch(/U11 — Басиани1:5П$/);
     expect(items[2]).toMatch(/U9 — Динамо4:1В$/);
     expect(items[1]).toMatch(/3:3Н$/);
@@ -178,7 +178,7 @@ describe('«Статистика»', () => {
     fake.rpc.attendance_stats = () => [{ group_id: 'g', group_name: 'G', player_id: 'p', full_name: 'Аня', attended: 85, total: 100 }];
     const { container, unmount } = render(<Stats />);
     await screen.findByLabelText('Сводка посещаемости');
-    await waitFor(() => expect((container.querySelector('.ks-bar i') as HTMLElement).style.background).toBe('var(--ks-warning-fill)')); // 85 при 60/90: жёлтый (при 50/80 было бы зелёным)
+    await waitFor(() => expect((container.querySelector('.ks-bar i') as HTMLElement).style.background).toBe('var(--ks-warning-fill)')); // 85 при 60/90: желтый (при 50/80 было бы зеленым)
     unmount();
     fake.db.club_settings = [{ club_id: 'c1', key: 'stats.lowPct', scope: '', value: '70' }, { club_id: 'c1', key: 'stats.highPct', scope: '', value: '60' }];
     const r2 = render(<Stats />);
@@ -214,7 +214,7 @@ describe('«Статистика»', () => {
     expect(a.p_to).toBe(today());
   });
 
-  it('матчи: одна команда без матчей со счётом и без плиток не рисует пустую карточку', async () => {
+  it('матчи: одна команда без матчей со счетом и без плиток не рисует пустую карточку', async () => {
     fake.rpc.attendance_stats = () => [];
     fake.rpc.match_stats = () => [{ kind: 'team', team: 'U9', name: null, games: 0, wins: 0, draws: 0, losses: 0, goals_for: 0, goals_against: 0, played: null, goals: null }];
     fake.db.matches = [];
@@ -244,12 +244,12 @@ describe('«Статистика»', () => {
     fake.rpc.attendance_stats = () => [];
     fake.rpc.match_stats = () => [];
     const { unmount } = render(<Stats own />);
-    expect(await screen.findByText('Нет проведённых занятий в ваших группах')).toBeInTheDocument();
+    expect(await screen.findByText('Нет проведенных занятий в ваших группах')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Матчи' }));
     expect(await screen.findByText('Нет матчей ваших команд')).toBeInTheDocument();
     unmount();
     resetDetachedNav(); // второй экран — как новый вход: состояние вкладок прежнего не наследует
     render(<Stats />);
-    expect(await screen.findByText('Нет проведённых занятий')).toBeInTheDocument();
+    expect(await screen.findByText('Нет проведенных занятий')).toBeInTheDocument();
   });
 });

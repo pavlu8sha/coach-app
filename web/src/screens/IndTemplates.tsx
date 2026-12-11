@@ -16,11 +16,11 @@ const slotTitle = (t: Template) => `${DAYS[t.isodow]} ${time5(t.start_time)}${t.
 function errText(message: string): string {
   const m = message.toLowerCase();
   if (m.includes('row-level security') || m.includes('permission denied')) return 'Недостаточно прав: изменять шаблоны может только администратор.';
-  if (m.includes('duplicate key') || m.includes('individual_templates_club_id_isodow_start_time_goalkeepers_key')) return 'Шаблон с таким днём, временем и типом уже есть. Если он отключён, включите его в списке.';
+  if (m.includes('duplicate key') || m.includes('individual_templates_club_id_isodow_start_time_goalkeepers_key')) return 'Шаблон с таким днем, временем и типом уже есть. Если он отключен, включите его в списке.';
   if (m.includes('individual_templates_end_after_start') || (m.includes('end_time') && m.includes('check'))) return 'Окончание должно быть позже начала.';
   if (m.includes('individual_templates_isodow_check') || (m.includes('isodow') && m.includes('check'))) return 'День недели должен быть с понедельника по воскресенье.';
   if (m.includes('start_time') && (m.includes('null') || m.includes('not-null'))) return 'Укажите время начала.';
-  if (m.includes('individual_templates') && (m.includes('does not exist') || m.includes('schema cache') || m.includes('could not find'))) return 'Расписание ещё не установлено в базе (миграция 0090).';
+  if (m.includes('individual_templates') && (m.includes('does not exist') || m.includes('schema cache') || m.includes('could not find'))) return 'Расписание еще не установлено в базе (миграция 0090).';
   return coachError(message);
 }
 
@@ -88,7 +88,7 @@ export default function IndTemplates() {
     setOpen(false);
     setEditing(null);
     setForm(EMPTY);
-    setNotice({ ok: true, text: editing ? 'Шаблон сохранён.' : 'Шаблон создан.' });
+    setNotice({ ok: true, text: editing ? 'Шаблон сохранен.' : 'Шаблон создан.' });
   };
 
   const toggle = async (t: Template) => {
@@ -99,7 +99,7 @@ export default function IndTemplates() {
     setBusy(null);
     if (r.error) return setNotice({ ok: false, text: errText(r.error.message) });
     setTemplates(cur => (cur ?? []).map(x => (x.id === t.id ? { ...x, active: !t.active } : x)));
-    setNotice({ ok: true, text: t.active ? 'Шаблон отключён. История и постоянные сохранены.' : 'Шаблон включён.' });
+    setNotice({ ok: true, text: t.active ? 'Шаблон отключен. История и постоянные сохранены.' : 'Шаблон включен.' });
   };
 
   if (error) return <><p className="error" role="alert">{error}</p><button type="button" className="ks-btn secondary" onClick={() => { setError(null); setReload(n => n + 1); }}>Повторить</button></>;
@@ -108,7 +108,7 @@ export default function IndTemplates() {
 
   return (
     <>
-      <p className="muted">Шаблоны задают дни, время и тип индивидуальных тренировок. Отключённый шаблон не создаёт новые занятия; история и постоянные игроки сохраняются.</p>
+      <p className="muted">Шаблоны задают дни, время и тип индивидуальных тренировок. Отключенный шаблон не создает новые занятия; история и постоянные игроки сохраняются.</p>
       <button type="button" className="ks-btn" onClick={startNew}>Новый шаблон</button>
       {notice && <p className={notice.ok ? 'muted' : 'error'} role={notice.ok ? 'status' : 'alert'}>{notice.text}</p>}
       {open && (
@@ -134,7 +134,7 @@ export default function IndTemplates() {
         <section className="ks-card" key={t.id || `${t.isodow}-${t.start_time}-${t.goalkeepers}`}>
           <div className="ks-line ks-head-badge keep-row">
             <b>{slotTitle(t)}</b>
-            <Pill tone={t.active ? 'success' : 'neutral'} dot>{t.active ? 'Активен' : 'Отключён'}</Pill>
+            <Pill tone={t.active ? 'success' : 'neutral'} dot>{t.active ? 'Активен' : 'Отключен'}</Pill>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
             <button type="button" className="ks-btn secondary" style={{ width: 'auto' }} onClick={() => startEdit(t)}>Изменить</button>

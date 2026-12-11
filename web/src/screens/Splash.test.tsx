@@ -1,4 +1,4 @@
-// Заставка загрузки: эмблема на белом фоне в тёмной теме (docs/SPLASH_DARK_LOGO_ACCEPTANCE.md).
+// Заставка загрузки: эмблема на белом фоне в темной теме (docs/SPLASH_DARK_LOGO_ACCEPTANCE.md).
 // @ts-expect-error в проекте нет типов node; vitest читает файл напрямую
 import { readFileSync } from 'node:fs';
 import { render, screen } from '@testing-library/react';
@@ -26,7 +26,7 @@ describe('заставка: эмблемы по темам', () => {
     expect(css).toMatch(/\.ks-splash img \{ width: 112px; height: 112px;/);
   });
 
-  it('п.2–3: белая эмблема скрыта по умолчанию и показывается в тёмной теме обоими путями', () => {
+  it('п.2–3: белая эмблема скрыта по умолчанию и показывается в темной теме обоими путями', () => {
     expect(css).toMatch(/\.ks-splash \.ks-logo-dark \{ display: none;/);
     expect(css).toMatch(/prefers-color-scheme: dark\) \{\s*:root:not\(\[data-theme='light'\]\) \.ks-splash \.ks-logo-light[^}]*\}\s*:root:not\(\[data-theme='light'\]\) \.ks-splash \.ks-logo-dark \{ display: block; \}/);
     expect(css).toMatch(/:root\[data-theme='dark'\] \.ks-splash \.ks-logo-dark \{ display: block; \}/);

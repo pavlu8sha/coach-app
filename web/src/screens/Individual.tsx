@@ -32,7 +32,7 @@ const PAGE = 60;
 // Индивидуальные и вратарские занятия для администратора (миграция 0034): запись на каждое занятие отдельно, оплата, посещение.
 export default function Individual() {
   const { ask, dialog: confirmDialog } = useConfirm();
-  // Новое занятие и занятие — записи стека; вкладка списка и «Показать ещё» возвращаются при «Назад»
+  // Новое занятие и занятие — записи стека; вкладка списка и «Показать еще» возвращаются при «Назад»
   const nav = useNav();
   const [tab, setTab] = useNavState<Tab>('ind.tab', 'next', { entry: 0, persist: { kind: 'enum', values: ['next', 'past', 'debt', 'regular', 'templates', 'cancel', 'wave'] } });
   const [list, setList] = useState<Session[] | null>(null);
@@ -69,7 +69,7 @@ export default function Individual() {
       }
       const q = supabase.from('individual_sessions').select('id, starts_at, ends_at, topic, goalkeepers, individual_bookings(player_id, paid, attended, amount, players(full_name))');
       const r = tab === 'next' ? await q.gte('starts_at', now).order('starts_at').limit(limit + 1) : await q.lt('starts_at', now).order('starts_at', { ascending: false }).limit(limit + 1);
-      if (r.error) return setError(r.error.message.includes('goalkeepers') ? 'Модуль ещё не установлен в базе (миграция 0034).' : coachError(r.error.message));
+      if (r.error) return setError(r.error.message.includes('goalkeepers') ? 'Модуль еще не установлен в базе (миграция 0034).' : coachError(r.error.message));
       const rows = (r.data ?? []) as unknown as Session[];
       setList(rows.slice(0, limit));
       setHasMore(rows.length > limit);
@@ -166,7 +166,7 @@ export default function Individual() {
               })}
             </details>
           ))}
-          {hasMore && <button type="button" className="ks-btn secondary" onClick={() => setLimit(n => n + PAGE)}>Показать ещё</button>}
+          {hasMore && <button type="button" className="ks-btn secondary" onClick={() => setLimit(n => n + PAGE)}>Показать еще</button>}
         </>
       )}
       {confirmDialog}
@@ -200,7 +200,7 @@ function SessionForm({ onBack, onDone }: { onBack: () => void; onDone: () => voi
       <label className="field">Начало<input type="time" value={time} onChange={e => setTime(e.target.value)} /></label>
       <label className="field">Окончание (необязательно)<input type="time" value={end} onChange={e => setEnd(e.target.value)} /></label>
       <label className="field">Тема (необязательно)<input value={theme} maxLength={80} onChange={e => setTheme(e.target.value)} /></label>
-      <p className="muted">Занятие создаётся пустым: игроков записывайте на каждое занятие отдельно.</p>
+      <p className="muted">Занятие создается пустым: игроков записывайте на каждое занятие отдельно.</p>
       {err && <p className="error">{err}</p>}
       <button type="button" className="ks-btn" disabled={busy || !date || !time} onClick={() => void save()}>Создать</button>
     </main>

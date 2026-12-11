@@ -11,7 +11,7 @@ function seed() {
   fake.db.camp_participants = [
     {
       id: 'cp1', camp_id: 'c1', player_id: 'p1', tariff_id: 't1', amount: 850, tshirt_size: 'M', comment: null, status: 'registered',
-      players: { full_name: 'Иванов Пётр', groups: { name: 'U9-A' } }, camp_tariffs: { name: 'Футболист' },
+      players: { full_name: 'Иванов Петр', groups: { name: 'U9-A' } }, camp_tariffs: { name: 'Футболист' },
       camp_payments: [{ id: 'pay1', amount: 100, paid_on: '2026-11-01', kind: 'booking', method: 'Наличные', comment: null }],
     },
     {
@@ -40,7 +40,7 @@ describe('«Сборы»', () => {
     fireEvent.click(await screen.findByText('Зимний лагерь'));
     fireEvent.click(await screen.findByRole('tab', { name: 'Список' }));
     const text = (screen.getByLabelText('Список') as HTMLTextAreaElement).value;
-    expect(text).toBe('U9\n1 — Иванов Пётр — № —\n2 — Сидоров Ян — № —');
+    expect(text).toBe('U9\n1 — Иванов Петр — № —\n2 — Сидоров Ян — № —');
   });
 
   describe('игровой номер в списке (#925, Н1)', () => {
@@ -57,7 +57,7 @@ describe('«Сборы»', () => {
       const parts = fake.db.camp_participants as Array<Record<string, any>>;
       parts[0].players.player_profiles = { jersey_number: 7, jersey_team: playerTeam('U9-A'), jersey_season_start: season() };
       parts.push({ id: 'cp4', camp_id: 'c1', player_id: null, guest_name: 'Гость Алекс', tariff_id: 't1', amount: 850, tshirt_size: null, comment: null, status: 'registered', players: null, camp_tariffs: { name: 'Футболист' }, camp_payments: [] });
-      expect(await openList()).toBe('Гости\n1 — Гость Алекс — № —\n\nU9\n1 — Иванов Пётр — №7\n2 — Сидоров Ян — № —');
+      expect(await openList()).toBe('Гости\n1 — Гость Алекс — № —\n\nU9\n1 — Иванов Петр — №7\n2 — Сидоров Ян — № —');
     });
 
     it('Н1.1: номер прошлого сезона или другой команды не показывается; пустое значение не 0', async () => {
@@ -66,7 +66,7 @@ describe('«Сборы»', () => {
       parts[0].players.player_profiles = [{ jersey_number: 7, jersey_team: playerTeam('U9-A'), jersey_season_start: '2001-09-01' }];
       parts[1].players.player_profiles = { jersey_number: 10, jersey_team: 'U13', jersey_season_start: season() };
       const text = await openList();
-      expect(text).toBe('U9\n1 — Иванов Пётр — № —\n2 — Сидоров Ян — № —');
+      expect(text).toBe('U9\n1 — Иванов Петр — № —\n2 — Сидоров Ян — № —');
       expect(text).not.toMatch(/№0/);
     });
 
@@ -74,7 +74,7 @@ describe('«Сборы»', () => {
       seed();
       fake.errorsNext.camp_participants = 'relationship player_profiles not found';
       const text = await openList();
-      expect(text).toBe('U9\n1 — Иванов Пётр — № —\n2 — Сидоров Ян — № —');
+      expect(text).toBe('U9\n1 — Иванов Петр — № —\n2 — Сидоров Ян — № —');
       expect(fake.errorsNext.camp_participants).toBeUndefined(); // ошибка была отдана первому запросу (с профилем), список загрузился повтором
       expect(screen.queryByText(/relationship/)).toBeNull();
     });
@@ -82,12 +82,12 @@ describe('«Сборы»', () => {
     it('Н1.6: размер футболки и состав не меняются, отказавший не в списке', async () => {
       seed();
       const text = await openList();
-      expect(text).toContain('Иванов Пётр');
+      expect(text).toContain('Иванов Петр');
       expect(text).not.toContain('Отказался');
     });
   });
 
-  it('платёж: вид, сумма и дата уходят в camp_pay', async () => {
+  it('платеж: вид, сумма и дата уходят в camp_pay', async () => {
     seed();
     fake.rpc.camp_pay = () => 'new';
     render(<Camps />);
@@ -96,16 +96,16 @@ describe('«Сборы»', () => {
     fireEvent.click(await screen.findByRole('tab', { name: 'Оплата' }));
     fireEvent.change(screen.getAllByLabelText('Сумма, ₾')[0], { target: { value: '250,5' } });
     fireEvent.change(screen.getByLabelText(/^Способ/), { target: { value: 'Наличные' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Записать платёж' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Записать платеж' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Записать' }));
     await waitFor(() => expect(fake.rpcCalls('camp_pay')).toHaveLength(1));
     expect(fake.rpcCalls('camp_pay')[0]).toMatchObject({ pid: 'cp2', amt: 250.5, k: 'payment', mth: 'Наличные' });
   });
 
   it.each([
-    ['not registered', 'Запись не активна: платёж не принимается.'],
-    ['duplicate payment', 'Такой платёж только что внесён.'],
-  ])('платёж: ошибка %s показывается понятным текстом (аудит C-05)', async (code, text) => {
+    ['not registered', 'Запись не активна: платеж не принимается.'],
+    ['duplicate payment', 'Такой платеж только что внесен.'],
+  ])('платеж: ошибка %s показывается понятным текстом (аудит C-05)', async (code, text) => {
     seed();
     fake.rpc.camp_pay = () => ({ error: { message: code } });
     render(<Camps />);
@@ -114,7 +114,7 @@ describe('«Сборы»', () => {
     fireEvent.click(await screen.findByRole('tab', { name: 'Оплата' }));
     fireEvent.change(screen.getAllByLabelText('Сумма, ₾')[0], { target: { value: '100' } });
     fireEvent.change(screen.getByLabelText(/^Способ/), { target: { value: 'Наличные' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Записать платёж' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Записать платеж' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Записать' }));
     expect(await screen.findByText(text)).toBeInTheDocument();
   });
@@ -124,11 +124,11 @@ describe('«Сборы»', () => {
     fake.rpc.camp_cancel_payment = () => ({ error: { message: 'already cancelled' } });
     render(<Camps />);
     fireEvent.click(await screen.findByText('Зимний лагерь'));
-    fireEvent.click(await screen.findByText('Иванов Пётр'));
+    fireEvent.click(await screen.findByText('Иванов Петр'));
     const pay = (await screen.findByText(/Бронь · 01.11.2026/)).closest('.ks-card') as HTMLElement;
-    fireEvent.click(within(pay).getByRole('button', { name: 'Отменить платёж' }));
-    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Отменить платёж' }));
-    expect(await screen.findByText('Этот платёж уже отменён.')).toBeInTheDocument();
+    fireEvent.click(within(pay).getByRole('button', { name: 'Отменить платеж' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Отменить платеж' }));
+    expect(await screen.findByText('Этот платеж уже отменен.')).toBeInTheDocument();
     expect(fake.rpcCalls('camp_cancel_payment')).toEqual([{ payid: 'pay1' }]);
   });
 
@@ -137,21 +137,21 @@ describe('«Сборы»', () => {
     fake.rpc.camp_update_participant = () => ({ error: { message: 'amount below paid' } });
     render(<Camps />);
     fireEvent.click(await screen.findByText('Зимний лагерь'));
-    fireEvent.click(await screen.findByText('Иванов Пётр'));
+    fireEvent.click(await screen.findByText('Иванов Петр'));
     fireEvent.change(await screen.findByDisplayValue('850'), { target: { value: '50' } });
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
     expect(await screen.findByText('Сумма участника не может быть меньше уже оплаченного.')).toBeInTheDocument();
   });
 
-  it('уже отменённый платёж помечен и повторно отменить его кнопкой нельзя', async () => {
+  it('уже отмененный платеж помечен и повторно отменить его кнопкой нельзя', async () => {
     seed();
     fake.db.camp_participants[0].camp_payments.push({ id: 'pay1x', amount: -100, paid_on: '2026-11-02', kind: 'refund', method: 'Наличные', comment: 'Отмена платежа', legacy_ref: 'cancel:pay1' });
     render(<Camps />);
     fireEvent.click(await screen.findByText('Зимний лагерь'));
-    fireEvent.click(await screen.findByText('Иванов Пётр'));
+    fireEvent.click(await screen.findByText('Иванов Петр'));
     const pay = (await screen.findByText(/Бронь · 01.11.2026/)).closest('.ks-card') as HTMLElement;
-    expect(within(pay).getByText('Отменён')).toBeInTheDocument();
-    expect(within(pay).queryByRole('button', { name: 'Отменить платёж' })).not.toBeInTheDocument();
+    expect(within(pay).getByText('Отменен')).toBeInTheDocument();
+    expect(within(pay).queryByRole('button', { name: 'Отменить платеж' })).not.toBeInTheDocument();
   });
 
   it('запись игрока только на активный тариф', async () => {
@@ -169,7 +169,7 @@ describe('«Сборы»', () => {
     await waitFor(() => expect(fake.rpcCalls('camp_register')).toHaveLength(1));
     expect(fake.rpcCalls('camp_register')[0]).toMatchObject({ cid: 'c1', p: 'p9', tid: 't1', amt: null });
   });
-  it('отменённая родителем запись: пометка, итоги её не считают, кнопки статуса нет, правка суммы остаётся', async () => {
+  it('отмененная родителем запись: пометка, итоги ее не считают, кнопки статуса нет, правка суммы остается', async () => {
     seed();
     (fake.db.camp_participants as Array<Record<string, unknown>>)[1].status = 'cancelled';
     fake.rpc.camp_update_participant = () => null;
@@ -183,7 +183,7 @@ describe('«Сборы»', () => {
     expect(screen.queryByRole('button', { name: 'Вернуть в список' })).toBeNull();
   });
 
-  describe('тарифы: пересчёт записанных (docs/CAMP_TARIFF_REPRICE_ACCEPTANCE.md, 15-19)', () => {
+  describe('тарифы: пересчет записанных (docs/CAMP_TARIFF_REPRICE_ACCEPTANCE.md, 15-19)', () => {
     const open = async () => {
       seed();
       render(<Camps />);
@@ -275,7 +275,7 @@ describe('«Сборы»: требует внимания (условия 66-67)
     );
   }
 
-  it('отмена с внесёнными деньгами попадает в «Возврат не оформлен», полностью возвращённая нет; база не вызывается', async () => {
+  it('отмена с внесенными деньгами попадает в «Возврат не оформлен», полностью возвращенная нет; база не вызывается', async () => {
     seedAttention(null);
     render(<Camps />);
     fireEvent.click(await screen.findByText('Зимний лагерь'));
@@ -290,19 +290,19 @@ describe('«Сборы»: требует внимания (условия 66-67)
     expect(fake.rpcCalls('camp_refund')).toHaveLength(0);
   });
 
-  it('после срока брони записанный без брони в «Нет брони после срока»; внёсший бронь нет; строка открывает карточку', async () => {
+  it('после срока брони записанный без брони в «Нет брони после срока»; внесший бронь нет; строка открывает карточку', async () => {
     seedAttention('2020-01-01');
     render(<Camps />);
     fireEvent.click(await screen.findByText('Зимний лагерь'));
     const box = await screen.findByRole('region', { name: 'Требует внимания' });
     expect(within(box).getByText('Нет брони после срока')).toBeInTheDocument();
     expect(within(box).getByText('внесено 0 ₾ из 100 ₾ · срок брони 01.01.2020')).toBeInTheDocument();
-    expect(within(box).queryByText('Иванов Пётр')).toBeNull();
+    expect(within(box).queryByText('Иванов Петр')).toBeNull();
     fireEvent.click(within(box).getByText('Сидоров Ян'));
     expect(await screen.findByRole('tab', { name: 'Оплата' })).toBeInTheDocument();
   });
 
-  it('срок брони не прошёл и отмен с деньгами нет: блока нет', async () => {
+  it('срок брони не прошел и отмен с деньгами нет: блока нет', async () => {
     seed();
     fake.db.camps[0].booking_deadline = '2099-01-01';
     render(<Camps />);

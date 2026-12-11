@@ -9,7 +9,7 @@ import { PHOTO_SLOTS } from '../lib/photos';
 const imgs = import.meta.glob('../../public/img/*.jpg', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 const kitCss: string = readFileSync('src/ui/kit.css', 'utf8');
 
-// Условия приёмки: docs/EQUIPMENT_CATALOG_ACCEPTANCE.md (каталог FC_Kickstart_Uniform.pdf)
+// Условия приемки: docs/EQUIPMENT_CATALOG_ACCEPTANCE.md (каталог FC_Kickstart_Uniform.pdf)
 const openEquipment = () => {
   render(<About role="parent" onChangeRole={() => undefined} />);
   fireEvent.click(screen.getByRole('button', { name: /^Экипировка/ }));
@@ -57,7 +57,7 @@ describe('экипировка по каталогу KAIRA', () => {
     expect(screen.getByText('Игровая футболка, синие шорты и белые гетры.')).toBeInTheDocument();
     for (const l of ['Персонализация', 'Материалы', 'Кому нужен']) expect(screen.getByText(l)).toBeInTheDocument();
     expect(screen.getByText(/флаг в контуре карты Грузии/)).toBeInTheDocument();
-    expect(screen.getByText(/Лёгкий жаккард 115 г\/м²/)).toBeInTheDocument();
+    expect(screen.getByText(/Легкий жаккард 115 г\/м²/)).toBeInTheDocument();
     expect(screen.getByText(/для всех желающих персонализации/)).toBeInTheDocument();
     expect(screen.queryByText(/желающтх/)).toBeNull();
     const srcs = screen.getAllByRole('img').map(i => i.getAttribute('src'));
@@ -84,7 +84,7 @@ describe('экипировка по каталогу KAIRA', () => {
     openEquipment();
     openProduct(/Дождевик/);
     for (const l of ['Конструкция', 'Нанесение', 'Примерка']) expect(screen.getByText(l)).toBeInTheDocument();
-    expect(screen.getByText(/с учётом одежды, которую ребёнок будет носить под дождевиком/)).toBeInTheDocument();
+    expect(screen.getByText(/с учетом одежды, которую ребенок будет носить под дождевиком/)).toBeInTheDocument();
     expect(screen.getByText('128 / 134 / 140 / 146 / 152 / 158 / 164 / 170 / S / M / L / XL')).toBeInTheDocument();
   });
 
@@ -105,7 +105,7 @@ describe('экипировка по каталогу KAIRA', () => {
     expect(q.getByText('По отдельности: 620 GEL')).toBeInTheDocument();
     expect(q.getByText('525 GEL')).toBeInTheDocument();
     expect(q.getByText('Выгода 95 GEL')).toBeInTheDocument();
-    expect(q.getByText(/при заказе четырёх позиций одновременно и полной оплате/)).toBeInTheDocument();
+    expect(q.getByText(/при заказе четырех позиций одновременно и полной оплате/)).toBeInTheDocument();
     expect(q.getByText('Рассрочка на 3 месяца без процентов и участия банка')).toBeInTheDocument();
     expect(q.getByText(/При рассрочке полный комплект стоит 620 GEL, скидка не действует/)).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/15\s?%/);
@@ -131,7 +131,7 @@ describe('экипировка по каталогу KAIRA', () => {
     }
   });
 
-  it('п.10: стили нового блока без жёстких цветов', () => {
+  it('п.10: стили нового блока без жестких цветов', () => {
     const block = kitCss.split('\n').filter(l => /^\.ks-eq-/.test(l)).join('\n');
     expect(block.length).toBeGreaterThan(50);
     expect(block).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgb\(/);

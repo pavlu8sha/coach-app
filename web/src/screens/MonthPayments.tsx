@@ -34,7 +34,7 @@ export const nextMonth = (iso: string) => {
   const [y, m] = iso.split('-').map(Number);
   return monthIso(new Date(y, m, 1));
 };
-/** Цена абонемента на месяц: своя цена группы важнее общей, берётся последняя из действующих (как tariff_for в базе). */
+/** Цена абонемента на месяц: своя цена группы важнее общей, берется последняя из действующих (как tariff_for в базе). */
 export function tariffFor(prices: Price[], group: string, month: string): number | null {
   const ok = prices.filter(p => p.valid_from <= month && (!p.valid_to || p.valid_to >= month) && (p.group_id === group || p.group_id === null));
   ok.sort((a, b) => Number(b.group_id !== null) - Number(a.group_id !== null) || b.valid_from.localeCompare(a.valid_from));
@@ -43,7 +43,7 @@ export function tariffFor(prices: Price[], group: string, month: string): number
 
 interface Pl extends Player { group_id: string }
 
-/** Кто числится в списке месяца. Прошедший месяц: только игроки, у которых за него есть абонемент или платёж (в листе месяца есть строка у всех, кто платит или должен), иначе пришедший в октябре висел бы должником за сентябрь. Текущий и будущие месяцы: все активные. Если за прошедший месяц данных нет вовсе, показываем всех. */
+/** Кто числится в списке месяца. Прошедший месяц: только игроки, у которых за него есть абонемент или платеж (в листе месяца есть строка у всех, кто платит или должен), иначе пришедший в октябре висел бы должником за сентябрь. Текущий и будущие месяцы: все активные. Если за прошедший месяц данных нет вовсе, показываем всех. */
 export function inMonth<T extends { id: string }>(all: T[], month: string, current: string, withSub: Set<string>, withPay: Set<string>): T[] {
   if (month >= current || (!withSub.size && !withPay.size)) return all;
   return all.filter(p => withSub.has(p.id) || withPay.has(p.id));
@@ -54,7 +54,7 @@ export default function MonthPayments() {
   const months = useMemo(() => {
     const out: string[] = [];
     const now = new Date();
-    // следующий месяц тоже доступен: родители платят вперёд
+    // следующий месяц тоже доступен: родители платят вперед
     for (let d = new Date(now.getFullYear(), now.getMonth() + 1, 1); monthIso(d) >= DEBT_START; d.setMonth(d.getMonth() - 1)) out.push(monthIso(d));
     return out;
   }, []);
@@ -80,7 +80,7 @@ export default function MonthPayments() {
   const [reload, setReload] = useState(0);
   const [note, setNote] = useState<string | null>(null);
   const [openId, setOpenId] = useNavState<string | null>('mp.open', null);
-  const [q, setQ] = useNavState('mp.q', ''); // поиск на диск не пишем: в нём могут быть имена детей
+  const [q, setQ] = useNavState('mp.q', ''); // поиск на диск не пишем: в нем могут быть имена детей
   const [onlyDebt, setOnlyDebt] = useNavState('mp.debt', false, { persist: { kind: 'bool' } });
 
   useEffect(() => {
@@ -115,7 +115,7 @@ export default function MonthPayments() {
       const withSub = new Set(((sb.data ?? []) as Sub[]).map(x => x.player_id));
       const withPay = new Set([...m].filter(([, v]) => v > 0).map(([k]) => k));
       // деньги ушедших игроков остаются в итогах месяца: добираем неактивных, у которых за месяц есть платежи
-      // группа игрока в месяце — из абонемента этого месяца (перешёл в другую группу позже — в прошедших месяцах остаётся в прежней; текущий и будущие — по нынешней группе)
+      // группа игрока в месяце — из абонемента этого месяца (перешел в другую группу позже — в прошедших месяцах остается в прежней; текущий и будущие — по нынешней группе)
       const past = month < monthIso(new Date());
       const subGroup = new Map(((sb.data ?? []) as (Sub & { group_id: string | null })[]).filter(x => past && x.group_id).map(x => [x.player_id, x.group_id as string]));
       const inGroup = (x: Pl): Pl => ({ ...x, group_id: subGroup.get(x.id) ?? x.group_id });
@@ -123,7 +123,7 @@ export default function MonthPayments() {
       // 0229: после возврата на абонемент период «за визит» тоже учитывается (pay_mode_until); без миграции колонки нет — читаем только per_visit
       const pmA = await supabase.from('players').select('id, pay_mode, pay_mode_from').eq('pay_mode', 'per_visit').limit(1000);
       const pmB = await supabase.from('players').select('id, pay_mode, pay_mode_from, pay_mode_until').gt('pay_mode_until', '1900-01-01').limit(1000);
-      // сбой чтения не равен «игроков за визит нет»: список остаётся, суммы долга не показываются (#701)
+      // сбой чтения не равен «игроков за визит нет»: список остается, суммы долга не показываются (#701)
       const modeFailed = (!!pmA.error && !isMissingColumn(pmA.error)) || (!!pmB.error && !isMissingColumn(pmB.error));
       const pmRows = [...(pmA.error ? [] : (pmA.data ?? [])), ...(pmB.error ? [] : (pmB.data ?? []))] as (PayMode & { id: string })[];
       const perVisit = new Set(pmRows.filter(x => perVisitMonth(x, month) && (m.get(x.id) ?? 0) <= 0).map(x => x.id));
@@ -152,7 +152,7 @@ export default function MonthPayments() {
     return !!s?.written_off || !!s?.discount || (t !== null && gotOf(p) >= t);
   };
   const all = players ?? [];
-  const onlyDebtNow = onlyDebt && !noMode; // при недостоверном расчёте фильтр по долгу не применяется
+  const onlyDebtNow = onlyDebt && !noMode; // при недостоверном расчете фильтр по долгу не применяется
   const total = all.reduce((s, p) => s + gotOf(p), 0);
   const expected = all.reduce((s, p) => s + (tariffOf(p) ?? 0), 0);
   const nPaid = all.filter(done).length;
@@ -178,7 +178,7 @@ export default function MonthPayments() {
           {noMode && (
             <div className="ks-card" role="alert" style={{ marginBottom: 12 }}>
               <b>Не рассчитано</b>
-              <p className="muted" style={{ margin: '4px 0 8px' }}>Не удалось загрузить данные, необходимые для расчёта задолженности. Сумма долга временно недоступна.</p>
+              <p className="muted" style={{ margin: '4px 0 8px' }}>Не удалось загрузить данные, необходимые для расчета задолженности. Сумма долга временно недоступна.</p>
               <button type="button" className="ks-btn secondary" onClick={() => { setPlayers(null); setReload(n => n + 1); }}>Повторить загрузку</button>
             </div>
           )}
@@ -256,8 +256,8 @@ export function Row({ player, title, month, tariff, got, sub, paidUp, uncalc = f
         <Pill tone={uncalc || (advance && !paidUp) ? 'neutral' : paidUp ? 'success' : 'danger'} dot>{sub?.written_off || sub?.discount ? `${CLOSURE_LABELS[sub.closed_kind ?? (sub.written_off ? 'forgiven' : 'discount')]}${got > 0 ? ` · внесено ${gel(got)}` : ''}` : `${gel(got)}${tariff !== null && !uncalc ? ` из ${gel(tariff)}` : ''}`}</Pill>
       </div>
       {(sub?.discount || sub?.written_off) && sub.closed_reason && sub.closed_reason !== LEGACY_REASON && <p className="ks-muted" style={{ fontSize: 13, margin: '4px 0 0' }}>Причина: {sub.closed_reason}</p>}
-      {uncalc && <p className="ks-muted" style={{ fontSize: 13, margin: '8px 0 0' }}>Режим оплаты не загружен: платёж и закрытие месяца недоступны, пока не выполнена повторная загрузка.</p>}
-      {!uncalc && <button type="button" className={paidUp && !open ? 'ks-btn secondary sm' : 'ks-btn secondary'} style={{ marginTop: 8 }} onClick={onOpen}>{open ? 'Свернуть' : 'Внести платёж'}</button>}
+      {uncalc && <p className="ks-muted" style={{ fontSize: 13, margin: '8px 0 0' }}>Режим оплаты не загружен: платеж и закрытие месяца недоступны, пока не выполнена повторная загрузка.</p>}
+      {!uncalc && <button type="button" className={paidUp && !open ? 'ks-btn secondary sm' : 'ks-btn secondary'} style={{ marginTop: 8 }} onClick={onOpen}>{open ? 'Свернуть' : 'Внести платеж'}</button>}
       {!paidUp && !uncalc && (
         <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy} onClick={() => void discount()}>Закрыть без оплаты</button>
       )}
@@ -269,7 +269,7 @@ export function Row({ player, title, month, tariff, got, sub, paidUp, uncalc = f
             <label className="field">Способ<select value={method} onChange={e => setMethod(e.target.value)}><option value="">Выберите способ</option>{METHODS.map(m => <option key={m}>{m}</option>)}</select></label>
           </div>
           {err && <p className="error">{err}</p>}
-          <button type="button" className="ks-btn" disabled={busy} onClick={() => void save()}>Записать платёж</button>
+          <button type="button" className="ks-btn" disabled={busy} onClick={() => void save()}>Записать платеж</button>
           <p className="ks-muted" style={{ fontSize: 13, marginTop: 6 }}>Запись нельзя изменить или удалить: ошибку исправляют записью с минусом.</p>
         </div>
       )}

@@ -7,7 +7,7 @@ import { gel } from './MonthPayments';
 import { tbilisiToday } from './OwnerExpenses';
 
 // Карточка «Бюджет» мероприятия или сбора для владельца (#269, шаг 4а). Условия: docs/acceptance/owner-finance-269-event-budget-2026-12-10.md.
-// Всё считает сервер одним вызовом owner_event_budget (0269): клуб и пользователь в вызов не передаются; при сбое только ошибка, без частичных сумм.
+// Все считает сервер одним вызовом owner_event_budget (0269): клуб и пользователь в вызов не передаются; при сбое только ошибка, без частичных сумм.
 interface Line { id: string; name: string; line_type: 'income' | 'expense'; planned: number; archived: boolean; fact: number | null; fact_other?: number | null }
 interface Oth { id: string; received_on: string; amount: number; source: string; comment: string | null; line_id: string | null }
 interface Exp { id: string; spent_on: string; amount: number; category_name: string; comment: string | null; line_id: string | null }
@@ -28,12 +28,12 @@ const ERR: [string, string][] = [
   ['bad method', 'Способ оплаты: наличные или перевод.'],
   ['bad source', 'Источник: от 1 до 120 символов.'],
   ['bad line', 'Строка бюджета не найдена или в архиве: обновите экран.'],
-  ['bad expense', 'Расход не найден или уже отменён: обновите экран.'],
+  ['bad expense', 'Расход не найден или уже отменен: обновите экран.'],
   ['bad target', 'Мероприятие или сбор не найдены.'],
   ['bad type', 'Тип строки менять нельзя.'],
-  ['network', 'Нет связи. Попробуйте ещё раз.'],
+  ['network', 'Нет связи. Попробуйте еще раз.'],
 ];
-const budgetErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? 'Не получилось. Попробуйте ещё раз.';
+const budgetErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? 'Не получилось. Попробуйте еще раз.';
 const isForbidden = (e: { message: string; code?: string }) => e.code === '42501' || /forbidden/i.test(e.message);
 const num = (s: string) => Number(s.replace(/\s/g, '').replace(',', '.'));
 const dev = (fact: number, plan: number, kind: 'income' | 'expense') => {

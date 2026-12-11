@@ -47,7 +47,7 @@ export function parentEquipmentAuthEvent(ev: string, session: { user?: { id?: st
 // У импортных заказов дата создания условная (01.01.2000): такой год показываем без даты, это «давно, дата неизвестна».
 const UNKNOWN_BEFORE = Date.parse('2001-01-01T00:00:00Z');
 interface Item { key: string; ts: number; text: string }
-// История заказа одним списком по времени: статусы, события и платежи без имён сотрудников.
+// История заказа одним списком по времени: статусы, события и платежи без имен сотрудников.
 export function orderTimeline(o: ParentOrder): Item[] {
   const items: Item[] = [];
   o.statuses.forEach((s, i) => {
@@ -56,7 +56,7 @@ export function orderTimeline(o: ParentOrder): Item[] {
   });
   o.events.forEach((e, i) => {
     const who = e.by === 'parent' ? 'родителем' : 'клубом';
-    const text = e.event === 'cancel' ? `Заказ отменён ${who}${e.reason ? `: ${e.reason}` : ''}` : e.event === 'restore' ? 'Заказ восстановлен' : `Заказ изменён ${who}`;
+    const text = e.event === 'cancel' ? `Заказ отменен ${who}${e.reason ? `: ${e.reason}` : ''}` : e.event === 'restore' ? 'Заказ восстановлен' : `Заказ изменен ${who}`;
     items.push({ key: `e${i}`, ts: Date.parse(e.at), text });
   });
   o.payments.forEach((p, i) => {
@@ -81,7 +81,7 @@ function OrderCard({ o, enabled, onEdit, onDone, onStale }: { o: ParentOrder; en
     try { r = await supabase.rpc('eq_parent_cancel_order', { o: o.id, reason }); } catch { r = { error: { message: 'network' } }; }
     setBusy(false);
     if (r?.error) { const e = parentOrderError(r.error.message, r.error.code); setErr(e.text); if (e.stale) onStale(); return; }
-    onDone('Заказ отменён');
+    onDone('Заказ отменен');
   };
   const cancelled = o.status === 'cancelled';
   const timeline = open ? orderTimeline(o) : [];
@@ -182,7 +182,7 @@ export default function ParentEquipment({ onBack }: { onBack: () => void }) {
       ) : (
         <>
           {data.enabled && kids.length > 0 && <button type="button" className="ks-btn" onClick={() => { setNotice(null); setMode({ type: 'create' }); }}>Заказать экипировку</button>}
-          {!data.enabled && <div className="ks-muted">Приём заказов сейчас закрыт. Историю уже оформленных заказов можно смотреть здесь.</div>}
+          {!data.enabled && <div className="ks-muted">Прием заказов сейчас закрыт. Историю уже оформленных заказов можно смотреть здесь.</div>}
           {data.orders.length === 0 && <EmptyState icon="box" title="Заказов пока нет" text="Здесь появятся заказы экипировки ваших детей и их история." />}
           {groups.map(pid => {
             const orders = data.orders.filter(o => o.player_id === pid);
