@@ -151,4 +151,14 @@ select '0270 отмена и удаление события: event_cancel/resto
 union all
 select '0272 результат по направлениям: RPC SECURITY DEFINER, search_path пусто; исполняет только authenticated', to_regprocedure('public.owner_direction_report(date,date)') is not null, null, null,
        (select count(*) = 1 from pg_proc p where p.oid = to_regprocedure('public.owner_direction_report(date,date)') and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('public', p.oid, 'execute'))
+union all
+select '0274 серия матчей: create/publish_series SECURITY DEFINER, anon и public без EXECUTE, у authenticated есть; рассылка серии закрыта; триггер знает признак серии', true, null, null,
+       (select count(*) = 3 from pg_proc p where p.oid in (to_regprocedure('public.match_rsvp_create_series(uuid,uuid,jsonb,numeric)'), to_regprocedure('public.match_rsvp_publish_series(uuid[])'), to_regprocedure('public.rsvp_notify_series(uuid[])')) and p.prosecdef)
+       and not has_function_privilege('anon', to_regprocedure('public.match_rsvp_create_series(uuid,uuid,jsonb,numeric)'), 'execute')
+       and not has_function_privilege('anon', to_regprocedure('public.match_rsvp_publish_series(uuid[])'), 'execute')
+       and has_function_privilege('authenticated', to_regprocedure('public.match_rsvp_create_series(uuid,uuid,jsonb,numeric)'), 'execute')
+       and has_function_privilege('authenticated', to_regprocedure('public.match_rsvp_publish_series(uuid[])'), 'execute')
+       and not has_function_privilege('authenticated', to_regprocedure('public.rsvp_notify_series(uuid[])'), 'execute')
+       and position('app.rsvp_series' in pg_get_functiondef(to_regprocedure('public.rsvp_matches_notify()'))) > 0
+       and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'matches' and column_name = 'series_id')
 order by ok, 1;

@@ -179,6 +179,20 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
     void run(supabase.rpc(api.discount, { [api.key]: eventId, pid: f.player_id, due: Number(discount), why: a.reason }), 'Сумма к оплате изменена.', () => setDiscountFor(null));
   };
 
+  // Освободить от взноса турнира или чемпионата: игрок остаётся в заявке, к оплате 0 ₾; причина, прежняя сумма и автор в журнале скидок.
+  // Только пока по игроку нет оплат (после оплаты возврат оформляется отдельно).
+  const waive = async (f: FeeRow) => {
+    const a = await askClosure({
+      title: 'Освободить от взноса?',
+      lines: [['Игрок', f.full_name], ['Было', money(f.due)], ['Станет', money(0)]],
+      reasonOnly: true,
+      confirmLabel: 'Освободить',
+      note: 'Игрок остаётся в заявке без долга. Прежняя сумма, причина и автор сохранятся.',
+    });
+    if (!a) return;
+    void run(supabase.rpc(api.discount, { [api.key]: eventId, pid: f.player_id, due: 0, why: a.reason }), 'Игрок освобождён от взноса.', () => setDiscountFor(null));
+  };
+
   // Убрать из взноса матча неоплаченного игрока (например, не сыграл): только администратор, пока по игроку нет ни одной оплаты (match_fee_remove)
   const removeFee = async (f: FeeRow) => {
     if (!(await ask({ title: 'Убрать из взноса?', lines: [['Игрок', f.full_name], ['К оплате', money(f.due)]], note: 'Игрок больше не будет должен взнос за этот матч. Оплат по нему нет.', confirmLabel: 'Убрать', danger: true }))) return;
@@ -254,6 +268,7 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
                 </label>
               )}
               {left > 0 && !coach && api.add && f.paid === 0 && !pays.some(x => x.player_id === f.player_id) && <button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 36 }} aria-label={`Убрать из взноса: ${f.full_name}`} onClick={() => void removeFee(f)}>Убрать</button>}
+              {mode === 'event' && !coach && !cancelled && f.due > 0 && f.paid === 0 && !pays.some(x => x.player_id === f.player_id) && <button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 36 }} aria-label={`Освободить от взноса: ${f.full_name}`} onClick={() => void waive(f)}>Освободить</button>}
               {!coach && f.due > 0 && <button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 36 }} aria-label={`${left <= 0 ? 'Изменить сумму' : 'Скидка'}: ${f.full_name}`} onClick={() => { setDiscountFor(discountFor === f.player_id ? null : f.player_id); setDiscount(String(f.due)); }}>{left <= 0 ? 'Изменить сумму' : 'Скидка'}</button>}
             </div>}
             {!coach && discountFor === f.player_id && (

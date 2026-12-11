@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { compareGroups, matchTeam, playsMatches, type CoachGroup, errMsg } from '../lib/coach';
 import { FILTER_LABEL, LIFECYCLE_LABEL, activityLine, feeAllowed, feeText, fmtWhen, parseFee, matchesFilter, fromTbilisiLocal, responseText, rsvpError, toTbilisiLocal, type Lifecycle, type RsvpResponse, type SummaryFilter } from '../lib/matchRsvp';
 import { supabase } from '../lib/supabase';
@@ -65,18 +65,18 @@ function BlockError({ title, text, onRetry, label = 'Повторить' }: { ti
  * («Состав и ответы» и «Результат», CoachMatches); отдельного списка «Матчи с подтверждением» больше нет (PR 3).
  * Все правила (кто может, сроки, лимит напоминаний) проверяет база; здесь только вызовы.
  */
-export function RsvpCreate({ groups, all, onBack, onCreated }: { groups: CoachGroup[]; all: boolean; onBack: () => void; onCreated: (id: string, note: Note) => void }) {
+export function RsvpCreate({ groups, all, preset, onBack, onCreated }: { groups: CoachGroup[]; all: boolean; preset?: string; onBack: () => void; onCreated: (id: string, note: Note) => void }) {
   // команда матча: «U13» (все группы возраста) или группа «U13-A», «U13-B» (как в «Добавить матч», миграция 0193)
   const names = groups.map(g => g.name).filter(playsMatches);
   const teams = [...new Set([...names.map(matchTeam), ...names.filter(n => /-[A-Z]$/.test(n))])].sort(compareGroups);
   const [team, setTeam] = useState(teams[0] ?? '');
-  const [kind, setKind] = useState<'friendly' | 'game'>('friendly');
+  const [kind, setKind] = useState<'friendly' | 'game'>(preset ? 'game' : 'friendly'); // из карточки события сразу «матч чемпионата» этого события
   const [opp, setOpp] = useState('');
   const [when, setWhen] = useState('');
   const [venue, setVenue] = useState('');
   const [address, setAddress] = useState('');
   const [notes, setNotes] = useState('');
-  const [tour, setTour] = useState('');
+  const [tour, setTour] = useState(preset ?? '');
   const [fee, setFee] = useState('');
   const [events, setEvents] = useState<EventRow[]>([]);
   const [busy, setBusy] = useState(false);
@@ -486,5 +486,105 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
       {showHistory && histL.status === 'ok' && histL.data.length === 0 && <p className="muted">Записей пока нет.</p>}
       {showHistory && histL.status === 'ok' && histL.data.map(a => <p key={a.id} className="muted">{activityLine(a)}</p>)}
     </Wrap>
+  );
+}
+
+interface SeriesDay { when: string; opp: string }
+
+/**
+ * Серия матчей события (Issue #997): несколько дней подряд создаются одним действием, родителям уходит одно сообщение
+ * со всеми днями, ответы по дням отдельные. Шаг 1: ввод дней, создаются черновики (состав из заявки события).
+ * Шаг 2: проверка и публикация серии; если выйти, остаются обычные черновики матчей.
+ */
+export function SeriesCreate({ event, onBack, onDone }: { event: EventRow; onBack: () => void; onDone: (text: string) => void }) {
+  const [days, setDays] = useState<SeriesDay[]>([{ when: '', opp: '' }, { when: '', opp: '' }, { when: '', opp: '' }]);
+  const [venue, setVenue] = useState('');
+  const [address, setAddress] = useState('');
+  const [notes, setNotes] = useState('');
+  const [fee, setFee] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [created, setCreated] = useState<{ ids: string[]; days: SeriesDay[] } | null>(null);
+  const lock = useRef(false); // синхронная защита от двойного нажатия: состояние busy обновляется только после рендера
+  const feeShown = feeAllowed('game', event.kind);
+  const setDay = (i: number, patch: Partial<SeriesDay>) => setDays(d => d.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const create = async () => {
+    if (lock.current) return;
+    if (days.some(d => !d.when)) return setError('Укажите дату и время каждого матча.');
+    const f = feeShown ? parseFee(fee) : { value: null };
+    if ('error' in f) return setError(f.error);
+    lock.current = true;
+    try {
+    setBusy(true);
+    setError(null);
+    const c = await supabase.from('clubs').select('id').limit(1);
+    const club = ((c.data ?? []) as { id: string }[])[0]?.id;
+    if (!club) { setBusy(false); return setError('Клуб не найден'); }
+    const items = days.map(d => ({ starts_at: fromTbilisiLocal(d.when), opponent: d.opp, venue, address, notes }));
+    const r = await supabase.rpc('match_rsvp_create_series', { p_club: club, p_tournament: event.id, p_items: items, ...(f.value != null ? { p_fee: f.value } : {}) });
+    setBusy(false);
+    if (r.error) return setError(rsvpError(r.error.message));
+    // база возвращает id по порядку начала; подписи дней сортируем так же
+    const sorted = [...days].sort((a, b) => a.when.localeCompare(b.when));
+    setCreated({ ids: (r.data ?? []) as string[], days: sorted });
+    } finally { lock.current = false; }
+  };
+  const publish = async () => {
+    if (!created || lock.current) return;
+    lock.current = true;
+    try {
+      setBusy(true);
+      setError(null);
+      const r = await supabase.rpc('match_rsvp_publish_series', { p_ids: created.ids });
+      setBusy(false);
+      if (r.error) return setError(rsvpError(r.error.message));
+      onDone(`Серия опубликована: матчей ${created.ids.length}. Родители получили одно сообщение со всеми днями.`);
+    } finally { lock.current = false; }
+  };
+  if (created) {
+    return (
+      <main className="page">
+        <BackNav onBack={onBack} managed />
+        <h1>Проверьте серию</h1>
+        <p className="muted">Созданы черновики, состав взят из заявки события «{eventTitle(event)}». Родители ещё ничего не получили. Одно сообщение на все дни уходит только при публикации серии; публикация матчей по одному даст отдельное сообщение на каждый.</p>
+        {created.days.map((d, i) => (
+          <p key={created.ids[i] ?? i} style={{ margin: '4px 0' }}>{fmtWhen(fromTbilisiLocal(d.when))}{d.opp ? ` · ${d.opp}` : ''}</p>
+        ))}
+        {error && <p className="error">{error}</p>}
+        <button type="button" className="ks-btn" disabled={busy} onClick={() => void publish()}>Опубликовать серию (одно сообщение)</button>
+        <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => onDone(`Черновики серии созданы: ${created.ids.length}. Опубликуйте их одним сообщением в блоке «Черновики серии» на экране события. Если публиковать матчи по одному, родители получат отдельное сообщение на каждый.`)}>Опубликовать позже</button>
+      </main>
+    );
+  }
+  return (
+    <main className="page">
+      <BackNav onBack={onBack} managed />
+      <h1>Матчи серии</h1>
+      <p className="muted" style={{ marginBottom: 8 }}>{eventTitle(event)} · {event.team}. Состав каждого матча берётся из заявки события. Родителям уйдёт одно сообщение со всеми днями.</p>
+      {days.map((d, i) => (
+        <div key={i} style={{ marginBottom: 8 }}>
+          <label className="ks-label" htmlFor={`sr-when-${i}`}>Матч {i + 1}: дата и время (Тбилиси)</label>
+          <input id={`sr-when-${i}`} className="ks-input" type="datetime-local" value={d.when} onChange={e => setDay(i, { when: e.target.value })} />
+          <label className="ks-label" htmlFor={`sr-opp-${i}`}>Матч {i + 1}: соперник</label>
+          <input id={`sr-opp-${i}`} className="ks-input" value={d.opp} onChange={e => setDay(i, { opp: e.target.value })} />
+          {days.length > 2 && <button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 36 }} onClick={() => setDays(x => x.filter((_, j) => j !== i))}>{`Убрать матч ${i + 1}`}</button>}
+        </div>
+      ))}
+      {days.length < 5 && <button type="button" className="ks-btn secondary" onClick={() => setDays(x => [...x, { when: '', opp: '' }])}>Добавить день</button>}
+      <label className="ks-label" htmlFor="sr-venue">Место (для всех матчей)</label>
+      <input id="sr-venue" className="ks-input" value={venue} onChange={e => setVenue(e.target.value)} />
+      <label className="ks-label" htmlFor="sr-addr">Адрес</label>
+      <input id="sr-addr" className="ks-input" value={address} onChange={e => setAddress(e.target.value)} />
+      <label className="ks-label" htmlFor="sr-notes">Заметка для родителей</label>
+      <input id="sr-notes" className="ks-input" value={notes} onChange={e => setNotes(e.target.value)} />
+      {feeShown && (
+        <>
+          <label className="ks-label" htmlFor="sr-fee">Взнос за каждый матч, ₾</label>
+          <input id="sr-fee" className="ks-input" inputMode="decimal" value={fee} onChange={e => setFee(e.target.value)} placeholder="Без взноса" />
+        </>
+      )}
+      {error && <p className="error">{error}</p>}
+      <button type="button" className="ks-btn" disabled={busy} onClick={() => void create()}>Создать матчи</button>
+    </main>
   );
 }

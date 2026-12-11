@@ -71,6 +71,9 @@ const ERRORS: [string, string][] = [
   ['only draft can be published', 'Опубликовать можно только черновик'],
   ['match already has marks', 'На матче уже есть новые отметки'],
   ['snapshot already restored', 'Отметки уже возвращены'],
+  ['series size', 'В серии должно быть от 2 до 5 матчей'],
+  ['event roster is empty', 'В заявке турнира нет игроков: сначала добавьте состав в событии'],
+  ['series must be one event', 'Матчи серии должны быть одного события'],
   ['forbidden', 'Нет доступа'],
 ];
 export function rsvpError(message: string): string {
