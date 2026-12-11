@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase';
 import { getThemePref, saveThemePref, type ThemePref } from '../lib/theme';
 import { applyTelegramTheme } from '../ui/telegram-theme';
 import { Avatar, ListRow, Segmented } from '../ui/components';
+import LangSwitch from '../ui/LangSwitch';
 import HomeScreenPrompt from '../ui/HomeScreenPrompt';
 import NotifyToggle from '../ui/NotifyToggle';
 import About from './About';
@@ -87,6 +88,8 @@ export default function Profile() {
           { value: 'dark', label: tr('Темная') },
         ]}
       />
+
+      <LangSwitch />
 
       <HomeScreenPrompt />
       <NotifyToggle directions hint={tr('Бот пришлет сообщение, когда администратор ответит на запрос о ребенке, при оплате и при баллах от тренера. Чтобы сообщения приходили, один раз нажмите «Старт» в чате с ботом клуба.')} />
