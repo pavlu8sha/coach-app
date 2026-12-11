@@ -276,6 +276,12 @@ mutate76 "income_rows: фильтр турнира убран" "$(inv76 'owner_p
 mutate76 "cash_report: фильтр матча инвертирован" "$(inv76 'public.cash_report(date,date,text,uuid,text)' "m.method is distinct from ''import''" "m.method = ''import''")"
 mutate76 "cash_day_service: фильтр турнира инвертирован" "$(inv76 'public.cash_day_service(date)' "tp.method is distinct from ''import''" "tp.method = ''import''")"
 mutate76 "owner_income_summary: диагностика считает import деньгами" "$(inv76 'public.owner_income_summary(date,date)' "p.method is distinct from ''import''" "p.method is not null")"
+mutate76 "cash_report: фильтр турнира инвертирован" "$(inv76 'public.cash_report(date,date,text,uuid,text)' "t.method is distinct from ''import''" "t.method = ''import''")"
+mutate76 "cash_day_service: фильтр матча инвертирован" "$(inv76 'public.cash_day_service(date)' "mp.method is distinct from ''import''" "mp.method = ''import''")"
+mutate76 "income_rows: фильтр match остался только в блочном комментарии" "$(inv76 'owner_private.income_rows(uuid[],date,date)' "mp.method is distinct from ''import''" "mp.method = ''import'' /* mp.method is distinct from ''import'' */")"
+mutate76 "cash_report: фильтр матча остался только в строчном комментарии" "$(inv76 'public.cash_report(date,date,text,uuid,text)' "m.method is distinct from ''import''" "m.method = ''import'' -- m.method is distinct from ''import''
+")"
+mutate76 "owner_income_summary: нет диагностики paid_flags_info" "$(inv76 'public.owner_income_summary(date,date)' "paid_flags_info" "paid_flags_gone")"
 mutate76 "cash_report: EXECUTE у anon" "grant execute on function public.cash_report(date, date, text, uuid, text) to anon"
 mutate76 "cash_day_service: EXECUTE у public" "grant execute on function public.cash_day_service(date) to public"
 mutate76 "cash_report: нет EXECUTE у authenticated" "revoke execute on function public.cash_report(date, date, text, uuid, text) from authenticated"
