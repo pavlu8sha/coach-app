@@ -135,17 +135,24 @@ describe('Экран «Расходы» владельца', () => {
     expect(screen.getByText(/Сначала создайте категорию/)).toBeTruthy();
   });
 
-  it('Ш11: без категорий форма шаблона объясняет, что сначала нужна категория, и открывает панель категорий', async () => {
+  it('Ш11: без категорий форма шаблона предлагает создать первую категорию тут же и выбирает её', async () => {
+    let created = false;
     setup([], []);
+    fake.rpc.owner_expense_categories = () => (created ? [cat('k9', 'Аренда')] : []);
+    fake.rpc.owner_expense_category_save = () => { created = true; return { data: { id: 'k9', name: 'Аренда' }, error: null }; };
     open();
     await screen.findByText('Расходов за период нет');
     fireEvent.click(screen.getByRole('button', { name: 'Шаблоны' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Новый шаблон' }));
-    expect(screen.getByText(/Категорий пока нет\. Сначала добавьте категорию/)).toBeTruthy();
+    expect(screen.getByText(/Категорий пока нет/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Название шаблона'), { target: { value: 'Аренда поля' } });
     expect((screen.getByRole('button', { name: 'Сохранить шаблон' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.queryByLabelText('Новая категория')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Добавить категорию' }));
-    expect(screen.getByLabelText('Новая категория')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Название новой категории'), { target: { value: 'Аренда' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Создать категорию' }));
+    await waitFor(() => expect(fake.rpcCalls('owner_expense_category_save')).toHaveLength(1));
+    expect(fake.rpcCalls('owner_expense_category_save')[0]).toEqual({ p_id: null, p_name: 'Аренда' });
+    await waitFor(() => expect((screen.getByLabelText('Категория шаблона') as HTMLSelectElement).value).toBe('k9'));
+    expect((screen.getByRole('button', { name: 'Сохранить шаблон' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('Р13: категории — добавление и архив', async () => {
