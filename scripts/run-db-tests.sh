@@ -528,7 +528,8 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0267-owner-report.s
   echo "ok - rollback 0267 убрал отчёт, расходы на месте, повторное применение проходит"
 else echo "not ok - rollback 0267 не отработал"; fail=1; fi
 # 0269 (бюджет мероприятий): на базе без неё строка 0269 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0269" '0269_owner_event_budget' 0269_owner_event_budget
+# 0275 (прочие поступления) ссылается на строки бюджета 0269: при пропуске 0269 пропускается и 0275.
+preflight_partial "без 0269" '0269_owner_event_budget|0275_owner_other_income' 0269_owner_event_budget 0275_owner_other_income
 # Откат 0269: убирает бюджеты и привязки; расходы журнала остаются; повторное применение проходит.
 echo "== rollback 0269 (db/ops/rollback-0269-owner-event-budget.sql)"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0269_owner_event_budget.sql >/dev/null 2>&1
@@ -539,7 +540,8 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0269-owner-event-bu
   echo "ok - rollback 0269 убрал бюджеты, расходы на месте, повторное применение проходит"
 else echo "not ok - rollback 0269 не отработал"; fail=1; fi
 # 0272 (результат по направлениям): на базе без неё строка 0272 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0272" '0272_owner_directions' 0272_owner_directions
+# 0275 пересоздаёт owner_direction_report: при пропуске 0272 пропускается и 0275.
+preflight_partial "без 0272" '0272_owner_directions|0275_owner_other_income' 0272_owner_directions 0275_owner_other_income
 # Откат 0272: убирает RPC; остальное остаётся; повторное применение проходит.
 echo "== rollback 0272 (db/ops/rollback-0272-owner-directions.sql)"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0272_owner_directions.sql >/dev/null 2>&1
