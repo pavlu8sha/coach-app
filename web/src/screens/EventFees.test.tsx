@@ -10,7 +10,7 @@ function seed() {
     { player_id: 'p3', full_name: 'Петров Иван', group_name: 'U9', due: 20, paid: 5 },
   ];
   fake.rpc.match_payments_list = () => [];
-  fake.rpc.match_pay = () => null;
+  fake.rpc.match_pay_req = () => null;
 }
 
 describe('взносы: вид сумм', () => {
@@ -155,8 +155,29 @@ describe('взносы матча: массовая оплата', () => {
     expect(paidBox === null || !paidBox.checked).toBe(true); // уже оплатил: отметки нет (или поля нет совсем)
     fireEvent.change(screen.getByLabelText(/^Способ/), { target: { value: 'Наличные' } });
     fireEvent.click(screen.getByRole('button', { name: 'Записать оплату (2)' }));
-    await waitFor(() => expect(fake.rpcCalls('match_pay')).toHaveLength(1));
-    expect(fake.rpcCalls('match_pay')[0]).toMatchObject({ m: 'm1', ids: ['p1', 'p3'], amt: null, mth: 'Наличные' });
+    await waitFor(() => expect(fake.rpcCalls('match_pay_req')).toHaveLength(1));
+    expect(fake.rpcCalls('match_pay_req')[0]).toMatchObject({ m: 'm1', ids: ['p1', 'p3'], amt: null, mth: 'Наличные' });
+  });
+
+  it('ключ запроса (#877): повтор после ошибки с теми же данными уходит с тем же ключом, повтор из базы показан, после успеха новый ключ', async () => {
+    seed();
+    let n = 0;
+    fake.rpc.match_pay_req = () => (++n === 1 ? { error: { message: 'Failed to fetch' } } : n === 2 ? { paid: 2, duplicate: true } : { paid: 1, duplicate: false });
+    render(<EventFees eventId="m1" mode="match" reloadKey={0} onChanged={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Выбрать всех должников' }));
+    fireEvent.change(screen.getByLabelText(/^Способ/), { target: { value: 'Наличные' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Записать оплату (2)' }));
+    await waitFor(() => expect(fake.rpcCalls('match_pay_req')).toHaveLength(1));
+    fireEvent.click(await screen.findByRole('button', { name: 'Записать оплату (2)' }));
+    await waitFor(() => expect(fake.rpcCalls('match_pay_req')).toHaveLength(2));
+    const [a, b] = fake.rpcCalls('match_pay_req');
+    expect(a.req).toBeTruthy();
+    expect(b.req).toBe(a.req);
+    expect(await screen.findByText('Эта оплата уже была записана ранее, вторая не создана.')).toBeInTheDocument();
+    fireEvent.click(await screen.findByLabelText('Платит: Иванов Петр'));
+    fireEvent.click(screen.getByRole('button', { name: 'Записать оплату (1)' }));
+    await waitFor(() => expect(fake.rpcCalls('match_pay_req')).toHaveLength(3));
+    expect(fake.rpcCalls('match_pay_req')[2].req).not.toBe(a.req);
   });
 
   it('«Снять выбор» очищает отметки; без должников кнопка выбора недоступна', async () => {
