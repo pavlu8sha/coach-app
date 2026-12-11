@@ -7,7 +7,7 @@ import OwnerDirections from './OwnerDirections';
 import OwnerOtherIncome from './OwnerOtherIncome';
 import OwnerReport from './OwnerReport';
 
-// Условия приёмки: docs/acceptance/owner-finance-269-other-income-2026-12-11.md (П1–П7)
+// Условия приемки: docs/acceptance/owner-finance-269-other-income-2026-12-11.md (П1–П7)
 const list = (over: Record<string, unknown> = {}) => ({
   total_sum: 300,
   items: [
@@ -19,7 +19,7 @@ const list = (over: Record<string, unknown> = {}) => ({
 const open = (el = <OwnerOtherIncome />) => render(<NavProvider initial="x"><NavRoot root="x">{el}</NavRoot></NavProvider>);
 
 describe('Экран «Прочие поступления» владельца', () => {
-  it('П1: один вызов списка без клуба и пользователя; итог, цель и отменённая запись', async () => {
+  it('П1: один вызов списка без клуба и пользователя; итог, цель и отмененная запись', async () => {
     fake.rpc.owner_other_income_list = () => list();
     open();
     await screen.findByText('Спонсор Альфа');

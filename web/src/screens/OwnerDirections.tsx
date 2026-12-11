@@ -12,7 +12,7 @@ const MAX_DAYS = 400;
 const days = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
 
 // Экран владельца клуба (#269, шаг 5): «Результат по направлениям». Условия: docs/acceptance/owner-finance-269-directions-2026-12-11.md.
-// Всё считает сервер одним вызовом owner_direction_report (0272): клуб и пользователь в вызов не передаются; при сбое только ошибка, без частичных сумм.
+// Все считает сервер одним вызовом owner_direction_report (0272): клуб и пользователь в вызов не передаются; при сбое только ошибка, без частичных сумм.
 // Деньги по дате платежа. Прямой результат только у мероприятий и сборов (к ним привязываются расходы); общие расходы не распределяются.
 interface Dir { source: string; kind: string | null; received: number; direct_expense: number | null }
 interface Item { kind: 'event' | 'camp'; id: string; name: string; received: number; other_income?: number; direct_expense: number; result: number }
@@ -29,9 +29,9 @@ const dirLabel = (d: Dir) => (d.source === 'service' ? SERVICE[d.kind ?? ''] ?? 
 const ERR: [string, string][] = [
   ['bad period', 'Период указан неверно.'],
   ['ambiguous club', 'У владельца несколько клубов: раздел пока не поддерживает такой случай.'],
-  ['network', 'Нет связи. Попробуйте ещё раз.'],
+  ['network', 'Нет связи. Попробуйте еще раз.'],
 ];
-const dirErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? 'Не получилось. Попробуйте ещё раз.';
+const dirErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? 'Не получилось. Попробуйте еще раз.';
 const isForbidden = (e: { message: string; code?: string }) => e.code === '42501' || /forbidden/i.test(e.message);
 const monthsBack = () => {
   const out: string[] = [];
@@ -74,7 +74,7 @@ export default function OwnerDirections() {
 
   const months = [...new Set([...monthsBack(), from.slice(0, 8) + '01'])].sort().reverse();
   const empty = data && data.directions.length === 0 && data.items.length === 0 && Number(data.expenses_total) === 0 && Number(data.other_income_total ?? 0) === 0;
-  const branchIn = data ? byBranch(data.branches, r => Number(r.received), 'Филиал не определён') : [];
+  const branchIn = data ? byBranch(data.branches, r => Number(r.received), 'Филиал не определен') : [];
   const branchOut = data ? byBranch(data.expenses_by_location, r => Number(r.total), 'Расходы без филиала') : [];
 
   return (
@@ -128,7 +128,7 @@ export default function OwnerDirections() {
 
           <h2 className="ks-list-head"><span>Филиалы: получено</span></h2>
           {branchIn.map(([n, v]) => <ListRow key={n} title={n} end={<Pill tone="neutral">{gel(v)}</Pill>} />)}
-          {branchIn.some(([n]) => n === 'Филиал не определён') && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>Взносы за матчи и турниры, индивидуальные занятия и мероприятия филиала не имеют.</p>}
+          {branchIn.some(([n]) => n === 'Филиал не определен') && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>Взносы за матчи и турниры, индивидуальные занятия и мероприятия филиала не имеют.</p>}
           <h2 className="ks-list-head"><span>Филиалы: расходы клуба</span></h2>
           {branchOut.map(([n, v]) => <ListRow key={n} title={n} end={<Pill tone="neutral">{gel(v)}</Pill>} />)}
           <p className="ks-muted" role="note" style={{ margin: '4px 0' }}>Прибыль филиала не считаем: часть платежей филиала не имеет.</p>

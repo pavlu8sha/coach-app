@@ -1,5 +1,5 @@
-export const ERR_NETWORK = 'Нет связи. Проверьте интернет и попробуйте ещё раз.';
-export const ERR_GENERIC = 'Не удалось выполнить действие. Попробуйте ещё раз.';
+export const ERR_NETWORK = 'Нет связи. Проверьте интернет и попробуйте еще раз.';
+export const ERR_GENERIC = 'Не удалось выполнить действие. Попробуйте еще раз.';
 
 const NETWORK = /fetch|network|failed to load|timeout|load failed/i;
 
@@ -17,7 +17,7 @@ export function fallbackError(raw: string): string {
 export const genericKnown = (m: string): string | null =>
   /forbidden|42501|permission denied/i.test(m) ? 'Нет прав на это действие.'
   : /not authenticated|jwt/i.test(m) ? 'Сессия закончилась. Закройте приложение и откройте снова.'
-  : /Could not find the function|schema cache/.test(m) ? 'Эта функция ещё не установлена в базе. Сообщите администратору.'
+  : /Could not find the function|schema cache/.test(m) ? 'Эта функция еще не установлена в базе. Сообщите администратору.'
   : null;
 
 /**

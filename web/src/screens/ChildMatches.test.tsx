@@ -5,7 +5,7 @@ import ChildMatches from './ChildMatches';
 
 const player = { id: 'p1', group: 'U10' } as any;
 
-describe('экран ребёнка «Матчи»: светофор, участие, оценка (PARENT_MATCHES_VISUAL_ACCEPTANCE, Р1)', () => {
+describe('экран ребенка «Матчи»: светофор, участие, оценка (PARENT_MATCHES_VISUAL_ACCEPTANCE, Р1)', () => {
   it('результаты со светофором, «Не играл», оценкой и звездой', async () => {
     fake.db.matches = [
       { id: 'm1', team: 'U10', played_on: '2026-10-01', opponent: 'Олимп', goals_for: 3, goals_against: 1 },
@@ -29,7 +29,7 @@ describe('экран ребёнка «Матчи»: светофор, участ
     expect(await row('Динамо')).toHaveClass('l');
     expect(await row('Динамо')).toHaveTextContent('Не играл');
     expect(await row('Локо')).toHaveClass('d');
-    expect(await row('Локо')).toHaveTextContent('Не играл'); // запись другого ребёнка не считается
+    expect(await row('Локо')).toHaveTextContent('Не играл'); // запись другого ребенка не считается
     expect(within(await row('Локо')).queryByRole('img', { name: /Оценка/ })).toBeNull();
   });
 });

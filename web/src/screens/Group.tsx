@@ -21,7 +21,7 @@ export default function Group({ groups, notify = false }: { groups: CoachGroup[]
   // Выбранная группа возвращается при «Назад» из карточки игрока; карточка — запись стека раздела
   const nav = useNav();
   const [gidPick, setGid] = useNavState('gid', groups[0]?.id ?? '', { entry: 0, persist: { kind: 'uuid' } });
-  const gid = groups.some(g => g.id === gidPick) ? gidPick : groups[0]?.id ?? ''; // сохранённой группы может уже не быть
+  const gid = groups.some(g => g.id === gidPick) ? gidPick : groups[0]?.id ?? ''; // сохраненной группы может уже не быть
   const [players, setPlayers] = useState<Player[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
@@ -39,7 +39,7 @@ export default function Group({ groups, notify = false }: { groups: CoachGroup[]
       if (p.error) return setError(errMsg(p.error));
       const list = (p.data ?? []) as Player[];
       setPlayers(list);
-      // Рейтинг по баллам: если баллы не загрузились, список остаётся по алфавиту
+      // Рейтинг по баллам: если баллы не загрузились, список остается по алфавиту
       const led = await fetchLedgerTotals(list.map(x => x.id)); // чтение по ключу, общий порядок с карточкой игрока
       if (led.error) { setTotalsError(true); return setRanked(true); }
       const sums = led.totals;
@@ -81,7 +81,7 @@ export default function Group({ groups, notify = false }: { groups: CoachGroup[]
           ));
         })()
       )}
-      {notify && <NotifyToggle hint="Бот пришлёт сообщение, когда вам назначат группу. Чтобы сообщения приходили, один раз нажмите «Старт» в чате с ботом клуба." />}
+      {notify && <NotifyToggle hint="Бот пришлет сообщение, когда вам назначат группу. Чтобы сообщения приходили, один раз нажмите «Старт» в чате с ботом клуба." />}
     </main>
   );
 }
@@ -107,7 +107,7 @@ function PlayerCard({ gid, player, onBack }: { gid: string; player: Player; onBa
   // ручные баллы по правилам (миграция 0123); пока правила не действуют, начислять нельзя
   const [manual, setManual] = useState<ManualStatus | null>(null);
   const [manualRows, setManualRows] = useState<ManualRow[]>([]);
-  const [manualError, setManualError] = useState<string | null>(null); // ошибка чтения журнала ручных баллов: не выдаётся за «начислений нет»
+  const [manualError, setManualError] = useState<string | null>(null); // ошибка чтения журнала ручных баллов: не выдается за «начислений нет»
   const [manualTry, setManualTry] = useState(0);
   const [req, setReq] = useState(() => crypto.randomUUID());
   const [cancelId, setCancelId] = useState<string | null>(null);
@@ -132,7 +132,7 @@ function PlayerCard({ gid, player, onBack }: { gid: string; player: Player; onBa
     void (async () => {
       let total = 0;
       let count = 0;
-      let after: string | null = null; // по ключу (id), а не по смещению: запись между страницами не даёт дубля
+      let after: string | null = null; // по ключу (id), а не по смещению: запись между страницами не дает дубля
       for (;;) {
         let q = supabase.from('points_ledger').select('id, points').eq('player_id', player.id).eq('status', 'active');
         if (after) q = q.gt('id', after);
@@ -152,7 +152,7 @@ function PlayerCard({ gid, player, onBack }: { gid: string; player: Player; onBa
       const r = await supabase.rpc('group_parents', { g: gid });
       if (r.error) return setParents('na'); // функции нет или нет прав: контакты просто не показываем
       setParents(((r.data ?? []) as Parent[]).filter(x => x.player_id === player.id));
-      // ники для ссылки на чат: любая ошибка (функции ещё нет в базе, сеть) = ников нет, список родителей остаётся
+      // ники для ссылки на чат: любая ошибка (функции еще нет в базе, сеть) = ников нет, список родителей остается
       const u = await supabase.rpc('group_parent_usernames', { g: gid });
       const rows = !u.error && Array.isArray(u.data) ? (u.data as { telegram_id: number; username: string | null }[]) : [];
       setNicks(Object.fromEntries(rows.filter(x => x.username).map(x => [String(x.telegram_id), x.username as string])));
@@ -162,7 +162,7 @@ function PlayerCard({ gid, player, onBack }: { gid: string; player: Player; onBa
   const award = async () => {
     setBusy(true);
     setMsg(null);
-    // новая система: заявка с постоянным req, повтор после обрыва связи не создаёт второе начисление
+    // новая система: заявка с постоянным req, повтор после обрыва связи не создает второе начисление
     const r = await supabase.rpc('points_manual_award', { p: player.id, pts: Number(pts), note, req });
     setBusy(false);
     if (r.error) return setMsg({ ok: false, text: coachError(r.error.message) });
@@ -270,7 +270,7 @@ function PlayerCard({ gid, player, onBack }: { gid: string; player: Player; onBa
               {cancelId === m.id && (
                 <div style={{ marginTop: 8 }}>
                   <label className="ks-label" htmlFor="b-reason">Причина отмены</label>
-                  <input id="b-reason" className="ks-input" value={reason} maxLength={200} onChange={e => setReason(e.target.value)} placeholder="Например: начислил не тому ребёнку" />
+                  <input id="b-reason" className="ks-input" value={reason} maxLength={200} onChange={e => setReason(e.target.value)} placeholder="Например: начислил не тому ребенку" />
                   <div className="ks-actions" style={{ marginTop: 8 }}>
                     <button type="button" className="ks-btn secondary" onClick={() => setCancelId(null)}>Не отменять</button>
                     <button type="button" className="ks-btn" disabled={busy || reason.trim() === ''} onClick={() => void cancelManual(m.id)}>Подтвердить отмену</button>

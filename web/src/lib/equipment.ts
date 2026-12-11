@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { supabase } from './supabase';
 
-// Статусы заказа экипировки (#240, миграция 0098; «Новый» и «Отменён» — #471, 0185): порядок задаёт допустимые шаги.
-// «Отменён» не шаг: его ставит и снимает только администратор отдельными действиями (eq_cancel_order / eq_restore_order).
+// Статусы заказа экипировки (#240, миграция 0098; «Новый» и «Отменен» — #471, 0185): порядок задает допустимые шаги.
+// «Отменен» не шаг: его ставит и снимает только администратор отдельными действиями (eq_cancel_order / eq_restore_order).
 export const ORDER_STATUSES = [
   { value: 'new', label: 'Новый' },
   { value: 'accepted', label: 'Принят в заказ' },
@@ -16,7 +16,7 @@ export const isCancelled = (o: { status?: string | null }) => o.status === CANCE
 
 // Неизвестный статус (например, появившийся в базе раньше, чем обновилось приложение) показывается как «Принят в заказ».
 export const orderStatusLabel = (s: string | null | undefined) =>
-  s === CANCELLED ? 'Отменён' : ORDER_STATUSES.find(x => x.value === s)?.label ?? 'Принят в заказ';
+  s === CANCELLED ? 'Отменен' : ORDER_STATUSES.find(x => x.value === s)?.label ?? 'Принят в заказ';
 const stepOf = (s: string) => ORDER_STATUSES.findIndex(x => x.value === s);
 export const nextStatus = (s: string) => (stepOf(s) < 0 ? undefined : ORDER_STATUSES[stepOf(s) + 1]?.value);
 // «Выдан» ставится, только когда по каждой вещи заказа есть отметка выдачи (0133).
@@ -25,10 +25,10 @@ export const allKitsIssued = (lines: { kit: string }[], issues: { kit: string }[
 // Назад на шаг (только администратор); в «Новый» не возвращается (0185).
 export const prevStatus = (s: string) => (stepOf(s) < 2 ? undefined : ORDER_STATUSES[stepOf(s) - 1]?.value);
 
-/** К оплате по заказу: у отменённого 0, иначе остаток (как eq_order_due в базе). */
+/** К оплате по заказу: у отмененного 0, иначе остаток (как eq_order_due в базе). */
 export const orderDue = (o: { status?: string | null; total: number | string; paid: number | string }) =>
   isCancelled(o) ? 0 : Math.max(Number(o.total) - Number(o.paid), 0);
-/** Переплата: у отменённого всё оплаченное (возврат решает администратор), иначе оплачено сверх итога (как eq_order_overpaid). */
+/** Переплата: у отмененного все оплаченное (возврат решает администратор), иначе оплачено сверх итога (как eq_order_overpaid). */
 export const orderOverpaid = (o: { status?: string | null; total: number | string; paid: number | string }) =>
   isCancelled(o) ? Number(o.paid) : Math.max(Number(o.paid) - Number(o.total), 0);
 
@@ -40,11 +40,11 @@ export const lastStatusDate = (h: StatusEvent[] | null | undefined) => {
   return t ? t.slice(0, 10) : null;
 };
 
-// Утверждённая владельцем формулировка — две строки. Показывается, пока администратор не задал свой текст
-// (club_settings, ключ equipment.required_text; родителю текст отдаёт функция equipment_requirement).
+// Утвержденная владельцем формулировка — две строки. Показывается, пока администратор не задал свой текст
+// (club_settings, ключ equipment.required_text; родителю текст отдает функция equipment_requirement).
 export const EQUIPMENT_REQUIRED_TEXT =
   'Тренировочный комплект FC Kickstart обязателен для всех воспитанников: клуб переходит на единую тренировочную экипировку.\n' +
-  'Если у ребёнка уже есть старая форма клуба, её можно использовать.';
+  'Если у ребенка уже есть старая форма клуба, ее можно использовать.';
 export const EQUIPMENT_REQUIRED_KEY = 'equipment.required_text';
 
 export interface IssueLine { kit: string; quantity: number }
@@ -76,14 +76,14 @@ export const kitIssued = (issues: IssueRow[], kit: string) => issues.some(i => i
 
 /**
  * Подходит ли заказ под «Выдано» (want = true) или «Не выдано» (false).
- * Если выбрана вещь (kit), смотрим только на неё; иначе на заказ целиком («выдано» = выдано всё).
+ * Если выбрана вещь (kit), смотрим только на нее; иначе на заказ целиком («выдано» = выдано все).
  */
 export function orderMatchesIssue(lines: IssueLine[], issues: IssueRow[], want: boolean, kit = ''): boolean {
   const done = kit ? kitIssued(issues, kit) : issueUnits(lines, issues).full;
   return done === want;
 }
 
-/** Текст требования к тренировочной форме для родителя. До ответа базы и при ошибке показывается утверждённый текст. */
+/** Текст требования к тренировочной форме для родителя. До ответа базы и при ошибке показывается утвержденный текст. */
 export function useEquipmentRequirement() {
   const [text, setText] = useState(EQUIPMENT_REQUIRED_TEXT);
   useEffect(() => {

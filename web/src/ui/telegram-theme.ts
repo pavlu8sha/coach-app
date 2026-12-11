@@ -1,5 +1,5 @@
 // Тема UI-kit внутри Telegram (docs/MINIAPP_UI_PLAN.md, решение 1: гибрид) и личный выбор темы родителем (lib/theme.ts).
-// Рекомендуемый вариант «гибрид»: светлая/тёмная — как в Telegram, фон и поверхности — из темы Telegram,
+// Рекомендуемый вариант «гибрид»: светлая/темная — как в Telegram, фон и поверхности — из темы Telegram,
 // основной цвет (кнопки, выбранные вкладки) — синий клуба, чтобы приложение узнавалось.
 
 import { getThemePref } from '../lib/theme';
@@ -16,7 +16,7 @@ const app = (): TgThemeApp | null => (window as unknown as { Telegram?: { WebApp
 
 export type ThemeMode = 'club' | 'telegram' | 'hybrid';
 
-/** Применить тему UI-kit. club — только цвета клуба (светлая/тёмная по Telegram); telegram — полностью цвета Telegram;
+/** Применить тему UI-kit. club — только цвета клуба (светлая/темная по Telegram); telegram — полностью цвета Telegram;
  *  hybrid — фон из Telegram, основной цвет клуба. Вне Telegram «авто» — тема устройства. Личный выбор темы (lib/theme.ts) главнее. */
 export function applyTelegramTheme(mode: ThemeMode = 'hybrid'): void {
   const tg = app();
@@ -31,7 +31,7 @@ export function applyTelegramTheme(mode: ThemeMode = 'hybrid'): void {
   const run = () => {
     const pref = getThemePref();
     const scheme = tg.colorScheme === 'dark' ? 'dark' : 'light';
-    // свой выбор, отличный от схемы Telegram: цвета фона Telegram не подмешиваем, иначе тёмный фон под светлой темой
+    // свой выбор, отличный от схемы Telegram: цвета фона Telegram не подмешиваем, иначе темный фон под светлой темой
     const forced = pref !== 'auto' && pref !== scheme;
     root.setAttribute('data-theme', pref === 'auto' ? scheme : pref);
     const p = tg.themeParams;

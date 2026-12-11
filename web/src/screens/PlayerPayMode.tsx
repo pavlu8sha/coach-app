@@ -6,7 +6,7 @@ import { loadPayMode, type PayMode } from '../lib/payMode';
 // Тип оплаты игрока в карточке (миграция 0200): «Абонемент» или «Платит за визит» (20 ₾ за каждое посещение, без долга по абонементу).
 // Меняет администратор (player_set_pay_mode). Старые оплаты в абонемент остаются как есть. Итог за месяц: только факт, без сравнения «выгоды».
 // С 0206 в число визитов входят доп. посещения чужих групп (guest_visits, условия: docs/PAY_PER_VISIT_VISITS_ACCEPTANCE.md); без миграции поля нет и строка прежняя.
-// С 0229 возврат на абонемент принимает дату (pay_mode_until): месяцы до неё остаются «за визит», месяц возврата уже абонементный.
+// С 0229 возврат на абонемент принимает дату (pay_mode_until): месяцы до нее остаются «за визит», месяц возврата уже абонементный.
 type Mode = PayMode;
 /** Первое число следующего месяца (дата возврата по умолчанию). */
 const nextMonthFirst = () => { const [y, m] = today().split('-').map(Number); return new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10); };
@@ -58,7 +58,7 @@ export default function PlayerPayMode({ playerId }: { playerId: string }) {
   if (!mode) return null;
   const per = mode.pay_mode === 'per_visit';
   const until = mode.pay_mode_until ?? null;
-  const scheduled = !per && !!until && until > today(); // возврат назначен на будущую дату: пока ещё «за визит»
+  const scheduled = !per && !!until && until > today(); // возврат назначен на будущую дату: пока еще «за визит»
   const perNow = per || scheduled;
   const mi = Number(today().slice(5, 7)) - 1;
   return (

@@ -4,7 +4,7 @@ import { fake } from '../test/fakeSupabase';
 import { today } from '../lib/coach';
 import Players from './Players';
 
-// дата фиксирована: статус считается за месяц с учётом 22-го числа (docs/PLAYERS_PAY_STATUS_ACCEPTANCE.md)
+// дата фиксирована: статус считается за месяц с учетом 22-го числа (docs/PLAYERS_PAY_STATUS_ACCEPTANCE.md)
 vi.useFakeTimers({ toFake: ['Date'] });
 vi.setSystemTime(new Date(2026, 10, 15, 12, 0, 0));
 const month = today().slice(0, 7) + '-01';
@@ -34,7 +34,7 @@ describe('«Игроки»', () => {
     expect(screen.queryByText('Старый Игрок')).not.toBeInTheDocument();
   });
 
-  // Запись 28.11.2026: карточка игрока из четырёх строк; название группы в строке повторяло заголовок группы над списком.
+  // Запись 28.11.2026: карточка игрока из четырех строк; название группы в строке повторяло заголовок группы над списком.
   it('в карточке игрока нет строки с названием группы: оно только в заголовке группы', async () => {
     seed();
     render(<Players />);
@@ -91,7 +91,7 @@ describe('«Игроки»', () => {
     openFilters();
     fireEvent.change(within(screen.getByRole('dialog')).getByLabelText('Статус'), { target: { value: 'inactive' } });
     const row = screen.getByText('Старый Игрок').closest('button')!;
-    expect(within(row).getByText('Ушёл')).toBeInTheDocument();
+    expect(within(row).getByText('Ушел')).toBeInTheDocument();
   });
 
   it('нажатие на игрока открывает карточку с абонементом по месяцам', async () => {
@@ -100,7 +100,7 @@ describe('«Игроки»', () => {
     fireEvent.click((await screen.findByText('Amodeo Nolan')).closest('button')!);
     expect(await screen.findByText('Абонемент')).toBeInTheDocument();
     expect(screen.getByText('Изменить данные')).toBeInTheDocument();
-    expect(screen.getAllByText('Внести платёж').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Внести платеж').length).toBeGreaterThan(0);
     expect(screen.getByText(/KS-0002/)).toBeInTheDocument();
   });
 
@@ -110,7 +110,7 @@ describe('«Игроки»', () => {
       render(<Players />);
       await screen.findByText('Amodeo Nolan');
       fireEvent.click(screen.getByRole('button', { name: '+ Добавить' }));
-      expect(await screen.findByText('Новый ребёнок')).toBeInTheDocument();
+      expect(await screen.findByText('Новый ребенок')).toBeInTheDocument();
     });
 
     it('на странице нет селектов и чипов годов; есть «Фильтры» и «Не оплатили»', async () => {
@@ -125,7 +125,7 @@ describe('«Игроки»', () => {
       expect(screen.queryByRole('button', { name: /^Убрать/ })).not.toBeInTheDocument();
     });
 
-    it('выбор в окне сразу меняет список, считает «Фильтры · N» и даёт пилюли с «✕»', async () => {
+    it('выбор в окне сразу меняет список, считает «Фильтры · N» и дает пилюли с «✕»', async () => {
       seed();
       render(<Players />);
       await screen.findByText('Amodeo Nolan');
@@ -147,7 +147,7 @@ describe('«Игроки»', () => {
       expect(screen.queryByRole('button', { name: /^Убрать/ })).not.toBeInTheDocument();
     });
 
-    it('статус не по умолчанию даёт пилюлю; «Сбросить» возвращает значения по умолчанию', async () => {
+    it('статус не по умолчанию дает пилюлю; «Сбросить» возвращает значения по умолчанию', async () => {
       seed();
       render(<Players />);
       await screen.findByText('Amodeo Nolan');
@@ -214,12 +214,12 @@ describe('«Игроки»', () => {
   });
 });
 
-// Условия приёмки: docs/PLAYERS_PAY_STATUS_ACCEPTANCE.md
+// Условия приемки: docs/PLAYERS_PAY_STATUS_ACCEPTANCE.md
 describe('«Игроки»: месяц статуса с 22-го и «За визит»', () => {
   beforeEach(() => { vi.spyOn(window, 'scrollTo').mockImplementation(() => {}); vi.setSystemTime(new Date(2026, 10, 15, 12, 0, 0)); });
   const at = (d: number) => vi.setSystemTime(new Date(2026, 10, d, 12, 0, 0));
 
-  it('до 22-го статус за ноябрь, с 22-го за декабрь (платёж за декабрь считается)', async () => {
+  it('до 22-го статус за ноябрь, с 22-го за декабрь (платеж за декабрь считается)', async () => {
     seed();
     at(21);
     const { unmount } = render(<Players />);
@@ -235,7 +235,7 @@ describe('«Игроки»: месяц статуса с 22-го и «За ви�
     expect(screen.getAllByText('Не платил')).toHaveLength(2);
   });
 
-  it('платёж за декабрь с 22-го даёт «Оплачено»', async () => {
+  it('платеж за декабрь с 22-го дает «Оплачено»', async () => {
     seed();
     fake.db.payments = [{ player_id: 'p1', amount: 165, paid_on: '2026-11-25', for_month: '2026-12-01' }];
     at(22);
@@ -244,7 +244,7 @@ describe('«Игроки»: месяц статуса с 22-го и «За ви�
     expect(screen.getByText('Оплачено')).toBeInTheDocument();
   });
 
-  it('порог из настройки клуба: при 25 на 22-е месяц ещё ноябрь', async () => {
+  it('порог из настройки клуба: при 25 на 22-е месяц еще ноябрь', async () => {
     seed();
     fake.db.club_settings = [{ club_id: 'c1', key: 'payments.nextMonthDay', scope: null, value: '25' }];
     fake.db.clubs = [{ id: 'c1' }];

@@ -14,7 +14,7 @@ describe('RSVP: время и тексты', () => {
     expect(responseText('yes')).toBe('Будет');
   });
   it('неизвестная ошибка базы не показывается как есть', () => {
-    expect(rsvpError('что-то странное')).toBe('Не удалось выполнить действие. Попробуйте ещё раз.');
+    expect(rsvpError('что-то странное')).toBe('Не удалось выполнить действие. Попробуйте еще раз.');
   });
 
   it('ссылки в тексте находятся без знаков препинания в конце', () => {
@@ -38,7 +38,7 @@ describe('фильтр сводки и журнал', () => {
     expect(matchesFilter(null, 'all')).toBe(true);
   });
   it('activityLine: подпись действия, неизвестное действие показывается как есть', () => {
-    expect(activityLine({ action: 'rescheduled', created_at: '2026-11-06T08:00:00Z' })).toBe('06.11.2026 12:00 · Матч перенесён');
+    expect(activityLine({ action: 'rescheduled', created_at: '2026-11-06T08:00:00Z' })).toBe('06.11.2026 12:00 · Матч перенесен');
     expect(activityLine({ action: 'x_new', created_at: '2026-11-06T08:00:00Z', actor_name: 'Иван' })).toBe('06.11.2026 12:00 · x_new · Иван');
   });
 });

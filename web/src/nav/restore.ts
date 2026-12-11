@@ -6,9 +6,9 @@ import { SECTIONS } from '../lib/adminMenu';
 const SECTION_IDS: readonly string[] = SECTIONS.map(s => s.id);
 
 const RESTORABLE: Record<string, ((p: Record<string, string>) => boolean) | undefined> = {
-  // «Ещё» → раздел администратора: только известные разделы
-  section: p => SECTION_IDS.includes(p.id) || p.id === 'owner' || p.id === 'owner-expenses' || p.id === 'owner-salaries' || p.id === 'owner-pay-rates' || p.id === 'owner-report' || p.id === 'owner-directions' || p.id === 'owner-other-income', // «owner»: право проверяет сервер при загрузке, пункт «Ещё» виден только владельцу
-  // профиль родителя и «О клубе»: подэкраны без данных ребёнка
+  // «Еще» → раздел администратора: только известные разделы
+  section: p => SECTION_IDS.includes(p.id) || p.id === 'owner' || p.id === 'owner-expenses' || p.id === 'owner-salaries' || p.id === 'owner-pay-rates' || p.id === 'owner-report' || p.id === 'owner-directions' || p.id === 'owner-other-income', // «owner»: право проверяет сервер при загрузке, пункт «Еще» виден только владельцу
+  // профиль родителя и «О клубе»: подэкраны без данных ребенка
   'p.view': p => ['kids', 'equipment', 'data', 'articles', 'news', 'tournaments', 'about'].includes(p.v),
   'ab.open': p => ['branches', 'champ', 'individual', 'gk', 'equipment', 'camp'].includes(p.id),
   'ab.materials': p => ['news', 'tournaments', 'article'].includes(p.s),

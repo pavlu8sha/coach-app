@@ -7,7 +7,7 @@ const fakeWin = () => ({ opener: {} as unknown, location: { href: '' }, close: v
 afterEach(() => { delete (window as any).Telegram; });
 
 describe('вне Telegram', () => {
-  it('окно открывается сразу по нажатию, до ответа сервера; потом ему подставляется адрес, opener обнулён', async () => {
+  it('окно открывается сразу по нажатию, до ответа сервера; потом ему подставляется адрес, opener обнулен', async () => {
     const win = fakeWin();
     const open = vi.fn(() => win);
     vi.stubGlobal('open', open);
@@ -15,7 +15,7 @@ describe('вне Telegram', () => {
     const fetchMock = vi.fn(() => new Promise<Response>(r => { release = r; }));
     vi.stubGlobal('fetch', fetchMock);
     const p = openCampDoc('d1');
-    expect(open).toHaveBeenCalledTimes(1); // ещё до ответа сервера
+    expect(open).toHaveBeenCalledTimes(1); // еще до ответа сервера
     expect(open).toHaveBeenCalledWith('', '_blank');
     expect(win.opener).toBeNull();
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1)); // запрос ссылки уходит уже после открытия окна

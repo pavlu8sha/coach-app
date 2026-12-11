@@ -1,6 +1,6 @@
 import { settingNumber, type SettingValues } from './clubSettings';
 
-// Следующий месяц с N-го числа (настройка payments.nextMonthDay, по умолчанию 22) — обычный долг, а не оплата «вперёд» (миграция 0230).
+// Следующий месяц с N-го числа (настройка payments.nextMonthDay, по умолчанию 22) — обычный долг, а не оплата «вперед» (миграция 0230).
 // Правило то же, что debt_month_limit в базе: в коротком месяце порог не позже его последнего дня; недопустимая настройка — следующий месяц не считается долгом.
 export function nextMonthDue(now: Date, n: number): boolean {
   if (!Number.isFinite(n)) return false;

@@ -21,9 +21,9 @@ const ERR: [string, string][] = [
   ['reason required', 'Укажите причину отмены (до 300 символов).'],
   ['voided', 'Поступление уже отменено: обновите экран.'],
   ['not found', 'Поступление не найдено: обновите экран.'],
-  ['network', 'Нет связи. Попробуйте ещё раз.'],
+  ['network', 'Нет связи. Попробуйте еще раз.'],
 ];
-const incErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? 'Не получилось. Попробуйте ещё раз.';
+const incErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? 'Не получилось. Попробуйте еще раз.';
 const isForbidden = (e: { message: string; code?: string }) => e.code === '42501' || /forbidden/i.test(e.message);
 const num = (s: string) => Number(s.replace(/\s/g, '').replace(',', '.'));
 const monthsBack = () => {
@@ -85,14 +85,14 @@ export default function OwnerOtherIncome() {
           {months.map(m => <option key={m} value={m}>{monthName(m)}</option>)}
         </select>
       </label>
-      <p className="ks-muted" role="note">Деньги клубу не от родителей, например спонсоры. Платежи участников сюда не вносятся: они уже в отчётах. Передача собранных наличных владельцу доходом не считается.</p>
+      <p className="ks-muted" role="note">Деньги клубу не от родителей, например спонсоры. Платежи участников сюда не вносятся: они уже в отчетах. Передача собранных наличных владельцу доходом не считается.</p>
       {denied && <p role="alert" className="ks-muted">Нет доступа к этому разделу.</p>}
       {err && <p role="alert" className="ks-muted">{err}</p>}
       {!denied && !err && !data && <Loading />}
 
       {data && !denied && (
         <>
-          <ListRow title="Итого за месяц" sub={['Без отменённых']} end={<Pill tone="neutral">{gel(data.total_sum)}</Pill>} />
+          <ListRow title="Итого за месяц" sub={['Без отмененных']} end={<Pill tone="neutral">{gel(data.total_sum)}</Pill>} />
           {data.items.length === 0 && <EmptyState icon="box" title="За месяц поступлений нет" />}
           {data.items.map(i => (
             <ListRow key={i.id} title={i.source}

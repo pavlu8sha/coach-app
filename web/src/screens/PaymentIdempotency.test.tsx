@@ -5,7 +5,7 @@ import { addPayment, paymentKey } from '../lib/paymentAdd';
 import MonthPayments from './MonthPayments';
 import AdminPayments from './AdminPayments';
 
-// Условия приёмки docs/acceptance/payment-idempotency-724-2026-11-20.md, п. 11-14 (клиент).
+// Условия приемки docs/acceptance/payment-idempotency-724-2026-11-20.md, п. 11-14 (клиент).
 vi.useFakeTimers({ toFake: ['Date'] });
 vi.setSystemTime(new Date(2026, 9, 15, 12, 0, 0));
 afterEach(() => vi.setSystemTime(new Date(2026, 9, 15, 12, 0, 0)));
@@ -13,15 +13,15 @@ afterEach(() => vi.setSystemTime(new Date(2026, 9, 15, 12, 0, 0)));
 const seed = () => {
   fake.db.groups = [{ id: 'g1', name: 'U9' }];
   fake.db.prices = [{ group_id: null, kind: 'subscription', amount: 165, valid_from: '2026-09-01', valid_to: null }];
-  fake.db.players = [{ id: 'p1', full_name: 'Иванов Пётр', group_id: 'g1', status: 'active' }];
+  fake.db.players = [{ id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', status: 'active' }];
   fake.db.payments = [];
   fake.db.subscriptions = [];
 };
 const pay = async (amount: string) => {
-  fireEvent.click(await screen.findByRole('button', { name: 'Внести платёж' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Внести платеж' }));
   fireEvent.change(screen.getByLabelText(/Сумма/), { target: { value: amount } });
   fireEvent.change(screen.getByLabelText(/^Способ/), { target: { value: 'Наличные' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Записать платёж' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Записать платеж' }));
 };
 const ok = { data: { id: 'x1', duplicate: false } };
 const input = { player_id: 'p1', amount: 165, paid_on: '2026-10-15', method: 'Перевод', for_month: '2026-10-01' };
@@ -32,7 +32,7 @@ describe('payment_add: ключ операции', () => {
     fake.rpc.payment_add = () => (++n === 1 ? { error: { message: 'Failed to fetch' } } : ok);
     const a = await addPayment(input);
     const b = await addPayment(input); // повтор после потери ответа
-    await addPayment(input); // второй легальный платёж после успеха
+    await addPayment(input); // второй легальный платеж после успеха
     const keys = fake.paymentKeys();
     expect(a.error).not.toBeNull();
     expect(b.error).toBeNull();
@@ -48,7 +48,7 @@ describe('payment_add: ключ операции', () => {
     expect(k[0]).not.toBe(k[1]);
   });
 
-  it('ключ живёт не дольше 30 минут и не пишется в браузерное хранилище', () => {
+  it('ключ живет не дольше 30 минут и не пишется в браузерное хранилище', () => {
     const set = vi.spyOn(Storage.prototype, 'setItem');
     const k1 = paymentKey(input);
     expect(paymentKey(input)).toBe(k1);
@@ -57,7 +57,7 @@ describe('payment_add: ключ операции', () => {
     expect(paymentKey(input)).not.toBe(k1);
   });
 
-  it('ответ сервера передаёт признак duplicate; ключ сбрасывается и при duplicate', async () => {
+  it('ответ сервера передает признак duplicate; ключ сбрасывается и при duplicate', async () => {
     fake.rpc.payment_add = () => ({ data: { id: 'x1', duplicate: true } });
     const r = await addPayment(input);
     expect(r).toEqual({ error: null, duplicate: true });
@@ -73,14 +73,14 @@ describe('payment_add: ключ операции', () => {
 });
 
 describe('«Оплаты за месяц»: повтор платежа', () => {
-  it('ошибка сети, затем повтор: тот же ключ; после успеха следующий платёж с новым ключом', async () => {
+  it('ошибка сети, затем повтор: тот же ключ; после успеха следующий платеж с новым ключом', async () => {
     seed();
     let n = 0;
     fake.rpc.payment_add = () => (++n === 1 ? { error: { message: 'Failed to fetch' } } : ok);
     render(<MonthPayments />);
     await pay('65');
     expect(await screen.findByText(/Нет связи/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Записать платёж' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Записать платеж' }));
     await waitFor(() => expect(fake.rpcCalls('payment_add')).toHaveLength(2));
     const [k1, k2] = fake.paymentKeys();
     expect(k1).toBe(k2);
@@ -92,7 +92,7 @@ describe('«Оплаты за месяц»: повтор платежа', () => 
     fake.rpc.payment_add = () => ({ data: { id: 'x1', duplicate: true } });
     render(<MonthPayments />);
     await pay('65');
-    expect(await screen.findByText('Этот платёж уже был записан ранее, второй не создан.')).toBeInTheDocument();
+    expect(await screen.findByText('Этот платеж уже был записан ранее, второй не создан.')).toBeInTheDocument();
     expect(document.querySelector('.error')).toBeNull();
   });
 
@@ -108,23 +108,23 @@ describe('«Оплаты за месяц»: повтор платежа', () => 
 
 describe('«Платежи игрока»: повтор после потери ответа', () => {
   it('подтверждение, ошибка, повтор: оба вызова с одним ключом', async () => {
-    fake.db.players = [{ id: 'p1', full_name: 'Иванов Пётр', groups: { name: 'U9' } }];
+    fake.db.players = [{ id: 'p1', full_name: 'Иванов Петр', groups: { name: 'U9' } }];
     fake.db.payments = [];
     let n = 0;
     fake.rpc.payment_add = () => (++n === 1 ? { error: { message: 'Failed to fetch' } } : ok);
     render(<AdminPayments />);
     fireEvent.change(screen.getByLabelText('Найти игрока'), { target: { value: 'иван' } });
-    fireEvent.click(await screen.findByText('Иванов Пётр'));
-    await screen.findByText('Внести платёж', { selector: 'h3' });
+    fireEvent.click(await screen.findByText('Иванов Петр'));
+    await screen.findByText('Внести платеж', { selector: 'h3' });
     fireEvent.change(screen.getByLabelText(/Сумма/), { target: { value: '165' } });
     fireEvent.change(screen.getByLabelText(/^Способ/), { target: { value: 'Наличные' } });
     for (let i = 0; i < 2; i++) {
-      fireEvent.click(screen.getByRole('button', { name: 'Внести платёж' }));
-      fireEvent.click(await screen.findByRole('button', { name: 'Записать платёж' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Внести платеж' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Записать платеж' }));
       await waitFor(() => expect(fake.rpcCalls('payment_add')).toHaveLength(i + 1));
     }
     const [k1, k2] = fake.paymentKeys();
     expect(k1).toBe(k2);
-    expect(await screen.findByText('Платёж записан.')).toBeInTheDocument();
+    expect(await screen.findByText('Платеж записан.')).toBeInTheDocument();
   });
 });

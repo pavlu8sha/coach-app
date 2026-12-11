@@ -13,13 +13,13 @@ interface Clash { kind: string; label: string; starts_at: string; ends_at: strin
 interface Wait { kind: Kind; session_id: string; player_id: string; pos: number; total: number; offer: boolean }
 
 const err = (m: string) =>
-  m.includes('session full') ? 'Мест уже нет: место успел занять другой родитель. Вы остаётесь в очереди.'
+  m.includes('session full') ? 'Мест уже нет: место успел занять другой родитель. Вы остаетесь в очереди.'
   : m.includes('seat available') ? 'Появилось свободное место, обновите список и запишитесь.'
-  : m.includes('not in waitlist') ? 'Ребёнка уже нет в очереди.'
-  : m.includes('already booked') ? 'Ребёнок уже записан.'
+  : m.includes('not in waitlist') ? 'Ребенка уже нет в очереди.'
+  : m.includes('already booked') ? 'Ребенок уже записан.'
   : m.includes('session in the past') ? 'Занятие уже прошло.'
-  : m.includes('not eligible') ? 'Эта тренировка не для группы ребёнка. Если нужно записаться, напишите администратору.'
-  : m.includes('player not active') ? 'Запись недоступна: ребёнок сейчас не в статусе «Занимается». Напишите администратору.'
+  : m.includes('not eligible') ? 'Эта тренировка не для группы ребенка. Если нужно записаться, напишите администратору.'
+  : m.includes('player not active') ? 'Запись недоступна: ребенок сейчас не в статусе «Занимается». Напишите администратору.'
   : m.includes('session already started') ? 'Занятие уже началось, отменить запись нельзя. Напишите администратору.'
   : m.includes('attendance marked') ? 'На занятии уже отмечена посещаемость. Отменить запись может администратор, напишите ему.'
   : m.includes('too late') ? 'Слишком поздно отменять через приложение. Напишите администратору.'
@@ -41,7 +41,7 @@ const when = (iso: string, kind: Kind, endIso?: string | null) => {
 // Запись детей на индивидуальные, вратарские и дополнительные тренировки (миграция 0045). Оплату вносит администратор.
 export default function Booking() {
   const [rows, setRows] = useState<Row[] | null>(null);
-  // null = состояние неизвестно (идёт загрузка или она не удалась); [] = успешно пусто (#765, #766)
+  // null = состояние неизвестно (идет загрузка или она не удалась); [] = успешно пусто (#765, #766)
   const [kids, setKids] = useState<Kid[] | null>(null);
   const [kidsError, setKidsError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -55,7 +55,7 @@ export default function Booking() {
   const [clash, setClash] = useState<{ key: string; list: Clash[] | null } | null>(null); // list === null: проверка не удалась
   const seq = useRef(0); // номер последней загрузки: ответы более ранних не применяются
   const user = useRef<string | null | undefined>(undefined); // пользователь, для которого загружен экран
-  const lock = useRef(false); // запись/проверка идёт: повторное нажатие не запускает вторую
+  const lock = useRef(false); // запись/проверка идет: повторное нажатие не запускает вторую
 
   const load = useCallback(async () => {
     const mine = ++seq.current;
@@ -98,7 +98,7 @@ export default function Booking() {
         else waitsNext = (w.data ?? []) as Wait[];
       } catch (e) { waitsErr = errMsg(e); }
       if (!live()) return;
-      // всё применяется разом: экран не показывает промежуточное «очереди нет»
+      // все применяется разом: экран не показывает промежуточное «очереди нет»
       setKids(kidsNext); setKidsError(kidsErr);
       setWaits(waitsNext); setWaitsError(waitsErr);
       setInfo(infoNext);
@@ -120,7 +120,7 @@ export default function Booking() {
     return () => { seq.current++; sub?.data?.subscription?.unsubscribe(); };
   }, [load]);
 
-  // Перед записью проверяем пересечения ребёнка с другими занятиями: только предупреждение, запись не блокируется.
+  // Перед записью проверяем пересечения ребенка с другими занятиями: только предупреждение, запись не блокируется.
   // Если проверка не удалась, запись сама не начинается: родитель выбирает, повторить, продолжить без проверки или отказаться.
   const trySignup = async (r: Row, kid: Kid) => {
     if (lock.current) return;
@@ -166,11 +166,11 @@ export default function Booking() {
       {info && (
         <section className="ks-card" role="note">
           <b>Запись на тренировки теперь здесь</b>
-          <p style={{ margin: '6px 0' }}>Индивидуальные, вратарские и дополнительные тренировки: записывайте ребёнка на свободные места. Уведомления о новых тренировках включаются и выключаются в профиле.</p>
+          <p style={{ margin: '6px 0' }}>Индивидуальные, вратарские и дополнительные тренировки: записывайте ребенка на свободные места. Уведомления о новых тренировках включаются и выключаются в профиле.</p>
           <button type="button" className="ks-btn secondary" onClick={() => { setInfo(false); void supabase.rpc('booking_info_seen').then(() => undefined); }}>Понятно</button>
         </section>
       )}
-      <p className="muted">Запишите ребёнка на свободное место. Оплату вносит администратор клуба, статус виден здесь.</p>
+      <p className="muted">Запишите ребенка на свободное место. Оплату вносит администратор клуба, статус виден здесь.</p>
       {msg && <p className="error" role="alert">{msg}</p>}
       {kidsError && (
         <section className="ks-card" role="alert">
@@ -182,11 +182,11 @@ export default function Booking() {
       {waitsError && (
         <section className="ks-card" role="alert">
           <b>Не удалось загрузить очередь ожидания</b>
-          <p style={{ margin: '6px 0' }}>{waitsError} Пока неизвестно, стоит ли ребёнок в очереди, записаться или встать в очередь нельзя.</p>
+          <p style={{ margin: '6px 0' }}>{waitsError} Пока неизвестно, стоит ли ребенок в очереди, записаться или встать в очередь нельзя.</p>
           <button type="button" className="ks-btn secondary" disabled={loading} onClick={() => void load()}>{loading ? 'Загружаю…' : 'Повторить'}</button>
         </section>
       )}
-      {kids && kids.length === 0 && <p className="muted">К профилю не привязан ни один ребёнок, записывать некого.</p>}
+      {kids && kids.length === 0 && <p className="muted">К профилю не привязан ни один ребенок, записывать некого.</p>}
       {rows.map(r => {
         const left = r.capacity === null ? null : Math.max(0, r.capacity - r.booked.length);
         return (
@@ -208,10 +208,10 @@ export default function Booking() {
                 <div key={k.id} style={{ marginTop: 8 }}>
                   <div className="ks-line"><span>{k.name}</span>{mine.paid ? <Pill tone="success">Оплачено</Pill> : <Pill tone="warning">Не оплачено {gel(mine.amount)}</Pill>}</div>
                   <button type="button" className="ks-btn secondary" style={{ marginTop: 6 }} disabled={busy !== null} onClick={() => void act('booking_cancel', r, k)}>Отменить запись: {k.name}</button>
-                  {mine.paid && <p className="ks-muted" style={{ fontSize: 13, margin: '4px 0 0' }}>Оплата сохранится: администратор решит, оставить её клубу, перенести на другое занятие или вернуть.</p>}
+                  {mine.paid && <p className="ks-muted" style={{ fontSize: 13, margin: '4px 0 0' }}>Оплата сохранится: администратор решит, оставить ее клубу, перенести на другое занятие или вернуть.</p>}
                 </div>
               ) : r.eligible && !r.eligible.includes(k.id) ? null : (() => {
-                if (waits === null) return null; // очередь неизвестна: не предполагаем, что ребёнка в ней нет
+                if (waits === null) return null; // очередь неизвестна: не предполагаем, что ребенка в ней нет
                 const w = waits.find(x => x.session_id === r.session_id && x.player_id === k.id);
                 if (w) {
                   return (
@@ -236,7 +236,7 @@ export default function Booking() {
                       ) : (
                         <>
                           <p className="error" style={{ margin: '0 0 6px' }}>В это время у {k.name} уже есть: {clash.list.map(c => `${c.label} (${clockOf(c.starts_at)}${c.ends_at ? `–${clockOf(c.ends_at)}` : ''})`).join(', ')}.</p>
-                          <button type="button" className="ks-btn" disabled={busy !== null} onClick={() => void act('booking_signup', r, k)}>Всё равно записать: {k.name}</button>
+                          <button type="button" className="ks-btn" disabled={busy !== null} onClick={() => void act('booking_signup', r, k)}>Все равно записать: {k.name}</button>
                         </>
                       )}
                       <button type="button" className="ks-btn secondary" style={{ marginTop: 6 }} onClick={() => setClash(null)}>Не записывать</button>

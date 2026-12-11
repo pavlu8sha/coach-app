@@ -18,11 +18,11 @@ export interface ResultRowProps {
   meta: string;
   gf: number | null;
   ga: number | null;
-  /** участие своего ребёнка: «Играл», «Не играл» или без пометки; с именем при нескольких детях */
+  /** участие своего ребенка: «Играл», «Не играл» или без пометки; с именем при нескольких детях */
   kids?: { name?: string; status: Participation; goals?: number; best?: boolean; rating?: number | null }[];
 }
 
-/** Строка результата матча: светофор слева, счёт и В/Н/П справа, участие, оценка (условия О1-О5). */
+/** Строка результата матча: светофор слева, счет и В/Н/П справа, участие, оценка (условия О1-О5). */
 export default function MatchResultRow({ title, meta, gf, ga, kids = [] }: ResultRowProps) {
   const kind = resultKind(gf, ga);
   const scored = kind !== 'n';
@@ -53,7 +53,7 @@ export default function MatchResultRow({ title, meta, gf, ga, kids = [] }: Resul
             <Pill tone={TONE[kind as 'w' | 'd' | 'l']}>{RESULT_NAME[kind as 'w' | 'd' | 'l']}</Pill>
           </>
         ) : (
-          <Pill>Без счёта</Pill>
+          <Pill>Без счета</Pill>
         )}
       </span>
     </div>

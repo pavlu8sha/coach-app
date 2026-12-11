@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useBodyScrollLock } from './ConfirmSheet';
 
-/** Нижнее окно «Фильтры»: содержимое передаёт экран. Esc, фон и «Показать» закрывают, фильтры применяются сразу. */
+/** Нижнее окно «Фильтры»: содержимое передает экран. Esc, фон и «Показать» закрывают, фильтры применяются сразу. */
 export function FilterSheet({ title = 'Фильтры', children, showLabel, onReset, onClose }: { title?: string; children: ReactNode; showLabel: string; onReset: () => void; onClose: () => void }) {
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const closeNow = useRef(onClose);

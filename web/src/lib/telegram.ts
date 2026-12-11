@@ -1,5 +1,5 @@
 import { applyTelegramTheme } from '../ui/telegram-theme';
-// Обёртка над Telegram.WebApp (скрипт подключён в index.html). Вне Telegram window.Telegram.WebApp.initData пустой.
+// Обертка над Telegram.WebApp (скрипт подключен в index.html). Вне Telegram window.Telegram.WebApp.initData пустой.
 interface TgWebApp {
   initData: string;
   initDataUnsafe?: { user?: { language_code?: string; first_name?: string; last_name?: string; username?: string }; start_param?: string };
@@ -56,7 +56,7 @@ export function prepareTelegram(): void {
   if (!app) return applyTelegramTheme('hybrid'); // вне Telegram — только выбранная тема
   app.ready();
   app.expand();
-  // Решение владельца 2026-10-23: гибрид — светлая/тёмная и фон из Telegram, основной цвет — синий клуба
+  // Решение владельца 2026-10-23: гибрид — светлая/темная и фон из Telegram, основной цвет — синий клуба
   applyTelegramTheme('hybrid');
 }
 
@@ -80,7 +80,7 @@ export const closeApp = (): void => {
   else location.reload();
 };
 
-/** Можно ли предложить ярлык на экран «Домой»: только в Telegram с поддержкой и если ярлыка ещё нет. */
+/** Можно ли предложить ярлык на экран «Домой»: только в Telegram с поддержкой и если ярлыка еще нет. */
 export function homeScreenOffer(): Promise<boolean> {
   const app = tgApp();
   if (!inTelegram() || !app?.addToHomeScreen || !app.checkHomeScreenStatus) return Promise.resolve(false);

@@ -11,9 +11,9 @@ import { useConfirm } from '../ui/ConfirmSheet';
 import { errMsg } from '../lib/coach';
 
 interface Kid { id: string; name: string; group: string | null }
-// Статус привязки аккаунта ребёнка (#735): пока он неизвестен или не удалось проверить, действий над кодом нет
+// Статус привязки аккаунта ребенка (#735): пока он неизвестен или не удалось проверить, действий над кодом нет
 type LinkState = 'loading' | 'linked' | 'free' | 'error';
-// Статус действует только для того поколения списка (счётчик reload), в котором получен: с началом новой загрузки
+// Статус действует только для того поколения списка (счетчик reload), в котором получен: с началом новой загрузки
 // списка он недействителен в том же рендере (состояние «loading»), без промежутка до эффекта.
 interface LinkEntry { gen: number; s: LinkState }
 
@@ -28,7 +28,7 @@ export function myKidsAuthEvent(ev: string, session: { user?: { id?: string } } 
   if (id) memoryUser = id;
 }
 
-// «Мои дети»: привязанные дети текущего пользователя, добавление ребёнка и статус запросов.
+// «Мои дети»: привязанные дети текущего пользователя, добавление ребенка и статус запросов.
 export default function MyKids({ onBack }: { onBack: () => void }) {
   const { ask, dialog: confirmDialog } = useConfirm();
   const [kids, setKids] = useState<Kid[] | null>(() => kidsMemory?.kids ?? null);
@@ -44,19 +44,19 @@ export default function MyKids({ onBack }: { onBack: () => void }) {
   }, [statusOpen]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-  const [codes, setCodes] = useState<Record<string, string>>({}); // выданные в этой сессии коды для ребёнка
+  const [codes, setCodes] = useState<Record<string, string>>({}); // выданные в этой сессии коды для ребенка
   const [linkStates, setLinkStates] = useState<Record<string, LinkEntry>>(() => Object.fromEntries(Object.entries(kidsMemory?.links ?? {}).map(([id, st]) => [id, { gen: 0, s: st }])));
   const linkStateOf = (id: string): LinkState => { const e = linkStates[id]; return e && e.gen === reload ? e.s : 'loading'; };
   const linkStateRef = useRef(linkStateOf); // актуальный статус для обработчиков (защита от нажатия по устаревшему экрану)
   linkStateRef.current = linkStateOf;
   const kidsGen = useRef(0); // поколение списка, из которого получен текущий список детей
-  const seq = useRef<Record<string, number>>({}); // номер последней проверки ребёнка: ответ более ранней не применяется
+  const seq = useRef<Record<string, number>>({}); // номер последней проверки ребенка: ответ более ранней не применяется
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true; // при повторном запуске эффекта (StrictMode) снова «жив»
     return () => { alive.current = false; };
   }, []);
-  const seqNext = useRef(0); // общий счётчик проверок (номера не повторяются)
+  const seqNext = useRef(0); // общий счетчик проверок (номера не повторяются)
 
   useEffect(() => {
     let cancelled = false; // устаревший ответ прежней загрузки списка не применяется
@@ -85,7 +85,7 @@ export default function MyKids({ onBack }: { onBack: () => void }) {
       // ошибка и ответ не true/false не считаются «не привязан»
       next = r.error ? 'error' : r.data === true ? 'linked' : r.data === false ? 'free' : 'error';
     } catch {
-      next = 'error'; // отклонённый запрос (сеть и т.п.): тот же безопасный error, текст исключения не показываем
+      next = 'error'; // отклоненный запрос (сеть и т.п.): тот же безопасный error, текст исключения не показываем
     }
     if (!alive.current || seq.current[id] !== n) return;
     if (kidsMemory) kidsMemory.links[id] = next;
@@ -119,7 +119,7 @@ export default function MyKids({ onBack }: { onBack: () => void }) {
   };
 
   const askRevoke = async (k: Kid) => {
-    if (!(await ask({ title: 'Отозвать согласие?', lines: [['Ребёнок', k.name]], note: 'Ребёнок и все его данные пропадут из вашего приложения. Чтобы вернуть ребёнка, нужен новый код.', confirmLabel: 'Отозвать согласие', danger: true }))) return;
+    if (!(await ask({ title: 'Отозвать согласие?', lines: [['Ребенок', k.name]], note: 'Ребенок и все его данные пропадут из вашего приложения. Чтобы вернуть ребенка, нужен новый код.', confirmLabel: 'Отозвать согласие', danger: true }))) return;
     await revoke(k.id);
   };
   const revoke = async (id: string) => {
@@ -141,27 +141,27 @@ export default function MyKids({ onBack }: { onBack: () => void }) {
         <BackNav onBack={onBack} managed />
         <h1>Мои дети</h1>
         {kids.length === 0 ? (
-          <EmptyState icon="users" title="Нет привязанных детей" text="Найдите ребёнка ниже. Администратор клуба подтвердит запрос." />
+          <EmptyState icon="users" title="Нет привязанных детей" text="Найдите ребенка ниже. Администратор клуба подтвердит запрос." />
         ) : (
           kids.map(k => (
             <div key={k.id}>
               <ListRow avatar={k.name} title={k.name} sub={k.group ? [k.group] : undefined} />
               {codes[k.id] ? (
                 <div className="ks-card" style={{ marginTop: -4, marginBottom: 8 }}>
-                  <p className="muted">Код для ребёнка (действует 3 дня): ребёнок выбирает роль «Ребёнок» и вводит его при входе.</p>
+                  <p className="muted">Код для ребенка (действует 3 дня): ребенок выбирает роль «Ребенок» и вводит его при входе.</p>
                   <p style={{ fontSize: 24, letterSpacing: 4, fontWeight: 600 }}>{codes[k.id]}</p>
                 </div>
               ) : linkStateOf(k.id) === 'loading' ? (
-                <div className="ks-link-row" style={{ display: 'flex', marginBottom: 8 }}><div className="ks-back" role="status" style={{ color: 'var(--ks-text-muted)', fontWeight: 400, cursor: 'default' }}>Проверяю привязку аккаунта…</div></div> /* своя строка на всю ширину, как у кнопок «Код для ребёнка» / «Отвязать»: страница не прыгает, когда проверка закончилась */
+                <div className="ks-link-row" style={{ display: 'flex', marginBottom: 8 }}><div className="ks-back" role="status" style={{ color: 'var(--ks-text-muted)', fontWeight: 400, cursor: 'default' }}>Проверяю привязку аккаунта…</div></div> /* своя строка на всю ширину, как у кнопок «Код для ребенка» / «Отвязать»: страница не прыгает, когда проверка закончилась */
               ) : linkStateOf(k.id) === 'error' ? (
                 <div style={{ marginBottom: 8 }}>
-                  <p className="error" role="alert">Не удалось проверить привязку аккаунта ребёнка. Действия с кодом скрыты, пока проверка не пройдёт.</p>
+                  <p className="error" role="alert">Не удалось проверить привязку аккаунта ребенка. Действия с кодом скрыты, пока проверка не пройдет.</p>
                   <button type="button" className="ks-back" onClick={() => void checkLinked(k.id, reload)}>Повторить проверку</button>
                 </div>
               ) : linkStateOf(k.id) === 'linked' ? (
-                <div className="ks-link-row" style={{ display: 'flex', marginBottom: 8 }}><button type="button" className="ks-back" disabled={busy} onClick={() => void unlinkChild(k.id)}>Отвязать аккаунт ребёнка</button></div>
+                <div className="ks-link-row" style={{ display: 'flex', marginBottom: 8 }}><button type="button" className="ks-back" disabled={busy} onClick={() => void unlinkChild(k.id)}>Отвязать аккаунт ребенка</button></div>
               ) : (
-                <div className="ks-link-row" style={{ display: 'flex', marginBottom: 8 }}><button type="button" className="ks-back" disabled={busy} onClick={() => void makeCode(k.id)}>Код для ребёнка</button></div>
+                <div className="ks-link-row" style={{ display: 'flex', marginBottom: 8 }}><button type="button" className="ks-back" disabled={busy} onClick={() => void makeCode(k.id)}>Код для ребенка</button></div>
               )}
               <button type="button" className="ks-back" style={{ marginBottom: 8 }} disabled={busy} onClick={() => void askRevoke(k)}>Отозвать согласие</button>
             </div>

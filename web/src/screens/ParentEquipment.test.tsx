@@ -13,7 +13,7 @@ const order = (o: Partial<ParentOrder> = {}): ParentOrder => ({
 const answer = (orders: ParentOrder[], enabled = true) => { fake.rpc.eq_parent_orders = () => ({ enabled, orders }); };
 
 describe('Экран родителя «Экипировка» (#652, этап 7, Р11–Р12)', () => {
-  it('вызывает безопасную функцию без параметров ребёнка и показывает состав, суммы, надпись и площадку', async () => {
+  it('вызывает безопасную функцию без параметров ребенка и показывает состав, суммы, надпись и площадку', async () => {
     answer([order()]);
     render(<ParentEquipment onBack={() => {}} />);
     const card = await screen.findByRole('region', { name: 'Заказ от 04.12.2026' });
@@ -28,7 +28,7 @@ describe('Экран родителя «Экипировка» (#652, этап 7
     expect(card.textContent).not.toMatch(/NaN|undefined|null/);
   });
 
-  it('несколько детей: заказы сгруппированы по ребёнку; чужих данных экран не запрашивает', async () => {
+  it('несколько детей: заказы сгруппированы по ребенку; чужих данных экран не запрашивает', async () => {
     answer([order(), order({ id: 'o2', player_id: 'p2', player_name: 'Боря', status: 'accepted' })]);
     render(<ParentEquipment onBack={() => {}} />);
     expect(await screen.findByText('Аня')).toHaveClass('ks-label');
@@ -58,7 +58,7 @@ describe('Экран родителя «Экипировка» (#652, этап 7
     expect(screen.queryByRole('region')).toBeNull();
   });
 
-  it('отменённый заказ с оплатой: «Отменён», причина, оплата и возврат в истории, остатка нет', async () => {
+  it('отмененный заказ с оплатой: «Отменен», причина, оплата и возврат в истории, остатка нет', async () => {
     answer([order({
       status: 'cancelled', cancel_reason: 'Передумали', paid: 20, due: 240, can_edit: false,
       statuses: [{ status: 'new', at: '2026-12-04T08:00:00Z' }, { status: 'cancelled', at: '2026-12-05T08:00:00Z' }],
@@ -67,7 +67,7 @@ describe('Экран родителя «Экипировка» (#652, этап 7
     })]);
     render(<ParentEquipment onBack={() => {}} />);
     const card = await screen.findByRole('region');
-    expect(within(card).getByText('Отменён')).toBeInTheDocument();
+    expect(within(card).getByText('Отменен')).toBeInTheDocument();
     expect(card).toHaveTextContent('Причина отмены: Передумали');
     expect(card).toHaveTextContent('Оплачено: 20 ₾');
     expect(card.textContent).not.toMatch(/Остаток/);
@@ -75,12 +75,12 @@ describe('Экран родителя «Экипировка» (#652, этап 7
     const hist = await within(card).findByRole('list', { name: 'История заказа' });
     const lines = within(hist).getAllByRole('listitem').map(li => li.textContent!.replace(/\u00a0/g, ' '));
     expect(lines).toEqual([
-      '04.12.2026: Заказ создан', '04.12.2026: Оплата 50 ₾', '05.12.2026: Заказ отменён клубом: Передумали', '05.12.2026: Возврат 30 ₾',
+      '04.12.2026: Заказ создан', '04.12.2026: Оплата 50 ₾', '05.12.2026: Заказ отменен клубом: Передумали', '05.12.2026: Возврат 30 ₾',
     ]);
     expect(within(card).queryByRole('button', { name: 'Изменить' })).toBeNull();
   });
 
-  it('кнопки «Изменить» и «Отменить заказ» только при can_edit и включённом приёме', async () => {
+  it('кнопки «Изменить» и «Отменить заказ» только при can_edit и включенном приеме', async () => {
     answer([order({ can_edit: true }), order({ id: 'o2', can_edit: false, status: 'accepted' })]);
     render(<ParentEquipment onBack={() => {}} />);
     await screen.findAllByRole('region');
@@ -88,7 +88,7 @@ describe('Экран родителя «Экипировка» (#652, этап 7
     expect(screen.getAllByRole('button', { name: 'Отменить заказ' })).toHaveLength(1);
   });
 
-  it('приём выключен: кнопок нет, история остаётся видимой', async () => {
+  it('прием выключен: кнопок нет, история остается видимой', async () => {
     answer([order({ can_edit: true })], false);
     render(<ParentEquipment onBack={() => {}} />);
     await screen.findByRole('region');
@@ -121,30 +121,30 @@ describe('Экран родителя «Экипировка» (#652, этап 7
   });
 
   it('смена аккаунта: после выхода родителя A родитель B до ответа сервера не видит заказы A ни в одном кадре (приватность)', async () => {
-    answer([order({ player_name: 'Ребёнок родителя А' })]);
+    answer([order({ player_name: 'Ребенок родителя А' })]);
     parentEquipmentAuthEvent('SIGNED_IN', { user: { id: 'A' } });
     const a = render(<ParentEquipment onBack={() => {}} />);
-    await screen.findByText('Ребёнок родителя А');
+    await screen.findByText('Ребенок родителя А');
     a.unmount();
     parentEquipmentAuthEvent('SIGNED_OUT', null);
     parentEquipmentAuthEvent('SIGNED_IN', { user: { id: 'B' } });
     let release!: () => void;
     const gate = new Promise<void>(r => { release = r; });
-    fake.rpc.eq_parent_orders = async () => { await gate; return { enabled: true, orders: [order({ id: 'ob', player_name: 'Ребёнок родителя Б' })] }; };
+    fake.rpc.eq_parent_orders = async () => { await gate; return { enabled: true, orders: [order({ id: 'ob', player_name: 'Ребенок родителя Б' })] }; };
     render(<ParentEquipment onBack={() => {}} />);
-    expect(screen.queryByText('Ребёнок родителя А')).toBeNull();
+    expect(screen.queryByText('Ребенок родителя А')).toBeNull();
     expect(screen.queryByRole('region')).toBeNull();
     expect(screen.getByRole('status', { name: 'Загрузка' })).toBeInTheDocument();
     release();
-    expect(await screen.findByText('Ребёнок родителя Б')).toBeInTheDocument();
-    expect(screen.queryByText('Ребёнок родителя А')).toBeNull();
+    expect(await screen.findByText('Ребенок родителя Б')).toBeInTheDocument();
+    expect(screen.queryByText('Ребенок родителя А')).toBeNull();
   });
 
   it('смена пользователя без выхода (другой id в событии) тоже сбрасывает запомненное; поздний ответ прежнего пользователя не попадает в кэш', async () => {
     parentEquipmentAuthEvent('SIGNED_IN', { user: { id: 'A' } });
     let releaseA!: () => void;
     const gateA = new Promise<void>(r => { releaseA = r; });
-    fake.rpc.eq_parent_orders = async () => { await gateA; return { enabled: true, orders: [order({ player_name: 'Ребёнок родителя А' })] }; };
+    fake.rpc.eq_parent_orders = async () => { await gateA; return { enabled: true, orders: [order({ player_name: 'Ребенок родителя А' })] }; };
     const a = render(<ParentEquipment onBack={() => {}} />);
     parentEquipmentAuthEvent('TOKEN_REFRESHED', { user: { id: 'B' } }); // другой пользователь, пока ответ A в пути
     releaseA();
@@ -152,19 +152,19 @@ describe('Экран родителя «Экипировка» (#652, этап 7
     a.unmount();
     answer([]);
     render(<ParentEquipment onBack={() => {}} />);
-    expect(screen.queryByText('Ребёнок родителя А')).toBeNull();
+    expect(screen.queryByText('Ребенок родителя А')).toBeNull();
     expect(await screen.findByText('Заказов пока нет')).toBeInTheDocument();
   });
 
-  it('история без имён сотрудников: события родителя и клуба, правка и восстановление', () => {
+  it('история без имен сотрудников: события родителя и клуба, правка и восстановление', () => {
     const o = order({
       statuses: [{ status: 'new', at: '2026-12-04T08:00:00Z' }, { status: 'accepted', at: '2026-12-04T09:00:00Z' }],
       events: [{ event: 'edit', at: '2026-12-04T08:30:00Z', by: 'parent', reason: null }, { event: 'edit', at: '2026-12-04T08:40:00Z', by: 'club', reason: null }, { event: 'restore', at: '2026-12-04T10:00:00Z', by: 'club', reason: null }],
     });
-    expect(orderTimeline(o).map(i => i.text)).toEqual(['Заказ создан', 'Заказ изменён родителем', 'Заказ изменён клубом', 'Принят в заказ', 'Заказ восстановлен']);
+    expect(orderTimeline(o).map(i => i.text)).toEqual(['Заказ создан', 'Заказ изменен родителем', 'Заказ изменен клубом', 'Принят в заказ', 'Заказ восстановлен']);
   });
 
-  it('в «Профиле» родителя есть строка «Экипировка» (открытие экрана идёт стеком навигации)', async () => {
+  it('в «Профиле» родителя есть строка «Экипировка» (открытие экрана идет стеком навигации)', async () => {
     fake.db.users = [{ id: 'u', notifications_enabled: true }];
     render(<Profile />);
     expect(await screen.findByRole('button', { name: /Экипировка/ })).toBeInTheDocument();

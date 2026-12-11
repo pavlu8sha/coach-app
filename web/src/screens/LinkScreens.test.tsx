@@ -8,7 +8,7 @@ import LinkStatus from './LinkStatus';
 import Schedule from './Schedule';
 import TrialForm from './TrialForm';
 
-// Условия приёмки: docs/acceptance/link-screens-2026-11-21.md (С10-С15)
+// Условия приемки: docs/acceptance/link-screens-2026-11-21.md (С10-С15)
 const YEAR = new Date().getFullYear();
 type W = { Telegram?: { WebApp?: unknown } };
 const tgApp = () => ({
@@ -20,8 +20,8 @@ const kid = (id: string, name: string) => ({ player_id: id, user_id: 'u', consen
 beforeEach(() => fake.reset());
 afterEach(() => { delete (window as unknown as W).Telegram; });
 
-describe('С10: имя ребёнка в запросе', () => {
-  it('«Статус привязки» показывает имя из my_link_requests(), когда прямой выбор отдаёт players = null', async () => {
+describe('С10: имя ребенка в запросе', () => {
+  it('«Статус привязки» показывает имя из my_link_requests(), когда прямой выбор отдает players = null', async () => {
     fake.db.link_requests = [{ id: 'r1', user_id: 'u', status: 'pending', players: null }];
     fake.rpc.my_link_requests = () => [{ id: 'r1', status: 'pending', player_id: 'p1', full_name: 'Starostenko Timofey', group_name: 'U10-A' }];
     render(<LinkStatus onBack={() => undefined} />);
@@ -29,7 +29,7 @@ describe('С10: имя ребёнка в запросе', () => {
     expect(screen.queryByText('Игрок')).toBeNull();
   });
 
-  it('функции в базе ещё нет: экран работает прежним выбором, без ошибки пользователю', async () => {
+  it('функции в базе еще нет: экран работает прежним выбором, без ошибки пользователю', async () => {
     fake.db.link_requests = [{ id: 'r1', user_id: 'u', status: 'pending', players: { full_name: 'Алексей Петров' } }];
     fake.rpc.my_link_requests = () => ({ error: { message: 'Could not find the function public.my_link_requests', code: 'PGRST202' } });
     render(<LinkStatus onBack={() => undefined} />);
@@ -41,7 +41,7 @@ describe('С10: имя ребёнка в запросе', () => {
 describe('С11: согласие после подтверждения', () => {
   const pending = [{ player_id: 'p1', full_name: 'Starostenko Timofey', group_name: 'U10-A', version_id: 'v1', version: 'syn-v1' }];
 
-  it('запрос подтверждён, а доступ закрыт согласием: экран «Примите согласие», кнопка активна только с галочкой, принятие открывает ребёнка', async () => {
+  it('запрос подтвержден, а доступ закрыт согласием: экран «Примите согласие», кнопка активна только с галочкой, принятие открывает ребенка', async () => {
     fake.db.link_requests = [{ id: 'r1', user_id: 'u', status: 'approved', players: null }];
     let accepted = false;
     fake.rpc.my_pending_consents = () => (accepted ? [] : pending);
@@ -49,13 +49,13 @@ describe('С11: согласие после подтверждения', () => {
     render(<Home />);
     expect(await screen.findByRole('heading', { name: 'Примите согласие' })).toBeInTheDocument();
     expect(screen.getByText('Starostenko Timofey')).toBeInTheDocument();
-    expect(screen.queryByText('Ребёнок пока не отображается')).toBeNull();
+    expect(screen.queryByText('Ребенок пока не отображается')).toBeNull();
     const accept = screen.getByRole('button', { name: 'Принять согласие' });
     expect(accept).toBeDisabled();
     fireEvent.click(screen.getByRole('checkbox'));
     expect(accept).toBeEnabled();
     fireEvent.click(accept);
-    expect(await screen.findByRole('heading', { name: 'Мой ребёнок' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Мой ребенок' })).toBeInTheDocument();
     expect(fake.rpcCalls('accept_consent')).toEqual([{ p: 'p1', t: 'data_processing', ver: 'v1' }]);
   });
 
@@ -72,11 +72,11 @@ describe('С11: согласие после подтверждения', () => {
     spy.mockRestore();
   });
 
-  it('функции нет в базе или нечего принимать: прежний экран «Ребёнок пока не отображается»', async () => {
+  it('функции нет в базе или нечего принимать: прежний экран «Ребенок пока не отображается»', async () => {
     fake.db.link_requests = [{ id: 'r1', user_id: 'u', status: 'approved', players: null }];
     fake.rpc.my_pending_consents = () => ({ error: { message: 'Could not find the function public.my_pending_consents', code: 'PGRST202' } });
     render(<Home />);
-    expect(await screen.findByText('Ребёнок пока не отображается')).toBeInTheDocument();
+    expect(await screen.findByText('Ребенок пока не отображается')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Примите согласие' })).toBeNull();
   });
 
@@ -86,8 +86,8 @@ describe('С11: согласие после подтверждения', () => {
     render(<Home />);
     expect(await screen.findByText('Не удалось загрузить данные')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Повторить/ })).toBeInTheDocument();
-    expect(screen.queryByText('Ребёнок пока не отображается')).toBeNull();
-    expect(screen.queryByRole('heading', { name: 'Подключите профиль ребёнка' })).toBeNull();
+    expect(screen.queryByText('Ребенок пока не отображается')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Подключите профиль ребенка' })).toBeNull();
     expect(document.body.textContent).not.toMatch(/permission denied|42501/);
   });
 
@@ -96,7 +96,7 @@ describe('С11: согласие после подтверждения', () => {
     fake.rpc.my_pending_consents = () => Promise.reject(new Error('Failed to fetch'));
     render(<Home />);
     expect(await screen.findByText('Не удалось загрузить данные')).toBeInTheDocument();
-    expect(screen.queryByText('Ребёнок пока не отображается')).toBeNull();
+    expect(screen.queryByText('Ребенок пока не отображается')).toBeNull();
     expect(document.body.textContent).not.toMatch(/Failed to fetch/);
   });
 
@@ -112,23 +112,26 @@ describe('С11: согласие после подтверждения', () => {
   it('успешный пустой массив: обычный онбординг', async () => {
     fake.rpc.my_pending_consents = () => [];
     render(<Home />);
-    expect(await screen.findByRole('heading', { name: 'Подключите профиль ребёнка' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Подключите профиль ребенка' })).toBeInTheDocument();
     expect(screen.queryByText('Не удалось загрузить данные')).toBeNull();
   });
 
-  it('нативная кнопка Telegram «Принять согласие» показывается только после галочки', async () => {
+  it('в Telegram кнопка «Принять согласие» внутри карточки согласия, нативная кнопка под нижним меню не показывается (#1044)', async () => {
     const app = tgApp();
     (window as unknown as W).Telegram = { WebApp: app };
     fake.rpc.my_pending_consents = () => pending;
     render(<Home />);
     fireEvent.click(await screen.findByRole('checkbox'));
-    await waitFor(() => expect(app.MainButton.show).toHaveBeenCalled());
-    expect(app.MainButton.setText).toHaveBeenCalledWith('Принять согласие');
+    const btn = await screen.findByRole('button', { name: 'Принять согласие' });
+    expect(btn).toBeEnabled();
+    expect(btn.closest('.ks-consent')).not.toBeNull();
+    expect(app.MainButton.show).not.toHaveBeenCalled();
+    expect(app.MainButton.setText).not.toHaveBeenCalledWith('Принять согласие');
   });
 });
 
-describe('С16: второй ребёнок ждёт согласия при уже видимом первом', () => {
-  it('карточка первого ребёнка и блок «Примите согласие» для второго; после принятия блок исчезает', async () => {
+describe('С16: второй ребенок ждет согласия при уже видимом первом', () => {
+  it('карточка первого ребенка и блок «Примите согласие» для второго; после принятия блок исчезает', async () => {
     fake.db.player_guardians = [kid('p1', 'Алексей Петров')];
     let accepted = false;
     fake.rpc.my_pending_consents = () => (accepted ? [] : [{ player_id: 'p2', full_name: 'Мария Петрова', group_name: null, version_id: 'v1', version: 'syn-v1' }]);
@@ -143,7 +146,7 @@ describe('С16: второй ребёнок ждёт согласия при у�
     expect(screen.queryByRole('heading', { name: 'Примите согласие' })).toBeNull();
     expect(fake.rpcCalls('accept_consent')).toEqual([{ p: 'p2', t: 'data_processing', ver: 'v1' }]);
   });
-  it('сбой проверки при уже видимом ребёнке: ошибка загрузки с повтором, а не молчаливое отсутствие блока', async () => {
+  it('сбой проверки при уже видимом ребенке: ошибка загрузки с повтором, а не молчаливое отсутствие блока', async () => {
     fake.db.player_guardians = [kid('p1', 'Алексей Петров')];
     fake.rpc.my_pending_consents = () => ({ error: { message: 'boom', code: '500' } });
     render(<Home />);
@@ -152,7 +155,7 @@ describe('С16: второй ребёнок ждёт согласия при у�
 });
 
 describe('С17: ошибка загрузки запросов на привязку не скрывается на главной', () => {
-  it('RPC 42501/500: когда ребёнок уже виден, он остаётся, а ошибка запросов показана с повтором (#761); технического текста нет', async () => {
+  it('RPC 42501/500: когда ребенок уже виден, он остается, а ошибка запросов показана с повтором (#761); технического текста нет', async () => {
     fake.db.player_guardians = [kid('p1', 'Алексей Петров')];
     fake.rpc.my_link_requests = () => ({ error: { message: 'permission denied for function my_link_requests', code: '42501' } });
     render(<Home />);
@@ -168,7 +171,7 @@ describe('С17: ошибка загрузки запросов на привяз
     fake.rejects.link_requests = 'Failed to fetch'; // прямой выбор тоже не отвечает: сети нет
     render(<Home />);
     expect(await screen.findByText('Не удалось загрузить данные')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Подключите профиль ребёнка' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Подключите профиль ребенка' })).toBeNull();
   });
 
   it('RPC выбросил rejected Promise, а прямой SELECT link_requests успешен: fallback не маскирует сбой, Failure с повтором', async () => {
@@ -210,7 +213,7 @@ describe('С17: ошибка загрузки запросов на привяз
     expect(await screen.findByRole('heading', { name: 'Запрос отправлен' })).toBeInTheDocument();
   });
 
-  it('PGRST202 (функции ещё нет): прежний выбор, ошибки нет; успешный пустой ответ: обычный онбординг', async () => {
+  it('PGRST202 (функции еще нет): прежний выбор, ошибки нет; успешный пустой ответ: обычный онбординг', async () => {
     fake.db.link_requests = [{ id: 'r1', user_id: 'u', status: 'pending', players: { full_name: 'Алексей Петров' } }];
     fake.rpc.my_link_requests = () => ({ error: { message: 'Could not find the function', code: 'PGRST202' } });
     const first = render(<Home />);
@@ -219,16 +222,16 @@ describe('С17: ошибка загрузки запросов на привяз
     fake.db.link_requests = [];
     fake.rpc.my_link_requests = () => [];
     render(<Home />);
-    expect(await screen.findByRole('heading', { name: 'Подключите профиль ребёнка' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Подключите профиль ребенка' })).toBeInTheDocument();
     expect(screen.queryByText('Не удалось загрузить данные')).toBeNull();
   });
 });
 
-describe('С12: поиск ребёнка', () => {
+describe('С12: поиск ребенка', () => {
   const found = [{ player_id: 'p1', full_name: 'Starostenko Timofey', group_name: 'U10-A' }];
   const pick = async () => {
     fake.rpc.search_players_for_link = () => found;
-    fireEvent.change(screen.getByLabelText('Фамилия или имя ребёнка'), { target: { value: 'star' } });
+    fireEvent.change(screen.getByLabelText('Фамилия или имя ребенка'), { target: { value: 'star' } });
     fireEvent.click(screen.getByRole('button', { name: 'Найти' }));
     fireEvent.click(await screen.findByRole('button', { name: /Starostenko Timofey/ }));
   };
@@ -254,27 +257,27 @@ describe('С12: поиск ребёнка', () => {
 });
 
 describe('С13: «Расписание» без детей', () => {
-  it('гость, ребёнок и любой экран «все группы» без групп: без слов про подтверждение связи', async () => {
+  it('гость, ребенок и любой экран «все группы» без групп: без слов про подтверждение связи', async () => {
     fake.db.groups = [];
     render(<Schedule all editable={false} />);
     expect(await screen.findByText('Расписание групп пока не опубликовано. Загляните позже.')).toBeInTheDocument();
     expect(screen.queryByText(/подтвердит связь/)).toBeNull();
   });
 
-  it('родитель без привязанных детей: прежний текст про связь остаётся', async () => {
+  it('родитель без привязанных детей: прежний текст про связь остается', async () => {
     fake.db.player_guardians = [];
     render(<Schedule />);
-    expect(await screen.findByText(/подтвердит связь с ребёнком/)).toBeInTheDocument();
+    expect(await screen.findByText(/подтвердит связь с ребенком/)).toBeInTheDocument();
   });
 });
 
 describe('С14: «О клубе»', () => {
-  it('роль «Ребёнок»: кнопки «Написать администратору» нет', () => {
+  it('роль «Ребенок»: кнопки «Написать администратору» нет', () => {
     render(<About role="child" onChangeRole={() => undefined} />);
     expect(screen.queryByRole('link', { name: 'Написать администратору' })).toBeNull();
     expect(screen.getByRole('button', { name: /^Филиалы/ })).toBeInTheDocument();
   });
-  it('гость остаётся с кнопкой', () => {
+  it('гость остается с кнопкой', () => {
     render(<About role="guest" onChangeRole={() => undefined} />);
     expect(screen.getByRole('link', { name: 'Написать администратору' })).toBeInTheDocument();
   });
@@ -284,14 +287,14 @@ describe('С15: заявка на пробную тренировку', () => {
   const t = (p: string, v: string) => fireEvent.change(screen.getByPlaceholderText(p), { target: { value: v } });
   it('год 2003: сказано, какой год нужен, кнопка неактивна; с верным годом подсказка исчезает и кнопка активна', () => {
     render(<TrialForm startOpen />);
-    t('Ваше имя', 'Павел'); t('Имя и фамилия ребёнка', 'Ivan Petrov'); t('Год рождения ребёнка', '2003'); t('Телефон', '+79779518241');
+    t('Ваше имя', 'Павел'); t('Имя и фамилия ребенка', 'Ivan Petrov'); t('Год рождения ребенка', '2003'); t('Телефон', '+79779518241');
     fireEvent.click(screen.getByRole('checkbox'));
     const btn = screen.getByRole('button', { name: 'Отправить заявку' });
     expect(btn).toBeDisabled();
-    expect(screen.getByText(new RegExp(`год рождения ребёнка от ${YEAR - 18} до ${YEAR - 2}`))).toBeInTheDocument();
-    t('Год рождения ребёнка', String(YEAR - 8));
+    expect(screen.getByText(new RegExp(`год рождения ребенка от ${YEAR - 18} до ${YEAR - 2}`))).toBeInTheDocument();
+    t('Год рождения ребенка', String(YEAR - 8));
     expect(btn).toBeEnabled();
-    expect(screen.queryByText(/год рождения ребёнка от/)).toBeNull();
+    expect(screen.queryByText(/год рождения ребенка от/)).toBeNull();
   });
   it('пустая форма: перечислено, чего не хватает, в том числе согласие', () => {
     render(<TrialForm startOpen />);

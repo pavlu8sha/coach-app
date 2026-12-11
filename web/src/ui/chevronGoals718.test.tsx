@@ -13,7 +13,7 @@ describe('календарь: SVG-шевроны вместо «‹»/«›» (#
 
   it('кнопки листания сохраняют доступное имя и содержат SVG без текстовых стрелок', async () => {
     render(<ParentCalendar />);
-    await screen.findByText('Календарь ребёнка');
+    await screen.findByText('Календарь ребенка');
     for (const name of ['Предыдущий месяц', 'Следующий месяц']) {
       const b = screen.getByRole('button', { name });
       expect(b.textContent).toBe('');

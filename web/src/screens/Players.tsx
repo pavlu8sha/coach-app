@@ -21,7 +21,7 @@ interface Sub { player_id: string; discount: boolean; written_off: boolean }
 type StatusFilter = 'active' | 'paused' | 'inactive' | 'all';
 
 const calendarMonth = () => today().slice(0, 7) + '-01';
-/** Месяц статуса: календарный; с N-го числа (payments.nextMonthDay, по умолчанию 22) следующий, он уже считается долгом, а не оплатой «вперёд» (0230). */
+/** Месяц статуса: календарный; с N-го числа (payments.nextMonthDay, по умолчанию 22) следующий, он уже считается долгом, а не оплатой «вперед» (0230). */
 const statusMonth = (nextDue: boolean) => {
   const [y, m] = calendarMonth().split('-').map(Number);
   return nextDue ? new Date(y, m, 1).toLocaleDateString('en-CA') : calendarMonth();
@@ -37,7 +37,7 @@ function payState(got: number, tariff: number | null, sub?: Sub): { tone: Tone; 
   return { tone: 'danger', label: 'Не платил' };
 }
 
-// «Игроки» для администратора: поиск, фильтры, статус оплаты за текущий месяц. Права проверяет база (администратор читает всё).
+// «Игроки» для администратора: поиск, фильтры, статус оплаты за текущий месяц. Права проверяет база (администратор читает все).
 export default function Players() {
   const [players, setPlayers] = useState<Row[] | null>(null);
   const [hasJoinedColumn, setHasJoinedColumn] = useState(false); // 0251 применена: колонка players.joined_on читается
@@ -47,7 +47,7 @@ export default function Players() {
   const [prices, setPrices] = useState<Price[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
-  // Фильтры живут в записи списка (entry: 0) и возвращаются при «Назад» из карточки. Поиск на диск не пишем: в нём могут быть имена детей.
+  // Фильтры живут в записи списка (entry: 0) и возвращаются при «Назад» из карточки. Поиск на диск не пишем: в нем могут быть имена детей.
   const nav = useNav();
   const [q, setQ] = useNavState('q', '', { entry: 0 });
   const [gidPick, setGid] = useNavState('gid', '', { entry: 0, persist: { kind: 'uuid' } });
@@ -66,7 +66,7 @@ export default function Players() {
       const profile = 'player_profiles(first_name, last_name, primary_position, jersey_number, jersey_team, jersey_season_start)';
       const base = 'id, full_name, group_id, birth_date, status, external_id';
       const selectPlayers = (cols: string) => supabase.from('players').select(`${base}, ${cols}${profile}`).order('full_name').limit(1000) as unknown as PromiseLike<{ data: Row[] | null; error: { code?: string; message: string } | null }>;
-      // дата вступления (0251): без миграции колонки нет — читаем без неё, поле в форме скрыто
+      // дата вступления (0251): без миграции колонки нет — читаем без нее, поле в форме скрыто
       let p = await selectPlayers('joined_on, pay_mode, pay_mode_from, pay_mode_until, ');
       const joinedLoaded = !p.error;
       if (p.error && isMissingColumn(p.error)) p = await selectPlayers('pay_mode, pay_mode_from, pay_mode_until, ');
@@ -117,14 +117,14 @@ export default function Players() {
     nav.backToRoot();
     setReload(n => n + 1);
   };
-  // Карточка и правка — вложенные экраны стека; игрока берём из уже загруженного списка по id
+  // Карточка и правка — вложенные экраны стека; игрока берем из уже загруженного списка по id
   const topId = nav.top.params.id;
   const found = topId ? players.find(p => p.id === topId) : undefined;
   const profileOf = (p: Row): ProfileRow => (Array.isArray(p.player_profiles) ? p.player_profiles[0] : p.player_profiles) ?? { first_name: null, last_name: null, primary_position: null, jersey_number: null, jersey_team: null, jersey_season_start: null };
   const asCard = (p: Row): CardPlayer => ({ ...profileOf(p), id: p.id, full_name: p.full_name, birth_date: p.birth_date, group_id: p.group_id, status: p.status, external_id: p.external_id, group_name: groupName.get(p.group_id ?? '') ?? null });
   const openCard = (p: Row) => nav.push('card', { id: p.id });
   if (nav.top.screen === 'edit') {
-    if (topId && !found) return <Loading title="Игроки" />; // игрока уже нет в списке: вернёмся к списку
+    if (topId && !found) return <Loading title="Игроки" />; // игрока уже нет в списке: вернемся к списку
     const initial: PlayerForm = found
       ? { ...profileOf(found), id: found.id, full_name: found.full_name, birth_date: found.birth_date, group_id: found.group_id, status: found.status, external_id: found.external_id, joined_on: found.joined_on }
       : { full_name: '', first_name: null, last_name: null, primary_position: null, jersey_number: null, jersey_team: null, jersey_season_start: null, birth_date: null, group_id: null, status: 'active', external_id: null, joined_on: hasJoinedColumn ? null : undefined };

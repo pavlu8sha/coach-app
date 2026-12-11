@@ -9,12 +9,12 @@ describe('coachError', () => {
     expect(coachError('points must be between 1 and 5')).toBe('Баллы: от 1 до 5.');
   });
   it('сообщает, что функция не установлена в базе', () => {
-    expect(coachError('Could not find the function public.save_match')).toContain('ещё не установлена');
-    expect(coachError('schema cache is stale')).toContain('ещё не установлена');
+    expect(coachError('Could not find the function public.save_match')).toContain('еще не установлена');
+    expect(coachError('schema cache is stale')).toContain('еще не установлена');
   });
   it('неизвестную ошибку не показывает как есть, даже на русском', () => {
-    expect(coachError('что-то новое')).toBe('Не удалось выполнить действие. Попробуйте ещё раз.');
-    expect(coachError('Ошибка запроса: отношение "players" не существует (SQLSTATE 42P01)')).toBe('Не удалось выполнить действие. Попробуйте ещё раз.');
+    expect(coachError('что-то новое')).toBe('Не удалось выполнить действие. Попробуйте еще раз.');
+    expect(coachError('Ошибка запроса: отношение "players" не существует (SQLSTATE 42P01)')).toBe('Не удалось выполнить действие. Попробуйте еще раз.');
   });
 });
 

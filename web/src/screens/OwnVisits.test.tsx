@@ -4,8 +4,8 @@ import { fake } from '../test/fakeSupabase';
 import { today } from '../lib/coach';
 import OwnVisits, { ATTENDANCE_SAVED } from './OwnVisits';
 
-// Условия приёмки: docs/PAY_PER_VISIT_ACCEPTANCE.md, п. 12 (экран «Отметки»: оплата за визит)
-const visit = (over: Record<string, unknown> = {}) => ({ session_id: 'sid-1', player_id: 'p1', amount: 20, paid: false, paid_amount: null, method: null, players: { full_name: 'Иванов Пётр' }, ...over });
+// Условия приемки: docs/PAY_PER_VISIT_ACCEPTANCE.md, п. 12 (экран «Отметки»: оплата за визит)
+const visit = (over: Record<string, unknown> = {}) => ({ session_id: 'sid-1', player_id: 'p1', amount: 20, paid: false, paid_amount: null, method: null, players: { full_name: 'Иванов Петр' }, ...over });
 beforeEach(() => {
   fake.db.sessions = [{ id: 'sid-1', group_id: 'g1', source_key: `ATT|${today()}` }];
   fake.db.own_visits = [];
@@ -18,10 +18,10 @@ describe('«Оплата за визит»', () => {
     await waitFor(() => expect(container.querySelector('section')).toBeNull());
   });
 
-  it('визит показан с суммой и долгом; оплата с подтверждением идёт через own_visit_set_paid', async () => {
+  it('визит показан с суммой и долгом; оплата с подтверждением идет через own_visit_set_paid', async () => {
     fake.db.own_visits = [visit()];
     render(<OwnVisits gid="g1" date={today()} />);
-    expect(await screen.findByText('Иванов Пётр')).toBeInTheDocument();
+    expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
     expect(screen.getByText('20 ₾')).toBeInTheDocument();
     expect(screen.getByText('Не оплачено')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Перевод' }));
@@ -43,9 +43,9 @@ describe('«Оплата за визит»', () => {
 
   it('после сохранения отметок список обновляется', async () => {
     render(<OwnVisits gid="g1" date={today()} />);
-    await waitFor(() => expect(screen.queryByText('Иванов Пётр')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText('Иванов Петр')).not.toBeInTheDocument());
     fake.db.own_visits = [visit()];
     window.dispatchEvent(new Event(ATTENDANCE_SAVED));
-    expect(await screen.findByText('Иванов Пётр')).toBeInTheDocument();
+    expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
   });
 });

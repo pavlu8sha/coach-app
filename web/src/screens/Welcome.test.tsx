@@ -11,7 +11,7 @@ describe('страница без входа', () => {
     expect(screen.queryByText(/Уже есть аккаунт/)).toBeNull();
   });
 
-  it('«Войти» показывается только когда вход из браузера включён', () => {
+  it('«Войти» показывается только когда вход из браузера включен', () => {
     const onLogin = vi.fn();
     render(<Welcome onLogin={onLogin} />);
     fireEvent.click(screen.getByRole('button', { name: 'Войти' }));

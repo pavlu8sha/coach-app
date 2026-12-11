@@ -33,10 +33,10 @@ describe('equipmentCsv', () => {
 
   it('условие 5: пустой размер, нет группы, даты и номера дают пустые ячейки', () => {
     const l = lines(equipmentCsv([order({
-      ordered_on: null, players: { full_name: 'Петров Пётр', groups: null }, number: null, location: null,
+      ordered_on: null, players: { full_name: 'Петров Петр', groups: null }, number: null, location: null,
       equipment_order_lines: [{ kit: 'Дождевик', size: null, quantity: 2 }],
     })], ''));
-    expect(l[1]).toBe(';;Петров Пётр;;;Дождевик;;2;o1');
+    expect(l[1]).toBe(';;Петров Петр;;;Дождевик;;2;o1');
     expect(l[1]).not.toMatch(/null|не указан|Без группы/);
   });
 
@@ -96,7 +96,7 @@ describe('notOrderedPlayers (docs/acceptance/eq-not-ordered-filter-2026-11-13.md
     const r = notOrderedPlayers([pl('a', 'Без заказов'), pl('b', 'Другая вещь'), pl('c', 'Есть комплект')], [ord('b', ['Дождевик']), ord('c', [KIT, 'Дождевик'])], KIT, '', '');
     expect(r.map(p => p.id)).toEqual(['a', 'b']);
   });
-  it('условие 4: отменённый заказ не считается, неотменённый (любой статус) считается', () => {
+  it('условие 4: отмененный заказ не считается, неотмененный (любой статус) считается', () => {
     const r = notOrderedPlayers([pl('a', 'Я'), pl('b', 'Ты')], [ord('a', [KIT], 'cancelled'), ord('b', [KIT], 'issued')], KIT, '', '');
     expect(r.map(p => p.id)).toEqual(['a']);
   });
@@ -104,7 +104,7 @@ describe('notOrderedPlayers (docs/acceptance/eq-not-ordered-filter-2026-11-13.md
     expect(notOrderedPlayers([pl('a', 'Я', { status: 'inactive' })], [], KIT, '', '')).toEqual([]);
   });
   it('условие 6: поиск по имени и группа', () => {
-    const ps = [pl('a', 'Иванов Иван'), pl('b', 'Петров Пётр', { groups: { name: 'U12' } }), pl('c', 'Без группы', { groups: null })];
+    const ps = [pl('a', 'Иванов Иван'), pl('b', 'Петров Петр', { groups: { name: 'U12' } }), pl('c', 'Без группы', { groups: null })];
     expect(notOrderedPlayers(ps, [], KIT, 'иван', '').map(p => p.id)).toEqual(['a']);
     expect(notOrderedPlayers(ps, [], KIT, '', 'U12').map(p => p.id)).toEqual(['b']);
   });
@@ -124,6 +124,6 @@ describe('notOrderedCsv', () => {
     const csv = notOrderedCsv([pl('1', 'Яковлев', { groups: { name: 'U12' } }), pl('2', 'Без', { groups: null }), pl('3', 'Петров', { groups: { name: 'U10-A' } }), pl('4', 'Арутюнов', { groups: { name: 'U12' } })]);
     expect(lines(csv)).toEqual(['U10-A', 'Петров', '', 'U12', 'Арутюнов', 'Яковлев', '', 'Без группы', 'Без']);
   });
-  it('условие 9: пустой список даёт пустую строку', () => { expect(notOrderedCsv([])).toBe(''); });
+  it('условие 9: пустой список дает пустую строку', () => { expect(notOrderedCsv([])).toBe(''); });
   it('условие 10: имя файла', () => { expect(notOrderedFileName('2026-11-13')).toBe('equipment-not-ordered-2026-11-13.csv'); });
 });

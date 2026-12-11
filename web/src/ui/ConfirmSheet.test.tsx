@@ -8,7 +8,7 @@ function Probe({ onResult, req }: { onResult: (ok: boolean) => void; req?: Parti
   const { ask, dialog } = useConfirm();
   return (
     <>
-      <button type="button" onClick={() => void ask({ title: 'Записать платёж?', lines: [['Сумма', '50 ₾'], ['Игрок', null]], confirmLabel: 'Записать', ...req }).then(onResult)}>открыть</button>
+      <button type="button" onClick={() => void ask({ title: 'Записать платеж?', lines: [['Сумма', '50 ₾'], ['Игрок', null]], confirmLabel: 'Записать', ...req }).then(onResult)}>открыть</button>
       {dialog}
     </>
   );
@@ -19,7 +19,7 @@ describe('окно подтверждения', () => {
     let result: boolean | null = null;
     render(<Probe onResult={ok => { result = ok; }} />);
     fireEvent.click(screen.getByRole('button', { name: 'открыть' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Записать платёж?' });
+    const dialog = await screen.findByRole('dialog', { name: 'Записать платеж?' });
     expect(dialog).toHaveTextContent('50 ₾');
     expect(dialog).not.toHaveTextContent('Игрок');
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Записать' })); });
@@ -67,8 +67,8 @@ describe('окно подтверждения', () => {
   it('заголовок — настоящий заголовок, диалог связан с ним через aria-labelledby (#718, A1/C3)', async () => {
     render(<Probe onResult={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'открыть' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Записать платёж?' });
-    const heading = screen.getByRole('heading', { name: 'Записать платёж?' });
+    const dialog = await screen.findByRole('dialog', { name: 'Записать платеж?' });
+    const heading = screen.getByRole('heading', { name: 'Записать платеж?' });
     expect(heading.className).toContain('ks-confirm-title');
     expect(dialog.getAttribute('aria-labelledby')).toBe(heading.id);
     expect(dialog.hasAttribute('aria-label')).toBe(false);
@@ -76,10 +76,10 @@ describe('окно подтверждения', () => {
 
   it('опасное действие: тематическая кнопка без фиксированного цвета, фокус на «Отмена»', async () => {
     const results: boolean[] = [];
-    render(<Probe onResult={ok => { results.push(ok); }} req={{ danger: true, confirmLabel: 'Отменить платёж' }} />);
+    render(<Probe onResult={ok => { results.push(ok); }} req={{ danger: true, confirmLabel: 'Отменить платеж' }} />);
     fireEvent.click(screen.getByRole('button', { name: 'открыть' }));
     await screen.findByRole('dialog');
-    const danger = screen.getByRole('button', { name: 'Отменить платёж' });
+    const danger = screen.getByRole('button', { name: 'Отменить платеж' });
     expect(danger.className).toContain('ks-confirm-danger');
     expect(danger.getAttribute('style') ?? '').not.toContain('background');
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Отмена' }));
@@ -108,7 +108,7 @@ describe('опасная кнопка: токены и контраст', () => 
   const light = tokens.slice(0, tokens.indexOf('@media'));
   const dark = tokens.slice(tokens.indexOf(":root[data-theme='dark']"));
   const auto = tokens.slice(tokens.indexOf('@media'), tokens.indexOf(":root[data-theme='dark']"));
-  it('утверждённые значения токенов закреплены', () => {
+  it('утвержденные значения токенов закреплены', () => {
     expect(val(light, '--ks-danger')).toBe('#c0392b');
     expect(val(light, '--ks-on-danger')).toBe('#ffffff');
     for (const b of [dark, auto]) { expect(val(b, '--ks-danger')).toBe('#f0866f'); expect(val(b, '--ks-on-danger')).toBe('#0b1020'); }
@@ -117,7 +117,7 @@ describe('опасная кнопка: токены и контраст', () => 
     expect(kit).toMatch(/\.ks-card h2\.ks-confirm-title[^{]*\{[^}]*margin: 0 0 8px/);
   });
   it('светлая тема', () => { expect(ratio(val(light, '--ks-danger'), val(light, '--ks-on-danger'))).toBeGreaterThanOrEqual(4.5); });
-  it('тёмная тема (явная и по системе)', () => {
+  it('темная тема (явная и по системе)', () => {
     expect(ratio(val(dark, '--ks-danger'), val(dark, '--ks-on-danger'))).toBeGreaterThanOrEqual(4.5);
     expect(ratio(val(auto, '--ks-danger'), val(auto, '--ks-on-danger'))).toBeGreaterThanOrEqual(4.5);
   });

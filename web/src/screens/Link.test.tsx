@@ -6,17 +6,17 @@ import { supabase } from '../lib/supabase';
 import Link from './Link';
 
 const search = (q: string) => {
-  fireEvent.change(screen.getByLabelText('Фамилия или имя ребёнка'), { target: { value: q } });
+  fireEvent.change(screen.getByLabelText('Фамилия или имя ребенка'), { target: { value: q } });
   fireEvent.click(screen.getByRole('button', { name: 'Найти' }));
 };
 const found = [{ player_id: 'p1', full_name: 'Алексей Петров', group_name: 'U10-A' }];
 
-describe('привязка ребёнка', () => {
+describe('привязка ребенка', () => {
   it('поиск недоступен, пока введено меньше 3 букв', () => {
     render(<Link />);
-    fireEvent.change(screen.getByLabelText('Фамилия или имя ребёнка'), { target: { value: 'Пе' } });
+    fireEvent.change(screen.getByLabelText('Фамилия или имя ребенка'), { target: { value: 'Пе' } });
     expect(screen.getByRole('button', { name: 'Найти' })).toBeDisabled();
-    expect(screen.getByText(/Введите ещё 1 букву/)).toBeInTheDocument();
+    expect(screen.getByText(/Введите еще 1 букву/)).toBeInTheDocument();
   });
 
   it('выбор → согласие → запрос уходит с версией согласия', async () => {
@@ -53,7 +53,7 @@ describe('привязка ребёнка', () => {
     expect(await screen.findByText(/Слишком много запросов и отмен за час/)).toBeInTheDocument();
   });
 
-  it('согласия нет до выбора ребёнка', async () => {
+  it('согласия нет до выбора ребенка', async () => {
     fake.rpc.search_players_for_link = () => found;
     render(<Link />);
     expect(screen.queryByRole('checkbox')).toBeNull();
@@ -91,10 +91,10 @@ describe('привязка ребёнка', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Алексей Петров/ }));
     fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(screen.getByRole('button', { name: /Отправить запрос/ }));
-    expect(await screen.findByText(/Слишком много неподтверждённых/)).toBeInTheDocument();
+    expect(await screen.findByText(/Слишком много неподтвержденных/)).toBeInTheDocument();
   });
 
-  it('подтверждённый запрос сообщается родителю экрана один раз', async () => {
+  it('подтвержденный запрос сообщается родителю экрана один раз', async () => {
     fake.db.link_requests = [{ id: 'r1', user_id: 'u', status: 'approved', players: { full_name: 'Алексей Петров' } }];
     let approved = 0;
     const { rerender } = render(<Link onApproved={() => approved++} />);
@@ -104,7 +104,7 @@ describe('привязка ребёнка', () => {
     expect(approved).toBe(1);
   });
 
-  // Условия приёмки: docs/acceptance/link-trial-error-handling-2026-11-20.md
+  // Условия приемки: docs/acceptance/link-trial-error-handling-2026-11-20.md
   describe('ошибки и сброс busy', () => {
     let spy: ReturnType<typeof vi.spyOn>;
     beforeEach(() => { spy = vi.spyOn(console, 'error').mockImplementation(() => undefined); });
@@ -116,7 +116,7 @@ describe('привязка ребёнка', () => {
       fireEvent.click(screen.getByRole('checkbox'));
     };
 
-    it('поиск: отклонённый Promise — «Нет связи», кнопка «Найти» снова доступна, повтор работает', async () => {
+    it('поиск: отклоненный Promise — «Нет связи», кнопка «Найти» снова доступна, повтор работает', async () => {
       fake.rpc.search_players_for_link = () => Promise.reject(new TypeError('Failed to fetch'));
       render(<Link />);
       search('Петров');
@@ -133,11 +133,11 @@ describe('привязка ребёнка', () => {
       fake.rpc.search_players_for_link = () => ({ error: { message: 'permission denied for function search_players_for_link (SQLSTATE 42501)' } });
       render(<Link />);
       search('Петров');
-      expect(await screen.findByText('Не удалось выполнить действие. Попробуйте ещё раз.')).toBeInTheDocument();
+      expect(await screen.findByText('Не удалось выполнить действие. Попробуйте еще раз.')).toBeInTheDocument();
       noRaw();
     });
 
-    it('запрос: отклонённый Promise — сообщение, busy сброшен, повтор отправляет запрос', async () => {
+    it('запрос: отклоненный Promise — сообщение, busy сброшен, повтор отправляет запрос', async () => {
       fake.rpc.search_players_for_link = () => found;
       fake.rpc.request_link = () => Promise.reject(new TypeError('Failed to fetch'));
       render(<Link />);
@@ -159,11 +159,11 @@ describe('привязка ребёнка', () => {
       render(<Link />);
       await choose();
       fireEvent.click(screen.getByRole('button', { name: /Отправить запрос/ }));
-      expect(await screen.findByText('Не удалось выполнить действие. Попробуйте ещё раз.')).toBeInTheDocument();
+      expect(await screen.findByText('Не удалось выполнить действие. Попробуйте еще раз.')).toBeInTheDocument();
       expect(document.body.textContent).not.toContain('duplicate key');
     });
 
-    it('загрузка своих запросов: отказ не остаётся необработанным, родитель видит понятное сообщение', async () => {
+    it('загрузка своих запросов: отказ не остается необработанным, родитель видит понятное сообщение', async () => {
       const g = vi.spyOn(supabase.auth, 'getUser').mockRejectedValueOnce(new TypeError('Failed to fetch'));
       render(<Link />);
       expect(await screen.findByText(/Нет связи/)).toBeInTheDocument();
@@ -173,7 +173,7 @@ describe('привязка ребёнка', () => {
   });
 });
 
-// Условия приёмки: docs/acceptance/link-sync-761-2026-11-28.md (условия 6-8)
+// Условия приемки: docs/acceptance/link-sync-761-2026-11-28.md (условия 6-8)
 describe('после request_link: результат отправки и обновления списка (#761)', () => {
   const choose = async () => {
     fake.rpc.search_players_for_link = () => found;
@@ -197,7 +197,7 @@ describe('после request_link: результат отправки и обн
     expect(document.querySelector('.error')).toBeNull();
     expect(document.body.textContent).not.toMatch(/boom/);
     expect(opened).toBe(0);
-    expect(screen.queryByRole('button', { name: /Алексей Петров/ })).toBeNull(); // найденный ребёнок убран: запрос ушёл
+    expect(screen.queryByRole('button', { name: /Алексей Петров/ })).toBeNull(); // найденный ребенок убран: запрос ушел
   });
 
   it('7: «Обновить статусы» после успеха снимает сообщение и открывает статус', async () => {
@@ -216,7 +216,7 @@ describe('после request_link: результат отправки и обн
     expect(fake.rpcCalls('request_link')).toHaveLength(1); // повторной отправки нет
   });
 
-  it('7: повторное обновление тоже не удалось: сообщение остаётся, статус не открывается', async () => {
+  it('7: повторное обновление тоже не удалось: сообщение остается, статус не открывается', async () => {
     fake.rpc.request_link = () => 'r1';
     let opened = 0;
     render(<Link onOpenStatus={() => opened++} />);
@@ -231,11 +231,11 @@ describe('после request_link: результат отправки и обн
     expect(fake.rpcCalls('request_link')).toHaveLength(1);
   });
 
-  it('8: request_link отклонён: ошибка отправки, сообщения «Запрос отправлен» нет', async () => {
+  it('8: request_link отклонен: ошибка отправки, сообщения «Запрос отправлен» нет', async () => {
     fake.rpc.request_link = () => ({ error: { message: 'too many pending requests' } });
     render(<Link onOpenStatus={() => {}} />);
     await choose();
-    expect(await screen.findByText(/Слишком много неподтверждённых/)).toBeInTheDocument();
+    expect(await screen.findByText(/Слишком много неподтвержденных/)).toBeInTheDocument();
     expect(screen.queryByText(NOTE)).toBeNull();
   });
 

@@ -7,15 +7,15 @@ const future = '2099-01-10';
 function seed() {
   fake.db.extra_sessions = [{ id: 'e1', starts_on: future, amount: 20, place: 'Зал', extra_bookings: [] }];
   fake.db.extra_bookings = [
-    { session_id: 'e1', player_id: 'p1', paid: false, attended: null, paid_amount: null, method: null, players: { full_name: 'Иванов Пётр' } },
+    { session_id: 'e1', player_id: 'p1', paid: false, attended: null, paid_amount: null, method: null, players: { full_name: 'Иванов Петр' } },
     { session_id: 'e1', player_id: 'p2', paid: true, attended: true, paid_amount: 20, method: 'Наличные', players: { full_name: 'Сидоров Ян' } },
-    { session_id: 'old', player_id: 'p1', paid: false, extra_sessions: { starts_on: '2020-01-01', amount: 20 }, players: { full_name: 'Иванов Пётр' } },
+    { session_id: 'old', player_id: 'p1', paid: false, extra_sessions: { starts_on: '2020-01-01', amount: 20 }, players: { full_name: 'Иванов Петр' } },
   ];
   fake.db.extra_sessions[0].extra_bookings = fake.db.extra_bookings.filter(b => b.session_id === 'e1');
 }
 
 describe('«Дополнительные»', () => {
-  it('предстоящие: дата, сумма, место и счётчики', async () => {
+  it('предстоящие: дата, сумма, место и счетчики', async () => {
     seed();
     render(<Extra />);
     expect(await screen.findByText('10.01.2099 · 20 ₾')).toBeInTheDocument();
@@ -26,7 +26,7 @@ describe('«Дополнительные»', () => {
     seed();
     render(<Extra />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Долги' }));
-    expect(await screen.findByText('Иванов Пётр')).toBeInTheDocument();
+    expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
     expect(screen.getByText(/01.01.2020 · Дополнительная/)).toBeInTheDocument(); // видно, за какую тренировку долг
   });
 
@@ -35,13 +35,13 @@ describe('«Дополнительные»', () => {
     fake.rpc.extra_set_paid = () => null;
     render(<Extra />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Долги' }));
-    fireEvent.click(await screen.findByRole('button', { name: /Перевод: Иванов Пётр/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Перевод: Иванов Петр/ }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Принять оплату' }));
     await waitFor(() => expect(fake.rpcCalls('extra_set_paid')).toHaveLength(1));
     expect(fake.rpcCalls('extra_set_paid')[0]).toMatchObject({ p: 'p1', is_paid: true, mth: 'Перевод' });
   });
 
-  it('создание: сумма с запятой превращается в число; без цели создать нельзя, с группой и приглашённым — уходят в функцию', async () => {
+  it('создание: сумма с запятой превращается в число; без цели создать нельзя, с группой и приглашенным — уходят в функцию', async () => {
     seed();
     fake.db.groups = [{ id: 'g1', name: 'U9' }, { id: 'g2', name: 'U11' }];
     fake.db.players = [{ id: 'p9', full_name: 'Кузнецов Лев', status: 'active' }];
@@ -83,7 +83,7 @@ describe('«Дополнительные»', () => {
     render(<Extra />);
     fireEvent.click(await screen.findByText('10.01.2099 · 20 ₾'));
     fireEvent.change(await screen.findByLabelText('Способ оплаты'), { target: { value: 'Перевод' } });
-    const ivan = (await screen.findByText('Иванов Пётр')).closest('.ks-card') as HTMLElement;
+    const ivan = (await screen.findByText('Иванов Петр')).closest('.ks-card') as HTMLElement;
     fireEvent.click(within(ivan).getByRole('button', { name: 'Отметить оплату' }));
     await waitFor(() => expect(fake.rpcCalls('extra_set_paid')).toEqual([{ s: 'e1', p: 'p1', is_paid: true, mth: 'Перевод' }]));
     fireEvent.click(within(ivan).getByRole('tab', { name: 'Нет' }));
@@ -140,7 +140,7 @@ describe('«Дополнительные»', () => {
     await waitFor(() => expect(fake.rpcCalls('extra_cancel_session')).toEqual([{ s: 'e1', p_reason: 'Дождь' }]));
   });
 
-  it('отмена отклонена из-за отметки «Был(а)»: понятное сообщение, экран остаётся (#630)', async () => {
+  it('отмена отклонена из-за отметки «Был(а)»: понятное сообщение, экран остается (#630)', async () => {
     seed();
     fake.rpc.extra_cancel_session = () => ({ error: { message: 'attendance marked' } });
     render(<Extra />);
@@ -150,7 +150,7 @@ describe('«Дополнительные»', () => {
     expect(await screen.findByText(/Сначала снимите отметки/)).toBeInTheDocument();
   });
 
-  it('отменённая тренировка: пометка в списке, в карточке нет управления записями', async () => {
+  it('отмененная тренировка: пометка в списке, в карточке нет управления записями', async () => {
     seed();
     fake.db.extra_sessions[0].cancelled_at = '2099-01-01T00:00:00Z';
     fake.db.extra_sessions[0].cancel_reason = 'Дождь';

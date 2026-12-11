@@ -9,7 +9,7 @@ describe('вход из браузера: виджет Telegram', () => {
     expect(m.browserLoginEnabled).toBe(false);
   });
 
-  it('с именем бота встраивает скрипт виджета и передаёт пользователя дальше', async () => {
+  it('с именем бота встраивает скрипт виджета и передает пользователя дальше', async () => {
     vi.resetModules();
     vi.stubEnv('VITE_TG_BOT_USERNAME', '@kickstart_bot');
     const m = await import('./BrowserLogin');

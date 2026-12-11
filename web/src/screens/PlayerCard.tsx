@@ -23,11 +23,11 @@ import type { PlayerForm } from './PlayerEdit';
 interface Price { group_id: string | null; amount: number; valid_from: string; valid_to: string | null }
 interface Pay { amount: number; paid_on: string; pay_month?: string | null }
 
-/** История платежей начинается с первого месяца игрока: самый ранний из месяца создания, абонемента и платежа. Месяцы до него не показываем (пришёл в декабре, значит история с декабря). */
+/** История платежей начинается с первого месяца игрока: самый ранний из месяца создания, абонемента и платежа. Месяцы до него не показываем (пришел в декабре, значит история с декабря). */
 export function firstMonth(subMonths: string[], pays: { amount: number; month: string }[], created: string | null, fallback: string): string {
   const net = new Map<string, number>();
   pays.forEach(x => net.set(x.month, (net.get(x.month) ?? 0) + x.amount));
-  const paid = [...net].filter(([, v]) => v > 0).map(([k]) => k); // платёж с отменой даёт 0 и месяц не открывает
+  const paid = [...net].filter(([, v]) => v > 0).map(([k]) => k); // платеж с отменой дает 0 и месяц не открывает
   return [...subMonths, ...paid, created ?? fallback].sort()[0];
 }
 
@@ -43,14 +43,14 @@ export function lastMonth(subMonths: string[], pays: { month: string }[], fallba
 export interface CardPlayer extends PlayerForm { id: string; external_id: string | null; group_name: string | null }
 
 // Карточка игрока для администратора: данные и абонемент по месяцам сезона с быстрым платежом.
-// managed: карточка открыта через стек навигации (Players), её «Назад» зарегистрирован слоем навигации
+// managed: карточка открыта через стек навигации (Players), ее «Назад» зарегистрирован слоем навигации
 export default function PlayerCard({ player, onBack, onEdit, onStatus, managed }: { player: CardPlayer; onBack: () => void; onEdit: () => void; onStatus?: (s: PlayerStatus) => void; managed?: boolean }) {
   const [status, setStatus] = useState<PlayerStatus>(player.status);
-  const nextDue = nextMonthDueFor(useClubSettings().values); // следующий месяц красный только с N-го числа (по умолчанию 22), раньше это оплата вперёд (0230)
+  const nextDue = nextMonthDueFor(useClubSettings().values); // следующий месяц красный только с N-го числа (по умолчанию 22), раньше это оплата вперед (0230)
   const months = useMemo(() => {
     const out: string[] = [];
     const now = new Date();
-    // следующий месяц тоже в списке: родители платят вперёд, и экран «Оплаты за месяц» его показывает
+    // следующий месяц тоже в списке: родители платят вперед, и экран «Оплаты за месяц» его показывает
     for (let d = new Date(now.getFullYear(), now.getMonth() + 1, 1); monthIso(d) >= DEBT_START; d.setMonth(d.getMonth() - 1)) out.push(monthIso(d));
     return out;
   }, []);
@@ -76,7 +76,7 @@ export default function PlayerCard({ player, onBack, onEdit, onStatus, managed }
       const pay = await supabase.from('payments').select('amount, paid_on, pay_month').eq('player_id', player.id).gte('pay_month', DEBT_START).limit(1000);
       const sb = await supabase.from('subscriptions').select('player_id, month, discount, written_off, closed_kind, closed_reason').eq('player_id', player.id);
       let cr = await supabase.from('players').select('created_at, ends_on, external_id, joined_on').eq('id', player.id).maybeSingle();
-      if (cr.error && isMissingColumn(cr.error)) cr = await supabase.from('players').select('created_at, ends_on, external_id').eq('id', player.id).maybeSingle(); // 0251 ещё не применена
+      if (cr.error && isMissingColumn(cr.error)) cr = await supabase.from('players').select('created_at, ends_on, external_id').eq('id', player.id).maybeSingle(); // 0251 еще не применена
       try { setPayMode(await loadPayMode(player.id)); setPayModeFailed(false); } catch { setPayModeFailed(true); } // 0200/0229: «Платит за визит» и дата возврата; сбой — явное сообщение, не «абонемент»
       { const d = cr.error ? null : playerAddedDay((cr.data as { created_at?: string } | null)?.created_at, (cr.data as { external_id?: string | null } | null)?.external_id, (cr.data as { joined_on?: string | null } | null)?.joined_on); setCreated(d ? `${d.slice(0, 7)}-01` : null); setAddedLimited(!!d); }
       if (!cr.error) setEndsOn((cr.data as { ends_on?: string | null } | null)?.ends_on ?? null);
@@ -144,11 +144,11 @@ export default function PlayerCard({ player, onBack, onEdit, onStatus, managed }
       {tab === 'points' && <PointsTab playerId={player.id} />}
       {tab === 'sub' && !hasSubscription(player.group_name) && (
         <div className="ks-card">
-          <p>У этой группы нет абонемента: оплата идёт за занятия.</p>
+          <p>У этой группы нет абонемента: оплата идет за занятия.</p>
           <button type="button" className="ks-btn secondary" onClick={() => setTab('dues')}>Открыть «К оплате»</button>
         </div>
       )}
-      {(tab === 'sub' || tab === 'dues') && payModeFailed && <p className="error" role="alert">Не удалось загрузить тип оплаты игрока: месяцы абонемента могут быть показаны неверно. Закройте и откройте карточку ещё раз.</p>}
+      {(tab === 'sub' || tab === 'dues') && payModeFailed && <p className="error" role="alert">Не удалось загрузить тип оплаты игрока: месяцы абонемента могут быть показаны неверно. Закройте и откройте карточку еще раз.</p>}
       {tab === 'sub' && payMode?.pay_mode === 'per_visit' && payMode.pay_mode_from && (
         <p className="muted" style={{ margin: '0 0 8px' }}>С {fmtDate(payMode.pay_mode_from)} игрок платит за визит: абонемент не начисляется. Визиты и оплата во вкладке «К оплате». Месяцы до этой даты ниже.</p>
       )}

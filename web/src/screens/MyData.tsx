@@ -25,7 +25,7 @@ export default function MyData({ onBack }: { onBack: () => void }) {
   useEffect(() => {
     void (async () => {
       const r = await supabase.from('data_requests').select('id, status, created_at, note').eq('kind', 'delete').order('created_at', { ascending: false }).limit(1);
-      if (r.error) return setReq(null); // таблицы ещё нет (миграция не применена): блок удаления покажет «недоступно» при попытке
+      if (r.error) return setReq(null); // таблицы еще нет (миграция не применена): блок удаления покажет «недоступно» при попытке
       setReq(((r.data ?? []) as Req[])[0] ?? null);
     })();
   }, [reload]);
@@ -49,7 +49,7 @@ export default function MyData({ onBack }: { onBack: () => void }) {
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
     } catch {
-      /* остаётся «Скопировать» */
+      /* остается «Скопировать» */
     }
     setMsg({ ok: true, text: 'Данные выгружены. Если файл не скачался, нажмите «Скопировать данные».' });
   };
@@ -71,7 +71,7 @@ export default function MyData({ onBack }: { onBack: () => void }) {
     const r = await supabase.rpc('request_data_deletion');
     setBusy(false);
    
-    if (r.error) return setMsg({ ok: false, text: r.error.message.includes('already open') ? 'Запрос уже отправлен и ждёт обработки.' : unavailableErr(r.error.message) });
+    if (r.error) return setMsg({ ok: false, text: r.error.message.includes('already open') ? 'Запрос уже отправлен и ждет обработки.' : unavailableErr(r.error.message) });
     setReload(n => n + 1);
   };
 
@@ -107,7 +107,7 @@ export default function MyData({ onBack }: { onBack: () => void }) {
         ) : (
           <>
             {req?.status === 'done' && <p className="ks-ok">Ваш прошлый запрос выполнен {fmt(req.created_at)}.</p>}
-            {req?.status === 'rejected' && <p className="error">Прошлый запрос отклонён{req.note ? `: ${req.note}` : ''}. Вопросы — администратору клуба.</p>}
+            {req?.status === 'rejected' && <p className="error">Прошлый запрос отклонен{req.note ? `: ${req.note}` : ''}. Вопросы — администратору клуба.</p>}
             <p className="ks-muted" style={{ margin: '8px 0 10px' }}>
               Администратор клуба удалит ваши данные в приложении: связи с детьми, запросы, отметки о согласии и имя. Данные самих игроков принадлежат клубу и этим запросом не удаляются.
             </p>

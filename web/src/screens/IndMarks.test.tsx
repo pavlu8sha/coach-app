@@ -9,7 +9,7 @@ const session: IndSession = {
   topic: null,
   goalkeepers: false,
   individual_bookings: [
-    { player_id: 'p1', attended: null, players: { full_name: 'Иванов Пётр' } },
+    { player_id: 'p1', attended: null, players: { full_name: 'Иванов Петр' } },
     { player_id: 'p2', attended: null, players: { full_name: 'Сидоров Ян' } },
   ],
 };

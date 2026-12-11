@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase';
 import { useConfirm } from '../ui/ConfirmSheet';
 
 // Оплата за визит (миграция 0200): игрок без абонемента платит за каждое посещение своей группы (20 ₾).
-// Визит создаётся автоматически при отметке «Был»; оплату можно принять сразу или позже (долг остаётся).
+// Визит создается автоматически при отметке «Был»; оплату можно принять сразу или позже (долг остается).
 // Не абонемент и не доп. посещение чужой группы (то в блоке GuestVisits).
 interface Visit { player_id: string; amount: number; paid: boolean; paid_amount: number | null; method: string | null; players: { full_name: string } | null }
 
@@ -67,7 +67,7 @@ export default function OwnVisits({ gid, date, admin = false }: { gid: string; d
   return (
     <section aria-label="Оплата за визит" style={{ marginTop: 20 }}>
       <h2>Оплата за визит</h2>
-      <p className="muted">Игроки без абонемента платят за каждое посещение. Если не оплатили сейчас, визит остаётся в долге и виден в «Кассе».</p>
+      <p className="muted">Игроки без абонемента платят за каждое посещение. Если не оплатили сейчас, визит остается в долге и виден в «Кассе».</p>
       {visits.map(v => (
         <div className="ks-mark" key={v.player_id} role="group" aria-label={`Визит: ${v.players?.full_name ?? ''}`} style={{ flexWrap: 'wrap' }}>
           <b>{v.players?.full_name ?? 'Игрок'}</b>

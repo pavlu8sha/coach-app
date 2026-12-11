@@ -29,11 +29,11 @@ const num = (s: string) => Number(s.replace(',', '.'));
 const METHODS = ['Наличные', 'Перевод'];
 const KIND: Record<Pay['kind'], string> = { booking: 'Бронь', payment: 'Оплата', refund: 'Возврат' };
 const errText = (m: string) =>
-  m.includes('camp full') ? 'На сборе нет свободных мест.' : m.includes('capacity below registered') ? 'Лимит не может быть меньше числа подтверждённых участников.' : m.includes('already registered') ? 'Уже записан на этот сбор.' : m.includes('not a guest') ? 'Имя и контакт правятся только у гостя.' : m.includes('already cancelled') ? 'Этот платёж уже отменён.' : m.includes('not cancellable') ? 'Этот платёж отменить нельзя.' : m.includes('paid below zero') ? 'Отмена увела бы оплату ниже нуля.' :
+  m.includes('camp full') ? 'На сборе нет свободных мест.' : m.includes('capacity below registered') ? 'Лимит не может быть меньше числа подтвержденных участников.' : m.includes('already registered') ? 'Уже записан на этот сбор.' : m.includes('not a guest') ? 'Имя и контакт правятся только у гостя.' : m.includes('already cancelled') ? 'Этот платеж уже отменен.' : m.includes('not cancellable') ? 'Этот платеж отменить нельзя.' : m.includes('paid below zero') ? 'Отмена увела бы оплату ниже нуля.' :
   m.includes('bad dates') ? 'Дата конца раньше даты начала.' : m.includes('bad amount') ? 'Сумма указана неверно.' : m.includes('amount below paid') ? 'Сумма участника не может быть меньше уже оплаченного.' : m.includes('name required') ? 'Введите название.' : m.includes('tariff not found') ? 'Выберите действующий тариф.' :
-  m.includes('not registered') ? 'Запись не активна: платёж не принимается.' : m.includes('duplicate payment') ? 'Такой платёж только что внесён.' : m.includes('cancelled by parent') ? 'Участник отменил запись. Откройте список заново.' :
+  m.includes('not registered') ? 'Запись не активна: платеж не принимается.' : m.includes('duplicate payment') ? 'Такой платеж только что внесен.' : m.includes('cancelled by parent') ? 'Участник отменил запись. Откройте список заново.' :
   m.includes('request id reused') ? REUSED_REFUND_NOTE :
-  m.includes('Could not find the function') || m.includes('camp_') ? 'Модуль ещё не установлен в базе (миграция 0037).' : campErr(m);
+  m.includes('Could not find the function') || m.includes('camp_') ? 'Модуль еще не установлен в базе (миграция 0037).' : campErr(m);
 // Действующий номер: команда текущей группы и текущий сезон (как в карточке игрока); иначе номера нет.
 function jerseyOf(p: Part): number | null {
   const raw = p.players?.player_profiles;
@@ -41,7 +41,7 @@ function jerseyOf(p: Part): number | null {
   if (!j || j.jersey_number === null || j.jersey_number === undefined) return null;
   return j.jersey_team === playerTeam(p.players?.groups?.name) && j.jersey_season_start === seasonStart(today()) ? j.jersey_number : null;
 }
-// Колонки участника; профиль с номером футболки отдельно: если его чтение не удалось, список всё равно грузится без номеров (Н1.6).
+// Колонки участника; профиль с номером футболки отдельно: если его чтение не удалось, список все равно грузится без номеров (Н1.6).
 const partCols = (withProfile: boolean) => `id, player_id, guest_name, guest_contact, tariff_id, amount, tshirt_size, comment, status, players(full_name, groups(name)${withProfile ? ', player_profiles(jersey_number, jersey_team, jersey_season_start)' : ''}), camp_tariffs(name), camp_payments(id, amount, paid_on, kind, method, comment, legacy_ref)`;
 const nameOf = (p: Pick<Part, 'players' | 'guest_name'>) => p.players?.full_name ?? p.guest_name ?? 'Участник';
 const groupOf = (p: Pick<Part, 'players' | 'player_id'>) => (p.player_id ? p.players?.groups?.name ?? 'Без группы' : 'Гости');
@@ -52,7 +52,7 @@ export default function Camps() {
   const [camps, setCamps] = useState<Camp[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
-  // Сбор, форма сбора, запись участника и участник — записи стека раздела; список остаётся под ними
+  // Сбор, форма сбора, запись участника и участник — записи стека раздела; список остается под ними
   const nav = useNav();
 
   useEffect(() => {
@@ -362,13 +362,13 @@ function PartView({ part, camp, tariffs, others, onBack }: { part: Part; camp: C
 
   const recordPay = async () => {
     const ok = await ask({
-      title: 'Записать платёж?',
+      title: 'Записать платеж?',
       lines: [[p.player_id ? 'Игрок' : 'Гость', nameOf(p)], ['Кемп', camp.name], ['Сумма', gel(num(payAmount))], ['Вид', KIND[kind]], ['Способ', method], ['Дата', fmtDate(date)]],
       note: 'Запись нельзя изменить или удалить, ошибку исправляют записью с минусом.',
       confirmLabel: 'Записать',
     });
     if (!ok) return;
-    const saved = await run('pay', () => supabase.rpc('camp_pay', { pid: p.id, amt: num(payAmount), k: kind, d: date, mth: method, cmt: null }), 'Платёж записан.');
+    const saved = await run('pay', () => supabase.rpc('camp_pay', { pid: p.id, amt: num(payAmount), k: kind, d: date, mth: method, cmt: null }), 'Платеж записан.');
     if (saved) setPayAmount('');
   };
 
@@ -399,13 +399,13 @@ function PartView({ part, camp, tariffs, others, onBack }: { part: Part; camp: C
 
   const cancelPay = async (x: Pay) => {
     const ok = await ask({
-      title: 'Отменить платёж?',
+      title: 'Отменить платеж?',
       lines: [[p.player_id ? 'Игрок' : 'Гость', nameOf(p)], ['Сумма', gel(Number(x.amount))], ['Вид', KIND[x.kind]], ['Дата', fmtDate(x.paid_on)]],
-      note: 'Будет записана запись с минусом на ту же сумму. Сам платёж удалить нельзя.',
-      confirmLabel: 'Отменить платёж',
+      note: 'Будет записана запись с минусом на ту же сумму. Сам платеж удалить нельзя.',
+      confirmLabel: 'Отменить платеж',
       danger: true,
     });
-    if (ok) await run(x.id, () => supabase.rpc('camp_cancel_payment', { payid: x.id }), 'Платёж отменён записью с минусом.');
+    if (ok) await run(x.id, () => supabase.rpc('camp_cancel_payment', { payid: x.id }), 'Платеж отменен записью с минусом.');
   };
 
   const refresh = async () => {
@@ -439,9 +439,9 @@ function PartView({ part, camp, tariffs, others, onBack }: { part: Part; camp: C
       {pays.length === 0 ? <p className="muted">Платежей нет.</p> : pays.map(x => (
         <div className="ks-card" key={x.id}>
           <div className="ks-line"><span>{KIND[x.kind]} · {fmtDate(x.paid_on)}{x.method ? ` · ${x.method}` : ''}</span><b>{gel(Number(x.amount))}</b></div>
-          {cancelled.has(x.id) && <div className="ks-muted" style={{ fontSize: 13 }}>Отменён</div>}
+          {cancelled.has(x.id) && <div className="ks-muted" style={{ fontSize: 13 }}>Отменен</div>}
           {x.kind !== 'refund' && Number(x.amount) > 0 && !cancelled.has(x.id) && (
-            <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy === x.id} onClick={() => void cancelPay(x)}>Отменить платёж</button>
+            <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy === x.id} onClick={() => void cancelPay(x)}>Отменить платеж</button>
           )}
         </div>
       ))}
@@ -466,14 +466,14 @@ function PartView({ part, camp, tariffs, others, onBack }: { part: Part; camp: C
           <button type="button" className="ks-btn secondary" disabled={busy === 'replace' || !newPid} onClick={() => void replace()}>Оформить замену</button>
         </>
       )}
-      <h3>Внести платёж</h3>
+      <h3>Внести платеж</h3>
       <Segmented label="Вид" value={kind} onChange={setKind} items={[{ value: 'booking', label: 'Бронь' }, { value: 'payment', label: 'Оплата' }]} />
       <label className="field">Сумма, ₾<input inputMode="decimal" value={payAmount} onChange={e => setPayAmount(e.target.value)} /></label>
       <div className="two">
         <label className="field">Дата<input type="date" value={date} max={today()} onChange={e => setDate(e.target.value)} /></label>
         <label className="field">Способ<select value={method} onChange={e => setMethod(e.target.value)}><option value="">Выберите способ</option>{METHODS.map(m => <option key={m}>{m}</option>)}</select></label>
       </div>
-      <button type="button" className="ks-btn" disabled={busy === 'pay' || !method || payAmount.trim() === '' || Number.isNaN(num(payAmount)) || num(payAmount) <= 0} onClick={() => void recordPay()}>Записать платёж</button>
+      <button type="button" className="ks-btn" disabled={busy === 'pay' || !method || payAmount.trim() === '' || Number.isNaN(num(payAmount)) || num(payAmount) <= 0} onClick={() => void recordPay()}>Записать платеж</button>
 
       {!p.player_id && (
         <>

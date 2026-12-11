@@ -16,7 +16,7 @@ export interface ConfirmRequest {
  * Общий вид модальных окон. Подложка почти непрозрачная, а карточка получает свой непрозрачный фон:
  * `.ks-group .ks-card` делает карточки прозрачными, и без явного фона блоки под окном просвечивали бы.
  * Окно центрируется через `margin: auto`, поэтому высокое окно не обрезается сверху и прокручивается
- * внутри подложки; `overscrollBehavior: contain` не даёт прокрутке уходить в страницу под окном.
+ * внутри подложки; `overscrollBehavior: contain` не дает прокрутке уходить в страницу под окном.
  */
 export const sheetOverlayStyle: CSSProperties = {
   position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', display: 'flex', zIndex: 1000, padding: 16,
@@ -27,7 +27,7 @@ export const sheetCardStyle: CSSProperties = {
   background: 'var(--ks-surface, #ffffff)', opacity: 1, position: 'relative',
 };
 
-/** Окно подтверждения: показывает, что именно будет сделано, и ждёт явного нажатия. Esc и фон закрывают без действия. */
+/** Окно подтверждения: показывает, что именно будет сделано, и ждет явного нажатия. Esc и фон закрывают без действия. */
 export function ConfirmSheet({ title, lines = [], note, confirmLabel, danger, onConfirm, onCancel }: ConfirmRequest & { onConfirm: () => void; onCancel: () => void }) {
   const cancelRef = useRef<HTMLButtonElement | null>(null);
   const titleId = useId();
@@ -100,13 +100,13 @@ export function useBodyScrollLock() {
   }, []);
 }
 
-/** Слова с дефисом («U7-A», «U10-B») не разрываются по дефису, пока помещаются в строку: inline-block переносится целиком; слово шире окна всё равно переносится внутри (overflow-wrap: anywhere), за край не выходит. */
+/** Слова с дефисом («U7-A», «U10-B») не разрываются по дефису, пока помещаются в строку: inline-block переносится целиком; слово шире окна все равно переносится внутри (overflow-wrap: anywhere), за край не выходит. */
 function noSplitHyphenated(text: string): ReactNode {
   if (!/\S-\S/.test(text)) return text;
   return text.split(/(\s+)/).map((part, i) => (/^[^\s-]+-[^\s-]+$/.test(part) ? <span key={i} style={{ display: 'inline-block', maxWidth: '100%', overflowWrap: 'anywhere' }}>{part}</span> : part));
 }
 
-/** Промис-обёртка: `if (!(await ask({...}))) return;` — возвращает true только после нажатия кнопки подтверждения. */
+/** Промис-обертка: `if (!(await ask({...}))) return;` — возвращает true только после нажатия кнопки подтверждения. */
 export function useConfirm() {
   const [req, setReq] = useState<ConfirmRequest | null>(null);
   const resolver = useRef<((ok: boolean) => void) | null>(null);

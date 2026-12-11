@@ -10,7 +10,7 @@ export function campSlugFromStart(v: string | null | undefined): string | null {
   return s && s.length >= 3 && s.length <= 60 ? s : null;
 }
 
-// Параметр лежит в Telegram.WebApp.initDataUnsafe.start_param, а в браузере Telegram Web ещё и в адресе (tgWebAppStartParam)
+// Параметр лежит в Telegram.WebApp.initDataUnsafe.start_param, а в браузере Telegram Web еще и в адресе (tgWebAppStartParam)
 function readRaw(): string | null {
   const fromApp = tgApp()?.initDataUnsafe?.start_param;
   if (fromApp) return fromApp;

@@ -3,7 +3,7 @@ import { ADMIN_CHAT } from '../lib/clubInfo';
 import { Avatar, Pill } from '../ui/components';
 
 const BOT = (import.meta.env.VITE_TG_BOT_USERNAME as string | undefined)?.replace(/^@/, '');
-// Подключение происходит в боте клуба; без имени бота ведём в чат администратора
+// Подключение происходит в боте клуба; без имени бота ведем в чат администратора
 export const CONNECT_URL = BOT ? `https://t.me/${BOT}` : ADMIN_CHAT;
 
 const Icon = ({ children }: { children: ReactNode }) => (
@@ -16,8 +16,8 @@ const Icon = ({ children }: { children: ReactNode }) => (
 
 const BENEFITS = [
   { title: 'Расписание', text: 'Тренировки и важные события клуба.', icon: (<><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></>) },
-  { title: 'Прогресс ребёнка', text: 'Баллы за занятия и достижения.', icon: (<><path d="M3 17l6-6 4 4 8-8" /><path d="M15 7h6v6" /></>) },
-  { title: 'Всё для семьи', text: 'Оплата и сообщения клуба в одном месте.', icon: (<><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></>) },
+  { title: 'Прогресс ребенка', text: 'Баллы за занятия и достижения.', icon: (<><path d="M3 17l6-6 4 4 8-8" /><path d="M15 7h6v6" /></>) },
+  { title: 'Все для семьи', text: 'Оплата и сообщения клуба в одном месте.', icon: (<><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></>) },
 ];
 
 // Вымышленный пример: статичный, не связан с базой и не похож на реального воспитанника.
@@ -30,7 +30,7 @@ export default function Welcome({ onLogin }: { onLogin?: () => void }) {
       <section className="ks-hero">
         <img src="/icon-192.png" alt="" width="72" height="72" />
         <h1>KicksApp</h1>
-        <p>Футбольная жизнь вашего ребёнка в одном месте</p>
+        <p>Футбольная жизнь вашего ребенка в одном месте</p>
         <a className="ks-btn" href={CONNECT_URL} target="_blank" rel="noreferrer">
           Подключиться к школе
         </a>

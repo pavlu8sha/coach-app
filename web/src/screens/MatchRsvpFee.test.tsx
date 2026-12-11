@@ -5,17 +5,17 @@ import Matches from './Matches';
 import { RsvpDetail } from './CoachRsvp';
 import { CreateFlow, idOf } from '../test/rsvpHarness';
 
-// Условия приёмки: docs/MATCH_RSVP_FEE_ACCEPTANCE.md (пп. 15-21)
+// Условия приемки: docs/MATCH_RSVP_FEE_ACCEPTANCE.md (пп. 15-21)
 window.scrollTo = (() => {}) as typeof window.scrollTo;
 const future = new Date(Date.now() + 5 * 86400000).toISOString();
 const groups = [{ id: 'g1', name: 'U9' }] as any;
 const row = (o: Record<string, unknown> = {}) => ({
   match_id: 'r1', lifecycle_status: 'published', kind: 'friendly', team: 'U9', opponent: 'Олимп', starts_at: future, venue: 'Стадион', address: null, notes: null,
-  rescheduled: false, player_id: 'p1', player_name: 'Иванов Пётр', response: null, responded_by_name: null, responded_at: null, answer_until: future, can_answer: true, fee: null, ...o,
+  rescheduled: false, player_id: 'p1', player_name: 'Иванов Петр', response: null, responded_by_name: null, responded_at: null, answer_until: future, can_answer: true, fee: null, ...o,
 });
 function seedParent(rows: unknown[]) {
   fake.user = { id: 'u1' } as any;
-  fake.db.player_guardians = [{ user_id: 'u1', consent_revoked_at: null, players: { id: 'p1', full_name: 'Иванов Пётр', groups: { name: 'U9' } } }];
+  fake.db.player_guardians = [{ user_id: 'u1', consent_revoked_at: null, players: { id: 'p1', full_name: 'Иванов Петр', groups: { name: 'U9' } } }];
   fake.db.match_players = [];
   fake.db.matches = [];
   fake.rpc.match_tournaments = () => [];
@@ -24,7 +24,7 @@ function seedParent(rows: unknown[]) {
 }
 
 describe('Родитель: взнос за матч в приглашении (п. 20, 21)', () => {
-  it('сумма показана один раз на матч, а не для каждого ребёнка', async () => {
+  it('сумма показана один раз на матч, а не для каждого ребенка', async () => {
     seedParent([row({ fee: 30 }), row({ player_id: 'p2', player_name: 'Иванов Олег', fee: 30 })]);
     render(<Matches />);
     expect(await screen.findByText(/Взнос за матч:\s*30\s*₾/)).toBeInTheDocument();
@@ -45,7 +45,7 @@ describe('Родитель: взнос за матч в приглашении (
     expect(screen.queryByText(/Взнос за матч/)).toBeNull();
   });
 
-  it('у отменённого матча суммы нет', async () => {
+  it('у отмененного матча суммы нет', async () => {
     seedParent([row({ fee: 30, lifecycle_status: 'cancelled', can_answer: false })]);
     render(<Matches />);
     await screen.findByText('Олимп');
@@ -88,7 +88,7 @@ describe('Тренер: поле взноса в форме создания (п
     expect(fake.rpcCalls('match_rsvp_create_draft')[0]).toMatchObject({ p_fee: 30.5 });
   });
 
-  it('пустое поле: p_fee не передаётся (создание работает и до применения миграции)', async () => {
+  it('пустое поле: p_fee не передается (создание работает и до применения миграции)', async () => {
     await openForm();
     fireEvent.click(screen.getByRole('button', { name: 'Создать черновик' }));
     await waitFor(() => expect(fake.rpcCalls('match_rsvp_create_draft')).toHaveLength(1));
@@ -113,7 +113,7 @@ describe('Тренер: поле взноса в форме создания (п
     expect(screen.getByLabelText('Взнос за матч, ₾')).toBeInTheDocument();
   });
 
-  it('сумма, введённая до выбора чемпионата, не отправляется', async () => {
+  it('сумма, введенная до выбора чемпионата, не отправляется', async () => {
     await openForm();
     fireEvent.change(screen.getByLabelText('Взнос за матч, ₾'), { target: { value: '30' } });
     fireEvent.change(screen.getByLabelText('Тип'), { target: { value: 'game' } });

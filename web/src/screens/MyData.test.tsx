@@ -36,7 +36,7 @@ describe('«Мои данные»', () => {
     render(<MyData onBack={() => {}} />);
     fireEvent.click(await screen.findByText('Удалить мои данные'));
     fireEvent.click(screen.getByText('Отправить запрос'));
-    expect(await screen.findByText('Запрос уже отправлен и ждёт обработки.')).toBeInTheDocument();
+    expect(await screen.findByText('Запрос уже отправлен и ждет обработки.')).toBeInTheDocument();
   });
 
   it('если запрос уже открыт, кнопки удаления нет', async () => {
@@ -59,7 +59,7 @@ describe('«Мои дети»: отзыв согласия', () => {
     fake.db.player_guardians = [{ user_id: 'u', consent_revoked_at: null, players: { id: 'p1', full_name: 'Иван Петров', groups: { name: 'U9' } } }];
     render(<MyKids onBack={() => {}} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Отозвать согласие' }));
-    expect(screen.getByText(/Ребёнок и все его данные пропадут/)).toBeInTheDocument();
+    expect(screen.getByText(/Ребенок и все его данные пропадут/)).toBeInTheDocument();
     expect(fake.rpcCalls('revoke_consent')).toHaveLength(0);
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Отозвать согласие' }));
     await waitFor(() => expect(fake.rpcCalls('revoke_consent')).toEqual([{ p: 'p1' }]));

@@ -6,43 +6,43 @@ import AdminPayments from './AdminPayments';
 import AdminPrices from './AdminPrices';
 
 function seedPay() {
-  fake.db.players = [{ id: 'p1', full_name: 'Иванов Пётр', groups: { name: 'U9' } }];
+  fake.db.players = [{ id: 'p1', full_name: 'Иванов Петр', groups: { name: 'U9' } }];
   fake.db.payments = [{ id: 'y1', player_id: 'p1', amount: 100, paid_on: '2026-10-01', method: 'Наличные' }];
 }
 const openPlayer = async () => {
   render(<AdminPayments />);
   fireEvent.change(screen.getByLabelText('Найти игрока'), { target: { value: 'иван' } });
-  fireEvent.click(await screen.findByText('Иванов Пётр'));
-  await screen.findByText('Внести платёж', { selector: 'h3' });
+  fireEvent.click(await screen.findByText('Иванов Петр'));
+  await screen.findByText('Внести платеж', { selector: 'h3' });
 };
 
 describe('«Платежи» (администратор)', () => {
-  it('платёж записывается только после подтверждения, с суммой, датой, способом и автором', async () => {
+  it('платеж записывается только после подтверждения, с суммой, датой, способом и автором', async () => {
     seedPay();
     await openPlayer();
     fireEvent.change(screen.getByLabelText(/Сумма/), { target: { value: '65,5' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Внести платёж' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Внести платеж' }));
     expect(await screen.findByText('Выберите способ оплаты.')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/^Способ/), { target: { value: 'Наличные' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Внести платёж' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Внести платеж' }));
     expect(await screen.findByRole('dialog')).toHaveTextContent('65.50 ₾');
     expect(fake.paymentAdds()).toHaveLength(0);
-    fireEvent.click(screen.getByRole('button', { name: 'Записать платёж' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Записать платеж' }));
     await waitFor(() => expect(fake.paymentAdds()).toEqual([{ player_id: 'p1', amount: 65.5, paid_on: today(), method: 'Наличные' }]));
-    expect(await screen.findByText('Платёж записан.')).toBeInTheDocument();
+    expect(await screen.findByText('Платеж записан.')).toBeInTheDocument();
   });
 
   it('пустая сумма, ноль и будущая дата отклоняются', async () => {
     seedPay();
     await openPlayer();
-    fireEvent.click(screen.getByRole('button', { name: 'Внести платёж' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Внести платеж' }));
     expect(await screen.findByText('Введите сумму (не ноль).')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/Сумма/), { target: { value: '0' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Внести платёж' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Внести платеж' }));
     expect(screen.getByText('Введите сумму (не ноль).')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/Сумма/), { target: { value: '100' } });
     fireEvent.change(screen.getByLabelText('Дата платежа'), { target: { value: '2999-01-01' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Внести платёж' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Внести платеж' }));
     expect(screen.getByText('Дата платежа не может быть в будущем.')).toBeInTheDocument();
     expect(fake.paymentAdds()).toHaveLength(0);
   });

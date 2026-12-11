@@ -44,7 +44,7 @@ describe('вкладка «Посещаемость» (#924)', () => {
     expect(calls()[1]).toEqual({ p: 'p1', p_from: prevMonthStart, p_to: prevMonthEnd });
   });
 
-  it('Т2.3: «Другой месяц» берёт выбранный месяц целиком и не длиннее 400 дней', async () => {
+  it('Т2.3: «Другой месяц» берет выбранный месяц целиком и не длиннее 400 дней', async () => {
     fake.rpc.player_training_history = () => [];
     render(<PlayerAttendanceTab playerId="p1" />);
     await screen.findByText('Отмеченных тренировок за этот период нет');
@@ -54,31 +54,31 @@ describe('вкладка «Посещаемость» (#924)', () => {
     for (const c of calls()) expect((Date.parse(c.p_to) - Date.parse(c.p_from)) / 86400000).toBeLessThanOrEqual(400);
   });
 
-  it('Т2.4: «Вся история» идёт порциями по 400 дней назад до нижней границы, без лимита 360 дней', async () => {
+  it('Т2.4: «Вся история» идет порциями по 400 дней назад до нижней границы, без лимита 360 дней', async () => {
     fake.rpc.player_training_history = () => [tr(today, 'present')];
     render(<PlayerAttendanceTab playerId="p1" />);
     await screen.findByText('Отмеченных тренировок за этот период нет', {}, { timeout: 50 }).catch(() => null);
     fireEvent.click(screen.getByRole('tab', { name: 'Вся история' }));
     await waitFor(() => expect(calls().at(-1)?.p_to).toBe(today));
     expect(calls().at(-1)?.p_from).toBe(shift(today, -399));
-    fireEvent.click(await screen.findByRole('button', { name: 'Показать ещё' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Показать еще' }));
     await waitFor(() => expect(calls().at(-1)?.p_to).toBe(shift(today, -400)));
     expect(calls().at(-1)?.p_from).toBe(shift(today, -799));
     for (const c of calls()) expect((Date.parse(c.p_to) - Date.parse(c.p_from)) / 86400000).toBeLessThanOrEqual(400);
     expect(screen.getByText(/за загруженный период/i)).toBeInTheDocument();
   });
 
-  it('Т2.4: у нижней границы кнопка «Показать ещё» пропадает, начало порции не раньше границы', async () => {
+  it('Т2.4: у нижней границы кнопка «Показать еще» пропадает, начало порции не раньше границы', async () => {
     fake.rpc.player_training_history = () => [];
     render(<PlayerAttendanceTab playerId="p1" />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Вся история' }));
     for (let i = 0; i < 12; i++) {
-      const more = await screen.findByRole('button', { name: /Показать ещё|Загружаю/ }).catch(() => null);
-      if (!more || (more as HTMLButtonElement).disabled) { await new Promise(r => setTimeout(r, 20)); if (!screen.queryByRole('button', { name: 'Показать ещё' })) break; continue; }
+      const more = await screen.findByRole('button', { name: /Показать еще|Загружаю/ }).catch(() => null);
+      if (!more || (more as HTMLButtonElement).disabled) { await new Promise(r => setTimeout(r, 20)); if (!screen.queryByRole('button', { name: 'Показать еще' })) break; continue; }
       fireEvent.click(more);
       await new Promise(r => setTimeout(r, 20));
     }
-    expect(screen.queryByRole('button', { name: 'Показать ещё' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Показать еще' })).toBeNull();
     for (const c of calls()) expect(c.p_from >= ATTENDANCE_FLOOR).toBe(true);
   });
 
@@ -118,7 +118,7 @@ describe('вкладка «Посещаемость» (#924)', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
-  it('Т2.11: пока идёт загрузка, вместо вкладки не пустота, а заглушка', () => {
+  it('Т2.11: пока идет загрузка, вместо вкладки не пустота, а заглушка', () => {
     fake.rpc.player_training_history = () => new Promise(() => {});
     const { container } = render(<PlayerAttendanceTab playerId="p1" />);
     expect(container.firstChild).not.toBeNull();
