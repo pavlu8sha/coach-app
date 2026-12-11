@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { MATCH_DURATION_DEFAULT } from '../lib/clubSettings';
 import { supabase } from '../lib/supabase';
 import { feeText, fmtWhen, linkLabel, responseText, rsvpError, splitLinks, type MyRsvp, type RsvpResponse } from '../lib/matchRsvp';
@@ -17,6 +17,8 @@ function LinkText({ text }: { text: string }) {
 const LABEL = { fontSize: 11, letterSpacing: '0.06em', textTransform: 'uppercase' as const, margin: '10px 0 2px' };
 
 const KIND: Record<string, string> = { game: 'Матч чемпионата', friendly: 'Товарищеский матч' };
+// игра турнира называется по виду турнира: у кубка «Матч кубка», а не «Матч чемпионата»
+const TOUR_KIND: Record<string, string> = { championship: 'Матч чемпионата', festival: 'Матч фестиваля', cup: 'Матч кубка' };
 /** Длительность матча, если её не передали: 90 минут, как значение настройки по умолчанию */
 const defaultDuration = () => MATCH_DURATION_DEFAULT;
 
@@ -38,6 +40,23 @@ export default function RsvpSection({ rows, part, onChanged, scored = new Set(),
   const inResults = (r: MyRsvp) => r.lifecycle_status !== 'cancelled' && scored.has(r.match_id);
   const mine = rows.filter(r => !inResults(r) && (part === 'upcoming' ? upcoming(r) : !upcoming(r)));
   const matches = [...new Set(mine.map(r => r.match_id))];
+  const [tourKinds, setTourKinds] = useState<Map<string, string>>(new Map());
+  const idsKey = matches.join(',');
+  useEffect(() => {
+    if (!idsKey) return;
+    let cancelled = false;
+    void (async () => {
+      const { data, error } = await supabase.rpc('match_tournaments', { p_match_ids: idsKey.split(',') });
+      if (cancelled || error) return; // при ошибке остаётся прежняя подпись по виду матча
+      const m = new Map<string, string>();
+      for (const t of (data ?? []) as { match_id: string; tournament_kind: string | null }[]) {
+        const l = TOUR_KIND[t.tournament_kind ?? ''];
+        if (l) m.set(t.match_id, l);
+      }
+      setTourKinds(m);
+    })();
+    return () => { cancelled = true; };
+  }, [idsKey]);
   if (!matches.length) return null;
 
   const answer = async (r: MyRsvp, v: RsvpResponse) => {
@@ -65,7 +84,7 @@ export default function RsvpSection({ rows, part, onChanged, scored = new Set(),
               {cancelled ? <Pill tone="danger">Отменён</Pill> : m.rescheduled ? <Pill tone="warning">Перенесён</Pill> : <Pill tone="primary">{part === 'upcoming' ? 'Предстоит' : pastStatus(m)}</Pill>}
             </div>
             <p style={{ margin: '6px 0 0', fontSize: '1.05rem', fontWeight: 700 }}>{fmtWhen(m.starts_at)}</p>
-            <p className="muted" style={{ margin: '2px 0 0' }}>{m.team}{m.kind ? ` · ${KIND[m.kind] ?? ''}` : ''}</p>
+            <p className="muted" style={{ margin: '2px 0 0' }}>{m.team}{m.kind ? ` · ${(m.kind === 'game' && tourKinds.get(m.match_id)) || (KIND[m.kind] ?? '')}` : ''}</p>
             {(m.venue || m.address) && (
               <>
                 <p className="muted" style={LABEL}>Где играем</p>

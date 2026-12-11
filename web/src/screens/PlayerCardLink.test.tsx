@@ -6,7 +6,7 @@ import PlayerCardLink from './PlayerCardLink';
 
 const TOK = 'b'.repeat(64);
 let link: { active: boolean; fields?: Record<string, boolean> };
-const open = () => render(<PlayerCardLink playerId="p1" />);
+const open = (filled?: Partial<Record<'first_name' | 'position' | 'number' | 'group' | 'birth_year', boolean>>) => render(<PlayerCardLink playerId="p1" filled={filled} />);
 const ready = () => screen.findByRole('checkbox', { name: 'В ссылке: Имя' });
 
 beforeEach(() => {
@@ -18,6 +18,26 @@ beforeEach(() => {
   fake.rpc.player_card_link_revoke = () => { link = { active: false }; return null; };
   Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
   Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn(async () => undefined) }, configurable: true });
+});
+
+describe('публичная ссылка: пометки пустых полей', () => {
+  it('поле без данных в профиле помечено, поле с данными нет; выбрать пустое всё равно можно', async () => {
+    open({ first_name: false, position: false, number: false, group: true, birth_year: true });
+    await ready();
+    expect(screen.getByText('— не заполнено в профиле')).toBeInTheDocument();
+    expect(screen.getByText('— не заполнена в профиле')).toBeInTheDocument();
+    expect(screen.getByText('— нет номера на этот сезон')).toBeInTheDocument();
+    expect(screen.queryByText(/— не указана/)).toBeNull();
+    expect(screen.queryByText(/— не указан/)).toBeNull();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'В ссылке: Имя' }));
+    expect(screen.getByRole('checkbox', { name: 'В ссылке: Имя' })).toBeChecked();
+  });
+
+  it('если данные о заполненности не переданы, пометок нет', async () => {
+    const { container } = open();
+    await ready();
+    expect(container.textContent).not.toMatch(/не заполнен|нет номера/);
+  });
 });
 
 describe('публичная ссылка: выпуск', () => {

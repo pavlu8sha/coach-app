@@ -45,6 +45,7 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
   };
   if (loadedFor !== playerId) { setLoadedFor(playerId); setPhBusy(false); setPhError(null); setPh({ status: 'loading' }); setOpts(loadCardOpts(playerId)); setPreview(null); setPreviewFailed(false); if (savedRef.current) { URL.revokeObjectURL(savedRef.current); savedRef.current = null; } setSaved(null); }
   const m = cardModel(input, opts, tbilisiToday());
+  const allOn = cardModel(input, { ...opts, number: true, position: true, group: true, year: true }, tbilisiToday()); // что есть у игрока независимо от переключателей карточки
   const fileName = cardFileName(m.first, m.last);
   const closeSaved = () => setSavedUrl(null);
 
@@ -174,7 +175,12 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
           <BackNav onBack={closeSaved} />
         </div>
         <img className="ks-pcard" src={saved} alt={`Сохраняемая карточка: ${cardAlt(m, photoUrl !== null)}`} />
-        <p className="muted">Нажмите на картинку и удерживайте её, затем выберите «Сохранить в Фото». «Назад» вернёт к карточке.</p>
+        {canShareFiles() && <button type="button" className="ks-btn" disabled={busy} onClick={() => void share()}>Поделиться</button>}
+        <p className="muted">
+          {canShareFiles()
+            ? 'Нажмите «Поделиться», затем «Сохранить изображение». Если не получилось, нажмите на картинку и удерживайте её.'
+            : 'Нажмите на картинку и удерживайте её, затем выберите «Сохранить в Фото».'} «Назад» вернёт к карточке.
+        </p>
       </main>
     );
   }
@@ -239,7 +245,7 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
         {phError && <p role="alert" className="error">{phError}</p>}
       </section>
 
-      {ph.status === 'ready' && ph.canEdit && <PlayerCardLink key={playerId} playerId={playerId} />}
+      {ph.status === 'ready' && ph.canEdit && <PlayerCardLink key={playerId} playerId={playerId} filled={{ first_name: Boolean(input.firstName?.trim()), position: Boolean(input.position?.trim()), number: allOn.number !== null, group: allOn.group !== null, birth_year: allOn.year !== null }} />}
 
       {error && <p role="alert" className="error">Не удалось создать картинку. Попробуйте ещё раз.</p>}
       <div className="ks-pcard-actions">

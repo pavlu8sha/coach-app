@@ -16,7 +16,13 @@ type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; ac
 export const cardLinkUrl = (tok: string) => `${window.location.origin}/card#${tok}`;
 const anyOn = (f: Fields) => Object.values(f).some(Boolean);
 
-export default function PlayerCardLink({ playerId }: { playerId: string }) {
+const EMPTY_NOTE: Record<keyof Fields, string> = {
+  first_name: '— не заполнено в профиле', position: '— не заполнена в профиле', number: '— нет номера на этот сезон',
+  group: '— не указана', birth_year: '— не указан',
+};
+
+/** filled: есть ли у игрока данные для поля (из профиля). Без него пометок нет. Пустое поле выбрать можно, на странице его просто не будет. */
+export default function PlayerCardLink({ playerId, filled }: { playerId: string; filled?: Partial<Fields> }) {
   const [st, setSt] = useState<State>({ status: 'loading' });
   const [draft, setDraft] = useState<Fields>(NONE);
   const [confirming, setConfirming] = useState(false);
@@ -105,6 +111,7 @@ export default function PlayerCardLink({ playerId }: { playerId: string }) {
     <label key={f.k} className="ks-pcard-opt">
       <input type="checkbox" aria-label={`В ссылке: ${f.label}`} checked={draft[f.k]} disabled={disabled} onChange={e => setDraft(d => ({ ...d, [f.k]: e.target.checked }))} />
       <span>{f.label}</span>
+      {filled && filled[f.k] === false && <span className="muted"> {EMPTY_NOTE[f.k]}</span>}
     </label>
   ));
 
