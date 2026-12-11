@@ -1,0 +1,127 @@
+// Вкладка «Посещаемость» служебной карточки игрока (#924): условия Т2.1–Т2.11 из docs/PLAYER_CARD_ADMIN_925_924_ACCEPTANCE.md.
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { StrictMode } from 'react';
+import { describe, expect, it } from 'vitest';
+import { fake } from '../test/fakeSupabase';
+import { tbilisiToday } from '../lib/campAttention';
+import PlayerAttendanceTab, { ATTENDANCE_FLOOR } from './PlayerAttendanceTab';
+
+const tr = (day: string, status: string, extra: Record<string, unknown> = {}) => ({ day, starts_at: '15:00:00', kind: 'group', title: 'Групповая тренировка', group_name: 'U10-A', status, ...extra });
+const today = tbilisiToday();
+const monthStart = `${today.slice(0, 7)}-01`;
+const shift = (iso: string, d: number) => { const x = new Date(iso + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + d); return x.toISOString().slice(0, 10); };
+const prevMonthStart = (() => { const d = new Date(monthStart + 'T12:00:00Z'); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 10); })();
+const prevMonthEnd = shift(monthStart, -1);
+const calls = () => fake.rpcCalls('player_training_history') as { p: string; p_from: string; p_to: string }[];
+
+describe('вкладка «Посещаемость» (#924)', () => {
+  it('Т2.2/Т2.3/Т2.5: текущий месяц по умолчанию; запрос по этому игроку; статусы словами', async () => {
+    fake.rpc.player_training_history = () => [tr(today, 'present'), tr(today, 'absent', { kind: 'individual', title: 'Индивидуальное', group_name: null }), tr(today, 'excused'), tr(today, 'unmarked', { starts_at: null })];
+    render(<PlayerAttendanceTab playerId="p1" />);
+    const list = within(await screen.findByRole('list', { name: 'Тренировки' }));
+    expect(list.getByText('Уважительная причина')).toBeInTheDocument();
+    expect(calls()).toEqual([{ p: 'p1', p_from: monthStart, p_to: today }]);
+    for (const t of ['Был', 'Не был', 'Нет отметки']) expect(list.getByText(t)).toBeInTheDocument();
+    expect(list.getByText('Индивидуальное')).toBeInTheDocument();
+  });
+
+  it('Т2.6: сводка считает четыре категории отдельно, «Нет отметки» не пропуск', async () => {
+    fake.rpc.player_training_history = () => [tr(today, 'present'), tr(today, 'present'), tr(today, 'absent'), tr(today, 'excused'), tr(today, 'unmarked'), tr(today, 'unmarked'), tr(today, 'unmarked')];
+    render(<PlayerAttendanceTab playerId="p1" />);
+    const sum = await screen.findByLabelText('Сводка периода');
+    expect(within(sum).getByText('Был').nextSibling).toHaveTextContent('2');
+    expect(within(sum).getByText('Не был').nextSibling).toHaveTextContent('1');
+    expect(within(sum).getByText('Уважительная причина').nextSibling).toHaveTextContent('1');
+    expect(within(sum).getByText('Нет отметки').nextSibling).toHaveTextContent('3');
+  });
+
+  it('Т2.3: «Прошлый месяц» просит ровно прошлый месяц', async () => {
+    fake.rpc.player_training_history = () => [];
+    render(<PlayerAttendanceTab playerId="p1" />);
+    await screen.findByText('Отмеченных тренировок за этот период нет');
+    fireEvent.click(screen.getByRole('tab', { name: 'Прошлый месяц' }));
+    await waitFor(() => expect(calls()).toHaveLength(2));
+    expect(calls()[1]).toEqual({ p: 'p1', p_from: prevMonthStart, p_to: prevMonthEnd });
+  });
+
+  it('Т2.3: «Другой месяц» берёт выбранный месяц целиком и не длиннее 400 дней', async () => {
+    fake.rpc.player_training_history = () => [];
+    render(<PlayerAttendanceTab playerId="p1" />);
+    await screen.findByText('Отмеченных тренировок за этот период нет');
+    fireEvent.click(screen.getByRole('tab', { name: 'Другой месяц' }));
+    fireEvent.change(screen.getByLabelText('Месяц'), { target: { value: '2025-03' } });
+    await waitFor(() => expect(calls().at(-1)).toEqual({ p: 'p1', p_from: '2025-03-01', p_to: '2025-03-31' }));
+    for (const c of calls()) expect((Date.parse(c.p_to) - Date.parse(c.p_from)) / 86400000).toBeLessThanOrEqual(400);
+  });
+
+  it('Т2.4: «Вся история» идёт порциями по 400 дней назад до нижней границы, без лимита 360 дней', async () => {
+    fake.rpc.player_training_history = () => [tr(today, 'present')];
+    render(<PlayerAttendanceTab playerId="p1" />);
+    await screen.findByText('Отмеченных тренировок за этот период нет', {}, { timeout: 50 }).catch(() => null);
+    fireEvent.click(screen.getByRole('tab', { name: 'Вся история' }));
+    await waitFor(() => expect(calls().at(-1)?.p_to).toBe(today));
+    expect(calls().at(-1)?.p_from).toBe(shift(today, -399));
+    fireEvent.click(await screen.findByRole('button', { name: 'Показать ещё' }));
+    await waitFor(() => expect(calls().at(-1)?.p_to).toBe(shift(today, -400)));
+    expect(calls().at(-1)?.p_from).toBe(shift(today, -799));
+    for (const c of calls()) expect((Date.parse(c.p_to) - Date.parse(c.p_from)) / 86400000).toBeLessThanOrEqual(400);
+    expect(screen.getByText(/за загруженный период/i)).toBeInTheDocument();
+  });
+
+  it('Т2.4: у нижней границы кнопка «Показать ещё» пропадает, начало порции не раньше границы', async () => {
+    fake.rpc.player_training_history = () => [];
+    render(<PlayerAttendanceTab playerId="p1" />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Вся история' }));
+    for (let i = 0; i < 12; i++) {
+      const more = await screen.findByRole('button', { name: /Показать ещё|Загружаю/ }).catch(() => null);
+      if (!more || (more as HTMLButtonElement).disabled) { await new Promise(r => setTimeout(r, 20)); if (!screen.queryByRole('button', { name: 'Показать ещё' })) break; continue; }
+      fireEvent.click(more);
+      await new Promise(r => setTimeout(r, 20));
+    }
+    expect(screen.queryByRole('button', { name: 'Показать ещё' })).toBeNull();
+    for (const c of calls()) expect(c.p_from >= ATTENDANCE_FLOOR).toBe(true);
+  });
+
+  it('Т2.7: пустой период без нулей; ошибка с кнопкой «Повторить»', async () => {
+    let fail = true;
+    fake.rpc.player_training_history = () => (fail ? { data: null, error: { message: 'boom' } } : []);
+    render(<PlayerAttendanceTab playerId="p1" />);
+    expect(await screen.findByRole('button', { name: 'Повторить' })).toBeInTheDocument();
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByText('Отмеченных тренировок за этот период нет')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Сводка периода')).toBeNull();
+  });
+
+  it('Т2.8: смена игрока сбрасывает ленту и период, поздний ответ прежнего игрока отбрасывается', async () => {
+    let release: (v: unknown) => void = () => {};
+    fake.rpc.player_training_history = (a: { p: string }) => (a.p === 'p1' ? new Promise(r => { release = r; }) : [tr(today, 'absent', { title: 'Тренировка Б' })]);
+    const { rerender } = render(<PlayerAttendanceTab playerId="p1" />);
+    rerender(<PlayerAttendanceTab playerId="p2" />);
+    expect(await screen.findByText('Тренировка Б')).toBeInTheDocument();
+    release([tr(today, 'present', { title: 'Чужая тренировка А' })]);
+    await new Promise(r => setTimeout(r, 30));
+    expect(screen.queryByText('Чужая тренировка А')).toBeNull();
+    expect(screen.getByText('Тренировка Б')).toBeInTheDocument();
+  });
+
+  it('Т2.9: пояснение над лентой про «Нет отметки»', async () => {
+    fake.rpc.player_training_history = () => [];
+    render(<PlayerAttendanceTab playerId="p1" />);
+    expect(await screen.findByText(/«Нет отметки» значит, что тренер не отметил/)).toBeInTheDocument();
+  });
+
+  it('Т2.2: под React StrictMode данные приходят, вкладка не зависает в загрузке', async () => {
+    fake.rpc.player_training_history = () => [tr(today, 'present', { title: 'Под StrictMode' })];
+    render(<StrictMode><PlayerAttendanceTab playerId="p1" /></StrictMode>);
+    expect(await screen.findByText('Под StrictMode')).toBeInTheDocument();
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('Т2.11: пока идёт загрузка, вместо вкладки не пустота, а заглушка', () => {
+    fake.rpc.player_training_history = () => new Promise(() => {});
+    const { container } = render(<PlayerAttendanceTab playerId="p1" />);
+    expect(container.firstChild).not.toBeNull();
+    expect(screen.getByRole('status')).toBeInTheDocument();
+  });
+});

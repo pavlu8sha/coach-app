@@ -30,7 +30,7 @@ describe('Сборы: гости (#337)', () => {
     render(<Camps />);
     fireEvent.click(await screen.findByText('Зимний лагерь'));
     fireEvent.click(await screen.findByRole('tab', { name: 'Список' }));
-    expect((screen.getByLabelText('Список') as HTMLTextAreaElement).value).toBe('Гости\n1 — Гость Иван\n\nU9\n1 — Иванов Пётр');
+    expect((screen.getByLabelText('Список') as HTMLTextAreaElement).value).toBe('Гости\n1 — Гость Иван — № —\n\nU9\n1 — Иванов Пётр — № —');
   });
 
   it('запись гостя: имя и контакт уходят в camp_register_guest; без имени кнопка недоступна', async () => {

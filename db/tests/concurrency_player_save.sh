@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Конкурентность player_save (0209, #654, И2.4а п. 3): два администратора одновременно назначают один номер
-# двум игрокам одной команды. Одно сохранение проходит, второе отклоняется уникальным индексом
-# player_jersey_history_open_number, и у проигравшего не меняется ни игрок, ни профиль.
+# Конкурентность player_save (0209, #654; с 0279 повтор номера в команде допустим): два администратора одновременно
+# назначают один номер двум игрокам одной команды. Оба сохранения проходят без ошибок и блокировок, у обоих игроков номер.
 # Запуск из scripts/run-db-tests.sh после миграций: DB_NAME и PSQL берутся оттуда.
 set -euo pipefail
 DB="${DB_NAME:-kickstart_test}"
@@ -32,15 +31,15 @@ done
 $PSQL -q -d "$DB" -f "$T/a.sql" >"$T/a.out" 2>&1 & A=$!
 $PSQL -q -d "$DB" -f "$T/b.sql" >"$T/b.out" 2>&1 & B=$!
 wait $A || true; wait $B || true
-dup=$(q -c "select count(*) from (select jersey_number from player_profiles p join players pl on pl.id = p.player_id where pl.club_id = '$CL' and jersey_number is not null group by jersey_number having count(*) > 1) x")
-win=$(q -c "select count(*) from player_profiles p join players pl on pl.id = p.player_id where pl.club_id = '$CL' and p.jersey_number is not null")
-lost=$(q -c "select count(*) from players where club_id = '$CL' and (full_name like 'Проигравший%' or status = 'inactive')")
-lostprof=$(q -c "select count(*) from player_profiles p join players pl on pl.id = p.player_id where pl.club_id = '$CL' and p.first_name = 'Х'")
-rej=$(grep -c "player_jersey_history_open_number\|duplicate key" "$T/b.out" || true)
-[ "$dup" = 0 ] && ok "player_save: один номер не достался двум игрокам" || bad "player_save: дублей номера: $dup"
-[ "$win" = "$N" ] && ok "player_save: ровно по одному назначению на номер ($win из $N)" || bad "player_save: назначений $win из $N"
-[ "$lost" = 0 ] && ok "player_save: у проигравшей операции игрок не изменён" || bad "player_save: изменённых игроков у проигравших: $lost"
-[ "$lostprof" = 0 ] && ok "player_save: у проигравшей операции профиль не изменён" || bad "player_save: изменённых профилей у проигравших: $lostprof"
-[ "$rej" -ge 1 ] && ok "player_save: проигравшие отклонены уникальным индексом ($rej)" || bad "player_save: отказов по индексу не видно"
+withnum=$(q -c "select count(*) from player_profiles p join players pl on pl.id = p.player_id where pl.club_id = '$CL' and p.jersey_number is not null")
+same=$(q -c "select count(*) from (select jersey_number from player_profiles p join players pl on pl.id = p.player_id where pl.club_id = '$CL' and jersey_number is not null group by jersey_number having count(*) = 2) d")
+second=$(q -c "select count(*) from players where club_id = '$CL' and status = 'inactive'")
+secprof=$(q -c "select count(*) from player_profiles p join players pl on pl.id = p.player_id where pl.club_id = '$CL' and p.first_name = 'Х'")
+errs=$( (grep -ci "error" "$T/a.out" "$T/b.out" || true) | awk -F: '{s+=$2} END {print s+0}')
+[ "$withnum" = "$((N * 2))" ] && ok "player_save: оба одновременных сохранения прошли, у всех есть номер ($withnum из $((N * 2)))" || bad "player_save: номер у $withnum из $((N * 2))"
+[ "$same" = "$N" ] && ok "player_save: один номер у двух игроков команды допустим (0279): $same пар" || bad "player_save: пар с общим номером $same из $N"
+[ "$second" = "$N" ] && ok "player_save: вторая операция изменила игрока" || bad "player_save: изменённых игроков второй операцией: $second из $N"
+[ "$secprof" = "$N" ] && ok "player_save: вторая операция изменила профиль" || bad "player_save: изменённых профилей второй операцией: $secprof из $N"
+[ "$errs" = 0 ] && ok "player_save: без ошибок и взаимных блокировок" || bad "player_save: строк с ошибкой: $errs"
 q -c "delete from players where club_id = '$CL'; delete from groups where club_id = '$CL'; delete from users where id = '$AD'; delete from clubs where id = '$CL';" >/dev/null 2>&1 || true
 exit $fail

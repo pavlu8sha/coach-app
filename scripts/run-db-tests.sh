@@ -72,7 +72,7 @@ preflight_partial "без 0207 и 0208" '0207_eq_freeze_2c|0208_eq_auto_recalc' 
 preflight_partial "без 0205, 0207 и 0208" '0205_eq_bundle_model|0207_eq_freeze_2c|0208_eq_auto_recalc' 0205_eq_bundle_model 0207_eq_freeze_2c 0208_eq_auto_recalc
 preflight_partial "без 0208" '0208_eq_auto_recalc' 0208_eq_auto_recalc
 # 0209 (профиль игрока, #654) самостоятельна: на базе без неё preflight не должен падать (to_regclass), строка 0209 даёт NOT_APPLIED.
-preflight_partial "без 0209" '0209_player_profile_attributes|0273_player_card_link' 0209_player_profile_attributes 0273_player_card_link
+preflight_partial "без 0209" '0209_player_profile_attributes|0273_player_card_link|0279_player_jersey_duplicates' 0209_player_profile_attributes 0273_player_card_link 0279_player_jersey_duplicates
 # 0237 (каталог размеров, #652) самостоятельна: на базе без неё preflight не падает (to_regclass/to_regprocedure), строка 0237 даёт NOT_APPLIED.
 preflight_partial "без 0237" '0237_eq_sizes_location' 0237_eq_sizes_location
 # 0238 (заказ родителем, #652) зависит от 0237 (размеры и локация): при пропуске 0237 пропускается и 0238; на базе без обеих preflight не падает.
@@ -632,6 +632,17 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0275-owner-other-in
    && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0275_owner_other_income.sql >/dev/null 2>&1; then
   echo "ok - rollback 0275 убрал таблицу и RPC, отчёты вернулись, повторное применение проходит"
 else echo "not ok - rollback 0275 не отработал"; fail=1; fi
+# 0277 (Поступления: занятия по месяцу занятия): на базе без неё строка 0277 даёт NOT_APPLIED и preflight не падает.
+preflight_partial "без 0277" '0277_owner_income_services' 0277_owner_income_services
+# Откат 0277: убирает функцию; повторное применение проходит.
+echo "== rollback 0277 (db/ops/rollback-0277-owner-income-services.sql)"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0277_owner_income_services.sql >/dev/null 2>&1
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0277-owner-income-services.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -q -At -d "$rbdb" -c "select to_regprocedure('public.owner_income_services(date)') is null and to_regprocedure('public.owner_income_subscriptions(date)') is not null")" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0277_owner_income_services.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0277_owner_income_services.sql >/dev/null 2>&1; then
+  echo "ok - rollback 0277 убрал функцию, абонементы на месте, повторное применение проходит"
+else echo "not ok - rollback 0277 не отработал"; fail=1; fi
 # Откат 0247 (#951–#953, пачка 1): конфигурация search_path всех 26 функций до 0247 фиксируется, после отката совпадает точно; повторное применение даёт пустой путь у всех 26.
 echo "== rollback 0247 (db/ops/rollback-0247-definer-batch1.sql)"
 rb47="${DB}_rb47"

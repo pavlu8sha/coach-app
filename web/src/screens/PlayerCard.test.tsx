@@ -128,6 +128,23 @@ describe('карточка игрока: вкладки', () => {
   });
 });
 
+describe('вкладка «Посещаемость» в карточке (#924, Т2.1, Т2.11)', () => {
+  it('вкладка есть рядом с «Занятия»; ничего не грузится, пока её не открыли; «Занятия» с оплатами не изменилась', async () => {
+    seed();
+    fake.rpc.player_training_history = () => [{ day: '2026-11-03', starts_at: '15:00:00', kind: 'group', title: 'Групповая тренировка', group_name: 'U9-A', status: 'present' }];
+    render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+    const tabs = within(screen.getByRole('tablist', { name: 'Раздел карточки' })).getAllByRole('tab').map(t => t.textContent);
+    expect(tabs.indexOf('Посещаемость')).toBe(tabs.indexOf('Занятия') + 1);
+    expect(fake.rpcCalls('player_training_history')).toEqual([]);
+    open('Занятия');
+    expect(await screen.findByText(/Вратари/)).toBeInTheDocument();
+    expect(fake.rpcCalls('player_training_history')).toEqual([]);
+    open('Посещаемость');
+    expect(await screen.findByRole('list', { name: 'Тренировки' })).toBeInTheDocument();
+    expect((fake.rpcCalls('player_training_history')[0] as { p: string }).p).toBe(player.id);
+  });
+});
+
 describe('правка 7: группа без абонемента', () => {
   it('«Индивидуальные / Вратарские»: вкладка «Абонемент» без долга и кнопок оплаты, с пояснением', async () => {
     seed();

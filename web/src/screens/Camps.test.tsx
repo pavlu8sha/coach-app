@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { fake } from '../test/fakeSupabase';
+import { playerTeam, today } from '../lib/coach';
+import { seasonStart } from '../lib/seasonStats';
 import Camps from './Camps';
 
 function seed() {
@@ -38,7 +40,51 @@ describe('«Сборы»', () => {
     fireEvent.click(await screen.findByText('Зимний лагерь'));
     fireEvent.click(await screen.findByRole('tab', { name: 'Список' }));
     const text = (screen.getByLabelText('Список') as HTMLTextAreaElement).value;
-    expect(text).toBe('U9\n1 — Иванов Пётр\n2 — Сидоров Ян');
+    expect(text).toBe('U9\n1 — Иванов Пётр — № —\n2 — Сидоров Ян — № —');
+  });
+
+  describe('игровой номер в списке (#925, Н1)', () => {
+    const season = () => seasonStart(today());
+    const openList = async () => {
+      render(<Camps />);
+      fireEvent.click(await screen.findByText('Зимний лагерь'));
+      fireEvent.click(await screen.findByRole('tab', { name: 'Список' }));
+      return (screen.getByLabelText('Список') as HTMLTextAreaElement).value;
+    };
+
+    it('Н1.1-Н1.4: действующий номер выводится как №N, без номера и у гостя прочерк, порядковый номер отдельно', async () => {
+      seed();
+      const parts = fake.db.camp_participants as Array<Record<string, any>>;
+      parts[0].players.player_profiles = { jersey_number: 7, jersey_team: playerTeam('U9-A'), jersey_season_start: season() };
+      parts.push({ id: 'cp4', camp_id: 'c1', player_id: null, guest_name: 'Гость Алекс', tariff_id: 't1', amount: 850, tshirt_size: null, comment: null, status: 'registered', players: null, camp_tariffs: { name: 'Футболист' }, camp_payments: [] });
+      expect(await openList()).toBe('Гости\n1 — Гость Алекс — № —\n\nU9\n1 — Иванов Пётр — №7\n2 — Сидоров Ян — № —');
+    });
+
+    it('Н1.1: номер прошлого сезона или другой команды не показывается; пустое значение не 0', async () => {
+      seed();
+      const parts = fake.db.camp_participants as Array<Record<string, any>>;
+      parts[0].players.player_profiles = [{ jersey_number: 7, jersey_team: playerTeam('U9-A'), jersey_season_start: '2001-09-01' }];
+      parts[1].players.player_profiles = { jersey_number: 10, jersey_team: 'U13', jersey_season_start: season() };
+      const text = await openList();
+      expect(text).toBe('U9\n1 — Иванов Пётр — № —\n2 — Сидоров Ян — № —');
+      expect(text).not.toMatch(/№0/);
+    });
+
+    it('Н1.6: ошибка расширенного запроса с профилем не ломает список: повтор без профиля, номера пусты', async () => {
+      seed();
+      fake.errorsNext.camp_participants = 'relationship player_profiles not found';
+      const text = await openList();
+      expect(text).toBe('U9\n1 — Иванов Пётр — № —\n2 — Сидоров Ян — № —');
+      expect(fake.errorsNext.camp_participants).toBeUndefined(); // ошибка была отдана первому запросу (с профилем), список загрузился повтором
+      expect(screen.queryByText(/relationship/)).toBeNull();
+    });
+
+    it('Н1.6: размер футболки и состав не меняются, отказавший не в списке', async () => {
+      seed();
+      const text = await openList();
+      expect(text).toContain('Иванов Пётр');
+      expect(text).not.toContain('Отказался');
+    });
   });
 
   it('платёж: вид, сумма и дата уходят в camp_pay', async () => {

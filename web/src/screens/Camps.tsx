@@ -1,7 +1,8 @@
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { useEffect, useState } from 'react';
 import { useDirtyGuard, useDirtySignature } from '../nav';
-import { coachError, fmtDate, groupByGroupName, today } from '../lib/coach';
+import { coachError, fmtDate, groupByGroupName, playerTeam, today } from '../lib/coach';
+import { seasonStart } from '../lib/seasonStats';
 import { campAttention, netPaid } from '../lib/campAttention';
 import { supabase } from '../lib/supabase';
 import { DUPLICATE_REFUND_NOTE, REUSED_REFUND_NOTE, refundCamp } from '../lib/campRefund';
@@ -17,9 +18,10 @@ import OwnerBudget from './OwnerBudget';
 interface Camp { id: string; name: string; location: string | null; starts_on: string; ends_on: string; booking_fee: number; booking_deadline: string | null; full_payment_deadline: string | null; active: boolean; capacity: number | null; slug: string | null }
 interface Tariff { id: string; name: string; price: number; active: boolean }
 interface Pay { id: string; amount: number; paid_on: string; kind: 'booking' | 'payment' | 'refund'; method: string | null; comment: string | null; legacy_ref?: string | null }
+interface JerseyRow { jersey_number: number | null; jersey_team: string | null; jersey_season_start: string | null }
 interface Part {
   id: string; player_id: string | null; guest_name: string | null; guest_contact: string | null; tariff_id: string | null; amount: number; tshirt_size: string | null; comment: string | null; status: 'registered' | 'declined' | 'cancelled';
-  players: { full_name: string; groups: { name: string } | null } | null; camp_tariffs: { name: string } | null; camp_payments: Pay[];
+  players: { full_name: string; groups: { name: string } | null; player_profiles?: JerseyRow | JerseyRow[] | null } | null; camp_tariffs: { name: string } | null; camp_payments: Pay[];
 }
 
 const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
@@ -32,6 +34,15 @@ const errText = (m: string) =>
   m.includes('not registered') ? 'Запись не активна: платёж не принимается.' : m.includes('duplicate payment') ? 'Такой платёж только что внесён.' : m.includes('cancelled by parent') ? 'Участник отменил запись. Откройте список заново.' :
   m.includes('request id reused') ? REUSED_REFUND_NOTE :
   m.includes('Could not find the function') || m.includes('camp_') ? 'Модуль ещё не установлен в базе (миграция 0037).' : campErr(m);
+// Действующий номер: команда текущей группы и текущий сезон (как в карточке игрока); иначе номера нет.
+function jerseyOf(p: Part): number | null {
+  const raw = p.players?.player_profiles;
+  const j = Array.isArray(raw) ? raw[0] : raw;
+  if (!j || j.jersey_number === null || j.jersey_number === undefined) return null;
+  return j.jersey_team === playerTeam(p.players?.groups?.name) && j.jersey_season_start === seasonStart(today()) ? j.jersey_number : null;
+}
+// Колонки участника; профиль с номером футболки отдельно: если его чтение не удалось, список всё равно грузится без номеров (Н1.6).
+const partCols = (withProfile: boolean) => `id, player_id, guest_name, guest_contact, tariff_id, amount, tshirt_size, comment, status, players(full_name, groups(name)${withProfile ? ', player_profiles(jersey_number, jersey_team, jersey_season_start)' : ''}), camp_tariffs(name), camp_payments(id, amount, paid_on, kind, method, comment, legacy_ref)`;
 const nameOf = (p: Pick<Part, 'players' | 'guest_name'>) => p.players?.full_name ?? p.guest_name ?? 'Участник';
 const groupOf = (p: Pick<Part, 'players' | 'player_id'>) => (p.player_id ? p.players?.groups?.name ?? 'Без группы' : 'Гости');
 const paidOf = (p: Part) => p.camp_payments.reduce((s, x) => s + Number(x.amount), 0);
@@ -122,7 +133,9 @@ function CampView({ camp, campIndex, onBack, onEdit, onPatched }: { camp: Camp; 
       const t = await supabase.from('camp_tariffs').select('id, name, price, active').eq('camp_id', camp.id).order('name');
       if (t.error) return setError(errText(t.error.message));
       setTariffs(((t.data ?? []) as Tariff[]).map(x => ({ ...x, price: Number(x.price) })));
-      const r = await supabase.from('camp_participants').select('id, player_id, guest_name, guest_contact, tariff_id, amount, tshirt_size, comment, status, players(full_name, groups(name)), camp_tariffs(name), camp_payments(id, amount, paid_on, kind, method, comment, legacy_ref)').eq('camp_id', camp.id).limit(500);
+      const load = (withProfile: boolean) => supabase.from('camp_participants').select(partCols(withProfile)).eq('camp_id', camp.id).limit(500);
+      let r = await load(true);
+      if (r.error) r = await load(false);
       if (r.error) return setError(errText(r.error.message));
       setParts(((r.data ?? []) as unknown as Part[]).map(p => ({ ...p, amount: Number(p.amount) })).sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'ru')));
     })();
@@ -252,7 +265,7 @@ function ListText({ parts }: { parts: Part[] }) {
   const key = (g: string | undefined) => (g ?? 'Без группы').replace(/-[A-Za-zА-Яа-я]$/, '');
   const gk = (p: Part) => (p.player_id ? key(p.players?.groups?.name) : 'Гости');
   const groups = new Map<string, string[]>();
-  parts.forEach(p => groups.set(gk(p), [...(groups.get(gk(p)) ?? []), nameOf(p)]));
+  parts.forEach(p => groups.set(gk(p), [...(groups.get(gk(p)) ?? []), `${nameOf(p)} — ${jerseyOf(p) !== null ? `№${jerseyOf(p)}` : '№ —'}`]));
   const text = [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0], 'ru')).map(([g, names]) => `${g}\n${names.sort((a, b) => a.localeCompare(b, 'ru')).map((n, i) => `${i + 1} — ${n}`).join('\n')}`).join('\n\n');
   return (
     <>
@@ -396,8 +409,10 @@ function PartView({ part, camp, tariffs, others, onBack }: { part: Part; camp: C
   };
 
   const refresh = async () => {
-    const r = await supabase.from('camp_participants').select('id, player_id, guest_name, guest_contact, tariff_id, amount, tshirt_size, comment, status, players(full_name, groups(name)), camp_tariffs(name), camp_payments(id, amount, paid_on, kind, method, comment, legacy_ref)').eq('id', part.id).maybeSingle();
-    if (!r.error && r.data) setP({ ...(r.data as unknown as Part), amount: Number((r.data as { amount: number }).amount) });
+    const load = (withProfile: boolean) => supabase.from('camp_participants').select(partCols(withProfile)).eq('id', part.id).maybeSingle();
+    let r = await load(true);
+    if (r.error) r = await load(false);
+    if (!r.error && r.data) setP({ ...(r.data as unknown as Part), amount: Number((r.data as unknown as { amount: number }).amount) });
   };
   const run = async (key: string, f: () => PromiseLike<{ error: { message: string } | null; duplicate?: boolean }>, ok?: string) => {
     setBusy(key);
