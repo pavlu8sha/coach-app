@@ -5,8 +5,8 @@ import { useConfirm } from '../ui/ConfirmSheet';
 import { useClosure } from '../ui/ClosureSheet';
 import { SearchInput } from '../ui/components';
 
-// Доп. посещения (миграция 0178, раньше «Разовые посещения»): игрок другой группы пришёл на эту тренировку. Не отметка группы и не абонемент:
-// баллы начисляются автоматически, оплата идёт отдельной строкой кассы и в долг по абонементу не входит.
+// Доп. посещения (миграция 0178, раньше «Разовые посещения»): игрок другой группы пришел на эту тренировку. Не отметка группы и не абонемент:
+// баллы начисляются автоматически, оплата идет отдельной строкой кассы и в долг по абонементу не входит.
 interface Guest { player_id: string; amount: number; paid: boolean; paid_amount: number | null; method: string | null; players: { full_name: string; groups: { name: string } | null } | null }
 interface Found { id: string; full_name: string; groups: { name: string } | null }
 
@@ -120,7 +120,7 @@ export default function GuestVisits({ gid, date, admin = false }: { gid: string;
   return (
     <section aria-label="Доп. посещения" style={{ marginTop: 20 }}>
       <h2>Доп. посещения</h2>
-      <p className="muted">Игрок из другой группы пришёл на эту тренировку. Баллы начисляются как за обычную тренировку, оплата записывается отдельно и в долг по абонементу не входит.</p>
+      <p className="muted">Игрок из другой группы пришел на эту тренировку. Баллы начисляются как за обычную тренировку, оплата записывается отдельно и в долг по абонементу не входит.</p>
       {guests === null ? <p className="muted">Загрузка…</p> : guests.map(g => {
         const free = g.paid && g.paid_amount !== null && Number(g.paid_amount) === 0;
         return (

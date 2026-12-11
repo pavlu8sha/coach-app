@@ -14,7 +14,7 @@ const fmt = (iso: string) => iso.split('-').reverse().join('.');
 const METHODS = ['Наличные', 'Перевод'];
 
 // Для администратора: платежи игрока. Журнал платежей только добавляется (даже администратору нельзя менять и удалять записи):
-// ошибку исправляют записью с минусом («Исправление»). Расчёт долга берёт платежи по месяцу даты платежа.
+// ошибку исправляют записью с минусом («Исправление»). Расчет долга берет платежи по месяцу даты платежа.
 export default function AdminPayments() {
   const [q, setQ] = useState('');
   const [found, setFound] = useState<Player[]>([]);
@@ -76,7 +76,7 @@ function PlayerPayments({ player, onBack }: { player: Player; onBack: () => void
   const askAdd = async () => {
     const p = problem();
     if (p) return setMsg({ ok: false, text: p });
-    if (!(await ask({ title: 'Записать платёж?', lines: [['Игрок', player.full_name], ['Сумма', gel(num)], ['Дата', fmt(date)], ['Способ', method]], note: 'Запись нельзя изменить или удалить, ошибку исправляют записью с минусом.', confirmLabel: 'Записать платёж' }))) return;
+    if (!(await ask({ title: 'Записать платеж?', lines: [['Игрок', player.full_name], ['Сумма', gel(num)], ['Дата', fmt(date)], ['Способ', method]], note: 'Запись нельзя изменить или удалить, ошибку исправляют записью с минусом.', confirmLabel: 'Записать платеж' }))) return;
     await add({ amount: num, paid_on: date, method });
   };
   const add = async (row: { amount: number; paid_on: string; method: string }) => {
@@ -88,7 +88,7 @@ function PlayerPayments({ player, onBack }: { player: Player; onBack: () => void
     setUndo(null);
     if (r.error) return setMsg({ ok: false, text: paymentError(r.error) });
     setAmount('');
-    setMsg({ ok: true, text: r.duplicate ? DUPLICATE_PAYMENT_NOTE : 'Платёж записан.' });
+    setMsg({ ok: true, text: r.duplicate ? DUPLICATE_PAYMENT_NOTE : 'Платеж записан.' });
     setReload(n => n + 1);
   };
 
@@ -105,7 +105,7 @@ function PlayerPayments({ player, onBack }: { player: Player; onBack: () => void
       <h1 style={{ overflowWrap: 'anywhere' }}>{player.full_name}</h1>
       <p className="muted" style={{ marginBottom: 12 }}>{player.groups?.name ?? 'без группы'} · в списке ниже: {gel(total)}</p>
 
-      <h3>Внести платёж</h3>
+      <h3>Внести платеж</h3>
       <div className="ks-card">
         <label className="ks-label" htmlFor="pay-amount">Сумма, ₾ (минус — исправление)</label>
         <input id="pay-amount" className="ks-input" inputMode="decimal" value={amount} onChange={e => { setAmount(e.target.value); setMsg(null); }} placeholder="Например: 165" />
@@ -119,7 +119,7 @@ function PlayerPayments({ player, onBack }: { player: Player; onBack: () => void
           ))}
         </select>
         {msg && <p className={msg.ok ? 'ks-ok' : 'error'}>{msg.text}</p>}
-        <button type="button" className="ks-btn" onClick={() => void askAdd()}>Внести платёж</button>
+        <button type="button" className="ks-btn" onClick={() => void askAdd()}>Внести платеж</button>
       </div>
 
       <h3>Платежи игрока</h3>
@@ -134,7 +134,7 @@ function PlayerPayments({ player, onBack }: { player: Player; onBack: () => void
             </div>
             {undo?.id === p.id ? (
               <div style={{ marginTop: 8 }}>
-                <p style={{ marginBottom: 8 }}>Записать исправление {gel(-p.amount)} (отменить этот платёж)?</p>
+                <p style={{ marginBottom: 8 }}>Записать исправление {gel(-p.amount)} (отменить этот платеж)?</p>
                 <button type="button" className="ks-btn" disabled={busy} onClick={() => void add({ amount: -p.amount, paid_on: p.paid_on, method: 'Исправление' })}>Записать исправление</button>
                 <div style={{ height: 8 }} />
                 <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => setUndo(null)}>Не нужно</button>

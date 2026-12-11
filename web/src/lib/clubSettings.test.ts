@@ -5,7 +5,7 @@ import { compareGroups, setGroupOrder, sortGroups } from './coach';
 afterEach(() => setGroupOrder(''));
 
 describe('Настройки клуба: значения и проверка', () => {
-  it('пустая или отсутствующая настройка даёт значение по умолчанию; для чисел без значения по умолчанию — «не задано»', () => {
+  it('пустая или отсутствующая настройка дает значение по умолчанию; для чисел без значения по умолчанию — «не задано»', () => {
     expect(settingText({}, 'stats.lowPct')).toBe('50');
     expect(settingText({ 'stats.lowPct': '' }, 'stats.lowPct')).toBe('50');
     expect(settingNumber({ 'stats.lowPct': '40' }, 'stats.lowPct')).toBe(40);
@@ -54,14 +54,14 @@ describe('Настройки клуба: значения и проверка', 
     expect(matchDurationFor({ 'matches.durationMin': '' }, {}, 'U14')).toBe(90);
   });
 
-  it('длительность матча: название команды сравнивается без учёта регистра и пробелов', () => {
+  it('длительность матча: название команды сравнивается без учета регистра и пробелов', () => {
     const scoped = { 'matches.durationMin': { 'u8 ': '50' } };
     expect(matchDurationFor({ 'matches.durationMin': '120' }, scoped, 'U8')).toBe(50);
     expect(matchDurationFor({ 'matches.durationMin': '120' }, scoped, ' U8')).toBe(50);
     expect(matchDurationFor({ 'matches.durationMin': '120' }, scoped, 'U9')).toBe(120);
   });
 
-  it('длительность матча: недопустимое значение не действует, берётся следующее по порядку', () => {
+  it('длительность матча: недопустимое значение не действует, берется следующее по порядку', () => {
     expect(matchDurationFor({ 'matches.durationMin': '120' }, { 'matches.durationMin': { 'U8': 'abc' } }, 'U8')).toBe(120);
     expect(matchDurationFor({ 'matches.durationMin': '120' }, { 'matches.durationMin': { 'U8': '5' } }, 'U8')).toBe(120);
     expect(matchDurationFor({ 'matches.durationMin': '45,5' }, {}, 'U8')).toBe(90);

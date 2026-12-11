@@ -11,7 +11,7 @@ const monthIso = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
 };
 function seed() {
-  fake.rpc.debtors = () => [{ group_name: 'U9', player_id: 'p1', full_name: 'Иванов Пётр', tariff: 165, paid: 0, debt: 165 }];
+  fake.rpc.debtors = () => [{ group_name: 'U9', player_id: 'p1', full_name: 'Иванов Петр', tariff: 165, paid: 0, debt: 165 }];
   fake.db.subscriptions = [
     { id: 's1', player_id: 'p7', month: monthIso(), discount: false, written_off: true, players: { full_name: 'Списанный Иван' } },
   ];
@@ -81,7 +81,7 @@ describe('«Должники»: подготовка месяца к долга�
     expect(await screen.findByText('Все готово: у всех активных игроков строка за этот месяц уже есть.')).toBeInTheDocument();
   });
 
-  it('до миграции 0128 счётчик не показывается, экран работает', async () => {
+  it('до миграции 0128 счетчик не показывается, экран работает', async () => {
     seed();
     fake.rpc.subscription_month_missing = () => ({ error: { message: 'Could not find the function' } });
     render(<Debtors />);
@@ -94,7 +94,7 @@ describe('«Должники»: подготовка месяца к долга�
 describe('«Должники»: оплата из строки, текст для родителей, фильтр группы', () => {
   const seed2 = () => {
     fake.rpc.debtors = () => [
-      { group_name: 'U9', player_id: 'p1', full_name: 'Иванов Пётр', tariff: 165, paid: 100, debt: 65 },
+      { group_name: 'U9', player_id: 'p1', full_name: 'Иванов Петр', tariff: 165, paid: 100, debt: 65 },
       { group_name: 'U11', player_id: 'p2', full_name: 'Сидоров Ян', tariff: 165, paid: 0, debt: 165 },
     ];
     fake.db.subscriptions = [];
@@ -108,18 +108,18 @@ describe('«Должники»: оплата из строки, текст дл�
     expect(await screen.findByText('Должны: 2, всего 230 ₾')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Группа'), { target: { value: 'U11' } });
     expect(await screen.findByText('Должны: 1, всего 165 ₾')).toBeInTheDocument();
-    expect(screen.queryByText('Иванов Пётр')).not.toBeInTheDocument();
+    expect(screen.queryByText('Иванов Петр')).not.toBeInTheDocument();
   });
 
-  it('оплата из строки: сумма по умолчанию — долг, платёж в журнал со способом', async () => {
+  it('оплата из строки: сумма по умолчанию — долг, платеж в журнал со способом', async () => {
     seed2();
     render(<Debtors />);
-    const ivan = (await screen.findByText('Иванов Пётр')).closest('.ks-card') as HTMLElement;
+    const ivan = (await screen.findByText('Иванов Петр')).closest('.ks-card') as HTMLElement;
     fireEvent.click(within(ivan).getByRole('button', { name: 'Принять оплату' }));
     expect(within(ivan).getByLabelText(/Сумма/)).toHaveValue('65');
     fireEvent.change(within(ivan).getByLabelText(/Сумма/), { target: { value: '40' } });
     fireEvent.change(within(ivan).getByLabelText('Способ'), { target: { value: 'Перевод' } });
-    fireEvent.click(within(ivan).getByRole('button', { name: 'Записать платёж' }));
+    fireEvent.click(within(ivan).getByRole('button', { name: 'Записать платеж' }));
     await waitFor(() => expect(fake.paymentAdds()).toHaveLength(1));
     expect(fake.paymentAdds()[0]).toMatchObject({ player_id: 'p1', amount: 40, method: 'Перевод' });
   });
@@ -131,13 +131,13 @@ describe('«Должники»: оплата из строки, текст дл�
     render(<Debtors />);
     const area = await screen.findByLabelText('Текст сообщения');
     fireEvent.change(area, { target: { value: '{имя}, оплатите абонемент за {месяц}' } });
-    const ivan = (await screen.findByText('Иванов Пётр')).closest('.ks-card') as HTMLElement;
+    const ivan = (await screen.findByText('Иванов Петр')).closest('.ks-card') as HTMLElement;
     fireEvent.click(within(ivan).getByRole('button', { name: 'Скопировать сообщение' }));
     await waitFor(() => expect(written).toHaveLength(1));
-    expect(written[0]).toMatch(/^Иванов Пётр, оплатите абонемент за [а-яё]+$/);
+    expect(written[0]).toMatch(/^Иванов Петр, оплатите абонемент за [а-яе]+$/);
     expect(localStorage.getItem('debtTpl')).toBe('{имя}, оплатите абонемент за {месяц}');
     fireEvent.click(screen.getByRole('button', { name: 'Скопировать текст' }));
     await waitFor(() => expect(written).toHaveLength(2));
-    expect(written[1]).toMatch(/^, оплатите абонемент за [а-яё]+$/);
+    expect(written[1]).toMatch(/^, оплатите абонемент за [а-яе]+$/);
   });
 });

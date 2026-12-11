@@ -11,26 +11,26 @@ interface Log { id: string; held_on: string; coach: string; location: string | n
 interface Item { label: string; kind: string; start: string | null; end: string | null; loc: string | null; plan: string[]; rows: Log[] }
 
 const errText = (m: string) =>
-  m.includes('date in the future') ? 'Тренировку, которая ещё не прошла, подтвердить нельзя.' : m.includes('coach already in') ? 'Этот тренер уже записан на тренировку.' : m.includes('fields required') ? 'Заполните все поля.' :
-  m.includes('Could not find the function') || m.includes('tl_') ? 'Функция ещё не установлена в базе (миграция 0038).' : coachError(m);
+  m.includes('date in the future') ? 'Тренировку, которая еще не прошла, подтвердить нельзя.' : m.includes('coach already in') ? 'Этот тренер уже записан на тренировку.' : m.includes('fields required') ? 'Заполните все поля.' :
+  m.includes('Could not find the function') || m.includes('tl_') ? 'Функция еще не установлена в базе (миграция 0038).' : coachError(m);
 const monthIso = (iso: string) => iso.slice(0, 7);
 const monthName = (ym: string) => {
   const [y, m] = ym.split('-').map(Number);
   const s = new Date(y, m - 1, 1).toLocaleDateString('ru', { month: 'long', year: 'numeric' });
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
-// До применения миграции 0079 база отдаёт тренеру пустой журнал без ошибки, поэтому пустой экран объясняем.
-const EMPTY_HINT = ' Если тренировки были, а журнал пуст, доступ тренерам ещё не открыт в базе (миграция 0079): сообщите администратору.';
+// До применения миграции 0079 база отдает тренеру пустой журнал без ошибки, поэтому пустой экран объясняем.
+const EMPTY_HINT = ' Если тренировки были, а журнал пуст, доступ тренерам еще не открыт в базе (миграция 0079): сообщите администратору.';
 const planCoaches = (s: string | null) => (s ?? '').split(/[,;]/).map(x => x.trim()).filter(Boolean);
 
 type Tab = 'day' | 'month' | 'games' | 'stats';
 
-// Учёт проведённых тренировок и часов тренеров (миграция 0038). Администратор правит; тренер (readOnly) только смотрит (миграция 0079).
+// Учет проведенных тренировок и часов тренеров (миграция 0038). Администратор правит; тренер (readOnly) только смотрит (миграция 0079).
 export default function TrainerLog({ readOnly = false }: { readOnly?: boolean }) {
   const [tab, setTab] = useNavState<Tab>('tl.tab', 'day', { persist: { kind: 'enum', values: ['day', 'month', 'games', 'stats'] } });
   return (
     <main className="page">
-      <h1>{readOnly ? 'Учёт' : 'Учёт тренеров'}</h1>
+      <h1>{readOnly ? 'Учет' : 'Учет тренеров'}</h1>
       <Segmented label="Раздел" value={tab} onChange={setTab} items={[{ value: 'day', label: 'День' }, { value: 'month', label: 'Месяц' }, { value: 'games', label: 'Игры' }, { value: 'stats', label: 'Статистика' }]} />
       {tab === 'day' ? <Day readOnly={readOnly} /> : tab === 'month' ? <Month readOnly={readOnly} /> : <StaffMonth tab={tab} readOnly={readOnly} />}
     </main>
@@ -67,8 +67,8 @@ function Day({ readOnly }: { readOnly: boolean }) {
   const items = useMemo<Item[]>(() => {
     if (!slots || !logs) return [];
     const out: Item[] = [];
-    // Слоты одного названия за день (например, U10-A и U10-B с разным временем) — одна тренировка: берём самое раннее время начала,
-    // а все записи журнала этого названия подтягиваются к ней, чтобы проведённая тренировка не осталась рядом с «Не отмечена».
+    // Слоты одного названия за день (например, U10-A и U10-B с разным временем) — одна тренировка: берем самое раннее время начала,
+    // а все записи журнала этого названия подтягиваются к ней, чтобы проведенная тренировка не осталась рядом с «Не отмечена».
     const byLabel = new Map<string, Slot[]>();
     slots.forEach(x => {
       const label = x.source_key.split('|')[2] ?? '';
@@ -80,7 +80,7 @@ function Day({ readOnly }: { readOnly: boolean }) {
       const rows = logs.filter(r => r.group_label === label);
       const held = rows.filter(r => r.held && r.starts_at).sort((p, q) => hm(p.starts_at).localeCompare(hm(q.starts_at)));
       const h = held[0];
-      // у проведённой тренировки время и место берём из журнала: именно по ним её находят правка и добавление тренеров
+      // у проведенной тренировки время и место берем из журнала: именно по ним ее находят правка и добавление тренеров
       const plan = [...new Set(sorted.flatMap(y => planCoaches(y.coaches)))];
       out.push(h
         ? { label, kind: h.kind, start: hm(h.starts_at), end: h.ends_at ? hm(h.ends_at) : null, loc: h.location, plan, rows: rows.filter(r => hm(r.starts_at) === hm(h.starts_at)) }
@@ -155,7 +155,7 @@ function Day({ readOnly }: { readOnly: boolean }) {
                   </>
                 )}
                 <button type="button" className="ks-btn" style={{ marginTop: 8 }} disabled={busy === k} onClick={saveEdit}>Сохранить</button>
-                {held.length > 0 && <p className="ks-muted" style={{ fontSize: 13, marginTop: 6 }}>Тренеров проведённой тренировки меняют ниже: заменить, добавить или снять.</p>}
+                {held.length > 0 && <p className="ks-muted" style={{ fontSize: 13, marginTop: 6 }}>Тренеров проведенной тренировки меняют ниже: заменить, добавить или снять.</p>}
               </div>
             )}
             {readOnly ? held.map(r => (
@@ -257,7 +257,7 @@ function Month({ readOnly }: { readOnly: boolean }) {
       <select className="ks-select" aria-label="Месяц" value={ym} onChange={e => { setRows(null); setYm(e.target.value); }}>
         {months.map(m => <option key={m} value={m}>{monthName(m)}</option>)}
       </select>
-      {!rows ? <Loading /> : rows.length === 0 ? <EmptyState icon="users" title="Нет проведённых тренировок" text={readOnly ? EMPTY_HINT.trim() : undefined} /> : (
+      {!rows ? <Loading /> : rows.length === 0 ? <EmptyState icon="users" title="Нет проведенных тренировок" text={readOnly ? EMPTY_HINT.trim() : undefined} /> : (
         <>
           <h3>Часы по тренерам</h3>
           {[...byCoach.entries()].sort((a, b) => a[0].localeCompare(b[0], 'ru')).map(([c, v]) => (

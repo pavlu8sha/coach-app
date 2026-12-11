@@ -24,13 +24,13 @@ describe('Реквизиты и правила оплаты: экран роди
     expect(screen.getByText(/обновлены: 3 ноября 2026/)).toBeInTheDocument();
   });
 
-  it('без записи в базе остаются утверждённые значения', async () => {
+  it('без записи в базе остаются утвержденные значения', async () => {
     render(<PaymentInfo />);
     expect(await screen.findByText('GE11TB7050036080100015')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '4. Сохранение места при длительном отсутствии' })).toBeInTheDocument();
   });
 
-  it('повреждённая запись не ломает экран: запасные значения', async () => {
+  it('поврежденная запись не ломает экран: запасные значения', async () => {
     fake.db.payment_info = [row({ details: [] })];
     render(<PaymentInfo />);
     expect(await screen.findByText('GE11TB7050036080100015')).toBeInTheDocument();
@@ -75,11 +75,11 @@ describe('Экран администратора «Реквизиты и пра
     expect(await screen.findByText(/правит только администратор/)).toBeInTheDocument();
   });
 
-  it('«Вернуть утверждённые значения» подставляет текст владельца, но не сохраняет сам', async () => {
+  it('«Вернуть утвержденные значения» подставляет текст владельца, но не сохраняет сам', async () => {
     render(<PaymentInfoEditor />);
     const iban = await screen.findByLabelText('Beneficiary’s IBAN');
     await waitFor(() => expect(iban).toHaveValue('GE00NEW0000000000001'));
-    fireEvent.click(screen.getByRole('button', { name: 'Вернуть утверждённые значения' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Вернуть утвержденные значения' }));
     expect(screen.getByLabelText('Beneficiary’s IBAN')).toHaveValue('GE11TB7050036080100015');
     expect(screen.getAllByLabelText(/Заголовок раздела/)).toHaveLength(4);
     expect(fake.rpcCalls('payment_info_save')).toHaveLength(0);

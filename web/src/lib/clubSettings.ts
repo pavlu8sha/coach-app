@@ -15,7 +15,7 @@ export interface SettingDef {
   title: string;
   group: string;
   kind: 'number' | 'list';
-  /** Значение по умолчанию; пустая строка — «не задано» (для чисел: без ограничения, для списков: утверждённый порядок). */
+  /** Значение по умолчанию; пустая строка — «не задано» (для чисел: без ограничения, для списков: утвержденный порядок). */
   def: string;
   /** Как называть пустое значение по умолчанию. */
   emptyLabel?: string;
@@ -29,8 +29,8 @@ export interface SettingDef {
 // Ключи совпадают с теми, что пришли из листа «НАСТРОЙКИ» старого приложения (stats.lowPct, ind.capIndividual, ind.capGoalkeepers, equip.discNeedOwn/All, matches.champFee),
 // чтобы прежние значения подхватывались сами. Остальные названия новые.
 export const SETTINGS: SettingDef[] = [
-  { key: 'stats.lowPct', title: 'Порог низкой посещаемости, %', group: 'Посещаемость', kind: 'number', def: '50', min: 0, max: 100, hint: 'Ниже этого процента посещаемость в статистике красная, выше и до порога хорошей жёлтая.' },
-  { key: 'stats.highPct', title: 'Порог хорошей посещаемости, %', group: 'Посещаемость', kind: 'number', def: '80', min: 0, max: 100, hint: 'От этого процента посещаемость в статистике зелёная. Не ниже порога низкой посещаемости.' },
+  { key: 'stats.lowPct', title: 'Порог низкой посещаемости, %', group: 'Посещаемость', kind: 'number', def: '50', min: 0, max: 100, hint: 'Ниже этого процента посещаемость в статистике красная, выше и до порога хорошей желтая.' },
+  { key: 'stats.highPct', title: 'Порог хорошей посещаемости, %', group: 'Посещаемость', kind: 'number', def: '80', min: 0, max: 100, hint: 'От этого процента посещаемость в статистике зеленая. Не ниже порога низкой посещаемости.' },
   { key: 'groups.order', title: 'Порядок групп в листе посещаемости и в списке сбора (через запятую)', group: 'Посещаемость', kind: 'list', def: '', emptyLabel: 'U7→U13, Ortachala, Isani, затем новые группы, weekends, индивидуальные', hint: 'Новые группы идут после Isani и не теряются. Свой список полностью заменяет этот порядок.' },
   { key: 'payments.nextMonthDay', title: 'С какого числа в «Оплатах» предлагать следующий месяц', group: 'Оплаты', kind: 'number', def: '22', min: 1, max: 31, integer: true, hint: 'С этого числа экран «Оплаты за месяц» открывается на следующем месяце.' },
   { key: 'ind.capIndividual', title: 'Мест на индивидуальном занятии', group: 'Занятия', kind: 'number', def: '6', min: 1, max: 100, integer: true, hint: 'По умолчанию 6, как в старом приложении. Пустое поле возвращает это значение.' },
@@ -43,7 +43,7 @@ export const SETTINGS: SettingDef[] = [
   { key: 'equip.discRound', title: 'Сумма со скидкой округляется до, ₾', group: 'Экипировка', kind: 'number', def: '5', min: 1, max: 100, integer: true, hint: 'До ближайшего значения, минимум 1 — как в старом приложении.' },
   { key: CHAMP_FEE_KEY, title: 'Взнос за чемпионат, ₾ — общий', group: 'Матчи', kind: 'number', def: '', emptyLabel: 'не задан', min: 0, max: 100000, hint: 'Подставляется в новый чемпионат, если у команды нет своего значения (ниже). Пусто — взнос вводится вручную.' },
   { key: GUEST_FEE_KEY, title: 'Разовый взнос гостя за матч чемпионата, ₾', group: 'Матчи', kind: 'number', def: '25', min: 0, max: 100000, hint: 'Игроку, отмеченному в матче чемпионата или фестиваля, но не входящему в заявку события, при сохранении матча назначается этот взнос. По умолчанию 25.' },
-  { key: MATCH_DURATION_KEY, title: 'Длительность матча, минут — общая', group: 'Матчи', kind: 'number', def: String(MATCH_DURATION_DEFAULT), min: 10, max: 600, integer: true, hint: 'Столько минут после начала матч без счёта показывается родителям как «Идёт», потом как «Прошёл, результат не внесён». Свои значения команд ниже.' },
+  { key: MATCH_DURATION_KEY, title: 'Длительность матча, минут — общая', group: 'Матчи', kind: 'number', def: String(MATCH_DURATION_DEFAULT), min: 10, max: 600, integer: true, hint: 'Столько минут после начала матч без счета показывается родителям как «Идет», потом как «Прошел, результат не внесен». Свои значения команд ниже.' },
 ];
 
 export const settingDef = (key: string) => SETTINGS.find(s => s.key === key);
@@ -65,7 +65,7 @@ export function settingNumber(values: SettingValues, key: string): number {
   return Number.isFinite(n) ? n : NaN;
 }
 
-/** Ошибка сохранённого числового значения; null — значения нет или оно подходит. */
+/** Ошибка сохраненного числового значения; null — значения нет или оно подходит. */
 export function settingNumberError(values: SettingValues, key: string): string | null {
   const def = settingDef(key);
   const raw = values[key];
@@ -92,7 +92,7 @@ export type ScopedValues = Record<string, Record<string, string>>;
 
 export interface ClubSettings { values: SettingValues; scoped: ScopedValues; clubId: string | null; loaded: boolean; reload: () => void }
 
-/** Взнос за чемпионат команды: своё значение команды, иначе общее; null — не задан. */
+/** Взнос за чемпионат команды: свое значение команды, иначе общее; null — не задан. */
 export function champFeeFor(values: SettingValues, scoped: ScopedValues, team: string): number | null {
   const own = Number((scoped[CHAMP_FEE_KEY]?.[team] ?? '').replace(',', '.'));
   if ((scoped[CHAMP_FEE_KEY]?.[team] ?? '').trim() !== '' && Number.isFinite(own) && own >= 0) return own;
@@ -100,7 +100,7 @@ export function champFeeFor(values: SettingValues, scoped: ScopedValues, team: s
   return Number.isFinite(all) ? all : null;
 }
 
-/** Длительность матча команды в минутах: своё значение команды, иначе общее, иначе 90. Недопустимое значение пропускается. */
+/** Длительность матча команды в минутах: свое значение команды, иначе общее, иначе 90. Недопустимое значение пропускается. */
 export function matchDurationFor(values: SettingValues, scoped: ScopedValues, team: string): number {
   const def = settingDef(MATCH_DURATION_KEY)!;
   const valid = (raw: string | null | undefined): number | null => {
@@ -108,7 +108,7 @@ export function matchDurationFor(values: SettingValues, scoped: ScopedValues, te
     if (v === '' || settingError(def, v) !== null) return null;
     return Number(v.replace(',', '.'));
   };
-  // название команды сравнивается без учёта регистра и пробелов по краям: «u8 » и «U8» — одна команда
+  // название команды сравнивается без учета регистра и пробелов по краям: «u8 » и «U8» — одна команда
   const norm = (t: string) => t.trim().toLowerCase();
   const own = Object.entries(scoped[MATCH_DURATION_KEY] ?? {}).find(([t]) => norm(t) === norm(team))?.[1];
   return valid(own) ?? valid(values[MATCH_DURATION_KEY]) ?? MATCH_DURATION_DEFAULT;

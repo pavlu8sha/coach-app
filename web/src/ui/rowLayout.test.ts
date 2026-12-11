@@ -7,7 +7,7 @@ const css: string = readFileSync('src/ui/kit.css', 'utf8');
 // переносить блок справа под название, а не сжимать название до нулевой ширины.
 const rule = (sel: string) => new RegExp(`^${sel.replace('.', '\\.')} \\{([^}]*)\\}`, 'm').exec(css)?.[1] ?? '';
 
-describe('ListRow: вёрстка узкой строки', () => {
+describe('ListRow: верстка узкой строки', () => {
   it('строка переносит содержимое', () => {
     expect(rule('.ks-row')).toMatch(/flex-wrap:\s*wrap/);
   });

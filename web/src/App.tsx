@@ -58,11 +58,11 @@ type State = { kind: 'loading' } | { kind: 'ready' } | { kind: 'outside' } | { k
 
 type Tab = 'about' | 'home' | 'schedule' | 'matches' | 'payments' | 'profile' | 'more' | 'group' | 'attendance' | 'ledger' | 'cash' | SectionId;
 
-const PREVIEW_LABEL: Record<Role, string> = { parent: 'Родитель', child: 'Ребёнок', guest: 'Гость', coach: 'Тренер без групп' };
+const PREVIEW_LABEL: Record<Role, string> = { parent: 'Родитель', child: 'Ребенок', guest: 'Гость', coach: 'Тренер без групп' };
 const PROFILE_ERR_AUTH = 'Не удалось подтвердить вход. Закройте приложение и откройте его заново.';
-const PROFILE_ERR_MISSING = 'Профиль не найден. Попробуйте войти ещё раз.';
+const PROFILE_ERR_MISSING = 'Профиль не найден. Попробуйте войти еще раз.';
 
-// Администратор может посмотреть экраны гостя, родителя и ребёнка: это только предпросмотр, права остаются администраторскими (проверяет база).
+// Администратор может посмотреть экраны гостя, родителя и ребенка: это только предпросмотр, права остаются администраторскими (проверяет база).
 export function Shell() {
   const [preview, setPreview] = useState<Role | null>(null);
   return (
@@ -94,7 +94,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
   const [changingRole, setChangingRole] = useState(false);
   const [guestError, setGuestError] = useState<string | null>(null); // понятная ошибка перехода в гостя (#705)
   const guestBusy = useRef(false);
-  const [childPlayer, setChildPlayer] = useState<ChildPlayer | null>(null); // игрок, к которому привязан аккаунт ребёнка
+  const [childPlayer, setChildPlayer] = useState<ChildPlayer | null>(null); // игрок, к которому привязан аккаунт ребенка
   const [childLoaded, setChildLoaded] = useState(false);
   const [childKey, setChildKey] = useState(0);
   const [tabRaw, setTab] = useActiveRoot<Tab>('home'); // раздел и его стек живут в слое навигации (src/nav)
@@ -112,7 +112,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
     setChangingRole(false);
     setTab(r === 'parent' || r === 'child' ? 'home' : 'about');
   };
-  // Родитель без ребёнка может стать гостем: роль только подсказка интерфейса, права она не меняет
+  // Родитель без ребенка может стать гостем: роль только подсказка интерфейса, права она не меняет
   const becomeGuest = async () => {
     if (guestBusy.current) return; // двойное нажатие во время запроса
     guestBusy.current = true;
@@ -131,7 +131,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
     setPreview(null);
     setTab('more');
   };
-  // Штатный полный вход по подписанным initData: он же безопасно досоздаёт отсутствующую строку users (#816).
+  // Штатный полный вход по подписанным initData: он же безопасно досоздает отсутствующую строку users (#816).
   const recoverProfile = useCallback(async (): Promise<string | null> => {
     if (recoverTried.current) return null;
     recoverTried.current = true;
@@ -200,8 +200,8 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
       }
       setRole((r.data.chosen_role as Role | null) ?? null);
       const isAdm = Boolean(r.data.is_admin);
-      // у администратора вкладка «Ребёнок» нужна, только если он сам родитель
-      // дети по серверному списку (my_children, 0215): тот же предикат доступа, что в RLS; ошибка не открывает вкладку «Ребёнок»
+      // у администратора вкладка «Ребенок» нужна, только если он сам родитель
+      // дети по серверному списку (my_children, 0215): тот же предикат доступа, что в RLS; ошибка не открывает вкладку «Ребенок»
       const mine = await loadMyChildren();
       if (!active) return;
       const kidsCount = mine.kids?.length ?? 0;
@@ -271,7 +271,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
       setChildLoaded(true);
     })();
   }, [role, childKey]);
-  // Переключатель «Тренер / Родитель» нужен только тому, у кого есть и группы тренера, и привязанный ребёнок
+  // Переключатель «Тренер / Родитель» нужен только тому, у кого есть и группы тренера, и привязанный ребенок
   const canSwitch = !admin && !preview && coachGroups.length > 0 && hasKids;
   const asParent = canSwitch && parentMode;
   const setMode = (parent: boolean) => {
@@ -284,7 +284,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
   // локальный админ (#321): касса своих локаций добавляется к разделам тренера или родителя
   const locAdmin = !admin && !preview && locations.length > 0 && !asParent;
   // Состояния разных пользователей и режимов (предпросмотр, «Родитель») не смешиваются
-  // Разделы, доступные роли сейчас: после перезагрузки сохранённый раздел поднимается, только если он в этом списке (права проверяются заново)
+  // Разделы, доступные роли сейчас: после перезагрузки сохраненный раздел поднимается, только если он в этом списке (права проверяются заново)
   const guestOnly = !admin && !coach && !locAdmin && !hasKids;
   const allowedRoots: string[] =
     guestOnly && role === 'child' ? ['home', 'matches', 'schedule', 'about']
@@ -295,9 +295,9 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
     : ['home', 'schedule', 'matches', 'payments', 'profile'];
   const navReady = useNavScope(uid && loaded ? `${uid}:${preview ?? (asParent ? 'parent' : 'real')}` : null, { allowRoot: r => allowedRoots.includes(r) });
   // Ссылка t.me/kicksapp?startapp=camp_<имя> (условие 62): раз за запуск открываем «Профиль → О клубе → Winter Camp».
-  // Обрабатывается здесь, а не на вкладке «Ребёнок»: после перезапуска открыта последняя вкладка, и ссылка иначе молча терялась (04.12.2026)
+  // Обрабатывается здесь, а не на вкладке «Ребенок»: после перезапуска открыта последняя вкладка, и ссылка иначе молча терялась (04.12.2026)
   const navStore = useNavStore();
-  // navReady истинно и пока область не задана (scope === null): ждём пользователя и профиль, иначе стек сбросится при смене области
+  // navReady истинно и пока область не задана (scope === null): ждем пользователя и профиль, иначе стек сбросится при смене области
   const canCampLink = Boolean(uid && loaded) && navReady && hasKids && allowedRoots.includes('profile');
   useEffect(() => {
     if (!canCampLink || !peekCampSlug() || !takeCampSlug()) return;
@@ -323,7 +323,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
       />
     );
   }
-  // Ребёнок: свои баллы и матчи после ввода кода от родителя, плюс расписание клуба
+  // Ребенок: свои баллы и матчи после ввода кода от родителя, плюс расписание клуба
   if (!admin && !coach && !locAdmin && !hasKids && role === 'child') {
     if (!childLoaded) return <Splash />;
     const ct: 'home' | 'matches' | 'schedule' | 'about' = tab === 'matches' || tab === 'schedule' || tab === 'about' ? tab : 'home';
@@ -413,7 +413,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
               : locAdmin
                 ? [cashItem, { value: 'profile' as Tab, label: 'Профиль', icon: 'user' as const }]
                 : [
-                  { value: 'home', label: 'Ребёнок', icon: 'child' },
+                  { value: 'home', label: 'Ребенок', icon: 'child' },
                   { value: 'schedule', label: 'Расписание', icon: 'calendar' },
                   { value: 'matches', label: 'Матчи', icon: 'trophy' },
                   { value: 'payments', label: 'Оплата', icon: 'wallet' },
@@ -443,7 +443,7 @@ function OutsideGate({ onUser }: { onUser: (u: Record<string, unknown>) => void 
   return <Welcome onLogin={browserLoginEnabled ? () => setLogin(true) : undefined} />;
 }
 
-/** Текст ошибки входа: AuthError уже написан для пользователя (коды в detail идут в журнал), всё остальное — по общим правилам. */
+/** Текст ошибки входа: AuthError уже написан для пользователя (коды в detail идут в журнал), все остальное — по общим правилам. */
 const loginError = (e: unknown): string => {
   if (e instanceof AuthError) {
     console.error('вход', e.code, e.detail);

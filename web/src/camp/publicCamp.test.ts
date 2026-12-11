@@ -76,7 +76,7 @@ describe('данные сбора (условия 58, 61)', () => {
     const root = mount('/camp/zima');
     await screen.findByRole('heading', { name: 'Зимний лагерь' });
     const t = root.textContent ?? '';
-    for (const x of ['Тренировочная программа', 'Hotel Surami', 'Программа по возрастам', 'U6–7', 'Жизнь команды', 'Для всей семьи', '11 проведённых сборов']) expect(t).toContain(x);
+    for (const x of ['Тренировочная программа', 'Hotel Surami', 'Программа по возрастам', 'U6–7', 'Жизнь команды', 'Для всей семьи', '11 проведенных сборов']) expect(t).toContain(x);
     expect(t).not.toContain('Условия отмены');
     expect(root.querySelector('img.hero')?.getAttribute('src')).toBe('/img/camp-hero.jpg');
   });
@@ -96,7 +96,7 @@ describe('данные сбора (условия 58, 61)', () => {
     expect(screen.queryByText('Условия отмены')).not.toBeInTheDocument();
     expect(screen.queryByText('Тарифы')).not.toBeInTheDocument();
   });
-  it('кнопка «Открыть в Telegram» ведёт на deep link; формы записи нет', async () => {
+  it('кнопка «Открыть в Telegram» ведет на deep link; формы записи нет', async () => {
     api(camp);
     mount('/camp/Zima');
     const link = await screen.findByRole('link', { name: 'Открыть в Telegram' });

@@ -7,7 +7,7 @@ const openEquipment = () => fireEvent.click(screen.getByRole('button', { name: /
 const CHAT = 'https://t.me/fc_kickstart_tbs_admin';
 
 describe('Кнопка «Заказать» в «О клубе → Экипировка»', () => {
-  it('родитель (onOrder): «Заказать в приложении» открывает заказ, «Спросить админа» ведёт в чат; прежней «Заказать» нет', () => {
+  it('родитель (onOrder): «Заказать в приложении» открывает заказ, «Спросить админа» ведет в чат; прежней «Заказать» нет', () => {
     const onOrder = vi.fn();
     render(<About role="parent" cabinet onOrder={onOrder} onChangeRole={() => undefined} />);
     openEquipment();

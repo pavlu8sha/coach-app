@@ -22,7 +22,7 @@ export function MoreMenu({ items, badge = 0, label }: { items: MoreItem[]; badge
   }, [open]);
   return (
     <div className="ks-more" ref={wrap}>
-      <button type="button" ref={btn} className="ks-btn sm secondary" aria-label={label ?? (badge > 0 ? `Ещё, ${badge}` : 'Ещё')} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(o => !o)}>
+      <button type="button" ref={btn} className="ks-btn sm secondary" aria-label={label ?? (badge > 0 ? `Еще, ${badge}` : 'Еще')} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(o => !o)}>
         ⋯{badge > 0 && <span className="ks-more-dot" aria-hidden="true">{badge}</span>}
       </button>
       {open && (

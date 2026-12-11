@@ -11,7 +11,7 @@ describe('единый порядок групп', () => {
       'Ortachala U9', 'Ortachala U12', 'Isani', 'Batumi', 'weekends', 'Индивидуальные / вратарские', 'без группы',
     ]);
   });
-  it('groupByGroupName выдаёт группы в том же порядке', () => {
+  it('groupByGroupName выдает группы в том же порядке', () => {
     const r = groupByGroupName([{ g: 'U10-A' }, { g: 'U7-A' }, { g: 'Без группы' }, { g: 'U7-A' }], x => x.g);
     expect(r.map(([k]) => k)).toEqual(['U7-A', 'U10-A', 'Без группы']);
     expect(compareGroups('U9-B', 'U10-A')).toBeLessThan(0);

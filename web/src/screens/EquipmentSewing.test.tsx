@@ -13,7 +13,7 @@ const summary = (over: Record<string, unknown> = {}) => ({
   ],
   lines: [
     { line_id: 'l1', order_id: 'o1', player: 'Иванов Иван', group: 'U10', kit: 'Игровая форма', size: 'M', qty: 2, inscription: 'IVANOV', number: '7', source: 'parent' },
-    { line_id: 'l2', order_id: 'o2', player: 'Петров Пётр', group: null, kit: 'Гамаши', size: null, qty: 2, inscription: null, number: null, source: 'admin' },
+    { line_id: 'l2', order_id: 'o2', player: 'Петров Петр', group: null, kit: 'Гамаши', size: null, qty: 2, inscription: null, number: null, source: 'admin' },
   ],
   total_qty: 6, total_orders: 2, batches: [],
   ...over,
@@ -42,7 +42,7 @@ describe('«К пошиву»', () => {
     expect(screen.queryByText('Размер нужно уточнить')).not.toBeInTheDocument();
   });
 
-  it('У1–У3, У7: неясный размер идёт в отдельный блок и не попадает в итог, копирование и передачу', async () => {
+  it('У1–У3, У7: неясный размер идет в отдельный блок и не попадает в итог, копирование и передачу', async () => {
     fake.rpc.eq_sewing_summary = () => summary({
       rows: [
         { kit: 'Игровая форма', size: 'M', qty: 2, orders: 1 },
@@ -63,7 +63,7 @@ describe('«К пошиву»', () => {
     expect((screen.getByText('Сидоров Сидор').closest('.ks-line') as HTMLElement).style.marginBottom).toBe('14px'); // отступ между позициями, как в «По игрокам»
     expect(screen.getByText(/«майка - 164, шорты - S»/)).toBeInTheDocument();
     expect(screen.getByText('2 шт.', { selector: 'b' })).toBeInTheDocument();
-    expect(screen.getByText(/заказов: 1 · ещё 1 поз\. с неясным размером/)).toBeInTheDocument();
+    expect(screen.getByText(/заказов: 1 · еще 1 поз\. с неясным размером/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Скопировать' }));
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     expect(writeText.mock.calls[0][0]).toMatch(/Итого: 2 шт\.\nНе включено, размер нужно уточнить: 1 поз\.$/);
@@ -97,13 +97,13 @@ describe('«К пошиву»', () => {
     expect(screen.queryByRole('button', { name: 'Передано в пошив' })).not.toBeInTheDocument();
   });
 
-  it('текст для копирования: позиция — размеры, без имён детей', () => {
+  it('текст для копирования: позиция — размеры, без имен детей', () => {
     const s = summary();
     expect(sewingCopyText(s.rows, s.total_qty, '2026-12-04')).toBe('К пошиву, 04.12.2026\nИгровая форма — S: 1, M: 3\nГамаши — без размера: 2\nИтого: 6 шт.');
     expect(sewingCopyText(s.rows, s.total_qty, '2026-12-04', 3)).toMatch(/Итого: 6 шт\.\nНе включено, размер нужно уточнить: 3 поз\.$/);
   });
 
-  it('«Скопировать» кладёт текст в буфер и ничего не отмечает', async () => {
+  it('«Скопировать» кладет текст в буфер и ничего не отмечает', async () => {
     fake.rpc.eq_sewing_summary = () => summary();
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
@@ -146,7 +146,7 @@ describe('«К пошиву»', () => {
     render(<EquipmentSewing onBack={() => {}} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Передано в пошив' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Передать' }));
-    expect(await screen.findByText(/Часть позиций уже передана: список обновлён/)).toBeInTheDocument();
+    expect(await screen.findByText(/Часть позиций уже передана: список обновлен/)).toBeInTheDocument();
     expect(screen.queryByText(/already sent/)).not.toBeInTheDocument(); // сырой текст базы не показываем
     await waitFor(() => expect(calls).toBeGreaterThanOrEqual(2));
   });
@@ -184,7 +184,7 @@ describe('вход «К пошиву» в списке экипировки', ()
     expect(await screen.findByRole('button', { name: 'К пошиву · 6' })).toBeInTheDocument();
   });
 
-  it('ошибка сервера: кнопка остаётся без числа и не ломает экран', async () => {
+  it('ошибка сервера: кнопка остается без числа и не ломает экран', async () => {
     fake.rpc.eq_sewing_summary = () => ({ error: { message: 'forbidden' } });
     render(<SewingEntry onOpen={() => {}} />);
     expect(await screen.findByRole('button', { name: 'К пошиву' })).toBeInTheDocument();
@@ -202,7 +202,7 @@ describe('вход «К пошиву» в списке экипировки', ()
     const withUnclear = () => summary({
       lines: [
         { line_id: 'l1', order_id: 'o1', player: 'Иванов Иван', group: 'U10', kit: 'Игровая форма', size: '134, костюм - 134', qty: 1, inscription: null, number: null, source: 'parent' },
-        { line_id: 'l2', order_id: 'o2', player: 'Петров Пётр', group: 'U9', kit: 'Дождевик', size: 'M', qty: 1, inscription: null, number: null, source: 'parent' },
+        { line_id: 'l2', order_id: 'o2', player: 'Петров Петр', group: 'U9', kit: 'Дождевик', size: 'M', qty: 1, inscription: null, number: null, source: 'parent' },
       ],
       rows: [{ kit: 'Дождевик', size: 'M', qty: 1, orders: 1 }],
     });
@@ -228,11 +228,11 @@ describe('вход «К пошиву» в списке экипировки', ()
       fireEvent.click(await screen.findByRole('button', { name: 'Дальше: Начался пошив' }));
       fireEvent.click(await screen.findByRole('button', { name: 'Изменить' }));
       await waitFor(() => expect(fake.rpcCalls('eq_set_order_status')).toEqual([{ o: 'o1', st: 'sewing' }]));
-      expect(await screen.findByText('Статус заказа изменён.')).toBeInTheDocument();
+      expect(await screen.findByText('Статус заказа изменен.')).toBeInTheDocument();
       expect(fake.rpcCalls('eq_sewing_summary').length).toBeGreaterThan(1);
     });
 
-    it('С3: «Сразу в Готов» идёт по шагам; ошибка останавливает цепочку', async () => {
+    it('С3: «Сразу в Готов» идет по шагам; ошибка останавливает цепочку', async () => {
       render(<EquipmentSewing onBack={() => {}} />);
       fireEvent.click(await screen.findByRole('button', { name: /Сразу в/ }));
       fireEvent.click(await screen.findByRole('button', { name: 'Изменить' }));
@@ -241,7 +241,7 @@ describe('вход «К пошиву» в списке экипировки', ()
       fake.rpc.eq_set_order_status = () => ({ error: { message: 'bad transition' } });
       fireEvent.click(await screen.findByRole('button', { name: /Сразу в/ }));
       fireEvent.click(await screen.findByRole('button', { name: 'Изменить' }));
-      expect(await screen.findByRole('alert')).toHaveTextContent('один шаг вперёд');
+      expect(await screen.findByRole('alert')).toHaveTextContent('один шаг вперед');
       expect(fake.rpcCalls('eq_set_order_status')).toHaveLength(1);
     });
 

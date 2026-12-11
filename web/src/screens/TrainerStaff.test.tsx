@@ -7,7 +7,7 @@ const period = { f: '2026-10-01', t: '2026-10-31' };
 const game = { match_id: 'm1', played_on: '2026-10-03', team: 'U9', opponent: 'Динамо', goals_for: 2, goals_against: 1, staff: [{ coach: 'Павел', role: 'Тренер', reg: true }, { coach: 'Соприк', role: 'Оператор', reg: false }] };
 
 describe('Штат матча и статистика тренеров', () => {
-  it('админ видит штат и сохраняет изменённый', async () => {
+  it('админ видит штат и сохраняет измененный', async () => {
     fake.db.training_log = [{ coach: 'Павел', held_on: '2026-10-01' }, { coach: 'Цотне', held_on: '2026-10-02' }];
     fake.rpc.match_staff_list = () => [game];
     fake.rpc.match_staff_set = () => null;
@@ -43,7 +43,7 @@ describe('Штат матча и статистика тренеров', () => {
     expect(await screen.findByText('Тренировок: 5 · игр как тренер: 0 · как оператор: 0')).toBeInTheDocument();
   });
 
-  it('тренер раскрывается в список проведённых тренировок по датам; часы только у администратора', async () => {
+  it('тренер раскрывается в список проведенных тренировок по датам; часы только у администратора', async () => {
     fake.db.training_log = [
       { id: 't2', coach: 'Павел', held_on: '2026-10-05', group_label: 'U11', starts_at: '17:00', hours: 1.5, held: true },
       { id: 't1', coach: 'Павел', held_on: '2026-10-01', group_label: 'U10-A/B', starts_at: '17:00', hours: 1, held: true },
@@ -61,7 +61,7 @@ describe('Штат матча и статистика тренеров', () => {
     expect(await within(row).findByText('01.10 · U10-A/B')).toBeInTheDocument();
     const items = within(row).getAllByRole('listitem').map(e => e.textContent);
     expect(items).toEqual(['01.10 · U10-A/B1 ч', '05.10 · U11' + '1,5 ч']);
-    expect(screen.getByText('Игры').closest('details')).toBeNull(); // без проведённых тренировок раскрытия нет
+    expect(screen.getByText('Игры').closest('details')).toBeNull(); // без проведенных тренировок раскрытия нет
   });
 
   it('тренер: список тренировок без часов', async () => {
@@ -111,6 +111,6 @@ describe('Штат матча и статистика тренеров', () => {
   it('функция не установлена: понятное сообщение', async () => {
     fake.rpc.match_staff_list = () => ({ error: { message: 'Could not find the function public.match_staff_list' } });
     render(<StaffGames period={period} admin />);
-    expect(await screen.findByText('Функция ещё не установлена в базе (миграция 0043).')).toBeInTheDocument();
+    expect(await screen.findByText('Функция еще не установлена в базе (миграция 0043).')).toBeInTheDocument();
   });
 });

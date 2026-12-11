@@ -81,7 +81,7 @@ export function saveSnapshot(userId: string, mode: string, snap: Snapshot): void
   }
 }
 
-/** Прочитать снимок. Чужая версия или повреждённые данные удаляются. */
+/** Прочитать снимок. Чужая версия или поврежденные данные удаляются. */
 export function loadSnapshot(userId: string, mode: string): Snapshot | null {
   const key = storageKey(userId, mode);
   try {
@@ -96,7 +96,7 @@ export function loadSnapshot(userId: string, mode: string): Snapshot | null {
   }
 }
 
-/** Удалить всё состояние навигации; keepUserId — оставить только этого пользователя (при смене пользователя). */
+/** Удалить все состояние навигации; keepUserId — оставить только этого пользователя (при смене пользователя). */
 export function clearNavStorage(keepUserId?: string): void {
   try {
     const drop: string[] = [];

@@ -31,7 +31,7 @@ describe('модель карточки', () => {
     expect(cardModel({ ...base, jerseyNumber: 7 }, defaultCardOpts, today).number).toBe(7);
   });
 
-  it('без отдельных имени и фамилии берётся полное имя одной строкой, без разбора', () => {
+  it('без отдельных имени и фамилии берется полное имя одной строкой, без разбора', () => {
     const m = cardModel({ ...base, firstName: null, lastName: null, fullName: 'Анна-Мария Петрова' }, defaultCardOpts, today);
     expect(m.first).toBe('Анна-Мария Петрова');
     expect(m.last).toBeNull();
@@ -50,12 +50,12 @@ describe('выбор вида карточки на устройстве', () =>
     expect(loadCardOpts('p2')).toEqual(defaultCardOpts);
   });
 
-  it('Ф2.5: выбор, сохранённый в К1 (без поля фото), читается, фото по умолчанию включено', () => {
+  it('Ф2.5: выбор, сохраненный в К1 (без поля фото), читается, фото по умолчанию включено', () => {
     localStorage.setItem('ks.card.opts.p1', JSON.stringify({ number: false, position: true, group: true, year: true, theme: 'dynamic' }));
     expect(loadCardOpts('p1')).toEqual({ number: false, position: true, group: true, year: true, photo: true, theme: 'dynamic' });
   });
 
-  it('К1.9: повреждённое значение игнорируется', () => {
+  it('К1.9: поврежденное значение игнорируется', () => {
     localStorage.setItem('ks.card.opts.p1', '{не json');
     expect(loadCardOpts('p1')).toEqual(defaultCardOpts);
     localStorage.setItem('ks.card.opts.p1', JSON.stringify({ number: 'да', theme: 'navy' }));

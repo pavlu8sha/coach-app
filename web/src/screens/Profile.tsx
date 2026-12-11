@@ -16,13 +16,13 @@ import ParentCamps from './ParentCamps';
 import ParentEquipment from './ParentEquipment';
 import { useConfirm } from '../ui/ConfirmSheet';
 
-// Профиль родителя. Имя берётся из Telegram и видно только владельцу. Уведомления в Telegram — миграция 0026, docs/NOTIFICATIONS.md.
+// Профиль родителя. Имя берется из Telegram и видно только владельцу. Уведомления в Telegram — миграция 0026, docs/NOTIFICATIONS.md.
 export default function Profile() {
   const { ask, dialog: confirmDialog } = useConfirm();
   type View = 'main' | 'kids' | 'equipment' | 'camps' | 'data' | 'articles' | 'news' | 'tournaments' | 'about';
   const nav = useNav();
   // подэкран профиля — запись стека: «Назад» и системная кнопка возвращают в профиль на прежнее место
-  // последняя запись стека: из раздела «О клубе» можно перейти к заказу экипировки (следом идёт вторая запись p.view), «Назад» возвращает в раздел
+  // последняя запись стека: из раздела «О клубе» можно перейти к заказу экипировки (следом идет вторая запись p.view), «Назад» возвращает в раздел
   const view = ((nav.entries.filter(e => e.screen === 'p.view').at(-1)?.params?.v as View | undefined) ?? 'main') as View;
   const setView = (v: View) => (v === 'main' ? nav.back() : nav.push('p.view', { v }));
   const [pref, setPref] = useState<ThemePref>(getThemePref());
@@ -42,7 +42,7 @@ export default function Profile() {
     applyTelegramTheme('hybrid');
   };
   const askLogout = async () => {
-    if (!(await ask({ title: 'Выйти из аккаунта?', note: 'Приложение закроется. При следующем открытии из Telegram вход произойдёт снова.', confirmLabel: 'Выйти', danger: true }))) return;
+    if (!(await ask({ title: 'Выйти из аккаунта?', note: 'Приложение закроется. При следующем открытии из Telegram вход произойдет снова.', confirmLabel: 'Выйти', danger: true }))) return;
     await logout();
   };
   const logout = async () => {
@@ -83,12 +83,12 @@ export default function Profile() {
         items={[
           { value: 'auto', label: 'Авто' },
           { value: 'light', label: 'Светлая' },
-          { value: 'dark', label: 'Тёмная' },
+          { value: 'dark', label: 'Темная' },
         ]}
       />
 
       <HomeScreenPrompt />
-      <NotifyToggle directions hint="Бот пришлёт сообщение, когда администратор ответит на запрос о ребёнке, при оплате и при баллах от тренера. Чтобы сообщения приходили, один раз нажмите «Старт» в чате с ботом клуба." />
+      <NotifyToggle directions hint="Бот пришлет сообщение, когда администратор ответит на запрос о ребенке, при оплате и при баллах от тренера. Чтобы сообщения приходили, один раз нажмите «Старт» в чате с ботом клуба." />
 
       <button type="button" className="ks-btn secondary" onClick={() => void askLogout()}>
         Выйти

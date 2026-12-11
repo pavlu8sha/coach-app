@@ -4,7 +4,7 @@ import { fake } from '../test/fakeSupabase';
 import Camps from './Camps';
 import OwnerBudget from './OwnerBudget';
 
-// Условия приёмки: docs/acceptance/owner-finance-269-event-budget-2026-12-10.md (Б1–Б9)
+// Условия приемки: docs/acceptance/owner-finance-269-event-budget-2026-12-10.md (Б1–Б9)
 const card = (over: Record<string, unknown> = {}) => ({
   has_budget: true, planned_income: 500, planned_expense: 180, fact_income: 150, fact_expense: 95, fact_expense_no_line: 25,
   result_plan: 320, result_fact: 55,
@@ -66,7 +66,7 @@ describe('Карточка «Бюджет» мероприятия (владел
     await waitFor(() => expect(fake.rpcCalls('owner_event_budget').length).toBeGreaterThan(1));
   });
 
-  it('Б2: ошибка сервера при сохранении строки показана текстом, форма остаётся', async () => {
+  it('Б2: ошибка сервера при сохранении строки показана текстом, форма остается', async () => {
     fake.rpc.owner_event_budget = () => card();
     fake.rpc.owner_budget_line_save = () => ({ data: null, error: { message: 'bad amount' } });
     open();
@@ -76,7 +76,7 @@ describe('Карточка «Бюджет» мероприятия (владел
     expect(screen.getByLabelText('Название строки')).toBeTruthy();
   });
 
-  it('Б4: новый расход уходит одним вызовом owner_event_expense_add со статьёй', async () => {
+  it('Б4: новый расход уходит одним вызовом owner_event_expense_add со статьей', async () => {
     fake.rpc.owner_event_budget = () => card();
     fake.rpc.owner_expense_categories = () => [{ id: 'c1', name: 'Аренда', archived_at: null, expense_count: 0 }];
     fake.rpc.owner_event_expense_add = () => ({ id: 'x' });

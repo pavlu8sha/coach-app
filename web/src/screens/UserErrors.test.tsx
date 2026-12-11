@@ -5,7 +5,7 @@ import Debtors from './Debtors';
 import Coaches from './Coaches';
 import MonthPayments from './MonthPayments';
 
-// Условия приёмки: docs/acceptance/user-errors-everywhere-2026-11-20.md №1: на экранах, которые раньше показывали r.error.message, сырого текста нет.
+// Условия приемки: docs/acceptance/user-errors-everywhere-2026-11-20.md №1: на экранах, которые раньше показывали r.error.message, сырого текста нет.
 const RAW = 'permission denied for table players (SQLSTATE 42501) at supabase.co/rest/v1';
 const NET = 'TypeError: Failed to fetch';
 const NO_RAW = /SQLSTATE|supabase\.co|rest\/v1|Failed to fetch|42P01|relation "/;
@@ -30,12 +30,12 @@ describe('экраны не показывают сырые ошибки', () =>
   it('«Должники»: неизвестная ошибка → общий текст и «Повторить» работает', async () => {
     fake.rpc.debtors = () => ({ error: { message: 'relation "subscriptions" does not exist (SQLSTATE 42P01)' } });
     render(<Debtors />);
-    expect(await screen.findByText('Не удалось выполнить действие. Попробуйте ещё раз.')).toBeInTheDocument();
+    expect(await screen.findByText('Не удалось выполнить действие. Попробуйте еще раз.')).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(NO_RAW);
     fake.rpc.debtors = () => [];
     fake.db.subscriptions = []; fake.db.clubs = [{ id: 'c1' }]; fake.db.club_settings = [];
     fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
-    await waitFor(() => expect(screen.queryByText('Не удалось выполнить действие. Попробуйте ещё раз.')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('Не удалось выполнить действие. Попробуйте еще раз.')).toBeNull());
   });
 
   it('«Тренеры» и «Оплаты за месяц»: ошибка загрузки без сырого текста', async () => {

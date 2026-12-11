@@ -8,14 +8,14 @@ const fmt = (iso: string) => iso.split('-').reverse().join('.');
 // Для администратора: с какой даты считаются баллы (миграция 0040). Баллы раньше этой даты никому не показываются.
 export default function PointsStart() {
   const { ask, dialog: confirmDialog } = useConfirm();
-  const [current, setCurrent] = useState<string | null | undefined>(undefined); // undefined — ещё не знаем
+  const [current, setCurrent] = useState<string | null | undefined>(undefined); // undefined — еще не знаем
   const [date, setDate] = useState(today());
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const load = async () => {
     const r = await supabase.rpc('points_start');
-    if (r.error) return setMsg({ ok: false, text: r.error.message.includes('Could not find the function') ? 'Функция ещё не установлена в базе (миграция 0040).' : errMsg(r.error) });
+    if (r.error) return setMsg({ ok: false, text: r.error.message.includes('Could not find the function') ? 'Функция еще не установлена в базе (миграция 0040).' : errMsg(r.error) });
     setCurrent((r.data as string | null) ?? null);
   };
   useEffect(() => { void load(); }, []);
@@ -26,7 +26,7 @@ export default function PointsStart() {
     const r = await supabase.rpc('set_points_start', { d });
     setBusy(false);
    
-    if (r.error) return setMsg({ ok: false, text: r.error.message.includes('forbidden') ? 'Нет прав: дату задаёт только администратор.' : errMsg(r.error) });
+    if (r.error) return setMsg({ ok: false, text: r.error.message.includes('forbidden') ? 'Нет прав: дату задает только администратор.' : errMsg(r.error) });
     setMsg({ ok: true, text: d ? `Баллы считаются с ${fmt(d)}.` : 'Ограничение снято: видна вся история баллов.' });
     await load();
   };
@@ -38,9 +38,9 @@ export default function PointsStart() {
 
   return (
     <main className="page">
-      <h1>Старт подсчёта баллов</h1>
+      <h1>Старт подсчета баллов</h1>
       <p className="muted" style={{ marginBottom: 12 }}>
-        Баллы раньше выбранной даты никто не увидит в приложении: ни родители и дети, ни тренеры, ни вы. Задайте день запуска для родителей, и все начнут с нуля: начисления до этой даты закрываются, серии и рекорды серий начинаются заново, ручные баллы тренеров до даты тоже закрываются. Записи не удаляются. Если снять ограничение, начисления за тренировки, матчи и серии вернутся, а закрытые ручные баллы нет. Пока дата в будущем, тренеры не могут начислять ручные баллы: задавайте её в день запуска.
+        Баллы раньше выбранной даты никто не увидит в приложении: ни родители и дети, ни тренеры, ни вы. Задайте день запуска для родителей, и все начнут с нуля: начисления до этой даты закрываются, серии и рекорды серий начинаются заново, ручные баллы тренеров до даты тоже закрываются. Записи не удаляются. Если снять ограничение, начисления за тренировки, матчи и серии вернутся, а закрытые ручные баллы нет. Пока дата в будущем, тренеры не могут начислять ручные баллы: задавайте ее в день запуска.
       </p>
       <div className="ks-card">
         <b>Сейчас: {current === undefined ? 'загрузка…' : current ? `с ${fmt(current)}` : 'ограничения нет, видна вся история'}</b>

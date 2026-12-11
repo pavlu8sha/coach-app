@@ -11,8 +11,8 @@ const canShareFiles = () => {
   }
 };
 
-/** Оборот карточки с QR (docs/PLAYER_CARD_BACK_ACCEPTANCE.md). Режим поверх экрана карточки: экран под ним остаётся, адрес ссылки не теряется.
- *  Адрес живёт только в памяти этого режима и в картинке; нигде не сохраняется. */
+/** Оборот карточки с QR (docs/PLAYER_CARD_BACK_ACCEPTANCE.md). Режим поверх экрана карточки: экран под ним остается, адрес ссылки не теряется.
+ *  Адрес живет только в памяти этого режима и в картинке; нигде не сохраняется. */
 export default function CardBackView({ url, theme, season, onClose }: { url: string; theme: CardTheme; season: string; onClose: () => void }) {
   const [img, setImg] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -59,7 +59,7 @@ export default function CardBackView({ url, theme, season, onClose }: { url: str
           <img className="ks-pcard" src={img} alt="Оборот карточки: код для открытия публичной страницы" />
         ) : (
           <div className="ks-pcard ks-pcard-wait" role={failed ? 'alert' : undefined} aria-label="Оборот строится">
-            {failed ? 'Не удалось построить оборот. Закройте и попробуйте ещё раз.' : 'Строю оборот…'}
+            {failed ? 'Не удалось построить оборот. Закройте и попробуйте еще раз.' : 'Строю оборот…'}
           </div>
         )}
         <div className="ks-pcard-actions">
@@ -67,7 +67,7 @@ export default function CardBackView({ url, theme, season, onClose }: { url: str
           {canShareFiles() && <button type="button" className="ks-btn secondary" disabled={!img} onClick={() => void share()}>Поделиться</button>}
         </div>
         <p className="muted">
-          Откройте камерой телефона: код ведёт на публичную страницу карточки с теми полями, которые вы выбрали. Оборот можно распечатать. Если отключить или перевыпустить ссылку, этот код перестанет работать.
+          Откройте камерой телефона: код ведет на публичную страницу карточки с теми полями, которые вы выбрали. Оборот можно распечатать. Если отключить или перевыпустить ссылку, этот код перестанет работать.
           {inTelegram() ? ' Чтобы сохранить, нажмите «Поделиться» и «Сохранить изображение».' : ''}
         </p>
       </main>

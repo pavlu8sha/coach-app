@@ -51,7 +51,7 @@ const COLORS: Record<CoverId, [string, string]> = {
   channel: ['#2a8fd6', '#1a5f99'],
 };
 
-// Фото с тёмным градиентом снизу, чтобы белый текст читался
+// Фото с темным градиентом снизу, чтобы белый текст читался
 const withPhoto = (url: string) => `linear-gradient(to top, rgba(8,14,30,0.78), rgba(8,14,30,0.08) 70%), url(${url}) center / cover no-repeat`;
 
 export const Art = ({ id, size = 96 }: { id: CoverId; size?: number }) => (

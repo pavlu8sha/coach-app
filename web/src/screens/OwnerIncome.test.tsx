@@ -9,7 +9,7 @@ import AdminSection from './AdminSection';
 import More from './More';
 import OwnerIncome, { lastDay, previousPeriod, rowKind } from './OwnerIncome';
 
-// Условия приёмки: docs/acceptance/owner-finance-269-pr-c-2026-12-04.md (Э1–Э14)
+// Условия приемки: docs/acceptance/owner-finance-269-pr-c-2026-12-04.md (Э1–Э14)
 const C = 'c1';
 const summary = {
   from: '2026-12-01', to: '2026-12-31',
@@ -99,8 +99,8 @@ describe('Экран «Поступления» владельца', () => {
     expect(screen.getByText(/Валюта в данных не хранится/)).toBeInTheDocument();
     expect(screen.getByText(/разбивки по филиалам нет/)).toBeInTheDocument();
     // #1025 PR-1: шесть видов с числом и суммой, общий итог, подпись «не деньги»
-    expect(screen.getByText(/Исторические отметки «оплачено» без записи о деньгах за всё время \(не по периоду\): 4 на 100/)).toBeInTheDocument();
-    expect(screen.getByText(/не подтверждённые поступления.*в суммы и графики не входят/)).toBeInTheDocument();
+    expect(screen.getByText(/Исторические отметки «оплачено» без записи о деньгах за все время \(не по периоду\): 4 на 100/)).toBeInTheDocument();
+    expect(screen.getByText(/не подтвержденные поступления.*в суммы и графики не входят/)).toBeInTheDocument();
     const kinds = screen.getByRole('list', { name: 'Исторические отметки по видам' });
     expect(within(kinds).getAllByRole('listitem')).toHaveLength(6);
     expect(within(kinds).getByText(/Матчи: 1/)).toBeInTheDocument();
@@ -110,7 +110,7 @@ describe('Экран «Поступления» владельца', () => {
     expect(screen.getByText(/Старых записей без времени внесения: 4/)).toBeInTheDocument();
   });
 
-  it('Э6: нулевые счётчики не выводятся (кроме валюты и филиала)', async () => {
+  it('Э6: нулевые счетчики не выводятся (кроме валюты и филиала)', async () => {
     fake.rpc.owner_income_summary = () => ({ ...summary, paid_flags_without_money: { match: 0, tournament: 0, individual: 0, extra: 0, visit: 0, own_visit: 0 }, paid_flags_info: undefined, legacy_without_recorded_at: 0 });
     fake.rpc.owner_income_list = () => listOf([row(1)]);
     open();
@@ -176,7 +176,7 @@ describe('Экран «Поступления» владельца', () => {
     expect(document.body.textContent).not.toMatch(/₾/);
   });
 
-  it('Э8: запрос ещё идёт, период стал некорректным — поздний ответ ничего не показывает', async () => {
+  it('Э8: запрос еще идет, период стал некорректным — поздний ответ ничего не показывает', async () => {
     let release: () => void = () => {};
     const gate = new Promise<void>(ok => { release = ok; });
     fake.rpc.owner_income_summary = async () => { await gate; return summary; };
@@ -192,7 +192,7 @@ describe('Экран «Поступления» владельца', () => {
     expect(document.body.textContent).not.toMatch(/₾/);
   });
 
-  it('Э8: «Показать ещё» в полёте, период стал некорректным — подгруженные строки не появляются', async () => {
+  it('Э8: «Показать еще» в полете, период стал некорректным — подгруженные строки не появляются', async () => {
     const all = Array.from({ length: 60 }, (_, i) => row(i + 1));
     fake.rpc.owner_income_summary = () => summary;
     let release: () => void = () => {};
@@ -203,7 +203,7 @@ describe('Экран «Поступления» владельца', () => {
     };
     open();
     await screen.findByText('Игрок 50');
-    fireEvent.click(screen.getByRole('button', { name: 'Показать ещё' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Показать еще' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Период' }));
     fireEvent.change(screen.getByLabelText('С'), { target: { value: '2026-12-20' } });
     fireEvent.change(screen.getByLabelText('По'), { target: { value: '2026-12-10' } });
@@ -221,17 +221,17 @@ describe('Экран «Поступления» владельца', () => {
     await waitFor(() => expect(fake.rpcCalls('owner_income_list').at(-1)).toMatchObject({ p_direction: 'reversal', p_offset: 0 }));
   });
 
-  it('Э9: «Показать ещё» подгружает следующую страницу и прячется, когда всё загружено', async () => {
+  it('Э9: «Показать еще» подгружает следующую страницу и прячется, когда все загружено', async () => {
     const all = Array.from({ length: 53 }, (_, i) => row(i + 1));
     fake.rpc.owner_income_summary = () => summary;
     fake.rpc.owner_income_list = (a: { p_offset: number; p_limit: number }) => listOf(all.slice(a.p_offset, a.p_offset + a.p_limit), 53);
     open();
     await screen.findByText('Игрок 50');
     expect(screen.queryByText('Игрок 51')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Показать ещё' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Показать еще' }));
     await screen.findByText('Игрок 53');
     expect(fake.rpcCalls('owner_income_list').at(-1)).toMatchObject({ p_offset: 50 });
-    expect(screen.queryByRole('button', { name: 'Показать ещё' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Показать еще' })).toBeNull();
   });
 
   it('Э9: устаревший ответ на прежний фильтр не затирает свежий', async () => {
@@ -272,7 +272,7 @@ describe('Экран «Поступления» владельца', () => {
     expect(document.body.textContent).not.toMatch(/owner_private|relation/);
   });
 
-  it('Э13: экран не меняет данные и не вызывает ничего, кроме трёх RPC owner_income_*', async () => {
+  it('Э13: экран не меняет данные и не вызывает ничего, кроме трех RPC owner_income_*', async () => {
     setup();
     open();
     await screen.findByText('По источникам');
@@ -289,7 +289,7 @@ describe('Экран «Поступления» владельца', () => {
   });
 });
 
-describe('«Ещё»: пункт «Поступления» только для владельца', () => {
+describe('«Еще»: пункт «Поступления» только для владельца', () => {
   const more = () => render(
     <NavProvider initial="more"><NavRoot root="more"><More groups={[]} bar={[]} onMenuChanged={() => {}} /></NavRoot></NavProvider>,
   );
@@ -305,7 +305,7 @@ describe('«Ещё»: пункт «Поступления» только для 
   it('Э1: без роли владельца (ответ false) пункта нет', async () => {
     fake.rpc.owner_me = () => ({ is_owner: false, club_ids: [] });
     more();
-    await screen.findByText('Ещё');
+    await screen.findByText('Еще');
     await waitFor(() => expect(fake.rpcCalls('owner_me')).toHaveLength(1));
     await act(async () => { await new Promise(r => setTimeout(r, 20)); });
     expect(screen.queryByText('Поступления')).toBeNull();
@@ -315,24 +315,24 @@ describe('«Ещё»: пункт «Поступления» только для 
   it('Э1: при ошибке owner_me пункта нет', async () => {
     fake.rpc.owner_me = () => ({ error: { message: 'not authenticated', code: '42501' } });
     more();
-    await screen.findByText('Ещё');
+    await screen.findByText('Еще');
     await act(async () => { await new Promise(r => setTimeout(r, 20)); });
     expect(screen.queryByText('Поступления')).toBeNull();
   });
 
-  it('Э1: раздела нет в «Ещё → Меню» и на нижней панели (список операционных разделов не расширен)', async () => {
+  it('Э1: раздела нет в «Еще → Меню» и на нижней панели (список операционных разделов не расширен)', async () => {
     const { SECTIONS } = await import('../lib/adminMenu');
     expect(SECTIONS.some(s => (s.id as string) === 'owner')).toBe(false);
   });
 
-  it('Э12: сохранённый переход в раздел owner допустим для восстановления', async () => {
+  it('Э12: сохраненный переход в раздел owner допустим для восстановления', async () => {
     const { restorableEntry } = await import('../nav/restore');
     expect(restorableEntry('section', { id: 'owner' })).toBe(true);
     expect(restorableEntry('section', { id: 'нет такого' })).toBe(false);
   });
 });
 
-// Условия приёмки: docs/acceptance/owner-finance-269-pr-d-2026-12-04.md (Р10–Р13, раздел «Разрезы»)
+// Условия приемки: docs/acceptance/owner-finance-269-pr-d-2026-12-04.md (Р10–Р13, раздел «Разрезы»)
 const sl = (rc: number, rs: number, vc: number, vs: number) => ({ receipts_count: rc, receipts_sum: rs, reversals_count: vc, reversals_sum: vs, total_sum: rs + vs });
 const bdata = (over: Record<string, unknown> = {}) => ({
   from: '2026-12-01', to: '2026-12-31', currency_not_stored: true, branch_unknown: true,
@@ -395,14 +395,14 @@ describe('Экран «Поступления»: разрезы (PR-D)', () => {
     expect(screen.queryByText('Прошлый период')).toBeNull();
   });
 
-  it('Р5/Р11: филиалы сводятся к справочнику, «Филиал не определён» отдельной строкой с пояснением', async () => {
+  it('Р5/Р11: филиалы сводятся к справочнику, «Филиал не определен» отдельной строкой с пояснением', async () => {
     setup();
     fake.rpc.owner_income_breakdown = () => bdata();
     open();
     await screen.findByText('Филиалы');
     expect(screen.getByText('Isani')).toBeInTheDocument();      // два написания слились в одну строку
     expect(screen.getAllByText('Isani')).toHaveLength(1);
-    expect(screen.getByText('Филиал не определён')).toBeInTheDocument();
+    expect(screen.getByText('Филиал не определен')).toBeInTheDocument();
     expect(screen.getByText(/индивидуальные занятия и мероприятия филиала не имеют/)).toBeInTheDocument();
   });
   it('Р11: если во всех строках филиала нет, экран пишет, что филиалов в данных нет', async () => {
@@ -469,7 +469,7 @@ describe('Экран «Поступления»: разрезы (PR-D)', () => {
     expect(screen.getByText('Оплачено полностью')).toBeTruthy();
     expect(screen.getByText('Не оплачено')).toBeTruthy();
     expect(screen.getByText('Закрыто вручную (скидка, списание или оплата вне приложения)')).toBeTruthy();
-    expect(screen.queryByText(/без оплаты/)).toBeNull(); // paid_elsewhere не выдаётся за «без оплаты»
+    expect(screen.queryByText(/без оплаты/)).toBeNull(); // paid_elsewhere не выдается за «без оплаты»
     expect(screen.getByText(/Внесено в этом месяце за другие месяцы: 150 ₾; за этот месяц внесено в другие месяцы: 150 ₾/)).toBeTruthy();
   });
 

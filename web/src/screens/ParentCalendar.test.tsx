@@ -18,7 +18,7 @@ describe('календарь родителя', () => {
     }];
   });
 
-  it('загружает календарь выбранного ребёнка и показывает событие на текущую дату', async () => {
+  it('загружает календарь выбранного ребенка и показывает событие на текущую дату', async () => {
     const today = new Date();
     const eventDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
     fake.rpc.parent_calendar = () => [{
@@ -33,7 +33,7 @@ describe('календарь родителя', () => {
     }];
 
     render(<ParentCalendar />);
-    expect(await screen.findByText('Календарь ребёнка')).toBeInTheDocument();
+    expect(await screen.findByText('Календарь ребенка')).toBeInTheDocument();
     expect(await screen.findByText('Матч с Динамо')).toBeInTheDocument();
     await waitFor(() => expect(fake.rpcCalls('parent_calendar')).toEqual([{
       p_player: 'p1',
@@ -58,7 +58,7 @@ describe('календарь родителя', () => {
     expect(screen.queryByText(/ Г\./)).toBeNull();
   });
 
-  it('не подменяет ошибку загрузки пустым календарём', async () => {
+  it('не подменяет ошибку загрузки пустым календарем', async () => {
     fake.rpc.parent_calendar = () => ({ data: null, error: { message: 'permission denied' } });
     render(<ParentCalendar />);
     expect(await screen.findByText('События не загрузились')).toBeInTheDocument();
@@ -68,7 +68,7 @@ describe('календарь родителя', () => {
   it('дни месяца — обычные кнопки в группе, без недопустимых ролей таблицы', async () => {
     fake.rpc.parent_calendar = () => [];
     const { container } = render(<ParentCalendar />);
-    await screen.findByText('Календарь ребёнка');
+    await screen.findByText('Календарь ребенка');
     expect(container.querySelector('[role="grid"], [role="gridcell"], [role="columnheader"]')).toBeNull();
     const days = container.querySelectorAll('button[aria-pressed]');
     expect(days.length).toBeGreaterThanOrEqual(28);
@@ -98,7 +98,7 @@ describe('календарь родителя', () => {
   async function earliestMonth() {
     fake.rpc.parent_calendar = () => [];
     render(<ParentCalendar />);
-    await screen.findByText('Календарь ребёнка');
+    await screen.findByText('Календарь ребенка');
     expect(fake.rpcCalls('match_tournaments')).toHaveLength(0);
     await new Promise(r => setTimeout(r, 50)); // дать загрузиться первой отметке
     const prev = screen.getByRole('button', { name: 'Предыдущий месяц' });
@@ -106,7 +106,7 @@ describe('календарь родителя', () => {
     return screen.getAllByRole('heading', { level: 2 })[0].textContent?.toLowerCase();
   }
 
-  it('назад листается до месяца первой отметки ребёнка', async () => {
+  it('назад листается до месяца первой отметки ребенка', async () => {
     fake.rpc.parent_first_attendance = () => '2026-08-20';
     expect(await earliestMonth()).toContain('август');
   });
@@ -200,7 +200,7 @@ describe('календарь родителя', () => {
       const light = tokens.slice(tokens.indexOf(':root {'), tokens.indexOf('@media'));
       const dark = tokens.slice(tokens.indexOf(":root[data-theme='dark']"));
       const val = (block: string, name: string) => block.match(new RegExp(`${name}:\\s*(#[0-9a-fA-F]{6})`))![1];
-      for (const [theme, block] of [['светлая', light], ['тёмная', dark]] as const) {
+      for (const [theme, block] of [['светлая', light], ['темная', dark]] as const) {
         for (const marker of ['--ks-primary', '--ks-success']) {
           for (const bg of ['--ks-primary-subtle', '--ks-surface']) {
             expect(ratio(val(block, marker), val(block, bg)), `${theme} ${marker} на ${bg}`).toBeGreaterThanOrEqual(3);

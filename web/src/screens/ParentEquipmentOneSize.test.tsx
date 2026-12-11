@@ -69,7 +69,7 @@ describe('Позиции без размера', () => {
     pick('Количество 1', '2');
     fake.rpc.eq_parent_edit_order = () => ({ ok: true });
     fireEvent.click(screen.getByRole('button', { name: /Сохранить/ }));
-    await screen.findByText(/Заказ изменён|Изменения сохранены/);
+    await screen.findByText(/Заказ изменен|Изменения сохранены/);
     expect(fake.rpcCalls('eq_parent_edit_order')[0].lines[0]).toMatchObject({ kit: 'Шапка', size: 'Единый', quantity: 2 });
   });
 });

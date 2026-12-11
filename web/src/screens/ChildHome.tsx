@@ -9,7 +9,7 @@ export interface ChildPlayer { id: string; name: string; group: string | null }
 
 interface Totals { played: number; goals: number }
 
-// Ввод кода от родителя: связывает аккаунт ребёнка с игроком.
+// Ввод кода от родителя: связывает аккаунт ребенка с игроком.
 export function ChildCode({ onLinked }: { onLinked: () => void }) {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -20,8 +20,8 @@ export function ChildCode({ onLinked }: { onLinked: () => void }) {
     setError(null);
     const r = await supabase.rpc('redeem_child_code', { c: code });
     setBusy(false);
-    if (r.error) return setError(r.error.message.includes('too many attempts') ? 'Слишком много попыток. Подождите 10 минут и попробуйте снова.' : r.error.message.includes('invalid code') ? 'Код не подошёл или устарел. Попросите родителя создать новый.' : r.error.message.includes('already linked') ? 'К этому игроку уже привязан другой аккаунт.' : errMsg(r.error));
-    if (!r.data) return setError('Код не подошёл или устарел. Попросите родителя создать новый.');
+    if (r.error) return setError(r.error.message.includes('too many attempts') ? 'Слишком много попыток. Подождите 10 минут и попробуйте снова.' : r.error.message.includes('invalid code') ? 'Код не подошел или устарел. Попросите родителя создать новый.' : r.error.message.includes('already linked') ? 'К этому игроку уже привязан другой аккаунт.' : errMsg(r.error));
+    if (!r.data) return setError('Код не подошел или устарел. Попросите родителя создать новый.');
     onLinked();
   };
 
@@ -30,7 +30,7 @@ export function ChildCode({ onLinked }: { onLinked: () => void }) {
       <h1>Мой профиль</h1>
       <section className="ks-card">
         <h2>Введите код</h2>
-        <p className="muted">Код создаёт родитель в приложении: «Профиль», «Мои дети», «Код для ребёнка». Он действует 3 дня.</p>
+        <p className="muted">Код создает родитель в приложении: «Профиль», «Мои дети», «Код для ребенка». Он действует 3 дня.</p>
         <form
           className="search"
           onSubmit={e => {
@@ -49,7 +49,7 @@ export function ChildCode({ onLinked }: { onLinked: () => void }) {
   );
 }
 
-// Главная ребёнка: сыгранные матчи и вход в профиль; баллы — во вкладке «Баллы» профиля.
+// Главная ребенка: сыгранные матчи и вход в профиль; баллы — во вкладке «Баллы» профиля.
 export default function ChildHome({ player }: { player: ChildPlayer }) {
   const [t, setT] = useState<Totals | null>(null);
   const [error, setError] = useState<string | null>(null);

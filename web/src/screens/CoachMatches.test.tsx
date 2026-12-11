@@ -10,7 +10,7 @@ const allGroups = [{ id: 'g1', name: 'U9' }, { id: 'g2', name: 'U11' }];
 function seed() {
   fake.db.matches = [{ id: 'm1', club_id: 'c1', team: 'U9', played_on: '2026-10-10', opponent: 'Олимп', goals_for: 3, goals_against: 1 }];
   fake.db.players = [
-    { id: 'p1', full_name: 'Иванов Пётр', group_id: 'g1', status: 'active' },
+    { id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', status: 'active' },
     { id: 'p2', full_name: 'Сидоров Ян', group_id: 'g1', status: 'active' },
     { id: 'p9', full_name: 'Гость Игорь', group_id: 'g2', status: 'active' },
   ];
@@ -21,7 +21,7 @@ function seed() {
   fake.rpc.save_match = a => a.m ?? 'm-new';
 }
 const openNewEvent = async () => {
-  fireEvent.click(await screen.findByRole('button', { name: /^Ещё/ }));
+  fireEvent.click(await screen.findByRole('button', { name: /^Еще/ }));
   fireEvent.click(screen.getByRole('menuitem', { name: 'Новое событие' }));
 };
 const stepper = (name: string, label: string) => within(screen.getByRole('group', { name })).getByRole('button', { name: label });
@@ -66,8 +66,8 @@ describe('«Матчи» тренера', () => {
     fake.db.match_players = (fake.db.match_players as { player_id: string }[]).filter(r => r.player_id !== 'p9');
     render(<CoachMatches groups={groups} />);
     fireEvent.click(await screen.findByText('Олимп'));
-    await screen.findByText('Иванов Пётр');
-    fireEvent.click(within(screen.getByText('Иванов Пётр').closest('.ks-card') as HTMLElement).getByRole('button', { name: 'Назначить лучшим игроком' }));
+    await screen.findByText('Иванов Петр');
+    fireEvent.click(within(screen.getByText('Иванов Петр').closest('.ks-card') as HTMLElement).getByRole('button', { name: 'Назначить лучшим игроком' }));
     fireEvent.click(screen.getByText('Сохранить матч'));
     await waitFor(() => expect(fake.rpcCalls('save_match')).toHaveLength(1));
     const a = fake.rpcCalls('save_match')[0];
@@ -78,25 +78,25 @@ describe('«Матчи» тренера', () => {
     ]);
   });
 
-  it('обычное сохранение дожидается повторной загрузки состава и сохраняет обновлённый состав', async () => {
+  it('обычное сохранение дожидается повторной загрузки состава и сохраняет обновленный состав', async () => {
     seed();
     render(<CoachMatches groups={groups} />);
     fireEvent.click(await screen.findByText('Олимп'));
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     const held = fake.hold('players');
     fireEvent.click(screen.getByText('Сохранить матч'));
     await waitFor(() => expect(fake.rpcCalls('save_match')).toHaveLength(1));
     // hold снят только когда эффект reload реально начал запрос players
     await waitFor(() => expect(fake.holds.players ?? []).toHaveLength(0), { timeout: 2000 });
     expect(screen.getByRole('status', { name: 'Загрузка' })).toBeInTheDocument();
-    expect(screen.queryByText('Иванов Пётр')).not.toBeInTheDocument();
-    expect(screen.queryByRole('checkbox', { name: 'Иванов Пётр' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Иванов Петр')).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'Иванов Петр' })).not.toBeInTheDocument();
     expect(screen.queryByText('Сохранить матч')).not.toBeInTheDocument();
     // второй ответ отличается от первого состава: новый игрок виден только после release
     fake.db.players = [...fake.db.players, { id: 'p3', full_name: 'Новиков Лев', group_id: 'g1', status: 'active' }];
     held.release();
     await waitFor(() => expect(screen.queryByRole('status', { name: 'Загрузка' })).not.toBeInTheDocument());
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     fireEvent.click(await screen.findByRole('button', { name: 'Показать всех игроков команды (2)' }));
     await screen.findByText('Новиков Лев');
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Сидоров Ян' }));
@@ -114,7 +114,7 @@ describe('«Матчи» тренера', () => {
     fake.rpc.set_match_technical = () => null;
     render(<CoachMatches groups={groups} />);
     fireEvent.click(await screen.findByText('Олимп'));
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     fireEvent.click(screen.getByLabelText('Технический результат (матч не играли)'));
     expect(screen.getByText(/баллы игрокам не начисляются/)).toBeInTheDocument();
     fireEvent.click(screen.getByText('Сохранить матч'));
@@ -128,12 +128,12 @@ describe('«Матчи» тренера', () => {
     seed();
     render(<CoachMatches groups={groups} />);
     fireEvent.click(await screen.findByText('Олимп'));
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     expect(screen.queryByText(/лучшему игроку — 3/)).toBeNull();
     expect(screen.queryByText(/победа \+2/)).toBeNull();
     expect(screen.queryByText(/каждый гол \+1/)).toBeNull();
     expect(screen.queryByText(/не больше 5 за матч/)).toBeNull();
-    expect(screen.getByText(/оценка тренера от 1 до 5, лучшему игроку матча ещё \+1, всего не больше 6 за матч/)).toBeInTheDocument();
+    expect(screen.getByText(/оценка тренера от 1 до 5, лучшему игроку матча еще \+1, всего не больше 6 за матч/)).toBeInTheDocument();
     expect(screen.getByText(/Голы и результат команды на баллы игрока не влияют/)).toBeInTheDocument();
   });
 
@@ -141,39 +141,39 @@ describe('«Матчи» тренера', () => {
     seed();
     render(<CoachMatches groups={groups} />);
     fireEvent.click(await screen.findByText('Олимп'));
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     expect(screen.getByLabelText('Найти игрока')).toBeInTheDocument();
     expect(screen.queryByText('Удалить матч')).toBeNull();
     expect(screen.getByText('Гость Игорь')).toBeInTheDocument(); // игрок из состава, не из группы
   });
 
-  it('новый матч: голов у игроков больше счёта — ошибка до обращения к базе', async () => {
+  it('новый матч: голов у игроков больше счета — ошибка до обращения к базе', async () => {
     seed();
     render(<CoachMatches groups={groups} />);
     fireEvent.click(await screen.findByRole('button', { name: '+ Матч' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Матч уже сыгран, ввести результат' }));
     fireEvent.click(within(screen.getByLabelText('Добавить матч')).getByText('U9'));
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     fireEvent.change(screen.getByLabelText('Забила наша команда'), { target: { value: '1' } });
     fireEvent.change(screen.getByLabelText('Забил соперник'), { target: { value: '0' } });
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Иванов Пётр' }));
-    fireEvent.click(stepper('Голы: Иванов Пётр', 'Больше'));
-    fireEvent.click(stepper('Голы: Иванов Пётр', 'Больше'));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Иванов Петр' }));
+    fireEvent.click(stepper('Голы: Иванов Петр', 'Больше'));
+    fireEvent.click(stepper('Голы: Иванов Петр', 'Больше'));
     fireEvent.click(screen.getByText('Сохранить матч'));
     expect(await screen.findByText('Голов у игроков больше, чем забила команда.')).toBeInTheDocument();
     expect(fake.rpcCalls('save_match')).toHaveLength(0);
   });
 
-  it('счёт из одного числа отклоняется', async () => {
+  it('счет из одного числа отклоняется', async () => {
     seed();
     render(<CoachMatches groups={groups} />);
     fireEvent.click(await screen.findByRole('button', { name: '+ Матч' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Матч уже сыгран, ввести результат' }));
     fireEvent.click(within(screen.getByLabelText('Добавить матч')).getByText('U9'));
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     fireEvent.change(screen.getByLabelText('Забила наша команда'), { target: { value: '2' } });
     fireEvent.click(screen.getByText('Сохранить матч'));
-    expect(await screen.findByText(/оба числа счёта/)).toBeInTheDocument();
+    expect(await screen.findByText(/оба числа счета/)).toBeInTheDocument();
     expect(fake.rpcCalls('save_match')).toHaveLength(0);
   });
 
@@ -182,9 +182,9 @@ describe('«Матчи» тренера', () => {
     fake.db.match_players = (fake.db.match_players as { player_id: string }[]).filter(r => r.player_id !== 'p9');
     render(<CoachMatches groups={groups} />);
     fireEvent.click(await screen.findByText('Олимп'));
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     fireEvent.click(screen.getByRole('button', { name: 'Назначить лучшим игроком' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Иванов Пётр' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Иванов Петр' }));
     fireEvent.click(screen.getByText('Сохранить матч'));
     await waitFor(() => expect(fake.rpcCalls('save_match')).toHaveLength(1));
     expect(fake.rpcCalls('save_match')[0].roster[0]).toEqual({ player_id: 'p1', played: false, goals: 0, best: false, performance_rating: null });
@@ -195,7 +195,7 @@ describe('«Матчи» тренера', () => {
     fake.rpc.save_match = () => ({ error: { message: 'only one best player' } });
     render(<CoachMatches groups={groups} />);
     fireEvent.click(await screen.findByText('Олимп'));
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     fireEvent.click(screen.getByText('Сохранить матч'));
     expect(await screen.findByText('Лучший игрок может быть только один.')).toBeInTheDocument();
   });
@@ -208,23 +208,23 @@ describe('«Матчи»: оценка тренера (0223)', () => {
     fake.db.match_players = (fake.db.match_players as { player_id: string }[]).filter(r => r.player_id !== 'p9');
     render(<CoachMatches groups={groups} />);
     fireEvent.click(await screen.findByText('Олимп'));
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
   };
 
-  it('сохранённая оценка показана на форме, итог баллов считается автоматически, голы на него не влияют', async () => {
+  it('сохраненная оценка показана на форме, итог баллов считается автоматически, голы на него не влияют', async () => {
     await open();
-    expect(within(card('Иванов Пётр')).getByRole('button', { name: 'Оценка 4: Иванов Пётр' })).toHaveAttribute('aria-pressed', 'true');
-    expect(within(card('Иванов Пётр')).getByText('Баллов за матч: 4')).toBeInTheDocument();
-    fireEvent.click(stepper('Голы: Иванов Пётр', 'Больше'));
-    expect(within(card('Иванов Пётр')).getByText('Баллов за матч: 4')).toBeInTheDocument();
-    fireEvent.click(within(card('Иванов Пётр')).getByRole('button', { name: 'Назначить лучшим игроком' }));
-    expect(within(card('Иванов Пётр')).getByText('Баллов за матч: 5')).toBeInTheDocument();
-    fireEvent.click(within(card('Иванов Пётр')).getByRole('button', { name: 'Оценка 5: Иванов Пётр' }));
-    expect(within(card('Иванов Пётр')).getByText('Баллов за матч: 6')).toBeInTheDocument();
+    expect(within(card('Иванов Петр')).getByRole('button', { name: 'Оценка 4: Иванов Петр' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(card('Иванов Петр')).getByText('Баллов за матч: 4')).toBeInTheDocument();
+    fireEvent.click(stepper('Голы: Иванов Петр', 'Больше'));
+    expect(within(card('Иванов Петр')).getByText('Баллов за матч: 4')).toBeInTheDocument();
+    fireEvent.click(within(card('Иванов Петр')).getByRole('button', { name: 'Назначить лучшим игроком' }));
+    expect(within(card('Иванов Петр')).getByText('Баллов за матч: 5')).toBeInTheDocument();
+    fireEvent.click(within(card('Иванов Петр')).getByRole('button', { name: 'Оценка 5: Иванов Петр' }));
+    expect(within(card('Иванов Петр')).getByText('Баллов за матч: 6')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Начислить/ })).toBeNull();
   });
 
-  it('оценка уходит в запрос; снятие «Играл» сбрасывает оценку, повторная отметка начинается без неё', async () => {
+  it('оценка уходит в запрос; снятие «Играл» сбрасывает оценку, повторная отметка начинается без нее', async () => {
     await open();
     fireEvent.click(screen.getByRole('button', { name: 'Назначить лучшим игроком' }));
     fireEvent.click(screen.getByRole('button', { name: 'Показать всех игроков команды (1)' }));
@@ -242,15 +242,15 @@ describe('«Матчи»: оценка тренера (0223)', () => {
     ]);
   });
 
-  it('при внесённом счёте без оценки у игравшего сохранение отклоняется до обращения к базе', async () => {
+  it('при внесенном счете без оценки у игравшего сохранение отклоняется до обращения к базе', async () => {
     await open();
-    fireEvent.click(screen.getByRole('button', { name: 'Оценка 4: Иванов Пётр' })); // повторное нажатие снимает оценку
+    fireEvent.click(screen.getByRole('button', { name: 'Оценка 4: Иванов Петр' })); // повторное нажатие снимает оценку
     fireEvent.click(screen.getByText('Сохранить матч'));
     expect(await screen.findByText('Выставьте оценку каждому, кто играл.')).toBeInTheDocument();
     expect(fake.rpcCalls('save_match')).toHaveLength(0);
   });
 
-  it('при внесённом счёте без лучшего игрока сохранение отклоняется до обращения к базе', async () => {
+  it('при внесенном счете без лучшего игрока сохранение отклоняется до обращения к базе', async () => {
     await open();
     fireEvent.click(screen.getByText('Сохранить матч'));
     expect(await screen.findByText('Выберите лучшего игрока матча.')).toBeInTheDocument();
@@ -264,7 +264,7 @@ describe('«Матчи»: оценка тренера (0223)', () => {
     fake.db.matches = [{ id: 'm1', team: 'U9', played_on: '2026-11-20', opponent: 'Олимп', goals_for: 3, goals_against: 1 }];
     render(<CoachMatches groups={groups} />);
     fireEvent.click(await screen.findByText('Олимп'));
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     fireEvent.click(screen.getByText('Сохранить матч'));
     await waitFor(() => expect(fake.rpcCalls('save_match')).toHaveLength(1));
     expect(screen.queryByText('Выставьте оценку каждому, кто играл.')).toBeNull();
@@ -275,7 +275,7 @@ describe('«Матчи»: оценка тренера (0223)', () => {
   it('технический результат: оценки не обязательны', async () => {
     await open();
     fake.rpc.save_match_tech = () => 'm1';
-    fireEvent.click(screen.getByRole('button', { name: 'Оценка 4: Иванов Пётр' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Оценка 4: Иванов Петр' }));
     fireEvent.click(screen.getByLabelText('Технический результат (матч не играли)'));
     fireEvent.click(screen.getByText('Сохранить матч'));
     await waitFor(() => expect(fake.rpcCalls('save_match_tech')).toHaveLength(1));
@@ -294,7 +294,7 @@ describe('«Матчи»: оценка тренера (0223)', () => {
 });
 
 describe('«Матчи» администратора', () => {
-  it('видит игроков не из группы, ищет и добавляет любого игрока клуба, передаёт группу пустой для чужой команды', async () => {
+  it('видит игроков не из группы, ищет и добавляет любого игрока клуба, передает группу пустой для чужой команды', async () => {
     seed();
     fake.db.matches.push({ id: 'm2', team: 'Ушедшая команда', played_on: '2026-09-01', opponent: 'Старый', goals_for: 1, goals_against: 0 });
     render(<CoachMatches groups={allGroups} admin />);
@@ -337,17 +337,17 @@ describe('«Матчи» администратора', () => {
     expect(await screen.findByText(/Гость Игорь убран из матча\./)).toBeInTheDocument();
   });
 
-  it('модель оценки берётся из версий клуба матча, а не другого клуба', async () => {
+  it('модель оценки берется из версий клуба матча, а не другого клуба', async () => {
     seed();
     fake.db.match_players = (fake.db.match_players as { player_id: string }[]).filter(r => r.player_id !== 'p9').map(r => ({ ...r, performance_rating: null }));
-    // на одну дату: у клуба группы g1 (c1) модели оценки ещё нет, у клуба c2 она уже действует
+    // на одну дату: у клуба группы g1 (c1) модели оценки еще нет, у клуба c2 она уже действует
     fake.db.points_rule_versions = [
       { club_id: 'c2', effective_from: '2026-10-01', params: { match: { model: 'rating' } } },
       { club_id: 'c1', effective_from: '2026-10-01', params: { match: { played: 1 } } },
     ];
     render(<CoachMatches groups={groups} />);
     fireEvent.click(await screen.findByText('Олимп'));
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     fireEvent.click(screen.getByText('Сохранить матч'));
     await waitFor(() => expect(fake.rpcCalls('save_match')).toHaveLength(1));
     expect(screen.queryByText('Выставьте оценку каждому, кто играл.')).toBeNull();
@@ -364,7 +364,7 @@ describe('«Матчи» администратора', () => {
     ];
     render(<CoachMatches groups={[{ id: 'g0', name: 'U9' }, { id: 'g1', name: 'U9' }]} />);
     fireEvent.click(await screen.findByText('Олимп'));
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     fireEvent.click(screen.getByText('Сохранить матч'));
     await waitFor(() => expect(fake.rpcCalls('save_match')).toHaveLength(1));
     expect(screen.queryByText('Выставьте оценку каждому, кто играл.')).toBeNull();
@@ -379,7 +379,7 @@ describe('«Матчи» администратора', () => {
     ];
     render(<CoachMatches groups={groups} />);
     fireEvent.click(await screen.findByText('Олимп'));
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     fireEvent.click(screen.getByText('Сохранить матч'));
     expect(await screen.findByText('Выставьте оценку каждому, кто играл.')).toBeInTheDocument();
     expect(fake.rpcCalls('save_match')).toHaveLength(0);
@@ -401,7 +401,7 @@ describe('«Матчи» администратора', () => {
     fireEvent.click(screen.getByText('Сохранить матч'));
     expect(await screen.findByText('Выберите лучшего игрока матча.')).toBeInTheDocument();
     expect(fake.rpcCalls('save_match')).toHaveLength(0);
-    fireEvent.click(within(screen.getByText('Иванов Пётр').closest('.ks-card') as HTMLElement).getByRole('button', { name: 'Назначить лучшим игроком' }));
+    fireEvent.click(within(screen.getByText('Иванов Петр').closest('.ks-card') as HTMLElement).getByRole('button', { name: 'Назначить лучшим игроком' }));
     fireEvent.click(screen.getByText('Сохранить матч'));
     await waitFor(() => expect(fake.rpcCalls('save_match')).toHaveLength(1));
     expect(fake.rpcCalls('save_match')[0].roster).toEqual(expect.arrayContaining([expect.objectContaining({ player_id: 'p1', best: true })]));
@@ -412,25 +412,25 @@ describe('«Матчи» администратора', () => {
     removeRpc();
     render(<CoachMatches groups={groups} />);
     fireEvent.click(await screen.findByText('Олимп'));
-    await screen.findByText('Иванов Пётр');
-    fireEvent.click(screen.getByRole('button', { name: 'Убрать из матча: Иванов Пётр' }));
+    await screen.findByText('Иванов Петр');
+    fireEvent.click(screen.getByRole('button', { name: 'Убрать из матча: Иванов Петр' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Убрать' }));
-    await waitFor(() => expect(screen.queryByText('Иванов Пётр')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText('Иванов Петр')).not.toBeInTheDocument());
     expect(fake.rpcCalls('remove_match_player')).toEqual([{ m: 'm1', p: 'p1' }]);
     expect(fake.rpcCalls('save_match')).toHaveLength(0);
-    expect(await screen.findByText('Иванов Пётр убран из матча.')).toBeInTheDocument();
+    expect(await screen.findByText('Иванов Петр убран из матча.')).toBeInTheDocument();
   });
 
-  it('при отказе функции игрок остаётся в составе и показана ошибка', async () => {
+  it('при отказе функции игрок остается в составе и показана ошибка', async () => {
     seed();
     fake.rpc.remove_match_player = () => ({ data: null, error: { message: 'forbidden' } });
     render(<CoachMatches groups={groups} />);
     fireEvent.click(await screen.findByText('Олимп'));
-    await screen.findByText('Иванов Пётр');
-    fireEvent.click(screen.getByRole('button', { name: 'Убрать из матча: Иванов Пётр' }));
+    await screen.findByText('Иванов Петр');
+    fireEvent.click(screen.getByRole('button', { name: 'Убрать из матча: Иванов Петр' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Убрать' }));
     expect(await screen.findByText('Нет прав на это действие для выбранной группы.')).toBeInTheDocument();
-    expect(screen.getByText('Иванов Пётр')).toBeInTheDocument();
+    expect(screen.getByText('Иванов Петр')).toBeInTheDocument();
   });
 
   it('не удаляет, если администратор отказался в подтверждении', async () => {
@@ -453,7 +453,7 @@ describe('«Матчи» администратора', () => {
     expect(screen.getByText('Спартак')).toBeInTheDocument();
   });
 
-  it('список команд в фильтре идёт в едином порядке групп', async () => {
+  it('список команд в фильтре идет в едином порядке групп', async () => {
     seed();
     fake.db.matches = ['U9-B', 'Ortachala U12', 'U13-A', 'U9', 'U7', 'U10'].map((team, i) => ({ id: 'o' + i, team, played_on: '2026-10-1' + i, opponent: 'Т' + i, goals_for: 1, goals_against: 0 }));
     render(<CoachMatches groups={allGroups} allTeams />);
@@ -463,13 +463,13 @@ describe('«Матчи» администратора', () => {
 });
 
 describe('«Новое событие»', () => {
-  it('событие без игр показывается со счётчиками, состав открывается и меняется', async () => {
+  it('событие без игр показывается со счетчиками, состав открывается и меняется', async () => {
     fake.db.matches = [];
-    fake.db.players = [{ id: 'p1', full_name: 'Иванов Пётр', group_id: 'g1', status: 'active' }];
+    fake.db.players = [{ id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', status: 'active' }];
     let roster = [{ player_id: 'p2', full_name: 'Сидоров Ян', group_name: 'U9' }];
     fake.rpc.event_list = () => [{ id: 'e1', team: 'U9', kind: 'festival', name: 'Фестиваль осени', starts_on: '2026-11-01', players: roster.length, games: 0 }];
     fake.rpc.event_roster = () => roster;
-    fake.rpc.event_roster_add = a => { roster = [...roster, { player_id: (a.ids as string[])[0], full_name: 'Иванов Пётр', group_name: 'U9' }]; return null; };
+    fake.rpc.event_roster_add = a => { roster = [...roster, { player_id: (a.ids as string[])[0], full_name: 'Иванов Петр', group_name: 'U9' }]; return null; };
     render(<CoachMatches groups={groups} allTeams />);
     expect(await screen.findByText('Фестиваль осени · U9')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Состав и игры события'));
@@ -482,13 +482,13 @@ describe('«Новое событие»', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Добавить в состав' }));
     await waitFor(() => expect(fake.rpcCalls('event_roster_add')).toHaveLength(1));
     expect(fake.rpcCalls('event_roster_add')[0]).toMatchObject({ t: 'e1', ids: ['p1'] });
-    expect(await screen.findByText('Иванов Пётр')).toBeInTheDocument();
+    expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
   });
 
   it('«Добавить всю команду»: без подтверждения ничего не добавляется; уже добавленных окно не считает', async () => {
     fake.db.matches = [];
     fake.db.players = [
-      { id: 'p1', full_name: 'Иванов Пётр', group_id: 'g1', status: 'active' },
+      { id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', status: 'active' },
       { id: 'p2', full_name: 'Сидоров Ян', group_id: 'g1', status: 'active' },
     ];
     fake.rpc.event_list = () => [{ id: 'e1', team: 'U9', kind: 'festival', name: 'Фестиваль осени', starts_on: '2026-11-01', players: 1, games: 0 }];
@@ -568,8 +568,8 @@ describe('«Новое событие»', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить матч' }));
     await waitFor(() => expect(fake.rpcCalls('set_match_team_group')).toHaveLength(1));
     expect(fake.rpcCalls('set_match_team_group')[0]).toEqual({ m: 'm-b', g: 'g2', exact: true });
-    // после сохранения состав остаётся только группы
-    await screen.findByText(/Матч сохранён/);
+    // после сохранения состав остается только группы
+    await screen.findByText(/Матч сохранен/);
     expect(screen.queryByText('Алиев Анар')).not.toBeInTheDocument();
     expect(screen.queryByText('Алиев Анар')).not.toBeInTheDocument();
   });
@@ -623,7 +623,7 @@ describe('«Новое событие»', () => {
     expect(screen.getByText(/В клубе нет группы «U12»/)).toBeInTheDocument();
   });
 
-  it('«Добавить матч»: администратор создаёт матч команды без группы через save_match_team', async () => {
+  it('«Добавить матч»: администратор создает матч команды без группы через save_match_team', async () => {
     seed();
     const calls: { name: string; args: Record<string, unknown> }[] = [];
     fake.rpc.event_list = () => [{ id: 'e5', team: 'U12', kind: 'cup', name: 'Newton cup', starts_on: '2026-06-14', players: 0, games: 0, status: 'finished' }];
@@ -639,7 +639,7 @@ describe('«Новое событие»', () => {
     expect(calls.some(c => c.name === 'save_match')).toBe(false);
   });
 
-  it('«Добавить матч»: завершённые соревнования не предлагаются, в списке они помечены', async () => {
+  it('«Добавить матч»: завершенные соревнования не предлагаются, в списке они помечены', async () => {
     fake.db.matches = [];
     fake.rpc.event_list = () => [
       { id: 'e1', team: 'U9', kind: 'championship', name: 'Championship 2', starts_on: '2026-10-20', players: 0, games: 0, status: 'active' },
@@ -651,8 +651,8 @@ describe('«Новое событие»', () => {
     const card = screen.getByLabelText('Добавить матч');
     expect(within(card).getByText('Championship 2')).toBeInTheDocument();
     expect(within(card).queryByText('Championship 1')).not.toBeInTheDocument();
-    expect(screen.getByText('Завершён')).toBeInTheDocument();
-    expect(screen.getByText('Идёт')).toBeInTheDocument();
+    expect(screen.getByText('Завершен')).toBeInTheDocument();
+    expect(screen.getByText('Идет')).toBeInTheDocument();
   });
 
   it('администратор завершает и возвращает соревнование, тренеру кнопки нет', async () => {
@@ -665,7 +665,7 @@ describe('«Новое событие»', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Завершить соревнование' }));
     await waitFor(() => expect(fake.rpcCalls('event_set_status')).toEqual([{ t: 'e1', s: 'finished' }]));
     expect(await screen.findByRole('button', { name: 'Вернуть в работу' })).toBeInTheDocument();
-    expect(screen.getByText('Завершён')).toBeInTheDocument(); // статус соревнования выделен в шапке события
+    expect(screen.getByText('Завершен')).toBeInTheDocument(); // статус соревнования выделен в шапке события
     first.unmount();
     resetDetachedNav(); // второй экран — как новый вход
     render(<CoachMatches groups={groups} />);
@@ -674,7 +674,7 @@ describe('«Новое событие»', () => {
     expect(screen.queryByRole('button', { name: /Завершить соревнование|Вернуть в работу/ })).not.toBeInTheDocument();
   });
 
-  it('0270: администратор отменяет турнир с причиной, затем возвращает; отменённый не предлагается в «Добавить матч»', async () => {
+  it('0270: администратор отменяет турнир с причиной, затем возвращает; отмененный не предлагается в «Добавить матч»', async () => {
     fake.db.matches = [];
     fake.rpc.event_list = () => [{ id: 'e1', team: 'U9', kind: 'cup', name: 'Кубок', starts_on: '2026-12-23', players: 3, games: 0, status: 'active' }];
     fake.rpc.event_roster = () => [];
@@ -690,7 +690,7 @@ describe('«Новое событие»', () => {
     expect(within(dialog).getByText('Не набрали команды')).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Отменить турнир' }));
     await waitFor(() => expect(fake.rpcCalls('event_cancel')).toEqual([{ t: 'e1', reason: 'Не набрали команды' }]));
-    expect(await screen.findByText(/Турнир отменён: Не набрали команды\. Состав/)).toBeInTheDocument();
+    expect(await screen.findByText(/Турнир отменен: Не набрали команды\. Состав/)).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Матчи турнира' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Добавить матчи (серия)' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Вернуть турнир' }));
@@ -729,42 +729,42 @@ describe('«Новое событие»', () => {
     expect(screen.queryByRole('button', { name: /Отменить турнир|Удалить событие|Вернуть турнир/ })).not.toBeInTheDocument();
   });
 
-  it('0270: отменённое событие не предлагается в «Добавить матч» и помечено «отменён»', async () => {
+  it('0270: отмененное событие не предлагается в «Добавить матч» и помечено «отменен»', async () => {
     fake.db.matches = [];
     fake.rpc.event_list = () => [
       { id: 'e1', team: 'U9', kind: 'championship', name: 'Championship 2', starts_on: '2026-10-20', players: 0, games: 0, status: 'active' },
-      { id: 'e2', team: 'U9', kind: 'cup', name: 'Кубок отменён', starts_on: '2026-12-23', players: 0, games: 0, status: 'cancelled' },
+      { id: 'e2', team: 'U9', kind: 'cup', name: 'Кубок отменен', starts_on: '2026-12-23', players: 0, games: 0, status: 'cancelled' },
     ];
     render(<CoachMatches groups={groups} />);
     fireEvent.click(await screen.findByRole('button', { name: '+ Матч' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Матч уже сыгран, ввести результат' }));
     const card = screen.getByLabelText('Добавить матч');
     expect(within(card).getByText('Championship 2')).toBeInTheDocument();
-    expect(within(card).queryByText('Кубок отменён')).not.toBeInTheDocument();
-    expect(screen.getByText('Отменён')).toBeInTheDocument();
+    expect(within(card).queryByText('Кубок отменен')).not.toBeInTheDocument();
+    expect(screen.getByText('Отменен')).toBeInTheDocument();
   });
 
   describe('матч чемпионата и ушедшие игроки', () => {
     const setupChamp = (rows: Record<string, unknown>[]) => {
       fake.db.matches = [{ id: 'm1', team: 'U9', played_on: '2026-11-02', opponent: 'Олимп', goals_for: null, goals_against: null }];
       fake.db.players = [
-        { id: 'p1', full_name: 'Иванов Пётр', group_id: 'g1', status: 'active' },
+        { id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', status: 'active' },
         { id: 'p2', full_name: 'Сидоров Ян', group_id: 'g1', status: 'inactive' },
       ];
       fake.db.match_players = rows;
       fake.rpc.match_tournaments = () => [{ match_id: 'm1', tournament_id: 't1', tournament_name: 'Ч1', tournament_kind: 'championship', match_kind: 'game' }];
-      fake.rpc.event_roster = () => [{ player_id: 'p1', full_name: 'Иванов Пётр', group_name: 'U9' }, { player_id: 'p2', full_name: 'Сидоров Ян', group_name: 'U9' }];
+      fake.rpc.event_roster = () => [{ player_id: 'p1', full_name: 'Иванов Петр', group_name: 'U9' }, { player_id: 'p2', full_name: 'Сидоров Ян', group_name: 'U9' }];
     };
 
     it('игрок со статусом «не занимается» не предлагается в составе матча события', async () => {
       setupChamp([]);
       render(<CoachMatches groups={groups} />);
       fireEvent.click(await screen.findByText('Олимп'));
-      await screen.findByText('Иванов Пётр');
+      await screen.findByText('Иванов Петр');
       expect(screen.queryByText('Сидоров Ян')).not.toBeInTheDocument();
     });
 
-    it('если у ушедшего игрока уже есть запись в этом матче, он остаётся в нём', async () => {
+    it('если у ушедшего игрока уже есть запись в этом матче, он остается в нем', async () => {
       setupChamp([{ match_id: 'm1', player_id: 'p2', played: true, goals: 0, best: false }]);
       render(<CoachMatches groups={groups} />);
       fireEvent.click(await screen.findByText('Олимп'));
@@ -776,13 +776,13 @@ describe('«Новое событие»', () => {
     fake.db.matches = [];
     fake.rpc.event_list = () => [{ id: 'e1', team: 'U9', kind: 'championship', name: 'Ч2', starts_on: '2026-11-01', players: 2, games: 0 }];
     fake.rpc.event_roster = () => [
-      { player_id: 'p1', full_name: 'Иванов Пётр', group_name: 'U9' },
+      { player_id: 'p1', full_name: 'Иванов Петр', group_name: 'U9' },
       { player_id: 'p2', full_name: 'Руб Дан', group_name: 'U10' },
     ];
     render(<CoachMatches groups={groups} allTeams />);
     fireEvent.click(await screen.findByText('Состав и игры события'));
     await screen.findByText('Руб Дан');
-    expect(screen.getByRole('button', { name: 'Убрать: Иванов Пётр' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Убрать: Иванов Петр' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Убрать: Руб Дан' })).toBeInTheDocument();
     expect(screen.queryByText('играл в матче')).toBeNull();
   });
@@ -794,8 +794,8 @@ describe('«Новое событие»', () => {
     render(<CoachMatches groups={groups} />);
     fireEvent.click(await screen.findByRole('button', { name: '+ Матч' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Матч уже сыгран, ввести результат' }));
-    expect(screen.getByText(/Чемпионаты и фестивали создаёт администратор/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Ещё/ })).toBeNull(); // у тренера меню «⋯» нет, «Новое событие» недоступно
+    expect(screen.getByText(/Чемпионаты и фестивали создает администратор/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Еще/ })).toBeNull(); // у тренера меню «⋯» нет, «Новое событие» недоступно
     expect(screen.queryByRole('menuitem', { name: 'Новое событие' })).toBeNull();
     expect(fake.rpcCalls('event_create')).toHaveLength(0);
   });
@@ -812,7 +812,7 @@ describe('«Новое событие»', () => {
     expect(fake.rpcCalls('event_create')[0]).toMatchObject({ k: 'championship', tm: 'U9', nm: 'Чемпионат 2' });
   });
 
-  it('администратор: взнос за чемпионат подставляется из настроек клуба (свой у команды или общий), введённый вручную важнее (#339)', async () => {
+  it('администратор: взнос за чемпионат подставляется из настроек клуба (свой у команды или общий), введенный вручную важнее (#339)', async () => {
     fake.db.matches = [];
     fake.db.clubs = [{ id: 'c1' }];
     fake.db.club_settings = [
@@ -830,7 +830,7 @@ describe('«Новое событие»', () => {
     expect(fake.rpcCalls('event_create')[0]).toMatchObject({ tm: 'U9', fee: 300 });
   });
 
-  it('администратор: взнос за чемпионат подставляется из настроек клуба (свой у команды или общий), введённый вручную важнее (#339)', async () => {
+  it('администратор: взнос за чемпионат подставляется из настроек клуба (свой у команды или общий), введенный вручную важнее (#339)', async () => {
     fake.db.matches = [];
     fake.db.clubs = [{ id: 'c1' }];
     fake.db.club_settings = [
@@ -871,12 +871,12 @@ describe('Взносы события (администратор)', () => {
   const setup = () => {
     fake.db.matches = [];
     fake.rpc.event_list = () => [{ id: 'e1', team: 'U9', kind: 'championship', name: 'Ч1', starts_on: '2026-11-01', players: 2, games: 0 }];
-    fake.rpc.event_roster = () => [{ player_id: 'p1', full_name: 'Иванов Пётр', group_name: 'U9' }, { player_id: 'p2', full_name: 'Сидоров Ян', group_name: 'U9' }];
+    fake.rpc.event_roster = () => [{ player_id: 'p1', full_name: 'Иванов Петр', group_name: 'U9' }, { player_id: 'p2', full_name: 'Сидоров Ян', group_name: 'U9' }];
     fake.rpc.event_fees = () => [
-      { player_id: 'p1', full_name: 'Иванов Пётр', group_name: 'U9', due: 50, paid: 50 },
+      { player_id: 'p1', full_name: 'Иванов Петр', group_name: 'U9', due: 50, paid: 50 },
       { player_id: 'p2', full_name: 'Сидоров Ян', group_name: 'U9', due: 50, paid: 20 },
     ];
-    fake.rpc.event_payments = () => [{ id: 'x1', player_id: 'p1', full_name: 'Иванов Пётр', amount: 50, paid_on: '2026-10-20', method: 'Перевод', comment: null, cancelled: false }];
+    fake.rpc.event_payments = () => [{ id: 'x1', player_id: 'p1', full_name: 'Иванов Петр', amount: 50, paid_on: '2026-10-20', method: 'Перевод', comment: null, cancelled: false }];
     fake.rpc.event_pay = () => 1;
     fake.rpc.event_discount = () => null;
     fake.rpc.event_cancel_payment = () => null;
@@ -898,10 +898,10 @@ describe('Взносы события (администратор)', () => {
 
   it('показывает причину, прежнюю сумму и автора последней скидки', async () => {
     setup();
-    fake.rpc.fee_discounts = () => [{ player_id: 'p2', old_amount: 50, new_amount: 40, reason: 'договорённость с родителем', by_name: 'Админ', at: '2026-11-02T10:00:00+04:00' }];
+    fake.rpc.fee_discounts = () => [{ player_id: 'p2', old_amount: 50, new_amount: 40, reason: 'договоренность с родителем', by_name: 'Админ', at: '2026-11-02T10:00:00+04:00' }];
     render(<CoachMatches groups={groups} admin />);
     fireEvent.click(await screen.findByText('Состав и игры события'));
-    expect(await screen.findByText(/Скидка: было 50 ₾, стало 40 ₾ · договорённость с родителем · Админ/)).toBeInTheDocument();
+    expect(await screen.findByText(/Скидка: было 50 ₾, стало 40 ₾ · договоренность с родителем · Админ/)).toBeInTheDocument();
     expect(fake.rpcCalls('fee_discounts')[0]).toEqual({ k: 'event', ref: 'e1' });
   });
 
@@ -917,11 +917,11 @@ describe('Взносы события (администратор)', () => {
     const dlg = within(await screen.findByRole('dialog'));
     expect(dlg.getByRole('button', { name: 'Применить скидку' })).toBeDisabled();
     expect(fake.rpcCalls('event_discount')).toHaveLength(0);
-    fireEvent.change(dlg.getByLabelText(/Причина/), { target: { value: 'договорённость с родителем' } });
+    fireEvent.change(dlg.getByLabelText(/Причина/), { target: { value: 'договоренность с родителем' } });
     fireEvent.click(dlg.getByRole('button', { name: 'Применить скидку' }));
     await waitFor(() => expect(fake.rpcCalls('event_discount')).toHaveLength(1));
-    expect(fake.rpcCalls('event_discount')[0]).toMatchObject({ t: 'e1', pid: 'p2', due: 40, why: 'договорённость с родителем' });
-    fireEvent.click(screen.getByLabelText('Отменить оплату: Иванов Пётр'));
+    expect(fake.rpcCalls('event_discount')[0]).toMatchObject({ t: 'e1', pid: 'p2', due: 40, why: 'договоренность с родителем' });
+    fireEvent.click(screen.getByLabelText('Отменить оплату: Иванов Петр'));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Отменить оплату' }));
     await waitFor(() => expect(fake.rpcCalls('event_cancel_payment')).toHaveLength(1));
   });
@@ -941,7 +941,7 @@ describe('Взносы за матч (администратор)', () => {
     let fees: { player_id: string; full_name: string; group_name: string; due: number; paid: number }[] = [];
     fake.rpc.match_fees_list = () => fees;
     fake.rpc.match_payments_list = () => [];
-    fake.rpc.match_fee_add = a => { fees = (a.ids as string[]).map(id => ({ player_id: id, full_name: id === 'p1' ? 'Иванов Пётр' : 'Гость Игорь', group_name: 'U9', due: Number(a.amt), paid: 0 })); return fees.length; };
+    fake.rpc.match_fee_add = a => { fees = (a.ids as string[]).map(id => ({ player_id: id, full_name: id === 'p1' ? 'Иванов Петр' : 'Гость Игорь', group_name: 'U9', due: Number(a.amt), paid: 0 })); return fees.length; };
     fake.rpc.match_pay = () => 1;
     render(<CoachMatches groups={groups} admin />);
     fireEvent.click(await screen.findByText('Олимп'));
@@ -951,20 +951,20 @@ describe('Взносы за матч (администратор)', () => {
     await waitFor(() => expect(fake.rpcCalls('match_fee_add')).toHaveLength(1));
     expect(fake.rpcCalls('match_fee_add')[0]).toMatchObject({ m: 'm1', amt: 20 });
     expect([...(fake.rpcCalls('match_fee_add')[0].ids as string[])].sort()).toEqual(['p1', 'p9']); // когда игравшие отмечены, добавляются только они (0233); весь состав добавляется до игры, см. следующий тест
-    fireEvent.click(await screen.findByLabelText('Платит: Иванов Пётр'));
+    fireEvent.click(await screen.findByLabelText('Платит: Иванов Петр'));
     fireEvent.change(screen.getByLabelText(/^Способ/), { target: { value: 'Наличные' } });
     fireEvent.click(screen.getByText(/Записать оплату/));
     await waitFor(() => expect(fake.rpcCalls('match_pay')).toHaveLength(1));
     expect(fake.rpcCalls('match_pay')[0]).toMatchObject({ m: 'm1', amt: null });
   });
 
-  it('взнос назначается и оплата принимается до игры: в матче ещё никто не отмечен «Играл»', async () => {
+  it('взнос назначается и оплата принимается до игры: в матче еще никто не отмечен «Играл»', async () => {
     seed();
-    fake.db.match_players = []; // матч сохранён заранее, состав не отмечен
+    fake.db.match_players = []; // матч сохранен заранее, состав не отмечен
     let fees: { player_id: string; full_name: string; group_name: string; due: number; paid: number }[] = [];
     fake.rpc.match_fees_list = () => fees;
     fake.rpc.match_payments_list = () => [];
-    fake.rpc.match_fee_add = a => { fees = (a.ids as string[]).map(id => ({ player_id: id, full_name: id === 'p1' ? 'Иванов Пётр' : 'Сидоров Ян', group_name: 'U9', due: Number(a.amt), paid: 0 })); return fees.length; };
+    fake.rpc.match_fee_add = a => { fees = (a.ids as string[]).map(id => ({ player_id: id, full_name: id === 'p1' ? 'Иванов Петр' : 'Сидоров Ян', group_name: 'U9', due: Number(a.amt), paid: 0 })); return fees.length; };
     render(<CoachMatches groups={groups} admin />);
     fireEvent.click(await screen.findByText('Олимп'));
     await screen.findByText('Взносы');
@@ -973,12 +973,12 @@ describe('Взносы за матч (администратор)', () => {
     await waitFor(() => expect(fake.rpcCalls('match_fee_add')).toHaveLength(1));
     expect([...(fake.rpcCalls('match_fee_add')[0].ids as string[])].sort()).toEqual(['p1', 'p2']);
     expect(screen.queryByText(/Сначала отметьте в составе/)).not.toBeInTheDocument();
-    expect(await screen.findByLabelText('Платит: Иванов Пётр')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Платит: Иванов Петр')).toBeInTheDocument();
   });
 
-  it('игрока добавили в состав после назначения взноса: кнопка берёт уже назначенную сумму, поле можно не заполнять', async () => {
+  it('игрока добавили в состав после назначения взноса: кнопка берет уже назначенную сумму, поле можно не заполнять', async () => {
     seed();
-    fake.rpc.match_fees_list = () => [{ player_id: 'p1', full_name: 'Иванов Пётр', group_name: 'U9', due: 25, paid: 0 }];
+    fake.rpc.match_fees_list = () => [{ player_id: 'p1', full_name: 'Иванов Петр', group_name: 'U9', due: 25, paid: 0 }];
     fake.rpc.match_payments_list = () => [];
     fake.rpc.match_fee_add = () => 1;
     render(<CoachMatches groups={groups} admin />);
@@ -1002,7 +1002,7 @@ describe('Взносы за матч (администратор)', () => {
     fireEvent.click(within(screen.getByLabelText('Добавить матч')).getByText('U11'));
     fireEvent.click(await screen.findByRole('button', { name: 'Сохранить матч' }));
     await waitFor(() => expect(fake.rpcCalls('save_match')).toHaveLength(1));
-    await screen.findByText(/Матч сохранён/);
+    await screen.findByText(/Матч сохранен/);
     expect(fake.rpcCalls('match_fees_sync_played')).toHaveLength(0); // никто не отмечен «Играл»
     fireEvent.click((await screen.findAllByRole('checkbox'))[1]); // [0] это «Технический результат»
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить матч' }));
@@ -1014,7 +1014,7 @@ describe('Взносы за матч (администратор)', () => {
   it('админ убирает из взноса матча неоплаченного игрока; у оплатившего и у тренера кнопки нет', async () => {
     seed();
     let fees = [
-      { player_id: 'p1', full_name: 'Иванов Пётр', group_name: 'U9', due: 25, paid: 0 },
+      { player_id: 'p1', full_name: 'Иванов Петр', group_name: 'U9', due: 25, paid: 0 },
       { player_id: 'p2', full_name: 'Сидоров Ян', group_name: 'U9', due: 25, paid: 25 },
     ];
     fake.rpc.match_fees_list = () => fees;
@@ -1024,7 +1024,7 @@ describe('Взносы за матч (администратор)', () => {
     fireEvent.click(await screen.findByText('Олимп'));
     await screen.findByText('Взносы');
     expect(screen.queryByRole('button', { name: 'Убрать из взноса: Сидоров Ян' })).not.toBeInTheDocument();
-    fireEvent.click(await screen.findByRole('button', { name: 'Убрать из взноса: Иванов Пётр' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Убрать из взноса: Иванов Петр' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Убрать' }));
     await waitFor(() => expect(fake.rpcCalls('match_fee_remove')).toHaveLength(1));
     expect(fake.rpcCalls('match_fee_remove')[0]).toEqual({ m: 'm1', pid: 'p1' });
@@ -1032,15 +1032,15 @@ describe('Взносы за матч (администратор)', () => {
 
   it('тренер принимает взносы за товарищеский матч, без скидки и отмены платежа', async () => {
     seed();
-    fake.rpc.match_fees_list = () => [{ player_id: 'p1', full_name: 'Иванов Пётр', group_name: 'U9', due: 20, paid: 0 }];
-    fake.rpc.match_payments_list = () => [{ id: 'x1', player_id: 'p1', full_name: 'Иванов Пётр', amount: 5, paid_on: '2026-10-10', method: 'Наличные', comment: null, cancelled: false }];
+    fake.rpc.match_fees_list = () => [{ player_id: 'p1', full_name: 'Иванов Петр', group_name: 'U9', due: 20, paid: 0 }];
+    fake.rpc.match_payments_list = () => [{ id: 'x1', player_id: 'p1', full_name: 'Иванов Петр', amount: 5, paid_on: '2026-10-10', method: 'Наличные', comment: null, cancelled: false }];
     fake.rpc.match_pay = () => 1;
     render(<CoachMatches groups={groups} />);
     fireEvent.click(await screen.findByText('Олимп'));
     await screen.findByText('Взносы');
-    expect(screen.queryByLabelText('Скидка: Иванов Пётр')).toBeNull();
-    expect(screen.queryByLabelText('Отменить оплату: Иванов Пётр')).toBeNull();
-    fireEvent.click(await screen.findByLabelText('Платит: Иванов Пётр'));
+    expect(screen.queryByLabelText('Скидка: Иванов Петр')).toBeNull();
+    expect(screen.queryByLabelText('Отменить оплату: Иванов Петр')).toBeNull();
+    fireEvent.click(await screen.findByLabelText('Платит: Иванов Петр'));
     fireEvent.change(screen.getByLabelText(/^Способ/), { target: { value: 'Перевод' } });
     fireEvent.click(screen.getByText(/Записать оплату/));
     await waitFor(() => expect(fake.rpcCalls('match_pay')).toHaveLength(1));
@@ -1049,7 +1049,7 @@ describe('Взносы за матч (администратор)', () => {
   it('у матча чемпионата администратор видит взнос гостя (играл, но не заявлен в этом чемпионате)', async () => {
     seed();
     fake.rpc.match_tournaments = () => [{ match_id: 'm1', tournament_id: 't1', tournament_name: 'Ч1', tournament_kind: 'championship', match_kind: 'game' }];
-    fake.rpc.event_roster = () => [{ player_id: 'p1', full_name: 'Иванов Пётр', group_name: 'U9' }];
+    fake.rpc.event_roster = () => [{ player_id: 'p1', full_name: 'Иванов Петр', group_name: 'U9' }];
     fake.rpc.champ_guest_ids = () => [{ player_id: 'p9' }];
     fake.rpc.match_fees_list = () => [{ player_id: 'p9', full_name: 'Гость Игорь', group_name: 'U11', due: 25, paid: 0 }];
     fake.rpc.match_payments_list = () => [];
@@ -1064,10 +1064,10 @@ describe('Взносы за матч (администратор)', () => {
   it('у матча чемпионата тренеру взносов нет: только посещаемость и состав', async () => {
     seed();
     fake.rpc.match_tournaments = () => [{ match_id: 'm1', tournament_id: 't1', tournament_name: 'Ч1', tournament_kind: 'championship', match_kind: 'game' }];
-    fake.rpc.event_roster = () => [{ player_id: 'p1', full_name: 'Иванов Пётр', group_name: 'U9' }];
+    fake.rpc.event_roster = () => [{ player_id: 'p1', full_name: 'Иванов Петр', group_name: 'U9' }];
     render(<CoachMatches groups={groups} />);
     fireEvent.click(await screen.findByText('Олимп'));
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     expect(screen.queryByText('Взносы')).toBeNull();
   });
 });
@@ -1084,12 +1084,12 @@ describe('Команды для матчей и событий', () => {
   });
 });
 
-describe('Состав сохранённого матча', () => {
+describe('Состав сохраненного матча', () => {
   it('после сохранения видны только сыгравшие; остальных можно показать кнопкой', async () => {
     seed();
     render(<CoachMatches groups={groups} />);
     fireEvent.click(await screen.findByText('Олимп'));
-    expect(await screen.findByRole('checkbox', { name: 'Иванов Пётр' })).toBeInTheDocument();
+    expect(await screen.findByRole('checkbox', { name: 'Иванов Петр' })).toBeInTheDocument();
     expect(screen.queryByRole('checkbox', { name: 'Сидоров Ян' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Показать всех игроков команды/ }));
     expect(await screen.findByRole('checkbox', { name: 'Сидоров Ян' })).toBeInTheDocument();
@@ -1101,11 +1101,11 @@ describe('«Матчи» тренера и матчи с подтвержден�
   const future = new Date(Date.now() + 5 * 86400_000).toISOString();
   const rsvp = (id: string, opponent: string, lifecycle_status: string, starts_at: string) => ({ id, team: 'U9', played_on: '2026-11-07', opponent, goals_for: null, goals_against: null, lifecycle_status, starts_at });
 
-  it('матч с подтверждением (будущий, начавшийся, черновик, отменённый) виден в общем списке; черновик и отменённый с пометкой', async () => {
+  it('матч с подтверждением (будущий, начавшийся, черновик, отмененный) виден в общем списке; черновик и отмененный с пометкой', async () => {
     fake.db.matches = [
       rsvp('d1', 'Черновик-соперник', 'draft', future),
       rsvp('f1', 'Будущий-соперник', 'published', future),
-      rsvp('c1', 'Отменённый-соперник', 'cancelled', past),
+      rsvp('c1', 'Отмененный-соперник', 'cancelled', past),
       rsvp('s1', 'Начавшийся-соперник', 'published', past),
       { id: 'l1', team: 'U9', played_on: '2026-10-10', opponent: 'Старый-соперник', goals_for: 1, goals_against: 0 },
     ];
@@ -1117,20 +1117,20 @@ describe('«Матчи» тренера и матчи с подтвержден�
     expect(screen.getByText(/Старый-соперник/)).toBeInTheDocument();
     const row = (name: RegExp) => screen.getByText(name).closest('.ks-row, li, div') as HTMLElement;
     expect(screen.getByText(/Черновик-соперник/)).toBeInTheDocument();
-    expect(screen.getByText(/Отменённый-соперник/)).toBeInTheDocument();
+    expect(screen.getByText(/Отмененный-соперник/)).toBeInTheDocument();
     expect(screen.getAllByText('Черновик')).toHaveLength(1);
-    expect(screen.getAllByText('Отменён')).toHaveLength(1);
+    expect(screen.getAllByText('Отменен')).toHaveLength(1);
     expect(row(/Старый-соперник/)).not.toHaveTextContent('Черновик');
   });
 
-  it('отменённый матч с сохранённым счётом показывает «Отменён», а не счёт', async () => {
-    fake.db.matches = [{ ...rsvp('c2', 'Отменённый-со-счётом', 'cancelled', past), goals_for: 3, goals_against: 1 }];
+  it('отмененный матч с сохраненным счетом показывает «Отменен», а не счет', async () => {
+    fake.db.matches = [{ ...rsvp('c2', 'Отмененный-со-счетом', 'cancelled', past), goals_for: 3, goals_against: 1 }];
     fake.db.players = [];
     fake.db.match_players = [];
     render(<CoachMatches groups={groups} />);
-    const name = await screen.findByText(/Отменённый-со-счётом/);
+    const name = await screen.findByText(/Отмененный-со-счетом/);
     const row = name.closest('.ks-row, li, div') as HTMLElement;
-    expect(within(row).getByText('Отменён')).toBeInTheDocument();
+    expect(within(row).getByText('Отменен')).toBeInTheDocument();
     expect(row).not.toHaveTextContent('3:1');
   });
 
@@ -1184,7 +1184,7 @@ describe('«Матчи»: «+ Матч» в шапке и меню «⋯»', () 
     expect(await screen.findByRole('heading', { name: 'Новый матч' })).toBeInTheDocument();
   });
 
-  it('после создания матча открывается единый экран «Состав и ответы» с сообщением, «Назад» ведёт в список (PR 3)', async () => {
+  it('после создания матча открывается единый экран «Состав и ответы» с сообщением, «Назад» ведет в список (PR 3)', async () => {
     seed();
     fake.db.clubs = [{ id: 'c1' }];
     fake.rpc.event_list = () => [];
@@ -1209,7 +1209,7 @@ describe('«Матчи»: «+ Матч» в шапке и меню «⋯»', () 
     expect(screen.getByRole('button', { name: '+ Матч' })).toBeInTheDocument();
   });
 
-  it('#997: «Добавить матч» из события открывает ту же форму с выбранным событием, состав берётся из заявки события', async () => {
+  it('#997: «Добавить матч» из события открывает ту же форму с выбранным событием, состав берется из заявки события', async () => {
     seed();
     fake.db.clubs = [{ id: 'c1' }];
     fake.rpc.event_list = () => [{ id: 'e1', team: 'U9', kind: 'cup', name: 'Зимний кубок', starts_on: '2026-12-23', players: 3, games: 0, status: 'active' }];
@@ -1231,7 +1231,7 @@ describe('«Матчи»: «+ Матч» в шапке и меню «⋯»', () 
     expect(fake.rpcCalls('event_add_game')).toHaveLength(0); // старый путь без приглашений не используется
   });
 
-  it('#997: серия матчей создаётся одним действием, публикуется одним вызовом, родителям одно сообщение', async () => {
+  it('#997: серия матчей создается одним действием, публикуется одним вызовом, родителям одно сообщение', async () => {
     seed();
     fake.db.clubs = [{ id: 'c1' }];
     fake.rpc.event_list = () => [{ id: 'e1', team: 'U9', kind: 'cup', name: 'Зимний кубок', starts_on: '2026-12-23', players: 3, games: 0, status: 'active' }];
@@ -1296,7 +1296,7 @@ describe('«Матчи»: «+ Матч» в шапке и меню «⋯»', () 
     fireEvent.change(screen.getByLabelText('Матч 1: дата и время (Тбилиси)'), { target: { value: '2099-01-01T10:00' } });
     fireEvent.change(screen.getByLabelText('Матч 2: дата и время (Тбилиси)'), { target: { value: '2099-01-02T10:00' } });
     const create = screen.getByRole('button', { name: 'Создать матчи' });
-    act(() => { create.click(); create.click(); }); // два нажатия до перерисовки: кнопка ещё не отключена
+    act(() => { create.click(); create.click(); }); // два нажатия до перерисовки: кнопка еще не отключена
     await screen.findByRole('heading', { name: 'Проверьте серию' });
     expect(fake.rpcCalls('match_rsvp_create_series')).toHaveLength(1);
     const publish = screen.getByRole('button', { name: 'Опубликовать серию (одно сообщение)' });
@@ -1310,7 +1310,7 @@ describe('«Матчи»: «+ Матч» в шапке и меню «⋯»', () 
     const d = (id: string, opp: string, day: string, series: string | null) => ({ id, team: 'U9', played_on: `2099-01-0${day}`, opponent: opp, goals_for: null, goals_against: null, lifecycle_status: 'draft', starts_at: `2099-01-0${day}T06:00:00Z`, series_id: series });
     fake.db.matches = [
       d('a1', 'Олимп', '2', 'S1'), d('a2', 'Динамо', '1', 'S1'), // серия S1
-      d('i1', 'Независимый', '3', null), d('i2', 'Ещё независимый', '4', null), d('i3', 'И ещё', '5', null), d('i4', 'Четвёртый', '6', null), d('i5', 'Пятый', '7', null), d('i6', 'Шестой', '8', null), // шесть независимых: блока серии нет
+      d('i1', 'Независимый', '3', null), d('i2', 'Еще независимый', '4', null), d('i3', 'И еще', '5', null), d('i4', 'Четвертый', '6', null), d('i5', 'Пятый', '7', null), d('i6', 'Шестой', '8', null), // шесть независимых: блока серии нет
       d('b1', 'Колхеты', '9', 'S2'), // от серии S2 остался один черновик: серии нет
     ];
     fake.rpc.match_tournaments = (a: { p_match_ids: string[] }) => a.p_match_ids.map(id => ({ match_id: id, tournament_id: 'e1', tournament_name: 'Зимний кубок', tournament_kind: 'cup', match_kind: 'game' }));
@@ -1321,7 +1321,7 @@ describe('«Матчи»: «+ Матч» в шапке и меню «⋯»', () 
     fireEvent.click(await screen.findByText('Состав и игры события'));
     const blocks = await screen.findAllByLabelText('Черновики серии');
     expect(blocks).toHaveLength(1); // только S1; независимые и одиночный остаток серии не считаются серией
-    expect(blocks[0]).toHaveTextContent('Матчей серии, ещё не опубликованных: 2');
+    expect(blocks[0]).toHaveTextContent('Матчей серии, еще не опубликованных: 2');
     expect(blocks[0]).toHaveTextContent('Публикация матчей по одному даст отдельное сообщение на каждый');
     expect(blocks[0]).toHaveTextContent('Динамо');
     expect(blocks[0]).not.toHaveTextContent('Независимый');
@@ -1349,7 +1349,7 @@ describe('«Матчи»: «+ Матч» в шапке и меню «⋯»', () 
     expect(screen.queryByText(/на экране каждого матча/)).not.toBeInTheDocument();
   });
 
-  it('тренер с группами U9-A и U9-B создаёт матч общей команды U9: матч виден в списке и открывается единым экраном', async () => {
+  it('тренер с группами U9-A и U9-B создает матч общей команды U9: матч виден в списке и открывается единым экраном', async () => {
     seed();
     fake.db.clubs = [{ id: 'c1' }];
     fake.rpc.event_list = () => [];
@@ -1376,7 +1376,7 @@ describe('«Матчи»: «+ Матч» в шапке и меню «⋯»', () 
   it('меню «⋯»: у администратора только «Новое событие», пункт открывает экран и закрывает меню (PR 3)', async () => {
     seed();
     render(<CoachMatches groups={groups} admin />);
-    const more = await screen.findByRole('button', { name: 'Ещё' });
+    const more = await screen.findByRole('button', { name: 'Еще' });
     expect(more).toHaveAttribute('aria-haspopup', 'menu');
     expect(more).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(more);
@@ -1393,7 +1393,7 @@ describe('«Матчи»: «+ Матч» в шапке и меню «⋯»', () 
     seed();
     render(<CoachMatches groups={groups} />);
     await screen.findByRole('button', { name: '+ Матч' });
-    expect(screen.queryByRole('button', { name: /^Ещё/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Еще/ })).toBeNull();
     expect(screen.queryByText(/Матчи с подтверждением/)).toBeNull();
   });
 
@@ -1402,15 +1402,15 @@ describe('«Матчи»: «+ Матч» в шапке и меню «⋯»', () 
     fake.db.matches.push(rsvp('r1'), rsvp('r2'), rsvp('r3', { starts_at: '2020-01-01T10:00:00Z' }));
     render(<CoachMatches groups={groups} admin />);
     await screen.findAllByText(/Икс/);
-    expect(screen.queryByRole('button', { name: /^Ещё, \d/ })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Ещё' }));
+    expect(screen.queryByRole('button', { name: /^Еще, \d/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Еще' }));
     expect(screen.queryByRole('menuitem', { name: /Матчи с подтверждением/ })).toBeNull();
   });
 
   it('Esc, клик вне и повторный клик закрывают меню; фокус возвращается на «⋯»', async () => {
     seed();
     render(<CoachMatches groups={groups} admin />);
-    const more = await screen.findByRole('button', { name: 'Ещё' });
+    const more = await screen.findByRole('button', { name: 'Еще' });
     more.focus();
     fireEvent.click(more);
     fireEvent.keyDown(window, { key: 'Escape' });
@@ -1424,10 +1424,10 @@ describe('«Матчи»: «+ Матч» в шапке и меню «⋯»', () 
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
-  it('клик и касание вне меню закрывают его, фокус остаётся на нажатом элементе, а не уходит на «⋯»', async () => {
+  it('клик и касание вне меню закрывают его, фокус остается на нажатом элементе, а не уходит на «⋯»', async () => {
     seed();
     render(<CoachMatches groups={groups} admin />);
-    const more = await screen.findByRole('button', { name: 'Ещё' });
+    const more = await screen.findByRole('button', { name: 'Еще' });
     const add = screen.getByRole('button', { name: '+ Матч' });
     fireEvent.click(more);
     add.focus(); // клик по другому элементу переносит фокус на него
@@ -1447,7 +1447,7 @@ describe('Состав матча с подтверждением в форме 
   const open = async () => {
     fake.db.matches = [{ id: 'r1', club_id: 'c1', team: 'U9', played_on: '2099-01-01', opponent: 'Икс', goals_for: null, goals_against: null, lifecycle_status: 'published', starts_at: future }];
     fake.db.players = [
-      { id: 'p1', full_name: 'Иванов Пётр', group_id: 'g1', status: 'active' },
+      { id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', status: 'active' },
       { id: 'p2', full_name: 'Сидоров Ян', group_id: 'g1', status: 'active' },
       { id: 'p3', full_name: 'Петров Лев', group_id: 'g1', status: 'active' },
       { id: 'p9', full_name: 'Гость Игорь', group_id: 'g2', status: 'active' },
@@ -1461,7 +1461,7 @@ describe('Состав матча с подтверждением в форме 
     await screen.findByRole('heading', { name: /Состав/ });
   };
 
-  it('показаны приглашённые (в том числе из другой группы), остальные скрыты за кнопкой, «Играл» не ставится', async () => {
+  it('показаны приглашенные (в том числе из другой группы), остальные скрыты за кнопкой, «Играл» не ставится', async () => {
     fake.db.match_invitations = [
       { match_id: 'r1', player_id: 'p1', status: 'invited' },
       { match_id: 'r1', player_id: 'p9', status: 'invited' },
@@ -1469,19 +1469,19 @@ describe('Состав матча с подтверждением в форме 
     ];
     await open();
     await waitFor(() => expect(screen.getByText('Гость Игорь')).toBeInTheDocument());
-    expect(screen.getByText('Иванов Пётр')).toBeInTheDocument();
+    expect(screen.getByText('Иванов Петр')).toBeInTheDocument();
     expect(screen.queryByText('Сидоров Ян')).toBeNull();
     expect(screen.queryByText('Петров Лев')).toBeNull();
     expect((screen.getAllByRole('checkbox') as HTMLInputElement[]).every(c => !c.checked)).toBe(true);
     expect(screen.queryByRole('button', { name: /Показать всех игроков команды/ })).toBeNull(); // остальных игроков группы ищут в «Добавить в состав»
   });
 
-  it('исключённый, но с отметкой «Играл» остаётся в составе; приглашённый без отметки скрыт, когда игравшие отмечены', async () => {
+  it('исключенный, но с отметкой «Играл» остается в составе; приглашенный без отметки скрыт, когда игравшие отмечены', async () => {
     fake.db.match_invitations = [{ match_id: 'r1', player_id: 'p1', status: 'invited' }, { match_id: 'r1', player_id: 'p2', status: 'removed' }];
     fake.db.match_players = [{ match_id: 'r1', player_id: 'p2', played: true, goals: 0, best: false, performance_rating: null }];
     fake.db.matches = [{ id: 'r1', club_id: 'c1', team: 'U9', played_on: '2099-01-01', opponent: 'Икс', goals_for: null, goals_against: null, lifecycle_status: 'published', starts_at: future }];
     fake.db.players = [
-      { id: 'p1', full_name: 'Иванов Пётр', group_id: 'g1', status: 'active' },
+      { id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', status: 'active' },
       { id: 'p2', full_name: 'Сидоров Ян', group_id: 'g1', status: 'active' },
       { id: 'p3', full_name: 'Петров Лев', group_id: 'g1', status: 'active' },
     ];
@@ -1491,25 +1491,25 @@ describe('Состав матча с подтверждением в форме 
     fireEvent.click(await screen.findByText(/Икс/));
     fireEvent.click(await screen.findByRole('tab', { name: 'Результат' }));
     expect(await screen.findByText('Сидоров Ян')).toBeInTheDocument();
-    expect(screen.queryByText('Иванов Пётр')).toBeNull(); // приглашён, но не «Играл»: скрыт (docs/MATCH_FEE_PLAYED_ONLY_ACCEPTANCE.md)
+    expect(screen.queryByText('Иванов Петр')).toBeNull(); // приглашен, но не «Играл»: скрыт (docs/MATCH_FEE_PLAYED_ONLY_ACCEPTANCE.md)
     expect(screen.getByRole('button', { name: /Показать всех игроков команды \(1\)/ })).toBeInTheDocument();
     expect(screen.queryByText('Петров Лев')).toBeNull();
   });
 
-  it('после «Сохранить» состав остаётся приглашёнными, в том числе когда никто не отмечен «Играл»', async () => {
+  it('после «Сохранить» состав остается приглашенными, в том числе когда никто не отмечен «Играл»', async () => {
     fake.rpc.save_match = (a: { m?: string }) => a.m ?? 'r1';
     fake.db.match_invitations = [{ match_id: 'r1', player_id: 'p1', status: 'invited' }, { match_id: 'r1', player_id: 'p9', status: 'invited' }];
     await open();
     await screen.findByText('Гость Игорь');
     fireEvent.click(screen.getByText('Сохранить матч'));
     await waitFor(() => expect(fake.rpcCalls('save_match')).toHaveLength(1));
-    await waitFor(() => expect(screen.getByText('Иванов Пётр')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Иванов Петр')).toBeInTheDocument());
     expect(screen.queryByRole('button', { name: /Показать всех игроков команды/ })).toBeNull();
     expect(screen.queryByText('Сидоров Ян')).toBeNull();
-    expect(screen.getByText('Иванов Пётр')).toBeInTheDocument();
+    expect(screen.getByText('Иванов Петр')).toBeInTheDocument();
   });
 
-  it('после «Сохранить» с одним отмеченным остальные приглашённые скрыты, «Показать всех» возвращает их', async () => {
+  it('после «Сохранить» с одним отмеченным остальные приглашенные скрыты, «Показать всех» возвращает их', async () => {
     // как в базе: сохранение записывает отмеченных в match_players
     fake.rpc.save_match = (a: { m?: string; roster?: { player_id: string; played: boolean }[] }) => {
       fake.db.match_players = (a.roster ?? []).map(r => ({ match_id: 'r1', player_id: r.player_id, played: r.played, goals: 0, best: false, performance_rating: null }));
@@ -1518,21 +1518,21 @@ describe('Состав матча с подтверждением в форме 
     fake.db.match_invitations = [{ match_id: 'r1', player_id: 'p1', status: 'invited' }, { match_id: 'r1', player_id: 'p9', status: 'invited' }];
     await open();
     await screen.findByText('Гость Игорь');
-    fireEvent.click(within(screen.getByText('Иванов Пётр').closest('.ks-card') as HTMLElement).getByRole('checkbox'));
+    fireEvent.click(within(screen.getByText('Иванов Петр').closest('.ks-card') as HTMLElement).getByRole('checkbox'));
     fireEvent.click(screen.getByText('Сохранить матч'));
     await waitFor(() => expect(fake.rpcCalls('save_match')).toHaveLength(1));
-    await waitFor(() => expect(screen.getByText('Иванов Пётр')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Иванов Петр')).toBeInTheDocument());
     expect(screen.queryByText('Сидоров Ян')).toBeNull();
     await waitFor(() => expect(screen.queryByText('Гость Игорь')).toBeNull());
     fireEvent.click(screen.getByRole('button', { name: /Показать всех игроков команды/ }));
     expect(screen.getByText('Гость Игорь')).toBeInTheDocument();
   });
 
-  it('если в составе только приглашённые, кнопок «Убрать из матча» нет, вместо них пояснение; «Править состав» больше нет', async () => {
+  it('если в составе только приглашенные, кнопок «Убрать из матча» нет, вместо них пояснение; «Править состав» больше нет', async () => {
     fake.db.match_invitations = [{ match_id: 'r1', player_id: 'p1', status: 'invited' }, { match_id: 'r1', player_id: 'p2', status: 'invited' }];
     fake.db.matches = [{ id: 'r1', club_id: 'c1', team: 'U9', played_on: '2099-01-01', opponent: 'Икс', goals_for: null, goals_against: null, lifecycle_status: 'published', starts_at: future }];
     fake.db.players = [
-      { id: 'p1', full_name: 'Иванов Пётр', group_id: 'g1', status: 'active' },
+      { id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', status: 'active' },
       { id: 'p2', full_name: 'Сидоров Иван', group_id: 'g1', status: 'active' },
     ];
     fake.db.groups = [{ id: 'g1', name: 'U9', club_id: 'c1' }];
@@ -1541,17 +1541,17 @@ describe('Состав матча с подтверждением в форме 
     render(<CoachMatches groups={groups} />);
     fireEvent.click(await screen.findByText(/Икс/));
     fireEvent.click(await screen.findByRole('tab', { name: 'Результат' }));
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     expect(screen.queryByRole('button', { name: 'Править состав' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Убрать из матча/ })).toBeNull();
-    expect(screen.getByText(/Приглашённых добавляют и убирают в разделе «Состав и ответы»/)).toBeInTheDocument();
+    expect(screen.getByText(/Приглашенных добавляют и убирают в разделе «Состав и ответы»/)).toBeInTheDocument();
   });
 
-  it('«Убрать из матча» скрыта у приглашённых и есть у добавленных вручную', async () => {
+  it('«Убрать из матча» скрыта у приглашенных и есть у добавленных вручную', async () => {
     fake.db.match_invitations = [{ match_id: 'r1', player_id: 'p1', status: 'invited' }];
     fake.db.matches = [{ id: 'r1', club_id: 'c1', team: 'U9', played_on: '2099-01-01', opponent: 'Икс', goals_for: null, goals_against: null, lifecycle_status: 'published', starts_at: future }];
     fake.db.players = [
-      { id: 'p1', full_name: 'Иванов Пётр', group_id: 'g1', status: 'active' },
+      { id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', status: 'active' },
       { id: 'p9', full_name: 'Гость Игорь', group_id: 'g2', status: 'active' },
     ];
     fake.db.groups = [{ id: 'g1', name: 'U9', club_id: 'c1' }, { id: 'g2', name: 'U11', club_id: 'c1' }];
@@ -1564,14 +1564,14 @@ describe('Состав матча с подтверждением в форме 
     fireEvent.click(await screen.findByText(/Икс/));
     fireEvent.click(await screen.findByRole('tab', { name: 'Результат' }));
     expect(await screen.findByRole('button', { name: 'Убрать из матча: Гость Игорь' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Убрать из матча: Иванов Пётр' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Убрать из матча: Иванов Петр' })).toBeNull();
   });
 
   it('матч без подтверждения: приглашения не читаются, вся группа как раньше', async () => {
     fake.db.match_invitations = [{ match_id: 'r1', player_id: 'p1', status: 'invited' }];
     fake.db.matches = [{ id: 'r1', club_id: 'c1', team: 'U9', played_on: '2026-10-10', opponent: 'Икс', goals_for: null, goals_against: null }];
     fake.db.players = [
-      { id: 'p1', full_name: 'Иванов Пётр', group_id: 'g1', status: 'active' },
+      { id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', status: 'active' },
       { id: 'p2', full_name: 'Сидоров Ян', group_id: 'g1', status: 'active' },
     ];
     fake.db.groups = [{ id: 'g1', name: 'U9', club_id: 'c1' }];
@@ -1580,15 +1580,15 @@ describe('Состав матча с подтверждением в форме 
     render(<CoachMatches groups={groups} />);
     fireEvent.click(await screen.findByText(/Икс/));
     expect(await screen.findByText('Сидоров Ян')).toBeInTheDocument();
-    expect(screen.getByText('Иванов Пётр')).toBeInTheDocument();
+    expect(screen.getByText('Иванов Петр')).toBeInTheDocument();
   });
 
-  it('приглашения не прочитались: явная ошибка с «Повторить», вся группа не показывается; после повтора состав приглашённых', async () => {
+  it('приглашения не прочитались: явная ошибка с «Повторить», вся группа не показывается; после повтора состав приглашенных', async () => {
     fake.db.match_invitations = [{ match_id: 'r1', player_id: 'p1', status: 'invited' }];
     fake.errors.match_invitations = 'boom';
     fake.db.matches = [{ id: 'r1', club_id: 'c1', team: 'U9', played_on: '2099-01-01', opponent: 'Икс', goals_for: null, goals_against: null, lifecycle_status: 'published', starts_at: future }];
     fake.db.players = [
-      { id: 'p1', full_name: 'Иванов Пётр', group_id: 'g1', status: 'active' },
+      { id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', status: 'active' },
       { id: 'p2', full_name: 'Сидоров Ян', group_id: 'g1', status: 'active' },
     ];
     fake.db.groups = [{ id: 'g1', name: 'U9', club_id: 'c1' }];
@@ -1601,7 +1601,7 @@ describe('Состав матча с подтверждением в форме 
     expect(screen.queryByText('Сидоров Ян')).toBeNull();
     delete fake.errors.match_invitations;
     fireEvent.click(screen.getByRole('button', { name: /Повторить/ }));
-    expect(await screen.findByText('Иванов Пётр')).toBeInTheDocument();
+    expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
     expect(screen.queryByText('Сидоров Ян')).toBeNull();
   });
 });
@@ -1611,7 +1611,7 @@ describe('Единый экран матча с подтверждением', (
   const past = new Date(Date.now() - 3 * 3600_000).toISOString();
   const setup = (over: Record<string, unknown>) => {
     fake.db.matches = [{ id: 'r1', club_id: 'c1', team: 'U9', played_on: '2026-11-28', opponent: 'Икс', goals_for: null, goals_against: null, lifecycle_status: 'published', starts_at: future, ...over }];
-    fake.db.players = [{ id: 'p1', full_name: 'Иванов Пётр', group_id: 'g1', status: 'active' }];
+    fake.db.players = [{ id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', status: 'active' }];
     fake.db.groups = [{ id: 'g1', name: 'U9', club_id: 'c1' }];
     fake.db.match_players = [];
     fake.db.match_invitations = [{ match_id: 'r1', player_id: 'p1', status: 'invited' }];
@@ -1636,7 +1636,7 @@ describe('Единый экран матча с подтверждением', (
 
   it('в «Результате» у матча с подтверждением сумма взноса не вводится, а показана из матча (docs/MATCH_FEE_SINGLE_PLACE_ACCEPTANCE.md)', async () => {
     setup({ starts_at: past, fee: 30 });
-    fake.rpc.match_fees_list = () => [{ player_id: 'p1', full_name: 'Иванов Пётр', group_name: 'U9', due: 30, paid: 0 }];
+    fake.rpc.match_fees_list = () => [{ player_id: 'p1', full_name: 'Иванов Петр', group_name: 'U9', due: 30, paid: 0 }];
     fake.rpc.match_payments_list = () => [];
     fake.rpc.fee_discounts = () => [];
     render(<CoachMatches groups={groups} />);
@@ -1652,20 +1652,20 @@ describe('Единый экран матча с подтверждением', (
     fireEvent.click(await screen.findByText(/Икс/));
     await screen.findByRole('tablist', { name: 'Разделы матча' });
     expect(sel('Результат')).toBe('true');
-    expect(await screen.findByText('Иванов Пётр')).toBeInTheDocument();
+    expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
   });
 
-  it('несохранённые отметки не теряются при переключении разделов', async () => {
+  it('несохраненные отметки не теряются при переключении разделов', async () => {
     setup({ starts_at: past });
     render(<CoachMatches groups={groups} />);
     fireEvent.click(await screen.findByText(/Икс/));
-    const row = (await screen.findByText('Иванов Пётр')).closest('li, div') as HTMLElement;
+    const row = (await screen.findByText('Иванов Петр')).closest('li, div') as HTMLElement;
     const box = within(row.parentElement as HTMLElement).getAllByRole('checkbox')[0] as HTMLInputElement;
     const was = box.checked;
     fireEvent.click(box);
     fireEvent.click(screen.getByRole('tab', { name: 'Состав и ответы' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Результат' }));
-    const again = within((await screen.findByText('Иванов Пётр')).closest('li, div')!.parentElement as HTMLElement).getAllByRole('checkbox')[0] as HTMLInputElement;
+    const again = within((await screen.findByText('Иванов Петр')).closest('li, div')!.parentElement as HTMLElement).getAllByRole('checkbox')[0] as HTMLInputElement;
     expect(again.checked).toBe(!was);
   });
 
@@ -1677,15 +1677,15 @@ describe('Единый экран матча с подтверждением', (
     expect(await screen.findByText(/Результат вносится после публикации/)).toBeInTheDocument();
   });
 
-  it('отменённый матч: пояснение вместо формы', async () => {
+  it('отмененный матч: пояснение вместо формы', async () => {
     setup({ lifecycle_status: 'cancelled' });
     render(<CoachMatches groups={groups} />);
     fireEvent.click(await screen.findByText(/Икс/));
     fireEvent.click(await screen.findByRole('tab', { name: 'Результат' }));
-    expect(await screen.findByText(/отменённый матч результата не имеет/)).toBeInTheDocument();
+    expect(await screen.findByText(/отмененный матч результата не имеет/)).toBeInTheDocument();
   });
 
-  const rosterRows = [{ player_id: 'p1', full_name: 'Иванов Пётр', group_name: 'U9', status: 'invited', response: null, responded_by_name: null, responded_by_coach: false, responded_at: null, answer_until: null }];
+  const rosterRows = [{ player_id: 'p1', full_name: 'Иванов Петр', group_name: 'U9', status: 'invited', response: null, responded_by_name: null, responded_by_coach: false, responded_at: null, answer_until: null }];
   const openTab = async (name: string) => { fireEvent.click(await screen.findByRole('tab', { name })); };
 
   it('скрытый раздел недоступен: кнопки «Сохранить матч» нет, пока открыт «Состав и ответы»', async () => {
@@ -1728,11 +1728,11 @@ describe('Единый экран матча с подтверждением', (
     await openTab('Результат');
     await screen.findByRole('button', { name: 'Сохранить матч' });
     await openTab('Состав и ответы');
-    fireEvent.click(await screen.findByRole('button', { name: 'Убрать из состава: Иванов Пётр' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Убрать из состава: Иванов Петр' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Убрать' }));
     await waitFor(() => expect(fake.rpcCalls('match_rsvp_remove')).toHaveLength(1));
     await openTab('Результат');
-    expect(await screen.findByText(/отменённый матч результата не имеет/)).toBeInTheDocument();
+    expect(await screen.findByText(/отмененный матч результата не имеет/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Сохранить матч' })).toBeNull();
   });
 
@@ -1745,7 +1745,7 @@ describe('Единый экран матча с подтверждением', (
     await openTab('Результат');
     await screen.findByRole('button', { name: 'Сохранить матч' });
     await openTab('Состав и ответы');
-    fireEvent.click(await screen.findByRole('button', { name: 'Убрать из состава: Иванов Пётр' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Убрать из состава: Иванов Петр' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Убрать' }));
     await waitFor(() => expect(fake.rpcCalls('match_rsvp_remove')).toHaveLength(1));
     await openTab('Результат');
@@ -1755,7 +1755,7 @@ describe('Единый экран матча с подтверждением', (
     expect(fake.rpcCalls('save_match')[0]).toMatchObject({ opp: 'Динамо' });
   });
 
-  it('есть несохранённые отметки и «Состав» изменился: сохранение заблокировано до «Обновить форму»', async () => {
+  it('есть несохраненные отметки и «Состав» изменился: сохранение заблокировано до «Обновить форму»', async () => {
     setup({});
     fake.rpc.match_rsvp_roster = () => rosterRows;
     fake.rpc.match_rsvp_remove = () => { (fake.db.matches[0] as Record<string, unknown>).opponent = 'Динамо'; return null; };
@@ -1766,7 +1766,7 @@ describe('Единый экран матча с подтверждением', (
     const box = screen.getAllByRole('checkbox').find(c => !(c as HTMLInputElement).checked && c.getAttribute('aria-label') !== 'Технический результат (матч не играли)') as HTMLElement;
     fireEvent.click(box);
     await openTab('Состав и ответы');
-    fireEvent.click(await screen.findByRole('button', { name: 'Убрать из состава: Иванов Пётр' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Убрать из состава: Иванов Петр' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Убрать' }));
     await waitFor(() => expect(fake.rpcCalls('match_rsvp_remove')).toHaveLength(1));
     await openTab('Результат');
@@ -1786,8 +1786,8 @@ describe('Единый экран матча с подтверждением', (
     render(<CoachMatches groups={groups} admin />);
     await screen.findByText(/Черновик-соперник/);
     expect(screen.getByText('Черновик')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Ещё, \d/ })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /^Ещё/ }));
+    expect(screen.queryByRole('button', { name: /^Еще, \d/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Еще/ }));
     expect(screen.queryByRole('menuitem', { name: /Матчи с подтверждением/ })).toBeNull();
   });
 
@@ -1802,9 +1802,9 @@ describe('Единый экран матча с подтверждением', (
     await waitFor(() => expect(sel('Результат')).toBe('true'));
   });
 
-  it('после начала в «Составе» нет поиска и «Убрать», есть пояснение и переход в «Результат»; добавление игрока идёт в «Результате»', async () => {
+  it('после начала в «Составе» нет поиска и «Убрать», есть пояснение и переход в «Результат»; добавление игрока идет в «Результате»', async () => {
     setup({ starts_at: past });
-    fake.db.players = [{ id: 'p1', full_name: 'Иванов Пётр', group_id: 'g1', status: 'active' }, { id: 'p5', full_name: 'Кузнецов Лев', group_id: 'g1', status: 'active' }];
+    fake.db.players = [{ id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', status: 'active' }, { id: 'p5', full_name: 'Кузнецов Лев', group_id: 'g1', status: 'active' }];
     fake.rpc.match_rsvp_roster = () => rosterRows;
     render(<CoachMatches groups={groups} />);
     fireEvent.click(await screen.findByText(/Икс/));
@@ -1833,14 +1833,14 @@ describe('Единый экран матча с подтверждением', (
     expect(await screen.findByRole('button', { name: 'Отменить матч' })).toBeInTheDocument();
   });
 
-  it('ошибка «матч отменён» при сохранении результата показывается по-русски', async () => {
+  it('ошибка «матч отменен» при сохранении результата показывается по-русски', async () => {
     setup({});
     fake.rpc.save_match = () => ({ data: null, error: { message: 'match is cancelled' } });
     render(<CoachMatches groups={groups} />);
     fireEvent.click(await screen.findByText(/Икс/));
     await openTab('Результат');
     fireEvent.click(await screen.findByRole('button', { name: 'Сохранить матч' }));
-    expect(await screen.findByText(/Матч отменён: результат не вносится/)).toBeInTheDocument();
+    expect(await screen.findByText(/Матч отменен: результат не вносится/)).toBeInTheDocument();
   });
 
   it('матч без подтверждения: вкладок нет', async () => {

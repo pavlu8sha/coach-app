@@ -8,35 +8,35 @@ describe('нижняя панель администратора', () => {
     expect(parseBar('{"bar":[]}')).toEqual(DEFAULT_BAR);
   });
 
-  it('берёт сохранённый порядок, отбрасывает неизвестные, повторы и «Меню», не больше четырёх', () => {
+  it('берет сохраненный порядок, отбрасывает неизвестные, повторы и «Меню», не больше четырех', () => {
     expect(parseBar('{"bar":["money","sessions","money","x","menu","players","cmatches","stats"]}')).toEqual(['money', 'sessions', 'players', 'cmatches']);
   });
 
-  it('пункта «Пересчёт баллов за матчи» нет (#504): сохранённый в панели старый пункт отбрасывается', () => {
-    expect(SECTIONS.some(s => (s.id as string) === 'recalc' || s.title.includes('Пересчёт баллов'))).toBe(false);
+  it('пункта «Пересчет баллов за матчи» нет (#504): сохраненный в панели старый пункт отбрасывается', () => {
+    expect(SECTIONS.some(s => (s.id as string) === 'recalc' || s.title.includes('Пересчет баллов'))).toBe(false);
     expect(parseBar('{"bar":["recalc","money"]}')).toEqual(['money']);
   });
 
-  // #718, N1: утверждённая таблица подписей панели (https://github.com/pavlu8sha/coach-app/issues/718#issuecomment-7372817488)
+  // #718, N1: утвержденная таблица подписей панели (https://github.com/pavlu8sha/coach-app/issues/718#issuecomment-7372817488)
   const SHORT: Record<string, string> = {
-    clubevents: 'События', ind: 'Индивид.', extra: 'Доп. занятия', content: 'Статьи', tlog: 'Учёт трен.', points: 'Баллы',
+    clubevents: 'События', ind: 'Индивид.', extra: 'Доп. занятия', content: 'Статьи', tlog: 'Учет трен.', points: 'Баллы',
     payinfo: 'Реквизиты', club: 'Настройки', pstart: 'Старт баллов', pcheck: 'Сверка',
   };
-  it('короткие подписи: ровно утверждённые 10, у остальных 14 разделов подписи нет', () => {
+  it('короткие подписи: ровно утвержденные 10, у остальных 14 разделов подписи нет', () => {
     expect(SECTIONS).toHaveLength(24);
     for (const s of SECTIONS) expect(s.shortLabel, s.id).toBe(SHORT[s.id]);
     expect(SECTIONS.filter(s => s.shortLabel)).toHaveLength(10);
   });
 
-  it('панель показывает короткую подпись, а при её отсутствии полное название; «Ещё» последним', () => {
+  it('панель показывает короткую подпись, а при ее отсутствии полное название; «Еще» последним', () => {
     const items = adminBarItems(['clubevents', 'sessions', 'pcheck', 'ind']);
-    expect(items.map(i => i.label)).toEqual(['События', 'Отметки', 'Сверка', 'Индивид.', 'Ещё']);
+    expect(items.map(i => i.label)).toEqual(['События', 'Отметки', 'Сверка', 'Индивид.', 'Еще']);
     expect(items.map(i => i.value)).toEqual(['clubevents', 'sessions', 'pcheck', 'ind', 'more']);
   });
 
-  it('полные названия не изменены (каталог «Ещё», настройки меню и заголовки берут title)', () => {
+  it('полные названия не изменены (каталог «Еще», настройки меню и заголовки берут title)', () => {
     const titles = Object.fromEntries(SECTIONS.map(s => [s.id, s.title]));
-    expect(titles).toMatchObject({ clubevents: 'Мероприятия', ind: 'Индивидуальные', extra: 'Дополнительные', content: 'Статьи клуба', tlog: 'Учёт тренеров', points: 'Баллы игроков', payinfo: 'Реквизиты и правила оплаты', club: 'Настройки клуба', pstart: 'Старт подсчёта баллов', pcheck: 'Сверка баллов' });
+    expect(titles).toMatchObject({ clubevents: 'Мероприятия', ind: 'Индивидуальные', extra: 'Дополнительные', content: 'Статьи клуба', tlog: 'Учет тренеров', points: 'Баллы игроков', payinfo: 'Реквизиты и правила оплаты', club: 'Настройки клуба', pstart: 'Старт подсчета баллов', pcheck: 'Сверка баллов' });
     expect(DEFAULT_BAR.map(id => SECTIONS.find(s => s.id === id)?.shortLabel)).toEqual([undefined, undefined, undefined, undefined]);
   });
 
@@ -45,7 +45,7 @@ describe('нижняя панель администратора', () => {
   });
 
   // Допустимые конфигурации панели: 23 выбираемых раздела («Меню» parseBar отбрасывает), от 1 до 4 пунктов, порядок не важен для набора
-  it('все 10 902 допустимых набора (1–4 из 23): панель = выбранные пункты + «Ещё», подписи непустые и различаются, «Ещё» последним', () => {
+  it('все 10 902 допустимых набора (1–4 из 23): панель = выбранные пункты + «Еще», подписи непустые и различаются, «Еще» последним', () => {
     const ids = SECTIONS.map(s => s.id).filter(id => id !== 'menu') as SectionId[];
     expect(ids).toHaveLength(23);
     let total = 0;
@@ -53,7 +53,7 @@ describe('нижняя панель администратора', () => {
       total++;
       expect(parseBar(JSON.stringify({ bar: set }))).toEqual(set); // набор действительно допустим для панели
       const items = adminBarItems(set);
-      if (items.length !== set.length + 1 || items[items.length - 1].label !== 'Ещё') throw new Error('форма панели: ' + set.join());
+      if (items.length !== set.length + 1 || items[items.length - 1].label !== 'Еще') throw new Error('форма панели: ' + set.join());
       const labels = items.map(i => i.label);
       if (new Set(labels).size !== labels.length || labels.some(l => !l || l.length > 12)) throw new Error('подписи: ' + labels.join('|'));
       items.slice(0, -1).forEach((it, k) => {

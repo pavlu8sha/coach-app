@@ -1,5 +1,5 @@
 // Публичная страница сбора /camp/<имя> (Issue #470, docs/CAMP_SELF_SIGNUP_ACCEPTANCE.md, условия 57-61, 63).
-// Без входа и без Telegram: один анонимный вызов camp_public обычным fetch (без клиента Supabase, без сессии и без хранения данных). Весь текст из базы выводится через textContent, разметка не создаётся.
+// Без входа и без Telegram: один анонимный вызов camp_public обычным fetch (без клиента Supabase, без сессии и без хранения данных). Весь текст из базы выводится через textContent, разметка не создается.
 
 import { CAMP } from '../lib/clubInfo';
 
@@ -138,12 +138,12 @@ export function mountPublicCamp(root: HTMLElement, pathname: string): void {
     try {
       const r = await fetchCamp(slug);
       if (r === 'config') return renderMessage(root, 'Не удалось загрузить сбор', 'Страница временно недоступна. Попробуйте позже.', load);
-      if (r === 'error') return renderMessage(root, 'Не удалось загрузить сбор', 'Нет связи с сервером. Попробуйте ещё раз.', load);
+      if (r === 'error') return renderMessage(root, 'Не удалось загрузить сбор', 'Нет связи с сервером. Попробуйте еще раз.', load);
       if (r.data === null || r.data === undefined) return renderMessage(root, 'Сбор не найден или запись закрыта', 'Проверьте ссылку или спросите у тренера.');
       if (!isCamp(r.data)) return renderMessage(root, 'Не удалось загрузить сбор', 'Ответ сервера не распознан. Попробуйте позже.', load);
       renderCamp(root, slug, r.data);
     } catch {
-      renderMessage(root, 'Не удалось загрузить сбор', 'Нет связи с сервером. Попробуйте ещё раз.', load);
+      renderMessage(root, 'Не удалось загрузить сбор', 'Нет связи с сервером. Попробуйте еще раз.', load);
     } finally {
       busy = false;
     }

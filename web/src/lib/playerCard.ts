@@ -66,14 +66,14 @@ export function loadCardOpts(playerId: string): CardOpts {
   try {
     const v = JSON.parse(localStorage.getItem(key(playerId)) ?? 'null') as Partial<CardOpts> | null;
     const flag = (x: unknown): x is boolean => typeof x === 'boolean';
-    // поле «фото» появилось в К2: выбор, сохранённый раньше, читается, фото по умолчанию включено
+    // поле «фото» появилось в К2: выбор, сохраненный раньше, читается, фото по умолчанию включено
     if (v && flag(v.number) && flag(v.position) && flag(v.group) && flag(v.year) && (v.photo === undefined || flag(v.photo)) && CARD_THEMES.some(t => t.value === v.theme)) return { ...v, photo: v.photo ?? true } as CardOpts;
-  } catch { /* повреждённое значение: берём поля по умолчанию */ }
+  } catch { /* поврежденное значение: берем поля по умолчанию */ }
   return defaultCardOpts;
 }
 
 export function saveCardOpts(playerId: string, o: CardOpts) {
-  try { localStorage.setItem(key(playerId), JSON.stringify(o)); } catch { /* хранилище недоступно: выбор живёт до закрытия экрана */ }
+  try { localStorage.setItem(key(playerId), JSON.stringify(o)); } catch { /* хранилище недоступно: выбор живет до закрытия экрана */ }
 }
 
 export function cardFileName(first: string, last: string | null): string {
@@ -148,7 +148,7 @@ export async function drawCard(m: CardModel, photoUrl: string | null = null): Pr
   const premium = m.theme === 'premium';
   const dynamic = m.theme === 'dynamic';
 
-  // карточка с закруглёнными углами (вне углов прозрачно)
+  // карточка с закругленными углами (вне углов прозрачно)
   roundPath(ctx, 0, 0, W, H, 76);
   ctx.save();
   ctx.clip();
@@ -177,7 +177,7 @@ export async function drawCard(m: CardModel, photoUrl: string | null = null): Pr
     const ph = photo.height * k;
     ctx.drawImage(photo, (W - pw) / 2, (H - ph) / 2, pw, ph);
   } else {
-    // без фото: силуэт игрока, композиция остаётся законченной
+    // без фото: силуэт игрока, композиция остается законченной
     ctx.fillStyle = 'rgba(8,22,58,0.85)';
     ctx.beginPath();
     ctx.arc(W / 2, 560, 190, 0, Math.PI * 2);
@@ -279,7 +279,7 @@ export async function renderCardPng(m: CardModel, photoUrl: string | null = null
   return new Promise((resolve, reject) => canvas.toBlob(b => (b ? resolve(b) : reject(new Error('blob'))), 'image/png'));
 }
 
-/** Матрица QR (true = тёмный модуль) для адреса; уровень коррекции M, версия подбирается по длине. Считается в браузере. */
+/** Матрица QR (true = темный модуль) для адреса; уровень коррекции M, версия подбирается по длине. Считается в браузере. */
 export function qrMatrix(text: string): boolean[][] {
   const q = qrcode(0, 'M');
   q.addData(text);
@@ -339,7 +339,7 @@ export async function drawCardBack(url: string, theme: CardTheme, season: string
   ctx.fillStyle = premium ? '#e9cf94' : 'rgba(255,255,255,0.88)';
   ctx.fillText(season, W - 84, 146);
 
-  // QR: белая подложка, поля не меньше 4 модулей, размер модуля целый (чёткие края)
+  // QR: белая подложка, поля не меньше 4 модулей, размер модуля целый (четкие края)
   const m = qrMatrix(url);
   const n = m.length;
   const quiet = 4;

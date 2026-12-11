@@ -13,10 +13,10 @@ const report = {
 
 const pick = (v: string) => fireEvent.change(screen.getByLabelText('Вид оплаты'), { target: { value: v } });
 
-describe('Кассовый отчёт', () => {
+describe('Кассовый отчет', () => {
   beforeEach(() => fake.reset());
 
-  it('запрашивает отчёт за сегодня и показывает итоги по способам и сотрудникам', async () => {
+  it('запрашивает отчет за сегодня и показывает итоги по способам и сотрудникам', async () => {
     fake.rpc.cash_report = () => ({ data: report, error: null });
     render(<CashReport />);
     await waitFor(() => expect(fake.rpcCalls('cash_report')).toHaveLength(1));
@@ -37,7 +37,7 @@ describe('Кассовый отчёт', () => {
     await waitFor(() => expect(fake.rpcCalls('cash_report').at(-1)).toMatchObject({ p_from: '2026-10-15', p_to: '2026-10-15' }));
   });
 
-  it('передаёт фильтры локации и способа в функцию базы', async () => {
+  it('передает фильтры локации и способа в функцию базы', async () => {
     fake.rpc.cash_report = () => ({ data: report, error: null });
     render(<CashReport />);
     await screen.findByText('По сотрудникам');
@@ -46,7 +46,7 @@ describe('Кассовый отчёт', () => {
     await waitFor(() => expect(fake.rpcCalls('cash_report').at(-1)).toMatchObject({ p_location: 'Isani', p_method: 'Перевод' }));
   });
 
-  it('L1/L2: список локаций из справочника филиалов, без запросов к таблицам; выбор передаёт точное значение, «Все локации» — null', async () => {
+  it('L1/L2: список локаций из справочника филиалов, без запросов к таблицам; выбор передает точное значение, «Все локации» — null', async () => {
     fake.db.groups = [{ location: 'Исани' }, { location: '35-я школа' }];
     fake.db.camps = [{ location: 'Surami' }];
     fake.db.extra_sessions = [{ place: 'Surami Hotel' }];
@@ -63,7 +63,7 @@ describe('Кассовый отчёт', () => {
     await waitFor(() => expect(fake.rpcCalls('cash_report').at(-1)).toMatchObject({ p_location: null }));
   });
 
-  it('L7: операция с разовой площадкой видна при «Все локации», хотя в списке её нет', async () => {
+  it('L7: операция с разовой площадкой видна при «Все локации», хотя в списке ее нет', async () => {
     fake.rpc.cash_report = () => ({ data: { ...report, rows: [{ ...report.rows[0], location: '35-я школа' }] }, error: null });
     render(<CashReport />);
     expect(await screen.findByText(/35-я школа/)).toBeInTheDocument();
@@ -104,7 +104,7 @@ describe('Кассовый отчёт', () => {
     expect(new Set(fake.rpcCalls('cash_report').map(a => JSON.stringify(a))).size).toBe(1);
   });
 
-  it('L2: выбор филиала уходит в отчёт названием справочника (старые написания приводит canonicalLocation, см. branches.test)', async () => {
+  it('L2: выбор филиала уходит в отчет названием справочника (старые написания приводит canonicalLocation, см. branches.test)', async () => {
     fake.rpc.cash_report = () => ({ data: report, error: null });
     render(<CashReport />);
     await screen.findByText('По сотрудникам');
@@ -123,13 +123,13 @@ describe('Кассовый отчёт', () => {
     await screen.findByText('По сотрудникам');
     expect(screen.getByLabelText('Вид оплаты')).toBeDisabled();
     expect(screen.getByText(/Фильтр по виду недоступен/)).toBeInTheDocument();
-    expect(screen.getByText('Аня')).toBeInTheDocument(); // показано всё, как на сервере
+    expect(screen.getByText('Аня')).toBeInTheDocument(); // показано все, как на сервере
     expect(screen.getAllByText('Дима')).toHaveLength(2); // два сотрудника в итогах, суммы раздельные (100 и 300)
     expect(screen.getAllByText('100 ₾').length).toBeGreaterThan(0);
     expect(screen.getAllByText('300 ₾').length).toBeGreaterThan(0);
   });
 
-  it('показывает ошибку, если отчёт не открылся', async () => {
+  it('показывает ошибку, если отчет не открылся', async () => {
     fake.rpc.cash_report = () => ({ data: null, error: { message: 'forbidden' } });
     render(<CashReport />);
     expect(await screen.findByRole('alert')).toBeInTheDocument();
@@ -143,7 +143,7 @@ const kindsReport = () => {
   return { total: 430, by_method: [{ method: 'Наличные', sum: 100 }, { method: 'Перевод', sum: 330 }], by_staff: [{ staff_id: 'x', name: 'Гил', sum: 350 }, { staff_id: 'y', name: 'Дима', sum: 80 }], rows };
 };
 
-describe('Кассовый отчёт: вид оплаты (#920)', () => {
+describe('Кассовый отчет: вид оплаты (#920)', () => {
   beforeEach(() => fake.reset());
   const options = () => Array.from((screen.getByLabelText('Вид оплаты') as HTMLSelectElement).options).map(o => o.textContent);
 
@@ -162,7 +162,7 @@ describe('Кассовый отчёт: вид оплаты (#920)', () => {
     expect(screen.getByRole('heading', { level: 2, name: /430/ })).toBeInTheDocument();
   });
 
-  it('K3: выбор вида оставляет его операции, итоги по способам и сотрудникам пересчитаны; «Все виды» возвращает всё', async () => {
+  it('K3: выбор вида оставляет его операции, итоги по способам и сотрудникам пересчитаны; «Все виды» возвращает все', async () => {
     fake.rpc.cash_report = () => ({ data: kindsReport(), error: null });
     render(<CashReport />);
     await screen.findByText('По сотрудникам');
@@ -179,7 +179,7 @@ describe('Кассовый отчёт: вид оплаты (#920)', () => {
     expect(screen.getByRole('heading', { level: 2, name: /430/ })).toBeInTheDocument();
   });
 
-  it('K4: «Без сборов» убирает сборы и оставляет остальное; пункт есть только если в отчёте есть сборы', async () => {
+  it('K4: «Без сборов» убирает сборы и оставляет остальное; пункт есть только если в отчете есть сборы', async () => {
     fake.rpc.cash_report = () => ({ data: kindsReport(), error: null });
     render(<CashReport />);
     await screen.findByText('По сотрудникам');
@@ -208,7 +208,7 @@ describe('Кассовый отчёт: вид оплаты (#920)', () => {
     expect(screen.getByText('Аня')).toBeInTheDocument();
   });
 
-  it('K8: смена вида не создаёт новых запросов', async () => {
+  it('K8: смена вида не создает новых запросов', async () => {
     fake.rpc.cash_report = () => ({ data: kindsReport(), error: null });
     render(<CashReport />);
     await screen.findByText('По сотрудникам');
@@ -224,7 +224,7 @@ describe('Кассовый отчёт: вид оплаты (#920)', () => {
     expect(options()).toEqual(['Все виды']);
   });
 
-  it('K7: тёзки-сотрудники: список вида отключён, показано всё; без тёзок доступен', async () => {
+  it('K7: тезки-сотрудники: список вида отключен, показано все; без тезок доступен', async () => {
     const r = kindsReport();
     r.by_staff = [{ staff_id: 'x', name: 'Дима', sum: 350 }, { staff_id: 'y', name: 'Дима', sum: 80 }];
     fake.rpc.cash_report = () => ({ data: r, error: null });
@@ -241,10 +241,10 @@ describe('Кассовый отчёт: вид оплаты (#920)', () => {
   });
 });
 
-describe('Кассовый отчёт: календарный месяц (#921)', () => {
+describe('Кассовый отчет: календарный месяц (#921)', () => {
   beforeEach(() => fake.reset());
 
-  it('M1/M2: «Месяц» даёт выбор месяца; границы — 1-е и последнее число', async () => {
+  it('M1/M2: «Месяц» дает выбор месяца; границы — 1-е и последнее число', async () => {
     fake.rpc.cash_report = () => ({ data: report, error: null });
     render(<CashReport />);
     await screen.findByText('По сотрудникам');

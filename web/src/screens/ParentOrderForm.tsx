@@ -21,15 +21,15 @@ const newReq = () => globalThis.crypto?.randomUUID?.() ?? 'xxxxxxxx-xxxx-4xxx-yx
 export function parentOrderError(message: string | undefined, code?: string): { text: string; stale: boolean; newKey: boolean } {
   const m = String(message ?? '');
   const t = (text: string, stale = false, newKey = false) => ({ text, stale, newKey });
-  if (m.includes('parent order disabled') || code === '55000') return t('Приём заказов сейчас закрыт.', true);
+  if (m.includes('parent order disabled') || code === '55000') return t('Прием заказов сейчас закрыт.', true);
   if (m.includes('order locked')) return t('Заказ уже принят в работу или по нему есть оплата: изменить его нельзя. Если нужна помощь, напишите администратору.', true);
-  if (m.includes('forbidden') || code === '42501') return t('Нет доступа к этому ребёнку или заказу.', true);
+  if (m.includes('forbidden') || code === '42501') return t('Нет доступа к этому ребенку или заказу.', true);
   if (m.includes('size list missing')) return t('Для этой вещи не заданы размеры. Напишите администратору.');
   if (m.includes('bad size')) return t('Размер указан неверно: выберите размер из списка.');
   if (m.includes('kit not in catalog')) return t('Этой вещи нет в каталоге.', true);
   if (m.includes('request id reused')) return t('Этот заказ уже отправлялся с другим составом. Проверьте список заказов.', true, true);
   if (m.includes('too many children')) return t('В одном заказе не больше 10 детей.');
-  if (m.includes('duplicate player')) return t('Один ребёнок указан в заказе дважды.');
+  if (m.includes('duplicate player')) return t('Один ребенок указан в заказе дважды.');
   if (m.includes('no items')) return t('Выберите хотя бы одну вещь.');
   if (m.includes('bad quantity')) return t('Количество вещи: целое число от 1 до 10.');
   if (m.includes('too many lines')) return t('В заказе не больше 20 вещей.');
@@ -54,7 +54,7 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const busyRef = useRef(false);
-  const req = useRef(newReq()); // ключ запроса: прежний до успеха или закрытия формы (повтор после сбоя не создаёт второй заказ)
+  const req = useRef(newReq()); // ключ запроса: прежний до успеха или закрытия формы (повтор после сбоя не создает второй заказ)
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
 
@@ -114,7 +114,7 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
       if (e.stale) onStale();
       return;
     }
-    onDone(order ? 'Заказ изменён' : extra.length ? 'Заказы оформлены' : 'Заказ оформлен');
+    onDone(order ? 'Заказ изменен' : extra.length ? 'Заказы оформлены' : 'Заказ оформлен');
   };
 
   if (loadError) {
@@ -167,7 +167,7 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
     <form className="ks-card" aria-label={order ? 'Изменить заказ' : 'Новый заказ'} style={{ padding: 14, display: 'grid', gap: 10 }} onSubmit={e => { e.preventDefault(); void submit(); }}>
       <b>{order ? 'Изменить заказ' : 'Новый заказ'}</b>
       {order ? <div className="ks-muted">{kidName}</div> : kids.length > 1
-        ? <label className="field">Ребёнок<select aria-label="Ребёнок" value={player} onChange={e => setPlayer(e.target.value)}>{kids.map(k => <option key={k.id} value={k.id} disabled={extra.some(x => x.player === k.id)}>{k.name}</option>)}</select></label>
+        ? <label className="field">Ребенок<select aria-label="Ребенок" value={player} onChange={e => setPlayer(e.target.value)}>{kids.map(k => <option key={k.id} value={k.id} disabled={extra.some(x => x.player === k.id)}>{k.name}</option>)}</select></label>
         : <div className="ks-muted">{kidName}</div>}
       {extra.length > 0 && <b data-testid="first-kid">{kidName}</b>}
       {renderLines(lines, setLines, '')}
@@ -179,8 +179,8 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
         return (
           <fieldset key={i} className="ks-card" style={{ padding: 10, display: 'grid', gap: 8, margin: 0 }}>
             <legend><b>{nameOf(x.player)}</b></legend>
-            <label className="field">Ребёнок {i + 2}
-              <select aria-label={`Ребёнок ${i + 2}`} value={x.player} onChange={e => patchKid(i, { player: e.target.value })}>
+            <label className="field">Ребенок {i + 2}
+              <select aria-label={`Ребенок ${i + 2}`} value={x.player} onChange={e => patchKid(i, { player: e.target.value })}>
                 {kids.map(k => <option key={k.id} value={k.id} disabled={k.id !== x.player && used.includes(k.id)}>{k.name}</option>)}
               </select>
             </label>
@@ -188,11 +188,11 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
             <button type="button" className="ks-btn secondary" disabled={x.lines.length >= 20} onClick={() => patchKid(i, { lines: [...x.lines, { kit: '', size: '', quantity: 1 }] })}>{pre}Добавить вещь</button>
             <label className="field">{pre}Надпись<input aria-label={`${pre}Надпись`} value={x.insc} maxLength={40} onChange={e => patchKid(i, { insc: e.target.value })} /></label>
             <label className="field">{pre}Номер<input aria-label={`${pre}Номер`} value={x.num} maxLength={40} onChange={e => patchKid(i, { num: e.target.value })} /></label>
-            <button type="button" className="ks-btn secondary" aria-label={`Убрать ребёнка ${nameOf(x.player)}`} onClick={() => setExtra(xs => xs.filter((_, j) => j !== i))}>Убрать ребёнка</button>
+            <button type="button" className="ks-btn secondary" aria-label={`Убрать ребенка ${nameOf(x.player)}`} onClick={() => setExtra(xs => xs.filter((_, j) => j !== i))}>Убрать ребенка</button>
           </fieldset>
         );
       })}
-      {canAddKid && <button type="button" className="ks-btn secondary" onClick={addKid}>Добавить ещё ребёнка</button>}
+      {canAddKid && <button type="button" className="ks-btn secondary" onClick={addKid}>Добавить еще ребенка</button>}
       <div>По каталогу: <b>{money(total)}</b><div className="ks-muted">Скидку за комплект посчитает клуб.</div></div>
       {extra.length > 0 && !complete && <div role="status" className="ks-muted">Заполните вещи и размеры: {[{ id: player, ls: lines }, ...extra.map(x => ({ id: x.player, ls: x.lines }))].filter(k => !doneLines(k.ls)).map(k => nameOf(k.id)).join(', ')}.</div>}
       {err && <div role="alert">{err}</div>}

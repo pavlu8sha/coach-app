@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 
 const BOT = (import.meta.env.VITE_TG_BOT_USERNAME as string | undefined)?.replace(/^@/, '');
 
-/** Вход из браузера включён, если задано имя бота (VITE_TG_BOT_USERNAME) и в BotFather указан домен сайта (/setdomain). */
+/** Вход из браузера включен, если задано имя бота (VITE_TG_BOT_USERNAME) и в BotFather указан домен сайта (/setdomain). */
 export const browserLoginEnabled = Boolean(BOT);
 
 // Кнопка «Войти через Telegram» (виджет Telegram Login). Подпись проверяет сервер (Edge Function tg-login).

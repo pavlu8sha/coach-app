@@ -24,7 +24,7 @@ const monthName = (iso: string) => {
   const s = new Date(y, m - 1, 1).toLocaleDateString('ru', { month: 'long', year: 'numeric' });
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
-// С N-го числа (по умолчанию с 22-го) в списке и следующий месяц: он считается долгом, а не оплатой «вперёд» (0230)
+// С N-го числа (по умолчанию с 22-го) в списке и следующий месяц: он считается долгом, а не оплатой «вперед» (0230)
 const monthsList = (withNext = false) => {
   const out: string[] = [];
   const now = new Date();
@@ -62,11 +62,11 @@ function DebtorsView({ withNext }: { withNext: boolean }) {
   useEffect(() => {
     void (async () => {
       const d = await supabase.rpc('debtors', { m: month });
-      if (d.error) return setError(d.error.message.includes('Could not find the function') ? 'Функция расчёта долга ещё не установлена в базе (миграция 0023).' : errMsg(d.error));
+      if (d.error) return setError(d.error.message.includes('Could not find the function') ? 'Функция расчета долга еще не установлена в базе (миграция 0023).' : errMsg(d.error));
       const s = await supabase.from('subscriptions').select('id, player_id, players(full_name)').eq('month', month).eq('discount', true);
       if (s.error) return setError(errMsg(s.error));
       const mi = await supabase.rpc('subscription_month_missing', { m: month });
-      setMissing(mi.error ? null : Number(mi.data ?? 0)); // до миграции 0128 счётчик просто не показываем
+      setMissing(mi.error ? null : Number(mi.data ?? 0)); // до миграции 0128 счетчик просто не показываем
       const c = await supabase.from('clubs').select('id').limit(1);
       if (c.error) return setError(errMsg(c.error));
       const cid = ((c.data ?? []) as { id: string }[])[0]?.id ?? null;
@@ -76,10 +76,10 @@ function DebtorsView({ withNext }: { withNext: boolean }) {
         setEnabled((st.data as { value: string } | null)?.value === 'true');
       }
       const w = await supabase.from('subscriptions').select('id, player_id, players(full_name)').eq('month', month).eq('written_off', true);
-      if (w.error) return setError(w.error.message.includes('written_off') ? 'Списание долга ещё не установлено в базе (миграция 0032).' : errMsg(w.error));
+      if (w.error) return setError(w.error.message.includes('written_off') ? 'Списание долга еще не установлено в базе (миграция 0032).' : errMsg(w.error));
       setOffs((w.data ?? []) as unknown as Disc[]);
       setClubId(cid);
-      // как в «Оплатах за месяц»: в текущем и будущих месяцах группа берётся из карточки игрока; переведённый в индивидуальные абонементом не должен
+      // как в «Оплатах за месяц»: в текущем и будущих месяцах группа берется из карточки игрока; переведенный в индивидуальные абонементом не должен
       let moved = new Set<string>();
       if (month >= monthIso(new Date())) {
         const g = await supabase.from('groups').select('id, name');
@@ -126,12 +126,12 @@ function DebtorsView({ withNext }: { withNext: boolean }) {
     }
   };
   const createMonth = async () => {
-    if (!(await ask({ title: 'Создать абонементы?', lines: [['Месяц', monthName(month)]], note: 'Строка абонемента появится у активных игроков, у которых её ещё нет. Уже созданные не изменятся.', confirmLabel: 'Создать' }))) return;
+    if (!(await ask({ title: 'Создать абонементы?', lines: [['Месяц', monthName(month)]], note: 'Строка абонемента появится у активных игроков, у которых ее еще нет. Уже созданные не изменятся.', confirmLabel: 'Создать' }))) return;
     setBusy('month');
     setMsg(null);
     const r = await supabase.rpc('create_subscription_month', { m: month });
     setBusy(null);
-    if (r.error) return setMsg(r.error.message.includes('Could not find the function') ? 'Функция ещё не установлена в базе (миграция 0032).' : r.error.message.includes('out of range') ? 'Для этого месяца абонементы создать нельзя.' : errMsg(r.error));
+    if (r.error) return setMsg(r.error.message.includes('Could not find the function') ? 'Функция еще не установлена в базе (миграция 0032).' : r.error.message.includes('out of range') ? 'Для этого месяца абонементы создать нельзя.' : errMsg(r.error));
     setMsg(`Создано абонементов: ${r.data ?? 0}. Уже существующие не менялись.`);
     setReload(n => n + 1);
   };
@@ -163,7 +163,7 @@ function DebtorsView({ withNext }: { withNext: boolean }) {
       <details className="ks-card ks-details" style={{ marginTop: 0, paddingTop: 0 }}>
         <summary>Показ родителям, абонементы на месяц, текст сообщения</summary>
       <div className="ks-card">
-        <b>Показ долга родителям: {enabled ? 'включён' : 'выключен'}</b>
+        <b>Показ долга родителям: {enabled ? 'включен' : 'выключен'}</b>
         <p className="ks-muted" style={{ margin: '6px 0 10px' }}>
           Включение откроет родителям рассчитанные долги. Перед включением проверьте в Coach App скидки, суммы и этот список должников: у детей со скидкой иначе покажется неверный долг.
         </p>
@@ -183,7 +183,7 @@ function DebtorsView({ withNext }: { withNext: boolean }) {
         )}
         <button type="button" className="ks-btn secondary" disabled={busy === 'month'} onClick={() => void createMonth()}>Создать абонементы на месяц</button>
       </div>
-      {msg && <p className={/^(Создано|Скопировано|Платёж записан|Этот платёж уже был записан)/.test(msg) ? 'muted' : 'error'}>{msg}</p>}
+      {msg && <p className={/^(Создано|Скопировано|Платеж записан|Этот платеж уже был записан)/.test(msg) ? 'muted' : 'error'}>{msg}</p>}
       <div className="ks-card">
         <b>Текст сообщения родителям</b>
         <p className="ks-muted" style={{ margin: '6px 0' }}>{'{месяц}'} и {'{имя}'} подставятся сами. Шаблон запоминается на этом устройстве.</p>
@@ -212,7 +212,7 @@ function DebtorsView({ withNext }: { withNext: boolean }) {
                 </div>
                 <div className="ks-muted" style={{ fontSize: 13 }}>Внесено {gel(r.paid)} из {gel(r.tariff)}</div>
                 <button type="button" className="ks-btn" style={{ marginTop: 8 }} onClick={() => setPayKey(payKey === r.player_id ? null : r.player_id)}>{payKey === r.player_id ? 'Свернуть' : 'Принять оплату'}</button>
-                {payKey === r.player_id && <PayInline playerId={r.player_id} month={month} debt={r.debt} onSaved={dup => { setPayKey(null); setMsg(dup ? DUPLICATE_PAYMENT_NOTE : 'Платёж записан.'); setRows(null); setReload(n => n + 1); }} />}
+                {payKey === r.player_id && <PayInline playerId={r.player_id} month={month} debt={r.debt} onSaved={dup => { setPayKey(null); setMsg(dup ? DUPLICATE_PAYMENT_NOTE : 'Платеж записан.'); setRows(null); setReload(n => n + 1); }} />}
                 <div className="ks-actions" style={{ flexWrap: 'wrap', marginTop: 8, marginBottom: 0 }}>
                 <button type="button" className="ks-btn secondary sm" onClick={() => void copy(textFor(r.full_name), `сообщение для ${r.full_name}`)}>Скопировать сообщение</button>
                 <button type="button" className="ks-btn secondary sm" disabled={busy === r.player_id} onClick={() => void closeDebt(r, 'discount')}>
@@ -249,7 +249,7 @@ function DebtorsView({ withNext }: { withNext: boolean }) {
   );
 }
 
-// Платёж прямо из строки должника: сумма по умолчанию — долг (меньше — частичный, останется остаток); дата в выбранном месяце.
+// Платеж прямо из строки должника: сумма по умолчанию — долг (меньше — частичный, останется остаток); дата в выбранном месяце.
 function PayInline({ playerId, month, debt, onSaved }: { playerId: string; month: string; debt: number; onSaved: (duplicate?: boolean) => void }) {
   const [amount, setAmount] = useState(String(debt));
   const [method, setMethod] = useState('');
@@ -271,13 +271,13 @@ function PayInline({ playerId, month, debt, onSaved }: { playerId: string; month
   };
   return (
     <div style={{ marginTop: 8 }}>
-      <label className="field">Сумма, ₾ (меньше долга — частичный платёж, останется остаток)<input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} /></label>
+      <label className="field">Сумма, ₾ (меньше долга — частичный платеж, останется остаток)<input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} /></label>
       <div className="two">
         <label className="field">Дата<input type="date" value={date} max={today()} onChange={e => setDate(e.target.value)} /></label>
         <label className="field">Способ<select value={method} onChange={e => setMethod(e.target.value)}><option value="">Выберите способ</option>{METHODS.map(m => <option key={m}>{m}</option>)}</select></label>
       </div>
       {err && <p className="error">{err}</p>}
-      <button type="button" className="ks-btn" disabled={busy} onClick={() => void save()}>Записать платёж</button>
+      <button type="button" className="ks-btn" disabled={busy} onClick={() => void save()}>Записать платеж</button>
     </div>
   );
 }

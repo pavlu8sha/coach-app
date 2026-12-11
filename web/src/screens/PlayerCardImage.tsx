@@ -105,7 +105,7 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
       if (r.error) return setPhError(errMsg(r.error));
       setPh(prev => ({ status: 'ready', photo, canEdit: prev.status === 'ready' ? prev.canEdit : true }));
     } catch (e) {
-      if (!stale()) setPhError(e instanceof PhotoError ? photoFailText[e.kind] : 'Не удалось сохранить фото. Попробуйте ещё раз.');
+      if (!stale()) setPhError(e instanceof PhotoError ? photoFailText[e.kind] : 'Не удалось сохранить фото. Попробуйте еще раз.');
     } finally {
       if (!stale()) setPhBusy(false);
       if (fileRef.current) fileRef.current.value = '';
@@ -180,8 +180,8 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
         {canShareFiles() && <button type="button" className="ks-btn" disabled={busy} onClick={() => void share()}>Поделиться</button>}
         <p className="muted">
           {canShareFiles()
-            ? 'Нажмите «Поделиться», затем «Сохранить изображение». Если не получилось, нажмите на картинку и удерживайте её.'
-            : 'Нажмите на картинку и удерживайте её, затем выберите «Сохранить в Фото».'} «Назад» вернёт к карточке.
+            ? 'Нажмите «Поделиться», затем «Сохранить изображение». Если не получилось, нажмите на картинку и удерживайте ее.'
+            : 'Нажмите на картинку и удерживайте ее, затем выберите «Сохранить в Фото».'} «Назад» вернет к карточке.
         </p>
       </main>
     );
@@ -236,7 +236,7 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
         )}
         {ph.status === 'ready' && ph.canEdit && (
           <>
-            <p className="muted">Фото видите только вы и ребёнок. Оно нужно для личной карточки и нигде не публикуется.</p>
+            <p className="muted">Фото видите только вы и ребенок. Оно нужно для личной карточки и нигде не публикуется.</p>
             <input ref={fileRef} type="file" accept="image/*" aria-label="Выбрать фото" hidden onChange={e => void upload(e.target.files?.[0])} />
             <div className="ks-pcard-actions">
               <button type="button" className="ks-btn secondary" disabled={phBusy} onClick={() => fileRef.current?.click()}>{ph.photo ? 'Заменить фото' : 'Добавить фото'}</button>
@@ -250,12 +250,12 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
 
       {ph.status === 'ready' && ph.canEdit && <PlayerCardLink key={playerId} playerId={playerId} onShowBack={setBackUrl} filled={{ first_name: Boolean(input.firstName?.trim()), position: Boolean(input.position?.trim()), number: allOn.number !== null, group: allOn.group !== null, birth_year: allOn.year !== null }} />}
 
-      {error && <p role="alert" className="error">Не удалось создать картинку. Попробуйте ещё раз.</p>}
+      {error && <p role="alert" className="error">Не удалось создать картинку. Попробуйте еще раз.</p>}
       <div className="ks-pcard-actions">
         <button type="button" className="ks-btn" disabled={busy || ph.status !== 'ready'} onClick={() => void save()}>Сохранить картинку</button>
         {canShareFiles() && <button type="button" className="ks-btn secondary" disabled={busy || ph.status !== 'ready'} onClick={() => void share()}>Поделиться</button>}
       </div>
-      <p className="muted">Картинка остаётся у вас на устройстве и сама ссылку не создаёт. Если файл не скачался, нажмите на картинку и удерживайте её, затем выберите «Сохранить».</p>
+      <p className="muted">Картинка остается у вас на устройстве и сама ссылку не создает. Если файл не скачался, нажмите на картинку и удерживайте ее, затем выберите «Сохранить».</p>
     </main>
     {backUrl && <CardBackView url={backUrl} theme={opts.theme} season={m.season} onClose={() => setBackUrl(null)} />}
     </>

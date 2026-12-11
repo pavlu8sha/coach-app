@@ -27,7 +27,7 @@ const CAMP_COLS = 'id, club_id, slug, name, location, starts_on, ends_on, bookin
 const PART_COLS = 'id, camp_id, player_id, guest_name, owner_user_id, tariff_id, amount, comment, status, camp_tariffs(name), camp_payments(id, amount, paid_on, kind)';
 const STATUS: Record<Part['status'] | 'none', { label: string; tone: 'success' | 'neutral' | 'danger' }> = {
   registered: { label: 'Записан', tone: 'success' },
-  cancelled: { label: 'Отменён', tone: 'neutral' },
+  cancelled: { label: 'Отменен', tone: 'neutral' },
   declined: { label: 'Отказ', tone: 'danger' },
   none: { label: 'Не записан', tone: 'neutral' },
 };
@@ -41,8 +41,8 @@ const periodText = (p: Period) => {
   return `${range}: ${p.text}`;
 };
 
-// Свои дети и свои записи. Администратору база отдаёт больше, поэтому фильтруем по себе.
-// Доступ к ребёнку решает база (#238, parent_access_ok в политике players): ребёнок без доступа приходит без players и не показывается.
+// Свои дети и свои записи. Администратору база отдает больше, поэтому фильтруем по себе.
+// Доступ к ребенку решает база (#238, parent_access_ok в политике players): ребенок без доступа приходит без players и не показывается.
 async function loadMine(campId?: string): Promise<{ me: string; kids: Kid[]; parts: Part[] } | { error: string }> {
   const me = (await supabase.auth.getUser()).data.user?.id as string | undefined;
   if (!me) return { error: 'Нет сессии' };
@@ -85,7 +85,7 @@ export default function ParentCamps({ onBack, openSlug }: { onBack?: () => void;
     return () => { live = false; };
   }, [reload]);
 
-  // Вход по ссылке (условие 62): один раз открываем карточку сбора с этим именем среди видимых родителю; иначе остаётся список
+  // Вход по ссылке (условие 62): один раз открываем карточку сбора с этим именем среди видимых родителю; иначе остается список
   useEffect(() => {
     if (!data || !openSlug || deepLinkDone.current) return;
     deepLinkDone.current = true;
@@ -96,7 +96,7 @@ export default function ParentCamps({ onBack, openSlug }: { onBack?: () => void;
 
   if (error) return <Failure title="Не удалось загрузить сборы" text={error} onRetry={() => { setError(null); setData(null); setReload(n => n + 1); }} />;
   if (!data) return <Loading card rows={2} />;
-  // Единственный сбор открывается сразу, без промежуточного списка (условие 109); «Назад» ведёт туда, откуда пришли
+  // Единственный сбор открывается сразу, без промежуточного списка (условие 109); «Назад» ведет туда, откуда пришли
   const single = !open && data.camps.length === 1 && data.camps[0].active ? data.camps[0] : undefined;
   const camp = open ? data.camps.find(c => c.id === open.params.id) : single;
   if (camp) return <CampCard camp={camp} onBack={() => (single ? onBack?.() : nav.back())} />;
@@ -108,7 +108,7 @@ export default function ParentCamps({ onBack, openSlug }: { onBack?: () => void;
         <EmptyState icon="calendar" title="Сборов пока нет" text="Когда клуб объявит сбор, он появится здесь." />
       ) : (
         data.camps.map(c => (
-          <ListRow key={c.id} avatar="С" title={c.name} sub={[`${fmtDate(c.starts_on)} — ${fmtDate(c.ends_on)}`, c.location ?? 'место не указано']} end={c.active ? undefined : <Pill>Прошёл</Pill>} onClick={() => nav.push('pc.camp', { id: c.id })} />
+          <ListRow key={c.id} avatar="С" title={c.name} sub={[`${fmtDate(c.starts_on)} — ${fmtDate(c.ends_on)}`, c.location ?? 'место не указано']} end={c.active ? undefined : <Pill>Прошел</Pill>} onClick={() => nav.push('pc.camp', { id: c.id })} />
         ))
       )}
     </main>
@@ -121,7 +121,7 @@ function CampCard({ camp, onBack }: { camp: Camp; onBack: () => void }) {
   const [periods, setPeriods] = useState<Period[]>([]);
   const [seats, setSeats] = useState<number | null>(null);
   const [docs, setDocs] = useState<Doc[] | null>(null);
-  // Сбой чтения не выдаём за «нет данных» (условия 82-84): отдельные признаки вместо пустых списков
+  // Сбой чтения не выдаем за «нет данных» (условия 82-84): отдельные признаки вместо пустых списков
   const [termsFailed, setTermsFailed] = useState(false);
   const [docsFailed, setDocsFailed] = useState(false);
   const [seatsFailed, setSeatsFailed] = useState(false);
@@ -157,8 +157,8 @@ function CampCard({ camp, onBack }: { camp: Camp; onBack: () => void }) {
           setDocs(d.error ? [] : ((d.data ?? []) as Doc[]));
         } else { setDocsFailed(false); setDocs(null); }
       } catch {
-        // запрос отклонён целиком (сбой сети): экран ошибки с «Повторить», а не вечная загрузка (условие 85)
-        if (live) setError('Нет связи с сервером. Попробуйте ещё раз.');
+        // запрос отклонен целиком (сбой сети): экран ошибки с «Повторить», а не вечная загрузка (условие 85)
+        if (live) setError('Нет связи с сервером. Попробуйте еще раз.');
       }
     })();
     return () => { live = false; };
@@ -278,7 +278,7 @@ function PartRow(props: { name: string; kid: Kid | null; part: Part | null; camp
         }
       }
     } catch {
-      // вызов отклонён целиком (сбой сети), а не ответ базы: понятный текст и возможность повторить (условие 85)
+      // вызов отклонен целиком (сбой сети), а не ответ базы: понятный текст и возможность повторить (условие 85)
       setMsg({ ok: false, text: 'Не удалось выполнить действие. Проверьте соединение и повторите.' });
     } finally {
       busyRef.current = false;
@@ -292,10 +292,10 @@ function PartRow(props: { name: string; kid: Kid | null; part: Part | null; camp
   const register = () => run(async () => {
     const t = tariffs.find(x => x.id === tid);
     if (!t || !kid) return { ok: false, text: 'Выберите тариф.' };
-    const ok = await ask({ title: 'Записать на сбор?', lines: [['Ребёнок', name], ['Сбор', camp.name], ['Тариф', t.name], ['Сумма', money(Number(t.price))]], note: 'Сумма берётся из тарифа.', confirmLabel: 'Записать' });
+    const ok = await ask({ title: 'Записать на сбор?', lines: [['Ребенок', name], ['Сбор', camp.name], ['Тариф', t.name], ['Сумма', money(Number(t.price))]], note: 'Сумма берется из тарифа.', confirmLabel: 'Записать' });
     if (!ok) return null;
     const r = await supabase.rpc('camp_parent_register', { cid: camp.id, p: kid.id, tid: t.id, cmt: cmt.trim() || null });
-    return r.error ? { ok: false, text: campErr(r.error.message) } : { ok: true, text: 'Ребёнок записан на сбор.' };
+    return r.error ? { ok: false, text: campErr(r.error.message) } : { ok: true, text: 'Ребенок записан на сбор.' };
   });
 
   const save = () => run(async () => {
@@ -308,7 +308,7 @@ function PartRow(props: { name: string; kid: Kid | null; part: Part | null; camp
     if (!part) return null;
     const ok = await ask({
       title: 'Отменить запись?',
-      lines: [['Ребёнок', name], ['Сбор', camp.name], ['Внесено', money(paid)]],
+      lines: [['Ребенок', name], ['Сбор', camp.name], ['Внесено', money(paid)]],
       note: termsFailed ? 'Условия отмены не удалось загрузить, уточните их у администратора. Сумму возврата определяет администратор.' : periods.length ? `Условия отмены: ${periods.map(periodText).join('; ')}. Сумму возврата определяет администратор.` : 'Сумму возврата определяет администратор.',
       confirmLabel: 'Отменить запись',
       danger: true,

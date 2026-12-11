@@ -12,7 +12,7 @@ interface Ctx {
 const NavCtx = createContext<Ctx | null>(null);
 const EntryCtx = createContext<{ root: string; index: number } | null>(null);
 
-/** Корень навигации приложения: один на сеанс, создаётся над оболочкой. `initial` — раздел, который открыт сразу. */
+/** Корень навигации приложения: один на сеанс, создается над оболочкой. `initial` — раздел, который открыт сразу. */
 export function NavProvider({ initial, children }: { initial: string; children: ReactNode }) {
   const [ctx] = useState<Ctx>(() => {
     const store = new NavStore();
@@ -112,7 +112,7 @@ export function useResetNav(): () => void {
 
 /**
  * Экран-корень раздела. Показывается только для активного раздела. Делает три вещи:
- * вешает «Назад» на каждый вложенный экран стека, восстанавливает прокрутку верхнего экрана и задаёт контекст для useNavState.
+ * вешает «Назад» на каждый вложенный экран стека, восстанавливает прокрутку верхнего экрана и задает контекст для useNavState.
  * manualScroll: экран сам вызывает useRestoreScroll(ready) после загрузки данных.
  */
 export function NavRoot({ root, manualScroll, children }: { root: string; manualScroll?: boolean; children: ReactNode }) {
@@ -142,7 +142,7 @@ function EntryBack({ root }: { root: string }) {
   return null;
 }
 
-/** Явно указать, к какому экрану стека относится содержимое (когда родитель остаётся смонтированным при открытии вложенного). */
+/** Явно указать, к какому экрану стека относится содержимое (когда родитель остается смонтированным при открытии вложенного). */
 export function NavEntry({ index, children }: { index: number; children: ReactNode }) {
   const cur = useContext(EntryCtx);
   if (!cur) throw new Error('Навигация: NavEntry вне NavRoot');
@@ -173,19 +173,19 @@ export function useNav() {
 }
 
 /**
- * Как useState, но значение живёт в записи стека и возвращается при «Назад» и при повторном входе в раздел.
+ * Как useState, но значение живет в записи стека и возвращается при «Назад» и при повторном входе в раздел.
  * На диск попадает только поле с объявленным persist (белый список); без него значение хранится лишь в памяти.
- * Для строки поиска persist не задаём: в ней могут быть имена детей.
+ * Для строки поиска persist не задаем: в ней могут быть имена детей.
  */
 export function useNavState<T>(key: string, initial: T, opts?: { persist?: PersistSpec; entry?: number }): [T, (v: T | ((prev: T) => T)) => void] {
   const { store, specs } = useCtx();
   const cur = useEntryCtx(store);
   const root = cur.root;
-  // entry: 0 — состояние списка, когда сам экран остаётся смонтированным при открытии вложенного (карточка поверх списка)
+  // entry: 0 — состояние списка, когда сам экран остается смонтированным при открытии вложенного (карточка поверх списка)
   const index = opts?.entry ?? cur.index;
   useVersion(store);
   const raw = store.getUi<T>(root, index, key);
-  // значение из хранилища проверяется ещё раз по объявленному правилу: испорченное или устаревшее заменяется начальным
+  // значение из хранилища проверяется еще раз по объявленному правилу: испорченное или устаревшее заменяется начальным
   const stored = raw !== undefined && opts?.persist && store.isFromDisk(root, index, key) && !validateValue(opts.persist, raw) ? undefined : raw;
   const value = stored === undefined ? initial : stored;
   const screen = store.entries(root)[index]?.screen;
@@ -206,7 +206,7 @@ export function useNavState<T>(key: string, initial: T, opts?: { persist?: Persi
 export const useNavSpecs = (): ReadonlyMap<string, PersistSpec> => useCtx().specs;
 
 /**
- * Вернуть прокрутку экрана, на которой пользователь ушёл. Ждёт ready (данные загружены), чтобы экран не открывался сверху.
+ * Вернуть прокрутку экрана, на которой пользователь ушел. Ждет ready (данные загружены), чтобы экран не открывался сверху.
  * Если пользователь начал прокручивать сам, восстановление прекращается. Новый экран (позиция 0) открывается сверху.
  */
 export function useRestoreScroll(ready = true) {
@@ -228,7 +228,7 @@ export function useRestoreScroll(ready = true) {
     const attempt = () => {
       if (stopped) return;
       if (Math.abs(window.scrollY - target) > 1) window.scrollTo(0, target);
-      // страница может быть ещё короче нужной высоты (данные догружаются): повторяем до ~1,5 с
+      // страница может быть еще короче нужной высоты (данные догружаются): повторяем до ~1,5 с
       if (Math.abs(window.scrollY - target) <= 1 || ++tries >= 90) return stop();
       raf = requestAnimationFrame(attempt);
     };

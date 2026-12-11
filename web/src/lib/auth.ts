@@ -9,7 +9,7 @@ export class AuthError extends Error {
   }
 }
 
-/** Обмен подписанных данных Telegram на сессию Supabase через Edge Function: токен одноразовый, сессию выдаёт сам Supabase. */
+/** Обмен подписанных данных Telegram на сессию Supabase через Edge Function: токен одноразовый, сессию выдает сам Supabase. */
 async function signInVia(fn: 'tg-auth' | 'tg-login', body: object): Promise<void> {
   const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string;
   const res = await fetch(`${SUPABASE_URL}/functions/v1/${fn}`, {

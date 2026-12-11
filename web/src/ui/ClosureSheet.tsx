@@ -4,14 +4,14 @@ import { sheetCardStyle, sheetOverlayStyle, useBodyScrollLock } from './ConfirmS
 
 // Закрытие долга без поступления денег (#260): вид и причина обязательны, пишутся в абонемент вместе с автором и датой (миграция 0100).
 export type ClosureKind = 'discount' | 'forgiven' | 'paid_elsewhere';
-export const CLOSURE_LABELS: Record<ClosureKind, string> = { discount: 'Скидка', forgiven: 'Долг прощён', paid_elsewhere: 'Оплачено вне приложения' };
+export const CLOSURE_LABELS: Record<ClosureKind, string> = { discount: 'Скидка', forgiven: 'Долг прощен', paid_elsewhere: 'Оплачено вне приложения' };
 export const CLOSURE_HINTS: Record<ClosureKind, string> = {
-  discount: 'Платит меньше или не платит по договорённости.',
+  discount: 'Платит меньше или не платит по договоренности.',
   forgiven: 'Долг списан, месяц не показывается в должниках.',
-  paid_elsewhere: 'Деньги получены не через приложение, платёж не записан.',
+  paid_elsewhere: 'Деньги получены не через приложение, платеж не записан.',
 };
 
-/** Флаги абонемента для вида закрытия: «прощён» ставит written_off, остальное discount. Деньги не пишутся ни в одном случае. */
+/** Флаги абонемента для вида закрытия: «прощен» ставит written_off, остальное discount. Деньги не пишутся ни в одном случае. */
 export function closureFlags(kind: ClosureKind): { discount: boolean; written_off: boolean } {
   return kind === 'forgiven' ? { discount: false, written_off: true } : { discount: true, written_off: false };
 }
@@ -56,7 +56,7 @@ export function ClosureSheet({ title, lines = [], defaultKind = 'discount', reas
           </>
         )}
         <label className="field">Причина (обязательно)
-          <input value={reason} maxLength={200} onChange={e => setReason(e.target.value)} placeholder="Например: договорённость с родителем" />
+          <input value={reason} maxLength={200} onChange={e => setReason(e.target.value)} placeholder="Например: договоренность с родителем" />
         </label>
         <p className="muted" style={{ fontSize: 13 }}>{note}</p>
         <div className="ks-actions" style={{ flexWrap: 'wrap' }}>

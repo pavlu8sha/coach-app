@@ -3,20 +3,20 @@ import { fallbackError } from './userError';
 export type RsvpResponse = 'yes' | 'no';
 export type Lifecycle = 'legacy' | 'draft' | 'published' | 'cancelled';
 
-/** Строка match_rsvp_my_matches(): один ребёнок одного матча (родитель видит только своих детей). */
+/** Строка match_rsvp_my_matches(): один ребенок одного матча (родитель видит только своих детей). */
 export interface MyRsvp {
   match_id: string; lifecycle_status: 'published' | 'cancelled'; kind: string | null; team: string; opponent: string | null;
   starts_at: string; venue: string | null; address: string | null; notes: string | null; rescheduled: boolean;
   player_id: string; player_name: string; response: RsvpResponse | null; responded_by_name: string | null;
   responded_at: string | null; answer_until: string | null; can_answer: boolean;
-  /** Взнос за матч на игрока (миграция 0226); до её применения поля нет */
+  /** Взнос за матч на игрока (миграция 0226); до ее применения поля нет */
   fee?: number | null;
 }
 
 export const RESPONSE_LABEL: Record<RsvpResponse, string> = { yes: 'Будет', no: 'Не будет' };
 /** Нет ответа — это не вариант ответа родителя, а отдельное состояние «Не ответил». */
 export const responseText = (r: RsvpResponse | null) => (r ? RESPONSE_LABEL[r] : 'Не ответил');
-export const LIFECYCLE_LABEL: Record<Lifecycle, string> = { legacy: 'Без подтверждения', draft: 'Черновик', published: 'Опубликован', cancelled: 'Отменён' };
+export const LIFECYCLE_LABEL: Record<Lifecycle, string> = { legacy: 'Без подтверждения', draft: 'Черновик', published: 'Опубликован', cancelled: 'Отменен' };
 
 const TZ = 'Asia/Tbilisi';
 const parts = (iso: string) => {
@@ -46,7 +46,7 @@ export function parseFee(input: string): { value: number | null } | { error: str
   if (!/^\d+(\.\d{1,2})?$/.test(t)) return { error: 'Взнос за матч: укажите сумму числом, например 30 или 30,5.' };
   return { value: Number(t) };
 }
-/** «30 ₾» с неразрывным пробелом (кошелёк не переносится на следующую строку) */
+/** «30 ₾» с неразрывным пробелом (кошелек не переносится на следующую строку) */
 export const feeText = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)}\u00a0₾`;
 /** Взнос допустим у товарищеского матча, игры без события и игры кубка; у чемпионата и фестиваля он на событие */
 export const feeAllowed = (kind: 'friendly' | 'game', eventKind: string | undefined) => kind === 'friendly' || !eventKind || eventKind === 'cup';
@@ -54,9 +54,9 @@ export const feeAllowed = (kind: 'friendly' | 'game', eventKind: string | undefi
 const ERRORS: [string, string][] = [
   ['bad fee', 'Сумма взноса не может быть отрицательной'],
   ['fee not allowed', 'У матча чемпионата или фестиваля взноса нет: он на событие'],
-  ['answers are closed', 'Приём ответов закрыт'],
+  ['answers are closed', 'Прием ответов закрыт'],
   ['only admin can cancel or reschedule', 'Отменять и переносить матч может только администратор'],
-  ['match is cancelled', 'Матч отменён'],
+  ['match is cancelled', 'Матч отменен'],
   ['match already started', 'Матч уже начался'],
   ['no invited players', 'Добавьте в состав хотя бы одного игрока'],
   ['start in the past', 'Время начала должно быть в будущем'],
@@ -83,7 +83,7 @@ export function rsvpError(message: string): string {
 
 export interface TextPart { text: string; href?: string }
 
-/** Разбивает текст на обычные куски и ссылки (http/https). Знаки препинания в конце ссылки в неё не входят. */
+/** Разбивает текст на обычные куски и ссылки (http/https). Знаки препинания в конце ссылки в нее не входят. */
 export function splitLinks(text: string): TextPart[] {
   const out: TextPart[] = [];
   let last = 0;
@@ -111,15 +111,15 @@ export function linkLabel(href: string): string {
 
 export type SummaryFilter = 'all' | 'yes' | 'no' | 'none';
 export const FILTER_LABEL: Record<SummaryFilter, string> = { all: 'Все', yes: 'Будут', no: 'Не будут', none: 'Не ответили' };
-/** Фильтр списка приглашённых: none — ещё нет ответа. */
+/** Фильтр списка приглашенных: none — еще нет ответа. */
 export const matchesFilter = (response: RsvpResponse | null, f: SummaryFilter) => f === 'all' || (f === 'none' ? response === null : response === f);
 
 const ACTION_LABEL: Record<string, string> = {
-  created: 'Черновик создан', published: 'Матч опубликован', details_changed: 'Изменены данные матча', rescheduled: 'Матч перенесён',
-  cancelled: 'Матч отменён', players_invited: 'Игроки приглашены', players_removed: 'Игроки убраны из состава',
+  created: 'Черновик создан', published: 'Матч опубликован', details_changed: 'Изменены данные матча', rescheduled: 'Матч перенесен',
+  cancelled: 'Матч отменен', players_invited: 'Игроки приглашены', players_removed: 'Игроки убраны из состава',
   coach_response: 'Тренер отметил ответ', manual_reminder: 'Напоминание родителям', marks_restored: 'Отметки возвращены из снимка',
 };
-/** Строка журнала действий по матчу: «06.11.2026 12:00 · Матч перенесён · Иван Т.». */
+/** Строка журнала действий по матчу: «06.11.2026 12:00 · Матч перенесен · Иван Т.». */
 export function activityLine(a: { action: string; created_at: string; actor_name?: string | null }): string {
   return [fmtWhen(a.created_at), ACTION_LABEL[a.action] ?? a.action, a.actor_name ?? ''].filter(Boolean).join(' · ');
 }

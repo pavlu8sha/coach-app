@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import ChildHome, { ChildCode } from './ChildHome';
 
-describe('ввод кода ребёнком', () => {
+describe('ввод кода ребенком', () => {
   const type = (code: string) => {
     fireEvent.change(screen.getByLabelText('Код от родителя'), { target: { value: code } });
     fireEvent.click(screen.getByRole('button', { name: 'Привязать' }));
@@ -21,12 +21,12 @@ describe('ввод кода ребёнком', () => {
     await waitFor(() => expect(linked).toBe(1));
     expect(fake.rpcCalls('redeem_child_code')).toEqual([{ c: 'ABCD2345' }]);
   });
-  it('пустой ответ — «Код не подошёл»; переход не происходит', async () => {
+  it('пустой ответ — «Код не подошел»; переход не происходит', async () => {
     fake.rpc.redeem_child_code = () => null;
     let linked = 0;
     render(<ChildCode onLinked={() => linked++} />);
     type('ABCD2345');
-    expect(await screen.findByText(/Код не подошёл или устарел/)).toBeInTheDocument();
+    expect(await screen.findByText(/Код не подошел или устарел/)).toBeInTheDocument();
     expect(linked).toBe(0);
   });
   it('лимит попыток и занятый игрок объясняются', async () => {
@@ -40,7 +40,7 @@ describe('ввод кода ребёнком', () => {
     type('ABCD2345');
     expect(await screen.findByText('К этому игроку уже привязан другой аккаунт.')).toBeInTheDocument();
   });
-  it('главная ребёнка без баллов и истории; журнал не читается', async () => {
+  it('главная ребенка без баллов и истории; журнал не читается', async () => {
     const row = (id: string, player_id: string, points: number) => ({ id, player_id, points, event_date: '2026-11-03', source_type: 'group_session', reason_code: 'attended', components: { class: 'regular', base: points }, status: 'active' });
     fake.db.points_ledger = [row('l1', 'p1', 3)];
     fake.errors.points_ledger = 'журнал не должен читаться';
@@ -54,7 +54,7 @@ describe('ввод кода ребёнком', () => {
   });
 });
 
-describe('ребёнок: свой профиль (#266, П1.2)', () => {
+describe('ребенок: свой профиль (#266, П1.2)', () => {
   it('кнопка «Мой профиль» открывает собственный профиль и возвращает назад', async () => {
     fake.db.match_players = [];
     fake.db.players = [{ id: 'p1', full_name: 'Иван', birth_date: null, groups: { name: 'U9' } }];

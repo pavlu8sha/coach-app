@@ -14,7 +14,7 @@ export function GroupPicker({ groups, value, onChange }: { groups: CoachGroup[];
   );
 }
 
-/** Счётчик целого числа 0…max. */
+/** Счетчик целого числа 0…max. */
 export function Stepper({ value, onChange, max = 99, label, disabled }: { value: number; onChange: (n: number) => void; max?: number; label: string; disabled?: boolean }) {
   return (
     <span className="ks-stepper" role="group" aria-label={label}>

@@ -5,7 +5,7 @@ import { fake } from '../test/fakeSupabase';
 import OwnerReport from './OwnerReport';
 import { tbilisiToday as today } from './OwnerExpenses';
 
-// Условия приёмки: docs/acceptance/owner-finance-269-report-2026-12-10.md (Д2–Д6)
+// Условия приемки: docs/acceptance/owner-finance-269-report-2026-12-10.md (Д2–Д6)
 const data = (over: Record<string, unknown> = {}) => ({
   received: 1500, expenses: 300, salary_paid: 700, salary_accrued: 1000, salary_balance_end: 400,
   received_by_method: [{ method: 'Наличные', total_sum: 1000 }, { method: 'Перевод', total_sum: 500 }],
@@ -69,7 +69,7 @@ describe('Экран «Итоги за период» владельца', () =>
   it('Д6: ошибка и запрет показываются текстом, а не нулями', async () => {
     fake.rpc.owner_report_summary = () => ({ data: null, error: { message: 'network' } });
     const { container, unmount } = open();
-    await screen.findByText('Нет связи. Попробуйте ещё раз.');
+    await screen.findByText('Нет связи. Попробуйте еще раз.');
     expect(container.textContent).not.toMatch(/Получено|0 ₾/);
     unmount();
     fake.rpc.owner_report_summary = () => ({ data: null, error: { message: 'forbidden', code: '42501' } });
@@ -82,7 +82,7 @@ describe('Экран «Итоги за период» владельца', () =>
     fake.rpc.owner_report_set_complete = () => ({ data: null, error: { message: 'network' } });
     open();
     fireEvent.click(await screen.findByRole('button', { name: 'Источники полные: показывать итог' }));
-    await screen.findByText('Нет связи. Попробуйте ещё раз.');
+    await screen.findByText('Нет связи. Попробуйте еще раз.');
     expect(screen.queryByText('Чистое движение')).toBeNull();
   });
 
@@ -110,7 +110,7 @@ describe('Экран «Итоги за период» владельца', () =>
     expect(screen.getByText('Перевод')).toBeTruthy();
   });
 
-  it('Д7: произвольный период отправляет выбранные даты; конец раньше начала запрос не шлёт', async () => {
+  it('Д7: произвольный период отправляет выбранные даты; конец раньше начала запрос не шлет', async () => {
     fake.rpc.owner_report_summary = () => data();
     const { container } = open();
     await screen.findByText('Получено');
