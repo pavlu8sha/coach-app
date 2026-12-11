@@ -29,6 +29,31 @@ describe('«Матчи» родителя: подтверждение участ
     await waitFor(() => expect(fake.rpcCalls('match_rsvp_answer')).toEqual([{ m: 'r1', p_player: 'p1', p_response: 'yes' }]));
   });
 
+  it('игра турнира подписана по виду турнира: кубок «Матч кубка», чемпионат «Матч чемпионата», фестиваль «Матч фестиваля»; товарищеский не меняется', async () => {
+    seedParent([
+      row({ match_id: 'c1', kind: 'game', opponent: 'Кубковый' }),
+      row({ match_id: 'c2', kind: 'game', opponent: 'Чемпионатный' }),
+      row({ match_id: 'c3', kind: 'game', opponent: 'Фестивальный' }),
+      row({ match_id: 'c4', kind: 'friendly', opponent: 'Товарищеский' }),
+    ]);
+    fake.rpc.match_tournaments = (a: { p_match_ids: string[] }) => a.p_match_ids.map(id => ({
+      match_id: id, tournament_id: 't', tournament_name: 'Турнир', match_kind: id === 'c4' ? 'friendly' : 'game',
+      tournament_kind: id === 'c1' ? 'cup' : id === 'c2' ? 'championship' : id === 'c3' ? 'festival' : null,
+    }));
+    render(<Matches />);
+    expect(await screen.findByText('U9 · Матч кубка')).toBeInTheDocument();
+    expect(screen.getByText('U9 · Матч чемпионата')).toBeInTheDocument();
+    expect(screen.getByText('U9 · Матч фестиваля')).toBeInTheDocument();
+    expect(screen.getByText('U9 · Товарищеский матч')).toBeInTheDocument();
+  });
+
+  it('если вид турнира не загрузился, остаётся прежняя подпись по виду матча', async () => {
+    seedParent([row({ match_id: 'c1', kind: 'game', opponent: 'Кубковый' })]);
+    fake.rpc.match_tournaments = () => ({ data: null, error: { message: 'boom' } });
+    render(<Matches />);
+    expect(await screen.findByText('U9 · Матч чемпионата')).toBeInTheDocument();
+  });
+
   it('когда приём ответов закрыт, кнопок нет', async () => {
     seedParent([row({ can_answer: false, response: 'no' })]);
     render(<Matches />);
