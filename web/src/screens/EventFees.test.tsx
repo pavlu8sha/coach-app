@@ -23,6 +23,27 @@ describe('взносы: вид сумм', () => {
   });
 });
 
+describe('взносы отменённого турнира (0270)', () => {
+  it('долгов нет, принять оплату и менять суммы нельзя; оплатившим подсказан возврат', async () => {
+    seed();
+    fake.rpc.event_fees = () => [
+      { player_id: 'p1', full_name: 'Иванов Пётр', group_name: 'U9', due: 120, paid: 0 },
+      { player_id: 'p2', full_name: 'Сидоров Ян', group_name: 'U9', due: 120, paid: 120 },
+    ];
+    fake.rpc.event_payments = () => [];
+    fake.rpc.fee_discounts = () => [];
+    render(<EventFees eventId="e1" reloadKey={0} cancelled onChanged={() => {}} />);
+    expect(await screen.findByText(/Турнир отменён: долги по взносам не начисляются/)).toBeInTheDocument();
+    expect(screen.queryByText(/Долг/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Не оплачено всего/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Иванов Пётр')).not.toBeInTheDocument();
+    expect(screen.getByText('Сидоров Ян')).toBeInTheDocument();
+    expect(screen.getByText('Нужен возврат')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Принять оплату' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Скидка|Изменить сумму/ })).not.toBeInTheDocument();
+  });
+});
+
 describe('взносы: скидка у оплаченного', () => {
   it('администратор видит «Изменить сумму» у полностью оплаченного взноса и меняет сумму; тренер кнопки не видит', async () => {
     seed();
