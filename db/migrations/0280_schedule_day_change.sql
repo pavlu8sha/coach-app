@@ -241,6 +241,8 @@ begin
    where group_id = g and weekday = extract(isodow from d)::int and kind = 'Групповая'
    order by starts_at limit 1;
   if slot is null then raise exception 'no training scheduled'; end if;
+  -- тот же ключ и порядок, что в schedule_day_change_set/clear: открытие сессии и изменение дня идут друг за другом
+  perform pg_advisory_xact_lock(hashtextextended('sdc|' || g || '|' || d || '|' || sl_id, 0));
   select * into ov from schedule_day_changes where group_id = g and day = d and slot_id = sl_id;
   if ov.id is not null and ov.cancelled then raise exception 'training_cancelled'; end if;
   if ov.id is not null and ov.new_starts is not null then slot := ov.new_starts; end if;

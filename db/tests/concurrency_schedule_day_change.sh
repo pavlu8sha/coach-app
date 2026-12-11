@@ -64,5 +64,26 @@ if [ "$(nlog clear)" = "1" ] && [ "$RS" = "1" ] && [ "$(q -c "select count(*) fr
   ok "одновременные сбросы: одна запись журнала, исключение снято"
 else bad "одновременные сбросы (журнал $(nlog clear), сообщений о возврате $RS)"; cat "$TMP/a.out" "$TMP/b.out"; fi
 
+# 4. open_session и изменение времени одновременно (сессии ещё нет): сессия должна получить новое время, а не старое.
+G2=00000000-0000-0000-0000-00000000cd14; SL2=00000000-0000-0000-0000-00000000cd16
+q <<SQL
+insert into groups (id, club_id, name, location) values ('$G2', '$CL', 'U11', 'Исани');
+insert into weekly_schedule (id, group_id, weekday, starts_at, ends_at, location, kind)
+  values ('$SL2', '$G2', extract(isodow from (now() at time zone 'Asia/Tbilisi'))::int, '17:00', '18:30', 'Исани', 'Групповая');
+SQL
+TODAY=$(q -c "select (now() at time zone 'Asia/Tbilisi')::date")
+openq() { echo "begin; $(as) select 'O:' || open_session('$G2', '$TODAY')::text; select pg_sleep($1); commit;"; }
+chgq() { echo "begin; $(as) select 'R:' || schedule_day_change_set('$G2', '$TODAY', '$SL2', '16:30', null, null, false, null, false)::text; select pg_sleep($1); commit;"; }
+sess_time() { q -c "select (starts_at at time zone 'Asia/Tbilisi')::time from sessions where group_id = '$G2' and source_key = 'ATT|$TODAY'"; }
+for order in open_first change_first; do
+  q -c "delete from sessions where group_id = '$G2'; delete from schedule_day_changes where group_id = '$G2';" >/dev/null
+  if [ "$order" = open_first ]; then openq 2 > "$TMP/a.sql"; chgq 0 > "$TMP/b.sql"; else chgq 2 > "$TMP/a.sql"; openq 0 > "$TMP/b.sql"; fi
+  run2 "$TMP/a.sql" "$TMP/b.sql"
+  if [ "$(sess_time)" = "16:30:00" ] && [ "$(q -c "select count(*) from sessions where group_id = '$G2'")" = "1" ] && ! grep -qi 'deadlock\|ERROR' "$TMP/a.out" "$TMP/b.out"; then
+    ok "open_session и изменение времени одновременно ($order): сессия на новом времени 16:30, одна"
+  else bad "open_session и изменение времени ($order): время сессии $(sess_time)"; cat "$TMP/a.out" "$TMP/b.out"; fi
+done
+q -c "delete from sessions where group_id = '$G2'; delete from schedule_day_changes where group_id = '$G2';" >/dev/null
+
 reset
 exit $fail
