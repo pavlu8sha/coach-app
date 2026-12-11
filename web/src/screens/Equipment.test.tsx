@@ -2,7 +2,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import Equipment from './Equipment';
-import { today } from '../lib/coach';
+import { playerTeam, today } from '../lib/coach';
+import { seasonStart } from '../lib/seasonStats';
 import { useNav } from '../nav';
 
 const order = (id: string, name: string, total: number, paid: number, issued: string[] = []) => ({
@@ -444,6 +445,54 @@ describe('Новый заказ: локация', () => {
     fireEvent.change(await screen.findByLabelText(/Найти игрока/), { target: { value: 'Иван' } });
     fireEvent.click(await screen.findByText('Иванов Пётр'));
     expect(await screen.findByLabelText('Локация')).toHaveValue('Красный парк');
+  });
+});
+
+describe('Новый заказ: номер из профиля (docs/EQUIPMENT_NUMBER_PROFILE_ACCEPTANCE.md, П2)', () => {
+  const season = () => seasonStart(today());
+  const startOrder = async (player: Record<string, unknown>, failProfile = false) => {
+    fake.db.equipment_orders = [{ id: 'o-old', player_id: 'p1', ordered_on: '2026-01-10', number: '5', status: 'accepted', equipment_order_lines: [], equipment_issues: [] }];
+    fake.db.equipment_catalog = [{ kit: 'Носки', price: 15, valid_from: '2026-08-01' }];
+    fake.db.players = [{ id: 'p1', full_name: 'Иванов Пётр', groups: { location: 'Красный парк', name: 'U10-A' }, ...player }];
+    render(<Equipment />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Новый заказ' }));
+    fireEvent.change(await screen.findByLabelText(/Найти игрока/), { target: { value: 'Иван' } });
+    const row = await screen.findByText('Иванов Пётр');
+    if (failProfile) fake.errorsNext.players = 'permission denied for table player_profiles';
+    fireEvent.click(row);
+  };
+
+  it('П2.1: действующий игровой номер профиля подставляется в пустое поле и важнее номера из прежнего заказа', async () => {
+    await startOrder({ player_profiles: { jersey_number: 23, jersey_team: playerTeam('U10-A'), jersey_season_start: season() } });
+    await waitFor(() => expect(screen.getAllByLabelText('Номер').at(-1)).toHaveValue('23'));
+  });
+
+  it('П2.1: номер профиля прошлого сезона не подставляется, берётся номер из прежнего заказа', async () => {
+    await startOrder({ player_profiles: [{ jersey_number: 23, jersey_team: playerTeam('U10-A'), jersey_season_start: '2001-09-01' }] });
+    await waitFor(() => expect(screen.getAllByLabelText('Номер').at(-1)).toHaveValue('5'));
+  });
+
+  it('П2.2: номер, введённый вручную до ответа профиля, не затирается', async () => {
+    fake.db.equipment_orders = [];
+    fake.db.equipment_catalog = [{ kit: 'Носки', price: 15, valid_from: '2026-08-01' }];
+    fake.db.players = [{ id: 'p1', full_name: 'Иванов Пётр', groups: { location: 'Красный парк', name: 'U10-A' }, player_profiles: { jersey_number: 23, jersey_team: playerTeam('U10-A'), jersey_season_start: season() } }];
+    render(<Equipment />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Новый заказ' }));
+    fireEvent.change(await screen.findByLabelText(/Найти игрока/), { target: { value: 'Иван' } });
+    const row = await screen.findByText('Иванов Пётр');
+    const held = fake.hold('players');
+    fireEvent.click(row);
+    const field = (await screen.findAllByLabelText('Номер')).at(-1) as HTMLInputElement;
+    fireEvent.change(field, { target: { value: '9' } });
+    held.release();
+    await new Promise(r => setTimeout(r, 50));
+    expect((screen.getAllByLabelText('Номер').at(-1) as HTMLInputElement).value).toBe('9');
+  });
+
+  it('П2.3: ошибка чтения профиля не мешает заказу: номер берётся из прежнего заказа', async () => {
+    await startOrder({}, true);
+    await waitFor(() => expect(screen.getAllByLabelText('Номер').at(-1)).toHaveValue('5'));
+    expect(screen.queryByText(/permission denied/)).toBeNull();
   });
 });
 
