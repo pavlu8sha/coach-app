@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { feeText } from '../lib/matchRsvp';
 import { coachError, fmtDate, today, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
+import { DUPLICATE_FEE_PAY_NOTE, RequestKey, feePayError, feePaySig, payFee, type FeePayInput } from '../lib/feePay';
 import { ListRow, Pill } from '../ui/components';
 import { useClosure } from '../ui/ClosureSheet';
 import { useConfirm } from '../ui/ConfirmSheet';
@@ -15,8 +16,8 @@ const METHODS = ['Наличные', 'Перевод'];
 const money = (n: number) => `${Number(n)}\u00A0₾`;
 
 const API = {
-  event: { key: 't', fees: 'event_fees', pays: 'event_payments', pay: 'event_pay', discount: 'event_discount', cancel: 'event_cancel_payment', setFee: 'event_set_fee', add: null },
-  match: { key: 'm', fees: 'match_fees_list', pays: 'match_payments_list', pay: 'match_pay', discount: 'match_discount', cancel: 'match_cancel_payment', setFee: 'match_set_fee', add: 'match_fee_add' },
+  event: { key: 't', fees: 'event_fees', pays: 'event_payments', discount: 'event_discount', cancel: 'event_cancel_payment', setFee: 'event_set_fee', add: null },
+  match: { key: 'm', fees: 'match_fees_list', pays: 'match_payments_list', discount: 'match_discount', cancel: 'match_cancel_payment', setFee: 'match_set_fee', add: 'match_fee_add' },
 } as const;
 
 // Взносы события или матча (только администратор): сумма, оплата одному или нескольким со способом и датой, скидка, отмена оплаты.
@@ -35,6 +36,7 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
   const [discountFor, setDiscountFor] = useState<string | null>(null);
   const [discount, setDiscount] = useState('');
   const [busy, setBusy] = useState(false);
+  const payKey = useRef(new RequestKey());
   const { ask, dialog: confirmDialog } = useConfirm();
   const { askClosure, closureDialog } = useClosure();
   const [discs, setDiscs] = useState<Record<string, DiscRow>>({});
@@ -71,13 +73,13 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventId, reloadKey, n, mode]);
 
-  const run = async (p: PromiseLike<{ error: { message: string } | null }>, ok: string, after?: () => void) => {
+  const run = async <R extends { error: { message: string } | null }>(p: PromiseLike<R>, ok: string | ((r: R) => string), after?: () => void, err: (m: string) => string = coachError) => {
     setBusy(true);
     setMsg(null);
     const r = await p;
     setBusy(false);
-    if (r.error) return setMsg({ ok: false, text: coachError(r.error.message) });
-    setMsg({ ok: true, text: ok });
+    if (r.error) return setMsg({ ok: false, text: err(r.error.message) });
+    setMsg({ ok: true, text: typeof ok === 'function' ? ok(r) : ok });
     after?.();
     setN(x => x + 1);
     onChanged();
@@ -162,7 +164,10 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
     if (sel.size === 0) return setMsg({ ok: false, text: 'Отметьте игроков, которые платят.' });
     if (!method) return setMsg({ ok: false, text: 'Выберите способ оплаты.' });
     if (amt !== '' && !(Number(amt) > 0)) return setMsg({ ok: false, text: 'Сумма должна быть больше нуля.' });
-    void run(supabase.rpc(api.pay, { [api.key]: eventId, ids: [...sel], amt: amt === '' ? null : Number(amt), d: date, mth: method, cmt: note }), 'Оплата записана.', () => { setSel(new Set()); setAmt(''); setNote(''); });
+    // Ключ запроса (#877, 0281): повтор того же действия после ошибки или обрыва связи уходит с тем же ключом, второй платеж не создается
+    const input: FeePayInput = { kind: mode, target: eventId, ids: [...sel], amt: amt === '' ? null : Number(amt), d: date, mth: method, cmt: note };
+    const req = payKey.current.for(feePaySig(input));
+    void run(payFee(input, req), r => r.duplicate ? DUPLICATE_FEE_PAY_NOTE : 'Оплата записана.', () => { payKey.current.clear(); setSel(new Set()); setAmt(''); setNote(''); }, m => feePayError(m, coachError));
   };
 
   // Скидка: причина обязательна, прежняя сумма, автор и дата сохраняются в базе (#422)

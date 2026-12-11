@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0280 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0281 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -466,6 +466,16 @@ with m(migration, applied) as (values
     and not has_function_privilege('anon', to_regprocedure('owner_private.income_rows(uuid[],date,date)'), 'execute')
     and not has_function_privilege('service_role', to_regprocedure('owner_private.income_rows(uuid[],date,date)'), 'execute')
     and not has_function_privilege('public', to_regprocedure('owner_private.income_rows(uuid[],date,date)'), 'execute')
+  ), false))
+,
+  ('0281_fee_pay_request_id', coalesce((
+    to_regclass('public.fee_pay_requests') is not null
+    and (select c.relrowsecurity from pg_class c where c.oid = to_regclass('public.fee_pay_requests'))
+    and (select count(*) = 3 from pg_proc p where p.oid in (to_regprocedure('public.match_pay_req(uuid,uuid,uuid[],numeric,date,text,text)'), to_regprocedure('public.event_pay_req(uuid,uuid,uuid[],numeric,date,text,text)'), to_regprocedure('public.fee_pay_request_run(uuid,text,uuid,uuid[],numeric,date,text,text)'))
+         and p.prosecdef and p.proconfig @> array['search_path=public, pg_temp'] and not has_function_privilege('anon', p.oid, 'execute'))
+    and has_function_privilege('authenticated', to_regprocedure('public.match_pay_req(uuid,uuid,uuid[],numeric,date,text,text)'), 'execute')
+    and has_function_privilege('authenticated', to_regprocedure('public.event_pay_req(uuid,uuid,uuid[],numeric,date,text,text)'), 'execute')
+    and not has_function_privilege('authenticated', to_regprocedure('public.fee_pay_request_run(uuid,text,uuid,uuid[],numeric,date,text,text)'), 'execute')
   ), false))
 ),
 overrides(migration, status) as (
