@@ -11,6 +11,7 @@ import PlayerStatusPanel from './PlayerStatusPanel';
 import PlayerPayMode from './PlayerPayMode';
 import { Failure, Loading } from './Message';
 import { EquipmentTab, MatchesTab, PointsTab, SessionsTab } from './PlayerCardTabs';
+import PlayerAttendanceTab from './PlayerAttendanceTab';
 import { prefetchPoints } from './PointsLedger';
 import { DEBT_START } from '../lib/debtSeason';
 import { isMissingColumn, loadPayMode, perVisitMonth, type PayMode } from '../lib/payMode';
@@ -67,7 +68,7 @@ export default function PlayerCard({ player, onBack, onEdit, onStatus, managed }
   const [photo, setPhoto] = useState<string | null>(null); // фото для просмотра (К2): украшение, ошибка чтения оставляет кружок с инициалами
   const [statusLog, setStatusLog] = useState<StatusLogPoint[]>([]); // журнал статусов: месяцы паузы без платежей не рисуем
   const [openMonth, setOpenMonth] = useNavState<string | null>('openMonth', null); // раскрытый месяц возвращается при «Назад» из правки
-  const [tab, setTab] = useNavState<'sub' | 'dues' | 'sessions' | 'equip' | 'matches' | 'points'>('tab', 'sub', { persist: { kind: 'enum', values: ['sub', 'dues', 'sessions', 'equip', 'matches', 'points'] } });
+  const [tab, setTab] = useNavState<'sub' | 'dues' | 'sessions' | 'attend' | 'equip' | 'matches' | 'points'>('tab', 'sub', { persist: { kind: 'enum', values: ['sub', 'dues', 'sessions', 'attend', 'equip', 'matches', 'points'] } });
 
   useEffect(() => {
     void (async () => {
@@ -131,12 +132,13 @@ export default function PlayerCard({ player, onBack, onEdit, onStatus, managed }
       <button type="button" className="ks-btn secondary" onClick={onEdit}>Изменить данные</button>
 
       <Segmented label="Раздел карточки" value={tab} onChange={setTab} items={[
-        { value: 'sub', label: 'Абонемент' }, { value: 'dues', label: 'К оплате' }, { value: 'sessions', label: 'Занятия' },
+        { value: 'sub', label: 'Абонемент' }, { value: 'dues', label: 'К оплате' }, { value: 'sessions', label: 'Занятия' }, { value: 'attend', label: 'Посещаемость' },
         { value: 'equip', label: 'Экипировка' }, { value: 'matches', label: 'Матчи' }, { value: 'points', label: 'Баллы' },
       ]} />
       <div style={{ height: 12 }} />
       {tab === 'dues' && <PlayerDues embedded player={{ id: player.id, full_name: player.full_name, group_id: player.group_id, groups: player.group_name ? { name: player.group_name } : null, status }} />}
       {tab === 'sessions' && <SessionsTab playerId={player.id} />}
+      {tab === 'attend' && <PlayerAttendanceTab playerId={player.id} />}
       {tab === 'equip' && <EquipmentTab playerId={player.id} staff />}
       {tab === 'matches' && <MatchesTab playerId={player.id} />}
       {tab === 'points' && <PointsTab playerId={player.id} />}

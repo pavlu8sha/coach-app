@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
-import { coachError, compareGroups, fmtDate, groupByGroupName, today, errMsg } from '../lib/coach';
+import { coachError, compareGroups, fmtDate, groupByGroupName, playerTeam, today, errMsg } from '../lib/coach';
+import { seasonStart } from '../lib/seasonStats';
 import { supabase } from '../lib/supabase';
 import { EmptyState, ListRow, Pill, SearchInput, Segmented, SwitchRow } from '../ui/components';
 import { BackNav } from '../ui/nav';
@@ -95,6 +96,8 @@ const knownNumbers = (orders: Pick<Order, 'player_id' | 'number' | 'ordered_on'>
   });
   return m;
 };
+
+interface JerseyRow { jersey_number: number | null; jersey_team: string | null; jersey_season_start: string | null }
 
 type Tab = 'all' | 'unpaid' | 'noissue' | 'incomplete' | 'catalog' | 'text';
 
@@ -579,8 +582,17 @@ function NewOrder({ onBack, onDone }: { onBack: () => void; onDone: () => void }
     return () => clearTimeout(t);
   }, [q]);
 
-  // Номер из прежних заказов игрока подставляем сами, его можно поправить.
+  // Номер подставляем сами, его можно поправить: сначала действующий игровой номер профиля (команда и сезон текущие), иначе из прежних заказов игрока.
   const prefillNumber = async (id: string) => {
+    const pr = await supabase.from('players').select('groups(name), player_profiles(jersey_number, jersey_team, jersey_season_start)').eq('id', id).maybeSingle();
+    if (!pr.error && pr.data) {
+      const row = pr.data as unknown as { groups: { name: string } | null; player_profiles: JerseyRow | JerseyRow[] | null };
+      const j = Array.isArray(row.player_profiles) ? row.player_profiles[0] : row.player_profiles;
+      if (j && j.jersey_number !== null && j.jersey_number !== undefined && j.jersey_team === playerTeam(row.groups?.name) && j.jersey_season_start === seasonStart(today())) {
+        setNumber(cur => (cur.trim() ? cur : String(j.jersey_number)));
+        return;
+      }
+    }
     const r = await supabase.from('equipment_orders').select('number, ordered_on').eq('player_id', id);
     if (r.error) return;
     const n = knownNumbers(((r.data ?? []) as { number: string | null; ordered_on: string | null }[]).map(x => ({ ...x, player_id: id }))).get(id);
