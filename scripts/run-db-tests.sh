@@ -237,6 +237,24 @@ if [ "$(st70)" = "APPLIED" ] \
   echo "ok - rollback 0270 убрал функции и триггеры, вернул прежние сигнатуры и доступы event_list/my_tournaments/event_set_status, повторное применение возвращает новые, preflight 0270 APPLIED/NOT_APPLIED"
 else echo "not ok - rollback 0270 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb70"
+# 0271 (приватное фото игрока): на базе без неё строка 0271 даёт NOT_APPLIED и preflight не падает.
+preflight_partial "без 0271" '0271_player_photo' 0271_player_photo
+# Откат 0271: убирает таблицу и функции; повторное применение проходит.
+echo "== rollback 0271 (db/ops/rollback-0271-player-photo.sql)"
+rb71="${DB}_rb71"
+$PSQL -q -d postgres -c "drop database if exists $rb71" -c "create database $rb71"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb71" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rb71" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0271: миграция $f не применилась"; fail=1; }; done
+st71() { $PSQL -q -At -d "$rb71" -f db/ops/preflight.sql | awk -F'|' '$1 == "0271_player_photo" {print $3}'; }
+if [ "$(st71)" = "APPLIED" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb71" -f db/ops/rollback-0271-player-photo.sql >/dev/null 2>&1 \
+   && [ "$(st71)" = "NOT_APPLIED" ] \
+   && [ "$($PSQL -q -At -d "$rb71" -c "select to_regclass('public.player_photos') is null and to_regprocedure('public.player_photo_get(uuid)') is null and to_regprocedure('public.player_photo_set(uuid,text)') is null and to_regprocedure('public.player_photo_remove(uuid)') is null")" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb71" -f db/migrations/0271_player_photo.sql >/dev/null 2>&1 \
+   && [ "$(st71)" = "APPLIED" ]; then
+  echo "ok - rollback 0271 убрал таблицу и функции, повторное применение возвращает их, preflight 0271 APPLIED/NOT_APPLIED"
+else echo "not ok - rollback 0271 не отработал"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb71"
 # Откат 0266: убирает триггер и функцию; повторное применение проходит.
 echo "== rollback 0266 (db/ops/rollback-0266-eq-admin-created-notice.sql)"
 rb66="${DB}_rb66"

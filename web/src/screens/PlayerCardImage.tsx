@@ -1,5 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import { CARD_THEMES, cardFileName, cardModel, loadCardOpts, renderCardPng, saveCardOpts, type CardInput, type CardOpts, type CardTheme } from '../lib/playerCard';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { supabase } from '../lib/supabase';
+import { errMsg } from '../lib/coach';
+import { PhotoError, photoFailText, preparePhoto } from '../lib/photoPrepare';
+import { CARD_THEMES, cardAlt, cardFileName, cardModel, loadCardOpts, renderCardPng, saveCardOpts, type CardInput, type CardOpts, type CardTheme } from '../lib/playerCard';
 const tbilisiToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tbilisi', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
 // Личная карточка-изображение (К1; условия в docs/PLAYER_CARD_IMAGE_ACCEPTANCE.md).
@@ -13,29 +16,108 @@ const canShareFiles = () => {
   }
 };
 
+type PhotoState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; photo: string | null; canEdit: boolean };
+
 export default function PlayerCardImage({ playerId, input, onBack }: { playerId: string; input: CardInput; onBack: () => void }) {
   const [opts, setOpts] = useState<CardOpts>(() => loadCardOpts(playerId));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
-  const [ready, setReady] = useState<string | null>(null);
+  const [preview, setPreview] = useState<string | null>(null); // то, что рисует renderCardPng: на экране ровно будущий файл
+  const [previewFailed, setPreviewFailed] = useState(false);
   const urlRef = useRef<string | null>(null);
+  // фото хранится только в состоянии экрана (модульного кэша нет): при смене игрока прежнее фото не показывается
+  const [ph, setPh] = useState<PhotoState>({ status: 'loading' });
+  const [phBusy, setPhBusy] = useState(false);
+  const [phError, setPhError] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [loadedFor, setLoadedFor] = useState(playerId);
+  const curPlayer = useRef(playerId); // актуальный игрок: поздний ответ прежнего не применяется
+  curPlayer.current = playerId;
+  if (loadedFor !== playerId) { setLoadedFor(playerId); setPhBusy(false); setPhError(null); setPh({ status: 'loading' }); setOpts(loadCardOpts(playerId)); setPreview(null); setPreviewFailed(false); }
   const m = cardModel(input, opts, tbilisiToday());
-  const theme = CARD_THEMES.find(t => t.value === opts.theme)!;
   const fileName = cardFileName(m.first, m.last);
 
   useEffect(() => () => { if (urlRef.current) URL.revokeObjectURL(urlRef.current); }, []);
+  const loadPhoto = useCallback(async () => {
+    setPh({ status: 'loading' });
+    const r = await supabase.rpc('player_photo_get', { p: playerId });
+    if (curPlayer.current !== playerId) return;
+    if (r.error) return setPh({ status: 'error' });
+    const d = (r.data ?? {}) as { photo?: string | null; can_edit?: boolean };
+    setPh({ status: 'ready', photo: d.photo ?? null, canEdit: d.can_edit === true });
+  }, [playerId]);
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      const r = await supabase.rpc('player_photo_get', { p: playerId });
+      if (!live) return;
+      if (r.error) return setPh({ status: 'error' });
+      const d = (r.data ?? {}) as { photo?: string | null; can_edit?: boolean };
+      setPh({ status: 'ready', photo: d.photo ?? null, canEdit: d.can_edit === true });
+    })();
+    return () => { live = false; };
+  }, [playerId]);
+  const photoUrl = ph.status === 'ready' && ph.photo && opts.photo ? `data:image/jpeg;base64,${ph.photo}` : null;
+  const cardKey = JSON.stringify([m, photoUrl]);
+  useEffect(() => {
+    if (ph.status === 'loading') return; // пока неизвестно, есть ли фото, не рисуем «без фото»: нет кадра, который потом изменится
+    let live = true;
+    void (async () => {
+      try {
+        const blob = await renderCardPng(m, photoUrl);
+        if (!live) return;
+        const url = URL.createObjectURL(blob);
+        if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+        urlRef.current = url;
+        setPreview(url);
+        setPreviewFailed(false);
+      } catch {
+        if (live) setPreviewFailed(true);
+      }
+    })();
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cardKey, ph.status]);
+  const upload = async (f: File | undefined) => {
+    if (!f) return;
+    const forId = playerId;
+    const stale = () => curPlayer.current !== forId;
+    setPhBusy(true);
+    setPhError(null);
+    try {
+      const photo = await preparePhoto(f);
+      const r = await supabase.rpc('player_photo_set', { p: forId, photo });
+      if (stale()) return;
+      if (r.error) return setPhError(errMsg(r.error));
+      setPh(prev => ({ status: 'ready', photo, canEdit: prev.status === 'ready' ? prev.canEdit : true }));
+    } catch (e) {
+      if (!stale()) setPhError(e instanceof PhotoError ? photoFailText[e.kind] : 'Не удалось сохранить фото. Попробуйте ещё раз.');
+    } finally {
+      if (!stale()) setPhBusy(false);
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  };
+  const removePhoto = async () => {
+    const forId = playerId;
+    setPhBusy(true);
+    setPhError(null);
+    const r = await supabase.rpc('player_photo_remove', { p: forId });
+    if (curPlayer.current !== forId) return;
+    setPhBusy(false);
+    if (r.error) return setPhError(errMsg(r.error));
+    setPh(prev => ({ status: 'ready', photo: null, canEdit: prev.status === 'ready' ? prev.canEdit : true }));
+  };
   const set = (patch: Partial<CardOpts>) => {
     const next = { ...opts, ...patch };
     setOpts(next);
     saveCardOpts(playerId, next);
-    setReady(null);
   };
 
   const make = async () => {
     setBusy(true);
     setError(false);
     try {
-      return await renderCardPng(m);
+      return await renderCardPng(m, photoUrl);
     } catch {
       setError(true);
       return null;
@@ -46,14 +128,12 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
   const save = async () => {
     const blob = await make();
     if (!blob) return;
-    if (urlRef.current) URL.revokeObjectURL(urlRef.current);
     const url = URL.createObjectURL(blob);
-    urlRef.current = url;
-    setReady(url);
     const a = document.createElement('a');
     a.href = url;
     a.download = fileName;
     a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 10000);
   };
   const share = async () => {
     const blob = await make();
@@ -77,19 +157,13 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
       <div style={{ marginBottom: 8 }}>
         <button type="button" className="ks-btn secondary" style={{ width: 'auto' }} onClick={onBack}>← К профилю</button>
       </div>
-      <section aria-label="Карточка игрока" className={`ks-pcard ks-pcard-${opts.theme}`} style={{ background: `linear-gradient(135deg, ${theme.from}, ${theme.to})` }}>
-        <p className="ks-pcard-club">FC KICKSTART</p>
-        {m.number !== null && <p className="ks-pcard-num">{m.number}</p>}
-        <h1 className="ks-pcard-name">
-          <span>{m.first}</span>
-          {m.last && <span>{m.last}</span>}
-        </h1>
-        <ul className="ks-pcard-facts">
-          {m.position && <li>{m.position}</li>}
-          {m.group && <li>{m.group}</li>}
-          {m.year && <li>Год рождения: {m.year}</li>}
-        </ul>
-      </section>
+      {preview ? (
+        <img className="ks-pcard" src={preview} alt={cardAlt(m, photoUrl !== null)} />
+      ) : (
+        <div className="ks-pcard ks-pcard-wait" role={previewFailed ? 'alert' : undefined} aria-label="Карточка строится">
+          {previewFailed ? 'Не удалось построить карточку. Измените поле или откройте экран заново.' : 'Строю карточку…'}
+        </div>
+      )}
 
       <section className="ks-card" aria-label="Вид карточки">
         <h2 style={{ marginTop: 0 }}>Что показывать</h2>
@@ -99,6 +173,12 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
             <span>{f.label}</span>
           </label>
         ))}
+        {ph.status === 'ready' && ph.photo && (
+          <label className="ks-pcard-opt">
+            <input type="checkbox" checked={opts.photo} onChange={e => set({ photo: e.target.checked })} />
+            <span>Фото</span>
+          </label>
+        )}
         <div role="radiogroup" aria-label="Цвет" className="ks-pcard-themes">
           {CARD_THEMES.map(t => (
             <label key={t.value} className="ks-pcard-opt">
@@ -109,18 +189,35 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
         </div>
       </section>
 
+      <section className="ks-card" aria-label="Фото">
+        <h2 style={{ marginTop: 0 }}>Фото</h2>
+        {ph.status === 'loading' && <p className="muted">Загружаю фото…</p>}
+        {ph.status === 'error' && (
+          <>
+            <p className="muted">Не удалось загрузить фото. Карточку без него сохранять не будем, чтобы фото не пропало с картинки.</p>
+            <button type="button" className="ks-btn secondary" onClick={() => void loadPhoto()}>Повторить</button>
+          </>
+        )}
+        {ph.status === 'ready' && ph.canEdit && (
+          <>
+            <p className="muted">Фото видите только вы и ребёнок. Оно нужно для личной карточки и нигде не публикуется.</p>
+            <input ref={fileRef} type="file" accept="image/*" aria-label="Выбрать фото" hidden onChange={e => void upload(e.target.files?.[0])} />
+            <div className="ks-pcard-actions">
+              <button type="button" className="ks-btn secondary" disabled={phBusy} onClick={() => fileRef.current?.click()}>{ph.photo ? 'Заменить фото' : 'Добавить фото'}</button>
+              {ph.photo && <button type="button" className="ks-btn secondary" disabled={phBusy} onClick={() => void removePhoto()}>Удалить фото</button>}
+            </div>
+          </>
+        )}
+        {ph.status === 'ready' && !ph.canEdit && !ph.photo && <p className="muted">Фото добавляет родитель.</p>}
+        {phError && <p role="alert" className="error">{phError}</p>}
+      </section>
+
       {error && <p role="alert" className="error">Не удалось создать картинку. Попробуйте ещё раз.</p>}
       <div className="ks-pcard-actions">
-        <button type="button" className="ks-btn" disabled={busy} onClick={() => void save()}>Сохранить картинку</button>
-        {canShareFiles() && <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void share()}>Поделиться</button>}
+        <button type="button" className="ks-btn" disabled={busy || ph.status !== 'ready'} onClick={() => void save()}>Сохранить картинку</button>
+        {canShareFiles() && <button type="button" className="ks-btn secondary" disabled={busy || ph.status !== 'ready'} onClick={() => void share()}>Поделиться</button>}
       </div>
-      {ready && (
-        <section className="ks-card" aria-label="Готовая картинка">
-          <img className="ks-pcard-ready" src={ready} alt="Готовая карточка игрока" />
-          <p className="muted">Если файл не скачался, нажмите на картинку и удерживайте её, затем выберите «Сохранить».</p>
-        </section>
-      )}
-      <p className="muted">Картинка остаётся у вас на устройстве. Ссылку на карточку это не создаёт.</p>
+      <p className="muted">Картинка остаётся у вас на устройстве. Ссылку на карточку это не создаёт. Если файл не скачался, нажмите на картинку и удерживайте её, затем выберите «Сохранить».</p>
     </main>
   );
 }

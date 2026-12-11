@@ -33,7 +33,7 @@ describe('профиль игрока: шапка и доступ', () => {
     fake.db.players = [anya];
     await open();
     fireEvent.click(screen.getByRole('button', { name: 'Карточка игрока' }));
-    expect(screen.getByLabelText('Карточка игрока')).toHaveTextContent('Аня Петрова');
+    expect(screen.getByLabelText('Карточка строится')).toBeInTheDocument();
     expect(screen.queryByRole('tablist', { name: 'Разделы профиля' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /К профилю/ }));
     expect(screen.getByRole('tablist', { name: 'Разделы профиля' })).toBeInTheDocument();

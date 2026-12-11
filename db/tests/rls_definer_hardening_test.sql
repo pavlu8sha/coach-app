@@ -180,7 +180,9 @@ select is(
         -- 0241: «К пошиву»; только администратор (is_admin() внутри), без пользователя отказ 42501
         'eq_sewing_summary', 'eq_sewing_mark', 'eq_sewing_unmark',
         -- 0253 (#895): кандидаты в список «Отметок» по истории групп; только администратор и тренер (is_admin() or is_any_coach() внутри), без пользователя отказ 42501
-        'group_roster_on_date')),
+        'group_roster_on_date',
+        -- 0271 (#654, К2): приватное фото игрока; родитель с действующим доступом (is_guardian_of и parent_access_ok) или ребёнок (is_self_player) внутри, без пользователя отказ 42501
+        'player_photo_get', 'player_photo_set', 'player_photo_remove')),
   '', 'список функций, доступных вошедшим пользователям, не расширился без решения');
 
 select is(
