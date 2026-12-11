@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { BackNav } from '../ui/nav';
 import PlayerCardLink from './PlayerCardLink';
+import CardBackView from './CardBackView';
 import { errMsg } from '../lib/coach';
 import { inTelegram } from '../lib/telegram';
 import { PhotoError, photoFailText, preparePhoto } from '../lib/photoPrepare';
@@ -36,6 +37,7 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
   const [loadedFor, setLoadedFor] = useState(playerId);
   const curPlayer = useRef(playerId); // актуальный игрок: поздний ответ прежнего не применяется
   curPlayer.current = playerId;
+  const [backUrl, setBackUrl] = useState<string | null>(null); // адрес для QR на обороте: только в памяти, пока открыт режим
   const [saved, setSaved] = useState<string | null>(null); // картинка для сохранения долгим нажатием (только в Telegram)
   const savedRef = useRef<string | null>(null); // тот же адрес для отзыва при закрытии, смене игрока и размонтировании
   const setSavedUrl = (next: string | null) => {
@@ -43,7 +45,7 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
     savedRef.current = next;
     setSaved(next);
   };
-  if (loadedFor !== playerId) { setLoadedFor(playerId); setPhBusy(false); setPhError(null); setPh({ status: 'loading' }); setOpts(loadCardOpts(playerId)); setPreview(null); setPreviewFailed(false); if (savedRef.current) { URL.revokeObjectURL(savedRef.current); savedRef.current = null; } setSaved(null); }
+  if (loadedFor !== playerId) { setLoadedFor(playerId); setPhBusy(false); setPhError(null); setPh({ status: 'loading' }); setOpts(loadCardOpts(playerId)); setPreview(null); setPreviewFailed(false); if (savedRef.current) { URL.revokeObjectURL(savedRef.current); savedRef.current = null; } setSaved(null); setBackUrl(null); }
   const m = cardModel(input, opts, tbilisiToday());
   const allOn = cardModel(input, { ...opts, number: true, position: true, group: true, year: true }, tbilisiToday()); // что есть у игрока независимо от переключателей карточки
   const fileName = cardFileName(m.first, m.last);
@@ -186,6 +188,7 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
   }
 
   return (
+    <>
     <main className="page">
       <div style={{ marginBottom: 8 }}>
         <BackNav onBack={onBack} />
@@ -245,7 +248,7 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
         {phError && <p role="alert" className="error">{phError}</p>}
       </section>
 
-      {ph.status === 'ready' && ph.canEdit && <PlayerCardLink key={playerId} playerId={playerId} filled={{ first_name: Boolean(input.firstName?.trim()), position: Boolean(input.position?.trim()), number: allOn.number !== null, group: allOn.group !== null, birth_year: allOn.year !== null }} />}
+      {ph.status === 'ready' && ph.canEdit && <PlayerCardLink key={playerId} playerId={playerId} onShowBack={setBackUrl} filled={{ first_name: Boolean(input.firstName?.trim()), position: Boolean(input.position?.trim()), number: allOn.number !== null, group: allOn.group !== null, birth_year: allOn.year !== null }} />}
 
       {error && <p role="alert" className="error">Не удалось создать картинку. Попробуйте ещё раз.</p>}
       <div className="ks-pcard-actions">
@@ -254,5 +257,7 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
       </div>
       <p className="muted">Картинка остаётся у вас на устройстве и сама ссылку не создаёт. Если файл не скачался, нажмите на картинку и удерживайте её, затем выберите «Сохранить».</p>
     </main>
+    {backUrl && <CardBackView url={backUrl} theme={opts.theme} season={m.season} onClose={() => setBackUrl(null)} />}
+    </>
   );
 }
