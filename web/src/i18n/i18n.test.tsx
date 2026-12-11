@@ -129,4 +129,9 @@ describe('экран на английском', () => {
     const { default: GroupSrc } = await import('../screens/Group?raw');
     expect(GroupSrc).toMatch(/\{notify && <LangSwitch \/>\}/);
   });
+
+  it('Я12: у администратора переключатель языка стоит в «Еще»', async () => {
+    const { default: MoreSrc } = await import('../screens/More?raw');
+    expect(MoreSrc).toMatch(/<LangSwitch \/>/);
+  });
 });

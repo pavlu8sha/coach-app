@@ -5,6 +5,7 @@ import { NavEntry, dirtyGuard, useNav } from '../nav';
 import { ListRow } from '../ui/components';
 import HomeScreenPrompt from '../ui/HomeScreenPrompt';
 import NotifyToggle from '../ui/NotifyToggle';
+import LangSwitch from '../ui/LangSwitch';
 import AdminSection from './AdminSection';
 import { tr } from '../i18n';
 
@@ -67,6 +68,7 @@ export default function More({ groups, bar, onMenuChanged, onPreview }: { groups
       )}
       <HomeScreenPrompt />
       <NotifyToggle hint={tr('Бот пришлет сообщение о новых запросах на привязку и на удаление данных. Чтобы сообщения приходили, один раз нажмите «Старт» в чате с ботом клуба.')} />
+      <LangSwitch />
     </main>
   );
 }

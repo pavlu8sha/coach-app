@@ -17,7 +17,7 @@ interface Row { group_name: string; player_id: string; full_name: string; tariff
 interface Disc { id: string; player_id: string; players: { full_name: string } | null }
 
 const METHODS = [tr('Наличные'), tr('Перевод')];
-const DEFAULT_TPL = tr('Добрый день\nУ вас не оплачен абонемент за {месяц}');
+const DEFAULT_TPL = 'Добрый день\nУ вас не оплачен абонемент за {месяц}'; // текст родителям, остается русским
 const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
 const monthIso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
 const monthName = (iso: string) => {
