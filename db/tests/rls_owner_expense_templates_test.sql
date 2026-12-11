@@ -35,6 +35,8 @@ alter default privileges in schema owner_private grant execute on functions to a
 \i db/migrations/0256_owner_expense_templates.sql
 select is(pg_temp.leaks(), '', 'Ш10: при привилегиях по умолчанию Supabase прав нет, кроме authenticated на RPC');
 \i db/migrations/0256_owner_expense_templates.sql
+-- 0278 (#1023) пересоздаёт функции с p_request и удаляет прежние сигнатуры, которые вернул повтор старой миграции
+\i db/migrations/0278_owner_request_id.sql
 select is(pg_temp.leaks(), '', 'Ш10: повторный запуск миграции: прав по-прежнему нет');
 select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where n.nspname in ('public', 'owner_private') and p.proname like '%expense%' and not (p.prosecdef and p.proconfig = array['search_path=""'])), 0, 'Ш10: все функции расходов SECURITY DEFINER с search_path = пусто');

@@ -312,4 +312,90 @@ describe('Экран «Расходы» владельца', () => {
       expect(opts).not.toContain('2025-12-01');
     } finally { vi.useRealTimers(); }
   });
+  // #1023 (0278): ключ операции
+  it('#1023: расход уходит с ключом; повтор после ошибки связи с тем же ключом; после успеха новый расход получает новый ключ', async () => {
+    setup();
+    let n = 0;
+    fake.rpc.owner_expense_add = () => (++n === 1 ? { data: null, error: { message: 'network' } } : { ...exp('e9'), duplicate: n === 2 });
+    open();
+    await screen.findByText('Операции');
+    const fill = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Добавить расход' }));
+      fireEvent.change(screen.getByLabelText('Сумма, ₾'), { target: { value: '99,5' } });
+    };
+    fill();
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => expect(fake.rpcCalls('owner_expense_add')).toHaveLength(1));
+    await screen.findByText('Нет связи. Попробуйте еще раз.');
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => expect(fake.rpcCalls('owner_expense_add')).toHaveLength(2));
+    const [a, b] = fake.rpcCalls('owner_expense_add');
+    expect(a.p_request).toMatch(/^[0-9a-f-]{36}$/);
+    expect(b.p_request).toBe(a.p_request);
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Сохранить' })).toBeNull());
+    fill();
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => expect(fake.rpcCalls('owner_expense_add')).toHaveLength(3));
+    expect(fake.rpcCalls('owner_expense_add')[2].p_request).not.toBe(a.p_request);
+  });
+
+  it('#1023: измененные данные после ошибки получают новый ключ; ошибка «ключ уже использован» объясняется', async () => {
+    setup();
+    let n = 0;
+    fake.rpc.owner_expense_add = () => (++n === 1 ? { data: null, error: { message: 'network' } } : n === 3 ? { data: null, error: { message: 'request id reused' } } : exp('e9'));
+    open();
+    await screen.findByText('Операции');
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить расход' }));
+    fireEvent.change(screen.getByLabelText('Сумма, ₾'), { target: { value: '10' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => expect(fake.rpcCalls('owner_expense_add')).toHaveLength(1));
+    await screen.findByText('Нет связи. Попробуйте еще раз.');
+    fireEvent.change(screen.getByLabelText('Сумма, ₾'), { target: { value: '12' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => expect(fake.rpcCalls('owner_expense_add')).toHaveLength(2));
+    const [a, b] = fake.rpcCalls('owner_expense_add');
+    expect(b.p_request).not.toBe(a.p_request);
+  });
+
+  it('#1023: ответ сервера «ключ уже использован» показывает понятный текст, форма остается', async () => {
+    setup();
+    fake.rpc.owner_expense_add = () => ({ data: null, error: { message: 'request id reused' } });
+    open();
+    await screen.findByText('Операции');
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить расход' }));
+    fireEvent.change(screen.getByLabelText('Сумма, ₾'), { target: { value: '10' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Данные изменились после неудачной попытки/);
+    expect(screen.getByLabelText('Сумма, ₾')).toBeTruthy();
+  });
+
+  it('#1023: расход из шаблона уходит с ключом, повтор после ошибки с тем же', async () => {
+    setup([exp('e1')], [cat('k1', 'Аренда'), cat('k2', 'Инвентарь')], [tpl('t1', 'Аренда Isani')]);
+    let n = 0;
+    fake.rpc.owner_expense_add_from_template = () => (++n === 1 ? { data: null, error: { message: 'network' } } : exp('e9'));
+    open();
+    await screen.findByText('Операции');
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить расход' }));
+    fireEvent.change(screen.getByLabelText('Шаблон'), { target: { value: 't1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => expect(fake.rpcCalls('owner_expense_add_from_template')).toHaveLength(1));
+    await screen.findByText('Нет связи. Попробуйте еще раз.');
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => expect(fake.rpcCalls('owner_expense_add_from_template')).toHaveLength(2));
+    const [a, b] = fake.rpcCalls('owner_expense_add_from_template');
+    expect(a.p_request).toMatch(/^[0-9a-f-]{36}$/);
+    expect(b.p_request).toBe(a.p_request);
+  });
+
+  it('#1023: правка расхода ключ не отправляет', async () => {
+    setup();
+    fake.rpc.owner_expense_update = () => exp('e1');
+    open();
+    await screen.findByText('Операции');
+    fireEvent.click(screen.getByRole('button', { name: /Изменить расход/ }));
+    fireEvent.change(screen.getByLabelText('Сумма, ₾'), { target: { value: '1600' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => expect(fake.rpcCalls('owner_expense_update')).toHaveLength(1));
+    expect('p_request' in fake.rpcCalls('owner_expense_update')[0]).toBe(false);
+  });
 });

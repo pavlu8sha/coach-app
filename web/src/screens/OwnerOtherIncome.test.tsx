@@ -149,4 +149,49 @@ describe('Экран «Прочие поступления» владельца'
     await waitFor(() => expect(fake.rpcCalls('owner_other_income_add')).toHaveLength(1));
     expect(fake.rpcCalls('owner_other_income_add')[0]).toMatchObject({ p_kind: 'event', p_target: 'ev1', p_line: 'l3', p_amount: 70, p_source: 'Бета' });
   });
+  it('#1023: поступление уходит с ключом; повтор после ошибки связи с тем же, после успеха следующее с новым', async () => {
+    fake.rpc.owner_other_income_list = () => list();
+    let n = 0;
+    fake.rpc.owner_other_income_add = () => (++n === 1 ? { data: null, error: { message: 'network' } } : { data: { duplicate: n === 2 }, error: null });
+    open();
+    await screen.findByText('Спонсор Альфа');
+    const fill = () => {
+      fireEvent.click(screen.getByText('Внести поступление'));
+      fireEvent.change(screen.getByLabelText('Источник'), { target: { value: 'Друг клуба' } });
+      fireEvent.change(screen.getByLabelText('Сумма, ₾'), { target: { value: '100' } });
+    };
+    fill();
+    fireEvent.click(screen.getAllByText('Внести поступление').pop()!);
+    await waitFor(() => expect(fake.rpcCalls('owner_other_income_add')).toHaveLength(1));
+    await screen.findByText('Нет связи. Попробуйте еще раз.');
+    fireEvent.click(screen.getAllByText('Внести поступление').pop()!);
+    await waitFor(() => expect(fake.rpcCalls('owner_other_income_add')).toHaveLength(2));
+    const [a, b] = fake.rpcCalls('owner_other_income_add');
+    expect(a.p_request).toMatch(/^[0-9a-f-]{36}$/);
+    expect(b.p_request).toBe(a.p_request);
+    await waitFor(() => expect(screen.queryByLabelText('Источник')).toBeNull());
+    fill();
+    fireEvent.click(screen.getAllByText('Внести поступление').pop()!);
+    await waitFor(() => expect(fake.rpcCalls('owner_other_income_add')).toHaveLength(3));
+    expect(fake.rpcCalls('owner_other_income_add')[2].p_request).not.toBe(a.p_request);
+  });
+
+  it('#1023: в карточке «Бюджет» поступление тоже уходит с ключом, повтор после ошибки с тем же', async () => {
+    fake.rpc.owner_event_budget = () => ({ has_budget: false, planned_income: 0, planned_expense: 0, fact_income: 0, fact_expense: 0, fact_expense_no_line: 0, result_plan: 0, result_fact: 0, lines: [], expenses: [] });
+    let n = 0;
+    fake.rpc.owner_other_income_add = () => (++n === 1 ? { data: null, error: { message: 'network' } } : { data: {}, error: null });
+    render(<OwnerBudget kind="event" id="ev1" />);
+    await screen.findByText('Прочее поступление');
+    fireEvent.click(screen.getByText('Прочее поступление'));
+    fireEvent.change(screen.getByLabelText('Источник'), { target: { value: 'Спонсор' } });
+    fireEvent.change(screen.getByLabelText('Сумма, ₾'), { target: { value: '10' } });
+    fireEvent.click(screen.getByText('Внести поступление'));
+    await waitFor(() => expect(fake.rpcCalls('owner_other_income_add')).toHaveLength(1));
+    await screen.findByText('Нет связи. Попробуйте еще раз.');
+    fireEvent.click(screen.getByText('Внести поступление'));
+    await waitFor(() => expect(fake.rpcCalls('owner_other_income_add')).toHaveLength(2));
+    const [a, b] = fake.rpcCalls('owner_other_income_add');
+    expect(a.p_request).toMatch(/^[0-9a-f-]{36}$/);
+    expect(b.p_request).toBe(a.p_request);
+  });
 });
