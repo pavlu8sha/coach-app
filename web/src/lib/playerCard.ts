@@ -3,8 +3,8 @@ import { seasonStart } from './seasonStats';
 // Личная карточка игрока (К1, docs/PLAYER_CARD_IMAGE_ACCEPTANCE.md). Только лицевая сторона, без фото и публикации.
 
 export type CardTheme = 'navy' | 'green' | 'red';
-export interface CardOpts { number: boolean; position: boolean; group: boolean; year: boolean; theme: CardTheme }
-export const defaultCardOpts: CardOpts = { number: true, position: true, group: true, year: true, theme: 'navy' };
+export interface CardOpts { number: boolean; position: boolean; group: boolean; year: boolean; photo: boolean; theme: CardTheme }
+export const defaultCardOpts: CardOpts = { number: true, position: true, group: true, year: true, photo: true, theme: 'navy' };
 export const CARD_THEMES: { value: CardTheme; label: string; from: string; to: string }[] = [
   { value: 'navy', label: 'Синий', from: '#14305f', to: '#0a1a38' },
   { value: 'green', label: 'Зелёный', from: '#14664a', to: '#0a3a2a' },
@@ -51,7 +51,8 @@ export function loadCardOpts(playerId: string): CardOpts {
   try {
     const v = JSON.parse(localStorage.getItem(key(playerId)) ?? 'null') as Partial<CardOpts> | null;
     const flag = (x: unknown): x is boolean => typeof x === 'boolean';
-    if (v && flag(v.number) && flag(v.position) && flag(v.group) && flag(v.year) && CARD_THEMES.some(t => t.value === v.theme)) return v as CardOpts;
+    // поле «фото» появилось в К2: выбор, сохранённый раньше, читается, фото по умолчанию включено
+    if (v && flag(v.number) && flag(v.position) && flag(v.group) && flag(v.year) && (v.photo === undefined || flag(v.photo)) && CARD_THEMES.some(t => t.value === v.theme)) return { ...v, photo: v.photo ?? true } as CardOpts;
   } catch { /* повреждённое значение: берём поля по умолчанию */ }
   return defaultCardOpts;
 }
@@ -68,17 +69,17 @@ export function cardFileName(first: string, last: string | null): string {
 const W = 1080;
 const H = 1512;
 
-function loadLogo(): Promise<HTMLImageElement | null> {
+function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise(resolve => {
     const img = new Image();
     img.onload = () => resolve(img);
     img.onerror = () => resolve(null);
-    img.src = '/logo-dark.png';
+    img.src = src;
   });
 }
 
 /** PNG лицевой стороны: те же поля, что в предпросмотре. Бросает ошибку, если браузер не смог создать файл. */
-export async function renderCardPng(m: CardModel): Promise<Blob> {
+export async function renderCardPng(m: CardModel, photoUrl: string | null = null): Promise<Blob> {
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -96,14 +97,31 @@ export async function renderCardPng(m: CardModel): Promise<Blob> {
   const font = '-apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillStyle = '#ffffff';
-  const logo = await loadLogo();
-  if (logo) ctx.drawImage(logo, W / 2 - 80, 90, 160, 160);
-  ctx.font = `700 44px ${font}`;
-  ctx.fillText('FC KICKSTART', W / 2, logo ? 310 : 190);
-  if (m.number !== null) {
-    ctx.font = `800 360px ${font}`;
-    ctx.fillStyle = 'rgba(255,255,255,0.95)';
-    ctx.fillText(String(m.number), W / 2, 760);
+  const photo = photoUrl ? await loadImage(photoUrl) : null;
+  if (photoUrl && !photo) throw new Error('photo');
+  const logo = await loadImage('/logo-dark.png');
+  if (photo) {
+    // фото 4:5 по центру; номер значком в правом нижнем углу фото
+    if (logo) ctx.drawImage(logo, 90, 80, 110, 110);
+    ctx.font = `700 40px ${font}`;
+    ctx.fillText('FC KICKSTART', W / 2, 150);
+    ctx.drawImage(photo, 240, 230, 600, 750);
+    if (m.number !== null) {
+      ctx.fillStyle = 'rgba(0,0,0,0.55)';
+      ctx.fillRect(700, 850, 140, 130);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `800 96px ${font}`;
+      ctx.fillText(String(m.number), 770, 950);
+    }
+  } else {
+    if (logo) ctx.drawImage(logo, W / 2 - 80, 90, 160, 160);
+    ctx.font = `700 44px ${font}`;
+    ctx.fillText('FC KICKSTART', W / 2, logo ? 310 : 190);
+    if (m.number !== null) {
+      ctx.font = `800 360px ${font}`;
+      ctx.fillStyle = 'rgba(255,255,255,0.95)';
+      ctx.fillText(String(m.number), W / 2, 760);
+    }
   }
   ctx.fillStyle = '#ffffff';
   const fit = (s: string, size: number, max: number) => {
@@ -111,12 +129,13 @@ export async function renderCardPng(m: CardModel): Promise<Blob> {
     ctx.font = `800 ${px}px ${font}`;
     while (px > 36 && ctx.measureText(s).width > max) { px -= 4; ctx.font = `800 ${px}px ${font}`; }
   };
-  fit(m.first, 84, W - 160);
-  ctx.fillText(m.first, W / 2, 920);
-  if (m.last) { fit(m.last, 96, W - 160); ctx.fillText(m.last, W / 2, 1030); }
-  ctx.font = `600 44px ${font}`;
+  const top = photo ? 1070 : 920;
+  fit(m.first, photo ? 72 : 84, W - 160);
+  ctx.fillText(m.first, W / 2, top);
+  if (m.last) { fit(m.last, photo ? 80 : 96, W - 160); ctx.fillText(m.last, W / 2, top + (photo ? 90 : 110)); }
+  ctx.font = `600 ${photo ? 40 : 44}px ${font}`;
   ctx.fillStyle = 'rgba(255,255,255,0.85)';
   const lines = [m.position, m.group, m.year ? `Год рождения: ${m.year}` : null].filter((x): x is string => !!x);
-  lines.forEach((s, n) => ctx.fillText(s, W / 2, 1150 + n * 70));
+  lines.forEach((t2, n) => ctx.fillText(t2, W / 2, (photo ? 1230 : 1150) + n * (photo ? 62 : 70)));
   return new Promise((resolve, reject) => canvas.toBlob(b => (b ? resolve(b) : reject(new Error('blob'))), 'image/png'));
 }

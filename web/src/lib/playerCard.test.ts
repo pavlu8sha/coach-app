@@ -38,16 +38,21 @@ describe('модель карточки', () => {
   });
 
   it('К1.5: выключенные поля убираются, тема меняется, имя отключить нельзя', () => {
-    const m = cardModel(base, { number: false, position: false, group: false, year: false, theme: 'green' }, today);
+    const m = cardModel(base, { number: false, position: false, group: false, year: false, photo: false, theme: 'green' }, today);
     expect(m).toEqual({ first: 'Аня', last: 'Петрова', number: null, position: null, group: null, year: null, theme: 'green' });
   });
 });
 
 describe('выбор вида карточки на устройстве', () => {
   it('К1.5/К1.9: сохраняется по игроку, чужой игрок получает значения по умолчанию', () => {
-    saveCardOpts('p1', { number: false, position: true, group: true, year: false, theme: 'red' });
-    expect(loadCardOpts('p1')).toEqual({ number: false, position: true, group: true, year: false, theme: 'red' });
+    saveCardOpts('p1', { number: false, position: true, group: true, year: false, photo: false, theme: 'red' });
+    expect(loadCardOpts('p1')).toEqual({ number: false, position: true, group: true, year: false, photo: false, theme: 'red' });
     expect(loadCardOpts('p2')).toEqual(defaultCardOpts);
+  });
+
+  it('Ф2.5: выбор, сохранённый в К1 (без поля фото), читается, фото по умолчанию включено', () => {
+    localStorage.setItem('ks.card.opts.p1', JSON.stringify({ number: false, position: true, group: true, year: true, theme: 'green' }));
+    expect(loadCardOpts('p1')).toEqual({ number: false, position: true, group: true, year: true, photo: true, theme: 'green' });
   });
 
   it('К1.9: повреждённое значение игнорируется', () => {

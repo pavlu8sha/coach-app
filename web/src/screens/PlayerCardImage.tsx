@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { supabase } from '../lib/supabase';
+import { errMsg } from '../lib/coach';
+import { PhotoError, photoFailText, preparePhoto } from '../lib/photoPrepare';
 import { CARD_THEMES, cardFileName, cardModel, loadCardOpts, renderCardPng, saveCardOpts, type CardInput, type CardOpts, type CardTheme } from '../lib/playerCard';
 const tbilisiToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tbilisi', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
@@ -13,17 +16,71 @@ const canShareFiles = () => {
   }
 };
 
+type PhotoState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; photo: string | null; canEdit: boolean };
+
 export default function PlayerCardImage({ playerId, input, onBack }: { playerId: string; input: CardInput; onBack: () => void }) {
   const [opts, setOpts] = useState<CardOpts>(() => loadCardOpts(playerId));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const [ready, setReady] = useState<string | null>(null);
   const urlRef = useRef<string | null>(null);
+  // фото хранится только в состоянии экрана (модульного кэша нет): при смене игрока прежнее фото не показывается
+  const [ph, setPh] = useState<PhotoState>({ status: 'loading' });
+  const [phBusy, setPhBusy] = useState(false);
+  const [phError, setPhError] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [loadedFor, setLoadedFor] = useState(playerId);
+  if (loadedFor !== playerId) { setLoadedFor(playerId); setPh({ status: 'loading' }); setOpts(loadCardOpts(playerId)); setReady(null); }
   const m = cardModel(input, opts, tbilisiToday());
   const theme = CARD_THEMES.find(t => t.value === opts.theme)!;
   const fileName = cardFileName(m.first, m.last);
 
   useEffect(() => () => { if (urlRef.current) URL.revokeObjectURL(urlRef.current); }, []);
+  const loadPhoto = useCallback(async () => {
+    setPh({ status: 'loading' });
+    const r = await supabase.rpc('player_photo_get', { p: playerId });
+    if (r.error) return setPh({ status: 'error' });
+    const d = (r.data ?? {}) as { photo?: string | null; can_edit?: boolean };
+    setPh({ status: 'ready', photo: d.photo ?? null, canEdit: d.can_edit === true });
+  }, [playerId]);
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      const r = await supabase.rpc('player_photo_get', { p: playerId });
+      if (!live) return;
+      if (r.error) return setPh({ status: 'error' });
+      const d = (r.data ?? {}) as { photo?: string | null; can_edit?: boolean };
+      setPh({ status: 'ready', photo: d.photo ?? null, canEdit: d.can_edit === true });
+    })();
+    return () => { live = false; };
+  }, [playerId]);
+  const photoUrl = ph.status === 'ready' && ph.photo && opts.photo ? `data:image/jpeg;base64,${ph.photo}` : null;
+  const upload = async (f: File | undefined) => {
+    if (!f) return;
+    setPhBusy(true);
+    setPhError(null);
+    try {
+      const photo = await preparePhoto(f);
+      const r = await supabase.rpc('player_photo_set', { p: playerId, photo });
+      if (r.error) return setPhError(errMsg(r.error));
+      setPh(prev => ({ status: 'ready', photo, canEdit: prev.status === 'ready' ? prev.canEdit : true }));
+      setReady(null);
+    } catch (e) {
+      setPhError(e instanceof PhotoError ? photoFailText[e.kind] : 'Не удалось сохранить фото. Попробуйте ещё раз.');
+    } finally {
+      setPhBusy(false);
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  };
+  const removePhoto = async () => {
+    setPhBusy(true);
+    setPhError(null);
+    const r = await supabase.rpc('player_photo_remove', { p: playerId });
+    setPhBusy(false);
+    if (r.error) return setPhError(errMsg(r.error));
+    setPh(prev => ({ status: 'ready', photo: null, canEdit: prev.status === 'ready' ? prev.canEdit : true }));
+    setReady(null);
+  };
   const set = (patch: Partial<CardOpts>) => {
     const next = { ...opts, ...patch };
     setOpts(next);
@@ -35,7 +92,7 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
     setBusy(true);
     setError(false);
     try {
-      return await renderCardPng(m);
+      return await renderCardPng(m, photoUrl);
     } catch {
       setError(true);
       return null;
@@ -79,7 +136,12 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
       </div>
       <section aria-label="Карточка игрока" className={`ks-pcard ks-pcard-${opts.theme}`} style={{ background: `linear-gradient(135deg, ${theme.from}, ${theme.to})` }}>
         <p className="ks-pcard-club">FC KICKSTART</p>
-        {m.number !== null && <p className="ks-pcard-num">{m.number}</p>}
+        {photoUrl ? (
+          <div className="ks-pcard-photo">
+            <img src={photoUrl} alt="Фото игрока" />
+            {m.number !== null && <span className="ks-pcard-badge">{m.number}</span>}
+          </div>
+        ) : m.number !== null && <p className="ks-pcard-num">{m.number}</p>}
         <h1 className="ks-pcard-name">
           <span>{m.first}</span>
           {m.last && <span>{m.last}</span>}
@@ -99,6 +161,12 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
             <span>{f.label}</span>
           </label>
         ))}
+        {ph.status === 'ready' && ph.photo && (
+          <label className="ks-pcard-opt">
+            <input type="checkbox" checked={opts.photo} onChange={e => set({ photo: e.target.checked })} />
+            <span>Фото</span>
+          </label>
+        )}
         <div role="radiogroup" aria-label="Цвет" className="ks-pcard-themes">
           {CARD_THEMES.map(t => (
             <label key={t.value} className="ks-pcard-opt">
@@ -109,10 +177,33 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
         </div>
       </section>
 
+      <section className="ks-card" aria-label="Фото">
+        <h2 style={{ marginTop: 0 }}>Фото</h2>
+        {ph.status === 'loading' && <p className="muted">Загружаю фото…</p>}
+        {ph.status === 'error' && (
+          <>
+            <p className="muted">Не удалось загрузить фото. Карточку без него сохранять не будем, чтобы фото не пропало с картинки.</p>
+            <button type="button" className="ks-btn secondary" onClick={() => void loadPhoto()}>Повторить</button>
+          </>
+        )}
+        {ph.status === 'ready' && ph.canEdit && (
+          <>
+            <p className="muted">Фото видите только вы и ребёнок. Оно нужно для личной карточки и нигде не публикуется.</p>
+            <input ref={fileRef} type="file" accept="image/*" aria-label="Выбрать фото" hidden onChange={e => void upload(e.target.files?.[0])} />
+            <div className="ks-pcard-actions">
+              <button type="button" className="ks-btn secondary" disabled={phBusy} onClick={() => fileRef.current?.click()}>{ph.photo ? 'Заменить фото' : 'Добавить фото'}</button>
+              {ph.photo && <button type="button" className="ks-btn secondary" disabled={phBusy} onClick={() => void removePhoto()}>Удалить фото</button>}
+            </div>
+          </>
+        )}
+        {ph.status === 'ready' && !ph.canEdit && !ph.photo && <p className="muted">Фото добавляет родитель.</p>}
+        {phError && <p role="alert" className="error">{phError}</p>}
+      </section>
+
       {error && <p role="alert" className="error">Не удалось создать картинку. Попробуйте ещё раз.</p>}
       <div className="ks-pcard-actions">
-        <button type="button" className="ks-btn" disabled={busy} onClick={() => void save()}>Сохранить картинку</button>
-        {canShareFiles() && <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void share()}>Поделиться</button>}
+        <button type="button" className="ks-btn" disabled={busy || ph.status !== 'ready'} onClick={() => void save()}>Сохранить картинку</button>
+        {canShareFiles() && <button type="button" className="ks-btn secondary" disabled={busy || ph.status !== 'ready'} onClick={() => void share()}>Поделиться</button>}
       </div>
       {ready && (
         <section className="ks-card" aria-label="Готовая картинка">
