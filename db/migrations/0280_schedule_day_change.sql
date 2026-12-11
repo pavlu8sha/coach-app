@@ -332,7 +332,7 @@ begin
       ('session:' || s.id::text)::text, (s.starts_at at time zone 'Asia/Tbilisi')::date,
       (s.starts_at at time zone 'Asia/Tbilisi')::time, 'training'::text,
       case when s.kind = 'training' then 'Групповая тренировка' else 'Тренировка' end::text,
-      coalesce(c3.new_location, gr.location)::text,
+      coalesce(c3.new_location, w3.location, gr.location)::text,
       case when (s.starts_at at time zone 'Asia/Tbilisi')::date < (now() at time zone 'Asia/Tbilisi')::date
         then 'past' else 'upcoming' end::text,
       a.status::text
@@ -340,6 +340,12 @@ begin
     join groups gr on gr.id = s.group_id
     -- новое место из исключения дня (сессия дня одна на группу и относится к первому групповому слоту)
     left join schedule_day_changes c3 on c3.group_id = s.group_id and c3.day = tbilisi_day(s.starts_at) and not c3.cancelled
+    -- место слота расписания (первый групповой слот этого дня недели) как запасное перед местом группы, как в ветке расписания
+    left join lateral (
+      select w.location from weekly_schedule w
+      where w.group_id = s.group_id and w.kind = 'Групповая' and w.weekday = extract(isodow from (s.starts_at at time zone 'Asia/Tbilisi'))::int
+      order by w.starts_at, w.id limit 1
+    ) w3 on true
     left join attendance a on a.session_id = s.id and a.player_id = p_player
     where (s.group_id = points_group_at(p_player, tbilisi_day(s.starts_at)) or a.player_id is not null)
       and (s.starts_at at time zone 'Asia/Tbilisi')::date between p_from and p_to

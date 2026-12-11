@@ -3,7 +3,7 @@
 -- Даты будущего: 2099-11-07 (суббота, isodow 6). Для open_session нужен слот на сегодняшний день недели (по Тбилиси).
 begin;
 create extension if not exists pgtap;
-select plan(72);
+select plan(73);
 
 drop table if exists schedule_day_change_log, schedule_day_changes cascade;
 alter default privileges in schema public grant select, insert, update, delete on tables to anon, authenticated, service_role;
@@ -219,6 +219,9 @@ reset role;
 -- P2 PR #1073: сессия уже открыта, меняется только место или время и место: календарь родителя отдаёт новое место
 select as_user('00000000-0000-0000-0000-0000000000a1');
 select schedule_day_change_clear('00000000-0000-0000-0000-0000000000e4', (now() at time zone 'Asia/Tbilisi')::date, '00000000-0000-0000-0000-0000000005a4', false);
+reset role;
+update weekly_schedule set location = 'Слот-арена' where id = '00000000-0000-0000-0000-0000000005a4';
+select as_user('00000000-0000-0000-0000-0000000000a1');
 select schedule_day_change_set('00000000-0000-0000-0000-0000000000e4', (now() at time zone 'Asia/Tbilisi')::date, '00000000-0000-0000-0000-0000000005a4', '17:00', null, 'Новый стадион', false, null, false);
 select as_user('00000000-0000-0000-0000-0000000000b1');
 select is((select location from parent_calendar('00000000-0000-0000-0000-00000000d007', (now() at time zone 'Asia/Tbilisi')::date, (now() at time zone 'Asia/Tbilisi')::date) where event_type = 'training' and title not like 'Вратарская%'), 'Новый стадион', 'открытая сессия, время прежнее, меняется место: календарь родителя отдаёт новое место');
@@ -230,7 +233,13 @@ select is((select event_time::text from parent_calendar('00000000-0000-0000-0000
 select as_user('00000000-0000-0000-0000-0000000000a1');
 select schedule_day_change_clear('00000000-0000-0000-0000-0000000000e4', (now() at time zone 'Asia/Tbilisi')::date, '00000000-0000-0000-0000-0000000005a4', false);
 select as_user('00000000-0000-0000-0000-0000000000b1');
-select is((select location from parent_calendar('00000000-0000-0000-0000-00000000d007', (now() at time zone 'Asia/Tbilisi')::date, (now() at time zone 'Asia/Tbilisi')::date) where event_type = 'training' and title not like 'Вратарская%'), 'Исани', 'после сброса место снова обычное');
+select is((select location from parent_calendar('00000000-0000-0000-0000-00000000d007', (now() at time zone 'Asia/Tbilisi')::date, (now() at time zone 'Asia/Tbilisi')::date) where event_type = 'training' and title not like 'Вратарская%'), 'Слот-арена', 'после сброса место слота расписания (оно отличается от места группы)');
+select as_user('00000000-0000-0000-0000-0000000000a1');
+select schedule_day_change_set('00000000-0000-0000-0000-0000000000e4', (now() at time zone 'Asia/Tbilisi')::date, '00000000-0000-0000-0000-0000000005a4', '16:45', null, null, false, null, false);
+select as_user('00000000-0000-0000-0000-0000000000b1');
+select is((select location from parent_calendar('00000000-0000-0000-0000-00000000d007', (now() at time zone 'Asia/Tbilisi')::date, (now() at time zone 'Asia/Tbilisi')::date) where event_type = 'training' and title not like 'Вратарская%'), 'Слот-арена', 'изменено только время, места в исключении нет: место слота расписания');
+select as_user('00000000-0000-0000-0000-0000000000a1');
+select schedule_day_change_clear('00000000-0000-0000-0000-0000000000e4', (now() at time zone 'Asia/Tbilisi')::date, '00000000-0000-0000-0000-0000000005a4', false);
 reset role;
 
 -- P1 PR #1073: два групповых слота в один день: меняется только первый (его берёт open_session), второй отклонён, время первого не затрагивается
