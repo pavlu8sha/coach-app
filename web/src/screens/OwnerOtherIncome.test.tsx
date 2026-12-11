@@ -163,7 +163,7 @@ describe('Экран «Прочие поступления» владельца'
     fill();
     fireEvent.click(screen.getAllByText('Внести поступление').pop()!);
     await waitFor(() => expect(fake.rpcCalls('owner_other_income_add')).toHaveLength(1));
-    await screen.findByText('Нет связи. Попробуйте ещё раз.');
+    await screen.findByText('Нет связи. Попробуйте еще раз.');
     fireEvent.click(screen.getAllByText('Внести поступление').pop()!);
     await waitFor(() => expect(fake.rpcCalls('owner_other_income_add')).toHaveLength(2));
     const [a, b] = fake.rpcCalls('owner_other_income_add');
@@ -187,7 +187,7 @@ describe('Экран «Прочие поступления» владельца'
     fireEvent.change(screen.getByLabelText('Сумма, ₾'), { target: { value: '10' } });
     fireEvent.click(screen.getByText('Внести поступление'));
     await waitFor(() => expect(fake.rpcCalls('owner_other_income_add')).toHaveLength(1));
-    await screen.findByText('Нет связи. Попробуйте ещё раз.');
+    await screen.findByText('Нет связи. Попробуйте еще раз.');
     fireEvent.click(screen.getByText('Внести поступление'));
     await waitFor(() => expect(fake.rpcCalls('owner_other_income_add')).toHaveLength(2));
     const [a, b] = fake.rpcCalls('owner_other_income_add');

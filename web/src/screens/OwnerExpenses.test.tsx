@@ -326,7 +326,7 @@ describe('Экран «Расходы» владельца', () => {
     fill();
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
     await waitFor(() => expect(fake.rpcCalls('owner_expense_add')).toHaveLength(1));
-    await screen.findByText('Нет связи. Попробуйте ещё раз.');
+    await screen.findByText('Нет связи. Попробуйте еще раз.');
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
     await waitFor(() => expect(fake.rpcCalls('owner_expense_add')).toHaveLength(2));
     const [a, b] = fake.rpcCalls('owner_expense_add');
@@ -339,7 +339,7 @@ describe('Экран «Расходы» владельца', () => {
     expect(fake.rpcCalls('owner_expense_add')[2].p_request).not.toBe(a.p_request);
   });
 
-  it('#1023: изменённые данные после ошибки получают новый ключ; ошибка «ключ уже использован» объясняется', async () => {
+  it('#1023: измененные данные после ошибки получают новый ключ; ошибка «ключ уже использован» объясняется', async () => {
     setup();
     let n = 0;
     fake.rpc.owner_expense_add = () => (++n === 1 ? { data: null, error: { message: 'network' } } : n === 3 ? { data: null, error: { message: 'request id reused' } } : exp('e9'));
@@ -349,7 +349,7 @@ describe('Экран «Расходы» владельца', () => {
     fireEvent.change(screen.getByLabelText('Сумма, ₾'), { target: { value: '10' } });
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
     await waitFor(() => expect(fake.rpcCalls('owner_expense_add')).toHaveLength(1));
-    await screen.findByText('Нет связи. Попробуйте ещё раз.');
+    await screen.findByText('Нет связи. Попробуйте еще раз.');
     fireEvent.change(screen.getByLabelText('Сумма, ₾'), { target: { value: '12' } });
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
     await waitFor(() => expect(fake.rpcCalls('owner_expense_add')).toHaveLength(2));
@@ -357,7 +357,7 @@ describe('Экран «Расходы» владельца', () => {
     expect(b.p_request).not.toBe(a.p_request);
   });
 
-  it('#1023: ответ сервера «ключ уже использован» показывает понятный текст, форма остаётся', async () => {
+  it('#1023: ответ сервера «ключ уже использован» показывает понятный текст, форма остается', async () => {
     setup();
     fake.rpc.owner_expense_add = () => ({ data: null, error: { message: 'request id reused' } });
     open();
@@ -379,7 +379,7 @@ describe('Экран «Расходы» владельца', () => {
     fireEvent.change(screen.getByLabelText('Шаблон'), { target: { value: 't1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
     await waitFor(() => expect(fake.rpcCalls('owner_expense_add_from_template')).toHaveLength(1));
-    await screen.findByText('Нет связи. Попробуйте ещё раз.');
+    await screen.findByText('Нет связи. Попробуйте еще раз.');
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
     await waitFor(() => expect(fake.rpcCalls('owner_expense_add_from_template')).toHaveLength(2));
     const [a, b] = fake.rpcCalls('owner_expense_add_from_template');

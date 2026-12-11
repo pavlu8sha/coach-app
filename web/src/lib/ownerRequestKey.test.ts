@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearOwnerRequestKey, ownerRequestKey, ownerRequestKeysAuthEvent, resetOwnerRequestKeys } from './ownerRequestKey';
 
-// Условия приёмки: docs/acceptance/owner-finance-1023-idempotency-2026-12-11.md (Р7)
+// Условия приемки: docs/acceptance/owner-finance-1023-idempotency-2026-12-11.md (Р7)
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 beforeEach(() => resetOwnerRequestKeys());
 afterEach(() => vi.useRealTimers());
@@ -15,12 +15,12 @@ describe('Ключ операции Owner (#1023)', () => {
     const b = ownerRequestKey('salary_payment', { x: 1 });
     expect(b).not.toBe(a);
   });
-  it('после подтверждённого успеха ключ сбрасывается: следующая одинаковая операция самостоятельная', () => {
+  it('после подтвержденного успеха ключ сбрасывается: следующая одинаковая операция самостоятельная', () => {
     const a = ownerRequestKey('expense', { x: 1 });
     clearOwnerRequestKey('expense');
     expect(ownerRequestKey('expense', { x: 1 })).not.toBe(a);
   });
-  it('ключ живёт 30 минут', () => {
+  it('ключ живет 30 минут', () => {
     vi.useFakeTimers();
     const a = ownerRequestKey('expense', { x: 1 });
     vi.advanceTimersByTime(29 * 60 * 1000);
