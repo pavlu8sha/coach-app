@@ -29,6 +29,16 @@ describe('профиль игрока: шапка и доступ', () => {
     expect(screen.queryByText(/Прогресс|Достижения|Номер|Позиция/)).toBeNull();
   });
 
+  it('К1.1: кнопка «Карточка игрока» открывает карточку, «К профилю» возвращает', async () => {
+    fake.db.players = [anya];
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Карточка игрока' }));
+    expect(screen.getByLabelText('Карточка игрока')).toHaveTextContent('Аня Петрова');
+    expect(screen.queryByRole('tablist', { name: 'Разделы профиля' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /К профилю/ }));
+    expect(screen.getByRole('tablist', { name: 'Разделы профиля' })).toBeInTheDocument();
+  });
+
   it('без даты рождения строки даты нет', async () => {
     fake.db.players = [{ ...anya, birth_date: null }];
     await open();
