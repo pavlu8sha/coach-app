@@ -13,6 +13,7 @@ import { Failure, Loading } from './Message';
 import IndRegulars from './IndRegulars';
 import IndTemplates from './IndTemplates';
 import BookingCancellations from './BookingCancellations';
+import { tr } from '../i18n';
 
 interface Booking { player_id: string; paid: boolean; attended: boolean | null; amount: number; players: { full_name: string } | null }
 interface Session { id: string; starts_at: string; ends_at?: string | null; topic: string | null; goalkeepers: boolean; individual_bookings: Booking[] }
@@ -21,8 +22,8 @@ interface DebtRow { session_id: string; player_id: string; amount: number; playe
 const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
 const dayOf = (ts: string) => ts.slice(0, 10);
 const timeOf = (ts: string) => hm(ts.slice(11, 16));
-const title = (s: { starts_at: string; ends_at?: string | null; goalkeepers: boolean }) => `${fmtDate(dayOf(s.starts_at))} ${timeOf(s.starts_at)}${s.ends_at ? `–${timeOf(s.ends_at)}` : ''} · ${s.goalkeepers ? 'Вратари' : 'Индивидуальные'}`;
-const METHODS = ['Наличные', 'Перевод'];
+const title = (s: { starts_at: string; ends_at?: string | null; goalkeepers: boolean }) => `${fmtDate(dayOf(s.starts_at))} ${timeOf(s.starts_at)}${s.ends_at ? `–${timeOf(s.ends_at)}` : ''} · ${s.goalkeepers ? tr('Вратари') : tr('Индивидуальные')}`;
+const METHODS = [tr('Наличные'), tr('Перевод')];
 const nowLocal = () => `${today()}T${new Date().toTimeString().slice(0, 5)}`;
 
 type Tab = 'next' | 'past' | 'debt' | 'regular' | 'templates' | 'cancel' | 'wave';
@@ -69,7 +70,7 @@ export default function Individual() {
       }
       const q = supabase.from('individual_sessions').select('id, starts_at, ends_at, topic, goalkeepers, individual_bookings(player_id, paid, attended, amount, players(full_name))');
       const r = tab === 'next' ? await q.gte('starts_at', now).order('starts_at').limit(limit + 1) : await q.lt('starts_at', now).order('starts_at', { ascending: false }).limit(limit + 1);
-      if (r.error) return setError(r.error.message.includes('goalkeepers') ? 'Модуль еще не установлен в базе (миграция 0034).' : coachError(r.error.message));
+      if (r.error) return setError(r.error.message.includes('goalkeepers') ? tr('Модуль еще не установлен в базе (миграция 0034).') : coachError(r.error.message));
       const rows = (r.data ?? []) as unknown as Session[];
       setList(rows.slice(0, limit));
       setHasMore(rows.length > limit);
@@ -85,26 +86,26 @@ export default function Individual() {
     if (wasSub.current && !subScreen) done();
     wasSub.current = subScreen;
   }, [subScreen]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (error) return <Failure title="Не удалось загрузить занятия" text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
+  if (error) return <Failure title={tr('Не удалось загрузить занятия')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   if (nav.top.screen === 'new') return <SessionForm onBack={() => nav.back()} onDone={() => { nav.back(); done(); }} />;
   const open = nav.top.screen === 'session' ? list?.find(s => s.id === nav.top.params.id) : undefined;
   if (open) return <SessionView session={open} onBack={() => { nav.back(); done(); }} />;
 
   const byPlayer = new Map<string, { name: string; sum: number; n: number; rows: DebtRow[] }>();
   (debts ?? []).forEach(d => {
-    const cur = byPlayer.get(d.player_id) ?? { name: d.players?.full_name ?? 'Игрок', sum: 0, n: 0, rows: [] };
+    const cur = byPlayer.get(d.player_id) ?? { name: d.players?.full_name ?? tr('Игрок'), sum: 0, n: 0, rows: [] };
     byPlayer.set(d.player_id, { ...cur, sum: cur.sum + Number(d.amount), n: cur.n + 1, rows: [...cur.rows, d] });
   });
   // Оплата занятия прямо из списка долгов
   const payDebt = async (d: DebtRow) => {
     setPayErr(null);
     if (!method) {
-      setPayErr('Выберите способ оплаты.');
+      setPayErr(tr('Выберите способ оплаты.'));
       methodRef.current?.focus();
       return;
     }
-    if (payDate > today()) return setPayErr('Дата платежа не может быть в будущем.');
-    if (!(await ask({ title: 'Принять оплату?', lines: [['Игрок', d.players?.full_name ?? 'Игрок'], ['Сумма', gel(Number(d.amount))], ['Занятие', title(d.individual_sessions)], ['Дата платежа', fmtDate(payDate)], ['Способ', method]], confirmLabel: 'Принять оплату' }))) return;
+    if (payDate > today()) return setPayErr(tr('Дата платежа не может быть в будущем.'));
+    if (!(await ask({ title: tr('Принять оплату?'), lines: [[tr('Игрок'), d.players?.full_name ?? tr('Игрок')], [tr('Сумма'), gel(Number(d.amount))], [tr('Занятие'), title(d.individual_sessions)], [tr('Дата платежа'), fmtDate(payDate)], [tr('Способ'), method]], confirmLabel: tr('Принять оплату') }))) return;
     setPaying(d.session_id + d.player_id);
     const r = await supabase.rpc('ind_set_paid', { s: d.session_id, p: d.player_id, is_paid: true, mth: method, d: payDate });
     setPaying(null);
@@ -115,8 +116,8 @@ export default function Individual() {
 
   return (
     <main className="page">
-      <h1>Индивидуальные</h1>
-      <Segmented wrap label="Раздел" value={tab} onChange={v => { setList(null); setDebts(null); setPayErr(null); setLimit(PAGE); setHasMore(false); setTab(v); }} items={[{ value: 'next', label: 'Предстоящие' }, { value: 'past', label: 'Прошедшие' }, { value: 'debt', label: 'Долги' }, { value: 'regular', label: 'Постоянные' }, { value: 'templates', label: 'Шаблоны' }, { value: 'cancel', label: 'Отмены' }, { value: 'wave', label: 'Первая волна' }]} />
+      <h1>{tr('Индивидуальные')}</h1>
+      <Segmented wrap label={tr('Раздел')} value={tab} onChange={v => { setList(null); setDebts(null); setPayErr(null); setLimit(PAGE); setHasMore(false); setTab(v); }} items={[{ value: 'next', label: tr('Предстоящие') }, { value: 'past', label: tr('Прошедшие') }, { value: 'debt', label: tr('Долги') }, { value: 'regular', label: tr('Постоянные') }, { value: 'templates', label: tr('Шаблоны') }, { value: 'cancel', label: tr('Отмены') }, { value: 'wave', label: tr('Первая волна') }]} />
       <div style={{ height: 10 }} />
       {tab === 'regular' && <IndRegulars />}
       {tab === 'templates' && <IndTemplates />}
@@ -125,19 +126,19 @@ export default function Individual() {
       {tab === 'debt' && (
         <>
           <div className="two">
-            <label className="field">Способ оплаты<select ref={methodRef} value={method} aria-invalid={payErr !== null && !method} aria-describedby={payErr && !method ? 'pay-method-err' : undefined} onChange={e => { setMethod(e.target.value); if (e.target.value) setPayErr(null); }}><option value="">Выберите способ</option>{METHODS.map(m => <option key={m}>{m}</option>)}</select></label>
-            <label className="field">Дата платежа<input type="date" value={payDate} max={today()} onChange={e => e.target.value && setPayDate(e.target.value)} /></label>
+            <label className="field">{tr('Способ оплаты')}<select ref={methodRef} value={method} aria-invalid={payErr !== null && !method} aria-describedby={payErr && !method ? 'pay-method-err' : undefined} onChange={e => { setMethod(e.target.value); if (e.target.value) setPayErr(null); }}><option value="">{tr('Выберите способ')}</option>{METHODS.map(m => <option key={m}>{m}</option>)}</select></label>
+            <label className="field">{tr('Дата платежа')}<input type="date" value={payDate} max={today()} onChange={e => e.target.value && setPayDate(e.target.value)} /></label>
           </div>
           {payErr && <p id="pay-method-err" className="error" role="alert">{payErr}</p>}
         </>
       )}
       {(tab === 'next' || tab === 'past') && debtTotal && debtTotal.n > 0 && (
-        <ListRow title="Должники" sub={[`Игроков: ${debtTotal.n}`]} end={<Pill tone="danger" dot>{gel(debtTotal.sum)}</Pill>} onClick={() => { setList(null); setDebts(null); setLimit(PAGE); setHasMore(false); setTab('debt'); }} />
+        <ListRow title={tr('Должники')} sub={[tr('Игроков: {n}', { n: debtTotal.n })]} end={<Pill tone="danger" dot>{gel(debtTotal.sum)}</Pill>} onClick={() => { setList(null); setDebts(null); setLimit(PAGE); setHasMore(false); setTab('debt'); }} />
       )}
-      {(tab === 'next' || tab === 'past') && <button type="button" className="ks-btn" onClick={() => nav.push('new')}>Новое занятие</button>}
+      {(tab === 'next' || tab === 'past') && <button type="button" className="ks-btn" onClick={() => nav.push('new')}>{tr('Новое занятие')}</button>}
       {tab === 'regular' || tab === 'templates' || tab === 'cancel' || tab === 'wave' ? null : tab === 'debt' ? (
         !debts ? <Loading /> : byPlayer.size === 0 ? (
-          <EmptyState icon="users" title="Долгов нет" text="Все записанные на прошедшие занятия оплатили." />
+          <EmptyState icon="users" title={tr('Долгов нет')} text={tr('Все записанные на прошедшие занятия оплатили.')} />
         ) : (
           [...byPlayer.entries()].sort((a, b) => a[1].name.localeCompare(b[1].name, 'ru')).map(([id, v]) => (
             <details className="ks-group" key={id}>
@@ -145,7 +146,7 @@ export default function Individual() {
               {[...v.rows].sort((a, b) => a.individual_sessions.starts_at.localeCompare(b.individual_sessions.starts_at)).map(d => (
                 <div className="ks-line" key={d.session_id} style={{ marginTop: 8 }}>
                   <span style={{ flex: 1, minWidth: 0 }}>{title(d.individual_sessions)}{d.individual_sessions.topic ? ` · ${d.individual_sessions.topic}` : ''}<br /><span className="muted">{gel(Number(d.amount))}</span></span>
-                  <button type="button" className="ks-btn secondary sm" disabled={paying === d.session_id + d.player_id} aria-label={`Принять оплату: ${v.name}, ${title(d.individual_sessions)}`} onClick={() => void payDebt(d)}>Оплачено</button>
+                  <button type="button" className="ks-btn secondary sm" disabled={paying === d.session_id + d.player_id} aria-label={tr('Принять оплату: {name}, {x}', { name: v.name, x: title(d.individual_sessions) })} onClick={() => void payDebt(d)}>{tr('Оплачено')}</button>
                 </div>
               ))}
             </details>
@@ -154,19 +155,19 @@ export default function Individual() {
       ) : !list ? (
         <Loading />
       ) : list.length === 0 ? (
-        <EmptyState icon="users" title="Занятий нет" text={tab === 'next' ? 'Создайте занятие кнопкой выше.' : 'Прошедших занятий пока нет.'} />
+        <EmptyState icon="users" title={tr('Занятий нет')} text={tab === 'next' ? tr('Создайте занятие кнопкой выше.') : tr('Прошедших занятий пока нет.')} />
       ) : (
         <>
           {groupInOrder(list, s => dayOf(s.starts_at)).map(([day, items]) => (
             <details className="ks-group" key={day}>
-              <summary><div className="ks-line"><b>{fmtDate(day)}</b><span className="muted">{items.length} зан.</span></div></summary>
+              <summary><div className="ks-line"><b>{fmtDate(day)}</b><span className="muted">{tr('{itemsN} зан.', { itemsN: items.length })}</span></div></summary>
               {items.map(s => {
                 const paid = s.individual_bookings.filter(b => b.paid).length;
-                return <ListRow key={s.id} avatar={s.goalkeepers ? 'В' : 'И'} title={title(s)} sub={[s.topic ?? 'без темы', `Записано: ${s.individual_bookings.length}, оплатили: ${paid}`]} end={paid > 0 ? <Pill tone="success">{gel(s.individual_bookings.filter(b => b.paid).reduce((a, b) => a + Number(b.amount), 0))}</Pill> : undefined} onClick={() => nav.push('session', { id: s.id })} />;
+                return <ListRow key={s.id} avatar={s.goalkeepers ? tr('В') : tr('И')} title={title(s)} sub={[s.topic ?? tr('без темы'), tr('Записано: {individual_bookingsN}, оплатили: {paid}', { individual_bookingsN: s.individual_bookings.length, paid })]} end={paid > 0 ? <Pill tone="success">{gel(s.individual_bookings.filter(b => b.paid).reduce((a, b) => a + Number(b.amount), 0))}</Pill> : undefined} onClick={() => nav.push('session', { id: s.id })} />;
               })}
             </details>
           ))}
-          {hasMore && <button type="button" className="ks-btn secondary" onClick={() => setLimit(n => n + PAGE)}>Показать еще</button>}
+          {hasMore && <button type="button" className="ks-btn secondary" onClick={() => setLimit(n => n + PAGE)}>{tr('Показать еще')}</button>}
         </>
       )}
       {confirmDialog}
@@ -188,21 +189,21 @@ function SessionForm({ onBack, onDone }: { onBack: () => void; onDone: () => voi
     setErr(null);
     const r = await supabase.rpc('ind_create_session', { d: date, t: time, gk, theme, t_end: end || null });
     setBusy(false);
-    if (r.error) return setErr(r.error.message.includes('session exists') ? 'Такое занятие уже есть.' : r.error.message.includes('end before start') ? 'Окончание должно быть позже начала.' : coachError(r.error.message));
+    if (r.error) return setErr(r.error.message.includes('session exists') ? tr('Такое занятие уже есть.') : r.error.message.includes('end before start') ? tr('Окончание должно быть позже начала.') : coachError(r.error.message));
     onDone();
   };
   return (
     <main className="page">
       <BackNav onBack={onBack} managed />
-      <h1>Новое занятие</h1>
-      <Segmented label="Тип" value={gk ? 'gk' : 'ind'} onChange={v => setGk(v === 'gk')} items={[{ value: 'ind', label: 'Индивидуальные' }, { value: 'gk', label: 'Вратари' }]} />
-      <label className="field">Дата<input type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
-      <label className="field">Начало<input type="time" value={time} onChange={e => setTime(e.target.value)} /></label>
-      <label className="field">Окончание (необязательно)<input type="time" value={end} onChange={e => setEnd(e.target.value)} /></label>
-      <label className="field">Тема (необязательно)<input value={theme} maxLength={80} onChange={e => setTheme(e.target.value)} /></label>
-      <p className="muted">Занятие создается пустым: игроков записывайте на каждое занятие отдельно.</p>
+      <h1>{tr('Новое занятие')}</h1>
+      <Segmented label={tr('Тип')} value={gk ? 'gk' : 'ind'} onChange={v => setGk(v === 'gk')} items={[{ value: 'ind', label: tr('Индивидуальные') }, { value: 'gk', label: tr('Вратари') }]} />
+      <label className="field">{tr('Дата')}<input type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
+      <label className="field">{tr('Начало')}<input type="time" value={time} onChange={e => setTime(e.target.value)} /></label>
+      <label className="field">{tr('Окончание (необязательно)')}<input type="time" value={end} onChange={e => setEnd(e.target.value)} /></label>
+      <label className="field">{tr('Тема (необязательно)')}<input value={theme} maxLength={80} onChange={e => setTheme(e.target.value)} /></label>
+      <p className="muted">{tr('Занятие создается пустым: игроков записывайте на каждое занятие отдельно.')}</p>
       {err && <p className="error">{err}</p>}
-      <button type="button" className="ks-btn" disabled={busy || !date || !time} onClick={() => void save()}>Создать</button>
+      <button type="button" className="ks-btn" disabled={busy || !date || !time} onClick={() => void save()}>{tr('Создать')}</button>
     </main>
   );
 }
@@ -249,7 +250,7 @@ function SessionView({ session, onBack }: { session: Session; onBack: () => void
     setBusy(null);
     if (r.error) {
       const m = r.error.message;
-      setMsg({ ok: false, text: m.includes('already booked') ? 'Игрок уже записан.' : m.includes('session full') ? 'Все места заняты (лимит из настроек).' : m.includes('booking is paid') ? 'Сначала отмените оплату.' : m.includes('session has payments') ? 'На занятии есть оплаты: дату и время менять и удалять нельзя.' : m.includes('session exists') ? 'Занятие в это время уже есть.' : coachError(m) });
+      setMsg({ ok: false, text: m.includes('already booked') ? tr('Игрок уже записан.') : m.includes('session full') ? tr('Все места заняты (лимит из настроек).') : m.includes('booking is paid') ? tr('Сначала отмените оплату.') : m.includes('session has payments') ? tr('На занятии есть оплаты: дату и время менять и удалять нельзя.') : m.includes('session exists') ? tr('Занятие в это время уже есть.') : coachError(m) });
       return false;
     }
     if (ok) setMsg({ ok: true, text: ok });
@@ -258,11 +259,11 @@ function SessionView({ session, onBack }: { session: Session; onBack: () => void
   };
 
   const deleteSession = async () => {
-    if (!(await ask({ title: 'Удалить занятие?', lines: [['Занятие', title(session)]], note: 'Занятие вместе с записями будет удалено. Отменить нельзя.', confirmLabel: 'Удалить', danger: true }))) return;
+    if (!(await ask({ title: tr('Удалить занятие?'), lines: [[tr('Занятие'), title(session)]], note: tr('Занятие вместе с записями будет удалено. Отменить нельзя.'), confirmLabel: tr('Удалить'), danger: true }))) return;
     if (await run('del', () => supabase.rpc('ind_delete_session', { s: session.id }))) setGone(true);
   };
   const togglePaid = async (b: Booking) => {
-    if (b.paid && !(await ask({ title: 'Отменить оплату?', lines: [['Игрок', b.players?.full_name ?? 'Игрок'], ['Сумма', gel(Number(b.amount))]], note: 'Занятие снова станет неоплаченным.', confirmLabel: 'Отменить оплату', danger: true }))) return;
+    if (b.paid && !(await ask({ title: tr('Отменить оплату?'), lines: [[tr('Игрок'), b.players?.full_name ?? tr('Игрок')], [tr('Сумма'), gel(Number(b.amount))]], note: tr('Занятие снова станет неоплаченным.'), confirmLabel: tr('Отменить оплату'), danger: true }))) return;
     await run(b.player_id, () => supabase.rpc('ind_set_paid', { s: session.id, p: b.player_id, is_paid: !b.paid, mth: method, d: b.paid ? undefined : payDate }));
   };
 
@@ -273,33 +274,33 @@ function SessionView({ session, onBack }: { session: Session; onBack: () => void
     <main className="page">
       <BackNav onBack={onBack} managed />
       <h1>{title(saved)}</h1>
-      <p className="muted">{saved.topic ?? 'Тема не указана'}</p>
+      <p className="muted">{saved.topic ?? tr('Тема не указана')}</p>
       {msg && <p className={msg.ok ? 'muted' : 'error'}>{msg.text}</p>}
 
-      <div className="two"><label className="field">Способ оплаты<select value={method} onChange={e => setMethod(e.target.value)}><option value="">Выберите способ</option>{METHODS.map(m => <option key={m}>{m}</option>)}</select></label><label className="field">Дата платежа<input type="date" value={payDate} max={today()} onChange={e => e.target.value && setPayDate(e.target.value)} /></label></div>
-      <h3 className="ks-section-title">Записанные</h3>
+      <div className="two"><label className="field">{tr('Способ оплаты')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option>{METHODS.map(m => <option key={m}>{m}</option>)}</select></label><label className="field">{tr('Дата платежа')}<input type="date" value={payDate} max={today()} onChange={e => e.target.value && setPayDate(e.target.value)} /></label></div>
+      <h3 className="ks-section-title">{tr('Записанные')}</h3>
       {sorted.length > 0 && (
         <button type="button" className="ks-btn secondary" style={{ marginBottom: 8 }} onClick={() => {
-          const text = sorted.map((b, i) => `${i + 1} — ${b.players?.full_name ?? 'Игрок'}`).join('\n');
-          void navigator.clipboard?.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1800); }, () => setMsg({ ok: false, text: 'Не удалось скопировать список.' }));
-        }}>{copied ? 'Скопировано' : 'Скопировать список записавшихся'}</button>
+          const text = sorted.map((b, i) => tr('{x} — {x2}', { x: i + 1, x2: b.players?.full_name ?? tr('Игрок') })).join('\n');
+          void navigator.clipboard?.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1800); }, () => setMsg({ ok: false, text: tr('Не удалось скопировать список.') }));
+        }}>{copied ? tr('Скопировано') : tr('Скопировать список записавшихся')}</button>
       )}
-      {sorted.length === 0 ? <p className="muted">Пока никого.</p> : sorted.map(b => (
+      {sorted.length === 0 ? <p className="muted">{tr('Пока никого.')}</p> : sorted.map(b => (
         <div className="ks-card" key={b.player_id}>
           <div className="ks-line">
-            <b style={{ overflowWrap: 'anywhere' }}>{b.players?.full_name ?? 'Игрок'}</b>
-            <Pill tone={b.paid ? 'success' : 'danger'} dot>{b.paid ? 'Оплачено' : gel(Number(b.amount))}</Pill>
+            <b style={{ overflowWrap: 'anywhere' }}>{b.players?.full_name ?? tr('Игрок')}</b>
+            <Pill tone={b.paid ? 'success' : 'danger'} dot>{b.paid ? tr('Оплачено') : gel(Number(b.amount))}</Pill>
           </div>
           <div style={{ marginTop: 8 }}>
-            <Segmented label={`Посещение: ${b.players?.full_name ?? ''}`} value={b.attended === true ? 'yes' : b.attended === false ? 'no' : 'none'} onChange={v => void run('t' + b.player_id, () => supabase.rpc('ind_set_attended', { s: session.id, p: b.player_id, was: v === 'yes' ? true : v === 'no' ? false : null }))} items={[{ value: 'yes', label: 'Был(а)' }, { value: 'no', label: 'Нет' }, { value: 'none', label: '—' }]} />
+            <Segmented label={tr('Посещение: {x}', { x: b.players?.full_name ?? '' })} value={b.attended === true ? 'yes' : b.attended === false ? 'no' : 'none'} onChange={v => void run('t' + b.player_id, () => supabase.rpc('ind_set_attended', { s: session.id, p: b.player_id, was: v === 'yes' ? true : v === 'no' ? false : null }))} items={[{ value: 'yes', label: tr('Был(а)') }, { value: 'no', label: tr('Нет') }, { value: 'none', label: '—' }]} />
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
             <button type="button" className="ks-btn secondary" style={{ width: 'auto' }} disabled={busy === b.player_id || (!b.paid && !method)} onClick={() => void togglePaid(b)}>
-              {b.paid ? 'Отменить оплату' : 'Отметить оплату'}
+              {b.paid ? tr('Отменить оплату') : tr('Отметить оплату')}
             </button>
             {!b.paid && (
               <button type="button" className="ks-btn secondary" style={{ width: 'auto' }} disabled={busy === b.player_id} onClick={() => void run(b.player_id, () => supabase.rpc('ind_remove_player', { s: session.id, p: b.player_id }))}>
-                Убрать
+                {tr('Убрать')}
               </button>
             )}
           </div>
@@ -308,21 +309,21 @@ function SessionView({ session, onBack }: { session: Session; onBack: () => void
 
       <WaitlistList sessionId={session.id} />
 
-      <h3 className="ks-section-title">Записать игрока</h3>
-      <SearchInput label="Найти игрока" placeholder="Фамилия или имя (от 2 букв)" value={q} onChange={setQ} suggestions={found.map(f => f.full_name)} />
+      <h3 className="ks-section-title">{tr('Записать игрока')}</h3>
+      <SearchInput label={tr('Найти игрока')} placeholder={tr('Фамилия или имя (от 2 букв)')} value={q} onChange={setQ} suggestions={found.map(f => f.full_name)} />
       {found.map(p => (
-        <ListRow key={p.id} avatar={p.full_name} title={p.full_name} end={<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} disabled={busy === 'a' + p.id} onClick={() => void clashConfirmed(ask, gk ? 'goalkeeper' : 'individual', session.id, p.id, p.full_name).then(go => go ? run('a' + p.id, () => supabase.rpc('ind_add_player', { s: session.id, p: p.id }), 'Записан.').then(ok => { if (ok) setQ(''); }) : undefined)}>Записать</button>} />
+        <ListRow key={p.id} avatar={p.full_name} title={p.full_name} end={<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} disabled={busy === 'a' + p.id} onClick={() => void clashConfirmed(ask, gk ? 'goalkeeper' : 'individual', session.id, p.id, p.full_name).then(go => go ? run('a' + p.id, () => supabase.rpc('ind_add_player', { s: session.id, p: p.id }), tr('Записан.')).then(ok => { if (ok) setQ(''); }) : undefined)}>{tr('Записать')}</button>} />
       ))}
 
-      <h3 className="ks-section-title">Занятие</h3>
-      <Segmented label="Тип занятия" value={gk ? 'gk' : 'ind'} onChange={v => setGk(v === 'gk')} items={[{ value: 'ind', label: 'Индивидуальное' }, { value: 'gk', label: 'Вратари' }]} />
-      <label className="field">Дата<input type="date" value={date} disabled={anyPaid} onChange={e => setDate(e.target.value)} /></label>
-      <label className="field">Начало<input type="time" value={time} disabled={anyPaid} onChange={e => setTime(e.target.value)} /></label>
-      <label className="field">Окончание (необязательно)<input type="time" value={end} onChange={e => setEnd(e.target.value)} /></label>
-      <label className="field">Тема<input value={theme} maxLength={80} onChange={e => setTheme(e.target.value)} /></label>
-      <button type="button" className="ks-btn" disabled={busy === 'edit' || !date || !time} onClick={() => void run('edit', () => supabase.rpc('ind_edit_session', { s: session.id, d: date, t: time, theme, gk, t_end: end || null }), 'Сохранено.').then(ok => { if (ok) setSaved({ starts_at: `${date}T${time}:00`, goalkeepers: gk, topic: theme.trim() || null }); })}>Сохранить</button>
+      <h3 className="ks-section-title">{tr('Занятие')}</h3>
+      <Segmented label={tr('Тип занятия')} value={gk ? 'gk' : 'ind'} onChange={v => setGk(v === 'gk')} items={[{ value: 'ind', label: tr('Индивидуальное') }, { value: 'gk', label: tr('Вратари') }]} />
+      <label className="field">{tr('Дата')}<input type="date" value={date} disabled={anyPaid} onChange={e => setDate(e.target.value)} /></label>
+      <label className="field">{tr('Начало')}<input type="time" value={time} disabled={anyPaid} onChange={e => setTime(e.target.value)} /></label>
+      <label className="field">{tr('Окончание (необязательно)')}<input type="time" value={end} onChange={e => setEnd(e.target.value)} /></label>
+      <label className="field">{tr('Тема')}<input value={theme} maxLength={80} onChange={e => setTheme(e.target.value)} /></label>
+      <button type="button" className="ks-btn" disabled={busy === 'edit' || !date || !time} onClick={() => void run('edit', () => supabase.rpc('ind_edit_session', { s: session.id, d: date, t: time, theme, gk, t_end: end || null }), tr('Сохранено.')).then(ok => { if (ok) setSaved({ starts_at: `${date}T${time}:00`, goalkeepers: gk, topic: theme.trim() || null }); })}>{tr('Сохранить')}</button>
       <div style={{ height: 8 }} />
-      <button type="button" className="ks-btn secondary" disabled={anyPaid || busy === 'del'} onClick={() => void deleteSession()}>{anyPaid ? 'Удалить нельзя: есть оплаты' : 'Удалить занятие'}</button>
+      <button type="button" className="ks-btn secondary" disabled={anyPaid || busy === 'del'} onClick={() => void deleteSession()}>{anyPaid ? tr('Удалить нельзя: есть оплаты') : tr('Удалить занятие')}</button>
       {confirmDialog}
     </main>
   );

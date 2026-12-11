@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { ADMIN_CHAT } from '../lib/clubInfo';
 import { Avatar, Pill } from '../ui/components';
+import { tr } from '../i18n';
 
 const BOT = (import.meta.env.VITE_TG_BOT_USERNAME as string | undefined)?.replace(/^@/, '');
 // Подключение происходит в боте клуба; без имени бота ведем в чат администратора
@@ -15,13 +16,13 @@ const Icon = ({ children }: { children: ReactNode }) => (
 );
 
 const BENEFITS = [
-  { title: 'Расписание', text: 'Тренировки и важные события клуба.', icon: (<><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></>) },
-  { title: 'Прогресс ребенка', text: 'Баллы за занятия и достижения.', icon: (<><path d="M3 17l6-6 4 4 8-8" /><path d="M15 7h6v6" /></>) },
-  { title: 'Все для семьи', text: 'Оплата и сообщения клуба в одном месте.', icon: (<><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></>) },
+  { title: tr('Расписание'), text: tr('Тренировки и важные события клуба.'), icon: (<><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></>) },
+  { title: tr('Прогресс ребенка'), text: tr('Баллы за занятия и достижения.'), icon: (<><path d="M3 17l6-6 4 4 8-8" /><path d="M15 7h6v6" /></>) },
+  { title: tr('Все для семьи'), text: tr('Оплата и сообщения клуба в одном месте.'), icon: (<><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></>) },
 ];
 
 // Вымышленный пример: статичный, не связан с базой и не похож на реального воспитанника.
-const DEMO = { name: 'Пример Игрок', group: 'U10', points: 12, events: [['Тренировка', '+1'], ['Победа команды', '+2'], ['Тренировка', '+1']] };
+const DEMO = { name: tr('Пример Игрок'), group: 'U10', points: 12, events: [[tr('Тренировка'), '+1'], [tr('Победа команды'), '+2'], [tr('Тренировка'), '+1']] };
 
 // Страница для тех, кто открыл приложение без входа. Данных из базы здесь нет.
 export default function Welcome({ onLogin }: { onLogin?: () => void }) {
@@ -30,20 +31,20 @@ export default function Welcome({ onLogin }: { onLogin?: () => void }) {
       <section className="ks-hero">
         <img src="/icon-192.png" alt="" width="72" height="72" />
         <h1>KicksApp</h1>
-        <p>Футбольная жизнь вашего ребенка в одном месте</p>
+        <p>{tr('Футбольная жизнь вашего ребенка в одном месте')}</p>
         <a className="ks-btn" href={CONNECT_URL} target="_blank" rel="noreferrer">
-          Подключиться к школе
+          {tr('Подключиться к школе')}
         </a>
         {onLogin && (
           <p className="ks-login">
-            Уже есть аккаунт?{' '}
+            {tr('Уже есть аккаунт?')}{' '}
             <button type="button" className="link-btn" onClick={onLogin}>
-              Войти
+              {tr('Войти')}
             </button>
           </p>
         )}
       </section>
-      <section className="ks-card" aria-label="Что внутри">
+      <section className="ks-card" aria-label={tr('Что внутри')}>
         {BENEFITS.map(b => (
           <div className="ks-benefit" key={b.title}>
             <Icon>{b.icon}</Icon>
@@ -54,8 +55,8 @@ export default function Welcome({ onLogin }: { onLogin?: () => void }) {
           </div>
         ))}
       </section>
-      <section className="ks-card ks-demo" aria-label="Пример профиля">
-        <Pill tone="neutral">Пример · вымышленные данные</Pill>
+      <section className="ks-card ks-demo" aria-label={tr('Пример профиля')}>
+        <Pill tone="neutral">{tr('Пример · вымышленные данные')}</Pill>
         <div className="ks-demo-head">
           <Avatar name={DEMO.name} />
           <span className="name">
@@ -64,7 +65,7 @@ export default function Welcome({ onLogin }: { onLogin?: () => void }) {
           </span>
           <span className="ks-demo-pts">
             {DEMO.points}
-            <small>баллов</small>
+            <small>{tr('баллов')}</small>
           </span>
         </div>
         {DEMO.events.map(([t, p], i) => (

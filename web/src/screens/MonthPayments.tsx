@@ -10,12 +10,13 @@ import { EmptyState, Pill, SearchInput, SwitchRow } from '../ui/components';
 import { CLOSURE_LABELS, closureFlags, useClosure, type ClosureKind } from '../ui/ClosureSheet';
 import { Failure, Loading } from './Message';
 import { useNavState } from '../nav';
+import { tr } from '../i18n';
 
 interface Group { id: string; name: string }
 export interface Player { id: string; full_name: string }
 interface Price { group_id: string | null; amount: number; valid_from: string; valid_to: string | null }
 // Заглушка миграции 0100 для закрытий, сделанных до появления причины: настоящей причины нет, не показываем
-const LEGACY_REASON = 'до 02.11.2026';
+const LEGACY_REASON = tr('до 02.11.2026');
 export interface Sub { player_id: string; discount: boolean; written_off: boolean; closed_kind?: ClosureKind | null; closed_reason?: string | null }
 
 // Сумма с пробелом между тысячами: «23 038 ₾».
@@ -23,7 +24,7 @@ export const gel = (n: number) => {
   const [whole, frac] = (Number.isInteger(n) ? String(n) : n.toFixed(2)).split('.');
   return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0')}${frac ? `.${frac}` : ''} ₾`;
 };
-const METHODS = ['Наличные', 'Перевод'];
+const METHODS = [tr('Наличные'), tr('Перевод')];
 export const monthIso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
 export const monthName = (iso: string) => {
   const [y, m] = iso.split('-').map(Number);
@@ -143,7 +144,7 @@ export default function MonthPayments() {
     return () => { alive = false; };
   }, [groups, month, reload, settings.loaded]);
 
-  if (error) return <Failure title="Не удалось загрузить оплаты" text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
+  if (error) return <Failure title={tr('Не удалось загрузить оплаты')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   const tariffOf = (p: Pl) => tariffFor(prices, p.group_id, month);
   const gotOf = (p: Pl) => paid.get(p.id) ?? 0;
   const done = (p: Pl) => {
@@ -159,34 +160,34 @@ export default function MonthPayments() {
   const needle = q.trim().toLowerCase();
 
   // Пока настройки не загружены и месяц не выбран вручную, выбор месяца не показываем: иначе мелькал бы текущий месяц, а затем следующий.
-  if (!pickedMonth && !settings.loaded) return <Loading title="Оплаты за месяц" bar />;
+  if (!pickedMonth && !settings.loaded) return <Loading title={tr('Оплаты за месяц')} bar />;
 
   return (
     <main className="page">
-      <h1>Оплаты за месяц</h1>
-      {nextDayError && <p className="error">Настройка «С какого числа предлагать следующий месяц» недопустима: {nextDayError} Пока открыт текущий месяц.</p>}
+      <h1>{tr('Оплаты за месяц')}</h1>
+      {nextDayError && <p className="error">{tr('Настройка «С какого числа предлагать следующий месяц» недопустима: {nextDayError} Пока открыт текущий месяц.', { nextDayError })}</p>}
       <div className="ks-pair">
-        <select className="ks-select" aria-label="Месяц" value={month} onChange={e => { setPlayers(null); setOpenId(null); setPickedMonth(e.target.value); }}>
+        <select className="ks-select" aria-label={tr('Месяц')} value={month} onChange={e => { setPlayers(null); setOpenId(null); setPickedMonth(e.target.value); }}>
           {months.map(m => <option key={m} value={m}>{monthName(m)}</option>)}
         </select>
-        <SwitchRow id="md" label="Только должники" checked={onlyDebt} onChange={setOnlyDebt} />
+        <SwitchRow id="md" label={tr('Только должники')} checked={onlyDebt} onChange={setOnlyDebt} />
       </div>
-      <SearchInput value={q} onChange={setQ} placeholder="Поиск по ФИ" label="Поиск по ФИ" />
+      <SearchInput value={q} onChange={setQ} placeholder={tr('Поиск по ФИ')} label={tr('Поиск по ФИ')} />
       {note && <p className="ks-muted" role="status">{note}</p>}
       {!players ? <Loading /> : (
         <>
           {noMode && (
             <div className="ks-card" role="alert" style={{ marginBottom: 12 }}>
-              <b>Не рассчитано</b>
-              <p className="muted" style={{ margin: '4px 0 8px' }}>Не удалось загрузить данные, необходимые для расчета задолженности. Сумма долга временно недоступна.</p>
-              <button type="button" className="ks-btn secondary" onClick={() => { setPlayers(null); setReload(n => n + 1); }}>Повторить загрузку</button>
+              <b>{tr('Не рассчитано')}</b>
+              <p className="muted" style={{ margin: '4px 0 8px' }}>{tr('Не удалось загрузить данные, необходимые для расчета задолженности. Сумма долга временно недоступна.')}</p>
+              <button type="button" className="ks-btn secondary" onClick={() => { setPlayers(null); setReload(n => n + 1); }}>{tr('Повторить загрузку')}</button>
             </div>
           )}
           <div className="ks-tiles" style={{ margin: '12px 0' }}>
-            <div className="ks-tile"><b>Внесено</b>{gel(total)}</div>
-            <div className="ks-tile"><b>Ожидается по тарифам</b>{noMode ? 'Не рассчитано' : gel(expected)}</div>
-            <div className="ks-tile"><b>Оплатили</b>{noMode ? 'Не рассчитано' : `${nPaid} из ${all.length}`}</div>
-            <div className="ks-tile"><b>Должников</b>{noMode ? 'Не рассчитано' : all.length - nPaid}</div>
+            <div className="ks-tile"><b>{tr('Внесено')}</b>{gel(total)}</div>
+            <div className="ks-tile"><b>{tr('Ожидается по тарифам')}</b>{noMode ? tr('Не рассчитано') : gel(expected)}</div>
+            <div className="ks-tile"><b>{tr('Оплатили')}</b>{noMode ? tr('Не рассчитано') : tr('{nPaid} из {allN}', { nPaid, allN: all.length })}</div>
+            <div className="ks-tile"><b>{tr('Должников')}</b>{noMode ? tr('Не рассчитано') : all.length - nPaid}</div>
           </div>
           {groups.map(g => {
             const gp = all.filter(x => x.group_id === g.id);
@@ -200,9 +201,9 @@ export default function MonthPayments() {
             return (
               <details className="ks-group" key={g.id} open={onlyDebt || !!needle}>
                 <summary>
-                  <div className="ks-line"><b>{g.name}</b><span className="muted">{noMode ? `${gp.length} игр.` : `${gDone} из ${gp.length}`}</span></div>
+                  <div className="ks-line"><b>{g.name}</b><span className="muted">{noMode ? tr('{n} игр.', { n: gp.length }) : tr('{a} из {b}', { a: gDone, b: gp.length })}</span></div>
                   <div className="ks-bar" aria-hidden="true" data-tone={gTone}><i style={{ width: `${gPct}%`, background: BAR_COLOR[gTone] }} /></div>
-                  <p className="muted" style={{ fontSize: 13 }}>{noMode ? `внесено ${gel(gTotal)}` : `внесено ${gel(gTotal)} из ${gel(gExp)}`}</p>
+                  <p className="muted" style={{ fontSize: 13 }}>{noMode ? tr('внесено {x}', { x: gel(gTotal) }) : tr('внесено {x} из {y}', { x: gel(gTotal), y: gel(gExp) })}</p>
                 </summary>
                 {shown.map(p => (
                   <Row key={`${p.id}|${gotOf(p)}|${month}`} player={p} month={month} tariff={tariffOf(p)} got={gotOf(p)} sub={subs.get(p.id)} paidUp={done(p)} uncalc={noMode} open={openId === p.id} onOpen={() => setOpenId(openId === p.id ? null : p.id)} onSaved={n => { setNote(n ?? null); setOpenId(null); setReload(x => x + 1); }} />
@@ -211,7 +212,7 @@ export default function MonthPayments() {
             );
           })}
           {all.length > 0 && !all.some(x => (!onlyDebtNow || !done(x)) && (!needle || x.full_name.toLowerCase().includes(needle))) && (
-            <EmptyState icon="users" title="Ничего не найдено" text="Измените запрос или сбросьте фильтр." />
+            <EmptyState icon="users" title={tr('Ничего не найдено')} text={tr('Измените запрос или сбросьте фильтр.')} />
           )}
         </>
       )}
@@ -228,7 +229,7 @@ export function Row({ player, title, month, tariff, got, sub, paidUp, uncalc = f
   const num = Number(amount.replace(',', '.'));
   const { askClosure, closureDialog } = useClosure();
   const discount = async () => {
-    const a = await askClosure({ title: 'Закрыть месяц без оплаты', lines: [['Игрок', player.full_name], ['Месяц', monthName(month)]] });
+    const a = await askClosure({ title: tr('Закрыть месяц без оплаты'), lines: [[tr('Игрок'), player.full_name], [tr('Месяц'), monthName(month)]] });
     if (!a) return;
     setBusy(true);
     setErr(null);
@@ -238,9 +239,9 @@ export function Row({ player, title, month, tariff, got, sub, paidUp, uncalc = f
     onSaved();
   };
   const save = async () => {
-    if (!method) return setErr('Выберите способ оплаты.');
-    if (!amount.trim() || !Number.isFinite(num) || num === 0 || Math.abs(num) > 100000) return setErr('Введите сумму (не ноль).');
-    if (date > today()) return setErr('Дата платежа не может быть в будущем.');
+    if (!method) return setErr(tr('Выберите способ оплаты.'));
+    if (!amount.trim() || !Number.isFinite(num) || num === 0 || Math.abs(num) > 100000) return setErr(tr('Введите сумму (не ноль).'));
+    if (date > today()) return setErr(tr('Дата платежа не может быть в будущем.'));
     setBusy(true);
     setErr(null);
     const r = await addPayment({ player_id: player.id, amount: num, paid_on: date, for_month: month, method });
@@ -253,24 +254,24 @@ export function Row({ player, title, month, tariff, got, sub, paidUp, uncalc = f
       {/* имя и фамилия в одну строку; длинный бейдж («Скидка · внесено …») переносится внутри себя справа, а не сдвигает имя (#706, #1044) */}
       <div className="ks-line pin-end ks-pay-head">
         <b title={title ?? player.full_name}>{title ?? player.full_name}</b>
-        <Pill tone={uncalc || (advance && !paidUp) ? 'neutral' : paidUp ? 'success' : 'danger'} dot>{sub?.written_off || sub?.discount ? `${CLOSURE_LABELS[sub.closed_kind ?? (sub.written_off ? 'forgiven' : 'discount')]}${got > 0 ? ` · внесено ${gel(got)}` : ''}` : `${gel(got)}${tariff !== null && !uncalc ? ` из ${gel(tariff)}` : ''}`}</Pill>
+        <Pill tone={uncalc || (advance && !paidUp) ? 'neutral' : paidUp ? 'success' : 'danger'} dot>{sub?.written_off || sub?.discount ? `${CLOSURE_LABELS[sub.closed_kind ?? (sub.written_off ? 'forgiven' : 'discount')]}${got > 0 ? tr(' · внесено {x}', { x: gel(got) }) : ''}` : `${gel(got)}${tariff !== null && !uncalc ? tr(' из {x}', { x: gel(tariff) }) : ''}`}</Pill>
       </div>
-      {(sub?.discount || sub?.written_off) && sub.closed_reason && sub.closed_reason !== LEGACY_REASON && <p className="ks-muted" style={{ fontSize: 13, margin: '4px 0 0' }}>Причина: {sub.closed_reason}</p>}
-      {uncalc && <p className="ks-muted" style={{ fontSize: 13, margin: '8px 0 0' }}>Режим оплаты не загружен: платеж и закрытие месяца недоступны, пока не выполнена повторная загрузка.</p>}
-      {!uncalc && <button type="button" className={paidUp && !open ? 'ks-btn secondary sm' : 'ks-btn secondary'} style={{ marginTop: 8 }} onClick={onOpen}>{open ? 'Свернуть' : 'Внести платеж'}</button>}
+      {(sub?.discount || sub?.written_off) && sub.closed_reason && sub.closed_reason !== LEGACY_REASON && <p className="ks-muted" style={{ fontSize: 13, margin: '4px 0 0' }}>{tr('Причина: {closed_reason}', { closed_reason: sub.closed_reason })}</p>}
+      {uncalc && <p className="ks-muted" style={{ fontSize: 13, margin: '8px 0 0' }}>{tr('Режим оплаты не загружен: платеж и закрытие месяца недоступны, пока не выполнена повторная загрузка.')}</p>}
+      {!uncalc && <button type="button" className={paidUp && !open ? 'ks-btn secondary sm' : 'ks-btn secondary'} style={{ marginTop: 8 }} onClick={onOpen}>{open ? tr('Свернуть') : tr('Внести платеж')}</button>}
       {!paidUp && !uncalc && (
-        <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy} onClick={() => void discount()}>Закрыть без оплаты</button>
+        <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy} onClick={() => void discount()}>{tr('Закрыть без оплаты')}</button>
       )}
       {open && !uncalc && (
         <div style={{ marginTop: 8 }}>
-          <label className="field">Сумма, ₾ (минус — исправление)<input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} /></label>
+          <label className="field">{tr('Сумма, ₾ (минус — исправление)')}<input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} /></label>
           <div className="two">
-            <label className="field">Дата<input type="date" value={date} max={today()} onChange={e => setDate(e.target.value)} /></label>
-            <label className="field">Способ<select value={method} onChange={e => setMethod(e.target.value)}><option value="">Выберите способ</option>{METHODS.map(m => <option key={m}>{m}</option>)}</select></label>
+            <label className="field">{tr('Дата')}<input type="date" value={date} max={today()} onChange={e => setDate(e.target.value)} /></label>
+            <label className="field">{tr('Способ')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option>{METHODS.map(m => <option key={m}>{m}</option>)}</select></label>
           </div>
           {err && <p className="error">{err}</p>}
-          <button type="button" className="ks-btn" disabled={busy} onClick={() => void save()}>Записать платеж</button>
-          <p className="ks-muted" style={{ fontSize: 13, marginTop: 6 }}>Запись нельзя изменить или удалить: ошибку исправляют записью с минусом.</p>
+          <button type="button" className="ks-btn" disabled={busy} onClick={() => void save()}>{tr('Записать платеж')}</button>
+          <p className="ks-muted" style={{ fontSize: 13, marginTop: 6 }}>{tr('Запись нельзя изменить или удалить: ошибку исправляют записью с минусом.')}</p>
         </div>
       )}
       {closureDialog}

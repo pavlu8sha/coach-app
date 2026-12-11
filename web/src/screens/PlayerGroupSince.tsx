@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { errMsg, fmtDate } from '../lib/coach';
 import { supabase } from '../lib/supabase';
+import { tr } from '../i18n';
 
 // Перенос начала текущей группы на более раннюю дату (миграция 0219, docs/acceptance/group-since-2026-11-21.md, П1-П5).
 // Историю читает только администратор (RLS); у остальных, у новых игроков и без предыдущей группы блока нет.
@@ -26,7 +27,7 @@ export default function PlayerGroupSince({ playerId, groups }: { playerId: strin
   const [done, setDone] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [reload, setReload] = useState(0);
-  const name = (id: string | null) => groups.find(g => g.id === id)?.name ?? 'без группы';
+  const name = (id: string | null) => groups.find(g => g.id === id)?.name ?? tr('без группы');
 
   useEffect(() => {
     let live = true;
@@ -73,34 +74,34 @@ export default function PlayerGroupSince({ playerId, groups }: { playerId: strin
       }
     } catch (e) {
       console.error('PlayerGroupSince.call', e);
-      setError('Не удалось выполнить. Попробуйте еще раз.');
+      setError(tr('Не удалось выполнить. Попробуйте еще раз.'));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <section className="ks-card" aria-label="Начало занятий в группе" style={{ marginTop: 12 }}>
-      <b>В группе {name(hist.cur.group_id)} с {fmtDate(hist.cur.valid_from)}</b>
-      <p className="muted" style={{ fontSize: 13, margin: '4px 0 8px' }}>До этого: {name(hist.prev.group_id)}. Если перевод внесли позже, чем он был на самом деле, перенесите начало на более раннюю дату: баллы за эти дни пересчитаются в новую группу.</p>
+    <section className="ks-card" aria-label={tr('Начало занятий в группе')} style={{ marginTop: 12 }}>
+      <b>{tr('В группе {x} с {x2}', { x: name(hist.cur.group_id), x2: fmtDate(hist.cur.valid_from) })}</b>
+      <p className="muted" style={{ fontSize: 13, margin: '4px 0 8px' }}>{tr('До этого: {x}. Если перевод внесли позже, чем он был на самом деле, перенесите начало на более раннюю дату: баллы за эти дни пересчитаются в новую группу.', { x: name(hist.prev.group_id) })}</p>
       <label className="field">
-        Перенести начало на более раннюю дату
+        {tr('Перенести начало на более раннюю дату')}
         <input type="date" min={min} max={max} value={day} onChange={e => { setDay(e.target.value); setPreview(null); setDone(false); setError(null); }} />
       </label>
-      {done && <p role="status">Готово: начало группы перенесено, баллы пересчитаны.</p>}
+      {done && <p role="status">{tr('Готово: начало группы перенесено, баллы пересчитаны.')}</p>}
       {error && <p className="error">{error}</p>}
       {preview && previewDay === day && (
         <p role="status">
-          Пересчитается начислений: {preview.ledger_rows}. Ручных начислений, которые останутся в прежней группе: {preview.manual_rows}.
+          {tr('Пересчитается начислений: {ledger_rows}. Ручных начислений, которые останутся в прежней группе: {manual_rows}.', { ledger_rows: preview.ledger_rows, manual_rows: preview.manual_rows })}
         </p>
       )}
       <div className="ks-btns">
         <button type="button" className="ks-btn secondary" disabled={busy || !inRange || day === max} onClick={() => void call(false)}>
-          Показать, что изменится
+          {tr('Показать, что изменится')}
         </button>
         {preview && previewDay === day && (
           <button type="button" className="ks-btn" disabled={busy} onClick={() => void call(true)}>
-            Перенести
+            {tr('Перенести')}
           </button>
         )}
       </div>

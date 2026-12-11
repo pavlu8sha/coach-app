@@ -5,11 +5,12 @@ import { supabase } from '../lib/supabase';
 import { Pill } from '../ui/components';
 import { Failure, Loading } from './Message';
 import { useConfirm } from '../ui/ConfirmSheet';
+import { tr } from '../i18n';
 
 interface Price { id: string; group_id: string | null; kind: string; amount: number; valid_from: string; valid_to: string | null }
 interface Group { id: string; name: string }
 
-const KINDS: Record<string, string> = { subscription: 'Абонемент', individual: 'Индивидуальное занятие' };
+const KINDS: Record<string, string> = { subscription: tr('Абонемент'), individual: tr('Индивидуальное занятие') };
 const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
 const monthLabel = (iso: string) => {
   const [y, m] = iso.split('-').map(Number);
@@ -50,41 +51,41 @@ export default function AdminPrices() {
   }, [reload]);
 
   useDirtyGuard(amount.trim() !== '');
-  const gname = (id: string | null) => (id ? groups.find(g => g.id === id)?.name ?? 'группа' : 'все группы');
+  const gname = (id: string | null) => (id ? groups.find(g => g.id === id)?.name ?? tr('группа') : tr('все группы'));
   const add = async () => {
     const num = Number(amount.replace(',', '.'));
-    if (!amount.trim() || !Number.isFinite(num) || num < 0 || num > 100000) return setMsg({ ok: false, text: 'Цена — число от 0 до 100000.' });
-    if (from < thisMonth()) return setMsg({ ok: false, text: 'Цену можно задать с текущего или будущего месяца: прошлые месяцы остаются по своей цене.' });
+    if (!amount.trim() || !Number.isFinite(num) || num < 0 || num > 100000) return setMsg({ ok: false, text: tr('Цена — число от 0 до 100000.') });
+    if (from < thisMonth()) return setMsg({ ok: false, text: tr('Цену можно задать с текущего или будущего месяца: прошлые месяцы остаются по своей цене.') });
     const gid = kind === 'subscription' && group ? group : null;
     const validFrom = `${from}-01`;
-    if ((prices ?? []).some(p => p.kind === kind && p.group_id === gid && p.valid_from === validFrom)) return setMsg({ ok: false, text: 'Такая цена на этот месяц уже есть: удалите ее (если она будущая) и добавьте заново.' });
-    if (!clubId) return setMsg({ ok: false, text: 'Не найден клуб.' });
+    if ((prices ?? []).some(p => p.kind === kind && p.group_id === gid && p.valid_from === validFrom)) return setMsg({ ok: false, text: tr('Такая цена на этот месяц уже есть: удалите ее (если она будущая) и добавьте заново.') });
+    if (!clubId) return setMsg({ ok: false, text: tr('Не найден клуб.') });
     setBusy(true);
     setMsg(null);
     const r = await supabase.from('prices').insert({ club_id: clubId, group_id: gid, kind, amount: Math.round(num * 100) / 100, valid_from: validFrom });
     setBusy(false);
     if (r.error) return setMsg({ ok: false, text: errMsg(r.error) });
     setAmount('');
-    setMsg({ ok: true, text: 'Цена добавлена.' });
+    setMsg({ ok: true, text: tr('Цена добавлена.') });
     setReload(n => n + 1);
   };
   const remove = async (p: Price) => {
-    if (!(await ask({ title: 'Удалить цену?', lines: [['Сумма', gel(p.amount)], ['Действует с', monthLabel(p.valid_from)]], note: 'Отменить нельзя.', confirmLabel: 'Удалить', danger: true }))) return;
+    if (!(await ask({ title: tr('Удалить цену?'), lines: [[tr('Сумма'), gel(p.amount)], [tr('Действует с'), monthLabel(p.valid_from)]], note: tr('Отменить нельзя.'), confirmLabel: tr('Удалить'), danger: true }))) return;
     const r = await supabase.from('prices').delete().eq('id', p.id);
     if (r.error) return setMsg({ ok: false, text: errMsg(r.error) });
     setReload(n => n + 1);
   };
 
-  if (error) return <Failure title="Не удалось загрузить цены" text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
-  if (!prices) return <Loading title="Цены" />;
+  if (error) return <Failure title={tr('Не удалось загрузить цены')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
+  if (!prices) return <Loading title={tr('Цены')} />;
 
   return (
     <main className="page">
-      <h1>Цены</h1>
-      <p className="muted" style={{ marginBottom: 12 }}>Цена действует с выбранного месяца; прошлые месяцы остаются по своей цене. Своя цена группы важнее общей. По ним считается долг в «Должниках» и у родителей.</p>
-      <h2 className="ks-sub">Новая цена</h2>
+      <h1>{tr('Цены')}</h1>
+      <p className="muted" style={{ marginBottom: 12 }}>{tr('Цена действует с выбранного месяца; прошлые месяцы остаются по своей цене. Своя цена группы важнее общей. По ним считается долг в «Должниках» и у родителей.')}</p>
+      <h2 className="ks-sub">{tr('Новая цена')}</h2>
       <div className="ks-card">
-        <label className="ks-field-label" htmlFor="pr-kind">Что</label>
+        <label className="ks-field-label" htmlFor="pr-kind">{tr('Что')}</label>
         <select id="pr-kind" className="ks-select" value={kind} onChange={e => setKind(e.target.value)}>
           {Object.entries(KINDS).map(([k, v]) => (
             <option key={k} value={k}>{v}</option>
@@ -92,25 +93,25 @@ export default function AdminPrices() {
         </select>
         {kind === 'subscription' && (
           <>
-            <label className="ks-field-label" htmlFor="pr-group">Группа</label>
+            <label className="ks-field-label" htmlFor="pr-group">{tr('Группа')}</label>
             <select id="pr-group" className="ks-select" value={group} onChange={e => setGroup(e.target.value)}>
-              <option value="">Все группы</option>
+              <option value="">{tr('Все группы')}</option>
               {groups.map(g => (
                 <option key={g.id} value={g.id}>{g.name}</option>
               ))}
             </select>
           </>
         )}
-        <label className="ks-field-label" htmlFor="pr-amount">Цена, ₾</label>
-        <input id="pr-amount" className="ks-input" inputMode="decimal" value={amount} onChange={e => { setAmount(e.target.value); setMsg(null); }} placeholder="Например: 170" />
-        <label className="ks-field-label" htmlFor="pr-from">С месяца</label>
+        <label className="ks-field-label" htmlFor="pr-amount">{tr('Цена, ₾')}</label>
+        <input id="pr-amount" className="ks-input" inputMode="decimal" value={amount} onChange={e => { setAmount(e.target.value); setMsg(null); }} placeholder={tr('Например: 170')} />
+        <label className="ks-field-label" htmlFor="pr-from">{tr('С месяца')}</label>
         <input id="pr-from" className="ks-input" type="month" value={from} onChange={e => setFrom(e.target.value)} />
         {msg && <p className={msg.ok ? 'ks-ok' : 'error'}>{msg.text}</p>}
         <div style={{ height: 10 }} />
-        <button type="button" className="ks-btn" disabled={busy} onClick={() => void add()}>Добавить цену</button>
+        <button type="button" className="ks-btn" disabled={busy} onClick={() => void add()}>{tr('Добавить цену')}</button>
       </div>
 
-      <h2 className="ks-sub">Действующие и будущие цены</h2>
+      <h2 className="ks-sub">{tr('Действующие и будущие цены')}</h2>
       {prices.map(p => {
         const future = p.valid_from.slice(0, 7) > thisMonth();
         return (
@@ -119,8 +120,8 @@ export default function AdminPrices() {
               <b>{KINDS[p.kind] ?? p.kind}{p.kind === 'subscription' ? ` · ${gname(p.group_id)}` : ''}</b>
               <Pill tone="primary">{gel(p.amount)}</Pill>
             </div>
-            <div className="ks-muted" style={{ fontSize: 13 }}>с {monthLabel(p.valid_from)}{p.valid_to ? ` по ${monthLabel(p.valid_to)}` : ''}{future ? ' · еще не действует' : ''}</div>
-            {future && <button type="button" className="ks-back" onClick={() => void remove(p)}>Удалить будущую цену</button>}
+            <div className="ks-muted" style={{ fontSize: 13 }}>{tr('с {x}', { x: monthLabel(p.valid_from) })}{p.valid_to ? tr(' по {x}', { x: monthLabel(p.valid_to) }) : ''}{future ? tr(' · еще не действует') : ''}</div>
+            {future && <button type="button" className="ks-back" onClick={() => void remove(p)}>{tr('Удалить будущую цену')}</button>}
           </div>
         );
       })}

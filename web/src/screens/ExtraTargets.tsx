@@ -3,6 +3,7 @@ import { coachError } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { ListRow, SearchInput, SwitchRow } from '../ui/components';
 import { useConfirm } from '../ui/ConfirmSheet';
+import { tr } from '../i18n';
 
 export interface Grp { id: string; name: string }
 export interface Pl { id: string; full_name: string }
@@ -35,17 +36,17 @@ export function TargetPicker(props: { groups: Grp[] | null; selected: string[]; 
   const found = usePlayerSearch(q).filter(f => !props.invited.some(i => i.id === f.id));
   return (
     <>
-      <h3>Для кого</h3>
-      <p className="ks-muted" style={{ fontSize: 13 }}>Родители детей выбранных групп и приглашенных игроков смогут записаться. Общей рассылки всем нет.</p>
+      <h3>{tr('Для кого')}</h3>
+      <p className="ks-muted" style={{ fontSize: 13 }}>{tr('Родители детей выбранных групп и приглашенных игроков смогут записаться. Общей рассылки всем нет.')}</p>
       {(props.groups ?? []).map(g => <SwitchRow key={g.id} id={'tg-' + g.id} label={g.name} checked={props.selected.includes(g.id)} onChange={() => props.onToggle(g.id)} />)}
-      {props.invited.map(p => <ListRow key={p.id} avatar={p.full_name} title={p.full_name} sub={['Приглашен лично']} end={<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} onClick={() => props.onUninvite(p.id)}>Убрать</button>} />)}
-      <SearchInput label="Пригласить игрока" placeholder="Фамилия или имя (от 2 букв)" value={q} onChange={setQ} suggestions={found.map(f => f.full_name)} />
-      {found.map(p => <ListRow key={p.id} avatar={p.full_name} title={p.full_name} end={<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} onClick={() => { props.onInvite(p); setQ(''); }}>Пригласить</button>} />)}
+      {props.invited.map(p => <ListRow key={p.id} avatar={p.full_name} title={p.full_name} sub={[tr('Приглашен лично')]} end={<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} onClick={() => props.onUninvite(p.id)}>{tr('Убрать')}</button>} />)}
+      <SearchInput label={tr('Пригласить игрока')} placeholder={tr('Фамилия или имя (от 2 букв)')} value={q} onChange={setQ} suggestions={found.map(f => f.full_name)} />
+      {found.map(p => <ListRow key={p.id} avatar={p.full_name} title={p.full_name} end={<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} onClick={() => { props.onInvite(p); setQ(''); }}>{tr('Пригласить')}</button>} />)}
     </>
   );
 }
 
-const errText = (m: string) => m.includes('session cancelled') ? 'Тренировка отменена.' : m.includes('group not found') ? 'Группа не найдена.' : m.includes('player not in club') ? 'Игрок не из этого клуба.' : coachError(m);
+const errText = (m: string) => m.includes('session cancelled') ? tr('Тренировка отменена.') : m.includes('group not found') ? tr('Группа не найдена.') : m.includes('player not in club') ? tr('Игрок не из этого клуба.') : coachError(m);
 
 // Цели существующей тренировки: группы и приглашенные; после публикации можно добавлять и убирать, записи не удаляются
 export default function ExtraTargets({ sessionId, disabled, onIneligible }: { sessionId: string; disabled?: boolean; onIneligible?: (ids: string[]) => void }) {
@@ -62,7 +63,7 @@ export default function ExtraTargets({ sessionId, disabled, onIneligible }: { se
     const g = await supabase.from('extra_session_groups').select('group_id').eq('session_id', sessionId);
     const p = await supabase.from('extra_session_players').select('player_id, players(full_name)').eq('session_id', sessionId);
     setSelected(g.error ? [] : ((g.data ?? []) as { group_id: string }[]).map(x => x.group_id));
-    setInvited(p.error ? [] : ((p.data ?? []) as unknown as { player_id: string; players: { full_name: string } | null }[]).map(x => ({ id: x.player_id, full_name: x.players?.full_name ?? 'Игрок' })));
+    setInvited(p.error ? [] : ((p.data ?? []) as unknown as { player_id: string; players: { full_name: string } | null }[]).map(x => ({ id: x.player_id, full_name: x.players?.full_name ?? tr('Игрок') })));
     if (onIneligible) {
       const r = await supabase.rpc('extra_ineligible', { s: sessionId });
       onIneligible(r.error ? [] : ((r.data ?? []) as { player_id: string }[]).map(x => x.player_id));
@@ -73,39 +74,39 @@ export default function ExtraTargets({ sessionId, disabled, onIneligible }: { se
   const done = async (r: { data?: unknown; error: { message: string } | null }, ok: string) => {
     if (r.error) return setMsg({ ok: false, text: errText(r.error.message) });
     const n = Number(r.data ?? 0);
-    setMsg({ ok: n === 0, text: n > 0 ? `${ok} Записанных без допуска: ${n}. Их записи сохранены, решите, что с ними делать.` : ok });
+    setMsg({ ok: n === 0, text: n > 0 ? tr('{ok} Записанных без допуска: {n}. Их записи сохранены, решите, что с ними делать.', { ok, n }) : ok });
     await load();
   };
 
   const toggleGroup = async (g: Grp) => {
     const on = !(selected ?? []).includes(g.id);
-    if (!on && !(await ask({ title: 'Убрать группу?', lines: [['Группа', g.name]], note: 'Уже записанные дети сохранят запись, но новые записи этой группы станут недоступны.', confirmLabel: 'Убрать', danger: true }))) return;
+    if (!on && !(await ask({ title: tr('Убрать группу?'), lines: [[tr('Группа'), g.name]], note: tr('Уже записанные дети сохранят запись, но новые записи этой группы станут недоступны.'), confirmLabel: tr('Убрать'), danger: true }))) return;
     setBusy(true);
     setMsg(null);
     const r = await supabase.rpc('extra_target_group', { s: sessionId, g: g.id, on_: on });
     setBusy(false);
-    await done(r, on ? 'Группа добавлена.' : 'Группа убрана.');
+    await done(r, on ? tr('Группа добавлена.') : tr('Группа убрана.'));
   };
   const setPlayer = async (p: Pl, on: boolean) => {
-    if (!on && !(await ask({ title: 'Убрать приглашение?', lines: [['Игрок', p.full_name]], note: 'Если игрок уже записан, запись сохранится.', confirmLabel: 'Убрать', danger: true }))) return;
+    if (!on && !(await ask({ title: tr('Убрать приглашение?'), lines: [[tr('Игрок'), p.full_name]], note: tr('Если игрок уже записан, запись сохранится.'), confirmLabel: tr('Убрать'), danger: true }))) return;
     setBusy(true);
     setMsg(null);
     const r = await supabase.rpc('extra_target_player', { s: sessionId, p: p.id, on_: on });
     setBusy(false);
     if (on) setQ('');
-    await done(r, on ? 'Игрок приглашен.' : 'Приглашение убрано.');
+    await done(r, on ? tr('Игрок приглашен.') : tr('Приглашение убрано.'));
   };
 
   if (selected === null) return null;
   return (
     <>
-      <h3>Для кого</h3>
-      {selected.length === 0 && invited.length === 0 && <p className="ks-muted" style={{ fontSize: 13 }}>Цели не заданы: тренировка открыта для всех (создана до появления целевых групп). Добавьте группу или игрока, чтобы ограничить запись.</p>}
+      <h3>{tr('Для кого')}</h3>
+      {selected.length === 0 && invited.length === 0 && <p className="ks-muted" style={{ fontSize: 13 }}>{tr('Цели не заданы: тренировка открыта для всех (создана до появления целевых групп). Добавьте группу или игрока, чтобы ограничить запись.')}</p>}
       {msg && <p className={msg.ok ? 'muted' : 'error'}>{msg.text}</p>}
       {(groups ?? []).map(g => <SwitchRow key={g.id} id={'tg-' + g.id} label={g.name} checked={selected.includes(g.id)} onChange={() => { if (!busy && !disabled) void toggleGroup(g); }} />)}
-      {invited.map(p => <ListRow key={p.id} avatar={p.full_name} title={p.full_name} sub={['Приглашен лично']} end={<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} disabled={busy || disabled} onClick={() => void setPlayer(p, false)}>Убрать</button>} />)}
-      {!disabled && <SearchInput label="Пригласить игрока" placeholder="Фамилия или имя (от 2 букв)" value={q} onChange={setQ} suggestions={found.map(f => f.full_name)} />}
-      {!disabled && found.map(p => <ListRow key={p.id} avatar={p.full_name} title={p.full_name} end={<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} disabled={busy} onClick={() => void setPlayer(p, true)}>Пригласить</button>} />)}
+      {invited.map(p => <ListRow key={p.id} avatar={p.full_name} title={p.full_name} sub={[tr('Приглашен лично')]} end={<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} disabled={busy || disabled} onClick={() => void setPlayer(p, false)}>{tr('Убрать')}</button>} />)}
+      {!disabled && <SearchInput label={tr('Пригласить игрока')} placeholder={tr('Фамилия или имя (от 2 букв)')} value={q} onChange={setQ} suggestions={found.map(f => f.full_name)} />}
+      {!disabled && found.map(p => <ListRow key={p.id} avatar={p.full_name} title={p.full_name} end={<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} disabled={busy} onClick={() => void setPlayer(p, true)}>{tr('Пригласить')}</button>} />)}
       {dialog}
     </>
   );

@@ -6,6 +6,7 @@ import { useConfirm } from '../ui/ConfirmSheet';
 import { Failure, Loading } from './Message';
 import ParentsRoster from './ParentsRoster';
 import { errMsg } from '../lib/coach';
+import { tr } from '../i18n';
 
 interface Pending {
   id: string;
@@ -54,7 +55,7 @@ export default function Admin() {
       const h: Record<string, Hint> = {};
       for (const x of list) {
         h[x.id] = {
-          guardians: pg.filter(g => g.player_id === x.player_id && g.user_id !== x.user_id).map(g => g.users?.display_name ?? 'без имени'),
+          guardians: pg.filter(g => g.player_id === x.player_id && g.user_id !== x.user_id).map(g => g.users?.display_name ?? tr('без имени')),
           childCount: new Set(ug.filter(g => g.user_id === x.user_id).map(g => g.player_id)).size,
         };
       }
@@ -73,10 +74,10 @@ export default function Admin() {
 
   const decide = async (row: Pending, approve: boolean) => {
     const ok = await ask({
-      title: approve ? 'Подтвердить связь?' : 'Отклонить связь?',
-      lines: [['Ребенок', row.players?.full_name], ['Группа', row.players?.groups?.name], ['Родитель', row.users?.display_name ?? 'без имени']],
-      note: approve ? 'Родитель получит доступ к карточке этого ребенка.' : 'Родитель не получит доступ к карточке ребенка.',
-      confirmLabel: approve ? 'Подтвердить' : 'Отклонить',
+      title: approve ? tr('Подтвердить связь?') : tr('Отклонить связь?'),
+      lines: [[tr('Ребенок'), row.players?.full_name], [tr('Группа'), row.players?.groups?.name], [tr('Родитель'), row.users?.display_name ?? tr('без имени')]],
+      note: approve ? tr('Родитель получит доступ к карточке этого ребенка.') : tr('Родитель не получит доступ к карточке ребенка.'),
+      confirmLabel: approve ? tr('Подтвердить') : tr('Отклонить'),
       danger: !approve,
     });
     if (!ok) return;
@@ -89,15 +90,15 @@ export default function Admin() {
   };
 
   const erase = async (d: Del) => {
-    if (!(await ask({ title: 'Удалить данные родителя?', lines: [['Родитель', d.users?.display_name ?? 'без имени']], note: 'Будут удалены связи с детьми, запросы и отметки о согласии; имя в профиле очистится. Отменить нельзя.', confirmLabel: 'Удалить данные', danger: true }))) return;
+    if (!(await ask({ title: tr('Удалить данные родителя?'), lines: [[tr('Родитель'), d.users?.display_name ?? tr('без имени')]], note: tr('Будут удалены связи с детьми, запросы и отметки о согласии; имя в профиле очистится. Отменить нельзя.'), confirmLabel: tr('Удалить данные'), danger: true }))) return;
     setBusy(d.id);
     const r = await supabase.rpc('erase_parent', { r: d.id });
     setBusy(null);
-    if (r.error) return setError(r.error.message.includes('admin or coach') ? 'Нельзя: это администратор или тренер, за ними числятся действия в журналах. Разберите вручную.' : errMsg(r.error));
+    if (r.error) return setError(r.error.message.includes('admin or coach') ? tr('Нельзя: это администратор или тренер, за ними числятся действия в журналах. Разберите вручную.') : errMsg(r.error));
     await load();
   };
   const rejectDel = async (d: Del) => {
-    const why = window.prompt('Причина отказа (ее увидит родитель; можно оставить пустой)');
+    const why = window.prompt(tr('Причина отказа (ее увидит родитель; можно оставить пустой)'));
     if (why === null) return;
     setBusy(d.id);
     const r = await supabase.rpc('reject_data_request', { r: d.id, why });
@@ -106,51 +107,51 @@ export default function Admin() {
     await load();
   };
 
-  if (error) return <Failure title="Не удалось загрузить запросы" text={error} onRetry={() => { setError(null); void load(); }} />;
-  if (!rows) return <Loading title="Запросы родителей" />;
+  if (error) return <Failure title={tr('Не удалось загрузить запросы')} text={error} onRetry={() => { setError(null); void load(); }} />;
+  if (!rows) return <Loading title={tr('Запросы родителей')} />;
   return (
     <main className="page">
-      <h1>Запросы родителей</h1>
-      <Segmented label="Раздел" value={tab} onChange={setTab} items={[{ value: 'requests', label: `Запросы${rows.length ? ` (${rows.length})` : ''}` }, { value: 'parents', label: 'Родители' }]} />
+      <h1>{tr('Запросы родителей')}</h1>
+      <Segmented label={tr('Раздел')} value={tab} onChange={setTab} items={[{ value: 'requests', label: `${tr('Запросы')}${rows.length ? ` (${rows.length})` : ''}` }, { value: 'parents', label: tr('Родители') }]} />
       {tab === 'parents' && <ParentsRoster />}
       {dialog}
-      {tab === 'requests' && rows.length === 0 && <EmptyState icon="box" title="Новых запросов нет" text="Когда родитель попросит связать его с ребенком, запрос появится здесь." />}
+      {tab === 'requests' && rows.length === 0 && <EmptyState icon="box" title={tr('Новых запросов нет')} text={tr('Когда родитель попросит связать его с ребенком, запрос появится здесь.')} />}
       {tab === 'requests' && rows.map(r => (
         <section className="ks-card" key={r.id}>
           <h2>{r.players?.full_name}</h2>
-          <p className="muted">{r.players?.groups?.name ?? 'без группы'}</p>
+          <p className="muted">{r.players?.groups?.name ?? tr('без группы')}</p>
           <p>
-            Запрашивает: <strong>{r.users?.display_name ?? 'без имени'}</strong> <span className="muted">(Telegram ID {r.users?.telegram_id})</span>
+            {tr('Запрашивает:')} <strong>{r.users?.display_name ?? tr('без имени')}</strong> <span className="muted">(Telegram ID {r.users?.telegram_id})</span>
           </p>
           {hints[r.id] && (
             <p className="muted">
-              {hints[r.id].guardians.length ? `У ребенка уже привязаны: ${hints[r.id].guardians.join(', ')}.` : 'У ребенка пока нет привязанных родителей.'}{' '}
-              {hints[r.id].childCount ? `У этого родителя уже привязано детей: ${hints[r.id].childCount}.` : 'Это первая привязка родителя.'}
+              {hints[r.id].guardians.length ? tr('У ребенка уже привязаны: {x}.', { x: hints[r.id].guardians.join(', ') }) : tr('У ребенка пока нет привязанных родителей.')}{' '}
+              {hints[r.id].childCount ? tr('У этого родителя уже привязано детей: {childCount}.', { childCount: hints[r.id].childCount }) : tr('Это первая привязка родителя.')}
             </p>
           )}
           <div className="ks-btns">
             <button className="ks-btn" disabled={busy === r.id} onClick={() => void decide(r, true)}>
-              Подтвердить
+              {tr('Подтвердить')}
             </button>
             <button className="ks-btn secondary" disabled={busy === r.id} onClick={() => void decide(r, false)}>
-              Отклонить
+              {tr('Отклонить')}
             </button>
           </div>
         </section>
       ))}
       {tab === 'requests' && dels.length > 0 && (
         <>
-          <h1 style={{ marginTop: 28 }}>Запросы на удаление данных</h1>
+          <h1 style={{ marginTop: 28 }}>{tr('Запросы на удаление данных')}</h1>
           <p className="muted" style={{ marginBottom: 10 }}>
-            «Удалить» убирает связи родителя с детьми, его запросы, отметки о согласии и имя в профиле. Данные игроков остаются у клуба. Учетную запись Telegram в Supabase (Authentication) при необходимости удалите вручную.
+            {tr('«Удалить» убирает связи родителя с детьми, его запросы, отметки о согласии и имя в профиле. Данные игроков остаются у клуба. Учетную запись Telegram в Supabase (Authentication) при необходимости удалите вручную.')}
           </p>
           {dels.map(d => (
             <section className="ks-card" key={d.id}>
-              <h2>{d.users?.display_name ?? 'без имени'}</h2>
+              <h2>{d.users?.display_name ?? tr('без имени')}</h2>
               <p className="muted">Telegram ID {d.users?.telegram_id} · {d.created_at.slice(0, 10).split('-').reverse().join('.')}</p>
               <div className="ks-btns">
-                <button className="ks-btn" disabled={busy === d.id} onClick={() => void erase(d)}>Удалить данные</button>
-                <button className="ks-btn secondary" disabled={busy === d.id} onClick={() => void rejectDel(d)}>Отклонить</button>
+                <button className="ks-btn" disabled={busy === d.id} onClick={() => void erase(d)}>{tr('Удалить данные')}</button>
+                <button className="ks-btn secondary" disabled={busy === d.id} onClick={() => void rejectDel(d)}>{tr('Отклонить')}</button>
               </div>
             </section>
           ))}
