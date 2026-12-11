@@ -42,7 +42,10 @@ function Attendance({ playerId }: { playerId: string }) {
   const [from, setFrom] = useState<string | null>(null); // для «Вся история»: начало последней загруженной порции
   const live = useRef(true);
   const seq = useRef(0); // ответ устаревшего запроса отбрасывается
-  useEffect(() => () => { live.current = false; }, []);
+  useEffect(() => {
+    live.current = true; // повторный setup в StrictMode возвращает true
+    return () => { live.current = false; };
+  }, []);
 
   const fetchRange = useCallback(async (f: string, t: string, append: boolean) => {
     const id = ++seq.current;

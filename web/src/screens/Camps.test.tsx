@@ -40,7 +40,7 @@ describe('«Сборы»', () => {
     fireEvent.click(await screen.findByText('Зимний лагерь'));
     fireEvent.click(await screen.findByRole('tab', { name: 'Список' }));
     const text = (screen.getByLabelText('Список') as HTMLTextAreaElement).value;
-    expect(text).toBe('U9\n1 — Иванов Пётр — №—\n2 — Сидоров Ян — №—');
+    expect(text).toBe('U9\n1 — Иванов Пётр — № —\n2 — Сидоров Ян — № —');
   });
 
   describe('игровой номер в списке (#925, Н1)', () => {
@@ -57,7 +57,7 @@ describe('«Сборы»', () => {
       const parts = fake.db.camp_participants as Array<Record<string, any>>;
       parts[0].players.player_profiles = { jersey_number: 7, jersey_team: playerTeam('U9-A'), jersey_season_start: season() };
       parts.push({ id: 'cp4', camp_id: 'c1', player_id: null, guest_name: 'Гость Алекс', tariff_id: 't1', amount: 850, tshirt_size: null, comment: null, status: 'registered', players: null, camp_tariffs: { name: 'Футболист' }, camp_payments: [] });
-      expect(await openList()).toBe('Гости\n1 — Гость Алекс — №—\n\nU9\n1 — Иванов Пётр — №7\n2 — Сидоров Ян — №—');
+      expect(await openList()).toBe('Гости\n1 — Гость Алекс — № —\n\nU9\n1 — Иванов Пётр — №7\n2 — Сидоров Ян — № —');
     });
 
     it('Н1.1: номер прошлого сезона или другой команды не показывается; пустое значение не 0', async () => {
@@ -66,11 +66,20 @@ describe('«Сборы»', () => {
       parts[0].players.player_profiles = [{ jersey_number: 7, jersey_team: playerTeam('U9-A'), jersey_season_start: '2001-09-01' }];
       parts[1].players.player_profiles = { jersey_number: 10, jersey_team: 'U13', jersey_season_start: season() };
       const text = await openList();
-      expect(text).toBe('U9\n1 — Иванов Пётр — №—\n2 — Сидоров Ян — №—');
+      expect(text).toBe('U9\n1 — Иванов Пётр — № —\n2 — Сидоров Ян — № —');
       expect(text).not.toMatch(/№0/);
     });
 
-    it('Н1.6: размер футболки и состав не меняются; ошибка чтения профиля не ломает список', async () => {
+    it('Н1.6: ошибка расширенного запроса с профилем не ломает список: повтор без профиля, номера пусты', async () => {
+      seed();
+      fake.errorsNext.camp_participants = 'relationship player_profiles not found';
+      const text = await openList();
+      expect(text).toBe('U9\n1 — Иванов Пётр — № —\n2 — Сидоров Ян — № —');
+      expect(fake.errorsNext.camp_participants).toBeUndefined(); // ошибка была отдана первому запросу (с профилем), список загрузился повтором
+      expect(screen.queryByText(/relationship/)).toBeNull();
+    });
+
+    it('Н1.6: размер футболки и состав не меняются, отказавший не в списке', async () => {
       seed();
       const text = await openList();
       expect(text).toContain('Иванов Пётр');

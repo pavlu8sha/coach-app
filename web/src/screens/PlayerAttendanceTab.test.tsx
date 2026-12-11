@@ -1,5 +1,6 @@
 // Вкладка «Посещаемость» служебной карточки игрока (#924): условия Т2.1–Т2.11 из docs/PLAYER_CARD_ADMIN_925_924_ACCEPTANCE.md.
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { describe, expect, it } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import { tbilisiToday } from '../lib/campAttention';
@@ -108,6 +109,13 @@ describe('вкладка «Посещаемость» (#924)', () => {
     fake.rpc.player_training_history = () => [];
     render(<PlayerAttendanceTab playerId="p1" />);
     expect(await screen.findByText(/«Нет отметки» значит, что тренер не отметил/)).toBeInTheDocument();
+  });
+
+  it('Т2.2: под React StrictMode данные приходят, вкладка не зависает в загрузке', async () => {
+    fake.rpc.player_training_history = () => [tr(today, 'present', { title: 'Под StrictMode' })];
+    render(<StrictMode><PlayerAttendanceTab playerId="p1" /></StrictMode>);
+    expect(await screen.findByText('Под StrictMode')).toBeInTheDocument();
+    expect(screen.queryByRole('status')).toBeNull();
   });
 
   it('Т2.11: пока идёт загрузка, вместо вкладки не пустота, а заглушка', () => {

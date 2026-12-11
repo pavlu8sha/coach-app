@@ -41,6 +41,8 @@ function jerseyOf(p: Part): number | null {
   if (!j || j.jersey_number === null || j.jersey_number === undefined) return null;
   return j.jersey_team === playerTeam(p.players?.groups?.name) && j.jersey_season_start === seasonStart(today()) ? j.jersey_number : null;
 }
+// Колонки участника; профиль с номером футболки отдельно: если его чтение не удалось, список всё равно грузится без номеров (Н1.6).
+const partCols = (withProfile: boolean) => `id, player_id, guest_name, guest_contact, tariff_id, amount, tshirt_size, comment, status, players(full_name, groups(name)${withProfile ? ', player_profiles(jersey_number, jersey_team, jersey_season_start)' : ''}), camp_tariffs(name), camp_payments(id, amount, paid_on, kind, method, comment, legacy_ref)`;
 const nameOf = (p: Pick<Part, 'players' | 'guest_name'>) => p.players?.full_name ?? p.guest_name ?? 'Участник';
 const groupOf = (p: Pick<Part, 'players' | 'player_id'>) => (p.player_id ? p.players?.groups?.name ?? 'Без группы' : 'Гости');
 const paidOf = (p: Part) => p.camp_payments.reduce((s, x) => s + Number(x.amount), 0);
@@ -131,7 +133,9 @@ function CampView({ camp, campIndex, onBack, onEdit, onPatched }: { camp: Camp; 
       const t = await supabase.from('camp_tariffs').select('id, name, price, active').eq('camp_id', camp.id).order('name');
       if (t.error) return setError(errText(t.error.message));
       setTariffs(((t.data ?? []) as Tariff[]).map(x => ({ ...x, price: Number(x.price) })));
-      const r = await supabase.from('camp_participants').select('id, player_id, guest_name, guest_contact, tariff_id, amount, tshirt_size, comment, status, players(full_name, groups(name), player_profiles(jersey_number, jersey_team, jersey_season_start)), camp_tariffs(name), camp_payments(id, amount, paid_on, kind, method, comment, legacy_ref)').eq('camp_id', camp.id).limit(500);
+      const load = (withProfile: boolean) => supabase.from('camp_participants').select(partCols(withProfile)).eq('camp_id', camp.id).limit(500);
+      let r = await load(true);
+      if (r.error) r = await load(false);
       if (r.error) return setError(errText(r.error.message));
       setParts(((r.data ?? []) as unknown as Part[]).map(p => ({ ...p, amount: Number(p.amount) })).sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'ru')));
     })();
@@ -261,7 +265,7 @@ function ListText({ parts }: { parts: Part[] }) {
   const key = (g: string | undefined) => (g ?? 'Без группы').replace(/-[A-Za-zА-Яа-я]$/, '');
   const gk = (p: Part) => (p.player_id ? key(p.players?.groups?.name) : 'Гости');
   const groups = new Map<string, string[]>();
-  parts.forEach(p => groups.set(gk(p), [...(groups.get(gk(p)) ?? []), `${nameOf(p)} — №${jerseyOf(p) ?? '—'}`]));
+  parts.forEach(p => groups.set(gk(p), [...(groups.get(gk(p)) ?? []), `${nameOf(p)} — ${jerseyOf(p) !== null ? `№${jerseyOf(p)}` : '№ —'}`]));
   const text = [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0], 'ru')).map(([g, names]) => `${g}\n${names.sort((a, b) => a.localeCompare(b, 'ru')).map((n, i) => `${i + 1} — ${n}`).join('\n')}`).join('\n\n');
   return (
     <>
@@ -405,7 +409,9 @@ function PartView({ part, camp, tariffs, others, onBack }: { part: Part; camp: C
   };
 
   const refresh = async () => {
-    const r = await supabase.from('camp_participants').select('id, player_id, guest_name, guest_contact, tariff_id, amount, tshirt_size, comment, status, players(full_name, groups(name), player_profiles(jersey_number, jersey_team, jersey_season_start)), camp_tariffs(name), camp_payments(id, amount, paid_on, kind, method, comment, legacy_ref)').eq('id', part.id).maybeSingle();
+    const load = (withProfile: boolean) => supabase.from('camp_participants').select(partCols(withProfile)).eq('id', part.id).maybeSingle();
+    let r = await load(true);
+    if (r.error) r = await load(false);
     if (!r.error && r.data) setP({ ...(r.data as unknown as Part), amount: Number((r.data as { amount: number }).amount) });
   };
   const run = async (key: string, f: () => PromiseLike<{ error: { message: string } | null; duplicate?: boolean }>, ok?: string) => {
