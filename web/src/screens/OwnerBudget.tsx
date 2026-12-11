@@ -52,6 +52,7 @@ export default function OwnerBudget({ kind, id }: { kind: Kind; id: string }) {
   const [busy, setBusy] = useState(false);
   const [formErr, setFormErr] = useState<string | null>(null);
   const token = useRef(0);
+  const lock = useRef(false); // синхронная защита от двойного нажатия: state busy обновляется только при следующей отрисовке
   // форма строки
   const [lineId, setLineId] = useState<string | null>(null);
   const [lineName, setLineName] = useState('');
@@ -83,12 +84,13 @@ export default function OwnerBudget({ kind, id }: { kind: Kind; id: string }) {
   }, [kind, id, bump]);
 
   const run = async (call: () => PromiseLike<{ error: { message: string } | null }>) => {
-    if (busy) return;
+    if (lock.current) return;
+    lock.current = true;
     setBusy(true); setFormErr(null);
     try {
       const r = await call();
       if (r.error) setFormErr(budgetErr(r.error.message)); else { setMode(null); setBump(b => b + 1); }
-    } catch { setFormErr(budgetErr('network')); } finally { setBusy(false); }
+    } catch { setFormErr(budgetErr('network')); } finally { lock.current = false; setBusy(false); }
   };
 
   const openLine = (l: Line | null) => {

@@ -1,7 +1,7 @@
 -- pgTAP: #269 шаг 4б, прочие поступления вручную (0275). Условия: docs/acceptance/owner-finance-269-other-income-2026-12-11.md (П1–П7).
 begin;
 create extension if not exists pgtap;
-select plan(46);
+select plan(48);
 
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
@@ -93,6 +93,7 @@ select is(audit_n('owner_other_income.add'), 3, 'П1: три записи в ж�
 select throws_ok($$select public.owner_other_income_add(date '2026-12-10', 0, 'x', null, null, null, null, null)$$, '22023', 'bad amount', 'П2: сумма 0');
 select throws_ok($$select public.owner_other_income_add(date '2026-12-10', 10000000.01, 'x', null, null, null, null, null)$$, '22023', 'bad amount', 'П2: сумма больше предела');
 select throws_ok($$select public.owner_other_income_add(date '2099-01-01', 10, 'x', null, null, null, null, null)$$, '22023', 'bad date', 'П2: дата в будущем');
+select throws_ok($$select public.owner_other_income_add(((now() at time zone 'Asia/Tbilisi')::date + 1), 10, 'x', null, null, null, null, null)$$, '22023', 'bad date', 'П2: завтрашняя дата отклоняется (не в будущем)');
 select throws_ok($$select public.owner_other_income_add(date '2000-01-01', 10, 'x', null, null, null, null, null)$$, '22023', 'bad date', 'П2: дата старше пяти лет');
 select throws_ok($$select public.owner_other_income_add(date '2026-12-10', 10, '   ', null, null, null, null, null)$$, '22023', 'bad source', 'П2: пустой источник');
 select throws_ok($$select public.owner_other_income_add(date '2026-12-10', 10, repeat('я', 121), null, null, null, null, null)$$, '22023', 'bad source', 'П2: источник длиннее 120');
@@ -137,6 +138,8 @@ select is((select (public.owner_report_summary(date '2026-12-01', date '2026-12-
 select is((select (public.owner_direction_report(date '2026-12-01', date '2026-12-31') ->> 'other_income_total')::numeric), 380::numeric, 'П3: отменённое не считается (направления)');
 select is((select jsonb_array_length(public.owner_other_income_list(date '2026-12-01', date '2026-12-31', true) -> 'items')), 3, 'П1: с отменёнными в журнале три записи');
 select is(audit_n('owner_other_income.void'), 1, 'П1: отмена записана в журнал изменений');
+
+select lives_ok($$select public.owner_other_income_add(((now() at time zone 'Asia/Tbilisi')::date), 1, 'Сегодня', null, null, null, null, null)$$, 'П2: сегодняшняя дата принимается');
 
 -- изоляция и права
 select as_user('00000000-0000-0000-0000-0000269d0a07');

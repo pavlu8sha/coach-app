@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { NavProvider, NavRoot } from '../nav';
 import { fake } from '../test/fakeSupabase';
@@ -44,6 +44,34 @@ describe('Экран «Прочие поступления» владельца'
     const a = fake.rpcCalls('owner_other_income_add')[0] as Record<string, unknown>;
     expect(a).toMatchObject({ p_amount: 100.5, p_source: 'Друг клуба', p_kind: null, p_target: null, p_line: null });
     await waitFor(() => expect(fake.rpcCalls('owner_other_income_list').length).toBeGreaterThan(1));
+  });
+
+  it('П2: два быстрых нажатия в одном кадре вносят поступление один раз (журнал)', async () => {
+    fake.rpc.owner_other_income_list = () => list();
+    fake.rpc.owner_other_income_add = () => ({ data: {}, error: null });
+    open();
+    await screen.findByText('Спонсор Альфа');
+    fireEvent.click(screen.getByText('Внести поступление'));
+    fireEvent.change(screen.getByLabelText('Источник'), { target: { value: 'Двойной тап' } });
+    fireEvent.change(screen.getByLabelText('Сумма, ₾'), { target: { value: '10' } });
+    const btn = screen.getAllByText('Внести поступление').pop()!;
+    act(() => { btn.click(); btn.click(); });
+    await waitFor(() => expect(fake.rpcCalls('owner_other_income_add').length).toBeGreaterThan(0));
+    expect(fake.rpcCalls('owner_other_income_add')).toHaveLength(1);
+  });
+
+  it('П2: два быстрых нажатия в карточке «Бюджет» вносят поступление один раз', async () => {
+    fake.rpc.owner_event_budget = () => ({ has_budget: false, planned_income: 0, planned_expense: 0, fact_income: 0, fact_expense: 0, fact_expense_no_line: 0, result_plan: 0, result_fact: 0, lines: [], expenses: [] });
+    fake.rpc.owner_other_income_add = () => ({ data: {}, error: null });
+    render(<OwnerBudget kind="event" id="ev1" />);
+    await screen.findByText('Прочее поступление');
+    fireEvent.click(screen.getByText('Прочее поступление'));
+    fireEvent.change(screen.getByLabelText('Источник'), { target: { value: 'Двойной тап' } });
+    fireEvent.change(screen.getByLabelText('Сумма, ₾'), { target: { value: '10' } });
+    const btn = screen.getByText('Внести поступление');
+    act(() => { btn.click(); btn.click(); });
+    await waitFor(() => expect(fake.rpcCalls('owner_other_income_add').length).toBeGreaterThan(0));
+    expect(fake.rpcCalls('owner_other_income_add')).toHaveLength(1);
   });
 
   it('П1: ошибка сервера показывается понятным текстом', async () => {

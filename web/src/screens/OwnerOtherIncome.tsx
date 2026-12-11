@@ -50,6 +50,7 @@ export default function OwnerOtherIncome() {
   const [method, setMethod] = useState('Перевод');
   const [comment, setComment] = useState('');
   const token = useRef(0);
+  const lock = useRef(false); // синхронная защита от двойного нажатия: state busy обновляется только при следующей отрисовке
 
   useEffect(() => {
     const my = ++token.current;
@@ -65,12 +66,13 @@ export default function OwnerOtherIncome() {
   }, [from, bump]);
 
   const run = async (call: () => PromiseLike<{ error: { message: string } | null }>, done: () => void) => {
-    if (busy) return;
+    if (lock.current) return;
+    lock.current = true;
     setBusy(true); setFormErr(null);
     try {
       const r = await call();
       if (r.error) setFormErr(incErr(r.error.message)); else { done(); setBump(b => b + 1); }
-    } catch { setFormErr(incErr('network')); } finally { setBusy(false); }
+    } catch { setFormErr(incErr('network')); } finally { lock.current = false; setBusy(false); }
   };
   const openAdd = () => { setSource(''); setDate(tbilisiToday()); setAmount(''); setMethod('Перевод'); setComment(''); setFormErr(null); setVoidId(null); setAdding(true); };
 

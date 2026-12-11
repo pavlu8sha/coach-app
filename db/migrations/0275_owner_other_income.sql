@@ -66,7 +66,7 @@ begin
   club := owner_private.expense_club();
   uid := public.current_user_id();
   if p_amount is null or round(p_amount, 2) <= 0 or round(p_amount, 2) > 10000000 then raise exception 'bad amount' using errcode = '22023'; end if;
-  if p_received_on is null or p_received_on > (now() at time zone 'Asia/Tbilisi')::date + 1 or p_received_on < (now() at time zone 'Asia/Tbilisi')::date - 1830 then
+  if p_received_on is null or p_received_on > (now() at time zone 'Asia/Tbilisi')::date or p_received_on < (now() at time zone 'Asia/Tbilisi')::date - 1830 then
     raise exception 'bad date' using errcode = '22023';
   end if;
   src := btrim(coalesce(p_source, ''));
