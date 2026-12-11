@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { BackNav } from '../ui/nav';
 import { errMsg } from '../lib/coach';
 import { PhotoError, photoFailText, preparePhoto } from '../lib/photoPrepare';
 import { CARD_THEMES, cardAlt, cardFileName, cardModel, loadCardOpts, renderCardPng, saveCardOpts, type CardInput, type CardOpts, type CardTheme } from '../lib/playerCard';
@@ -155,7 +156,7 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
   return (
     <main className="page">
       <div style={{ marginBottom: 8 }}>
-        <button type="button" className="ks-btn secondary" style={{ width: 'auto' }} onClick={onBack}>← К профилю</button>
+        <BackNav onBack={onBack} />
       </div>
       {preview ? (
         <img className="ks-pcard" src={preview} alt={cardAlt(m, photoUrl !== null)} />

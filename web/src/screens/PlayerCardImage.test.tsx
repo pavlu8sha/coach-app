@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { seasonStart } from '../lib/seasonStats';
 import type { CardInput } from '../lib/playerCard';
 import { fake } from '../test/fakeSupabase';
+import { backStack } from '../nav/backStack';
 import * as card from '../lib/playerCard';
 import PlayerCardImage from './PlayerCardImage';
 
@@ -101,8 +102,19 @@ describe('предпросмотр карточки', () => {
   it('К1.1: «Назад» возвращает в профиль', () => {
     const onBack = vi.fn();
     open(input, onBack);
-    fireEvent.click(screen.getByRole('button', { name: /К профилю/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
     expect(onBack).toHaveBeenCalled();
+  });
+
+  it('К1.1: системная «Назад» (кнопка Telegram) закрывает карточку: обработчик есть в общем стеке', () => {
+    const onBack = vi.fn();
+    const before = backStack().size();
+    const { unmount } = open(input, onBack);
+    expect(backStack().size()).toBe(before + 1);
+    expect(backStack().invoke()).toBe(true);
+    expect(onBack).toHaveBeenCalledTimes(1);
+    unmount();
+    expect(backStack().size()).toBe(before);
   });
 });
 
