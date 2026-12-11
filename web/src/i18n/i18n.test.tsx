@@ -134,4 +134,26 @@ describe('экран на английском', () => {
     const { default: MoreSrc } = await import('../screens/More?raw');
     expect(MoreSrc).toMatch(/<LangSwitch \/>/);
   });
+
+  it('Я13: нижнее меню родителя, гостя и кассы, выход без сохранения и статус заказа идут через tr()', async () => {
+    const app = SOURCES['../App.tsx'];
+    expect(app).not.toMatch(/label: '[^']*[А-Яа-я]/);
+    expect(SOURCES['../nav/DirtyGuardHost.tsx']).toMatch(/title: tr\('Уйти без сохранения\?'\)/);
+    const { orderStatusLabel } = await import('../lib/equipment');
+    setLangForTests('en');
+    expect(orderStatusLabel('ready')).toBe('Ready for pickup');
+    expect(orderStatusLabel('cancelled')).toBe('Cancelled');
+    expect(tr('Расписание')).toBe(EN['Расписание']);
+    setLangForTests('ru');
+    expect(orderStatusLabel('ready')).toBe('Готов к выдаче');
+  });
+  it('Я14: в меню тренера и админа на английском нет двух одинаковых пунктов («Отметки» и «Посещаемость»)', async () => {
+    const { coachBar } = await import('../lib/coachMenu');
+    setLangForTests('en');
+    for (const withKid of [false, true]) {
+      const labels = coachBar(withKid).map(x => tr(x.label));
+      expect(new Set(labels).size).toBe(labels.length);
+    }
+    expect(tr('Отметки')).not.toBe(tr('Посещаемость'));
+  });
 });

@@ -595,7 +595,7 @@ export const EN: Record<string, string> = {
   'Не получилось войти': 'Could not sign in',
   // Тренер: экраны занятий, матчей, событий, взносов, учета
   'Не удалось загрузить расписание': 'Couldn\'t load the schedule',
-  'Отметки': 'Attendance',
+  'Отметки': 'Roll call',
   'Тип занятий': 'Session type',
   'Индивидуальные': 'Individual',
   'Дата': 'Date',
@@ -2116,4 +2116,17 @@ export const EN: Record<string, string> = {
   'Взносы событий': 'Event fees',
   'Взнос матча': 'Match fee',
   'Взнос события': 'Event fee',
+  // Меню, выход без сохранения, статусы заказа экипировки
+  'Касса': 'Cash desk',
+  'Главная': 'Home',
+  'Уйти без сохранения?': 'Leave without saving?',
+  'Введенные изменения не сохранятся.': 'Your changes won\'t be saved.',
+  'Уйти': 'Leave',
+  'Не удалось подтвердить вход. Закройте приложение и откройте его заново.': 'Couldn\'t confirm sign-in. Close the app and open it again.',
+  'Профиль не найден. Попробуйте войти еще раз.': 'Profile not found. Try signing in again.',
+  'Новый': 'New',
+  'Принят в заказ': 'Accepted',
+  'Начался пошив': 'Sewing started',
+  'Готов к выдаче': 'Ready for pickup',
+  'Выдан': 'Handed out',
 };
