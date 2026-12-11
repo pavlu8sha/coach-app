@@ -118,6 +118,16 @@ describe('предпросмотр карточки', () => {
   });
 });
 
+describe('публичная ссылка: заполненность профиля', () => {
+  it('в блоке ссылки пустые поля профиля помечены', async () => {
+    open({ ...input, firstName: null, lastName: null, position: null });
+    await screen.findByRole('checkbox', { name: 'В ссылке: Имя' });
+    expect(screen.getByText('— не заполнено в профиле')).toBeInTheDocument();
+    expect(screen.getByText('— не заполнена в профиле')).toBeInTheDocument();
+    expect(screen.queryByText(/— не указана/)).toBeNull();
+  });
+});
+
 describe('сохранить и поделиться', () => {
   it('К1.6: «Сохранить картинку» скачивает karta-Аня-Петрова.png, под кнопками подсказка на случай, если файл не скачался', async () => {
     open();
@@ -178,6 +188,23 @@ describe('сохранить и поделиться', () => {
       expect(screen.queryByRole('img', { name: /^Сохраняемая карточка/ })).toBeNull();
       expect(revoke).toHaveBeenCalledWith('blob:card');
       expect(screen.getByRole('button', { name: 'Сохранить картинку' })).toBeInTheDocument();
+    } finally {
+      delete (window as unknown as { Telegram?: unknown }).Telegram;
+    }
+  });
+
+  it('К1.17: в режиме сохранения при поддержке системного «Поделиться» есть кнопка отправки файла, подсказка про неё', async () => {
+    (window as unknown as { Telegram: unknown }).Telegram = { WebApp: { initData: 'query_id=1', ready() {}, expand() {}, themeParams: {} } };
+    const share = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'canShare', { value: () => true, configurable: true });
+    Object.defineProperty(navigator, 'share', { value: share, configurable: true });
+    try {
+      open();
+      fireEvent.click(await saveBtn());
+      await screen.findByRole('img', { name: /^Сохраняемая карточка/ });
+      expect(screen.getByText(/«Поделиться», затем «Сохранить изображение»/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Поделиться' }));
+      await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
     } finally {
       delete (window as unknown as { Telegram?: unknown }).Telegram;
     }
