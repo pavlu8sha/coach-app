@@ -12,7 +12,9 @@ import { gel, monthIso, monthName } from './MonthPayments';
 interface SrcSum { club_id: string; source: string; receipts_count: number; receipts_sum: number; reversals_count: number; reversals_sum: number; total_sum: number }
 interface Summary {
   sources: SrcSum[];
-  paid_flags_without_money: { match: number; tournament: number; individual: number; extra: number };
+  paid_flags_without_money: { match: number; tournament: number; individual: number; extra: number; visit?: number; own_visit?: number };
+  // #1025: исторические отметки «оплачено» без денежной операции, сумма информационная (не деньги); у старого сервера ключа нет
+  paid_flags_info?: Record<'match' | 'tournament' | 'individual' | 'extra' | 'visit' | 'own_visit' | 'total', { count: number; sum: number }>;
   currency_not_stored: boolean;
   branch_unknown: boolean;
   legacy_without_recorded_at: number;
@@ -260,7 +262,12 @@ export default function OwnerIncome() {
   const reversals = round2((summary?.sources ?? []).reduce((a, x) => a + Number(x.reversals_sum), 0));
   const clubs = new Set((summary?.sources ?? []).map(x => x.club_id)).size;
   const flags = summary?.paid_flags_without_money;
-  const flagsTotal = flags ? flags.match + flags.tournament + flags.individual + flags.extra : 0;
+  const info = summary?.paid_flags_info;
+  const flagsTotal = info ? Number(info.total.count) : flags ? flags.match + flags.tournament + flags.individual + flags.extra + (flags.visit ?? 0) + (flags.own_visit ?? 0) : 0;
+  const flagKinds: { key: 'match' | 'tournament' | 'individual' | 'extra' | 'visit' | 'own_visit'; label: string }[] = [
+    { key: 'match', label: 'Матчи' }, { key: 'tournament', label: 'Турниры' }, { key: 'individual', label: 'Индивидуальные' },
+    { key: 'extra', label: 'Дополнительные' }, { key: 'visit', label: 'Доп. посещения' }, { key: 'own_visit', label: 'Оплата за визит' },
+  ];
 
   return (
     <main style={{ maxWidth: 560, margin: '0 auto', padding: '12px 16px calc(88px + var(--ks-safe-b))' }}>
@@ -314,9 +321,18 @@ export default function OwnerIncome() {
           {summary.currency_not_stored && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>Валюта в данных не хранится: суммы показаны в лари, как в остальном приложении.</p>}
           {summary.branch_unknown && !bd && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>Филиал в платежах не хранится: разбивки по филиалам нет.</p>}
           {flagsTotal > 0 && flags && (
-            <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>
-              Отметок «оплачено» без записи о деньгах за всё время (не по периоду): {flagsTotal} (матчи {flags.match}, турниры {flags.tournament}, индивидуальные {flags.individual}, дополнительные {flags.extra}). В суммы они не входят.
-            </p>
+            <>
+              <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>
+                Исторические отметки «оплачено» без записи о деньгах за всё время (не по периоду): {flagsTotal}{info ? ` на ${gel(Number(info.total.sum))}` : ''}.
+                Это не подтверждённые поступления, в суммы и графики не входят.
+              </p>
+              <ul aria-label="Исторические отметки по видам" className="ks-muted" style={{ margin: '0 0 4px', paddingLeft: 20 }}>
+                {flagKinds.map(k => {
+                  const n = info ? Number(info[k.key].count) : Number(flags[k.key] ?? 0);
+                  return <li key={k.key}>{k.label}: {n}{info ? ` (${gel(Number(info[k.key].sum))})` : ''}</li>;
+                })}
+              </ul>
+            </>
           )}
           {summary.legacy_without_recorded_at > 0 && (
             <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>Старых записей без времени внесения: {summary.legacy_without_recorded_at}.</p>

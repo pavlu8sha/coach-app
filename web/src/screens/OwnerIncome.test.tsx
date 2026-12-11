@@ -18,7 +18,11 @@ const summary = {
     { club_id: C, source: 'camp', receipts_count: 2, receipts_sum: 250, reversals_count: 1, reversals_sum: -50, total_sum: 200 },
     { club_id: C, source: 'service', receipts_count: 1, receipts_sum: 105, reversals_count: 0, reversals_sum: 0, total_sum: 105 },
   ],
-  paid_flags_without_money: { match: 1, tournament: 0, individual: 2, extra: 0 },
+  paid_flags_without_money: { match: 1, tournament: 0, individual: 2, extra: 0, visit: 1, own_visit: 0 },
+  paid_flags_info: {
+    match: { count: 1, sum: 30 }, tournament: { count: 0, sum: 0 }, individual: { count: 2, sum: 50 }, extra: { count: 0, sum: 0 },
+    visit: { count: 1, sum: 20 }, own_visit: { count: 0, sum: 0 }, total: { count: 4, sum: 100 },
+  },
   currency_not_stored: true, branch_unknown: true, legacy_without_recorded_at: 4,
 };
 const row = (i: number, over: Record<string, unknown> = {}) => ({
@@ -75,16 +79,25 @@ describe('Экран «Поступления» владельца', () => {
     await screen.findByText('Что учтено');
     expect(screen.getByText(/Валюта в данных не хранится/)).toBeInTheDocument();
     expect(screen.getByText(/разбивки по филиалам нет/)).toBeInTheDocument();
-    expect(screen.getByText(/Отметок «оплачено» без записи о деньгах за всё время \(не по периоду\): 3 \(матчи 1, турниры 0, индивидуальные 2, дополнительные 0\)/)).toBeInTheDocument();
+    // #1025 PR-1: шесть видов с числом и суммой, общий итог, подпись «не деньги»
+    expect(screen.getByText(/Исторические отметки «оплачено» без записи о деньгах за всё время \(не по периоду\): 4 на 100/)).toBeInTheDocument();
+    expect(screen.getByText(/не подтверждённые поступления.*в суммы и графики не входят/)).toBeInTheDocument();
+    const kinds = screen.getByRole('list', { name: 'Исторические отметки по видам' });
+    expect(within(kinds).getAllByRole('listitem')).toHaveLength(6);
+    expect(within(kinds).getByText(/Матчи: 1/)).toBeInTheDocument();
+    expect(within(kinds).getByText(/Индивидуальные: 2/)).toBeInTheDocument();
+    expect(within(kinds).getByText(/Доп\. посещения: 1/)).toBeInTheDocument();
+    expect(within(kinds).getByText(/Оплата за визит: 0/)).toBeInTheDocument();
     expect(screen.getByText(/Старых записей без времени внесения: 4/)).toBeInTheDocument();
   });
 
   it('Э6: нулевые счётчики не выводятся (кроме валюты и филиала)', async () => {
-    fake.rpc.owner_income_summary = () => ({ ...summary, paid_flags_without_money: { match: 0, tournament: 0, individual: 0, extra: 0 }, legacy_without_recorded_at: 0 });
+    fake.rpc.owner_income_summary = () => ({ ...summary, paid_flags_without_money: { match: 0, tournament: 0, individual: 0, extra: 0, visit: 0, own_visit: 0 }, paid_flags_info: undefined, legacy_without_recorded_at: 0 });
     fake.rpc.owner_income_list = () => listOf([row(1)]);
     open();
     await screen.findByText('Что учтено');
     expect(screen.queryByText(/без записи о деньгах/)).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Исторические отметки по видам' })).toBeNull();
     expect(screen.queryByText(/без времени внесения/)).toBeNull();
     expect(screen.getByText(/Валюта в данных не хранится/)).toBeInTheDocument();
   });

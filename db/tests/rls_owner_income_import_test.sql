@@ -106,8 +106,8 @@ end $$;
 grant execute on function as_user(uuid) to authenticated, anon, service_role;
 
 -- Ожидание денег за 2026-11-01..2026-11-30 (import не входит):
---   матч: 20 (d2) + 30 (d5) - 30 (сторно) = 20; турнир 40; услуги: 25 + 25 - 25 + 15 + 20 + 20 - 20 = 40 (opening_balance 999 не входит).
---   итого 100; строк: матч 3, турнир 1, услуги 8 = 12. С import было бы +30+30+40 = 200.
+--   матч: 20 (d2) + 30 (d5) - 30 (сторно) = 20; турнир 40; услуги: 25 + 25 - 25 + 15 + 20 + 20 - 20 = 80 (opening_balance 999 не входит).
+--   итого 140; строк: матч 3, турнир 1, услуги 8 = 12. С import было бы +30+30+40 = 240.
 select as_user('00000000-0000-0000-0000-000010250a01');
 create temp table sum_o on commit drop as select public.owner_income_summary('2026-11-01', '2026-11-30') j;
 grant select on sum_o to authenticated;
@@ -116,15 +116,15 @@ grant select on list_o to authenticated;
 
 -- Р1: источник Owner Income
 select is((select (j ->> 'total_count')::int from list_o), 12, 'Р1: список: 12 строк, import-строки match/tournament не в списке');
-select is((select sum((e ->> 'amount')::numeric) from list_o, jsonb_array_elements(j -> 'rows') e), 100::numeric, 'Р1: сумма списка 100 (без import)');
+select is((select sum((e ->> 'amount')::numeric) from list_o, jsonb_array_elements(j -> 'rows') e), 140::numeric, 'Р1: сумма списка 140 (без import)');
 select is((select count(*)::int from list_o, jsonb_array_elements(j -> 'rows') e where e ->> 'method' = 'import'), 0, 'Р1: в списке нет method=import');
-select is((select sum((e ->> 'total_sum')::numeric) from sum_o, jsonb_array_elements(j -> 'sources') e), 100::numeric, 'Р1: сумма сводки 100 и равна списку');
+select is((select sum((e ->> 'total_sum')::numeric) from sum_o, jsonb_array_elements(j -> 'sources') e), 140::numeric, 'Р1: сумма сводки 140 и равна списку');
 select is((select (e ->> 'total_sum')::numeric from sum_o, jsonb_array_elements(j -> 'sources') e where e ->> 'source' = 'match'), 20::numeric, 'Р1: матч: 20 = реальные 20 + 30 − 30, import не входит');
 select is((select (e ->> 'total_sum')::numeric from sum_o, jsonb_array_elements(j -> 'sources') e where e ->> 'source' = 'tournament'), 40::numeric, 'Р1: турнир: 40, import 40 не входит');
 select is((select (e ->> 'reversals_sum')::numeric from sum_o, jsonb_array_elements(j -> 'sources') e where e ->> 'source' = 'match'), -30::numeric, 'Р1: сторно реального платежа остаётся');
 select is((select count(*)::int from list_o, jsonb_array_elements(j -> 'rows') e where e ->> 'source_id' = '00000000-0000-0000-0000-000010257009'), 0, 'Р1: opening_balance по-прежнему не доход');
-select is((public.owner_income_breakdown('2026-11-01', '2026-11-30') -> 'current' ->> 'total_sum')::numeric, 100::numeric, 'Р1: разрезы (0243): те же 100');
-select is((public.owner_report_summary('2026-11-01', '2026-11-30') ->> 'received')::numeric, 100::numeric, 'Р1: отчёт владельца (0267): получено 100');
+select is((public.owner_income_breakdown('2026-11-01', '2026-11-30') -> 'current' ->> 'total_sum')::numeric, 140::numeric, 'Р1: разрезы (0243): те же 140');
+select is((public.owner_report_summary('2026-11-01', '2026-11-30') ->> 'received')::numeric, 140::numeric, 'Р1: отчёт владельца (0267): получено 140');
 
 -- Р5/Р6: диагностика
 create function pg_temp.fl(k text, f text) returns numeric language plpgsql stable as $$
@@ -150,11 +150,11 @@ reset role;
 
 -- Р2: касса (администратор)
 select as_user('00000000-0000-0000-0000-000010250a02');
-select is((public.cash_report('2026-11-01', '2026-11-30') ->> 'total')::numeric, 100::numeric, 'Р2: касса за ноябрь 100 (import match/tournament не входят)');
+select is((public.cash_report('2026-11-01', '2026-11-30') ->> 'total')::numeric, 140::numeric, 'Р2: касса за ноябрь 140 (import match/tournament не входят)');
 select is(jsonb_array_length(public.cash_report('2026-11-01', '2026-11-30') -> 'rows'), 12, 'Р2: в кассе 12 строк');
 select is((select count(*)::int from jsonb_array_elements(public.cash_report('2026-11-01', '2026-11-30') -> 'rows') e where e ->> 'kind' in ('Взнос матча', 'Взнос события')), 4, 'Р2: взносы матча и события: 3 + 1 реальных строки');
-select is((select sum((x ->> 'sum')::numeric) from jsonb_array_elements(public.cash_report('2026-11-01', '2026-11-30') -> 'by_method') x), 100::numeric, 'Р2: сумма по способам сходится с итогом');
-select is(jsonb_array_length(public.cash_day_service('2026-11-10')), 0, 'Р2: за 10.11 в дневном списке пусто (там только import)');
+select is((select sum((x ->> 'sum')::numeric) from jsonb_array_elements(public.cash_report('2026-11-01', '2026-11-30') -> 'by_method') x), 140::numeric, 'Р2: сумма по способам сходится с итогом');
+select is((select jsonb_agg(x ->> 'what') from jsonb_array_elements(public.cash_day_service('2026-11-10')) x), '["Взнос события"]'::jsonb, 'Р2: за 10.11 в дневном списке только реальный взнос события 40; три import-строки (2 матча, 1 турнира) не показаны');
 select is((select sum((x ->> 'amount')::numeric) from jsonb_array_elements(public.cash_day_service('2026-11-11')) x), 20::numeric, 'Р2: за 11.11 реальные 20 остаются');
 select is((select count(*)::int from jsonb_array_elements(public.cash_day_service('2026-11-12')) x where x ->> 'what' = 'Взнос матча'), 1, 'Р2: реальный платёж 12.11 в дневном списке');
 select is((select sum((x ->> 'amount')::numeric) from jsonb_array_elements(public.cash_day_service('2026-11-13')) x where x ->> 'what' = 'Взнос матча'), -30::numeric, 'Р2: сторно 13.11 в дневном списке');

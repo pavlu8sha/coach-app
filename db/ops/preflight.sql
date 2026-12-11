@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0275 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0276 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -370,6 +370,13 @@ with m(migration, applied) as (values
     and pg_get_functiondef(to_regprocedure('public.owner_report_summary(date,date)')) like '%other_income%'
     and pg_get_functiondef(to_regprocedure('public.owner_direction_report(date,date)')) like '%other_income%'
     and pg_get_functiondef(to_regprocedure('public.owner_event_budget(text,uuid)')) like '%other_income%'
+  ), false))
+,
+  ('0276_owner_income_import_not_money', coalesce((
+    position('import' in pg_get_functiondef(to_regprocedure('owner_private.income_rows(uuid[],date,date)'))) > 0
+    and position('paid_flags_info' in pg_get_functiondef(to_regprocedure('public.owner_income_summary(date,date)'))) > 0
+    and position('import' in pg_get_functiondef(to_regprocedure('public.cash_report(date,date,text,uuid,text)'))) > 0
+    and position('import' in pg_get_functiondef(to_regprocedure('public.cash_day_service(date)'))) > 0
   ), false))
 ),
 overrides(migration, status) as (
