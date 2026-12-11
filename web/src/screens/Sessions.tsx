@@ -10,6 +10,7 @@ import { Failure, Loading } from './Message';
 import GuestVisits from './GuestVisits';
 import OwnVisits, { ATTENDANCE_SAVED } from './OwnVisits';
 import { isMissingColumn } from '../lib/payMode';
+import DayChange, { DayChangeGate } from './DayChange';
 
 import { onRosterOn, type StatusLogPoint } from '../lib/playerStatus';
 
@@ -22,7 +23,7 @@ const isMissingRpc = (e: unknown): boolean => {
 };
 
 type Status = 'present' | 'absent' | 'excused';
-interface Slot { group_id: string; weekday: number; kind: string }
+interface Slot { id?: string; group_id: string; weekday: number; kind: string; starts_at?: string; ends_at?: string | null; location?: string | null }
 interface Player { id: string; full_name: string }
 
 interface RosterRow { session_id: string; starts_at: string; topic: string | null; goalkeepers: boolean; player_id: string | null; full_name: string | null; attended: boolean | null }
@@ -66,10 +67,12 @@ export default function Sessions({ groups, admin = false }: { groups: CoachGroup
   const [reload, setReload] = useState(0);
   const [indList, setIndList] = useState<IndSession[] | null>(null);
   const [indError, setIndError] = useState<string | null>(null);
+  const [dayChangeOpen, setDayChangeOpen] = useState(false);
+  const [reloadChanges, setReloadChanges] = useState(0);
 
   useEffect(() => {
     void (async () => {
-      const r = await supabase.from('weekly_schedule').select('group_id, weekday, kind');
+      const r = await supabase.from('weekly_schedule').select('id, group_id, weekday, starts_at, ends_at, location, kind');
       if (r.error) return setError(errMsg(r.error));
       setSlots((r.data ?? []) as Slot[]);
     })();
@@ -107,6 +110,10 @@ export default function Sessions({ groups, admin = false }: { groups: CoachGroup
   const scheduled = (g: CoachGroup) => slots.some(x => x.group_id === g.id && x.weekday === dow && x.kind === 'Групповая');
   const shown = groups.filter(g => !isIndGroup(g.name) && (all || scheduled(g)));
   const gid = shown.some(g => g.id === gidPick) ? gidPick : shown[0]?.id ?? '';
+  const gidGroup = shown.find(g => g.id === gid);
+  if (dayChangeOpen && gidGroup) {
+    return <DayChange groupId={gid} groupName={gidGroup.name} date={date} slots={slots.filter(x => x.group_id === gid) as never} onBack={() => setDayChangeOpen(false)} onSaved={() => setReloadChanges(n => n + 1)} />;
+  }
 
   return (
     <main className="page">
@@ -122,9 +129,11 @@ export default function Sessions({ groups, admin = false }: { groups: CoachGroup
             <EmptyState icon="box" title="Нет занятий в расписании" text="В этот день по расписанию тренировок нет. Для дополнительной или перенесенной нажмите «Другая группа (доп. или перенос)…»." />
           ) : (
             <>
-              <Roster key={`${gid}|${date}`} gid={gid} date={date} />
-              <OwnVisits key={`own|${gid}|${date}`} gid={gid} date={date} admin={admin} />
-              <GuestVisits key={`guest|${gid}|${date}`} gid={gid} date={date} admin={admin} />
+              <DayChangeGate key={`dc|${gid}|${date}|${reloadChanges}`} gid={gid} date={date} canChange={date >= today() && scheduled(gidGroup!)} onOpen={() => dirtyGuard.leave(() => setDayChangeOpen(true))}>
+                <Roster key={`${gid}|${date}`} gid={gid} date={date} />
+                <OwnVisits key={`own|${gid}|${date}`} gid={gid} date={date} admin={admin} />
+                <GuestVisits key={`guest|${gid}|${date}`} gid={gid} date={date} admin={admin} />
+              </DayChangeGate>
             </>
           )}
           <button type="button" className="ks-link" aria-pressed={all} onClick={() => changeAll(!all)}>

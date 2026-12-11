@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0279 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0280 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -381,6 +381,22 @@ with m(migration, applied) as (values
       = '~|~|ISANI|ORTACHALA U9|U10|U13-B/C|U13-A' end
     and exists (select 1 from pg_proc where oid = to_regprocedure('public.player_profiles_before_write()') and position('already taken' in prosrc) = 0)
   ), false)),
+  ('0280_schedule_day_change', coalesce((
+    to_regclass('public.schedule_day_changes') is not null
+    and to_regclass('public.schedule_day_change_log') is not null
+    and to_regprocedure('public.schedule_day_change_set(uuid,date,uuid,time without time zone,time without time zone,text,boolean,text,boolean)') is not null
+    and to_regprocedure('public.schedule_day_change_clear(uuid,date,uuid,boolean)') is not null
+    and to_regprocedure('public.schedule_day_change_preview(uuid,date,uuid,time without time zone,time without time zone,text,boolean,text)') is not null
+    and to_regprocedure('public.schedule_day_changes_list(uuid,date,date)') is not null
+    and not has_table_privilege('authenticated', to_regclass('public.schedule_day_changes'), 'insert')
+    and not has_table_privilege('authenticated', to_regclass('public.schedule_day_changes'), 'select')
+    and has_function_privilege('authenticated', to_regprocedure('public.schedule_day_change_set(uuid,date,uuid,time without time zone,time without time zone,text,boolean,text,boolean)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.schedule_day_change_set(uuid,date,uuid,time without time zone,time without time zone,text,boolean,text,boolean)'), 'execute')
+    and pg_get_functiondef(to_regprocedure('public.parent_calendar(uuid,date,date)')) like '%schedule_day_changes%'
+    and pg_get_functiondef(to_regprocedure('public.parent_calendar(uuid,date,date)')) like '%parent_access_ok%'
+    and pg_get_functiondef(to_regprocedure('public.open_session(uuid,date)')) like '%schedule_day_changes%'
+  ), false))
+,
   ('0278_owner_request_id', coalesce((
     exists (select 1 from pg_attribute a where a.attrelid = to_regclass('owner_private.expenses') and a.attname = 'request_id' and not a.attisdropped)
     and exists (select 1 from pg_index x where x.indexrelid = to_regclass('owner_private.expenses_request_uq') and x.indisunique and x.indrelid = to_regclass('owner_private.expenses'))

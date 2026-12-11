@@ -17,7 +17,7 @@ interface CalendarEvent {
   event_type: 'match' | 'training';
   title: string;
   location: string | null;
-  event_status: 'past' | 'completed' | 'upcoming';
+  event_status: 'past' | 'completed' | 'upcoming' | 'cancelled';
   attendance_status: 'present' | 'absent' | 'excused' | 'played' | 'not_played' | null;
 }
 
@@ -51,6 +51,7 @@ const formatTime = (time: string | null) => time ? time.slice(0, 5) : null;
 const clockTbilisi = (iso: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tbilisi', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso));
 
 function statusLabel(event: CalendarEvent) {
+  if (event.event_status === 'cancelled') return 'Отменена';
   if (event.event_type === 'match' && event.event_status === 'completed') return 'Завершен';
   if (event.event_status === 'past') {
     if (event.attendance_status === 'present') return 'Был';
@@ -59,6 +60,8 @@ function statusLabel(event: CalendarEvent) {
     return 'Прошло';
   }
   if (event.event_type === 'match') return 'Матч';
+  if (event.title.includes('время изменено')) return 'Время изменено';
+  if (event.title.includes('место изменено')) return 'Место изменено';
   return event.title.includes('расписанию') ? 'По расписанию' : 'Предстоит';
 }
 

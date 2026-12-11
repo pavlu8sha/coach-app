@@ -188,7 +188,9 @@ select is(
         -- 0253 (#895): кандидаты в список «Отметок» по истории групп; только администратор и тренер (is_admin() or is_any_coach() внутри), без пользователя отказ 42501
         'group_roster_on_date',
         -- 0271 (#654, К2): приватное фото игрока; родитель с действующим доступом (is_guardian_of и parent_access_ok) или ребёнок (is_self_player) внутри, без пользователя отказ 42501
-        'player_photo_get', 'player_photo_set', 'player_photo_remove')),
+        'player_photo_get', 'player_photo_set', 'player_photo_remove',
+        -- 0280: время и отмена тренировки группы на один день; администратор и тренер клуба группы (sdc_check_access, roster_access_ok внутри), родителю отказ 42501; прямая запись в таблицу закрыта
+        'schedule_day_change_preview', 'schedule_day_change_set', 'schedule_day_change_clear', 'schedule_day_changes_list')),
   '', 'список функций, доступных вошедшим пользователям, не расширился без решения');
 
 select is(
