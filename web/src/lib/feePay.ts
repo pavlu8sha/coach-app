@@ -36,7 +36,7 @@ export async function payFee(p: FeePayInput, req: string): Promise<FeePayResult>
 
 export const DUPLICATE_FEE_PAY_NOTE = 'Эта оплата уже была записана ранее, вторая не создана.';
 
-/** Понятный текст для ошибок ключа и неприменённой миграции; остальное — как раньше. */
+/** Понятный текст для ошибок ключа и непримененной миграции; остальное — как раньше. */
 export function feePayError(m: string, fallback: (m: string) => string): string {
   if (/request id reused/.test(m)) return 'Оплата с этим действием уже записана с другими данными. Проверьте список оплат.';
   if (/(match_pay_req|event_pay_req)/.test(m) && /(does not exist|schema cache|not find)/i.test(m)) return 'Миграция 0281 еще не применена.';

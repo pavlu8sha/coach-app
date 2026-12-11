@@ -27,7 +27,7 @@ describe('feePay (#877)', () => {
     expect(fake.rpcCalls('event_pay_req')[0]).toMatchObject({ req: 'k2', t: 't1' });
   });
 
-  it('тексты ошибок ключа и неприменённой миграции', () => {
+  it('тексты ошибок ключа и непримененной миграции', () => {
     expect(feePayError('request id reused', m => m)).toMatch(/другими данными/);
     expect(feePayError('Could not find the function public.match_pay_req in the schema cache', m => m)).toBe('Миграция 0281 еще не применена.');
     expect(feePayError('forbidden', m => `x:${m}`)).toBe('x:forbidden');
