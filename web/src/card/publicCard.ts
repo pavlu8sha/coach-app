@@ -91,8 +91,9 @@ async function render(root: HTMLElement, c: PublicCard) {
 
 export function mountPublicCard(root: HTMLElement, pathname: string): void {
   const tok = cardTokenFromPath(pathname);
-  const dead = () => message(root, 'Ссылка не работает', 'Попросите родителя прислать новую ссылку.');
-  if (!tok) return dead();
+  // Код нужен только для разбора обращений: P = в адресе нет токена, S = сервер вернул пусто. Причину (отключена, устарела) он не раскрывает.
+  const dead = (code: 'P' | 'S') => message(root, 'Ссылка не работает', `Попросите родителя прислать новую ссылку. Код: ${code}`);
+  if (!tok) return dead('P');
   let busy = false;
   const load = async () => {
     if (busy) return;
@@ -102,7 +103,7 @@ export function mountPublicCard(root: HTMLElement, pathname: string): void {
       const r = await fetchCard(tok);
       if (r === 'config') return message(root, 'Не удалось загрузить карточку', 'Страница временно недоступна. Попробуйте позже.', load);
       if (r === 'error') return message(root, 'Не удалось загрузить карточку', 'Нет связи с сервером. Попробуйте ещё раз.', load);
-      if (r.data === null || r.data === undefined) return dead();
+      if (r.data === null || r.data === undefined) return dead('S');
       if (!isCard(r.data)) return message(root, 'Не удалось загрузить карточку', 'Ответ сервера не распознан. Попробуйте позже.', load);
       await render(root, r.data);
     } catch {

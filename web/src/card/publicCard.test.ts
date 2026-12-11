@@ -67,12 +67,14 @@ describe('публичная карточка', () => {
     const root = mount(`/card/${TOK}`);
     await waitFor(() => expect(screen.getByText('Ссылка не работает')).toBeInTheDocument());
     expect(root.textContent).not.toMatch(/отключ|удал|неактив/i);
+    expect(root.textContent).toContain('Код: S'); // ответ сервера пуст: безопасный код для разбора, причину не раскрывает
   });
 
   it('П2.2: неверный адрес не вызывает сервер', async () => {
     api({});
     mount('/card/abc');
     expect(screen.getByText('Ссылка не работает')).toBeInTheDocument();
+    expect(document.body.textContent).toContain('Код: P'); // в адресе нет токена
     expect(calls).toHaveLength(0);
   });
 
