@@ -18,6 +18,16 @@ export function cardTokenFromPath(pathname: string): string | null {
   return TOKEN.test(parts[1]) ? parts[1] : null;
 }
 
+/** Токен из адреса /card#<токен> (основной вид) или /card/<токен> (прежний): после # адрес не уходит на сервер и не теряется при переадресации. */
+export function cardTokenFromLocation(pathname: string, hash: string): string | null {
+  const fromPath = cardTokenFromPath(pathname);
+  if (fromPath) return fromPath;
+  const parts = pathname.split('/').filter(Boolean);
+  if (parts.length !== 1 || parts[0] !== 'card') return null;
+  const h = hash.startsWith('#') ? hash.slice(1) : hash;
+  return TOKEN.test(h) ? h : null;
+}
+
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cls?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
   if (text !== undefined) e.textContent = text;
@@ -89,10 +99,11 @@ async function render(root: HTMLElement, c: PublicCard) {
   root.replaceChildren(main);
 }
 
-export function mountPublicCard(root: HTMLElement, pathname: string): void {
-  const tok = cardTokenFromPath(pathname);
-  const dead = () => message(root, 'Ссылка не работает', 'Попросите родителя прислать новую ссылку.');
-  if (!tok) return dead();
+export function mountPublicCard(root: HTMLElement, pathname: string, hash = ''): void {
+  const tok = cardTokenFromLocation(pathname, hash);
+  // Код нужен только для разбора обращений: P = в адресе нет токена, S = сервер вернул пусто. Причину (отключена, устарела) он не раскрывает.
+  const dead = (code: 'P' | 'S') => message(root, 'Ссылка не работает', `Попросите родителя прислать новую ссылку. Код: ${code}`);
+  if (!tok) return dead('P');
   let busy = false;
   const load = async () => {
     if (busy) return;
@@ -102,7 +113,7 @@ export function mountPublicCard(root: HTMLElement, pathname: string): void {
       const r = await fetchCard(tok);
       if (r === 'config') return message(root, 'Не удалось загрузить карточку', 'Страница временно недоступна. Попробуйте позже.', load);
       if (r === 'error') return message(root, 'Не удалось загрузить карточку', 'Нет связи с сервером. Попробуйте ещё раз.', load);
-      if (r.data === null || r.data === undefined) return dead();
+      if (r.data === null || r.data === undefined) return dead('S');
       if (!isCard(r.data)) return message(root, 'Не удалось загрузить карточку', 'Ответ сервера не распознан. Попробуйте позже.', load);
       await render(root, r.data);
     } catch {
