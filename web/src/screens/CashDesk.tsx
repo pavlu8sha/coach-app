@@ -115,7 +115,7 @@ async function loadDues(p: Pl, nextDue = false): Promise<{ dues: Due[]; missing:
   const [mFees, mPays, tFees, tPays] = await Promise.all([
     supabase.from('match_fees').select('match_id, amount, paid, matches(played_on, team, opponent, kind)').eq('player_id', p.id),
     supabase.from('match_payments').select('match_id, amount').eq('player_id', p.id),
-    supabase.from('tournament_fees').select('tournament_id, amount, paid, tournaments(name, kind, team)').eq('player_id', p.id),
+    supabase.from('tournament_fees').select('tournament_id, amount, paid, tournaments(name, kind, team, status)').eq('player_id', p.id),
     supabase.from('tournament_payments').select('tournament_id, amount').eq('player_id', p.id),
   ]);
   const sumBy = (rows: unknown, key: string) => { const m = new Map<string, { sum: number; n: number }>(); ((rows ?? []) as Record<string, unknown>[]).forEach(x => { const k = String(x[key]); const c = m.get(k) ?? { sum: 0, n: 0 }; m.set(k, { sum: c.sum + Number(x.amount), n: c.n + 1 }); }); return m; };
@@ -135,7 +135,8 @@ async function loadDues(p: Pl, nextDue = false): Promise<{ dues: Due[]; missing:
   if (tFees.error || tPays.error) missing.push('взносы событий');
   else {
     const pays = sumBy(tPays.data, 'tournament_id');
-    ((tFees.data ?? []) as unknown as { tournament_id: string; amount: number; paid: boolean; tournaments: { name: string | null; kind: string; team: string } | null }[]).forEach(f => {
+    ((tFees.data ?? []) as unknown as { tournament_id: string; amount: number; paid: boolean; tournaments: { name: string | null; kind: string; team: string; status?: string } | null }[]).forEach(f => {
+      if (f.tournaments?.status === 'cancelled') return; // отменённый турнир: долга нет (0270)
       const fee = Number(f.amount);
       const got = paidOf(pays, f.tournament_id, fee, f.paid);
       if (fee <= 0 || got >= fee) return;

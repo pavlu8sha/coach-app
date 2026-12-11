@@ -21,7 +21,7 @@ const API = {
 
 // Взносы события или матча (только администратор): сумма, оплата одному или нескольким со способом и датой, скидка, отмена оплаты.
 // Для матча участников взноса добавляют из состава (addable): сумма берётся из поля «Взнос с игрока».
-export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event', addable = [], coach = false, rsvp = false, playedIds }: { eventId: string; reloadKey: number; onChanged: () => void; mode?: 'event' | 'match'; coach?: boolean; rsvp?: boolean; playedIds?: string[]; addable?: { id: string; name: string }[] }) {
+export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event', addable = [], coach = false, rsvp = false, playedIds, cancelled = false }: { cancelled?: boolean; eventId: string; reloadKey: number; onChanged: () => void; mode?: 'event' | 'match'; coach?: boolean; rsvp?: boolean; playedIds?: string[]; addable?: { id: string; name: string }[] }) {
   const api = API[mode];
   const [fees, setFees] = useState<FeeRow[] | null>(null);
   const [pays, setPays] = useState<PayRow[]>([]);
@@ -85,6 +85,17 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
 
   if (error) return <p className="error">Взносы: {coachError(error)}</p>;
   if (!fees) return null;
+  // отменённое событие: долгов нет (взносы не начисляются), принять оплату и менять суммы нельзя; видны только принятые платежи (возврат делается вручную)
+  if (cancelled) {
+    const paidRows = fees.filter(f => f.paid > 0);
+    return (
+      <section>
+        <h2 className="ks-sub">Взносы</h2>
+        <p className="muted" style={{ marginBottom: 8 }}>Турнир отменён: долги по взносам не начисляются.{paidRows.length > 0 ? ' Принятые платежи сохранены, возврат делается вручную.' : ''}</p>
+        {paidRows.map(f => <ListRow key={f.player_id} avatar={f.full_name} title={f.full_name} sub={[`Оплачено ${money(f.paid)}`]} end={<Pill tone="neutral">Нужен возврат</Pill>} />)}
+      </section>
+    );
+  }
   const debt = fees.reduce((s, f) => s + Math.max(0, f.due - f.paid), 0);
   // взнос только с игравших (0233): пока игравшие отмечены, «оплатили из N» считается от них; оплатившие неигравшие показаны отдельно
   const played = mode === 'match' && playedIds && playedIds.length > 0 ? new Set(playedIds) : null;

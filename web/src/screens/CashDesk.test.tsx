@@ -928,6 +928,15 @@ describe('«К оплате»: сбой чтения взносов матчей
     expect(screen.queryByText(/неполно/)).not.toBeInTheDocument();
   });
 
+  it('0270: взнос отменённого турнира не показан долгом игрока', async () => {
+    seedDues();
+    fake.db.tournament_fees = [{ tournament_id: 't1', player_id: 'p1', amount: 80, paid: false, tournaments: { name: 'Championship 2', kind: 'championship', team: 'U9', status: 'cancelled' } }];
+    await openPlayer();
+    await screen.findByRole('heading', { name: 'Взносы матчей' });
+    expect(screen.queryByRole('heading', { name: 'Взносы событий' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Championship 2/)).not.toBeInTheDocument();
+  });
+
   it.each(['match_fees', 'match_payments'])('отказ %s: названы взносы матчей; события и экипировка доступны', async table => {
     seedDues();
     fake.errors[table] = 'boom';

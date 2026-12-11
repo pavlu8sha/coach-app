@@ -95,6 +95,7 @@ export function EventScreen({ event, groups, admin = false, onBack }: { event: E
   const [finished, setFinished] = useState(isFinished(event));
   const [cancelledEv, setCancelledEv] = useState(isCancelled(event));
   const [reason, setReason] = useState('');
+  const [cancelNote, setCancelNote] = useState<string | null>(event.cancel_reason ?? null);
   const [statusErr, setStatusErr] = useState<string | null>(null);
   // команда «U10» объединяет группы U10-A и U10-B
   const teamGroups = groups.filter(g => g.name === event.team || matchTeam(g.name) === event.team);
@@ -170,6 +171,7 @@ export function EventScreen({ event, groups, admin = false, onBack }: { event: E
     setBusy(false);
     if (r.error) return setStatusErr(coachError(r.error.message));
     setCancelledEv(true);
+    setCancelNote(r0);
   };
   const restoreEvent = async () => {
     setBusy(true);
@@ -197,7 +199,7 @@ export function EventScreen({ event, groups, admin = false, onBack }: { event: E
       <BackNav onBack={onBack} managed />
       <h1>{eventTitle(event)}</h1>
       <p className="muted">{KIND_TITLE[event.kind]} · {event.team}{event.starts_on ? ` · ${fmtDate(event.starts_on)}` : ''} · {cancelledEv ? 'отменён' : finished ? 'завершено' : 'идёт'}</p>
-      {cancelledEv && <p className="ks-card note" role="status">Турнир отменён{event.cancel_reason ? `: ${event.cancel_reason}` : ''}. Состав, игры и платежи не меняются.</p>}
+      {cancelledEv && <p className="ks-card note" role="status">Турнир отменён{cancelNote ? `: ${cancelNote}` : ''}. Состав, игры и платежи не меняются.</p>}
       {admin && !cancelledEv && (
         <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void toggleStatus()}>{finished ? 'Вернуть в работу' : 'Завершить соревнование'}</button>
       )}
@@ -229,7 +231,7 @@ export function EventScreen({ event, groups, admin = false, onBack }: { event: E
         <ListRow key={f.id} avatar={f.full_name} title={f.full_name} end={<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} disabled={busy} onClick={() => { setQ(''); setFound([]); void add([f.id]); }}>Добавить</button>} />
       ))}
       </>}
-      {admin && <EventFees eventId={event.id} reloadKey={reload} onChanged={() => setReload(n => n + 1)} />}
+      {admin && <EventFees eventId={event.id} reloadKey={reload} cancelled={cancelledEv} onChanged={() => setReload(n => n + 1)} />}
       {!cancelledEv && <>
       <h2 className="ks-sub">Добавить игру</h2>
       <label className="ks-label" htmlFor="g-date">Дата</label>
