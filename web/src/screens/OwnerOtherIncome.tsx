@@ -7,6 +7,7 @@ import { Loading } from './Message';
 import { gel, monthIso, monthName } from './MonthPayments';
 import { tbilisiToday } from './OwnerExpenses';
 import { lastDay } from './OwnerIncome';
+import { ownerRequestKey, clearOwnerRequestKey } from '../lib/ownerRequestKey';
 
 // Экран владельца клуба (#269, шаг 4б): «Прочие поступления» (спонсоры и т.п., внесены вручную). Условия: docs/acceptance/owner-finance-269-other-income-2026-12-11.md.
 // Запись не правится и не удаляется, только отмена с причиной. Платежи участников повторно не вносятся. Привязка к мероприятию или сбору делается в их карточке «Бюджет».
@@ -21,8 +22,13 @@ const ERR: [string, string][] = [
   ['reason required', 'Укажите причину отмены (до 300 символов).'],
   ['voided', 'Поступление уже отменено: обновите экран.'],
   ['not found', 'Поступление не найдено: обновите экран.'],
+  ['request id reused', 'Данные изменились после неудачной попытки. Проверьте список за месяц и повторите.'],
+  ['request id required', 'Нужна свежая версия приложения: закройте и откройте его заново.'],
   ['network', 'Нет связи. Попробуйте ещё раз.'],
 ];
+// #1023: ключ операции (0277) живёт, пока нет подтверждённого ответа; повтор тех же данных после потери связи не создаёт вторую запись
+const KEY_SCOPE = 'other_income';
+const withKey = (a: Record<string, unknown>) => ({ ...a, p_request: ownerRequestKey(KEY_SCOPE, a) });
 const incErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? 'Не получилось. Попробуйте ещё раз.';
 const isForbidden = (e: { message: string; code?: string }) => e.code === '42501' || /forbidden/i.test(e.message);
 const num = (s: string) => Number(s.replace(/\s/g, '').replace(',', '.'));
@@ -124,7 +130,7 @@ export default function OwnerOtherIncome() {
           <label className="field">Комментарий<input value={comment} maxLength={500} onChange={e => setComment(e.target.value)} /></label>
           {formErr && <p role="alert" className="ks-muted">{formErr}</p>}
           <div className="ks-btns">
-            <button type="button" className="ks-btn" disabled={busy || !source.trim()} onClick={() => void run(() => supabase.rpc('owner_other_income_add', { p_received_on: date, p_amount: num(amount), p_source: source.trim(), p_method: method, p_comment: comment.trim() || null, p_kind: null, p_target: null, p_line: null }), () => setAdding(false))}>Внести поступление</button>
+            <button type="button" className="ks-btn" disabled={busy || !source.trim()} onClick={() => void run(() => supabase.rpc('owner_other_income_add', withKey({ p_received_on: date, p_amount: num(amount), p_source: source.trim(), p_method: method, p_comment: comment.trim() || null, p_kind: null, p_target: null, p_line: null })), () => { clearOwnerRequestKey(KEY_SCOPE); setAdding(false); })}>Внести поступление</button>
             <button type="button" className="ks-btn secondary" onClick={() => setAdding(false)}>Отмена</button>
           </div>
         </div>

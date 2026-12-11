@@ -7,6 +7,7 @@ import { EmptyState, ListRow, Pill } from '../ui/components';
 import { Loading } from './Message';
 import { gel, monthIso, monthName } from './MonthPayments';
 import { lastDay } from './OwnerIncome';
+import { ownerRequestKey, clearOwnerRequestKey } from '../lib/ownerRequestKey';
 
 // Экран владельца клуба (#269, шаг 1): журнал фактических расходов. Условия: docs/acceptance/owner-finance-269-expenses-2026-12-04.md.
 // Данные и право доступа даёт сервер (owner_expense_*; 0250): клуб и пользователь в вызов не передаются.
@@ -42,8 +43,11 @@ const ERR: [string, string][] = [
   ['not found', 'Запись не найдена: обновите экран.'],
   ['ambiguous club', 'У владельца несколько клубов: раздел пока не поддерживает такой случай.'],
   ['bad period', 'Период указан неверно.'],
+  ['request id reused', 'Данные изменились после неудачной попытки. Проверьте журнал и повторите.'],
+  ['request id required', 'Нужна свежая версия приложения: закройте и откройте его заново.'],
   ['network', 'Нет связи. Попробуйте ещё раз.'],
 ];
+const KEY_SCOPE = 'expense';
 const expErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? 'Не получилось. Попробуйте ещё раз.';
 const isForbidden = (e: { message: string; code?: string }) => e.code === '42501' || /forbidden/i.test(e.message);
 const monthsBack = () => {
@@ -140,8 +144,10 @@ export default function OwnerExpenses() {
     if (!(amount > 0)) return;
     const base = { p_category: form.category || null, p_spent_on: form.spent_on, p_amount: amount, p_location: form.location || null, p_method: form.method || null, p_comment: form.comment.trim() || null };
     const name = form.id ? 'owner_expense_update' : form.template ? 'owner_expense_add_from_template' : 'owner_expense_add';
-    const args = form.id ? { p_id: form.id, ...base } : form.template ? { p_template: form.template, ...base } : base;
-    void call(name, args, () => { setForm(null); setFormErr(null); }, setFormErr);
+    const plain = form.id ? { p_id: form.id, ...base } : form.template ? { p_template: form.template, ...base } : base;
+    // #1023: новый расход уходит с ключом операции (0277); правка ключа не требует
+    const args = form.id ? plain : { ...plain, p_request: ownerRequestKey(KEY_SCOPE, { name, ...plain }) };
+    void call(name, args, () => { if (!form.id) clearOwnerRequestKey(KEY_SCOPE); setForm(null); setFormErr(null); }, setFormErr);
   };
   const doVoid = () => {
     if (!voidId || !reason.trim() || busy) return;
