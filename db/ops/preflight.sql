@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0273 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0275 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -356,7 +356,21 @@ with m(migration, applied) as (values
     and not has_function_privilege('anon', to_regprocedure('public.owner_direction_report(date,date)'), 'execute')
     and not has_function_privilege('public', to_regprocedure('public.owner_direction_report(date,date)'), 'execute')
   ), false)),
-  ('0273_player_card_link', coalesce(to_regclass('public.player_card_links') is not null and to_regprocedure('public.player_card_link_create(uuid,jsonb)') is not null and to_regprocedure('public.player_card_link_set(uuid,jsonb)') is not null and to_regprocedure('public.player_card_link_revoke(uuid)') is not null and to_regprocedure('public.player_card_link_regen(uuid)') is not null and to_regprocedure('public.player_card_link_get(uuid)') is not null and to_regprocedure('public.public_player_card(text)') is not null and not has_table_privilege('authenticated', to_regclass('public.player_card_links'), 'select') and not has_function_privilege('anon', to_regprocedure('public.player_card_link_create(uuid,jsonb)'), 'execute') and has_function_privilege('anon', to_regprocedure('public.public_player_card(text)'), 'execute'), false))
+  ('0273_player_card_link', coalesce(to_regclass('public.player_card_links') is not null and to_regprocedure('public.player_card_link_create(uuid,jsonb)') is not null and to_regprocedure('public.player_card_link_set(uuid,jsonb)') is not null and to_regprocedure('public.player_card_link_revoke(uuid)') is not null and to_regprocedure('public.player_card_link_regen(uuid)') is not null and to_regprocedure('public.player_card_link_get(uuid)') is not null and to_regprocedure('public.public_player_card(text)') is not null and not has_table_privilege('authenticated', to_regclass('public.player_card_links'), 'select') and not has_function_privilege('anon', to_regprocedure('public.player_card_link_create(uuid,jsonb)'), 'execute') and has_function_privilege('anon', to_regprocedure('public.public_player_card(text)'), 'execute'), false)),
+  ('0274_match_series', coalesce(to_regprocedure('public.match_rsvp_create_series(uuid,uuid,jsonb,numeric)') is not null and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'matches' and column_name = 'series_id') and to_regprocedure('public.match_rsvp_publish_series(uuid[])') is not null and to_regprocedure('public.rsvp_notify_series(uuid[])') is not null and position('app.rsvp_series' in pg_get_functiondef(to_regprocedure('public.rsvp_matches_notify()'))) > 0, false)),
+  ('0275_owner_other_income', coalesce((
+    to_regclass('owner_private.other_income') is not null
+    and to_regprocedure('public.owner_other_income_add(date,numeric,text,text,text,text,uuid,uuid)') is not null
+    and to_regprocedure('public.owner_other_income_void(uuid,text)') is not null
+    and to_regprocedure('public.owner_other_income_list(date,date,boolean)') is not null
+    and has_function_privilege('authenticated', to_regprocedure('public.owner_other_income_add(date,numeric,text,text,text,text,uuid,uuid)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.owner_other_income_add(date,numeric,text,text,text,text,uuid,uuid)'), 'execute')
+    and not has_function_privilege('public', to_regprocedure('public.owner_other_income_add(date,numeric,text,text,text,text,uuid,uuid)'), 'execute')
+    and not has_table_privilege('authenticated', to_regclass('owner_private.other_income'), 'select')
+    and pg_get_functiondef(to_regprocedure('public.owner_report_summary(date,date)')) like '%other_income%'
+    and pg_get_functiondef(to_regprocedure('public.owner_direction_report(date,date)')) like '%other_income%'
+    and pg_get_functiondef(to_regprocedure('public.owner_event_budget(text,uuid)')) like '%other_income%'
+  ), false))
 ),
 overrides(migration, status) as (
   select '0047_ind_no_autobook', case
