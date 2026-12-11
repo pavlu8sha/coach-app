@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { INSTALLMENT_CHAT } from '../lib/clubInfo';
 import { COPY_LABELS, updatedLabel, usePaymentInfo } from '../lib/paymentInfo';
+import { tr } from '../i18n';
 
 const MENTION = '@coach_siordia';
 const IBAN_RE = /^[A-Z]{2}\d{2}[A-Z0-9]{10,}$/;
@@ -28,9 +29,9 @@ function CopyButton({ value, label }: { value: string; label: string }) {
       setState('error');
     }
   };
-  const text = state === 'done' ? 'Скопировано' : state === 'error' ? 'Не удалось' : 'Скопировать';
+  const text = state === 'done' ? tr('Скопировано') : state === 'error' ? tr('Не удалось') : tr('Скопировать');
   return (
-    <button type="button" className="ks-btn secondary sm" aria-label={state === 'idle' ? `Скопировать: ${label}` : text} onClick={() => void copy()}>
+    <button type="button" className="ks-btn secondary sm" aria-label={state === 'idle' ? tr('Скопировать: {label}', { label }) : text} onClick={() => void copy()}>
       {text}
     </button>
   );
@@ -42,8 +43,8 @@ export default function PaymentInfo() {
   return (
     <>
       <section className="ks-card" aria-labelledby="payment-details">
-        <h2 id="payment-details">Реквизиты для оплаты</h2>
-        <p className="muted" style={{ marginTop: 0 }}>Перевод по реквизитам ниже. IBAN и имя получателя можно скопировать одним нажатием.</p>
+        <h2 id="payment-details">{tr('Реквизиты для оплаты')}</h2>
+        <p className="muted" style={{ marginTop: 0 }}>{tr('Перевод по реквизитам ниже. IBAN и имя получателя можно скопировать одним нажатием.')}</p>
         {info.details.map(d => (
           <div key={d.label} style={{ marginTop: 12 }}>
             <div className="muted" style={{ fontSize: 13 }}>{d.label}</div>
@@ -56,7 +57,7 @@ export default function PaymentInfo() {
         ))}
       </section>
       <details className="ks-details ks-card" aria-labelledby="payment-rules">
-        <summary><h2 id="payment-rules" style={{ margin: 0 }}>Правила оплаты</h2></summary>
+        <summary><h2 id="payment-rules" style={{ margin: 0 }}>{tr('Правила оплаты')}</h2></summary>
         {info.rules.map(r => (
           <div key={r.title}>
             <h3>{r.title}</h3>
@@ -65,7 +66,7 @@ export default function PaymentInfo() {
             </ul>
           </div>
         ))}
-        <p className="ks-hint">Правила и реквизиты обновлены: {updatedLabel(info.updatedAt)}</p>
+        <p className="ks-hint">{tr('Правила и реквизиты обновлены: {x}', { x: updatedLabel(info.updatedAt) })}</p>
       </details>
     </>
   );

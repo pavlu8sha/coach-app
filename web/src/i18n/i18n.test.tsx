@@ -1,0 +1,127 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { EN } from './en';
+import { lang, locale, setLangForTests, tr, trn } from './index';
+
+// Условия приемки: docs/I18N_ACCEPTANCE.md
+const SOURCES = import.meta.glob(['../**/*.ts', '../**/*.tsx', '!../**/*.test.ts', '!../**/*.test.tsx', '!./en.ts', '!./index.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+
+/** Ключи tr() из исходников: русский текст как он записан в кавычках. */
+const keysIn = (src: string) => [...src.matchAll(/\btr\('((?:[^'\\]|\\.)*)'/g)].map(m => m[1].replace(/\\'/g, "'").replace(/\\u00a0/g, ' ').replace(/\\\\/g, '\\'));
+
+type TgWindow = { Telegram?: { WebApp?: { initDataUnsafe?: { user?: { language_code?: string } } } } };
+const setTelegramLang = (code: string | undefined) => {
+  (window as unknown as TgWindow).Telegram = code === undefined ? undefined : { WebApp: { initDataUnsafe: { user: { language_code: code } } } };
+};
+
+afterEach(() => {
+  setLangForTests(null);
+  setTelegramLang(undefined);
+  window.localStorage.removeItem('ks.lang');
+  window.history.replaceState(null, '', '/');
+});
+
+describe('язык интерфейса', () => {
+  it('Я1: без Telegram (веб-версия, тесты) интерфейс русский', () => {
+    expect(lang()).toBe('ru');
+    expect(tr('Расписание')).toBe('Расписание');
+    expect(locale()).toBe('ru-RU');
+  });
+
+  it('Я2: язык Telegram не русский — английский; русский — русский', () => {
+    setTelegramLang('en');
+    expect(lang()).toBe('en');
+    expect(tr('Расписание')).toBe('Schedule');
+    setTelegramLang('ka');
+    expect(lang()).toBe('en');
+    setTelegramLang('ru');
+    expect(lang()).toBe('ru');
+    setTelegramLang('');
+    expect(lang()).toBe('ru');
+  });
+
+  it('Я3: ?lang=en включает английский и запоминается на устройстве, ?lang=ru возвращает русский', () => {
+    window.history.replaceState(null, '', '/?lang=en');
+    expect(lang()).toBe('en');
+    window.history.replaceState(null, '', '/');
+    expect(lang()).toBe('en');
+    window.history.replaceState(null, '', '/?lang=ru');
+    setTelegramLang('en');
+    expect(lang()).toBe('ru');
+  });
+
+  it('Я4: подстановки и строка без перевода', () => {
+    setLangForTests('en');
+    expect(tr('Мест: {left}', { left: 3 })).toBe('Places: 3');
+    expect(tr('Строка без перевода {n}', { n: 1 })).toBe('Строка без перевода 1');
+    setLangForTests('ru');
+    expect(tr('Мест: {left}', { left: 3 })).toBe('Мест: 3');
+  });
+
+  it('Я5: число со словом', () => {
+    const w = (n: number) => trn(n, ['матч', 'матча', 'матчей'], ['match', 'matches']);
+    expect([1, 2, 5, 11, 21, 22].map(w)).toEqual(['матч', 'матча', 'матчей', 'матчей', 'матч', 'матча']);
+    setLangForTests('en');
+    expect([1, 2, 21].map(w)).toEqual(['match', 'matches', 'matches']);
+  });
+});
+
+describe('словарь: страж', () => {
+  it('Я6: у каждой строки tr() в приложении есть английский перевод', () => {
+    const missing = Object.entries(SOURCES).flatMap(([path, src]) => keysIn(src).filter(k => !(k in EN)).map(k => `${path}: ${k}`));
+    expect(missing).toEqual([]);
+  });
+
+  it('Я7: переводы на английском, с теми же подстановками и пробелами по краям', () => {
+    const bad = Object.entries(EN).filter(([ru, en]) => {
+      const ph = (s: string) => [...s.matchAll(/\{\w+\}/g)].map(m => m[0]).sort().join();
+      return !en.trim() || /[\u0400-\u04FF]/.test(en) || ph(ru) !== ph(en) || /^\s/.test(ru) !== /^\s/.test(en) || /\s$/.test(ru) !== /\s$/.test(en);
+    });
+    expect(bad).toEqual([]);
+  });
+});
+
+describe('экран на английском', () => {
+  it('Я8: строка результата матча без счета и участие ребенка показываются по-английски', async () => {
+    const { render, screen } = await import('@testing-library/react');
+    const { default: MatchResultRow } = await import('../ui/MatchResultRow');
+    setLangForTests('en');
+    render(<MatchResultRow title="FC Test" meta="12.12" gf={null} ga={null} kids={[{ status: 'played', goals: 2 }]} />);
+    expect(screen.getByText('No score')).toBeInTheDocument();
+    expect(screen.getByText(/goals: 2/)).toBeInTheDocument();
+  });
+
+  it('Я10: переключатель языка запоминает выбор на устройстве, перезапускает экран по адресу без ?lang', async () => {
+    const { render, screen, fireEvent } = await import('@testing-library/react');
+    const { default: LangSwitch } = await import('../ui/LangSwitch');
+    setLangForTests(null);
+    window.localStorage.removeItem('ks.lang');
+    window.history.replaceState(null, '', '/?lang=ru&x=1'); // адрес для теста; приложение историю здесь не трогает
+    const open = vi.fn();
+    const view = render(<LangSwitch open={open} />);
+    expect(screen.getByRole('tab', { name: 'Русский' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('tab', { name: 'English' }));
+    expect(window.localStorage.getItem('ks.lang')).toBe('en');
+    expect(open).toHaveBeenCalledWith(`${window.location.origin}/?x=1`);
+    window.history.replaceState(null, '', '/?x=1');
+    expect(lang()).toBe('en');
+    view.unmount();
+    render(<LangSwitch open={open} />);
+    expect(screen.getByRole('tab', { name: 'English' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('tab', { name: 'English' }));
+    expect(open).toHaveBeenCalledTimes(1);
+    window.localStorage.removeItem('ks.lang');
+    window.history.replaceState(null, '', '/');
+  });
+  it('Я13: нижнее меню родителя, гостя и кассы, выход без сохранения и статус заказа идут через tr()', async () => {
+    const app = SOURCES['../App.tsx'];
+    expect(app).not.toMatch(/label: '[^']*[А-Яа-я]/);
+    expect(SOURCES['../nav/DirtyGuardHost.tsx']).toMatch(/title: tr\('Уйти без сохранения\?'\)/);
+    const { orderStatusLabel } = await import('../lib/equipment');
+    setLangForTests('en');
+    expect(orderStatusLabel('ready')).toBe('Ready for pickup');
+    expect(orderStatusLabel('cancelled')).toBe('Cancelled');
+    expect(tr('Расписание')).toBe(EN['Расписание']);
+    setLangForTests('ru');
+    expect(orderStatusLabel('ready')).toBe('Готов к выдаче');
+  });
+});

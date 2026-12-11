@@ -38,6 +38,7 @@ import Stats from './screens/Stats';
 import TrainerLog from './screens/TrainerLog';
 import { DirtyGuardHost, NavProvider, NavRoot, clearNavStorage, useActiveRoot, useNavScope, useNavStore, useResetNav } from './nav';
 import { peekCampSlug, takeCampSlug } from './lib/startParam';
+import { tr } from './i18n';
 
 const MODE_KEY = 'ks.parentMode';
 function readParentMode(): boolean {
@@ -60,8 +61,8 @@ type State = { kind: 'loading' } | { kind: 'ready' } | { kind: 'outside' } | { k
 type Tab = 'about' | 'home' | 'schedule' | 'matches' | 'payments' | 'profile' | 'more' | 'group' | 'attendance' | 'ledger' | 'cash' | SectionId;
 
 const PREVIEW_LABEL: Record<Role, string> = { parent: 'Родитель', child: 'Ребенок', guest: 'Гость', coach: 'Тренер без групп' };
-const PROFILE_ERR_AUTH = 'Не удалось подтвердить вход. Закройте приложение и откройте его заново.';
-const PROFILE_ERR_MISSING = 'Профиль не найден. Попробуйте войти еще раз.';
+const PROFILE_ERR_AUTH = tr('Не удалось подтвердить вход. Закройте приложение и откройте его заново.');
+const PROFILE_ERR_MISSING = tr('Профиль не найден. Попробуйте войти еще раз.');
 
 // Администратор может посмотреть экраны гостя, родителя и ребенка: это только предпросмотр, права остаются администраторскими (проверяет база).
 export function Shell() {
@@ -308,9 +309,9 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
     navStore.push('profile', { screen: 'ab.open', params: { id: 'camp' } });
     navStore.selectRoot('profile');
   }, [canCampLink, navStore]);
-  const cashItem = { value: 'cash' as Tab, label: 'Касса', icon: 'wallet' as const };
+  const cashItem = { value: 'cash' as Tab, label: tr('Касса'), icon: 'wallet' as const };
   if (!loaded) return <Splash />;
-  if (profileError) return <Failure title="Профиль недоступен" text={profileError} onRetry={retryProfile} />;
+  if (profileError) return <Failure title={tr('Профиль недоступен')} text={profileError} onRetry={retryProfile} />;
   if (!navReady) return <Splash />;
   // Роль спрашиваем при первом входе. Администратора, тренера с группами и тех, у кого уже есть дети, не трогаем.
   if (!admin && !coach && !locAdmin && !hasKids && (role === null || changingRole)) {
@@ -345,14 +346,14 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
         )}
         </NavRoot>
         <BottomNav
-          label="Разделы"
+          label={tr('Разделы')}
           value={cur}
           onChange={setTab}
           items={[
-            { value: 'home', label: 'Главная', icon: 'child' },
-            ...(linked ? [{ value: 'matches' as const, label: 'Матчи', icon: 'trophy' as const }] : []),
-            { value: 'schedule', label: 'Расписание', icon: 'calendar' },
-            { value: 'about', label: 'О клубе', icon: 'info' },
+            { value: 'home', label: tr('Главная'), icon: 'child' },
+            ...(linked ? [{ value: 'matches' as const, label: tr('Матчи'), icon: 'trophy' as const }] : []),
+            { value: 'schedule', label: tr('Расписание'), icon: 'calendar' },
+            { value: 'about', label: tr('О клубе'), icon: 'info' },
           ]}
         />
       </>
@@ -366,12 +367,12 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
           {tab === 'schedule' ? <Schedule all editable={false} results={false} /> : <About role={role} onChangeRole={() => (preview ? exitPreview() : setChangingRole(true))} />}
         </NavRoot>
         <BottomNav
-          label="Разделы"
+          label={tr('Разделы')}
           value={tab === 'schedule' ? 'schedule' : 'about'}
           onChange={setTab}
           items={[
-            { value: 'about', label: 'О клубе', icon: 'info' },
-            { value: 'schedule', label: 'Расписание', icon: 'calendar' },
+            { value: 'about', label: tr('О клубе'), icon: 'info' },
+            { value: 'schedule', label: tr('Расписание'), icon: 'calendar' },
           ]}
         />
       </>
@@ -395,16 +396,16 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
     <>
       {canSwitch && (
         <div role="status" style={{ position: 'sticky', top: 0, zIndex: 20, display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between', padding: '8px 16px', background: 'var(--ks-primary, #14213d)', color: 'var(--ks-on-primary, #fff)', fontSize: 14 }}>
-          <span>{asParent ? 'Режим: родитель' : 'Режим: тренер'}</span>
+          <span>{asParent ? tr('Режим: родитель') : tr('Режим: тренер')}</span>
           <button type="button" className="ks-btn sm" style={{ width: 'auto' }} onClick={() => setMode(!asParent)}>
-            {asParent ? 'Вернуться к тренеру' : 'Кабинет родителя'}
+            {asParent ? tr('Вернуться к тренеру') : tr('Кабинет родителя')}
           </button>
         </div>
       )}
       {guestError && <p className="error" role="alert" style={{ margin: '8px 16px' }}>{guestError}</p>}
       <NavRoot root={tab}>{screen}</NavRoot>
       <BottomNav
-        label="Разделы"
+        label={tr('Разделы')}
         value={tab}
         onChange={setTab} // повторное нажатие активного пункта ничего не сбрасывает
         items={
@@ -413,13 +414,13 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
             : coach
               ? [...coachBar(false), ...(locAdmin ? [cashItem] : [])]
               : locAdmin
-                ? [cashItem, { value: 'profile' as Tab, label: 'Профиль', icon: 'user' as const }]
+                ? [cashItem, { value: 'profile' as Tab, label: tr('Профиль'), icon: 'user' as const }]
                 : [
-                  { value: 'home', label: 'Ребенок', icon: 'child' },
-                  { value: 'schedule', label: 'Расписание', icon: 'calendar' },
-                  { value: 'matches', label: 'Матчи', icon: 'trophy' },
-                  { value: 'payments', label: 'Оплата', icon: 'wallet' },
-                  { value: 'profile', label: 'Профиль', icon: 'user' },
+                  { value: 'home', label: tr('Ребенок'), icon: 'child' },
+                  { value: 'schedule', label: tr('Расписание'), icon: 'calendar' },
+                  { value: 'matches', label: tr('Матчи'), icon: 'trophy' },
+                  { value: 'payments', label: tr('Оплата'), icon: 'wallet' },
+                  { value: 'profile', label: tr('Профиль'), icon: 'user' },
                 ]
         }
       />
@@ -436,7 +437,7 @@ function OutsideGate({ onUser }: { onUser: (u: Record<string, unknown>) => void 
         <BrowserLogin onUser={onUser} />
         <main className="page center">
           <button type="button" className="ks-btn secondary" onClick={() => setLogin(false)}>
-            Назад
+            {tr('Назад')}
           </button>
         </main>
       </>
@@ -497,7 +498,7 @@ export default function App() {
         />
       );
     case 'error':
-      return <Message title="Не получилось войти" text={state.text} action={{ label: 'Повторить', run: () => void start() }} />;
+      return <Message title={tr('Не получилось войти')} text={state.text} action={{ label: tr('Повторить'), run: () => void start() }} />;
     case 'ready':
       return <Shell />;
   }

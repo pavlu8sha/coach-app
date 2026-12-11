@@ -34,8 +34,8 @@ describe('словарь иконок разделов администрато�
 
   it('«О клубе» и «Профиль» в навигации различаются', () => {
     const src: string = readFileSync('src/App.tsx', 'utf8');
-    expect(src.match(/label: 'О клубе', icon: 'info'/g)).toHaveLength(2);
-    expect(src).not.toMatch(/label: 'О клубе', icon: 'user'/);
+    expect(src.match(/label: tr\('О клубе'\), icon: 'info'/g)).toHaveLength(2);
+    expect(src).not.toMatch(/label: tr\('О клубе'\), icon: 'user'/);
   });
 });
 

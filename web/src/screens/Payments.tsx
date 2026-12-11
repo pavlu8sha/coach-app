@@ -6,29 +6,30 @@ import { useNavStore } from '../nav';
 import { EmptyState, Pill, SkeletonRows } from '../ui/components';
 import PaymentInfo from './PaymentInfo';
 import { errMsg } from '../lib/coach';
+import { locale, tr } from '../i18n';
 
 interface Kid { id: string; name: string; months: { month: string; sum: number }[]; pay?: PayMode | null }
 interface Debt { player_id: string; month: string; tariff: number; paid: number; debt: number }
 interface Due { player_id: string; kind: 'eq' | 'ind' | 'extra' | 'visit' | 'own_visit' | 'camp'; title: string; on_date: string | null; due: number; paid: number; debt: number }
-const KIND_NAME: Record<Due['kind'], string> = { eq: 'Экипировка', ind: 'Индивидуальные и вратарские', extra: 'Дополнительные тренировки', visit: 'Доп. посещения', own_visit: 'Оплата за визит', camp: 'Сборы' };
+const KIND_NAME: Record<Due['kind'], string> = { eq: tr('Экипировка'), ind: tr('Индивидуальные и вратарские'), extra: tr('Дополнительные тренировки'), visit: tr('Доп. посещения'), own_visit: tr('Оплата за визит'), camp: tr('Сборы') };
 const fmt = (iso: string | null) => (iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(0, 4) : '');
 
 /** 1 визит, 2–4 визита, 5+ визитов. */
-const visitsWord = (n: number) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'визит' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'визита' : 'визитов'}`;
+const visitsWord = (n: number) => tr('{n} {x}', { n, x: n % 10 === 1 && n % 100 !== 11 ? tr('визит') : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? tr('визита') : tr('визитов') });
 /** Статус типа оплаты ребенка (0200, 0229); для ребенка на абонементе без периода строки нет. */
 function payModeLine(pm: PayMode | null | undefined, today: string): string | null {
   if (!pm?.pay_mode_from) return null;
   const from = fmt(pm.pay_mode_from);
   const until = pm.pay_mode_until ?? null;
-  if (pm.pay_mode === 'per_visit' && !until) return `Платит за визит с ${from}`;
-  if (until && until > today) return `Платит за визит до ${fmt(until)}, дальше абонемент`;
-  if (until) return `Платил за визит с ${from} до ${fmt(until)}, дальше абонемент`;
+  if (pm.pay_mode === 'per_visit' && !until) return tr('Платит за визит с {from}', { from });
+  if (until && until > today) return tr('Платит за визит до {x}, дальше абонемент', { x: fmt(until) });
+  if (until) return tr('Платил за визит с {from} до {x}, дальше абонемент', { from, x: fmt(until) });
   return null;
 }
 const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
 const monthName = (iso: string) => {
   const [y, m] = iso.split('-').map(Number);
-  const s = new Date(y, m - 1, 1).toLocaleDateString('ru', { month: 'long', year: 'numeric' });
+  const s = new Date(y, m - 1, 1).toLocaleDateString(locale(), { month: 'long', year: 'numeric' });
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
 
@@ -50,7 +51,7 @@ export default function Payments() {
     setDues([]);
     void (async () => {
       const me = (await supabase.auth.getUser()).data.user?.id;
-      if (!me) return setError('Нет сессии');
+      if (!me) return setError(tr('Нет сессии'));
       const links = await loadMyChildren();
       if (links.error) return setError(errMsg(links.error));
       const list: Kid[] = (links.kids ?? []).map(k => ({ id: k.player_id, name: k.full_name, months: [] }));
@@ -84,21 +85,21 @@ export default function Payments() {
 
   return (
     <main className="page">
-      <h1>Оплата</h1>
+      <h1>{tr('Оплата')}</h1>
       <PaymentInfo />
       {error ? (
-        <EmptyState icon="alert" title="Не удалось загрузить оплаты" text={error} action={{ label: 'Повторить', run: () => { setError(null); setReload(n => n + 1); } }} />
+        <EmptyState icon="alert" title={tr('Не удалось загрузить оплаты')} text={error} action={{ label: tr('Повторить'), run: () => { setError(null); setReload(n => n + 1); } }} />
       ) : !kids ? (
-        <div role="status" aria-label="Загрузка"><SkeletonRows count={2} card /></div>
+        <div role="status" aria-label={tr('Загрузка')}><SkeletonRows count={2} card /></div>
       ) : !kids.length ? (
-        <p className="muted">Оплаты появятся, когда администратор подтвердит связь с ребенком.</p>
+        <p className="muted">{tr('Оплаты появятся, когда администратор подтвердит связь с ребенком.')}</p>
       ) : (
         <>
       {debtError && (
         <section className="ks-card" role="alert" aria-live="polite">
-          <h2>Не удалось загрузить задолженность</h2>
-          <p className="muted">История внесенных платежей показана ниже, но сведения о долгах могут быть неполными. Проверьте соединение и повторите загрузку.</p>
-          <button type="button" onClick={() => { setError(null); setReload(n => n + 1); }}>Повторить загрузку</button>
+          <h2>{tr('Не удалось загрузить задолженность')}</h2>
+          <p className="muted">{tr('История внесенных платежей показана ниже, но сведения о долгах могут быть неполными. Проверьте соединение и повторите загрузку.')}</p>
+          <button type="button" onClick={() => { setError(null); setReload(n => n + 1); }}>{tr('Повторить загрузку')}</button>
         </section>
       )}
       {kids.map(k => {
@@ -119,7 +120,7 @@ export default function Payments() {
           {(debts.some(d => d.player_id === k.id) || dues.some(d => d.player_id === k.id && d.debt > 0)) && (
             <div className="debt">
               <p>
-                <strong>К оплате: {gel(debts.filter(d => d.player_id === k.id).reduce((s, d) => s + d.debt, 0) + dues.filter(d => d.player_id === k.id).reduce((s, d) => s + d.debt, 0))}</strong>
+                <strong>{tr('К оплате:')} {gel(debts.filter(d => d.player_id === k.id).reduce((s, d) => s + d.debt, 0) + dues.filter(d => d.player_id === k.id).reduce((s, d) => s + d.debt, 0))}</strong>
               </p>
               {debts.filter(d => d.player_id === k.id).map(d => (
                 <div className="debt-row" key={d.month}>
@@ -127,7 +128,7 @@ export default function Payments() {
                     <span>{monthName(d.month)}</span>
                     <b>{gel(d.debt)}</b>
                   </div>
-                  <div className="debt-sub">внесено {gel(d.paid)} из {gel(d.tariff)}</div>
+                  <div className="debt-sub">{tr('внесено {x} из {x2}', { x: gel(d.paid), x2: gel(d.tariff) })}</div>
                 </div>
               ))}
               {dues.filter(d => d.player_id === k.id && d.debt > 0).map((d, i) => (
@@ -136,21 +137,21 @@ export default function Payments() {
                     <span>{d.title}{d.on_date ? ` · ${fmt(d.on_date)}` : ''}</span>
                     <b>{gel(d.debt)}</b>
                   </div>
-                  <div className="debt-sub">{KIND_NAME[d.kind]} · внесено {gel(d.paid)} из {gel(d.due)}</div>
-                  {d.kind === 'eq' && <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} onClick={openOrder}>Открыть заказ</button>}
+                  <div className="debt-sub">{tr('{x} · внесено {x2} из {x3}', { x: KIND_NAME[d.kind], x2: gel(d.paid), x3: gel(d.due) })}</div>
+                  {d.kind === 'eq' && <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} onClick={openOrder}>{tr('Открыть заказ')}</button>}
                 </div>
               ))}
             </div>
           )}
           {visitMonths.map(([m, v]) => (
             <div className="ks-slot" key={`v${m}`}>
-              <span>Визиты · {monthName(m)}<br /><span className="muted">{visitsWord(v.n)}, начислено {gel(v.due)}</span></span>
-              <Pill tone={v.paid >= v.due ? 'success' : 'warning'} dot>{v.paid >= v.due ? gel(v.paid) : `${Number.isInteger(v.paid) ? v.paid : v.paid.toFixed(2)} из ${gel(v.due)}`}</Pill>
+              <span>{tr('Визиты · {x}', { x: monthName(m) })}<br /><span className="muted">{tr('{x}, начислено {x2}', { x: visitsWord(v.n), x2: gel(v.due) })}</span></span>
+              <Pill tone={v.paid >= v.due ? 'success' : 'warning'} dot>{v.paid >= v.due ? gel(v.paid) : tr('{x} из {x2}', { x: Number.isInteger(v.paid) ? v.paid : v.paid.toFixed(2), x2: gel(v.due) })}</Pill>
             </div>
           ))}
           {dues.some(d => d.player_id === k.id && d.paid > 0 && d.kind !== 'own_visit') && (
             <div>
-              <h3>Оплаты по другим видам</h3>
+              <h3>{tr('Оплаты по другим видам')}</h3>
               {dues.filter(d => d.player_id === k.id && d.paid > 0 && d.kind !== 'own_visit').map((d, i) => (
                 <div className="ks-slot" key={d.kind + i}>
                   <span>{d.title}{d.on_date ? ` · ${fmt(d.on_date)}` : ''}</span>
@@ -160,12 +161,12 @@ export default function Payments() {
             </div>
           )}
           {k.months.length === 0 ? (
-            <p className="muted">Платежей пока нет.</p>
+            <p className="muted">{tr('Платежей пока нет.')}</p>
           ) : (
             <div>
               {k.months.map(m => (
                 <div className="ks-slot" key={m.month}>
-                  <span>Абонемент · {monthName(m.month)}</span>
+                  <span>{tr('Абонемент · {x}', { x: monthName(m.month) })}</span>
                   <Pill tone="success" dot>{gel(m.sum)}</Pill>
                 </div>
               ))}
@@ -176,7 +177,7 @@ export default function Payments() {
       })}
         </>
       )}
-      <p className="muted note">Показаны внесенные суммы по месяцам. Если что-то не сходится, напишите администратору клуба.</p>
+      <p className="muted note">{tr('Показаны внесенные суммы по месяцам. Если что-то не сходится, напишите администратору клуба.')}</p>
     </main>
   );
 }

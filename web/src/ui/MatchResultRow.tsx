@@ -1,12 +1,13 @@
 import { Pill } from './components';
 import { RESULT_NAME, matchPoints, resultKind, type Participation } from '../lib/parentMatches';
+import { tr } from '../i18n';
 
 const TONE = { w: 'success', d: 'warning', l: 'danger' } as const;
 
 /** Оценка 1-5 точками; без оценки не рисуется. */
 export function RatingDots({ rating }: { rating: number }) {
   return (
-    <span className="ks-rate" role="img" aria-label={`Оценка ${rating} из 5`}>
+    <span className="ks-rate" role="img" aria-label={tr('Оценка {rating} из 5', { rating })}>
       {[1, 2, 3, 4, 5].map(n => <i key={n} className={n <= rating ? 'f' : ''} />)}
     </span>
   );
@@ -34,13 +35,13 @@ export default function MatchResultRow({ title, meta, gf, ga, kids = [] }: Resul
         {kids.filter(k => k.status).map((k, i) => (
           <span className="ks-row-sub ks-mres-kid" key={i}>
             {k.name ? `${k.name}: ` : ''}
-            <b>{k.status === 'played' ? 'Играл' : 'Не играл'}</b>
-            {k.status === 'played' && (k.goals ?? 0) > 0 && ` · голы: ${k.goals}`}
-            {k.status === 'played' && k.best && <span className="ks-mres-star"> · ★ Лучший</span>}
+            <b>{k.status === 'played' ? tr('Играл') : tr('Не играл')}</b>
+            {k.status === 'played' && (k.goals ?? 0) > 0 && tr(' · голы: {goals}', { goals: k.goals ?? 0 })}
+            {k.status === 'played' && k.best && <span className="ks-mres-star"> {tr('· ★ Лучший')}</span>}
             {k.status === 'played' && k.rating != null && (
               <span className="ks-mres-rate">
                 <RatingDots rating={k.rating} />
-                {scored && <span>+{matchPoints(k.rating, Boolean(k.best))} б.</span>}
+                {scored && <span>{tr('+{x} б.', { x: matchPoints(k.rating, Boolean(k.best)) })}</span>}
               </span>
             )}
           </span>
@@ -53,7 +54,7 @@ export default function MatchResultRow({ title, meta, gf, ga, kids = [] }: Resul
             <Pill tone={TONE[kind as 'w' | 'd' | 'l']}>{RESULT_NAME[kind as 'w' | 'd' | 'l']}</Pill>
           </>
         ) : (
-          <Pill>Без счета</Pill>
+          <Pill>{tr('Без счета')}</Pill>
         )}
       </span>
     </div>
@@ -63,10 +64,10 @@ export default function MatchResultRow({ title, meta, gf, ga, kids = [] }: Resul
 /** Плитка сводки: «16 побед» цветом светофора. */
 export function ResultTiles({ wins, draws, losses }: { wins: number; draws: number; losses: number }) {
   return (
-    <div className="ks-mres-tiles" role="group" aria-label="Результаты матчей">
-      <div className="ks-tile w"><b>побед</b>{wins}</div>
-      <div className="ks-tile d"><b>ничьих</b>{draws}</div>
-      <div className="ks-tile l"><b>поражений</b>{losses}</div>
+    <div className="ks-mres-tiles" role="group" aria-label={tr('Результаты матчей')}>
+      <div className="ks-tile w"><b>{tr('побед')}</b>{wins}</div>
+      <div className="ks-tile d"><b>{tr('ничьих')}</b>{draws}</div>
+      <div className="ks-tile l"><b>{tr('поражений')}</b>{losses}</div>
     </div>
   );
 }

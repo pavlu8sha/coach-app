@@ -11,6 +11,7 @@ import Message, { Failure, Loading } from './Message';
 import RsvpSection from './MatchRsvp';
 import MatchResultRow, { ResultTiles } from '../ui/MatchResultRow';
 import { firstRecordDate, participation, type Part } from '../lib/parentMatches';
+import { tr } from '../i18n';
 
 interface Kid { id: string; name: string }
 interface Match { id: string; team: string; played_on: string; opponent: string | null; goals_for: number | null; goals_against: number | null }
@@ -22,14 +23,14 @@ type Filter = 'all' | 'upcoming' | 'past';
 type ScoreCheck = 'loading' | 'success' | 'error';
 export interface Tour { match_id: string; tournament_name: string | null; tournament_kind: string | null; match_kind: string | null }
 interface MyTour { id: string; team: string; kind: string; name: string | null; starts_on: string | null; games: number; status?: string; cancel_reason?: string | null }
-const FORM: Record<'w' | 'd' | 'l', { letter: string; name: string; tone: Tone }> = { w: { letter: 'В', name: 'Победа', tone: 'success' }, d: { letter: 'Н', name: 'Ничья', tone: 'warning' }, l: { letter: 'П', name: 'Поражение', tone: 'danger' } };
-const KIND_LABEL: Record<string, string> = { championship: 'Чемпионат', festival: 'Фестиваль', cup: 'Кубок' };
+const FORM: Record<'w' | 'd' | 'l', { letter: string; name: string; tone: Tone }> = { w: { letter: tr('В'), name: tr('Победа'), tone: 'success' }, d: { letter: tr('Н'), name: tr('Ничья'), tone: 'warning' }, l: { letter: tr('П'), name: tr('Поражение'), tone: 'danger' } };
+const KIND_LABEL: Record<string, string> = { championship: tr('Чемпионат'), festival: tr('Фестиваль'), cup: tr('Кубок') };
 const FRIENDLY = 'friendly';
 // подпись турнира для фильтра: название, иначе тип; товарищеские — отдельным пунктом
 // матч без турнира считается товарищеским (так же в статистике: миграция 0060)
-export const tourLabel = (t: Tour | undefined) => (t && (t.match_kind === FRIENDLY || (!t.tournament_name && !t.tournament_kind)) ? 'Товарищеские' : t?.tournament_name ?? (t?.tournament_kind ? KIND_LABEL[t.tournament_kind] ?? null : null));
+export const tourLabel = (t: Tour | undefined) => (t && (t.match_kind === FRIENDLY || (!t.tournament_name && !t.tournament_kind)) ? tr('Товарищеские') : t?.tournament_name ?? (t?.tournament_kind ? KIND_LABEL[t.tournament_kind] ?? null : null));
 
-const matchWord = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? 'матч' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'матча' : 'матчей');
+const matchWord = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? tr('матч') : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? tr('матча') : tr('матчей'));
 const fmtDate = (iso: string) => iso.split('-').reverse().join('.');
 const today = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD по местному времени телефона
 
@@ -65,7 +66,7 @@ export default function Matches() {
     const load = async () => {
       const me = (await supabase.auth.getUser()).data.user?.id;
       if (cancelled) return;
-      if (!me) return setError('Нет сессии');
+      if (!me) return setError(tr('Нет сессии'));
       const links = await loadMyChildren();
       if (cancelled) return;
       if (links.error) return setError(errMsg(links.error));
@@ -130,10 +131,10 @@ export default function Matches() {
         rows.sort((a, b) => (a.played_on < b.played_on ? 1 : -1));
       }
       // турнир нужен только для фильтра: при ошибке просто не показываем фильтр
-      const tr = rows.length ? await supabase.rpc('match_tournaments', { p_match_ids: rows.map(m => m.id) }) : { data: [] as Tour[], error: null };
+      const trs = rows.length ? await supabase.rpc('match_tournaments', { p_match_ids: rows.map(m => m.id) }) : { data: [] as Tour[], error: null };
       if (cancelled) return;
       const tm = new Map<string, string>();
-      for (const t of (tr.data ?? []) as Tour[]) { const l = tourLabel(t); if (l) tm.set(t.match_id, l); }
+      for (const t of (trs.data ?? []) as Tour[]) { const l = tourLabel(t); if (l) tm.set(t.match_id, l); }
       setTours(tm);
       // турниры ребенка без матчей: в источнике могут быть только состав и взносы
       const mt = await supabase.rpc('my_tournaments');
@@ -145,15 +146,15 @@ export default function Matches() {
     return () => { cancelled = true; };
   }, [reload]);
 
-  if (error) return <Failure title="Не удалось загрузить матчи" text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
-  if (!matches0) return <Loading title="Матчи" card rows={3} />;
+  if (error) return <Failure title={tr('Не удалось загрузить матчи')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
+  if (!matches0) return <Loading title={tr('Матчи')} card rows={3} />;
   let matches = matches0;
   const nameList = ungrouped.join(', ');
   if (noGroups && ungrouped.length) {
     // ребенок привязан, но группу ему еще не назначили: это не «связь не подтверждена»
-    return <main className="page"><h1>Матчи</h1><EmptyState icon="trophy" title="Группа еще не назначена" text={`Матчи появятся, когда администратор клуба назначит группу: ${nameList}.`} /></main>;
+    return <main className="page"><h1>{tr('Матчи')}</h1><EmptyState icon="trophy" title={tr('Группа еще не назначена')} text={tr('Матчи появятся, когда администратор клуба назначит группу: {nameList}.', { nameList })} /></main>;
   }
-  if (noGroups) return <main className="page"><h1>Матчи</h1><EmptyState icon="box" title="Пока пусто" text="Матчи появятся, когда администратор подтвердит связь с ребенком." /></main>;
+  if (noGroups) return <main className="page"><h1>{tr('Матчи')}</h1><EmptyState icon="box" title={tr('Пока пусто')} text={tr('Матчи появятся, когда администратор подтвердит связь с ребенком.')} /></main>;
 
   const t = today();
   // матчи с подтверждением показываются карточками ниже и в общем списке не дублируются
@@ -182,7 +183,7 @@ export default function Matches() {
   const lines = (m: Match) =>
     kids.flatMap(k => {
       const r = parts.get(`${m.id}|${k.id}`);
-      return r?.played ? [`${kids.length > 1 ? kidShort(k.name) + ': ' : ''}играл${r.goals > 0 ? `, голов: ${r.goals}` : ''}`] : [];
+      return r?.played ? [`${kids.length > 1 ? kidShort(k.name) + ': ' : ''}${tr('играл')}${r.goals > 0 ? tr(', голов: {goals}', { goals: r.goals }) : ''}`] : [];
     });
 
   // первая запись ребенка в матчах: до нее «не играл» не ставим (его еще не было в команде)
@@ -191,101 +192,101 @@ export default function Matches() {
 
   return (
     <main className="page">
-      <h1>Матчи</h1>
+      <h1>{tr('Матчи')}</h1>
       {ungrouped.length > 0 && (
         <p className="ks-card note" role="status">
-          Группа еще не назначена: {nameList}. Матчи появятся после назначения группы.
+          {tr('Группа еще не назначена: {nameList}. Матчи появятся после назначения группы.', { nameList })}
         </p>
       )}
       {rsvpFailed && (
         <div className="ks-card" role="alert">
-          <b>Не удалось загрузить подтверждения участия</b>
-          <p className="muted note">Матчи ниже показаны без запросов на подтверждение. Это не значит, что отвечать не нужно: повторите загрузку.</p>
+          <b>{tr('Не удалось загрузить подтверждения участия')}</b>
+          <p className="muted note">{tr('Матчи ниже показаны без запросов на подтверждение. Это не значит, что отвечать не нужно: повторите загрузку.')}</p>
           <button type="button" className="ks-btn secondary" disabled={loading} onClick={() => setReload(n => n + 1)}>
-            {loading ? 'Загружаю…' : 'Повторить'}
+            {loading ? tr('Загружаю…') : tr('Повторить')}
           </button>
         </div>
       )}
       {scoreCheck === 'error' && (
         <div className="ks-card" role="alert">
-          <b>Не удалось проверить результаты матчей</b>
-          <p className="muted note">Часть прошедших матчей скрыта: пока неизвестно, внесен ли по ним счет. Повторите загрузку.</p>
+          <b>{tr('Не удалось проверить результаты матчей')}</b>
+          <p className="muted note">{tr('Часть прошедших матчей скрыта: пока неизвестно, внесен ли по ним счет. Повторите загрузку.')}</p>
           <button type="button" className="ks-btn secondary" disabled={loading} onClick={() => setReload(n => n + 1)}>
-            {loading ? 'Загружаю…' : 'Повторить'}
+            {loading ? tr('Загружаю…') : tr('Повторить')}
           </button>
         </div>
       )}
       <Segmented
-        label="Фильтр матчей"
+        label={tr('Фильтр матчей')}
         value={filter}
         onChange={setFilter}
         items={[
-          { value: 'all', label: 'Все' },
-          { value: 'upcoming', label: 'Предстоящие' },
-          { value: 'past', label: 'Прошедшие' },
+          { value: 'all', label: tr('Все') },
+          { value: 'upcoming', label: tr('Предстоящие') },
+          { value: 'past', label: tr('Прошедшие') },
         ]}
       />
 
       {tourNames.length > 0 && filter !== 'upcoming' && (
-        <select aria-label="Турнир" className="ks-select" value={tour} onChange={e => setTour(e.target.value)}>
-          <option value="">Все турниры</option>
+        <select aria-label={tr('Турнир')} className="ks-select" value={tour} onChange={e => setTour(e.target.value)}>
+          <option value="">{tr('Все турниры')}</option>
           {tourNames.map(n => <option key={n} value={n}>{n}</option>)}
         </select>
       )}
 
       {eventCards.length > 0 && (
         <>
-          <h2 className="ks-sub">Турниры</h2>
+          <h2 className="ks-sub">{tr('Турниры')}</h2>
           {eventCards.map(e => (
-            <ListRow key={e.id} title={e.name ?? KIND_LABEL[e.kind] ?? 'Турнир'} sub={[e.starts_on ? fmtDate(e.starts_on) : '', e.team, e.status === 'cancelled' ? `Турнир отменен${e.cancel_reason ? `: ${e.cancel_reason}` : ''}` : 'Матчей пока нет'].filter(Boolean)} end={e.status === 'cancelled' ? <Pill tone="neutral">Отменен</Pill> : <Pill tone="primary">Турнир</Pill>} />
+            <ListRow key={e.id} title={e.name ?? KIND_LABEL[e.kind] ?? tr('Турнир')} sub={[e.starts_on ? fmtDate(e.starts_on) : '', e.team, e.status === 'cancelled' ? `${tr('Турнир отменен')}${e.cancel_reason ? `: ${e.cancel_reason}` : ''}` : tr('Матчей пока нет')].filter(Boolean)} end={e.status === 'cancelled' ? <Pill tone="neutral">{tr('Отменен')}</Pill> : <Pill tone="primary">{tr('Турнир')}</Pill>} />
           ))}
         </>
       )}
 
       {filter !== 'upcoming' && res.games > 0 && (
-        <div className="ks-card" aria-label="Итоги команды">
-          <div className="ks-line"><span>Сыграно: {res.games}</span></div>
+        <div className="ks-card" aria-label={tr('Итоги команды')}>
+          <div className="ks-line"><span>{tr('Сыграно: {games}', { games: res.games })}</span></div>
           <ResultTiles wins={res.wins} draws={res.draws} losses={res.losses} />
           <div className="ks-line" style={{ marginTop: 10 }}>
-            <span className="ks-muted">Последние матчи</span>
-            <span role="list" aria-label="Последние матчи" style={{ display: 'inline-flex', gap: 4 }}>
+            <span className="ks-muted">{tr('Последние матчи')}</span>
+            <span role="list" aria-label={tr('Последние матчи')} style={{ display: 'inline-flex', gap: 4 }}>
               {res.form.map((k, i) => <span role="listitem" key={i} aria-label={FORM[k].name}><Pill tone={FORM[k].tone}>{FORM[k].letter}</Pill></span>)}
             </span>
           </div>
-          <div className="ks-line"><span className="ks-muted">Мячи: {res.goalsFor}:{res.goalsAgainst}</span>{res.unbeaten > 1 && <span className="ks-muted">Без поражений: {res.unbeaten}</span>}</div>
-          {res.best && <div className="ks-line"><span className="ks-muted">Лучший матч: {res.best.opponent ?? 'Матч'}</span><span className="ks-score">{res.best.goals_for}:{res.best.goals_against}</span></div>}
+          <div className="ks-line"><span className="ks-muted">{tr('Мячи: {goalsFor}:{goalsAgainst}', { goalsFor: res.goalsFor, goalsAgainst: res.goalsAgainst })}</span>{res.unbeaten > 1 && <span className="ks-muted">{tr('Без поражений: {unbeaten}', { unbeaten: res.unbeaten })}</span>}</div>
+          {res.best && <div className="ks-line"><span className="ks-muted">{tr('Лучший матч: {name}', { name: res.best.opponent ?? tr('Матч') })}</span><span className="ks-score">{res.best.goals_for}:{res.best.goals_against}</span></div>}
         </div>
       )}
 
       {showUpcoming && (
         <>
           <RsvpSection rows={rsvpShown} part="upcoming" onChanged={() => setReload(n => n + 1)} />
-          {filter === 'all' && upcoming.length > 0 && <h2 className="ks-sub">Ближайшие</h2>}
+          {filter === 'all' && upcoming.length > 0 && <h2 className="ks-sub">{tr('Ближайшие')}</h2>}
           {upcoming.map(m => (
-            <ListRow key={m.id} title={m.opponent ?? 'Соперник уточняется'} sub={[sub(m), ...lines(m)]} end={<Pill tone="primary">Предстоит</Pill>} />
+            <ListRow key={m.id} title={m.opponent ?? tr('Соперник уточняется')} sub={[sub(m), ...lines(m)]} end={<Pill tone="primary">{tr('Предстоит')}</Pill>} />
           ))}
-          {filter === 'upcoming' && upcoming.length === 0 && !hasRsvpUpcoming && !rsvpFailed && <EmptyState icon="trophy" title="Нет ближайших матчей" text="Когда матч появится в расписании группы, он будет здесь." />}
+          {filter === 'upcoming' && upcoming.length === 0 && !hasRsvpUpcoming && !rsvpFailed && <EmptyState icon="trophy" title={tr('Нет ближайших матчей')} text={tr('Когда матч появится в расписании группы, он будет здесь.')} />}
         </>
       )}
 
       {showPast && (
         <>
           <RsvpSection rows={rsvpShown} part="past" scored={rsvpScored} durationMin={team => matchDurationFor(durations.values, durations.scoped, team)} onChanged={() => setReload(n => n + 1)} />
-          {filter === 'all' && played.length > 0 && <h2 className="ks-sub">Результаты</h2>}
+          {filter === 'all' && played.length > 0 && <h2 className="ks-sub">{tr('Результаты')}</h2>}
           {groupInOrder(played, m => m.played_on.slice(0, 7)).map(([ym, items]) => (
             <details className="ks-group" key={ym}>
               <summary><div className="ks-line"><b>{ym.slice(5)}.{ym.slice(0, 4)}</b><span className="muted">{items.length} {matchWord(items.length)}</span></div></summary>
               {items.map(m => {
-                const friendly = tours.get(m.id) === 'Товарищеские';
-                return <MatchResultRow key={m.id} title={m.opponent ?? (isResult(m) ? 'Матч' : friendly ? 'Товарищеская игра' : 'Матч')} meta={sub(m)} gf={m.goals_for} ga={m.goals_against} kids={kidRows(m)} />;
+                const friendly = tours.get(m.id) === tr('Товарищеские');
+                return <MatchResultRow key={m.id} title={m.opponent ?? (isResult(m) ? tr('Матч') : friendly ? tr('Товарищеская игра') : tr('Матч'))} meta={sub(m)} gf={m.goals_for} ga={m.goals_against} kids={kidRows(m)} />;
               })}
             </details>
           ))}
-          {filter === 'past' && played.length === 0 && !hasRsvpPast && !rsvpFailed && scoreCheck === 'success' && <EmptyState icon="trophy" title="Нет результатов" text="Сыгранных матчей пока нет." />}
+          {filter === 'past' && played.length === 0 && !hasRsvpPast && !rsvpFailed && scoreCheck === 'success' && <EmptyState icon="trophy" title={tr('Нет результатов')} text={tr('Сыгранных матчей пока нет.')} />}
         </>
       )}
 
-      {filter === 'all' && upcoming.length === 0 && played.length === 0 && eventCards.length === 0 && !rsvp.length && !rsvpFailed && scoreCheck === 'success' && <EmptyState icon="trophy" title="Матчей пока нет" text="Ближайшие матчи и результаты появятся здесь." />}
+      {filter === 'all' && upcoming.length === 0 && played.length === 0 && eventCards.length === 0 && !rsvp.length && !rsvpFailed && scoreCheck === 'success' && <EmptyState icon="trophy" title={tr('Матчей пока нет')} text={tr('Ближайшие матчи и результаты появятся здесь.')} />}
     </main>
   );
 }

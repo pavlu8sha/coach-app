@@ -5,6 +5,7 @@ import { loadMyChildren } from '../lib/myChildren';
 import { supabase } from '../lib/supabase';
 import { ChevronSvg, EmptyState } from '../ui/components';
 import { Failure, Loading } from './Message';
+import { locale, tr } from '../i18n';
 
 interface Child {
   id: string;
@@ -24,7 +25,7 @@ interface CalendarEvent {
 // Маркеры событий (#734): цвет из токенов (контраст ≥ 3:1 на выбранном и обычном дне в обеих темах), тип еще и формой: матч ромб, тренировка круг
 const MARKER = 8;
 type EventType = CalendarEvent['event_type'];
-const MARKER_LABEL: Record<EventType, [string, string, string]> = { match: ['матч', 'матча', 'матчей'], training: ['тренировка', 'тренировки', 'тренировок'] };
+const MARKER_LABEL: Record<EventType, [string, string, string]> = { match: [tr('матч'), tr('матча'), tr('матчей')], training: [tr('тренировка'), tr('тренировки'), tr('тренировок')] };
 const pluralForm = (n: number, forms: [string, string, string]) => (n % 10 === 1 && n % 100 !== 11 ? forms[0] : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? forms[1] : forms[2]);
 // типы, которые есть в дне: матчи, затем тренировки
 const markerTypes = (events: CalendarEvent[]): EventType[] => (['match', 'training'] as const).filter(type => events.some(e => e.event_type === type));
@@ -34,35 +35,35 @@ function Marker({ type }: { type: EventType }) {
   const match = type === 'match';
   return <i data-marker={type} aria-hidden="true" style={{ display: 'block', flexShrink: 0, width: MARKER, height: MARKER, background: match ? 'var(--ks-primary)' : 'var(--ks-success)', borderRadius: match ? 1 : '50%', transform: match ? 'rotate(45deg)' : undefined }} />;
 }
-const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+const WEEKDAYS = [tr('Пн'), tr('Вт'), tr('Ср'), tr('Чт'), tr('Пт'), tr('Сб'), tr('Вс')];
 const pad = (n: number) => String(n).padStart(2, '0');
 const keyOf = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 const dateFromKey = (key: string) => {
   const [year, month, day] = key.split('-').map(Number);
   return new Date(year, month - 1, day);
 };
-const formatDate = (key: string) => dateFromKey(key).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+const formatDate = (key: string) => dateFromKey(key).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });
 // Назад листаем до месяца первой отметки ребенка; если отметок нет, до начала сезона (сентябрь 2026): раньше расписание было другим.
-const MATCH_KIND_LABEL: Record<string, string> = { championship: 'Матч чемпионата', festival: 'Матч фестиваля', cup: 'Матч кубка' };
+const MATCH_KIND_LABEL: Record<string, string> = { championship: tr('Матч чемпионата'), festival: tr('Матч фестиваля'), cup: tr('Матч кубка') };
 const SEASON_MONTH = new Date(2026, 8, 1);
 const upFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1); // textTransform: capitalize давал «Ноября 2026 Г.»: заглавной должна быть только первая буква
-const formatMonth = (date: Date) => date.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' });
+const formatMonth = (date: Date) => date.toLocaleDateString(locale(), { month: 'long', year: 'numeric' });
 const formatTime = (time: string | null) => time ? time.slice(0, 5) : null;
 const clockTbilisi = (iso: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tbilisi', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso));
 
 function statusLabel(event: CalendarEvent) {
-  if (event.event_status === 'cancelled') return 'Отменена';
-  if (event.event_type === 'match' && event.event_status === 'completed') return 'Завершен';
+  if (event.event_status === 'cancelled') return tr('Отменена');
+  if (event.event_type === 'match' && event.event_status === 'completed') return tr('Завершен');
   if (event.event_status === 'past') {
-    if (event.attendance_status === 'present') return 'Был';
-    if (event.attendance_status === 'absent') return 'Не был';
-    if (event.attendance_status === 'excused') return 'Пропуск';
-    return 'Прошло';
+    if (event.attendance_status === 'present') return tr('Был');
+    if (event.attendance_status === 'absent') return tr('Не был');
+    if (event.attendance_status === 'excused') return tr('Пропуск');
+    return tr('Прошло');
   }
-  if (event.event_type === 'match') return 'Матч';
-  if (event.title.includes('время изменено')) return 'Время изменено';
-  if (event.title.includes('место изменено')) return 'Место изменено';
-  return event.title.includes('расписанию') ? 'По расписанию' : 'Предстоит';
+  if (event.event_type === 'match') return tr('Матч');
+  if (event.title.includes('время изменено')) return tr('Время изменено');
+  if (event.title.includes('место изменено')) return tr('Место изменено');
+  return event.title.includes('расписанию') ? tr('По расписанию') : tr('Предстоит');
 }
 
 // heading=false: заголовок рисует экран-обертка («Расписание» родителя, #1044)
@@ -98,7 +99,7 @@ export default function ParentCalendar({ heading = true }: { heading?: boolean }
       if (mine.error) {
         setChildrenError(true);
       } else {
-        const next: Child[] = (mine.kids ?? []).map(k => ({ id: k.player_id, name: k.full_name || 'Ребенок' }));
+        const next: Child[] = (mine.kids ?? []).map(k => ({ id: k.player_id, name: k.full_name || tr('Ребенок') }));
         setChildren(next);
         setPlayerId(current => next.some(child => child.id === current) ? current : next[0]?.id ?? '');
       }
@@ -118,7 +119,7 @@ export default function ParentCalendar({ heading = true }: { heading?: boolean }
       if (error) { setMatchLabels(new Map()); return; }
       const labels = new Map<string, string>();
       for (const t of (data ?? []) as { match_id: string; tournament_name: string | null; tournament_kind: string | null; match_kind: string | null }[]) {
-        const label = t.match_kind === 'friendly' || (!t.tournament_name && !t.tournament_kind) ? 'Товарищеский матч' : MATCH_KIND_LABEL[t.tournament_kind ?? ''];
+        const label = t.match_kind === 'friendly' || (!t.tournament_name && !t.tournament_kind) ? tr('Товарищеский матч') : MATCH_KIND_LABEL[t.tournament_kind ?? ''];
         if (label) labels.set(t.match_id, label);
       }
       setMatchLabels(labels);
@@ -185,7 +186,7 @@ export default function ParentCalendar({ heading = true }: { heading?: boolean }
 
   const eventTime = (event: CalendarEvent) => formatTime(event.event_time) ?? matchTimes.get(event.event_id.replace(/^match:/, '')) ?? null;
 
-  const matchLabel = (eventId: string) => matchLabels.get(eventId.replace(/^match:/, '')) ?? 'Матч';
+  const matchLabel = (eventId: string) => matchLabels.get(eventId.replace(/^match:/, '')) ?? tr('Матч');
 
   const eventDays = useMemo(() => {
     const map = new Map<string, CalendarEvent[]>();
@@ -214,18 +215,18 @@ export default function ParentCalendar({ heading = true }: { heading?: boolean }
   };
 
   if (childrenLoading) return <Loading />;
-  if (childrenError) return <Failure title="Не удалось загрузить календарь" text="Не получилось проверить связь с ребенком. Повтори попытку." onRetry={() => setRetry(n => n + 1)} />;
+  if (childrenError) return <Failure title={tr('Не удалось загрузить календарь')} text={tr('Не получилось проверить связь с ребенком. Повтори попытку.')} onRetry={() => setRetry(n => n + 1)} />;
   if (!children.length) {
-    return <main className="page"><EmptyState icon="calendar" title="Нет привязанных детей" text="Календарь появится после подтверждения связи с ребенком." /></main>;
+    return <main className="page"><EmptyState icon="calendar" title={tr('Нет привязанных детей')} text={tr('Календарь появится после подтверждения связи с ребенком.')} /></main>;
   }
 
   return (
     <main className="page">
-      {heading && <h1>Календарь ребенка</h1>}
-      <label htmlFor="parent-calendar-child" style={{ display: 'block', marginBottom: 6, fontSize: 14, fontWeight: 600 }}>Ребенок</label>
+      {heading && <h1>{tr('Календарь ребенка')}</h1>}
+      <label htmlFor="parent-calendar-child" style={{ display: 'block', marginBottom: 6, fontSize: 14, fontWeight: 600 }}>{tr('Ребенок')}</label>
       <select
         id="parent-calendar-child"
-        aria-label="Ребенок"
+        aria-label={tr('Ребенок')}
         className="ks-input"
         value={playerId}
         onChange={event => setPlayerId(event.target.value)}
@@ -234,16 +235,16 @@ export default function ParentCalendar({ heading = true }: { heading?: boolean }
         {children.map(child => <option key={child.id} value={child.id}>{child.name}</option>)}
       </select>
 
-      <section aria-label="Календарь событий" style={{ maxWidth: 560, margin: '0 auto' }}>
+      <section aria-label={tr('Календарь событий')} style={{ maxWidth: 560, margin: '0 auto' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 12 }}>
-          <button type="button" className="ks-btn sm ks-tap" aria-label="Предыдущий месяц" disabled={month <= minMonth} onClick={() => shiftMonth(-1)}><ChevronSvg dir="left" /></button>
+          <button type="button" className="ks-btn sm ks-tap" aria-label={tr('Предыдущий месяц')} disabled={month <= minMonth} onClick={() => shiftMonth(-1)}><ChevronSvg dir="left" /></button>
           <h2 style={{ margin: 0, fontSize: 18 }}>{upFirst(formatMonth(month))}</h2>
-          <button type="button" className="ks-btn sm ks-tap" aria-label="Следующий месяц" onClick={() => shiftMonth(1)}><ChevronSvg dir="right" /></button>
+          <button type="button" className="ks-btn sm ks-tap" aria-label={tr('Следующий месяц')} onClick={() => shiftMonth(1)}><ChevronSvg dir="right" /></button>
         </div>
         <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}>
-          <button type="button" className="ks-btn secondary sm ks-tap" onClick={goToday}>Сегодня</button>
+          <button type="button" className="ks-btn secondary sm ks-tap" onClick={goToday}>{tr('Сегодня')}</button>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 4 }} role="group" aria-label={`Дни ${formatMonth(month)}`}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 4 }} role="group" aria-label={tr('Дни {x}', { x: formatMonth(month) })}>
           {WEEKDAYS.map(day => <div key={day} aria-hidden="true" style={{ textAlign: 'center', fontSize: 12, color: 'var(--ks-text-muted, #5a6584)', padding: '6px 0' }}>{day}</div>)}
           {cells.map((date, index) => date ? (
             <button
@@ -268,15 +269,15 @@ export default function ParentCalendar({ heading = true }: { heading?: boolean }
           ) : <span key={`empty-${index}`} aria-hidden="true" />)}
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, fontSize: 12, color: 'var(--ks-text-muted, #5a6584)', margin: '10px 0 20px' }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Marker type="match" />Матчи</span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Marker type="training" />Тренировки</span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Marker type="match" />{tr('Матчи')}</span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Marker type="training" />{tr('Тренировки')}</span>
         </div>
       </section>
 
       <section aria-live="polite" style={{ maxWidth: 560, margin: '0 auto' }}>
         <h2 style={{ fontSize: 18, marginBottom: 12 }}>{upFirst(formatDate(selectedDate))}</h2>
         {eventsLoading ? <Loading /> : eventsError ? (
-          <EmptyState icon="alert" title="События не загрузились" text="Данные не удалось получить. Повтори попытку." action={{ label: 'Повторить', run: () => setRetry(n => n + 1) }} />
+          <EmptyState icon="alert" title={tr('События не загрузились')} text={tr('Данные не удалось получить. Повтори попытку.')} action={{ label: tr('Повторить'), run: () => setRetry(n => n + 1) }} />
         ) : selectedEvents.length ? (
           <div style={{ display: 'grid', gap: 8 }}>
             {selectedEvents.map(event => (
@@ -285,7 +286,7 @@ export default function ParentCalendar({ heading = true }: { heading?: boolean }
                   <div>
                     <div style={{ fontWeight: 650 }}>{event.title}</div>
                     <div style={{ color: 'var(--ks-text-muted, #5a6584)', fontSize: 13, marginTop: 4 }}>
-                      {[eventTime(event), event.location ? canonicalLocation(event.location) : null].filter(Boolean).join(' · ') || (event.event_type === 'match' ? matchLabel(event.event_id) : 'Тренировка')}
+                      {[eventTime(event), event.location ? canonicalLocation(event.location) : null].filter(Boolean).join(' · ') || (event.event_type === 'match' ? matchLabel(event.event_id) : tr('Тренировка'))}
                     </div>
                   </div>
                   <span style={{ flexShrink: 0, fontSize: 12, borderRadius: 999, padding: '4px 8px', background: 'var(--ks-primary-subtle, #dde4f6)', color: 'var(--ks-primary, #25335a)' }}>{statusLabel(event)}</span>
@@ -294,7 +295,7 @@ export default function ParentCalendar({ heading = true }: { heading?: boolean }
             ))}
           </div>
         ) : (
-          <EmptyState icon="calendar" title="На этот день событий нет" text="Выбери другую дату или перейди к следующему месяцу." />
+          <EmptyState icon="calendar" title={tr('На этот день событий нет')} text={tr('Выбери другую дату или перейди к следующему месяцу.')} />
         )}
       </section>
     </main>

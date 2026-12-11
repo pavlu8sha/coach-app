@@ -13,6 +13,7 @@ import { Avatar, EmptyState, Pill, Segmented, type Tone } from '../ui/components
 import { Failure, Loading } from './Message';
 import PointsLedger, { prefetchPoints } from './PointsLedger';
 import PlayerCardImage from './PlayerCardImage';
+import { tr } from '../i18n';
 
 // Профиль игрока для родителя и ребенка (#266, этапы 1–2; условия П1.*, П2.11–П2.14 в docs/PLAYER_PROFILE_ACCEPTANCE.md).
 // Только данные этого ребенка: строку игрока, его матчи и посещения отдает сервер по правам (RLS и player_training_history).
@@ -40,7 +41,7 @@ const shiftDay = (iso: string, d: number) => {
   return t.toISOString().slice(0, 10);
 };
 
-export const STATUS_LABEL: Record<TrainingRow['status'], string> = { present: 'Был', absent: 'Не был', excused: 'Уважительная причина', unmarked: 'Нет отметки' };
+export const STATUS_LABEL: Record<TrainingRow['status'], string> = { present: tr('Был'), absent: tr('Не был'), excused: tr('Уважительная причина'), unmarked: tr('Нет отметки') };
 const STATUS_TONE: Record<TrainingRow['status'], Tone> = { present: 'success', absent: 'danger', excused: 'warning', unmarked: 'neutral' };
 
 function Line({ label, value }: { label: string; value: string }) {
@@ -55,11 +56,11 @@ function Line({ label, value }: { label: string; value: string }) {
 function Trainings(props: { rows: TrainingRow[] | null; error: string | null; busy: boolean; canMore: boolean; onMore: () => void; onRetry: () => void }) {
   const { rows } = props;
   return (
-    <section className="ks-card" aria-label="Тренировки">
+    <section className="ks-card" aria-label={tr('Тренировки')}>
       <p className="muted" style={{ marginTop: 0 }}>
-        История групповых занятий собирается с первой отметки ребенка. «Нет отметки» значит, что тренер не отметил посещение.
+        {tr('История групповых занятий собирается с первой отметки ребенка. «Нет отметки» значит, что тренер не отметил посещение.')}
       </p>
-      {rows && rows.length === 0 && !props.error && <EmptyState icon="calendar" title="Отмеченных тренировок за этот период нет" />}
+      {rows && rows.length === 0 && !props.error && <EmptyState icon="calendar" title={tr('Отмеченных тренировок за этот период нет')} />}
       {rows && rows.length > 0 && (
         <ul className="ks-list" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
           {rows.map((r, i) => (
@@ -75,15 +76,15 @@ function Trainings(props: { rows: TrainingRow[] | null; error: string | null; bu
       )}
       {props.error && (
         <p className="error" role="alert">
-          Не удалось загрузить тренировки: {props.error}{' '}
+          {tr('Не удалось загрузить тренировки: {error}', { error: props.error })}{' '}
           <button type="button" className="ks-btn secondary" onClick={props.onRetry}>
-            Повторить
+            {tr('Повторить')}
           </button>
         </p>
       )}
       {rows && props.canMore && !props.error && (
         <button type="button" className="ks-btn secondary" disabled={props.busy} onClick={props.onMore}>
-          Показать еще {WINDOW} дней
+          {tr('Показать еще {WINDOW} дней', { WINDOW })}
         </button>
       )}
     </section>
@@ -100,8 +101,8 @@ function ChildMatchesList({ list, tours }: { list: ChildMatch[]; tours: Map<stri
   const visible = list.filter(x => firstOn !== null && x.m.played_on >= firstOn && (x.m.goals_for !== null || x.m.played_on < today || x.part?.played));
   if (!visible.length) {
     return (
-      <section className="ks-card" aria-label="Матчи">
-        <EmptyState icon="trophy" title="Отмеченных матчей пока нет" text="Здесь матчи, где тренер отметил участие ребенка. Все матчи команды есть во вкладке «Матчи»." />
+      <section className="ks-card" aria-label={tr('Матчи')}>
+        <EmptyState icon="trophy" title={tr('Отмеченных матчей пока нет')} text={tr('Здесь матчи, где тренер отметил участие ребенка. Все матчи команды есть во вкладке «Матчи».')} />
       </section>
     );
   }
@@ -115,30 +116,30 @@ function ChildMatchesList({ list, tours }: { list: ChildMatch[]; tours: Map<stri
   const playedN = shown.filter(x => x.part?.played).length;
   const goals = shown.reduce((s, x) => s + (x.part?.played ? x.part.goals : 0), 0);
   const form = kinds.slice(0, 5) as ('w' | 'd' | 'l')[];
-  const word = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? 'матч' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'матча' : 'матчей');
+  const word = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? tr('матч') : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? tr('матча') : tr('матчей'));
   return (
-    <section aria-label="Матчи">
-      <Segmented<PartFilter> label="Участие" value={partF} onChange={setPartF} items={[{ value: 'all', label: 'Все' }, { value: 'played', label: 'Играл' }, { value: 'not', label: 'Не играл' }]} />
+    <section aria-label={tr('Матчи')}>
+      <Segmented<PartFilter> label={tr('Участие')} value={partF} onChange={setPartF} items={[{ value: 'all', label: tr('Все') }, { value: 'played', label: tr('Играл') }, { value: 'not', label: tr('Не играл') }]} />
       {tourNames.length > 0 && (
-        <select aria-label="Турнир" className="ks-select" value={tourEff} onChange={e => setTourF(e.target.value)}>
-          <option value="">Все турниры</option>
+        <select aria-label={tr('Турнир')} className="ks-select" value={tourEff} onChange={e => setTourF(e.target.value)}>
+          <option value="">{tr('Все турниры')}</option>
           {tourNames.map(n => <option key={n} value={n}>{n}</option>)}
         </select>
       )}
-      {!shown.length && <p className="muted" role="status">По выбранным условиям матчей нет</p>}
-      {shown.length > 0 && <div className="ks-card" aria-label="Итоги ребенка">
+      {!shown.length && <p className="muted" role="status">{tr('По выбранным условиям матчей нет')}</p>}
+      {shown.length > 0 && <div className="ks-card" aria-label={tr('Итоги ребенка')}>
         {/* верхние плитки зависят от фильтра: «играл» только при «Все» (иначе он равен «матчей»), «голов» только если ребенок играл */}
         <div className="ks-mres-tiles" style={{ gridTemplateColumns: `repeat(${1 + (partF === 'all' ? 1 : 0) + (partF !== 'not' ? 1 : 0)}, minmax(0, 1fr))` }}>
-          <div className="ks-tile"><b>матчей</b>{shown.length}</div>
-          {partF === 'all' && <div className="ks-tile"><b>играл</b>{playedN}</div>}
-          {partF !== 'not' && <div className="ks-tile"><b>голов</b>{goals}</div>}
+          <div className="ks-tile"><b>{tr('матчей')}</b>{shown.length}</div>
+          {partF === 'all' && <div className="ks-tile"><b>{tr('играл')}</b>{playedN}</div>}
+          {partF !== 'not' && <div className="ks-tile"><b>{tr('голов')}</b>{goals}</div>}
         </div>
         <ResultTiles wins={cnt('w')} draws={cnt('d')} losses={cnt('l')} />
         {form.length > 0 && (
           <div className="ks-line" style={{ marginTop: 10 }}>
-            <span className="ks-muted">Последние матчи</span>
-            <span role="list" aria-label="Последние матчи" style={{ display: 'inline-flex', gap: 4 }}>
-              {form.map((k, i) => <span role="listitem" key={i} aria-label={{ w: 'Победа', d: 'Ничья', l: 'Поражение' }[k]}><Pill tone={{ w: 'success', d: 'warning', l: 'danger' }[k] as Tone}>{{ w: 'В', d: 'Н', l: 'П' }[k]}</Pill></span>)}
+            <span className="ks-muted">{tr('Последние матчи')}</span>
+            <span role="list" aria-label={tr('Последние матчи')} style={{ display: 'inline-flex', gap: 4 }}>
+              {form.map((k, i) => <span role="listitem" key={i} aria-label={{ w: tr('Победа'), d: tr('Ничья'), l: tr('Поражение') }[k]}><Pill tone={{ w: 'success', d: 'warning', l: 'danger' }[k] as Tone}>{{ w: tr('В'), d: tr('Н'), l: tr('П') }[k]}</Pill></span>)}
             </span>
           </div>
         )}
@@ -149,7 +150,7 @@ function ChildMatchesList({ list, tours }: { list: ChildMatch[]; tours: Map<stri
           {items.map(x => (
             <MatchResultRow
               key={x.id}
-              title={x.m.opponent ?? (x.m.team ? `Матч ${x.m.team}` : 'Матч')}
+              title={x.m.opponent ?? (x.m.team ? tr('Матч {team}', { team: x.m.team }) : tr('Матч'))}
               meta={[fmtDate(x.m.played_on), x.m.team].join(' · ')}
               gf={x.m.goals_for}
               ga={x.m.goals_against}
@@ -251,14 +252,14 @@ export default function PlayerProfile({ playerId, onBack }: { playerId: string; 
       <BackNav onBack={onBack} managed />
     </div>
   );
-  if (error) return <Failure title="Не удалось загрузить профиль" text={error} onRetry={() => setReload(n => n + 1)} back={back} />;
-  if (player === undefined) return <Loading title="Профиль игрока" />;
+  if (error) return <Failure title={tr('Не удалось загрузить профиль')} text={error} onRetry={() => setReload(n => n + 1)} back={back} />;
+  if (player === undefined) return <Loading title={tr('Профиль игрока')} />;
   if (player === null) {
     return (
       <main className="page">
         {back}
-        <h1>Профиль недоступен</h1>
-        <p className="muted">Этот профиль сейчас недоступен вашему аккаунту.</p>
+        <h1>{tr('Профиль недоступен')}</h1>
+        <p className="muted">{tr('Этот профиль сейчас недоступен вашему аккаунту.')}</p>
       </main>
     );
   }
@@ -288,40 +289,40 @@ export default function PlayerProfile({ playerId, onBack }: { playerId: string; 
   return (
     <main className="page">
       {back}
-      <section className="ks-card" aria-label="Игрок">
+      <section className="ks-card" aria-label={tr('Игрок')}>
         <div className="ks-kid-head">
           <Avatar name={player.full_name} large />
           <div className="ks-kid-who">
             <h1 style={{ margin: 0 }}>{player.full_name}</h1>
             {player.groups?.name && <p className="muted">{player.groups.name}</p>}
-            {profile?.primary_position && <p className="muted">Позиция: {profile.primary_position}</p>}
-            {currentJersey !== null && <p className="muted">Номер: {currentJersey}</p>}
-            {player.birth_date && <p className="muted">Дата рождения: {fmtDate(player.birth_date)}</p>}
+            {profile?.primary_position && <p className="muted">{tr('Позиция: {primary_position}', { primary_position: profile.primary_position })}</p>}
+            {currentJersey !== null && <p className="muted">{tr('Номер: {currentJersey}', { currentJersey })}</p>}
+            {player.birth_date && <p className="muted">{tr('Дата рождения: {x}', { x: fmtDate(player.birth_date) })}</p>}
           </div>
         </div>
-        <button type="button" className="ks-btn secondary" style={{ marginTop: 12 }} onClick={() => setShowCard(true)}>Карточка игрока</button>
+        <button type="button" className="ks-btn secondary" style={{ marginTop: 12 }} onClick={() => setShowCard(true)}>{tr('Карточка игрока')}</button>
       </section>
 
       <Segmented<Section>
-        label="Разделы профиля"
+        label={tr('Разделы профиля')}
         value={section}
         onChange={pick}
         items={[
-          { value: 'overview', label: 'Обзор' },
-          { value: 'matches', label: 'Матчи' },
-          { value: 'trainings', label: 'Тренировки' },
-          { value: 'points', label: 'Баллы' },
+          { value: 'overview', label: tr('Обзор') },
+          { value: 'matches', label: tr('Матчи') },
+          { value: 'trainings', label: tr('Тренировки') },
+          { value: 'points', label: tr('Баллы') },
         ]}
       />
 
       <div ref={bodyRef} className="ks-prof-body" style={hold !== null ? { minHeight: hold } : undefined}>
       {section === 'overview' && (
-        <section className="ks-card" aria-label="Обзор">
-          {matches.length ? <Line label="Сыграно матчей" value={`${matches.length} · голов: ${goals}`} /> : <Line label="Матчи" value="Пока нет отмеченных матчей" />}
-          <Line label="Баллы" value={`${points} ${plural(points)}`} />
+        <section className="ks-card" aria-label={tr('Обзор')}>
+          {matches.length ? <Line label={tr('Сыграно матчей')} value={tr('{matchesN} · голов: {goals}', { matchesN: matches.length, goals })} /> : <Line label={tr('Матчи')} value={tr('Пока нет отмеченных матчей')} />}
+          <Line label={tr('Баллы')} value={`${points} ${plural(points)}`} />
           <Line
-            label="Последняя тренировка"
-            value={trainErr ? 'Не удалось загрузить' : !train ? '…' : lastPresent ? fmtDate(lastPresent.day) : `За ${WINDOW} дней посещений не отмечено`}
+            label={tr('Последняя тренировка')}
+            value={trainErr ? tr('Не удалось загрузить') : !train ? '…' : lastPresent ? fmtDate(lastPresent.day) : tr('За {WINDOW} дней посещений не отмечено', { WINDOW })}
           />
         </section>
       )}

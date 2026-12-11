@@ -9,6 +9,7 @@ import LinkStatus from './LinkStatus';
 import { Failure, Loading } from './Message';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { errMsg } from '../lib/coach';
+import { tr } from '../i18n';
 
 interface Kid { id: string; name: string; group: string | null }
 // Статус привязки аккаунта ребенка (#735): пока он неизвестен или не удалось проверить, действий над кодом нет
@@ -64,7 +65,7 @@ export default function MyKids({ onBack }: { onBack: () => void }) {
     void (async () => {
       const me = (await supabase.auth.getUser()).data.user?.id;
       if (cancelled) return;
-      if (!me) return setError('Нет сессии');
+      if (!me) return setError(tr('Нет сессии'));
       const links = await loadMyChildren();
       if (cancelled) return;
       if (links.error) return setError(errMsg(links.error));
@@ -103,7 +104,7 @@ export default function MyKids({ onBack }: { onBack: () => void }) {
     setMsg(null);
     const r = await supabase.rpc('create_child_code', { p: id });
     setBusy(false);
-    if (r.error) return setMsg(r.error.message.includes('Could not find the function') ? 'Это действие пока недоступно.' : errMsg(r.error));
+    if (r.error) return setMsg(r.error.message.includes('Could not find the function') ? tr('Это действие пока недоступно.') : errMsg(r.error));
     setCodes(c => ({ ...c, [id]: r.data as string }));
   };
 
@@ -119,7 +120,7 @@ export default function MyKids({ onBack }: { onBack: () => void }) {
   };
 
   const askRevoke = async (k: Kid) => {
-    if (!(await ask({ title: 'Отозвать согласие?', lines: [['Ребенок', k.name]], note: 'Ребенок и все его данные пропадут из вашего приложения. Чтобы вернуть ребенка, нужен новый код.', confirmLabel: 'Отозвать согласие', danger: true }))) return;
+    if (!(await ask({ title: tr('Отозвать согласие?'), lines: [[tr('Ребенок'), k.name]], note: tr('Ребенок и все его данные пропадут из вашего приложения. Чтобы вернуть ребенка, нужен новый код.'), confirmLabel: tr('Отозвать согласие'), danger: true }))) return;
     await revoke(k.id);
   };
   const revoke = async (id: string) => {
@@ -127,43 +128,43 @@ export default function MyKids({ onBack }: { onBack: () => void }) {
     setMsg(null);
     const r = await supabase.rpc('revoke_consent', { p: id });
     setBusy(false);
-    if (r.error) setMsg(r.error.message.includes('Could not find the function') ? 'Это действие пока недоступно.' : errMsg(r.error));
+    if (r.error) setMsg(r.error.message.includes('Could not find the function') ? tr('Это действие пока недоступно.') : errMsg(r.error));
     setReload(n => n + 1);
   };
 
   if (statusOpen) return <LinkStatus onBack={() => nav.back()} />;
-  if (error) return <Failure title="Не удалось загрузить детей" text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={<BackNav onBack={onBack} managed />} />;
+  if (error) return <Failure title={tr('Не удалось загрузить детей')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={<BackNav onBack={onBack} managed />} />;
   if (!kids) return <Loading />;
 
   return (
     <main className="page">
       <HideWhen hide={policyOpen}>
         <BackNav onBack={onBack} managed />
-        <h1>Мои дети</h1>
+        <h1>{tr('Мои дети')}</h1>
         {kids.length === 0 ? (
-          <EmptyState icon="users" title="Нет привязанных детей" text="Найдите ребенка ниже. Администратор клуба подтвердит запрос." />
+          <EmptyState icon="users" title={tr('Нет привязанных детей')} text={tr('Найдите ребенка ниже. Администратор клуба подтвердит запрос.')} />
         ) : (
           kids.map(k => (
             <div key={k.id}>
               <ListRow avatar={k.name} title={k.name} sub={k.group ? [k.group] : undefined} />
               {codes[k.id] ? (
                 <div className="ks-card" style={{ marginTop: -4, marginBottom: 8 }}>
-                  <p className="muted">Код для ребенка (действует 3 дня): ребенок выбирает роль «Ребенок» и вводит его при входе.</p>
+                  <p className="muted">{tr('Код для ребенка (действует 3 дня): ребенок выбирает роль «Ребенок» и вводит его при входе.')}</p>
                   <p style={{ fontSize: 24, letterSpacing: 4, fontWeight: 600 }}>{codes[k.id]}</p>
                 </div>
               ) : linkStateOf(k.id) === 'loading' ? (
-                <div className="ks-link-row" style={{ display: 'flex', marginBottom: 8 }}><div className="ks-back" role="status" style={{ color: 'var(--ks-text-muted)', fontWeight: 400, cursor: 'default' }}>Проверяю привязку аккаунта…</div></div> /* своя строка на всю ширину, как у кнопок «Код для ребенка» / «Отвязать»: страница не прыгает, когда проверка закончилась */
+                <div className="ks-link-row" style={{ display: 'flex', marginBottom: 8 }}><div className="ks-back" role="status" style={{ color: 'var(--ks-text-muted)', fontWeight: 400, cursor: 'default' }}>{tr('Проверяю привязку аккаунта…')}</div></div> /* своя строка на всю ширину, как у кнопок «Код для ребенка» / «Отвязать»: страница не прыгает, когда проверка закончилась */
               ) : linkStateOf(k.id) === 'error' ? (
                 <div style={{ marginBottom: 8 }}>
-                  <p className="error" role="alert">Не удалось проверить привязку аккаунта ребенка. Действия с кодом скрыты, пока проверка не пройдет.</p>
-                  <button type="button" className="ks-back" onClick={() => void checkLinked(k.id, reload)}>Повторить проверку</button>
+                  <p className="error" role="alert">{tr('Не удалось проверить привязку аккаунта ребенка. Действия с кодом скрыты, пока проверка не пройдет.')}</p>
+                  <button type="button" className="ks-back" onClick={() => void checkLinked(k.id, reload)}>{tr('Повторить проверку')}</button>
                 </div>
               ) : linkStateOf(k.id) === 'linked' ? (
-                <div className="ks-link-row" style={{ display: 'flex', marginBottom: 8 }}><button type="button" className="ks-back" disabled={busy} onClick={() => void unlinkChild(k.id)}>Отвязать аккаунт ребенка</button></div>
+                <div className="ks-link-row" style={{ display: 'flex', marginBottom: 8 }}><button type="button" className="ks-back" disabled={busy} onClick={() => void unlinkChild(k.id)}>{tr('Отвязать аккаунт ребенка')}</button></div>
               ) : (
-                <div className="ks-link-row" style={{ display: 'flex', marginBottom: 8 }}><button type="button" className="ks-back" disabled={busy} onClick={() => void makeCode(k.id)}>Код для ребенка</button></div>
+                <div className="ks-link-row" style={{ display: 'flex', marginBottom: 8 }}><button type="button" className="ks-back" disabled={busy} onClick={() => void makeCode(k.id)}>{tr('Код для ребенка')}</button></div>
               )}
-              <button type="button" className="ks-back" style={{ marginBottom: 8 }} disabled={busy} onClick={() => void askRevoke(k)}>Отозвать согласие</button>
+              <button type="button" className="ks-back" style={{ marginBottom: 8 }} disabled={busy} onClick={() => void askRevoke(k)}>{tr('Отозвать согласие')}</button>
             </div>
           ))
         )}

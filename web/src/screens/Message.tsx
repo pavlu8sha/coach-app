@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { EmptyState, SkeletonRows } from '../ui/components';
+import { tr } from '../i18n';
 
 export default function Message(props: { title: string; text?: string; action?: { label: string; run: () => void } }) {
   return (
@@ -18,7 +19,7 @@ export default function Message(props: { title: string; text?: string; action?: 
 /** Экран первой загрузки: логотип и индикатор по центру. */
 export function Splash() {
   return (
-    <main className="ks-splash" role="status" aria-label="Загрузка">
+    <main className="ks-splash" role="status" aria-label={tr('Загрузка')}>
       <img className="ks-logo-light" src="/icon-192.png" alt="" width="112" height="112" />
       <img className="ks-logo-dark" src="/logo-dark.png" alt="" width="112" height="112" />
       <span className="ks-spinner" aria-hidden="true" />
@@ -29,7 +30,7 @@ export function Splash() {
 /** Загрузка: скелетон без выдуманных данных. Заголовок экрана известен заранее, его показываем сразу, чтобы он не появлялся рывком. */
 export function Loading(props: { title?: string; rows?: number; avatar?: boolean; card?: boolean; bar?: boolean }) {
   return (
-    <div className="page" role="status" aria-label="Загрузка">
+    <div className="page" role="status" aria-label={tr('Загрузка')}>
       {props.title && <h1>{props.title}</h1>}
       <SkeletonRows count={props.rows ?? 4} avatar={props.avatar} card={props.card} bar={props.bar} />
     </div>
@@ -42,7 +43,7 @@ export function Failure(props: { title: string; text: string; onRetry: () => voi
   return (
     <Wrap className="page">
       {props.back}
-      <EmptyState icon="alert" title={props.title} text={props.text} action={{ label: 'Повторить', run: props.onRetry }} />
+      <EmptyState icon="alert" title={props.title} text={props.text} action={{ label: tr('Повторить'), run: props.onRetry }} />
     </Wrap>
   );
 }
