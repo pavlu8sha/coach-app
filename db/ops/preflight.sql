@@ -380,6 +380,31 @@ with m(migration, applied) as (values
       (xpath('/row/r/text()', query_to_xml($q$select concat_ws('|', coalesce(public.player_team('Индивидуальные'),'~'), coalesce(public.player_team('Вратарская группа'),'~'), coalesce(public.player_team('Isani'),'~'), coalesce(public.player_team(' Ortachala U9 '),'~'), coalesce(public.player_team('U10-A'),'~'), coalesce(public.player_team('U13-B'),'~'), coalesce(public.player_team('U13-A'),'~')) as r$q$, false, true, '')))[1]::text
       = '~|~|ISANI|ORTACHALA U9|U10|U13-B/C|U13-A' end
     and exists (select 1 from pg_proc where oid = to_regprocedure('public.player_profiles_before_write()') and position('already taken' in prosrc) = 0)
+  ), false))
+,
+  ('0276_owner_income_import_not_money', coalesce((
+    -- точные предикаты (комментарии функций отброшены) и права, а не общее вхождение слова import
+    position('mp.method is distinct from ''import''' in regexp_replace(regexp_replace((select prosrc from pg_proc where oid = to_regprocedure('owner_private.income_rows(uuid[],date,date)')), '/\*.*?\*/', '', 'g'), '--[^\n]*', '', 'g')) > 0
+    and position('tp.method is distinct from ''import''' in regexp_replace(regexp_replace((select prosrc from pg_proc where oid = to_regprocedure('owner_private.income_rows(uuid[],date,date)')), '/\*.*?\*/', '', 'g'), '--[^\n]*', '', 'g')) > 0
+    and position('paid_flags_info' in regexp_replace(regexp_replace((select prosrc from pg_proc where oid = to_regprocedure('public.owner_income_summary(date,date)')), '/\*.*?\*/', '', 'g'), '--[^\n]*', '', 'g')) > 0
+    and position('p.method is distinct from ''import''' in regexp_replace(regexp_replace((select prosrc from pg_proc where oid = to_regprocedure('public.owner_income_summary(date,date)')), '/\*.*?\*/', '', 'g'), '--[^\n]*', '', 'g')) > 0
+    and position('m.method is distinct from ''import''' in regexp_replace(regexp_replace((select prosrc from pg_proc where oid = to_regprocedure('public.cash_report(date,date,text,uuid,text)')), '/\*.*?\*/', '', 'g'), '--[^\n]*', '', 'g')) > 0
+    and position('t.method is distinct from ''import''' in regexp_replace(regexp_replace((select prosrc from pg_proc where oid = to_regprocedure('public.cash_report(date,date,text,uuid,text)')), '/\*.*?\*/', '', 'g'), '--[^\n]*', '', 'g')) > 0
+    and position('mp.method is distinct from ''import''' in regexp_replace(regexp_replace((select prosrc from pg_proc where oid = to_regprocedure('public.cash_day_service(date)')), '/\*.*?\*/', '', 'g'), '--[^\n]*', '', 'g')) > 0
+    and position('tp.method is distinct from ''import''' in regexp_replace(regexp_replace((select prosrc from pg_proc where oid = to_regprocedure('public.cash_day_service(date)')), '/\*.*?\*/', '', 'g'), '--[^\n]*', '', 'g')) > 0
+    and has_function_privilege('authenticated', to_regprocedure('public.owner_income_summary(date,date)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.owner_income_summary(date,date)'), 'execute')
+    and not has_function_privilege('public', to_regprocedure('public.owner_income_summary(date,date)'), 'execute')
+    and has_function_privilege('authenticated', to_regprocedure('public.cash_report(date,date,text,uuid,text)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.cash_report(date,date,text,uuid,text)'), 'execute')
+    and not has_function_privilege('public', to_regprocedure('public.cash_report(date,date,text,uuid,text)'), 'execute')
+    and has_function_privilege('authenticated', to_regprocedure('public.cash_day_service(date)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.cash_day_service(date)'), 'execute')
+    and not has_function_privilege('public', to_regprocedure('public.cash_day_service(date)'), 'execute')
+    and not has_function_privilege('authenticated', to_regprocedure('owner_private.income_rows(uuid[],date,date)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('owner_private.income_rows(uuid[],date,date)'), 'execute')
+    and not has_function_privilege('service_role', to_regprocedure('owner_private.income_rows(uuid[],date,date)'), 'execute')
+    and not has_function_privilege('public', to_regprocedure('owner_private.income_rows(uuid[],date,date)'), 'execute')
   ), false)),
   ('0281_consent_lawyer_v2_en', coalesce((select count(*) = 2 from consent_versions where version in ('lawyer-2026-11-v2', 'lawyer-2026-11-v2-en') and active and coach_contacts), false))
 ),
