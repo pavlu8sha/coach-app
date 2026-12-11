@@ -213,6 +213,53 @@ function SubsBlock({ month }: { month: string }) {
   );
 }
 
+interface SvcKind { count: number; due_sum: number; paid_sum: number; paid_count: number; partial_count: number; unpaid_count: number }
+interface SvcInfo { month: string; individual: SvcKind; extra: SvcKind; paid_in_month_for_other_sum: number; paid_for_month_outside_sum: number }
+
+// Индивидуальные и дополнительные занятия по месяцу занятия (а не по дате платежа). Сбой блока не прячет остальной экран; без занятий в месяце блока нет.
+function ServicesBlock({ month }: { month: string }) {
+  const [info, setInfo] = useState<SvcInfo | null>(null);
+  const [failed, setFailed] = useState(false);
+  const token = useRef(0);
+  useEffect(() => {
+    const my = ++token.current; // ответ на прежний месяц не затирает свежий
+    setInfo(null); setFailed(false);
+    void (async () => {
+      try {
+        const r = await supabase.rpc('owner_income_services', { p_month: month });
+        if (my !== token.current) return;
+        if (r.error) setFailed(true); else setInfo(r.data as SvcInfo);
+      } catch {
+        if (my === token.current) setFailed(true);
+      }
+    })();
+  }, [month]);
+  if (failed) return <p className="ks-muted" role="note">Занятия за месяц сейчас недоступны, остальные данные показаны.</p>;
+  if (!info) return <Loading />;
+  const kinds: Array<[string, SvcKind]> = [['Индивидуальные', info.individual], ['Дополнительные', info.extra]];
+  if (info.individual.count + info.extra.count === 0) return null;
+  return (
+    <>
+      <h2 className="ks-list-head"><span>{`Занятия за ${monthName(month).toLowerCase()}`}</span><span>{`${info.individual.count + info.extra.count}`}</span></h2>
+      {kinds.filter(([, k]) => k.count > 0).map(([name, k]) => (
+        <div key={name}>
+          <h2 className="ks-list-head"><span>{name}</span><span>{`${k.count}`}</span></h2>
+          <div className="ks-tiles">
+            <div className="ks-tile"><b>Начислено</b>{gel(Number(k.due_sum))}</div>
+            <div className="ks-tile"><b>Оплачено</b>{gel(Number(k.paid_sum))}</div>
+          </div>
+          <ListRow title="Оплачено полностью" end={<Pill tone="success">{k.paid_count}</Pill>} />
+          <ListRow title="Оплачено частично" end={<Pill tone="neutral">{k.partial_count}</Pill>} />
+          <ListRow title="Не оплачено" end={<Pill tone={k.unpaid_count > 0 ? 'danger' : 'neutral'}>{k.unpaid_count}</Pill>} />
+        </div>
+      ))}
+      <p className="ks-muted" role="note" style={{ margin: '4px 0' }}>
+        {`Занятие считается за месяц, в котором оно проведено, независимо от даты платежа. Внесено в этом месяце за занятия других месяцев: ${gel(Number(info.paid_in_month_for_other_sum))}; за занятия этого месяца внесено в другие месяцы: ${gel(Number(info.paid_for_month_outside_sum))}.`}
+      </p>
+    </>
+  );
+}
+
 const isForbidden = (e: { message: string; code?: string }) => e.code === '42501' || /forbidden/i.test(e.message);
 
 export default function OwnerIncome() {
@@ -318,6 +365,7 @@ export default function OwnerIncome() {
       {periodOk && !denied && !err && !summary && <Loading />}
 
       {preset === 'month' && !denied && <SubsBlock month={from.slice(0, 8) + '01'} />}
+      {preset === 'month' && !denied && <ServicesBlock month={from.slice(0, 8) + '01'} />}
       {periodOk && !denied && !err && <OtherIncomeBlock from={from} to={to} />}
 
       {summary && page && !denied && (
