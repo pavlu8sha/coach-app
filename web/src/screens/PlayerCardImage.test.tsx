@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { seasonStart } from '../lib/seasonStats';
 import type { CardInput } from '../lib/playerCard';
 import { fake } from '../test/fakeSupabase';
+import * as card from '../lib/playerCard';
 import PlayerCardImage from './PlayerCardImage';
 
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tbilisi' }).format(new Date());
@@ -16,6 +17,7 @@ const pngBlob = new Blob(['png'], { type: 'image/png' });
 let toBlobImpl: (cb: (b: Blob | null) => void) => void;
 const clicks: { download: string }[] = [];
 const drawn: string[] = [];
+const styles: string[] = [];
 
 beforeEach(() => {
   fake.rpc.player_photo_get = () => ({ photo: null, can_edit: true });
@@ -28,11 +30,15 @@ beforeEach(() => {
   URL.revokeObjectURL = vi.fn();
   clicks.length = 0;
   drawn.length = 0;
+  styles.length = 0;
+  const orig = card.renderCardPng;
+  vi.spyOn(card, 'renderCardPng').mockImplementation((m, p) => { styles.push(m.theme); return orig(m, p); });
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { clicks.push({ download: this.download }); });
   Object.defineProperty(navigator, 'canShare', { value: undefined, configurable: true });
   Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
 });
 
+const cardImg = async () => screen.findByRole('img', { name: /^Карточка игрока/ });
 const saveBtn = async () => {
   const b = await screen.findByRole('button', { name: 'Сохранить картинку' });
   await waitFor(() => expect(b).toBeEnabled());
@@ -41,41 +47,55 @@ const saveBtn = async () => {
 const open = (i: CardInput = input, onBack = () => {}) => render(<PlayerCardImage playerId="p1" input={i} onBack={onBack} />);
 
 describe('предпросмотр карточки', () => {
-  it('К1.2: имя, фамилия, номер, позиция, группа, год рождения, клуб', () => {
+  it('К1.14: пока картинка строится, место занято заглушкой, затем показана сама картинка', async () => {
     open();
-    const card = screen.getByLabelText('Карточка игрока');
-    expect(card).toHaveTextContent('Аня');
-    expect(card).toHaveTextContent('Петрова');
-    expect(card).toHaveTextContent('10');
-    expect(card).toHaveTextContent('Нападающий');
-    expect(card).toHaveTextContent('U10-A');
-    expect(card).toHaveTextContent('2016');
-    expect(card).not.toHaveTextContent('02.04');
-    expect(card).toHaveTextContent('FC KICKSTART');
+    expect(screen.getByLabelText('Карточка строится')).toBeInTheDocument();
+    const img = await cardImg();
+    expect(img.getAttribute('src')).toBe('blob:card');
+    expect(screen.queryByLabelText('Карточка строится')).toBeNull();
   });
 
-  it('К1.3: без номера, позиции и даты рождения строк нет, карточка цела', () => {
+  it('К1.2/К1.14: описание картинки: имя, номер, позиция, группа, только год рождения', async () => {
+    open();
+    const img = await cardImg();
+    expect(img.getAttribute('alt')).toBe('Карточка игрока: Аня Петрова, номер 10, Нападающий, U10-A, год рождения 2016');
+    expect(img.getAttribute('alt')).not.toMatch(/02\.04/);
+  });
+
+  it('К1.3: без номера, позиции и даты рождения в описании их нет, карточка цела', async () => {
     open({ ...input, jerseyNumber: null, position: null, birthDate: null });
-    const card = screen.getByLabelText('Карточка игрока');
-    expect(card).toHaveTextContent('Аня');
-    expect(card.textContent).not.toMatch(/Нападающий|\b0\b|undefined|null/);
+    const img = await cardImg();
+    expect(img.getAttribute('alt')).toBe('Карточка игрока: Аня Петрова, U10-A');
   });
 
-  it('К1.5: переключатель скрывает поле сразу и запоминает выбор для игрока', () => {
+  it('К1.5: переключатель скрывает поле сразу и запоминает выбор для игрока', async () => {
     const { unmount } = open();
+    await cardImg();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Позиция' }));
-    expect(screen.getByLabelText('Карточка игрока')).not.toHaveTextContent('Нападающий');
+    await waitFor(() => expect(screen.getByRole('img', { name: /^Карточка игрока/ }).getAttribute('alt')).not.toMatch(/Нападающий/));
     unmount();
     open();
     expect(screen.getByRole('checkbox', { name: 'Позиция' })).not.toBeChecked();
-    expect(screen.getByLabelText('Карточка игрока')).not.toHaveTextContent('Нападающий');
+    expect((await cardImg()).getAttribute('alt')).not.toMatch(/Нападающий/);
   });
 
-  it('К1.5: имя отключить нельзя; цвет выбирается', () => {
-    open();
+  it('К1.5/К1.13: имя отключить нельзя; стиль выбирается из трёх и запоминается', async () => {
+    const { unmount } = open();
     expect(screen.queryByRole('checkbox', { name: /Имя|Фамилия/ })).toBeNull();
-    fireEvent.click(screen.getByRole('radio', { name: 'Зелёный' }));
-    expect(screen.getByLabelText('Карточка игрока').className).toContain('ks-pcard-green');
+    expect(screen.getAllByRole('radio').map(r => r.parentElement?.textContent)).toEqual(['Классика', 'Динамика', 'Премиум']);
+    expect(screen.getByRole('radio', { name: 'Классика' })).toBeChecked();
+    fireEvent.click(screen.getByRole('radio', { name: 'Премиум' }));
+    unmount();
+    open();
+    expect(screen.getByRole('radio', { name: 'Премиум' })).toBeChecked();
+  });
+
+  it('К1.13: выбранный стиль уходит в рисунок: PNG строится в нём же', async () => {
+    open();
+    fireEvent.click(screen.getByRole('radio', { name: 'Динамика' }));
+    fireEvent.click(await saveBtn());
+    await waitFor(() => expect(clicks.length).toBe(1));
+    expect(styles).toContain('dynamic');
   });
 
   it('К1.1: «Назад» возвращает в профиль', () => {
@@ -87,11 +107,11 @@ describe('предпросмотр карточки', () => {
 });
 
 describe('сохранить и поделиться', () => {
-  it('К1.6: «Сохранить картинку» скачивает karta-Аня-Петрова.png и показывает готовую картинку', async () => {
+  it('К1.6: «Сохранить картинку» скачивает karta-Аня-Петрова.png, под кнопками подсказка на случай, если файл не скачался', async () => {
     open();
     fireEvent.click(await saveBtn());
     await waitFor(() => expect(clicks).toEqual([{ download: 'karta-Аня-Петрова.png' }]));
-    expect(await screen.findByAltText('Готовая карточка игрока')).toBeInTheDocument();
+    expect(screen.getByText(/нажмите на картинку и удерживайте/)).toBeInTheDocument();
   });
 
   it('К1.6: без системного «Поделиться» кнопки нет', () => {
@@ -124,8 +144,9 @@ describe('сохранить и поделиться', () => {
   });
 
   it('К1.7: сбой создания картинки: понятный текст без сырой ошибки и повтор работает', async () => {
-    toBlobImpl = cb => cb(null);
     open();
+    await cardImg();
+    toBlobImpl = cb => cb(null);
     fireEvent.click(await saveBtn());
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Не удалось создать картинку');
@@ -157,18 +178,18 @@ describe('фото в карточке', () => {
   it('Ф2.1: ребёнку фото видно, кнопок изменения нет', async () => {
     fake.rpc.player_photo_get = () => ({ photo: b64, can_edit: false });
     open();
-    expect(await screen.findByAltText('Фото игрока')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('img', { name: /с фото$/ })).toBeInTheDocument());
     expect(screen.queryByRole('button', { name: /Добавить фото|Заменить фото|Удалить фото/ })).toBeNull();
     expect(screen.queryByLabelText('Выбрать фото')).toBeNull();
   });
 
-  it('Ф2.5: фото показано в предпросмотре и отключается переключателем «Фото»', async () => {
+  it('Ф2.5: фото рисуется на карточке и отключается переключателем «Фото»', async () => {
     fake.rpc.player_photo_get = () => ({ photo: b64, can_edit: true });
     open();
-    const img = await screen.findByAltText('Фото игрока');
-    expect(img.getAttribute('src')).toBe(`data:image/jpeg;base64,${b64}`);
+    await waitFor(() => expect(screen.getByRole('img', { name: /с фото$/ })).toBeInTheDocument());
+    expect(drawn).toContain(`data:image/jpeg;base64,${b64}`);
     fireEvent.click(screen.getByRole('checkbox', { name: 'Фото' }));
-    expect(screen.queryByAltText('Фото игрока')).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('img', { name: /с фото$/ })).toBeNull());
   });
 
   it('Ф2.5: фото попадает в PNG, а выключенное переключателем не попадает', async () => {
@@ -177,8 +198,9 @@ describe('фото в карточке', () => {
     fireEvent.click(await saveBtn());
     await waitFor(() => expect(clicks.length).toBe(1));
     expect(drawn).toContain(`data:image/jpeg;base64,${b64}`);
-    drawn.length = 0;
     fireEvent.click(screen.getByRole('checkbox', { name: 'Фото' }));
+    await waitFor(() => expect(screen.queryByRole('img', { name: /с фото$/ })).toBeNull());
+    drawn.length = 0;
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить картинку' }));
     await waitFor(() => expect(clicks.length).toBe(2));
     expect(drawn.filter(x => x.startsWith('data:'))).toEqual([]);
@@ -196,7 +218,7 @@ describe('фото в карточке', () => {
     open();
     await screen.findByRole('button', { name: 'Добавить фото' });
     pick(pngFile());
-    expect(await screen.findByAltText('Фото игрока')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('img', { name: /с фото$/ })).toBeInTheDocument());
     expect(calls).toHaveLength(1);
     expect((calls[0] as { p: string }).p).toBe('p1');
     expect(typeof (calls[0] as { photo: string }).photo).toBe('string');
@@ -220,7 +242,7 @@ describe('фото в карточке', () => {
     pick(pngFile());
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).not.toMatch(/duplicate key|23505/);
-    expect(screen.queryByAltText('Фото игрока')).toBeNull();
+    expect(screen.queryByRole('img', { name: /с фото$/ })).toBeNull();
   });
 
   it('Ф2.4: «Удалить фото» убирает фото', async () => {
@@ -229,7 +251,7 @@ describe('фото в карточке', () => {
     fake.rpc.player_photo_remove = (a: unknown) => { calls.push(a); return null; };
     open();
     fireEvent.click(await screen.findByRole('button', { name: 'Удалить фото' }));
-    await waitFor(() => expect(screen.queryByAltText('Фото игрока')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('img', { name: /с фото$/ })).toBeNull());
     expect(calls).toEqual([{ p: 'p1' }]);
     expect(screen.getByRole('button', { name: 'Добавить фото' })).toBeInTheDocument();
   });
@@ -242,13 +264,13 @@ describe('фото в карточке', () => {
     expect(screen.queryByRole('button', { name: 'Добавить фото' })).toBeNull();
     fake.rpc.player_photo_get = () => ({ photo: b64, can_edit: true });
     fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
-    expect(await screen.findByAltText('Фото игрока')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('img', { name: /с фото$/ })).toBeInTheDocument());
   });
 
   it('Ф2.6: пока фото загружается, сохранение заблокировано и карточка уже показана', () => {
     fake.hang = true;
     open();
-    expect(screen.getByLabelText('Карточка игрока')).toHaveTextContent('Аня');
+    expect(screen.getByLabelText('Карточка строится')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Сохранить картинку' })).toBeDisabled();
     fake.hang = false;
   });
@@ -256,10 +278,13 @@ describe('фото в карточке', () => {
   it('Ф2.7: другой игрок не получает фото прежнего ни в одном кадре', async () => {
     fake.rpc.player_photo_get = (a: { p: string }) => ({ photo: a.p === 'p1' ? b64 : null, can_edit: true });
     const { rerender } = open();
-    expect(await screen.findByAltText('Фото игрока')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('img', { name: /с фото$/ })).toBeInTheDocument());
+    drawn.length = 0;
     rerender(<PlayerCardImage playerId="p2" input={input} onBack={() => {}} />);
-    expect(screen.queryByAltText('Фото игрока')).toBeNull();
+    expect(screen.queryByRole('img', { name: /с фото$/ })).toBeNull();
     await screen.findByRole('button', { name: 'Добавить фото' });
-    expect(screen.queryByAltText('Фото игрока')).toBeNull();
+    await cardImg();
+    expect(screen.queryByRole('img', { name: /с фото$/ })).toBeNull();
+    expect(drawn.filter(x => x.startsWith('data:'))).toEqual([]);
   });
 });

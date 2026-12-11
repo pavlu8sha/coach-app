@@ -1,7 +1,7 @@
 // Подготовка фото игрока перед отправкой (К2, docs/PLAYER_PHOTO_ACCEPTANCE.md Ф2.3):
-// уменьшение до 600×750 px с обрезкой по центру и пересохранение как JPEG. Метаданные (Exif, GPS) при этом пропадают.
+// уменьшение до 600×840 px с обрезкой по центру и пересохранение как JPEG. Метаданные (Exif, GPS) при этом пропадают.
 export const PHOTO_W = 600;
-export const PHOTO_H = 750;
+export const PHOTO_H = 840;
 export const PHOTO_MAX_BYTES = 300 * 1024;
 const QUALITIES = [0.85, 0.7, 0.55, 0.4];
 
@@ -61,7 +61,7 @@ export async function preparePhoto(file: File): Promise<string> {
     canvas.height = PHOTO_H;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new PhotoError('open');
-    // обрезка по центру до пропорции 4:5
+    // обрезка по центру до пропорции 5:7
     const k = Math.min(src.width / PHOTO_W, src.height / PHOTO_H);
     const sw = PHOTO_W * k;
     const sh = PHOTO_H * k;

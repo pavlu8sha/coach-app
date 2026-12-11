@@ -38,12 +38,17 @@ describe('подготовка фото', () => {
     expect(e.kind).toBe('open');
   });
 
-  it('Ф2.3: обрезка по центру до 4:5 и JPEG качества 0,85 при нормальном размере', async () => {
+  it('Ф2.3: обрезка по центру до 5:7 и JPEG качества 0,85 при нормальном размере', async () => {
     const b64 = await preparePhoto(file());
     expect(qualities).toEqual([0.85]);
     expect(atob(b64).length).toBe(1000);
-    // квадрат 1200×1200 → окно 4:5: ширина 960, высота 1200, отступ по горизонтали 120
-    expect(draws[0]).toEqual([120, 0, 960, 1200, 0, 0, PHOTO_W, PHOTO_H]);
+    // квадрат 1200×1200 → окно 5:7: высота 1200, ширина 857,14, отступ по горизонтали 171,43
+    expect(PHOTO_H).toBe(840);
+    expect(draws[0][0]).toBeCloseTo(171.43, 1);
+    expect(draws[0][1]).toBe(0);
+    expect(draws[0][2]).toBeCloseTo(857.14, 1);
+    expect(draws[0][3]).toBe(1200);
+    expect(draws[0].slice(4)).toEqual([0, 0, PHOTO_W, PHOTO_H]);
   });
 
   it('Ф2.3: слишком большой файл пересохраняется с меньшим качеством', async () => {
