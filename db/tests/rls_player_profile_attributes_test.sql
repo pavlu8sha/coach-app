@@ -89,10 +89,10 @@ select is((select jersey_number from player_profiles where player_id = '00000000
 select is((select jersey_team from player_profiles where player_id = '00000000-0000-0000-0000-00000000d001'), 'U7', 'номер привязан к команде U7');
 select is((select jersey_season_start from player_profiles where player_id = '00000000-0000-0000-0000-00000000d001'), current_season_start(tbilisi_day(now())), 'номер привязан к текущему сезону');
 select is((select count(*)::int from player_jersey_history where player_id = '00000000-0000-0000-0000-00000000d001' and valid_to is null), 1, 'действующий номер попал в историю');
-select throws_ok($$update player_profiles set jersey_number = 10 where player_id = '00000000-0000-0000-0000-00000000d003'$$, '23505', null, 'номер занят в той же команде U7');
+select lives_ok($$update player_profiles set jersey_number = 10 where player_id = '00000000-0000-0000-0000-00000000d003'$$, 'повтор номера в той же команде U7 допустим (0279)');
 update player_profiles set jersey_number = 10 where player_id = '00000000-0000-0000-0000-00000000d004';
 select is((select jersey_team from player_profiles where player_id = '00000000-0000-0000-0000-00000000d004'), 'U13-B/C', 'U13-B получает команду U13-B/C');
-select throws_ok($$update player_profiles set jersey_number = 10 where player_id = '00000000-0000-0000-0000-00000000d005'$$, '23505', null, 'номер занят в U13-B/C');
+select lives_ok($$update player_profiles set jersey_number = 10 where player_id = '00000000-0000-0000-0000-00000000d005'$$, 'повтор номера в U13-B/C допустим (0279)');
 update player_profiles set jersey_number = 10 where player_id = '00000000-0000-0000-0000-00000000d006';
 select is((select jersey_team from player_profiles where player_id = '00000000-0000-0000-0000-00000000d006'), 'U13-A', 'U13-A — отдельная команда, номер 10 свободен');
 select throws_ok($$update player_profiles set jersey_number = 10 where player_id = '00000000-0000-0000-0000-00000000d007'$$, '22023', null, 'некомандной группе номер недоступен');

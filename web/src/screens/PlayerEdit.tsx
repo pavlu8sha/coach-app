@@ -29,11 +29,9 @@ interface JerseyChange { number: number; team: string; season_start: string; val
 const FIELD_LABEL: Record<ProfileChange['field'], string> = { first_name: 'Имя', last_name: 'Фамилия', primary_position: 'Позиция' };
 const dash = (v: string | null) => (v && v.trim() ? v : '—');
 
-const NUMBER_TAKEN = 'Этот номер уже занят в команде в этом сезоне.';
 const SAVE_FAILED = 'Не удалось сохранить. Попробуйте ещё раз.';
 // Ошибка базы → понятный текст. Технические подробности (SQLSTATE, имена ограничений) пользователю не показываем.
 function saveErrorText(message: string): string {
-  if (/duplicate key|unique|player_jersey_history_open/i.test(message)) return NUMBER_TAKEN;
   if (/forbidden|permission denied|row-level security/i.test(message)) return 'Нет прав на сохранение.';
   if (/group belongs to another club/i.test(message)) return 'Группа не относится к клубу игрока.';
   if (/invalid joined_on/i.test(message)) return 'Дата вступления вне допустимых границ (не раньше 2020 года и не позже чем через год).';
@@ -107,7 +105,7 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
     const jerseyText = jersey.trim();
     if (jerseyText) {
       if (!/^[0-9]{1,2}$/.test(jerseyText) || Number(jerseyText) < 1 || Number(jerseyText) > 99) return setError('Номер — целое число от 1 до 99.');
-      if (!team) return setError('Номер можно указать только для командной группы.');
+      if (!team) return setError('Для индивидуальных и вратарских групп номера нет.');
       number = Number(jerseyText);
     }
     if (isNew && !clubId) return setError('Не удалось определить клуб.');
@@ -124,17 +122,8 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
           return;
         }
       }
-      if (number !== null && team) {
-        let taken = supabase.from('player_jersey_history').select('player_id').eq('team', team).eq('season_start', currentSeason).eq('number', number).is('valid_to', null);
-        if (playerId) taken = taken.neq('player_id', playerId);
-        const busyNumber = await taken.limit(1);
-        if (!busyNumber.error && (busyNumber.data ?? []).length > 0) {
-          setError(NUMBER_TAKEN);
-          return;
-        }
-      }
       // Одна серверная транзакция (0209, И2.4а): игрок, профиль и абонемент текущего месяца при смене группы.
-      // Любая ошибка откатывает всё; занятость номера окончательно решает уникальный индекс, проверка выше только подсказка.
+      // Любая ошибка откатывает всё. Повтор номера в команде допустим (0279).
       const r = await supabase.rpc('player_save', {
         p_id: playerId,
         p_club: playerId ? null : clubId,
@@ -212,7 +201,7 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
         Игровой номер
         <input type="number" min={1} max={99} inputMode="numeric" aria-label="Игровой номер" value={jersey} disabled={!team} onChange={e => setJersey(e.target.value)} />
         <span className="muted" style={{ fontSize: 13 }}>
-          {team ? `Команда: ${team} · сезон с ${fmtDate(currentSeason)}` : 'Номер доступен только для командной группы.'}
+          {team ? `Команда: ${team} · сезон с ${fmtDate(currentSeason)}` : 'Для индивидуальных и вратарских групп номера нет.'}
         </span>
       </label>
       <label className="field">
