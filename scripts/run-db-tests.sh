@@ -218,6 +218,24 @@ $PSQL -q -d postgres -c "drop database if exists $rb52"
 preflight_partial "без 0263" '0263_eq_sewing_sent' 0263_eq_sewing_sent
 # 0266 (сообщение «оформлен клубом»): на базе без неё строка 0266 даёт NOT_APPLIED и preflight не падает.
 preflight_partial "без 0266" '0266_eq_admin_created_notice' 0266_eq_admin_created_notice
+# 0272 (серия матчей): на базе без неё строка 0272 даёт NOT_APPLIED и preflight не падает.
+preflight_partial "без 0272" '0272_match_series' 0272_match_series
+# Откат 0272: функции серии убраны, rsvp_matches_notify без признака серии; повторное применение возвращает их.
+echo "== rollback 0272 (db/ops/rollback-0272-match-series.sql)"
+rb72="${DB}_rb72"
+$PSQL -q -d postgres -c "drop database if exists $rb72" -c "create database $rb72"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb72" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rb72" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0272: миграция $f не применилась"; fail=1; }; done
+st72() { $PSQL -q -At -d "$rb72" -f db/ops/preflight.sql | awk -F'|' '$1 == "0272_match_series" {print $3}'; }
+if [ "$(st72)" = "APPLIED" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb72" -f db/ops/rollback-0272-match-series.sql >/dev/null 2>&1 \
+   && [ "$(st72)" = "NOT_APPLIED" ] \
+   && [ "$($PSQL -q -At -d "$rb72" -c "select to_regprocedure('public.match_rsvp_create_series(uuid,uuid,jsonb,numeric)') is null and to_regprocedure('public.match_rsvp_publish_series(uuid[])') is null and to_regprocedure('public.rsvp_notify_series(uuid[])') is null and position('app.rsvp_series' in pg_get_functiondef(to_regprocedure('public.rsvp_matches_notify()'))) = 0 and to_regprocedure('public.match_rsvp_create_draft(uuid,text,text,text,timestamptz,text,text,text,uuid,numeric)') is not null")" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb72" -f db/migrations/0272_match_series.sql >/dev/null 2>&1 \
+   && [ "$(st72)" = "APPLIED" ]; then
+  echo "ok - rollback 0272 убрал функции серии и признак в триггере, повторное применение возвращает их, preflight 0272 APPLIED/NOT_APPLIED"
+else echo "not ok - rollback 0272 не отработал"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb72"
 # 0270 (отмена и удаление события): на базе без неё строка 0270 даёт NOT_APPLIED и preflight не падает.
 preflight_partial "без 0270" '0270_event_cancel_delete' 0270_event_cancel_delete
 # Откат 0270: убирает функции, триггеры, статус cancelled; прежние event_list/event_set_status/my_tournaments возвращены; повторное применение проходит (ревью #1041 P2).

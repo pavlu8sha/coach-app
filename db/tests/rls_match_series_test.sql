@@ -1,7 +1,7 @@
 -- pgTAP: серия матчей турнира и одно уведомление (0272, Issue #997). Условия: docs/EVENT_MATCH_SERIES_ACCEPTANCE.md. Фикстуры вымышленные.
 begin;
 create extension if not exists pgtap;
-select plan(36);
+select plan(37);
 
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 
@@ -46,8 +46,9 @@ end $$;
 create or replace function day_at(n int, h int) returns timestamptz language sql stable as
   $$ select (date_trunc('day', now() at time zone 'Asia/Tbilisi') + make_interval(days => n, hours => h)) at time zone 'Asia/Tbilisi' $$;
 create or replace function sid(k text, i int) returns uuid language sql stable as $$ select (select v from sers where sers.k = sid.k)[i] $$;
+create or replace function sv(k text) returns uuid[] language sql stable as $$ select v from sers where sers.k = sv.k $$;
 create or replace function inv_of(m uuid, p uuid) returns uuid language sql stable as $$ select id from match_invitations where match_id = m and player_id = p $$;
-grant execute on function as_user(uuid), day_at(int, int), sid(text, int), inv_of(uuid, uuid) to authenticated, anon, service_role;
+grant execute on function as_user(uuid), day_at(int, int), sid(text, int), sv(text), inv_of(uuid, uuid) to authenticated, anon, service_role;
 
 -- ---------- права на функции (привилегии по умолчанию Supabase) ----------
 select ok(has_function_privilege('authenticated', 'match_rsvp_create_series(uuid, uuid, jsonb, numeric)', 'execute'), 'authenticated создаёт серию');
@@ -67,13 +68,13 @@ insert into sers select 's1', match_rsvp_create_series('00000000-0000-0000-0000-
     jsonb_build_object('starts_at', day_at(6, 12), 'opponent', 'Колхеты', 'venue', 'Стадион', 'address', 'ул. Мира 1', 'notes', 'Форма белая')), null);
 reset role; set constraints all immediate; set constraints all deferred;
 select is((select cardinality(v) from sers where k = 's1'), 3, 'серия: три матча');
-select is((select count(*)::int from matches where id = any ((select v from sers where k = 's1'))), 3, 'серия: матчи записаны');
-select is((select count(distinct lifecycle_status || kind || team || tournament_id::text)::int from matches where id = any ((select v from sers where k = 's1'))), 1, 'серия: все черновики игры турнира команды U9');
+select is((select count(*)::int from matches where id = any (sv('s1'))), 3, 'серия: матчи записаны');
+select is((select count(distinct lifecycle_status || kind || team || tournament_id::text)::int from matches where id = any (sv('s1'))), 1, 'серия: все черновики игры турнира команды U9');
 select is((select lifecycle_status from matches where id = sid('s1', 1)), 'draft', 'серия: это черновики');
 select ok((select (select starts_at from matches where id = sid('s1', 1)) < (select starts_at from matches where id = sid('s1', 2)) and (select starts_at from matches where id = sid('s1', 2)) < (select starts_at from matches where id = sid('s1', 3))), 'серия: id отданы по порядку начала');
 select is((select opponent from matches where id = sid('s1', 1)), 'Олимп', 'серия: соперник первого дня');
 select is((select count(*)::int from match_invitations where match_id = sid('s1', 1) and status = 'invited'), 3, 'серия: состав из заявки турнира (3 игрока)');
-select is((select count(*)::int from match_invitations where match_id = any ((select v from sers where k = 's1'))), 9, 'серия: состав во всех трёх матчах');
+select is((select count(*)::int from match_invitations where match_id = any (sv('s1'))), 9, 'серия: состав во всех трёх матчах');
 select is((select count(*)::int from notifications), 0, 'создание серии сообщений не шлёт');
 
 -- правка состава матча не меняет заявку турнира
@@ -101,7 +102,7 @@ select throws_ok($$select match_rsvp_publish_series((select v from sers where k 
 select as_user('00000000-0000-0000-0000-0000000000c1');
 select match_rsvp_publish_series((select v from sers where k = 's1'));
 reset role; set constraints all immediate; set constraints all deferred;
-select is((select count(*)::int from matches where id = any ((select v from sers where k = 's1')) and lifecycle_status = 'published'), 3, 'публикация серии: все три матча опубликованы');
+select is((select count(*)::int from matches where id = any (sv('s1')) and lifecycle_status = 'published'), 3, 'публикация серии: все три матча опубликованы');
 select is((select count(*)::int from notifications where kind = 'rsvp_invite'), 2, 'публикация серии: по одному сообщению каждому родителю (не шесть)');
 select ok((select text like '%' || 'Олимп' || '%Колхеты%Динамо%' from notifications where user_id = '00000000-0000-0000-0000-0000000000b1'), 'в сообщении все три дня по порядку');
 select is((select jsonb_array_length(buttons) from notifications where user_id = '00000000-0000-0000-0000-0000000000b1'), 6, 'кнопки: по строке на ребёнка и день (2 ребёнка × 3 дня)');
@@ -120,6 +121,8 @@ delete from notifications;
 select as_user('00000000-0000-0000-0000-0000000000c1');
 insert into ids select 'one', match_rsvp_create_draft('00000000-0000-0000-0000-00000000c001', 'game', 'U9', 'Одиночный', day_at(12, 12), 'Поле', null, null, '00000000-0000-0000-0000-0000000007a1', null);
 select match_rsvp_seed((select v from ids where k = 'one'));
+reset role; set constraints all immediate; set constraints all deferred; -- в проде приглашения черновика и публикация — разные транзакции
+select as_user('00000000-0000-0000-0000-0000000000c1');
 select match_rsvp_publish((select v from ids where k = 'one'));
 reset role; set constraints all immediate; set constraints all deferred;
 select is((select count(*)::int from notifications where kind = 'rsvp_invite'), 2, 'одиночная публикация: по сообщению каждому родителю, как раньше');
