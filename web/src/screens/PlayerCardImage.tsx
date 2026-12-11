@@ -36,13 +36,19 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
   const [loadedFor, setLoadedFor] = useState(playerId);
   const curPlayer = useRef(playerId); // актуальный игрок: поздний ответ прежнего не применяется
   curPlayer.current = playerId;
-  if (loadedFor !== playerId) { setLoadedFor(playerId); setPhBusy(false); setPhError(null); setPh({ status: 'loading' }); setOpts(loadCardOpts(playerId)); setPreview(null); setPreviewFailed(false); }
+  const [saved, setSaved] = useState<string | null>(null); // картинка для сохранения долгим нажатием (только в Telegram)
+  const savedRef = useRef<string | null>(null); // тот же адрес для отзыва при закрытии, смене игрока и размонтировании
+  const setSavedUrl = (next: string | null) => {
+    if (savedRef.current) URL.revokeObjectURL(savedRef.current);
+    savedRef.current = next;
+    setSaved(next);
+  };
+  if (loadedFor !== playerId) { setLoadedFor(playerId); setPhBusy(false); setPhError(null); setPh({ status: 'loading' }); setOpts(loadCardOpts(playerId)); setPreview(null); setPreviewFailed(false); if (savedRef.current) { URL.revokeObjectURL(savedRef.current); savedRef.current = null; } setSaved(null); }
   const m = cardModel(input, opts, tbilisiToday());
   const fileName = cardFileName(m.first, m.last);
-  const [saved, setSaved] = useState<string | null>(null); // картинка для сохранения долгим нажатием (только в Telegram)
-  const closeSaved = () => { setSaved(prev => { if (prev) window.setTimeout(() => URL.revokeObjectURL(prev), 0); return null; }); };
+  const closeSaved = () => setSavedUrl(null);
 
-  useEffect(() => () => { if (urlRef.current) URL.revokeObjectURL(urlRef.current); }, []);
+  useEffect(() => () => { if (urlRef.current) URL.revokeObjectURL(urlRef.current); if (savedRef.current) URL.revokeObjectURL(savedRef.current); }, []);
   const loadPhoto = useCallback(async () => {
     setPh({ status: 'loading' });
     const r = await supabase.rpc('player_photo_get', { p: playerId });
@@ -131,12 +137,13 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
     }
   };
   const save = async () => {
+    const forPlayer = playerId;
     const blob = await make();
-    if (!blob) return;
+    if (!blob || curPlayer.current !== forPlayer) return; // игрока сменили, пока строился файл
     const url = URL.createObjectURL(blob);
     // В Telegram скачивание по ссылке уводит окно на файл: приложения не видно, «Назад» не работает.
     // Поэтому картинка открывается внутри приложения (экран-режим, закрывается через BackNav), сохранить можно долгим нажатием.
-    if (inTelegram()) { setSaved(url); return; }
+    if (inTelegram()) { setSavedUrl(url); return; }
     const a = document.createElement('a');
     a.href = url;
     a.download = fileName;
