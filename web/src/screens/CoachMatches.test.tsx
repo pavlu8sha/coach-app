@@ -688,7 +688,7 @@ describe('«Новое событие»', () => {
     expect(within(dialog).getByText('Не набрали команды')).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Отменить турнир' }));
     await waitFor(() => expect(fake.rpcCalls('event_cancel')).toEqual([{ t: 'e1', reason: 'Не набрали команды' }]));
-    expect(await screen.findByText(/Турнир отменён/)).toBeInTheDocument();
+    expect(await screen.findByText(/Турнир отменён: Не набрали команды\. Состав/)).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Добавить игру' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Добавить игру' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Вернуть турнир' }));
