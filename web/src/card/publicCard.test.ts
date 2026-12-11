@@ -1,0 +1,101 @@
+import { screen, waitFor } from '@testing-library/dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { cardTokenFromPath, mountPublicCard } from './publicCard';
+
+// Публичная страница карточки (К3, docs/PLAYER_CARD_PUBLIC_ACCEPTANCE.md П2.1–П2.2)
+const TOK = 'a'.repeat(64);
+const calls: { url: string; init: RequestInit }[] = [];
+function api(reply: unknown, status = 200) {
+  vi.stubEnv('VITE_SUPABASE_URL', 'http://fake.supabase');
+  vi.stubEnv('VITE_SUPABASE_PUBLISHABLE_KEY', 'sb_publishable_test');
+  calls.length = 0;
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+    calls.push({ url, init });
+    if (reply && typeof reply === 'object' && 'fail' in (reply as object)) throw new TypeError('Failed to fetch');
+    return new Response(JSON.stringify(reply), { status });
+  }));
+}
+const mount = (path: string) => {
+  document.body.innerHTML = '<div id="root"></div>';
+  const root = document.getElementById('root') as HTMLElement;
+  mountPublicCard(root, path);
+  return root;
+};
+
+describe('адрес карточки', () => {
+  it('токен берётся только из /card/<токен>', () => {
+    expect(cardTokenFromPath(`/card/${TOK}`)).toBe(TOK);
+    expect(cardTokenFromPath(`/card/${TOK}/`)).toBe(TOK);
+    expect(cardTokenFromPath('/card/abc')).toBeNull();
+    expect(cardTokenFromPath(`/camp/${TOK}`)).toBeNull();
+    expect(cardTokenFromPath('/card')).toBeNull();
+    expect(cardTokenFromPath(`/card/${TOK}/x`)).toBeNull();
+    expect(cardTokenFromPath(`/card/${'a'.repeat(24)}<script>`)).toBeNull();
+  });
+});
+
+describe('публичная карточка', () => {
+  beforeEach(() => { vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null); }); // jsdom не рисует: страница показывает те же поля текстом
+  it('П2.2: включённые поля показываются, лишнего нет; запрос анонимный, без кэша и без referrer', async () => {
+    api({ season: '2026/27', first_name: 'Аня', position: 'Нападающий', number: 10, group: 'U10-A', birth_year: 2016 });
+    const root = mount(`/card/${TOK}`);
+    await waitFor(() => expect(screen.getByLabelText(/Карточка игрока: Аня/)).toBeInTheDocument());
+    const t = root.textContent ?? '';
+    expect(t).toContain('Нападающий');
+    expect(t).toContain('U10-A');
+    expect(t).toContain('Номер 10');
+    expect(t).toContain('Год рождения 2016');
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe('http://fake.supabase/rest/v1/rpc/public_player_card');
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({ tok: TOK });
+    expect(calls[0].init.cache).toBe('no-store');
+    expect(calls[0].init.credentials).toBe('omit');
+    expect(calls[0].init.referrerPolicy).toBe('no-referrer');
+    expect((calls[0].init.headers as Record<string, string>).Authorization).toBeUndefined();
+  });
+
+  it('П2.2: отсутствующее поле не превращается в нуль или прочерк', async () => {
+    api({ season: '2026/27', group: 'U10-A' });
+    const root = mount(`/card/${TOK}`);
+    await waitFor(() => expect(screen.getByLabelText(/Карточка игрока: Игрок/)).toBeInTheDocument());
+    const t = root.textContent ?? '';
+    expect(t).not.toMatch(/Номер|Год рождения|—|undefined|null/);
+  });
+
+  it('П2.2: неизвестная, отключённая и устаревшая ссылка выглядят одинаково (null)', async () => {
+    api(null);
+    const root = mount(`/card/${TOK}`);
+    await waitFor(() => expect(screen.getByText('Ссылка не работает')).toBeInTheDocument());
+    expect(root.textContent).not.toMatch(/отключ|удал|неактив/i);
+  });
+
+  it('П2.2: неверный адрес не вызывает сервер', async () => {
+    api({ season: '2026/27' });
+    mount('/card/abc');
+    expect(screen.getByText('Ссылка не работает')).toBeInTheDocument();
+    expect(calls).toHaveLength(0);
+  });
+
+  it('П2.4: сбой сети и ошибка сервера дают повтор, не «ссылка не работает»', async () => {
+    api({ fail: true });
+    mount(`/card/${TOK}`);
+    await waitFor(() => expect(screen.getByText('Не удалось загрузить карточку')).toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
+    api({ message: 'boom' }, 500);
+    mount(`/card/${TOK}`);
+    await waitFor(() => expect(screen.getByText('Не удалось загрузить карточку')).toBeInTheDocument());
+  });
+
+  it('текст из базы выводится как текст, разметка не создаётся', async () => {
+    api({ season: '2026/27', first_name: '<img src=x onerror=alert(1)>' });
+    const root = mount(`/card/${TOK}`);
+    await waitFor(() => expect(root.textContent).toContain('<img src=x'));
+    expect(root.querySelector('img[src="x"]')).toBeNull();
+  });
+
+  it('неузнаваемый ответ не рисуется', async () => {
+    api({ season: '2026/27', number: 'десять' });
+    mount(`/card/${TOK}`);
+    await waitFor(() => expect(screen.getByText('Не удалось загрузить карточку')).toBeInTheDocument());
+  });
+});

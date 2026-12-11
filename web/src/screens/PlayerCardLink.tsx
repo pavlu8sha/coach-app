@@ -1,0 +1,152 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { supabase } from '../lib/supabase';
+import { errMsg } from '../lib/coach';
+
+// Публичная ссылка на карточку (К3, docs/PLAYER_CARD_PUBLIC_ACCEPTANCE.md П2.3–П2.4). Видит только родитель.
+// Публично только выбранные поля: имя (без фамилии), позиция, номер, группа, год рождения. Токен показывается один раз.
+type Fields = { first_name: boolean; position: boolean; number: boolean; group: boolean; birth_year: boolean };
+const NONE: Fields = { first_name: false, position: false, number: false, group: false, birth_year: false };
+const LABELS: { k: keyof Fields; label: string }[] = [
+  { k: 'first_name', label: 'Имя' }, { k: 'position', label: 'Позиция' }, { k: 'number', label: 'Номер' },
+  { k: 'group', label: 'Группа' }, { k: 'birth_year', label: 'Год рождения' },
+];
+type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; active: boolean; fields: Fields };
+
+export const cardLinkUrl = (tok: string) => `${window.location.origin}/card/${tok}`;
+const anyOn = (f: Fields) => Object.values(f).some(Boolean);
+
+export default function PlayerCardLink({ playerId }: { playerId: string }) {
+  const [st, setSt] = useState<State>({ status: 'loading' });
+  const [draft, setDraft] = useState<Fields>(NONE);
+  const [confirming, setConfirming] = useState(false);
+  const [tok, setTok] = useState<string | null>(null); // показывается один раз
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const lock = useRef(false);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+
+  const load = useCallback(async () => {
+    setSt({ status: 'loading' });
+    const r = await supabase.rpc('player_card_link_get', { p: playerId });
+    if (!alive.current) return;
+    if (r.error) return setSt({ status: 'error' });
+    const d = (r.data ?? {}) as { active?: boolean; fields?: Partial<Fields> };
+    const f = { ...NONE, ...(d.fields ?? {}) };
+    setSt({ status: 'ready', active: d.active === true, fields: f });
+    if (d.active === true) setDraft(f);
+  }, [playerId]);
+  useEffect(() => { void load(); }, [load]);
+
+  // Одно действие за раз: двойное нажатие не выпускает вторую ссылку
+  const run = async (fn: () => Promise<void>) => {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setErr(null);
+    setNote(null);
+    try { await fn(); } catch (e) { if (alive.current) setErr(errMsg(e as { message?: string })); } finally { lock.current = false; if (alive.current) setBusy(false); }
+  };
+  const fail = (e: { message?: string }) => { throw e; };
+
+  const create = () => run(async () => {
+    const r = await supabase.rpc('player_card_link_create', { p: playerId, fields: draft });
+    if (r.error) return fail(r.error);
+    if (!alive.current) return;
+    setConfirming(false);
+    setTok(String(r.data));
+    await load();
+  });
+  const save = () => run(async () => {
+    const r = await supabase.rpc('player_card_link_set', { p: playerId, fields: draft });
+    if (r.error) return fail(r.error);
+    if (alive.current) setNote('Поля сохранены. Адрес ссылки не изменился.');
+    await load();
+  });
+  const revoke = () => run(async () => {
+    const r = await supabase.rpc('player_card_link_revoke', { p: playerId });
+    if (r.error) return fail(r.error);
+    if (!alive.current) return;
+    setTok(null);
+    setDraft(NONE);
+    setNote('Ссылка отключена. Старый адрес больше не открывается.');
+    await load();
+  });
+  const regen = () => run(async () => {
+    const r = await supabase.rpc('player_card_link_regen', { p: playerId });
+    if (r.error) return fail(r.error);
+    if (alive.current) setTok(String(r.data));
+    await load();
+  });
+
+  const copy = async () => {
+    if (!tok) return;
+    try { await navigator.clipboard.writeText(cardLinkUrl(tok)); setNote('Ссылка скопирована.'); } catch { setNote('Не удалось скопировать: выделите адрес и скопируйте вручную.'); }
+  };
+  const share = async () => {
+    if (!tok) return;
+    try { await navigator.share({ url: cardLinkUrl(tok) }); } catch { /* закрыли окно отправки */ }
+  };
+
+  const toggles = (disabled: boolean) => LABELS.map(f => (
+    <label key={f.k} className="ks-pcard-opt">
+      <input type="checkbox" aria-label={`В ссылке: ${f.label}`} checked={draft[f.k]} disabled={disabled} onChange={e => setDraft(d => ({ ...d, [f.k]: e.target.checked }))} />
+      <span>{f.label}</span>
+    </label>
+  ));
+
+  return (
+    <section className="ks-card" aria-label="Публичная ссылка">
+      <h2 style={{ marginTop: 0 }}>Публичная ссылка</h2>
+      {st.status === 'loading' && <p className="muted">Проверяю ссылку…</p>}
+      {st.status === 'error' && (
+        <>
+          <p className="muted">Не удалось загрузить состояние ссылки.</p>
+          <button type="button" className="ks-btn secondary" onClick={() => void load()}>Повторить</button>
+        </>
+      )}
+      {st.status === 'ready' && (
+        <>
+          <p className="muted">Ссылку увидит любой, кому вы её отправите. Фамилия, фото и статистика не показываются, только выбранные поля.</p>
+          {toggles(busy)}
+          {!st.active && !confirming && (
+            <button type="button" className="ks-btn" disabled={busy || !anyOn(draft)} onClick={() => setConfirming(true)}>Создать ссылку</button>
+          )}
+          {!st.active && confirming && (
+            <div role="group" aria-label="Подтверждение">
+              <p>Создать публичную ссылку? Выбранные поля сможет открыть любой, у кого она есть. Отключить её можно в любой момент.</p>
+              <div className="ks-pcard-actions">
+                <button type="button" className="ks-btn" disabled={busy} onClick={() => void create()}>Создать</button>
+                <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => setConfirming(false)}>Отмена</button>
+              </div>
+            </div>
+          )}
+          {st.active && (
+            <>
+              {tok ? (
+                <div role="group" aria-label="Адрес ссылки">
+                  <p className="muted">Адрес показывается один раз. Скопируйте его сейчас.</p>
+                  <input className="ks-input" readOnly aria-label="Адрес ссылки" value={cardLinkUrl(tok)} onFocus={e => e.currentTarget.select()} />
+                  <div className="ks-pcard-actions">
+                    <button type="button" className="ks-btn" onClick={() => void copy()}>Копировать</button>
+                    {typeof navigator.share === 'function' && <button type="button" className="ks-btn secondary" onClick={() => void share()}>Поделиться</button>}
+                  </div>
+                </div>
+              ) : (
+                <p className="muted">Ссылка выпущена. Адрес не хранится: если потеряли, выпустите новую.</p>
+              )}
+              <div className="ks-pcard-actions">
+                <button type="button" className="ks-btn secondary" disabled={busy || !anyOn(draft)} onClick={() => void save()}>Сохранить поля</button>
+                <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void regen()}>Выпустить новую</button>
+                <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void revoke()}>Отключить</button>
+              </div>
+            </>
+          )}
+        </>
+      )}
+      {note && <p className="muted" role="status">{note}</p>}
+      {err && <p role="alert" className="error">{err}</p>}
+    </section>
+  );
+}
