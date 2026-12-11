@@ -126,6 +126,63 @@ describe('сохранить и поделиться', () => {
     expect(screen.getByText(/нажмите на картинку и удерживайте/)).toBeInTheDocument();
   });
 
+  it('К1.17: в Telegram «Сохранить картинку» не уводит окно на файл: картинка открывается внутри приложения, «Назад» возвращает на карточку', async () => {
+    (window as unknown as { Telegram: unknown }).Telegram = { WebApp: { initData: 'query_id=1', ready() {}, expand() {}, themeParams: {} } };
+    try {
+      const onBack = vi.fn();
+      const { unmount } = open(input, onBack);
+      fireEvent.click(await saveBtn());
+      const big = await screen.findByRole('img', { name: /^Сохраняемая карточка/ });
+      expect(big.getAttribute('src')).toBe('blob:card');
+      expect(clicks).toEqual([]);
+      expect(screen.getByText(/Нажмите на картинку и удерживайте/)).toBeInTheDocument();
+      expect(backStack().invoke()).toBe(true);
+      expect(onBack).not.toHaveBeenCalled();
+      await screen.findByRole('button', { name: 'Сохранить картинку' });
+      expect(screen.queryByRole('img', { name: /^Сохраняемая карточка/ })).toBeNull();
+      expect(backStack().invoke()).toBe(true);
+      expect(onBack).toHaveBeenCalledTimes(1);
+      unmount();
+    } finally {
+      delete (window as unknown as { Telegram?: unknown }).Telegram;
+    }
+  });
+
+  it('К1.17: в режиме сохранения размонтирование отзывает адрес картинки', async () => {
+    (window as unknown as { Telegram: unknown }).Telegram = { WebApp: { initData: 'query_id=1', ready() {}, expand() {}, themeParams: {} } };
+    try {
+      let n = 0;
+      URL.createObjectURL = vi.fn(() => `blob:n${++n}`);
+      const { unmount } = open();
+      fireEvent.click(await saveBtn());
+      const big = await screen.findByRole('img', { name: /^Сохраняемая карточка/ });
+      const savedUrl = big.getAttribute('src');
+      const revoke = URL.revokeObjectURL as ReturnType<typeof vi.fn>;
+      revoke.mockClear();
+      unmount();
+      expect(revoke).toHaveBeenCalledWith(savedUrl);
+    } finally {
+      delete (window as unknown as { Telegram?: unknown }).Telegram;
+    }
+  });
+
+  it('К1.17: смена игрока закрывает режим сохранения и не показывает прежнюю картинку', async () => {
+    (window as unknown as { Telegram: unknown }).Telegram = { WebApp: { initData: 'query_id=1', ready() {}, expand() {}, themeParams: {} } };
+    try {
+      const { rerender } = open();
+      fireEvent.click(await saveBtn());
+      await screen.findByRole('img', { name: /^Сохраняемая карточка/ });
+      const revoke = URL.revokeObjectURL as ReturnType<typeof vi.fn>;
+      revoke.mockClear();
+      rerender(<PlayerCardImage playerId="p2" input={input} onBack={() => {}} />);
+      expect(screen.queryByRole('img', { name: /^Сохраняемая карточка/ })).toBeNull();
+      expect(revoke).toHaveBeenCalledWith('blob:card');
+      expect(screen.getByRole('button', { name: 'Сохранить картинку' })).toBeInTheDocument();
+    } finally {
+      delete (window as unknown as { Telegram?: unknown }).Telegram;
+    }
+  });
+
   it('К1.6: без системного «Поделиться» кнопки нет', () => {
     open();
     expect(screen.queryByRole('button', { name: 'Поделиться' })).toBeNull();

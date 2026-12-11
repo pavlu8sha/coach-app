@@ -134,7 +134,8 @@ function stripes(ctx: CanvasRenderingContext2D, bright: number) {
 }
 
 /** PNG лицевой стороны: то же, что в предпросмотре. Бросает ошибку, если браузер не смог создать файл или фото. */
-export async function renderCardPng(m: CardModel, photoUrl: string | null = null): Promise<Blob> {
+/** Рисует карточку на canvas. Публичная страница показывает сам canvas (без blob и картинки: на iPhone в Safari картинка из blob оставалась пустой). */
+export async function drawCard(m: CardModel, photoUrl: string | null = null): Promise<HTMLCanvasElement> {
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -269,5 +270,10 @@ export async function renderCardPng(m: CardModel, photoUrl: string | null = null
   ctx.fillStyle = premium ? '#e9cf94' : 'rgba(190,210,255,0.85)';
   ctx.font = `600 32px ${FONT}`;
   spaced(ctx, 'FC KICKSTART', W / 2, 1385, 14, 'center');
+  return canvas;
+}
+
+export async function renderCardPng(m: CardModel, photoUrl: string | null = null): Promise<Blob> {
+  const canvas = await drawCard(m, photoUrl);
   return new Promise((resolve, reject) => canvas.toBlob(b => (b ? resolve(b) : reject(new Error('blob'))), 'image/png'));
 }

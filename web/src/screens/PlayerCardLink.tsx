@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { errMsg } from '../lib/coach';
+import { tgApp, inTelegram } from '../lib/telegram';
 
 // Публичная ссылка на карточку (К3, docs/PLAYER_CARD_PUBLIC_ACCEPTANCE.md П2.3–П2.4). Видит только родитель.
 // Публично только выбранные поля: имя (без фамилии), позиция, номер, группа, год рождения. Токен показывается один раз.
@@ -12,7 +13,7 @@ const LABELS: { k: keyof Fields; label: string }[] = [
 ];
 type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; active: boolean; fields: Fields };
 
-export const cardLinkUrl = (tok: string) => `${window.location.origin}/card/${tok}`;
+export const cardLinkUrl = (tok: string) => `${window.location.origin}/card#${tok}`;
 const anyOn = (f: Fields) => Object.values(f).some(Boolean);
 
 export default function PlayerCardLink({ playerId }: { playerId: string }) {
@@ -82,7 +83,18 @@ export default function PlayerCardLink({ playerId }: { playerId: string }) {
 
   const copy = async () => {
     if (!tok) return;
-    try { await navigator.clipboard.writeText(cardLinkUrl(tok)); setNote('Ссылка скопирована.'); } catch { setNote('Не удалось скопировать: выделите адрес и скопируйте вручную.'); }
+    try { await navigator.clipboard.writeText(cardLinkUrl(tok)); setNote('Ссылка скопирована.'); } catch {
+      // адрес в поле с выделением целиком одним касанием: частично скопированный адрес открывается как «Ссылка не работает»
+      setNote('Не удалось скопировать: нажмите на адрес, он выделится целиком, или нажмите «Открыть».');
+    }
+  };
+  // Открыть в браузере без копирования: в Telegram через openLink, иначе новая вкладка
+  const openIt = () => {
+    if (!tok) return;
+    const url = cardLinkUrl(tok);
+    const app = tgApp();
+    if (inTelegram() && app?.openLink) app.openLink(url);
+    else window.open(url, '_blank', 'noopener,noreferrer');
   };
   const share = async () => {
     if (!tok) return;
@@ -127,9 +139,10 @@ export default function PlayerCardLink({ playerId }: { playerId: string }) {
               {tok ? (
                 <div role="group" aria-label="Адрес ссылки">
                   <p className="muted">Адрес показывается один раз. Скопируйте его сейчас.</p>
-                  <input className="ks-input" readOnly aria-label="Адрес ссылки" value={cardLinkUrl(tok)} onFocus={e => e.currentTarget.select()} />
+                  <p className="ks-input" data-testid="card-link-url" style={{ wordBreak: 'break-all', userSelect: 'all', WebkitUserSelect: 'all', margin: 0 }}>{cardLinkUrl(tok)}</p>
                   <div className="ks-pcard-actions">
                     <button type="button" className="ks-btn" onClick={() => void copy()}>Копировать</button>
+                    <button type="button" className="ks-btn secondary" onClick={openIt}>Открыть</button>
                     {typeof navigator.share === 'function' && <button type="button" className="ks-btn secondary" onClick={() => void share()}>Поделиться</button>}
                   </div>
                 </div>

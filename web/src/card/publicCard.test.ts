@@ -1,6 +1,6 @@
 import { screen, waitFor } from '@testing-library/dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { cardTokenFromPath, mountPublicCard } from './publicCard';
+import { cardTokenFromLocation, cardTokenFromPath, mountPublicCard } from './publicCard';
 
 // Публичная страница карточки (К3, docs/PLAYER_CARD_PUBLIC_ACCEPTANCE.md П2.1–П2.2)
 const TOK = 'a'.repeat(64);
@@ -15,12 +15,30 @@ function api(reply: unknown, status = 200) {
     return new Response(JSON.stringify(reply), { status });
   }));
 }
-const mount = (path: string) => {
+const mount = (path: string, hash = '') => {
   document.body.innerHTML = '<div id="root"></div>';
   const root = document.getElementById('root') as HTMLElement;
-  mountPublicCard(root, path);
+  mountPublicCard(root, path, hash);
   return root;
 };
+
+describe('адрес карточки с токеном после #', () => {
+  it('токен из /card#<токен>: Cloudflare не может потерять его при переадресации', () => {
+    expect(cardTokenFromLocation('/card', `#${TOK}`)).toBe(TOK);
+    expect(cardTokenFromLocation('/card/', `#${TOK}`)).toBe(TOK);
+    expect(cardTokenFromLocation('/card', '#abc')).toBeNull();
+    expect(cardTokenFromLocation('/card', '')).toBeNull();
+    expect(cardTokenFromLocation('/camp', `#${TOK}`)).toBeNull();
+    expect(cardTokenFromLocation(`/card/${TOK}`, '')).toBe(TOK); // прежний вид адреса работает
+  });
+
+  it('страница по /card#<токен> запрашивает сервер с этим токеном', async () => {
+    api({ group: 'U10-A', birth_year: 2018 });
+    mount('/card', `#${TOK}`);
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({ tok: TOK });
+  });
+});
 
 describe('адрес карточки', () => {
   it('токен берётся только из /card/<токен>', () => {
@@ -31,6 +49,22 @@ describe('адрес карточки', () => {
     expect(cardTokenFromPath('/card')).toBeNull();
     expect(cardTokenFromPath(`/card/${TOK}/x`)).toBeNull();
     expect(cardTokenFromPath(`/card/${'a'.repeat(24)}<script>`)).toBeNull();
+  });
+});
+
+describe('публичная карточка: рисуется canvas без blob', () => {
+  it('если canvas рисует, на странице сам canvas с описанием, картинки из blob нет', async () => {
+    const ctx = new Proxy({}, { get: (_t, k) => (k === 'measureText' ? () => ({ width: 100 }) : () => ({ addColorStop: () => undefined })), set: () => true });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => ctx) as never);
+    vi.stubGlobal('Image', class { onload: () => void = () => {}; onerror: () => void = () => {}; set src(_v: string) { queueMicrotask(() => this.onerror()); } });
+    const createUrl = vi.fn(() => 'blob:x');
+    URL.createObjectURL = createUrl;
+    api({ first_name: 'Аня', group: 'U10-A' });
+    const root = mount('/card', `#${TOK}`);
+    await waitFor(() => expect(root.querySelector('canvas.pcard')).not.toBeNull());
+    expect(root.querySelector('canvas.pcard')?.getAttribute('aria-label')).toMatch(/Карточка игрока: Аня/);
+    expect(root.querySelector('img')).toBeNull();
+    expect(createUrl).not.toHaveBeenCalled();
   });
 });
 
@@ -67,12 +101,14 @@ describe('публичная карточка', () => {
     const root = mount(`/card/${TOK}`);
     await waitFor(() => expect(screen.getByText('Ссылка не работает')).toBeInTheDocument());
     expect(root.textContent).not.toMatch(/отключ|удал|неактив/i);
+    expect(root.textContent).toContain('Код: S'); // ответ сервера пуст: безопасный код для разбора, причину не раскрывает
   });
 
   it('П2.2: неверный адрес не вызывает сервер', async () => {
     api({});
     mount('/card/abc');
     expect(screen.getByText('Ссылка не работает')).toBeInTheDocument();
+    expect(document.body.textContent).toContain('Код: P'); // в адресе нет токена
     expect(calls).toHaveLength(0);
   });
 
