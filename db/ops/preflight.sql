@@ -375,7 +375,9 @@ with m(migration, applied) as (values
     to_regprocedure('public.player_team(text)') is not null
     and to_regprocedure('public.player_profiles_before_write()') is not null
     and to_regclass('public.player_jersey_history_open_number') is null
-    and exists (select 1 from pg_proc where oid = to_regprocedure('public.player_team(text)') and position('ратарск' in prosrc) > 0)
+    and case when to_regprocedure('public.player_team(text)') is null then false else
+      (xpath('/row/r/text()', query_to_xml($q$select concat_ws('|', coalesce(public.player_team('Индивидуальные'),'~'), coalesce(public.player_team('Вратарская группа'),'~'), coalesce(public.player_team('Isani'),'~'), coalesce(public.player_team(' Ortachala U9 '),'~'), coalesce(public.player_team('U10-A'),'~'), coalesce(public.player_team('U13-B'),'~'), coalesce(public.player_team('U13-A'),'~')) as r$q$, false, true, '')))[1]::text
+      = '~|~|ISANI|ORTACHALA U9|U10|U13-B/C|U13-A' end
     and exists (select 1 from pg_proc where oid = to_regprocedure('public.player_profiles_before_write()') and position('already taken' in prosrc) = 0)
   ), false))
 ),

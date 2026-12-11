@@ -3,8 +3,8 @@
 -- Без миграции 0279 скрипт останавливается с сообщением «ОШИБКА: сначала примените миграцию 0279».
 -- Исключения: впишите имена (как в предпросмотре) в массив ниже, например array['Starostenko Timofey']; по умолчанию пусто.
 -- Профиль пишется обычным путём (триггер player_profiles_before_write сам ставит команду и сезон и ведёт историю номеров); имя, фамилия, позиция и заказы не меняются.
+do $$ begin if player_team('Isani') is null then raise exception 'ОШИБКА: сначала примените миграцию 0279'; end if; end $$;
 with excl as (select array[]::text[] as names),
-guard as (select (case when player_team('Isani') is null then 'ОШИБКА: сначала примените миграцию 0279' else '1' end)::int as ok),
 latest as (
   select distinct on (eo.player_id) eo.player_id, btrim(eo.number) as order_number
   from equipment_orders eo
@@ -20,8 +20,8 @@ latest as (
   select b.*, (pr.jersey_number is not null and pr.jersey_team = b.team and pr.jersey_season_start = b.season) as prof_valid
   from base b left join player_profiles pr on pr.player_id = b.player_id
 ), todo as (
-  select j.player_id, j.n from joined j join players p on p.id = j.player_id cross join excl e cross join guard
-  where j.n is not null and j.team is not null and not j.prof_valid and p.full_name <> all (e.names) and guard.ok = 1
+  select j.player_id, j.n from joined j join players p on p.id = j.player_id cross join excl e
+  where j.n is not null and j.team is not null and not j.prof_valid and p.full_name <> all (e.names)
 ), written as (
   insert into player_profiles (player_id, jersey_number)
   select player_id, n from todo
