@@ -11,8 +11,8 @@ PSQL="${PSQL:-psql}"
 q() { $PSQL -q -v ON_ERROR_STOP=1 -t -A -d "$DB" "$@"; }
 fail=0; ok() { echo "ok - $1"; }; bad() { echo "not ok - $1"; fail=1; }
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
-CL=00000000-0000-0000-0000-00000000cd01; AD=00000000-0000-0000-0000-00000000cd02; PA=00000000-0000-0000-0000-00000000cd03
-GR=00000000-0000-0000-0000-00000000cd04; KID=00000000-0000-0000-0000-00000000cd05; SL=00000000-0000-0000-0000-00000000cd06
+CL=5dc0de00-0000-0000-0000-0000000000a1; AD=5dc0de00-0000-0000-0000-0000000000a2; PA=5dc0de00-0000-0000-0000-0000000000a3
+GR=5dc0de00-0000-0000-0000-0000000000a4; KID=5dc0de00-0000-0000-0000-0000000000a5; SL=5dc0de00-0000-0000-0000-0000000000a6
 D=2099-11-07  # суббота (isodow 6)
 as() { printf "select set_config('role','authenticated',true), set_config('request.jwt.claims', json_build_object('sub','%s','role','authenticated')::text, true);\n" "$AD"; }
 
@@ -65,7 +65,7 @@ if [ "$(nlog clear)" = "1" ] && [ "$RS" = "1" ] && [ "$(q -c "select count(*) fr
 else bad "одновременные сбросы (журнал $(nlog clear), сообщений о возврате $RS)"; cat "$TMP/a.out" "$TMP/b.out"; fi
 
 # 4. open_session и изменение времени одновременно (сессии ещё нет): сессия должна получить новое время, а не старое.
-G2=00000000-0000-0000-0000-00000000cd14; SL2=00000000-0000-0000-0000-00000000cd16
+G2=5dc0de00-0000-0000-0000-0000000000b4; SL2=5dc0de00-0000-0000-0000-0000000000b6
 q <<SQL
 insert into groups (id, club_id, name, location) values ('$G2', '$CL', 'U11', 'Исани');
 insert into weekly_schedule (id, group_id, weekday, starts_at, ends_at, location, kind)
