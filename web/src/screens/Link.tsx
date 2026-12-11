@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CONSENT, CONSENT_VERSION } from '../lib/consent';
+import { CONSENT } from '../lib/consent';
 import { useNav, useSubEntry } from '../nav';
 import Privacy from './Privacy';
 import { supabase } from '../lib/supabase';
@@ -100,7 +100,7 @@ export default function Link({ onApproved, onOpenStatus }: { onApproved?: () => 
     setStaleSent(false);
     setBusy(true);
     try {
-      const r = await supabase.rpc('request_link', { p: id, consent: CONSENT_VERSION });
+      const r = await supabase.rpc('request_link', { p: id, consent: c.version }); // версия того языка, на котором родитель видел текст
       if (r.error) return setError(linkError(r.error));
       setFound(f => (f ?? []).filter(x => x.player_id !== id));
       setSelected(null);

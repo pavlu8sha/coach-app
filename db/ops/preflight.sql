@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0279 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0281 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -380,7 +380,8 @@ with m(migration, applied) as (values
       (xpath('/row/r/text()', query_to_xml($q$select concat_ws('|', coalesce(public.player_team('Индивидуальные'),'~'), coalesce(public.player_team('Вратарская группа'),'~'), coalesce(public.player_team('Isani'),'~'), coalesce(public.player_team(' Ortachala U9 '),'~'), coalesce(public.player_team('U10-A'),'~'), coalesce(public.player_team('U13-B'),'~'), coalesce(public.player_team('U13-A'),'~')) as r$q$, false, true, '')))[1]::text
       = '~|~|ISANI|ORTACHALA U9|U10|U13-B/C|U13-A' end
     and exists (select 1 from pg_proc where oid = to_regprocedure('public.player_profiles_before_write()') and position('already taken' in prosrc) = 0)
-  ), false))
+  ), false)),
+  ('0281_consent_lawyer_v2_en', coalesce((select count(*) = 2 from consent_versions where version in ('lawyer-2026-11-v2', 'lawyer-2026-11-v2-en') and active and coach_contacts), false))
 ),
 overrides(migration, status) as (
   select '0047_ind_no_autobook', case

@@ -61,7 +61,11 @@ export function prepareTelegram(): void {
 }
 
 /** Язык интерфейса: русский, если в Telegram русский, иначе английский. */
-export const preferredLang = (): 'ru' | 'en' => (tgApp()?.initDataUnsafe?.user?.language_code?.startsWith('ru') ? 'ru' : 'en');
+/** Язык текста согласия: английский только если Telegram сообщил язык и он не ru; язык неизвестен (веб-версия, тесты) — русский, как весь интерфейс. */
+export const preferredLang = (): 'ru' | 'en' => {
+  const code = tgApp()?.initDataUnsafe?.user?.language_code;
+  return code && !code.startsWith('ru') ? 'en' : 'ru';
+};
 
 /** Открыто ли приложение внутри Telegram: только тогда доступны нативные кнопки. */
 export const inTelegram = (): boolean => Boolean(initData());
