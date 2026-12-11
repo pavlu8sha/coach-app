@@ -32,6 +32,18 @@ const open = () => render(<><DayChange groupId="g1" groupName="U9" date={date} s
 const startField = async () => (await screen.findByLabelText('Начало')) as HTMLInputElement;
 
 describe('форма изменения дня', () => {
+  it('ДС-21: два групповых слота в один день: форма относится к первому, выбора слота нет, предпросмотр уходит с id первого', async () => {
+    let seen = '';
+    fake.rpc.schedule_day_change_preview = (a: { slot: string }) => { seen = a.slot; return preview; };
+    const two: DayChangeSlot[] = [{ id: 's3', weekday: 6, starts_at: '19:00:00', ends_at: '20:30:00', location: null, kind: 'Групповая' }, ...slots];
+    render(<><DayChange groupId="g1" groupName="U9" date={date} slots={two} onBack={() => {}} onSaved={() => {}} /><DirtyGuardHost /></>);
+    fireEvent.change(await startField(), { target: { value: '18:30' } });
+    expect(screen.queryByLabelText('Тренировка')).toBeNull();
+    expect(screen.getByText(/меняется только первая/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Проверить сообщение' }));
+    await screen.findByText(preview.text);
+    expect(seen).toBe('s1');
+  });
   it('ДС-16: время вводится, сообщение показывается до отправки, ничего не сохраняется без подтверждения', async () => {
     open();
     fireEvent.change(await startField(), { target: { value: '18:30' } });

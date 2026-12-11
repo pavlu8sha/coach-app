@@ -49,6 +49,7 @@ export function coachError(m: string): string {
     ['date in the past', 'Изменить время можно только на сегодня и на будущие дни.'],
     ['weekday does not match slot', 'В этот день недели у группы нет такой тренировки.'],
     ['only group trainings can be changed', 'Этим экраном меняются только групповые тренировки.'],
+    ['only the first group training of the day can be changed', 'На один день меняется только первая групповая тренировка дня.'],
     ['end before start', 'Окончание должно быть позже начала.'],
     ['new time or cancel required', 'Укажите новое время начала или отмените тренировку.'],
     ['date in the future', 'Нельзя отметить занятие, которое ещё не прошло.'],

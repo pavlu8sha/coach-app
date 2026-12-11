@@ -130,7 +130,7 @@ export default function Schedule({ all = false, editable = all, results = true }
                         <button className="ks-btn secondary sm" onClick={() => setEditing({ group: g.id, key: s.id, slot: s })}>
                           Изменить
                         </button>
-                        {s.kind === 'Групповая' && (
+                        {s.kind === 'Групповая' && !g.slots.some(o => o.kind === 'Групповая' && o.weekday === s.weekday && (o.starts_at < s.starts_at || (o.starts_at === s.starts_at && o.id < s.id))) && (
                           <button className="ks-btn secondary sm" aria-label={`На один день: ${g.name}, ${DAYS[s.weekday]} ${hm(s.starts_at)}`} onClick={() => setDayChange({ group: g, date: nextDay(s.weekday) })}>
                             На один день
                           </button>

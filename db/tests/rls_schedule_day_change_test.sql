@@ -3,7 +3,7 @@
 -- Даты будущего: 2099-11-07 (суббота, isodow 6). Для open_session нужен слот на сегодняшний день недели (по Тбилиси).
 begin;
 create extension if not exists pgtap;
-select plan(64);
+select plan(68);
 
 drop table if exists schedule_day_change_log, schedule_day_changes cascade;
 alter default privileges in schema public grant select, insert, update, delete on tables to anon, authenticated, service_role;
@@ -215,6 +215,18 @@ select throws_ok($$select open_session('00000000-0000-0000-0000-0000000000e4', (
 select schedule_day_change_clear('00000000-0000-0000-0000-0000000000e4', (now() at time zone 'Asia/Tbilisi')::date, '00000000-0000-0000-0000-0000000005a4', false);
 select lives_ok($$select open_session('00000000-0000-0000-0000-0000000000e4', (now() at time zone 'Asia/Tbilisi')::date)$$, 'ДС-08: после сброса отметки открываются по слоту');
 reset role;
+
+-- P1 PR #1073: два групповых слота в один день: меняется только первый (его берёт open_session), второй отклонён, время первого не затрагивается
+reset role;
+insert into weekly_schedule (id, group_id, weekday, starts_at, ends_at, location, kind) values ('00000000-0000-0000-0000-0000000005a7', '00000000-0000-0000-0000-0000000000e1', 6, '19:00', '20:30', 'Исани', 'Групповая');
+select as_user('00000000-0000-0000-0000-0000000000a1');
+select throws_ok($$select schedule_day_change_set('00000000-0000-0000-0000-0000000000e1', '2099-11-14', '00000000-0000-0000-0000-0000000005a7', '19:30', null, null, false, null, false)$$, '22023', 'only the first group training of the day can be changed', 'два групповых слота: второй слот менять нельзя');
+select throws_ok($$select schedule_day_change_clear('00000000-0000-0000-0000-0000000000e1', '2099-11-14', '00000000-0000-0000-0000-0000000005a7', false)$$, '22023', 'only the first group training of the day can be changed', 'два групповых слота: сброс второго слота тоже отклонён');
+select lives_ok($$select schedule_day_change_set('00000000-0000-0000-0000-0000000000e1', '2099-11-14', '00000000-0000-0000-0000-0000000005a1', '17:30', null, null, false, null, false)$$, 'два групповых слота: первый слот меняется');
+reset role;
+select is((select count(*)::int from schedule_day_changes where slot_id = '00000000-0000-0000-0000-0000000005a7'), 0, 'два групповых слота: у второго исключения нет');
+delete from schedule_day_changes where day = '2099-11-14';
+delete from weekly_schedule where id = '00000000-0000-0000-0000-0000000005a7';
 
 -- список для экранов
 select as_user('00000000-0000-0000-0000-0000000000c1');

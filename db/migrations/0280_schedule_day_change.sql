@@ -108,6 +108,11 @@ begin
   if ws.id is null then raise exception 'slot not found in group' using errcode = '22023'; end if;
   if ws.kind <> 'Групповая' then raise exception 'only group trainings can be changed' using errcode = '22023'; end if;
   if ws.weekday <> extract(isodow from d)::int then raise exception 'weekday does not match slot' using errcode = '22023'; end if;
+  -- сессия дня одна на группу (ключ ATT|дата), open_session берёт самый ранний групповой слот: меняется только он
+  if exists (select 1 from weekly_schedule o where o.group_id = g and o.kind = 'Групповая' and o.weekday = ws.weekday and o.id <> ws.id
+             and (o.starts_at < ws.starts_at or (o.starts_at = ws.starts_at and o.id < ws.id))) then
+    raise exception 'only the first group training of the day can be changed' using errcode = '22023';
+  end if;
   return ws;
 end $$;
 
@@ -239,7 +244,7 @@ begin
   if d > tbilisi_day(now()) then raise exception 'date in the future'; end if;
   select id, starts_at into sl_id, slot from weekly_schedule
    where group_id = g and weekday = extract(isodow from d)::int and kind = 'Групповая'
-   order by starts_at limit 1;
+   order by starts_at, id limit 1;
   if slot is null then raise exception 'no training scheduled'; end if;
   -- тот же ключ и порядок, что в schedule_day_change_set/clear: открытие сессии и изменение дня идут друг за другом
   perform pg_advisory_xact_lock(hashtextextended('sdc|' || g || '|' || d || '|' || sl_id, 0));

@@ -96,6 +96,16 @@ describe('расписание групп родителя: ребёнок бе�
     expect(await screen.findByText('Red Garden')).toBeInTheDocument();
     expect(screen.queryByText('Группа ещё не назначена')).toBeNull();
   });
+  it('ДС-21: при двух групповых слотах в день кнопка «На один день» только у первого', async () => {
+    fake.db.groups = [{ id: 'g-U10-A', name: 'U10-A' }];
+    fake.db.weekly_schedule = [
+      { id: 's1', group_id: 'g-U10-A', weekday: 2, starts_at: '17:00', ends_at: '18:30', location: 'Красный парк', kind: 'Групповая', coaches: null },
+      { id: 's9', group_id: 'g-U10-A', weekday: 2, starts_at: '19:00', ends_at: '20:30', location: 'Красный парк', kind: 'Групповая', coaches: null },
+    ];
+    render(<><Schedule all editable /><DirtyGuardHost /></>);
+    await screen.findByRole('button', { name: /На один день: U10-A, Вт 17:00/ });
+    expect(screen.queryByRole('button', { name: /На один день: U10-A, Вт 19:00/ })).toBeNull();
+  });
   it('ДС-15: у администратора на групповой тренировке кнопка «На один день» открывает форму на ближайшую дату этого дня недели; родитель кнопки не видит', async () => {
     fake.db.groups = [{ id: 'g-U10-A', name: 'U10-A' }];
     fake.rpc.schedule_day_changes_list = () => [];

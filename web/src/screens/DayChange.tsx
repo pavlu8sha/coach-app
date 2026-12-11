@@ -26,7 +26,6 @@ export default function DayChange({ groupId, groupName, date: initialDate, slots
   const [existing, setExisting] = useState<Change | null | undefined>(undefined); // undefined: грузится
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
-  const [slotId, setSlotId] = useState('');
   const [starts, setStarts] = useState('');
   const [ends, setEnds] = useState('');
   const [place, setPlace] = useState('');
@@ -39,8 +38,10 @@ export default function DayChange({ groupId, groupName, date: initialDate, slots
   const [done, setDone] = useState<string | null>(null);
 
   const dow = isoDow(date);
-  const daySlots = slots.filter(s => s.kind === 'Групповая' && s.weekday === dow && s.id);
-  const slot = daySlots.find(s => s.id === slotId) ?? daySlots[0];
+  // Сессия дня одна на группу (ключ ATT|дата, open_session берёт самый ранний групповой слот): на один день меняется только он, сервер держит то же правило.
+  const allDaySlots = slots.filter(s => s.kind === 'Групповая' && s.weekday === dow && s.id).sort((a, b) => a.starts_at.localeCompare(b.starts_at) || (a.id ?? '').localeCompare(b.id ?? ''));
+  const daySlots = allDaySlots.slice(0, 1);
+  const slot = daySlots[0];
 
   // Уже сохранённое изменение на дату (таблица закрыта, читаем функцией). Поля формы заполняются в том же обновлении, что и найденное изменение:
   // форма не показывается пустой на один кадр.
@@ -150,14 +151,7 @@ export default function DayChange({ groupId, groupName, date: initialDate, slots
             <p className="muted">В этот день недели у группы нет групповой тренировки по расписанию.</p>
           ) : (
             <>
-              {daySlots.length > 1 && (
-                <label className="field">
-                  Тренировка
-                  <select aria-label="Тренировка" value={slot.id} onChange={e => setSlotId(e.target.value)}>
-                    {daySlots.map(s => <option key={s.id} value={s.id}>{hm(s.starts_at)}{s.ends_at ? `–${hm(s.ends_at)}` : ''}</option>)}
-                  </select>
-                </label>
-              )}
+              {allDaySlots.length > 1 && <p className="muted">В этот день у группы несколько групповых тренировок: на один день меняется только первая.</p>}
               <p className="muted">Обычно: {DAYS[dow]} {hm(slot.starts_at)}{slot.ends_at ? `–${hm(slot.ends_at)}` : ''}{slot.location ? ` · ${canonicalLocation(slot.location)}` : ''}</p>
               <label className="ks-check">
                 <input type="checkbox" checked={cancelled} onChange={e => setCancelled(e.target.checked)} />
