@@ -1,6 +1,7 @@
 -- 0277: #269, Поступления: индивидуальные и дополнительные занятия по месяцу занятия (а не по дате платежа). Условия: docs/acceptance/owner-finance-269-income-services-2026-12-11.md (С1–С6).
 -- Что создаётся: public.owner_income_services(p_month) (только authenticated, только активный Owner), только чтение.
 -- Запись относится к месяцу по дате занятия (individual_sessions.starts_at, extra_sessions.starts_on); оплачено = сумма service_payments по занятию и игроку, независимо от даты платежа.
+-- Деньги: только op payment/reversal/refund (как в общей модели доходов); opening_balance не считается (схема и так допускает его только для экипировки, 0188).
 -- Клуб: через owner_private.income_guard (реестр Owner, 0242). Начислено: individual_bookings.amount; для доп. занятий extra_sessions.amount. Записи с нулевой суммой не считаются.
 -- Чего нет: записи данных, динамического SQL, обработчиков исключений, изменения существующих функций и прав.
 -- Функция: SECURITY DEFINER, STABLE, search_path = '' (пусто), объекты с квалификацией схемой.
@@ -33,7 +34,8 @@ begin
   ), x as (
     select bk.kind, bk.due,
            coalesce((select sum(p.amount) from public.service_payments p
-                      where p.kind = bk.kind and p.ref_id = bk.sid and p.player_id = bk.pid), 0) as paid
+                      where p.kind = bk.kind and p.ref_id = bk.sid and p.player_id = bk.pid
+                        and p.op in ('payment', 'reversal', 'refund')), 0) as paid
       from bk
   )
   select jsonb_build_object(
@@ -56,11 +58,12 @@ begin
       select sum(p.amount) from public.service_payments p
         join public.players pl on pl.id = p.player_id
        where pl.club_id = any (c) and p.kind in ('individual', 'extra') and p.paid_on >= p_month and p.paid_on < m_end
+         and p.op in ('payment', 'reversal', 'refund')
          and not exists (select 1 from bk where bk.kind = p.kind and bk.sid = p.ref_id and bk.pid = p.player_id)), 0),
     'paid_for_month_outside_sum', coalesce((
       select sum(p.amount) from public.service_payments p
         join bk on bk.kind = p.kind and bk.sid = p.ref_id and bk.pid = p.player_id
-       where p.paid_on < p_month or p.paid_on >= m_end), 0))
+       where p.op in ('payment', 'reversal', 'refund') and (p.paid_on < p_month or p.paid_on >= m_end)), 0))
   into res from x;
   return res;
 end $$;

@@ -1,7 +1,7 @@
 -- pgTAP: #269, Поступления: индивидуальные и дополнительные занятия по месяцу занятия (0277). Условия: docs/acceptance/owner-finance-269-income-services-2026-12-11.md (С1–С6).
 begin;
 create extension if not exists pgtap;
-select plan(32);
+select plan(34);
 
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
@@ -74,6 +74,18 @@ insert into service_payments (id, kind, ref_id, player_id, amount, paid_on, meth
 insert into service_payments (id, kind, ref_id, player_id, amount, paid_on, method, cancels, op) values
   ('00000000-0000-0000-0000-0000277a2008', 'individual', '00000000-0000-0000-0000-0000277a1001', '00000000-0000-0000-0000-0000277a0d02', -5, '2026-11-07', 'Наличные', '00000000-0000-0000-0000-0000277a2002', 'reversal');
 set local session_replication_role = origin;
+
+-- опора фильтра по op: схема не допускает opening_balance для индивидуальных и дополнительных (0188); фильтр в функции стоит всё равно
+select set_config('eq.backfill_gate', 'on', true);
+select throws_ok($$insert into service_payments (kind, ref_id, player_id, amount, paid_on, op) values ('individual', '00000000-0000-0000-0000-0000277a1001', '00000000-0000-0000-0000-0000277a0d03', 10, '2026-11-09', 'opening_balance')$$, '23514', null, 'С3: схема запрещает opening_balance для индивидуальных');
+select throws_ok($$insert into service_payments (kind, ref_id, player_id, amount, paid_on, op) values ('extra', '00000000-0000-0000-0000-0000277a1101', '00000000-0000-0000-0000-0000277a0d02', 10, '2026-11-09', 'opening_balance')$$, '23514', null, 'С3: схема запрещает opening_balance для дополнительных');
+
+-- фильтр по op в самой функции: снимаем ограничение схемы только в этой транзакции и кладём технические строки opening_balance; суммы ниже не должны измениться
+alter table service_payments drop constraint service_payments_op_kind_check;
+insert into service_payments (id, kind, ref_id, player_id, amount, paid_on, method, op) values
+  ('00000000-0000-0000-0000-0000277a2101', 'individual', '00000000-0000-0000-0000-0000277a1002', '00000000-0000-0000-0000-0000277a0d03', 50, '2026-11-09', null, 'opening_balance'),
+  ('00000000-0000-0000-0000-0000277a2102', 'extra', '00000000-0000-0000-0000-0000277a1101', '00000000-0000-0000-0000-0000277a0d02', 30, '2026-11-09', null, 'opening_balance'),
+  ('00000000-0000-0000-0000-0000277a2103', 'individual', '00000000-0000-0000-0000-0000277a1004', '00000000-0000-0000-0000-0000277a0d01', 70, '2026-11-09', null, 'opening_balance');
 
 create or replace function as_user(uid uuid) returns void language plpgsql as $$
 begin
