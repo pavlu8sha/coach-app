@@ -12,7 +12,7 @@ const MAX_DAYS = 400;
 const days = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
 
 // Экран владельца клуба (#269, шаг 5): «Результат по направлениям». Условия: docs/acceptance/owner-finance-269-directions-2026-12-11.md.
-// Всё считает сервер одним вызовом owner_direction_report (0271): клуб и пользователь в вызов не передаются; при сбое только ошибка, без частичных сумм.
+// Всё считает сервер одним вызовом owner_direction_report (0272): клуб и пользователь в вызов не передаются; при сбое только ошибка, без частичных сумм.
 // Деньги по дате платежа. Прямой результат только у мероприятий и сборов (к ним привязываются расходы); общие расходы не распределяются.
 interface Dir { source: string; kind: string | null; received: number; direct_expense: number | null }
 interface Item { kind: 'event' | 'camp'; id: string; name: string; received: number; direct_expense: number; result: number }

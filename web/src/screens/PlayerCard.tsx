@@ -64,6 +64,7 @@ export default function PlayerCard({ player, onBack, onEdit, onStatus, managed }
   const [shirt, setShirt] = useState<string | null>(null); // номер из самого свежего заказа экипировки
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  const [photo, setPhoto] = useState<string | null>(null); // фото для просмотра (К2): украшение, ошибка чтения оставляет кружок с инициалами
   const [statusLog, setStatusLog] = useState<StatusLogPoint[]>([]); // журнал статусов: месяцы паузы без платежей не рисуем
   const [openMonth, setOpenMonth] = useNavState<string | null>('openMonth', null); // раскрытый месяц возвращается при «Назад» из правки
   const [tab, setTab] = useNavState<'sub' | 'dues' | 'sessions' | 'equip' | 'matches' | 'points'>('tab', 'sub', { persist: { kind: 'enum', values: ['sub', 'dues', 'sessions', 'equip', 'matches', 'points'] } });
@@ -94,6 +95,15 @@ export default function PlayerCard({ player, onBack, onEdit, onStatus, managed }
     });
   }, [player.id, status, reload]);
 
+  useEffect(() => {
+    let live = true;
+    setPhoto(null);
+    void (async () => {
+      const r = await supabase.rpc('player_photo_get', { p: player.id });
+      if (live && !r.error) setPhoto(((r.data ?? {}) as { photo?: string | null }).photo ?? null);
+    })();
+    return () => { live = false; };
+  }, [player.id]);
   useEffect(() => { prefetchPoints(player.id); }, [player.id]); // вкладка «Баллы» открывается без пустого экрана
 
   if (error) return <Failure title="Не удалось загрузить игрока" text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={<BackNav onBack={onBack} managed={managed} />} />;
@@ -107,7 +117,7 @@ export default function PlayerCard({ player, onBack, onEdit, onStatus, managed }
     <main className="page">
       <BackNav onBack={onBack} managed={managed} />
       <div className="ks-line" style={{ margin: "8px 0 4px", justifyContent: "flex-start", flexWrap: "nowrap" }}>
-        <Avatar name={player.full_name} large />
+        {photo ? <img className="ks-avatar lg ks-avatar-photo" src={`data:image/jpeg;base64,${photo}`} alt="Фото игрока" /> : <Avatar name={player.full_name} large />}
         <div style={{ minWidth: 0, flex: 1 }}>
           <h1 style={{ margin: 0, overflowWrap: 'anywhere' }}>{player.full_name}</h1>
           <p className="muted">{[player.external_id, player.group_name ?? 'без группы'].filter(Boolean).join(' · ')}</p>

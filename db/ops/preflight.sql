@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0271 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0272 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -348,7 +348,8 @@ with m(migration, applied) as (values
     and not has_table_privilege('authenticated', to_regclass('owner_private.expense_targets'), 'select')
   ), false)),
   ('0270_event_cancel_delete', coalesce(to_regprocedure('public.event_cancel(uuid,text)') is not null and to_regprocedure('public.event_restore(uuid)') is not null and to_regprocedure('public.event_delete(uuid)') is not null and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'tournaments' and column_name = 'cancel_reason') and exists (select 1 from pg_trigger t where t.tgname = 'tournament_payments_cancelled_guard' and not t.tgisinternal) and not has_function_privilege('anon', to_regprocedure('public.event_cancel(uuid,text)'), 'execute') and has_function_privilege('authenticated', to_regprocedure('public.event_delete(uuid)'), 'execute'), false)),
-  ('0271_owner_directions', coalesce((
+  ('0271_player_photo', coalesce(to_regclass('public.player_photos') is not null and to_regprocedure('public.player_photo_get(uuid)') is not null and to_regprocedure('public.player_photo_set(uuid,text)') is not null and to_regprocedure('public.player_photo_remove(uuid)') is not null and not has_table_privilege('authenticated', to_regclass('public.player_photos'), 'select') and not has_function_privilege('anon', to_regprocedure('public.player_photo_get(uuid)'), 'execute') and has_function_privilege('authenticated', to_regprocedure('public.player_photo_set(uuid,text)'), 'execute'), false)),
+  ('0272_owner_directions', coalesce((
     to_regprocedure('public.owner_direction_report(date,date)') is not null
     and (select p.prosecdef and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = to_regprocedure('public.owner_direction_report(date,date)'))
     and has_function_privilege('authenticated', to_regprocedure('public.owner_direction_report(date,date)'), 'execute')

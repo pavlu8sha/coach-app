@@ -180,7 +180,9 @@ select is(
         -- 0241: «К пошиву»; только администратор (is_admin() внутри), без пользователя отказ 42501
         'eq_sewing_summary', 'eq_sewing_mark', 'eq_sewing_unmark',
         -- 0253 (#895): кандидаты в список «Отметок» по истории групп; только администратор и тренер (is_admin() or is_any_coach() внутри), без пользователя отказ 42501
-        'group_roster_on_date')),
+        'group_roster_on_date',
+        -- 0271 (#654, К2): приватное фото игрока; родитель с действующим доступом (is_guardian_of и parent_access_ok) или ребёнок (is_self_player) внутри, без пользователя отказ 42501
+        'player_photo_get', 'player_photo_set', 'player_photo_remove')),
   '', 'список функций, доступных вошедшим пользователям, не расширился без решения');
 
 select is(
@@ -196,13 +198,13 @@ select is(
         -- 0269 (#269, шаг 4а): бюджет мероприятий и сборов; только активный Owner, клуб из реестра
         'owner_direction_report', 'owner_event_budget', 'owner_budget_line_save', 'owner_budget_line_archive', 'owner_expense_link', 'owner_expense_unlink', 'owner_event_expense_add', 'owner_budget_expense_candidates', 'owner_income_subscriptions')
       and not (p.prosecdef and p.proconfig = array['search_path=""'])),
-  '', 'функции нового стандарта (0237, 0238, 0242, 0243, 0245, 0247, 0249, 0250, 0253, 0254, 0256, 0257, 0258, 0259, 0260, 0264, 0265, 0266, 0267, 0269, 0271) объявлены SECURITY DEFINER с search_path = пусто');
+  '', 'функции нового стандарта (0237, 0238, 0242, 0243, 0245, 0247, 0249, 0250, 0253, 0254, 0256, 0257, 0258, 0259, 0260, 0264, 0265, 0266, 0267, 0269, 0272) объявлены SECURITY DEFINER с search_path = пусто');
 select is(
   (select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.proname in ('eq_notify_parent_enabled', 'eq_notify_parent_send', 'eq_notify_parent_status', 'eq_notify_parent_event', 'eq_notify_parent_created', 'group_roster_on_date', 'roster_access_ok', 'mark_attendance', 'eq_kit_sizes', 'eq_sizes_save', 'eq_size_assert', 'eq_player_location', 'eq_parent_create_order', 'eq_parent_create_batch', 'eq_parent_make_order', 'eq_parent_batch_key', 'eq_parent_edit_order', 'eq_parent_cancel_order', 'eq_parent_lock_order', 'eq_parent_lines_snapshot', 'eq_edit_order', 'eq_edit_line', 'eq_add_line', 'eq_delete_line', 'eq_edit_snapshot', 'eq_admin_edit_log', 'eq_parent_orders', 'owner_income_summary', 'owner_income_list', 'owner_income_breakdown', 'camp_has_my_child', 'camp_location', 'camp_owns_participant', 'camp_public', 'camp_visible_to_parent', 'can_see_team', 'club_event_current_club', 'extra_place', 'group_location', 'group_rating', 'is_admin', 'is_any_coach', 'is_any_guardian', 'is_coach_of_club', 'is_coach_of_group', 'is_coach_of_player', 'is_coach_of_subscription', 'is_guardian_in_group', 'is_guardian_of', 'is_location_admin', 'is_match_staff', 'is_self_player', 'player_location', 'points_start', 'rsvp_is_invited_guardian', 'rsvp_match_visible', 'owner_expense_categories', 'owner_expense_category_save', 'owner_expense_category_archive', 'owner_expense_add', 'owner_expense_update', 'owner_expense_void', 'owner_expense_list', 'owner_expense_summary', 'owner_expense_templates', 'owner_expense_template_save', 'owner_expense_template_archive', 'owner_expense_template_delete', 'owner_expense_add_from_template', 'owner_salary_staff', 'owner_salary_accrual_add', 'owner_salary_accrual_void', 'owner_salary_payment_add', 'owner_salary_payment_void', 'owner_salary_summary', 'owner_salary_detail', 'owner_pay_rate_add', 'owner_pay_rate_void', 'owner_pay_rates', 'owner_salary_calc_preview', 'owner_salary_calc_apply', 'owner_salary_close_preview', 'owner_salary_close', 'owner_salary_closes', 'owner_salary_close_detail', 'owner_report_summary', 'owner_report_set_complete',
         -- 0269 (#269, шаг 4а): бюджет мероприятий и сборов; только активный Owner, клуб из реестра
         'owner_direction_report', 'owner_event_budget', 'owner_budget_line_save', 'owner_budget_line_archive', 'owner_expense_link', 'owner_expense_unlink', 'owner_event_expense_add', 'owner_budget_expense_candidates', 'owner_income_subscriptions')),
-  96, 'функции нового стандарта (0237, 0238, 0242, 0243, 0245, 0247, 0249, 0250, 0253, 0254, 0256, 0257, 0258, 0259, 0260, 0264, 0265, 0266, 0267, 0269, 0271) на месте');
+  96, 'функции нового стандарта (0237, 0238, 0242, 0243, 0245, 0247, 0249, 0250, 0253, 0254, 0256, 0257, 0258, 0259, 0260, 0264, 0265, 0266, 0267, 0269, 0272) на месте');
 
 select * from finish();
 rollback;

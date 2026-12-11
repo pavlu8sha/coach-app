@@ -27,6 +27,25 @@ function seed() {
 }
 const open = (name: string) => fireEvent.click(screen.getByRole('tab', { name }));
 
+describe('карточка игрока: фото (К2, Ф2.9)', () => {
+  it('есть фото: вместо кружка с инициалами показано фото', async () => {
+    seed();
+    fake.rpc.player_photo_get = () => ({ photo: 'AAAA', can_edit: false });
+    render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+    const img = await screen.findByAltText('Фото игрока');
+    expect(img.getAttribute('src')).toBe('data:image/jpeg;base64,AAAA');
+  });
+
+  it('нет фото или ошибка чтения: прежний кружок, экран работает', async () => {
+    seed();
+    fake.rpc.player_photo_get = () => ({ error: { message: 'сбой' } });
+    render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+    expect(await screen.findByText(/Сентябрь 2026/)).toBeInTheDocument();
+    expect(screen.queryByAltText('Фото игрока')).toBeNull();
+    expect(screen.getByText('ИП')).toBeInTheDocument();
+  });
+});
+
 describe('карточка игрока: вкладки', () => {
   it('абонемент начинается с DEBT_START; августа нет', async () => {
     seed();

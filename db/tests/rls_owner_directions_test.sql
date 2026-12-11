@@ -1,4 +1,4 @@
--- pgTAP: #269 шаг 5, результат по направлениям и филиалам (0271). Условия: docs/acceptance/owner-finance-269-directions-2026-12-11.md (Н1–Н8).
+-- pgTAP: #269 шаг 5, результат по направлениям и филиалам (0272). Условия: docs/acceptance/owner-finance-269-directions-2026-12-11.md (Н1–Н8).
 begin;
 create extension if not exists pgtap;
 select plan(30);
@@ -7,9 +7,9 @@ alter default privileges in schema public grant execute on functions to anon, au
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema owner_private grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema owner_private grant execute on functions to anon, authenticated, service_role;
-\i db/migrations/0271_owner_directions.sql
+\i db/migrations/0272_owner_directions.sql
 select is((select count(*)::int from pg_proc p where p.oid = to_regprocedure('public.owner_direction_report(date,date)') and p.prosecdef and p.proconfig = array['search_path=""'] and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute') and has_function_privilege('authenticated', p.oid, 'execute')), 1, 'Н1: RPC SECURITY DEFINER с пустым search_path, исполняет только authenticated (при привилегиях Supabase по умолчанию)');
-\i db/migrations/0271_owner_directions.sql
+\i db/migrations/0272_owner_directions.sql
 select is((select count(*)::int from pg_proc p where p.oid = to_regprocedure('public.owner_direction_report(date,date)') and (pg_get_functiondef(p.oid) ~* '\mexecute\M' or pg_get_functiondef(p.oid) ~* 'exception\s+when')), 0, 'Н1: нет динамического SQL и обработчиков исключений; повторный запуск миграции проходит');
 
 set local session_replication_role = replica;
