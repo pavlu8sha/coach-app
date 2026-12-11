@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { coachError, fmtDate, matchTeam, today, type CoachGroup, errMsg } from '../lib/coach';
 import { champFeeFor, useClubSettings } from '../lib/clubSettings';
 import { supabase } from '../lib/supabase';
-import { EmptyState, ListRow, Segmented, NameDatalist, searchFocusProps } from '../ui/components';
+import { EmptyState, ListRow, Pill, Segmented, NameDatalist, searchFocusProps } from '../ui/components';
 import { BackNav } from '../ui/nav';
 import { useConfirm } from '../ui/ConfirmSheet';
 import EventFees from './EventFees';
@@ -198,7 +198,7 @@ export function EventScreen({ event, groups, admin = false, onBack }: { event: E
     <main className="page">
       <BackNav onBack={onBack} managed />
       <h1>{eventTitle(event)}</h1>
-      <p className="muted">{KIND_TITLE[event.kind]} · {event.team}{event.starts_on ? ` · ${fmtDate(event.starts_on)}` : ''} · {cancelledEv ? 'отменён' : finished ? 'завершено' : 'идёт'}</p>
+      <p className="muted">{KIND_TITLE[event.kind]} · {event.team}{event.starts_on ? ` · ${fmtDate(event.starts_on)}` : ''} {cancelledEv ? <Pill tone="danger">Отменён</Pill> : finished ? <Pill tone="neutral">Завершён</Pill> : <Pill tone="success">Идёт</Pill>}</p>
       {cancelledEv && <p className="ks-card note" role="status">Турнир отменён{cancelNote ? `: ${cancelNote}` : ''}. Состав, игры и платежи не меняются.</p>}
       {admin && !cancelledEv && (
         <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void toggleStatus()}>{finished ? 'Вернуть в работу' : 'Завершить соревнование'}</button>
