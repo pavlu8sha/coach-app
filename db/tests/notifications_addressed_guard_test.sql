@@ -56,7 +56,7 @@ create temp table g_direct (sig regprocedure primary key) on commit drop;
 insert into g_direct values
   ('enqueue_notification(uuid,text,text,uuid[])'),     -- общий путь для адресных вызовов (enqueue_to_guardians, booking_family_notice, direction)
   ('rsvp_notify_parent(uuid,uuid,text,uuid[],text)'),  -- rsvp_*
-  ('rsvp_notify_series(uuid[])'),                      -- одно сообщение на все дни серии матчей (0272)
+  ('rsvp_notify_series(uuid[])'),                      -- одно сообщение на все дни серии матчей (0274)
   ('waitlist_notify(text,uuid,boolean)'),              -- waitlist_offer, waitlist_moved
   ('camp_broadcast_send(uuid,text,text,integer,text)'); -- reminder адресный, info общий: столбец player_ids в INSERT обязателен
 -- Прямой INSERT без player_ids допустим (общий путь: администраторы, тренеры, link_decided, data_request_done, гости, camp_document):

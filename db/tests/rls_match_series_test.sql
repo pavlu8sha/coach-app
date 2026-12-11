@@ -1,4 +1,4 @@
--- pgTAP: серия матчей турнира и одно уведомление (0272, Issue #997). Условия: docs/EVENT_MATCH_SERIES_ACCEPTANCE.md. Фикстуры вымышленные.
+-- pgTAP: серия матчей турнира и одно уведомление (0274, Issue #997). Условия: docs/EVENT_MATCH_SERIES_ACCEPTANCE.md. Фикстуры вымышленные.
 begin;
 create extension if not exists pgtap;
 select plan(37);

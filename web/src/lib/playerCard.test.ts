@@ -1,7 +1,7 @@
 // Модель личной карточки игрока (К1.2–К1.4, К1.9; docs/PLAYER_CARD_IMAGE_ACCEPTANCE.md).
 import { describe, expect, it } from 'vitest';
 import { seasonStart } from './seasonStats';
-import { cardFileName, cardModel, defaultCardOpts, loadCardOpts, saveCardOpts, type CardInput } from './playerCard';
+import { cardAlt, cardFacts, cardFileName, cardModel, defaultCardOpts, loadCardOpts, saveCardOpts, seasonLabel, type CardInput } from './playerCard';
 
 const today = '2026-12-11';
 const base: CardInput = {
@@ -11,7 +11,7 @@ const base: CardInput = {
 
 describe('модель карточки', () => {
   it('К1.2/К1.4: имя, фамилия, номер, позиция, группа, только год рождения', () => {
-    expect(cardModel(base, defaultCardOpts, today)).toEqual({ first: 'Аня', last: 'Петрова', number: 10, position: 'Нападающий', group: 'U10-A', year: '2016', theme: 'navy' });
+    expect(cardModel(base, defaultCardOpts, today)).toEqual({ first: 'Аня', last: 'Петрова', number: 10, position: 'Нападающий', group: 'U10-A', year: '2016', season: '2026/27', theme: 'classic' });
   });
 
   it('К1.3: пустые данные дают null, а не нули и пустые строки', () => {
@@ -38,22 +38,27 @@ describe('модель карточки', () => {
   });
 
   it('К1.5: выключенные поля убираются, тема меняется, имя отключить нельзя', () => {
-    const m = cardModel(base, { number: false, position: false, group: false, year: false, theme: 'green' }, today);
-    expect(m).toEqual({ first: 'Аня', last: 'Петрова', number: null, position: null, group: null, year: null, theme: 'green' });
+    const m = cardModel(base, { number: false, position: false, group: false, year: false, photo: false, theme: 'premium' }, today);
+    expect(m).toEqual({ first: 'Аня', last: 'Петрова', number: null, position: null, group: null, year: null, season: '2026/27', theme: 'premium' });
   });
 });
 
 describe('выбор вида карточки на устройстве', () => {
   it('К1.5/К1.9: сохраняется по игроку, чужой игрок получает значения по умолчанию', () => {
-    saveCardOpts('p1', { number: false, position: true, group: true, year: false, theme: 'red' });
-    expect(loadCardOpts('p1')).toEqual({ number: false, position: true, group: true, year: false, theme: 'red' });
+    saveCardOpts('p1', { number: false, position: true, group: true, year: false, photo: false, theme: 'dynamic' });
+    expect(loadCardOpts('p1')).toEqual({ number: false, position: true, group: true, year: false, photo: false, theme: 'dynamic' });
     expect(loadCardOpts('p2')).toEqual(defaultCardOpts);
+  });
+
+  it('Ф2.5: выбор, сохранённый в К1 (без поля фото), читается, фото по умолчанию включено', () => {
+    localStorage.setItem('ks.card.opts.p1', JSON.stringify({ number: false, position: true, group: true, year: true, theme: 'dynamic' }));
+    expect(loadCardOpts('p1')).toEqual({ number: false, position: true, group: true, year: true, photo: true, theme: 'dynamic' });
   });
 
   it('К1.9: повреждённое значение игнорируется', () => {
     localStorage.setItem('ks.card.opts.p1', '{не json');
     expect(loadCardOpts('p1')).toEqual(defaultCardOpts);
-    localStorage.setItem('ks.card.opts.p1', JSON.stringify({ number: 'да', theme: 'pink' }));
+    localStorage.setItem('ks.card.opts.p1', JSON.stringify({ number: 'да', theme: 'navy' }));
     expect(loadCardOpts('p1')).toEqual(defaultCardOpts);
   });
 
@@ -69,5 +74,27 @@ describe('имя файла', () => {
     expect(cardFileName('Аня', 'Петрова')).toBe('karta-Аня-Петрова.png');
     expect(cardFileName('A/b\\c:*?', null)).toBe('karta-A-b-c.png');
     expect(cardFileName('', null)).toBe('karta.png');
+  });
+});
+
+describe('подписи карточки (К1.12, К1.14)', () => {
+  it('сезон считается с 1 сентября', () => {
+    expect(seasonLabel('2026-12-11')).toBe('2026/27');
+    expect(seasonLabel('2027-03-01')).toBe('2026/27');
+    expect(seasonLabel('2027-09-01')).toBe('2027/28');
+  });
+
+  it('строка «Позиция · Группа · Год» только из непустых частей', () => {
+    const m = cardModel(base, defaultCardOpts, today);
+    expect(cardFacts(m)).toBe('Нападающий · U10-A · 2016');
+    expect(cardFacts({ ...m, position: null })).toBe('U10-A · 2016');
+    expect(cardFacts({ ...m, position: null, group: null, year: null })).toBe('');
+  });
+
+  it('описание картинки для скринридера', () => {
+    const m = cardModel(base, defaultCardOpts, today);
+    expect(cardAlt(m, false)).toBe('Карточка игрока: Аня Петрова, номер 10, Нападающий, U10-A, год рождения 2016');
+    expect(cardAlt(m, true)).toBe('Карточка игрока: Аня Петрова, номер 10, Нападающий, U10-A, год рождения 2016, с фото');
+    expect(cardAlt({ ...m, number: null, position: null, group: null, year: null }, false)).toBe('Карточка игрока: Аня Петрова');
   });
 });

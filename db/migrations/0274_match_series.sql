@@ -1,5 +1,5 @@
--- 0272: серия матчей турнира и одно уведомление (Issue #997, решение Павла 11.12).
--- Условия: docs/EVENT_MATCH_SERIES_ACCEPTANCE.md. Откат: db/ops/rollback-0272-match-series.sql.
+-- 0274: серия матчей турнира и одно уведомление (Issue #997, решение Павла 11.12).
+-- Условия: docs/EVENT_MATCH_SERIES_ACCEPTANCE.md. Откат: db/ops/rollback-0274-match-series.sql.
 -- Тела match_rsvp_create_draft / match_rsvp_seed / match_rsvp_publish не меняются, серия только вызывает их.
 -- Меняется rsvp_matches_notify (тело 0137): при публикации серии признак app.rsvp_series = 'on' гасит одиночные приглашения,
 -- а rsvp_notify_series отправляет родителю одно сообщение на все дни.

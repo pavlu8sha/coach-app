@@ -1,4 +1,4 @@
--- Откат 0272: убирает функции серии матчей и возвращает rsvp_matches_notify к телу 0137 (без признака серии).
+-- Откат 0274: убирает функции серии матчей и возвращает rsvp_matches_notify к телу 0137 (без признака серии).
 -- Опубликованные матчи и ранее созданные серии остаются обычными матчами; уведомления в очереди не трогаются.
 drop function if exists public.match_rsvp_publish_series(uuid[]);
 drop function if exists public.match_rsvp_create_series(uuid, uuid, jsonb, numeric);

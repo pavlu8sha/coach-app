@@ -149,7 +149,7 @@ select '0270 отмена и удаление события: event_cancel/resto
        and not has_function_privilege('authenticated', to_regprocedure('public.event_cancelled_guard()'), 'execute')
        and (select count(*) = 3 from pg_trigger t where t.tgname in ('tournament_fees_cancelled_guard', 'tournament_payments_cancelled_guard', 'matches_event_cancelled_guard') and not t.tgisinternal)
 union all
-select '0272 серия матчей: create/publish_series SECURITY DEFINER, anon и public без EXECUTE, у authenticated есть; рассылка серии закрыта; триггер знает признак серии', true, null, null,
+select '0274 серия матчей: create/publish_series SECURITY DEFINER, anon и public без EXECUTE, у authenticated есть; рассылка серии закрыта; триггер знает признак серии', true, null, null,
        (select count(*) = 3 from pg_proc p where p.oid in (to_regprocedure('public.match_rsvp_create_series(uuid,uuid,jsonb,numeric)'), to_regprocedure('public.match_rsvp_publish_series(uuid[])'), to_regprocedure('public.rsvp_notify_series(uuid[])')) and p.prosecdef)
        and not has_function_privilege('anon', to_regprocedure('public.match_rsvp_create_series(uuid,uuid,jsonb,numeric)'), 'execute')
        and not has_function_privilege('anon', to_regprocedure('public.match_rsvp_publish_series(uuid[])'), 'execute')

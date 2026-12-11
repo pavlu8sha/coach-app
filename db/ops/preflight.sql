@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0272 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0274 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -348,8 +348,8 @@ with m(migration, applied) as (values
     and not has_table_privilege('authenticated', to_regclass('owner_private.expense_targets'), 'select')
   ), false)),
   ('0270_event_cancel_delete', coalesce(to_regprocedure('public.event_cancel(uuid,text)') is not null and to_regprocedure('public.event_restore(uuid)') is not null and to_regprocedure('public.event_delete(uuid)') is not null and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'tournaments' and column_name = 'cancel_reason') and exists (select 1 from pg_trigger t where t.tgname = 'tournament_payments_cancelled_guard' and not t.tgisinternal) and not has_function_privilege('anon', to_regprocedure('public.event_cancel(uuid,text)'), 'execute') and has_function_privilege('authenticated', to_regprocedure('public.event_delete(uuid)'), 'execute'), false)),
-  ('0272_match_series', coalesce(to_regprocedure('public.match_rsvp_create_series(uuid,uuid,jsonb,numeric)') is not null and to_regprocedure('public.match_rsvp_publish_series(uuid[])') is not null and to_regprocedure('public.rsvp_notify_series(uuid[])') is not null and position('app.rsvp_series' in pg_get_functiondef(to_regprocedure('public.rsvp_matches_notify()'))) > 0, false))
-),
+  ('0271_player_photo', coalesce(to_regclass('public.player_photos') is not null and to_regprocedure('public.player_photo_get(uuid)') is not null and to_regprocedure('public.player_photo_set(uuid,text)') is not null and to_regprocedure('public.player_photo_remove(uuid)') is not null and not has_table_privilege('authenticated', to_regclass('public.player_photos'), 'select') and not has_function_privilege('anon', to_regprocedure('public.player_photo_get(uuid)'), 'execute') and has_function_privilege('authenticated', to_regprocedure('public.player_photo_set(uuid,text)'), 'execute'), false)),
+  ('0274_match_series', coalesce(to_regprocedure('public.match_rsvp_create_series(uuid,uuid,jsonb,numeric)') is not null and to_regprocedure('public.match_rsvp_publish_series(uuid[])') is not null and to_regprocedure('public.rsvp_notify_series(uuid[])') is not null and position('app.rsvp_series' in pg_get_functiondef(to_regprocedure('public.rsvp_matches_notify()'))) > 0, false))),
 overrides(migration, status) as (
   select '0047_ind_no_autobook', case
     when not coalesce((select applied from m where migration = '0047_ind_no_autobook'), false) then 'NOT_APPLIED'
