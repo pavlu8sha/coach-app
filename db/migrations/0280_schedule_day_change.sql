@@ -157,8 +157,9 @@ begin
           note = excluded.note, created_by = excluded.created_by, updated_at = now()
     returning * into cur;
   -- уже открытая тренировка дня следует за изменением (время без смены даты)
-  if sess.id is not null and not cancelled_ then
-    update sessions set starts_at = (d + coalesce(starts, ws.starts_at)) at time zone 'Asia/Tbilisi' where id = sess.id;
+  -- при отмене сессия возвращается на время слота: по нему календарь родителя узнаёт её и заменяет строкой отмены
+  if sess.id is not null then
+    update sessions set starts_at = (d + case when cancelled_ then ws.starts_at else coalesce(starts, ws.starts_at) end) at time zone 'Asia/Tbilisi' where id = sess.id;
   end if;
   en := sdc_notify_enabled(grp.club_id);
   if coalesce(notify, false) and en then
@@ -333,6 +334,12 @@ begin
     left join attendance a on a.session_id = s.id and a.player_id = p_player
     where (s.group_id = points_group_at(p_player, tbilisi_day(s.starts_at)) or a.player_id is not null)
       and (s.starts_at at time zone 'Asia/Tbilisi')::date between p_from and p_to
+      -- день отменён: уже открытая сессия (без отметок) не показывается как обычная тренировка, вместо неё строка отмены из расписания
+      and not exists (
+        select 1 from schedule_day_changes c2 join weekly_schedule w2 on w2.id = c2.slot_id
+        where c2.cancelled and c2.group_id = s.group_id and c2.day = tbilisi_day(s.starts_at)
+          and (s.starts_at at time zone 'Asia/Tbilisi')::time = w2.starts_at
+      )
 
     union all
 
@@ -408,12 +415,12 @@ begin
     where player_group is not null and ws.group_id = player_group
       and extract(isodow from cal.day)::int = ws.weekday
       and cal.day::date >= (now() at time zone 'Asia/Tbilisi')::date
-      and not exists (
+      and (c.cancelled or not exists (
         select 1 from sessions s
         where s.group_id = ws.group_id
           and (s.starts_at at time zone 'Asia/Tbilisi')::date = cal.day::date
           and (s.starts_at at time zone 'Asia/Tbilisi')::time = case when c.id is not null and not c.cancelled and c.new_starts is not null then c.new_starts else ws.starts_at end
-      )
+      ))
       and not exists (
         select 1 from training_log tl where tl.club_id = gr.club_id
           and tl.group_label = player_group_name and tl.held and tl.held_on = cal.day::date

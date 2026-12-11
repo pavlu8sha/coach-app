@@ -3,7 +3,7 @@
 -- Даты будущего: 2099-11-07 (суббота, isodow 6). Для open_session нужен слот на сегодняшний день недели (по Тбилиси).
 begin;
 create extension if not exists pgtap;
-select plan(60);
+select plan(64);
 
 drop table if exists schedule_day_change_log, schedule_day_changes cascade;
 alter default privileges in schema public grant select, insert, update, delete on tables to anon, authenticated, service_role;
@@ -196,6 +196,20 @@ select is((select count(*)::int from sessions where group_id = '00000000-0000-00
 insert into attendance (session_id, player_id, status) select id, '00000000-0000-0000-0000-00000000d001', 'present' from ids where k = 'u13';
 select as_user('00000000-0000-0000-0000-0000000000a1');
 select throws_ok($$select schedule_day_change_set('00000000-0000-0000-0000-0000000000e3', (now() at time zone 'Asia/Tbilisi')::date, '00000000-0000-0000-0000-0000000005a3', null, null, null, true, null, false)$$, 'P0001', 'already_marked', 'ДС-07: нельзя отменить тренировку, по которой уже есть отметки');
+-- ДС-07 (регрессия P1 PR #1073): тренировка уже открыта (сессия есть, отметок нет), затем день отменяют: календарь родителя показывает отмену
+reset role;
+insert into players (id, club_id, group_id, full_name, status) values ('00000000-0000-0000-0000-00000000d007', '00000000-0000-0000-0000-00000000c001', '00000000-0000-0000-0000-0000000000e4', 'Жора', 'active');
+insert into player_guardians (player_id, user_id, consent_version, consent_given_at) values ('00000000-0000-0000-0000-00000000d007', '00000000-0000-0000-0000-0000000000b1', 'test', now());
+select as_user('00000000-0000-0000-0000-0000000000a1');
+insert into ids select 'u15', open_session('00000000-0000-0000-0000-0000000000e4', (now() at time zone 'Asia/Tbilisi')::date);
+select schedule_day_change_set('00000000-0000-0000-0000-0000000000e4', (now() at time zone 'Asia/Tbilisi')::date, '00000000-0000-0000-0000-0000000005a4', null, null, null, true, null, false);
+reset role;
+select is((select count(*)::int from sessions where group_id = '00000000-0000-0000-0000-0000000000e4'), 1, 'ДС-07: открытая сессия не удалена отменой (связи сохранены)');
+select as_user('00000000-0000-0000-0000-0000000000b1');
+select is((select count(*)::int from parent_calendar('00000000-0000-0000-0000-00000000d007', (now() at time zone 'Asia/Tbilisi')::date, (now() at time zone 'Asia/Tbilisi')::date) where event_type = 'training' and title not like 'Вратарская%'), 1, 'ДС-07: открытая сессия и отмена дают одну строку дня');
+select is((select event_status from parent_calendar('00000000-0000-0000-0000-00000000d007', (now() at time zone 'Asia/Tbilisi')::date, (now() at time zone 'Asia/Tbilisi')::date) where event_type = 'training' and title not like 'Вратарская%'), 'cancelled', 'ДС-07: уже открытая тренировка в календаре родителя отменена, а не обычная');
+select as_user('00000000-0000-0000-0000-0000000000a1');
+select throws_ok($$select open_session('00000000-0000-0000-0000-0000000000e4', (now() at time zone 'Asia/Tbilisi')::date)$$, 'P0001', 'training_cancelled', 'ДС-07: открытая сессия отменённого дня: отметки не открываются повторно');
 select schedule_day_change_set('00000000-0000-0000-0000-0000000000e4', (now() at time zone 'Asia/Tbilisi')::date, '00000000-0000-0000-0000-0000000005a4', null, null, null, true, null, false);
 select throws_ok($$select open_session('00000000-0000-0000-0000-0000000000e4', (now() at time zone 'Asia/Tbilisi')::date)$$, 'P0001', 'training_cancelled', 'ДС-07: на отменённый день отметки не открываются');
 select schedule_day_change_clear('00000000-0000-0000-0000-0000000000e4', (now() at time zone 'Asia/Tbilisi')::date, '00000000-0000-0000-0000-0000000005a4', false);
