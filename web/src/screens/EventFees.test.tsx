@@ -67,6 +67,39 @@ describe('взносы: скидка у оплаченного', () => {
   });
 });
 
+describe('освободить от взноса турнира', () => {
+  it('администратор освобождает неоплатившего: уходит event_discount с суммой 0 и причиной; у оплатившего, в матче, у тренера и в отменённом турнире кнопки нет', async () => {
+    seed();
+    fake.rpc.event_discount = () => null;
+    fake.rpc.event_fees = () => [
+      { player_id: 'p1', full_name: 'Иванов Пётр', group_name: 'U9', due: 100, paid: 0 },
+      { player_id: 'p2', full_name: 'Сидоров Ян', group_name: 'U9', due: 100, paid: 100 },
+      { player_id: 'p3', full_name: 'Петров Иван', group_name: 'U9', due: 100, paid: 30 },
+    ];
+    fake.rpc.event_payments = () => [];
+    fake.rpc.fee_discounts = () => [];
+    const first = render(<EventFees eventId="e1" reloadKey={0} onChanged={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Освободить от взноса: Иванов Пётр' }));
+    fireEvent.change(await screen.findByLabelText(/Причина/), { target: { value: 'освобождён решением клуба' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Освободить' }));
+    await waitFor(() => expect(fake.rpcCalls('event_discount')).toHaveLength(1));
+    expect(fake.rpcCalls('event_discount')[0]).toEqual({ t: 'e1', pid: 'p1', due: 0, why: 'освобождён решением клуба' });
+    expect(screen.queryByRole('button', { name: 'Освободить от взноса: Сидоров Ян' })).not.toBeInTheDocument(); // оплачено
+    expect(screen.queryByRole('button', { name: 'Освободить от взноса: Петров Иван' })).not.toBeInTheDocument(); // частично оплачено
+    first.unmount();
+    render(<EventFees eventId="e1" reloadKey={0} coach onChanged={() => {}} />);
+    await screen.findByText('Иванов Пётр');
+    expect(screen.queryByRole('button', { name: /Освободить от взноса/ })).not.toBeInTheDocument();
+  });
+
+  it('в матче кнопки «Освободить» нет (там «Убрать из взноса»)', async () => {
+    seed();
+    render(<EventFees eventId="m1" mode="match" reloadKey={0} onChanged={() => {}} />);
+    await screen.findByText('Иванов Пётр');
+    expect(screen.queryByRole('button', { name: /Освободить от взноса/ })).not.toBeInTheDocument();
+  });
+});
+
 describe('взносы: скидка у оплаченного (матч и нулевой взнос)', () => {
   it('матч: у оплаченного взноса «Скидка» есть, уходит match_discount; у «Без взноса» и у тренера кнопки нет', async () => {
     fake.rpc.match_fees_list = () => [

@@ -5,7 +5,7 @@
 -- Ограничение: динамический SQL (execute) страж не видит; отдельная проверка требует, чтобы такого обращения к notifications не было.
 begin;
 create extension if not exists pgtap;
-select plan(52);
+select plan(53);
 
 -- ===== разбор исходника =====
 -- g_clean: убирает комментарии (-- и /* */) и содержимое строк '...', чтобы текст в них не давал ложных срабатываний.
@@ -56,6 +56,7 @@ create temp table g_direct (sig regprocedure primary key) on commit drop;
 insert into g_direct values
   ('enqueue_notification(uuid,text,text,uuid[])'),     -- общий путь для адресных вызовов (enqueue_to_guardians, booking_family_notice, direction)
   ('rsvp_notify_parent(uuid,uuid,text,uuid[],text)'),  -- rsvp_*
+  ('rsvp_notify_series(uuid[])'),                      -- одно сообщение на все дни серии матчей (0274)
   ('waitlist_notify(text,uuid,boolean)'),              -- waitlist_offer, waitlist_moved
   ('camp_broadcast_send(uuid,text,text,integer,text)'); -- reminder адресный, info общий: столбец player_ids в INSERT обязателен
 -- Прямой INSERT без player_ids допустим (общий путь: администраторы, тренеры, link_decided, data_request_done, гости, camp_document):
@@ -107,7 +108,7 @@ create function g_unclassified_general_callers() returns text language sql stabl
 $$;
 
 -- ===== 1. классификация согласована с базой =====
-select is((select count(*)::int from pg_proc p join g_direct d on p.oid = d.sig::oid where p.pronamespace = 'public'::regnamespace), 4, 'К2. прямых адресных функций 4, все в схеме public');
+select is((select count(*)::int from pg_proc p join g_direct d on p.oid = d.sig::oid where p.pronamespace = 'public'::regnamespace), 5, 'К2. прямых адресных функций 5, все в схеме public');
 select is((select count(*)::int from g_indirect i join pg_proc p on p.oid = i.sig::oid), 3, 'К3. косвенных адресных функций 3');
 select is((select count(*)::int from g_general_callers i join pg_proc p on p.oid = i.sig::oid), 10, 'К4. функций с сознательным общим вызовом 10');
 select is((select count(*)::int from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('enqueue_notification', 'enqueue_direction_notification')), 4, 'К5. перегрузок enqueue_notification и enqueue_direction_notification две и две: новая перегрузка требует пересмотра стража');
@@ -125,6 +126,7 @@ select is(g_unclassified_general_callers(), '', 'Г4. нет неклассиф�
 select is((g_inserts(p.prosrc)).total, 1, 'Ф1. enqueue_notification(…uuid[]): один INSERT') from pg_proc p where p.oid = 'enqueue_notification(uuid,text,text,uuid[])'::regprocedure;
 select is((g_inserts(p.prosrc)).bad, 0, 'Ф1б. enqueue_notification(…uuid[]): player_ids в списке столбцов') from pg_proc p where p.oid = 'enqueue_notification(uuid,text,text,uuid[])'::regprocedure;
 select is((g_inserts(p.prosrc)).bad, 0, 'Ф2. rsvp_notify_parent: player_ids в списке столбцов') from pg_proc p where p.oid = 'rsvp_notify_parent(uuid,uuid,text,uuid[],text)'::regprocedure;
+select is((g_inserts(p.prosrc)).bad, 0, 'Ф2б. rsvp_notify_series: player_ids в списке столбцов') from pg_proc p where p.oid = 'rsvp_notify_series(uuid[])'::regprocedure;
 select is((g_inserts(p.prosrc)).bad, 0, 'Ф3. waitlist_notify: player_ids в списке столбцов') from pg_proc p where p.oid = 'waitlist_notify(text,uuid,boolean)'::regprocedure;
 select is((g_inserts(p.prosrc)).bad, 0, 'Ф4. camp_broadcast_send: player_ids в списке столбцов') from pg_proc p where p.oid = 'camp_broadcast_send(uuid,text,text,integer,text)'::regprocedure;
 select is(g_calls(p.prosrc, 'enqueue_notification'), array[4], 'Ф5. enqueue_to_guardians: единственный вызов enqueue_notification с 4 аргументами') from pg_proc p where p.oid = 'enqueue_to_guardians(uuid,text,text)'::regprocedure;
