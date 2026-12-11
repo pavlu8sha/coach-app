@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { Failure, Loading } from './Message';
 import PlayerProfile from './PlayerProfile';
 import { errMsg } from '../lib/coach';
+import { tr } from '../i18n';
 
 export interface ChildPlayer { id: string; name: string; group: string | null }
 
@@ -20,17 +21,17 @@ export function ChildCode({ onLinked }: { onLinked: () => void }) {
     setError(null);
     const r = await supabase.rpc('redeem_child_code', { c: code });
     setBusy(false);
-    if (r.error) return setError(r.error.message.includes('too many attempts') ? 'Слишком много попыток. Подождите 10 минут и попробуйте снова.' : r.error.message.includes('invalid code') ? 'Код не подошел или устарел. Попросите родителя создать новый.' : r.error.message.includes('already linked') ? 'К этому игроку уже привязан другой аккаунт.' : errMsg(r.error));
-    if (!r.data) return setError('Код не подошел или устарел. Попросите родителя создать новый.');
+    if (r.error) return setError(r.error.message.includes('too many attempts') ? tr('Слишком много попыток. Подождите 10 минут и попробуйте снова.') : r.error.message.includes('invalid code') ? tr('Код не подошел или устарел. Попросите родителя создать новый.') : r.error.message.includes('already linked') ? tr('К этому игроку уже привязан другой аккаунт.') : errMsg(r.error));
+    if (!r.data) return setError(tr('Код не подошел или устарел. Попросите родителя создать новый.'));
     onLinked();
   };
 
   return (
     <main className="page">
-      <h1>Мой профиль</h1>
+      <h1>{tr('Мой профиль')}</h1>
       <section className="ks-card">
-        <h2>Введите код</h2>
-        <p className="muted">Код создает родитель в приложении: «Профиль», «Мои дети», «Код для ребенка». Он действует 3 дня.</p>
+        <h2>{tr('Введите код')}</h2>
+        <p className="muted">{tr('Код создает родитель в приложении: «Профиль», «Мои дети», «Код для ребенка». Он действует 3 дня.')}</p>
         <form
           className="search"
           onSubmit={e => {
@@ -38,9 +39,9 @@ export function ChildCode({ onLinked }: { onLinked: () => void }) {
             void submit();
           }}
         >
-          <input value={code} onChange={e => setCode(e.target.value.toUpperCase())} placeholder="КОД" maxLength={8} autoComplete="off" autoCapitalize="characters" aria-label="Код от родителя" />
+          <input value={code} onChange={e => setCode(e.target.value.toUpperCase())} placeholder={tr('КОД')} maxLength={8} autoComplete="off" autoCapitalize="characters" aria-label={tr('Код от родителя')} />
           <button className="ks-btn" disabled={busy || code.trim().length < 8}>
-            Привязать
+            {tr('Привязать')}
           </button>
         </form>
         {error && <p className="error">{error}</p>}
@@ -67,11 +68,11 @@ export default function ChildHome({ player }: { player: ChildPlayer }) {
   }, [player.id, reload]);
 
   if (profileOpen) return <PlayerProfile playerId={player.id} onBack={() => nav.back()} />;
-  if (error) return <Failure title="Не удалось загрузить данные" text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
+  if (error) return <Failure title={tr('Не удалось загрузить данные')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   if (!t) return <Loading />;
   return (
     <main className="page">
-      <h1>Мой профиль</h1>
+      <h1>{tr('Мой профиль')}</h1>
       <section className="ks-card">
         <div className="row">
           <div>
@@ -79,9 +80,9 @@ export default function ChildHome({ player }: { player: ChildPlayer }) {
             {player.group && <p className="muted">{player.group}</p>}
           </div>
         </div>
-        <p className="muted">Матчей сыграно: {t.played} · голов: {t.goals}</p>
+        <p className="muted">{tr('Матчей сыграно: {played} · голов: {goals}', { played: t.played, goals: t.goals })}</p>
         <button type="button" className="ks-btn secondary" onClick={() => nav.push('ch.profile')}>
-          Мой профиль
+          {tr('Мой профиль')}
         </button>
       </section>
     </main>

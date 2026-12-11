@@ -130,6 +130,11 @@ describe('экран на английском', () => {
     expect(GroupSrc).toMatch(/\{notify && <LangSwitch \/>\}/);
   });
 
+  it('Я12: у администратора переключатель языка стоит в «Еще»', async () => {
+    const { default: MoreSrc } = await import('../screens/More?raw');
+    expect(MoreSrc).toMatch(/<LangSwitch \/>/);
+  });
+
   it('Я13: нижнее меню родителя, гостя и кассы, выход без сохранения и статус заказа идут через tr()', async () => {
     const app = SOURCES['../App.tsx'];
     expect(app).not.toMatch(/label: '[^']*[А-Яа-я]/);

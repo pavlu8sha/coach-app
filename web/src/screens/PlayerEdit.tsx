@@ -6,6 +6,7 @@ import { seasonStart } from '../lib/seasonStats';
 import { supabase } from '../lib/supabase';
 import type { PlayerStatus } from '../lib/playerStatus';
 import PlayerGroupSince from './PlayerGroupSince';
+import { tr } from '../i18n';
 
 export interface PlayerForm {
   id?: string;
@@ -26,16 +27,16 @@ interface GroupRow { id: string; name: string }
 interface ProfileChange { field: 'first_name' | 'last_name' | 'primary_position'; old_value: string | null; new_value: string | null; changed_at: string }
 interface JerseyChange { number: number; team: string; season_start: string; valid_from: string; valid_to: string | null }
 
-const FIELD_LABEL: Record<ProfileChange['field'], string> = { first_name: 'Имя', last_name: 'Фамилия', primary_position: 'Позиция' };
+const FIELD_LABEL: Record<ProfileChange['field'], string> = { first_name: tr('Имя'), last_name: tr('Фамилия'), primary_position: tr('Позиция') };
 const dash = (v: string | null) => (v && v.trim() ? v : '—');
 
-const SAVE_FAILED = 'Не удалось сохранить. Попробуйте еще раз.';
+const SAVE_FAILED = tr('Не удалось сохранить. Попробуйте еще раз.');
 // Ошибка базы → понятный текст. Технические подробности (SQLSTATE, имена ограничений) пользователю не показываем.
 function saveErrorText(message: string): string {
-  if (/forbidden|permission denied|row-level security/i.test(message)) return 'Нет прав на сохранение.';
-  if (/group belongs to another club/i.test(message)) return 'Группа не относится к клубу игрока.';
-  if (/invalid joined_on/i.test(message)) return 'Дата вступления вне допустимых границ (не раньше 2020 года и не позже чем через год).';
-  if (/player not found/i.test(message)) return 'Игрок не найден. Обновите список.';
+  if (/forbidden|permission denied|row-level security/i.test(message)) return tr('Нет прав на сохранение.');
+  if (/group belongs to another club/i.test(message)) return tr('Группа не относится к клубу игрока.');
+  if (/invalid joined_on/i.test(message)) return tr('Дата вступления вне допустимых границ (не раньше 2020 года и не позже чем через год).');
+  if (/player not found/i.test(message)) return tr('Игрок не найден. Обновите список.');
   return SAVE_FAILED;
 }
 
@@ -92,23 +93,23 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
     const first = (f.first_name ?? '').trim();
     const last = (f.last_name ?? '').trim();
     const position = (f.primary_position ?? '').trim();
-    if (position.length > 40) return setError('Позиция — не больше 40 символов.');
+    if (position.length > 40) return setError(tr('Позиция — не больше 40 символов.'));
     let full: string;
     if (first && last) full = `${last} ${first}`;
     else if (!first && !last) {
       full = f.full_name.trim();
-      if (isNew || full.length < 3) return setError('Введите фамилию и имя.');
+      if (isNew || full.length < 3) return setError(tr('Введите фамилию и имя.'));
     } else {
-      return setError('Заполните и фамилию, и имя, либо оставьте оба поля пустыми.');
+      return setError(tr('Заполните и фамилию, и имя, либо оставьте оба поля пустыми.'));
     }
     let number: number | null = null;
     const jerseyText = jersey.trim();
     if (jerseyText) {
-      if (!/^[0-9]{1,2}$/.test(jerseyText) || Number(jerseyText) < 1 || Number(jerseyText) > 99) return setError('Номер — целое число от 1 до 99.');
-      if (!team) return setError('Для индивидуальных и вратарских групп номера нет.');
+      if (!/^[0-9]{1,2}$/.test(jerseyText) || Number(jerseyText) < 1 || Number(jerseyText) > 99) return setError(tr('Номер — целое число от 1 до 99.'));
+      if (!team) return setError(tr('Для индивидуальных и вратарских групп номера нет.'));
       number = Number(jerseyText);
     }
-    if (isNew && !clubId) return setError('Не удалось определить клуб.');
+    if (isNew && !clubId) return setError(tr('Не удалось определить клуб.'));
     setBusy(true);
     setError(null);
     let saved = false;
@@ -118,7 +119,7 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
         const same = await supabase.from('players').select('full_name, status, groups(name)').ilike('full_name', norm).limit(3);
         if (!same.error && (same.data ?? []).length > 0) {
           const p = (same.data as unknown as { full_name: string; status: string; groups: { name: string } | null }[])[0];
-          setDup(`${p.full_name} (${p.groups?.name ?? 'без группы'}, ${p.status === 'active' ? 'занимается' : 'не занимается'})`);
+          setDup(tr('{full_name} ({x}, {x2})', { full_name: p.full_name, x: p.groups?.name ?? tr('без группы'), x2: p.status === 'active' ? tr('занимается') : tr('не занимается') }));
           return;
         }
       }
@@ -150,46 +151,46 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
   const historyLines = history
     ? [
         ...history.fields.map(h => ({ key: `f|${h.changed_at}|${h.field}`, at: h.changed_at, text: `${FIELD_LABEL[h.field]}: ${dash(h.old_value)} → ${dash(h.new_value)}` })),
-        ...history.jerseys.map(h => ({ key: `j|${h.valid_from}|${h.number}`, at: h.valid_from, text: `Номер ${h.number}: ${h.team}, сезон с ${fmtDate(h.season_start)}${h.valid_to ? `, снят ${fmtDate(h.valid_to.slice(0, 10))}` : ' — действует'}` })),
+        ...history.jerseys.map(h => ({ key: `j|${h.valid_from}|${h.number}`, at: h.valid_from, text: `${tr('Номер {number}: {team}, сезон с {from}', { number: h.number, team: h.team, from: fmtDate(h.season_start) })}${h.valid_to ? tr(', снят {x}', { x: fmtDate(h.valid_to.slice(0, 10)) }) : tr(' — действует')}` })),
       ].sort((a, b) => b.at.localeCompare(a.at))
     : [];
 
   return (
     <section className="ks-card">
-      <h1>{isNew ? 'Новый ребенок' : 'Данные ребенка'}</h1>
+      <h1>{isNew ? tr('Новый ребенок') : tr('Данные ребенка')}</h1>
       <label className="field">
-        Фамилия
+        {tr('Фамилия')}
         <input value={f.last_name ?? ''} onChange={e => { setDup(null); setF({ ...f, last_name: e.target.value || null }); }} autoComplete="off" />
       </label>
       <label className="field">
-        Имя
+        {tr('Имя')}
         <input value={f.first_name ?? ''} onChange={e => { setDup(null); setF({ ...f, first_name: e.target.value || null }); }} autoComplete="off" />
       </label>
       {!isNew && !f.first_name && !f.last_name && (
         <label className="field">
-          Сохраненное полное имя
+          {tr('Сохраненное полное имя')}
           <input value={f.full_name} onChange={e => { setDup(null); setF({ ...f, full_name: e.target.value }); }} autoComplete="off" />
         </label>
       )}
       <label className="field">
-        Основная позиция
-        <input value={f.primary_position ?? ''} onChange={e => setF({ ...f, primary_position: e.target.value || null })} placeholder="например, вратарь" autoComplete="off" />
+        {tr('Основная позиция')}
+        <input value={f.primary_position ?? ''} onChange={e => setF({ ...f, primary_position: e.target.value || null })} placeholder={tr('например, вратарь')} autoComplete="off" />
       </label>
       <label className="field">
-        Дата рождения
+        {tr('Дата рождения')}
         <input type="date" value={f.birth_date ?? ''} onChange={e => setF({ ...f, birth_date: e.target.value || null })} />
       </label>
       {showJoined && (
         <label className="field">
-          Дата вступления
-          <input type="date" aria-label="Дата вступления" value={f.joined_on ?? ''} onChange={e => setF({ ...f, joined_on: e.target.value || null })} />
-          <span className="muted" style={{ fontSize: 13 }}>С этой даты игрок попадает в отметки и долги. {initial.external_id ? 'Если пусто, ограничения по дате нет: игрок считается с самого начала.' : 'Если пусто, считается день добавления игрока.'}</span>
+          {tr('Дата вступления')}
+          <input type="date" aria-label={tr('Дата вступления')} value={f.joined_on ?? ''} onChange={e => setF({ ...f, joined_on: e.target.value || null })} />
+          <span className="muted" style={{ fontSize: 13 }}>{tr('С этой даты игрок попадает в отметки и долги.')} {initial.external_id ? tr('Если пусто, ограничения по дате нет: игрок считается с самого начала.') : tr('Если пусто, считается день добавления игрока.')}</span>
         </label>
       )}
       <label className="field">
-        Группа
+        {tr('Группа')}
         <select value={f.group_id ?? ''} onChange={e => setGroup(e.target.value)}>
-          <option value="">Без группы</option>
+          <option value="">{tr('Без группы')}</option>
           {groups.map(g => (
             <option key={g.id} value={g.id}>
               {g.name}
@@ -198,35 +199,35 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
         </select>
       </label>
       <label className="field">
-        Игровой номер
-        <input type="number" min={1} max={99} inputMode="numeric" aria-label="Игровой номер" value={jersey} disabled={!team} onChange={e => setJersey(e.target.value)} />
+        {tr('Игровой номер')}
+        <input type="number" min={1} max={99} inputMode="numeric" aria-label={tr('Игровой номер')} value={jersey} disabled={!team} onChange={e => setJersey(e.target.value)} />
         <span className="muted" style={{ fontSize: 13 }}>
-          {team ? `Команда: ${team} · сезон с ${fmtDate(currentSeason)}` : 'Для индивидуальных и вратарских групп номера нет.'}
+          {team ? tr('Команда: {team} · сезон с {x}', { team, x: fmtDate(currentSeason) }) : tr('Для индивидуальных и вратарских групп номера нет.')}
         </span>
       </label>
       <label className="field">
-        Статус
+        {tr('Статус')}
         <select value={f.status} onChange={e => setF({ ...f, status: e.target.value as PlayerForm['status'] })}>
-          <option value="active">Занимается</option>
-          {f.status === 'paused' && <option value="paused">Пауза</option>}
-          <option value="inactive">Ушел</option>
+          <option value="active">{tr('Занимается')}</option>
+          {f.status === 'paused' && <option value="paused">{tr('Пауза')}</option>}
+          <option value="inactive">{tr('Ушел')}</option>
         </select>
-        {!isNew && <span className="muted" style={{ fontSize: 13 }}>Паузу и уход с датами ставьте в карточке игрока: там сохраняется история.</span>}
+        {!isNew && <span className="muted" style={{ fontSize: 13 }}>{tr('Паузу и уход с датами ставьте в карточке игрока: там сохраняется история.')}</span>}
       </label>
-      {dup && <p className="error">Игрок с таким именем уже есть: {dup}. Если это другой ребенок, нажмите «Все равно добавить».</p>}
+      {dup && <p className="error">{tr('Игрок с таким именем уже есть: {dup}. Если это другой ребенок, нажмите «Все равно добавить».', { dup })}</p>}
       {error && <p className="error">{error}</p>}
       <div className="ks-btns">
         <button className="ks-btn" disabled={busy} onClick={() => void save()}>
-          {dup ? 'Все равно добавить' : 'Сохранить'}
+          {dup ? tr('Все равно добавить') : tr('Сохранить')}
         </button>
         <button className="ks-btn secondary" disabled={busy} onClick={onCancel}>
-          Отмена
+          {tr('Отмена')}
         </button>
       </div>
       {playerId && <PlayerGroupSince playerId={playerId} groups={groups} />}
       {historyLines.length > 0 && (
         <details style={{ marginTop: 12 }}>
-          <summary>История изменений</summary>
+          <summary>{tr('История изменений')}</summary>
           <ul className="ks-list" style={{ listStyle: 'none', padding: 0, margin: '8px 0 0' }}>
             {historyLines.map(h => (
               <li key={h.key} className="ks-slot">

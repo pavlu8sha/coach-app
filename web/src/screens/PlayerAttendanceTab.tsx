@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase';
 import { EmptyState, Pill, Segmented } from '../ui/components';
 import { Loading } from './Message';
 import { STATUS_LABEL, type TrainingRow } from './PlayerProfile';
+import { tr } from '../i18n';
 
 // Табель посещаемости в служебной карточке игрока (#924). Только чтение, данные из player_training_history (права функции не меняются).
 export const ATTENDANCE_FLOOR = '2019-01-01'; // раньше приложения не было: ниже не заходим
@@ -29,7 +30,7 @@ const addMonths = (ym: string, n: number) => {
   d.setUTCMonth(d.getUTCMonth() + n);
   return d.toISOString().slice(0, 7);
 };
-const monthLabel = (ym: string) => `${['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'][Number(ym.slice(5)) - 1]} ${ym.slice(0, 4)}`;
+const monthLabel = (ym: string) => tr('{x} {x2}', { x: [tr('январь'), tr('февраль'), tr('март'), tr('апрель'), tr('май'), tr('июнь'), tr('июль'), tr('август'), tr('сентябрь'), tr('октябрь'), tr('ноябрь'), tr('декабрь')][Number(ym.slice(5)) - 1], x2: ym.slice(0, 4) });
 
 function Attendance({ playerId }: { playerId: string }) {
   const today = tbilisiToday();
@@ -82,34 +83,34 @@ function Attendance({ playerId }: { playerId: string }) {
 
   return (
     <>
-      <Segmented label="Период" wrap value={mode} onChange={setMode} items={[{ value: 'cur', label: 'Этот месяц' }, { value: 'prev', label: 'Прошлый месяц' }, { value: 'month', label: 'Другой месяц' }, { value: 'all', label: 'Вся история' }]} />
+      <Segmented label={tr('Период')} wrap value={mode} onChange={setMode} items={[{ value: 'cur', label: tr('Этот месяц') }, { value: 'prev', label: tr('Прошлый месяц') }, { value: 'month', label: tr('Другой месяц') }, { value: 'all', label: tr('Вся история') }]} />
       {mode === 'month' && (
         <label className="field" style={{ marginTop: 8 }}>
-          Месяц
+          {tr('Месяц')}
           <select value={month} onChange={e => setMonth(e.target.value)}>
             {months.map(m => <option key={m} value={m}>{monthLabel(m)}</option>)}
           </select>
         </label>
       )}
-      <p className="muted" style={{ margin: '10px 0' }}>История групповых занятий собирается с первой отметки ребенка. «Нет отметки» значит, что тренер не отметил посещение.</p>
+      <p className="muted" style={{ margin: '10px 0' }}>{tr('История групповых занятий собирается с первой отметки ребенка. «Нет отметки» значит, что тренер не отметил посещение.')}</p>
       {error && (
         <p className="error" role="alert">
-          Не удалось загрузить посещаемость: {error}{' '}
-          <button type="button" className="ks-btn secondary" onClick={() => (rows && mode === 'all' ? more() : run())}>Повторить</button>
+          {tr('Не удалось загрузить посещаемость: {error}', { error })}{' '}
+          <button type="button" className="ks-btn secondary" onClick={() => (rows && mode === 'all' ? more() : run())}>{tr('Повторить')}</button>
         </p>
       )}
       {!rows && !error && <div style={{ minHeight: 160 }}><Loading rows={3} /></div>}
-      {rows && rows.length === 0 && !error && <EmptyState icon="calendar" title="Отмеченных тренировок за этот период нет" />}
+      {rows && rows.length === 0 && !error && <EmptyState icon="calendar" title={tr('Отмеченных тренировок за этот период нет')} />}
       {rows && rows.length > 0 && (
         <>
-          <section className="ks-card" aria-label="Сводка периода">
-            <p className="muted" style={{ marginTop: 0 }}>{mode === 'all' ? 'Сводка за загруженный период' : 'Сводка за выбранный период'}</p>
-            <div className="ks-line"><span>Был</span><b>{count('present')}</b></div>
-            <div className="ks-line"><span>Не был</span><b>{count('absent')}</b></div>
-            <div className="ks-line"><span>Уважительная причина</span><b>{count('excused')}</b></div>
-            <div className="ks-line"><span>Нет отметки</span><b>{count('unmarked')}</b></div>
+          <section className="ks-card" aria-label={tr('Сводка периода')}>
+            <p className="muted" style={{ marginTop: 0 }}>{mode === 'all' ? tr('Сводка за загруженный период') : tr('Сводка за выбранный период')}</p>
+            <div className="ks-line"><span>{tr('Был')}</span><b>{count('present')}</b></div>
+            <div className="ks-line"><span>{tr('Не был')}</span><b>{count('absent')}</b></div>
+            <div className="ks-line"><span>{tr('Уважительная причина')}</span><b>{count('excused')}</b></div>
+            <div className="ks-line"><span>{tr('Нет отметки')}</span><b>{count('unmarked')}</b></div>
           </section>
-          <ul className="ks-list" aria-label="Тренировки" style={{ listStyle: 'none', padding: 0, margin: '10px 0 0' }}>
+          <ul className="ks-list" aria-label={tr('Тренировки')} style={{ listStyle: 'none', padding: 0, margin: '10px 0 0' }}>
             {rows.map((r, i) => (
               <li key={`${r.day}|${r.starts_at ?? ''}|${r.kind}|${i}`} className="ks-slot">
                 <span className="ks-slot-main">
@@ -122,7 +123,7 @@ function Attendance({ playerId }: { playerId: string }) {
           </ul>
         </>
       )}
-      {rows && canMore && !error && <button type="button" className="ks-btn secondary" style={{ marginTop: 10 }} disabled={busy} onClick={more}>Показать еще</button>}
+      {rows && canMore && !error && <button type="button" className="ks-btn secondary" style={{ marginTop: 10 }} disabled={busy} onClick={more}>{tr('Показать еще')}</button>}
     </>
   );
 }
