@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { coachError, fmtDate, matchTeam, today, type CoachGroup, errMsg } from '../lib/coach';
 import { champFeeFor, useClubSettings } from '../lib/clubSettings';
 import { supabase } from '../lib/supabase';
@@ -81,7 +81,7 @@ export function EventForm({ teams, events, admin, onBack, onCreated }: { teams: 
 }
 
 // Событие: состав участников (добавить группу или игрока, убрать) и добавление игры.
-export function EventScreen({ event, groups, admin = false, onBack, onAddMatch, onAddSeries, notice }: { event: EventRow; groups: CoachGroup[]; admin?: boolean; onBack: () => void; onAddMatch?: () => void; onAddSeries?: () => void; notice?: string | null }) {
+export function EventScreen({ event, groups, admin = false, onBack, onAddMatch, onAddSeries, notice, seriesDrafts, onPublishDrafts }: { event: EventRow; groups: CoachGroup[]; admin?: boolean; onBack: () => void; onAddMatch?: () => void; onAddSeries?: () => void; notice?: string | null; seriesDrafts?: { id: string; starts_at: string | null; opponent: string | null }[]; onPublishDrafts?: (ids: string[]) => Promise<string | null> }) {
   const { ask, dialog: confirmDialog } = useConfirm();
   const [roster, setRoster] = useState<RosterRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -90,6 +90,7 @@ export function EventScreen({ event, groups, admin = false, onBack, onAddMatch, 
   const [q, setQ] = useState('');
   const [found, setFound] = useState<Player[]>([]);
   const [busy, setBusy] = useState(false);
+  const draftsLock = useRef(false); // синхронная защита от двойной публикации серии
   const [finished, setFinished] = useState(isFinished(event));
   const [cancelledEv, setCancelledEv] = useState(isCancelled(event));
   const [reason, setReason] = useState('');
@@ -224,6 +225,22 @@ export function EventScreen({ event, groups, admin = false, onBack, onAddMatch, 
       {admin && <EventFees eventId={event.id} reloadKey={reload} cancelled={cancelledEv} onChanged={() => setReload(n => n + 1)} />}
       {!cancelledEv && <>
       {notice && <p className="muted" role="status">{notice}</p>}
+      {seriesDrafts && seriesDrafts.length >= 2 && seriesDrafts.length <= 5 && onPublishDrafts && (
+        <div className="ks-card" aria-label="Черновики серии">
+          <h2 className="ks-sub">Черновики серии</h2>
+          <p className="muted" style={{ fontSize: 13 }}>Неопубликованные матчи этого турнира: {seriesDrafts.length}. Родители получат одно сообщение со всеми днями. Публикация по одному даст отдельное сообщение на каждый матч.</p>
+          <button type="button" className="ks-btn" disabled={busy} onClick={async () => {
+            if (draftsLock.current) return;
+            draftsLock.current = true;
+            setBusy(true);
+            setMsg(null);
+            try {
+              const err = await onPublishDrafts([...seriesDrafts].sort((x, y) => String(x.starts_at).localeCompare(String(y.starts_at))).map(d => d.id));
+              if (err) setMsg(err);
+            } finally { draftsLock.current = false; setBusy(false); }
+          }}>Опубликовать черновики серией</button>
+        </div>
+      )}
       <h2 className="ks-sub">Матчи турнира</h2>
       <p className="muted" style={{ fontSize: 13 }}>Состав матча берётся из заявки турнира, правка состава матча заявку не меняет.</p>
       <button type="button" className="ks-btn" disabled={!onAddMatch} onClick={() => onAddMatch?.()}>Добавить матч</button>

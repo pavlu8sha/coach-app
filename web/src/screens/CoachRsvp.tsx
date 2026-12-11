@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { compareGroups, matchTeam, playsMatches, type CoachGroup, errMsg } from '../lib/coach';
 import { FILTER_LABEL, LIFECYCLE_LABEL, activityLine, feeAllowed, feeText, fmtWhen, parseFee, matchesFilter, fromTbilisiLocal, responseText, rsvpError, toTbilisiLocal, type Lifecycle, type RsvpResponse, type SummaryFilter } from '../lib/matchRsvp';
 import { supabase } from '../lib/supabase';
@@ -505,12 +505,16 @@ export function SeriesCreate({ event, onBack, onDone }: { event: EventRow; onBac
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<{ ids: string[]; days: SeriesDay[] } | null>(null);
+  const lock = useRef(false); // синхронная защита от двойного нажатия: состояние busy обновляется только после рендера
   const feeShown = feeAllowed('game', event.kind);
   const setDay = (i: number, patch: Partial<SeriesDay>) => setDays(d => d.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const create = async () => {
+    if (lock.current) return;
     if (days.some(d => !d.when)) return setError('Укажите дату и время каждого матча.');
     const f = feeShown ? parseFee(fee) : { value: null };
     if ('error' in f) return setError(f.error);
+    lock.current = true;
+    try {
     setBusy(true);
     setError(null);
     const c = await supabase.from('clubs').select('id').limit(1);
@@ -523,28 +527,32 @@ export function SeriesCreate({ event, onBack, onDone }: { event: EventRow; onBac
     // база возвращает id по порядку начала; подписи дней сортируем так же
     const sorted = [...days].sort((a, b) => a.when.localeCompare(b.when));
     setCreated({ ids: (r.data ?? []) as string[], days: sorted });
+    } finally { lock.current = false; }
   };
   const publish = async () => {
-    if (!created) return;
-    setBusy(true);
-    setError(null);
-    const r = await supabase.rpc('match_rsvp_publish_series', { p_ids: created.ids });
-    setBusy(false);
-    if (r.error) return setError(rsvpError(r.error.message));
-    onDone(`Серия опубликована: матчей ${created.ids.length}. Родители получили одно сообщение со всеми днями.`);
+    if (!created || lock.current) return;
+    lock.current = true;
+    try {
+      setBusy(true);
+      setError(null);
+      const r = await supabase.rpc('match_rsvp_publish_series', { p_ids: created.ids });
+      setBusy(false);
+      if (r.error) return setError(rsvpError(r.error.message));
+      onDone(`Серия опубликована: матчей ${created.ids.length}. Родители получили одно сообщение со всеми днями.`);
+    } finally { lock.current = false; }
   };
   if (created) {
     return (
       <main className="page">
         <BackNav onBack={onBack} managed />
         <h1>Проверьте серию</h1>
-        <p className="muted">Созданы черновики, состав взят из заявки события «{eventTitle(event)}». Родители ещё ничего не получили.</p>
+        <p className="muted">Созданы черновики, состав взят из заявки события «{eventTitle(event)}». Родители ещё ничего не получили. Одно сообщение на все дни уходит только при публикации серии; публикация матчей по одному даст отдельное сообщение на каждый.</p>
         {created.days.map((d, i) => (
           <p key={created.ids[i] ?? i} style={{ margin: '4px 0' }}>{fmtWhen(fromTbilisiLocal(d.when))}{d.opp ? ` · ${d.opp}` : ''}</p>
         ))}
         {error && <p className="error">{error}</p>}
         <button type="button" className="ks-btn" disabled={busy} onClick={() => void publish()}>Опубликовать серию (одно сообщение)</button>
-        <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => onDone(`Черновиков создано: ${created.ids.length}. Опубликуйте серию позже на экране каждого матча.`)}>Опубликовать позже</button>
+        <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => onDone(`Черновики серии созданы: ${created.ids.length}. Опубликуйте их одним сообщением в блоке «Черновики серии» на экране события. Если публиковать матчи по одному, родители получат отдельное сообщение на каждый.`)}>Опубликовать позже</button>
       </main>
     );
   }
