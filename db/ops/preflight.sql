@@ -337,6 +337,16 @@ with m(migration, applied) as (values
     and not has_table_privilege('authenticated', to_regclass('owner_private.report_sources'), 'select')
   ), false)),
   ('0268_eq_notify_each_family', coalesce(to_regprocedure('public.eq_notify_each_order()') is not null and position('sib uuid[]' in pg_get_functiondef(to_regprocedure('public.eq_notify_each_order()'))) > 0 and not has_function_privilege('authenticated', to_regprocedure('public.eq_notify_each_order()'), 'execute') and not has_function_privilege('anon', to_regprocedure('public.eq_notify_each_order()'), 'execute') and not has_function_privilege('service_role', to_regprocedure('public.eq_notify_each_order()'), 'execute'), false)),
+  ('0269_owner_event_budget', coalesce((
+    to_regclass('owner_private.event_budget_lines') is not null and to_regclass('owner_private.expense_targets') is not null
+    and (select count(*) = 7 from pg_proc p where p.oid in (to_regprocedure('public.owner_event_budget(text,uuid)'), to_regprocedure('public.owner_budget_line_save(text,uuid,uuid,text,text,numeric)'), to_regprocedure('public.owner_budget_line_archive(uuid,boolean)'), to_regprocedure('public.owner_expense_link(uuid,text,uuid,uuid)'), to_regprocedure('public.owner_expense_unlink(uuid)'), to_regprocedure('public.owner_event_expense_add(text,uuid,uuid,uuid,date,numeric,text,text,text)'), to_regprocedure('public.owner_budget_expense_candidates(date,date)')) and p.prosecdef and p.proconfig = array['search_path=""'])
+    and has_function_privilege('authenticated', to_regprocedure('public.owner_event_budget(text,uuid)'), 'execute')
+    and has_function_privilege('authenticated', to_regprocedure('public.owner_event_expense_add(text,uuid,uuid,uuid,date,numeric,text,text,text)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.owner_event_budget(text,uuid)'), 'execute')
+    and not has_function_privilege('public', to_regprocedure('public.owner_event_budget(text,uuid)'), 'execute')
+    and not has_table_privilege('authenticated', to_regclass('owner_private.event_budget_lines'), 'select')
+    and not has_table_privilege('authenticated', to_regclass('owner_private.expense_targets'), 'select')
+  ), false)),
   ('0270_event_cancel_delete', coalesce(to_regprocedure('public.event_cancel(uuid,text)') is not null and to_regprocedure('public.event_restore(uuid)') is not null and to_regprocedure('public.event_delete(uuid)') is not null and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'tournaments' and column_name = 'cancel_reason') and exists (select 1 from pg_trigger t where t.tgname = 'tournament_payments_cancelled_guard' and not t.tgisinternal) and not has_function_privilege('anon', to_regprocedure('public.event_cancel(uuid,text)'), 'execute') and has_function_privilege('authenticated', to_regprocedure('public.event_delete(uuid)'), 'execute'), false))
 ),
 overrides(migration, status) as (

@@ -134,6 +134,12 @@ select '0267 отчёт владельца: таблица отметки зак
         and (select count(*) = 2 from pg_proc p where p.oid in (to_regprocedure('public.owner_report_summary(date,date)'), to_regprocedure('public.owner_report_set_complete(boolean)')) and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('public', p.oid, 'execute'))
         and not has_table_privilege('authenticated', to_regclass('owner_private.report_sources'), 'select'))
 union all
+select '0269 бюджет мероприятий: две таблицы закрыты, 7 RPC SECURITY DEFINER, search_path пусто; RPC исполняет только authenticated', to_regclass('owner_private.event_budget_lines') is not null, null, null,
+       (to_regclass('owner_private.event_budget_lines') is not null and to_regclass('owner_private.expense_targets') is not null
+        and (select count(*) = 7 from pg_proc p where p.oid in (to_regprocedure('public.owner_event_budget(text,uuid)'), to_regprocedure('public.owner_budget_line_save(text,uuid,uuid,text,text,numeric)'), to_regprocedure('public.owner_budget_line_archive(uuid,boolean)'), to_regprocedure('public.owner_expense_link(uuid,text,uuid,uuid)'), to_regprocedure('public.owner_expense_unlink(uuid)'), to_regprocedure('public.owner_event_expense_add(text,uuid,uuid,uuid,date,numeric,text,text,text)'), to_regprocedure('public.owner_budget_expense_candidates(date,date)')) and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('public', p.oid, 'execute'))
+        and not has_table_privilege('authenticated', to_regclass('owner_private.event_budget_lines'), 'select')
+        and not has_table_privilege('authenticated', to_regclass('owner_private.expense_targets'), 'select'))
+union all
 select '0270 отмена и удаление события: event_cancel/restore/delete SECURITY DEFINER, anon и public без EXECUTE, у authenticated есть; 3 триггера запрета; guard закрыт', true, null, null,
        (select count(*) = 3 from pg_proc p where p.oid in (to_regprocedure('public.event_cancel(uuid,text)'), to_regprocedure('public.event_restore(uuid)'), to_regprocedure('public.event_delete(uuid)')) and p.prosecdef and p.proconfig @> array['search_path=public, pg_temp'])
        and not has_function_privilege('anon', to_regprocedure('public.event_cancel(uuid,text)'), 'execute')
