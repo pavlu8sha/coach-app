@@ -52,6 +52,22 @@ describe('адрес карточки', () => {
   });
 });
 
+describe('публичная карточка: рисуется canvas без blob', () => {
+  it('если canvas рисует, на странице сам canvas с описанием, картинки из blob нет', async () => {
+    const ctx = new Proxy({}, { get: (_t, k) => (k === 'measureText' ? () => ({ width: 100 }) : () => ({ addColorStop: () => undefined })), set: () => true });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => ctx) as never);
+    vi.stubGlobal('Image', class { onload: () => void = () => {}; onerror: () => void = () => {}; set src(_v: string) { queueMicrotask(() => this.onerror()); } });
+    const createUrl = vi.fn(() => 'blob:x');
+    URL.createObjectURL = createUrl;
+    api({ first_name: 'Аня', group: 'U10-A' });
+    const root = mount('/card', `#${TOK}`);
+    await waitFor(() => expect(root.querySelector('canvas.pcard')).not.toBeNull());
+    expect(root.querySelector('canvas.pcard')?.getAttribute('aria-label')).toMatch(/Карточка игрока: Аня/);
+    expect(root.querySelector('img')).toBeNull();
+    expect(createUrl).not.toHaveBeenCalled();
+  });
+});
+
 describe('публичная карточка', () => {
   beforeEach(() => { vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null); }); // jsdom не рисует: страница показывает те же поля текстом
   it('П2.2: включённые поля показываются, лишнего нет; запрос анонимный, без кэша и без referrer', async () => {
