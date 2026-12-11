@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0279 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0281 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -405,7 +405,8 @@ with m(migration, applied) as (values
     and not has_function_privilege('anon', to_regprocedure('owner_private.income_rows(uuid[],date,date)'), 'execute')
     and not has_function_privilege('service_role', to_regprocedure('owner_private.income_rows(uuid[],date,date)'), 'execute')
     and not has_function_privilege('public', to_regprocedure('owner_private.income_rows(uuid[],date,date)'), 'execute')
-  ), false))
+  ), false)),
+  ('0281_consent_lawyer_v2_en', coalesce((select count(*) = 2 from consent_versions where version in ('lawyer-2026-11-v2', 'lawyer-2026-11-v2-en') and active and coach_contacts), false))
 ),
 overrides(migration, status) as (
   select '0047_ind_no_autobook', case

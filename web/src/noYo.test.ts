@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 // #1044: в интерфейсе нет буквы «ё» (решение владельца 10.12.2026). Исключения — тексты, которые должны дословно
-// совпадать с базой или внешними данными, и строки, где «ё» — часть логики:
-// - lib/consent.ts: текст согласия юриста; правка текста требует новой версии в consent_versions (миграция);
+// совпадать с базой или внешними данными, и строки, где «ё» — часть логики (текст согласия, lib/consent.ts, с версии lawyer-2026-11-v2 тоже без «ё», 0281):
 // - lib/clubInfo.ts, блок реквизитов и правил оплаты: дословно совпадает с миграцией 0099 (paymentInfo.test.ts);
 // - lib/firstWaveImport.ts: нормализация имен из таблицы «ё» → «е»; screens/PlayerEdit.tsx: «ё» в шаблоне поиска дублей;
 // - lib/firstWaveImport.test.ts: проверка этой нормализации.
 const SOURCES = import.meta.glob(['./**/*.ts', './**/*.tsx', './**/*.css', '!./noYo.test.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
-const ALLOWED_FILES = new Set(['./lib/consent.ts', './lib/firstWaveImport.test.ts']);
+const ALLOWED_FILES = new Set(['./lib/firstWaveImport.test.ts']);
 // блок реквизитов и правил оплаты в clubInfo: от PAYMENT_DETAILS до конца PAYMENT_RULES
 const paymentBlock = (text: string) => {
   const lines = text.split('\n');

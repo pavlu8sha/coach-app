@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
-import { CONSENT_VERSION } from '../lib/consent';
+import { CONSENT_VERSIONS } from '../lib/consent';
 import { supabase } from '../lib/supabase';
 import Link from './Link';
 
@@ -32,7 +32,7 @@ describe('привязка ребенка', () => {
     expect(send).toBeEnabled();
     fireEvent.click(send);
     await waitFor(() => expect(opened).toBe(1));
-    expect(fake.rpcCalls('request_link')).toEqual([{ p: 'p1', consent: CONSENT_VERSION }]);
+    expect(fake.rpcCalls('request_link')).toEqual([{ p: 'p1', consent: CONSENT_VERSIONS.ru }]);
   });
 
   it('слишком частый поиск: родитель видит понятное сообщение', async () => {
