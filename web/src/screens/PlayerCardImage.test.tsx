@@ -118,6 +118,43 @@ describe('предпросмотр карточки', () => {
   });
 });
 
+describe('оборот карточки с QR (О2, О5, О6)', () => {
+  const TOK = 'd'.repeat(64);
+  const issue = async () => {
+    let active = false;
+    fake.rpc.player_card_link_get = () => (active ? { active: true, fields: { first_name: true, position: false, number: false, group: false, birth_year: false } } : { active: false });
+    fake.rpc.player_card_link_create = () => { active = true; return TOK; };
+    open();
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'В ссылке: Имя' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Создать ссылку' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Создать' }));
+    return screen.findByRole('button', { name: 'Оборот с QR' });
+  };
+
+  it('«Оборот с QR» открывает режим поверх карточки; «Назад» закрывает его, адрес остаётся', async () => {
+    fireEvent.click(await issue());
+    const back = await screen.findByRole('img', { name: /^Оборот карточки/ });
+    expect(back.getAttribute('src')).toBe('blob:card');
+    expect(screen.getByText(/Откройте камерой телефона/)).toBeInTheDocument();
+    expect(backStack().invoke()).toBe(true);
+    await waitFor(() => expect(screen.queryByRole('img', { name: /^Оборот карточки/ })).toBeNull());
+    expect(screen.getByTestId('card-link-url').textContent).toContain(TOK);
+  });
+
+  it('сохранение оборота вне Telegram скачивает karta-oborot.png', async () => {
+    fireEvent.click(await issue());
+    await screen.findByRole('img', { name: /^Оборот карточки/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить оборот' }));
+    await waitFor(() => expect(clicks).toEqual([{ download: 'karta-oborot.png' }]));
+  });
+
+  it('токен не попадает в localStorage', async () => {
+    fireEvent.click(await issue());
+    await screen.findByRole('img', { name: /^Оборот карточки/ });
+    expect(JSON.stringify(Object.entries(localStorage))).not.toContain(TOK);
+  });
+});
+
 describe('публичная ссылка: заполненность профиля', () => {
   it('в блоке ссылки пустые поля профиля помечены', async () => {
     open({ ...input, firstName: null, lastName: null, position: null });

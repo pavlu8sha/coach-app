@@ -6,7 +6,7 @@ import PlayerCardLink from './PlayerCardLink';
 
 const TOK = 'b'.repeat(64);
 let link: { active: boolean; fields?: Record<string, boolean> };
-const open = (filled?: Partial<Record<'first_name' | 'position' | 'number' | 'group' | 'birth_year', boolean>>) => render(<PlayerCardLink playerId="p1" filled={filled} />);
+const open = (filled?: Partial<Record<'first_name' | 'position' | 'number' | 'group' | 'birth_year', boolean>>, onShowBack?: (url: string) => void) => render(<PlayerCardLink playerId="p1" filled={filled} onShowBack={onShowBack} />);
 const ready = () => screen.findByRole('checkbox', { name: 'В ссылке: Имя' });
 
 beforeEach(() => {
@@ -18,6 +18,37 @@ beforeEach(() => {
   fake.rpc.player_card_link_revoke = () => { link = { active: false }; return null; };
   Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
   Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn(async () => undefined) }, configurable: true });
+});
+
+describe('публичная ссылка: оборот с QR (О1)', () => {
+  it('кнопка «Оборот с QR» только пока адрес показан, передаёт полный адрес', async () => {
+    const onShowBack = vi.fn();
+    open(undefined, onShowBack);
+    await ready();
+    expect(screen.queryByRole('button', { name: 'Оборот с QR' })).toBeNull();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'В ссылке: Имя' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Создать ссылку' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Создать' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Оборот с QR' }));
+    expect(onShowBack).toHaveBeenCalledWith(`${window.location.origin}/card#${TOK}`);
+  });
+
+  it('если ссылка выпущена раньше (адреса нет), кнопки нет', async () => {
+    link = { active: true, fields: { first_name: true, position: false, number: false, group: false, birth_year: false } };
+    open(undefined, vi.fn());
+    await screen.findByText(/Адрес не хранится/);
+    expect(screen.queryByRole('button', { name: 'Оборот с QR' })).toBeNull();
+  });
+
+  it('токен не пишется в localStorage', async () => {
+    open(undefined, vi.fn());
+    await ready();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'В ссылке: Имя' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Создать ссылку' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Создать' }));
+    await screen.findByRole('button', { name: 'Оборот с QR' });
+    expect(JSON.stringify(Object.entries(localStorage))).not.toContain(TOK);
+  });
 });
 
 describe('публичная ссылка: пометки пустых полей', () => {

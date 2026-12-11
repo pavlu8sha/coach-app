@@ -1,3 +1,4 @@
+import qrcode from 'qrcode-generator';
 import { seasonStart } from './seasonStats';
 import { playerTeam } from './coach';
 
@@ -275,5 +276,98 @@ export async function drawCard(m: CardModel, photoUrl: string | null = null): Pr
 
 export async function renderCardPng(m: CardModel, photoUrl: string | null = null): Promise<Blob> {
   const canvas = await drawCard(m, photoUrl);
+  return new Promise((resolve, reject) => canvas.toBlob(b => (b ? resolve(b) : reject(new Error('blob'))), 'image/png'));
+}
+
+/** Матрица QR (true = тёмный модуль) для адреса; уровень коррекции M, версия подбирается по длине. Считается в браузере. */
+export function qrMatrix(text: string): boolean[][] {
+  const q = qrcode(0, 'M');
+  q.addData(text);
+  q.make();
+  const n = q.getModuleCount();
+  return Array.from({ length: n }, (_r, r) => Array.from({ length: n }, (_c, c) => q.isDark(r, c)));
+}
+
+/** Оборот карточки: знак клуба, сезон, QR на адрес ссылки, подпись. Данных игрока на обороте нет (его отдают посторонним). */
+export async function drawCardBack(url: string, theme: CardTheme, season: string): Promise<HTMLCanvasElement> {
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('canvas');
+  const mark = await loadImage('/card-mark-white.png');
+  const premium = theme === 'premium';
+  const dynamic = theme === 'dynamic';
+
+  roundPath(ctx, 0, 0, W, H, 76);
+  ctx.save();
+  ctx.clip();
+  const bg = ctx.createLinearGradient(0, 0, W * 0.4, H);
+  bg.addColorStop(0, '#12306a');
+  bg.addColorStop(0.55, '#0a1d46');
+  bg.addColorStop(1, '#050f2a');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+  const glow = ctx.createRadialGradient(W * 0.8, 160, 20, W * 0.8, 160, 620);
+  glow.addColorStop(0, 'rgba(120,175,255,0.45)');
+  glow.addColorStop(1, 'rgba(120,175,255,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, H);
+  stripes(ctx, dynamic ? 2.2 : 1);
+  ctx.restore();
+
+  const frame = ctx.createLinearGradient(0, 0, W, H);
+  if (premium) { frame.addColorStop(0, '#f0d9a0'); frame.addColorStop(0.5, '#b8924c'); frame.addColorStop(1, '#e6c887'); } else { frame.addColorStop(0, '#6aa0ff'); frame.addColorStop(0.5, 'rgba(90,140,240,0.35)'); frame.addColorStop(1, '#4f86f0'); }
+  ctx.strokeStyle = frame;
+  ctx.lineWidth = premium ? 8 : 5;
+  roundPath(ctx, 14, 14, W - 28, H - 28, 66);
+  ctx.stroke();
+  if (premium) {
+    ctx.lineWidth = 2;
+    roundPath(ctx, 36, 36, W - 72, H - 72, 48);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = '#ffffff';
+  const mw = 110;
+  if (mark) ctx.drawImage(mark, 84, 76, mw, (mark.height / mark.width) * mw);
+  ctx.textAlign = 'left';
+  ctx.font = `italic 800 60px ${FONT}`;
+  ctx.fillText('KICKSTART', mark ? 84 + mw + 24 : 84, 148);
+  ctx.textAlign = 'right';
+  ctx.font = `600 46px ${FONT}`;
+  ctx.fillStyle = premium ? '#e9cf94' : 'rgba(255,255,255,0.88)';
+  ctx.fillText(season, W - 84, 146);
+
+  // QR: белая подложка, поля не меньше 4 модулей, размер модуля целый (чёткие края)
+  const m = qrMatrix(url);
+  const n = m.length;
+  const quiet = 4;
+  const cell = Math.floor(720 / (n + quiet * 2));
+  const side = cell * (n + quiet * 2);
+  const x0 = Math.round((W - side) / 2);
+  const y0 = 330;
+  ctx.fillStyle = '#ffffff';
+  roundPath(ctx, x0, y0, side, side, 36);
+  ctx.fill();
+  ctx.fillStyle = '#0a1d46';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (m[r][c]) ctx.fillRect(x0 + (c + quiet) * cell, y0 + (r + quiet) * cell, cell, cell);
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `700 54px ${FONT}`;
+  ctx.fillText('Откройте карточку игрока', W / 2, y0 + side + 110);
+  ctx.fillStyle = 'rgba(205,220,250,0.85)';
+  ctx.font = `500 38px ${FONT}`;
+  ctx.fillText('Наведите камеру телефона на код', W / 2, y0 + side + 172);
+
+  ctx.fillStyle = premium ? '#e9cf94' : 'rgba(190,210,255,0.85)';
+  ctx.font = `600 32px ${FONT}`;
+  spaced(ctx, 'FC KICKSTART', W / 2, 1385, 14, 'center');
+  return canvas;
+}
+
+export async function renderCardBackPng(url: string, theme: CardTheme, season: string): Promise<Blob> {
+  const canvas = await drawCardBack(url, theme, season);
   return new Promise((resolve, reject) => canvas.toBlob(b => (b ? resolve(b) : reject(new Error('blob'))), 'image/png'));
 }
