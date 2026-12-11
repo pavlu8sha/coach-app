@@ -5,14 +5,15 @@ import { EmptyState, Pill, Segmented } from '../ui/components';
 import { Failure, Loading } from './Message';
 import { monthPeriod, StaffGames, StaffStats } from './TrainerStaff';
 import { useNavState } from '../nav';
+import { tr } from '../i18n';
 
 interface Slot { weekday: number; starts_at: string; ends_at: string | null; location: string | null; coaches: string | null; kind: string; source_key: string }
 interface Log { id: string; held_on: string; coach: string; location: string | null; group_label: string; kind: string; starts_at: string | null; ends_at: string | null; hours: number | null; held: boolean }
 interface Item { label: string; kind: string; start: string | null; end: string | null; loc: string | null; plan: string[]; rows: Log[] }
 
 const errText = (m: string) =>
-  m.includes('date in the future') ? 'Тренировку, которая еще не прошла, подтвердить нельзя.' : m.includes('coach already in') ? 'Этот тренер уже записан на тренировку.' : m.includes('fields required') ? 'Заполните все поля.' :
-  m.includes('Could not find the function') || m.includes('tl_') ? 'Функция еще не установлена в базе (миграция 0038).' : coachError(m);
+  m.includes('date in the future') ? tr('Тренировку, которая еще не прошла, подтвердить нельзя.') : m.includes('coach already in') ? tr('Этот тренер уже записан на тренировку.') : m.includes('fields required') ? tr('Заполните все поля.') :
+  m.includes('Could not find the function') || m.includes('tl_') ? tr('Функция еще не установлена в базе (миграция 0038).') : coachError(m);
 const monthIso = (iso: string) => iso.slice(0, 7);
 const monthName = (ym: string) => {
   const [y, m] = ym.split('-').map(Number);
@@ -20,7 +21,7 @@ const monthName = (ym: string) => {
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
 // До применения миграции 0079 база отдает тренеру пустой журнал без ошибки, поэтому пустой экран объясняем.
-const EMPTY_HINT = ' Если тренировки были, а журнал пуст, доступ тренерам еще не открыт в базе (миграция 0079): сообщите администратору.';
+const EMPTY_HINT = tr(' Если тренировки были, а журнал пуст, доступ тренерам еще не открыт в базе (миграция 0079): сообщите администратору.');
 const planCoaches = (s: string | null) => (s ?? '').split(/[,;]/).map(x => x.trim()).filter(Boolean);
 
 type Tab = 'day' | 'month' | 'games' | 'stats';
@@ -30,8 +31,8 @@ export default function TrainerLog({ readOnly = false }: { readOnly?: boolean })
   const [tab, setTab] = useNavState<Tab>('tl.tab', 'day', { persist: { kind: 'enum', values: ['day', 'month', 'games', 'stats'] } });
   return (
     <main className="page">
-      <h1>{readOnly ? 'Учет' : 'Учет тренеров'}</h1>
-      <Segmented label="Раздел" value={tab} onChange={setTab} items={[{ value: 'day', label: 'День' }, { value: 'month', label: 'Месяц' }, { value: 'games', label: 'Игры' }, { value: 'stats', label: 'Статистика' }]} />
+      <h1>{readOnly ? tr('Учет') : tr('Учет тренеров')}</h1>
+      <Segmented label={tr('Раздел')} value={tab} onChange={setTab} items={[{ value: 'day', label: tr('День') }, { value: 'month', label: tr('Месяц') }, { value: 'games', label: tr('Игры') }, { value: 'stats', label: tr('Статистика') }]} />
       {tab === 'day' ? <Day readOnly={readOnly} /> : tab === 'month' ? <Month readOnly={readOnly} /> : <StaffMonth tab={tab} readOnly={readOnly} />}
     </main>
   );
@@ -105,13 +106,13 @@ function Day({ readOnly }: { readOnly: boolean }) {
     setReload(n => n + 1);
   };
 
-  if (error) return <Failure title="Не удалось загрузить тренировки" text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
+  if (error) return <Failure title={tr('Не удалось загрузить тренировки')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   return (
     <>
-      <label className="field" style={{ marginBottom: 12 }}>Дата<input type="date" value={date} onChange={e => { setSlots(null); setLogs(null); setDate(e.target.value); }} /></label>
+      <label className="field" style={{ marginBottom: 12 }}>{tr('Дата')}<input type="date" value={date} onChange={e => { setSlots(null); setLogs(null); setDate(e.target.value); }} /></label>
       {msg && <p className="error">{msg}</p>}
       {!slots || !logs ? <Loading /> : items.length === 0 ? (
-        <EmptyState icon="users" title="Тренировок нет" text={'В этот день нет занятий по расписанию и записей в журнале.' + (readOnly ? EMPTY_HINT : '')} />
+        <EmptyState icon="users" title={tr('Тренировок нет')} text={tr('В этот день нет занятий по расписанию и записей в журнале.') + (readOnly ? EMPTY_HINT : '')} />
       ) : items.map(orig => {
         const k = `${orig.label}|${orig.start}`;
         const o = ov[k];
@@ -122,8 +123,8 @@ function Day({ readOnly }: { readOnly: boolean }) {
           setForm({ start: it.start ?? '', end: it.end ?? '', loc: it.loc ?? '', coaches: it.plan });
         };
         const saveEdit = () => {
-          if (!form.start) return setMsg('Укажите время начала.');
-          if (form.end && form.end <= form.start) return setMsg('Конец должен быть позже начала.');
+          if (!form.start) return setMsg(tr('Укажите время начала.'));
+          if (form.end && form.end <= form.start) return setMsg(tr('Конец должен быть позже начала.'));
           setMsg(null);
           if (held.length > 0) {
             void run(k, () => supabase.rpc('tl_edit_session', { d: date, label: it.label, old_st: orig.start, new_st: form.start, new_en: form.end || null, new_loc: form.loc })).then(() => setEditKey(null));
@@ -134,19 +135,19 @@ function Day({ readOnly }: { readOnly: boolean }) {
         };
         return (
           <div className="ks-card" key={k}>
-            <div className="ks-line ks-head-badge"><b>{it.label}<span style={{ display: 'block', fontWeight: 600, fontSize: '0.92em', whiteSpace: 'nowrap' }}>{it.start}{it.end ? `–${it.end}` : ''}</span></b><span><Pill tone={held.length ? 'success' : 'neutral'} dot>{held.length ? 'Проведена' : 'Не отмечена'}</Pill></span></div>
-            <div className="ks-muted" style={{ fontSize: 13 }}>{it.kind}{it.loc ? ` · ${it.loc}` : ''}{!held.length && it.plan.length ? ` · по плану: ${it.plan.join(', ')}` : ''}</div>
-            {!readOnly && <button type="button" className="ks-btn secondary sm" style={{ marginTop: 8 }} onClick={() => (editKey === k ? setEditKey(null) : startEdit())}>{editKey === k ? 'Свернуть' : 'Изменить время, место' + (held.length ? '' : ', тренеров')}</button>}
+            <div className="ks-line ks-head-badge"><b>{it.label}<span style={{ display: 'block', fontWeight: 600, fontSize: '0.92em', whiteSpace: 'nowrap' }}>{it.start}{it.end ? `–${it.end}` : ''}</span></b><span><Pill tone={held.length ? 'success' : 'neutral'} dot>{held.length ? tr('Проведена') : tr('Не отмечена')}</Pill></span></div>
+            <div className="ks-muted" style={{ fontSize: 13 }}>{it.kind}{it.loc ? ` · ${it.loc}` : ''}{!held.length && it.plan.length ? tr(' · по плану: {x}', { x: it.plan.join(', ') }) : ''}</div>
+            {!readOnly && <button type="button" className="ks-btn secondary sm" style={{ marginTop: 8 }} onClick={() => (editKey === k ? setEditKey(null) : startEdit())}>{editKey === k ? tr('Свернуть') : tr('Изменить время, место') + (held.length ? '' : tr(', тренеров'))}</button>}
             {!readOnly && editKey === k && (
               <div style={{ marginTop: 8 }}>
                 <div className="two">
-                  <label className="field">Начало<input type="time" value={form.start} onChange={e => setForm({ ...form, start: e.target.value })} /></label>
-                  <label className="field">Конец<input type="time" value={form.end} onChange={e => setForm({ ...form, end: e.target.value })} /></label>
+                  <label className="field">{tr('Начало')}<input type="time" value={form.start} onChange={e => setForm({ ...form, start: e.target.value })} /></label>
+                  <label className="field">{tr('Конец')}<input type="time" value={form.end} onChange={e => setForm({ ...form, end: e.target.value })} /></label>
                 </div>
-                <label className="field">Место<input value={form.loc} maxLength={80} onChange={e => setForm({ ...form, loc: e.target.value })} /></label>
+                <label className="field">{tr('Место')}<input value={form.loc} maxLength={80} onChange={e => setForm({ ...form, loc: e.target.value })} /></label>
                 {held.length === 0 && (
                   <>
-                    <p className="ks-label">Кто проводит</p>
+                    <p className="ks-label">{tr('Кто проводит')}</p>
                     <div className="ks-actions" style={{ flexWrap: 'wrap' }}>
                       {[...new Set([...known, ...form.coaches])].sort((a, b) => a.localeCompare(b, 'ru')).map(n => (
                         <button type="button" key={n} className={form.coaches.includes(n) ? 'ks-btn sm' : 'ks-btn secondary sm'} aria-pressed={form.coaches.includes(n)} onClick={() => setForm({ ...form, coaches: form.coaches.includes(n) ? form.coaches.filter(c => c !== n) : [...form.coaches, n] })}>{n}</button>
@@ -154,32 +155,32 @@ function Day({ readOnly }: { readOnly: boolean }) {
                     </div>
                   </>
                 )}
-                <button type="button" className="ks-btn" style={{ marginTop: 8 }} disabled={busy === k} onClick={saveEdit}>Сохранить</button>
-                {held.length > 0 && <p className="ks-muted" style={{ fontSize: 13, marginTop: 6 }}>Тренеров проведенной тренировки меняют ниже: заменить, добавить или снять.</p>}
+                <button type="button" className="ks-btn" style={{ marginTop: 8 }} disabled={busy === k} onClick={saveEdit}>{tr('Сохранить')}</button>
+                {held.length > 0 && <p className="ks-muted" style={{ fontSize: 13, marginTop: 6 }}>{tr('Тренеров проведенной тренировки меняют ниже: заменить, добавить или снять.')}</p>}
               </div>
             )}
             {readOnly ? held.map(r => (
-              <div className="ks-line" key={r.id} style={{ marginTop: 8 }}><span>{r.coach}{r.hours ? ` · ${r.hours} ч` : ''}</span></div>
+              <div className="ks-line" key={r.id} style={{ marginTop: 8 }}><span>{r.coach}{r.hours ? tr(' · {hours} ч', { hours: r.hours }) : ''}</span></div>
             )) : held.length === 0 ? (
               <button type="button" className="ks-btn" style={{ marginTop: 8 }} disabled={busy === k || it.plan.length === 0 || !it.start} onClick={() => void run(k, () => supabase.rpc('tl_confirm', { d: date, label: it.label, kind: it.kind, st: it.start, en: it.end, loc: it.loc, coaches: it.plan }))}>
-                {it.plan.length ? 'Проведена' : 'В плане нет тренеров'}
+                {it.plan.length ? tr('Проведена') : tr('В плане нет тренеров')}
               </button>
             ) : (
               <>
                 {held.map(r => (
                   <div key={r.id} style={{ marginTop: 8 }}>
-                    <div>{r.coach}{r.hours ? ` · ${r.hours} ч` : ''}</div>
+                    <div>{r.coach}{r.hours ? tr(' · {hours} ч', { hours: r.hours }) : ''}</div>
                     <span style={{ display: 'flex', gap: 6, marginTop: 4 }}>
-                      <select className="ks-select" style={{ minHeight: 40, flex: 1, minWidth: 0, marginBottom: 0 }} aria-label={`Заменить тренера ${r.coach}`} value="" disabled={busy === r.id} onChange={e => e.target.value && void run(r.id, () => supabase.rpc('tl_replace_coach', { i: r.id, new_coach: e.target.value }))}>
-                        <option value="">Заменить…</option>
+                      <select className="ks-select" style={{ minHeight: 40, flex: 1, minWidth: 0, marginBottom: 0 }} aria-label={tr('Заменить тренера {coach}', { coach: r.coach })} value="" disabled={busy === r.id} onChange={e => e.target.value && void run(r.id, () => supabase.rpc('tl_replace_coach', { i: r.id, new_coach: e.target.value }))}>
+                        <option value="">{tr('Заменить…')}</option>
                         {known.filter(n => n !== r.coach).map(n => <option key={n}>{n}</option>)}
                       </select>
-                      <button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} disabled={busy === r.id} onClick={() => void run(r.id, () => supabase.rpc('tl_set_held', { i: r.id, is_held: false }))}>Снять</button>
+                      <button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} disabled={busy === r.id} onClick={() => void run(r.id, () => supabase.rpc('tl_set_held', { i: r.id, is_held: false }))}>{tr('Снять')}</button>
                     </span>
                   </div>
                 ))}
-                <select className="ks-select" aria-label="Добавить тренера" style={{ marginTop: 8, marginBottom: 0 }} value="" disabled={busy === k} onChange={e => e.target.value && void run(k, () => supabase.rpc('tl_add', { d: date, coach: e.target.value, label: it.label, kind: it.kind, st: it.start, en: it.end, loc: it.loc, is_held: true }))}>
-                  <option value="">Добавить тренера…</option>
+                <select className="ks-select" aria-label={tr('Добавить тренера')} style={{ marginTop: 8, marginBottom: 0 }} value="" disabled={busy === k} onChange={e => e.target.value && void run(k, () => supabase.rpc('tl_add', { d: date, coach: e.target.value, label: it.label, kind: it.kind, st: it.start, en: it.end, loc: it.loc, is_held: true }))}>
+                  <option value="">{tr('Добавить тренера…')}</option>
                   {known.filter(n => !held.some(r => r.coach === n)).map(n => <option key={n}>{n}</option>)}
                 </select>
               </>
@@ -224,7 +225,7 @@ function StaffMonth({ tab, readOnly }: { tab: 'games' | 'stats'; readOnly: boole
   const months = useMonthOptions();
   return (
     <>
-      <select className="ks-select" aria-label="Месяц" value={ym} onChange={e => setYm(e.target.value)}>
+      <select className="ks-select" aria-label={tr('Месяц')} value={ym} onChange={e => setYm(e.target.value)}>
         {months.map(m => <option key={m} value={m}>{monthName(m)}</option>)}
       </select>
       {tab === 'games' ? <StaffGames period={monthPeriod(ym)} admin={!readOnly} /> : <StaffStats period={monthPeriod(ym)} />}
@@ -249,25 +250,25 @@ function Month({ readOnly }: { readOnly: boolean }) {
     })();
   }, [ym, reload]);
 
-  if (error) return <Failure title="Не удалось загрузить журнал" text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
+  if (error) return <Failure title={tr('Не удалось загрузить журнал')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   const byCoach = new Map<string, { n: number; h: number }>();
   (rows ?? []).forEach(r => { const c = byCoach.get(r.coach) ?? { n: 0, h: 0 }; byCoach.set(r.coach, { n: c.n + 1, h: c.h + (r.hours ?? 0) }); });
   return (
     <>
-      <select className="ks-select" aria-label="Месяц" value={ym} onChange={e => { setRows(null); setYm(e.target.value); }}>
+      <select className="ks-select" aria-label={tr('Месяц')} value={ym} onChange={e => { setRows(null); setYm(e.target.value); }}>
         {months.map(m => <option key={m} value={m}>{monthName(m)}</option>)}
       </select>
-      {!rows ? <Loading /> : rows.length === 0 ? <EmptyState icon="users" title="Нет проведенных тренировок" text={readOnly ? EMPTY_HINT.trim() : undefined} /> : (
+      {!rows ? <Loading /> : rows.length === 0 ? <EmptyState icon="users" title={tr('Нет проведенных тренировок')} text={readOnly ? EMPTY_HINT.trim() : undefined} /> : (
         <>
-          <h3>Часы по тренерам</h3>
+          <h3>{tr('Часы по тренерам')}</h3>
           {[...byCoach.entries()].sort((a, b) => a[0].localeCompare(b[0], 'ru')).map(([c, v]) => (
-            <div className="ks-card" key={c}><div className="ks-line"><b>{c}</b><Pill tone="primary">{Math.round(v.h * 10) / 10} ч</Pill></div><div className="ks-muted" style={{ fontSize: 13 }}>Тренировок: {v.n}</div></div>
+            <div className="ks-card" key={c}><div className="ks-line"><b>{c}</b><Pill tone="primary">{tr('{x} ч', { x: Math.round(v.h * 10) / 10 })}</Pill></div><div className="ks-muted" style={{ fontSize: 13 }}>{tr('Тренировок: {n}', { n: v.n })}</div></div>
           ))}
-          <h3>Тренировки</h3>
+          <h3>{tr('Тренировки')}</h3>
           {rows.map(r => (
-            <div className="ks-card" key={r.id}><div className="ks-line"><span>{fmtShort(r.held_on)} · {r.group_label} · {r.starts_at ? hm(r.starts_at) : ''}</span><span className="ks-muted">{r.coach}{r.hours ? ` · ${r.hours} ч` : ''}</span></div></div>
+            <div className="ks-card" key={r.id}><div className="ks-line"><span>{fmtShort(r.held_on)} · {r.group_label} · {r.starts_at ? hm(r.starts_at) : ''}</span><span className="ks-muted">{r.coach}{r.hours ? tr(' · {hours} ч', { hours: r.hours }) : ''}</span></div></div>
           ))}
-          {!readOnly && <p className="muted">Кнопка «Снять» на вкладке «День» убирает тренировку из месяца.</p>}
+          {!readOnly && <p className="muted">{tr('Кнопка «Снять» на вкладке «День» убирает тренировку из месяца.')}</p>}
         </>
       )}
     </>

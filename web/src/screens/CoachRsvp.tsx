@@ -9,6 +9,7 @@ import { BackNav } from '../ui/nav';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { eventTitle, isClosed, type EventRow } from './Events';
 import { Failure, Loading } from './Message';
+import { tr } from '../i18n';
 
 export interface RsvpMatch { id: string; team: string; opponent: string | null; starts_at: string | null; lifecycle_status: Lifecycle; kind: string | null; venue: string | null; address: string | null; notes: string | null; tournament_id: string | null }
 interface Summary { invited: number; yes: number; no: number; unanswered: number; reminders: number; last_reminder_at: string | null }
@@ -17,7 +18,7 @@ interface RosterRow { player_id: string; full_name: string; group_name: string |
 const COLS = 'id, team, opponent, starts_at, lifecycle_status, kind, venue, address, notes, tournament_id';
 export type Note = { ok: boolean; text: string };
 const TONE: Record<Lifecycle, 'success' | 'warning' | 'danger' | 'neutral'> = { published: 'success', draft: 'warning', cancelled: 'danger', legacy: 'neutral' };
-const title = (m: RsvpMatch) => (m.opponent ? `${m.team} · ${m.opponent}` : `${m.team} · соперник не указан`);
+const title = (m: RsvpMatch) => (m.opponent ? `${m.team} · ${m.opponent}` : tr('{team} · соперник не указан', { team: m.team }));
 
 type Loaded<T> = { status: 'loading' } | { status: 'error'; text: string } | { status: 'ok'; data: T };
 /**
@@ -50,7 +51,7 @@ function useLoad<T>(key: string, version: number, enabled: boolean, fetcher: () 
 }
 
 /** Ошибка отдельного блока с повтором (не пустое состояние). */
-function BlockError({ title, text, onRetry, label = 'Повторить' }: { title: string; text: string; onRetry: () => void; label?: string }) {
+function BlockError({ title, text, onRetry, label = tr('Повторить') }: { title: string; text: string; onRetry: () => void; label?: string }) {
   return (
     <div role="alert" className="ks-card">
       <p className="ks-error">{title}</p>
@@ -96,14 +97,14 @@ export function RsvpCreate({ groups, all, preset, onBack, onCreated }: { groups:
   // у команды с буквой («U13-B») состав только ее группы, у команды без буквы («U13») все группы возраста
   const teamGroups = groups.filter(g => playsMatches(g.name) && (g.name === team || matchTeam(g.name) === team));
   const save = async () => {
-    if (!team || !when) return setError('Выберите команду и укажите дату и время.');
+    if (!team || !when) return setError(tr('Выберите команду и укажите дату и время.'));
     const f = feeShown ? parseFee(fee) : { value: null };
     if ('error' in f) return setError(f.error);
     setBusy(true);
     setError(null);
     const c = await supabase.from('clubs').select('id').limit(1);
     const club = ((c.data ?? []) as { id: string }[])[0]?.id;
-    if (!club) { setBusy(false); return setError('Клуб не найден'); }
+    if (!club) { setBusy(false); return setError(tr('Клуб не найден')); }
     const r = await supabase.rpc('match_rsvp_create_draft', {
       p_club: club, p_kind: kind, p_team: matchTeamName, p_opponent: opp, p_starts_at: fromTbilisiLocal(when),
       p_venue: venue, p_address: address, p_notes: notes, p_tournament: kind === 'game' && tour ? tour : null,
@@ -125,57 +126,57 @@ export function RsvpCreate({ groups, all, preset, onBack, onCreated }: { groups:
     }
     setBusy(false);
     // Результат показываем на экране матча: тренер видит, сколько игроков добавлено, или почему состав не заполнился
-    onCreated(id, seedError ? { ok: false, text: `Черновик создан, но состав не добавлен: ${seedError}. Нажмите «Заполнить состав» или добавьте игроков поиском.` }
-      : seeds.length === 0 ? { ok: false, text: 'Черновик создан, но группы команды не найдены. Добавьте игроков поиском ниже.' }
-      : { ok: added > 0, text: added > 0 ? `Черновик создан, в состав добавлено игроков: ${added}` : 'Черновик создан, но в выбранных группах нет активных игроков. Добавьте игроков поиском ниже.' });
+    onCreated(id, seedError ? { ok: false, text: tr('Черновик создан, но состав не добавлен: {seedError}. Нажмите «Заполнить состав» или добавьте игроков поиском.', { seedError }) }
+      : seeds.length === 0 ? { ok: false, text: tr('Черновик создан, но группы команды не найдены. Добавьте игроков поиском ниже.') }
+      : { ok: added > 0, text: added > 0 ? tr('Черновик создан, в состав добавлено игроков: {added}', { added }) : tr('Черновик создан, но в выбранных группах нет активных игроков. Добавьте игроков поиском ниже.') });
   };
   return (
     <main className="page">
       <BackNav onBack={onBack} managed />
-      <h1>Новый матч</h1>
+      <h1>{tr('Новый матч')}</h1>
       {tourEvent ? (
-        <p className="muted" style={{ marginBottom: 8 }}>Команда: {tourEvent.team} (из события)</p>
+        <p className="muted" style={{ marginBottom: 8 }}>{tr('Команда: {team} (из события)', { team: tourEvent.team })}</p>
       ) : (
         <>
-          <label className="ks-label" htmlFor="rs-team">Команда</label>
+          <label className="ks-label" htmlFor="rs-team">{tr('Команда')}</label>
           <select id="rs-team" className="ks-select" value={team} onChange={e => setTeam(e.target.value)}>
             {teams.map(t => <option key={t} value={t}>{t}</option>)}
           </select>
         </>
       )}
-      <label className="ks-label" htmlFor="rs-kind">Тип</label>
+      <label className="ks-label" htmlFor="rs-kind">{tr('Тип')}</label>
       <select id="rs-kind" className="ks-select" value={kind} onChange={e => setKind(e.target.value as 'friendly' | 'game')}>
-        <option value="friendly">Товарищеский матч</option>
-        <option value="game">Матч чемпионата</option>
+        <option value="friendly">{tr('Товарищеский матч')}</option>
+        <option value="game">{tr('Матч чемпионата')}</option>
       </select>
       {kind === 'game' && (
         <>
-          <label className="ks-label" htmlFor="rs-tour">Чемпионат или фестиваль</label>
+          <label className="ks-label" htmlFor="rs-tour">{tr('Чемпионат или фестиваль')}</label>
           <select id="rs-tour" className="ks-select" value={tour} onChange={e => setTour(e.target.value)}>
-            <option value="">Не выбран</option>
+            <option value="">{tr('Не выбран')}</option>
             {tours.map(e => <option key={e.id} value={e.id}>{eventTitle(e)} · {e.team}</option>)}
           </select>
         </>
       )}
-      <label className="ks-label" htmlFor="rs-opp">Соперник</label>
+      <label className="ks-label" htmlFor="rs-opp">{tr('Соперник')}</label>
       <input id="rs-opp" className="ks-input" value={opp} onChange={e => setOpp(e.target.value)} />
-      <label className="ks-label" htmlFor="rs-when">Дата и время (Тбилиси)</label>
+      <label className="ks-label" htmlFor="rs-when">{tr('Дата и время (Тбилиси)')}</label>
       <input id="rs-when" className="ks-input" type="datetime-local" value={when} onChange={e => setWhen(e.target.value)} />
-      <label className="ks-label" htmlFor="rs-venue">Место</label>
+      <label className="ks-label" htmlFor="rs-venue">{tr('Место')}</label>
       <input id="rs-venue" className="ks-input" value={venue} onChange={e => setVenue(e.target.value)} />
-      <label className="ks-label" htmlFor="rs-addr">Адрес</label>
+      <label className="ks-label" htmlFor="rs-addr">{tr('Адрес')}</label>
       <input id="rs-addr" className="ks-input" value={address} onChange={e => setAddress(e.target.value)} />
-      <label className="ks-label" htmlFor="rs-notes">Заметка для родителей</label>
+      <label className="ks-label" htmlFor="rs-notes">{tr('Заметка для родителей')}</label>
       <input id="rs-notes" className="ks-input" value={notes} onChange={e => setNotes(e.target.value)} />
       {feeShown && (
         <>
-          <label className="ks-label" htmlFor="rs-fee">Взнос за матч, ₾</label>
-          <input id="rs-fee" className="ks-input" inputMode="decimal" value={fee} onChange={e => setFee(e.target.value)} placeholder="Без взноса" />
-          <p className="muted" style={{ fontSize: 13 }}>Родители увидят сумму в приглашении</p>
+          <label className="ks-label" htmlFor="rs-fee">{tr('Взнос за матч, ₾')}</label>
+          <input id="rs-fee" className="ks-input" inputMode="decimal" value={fee} onChange={e => setFee(e.target.value)} placeholder={tr('Без взноса')} />
+          <p className="muted" style={{ fontSize: 13 }}>{tr('Родители увидят сумму в приглашении')}</p>
         </>
       )}
       {error && <p role="alert" className="ks-error">{error}</p>}
-      <button type="button" className="ks-btn" disabled={busy} onClick={() => void save()}>Создать черновик</button>
+      <button type="button" className="ks-btn" disabled={busy} onClick={() => void save()}>{tr('Создать черновик')}</button>
     </main>
   );
 }
@@ -251,7 +252,7 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
     setReload(n => n + 1);
   };
 
-  if (error) return <Failure title="Не удалось загрузить матч" text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={embedded ? undefined : <BackNav onBack={onBack} managed />} />;
+  if (error) return <Failure title={tr('Не удалось загрузить матч')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={embedded ? undefined : <BackNav onBack={onBack} managed />} />;
   if (!m) return <Loading />;
   const Wrap = embedded ? 'div' : 'main';
   const st = m.lifecycle_status;
@@ -263,23 +264,23 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
 
   const remind = async () => {
     const unanswered = sum?.unanswered ?? 0;
-    if (!(await confirm({ title: 'Напомнить родителям?', note: `Напоминание получат родители, не ответившие за ${unanswered} игр. Родителю можно напоминать не чаще раза в 24 часа.`, confirmLabel: 'Напомнить' }))) return;
+    if (!(await confirm({ title: tr('Напомнить родителям?'), note: tr('Напоминание получат родители, не ответившие за {unanswered} игр. Родителю можно напоминать не чаще раза в 24 часа.', { unanswered }), confirmLabel: tr('Напомнить') }))) return;
     await run('match_rsvp_remind_unanswered', { m: id }, d => {
       const row = (Array.isArray(d) ? d[0] : d) as { queued?: number; skipped?: number } | null;
-      return `Поставлено в очередь: ${row?.queued ?? 0}, пропущено (уже напоминали): ${row?.skipped ?? 0}`;
+      return tr('Поставлено в очередь: {x}, пропущено (уже напоминали): {x2}', { x: row?.queued ?? 0, x2: row?.skipped ?? 0 });
     });
   };
   const cancel = async () => {
-    if (!(await confirm({ title: 'Отменить матч?', note: 'Матч останется в списке со статусом «Отменен», удалить его потом нельзя.', confirmLabel: 'Отменить матч', danger: true }))) return;
-    await run('match_rsvp_cancel', { m: id, p_reason: reason }, () => 'Матч отменен');
+    if (!(await confirm({ title: tr('Отменить матч?'), note: tr('Матч останется в списке со статусом «Отменен», удалить его потом нельзя.'), confirmLabel: tr('Отменить матч'), danger: true }))) return;
+    await run('match_rsvp_cancel', { m: id, p_reason: reason }, () => tr('Матч отменен'));
   };
   const restore = async () => {
     if (!snapshot) return;
-    if (!(await confirm({ title: 'Вернуть отметки?', note: 'Вернем отметки игроков и счет, которые были до переноса. Работает, только пока на матче нет новых отметок.', confirmLabel: 'Вернуть' }))) return;
-    await run('match_rsvp_restore_marks', { p_snapshot: snapshot }, () => 'Отметки и счет возвращены');
+    if (!(await confirm({ title: tr('Вернуть отметки?'), note: tr('Вернем отметки игроков и счет, которые были до переноса. Работает, только пока на матче нет новых отметок.'), confirmLabel: tr('Вернуть') }))) return;
+    await run('match_rsvp_restore_marks', { p_snapshot: snapshot }, () => tr('Отметки и счет возвращены'));
   };
   const del = async () => {
-    if (!(await confirm({ title: 'Удалить черновик?', note: 'Черновик еще не виден родителям.', confirmLabel: 'Удалить', danger: true }))) return;
+    if (!(await confirm({ title: tr('Удалить черновик?'), note: tr('Черновик еще не виден родителям.'), confirmLabel: tr('Удалить'), danger: true }))) return;
     setBusy(true);
     const r = await supabase.rpc('match_rsvp_delete_draft', { m: id });
     setBusy(false);
@@ -287,9 +288,9 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
     onBack();
   };
   const reschedule = async () => {
-    if (!newWhen) return setMsg({ ok: false, text: 'Укажите новую дату и время.' });
-    if (!(await confirm({ title: 'Перенести матч?', note: 'Ответы родителей сбросятся, родители ответят заново. Если по матчу уже были отметки или счет, они сохранятся в снимке.', confirmLabel: 'Перенести' }))) return;
-    await run('match_rsvp_reschedule', { m: id, p_starts_at: fromTbilisiLocal(newWhen), p_venue: m.venue, p_address: m.address }, () => 'Матч перенесен');
+    if (!newWhen) return setMsg({ ok: false, text: tr('Укажите новую дату и время.') });
+    if (!(await confirm({ title: tr('Перенести матч?'), note: tr('Ответы родителей сбросятся, родители ответят заново. Если по матчу уже были отметки или счет, они сохранятся в снимке.'), confirmLabel: tr('Перенести') }))) return;
+    await run('match_rsvp_reschedule', { m: id, p_starts_at: fromTbilisiLocal(newWhen), p_venue: m.venue, p_address: m.address }, () => tr('Матч перенесен'));
   };
   const openEdit = () => setEdit({ opponent: m.opponent ?? '', venue: m.venue ?? '', address: m.address ?? '', notes: m.notes ?? '', when: m.starts_at ? toTbilisiLocal(m.starts_at) : '', fee: fee == null ? '' : String(fee) });
   // Отправляем только измененные поля: база пишет в журнал, что именно поменялось
@@ -306,14 +307,14 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
     const feeChanged = nf.value !== fee;
     if (feeChanged) p.fee = nf.value;
     if (!Object.keys(p).length) return setEdit(null);
-    if (feeChanged && st === 'published' && !(await confirm({ title: 'Изменить сумму взноса?', note: 'Сумма изменится у неоплативших. У оплативших и со скидкой она останется прежней.', confirmLabel: 'Изменить сумму' }))) return;
+    if (feeChanged && st === 'published' && !(await confirm({ title: tr('Изменить сумму взноса?'), note: tr('Сумма изменится у неоплативших. У оплативших и со скидкой она останется прежней.'), confirmLabel: tr('Изменить сумму') }))) return;
     setBusy(true);
     setMsg(null);
     const r = await supabase.rpc('match_rsvp_update', { m: id, p });
     setBusy(false);
     if (r.error) return setMsg({ ok: false, text: rsvpError(r.error.message) });
     setEdit(null);
-    setMsg({ ok: true, text: st === 'published' ? 'Сохранено. Родителям отправлено сообщение об изменении' : 'Сохранено' });
+    setMsg({ ok: true, text: st === 'published' ? tr('Сохранено. Родителям отправлено сообщение об изменении') : tr('Сохранено') });
     setReload(n => n + 1);
   };
   // Состав: у события — список события, иначе игроки групп команды матча
@@ -323,7 +324,7 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
     let added = 0;
     let err: string | null = null;
     const targets = m.tournament_id ? [null] : groups.filter(g => g.name === m.team || matchTeam(g.name) === m.team).map(g => g.id);
-    if (!targets.length) { setBusy(false); return setMsg({ ok: false, text: 'Группы этой команды не найдены. Добавьте игроков поиском ниже.' }); }
+    if (!targets.length) { setBusy(false); return setMsg({ ok: false, text: tr('Группы этой команды не найдены. Добавьте игроков поиском ниже.') }); }
     for (const g of targets) {
       const r = await supabase.rpc('match_rsvp_seed', g ? { m: id, p_group: g } : { m: id });
       if (r.error) { err = rsvpError(r.error.message); break; }
@@ -331,15 +332,15 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
     }
     setBusy(false);
     if (err) return setMsg({ ok: false, text: err });
-    setMsg({ ok: true, text: `Добавлено игроков: ${added}` });
+    setMsg({ ok: true, text: tr('Добавлено игроков: {added}', { added }) });
     setReload(n => n + 1);
   };
   const addPlayer = async (pl: { id: string; full_name: string }) => {
-    await run('match_rsvp_invite', { m: id, p_players: [pl.id] }, () => (st === 'published' ? `${pl.full_name} приглашен, родителям отправлено сообщение` : `${pl.full_name} добавлен в состав`));
+    await run('match_rsvp_invite', { m: id, p_players: [pl.id] }, () => (st === 'published' ? tr('{full_name} приглашен, родителям отправлено сообщение', { full_name: pl.full_name }) : tr('{full_name} добавлен в состав', { full_name: pl.full_name })));
   };
   const removePlayer = async (p: RosterRow) => {
-    if (!(await confirm({ title: 'Убрать из состава?', lines: [['Игрок', p.full_name]], note: st === 'published' ? 'Ответ родителя сохранится в журнале.' : undefined, confirmLabel: 'Убрать', danger: true }))) return;
-    await run('match_rsvp_remove', { m: id, p_players: [p.player_id] }, () => `${p.full_name} убран из состава`);
+    if (!(await confirm({ title: tr('Убрать из состава?'), lines: [[tr('Игрок'), p.full_name]], note: st === 'published' ? tr('Ответ родителя сохранится в журнале.') : undefined, confirmLabel: tr('Убрать'), danger: true }))) return;
+    await run('match_rsvp_remove', { m: id, p_players: [p.player_id] }, () => tr('{full_name} убран из состава', { full_name: p.full_name }));
   };
   const setFor = (p: RosterRow, v: RsvpResponse) => run('match_rsvp_coach_set', { m: id, p_player: p.player_id, p_response: v }, () => `${p.full_name}: ${responseText(v)}`);
 
@@ -350,87 +351,87 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
       {!embedded && <h1>{title(m)}</h1>}
       <p><Pill tone={TONE[st]}>{LIFECYCLE_LABEL[st]}</Pill> {m.starts_at ? fmtWhen(m.starts_at) : ''}</p>
       {[m.venue, m.address, m.notes].filter(Boolean).map(t => <p key={t} className="muted">{t}</p>)}
-      {fee != null && fee > 0 && <p>Взнос: {feeText(fee)}</p>}
-      {sumL.status === 'error' && <BlockError title="Не удалось загрузить сводку ответов" text={sumL.text} onRetry={retrySum} />}
+      {fee != null && fee > 0 && <p>{tr('Взнос: {x}', { x: feeText(fee) })}</p>}
+      {sumL.status === 'error' && <BlockError title={tr('Не удалось загрузить сводку ответов')} text={sumL.text} onRetry={retrySum} />}
       {sum && (
-        <div className="ks-card" aria-label="Сводка ответов">
-          <p>Приглашено: {sum.invited} · Будут: {sum.yes} · Не будут: {sum.no} · Не ответили: {sum.unanswered}</p>
-          <p className="muted">Напоминаний отправлено: {sum.reminders}{sum.last_reminder_at ? ` · последнее ${fmtWhen(sum.last_reminder_at)}` : ''}</p>
+        <div className="ks-card" aria-label={tr('Сводка ответов')}>
+          <p>{tr('Приглашено: {invited} · Будут: {yes} · Не будут: {no} · Не ответили: {unanswered}', { invited: sum.invited, yes: sum.yes, no: sum.no, unanswered: sum.unanswered })}</p>
+          <p className="muted">{tr('Напоминаний отправлено: {n}', { n: sum.reminders })}{sum.last_reminder_at ? tr(' · последнее {x}', { x: fmtWhen(sum.last_reminder_at) }) : ''}</p>
         </div>
       )}
       {msg && <p role={msg.ok ? 'status' : 'alert'} className={msg.ok ? 'muted' : 'ks-error'}>{msg.text}</p>}
 
       {st === 'draft' && (
         <>
-          <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void fillRoster()}>{m.tournament_id ? 'Заполнить состав из события' : 'Заполнить состав команды'}</button>
+          <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void fillRoster()}>{m.tournament_id ? tr('Заполнить состав из события') : tr('Заполнить состав команды')}</button>
           <div style={{ height: 8 }} />
-          <button type="button" className="ks-btn" disabled={busy || rosterL.status !== 'ok' || invited.length === 0} onClick={() => void run('match_rsvp_publish', { m: id }, () => 'Матч опубликован, родители видят приглашение')}>Опубликовать</button>
+          <button type="button" className="ks-btn" disabled={busy || rosterL.status !== 'ok' || invited.length === 0} onClick={() => void run('match_rsvp_publish', { m: id }, () => tr('Матч опубликован, родители видят приглашение'))}>{tr('Опубликовать')}</button>
           <div style={{ height: 8 }} />
-          <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void del()}>Удалить черновик</button>
+          <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void del()}>{tr('Удалить черновик')}</button>
         </>
       )}
       {live && (
-        <button type="button" className="ks-btn" disabled={busy || sumL.status !== 'ok' || (sum?.unanswered ?? 0) === 0} onClick={() => void remind()}>Напомнить не ответившим</button>
+        <button type="button" className="ks-btn" disabled={busy || sumL.status !== 'ok' || (sum?.unanswered ?? 0) === 0} onClick={() => void remind()}>{tr('Напомнить не ответившим')}</button>
       )}
       {st === 'published' && !admin && (
-        <p className="muted">Перенос и отмену матча выполняет администратор.</p>
+        <p className="muted">{tr('Перенос и отмену матча выполняет администратор.')}</p>
       )}
       {st === 'published' && admin && (
         <>
-          <label className="ks-label" htmlFor="rs-new">Новая дата и время (Тбилиси)</label>
+          <label className="ks-label" htmlFor="rs-new">{tr('Новая дата и время (Тбилиси)')}</label>
           <input id="rs-new" className="ks-input" type="datetime-local" value={newWhen} onChange={e => setNewWhen(e.target.value)} placeholder={m.starts_at ? toTbilisiLocal(m.starts_at) : ''} />
-          <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void reschedule()}>Перенести матч</button>
-          <label className="ks-label" htmlFor="rs-reason">Причина отмены</label>
+          <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void reschedule()}>{tr('Перенести матч')}</button>
+          <label className="ks-label" htmlFor="rs-reason">{tr('Причина отмены')}</label>
           <input id="rs-reason" className="ks-input" value={reason} onChange={e => setReason(e.target.value)} />
-          <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void cancel()}>Отменить матч</button>
+          <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void cancel()}>{tr('Отменить матч')}</button>
         </>
       )}
 
       {(st === 'draft' || live) && (
         edit ? (
-          <div className="ks-card" aria-label="Изменить матч">
-            <label className="ks-label" htmlFor="ed-opp">Соперник</label>
+          <div className="ks-card" aria-label={tr('Изменить матч')}>
+            <label className="ks-label" htmlFor="ed-opp">{tr('Соперник')}</label>
             <input id="ed-opp" className="ks-input" value={edit.opponent} onChange={e => setEdit({ ...edit, opponent: e.target.value })} />
             {(st !== 'published' || admin) && (
               <>
-                <label className="ks-label" htmlFor="ed-when">Дата и время (Тбилиси){st === 'published' ? ': только время того же дня, дату меняет перенос' : ''}</label>
+                <label className="ks-label" htmlFor="ed-when">{tr('Дата и время (Тбилиси)')}{st === 'published' ? tr(': только время того же дня, дату меняет перенос') : ''}</label>
                 <input id="ed-when" className="ks-input" type="datetime-local" value={edit.when} onChange={e => setEdit({ ...edit, when: e.target.value })} />
               </>
             )}
-            <label className="ks-label" htmlFor="ed-venue">Место</label>
+            <label className="ks-label" htmlFor="ed-venue">{tr('Место')}</label>
             <input id="ed-venue" className="ks-input" value={edit.venue} onChange={e => setEdit({ ...edit, venue: e.target.value })} />
-            <label className="ks-label" htmlFor="ed-addr">Адрес или ссылка на карту</label>
+            <label className="ks-label" htmlFor="ed-addr">{tr('Адрес или ссылка на карту')}</label>
             <input id="ed-addr" className="ks-input" value={edit.address} onChange={e => setEdit({ ...edit, address: e.target.value })} />
-            <label className="ks-label" htmlFor="ed-notes">Заметка для родителей</label>
+            <label className="ks-label" htmlFor="ed-notes">{tr('Заметка для родителей')}</label>
             <input id="ed-notes" className="ks-input" value={edit.notes} onChange={e => setEdit({ ...edit, notes: e.target.value })} />
             {feeEditable && (
               <>
-                <label className="ks-label" htmlFor="ed-fee">Взнос за матч, ₾</label>
-                <input id="ed-fee" className="ks-input" inputMode="decimal" value={edit.fee} onChange={e => setEdit({ ...edit, fee: e.target.value })} placeholder="Без взноса" />
+                <label className="ks-label" htmlFor="ed-fee">{tr('Взнос за матч, ₾')}</label>
+                <input id="ed-fee" className="ks-input" inputMode="decimal" value={edit.fee} onChange={e => setEdit({ ...edit, fee: e.target.value })} placeholder={tr('Без взноса')} />
               </>
             )}
-            <button type="button" className="ks-btn" disabled={busy} onClick={() => void saveEdit()}>Сохранить</button>
+            <button type="button" className="ks-btn" disabled={busy} onClick={() => void saveEdit()}>{tr('Сохранить')}</button>
             <div style={{ height: 8 }} />
-            <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => setEdit(null)}>Отмена</button>
+            <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => setEdit(null)}>{tr('Отмена')}</button>
           </div>
         ) : (
           <>
             <div style={{ height: 8 }} />
-            <button type="button" className="ks-btn secondary" disabled={busy} onClick={openEdit}>Изменить данные матча</button>
+            <button type="button" className="ks-btn secondary" disabled={busy} onClick={openEdit}>{tr('Изменить данные матча')}</button>
           </>
         )
       )}
 
       {snapshot && st === 'published' && (
-        <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void restore()}>Вернуть отметки до переноса</button>
+        <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void restore()}>{tr('Вернуть отметки до переноса')}</button>
       )}
 
-      <h2>Приглашенные</h2>
-      {rosterL.status === 'loading' && <p className="muted">Загрузка состава…</p>}
-      {rosterL.status === 'error' && <BlockError title="Не удалось загрузить состав" text={rosterL.text} onRetry={retryRoster} />}
-      {rosterL.status === 'ok' && invited.length === 0 && <p className="muted">Состав пока пуст.</p>}
+      <h2>{tr('Приглашенные')}</h2>
+      {rosterL.status === 'loading' && <p className="muted">{tr('Загрузка состава…')}</p>}
+      {rosterL.status === 'error' && <BlockError title={tr('Не удалось загрузить состав')} text={rosterL.text} onRetry={retryRoster} />}
+      {rosterL.status === 'ok' && invited.length === 0 && <p className="muted">{tr('Состав пока пуст.')}</p>}
       {invited.length > 0 && (
-        <div role="group" aria-label="Фильтр по ответам" className="ks-rsvp-filter">
+        <div role="group" aria-label={tr('Фильтр по ответам')} className="ks-rsvp-filter">
           {(Object.keys(FILTER_LABEL) as SummaryFilter[]).map(f => {
             const n = invited.filter(p => matchesFilter(p.response, f)).length;
             return (
@@ -442,7 +443,7 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
           })}
         </div>
       )}
-      {invited.length > 0 && shown.length === 0 && <p className="muted">В этой группе никого нет.</p>}
+      {invited.length > 0 && shown.length === 0 && <p className="muted">{tr('В этой группе никого нет.')}</p>}
       {shown.length > 0 && (
         <div className="ks-card ks-rsvp-list">
           {shown.map(p => (
@@ -451,7 +452,7 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
                 <Avatar name={p.full_name} />
                 <span className="ks-row-main">
                   <span className="ks-row-title">{p.full_name}</span>
-                  <span className="ks-row-sub">{[p.group_name, p.responded_by_coach ? 'отметил тренер' : p.responded_by_name].filter(Boolean).join(' · ')}</span>
+                  <span className="ks-row-sub">{[p.group_name, p.responded_by_coach ? tr('отметил тренер') : p.responded_by_name].filter(Boolean).join(' · ')}</span>
                 </span>
                 <Pill tone={p.response === 'yes' ? 'success' : p.response === 'no' ? 'danger' : 'neutral'}>{responseText(p.response)}</Pill>
               </div>
@@ -460,7 +461,7 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
                   {live && (['yes', 'no'] as RsvpResponse[]).map(v => (
                     <button key={v} type="button" className={`ks-btn ${p.response === v ? '' : 'secondary'}`} disabled={busy} aria-pressed={p.response === v} aria-label={`${p.full_name}: ${responseText(v)}`} onClick={() => void setFor(p, v)}>{responseText(v)}</button>
                   ))}
-                  <button type="button" className="ks-link" disabled={busy} aria-label={`Убрать из состава: ${p.full_name}`} onClick={() => void removePlayer(p)}>Убрать</button>
+                  <button type="button" className="ks-link" disabled={busy} aria-label={tr('Убрать из состава: {full_name}', { full_name: p.full_name })} onClick={() => void removePlayer(p)}>{tr('Убрать')}</button>
                 </div>
               )}
             </div>
@@ -469,21 +470,21 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
       )}
       {st === 'published' && started && (
         <div className="ks-card" role="status">
-          <p>Матч начался: приглашения больше не меняются. Кто играл, отмечается в разделе «Результат»; игрока, которого нет в списке, добавляют там же поиском.</p>
-          {onOpenResult && <button type="button" className="ks-btn secondary" style={{ minHeight: 44 }} onClick={onOpenResult}>Перейти к результату</button>}
+          <p>{tr('Матч начался: приглашения больше не меняются. Кто играл, отмечается в разделе «Результат»; игрока, которого нет в списке, добавляют там же поиском.')}</p>
+          {onOpenResult && <button type="button" className="ks-btn secondary" style={{ minHeight: 44 }} onClick={onOpenResult}>{tr('Перейти к результату')}</button>}
         </div>
       )}
       {(st === 'draft' || live) && (
-        <div className="ks-card" aria-label="Добавить игрока">
-          <PlayerSearch id="add-q" label="Добавить игрока в состав" placeholder="Фамилия или имя" exclude={id => invited.some(r => r.player_id === id)} busy={busy} onPick={addPlayer} />
+        <div className="ks-card" aria-label={tr('Добавить игрока')}>
+          <PlayerSearch id="add-q" label={tr('Добавить игрока в состав')} placeholder={tr('Фамилия или имя')} exclude={id => invited.some(r => r.player_id === id)} busy={busy} onPick={addPlayer} />
         </div>
       )}
 
-      <h2>История</h2>
-      {!showHistory && <button type="button" className="ks-btn secondary" onClick={() => setShowHistory(true)}>Показать историю действий</button>}
-      {showHistory && histL.status === 'loading' && <p className="muted">Загрузка…</p>}
-      {showHistory && histL.status === 'error' && <BlockError title="Не удалось загрузить историю" text={histL.text} onRetry={retryHist} />}
-      {showHistory && histL.status === 'ok' && histL.data.length === 0 && <p className="muted">Записей пока нет.</p>}
+      <h2>{tr('История')}</h2>
+      {!showHistory && <button type="button" className="ks-btn secondary" onClick={() => setShowHistory(true)}>{tr('Показать историю действий')}</button>}
+      {showHistory && histL.status === 'loading' && <p className="muted">{tr('Загрузка…')}</p>}
+      {showHistory && histL.status === 'error' && <BlockError title={tr('Не удалось загрузить историю')} text={histL.text} onRetry={retryHist} />}
+      {showHistory && histL.status === 'ok' && histL.data.length === 0 && <p className="muted">{tr('Записей пока нет.')}</p>}
       {showHistory && histL.status === 'ok' && histL.data.map(a => <p key={a.id} className="muted">{activityLine(a)}</p>)}
     </Wrap>
   );
@@ -510,7 +511,7 @@ export function SeriesCreate({ event, onBack, onDone }: { event: EventRow; onBac
   const setDay = (i: number, patch: Partial<SeriesDay>) => setDays(d => d.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const create = async () => {
     if (lock.current) return;
-    if (days.some(d => !d.when)) return setError('Укажите дату и время каждого матча.');
+    if (days.some(d => !d.when)) return setError(tr('Укажите дату и время каждого матча.'));
     const f = feeShown ? parseFee(fee) : { value: null };
     if ('error' in f) return setError(f.error);
     lock.current = true;
@@ -519,7 +520,7 @@ export function SeriesCreate({ event, onBack, onDone }: { event: EventRow; onBac
     setError(null);
     const c = await supabase.from('clubs').select('id').limit(1);
     const club = ((c.data ?? []) as { id: string }[])[0]?.id;
-    if (!club) { setBusy(false); return setError('Клуб не найден'); }
+    if (!club) { setBusy(false); return setError(tr('Клуб не найден')); }
     const items = days.map(d => ({ starts_at: fromTbilisiLocal(d.when), opponent: d.opp, venue, address, notes }));
     const r = await supabase.rpc('match_rsvp_create_series', { p_club: club, p_tournament: event.id, p_items: items, ...(f.value != null ? { p_fee: f.value } : {}) });
     setBusy(false);
@@ -538,53 +539,53 @@ export function SeriesCreate({ event, onBack, onDone }: { event: EventRow; onBac
       const r = await supabase.rpc('match_rsvp_publish_series', { p_ids: created.ids });
       setBusy(false);
       if (r.error) return setError(rsvpError(r.error.message));
-      onDone(`Серия опубликована: матчей ${created.ids.length}. Родители получили одно сообщение со всеми днями.`);
+      onDone(tr('Серия опубликована: матчей {idsN}. Родители получили одно сообщение со всеми днями.', { idsN: created.ids.length }));
     } finally { lock.current = false; }
   };
   if (created) {
     return (
       <main className="page">
         <BackNav onBack={onBack} managed />
-        <h1>Проверьте серию</h1>
-        <p className="muted">Созданы черновики, состав взят из заявки события «{eventTitle(event)}». Родители еще ничего не получили. Одно сообщение на все дни уходит только при публикации серии; публикация матчей по одному даст отдельное сообщение на каждый.</p>
+        <h1>{tr('Проверьте серию')}</h1>
+        <p className="muted">{tr('Созданы черновики, состав взят из заявки события «{event}». Родители еще ничего не получили. Одно сообщение на все дни уходит только при публикации серии; публикация матчей по одному даст отдельное сообщение на каждый.', { event: eventTitle(event) })}</p>
         {created.days.map((d, i) => (
           <p key={created.ids[i] ?? i} style={{ margin: '4px 0' }}>{fmtWhen(fromTbilisiLocal(d.when))}{d.opp ? ` · ${d.opp}` : ''}</p>
         ))}
         {error && <p className="error">{error}</p>}
-        <button type="button" className="ks-btn" disabled={busy} onClick={() => void publish()}>Опубликовать серию (одно сообщение)</button>
-        <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => onDone(`Черновики серии созданы: ${created.ids.length}. Опубликуйте их одним сообщением в блоке «Черновики серии» на экране события. Если публиковать матчи по одному, родители получат отдельное сообщение на каждый.`)}>Опубликовать позже</button>
+        <button type="button" className="ks-btn" disabled={busy} onClick={() => void publish()}>{tr('Опубликовать серию (одно сообщение)')}</button>
+        <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => onDone(tr('Черновики серии созданы: {idsN}. Опубликуйте их одним сообщением в блоке «Черновики серии» на экране события. Если публиковать матчи по одному, родители получат отдельное сообщение на каждый.', { idsN: created.ids.length }))}>{tr('Опубликовать позже')}</button>
       </main>
     );
   }
   return (
     <main className="page">
       <BackNav onBack={onBack} managed />
-      <h1>Матчи серии</h1>
-      <p className="muted" style={{ marginBottom: 8 }}>{eventTitle(event)} · {event.team}. Состав каждого матча берется из заявки события. Родителям уйдет одно сообщение со всеми днями.</p>
+      <h1>{tr('Матчи серии')}</h1>
+      <p className="muted" style={{ marginBottom: 8 }}>{tr('{x} · {team}. Состав каждого матча берется из заявки события. Родителям уйдет одно сообщение со всеми днями.', { x: eventTitle(event), team: event.team })}</p>
       {days.map((d, i) => (
         <div key={i} style={{ marginBottom: 8 }}>
-          <label className="ks-label" htmlFor={`sr-when-${i}`}>Матч {i + 1}: дата и время (Тбилиси)</label>
+          <label className="ks-label" htmlFor={`sr-when-${i}`}>{tr('Матч {n}: дата и время (Тбилиси)', { n: i + 1 })}</label>
           <input id={`sr-when-${i}`} className="ks-input" type="datetime-local" value={d.when} onChange={e => setDay(i, { when: e.target.value })} />
-          <label className="ks-label" htmlFor={`sr-opp-${i}`}>Матч {i + 1}: соперник</label>
+          <label className="ks-label" htmlFor={`sr-opp-${i}`}>{tr('Матч {x}: соперник', { x: i + 1 })}</label>
           <input id={`sr-opp-${i}`} className="ks-input" value={d.opp} onChange={e => setDay(i, { opp: e.target.value })} />
-          {days.length > 2 && <button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 36 }} onClick={() => setDays(x => x.filter((_, j) => j !== i))}>{`Убрать матч ${i + 1}`}</button>}
+          {days.length > 2 && <button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 36 }} onClick={() => setDays(x => x.filter((_, j) => j !== i))}>{tr('Убрать матч {x}', { x: i + 1 })}</button>}
         </div>
       ))}
-      {days.length < 5 && <button type="button" className="ks-btn secondary" onClick={() => setDays(x => [...x, { when: '', opp: '' }])}>Добавить день</button>}
-      <label className="ks-label" htmlFor="sr-venue">Место (для всех матчей)</label>
+      {days.length < 5 && <button type="button" className="ks-btn secondary" onClick={() => setDays(x => [...x, { when: '', opp: '' }])}>{tr('Добавить день')}</button>}
+      <label className="ks-label" htmlFor="sr-venue">{tr('Место (для всех матчей)')}</label>
       <input id="sr-venue" className="ks-input" value={venue} onChange={e => setVenue(e.target.value)} />
-      <label className="ks-label" htmlFor="sr-addr">Адрес</label>
+      <label className="ks-label" htmlFor="sr-addr">{tr('Адрес')}</label>
       <input id="sr-addr" className="ks-input" value={address} onChange={e => setAddress(e.target.value)} />
-      <label className="ks-label" htmlFor="sr-notes">Заметка для родителей</label>
+      <label className="ks-label" htmlFor="sr-notes">{tr('Заметка для родителей')}</label>
       <input id="sr-notes" className="ks-input" value={notes} onChange={e => setNotes(e.target.value)} />
       {feeShown && (
         <>
-          <label className="ks-label" htmlFor="sr-fee">Взнос за каждый матч, ₾</label>
-          <input id="sr-fee" className="ks-input" inputMode="decimal" value={fee} onChange={e => setFee(e.target.value)} placeholder="Без взноса" />
+          <label className="ks-label" htmlFor="sr-fee">{tr('Взнос за каждый матч, ₾')}</label>
+          <input id="sr-fee" className="ks-input" inputMode="decimal" value={fee} onChange={e => setFee(e.target.value)} placeholder={tr('Без взноса')} />
         </>
       )}
       {error && <p className="error">{error}</p>}
-      <button type="button" className="ks-btn" disabled={busy} onClick={() => void create()}>Создать матчи</button>
+      <button type="button" className="ks-btn" disabled={busy} onClick={() => void create()}>{tr('Создать матчи')}</button>
     </main>
   );
 }

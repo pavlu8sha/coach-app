@@ -7,12 +7,13 @@ import { EmptyState } from '../ui/components';
 import { Failure, Loading } from './Message';
 import SlotEdit, { type SlotForm } from './SlotEdit';
 import DayChange from './DayChange';
+import { tr } from '../i18n';
 
 interface Slot { id: string; weekday: number; starts_at: string; ends_at: string | null; location: string | null; kind: string; coaches: string | null }
 interface Match { id: string; played_on: string; opponent: string | null; goals_for: number | null; goals_against: number | null }
 interface GroupView { id: string; name: string; kids: string[]; slots: Slot[]; upcoming: Match[]; results: Match[] }
 
-const DAYS = ['', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+const DAYS = ['', tr('Пн'), tr('Вт'), tr('Ср'), tr('Чт'), tr('Пт'), tr('Сб'), tr('Вс')];
 const hm = (t: string | null) => (t ? t.slice(0, 5) : '');
 const fmtDate = (iso: string) => iso.split('-').reverse().slice(0, 2).join('.');
 // матчи команды ведутся без суффикса группы: у U10-A матчи команды «U10»
@@ -46,7 +47,7 @@ export default function Schedule({ all = false, editable = all, results = true, 
         for (const x of sortGroups((gr.data ?? []) as { id: string; name: string }[])) byGroup.set(x.id, { id: x.id, name: x.name, kids: [], slots: [], upcoming: [], results: [] });
       } else {
         const me = (await supabase.auth.getUser()).data.user?.id;
-        if (!me) return setError('Нет сессии');
+        if (!me) return setError(tr('Нет сессии'));
         const links = await loadMyChildren(); // доступ решает сервер (my_children, 0215), как RLS
         if (links.error) return setError(errMsg(links.error));
         for (const p of links.kids ?? []) {
@@ -79,19 +80,19 @@ export default function Schedule({ all = false, editable = all, results = true, 
     })();
   }, [all, reload]);
 
-  if (error) return <Failure title="Не удалось загрузить расписание" text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
-  if (!groups) return <Loading title={heading ? 'Расписание' : undefined} />;
+  if (error) return <Failure title={tr('Не удалось загрузить расписание')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
+  if (!groups) return <Loading title={heading ? tr('Расписание') : undefined} />;
   const nameList = ungrouped.filter(Boolean).join(', ');
   if (!groups.length && ungrouped.length) {
     // ребенок привязан, но группу ему еще не назначили: это не «связь не подтверждена»
     return (
       <main className="page">
-        {heading && <h1>Расписание</h1>}
-        <EmptyState icon="calendar" title="Группа еще не назначена" text={`Расписание появится, когда администратор клуба назначит группу${nameList ? `: ${nameList}` : ' ребенку'}.`} />
+        {heading && <h1>{tr('Расписание')}</h1>}
+        <EmptyState icon="calendar" title={tr('Группа еще не назначена')} text={nameList ? tr('Расписание появится, когда администратор клуба назначит группу: {nameList}.', { nameList }) : tr('Расписание появится, когда администратор клуба назначит группу ребенку.')} />
       </main>
     );
   }
-  if (!groups.length) return <main className="page">{heading && <h1>Расписание</h1>}<EmptyState icon="box" title="Пока пусто" text={all ? 'Расписание групп пока не опубликовано. Загляните позже.' : 'Расписание появится, когда администратор подтвердит связь с ребенком.'} /></main>;
+  if (!groups.length) return <main className="page">{heading && <h1>{tr('Расписание')}</h1>}<EmptyState icon="box" title={tr('Пока пусто')} text={all ? tr('Расписание групп пока не опубликовано. Загляните позже.') : tr('Расписание появится, когда администратор подтвердит связь с ребенком.')} /></main>;
 
   const done = () => {
     setEditing(null);
@@ -102,14 +103,14 @@ export default function Schedule({ all = false, editable = all, results = true, 
   }
   return (
     <main className="page">
-      {heading && <h1>Расписание</h1>}
+      {heading && <h1>{tr('Расписание')}</h1>}
       {groups.map(g => (
         <section className="ks-card" key={g.id}>
           <h2>{g.name}</h2>
           {g.kids.length > 0 && <p className="muted">{g.kids.join(', ')}</p>}
 
-          <h3>Тренировки</h3>
-          {g.slots.length === 0 && <p className="muted">Расписание пока не заполнено.</p>}
+          <h3>{tr('Тренировки')}</h3>
+          {g.slots.length === 0 && <p className="muted">{tr('Расписание пока не заполнено.')}</p>}
           <div>
             {g.slots.map(s => (
               <div className="ks-slot" key={s.id} style={editable && editing?.key === s.id ? { display: 'block' } : undefined}>
@@ -129,11 +130,11 @@ export default function Schedule({ all = false, editable = all, results = true, 
                     {editable && (
                       <span style={{ display: 'flex', flexDirection: 'column', gap: 6, flexShrink: 0 }}>
                         <button className="ks-btn secondary sm" onClick={() => setEditing({ group: g.id, key: s.id, slot: s })}>
-                          Изменить
+                          {tr('Изменить')}
                         </button>
                         {s.kind === 'Групповая' && !g.slots.some(o => o.kind === 'Групповая' && o.weekday === s.weekday && (o.starts_at < s.starts_at || (o.starts_at === s.starts_at && o.id < s.id))) && (
-                          <button className="ks-btn secondary sm" aria-label={`На один день: ${g.name}, ${DAYS[s.weekday]} ${hm(s.starts_at)}`} onClick={() => setDayChange({ group: g, date: nextDay(s.weekday) })}>
-                            На один день
+                          <button className="ks-btn secondary sm" aria-label={tr('На один день: {name}, {x} {x2}', { name: g.name, x: DAYS[s.weekday], x2: hm(s.starts_at) })} onClick={() => setDayChange({ group: g, date: nextDay(s.weekday) })}>
+                            {tr('На один день')}
                           </button>
                         )}
                       </span>
@@ -147,17 +148,17 @@ export default function Schedule({ all = false, editable = all, results = true, 
             <SlotEdit groupId={g.id} initial={editing.slot} onDone={done} onCancel={() => setEditing(null)} />
           ) : (
             <button className="ks-btn secondary" style={{ marginTop: 10 }} onClick={() => setEditing({ group: g.id, key: `new-${g.id}`, slot: { weekday: 1, starts_at: '', ends_at: null, location: null, kind: 'Групповая', coaches: null } })}>
-              Добавить тренировку
+              {tr('Добавить тренировку')}
             </button>
           ))}
 
           {g.upcoming.length > 0 && (
             <>
-              <h3>Ближайшие матчи</h3>
+              <h3>{tr('Ближайшие матчи')}</h3>
               <div>
                 {g.upcoming.map(m => (
                   <div className="ks-slot" key={m.id}>
-                    <span className="ks-slot-main">{m.opponent ?? 'Соперник уточняется'}</span>
+                    <span className="ks-slot-main">{m.opponent ?? tr('Соперник уточняется')}</span>
                     <span className="ks-slot-end">{fmtDate(m.played_on)}</span>
                   </div>
                 ))}
@@ -167,11 +168,11 @@ export default function Schedule({ all = false, editable = all, results = true, 
 
           {results && g.results.length > 0 && (
             <>
-              <h3>Последние результаты</h3>
+              <h3>{tr('Последние результаты')}</h3>
               <div>
                 {g.results.map(m => (
                   <div className="ks-slot" key={m.id}>
-                    <span className="ks-slot-main">{m.opponent ?? 'Матч'}</span>
+                    <span className="ks-slot-main">{m.opponent ?? tr('Матч')}</span>
                     <span className="ks-slot-end">
                       {m.goals_for}:{m.goals_against} · {fmtDate(m.played_on)}
                     </span>
@@ -183,10 +184,10 @@ export default function Schedule({ all = false, editable = all, results = true, 
         </section>
       ))}
       {ungrouped.length > 0 && (
-        <section className="ks-card" aria-label="Дети без группы">
-          <h2>Группа еще не назначена</h2>
+        <section className="ks-card" aria-label={tr('Дети без группы')}>
+          <h2>{tr('Группа еще не назначена')}</h2>
           {nameList && <p className="muted">{nameList}</p>}
-          <p className="muted">Расписание появится, когда администратор клуба назначит группу.</p>
+          <p className="muted">{tr('Расписание появится, когда администратор клуба назначит группу.')}</p>
         </section>
       )}
     </main>

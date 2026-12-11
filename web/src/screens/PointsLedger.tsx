@@ -5,6 +5,7 @@ import { grandTotal, latestMonth, ledgerLabel, monthLabel, monthOf, monthTotal, 
 import { supabase } from '../lib/supabase';
 import { EmptyState, Pill, SkeletonRows } from '../ui/components';
 import { Failure } from './Message';
+import { tr } from '../i18n';
 
 interface SeriesInfo {
   current: number;
@@ -163,9 +164,9 @@ export default function PointsLedger({ playerId, showEmpty = false }: { playerId
     return () => { off = true; };
   }, [playerId, month]);
 
-  if (error) return <Failure embedded title="Не удалось загрузить баллы" text={error} onRetry={() => setReload(n => n + 1)} />;
-  if (rows && rows.length === 0 && showEmpty) return <EmptyState icon="trophy" title="Баллов пока нет" text="Они появятся после тренировок и матчей." />;
-  if (!rows) return <section className="ks-card" aria-label="Баллы по новым правилам" aria-busy="true"><h2 style={{ marginTop: 0 }}>Баллы</h2><SkeletonRows count={3} /></section>;
+  if (error) return <Failure embedded title={tr('Не удалось загрузить баллы')} text={error} onRetry={() => setReload(n => n + 1)} />;
+  if (rows && rows.length === 0 && showEmpty) return <EmptyState icon="trophy" title={tr('Баллов пока нет')} text={tr('Они появятся после тренировок и матчей.')} />;
+  if (!rows) return <section className="ks-card" aria-label={tr('Баллы по новым правилам')} aria-busy="true"><h2 style={{ marginTop: 0 }}>{tr('Баллы')}</h2><SkeletonRows count={3} /></section>;
   if (rows.length === 0 || !month) return null;
   const inMonth = rows.filter(r => monthOf(r.event_date) === month);
   const total = monthTotal(rows, month);
@@ -174,24 +175,24 @@ export default function PointsLedger({ playerId, showEmpty = false }: { playerId
   const last = latestMonth(rows, today());
 
   return (
-    <section className="ks-card" aria-label="Баллы по новым правилам">
-      <h2 style={{ marginTop: 0 }}>Баллы</h2>
+    <section className="ks-card" aria-label={tr('Баллы по новым правилам')}>
+      <h2 style={{ marginTop: 0 }}>{tr('Баллы')}</h2>
       {stale && (
         <p className="muted" role="status" style={{ marginTop: 0 }}>
-          Не удалось обновить, данные могли устареть.{' '}
-          <button type="button" className="ks-back" onClick={() => setReload(n => n + 1)}>Обновить</button>
+          {tr('Не удалось обновить, данные могли устареть.')}{' '}
+          <button type="button" className="ks-back" onClick={() => setReload(n => n + 1)}>{tr('Обновить')}</button>
         </p>
       )}
       <div className="ks-line">
-        <button type="button" className="ks-btn secondary sm" aria-label="Предыдущий месяц" disabled={month <= first} onClick={() => setMonth(shiftMonth(month, -1))}>‹</button>
+        <button type="button" className="ks-btn secondary sm" aria-label={tr('Предыдущий месяц')} disabled={month <= first} onClick={() => setMonth(shiftMonth(month, -1))}>‹</button>
         <b>{monthLabel(month)}</b>
-        <button type="button" className="ks-btn secondary sm" aria-label="Следующий месяц" disabled={month >= last} onClick={() => setMonth(shiftMonth(month, 1))}>›</button>
+        <button type="button" className="ks-btn secondary sm" aria-label={tr('Следующий месяц')} disabled={month >= last} onClick={() => setMonth(shiftMonth(month, 1))}>›</button>
       </div>
-      <p style={{ margin: '8px 0 0' }}>За месяц: <b>{total}</b> {plural(total)}</p>
-      <p className="muted" style={{ margin: '2px 0 10px' }}>Всего накоплено: {all} {plural(all)}</p>
+      <p style={{ margin: '8px 0 0' }}>{tr('За месяц:')} <b>{total}</b> {plural(total)}</p>
+      <p className="muted" style={{ margin: '2px 0 10px' }}>{tr('Всего накоплено: {all} {x}', { all, x: plural(all) })}</p>
 
       {inMonth.length === 0 ? (
-        <p className="muted">В этом месяце начислений нет.</p>
+        <p className="muted">{tr('В этом месяце начислений нет.')}</p>
       ) : (
         inMonth.map(r => {
           const l = ledgerLabel(r);
@@ -209,31 +210,31 @@ export default function PointsLedger({ playerId, showEmpty = false }: { playerId
 
       {bench && bench.groups.length > 1 && (
         <div style={{ marginTop: 10 }}>
-          <p className="ks-label">Ваши баллы по группам</p>
+          <p className="ks-label">{tr('Ваши баллы по группам')}</p>
           {bench.groups.map((g, i) => (
-            <div className="ks-slot" key={i}><span className="ks-slot-main">{g.group_name ?? 'Группа не определена'}</span><Pill tone="primary">{g.personal}</Pill></div>
+            <div className="ks-slot" key={i}><span className="ks-slot-main">{g.group_name ?? tr('Группа не определена')}</span><Pill tone="primary">{g.personal}</Pill></div>
           ))}
         </div>
       )}
       {bench && (
         <div style={{ marginTop: 10 }}>
-          <p className="ks-label">Сравнение с группой</p>
+          <p className="ks-label">{tr('Сравнение с группой')}</p>
           {bench.groups.length === 0 ? (
-            <p className="muted">Нет данных</p>
+            <p className="muted">{tr('Нет данных')}</p>
           ) : (
             bench.groups.filter(g => g.status !== 'off').map((g, i) => (
               <div key={i}>
                 {g.group_name && <p style={{ margin: '8px 0 0', fontWeight: 700 }}>{g.group_name}</p>}
                 {g.status === 'ok' && g.avg != null && g.max != null ? (
                   <>
-                    <Row label="У вас" value={String(g.personal)} />
-                    <Row label="Среднее по группе" value={fmtAvg(g.avg)} />
-                    <Row label="Максимум в группе" value={String(g.max)} />
-                    {g.place ? <Row label="Место в группе" value={String(g.place)} /> : null}
+                    <Row label={tr('У вас')} value={String(g.personal)} />
+                    <Row label={tr('Среднее по группе')} value={fmtAvg(g.avg)} />
+                    <Row label={tr('Максимум в группе')} value={String(g.max)} />
+                    {g.place ? <Row label={tr('Место в группе')} value={String(g.place)} /> : null}
                   </>
                 ) : (
                   <p className="muted" style={{ margin: '4px 0' }}>
-                    {g.status === 'insufficient' ? 'Недостаточно данных для анонимного сравнения' : 'Нет данных'}
+                    {g.status === 'insufficient' ? tr('Недостаточно данных для анонимного сравнения') : tr('Нет данных')}
                   </p>
                 )}
               </div>
@@ -244,24 +245,24 @@ export default function PointsLedger({ playerId, showEmpty = false }: { playerId
 
       {series && (series.current > 0 || series.record > 0 || series.last_break) && (
         <>
-          <h3 style={{ marginTop: 14 }}>Серия посещений</h3>
+          <h3 style={{ marginTop: 14 }}>{tr('Серия посещений')}</h3>
           {series.current > 0 ? (
             <>
-              <Row label="Посещено подряд" value={String(series.current)} />
+              <Row label={tr('Посещено подряд')} value={String(series.current)} />
               {series.remaining != null && series.next_threshold && (
-                <Row label={`До бонуса за ${series.next_threshold} тренировок (+${series.next_bonus})`} value={`осталось ${series.remaining}`} />
+                <Row label={tr('До бонуса за {next_threshold} тренировок (+{next_bonus})', { next_threshold: series.next_threshold, next_bonus: series.next_bonus })} value={tr('осталось {remaining}', { remaining: series.remaining })} />
               )}
             </>
           ) : (
-            <p className="muted">{series.last_break ? `Серия прервана после пропуска тренировки ${fmtDate(series.last_break)}. Новая серия начнется с ближайшего занятия.` : 'Новая серия начнется с ближайшего занятия.'}</p>
+            <p className="muted">{series.last_break ? tr('Серия прервана после пропуска тренировки {x}. Новая серия начнется с ближайшего занятия.', { x: fmtDate(series.last_break) }) : tr('Новая серия начнется с ближайшего занятия.')}</p>
           )}
-          {series.record > 0 && <Row label="Личный рекорд" value={`${series.record} подряд`} />}
+          {series.record > 0 && <Row label={tr('Личный рекорд')} value={tr('{record} подряд', { record: series.record })} />}
           {series.finished_runs.length > 0 && (
             <div>
-              <p className="ks-label">Завершенные серии</p>
+              <p className="ks-label">{tr('Завершенные серии')}</p>
               {[...series.finished_runs].reverse().map((s, i) => (
                 <div className="ks-slot" key={i}>
-                  <span className="ks-slot-main">{s.length} подряд<span className="ks-muted">{fmtDate(s.from)} — {fmtDate(s.to)}</span></span>
+                  <span className="ks-slot-main">{tr('{sN} подряд', { sN: s.length })}<span className="ks-muted">{fmtDate(s.from)} — {fmtDate(s.to)}</span></span>
                 </div>
               ))}
             </div>

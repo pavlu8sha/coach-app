@@ -16,7 +16,7 @@ import { tgApp } from '../lib/telegram';
 import { EN } from './en';
 
 export type Lang = 'ru' | 'en';
-export type Vars = Record<string, string | number>;
+export type Vars = Record<string, string | number | null | undefined>;
 
 const KEY = 'ks.lang';
 let forced: Lang | null = null;

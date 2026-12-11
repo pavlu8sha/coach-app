@@ -90,6 +90,18 @@ describe('экран на английском', () => {
     expect(screen.getByText(/goals: 2/)).toBeInTheDocument();
   });
 
+  it('Я9: тренер: ошибки сервера, баллы и способ оплаты по-английски, а в базу уходит русское значение', async () => {
+    const { coachError, plural } = await import('../lib/coach');
+    setLangForTests('en');
+    expect(coachError('match not found')).toBe('Match not found.');
+    expect(plural(1)).toBe('point');
+    expect(plural(5)).toBe('points');
+    const { default: TrainerStaffSrc } = await import('../screens/TrainerStaff?raw');
+    expect(TrainerStaffSrc).toMatch(/<option value="Тренер">\{tr\('Тренер'\)\}<\/option>/);
+    setLangForTests('ru');
+    expect(coachError('match not found')).toBe('Матч не найден.');
+    expect(plural(5)).toBe('баллов');
+  });
   it('Я10: переключатель языка запоминает выбор на устройстве, перезапускает экран по адресу без ?lang', async () => {
     const { render, screen, fireEvent } = await import('@testing-library/react');
     const { default: LangSwitch } = await import('../ui/LangSwitch');
@@ -112,6 +124,12 @@ describe('экран на английском', () => {
     window.localStorage.removeItem('ks.lang');
     window.history.replaceState(null, '', '/');
   });
+
+  it('Я11: у тренера переключатель языка стоит на вкладке «Группа»', async () => {
+    const { default: GroupSrc } = await import('../screens/Group?raw');
+    expect(GroupSrc).toMatch(/\{notify && <LangSwitch \/>\}/);
+  });
+
   it('Я13: нижнее меню родителя, гостя и кассы, выход без сохранения и статус заказа идут через tr()', async () => {
     const app = SOURCES['../App.tsx'];
     expect(app).not.toMatch(/label: '[^']*[А-Яа-я]/);
@@ -123,5 +141,14 @@ describe('экран на английском', () => {
     expect(tr('Расписание')).toBe(EN['Расписание']);
     setLangForTests('ru');
     expect(orderStatusLabel('ready')).toBe('Готов к выдаче');
+  });
+  it('Я14: в меню тренера и админа на английском нет двух одинаковых пунктов («Отметки» и «Посещаемость»)', async () => {
+    const { coachBar } = await import('../lib/coachMenu');
+    setLangForTests('en');
+    for (const withKid of [false, true]) {
+      const labels = coachBar(withKid).map(x => tr(x.label));
+      expect(new Set(labels).size).toBe(labels.length);
+    }
+    expect(tr('Отметки')).not.toBe(tr('Посещаемость'));
   });
 });
