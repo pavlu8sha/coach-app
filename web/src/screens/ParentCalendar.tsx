@@ -62,7 +62,8 @@ function statusLabel(event: CalendarEvent) {
   return event.title.includes('расписанию') ? 'По расписанию' : 'Предстоит';
 }
 
-export default function ParentCalendar() {
+// heading=false: заголовок рисует экран-обертка («Расписание» родителя, #1044)
+export default function ParentCalendar({ heading = true }: { heading?: boolean } = {}) {
   const [children, setChildren] = useState<Child[]>([]);
   // выбор ребёнка, месяц и день живут в записи стека: уход на другую вкладку и возврат ничего не сбрасывают
   const [playerId, setPlayerId] = useNavState('pc.child', '', { persist: { kind: 'uuid' } });
@@ -217,7 +218,7 @@ export default function ParentCalendar() {
 
   return (
     <main className="page">
-      <h1>Календарь ребёнка</h1>
+      {heading && <h1>Календарь ребёнка</h1>}
       <label htmlFor="parent-calendar-child" style={{ display: 'block', marginBottom: 6, fontSize: 14, fontWeight: 600 }}>Ребёнок</label>
       <select
         id="parent-calendar-child"

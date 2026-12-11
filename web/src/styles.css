@@ -86,3 +86,15 @@ h3 { font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; color
 .ks-due .ks-line > span[role='img'] { display: inline-flex; flex: none; }
 /* На самой узкой ширине (320 px) дата и способ оплаты в два столбца обрезали значение даты: ставим друг под другом */
 @media (max-width: 359px) { .ks-due .two.pay-fields { grid-template-columns: minmax(0, 1fr); } }
+
+/* «Расписание» родителя: заголовок вкладки и переключатель в одном месте на всех вкладках (#1044, пункт 5) */
+.ks-ps-head { max-width: 560px; margin: 0 auto; padding: 20px 16px 0; }
+.ks-ps-head + .page { padding-top: 12px; }
+
+/* Форма шаблона занятия: поля «Начало» и «Окончание» на одной высоте, даже если подпись переносится; отступ перед кнопками (#1044, пункт 6) */
+.two.ks-time-pair { align-items: end; }
+.ks-form-actions { margin-top: 16px; }
+
+/* «Оплаты», строка игрока: имя и фамилия в одну строку, бейдж суммы справа и при скидке переносится внутри себя (#706, #1044) */
+.ks-pay-head > b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ks-pay-head > .ks-pill { white-space: normal; max-width: 55%; text-align: right; justify-content: flex-end; }

@@ -4,7 +4,6 @@ import { errMsg } from '../lib/coach';
 import type { PendingConsent } from '../lib/linkRequests';
 import { supabase } from '../lib/supabase';
 import { Avatar } from '../ui/components';
-import { useMainButton } from '../ui/nav';
 import Privacy from './Privacy';
 
 // Запрос подтверждён, но доступ к ребёнку открывается только после согласия родителя на обработку данных (новая модель согласий, #238).
@@ -34,7 +33,7 @@ export default function ConsentAccept({ items, onDone, embedded = false }: { ite
       setBusy(false);
     }
   };
-  const native = useMainButton({ text: 'Принять согласие', visible: agreed && !policy, enabled: !busy, loading: busy, onClick: () => void accept() });
+  // Кнопка всегда внутри карточки согласия: нативная кнопка Telegram стоит под нижним меню, далеко от карточки (#1044, пункт 1).
 
   if (policy) return <Privacy onBack={() => nav.back()} />;
   const H = embedded ? 'h2' : 'h1';
@@ -65,11 +64,9 @@ export default function ConsentAccept({ items, onDone, embedded = false }: { ite
         </label>
         {!agreed && <p className="muted note">Отметьте согласие, чтобы продолжить.</p>}
         {error && <p className="error" role="alert">{error}</p>}
-        {!native && (
-          <button type="button" className="ks-btn" style={{ marginTop: 12 }} disabled={busy || !agreed} onClick={() => void accept()}>
-            {busy ? 'Принимаю…' : 'Принять согласие'}
-          </button>
-        )}
+        <button type="button" className="ks-btn" style={{ marginTop: 12 }} disabled={busy || !agreed} onClick={() => void accept()}>
+          {busy ? 'Принимаю…' : 'Принять согласие'}
+        </button>
       </div>
     </Wrap>
   );

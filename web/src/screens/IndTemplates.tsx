@@ -115,13 +115,13 @@ export default function IndTemplates() {
         <form className="ks-card" onSubmit={e => { e.preventDefault(); void save(); }}>
           <h3 className="ks-section-title">{editing ? 'Изменить шаблон' : 'Новый шаблон'}</h3>
           <label className="field">День недели<select value={form.isodow} onChange={e => setForm(f => ({ ...f, isodow: e.target.value }))}>{DAYS.slice(1).map((d, i) => <option key={d} value={i + 1}>{d}</option>)}</select></label>
-          <div className="two">
+          <div className="two ks-time-pair">
             <label className="field">Начало<input type="time" value={form.start} onChange={e => setForm(f => ({ ...f, start: e.target.value }))} /></label>
             <label className="field">Окончание (необязательно)<input type="time" value={form.end} onChange={e => setForm(f => ({ ...f, end: e.target.value }))} /></label>
           </div>
           <Segmented label="Тип тренировки" value={form.gk ? 'gk' : 'ind'} onChange={v => setForm(f => ({ ...f, gk: v === 'gk' }))} items={[{ value: 'ind', label: 'Индивидуальные' }, { value: 'gk', label: 'Вратари' }]} />
           <SwitchRow id="tpl-active" label="Шаблон активен" checked={form.active} onChange={v => setForm(f => ({ ...f, active: v }))} />
-          <div className="ks-actions">
+          <div className="ks-actions ks-form-actions">
             <button type="submit" className="ks-btn" disabled={busy === 'save'}>{editing ? 'Сохранить' : 'Создать'}</button>
             <button type="button" className="ks-btn secondary" onClick={cancel}>Отмена</button>
           </div>

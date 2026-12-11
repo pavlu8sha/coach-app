@@ -53,3 +53,13 @@ export function attendanceTone(pct: number | null, low: number, high: number): A
   if (pct >= high) return 'success';
   return 'warning';
 }
+
+// Цвет полосы для светофора: тот же в статистике посещаемости и в полосе оплаты группы («Оплаты», #1044).
+export const BAR_COLOR: Record<AttendanceTone, string> = { danger: 'var(--ks-danger)', warning: 'var(--ks-warning-fill)', success: 'var(--ks-success)', neutral: 'var(--ks-primary)' };
+
+// Цвет полосы оплаты группы по доле оплативших: пороги те же, что у посещаемости (stats.lowPct / stats.highPct);
+// неверные пороги или «Не рассчитано»: без светофора (neutral).
+export function payBarTone(pct: number | null, low: number, high: number, uncalc: boolean, thresholdsBad: boolean): AttendanceTone {
+  if (uncalc || thresholdsBad) return 'neutral';
+  return attendanceTone(pct, low, high);
+}

@@ -246,7 +246,7 @@ export default function Matches() {
         <div className="ks-card" aria-label="Итоги команды">
           <div className="ks-line"><span>Сыграно: {res.games}</span></div>
           <ResultTiles wins={res.wins} draws={res.draws} losses={res.losses} />
-          <div className="ks-line">
+          <div className="ks-line" style={{ marginTop: 10 }}>
             <span className="ks-muted">Последние матчи</span>
             <span role="list" aria-label="Последние матчи" style={{ display: 'inline-flex', gap: 4 }}>
               {res.form.map((k, i) => <span role="listitem" key={i} aria-label={FORM[k].name}><Pill tone={FORM[k].tone}>{FORM[k].letter}</Pill></span>)}

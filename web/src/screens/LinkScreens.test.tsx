@@ -116,14 +116,17 @@ describe('С11: согласие после подтверждения', () => {
     expect(screen.queryByText('Не удалось загрузить данные')).toBeNull();
   });
 
-  it('нативная кнопка Telegram «Принять согласие» показывается только после галочки', async () => {
+  it('в Telegram кнопка «Принять согласие» внутри карточки согласия, нативная кнопка под нижним меню не показывается (#1044)', async () => {
     const app = tgApp();
     (window as unknown as W).Telegram = { WebApp: app };
     fake.rpc.my_pending_consents = () => pending;
     render(<Home />);
     fireEvent.click(await screen.findByRole('checkbox'));
-    await waitFor(() => expect(app.MainButton.show).toHaveBeenCalled());
-    expect(app.MainButton.setText).toHaveBeenCalledWith('Принять согласие');
+    const btn = await screen.findByRole('button', { name: 'Принять согласие' });
+    expect(btn).toBeEnabled();
+    expect(btn.closest('.ks-consent')).not.toBeNull();
+    expect(app.MainButton.show).not.toHaveBeenCalled();
+    expect(app.MainButton.setText).not.toHaveBeenCalledWith('Принять согласие');
   });
 });
 

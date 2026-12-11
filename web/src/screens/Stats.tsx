@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { addDays, coachError, today } from '../lib/coach';
-import { attendanceTone, matchHighlights, prevWeek, seasonStart, thisWeek, type ScoredMatch } from '../lib/seasonStats';
+import { BAR_COLOR, attendanceTone, matchHighlights, prevWeek, seasonStart, thisWeek, type ScoredMatch } from '../lib/seasonStats';
 import { settingNumber, settingNumberError, useClubSettings } from '../lib/clubSettings';
 import { supabase } from '../lib/supabase';
 import { EmptyState, Pill, Segmented } from '../ui/components';
@@ -67,8 +67,6 @@ function usePeriod(scope: string) {
 
 interface MRow { kind: 'team' | 'player'; team: string; name: string | null; games: number | null; wins: number | null; draws: number | null; losses: number | null; goals_for: number | null; goals_against: number | null; played: number | null; goals: number | null }
 
-const BAR_COLOR = { danger: 'var(--ks-danger)', warning: 'var(--ks-warning-fill)', success: 'var(--ks-success)', neutral: 'var(--ks-primary)' } as const;
-
 function Tile({ value, label, badge }: { value: string; label: string; badge?: ReactNode }) {
   // значок результата стоит рядом с числом, а не после подписи: иначе на узком экране он переносится на отдельную строку
   return (
@@ -79,7 +77,8 @@ function Tile({ value, label, badge }: { value: string; label: string; badge?: R
 }
 
 type Res = 'В' | 'Н' | 'П';
-const RES_TONE = { В: 'success', Н: 'neutral', П: 'danger' } as const;
+// ничья желтая во всем приложении, как в «Матчах» родителя и профиле игрока (#1044, пункт 4)
+const RES_TONE = { В: 'success', Н: 'warning', П: 'danger' } as const;
 const resOf = (f: number, a: number): Res => (f > a ? 'В' : f < a ? 'П' : 'Н');
 function ResPill({ r }: { r: Res }) { return <Pill tone={RES_TONE[r]}>{r}</Pill>; }
 
@@ -145,7 +144,7 @@ function Matches({ own }: { own: boolean }) {
               <summary className="ks-disclosure"><b>Последние матчи</b></summary>
               <ul style={{ listStyle: 'none', margin: '8px 0 0', padding: 0 }}>
                 {shownGames.map((g, i) => (
-                  <li className="ks-line" key={i} style={{ padding: '4px 0' }}>
+                  <li className="ks-line pin-end" key={i} style={{ padding: '4px 0' }}>
                     <span style={{ overflowWrap: 'anywhere', minWidth: 0 }}>{g.played_on.slice(8, 10)}.{g.played_on.slice(5, 7)} · {g.team}{g.opponent ? ` — ${g.opponent}` : ''}</span>
                     <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><b>{g.goals_for}:{g.goals_against}</b><ResPill r={resOf(g.goals_for as number, g.goals_against as number)} /></span>
                   </li>

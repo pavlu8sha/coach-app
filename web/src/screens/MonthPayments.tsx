@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { hasSubscription, sortGroups, today, errMsg } from '../lib/coach';
 import { settingNumber, settingNumberError, useClubSettings } from '../lib/clubSettings';
+import { BAR_COLOR, payBarTone } from '../lib/seasonStats';
 import { isMissingColumn, perVisitMonth, type PayMode } from '../lib/payMode';
 import { DEBT_START } from '../lib/debtSeason';
 import { supabase } from '../lib/supabase';
@@ -65,6 +66,10 @@ export default function MonthPayments() {
   const autoMonth = settings.loaded && new Date().getDate() >= settingNumber(settings.values, 'payments.nextMonthDay') ? nextMonth(monthIso(new Date())) : monthIso(new Date());
   const month = pickedMonth ?? autoMonth;
   const nextDayError = settingNumberError(settings.values, 'payments.nextMonthDay');
+  // полоса оплаты группы красится по доле оплативших так же, как посещаемость в статистике (те же пороги клуба)
+  const lowPct = settingNumber(settings.values, 'stats.lowPct');
+  const highPct = settingNumber(settings.values, 'stats.highPct');
+  const pctBad = Boolean(settingNumberError(settings.values, 'stats.lowPct') || settingNumberError(settings.values, 'stats.highPct')) || highPct < lowPct;
   const [groups, setGroups] = useState<Group[]>([]);
   const [prices, setPrices] = useState<Price[]>([]);
   const [players, setPlayers] = useState<Pl[] | null>(null);
@@ -190,11 +195,13 @@ export default function MonthPayments() {
             const gDone = gp.filter(done).length;
             const gTotal = gp.reduce((s, x) => s + gotOf(x), 0);
             const gExp = gp.reduce((s, x) => s + (tariffOf(x) ?? 0), 0);
+            const gPct = gp.length ? Math.round((gDone * 100) / gp.length) : 0;
+            const gTone = payBarTone(gPct, lowPct, highPct, noMode, pctBad);
             return (
               <details className="ks-group" key={g.id} open={onlyDebt || !!needle}>
                 <summary>
                   <div className="ks-line"><b>{g.name}</b><span className="muted">{noMode ? `${gp.length} игр.` : `${gDone} из ${gp.length}`}</span></div>
-                  <div className="ks-bar" aria-hidden="true"><i style={{ width: `${gp.length ? Math.round((gDone * 100) / gp.length) : 0}%` }} /></div>
+                  <div className="ks-bar" aria-hidden="true" data-tone={gTone}><i style={{ width: `${gPct}%`, background: BAR_COLOR[gTone] }} /></div>
                   <p className="muted" style={{ fontSize: 13 }}>{noMode ? `внесено ${gel(gTotal)}` : `внесено ${gel(gTotal)} из ${gel(gExp)}`}</p>
                 </summary>
                 {shown.map(p => (
@@ -243,8 +250,9 @@ export function Row({ player, title, month, tariff, got, sub, paidUp, uncalc = f
   };
   return (
     <div className="ks-card">
-      <div className="ks-line pin-end">
-        <b style={{ overflowWrap: 'anywhere' }}>{title ?? player.full_name}</b>
+      {/* имя и фамилия в одну строку; длинный бейдж («Скидка · внесено …») переносится внутри себя справа, а не сдвигает имя (#706, #1044) */}
+      <div className="ks-line pin-end ks-pay-head">
+        <b title={title ?? player.full_name}>{title ?? player.full_name}</b>
         <Pill tone={uncalc || (advance && !paidUp) ? 'neutral' : paidUp ? 'success' : 'danger'} dot>{sub?.written_off || sub?.discount ? `${CLOSURE_LABELS[sub.closed_kind ?? (sub.written_off ? 'forgiven' : 'discount')]}${got > 0 ? ` · внесено ${gel(got)}` : ''}` : `${gel(got)}${tariff !== null && !uncalc ? ` из ${gel(tariff)}` : ''}`}</Pill>
       </div>
       {(sub?.discount || sub?.written_off) && sub.closed_reason && sub.closed_reason !== LEGACY_REASON && <p className="ks-muted" style={{ fontSize: 13, margin: '4px 0 0' }}>Причина: {sub.closed_reason}</p>}
