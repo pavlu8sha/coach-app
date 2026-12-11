@@ -39,10 +39,10 @@ describe('публичная ссылка: выпуск', () => {
     expect(screen.getByRole('group', { name: 'Подтверждение' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Создать' }));
     const addr = (await screen.findByTestId('card-link-url'));
-    expect(addr.textContent).toBe(`${window.location.origin}/card/${TOK}`);
+    expect(addr.textContent).toBe(`${window.location.origin}/card#${TOK}`);
     expect(fake.rpcCalls('player_card_link_create')).toEqual([{ p: 'p1', fields: { first_name: true, position: false, number: false, group: false, birth_year: false } }]);
     fireEvent.click(screen.getByRole('button', { name: 'Копировать' }));
-    await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledWith(`${window.location.origin}/card/${TOK}`));
+    await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledWith(`${window.location.origin}/card#${TOK}`));
   });
 
   it('«Открыть» в Telegram открывает ссылку во внешнем браузере без копирования', async () => {
@@ -55,7 +55,7 @@ describe('публичная ссылка: выпуск', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Создать' }));
       await screen.findByTestId('card-link-url');
       fireEvent.click(screen.getByRole('button', { name: 'Открыть' }));
-      expect(openLink).toHaveBeenCalledWith(`${window.location.origin}/card/${TOK}`);
+      expect(openLink).toHaveBeenCalledWith(`${window.location.origin}/card#${TOK}`);
     } finally {
       delete (window as unknown as { Telegram?: unknown }).Telegram;
     }
@@ -136,7 +136,7 @@ describe('публичная ссылка: управление', () => {
     open();
     fireEvent.click(await screen.findByRole('button', { name: 'Выпустить новую' }));
     const addr = (await screen.findByTestId('card-link-url'));
-    expect(addr.textContent).toBe(`${window.location.origin}/card/${'c'.repeat(64)}`);
+    expect(addr.textContent).toBe(`${window.location.origin}/card#${'c'.repeat(64)}`);
   });
 
   it('«Отключить» возвращает к выпуску', async () => {

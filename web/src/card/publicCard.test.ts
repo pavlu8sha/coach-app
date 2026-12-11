@@ -1,6 +1,6 @@
 import { screen, waitFor } from '@testing-library/dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { cardTokenFromPath, mountPublicCard } from './publicCard';
+import { cardTokenFromLocation, cardTokenFromPath, mountPublicCard } from './publicCard';
 
 // Публичная страница карточки (К3, docs/PLAYER_CARD_PUBLIC_ACCEPTANCE.md П2.1–П2.2)
 const TOK = 'a'.repeat(64);
@@ -15,12 +15,30 @@ function api(reply: unknown, status = 200) {
     return new Response(JSON.stringify(reply), { status });
   }));
 }
-const mount = (path: string) => {
+const mount = (path: string, hash = '') => {
   document.body.innerHTML = '<div id="root"></div>';
   const root = document.getElementById('root') as HTMLElement;
-  mountPublicCard(root, path);
+  mountPublicCard(root, path, hash);
   return root;
 };
+
+describe('адрес карточки с токеном после #', () => {
+  it('токен из /card#<токен>: Cloudflare не может потерять его при переадресации', () => {
+    expect(cardTokenFromLocation('/card', `#${TOK}`)).toBe(TOK);
+    expect(cardTokenFromLocation('/card/', `#${TOK}`)).toBe(TOK);
+    expect(cardTokenFromLocation('/card', '#abc')).toBeNull();
+    expect(cardTokenFromLocation('/card', '')).toBeNull();
+    expect(cardTokenFromLocation('/camp', `#${TOK}`)).toBeNull();
+    expect(cardTokenFromLocation(`/card/${TOK}`, '')).toBe(TOK); // прежний вид адреса работает
+  });
+
+  it('страница по /card#<токен> запрашивает сервер с этим токеном', async () => {
+    api({ group: 'U10-A', birth_year: 2018 });
+    mount('/card', `#${TOK}`);
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({ tok: TOK });
+  });
+});
 
 describe('адрес карточки', () => {
   it('токен берётся только из /card/<токен>', () => {

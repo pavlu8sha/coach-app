@@ -13,7 +13,7 @@ const LABELS: { k: keyof Fields; label: string }[] = [
 ];
 type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; active: boolean; fields: Fields };
 
-export const cardLinkUrl = (tok: string) => `${window.location.origin}/card/${tok}`;
+export const cardLinkUrl = (tok: string) => `${window.location.origin}/card#${tok}`;
 const anyOn = (f: Fields) => Object.values(f).some(Boolean);
 
 export default function PlayerCardLink({ playerId }: { playerId: string }) {

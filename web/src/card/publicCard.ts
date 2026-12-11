@@ -18,6 +18,16 @@ export function cardTokenFromPath(pathname: string): string | null {
   return TOKEN.test(parts[1]) ? parts[1] : null;
 }
 
+/** Токен из адреса /card#<токен> (основной вид) или /card/<токен> (прежний): после # адрес не уходит на сервер и не теряется при переадресации. */
+export function cardTokenFromLocation(pathname: string, hash: string): string | null {
+  const fromPath = cardTokenFromPath(pathname);
+  if (fromPath) return fromPath;
+  const parts = pathname.split('/').filter(Boolean);
+  if (parts.length !== 1 || parts[0] !== 'card') return null;
+  const h = hash.startsWith('#') ? hash.slice(1) : hash;
+  return TOKEN.test(h) ? h : null;
+}
+
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cls?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
   if (text !== undefined) e.textContent = text;
@@ -89,8 +99,8 @@ async function render(root: HTMLElement, c: PublicCard) {
   root.replaceChildren(main);
 }
 
-export function mountPublicCard(root: HTMLElement, pathname: string): void {
-  const tok = cardTokenFromPath(pathname);
+export function mountPublicCard(root: HTMLElement, pathname: string, hash = ''): void {
+  const tok = cardTokenFromLocation(pathname, hash);
   // Код нужен только для разбора обращений: P = в адресе нет токена, S = сервер вернул пусто. Причину (отключена, устарела) он не раскрывает.
   const dead = (code: 'P' | 'S') => message(root, 'Ссылка не работает', `Попросите родителя прислать новую ссылку. Код: ${code}`);
   if (!tok) return dead('P');
