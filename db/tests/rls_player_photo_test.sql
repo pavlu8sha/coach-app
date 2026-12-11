@@ -2,7 +2,7 @@
 -- Права проверяются на базе с привилегиями по умолчанию Supabase: объекты пересоздаются после alter default privileges.
 begin;
 create extension if not exists pgtap;
-select plan(50);
+select plan(54);
 
 alter default privileges in schema public grant select, insert, update, delete on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
@@ -29,12 +29,13 @@ create function jpg_exif() returns text language sql immutable as $$ select enco
 
 -- Клуб 1, группа 2; админ 10, тренер 11; родители 21 (игрок 31), 22 (игрок 32), 23 (отозван у игрока 31), 24 (без связи); ребёнок 41 (игрок 31), ребёнок 42 (игрок 32).
 insert into clubs (id, name) values (tx(1), 'Клуб');
-insert into groups (id, club_id, name) values (tx(2), tx(1), 'U10-A');
+insert into groups (id, club_id, name) values (tx(2), tx(1), 'U10-A'), (tx(3), tx(1), 'U11-A');
 insert into users (id, telegram_id, display_name, is_admin, club_id, chosen_role) values
   (tx(10), 8010, 'Админ', true, tx(1), null), (tx(11), 8011, 'Тренер', false, tx(1), null),
+  (tx(12), 8012, 'Тренер другой группы', false, tx(1), null),
   (tx(21), 8021, 'Р21', false, tx(1), null), (tx(22), 8022, 'Р22', false, tx(1), null), (tx(23), 8023, 'Р23', false, tx(1), null), (tx(24), 8024, 'Р24', false, tx(1), null),
   (tx(41), 8041, 'Ребёнок 31', false, tx(1), 'child'), (tx(42), 8042, 'Ребёнок 32', false, tx(1), 'child');
-insert into coach_groups (user_id, group_id) values (tx(11), tx(2));
+insert into coach_groups (user_id, group_id) values (tx(11), tx(2)), (tx(12), tx(3));
 insert into players (id, club_id, group_id, full_name) values (tx(31), tx(1), tx(2), 'Синтетик Альфа'), (tx(32), tx(1), tx(2), 'Синтетик Бета');
 insert into player_guardians (player_id, user_id, consent_version, consent_given_at) values
   (tx(31), tx(21), 'lawyer-2026-11-v1', now()), (tx(32), tx(22), 'lawyer-2026-11-v1', now());
@@ -101,9 +102,13 @@ select isnt((select player_photo_get(tx(31)) ->> 'photo'), null, 'Ф1.2: реб�
 
 -- Ф1.2: остальные не читают
 select as_user(tx(11));
-select throws_ok($$select player_photo_get(tx(31))$$, '42501', null, 'Ф1.2: тренер не читает');
+select isnt((select player_photo_get(tx(31)) ->> 'photo'), null, 'Ф1.2: тренер группы игрока читает фото');
+select is((select player_photo_get(tx(31)) ->> 'can_edit'), 'false', 'Ф1.2: тренеру can_edit = false');
 select as_user(tx(10));
-select throws_ok($$select player_photo_get(tx(31))$$, '42501', null, 'Ф1.2: администратор не читает');
+select isnt((select player_photo_get(tx(31)) ->> 'photo'), null, 'Ф1.2: администратор читает фото');
+select is((select player_photo_get(tx(31)) ->> 'can_edit'), 'false', 'Ф1.2: администратору can_edit = false');
+select as_user(tx(12));
+select throws_ok($$select player_photo_get(tx(31))$$, '42501', null, 'Ф1.2: тренер другой группы не читает');
 select as_user(tx(22));
 select throws_ok($$select player_photo_get(tx(31))$$, '42501', null, 'Ф1.2: чужой родитель не читает');
 select as_user(tx(42));
@@ -114,6 +119,8 @@ select as_anon();
 select throws_ok($$select player_photo_get(tx(31))$$, '42501', null, 'Ф1.2: anon не читает');
 
 -- Ф1.1: прямой доступ закрыт
+select as_user(tx(10));
+select throws_ok($$select * from player_photos$$, '42501', null, 'Ф1.1: прямой SELECT от администратора отклонён');
 select as_user(tx(21));
 select throws_ok($$select * from player_photos$$, '42501', null, 'Ф1.1: прямой SELECT от родителя отклонён');
 select throws_ok($$delete from player_photos$$, '42501', null, 'Ф1.1: прямой DELETE отклонён');

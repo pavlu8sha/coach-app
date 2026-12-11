@@ -1,10 +1,10 @@
 -- 0271 (К2, Issue #654): приватное фото игрока для личной карточки. Условия: docs/PLAYER_PHOTO_ACCEPTANCE.md (Ф1.1–Ф1.10).
 -- Фото лежит в закрытой таблице player_photos (одно на игрока, JPEG до 300 КБ). У ролей anon, authenticated и service_role прав на таблицу нет,
 -- работа только через security definer-функции:
---  * player_photo_get(p): родитель с действующим доступом или ребёнок; отдаёт {photo: base64 | null, can_edit};
+--  * player_photo_get(p): родитель с действующим доступом, ребёнок, администратор или тренер группы игрока; отдаёт {photo: base64 | null, can_edit}, can_edit только у родителя;
 --  * player_photo_set(p, photo): только родитель; проверяет base64, размер, сигнатуру JPEG и отсутствие Exif; замена перезаписывает;
 --  * player_photo_remove(p): только родитель; стирает строку.
--- Тренер, администратор, чужие родители и anon фото не получают. Загрузка и удаление пишутся в audit_log без байтов.
+-- Тренер другой группы, чужие родители и anon фото не получают; администратор и тренер группы игрока только смотрят. Загрузка и удаление пишутся в audit_log без байтов.
 -- Откат: db/ops/rollback-0271-player-photo.sql (перед откатом выгрузить фото). Применять в SQL Editor целиком, сначала db/ops/preflight.sql.
 create table if not exists player_photos (
   player_id uuid primary key references players(id) on delete cascade,
@@ -22,7 +22,7 @@ language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare u uuid := current_user_id(); parent boolean; b bytea;
 begin
   parent := u is not null and is_guardian_of(p) and parent_access_ok(u, p);
-  if u is null or not (parent or is_self_player(p)) then raise exception 'forbidden' using errcode = '42501'; end if;
+  if u is null or not (parent or is_self_player(p) or is_admin() or is_coach_of_player(p)) then raise exception 'forbidden' using errcode = '42501'; end if;
   select image into b from player_photos where player_id = p;
   return jsonb_build_object('photo', case when b is null then null else translate(encode(b, 'base64'), E'\n', '') end, 'can_edit', parent);
 end $$;
