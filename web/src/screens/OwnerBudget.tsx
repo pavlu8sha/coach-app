@@ -5,6 +5,7 @@ import { ListRow, Pill, Segmented } from '../ui/components';
 import { Loading } from './Message';
 import { gel } from './MonthPayments';
 import { tbilisiToday } from './OwnerExpenses';
+import { ownerRequestKey, clearOwnerRequestKey } from '../lib/ownerRequestKey';
 
 // Карточка «Бюджет» мероприятия или сбора для владельца (#269, шаг 4а). Условия: docs/acceptance/owner-finance-269-event-budget-2026-12-10.md.
 // Все считает сервер одним вызовом owner_event_budget (0269): клуб и пользователь в вызов не передаются; при сбое только ошибка, без частичных сумм.
@@ -31,8 +32,13 @@ const ERR: [string, string][] = [
   ['bad expense', 'Расход не найден или уже отменен: обновите экран.'],
   ['bad target', 'Мероприятие или сбор не найдены.'],
   ['bad type', 'Тип строки менять нельзя.'],
+  ['request id reused', 'Данные изменились после неудачной попытки. Проверьте журнал и повторите.'],
+  ['request id required', 'Нужна свежая версия приложения: закройте и откройте его заново.'],
   ['network', 'Нет связи. Попробуйте еще раз.'],
 ];
+// #1023: ключ операции прочего поступления (0278), общий с экраном «Прочие поступления»: одна и та же операция, один ключ
+const INC_SCOPE = 'other_income';
+const incWithKey = (a: Record<string, unknown>) => ({ ...a, p_request: ownerRequestKey(INC_SCOPE, a) });
 const budgetErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? 'Не получилось. Попробуйте еще раз.';
 const isForbidden = (e: { message: string; code?: string }) => e.code === '42501' || /forbidden/i.test(e.message);
 const num = (s: string) => Number(s.replace(/\s/g, '').replace(',', '.'));
@@ -83,13 +89,13 @@ export default function OwnerBudget({ kind, id }: { kind: Kind; id: string }) {
     })();
   }, [kind, id, bump]);
 
-  const run = async (call: () => PromiseLike<{ error: { message: string } | null }>) => {
+  const run = async (call: () => PromiseLike<{ error: { message: string } | null }>, done?: () => void) => {
     if (lock.current) return;
     lock.current = true;
     setBusy(true); setFormErr(null);
     try {
       const r = await call();
-      if (r.error) setFormErr(budgetErr(r.error.message)); else { setMode(null); setBump(b => b + 1); }
+      if (r.error) setFormErr(budgetErr(r.error.message)); else { done?.(); setMode(null); setBump(b => b + 1); }
     } catch { setFormErr(budgetErr('network')); } finally { lock.current = false; setBusy(false); }
   };
 
@@ -233,7 +239,7 @@ export default function OwnerBudget({ kind, id }: { kind: Kind; id: string }) {
           <p className="ks-muted" role="note">Платежи участников повторно не вносятся: они уже в доходах.</p>
           {formErr && <p role="alert" className="ks-muted">{formErr}</p>}
           <div className="ks-btns">
-            <button type="button" className="ks-btn" disabled={busy || !incSource.trim()} onClick={() => void run(() => supabase.rpc('owner_other_income_add', { p_received_on: spent, p_amount: num(amount), p_source: incSource.trim(), p_method: method, p_comment: comment.trim() || null, p_kind: kind, p_target: id, p_line: incLine || null }))}>Внести поступление</button>
+            <button type="button" className="ks-btn" disabled={busy || !incSource.trim()} onClick={() => void run(() => supabase.rpc('owner_other_income_add', incWithKey({ p_received_on: spent, p_amount: num(amount), p_source: incSource.trim(), p_method: method, p_comment: comment.trim() || null, p_kind: kind, p_target: id, p_line: incLine || null })), () => clearOwnerRequestKey(INC_SCOPE))}>Внести поступление</button>
             <button type="button" className="ks-btn secondary" onClick={() => setMode(null)}>Отмена</button>
           </div>
         </div>

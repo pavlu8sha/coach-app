@@ -168,7 +168,7 @@ preflight_partial "без 0236" '0236_revoke_consent_idempotent' 0236_revoke_con
 # 0239 (права service_role на сборы, #602) самостоятельна: на базе без неё preflight не падает (to_regclass, has_table_privilege), строка 0239 даёт NOT_APPLIED.
 preflight_partial "без 0239" '0239_camp_service_role_privileges' 0239_camp_service_role_privileges
 # 0240 (основа Owner, #269 PR-A) самостоятельна: на базе без неё схемы и функций нет (to_regnamespace/to_regclass/to_regprocedure), строка 0240 даёт NOT_APPLIED.
-preflight_partial "без 0240, 0242, 0243, 0250, 0256, 0257, 0258 и 0259" '0240_owner_foundation|0242_owner_income|0243_owner_income_breakdown|0250_owner_expenses|0256_owner_expense_templates|0257_owner_salaries|0258_pay_rates|0259_salary_calc|0265_salary_period_close|0267_owner_report|0269_owner_event_budget|0272_owner_directions|0275_owner_other_income|0276_owner_income_import_not_money' 0240_owner_foundation 0242_owner_income 0243_owner_income_breakdown 0250_owner_expenses 0256_owner_expense_templates 0257_owner_salaries 0258_pay_rates 0259_salary_calc 0265_salary_period_close 0267_owner_report 0269_owner_event_budget 0272_owner_directions 0275_owner_other_income 0276_owner_income_import_not_money
+preflight_partial "без 0240, 0242, 0243, 0250, 0256, 0257, 0258 и 0259" '0240_owner_foundation|0242_owner_income|0243_owner_income_breakdown|0250_owner_expenses|0256_owner_expense_templates|0257_owner_salaries|0258_pay_rates|0259_salary_calc|0265_salary_period_close|0267_owner_report|0269_owner_event_budget|0272_owner_directions|0275_owner_other_income|0276_owner_income_import_not_money|0278_owner_request_id' 0240_owner_foundation 0242_owner_income 0243_owner_income_breakdown 0250_owner_expenses 0256_owner_expense_templates 0257_owner_salaries 0258_pay_rates 0259_salary_calc 0265_salary_period_close 0267_owner_report 0269_owner_event_budget 0272_owner_directions 0275_owner_other_income 0276_owner_income_import_not_money 0278_owner_request_id
 # 0246 (сводка считает и заказы админа): на базе без неё строка 0246 даёт NOT_APPLIED и preflight не падает.
 preflight_partial "без 0246" '0246_eq_digest_admin_orders' 0246_eq_digest_admin_orders
 # Откат 0246: сводка снова считает только заказы родителей; повторное применение проходит без ошибок.
@@ -288,6 +288,49 @@ mutate76 "cash_report: нет EXECUTE у authenticated" "revoke execute on funct
 mutate76 "owner_income_summary: EXECUTE у anon" "grant execute on function public.owner_income_summary(date, date) to anon"
 mutate76 "income_rows: EXECUTE у authenticated" "grant execute on function owner_private.income_rows(uuid[], date, date) to authenticated"
 $PSQL -q -d postgres -c "drop database if exists $mu76"
+# 0278 (#1023, идемпотентность ручных операций Owner): на базе без неё строка 0278 даёт NOT_APPLIED и preflight не падает (строки 0250, 0256, 0257, 0265, 0275 принимают и прежние сигнатуры).
+preflight_partial "без 0278" '0278_owner_request_id' 0278_owner_request_id
+# Откат 0278: прежние сигнатуры без p_request возвращены, индексы и колонки убраны; повторное применение возвращает APPLIED.
+echo "== rollback 0278 (db/ops/rollback-0278-owner-request-id.sql)"
+rb77="${DB}_rb77"
+$PSQL -q -d postgres -c "drop database if exists $rb77" -c "create database $rb77"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb77" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rb77" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0278: миграция $f не применилась"; fail=1; }; done
+st77() { $PSQL -q -At -d "$rb77" -f db/ops/preflight.sql | awk -F'|' '$1 == "0278_owner_request_id" {print $3}'; }
+st77o() { $PSQL -q -At -d "$rb77" -f db/ops/preflight.sql | awk -F'|' '$1 == "0275_owner_other_income" || $1 == "0265_salary_period_close" || $1 == "0257_owner_salaries" || $1 == "0256_owner_expense_templates" || $1 == "0250_owner_expenses" {print $3}' | sort -u | tr '\n' ' '; }
+if [ "$(st77)" = "APPLIED" ] && [ "$(st77o)" = "APPLIED " ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb77" -f db/ops/rollback-0278-owner-request-id.sql >/dev/null 2>&1 \
+   && [ "$(st77)" = "NOT_APPLIED" ] && [ "$(st77o)" = "APPLIED " ] \
+   && [ "$($PSQL -q -At -d "$rb77" -c "select to_regprocedure('public.owner_expense_add(uuid,date,numeric,text,text,text)') is not null and to_regprocedure('public.owner_expense_add(uuid,date,numeric,text,text,text,uuid)') is null and to_regprocedure('public.owner_other_income_add(date,numeric,text,text,text,text,uuid,uuid)') is not null and not exists (select 1 from pg_attribute where attrelid = to_regclass('owner_private.expenses') and attname = 'request_id' and not attisdropped)")" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb77" -f db/migrations/0278_owner_request_id.sql >/dev/null 2>&1 \
+   && [ "$(st77)" = "APPLIED" ]; then
+  echo "ok - rollback 0278 вернул прежние сигнатуры и убрал ключи, повторное применение даёт APPLIED, строки preflight 0250/0256/0257/0265/0275 остаются APPLIED"
+else echo "not ok - rollback 0278 не отработал (0278=$(st77), прочие=$(st77o))"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb77"
+# Preflight 0278 проверяет точные признаки (колонки, уникальные индексы, тела, права): мутации не должны давать APPLIED.
+echo "== preflight 0278: мутации"
+mu77="${DB}_mu77"
+$PSQL -q -d postgres -c "drop database if exists $mu77" -c "create database $mu77"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$mu77" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$mu77" -f "$f" >/dev/null 2>&1 || { echo "not ok - preflight 0278 мутации: миграция $f не применилась"; fail=1; }; done
+mst77() { $PSQL -q -At -d "$mu77" -f db/ops/preflight.sql | awk -F'|' '$1 == "0278_owner_request_id" {print $3}'; }
+mutate77() {  # $1 метка, $2 sql; после мутации статус не APPLIED, повторное применение 0278 возвращает APPLIED
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$mu77" -c "$2" >/dev/null 2>&1 || { echo "not ok - preflight 0278 мутация '$1' не выполнилась"; fail=1; return; }
+  local st; st=$(mst77)
+  if [ "$st" != "APPLIED" ]; then echo "ok - preflight 0278: мутация '$1' даёт $st, не APPLIED"; else echo "not ok - preflight 0278: мутация '$1' осталась APPLIED"; fail=1; fi
+  # восстановление: неуникальный индекс с тем же именем миграция не заменяет (create index if not exists), поэтому снимаем его перед повторным применением
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$mu77" -c "drop index if exists owner_private.salary_payments_request_uq" >/dev/null 2>&1
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$mu77" -f db/migrations/0278_owner_request_id.sql >/dev/null 2>&1
+  [ "$(mst77)" = "APPLIED" ] || { echo "not ok - preflight 0278: после повторного применения не APPLIED ('$1')"; fail=1; }
+}
+[ "$(mst77)" = "APPLIED" ] || { echo "not ok - preflight 0278: до мутаций не APPLIED"; fail=1; }
+mutate77 "нет уникального индекса расходов" "drop index owner_private.expenses_request_uq"
+mutate77 "индекс выплат не уникальный" "drop index owner_private.salary_payments_request_uq; create index salary_payments_request_uq on owner_private.salary_payments (created_by, request_id)"
+mutate77 "вернулась прежняя сигнатура расхода" "create function public.owner_expense_add(p_category uuid, p_spent_on date, p_amount numeric, p_location text, p_method text, p_comment text) returns jsonb language sql as 'select null::jsonb'"
+mutate77 "EXECUTE у anon на начисление" "grant execute on function public.owner_salary_accrual_add(text, date, text, numeric, text, uuid) to anon"
+mutate77 "нет EXECUTE у authenticated на прочее поступление" "revoke execute on function public.owner_other_income_add(date, numeric, text, text, text, text, uuid, uuid, uuid) from authenticated"
+mutate77 "выплата без блокировки и duplicate" "create or replace function public.owner_salary_payment_add(p_staff text, p_paid_on date, p_amount numeric, p_method text, p_period date, p_comment text, p_request uuid default null) returns jsonb language sql security definer set search_path = '' as 'select null::jsonb'"
+$PSQL -q -d postgres -c "drop database if exists $mu77"
 # 0270 (отмена и удаление события): на базе без неё строка 0270 даёт NOT_APPLIED и preflight не падает.
 preflight_partial "без 0270" '0270_event_cancel_delete' 0270_event_cancel_delete
 # Откат 0270: убирает функции, триггеры, статус cancelled; прежние event_list/event_set_status/my_tournaments возвращены; повторное применение проходит (ревью #1041 P2).
@@ -392,13 +435,13 @@ if [ "$(has63)" = "t" ] && [ "$(st63)" = "APPLIED" ] \
   echo "ok - rollback 0263 убрал список sent, учёт выдачи (0252) остался, повторное применение проходит, preflight 0263 APPLIED/NOT_APPLIED"
 else echo "not ok - rollback 0263 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb63"
-preflight_partial "без 0242 и 0243" '0242_owner_income|0243_owner_income_breakdown|0267_owner_report|0269_owner_event_budget|0272_owner_directions|0275_owner_other_income' 0242_owner_income 0243_owner_income_breakdown 0267_owner_report 0269_owner_event_budget 0272_owner_directions 0275_owner_other_income
+preflight_partial "без 0242 и 0243" '0242_owner_income|0243_owner_income_breakdown|0267_owner_report|0269_owner_event_budget|0272_owner_directions|0275_owner_other_income|0278_owner_request_id' 0242_owner_income 0243_owner_income_breakdown 0267_owner_report 0269_owner_event_budget 0272_owner_directions 0275_owner_other_income 0278_owner_request_id
 # 0243 (разрезы поступлений Owner, #269 PR-D): на базе без неё (0240 и 0242 применены) строка 0243 даёт NOT_APPLIED и preflight не падает.
 preflight_partial "без 0243" '0243_owner_income_breakdown' 0243_owner_income_breakdown
 # 0247 (пачка 1 закрепления search_path, #951–#953): на базе без неё строка 0247 даёт NOT_APPLIED и preflight не падает.
 preflight_partial "без 0247" '0247_definer_batch1' 0247_definer_batch1
 # 0250 (журнал расходов Owner, #269 шаг 1): на базе без неё строка 0250 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0250, 0256, 0257, 0258 и 0259" '0250_owner_expenses|0256_owner_expense_templates|0257_owner_salaries|0258_pay_rates|0259_salary_calc|0265_salary_period_close|0267_owner_report|0269_owner_event_budget|0272_owner_directions|0275_owner_other_income' 0250_owner_expenses 0256_owner_expense_templates 0257_owner_salaries 0258_pay_rates 0259_salary_calc 0265_salary_period_close 0267_owner_report 0269_owner_event_budget 0272_owner_directions 0275_owner_other_income
+preflight_partial "без 0250, 0256, 0257, 0258 и 0259" '0250_owner_expenses|0256_owner_expense_templates|0257_owner_salaries|0258_pay_rates|0259_salary_calc|0265_salary_period_close|0267_owner_report|0269_owner_event_budget|0272_owner_directions|0275_owner_other_income|0278_owner_request_id' 0250_owner_expenses 0256_owner_expense_templates 0257_owner_salaries 0258_pay_rates 0259_salary_calc 0265_salary_period_close 0267_owner_report 0269_owner_event_budget 0272_owner_directions 0275_owner_other_income 0278_owner_request_id
 # 0241 (оповещения о заказах экипировки) самостоятельна: на базе без неё preflight не падает (to_regclass/to_regprocedure), строка 0241 даёт NOT_APPLIED.
 preflight_partial "без 0241" '0241_eq_order_alerts' 0241_eq_order_alerts
 # Откат 0241: убирает функции, триггеры, таблицу передач и колонки; повторное применение проходит без ошибок.
@@ -508,7 +551,7 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0256-owner-expense-
   echo "ok - rollback 0256 убрал шаблоны, журнал расходов 0250 на месте, повторное применение проходит"
 else echo "not ok - rollback 0256 не отработал"; fail=1; fi
 # 0257 (зарплаты Owner, #269 шаг 2, этап 2а): на базе без неё (0250 применена) строка 0257 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0257, 0258 и 0259" '0257_owner_salaries|0258_pay_rates|0259_salary_calc|0265_salary_period_close|0267_owner_report' 0257_owner_salaries 0258_pay_rates 0259_salary_calc 0265_salary_period_close 0267_owner_report
+preflight_partial "без 0257, 0258 и 0259" '0257_owner_salaries|0258_pay_rates|0259_salary_calc|0265_salary_period_close|0267_owner_report|0278_owner_request_id' 0257_owner_salaries 0258_pay_rates 0259_salary_calc 0265_salary_period_close 0267_owner_report 0278_owner_request_id
 # 0258 (ставки оплаты, этап 2б-1): на базе без неё (0257 применена) строка 0258 даёт NOT_APPLIED и preflight не падает.
 preflight_partial "без 0258 и 0259" '0258_pay_rates|0259_salary_calc|0265_salary_period_close' 0258_pay_rates 0259_salary_calc 0265_salary_period_close
 # 0259 (расчёт начислений, этап 2б-2): на базе без неё (0258 применена) строка 0259 даёт NOT_APPLIED и preflight не падает.
@@ -599,7 +642,7 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0267-owner-report.s
 else echo "not ok - rollback 0267 не отработал"; fail=1; fi
 # 0269 (бюджет мероприятий): на базе без неё строка 0269 даёт NOT_APPLIED и preflight не падает.
 # 0275 (прочие поступления) ссылается на строки бюджета 0269: при пропуске 0269 пропускается и 0275.
-preflight_partial "без 0269" '0269_owner_event_budget|0275_owner_other_income' 0269_owner_event_budget 0275_owner_other_income
+preflight_partial "без 0269" '0269_owner_event_budget|0275_owner_other_income|0278_owner_request_id' 0269_owner_event_budget 0275_owner_other_income 0278_owner_request_id
 # Откат 0269: убирает бюджеты и привязки; расходы журнала остаются; повторное применение проходит.
 echo "== rollback 0269 (db/ops/rollback-0269-owner-event-budget.sql)"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0269_owner_event_budget.sql >/dev/null 2>&1
@@ -611,7 +654,7 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0269-owner-event-bu
 else echo "not ok - rollback 0269 не отработал"; fail=1; fi
 # 0272 (результат по направлениям): на базе без неё строка 0272 даёт NOT_APPLIED и preflight не падает.
 # 0275 пересоздаёт owner_direction_report: при пропуске 0272 пропускается и 0275.
-preflight_partial "без 0272" '0272_owner_directions|0275_owner_other_income' 0272_owner_directions 0275_owner_other_income
+preflight_partial "без 0272" '0272_owner_directions|0275_owner_other_income|0278_owner_request_id' 0272_owner_directions 0275_owner_other_income 0278_owner_request_id
 # Откат 0272: убирает RPC; остальное остаётся; повторное применение проходит.
 echo "== rollback 0272 (db/ops/rollback-0272-owner-directions.sql)"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0272_owner_directions.sql >/dev/null 2>&1
@@ -622,7 +665,7 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0272-owner-directio
   echo "ok - rollback 0272 убрал отчёт, остальное на месте, повторное применение проходит"
 else echo "not ok - rollback 0272 не отработал"; fail=1; fi
 # 0275 (прочие поступления): на базе без неё строка 0275 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0275" '0275_owner_other_income' 0275_owner_other_income
+preflight_partial "без 0275" '0275_owner_other_income|0278_owner_request_id' 0275_owner_other_income 0278_owner_request_id
 # Откат 0275: убирает таблицу и RPC, возвращает функции отчётов; повторное применение проходит.
 echo "== rollback 0275 (db/ops/rollback-0275-owner-other-income.sql)"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0275_owner_other_income.sql >/dev/null 2>&1
@@ -774,6 +817,8 @@ echo "== db/tests/concurrency_owner_budget_line.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_owner_budget_line.sh || fail=1
 echo "== db/tests/concurrency_owner_other_income.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_owner_other_income.sh || fail=1
+echo "== db/tests/concurrency_owner_idempotency.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_owner_idempotency.sh || fail=1
 echo "== db/tests/concurrency_club_event_seats.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_club_event_seats.sh || fail=1
 echo "== db/tests/concurrency_club_event_pay.sh"
