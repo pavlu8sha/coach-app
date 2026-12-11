@@ -12,6 +12,7 @@ import { BackNav } from '../ui/nav';
 import { Avatar, EmptyState, Pill, Segmented, type Tone } from '../ui/components';
 import { Failure, Loading } from './Message';
 import PointsLedger, { prefetchPoints } from './PointsLedger';
+import PlayerCardImage from './PlayerCardImage';
 
 // Профиль игрока для родителя и ребёнка (#266, этапы 1–2; условия П1.*, П2.11–П2.14 в docs/PLAYER_PROFILE_ACCEPTANCE.md).
 // Только данные этого ребёнка: строку игрока, его матчи и посещения отдаёт сервер по правам (RLS и player_training_history).
@@ -169,6 +170,7 @@ export default function PlayerProfile({ playerId, onBack }: { playerId: string; 
   const [points, setPoints] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  const [showCard, setShowCard] = useState(false);
   const [section, setSection] = useNavState<Section>('profile.section', 'overview');
   // при смене вкладки обёртка на миг держит прежнюю высоту: страница не схлопывается и не прыгает
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -269,6 +271,20 @@ export default function PlayerProfile({ playerId, onBack }: { playerId: string; 
     && profile.jersey_team === playerTeam(player.groups?.name)
     && profile.jersey_season_start === seasonStart(tbilisiToday()) ? profile.jersey_number : null;
 
+  if (showCard) {
+    return (
+      <PlayerCardImage
+        playerId={player.id}
+        onBack={() => setShowCard(false)}
+        input={{
+          fullName: player.full_name, firstName: profile?.first_name ?? null, lastName: profile?.last_name ?? null, birthDate: player.birth_date,
+          groupName: player.groups?.name ?? null, position: profile?.primary_position ?? null, jerseyNumber: profile?.jersey_number ?? null,
+          jerseyTeam: profile?.jersey_team ?? null, jerseySeasonStart: profile?.jersey_season_start ?? null,
+        }}
+      />
+    );
+  }
+
   return (
     <main className="page">
       {back}
@@ -283,6 +299,7 @@ export default function PlayerProfile({ playerId, onBack }: { playerId: string; 
             {player.birth_date && <p className="muted">Дата рождения: {fmtDate(player.birth_date)}</p>}
           </div>
         </div>
+        <button type="button" className="ks-btn secondary" style={{ marginTop: 12 }} onClick={() => setShowCard(true)}>Карточка игрока</button>
       </section>
 
       <Segmented<Section>
