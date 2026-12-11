@@ -11,10 +11,10 @@ import Payments from './Payments';
 vi.useFakeTimers({ toFake: ['Date'] });
 vi.setSystemTime(new Date(2026, 9, 15, 12, 0, 0));
 
-const PL = { id: 'p1', full_name: 'Иванов Пётр', group_id: 'g1', groups: { name: 'U9-A' }, status: 'active' };
+const PL = { id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', groups: { name: 'U9-A' }, status: 'active' };
 
 function seed() {
-  fake.db.players = [{ id: 'p1', full_name: 'Иванов Пётр', group_id: 'g1', groups: { name: 'U9-A' } }];
+  fake.db.players = [{ id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', groups: { name: 'U9-A' } }];
   fake.db.prices = [{ group_id: null, kind: 'subscription', amount: 165, valid_from: '2026-09-01', valid_to: null }];
   fake.db.payments = [];
   fake.db.subscriptions = [];
@@ -24,7 +24,7 @@ function seed() {
   fake.db.camp_participants = [];
 }
 
-/** Карточка долга за октябрь, открытая для приёма оплаты. */
+/** Карточка долга за октябрь, открытая для приема оплаты. */
 async function openOctober() {
   render(<PlayerDues embedded player={PL} />);
   const title = await screen.findByText(/Октябрь 2026/);
@@ -37,12 +37,12 @@ const fill = (card: HTMLElement, amount: string, method = 'Наличные') =>
   fireEvent.change(within(card).getByLabelText('Способ'), { target: { value: method } });
 };
 
-describe('Платёж: ввод суммы и повтор', () => {
+describe('Платеж: ввод суммы и повтор', () => {
   it('сумма с запятой записывается числом, в окне подтверждения она видна до копейки', async () => {
     seed();
     const card = await openOctober();
     fill(card, '60,5', 'Перевод');
-    fireEvent.click(within(card).getByRole('button', { name: 'Записать платёж' }));
+    fireEvent.click(within(card).getByRole('button', { name: 'Записать платеж' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('60.50 ₾')).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Записать' }));
@@ -54,36 +54,36 @@ describe('Платёж: ввод суммы и повтор', () => {
     seed();
     const card = await openOctober();
     fill(card, bad);
-    fireEvent.click(within(card).getByRole('button', { name: 'Записать платёж' }));
+    fireEvent.click(within(card).getByRole('button', { name: 'Записать платеж' }));
     expect(await within(card).findByText('Введите сумму больше нуля.')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(fake.writes('payments')).toHaveLength(0);
   });
 
-  it('двойное нажатие «Записать» создаёт один платёж', async () => {
+  it('двойное нажатие «Записать» создает один платеж', async () => {
     seed();
     const card = await openOctober();
     fill(card, '100');
-    fireEvent.click(within(card).getByRole('button', { name: 'Записать платёж' }));
+    fireEvent.click(within(card).getByRole('button', { name: 'Записать платеж' }));
     const confirm = within(await screen.findByRole('dialog')).getByRole('button', { name: 'Записать' });
     fireEvent.click(confirm);
     fireEvent.click(confirm);
-    await screen.findByText('Платёж записан.');
+    await screen.findByText('Платеж записан.');
     expect(fake.paymentAdds()).toHaveLength(1);
   });
 });
 
-describe('Платёж: ошибка записи', () => {
-  it('база отказала: показана ошибка, «Платёж записан» не появляется, запись не создана', async () => {
+describe('Платеж: ошибка записи', () => {
+  it('база отказала: показана ошибка, «Платеж записан» не появляется, запись не создана', async () => {
     seed();
     const card = await openOctober();
     fill(card, '100');
-    fireEvent.click(within(card).getByRole('button', { name: 'Записать платёж' }));
+    fireEvent.click(within(card).getByRole('button', { name: 'Записать платеж' }));
     const dialog = await screen.findByRole('dialog');
     fake.rpc.payment_add = () => ({ error: { message: 'boom' } }); // база начинает отвечать ошибкой уже после загрузки списка
     fireEvent.click(within(dialog).getByRole('button', { name: 'Записать' }));
     await waitFor(() => expect(card.querySelector('.error')).not.toBeNull());
-    expect(screen.queryByText('Платёж записан.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Платеж записан.')).not.toBeInTheDocument();
     expect(fake.writes('payments')).toHaveLength(0);
   });
 });
@@ -105,7 +105,7 @@ describe('Родитель: история оплат', () => {
   const guardian = () => { fake.db.player_guardians = [{ user_id: 'u', consent_revoked_at: null, players: { id: 'p1', full_name: 'Аня' } }]; fake.rpc.parent_debts = () => []; fake.rpc.parent_dues = () => []; };
   const slot = (month: RegExp) => screen.getByText(month).closest('.ks-slot') as HTMLElement;
 
-  it('оплата вперёд попадает в месяц назначения, а не в месяц, когда внесены деньги', async () => {
+  it('оплата вперед попадает в месяц назначения, а не в месяц, когда внесены деньги', async () => {
     guardian();
     fake.db.payments = [{ player_id: 'p1', amount: 165, paid_on: '2026-10-28', for_month: '2026-11-01' }];
     render(<Payments />);
@@ -114,7 +114,7 @@ describe('Родитель: история оплат', () => {
     expect(screen.queryByText(/Абонемент · Октябрь 2026/)).not.toBeInTheDocument();
   });
 
-  it('отменённый платёж гасит исходную сумму в том же месяце', async () => {
+  it('отмененный платеж гасит исходную сумму в том же месяце', async () => {
     guardian();
     fake.db.payments = [
       { player_id: 'p1', amount: 165, paid_on: '2026-10-05' },
@@ -125,7 +125,7 @@ describe('Родитель: история оплат', () => {
     expect(within(slot(/Октябрь 2026/)).getByText('0 ₾')).toBeInTheDocument();
   });
 
-  it('платежи чужого ребёнка не показываются', async () => {
+  it('платежи чужого ребенка не показываются', async () => {
     guardian();
     fake.db.payments = [
       { player_id: 'p1', amount: 165, paid_on: '2026-10-05' },

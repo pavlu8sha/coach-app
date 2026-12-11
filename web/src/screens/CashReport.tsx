@@ -39,14 +39,14 @@ export const lastDay = (monthStart: string) => {
   const [y, m] = monthStart.split('-').map(Number);
   return `${monthStart.slice(0, 8)}${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`;
 };
-/** Месяцы для выбора: от начала учёта до текущего. */
+/** Месяцы для выбора: от начала учета до текущего. */
 const reportMonths = () => {
   const out: string[] = [];
   for (let d = new Date(); monthIso(d) >= DEBT_START; d = new Date(d.getFullYear(), d.getMonth() - 1, 1)) out.push(monthIso(d));
   return out;
 };
 
-// Кассовый отчёт (#264): поступления за день, месяц или период. Суммы считает сервер (0078): по сотрудникам и способам они сходятся с итогом.
+// Кассовый отчет (#264): поступления за день, месяц или период. Суммы считает сервер (0078): по сотрудникам и способам они сходятся с итогом.
 // Отмена — строка с минусом. Способ вне «Наличные»/«Перевод» показан как «не указан».
 export default function CashReport() {
   const [preset, setPreset] = useNavState<Preset>('cr.preset', 'today');
@@ -87,8 +87,8 @@ export default function CashReport() {
 
   return (
     <main style={{ maxWidth: 560, margin: '0 auto', padding: '12px 16px calc(88px + var(--ks-safe-b))' }}>
-      <h1>Кассовый отчёт</h1>
-      <Segmented label="Период отчёта" value={preset} onChange={choose} items={[{ value: 'today', label: 'Сегодня' }, { value: 'day', label: 'День' }, { value: 'month', label: 'Месяц' }, { value: 'custom', label: 'Период' }]} />
+      <h1>Кассовый отчет</h1>
+      <Segmented label="Период отчета" value={preset} onChange={choose} items={[{ value: 'today', label: 'Сегодня' }, { value: 'day', label: 'День' }, { value: 'month', label: 'Месяц' }, { value: 'custom', label: 'Период' }]} />
       {preset === 'day' && (
         <div style={{ marginTop: 8 }}>
           <label className="field">Дата<input type="date" value={from} onChange={e => { setFrom(e.target.value); setTo(e.target.value); }} /></label>
@@ -124,7 +124,7 @@ export default function CashReport() {
           </select>
         </label>
       </div>
-      {ambiguousStaff && <p role="status" className="ks-muted" style={{ margin: '0 0 8px' }}>Фильтр по виду недоступен: в отчёте есть сотрудники с одинаковым именем, суммы по ним нельзя разделить.</p>}
+      {ambiguousStaff && <p role="status" className="ks-muted" style={{ margin: '0 0 8px' }}>Фильтр по виду недоступен: в отчете есть сотрудники с одинаковым именем, суммы по ним нельзя разделить.</p>}
       <div style={{ marginTop: 8 }}>
         <Segmented label="Способ оплаты" value={method} onChange={setMethod} items={METHOD_FILTERS} />
       </div>

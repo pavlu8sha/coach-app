@@ -2,26 +2,26 @@ import { describe, expect, it } from 'vitest';
 import { ERR_GENERIC, ERR_NETWORK, fallbackError, userError } from './userError';
 import { coachError, errMsg } from './coach';
 
-// Условия приёмки: docs/acceptance/link-trial-error-handling-2026-11-20.md №1–3
+// Условия приемки: docs/acceptance/link-trial-error-handling-2026-11-20.md №1–3
 const known = (m: string) => (m.includes('too many') ? 'Слишком много.' : null);
 
 describe('userError', () => {
-  it('известная ошибка даёт прежний текст', () => {
+  it('известная ошибка дает прежний текст', () => {
     expect(userError({ message: 'too many pending' }, known)).toBe('Слишком много.');
   });
-  it('сетевой сбой (ответ и исключение) даёт «Нет связи»', () => {
+  it('сетевой сбой (ответ и исключение) дает «Нет связи»', () => {
     expect(userError({ message: 'TypeError: Failed to fetch' }, known)).toBe(ERR_NETWORK);
     expect(userError(new TypeError('Failed to fetch'), known)).toBe(ERR_NETWORK);
     expect(userError(new Error('Network request timeout'), known)).toBe(ERR_NETWORK);
   });
-  it('неизвестная ошибка даёт общий текст без сырого сообщения', () => {
+  it('неизвестная ошибка дает общий текст без сырого сообщения', () => {
     expect(userError({ message: 'permission denied for function request_link (SQLSTATE 42501)' }, known)).toBe(ERR_GENERIC);
     expect(userError(null, known)).toBe(ERR_GENERIC);
     expect(userError('oops', known)).toBe(ERR_GENERIC);
   });
 });
 
-// Условия приёмки: docs/acceptance/user-errors-everywhere-2026-11-20.md №2, №3
+// Условия приемки: docs/acceptance/user-errors-everywhere-2026-11-20.md №2, №3
 describe('fallbackError / coachError / errMsg', () => {
   it('сеть и неизвестное не показываются сырыми', () => {
     expect(fallbackError('TypeError: Failed to fetch')).toBe(ERR_NETWORK);

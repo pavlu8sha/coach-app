@@ -5,7 +5,7 @@ import Matches, { teamNames } from './Matches';
 
 function seed() {
   fake.user = { id: 'u1' } as any;
-  fake.db.player_guardians = [{ user_id: 'u1', consent_revoked_at: null, players: { id: 'p1', full_name: 'Иванов Пётр', groups: { name: 'U9' } } }];
+  fake.db.player_guardians = [{ user_id: 'u1', consent_revoked_at: null, players: { id: 'p1', full_name: 'Иванов Петр', groups: { name: 'U9' } } }];
   fake.db.match_players = [];
   fake.db.matches = [
     { id: 'm1', team: 'U9', played_on: '2026-10-01', opponent: 'Олимп', goals_for: 3, goals_against: 1 },
@@ -21,19 +21,19 @@ function seed() {
 }
 
 describe('«Матчи» родителя: итоги и турнир', () => {
-  it('0270: отменённый турнир ребёнка показан с меткой «Отменён» и не считается предстоящим', async () => {
+  it('0270: отмененный турнир ребенка показан с меткой «Отменен» и не считается предстоящим', async () => {
     seed();
     fake.rpc.my_tournaments = () => [
       { id: 't1', team: 'U9', kind: 'cup', name: 'Кубок отмена', starts_on: '2999-12-23', games: 0, status: 'cancelled', cancel_reason: 'Не набрали команды' },
-      { id: 't2', team: 'U9', kind: 'cup', name: 'Кубок идёт', starts_on: '2999-12-24', games: 0, status: 'active' },
+      { id: 't2', team: 'U9', kind: 'cup', name: 'Кубок идет', starts_on: '2999-12-24', games: 0, status: 'active' },
     ];
     render(<Matches />);
     expect(await screen.findByText('Кубок отмена')).toBeInTheDocument();
-    expect(screen.getByText('Отменён')).toBeInTheDocument();
-    expect(screen.getByText('Турнир отменён: Не набрали команды')).toBeInTheDocument();
+    expect(screen.getByText('Отменен')).toBeInTheDocument();
+    expect(screen.getByText('Турнир отменен: Не набрали команды')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Предстоящие' }));
     await waitFor(() => expect(screen.queryByText('Кубок отмена')).not.toBeInTheDocument());
-    expect(screen.getByText('Кубок идёт')).toBeInTheDocument();
+    expect(screen.getByText('Кубок идет')).toBeInTheDocument();
   });
 
   it('показывает командные итоги без личных голов других детей', async () => {
@@ -53,13 +53,13 @@ describe('«Матчи» родителя: итоги и турнир', () => {
     expect(within(card).getAllByRole('listitem').map(e => e.getAttribute('aria-label'))).toEqual(['Победа', 'Поражение', 'Победа']);
   });
 
-  it('прошедший матч без счёта виден родителю и не входит в итоги', async () => {
+  it('прошедший матч без счета виден родителю и не входит в итоги', async () => {
     seed();
     (fake.db.matches as any[]).push({ id: 'm9', team: 'U9', played_on: '2026-08-16', opponent: null, goals_for: null, goals_against: null });
     (fake.rpc as any).match_tournaments = () => [{ match_id: 'm9', tournament_name: null, tournament_kind: null, match_kind: 'friendly' }];
     render(<Matches />);
     expect(await screen.findByText('Товарищеская игра')).toBeInTheDocument();
-    expect(screen.getByText('Без счёта')).toBeInTheDocument();
+    expect(screen.getByText('Без счета')).toBeInTheDocument();
     expect(within(screen.getByLabelText('Итоги команды')).getByText('Сыграно: 3')).toBeInTheDocument();
   });
 
@@ -99,7 +99,7 @@ describe('«Матчи» родителя: итоги и турнир', () => {
 describe('«Матчи» родителя: команда без суффикса группы', () => {
   function seedGroup(group: string) {
     fake.user = { id: 'u1' } as any;
-    fake.db.player_guardians = [{ user_id: 'u1', consent_revoked_at: null, players: { id: 'p1', full_name: 'Иванов Пётр', groups: { name: group } } }];
+    fake.db.player_guardians = [{ user_id: 'u1', consent_revoked_at: null, players: { id: 'p1', full_name: 'Иванов Петр', groups: { name: group } } }];
     fake.db.match_players = [];
     fake.db.matches = [
       { id: 'm1', team: 'U10', played_on: '2026-10-01', opponent: 'Олимп', goals_for: 3, goals_against: 1 },
@@ -109,7 +109,7 @@ describe('«Матчи» родителя: команда без суффикс�
     fake.rpc.match_tournaments = () => [];
   }
 
-  it('ребёнок из U10-A видит матч команды U10, но не U13-A и не U9', async () => {
+  it('ребенок из U10-A видит матч команды U10, но не U13-A и не U9', async () => {
     seedGroup('U10-A');
     render(<Matches />);
     await screen.findByLabelText('Итоги команды');
@@ -118,7 +118,7 @@ describe('«Матчи» родителя: команда без суффикс�
     expect(screen.queryByText('Локомотив', { exact: false })).not.toBeInTheDocument();
   });
 
-  it('ребёнок из Ortachala U9 не видит матч команды U9 (суффикса нет, не склеивается с U9-A/U9-B)', async () => {
+  it('ребенок из Ortachala U9 не видит матч команды U9 (суффикса нет, не склеивается с U9-A/U9-B)', async () => {
     seedGroup('Ortachala U9');
     render(<Matches />);
     await waitFor(() => expect(screen.queryByLabelText('Итоги команды')).not.toBeInTheDocument());
@@ -133,8 +133,8 @@ describe('«Матчи» родителя: команда без суффикс�
   });
 });
 
-// #733: привязанный ребёнок без группы отличается от «нет привязанных детей»
-describe('«Матчи» родителя: ребёнок без группы (#733)', () => {
+// #733: привязанный ребенок без группы отличается от «нет привязанных детей»
+describe('«Матчи» родителя: ребенок без группы (#733)', () => {
   const kid = (id: string, name: string, group: string | null) => ({ user_id: 'u1', consent_revoked_at: null, players: { id, full_name: name, groups: group ? { name: group } : null } });
   const noLink = /подтвердит связь/;
   function seedKids(rows: ReturnType<typeof kid>[]) {
@@ -152,26 +152,26 @@ describe('«Матчи» родителя: ребёнок без группы (#
     render(<Matches />);
     expect(await screen.findByText('Пока пусто')).toBeInTheDocument();
     expect(screen.getByText(noLink)).toBeInTheDocument();
-    expect(screen.queryByText('Группа ещё не назначена')).toBeNull();
+    expect(screen.queryByText('Группа еще не назначена')).toBeNull();
   });
 
-  it('один ребёнок без группы: «Группа ещё не назначена», без слов о неподтверждённой связи, без запросов матчей', async () => {
+  it('один ребенок без группы: «Группа еще не назначена», без слов о неподтвержденной связи, без запросов матчей', async () => {
     seedKids([kid('p1', 'Тимофей Иванов', null)]);
     render(<Matches />);
-    expect(await screen.findByText('Группа ещё не назначена')).toBeInTheDocument();
+    expect(await screen.findByText('Группа еще не назначена')).toBeInTheDocument();
     expect(screen.getByText(/Тимофей Иванов/)).toBeInTheDocument();
     expect(screen.queryByText(noLink)).toBeNull();
     expect(screen.queryByText('Пока пусто')).toBeNull();
     expect(fake.rpcCalls('match_rsvp_my_matches')).toHaveLength(0);
   });
 
-  it('несколько детей, один без группы: матчи группы показаны, ребёнок без группы назван в заметке', async () => {
+  it('несколько детей, один без группы: матчи группы показаны, ребенок без группы назван в заметке', async () => {
     seedKids([kid('p1', 'Тимофей Иванов', 'U10-A'), kid('p2', 'Мария Иванова', null)]);
     render(<Matches />);
     await screen.findByLabelText('Итоги команды');
     expect(screen.getAllByText('Олимп', { exact: false }).length).toBeGreaterThan(0);
     const note = screen.getByRole('status');
-    expect(note).toHaveTextContent('Группа ещё не назначена');
+    expect(note).toHaveTextContent('Группа еще не назначена');
     expect(note).toHaveTextContent('Мария Иванова');
     expect(note).not.toHaveTextContent('Тимофей Иванов');
     expect(screen.queryByText(noLink)).toBeNull();
@@ -181,12 +181,12 @@ describe('«Матчи» родителя: ребёнок без группы (#
     seedKids([kid('p1', 'Тимофей Иванов', 'U10-A')]);
     render(<Matches />);
     await screen.findByLabelText('Итоги команды');
-    expect(screen.queryByText('Группа ещё не назначена', { exact: false })).toBeNull();
+    expect(screen.queryByText('Группа еще не назначена', { exact: false })).toBeNull();
     expect(screen.queryByRole('status')).toBeNull();
   });
 });
 
-describe('«Матчи» родителя: светофор, участие и оценка своего ребёнка (PARENT_MATCHES_VISUAL_ACCEPTANCE)', () => {
+describe('«Матчи» родителя: светофор, участие и оценка своего ребенка (PARENT_MATCHES_VISUAL_ACCEPTANCE)', () => {
   const rowOf = (t: string) => screen.getByText(t, { selector: '.ks-row-title' }).closest('.ks-mres') as HTMLElement;
 
   it('В2, О1: строки результатов со светофором и В/Н/П', async () => {
@@ -199,7 +199,7 @@ describe('«Матчи» родителя: светофор, участие и �
     expect(within(rowOf('Динамо')).getByText('Поражение')).toHaveClass('danger');
   });
 
-  it('В2, О2-О5: «играл» с голами, оценкой и звездой; «не играл» по записи и после первой записи; до неё пометки нет', async () => {
+  it('В2, О2-О5: «играл» с голами, оценкой и звездой; «не играл» по записи и после первой записи; до нее пометки нет', async () => {
     seed();
     fake.db.match_players = [
       { match_id: 'm1', player_id: 'p1', played: true, goals: 1, best: true, performance_rating: 5 },
@@ -216,7 +216,7 @@ describe('«Матчи» родителя: светофор, участие и �
     expect(rowOf('Локомотив')).toHaveTextContent('Не играл'); // m3 позже первой записи (m1)
   });
 
-  it('В3: матч раньше первой записи ребёнка без пометки; без записей пометок нет совсем', async () => {
+  it('В3: матч раньше первой записи ребенка без пометки; без записей пометок нет совсем', async () => {
     seed();
     (fake.db.matches as any[]).push({ id: 'm0', team: 'U9', played_on: '2026-09-01', opponent: 'Давний', goals_for: 1, goals_against: 0 });
     fake.db.match_players = [{ match_id: 'm2', player_id: 'p1', played: true, goals: 0, best: false, performance_rating: null }];
@@ -227,7 +227,7 @@ describe('«Матчи» родителя: светофор, участие и �
     expect(rowOf('Давний')).toHaveClass('w');
   });
 
-  it('П1: строка участия другого ребёнка не попадает на экран', async () => {
+  it('П1: строка участия другого ребенка не попадает на экран', async () => {
     seed();
     fake.db.match_players = [{ match_id: 'm1', player_id: 'pX', played: true, goals: 9, best: true, performance_rating: 5 }];
     render(<Matches />);

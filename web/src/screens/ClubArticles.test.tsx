@@ -124,7 +124,7 @@ describe('Чтение материалов клуба (#236)', () => {
       await open();
       const alert = await screen.findByRole('alert');
       expect(alert).toHaveTextContent('Не удалось обновить материалы');
-      expect(alert).toHaveTextContent(/сохранённый список/);
+      expect(alert).toHaveTextContent(/сохраненный список/);
       expect(screen.getByText('Из кэша')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
       expect(document.body.textContent).not.toMatch(/JWT|42P01|club_articles/);
@@ -166,7 +166,7 @@ describe('Чтение материалов клуба (#236)', () => {
         const busy = screen.getByRole('button', { name: 'Обновляю…' });
         expect(busy).toBeDisabled();
         fireEvent.click(busy); // повторное нажатие во время запроса
-        expect(screen.getByRole('alert')).toBeInTheDocument(); // предупреждение остаётся до результата
+        expect(screen.getByRole('alert')).toBeInTheDocument(); // предупреждение остается до результата
         expect(requests).toBe(1);
         release();
         expect(await screen.findByText('Свежая')).toBeInTheDocument();
@@ -177,7 +177,7 @@ describe('Чтение материалов клуба (#236)', () => {
       }
     });
 
-    it('повтор и снова ошибка: предупреждение остаётся, кнопка снова активна', async () => {
+    it('повтор и снова ошибка: предупреждение остается, кнопка снова активна', async () => {
       await prime([article({ id: 'a1', title: 'Из кэша' })]);
       fake.errors.club_articles = 'сбой';
       await open();

@@ -7,8 +7,8 @@ import HomeScreenPrompt from '../ui/HomeScreenPrompt';
 import NotifyToggle from '../ui/NotifyToggle';
 import AdminSection from './AdminSection';
 
-// «Ещё» у администратора: разделы, которых нет на нижней панели. Открытый подраздел хранится в стеке раздела «Ещё» (src/nav):
-// «Назад» и системная кнопка возвращают в каталог на прежнее место, повторное нажатие «Ещё» ничего не сбрасывает.
+// «Еще» у администратора: разделы, которых нет на нижней панели. Открытый подраздел хранится в стеке раздела «Еще» (src/nav):
+// «Назад» и системная кнопка возвращают в каталог на прежнее место, повторное нажатие «Еще» ничего не сбрасывает.
 export default function More({ groups, bar, onMenuChanged, onPreview }: { groups: CoachGroup[]; bar: SectionId[]; onMenuChanged: () => void; onPreview?: (r: 'guest' | 'parent' | 'child') => void }) {
   const nav = useNav();
   const owner = useIsOwner(); // пункт «Поступления» (#269): только если сервер подтвердил роль владельца
@@ -23,7 +23,7 @@ export default function More({ groups, bar, onMenuChanged, onPreview }: { groups
           <div style={{ maxWidth: 560, margin: '0 auto', padding: '8px 16px 0' }}>
             <button type="button" className="ks-back" onClick={() => dirtyGuard.leave(() => nav.back())}>
               <span className="ks-chev back" aria-hidden="true" />
-              Ещё
+              Еще
             </button>
           </div>
         )}
@@ -35,7 +35,7 @@ export default function More({ groups, bar, onMenuChanged, onPreview }: { groups
   const groupsOrder = [...new Set(items.map(s => s.group))];
   return (
     <main className="page ks-menu">
-      <h1>Ещё</h1>
+      <h1>Еще</h1>
       {groupsOrder.map(g => (
         <div key={g}>
           <p className="ks-label">{g}</p>
@@ -47,12 +47,12 @@ export default function More({ groups, bar, onMenuChanged, onPreview }: { groups
       {owner && (
         <div>
           <p className="ks-label">Владелец</p>
-          <ListRow icon="wallet-cards" title="Поступления" sub={['Подтверждённые поступления клуба за период']} onClick={() => nav.push('section', { id: 'owner' })} />
+          <ListRow icon="wallet-cards" title="Поступления" sub={['Подтвержденные поступления клуба за период']} onClick={() => nav.push('section', { id: 'owner' })} />
           <ListRow icon="wallet-cards" title="Расходы" sub={['Оплаченные расходы клуба за месяц']} onClick={() => nav.push('section', { id: 'owner-expenses' })} />
           <ListRow icon="wallet-cards" title="Зарплаты" sub={['Начислено, выплачено и остаток по тренерам']} onClick={() => nav.push('section', { id: 'owner-salaries' })} />
           <ListRow icon="wallet-cards" title="Ставки" sub={['Оплата тренировки и матча по тренерам, с датой действия']} onClick={() => nav.push('section', { id: 'owner-pay-rates' })} />
           <ListRow icon="wallet-cards" title="Итоги за период" sub={['Получено, расходы, выплаты и остаток к выплате']} onClick={() => nav.push('section', { id: 'owner-report' })} />
-          <ListRow icon="wallet-cards" title="Прочие поступления" sub={['Спонсоры и другие деньги клубу, внесённые вручную']} onClick={() => nav.push('section', { id: 'owner-other-income' })} />
+          <ListRow icon="wallet-cards" title="Прочие поступления" sub={['Спонсоры и другие деньги клубу, внесенные вручную']} onClick={() => nav.push('section', { id: 'owner-other-income' })} />
         <ListRow icon="wallet-cards" title="Результат по направлениям" sub={['Деньги по направлениям, мероприятия и сборы, филиалы']} onClick={() => nav.push('section', { id: 'owner-directions' })} />
         </div>
       )}
@@ -61,11 +61,11 @@ export default function More({ groups, bar, onMenuChanged, onPreview }: { groups
           <p className="ks-label">Посмотреть как</p>
           <ListRow title="Гость" sub={['«О клубе», заявка на пробную, расписание']} onClick={() => onPreview('guest')} />
           <ListRow title="Родитель" sub={['Экраны родителя без привязанных детей']} onClick={() => onPreview('parent')} />
-          <ListRow title="Ребёнок" sub={['Ввод кода от родителя']} onClick={() => onPreview('child')} />
+          <ListRow title="Ребенок" sub={['Ввод кода от родителя']} onClick={() => onPreview('child')} />
         </>
       )}
       <HomeScreenPrompt />
-      <NotifyToggle hint="Бот пришлёт сообщение о новых запросах на привязку и на удаление данных. Чтобы сообщения приходили, один раз нажмите «Старт» в чате с ботом клуба." />
+      <NotifyToggle hint="Бот пришлет сообщение о новых запросах на привязку и на удаление данных. Чтобы сообщения приходили, один раз нажмите «Старт» в чате с ботом клуба." />
     </main>
   );
 }

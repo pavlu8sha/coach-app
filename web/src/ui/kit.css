@@ -68,7 +68,7 @@ button.ks-row.selected { border-color: var(--ks-primary); box-shadow: 0 0 0 1px 
 .ks-quickdates { display: flex; gap: 8px; margin: 0 0 8px; }
 .ks-quickdates .ks-btn { flex: 1 1 0; width: auto; }
 .ks-row .ks-more-menu { z-index: 40; }
-/* строка или карточка с открытым меню «⋯» поднимается над соседями (у прямых детей .page свой слой из-за анимации появления, поэтому поднимается и обёртка строки), иначе меню уходит под следующую карточку */
+/* строка или карточка с открытым меню «⋯» поднимается над соседями (у прямых детей .page свой слой из-за анимации появления, поэтому поднимается и обертка строки), иначе меню уходит под следующую карточку */
 .ks-row:has(.ks-more-menu), .ks-card:has(.ks-more-menu), .page > :has(.ks-more-menu) { position: relative; z-index: 50; }
 .ks-seg button:disabled { opacity: 0.5; cursor: not-allowed; }
 .ks-seg button:disabled:active { transform: none; filter: none; }
@@ -98,7 +98,7 @@ button.ks-row.selected { border-color: var(--ks-primary); box-shadow: 0 0 0 1px 
 @keyframes ks-fade { from { opacity: 0; } }
 /* Контент после загрузки проявляется мягко, без сдвига: заглушка уже занимает то же место */
 .page > :not(h1):not(.ks-group):not([aria-hidden]) { animation: ks-fade 0.18s ease-out both; }
-/* каталог «Ещё» статичен: без проявления при каждом возврате из раздела (20.11.2026, мигание) */
+/* каталог «Еще» статичен: без проявления при каждом возврате из раздела (20.11.2026, мигание) */
 .page.ks-menu > * { animation: none; }
 @media (prefers-reduced-motion: reduce) { .ks-skel i, .ks-skel-bar { animation: none; } .page > :not(h1):not(.ks-group):not([aria-hidden]) { animation: none; } }
 .ks-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 28px 16px; color: var(--ks-text-muted); }
@@ -119,13 +119,13 @@ button.ks-row.selected { border-color: var(--ks-primary); box-shadow: 0 0 0 1px 
 .ks-back:focus-visible { outline: 3px solid var(--ks-primary); outline-offset: 1px; }
 .ks-chev.back { transform: rotate(-135deg); margin: 0 0 0 4px; border-color: var(--ks-primary); }
 
-/* Счёт матча в строке списка */
+/* Счет матча в строке списка */
 .ks-score { font-weight: 800; font-variant-numeric: tabular-nums; }
 .ks-row-sub .ks-pill { margin: 4px 0 2px; }
 @media (max-width: 420px) { .ks-bottomnav button { font-size: 11px; letter-spacing: -0.1px; padding-left: 0; padding-right: 0; } }
 @media (max-width: 360px) { .ks-bottomnav button { font-size: 10.5px; letter-spacing: -0.2px; } }
 
-/* Экраны тренера: выбор группы, счётчик, строка «играл» */
+/* Экраны тренера: выбор группы, счетчик, строка «играл» */
 .ks-select { width: 100%; min-height: 46px; padding: 10px 12px; margin-bottom: 12px; font: 16px var(--ks-font); color: var(--ks-text); background: var(--ks-surface); border: 1px solid var(--ks-border-strong); border-radius: var(--ks-radius); }
 .ks-stepper { display: inline-flex; align-items: center; gap: 6px; flex: none; }
 .ks-stepper button { width: 44px; height: 44px; border: 1px solid var(--ks-border-strong); border-radius: 12px; background: var(--ks-surface); color: var(--ks-text); font: 700 20px var(--ks-font); cursor: pointer; }
@@ -142,7 +142,7 @@ button.ks-row.selected { border-color: var(--ks-primary); box-shadow: 0 0 0 1px 
 .ks-line.pin-end { flex-wrap: nowrap; }
 .ks-line.pin-end > :first-child { flex: 1 1 auto; min-width: 0; }
 .ks-line.pin-end > :last-child { flex: none; }
-/* Заголовок карточки с бейджем справа (счёт матча, статус занятия): заголовок переносится внутри себя, бейдж справа; до 359 px бейдж отдельной строкой у всех карточек */
+/* Заголовок карточки с бейджем справа (счет матча, статус занятия): заголовок переносится внутри себя, бейдж справа; до 359 px бейдж отдельной строкой у всех карточек */
 .ks-head-badge { flex-wrap: nowrap; align-items: flex-start; }
 .ks-head-badge > b { flex: 1 1 0; min-width: 0; overflow-wrap: break-word; }
 .ks-head-badge > span { flex: none; }
@@ -154,7 +154,7 @@ button.ks-row.selected { border-color: var(--ks-primary); box-shadow: 0 0 0 1px 
 /* Экран первой загрузки */
 .ks-splash { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: var(--ks-bg); color: var(--ks-text); font-family: var(--ks-font); }
 .ks-splash img { width: 112px; height: 112px; border-radius: 25px; box-shadow: var(--ks-shadow); }
-/* Тёмная тема: эмблема на белом фоне (kickstart-kicksapp-dark), название есть на самой эмблеме; светлая тема: синяя плитка того же размера, без дублирующей подписи. Условия те же, что у токенов в tokens.css */
+/* Темная тема: эмблема на белом фоне (kickstart-kicksapp-dark), название есть на самой эмблеме; светлая тема: синяя плитка того же размера, без дублирующей подписи. Условия те же, что у токенов в tokens.css */
 .ks-splash .ks-logo-dark { display: none; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) .ks-splash .ks-logo-light { display: none; }
@@ -191,7 +191,7 @@ h2.ks-sub, h2.ks-list-head { font-size: 0.8rem; letter-spacing: 0.06em; text-tra
 .ks-slot-end { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--ks-text-muted); }
 .ks-slot > span:last-child:not(:only-child) { white-space: nowrap; font-variant-numeric: tabular-nums; }
 
-/* Главная родителя: карточка ребёнка с суммой баллов, согласие при привязке. Узкие экраны от 320 px. */
+/* Главная родителя: карточка ребенка с суммой баллов, согласие при привязке. Узкие экраны от 320 px. */
 .ks-kid-head { display: flex; align-items: center; gap: 12px; }
 .ks-kid-who { flex: 1; min-width: 0; }
 .ks-kid-who h2 { overflow-wrap: anywhere; }
@@ -203,7 +203,7 @@ h2.ks-sub, h2.ks-list-head { font-size: 0.8rem; letter-spacing: 0.06em; text-tra
 @media (max-width: 360px) { .ks-kid-head { gap: 10px; } }
 .ks-kid-stats { margin-top: 8px; font-size: 14px; }
 
-/* Онбординг: страница без входа и подключение ребёнка */
+/* Онбординг: страница без входа и подключение ребенка */
 .ks-hero { text-align: center; padding: 28px 20px 22px; border-radius: 20px; color: var(--ks-on-primary); background: linear-gradient(160deg, var(--ks-primary), color-mix(in srgb, var(--ks-primary) 62%, #000)); margin-bottom: 16px; }
 .ks-hero img { display: block; margin: 0 auto 14px; border-radius: 20px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); }
 .ks-hero h1 { margin: 0 0 6px; font-size: 1.6rem; }
@@ -258,7 +258,7 @@ a.ks-btn { text-decoration: none; }
 .ks-label { display: block; margin: 14px 0 8px; font-size: 0.75rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ks-text-muted); }
 /* Подпись непосредственно над полем (#718, C2): обычный регистр. .ks-label выше — только подпись группы/категории. */
 .ks-field-label { display: block; margin: 10px 0 4px; font-size: 14px; font-weight: 600; line-height: 1.3; letter-spacing: 0; text-transform: none; color: var(--ks-text-muted); }
-/* Заголовок содержательного подраздела (#718, C2), opt-in; уровень h2/h3 выбирает экран. Отступы как у глобального h3, чтобы вёрстка не сдвигалась. */
+/* Заголовок содержательного подраздела (#718, C2), opt-in; уровень h2/h3 выбирает экран. Отступы как у глобального h3, чтобы верстка не сдвигалась. */
 .ks-section-title { margin: 16px 0 8px; font-size: 16px; font-weight: 600; line-height: 1.3; letter-spacing: 0; text-transform: none; color: var(--ks-text); }
 .ks-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .ks-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -362,7 +362,7 @@ a.ks-cover { text-decoration: none; display: block; }
 .ks-lb-nav.next { right: 8px; }
 .ks-lb-count { position: absolute; bottom: max(16px, var(--ks-safe-b)); left: 0; right: 0; text-align: center; color: #fff; font-size: 14px; }
 
-/* Отметки посещаемости: счётчики, компактные строки, нижняя панель сохранения */
+/* Отметки посещаемости: счетчики, компактные строки, нижняя панель сохранения */
 .page.has-bar { padding-bottom: 120px; }
 .ks-progress { display: flex; gap: 3px; margin: 4px 0 8px; }
 .ks-progress span { flex: 1; height: 8px; border-radius: 4px; background: var(--ks-neutral-fill); min-width: 4px; }
@@ -372,7 +372,7 @@ a.ks-cover { text-decoration: none; display: block; }
 .ks-counts { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 12px; color: var(--ks-text-muted); }
 .ks-counts b { color: var(--ks-text); font-size: 20px; font-weight: 800; margin-right: 3px; }
 .ks-actions { display: flex; gap: 8px; margin-bottom: 8px; }
-/* Сводка «Отметок» (UI-016): полоса, счётчики и «Все были» в одном закреплённом блоке над списком */
+/* Сводка «Отметок» (UI-016): полоса, счетчики и «Все были» в одном закрепленном блоке над списком */
 .ks-sumbar { position: sticky; top: 0; z-index: 4; background: var(--ks-bg); padding: 8px 0 6px; margin-bottom: 8px; }
 .ks-sumbar .ks-progress { margin: 0 0 6px; }
 .ks-sumbar .ks-counts { margin: 0; flex: 1 1 auto; min-width: 0; font-size: 14px; }
@@ -405,7 +405,7 @@ a.ks-cover { text-decoration: none; display: block; }
 .ks-group { margin-bottom: 8px; padding: 12px; background: var(--ks-surface); border: 1px solid var(--ks-border); border-radius: var(--ks-radius-card); }
 .ks-group > summary { cursor: pointer; list-style: none; }
 .ks-group.ks-group-spaced[open] > summary { padding-bottom: 8px; }
-/* Строка списка с плашкой справа (сумма, статус): плашка остаётся в одной строке с именем, длинное имя переносится внутри своей колонки */
+/* Строка списка с плашкой справа (сумма, статус): плашка остается в одной строке с именем, длинное имя переносится внутри своей колонки */
 .ks-row.ks-row-end-inline { flex-wrap: nowrap; }
 .ks-row.ks-row-end-inline .ks-row-end { flex: none; flex-wrap: nowrap; }
 @media (max-width: 380px) { .ks-row.ks-row-end-inline { flex-wrap: wrap; } .ks-row.ks-row-end-inline .ks-row-main { flex-basis: 8rem; } } /* узкий экран: имени не хватает места рядом с плашкой, плашка уходит под имя */
@@ -428,10 +428,10 @@ a.ks-cover { text-decoration: none; display: block; }
 .muted + .ks-muted, .ks-muted + .ks-muted { margin-top: 6px; }
 .ks-details.ks-card > summary { padding: 12px 0; }
 
-/* Без чёрной системной подсветки нажатия: ни на кнопках, ни на полях, строках и подписях */
+/* Без черной системной подсветки нажатия: ни на кнопках, ни на полях, строках и подписях */
 *, *::before, *::after { -webkit-tap-highlight-color: transparent; }
 
-/* Плавная реакция на нажатие: лёгкое уменьшение и мягкое возвращение (одна анимация для всех нажимаемых элементов) */
+/* Плавная реакция на нажатие: легкое уменьшение и мягкое возвращение (одна анимация для всех нажимаемых элементов) */
 .ks-btn, .ks-chip, button.ks-row, a.ks-row, .ks-cover.tile, .ks-pay-cancel, .ks-seg button, .ks-stepper button, .ks-back { transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), filter 0.2s ease, background-color 0.2s ease; }
 .ks-btn:active:not(:disabled), .ks-chip:active, button.ks-row:active, a.ks-row:active, .ks-cover.tile:active, .ks-pay-cancel:active:not(:disabled), .ks-seg button:active, .ks-stepper button:active:not(:disabled), .ks-back:active { transform: scale(0.97); filter: brightness(0.94); transition-duration: 0.08s; }
 @media (prefers-reduced-motion: reduce) { .ks-btn, .ks-chip, button.ks-row, a.ks-row, .ks-cover.tile, .ks-pay-cancel, .ks-seg button, .ks-stepper button, .ks-back { transition: none; } .ks-btn:active:not(:disabled), .ks-chip:active, button.ks-row:active, a.ks-row:active, .ks-cover.tile:active, .ks-pay-cancel:active:not(:disabled), .ks-seg button:active, .ks-stepper button:active:not(:disabled), .ks-back:active { transform: none; } }
@@ -520,7 +520,7 @@ main.page > :nth-child(n+8) { animation-delay: 175ms; }
 /* Политика и согласие: нумерация в тексте, без второго маркера; абзацы с воздухом */
 ul.policy { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px; }
 .policy-doc p { margin: 0 0 10px; }
-/* Правила открываются без обёртки .page: место под нижнюю навигацию, иначе конец текста уходит под неё */
+/* Правила открываются без обертки .page: место под нижнюю навигацию, иначе конец текста уходит под нее */
 .policy-wrap { padding-bottom: calc(88px + var(--ks-safe-b)); }
 
 /* Поле «Развернуть» (#517): значок в углу поля, как в Telegram; тот же textarea разворачивается на весь экран */
@@ -565,12 +565,12 @@ ul.policy { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px
 .ks-disclosure::after { content: ''; position: absolute; right: 4px; top: 50%; width: 8px; height: 8px; border-right: 2px solid var(--ks-text-muted); border-bottom: 2px solid var(--ks-text-muted); transform: translateY(-70%) rotate(45deg); }
 details[open] > .ks-disclosure::after { transform: translateY(-30%) rotate(-135deg); }
 
-/* «Мероприятия»: сводка в карточке и свёрнутое описание */
+/* «Мероприятия»: сводка в карточке и свернутое описание */
 .ks-ce-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
 .ks-ce-tiles .ks-tile { text-align: center; font-weight: 800; overflow-wrap: anywhere; }
 .ks-ce-clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
-/* Матч: блок «Приглашённые» (фильтр одной строкой, компактные строки игроков) */
+/* Матч: блок «Приглашенные» (фильтр одной строкой, компактные строки игроков) */
 .ks-rsvp-filter { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 0 0 10px; }
 .ks-rsvp-filter button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 54px; padding: 6px 2px; border-radius: 12px; border: 1px solid var(--ks-border); background: var(--ks-surface); color: var(--ks-primary); font: 700 12px var(--ks-font); cursor: pointer; }
 .ks-rsvp-filter button b { font-size: 18px; line-height: 1.1; }

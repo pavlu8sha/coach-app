@@ -4,7 +4,7 @@ import { fake } from '../test/fakeSupabase';
 import Admin from './Admin';
 
 describe('Запросы → Родители', () => {
-  it('показывает, кто привязал ребёнка, кто ждёт подтверждения, кто нет и детей без родителя', async () => {
+  it('показывает, кто привязал ребенка, кто ждет подтверждения, кто нет и детей без родителя', async () => {
     fake.db.link_requests = [];
     fake.db.data_requests = [];
     fake.db.users = [
@@ -22,10 +22,10 @@ describe('Запросы → Родители', () => {
     fake.db.groups = [{ id: 'g1', name: 'U9' }];
     render(<Admin />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Родители' }));
-    expect(await screen.findByText('Привязали ребёнка (1)')).toBeInTheDocument();
+    expect(await screen.findByText('Привязали ребенка (1)')).toBeInTheDocument();
     expect(screen.getByText('Анна')).toBeInTheDocument();
     expect(screen.getByText('Алексей Петров')).toBeInTheDocument();
-    expect(screen.getByText('Вошли, но ребёнка не привязали')).toBeInTheDocument();
+    expect(screen.getByText('Вошли, но ребенка не привязали')).toBeInTheDocument();
     expect(screen.getByText('Борис')).toBeInTheDocument();
     expect(screen.queryByText('Тренер')).toBeNull();
     expect(screen.getByText('Дети без привязанного родителя (2)')).toBeInTheDocument();

@@ -100,7 +100,7 @@ describe('Скидка на комплект (#339)', () => {
     expect(bundleDiscount({ lines: [line('Спортивный костюм', 150), line('Дождевик', 110)], pastKits: pastKits(past), pastAmount: priorAmount(pastOrders(past), settings), installment: false, settings }).applies).toBe(false);
   });
 
-  it('priorAmount берёт только прошлые заказы с позицией из discNeedOwn и whole order total', () => {
+  it('priorAmount берет только прошлые заказы с позицией из discNeedOwn и whole order total', () => {
     expect(priorAmount([
       { total: 300, lines: [{ kit: 'Игровая форма' }, { kit: 'Носки' }] },
       { total: 100, lines: [{ kit: 'Куртка' }] },

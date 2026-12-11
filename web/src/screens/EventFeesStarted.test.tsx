@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import EventFees from './EventFees';
 
-// Условия приёмки: docs/MATCH_FEE_AFTER_START_ACCEPTANCE.md (п. 10)
+// Условия приемки: docs/MATCH_FEE_AFTER_START_ACCEPTANCE.md (п. 10)
 const past = new Date(Date.now() - 3 * 3600_000).toISOString();
 const future = new Date(Date.now() + 3 * 3600_000).toISOString();
 function seed(row: Record<string, unknown>, rows: unknown[] = []) {
@@ -22,7 +22,7 @@ describe('взнос матча с подтверждением после на�
   it('администратор: матч начался, поле и «Назначить игравшим» вызывают match_fee_set_started после подтверждения', async () => {
     seed({ fee: null, starts_at: past, lifecycle_status: 'published' });
     await open();
-    expect(screen.getByText(/Матч уже начался: сумму задаёт администратор ниже/)).toBeInTheDocument();
+    expect(screen.getByText(/Матч уже начался: сумму задает администратор ниже/)).toBeInTheDocument();
     expect(screen.queryByText(/Укажите взнос в разделе/)).toBeNull();
     fireEvent.change(screen.getByLabelText('Взнос с игрока, ₾'), { target: { value: '25' } });
     fireEvent.click(screen.getByRole('button', { name: 'Назначить игравшим' }));
@@ -55,7 +55,7 @@ describe('взнос матча с подтверждением после на�
     expect(screen.getByText(/Укажите взнос в разделе «Состав и ответы»/)).toBeInTheDocument();
   });
 
-  it('до начала матча и у отменённого поля нет, экран как раньше', async () => {
+  it('до начала матча и у отмененного поля нет, экран как раньше', async () => {
     seed({ fee: null, starts_at: future, lifecycle_status: 'published' });
     await open();
     expect(screen.queryByRole('button', { name: 'Назначить игравшим' })).toBeNull();
@@ -69,7 +69,7 @@ describe('взнос матча с подтверждением после на�
     fireEvent.change(screen.getByLabelText('Взнос с игрока, ₾'), { target: { value: '25' } });
     fireEvent.click(screen.getByRole('button', { name: 'Назначить игравшим' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Назначить' }));
-    expect(await screen.findByText('Миграция 0234 ещё не применена.')).toBeInTheDocument();
+    expect(await screen.findByText('Миграция 0234 еще не применена.')).toBeInTheDocument();
   });
 
   it('ошибка чтения матча: показано сообщение с «Повторить загрузку», «Назначить игравшим» не предлагается; после повтора кнопка появляется', async () => {

@@ -8,7 +8,7 @@ const kid = (id: string, name: string, group: string | null) => ({ player_id: id
 const led = (player_id: string, points: number, day: number, status = 'active') => ({ id: `l${player_id}${day}${points}${status}`, player_id, points, event_date: `2026-11-${String(day).padStart(2, '0')}`, source_type: 'group_session', reason_code: 'attended', components: { class: 'regular', base: points }, status });
 
 describe('главная родителя', () => {
-  it('карточка ребёнка: имя, группа, свои матчи и голы; баллов и истории нет, журнал не читается', async () => {
+  it('карточка ребенка: имя, группа, свои матчи и голы; баллов и истории нет, журнал не читается', async () => {
     fake.db.player_guardians = [kid('p1', 'Алексей Петров', 'U10-A')];
     fake.db.points_ledger = [led('p1', 2, 3), led('p1', 1, 2)];
     fake.errors.points_ledger = 'журнал не должен читаться'; // сбой журнала не мешает главной: она его не читает
@@ -51,16 +51,16 @@ describe('главная родителя', () => {
   it('на главной родителя есть строка «Сборы» (решение владельца 05.12, #652 этап 9; заменяет решение 11.11): вход в сборы не только из «О клубе»', async () => {
     fake.db.player_guardians = [{ ...kid('p1', 'Алексей Петров', 'U10-A'), players: { id: 'p1', full_name: 'Алексей Петров', club_id: 'club1', status: 'active', groups: { name: 'U10-A' } } }];
     render(<Home />);
-    expect(await screen.findByRole('heading', { name: 'Мой ребёнок' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Мой ребенок' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Сборы/ })).toBeInTheDocument();
   });
 
-  it('«Добавить ещё ребёнка»: политика открывается без списка детей над ней', async () => {
+  it('«Добавить еще ребенка»: политика открывается без списка детей над ней', async () => {
     fake.db.player_guardians = [kid('p1', 'Алексей Петров', 'U10-A')];
     render(<Home />);
-    fireEvent.click(await screen.findByRole('button', { name: /Добавить ещё одного ребёнка/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Добавить еще одного ребенка/ }));
     fake.rpc.search_players_for_link = () => [{ player_id: 'p2', full_name: 'Мария Иванова', group_name: 'U9' }];
-    fireEvent.change(await screen.findByLabelText('Фамилия или имя ребёнка'), { target: { value: 'Мар' } });
+    fireEvent.change(await screen.findByLabelText('Фамилия или имя ребенка'), { target: { value: 'Мар' } });
     fireEvent.click(screen.getByRole('button', { name: 'Найти' }));
     fireEvent.click(await screen.findByRole('button', { name: /Мария Иванова/ }));
     expect(screen.getByText('Алексей Петров')).toBeVisible();
@@ -68,52 +68,52 @@ describe('главная родителя', () => {
     expect(await screen.findByRole('heading', { name: 'Политика конфиденциальности' })).toBeVisible();
     expect(screen.getByText('Алексей Петров')).not.toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
-    expect(await screen.findByLabelText('Фамилия или имя ребёнка')).toHaveValue('Мар');
+    expect(await screen.findByLabelText('Фамилия или имя ребенка')).toHaveValue('Мар');
     expect(screen.getByText('Алексей Петров')).toBeVisible();
   });
 
-  it('«Добавить ещё одного ребёнка» — запись стека: «Назад» возвращает к карточкам, поиск открывается снова (#732)', async () => {
+  it('«Добавить еще одного ребенка» — запись стека: «Назад» возвращает к карточкам, поиск открывается снова (#732)', async () => {
     fake.db.player_guardians = [kid('p1', 'Алексей Петров', 'U10-A')];
     render(<Home />);
-    const add = await screen.findByRole('button', { name: /Добавить ещё одного ребёнка/ });
+    const add = await screen.findByRole('button', { name: /Добавить еще одного ребенка/ });
     expect(screen.queryByRole('button', { name: 'Назад' })).toBeNull();
     fireEvent.click(add);
-    expect(await screen.findByLabelText('Фамилия или имя ребёнка')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Фамилия или имя ребенка')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
-    expect(screen.queryByLabelText('Фамилия или имя ребёнка')).toBeNull();
+    expect(screen.queryByLabelText('Фамилия или имя ребенка')).toBeNull();
     expect(screen.getByText('Алексей Петров')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Назад' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /Добавить ещё одного ребёнка/ }));
-    expect(await screen.findByLabelText('Фамилия или имя ребёнка')).toHaveValue('');
+    fireEvent.click(screen.getByRole('button', { name: /Добавить еще одного ребенка/ }));
+    expect(await screen.findByLabelText('Фамилия или имя ребенка')).toHaveValue('');
   });
 
-  it('первый ребёнок подтверждён при открытом поиске: запись закрывается, видны карточки (#732)', async () => {
+  it('первый ребенок подтвержден при открытом поиске: запись закрывается, видны карточки (#732)', async () => {
     fake.db.link_requests = [{ id: 'r1', user_id: 'u', status: 'approved', players: { full_name: 'Алексей Петров' } }];
     render(<Home />);
-    const open = await screen.findByRole('button', { name: 'Найти другого ребёнка' });
+    const open = await screen.findByRole('button', { name: 'Найти другого ребенка' });
     fake.db.player_guardians = [kid('p1', 'Алексей Петров', 'U10-A')]; // доступ появился, пока родитель в поиске
     fireEvent.click(open);
-    expect(await screen.findByRole('heading', { name: 'Мой ребёнок' })).toBeInTheDocument();
-    expect(screen.queryByLabelText('Фамилия или имя ребёнка')).toBeNull();
+    expect(await screen.findByRole('heading', { name: 'Мой ребенок' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Фамилия или имя ребенка')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Назад' })).toBeNull();
   });
 
-  it('одобрение пришло, пока открыт поиск: после «Назад» главная обновляется и показывает ребёнка (#732)', async () => {
+  it('одобрение пришло, пока открыт поиск: после «Назад» главная обновляется и показывает ребенка (#732)', async () => {
     fake.db.link_requests = [{ id: 'r1', user_id: 'u', status: 'pending', players: { full_name: 'Алексей Петров' } }];
     render(<Home />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Добавить другого ребёнка' }));
-    expect(await screen.findByLabelText('Фамилия или имя ребёнка')).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Добавить другого ребенка' }));
+    expect(await screen.findByLabelText('Фамилия или имя ребенка')).toBeInTheDocument();
     // администратор одобряет уже после открытия поиска
     fake.db.link_requests = [{ id: 'r1', user_id: 'u', status: 'approved', players: { full_name: 'Алексей Петров' } }];
     fake.db.player_guardians = [kid('p1', 'Алексей Петров', 'U10-A')];
     fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
     expect(await screen.findByText('Алексей Петров')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Мой ребёнок' })).toBeInTheDocument();
-    expect(screen.queryByLabelText('Фамилия или имя ребёнка')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Мой ребенок' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Фамилия или имя ребенка')).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Запрос отправлен' })).toBeNull();
   });
 
-  it('первый ребёнок появился при открытой политике поверх поиска: закрывается вся запись поиска, а не только политика (#732)', async () => {
+  it('первый ребенок появился при открытой политике поверх поиска: закрывается вся запись поиска, а не только политика (#732)', async () => {
     let store!: ReturnType<typeof useNavStore>;
     const Probe = () => {
       store = useNavStore();
@@ -129,12 +129,12 @@ describe('главная родителя', () => {
     });
     expect(store.entries('detached').map(e => e.screen)).toEqual(['detached', 'hm.link', 'policy', 'hm.status']);
     fake.db.player_guardians = [kid('p1', 'Алексей Петров', 'U10-A')];
-    act(() => void store.back('detached')); // закрыли статусы: главная перезагружается и видит ребёнка
-    expect(await screen.findByRole('heading', { name: 'Мой ребёнок' })).toBeInTheDocument();
+    act(() => void store.back('detached')); // закрыли статусы: главная перезагружается и видит ребенка
+    expect(await screen.findByRole('heading', { name: 'Мой ребенок' })).toBeInTheDocument();
     await waitFor(() => expect(store.entries('detached')).toHaveLength(1)); // сняты и политика, и поиск
   });
 
-  it('нет детей, запрос ждёт подтверждения: поясняет и ведёт к статусу', async () => {
+  it('нет детей, запрос ждет подтверждения: поясняет и ведет к статусу', async () => {
     fake.db.link_requests = [{ id: 'r1', user_id: 'u', status: 'pending', players: { full_name: 'Алексей Петров' } }];
     render(<Home />);
     expect(await screen.findByText(/Запрос отправлен/)).toBeInTheDocument();
@@ -142,11 +142,11 @@ describe('главная родителя', () => {
     expect(await screen.findByText('Статус привязки')).toBeInTheDocument();
   });
 
-  it('нет детей и запросов: шаги и «Найти ребёнка», затем форма поиска', async () => {
+  it('нет детей и запросов: шаги и «Найти ребенка», затем форма поиска', async () => {
     render(<Home />);
-    expect(await screen.findByRole('heading', { name: 'Подключите профиль ребёнка' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Найти ребёнка' }));
-    expect(await screen.findByText('Добавить ребёнка')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Подключите профиль ребенка' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Найти ребенка' }));
+    expect(await screen.findByText('Добавить ребенка')).toBeInTheDocument();
   });
 
   it('ошибка загрузки: «Повторить»', async () => {
@@ -156,12 +156,12 @@ describe('главная родителя', () => {
     expect(document.body.textContent).not.toContain('Failed to fetch');
     delete fake.rpc.my_children;
     fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Найти ребёнка' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Найти ребенка' })).toBeInTheDocument());
   });
 });
 
 describe('главная родителя: вход в профиль игрока (#266, П1.1, П1.3)', () => {
-  it('у каждого ребёнка своя кнопка; профиль открывается для выбранного, «Назад» возвращает к детям', async () => {
+  it('у каждого ребенка своя кнопка; профиль открывается для выбранного, «Назад» возвращает к детям', async () => {
     fake.db.player_guardians = [kid('p1', 'Алексей Петров', 'U10-A'), kid('p2', 'Мария Петрова', 'U8')];
     fake.db.players = [{ id: 'p1', full_name: 'Алексей Петров', birth_date: null, groups: { name: 'U10-A' } }, { id: 'p2', full_name: 'Мария Петрова', birth_date: '2018-01-01', groups: { name: 'U8' } }];
     fake.rpc.player_training_history = () => [];
@@ -177,22 +177,22 @@ describe('главная родителя: вход в профиль игрок
   });
 });
 
-// Условия приёмки: docs/acceptance/link-sync-761-2026-11-28.md
+// Условия приемки: docs/acceptance/link-sync-761-2026-11-28.md
 describe('главная родителя: синхронизация привязки (#761)', () => {
   const approved = () => [{ id: 'r1', user_id: 'u', status: 'approved', player_id: 'p1', players: { full_name: 'Алексей Петров' } }];
 
-  it('условие 1: заполненный старый consent_revoked_at не скрывает ребёнка, которого отдаёт сервер', async () => {
+  it('условие 1: заполненный старый consent_revoked_at не скрывает ребенка, которого отдает сервер', async () => {
     fake.db.player_guardians = [{ ...kid('p1', 'Алексей Петров', 'U10-A'), consent_revoked_at: '2026-10-01T00:00:00Z' }];
     render(<Home />);
     expect(await screen.findByText('Алексей Петров')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Подключите профиль ребёнка' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Подключите профиль ребенка' })).toBeNull();
   });
 
-  it('условие 2: ребёнок, которого сервер не отдаёт, не показывается, даже если старое поле пустое', async () => {
+  it('условие 2: ребенок, которого сервер не отдает, не показывается, даже если старое поле пустое', async () => {
     fake.db.player_guardians = [kid('p1', 'Алексей Петров', 'U10-A')];
     fake.rpc.my_children = () => [];
     render(<Home />);
-    expect(await screen.findByRole('heading', { name: 'Подключите профиль ребёнка' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Подключите профиль ребенка' })).toBeInTheDocument();
     expect(screen.queryByText('Алексей Петров')).toBeNull();
   });
 
@@ -215,7 +215,7 @@ describe('главная родителя: синхронизация привя
     expect(screen.getByText('Алексей Петров')).toBeInTheDocument();
   });
 
-  it('условие 3: отклонённый запрос (сеть) при детях ведёт себя так же', async () => {
+  it('условие 3: отклоненный запрос (сеть) при детях ведет себя так же', async () => {
     fake.db.player_guardians = [kid('p1', 'Алексей Петров', 'U10-A')];
     fake.rejects.link_requests = 'Failed to fetch';
     render(<Home />);
@@ -227,20 +227,20 @@ describe('главная родителя: синхронизация привя
     fake.errors.link_requests = 'boom';
     render(<Home />);
     expect(await screen.findByText('Не удалось загрузить данные')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Подключите профиль ребёнка' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Подключите профиль ребенка' })).toBeNull();
     delete fake.errors.link_requests;
     fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
-    expect(await screen.findByRole('heading', { name: 'Подключите профиль ребёнка' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Подключите профиль ребенка' })).toBeInTheDocument();
   });
 
-  it('условие 9: гонка (связи прочитаны до одобрения, запросы после): один повтор чтения связей, ребёнок появляется сам', async () => {
+  it('условие 9: гонка (связи прочитаны до одобрения, запросы после): один повтор чтения связей, ребенок появляется сам', async () => {
     fake.db.link_requests = approved();
     let calls = 0;
     fake.rpc.my_children = () => (++calls === 1 ? [] : [{ player_id: 'p1', full_name: 'Алексей Петров', group_id: null, group_name: 'U10-A' }]);
     render(<Home />);
-    expect(await screen.findByRole('heading', { name: 'Мой ребёнок' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Мой ребенок' })).toBeInTheDocument();
     expect(screen.getByText('Алексей Петров')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Ребёнок пока не отображается' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Ребенок пока не отображается' })).toBeNull();
     expect(calls).toBe(2);
   });
 
@@ -252,21 +252,21 @@ describe('главная родителя: синхронизация привя
     const order = fake.calls.filter(c => c.kind === 'rpc' && (c.name === 'my_link_requests' || c.name === 'my_children')).map(c => c.name);
     expect(order[0]).toBe('my_link_requests');
     expect(order).not.toContain('auth.signOut');
-    expect(order.filter(n => n === 'my_children')).toHaveLength(1); // ребёнок найден с первого раза: повтор не нужен
+    expect(order.filter(n => n === 'my_children')).toHaveLength(1); // ребенок найден с первого раза: повтор не нужен
   });
 
-  it('условие 10 и 11: ребёнка всё ещё нет: «Проверить снова», затем ребёнок появляется без перезапуска', async () => {
+  it('условие 10 и 11: ребенка все еще нет: «Проверить снова», затем ребенок появляется без перезапуска', async () => {
     fake.db.link_requests = approved();
     let visible = false;
     fake.rpc.my_children = () => (visible ? [{ player_id: 'p1', full_name: 'Алексей Петров', group_id: null, group_name: null }] : []);
     render(<Home />);
-    expect(await screen.findByRole('heading', { name: 'Ребёнок пока не отображается' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Ребенок пока не отображается' })).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/Закройте приложение/);
     fireEvent.click(screen.getByRole('button', { name: 'Проверить снова' }));
-    expect(await screen.findByText('Проверили: ребёнок пока не отображается.')).toBeInTheDocument();
+    expect(await screen.findByText('Проверили: ребенок пока не отображается.')).toBeInTheDocument();
     visible = true;
     fireEvent.click(screen.getByRole('button', { name: 'Проверить снова' }));
-    expect(await screen.findByRole('heading', { name: 'Мой ребёнок' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Мой ребенок' })).toBeInTheDocument();
     expect(screen.getByText('Алексей Петров')).toBeInTheDocument();
   });
 });

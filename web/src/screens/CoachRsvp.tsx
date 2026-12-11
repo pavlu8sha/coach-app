@@ -21,7 +21,7 @@ const title = (m: RsvpMatch) => (m.opponent ? `${m.team} · ${m.opponent}` : `${
 
 type Loaded<T> = { status: 'loading' } | { status: 'error'; text: string } | { status: 'ok'; data: T };
 /**
- * Независимая загрузка одного блока карточки матча (#768): состояния loading / ok / error, ошибка Supabase и отклонённый Promise
+ * Независимая загрузка одного блока карточки матча (#768): состояния loading / ok / error, ошибка Supabase и отклоненный Promise
  * не превращаются в пустые данные. Ответ устаревшего запроса (смена матча, повторная загрузка, «Повторить») отбрасывается.
  * При обновлении (`version`) прежние данные остаются до ответа, при ошибке нового запроса показывается ошибка, а не старые данные.
  */
@@ -93,7 +93,7 @@ export function RsvpCreate({ groups, all, preset, onBack, onCreated }: { groups:
   const tourEvent = kind === 'game' ? events.find(e => e.id === tour) : undefined;
   const feeShown = feeAllowed(kind, tourEvent?.kind);
   const matchTeamName = tourEvent ? tourEvent.team : team; // игра события получает команду события, как в event_add_game
-  // у команды с буквой («U13-B») состав только её группы, у команды без буквы («U13») все группы возраста
+  // у команды с буквой («U13-B») состав только ее группы, у команды без буквы («U13») все группы возраста
   const teamGroups = groups.filter(g => playsMatches(g.name) && (g.name === team || matchTeam(g.name) === team));
   const save = async () => {
     if (!team || !when) return setError('Выберите команду и укажите дату и время.');
@@ -107,12 +107,12 @@ export function RsvpCreate({ groups, all, preset, onBack, onCreated }: { groups:
     const r = await supabase.rpc('match_rsvp_create_draft', {
       p_club: club, p_kind: kind, p_team: matchTeamName, p_opponent: opp, p_starts_at: fromTbilisiLocal(when),
       p_venue: venue, p_address: address, p_notes: notes, p_tournament: kind === 'game' && tour ? tour : null,
-      // сумма передаётся, только если введена: так создание работает и до применения миграции 0226
+      // сумма передается, только если введена: так создание работает и до применения миграции 0226
       ...(f.value != null ? { p_fee: f.value } : {}),
     });
     if (r.error) { setBusy(false); return setError(rsvpError(r.error.message)); }
     // Состав добавляется сразу (ТЗ §1): у чемпионата — список события, иначе основная группа или все группы команды.
-    // Если не вышло, черновик всё равно создан, состав можно заполнить кнопкой на экране матча.
+    // Если не вышло, черновик все равно создан, состав можно заполнить кнопкой на экране матча.
     const id = String(r.data);
     const seeds: Record<string, unknown>[] = kind === 'game' && tour ? [{ m: id }]
       : teamGroups.map(g => ({ m: id, p_group: g.id }));
@@ -192,7 +192,7 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
   const [reason, setReason] = useState('');
   const [edit, setEdit] = useState<{ opponent: string; venue: string; address: string; notes: string; when: string; fee: string } | null>(null);
   const [fee, setFee] = useState<number | null>(null);
-  const [tourKind, setTourKind] = useState<string | undefined>(undefined); // вид события игры: у кубка взнос задаётся в матче
+  const [tourKind, setTourKind] = useState<string | undefined>(undefined); // вид события игры: у кубка взнос задается в матче
   const [filter, setFilter] = useState<SummaryFilter>('all');
   const [showHistory, setShowHistory] = useState(false);
   useEffect(() => {
@@ -227,7 +227,7 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
     const r = await supabase.rpc('match_rsvp_roster', { m: id });
     return { data: (r.data ?? []) as RosterRow[], error: r.error };
   });
-  // Последний неиспользованный снимок отметок (после переноса): даёт кнопку «Вернуть отметки»; при ошибке кнопки нет, как раньше
+  // Последний неиспользованный снимок отметок (после переноса): дает кнопку «Вернуть отметки»; при ошибке кнопки нет, как раньше
   const [snapL] = useLoad<string | null>(id, reload, true, async () => {
     const r = await supabase.from('match_mark_snapshots').select('id').eq('match_id', id).is('restored_at', null).order('taken_at', { ascending: false }).limit(1);
     return { data: (((r.data ?? []) as { id: string }[])[0])?.id ?? null, error: r.error };
@@ -255,8 +255,8 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
   if (!m) return <Loading />;
   const Wrap = embedded ? 'div' : 'main';
   const st = m.lifecycle_status;
-  const feeEditable = m.kind === 'friendly' || !m.tournament_id || tourKind === 'cup'; // у матча чемпионата и фестиваля взнос на событие; у кубка задаётся в матче
-  const invited = roster.filter(p => p.status === 'invited'); // исключённые остаются в базе, в списке их нет
+  const feeEditable = m.kind === 'friendly' || !m.tournament_id || tourKind === 'cup'; // у матча чемпионата и фестиваля взнос на событие; у кубка задается в матче
+  const invited = roster.filter(p => p.status === 'invited'); // исключенные остаются в базе, в списке их нет
   const shown = invited.filter(p => matchesFilter(p.response, filter));
   const started = m.starts_at ? new Date(m.starts_at).getTime() <= Date.now() : false;
   const live = st === 'published' && !started;
@@ -270,16 +270,16 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
     });
   };
   const cancel = async () => {
-    if (!(await confirm({ title: 'Отменить матч?', note: 'Матч останется в списке со статусом «Отменён», удалить его потом нельзя.', confirmLabel: 'Отменить матч', danger: true }))) return;
-    await run('match_rsvp_cancel', { m: id, p_reason: reason }, () => 'Матч отменён');
+    if (!(await confirm({ title: 'Отменить матч?', note: 'Матч останется в списке со статусом «Отменен», удалить его потом нельзя.', confirmLabel: 'Отменить матч', danger: true }))) return;
+    await run('match_rsvp_cancel', { m: id, p_reason: reason }, () => 'Матч отменен');
   };
   const restore = async () => {
     if (!snapshot) return;
-    if (!(await confirm({ title: 'Вернуть отметки?', note: 'Вернём отметки игроков и счёт, которые были до переноса. Работает, только пока на матче нет новых отметок.', confirmLabel: 'Вернуть' }))) return;
-    await run('match_rsvp_restore_marks', { p_snapshot: snapshot }, () => 'Отметки и счёт возвращены');
+    if (!(await confirm({ title: 'Вернуть отметки?', note: 'Вернем отметки игроков и счет, которые были до переноса. Работает, только пока на матче нет новых отметок.', confirmLabel: 'Вернуть' }))) return;
+    await run('match_rsvp_restore_marks', { p_snapshot: snapshot }, () => 'Отметки и счет возвращены');
   };
   const del = async () => {
-    if (!(await confirm({ title: 'Удалить черновик?', note: 'Черновик ещё не виден родителям.', confirmLabel: 'Удалить', danger: true }))) return;
+    if (!(await confirm({ title: 'Удалить черновик?', note: 'Черновик еще не виден родителям.', confirmLabel: 'Удалить', danger: true }))) return;
     setBusy(true);
     const r = await supabase.rpc('match_rsvp_delete_draft', { m: id });
     setBusy(false);
@@ -288,11 +288,11 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
   };
   const reschedule = async () => {
     if (!newWhen) return setMsg({ ok: false, text: 'Укажите новую дату и время.' });
-    if (!(await confirm({ title: 'Перенести матч?', note: 'Ответы родителей сбросятся, родители ответят заново. Если по матчу уже были отметки или счёт, они сохранятся в снимке.', confirmLabel: 'Перенести' }))) return;
-    await run('match_rsvp_reschedule', { m: id, p_starts_at: fromTbilisiLocal(newWhen), p_venue: m.venue, p_address: m.address }, () => 'Матч перенесён');
+    if (!(await confirm({ title: 'Перенести матч?', note: 'Ответы родителей сбросятся, родители ответят заново. Если по матчу уже были отметки или счет, они сохранятся в снимке.', confirmLabel: 'Перенести' }))) return;
+    await run('match_rsvp_reschedule', { m: id, p_starts_at: fromTbilisiLocal(newWhen), p_venue: m.venue, p_address: m.address }, () => 'Матч перенесен');
   };
   const openEdit = () => setEdit({ opponent: m.opponent ?? '', venue: m.venue ?? '', address: m.address ?? '', notes: m.notes ?? '', when: m.starts_at ? toTbilisiLocal(m.starts_at) : '', fee: fee == null ? '' : String(fee) });
-  // Отправляем только изменённые поля: база пишет в журнал, что именно поменялось
+  // Отправляем только измененные поля: база пишет в журнал, что именно поменялось
   const saveEdit = async () => {
     if (!edit) return;
     const p: Record<string, string | number | null> = {};
@@ -335,7 +335,7 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
     setReload(n => n + 1);
   };
   const addPlayer = async (pl: { id: string; full_name: string }) => {
-    await run('match_rsvp_invite', { m: id, p_players: [pl.id] }, () => (st === 'published' ? `${pl.full_name} приглашён, родителям отправлено сообщение` : `${pl.full_name} добавлен в состав`));
+    await run('match_rsvp_invite', { m: id, p_players: [pl.id] }, () => (st === 'published' ? `${pl.full_name} приглашен, родителям отправлено сообщение` : `${pl.full_name} добавлен в состав`));
   };
   const removePlayer = async (p: RosterRow) => {
     if (!(await confirm({ title: 'Убрать из состава?', lines: [['Игрок', p.full_name]], note: st === 'published' ? 'Ответ родителя сохранится в журнале.' : undefined, confirmLabel: 'Убрать', danger: true }))) return;
@@ -425,7 +425,7 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
         <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void restore()}>Вернуть отметки до переноса</button>
       )}
 
-      <h2>Приглашённые</h2>
+      <h2>Приглашенные</h2>
       {rosterL.status === 'loading' && <p className="muted">Загрузка состава…</p>}
       {rosterL.status === 'error' && <BlockError title="Не удалось загрузить состав" text={rosterL.text} onRetry={retryRoster} />}
       {rosterL.status === 'ok' && invited.length === 0 && <p className="muted">Состав пока пуст.</p>}
@@ -546,7 +546,7 @@ export function SeriesCreate({ event, onBack, onDone }: { event: EventRow; onBac
       <main className="page">
         <BackNav onBack={onBack} managed />
         <h1>Проверьте серию</h1>
-        <p className="muted">Созданы черновики, состав взят из заявки события «{eventTitle(event)}». Родители ещё ничего не получили. Одно сообщение на все дни уходит только при публикации серии; публикация матчей по одному даст отдельное сообщение на каждый.</p>
+        <p className="muted">Созданы черновики, состав взят из заявки события «{eventTitle(event)}». Родители еще ничего не получили. Одно сообщение на все дни уходит только при публикации серии; публикация матчей по одному даст отдельное сообщение на каждый.</p>
         {created.days.map((d, i) => (
           <p key={created.ids[i] ?? i} style={{ margin: '4px 0' }}>{fmtWhen(fromTbilisiLocal(d.when))}{d.opp ? ` · ${d.opp}` : ''}</p>
         ))}
@@ -560,7 +560,7 @@ export function SeriesCreate({ event, onBack, onDone }: { event: EventRow; onBac
     <main className="page">
       <BackNav onBack={onBack} managed />
       <h1>Матчи серии</h1>
-      <p className="muted" style={{ marginBottom: 8 }}>{eventTitle(event)} · {event.team}. Состав каждого матча берётся из заявки события. Родителям уйдёт одно сообщение со всеми днями.</p>
+      <p className="muted" style={{ marginBottom: 8 }}>{eventTitle(event)} · {event.team}. Состав каждого матча берется из заявки события. Родителям уйдет одно сообщение со всеми днями.</p>
       {days.map((d, i) => (
         <div key={i} style={{ marginBottom: 8 }}>
           <label className="ks-label" htmlFor={`sr-when-${i}`}>Матч {i + 1}: дата и время (Тбилиси)</label>

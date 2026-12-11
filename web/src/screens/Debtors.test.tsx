@@ -14,7 +14,7 @@ const monthIso = () => {
 };
 function seed() {
   fake.rpc.debtors = () => [
-    { group_name: 'U9-A', player_id: 'p1', full_name: 'Иванов Пётр', tariff: 165, paid: 100, debt: 65 },
+    { group_name: 'U9-A', player_id: 'p1', full_name: 'Иванов Петр', tariff: 165, paid: 100, debt: 65 },
     { group_name: 'U9-A', player_id: 'p2', full_name: 'Сидоров Ян', tariff: 165, paid: 0, debt: 165 },
     { group_name: 'weekends', player_id: 'p3', full_name: 'Weekends Игрок', tariff: 130, paid: 0, debt: 130 },
   ];
@@ -48,7 +48,7 @@ describe('«Должники» (администратор)', () => {
     expect(await screen.findByText('Показ долга родителям: выключен')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Включить показ родителям'));
     await waitFor(() => expect(fake.writes('club_settings', 'upsert')).toEqual([{ club_id: 'c1', key: 'parent_debt_enabled', scope: '', value: 'true' }]));
-    expect(await screen.findByText('Показ долга родителям: включён')).toBeInTheDocument();
+    expect(await screen.findByText('Показ долга родителям: включен')).toBeInTheDocument();
   });
 
   it('подсказка о показе долга просит проверить данные в Coach App и не ссылается на старое приложение', async () => {
@@ -66,14 +66,14 @@ describe('«Должники» (администратор)', () => {
     fireEvent.click((await screen.findAllByText('Закрыть без оплаты'))[0]);
     const dlg = within(await screen.findByRole('dialog'));
     expect(dlg.getByRole('button', { name: 'Закрыть без оплаты' })).toBeDisabled(); // без причины нельзя
-    fireEvent.change(dlg.getByLabelText(/Причина/), { target: { value: 'договорённость с родителем' } });
+    fireEvent.change(dlg.getByLabelText(/Причина/), { target: { value: 'договоренность с родителем' } });
     fireEvent.click(dlg.getByRole('button', { name: 'Закрыть без оплаты' }));
-    await waitFor(() => expect(fake.writes('subscriptions', 'upsert')).toContainEqual({ player_id: 'p1', month: monthIso(), discount: true, written_off: false, closed_kind: 'discount', closed_reason: 'договорённость с родителем' }));
+    await waitFor(() => expect(fake.writes('subscriptions', 'upsert')).toContainEqual({ player_id: 'p1', month: monthIso(), discount: true, written_off: false, closed_kind: 'discount', closed_reason: 'договоренность с родителем' }));
     fireEvent.click(await screen.findByText('Снять'));
     await waitFor(() => expect(fake.writes('subscriptions', 'upsert')).toContainEqual({ player_id: 'p9', month: monthIso(), discount: false }));
   });
 
-  it('переведённый в индивидуальные не числится должником (абонемент остался в старой группе)', async () => {
+  it('переведенный в индивидуальные не числится должником (абонемент остался в старой группе)', async () => {
     seed();
     fake.db.groups = [{ id: 'gi', name: 'Индивидуальные / Вратарские' }, { id: 'g9', name: 'U9-A' }];
     fake.db.players = [{ id: 'p1', status: 'active', group_id: 'g9' }, { id: 'p2', status: 'active', group_id: 'gi' }, { id: 'p3', status: 'active', group_id: 'g9' }];
@@ -89,11 +89,11 @@ describe('«Должники» (администратор)', () => {
     expect(await screen.findByText('Должников нет')).toBeInTheDocument();
   });
 
-  it('если функция расчёта не установлена, объясняет, что нужна миграция', async () => {
+  it('если функция расчета не установлена, объясняет, что нужна миграция', async () => {
     seed();
     fake.rpc.debtors = () => ({ error: { message: 'Could not find the function public.debtors' } });
     render(<Debtors />);
-    expect(await screen.findByText(/ещё не установлена в базе \(миграция 0023\)/)).toBeInTheDocument();
+    expect(await screen.findByText(/еще не установлена в базе \(миграция 0023\)/)).toBeInTheDocument();
   });
 });
 
@@ -112,7 +112,7 @@ describe('«Оплата» родителя: долг', () => {
     expect(await screen.findByText('К оплате: 170 ₾')).toBeInTheDocument();
     expect(screen.getByText('внесено 100 ₾ из 165 ₾')).toBeInTheDocument();
   });
-  it('не показывает долг, если показ выключен (функция вернула пусто) или её нет', async () => {
+  it('не показывает долг, если показ выключен (функция вернула пусто) или ее нет', async () => {
     kids();
     fake.rpc.parent_debts = () => [];
     const { unmount } = render(<Payments />);
@@ -133,7 +133,7 @@ describe('«Оплата» родителя: долг', () => {
   });
 });
 
-// Условия приёмки: docs/PAY_MODE_RETURN_AND_NEXT_MONTH_ACCEPTANCE.md, часть B, п. 6 (следующий месяц с 22-го — долг, не «вперёд»)
+// Условия приемки: docs/PAY_MODE_RETURN_AND_NEXT_MONTH_ACCEPTANCE.md, часть B, п. 6 (следующий месяц с 22-го — долг, не «вперед»)
 describe('«Должники»: следующий месяц с 22-го', () => {
   const monthOptions = () => within(screen.getByLabelText('Месяц')).getAllByRole('option').map(o => (o as HTMLOptionElement).value);
   it('до 22-го списка следующего месяца нет; с 22-го он первый и выбран по умолчанию', async () => {
@@ -149,7 +149,7 @@ describe('«Должники»: следующий месяц с 22-го', () =>
     expect(monthOptions()[0]).toBe('2026-12-01');
     vi.setSystemTime(new Date(2026, 10, 15, 12, 0, 0));
   });
-  it('порог берётся из настройки клуба: при 25 на 22-е следующего месяца ещё нет', async () => {
+  it('порог берется из настройки клуба: при 25 на 22-е следующего месяца еще нет', async () => {
     seed();
     fake.db.club_settings = [{ club_id: 'c1', key: 'payments.nextMonthDay', scope: null, value: '25' }];
     vi.setSystemTime(new Date(2026, 10, 22, 12, 0, 0));

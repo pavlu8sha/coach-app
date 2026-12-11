@@ -1,4 +1,4 @@
-// Профиль игрока для родителя и ребёнка (#266): условия П1.4–П1.11 и П2.11–П2.14 из docs/PLAYER_PROFILE_ACCEPTANCE.md.
+// Профиль игрока для родителя и ребенка (#266): условия П1.4–П1.11 и П2.11–П2.14 из docs/PLAYER_PROFILE_ACCEPTANCE.md.
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { fake } from '../test/fakeSupabase';
@@ -119,7 +119,7 @@ describe('профиль игрока: обзор и матчи', () => {
     expect(await screen.findByText('За 90 дней посещений не отмечено')).toBeInTheDocument();
   });
 
-  it('К1, К3, О2: матчи команды с пометками «Играл / Не играл», голами и счётом; новые сверху', async () => {
+  it('К1, К3, О2: матчи команды с пометками «Играл / Не играл», голами и счетом; новые сверху', async () => {
     fake.db.players = [anya];
     fake.db.match_players = [
       mp('m1', 'p1', true, 2, { played_on: '2026-10-10', opponent: 'Динамо', goals_for: 3, goals_against: 1 }),
@@ -128,8 +128,8 @@ describe('профиль игрока: обзор и матчи', () => {
       mp('m4', 'p2', true, 5, { played_on: '2026-10-10', opponent: 'Чужой' }),
     ];
     fake.db.matches = [
-      { id: 'm5', team: 'U10', played_on: '2026-10-20', opponent: 'Урожай', goals_for: 2, goals_against: 2 }, // записи ребёнка нет, матч позже первой записи: не играл
-      { id: 'm0', team: 'U10', played_on: '2026-09-01', opponent: 'Давний', goals_for: 1, goals_against: 0 }, // до первой записи: ребёнка в команде не было
+      { id: 'm5', team: 'U10', played_on: '2026-10-20', opponent: 'Урожай', goals_for: 2, goals_against: 2 }, // записи ребенка нет, матч позже первой записи: не играл
+      { id: 'm0', team: 'U10', played_on: '2026-09-01', opponent: 'Давний', goals_for: 1, goals_against: 0 }, // до первой записи: ребенка в команде не было
     ];
     await open('Матчи');
     const list = screen.getByRole('region', { name: 'Матчи' });
@@ -145,7 +145,7 @@ describe('профиль игрока: обзор и матчи', () => {
     expect(row('Торпедо')).toHaveClass('l');
     expect(row('Урожай')).toHaveTextContent('Не играл');
     expect(row('Урожай')).toHaveClass('d');
-    expect(row('Локо')).toHaveTextContent('Без счёта');
+    expect(row('Локо')).toHaveTextContent('Без счета');
     expect(row('Локо')).toHaveClass('n');
   });
 
@@ -155,10 +155,10 @@ describe('профиль игрока: обзор и матчи', () => {
       mp('m1', 'p1', true, 2, { played_on: '2026-10-10', opponent: 'А', goals_for: 3, goals_against: 1 }),
       mp('m3', 'p1', false, 0, { played_on: '2026-10-14', opponent: 'Б', goals_for: 0, goals_against: 2 }),
     ];
-    fake.db.match_players.push(mp('m6', 'p1', true, 0, { played_on: '2026-10-22', opponent: 'Без счёта' })); // сыгран, счёта нет: считается в «матчей» и «играл», не в итоги
+    fake.db.match_players.push(mp('m6', 'p1', true, 0, { played_on: '2026-10-22', opponent: 'Без счета' })); // сыгран, счета нет: считается в «матчей» и «играл», не в итоги
     fake.db.matches = [{ id: 'm5', team: 'U10', played_on: '2026-10-20', opponent: 'В', goals_for: 2, goals_against: 2 }];
     await open('Матчи');
-    const sum = screen.getByLabelText('Итоги ребёнка');
+    const sum = screen.getByLabelText('Итоги ребенка');
     expect(within(sum).getByText('матчей').parentElement).toHaveTextContent('4'); // не меньше, чем «играл»
     expect(within(sum).getByText('играл').parentElement).toHaveTextContent('2');
     expect(within(sum).getByText('голов').parentElement).toHaveTextContent('2');
@@ -191,7 +191,7 @@ describe('профиль игрока: обзор и матчи', () => {
     expect(row('Скамейка')).not.toHaveTextContent('Лучший');
   });
 
-  it('К1: матчи месяцами, свежий месяц открыт, прошлые свёрнуты', async () => {
+  it('К1: матчи месяцами, свежий месяц открыт, прошлые свернуты', async () => {
     fake.db.players = [anya];
     fake.db.match_players = [
       mp('m1', 'p1', true, 0, { played_on: '2026-10-10', opponent: 'А', goals_for: 3, goals_against: 1 }),
@@ -215,7 +215,7 @@ describe('профиль игрока: обзор и матчи', () => {
     fireEvent.click(within(list).getByRole('tab', { name: 'Не играл' }));
     expect(within(list).queryByText('А')).toBeNull();
     expect(within(list).getByText('Б')).toBeInTheDocument();
-    const sum = within(list).getByLabelText('Итоги ребёнка');
+    const sum = within(list).getByLabelText('Итоги ребенка');
     expect(within(sum).getByText('матчей').parentElement).toHaveTextContent('1');
     expect(within(sum).getByText('поражений').parentElement).toHaveTextContent('1');
     expect(within(sum).getByText('побед').parentElement).toHaveTextContent('0');
@@ -289,7 +289,7 @@ describe('профиль игрока: обзор и матчи', () => {
     ];
     await open('Матчи');
     const list = screen.getByRole('region', { name: 'Матчи' });
-    const sum = () => within(list).getByLabelText('Итоги ребёнка');
+    const sum = () => within(list).getByLabelText('Итоги ребенка');
     expect(['матчей', 'играл', 'голов'].map(t => within(sum()).queryByText(t) !== null)).toEqual([true, true, true]);
     fireEvent.click(within(list).getByRole('tab', { name: 'Играл' }));
     expect(['матчей', 'играл', 'голов'].map(t => within(sum()).queryByText(t) !== null)).toEqual([true, false, true]);
@@ -303,7 +303,7 @@ describe('профиль игрока: обзор и матчи', () => {
     fake.db.matches = [{ id: 'm5', team: 'U10', played_on: '2026-10-20', opponent: 'В', goals_for: 2, goals_against: 2 }];
     await open('Матчи');
     expect(screen.getByText('Отмеченных матчей пока нет')).toBeInTheDocument();
-    expect(screen.queryByLabelText('Итоги ребёнка')).toBeNull();
+    expect(screen.queryByLabelText('Итоги ребенка')).toBeNull();
   });
 
   it('матчей нет: пустое состояние с подсказкой', async () => {
@@ -350,21 +350,21 @@ describe('профиль игрока: тренировки', () => {
     expect(await screen.findByText('Отмеченных тренировок за этот период нет')).toBeInTheDocument();
   });
 
-  it('«Показать ещё»: следующая порция старше, без пропуска дня; не глубже 360 дней', async () => {
+  it('«Показать еще»: следующая порция старше, без пропуска дня; не глубже 360 дней', async () => {
     fake.db.players = [anya];
     fake.rpc.player_training_history = () => [];
     await open('Тренировки');
     for (let i = 0; i < 3; i++) {
-      fireEvent.click(await screen.findByRole('button', { name: 'Показать ещё 90 дней' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Показать еще 90 дней' }));
       await waitFor(() => expect(fake.rpcCalls('player_training_history').length).toBe(i + 2));
     }
     const calls = fake.rpcCalls('player_training_history');
     for (let i = 1; i < calls.length; i++) expect(Date.parse(calls[i - 1].p_from) - Date.parse(calls[i].p_to)).toBe(86400000);
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Показать ещё 90 дней' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Показать еще 90 дней' })).toBeNull());
     expect((Date.parse(tbilisiToday()) - Date.parse(calls[3].p_from)) / 86400000).toBe(359);
   });
 
-  it('ошибка ленты: сообщение и повтор, профиль остаётся', async () => {
+  it('ошибка ленты: сообщение и повтор, профиль остается', async () => {
     fake.db.players = [anya];
     fake.rpc.player_training_history = () => ({ error: { message: 'forbidden' } });
     await open('Тренировки');
@@ -377,7 +377,7 @@ describe('профиль игрока: тренировки', () => {
 });
 
 describe('профиль игрока: смена вкладки без мигания (правка 24.11)', () => {
-  it('В1–В2: разделы в одной обёртке, она не пересоздаётся и держит высоту', async () => {
+  it('В1–В2: разделы в одной обертке, она не пересоздается и держит высоту', async () => {
     fake.db.players = [anya];
     await open();
     const wrap = screen.getByLabelText('Обзор').parentElement as HTMLElement;

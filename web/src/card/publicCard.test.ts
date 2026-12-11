@@ -41,7 +41,7 @@ describe('адрес карточки с токеном после #', () => {
 });
 
 describe('адрес карточки', () => {
-  it('токен берётся только из /card/<токен>', () => {
+  it('токен берется только из /card/<токен>', () => {
     expect(cardTokenFromPath(`/card/${TOK}`)).toBe(TOK);
     expect(cardTokenFromPath(`/card/${TOK}/`)).toBe(TOK);
     expect(cardTokenFromPath('/card/abc')).toBeNull();
@@ -70,7 +70,7 @@ describe('публичная карточка: рисуется canvas без bl
 
 describe('публичная карточка', () => {
   beforeEach(() => { vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null); }); // jsdom не рисует: страница показывает те же поля текстом
-  it('П2.2: включённые поля показываются, лишнего нет; запрос анонимный, без кэша и без referrer', async () => {
+  it('П2.2: включенные поля показываются, лишнего нет; запрос анонимный, без кэша и без referrer', async () => {
     api({ first_name: 'Аня', position: 'Нападающий', number: 10, group: 'U10-A', birth_year: 2016 });
     const root = mount(`/card/${TOK}`);
     await waitFor(() => expect(screen.getByLabelText(/Карточка игрока: Аня/)).toBeInTheDocument());
@@ -96,7 +96,7 @@ describe('публичная карточка', () => {
     expect(t).not.toMatch(/Номер|Год рождения|—|undefined|null/);
   });
 
-  it('П2.2: неизвестная, отключённая и устаревшая ссылка выглядят одинаково (null)', async () => {
+  it('П2.2: неизвестная, отключенная и устаревшая ссылка выглядят одинаково (null)', async () => {
     api(null);
     const root = mount(`/card/${TOK}`);
     await waitFor(() => expect(screen.getByText('Ссылка не работает')).toBeInTheDocument());
@@ -122,7 +122,7 @@ describe('публичная карточка', () => {
     await waitFor(() => expect(screen.getByText('Не удалось загрузить карточку')).toBeInTheDocument());
   });
 
-  it('текст из базы выводится как текст, разметка не создаётся', async () => {
+  it('текст из базы выводится как текст, разметка не создается', async () => {
     api({ first_name: '<img src=x onerror=alert(1)>' });
     const root = mount(`/card/${TOK}`);
     await waitFor(() => expect(root.textContent).toContain('<img src=x'));

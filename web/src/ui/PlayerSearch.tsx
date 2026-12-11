@@ -7,7 +7,7 @@ export interface FoundPlayer { id: string; full_name: string }
 
 // Единый поиск игрока клуба для «Состава и ответов» и «Результата» (единый экран матча, PR 2).
 // Запрос от 2 символов, пауза 150 мс (поиск ходит в базу, лишняя пауза заметна на телефоне), доступ режет RLS (клуб пользователя).
-// Результат и ошибка хранятся вместе с текстом запроса: ответ на прежний запрос не показывается (#769), ошибка не выдаётся за «Никого не найдено», у ошибки есть «Повторить поиск».
+// Результат и ошибка хранятся вместе с текстом запроса: ответ на прежний запрос не показывается (#769), ошибка не выдается за «Никого не найдено», у ошибки есть «Повторить поиск».
 export function PlayerSearch({ id, label, ariaLabel, placeholder, exclude, onPick, busy = false, actionLabel = 'Добавить', datalist = false }: {
   id: string; label?: string; ariaLabel?: string; placeholder: string; exclude: (playerId: string) => boolean; onPick: (p: FoundPlayer) => void | Promise<void>;
   busy?: boolean; actionLabel?: string; datalist?: boolean;

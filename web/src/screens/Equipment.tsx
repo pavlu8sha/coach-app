@@ -33,13 +33,13 @@ const errText = (m: string) =>
   m.includes('paid above total') ? 'Оплата больше суммы заказа.' : m.includes('paid below zero') ? 'Оплачено не может быть меньше нуля.' :
   m.includes('order has payments') ? 'По заказу есть записи об оплате (в том числе отмена оплаты или возврат): удалить его нельзя, его можно отменить.' : m.includes('order has issues') ? 'У заказа есть выданные вещи: сначала снимите выдачу.' : m.includes('item issued') ? 'Вещь уже выдана: сначала снимите выдачу (размер менять можно).' : m.includes('last line') ? 'Это последняя вещь в заказе: удалите весь заказ.' : m.includes('bad quantity') ? 'Количество от 1 до 10.' : m.includes('bad date') ? 'Дата не может быть в будущем.' : m.includes('kit not in catalog') ? 'Позиции нет в каталоге.' : m.includes('no items') ? 'Выберите хотя бы одну вещь.' : m.includes('bad amount') ? 'Сумма указана неверно.' :
   m.includes('use reversal or refund') ? 'Сумма должна быть больше нуля. Ошибочную оплату отменяет «Отменить оплату», деньги клиенту возвращает «Возврат».' : m.includes('already reversed') ? 'Эта оплата уже отменена.' : m.includes('not a payment') ? 'Отменить можно только оплату.' : m.includes('note required') ? 'Укажите причину.' : m.includes('refund above paid') ? 'Возврат больше оплаченной суммы.' : m.includes('request id reused') ? 'Эта отправка уже была с другими данными. Обновите экран и повторите.' :
-  m.includes('order cancelled') ? 'Заказ отменён: менять его нельзя. Сначала восстановите заказ.' : m.includes('already cancelled') ? 'Заказ уже отменён.' : m.includes('not cancelled') ? 'Заказ не отменён.' : m.includes('reason required') ? 'Укажите причину отмены.' :
+  m.includes('order cancelled') ? 'Заказ отменен: менять его нельзя. Сначала восстановите заказ.' : m.includes('already cancelled') ? 'Заказ уже отменен.' : m.includes('not cancelled') ? 'Заказ не отменен.' : m.includes('reason required') ? 'Укажите причину отмены.' :
   m.includes('parent order') ? 'Заказ оформил родитель: удалить его нельзя, можно только отменить.' : m.includes('order has events') ? 'У заказа есть история (отмена, восстановление или правки): удалить его нельзя, его можно отменить.' :
-  m.includes('bad transition') ? 'Статус можно менять только на один шаг вперёд (назад — администратору).' : m.includes('bad status') ? 'Такого статуса нет.' : m.includes('not all issued') ? 'Статус «Выдан» можно поставить, только когда выданы все вещи заказа.' :
+  m.includes('bad transition') ? 'Статус можно менять только на один шаг вперед (назад — администратору).' : m.includes('bad status') ? 'Такого статуса нет.' : m.includes('not all issued') ? 'Статус «Выдан» можно поставить, только когда выданы все вещи заказа.' :
   m.includes('bad size list') ? 'Размеры указаны неверно: до 20 размеров, каждый не длиннее 12 знаков, без повторов.' :
-  m.includes('bundle freeze not applied') ? 'Скидка на комплект ещё не включена в базе (нужна заморозка прежних скидок, шаг 2c). Обратитесь к администратору.' : m.includes('preview changed') ? 'Данные заказов игрока изменились после расчёта. Ничего не применено: нажмите кнопку ещё раз, проверьте новые суммы и подтвердите.' : m.includes('confirm required') ? 'Нужно подтверждение: обновите экран и повторите.' : m.includes('discount fields are managed') ? 'Скидка на комплект считается системой: править её вручную нельзя.' :
-  m.includes('Could not find the function') || m.includes('equipment_issues') ? 'Модуль ещё не установлен в базе (миграция 0036).' : coachError(m);
-// Предпросмотр расчёта скидки (eq_bundle_preview / eq_restore_preview): суммы заказов игрока до и после, переплата.
+  m.includes('bundle freeze not applied') ? 'Скидка на комплект еще не включена в базе (нужна заморозка прежних скидок, шаг 2c). Обратитесь к администратору.' : m.includes('preview changed') ? 'Данные заказов игрока изменились после расчета. Ничего не применено: нажмите кнопку еще раз, проверьте новые суммы и подтвердите.' : m.includes('confirm required') ? 'Нужно подтверждение: обновите экран и повторите.' : m.includes('discount fields are managed') ? 'Скидка на комплект считается системой: править ее вручную нельзя.' :
+  m.includes('Could not find the function') || m.includes('equipment_issues') ? 'Модуль еще не установлен в базе (миграция 0036).' : coachError(m);
+// Предпросмотр расчета скидки (eq_bundle_preview / eq_restore_preview): суммы заказов игрока до и после, переплата.
 interface BundlePreview { fingerprint?: string; state?: string; changed?: boolean; overpaid?: number | string; orders?: { order_id: string; frozen?: boolean; total_before: number | string; total_after: number | string; paid?: number | string }[] }
 const bundleAsk = (title: string, who: string, pv: BundlePreview, confirmLabel: string, intro?: string) => {
   const rows = (pv.orders ?? []).filter(x => !x.frozen && Number(x.total_before) !== Number(x.total_after));
@@ -59,7 +59,7 @@ const missingOf = (o: Pick<Order, 'number' | 'equipment_order_lines'>): string[]
   return m;
 };
 
-// Номер игрока: берём из его самого свежего заказа, где номер указан.
+// Номер игрока: берем из его самого свежего заказа, где номер указан.
 // Номер уже у другого игрока той же возрастной группы («U10-A» и «U10-B» считаются одной группой U10)? Только подсказка: заказ это не блокирует (#339).
 const family = (n: string | null | undefined) => (n ?? '').toLowerCase().replace(/-.*$/, '');
 const normNumber = (n: string | null | undefined) => (n ?? '').replace(/\//g, ',').replace(/\s+/g, '');
@@ -107,7 +107,7 @@ export default function Equipment() {
   const nav = useNav();
   const [tab, setTab] = useNavState<Tab>('eq.tab', 'all', { entry: 0, persist: { kind: 'enum', values: ['all', 'unpaid', 'noissue', 'incomplete'] } });
   const [orders, setOrders] = useState<Order[] | null>(null);
-  const [q, setQ] = useNavState('eq.q', '', { entry: 0 }); // поиск на диск не пишем: в нём имена детей
+  const [q, setQ] = useNavState('eq.q', '', { entry: 0 }); // поиск на диск не пишем: в нем имена детей
   const [fGroup, setFGroup] = useNavState('eq.group', '', { entry: 0 });
   const [fKit, setFKit] = useNavState('eq.kit', '', { entry: 0 });
   const [fLoc, setFLoc] = useNavState('eq.loc', '', { entry: 0 });
@@ -133,7 +133,7 @@ export default function Equipment() {
   const matches = useCallback((o: Order) => {
     const t = q.trim().toLowerCase();
     return (!t || (o.players?.full_name ?? '').toLowerCase().includes(t))
-      && (tab === 'all' || !isCancelled(o)) // отменённые заказы видны только во «Все»
+      && (tab === 'all' || !isCancelled(o)) // отмененные заказы видны только во «Все»
       && (tab === 'unpaid' ? orderDue(o) > 0 : tab === 'noissue' ? orderMatchesIssue(o.equipment_order_lines, o.equipment_issues, false, fKit) : tab === 'incomplete' ? missingOf(o).length > 0 : true)
       && (!fGroup || o.players?.groups?.name === fGroup)
       && (!fKit || o.equipment_order_lines.some(l => l.kit === fKit))
@@ -158,7 +158,7 @@ export default function Equipment() {
   }, [orders, catalogKits]);
   const numbers = useMemo(() => knownNumbers(orders ?? []), [orders]);
   const sums = useMemo(() => {
-    const live = shown.filter(o => !isCancelled(o)); // отменённые не входят ни в заказано, ни в долг
+    const live = shown.filter(o => !isCancelled(o)); // отмененные не входят ни в заказано, ни в долг
     const total = live.reduce((s, o) => s + o.total, 0), paid = live.reduce((s, o) => s + Math.min(o.paid, o.total), 0);
     return { players: new Set(shown.map(o => o.players?.full_name ?? o.id)).size, total, paid, debt: total - paid };
   }, [shown]);
@@ -190,7 +190,7 @@ export default function Equipment() {
     const plan = new Map<string, number>();
     pickedOrders.forEach(o => { const k = `${orderStatusLabel(o.status)} → ${orderStatusLabel(stepOf(o))}`; plan.set(k, (plan.get(k) ?? 0) + 1); });
     if (!(await askStep({
-      title: 'Перевести заказы на шаг вперёд?',
+      title: 'Перевести заказы на шаг вперед?',
       lines: [...plan.entries()].map(([k, n]) => [k, String(n)] as [string, string]),
       note: 'Каждый заказ переходит на один следующий шаг. Назад можно вернуть в карточке заказа.',
       confirmLabel: 'Перевести',
@@ -214,10 +214,10 @@ export default function Equipment() {
 
   // Выгрузка в CSV (docs/acceptance/eq-export-csv-2026-11-09.md): все заказы клуба (экран держит только последние 500)
   // с теми же фильтрами, что на экране; файл и копирование (в Mini App скачивание может быть закрыто).
-  // Загруженные заказы запоминаются до следующего обновления списка: повторное нажатие не ждёт сети
-  // (копирование в буфер сразу после долгого запроса некоторые браузеры отклоняют, тогда хватит нажать ещё раз).
+  // Загруженные заказы запоминаются до следующего обновления списка: повторное нажатие не ждет сети
+  // (копирование в буфер сразу после долгого запроса некоторые браузеры отклоняют, тогда хватит нажать еще раз).
   const [exporting, setExporting] = useState(false);
-  // Режим «Не заказан» (docs/acceptance/eq-not-ordered-filter-2026-11-13.md): от активных игроков, заказы берём все, не 500 экрана.
+  // Режим «Не заказан» (docs/acceptance/eq-not-ordered-filter-2026-11-13.md): от активных игроков, заказы берем все, не 500 экрана.
   const notMode = fOrd === 'no' && !!fKit;
   const [roster, setRoster] = useState<RosterPlayer[] | null>(null);
   const [rosterOrders, setRosterOrders] = useState<Order[] | null>(null);
@@ -267,8 +267,8 @@ export default function Equipment() {
     try {
       const all = await loadAll();
       if (!all) return;
-      if (notMode && !notOrdered) return setExportMsg({ ok: false, text: 'Список игроков ещё загружается: нажмите ещё раз через секунду.' });
-      const csv = notMode ? notOrderedCsv(notOrdered ?? []) : equipmentCsv(all.filter(o => !isCancelled(o) && matches(o)), fKit, lineOk); // отменённые в выгрузку не попадают
+      if (notMode && !notOrdered) return setExportMsg({ ok: false, text: 'Список игроков еще загружается: нажмите еще раз через секунду.' });
+      const csv = notMode ? notOrderedCsv(notOrdered ?? []) : equipmentCsv(all.filter(o => !isCancelled(o) && matches(o)), fKit, lineOk); // отмененные в выгрузку не попадают
       const fileName = notMode ? notOrderedFileName(today()) : csvFileName(today());
       if (!csv) return setExportMsg({ ok: false, text: notMode ? 'Нет игроков по выбранным фильтрам.' : 'Нет заказов по выбранным фильтрам.' });
       if (kind === 'copy') {
@@ -276,12 +276,12 @@ export default function Equipment() {
           await navigator.clipboard.writeText(csv.replace(CSV_BOM, ''));
           setExportMsg({ ok: true, text: 'Список скопирован.' });
         } catch {
-          setExportMsg({ ok: false, text: 'Не удалось скопировать список. Нажмите «Скопировать» ещё раз.' });
+          setExportMsg({ ok: false, text: 'Не удалось скопировать список. Нажмите «Скопировать» еще раз.' });
         }
         return;
       }
       if (initData()) {
-        // В Mini App переход по blob-ссылке уводит окно со страницы приложения (и ломает «Назад»): отдаём файл через системное меню «Поделиться».
+        // В Mini App переход по blob-ссылке уводит окно со страницы приложения (и ломает «Назад»): отдаем файл через системное меню «Поделиться».
         const file = new File([csv], fileName, { type: 'text/csv' });
         if (typeof navigator.canShare !== 'function' || typeof navigator.share !== 'function' || !navigator.canShare({ files: [file] })) {
           return setExportMsg({ ok: false, text: 'В Telegram файл скачать нельзя: нажмите «Скопировать» и вставьте список в таблицу или откройте приложение в браузере.' });
@@ -290,7 +290,7 @@ export default function Equipment() {
           await navigator.share({ files: [file] });
           setExportMsg({ ok: true, text: 'Файл передан в меню «Поделиться».' });
         } catch (e) {
-          if ((e as { name?: string }).name !== 'AbortError') setExportMsg({ ok: false, text: 'Не удалось открыть меню «Поделиться»: нажмите «Скачать CSV» ещё раз или «Скопировать».' });
+          if ((e as { name?: string }).name !== 'AbortError') setExportMsg({ ok: false, text: 'Не удалось открыть меню «Поделиться»: нажмите «Скачать CSV» еще раз или «Скопировать».' });
         }
         return;
       }
@@ -303,7 +303,7 @@ export default function Equipment() {
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 10000);
-        setExportMsg({ ok: true, text: 'Файл сохранён. Если не открылся, нажмите «Скопировать».' });
+        setExportMsg({ ok: true, text: 'Файл сохранен. Если не открылся, нажмите «Скопировать».' });
       } catch {
         setExportMsg({ ok: false, text: 'Не удалось сохранить файл: нажмите «Скопировать».' });
       }
@@ -314,7 +314,7 @@ export default function Equipment() {
     }
   };
 
-  // после создания или удаления заказа закрываем только вложенные экраны раздела и остаёмся на списке экипировки; прежний backToRoot уводил на «Ещё» (24.11.2026)
+  // после создания или удаления заказа закрываем только вложенные экраны раздела и остаемся на списке экипировки; прежний backToRoot уводил на «Еще» (24.11.2026)
   const done = () => {
     let k = 0;
     for (let i = nav.entries.length - 1; i > 0 && ['new', 'order', 'catalog', 'text'].includes(nav.entries[i].screen); i--) k++;
@@ -351,7 +351,7 @@ export default function Equipment() {
       </div>
       <div className="ks-pair">
         <select className="ks-select" aria-label="Заказ" disabled={!fKit} value={fKit ? fOrd : ''} onChange={e => setFOrd(e.target.value as '' | 'no')}><option value="">Заказ: любой</option><option value="no">Не заказан</option></select>
-        <select className="ks-select" aria-label="Статус" disabled={notMode} value={fStatus} onChange={e => setFStatus(e.target.value)}><option value="">Статус: любой</option>{ORDER_STATUSES.map(x => <option key={x.value} value={x.value}>{x.label}</option>)}<option value="cancelled">Отменён</option></select>
+        <select className="ks-select" aria-label="Статус" disabled={notMode} value={fStatus} onChange={e => setFStatus(e.target.value)}><option value="">Статус: любой</option>{ORDER_STATUSES.map(x => <option key={x.value} value={x.value}>{x.label}</option>)}<option value="cancelled">Отменен</option></select>
       </div>
       {orders && !notMode && (
         <div className="ks-tiles" style={{ marginBottom: 12, gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
@@ -370,7 +370,7 @@ export default function Equipment() {
       {pickedOrders.length > 0 && (
         <div className="ks-card" style={{ marginBottom: 12 }}>
           <div className="ks-line"><b>Выбрано: {pickedOrders.length}</b><button type="button" className="ks-btn secondary" disabled={!!stepBusy} onClick={() => setPicked(new Set())}>Снять выбор</button></div>
-          <button type="button" className="ks-btn" style={{ marginTop: 8 }} disabled={!!stepBusy} onClick={() => void stepMany()}>Перевести на шаг вперёд</button>
+          <button type="button" className="ks-btn" style={{ marginTop: 8 }} disabled={!!stepBusy} onClick={() => void stepMany()}>Перевести на шаг вперед</button>
         </div>
       )}
       {notMode ? (
@@ -400,7 +400,7 @@ export default function Equipment() {
                 title={o.players?.full_name ?? 'Игрок'}
                 sub={[[...new Set(o.equipment_order_lines.map(l => l.kit))].join(' + ') || 'без позиций', `${o.ordered_on ? fmtDate(o.ordered_on) : 'без даты'} · ${orderStatusLabel(o.status)} · выдано: ${issueState(o)}${missingOf(o).length ? ` · не заполнено: ${missingOf(o).join(', ')}${missingOf(o).includes('номер') && o.player_id && numbers.has(o.player_id) ? ` (номер ${numbers.get(o.player_id)} есть в другом заказе)` : ''}` : ''}`]}
                 end={isCancelled(o)
-                  ? <Pill tone="neutral" dot>{o.paid > 0 ? `Отменён, оплачено ${gel(o.paid)}` : 'Отменён'}</Pill>
+                  ? <Pill tone="neutral" dot>{o.paid > 0 ? `Отменен, оплачено ${gel(o.paid)}` : 'Отменен'}</Pill>
                   : <Pill tone={o.paid >= o.total ? 'success' : 'danger'} dot>{o.paid >= o.total ? 'Оплачен' : `${o.paid} из ${gel(o.total)}`}</Pill>}
                 onClick={() => nav.push('order', { id: o.id })}
               />
@@ -496,7 +496,7 @@ function Catalog({ onBack }: { onBack: () => void }) {
       {msg && <p className={msg.ok ? 'muted' : 'error'}>{msg.text}</p>}
       <button type="button" className="ks-btn" disabled={busy || !kit.trim() || price.trim() === '' || Number.isNaN(num(price))} onClick={() => void save()}>Сохранить</button>
       <h3>Размеры</h3>
-      <p className="muted">Выберите позицию выше и перечислите размеры через запятую (например: 28-30, 31-33, 34-36). Для вещи без размера (шапка) напишите: Единый, родитель выберет её без размера. Без размеров вещь родитель заказать не сможет.</p>
+      <p className="muted">Выберите позицию выше и перечислите размеры через запятую (например: 28-30, 31-33, 34-36). Для вещи без размера (шапка) напишите: Единый, родитель выберет ее без размера. Без размеров вещь родитель заказать не сможет.</p>
       <label className="field">Размеры<input aria-label="Размеры позиции" value={sizesText} disabled={!inCatalog} onChange={e => setSizesText(e.target.value)} /></label>
       {sizesState === 'loading' && <p className="muted">Загружаю размеры…</p>}
       {sizesState === 'error' && <p className="error">Не удалось загрузить размеры, поэтому менять их сейчас нельзя. <button type="button" className="ks-btn secondary" onClick={() => { setSizesState('loading'); setSizesReload(n => n + 1); }}>Повторить</button></p>}
@@ -532,21 +532,21 @@ function RequirementEditor({ onBack }: { onBack: () => void }) {
     setMsg(null);
     const r = await supabase.from('club_settings').upsert({ club_id: clubId, key: EQUIPMENT_REQUIRED_KEY, scope: '', value: text.trim(), updated_at: today() }, { onConflict: 'club_id,key,scope' });
     setBusy(false);
-    setMsg(r.error ? { ok: false, text: 'Не удалось сохранить текст.' } : { ok: true, text: 'Текст сохранён. Родители увидят его сразу.' });
+    setMsg(r.error ? { ok: false, text: 'Не удалось сохранить текст.' } : { ok: true, text: 'Текст сохранен. Родители увидят его сразу.' });
   };
   if (error) return <Failure title="Не удалось загрузить текст" text={error} onRetry={() => { setError(null); onBack(); }} />;
   return (
     <main className="page">
       <BackNav onBack={onBack} managed />
       <h1>Требование к форме</h1>
-      <p className="muted">Этот текст видят родители в экипировке. Пишите только утверждённые условия: сроки, состав и цены без согласования не добавляйте.</p>
+      <p className="muted">Этот текст видят родители в экипировке. Пишите только утвержденные условия: сроки, состав и цены без согласования не добавляйте.</p>
       {text === null ? <Loading /> : (
         <>
           <ExpandableTextarea label="Требование к форме" rows={6} maxLength={1000} value={text} onChange={setText} />
           {msg && <p className={msg.ok ? 'muted' : 'error'}>{msg.text}</p>}
           <button type="button" className="ks-btn" disabled={busy || !text.trim()} onClick={() => void save()}>Сохранить</button>
           <div style={{ height: 8 }} />
-          <button type="button" className="ks-btn secondary" disabled={busy || text === EQUIPMENT_REQUIRED_TEXT} onClick={() => setText(EQUIPMENT_REQUIRED_TEXT)}>Вернуть утверждённый текст</button>
+          <button type="button" className="ks-btn secondary" disabled={busy || text === EQUIPMENT_REQUIRED_TEXT} onClick={() => setText(EQUIPMENT_REQUIRED_TEXT)}>Вернуть утвержденный текст</button>
         </>
       )}
     </main>
@@ -566,7 +566,7 @@ function NewOrder({ onBack, onDone }: { onBack: () => void; onDone: () => void }
   const [custom, setCustom] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  // Ключ идемпотентности (#652, 0203): живёт, пока заказ не создан. Повтор после обрыва связи вернёт тот же заказ, а не второй.
+  // Ключ идемпотентности (#652, 0203): живет, пока заказ не создан. Повтор после обрыва связи вернет тот же заказ, а не второй.
   const orderKey = useRef(newReqKey());
   const settings = useClubSettings();
   useDirtyGuard(player !== null || Object.keys(pick).length > 0 || insc.trim() !== '' || number.trim() !== '' || custom.trim() !== '');
@@ -696,7 +696,7 @@ function OrderView({ order, knownNumber, onBack, onChanged }: { order: Order; kn
   const [addSize, setAddSize] = useState('');
   const [orderedOn, setOrderedOn] = useState(order.ordered_on ?? '');
   const [cancelReason, setCancelReason] = useState('');
-  // Журнал оплат заказа (#471, 0188): отмена оплаты и возврат. Ключ идемпотентности живёт, пока операция не прошла: повторное нажатие после обрыва связи не задвоит запись.
+  // Журнал оплат заказа (#471, 0188): отмена оплаты и возврат. Ключ идемпотентности живет, пока операция не прошла: повторное нажатие после обрыва связи не задвоит запись.
   const [pays, setPays] = useState<Pay[]>([]);
   const [reason, setReason] = useState('');
   const [refundAmt, setRefundAmt] = useState('');
@@ -719,7 +719,7 @@ function OrderView({ order, knownNumber, onBack, onChanged }: { order: Order; kn
     return null;
   };
   // Скидка на комплект считается в базе (0208) при создании, правке, отмене и восстановлении заказа. Кнопка «Пересчитать» нужна после
-  // исправления настроек или для проверки: показываем предпросмотр сервера и применяем его же расчёт после подтверждения.
+  // исправления настроек или для проверки: показываем предпросмотр сервера и применяем его же расчет после подтверждения.
   const offerBundle = async (fresh: Order) => {
     if (!fresh.player_id) return setMsg({ ok: true, text: 'Скидку посчитать нельзя: у заказа нет игрока.' });
     const r = await supabase.rpc('eq_bundle_preview', { p: fresh.player_id });
@@ -752,12 +752,12 @@ function OrderView({ order, knownNumber, onBack, onChanged }: { order: Order; kn
   const issued = new Map(o.equipment_issues.map(i => [i.kit, i]));
   const kitsInOrder = [...new Set(o.equipment_order_lines.map(l => l.kit))];
 
-  // Шаг назад только для администратора (проверяет база). Спрашиваем подтверждение: запись попадёт в историю.
+  // Шаг назад только для администратора (проверяет база). Спрашиваем подтверждение: запись попадет в историю.
   const stepBack = async () => {
     const prev = prevStatus(o.status);
     if (!prev) return;
-    if (!(await ask({ title: 'Вернуть статус?', lines: [['Игрок', o.players?.full_name ?? 'Игрок'], ['Сейчас', orderStatusLabel(o.status)], ['Будет', orderStatusLabel(prev)]], note: 'Возврат попадёт в историю статусов.', confirmLabel: 'Вернуть' }))) return;
-    await run('status', () => supabase.rpc('eq_set_order_status', { o: o.id, st: prev }), 'Статус возвращён.');
+    if (!(await ask({ title: 'Вернуть статус?', lines: [['Игрок', o.players?.full_name ?? 'Игрок'], ['Сейчас', orderStatusLabel(o.status)], ['Будет', orderStatusLabel(prev)]], note: 'Возврат попадет в историю статусов.', confirmLabel: 'Вернуть' }))) return;
+    await run('status', () => supabase.rpc('eq_set_order_status', { o: o.id, st: prev }), 'Статус возвращен.');
   };
   const removeLine = async (l: Line) => {
     if (!l.id) return;
@@ -769,14 +769,14 @@ function OrderView({ order, knownNumber, onBack, onChanged }: { order: Order; kn
     const why = cancelReason.trim();
     if (!why) return setMsg({ ok: false, text: 'Укажите причину отмены.' });
     if (!(await ask({ title: 'Отменить заказ?', lines: [['Игрок', o.players?.full_name ?? 'Игрок'], ['Сумма', gel(o.total)], ['Оплачено', gel(o.paid)], ['Причина', why]], note: o.paid > 0 ? 'Оплата останется на заказе. Возврат денег решает администратор отдельно.' : 'Заказ можно будет восстановить.', confirmLabel: 'Отменить заказ', danger: true }))) return;
-    if (await run('cancel', () => supabase.rpc('eq_cancel_order', { o: o.id, reason: why }), 'Заказ отменён.')) setCancelReason('');
+    if (await run('cancel', () => supabase.rpc('eq_cancel_order', { o: o.id, reason: why }), 'Заказ отменен.')) setCancelReason('');
   };
   // Восстановление меняет скидку на комплект: сначала предпросмотр сервера, подтверждение с суммами до и после, потом вызов с confirm = true.
   const restoreOrder = async () => {
     const r = await supabase.rpc('eq_restore_preview', { o: o.id });
     if (r.error) return setMsg({ ok: false, text: errText(r.error.message) });
     const pv = (r.data ?? {}) as BundlePreview;
-    const yes = await ask(bundleAsk('Восстановить заказ?', o.players?.full_name ?? 'Игрок', pv, 'Восстановить', 'Заказ вернётся в статус, который был до отмены.'));
+    const yes = await ask(bundleAsk('Восстановить заказ?', o.players?.full_name ?? 'Игрок', pv, 'Восстановить', 'Заказ вернется в статус, который был до отмены.'));
     if (!yes) return;
     await run('restore', () => supabase.rpc('eq_restore_order', { o: o.id, note: null, expect: pv.fingerprint ?? null }), 'Заказ восстановлен.');
   };
@@ -791,7 +791,7 @@ function OrderView({ order, knownNumber, onBack, onChanged }: { order: Order; kn
     if (await run('refund', () => supabase.rpc('eq_refund', { o: o.id, amt, d: null, mth: method, note: reason.trim(), req: refundKey.current }), 'Возврат записан.')) { setRefundAmt(''); setReason(''); refundKey.current = newKey(); }
   };
   const deleteOrder = async () => {
-    if (!(await ask({ title: 'Удалить заказ?', lines: [['Игрок', o.players?.full_name ?? 'Игрок'], ['Сумма', gel(o.total)]], note: 'Заказ будет удалён. Отменить нельзя.', confirmLabel: 'Удалить', danger: true }))) return;
+    if (!(await ask({ title: 'Удалить заказ?', lines: [['Игрок', o.players?.full_name ?? 'Игрок'], ['Сумма', gel(o.total)]], note: 'Заказ будет удален. Отменить нельзя.', confirmLabel: 'Удалить', danger: true }))) return;
     if (await run('del', () => supabase.rpc('eq_delete_order', { o: o.id }))) setGone(true);
   };
   return (
@@ -803,11 +803,11 @@ function OrderView({ order, knownNumber, onBack, onChanged }: { order: Order; kn
 
       {isCancelled(o) ? (
         <>
-          <h3>Заказ отменён</h3>
+          <h3>Заказ отменен</h3>
           <div className="ks-card">
-            <div className="ks-line"><b>Отменён</b>{o.cancelled_at && <span className="muted">{fmtDate(o.cancelled_at.slice(0, 10))}</span>}</div>
+            <div className="ks-line"><b>Отменен</b>{o.cancelled_at && <span className="muted">{fmtDate(o.cancelled_at.slice(0, 10))}</span>}</div>
             {o.cancel_reason && <p className="muted" style={{ marginTop: 8, overflowWrap: 'anywhere' }}>Причина: {o.cancel_reason}</p>}
-            <p className="muted" style={{ marginTop: 8 }}>{o.paid > 0 ? `Оплачено ${gel(o.paid)}: к возврату, решает администратор.` : 'Оплат по заказу нет.'} Вещи, оплату и данные отменённого заказа менять нельзя.</p>
+            <p className="muted" style={{ marginTop: 8 }}>{o.paid > 0 ? `Оплачено ${gel(o.paid)}: к возврату, решает администратор.` : 'Оплат по заказу нет.'} Вещи, оплату и данные отмененного заказа менять нельзя.</p>
             <div className="ks-muted" style={{ fontSize: 13, marginTop: 8 }}>
               {o.equipment_order_lines.map((l, i) => <div key={i}>{l.kit}{l.size ? ` (${l.size})` : ''} × {l.quantity}{issued.has(l.kit) ? ' · выдано' : ''}</div>)}
             </div>
@@ -823,7 +823,7 @@ function OrderView({ order, knownNumber, onBack, onChanged }: { order: Order; kn
           <p className="muted" style={{ marginTop: 8 }}>Статус «Выдан» станет доступен, когда будут выданы все вещи заказа.</p>
         )}
         {nextStatus(o.status) && (
-          <button type="button" className="ks-btn" style={{ marginTop: 8 }} disabled={busy === 'status' || (nextStatus(o.status) === 'issued' && !allKitsIssued(o.equipment_order_lines, o.equipment_issues))} onClick={() => void run('status', () => supabase.rpc('eq_set_order_status', { o: o.id, st: nextStatus(o.status) }), 'Статус обновлён.')}>
+          <button type="button" className="ks-btn" style={{ marginTop: 8 }} disabled={busy === 'status' || (nextStatus(o.status) === 'issued' && !allKitsIssued(o.equipment_order_lines, o.equipment_issues))} onClick={() => void run('status', () => supabase.rpc('eq_set_order_status', { o: o.id, st: nextStatus(o.status) }), 'Статус обновлен.')}>
             Перевести: {orderStatusLabel(nextStatus(o.status))}
           </button>
         )}
@@ -842,7 +842,7 @@ function OrderView({ order, knownNumber, onBack, onChanged }: { order: Order; kn
       </div>
 
       <h3>Вещи и выдача</h3>
-      <label className="field">Кто выдаёт (для отметок)<input value={who} maxLength={40} onChange={e => setWho(e.target.value)} /></label>
+      <label className="field">Кто выдает (для отметок)<input value={who} maxLength={40} onChange={e => setWho(e.target.value)} /></label>
       {kitsInOrder.map(k => {
         const lines = o.equipment_order_lines.filter(l => l.kit === k);
         const i = issued.get(k);
@@ -873,8 +873,8 @@ function OrderView({ order, knownNumber, onBack, onChanged }: { order: Order; kn
       {payDateErr && <p className="ks-callout" role="alert">{payDateErr}</p>}
       <button type="button" className="ks-btn" disabled={busy === 'pay' || !method || !payDate || amount.trim() === '' || Number.isNaN(num(amount)) || num(amount) <= 0} onClick={() => {
         if (payDate > today()) return setPayDateErr('Дата платежа не может быть в будущем.');
-        void run('pay', () => supabase.rpc('eq_add_payment', { o: o.id, amt: num(amount), d: payDate, mth: method, req: payKey.current }), 'Платёж записан.').then(ok => { if (ok) { setAmount(''); setPayDate(today()); payKey.current = newKey(); } });
-      }}>Записать платёж</button>
+        void run('pay', () => supabase.rpc('eq_add_payment', { o: o.id, amt: num(amount), d: payDate, mth: method, req: payKey.current }), 'Платеж записан.').then(ok => { if (ok) { setAmount(''); setPayDate(today()); payKey.current = newKey(); } });
+      }}>Записать платеж</button>
 
       {pays.length > 0 && (
         <>
@@ -882,7 +882,7 @@ function OrderView({ order, knownNumber, onBack, onChanged }: { order: Order; kn
           <div className="ks-card">
             {pays.map(p => {
               const reversed = pays.some(x => x.cancels === p.id);
-              const kind = p.op === 'reversal' ? 'Отмена оплаты' : p.op === 'refund' ? 'Возврат' : p.op === 'opening_balance' ? 'Внесено до начала учёта' : reversed ? 'Оплата отменена' : 'Оплата';
+              const kind = p.op === 'reversal' ? 'Отмена оплаты' : p.op === 'refund' ? 'Возврат' : p.op === 'opening_balance' ? 'Внесено до начала учета' : reversed ? 'Оплата отменена' : 'Оплата';
               return (
                 <div className="ks-line" key={p.id} style={{ alignItems: 'flex-start', marginBottom: 12 }}>
                   <span style={{ overflowWrap: 'anywhere' }}>{p.op === 'opening_balance' ? kind : `${fmtDate(p.paid_on)} · ${kind}${p.method ? ` · ${p.method}` : ''}${p.note ? ` · ${p.note}` : ''}`}</span>

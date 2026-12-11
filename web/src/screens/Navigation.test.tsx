@@ -61,7 +61,7 @@ describe('«Игроки»: возврат из карточки и правки
     expect(screen.queryByText('Amodeo Nolan')).not.toBeInTheDocument();
   });
 
-  it('вкладка карточки сохраняется после «Назад» из правки; из правки нового игрока «Отмена» ведёт в список', async () => {
+  it('вкладка карточки сохраняется после «Назад» из правки; из правки нового игрока «Отмена» ведет в список', async () => {
     seedPlayers();
     render(inApp('players', <Players />));
     fireEvent.click(await screen.findByText('Amodeo Nolan'));
@@ -98,19 +98,19 @@ describe('«Занятия»: возврат из индивидуальной �
     const t = today();
     fake.db.weekly_schedule = [1, 2, 3, 4, 5, 6, 7].map(w => ({ group_id: 'g1', weekday: w, starts_at: '18:00:00', location: 'Стадион', kind: 'Групповая' }));
     fake.db.players = [];
-    fake.rpc.ind_roster_list = () => [{ session_id: 's1', starts_at: `${t}T19:00:00`, topic: 'Дриблинг', goalkeepers: true, player_id: 'p1', full_name: 'Иванов Пётр', attended: null }];
+    fake.rpc.ind_roster_list = () => [{ session_id: 's1', starts_at: `${t}T19:00:00`, topic: 'Дриблинг', goalkeepers: true, player_id: 'p1', full_name: 'Иванов Петр', attended: null }];
     fake.rpc.extra_roster_list = () => [];
     render(inApp('sessions', <Sessions groups={[{ id: 'g1', name: 'U9' }]} />));
     fireEvent.click(await screen.findByRole('tab', { name: 'Индивидуальные' }));
     fireEvent.click(await screen.findByText('Записано: 1'));
-    expect(await screen.findByText('Иванов Пётр')).toBeInTheDocument();
+    expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
     expect(await screen.findByText('Записано: 1')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Индивидуальные' })).toHaveAttribute('aria-selected', 'true');
   });
 });
 
-// Раздел → другой раздел → обратно: экран монтируется заново, состояние берётся из стека раздела
+// Раздел → другой раздел → обратно: экран монтируется заново, состояние берется из стека раздела
 function TwoTabs({ children }: { children: React.ReactNode }) {
   const [tab, select] = useActiveRoot<'money' | 'other'>('money');
   return (
@@ -148,9 +148,9 @@ describe('«Оплаты»: возврат на вкладку', () => {
   });
 });
 
-describe('«Приём оплат»: выбранный игрок', () => {
-  it('остаётся выбранным после ухода в другой раздел; «Сменить» сбрасывает выбор', async () => {
-    fake.db.players = [{ id: 'p1', full_name: 'Иванов Пётр', group_id: 'g1', groups: { name: 'U9-A' } }];
+describe('«Прием оплат»: выбранный игрок', () => {
+  it('остается выбранным после ухода в другой раздел; «Сменить» сбрасывает выбор', async () => {
+    fake.db.players = [{ id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', groups: { name: 'U9-A' } }];
     fake.db.prices = [{ group_id: null, kind: 'subscription', amount: 165, valid_from: '2026-09-01', valid_to: null }];
     for (const t of ['payments', 'subscriptions', 'equipment_orders', 'individual_bookings', 'extra_bookings', 'camp_participants', 'camp_payments']) fake.db[t] = [];
     render(
@@ -161,7 +161,7 @@ describe('«Приём оплат»: выбранный игрок', () => {
       </NavProvider>,
     );
     fireEvent.change(screen.getByLabelText(/^Игрок/), { target: { value: 'Иванов' } });
-    fireEvent.click(await screen.findByRole('button', { name: /Иванов Пётр/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Иванов Петр/ }));
     await screen.findByRole('button', { name: 'Сменить' });
     fireEvent.click(screen.getByText('to-other'));
     fireEvent.click(screen.getByText('to-money'));
@@ -170,13 +170,13 @@ describe('«Приём оплат»: выбранный игрок', () => {
   });
 });
 
-describe('Матчи, группа, статистика, учёт', () => {
-  it('«Матчи»: фильтр команды остаётся после «Назад» из матча', async () => {
+describe('Матчи, группа, статистика, учет', () => {
+  it('«Матчи»: фильтр команды остается после «Назад» из матча', async () => {
     fake.db.matches = [
       { id: 'm1', team: 'U9', played_on: '2026-10-10', opponent: 'Олимп', goals_for: 3, goals_against: 1 },
       { id: 'm2', team: 'U11', played_on: '2026-10-09', opponent: 'Динамо', goals_for: 1, goals_against: 1 },
     ];
-    fake.db.players = [{ id: 'p1', full_name: 'Иванов Пётр', group_id: 'g1', status: 'active' }];
+    fake.db.players = [{ id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', status: 'active' }];
     fake.db.match_players = [];
     const groups = [{ id: 'g1', name: 'U9' }, { id: 'g2', name: 'U11' }];
     const push = vi.spyOn(window.history, 'pushState');
@@ -190,15 +190,15 @@ describe('Матчи, группа, статистика, учёт', () => {
   });
 
   it('«Группа»: «Назад» из карточки игрока возвращает к списку', async () => {
-    fake.db.players = [{ id: 'p1', full_name: 'Иванов Пётр', group_id: 'g1', status: 'active' }];
+    fake.db.players = [{ id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', status: 'active' }];
     fake.db.points_ledger = [];
     fake.rpc.group_parents = () => [];
     fake.rpc.points_manual_status = () => ({ active: true, remaining: { '1': 3 }, month_total: 0, month_cap: 10 });
     render(inApp('points', <Group groups={[{ id: 'g1', name: 'U9' }]} />));
-    fireEvent.click(await screen.findByText('Иванов Пётр'));
+    fireEvent.click(await screen.findByText('Иванов Петр'));
     await screen.findByText('Ручные баллы');
     fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
-    await screen.findByText('Иванов Пётр'); // заголовок «Группа» виден уже в заглушке загрузки: ждём сам список
+    await screen.findByText('Иванов Петр'); // заголовок «Группа» виден уже в заглушке загрузки: ждем сам список
     expect(screen.getByRole('heading', { name: 'Группа' })).toBeInTheDocument();
   });
 
@@ -222,14 +222,14 @@ describe('Матчи, группа, статистика, учёт', () => {
 });
 
 describe('Экипировка, сборы, дополнительные', () => {
-  it('«Экипировка»: фильтр списка остаётся после «Назад» из заказа и из «Каталога»', async () => {
+  it('«Экипировка»: фильтр списка остается после «Назад» из заказа и из «Каталога»', async () => {
     const order = (id: string, name: string, total: number, paid: number) => ({
       id, ordered_on: '2026-09-10', total, paid, installment: false, number: '7', inscription: null, location: 'Зал',
       players: { full_name: name },
       equipment_order_lines: [{ id: `${id}-f`, kit: 'Форма', size: '128', quantity: 1 }],
       equipment_issues: [],
     });
-    fake.db.equipment_orders = [order('o1', 'Иванов Пётр', 160, 160), order('o2', 'Сидоров Ян', 160, 60)];
+    fake.db.equipment_orders = [order('o1', 'Иванов Петр', 160, 160), order('o2', 'Сидоров Ян', 160, 60)];
     fake.db.equipment_catalog = [{ kit: 'Форма', price: 100, valid_from: '2026-08-01' }];
     fake.db.players = [];
     render(inApp('equip', <Equipment />));
@@ -237,7 +237,7 @@ describe('Экипировка, сборы, дополнительные', () =>
     fireEvent.click(await screen.findByText('Сидоров Ян'));
     fireEvent.click(await screen.findByRole('button', { name: 'Назад' }));
     expect(await screen.findByRole('tab', { name: 'Не оплачены', selected: true })).toBeInTheDocument();
-    expect(screen.queryByText('Иванов Пётр')).not.toBeInTheDocument();
+    expect(screen.queryByText('Иванов Петр')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Каталог' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Назад' }));
     expect(await screen.findByRole('tab', { name: 'Не оплачены', selected: true })).toBeInTheDocument();
@@ -248,12 +248,12 @@ describe('Экипировка, сборы, дополнительные', () =>
     fake.db.camp_tariffs = [{ id: 't1', camp_id: 'c1', name: 'Футболист', price: 850, active: true }];
     fake.db.camp_participants = [{
       id: 'cp1', camp_id: 'c1', player_id: 'p1', tariff_id: 't1', amount: 850, tshirt_size: 'M', comment: null, status: 'registered',
-      players: { full_name: 'Иванов Пётр', groups: { name: 'U9-A' } }, camp_tariffs: { name: 'Футболист' }, camp_payments: [],
+      players: { full_name: 'Иванов Петр', groups: { name: 'U9-A' } }, camp_tariffs: { name: 'Футболист' }, camp_payments: [],
     }];
     const push = vi.spyOn(window.history, 'pushState');
     render(inApp('camps', <Camps />));
     fireEvent.click(await screen.findByText('Зимний лагерь'));
-    fireEvent.click(await screen.findByText('Иванов Пётр'));
+    fireEvent.click(await screen.findByText('Иванов Петр'));
     expect(push).toHaveBeenCalledTimes(2); // сбор и участник: по записи истории
     fireEvent.click(await screen.findByRole('button', { name: 'Назад' }));
     expect(await screen.findByRole('heading', { name: 'Зимний лагерь' })).toBeInTheDocument();
@@ -261,7 +261,7 @@ describe('Экипировка, сборы, дополнительные', () =>
     expect(await screen.findByRole('heading', { name: 'Сборы' })).toBeInTheDocument();
   });
 
-  it('«Дополнительные»: вкладка списка остаётся после «Назад» из новой тренировки', async () => {
+  it('«Дополнительные»: вкладка списка остается после «Назад» из новой тренировки', async () => {
     fake.db.extra_sessions = [];
     fake.db.extra_bookings = [];
     render(inApp('extra', <Extra />));
@@ -273,24 +273,24 @@ describe('Экипировка, сборы, дополнительные', () =>
   });
 });
 
-describe('Разделы внутри «Ещё»', () => {
-  it('вложенный экран раздела не подменяется каталогом «Ещё»; «Назад» идёт по шагам', async () => {
+describe('Разделы внутри «Еще»', () => {
+  it('вложенный экран раздела не подменяется каталогом «Еще»; «Назад» идет по шагам', async () => {
     fake.db.equipment_orders = [];
     fake.db.equipment_catalog = [{ kit: 'Форма', price: 100, valid_from: '2026-08-01' }];
     fake.db.players = [];
     render(inApp('more', <More groups={[]} bar={[]} onMenuChanged={() => {}} />));
     fireEvent.click(await screen.findByText('Экипировка'));
     fireEvent.click(await screen.findByRole('tab', { name: 'Каталог' }));
-    expect(screen.queryByRole('heading', { name: 'Ещё' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Еще' })).not.toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: 'Назад' }));
     expect(await screen.findByRole('tab', { name: 'Все' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Ещё' }));
-    expect(await screen.findByRole('heading', { name: 'Ещё' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Еще' }));
+    expect(await screen.findByRole('heading', { name: 'Еще' })).toBeInTheDocument();
   });
 });
 
-describe('«Ещё»: прокрутка каталога', () => {
-  it('после «Ещё» → раздел → «Ещё» каталог на прежней позиции', async () => {
+describe('«Еще»: прокрутка каталога', () => {
+  it('после «Еще» → раздел → «Еще» каталог на прежней позиции', async () => {
     fake.db.equipment_orders = [];
     fake.db.equipment_catalog = [];
     fake.db.players = [];
@@ -302,15 +302,15 @@ describe('«Ещё»: прокрутка каталога', () => {
     await screen.findByRole('tab', { name: 'Все' });
     Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
     scrollTo.mockClear();
-    fireEvent.click(screen.getByRole('button', { name: 'Ещё' }));
-    await screen.findByRole('heading', { name: 'Ещё' });
+    fireEvent.click(screen.getByRole('button', { name: 'Еще' }));
+    await screen.findByRole('heading', { name: 'Еще' });
     await waitFor(() => expect(scrollTo).toHaveBeenCalledWith(0, 640));
     Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
   });
 });
 
 describe('Разделы администратора: тренеры, заявки, статьи', () => {
-  it('«Тренеры»: поиск остаётся после «Назад» из карточки тренера', async () => {
+  it('«Тренеры»: поиск остается после «Назад» из карточки тренера', async () => {
     fake.db.users = [
       { id: 'u1', telegram_id: 1, display_name: 'Анна Тренер', chosen_role: null, is_admin: false },
       { id: 'u2', telegram_id: 2, display_name: 'Борис Другой', chosen_role: null, is_admin: false },
@@ -328,7 +328,7 @@ describe('Разделы администратора: тренеры, заяв�
     expect(screen.queryByText('Борис Другой')).not.toBeInTheDocument();
   });
 
-  it('«Заявки»: фильтр остаётся после ухода в другой раздел', async () => {
+  it('«Заявки»: фильтр остается после ухода в другой раздел', async () => {
     fake.db.trials = [{ id: 't1', full_name: 'Старая Заявка', phone: null, parent_name: null, username: null, birth_year: 2016, status: 'joined', note: null, created_at: '2026-10-01T10:00:00Z', source: null }];
     render(
       <NavProvider initial="money">
@@ -359,10 +359,10 @@ describe('Разделы администратора: тренеры, заяв�
   });
 });
 
-describe('Родитель, ребёнок, гость', () => {
+describe('Родитель, ребенок, гость', () => {
   const art = { id: 'a1', slug: null, title: 'Правила клуба', body: 'Текст', audience: 'both', status: 'published', sort_order: 1, author_id: 'u', author_name: 'Admin', editor_id: 'u', editor_name: 'Admin', link_url: null, link_label: null, created_at: '2026-11-01T10:00:00Z', updated_at: '2026-11-01T10:00:00Z', published_at: '2026-11-01T10:00:00Z', section: 'news' };
 
-  it('«О клубе»: материалы и статья открываются шагами, «Назад» идёт обратно по одному', async () => {
+  it('«О клубе»: материалы и статья открываются шагами, «Назад» идет обратно по одному', async () => {
     fake.db.club_articles = [art];
     const push = vi.spyOn(window.history, 'pushState');
     render(inApp('about', <About role="guest" onChangeRole={() => {}} />));
@@ -376,7 +376,7 @@ describe('Родитель, ребёнок, гость', () => {
     expect(await screen.findByText('Материалы клуба')).toBeInTheDocument();
   });
 
-  it('«Пробная»: введённое в форму остаётся после просмотра политики и «Назад»', async () => {
+  it('«Пробная»: введенное в форму остается после просмотра политики и «Назад»', async () => {
     render(inApp('about', <TrialForm startOpen />));
     fireEvent.change(screen.getByPlaceholderText('Ваше имя'), { target: { value: 'Мария' } });
     fireEvent.click(screen.getByRole('button', { name: 'Политике конфиденциальности' }));
@@ -385,7 +385,7 @@ describe('Родитель, ребёнок, гость', () => {
     expect(await screen.findByPlaceholderText('Ваше имя')).toHaveValue('Мария');
   });
 
-  it('«Расписание» родителя: вкладка остаётся после ухода в другой раздел', async () => {
+  it('«Расписание» родителя: вкладка остается после ухода в другой раздел', async () => {
     fake.db.player_guardians = [];
     fake.db.groups = [];
     fake.db.sessions = [];
@@ -402,7 +402,7 @@ describe('Родитель, ребёнок, гость', () => {
     expect(await screen.findByRole('tab', { name: 'Группы', selected: true })).toBeInTheDocument();
   });
 
-  it('«Матчи» ребёнка: фильтр остаётся после ухода в другой раздел', async () => {
+  it('«Матчи» ребенка: фильтр остается после ухода в другой раздел', async () => {
     fake.db.match_players = [];
     fake.db.matches = [];
     render(
@@ -419,8 +419,8 @@ describe('Родитель, ребёнок, гость', () => {
   });
 });
 
-describe('Предупреждение о несохранённом в формах', () => {
-  it('«Пробная»: политика открывается без вопроса, а «Назад» из формы с введённым спрашивает', async () => {
+describe('Предупреждение о несохраненном в формах', () => {
+  it('«Пробная»: политика открывается без вопроса, а «Назад» из формы с введенным спрашивает', async () => {
     const push = vi.spyOn(window.history, 'pushState');
     render(inApp('about', <About role="guest" onChangeRole={() => {}} />));
     fireEvent.click(await screen.findByRole('button', { name: 'Записаться на пробную' }));
@@ -457,7 +457,7 @@ describe('Предупреждение о несохранённом в форм
   });
 });
 
-describe('Предупреждение о несохранённом: сборы и дополнительные', () => {
+describe('Предупреждение о несохраненном: сборы и дополнительные', () => {
   it('«Сборы»: форма нового сбора спрашивает при «Назад», если что-то введено', async () => {
     fake.db.camps = [];
     fake.db.camp_tariffs = [];

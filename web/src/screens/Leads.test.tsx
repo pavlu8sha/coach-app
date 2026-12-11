@@ -9,13 +9,13 @@ const lead = (id: string, name: string, status: string, extra = {}) => ({
 
 describe('«Заявки»', () => {
   it('«В работе» скрывает вступивших и отказавшихся; «Все» показывает всех', async () => {
-    fake.db.trials = [lead('a', 'Иван Петров', 'new'), lead('b', 'Вступил Ребёнок', 'joined'), lead('c', 'Отказ Ребёнок', 'declined')];
+    fake.db.trials = [lead('a', 'Иван Петров', 'new'), lead('b', 'Вступил Ребенок', 'joined'), lead('c', 'Отказ Ребенок', 'declined')];
     render(<Leads />);
     expect(await screen.findByText('Иван Петров, 2017 г.р.')).toBeInTheDocument();
     expect(screen.queryByText(/Вступил/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Все' }));
-    expect(screen.getByText(/Вступил Ребёнок/)).toBeInTheDocument();
-    expect(screen.getByText(/Отказ Ребёнок/)).toBeInTheDocument();
+    expect(screen.getByText(/Вступил Ребенок/)).toBeInTheDocument();
+    expect(screen.getByText(/Отказ Ребенок/)).toBeInTheDocument();
   });
 
   it('ссылки на Telegram и телефон безопасно собраны из данных', async () => {

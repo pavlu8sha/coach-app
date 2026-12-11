@@ -77,7 +77,7 @@ export function Photo({ name, alt, className }: { name: string; alt: string; cla
 const errText = (m: string) =>
   m.includes('42501') || m.includes('forbidden') ? 'Менять фото может только администратор.'
   : m.includes('too large') ? 'Файл слишком большой. Выберите другое фото.'
-  : m.includes('Could not find the function') || m.includes('schema cache') ? 'Редактор фото ещё не включён в базе (нужна миграция 0046).'
+  : m.includes('Could not find the function') || m.includes('schema cache') ? 'Редактор фото еще не включен в базе (нужна миграция 0046).'
   : fallbackError(m);
 
 /** Сохраняет замену фото; возвращает текст ошибки или null. */
@@ -125,7 +125,7 @@ export async function shrinkImage(file: File, max = 1200): Promise<{ dataUrl: st
       const d = c.toDataURL('image/jpeg', q);
       if (d.length <= 880000) return { dataUrl: d };
     }
-    return { error: 'Фото слишком тяжёлое. Выберите другое.' };
+    return { error: 'Фото слишком тяжелое. Выберите другое.' };
   } catch {
     return { error: 'Не удалось открыть файл. Попробуйте другое фото.' };
   }

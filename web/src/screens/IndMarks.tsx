@@ -45,7 +45,7 @@ export default function IndMarks({ session, onBack, managed }: { session: IndSes
       <h1>{indTitle(session)}</h1>
       {session.topic && <p className="muted">{session.topic}</p>}
       {players.length === 0 ? (
-        <EmptyState icon="users" title="На занятие никто не записан" text="Запись ведётся у администратора: «Ещё → Индивидуальные» или «Дополнительные»." />
+        <EmptyState icon="users" title="На занятие никто не записан" text="Запись ведется у администратора: «Еще → Индивидуальные» или «Дополнительные»." />
       ) : (
         <>
           <div className="ks-progress" aria-hidden="true">{players.map(p => <span key={p.player_id} className={marks[p.player_id] ?? ''} />)}</div>

@@ -38,8 +38,8 @@ describe('расписание групп родителя', () => {
   });
 });
 
-// #733: привязанный ребёнок без группы отличается от «нет привязанных детей»
-describe('расписание групп родителя: ребёнок без группы (#733)', () => {
+// #733: привязанный ребенок без группы отличается от «нет привязанных детей»
+describe('расписание групп родителя: ребенок без группы (#733)', () => {
   const kid = (name: string, group: string | null) => ({
     user_id: 'u',
     consent_revoked_at: null,
@@ -58,24 +58,24 @@ describe('расписание групп родителя: ребёнок бе�
     render(<Schedule />);
     expect(await screen.findByText('Пока пусто')).toBeInTheDocument();
     expect(screen.getByText(noLink)).toBeInTheDocument();
-    expect(screen.queryByText('Группа ещё не назначена')).toBeNull();
+    expect(screen.queryByText('Группа еще не назначена')).toBeNull();
   });
 
-  it('один ребёнок без группы: состояние «Группа ещё не назначена», без слов о неподтверждённой связи', async () => {
+  it('один ребенок без группы: состояние «Группа еще не назначена», без слов о неподтвержденной связи', async () => {
     fake.db.player_guardians = [kid('Тимофей Иванов', null)];
     render(<Schedule />);
-    expect(await screen.findByText('Группа ещё не назначена')).toBeInTheDocument();
+    expect(await screen.findByText('Группа еще не назначена')).toBeInTheDocument();
     expect(screen.getByText(/Тимофей Иванов/)).toBeInTheDocument();
     expect(screen.queryByText(noLink)).toBeNull();
     expect(screen.queryByText('Пока пусто')).toBeNull();
   });
 
-  it('несколько детей, один без группы: группа показана, ребёнок без группы не исчезает и не получает чужое расписание', async () => {
+  it('несколько детей, один без группы: группа показана, ребенок без группы не исчезает и не получает чужое расписание', async () => {
     fake.db.player_guardians = [kid('Тимофей Иванов', 'U10-A'), kid('Мария Иванова', null)];
     render(<Schedule />);
     expect(await screen.findByText('Red Garden')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'U10-A' })).toBeInTheDocument();
-    const card = screen.getByText('Группа ещё не назначена').closest('section')!;
+    const card = screen.getByText('Группа еще не назначена').closest('section')!;
     expect(card).toHaveTextContent('Мария Иванова');
     expect(card).not.toHaveTextContent('Красный парк');
     expect(card).not.toHaveTextContent('Тимофей Иванов');
@@ -86,15 +86,15 @@ describe('расписание групп родителя: ребёнок бе�
     fake.db.player_guardians = [kid('Тимофей Иванов', 'U10-A')];
     render(<Schedule />);
     expect(await screen.findByText('Red Garden')).toBeInTheDocument();
-    expect(screen.queryByText('Группа ещё не назначена')).toBeNull();
+    expect(screen.queryByText('Группа еще не назначена')).toBeNull();
   });
 
-  it('администратор (all): карточка «Группа ещё не назначена» не показывается', async () => {
+  it('администратор (all): карточка «Группа еще не назначена» не показывается', async () => {
     fake.db.groups = [{ id: 'g-U10-A', name: 'U10-A' }];
     fake.db.player_guardians = [kid('Мария Иванова', null)];
     render(<Schedule all editable={false} />);
     expect(await screen.findByText('Red Garden')).toBeInTheDocument();
-    expect(screen.queryByText('Группа ещё не назначена')).toBeNull();
+    expect(screen.queryByText('Группа еще не назначена')).toBeNull();
   });
   it('ДС-21: при двух групповых слотах в день кнопка «На один день» только у первого', async () => {
     fake.db.groups = [{ id: 'g-U10-A', name: 'U10-A' }];

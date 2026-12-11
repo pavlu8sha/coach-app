@@ -5,7 +5,7 @@ import { fake } from '../test/fakeSupabase';
 import OwnerDirections from './OwnerDirections';
 import { tbilisiToday as today } from './OwnerExpenses';
 
-// Условия приёмки: docs/acceptance/owner-finance-269-directions-2026-12-11.md (Н1–Н7)
+// Условия приемки: docs/acceptance/owner-finance-269-directions-2026-12-11.md (Н1–Н7)
 const data = (over: Record<string, unknown> = {}) => ({
   received_total: 1300, expenses_total: 340, expenses_direct: 90, expenses_general: 250,
   directions: [
@@ -60,7 +60,7 @@ describe('Экран «Результат по направлениям» вла
     await screen.findByText('Филиалы: получено');
     expect(screen.getAllByText('Red Garden')).toHaveLength(1);
     expect(screen.getByText('600 ₾')).toBeTruthy();
-    expect(screen.getByText('Филиал не определён')).toBeTruthy();
+    expect(screen.getByText('Филиал не определен')).toBeTruthy();
     expect(screen.getByText('Расходы без филиала')).toBeTruthy();
     expect(screen.getByText('Isani')).toBeTruthy();
   });
@@ -84,7 +84,7 @@ describe('Экран «Результат по направлениям» вла
     expect(await screen.findByText('Нет доступа к этому разделу.')).toBeTruthy();
   });
 
-  it('Н7: произвольный период отправляет выбранные даты; конец раньше начала запрос не шлёт', async () => {
+  it('Н7: произвольный период отправляет выбранные даты; конец раньше начала запрос не шлет', async () => {
     fake.rpc.owner_direction_report = () => data();
     const { container } = open();
     await screen.findByText('Направления');

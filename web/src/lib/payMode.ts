@@ -11,7 +11,7 @@ export const perVisitMonth = (pm: PayMode | null | undefined, m: string): boolea
   !!pm && !!pm.pay_mode_from && m >= firstOf(pm.pay_mode_from)
   && ((pm.pay_mode === 'per_visit' && !pm.pay_mode_until) || (!!pm.pay_mode_until && m < firstOf(pm.pay_mode_until)));
 
-/** Ошибка «колонки нет» (миграция ещё не применена): PostgREST 42703 или «does not exist / schema cache». Остальные ошибки — настоящие сбои. */
+/** Ошибка «колонки нет» (миграция еще не применена): PostgREST 42703 или «does not exist / schema cache». Остальные ошибки — настоящие сбои. */
 export const isMissingColumn = (e: { code?: string; message?: string } | null | undefined): boolean =>
   !!e && (e.code === '42703' || /does not exist|schema cache/i.test(e.message ?? ''));
 

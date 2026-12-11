@@ -71,7 +71,7 @@ language sql immutable set search_path = public, pg_temp as $$
   select (array['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'])[extract(isodow from d)::int] || ' ' || to_char(d, 'DD.MM')
 $$;
 
--- Текст без списка детей. kind: change | cancel | reset; again — «Ещё раз изменено: » в начале
+-- Текст без списка детей. kind: change | cancel | reset; again — «Еще раз изменено: » в начале
 create or replace function sdc_text(kind text, grp text, d date, orig time, nstart time, nend time, loc text, slot_loc text, note text, again boolean) returns text
 language plpgsql immutable set search_path = public, pg_temp as $$
 declare t text;
@@ -86,7 +86,7 @@ begin
     if nullif(trim(loc), '') is not null and loc is distinct from slot_loc then t := t || '. Место: ' || trim(loc); end if;
   end if;
   if kind <> 'reset' and nullif(trim(note), '') is not null then t := t || '. ' || trim(note); end if;
-  if again and kind <> 'reset' then t := 'Ещё раз изменено: ' || t; end if;
+  if again and kind <> 'reset' then t := 'Еще раз изменено: ' || t; end if;
   return t;
 end $$;
 

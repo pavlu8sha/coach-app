@@ -3,7 +3,7 @@ import { userError, genericKnown } from './userError';
 
 // Идемпотентная запись платежа абонемента (#724, миграция 0214): одно действие = один ключ.
 // Ключ хранится, пока нет успешного ответа: повтор с теми же данными после ошибки или потери связи уходит с тем же ключом,
-// и база возвращает уже записанный платёж вместо второго. Другие данные получают новый ключ. После успеха ключ сбрасывается.
+// и база возвращает уже записанный платеж вместо второго. Другие данные получают новый ключ. После успеха ключ сбрасывается.
 // Ключ хранится только в памяти (до 30 минут): браузерное хранилище разрешено лишь в местах из src/nav/guard.test.ts. После перезагрузки страницы ключ теряется.
 const TTL_MS = 30 * 60 * 1000;
 
@@ -34,7 +34,7 @@ export function clearPaymentKey(playerId: string): void {
   store(playerId, null);
 }
 
-/** keep: не сбрасывать ключ после успеха; вызывающий сам вызывает clearPaymentKey, когда составная операция завершена (повтор тех же данных тогда получит duplicate, а не второй платёж). */
+/** keep: не сбрасывать ключ после успеха; вызывающий сам вызывает clearPaymentKey, когда составная операция завершена (повтор тех же данных тогда получит duplicate, а не второй платеж). */
 export async function addPayment(p: PaymentInput, opts: { keep?: boolean } = {}): Promise<PaymentResult> {
   const amount = Math.round(p.amount * 100) / 100;
   const input = { ...p, amount };
@@ -44,13 +44,13 @@ export async function addPayment(p: PaymentInput, opts: { keep?: boolean } = {})
   return { error: null, duplicate: Boolean((r.data as { duplicate?: boolean } | null)?.duplicate) };
 }
 
-export const DUPLICATE_PAYMENT_NOTE = 'Этот платёж уже был записан ранее, второй не создан.';
+export const DUPLICATE_PAYMENT_NOTE = 'Этот платеж уже был записан ранее, второй не создан.';
 
 /** Текст ошибки записи платежа: общие случаи и ключ, использованный с другими данными. */
 export const paymentError = (e: unknown): string =>
-  userError(e, m => /request id reused/.test(m) ? 'Платёж с такими данными уже записан с другими параметрами. Проверьте список платежей игрока.' : genericKnown(m));
+  userError(e, m => /request id reused/.test(m) ? 'Платеж с такими данными уже записан с другими параметрами. Проверьте список платежей игрока.' : genericKnown(m));
 
-/** Только для тестов: забыть сохранённые ключи. */
+/** Только для тестов: забыть сохраненные ключи. */
 export function resetPaymentKeys(): void {
   memory.clear();
 }

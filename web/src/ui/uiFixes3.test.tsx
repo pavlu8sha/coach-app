@@ -7,18 +7,18 @@ import { Segmented } from './components';
 const css: string = readFileSync('src/ui/kit.css', 'utf8');
 
 // jsdom не считает раскладку, поэтому проверяем разметку и сами правила; реальный рендер проверен в Chromium и владельцем на iPhone.
-describe('Правки вёрстки по скриншотам (часть 3)', () => {
+describe('Правки верстки по скриншотам (часть 3)', () => {
   it('переключатель из двух пунктов получает класс pair: две равные колонки, подпись переносится', () => {
     render(<Segmented label="Кому" value="a" onChange={() => {}} items={[{ value: 'a', label: 'Записанным на сбор' }, { value: 'b', label: 'Всем родителям клуба' }]} />);
     expect(screen.getByRole('tablist', { name: 'Кому' }).className).toContain('pair');
     expect(css).toMatch(/\.ks-seg\.pair \{[^}]*repeat\(2, minmax\(0, 1fr\)\)[^}]*overflow-x: visible/);
     expect(css).toMatch(/\.ks-seg\.pair button \{[^}]*white-space: normal/);
   });
-  it('переключатель из трёх пунктов остаётся прежним', () => {
+  it('переключатель из трех пунктов остается прежним', () => {
     render(<Segmented label="Три" value="a" onChange={() => {}} items={[{ value: 'a', label: 'А' }, { value: 'b', label: 'Б' }, { value: 'c', label: 'В' }]} />);
     expect(screen.getByRole('tablist', { name: 'Три' }).className).toBe('ks-seg');
   });
-  it('строка с меню «⋯» поднимается над соседями, включая обёртку прямого ребёнка .page', () => {
+  it('строка с меню «⋯» поднимается над соседями, включая обертку прямого ребенка .page', () => {
     expect(css).toMatch(/\.ks-row:has\(\.ks-more-menu\)[^{]*\.page > :has\(\.ks-more-menu\) \{[^}]*position: relative[^}]*z-index: 50/);
   });
 });

@@ -4,9 +4,9 @@ import { DEBT_START } from '../lib/debtSeason';
 import { fake } from '../test/fakeSupabase';
 import PlayerCard from './PlayerCard';
 
-const player = { id: 'p1', full_name: 'Иванов Пётр', first_name: null, last_name: null, primary_position: null, jersey_number: null, jersey_team: null, jersey_season_start: null, birth_date: '2017-03-10', group_id: 'g1', status: 'active' as const, external_id: 'KS-001', group_name: 'U9-A' };
+const player = { id: 'p1', full_name: 'Иванов Петр', first_name: null, last_name: null, primary_position: null, jersey_number: null, jersey_team: null, jersey_season_start: null, birth_date: '2017-03-10', group_id: 'g1', status: 'active' as const, external_id: 'KS-001', group_name: 'U9-A' };
 function seed() {
-  fake.db.players = [{ id: 'p1', created_at: '2026-09-01T00:00:00Z', ends_on: null, external_id: 'KS-0001' }]; // строка игрока обязательна: без неё карточка показывает ошибку (0248)
+  fake.db.players = [{ id: 'p1', created_at: '2026-09-01T00:00:00Z', ends_on: null, external_id: 'KS-0001' }]; // строка игрока обязательна: без нее карточка показывает ошибку (0248)
   fake.db.prices = [{ group_id: null, kind: 'subscription', amount: 165, valid_from: '2026-09-01', valid_to: null }];
   fake.db.payments = [];
   fake.db.subscriptions = [];
@@ -73,17 +73,17 @@ describe('карточка игрока: вкладки', () => {
     expect(screen.getByText('Выдано: 1 из 2')).toBeInTheDocument();
   });
 
-  it('#471 Ф9: отменённый заказ подписан «Отменён», долгом не считается', async () => {
+  it('#471 Ф9: отмененный заказ подписан «Отменен», долгом не считается', async () => {
     seed();
     (fake.db.equipment_orders as Record<string, unknown>[]).push({ id: 'o9', player_id: 'p1', ordered_on: '2026-09-12', total: 300, paid: 50, installment: false, number: '9', status: 'cancelled', equipment_order_lines: [{ kit: 'Дождевик', size: '140', quantity: 1 }], equipment_issues: [] });
     render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
     open('Экипировка');
-    expect(await screen.findByText('Отменён, оплачено 50 ₾')).toBeInTheDocument();
-    expect(screen.getByText('Номер игрока:')).toHaveTextContent('7'); // номер отменённого заказа не берётся
+    expect(await screen.findByText('Отменен, оплачено 50 ₾')).toBeInTheDocument();
+    expect(screen.getByText('Номер игрока:')).toHaveTextContent('7'); // номер отмененного заказа не берется
     expect(screen.getByText('100 ₾ из 160 ₾')).toBeInTheDocument();
   });
 
-  it('«Матчи»: сыгранные матчи, счёт и голы', async () => {
+  it('«Матчи»: сыгранные матчи, счет и голы', async () => {
     seed();
     render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
     open('Матчи');
@@ -129,7 +129,7 @@ describe('карточка игрока: вкладки', () => {
 });
 
 describe('вкладка «Посещаемость» в карточке (#924, Т2.1, Т2.11)', () => {
-  it('вкладка есть рядом с «Занятия»; ничего не грузится, пока её не открыли; «Занятия» с оплатами не изменилась', async () => {
+  it('вкладка есть рядом с «Занятия»; ничего не грузится, пока ее не открыли; «Занятия» с оплатами не изменилась', async () => {
     seed();
     fake.rpc.player_training_history = () => [{ day: '2026-11-03', starts_at: '15:00:00', kind: 'group', title: 'Групповая тренировка', group_name: 'U9-A', status: 'present' }];
     render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
@@ -151,7 +151,7 @@ describe('правка 7: группа без абонемента', () => {
     render(<PlayerCard player={{ ...player, group_name: ' Индивидуальные / вратарские ' }} onBack={() => {}} onEdit={() => {}} />);
     expect(await screen.findByText(/У этой группы нет абонемента/)).toBeInTheDocument();
     expect(screen.queryByText(/Сентябрь 2026/)).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Внести платёж' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Внести платеж' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Закрыть без оплаты' })).toBeNull();
   });
   it('обычная группа: абонемент как раньше', async () => {
@@ -207,7 +207,7 @@ describe('карточка ушедшего игрока', () => {
 });
 
 describe('firstMonth', () => {
-  it('платёж и его отмена не открывают месяц', async () => {
+  it('платеж и его отмена не открывают месяц', async () => {
     const { firstMonth } = await import('./PlayerCard');
     const pays = [{ amount: 130, month: '2026-10-01' }, { amount: -130, month: '2026-10-01' }, { amount: 130, month: '2026-11-01' }];
     expect(firstMonth([], pays, '2026-11-01', DEBT_START)).toBe('2026-11-01');
@@ -216,7 +216,7 @@ describe('firstMonth', () => {
   });
 });
 
-// Условия приёмки: docs/PAY_PER_VISIT_ACCEPTANCE.md, п. 14
+// Условия приемки: docs/PAY_PER_VISIT_ACCEPTANCE.md, п. 14
 describe('карточка игрока «Платит за визит»', () => {
   it('вкладка «Абонемент»: месяцы с месяца начала скрыты, есть пояснение; месяцы до начала остаются', async () => {
     seed();
@@ -252,7 +252,7 @@ describe('карточка нового игрока (добавлен в при
     render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
     expect(await screen.findByText(/Октябрь 2026/)).toBeInTheDocument();
   });
-  it('новый игрок: месяц до добавления с платежом остаётся', async () => {
+  it('новый игрок: месяц до добавления с платежом остается', async () => {
     seed();
     fake.db.players = [{ id: 'p1', created_at: '2026-11-15T10:00:00Z', ends_on: null, external_id: null }];
     fake.db.payments = [{ player_id: 'p1', amount: 165, paid_on: '2026-10-05', pay_month: '2026-10-01' }];
@@ -275,7 +275,7 @@ describe('карточка нового игрока: ошибка загруз�
 });
 
 describe('карточка: нет строки игрока', () => {
-  it('maybeSingle даёт data: null без ошибки: карточка показывает ошибку и не рисует старые месяцы по абонементам', async () => {
+  it('maybeSingle дает data: null без ошибки: карточка показывает ошибку и не рисует старые месяцы по абонементам', async () => {
     seed();
     fake.db.players = [];
     fake.db.subscriptions = [{ player_id: 'p1', month: '2026-10-01', group_id: 'g1', discount: false, written_off: false }];
@@ -286,7 +286,7 @@ describe('карточка: нет строки игрока', () => {
 });
 
 describe('карточка гостя с датой вступления (0255)', () => {
-  it('гость с joined_on: месяцы раньше месяца вступления без платежей не рисуются, месяц вступления и платёж остаются', async () => {
+  it('гость с joined_on: месяцы раньше месяца вступления без платежей не рисуются, месяц вступления и платеж остаются', async () => {
     seed();
     fake.db.players = [{ id: 'p1', created_at: '2026-10-26T12:00:00Z', ends_on: null, external_id: 'GUEST-RAK-DORIAN', joined_on: '2026-12-03' }];
     fake.db.subscriptions = [];

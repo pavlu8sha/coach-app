@@ -7,7 +7,7 @@ describe('«Профиль»', () => {
   it('тема сохраняется на устройстве и применяется сразу; «Авто» возвращает тему устройства', async () => {
     fake.db.users = [{ id: 'u', notifications_enabled: true }];
     render(<Profile />);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Тёмная' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Темная' }));
     expect(localStorage.getItem('ks-theme')).toBe('dark');
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
     fireEvent.click(screen.getByRole('tab', { name: 'Светлая' }));
@@ -31,7 +31,7 @@ describe('«Профиль»', () => {
     expect(sw).toHaveAttribute('aria-checked', 'false');
   });
 
-  it('настройки по направлениям: показываются при включённых сообщениях, сохраняются, при ошибке откатываются', async () => {
+  it('настройки по направлениям: показываются при включенных сообщениях, сохраняются, при ошибке откатываются', async () => {
     fake.db.users = [{ id: 'u', notifications_enabled: true }];
     fake.rpc.notify_prefs_get = () => [
       { direction: 'ind_sat', enabled: false }, { direction: 'ind_sun', enabled: false },

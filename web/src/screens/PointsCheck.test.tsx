@@ -22,7 +22,7 @@ describe('Сверка баллов (#18, этап 11)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Проверить' }));
     expect(await screen.findByText('Расхождений: 1')).toBeInTheDocument();
     expect(screen.getByText('Групповое занятие: изменений 1')).toBeInTheDocument();
-    expect(screen.getByText(/Матч без счёта/)).toBeInTheDocument();
+    expect(screen.getByText(/Матч без счета/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Исправить журнал' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Исправить' }));
     await waitFor(() => expect(screen.getByText('Исправлено записей: 1. Проверено источников: 12.')).toBeInTheDocument());

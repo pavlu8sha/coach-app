@@ -4,13 +4,13 @@ import { fake } from '../test/fakeSupabase';
 import { today } from '../lib/coach';
 import GuestVisits from './GuestVisits';
 
-// Условия приёмки: docs/GUEST_VISIT_ACCEPTANCE.md (разовые посещения тренировок другой группы)
+// Условия приемки: docs/GUEST_VISIT_ACCEPTANCE.md (разовые посещения тренировок другой группы)
 const guest = (over: Record<string, unknown> = {}) => ({ session_id: 'sid-1', player_id: 'p9', amount: 15, paid: false, paid_amount: null, method: null, players: { full_name: 'Смирнов Тимофей', groups: { name: 'U9-A' } }, ...over });
 beforeEach(() => {
   fake.db.sessions = [{ id: 'sid-1', group_id: 'g1', source_key: `ATT|${today()}` }];
   fake.db.session_guests = [];
   fake.db.players = [
-    { id: 'p1', full_name: 'Иванов Пётр', group_id: 'g1', status: 'active', groups: { name: 'U9-B' } },
+    { id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', status: 'active', groups: { name: 'U9-B' } },
     { id: 'p9', full_name: 'Смирнов Тимофей', group_id: 'g2', status: 'active', groups: { name: 'U9-A' } },
     { id: 'p8', full_name: 'Смирнова Ксения', group_id: 'g2', status: 'paused', groups: { name: 'U9-A' } },
   ];
@@ -21,17 +21,17 @@ beforeEach(() => {
 });
 
 describe('«Доп. посещения»', () => {
-  it('поиск находит игрока только другой группы и только занимающегося; добавление идёт через функцию базы', async () => {
+  it('поиск находит игрока только другой группы и только занимающегося; добавление идет через функцию базы', async () => {
     render(<GuestVisits gid="g1" date={today()} />);
     fireEvent.change(await screen.findByLabelText('Добавить гостя'), { target: { value: 'смирнов' } });
     expect(await screen.findByText('Смирнов Тимофей')).toBeInTheDocument();
-    expect(screen.queryByText('Иванов Пётр')).not.toBeInTheDocument();
+    expect(screen.queryByText('Иванов Петр')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Добавить' }));
     await waitFor(() => expect(fake.rpcCalls('session_guest_add')).toEqual([{ s: 'sid-1', p: 'p9' }]));
     expect(await screen.findByText(/добавлен как гость/)).toBeInTheDocument();
   });
 
-  it('если занятие ещё не открыто, оно открывается так же, как при сохранении отметок', async () => {
+  it('если занятие еще не открыто, оно открывается так же, как при сохранении отметок', async () => {
     fake.db.sessions = [];
     render(<GuestVisits gid="g1" date={today()} />);
     fireEvent.change(await screen.findByLabelText('Добавить гостя'), { target: { value: 'тимофей' } });
@@ -85,7 +85,7 @@ describe('«Доп. посещения»', () => {
     render(<GuestVisits gid="g1" date={today()} />);
     fireEvent.change(await screen.findByLabelText('Добавить гостя'), { target: { value: 'тимофей' } });
     fireEvent.click(await screen.findByRole('button', { name: 'Добавить' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Нельзя отметить занятие, которое ещё не прошло.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Нельзя отметить занятие, которое еще не прошло.');
   });
 
   it('уже добавленный гость в результатах поиска не предлагается второй раз', async () => {
@@ -169,7 +169,7 @@ describe('«Доп. посещения»', () => {
     render(<GuestVisits gid="g1" date={today()} admin />);
     fireEvent.click(await screen.findByRole('button', { name: 'Без оплаты' }));
     const dlg = await screen.findByRole('dialog');
-    fireEvent.change(within(dlg).getByLabelText(/Причина/), { target: { value: 'договорённость' } });
+    fireEvent.change(within(dlg).getByLabelText(/Причина/), { target: { value: 'договоренность' } });
     fireEvent.click(within(dlg).getByRole('button', { name: 'Закрыть без оплаты' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/Нет прав/);
   });

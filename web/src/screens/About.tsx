@@ -35,7 +35,7 @@ const OrderButtons = ({ onOrder }: { onOrder?: () => void }) => onOrder ? (
     <a className="ks-btn secondary" href={ADMIN_CHAT} target="_blank" rel="noreferrer">Спросить админа</a>
   </>
 ) : <Sign text="Заказать" />;
-// Родителю с привязанным ребёнком запись доступна в приложении, чат админа не нужен.
+// Родителю с привязанным ребенком запись доступна в приложении, чат админа не нужен.
 const BookHint = () => <p className="ks-hint">Записаться на свободное место можно во вкладке «Расписание» → «Запись на занятия».</p>;
 const Card = ({ title, children }: { title?: string; children: ReactNode }) => (
   <section className="ks-card">
@@ -308,7 +308,7 @@ const TILES: { id: Exclude<CoverId, 'channel'>; title: string; sub: string; wide
 ];
 const SCREENS: Record<Exclude<CoverId, 'channel'>, (p: { cabinet?: boolean }) => ReactNode> = { branches: Branches, champ: Championships, individual: Individual, gk: Goalkeepers, equipment: () => null, camp: Camp };
 
-// «О клубе» для гостя, ребёнка и тренера без назначенных групп: только открытая информация, без данных детей и результатов игроков.
+// «О клубе» для гостя, ребенка и тренера без назначенных групп: только открытая информация, без данных детей и результатов игроков.
 // Главный экран — плитки-разделы; каждый раздел открывается отдельным экраном.
 export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: { role: Role | null; onChangeRole: () => void; onBack?: () => void; cabinet?: boolean; onOrder?: () => void }) {
   // раздел, товар и материалы — записи стека: «Назад» и системная кнопка идут по шагам, плитки остаются на прежнем месте
@@ -324,7 +324,7 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
   if (campsOpen) return <ParentCamps onBack={() => nav.back()} />;
   if (materials) return <ClubArticles role={role === 'parent' ? 'parent' : 'guest'} section={materials} onBack={() => nav.back()} />;
 
-  // «Экипировка» не для гостя (#234): плитки нет, а прямое открытие раздела закрыто. Родителю раздел остаётся.
+  // «Экипировка» не для гостя (#234): плитки нет, а прямое открытие раздела закрыто. Родителю раздел остается.
   const tiles = role === 'guest' ? TILES.filter(t => t.id !== 'equipment') : TILES;
   if (open && (open !== 'equipment' || role !== 'guest')) {
     const Screen = open === 'trial' ? null : SCREENS[open];

@@ -1,6 +1,6 @@
 export interface ScoredMatch { played_on: string; opponent?: string | null; goals_for: number | null; goals_against: number | null }
 
-// Серия побед до последнего матча периода и самая крупная победа. Матчи без счёта не учитываются.
+// Серия побед до последнего матча периода и самая крупная победа. Матчи без счета не учитываются.
 export function matchHighlights(list: ScoredMatch[]): { streak: number; best: (ScoredMatch & { goals_for: number; goals_against: number }) | null } {
   const done = list
     .filter((m): m is ScoredMatch & { goals_for: number; goals_against: number } => m.goals_for !== null && m.goals_against !== null)
@@ -45,11 +45,21 @@ export function prevWeek(iso: string): { f: string; t: string } {
 
 export type AttendanceTone = 'danger' | 'warning' | 'success' | 'neutral';
 
-// Светофор посещаемости: ниже низкого порога красный, от высокого зелёный, между ними жёлтый.
+// Светофор посещаемости: ниже низкого порога красный, от высокого зеленый, между ними желтый.
 // Порог неверен (не число) или высокий ниже низкого: подсветки нет (neutral).
 export function attendanceTone(pct: number | null, low: number, high: number): AttendanceTone {
   if (pct === null || Number.isNaN(low) || Number.isNaN(high) || high < low) return 'neutral';
   if (pct < low) return 'danger';
   if (pct >= high) return 'success';
   return 'warning';
+}
+
+// Цвет полосы для светофора: тот же в статистике посещаемости и в полосе оплаты группы («Оплаты», #1044).
+export const BAR_COLOR: Record<AttendanceTone, string> = { danger: 'var(--ks-danger)', warning: 'var(--ks-warning-fill)', success: 'var(--ks-success)', neutral: 'var(--ks-primary)' };
+
+// Цвет полосы оплаты группы по доле оплативших: пороги те же, что у посещаемости (stats.lowPct / stats.highPct);
+// неверные пороги или «Не рассчитано»: без светофора (neutral).
+export function payBarTone(pct: number | null, low: number, high: number, uncalc: boolean, thresholdsBad: boolean): AttendanceTone {
+  if (uncalc || thresholdsBad) return 'neutral';
+  return attendanceTone(pct, low, high);
 }

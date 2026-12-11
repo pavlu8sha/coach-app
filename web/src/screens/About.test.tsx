@@ -70,7 +70,7 @@ describe('«О клубе» для гостя', () => {
     for (const h of ['Новый год в Сурами', 'Тренировочная программа', 'Hotel Surami', 'Программа по возрастам', 'Жизнь команды', 'Для всей семьи', 'Результат и опыт', 'Участие и стоимость']) {
       expect(screen.getAllByText(h).length).toBeGreaterThan(0);
     }
-    for (const h of ['Зимняя атмосфера. Футбольный характер.', '7 дней в режиме футболиста', 'Всё для тренировок и восстановления', 'Каждому возрасту — свои задачи', 'Не только тренировки', 'Ребёнок — в команде. Родители — рядом.', 'Больше, чем неделя футбола', 'Выберите свой формат поездки']) {
+    for (const h of ['Зимняя атмосфера. Футбольный характер.', '7 дней в режиме футболиста', 'Все для тренировок и восстановления', 'Каждому возрасту — свои задачи', 'Не только тренировки', 'Ребенок — в команде. Родители — рядом.', 'Больше, чем неделя футбола', 'Выберите свой формат поездки']) {
       expect(screen.getByRole('heading', { name: h })).toBeInTheDocument();
     }
     for (const g of ['U6–7', 'U8–U9', 'U10–U11', 'U12–U13']) expect(screen.getByText(g)).toBeInTheDocument();
@@ -79,7 +79,7 @@ describe('«О клубе» для гостя', () => {
     expect(screen.getByText('3 100 GEL')).toBeInTheDocument();
     expect(screen.getByText(/Бронь — 500 GEL до 5 декабря/)).toBeInTheDocument();
     expect(screen.getByText(/Полная оплата — до 20 декабря/)).toBeInTheDocument();
-    expect(screen.getByText('проведённых сборов')).toBeInTheDocument();
+    expect(screen.getByText('проведенных сборов')).toBeInTheDocument();
     expect(screen.getByText('участников')).toBeInTheDocument();
     // правка Павла 24.11 (отменяет прежнюю правку 5): внизу кнопка к чату администратора, как у рассрочки
     const ask = screen.getByRole('link', { name: 'Остались вопросы? Написать администратору' });
@@ -98,7 +98,7 @@ describe('«О клубе» для гостя', () => {
     render(<About role="parent" cabinet onChangeRole={() => undefined} />);
     open(/Winter Camp 2027/);
     fireEvent.click(screen.getByRole('button', { name: 'Записаться' }));
-    // Заголовок есть и во временной загрузке, поэтому ждём устойчивый признак загруженной карточки — имя ребёнка.
+    // Заголовок есть и во временной загрузке, поэтому ждем устойчивый признак загруженной карточки — имя ребенка.
     await waitFor(() => expect(screen.getByRole('heading', { name: /Алексей Петров/ })).toBeInTheDocument());
     expect(screen.getByRole('heading', { name: 'Зимний лагерь' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Сборы' })).toBeNull();
@@ -137,8 +137,8 @@ describe('«О клубе» для гостя', () => {
     render(<About role="guest" onChangeRole={() => undefined} />);
     fireEvent.click(screen.getByRole('button', { name: 'Записаться на пробную' }));
     fireEvent.change(screen.getByLabelText('Ваше имя'), { target: { value: 'Мама' } });
-    fireEvent.change(screen.getByLabelText('Имя и фамилия ребёнка'), { target: { value: 'Иван Петров' } });
-    fireEvent.change(screen.getByLabelText('Год рождения ребёнка'), { target: { value: String(new Date().getFullYear() - 8) } });
+    fireEvent.change(screen.getByLabelText('Имя и фамилия ребенка'), { target: { value: 'Иван Петров' } });
+    fireEvent.change(screen.getByLabelText('Год рождения ребенка'), { target: { value: String(new Date().getFullYear() - 8) } });
     fireEvent.change(screen.getByLabelText('Телефон'), { target: { value: '+995 555 12 34 56' } });
     fireEvent.change(screen.getByLabelText('Удобный филиал'), { target: { value: 'Isani' } });
     const send = screen.getByRole('button', { name: 'Отправить заявку' });
@@ -150,7 +150,7 @@ describe('«О клубе» для гостя', () => {
     expect(fake.rpcCalls('lead_submit_app')).toEqual([{ parent: 'Мама', child: 'Иван Петров', byear: new Date().getFullYear() - 8, phone: '+995 555 12 34 56', wish: 'Филиал: Isani', consent: true }]);
   });
 
-  it('ребёнок кнопки записи на пробную не видит (#235)', () => {
+  it('ребенок кнопки записи на пробную не видит (#235)', () => {
     render(<About role="child" onChangeRole={() => undefined} />);
     expect(screen.queryByRole('button', { name: 'Записаться на пробную' })).toBeNull();
     expect(screen.getByRole('button', { name: /^Филиалы/ })).toBeInTheDocument();
@@ -161,8 +161,8 @@ describe('«О клубе» для гостя', () => {
     render(<About role="guest" onChangeRole={() => undefined} />);
     fireEvent.click(screen.getByRole('button', { name: 'Записаться на пробную' }));
     fireEvent.change(screen.getByLabelText('Ваше имя'), { target: { value: 'Мама' } });
-    fireEvent.change(screen.getByLabelText('Имя и фамилия ребёнка'), { target: { value: 'Иван Петров' } });
-    fireEvent.change(screen.getByLabelText('Год рождения ребёнка'), { target: { value: String(new Date().getFullYear() - 8) } });
+    fireEvent.change(screen.getByLabelText('Имя и фамилия ребенка'), { target: { value: 'Иван Петров' } });
+    fireEvent.change(screen.getByLabelText('Год рождения ребенка'), { target: { value: String(new Date().getFullYear() - 8) } });
     fireEvent.change(screen.getByLabelText('Телефон'), { target: { value: '+995 555 12 34 56' } });
     fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(screen.getByRole('button', { name: 'Отправить заявку' }));

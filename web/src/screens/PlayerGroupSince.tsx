@@ -73,7 +73,7 @@ export default function PlayerGroupSince({ playerId, groups }: { playerId: strin
       }
     } catch (e) {
       console.error('PlayerGroupSince.call', e);
-      setError('Не удалось выполнить. Попробуйте ещё раз.');
+      setError('Не удалось выполнить. Попробуйте еще раз.');
     } finally {
       setBusy(false);
     }

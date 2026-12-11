@@ -5,7 +5,7 @@ import BookingCancellations from './BookingCancellations';
 
 const row = (o: Record<string, unknown>) => ({
   id: 'c1', kind: 'individual', session_id: 's1', starts_at: '2099-01-10T19:00:00', label: 'Тема', amount: 50, status: 'awaiting',
-  cancelled_at: '2099-01-01T10:00:00Z', decided_at: null, note: null, players: { full_name: 'Иванов Пётр' }, ...o,
+  cancelled_at: '2099-01-01T10:00:00Z', decided_at: null, note: null, players: { full_name: 'Иванов Петр' }, ...o,
 });
 
 
@@ -14,7 +14,7 @@ describe('«Отмены»: решения по оплате', () => {
     fake.db.booking_cancellations = [row({}), row({ id: 'c2', status: 'cancelled', amount: 0, players: { full_name: 'Сидоров Ян' } }), row({ id: 'c3', status: 'refunded', players: { full_name: 'Петров Лев' } })];
     render(<BookingCancellations />);
     expect(await screen.findByText('Ждут решения по оплате')).toBeInTheDocument();
-    expect(screen.getByText('Иванов Пётр')).toBeInTheDocument();
+    expect(screen.getByText('Иванов Петр')).toBeInTheDocument();
     expect(screen.getByText('История отмен')).toBeInTheDocument();
     expect(screen.getByText('Отменена')).toBeInTheDocument();
     expect(screen.getByText(/Возврат · 50 ₾/)).toBeInTheDocument();
@@ -25,7 +25,7 @@ describe('«Отмены»: решения по оплате', () => {
     fake.rpc.booking_transfer_targets = () => [];
     fake.rpc.booking_cancel_keep = () => null;
     render(<BookingCancellations />);
-    fireEvent.click(await screen.findByText('Иванов Пётр'));
+    fireEvent.click(await screen.findByText('Иванов Петр'));
     fireEvent.click(await screen.findByRole('button', { name: 'Оставить клубу' }));
     const btns = await screen.findAllByRole('button', { name: 'Оставить клубу' });
     fireEvent.click(btns[btns.length - 1]);
@@ -38,7 +38,7 @@ describe('«Отмены»: решения по оплате', () => {
     fake.rpc.booking_cancel_refund = () => null;
     fake.rpc.booking_cancel_transfer = () => ({ error: { message: 'amount mismatch' } });
     render(<BookingCancellations />);
-    fireEvent.click(await screen.findByText('Иванов Пётр'));
+    fireEvent.click(await screen.findByText('Иванов Петр'));
     const refund = await screen.findByRole('button', { name: 'Вернуть' });
     expect(refund).toBeDisabled();
     const move = screen.getByRole('button', { name: 'Перенести' });

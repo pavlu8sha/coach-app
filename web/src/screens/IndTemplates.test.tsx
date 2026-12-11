@@ -12,16 +12,16 @@ function seed(rows = [active, inactive]) {
 }
 
 describe('Шаблоны индивидуальных тренировок', () => {
-  it('показывает активные и отключённые шаблоны', async () => {
+  it('показывает активные и отключенные шаблоны', async () => {
     seed();
     render(<IndTemplates />);
     expect(await screen.findByText('Суббота 19:00–20:00 · Индивидуальные')).toBeInTheDocument();
     expect(screen.getByText('Воскресенье 18:00 · Вратари')).toBeInTheDocument();
     expect(screen.getByText('Активен')).toBeInTheDocument();
-    expect(screen.getByText('Отключён')).toBeInTheDocument();
+    expect(screen.getByText('Отключен')).toBeInTheDocument();
   });
 
-  it('создаёт шаблон с днём, временем, типом и клубом', async () => {
+  it('создает шаблон с днем, временем, типом и клубом', async () => {
     seed([]);
     render(<IndTemplates />);
     fireEvent.click(await screen.findByRole('button', { name: 'Новый шаблон' }));
@@ -65,7 +65,7 @@ describe('Шаблоны индивидуальных тренировок', () 
     fireEvent.click(screen.getByRole('tab', { name: 'Вратари' }));
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
     await waitFor(() => expect(fake.writes('individual_templates', 'update')).toEqual([{ isodow: 7, start_time: '20:00', end_time: '21:00', goalkeepers: true, active: true }]));
-    expect(await screen.findByText('Шаблон сохранён.')).toBeInTheDocument();
+    expect(await screen.findByText('Шаблон сохранен.')).toBeInTheDocument();
     expect(screen.getByText('Воскресенье 20:00–21:00 · Вратари')).toBeInTheDocument();
   });
 
@@ -77,16 +77,16 @@ describe('Шаблоны индивидуальных тренировок', () 
     expect(fake.writes('individual_templates')).toEqual([]);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Отключить' }));
     await waitFor(() => expect(fake.writes('individual_templates', 'update')).toEqual([{ active: false }]));
-    expect(await screen.findByText('Шаблон отключён. История и постоянные сохранены.')).toBeInTheDocument();
-    expect(screen.getByText('Отключён')).toBeInTheDocument();
+    expect(await screen.findByText('Шаблон отключен. История и постоянные сохранены.')).toBeInTheDocument();
+    expect(screen.getByText('Отключен')).toBeInTheDocument();
   });
 
-  it('включает отключённый шаблон', async () => {
+  it('включает отключенный шаблон', async () => {
     seed([inactive]);
     render(<IndTemplates />);
     fireEvent.click(await screen.findByRole('button', { name: 'Включить' }));
     await waitFor(() => expect(fake.writes('individual_templates', 'update')).toEqual([{ active: true }]));
-    expect(await screen.findByText('Шаблон включён.')).toBeInTheDocument();
+    expect(await screen.findByText('Шаблон включен.')).toBeInTheDocument();
     expect(screen.getByText('Активен')).toBeInTheDocument();
   });
 
@@ -98,7 +98,7 @@ describe('Шаблоны индивидуальных тренировок', () 
     fireEvent.change(screen.getByLabelText('Окончание (необязательно)'), { target: { value: '20:00' } });
     fake.errors.individual_templates = 'duplicate key value violates unique constraint "individual_templates_club_id_isodow_start_time_goalkeepers_key"';
     fireEvent.click(screen.getByRole('button', { name: 'Создать' }));
-    expect(await screen.findByText(/Шаблон с таким днём, временем и типом уже есть/)).toBeInTheDocument();
+    expect(await screen.findByText(/Шаблон с таким днем, временем и типом уже есть/)).toBeInTheDocument();
     expect(fake.writes('individual_templates')).toEqual([]);
   });
 

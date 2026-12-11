@@ -55,7 +55,7 @@ const isIndGroup = (name: string) => /^(Индивидуальные|Врата�
 
 // «Отметки»: вкладки «Группы» и «Индивидуальные», выбор группы и даты, ниже сразу список детей — как в старом приложении.
 export default function Sessions({ groups, admin = false }: { groups: CoachGroup[]; admin?: boolean }) {
-  // Выбор вкладки, даты и группы живёт в записи списка (entry: 0): возвращается при «Назад» из индивидуальной отметки и при смене вкладок.
+  // Выбор вкладки, даты и группы живет в записи списка (entry: 0): возвращается при «Назад» из индивидуальной отметки и при смене вкладок.
   // После перезагрузки возвращаются вкладка, группа и «Все группы»; дата — только в тот же день (kind: 'day')
   const nav = useNav();
   const [tab, setTab] = useNavState<'grp' | 'ind'>('tab', 'grp', { entry: 0, persist: { kind: 'enum', values: ['grp', 'ind'] } });
@@ -94,7 +94,7 @@ export default function Sessions({ groups, admin = false }: { groups: CoachGroup
     })();
   }, [tab, date, reload]);
 
-  // несохранённые отметки не теряем молча: смена вкладки, группы, даты и режима сначала спрашивает подтверждение
+  // несохраненные отметки не теряем молча: смена вкладки, группы, даты и режима сначала спрашивает подтверждение
   const guarded = <T,>(set: (v: T) => void) => (v: T) => dirtyGuard.leave(() => set(v));
   const changeTab = guarded(setTab);
   const changeGroup = guarded(setGidPick);
@@ -126,7 +126,7 @@ export default function Sessions({ groups, admin = false }: { groups: CoachGroup
       {tab === 'grp' && (
         <>
           {shown.length === 0 ? (
-            <EmptyState icon="box" title="Нет занятий в расписании" text="В этот день по расписанию тренировок нет. Для дополнительной или перенесённой нажмите «Другая группа (доп. или перенос)…»." />
+            <EmptyState icon="box" title="Нет занятий в расписании" text="В этот день по расписанию тренировок нет. Для дополнительной или перенесенной нажмите «Другая группа (доп. или перенос)…»." />
           ) : (
             <>
               <DayChangeGate key={`dc|${gid}|${date}|${reloadChanges}`} gid={gid} date={date} canChange={date >= today() && scheduled(gidGroup!)} onOpen={() => dirtyGuard.leave(() => setDayChangeOpen(true))}>
@@ -160,7 +160,7 @@ function Roster({ gid, date }: { gid: string; date: string }) {
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  useDirtyGuard(dirty); // несохранённые отметки: уход спрашивает подтверждение, на диск ничего не пишется
+  useDirtyGuard(dirty); // несохраненные отметки: уход спрашивает подтверждение, на диск ничего не пишется
 
   useEffect(() => {
     void (async () => {
@@ -173,7 +173,7 @@ function Roster({ gid, date }: { gid: string; date: string }) {
       } else if (isMissingRpc(rr.error)) {
         const selectRoster = (cols: string) => supabase.from('players').select(cols).eq('group_id', gid).order('full_name');
         let p = await selectRoster('id, full_name, status, created_at, external_id, joined_on');
-        if (p.error && isMissingColumn(p.error)) p = await selectRoster('id, full_name, status, created_at, external_id'); // 0251 ещё не применена
+        if (p.error && isMissingColumn(p.error)) p = await selectRoster('id, full_name, status, created_at, external_id'); // 0251 еще не применена
         if (p.error) return setError(errMsg(p.error));
         all = (p.data ?? []) as unknown as Cand[];
       } else return setError(errMsg(rr.error));

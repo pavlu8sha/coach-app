@@ -7,14 +7,14 @@ import MonthPayments from './MonthPayments';
 
 type Sub = 'cash' | 'month' | 'debtors' | 'report';
 
-// Вкладка «Оплаты» администратора, как в старом приложении: «Приём оплат» (платежи дня, отмена), «По месяцам и группам», «Должники»
+// Вкладка «Оплаты» администратора, как в старом приложении: «Прием оплат» (платежи дня, отмена), «По месяцам и группам», «Должники»
 export default function Money() {
   // подраздел возвращается при переключении вкладок и «Назад»
   const [sub, setSub] = useNavState<Sub>('sub', 'cash', { entry: 0, persist: { kind: 'enum', values: ['cash', 'month', 'debtors', 'report'] } });
   return (
     <>
       <header style={{ maxWidth: 560, margin: '0 auto', padding: '12px 16px 0' }}>
-        <Segmented label="Раздел оплат" value={sub} onChange={setSub} items={[{ value: 'cash', label: 'Приём оплат' }, { value: 'month', label: 'По месяцам' }, { value: 'debtors', label: 'Должники' }, { value: 'report', label: 'Отчёт' }]} />
+        <Segmented label="Раздел оплат" value={sub} onChange={setSub} items={[{ value: 'cash', label: 'Прием оплат' }, { value: 'month', label: 'По месяцам' }, { value: 'debtors', label: 'Должники' }, { value: 'report', label: 'Отчет' }]} />
       </header>
       {sub === 'cash' ? <CashDesk /> : sub === 'month' ? <MonthPayments /> : sub === 'report' ? <CashReport /> : <Debtors />}
     </>

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import PlayerPayMode from './PlayerPayMode';
 
-// Условия приёмки: docs/PAY_PER_VISIT_ACCEPTANCE.md, п. 1 и 13 (тип игрока в карточке)
+// Условия приемки: docs/PAY_PER_VISIT_ACCEPTANCE.md, п. 1 и 13 (тип игрока в карточке)
 beforeEach(() => {
   fake.db.players = [{ id: 'p1', pay_mode: 'subscription', pay_mode_from: null }];
   fake.rpc.player_set_pay_mode = () => null;
@@ -11,7 +11,7 @@ beforeEach(() => {
 });
 
 describe('«Тип оплаты» в карточке игрока', () => {
-  it('по умолчанию «Абонемент»; смена на «Платит за визит» идёт через player_set_pay_mode с датой', async () => {
+  it('по умолчанию «Абонемент»; смена на «Платит за визит» идет через player_set_pay_mode с датой', async () => {
     render(<PlayerPayMode playerId="p1" />);
     expect(await screen.findByText('Абонемент')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Сменить на «Платит за визит»' }));
@@ -32,8 +32,8 @@ describe('«Тип оплаты» в карточке игрока', () => {
     await waitFor(() => expect(fake.rpcCalls('player_set_pay_mode')).toEqual([{ p: 'p1', mode: 'subscription', from_d: '2026-12-01' }]));
   });
 
-  // Условия приёмки: docs/PAY_MODE_RETURN_AND_NEXT_MONTH_ACCEPTANCE.md, часть A, п. 2, 6, 7 (возврат с датой)
-  it('после возврата с датой показаны период «за визит» и дата возврата; назначенный возврат ещё считается «за визит»', async () => {
+  // Условия приемки: docs/PAY_MODE_RETURN_AND_NEXT_MONTH_ACCEPTANCE.md, часть A, п. 2, 6, 7 (возврат с датой)
+  it('после возврата с датой показаны период «за визит» и дата возврата; назначенный возврат еще считается «за визит»', async () => {
     fake.db.players = [{ id: 'p1', pay_mode: 'subscription', pay_mode_from: '2026-09-01', pay_mode_until: '2026-10-01' }];
     const { unmount } = render(<PlayerPayMode playerId="p1" />);
     expect(await screen.findByText(/с 01\.10\.2026 \(до этого за визит с 01\.09\.2026\)/)).toBeInTheDocument();
@@ -52,7 +52,7 @@ describe('«Тип оплаты» в карточке игрока', () => {
   });
 
   // Замечание ревью PR #871 (P2): открытие формы не должно терять уже назначенную дату возврата
-  it('у игрока с назначенным возвратом форма показывает эту дату, повторное сохранение её не меняет', async () => {
+  it('у игрока с назначенным возвратом форма показывает эту дату, повторное сохранение ее не меняет', async () => {
     fake.db.players = [{ id: 'p1', pay_mode: 'subscription', pay_mode_from: '2026-11-01', pay_mode_until: '2999-12-15' }];
     const calls: unknown[] = [];
     fake.rpc.player_set_pay_mode = (a: unknown) => { calls.push(a); return null; };
@@ -79,7 +79,7 @@ describe('«Тип оплаты» в карточке игрока', () => {
     expect(await screen.findByText('Абонемент')).toBeInTheDocument();
   });
 
-  // Условия приёмки: docs/PAY_PER_VISIT_VISITS_ACCEPTANCE.md, п. 8 (доп. посещения входят в число визитов)
+  // Условия приемки: docs/PAY_PER_VISIT_VISITS_ACCEPTANCE.md, п. 8 (доп. посещения входят в число визитов)
   it('доп. посещения входят в число визитов и названы в скобках; без них строка прежняя', async () => {
     fake.db.players = [{ id: 'p1', pay_mode: 'per_visit', pay_mode_from: '2026-11-01' }];
     fake.rpc.player_visit_month = () => ({ visits: 2, guest_visits: 1, accrued: 40, paid: 20, subscription_price: 165 });

@@ -30,7 +30,7 @@ export default function IndRegulars() {
 
   useEffect(() => {
     void supabase.from('individual_templates').select('id, isodow, start_time, end_time, goalkeepers, active').eq('active', true).order('isodow').order('start_time').then(r => {
-      if (r.error) return setMsg({ ok: false, text: r.error.message.includes('individual_templates') ? 'Расписание ещё не установлено в базе (миграция 0090).' : coachError(r.error.message) });
+      if (r.error) return setMsg({ ok: false, text: r.error.message.includes('individual_templates') ? 'Расписание еще не установлено в базе (миграция 0090).' : coachError(r.error.message) });
       const rows = (r.data ?? []) as Template[];
       setTemplates(rows);
       setEnds(Object.fromEntries(rows.map(t => [t.id, t.end_time ? t.end_time.slice(0, 5) : ''])));
@@ -45,7 +45,7 @@ export default function IndRegulars() {
     });
   }, [month, reload]);
 
-  // Предупреждение: постоянных на слот больше мест (ничего не блокирует; функция из миграции 0141, без неё предупреждений нет)
+  // Предупреждение: постоянных на слот больше мест (ничего не блокирует; функция из миграции 0141, без нее предупреждений нет)
   useEffect(() => {
     if (!/^\d{4}-\d{2}$/.test(month)) return;
     void supabase.rpc('ind_regulars_overflow', { mth: `${month}-01` }).then(r => setOverflow(r.error ? [] : ((r.data ?? []) as Overflow[])));
@@ -110,7 +110,7 @@ export default function IndRegulars() {
               <button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 44 }} aria-label={`Сохранить окончание: ${slotTitle(t)}`} disabled={busy === 'e' + t.id} onClick={() => void saveEnd(t)}>Сохранить</button>
             </div>
             {overflow.filter(o => o.template_id === t.id).map(o => (
-              <p key={o.template_id} className="error" role="alert">Постоянных ({o.regulars}) больше мест ({o.cap}): часть не попадёт на занятие.</p>
+              <p key={o.template_id} className="error" role="alert">Постоянных ({o.regulars}) больше мест ({o.cap}): часть не попадет на занятие.</p>
             ))}
             {list.length === 0 ? <p className="muted">Постоянных на этот месяц нет.</p> : list.map(m => (
               <ListRow key={m.player_id} avatar={m.players?.full_name ?? ''} title={m.players?.full_name ?? 'Игрок'}

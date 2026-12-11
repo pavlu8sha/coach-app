@@ -52,7 +52,7 @@ describe('Оплата родителя: реквизиты и правила (#
     await waitFor(() => expect(written).toEqual([IBAN, BENEFICIARY]));
   });
 
-  it('реквизиты и правила видны и без привязанного ребёнка', async () => {
+  it('реквизиты и правила видны и без привязанного ребенка', async () => {
     seed(false);
     render(<Payments />);
 
@@ -69,8 +69,8 @@ describe('Оплата родителя: реквизиты и правила (#
   });
 });
 
-// Условия приёмки: docs/PARENT_VISITS_PAYMENTS_ACCEPTANCE.md
-describe('Оплата родителя: ребёнок на оплате за визит', () => {
+// Условия приемки: docs/PARENT_VISITS_PAYMENTS_ACCEPTANCE.md
+describe('Оплата родителя: ребенок на оплате за визит', () => {
   const visit = (on: string, paid: number, group = 'U9-A') => ({ player_id: 'p1', kind: 'own_visit', title: `Оплата за визит: ${group}`, on_date: on, due: 20, paid, debt: 20 - paid });
   beforeEach(() => { seed(); });
 
@@ -110,7 +110,7 @@ describe('Оплата родителя: ребёнок на оплате за �
     expect(await screen.findByText('Платит за визит до 01.01.2999, дальше абонемент')).toBeInTheDocument();
   });
 
-  it('ребёнок на абонементе: блока визитов и статуса нет, экран прежний', async () => {
+  it('ребенок на абонементе: блока визитов и статуса нет, экран прежний', async () => {
     fake.db.players = [{ id: 'p1', pay_mode: 'subscription', pay_mode_from: null, pay_mode_until: null }];
     render(<Payments />);
     await screen.findByText('Аня');
@@ -129,7 +129,7 @@ describe('Оплата родителя: ребёнок на оплате за �
 describe('Оплата родителя: задолженности и история (#903)', () => {
   beforeEach(() => { seed(); });
 
-  it('показывает долг по абонементу: месяц, остаток и внесённую часть', async () => {
+  it('показывает долг по абонементу: месяц, остаток и внесенную часть', async () => {
     fake.rpc.parent_debts = () => [
       { player_id: 'p1', month: '2026-10-01', tariff: 165, paid: 65, debt: 100 },
     ];
@@ -140,7 +140,7 @@ describe('Оплата родителя: задолженности и исто�
     expect(screen.getByText('внесено 65 ₾ из 165 ₾')).toBeInTheDocument();
   });
 
-  it('показывает долги по доп. тренировке, экипировке и сбору и складывает их без двойного учёта', async () => {
+  it('показывает долги по доп. тренировке, экипировке и сбору и складывает их без двойного учета', async () => {
     fake.rpc.parent_debts = () => [
       { player_id: 'p1', month: '2026-10-01', tariff: 165, paid: 65, debt: 100 },
     ];

@@ -18,7 +18,7 @@ const fmtDate = (iso: string) => iso.split('-').reverse().slice(0, 2).join('.');
 // матчи команды ведутся без суффикса группы: у U10-A матчи команды «U10»
 const teamsOf = (name: string) => [...new Set([name, name.replace(/-[ABC]$/, '')])];
 const today = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD по местному времени телефона
-// ближайшая дата (сегодня или позже) с этим днём недели 1 (пн) … 7 (вс)
+// ближайшая дата (сегодня или позже) с этим днем недели 1 (пн) … 7 (вс)
 const nextDay = (weekday: number) => {
   const d = new Date();
   d.setDate(d.getDate() + ((weekday - (((d.getDay() + 6) % 7) + 1) + 7) % 7));
@@ -26,9 +26,10 @@ const nextDay = (weekday: number) => {
 };
 
 // Расписание и матчи групп, в которых играют дети текущего пользователя.
-export default function Schedule({ all = false, editable = all, results = true }: { all?: boolean; editable?: boolean; results?: boolean }) {
+// heading=false: заголовок рисует экран-обертка («Расписание» родителя с переключателем вкладок, #1044)
+export default function Schedule({ all = false, editable = all, results = true, heading = true }: { all?: boolean; editable?: boolean; results?: boolean; heading?: boolean }) {
   const [groups, setGroups] = useState<GroupView[] | null>(null);
-  const [ungrouped, setUngrouped] = useState<string[]>([]); // привязанные дети без группы (#733): не прячем и не выдаём за «связь не подтверждена»
+  const [ungrouped, setUngrouped] = useState<string[]>([]); // привязанные дети без группы (#733): не прячем и не выдаем за «связь не подтверждена»
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [editing, setEditing] = useState<{ group: string; slot: SlotForm; key: string } | null>(null);
@@ -79,18 +80,18 @@ export default function Schedule({ all = false, editable = all, results = true }
   }, [all, reload]);
 
   if (error) return <Failure title="Не удалось загрузить расписание" text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
-  if (!groups) return <Loading title="Расписание" />;
+  if (!groups) return <Loading title={heading ? 'Расписание' : undefined} />;
   const nameList = ungrouped.filter(Boolean).join(', ');
   if (!groups.length && ungrouped.length) {
-    // ребёнок привязан, но группу ему ещё не назначили: это не «связь не подтверждена»
+    // ребенок привязан, но группу ему еще не назначили: это не «связь не подтверждена»
     return (
       <main className="page">
-        <h1>Расписание</h1>
-        <EmptyState icon="calendar" title="Группа ещё не назначена" text={`Расписание появится, когда администратор клуба назначит группу${nameList ? `: ${nameList}` : ' ребёнку'}.`} />
+        {heading && <h1>Расписание</h1>}
+        <EmptyState icon="calendar" title="Группа еще не назначена" text={`Расписание появится, когда администратор клуба назначит группу${nameList ? `: ${nameList}` : ' ребенку'}.`} />
       </main>
     );
   }
-  if (!groups.length) return <main className="page"><h1>Расписание</h1><EmptyState icon="box" title="Пока пусто" text={all ? 'Расписание групп пока не опубликовано. Загляните позже.' : 'Расписание появится, когда администратор подтвердит связь с ребёнком.'} /></main>;
+  if (!groups.length) return <main className="page">{heading && <h1>Расписание</h1>}<EmptyState icon="box" title="Пока пусто" text={all ? 'Расписание групп пока не опубликовано. Загляните позже.' : 'Расписание появится, когда администратор подтвердит связь с ребенком.'} /></main>;
 
   const done = () => {
     setEditing(null);
@@ -101,7 +102,7 @@ export default function Schedule({ all = false, editable = all, results = true }
   }
   return (
     <main className="page">
-      <h1>Расписание</h1>
+      {heading && <h1>Расписание</h1>}
       {groups.map(g => (
         <section className="ks-card" key={g.id}>
           <h2>{g.name}</h2>
@@ -183,7 +184,7 @@ export default function Schedule({ all = false, editable = all, results = true }
       ))}
       {ungrouped.length > 0 && (
         <section className="ks-card" aria-label="Дети без группы">
-          <h2>Группа ещё не назначена</h2>
+          <h2>Группа еще не назначена</h2>
           {nameList && <p className="muted">{nameList}</p>}
           <p className="muted">Расписание появится, когда администратор клуба назначит группу.</p>
         </section>

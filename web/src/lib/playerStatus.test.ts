@@ -30,7 +30,7 @@ describe('pausedMonthTest: месяцы целиком на паузе не оп
 
 import { afterLeftMonthTest } from './playerStatus';
 describe('afterLeftMonthTest: после месяца ухода платить не нужно', () => {
-  it('ушёл 30.09 по ends_on: октябрь без оплаты, сентябрь платный', () => {
+  it('ушел 30.09 по ends_on: октябрь без оплаты, сентябрь платный', () => {
     const t = afterLeftMonthTest('inactive', [], '2026-09-30');
     expect(t('2026-09-01')).toBe(false);
     expect(t('2026-10-01')).toBe(true);
@@ -40,7 +40,7 @@ describe('afterLeftMonthTest: после месяца ухода платить 
     expect(t('2026-10-01')).toBe(false);
     expect(t('2026-11-01')).toBe(true);
   });
-  it('не ушёл или даты нет: всегда платный', () => {
+  it('не ушел или даты нет: всегда платный', () => {
     expect(afterLeftMonthTest('active', [], '2026-07-31')('2026-10-01')).toBe(false);
     expect(afterLeftMonthTest('paused', [], '2026-07-31')('2026-10-01')).toBe(false);
     expect(afterLeftMonthTest('inactive', [], null)('2026-10-01')).toBe(false);
@@ -75,7 +75,7 @@ describe('playerAddedDay / onRosterOn (0248: новый игрок не счит
     expect(playerAddedDay('2026-11-29T10:00:00Z', null)).toBe('2026-11-29');
     expect(playerAddedDay('2026-11-29T10:00:00Z', 'KS-0001')).toBeNull();
     expect(playerAddedDay('2026-10-26T12:00:00Z', 'GUEST-RAK-DORIAN')).toBeNull(); // гость без даты вступления: ограничения нет (0255)
-    expect(playerAddedDay('2026-10-26T12:00:00Z', 'GUEST-RAK-DORIAN', '2026-12-03')).toBe('2026-12-03'); // с датой вступления — от неё
+    expect(playerAddedDay('2026-10-26T12:00:00Z', 'GUEST-RAK-DORIAN', '2026-12-03')).toBe('2026-12-03'); // с датой вступления — от нее
     expect(playerAddedDay('2026-10-26T12:00:00Z', null, '2026-12-03')).toBe('2026-12-03');
     expect(playerAddedDay(null, null)).toBeNull();
   });

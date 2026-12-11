@@ -19,17 +19,17 @@ const order = (id: string, name: string, status: string, history: { status: stri
 describe('Экипировка: статусы заказов (#240)', () => {
   beforeEach(() => {
     fake.reset();
-    fake.db.equipment_orders = [order('o1', 'Иванов Пётр', 'accepted'), order('o2', 'Сидоров Ян', 'issued', [{ status: 'issued', changed_at: '2026-11-02T09:00:00Z', changed_by_name: 'Админ' }])];
+    fake.db.equipment_orders = [order('o1', 'Иванов Петр', 'accepted'), order('o2', 'Сидоров Ян', 'issued', [{ status: 'issued', changed_at: '2026-11-02T09:00:00Z', changed_by_name: 'Админ' }])];
     fake.db.equipment_catalog = [];
   });
 
   it('«Выдан» нельзя нажать, пока выданы не все вещи; когда выданы все, кнопка доступна (0133)', async () => {
     fake.db.equipment_orders = [
-      order('o1', 'Иванов Пётр', 'ready', [], { equipment_order_lines: [{ kit: 'Форма', size: '128', quantity: 1 }, { kit: 'Костюм', size: '128', quantity: 1 }], equipment_issues: [{ kit: 'Форма', issued_on: '2026-11-05', issued_by: 'Тренер' }] }),
+      order('o1', 'Иванов Петр', 'ready', [], { equipment_order_lines: [{ kit: 'Форма', size: '128', quantity: 1 }, { kit: 'Костюм', size: '128', quantity: 1 }], equipment_issues: [{ kit: 'Форма', issued_on: '2026-11-05', issued_by: 'Тренер' }] }),
       order('o2', 'Сидоров Ян', 'ready', [], { equipment_issues: [{ kit: 'Форма', issued_on: '2026-11-05', issued_by: 'Тренер' }] }),
     ];
     render(<Equipment />);
-    fireEvent.click(await screen.findByText('Иванов Пётр'));
+    fireEvent.click(await screen.findByText('Иванов Петр'));
     expect(await screen.findByRole('button', { name: 'Перевести: Выдан' })).toBeDisabled();
     expect(screen.getByText(/станет доступен, когда будут выданы все вещи/)).toBeInTheDocument();
   });
@@ -42,14 +42,14 @@ describe('Экипировка: статусы заказов (#240)', () => {
 
   it('админ переводит заказ на следующий шаг; кнопки «назад» у нового заказа нет', async () => {
     render(<Equipment />);
-    fireEvent.click(await screen.findByText('Иванов Пётр'));
+    fireEvent.click(await screen.findByText('Иванов Петр'));
     expect(await screen.findByText('Статус заказа')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Вернуть:/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Перевести: Начался пошив' }));
     await waitFor(() => expect(fake.rpcCalls('eq_set_order_status')).toEqual([{ o: 'o1', st: 'sewing' }]));
   });
 
-  it('у выданного заказа нет шага вперёд; возврат назад просит подтверждение и пишет историю через базу', async () => {
+  it('у выданного заказа нет шага вперед; возврат назад просит подтверждение и пишет историю через базу', async () => {
     render(<Equipment />);
     fireEvent.click(await screen.findByText('Сидоров Ян'));
     expect(await screen.findByText('Статус заказа')).toBeInTheDocument();
@@ -64,7 +64,7 @@ describe('Экипировка: статусы заказов (#240)', () => {
   it('недопустимый переход: понятное сообщение', async () => {
     fake.rpc.eq_set_order_status = () => ({ error: { message: 'bad transition' } });
     render(<Equipment />);
-    fireEvent.click(await screen.findByText('Иванов Пётр'));
+    fireEvent.click(await screen.findByText('Иванов Петр'));
     fireEvent.click(await screen.findByRole('button', { name: 'Перевести: Начался пошив' }));
     expect(await screen.findByText(/только на один шаг/)).toBeInTheDocument();
   });
@@ -83,7 +83,7 @@ describe('Экипировка: статусы заказов (#240)', () => {
     ]));
   });
 
-  it('без сохранённого текста в редакторе стоит утверждённая формулировка', async () => {
+  it('без сохраненного текста в редакторе стоит утвержденная формулировка', async () => {
     fake.db.clubs = [{ id: 'c1' }];
     fake.db.club_settings = [];
     render(<Equipment />);
@@ -91,12 +91,12 @@ describe('Экипировка: статусы заказов (#240)', () => {
     await waitFor(() => expect(screen.getByLabelText('Требование к форме')).toHaveValue(EQUIPMENT_REQUIRED_TEXT));
   });
 
-  it('утверждённый текст требования — две строки', () => {
+  it('утвержденный текст требования — две строки', () => {
     expect(EQUIPMENT_REQUIRED_TEXT.split('\n')).toHaveLength(2);
   });
 
   it('частичная выдача по количеству: «Частично», а не «Да»', async () => {
-    fake.db.equipment_orders = [order('o1', 'Иванов Пётр', 'accepted', [], {
+    fake.db.equipment_orders = [order('o1', 'Иванов Петр', 'accepted', [], {
       equipment_order_lines: [{ kit: 'Форма', size: '128', quantity: 2 }],
       equipment_issues: [{ kit: 'Форма', issued_on: '2026-09-11', issued_by: 'Склад' }],
     })];
@@ -111,7 +111,7 @@ describe('Экипировка у родителя: статус и требов
     fake.db.equipment_orders = [order('o1', 'Аня', 'sewing', [{ status: 'sewing', changed_at: '2026-11-02T09:00:00Z', changed_by_name: 'Админ' }])];
   });
 
-  it('родитель видит статус заказа ребёнка, дату смены и текст требования из базы', async () => {
+  it('родитель видит статус заказа ребенка, дату смены и текст требования из базы', async () => {
     fake.rpc.equipment_requirement = () => 'Текст требования от администратора';
     render(<EquipmentTab playerId="p1" />);
     expect(await screen.findByText(/Начался пошив/)).toBeInTheDocument();
@@ -119,7 +119,7 @@ describe('Экипировка у родителя: статус и требов
     expect(await screen.findByText('Текст требования от администратора')).toBeInTheDocument();
   });
 
-  it('пока база не ответила или текст не задан, показывается утверждённая формулировка', async () => {
+  it('пока база не ответила или текст не задан, показывается утвержденная формулировка', async () => {
     render(<EquipmentTab playerId="p1" />);
     expect(await screen.findByText(EQUIPMENT_REQUIRED_TEXT.replace(/\n/g, ' '))).toBeInTheDocument();
   });
@@ -147,6 +147,6 @@ describe('Экипировка у родителя: статус и требов
     })];
     render(<EquipmentTab playerId="p1" />);
     expect(await screen.findByText(/Выдано:/)).toHaveTextContent('Выдано: 1 из 2');
-    expect(screen.queryByText(/\(всё\)/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/\(все\)/)).not.toBeInTheDocument();
   });
 });

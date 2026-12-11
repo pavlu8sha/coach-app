@@ -5,7 +5,7 @@ import { ListRow } from '../ui/components';
 import { Failure, Loading } from './Message';
 import { errMsg } from '../lib/coach';
 
-// Администратор выбирает, какие разделы стоят на нижней панели и в каком порядке; остальные лежат в «Ещё»
+// Администратор выбирает, какие разделы стоят на нижней панели и в каком порядке; остальные лежат в «Еще»
 export default function MenuSettings({ onChanged }: { onChanged: () => void }) {
   const [clubId, setClubId] = useState<string | null>(null);
   const [bar, setBar] = useState<SectionId[] | null>(null);
@@ -52,7 +52,7 @@ export default function MenuSettings({ onChanged }: { onChanged: () => void }) {
   return (
     <main className="page ks-menu">
       <h1>Меню</h1>
-      <p className="muted">На нижней панели до {MAX_BAR} разделов, пятой всегда идёт «Ещё». Всё остальное лежит в «Ещё».</p>
+      <p className="muted">На нижней панели до {MAX_BAR} разделов, пятой всегда идет «Еще». Все остальное лежит в «Еще».</p>
       <p className="ks-label">На панели</p>
       {bar.map((id, i) => (
         <ListRow
@@ -63,12 +63,12 @@ export default function MenuSettings({ onChanged }: { onChanged: () => void }) {
             <span className="ks-line">
               <button type="button" className="ks-btn secondary sm" style={{ width: 'auto' }} aria-label={`Выше: ${sectionById(id)?.title}`} disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
               <button type="button" className="ks-btn secondary sm" style={{ width: 'auto' }} aria-label={`Ниже: ${sectionById(id)?.title}`} disabled={i === bar.length - 1} onClick={() => move(i, 1)}>↓</button>
-              <button type="button" className="ks-btn secondary sm" style={{ width: 'auto' }} aria-label={`В «Ещё»: ${sectionById(id)?.title}`} disabled={bar.length <= 1} onClick={() => change(bar.filter(x => x !== id))}>В «Ещё»</button>
+              <button type="button" className="ks-btn secondary sm" style={{ width: 'auto' }} aria-label={`В «Еще»: ${sectionById(id)?.title}`} disabled={bar.length <= 1} onClick={() => change(bar.filter(x => x !== id))}>В «Еще»</button>
             </span>
           }
         />
       ))}
-      <p className="ks-label">В «Ещё»</p>
+      <p className="ks-label">В «Еще»</p>
       {rest.filter(s => s.id !== 'menu').map(s => (
         <ListRow
           key={s.id}

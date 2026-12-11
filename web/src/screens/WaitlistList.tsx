@@ -14,7 +14,7 @@ export default function WaitlistList({ sessionId }: { sessionId: string }) {
     <>
       <h3>Очередь ожидания</h3>
       <ol style={{ margin: '4px 0 0', paddingLeft: 22 }}>{rows.map(r => <li key={r.pos}>{r.name}</li>)}</ol>
-      <p className="ks-muted" style={{ fontSize: 13 }}>Когда место освобождается, уведомление получают все из очереди; место достаётся первому, кто подтвердил.</p>
+      <p className="ks-muted" style={{ fontSize: 13 }}>Когда место освобождается, уведомление получают все из очереди; место достается первому, кто подтвердил.</p>
     </>
   );
 }

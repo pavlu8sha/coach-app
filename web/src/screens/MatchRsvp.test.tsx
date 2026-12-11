@@ -9,11 +9,11 @@ window.scrollTo = (() => {}) as typeof window.scrollTo;
 const future = new Date(Date.now() + 5 * 86400000).toISOString();
 const row = (o: Record<string, unknown> = {}) => ({
   match_id: 'r1', lifecycle_status: 'published', kind: 'friendly', team: 'U9', opponent: 'Олимп', starts_at: future, venue: 'Стадион', address: null, notes: null,
-  rescheduled: false, player_id: 'p1', player_name: 'Иванов Пётр', response: null, responded_by_name: null, responded_at: null, answer_until: future, can_answer: true, ...o,
+  rescheduled: false, player_id: 'p1', player_name: 'Иванов Петр', response: null, responded_by_name: null, responded_at: null, answer_until: future, can_answer: true, ...o,
 });
 function seedParent(rows: unknown[]) {
   fake.user = { id: 'u1' } as any;
-  fake.db.player_guardians = [{ user_id: 'u1', consent_revoked_at: null, players: { id: 'p1', full_name: 'Иванов Пётр', groups: { name: 'U9' } } }];
+  fake.db.player_guardians = [{ user_id: 'u1', consent_revoked_at: null, players: { id: 'p1', full_name: 'Иванов Петр', groups: { name: 'U9' } } }];
   fake.db.match_players = [];
   fake.db.matches = [];
   fake.rpc.match_tournaments = () => [];
@@ -22,10 +22,10 @@ function seedParent(rows: unknown[]) {
 }
 
 describe('«Матчи» родителя: подтверждение участия', () => {
-  it('родитель отвечает «Будет» за ребёнка', async () => {
+  it('родитель отвечает «Будет» за ребенка', async () => {
     seedParent([row()]);
     render(<Matches />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Иванов Пётр: Будет' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Иванов Петр: Будет' }));
     await waitFor(() => expect(fake.rpcCalls('match_rsvp_answer')).toEqual([{ m: 'r1', p_player: 'p1', p_response: 'yes' }]));
   });
 
@@ -47,18 +47,18 @@ describe('«Матчи» родителя: подтверждение участ
     expect(screen.getByText('U9 · Товарищеский матч')).toBeInTheDocument();
   });
 
-  it('если вид турнира не загрузился, остаётся прежняя подпись по виду матча', async () => {
+  it('если вид турнира не загрузился, остается прежняя подпись по виду матча', async () => {
     seedParent([row({ match_id: 'c1', kind: 'game', opponent: 'Кубковый' })]);
     fake.rpc.match_tournaments = () => ({ data: null, error: { message: 'boom' } });
     render(<Matches />);
     expect(await screen.findByText('U9 · Матч чемпионата')).toBeInTheDocument();
   });
 
-  it('когда приём ответов закрыт, кнопок нет', async () => {
+  it('когда прием ответов закрыт, кнопок нет', async () => {
     seedParent([row({ can_answer: false, response: 'no' })]);
     render(<Matches />);
-    expect(await screen.findByText(/Приём ответов закрыт/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Иванов Пётр: Будет' })).toBeNull();
+    expect(await screen.findByText(/Прием ответов закрыт/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Иванов Петр: Будет' })).toBeNull();
   });
 
   it('пустой успешный результат: ошибки нет, пустое состояние как раньше (#737, условие 2)', async () => {
@@ -73,7 +73,7 @@ describe('«Матчи» родителя: подтверждение участ
 describe('«Матчи» родителя: ошибка загрузки подтверждений (#737)', () => {
   const failing = () => ({ error: { message: 'boom: secret technical text' } });
 
-  it('ошибка RPC: понятное сообщение без технического текста, пустое состояние не выдаётся за «нет матчей»', async () => {
+  it('ошибка RPC: понятное сообщение без технического текста, пустое состояние не выдается за «нет матчей»', async () => {
     seedParent([]);
     fake.rpc.match_rsvp_my_matches = failing;
     render(<Matches />);
@@ -105,12 +105,12 @@ describe('«Матчи» родителя: ошибка загрузки под�
     render(<Matches />);
     fireEvent.click(await screen.findByRole('button', { name: 'Повторить' }));
     fail = false;
-    expect(await screen.findByRole('button', { name: 'Иванов Пётр: Будет' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Иванов Петр: Будет' })).toBeInTheDocument();
     expect(fake.rpcCalls('match_rsvp_my_matches').length).toBeGreaterThanOrEqual(2);
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('повтор может снова не удаться: блок остаётся', async () => {
+  it('повтор может снова не удаться: блок остается', async () => {
     seedParent([]);
     fake.rpc.match_rsvp_my_matches = failing;
     render(<Matches />);
@@ -131,41 +131,41 @@ describe('«Матчи» родителя: ошибка загрузки под�
     fireEvent.click(busy);
     expect(fake.rpcCalls('match_rsvp_my_matches')).toHaveLength(2);
     release([row()]);
-    expect(await screen.findByRole('button', { name: 'Иванов Пётр: Будет' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Иванов Петр: Будет' })).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('два перекрывающихся запроса, завершённых в обратном порядке: итог соответствует последнему запущенному', async () => {
+  it('два перекрывающихся запроса, завершенных в обратном порядке: итог соответствует последнему запущенному', async () => {
     seedParent([row()]);
     const pending: ((v: unknown) => void)[] = [];
     let n = 0;
     fake.rpc.match_rsvp_my_matches = () => (++n === 1 ? [row()] : new Promise(r => { pending.push(r); }));
     render(<Matches />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Иванов Пётр: Будет' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Иванов Петр: Будет' }));
     await waitFor(() => expect(pending).toHaveLength(1));
-    fireEvent.click(screen.getByRole('button', { name: 'Иванов Пётр: Не будет' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Иванов Петр: Не будет' }));
     await waitFor(() => expect(pending).toHaveLength(2));
     pending[1]([row({ response: 'no' })]); // новый запрос отвечает успешно
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Иванов Пётр: Не будет' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Иванов Петр: Не будет' })).toBeInTheDocument());
     pending[0]({ error: { message: 'stale boom' } }); // старый запрос заканчивается позже ошибкой
     await new Promise(r => setTimeout(r, 50));
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Иванов Пётр: Не будет' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Иванов Петр: Не будет' })).toBeInTheDocument();
   });
 
   it('успешная загрузка: блока ошибки нет', async () => {
     seedParent([row()]);
     render(<Matches />);
-    expect(await screen.findByRole('button', { name: 'Иванов Пётр: Будет' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Иванов Петр: Будет' })).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('ребёнок без группы: RPC не вызывается, блока ошибки нет', async () => {
+  it('ребенок без группы: RPC не вызывается, блока ошибки нет', async () => {
     seedParent([]);
-    fake.db.player_guardians = [{ user_id: 'u1', consent_revoked_at: null, players: { id: 'p1', full_name: 'Иванов Пётр', groups: null } }];
+    fake.db.player_guardians = [{ user_id: 'u1', consent_revoked_at: null, players: { id: 'p1', full_name: 'Иванов Петр', groups: null } }];
     fake.rpc.match_rsvp_my_matches = failing;
     render(<Matches />);
-    expect(await screen.findByText('Группа ещё не назначена')).toBeInTheDocument();
+    expect(await screen.findByText('Группа еще не назначена')).toBeInTheDocument();
     expect(fake.rpcCalls('match_rsvp_my_matches')).toHaveLength(0);
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -173,115 +173,115 @@ describe('«Матчи» родителя: ошибка загрузки под�
 
 describe('«Матчи» родителя: статус прошедшего матча', () => {
   const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
-  it('прошедший матч без результата не помечается как «Идёт или прошёл»', async () => {
+  it('прошедший матч без результата не помечается как «Идет или прошел»', async () => {
     seedParent([row({ match_id: 'r2', starts_at: ago(48), can_answer: false, response: null })]);
     render(<Matches />);
-    expect(await screen.findByText('Прошёл, результат не внесён')).toBeInTheDocument();
-    expect(screen.queryByText('Идёт или прошёл')).toBeNull();
+    expect(await screen.findByText('Прошел, результат не внесен')).toBeInTheDocument();
+    expect(screen.queryByText('Идет или прошел')).toBeNull();
   });
 
-  it('матч, начавшийся час назад, и без результата показывается как «Идёт»', async () => {
+  it('матч, начавшийся час назад, и без результата показывается как «Идет»', async () => {
     seedParent([row({ match_id: 'r4', starts_at: ago(1), can_answer: false, response: null })]);
     render(<Matches />);
-    expect(await screen.findByText('Идёт')).toBeInTheDocument();
+    expect(await screen.findByText('Идет')).toBeInTheDocument();
   });
 
-  it('общая длительность матча из настроек клуба продлевает «Идёт»', async () => {
+  it('общая длительность матча из настроек клуба продлевает «Идет»', async () => {
     seedParent([row({ match_id: 'r6', starts_at: ago(2), can_answer: false, response: null })]);
     fake.rpc.match_duration_minutes = () => [{ team: '', value: '150' }];
     render(<Matches />);
-    expect(await screen.findByText('Идёт')).toBeInTheDocument();
+    expect(await screen.findByText('Идет')).toBeInTheDocument();
   });
 
   it('длительность команды важнее общей', async () => {
     seedParent([row({ match_id: 'r7', team: 'U9', starts_at: ago(1), can_answer: false, response: null })]);
     fake.rpc.match_duration_minutes = () => [{ team: '', value: '150' }, { team: 'U9', value: '40' }];
     render(<Matches />);
-    expect(await screen.findByText('Прошёл, результат не внесён')).toBeInTheDocument();
-    expect(screen.queryByText('Идёт')).toBeNull();
+    expect(await screen.findByText('Прошел, результат не внесен')).toBeInTheDocument();
+    expect(screen.queryByText('Идет')).toBeNull();
   });
 
   it('если настройка не читается или недопустима, действует 90 минут', async () => {
     seedParent([row({ match_id: 'r8', starts_at: ago(1), can_answer: false, response: null }), row({ match_id: 'r9', opponent: 'Динамо', starts_at: ago(2), can_answer: false, response: null })]);
     fake.rpc.match_duration_minutes = () => ({ data: null, error: { message: 'function does not exist' } });
     render(<Matches />);
-    expect(await screen.findByText('Идёт')).toBeInTheDocument();
-    expect(screen.getByText('Прошёл, результат не внесён')).toBeInTheDocument();
+    expect(await screen.findByText('Идет')).toBeInTheDocument();
+    expect(screen.getByText('Прошел, результат не внесен')).toBeInTheDocument();
   });
 
   it('недопустимое значение настройки не ломает экран: действует 90 минут', async () => {
     seedParent([row({ match_id: 'r10', starts_at: ago(2), can_answer: false, response: null })]);
     fake.rpc.match_duration_minutes = () => [{ team: '', value: 'abc' }, { team: 'U9', value: '100000' }];
     render(<Matches />);
-    expect(await screen.findByText('Прошёл, результат не внесён')).toBeInTheDocument();
+    expect(await screen.findByText('Прошел, результат не внесен')).toBeInTheDocument();
   });
 
-  it('отменённый и перенесённый матч не зависят от длительности', async () => {
+  it('отмененный и перенесенный матч не зависят от длительности', async () => {
     seedParent([
       row({ match_id: 'r12', opponent: 'Отмена', lifecycle_status: 'cancelled', starts_at: ago(1), can_answer: false }),
       row({ match_id: 'r13', opponent: 'Перенос', rescheduled: true, starts_at: ago(1), can_answer: false }),
     ]);
     fake.rpc.match_duration_minutes = () => [{ team: '', value: '300' }];
     render(<Matches />);
-    expect(await screen.findByText('Отменён')).toBeInTheDocument();
-    expect(screen.getByText('Перенесён')).toBeInTheDocument();
-    expect(screen.queryByText('Идёт')).toBeNull();
+    expect(await screen.findByText('Отменен')).toBeInTheDocument();
+    expect(screen.getByText('Перенесен')).toBeInTheDocument();
+    expect(screen.queryByText('Идет')).toBeNull();
   });
 
-  it('название команды в настройке без учёта регистра: «u8» действует для «U8»', async () => {
+  it('название команды в настройке без учета регистра: «u8» действует для «U8»', async () => {
     seedParent([row({ match_id: 'r14', team: 'U8', starts_at: ago(1), can_answer: false, response: null })]);
     fake.rpc.match_duration_minutes = () => [{ team: '', value: '300' }, { team: 'u8', value: '30' }];
     render(<Matches />);
-    expect(await screen.findByText('Прошёл, результат не внесён')).toBeInTheDocument();
+    expect(await screen.findByText('Прошел, результат не внесен')).toBeInTheDocument();
   });
 
-  it('счёт внесён: матч не «Идёт», даже если длительность ещё не истекла', async () => {
+  it('счет внесен: матч не «Идет», даже если длительность еще не истекла', async () => {
     seedParent([row({ match_id: 'r11', starts_at: ago(1), can_answer: false, response: 'yes' })]);
     fake.db.matches = [{ id: 'r11', team: 'U9', played_on: new Date().toISOString().slice(0, 10), opponent: 'Олимп', goals_for: 0, goals_against: 0 }];
     fake.rpc.match_duration_minutes = () => [{ team: '', value: '300' }];
     render(<Matches />);
     expect((await screen.findAllByText('0:0')).length).toBeGreaterThan(0);
-    expect(screen.queryByText('Идёт')).toBeNull();
+    expect(screen.queryByText('Идет')).toBeNull();
   });
 
-  it('через 2 часа после начала матч без результата уже не «Идёт» (окно 1,5 часа)', async () => {
+  it('через 2 часа после начала матч без результата уже не «Идет» (окно 1,5 часа)', async () => {
     seedParent([row({ match_id: 'r5', starts_at: ago(2), can_answer: false, response: null })]);
     render(<Matches />);
-    expect(await screen.findByText('Прошёл, результат не внесён')).toBeInTheDocument();
-    expect(screen.queryByText('Идёт')).toBeNull();
+    expect(await screen.findByText('Прошел, результат не внесен')).toBeInTheDocument();
+    expect(screen.queryByText('Идет')).toBeNull();
   });
 });
 
-describe('«Матчи» родителя: матч с подтверждением и счётом попадает в результаты', () => {
+describe('«Матчи» родителя: матч с подтверждением и счетом попадает в результаты', () => {
   const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
   const today = new Date().toISOString().slice(0, 10);
-  it('со счётом: в «Результатах» и итогах команды, а из секции «Отменённые и начавшиеся» ушёл', async () => {
+  it('со счетом: в «Результатах» и итогах команды, а из секции «Отмененные и начавшиеся» ушел', async () => {
     seedParent([row({ match_id: 'q1', opponent: 'Динамо', starts_at: ago(48), can_answer: false, response: 'yes' })]);
     fake.db.matches = [{ id: 'q1', team: 'U9', played_on: today, opponent: 'Динамо', goals_for: 2, goals_against: 1 }];
     render(<Matches />);
-    // счёт виден и в строке результата, и в итогах команды (разность голов), поэтому ищем все
+    // счет виден и в строке результата, и в итогах команды (разность голов), поэтому ищем все
     expect((await screen.findAllByText('2:1')).length).toBeGreaterThan(0);
     expect(screen.getByText('Динамо')).toBeInTheDocument();
     expect(screen.getByText('Результаты')).toBeInTheDocument();
-    expect(screen.queryByText('Отменённые и начавшиеся')).toBeNull();
-    expect(screen.queryByText('Идёт')).toBeNull();
-    expect(screen.queryByText('Прошёл, результат не внесён')).toBeNull();
+    expect(screen.queryByText('Отмененные и начавшиеся')).toBeNull();
+    expect(screen.queryByText('Идет')).toBeNull();
+    expect(screen.queryByText('Прошел, результат не внесен')).toBeNull();
   });
 
-  it('без счёта: остаётся карточкой с подтверждением и не попадает в «Результаты»', async () => {
+  it('без счета: остается карточкой с подтверждением и не попадает в «Результаты»', async () => {
     seedParent([row({ match_id: 'q2', opponent: 'Динамо', starts_at: ago(48), can_answer: false, response: 'yes' })]);
     fake.db.matches = [{ id: 'q2', team: 'U9', played_on: today, opponent: 'Динамо', goals_for: null, goals_against: null }];
     render(<Matches />);
-    expect(await screen.findByText('Прошёл, результат не внесён')).toBeInTheDocument();
+    expect(await screen.findByText('Прошел, результат не внесен')).toBeInTheDocument();
     expect(screen.getAllByText('Динамо')).toHaveLength(1);
     expect(screen.queryByText('Результаты')).toBeNull();
   });
 
-  it('отменённый матч остаётся в своей секции, даже если в базе есть счёт', async () => {
+  it('отмененный матч остается в своей секции, даже если в базе есть счет', async () => {
     seedParent([row({ match_id: 'q3', opponent: 'Динамо', lifecycle_status: 'cancelled', starts_at: ago(48), can_answer: false })]);
     fake.db.matches = [{ id: 'q3', team: 'U9', played_on: today, opponent: 'Динамо', goals_for: 2, goals_against: 1 }];
     render(<Matches />);
-    expect(await screen.findByText('Отменён')).toBeInTheDocument();
+    expect(await screen.findByText('Отменен')).toBeInTheDocument();
     expect(screen.queryByText('2:1')).toBeNull();
     expect(screen.queryByText('Результаты')).toBeNull();
   });
@@ -309,7 +309,7 @@ describe('Карточка матча родителя: оформление', (
 
 describe('Тренер: матчи с подтверждением', () => {
   const groups = [{ id: 'g1', name: 'U9' }] as any;
-  it('создаёт черновик с временем по Тбилиси', async () => {
+  it('создает черновик с временем по Тбилиси', async () => {
     fake.db.matches = [matchRow({ id: 'new1', lifecycle_status: 'draft' })];
     fake.db.clubs = [{ id: 'c1' }];
     fake.rpc.event_list = () => [];
@@ -320,7 +320,7 @@ describe('Тренер: матчи с подтверждением', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Создать черновик' }));
     await waitFor(() => expect(fake.rpcCalls('match_rsvp_create_draft')).toHaveLength(1));
     expect(fake.rpcCalls('match_rsvp_create_draft')[0]).toMatchObject({ p_club: 'c1', p_kind: 'friendly', p_team: 'U9', p_opponent: 'Динамо', p_starts_at: '2026-11-20T11:00:00+04:00', p_tournament: null });
-    // состав добавляется сразу: у команды одна группа, берём её
+    // состав добавляется сразу: у команды одна группа, берем ее
     await waitFor(() => expect(fake.rpcCalls('match_rsvp_seed')).toEqual([{ m: 'new1', p_group: 'g1' }]));
     expect(await screen.findByText(/Черновик создан, но в выбранных группах нет активных игроков/)).toBeInTheDocument();
   });
@@ -349,7 +349,7 @@ describe('Тренер: матчи с подтверждением', () => {
     expect(await screen.findByText('Черновик создан, в состав добавлено игроков: 12')).toBeInTheDocument();
   });
 
-  it('товарищеский матч: можно выбрать группу U9-B, команда матча «U9-B», состав только из неё', async () => {
+  it('товарищеский матч: можно выбрать группу U9-B, команда матча «U9-B», состав только из нее', async () => {
     fake.db.matches = [matchRow({ id: 'new2', lifecycle_status: 'draft' })];
     fake.db.clubs = [{ id: 'c1' }];
     fake.rpc.event_list = () => [];
@@ -380,7 +380,7 @@ describe('Тренер: матчи с подтверждением', () => {
     expect(fake.rpcCalls('match_rsvp_create_draft')[0]).toMatchObject({ p_team: 'U9' });
   });
 
-  it('матч чемпионата с выбранным событием: состав берётся из списка события', async () => {
+  it('матч чемпионата с выбранным событием: состав берется из списка события', async () => {
     fake.db.matches = [matchRow({ id: 'new3', lifecycle_status: 'draft' })];
     fake.db.clubs = [{ id: 'c1' }];
     fake.rpc.event_list = () => [{ id: 'e1', team: 'U9', title: 'Кубок', kind: 'tournament', status: 'active' }];
@@ -412,7 +412,7 @@ describe('Тренер: матчи с подтверждением', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Создать черновик' }));
     };
 
-    it('событие команды с буквой (U9-B) доступно, команда матча берётся из события', async () => {
+    it('событие команды с буквой (U9-B) доступно, команда матча берется из события', async () => {
       setup([{ id: 'e2', team: 'U9-B', kind: 'championship', name: 'Championship 2', status: 'active' }], [{ id: 'g1', name: 'U9-A' }, { id: 'g2', name: 'U9-B' }]);
       await pick('e2');
       await waitFor(() => expect(fake.rpcCalls('match_rsvp_create_draft')).toHaveLength(1));
@@ -426,7 +426,7 @@ describe('Тренер: матчи с подтверждением', () => {
       await waitFor(() => expect(fake.rpcCalls('match_rsvp_create_draft')[0]).toMatchObject({ p_team: 'U13-A', p_tournament: 'e3' }));
     });
 
-    it('события чужих команд и завершённые не предлагаются, название показывает команду', async () => {
+    it('события чужих команд и завершенные не предлагаются, название показывает команду', async () => {
       setup([
         { id: 'e1', team: 'U9', kind: 'championship', name: 'Чемпионат', status: 'active' },
         { id: 'e5', team: 'U13-A', kind: 'championship', name: 'Чужой', status: 'active' },
@@ -451,7 +451,7 @@ describe('Тренер: матчи с подтверждением', () => {
     fake.db.matches = [{ id: 'm1', team: 'U9', opponent: 'Олимп', starts_at: future, lifecycle_status: 'published', kind: 'friendly', venue: null, address: null, notes: null, tournament_id: null }];
     fake.rpc.match_rsvp_summary = () => [{ invited: 2, yes: 1, no: 0, unanswered: 1, reminders: 0, last_reminder_at: null }];
     fake.rpc.match_rsvp_roster = () => [
-      { player_id: 'p1', full_name: 'Иванов Пётр', group_name: 'U9', status: 'invited', response: 'yes', responded_by_name: 'Мама', responded_by_coach: false, responded_at: null, answer_until: future },
+      { player_id: 'p1', full_name: 'Иванов Петр', group_name: 'U9', status: 'invited', response: 'yes', responded_by_name: 'Мама', responded_by_coach: false, responded_at: null, answer_until: future },
       { player_id: 'p2', full_name: 'Сидоров Иван', group_name: 'U9', status: 'invited', response: null, responded_by_name: null, responded_by_coach: false, responded_at: null, answer_until: future },
     ];
     render(<RsvpDetail id={idOf('U9 · Олимп')} groups={groups} onBack={() => {}} />);
@@ -476,14 +476,14 @@ describe('Тренер: матчи с подтверждением', () => {
 
   const matchRow = (o: Record<string, unknown> = {}) => ({ id: 'm1', team: 'U9', opponent: 'Олимп', starts_at: future, lifecycle_status: 'published', kind: 'friendly', venue: 'Стадион', address: null, notes: null, tournament_id: null, ...o });
   const rosterRows = [
-    { player_id: 'p1', full_name: 'Иванов Пётр', group_name: 'U9', status: 'invited', response: null, responded_by_name: null, responded_by_coach: false, responded_at: null, answer_until: future },
+    { player_id: 'p1', full_name: 'Иванов Петр', group_name: 'U9', status: 'invited', response: null, responded_by_name: null, responded_by_coach: false, responded_at: null, answer_until: future },
     { player_id: 'p9', full_name: 'Убранный Игрок', group_name: 'U9', status: 'removed', response: null, responded_by_name: null, responded_by_coach: false, responded_at: null, answer_until: future },
   ];
   const openMatch = async () => {
     render(<RsvpDetail id={idOf('U9 · Олимп')} groups={groups} onBack={() => {}} />);
   };
 
-  it('правка данных матча отправляет только изменённые поля', async () => {
+  it('правка данных матча отправляет только измененные поля', async () => {
     fake.db.matches = [matchRow()];
     fake.rpc.match_rsvp_summary = () => [{ invited: 1, yes: 0, no: 0, unanswered: 1, reminders: 0, last_reminder_at: null }];
     fake.rpc.match_rsvp_roster = () => rosterRows;
@@ -495,14 +495,14 @@ describe('Тренер: матчи с подтверждением', () => {
     await waitFor(() => expect(fake.rpcCalls('match_rsvp_update')).toEqual([{ m: 'm1', p: { opponent: 'Динамо', address: 'https://maps.app.goo.gl/x' } }]));
   });
 
-  it('исключённые игроки в составе не показываются, активного можно убрать', async () => {
+  it('исключенные игроки в составе не показываются, активного можно убрать', async () => {
     fake.db.matches = [matchRow()];
     fake.rpc.match_rsvp_summary = () => [{ invited: 1, yes: 0, no: 0, unanswered: 1, reminders: 0, last_reminder_at: null }];
     fake.rpc.match_rsvp_roster = () => rosterRows;
     await openMatch();
-    expect(await screen.findByText('Иванов Пётр')).toBeInTheDocument();
+    expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
     expect(screen.queryByText('Убранный Игрок')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Убрать из состава: Иванов Пётр' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Убрать из состава: Иванов Петр' }));
     expect(fake.rpcCalls('match_rsvp_remove')).toHaveLength(0);
     fireEvent.click(await screen.findByRole('button', { name: 'Убрать' }));
     await waitFor(() => expect(fake.rpcCalls('match_rsvp_remove')).toEqual([{ m: 'm1', p_players: ['p1'] }]));
@@ -510,7 +510,7 @@ describe('Тренер: матчи с подтверждением', () => {
 
   it('игрока можно найти по фамилии и добавить в состав', async () => {
     fake.db.matches = [matchRow()];
-    fake.db.players = [{ id: 'p5', full_name: 'Сидоров Иван' }, { id: 'p1', full_name: 'Иванов Пётр' }];
+    fake.db.players = [{ id: 'p5', full_name: 'Сидоров Иван' }, { id: 'p1', full_name: 'Иванов Петр' }];
     fake.rpc.match_rsvp_summary = () => [{ invited: 1, yes: 0, no: 0, unanswered: 1, reminders: 0, last_reminder_at: null }];
     fake.rpc.match_rsvp_roster = () => rosterRows;
     await openMatch();
@@ -521,7 +521,7 @@ describe('Тренер: матчи с подтверждением', () => {
     await waitFor(() => expect(fake.rpcCalls('match_rsvp_invite')).toEqual([{ m: 'm1', p_players: ['p5'] }]));
   });
 
-  it('состав черновика товарищеского матча берётся из групп команды', async () => {
+  it('состав черновика товарищеского матча берется из групп команды', async () => {
     fake.db.matches = [matchRow({ lifecycle_status: 'draft' })];
     fake.rpc.match_rsvp_summary = () => [{ invited: 0, yes: 0, no: 0, unanswered: 0, reminders: 0, last_reminder_at: null }];
     fake.rpc.match_rsvp_roster = () => [];
@@ -532,7 +532,7 @@ describe('Тренер: матчи с подтверждением', () => {
     expect(await screen.findByText('Добавлено игроков: 7')).toBeInTheDocument();
   });
 
-  it('состав матча чемпионата берётся из списка события', async () => {
+  it('состав матча чемпионата берется из списка события', async () => {
     fake.db.matches = [matchRow({ lifecycle_status: 'draft', kind: 'game', tournament_id: 't1' })];
     fake.rpc.match_rsvp_summary = () => [{ invited: 0, yes: 0, no: 0, unanswered: 0, reminders: 0, last_reminder_at: null }];
     fake.rpc.match_rsvp_roster = () => [];
@@ -560,7 +560,7 @@ describe('Тренер: матчи с подтверждением', () => {
     fake.rpc.match_rsvp_summary = () => [{ invited: 1, yes: 0, no: 0, unanswered: 1, reminders: 0, last_reminder_at: null }];
     fake.rpc.match_rsvp_roster = () => rosterRows;
     await openMatch();
-    expect(await screen.findByText('Иванов Пётр')).toBeInTheDocument();
+    expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Перенести матч' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Отменить матч' })).toBeNull();
     expect(screen.getByText(/Перенос и отмену матча выполняет администратор/)).toBeInTheDocument();
@@ -600,15 +600,15 @@ describe('Тренер: матчи с подтверждением', () => {
       { ...rosterRows[0], player_id: 'p2', full_name: 'Сидоров Иван', response: null },
     ];
     await openMatch();
-    expect(await screen.findByText('Иванов Пётр')).toBeInTheDocument();
+    expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Не ответили \(1\)/ }));
-    expect(screen.queryByText('Иванов Пётр')).toBeNull();
+    expect(screen.queryByText('Иванов Петр')).toBeNull();
     expect(screen.getByText('Сидоров Иван')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Не будут \(0\)/ }));
     expect(screen.getByText('В этой группе никого нет.')).toBeInTheDocument();
   });
 
-  it('блок «Приглашённые»: фильтр одной сеткой из 4 кнопок с числами, игроки одним списком без вложенных карточек, статус пилюлей', async () => {
+  it('блок «Приглашенные»: фильтр одной сеткой из 4 кнопок с числами, игроки одним списком без вложенных карточек, статус пилюлей', async () => {
     fake.db.matches = [matchRow()];
     fake.rpc.match_rsvp_summary = () => [{ invited: 2, yes: 1, no: 0, unanswered: 1, reminders: 0, last_reminder_at: null }];
     fake.rpc.match_rsvp_roster = () => [
@@ -616,7 +616,7 @@ describe('Тренер: матчи с подтверждением', () => {
       { ...rosterRows[0], player_id: 'p2', full_name: 'Сидоров Иван', response: null },
     ];
     await openMatch();
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
     const filter = screen.getByRole('group', { name: 'Фильтр по ответам' });
     expect(filter.className).toContain('ks-rsvp-filter');
     expect(within(filter).getAllByRole('button')).toHaveLength(4);

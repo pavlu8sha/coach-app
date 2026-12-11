@@ -14,7 +14,7 @@ export default function LocationCash({ locations }: { locations: string[] }) {
     <>
       <header style={{ maxWidth: 560, margin: '0 auto', padding: '12px 16px 0' }}>
         <p className="ks-muted" style={{ margin: 0 }}>Касса: {locations.join(', ')}</p>
-        <Segmented label="Раздел кассы" value={sub} onChange={setSub} items={[{ value: 'cash', label: 'Приём оплат' }, { value: 'issue', label: 'Выдача формы' }, { value: 'report', label: 'Отчёт' }]} />
+        <Segmented label="Раздел кассы" value={sub} onChange={setSub} items={[{ value: 'cash', label: 'Прием оплат' }, { value: 'issue', label: 'Выдача формы' }, { value: 'report', label: 'Отчет' }]} />
       </header>
       {sub === 'cash' ? <CashDesk /> : sub === 'issue' ? <LocationEquipment /> : <CashReport />}
     </>

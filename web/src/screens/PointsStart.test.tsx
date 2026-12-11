@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import PointsStart from './PointsStart';
 
-describe('старт подсчёта баллов', () => {
-  it('показывает текущую дату и задаёт новую только после подтверждения', async () => {
+describe('старт подсчета баллов', () => {
+  it('показывает текущую дату и задает новую только после подтверждения', async () => {
     let start: string | null = null;
     fake.rpc.points_start = () => start;
     fake.rpc.set_points_start = (a: { d: string | null }) => { start = a.d; return null; };

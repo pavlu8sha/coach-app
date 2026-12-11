@@ -29,16 +29,16 @@ function usePlayerSearch(q: string) {
   return found;
 }
 
-// Выбор целей при создании: группы и приглашённые игроки (хотя бы одна цель обязательна)
+// Выбор целей при создании: группы и приглашенные игроки (хотя бы одна цель обязательна)
 export function TargetPicker(props: { groups: Grp[] | null; selected: string[]; onToggle: (id: string) => void; invited: Pl[]; onInvite: (p: Pl) => void; onUninvite: (id: string) => void }) {
   const [q, setQ] = useState('');
   const found = usePlayerSearch(q).filter(f => !props.invited.some(i => i.id === f.id));
   return (
     <>
       <h3>Для кого</h3>
-      <p className="ks-muted" style={{ fontSize: 13 }}>Родители детей выбранных групп и приглашённых игроков смогут записаться. Общей рассылки всем нет.</p>
+      <p className="ks-muted" style={{ fontSize: 13 }}>Родители детей выбранных групп и приглашенных игроков смогут записаться. Общей рассылки всем нет.</p>
       {(props.groups ?? []).map(g => <SwitchRow key={g.id} id={'tg-' + g.id} label={g.name} checked={props.selected.includes(g.id)} onChange={() => props.onToggle(g.id)} />)}
-      {props.invited.map(p => <ListRow key={p.id} avatar={p.full_name} title={p.full_name} sub={['Приглашён лично']} end={<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} onClick={() => props.onUninvite(p.id)}>Убрать</button>} />)}
+      {props.invited.map(p => <ListRow key={p.id} avatar={p.full_name} title={p.full_name} sub={['Приглашен лично']} end={<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} onClick={() => props.onUninvite(p.id)}>Убрать</button>} />)}
       <SearchInput label="Пригласить игрока" placeholder="Фамилия или имя (от 2 букв)" value={q} onChange={setQ} suggestions={found.map(f => f.full_name)} />
       {found.map(p => <ListRow key={p.id} avatar={p.full_name} title={p.full_name} end={<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} onClick={() => { props.onInvite(p); setQ(''); }}>Пригласить</button>} />)}
     </>
@@ -47,7 +47,7 @@ export function TargetPicker(props: { groups: Grp[] | null; selected: string[]; 
 
 const errText = (m: string) => m.includes('session cancelled') ? 'Тренировка отменена.' : m.includes('group not found') ? 'Группа не найдена.' : m.includes('player not in club') ? 'Игрок не из этого клуба.' : coachError(m);
 
-// Цели существующей тренировки: группы и приглашённые; после публикации можно добавлять и убирать, записи не удаляются
+// Цели существующей тренировки: группы и приглашенные; после публикации можно добавлять и убирать, записи не удаляются
 export default function ExtraTargets({ sessionId, disabled, onIneligible }: { sessionId: string; disabled?: boolean; onIneligible?: (ids: string[]) => void }) {
   const groups = useGroups();
   const [selected, setSelected] = useState<string[] | null>(null);
@@ -93,7 +93,7 @@ export default function ExtraTargets({ sessionId, disabled, onIneligible }: { se
     const r = await supabase.rpc('extra_target_player', { s: sessionId, p: p.id, on_: on });
     setBusy(false);
     if (on) setQ('');
-    await done(r, on ? 'Игрок приглашён.' : 'Приглашение убрано.');
+    await done(r, on ? 'Игрок приглашен.' : 'Приглашение убрано.');
   };
 
   if (selected === null) return null;
@@ -103,7 +103,7 @@ export default function ExtraTargets({ sessionId, disabled, onIneligible }: { se
       {selected.length === 0 && invited.length === 0 && <p className="ks-muted" style={{ fontSize: 13 }}>Цели не заданы: тренировка открыта для всех (создана до появления целевых групп). Добавьте группу или игрока, чтобы ограничить запись.</p>}
       {msg && <p className={msg.ok ? 'muted' : 'error'}>{msg.text}</p>}
       {(groups ?? []).map(g => <SwitchRow key={g.id} id={'tg-' + g.id} label={g.name} checked={selected.includes(g.id)} onChange={() => { if (!busy && !disabled) void toggleGroup(g); }} />)}
-      {invited.map(p => <ListRow key={p.id} avatar={p.full_name} title={p.full_name} sub={['Приглашён лично']} end={<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} disabled={busy || disabled} onClick={() => void setPlayer(p, false)}>Убрать</button>} />)}
+      {invited.map(p => <ListRow key={p.id} avatar={p.full_name} title={p.full_name} sub={['Приглашен лично']} end={<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} disabled={busy || disabled} onClick={() => void setPlayer(p, false)}>Убрать</button>} />)}
       {!disabled && <SearchInput label="Пригласить игрока" placeholder="Фамилия или имя (от 2 букв)" value={q} onChange={setQ} suggestions={found.map(f => f.full_name)} />}
       {!disabled && found.map(p => <ListRow key={p.id} avatar={p.full_name} title={p.full_name} end={<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} disabled={busy} onClick={() => void setPlayer(p, true)}>Пригласить</button>} />)}
       {dialog}

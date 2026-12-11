@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import RoleSelect from './RoleSelect';
 import { fake } from '../test/fakeSupabase';
 
-// Условия приёмки: docs/ROLE_SELECT_ACCEPTANCE.md (#704, #705)
+// Условия приемки: docs/ROLE_SELECT_ACCEPTANCE.md (#704, #705)
 const RAW = 'permission denied for function set_my_role (SQLSTATE 42501) at supabase.co/rest/v1/rpc';
 
 // База «сохраняет» роль, как set_my_role: меняет строку текущего пользователя, если она есть
@@ -15,7 +15,7 @@ const saves = () => {
   };
 };
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${name}`) }));
-const roleButtons = () => ['Родитель', 'Тренер', 'Ребёнок', 'Гость'].map(n => screen.getByRole('button', { name: new RegExp(`^${n}`) }));
+const roleButtons = () => ['Родитель', 'Тренер', 'Ребенок', 'Гость'].map(n => screen.getByRole('button', { name: new RegExp(`^${n}`) }));
 const noTech = () => {
   const body = document.body.textContent ?? '';
   for (const bad of ['set_my_role', 'SQLSTATE', '42501', 'permission denied', 'supabase', 'Failed to fetch', 'stack', 'profile_missing']) expect(body).not.toContain(bad);
@@ -29,7 +29,7 @@ describe('RoleSelect: выбор роли', () => {
   });
   afterEach(() => spy.mockRestore());
 
-  it('«Родитель»: роль сохраняется, перечитывается и только потом экран идёт дальше (#704 №1, №7)', async () => {
+  it('«Родитель»: роль сохраняется, перечитывается и только потом экран идет дальше (#704 №1, №7)', async () => {
     saves();
     const onDone = vi.fn();
     render(<RoleSelect onDone={onDone} />);
@@ -87,12 +87,12 @@ describe('RoleSelect: выбор роли', () => {
     roleButtons().forEach(b => expect(b).toBeEnabled());
   });
 
-  it('отклонённый Promise (нет сети): сообщение про соединение, busy сброшен, повтор работает (#705 №10–12)', async () => {
+  it('отклоненный Promise (нет сети): сообщение про соединение, busy сброшен, повтор работает (#705 №10–12)', async () => {
     fake.rpc.set_my_role = () => Promise.reject(new TypeError('Failed to fetch'));
     const onDone = vi.fn();
     render(<RoleSelect onDone={onDone} />);
     click('Родитель');
-    expect(await screen.findByRole('alert')).toHaveTextContent('Проверьте соединение и попробуйте ещё раз');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Проверьте соединение и попробуйте еще раз');
     noTech();
     roleButtons().forEach(b => expect(b).toBeEnabled());
     saves();
@@ -104,7 +104,7 @@ describe('RoleSelect: выбор роли', () => {
     fake.rpc.set_my_role = () => ({ error: { message: 'bad role', code: '22023' } });
     render(<RoleSelect onDone={() => undefined} />);
     click('Гость');
-    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось сохранить роль. Попробуйте ещё раз.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось сохранить роль. Попробуйте еще раз.');
     noTech();
     expect(document.body.textContent).not.toContain('bad role');
   });

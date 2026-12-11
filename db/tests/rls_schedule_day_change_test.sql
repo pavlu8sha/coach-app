@@ -140,7 +140,7 @@ select as_user('00000000-0000-0000-0000-0000000000a1');
 insert into r1 select schedule_day_change_set('00000000-0000-0000-0000-0000000000e1', '2099-11-07', '00000000-0000-0000-0000-0000000005a1', '19:30', '21:00', null, false, null, true);
 reset role;
 select is((select count(*)::int from notifications where kind = 'schedule_change'), 2, 'ДС-12: новая правка даёт новое сообщение');
-select ok(exists (select 1 from notifications where kind = 'schedule_change' and text like 'Ещё раз изменено: U9%19:30 вместо 17:00%'), 'ДС-12: у повторной правки пометка «Ещё раз изменено»');
+select ok(exists (select 1 from notifications where kind = 'schedule_change' and text like 'Еще раз изменено: U9%19:30 вместо 17:00%'), 'ДС-12: у повторной правки пометка «Еще раз изменено»');
 -- ДС-14 (часть): notify = false сохраняет без сообщений
 select as_user('00000000-0000-0000-0000-0000000000a1');
 insert into r1 select schedule_day_change_set('00000000-0000-0000-0000-0000000000e1', '2099-11-07', '00000000-0000-0000-0000-0000000005a1', '19:45', '21:00', null, false, null, false);
@@ -161,7 +161,7 @@ reset role;
 select as_user('00000000-0000-0000-0000-0000000000c1');
 insert into r1 select schedule_day_change_set('00000000-0000-0000-0000-0000000000e1', '2099-11-07', '00000000-0000-0000-0000-0000000005a1', null, null, null, true, 'Нет поля', true);
 reset role;
-select ok(exists (select 1 from notifications where kind = 'schedule_change' and text like 'U9: тренировка в сб 07.11 в 17:00 отменена%Нет поля%'), 'ДС-07: сообщение об отмене с комментарием (без пометки «Ещё раз»)');
+select ok(exists (select 1 from notifications where kind = 'schedule_change' and text like 'U9: тренировка в сб 07.11 в 17:00 отменена%Нет поля%'), 'ДС-07: сообщение об отмене с комментарием (без пометки «Еще раз»)');
 select as_user('00000000-0000-0000-0000-0000000000b1');
 select is((select event_status from parent_calendar('00000000-0000-0000-0000-00000000d001', '2099-11-07', '2099-11-07') where event_type = 'training' and title not like 'Вратарская%'), 'cancelled', 'ДС-07: календарь родителя: отменена');
 select is((select count(*)::int from parent_calendar('00000000-0000-0000-0000-00000000d001', '2099-11-07', '2099-11-07') where event_type = 'training' and title not like 'Вратарская%'), 1, 'ДС-07: на отменённый день одна строка (нет «по расписанию»)');

@@ -21,7 +21,7 @@ interface CalendarEvent {
   attendance_status: 'present' | 'absent' | 'excused' | 'played' | 'not_played' | null;
 }
 
-// Маркеры событий (#734): цвет из токенов (контраст ≥ 3:1 на выбранном и обычном дне в обеих темах), тип ещё и формой: матч ромб, тренировка круг
+// Маркеры событий (#734): цвет из токенов (контраст ≥ 3:1 на выбранном и обычном дне в обеих темах), тип еще и формой: матч ромб, тренировка круг
 const MARKER = 8;
 type EventType = CalendarEvent['event_type'];
 const MARKER_LABEL: Record<EventType, [string, string, string]> = { match: ['матч', 'матча', 'матчей'], training: ['тренировка', 'тренировки', 'тренировок'] };
@@ -42,7 +42,7 @@ const dateFromKey = (key: string) => {
   return new Date(year, month - 1, day);
 };
 const formatDate = (key: string) => dateFromKey(key).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
-// Назад листаем до месяца первой отметки ребёнка; если отметок нет, до начала сезона (сентябрь 2026): раньше расписание было другим.
+// Назад листаем до месяца первой отметки ребенка; если отметок нет, до начала сезона (сентябрь 2026): раньше расписание было другим.
 const MATCH_KIND_LABEL: Record<string, string> = { championship: 'Матч чемпионата', festival: 'Матч фестиваля', cup: 'Матч кубка' };
 const SEASON_MONTH = new Date(2026, 8, 1);
 const upFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1); // textTransform: capitalize давал «Ноября 2026 Г.»: заглавной должна быть только первая буква
@@ -52,7 +52,7 @@ const clockTbilisi = (iso: string) => new Intl.DateTimeFormat('en-GB', { timeZon
 
 function statusLabel(event: CalendarEvent) {
   if (event.event_status === 'cancelled') return 'Отменена';
-  if (event.event_type === 'match' && event.event_status === 'completed') return 'Завершён';
+  if (event.event_type === 'match' && event.event_status === 'completed') return 'Завершен';
   if (event.event_status === 'past') {
     if (event.attendance_status === 'present') return 'Был';
     if (event.attendance_status === 'absent') return 'Не был';
@@ -64,9 +64,10 @@ function statusLabel(event: CalendarEvent) {
   return event.title.includes('расписанию') ? 'По расписанию' : 'Предстоит';
 }
 
-export default function ParentCalendar() {
+// heading=false: заголовок рисует экран-обертка («Расписание» родителя, #1044)
+export default function ParentCalendar({ heading = true }: { heading?: boolean } = {}) {
   const [children, setChildren] = useState<Child[]>([]);
-  // выбор ребёнка, месяц и день живут в записи стека: уход на другую вкладку и возврат ничего не сбрасывают
+  // выбор ребенка, месяц и день живут в записи стека: уход на другую вкладку и возврат ничего не сбрасывают
   const [playerId, setPlayerId] = useNavState('pc.child', '', { persist: { kind: 'uuid' } });
   const [monthKey, setMonthKey] = useNavState('pc.month', keyOf(new Date(new Date().getFullYear(), new Date().getMonth(), 1)));
   const month = useMemo(() => dateFromKey(monthKey), [monthKey]);
@@ -96,7 +97,7 @@ export default function ParentCalendar() {
       if (mine.error) {
         setChildrenError(true);
       } else {
-        const next: Child[] = (mine.kids ?? []).map(k => ({ id: k.player_id, name: k.full_name || 'Ребёнок' }));
+        const next: Child[] = (mine.kids ?? []).map(k => ({ id: k.player_id, name: k.full_name || 'Ребенок' }));
         setChildren(next);
         setPlayerId(current => next.some(child => child.id === current) ? current : next[0]?.id ?? '');
       }
@@ -124,7 +125,7 @@ export default function ParentCalendar() {
     return () => { cancelled = true; };
   }, [events]);
 
-  // самая ранняя отметка ребёнка задаёт, с какого месяца показывать календарь
+  // самая ранняя отметка ребенка задает, с какого месяца показывать календарь
   useEffect(() => {
     if (!playerId) return;
     let cancelled = false;
@@ -163,7 +164,7 @@ export default function ParentCalendar() {
     return () => { cancelled = true; };
   }, [playerId, month, retry]);
 
-  // время начала матча: RPC календаря его не отдаёт, берём из самого матча (родитель видит матчи своей команды)
+  // время начала матча: RPC календаря его не отдает, берем из самого матча (родитель видит матчи своей команды)
   const [matchTimes, setMatchTimes] = useState<Map<string, string>>(new Map());
   useEffect(() => {
     const ids = events.filter(event => event.event_type === 'match' && !event.event_time).map(event => event.event_id.replace(/^match:/, ''));
@@ -212,18 +213,18 @@ export default function ParentCalendar() {
   };
 
   if (childrenLoading) return <Loading />;
-  if (childrenError) return <Failure title="Не удалось загрузить календарь" text="Не получилось проверить связь с ребёнком. Повтори попытку." onRetry={() => setRetry(n => n + 1)} />;
+  if (childrenError) return <Failure title="Не удалось загрузить календарь" text="Не получилось проверить связь с ребенком. Повтори попытку." onRetry={() => setRetry(n => n + 1)} />;
   if (!children.length) {
-    return <main className="page"><EmptyState icon="calendar" title="Нет привязанных детей" text="Календарь появится после подтверждения связи с ребёнком." /></main>;
+    return <main className="page"><EmptyState icon="calendar" title="Нет привязанных детей" text="Календарь появится после подтверждения связи с ребенком." /></main>;
   }
 
   return (
     <main className="page">
-      <h1>Календарь ребёнка</h1>
-      <label htmlFor="parent-calendar-child" style={{ display: 'block', marginBottom: 6, fontSize: 14, fontWeight: 600 }}>Ребёнок</label>
+      {heading && <h1>Календарь ребенка</h1>}
+      <label htmlFor="parent-calendar-child" style={{ display: 'block', marginBottom: 6, fontSize: 14, fontWeight: 600 }}>Ребенок</label>
       <select
         id="parent-calendar-child"
-        aria-label="Ребёнок"
+        aria-label="Ребенок"
         className="ks-input"
         value={playerId}
         onChange={event => setPlayerId(event.target.value)}

@@ -19,24 +19,24 @@ const LABEL = { fontSize: 11, letterSpacing: '0.06em', textTransform: 'uppercase
 const KIND: Record<string, string> = { game: 'Матч чемпионата', friendly: 'Товарищеский матч' };
 // игра турнира называется по виду турнира: у кубка «Матч кубка», а не «Матч чемпионата»
 const TOUR_KIND: Record<string, string> = { championship: 'Матч чемпионата', festival: 'Матч фестиваля', cup: 'Матч кубка' };
-/** Длительность матча, если её не передали: 90 минут, как значение настройки по умолчанию */
+/** Длительность матча, если ее не передали: 90 минут, как значение настройки по умолчанию */
 const defaultDuration = () => MATCH_DURATION_DEFAULT;
 
 /**
  * Подтверждение участия для родителя: матчи, на которые приглашены его дети. Только свои дети; других игроков, ответов
- * других семей и статистики здесь нет (база их не отдаёт). Ответ один на ребёнка и общий для обоих родителей.
- * «Предстоящие» — опубликованные и ещё не начавшиеся, «Прошедшие» — начавшиеся без счёта и отменённые.
+ * других семей и статистики здесь нет (база их не отдает). Ответ один на ребенка и общий для обоих родителей.
+ * «Предстоящие» — опубликованные и еще не начавшиеся, «Прошедшие» — начавшиеся без счета и отмененные.
  */
 export default function RsvpSection({ rows, part, onChanged, scored = new Set(), durationMin = defaultDuration }: { rows: MyRsvp[]; part: 'upcoming' | 'past'; onChanged: () => void; scored?: Set<string>; durationMin?: (team: string) => number }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const now = Date.now();
-  /** Статус начавшегося матча без счёта: пока не истекла длительность матча команды (настройка клуба) — «Идёт», иначе «не внесён» */
+  /** Статус начавшегося матча без счета: пока не истекла длительность матча команды (настройка клуба) — «Идет», иначе «не внесен» */
   const pastStatus = (m: MyRsvp) => {
-    return now - new Date(m.starts_at).getTime() < durationMin(m.team) * 60_000 ? 'Идёт' : 'Прошёл, результат не внесён';
+    return now - new Date(m.starts_at).getTime() < durationMin(m.team) * 60_000 ? 'Идет' : 'Прошел, результат не внесен';
   };
   const upcoming = (r: MyRsvp) => r.lifecycle_status === 'published' && new Date(r.starts_at).getTime() > now;
-  // матч со счётом показывается в «Результатах» общего списка, а не здесь (отменённый остаётся)
+  // матч со счетом показывается в «Результатах» общего списка, а не здесь (отмененный остается)
   const inResults = (r: MyRsvp) => r.lifecycle_status !== 'cancelled' && scored.has(r.match_id);
   const mine = rows.filter(r => !inResults(r) && (part === 'upcoming' ? upcoming(r) : !upcoming(r)));
   const matches = [...new Set(mine.map(r => r.match_id))];
@@ -47,7 +47,7 @@ export default function RsvpSection({ rows, part, onChanged, scored = new Set(),
     let cancelled = false;
     void (async () => {
       const { data, error } = await supabase.rpc('match_tournaments', { p_match_ids: idsKey.split(',') });
-      if (cancelled || error) return; // при ошибке остаётся прежняя подпись по виду матча
+      if (cancelled || error) return; // при ошибке остается прежняя подпись по виду матча
       const m = new Map<string, string>();
       for (const t of (data ?? []) as { match_id: string; tournament_kind: string | null }[]) {
         const l = TOUR_KIND[t.tournament_kind ?? ''];
@@ -72,7 +72,7 @@ export default function RsvpSection({ rows, part, onChanged, scored = new Set(),
   const sorted = matches.map(id => mine.filter(r => r.match_id === id)).sort((a, b) => dir * (a[0].starts_at < b[0].starts_at ? -1 : a[0].starts_at > b[0].starts_at ? 1 : 0));
   return (
     <section aria-label={part === 'upcoming' ? 'Подтверждение участия' : 'Прошедшие матчи'}>
-      <h2 className="ks-sub">{part === 'upcoming' ? 'Подтвердите участие' : 'Отменённые и начавшиеся'}</h2>
+      <h2 className="ks-sub">{part === 'upcoming' ? 'Подтвердите участие' : 'Отмененные и начавшиеся'}</h2>
       {error && <p role="alert" className="muted" style={{ color: 'var(--ks-danger-strong)' }}>{error}</p>}
       {sorted.map(kids => {
         const m = kids[0];
@@ -81,7 +81,7 @@ export default function RsvpSection({ rows, part, onChanged, scored = new Set(),
           <div className="ks-card" key={m.match_id} aria-label={`Матч ${m.opponent ?? ''}`.trim()}>
             <div className="ks-line">
               <b>{m.opponent ?? 'Соперник уточняется'}</b>
-              {cancelled ? <Pill tone="danger">Отменён</Pill> : m.rescheduled ? <Pill tone="warning">Перенесён</Pill> : <Pill tone="primary">{part === 'upcoming' ? 'Предстоит' : pastStatus(m)}</Pill>}
+              {cancelled ? <Pill tone="danger">Отменен</Pill> : m.rescheduled ? <Pill tone="warning">Перенесен</Pill> : <Pill tone="primary">{part === 'upcoming' ? 'Предстоит' : pastStatus(m)}</Pill>}
             </div>
             <p style={{ margin: '6px 0 0', fontSize: '1.05rem', fontWeight: 700 }}>{fmtWhen(m.starts_at)}</p>
             <p className="muted" style={{ margin: '2px 0 0' }}>{m.team}{m.kind ? ` · ${(m.kind === 'game' && tourKinds.get(m.match_id)) || (KIND[m.kind] ?? '')}` : ''}</p>
@@ -102,7 +102,7 @@ export default function RsvpSection({ rows, part, onChanged, scored = new Set(),
               const key = `${r.match_id}|${r.player_id}`;
               return (
                 <div key={key} role="group" aria-label={r.player_name} style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--ks-border)' }}>
-                  <div className="ks-line"><b>{r.player_name}</b><span className="muted">{cancelled ? 'Матч отменён' : responseText(r.response)}</span></div>
+                  <div className="ks-line"><b>{r.player_name}</b><span className="muted">{cancelled ? 'Матч отменен' : responseText(r.response)}</span></div>
                   {r.responded_by_name && r.response && <p className="muted" style={{ margin: '2px 0' }}>Ответил(а): {r.responded_by_name}</p>}
                   {!cancelled && r.can_answer && (
                     <div className="ks-btns">
@@ -114,7 +114,7 @@ export default function RsvpSection({ rows, part, onChanged, scored = new Set(),
                       ))}
                     </div>
                   )}
-                  {!cancelled && !r.can_answer && <p className="muted" style={{ margin: '2px 0' }}>Приём ответов закрыт</p>}
+                  {!cancelled && !r.can_answer && <p className="muted" style={{ margin: '2px 0' }}>Прием ответов закрыт</p>}
                 </div>
               );
             })}

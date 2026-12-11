@@ -19,7 +19,7 @@ describe('ключ возврата (#721)', () => {
     expect(refundKey(r)).toBe(a);
     expect(refundKey({ ...r, amt: 101 })).toBe(b);
   });
-  it('успех снимает только ключ своей операции, неподтверждённые другие остаются', async () => {
+  it('успех снимает только ключ своей операции, неподтвержденные другие остаются', async () => {
     fake.rpc.camp_refund = () => ({ id: 'x', duplicate: false });
     const a = refundKey(r), b = refundKey({ ...r, amt: 101 });
     await refundCamp({ ...r, amt: 101 });

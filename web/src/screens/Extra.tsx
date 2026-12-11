@@ -40,12 +40,12 @@ export default function Extra() {
     void (async () => {
       if (tab === 'debt') {
         const r = await supabase.from('extra_bookings').select('session_id, player_id, players(full_name), extra_sessions!inner(starts_on, amount, place)').eq('paid', false).is('extra_sessions.cancelled_at', null).lte('extra_sessions.starts_on', today()).limit(1000);
-        if (r.error) return setError(r.error.message.includes('extra_') ? 'Модуль ещё не установлен в базе (миграция 0035).' : coachError(r.error.message));
+        if (r.error) return setError(r.error.message.includes('extra_') ? 'Модуль еще не установлен в базе (миграция 0035).' : coachError(r.error.message));
         return setDebts((r.data ?? []) as unknown as DebtRow[]);
       }
       const q = supabase.from('extra_sessions').select('id, starts_on, starts_time, ends_time, amount, place, capacity, cancelled_at, cancel_reason, extra_bookings(player_id, paid, attended, paid_amount, method, players(full_name))');
       const r = tab === 'next' ? await q.gt('starts_on', today()).order('starts_on').limit(60) : await q.lte('starts_on', today()).order('starts_on', { ascending: false }).limit(60);
-      if (r.error) return setError(r.error.message.includes('extra_') ? 'Модуль ещё не установлен в базе (миграция 0035).' : coachError(r.error.message));
+      if (r.error) return setError(r.error.message.includes('extra_') ? 'Модуль еще не установлен в базе (миграция 0035).' : coachError(r.error.message));
       setList((r.data ?? []) as unknown as Session[]);
     })();
   }, [tab, reload]);
@@ -212,7 +212,7 @@ function View({ session, onBack }: { session: Session; onBack: () => void }) {
     setMsg({ ok: over === 0, text: over > 0 ? `Вместимость сохранена, но записано на ${over} больше лимита. Записи не удалены: решите, кого убрать.` : 'Вместимость сохранена.' });
   };
   const cancelSession = async () => {
-    if (!(await ask({ title: 'Отменить тренировку?', lines: [['Тренировка', `${fmtDate(session.starts_on)}${timeSpan(session)}`]], note: 'Все записи перейдут в историю отмен (раздел «Индивидуальные», вкладка «Отмены»), оплаты не меняются, решение по ним принимаете вы. Если у кого-то стоит отметка «Был(а)», отмена не пройдёт: сначала снимите отметку. Новые записи и отметки закроются, баллы не начисляются. Отменить отмену нельзя.', confirmLabel: 'Отменить тренировку', danger: true }))) return;
+    if (!(await ask({ title: 'Отменить тренировку?', lines: [['Тренировка', `${fmtDate(session.starts_on)}${timeSpan(session)}`]], note: 'Все записи перейдут в историю отмен (раздел «Индивидуальные», вкладка «Отмены»), оплаты не меняются, решение по ним принимаете вы. Если у кого-то стоит отметка «Был(а)», отмена не пройдет: сначала снимите отметку. Новые записи и отметки закроются, баллы не начисляются. Отменить отмену нельзя.', confirmLabel: 'Отменить тренировку', danger: true }))) return;
     if (await run('cancel', () => supabase.rpc('extra_cancel_session', { s: session.id, p_reason: reason }))) setGone(true);
   };
   const togglePaid = async (b: Booking) => {

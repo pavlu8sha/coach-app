@@ -55,7 +55,7 @@ describe('форма изменения дня', () => {
     expect(fake.rpcCalls('schedule_day_change_set')).toHaveLength(0);
   });
 
-  it('ДС-16: «Сохранить и оповестить» отправляет изменение с notify=true; повторное нажатие во время запроса не создаёт второй вызов', async () => {
+  it('ДС-16: «Сохранить и оповестить» отправляет изменение с notify=true; повторное нажатие во время запроса не создает второй вызов', async () => {
     open();
     fireEvent.change(await startField(), { target: { value: '18:30' } });
     fireEvent.change(screen.getByLabelText('Конец'), { target: { value: '20:00' } });
@@ -125,7 +125,7 @@ describe('форма изменения дня', () => {
     fireEvent.click(await screen.findByLabelText('Отменить тренировку в этот день'));
     fireEvent.click(screen.getByRole('button', { name: 'Проверить сообщение' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Сохранить и оповестить 2 семьи' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('По этой тренировке уже есть отметки: отменить её нельзя.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('По этой тренировке уже есть отметки: отменить ее нельзя.');
     expect(screen.queryByText(/already_marked/)).toBeNull();
   });
 
@@ -205,7 +205,7 @@ describe('полоса «Отметок»', () => {
     expect(screen.queryByText('СОСТАВ')).toBeNull();
   });
 
-  it('сбой функции или её отсутствие (0280 не применена) не мешает отметкам', async () => {
+  it('сбой функции или ее отсутствие (0280 не применена) не мешает отметкам', async () => {
     fake.rpc.schedule_day_changes_list = () => ({ error: { message: 'Could not find the function', code: 'PGRST202' } });
     gate();
     expect(await screen.findByText('СОСТАВ')).toBeInTheDocument();
@@ -216,7 +216,7 @@ describe('«Отметки» открывают режим изменения д
   it('ДС-15: кнопка в «Отметках» открывает форму с группой и датой, «Назад» из стека возвращает к отметкам', async () => {
     const d = today();
     fake.db.weekly_schedule = [1, 2, 3, 4, 5, 6, 7].map(w => ({ id: `s${w}`, group_id: 'g1', weekday: w, starts_at: '18:00:00', ends_at: null, location: 'Стадион', kind: 'Групповая' }));
-    fake.db.players = [{ id: 'p1', full_name: 'Иванов Пётр', group_id: 'g1', status: 'active' }];
+    fake.db.players = [{ id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', status: 'active' }];
     fake.db.sessions = [];
     fake.db.attendance = [];
     expect(isoDow(d)).toBeGreaterThan(0);
@@ -226,6 +226,6 @@ describe('«Отметки» открывают режим изменения д
     expect(screen.getByRole('heading', { name: 'Время на один день' })).toBeInTheDocument();
     expect(fake.rpcCalls('schedule_day_changes_list').some(a => a.g === 'g1' && a.d_from === d && a.d_to === d)).toBe(true);
     expect(backStack().invoke()).toBe(true);
-    expect(await screen.findByText('Иванов Пётр')).toBeInTheDocument();
+    expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
   });
 });

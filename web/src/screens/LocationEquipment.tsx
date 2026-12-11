@@ -34,7 +34,7 @@ export default function LocationEquipment() {
 
   useEffect(() => {
     void (async () => {
-      // отменённые заказы (#471, 0185) локальному администратору не показываем: выдавать по ним нечего
+      // отмененные заказы (#471, 0185) локальному администратору не показываем: выдавать по ним нечего
       const r = await supabase.from('equipment_orders').select(COLS).neq('status', 'cancelled').order('ordered_on', { ascending: false, nullsFirst: false }).limit(500);
       if (r.error) return setError(errText(r.error.message));
       setOrders((r.data ?? []) as unknown as Order[]);
@@ -61,7 +61,7 @@ export default function LocationEquipment() {
       <SearchInput label="Найти игрока" placeholder="Фамилия или имя" value={q} onChange={setQ} suggestions={q.trim().length >= 2 ? shown.slice(0, 8).map(o => o.players?.full_name ?? '').filter(Boolean) : []} />
       <select className="ks-select" aria-label="Группа" value={fGroup} onChange={e => setFGroup(e.target.value)}><option value="">Все группы</option>{groups.map(g => <option key={g}>{g}</option>)}</select>
       {!orders ? <Loading /> : shown.length === 0 ? (
-        <EmptyState icon="box" title={only === 'no' ? 'Всё выдано' : 'Заказов нет'} text="Заказы показываются только по вашим локациям." />
+        <EmptyState icon="box" title={only === 'no' ? 'Все выдано' : 'Заказов нет'} text="Заказы показываются только по вашим локациям." />
       ) : (
         groupByGroupName(shown, o => o.players?.groups?.name ?? 'Без группы').map(([group, items]) => (
           <details className="ks-group" key={group} open={!!fGroup || !!q.trim()}>

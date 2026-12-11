@@ -4,7 +4,7 @@ import { fake, supabase } from '../test/fakeSupabase';
 import { RsvpDetail } from './CoachRsvp';
 import { CreateFlow, idOf } from '../test/rsvpHarness';
 
-// Условия приёмки: docs/acceptance/coach-rsvp-load-errors-768-769-2026-11-20.md
+// Условия приемки: docs/acceptance/coach-rsvp-load-errors-768-769-2026-11-20.md
 window.scrollTo = (() => {}) as typeof window.scrollTo;
 const future = new Date(Date.now() + 5 * 86400000).toISOString();
 const groups = [{ id: 'g1', name: 'U9' }] as any;
@@ -18,7 +18,7 @@ const rejecting = () => Promise.reject(new Error(SECRET));
 function seed(o: { summary?: () => unknown; roster?: () => unknown; match?: Record<string, unknown> } = {}) {
   fake.db.matches = [matchRow(o.match)];
   fake.rpc.match_rsvp_summary = o.summary ?? (() => [SUMMARY]);
-  fake.rpc.match_rsvp_roster = o.roster ?? (() => [player('p1', 'Иванов Пётр', { response: 'yes' }), player('p2', 'Сидоров Иван')]);
+  fake.rpc.match_rsvp_roster = o.roster ?? (() => [player('p1', 'Иванов Петр', { response: 'yes' }), player('p2', 'Сидоров Иван')]);
 }
 const open = async (title = 'U9 · Олимп') => {
   return render(<RsvpDetail id={idOf(title)} groups={groups} onBack={() => {}} />);
@@ -36,7 +36,7 @@ describe('Карточка матча тренера: ошибки загруз�
     seed();
     await open();
     expect(within(await screen.findByLabelText('Сводка ответов')).getByText(/Приглашено: 2/)).toBeInTheDocument();
-    expect(await screen.findByText('Иванов Пётр')).toBeInTheDocument();
+    expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -56,7 +56,7 @@ describe('Карточка матча тренера: ошибки загруз�
     await open();
     expect(await screen.findByText('Не удалось загрузить сводку ответов')).toBeInTheDocument();
     expect(screen.queryByLabelText('Сводка ответов')).toBeNull();
-    expect(await screen.findByText('Иванов Пётр')).toBeInTheDocument();
+    expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Напомнить не ответившим' })).toBeDisabled();
     expect(screen.queryByText('Состав пока пуст.')).toBeNull();
     noSecret();
@@ -69,7 +69,7 @@ describe('Карточка матча тренера: ошибки загруз�
     fireEvent.click(await screen.findByRole('button', { name: 'Показать историю действий' }));
     expect(await screen.findByText('Не удалось загрузить историю')).toBeInTheDocument();
     expect(screen.queryByText('Записей пока нет.')).toBeNull();
-    expect(screen.getByText('Иванов Пётр')).toBeInTheDocument();
+    expect(screen.getByText('Иванов Петр')).toBeInTheDocument();
     expect(screen.getByLabelText('Сводка ответов')).toBeInTheDocument();
     noSecret();
   });
@@ -85,7 +85,7 @@ describe('Карточка матча тренера: ошибки загруз�
     expect(screen.queryByRole('button', { name: 'Повторить' })).toBeNull();
   });
 
-  it('отклонённый Promise состава и сводки: ошибка, а не пустой состав', async () => {
+  it('отклоненный Promise состава и сводки: ошибка, а не пустой состав', async () => {
     seed({ roster: rejecting, summary: rejecting });
     await open();
     expect(await screen.findByText('Не удалось загрузить состав')).toBeInTheDocument();
@@ -94,7 +94,7 @@ describe('Карточка матча тренера: ошибки загруз�
     noSecret();
   });
 
-  it('отклонённый Promise истории (сбой сети): ошибка, а не «Записей пока нет»', async () => {
+  it('отклоненный Promise истории (сбой сети): ошибка, а не «Записей пока нет»', async () => {
     seed();
     fake.rejects.match_activity = SECRET;
     await open();
@@ -106,11 +106,11 @@ describe('Карточка матча тренера: ошибки загруз�
 
   it('повтор состава после ошибки: второй вызов, данные показаны, ошибка ушла, сводку не перезапрашивали', async () => {
     let fail = true;
-    seed({ roster: () => (fail ? failing() : [player('p1', 'Иванов Пётр')]) });
+    seed({ roster: () => (fail ? failing() : [player('p1', 'Иванов Петр')]) });
     await open();
     fireEvent.click(await screen.findByRole('button', { name: 'Повторить' }));
     fail = false;
-    expect(await screen.findByText('Иванов Пётр')).toBeInTheDocument();
+    expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
     expect(screen.queryByText('Не удалось загрузить состав')).toBeNull();
     expect(fake.rpcCalls('match_rsvp_roster')).toHaveLength(2);
     expect(fake.rpcCalls('match_rsvp_summary')).toHaveLength(1);
@@ -145,9 +145,9 @@ describe('Карточка матча тренера: ошибки загруз�
     fireEvent.click(await screen.findByRole('button', { name: 'Напомнить не ответившим' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Напомнить' }));
     expect(await screen.findByText('Сидоров Иван')).toBeInTheDocument();
-    first.resolve([player('p1', 'Иванов Пётр')]);
+    first.resolve([player('p1', 'Иванов Петр')]);
     await new Promise(r => setTimeout(r, 20));
-    expect(screen.queryByText('Иванов Пётр')).toBeNull();
+    expect(screen.queryByText('Иванов Петр')).toBeNull();
     expect(screen.getByText('Сидоров Иван')).toBeInTheDocument();
   });
 
@@ -174,14 +174,14 @@ describe('Карточка матча тренера: ошибки загруз�
     const view = render(<RsvpDetail id="m1" groups={groups} onBack={() => {}} />);
     view.rerender(<RsvpDetail id="m2" groups={groups} onBack={() => {}} />);
     expect(await screen.findByText('Сидоров Иван')).toBeInTheDocument();
-    slow.resolve([player('p1', 'Иванов Пётр')]);
+    slow.resolve([player('p1', 'Иванов Петр')]);
     await new Promise(r => setTimeout(r, 20));
-    expect(screen.queryByText('Иванов Пётр')).toBeNull();
+    expect(screen.queryByText('Иванов Петр')).toBeNull();
   });
 
   it('обновление после действия не показывает старый состав, если новая загрузка не удалась', async () => {
     let fail = false;
-    seed({ roster: () => (fail ? failing() : [player('p1', 'Иванов Пётр'), player('p2', 'Сидоров Иван')]) });
+    seed({ roster: () => (fail ? failing() : [player('p1', 'Иванов Петр'), player('p2', 'Сидоров Иван')]) });
     fake.rpc.match_rsvp_coach_set = () => null;
     await open();
     fireEvent.click(await screen.findByRole('button', { name: 'Сидоров Иван: Не будет' }));
@@ -193,7 +193,7 @@ describe('Карточка матча тренера: ошибки загруз�
 });
 
 describe('Поиск игроков в составе: ошибки и гонки (#769)', () => {
-  /** Запросы поиска по players: каждый ждёт, пока тест его завершит. */
+  /** Запросы поиска по players: каждый ждет, пока тест его завершит. */
   function manualSearch() {
     const reqs: { pattern: string; resolve: (rows: { id: string; full_name: string }[]) => void; reject: (e: unknown) => void }[] = [];
     const orig = supabase.from;
@@ -211,9 +211,9 @@ describe('Поиск игроков в составе: ошибки и гонк�
     fireEvent.change(await screen.findByLabelText('Добавить игрока в состав'), { target: { value: text } });
   };
   const openDraft = async () => {
-    seed({ match: { lifecycle_status: 'draft' }, roster: () => [player('p1', 'Иванов Пётр')] });
+    seed({ match: { lifecycle_status: 'draft' }, roster: () => [player('p1', 'Иванов Петр')] });
     await open();
-    await screen.findByText('Иванов Пётр');
+    await screen.findByText('Иванов Петр');
   };
 
   it('успех: найденные показываются с кнопкой «Добавить»', async () => {
@@ -242,7 +242,7 @@ describe('Поиск игроков в составе: ошибки и гонк�
     noSecret();
   });
 
-  it('отклонённый Promise поиска: ошибка, а не «Никого не найдено»', async () => {
+  it('отклоненный Promise поиска: ошибка, а не «Никого не найдено»', async () => {
     fake.rejects.players = SECRET;
     await openDraft();
     await type('Петр');

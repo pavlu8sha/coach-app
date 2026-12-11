@@ -18,10 +18,10 @@ const newKey = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.
 type Group = { id: string; name: string };
 
 // «Мероприятия» (Issue #677, этап 4): платные мероприятия клуба. Отдельный раздел, с разделом «События» (матчи, взносы) ничего общего нет.
-// Деньги, статусы и ограничения считает и проверяет база; экран показывает ответ и не доверяет собственным расчётам при записи платежа.
-// Данные открытых экранов хранятся здесь: при переходе вперёд и назад экран сразу показывает прежние данные и тихо обновляет их (без мигания «Загрузка»).
+// Деньги, статусы и ограничения считает и проверяет база; экран показывает ответ и не доверяет собственным расчетам при записи платежа.
+// Данные открытых экранов хранятся здесь: при переходе вперед и назад экран сразу показывает прежние данные и тихо обновляет их (без мигания «Загрузка»).
 interface Cache { rows: ClubEvent[] | null; ev: Map<string, { ev: ClubEvent; parts: Participant[] }> }
-// Кэш на уровне модуля: повторный вход в раздел (например, из «Ещё») сразу показывает прежние данные, без заглушки и прыжка вёрстки. Тесты сбрасывают его в src/test/setup.ts.
+// Кэш на уровне модуля: повторный вход в раздел (например, из «Еще») сразу показывает прежние данные, без заглушки и прыжка верстки. Тесты сбрасывают его в src/test/setup.ts.
 const cache: Cache = { rows: null, ev: new Map() };
 // Группы формы тоже запоминаются: иначе список групп догружается после открытия и сдвигает вниз «Черновик / Активное» и кнопку
 let groupsCache: Group[] | null = null;
@@ -320,8 +320,8 @@ function EventView({ id, index, ver, onBack }: { id: string; index: number; ver:
               {ev.status !== 'active' && <p className="muted" style={{ fontSize: 13 }}>Записывать игроков можно только в активное мероприятие.</p>}
             </>
           )}
-          {rec === 'cancelled' && <h2>Отменённые записи</h2>}
-          {shown.length === 0 ? <EmptyState icon="users" title={rec === 'active' ? 'Участников пока нет' : 'Отменённых записей нет'} text={rec === 'active' ? 'Добавьте игроков или целую группу.' : undefined} /> : shown.map(p => (
+          {rec === 'cancelled' && <h2>Отмененные записи</h2>}
+          {shown.length === 0 ? <EmptyState icon="users" title={rec === 'active' ? 'Участников пока нет' : 'Отмененных записей нет'} text={rec === 'active' ? 'Добавьте игроков или целую группу.' : undefined} /> : shown.map(p => (
             <ListRow
               key={p.id}
               avatar={p.full_name}
@@ -335,7 +335,7 @@ function EventView({ id, index, ver, onBack }: { id: string; index: number; ver:
               onClick={() => nav.push('ce.person', { id: p.id })}
             />
           ))}
-          {rec === 'active' && cancelledCount > 0 && <button type="button" className="ks-btn secondary" onClick={() => setRec('cancelled')}>Отменённые записи ({cancelledCount})</button>}
+          {rec === 'active' && cancelledCount > 0 && <button type="button" className="ks-btn secondary" onClick={() => setRec('cancelled')}>Отмененные записи ({cancelledCount})</button>}
           {rec === 'cancelled' && <button type="button" className="ks-btn secondary" onClick={() => setRec('active')}>К активным записям</button>}
         </>
       )}
@@ -522,7 +522,7 @@ function PersonCard({ ev, p, onBack, onChanged }: { ev: ClubEvent; p: Participan
   const pay = async () => {
     if (busyRef.current || !payOk) return;
     const ok = await ask({
-      title: 'Записать платёж?',
+      title: 'Записать платеж?',
       lines: [['Игрок', p.full_name], ['Мероприятие', ev.name], ['Сумма', gel(amt)], ['Способ', method], ['Дата платежа', fmtDate(date)]],
       note: 'Запись нельзя изменить или удалить.',
       confirmLabel: 'Записать',
@@ -537,7 +537,7 @@ function PersonCard({ ev, p, onBack, onChanged }: { ev: ClubEvent; p: Participan
     req.current = null;
     const d = r.data as { counted: number; debt: number; overpay: number };
     setLast({ counted: num(d.counted), debt: num(d.debt), overpay: num(d.overpay) });
-    setAmount(''); setMethod(''); setMsg('Платёж записан.');
+    setAmount(''); setMethod(''); setMsg('Платеж записан.');
     setPayVer(n => n + 1);
     onChanged();
   };
@@ -579,7 +579,7 @@ function PersonCard({ ev, p, onBack, onChanged }: { ev: ClubEvent; p: Participan
           </select>
         </label>
         <label className="field">Дата платежа<input type="date" value={date} max={tbilisiToday()} onChange={e => setDate(e.target.value)} /></label>
-        {!payable && <p className="muted">{cancelled ? 'У отменённой записи оплата не принимается.' : 'Оплаты принимаются в активном и завершённом мероприятии.'}</p>}
+        {!payable && <p className="muted">{cancelled ? 'У отмененной записи оплата не принимается.' : 'Оплаты принимаются в активном и завершенном мероприятии.'}</p>}
         <button type="button" className="ks-btn" disabled={busy || !payOk} onClick={() => void pay()}>Проверить и записать</button>
       </section>
       <h2>Платежи</h2>

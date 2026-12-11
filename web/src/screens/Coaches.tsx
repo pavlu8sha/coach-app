@@ -20,7 +20,7 @@ export default function Coaches() {
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const nav = useNav();
-  const [q, setQ] = useNavState('co.q', '', { entry: 0 }); // поиск на диск не пишем: в нём имена
+  const [q, setQ] = useNavState('co.q', '', { entry: 0 }); // поиск на диск не пишем: в нем имена
   // открытый тренер — запись стека: «Назад» и системная кнопка возвращают к списку с тем же поиском и прокруткой
   const openId = nav.top.screen === 'coach' ? nav.top.params.id : null;
   const open = openId && users ? users.find(u => u.id === openId) ?? null : null;

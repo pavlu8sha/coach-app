@@ -38,12 +38,12 @@ export default function DayChange({ groupId, groupName, date: initialDate, slots
   const [done, setDone] = useState<string | null>(null);
 
   const dow = isoDow(date);
-  // Сессия дня одна на группу (ключ ATT|дата, open_session берёт самый ранний групповой слот): на один день меняется только он, сервер держит то же правило.
+  // Сессия дня одна на группу (ключ ATT|дата, open_session берет самый ранний групповой слот): на один день меняется только он, сервер держит то же правило.
   const allDaySlots = slots.filter(s => s.kind === 'Групповая' && s.weekday === dow && s.id).sort((a, b) => a.starts_at.localeCompare(b.starts_at) || (a.id ?? '').localeCompare(b.id ?? ''));
   const daySlots = allDaySlots.slice(0, 1);
   const slot = daySlots[0];
 
-  // Уже сохранённое изменение на дату (таблица закрыта, читаем функцией). Поля формы заполняются в том же обновлении, что и найденное изменение:
+  // Уже сохраненное изменение на дату (таблица закрыта, читаем функцией). Поля формы заполняются в том же обновлении, что и найденное изменение:
   // форма не показывается пустой на один кадр.
   useEffect(() => {
     let off = false;
@@ -106,7 +106,7 @@ export default function DayChange({ groupId, groupName, date: initialDate, slots
     const told = existing.notified_at !== null;
     if (!(await ask({
       title: 'Вернуть обычное время?', lines: [['Группа', groupName], ['День', `${DAYS[dow]} ${fmtShort(date)}`], ['Обычное время', hm(slot.starts_at)]],
-      note: told ? 'Родителям, которых уже оповестили, уйдёт сообщение «снова в обычное время» (если рассылка включена).' : 'Родителям сообщение не отправлялось, поэтому и теперь не уйдёт.', confirmLabel: 'Вернуть',
+      note: told ? 'Родителям, которых уже оповестили, уйдет сообщение «снова в обычное время» (если рассылка включена).' : 'Родителям сообщение не отправлялось, поэтому и теперь не уйдет.', confirmLabel: 'Вернуть',
     }))) return;
     setBusy(true);
     setError(null);
@@ -198,7 +198,7 @@ export default function DayChange({ groupId, groupName, date: initialDate, slots
           <h2>Проверьте сообщение</h2>
           <p style={{ whiteSpace: 'pre-wrap' }}>{preview.text}</p>
           <p className="muted">
-            {preview.families > 0 ? `Получат: ${preview.families} ${fam(preview.families)}, детей: ${preview.children}.` : 'Получателей нет: в группе нет детей с подтверждённой связью и включёнными уведомлениями.'}
+            {preview.families > 0 ? `Получат: ${preview.families} ${fam(preview.families)}, детей: ${preview.children}.` : 'Получателей нет: в группе нет детей с подтвержденной связью и включенными уведомлениями.'}
           </p>
           {!preview.notify_enabled && <p className="muted" role="note">Рассылка по расписанию выключена в настройках клуба: изменение сохранится и будет видно в приложении, но сообщения не уйдут.</p>}
           {!notify && <p className="muted" role="note">Галочка «Оповестить родителей» снята: сообщение не отправится.</p>}
@@ -222,7 +222,7 @@ export default function DayChange({ groupId, groupName, date: initialDate, slots
 }
 
 // Полоса над «Отметками»: время дня изменено или тренировка отменена; кнопка «Изменить время на этот день».
-// Пока тренировка отменена, отметки (children) не показываются: база их всё равно не откроет. Сбой загрузки отметкам не мешает.
+// Пока тренировка отменена, отметки (children) не показываются: база их все равно не откроет. Сбой загрузки отметкам не мешает.
 export function DayChangeGate({ gid, date, canChange, onOpen, children }: { gid: string; date: string; canChange: boolean; onOpen: () => void; children: ReactNode }) {
   const [changes, setChanges] = useState<Pick<Change, 'orig_starts' | 'new_starts' | 'new_ends' | 'cancelled'>[] | null>(null);
   useEffect(() => {
