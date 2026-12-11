@@ -4,7 +4,7 @@
 // Сезон на карточке: оформление макета, считается в браузере по дате, сервер его не отдаёт.
 // Любой текст из базы выводится через textContent. Неизвестная, отключённая и устаревшая ссылка выглядят одинаково.
 
-import { cardAlt, renderCardPng, seasonLabel, type CardModel } from '../lib/playerCard';
+import { cardAlt, drawCard, seasonLabel, type CardModel } from '../lib/playerCard';
 import { tbilisiToday } from '../lib/campAttention';
 
 interface PublicCard { first_name?: string; position?: string; number?: number; group?: string; birth_year?: number }
@@ -82,11 +82,11 @@ async function render(root: HTMLElement, c: PublicCard) {
   const main = el('main');
   const alt = cardAlt(m, false);
   try {
-    const blob = await renderCardPng(m, null);
-    const img = el('img', undefined, 'pcard');
-    img.src = URL.createObjectURL(blob);
-    img.alt = alt;
-    main.append(img);
+    const canvas = await drawCard(m, null);
+    canvas.className = 'pcard';
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', alt);
+    main.append(canvas);
   } catch {
     // Браузер не смог нарисовать картинку: тот же набор полей текстом
     const s = el('section', undefined, 'card');
