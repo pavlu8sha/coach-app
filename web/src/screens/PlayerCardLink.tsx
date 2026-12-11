@@ -24,7 +24,6 @@ export default function PlayerCardLink({ playerId }: { playerId: string }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const addrRef = useRef<HTMLTextAreaElement>(null);
   const lock = useRef(false);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -85,8 +84,8 @@ export default function PlayerCardLink({ playerId }: { playerId: string }) {
   const copy = async () => {
     if (!tok) return;
     try { await navigator.clipboard.writeText(cardLinkUrl(tok)); setNote('Ссылка скопирована.'); } catch {
-      addrRef.current?.select(); // выделяем весь адрес целиком: частично скопированный адрес открывается как «Ссылка не работает»
-      setNote('Не удалось скопировать: адрес выделен, скопируйте его вручную целиком или нажмите «Открыть».');
+      // адрес в поле с выделением целиком одним касанием: частично скопированный адрес открывается как «Ссылка не работает»
+      setNote('Не удалось скопировать: нажмите на адрес, он выделится целиком, или нажмите «Открыть».');
     }
   };
   // Открыть в браузере без копирования: в Telegram через openLink, иначе новая вкладка
@@ -140,7 +139,7 @@ export default function PlayerCardLink({ playerId }: { playerId: string }) {
               {tok ? (
                 <div role="group" aria-label="Адрес ссылки">
                   <p className="muted">Адрес показывается один раз. Скопируйте его сейчас.</p>
-                  <textarea ref={addrRef} className="ks-input" readOnly rows={4} aria-label="Адрес ссылки" value={cardLinkUrl(tok)} onFocus={e => e.currentTarget.select()} style={{ width: '100%', wordBreak: 'break-all', resize: 'none' }} />
+                  <p className="ks-input" data-testid="card-link-url" style={{ wordBreak: 'break-all', userSelect: 'all', WebkitUserSelect: 'all', margin: 0 }}>{cardLinkUrl(tok)}</p>
                   <div className="ks-pcard-actions">
                     <button type="button" className="ks-btn" onClick={() => void copy()}>Копировать</button>
                     <button type="button" className="ks-btn secondary" onClick={openIt}>Открыть</button>
