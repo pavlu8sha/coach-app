@@ -1,4 +1,4 @@
--- 0277: #1023. Идемпотентность ручных операций Owner: расход, расход из шаблона, начисление, выплата, прочее поступление.
+-- 0278: #1023. Идемпотентность ручных операций Owner: расход, расход из шаблона, начисление, выплата, прочее поступление.
 -- Условия: docs/acceptance/owner-finance-1023-idempotency-2026-12-11.md (Р1–Р10). Тесты: db/tests/rls_owner_idempotency_test.sql, db/tests/concurrency_owner_idempotency.sh.
 -- Что делает: пять RPC получают необязательный p_request uuid (default null). Колонка request_id и уникальный индекс (created_by, request_id) where request_id is not null
 --  в owner_private.expenses, salary_accruals, salary_payments, other_income. Повтор с тем же ключом и теми же значениями возвращает первую запись с duplicate = true;
@@ -9,7 +9,7 @@
 --  (db/ops/owner-require-request-id-1023.sql, откат: удалить строку), и вызов без ключа получает 'request id required' (22023). Функции при этом не переразвёртываются.
 -- Старые сигнатуры (без p_request) удаляются, чтобы не было неоднозначности; вызов по старой схеме работает через default null.
 -- Не меняется: тела правок и отмен, owner_salary_calc_apply (защищён source/source_key), исторические строки (request_id пуст), права (только authenticated, Owner внутри).
--- Откат: db/ops/rollback-0277-owner-request-id.sql.
+-- Откат: db/ops/rollback-0278-owner-request-id.sql.
 
 alter table owner_private.expenses add column if not exists request_id uuid;
 alter table owner_private.salary_accruals add column if not exists request_id uuid;

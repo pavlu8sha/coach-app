@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0277 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0278 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -371,7 +371,7 @@ with m(migration, applied) as (values
     and pg_get_functiondef(to_regprocedure('public.owner_direction_report(date,date)')) like '%other_income%'
     and pg_get_functiondef(to_regprocedure('public.owner_event_budget(text,uuid)')) like '%other_income%'
   ), false)),
-  ('0277_owner_request_id', coalesce((
+  ('0278_owner_request_id', coalesce((
     exists (select 1 from pg_attribute a where a.attrelid = to_regclass('owner_private.expenses') and a.attname = 'request_id' and not a.attisdropped)
     and exists (select 1 from pg_index x where x.indexrelid = to_regclass('owner_private.expenses_request_uq') and x.indisunique and x.indrelid = to_regclass('owner_private.expenses'))
     and exists (select 1 from pg_attribute a where a.attrelid = to_regclass('owner_private.salary_accruals') and a.attname = 'request_id' and not a.attisdropped)

@@ -1,4 +1,4 @@
--- pgTAP: #1023, идемпотентность ручных расходов, начислений, выплат и прочих поступлений Owner (0277).
+-- pgTAP: #1023, идемпотентность ручных расходов, начислений, выплат и прочих поступлений Owner (0278).
 -- Условия: docs/acceptance/owner-finance-1023-idempotency-2026-12-11.md (Р1–Р10).
 begin;
 create extension if not exists pgtap;
@@ -9,8 +9,8 @@ alter default privileges in schema public grant execute on functions to anon, au
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema owner_private grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema owner_private grant execute on functions to anon, authenticated, service_role;
-\i db/migrations/0277_owner_request_id.sql
-\i db/migrations/0277_owner_request_id.sql
+\i db/migrations/0278_owner_request_id.sql
+\i db/migrations/0278_owner_request_id.sql
 
 set local session_replication_role = replica;
 insert into clubs (id, name) values ('00000000-0000-0000-0000-000010230c01', 'Клуб А'), ('00000000-0000-0000-0000-000010230c02', 'Клуб Б');

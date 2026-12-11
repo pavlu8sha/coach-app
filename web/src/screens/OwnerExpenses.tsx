@@ -145,7 +145,7 @@ export default function OwnerExpenses() {
     const base = { p_category: form.category || null, p_spent_on: form.spent_on, p_amount: amount, p_location: form.location || null, p_method: form.method || null, p_comment: form.comment.trim() || null };
     const name = form.id ? 'owner_expense_update' : form.template ? 'owner_expense_add_from_template' : 'owner_expense_add';
     const plain = form.id ? { p_id: form.id, ...base } : form.template ? { p_template: form.template, ...base } : base;
-    // #1023: новый расход уходит с ключом операции (0277); правка ключа не требует
+    // #1023: новый расход уходит с ключом операции (0278); правка ключа не требует
     const args = form.id ? plain : { ...plain, p_request: ownerRequestKey(KEY_SCOPE, { name, ...plain }) };
     void call(name, args, () => { if (!form.id) clearOwnerRequestKey(KEY_SCOPE); setForm(null); setFormErr(null); }, setFormErr);
   };
