@@ -19,7 +19,7 @@ export default function ClubArticles({ role, onBack, section = 'article' }: { ro
   // Ошибка относится к своему ключу (роль|раздел): сбой одного раздела не показывается в другом
   const [failure, setFailure] = useState<{ key: string; msg: string } | null>(null);
   const error = failure?.key === key ? failure.msg : null;
-  const [refreshing, setRefreshing] = useState(false); // идёт запрос: повтор отключён, второй запрос не создаётся
+  const [refreshing, setRefreshing] = useState(false); // идет запрос: повтор отключен, второй запрос не создается
   const nav = useNav();
   const openId = useSubEntry('ca.article')?.params.id; // открытая статья — запись стека
   const open = openId ? rows?.find(a => a.id === openId) ?? null : null;
@@ -91,7 +91,7 @@ export default function ClubArticles({ role, onBack, section = 'article' }: { ro
         // обновление не удалось, но список уже есть: показываем его и неблокирующее предупреждение (#736), без технического текста
         <div className="ks-card" role="alert">
           <b>Не удалось обновить материалы</b>
-          <p className="muted note">Показан сохранённый список, он мог устареть.</p>
+          <p className="muted note">Показан сохраненный список, он мог устареть.</p>
           <button type="button" className="ks-btn secondary" disabled={refreshing} onClick={() => setReload(n => n + 1)}>
             {refreshing ? 'Обновляю…' : 'Повторить'}
           </button>

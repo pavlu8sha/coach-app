@@ -7,7 +7,7 @@ const ROLES: { value: Role; title: string; text: string; icon: ReactElement }[] 
   {
     value: 'parent',
     title: 'Родитель',
-    text: 'Баллы, расписание, матчи и оплата ребёнка',
+    text: 'Баллы, расписание, матчи и оплата ребенка',
     icon: (
       <>
         <circle cx="9" cy="8" r="3.5" />
@@ -28,7 +28,7 @@ const ROLES: { value: Role; title: string; text: string; icon: ReactElement }[] 
   },
   {
     value: 'child',
-    title: 'Ребёнок',
+    title: 'Ребенок',
     text: 'Свои баллы и матчи по коду от родителя, расписание клуба',
     icon: (
       <>
@@ -50,7 +50,7 @@ const ROLES: { value: Role; title: string; text: string; icon: ReactElement }[] 
   },
 ];
 
-// Первый вход: выбор роли. Роль — подсказка для интерфейса, права она не даёт (их выдаёт администратор).
+// Первый вход: выбор роли. Роль — подсказка для интерфейса, права она не дает (их выдает администратор).
 export default function RoleSelect({ onDone, onCancel }: { onDone: (r: Role) => void; onCancel?: () => void }) {
   const [busy, setBusy] = useState<Role | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -63,7 +63,7 @@ export default function RoleSelect({ onDone, onCancel }: { onDone: (r: Role) => 
       // saveMyRole не бросает: отказ RPC и сетевой сбой возвращает как { ok: false, message } с понятным текстом (#705)
       const res = await saveMyRole(r);
       if (!res.ok) return setError(res.text);
-      onDone(r); // дальше только после подтверждённого сохранения (#704)
+      onDone(r); // дальше только после подтвержденного сохранения (#704)
     } finally {
       setBusy(null);
     }
@@ -72,7 +72,7 @@ export default function RoleSelect({ onDone, onCancel }: { onDone: (r: Role) => 
   return (
     <main className="page">
       <h1>Добро пожаловать в FC KickStart</h1>
-      <p className="muted" style={{ marginBottom: 16 }}>Выберите свою роль. Её можно сменить позже.</p>
+      <p className="muted" style={{ marginBottom: 16 }}>Выберите свою роль. Ее можно сменить позже.</p>
       {ROLES.map(r => (
         <button key={r.value} type="button" className="ks-row role" disabled={busy !== null} onClick={() => void pick(r.value)}>
           <span className="role-icon">

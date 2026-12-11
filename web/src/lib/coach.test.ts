@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, coachError, fmtDate, hm, isoDow, plural } from './coach';
+import { addDays, coachError, fmtDate, hm, isoDow, plural, playerTeam } from './coach';
 
 describe('coachError', () => {
   it('переводит ошибки функций базы в понятный текст', () => {
@@ -9,12 +9,12 @@ describe('coachError', () => {
     expect(coachError('points must be between 1 and 5')).toBe('Баллы: от 1 до 5.');
   });
   it('сообщает, что функция не установлена в базе', () => {
-    expect(coachError('Could not find the function public.save_match')).toContain('ещё не установлена');
-    expect(coachError('schema cache is stale')).toContain('ещё не установлена');
+    expect(coachError('Could not find the function public.save_match')).toContain('еще не установлена');
+    expect(coachError('schema cache is stale')).toContain('еще не установлена');
   });
   it('неизвестную ошибку не показывает как есть, даже на русском', () => {
-    expect(coachError('что-то новое')).toBe('Не удалось выполнить действие. Попробуйте ещё раз.');
-    expect(coachError('Ошибка запроса: отношение "players" не существует (SQLSTATE 42P01)')).toBe('Не удалось выполнить действие. Попробуйте ещё раз.');
+    expect(coachError('что-то новое')).toBe('Не удалось выполнить действие. Попробуйте еще раз.');
+    expect(coachError('Ошибка запроса: отношение "players" не существует (SQLSTATE 42P01)')).toBe('Не удалось выполнить действие. Попробуйте еще раз.');
   });
 });
 
@@ -32,5 +32,29 @@ describe('даты и числа', () => {
   });
   it('склоняет «балл»', () => {
     expect([1, 2, 5, 11, 21, 22].map(plural)).toEqual(['балл', 'балла', 'баллов', 'баллов', 'балл', 'балла']);
+  });
+});
+
+describe('playerTeam: команда для игрового номера (0279)', () => {
+  it('U-группы как раньше', () => {
+    expect(playerTeam('U10-A')).toBe('U10');
+    expect(playerTeam('U7-B')).toBe('U7');
+    expect(playerTeam('U13-A')).toBe('U13-A');
+    expect(playerTeam('U13-B')).toBe('U13-B/C');
+    expect(playerTeam('U13-C')).toBe('U13-B/C');
+    expect(playerTeam('U9')).toBe('U9');
+  });
+  it('группы вне команд: командой становится сама группа в верхнем регистре', () => {
+    expect(playerTeam('Isani')).toBe('ISANI');
+    expect(playerTeam('Ortachala U9')).toBe('ORTACHALA U9');
+    expect(playerTeam(' weekends ')).toBe('WEEKENDS');
+  });
+  it('индивидуальные, вратарские и пустое название: без команды', () => {
+    expect(playerTeam('Индивидуальные / вратарские')).toBeNull();
+    expect(playerTeam('индивидуальные')).toBeNull();
+    expect(playerTeam('Вратарские')).toBeNull();
+    expect(playerTeam('')).toBeNull();
+    expect(playerTeam(null)).toBeNull();
+    expect(playerTeam(undefined)).toBeNull();
   });
 });

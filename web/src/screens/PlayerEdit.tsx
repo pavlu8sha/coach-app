@@ -20,7 +20,7 @@ export interface PlayerForm {
   group_id: string | null;
   status: PlayerStatus;
   external_id?: string | null; // есть у гостей и игроков из импорта: у них ограничение по дате действует только при заданной дате вступления (0255)
-  joined_on?: string | null; // 0251: дата вступления; undefined = колонка ещё не загружена (миграция не применена), поле скрыто
+  joined_on?: string | null; // 0251: дата вступления; undefined = колонка еще не загружена (миграция не применена), поле скрыто
 }
 interface GroupRow { id: string; name: string }
 interface ProfileChange { field: 'first_name' | 'last_name' | 'primary_position'; old_value: string | null; new_value: string | null; changed_at: string }
@@ -29,11 +29,9 @@ interface JerseyChange { number: number; team: string; season_start: string; val
 const FIELD_LABEL: Record<ProfileChange['field'], string> = { first_name: 'Имя', last_name: 'Фамилия', primary_position: 'Позиция' };
 const dash = (v: string | null) => (v && v.trim() ? v : '—');
 
-const NUMBER_TAKEN = 'Этот номер уже занят в команде в этом сезоне.';
-const SAVE_FAILED = 'Не удалось сохранить. Попробуйте ещё раз.';
+const SAVE_FAILED = 'Не удалось сохранить. Попробуйте еще раз.';
 // Ошибка базы → понятный текст. Технические подробности (SQLSTATE, имена ограничений) пользователю не показываем.
 function saveErrorText(message: string): string {
-  if (/duplicate key|unique|player_jersey_history_open/i.test(message)) return NUMBER_TAKEN;
   if (/forbidden|permission denied|row-level security/i.test(message)) return 'Нет прав на сохранение.';
   if (/group belongs to another club/i.test(message)) return 'Группа не относится к клубу игрока.';
   if (/invalid joined_on/i.test(message)) return 'Дата вступления вне допустимых границ (не раньше 2020 года и не позже чем через год).';
@@ -41,7 +39,7 @@ function saveErrorText(message: string): string {
   return SAVE_FAILED;
 }
 
-// Форма ребёнка для администратора: правка и добавление. Права проверяет база (политика players_admin_write).
+// Форма ребенка для администратора: правка и добавление. Права проверяет база (политика players_admin_write).
 export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }: { initial: PlayerForm; groups: GroupRow[]; clubId: string | null; onDone: () => void; onCancel: () => void }) {
   const currentSeason = seasonStart(today());
   const groupName = (id: string | null) => groups.find(g => g.id === id)?.name ?? null;
@@ -107,7 +105,7 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
     const jerseyText = jersey.trim();
     if (jerseyText) {
       if (!/^[0-9]{1,2}$/.test(jerseyText) || Number(jerseyText) < 1 || Number(jerseyText) > 99) return setError('Номер — целое число от 1 до 99.');
-      if (!team) return setError('Номер можно указать только для командной группы.');
+      if (!team) return setError('Для индивидуальных и вратарских групп номера нет.');
       number = Number(jerseyText);
     }
     if (isNew && !clubId) return setError('Не удалось определить клуб.');
@@ -124,21 +122,12 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
           return;
         }
       }
-      if (number !== null && team) {
-        let taken = supabase.from('player_jersey_history').select('player_id').eq('team', team).eq('season_start', currentSeason).eq('number', number).is('valid_to', null);
-        if (playerId) taken = taken.neq('player_id', playerId);
-        const busyNumber = await taken.limit(1);
-        if (!busyNumber.error && (busyNumber.data ?? []).length > 0) {
-          setError(NUMBER_TAKEN);
-          return;
-        }
-      }
       // Одна серверная транзакция (0209, И2.4а): игрок, профиль и абонемент текущего месяца при смене группы.
-      // Любая ошибка откатывает всё; занятость номера окончательно решает уникальный индекс, проверка выше только подсказка.
+      // Любая ошибка откатывает все. Повтор номера в команде допустим (0279).
       const r = await supabase.rpc('player_save', {
         p_id: playerId,
         p_club: playerId ? null : clubId,
-        // дата вступления: новому игроку всегда, при правке только если её изменили (ключа нет — сервер дату не трогает)
+        // дата вступления: новому игроку всегда, при правке только если ее изменили (ключа нет — сервер дату не трогает)
         p_row: { full_name: full, birth_date: f.birth_date || null, group_id: f.group_id || null, status: f.status, ...(showJoined && (isNew || (f.joined_on ?? null) !== (initial.joined_on ?? null)) ? { joined_on: f.joined_on || null } : {}) },
         p_profile: { first_name: first || null, last_name: last || null, primary_position: position || null, jersey_number: number },
       });
@@ -149,7 +138,7 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
       }
       saved = true;
     } catch (e) {
-      // сбой сети или иной отклонённый Promise: форма остаётся с введёнными значениями, подробности только в консоль
+      // сбой сети или иной отклоненный Promise: форма остается с введенными значениями, подробности только в консоль
       console.error('PlayerEdit.save', e);
       setError(SAVE_FAILED);
     } finally {
@@ -167,7 +156,7 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
 
   return (
     <section className="ks-card">
-      <h1>{isNew ? 'Новый ребёнок' : 'Данные ребёнка'}</h1>
+      <h1>{isNew ? 'Новый ребенок' : 'Данные ребенка'}</h1>
       <label className="field">
         Фамилия
         <input value={f.last_name ?? ''} onChange={e => { setDup(null); setF({ ...f, last_name: e.target.value || null }); }} autoComplete="off" />
@@ -178,7 +167,7 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
       </label>
       {!isNew && !f.first_name && !f.last_name && (
         <label className="field">
-          Сохранённое полное имя
+          Сохраненное полное имя
           <input value={f.full_name} onChange={e => { setDup(null); setF({ ...f, full_name: e.target.value }); }} autoComplete="off" />
         </label>
       )}
@@ -212,7 +201,7 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
         Игровой номер
         <input type="number" min={1} max={99} inputMode="numeric" aria-label="Игровой номер" value={jersey} disabled={!team} onChange={e => setJersey(e.target.value)} />
         <span className="muted" style={{ fontSize: 13 }}>
-          {team ? `Команда: ${team} · сезон с ${fmtDate(currentSeason)}` : 'Номер доступен только для командной группы.'}
+          {team ? `Команда: ${team} · сезон с ${fmtDate(currentSeason)}` : 'Для индивидуальных и вратарских групп номера нет.'}
         </span>
       </label>
       <label className="field">
@@ -220,15 +209,15 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
         <select value={f.status} onChange={e => setF({ ...f, status: e.target.value as PlayerForm['status'] })}>
           <option value="active">Занимается</option>
           {f.status === 'paused' && <option value="paused">Пауза</option>}
-          <option value="inactive">Ушёл</option>
+          <option value="inactive">Ушел</option>
         </select>
         {!isNew && <span className="muted" style={{ fontSize: 13 }}>Паузу и уход с датами ставьте в карточке игрока: там сохраняется история.</span>}
       </label>
-      {dup && <p className="error">Игрок с таким именем уже есть: {dup}. Если это другой ребёнок, нажмите «Всё равно добавить».</p>}
+      {dup && <p className="error">Игрок с таким именем уже есть: {dup}. Если это другой ребенок, нажмите «Все равно добавить».</p>}
       {error && <p className="error">{error}</p>}
       <div className="ks-btns">
         <button className="ks-btn" disabled={busy} onClick={() => void save()}>
-          {dup ? 'Всё равно добавить' : 'Сохранить'}
+          {dup ? 'Все равно добавить' : 'Сохранить'}
         </button>
         <button className="ks-btn secondary" disabled={busy} onClick={onCancel}>
           Отмена

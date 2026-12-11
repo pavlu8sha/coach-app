@@ -12,10 +12,10 @@ describe('справочник филиалов', () => {
   it('разовые площадки и пустые значения — не филиал', () => {
     for (const t of ['35-я школа', 'Surami Hotel', 'Vake', '', '  ', null, undefined]) expect(branchOf(t)).toBeNull();
   });
-  it('L3: сохранённая локация не из справочника остаётся отдельной строкой, филиал не дублируется', () => {
+  it('L3: сохраненная локация не из справочника остается отдельной строкой, филиал не дублируется', () => {
     expect(locationOptions('')).toEqual(['Red Garden', 'Isani', 'Ortachala']);
     expect(locationOptions('Isani')).toEqual(['Red Garden', 'Isani', 'Ortachala']);
-    // старое написание из сохранённого состояния приводится к филиалу, отдельной строкой не показывается
+    // старое написание из сохраненного состояния приводится к филиалу, отдельной строкой не показывается
     expect(locationOptions('Исани')).toEqual(['Red Garden', 'Isani', 'Ortachala']);
     expect(locationOptions(' ortachala ')).toEqual(['Red Garden', 'Isani', 'Ortachala']);
     expect(canonicalLocation('Исани')).toBe('Isani');

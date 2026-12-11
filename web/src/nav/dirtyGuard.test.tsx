@@ -20,7 +20,7 @@ describe('dirtyGuard', () => {
     expect(go).toHaveBeenCalledTimes(1);
   });
 
-  it('с правками спрашивает: «Отмена» остаёт на месте, «Уйти» пускает', async () => {
+  it('с правками спрашивает: «Отмена» остает на месте, «Уйти» пускает', async () => {
     render(<><Form dirty /><DirtyGuardHost /></>);
     const go = vi.fn();
     dirtyGuard.leave(go);

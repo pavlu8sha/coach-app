@@ -55,7 +55,7 @@ describe('иконка в ListRow', () => {
     expect(css).toMatch(/\.ks-row-ico \{[^}]*flex: none;[^}]*width: 24px;[^}]*height: 24px;/);
   });
 
-  it('«Ещё» передаёт иконки разделов', () => {
+  it('«Еще» передает иконки разделов', () => {
     const src: string = readFileSync('src/screens/More.tsx', 'utf8');
     expect(src).toMatch(/<ListRow key=\{s\.id\} icon=\{s\.icon\}/);
   });
@@ -66,7 +66,7 @@ describe('«Меню»: иконки в обоих списках', () => {
     fake.db.clubs = [{ id: 'c1' }];
     fake.db.club_settings = [];
   });
-  it('у каждой строки «На панели» и «В «Ещё»» есть значок', async () => {
+  it('у каждой строки «На панели» и «В «Еще»» есть значок', async () => {
     const { container } = render(<MenuSettings onChanged={() => {}} />);
     await waitFor(() => expect(screen.getByLabelText('На панель: Запросы')).toBeTruthy());
     const rows = container.querySelectorAll('.ks-row');

@@ -9,7 +9,7 @@ const errText = (m: string) =>
   m.includes('forbidden') ? 'Нет прав: реквизиты и правила правит только администратор.'
   : m.includes('bad details') ? 'Проверьте реквизиты: все четыре значения должны быть заполнены.'
   : m.includes('bad rules') ? 'Проверьте правила: у каждого раздела нужны заголовок и хотя бы один пункт.'
-  : m.includes('Could not find the function') || m.includes('payment_info') ? 'Раздел ещё не установлен в базе (миграция 0099).'
+  : m.includes('Could not find the function') || m.includes('payment_info') ? 'Раздел еще не установлен в базе (миграция 0099).'
   : 'Не удалось сохранить.';
 
 const toLines = (items: string[]) => items.join('\n');
@@ -27,7 +27,7 @@ function Form({ initial }: { initial: PaymentInfoData }) {
     setValues(FALLBACK_PAYMENT_INFO.details.map(d => d.value));
     setTitles(FALLBACK_PAYMENT_INFO.rules.map(r => r.title));
     setTexts(FALLBACK_PAYMENT_INFO.rules.map(r => toLines(r.items)));
-    setMsg({ ok: true, text: 'Подставлены утверждённые значения. Нажмите «Сохранить», чтобы применить.' });
+    setMsg({ ok: true, text: 'Подставлены утвержденные значения. Нажмите «Сохранить», чтобы применить.' });
   };
   const rules = titles.map((title, i) => ({ title: title.trim(), items: fromLines(texts[i]) }));
   useDirtyGuard(JSON.stringify([values, titles, texts]) !== saved);
@@ -45,7 +45,7 @@ function Form({ initial }: { initial: PaymentInfoData }) {
   return (
     <>
       <p className="muted" style={{ marginBottom: 12 }}>
-        Реквизиты и правила видят родители на экране «Оплата». Названия реквизитов менять нельзя, добавлять другие банковские поля без согласования с владельцем тоже. Пишите только утверждённые условия.
+        Реквизиты и правила видят родители на экране «Оплата». Названия реквизитов менять нельзя, добавлять другие банковские поля без согласования с владельцем тоже. Пишите только утвержденные условия.
       </p>
       <h3>Реквизиты</h3>
       {initial.details.map((d, i) => (
@@ -61,7 +61,7 @@ function Form({ initial }: { initial: PaymentInfoData }) {
       {msg && <p className={msg.ok ? 'ks-ok' : 'error'}>{msg.text}</p>}
       <button type="button" className="ks-btn" disabled={busy || invalid} onClick={() => void save()}>Сохранить</button>
       <div style={{ height: 8 }} />
-      <button type="button" className="ks-btn secondary" disabled={busy} onClick={reset}>Вернуть утверждённые значения</button>
+      <button type="button" className="ks-btn secondary" disabled={busy} onClick={reset}>Вернуть утвержденные значения</button>
     </>
   );
 }

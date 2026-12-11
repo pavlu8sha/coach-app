@@ -21,13 +21,13 @@ describe('белый список хранилища', () => {
 
   it('поиск, имена, суммы и любой недекларированный текст не попадают в снимок', () => {
     const snap = buildSnapshot(
-      { active: 'players', stacks: { players: [entry({ ui: { q: 'Иванов Пётр', note: 'долг 5000', status: 'paused', draft: { name: 'Пётр' } } })] } },
+      { active: 'players', stacks: { players: [entry({ ui: { q: 'Иванов Петр', note: 'долг 5000', status: 'paused', draft: { name: 'Петр' } } })] } },
       specs,
     );
     const json = JSON.stringify(snap);
     expect(json).not.toContain('Иванов');
     expect(json).not.toContain('5000');
-    expect(json).not.toContain('Пётр');
+    expect(json).not.toContain('Петр');
     expect(snap.stacks.players[0].ui).toEqual({ status: 'paused' });
   });
 
@@ -37,7 +37,7 @@ describe('белый список хранилища', () => {
   });
 
   it('params допускают только UUID или короткие slug', () => {
-    const snap = buildSnapshot({ active: 'players', stacks: { players: [entry({ params: { id: U, section: 'camps', name: 'Иванов Пётр', long: 'x'.repeat(80) } })] } }, specs);
+    const snap = buildSnapshot({ active: 'players', stacks: { players: [entry({ params: { id: U, section: 'camps', name: 'Иванов Петр', long: 'x'.repeat(80) } })] } }, specs);
     expect(snap.stacks.players[0].params).toEqual({ id: U, section: 'camps' });
   });
 
@@ -50,7 +50,7 @@ describe('белый список хранилища', () => {
     expect(loadSnapshot('u2', 'real')).toBeNull();
   });
 
-  it('чужая версия формата и повреждённые данные сбрасываются', () => {
+  it('чужая версия формата и поврежденные данные сбрасываются', () => {
     localStorage.setItem(storageKey('u1', 'real'), JSON.stringify({ v: STORAGE_VERSION + 1, active: null, day: '2026-11-06', stacks: {} }));
     expect(loadSnapshot('u1', 'real')).toBeNull();
     expect(localStorage.getItem(storageKey('u1', 'real'))).toBeNull();
@@ -59,7 +59,7 @@ describe('белый список хранилища', () => {
     expect(localStorage.getItem(storageKey('u1', 'real'))).toBeNull();
   });
 
-  it('выход из аккаунта удаляет всё состояние навигации и не трогает остальное', () => {
+  it('выход из аккаунта удаляет все состояние навигации и не трогает остальное', () => {
     saveSnapshot('u1', 'real', { v: 1, active: null, day: '2026-11-06', stacks: {} });
     saveSnapshot('u2', 'parent', { v: 1, active: null, day: '2026-11-06', stacks: {} });
     localStorage.setItem('ks.parentMode', '1');

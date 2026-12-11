@@ -127,14 +127,14 @@ export default function PlayerCardLink({ playerId, filled, onShowBack }: { playe
       )}
       {st.status === 'ready' && (
         <>
-          <p className="muted">Ссылку увидит любой, кому вы её отправите. Фамилия, фото и статистика не показываются, только выбранные поля.</p>
+          <p className="muted">Ссылку увидит любой, кому вы ее отправите. Фамилия, фото и статистика не показываются, только выбранные поля.</p>
           {toggles(busy)}
           {!st.active && !confirming && (
             <button type="button" className="ks-btn" disabled={busy || !anyOn(draft)} onClick={() => setConfirming(true)}>Создать ссылку</button>
           )}
           {!st.active && confirming && (
             <div role="group" aria-label="Подтверждение">
-              <p>Создать публичную ссылку? Выбранные поля сможет открыть любой, у кого она есть. Отключить её можно в любой момент.</p>
+              <p>Создать публичную ссылку? Выбранные поля сможет открыть любой, у кого она есть. Отключить ее можно в любой момент.</p>
               <div className="ks-pcard-actions">
                 <button type="button" className="ks-btn" disabled={busy} onClick={() => void create()}>Создать</button>
                 <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => setConfirming(false)}>Отмена</button>

@@ -10,7 +10,7 @@ import { lastDay } from './OwnerIncome';
 import { ownerRequestKey, clearOwnerRequestKey } from '../lib/ownerRequestKey';
 
 // Экран владельца клуба (#269, шаг 1): журнал фактических расходов. Условия: docs/acceptance/owner-finance-269-expenses-2026-12-04.md.
-// Данные и право доступа даёт сервер (owner_expense_*; 0250): клуб и пользователь в вызов не передаются.
+// Данные и право доступа дает сервер (owner_expense_*; 0250): клуб и пользователь в вызов не передаются.
 interface Cat { id: string; name: string; archived_at: string | null; expense_count: number }
 interface Exp { id: string; category_id: string; category_name: string; spent_on: string; amount: number; location: string | null; method: string | null; comment: string | null; voided: boolean; void_reason: string | null }
 interface Sum {
@@ -39,16 +39,16 @@ const ERR: [string, string][] = [
   ['bad template', 'Шаблон не найден или в архиве: обновите экран.'],
   ['template used', 'По шаблону уже вносились расходы: его можно только отправить в архив.'],
   ['reason required', 'Укажите причину отмены (до 300 символов).'],
-  ['voided', 'Расход уже отменён.'],
+  ['voided', 'Расход уже отменен.'],
   ['not found', 'Запись не найдена: обновите экран.'],
   ['ambiguous club', 'У владельца несколько клубов: раздел пока не поддерживает такой случай.'],
   ['bad period', 'Период указан неверно.'],
   ['request id reused', 'Данные изменились после неудачной попытки. Проверьте журнал и повторите.'],
   ['request id required', 'Нужна свежая версия приложения: закройте и откройте его заново.'],
-  ['network', 'Нет связи. Попробуйте ещё раз.'],
+  ['network', 'Нет связи. Попробуйте еще раз.'],
 ];
 const KEY_SCOPE = 'expense';
-const expErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? 'Не получилось. Попробуйте ещё раз.';
+const expErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? 'Не получилось. Попробуйте еще раз.';
 const isForbidden = (e: { message: string; code?: string }) => e.code === '42501' || /forbidden/i.test(e.message);
 const monthsBack = () => {
   const out: string[] = [];
@@ -403,12 +403,12 @@ export default function OwnerExpenses() {
               {cats.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </label>
-          <button type="button" className="ks-btn secondary sm" onClick={() => setShowVoided(!showVoided)}>{showVoided ? 'Скрыть отменённые' : 'Показать отменённые'}</button>
+          <button type="button" className="ks-btn secondary sm" onClick={() => setShowVoided(!showVoided)}>{showVoided ? 'Скрыть отмененные' : 'Показать отмененные'}</button>
           {list.items.length === 0 && <EmptyState icon="box" title="Расходов за период нет" />}
           {list.items.map(e => (
             <div key={e.id}>
               <ListRow title={e.category_name}
-                sub={[[e.voided ? 'Отменён' : null, fmtDate(e.spent_on), e.location, e.method, e.comment].filter(Boolean).join(' · '), e.voided && e.void_reason ? `Причина: ${e.void_reason}` : null].filter(Boolean) as string[]}
+                sub={[[e.voided ? 'Отменен' : null, fmtDate(e.spent_on), e.location, e.method, e.comment].filter(Boolean).join(' · '), e.voided && e.void_reason ? `Причина: ${e.void_reason}` : null].filter(Boolean) as string[]}
                 end={<Pill tone="neutral">{gel(e.amount)}</Pill>} />
               {!e.voided && (
                 <div className="ks-btns">
@@ -419,7 +419,7 @@ export default function OwnerExpenses() {
             </div>
           ))}
           {list.items.length < list.total && (
-            <button type="button" className="ks-btn" disabled={more} onClick={() => void loadMore()}>{more ? 'Загружаю…' : 'Показать ещё'}</button>
+            <button type="button" className="ks-btn" disabled={more} onClick={() => void loadMore()}>{more ? 'Загружаю…' : 'Показать еще'}</button>
           )}
         </>
       )}

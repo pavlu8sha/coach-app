@@ -15,7 +15,7 @@ const fmt = (iso: string | null) => (iso ? iso.slice(8, 10) + '.' + iso.slice(5,
 
 /** 1 визит, 2–4 визита, 5+ визитов. */
 const visitsWord = (n: number) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'визит' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'визита' : 'визитов'}`;
-/** Статус типа оплаты ребёнка (0200, 0229); для ребёнка на абонементе без периода строки нет. */
+/** Статус типа оплаты ребенка (0200, 0229); для ребенка на абонементе без периода строки нет. */
 function payModeLine(pm: PayMode | null | undefined, today: string): string | null {
   if (!pm?.pay_mode_from) return null;
   const from = fmt(pm.pay_mode_from);
@@ -32,7 +32,7 @@ const monthName = (iso: string) => {
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
 
-// Оплаты ребёнка по месяцам (внесённые суммы) и долг по абонементу (docs/DEBT_RULES.md), если администратор включил его показ.
+// Оплаты ребенка по месяцам (внесенные суммы) и долг по абонементу (docs/DEBT_RULES.md), если администратор включил его показ.
 export default function Payments() {
   const [kids, setKids] = useState<Kid[] | null>(null);
   const [debts, setDebts] = useState<Debt[]>([]);
@@ -67,7 +67,7 @@ export default function Payments() {
           k.months = [...byMonth.entries()].map(([month, sum]) => ({ month, sum })).sort((a, b) => (a.month < b.month ? 1 : -1));
         }
       }
-      // Тип оплаты ребёнка: сбой чтения не должен выглядеть как «оплаты за визит нет»
+      // Тип оплаты ребенка: сбой чтения не должен выглядеть как «оплаты за визит нет»
       let payFailed = false;
       for (const k of list) {
         try { k.pay = await loadPayMode(k.id); } catch { payFailed = true; }
@@ -91,13 +91,13 @@ export default function Payments() {
       ) : !kids ? (
         <div role="status" aria-label="Загрузка"><SkeletonRows count={2} card /></div>
       ) : !kids.length ? (
-        <p className="muted">Оплаты появятся, когда администратор подтвердит связь с ребёнком.</p>
+        <p className="muted">Оплаты появятся, когда администратор подтвердит связь с ребенком.</p>
       ) : (
         <>
       {debtError && (
         <section className="ks-card" role="alert" aria-live="polite">
           <h2>Не удалось загрузить задолженность</h2>
-          <p className="muted">История внесённых платежей показана ниже, но сведения о долгах могут быть неполными. Проверьте соединение и повторите загрузку.</p>
+          <p className="muted">История внесенных платежей показана ниже, но сведения о долгах могут быть неполными. Проверьте соединение и повторите загрузку.</p>
           <button type="button" onClick={() => { setError(null); setReload(n => n + 1); }}>Повторить загрузку</button>
         </section>
       )}
@@ -176,7 +176,7 @@ export default function Payments() {
       })}
         </>
       )}
-      <p className="muted note">Показаны внесённые суммы по месяцам. Если что-то не сходится, напишите администратору клуба.</p>
+      <p className="muted note">Показаны внесенные суммы по месяцам. Если что-то не сходится, напишите администратору клуба.</p>
     </main>
   );
 }

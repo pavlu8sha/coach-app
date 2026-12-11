@@ -9,7 +9,7 @@ import { BackNav } from '../ui/nav';
 import { Failure, Loading } from './Message';
 
 const TEMPLATES = ['Цели и принципы клуба', 'Правила клуба', 'Правила посещения', 'Полезная информация'];
-const NOT_INSTALLED = 'Раздел ещё не установлен в базе (миграции 0111, 0113 и 0114).';
+const NOT_INSTALLED = 'Раздел еще не установлен в базе (миграции 0111, 0113 и 0114).';
 
 const errText = (message: string) =>
   message.includes('forbidden') ? 'Нет прав: материалы клуба может изменять только администратор.'
@@ -27,13 +27,13 @@ const loadErr = (message: string) =>
   message.includes('club_articles') || message.includes('Could not find') ? NOT_INSTALLED : fallbackError(message);
 
 // Управление материалами клуба (#236): редактирует только администратор, тренеры раздел не ведут.
-// Права всё равно проверяет база; здесь только не показываем заведомо недоступное редактирование.
+// Права все равно проверяет база; здесь только не показываем заведомо недоступное редактирование.
 export default function AdminArticles() {
   const [rows, setRows] = useState<ClubArticle[] | null>(null);
   const [isAdmin, setAdmin] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const nav = useNav();
-  // редактор — запись стека: «Назад» и системная кнопка закрывают его, список остаётся на прежнем месте
+  // редактор — запись стека: «Назад» и системная кнопка закрывают его, список остается на прежнем месте
   const editId = nav.top.screen === 'edit' ? nav.top.params.id : null;
   const editing: ClubArticle | 'new' | null = editId === 'new' ? 'new' : (editId ? (rows?.find(a => a.id === editId) ?? null) : null);
   const [newTitle, setNewTitle] = useState('');

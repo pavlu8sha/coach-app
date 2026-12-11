@@ -29,7 +29,7 @@ describe('C1: поля legacy .field', () => {
 });
 
 describe('C2: подписи и заголовки', () => {
-  it('.ks-label определён один раз и выглядит как прежде (подпись группы: 12 px, 800, капсом)', () => {
+  it('.ks-label определен один раз и выглядит как прежде (подпись группы: 12 px, 800, капсом)', () => {
     const l = rules(kit, '.ks-label');
     expect(l).toHaveLength(1);
     expect(l[0]).toContain('display: block');

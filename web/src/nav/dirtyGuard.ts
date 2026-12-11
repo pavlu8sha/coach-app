@@ -1,4 +1,4 @@
-// Предупреждение о несохранённых изменениях. Форма сообщает «есть правки» через useDirtyGuard; любой уход
+// Предупреждение о несохраненных изменениях. Форма сообщает «есть правки» через useDirtyGuard; любой уход
 // (кнопка «Назад», системная «Назад», нативная кнопка Telegram, смена вкладки) сначала спрашивает подтверждение.
 // Закрытие вкладки и обновление: beforeunload в браузере и enableClosingConfirmation в Telegram (где платформа это позволяет).
 // Сами правки нигде не сохраняются: черновики на диск не пишем.
@@ -52,7 +52,7 @@ class DirtyGuard {
       this.unloadOn = on;
       if (on) window.addEventListener('beforeunload', this.onUnload);
       else window.removeEventListener('beforeunload', this.onUnload);
-      // Telegram не даёт перехватить закрытие или перезагрузку, только включить стандартное подтверждение (где клиент его поддерживает)
+      // Telegram не дает перехватить закрытие или перезагрузку, только включить стандартное подтверждение (где клиент его поддерживает)
       const app = tgApp();
       if (inTelegram() && app) {
         if (on) app.enableClosingConfirmation?.();
@@ -88,7 +88,7 @@ export function useDirtySignature(signature: string, ready = true): () => void {
   }, []);
 }
 
-/** Форма сообщает, что в ней есть несохранённые правки. При размонтировании (сохранение, уход) отметка снимается. */
+/** Форма сообщает, что в ней есть несохраненные правки. При размонтировании (сохранение, уход) отметка снимается. */
 export function useDirtyGuard(dirty: boolean): void {
   const token = useRef<symbol>(Symbol('dirty'));
   useEffect(() => {

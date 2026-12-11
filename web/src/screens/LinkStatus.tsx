@@ -10,21 +10,21 @@ import { loadMyChildren } from '../lib/myChildren';
 
 export interface Req { id: string; status: 'pending' | 'approved' | 'rejected'; player_id?: string | null; players: { full_name: string } | null }
 
-// Фактический доступ к ребёнку по подтверждённому запросу (#761): текст берётся из него, а не из одного статуса
+// Фактический доступ к ребенку по подтвержденному запросу (#761): текст берется из него, а не из одного статуса
 type Access = 'visible' | 'consent' | 'missing' | 'unknown';
 
 // Статус и пояснение показываем только те, что следуют из самого статуса: сроков не обещаем, причин отказа не знаем.
 export const STATUS: Record<Req['status'], { label: string; tone: Tone; text: string }> = {
-  pending: { label: 'Ждёт подтверждения', tone: 'warning', text: 'Администратор клуба проверит запрос. Пока ждёте, приложением можно пользоваться: ребёнок появится на вкладке «Ребёнок» после подтверждения.' },
-  approved: { label: 'Подтверждено', tone: 'success', text: 'Запрос подтверждён.' }, // подробный текст зависит от фактического доступа: ACCESS_TEXT
+  pending: { label: 'Ждет подтверждения', tone: 'warning', text: 'Администратор клуба проверит запрос. Пока ждете, приложением можно пользоваться: ребенок появится на вкладке «Ребенок» после подтверждения.' },
+  approved: { label: 'Подтверждено', tone: 'success', text: 'Запрос подтвержден.' }, // подробный текст зависит от фактического доступа: ACCESS_TEXT
   rejected: { label: 'Отклонено', tone: 'danger', text: 'Можно попробовать снова или спросить администратора клуба.' },
 };
 
 const ACCESS_TEXT: Record<Access, string> = {
-  visible: 'Ребёнок привязан и виден на вкладке «Ребёнок».',
-  consent: 'Запрос подтверждён. Осталось принять согласие, после этого ребёнок появится на вкладке «Ребёнок».',
-  missing: 'Запрос подтверждён, но ребёнок пока не отображается. Нажмите «Проверить снова». Если не помогло, напишите администратору клуба.',
-  unknown: 'Запрос подтверждён. Не удалось проверить, виден ли ребёнок. Нажмите «Проверить снова».',
+  visible: 'Ребенок привязан и виден на вкладке «Ребенок».',
+  consent: 'Запрос подтвержден. Осталось принять согласие, после этого ребенок появится на вкладке «Ребенок».',
+  missing: 'Запрос подтвержден, но ребенок пока не отображается. Нажмите «Проверить снова». Если не помогло, напишите администратору клуба.',
+  unknown: 'Запрос подтвержден. Не удалось проверить, виден ли ребенок. Нажмите «Проверить снова».',
 };
 
 // Сообщения по ответам функций cancel_link / retry_link (см. db/migrations/0017_link_cancel_retry.sql)
@@ -34,9 +34,9 @@ const actionKnown = (m: string): string | null =>
     : m.includes('retry too soon')
     ? 'Повторить можно не раньше чем через сутки после отказа.'
     : m.includes('too many pending')
-      ? 'Слишком много неподтверждённых запросов. Дождитесь ответа администратора.'
+      ? 'Слишком много неподтвержденных запросов. Дождитесь ответа администратора.'
       : m.includes('already decided') || m.includes('not rejected')
-        ? 'Запрос уже обработан администратором. Список обновлён.'
+        ? 'Запрос уже обработан администратором. Список обновлен.'
         : m.includes('consent required')
           ? 'Для повторного запроса нужно действующее согласие. Обратитесь к администратору клуба.'
           : m.includes('Could not find the function') || m.includes('schema cache')
@@ -44,7 +44,7 @@ const actionKnown = (m: string): string | null =>
             : null;
 const actionError = (e: unknown) => userError(e, actionKnown);
 
-// Запросы родителя на привязку ребёнка и их статусы. Можно отменить неподтверждённый запрос и повторить отклонённый.
+// Запросы родителя на привязку ребенка и их статусы. Можно отменить неподтвержденный запрос и повторить отклоненный.
 export default function LinkStatus({ onBack }: { onBack: () => void }) {
   const { ask, dialog: confirmDialog } = useConfirm();
   const [reqs, setReqs] = useState<Req[] | null>(null);
@@ -54,7 +54,7 @@ export default function LinkStatus({ onBack }: { onBack: () => void }) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ id: string; text: string } | null>(null);
   const askCancel = async (id: string) => {
-    if (!(await ask({ title: 'Отменить запрос?', note: 'Ребёнок снова появится в поиске.', confirmLabel: 'Отменить запрос', danger: true }))) return;
+    if (!(await ask({ title: 'Отменить запрос?', note: 'Ребенок снова появится в поиске.', confirmLabel: 'Отменить запрос', danger: true }))) return;
     await act(id, 'cancel_link');
   };
 
@@ -65,11 +65,11 @@ export default function LinkStatus({ onBack }: { onBack: () => void }) {
         const me = (await supabase.auth.getUser()).data.user?.id;
         if (cancelled) return;
         if (!me) return setError('Нет сессии');
-        const r = await loadMyLinkRequests(me); // имя ребёнка из my_link_requests() (0217): до подтверждения родитель не видит строку players
+        const r = await loadMyLinkRequests(me); // имя ребенка из my_link_requests() (0217): до подтверждения родитель не видит строку players
         if (cancelled) return;
         if (r.error) return setError(actionError(r.error));
         const list = r.reqs ?? [];
-        // фактический доступ нужен только для подтверждённых запросов; сбой проверки не блокирует список статусов (#761)
+        // фактический доступ нужен только для подтвержденных запросов; сбой проверки не блокирует список статусов (#761)
         let acc: typeof access = null;
         if (list.some(x => x.status === 'approved')) {
           const [ch, pc] = await Promise.all([loadMyChildren(), loadPendingConsents()]);
@@ -79,7 +79,7 @@ export default function LinkStatus({ onBack }: { onBack: () => void }) {
         setAccess(acc);
         setReqs(list);
       } catch (e) {
-        if (!cancelled) setError(actionError(e)); // отказ загрузки не остаётся необработанным, «Повторить» доступна
+        if (!cancelled) setError(actionError(e)); // отказ загрузки не остается необработанным, «Повторить» доступна
       }
     })();
     return () => { cancelled = true; };
@@ -113,7 +113,7 @@ export default function LinkStatus({ onBack }: { onBack: () => void }) {
       <BackNav onBack={onBack} managed />
       <h1>Статус привязки</h1>
       {reqs.length === 0 ? (
-        <EmptyState icon="users" title="Запросов пока нет" text="Найдите ребёнка и отправьте запрос на привязку." />
+        <EmptyState icon="users" title="Запросов пока нет" text="Найдите ребенка и отправьте запрос на привязку." />
       ) : (
         reqs.map(r => {
           const s = STATUS[r.status];

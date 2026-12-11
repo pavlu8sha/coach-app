@@ -14,28 +14,28 @@ import { loadMyLinkRequests } from '../lib/linkRequests';
 interface Found { player_id: string; full_name: string; group_name: string | null }
 /** Открыта ли политика поверх экрана с формой привязки (запись стека 'policy'). */
 export const useLinkPolicyOpen = () => Boolean(useSubEntry('policy'));
-/** Прячет остальное содержимое экрана, пока открыта политика: форма (поиск, согласие) остаётся смонтированной, видна только политика. */
+/** Прячет остальное содержимое экрана, пока открыта политика: форма (поиск, согласие) остается смонтированной, видна только политика. */
 export const HideWhen = ({ hide, children }: { hide: boolean; children: React.ReactNode }) => (
   <div style={{ display: hide ? 'none' : 'contents' }}>{children}</div>
 );
 
-// Родитель ищет ребёнка по имени и отправляет запрос; связь создаёт администратор.
+// Родитель ищет ребенка по имени и отправляет запрос; связь создает администратор.
 const MIN = 3; // функция поиска в базе ищет от 3 букв
-const LIMIT = 5; // и отдаёт не больше 5 детей
+const LIMIT = 5; // и отдает не больше 5 детей
 
 // Ожидаемые ошибки базы — человеческим языком; остальное (сеть, неизвестное) переводит userError, технический текст родителю не показываем
 const linkKnown = (m: string): string | null =>
   m.includes('consent') ? 'Нужно согласие. Отметьте его ниже.'
   : m.includes('search limit') ? 'Слишком много поисков. Подождите несколько минут и попробуйте снова.'
   : m.includes('link request limit') ? 'Слишком много запросов и отмен за час. Попробуйте позже.'
-  : m.includes('too many') ? 'Слишком много неподтверждённых запросов. Дождитесь ответа администратора клуба.'
-  : m.includes('player not found') ? 'Этого ребёнка больше нет в списке. Обновите поиск.'
+  : m.includes('too many') ? 'Слишком много неподтвержденных запросов. Дождитесь ответа администратора клуба.'
+  : m.includes('player not found') ? 'Этого ребенка больше нет в списке. Обновите поиск.'
   : m.includes('not authenticated') ? 'Сессия закончилась. Закройте приложение и откройте снова.'
   : m.includes('Could not find the function') || m.includes('schema cache') ? 'Это действие пока недоступно.'
   : null;
 const linkError = (e: unknown) => userError(e, linkKnown);
 
-// Родитель ищет ребёнка по имени, выбирает его, соглашается и отправляет запрос; связь создаёт администратор.
+// Родитель ищет ребенка по имени, выбирает его, соглашается и отправляет запрос; связь создает администратор.
 export default function Link({ onApproved, onOpenStatus }: { onApproved?: () => void; onOpenStatus?: () => void }) {
   const [q, setQ] = useState('');
   const [found, setFound] = useState<Found[] | null>(null);
@@ -50,12 +50,12 @@ export default function Link({ onApproved, onOpenStatus }: { onApproved?: () => 
   const notified = useRef(false); // «подтверждено» сообщаем родителю экрана один раз, иначе обновление зацикливается
   const c = CONSENT[preferredLang()];
 
-  // true: список запросов обновлён. report=false: после отправки сбой не выдаётся за ошибку самой отправки (#761), его показывает вызывающий
+  // true: список запросов обновлен. report=false: после отправки сбой не выдается за ошибку самой отправки (#761), его показывает вызывающий
   const loadReqs = useCallback(async (report = true): Promise<boolean> => {
     try {
       const me = (await supabase.auth.getUser()).data.user?.id;
       if (!me) return false;
-      const r = await loadMyLinkRequests(me); // имя ребёнка из my_link_requests() (0217), до подтверждения его нет в players
+      const r = await loadMyLinkRequests(me); // имя ребенка из my_link_requests() (0217), до подтверждения его нет в players
       if (r.error) {
         if (report) setError(linkError(r.error));
         return false;
@@ -68,7 +68,7 @@ export default function Link({ onApproved, onOpenStatus }: { onApproved?: () => 
       }
       return true;
     } catch (e) {
-      if (report) setError(linkError(e)); // отказ загрузки не остаётся необработанным
+      if (report) setError(linkError(e)); // отказ загрузки не остается необработанным
       return false;
     }
   }, [onApproved]);
@@ -104,7 +104,7 @@ export default function Link({ onApproved, onOpenStatus }: { onApproved?: () => 
       if (r.error) return setError(linkError(r.error));
       setFound(f => (f ?? []).filter(x => x.player_id !== id));
       setSelected(null);
-      if (!(await loadReqs(false))) return setStaleSent(true); // запрос ушёл, список не обновился: не открываем устаревший статус и не пугаем ошибкой отправки
+      if (!(await loadReqs(false))) return setStaleSent(true); // запрос ушел, список не обновился: не открываем устаревший статус и не пугаем ошибкой отправки
       setStaleSent(false);
       onOpenStatus?.(); // показать статус только что отправленного запроса
     } catch (e) {
@@ -127,15 +127,15 @@ export default function Link({ onApproved, onOpenStatus }: { onApproved?: () => 
   };
 
   const chosen = found?.find(f => f.player_id === selected) ?? null;
-  // В Telegram запрос отправляет главная кнопка Telegram для выбранного ребёнка; в браузере — кнопка под списком
+  // В Telegram запрос отправляет главная кнопка Telegram для выбранного ребенка; в браузере — кнопка под списком
   const native = useMainButton({ text: 'Отправить запрос', visible: Boolean(chosen) && agreed, enabled: !busy, loading: busy, onClick: () => selected && void request(selected) });
 
   if (policy) return <Privacy onBack={() => nav.back()} />;
 
   return (
     <section className="ks-card">
-      <h2>Добавить ребёнка</h2>
-      <p className="muted">Введите фамилию и имя ребёнка латиницей, как в заявке клуба (например, Ivanov Max). Порядок слов не важен. Администратор клуба подтвердит, что это ваш ребёнок.</p>
+      <h2>Добавить ребенка</h2>
+      <p className="muted">Введите фамилию и имя ребенка латиницей, как в заявке клуба (например, Ivanov Max). Порядок слов не важен. Администратор клуба подтвердит, что это ваш ребенок.</p>
       <form
         className="search"
         onSubmit={e => {
@@ -143,12 +143,12 @@ export default function Link({ onApproved, onOpenStatus }: { onApproved?: () => 
           void search();
         }}
       >
-        <input value={q} onChange={e => setQ(e.target.value)} placeholder="Ivanov Max" autoComplete="off" {...searchFocusProps} aria-label="Фамилия или имя ребёнка" aria-describedby="link-hint" />
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder="Ivanov Max" autoComplete="off" {...searchFocusProps} aria-label="Фамилия или имя ребенка" aria-describedby="link-hint" />
         <button className="ks-btn sm" disabled={busy || short}>
           Найти
         </button>
       </form>
-      <p id="link-hint" className="muted note">{short && q.trim().length > 0 ? `Введите ещё ${MIN - q.trim().length} ${MIN - q.trim().length === 1 ? 'букву' : 'буквы'}: поиск начинается от ${MIN} букв.` : `Поиск начинается от ${MIN} букв.`}</p>
+      <p id="link-hint" className="muted note">{short && q.trim().length > 0 ? `Введите еще ${MIN - q.trim().length} ${MIN - q.trim().length === 1 ? 'букву' : 'буквы'}: поиск начинается от ${MIN} букв.` : `Поиск начинается от ${MIN} букв.`}</p>
       {error && <p className="error" role="alert">{error}</p>}
       {staleSent && (
         <div className="note" role="status">
@@ -164,7 +164,7 @@ export default function Link({ onApproved, onOpenStatus }: { onApproved?: () => 
         </button>
       )}
       {found && found.length === 0 && (
-        <EmptyState icon="search" title="Ничего не найдено" text="Проверьте написание: имя и фамилию лучше вводить латиницей, порядок слов не важен. Ребёнка, на которого уже отправлен запрос, в поиске нет: смотрите «Статус запросов». Если не получается, напишите администратору клуба." />
+        <EmptyState icon="search" title="Ничего не найдено" text="Проверьте написание: имя и фамилию лучше вводить латиницей, порядок слов не важен. Ребенка, на которого уже отправлен запрос, в поиске нет: смотрите «Статус запросов». Если не получается, напишите администратору клуба." />
       )}
       {found && found.length === 0 && (
         <p className="note">
@@ -173,7 +173,7 @@ export default function Link({ onApproved, onOpenStatus }: { onApproved?: () => 
       )}
       {found && found.length > 0 && (
         <div style={{ marginTop: 12 }}>
-          <p className="muted note" style={{ marginBottom: 8 }}>Выберите своего ребёнка:</p>
+          <p className="muted note" style={{ marginBottom: 8 }}>Выберите своего ребенка:</p>
           {found.map(f => (
             <ListRow
               key={f.player_id}

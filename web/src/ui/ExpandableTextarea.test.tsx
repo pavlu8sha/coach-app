@@ -23,7 +23,7 @@ describe('ExpandableTextarea', () => {
     expect(box().value).toBe('Первая строка\nВторая строка');
   });
 
-  it('правка в развёрнутом виде сохраняется после сворачивания', () => {
+  it('правка в развернутом виде сохраняется после сворачивания', () => {
     render(<Host />);
     fireEvent.click(screen.getByRole('button', { name: 'Развернуть на весь экран' }));
     fireEvent.change(box(), { target: { value: 'Новый текст' } });

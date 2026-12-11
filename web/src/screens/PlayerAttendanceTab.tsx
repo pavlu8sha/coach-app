@@ -91,7 +91,7 @@ function Attendance({ playerId }: { playerId: string }) {
           </select>
         </label>
       )}
-      <p className="muted" style={{ margin: '10px 0' }}>История групповых занятий собирается с первой отметки ребёнка. «Нет отметки» значит, что тренер не отметил посещение.</p>
+      <p className="muted" style={{ margin: '10px 0' }}>История групповых занятий собирается с первой отметки ребенка. «Нет отметки» значит, что тренер не отметил посещение.</p>
       {error && (
         <p className="error" role="alert">
           Не удалось загрузить посещаемость: {error}{' '}
@@ -122,7 +122,7 @@ function Attendance({ playerId }: { playerId: string }) {
           </ul>
         </>
       )}
-      {rows && canMore && !error && <button type="button" className="ks-btn secondary" style={{ marginTop: 10 }} disabled={busy} onClick={more}>Показать ещё</button>}
+      {rows && canMore && !error && <button type="button" className="ks-btn secondary" style={{ marginTop: 10 }} disabled={busy} onClick={more}>Показать еще</button>}
     </>
   );
 }

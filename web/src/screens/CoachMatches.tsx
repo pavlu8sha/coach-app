@@ -30,7 +30,7 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
   const [matches, setMatches] = useState<Match[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
-  // Вложенные экраны (матч, событие, создание матча с подтверждением) — записи стека раздела; список остаётся под ними
+  // Вложенные экраны (матч, событие, создание матча с подтверждением) — записи стека раздела; список остается под ними
   const nav = useNav();
   const [team, setTeam] = useNavState('cm.team', '', { entry: 0 });
   const [tours, setTours] = useState<Map<string, Tour>>(new Map());
@@ -38,7 +38,7 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
   const [playedBy, setPlayedBy] = useState<Map<string, number>>(new Map());
   // «Добавить матч»: одно окно — события (чемпионаты, фестивали), где добавляется игра, и команды для товарищеского или кубкового матча
   const [addStep, setAddStep] = useState<'pick' | null>(null);
-  // по умолчанию матч создаётся с подтверждением участия; уже сыгранный матч вводится старой формой (решение владельца 2026-11-20)
+  // по умолчанию матч создается с подтверждением участия; уже сыгранный матч вводится старой формой (решение владельца 2026-11-20)
   const [played, setPlayed] = useState(false);
   const [addTeam, setAddTeam] = useNavState('cm.addTeam', '', { entry: 0 });
   // только что созданный матч с подтверждением: список перечитывается, затем открывается единый экран матча
@@ -54,17 +54,17 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
 
   useEffect(() => {
     void (async () => {
-      // события (чемпионаты, фестивали, кубки) со счётчиками; без миграции 0051 список остаётся прежним
+      // события (чемпионаты, фестивали, кубки) со счетчиками; без миграции 0051 список остается прежним
       const ev = await supabase.rpc('event_list');
       setEvents(ev.error ? [] : ((ev.data ?? []) as EventRow[]));
       let q = supabase.from('matches').select(MATCH_COLS);
-      // команда матча может быть общей для возраста («U9»), когда у тренера группы «U9-A» и «U9-B» (так создаёт матч RsvpCreate): ищем и по группе, и по её возрасту
+      // команда матча может быть общей для возраста («U9»), когда у тренера группы «U9-A» и «U9-B» (так создает матч RsvpCreate): ищем и по группе, и по ее возрасту
       if (!showAll) q = q.in('team', [...new Set(groups.flatMap(g => [g.name, matchTeam(g.name)]))]);
       const r = await q.order('played_on', { ascending: false }).limit(showAll ? 150 : 60);
       if (r.error) return setError(errMsg(r.error));
-      // единый экран матча (PR 1): в общем списке матчи с подтверждением во всех состояниях, черновик и отменённый с пометкой (раньше решение владельца 2026-11-13 показывало только опубликованные)
+      // единый экран матча (PR 1): в общем списке матчи с подтверждением во всех состояниях, черновик и отмененный с пометкой (раньше решение владельца 2026-11-13 показывало только опубликованные)
       let list = (r.data ?? []) as Match[];
-      // игры событий старше последних N матчей иначе пропадают из списка при том, что в событии счётчик игр верный (зимние кубки 2026): дочитываем их по турнирам
+      // игры событий старше последних N матчей иначе пропадают из списка при том, что в событии счетчик игр верный (зимние кубки 2026): дочитываем их по турнирам
       const evIds = (ev.error ? [] : ((ev.data ?? []) as EventRow[])).filter(e => showAll || groups.some(g => g.name === e.team || matchTeam(g.name) === e.team)).map(e => e.id);
       if (evIds.length) {
         const er = await supabase.from('matches').select(MATCH_COLS).in('tournament_id', evIds).order('played_on', { ascending: false }).limit(1000);
@@ -75,7 +75,7 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
       }
       setMatches(list);
       setLoadedRev(reload);
-      // сколько сыграло в каждом матче; порциями, чтобы не упереться в лимит строк; без доступа список остаётся прежним
+      // сколько сыграло в каждом матче; порциями, чтобы не упереться в лимит строк; без доступа список остается прежним
       const ids = list.map(m => m.id);
       const chunks: string[][] = [];
       for (let i = 0; i < ids.length; i += 40) chunks.push(ids.slice(i, i + 40));
@@ -101,7 +101,7 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
   if (screen === 'rsvp.create') return <RsvpCreate groups={groups} all={showAll} preset={nav.top.params.tournament || undefined} onBack={() => nav.back()} onCreated={(id, note) => { nav.back(); setCreatedNote({ id, note }); setOpenAfter({ id, rev: reload + 1 }); setReload(n => n + 1); }} />;
   const openEvent = events.find(e => e.id === topId);
   if (screen === 'rsvp.series' && openEvent) return <SeriesCreate event={openEvent} onBack={() => nav.back()} onDone={text => { nav.back(); setSeriesNote(text); }} />;
-  // форму нового события открывает только администратор (миграция 0195); тренер ведёт состав и игры уже созданных событий
+  // форму нового события открывает только администратор (миграция 0195); тренер ведет состав и игры уже созданных событий
   if (screen === 'event' && (openEvent || (!topId && admin))) {
     if (openEvent) return <EventScreen event={openEvent} groups={groups} admin={admin} onBack={back} notice={seriesNote} seriesDrafts={seriesGroups(matches ?? [], tours, openEvent.id)} onPublishDrafts={async ids => { const r = await supabase.rpc('match_rsvp_publish_series', { p_ids: ids }); if (r.error) return rsvpError(r.error.message); setSeriesNote(`Серия опубликована: матчей ${ids.length}. Родители получили одно сообщение со всеми днями.`); setReload(n => n + 1); return null; }} onAddMatch={() => nav.push('rsvp.create', { tournament: openEvent.id })} onAddSeries={() => nav.push('rsvp.series', { id: openEvent.id })} />;
     const openCreated = async (id: string) => {
@@ -170,14 +170,14 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
           </label>
           {!played ? (
             <>
-              <p className="muted" style={{ fontSize: 13, marginBottom: 8 }}>Родители получат приглашение и ответят, придёт ли игрок. Команду, чемпионат и группу выберете в следующем окне.</p>
+              <p className="muted" style={{ fontSize: 13, marginBottom: 8 }}>Родители получат приглашение и ответят, придет ли игрок. Команду, чемпионат и группу выберете в следующем окне.</p>
               <button type="button" className="ks-btn" onClick={() => { setAddStep(null); nav.push('rsvp.create'); }}>Создать матч</button>
             </>
           ) : (
             <>
           <p className="ks-label">Матч чемпионата или фестиваля</p>
           {champEvents.length === 0 ? (
-            <p className="muted" style={{ fontSize: 13, marginBottom: 8 }}>Событий пока нет.{admin ? ' Создайте чемпионат или фестиваль кнопкой «Новое событие».' : ' Чемпионаты и фестивали создаёт администратор.'}</p>
+            <p className="muted" style={{ fontSize: 13, marginBottom: 8 }}>Событий пока нет.{admin ? ' Создайте чемпионат или фестиваль кнопкой «Новое событие».' : ' Чемпионаты и фестивали создает администратор.'}</p>
           ) : (
             champEvents.map(e => (
               <ListRow key={e.id} title={eventTitle(e)} sub={[e.team, eventCounts(e)]} onClick={() => { setAddStep(null); nav.push('event', { id: e.id }); }} />
@@ -204,12 +204,12 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
         </select>
       )}
       {shown.length === 0 && sections.length === 0 ? (
-        <EmptyState icon="trophy" title="Матчей пока нет" text="Добавьте матч, чтобы внести состав, счёт и голы." />
+        <EmptyState icon="trophy" title="Матчей пока нет" text="Добавьте матч, чтобы внести состав, счет и голы." />
       ) : (
         sections.map(sec => (
           <section key={sec.key}>
             <p className="ks-label">{sec.title}</p>
-            {sec.event && <ListRow title="Состав и игры события" sub={[eventCounts(sec.event)]} end={isCancelled(sec.event) ? <Pill tone="danger">Отменён</Pill> : isFinished(sec.event) ? <Pill tone="neutral">Завершён</Pill> : <Pill tone="success">Идёт</Pill>} onClick={() => nav.push('event', sec.event ? { id: sec.event.id } : undefined)} />}
+            {sec.event && <ListRow title="Состав и игры события" sub={[eventCounts(sec.event)]} end={isCancelled(sec.event) ? <Pill tone="danger">Отменен</Pill> : isFinished(sec.event) ? <Pill tone="neutral">Завершен</Pill> : <Pill tone="success">Идет</Pill>} onClick={() => nav.push('event', sec.event ? { id: sec.event.id } : undefined)} />}
             {sec.items.map(m => {
               const done = m.goals_for !== null && m.goals_against !== null;
               const cup = sec.key === 'other' ? tours.get(m.id) : undefined;
@@ -219,7 +219,7 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
                   key={m.id}
                   title={m.opponent ?? 'Соперник не указан'}
                   sub={[`${fmtDate(m.played_on)}${showAll || groups.length > 1 ? ' · ' + m.team : ''}${cupName ? ' · ' + cupName : ''}${playedBy.get(m.id) ? ' · играло ' + playedBy.get(m.id) : ''}`]}
-                  end={m.lifecycle_status === 'cancelled' ? <Pill tone="danger">Отменён</Pill> : m.lifecycle_status === 'draft' ? <Pill tone="warning">Черновик</Pill> : done ? <span className="ks-score">{m.goals_for}:{m.goals_against}{m.technical ? ' (тех.)' : ''}</span> : <Pill tone="primary">{m.played_on > today() ? 'Предстоит' : 'Без счёта'}</Pill>}
+                  end={m.lifecycle_status === 'cancelled' ? <Pill tone="danger">Отменен</Pill> : m.lifecycle_status === 'draft' ? <Pill tone="warning">Черновик</Pill> : done ? <span className="ks-score">{m.goals_for}:{m.goals_against}{m.technical ? ' (тех.)' : ''}</span> : <Pill tone="primary">{m.played_on > today() ? 'Предстоит' : 'Без счета'}</Pill>}
                   onClick={() => nav.push('form', { id: m.id })}
                 />
               );
@@ -231,20 +231,20 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
   );
 }
 
-// Баллы игрока за матч по правилу владельца (2026-11-26): оценка тренера 1-5 и +1 лучшему игроку, не больше 6; технический результат баллов не даёт
+// Баллы игрока за матч по правилу владельца (2026-11-26): оценка тренера 1-5 и +1 лучшему игроку, не больше 6; технический результат баллов не дает
 // Что сказать после сохранения про баллы: только то, что действительно произошло. model: null, пока правила не загрузились (ничего не утверждаем)
 export function pointsNote(model: boolean | null, hasScore: boolean, technical: boolean, played: number): string {
   if (model === null) return '';
   if (!model) return 'За матчи с этой датой баллы не начисляются: новая система баллов действует с 1 декабря 2026.';
   if (technical) return 'За технический результат баллы не начисляются.';
-  if (!hasScore) return 'Баллы появятся после ввода счёта.';
+  if (!hasScore) return 'Баллы появятся после ввода счета.';
   if (played === 0) return 'Баллы получают только игравшие: отметьте «Играл» и выставьте оценки.';
   return 'Баллы за матч начислены автоматически.';
 }
 const matchPoints = (rating: number | null, best: boolean) => (rating === null ? 0 : Math.min(rating + (best ? 1 : 0), 6));
 // feeMode: у товарищеских и кубковых матчей взнос свой (на матч); у чемпионатов и фестивалей он на событие
 // embedded: форма внутри единого экрана матча (без своей кнопки «Назад» и заголовка); active: раздел «Результат» открыт, только тогда видна кнопка «Сохранить матч»;
-// onDirty сообщает о несохранённых правках; blocked: причина, по которой сохранять нельзя (данные матча изменились в другом разделе)
+// onDirty сообщает о несохраненных правках; blocked: причина, по которой сохранять нельзя (данные матча изменились в другом разделе)
 function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack, onSaved, embedded = false, active = true, onDirty, blocked }: { groups: CoachGroup[]; match: Match | null; admin: boolean; feeMode: boolean; rosterOf: string | null; presetTeam?: string; onBack: () => void; onSaved?: () => void; embedded?: boolean; active?: boolean; onDirty?: (dirty: boolean) => void; blocked?: string | null }) {
   const { ask, dialog: confirmDialog } = useConfirm();
   const matchGroups = groups.filter(g => playsMatches(g.name));
@@ -252,19 +252,19 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
   // у тренера матч всегда своей группы; у администратора название команды может не совпасть ни с одной группой — тогда группа не нужна
   // новый матч: группа команды, выбранной раньше (presetTeam), иначе первая группа
   const presetGid = presetTeam ? matchGroups.find(g => matchTeam(g.name) === presetTeam)?.id : undefined;
-  // команда без своей группы (например, «U12» из кубка): чужую группу не подставляем, матч для неё не сохраняется
+  // команда без своей группы (например, «U12» из кубка): чужую группу не подставляем, матч для нее не сохраняется
   const presetMissing = !match && Boolean(presetTeam) && !presetGid;
   const initialGid = match ? matched ?? (admin ? '' : groups[0]?.id ?? '') : presetTeam ? presetGid ?? '' : matchGroups[0]?.id ?? '';
   const [gid, setGid] = useState(initialGid);
-  // выбор группы в списке значит «матч этой группы» (U13-B, не всей команды U13): команда матча получает название группы (миграция 0193), состав только её игроки.
-  // Уже сохранённые матчи не меняются: «U13» остаётся общим, «U13-B» остаётся группой.
+  // выбор группы в списке значит «матч этой группы» (U13-B, не всей команды U13): команда матча получает название группы (миграция 0193), состав только ее игроки.
+  // Уже сохраненные матчи не меняются: «U13» остается общим, «U13-B» остается группой.
   const hasLetter = (name?: string) => Boolean(name && /-[A-Z]$/.test(name));
   const groupName = groups.find(g => g.id === gid)?.name;
-  // «U9 (все группы)»: матч всей команды U9, состав из всех её групп (как раньше); по умолчанию, если команду выбрали в списке команд
+  // «U9 (все группы)»: матч всей команды U9, состав из всех ее групп (как раньше); по умолчанию, если команду выбрали в списке команд
   const [wholeTeam, setWholeTeam] = useState(!match && Boolean(presetTeam) && hasLetter(groups.find(g => g.id === presetGid)?.name));
   const groupOnly = match ? hasLetter(match.team) : hasLetter(groupName) && !wholeTeam;
   const [teamSet, setTeamSet] = useState(false);
-  const rsvpLocked = Boolean(match && isRsvp(match)); // дату и соперника держит раздел «Состав и ответы»: иначе played_on разойдётся с временем начала
+  const rsvpLocked = Boolean(match && isRsvp(match)); // дату и соперника держит раздел «Состав и ответы»: иначе played_on разойдется с временем начала
   const [date, setDate] = useState(match?.played_on ?? today());
   const [opp, setOpp] = useState(match?.opponent ?? '');
   const [gf, setGf] = useState(match?.goals_for != null ? String(match.goals_for) : '');
@@ -286,7 +286,7 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
   const [savedTech, setSavedTech] = useState(match?.technical ?? false);
   // после первого сохранения в составе остаются только сыгравшие; остальных можно показать кнопкой, чтобы добавить забытого
   const [shownIds, setShownIds] = useState<string[] | null>(null);
-  const [invitedIds, setInvitedIds] = useState<string[]>([]); // приглашённые матча с подтверждением: остаются в составе и после сохранения
+  const [invitedIds, setInvitedIds] = useState<string[]>([]); // приглашенные матча с подтверждением: остаются в составе и после сохранения
   const [showAll, setShowAll] = useState(false);
   // правки считаются от загруженного состояния; после сохранения на месте принимаются за исходные
   const sig = JSON.stringify([gid, date, opp, gf, ga, lines, bestId, technical]);
@@ -310,11 +310,11 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
         const r = await supabase.rpc('event_roster', { t: rosterOf });
         if (r.error) return setError(errMsg(r.error));
         list = ((r.data ?? []) as { player_id: string; full_name: string }[]).map(x => ({ id: x.player_id, full_name: x.full_name }));
-        // ушедшие и игроки на паузе не попадают в новые матчи события (заявка на событие статус не проверяет); без ответа базы список остаётся прежним
+        // ушедшие и игроки на паузе не попадают в новые матчи события (заявка на событие статус не проверяет); без ответа базы список остается прежним
         const st = list.length ? await supabase.from('players').select('id, status').in('id', list.map(p => p.id)) : null;
         if (st && !st.error) for (const s of (st.data ?? []) as { id: string; status: string }[]) if (s.status !== 'active') notActive.add(s.id);
       } else if (gid) {
-        // команда «U10» объединяет группы U10-A и U10-B: в составе игроки всех её групп
+        // команда «U10» объединяет группы U10-A и U10-B: в составе игроки всех ее групп
         const sel = groups.find(g => g.id === gid)?.name;
         let ids = [gid];
         if (sel && !groupOnly) {
@@ -344,9 +344,9 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
         }
       }
       // матч с подтверждением: состав, собранный до публикации, лежит в приглашениях (match_invitations), а не в match_players;
-      // показываем приглашённых (в том числе из других групп), «Играл» не ставим. Не прочиталось: форма как раньше
+      // показываем приглашенных (в том числе из других групп), «Играл» не ставим. Не прочиталось: форма как раньше
       let invitedIds: string[] = [];
-      let rsvpRoster = false; // у матча с подтверждением в списке только приглашённые и игроки с отметкой, остальных добавляют поиском
+      let rsvpRoster = false; // у матча с подтверждением в списке только приглашенные и игроки с отметкой, остальных добавляют поиском
       if (match && isRsvp(match)) {
         // без приглашений состав не известен: явная ошибка с «Повторить», а не вся группа (она показала бы тренеру неверный состав)
         const inv = await supabase.from('match_invitations').select('player_id').eq('match_id', match.id).eq('status', 'invited');
@@ -367,12 +367,12 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
       setBestId(best);
       const playedIds = Object.entries(init).filter(([, l]) => l.played).map(([id]) => id);
       setInvitedIds(invitedIds);
-      // когда игравшие отмечены, приглашённые без отметки скрыты (кнопка «Показать всех» возвращает их); до игры видны все приглашённые
+      // когда игравшие отмечены, приглашенные без отметки скрыты (кнопка «Показать всех» возвращает их); до игры видны все приглашенные
       const shown = playedIds.length > 0 ? playedIds : [...new Set([...invitedIds])];
       setShownIds(shown.length ? shown : null);
       setPlayers(list);
     })();
-    // состав подгружается при смене группы и при повторной попытке; сохранённый матч не перезагружаем из-за savedId
+    // состав подгружается при смене группы и при повторной попытке; сохраненный матч не перезагружаем из-за savedId
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gid, reload]);
 
@@ -419,10 +419,10 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
   const total = Object.values(lines).reduce((s, l) => s + (l.played ? l.goals : 0), 0);
 
   const problem = (): string | null => {
-    if ((gf === '') !== (ga === '')) return 'Укажите оба числа счёта или оставьте оба пустыми.';
-    if (gf !== '' && date > today()) return 'Счёт нельзя внести для матча, который ещё не прошёл.';
+    if ((gf === '') !== (ga === '')) return 'Укажите оба числа счета или оставьте оба пустыми.';
+    if (gf !== '' && date > today()) return 'Счет нельзя внести для матча, который еще не прошел.';
     if (gf !== '' && total > Number(gf)) return 'Голов у игроков больше, чем забила команда.';
-    // баллы считаются по оценке тренера: при внесённом счёте (кроме технического результата) оценён каждый игравший и выбран лучший
+    // баллы считаются по оценке тренера: при внесенном счете (кроме технического результата) оценен каждый игравший и выбран лучший
     const playedPl = (players ?? []).filter(pl => line(pl.id).played);
     if (ratingModel && gf !== '' && !technical && playedPl.length > 0) {
       if (playedPl.some(pl => line(pl.id).rating === null)) return 'Выставьте оценку каждому, кто играл.';
@@ -434,7 +434,7 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
     if (blocked) return setMsg({ ok: false, text: blocked });
     const p = problem();
     if (p) return setMsg({ ok: false, text: p });
-    // команда без группы: администратор создаёт товарищеский матч по названию команды (миграция 0106)
+    // команда без группы: администратор создает товарищеский матч по названию команды (миграция 0106)
     const teamOnly = !savedId && !gid && admin && presetMissing;
     if (!savedId && !gid && !teamOnly) return setMsg({ ok: false, text: 'В клубе нет группы для этой команды, матч не сохранить.' });
     setBusy(true);
@@ -455,7 +455,7 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
       const sg = await supabase.rpc('set_match_team_group', { m: r.data as string, g: gid, exact: true });
       if (sg.error) {
         setSavedId(r.data as string);
-        return setMsg({ ok: false, text: 'Матч сохранён, но группу матча записать не удалось: ' + coachError(sg.error.message) });
+        return setMsg({ ok: false, text: 'Матч сохранен, но группу матча записать не удалось: ' + coachError(sg.error.message) });
       }
       setTeamSet(true);
     }
@@ -465,7 +465,7 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
     const shownNow = playedNow.length > 0 ? playedNow : [...new Set(invitedIds)];
     setShownIds(shownNow.length ? shownNow : null);
     setShowAll(false);
-    let saved = `Матч сохранён. ${pointsNote(ruleVersions === null ? null : ratingModel, gf !== '', technical, playedNow.length)}`.trim();
+    let saved = `Матч сохранен. ${pointsNote(ruleVersions === null ? null : ratingModel, gf !== '', technical, playedNow.length)}`.trim();
     // взнос неигравших без оплаты снимается сам (0197); пока никто не отмечен «Играл», взносы остаются
     if (feeMode && playedNow.length > 0) {
       const sy = await supabase.rpc('match_fees_sync_played', { m: r.data as string });
@@ -475,7 +475,7 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
     }
     setMsg({ ok: true, text: saved });
     markClean();
-    // список матчей перечитывается сразу, чтобы счёт был виден без выхода из матча
+    // список матчей перечитывается сразу, чтобы счет был виден без выхода из матча
     onSaved?.();
   };
   const remove = async () => {
@@ -518,7 +518,7 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
     <Wrap className={embedded ? undefined : 'page'}>
       {!embedded && <BackNav onBack={onBack} managed />}
       {!embedded && <h1>{match ? 'Матч' : 'Новый матч'}</h1>}
-      {canPickGroup && presetMissing && !admin && <p className="error" style={{ marginBottom: 8 }}>В клубе нет группы «{presetTeam}», поэтому матч для неё не сохранить. Вернитесь и выберите другую команду.</p>}
+      {canPickGroup && presetMissing && !admin && <p className="error" style={{ marginBottom: 8 }}>В клубе нет группы «{presetTeam}», поэтому матч для нее не сохранить. Вернитесь и выберите другую команду.</p>}
       {canPickGroup && presetMissing && admin && <p className="muted" style={{ marginBottom: 8 }}>Команда «{presetTeam}» без группы: состав собирайте поиском по игрокам клуба.</p>}
       {canPickGroup && !presetMissing && matchGroups.length > 1 && (
         <select className="ks-select" aria-label="Группа" value={(wholeTeam && hasLetter(groupName) ? 't:' : 'g:') + gid} onChange={e => { setWholeTeam(e.target.value.startsWith('t:')); setGid(e.target.value.slice(2)); }}>
@@ -537,8 +537,8 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
       <input id="m-date" className="ks-input" type="date" value={date} disabled={rsvpLocked} onChange={e => { setDate(e.target.value); setMsg(null); }} />
       <label className="ks-label" htmlFor="m-opp">Соперник</label>
       <input id="m-opp" className="ks-input" value={opp} disabled={rsvpLocked} onChange={e => setOpp(e.target.value)} placeholder="Название команды" maxLength={80} />
-      {rsvpLocked && <p className="muted" style={{ fontSize: 13 }}>Дата и соперник этого матча меняются в разделе «Состав и ответы», здесь только отметки игроков и счёт.</p>}
-      <p className="ks-label">Счёт (наша команда : соперник)</p>
+      {rsvpLocked && <p className="muted" style={{ fontSize: 13 }}>Дата и соперник этого матча меняются в разделе «Состав и ответы», здесь только отметки игроков и счет.</p>}
+      <p className="ks-label">Счет (наша команда : соперник)</p>
       <div className="ks-line">
         <input className="ks-input" style={{ width: 90 }} inputMode="numeric" aria-label="Забила наша команда" value={gf} onChange={e => setGf(e.target.value.replace(/\D/g, '').slice(0, 2))} placeholder="—" />
         <b>:</b>
@@ -548,12 +548,12 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
         <input type="checkbox" checked={technical} onChange={e => { setTechnical(e.target.checked); setMsg(null); }} />
         <span>Технический результат (матч не играли)</span>
       </label>
-      {technical && <p className="muted" style={{ fontSize: 13, marginBottom: 8 }}>За технический результат баллы игрокам не начисляются. Счёт остаётся в статистике команды.</p>}
+      {technical && <p className="muted" style={{ fontSize: 13, marginBottom: 8 }}>За технический результат баллы игрокам не начисляются. Счет остается в статистике команды.</p>}
       <h2 className="ks-sub">Состав{Object.values(lines).some(l => l.played) ? ` · играло ${Object.values(lines).filter(l => l.played).length}` : ''}</h2>
       <p className="muted" style={{ fontSize: 13, marginBottom: 8 }}>
-        Баллы начисляются автоматически, когда внесён счёт, только тем, кто играл: оценка тренера от 1 до 5, лучшему игроку матча ещё +1, всего не больше 6 за матч. Голы и результат команды на баллы игрока не влияют. За технический результат баллов нет.
+        Баллы начисляются автоматически, когда внесен счет, только тем, кто играл: оценка тренера от 1 до 5, лучшему игроку матча еще +1, всего не больше 6 за матч. Голы и результат команды на баллы игрока не влияют. За технический результат баллов нет.
       </p>
-      {savedId && rsvpLocked && invitedIds.length > 0 && <p className="muted" style={{ fontSize: 13, marginBottom: 8 }}>Приглашённых добавляют и убирают в разделе «Состав и ответы»; здесь отмечается, кто играл.</p>}
+      {savedId && rsvpLocked && invitedIds.length > 0 && <p className="muted" style={{ fontSize: 13, marginBottom: 8 }}>Приглашенных добавляют и убирают в разделе «Состав и ответы»; здесь отмечается, кто играл.</p>}
       {players.length === 0 ? (
         <EmptyState icon="users" title="В составе пока никого" text="Найдите игрока ниже, чтобы добавить его в состав." />
       ) : (
@@ -581,7 +581,7 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
                 </button>
               </>
             )}
-            {savedId && !invitedIds.includes(p.id) && ( // приглашённых RSVP-матча «Убрать из матча» не стирает: приглашение остаётся, для «не играл» снимается галочка
+            {savedId && !invitedIds.includes(p.id) && ( // приглашенных RSVP-матча «Убрать из матча» не стирает: приглашение остается, для «не играл» снимается галочка
               <button type="button" className="ks-btn secondary" style={{ marginTop: 8, minHeight: 40 }} disabled={busy} aria-label={`Убрать из матча: ${p.full_name}`} onClick={() => void removeFromMatch(p)}>
                 Убрать из матча
               </button>
@@ -628,9 +628,9 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
 }
 
 // Единый экран матча с подтверждением (PR 1 «Один матч — один экран»): разделы «Состав и ответы» (RsvpDetail) и «Результат» (MatchForm).
-// Раздел по умолчанию определяет момент начала матча (starts_at, абсолютное время); оба раздела остаются в памяти, чтобы несохранённые правки не терялись.
-// «Состав и ответы» всегда загружается (скрытым, если открыт «Результат»): он даёт актуальный статус матча, а форма результата строится по свежей строке матча.
-// Когда в «Составе» что-то изменилось (соперник, перенос, приглашённые), форма результата перечитывается; если в ней есть несохранённые отметки,
+// Раздел по умолчанию определяет момент начала матча (starts_at, абсолютное время); оба раздела остаются в памяти, чтобы несохраненные правки не терялись.
+// «Состав и ответы» всегда загружается (скрытым, если открыт «Результат»): он дает актуальный статус матча, а форма результата строится по свежей строке матча.
+// Когда в «Составе» что-то изменилось (соперник, перенос, приглашенные), форма результата перечитывается; если в ней есть несохраненные отметки,
 // сохранение блокируется до явного «Обновить форму», иначе форма отправила бы устаревшие дату, соперника и состав.
 type HubTab = 'roster' | 'result';
 type HubCtl = { onDirty: (dirty: boolean) => void; blocked: string | null };
@@ -639,7 +639,7 @@ function MatchHub({ match, groups, admin, note, onBack, renderResult }: { match:
   const [live, setLive] = useState<{ lifecycle_status?: string; starts_at?: string | null; opponent?: string | null; team?: string }>({ lifecycle_status: match.lifecycle_status, starts_at: match.starts_at, opponent: match.opponent, team: match.team });
   const [tab, setTab] = useState<HubTab>(() => (match.starts_at && new Date(match.starts_at).getTime() <= Date.now() ? 'result' : 'roster'));
   const [opened, setOpened] = useState(() => tab === 'result');
-  const [row, setRow] = useState<{ rev: number; match: Match } | null>(null); // свежая строка матча и номер её чтения
+  const [row, setRow] = useState<{ rev: number; match: Match } | null>(null); // свежая строка матча и номер ее чтения
   const [form, setForm] = useState<{ rev: number; match: Match } | null>(null); // строка, с которой собрана форма результата
   const [dirty, setDirty] = useState(false);
   const [rowError, setRowError] = useState<string | null>(null);
@@ -649,14 +649,14 @@ function MatchHub({ match, groups, admin, note, onBack, renderResult }: { match:
   const refreshRow = async () => {
     const my = ++rev.current;
     const r = await supabase.from('matches').select(HUB_COLS).eq('id', match.id).maybeSingle();
-    if (my !== rev.current) return; // пришёл более новый ответ
+    if (my !== rev.current) return; // пришел более новый ответ
     if (r.error) return setRowError(errMsg(r.error));
     if (!r.data) return setRowError('Матч не найден');
     setRowError(null);
     setRow({ rev: my, match: r.data as Match });
   };
   useEffect(() => { if (retry > 0) void refreshRow(); }, [retry]); // eslint-disable-line react-hooks/exhaustive-deps
-  // форма собирается по первой прочитанной строке и обновляется на лету, пока в ней нет несохранённых отметок
+  // форма собирается по первой прочитанной строке и обновляется на лету, пока в ней нет несохраненных отметок
   useEffect(() => {
     if (row && (!form || (!dirty && row.rev !== form.rev))) setForm(row);
   }, [row, form, dirty]);
@@ -679,7 +679,7 @@ function MatchHub({ match, groups, admin, note, onBack, renderResult }: { match:
       {opened && (
         <div role="tabpanel" id="hub-panel-result" aria-labelledby="hub-tab-result" hidden={tab !== 'result'}>
           {status === 'draft' || status === 'cancelled'
-            ? <p className="muted">Результат вносится после публикации и начала матча{status === 'cancelled' ? '; отменённый матч результата не имеет' : ''}.</p>
+            ? <p className="muted">Результат вносится после публикации и начала матча{status === 'cancelled' ? '; отмененный матч результата не имеет' : ''}.</p>
             : rowError
               ? <Failure title="Не удалось загрузить матч" text={rowError} onRetry={() => setRetry(n => n + 1)} />
               : !form
@@ -689,7 +689,7 @@ function MatchHub({ match, groups, admin, note, onBack, renderResult }: { match:
                     {stale && (
                       <div className="card" role="status" style={{ marginBottom: 12 }}>
                         <p>В разделе «Состав и ответы» данные матча изменились. Сохранение отметок заблокировано, чтобы не затереть изменения.</p>
-                        <button type="button" className="ks-btn secondary" style={{ minHeight: 44 }} onClick={() => { setDirty(false); if (row) setForm(row); }}>Обновить форму (несохранённые отметки сбросятся)</button>
+                        <button type="button" className="ks-btn secondary" style={{ minHeight: 44 }} onClick={() => { setDirty(false); if (row) setForm(row); }}>Обновить форму (несохраненные отметки сбросятся)</button>
                       </div>
                     )}
                     <div key={form.rev}>{renderResult(form.match, tab === 'result', { onDirty: setDirty, blocked: stale ? 'Данные матча изменились в разделе «Состав и ответы». Обновите форму.' : null })}</div>

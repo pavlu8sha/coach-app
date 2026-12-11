@@ -11,7 +11,7 @@ const MAX_DAYS = 400;
 const days = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
 
 // Экран владельца клуба (#269, шаг 3): «Итоги за период». Условия: docs/acceptance/owner-finance-269-report-2026-12-10.md.
-// Всё считает сервер (owner_report_summary; 0267): клуб и пользователь в вызов не передаются. Чистое движение показывается
+// Все считает сервер (owner_report_summary; 0267): клуб и пользователь в вызов не передаются. Чистое движение показывается
 // только после отметки владельца «источники подтверждены полными»; прибыль и остаток денег на дату не считаются.
 interface Summary {
   received: number; other_income?: number; expenses: number; salary_paid: number; salary_accrued: number; salary_balance_end: number;
@@ -23,9 +23,9 @@ interface Summary {
 const ERR: [string, string][] = [
   ['bad period', 'Период указан неверно.'],
   ['ambiguous club', 'У владельца несколько клубов: раздел пока не поддерживает такой случай.'],
-  ['network', 'Нет связи. Попробуйте ещё раз.'],
+  ['network', 'Нет связи. Попробуйте еще раз.'],
 ];
-const repErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? 'Не получилось. Попробуйте ещё раз.';
+const repErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? 'Не получилось. Попробуйте еще раз.';
 const isForbidden = (e: { message: string; code?: string }) => e.code === '42501' || /forbidden/i.test(e.message);
 const monthsBack = () => {
   const out: string[] = [];
@@ -105,7 +105,7 @@ export default function OwnerReport() {
       {periodOk && data && !denied && (empty ? <EmptyState icon="box" title="За период данных нет" /> : (
         <>
           <h2 className="ks-list-head"><span>Деньги за период</span></h2>
-          <ListRow title="Получено" sub={['Деньги от родителей по дате платежа, с учётом отмен']} end={<Pill tone="neutral">{gel(data.received)}</Pill>} />
+          <ListRow title="Получено" sub={['Деньги от родителей по дате платежа, с учетом отмен']} end={<Pill tone="neutral">{gel(data.received)}</Pill>} />
           {Number(data.other_income ?? 0) !== 0 && <ListRow title="Прочие поступления" sub={['Внесены владельцем вручную, например спонсоры; платежи участников сюда не входят']} end={<Pill tone="neutral">{gel(data.other_income ?? 0)}</Pill>} />}
           <ListRow title="Расходы клуба" sub={['Журнал расходов по дате расхода']} end={<Pill tone="neutral">{gel(data.expenses)}</Pill>} />
           <ListRow title="Выплачено сотрудникам" sub={['По дате выплаты; в журнал расходов не входит']} end={<Pill tone="neutral">{gel(data.salary_paid)}</Pill>} />

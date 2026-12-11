@@ -19,8 +19,8 @@ describe('orderMatchesIssue: выдача по вещи', () => {
 });
 
 // #471 PR-1 (0185): docs/acceptance/eq-471-pr1-foundation-2026-11-12.md, Ф2, Ф8, Ф9
-describe('статусы «Новый» и «Отменён», к оплате и переплата', () => {
-  it('Ф2: «Новый» → «Принят в заказ» вперёд, назад в «Новый» нельзя; у отменённого шагов нет', () => {
+describe('статусы «Новый» и «Отменен», к оплате и переплата', () => {
+  it('Ф2: «Новый» → «Принят в заказ» вперед, назад в «Новый» нельзя; у отмененного шагов нет', () => {
     expect(orderStatusLabel('new')).toBe('Новый');
     expect(nextStatus('new')).toBe('accepted');
     expect(prevStatus('accepted')).toBeUndefined();
@@ -28,8 +28,8 @@ describe('статусы «Новый» и «Отменён», к оплате �
     expect(nextStatus('cancelled')).toBeUndefined();
     expect(prevStatus('cancelled')).toBeUndefined();
   });
-  it('Ф9: «Отменён» подписан, неизвестный статус показывается как «Принят в заказ»', () => {
-    expect(orderStatusLabel('cancelled')).toBe('Отменён');
+  it('Ф9: «Отменен» подписан, неизвестный статус показывается как «Принят в заказ»', () => {
+    expect(orderStatusLabel('cancelled')).toBe('Отменен');
     expect(orderStatusLabel('lost')).toBe('Принят в заказ');
     expect(orderStatusLabel(null)).toBe('Принят в заказ');
     expect(nextStatus('lost')).toBeUndefined();

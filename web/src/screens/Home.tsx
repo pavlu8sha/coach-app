@@ -22,7 +22,7 @@ interface Child {
   goals: number;
 }
 
-// Карточка ребёнка: имя, группа, сыгранные матчи и вход в профиль (баллы — во вкладке «Баллы» профиля). Других детей здесь нет.
+// Карточка ребенка: имя, группа, сыгранные матчи и вход в профиль (баллы — во вкладке «Баллы» профиля). Других детей здесь нет.
 function ChildCard({ c, onProfile }: { c: Child; onProfile: () => void }) {
   return (
     <section className="ks-card ks-kid" aria-label={c.name}>
@@ -47,17 +47,17 @@ export default function Home({ isAdmin = false, onGuest }: { isAdmin?: boolean; 
   const [pendingConsents, setPendingConsents] = useState<PendingConsent[]>([]); // подтверждено, но не принято согласие (0217)
   const [error, setError] = useState<string | null>(null);
   const [reqsError, setReqsError] = useState(false); // запросы не загрузились, а дети да: дети остаются, рядом предупреждение с повтором (#761)
-  const [syncing, setSyncing] = useState(false); // идёт перечитывание после «Проверить снова»
+  const [syncing, setSyncing] = useState(false); // идет перечитывание после «Проверить снова»
   const [checks, setChecks] = useState(0); // сколько загрузок завершено (для «Проверили: пока не отображается»)
   const [reload, setReload] = useState(0);
   const [showLink, setShowLink] = useState(false);
   const nav = useNav();
   const policyOpen = useLinkPolicyOpen();
-  const addMore = Boolean(useSubEntry('hm.link')); // «Добавить ещё одного ребёнка» — запись стека (#732)
+  const addMore = Boolean(useSubEntry('hm.link')); // «Добавить еще одного ребенка» — запись стека (#732)
   const statusOpen = Boolean(useSubEntry('hm.status')); // статусы запросов — запись стека
   const campsEntry = useSubEntry('hm.camps'); // сборы родителя (#470, условие 49)
   const campsOpen = Boolean(campsEntry);
-  const profileEntry = useSubEntry('hm.profile'); // профиль выбранного ребёнка (#266, П1.1)
+  const profileEntry = useSubEntry('hm.profile'); // профиль выбранного ребенка (#266, П1.1)
   const wasStatus = useRef(false);
   const retry = () => {
     setError(null);
@@ -72,14 +72,14 @@ export default function Home({ isAdmin = false, onGuest }: { isAdmin?: boolean; 
   const refresh = useCallback(() => setReload(n => n + 1), []);
   // Ссылка t.me/kicksapp?startapp=camp_<имя> (условие 62): родителю с детьми один раз за запуск открываем сборы с этим именем
   const hasKids = Boolean(children && children.length > 0);
-  // закрыть запись поиска вместе со всем, что открыто поверх неё (политика): снимается именно hm.link, а не верхний экран
+  // закрыть запись поиска вместе со всем, что открыто поверх нее (политика): снимается именно hm.link, а не верхний экран
   const closeSearch = useCallback(() => {
     const i = nav.entries.findIndex(e => e.screen === 'hm.link');
     if (i < 0) return;
     for (let n = nav.entries.length - i; n > 0; n--) nav.back();
   }, [nav]);
-  // первый ребёнок подтверждён (Link увидел одобрение), пока открыт поиск онбординга: закрываем запись, как раньше исчезал локальный поиск
-  const hadKids = useRef<boolean | null>(null); // null: данные ещё не загружены
+  // первый ребенок подтвержден (Link увидел одобрение), пока открыт поиск онбординга: закрываем запись, как раньше исчезал локальный поиск
+  const hadKids = useRef<boolean | null>(null); // null: данные еще не загружены
   useEffect(() => {
     if (hasKids && hadKids.current === false && addMore) closeSearch();
     if (children) hadKids.current = hasKids;
@@ -96,12 +96,12 @@ export default function Home({ isAdmin = false, onGuest }: { isAdmin?: boolean; 
     void (async () => {
       setSyncing(true);
       try {
-        // Администратору RLS отдаёт все связи, поэтому берём только свои: «Мой ребёнок» — это дети текущего пользователя
+        // Администратору RLS отдает все связи, поэтому берем только свои: «Мой ребенок» — это дети текущего пользователя
         const me = (await supabase.auth.getUser()).data.user?.id;
         if (cancelled) return;
         if (!me) return setError('Нет сессии');
         // Запросы читаются раньше связей: если одобрение пришло между чтениями, связи уже новые, а запросы устаревшие, что безопаснее обратного (#761)
-        const rq = await loadMyLinkRequests(me); // имя ребёнка из my_link_requests() (0217)
+        const rq = await loadMyLinkRequests(me); // имя ребенка из my_link_requests() (0217)
         if (cancelled) return;
         let links = await loadMyChildren(); // доступ решает сервер (my_children, 0215), как RLS
         // «одобрен, а связей нет»: один контролируемый повтор чтения связей, дальше — кнопка «Проверить снова»
@@ -109,17 +109,17 @@ export default function Home({ isAdmin = false, onGuest }: { isAdmin?: boolean; 
         if (cancelled) return;
         if (links.error) return setError(errMsg(links.error));
         const kids = (links.kids ?? []).map(k => ({ id: k.player_id, name: k.full_name ?? '', group: k.group_name })).filter(k => k.id);
-        // сбой запросов без детей не выдаём за онбординг «запросов нет»: ошибка с повтором; с детьми — предупреждение рядом с ними
+        // сбой запросов без детей не выдаем за онбординг «запросов нет»: ошибка с повтором; с детьми — предупреждение рядом с ними
         if (rq.error && !kids.length) return setError(errMsg(rq.error));
-        // Серверный агрегат по каждому ребёнку: не зависит от лимита PostgREST и не читает все строки на клиенте.
-        // Доступ к match_players остаётся под RLS: чужие карточки родитель не получает.
+        // Серверный агрегат по каждому ребенку: не зависит от лимита PostgREST и не читает все строки на клиенте.
+        // Доступ к match_players остается под RLS: чужие карточки родитель не получает.
         const totals = await supabase.rpc('parent_match_totals');
         if (cancelled) return;
         if (totals.error) return setError(errMsg(totals.error));
         const byPlayer = new Map(
           ((totals.data ?? []) as { player_id: string; played: number; goals: number }[]).map(t => [t.player_id, t] as const),
         );
-        // «подтверждён, но не виден»: и когда детей нет, и когда второй ребёнок ждёт согласия. Сбой проверки не выдаём за «согласий нет»: ошибка с повтором
+        // «подтвержден, но не виден»: и когда детей нет, и когда второй ребенок ждет согласия. Сбой проверки не выдаем за «согласий нет»: ошибка с повтором
         const pc = await loadPendingConsents();
         if (cancelled) return;
         if (pc.error) return setError(errMsg(pc.error));
@@ -159,14 +159,14 @@ export default function Home({ isAdmin = false, onGuest }: { isAdmin?: boolean; 
   );
 
   if (!children.length) {
-    // Администратору форма поиска ребёнка не нужна: он подтверждает запросы родителей во вкладке «Запросы»
+    // Администратору форма поиска ребенка не нужна: он подтверждает запросы родителей во вкладке «Запросы»
     if (isAdmin && !showLink) {
       return (
         <main className="page">
-          <h1>Мой ребёнок</h1>
+          <h1>Мой ребенок</h1>
           <p className="muted" style={{ marginBottom: 14 }}>У вас нет привязанных детей. Запросы родителей — во вкладке «Запросы».</p>
           <button className="ks-btn secondary" onClick={() => setShowLink(true)}>
-            Привязать своего ребёнка
+            Привязать своего ребенка
           </button>
         </main>
       );
@@ -178,7 +178,7 @@ export default function Home({ isAdmin = false, onGuest }: { isAdmin?: boolean; 
     <main className="page">
       {pendingConsents.length > 0 && !addMore && <ConsentAccept embedded items={pendingConsents} onDone={refresh} />}
       <HideWhen hide={policyOpen}>
-        <h1>{children.length > 1 ? 'Мои дети' : 'Мой ребёнок'}</h1>
+        <h1>{children.length > 1 ? 'Мои дети' : 'Мой ребенок'}</h1>
         {children.map(c => (
           <ChildCard c={c} key={c.id} onProfile={() => nav.push('hm.profile', { pid: c.id })} />
         ))}
@@ -200,7 +200,7 @@ export default function Home({ isAdmin = false, onGuest }: { isAdmin?: boolean; 
           {statusRow}
           <ListRow title="Сборы" sub={['Лагеря и сборы клуба']} onClick={() => nav.push('hm.camps')} />
           <button className="ks-btn secondary" onClick={() => nav.push('hm.link')}>
-            + Добавить ещё одного ребёнка
+            + Добавить еще одного ребенка
           </button>
         </>
       )}

@@ -1,7 +1,9 @@
--- ЗАПИСЬ. Перенос номера из последнего заказа экипировки в игровой номер профиля (docs/EQUIPMENT_NUMBER_PROFILE_ACCEPTANCE.md, часть 1).
--- Сначала запустить readonly-equipment-number-vs-profile.sql и посмотреть вердикты. Переносится только вердикт «перенести».
+-- ЗАПИСЬ. Перенос номера из последнего заказа экипировки в игровой номер профиля (docs/EQUIPMENT_NUMBER_PROFILE_ACCEPTANCE.md, docs/PLAYER_JERSEY_DUPLICATES_ACCEPTANCE.md).
+-- Сначала примените миграцию 0279 (по свежему preflight), затем запустите readonly-equipment-number-vs-profile.sql и посмотрите вердикты. Переносится только вердикт «перенести».
+-- Без миграции 0279 скрипт останавливается с сообщением «ОШИБКА: сначала примените миграцию 0279».
 -- Исключения: впишите имена (как в предпросмотре) в массив ниже, например array['Starostenko Timofey']; по умолчанию пусто.
 -- Профиль пишется обычным путём (триггер player_profiles_before_write сам ставит команду и сезон и ведёт историю номеров); имя, фамилия, позиция и заказы не меняются.
+do $$ begin if player_team('Isani') is null then raise exception 'ОШИБКА: сначала примените миграцию 0279'; end if; end $$;
 with excl as (select array[]::text[] as names),
 latest as (
   select distinct on (eo.player_id) eo.player_id, btrim(eo.number) as order_number
@@ -15,17 +17,11 @@ latest as (
          current_season_start(tbilisi_day(now())) as season
   from latest l join players p on p.id = l.player_id and p.status = 'active'
 ), joined as (
-  select b.*, pr.jersey_number as prof_n,
-         (pr.jersey_number is not null and pr.jersey_team = b.team and pr.jersey_season_start = b.season) as prof_valid,
-         exists (select 1 from player_jersey_history h where h.team = b.team and h.season_start = b.season and h.number = b.n and h.valid_to is null and h.player_id <> b.player_id) as taken
+  select b.*, (pr.jersey_number is not null and pr.jersey_team = b.team and pr.jersey_season_start = b.season) as prof_valid
   from base b left join player_profiles pr on pr.player_id = b.player_id
-), counted as (
-  select j.*, (select count(*) from joined k where k.n = j.n and k.team = j.team and not k.prof_valid and not k.taken) as same_in_list
-  from joined j
 ), todo as (
-  select c.player_id, c.n from counted c join players p on p.id = c.player_id cross join excl e
-  where c.n is not null and c.team is not null and not c.prof_valid and not c.taken and c.same_in_list = 1
-    and p.full_name <> all (e.names)
+  select j.player_id, j.n from joined j join players p on p.id = j.player_id cross join excl e
+  where j.n is not null and j.team is not null and not j.prof_valid and p.full_name <> all (e.names)
 ), written as (
   insert into player_profiles (player_id, jersey_number)
   select player_id, n from todo

@@ -12,7 +12,7 @@ describe('статус игрока в карточке', () => {
     expect(screen.getByText('Занимается')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Поставить на паузу' }));
     fireEvent.change(screen.getByLabelText('Пауза с'), { target: { value: '2026-11-02' } });
-    fireEvent.change(screen.getByLabelText('Вернётся (необязательно)'), { target: { value: '2026-12-01' } });
+    fireEvent.change(screen.getByLabelText('Вернется (необязательно)'), { target: { value: '2026-12-01' } });
     fireEvent.change(screen.getByLabelText('Комментарий (необязательно)'), { target: { value: 'болеет' } });
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
     await waitFor(() => expect(fake.rpcCalls('player_set_status')).toEqual([{ p: 'p1', s: 'paused', d: '2026-11-02', until: '2026-12-01', note: 'болеет' }]));
@@ -25,7 +25,7 @@ describe('статус игрока в карточке', () => {
     render(<PlayerStatusPanel playerId="p1" status="active" externalId="KS-001" onChanged={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Поставить на паузу' }));
     fireEvent.change(screen.getByLabelText('Пауза с'), { target: { value: '2026-11-10' } });
-    fireEvent.change(screen.getByLabelText('Вернётся (необязательно)'), { target: { value: '2026-11-01' } });
+    fireEvent.change(screen.getByLabelText('Вернется (необязательно)'), { target: { value: '2026-11-01' } });
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
     expect(await screen.findByText('Дата возвращения раньше даты начала паузы.')).toBeInTheDocument();
     expect(fake.rpcCalls('player_set_status')).toHaveLength(0);
@@ -36,8 +36,8 @@ describe('статус игрока в карточке', () => {
     fake.rpc.player_set_status = () => null;
     render(<PlayerStatusPanel playerId="p1" status="paused" externalId="KS-001" onChanged={() => {}} />);
     expect(screen.getByText('Пауза')).toBeInTheDocument();
-    expect(await screen.findByText('с 02.11.2026, вернётся 01.12.2026')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Игрок ушёл' })).toBeInTheDocument();
+    expect(await screen.findByText('с 02.11.2026, вернется 01.12.2026')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Игрок ушел' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Поставить на паузу' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Вернуть в группу' }));
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
@@ -48,9 +48,9 @@ describe('статус игрока в карточке', () => {
   it('ушедшему доступно только возвращение, гостю кнопок нет', () => {
     fake.db.player_status_log = [];
     const { unmount } = render(<PlayerStatusPanel playerId="p1" status="inactive" externalId="KS-001" onChanged={() => {}} />);
-    expect(screen.getByText('Ушёл')).toBeInTheDocument();
+    expect(screen.getByText('Ушел')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Вернуть в группу' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Игрок ушёл' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Игрок ушел' })).not.toBeInTheDocument();
     unmount();
     render(<PlayerStatusPanel playerId="p9" status="inactive" externalId="GUEST-12" onChanged={() => {}} />);
     expect(screen.getByText('Гость')).toBeInTheDocument();
@@ -61,24 +61,24 @@ describe('статус игрока в карточке', () => {
     fake.db.player_status_log = [];
     fake.db.players = [{ id: 'p1', starts_on: '2025-09-01', ends_on: '2026-05-20' }];
     render(<PlayerStatusPanel playerId="p1" status="inactive" externalId="KS-001" onChanged={() => {}} />);
-    expect(await screen.findByText(/занимался с 01\.09\.2025, ушёл 20\.05\.2026/)).toBeInTheDocument();
+    expect(await screen.findByText(/занимался с 01\.09\.2025, ушел 20\.05\.2026/)).toBeInTheDocument();
   });
 
   it('дата начала 01.09.2026 (по умолчанию в старой таблице) и начало позже ухода не показываются', async () => {
     fake.db.player_status_log = [];
     fake.db.players = [{ id: 'p1', starts_on: '2026-09-01', ends_on: '2026-07-31' }];
     render(<PlayerStatusPanel playerId="p1" status="inactive" externalId="KS-001" onChanged={() => {}} />);
-    expect(await screen.findByText('ушёл 31.07.2026')).toBeInTheDocument();
+    expect(await screen.findByText('ушел 31.07.2026')).toBeInTheDocument();
     expect(screen.queryByText(/занимался с/)).not.toBeInTheDocument();
   });
 
-  it('ошибка базы показывается по-русски, форма остаётся открытой', async () => {
+  it('ошибка базы показывается по-русски, форма остается открытой', async () => {
     fake.db.player_status_log = [];
     fake.rpc.player_set_status = () => ({ error: { message: 'invalid return date' } });
     render(<PlayerStatusPanel playerId="p1" status="active" externalId="KS-001" onChanged={() => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Игрок ушёл' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Игрок ушел' }));
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
-    expect(await screen.findByText('Неверная дата возвращения: она нужна только для паузы и не раньше её начала.')).toBeInTheDocument();
+    expect(await screen.findByText('Неверная дата возвращения: она нужна только для паузы и не раньше ее начала.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Сохранить' })).toBeInTheDocument();
   });
 });

@@ -9,7 +9,7 @@ interface G { user_id: string; player_id: string }
 interface Pl { id: string; full_name: string; group_id: string | null }
 interface Rq { user_id: string; player_id: string }
 
-// Кто из родителей уже вошёл в приложение и привязал ребёнка, а кто ещё нет; и дети без привязанного родителя. Только для администратора.
+// Кто из родителей уже вошел в приложение и привязал ребенка, а кто еще нет; и дети без привязанного родителя. Только для администратора.
 export default function ParentsRoster() {
   const [data, setData] = useState<{ users: U[]; guards: G[]; players: Pl[]; reqs: Rq[]; groups: Record<string, string> } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -38,7 +38,7 @@ export default function ParentsRoster() {
 
   if (error) return <Failure title="Не удалось загрузить родителей" text={error} onRetry={() => { setError(null); setData(null); setReload(n => n + 1); }} />;
   if (!data) return <Loading />;
-  const name = (id: string) => data.players.find(x => x.id === id)?.full_name ?? 'ребёнок';
+  const name = (id: string) => data.players.find(x => x.id === id)?.full_name ?? 'ребенок';
   // родители: выбравшие роль «Родитель», либо уже с детьми или запросом; тренеров и гостей без детей не показываем
   const kids = (uid: string) => data.guards.filter(g => g.user_id === uid).map(g => name(g.player_id));
   const asked = (uid: string) => data.reqs.filter(r => r.user_id === uid).map(r => name(r.player_id));
@@ -51,15 +51,15 @@ export default function ParentsRoster() {
 
   return (
     <>
-      <p className="muted">Родителей в приложении: {parents.length}. Привязали ребёнка: {linked.length}. Ещё нет: {notLinked.length}. Детей без привязанного родителя: {orphans.length} из {data.players.length}.</p>
-      <h3>Привязали ребёнка ({linked.length})</h3>
+      <p className="muted">Родителей в приложении: {parents.length}. Привязали ребенка: {linked.length}. Еще нет: {notLinked.length}. Детей без привязанного родителя: {orphans.length} из {data.players.length}.</p>
+      <h3>Привязали ребенка ({linked.length})</h3>
       {linked.length === 0 && <EmptyState icon="users" title="Пока никого" />}
       {linked.map(x => <ListRow key={x.id} avatar={label(x)} title={label(x)} sub={[kids(x.id).join(', ')]} end={<Pill tone="success">Привязан</Pill>} />)}
       <details className="ks-group">
-        <summary><div className="ks-line"><b>Вошли, но ребёнка не привязали</b><span className="muted">{notLinked.length}</span></div></summary>
+        <summary><div className="ks-line"><b>Вошли, но ребенка не привязали</b><span className="muted">{notLinked.length}</span></div></summary>
         {notLinked.length === 0 && <EmptyState icon="users" title="Таких нет" />}
         {notLinked.map(x => (
-          <ListRow key={x.id} avatar={label(x)} title={label(x)} sub={[asked(x.id).length ? `Запрос ждёт подтверждения: ${asked(x.id).join(', ')}` : 'Запроса нет']} end={asked(x.id).length ? <Pill tone="warning">Ждёт</Pill> : <Pill tone="neutral">Не привязан</Pill>} />
+          <ListRow key={x.id} avatar={label(x)} title={label(x)} sub={[asked(x.id).length ? `Запрос ждет подтверждения: ${asked(x.id).join(', ')}` : 'Запроса нет']} end={asked(x.id).length ? <Pill tone="warning">Ждет</Pill> : <Pill tone="neutral">Не привязан</Pill>} />
         ))}
       </details>
       <h3>Дети без привязанного родителя ({orphans.length})</h3>

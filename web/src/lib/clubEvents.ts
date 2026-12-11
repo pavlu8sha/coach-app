@@ -18,9 +18,9 @@ export interface Participant {
 }
 
 // Статусы мероприятия по макету v3 (UI9, UI18): цвет всегда сопровождается текстом
-export const STATUS_LABEL: Record<EventStatus, string> = { draft: 'Черновик', active: 'Активное', finished: 'Завершённое', cancelled: 'Отменённое' };
+export const STATUS_LABEL: Record<EventStatus, string> = { draft: 'Черновик', active: 'Активное', finished: 'Завершенное', cancelled: 'Отмененное' };
 export const STATUS_TONE: Record<EventStatus, Tone> = { draft: 'primary', active: 'success', finished: 'neutral', cancelled: 'danger' };
-/** Подпись записи по аналогии с экипировкой и сборами: «Оплачен» или «внесено из цены»; отменённая запись — «Отмена». */
+/** Подпись записи по аналогии с экипировкой и сборами: «Оплачен» или «внесено из цены»; отмененная запись — «Отмена». */
 export function recordPill(p: Pick<Participant, 'status' | 'pay_state' | 'counted' | 'price'>): { label: string; tone: Tone } {
   if (p.status === 'cancelled') return { label: 'Отмена', tone: 'neutral' };
   if (p.pay_state === 'debt') return { label: `${gel(p.counted)} из ${gel(p.price)}`, tone: 'danger' };
@@ -43,13 +43,13 @@ export const seatsText = (e: Pick<ClubEvent, 'capacity' | 'free_places'>) => (e.
 
 export function clubEventErr(m: string): string {
   if (m.includes('event full')) return 'Нет свободных мест.';
-  if (m.includes('already participating')) return 'Игрок уже участвует (возможно, запись отменена: восстановите её).';
+  if (m.includes('already participating')) return 'Игрок уже участвует (возможно, запись отменена: восстановите ее).';
   if (m.includes('player not active')) return 'Игрок не в статусе «Занимается».';
   if (m.includes('event not active')) return 'Запись возможна только в активном мероприятии.';
-  if (m.includes('deadline passed')) return 'Срок записи уже прошёл.';
-  if (m.includes('event not open for payments')) return 'Оплаты принимаются только в активном или завершённом мероприятии.';
-  if (m.includes('participant cancelled')) return 'Запись отменена: платёж не принимается.';
-  if (m.includes('price below counted')) return 'Цена отменённой записи не может быть ниже уже оплаченного.';
+  if (m.includes('deadline passed')) return 'Срок записи уже прошел.';
+  if (m.includes('event not open for payments')) return 'Оплаты принимаются только в активном или завершенном мероприятии.';
+  if (m.includes('participant cancelled')) return 'Запись отменена: платеж не принимается.';
+  if (m.includes('price below counted')) return 'Цена отмененной записи не может быть ниже уже оплаченного.';
   if (m.includes('price change needs reason')) return 'Укажите причину изменения цены (не короче 3 символов).';
   if (m.includes('only draft can be deleted')) return 'Удалить можно только черновик.';
   if (m.includes('event has participants')) return 'У черновика есть участники: удалить его нельзя.';
@@ -63,6 +63,6 @@ export function clubEventErr(m: string): string {
   if (m.includes('bad name')) return 'Введите название (до 200 символов).';
   if (m.includes('date required')) return 'Укажите дату.';
   if (m.includes('forbidden')) return 'Нет доступа.';
-  if (m.includes('Could not find the function') || m.includes('club_event')) return 'Раздел ещё не установлен в базе (миграции 0202, 0204, 0210).';
+  if (m.includes('Could not find the function') || m.includes('club_event')) return 'Раздел еще не установлен в базе (миграции 0202, 0204, 0210).';
   return fallbackError(m);
 }

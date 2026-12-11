@@ -1,11 +1,11 @@
-// Статусы игрока: «занимается», «пауза» (вернётся) и «ушёл» (в базе inactive; гости из импорта тоже inactive).
+// Статусы игрока: «занимается», «пауза» (вернется) и «ушел» (в базе inactive; гости из импорта тоже inactive).
 export type PlayerStatus = 'active' | 'paused' | 'inactive';
 
 export const isGuest = (externalId?: string | null) => Boolean(externalId && externalId.startsWith('GUEST-'));
 
 export function statusLabel(s: string | undefined, externalId?: string | null): string {
   if (s === 'paused') return 'Пауза';
-  if (s === 'inactive') return isGuest(externalId) ? 'Гость' : 'Ушёл';
+  if (s === 'inactive') return isGuest(externalId) ? 'Гость' : 'Ушел';
   return 'Занимается';
 }
 
@@ -16,7 +16,7 @@ export interface StatusLogPoint { status: string; on_date: string; created_at?: 
 /**
  * Месяц «на паузе», если он целиком внутри периода паузы: пауза началась не позже 1-го числа,
  * а возвращение (следующая запись журнала) не раньше 1-го числа следующего месяца. Платить за такой месяц не нужно.
- * Месяц, в который игрок вернулся посреди месяца или ушёл на паузу посреди месяца, остаётся платным.
+ * Месяц, в который игрок вернулся посреди месяца или ушел на паузу посреди месяца, остается платным.
  */
 export function pausedMonthTest(log: StatusLogPoint[]): (month: string) => boolean {
   const rows = [...log].sort((a, b) => a.on_date.localeCompare(b.on_date) || (a.created_at ?? '').localeCompare(b.created_at ?? ''));
@@ -32,9 +32,9 @@ export function pausedMonthTest(log: StatusLogPoint[]): (month: string) => boole
 }
 
 /**
- * Ушедший игрок: месяцы после месяца ухода не оплачиваются. Дата ухода: последняя запись «ушёл» в журнале,
- * а если журнала нет, players.ends_on из старой таблицы. Месяц самого ухода остаётся платным.
- * Для игрока, который не ушёл (занимается, пауза), всегда false.
+ * Ушедший игрок: месяцы после месяца ухода не оплачиваются. Дата ухода: последняя запись «ушел» в журнале,
+ * а если журнала нет, players.ends_on из старой таблицы. Месяц самого ухода остается платным.
+ * Для игрока, который не ушел (занимается, пауза), всегда false.
  */
 export function afterLeftMonthTest(status: string | undefined, log: StatusLogPoint[], endsOn: string | null | undefined): (month: string) => boolean {
   if (status !== 'inactive') return () => false;
@@ -47,9 +47,9 @@ export function afterLeftMonthTest(status: string | undefined, log: StatusLogPoi
 
 /**
  * Был ли игрок «Занимается» в указанный день (для списка отметок за прошедшую тренировку).
- * Берём последнюю запись журнала с on_date не позже дня. Если такой записи нет:
- * первая запись журнала «Занимается» значит, что до неё игрок не занимался (вернулся позже этого дня);
- * первая запись «Пауза»/«Ушёл» значит, что до неё он занимался; игрок без журнала: по текущему статусу.
+ * Берем последнюю запись журнала с on_date не позже дня. Если такой записи нет:
+ * первая запись журнала «Занимается» значит, что до нее игрок не занимался (вернулся позже этого дня);
+ * первая запись «Пауза»/«Ушел» значит, что до нее он занимался; игрок без журнала: по текущему статусу.
  */
 export function wasActiveOn(currentStatus: string | undefined, log: StatusLogPoint[], day: string): boolean {
   const rows = [...log].sort((a, b) => a.on_date.localeCompare(b.on_date) || (a.created_at ?? '').localeCompare(b.created_at ?? ''));

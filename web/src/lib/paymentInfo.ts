@@ -3,7 +3,7 @@ import { PAYMENT_DETAILS, PAYMENT_INFO_UPDATED, PAYMENT_RULES } from './clubInfo
 import { supabase } from './supabase';
 
 // Реквизиты и правила оплаты (#239, миграция 0099): значения хранятся в таблице payment_info, правит администратор.
-// Пока записи нет или база недоступна, показываются утверждённые значения из lib/clubInfo.
+// Пока записи нет или база недоступна, показываются утвержденные значения из lib/clubInfo.
 
 export interface PayDetail { label: string; value: string }
 export interface PayRule { title: string; items: string[] }

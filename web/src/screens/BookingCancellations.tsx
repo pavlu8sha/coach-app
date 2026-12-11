@@ -14,7 +14,7 @@ interface Target { kind: string; session_id: string; starts_at: string; label: s
 
 const METHODS = ['Наличные', 'Перевод'];
 const KIND: Record<Row['kind'], string> = { individual: 'Индивидуальная', goalkeeper: 'Вратарская', extra: 'Дополнительная' };
-const STATUS: Record<Row['status'], string> = { cancelled: 'Отменена', awaiting: 'Ждёт решения', kept: 'Оплата у клуба', transferred: 'Оплата перенесена', refunded: 'Возврат' };
+const STATUS: Record<Row['status'], string> = { cancelled: 'Отменена', awaiting: 'Ждет решения', kept: 'Оплата у клуба', transferred: 'Оплата перенесена', refunded: 'Возврат' };
 const gel = (n: number | string) => `${Number(n)} ₾`;
 const when = (r: Row) => `${fmtDate(r.starts_at.slice(0, 10))} ${hm(r.starts_at.slice(11, 16))}`;
 
@@ -26,7 +26,7 @@ const errText = (m: string) =>
   : m.includes('bad method') ? 'Выберите способ: наличные или перевод.'
   : coachError(m);
 
-// Отменённые родителем записи и решения по оплате (миграция 0145, Issue #274): оставить клубу, перенести на другое занятие, вернуть.
+// Отмененные родителем записи и решения по оплате (миграция 0145, Issue #274): оставить клубу, перенести на другое занятие, вернуть.
 export default function BookingCancellations() {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -71,7 +71,7 @@ export default function BookingCancellations() {
     await run(r, () => supabase.rpc('booking_cancel_keep', { c: r.id }), 'Оплата оставлена клубу.');
   };
   const refund = async (r: Row) => {
-    if (!(await ask({ title: 'Оформить возврат?', lines: [['Игрок', r.players?.full_name ?? 'Игрок'], ['Занятие', when(r)], ['Сумма', gel(r.amount)], ['Способ', method]], note: 'В кассовом отчёте появится строка возврата со знаком минус. Исходная оплата не меняется.', confirmLabel: 'Оформить возврат', danger: true }))) return;
+    if (!(await ask({ title: 'Оформить возврат?', lines: [['Игрок', r.players?.full_name ?? 'Игрок'], ['Занятие', when(r)], ['Сумма', gel(r.amount)], ['Способ', method]], note: 'В кассовом отчете появится строка возврата со знаком минус. Исходная оплата не меняется.', confirmLabel: 'Оформить возврат', danger: true }))) return;
     await run(r, () => supabase.rpc('booking_cancel_refund', { c: r.id, mth: method }), 'Возврат оформлен.');
   };
   const transfer = async (r: Row) => {
@@ -89,7 +89,7 @@ export default function BookingCancellations() {
     <>
       {msg && <p className={msg.ok ? 'muted' : 'error'} role={msg.ok ? undefined : 'alert'}>{msg.text}</p>}
       <h3>Ждут решения по оплате</h3>
-      {waiting.length === 0 ? <EmptyState icon="box" title="Решений не требуется" text="Оплаченные записи, отменённые родителями или клубом, появятся здесь." /> : waiting.map(r => (
+      {waiting.length === 0 ? <EmptyState icon="box" title="Решений не требуется" text="Оплаченные записи, отмененные родителями или клубом, появятся здесь." /> : waiting.map(r => (
         <div className="ks-card" key={r.id}>
           <ListRow title={r.players?.full_name ?? 'Игрок'} sub={[`${KIND[r.kind]} · ${when(r)}`, r.label ?? '']} end={<Pill tone="warning" dot>{gel(r.amount)}</Pill>} onClick={() => void choose(r)} />
           {open === r.id && (
@@ -103,7 +103,7 @@ export default function BookingCancellations() {
                   {(targets ?? []).map(t => <option key={t.session_id} value={t.session_id}>{`${fmtDate(t.starts_at.slice(0, 10))} ${hm(t.starts_at.slice(11, 16))} · ${KIND[t.kind as Row['kind']] ?? t.kind}`}</option>)}
                 </select>
               </label>
-              <p className="ks-muted" style={{ fontSize: 13 }}>Перенос возможен на неоплаченную запись ребёнка на ту же сумму: сначала запишите его на нужное занятие.</p>
+              <p className="ks-muted" style={{ fontSize: 13 }}>Перенос возможен на неоплаченную запись ребенка на ту же сумму: сначала запишите его на нужное занятие.</p>
               <button type="button" className="ks-btn secondary" disabled={busy === r.id || !target} onClick={() => void transfer(r)}>Перенести</button>
             </div>
           )}

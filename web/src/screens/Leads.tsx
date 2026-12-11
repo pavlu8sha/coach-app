@@ -24,7 +24,7 @@ export default function Leads() {
 
   useEffect(() => {
     void supabase.from('trials').select('id, full_name, phone, parent_name, username, birth_year, status, note, created_at, source').order('created_at', { ascending: false }).limit(300).then(r => {
-      if (r.error) return setError(r.error.message.includes('birth_year') ? 'Заявки ещё не установлены в базе (миграция 0039).' : coachError(r.error.message));
+      if (r.error) return setError(r.error.message.includes('birth_year') ? 'Заявки еще не установлены в базе (миграция 0039).' : coachError(r.error.message));
       setRows((r.data ?? []) as Lead[]);
     });
   }, [reload]);

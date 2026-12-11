@@ -6,9 +6,9 @@ import { seasonStart } from '../lib/seasonStats';
 import { fake } from '../test/fakeSupabase';
 import PlayerEdit, { type PlayerForm } from './PlayerEdit';
 
-const groups = [{ id: 'g1', name: 'U13-C' }, { id: 'g2', name: 'U13-B' }, { id: 'g3', name: 'Индивидуальные / вратарские' }];
+const groups = [{ id: 'g1', name: 'U13-C' }, { id: 'g2', name: 'U13-B' }, { id: 'g3', name: 'Индивидуальные / вратарские' }, { id: 'g4', name: 'Isani' }];
 const initial: PlayerForm = {
-  id: 'p1', full_name: 'Иванов Пётр', first_name: null, last_name: null, primary_position: null,
+  id: 'p1', full_name: 'Иванов Петр', first_name: null, last_name: null, primary_position: null,
   jersey_number: null, jersey_team: null, jersey_season_start: null, birth_date: null, group_id: 'g1', status: 'active',
 };
 const blank: PlayerForm = { full_name: '', first_name: null, last_name: null, primary_position: null, jersey_number: null, jersey_team: null, jersey_season_start: null, birth_date: null, group_id: 'g1', status: 'active' };
@@ -17,7 +17,7 @@ const open = (onDone = vi.fn(), init = initial) => {
   return onDone;
 };
 
-describe('Данные ребёнка: перевод в другую группу (#261)', () => {
+describe('Данные ребенка: перевод в другую группу (#261)', () => {
   it('смена группы меняет группу и в абонементе текущего месяца', async () => {
     const onDone = open();
     fireEvent.change(screen.getByLabelText('Группа'), { target: { value: 'g2' } });
@@ -30,41 +30,41 @@ describe('Данные ребёнка: перевод в другую групп
   });
   it('без смены группы абонемент не трогаем', async () => {
     const onDone = open();
-    fireEvent.change(screen.getByLabelText('Имя'), { target: { value: 'Пётр Иванович' } });
+    fireEvent.change(screen.getByLabelText('Имя'), { target: { value: 'Петр Иванович' } });
     fireEvent.change(screen.getByLabelText('Фамилия'), { target: { value: 'Иванов' } });
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(fake.rpcCalls('player_save')).toEqual([expect.objectContaining({ p_row: expect.objectContaining({ group_id: 'g1' }) })]);
     expect(fake.writes('subscriptions')).toEqual([]);
   });
-  it('если сервер отклонил сохранение (в том числе ошибка абонемента), показывается ошибка и форма остаётся', async () => {
+  it('если сервер отклонил сохранение (в том числе ошибка абонемента), показывается ошибка и форма остается', async () => {
     const onDone = open();
     fake.rpc.player_save = () => ({ error: { message: 'boom' } });
     fireEvent.change(screen.getByLabelText('Группа'), { target: { value: 'g2' } });
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
-    expect(await screen.findByText('Не удалось сохранить. Попробуйте ещё раз.')).toBeInTheDocument();
+    expect(await screen.findByText('Не удалось сохранить. Попробуйте еще раз.')).toBeInTheDocument();
     expect(screen.queryByText('boom')).toBeNull();
     expect(onDone).not.toHaveBeenCalled();
     expect(fake.writes('players')).toEqual([]);
   });
 });
 
-describe('Данные ребёнка: заголовок экрана (#244)', () => {
+describe('Данные ребенка: заголовок экрана (#244)', () => {
   it('заголовок экрана — h1', () => {
     open();
-    expect(screen.getByRole('heading', { level: 1, name: 'Данные ребёнка' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Данные ребенка' })).toBeInTheDocument();
   });
 });
 
 describe('Профиль игрока: имя, позиция и номер (#654)', () => {
-  it('старая запись без отдельных имени и фамилии показывает сохранённое полное имя', () => {
+  it('старая запись без отдельных имени и фамилии показывает сохраненное полное имя', () => {
     open();
-    expect(screen.getByLabelText('Сохранённое полное имя')).toHaveValue('Иванов Пётр');
+    expect(screen.getByLabelText('Сохраненное полное имя')).toHaveValue('Иванов Петр');
   });
 
   it('сохраняет имя, фамилию, позицию и номер; full_name собирается как «Фамилия Имя»', async () => {
     const onDone = open();
-    fireEvent.change(screen.getByLabelText('Имя'), { target: { value: 'Пётр Иванович' } });
+    fireEvent.change(screen.getByLabelText('Имя'), { target: { value: 'Петр Иванович' } });
     fireEvent.change(screen.getByLabelText('Фамилия'), { target: { value: 'Иванов' } });
     fireEvent.change(screen.getByLabelText('Основная позиция'), { target: { value: 'Нападающий' } });
     fireEvent.change(screen.getByLabelText('Игровой номер'), { target: { value: '10' } });
@@ -73,39 +73,48 @@ describe('Профиль игрока: имя, позиция и номер (#65
     expect(fake.rpcCalls('player_save')).toEqual([{
       p_id: 'p1',
       p_club: null,
-      p_row: expect.objectContaining({ full_name: 'Иванов Пётр Иванович' }),
-      p_profile: { first_name: 'Пётр Иванович', last_name: 'Иванов', primary_position: 'Нападающий', jersey_number: 10 },
+      p_row: expect.objectContaining({ full_name: 'Иванов Петр Иванович' }),
+      p_profile: { first_name: 'Петр Иванович', last_name: 'Иванов', primary_position: 'Нападающий', jersey_number: 10 },
     }]);
     expect(fake.writes('players')).toEqual([]);
     expect(fake.writes('player_profiles')).toEqual([]);
   });
 
-  it('номер недоступен для некомандной группы', () => {
+  it('номер недоступен для индивидуальных и вратарских: подсказка называет эти группы', () => {
     open(vi.fn(), { ...initial, group_id: 'g3' });
     expect(screen.getByLabelText('Игровой номер')).toBeDisabled();
-    expect(screen.getByText(/Номер доступен только для командной группы/)).toBeInTheDocument();
+    expect(screen.getByText(/Для индивидуальных и вратарских групп номера нет/)).toBeInTheDocument();
   });
 
-  it('занятый номер показывается понятным сообщением', async () => {
+  it('номер доступен для группы вне команд (Isani, 0279): команда ISANI в подсказке', async () => {
+    const onDone = open(vi.fn(), { ...initial, group_id: 'g4' });
+    expect(screen.getByLabelText('Игровой номер')).toBeEnabled();
+    expect(screen.getByText(/Команда: ISANI/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Игровой номер'), { target: { value: '14' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(fake.rpcCalls('player_save')[0]).toMatchObject({ p_profile: expect.objectContaining({ jersey_number: 14 }) });
+  });
+
+  it('номер, уже занятый другим игроком команды, не блокирует сохранение (повторы допустимы, 0279)', async () => {
+    fake.db.player_jersey_history = [{ player_id: 'other', team: 'U13-B/C', season_start: seasonStart(today()), number: 10, valid_to: null }];
     const onDone = open();
-    fake.rpc.player_save = () => ({ error: { message: 'duplicate key value violates unique constraint "player_jersey_history_open_number"' } });
     fireEvent.change(screen.getByLabelText('Игровой номер'), { target: { value: '10' } });
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
-    expect(await screen.findByText('Этот номер уже занят в команде в этом сезоне.')).toBeInTheDocument();
-    expect(onDone).not.toHaveBeenCalled();
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(fake.rpcCalls('player_save')).toHaveLength(1);
+    expect(screen.queryByText(/уже занят/)).toBeNull();
   });
 
-  it('занятый номер не создаёт нового игрока', async () => {
+  it('новый игрок с номером, который уже у другого игрока команды, создается', async () => {
     fake.db.player_jersey_history = [{ player_id: 'other', team: 'U13-B/C', season_start: seasonStart(today()), number: 10, valid_to: null }];
     const onDone = open(vi.fn(), blank);
     fireEvent.change(screen.getByLabelText('Фамилия'), { target: { value: 'Петров' } });
-    fireEvent.change(screen.getByLabelText('Имя'), { target: { value: 'Пётр' } });
+    fireEvent.change(screen.getByLabelText('Имя'), { target: { value: 'Петр' } });
     fireEvent.change(screen.getByLabelText('Игровой номер'), { target: { value: '10' } });
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
-    expect(await screen.findByText('Этот номер уже занят в команде в этом сезоне.')).toBeInTheDocument();
-    expect(fake.rpcCalls('player_save')).toEqual([]);
-    expect(fake.writes('players', 'insert')).toEqual([]);
-    expect(onDone).not.toHaveBeenCalled();
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(fake.rpcCalls('player_save')).toHaveLength(1);
   });
 
   it('история изменений только для чтения', async () => {
@@ -117,25 +126,25 @@ describe('Профиль игрока: имя, позиция и номер (#65
     expect(screen.getByText(/Номер 10: U13-B\/C, сезон с 01.09.2026 — действует/)).toBeInTheDocument();
   });
 
-  it('новый игрок создаётся одним вызовом player_save с клубом, без прямых записей', async () => {
+  it('новый игрок создается одним вызовом player_save с клубом, без прямых записей', async () => {
     const onDone = open(vi.fn(), blank);
     fireEvent.change(screen.getByLabelText('Фамилия'), { target: { value: 'Петров' } });
-    fireEvent.change(screen.getByLabelText('Имя'), { target: { value: 'Пётр' } });
+    fireEvent.change(screen.getByLabelText('Имя'), { target: { value: 'Петр' } });
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
-    expect(fake.rpcCalls('player_save')).toEqual([expect.objectContaining({ p_id: null, p_club: 'c1', p_row: expect.objectContaining({ full_name: 'Петров Пётр' }) })]);
+    expect(fake.rpcCalls('player_save')).toEqual([expect.objectContaining({ p_id: null, p_club: 'c1', p_row: expect.objectContaining({ full_name: 'Петров Петр' }) })]);
     expect(fake.writes('players')).toEqual([]);
     expect(fake.writes('player_profiles')).toEqual([]);
   });
 
-  it('конфликт номера при создании: ошибка, форма остаётся, повтор не создаёт второго игрока', async () => {
+  it('ошибка сервера при создании: сообщение, форма остается, повтор не создает второго игрока', async () => {
     const onDone = open(vi.fn(), blank);
-    fake.rpc.player_save = () => ({ error: { message: 'duplicate key value violates unique constraint "player_jersey_history_open_number"' } });
+    fake.rpc.player_save = () => ({ error: { message: 'jersey number is available only for a team group' } });
     fireEvent.change(screen.getByLabelText('Фамилия'), { target: { value: 'Петров' } });
-    fireEvent.change(screen.getByLabelText('Имя'), { target: { value: 'Пётр' } });
+    fireEvent.change(screen.getByLabelText('Имя'), { target: { value: 'Петр' } });
     fireEvent.change(screen.getByLabelText('Игровой номер'), { target: { value: '10' } });
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
-    expect(await screen.findByText('Этот номер уже занят в команде в этом сезоне.')).toBeInTheDocument();
+    expect(await screen.findByText('Не удалось сохранить. Попробуйте еще раз.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
     await waitFor(() => expect(fake.rpcCalls('player_save')).toHaveLength(2));
     expect(fake.rpcCalls('player_save').every(a => a.p_id === null)).toBe(true);
@@ -147,7 +156,7 @@ describe('Профиль игрока: имя, позиция и номер (#65
     ['forbidden', 'Нет прав на сохранение.'],
     ['group belongs to another club', 'Группа не относится к клубу игрока.'],
     ['player not found', 'Игрок не найден. Обновите список.'],
-    ['new row violates check constraint "player_profiles_check" SQLSTATE 23514', 'Не удалось сохранить. Попробуйте ещё раз.'],
+    ['new row violates check constraint "player_profiles_check" SQLSTATE 23514', 'Не удалось сохранить. Попробуйте еще раз.'],
   ])('ошибка сервера «%s» показывается понятным текстом', async (raw, shown) => {
     open();
     fake.rpc.player_save = () => ({ error: { message: raw } });
@@ -157,15 +166,15 @@ describe('Профиль игрока: имя, позиция и номер (#65
   });
 });
 
-// И3.9: отклонённый Promise не оставляет форму заблокированной
-describe('Данные ребёнка: сбой сети при сохранении', () => {
+// И3.9: отклоненный Promise не оставляет форму заблокированной
+describe('Данные ребенка: сбой сети при сохранении', () => {
   const fill = () => {
     fireEvent.change(screen.getByLabelText('Фамилия'), { target: { value: 'Петров' } });
-    fireEvent.change(screen.getByLabelText('Имя'), { target: { value: 'Пётр' } });
+    fireEvent.change(screen.getByLabelText('Имя'), { target: { value: 'Петр' } });
     fireEvent.change(screen.getByLabelText('Основная позиция'), { target: { value: 'Вратарь' } });
     fireEvent.change(screen.getByLabelText('Игровой номер'), { target: { value: '10' } });
   };
-  const SAFE = 'Не удалось сохранить. Попробуйте ещё раз.';
+  const SAFE = 'Не удалось сохранить. Попробуйте еще раз.';
   const expectRecovered = async (onDone: ReturnType<typeof vi.fn>) => {
     expect(await screen.findByText(SAFE)).toBeInTheDocument();
     expect(screen.queryByText(/network down/)).toBeNull();
@@ -181,7 +190,7 @@ describe('Данные ребёнка: сбой сети при сохранен
     await waitFor(() => expect(onDone).toHaveBeenCalled());
   };
 
-  it('отказ поиска тёзки', async () => {
+  it('отказ поиска тезки', async () => {
     const onDone = open(vi.fn(), blank);
     fill();
     fake.rejects.players = 'network down';
@@ -189,17 +198,6 @@ describe('Данные ребёнка: сбой сети при сохранен
     await expectRecovered(onDone);
     fake.rejects.players = '';
     delete fake.rejects.players;
-    await retry(onDone);
-    expect(fake.rpcCalls('player_save')).toHaveLength(1);
-  });
-
-  it('отказ проверки занятого номера', async () => {
-    const onDone = open(vi.fn(), blank);
-    fill();
-    fake.rejects.player_jersey_history = 'network down';
-    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
-    await expectRecovered(onDone);
-    delete fake.rejects.player_jersey_history;
     await retry(onDone);
     expect(fake.rpcCalls('player_save')).toHaveLength(1);
   });
@@ -222,7 +220,7 @@ describe('Дата вступления (0251, #895)', () => {
     const onDone = open(vi.fn(), withJoined);
     expect(screen.getByLabelText('Дата вступления')).toHaveValue(tbilisiToday());
     fireEvent.change(screen.getByLabelText('Фамилия'), { target: { value: 'Петров' } });
-    fireEvent.change(screen.getByLabelText('Имя'), { target: { value: 'Пётр' } });
+    fireEvent.change(screen.getByLabelText('Имя'), { target: { value: 'Петр' } });
     fireEvent.change(screen.getByLabelText('Дата вступления'), { target: { value: '2026-12-05' } });
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
@@ -231,7 +229,7 @@ describe('Дата вступления (0251, #895)', () => {
   it('дата по умолчанию считается по Тбилиси, а не по часовому поясу телефона (граница суток)', () => {
     vi.useFakeTimers();
     try {
-      vi.setSystemTime(new Date('2026-12-04T21:30:00Z')); // 01:30 5 декабря в Тбилиси, ещё 4 декабря в UTC
+      vi.setSystemTime(new Date('2026-12-04T21:30:00Z')); // 01:30 5 декабря в Тбилиси, еще 4 декабря в UTC
       open(vi.fn(), withJoined);
       expect(screen.getByLabelText('Дата вступления')).toHaveValue('2026-12-05');
     } finally {
@@ -253,7 +251,7 @@ describe('Дата вступления (0251, #895)', () => {
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(fake.rpcCalls('player_save')[0].p_row).not.toHaveProperty('joined_on');
   });
-  it('правка: изменённая и очищенная дата уходят в player_save', async () => {
+  it('правка: измененная и очищенная дата уходят в player_save', async () => {
     const onDone = open(vi.fn(), { ...initial, external_id: null, joined_on: '2026-11-01' });
     fireEvent.change(screen.getByLabelText('Дата вступления'), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));

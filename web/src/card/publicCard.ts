@@ -1,8 +1,8 @@
 // Публичная страница карточки игрока /card/<токен> (К3, docs/PLAYER_CARD_PUBLIC_ACCEPTANCE.md П2.1–П2.2).
 // Без входа, Telegram, сервис-воркера и хранения данных: один анонимный вызов public_player_card обычным fetch.
 // Показываются только поля, которые родитель включил (имя без фамилии, позиция, номер, группа, год); фото на странице нет.
-// Сезон на карточке: оформление макета, считается в браузере по дате, сервер его не отдаёт.
-// Любой текст из базы выводится через textContent. Неизвестная, отключённая и устаревшая ссылка выглядят одинаково.
+// Сезон на карточке: оформление макета, считается в браузере по дате, сервер его не отдает.
+// Любой текст из базы выводится через textContent. Неизвестная, отключенная и устаревшая ссылка выглядят одинаково.
 
 import { cardAlt, drawCard, seasonLabel, type CardModel } from '../lib/playerCard';
 import { tbilisiToday } from '../lib/campAttention';
@@ -112,12 +112,12 @@ export function mountPublicCard(root: HTMLElement, pathname: string, hash = ''):
     try {
       const r = await fetchCard(tok);
       if (r === 'config') return message(root, 'Не удалось загрузить карточку', 'Страница временно недоступна. Попробуйте позже.', load);
-      if (r === 'error') return message(root, 'Не удалось загрузить карточку', 'Нет связи с сервером. Попробуйте ещё раз.', load);
+      if (r === 'error') return message(root, 'Не удалось загрузить карточку', 'Нет связи с сервером. Попробуйте еще раз.', load);
       if (r.data === null || r.data === undefined) return dead('S');
       if (!isCard(r.data)) return message(root, 'Не удалось загрузить карточку', 'Ответ сервера не распознан. Попробуйте позже.', load);
       await render(root, r.data);
     } catch {
-      message(root, 'Не удалось загрузить карточку', 'Нет связи с сервером. Попробуйте ещё раз.', load);
+      message(root, 'Не удалось загрузить карточку', 'Нет связи с сервером. Попробуйте еще раз.', load);
     } finally {
       busy = false;
     }

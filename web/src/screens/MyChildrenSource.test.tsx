@@ -1,4 +1,4 @@
-// Условия приёмки: docs/acceptance/my-children-client-2026-11-20.md (К1-К6). Экраны берут детей из my_children() (0215), а не из player_guardians.
+// Условия приемки: docs/acceptance/my-children-client-2026-11-20.md (К1-К6). Экраны берут детей из my_children() (0215), а не из player_guardians.
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import App from '../App';
@@ -11,7 +11,7 @@ import MyKids from './MyKids';
 import Payments from './Payments';
 
 const KID = { player_id: 'p1', full_name: 'Аня Серверная', group_id: 'g1', group_name: 'U9' };
-// строка связи, которую прежний клиентский фильтр скрыл бы (старое поле отзыва не пустое): сервер её допускает; другая строка в таблице сервером не названа
+// строка связи, которую прежний клиентский фильтр скрыл бы (старое поле отзыва не пустое): сервер ее допускает; другая строка в таблице сервером не названа
 const TABLE_ONLY = { user_id: 'u', consent_revoked_at: '2026-11-01T00:00:00Z', players: { id: 'p9', full_name: 'Только в таблице', groups: { name: 'U10' } } };
 const noTableReads = () => expect(fake.calls.filter(c => c.name === 'player_guardians')).toHaveLength(0);
 
@@ -29,7 +29,7 @@ beforeEach(() => {
 });
 
 describe('К1: список детей из my_children()', () => {
-  it('Оплата: ребёнок сервера виден, ребёнок только из таблицы нет', async () => {
+  it('Оплата: ребенок сервера виден, ребенок только из таблицы нет', async () => {
     fake.rpc.my_children = () => [KID];
     render(<Payments />);
     expect(await screen.findByText('Аня Серверная')).toBeInTheDocument();
@@ -38,7 +38,7 @@ describe('К1: список детей из my_children()', () => {
     noTableReads();
   });
 
-  it('Мои дети: ребёнок сервера с группой виден, таблица не читается', async () => {
+  it('Мои дети: ребенок сервера с группой виден, таблица не читается', async () => {
     fake.rpc.my_children = () => [KID];
     render(<MyKids onBack={() => {}} />);
     expect(await screen.findByText('Аня Серверная')).toBeInTheDocument();
@@ -46,31 +46,31 @@ describe('К1: список детей из my_children()', () => {
     noTableReads();
   });
 
-  it('Матчи: ребёнок сервера с группой даёт матчи группы, таблица не читается', async () => {
+  it('Матчи: ребенок сервера с группой дает матчи группы, таблица не читается', async () => {
     fake.db.matches = [{ id: 'm1', team: 'U9', played_on: '2026-10-01', opponent: 'Олимп', goals_for: 3, goals_against: 1 }];
     fake.rpc.my_children = () => [KID];
     render(<Matches />);
     expect(await screen.findByLabelText('Итоги команды')).toBeInTheDocument();
-    expect(screen.queryByText('Группа ещё не назначена')).toBeNull();
+    expect(screen.queryByText('Группа еще не назначена')).toBeNull();
     noTableReads();
   });
 
-  it('App: вкладка «Ребёнок» открывается по списку сервера, а не по таблице связей', async () => {
+  it('App: вкладка «Ребенок» открывается по списку сервера, а не по таблице связей', async () => {
     fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'parent' }];
-    fake.db.player_guardians = []; // таблица пуста: прежний счётчик показал бы 0 детей
+    fake.db.player_guardians = []; // таблица пуста: прежний счетчик показал бы 0 детей
     fake.rpc.my_children = () => [KID];
     render(<App />);
     const nav = await screen.findByRole('navigation', { name: 'Разделы' });
-    expect(within(nav).getByRole('button', { name: 'Ребёнок' })).toBeInTheDocument();
+    expect(within(nav).getByRole('button', { name: 'Ребенок' })).toBeInTheDocument();
     noTableReads();
   });
 
-  it('App: родитель без детей по серверу (таблица со связью, сервер отказал) не получает вкладку «Ребёнок»', async () => {
+  it('App: родитель без детей по серверу (таблица со связью, сервер отказал) не получает вкладку «Ребенок»', async () => {
     fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'child' }];
     fake.rpc.my_children = () => [];
     render(<App />);
     const nav = await screen.findByRole('navigation', { name: 'Разделы' });
-    expect(within(nav).queryByRole('button', { name: 'Ребёнок' })).toBeNull();
+    expect(within(nav).queryByRole('button', { name: 'Ребенок' })).toBeNull();
   });
 });
 
@@ -113,7 +113,7 @@ describe('К3: ошибка сервера и сбой сети показыва
   });
 });
 
-describe('К3: отклонённый запрос (сбой сети) не оставляет вечную загрузку', () => {
+describe('К3: отклоненный запрос (сбой сети) не оставляет вечную загрузку', () => {
   const down = () => Promise.reject(new Error('Failed to fetch'));
 
   it('Оплата: «Не удалось загрузить оплаты», «Нет связи», есть повтор', async () => {
@@ -140,18 +140,18 @@ describe('К3: отклонённый запрос (сбой сети) не ос
     expect(screen.queryByText('Пока пусто')).toBeNull();
   });
 
-  it('App: загрузка завершается, оболочка показана, вкладка «Ребёнок» не открывается по ошибке', async () => {
+  it('App: загрузка завершается, оболочка показана, вкладка «Ребенок» не открывается по ошибке', async () => {
     fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'child' }];
     fake.rpc.my_children = down;
     render(<App />);
     const nav = await screen.findByRole('navigation', { name: 'Разделы' });
-    expect(within(nav).queryByRole('button', { name: 'Ребёнок' })).toBeNull();
+    expect(within(nav).queryByRole('button', { name: 'Ребенок' })).toBeNull();
   });
 });
 
 // К7-К10: Home, Schedule, ParentCalendar (docs/acceptance/my-children-client-2-2026-11-20.md)
-describe('К7: Мой ребёнок, Расписание, Календарь берут детей из my_children()', () => {
-  it('Мой ребёнок: ребёнок сервера с группой виден, ребёнок только из таблицы нет', async () => {
+describe('К7: Мой ребенок, Расписание, Календарь берут детей из my_children()', () => {
+  it('Мой ребенок: ребенок сервера с группой виден, ребенок только из таблицы нет', async () => {
     fake.rpc.my_children = () => [KID];
     render(<Home />);
     expect(await screen.findByText('Аня Серверная')).toBeInTheDocument();
@@ -160,7 +160,7 @@ describe('К7: Мой ребёнок, Расписание, Календарь �
     noTableReads();
   });
 
-  it('Расписание: группа ребёнка сервера (К8: без группы — отдельной строкой), таблица не читается', async () => {
+  it('Расписание: группа ребенка сервера (К8: без группы — отдельной строкой), таблица не читается', async () => {
     fake.rpc.my_children = () => [KID, { player_id: 'p2', full_name: 'Боря Без Группы', group_id: null, group_name: null }];
     render(<Schedule />);
     expect(await screen.findByText(/Аня Серверная/)).toBeInTheDocument();
@@ -169,7 +169,7 @@ describe('К7: Мой ребёнок, Расписание, Календарь �
     noTableReads();
   });
 
-  it('Календарь: ребёнок сервера выбран, таблица не читается', async () => {
+  it('Календарь: ребенок сервера выбран, таблица не читается', async () => {
     fake.rpc.my_children = () => [KID];
     fake.rpc.parent_calendar = () => [];
     fake.rpc.match_tournaments = () => [];
@@ -181,10 +181,10 @@ describe('К7: Мой ребёнок, Расписание, Календарь �
 });
 
 describe('К9: пустой список сервера — прежнее «нет детей», не ошибка', () => {
-  it('Мой ребёнок', async () => {
+  it('Мой ребенок', async () => {
     fake.rpc.my_children = () => [];
     render(<Home />);
-    expect(await screen.findByRole('heading', { name: 'Подключите профиль ребёнка' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Подключите профиль ребенка' })).toBeInTheDocument();
   });
 
   it('Расписание', async () => {
@@ -195,11 +195,11 @@ describe('К9: пустой список сервера — прежнее «н�
   });
 });
 
-describe('К10: ошибка и сбой сети в Мой ребёнок, Расписание, Календарь', () => {
+describe('К10: ошибка и сбой сети в Мой ребенок, Расписание, Календарь', () => {
   const RAW = 'function public.my_children() does not exist (42883)';
   const down = () => Promise.reject(new Error('Failed to fetch'));
 
-  it('Мой ребёнок: ошибка и сбой сети — «Нет связи», повтор восстанавливает', async () => {
+  it('Мой ребенок: ошибка и сбой сети — «Нет связи», повтор восстанавливает', async () => {
     fake.rpc.my_children = down;
     const { container } = render(<Home />);
     expect(await screen.findByText(/Нет связи/)).toBeInTheDocument();
@@ -209,7 +209,7 @@ describe('К10: ошибка и сбой сети в Мой ребёнок, Ра
     expect(await screen.findByText('Аня Серверная')).toBeInTheDocument();
   });
 
-  it('Мой ребёнок: ответ с ошибкой без сырого текста', async () => {
+  it('Мой ребенок: ответ с ошибкой без сырого текста', async () => {
     fake.rpc.my_children = () => ({ error: { message: RAW } });
     const { container } = render(<Home />);
     expect(await screen.findByRole('button', { name: 'Повторить' })).toBeInTheDocument();

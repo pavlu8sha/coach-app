@@ -64,16 +64,16 @@ export function EquipmentTab({ playerId, staff = false }: { playerId: string; st
       {rows.map(o => {
         const kits = [...new Set(o.equipment_order_lines.map(l => l.kit))];
         const { issued, total: units, full } = issueUnits(o.equipment_order_lines, o.equipment_issues);
-        const left = orderDue(o); // у отменённого заказа к оплате 0 (0185)
+        const left = orderDue(o); // у отмененного заказа к оплате 0 (0185)
         const pill = isCancelled(o)
-          ? <Pill tone="neutral" dot>{Number(o.paid) > 0 ? `Отменён, оплачено ${gel(Number(o.paid))}` : 'Отменён'}</Pill>
+          ? <Pill tone="neutral" dot>{Number(o.paid) > 0 ? `Отменен, оплачено ${gel(Number(o.paid))}` : 'Отменен'}</Pill>
           : <Pill tone={left <= 0 ? 'success' : 'danger'} dot>{left <= 0 ? 'Оплачен' : `${gel(Number(o.paid))} из ${gel(Number(o.total))}`}</Pill>;
         return (
           <div className="ks-card" key={o.id}>
             <div className="ks-line"><b style={{ overflowWrap: 'anywhere' }}>{kits.join(' + ') || 'Заказ'}</b>{pill}</div>
             <div className="ks-muted" style={{ fontSize: 13 }}>{[o.ordered_on ? fmtDate(o.ordered_on) : 'без даты', o.number ? `№ ${o.number}` : null, o.installment ? 'рассрочка' : null].filter(Boolean).join(' · ')}</div>
             <div className="ks-muted" style={{ fontSize: 13 }}>Статус: <b>{orderStatusLabel(o.status)}</b>{lastStatusDate(o.equipment_order_status_history) ? ` · с ${fmtDate(lastStatusDate(o.equipment_order_status_history) as string)}` : ''}</div>
-            <div className="ks-muted" style={{ fontSize: 13 }}>Выдано: {issued} из {units}{full ? ' (всё)' : ''}</div>
+            <div className="ks-muted" style={{ fontSize: 13 }}>Выдано: {issued} из {units}{full ? ' (все)' : ''}</div>
           </div>
         );
       })}
@@ -88,7 +88,7 @@ export function MatchesTab({ playerId }: { playerId: string }) {
   if (error) return <Err text={error} />;
   if (!rows) return <Loading />;
   const list = rows.filter(r => r.matches && (r.played || r.goals > 0)).sort((a, b) => b.matches!.played_on.localeCompare(a.matches!.played_on));
-  if (list.length === 0) return <EmptyState icon="trophy" title="Матчей нет" text="Игрок ещё не выходил в матчах." />;
+  if (list.length === 0) return <EmptyState icon="trophy" title="Матчей нет" text="Игрок еще не выходил в матчах." />;
   const goals = list.reduce((s, r) => s + Number(r.goals), 0);
   return (
     <>

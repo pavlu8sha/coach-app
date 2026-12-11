@@ -8,13 +8,13 @@ import More from './More';
 import OwnerSalaries from './OwnerSalaries';
 import { tbilisiToday as today } from './OwnerExpenses';
 
-// Условия приёмки: docs/acceptance/owner-finance-269-salaries-2026-12-05.md (З11–З14)
+// Условия приемки: docs/acceptance/owner-finance-269-salaries-2026-12-05.md (З11–З14)
 const row = (staff: string, accrued: number, paid: number, balance: number) => ({ staff, accrued, paid, balance });
 const acc = (id: string, over: Record<string, unknown> = {}) => ({ id, staff: 'Иванов Иван', period: today().slice(0, 8) + '01', kind: 'fixed', amount: 400, basis: 'Административная работа', voided: false, void_reason: null, ...over });
 const pay = (id: string, over: Record<string, unknown> = {}) => ({ id, staff: 'Иванов Иван', paid_on: today(), amount: 700, method: 'Перевод', period: today().slice(0, 8) + '01', comment: 'за месяц', voided: false, void_reason: null, ...over });
-const setup = (rows = [row('Иванов Иван', 1325, 700, 625), row('Петров Пётр', 0, 500, -500)]) => {
+const setup = (rows = [row('Иванов Иван', 1325, 700, 625), row('Петров Петр', 0, 500, -500)]) => {
   fake.rpc.owner_salary_summary = () => ({ rows, totals: { accrued: rows.reduce((s, r) => s + r.accrued, 0), paid: rows.reduce((s, r) => s + r.paid, 0), balance: rows.reduce((s, r) => s + r.balance, 0) } });
-  fake.rpc.owner_salary_staff = () => ['Иванов Иван', 'Петров Пётр'];
+  fake.rpc.owner_salary_staff = () => ['Иванов Иван', 'Петров Петр'];
   fake.rpc.owner_salary_detail = (a: { p_staff: string }) => ({
     staff: a.p_staff, accrued: 1325, paid: 700, balance: 625,
     accruals: [acc('a1'), acc('a2', { kind: 'training', amount: 975, basis: '39 тренировок по 25' }), acc('a3', { kind: 'bonus', amount: 10, basis: 'ошибочная', voided: true, void_reason: 'внесено не туда' })],
@@ -41,7 +41,7 @@ describe('Экран «Зарплаты» владельца', () => {
     expect(a).toEqual({ p_from: from, p_to: from });
     for (const x of [...fake.rpcCalls('owner_salary_summary'), ...fake.rpcCalls('owner_salary_staff')]) expect(Object.keys(x ?? {}).some(k => /club|user|owner/i.test(k))).toBe(false);
     expect(screen.getByText('Иванов Иван')).toBeTruthy();
-    expect(screen.getByText('Петров Пётр')).toBeTruthy();
+    expect(screen.getByText('Петров Петр')).toBeTruthy();
     expect(screen.getByText('К выплате 625 ₾')).toBeTruthy();
     expect(screen.getByText('Переплачено 500 ₾')).toBeTruthy();
   });
@@ -52,15 +52,15 @@ describe('Экран «Зарплаты» владельца', () => {
     await screen.findByText('Начислений и выплат нет');
   });
 
-  it('З11: ошибка загрузки показывается текстом и не выдаётся за ноль', async () => {
+  it('З11: ошибка загрузки показывается текстом и не выдается за ноль', async () => {
     fake.rpc.owner_salary_summary = () => ({ data: null, error: { message: 'network' } });
     fake.rpc.owner_salary_staff = () => [];
     const { container } = open();
-    await screen.findByText('Нет связи. Попробуйте ещё раз.');
+    await screen.findByText('Нет связи. Попробуйте еще раз.');
     expect(container.textContent).not.toMatch(/Начислено|0 ₾/);
   });
 
-  it('З12: сотрудник раскрывается, видны начисления, выплаты и отменённая запись с причиной', async () => {
+  it('З12: сотрудник раскрывается, видны начисления, выплаты и отмененная запись с причиной', async () => {
     setup();
     open();
     await screen.findByText('Сотрудники');
@@ -71,7 +71,7 @@ describe('Экран «Зарплаты» владельца', () => {
     expect(screen.getByText('За тренировки')).toBeTruthy();
     expect(screen.getByText(/Причина: внесено не туда/)).toBeTruthy();
     expect(screen.getByText(/Перевод · за .*· за месяц/)).toBeTruthy();
-    // у отменённого кнопки «Отменить» нет
+    // у отмененного кнопки «Отменить» нет
     expect(screen.queryByRole('button', { name: /Отменить начисление Премия/ })).toBeNull();
     expect(screen.getByRole('button', { name: /Отменить начисление Фиксированная оплата/ })).toBeTruthy();
   });
@@ -103,7 +103,7 @@ describe('Экран «Зарплаты» владельца', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Начислить' }));
     fireEvent.change(screen.getByLabelText('Сотрудник'), { target: { value: 'Иванов Иван' } });
     fireEvent.change(screen.getByLabelText('Вид'), { target: { value: 'correction' } });
-    fireEvent.change(screen.getByLabelText('Основание'), { target: { value: 'Пересчёт' } });
+    fireEvent.change(screen.getByLabelText('Основание'), { target: { value: 'Пересчет' } });
     const go = screen.getByRole('button', { name: 'Сохранить начисление' }) as HTMLButtonElement;
     fireEvent.change(screen.getByLabelText('Сумма, ₾'), { target: { value: '0' } });
     expect(go.disabled).toBe(true);
@@ -122,7 +122,7 @@ describe('Экран «Зарплаты» владельца', () => {
     const go = screen.getByRole('button', { name: 'Сохранить выплату' }) as HTMLButtonElement;
     expect(go.disabled).toBe(true);
     expect(screen.getByText('Чтобы сохранить выплату, укажите сотрудника и сумму больше нуля.')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Сотрудник'), { target: { value: 'Петров Пётр' } });
+    fireEvent.change(screen.getByLabelText('Сотрудник'), { target: { value: 'Петров Петр' } });
     expect(go.disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('Сумма, ₾'), { target: { value: '500' } });
     fireEvent.change(screen.getByLabelText('Способ'), { target: { value: 'Наличные' } });
@@ -130,7 +130,7 @@ describe('Экран «Зарплаты» владельца', () => {
     expect(go.disabled).toBe(false);
     fireEvent.click(go);
     await waitFor(() => expect(fake.rpcCalls('owner_salary_payment_add')).toHaveLength(1));
-    expect(fake.rpcCalls('owner_salary_payment_add')[0]).toEqual({ p_staff: 'Петров Пётр', p_paid_on: today(), p_amount: 500, p_method: 'Наличные', p_period: null, p_comment: null, p_request: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/) });
+    expect(fake.rpcCalls('owner_salary_payment_add')[0]).toEqual({ p_staff: 'Петров Петр', p_paid_on: today(), p_amount: 500, p_method: 'Наличные', p_period: null, p_comment: null, p_request: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/) });
   });
 
   it('З12: отмена требует причину и вызывает owner_salary_accrual_void / owner_salary_payment_void', async () => {
@@ -188,7 +188,7 @@ describe('Экран «Зарплаты» владельца', () => {
     await waitFor(() => expect(screen.queryByText('Административная работа')).toBeNull());
   });
 
-  it('З13: пункт «Зарплаты» в «Ещё» виден владельцу и не виден остальным', async () => {
+  it('З13: пункт «Зарплаты» в «Еще» виден владельцу и не виден остальным', async () => {
     fake.rpc.owner_me = () => ({ is_owner: true, club_ids: ['c1'] });
     const r = render(<NavProvider initial="x"><NavRoot root="x"><More groups={[]} bar={[]} onMenuChanged={() => {}} /></NavRoot></NavProvider>);
     await screen.findByText('Зарплаты');
@@ -206,20 +206,20 @@ describe('Экран «Зарплаты» владельца', () => {
     render(<NavProvider initial="x"><NavRoot root="x"><AdminSection id="owner-salaries" groups={[]} onMenuChanged={() => {}} /></NavRoot></NavProvider>);
     await screen.findByText('Сотрудники');
   });
-  // Условия приёмки 2б-2: docs/acceptance/owner-finance-269-salary-calc-2026-12-06.md (В11)
+  // Условия приемки 2б-2: docs/acceptance/owner-finance-269-salary-calc-2026-12-06.md (В11)
   const calcData = () => ({
     month: today().slice(0, 8) + '01',
     rows: [{ staff: 'Иванов Иван', trainings: 3, matches: 1, amount: 110, done: 0 }, { staff: 'Сидоров Сидор', trainings: 0, matches: 0, amount: 0, done: 2 }],
     totals: { trainings: 3, matches: 1, amount: 110, done: 2 },
-    exceptions: [{ source: 'training', work_date: '2026-11-05', staff: 'Петров Пётр', title: 'U12 · Групповая', reason: 'no_rate' }],
+    exceptions: [{ source: 'training', work_date: '2026-11-05', staff: 'Петров Петр', title: 'U12 · Групповая', reason: 'no_rate' }],
   });
 
-  it('В11: «Расчёт за месяц» показывает предпросмотр и исключения, ничего не создавая', async () => {
+  it('В11: «Расчет за месяц» показывает предпросмотр и исключения, ничего не создавая', async () => {
     setup();
     fake.rpc.owner_salary_calc_preview = () => calcData();
     open();
     await screen.findByText('Сотрудники');
-    fireEvent.click(screen.getByRole('button', { name: 'Расчёт за месяц' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Расчет за месяц' }));
     await screen.findByText('Тренировок 3 · матчей 1');
     expect(fake.rpcCalls('owner_salary_calc_preview')[0]).toEqual({ p_month: today().slice(0, 8) + '01' });
     expect(fake.rpcCalls('owner_salary_calc_apply')).toHaveLength(0);
@@ -234,8 +234,8 @@ describe('Экран «Зарплаты» владельца', () => {
     fake.rpc.owner_salary_calc_preview = () => ({ data: null, error: { message: 'network' } });
     open();
     await screen.findByText('Сотрудники');
-    fireEvent.click(screen.getByRole('button', { name: 'Расчёт за месяц' }));
-    await screen.findAllByText('Нет связи. Попробуйте ещё раз.');
+    fireEvent.click(screen.getByRole('button', { name: 'Расчет за месяц' }));
+    await screen.findAllByText('Нет связи. Попробуйте еще раз.');
     expect(screen.queryByRole('button', { name: /Создать начисления/ })).toBeNull();
   });
 
@@ -246,7 +246,7 @@ describe('Экран «Зарплаты» владельца', () => {
     fake.rpc.owner_salary_calc_apply = () => { applied = true; return { created: 4, amount: 110 }; };
     open();
     await screen.findByText('Сотрудники');
-    fireEvent.click(screen.getByRole('button', { name: 'Расчёт за месяц' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Расчет за месяц' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Создать начисления на 110 ₾' }));
     await screen.findByText('Создано начислений: 4 на 110 ₾.');
     expect(fake.rpcCalls('owner_salary_calc_apply')[0]).toEqual({ p_month: today().slice(0, 8) + '01' });
@@ -254,12 +254,12 @@ describe('Экран «Зарплаты» владельца', () => {
     expect((screen.getByRole('button', { name: /Создать начисления/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('В11: смена месяца закрывает расчёт', async () => {
+  it('В11: смена месяца закрывает расчет', async () => {
     setup();
     fake.rpc.owner_salary_calc_preview = () => calcData();
     open();
     await screen.findByText('Сотрудники');
-    fireEvent.click(screen.getByRole('button', { name: 'Расчёт за месяц' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Расчет за месяц' }));
     await screen.findByText('Тренировок 3 · матчей 1');
     const sel = screen.getByLabelText('Месяц') as HTMLSelectElement;
     fireEvent.change(sel, { target: { value: sel.options[1].value } });
@@ -276,7 +276,7 @@ describe('Экран «Зарплаты» владельца', () => {
     await screen.findByText('Сотрудники');
   };
 
-  it('Г9: текущий месяц ещё идёт — кнопки «Закрыть месяц» нет', async () => {
+  it('Г9: текущий месяц еще идет — кнопки «Закрыть месяц» нет', async () => {
     setup();
     open();
     await screen.findByText('Сотрудники');
@@ -301,11 +301,11 @@ describe('Экран «Зарплаты» владельца', () => {
     await waitFor(() => expect(fake.rpcCalls('owner_salary_close')[0]).toEqual({ p_month: prevMonth(), p_ack: true }));
     await screen.findByText(/Месяц закрыт 10\.12/);
     expect(screen.queryByRole('button', { name: 'Начислить' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Расчёт за месяц' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Расчет за месяц' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Выплатить' })).toBeTruthy();
   });
 
-  it('Г10: закрытый месяц: нет «Начислить», «Расчёт», «Отменить начисление», «Выплатить» есть', async () => {
+  it('Г10: закрытый месяц: нет «Начислить», «Расчет», «Отменить начисление», «Выплатить» есть', async () => {
     setup();
     fake.rpc.owner_salary_closes = () => [{ period: prevMonth(), closed_at: '2026-12-02T08:00:00+00:00', closed_by_name: 'Павел', total: 60, count: 2, unaccrued_count: 0 }];
     open();
@@ -319,7 +319,7 @@ describe('Экран «Зарплаты» владельца', () => {
     expect(screen.getByRole('button', { name: 'Выплатить' })).toBeTruthy();
   });
 
-  it('Г11: ошибка закрытия показывается текстом, месяц остаётся открытым', async () => {
+  it('Г11: ошибка закрытия показывается текстом, месяц остается открытым', async () => {
     setup();
     fake.rpc.owner_salary_close_preview = () => closePrev();
     fake.rpc.owner_salary_close = () => ({ data: null, error: { message: 'already closed' } });
@@ -355,7 +355,7 @@ describe('Экран «Зарплаты» владельца', () => {
     fill();
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить начисление' }));
     await waitFor(() => expect(fake.rpcCalls('owner_salary_accrual_add')).toHaveLength(1));
-    await screen.findByText('Нет связи. Попробуйте ещё раз.');
+    await screen.findByText('Нет связи. Попробуйте еще раз.');
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить начисление' }));
     await waitFor(() => expect(fake.rpcCalls('owner_salary_accrual_add')).toHaveLength(2));
     const [first, second] = fake.rpcCalls('owner_salary_accrual_add');
@@ -367,19 +367,19 @@ describe('Экран «Зарплаты» владельца', () => {
     expect(fake.rpcCalls('owner_salary_accrual_add')[2].p_request).not.toBe(first.p_request);
   });
 
-  it('#1023: выплата после ошибки повторяется с тем же ключом, изменённые данные получают новый', async () => {
+  it('#1023: выплата после ошибки повторяется с тем же ключом, измененные данные получают новый', async () => {
     setup();
     let n = 0;
     fake.rpc.owner_salary_payment_add = () => (++n <= 2 ? { data: null, error: { message: 'network' } } : pay('p9'));
     open();
     await screen.findByText('Сотрудники');
     fireEvent.click(screen.getByRole('button', { name: 'Выплатить' }));
-    fireEvent.change(screen.getByLabelText('Сотрудник'), { target: { value: 'Петров Пётр' } });
+    fireEvent.change(screen.getByLabelText('Сотрудник'), { target: { value: 'Петров Петр' } });
     fireEvent.change(screen.getByLabelText('Сумма, ₾'), { target: { value: '500' } });
     const go = () => fireEvent.click(screen.getByRole('button', { name: 'Сохранить выплату' }));
     go();
     await waitFor(() => expect(fake.rpcCalls('owner_salary_payment_add')).toHaveLength(1));
-    await screen.findByText('Нет связи. Попробуйте ещё раз.');
+    await screen.findByText('Нет связи. Попробуйте еще раз.');
     go();
     await waitFor(() => expect(fake.rpcCalls('owner_salary_payment_add')).toHaveLength(2));
     fireEvent.change(screen.getByLabelText('Сумма, ₾'), { target: { value: '600' } });

@@ -15,12 +15,12 @@ export interface CampLite { id: string; name: string; capacity: number | null; s
 
 const MESSAGES: [string, string][] = [
   ['camp full', 'На сборе нет свободных мест.'],
-  ['capacity below registered', 'Лимит не может быть меньше числа подтверждённых участников.'],
+  ['capacity below registered', 'Лимит не может быть меньше числа подтвержденных участников.'],
   ['bad capacity', 'Лимит указан неверно.'],
   ['bad slug', 'Адрес ссылки: от 3 до 60 латинских букв, цифр и дефисов.'],
   ['bad terms', 'Условия указаны неверно: у каждого периода нужен текст, дата конца не раньше даты начала.'],
   ['already decided', 'Заявка уже решена.'],
-  ['already registered', 'Этот ребёнок уже записан на сбор.'],
+  ['already registered', 'Этот ребенок уже записан на сбор.'],
   ['application not found', 'Заявка не найдена.'],
   ['too many documents', 'На сборе уже слишком много документов.'],
   ['bad document', 'Документ указан неверно: название до 120 знаков, файл PDF до 10 МБ.'],
@@ -28,10 +28,10 @@ const MESSAGES: [string, string][] = [
   ['too_large', 'Файл больше 10 МБ.'],
   ['empty', 'Файл пустой.'],
   ['bad_title', 'Название нужно, до 120 знаков.'],
-  ['not_published', 'Документ не опубликован. Загрузите файл ещё раз.'],
+  ['not_published', 'Документ не опубликован. Загрузите файл еще раз.'],
   ['unknown_state', 'Не удалось узнать, опубликован ли документ. Обновите список.'],
   ['storage', 'Хранилище недоступно. Попробуйте позже.'],
-  ['network', 'Нет связи с сервером. Попробуйте ещё раз.'],
+  ['network', 'Нет связи с сервером. Попробуйте еще раз.'],
   ['forbidden', 'Недостаточно прав.'],
   ['unauthorized', 'Нужно войти заново.'],
   ['recipients changed', 'Список получателей изменился. Сделайте предпросмотр заново.'],
@@ -41,7 +41,7 @@ const MESSAGES: [string, string][] = [
   ['no recipients', 'Получателей нет.'],
   ['confirmation required', 'Сначала сделайте предпросмотр.'],
   ['bad text', 'Текст нужен, до 1000 знаков.'],
-  ['refund above paid', 'Возврат больше внесённой суммы.'],
+  ['refund above paid', 'Возврат больше внесенной суммы.'],
   ['bad amount', 'Сумма указана неверно.'],
   ['bad date', 'Дата возврата не может быть в будущем.'],
   ['already replaced', 'За этого участника уже оформлена замена.'],
@@ -50,10 +50,10 @@ const MESSAGES: [string, string][] = [
   // родительские сценарии (условия 52-54)
   ['registration declined', 'Администратор отказал в записи на этот сбор.'],
   ['camp closed', 'Запись на сбор закрыта.'],
-  ['not eligible', 'Этого ребёнка нельзя записать на этот сбор.'],
-  ['tariff change closed', 'Срок смены тарифа прошёл.'],
+  ['not eligible', 'Этого ребенка нельзя записать на этот сбор.'],
+  ['tariff change closed', 'Срок смены тарифа прошел.'],
   ['custom amount', 'У записи особая сумма, тариф меняет администратор.'],
-  ['amount below paid', 'Тариф дешевле уже внесённой суммы.'],
+  ['amount below paid', 'Тариф дешевле уже внесенной суммы.'],
   ['already cancelled', 'Запись уже отменена.'],
   ['not registered', 'Запись не активна.'],
   ['tariff not found', 'Тариф недоступен.'],
@@ -91,8 +91,8 @@ export function CampApplications({ camp }: { camp: CampLite }) {
   const decide = async (a: App, approve: boolean) => {
     const ok = await ask({
       title: approve ? 'Принять заявку?' : 'Отклонить заявку?',
-      lines: [['Ребёнок', a.child_name], ['Родитель', a.parent_name], ['Тариф', a.camp_tariffs?.name]],
-      note: approve ? 'Ребёнок будет записан на сбор, родитель получит уведомление (если они включены).' : 'Родитель получит уведомление о решении (если они включены).',
+      lines: [['Ребенок', a.child_name], ['Родитель', a.parent_name], ['Тариф', a.camp_tariffs?.name]],
+      note: approve ? 'Ребенок будет записан на сбор, родитель получит уведомление (если они включены).' : 'Родитель получит уведомление о решении (если они включены).',
       confirmLabel: approve ? 'Принять заявку' : 'Отклонить заявку',
       danger: !approve,
     });
@@ -231,7 +231,7 @@ export function CampSettings({ camp, onPatched }: { camp: CampLite; onPatched: (
       <button type="button" className="ks-btn" disabled={busy || !capOk} onClick={() => void save()}>Сохранить настройки</button>
 
       <h3>Условия отмены</h3>
-      <p className="muted" style={{ margin: '4px 0' }}>{version === null ? (loaded ? 'Условия ещё не заданы.' : '') : `Версия условий: ${version}`}</p>
+      <p className="muted" style={{ margin: '4px 0' }}>{version === null ? (loaded ? 'Условия еще не заданы.' : '') : `Версия условий: ${version}`}</p>
       {rows.map((p, i) => (
         <div className="ks-card" key={i}>
           <div className="two">
@@ -349,7 +349,7 @@ interface Result { name: string; state: 'pending' | 'sent' | 'failed' | 'skipped
 const KIND: Record<Kind, string> = { participants: 'Записанным на сбор', unregistered: 'Не записанным на сбор', info: 'Всем родителям клуба', reminder: 'Напоминание об оплате' };
 const BLOCKED: Record<string, string> = { notifications_off: 'выключены уведомления бота', daily_limit: 'уже три сообщения рассылок за сутки' };
 const plural = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? 'получателю' : 'получателям');
-const resultText = (r: Result) => (r.state === 'sent' ? 'отправлено' : r.state === 'failed' ? `не доставлено${r.error ? ` (${r.error})` : ''}` : r.state === 'pending' ? 'ждёт отправки' : r.state === 'skipped' ? 'не отправлено: нет согласия' : 'очищено из очереди');
+const resultText = (r: Result) => (r.state === 'sent' ? 'отправлено' : r.state === 'failed' ? `не доставлено${r.error ? ` (${r.error})` : ''}` : r.state === 'pending' ? 'ждет отправки' : r.state === 'skipped' ? 'не отправлено: нет согласия' : 'очищено из очереди');
 
 export function CampBroadcasts({ camp }: { camp: CampLite }) {
   const [kind, setKind] = useState<Kind>('participants');
@@ -408,9 +408,9 @@ export function CampBroadcasts({ camp }: { camp: CampLite }) {
   return (
     <>
       {dialog}
-      <p className="muted" style={{ margin: '10px 0' }}>Рассылка уходит только после предпросмотра и вашего подтверждения. Каждый родитель получает своё сообщение, недоступного родителя другим членом семьи не заменяют.</p>
+      <p className="muted" style={{ margin: '10px 0' }}>Рассылка уходит только после предпросмотра и вашего подтверждения. Каждый родитель получает свое сообщение, недоступного родителя другим членом семьи не заменяют.</p>
       <Segmented wrap label="Вид рассылки" value={kind} onChange={v => edit(() => setKind(v))} items={[{ value: 'participants', label: KIND.participants }, { value: 'unregistered', label: KIND.unregistered }, { value: 'info', label: KIND.info }, { value: 'reminder', label: KIND.reminder }]} />
-      <ExpandableTextarea label="Текст рассылки" rows={4} maxLength={1000} value={text} placeholder={kind === 'reminder' ? 'Необязательно: добавится к напоминанию' : kind === 'participants' ? 'Сообщение семьям записанных участников' : kind === 'unregistered' ? 'Сообщение родителям, чьи дети ещё не записаны' : 'Сообщение родителям клуба'} onChange={v => edit(() => setText(v))} />
+      <ExpandableTextarea label="Текст рассылки" rows={4} maxLength={1000} value={text} placeholder={kind === 'reminder' ? 'Необязательно: добавится к напоминанию' : kind === 'participants' ? 'Сообщение семьям записанных участников' : kind === 'unregistered' ? 'Сообщение родителям, чьи дети еще не записаны' : 'Сообщение родителям клуба'} onChange={v => edit(() => setText(v))} />
       {msg && <p className={msg.ok ? 'muted' : 'error'}>{msg.text}</p>}
       <button type="button" className="ks-btn secondary" disabled={busy || (kind !== 'reminder' && !text.trim())} onClick={() => void doPreview()}>Предпросмотр</button>
       {preview && (
@@ -429,7 +429,7 @@ export function CampBroadcasts({ camp }: { camp: CampLite }) {
               <ul aria-label="Не получат сообщение" style={{ margin: 0, paddingLeft: 18 }}>{preview.blocked.map((p, i) => <li key={i}>{`${p.name}: ${BLOCKED[p.reason] ?? p.reason}`}</li>)}</ul>
             </>
           )}
-          {preview.unreachable !== null && preview.unreachable > 0 && <p className="muted">{kind === 'participants' ? `Записанных участников, до семьи которых рассылка не дойдёт: ${preview.unreachable}` : `Должников, до которых рассылка не дойдёт: ${preview.unreachable}`}</p>}
+          {preview.unreachable !== null && preview.unreachable > 0 && <p className="muted">{kind === 'participants' ? `Записанных участников, до семьи которых рассылка не дойдет: ${preview.unreachable}` : `Должников, до которых рассылка не дойдет: ${preview.unreachable}`}</p>}
           {!preview.enabled && <p className="error">Уведомления по сборам выключены. Отправка недоступна, пока их не включит владелец.</p>}
           {preview.enabled && preview.recipients === 0 && <p className="muted">Получателей нет, отправлять некому.</p>}
           {preview.enabled && preview.recipients > 0 && (
@@ -439,11 +439,11 @@ export function CampBroadcasts({ camp }: { camp: CampLite }) {
       )}
 
       <h3>Журнал рассылок</h3>
-      {!journal ? <Loading /> : journal.length === 0 ? <p className="muted">Рассылок ещё не было.</p> : journal.map(e => (
+      {!journal ? <Loading /> : journal.length === 0 ? <p className="muted">Рассылок еще не было.</p> : journal.map(e => (
         <div className="ks-card" key={e.id}>
           <div className="ks-line"><b>{KIND[e.kind]}</b><span className="muted">{when(e.created_at)}{e.author_name ? ` · ${e.author_name}` : ''}</span></div>
           {e.body && <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: '6px 0' }}>{e.body}</p>}
-          <p className="muted" style={{ margin: '4px 0' }}>{`Получателей ${e.recipients}: ждёт ${e.pending}, отправлено ${e.sent}, не доставлено ${e.failed}${e.skipped ? `, не отправлено из-за согласия ${e.skipped}` : ''}, очищено ${e.cleared}`}</p>
+          <p className="muted" style={{ margin: '4px 0' }}>{`Получателей ${e.recipients}: ждет ${e.pending}, отправлено ${e.sent}, не доставлено ${e.failed}${e.skipped ? `, не отправлено из-за согласия ${e.skipped}` : ''}, очищено ${e.cleared}`}</p>
           <button type="button" className="ks-btn secondary" onClick={() => void showResult(e.id)}>Результат</button>
           {results[e.id] && <ul aria-label="Результат по получателям" style={{ margin: '8px 0 0', paddingLeft: 18, overflowWrap: 'anywhere' }}>{results[e.id].map((r, i) => <li key={i}>{`${r.name}: ${resultText(r)}`}</li>)}</ul>}
         </div>

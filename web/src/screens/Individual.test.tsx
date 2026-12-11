@@ -13,23 +13,23 @@ function seed() {
     {
       id: 's1', starts_at: future, topic: 'Дриблинг', goalkeepers: false,
       individual_bookings: [
-        { player_id: 'p1', paid: false, attended: null, amount: 50, players: { full_name: 'Иванов Пётр' } },
+        { player_id: 'p1', paid: false, attended: null, amount: 50, players: { full_name: 'Иванов Петр' } },
         { player_id: 'p2', paid: true, attended: true, amount: 50, players: { full_name: 'Сидоров Ян' } },
       ],
     },
     { id: 's0', starts_at: past, topic: null, goalkeepers: true, individual_bookings: [] },
   ];
   fake.db.individual_bookings = [
-    { session_id: 's1', player_id: 'p1', paid: false, attended: null, amount: 50, players: { full_name: 'Иванов Пётр' }, individual_sessions: { starts_at: future, goalkeepers: false } },
+    { session_id: 's1', player_id: 'p1', paid: false, attended: null, amount: 50, players: { full_name: 'Иванов Петр' }, individual_sessions: { starts_at: future, goalkeepers: false } },
     { session_id: 's1', player_id: 'p2', paid: true, attended: true, amount: 50, players: { full_name: 'Сидоров Ян' }, individual_sessions: { starts_at: future, goalkeepers: false } },
-    { session_id: 'old', player_id: 'p1', amount: 50, paid: false, players: { full_name: 'Иванов Пётр' }, individual_sessions: { starts_at: past, goalkeepers: false, topic: null } },
-    { session_id: 'old2', player_id: 'p1', amount: 50, paid: false, players: { full_name: 'Иванов Пётр' }, individual_sessions: { starts_at: past, goalkeepers: false } },
+    { session_id: 'old', player_id: 'p1', amount: 50, paid: false, players: { full_name: 'Иванов Петр' }, individual_sessions: { starts_at: past, goalkeepers: false, topic: null } },
+    { session_id: 'old2', player_id: 'p1', amount: 50, paid: false, players: { full_name: 'Иванов Петр' }, individual_sessions: { starts_at: past, goalkeepers: false } },
     { session_id: 'f', player_id: 'p9', amount: 50, paid: false, players: { full_name: 'Будущий' }, individual_sessions: { starts_at: future, goalkeepers: false } },
   ];
 }
 
 describe('«Индивидуальные»', () => {
-  it('предстоящие занятия: дата, тип, счётчики записанных и оплативших', async () => {
+  it('предстоящие занятия: дата, тип, счетчики записанных и оплативших', async () => {
     seed();
     render(<Individual />);
     expect(await screen.findByText('10.01.2099 12:00 · Индивидуальные')).toBeInTheDocument();
@@ -41,7 +41,7 @@ describe('«Индивидуальные»', () => {
     seed();
     render(<Individual />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Долги' }));
-    expect(await screen.findByText('Иванов Пётр')).toBeInTheDocument();
+    expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
     expect(screen.getByText('100 ₾')).toBeInTheDocument();
     expect(screen.getAllByText(/10.01.2020 12:00 · Индивидуальные/)).toHaveLength(2); // видно, за какие занятия долг
     expect(screen.queryByText('Будущий')).not.toBeInTheDocument();
@@ -53,7 +53,7 @@ describe('«Индивидуальные»', () => {
     render(<Individual />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Долги' }));
     fireEvent.change(screen.getByLabelText(/^Способ оплаты/), { target: { value: 'Перевод' } });
-    fireEvent.click((await screen.findAllByRole('button', { name: /Принять оплату: Иванов Пётр/ }))[0]);
+    fireEvent.click((await screen.findAllByRole('button', { name: /Принять оплату: Иванов Петр/ }))[0]);
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Принять оплату' }));
     await waitFor(() => expect(fake.rpcCalls('ind_set_paid')).toHaveLength(1));
     expect(fake.rpcCalls('ind_set_paid')[0]).toMatchObject({ p: 'p1', is_paid: true, mth: 'Перевод' });
@@ -64,7 +64,7 @@ describe('«Индивидуальные»', () => {
     fake.rpc.ind_set_paid = () => null;
     render(<Individual />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Долги' }));
-    const btn = (await screen.findAllByRole('button', { name: /Принять оплату: Иванов Пётр/ }))[0];
+    const btn = (await screen.findAllByRole('button', { name: /Принять оплату: Иванов Петр/ }))[0];
     const row = btn.closest('details') as HTMLDetailsElement;
     row.open = true; // группа раскрыта пользователем до нажатия
     fireEvent.click(btn);
@@ -72,7 +72,7 @@ describe('«Индивидуальные»', () => {
     expect(screen.queryByRole('heading', { name: 'Не удалось загрузить занятия' })).not.toBeInTheDocument();
     expect(screen.queryByText('Не удалось загрузить занятия')).not.toBeInTheDocument();
     expect(screen.getByLabelText(/^Способ оплаты/)).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByText('Иванов Пётр')).toBeInTheDocument(); // список на месте
+    expect(screen.getByText('Иванов Петр')).toBeInTheDocument(); // список на месте
     expect(row.open).toBe(true); // раскрытая группа не закрылась
     expect(fake.rpcCalls('ind_set_paid')).toHaveLength(0);
     // после выбора способа ошибка уходит, оплата проходит
@@ -87,15 +87,15 @@ describe('«Индивидуальные»', () => {
     render(<Individual />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Долги' }));
     fireEvent.change(screen.getByLabelText(/^Способ оплаты/), { target: { value: 'Перевод' } });
-    fireEvent.click((await screen.findAllByRole('button', { name: /Принять оплату: Иванов Пётр/ }))[0]);
+    fireEvent.click((await screen.findAllByRole('button', { name: /Принять оплату: Иванов Петр/ }))[0]);
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Принять оплату' }));
     await waitFor(() => expect(fake.rpcCalls('ind_set_paid')).toHaveLength(1));
     expect(screen.queryByText('Не удалось загрузить занятия')).not.toBeInTheDocument();
-    expect(screen.getByText('Иванов Пётр')).toBeInTheDocument();
+    expect(screen.getByText('Иванов Петр')).toBeInTheDocument();
     expect(await screen.findByRole('alert')).toHaveTextContent(coachError('booking is paid'));
   });
 
-  it('создание занятия: параметры уходят в ind_create_session, дубль даёт понятное сообщение', async () => {
+  it('создание занятия: параметры уходят в ind_create_session, дубль дает понятное сообщение', async () => {
     seed();
     fake.rpc.ind_create_session = () => ({ error: { message: 'session exists' } });
     render(<Individual />);
@@ -116,7 +116,7 @@ describe('«Индивидуальные»', () => {
     fake.rpc.ind_remove_player = () => ({ error: { message: 'booking is paid' } });
     render(<Individual />);
     fireEvent.click(await screen.findByText('10.01.2099 12:00 · Индивидуальные'));
-    const ivan = (await screen.findByText('Иванов Пётр')).closest('.ks-card') as HTMLElement;
+    const ivan = (await screen.findByText('Иванов Петр')).closest('.ks-card') as HTMLElement;
     fireEvent.change(screen.getByLabelText(/^Способ оплаты/), { target: { value: 'Наличные' } });
     fireEvent.change(screen.getByLabelText('Дата платежа'), { target: { value: '2020-01-05' } });
     fireEvent.click(within(ivan).getByRole('button', { name: 'Отметить оплату' }));
@@ -141,7 +141,7 @@ describe('«Индивидуальные»', () => {
 
   it('системная «Назад» (кнопка Telegram) после правки темы: список сразу показывает новую тему', async () => {
     seed();
-    // база отдаёт новый объект, как настоящая: изменение общего объекта подтянулось бы без перечитывания и скрыло бы ошибку
+    // база отдает новый объект, как настоящая: изменение общего объекта подтянулось бы без перечитывания и скрыло бы ошибку
     fake.rpc.ind_edit_session = (a: { theme: string }) => { fake.db.individual_sessions = fake.db.individual_sessions.map(x => (x.id === 's1' ? { ...x, topic: a.theme } : x)); return null; };
     render(<NavProvider initial="m"><NavRoot root="m"><Individual /></NavRoot></NavProvider>);
     fireEvent.click(await screen.findByText('10.01.2099 12:00 · Индивидуальные'));
@@ -175,12 +175,12 @@ describe('«Индивидуальные»: сводка как в прежне�
     expect(screen.getByText('50 ₾')).toBeInTheDocument(); // оплачено на занятии
     fireEvent.click(await screen.findByText('10.01.2099 12:00 · Индивидуальные'));
     fireEvent.click(await screen.findByRole('button', { name: 'Скопировать список записавшихся' }));
-    await waitFor(() => expect(writes).toEqual(['1 — Иванов Пётр\n2 — Сидоров Ян']));
+    await waitFor(() => expect(writes).toEqual(['1 — Иванов Петр\n2 — Сидоров Ян']));
   });
 });
 
 describe('«Индивидуальные»: история не обрезается', () => {
-  it('при более чем 60 занятиях показывает кнопку «Показать ещё» и доходит до самого раннего', async () => {
+  it('при более чем 60 занятиях показывает кнопку «Показать еще» и доходит до самого раннего', async () => {
     const day = (i: number) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
     fake.db.individual_sessions = Array.from({ length: 65 }, (_, i) => ({
       id: `s${i}`, starts_at: `${day(i)}T12:00:00`, topic: null, goalkeepers: false, individual_bookings: [],
@@ -190,9 +190,9 @@ describe('«Индивидуальные»: история не обрезает
     fireEvent.click(await screen.findByRole('tab', { name: 'Прошедшие' }));
     expect(await screen.findByText('06.03.2026 12:00 · Индивидуальные')).toBeInTheDocument();
     expect(screen.queryByText('01.01.2026 12:00 · Индивидуальные')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Показать ещё' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Показать еще' }));
     expect(await screen.findByText('01.01.2026 12:00 · Индивидуальные')).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Показать ещё' })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Показать еще' })).not.toBeInTheDocument());
   });
 });
 

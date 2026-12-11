@@ -1,6 +1,6 @@
 import { supabase } from './supabase';
 import { errMsg } from './coach';
-// Новый журнал баллов (#18): подписи начислений, месячные итоги. Чистые функции, чтобы родитель, ребёнок и тренер видели одинаковый текст.
+// Новый журнал баллов (#18): подписи начислений, месячные итоги. Чистые функции, чтобы родитель, ребенок и тренер видели одинаковый текст.
 export interface LedgerRow {
   id: string;
   event_date: string;
@@ -27,7 +27,7 @@ export function ledgerLabel(r: LedgerRow): Label {
   const c = r.components ?? {};
   switch (r.source_type) {
     case 'group_session':
-      return { title: c.class === 'moved' ? 'Перенесённая тренировка — посещение' : c.class === 'unscheduled' ? 'Внеплановая тренировка — посещение' : 'Тренировка — посещение' };
+      return { title: c.class === 'moved' ? 'Перенесенная тренировка — посещение' : c.class === 'unscheduled' ? 'Внеплановая тренировка — посещение' : 'Тренировка — посещение' };
     case 'individual':
       return { title: 'Индивидуальная тренировка — посещение' };
     case 'goalkeeper':

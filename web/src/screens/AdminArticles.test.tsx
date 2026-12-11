@@ -54,7 +54,7 @@ describe('Редактор материалов клуба (#236)', () => {
     expect(await screen.findByRole('button', { name: /Other article/ })).toBeInTheDocument();
   });
 
-  it('создаёт новый черновик через общий редактор', async () => {
+  it('создает новый черновик через общий редактор', async () => {
     render(<AdminArticles />);
     await screen.findByRole('button', { name: /My article/ });
     fireEvent.click(screen.getByRole('button', { name: 'Создать статью' }));
@@ -77,7 +77,7 @@ describe('Редактор материалов клуба (#236)', () => {
     expect(await screen.findByText('Сохранено.')).toBeInTheDocument();
   });
 
-  it('новость создаётся в своём разделе и не смешивается со статьями', async () => {
+  it('новость создается в своем разделе и не смешивается со статьями', async () => {
     fake.db.club_articles = [article({ id: 'a', title: 'Статья клуба' }), article({ id: 'n', title: 'Новость дня', section: 'news' })];
     render(<AdminArticles />);
     await screen.findByRole('button', { name: /Статья клуба/ });

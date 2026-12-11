@@ -4,11 +4,11 @@ import { attendanceTone, matchHighlights, prevWeek, seasonStart, thisWeek } from
 const m = (d: string, a: number | null, b: number | null) => ({ played_on: d, goals_for: a, goals_against: b });
 
 describe('matchHighlights', () => {
-  it('серия считается от последнего матча, ничья и поражение её обрывают', () => {
+  it('серия считается от последнего матча, ничья и поражение ее обрывают', () => {
     expect(matchHighlights([m('2026-10-01', 1, 0), m('2026-10-08', 2, 2), m('2026-10-15', 3, 0), m('2026-10-22', 1, 0)]).streak).toBe(2);
     expect(matchHighlights([m('2026-10-01', 1, 0), m('2026-10-08', 0, 2)]).streak).toBe(0);
   });
-  it('лучший матч: наибольшая разница, при равенстве — больше забито; матчи без счёта пропускаются', () => {
+  it('лучший матч: наибольшая разница, при равенстве — больше забито; матчи без счета пропускаются', () => {
     const r = matchHighlights([m('2026-10-01', 5, 2), m('2026-10-08', 4, 1), m('2026-10-09', null, null), m('2026-10-10', 0, 4)]);
     expect(r.best?.played_on).toBe('2026-10-01');
     expect(matchHighlights([m('2026-10-10', 0, 4)]).best).toBeNull();
@@ -43,6 +43,6 @@ describe('seasonStart', () => {
     expect(attendanceTone(null, 50, 80)).toBe('neutral');
     expect(attendanceTone(70, NaN, 80)).toBe('neutral');
     expect(attendanceTone(70, 50, 40)).toBe('neutral'); // высокий порог ниже низкого
-    expect(attendanceTone(50, 50, 50)).toBe('success'); // пороги равны: жёлтой зоны нет
+    expect(attendanceTone(50, 50, 50)).toBe('success'); // пороги равны: желтой зоны нет
   });
 });

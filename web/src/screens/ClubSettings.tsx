@@ -10,7 +10,7 @@ import { Loading } from './Message';
 // «Настройки клуба» (#339): общие значения, которые раньше были зашиты в код или стояли в старом приложении.
 // В поле всегда стоит действующее значение. Пустое поле и «По умолчанию» убирают запись и возвращают значение по умолчанию.
 
-function Row({ def, scope = '', title, saved, clubId, resetLabel = 'По умолчанию', resetText = 'Команда снова берёт общее значение.', showDefault = true, onSaved }: {
+function Row({ def, scope = '', title, saved, clubId, resetLabel = 'По умолчанию', resetText = 'Команда снова берет общее значение.', showDefault = true, onSaved }: {
   def: SettingDef; scope?: string; title?: string; saved: string | undefined; clubId: string; resetLabel?: string; resetText?: string; showDefault?: boolean; onSaved: () => void;
 }) {
   const custom = saved !== undefined && saved.trim() !== '';
@@ -19,7 +19,7 @@ function Row({ def, scope = '', title, saved, clubId, resetLabel = 'По умо�
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   // Поле подстраивается под действующее значение только когда оно изменилось (после сохранения или сброса),
-  // но не при первом показе: иначе отложенный эффект мог бы стереть уже введённый текст.
+  // но не при первом показе: иначе отложенный эффект мог бы стереть уже введенный текст.
   const prev = useRef(effective);
   useEffect(() => {
     if (prev.current === effective) return;
@@ -60,10 +60,10 @@ function Row({ def, scope = '', title, saved, clubId, resetLabel = 'По умо�
     <div className="ks-card">
       <div className="ks-line" style={{ alignItems: 'flex-start', gap: 8 }}>
         <label htmlFor={inputId} style={{ fontWeight: 700, fontSize: '1rem', color: 'var(--ks-text, inherit)', overflowWrap: 'anywhere' }}>{title ?? def.title}</label>
-        <Pill tone={custom ? 'primary' : 'neutral'}>{custom ? 'своё' : showDefault ? 'по умолчанию' : 'общее'}</Pill>
+        <Pill tone={custom ? 'primary' : 'neutral'}>{custom ? 'свое' : showDefault ? 'по умолчанию' : 'общее'}</Pill>
       </div>
       {def.hint && showDefault && <p className="muted" style={{ margin: '4px 0 0' }}>{def.hint}</p>}
-      {savedError && <p className="error" style={{ margin: '4px 0 0' }}>Сохранённое значение недопустимо: {savedError}</p>}
+      {savedError && <p className="error" style={{ margin: '4px 0 0' }}>Сохраненное значение недопустимо: {savedError}</p>}
       <div className="field" style={{ marginTop: 10 }}>
         {def.kind === 'list'
           ? <ExpandableTextarea id={inputId} label={title ?? def.title} hideLabel rows={3} value={value} onChange={setValue} />
@@ -81,8 +81,8 @@ function Row({ def, scope = '', title, saved, clubId, resetLabel = 'По умо�
 }
 
 interface TeamLabels { heading: string; team: string; value: string; add: string; reset: string; placeholder: string }
-const FEE_LABELS: TeamLabels = { heading: 'Свои значения команд', team: 'Команда', value: 'Взнос, ₾', add: 'Добавить', reset: 'Команда снова берёт общий взнос.', placeholder: 'Например U13-A' };
-const DURATION_LABELS: TeamLabels = { heading: 'Своя длительность матча у команд', team: 'Команда (длительность матча)', value: 'Длительность, минут', add: 'Добавить длительность', reset: 'Команда снова берёт общую длительность.', placeholder: 'Например U8' };
+const FEE_LABELS: TeamLabels = { heading: 'Свои значения команд', team: 'Команда', value: 'Взнос, ₾', add: 'Добавить', reset: 'Команда снова берет общий взнос.', placeholder: 'Например U13-A' };
+const DURATION_LABELS: TeamLabels = { heading: 'Своя длительность матча у команд', team: 'Команда (длительность матча)', value: 'Длительность, минут', add: 'Добавить длительность', reset: 'Команда снова берет общую длительность.', placeholder: 'Например U8' };
 
 // Свои значения настройки по командам (область = название команды): взнос за чемпионат (matches.champFee) и длительность матча (matches.durationMin).
 function TeamValues({ settingKey, labels, clubId, teams, onSaved }: { settingKey: string; labels: TeamLabels; clubId: string; teams: Record<string, string>; onSaved: () => void }) {
@@ -114,7 +114,7 @@ function TeamValues({ settingKey, labels, clubId, teams, onSaved }: { settingKey
         <Row key={t} def={def} scope={t} title={t} saved={v} clubId={clubId} resetLabel="К общему" resetText={labels.reset} showDefault={false} onSaved={onSaved} />
       ))}
       <div className="ks-card">
-        <b style={{ fontSize: '1rem' }}>Добавить своё значение команды</b>
+        <b style={{ fontSize: '1rem' }}>Добавить свое значение команды</b>
         <label className="field">{labels.team}<input value={team} placeholder={labels.placeholder} onChange={e => setTeam(e.target.value)} /></label>
         <label className="field">{labels.value}<input inputMode={def.integer ? 'numeric' : 'decimal'} value={fee} onChange={e => setFee(e.target.value)} /></label>
         <button type="button" className="ks-btn" style={{ marginTop: 10 }} disabled={busy} onClick={() => void add()}>{labels.add}</button>

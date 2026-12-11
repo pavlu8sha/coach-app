@@ -26,7 +26,7 @@ describe('useMainButton: цвет клуба', () => {
     const { unmount } = render(<Btn />);
     expect(app.MainButton.setParams).toHaveBeenCalledWith({ color: '#25335a', text_color: '#ffffff' });
     unmount();
-    // сразу после скрытия цвета не меняются: кнопка ещё уезжает с экрана и вспыхнула бы цветом Telegram
+    // сразу после скрытия цвета не меняются: кнопка еще уезжает с экрана и вспыхнула бы цветом Telegram
     expect(app.MainButton.hide).toHaveBeenCalled();
     expect(app.MainButton.setParams).toHaveBeenLastCalledWith({ color: '#25335a', text_color: '#ffffff' });
     vi.advanceTimersByTime(700);

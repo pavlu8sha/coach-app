@@ -1,11 +1,11 @@
-// Что на сборе требует действия администратора (условия 66-68, аудит 11.11 C-01 и C-02). Только расчёт для показа:
+// Что на сборе требует действия администратора (условия 66-68, аудит 11.11 C-01 и C-02). Только расчет для показа:
 // статусы, места и деньги меняет человек в карточке участника.
 interface PartLike { id: string; status: 'registered' | 'declined' | 'cancelled'; camp_payments: { amount: number | string }[] }
 interface CampLike { booking_fee: number | string | null; booking_deadline: string | null }
 
 const cents = (n: number) => Math.round(n * 100) / 100;
 
-/** Внесено с учётом возвратов и отмен платежей (они в журнале с минусом). */
+/** Внесено с учетом возвратов и отмен платежей (они в журнале с минусом). */
 export const netPaid = (p: Pick<PartLike, 'camp_payments'>) => cents(p.camp_payments.reduce((s, x) => s + Number(x.amount), 0));
 
 /** Сегодня по времени клуба (YYYY-MM-DD). */

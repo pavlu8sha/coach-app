@@ -4,7 +4,7 @@ import { fake } from '../test/fakeSupabase';
 import { supabase } from '../lib/supabase';
 import Booking from './Booking';
 
-// Подписка на смену пользователя: заглушка Supabase её не содержит, подставляем на время теста (#765, п. 8)
+// Подписка на смену пользователя: заглушка Supabase ее не содержит, подставляем на время теста (#765, п. 8)
 const captured: { cb?: (ev: string, s: unknown) => void } = {};
 const auth = (supabase as any).auth;
 beforeEach(() => {
@@ -17,7 +17,7 @@ const start = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 16);
 const board = (mine: unknown[] = [], booked: string[] = []) => [{ kind: 'individual', session_id: 's1', starts_at: start, title: 'Индивидуальная тренировка', place: null, capacity: 3, amount: 50, booked, mine }];
 
 describe('Запись на занятия', () => {
-  it('родитель видит места и записавшихся и записывает ребёнка', async () => {
+  it('родитель видит места и записавшихся и записывает ребенка', async () => {
     fake.db.player_guardians = [{ user_id: 'u', consent_revoked_at: null, players: { id: 'p1', full_name: 'Аня Первая' } }];
     fake.rpc.booking_board = () => board([], ['Боря Второй']);
     fake.rpc.booking_signup = () => null;
@@ -29,7 +29,7 @@ describe('Запись на занятия', () => {
     await waitFor(() => expect(fake.rpcCalls('booking_signup')).toEqual([{ k: 'individual', s: 's1', p: 'p1' }]));
   });
 
-  it('записанный ребёнок: видна оплата, запись можно отменить', async () => {
+  it('записанный ребенок: видна оплата, запись можно отменить', async () => {
     fake.db.player_guardians = [{ user_id: 'u', consent_revoked_at: null, players: { id: 'p1', full_name: 'Аня Первая' } }];
     fake.rpc.booking_board = () => board([{ player_id: 'p1', name: 'Аня Первая', paid: false, amount: 50 }], ['Аня Первая']);
     fake.rpc.booking_cancel = () => null;
@@ -120,13 +120,13 @@ describe('Запись на занятия', () => {
     expect(await screen.findByText('Занятий для записи пока нет')).toBeInTheDocument();
   });
 
-  it('ребёнок не в статусе «Занимается»: понятное сообщение', async () => {
+  it('ребенок не в статусе «Занимается»: понятное сообщение', async () => {
     fake.db.player_guardians = [{ user_id: 'u', consent_revoked_at: null, players: { id: 'p1', full_name: 'Аня Первая' } }];
     fake.rpc.booking_board = () => board([], []);
     fake.rpc.booking_signup = () => ({ error: { message: 'player not active' } });
     render(<Booking />);
     fireEvent.click(await screen.findByRole('button', { name: 'Записать: Аня Первая' }));
-    expect(await screen.findByText(/ребёнок сейчас не в статусе «Занимается»/)).toBeInTheDocument();
+    expect(await screen.findByText(/ребенок сейчас не в статусе «Занимается»/)).toBeInTheDocument();
   });
 
   it('дополнительная для целевых групп: кнопка записи только у допущенных детей', async () => {
@@ -146,7 +146,7 @@ describe('Запись на занятия', () => {
     fake.rpc.booking_signup = () => ({ error: { message: 'not eligible' } });
     render(<Booking />);
     fireEvent.click(await screen.findByRole('button', { name: 'Записать: Аня Первая' }));
-    expect(await screen.findByText(/не для группы ребёнка/)).toBeInTheDocument();
+    expect(await screen.findByText(/не для группы ребенка/)).toBeInTheDocument();
   });
 
   it('пересечение: предупреждение перед записью, запись по подтверждению', async () => {
@@ -159,7 +159,7 @@ describe('Запись на занятия', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Записать: Аня Первая' }));
     expect(await screen.findByText(/уже есть: Тренировка группы \(18:30\)/)).toBeInTheDocument();
     expect(fake.rpcCalls('booking_signup')).toHaveLength(0);
-    fireEvent.click(screen.getByRole('button', { name: 'Всё равно записать: Аня Первая' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Все равно записать: Аня Первая' }));
     await waitFor(() => expect(fake.rpcCalls('booking_signup')).toHaveLength(1));
   });
 
@@ -190,14 +190,14 @@ describe('#765: загрузка связанных детей', () => {
     render(<Booking />);
     expect(await screen.findByRole('button', { name: signupBtn })).toBeInTheDocument();
     expect(screen.queryByText('Не удалось загрузить список детей')).toBeNull();
-    expect(screen.queryByText(/не привязан ни один ребёнок/)).toBeNull();
+    expect(screen.queryByText(/не привязан ни один ребенок/)).toBeNull();
   });
 
   it('2: успешный пустой список: нейтральная строка, без ошибки и кнопок', async () => {
     fake.db.player_guardians = [];
     fake.rpc.booking_board = () => board();
     render(<Booking />);
-    expect(await screen.findByText(/К профилю не привязан ни один ребёнок/)).toBeInTheDocument();
+    expect(await screen.findByText(/К профилю не привязан ни один ребенок/)).toBeInTheDocument();
     expect(screen.queryByText('Не удалось загрузить список детей')).toBeNull();
     expect(screen.queryByRole('button', { name: /Записать:/ })).toBeNull();
   });
@@ -210,7 +210,7 @@ describe('#765: загрузка связанных детей', () => {
     expect(within(alert).getByText('Не удалось загрузить список детей')).toBeInTheDocument();
     expect(alert.textContent).not.toMatch(/42P01|player_guardians/);
     expect(within(alert).getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
-    expect(screen.queryByText(/не привязан ни один ребёнок/)).toBeNull();
+    expect(screen.queryByText(/не привязан ни один ребенок/)).toBeNull();
     expect(screen.getByText(/Индивидуальная: /)).toBeInTheDocument();
     noActions();
   });
@@ -222,7 +222,7 @@ describe('#765: загрузка связанных детей', () => {
     const alert = await screen.findByRole('alert');
     expect(within(alert).getByText('Не удалось загрузить список детей')).toBeInTheDocument();
     expect(alert.textContent).toMatch(/Нет связи/);
-    expect(screen.queryByText(/не привязан ни один ребёнок/)).toBeNull();
+    expect(screen.queryByText(/не привязан ни один ребенок/)).toBeNull();
     noActions();
   });
 
@@ -278,9 +278,9 @@ describe('#765: загрузка связанных детей', () => {
     await new Promise(r => setTimeout(r, 10));
     expect(n).toBe(1);
     fake.user = { id: 'u2' };
-    fake.db.player_guardians = [{ user_id: 'u2', consent_revoked_at: null, players: { id: 'p9', full_name: 'Новый Ребёнок' } }];
+    fake.db.player_guardians = [{ user_id: 'u2', consent_revoked_at: null, players: { id: 'p9', full_name: 'Новый Ребенок' } }];
     captured.cb?.('SIGNED_IN', { user: { id: 'u2' } });
-    expect(await screen.findByRole('button', { name: 'Записать: Новый Ребёнок' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Записать: Новый Ребенок' })).toBeInTheDocument();
     old.ok([{ ...board()[0], title: 'Занятие прежнего пользователя' }]);
     await new Promise(r => setTimeout(r, 20));
     expect(screen.queryByText(/прежнего пользователя/)).toBeNull();
@@ -299,8 +299,8 @@ describe('#765: загрузка связанных детей', () => {
     expect(screen.getByText(/Нет связи/)).toBeInTheDocument();
   });
 
-  it('11: список детей берётся из my_children() сервера: режим all, consent_revoked_at не участвует', async () => {
-    // сервер (parent_access_ok) допускает ребёнка, хотя старое поле отзыва не пустое: прежний клиентский фильтр скрыл бы его
+  it('11: список детей берется из my_children() сервера: режим all, consent_revoked_at не участвует', async () => {
+    // сервер (parent_access_ok) допускает ребенка, хотя старое поле отзыва не пустое: прежний клиентский фильтр скрыл бы его
     fake.db.player_guardians = [{ user_id: 'u', consent_revoked_at: '2026-11-01T00:00:00Z', players: { id: 'p9', full_name: 'Не из таблицы' } }];
     fake.rpc.my_children = () => [{ player_id: 'p1', full_name: 'Аня Первая', group_id: null, group_name: null }];
     fake.rpc.booking_board = () => board();
@@ -310,7 +310,7 @@ describe('#765: загрузка связанных детей', () => {
     expect(fake.calls.filter(c => c.name === 'player_guardians')).toHaveLength(0); // таблицу связей экран не читает
   });
 
-  it('10: ребёнок, которого сервер не вернул (отзыв согласия), в список не попадает (доступ не расширен)', async () => {
+  it('10: ребенок, которого сервер не вернул (отзыв согласия), в список не попадает (доступ не расширен)', async () => {
     fake.rpc.my_children = () => [{ player_id: 'p1', full_name: 'Аня Первая', group_id: null, group_name: null }]; // p2 сервер отфильтровал по parent_access_ok
     fake.rpc.booking_board = () => board();
     render(<Booking />);
@@ -369,7 +369,7 @@ describe('#766: очередь ожидания', () => {
     expect(fake.rpcCalls('booking_signup')).toHaveLength(0);
   });
 
-  it('14: при ошибке очереди уже записанному ребёнку отмена записи остаётся', async () => {
+  it('14: при ошибке очереди уже записанному ребенку отмена записи остается', async () => {
     fake.db.player_guardians = [ANYA];
     fake.rpc.booking_board = () => board([{ player_id: 'p1', name: 'Аня Первая', paid: false, amount: 50 }], ['Аня Первая']);
     fake.rpc.waitlist_board = () => ({ error: { message: 'boom' } });
@@ -438,7 +438,7 @@ describe('#767: проверка пересечений', () => {
     await waitFor(() => expect(fake.rpcCalls('booking_signup')).toEqual([{ k: 'individual', s: 's1', p: 'p1' }]));
   });
 
-  it('19: есть пересечение: без подтверждения записи нет, «Не записывать» закрывает, подтверждение даёт один вызов', async () => {
+  it('19: есть пересечение: без подтверждения записи нет, «Не записывать» закрывает, подтверждение дает один вызов', async () => {
     setup();
     fake.rpc.booking_conflicts = () => clash;
     render(<Booking />);
@@ -449,7 +449,7 @@ describe('#767: проверка пересечений', () => {
     expect(screen.queryByText(/уже есть:/)).toBeNull();
     expect(fake.rpcCalls('booking_signup')).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: signupBtn }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Всё равно записать: Аня Первая' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Все равно записать: Аня Первая' }));
     await waitFor(() => expect(fake.rpcCalls('booking_signup')).toHaveLength(1));
   });
 

@@ -31,7 +31,7 @@ describe('store.hydrate', () => {
     expect(s.getUi('money', 0, 'tab')).toBeUndefined();
   });
 
-  it('«Ещё → раздел» возвращается, а карточка с данными и неизвестный раздел отбрасываются', () => {
+  it('«Еще → раздел» возвращается, а карточка с данными и неизвестный раздел отбрасываются', () => {
     const base = { screen: 'more', params: {}, ui: {}, scrollY: 40 };
     const s = new NavStore();
     s.hydrate(snap({ active: 'more', stacks: { more: [base, { screen: 'section', params: { id: 'equip' }, ui: {}, scrollY: 0 }, { screen: 'order', params: { id: U }, ui: {}, scrollY: 0 }] } }), opts(['more']));
@@ -76,7 +76,7 @@ describe('снимок', () => {
   it('список значений (годы рождения): проверяется по каждому элементу и по длине', () => {
     const spec: PersistSpec = { kind: 'list', item: { kind: 'slug' }, max: 3 };
     expect(validateValue(spec, ['2016', 'none'])).toBe(true);
-    expect(validateValue(spec, ['2016', 'Иванов Пётр'])).toBe(false);
+    expect(validateValue(spec, ['2016', 'Иванов Петр'])).toBe(false);
     expect(validateValue(spec, ['1', '2', '3', '4'])).toBe(false);
     expect(validateValue(spec, '2016')).toBe(false);
     const specs = new Map<string, PersistSpec>([[specKey('players', 'players', 'years'), spec]]);
@@ -84,7 +84,7 @@ describe('снимок', () => {
     expect(buildSnapshot({ active: 'players', stacks: { players: [entry] } }, specs).stacks.players[0].ui).toEqual({ years: ['2016', '2017'] });
   });
 
-  it('снимок без даты записи считается повреждённым и удаляется', () => {
+  it('снимок без даты записи считается поврежденным и удаляется', () => {
     localStorage.setItem(storageKey('u1', 'real'), JSON.stringify({ v: STORAGE_VERSION, active: null, stacks: {} }));
     expect(loadSnapshot('u1', 'real')).toBeNull();
     expect(localStorage.getItem(storageKey('u1', 'real'))).toBeNull();

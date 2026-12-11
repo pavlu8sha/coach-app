@@ -9,7 +9,7 @@ import { tbilisiToday } from './OwnerExpenses';
 import { ownerRequestKey, clearOwnerRequestKey } from '../lib/ownerRequestKey';
 
 // Экран владельца клуба (#269, шаг 2, этап 2а): зарплаты. Начислено, выплачено, остаток по сотруднику и месяцу.
-// Условия: docs/acceptance/owner-finance-269-salaries-2026-12-05.md. Данные и право доступа даёт сервер (owner_salary_*; 0257).
+// Условия: docs/acceptance/owner-finance-269-salaries-2026-12-05.md. Данные и право доступа дает сервер (owner_salary_*; 0257).
 interface Row { staff: string; accrued: number; paid: number; balance: number }
 interface Sum { rows: Row[]; totals: { accrued: number; paid: number; balance: number } }
 interface Acc { id: string; period: string; kind: string; amount: number; basis: string; voided: boolean; void_reason: string | null }
@@ -25,7 +25,7 @@ interface Calc { rows: CalcRow[]; totals: { trainings: number; matches: number; 
 
 const KINDS: [string, string][] = [
   ['fixed', 'Фиксированная оплата'], ['training', 'За тренировки'], ['match', 'За матчи'], ['initiative', 'Инициатива'],
-  ['bonus', 'Премия'], ['compensation', 'Компенсация за отменённое занятие'], ['correction', 'Корректировка'],
+  ['bonus', 'Премия'], ['compensation', 'Компенсация за отмененное занятие'], ['correction', 'Корректировка'],
 ];
 const kindName = (k: string) => KINDS.find(([v]) => v === k)?.[1] ?? k;
 const METHODS = ['Наличные', 'Перевод'];
@@ -41,15 +41,15 @@ const ERR: [string, string][] = [
   ['bad reason', 'Укажите причину отмены (до 500 символов).'],
   ['period closed', 'Месяц закрыт: исправляйте корректировкой в открытом месяце.'],
   ['already closed', 'Месяц уже закрыт: обновите экран.'],
-  ['unaccrued facts', 'Есть проведённые занятия без начисления: подтвердите закрытие галочкой или сначала сделайте расчёт.'],
+  ['unaccrued facts', 'Есть проведенные занятия без начисления: подтвердите закрытие галочкой или сначала сделайте расчет.'],
   ['already voided', 'Запись уже отменена: обновите экран.'],
   ['not found', 'Запись не найдена: обновите экран.'],
   ['ambiguous club', 'У владельца несколько клубов: раздел пока не поддерживает такой случай.'],
   ['request id reused', 'Данные изменились после неудачной попытки. Проверьте журнал и повторите.'],
   ['request id required', 'Нужна свежая версия приложения: закройте и откройте его заново.'],
-  ['network', 'Нет связи. Попробуйте ещё раз.'],
+  ['network', 'Нет связи. Попробуйте еще раз.'],
 ];
-const salErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? 'Не получилось. Попробуйте ещё раз.';
+const salErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? 'Не получилось. Попробуйте еще раз.';
 const isForbidden = (e: { message: string; code?: string }) => e.code === '42501' || /forbidden/i.test(e.message);
 const monthsBack = () => {
   const out: string[] = [];
@@ -105,7 +105,7 @@ export default function OwnerSalaries() {
         if (my !== token.current) return;
         if (s.error) { if (isForbidden(s.error)) setDenied(true); else setErr(salErr(s.error.message)); return; }
         setSum(s.data as Sum); setNames(n.error ? [] : ((n.data as string[] | null) ?? []));
-        // сбой списка закрытий не прячет экран: сервер всё равно не даст изменить закрытый месяц
+        // сбой списка закрытий не прячет экран: сервер все равно не даст изменить закрытый месяц
         const hit = c.error ? undefined : ((c.data as { period: string; closed_at: string; closed_by_name?: string }[] | null) ?? []).find(x => x.period === m1);
         setClosedAt(hit?.closed_at ?? null); setClosedBy(hit?.closed_by_name ?? null);
       } catch {
@@ -224,7 +224,7 @@ export default function OwnerSalaries() {
           <div className="ks-btns" style={{ marginTop: 8 }}>
             {!closedAt && <button type="button" className="ks-btn" onClick={openAcc}>Начислить</button>}
             <button type="button" className="ks-btn" onClick={openPay}>Выплатить</button>
-            {!closedAt && <button type="button" className="ks-btn secondary" onClick={openCalc}>Расчёт за месяц</button>}
+            {!closedAt && <button type="button" className="ks-btn secondary" onClick={openCalc}>Расчет за месяц</button>}
             {!closedAt && m1 < tbilisiToday().slice(0, 8) + '01' && <button type="button" className="ks-btn secondary" onClick={() => void openClose()}>Закрыть месяц</button>}
           </div>
           {closedAt && <p role="status" className="ks-muted" style={{ margin: '8px 0' }}>{`Месяц закрыт ${fmtDate(closedAt.slice(0, 10))}${closedBy ? `, закрыл(а): ${closedBy}` : ''}. Начисления зафиксированы: исправляйте ошибки корректировкой в открытом месяце. Выплаты можно записывать.`}</p>}
@@ -241,7 +241,7 @@ export default function OwnerSalaries() {
                   {cl.unaccrued_count > 0 && (
                     <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', margin: '8px 0' }}>
                       <input type="checkbox" checked={clAck} style={{ width: 22, height: 22, flex: 'none', margin: 0 }} onChange={e => setClAck(e.target.checked)} />
-                      <span>{`Проведённых занятий без начисления: ${cl.unaccrued_count}. Закрыть, оставив их без начисления.`}</span>
+                      <span>{`Проведенных занятий без начисления: ${cl.unaccrued_count}. Закрыть, оставив их без начисления.`}</span>
                     </label>
                   )}
                   <div className="ks-btns">
@@ -257,13 +257,13 @@ export default function OwnerSalaries() {
 
           {(calc || calcErr || calcBusy || calcMsg) && (
             <>
-              <h2 className="ks-list-head"><span>{`Расчёт за ${monthName(m1).toLowerCase()}`}</span></h2>
+              <h2 className="ks-list-head"><span>{`Расчет за ${monthName(m1).toLowerCase()}`}</span></h2>
               {calcBusy && !calc && <Loading />}
               {calcErr && <p role="alert" className="ks-muted">{calcErr}</p>}
               {calcMsg && <p role="status" className="ks-muted">{calcMsg}</p>}
               {calc && (
                 <>
-                  <p className="ks-muted" role="note" style={{ margin: '4px 0' }}>Считаются проведённые тренировки и матчи из журнала по ставке на дату самой работы. Уже начисленное (в том числе отменённое) повторно не создаётся.</p>
+                  <p className="ks-muted" role="note" style={{ margin: '4px 0' }}>Считаются проведенные тренировки и матчи из журнала по ставке на дату самой работы. Уже начисленное (в том числе отмененное) повторно не создается.</p>
                   {calc.rows.filter(r => r.trainings + r.matches > 0).map(r => (
                     <ListRow key={r.staff} title={r.staff} sub={[`Тренировок ${r.trainings} · матчей ${r.matches}${r.done ? ` · уже начислено ${r.done}` : ''}`]} end={<Pill tone="neutral">{gel(r.amount)}</Pill>} />
                   ))}

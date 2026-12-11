@@ -76,7 +76,7 @@ export const SECTION_HINT: Record<ArticleSection, string> = {
 };
 
 export const SECTION_EMPTY: Record<ArticleSection, string> = {
-  article: 'Администратор клуба ещё не опубликовал материалы.',
+  article: 'Администратор клуба еще не опубликовал материалы.',
   news: 'Новостей пока нет.',
   tournaments: 'Информация о турнирах и матчах появится позже.',
 };

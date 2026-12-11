@@ -2,7 +2,7 @@
 import { useEffect, useRef } from 'react';
 import { inTelegram, tgApp } from '../lib/telegram';
 
-/** Цвета главной кнопки: клубные (--ks-primary), чтобы кнопка Telegram не выбивалась из приложения. На старом клиенте или при сбое молча остаётся как есть. */
+/** Цвета главной кнопки: клубные (--ks-primary), чтобы кнопка Telegram не выбивалась из приложения. На старом клиенте или при сбое молча остается как есть. */
 function paintMainButton(b: { setParams?: (p: { color?: string; text_color?: string }) => void }, club: boolean): void {
   try {
     if (!b.setParams) return;
@@ -61,7 +61,7 @@ export function useMainButton(o: { text: string; visible: boolean; enabled: bool
       b.hideProgress();
       b.hide();
       mainActive -= 1;
-      // вернуть цвета Telegram, чтобы другие экраны не остались перекрашенными, но только когда кнопка уже скрыта и её никто не занял
+      // вернуть цвета Telegram, чтобы другие экраны не остались перекрашенными, но только когда кнопка уже скрыта и ее никто не занял
       clearTimeout(restoreTimer);
       restoreTimer = setTimeout(() => { if (mainActive === 0) paintMainButton(b, false); }, RESTORE_DELAY_MS);
     };

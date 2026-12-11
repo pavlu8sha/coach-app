@@ -8,8 +8,8 @@ const kid = (id: string, name: string, club = 'club1', status = 'active', user =
   ({ user_id: user, player_id: id, consent_revoked_at: null, players: { id, full_name: name, club_id: club, status } });
 
 function seed() {
-  fake.db.player_guardians = [kid('p1', 'Иванов Пётр'), kid('p2', 'Иванова Аня'), kid('p9', 'Чужой Ребёнок', 'club1', 'active', 'other'),
-    // связь есть, но база не отдаёт ребёнка (нет доступа по согласию): players пустой
+  fake.db.player_guardians = [kid('p1', 'Иванов Петр'), kid('p2', 'Иванова Аня'), kid('p9', 'Чужой Ребенок', 'club1', 'active', 'other'),
+    // связь есть, но база не отдает ребенка (нет доступа по согласию): players пустой
     { user_id: 'u', player_id: 'p5', consent_revoked_at: '2026-11-01T00:00:00Z', players: null }];
   fake.db.camps = [
     { id: 'c1', club_id: 'club1', name: 'Зимний лагерь', location: 'Бакуриани', starts_on: '2027-01-02', ends_on: '2027-01-09', booking_fee: 100, booking_deadline: '2026-12-01', full_payment_deadline: '2026-12-20', active: true },
@@ -73,7 +73,7 @@ describe('Родитель: единственный сбор открывает
     fireEvent.click(screen.getByRole('button', { name: /Назад/ }));
     expect(onBack).toHaveBeenCalledTimes(1);
   });
-  it('единственный сбор уже прошёл (история записи): список остаётся (условие 110)', async () => {
+  it('единственный сбор уже прошел (история записи): список остается (условие 110)', async () => {
     seed();
     fake.db.camps = [{ ...fake.db.camps[0], active: false }];
     render(<ParentCamps />);
@@ -119,7 +119,7 @@ describe('Родитель: карточка сбора (условие 51)', ()
   it('свои дети и своя гостевая запись: статус, сумма, внесено, остаток, платежи; чужого участника нет', async () => {
     seed();
     await openCamp();
-    const petr = await section('Иванов Пётр');
+    const petr = await section('Иванов Петр');
     expect(within(petr).getByText('Записан')).toBeInTheDocument();
     expect(within(petr).getByText(/Тариф: Футболист/)).toBeInTheDocument();
     expect(within(petr).getByText(/Сумма: 850 ₾ · внесено: 400 ₾ · остаток: 450 ₾/)).toBeInTheDocument();
@@ -129,30 +129,30 @@ describe('Родитель: карточка сбора (условие 51)', ()
     expect(within(anya).getByText('Не записан')).toBeInTheDocument();
     const guest = await section('Гость Маша');
     expect(within(guest).getByText('Записан')).toBeInTheDocument();
-    expect(screen.queryByText('Чужой Ребёнок')).not.toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Чужой Ребёнок' })).not.toBeInTheDocument();
-    // ребёнок без доступа (база не отдала players) не показывается и не запрашивается
-    expect(screen.getAllByRole('region').map(r => r.getAttribute('aria-label'))).toEqual(['Тарифы', 'Иванов Пётр', 'Иванова Аня', 'Гость Маша', 'Условия отмены', 'Документы']);
+    expect(screen.queryByText('Чужой Ребенок')).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Чужой Ребенок' })).not.toBeInTheDocument();
+    // ребенок без доступа (база не отдала players) не показывается и не запрашивается
+    expect(screen.getAllByRole('region').map(r => r.getAttribute('aria-label'))).toEqual(['Тарифы', 'Иванов Петр', 'Иванова Аня', 'Гость Маша', 'Условия отмены', 'Документы']);
   });
   it('ошибка мест: нейтральная строка вместо числа, остальное на месте (условие 82)', async () => {
     seed();
     fake.rpc.camp_seats = () => ({ error: { message: 'forbidden' } });
     await openCamp();
-    expect(await section('Иванов Пётр')).toBeInTheDocument();
+    expect(await section('Иванов Петр')).toBeInTheDocument();
     expect(screen.getByText('Не удалось загрузить количество мест')).toBeInTheDocument();
     expect(screen.queryByText(/Свободно мест/)).not.toBeInTheDocument();
   });
-  it('закончившийся сбор: отменённая запись видна, записать нельзя', async () => {
+  it('закончившийся сбор: отмененная запись видна, записать нельзя', async () => {
     seed();
     await openCamp('Летний лагерь 2026');
-    const petr = await section('Иванов Пётр');
-    expect(within(petr).getByText('Отменён')).toBeInTheDocument();
+    const petr = await section('Иванов Петр');
+    expect(within(petr).getByText('Отменен')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Записать' })).not.toBeInTheDocument();
   });
 });
 
 describe('Родитель: запись (условие 52)', () => {
-  it('выбор тарифа из активных, комментарий, подтверждение с ценой; сумма не передаётся', async () => {
+  it('выбор тарифа из активных, комментарий, подтверждение с ценой; сумма не передается', async () => {
     seed();
     fake.rpc.camp_parent_register = () => 'cp-new';
     await openCamp();
@@ -170,7 +170,7 @@ describe('Родитель: запись (условие 52)', () => {
     fireEvent.click(within(dlg).getByRole('button', { name: 'Записать' }));
     await waitFor(() => expect(fake.rpcCalls('camp_parent_register')).toHaveLength(1));
     expect(fake.rpcCalls('camp_parent_register')[0]).toEqual({ cid: 'c1', p: 'p2', tid: 't2', cmt: 'Аллергия на орехи' });
-    expect(await screen.findByText('Ребёнок записан на сбор.')).toBeInTheDocument();
+    expect(await screen.findByText('Ребенок записан на сбор.')).toBeInTheDocument();
   });
   it('нет мест: ответ базы текстом', async () => {
     seed();
@@ -210,7 +210,7 @@ describe('Родитель: запись (условие 52)', () => {
     expect(within(anya).getByRole('button', { name: 'Записать на сбор' })).toBeDisabled();
     fireEvent.click(within(anya).getByRole('button', { name: 'Записать на сбор' }));
     release('cp-new');
-    await screen.findByText('Ребёнок записан на сбор.');
+    await screen.findByText('Ребенок записан на сбор.');
     expect(fake.rpcCalls('camp_parent_register')).toHaveLength(1);
   });
 });
@@ -220,7 +220,7 @@ describe('Родитель: правка записи (условие 53)', () =
     seed();
     fake.rpc.camp_parent_update = () => 'cp1';
     await openCamp();
-    const petr = await section('Иванов Пётр');
+    const petr = await section('Иванов Петр');
     fireEvent.click(within(petr).getByRole('button', { name: 'Изменить запись' }));
     expect(within(petr).getByText(/Сменить тариф можно до 20\.12\.2026/)).toBeInTheDocument();
     expect(within(within(petr).getByRole('radiogroup', { name: 'Тариф' })).getByRole('radio', { name: /Футболист/ })).toHaveAttribute('aria-checked', 'true');
@@ -231,15 +231,15 @@ describe('Родитель: правка записи (условие 53)', () =
     expect(fake.rpcCalls('camp_parent_update')[0]).toEqual({ pid: 'cp1', tid: 't2', cmt: 'Размер M' });
     expect(await screen.findByText('Запись изменена.')).toBeInTheDocument();
   });
-  it('срок прошёл и особая сумма: ответ базы текстом', async () => {
+  it('срок прошел и особая сумма: ответ базы текстом', async () => {
     seed();
     let msg = 'tariff change closed';
     fake.rpc.camp_parent_update = () => ({ error: { message: msg } });
     await openCamp();
-    const petr = await section('Иванов Пётр');
+    const petr = await section('Иванов Петр');
     fireEvent.click(within(petr).getByRole('button', { name: 'Изменить запись' }));
     fireEvent.click(within(petr).getByRole('button', { name: 'Сохранить' }));
-    expect(await screen.findByText('Срок смены тарифа прошёл.')).toBeInTheDocument();
+    expect(await screen.findByText('Срок смены тарифа прошел.')).toBeInTheDocument();
     msg = 'custom amount';
     fireEvent.click(within(petr).getByRole('button', { name: 'Сохранить' }));
     expect(await screen.findByText('У записи особая сумма, тариф меняет администратор.')).toBeInTheDocument();
@@ -247,11 +247,11 @@ describe('Родитель: правка записи (условие 53)', () =
 });
 
 describe('Родитель: отмена (условие 54)', () => {
-  it('подтверждение с внесённой суммой и условиями; после отмены период из ответа базы', async () => {
+  it('подтверждение с внесенной суммой и условиями; после отмены период из ответа базы', async () => {
     seed();
     fake.rpc.camp_parent_cancel = () => ({ paid: 400, terms: { version: 2, text: 'Возврат 50%' } });
     await openCamp();
-    const petr = await section('Иванов Пётр');
+    const petr = await section('Иванов Петр');
     fireEvent.click(within(petr).getByRole('button', { name: 'Отменить запись' }));
     const dlg = await screen.findByRole('dialog');
     expect(within(dlg).getByText(/400 ₾/)).toBeInTheDocument();
@@ -267,7 +267,7 @@ describe('Родитель: отмена (условие 54)', () => {
     seed();
     fake.rpc.camp_parent_cancel = () => ({ error: { message: 'already cancelled' } });
     await openCamp();
-    const petr = await section('Иванов Пётр');
+    const petr = await section('Иванов Петр');
     fireEvent.click(within(petr).getByRole('button', { name: 'Отменить запись' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Отменить запись' }));
     expect(await screen.findByText('Запись уже отменена.')).toBeInTheDocument();
@@ -307,7 +307,7 @@ describe('Родитель: документы (условие 55)', () => {
   it('без записанного участника список документов не запрашивается', async () => {
     seed();
     await openCamp('Летний лагерь 2026');
-    await section('Иванов Пётр');
+    await section('Иванов Петр');
     expect(fake.rpcCalls('camp_documents_list')).toHaveLength(0);
     expect(screen.queryByRole('region', { name: 'Документы' })).not.toBeInTheDocument();
   });
@@ -325,14 +325,14 @@ describe('Родитель: ошибки загрузки (условие 56)', 
   });
 });
 
-describe('Родитель: сбой источника не выдаётся за «ничего нет» (условия 82-85, приёмка #602)', () => {
+describe('Родитель: сбой источника не выдается за «ничего нет» (условия 82-85, приемка #602)', () => {
   it('условия отмены не загрузились: текст и «Повторить», в подтверждении отмены это сказано; после повтора условия на месте (83)', async () => {
     seed();
     fake.errors.camp_cancel_terms = 'boom';
     await openCamp();
     const terms = await section('Условия отмены');
     expect(within(terms).getByText('Не удалось загрузить условия отмены')).toBeInTheDocument();
-    const petr = await section('Иванов Пётр');
+    const petr = await section('Иванов Петр');
     fireEvent.click(within(petr).getByRole('button', { name: 'Отменить запись' }));
     const dlg = await screen.findByRole('dialog');
     expect(within(dlg).getByText(/Условия отмены не удалось загрузить/)).toBeInTheDocument();
@@ -346,7 +346,7 @@ describe('Родитель: сбой источника не выдаётся з
     seed();
     fake.db.camp_cancel_terms = [];
     await openCamp();
-    await section('Иванов Пётр');
+    await section('Иванов Петр');
     expect(screen.queryByRole('region', { name: 'Условия отмены' })).not.toBeInTheDocument();
     expect(screen.queryByText(/Не удалось загрузить условия/)).not.toBeInTheDocument();
   });
@@ -367,11 +367,11 @@ describe('Родитель: сбой источника не выдаётся з
     seed();
     fake.rpc.camp_documents_list = () => [];
     await openCamp();
-    await section('Иванов Пётр');
+    await section('Иванов Петр');
     await waitFor(() => expect(fake.rpcCalls('camp_documents_list')).toHaveLength(1));
     expect(screen.queryByRole('region', { name: 'Документы' })).not.toBeInTheDocument();
   });
-  it('запись: вызов отклонён целиком, понятный текст, кнопка снова доступна (85)', async () => {
+  it('запись: вызов отклонен целиком, понятный текст, кнопка снова доступна (85)', async () => {
     seed();
     fake.rpc.camp_parent_register = () => Promise.reject(new Error('Failed to fetch'));
     await openCamp();
@@ -383,25 +383,25 @@ describe('Родитель: сбой источника не выдаётся з
     expect(await screen.findByText('Не удалось выполнить действие. Проверьте соединение и повторите.')).toBeInTheDocument();
     expect(within(anya).getByRole('button', { name: 'Записать на сбор' })).not.toBeDisabled();
   });
-  it('отмена: вызов отклонён целиком, понятный текст (85)', async () => {
+  it('отмена: вызов отклонен целиком, понятный текст (85)', async () => {
     seed();
     fake.rpc.camp_parent_cancel = () => Promise.reject(new Error('Failed to fetch'));
     await openCamp();
-    const petr = await section('Иванов Пётр');
+    const petr = await section('Иванов Петр');
     fireEvent.click(within(petr).getByRole('button', { name: 'Отменить запись' }));
     const dlg = await screen.findByRole('dialog');
     fireEvent.click(within(dlg).getByRole('button', { name: 'Отменить запись' }));
     expect(await screen.findByText('Не удалось выполнить действие. Проверьте соединение и повторите.')).toBeInTheDocument();
     expect(within(petr).getByRole('button', { name: 'Отменить запись' })).not.toBeDisabled();
   });
-  it('открытие документа: сбой сети даёт понятный текст (85)', async () => {
+  it('открытие документа: сбой сети дает понятный текст (85)', async () => {
     seed();
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('Failed to fetch'); }));
     vi.stubGlobal('open', vi.fn(() => ({ location: { href: '' }, opener: 'x', close: vi.fn() })));
     await openCamp();
     const docs = await section('Документы');
     fireEvent.click(within(docs).getByRole('button', { name: 'Открыть' }));
-    expect(await within(docs).findByText('Нет связи с сервером. Попробуйте ещё раз.')).toBeInTheDocument();
+    expect(await within(docs).findByText('Нет связи с сервером. Попробуйте еще раз.')).toBeInTheDocument();
   });
   it('начальная загрузка карточки отклонена целиком: экран ошибки с «Повторить», а не вечная загрузка (85)', async () => {
     seed();
@@ -470,19 +470,19 @@ describe('Родитель: страница записи, оформление 
     await openCamp();
     const inc = await section('Что входит');
     expect(within(inc).getByText('2–3 тренировки в день')).toBeInTheDocument();
-    expect(within(inc).getByText('Трансфер туда и обратно включён.')).toBeInTheDocument();
+    expect(within(inc).getByText('Трансфер туда и обратно включен.')).toBeInTheDocument();
     const t = await section('Тарифы');
     expect(within(t).queryByText('Для семьи')).toBeNull();
     expect(t.querySelector('.feat')).toBeNull();
     const inst = await section('Рассрочка');
     expect(within(inst).getByText('500 GEL · до 10 декабря')).toBeInTheDocument();
     expect(within(inst).getByRole('link', { name: /@coach_siordia/ })).toHaveAttribute('href', 'https://t.me/coach_siordia');
-    expect(screen.getAllByRole('region').map(r => r.getAttribute('aria-label'))).toEqual(['Что входит', 'Тарифы', 'Иванов Пётр', 'Иванова Аня', 'Гость Маша', 'Рассрочка', 'Условия отмены', 'Документы']);
+    expect(screen.getAllByRole('region').map(r => r.getAttribute('aria-label'))).toEqual(['Что входит', 'Тарифы', 'Иванов Петр', 'Иванова Аня', 'Гость Маша', 'Рассрочка', 'Условия отмены', 'Документы']);
   });
   it('записанный: полоса «внесено из суммы» (95)', async () => {
     seed();
     await openCamp();
-    const petr = await section('Иванов Пётр');
+    const petr = await section('Иванов Петр');
     const bar = within(petr).getByRole('progressbar');
     expect(bar).toHaveAttribute('aria-valuenow', '400');
     expect(bar).toHaveAttribute('aria-valuemax', '850');

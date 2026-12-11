@@ -1,4 +1,4 @@
-// Правки вёрстки по скриншотам 24.11 (docs/UI_SCREENSHOTS_2026-11-26_ACCEPTANCE.md). Стили vitest не считает: правила CSS проверяются по тексту файла.
+// Правки верстки по скриншотам 24.11 (docs/UI_SCREENSHOTS_2026-11-26_ACCEPTANCE.md). Стили vitest не считает: правила CSS проверяются по тексту файла.
 // @ts-expect-error в проекте нет типов node; vitest читает файлы напрямую
 import { readFileSync } from 'node:fs';
 import { act, fireEvent, render, screen } from '@testing-library/react';
@@ -25,12 +25,12 @@ describe('п.2: «Доп. посещения»: имя гостя на всю с
   });
 });
 
-describe('п.6: окно подтверждения не рвёт «U7-A» по дефису', () => {
+describe('п.6: окно подтверждения не рвет «U7-A» по дефису', () => {
   function Probe() {
     const { ask, dialog } = useConfirm();
     return (
       <>
-        <button type="button" onClick={() => void ask({ title: 'Записать платёж?', lines: [['За что', 'Оплата за визит 23.11.2026 · U7-A'], ['Сумма', '20 ₾']], confirmLabel: 'Записать' })}>открыть</button>
+        <button type="button" onClick={() => void ask({ title: 'Записать платеж?', lines: [['За что', 'Оплата за визит 23.11.2026 · U7-A'], ['Сумма', '20 ₾']], confirmLabel: 'Записать' })}>открыть</button>
         {dialog}
       </>
     );
@@ -50,7 +50,7 @@ describe('п.6: окно подтверждения не рвёт «U7-A» по 
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Отмена' })); });
   });
 
-  it('слово с дефисом лежит в неразрывной обёртке, текст сохраняется целиком', async () => {
+  it('слово с дефисом лежит в неразрывной обертке, текст сохраняется целиком', async () => {
     render(<Probe />);
     fireEvent.click(screen.getByRole('button', { name: 'открыть' }));
     const dialog = await screen.findByRole('dialog');

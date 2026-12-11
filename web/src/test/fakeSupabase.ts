@@ -14,7 +14,7 @@ export const fake = {
   rejectsNext: {} as Record<string, string>,    // таблица → ближайший запрос отклоняется исключением (сбой сети), потом запросы идут как обычно
   errorsNext: {} as Record<string, string>,     // таблица → ошибка только для ближайшего запроса (потом запросы идут как обычно)
   holds: {} as Record<string, { release: (result?: { error: { message: string } }) => void; promise: Promise<{ error: { message: string } } | undefined> }[]>, // таблица → ближайшие запросы ждут release (ответ можно подменить ошибкой)
-  /** Ближайший запрос к таблице ждёт: release() отпускает его (с ошибкой, если передана). Для проверки перекрывающихся загрузок. */
+  /** Ближайший запрос к таблице ждет: release() отпускает его (с ошибкой, если передана). Для проверки перекрывающихся загрузок. */
   hold(table: string) {
     let release!: (result?: { error: { message: string } }) => void;
     const promise = new Promise<{ error: { message: string } } | undefined>(ok => { release = ok; });
@@ -111,7 +111,7 @@ function query(table: string): any {
     return { data: single ? out[0] ?? null : out, error: null, count: out.length };
   };
 
-  // запрос, взятый на удержание (fake.hold), ждёт release; ответ данных берётся в момент ответа, как у настоящей базы
+  // запрос, взятый на удержание (fake.hold), ждет release; ответ данных берется в момент ответа, как у настоящей базы
   const q: any = {
     then: (res: any, rej: any) => {
       if (fake.hang) return new Promise(() => {}).then(res, rej);
@@ -173,7 +173,7 @@ export const supabase: any = {
             });
           }
         : name === 'my_link_requests'
-        // свои запросы (0217): как сервер, всегда массив; таблица link_requests тестов задаёт и ошибки (errors/rejects), как прямой выбор
+        // свои запросы (0217): как сервер, всегда массив; таблица link_requests тестов задает и ошибки (errors/rejects), как прямой выбор
         ? () => {
             if (fake.rejects.link_requests) return Promise.reject(new Error(fake.rejects.link_requests));
             if (fake.errors.link_requests) return { error: { message: fake.errors.link_requests } };
@@ -181,7 +181,7 @@ export const supabase: any = {
               .map(r => ({ id: r.id, status: r.status, player_id: r.player_id ?? null, full_name: r.players?.full_name ?? null, group_name: r.players?.groups?.name ?? null }));
           }
         : name === 'group_roster_on_date'
-        ? () => ({ error: { code: 'PGRST202', message: 'Could not find the function public.group_roster_on_date(d, g) in the schema cache' } }) // по умолчанию «0253 не применена»: экран берёт прежний выбор по текущей группе; тест подставляет fake.rpc.group_roster_on_date
+        ? () => ({ error: { code: 'PGRST202', message: 'Could not find the function public.group_roster_on_date(d, g) in the schema cache' } }) // по умолчанию «0253 не применена»: экран берет прежний выбор по текущей группе; тест подставляет fake.rpc.group_roster_on_date
         : name === 'my_pending_consents'
         ? () => [] // как сервер (0217): нечего принимать — пустой список, не null
         : name === 'cash_find_players'

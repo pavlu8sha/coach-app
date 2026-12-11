@@ -9,5 +9,5 @@ export const configured = Boolean(SUPABASE_URL && KEY);
 // Ключ публичный (publishable): доступ ограничивают политики RLS в базе
 export const supabase = createClient(SUPABASE_URL ?? 'http://localhost', KEY ?? 'missing', {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
-  global: { fetch: safeFetch((input, init) => fetch(input, init)) }, // сетевой отказ — ответ с ошибкой, а не отклонённый Promise
+  global: { fetch: safeFetch((input, init) => fetch(input, init)) }, // сетевой отказ — ответ с ошибкой, а не отклоненный Promise
 });

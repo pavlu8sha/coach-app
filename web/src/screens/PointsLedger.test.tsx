@@ -16,7 +16,7 @@ const seed = () => {
 };
 
 describe('баллы по новым правилам', () => {
-  it('ориентиры группы: свои баллы, среднее и максимум без имён', async () => {
+  it('ориентиры группы: свои баллы, среднее и максимум без имен', async () => {
     seed();
     fake.rpc.points_group_benchmark = () => ({ groups: [{ group_id: 'g1', group_name: 'U9', personal: 6, status: 'ok', avg: 2.3, max: 10, place: 4 }] });
     render(<PointsLedger playerId="p1" />);
@@ -49,7 +49,7 @@ describe('баллы по новым правилам', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('последний месяц: итог, всего накоплено, пояснения; отменённых и чужих нет', async () => {
+  it('последний месяц: итог, всего накоплено, пояснения; отмененных и чужих нет', async () => {
     seed();
     render(<PointsLedger playerId="p1" />);
     expect(await screen.findByText('Декабрь 2026')).toBeInTheDocument();
@@ -71,7 +71,7 @@ describe('баллы по новым правилам', () => {
     expect(screen.getByRole('button', { name: 'Предыдущий месяц' })).toBeDisabled();
   });
 
-  it('серия: прогресс до бонуса, рекорд и завершённые серии', async () => {
+  it('серия: прогресс до бонуса, рекорд и завершенные серии', async () => {
     seed();
     render(<PointsLedger playerId="p1" />);
     expect(await screen.findByText('До бонуса за 6 тренировок (+1)')).toBeInTheDocument();
@@ -110,7 +110,7 @@ describe('баллы по новым правилам', () => {
     expect(await screen.findByText(/Всего накоплено: 2509/)).toBeInTheDocument();
   });
 
-  it('мигание вкладки: первая загрузка показывает заглушку, повторное открытие сразу показывает сохранённые баллы', async () => {
+  it('мигание вкладки: первая загрузка показывает заглушку, повторное открытие сразу показывает сохраненные баллы', async () => {
     seed();
     fake.rpc.points_group_benchmark = () => ({ groups: [] });
     const first = render(<PointsLedger playerId="p1" />);
@@ -135,7 +135,7 @@ describe('баллы по новым правилам', () => {
     expect(() => prefetchPoints('p1')).not.toThrow();
   });
 
-  it('сохранённые баллы остаются, если фоновое обновление упало; без сохранённых ошибка показывается', async () => {
+  it('сохраненные баллы остаются, если фоновое обновление упало; без сохраненных ошибка показывается', async () => {
     seed();
     fake.rpc.points_group_benchmark = () => ({ groups: [] });
     const first = render(<PointsLedger playerId="p1" />);
@@ -180,7 +180,7 @@ describe('баллы по новым правилам', () => {
     expect(screen.queryByText('99 подряд')).toBeNull();
   });
 
-  it('при падении обновления сохранённые баллы остаются, есть пометка и повтор; без сохранённых показывается ошибка', async () => {
+  it('при падении обновления сохраненные баллы остаются, есть пометка и повтор; без сохраненных показывается ошибка', async () => {
     seed();
     fake.rpc.points_group_benchmark = () => ({ groups: [] });
     const first = render(<PointsLedger playerId="p1" />);
@@ -248,7 +248,7 @@ describe('баллы по новым правилам', () => {
     expect(screen.queryByText('Не удалось загрузить баллы')).toBeNull();
   });
 
-  it('ошибка серии (points_series_info) не маскирует журнал и не даёт пустого экрана', async () => {
+  it('ошибка серии (points_series_info) не маскирует журнал и не дает пустого экрана', async () => {
     seed();
     fake.rpc.points_group_benchmark = () => ({ groups: [] });
     fake.rpc.points_series_info = () => ({ error: { message: 'boom' } });
@@ -260,11 +260,11 @@ describe('баллы по новым правилам', () => {
     expect(screen.queryByText('Серия посещений')).toBeNull();
   });
 
-  it('смена ребёнка во время загрузки: ответ предыдущего не показывается', async () => {
+  it('смена ребенка во время загрузки: ответ предыдущего не показывается', async () => {
     seed();
     fake.rpc.points_group_benchmark = () => ({ groups: [] });
     fake.db.points_ledger = [...(fake.db.points_ledger as object[]), { id: 'f', player_id: 'p2', status: 'active', event_date: '2026-12-02', points: 4, source_type: 'extra', reason_code: 'attended', components: {} }];
-    const slow = fake.hold('points_ledger'); // первый запрос (p1) ждёт
+    const slow = fake.hold('points_ledger'); // первый запрос (p1) ждет
     const view = render(<PointsLedger playerId="p1" showEmpty />);
     await waitFor(() => expect(fake.holds.points_ledger).toHaveLength(0));
     view.rerender(<PointsLedger playerId="p2" showEmpty />);

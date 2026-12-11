@@ -7,7 +7,7 @@ import AdminSection from './AdminSection';
 import More from './More';
 import OwnerExpenses, { tbilisiToday as today } from './OwnerExpenses';
 
-// Условия приёмки: docs/acceptance/owner-finance-269-expenses-2026-12-04.md (Р10–Р16)
+// Условия приемки: docs/acceptance/owner-finance-269-expenses-2026-12-04.md (Р10–Р16)
 const cat = (id: string, name: string, over: Record<string, unknown> = {}) => ({ id, name, archived_at: null, expense_count: 0, ...over });
 const exp = (id: string, over: Record<string, unknown> = {}) => ({
   id, category_id: 'k1', category_name: 'Аренда', spent_on: today(), amount: 1500, location: 'Isani', method: 'Перевод', comment: 'поле', created_at: '', updated_at: '',
@@ -60,11 +60,11 @@ describe('Экран «Расходы» владельца', () => {
     await screen.findByText('Расходов за период нет');
   });
 
-  it('Р11: переключатель «Показать отменённые» просит отменённые и показывает причину', async () => {
+  it('Р11: переключатель «Показать отмененные» просит отмененные и показывает причину', async () => {
     setup([exp('e1'), exp('e2', { voided: true, void_reason: 'ошибка ввода', amount: 10 })]);
     open();
     await screen.findByText('Операции');
-    fireEvent.click(screen.getByRole('button', { name: 'Показать отменённые' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Показать отмененные' }));
     await waitFor(() => expect(fake.rpcCalls('owner_expense_list').some(a => a.p_include_voided === true)).toBe(true));
     await screen.findByText(/ошибка ввода/);
   });
@@ -85,7 +85,7 @@ describe('Экран «Расходы» владельца', () => {
     await waitFor(() => expect(fake.rpcCalls('owner_expense_summary').length).toBeGreaterThan(1));
   });
 
-  it('Р12: ошибка сервера показывается понятным текстом, форма остаётся', async () => {
+  it('Р12: ошибка сервера показывается понятным текстом, форма остается', async () => {
     setup();
     fake.rpc.owner_expense_add = () => ({ data: null, error: { message: 'bad amount' } });
     open();
@@ -135,7 +135,7 @@ describe('Экран «Расходы» владельца', () => {
     expect(screen.getByText(/Сначала создайте категорию/)).toBeTruthy();
   });
 
-  it('Ш11: без категорий форма шаблона предлагает создать первую категорию тут же и выбирает её', async () => {
+  it('Ш11: без категорий форма шаблона предлагает создать первую категорию тут же и выбирает ее', async () => {
     let created = false;
     setup([], []);
     fake.rpc.owner_expense_categories = () => (created ? [cat('k9', 'Аренда')] : []);
@@ -192,7 +192,7 @@ describe('Экран «Расходы» владельца', () => {
     expect(container.textContent).not.toMatch(/₾/);
   });
 
-  it('Р10: пункт «Расходы» в «Ещё» виден владельцу и не виден остальным', async () => {
+  it('Р10: пункт «Расходы» в «Еще» виден владельцу и не виден остальным', async () => {
     fake.rpc.owner_me = () => ({ is_owner: true, club_ids: ['c1'] });
     const r = render(<NavProvider initial="x"><NavRoot root="x"><More groups={[]} bar={[]} onMenuChanged={() => {}} /></NavRoot></NavProvider>);
     await screen.findByText('Расходы');

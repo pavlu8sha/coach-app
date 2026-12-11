@@ -7,13 +7,13 @@ import MatchResultRow from './MatchResultRow';
 const row = (p: Partial<Parameters<typeof MatchResultRow>[0]>) => render(<MatchResultRow title="Соперник" meta="01.12.2026" gf={2} ga={1} {...p} />).container.firstElementChild as HTMLElement;
 
 describe('строка результата матча (О1, О4, О5)', () => {
-  it('светофор: победа, ничья, поражение, без счёта', () => {
+  it('светофор: победа, ничья, поражение, без счета', () => {
     expect(row({ gf: 2, ga: 1 })).toHaveClass('w');
     expect(row({ gf: 1, ga: 1 })).toHaveClass('d');
     expect(row({ gf: 0, ga: 1 })).toHaveClass('l');
     const n = row({ gf: null, ga: null });
     expect(n).toHaveClass('n');
-    expect(n).toHaveTextContent('Без счёта');
+    expect(n).toHaveTextContent('Без счета');
   });
   it('метка результата словом, цвет дополнительный', () => {
     row({ gf: 1, ga: 1 });
@@ -27,7 +27,7 @@ describe('строка результата матча (О1, О4, О5)', () => {
     expect(within(el2).queryByRole('img', { name: /Оценка/ })).toBeNull();
     expect(el2).not.toHaveTextContent('б.');
   });
-  it('без счёта баллы не показываются; у «Не играл» нет оценки и звезды', () => {
+  it('без счета баллы не показываются; у «Не играл» нет оценки и звезды', () => {
     expect(row({ gf: null, ga: null, kids: [{ status: 'played', rating: 3 }] })).not.toHaveTextContent('б.');
     const el = row({ kids: [{ status: 'not', rating: 3, best: true }] });
     expect(el).toHaveTextContent('Не играл');

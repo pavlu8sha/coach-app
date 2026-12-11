@@ -6,7 +6,7 @@ import Group, { competitionPlaces } from './Group';
 
 const groups = [{ id: 'g1', name: 'U9' }];
 function seed() {
-  fake.db.players = [{ id: 'p1', full_name: 'Иванов Пётр', group_id: 'g1', status: 'active' }];
+  fake.db.players = [{ id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', status: 'active' }];
   fake.db.points_ledger = [
     { id: 'l1', player_id: 'p1', points: 1, event_date: '2026-11-03', source_type: 'group_session', reason_code: 'attended', components: { class: 'regular', base: 1 }, status: 'active', created_at: '2026-11-03T10:00:00Z' },
     { id: 'l2', player_id: 'p1', points: 3, event_date: '2026-11-04', source_type: 'manual', reason_code: 'manual', components: { note: 'Отлично играл' }, status: 'active', created_at: '2026-11-04T10:00:00Z' },
@@ -17,7 +17,7 @@ function seed() {
 }
 const open = async () => {
   render(<Group groups={groups} />);
-  fireEvent.click(await screen.findByText('Иванов Пётр'));
+  fireEvent.click(await screen.findByText('Иванов Петр'));
   await screen.findByText('Ручные баллы');
 };
 
@@ -36,7 +36,7 @@ describe('список группы', () => {
     const real = supabase.from.bind(supabase);
     vi.spyOn(supabase, 'from').mockImplementation(((t: string) => (t === 'points_ledger' ? slow(real(t)) : real(t))) as never);
     let alphabetical = false;
-    const watch = new MutationObserver(() => { if (screen.queryByText('Иванов Пётр') && !screen.queryByText(/Место \d+ по баллам/)) alphabetical = true; });
+    const watch = new MutationObserver(() => { if (screen.queryByText('Иванов Петр') && !screen.queryByText(/Место \d+ по баллам/)) alphabetical = true; });
     watch.observe(document.body, { subtree: true, childList: true, characterData: true });
     render(<Group groups={groups} />);
     expect(await screen.findByText('Место 1 по баллам')).toBeInTheDocument();
@@ -50,7 +50,7 @@ describe('список группы', () => {
     fake.db.points_ledger = [];
     fake.errors.points_ledger = 'boom';
     render(<Group groups={groups} />);
-    expect(await screen.findByText('Иванов Пётр')).toBeInTheDocument();
+    expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
     expect(screen.queryByText(/Место/)).not.toBeInTheDocument();
   });
 });
@@ -60,10 +60,10 @@ describe('ошибки загрузки баллов (#504, D2, D3)', () => {
     seed();
     fake.errorsNext.points_ledger = 'сбой связи';
     render(<Group groups={groups} />);
-    expect(await screen.findByText('Иванов Пётр')).toBeInTheDocument();
+    expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
     expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось загрузить баллы');
     expect(screen.queryByText(/Место/)).not.toBeInTheDocument();
-    expect(screen.queryByText('0')).not.toBeInTheDocument(); // не выдаётся за достоверный нулевой результат
+    expect(screen.queryByText('0')).not.toBeInTheDocument(); // не выдается за достоверный нулевой результат
     fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
     expect(await screen.findByText('Место 1 по баллам')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -89,14 +89,14 @@ describe('ошибки загрузки баллов (#504, D2, D3)', () => {
     };
   };
 
-  it('D2: ошибка чтения ручных начислений не выдаётся за «начислений нет»; повтор показывает историю и отмену', async () => {
+  it('D2: ошибка чтения ручных начислений не выдается за «начислений нет»; повтор показывает историю и отмену', async () => {
     seed();
     fake.db.points_ledger = [
       { id: 'l1', player_id: 'p1', source_type: 'manual', points: 1, event_date: '2026-12-02', status: 'active', cancel_reason: null, created_at: '2026-12-02T10:00:00Z', components: { note: 'Старание' } },
     ];
     failManualOnce();
     render(<Group groups={groups} />);
-    fireEvent.click(await screen.findByText('Иванов Пётр'));
+    fireEvent.click(await screen.findByText('Иванов Петр'));
     expect(await screen.findByRole('alert')).toHaveTextContent(/Не удалось загрузить ручные начисления/);
     expect(screen.getByRole('heading', { name: 'Ручные начисления' })).toBeInTheDocument();
     expect(screen.queryByText('Старание')).not.toBeInTheDocument();
@@ -107,7 +107,7 @@ describe('ошибки загрузки баллов (#504, D2, D3)', () => {
     expect(screen.getByRole('button', { name: 'Отменить' })).toBeInTheDocument();
   });
 
-  it('D2: при ошибке повтора уже загруженная история остаётся на экране вместе с предупреждением', async () => {
+  it('D2: при ошибке повтора уже загруженная история остается на экране вместе с предупреждением', async () => {
     seed();
     fake.db.points_ledger = [
       { id: 'l1', player_id: 'p1', source_type: 'manual', points: 1, event_date: '2026-12-02', status: 'active', cancel_reason: null, created_at: '2026-12-02T10:00:00Z', components: { note: 'Старание' } },
@@ -119,10 +119,10 @@ describe('ошибки загрузки баллов (#504, D2, D3)', () => {
       return { active: true, remaining: { '1': 3, '2': 2, '3': 1 }, month_total: 0, month_cap: 10 };
     };
     render(<Group groups={groups} />);
-    fireEvent.click(await screen.findByText('Иванов Пётр'));
+    fireEvent.click(await screen.findByText('Иванов Петр'));
     expect(await screen.findByText('Старание')).toBeInTheDocument();
     failNow = true;
-    fireEvent.change(screen.getByLabelText(/За что/), { target: { value: 'Ещё одно' } });
+    fireEvent.change(screen.getByLabelText(/За что/), { target: { value: 'Еще одно' } });
     fireEvent.click(screen.getByRole('button', { name: 'Начислить' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/Не удалось загрузить ручные начисления, показаны ранее загруженные/);
     expect(screen.getByText('Старание')).toBeInTheDocument();
@@ -138,7 +138,7 @@ describe('ошибка статуса ручных баллов (#504, TECH-01)'
     let broken = true;
     fake.rpc.points_manual_status = () => (broken ? { data: null, error: { message: 'сбой связи' } } : { active: true, remaining: { '1': 3, '2': 2, '3': 1 }, month_total: 0, month_cap: 10 });
     render(<Group groups={groups} />);
-    fireEvent.click(await screen.findByText('Иванов Пётр'));
+    fireEvent.click(await screen.findByText('Иванов Петр'));
     expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось проверить, доступны ли ручные баллы');
     expect(screen.queryByText('Ручные баллы доступны, когда действуют правила баллов.')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Начислить' })).not.toBeInTheDocument();
@@ -157,10 +157,10 @@ describe('ошибка статуса ручных баллов (#504, TECH-01)'
     let broken = false;
     fake.rpc.points_manual_status = () => (broken ? { data: null, error: { message: 'сбой связи' } } : { active: true, remaining: { '1': 3, '2': 2, '3': 1 }, month_total: 0, month_cap: 10 });
     render(<Group groups={groups} />);
-    fireEvent.click(await screen.findByText('Иванов Пётр'));
+    fireEvent.click(await screen.findByText('Иванов Петр'));
     expect(await screen.findByText('Старание')).toBeInTheDocument();
     broken = true;
-    fireEvent.change(screen.getByLabelText(/За что/), { target: { value: 'Ещё одно' } });
+    fireEvent.change(screen.getByLabelText(/За что/), { target: { value: 'Еще одно' } });
     fireEvent.click(screen.getByRole('button', { name: 'Начислить' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/Не удалось загрузить ручные начисления/);
     expect(screen.getByText('Старание')).toBeInTheDocument();
@@ -171,7 +171,7 @@ describe('ошибка статуса ручных баллов (#504, TECH-01)'
     seed();
     fake.rpc.points_manual_status = () => ({ active: false });
     render(<Group groups={groups} />);
-    fireEvent.click(await screen.findByText('Иванов Пётр'));
+    fireEvent.click(await screen.findByText('Иванов Петр'));
     expect(await screen.findByText('Ручные баллы доступны, когда действуют правила баллов.')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Ручные начисления' })).not.toBeInTheDocument();
@@ -184,7 +184,7 @@ describe('карточка игрока', () => {
     await open();
     expect(screen.getByText(/Всего: 4 балла · начислений: 2/)).toBeInTheDocument();
     expect(await screen.findByText('Мама Пети')).toBeInTheDocument();
-    // без ника ссылки tg://user?id= нет (у тренера она не открывается), вместо неё подсказка
+    // без ника ссылки tg://user?id= нет (у тренера она не открывается), вместо нее подсказка
     expect(screen.queryByRole('link', { name: 'Написать в Telegram' })).toBeNull();
     expect(screen.getByText(/Ника в Telegram нет/)).toBeInTheDocument();
   });
@@ -231,7 +231,7 @@ describe('ручные баллы по новым правилам', () => {
     seed();
     fake.rpc.points_manual_status = () => ({ active: false });
     render(<Group groups={groups} />);
-    fireEvent.click(await screen.findByText('Иванов Пётр'));
+    fireEvent.click(await screen.findByText('Иванов Петр'));
     expect(await screen.findByText('Ручные баллы доступны, когда действуют правила баллов.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Начислить' })).toBeNull();
   });
@@ -252,7 +252,7 @@ describe('ручные баллы по новым правилам', () => {
     expect(typeof a.req).toBe('string');
   });
 
-  it('отмена требует причину и уходит в базу; отменённое показано с причиной', async () => {
+  it('отмена требует причину и уходит в базу; отмененное показано с причиной', async () => {
     seed();
     activate();
     fake.rpc.points_manual_cancel = () => null;
@@ -261,9 +261,9 @@ describe('ручные баллы по новым правилам', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Отменить' })[0]);
     const confirm = await screen.findByRole('button', { name: 'Подтвердить отмену' });
     expect(confirm).toBeDisabled();
-    fireEvent.change(screen.getByLabelText('Причина отмены'), { target: { value: 'Не тот ребёнок' } });
+    fireEvent.change(screen.getByLabelText('Причина отмены'), { target: { value: 'Не тот ребенок' } });
     fireEvent.click(confirm);
-    await waitFor(() => expect(fake.rpcCalls('points_manual_cancel')).toEqual([{ entry: 'l1', reason: 'Не тот ребёнок' }]));
+    await waitFor(() => expect(fake.rpcCalls('points_manual_cancel')).toEqual([{ entry: 'l1', reason: 'Не тот ребенок' }]));
   });
 
   it('ошибку лимита показывает по-русски', async () => {
@@ -289,14 +289,14 @@ describe('рейтинг по группе', () => {
   it('игроки идут по убыванию баллов с местом и суммой', async () => {
     seed();
     fake.db.players = [
-      { id: 'p1', full_name: 'Иванов Пётр', group_id: 'g1', status: 'active' },
+      { id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', status: 'active' },
       { id: 'p2', full_name: 'Сидоров Ян', group_id: 'g1', status: 'active' },
     ];
     fake.db.points_ledger.push({ id: 'l9', player_id: 'p2', points: 10, event_date: '2026-11-04', source_type: 'manual', reason_code: 'manual', components: {}, status: 'active', created_at: '2026-11-04T10:00:00Z' });
     render(<Group groups={groups} />);
     expect(await screen.findByText('Место 1 по баллам')).toBeInTheDocument();
-    const names = screen.getAllByText(/Сидоров Ян|Иванов Пётр/).map(n => n.textContent);
-    expect(names).toEqual(['Сидоров Ян', 'Иванов Пётр']);
+    const names = screen.getAllByText(/Сидоров Ян|Иванов Петр/).map(n => n.textContent);
+    expect(names).toEqual(['Сидоров Ян', 'Иванов Петр']);
     expect(screen.getByText('10')).toBeInTheDocument();
   });
 
@@ -324,7 +324,7 @@ describe('рейтинг по группе', () => {
     seed();
     fake.db.points_ledger = bulk(n, 'p1');
     render(<Group groups={groups} />);
-    fireEvent.click(await screen.findByText('Иванов Пётр'));
+    fireEvent.click(await screen.findByText('Иванов Петр'));
     expect(await screen.findByText(new RegExp(`Всего: ${n} .*начислений: ${n}`))).toBeInTheDocument();
   });
 });

@@ -5,7 +5,7 @@ import { tgApp } from './telegram';
 // Права проверяет база от имени пользователя; здесь только проверка файла до отправки и вызовы функции.
 export const MAX_PDF_BYTES = 10 * 1024 * 1024;
 
-/** Проверка файла до отправки: только PDF до 10 МБ. Содержимое всё равно проверяет сервер. */
+/** Проверка файла до отправки: только PDF до 10 МБ. Содержимое все равно проверяет сервер. */
 export function checkPdfFile(f: { name: string; type: string; size: number }): string | null {
   const isPdf = f.type === 'application/pdf' || (f.type === '' && /\.pdf$/i.test(f.name));
   if (!isPdf) return 'Нужен файл PDF.';
@@ -38,7 +38,7 @@ export async function uploadCampDoc(o: { camp: string; title: string; replaces?:
   }
 }
 
-/** Ссылка на файл, живёт 60 секунд. */
+/** Ссылка на файл, живет 60 секунд. */
 export async function campDocLink(id: string): Promise<Out<{ url: string }>> {
   try {
     const res = await fetch(`${SUPABASE_URL}/functions/v1/camp-docs`, { method: 'POST', headers: await headers({ 'Content-Type': 'application/json' }), body: JSON.stringify({ action: 'link', id }) });
@@ -51,7 +51,7 @@ export async function campDocLink(id: string): Promise<Out<{ url: string }>> {
 /**
  * Открыть документ (условие 65). Браузеры и Telegram блокируют окно, открытое после ожидания ответа сервера, поэтому:
  * внутри Telegram ссылка открывается через Telegram.WebApp.openLink; вне Telegram окно открывается сразу по нажатию,
- * а адрес подставляется после ответа. fallbackUrl: окно заблокировано, показать видимую ссылку (живёт 60 секунд).
+ * а адрес подставляется после ответа. fallbackUrl: окно заблокировано, показать видимую ссылку (живет 60 секунд).
  */
 export async function openCampDoc(id: string): Promise<{ ok: true; fallbackUrl: string | null } | { ok: false; error: string }> {
   const app = tgApp();

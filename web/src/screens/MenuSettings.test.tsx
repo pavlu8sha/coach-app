@@ -8,12 +8,12 @@ beforeEach(() => {
   fake.db.club_settings = [];
 });
 
-describe('«Ещё → Меню»', () => {
+describe('«Еще → Меню»', () => {
   it('меняет порядок и состав панели и сохраняет настройку', async () => {
     const changed = vi.fn();
     render(<MenuSettings onChanged={changed} />);
     fireEvent.click(await screen.findByLabelText('Выше: Оплаты'));
-    fireEvent.click(screen.getByLabelText('В «Ещё»: Матчи'));
+    fireEvent.click(screen.getByLabelText('В «Еще»: Матчи'));
     fireEvent.click(screen.getByLabelText('На панель: Запросы'));
     fireEvent.click(screen.getByText('Сохранить меню'));
     await waitFor(() => expect(changed).toHaveBeenCalled());
@@ -22,7 +22,7 @@ describe('«Ещё → Меню»', () => {
     expect(JSON.parse(w.value)).toEqual({ bar: ['sessions', 'money', 'players', 'requests'] });
   });
 
-  it('больше четырёх разделов на панель не пускает', async () => {
+  it('больше четырех разделов на панель не пускает', async () => {
     render(<MenuSettings onChanged={() => {}} />);
     expect(await screen.findByLabelText('На панель: Запросы')).toBeDisabled();
   });

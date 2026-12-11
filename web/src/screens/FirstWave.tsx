@@ -113,14 +113,14 @@ export default function FirstWave() {
           sub={[r.consent_missing ? 'уведомления не уходят: у родителей нет действующего согласия' : r.parents === 0 ? 'нет привязанных родителей' : `Родителей: ${r.parents}, получают: ${r.enabled}`]}
           end={<span style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8, alignItems: 'center' }}>{r.consent_missing && r.parents === 0 ? <Pill tone="warning">Нет действующего согласия</Pill> : r.parents > 0 && r.enabled === 0 && <Pill tone="warning">Отключено</Pill>}<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} aria-label={`Убрать: ${r.name}`} disabled={busy === 'd' + r.player_id} onClick={() => void remove(r)}>Убрать</button></span>} />
       ))}
-      <h3>Добавить ребёнка</h3>
+      <h3>Добавить ребенка</h3>
       <SearchInput label="Найти игрока" placeholder="Фамилия или имя (от 2 букв)" value={q} onChange={setQ} suggestions={found.map(f => f.full_name)} />
       {found.map(p => (
         <ListRow key={p.id} avatar={p.full_name} title={p.full_name}
           end={<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} aria-label={`Добавить: ${p.full_name}`} disabled={busy === 'a' + p.id || mine.some(m => m.player_id === p.id)} onClick={() => void add(p.id)}>Добавить</button>} />
       ))}
       <h3>Загрузить список</h3>
-      <p className="muted">Вставьте фамилии по одной в строке или выберите файл CSV/TXT. Во второй колонке можно указать направление (суббота, воскресенье, вратарская), иначе берётся выбранное выше.</p>
+      <p className="muted">Вставьте фамилии по одной в строке или выберите файл CSV/TXT. Во второй колонке можно указать направление (суббота, воскресенье, вратарская), иначе берется выбранное выше.</p>
       <ExpandableTextarea label="Список" rows={5} value={text} onChange={v => { setText(v); setImp(null); }} />
       <label className="field">Файл<input type="file" accept=".csv,.txt,text/csv,text/plain" onChange={e => void readFile(e.target.files?.[0])} /></label>
       <button type="button" className="ks-btn secondary" disabled={busy === 'check' || !text.trim()} onClick={() => void checkList()}>Проверить список</button>
@@ -134,7 +134,7 @@ export default function FirstWave() {
       )}
       <h3>Пятничная рассылка</h3>
       <p className="muted">Разовое сообщение «запись теперь в приложении». Исключаются дети, уже записанные по направлению, родители с выключенным направлением и те, кто уже получил сообщение. Реальный запуск делает владелец отдельно, здесь только предпросмотр.</p>
-      <button type="button" className="ks-btn secondary" disabled={busy === 'preview'} onClick={() => void check()}>Посмотреть, кому уйдёт</button>
+      <button type="button" className="ks-btn secondary" disabled={busy === 'preview'} onClick={() => void check()}>Посмотреть, кому уйдет</button>
       {preview && (
         <ul>{preview.map(p => <li key={p.direction}>{DIRS.find(d => d.value === p.direction)?.label}: родителей {p.recipients}</li>)}</ul>
       )}

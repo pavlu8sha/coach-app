@@ -15,9 +15,9 @@ function Preview() {
   return (
     <main className="ks-page">
       <h1 className="ks-h1">UI-kit Mini App</h1>
-      <Segmented label="Тема превью" value={theme} onChange={setTheme} items={[{ value: 'light', label: 'Светлая' }, { value: 'dark', label: 'Тёмная' }]} />
-      <Segmented label="Разделы" value={tab} onChange={setTab} items={[{ value: 'child', label: 'Ребёнок' }, { value: 'schedule', label: 'Расписание' }]} />
-      <SearchInput label="Поиск ребёнка" placeholder="Поиск: ФИ" value={q} onChange={setQ} />
+      <Segmented label="Тема превью" value={theme} onChange={setTheme} items={[{ value: 'light', label: 'Светлая' }, { value: 'dark', label: 'Темная' }]} />
+      <Segmented label="Разделы" value={tab} onChange={setTab} items={[{ value: 'child', label: 'Ребенок' }, { value: 'schedule', label: 'Расписание' }]} />
+      <SearchInput label="Поиск ребенка" placeholder="Поиск: ФИ" value={q} onChange={setQ} />
       <div style={{ height: 8 }} />
       <SwitchRow id="only" label="Только не оплатившие" checked={only} onChange={setOnly} />
       <p className="ks-label">Строки списка</p>
@@ -39,7 +39,7 @@ function Preview() {
         <EmptyState icon="search" title="Ничего не найдено" text="Попробуйте изменить запрос." action={{ label: 'Сбросить', run: () => setQ('') }} />
       </div>
       <div className="ks-card">
-        <EmptyState icon="alert" title="Не удалось загрузить данные" text="Проверьте соединение и попробуйте ещё раз." action={{ label: 'Повторить', run: () => {} }} />
+        <EmptyState icon="alert" title="Не удалось загрузить данные" text="Проверьте соединение и попробуйте еще раз." action={{ label: 'Повторить', run: () => {} }} />
       </div>
       <button type="button" className="ks-btn">Основная кнопка</button>
       <div style={{ height: 8 }} />

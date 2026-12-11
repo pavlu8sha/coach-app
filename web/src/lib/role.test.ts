@@ -26,7 +26,7 @@ describe('roleErrorMessage', () => {
   it('42501 без признака сессии — общая ошибка, а не «профиль»', () => {
     expect(roleErrorMessage({ code: '42501', message: 'permission denied for function set_my_role' })).toBe(ROLE_ERR_GENERIC);
   });
-  it('истёкшая сессия отличается от пропавшего профиля', () => {
+  it('истекшая сессия отличается от пропавшего профиля', () => {
     expect(roleErrorMessage({ code: '42501', message: 'forbidden' })).toBe(ROLE_ERR_SESSION);
     expect(roleErrorMessage({ message: 'JWT expired' })).toBe(ROLE_ERR_SESSION);
   });
@@ -42,7 +42,7 @@ describe('saveMyRole при сетевом сбое', () => {
     h.client = mk(async () => new Response(JSON.stringify({ message: ERR_NETWORK }), { status: 503, headers: { 'Content-Type': 'application/json' } }));
     expect(await saveMyRole('parent')).toEqual({ ok: false, text: ROLE_ERR_NETWORK, kind: 'network' });
   });
-  it('RPC прошёл, а проверка пользователя вернула сетевую ошибку → ROLE_ERR_NETWORK, не «профиль»', async () => {
+  it('RPC прошел, а проверка пользователя вернула сетевую ошибку → ROLE_ERR_NETWORK, не «профиль»', async () => {
     h.client = {
       rpc: async () => ({ error: null }),
       auth: { getUser: async () => ({ data: { user: null }, error: { message: ERR_NETWORK } }) },
@@ -56,7 +56,7 @@ describe('saveMyRole при сетевом сбое', () => {
     };
     expect(await saveMyRole('parent')).toEqual({ ok: false, text: ROLE_ERR_SESSION, kind: 'session' });
   });
-  it('RPC прошёл, но строки профиля нет → ROLE_ERR_PROFILE', async () => {
+  it('RPC прошел, но строки профиля нет → ROLE_ERR_PROFILE', async () => {
     h.client = {
       rpc: async () => ({ error: null }),
       auth: { getUser: async () => ({ data: { user: { id: 'u' } }, error: null }) },

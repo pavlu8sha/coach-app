@@ -7,13 +7,13 @@ const details = FALLBACK_PAYMENT_INFO.details;
 const rules = FALLBACK_PAYMENT_INFO.rules;
 
 describe('Реквизиты и правила оплаты: проверка записи из базы (#239)', () => {
-  it('корректная запись принимается и берёт дату обновления из базы', () => {
+  it('корректная запись принимается и берет дату обновления из базы', () => {
     const p = parsePaymentInfo({ details, rules, updated_at: '2026-11-03T08:00:00Z' });
     expect(p?.details).toEqual(details);
     expect(p?.updatedAt).toBe('2026-11-03T08:00:00Z');
   });
 
-  it('любая неполадка даёт null: тогда показываются утверждённые значения', () => {
+  it('любая неполадка дает null: тогда показываются утвержденные значения', () => {
     expect(parsePaymentInfo(null)).toBeNull();
     expect(parsePaymentInfo({ details: details.slice(0, 3), rules })).toBeNull(); // не четыре реквизита
     expect(parsePaymentInfo({ details: [...details.slice(0, 3), { label: 'Другое поле', value: 'x' }], rules })).toBeNull(); // чужое название
@@ -23,8 +23,8 @@ describe('Реквизиты и правила оплаты: проверка з
   });
 });
 
-// Начальные значения в миграции 0099 должны дословно совпадать с утверждёнными в lib/clubInfo.
-describe('Миграция 0099: начальные значения совпадают с утверждёнными', () => {
+// Начальные значения в миграции 0099 должны дословно совпадать с утвержденными в lib/clubInfo.
+describe('Миграция 0099: начальные значения совпадают с утвержденными', () => {
   const part = (tag: string) => JSON.parse(sql.slice(sql.indexOf(`$${tag}$`) + tag.length + 2, sql.lastIndexOf(`$${tag}$`)));
 
   it('реквизиты', () => {
