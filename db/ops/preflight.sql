@@ -371,6 +371,7 @@ with m(migration, applied) as (values
     and pg_get_functiondef(to_regprocedure('public.owner_direction_report(date,date)')) like '%other_income%'
     and pg_get_functiondef(to_regprocedure('public.owner_event_budget(text,uuid)')) like '%other_income%'
   ), false)),
+  ('0277_owner_income_services', coalesce((to_regprocedure('public.owner_income_services(date)') is not null and (select p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = to_regprocedure('public.owner_income_services(date)')) and not exists (select 1 from pg_proc p cross join unnest(array['anon', 'service_role']) r where p.oid = to_regprocedure('public.owner_income_services(date)') and has_function_privilege(r, p.oid, 'execute')) and has_function_privilege('authenticated', to_regprocedure('public.owner_income_services(date)'), 'execute') and not exists (select 1 from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where p.oid = to_regprocedure('public.owner_income_services(date)') and a.grantee = 0)), false)),
   ('0278_owner_request_id', coalesce((
     exists (select 1 from pg_attribute a where a.attrelid = to_regclass('owner_private.expenses') and a.attname = 'request_id' and not a.attisdropped)
     and exists (select 1 from pg_index x where x.indexrelid = to_regclass('owner_private.expenses_request_uq') and x.indisunique and x.indrelid = to_regclass('owner_private.expenses'))

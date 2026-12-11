@@ -120,6 +120,8 @@ describe('Экран «Зарплаты» владельца', () => {
     await screen.findByText('Сотрудники');
     fireEvent.click(screen.getByRole('button', { name: 'Выплатить' }));
     const go = screen.getByRole('button', { name: 'Сохранить выплату' }) as HTMLButtonElement;
+    expect(go.disabled).toBe(true);
+    expect(screen.getByText('Чтобы сохранить выплату, укажите сотрудника и сумму больше нуля.')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Сотрудник'), { target: { value: 'Петров Пётр' } });
     expect(go.disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('Сумма, ₾'), { target: { value: '500' } });

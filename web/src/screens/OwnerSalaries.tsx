@@ -223,7 +223,7 @@ export default function OwnerSalaries() {
         <>
           <div className="ks-btns" style={{ marginTop: 8 }}>
             {!closedAt && <button type="button" className="ks-btn" onClick={openAcc}>Начислить</button>}
-            <button type="button" className={closedAt ? 'ks-btn' : 'ks-btn secondary'} onClick={openPay}>Выплатить</button>
+            <button type="button" className="ks-btn" onClick={openPay}>Выплатить</button>
             {!closedAt && <button type="button" className="ks-btn secondary" onClick={openCalc}>Расчёт за месяц</button>}
             {!closedAt && m1 < tbilisiToday().slice(0, 8) + '01' && <button type="button" className="ks-btn secondary" onClick={() => void openClose()}>Закрыть месяц</button>}
           </div>
@@ -343,6 +343,7 @@ export default function OwnerSalaries() {
                 <input value={pay.comment} maxLength={500} onChange={e => setPay({ ...pay, comment: e.target.value })} />
               </label>
               {formErr && <p role="alert" className="ks-muted">{formErr}</p>}
+              {(!pay.staff.trim() || !(num(pay.amount) > 0)) && <p className="ks-muted" role="note">Чтобы сохранить выплату, укажите сотрудника и сумму больше нуля.</p>}
               <div className="ks-btns">
                 <button type="button" className="ks-btn" disabled={busy || !pay.staff.trim() || !(num(pay.amount) > 0)} onClick={savePay}>{busy ? 'Сохраняю…' : 'Сохранить выплату'}</button>
                 <button type="button" className="ks-btn secondary" onClick={() => { setPay(null); setFormErr(null); }}>Закрыть</button>

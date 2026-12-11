@@ -45,6 +45,25 @@ describe('Экран «Поступления» владельца', () => {
     }
   });
 
+  it('4б: прочие поступления показаны отдельным блоком и не входят в суммы родителей; без них блока нет', async () => {
+    setup();
+    fake.rpc.owner_other_income_list = () => ({ total_sum: 300, items: [{ id: 'o1', received_on: today().slice(0, 8) + '05', amount: 300, source: 'Спонсор Альфа', target_name: null }] });
+    open();
+    await screen.findByText('Спонсор Альфа');
+    expect(screen.getByText('Прочие поступления')).toBeTruthy();
+    expect(screen.getByText(/в суммы платежей родителей ниже не входят/)).toBeTruthy();
+    expect(fake.rpcCalls('owner_other_income_list')[0]).toMatchObject({ p_include_voided: false });
+  });
+
+  it('4б: пустой журнал прочих поступлений или сбой его запроса экран «Поступления» не ломает', async () => {
+    setup();
+    fake.rpc.owner_other_income_list = () => ({ data: null, error: { message: 'network' } });
+    open();
+    await screen.findByRole('heading', { name: 'Поступления', level: 1 });
+    await waitFor(() => expect(fake.rpcCalls('owner_other_income_list').length).toBeGreaterThan(0));
+    expect(screen.queryByText('Прочие поступления')).toBeNull();
+  });
+
   it('Э4: пока данные грузятся — заголовок есть, пустого состояния и нулевых сумм нет', async () => {
     fake.hang = true;
     const { container } = open();
@@ -245,7 +264,7 @@ describe('Экран «Поступления» владельца', () => {
     open();
     await screen.findByText('По источникам');
     const names = new Set(fake.calls.map(c => `${c.kind}:${c.name}`));
-    expect([...names].sort()).toEqual(['rpc:owner_income_breakdown', 'rpc:owner_income_list', 'rpc:owner_income_subscriptions', 'rpc:owner_income_summary']);
+    expect([...names].sort()).toEqual(['rpc:owner_income_breakdown', 'rpc:owner_income_list', 'rpc:owner_income_services', 'rpc:owner_income_subscriptions', 'rpc:owner_income_summary', 'rpc:owner_other_income_list']);
     const src = readFileSync('src/screens/OwnerIncome.tsx', 'utf8');
     expect(src).not.toMatch(/\.(insert|update|delete|upsert)\(|\.from\(/);
   });
@@ -446,6 +465,36 @@ describe('Экран «Поступления»: разрезы (PR-D)', () => {
     fake.rpc.owner_income_subscriptions = () => ({ data: null, error: { message: 'boom' } });
     render(<NavProvider initial="x"><NavRoot root="x"><OwnerIncome /></NavRoot></NavProvider>);
     await screen.findByText(/Абонементы за месяц сейчас недоступны/);
+    expect(screen.getByText('Поступления', { selector: 'h1' })).toBeTruthy();
+  });
+
+  const kind = (o: Partial<Record<string, number>> = {}) => ({ count: 0, due_sum: 0, paid_sum: 0, paid_count: 0, partial_count: 0, unpaid_count: 0, ...o });
+  it('С7: блок «Занятия за месяц»: плитки по видам, статусы, пояснение; запрос за выбранный месяц', async () => {
+    setup();
+    const m = today().slice(0, 8) + '01';
+    fake.rpc.owner_income_services = () => ({ month: m, individual: kind({ count: 3, due_sum: 150, paid_sum: 65, paid_count: 1, partial_count: 1, unpaid_count: 1 }), extra: kind(), paid_in_month_for_other_sum: 90, paid_for_month_outside_sum: 50 });
+    render(<NavProvider initial="x"><NavRoot root="x"><OwnerIncome /></NavRoot></NavProvider>);
+    await screen.findByText(/^Занятия за /);
+    expect(fake.rpcCalls('owner_income_services')[0]).toEqual({ p_month: m });
+    expect(screen.getByText('Индивидуальные')).toBeTruthy();
+    expect(screen.queryByText('Дополнительные')).toBeNull(); // вид без занятий не показывается
+    expect(screen.getByText(/Внесено в этом месяце за занятия других месяцев: 90 ₾; за занятия этого месяца внесено в другие месяцы: 50 ₾/)).toBeTruthy();
+  });
+
+  it('С7: без занятий в месяце блока нет, пустых нулей тоже', async () => {
+    setup();
+    fake.rpc.owner_income_services = () => ({ month: today().slice(0, 8) + '01', individual: kind(), extra: kind(), paid_in_month_for_other_sum: 0, paid_for_month_outside_sum: 0 });
+    render(<NavProvider initial="x"><NavRoot root="x"><OwnerIncome /></NavRoot></NavProvider>);
+    await waitFor(() => expect(fake.rpcCalls('owner_income_services').length).toBe(1));
+    await screen.findByText('По источникам');
+    expect(screen.queryByText(/^Занятия за /)).toBeNull();
+  });
+
+  it('С7: сбой блока занятий не прячет остальной экран', async () => {
+    setup();
+    fake.rpc.owner_income_services = () => ({ data: null, error: { message: 'boom' } });
+    render(<NavProvider initial="x"><NavRoot root="x"><OwnerIncome /></NavRoot></NavProvider>);
+    await screen.findByText(/Занятия за месяц сейчас недоступны/);
     expect(screen.getByText('Поступления', { selector: 'h1' })).toBeTruthy();
   });
 });
