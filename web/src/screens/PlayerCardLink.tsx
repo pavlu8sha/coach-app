@@ -22,7 +22,7 @@ const EMPTY_NOTE: Record<keyof Fields, string> = {
 };
 
 /** filled: есть ли у игрока данные для поля (из профиля). Без него пометок нет. Пустое поле выбрать можно, на странице его просто не будет. */
-export default function PlayerCardLink({ playerId, filled }: { playerId: string; filled?: Partial<Fields> }) {
+export default function PlayerCardLink({ playerId, filled, onShowBack }: { playerId: string; filled?: Partial<Fields>; onShowBack?: (url: string) => void }) {
   const [st, setSt] = useState<State>({ status: 'loading' });
   const [draft, setDraft] = useState<Fields>(NONE);
   const [confirming, setConfirming] = useState(false);
@@ -150,6 +150,7 @@ export default function PlayerCardLink({ playerId, filled }: { playerId: string;
                   <div className="ks-pcard-actions">
                     <button type="button" className="ks-btn" onClick={() => void copy()}>Копировать</button>
                     <button type="button" className="ks-btn secondary" onClick={openIt}>Открыть</button>
+                    {onShowBack && <button type="button" className="ks-btn secondary" onClick={() => onShowBack(cardLinkUrl(tok))}>Оборот с QR</button>}
                     {typeof navigator.share === 'function' && <button type="button" className="ks-btn secondary" onClick={() => void share()}>Поделиться</button>}
                   </div>
                 </div>
