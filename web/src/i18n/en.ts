@@ -593,4 +593,17 @@ export const EN: Record<string, string> = {
   'Вернуться к тренеру': 'Back to coach',
   'Кабинет родителя': 'Parent area',
   'Не получилось войти': 'Could not sign in',
+  // Меню, выход без сохранения, статусы заказа экипировки
+  'Касса': 'Cash desk',
+  'Главная': 'Home',
+  'Уйти без сохранения?': 'Leave without saving?',
+  'Введенные изменения не сохранятся.': 'Your changes won\'t be saved.',
+  'Уйти': 'Leave',
+  'Не удалось подтвердить вход. Закройте приложение и откройте его заново.': 'Couldn\'t confirm sign-in. Close the app and open it again.',
+  'Профиль не найден. Попробуйте войти еще раз.': 'Profile not found. Try signing in again.',
+  'Новый': 'New',
+  'Принят в заказ': 'Accepted',
+  'Начался пошив': 'Sewing started',
+  'Готов к выдаче': 'Ready for pickup',
+  'Выдан': 'Handed out',
 };

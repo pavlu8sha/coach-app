@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from './supabase';
+import { tr } from '../i18n';
 
 // Статусы заказа экипировки (#240, миграция 0098; «Новый» и «Отменен» — #471, 0185): порядок задает допустимые шаги.
 // «Отменен» не шаг: его ставит и снимает только администратор отдельными действиями (eq_cancel_order / eq_restore_order).
@@ -16,7 +17,7 @@ export const isCancelled = (o: { status?: string | null }) => o.status === CANCE
 
 // Неизвестный статус (например, появившийся в базе раньше, чем обновилось приложение) показывается как «Принят в заказ».
 export const orderStatusLabel = (s: string | null | undefined) =>
-  s === CANCELLED ? 'Отменен' : ORDER_STATUSES.find(x => x.value === s)?.label ?? 'Принят в заказ';
+  tr(s === CANCELLED ? 'Отменен' : ORDER_STATUSES.find(x => x.value === s)?.label ?? 'Принят в заказ');
 const stepOf = (s: string) => ORDER_STATUSES.findIndex(x => x.value === s);
 export const nextStatus = (s: string) => (stepOf(s) < 0 ? undefined : ORDER_STATUSES[stepOf(s) + 1]?.value);
 // «Выдан» ставится, только когда по каждой вещи заказа есть отметка выдачи (0133).

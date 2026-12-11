@@ -112,4 +112,16 @@ describe('экран на английском', () => {
     window.localStorage.removeItem('ks.lang');
     window.history.replaceState(null, '', '/');
   });
+  it('Я13: нижнее меню родителя, гостя и кассы, выход без сохранения и статус заказа идут через tr()', async () => {
+    const app = SOURCES['../App.tsx'];
+    expect(app).not.toMatch(/label: '[^']*[А-Яа-я]/);
+    expect(SOURCES['../nav/DirtyGuardHost.tsx']).toMatch(/title: tr\('Уйти без сохранения\?'\)/);
+    const { orderStatusLabel } = await import('../lib/equipment');
+    setLangForTests('en');
+    expect(orderStatusLabel('ready')).toBe('Ready for pickup');
+    expect(orderStatusLabel('cancelled')).toBe('Cancelled');
+    expect(tr('Расписание')).toBe(EN['Расписание']);
+    setLangForTests('ru');
+    expect(orderStatusLabel('ready')).toBe('Готов к выдаче');
+  });
 });
