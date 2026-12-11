@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabase';
 import { EmptyState, Pill, Segmented } from '../ui/components';
 import { Failure, Loading } from './Message';
 import { useNavState } from '../nav';
+import { tr } from '../i18n';
 
 interface Row { group_id: string; group_name: string; player_id: string; full_name: string; attended: number; total: number }
 
@@ -31,7 +32,7 @@ export default function Stats({ own = false }: { own?: boolean }) {
   return (
     <>
       <header style={{ maxWidth: 560, margin: '0 auto', padding: '8px 16px 0' }}>
-        <Segmented label="Статистика" value={kind} onChange={setKind} items={[{ value: 'att', label: 'Посещаемость' }, { value: 'matches', label: 'Матчи' }]} />
+        <Segmented label={tr('Статистика')} value={kind} onChange={setKind} items={[{ value: 'att', label: tr('Посещаемость') }, { value: 'matches', label: tr('Матчи') }]} />
       </header>
       {kind === 'att' ? <Attendance own={own} /> : <Matches own={own} />}
     </>
@@ -53,11 +54,11 @@ function usePeriod(scope: string) {
   }, [range, from, to]);
   const picker = (onChange: () => void) => (
     <>
-      <Segmented label="Период" value={range} onChange={v => { onChange(); setRange(v); }} items={[{ value: 'thisweek', label: 'Эта неделя' }, { value: 'week', label: 'Прошлая неделя' }, { value: 'month', label: 'Месяц' }, { value: 'prev', label: 'Прошлый' }, { value: 'season', label: 'Сезон' }, { value: 'custom', label: 'Период' }]} />
+      <Segmented label={tr('Период')} value={range} onChange={v => { onChange(); setRange(v); }} items={[{ value: 'thisweek', label: tr('Эта неделя') }, { value: 'week', label: tr('Прошлая неделя') }, { value: 'month', label: tr('Месяц') }, { value: 'prev', label: tr('Прошлый') }, { value: 'season', label: tr('Сезон') }, { value: 'custom', label: tr('Период') }]} />
       {range === 'custom' && (
         <div className="two" style={{ margin: '10px 0' }}>
-          <input type="date" aria-label="С даты" value={from} max={to} onChange={e => { onChange(); setFrom(e.target.value); }} />
-          <input type="date" aria-label="По дату" value={to} min={from} onChange={e => { onChange(); setTo(e.target.value); }} />
+          <input type="date" aria-label={tr('С даты')} value={from} max={to} onChange={e => { onChange(); setFrom(e.target.value); }} />
+          <input type="date" aria-label={tr('По дату')} value={to} min={from} onChange={e => { onChange(); setTo(e.target.value); }} />
         </div>
       )}
     </>
@@ -80,7 +81,7 @@ type Res = 'В' | 'Н' | 'П';
 // ничья желтая во всем приложении, как в «Матчах» родителя и профиле игрока (#1044, пункт 4)
 const RES_TONE = { В: 'success', Н: 'warning', П: 'danger' } as const;
 const resOf = (f: number, a: number): Res => (f > a ? 'В' : f < a ? 'П' : 'Н');
-function ResPill({ r }: { r: Res }) { return <Pill tone={RES_TONE[r]}>{r}</Pill>; }
+function ResPill({ r }: { r: Res }) { return <Pill tone={RES_TONE[r]}>{tr(r)}</Pill>; }
 
 function Matches({ own }: { own: boolean }) {
   const { period, picker } = usePeriod('matches');
@@ -92,18 +93,18 @@ function Matches({ own }: { own: boolean }) {
   const [games, setGames] = useState<(ScoredMatch & { team: string })[]>([]);
   useEffect(() => {
     void (async () => {
-      if (period.f > period.t) return setError('Начало периода позже конца.');
+      if (period.f > period.t) return setError(tr('Начало периода позже конца.'));
       // Серия побед и лучший матч считаем по самим матчам; вид турнира у них не виден, поэтому только для «Все матчи».
       if (!cat) {
         const g = await supabase.from('matches').select('team, played_on, opponent, goals_for, goals_against').gte('played_on', period.f).lte('played_on', period.t).order('played_on', { ascending: false }).limit(500);
         setGames(g.error ? [] : ((g.data ?? []) as (ScoredMatch & { team: string })[]));
       } else setGames([]);
       const r = await supabase.rpc('match_stats', cat ? { p_from: period.f, p_to: period.t, p_cat: cat } : { p_from: period.f, p_to: period.t });
-      if (r.error) return setError(r.error.message.includes('period too large') ? 'Период слишком большой: не больше 13 месяцев.' : coachError(r.error.message));
+      if (r.error) return setError(r.error.message.includes('period too large') ? tr('Период слишком большой: не больше 13 месяцев.') : coachError(r.error.message));
       setRows((r.data ?? []) as MRow[]);
     })();
   }, [period, cat, reload]);
-  if (error) return <Failure title="Не удалось загрузить статистику матчей" text={error} onRetry={() => { setError(null); setRows(null); setReload(n => n + 1); }} />;
+  if (error) return <Failure title={tr('Не удалось загрузить статистику матчей')} text={error} onRetry={() => { setError(null); setRows(null); setReload(n => n + 1); }} />;
   const allTeams = (rows ?? []).filter(r => r.kind === 'team');
   const teamSel = allTeams.some(t => t.team === team) ? team : ''; // выбранной команды нет в новом периоде или виде матчей: показываем все
   const teams = allTeams.filter(t => !teamSel || t.team === teamSel);
@@ -114,34 +115,34 @@ function Matches({ own }: { own: boolean }) {
   const shownGames = games.filter(g => g.goals_for !== null && g.goals_against !== null && (!teamSel || g.team === teamSel)).slice(0, 10);
   return (
     <main className="page">
-      <h1>Матчи</h1>
+      <h1>{tr('Матчи')}</h1>
       {picker(() => setRows(null))}
-      <select className="ks-select" aria-label="Вид матчей" value={cat} onChange={e => { setRows(null); setCat(e.target.value); }}>
-        <option value="">Все матчи</option>
-        <option value="championship">Чемпионат</option>
-        <option value="festival">Фестиваль</option>
-        <option value="cup">Кубок</option>
-        <option value="friendly">Товарищеские</option>
+      <select className="ks-select" aria-label={tr('Вид матчей')} value={cat} onChange={e => { setRows(null); setCat(e.target.value); }}>
+        <option value="">{tr('Все матчи')}</option>
+        <option value="championship">{tr('Чемпионат')}</option>
+        <option value="festival">{tr('Фестиваль')}</option>
+        <option value="cup">{tr('Кубок')}</option>
+        <option value="friendly">{tr('Товарищеские')}</option>
       </select>
       {allTeams.length > 1 && (
-        <select className="ks-select" aria-label="Команда" value={teamSel} onChange={e => setTeam(e.target.value)}>
-          <option value="">Все команды</option>
+        <select className="ks-select" aria-label={tr('Команда')} value={teamSel} onChange={e => setTeam(e.target.value)}>
+          <option value="">{tr('Все команды')}</option>
           {allTeams.map(t => <option key={t.team} value={t.team}>{t.team}</option>)}
         </select>
       )}
       {rows && teams.length > 0 && (
         <>
-          <div className="ks-tiles" role="group" aria-label="Сводка матчей" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', marginBottom: 8 }}>
-            <Tile value={String(sum(t => t.games))} label="игр" />
-            <Tile value={`${gf}:${ga}`} label="голы" />
-            <Tile value={diffAll > 0 ? `+${diffAll}` : String(diffAll)} label="разница голов" />
-            <Tile value={String(sum(t => t.wins))} label="побед" badge={<ResPill r="В" />} />
-            <Tile value={String(sum(t => t.draws))} label="ничьих" badge={<ResPill r="Н" />} />
-            <Tile value={String(sum(t => t.losses))} label="поражений" badge={<ResPill r="П" />} />
+          <div className="ks-tiles" role="group" aria-label={tr('Сводка матчей')} style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', marginBottom: 8 }}>
+            <Tile value={String(sum(t => t.games))} label={tr('игр')} />
+            <Tile value={`${gf}:${ga}`} label={tr('голы')} />
+            <Tile value={diffAll > 0 ? `+${diffAll}` : String(diffAll)} label={tr('разница голов')} />
+            <Tile value={String(sum(t => t.wins))} label={tr('побед')} badge={<ResPill r="В" />} />
+            <Tile value={String(sum(t => t.draws))} label={tr('ничьих')} badge={<ResPill r="Н" />} />
+            <Tile value={String(sum(t => t.losses))} label={tr('поражений')} badge={<ResPill r="П" />} />
           </div>
           {shownGames.length > 0 && (
             <details className="ks-card">
-              <summary className="ks-disclosure"><b>Последние матчи</b></summary>
+              <summary className="ks-disclosure"><b>{tr('Последние матчи')}</b></summary>
               <ul style={{ listStyle: 'none', margin: '8px 0 0', padding: 0 }}>
                 {shownGames.map((g, i) => (
                   <li className="ks-line pin-end" key={i} style={{ padding: '4px 0' }}>
@@ -155,7 +156,7 @@ function Matches({ own }: { own: boolean }) {
         </>
       )}
       {!rows ? <Loading /> : teams.length === 0 ? (
-        <EmptyState icon="trophy" title={own ? 'Нет матчей ваших команд' : 'Нет матчей со счетом'} text={own ? 'За выбранный период нет матчей со счетом у команд ваших групп. Здесь только ваши группы; матчи других команд видны в разделе «Матчи».' : 'За выбранный период нет сыгранных матчей с внесенным счетом.'} />
+        <EmptyState icon="trophy" title={own ? tr('Нет матчей ваших команд') : tr('Нет матчей со счетом')} text={own ? tr('За выбранный период нет матчей со счетом у команд ваших групп. Здесь только ваши группы; матчи других команд видны в разделе «Матчи».') : tr('За выбранный период нет сыгранных матчей с внесенным счетом.')} />
       ) : teams.map(t => (
         <section key={t.team}>
           <h3>{t.team}</h3>
@@ -163,7 +164,7 @@ function Matches({ own }: { own: boolean }) {
           <TopScorers players={rows.filter(r => r.kind === 'player' && r.team === t.team)} />
           {rows.filter(r => r.kind === 'player' && r.team === t.team).sort((a, b) => (b.goals ?? 0) - (a.goals ?? 0) || (b.played ?? 0) - (a.played ?? 0)).map(p => (
             <div className="ks-card" key={p.name ?? ''}>
-              <div className="ks-line"><span style={{ overflowWrap: 'anywhere', minWidth: 0 }}>{p.name}</span><span className="ks-muted">матчей {p.played} · голов {p.goals}</span></div>
+              <div className="ks-line"><span style={{ overflowWrap: 'anywhere', minWidth: 0 }}>{p.name}</span><span className="ks-muted">{tr('матчей {played} · голов {goals}', { played: p.played, goals: p.goals })}</span></div>
             </div>
           ))}
         </section>
@@ -177,12 +178,12 @@ function TopScorers({ players }: { players: MRow[] }) {
   const top = players.filter(p => (p.goals ?? 0) > 0).sort((a, b) => (b.goals ?? 0) - (a.goals ?? 0) || (a.played ?? 0) - (b.played ?? 0) || (a.name ?? '').localeCompare(b.name ?? '')).slice(0, 5);
   if (!top.length) return null;
   return (
-    <div className="ks-card" aria-label="Лучшие бомбардиры">
-      <div className="ks-label" style={{ margin: '0 0 6px' }}>Лучшие бомбардиры</div>
+    <div className="ks-card" aria-label={tr('Лучшие бомбардиры')}>
+      <div className="ks-label" style={{ margin: '0 0 6px' }}>{tr('Лучшие бомбардиры')}</div>
       {top.map((p, i) => (
         <div className="ks-line" key={p.name ?? i} style={{ padding: '4px 0' }}>
           <span style={{ overflowWrap: 'anywhere', minWidth: 0 }}>{i + 1}. {p.name}</span>
-          <Pill tone="primary">{p.goals} гол</Pill>
+          <Pill tone="primary">{tr('{goals} гол', { goals: p.goals })}</Pill>
         </div>
       ))}
     </div>
@@ -194,16 +195,16 @@ function SeasonTiles({ t, games, compact = false }: { t: MRow; games: ScoredMatc
   const diff = (t.goals_for ?? 0) - (t.goals_against ?? 0);
   const { streak, best } = matchHighlights(games);
   const tiles: [string, string | number][] = [
-    ['Матчей', t.games ?? 0], ['Победы', t.wins ?? 0], ['Ничьи', t.draws ?? 0], ['Поражения', t.losses ?? 0],
-    ['Забито', t.goals_for ?? 0], ['Пропущено', t.goals_against ?? 0], ['Разница', diff > 0 ? `+${diff}` : diff],
+    [tr('Матчей'), t.games ?? 0], [tr('Победы'), t.wins ?? 0], [tr('Ничьи'), t.draws ?? 0], [tr('Поражения'), t.losses ?? 0],
+    [tr('Забито'), t.goals_for ?? 0], [tr('Пропущено'), t.goals_against ?? 0], [tr('Разница'), diff > 0 ? `+${diff}` : diff],
   ];
-  const own: [string, string | number][] = games.length ? [['Серия побед', streak]] : [];
+  const own: [string, string | number][] = games.length ? [[tr('Серия побед'), streak]] : [];
   const shown = compact ? own : [...tiles, ...own];
   if (shown.length === 0 && !best) return null; // нечего показать: пустую карточку не рисуем
   return (
     <div className="ks-card">
       {shown.length > 0 && <div className="ks-tiles">{shown.map(([k, v]) => <div className="ks-tile" key={k}><b>{k}</b>{v}</div>)}</div>}
-      {best && <p className="ks-muted" style={{ margin: '10px 0 0' }}>Лучший матч: {best.goals_for}:{best.goals_against}{best.opponent ? ` с ${best.opponent}` : ''}, {best.played_on.slice(8, 10)}.{best.played_on.slice(5, 7)}</p>}
+      {best && <p className="ks-muted" style={{ margin: '10px 0 0' }}>{tr('Лучший матч: {score}', { score: `${best.goals_for}:${best.goals_against}` })}{best.opponent ? tr(' с {opponent}', { opponent: best.opponent }) : ''}, {best.played_on.slice(8, 10)}.{best.played_on.slice(5, 7)}</p>}
     </div>
   );
 }
@@ -214,7 +215,7 @@ function Attendance({ own }: { own: boolean }) {
   const lowPct = settingNumber(settings, 'stats.lowPct');
   const lowPctError = settingNumberError(settings, 'stats.lowPct');
   const highPct = settingNumber(settings, 'stats.highPct');
-  const highPctError = settingNumberError(settings, 'stats.highPct') ?? (highPct < lowPct ? 'Порог хорошей посещаемости не должен быть ниже порога низкой.' : null);
+  const highPctError = settingNumberError(settings, 'stats.highPct') ?? (highPct < lowPct ? tr('Порог хорошей посещаемости не должен быть ниже порога низкой.') : null);
   const [range, setRange] = useNavState<Range>('st.att.range', 'month', { persist: { kind: 'enum', values: RANGES } });
   const [from, setFrom] = useNavState('st.att.from', monthStart(today()));
   const [to, setTo] = useNavState('st.att.to', today());
@@ -236,9 +237,9 @@ function Attendance({ own }: { own: boolean }) {
 
   useEffect(() => {
     void (async () => {
-      if (period.f > period.t) return setError('Начало периода позже конца.');
+      if (period.f > period.t) return setError(tr('Начало периода позже конца.'));
       const r = await supabase.rpc('attendance_stats', { p_from: period.f, p_to: period.t });
-      if (r.error) return setError(r.error.message.includes('period too large') ? 'Период слишком большой: не больше 13 месяцев.' : coachError(r.error.message));
+      if (r.error) return setError(r.error.message.includes('period too large') ? tr('Период слишком большой: не больше 13 месяцев.') : coachError(r.error.message));
       setRows((r.data ?? []) as Row[]);
     })();
   }, [period, reload]);
@@ -258,40 +259,40 @@ function Attendance({ own }: { own: boolean }) {
   const sumPossible = groups.reduce((x, [, l]) => x + l.length * l[0].total, 0);
   const sumPct = pct(sumAtt, sumPossible);
 
-  if (error) return <Failure title="Не удалось загрузить статистику" text={error} onRetry={() => { setError(null); setRows(null); setReload(n => n + 1); }} />;
+  if (error) return <Failure title={tr('Не удалось загрузить статистику')} text={error} onRetry={() => { setError(null); setRows(null); setReload(n => n + 1); }} />;
 
   return (
     <main className="page">
-      <h1>Статистика</h1>
-      {lowPctError && <p className="error">Порог низкой посещаемости недопустим: {lowPctError} Подсветка отключена.</p>}
-      {!lowPctError && highPctError && <p className="error">Порог хорошей посещаемости недопустим: {highPctError} Подсветка отключена.</p>}
+      <h1>{tr('Статистика')}</h1>
+      {lowPctError && <p className="error">{tr('Порог низкой посещаемости недопустим: {lowPctError} Подсветка отключена.', { lowPctError })}</p>}
+      {!lowPctError && highPctError && <p className="error">{tr('Порог хорошей посещаемости недопустим: {highPctError} Подсветка отключена.', { highPctError })}</p>}
       <Segmented
-        label="Период"
+        label={tr('Период')}
         value={range}
         onChange={v => { setRows(null); setRange(v); }}
         items={[
-          { value: 'thisweek', label: 'Эта неделя' },
-          { value: 'week', label: 'Прошлая неделя' },
-          { value: 'month', label: 'Месяц' },
-          { value: 'prev', label: 'Прошлый' },
-          { value: 'season', label: 'Сезон' },
-          { value: 'custom', label: 'Период' },
+          { value: 'thisweek', label: tr('Эта неделя') },
+          { value: 'week', label: tr('Прошлая неделя') },
+          { value: 'month', label: tr('Месяц') },
+          { value: 'prev', label: tr('Прошлый') },
+          { value: 'season', label: tr('Сезон') },
+          { value: 'custom', label: tr('Период') },
         ]}
       />
       {range === 'custom' && (
         <div className="two" style={{ margin: '10px 0' }}>
-          <input type="date" aria-label="С даты" value={from} max={to} onChange={e => { setRows(null); setFrom(e.target.value); }} />
-          <input type="date" aria-label="По дату" value={to} min={from} onChange={e => { setRows(null); setTo(e.target.value); }} />
+          <input type="date" aria-label={tr('С даты')} value={from} max={to} onChange={e => { setRows(null); setFrom(e.target.value); }} />
+          <input type="date" aria-label={tr('По дату')} value={to} min={from} onChange={e => { setRows(null); setTo(e.target.value); }} />
         </div>
       )}
       {!rows ? (
         <Loading />
       ) : groups.length === 0 ? (
-        <EmptyState icon="trophy" title={own ? 'Нет проведенных занятий в ваших группах' : 'Нет проведенных занятий'} text={own ? 'За выбранный период ни на одном занятии ваших групп не отмечены присутствующие. Здесь только ваши группы.' : 'За выбранный период ни на одном занятии не отмечены присутствующие.'} />
+        <EmptyState icon="trophy" title={own ? tr('Нет проведенных занятий в ваших группах') : tr('Нет проведенных занятий')} text={own ? tr('За выбранный период ни на одном занятии ваших групп не отмечены присутствующие. Здесь только ваши группы.') : tr('За выбранный период ни на одном занятии не отмечены присутствующие.')} />
       ) : (
         <>
-          <div className="ks-tiles" role="group" aria-label="Сводка посещаемости" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', marginBottom: 12 }}>
-            {[[String(sumSessions), 'групповых тренировок'], [`${sumAtt} из ${sumPossible}`, 'отметок «был»'], [sumPct === null ? '—' : `${sumPct}%`, 'посещаемость']].map(([v, k]) => <Tile key={k} value={v} label={k} />)}
+          <div className="ks-tiles" role="group" aria-label={tr('Сводка посещаемости')} style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', marginBottom: 12 }}>
+            {[[String(sumSessions), tr('групповых тренировок')], [tr('{sumAtt} из {sumPossible}', { sumAtt, sumPossible }), tr('отметок «был»')], [sumPct === null ? '—' : `${sumPct}%`, tr('посещаемость')]].map(([v, k]) => <Tile key={k} value={v} label={k} />)}
           </div>
           {groups.map(([name, list]) => {
             const total = list[0].total;
@@ -303,13 +304,13 @@ function Attendance({ own }: { own: boolean }) {
                   <div className="ks-line"><b>{name}</b><b>{p === null ? '—' : `${p}%`}</b></div>
                   <div className="ks-bar"><i style={{ width: `${p ?? 0}%`, background: BAR_COLOR[toneOf(p)] }} /></div>
                 </summary>
-                <p className="muted" style={{ marginBottom: 8 }}>Занятий: {total} · игроков: {list.length} · посещаемость {p === null ? '—' : `${p}%`}</p>
+                <p className="muted" style={{ marginBottom: 8 }}>{tr('Занятий: {total} · игроков: {players} · посещаемость {pct}', { total, players: list.length, pct: p === null ? '—' : `${p}%` })}</p>
                 {[...list].sort((x, y) => x.attended - y.attended).map(r => {
                   const v = pct(r.attended, r.total);
                   return (
                     <div className="ks-line" key={r.player_id} style={{ padding: '4px 0' }}>
                       <span style={{ overflowWrap: 'anywhere', minWidth: 0 }}>{r.full_name}</span>
-                      <Pill tone={toneOf(v)}>{r.attended} из {r.total}{v !== null ? ` · ${v}%` : ''}</Pill>
+                      <Pill tone={toneOf(v)}>{tr('{a} из {b}', { a: r.attended, b: r.total })}{v !== null ? ` · ${v}%` : ''}</Pill>
                     </div>
                   );
                 })}

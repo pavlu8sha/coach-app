@@ -89,4 +89,17 @@ describe('экран на английском', () => {
     expect(screen.getByText('No score')).toBeInTheDocument();
     expect(screen.getByText(/goals: 2/)).toBeInTheDocument();
   });
+
+  it('Я9: тренер: ошибки сервера, баллы и способ оплаты по-английски, а в базу уходит русское значение', async () => {
+    const { coachError, plural } = await import('../lib/coach');
+    setLangForTests('en');
+    expect(coachError('match not found')).toBe('Match not found.');
+    expect(plural(1)).toBe('point');
+    expect(plural(5)).toBe('points');
+    const { default: TrainerStaffSrc } = await import('../screens/TrainerStaff?raw');
+    expect(TrainerStaffSrc).toMatch(/<option value="Тренер">\{tr\('Тренер'\)\}<\/option>/);
+    setLangForTests('ru');
+    expect(coachError('match not found')).toBe('Матч не найден.');
+    expect(plural(5)).toBe('баллов');
+  });
 });

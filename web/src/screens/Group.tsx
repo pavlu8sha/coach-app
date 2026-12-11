@@ -10,6 +10,7 @@ import NotifyToggle from '../ui/NotifyToggle';
 import { BackNav } from '../ui/nav';
 import { Failure, Loading } from './Message';
 import PointsLedger from './PointsLedger';
+import { tr } from '../i18n';
 
 interface Player { id: string; full_name: string }
 interface ManualRow { id: string; points: number; event_date: string; status: string; cancel_reason: string | null; components: { note?: string } | null }
@@ -48,23 +49,23 @@ export default function Group({ groups, notify = false }: { groups: CoachGroup[]
     })();
   }, [gid, reload, nav.top.screen]);
 
-  if (error) return <Failure title="Не удалось загрузить группу" text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
+  if (error) return <Failure title={tr('Не удалось загрузить группу')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   const open = nav.top.screen === 'player' ? (players ?? []).find(p => p.id === nav.top.params.id) : undefined;
   if (open) return <PlayerCard gid={gid} player={open} onBack={() => nav.back()} />;
-  if (!players || !ranked) return <Loading title="Группа" />;
+  if (!players || !ranked) return <Loading title={tr('Группа')} />;
 
   return (
     <main className="page">
-      <h1>Группа</h1>
+      <h1>{tr('Группа')}</h1>
       <GroupPicker groups={groups} value={gid} onChange={setGid} />
       {totalsError && (
         <p className="muted" role="alert">
-          Не удалось загрузить баллы, поэтому баллов и мест нет. Список показан по алфавиту.{' '}
-          <button type="button" className="ks-back" onClick={() => setReload(n => n + 1)}>Повторить</button>
+          {tr('Не удалось загрузить баллы, поэтому баллов и мест нет. Список показан по алфавиту.')}{' '}
+          <button type="button" className="ks-back" onClick={() => setReload(n => n + 1)}>{tr('Повторить')}</button>
         </p>
       )}
       {players.length === 0 ? (
-        <EmptyState icon="users" title="В группе нет игроков" />
+        <EmptyState icon="users" title={tr('В группе нет игроков')} />
       ) : (
         (() => {
           const list = totals ? [...players].sort((a, b) => (totals[b.id] ?? 0) - (totals[a.id] ?? 0) || a.full_name.localeCompare(b.full_name, 'ru')) : players;
@@ -74,14 +75,14 @@ export default function Group({ groups, notify = false }: { groups: CoachGroup[]
               key={p.id}
               avatar={p.full_name}
               title={p.full_name}
-              sub={totals ? [`Место ${places[i]} по баллам`] : undefined}
+              sub={totals ? [tr('Место {x} по баллам', { x: places[i] })] : undefined}
               end={totals && <Pill tone="primary">{totals[p.id] ?? 0}</Pill>}
               onClick={() => nav.push('player', { id: p.id })}
             />
           ));
         })()
       )}
-      {notify && <NotifyToggle hint="Бот пришлет сообщение, когда вам назначат группу. Чтобы сообщения приходили, один раз нажмите «Старт» в чате с ботом клуба." />}
+      {notify && <NotifyToggle hint={tr('Бот пришлет сообщение, когда вам назначат группу. Чтобы сообщения приходили, один раз нажмите «Старт» в чате с ботом клуба.')} />}
     </main>
   );
 }
@@ -168,7 +169,7 @@ function PlayerCard({ gid, player, onBack }: { gid: string; player: Player; onBa
     if (r.error) return setMsg({ ok: false, text: coachError(r.error.message) });
     setReq(crypto.randomUUID());
     setNote('');
-    setMsg({ ok: true, text: 'Баллы начислены.' });
+    setMsg({ ok: true, text: tr('Баллы начислены.') });
     setReload(n => n + 1);
   };
   const cancelManual = async (id: string) => {
@@ -179,10 +180,10 @@ function PlayerCard({ gid, player, onBack }: { gid: string; player: Player; onBa
     if (r.error) return setMsg({ ok: false, text: coachError(r.error.message) });
     setCancelId(null);
     setReason('');
-    setMsg({ ok: true, text: 'Начисление отменено.' });
+    setMsg({ ok: true, text: tr('Начисление отменено.') });
     setReload(n => n + 1);
   };
-  if (error) return <Failure title="Не удалось загрузить игрока" text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={<BackNav onBack={onBack} managed />} />;
+  if (error) return <Failure title={tr('Не удалось загрузить игрока')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={<BackNav onBack={onBack} managed />} />;
   if (!ledger) return <Loading />;
 
   const total = ledger.total;
@@ -190,59 +191,59 @@ function PlayerCard({ gid, player, onBack }: { gid: string; player: Player; onBa
     <main className="page">
       <BackNav onBack={onBack} managed />
       <h1 style={{ overflowWrap: 'anywhere' }}>{player.full_name}</h1>
-      <p className="muted" style={{ marginBottom: 12 }}>Всего: {total} {plural(total)}{ledger.count > 0 ? ` · начислений: ${ledger.count}` : ''}</p>
+      <p className="muted" style={{ marginBottom: 12 }}>{tr('Всего: {total} {word}', { total, word: plural(total) })}{ledger.count > 0 ? tr(' · начислений: {count}', { count: ledger.count }) : ''}</p>
 
-      <h2 className="ks-sub">Ручные баллы</h2>
+      <h2 className="ks-sub">{tr('Ручные баллы')}</h2>
       {!manual ? (
         manualError ? (
           <p className="muted" role="alert">
-            Не удалось проверить, доступны ли ручные баллы: {manualError}{' '}
-            <button type="button" className="ks-back" onClick={() => setManualTry(n => n + 1)}>Повторить</button>
+            {tr('Не удалось проверить, доступны ли ручные баллы: {err}', { err: manualError })}{' '}
+            <button type="button" className="ks-back" onClick={() => setManualTry(n => n + 1)}>{tr('Повторить')}</button>
           </p>
         ) : (
-          <p className="muted">Ручные баллы доступны, когда действуют правила баллов.</p>
+          <p className="muted">{tr('Ручные баллы доступны, когда действуют правила баллов.')}</p>
         )
       ) : (
       <div className="ks-card">
         <Segmented
-          label="Сколько баллов"
+          label={tr('Сколько баллов')}
           value={pts}
           onChange={setPts}
           items={(manual?.remaining ? Object.keys(manual.remaining).sort() : ['1', '2', '3', '4', '5']).map(v => ({ value: v, label: '+' + v }))}
         />
         {manual?.remaining && (
           <p className="muted" style={{ fontSize: 13, marginTop: 6 }}>
-            Осталось в этом месяце: {Object.keys(manual.remaining).sort().map(k => `+${k} — ${manual.remaining?.[k] ?? 0}`).join(', ')}. Всего за месяц {manual.month_total ?? 0} из {manual.month_cap ?? 0}.
+            {tr('Осталось в этом месяце: {left}. Всего за месяц {total} из {cap}.', { left: Object.keys(manual.remaining).sort().map(k => `+${k} — ${manual.remaining?.[k] ?? 0}`).join(', '), total: manual.month_total ?? 0, cap: manual.month_cap ?? 0 })}
           </p>
         )}
-        <label className="ks-label" htmlFor="b-note">За что (увидит родитель)</label>
-        <input id="b-note" className="ks-input" value={note} maxLength={200} onChange={e => { setNote(e.target.value); setMsg(null); }} placeholder="Например: отлично играл в защите" />
+        <label className="ks-label" htmlFor="b-note">{tr('За что (увидит родитель)')}</label>
+        <input id="b-note" className="ks-input" value={note} maxLength={200} onChange={e => { setNote(e.target.value); setMsg(null); }} placeholder={tr('Например: отлично играл в защите')} />
         {msg && <p className={msg.ok ? 'ks-ok' : 'error'}>{msg.text}</p>}
         <div style={{ height: 10 }} />
         <button type="button" className="ks-btn" disabled={busy || note.trim() === ''} onClick={() => void award()}>
-          Начислить
+          {tr('Начислить')}
         </button>
       </div>
       )}
 
-      <h2 className="ks-sub">Родители</h2>
+      <h2 className="ks-sub">{tr('Родители')}</h2>
       {parents === null ? (
-        <p className="muted">Загрузка…</p>
+        <p className="muted">{tr('Загрузка…')}</p>
       ) : parents === 'na' ? (
-        <p className="muted">Контакты недоступны.</p>
+        <p className="muted">{tr('Контакты недоступны.')}</p>
       ) : parents.length === 0 ? (
-        <p className="muted">Контактов нет: родитель не привязан или не дал согласие на показ контакта тренеру.</p>
+        <p className="muted">{tr('Контактов нет: родитель не привязан или не дал согласие на показ контакта тренеру.')}</p>
       ) : (
         parents.map(p => (
           <div className="ks-card" key={p.telegram_id}>
-            <b style={{ overflowWrap: 'anywhere' }}>{p.parent_name ?? 'Без имени'}</b>
+            <b style={{ overflowWrap: 'anywhere' }}>{p.parent_name ?? tr('Без имени')}</b>
             <div className="ks-muted">Telegram ID {p.telegram_id}</div>
             <div style={{ height: 8 }} />
             {nicks[String(p.telegram_id)] ? (
               <a className="ks-btn secondary" style={{ textDecoration: 'none' }} href={`https://t.me/${nicks[String(p.telegram_id)]}`} target="_blank" rel="noreferrer noopener"
-                onClick={e => { const app = tgApp(); if (app?.openTelegramLink) { e.preventDefault(); app.openTelegramLink(`https://t.me/${nicks[String(p.telegram_id)]}`); } }}>Написать в Telegram</a>
+                onClick={e => { const app = tgApp(); if (app?.openTelegramLink) { e.preventDefault(); app.openTelegramLink(`https://t.me/${nicks[String(p.telegram_id)]}`); } }}>{tr('Написать в Telegram')}</a>
             ) : (
-              <p className="muted note" style={{ margin: 0 }}>Ника в Telegram нет. Напишите через администратора клуба.</p>
+              <p className="muted note" style={{ margin: 0 }}>{tr('Ника в Telegram нет. Напишите через администратора клуба.')}</p>
             )}
           </div>
         ))
@@ -250,30 +251,30 @@ function PlayerCard({ gid, player, onBack }: { gid: string; player: Player; onBa
 
       {manual && (manualRows.length > 0 || manualError) && (
         <>
-          <h2 className="ks-sub">Ручные начисления</h2>
+          <h2 className="ks-sub">{tr('Ручные начисления')}</h2>
           {manualError && (
             <p className="muted" role="alert">
-              Не удалось загрузить ручные начисления{manualRows.length > 0 ? ', показаны ранее загруженные' : ''}: {manualError}{' '}
-              <button type="button" className="ks-back" onClick={() => setManualTry(n => n + 1)}>Повторить</button>
+              {manualRows.length > 0 ? tr('Не удалось загрузить ручные начисления, показаны ранее загруженные: {err}', { err: manualError }) : tr('Не удалось загрузить ручные начисления: {err}', { err: manualError })}{' '}
+              <button type="button" className="ks-back" onClick={() => setManualTry(n => n + 1)}>{tr('Повторить')}</button>
             </p>
           )}
           {manualRows.map(m => (
             <div className="ks-card" key={m.id}>
               <div className="ks-line">
-                <span style={{ overflowWrap: 'anywhere', minWidth: 0 }}>{m.components?.note ?? 'Без комментария'}</span>
+                <span style={{ overflowWrap: 'anywhere', minWidth: 0 }}>{m.components?.note ?? tr('Без комментария')}</span>
                 <Pill tone="primary">+{m.points}</Pill>
               </div>
-              <div className="ks-muted" style={{ fontSize: 13 }}>{fmtDate(m.event_date)}{m.status === 'cancelled' ? ` · отменено: ${m.cancel_reason ?? ''}` : ''}</div>
+              <div className="ks-muted" style={{ fontSize: 13 }}>{fmtDate(m.event_date)}{m.status === 'cancelled' ? tr(' · отменено: {x}', { x: m.cancel_reason ?? '' }) : ''}</div>
               {m.status === 'active' && cancelId !== m.id && (
-                <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy} onClick={() => { setCancelId(m.id); setReason(''); setMsg(null); }}>Отменить</button>
+                <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy} onClick={() => { setCancelId(m.id); setReason(''); setMsg(null); }}>{tr('Отменить')}</button>
               )}
               {cancelId === m.id && (
                 <div style={{ marginTop: 8 }}>
-                  <label className="ks-label" htmlFor="b-reason">Причина отмены</label>
-                  <input id="b-reason" className="ks-input" value={reason} maxLength={200} onChange={e => setReason(e.target.value)} placeholder="Например: начислил не тому ребенку" />
+                  <label className="ks-label" htmlFor="b-reason">{tr('Причина отмены')}</label>
+                  <input id="b-reason" className="ks-input" value={reason} maxLength={200} onChange={e => setReason(e.target.value)} placeholder={tr('Например: начислил не тому ребенку')} />
                   <div className="ks-actions" style={{ marginTop: 8 }}>
-                    <button type="button" className="ks-btn secondary" onClick={() => setCancelId(null)}>Не отменять</button>
-                    <button type="button" className="ks-btn" disabled={busy || reason.trim() === ''} onClick={() => void cancelManual(m.id)}>Подтвердить отмену</button>
+                    <button type="button" className="ks-btn secondary" onClick={() => setCancelId(null)}>{tr('Не отменять')}</button>
+                    <button type="button" className="ks-btn" disabled={busy || reason.trim() === ''} onClick={() => void cancelManual(m.id)}>{tr('Подтвердить отмену')}</button>
                   </div>
                 </div>
               )}
@@ -282,8 +283,8 @@ function PlayerCard({ gid, player, onBack }: { gid: string; player: Player; onBa
         </>
       )}
 
-      <h2 className="ks-sub">История баллов</h2>
-      {ledger.count === 0 ? <p className="muted">Начислений пока нет.</p> : <PointsLedger playerId={player.id} />}
+      <h2 className="ks-sub">{tr('История баллов')}</h2>
+      {ledger.count === 0 ? <p className="muted">{tr('Начислений пока нет.')}</p> : <PointsLedger playerId={player.id} />}
     </main>
   );
 }

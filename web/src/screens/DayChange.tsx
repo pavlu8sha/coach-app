@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase';
 import { BackNav } from '../ui/nav';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { Failure, Loading } from './Message';
+import { tr, trn } from '../i18n';
 
 // Изменение времени или отмена групповой тренировки на один день (0280, docs/SCHEDULE_DAY_CHANGE_ACCEPTANCE.md, ДС-15, ДС-16).
 // Режим экрана (не отдельная страница): закрывается через BackNav. Права и проверки даты и слота делает база.
@@ -13,8 +14,8 @@ interface Change { id: string; slot_id: string; orig_starts: string; new_starts:
 interface Preview { families: number; children: number; notify_enabled: boolean; text: string }
 interface Saved { queued: number; notify_enabled: boolean; changed: boolean }
 
-const DAYS = ['', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'];
-const fam = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? 'семья' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'семьи' : 'семей');
+const DAYS = ['', tr('пн'), tr('вт'), tr('ср'), tr('чт'), tr('пт'), tr('сб'), tr('вс')];
+const fam = (n: number) => trn(n, ['семья', 'семьи', 'семей'], ['family', 'families']);
 const rpcError = (e: { message: string }) => coachError(e.message);
 
 export default function DayChange({ groupId, groupName, date: initialDate, slots, onBack, onSaved }: {
@@ -74,9 +75,9 @@ export default function DayChange({ groupId, groupName, date: initialDate, slots
   });
 
   const check = () => {
-    if (!slot) return setError('В этот день недели у группы нет групповой тренировки по расписанию.');
-    if (!cancelled && !starts) return setError('Укажите новое время начала или отмените тренировку.');
-    if (!cancelled && ends && ends <= starts) return setError('Окончание должно быть позже начала.');
+    if (!slot) return setError(tr('В этот день недели у группы нет групповой тренировки по расписанию.'));
+    if (!cancelled && !starts) return setError(tr('Укажите новое время начала или отмените тренировку.'));
+    if (!cancelled && ends && ends <= starts) return setError(tr('Окончание должно быть позже начала.'));
     setBusy(true);
     setError(null);
     void (async () => {
@@ -96,7 +97,7 @@ export default function DayChange({ groupId, groupName, date: initialDate, slots
       setBusy(false);
       if (r.error) return setError(rpcError(r.error));
       const s = r.data as Saved;
-      setDone(!s.changed ? 'Ничего не изменилось: такое время уже сохранено.' : s.queued > 0 ? `Сохранено. Сообщение поставлено в очередь: ${s.queued} ${fam(s.queued)}.` : 'Сохранено. Родителям сообщение не отправлялось.');
+      setDone(!s.changed ? tr('Ничего не изменилось: такое время уже сохранено.') : s.queued > 0 ? tr('Сохранено. Сообщение поставлено в очередь: {queued} {x}.', { queued: s.queued, x: fam(s.queued) }) : tr('Сохранено. Родителям сообщение не отправлялось.'));
       onSaved();
     })();
   };
@@ -105,31 +106,31 @@ export default function DayChange({ groupId, groupName, date: initialDate, slots
     if (!existing || !slot) return;
     const told = existing.notified_at !== null;
     if (!(await ask({
-      title: 'Вернуть обычное время?', lines: [['Группа', groupName], ['День', `${DAYS[dow]} ${fmtShort(date)}`], ['Обычное время', hm(slot.starts_at)]],
-      note: told ? 'Родителям, которых уже оповестили, уйдет сообщение «снова в обычное время» (если рассылка включена).' : 'Родителям сообщение не отправлялось, поэтому и теперь не уйдет.', confirmLabel: 'Вернуть',
+      title: tr('Вернуть обычное время?'), lines: [[tr('Группа'), groupName], [tr('День'), `${DAYS[dow]} ${fmtShort(date)}`], [tr('Обычное время'), hm(slot.starts_at)]],
+      note: told ? tr('Родителям, которых уже оповестили, уйдет сообщение «снова в обычное время» (если рассылка включена).') : tr('Родителям сообщение не отправлялось, поэтому и теперь не уйдет.'), confirmLabel: tr('Вернуть'),
     }))) return;
     setBusy(true);
     setError(null);
     const r = await supabase.rpc('schedule_day_change_clear', { g: groupId, d: date, slot: slot.id, notify: told });
     setBusy(false);
     if (r.error) return setError(rpcError(r.error));
-    setDone('Обычное время возвращено.');
+    setDone(tr('Обычное время возвращено.'));
     onSaved();
   };
 
   // «Назад» из предпросмотра возвращает к форме, из формы закрывает режим
   const back = () => (stage === 'preview' && !done ? setStage('form') : onBack());
 
-  if (loadError) return <><BackNav onBack={onBack} /><Failure title="Не удалось загрузить изменения дня" text={loadError} onRetry={() => setReload(n => n + 1)} /></>;
-  if (existing === undefined) return <><BackNav onBack={onBack} /><Loading title="Время на один день" /></>;
+  if (loadError) return <><BackNav onBack={onBack} /><Failure title={tr('Не удалось загрузить изменения дня')} text={loadError} onRetry={() => setReload(n => n + 1)} /></>;
+  if (existing === undefined) return <><BackNav onBack={onBack} /><Loading title={tr('Время на один день')} /></>;
 
   if (done) {
     return (
       <main className="page">
         <BackNav onBack={onBack} />
-        <h1>Время на один день</h1>
+        <h1>{tr('Время на один день')}</h1>
         <p className="ks-ok" role="status">{done}</p>
-        <button type="button" className="ks-btn" onClick={onBack}>Готово</button>
+        <button type="button" className="ks-btn" onClick={onBack}>{tr('Готово')}</button>
       </main>
     );
   }
@@ -138,55 +139,55 @@ export default function DayChange({ groupId, groupName, date: initialDate, slots
   return (
     <main className="page">
       <BackNav onBack={back} />
-      <h1>Время на один день</h1>
+      <h1>{tr('Время на один день')}</h1>
       <p className="muted">{groupName}</p>
 
       {stage === 'form' && (
         <div className="ks-card">
           <label className="field">
-            Дата
-            <input type="date" aria-label="Дата" value={date} onChange={e => e.target.value && setDate(e.target.value)} />
+            {tr('Дата')}
+            <input type="date" aria-label={tr('Дата')} value={date} onChange={e => e.target.value && setDate(e.target.value)} />
           </label>
           {!slot ? (
-            <p className="muted">В этот день недели у группы нет групповой тренировки по расписанию.</p>
+            <p className="muted">{tr('В этот день недели у группы нет групповой тренировки по расписанию.')}</p>
           ) : (
             <>
-              {allDaySlots.length > 1 && <p className="muted">В этот день у группы несколько групповых тренировок: на один день меняется только первая.</p>}
-              <p className="muted">Обычно: {DAYS[dow]} {hm(slot.starts_at)}{slot.ends_at ? `–${hm(slot.ends_at)}` : ''}{slot.location ? ` · ${canonicalLocation(slot.location)}` : ''}</p>
+              {allDaySlots.length > 1 && <p className="muted">{tr('В этот день у группы несколько групповых тренировок: на один день меняется только первая.')}</p>}
+              <p className="muted">{tr('Обычно: {day} {time}', { day: DAYS[dow], time: hm(slot.starts_at) })}{slot.ends_at ? `–${hm(slot.ends_at)}` : ''}{slot.location ? ` · ${canonicalLocation(slot.location)}` : ''}</p>
               <label className="ks-check">
                 <input type="checkbox" checked={cancelled} onChange={e => setCancelled(e.target.checked)} />
-                <span>Отменить тренировку в этот день</span>
+                <span>{tr('Отменить тренировку в этот день')}</span>
               </label>
               {!cancelled && (
                 <>
                   <div className="two">
                     <label className="field">
-                      Начало
-                      <input type="time" aria-label="Начало" value={starts} onChange={e => setStarts(e.target.value)} />
+                      {tr('Начало')}
+                      <input type="time" aria-label={tr('Начало')} value={starts} onChange={e => setStarts(e.target.value)} />
                     </label>
                     <label className="field">
-                      Конец
-                      <input type="time" aria-label="Конец" value={ends} onChange={e => setEnds(e.target.value)} />
+                      {tr('Конец')}
+                      <input type="time" aria-label={tr('Конец')} value={ends} onChange={e => setEnds(e.target.value)} />
                     </label>
                   </div>
                   <label className="field">
-                    Место (если изменилось)
-                    <input aria-label="Место" value={place} onChange={e => setPlace(e.target.value)} />
+                    {tr('Место (если изменилось)')}
+                    <input aria-label={tr('Место')} value={place} onChange={e => setPlace(e.target.value)} />
                   </label>
                 </>
               )}
               <label className="field">
-                Комментарий родителям (необязательно)
-                <input aria-label="Комментарий" value={note} maxLength={200} onChange={e => setNote(e.target.value)} />
+                {tr('Комментарий родителям (необязательно)')}
+                <input aria-label={tr('Комментарий')} value={note} maxLength={200} onChange={e => setNote(e.target.value)} />
               </label>
               <label className="ks-check">
                 <input type="checkbox" checked={notify} onChange={e => setNotify(e.target.checked)} />
-                <span>Оповестить родителей</span>
+                <span>{tr('Оповестить родителей')}</span>
               </label>
               {error && <p className="error" role="alert">{error}</p>}
               <div className="ks-btns">
-                <button type="button" className="ks-btn" disabled={busy} onClick={check}>Проверить сообщение</button>
-                {existing && <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void reset()}>Вернуть обычное время</button>}
+                <button type="button" className="ks-btn" disabled={busy} onClick={check}>{tr('Проверить сообщение')}</button>
+                {existing && <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void reset()}>{tr('Вернуть обычное время')}</button>}
               </div>
             </>
           )}
@@ -195,24 +196,24 @@ export default function DayChange({ groupId, groupName, date: initialDate, slots
 
       {stage === 'preview' && preview && (
         <div className="ks-card">
-          <h2>Проверьте сообщение</h2>
+          <h2>{tr('Проверьте сообщение')}</h2>
           <p style={{ whiteSpace: 'pre-wrap' }}>{preview.text}</p>
           <p className="muted">
-            {preview.families > 0 ? `Получат: ${preview.families} ${fam(preview.families)}, детей: ${preview.children}.` : 'Получателей нет: в группе нет детей с подтвержденной связью и включенными уведомлениями.'}
+            {preview.families > 0 ? tr('Получат: {families} {x}, детей: {children}.', { families: preview.families, x: fam(preview.families), children: preview.children }) : tr('Получателей нет: в группе нет детей с подтвержденной связью и включенными уведомлениями.')}
           </p>
-          {!preview.notify_enabled && <p className="muted" role="note">Рассылка по расписанию выключена в настройках клуба: изменение сохранится и будет видно в приложении, но сообщения не уйдут.</p>}
-          {!notify && <p className="muted" role="note">Галочка «Оповестить родителей» снята: сообщение не отправится.</p>}
+          {!preview.notify_enabled && <p className="muted" role="note">{tr('Рассылка по расписанию выключена в настройках клуба: изменение сохранится и будет видно в приложении, но сообщения не уйдут.')}</p>}
+          {!notify && <p className="muted" role="note">{tr('Галочка «Оповестить родителей» снята: сообщение не отправится.')}</p>}
           {error && <p className="error" role="alert">{error}</p>}
           <div className="ks-btns" style={{ display: 'grid', gap: 8 }}>
             {notify && canNotify ? (
               <>
-                <button type="button" className="ks-btn" disabled={busy} onClick={() => save(true)}>Сохранить и оповестить {preview.families} {fam(preview.families)}</button>
-                <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => save(false)}>Сохранить без оповещения</button>
+                <button type="button" className="ks-btn" disabled={busy} onClick={() => save(true)}>{tr('Сохранить и оповестить {families} {x}', { families: preview.families, x: fam(preview.families) })}</button>
+                <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => save(false)}>{tr('Сохранить без оповещения')}</button>
               </>
             ) : (
-              <button type="button" className="ks-btn" disabled={busy} onClick={() => save(false)}>Сохранить</button>
+              <button type="button" className="ks-btn" disabled={busy} onClick={() => save(false)}>{tr('Сохранить')}</button>
             )}
-            <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => setStage('form')}>Изменить</button>
+            <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => setStage('form')}>{tr('Изменить')}</button>
           </div>
         </div>
       )}
@@ -237,13 +238,13 @@ export function DayChangeGate({ gid, date, canChange, onOpen, children }: { gid:
   return (
     <>
       {c ? (
-        <div className="ks-card" role="note" aria-label="Изменение на день" style={{ marginBottom: 12 }}>
-          <b>{c.cancelled ? 'Тренировка в этот день отменена' : `Время изменено: ${hm(c.new_starts)}${c.new_ends ? `–${hm(c.new_ends)}` : ''} вместо ${hm(c.orig_starts)}`}</b>
-          {c.cancelled && <p className="muted" style={{ margin: '4px 0 0' }}>Отметки не открываются, пока тренировка отменена.</p>}
-          {canChange && <div className="ks-btns" style={{ marginTop: 8 }}><button type="button" className="ks-btn secondary sm" onClick={onOpen}>Изменить</button></div>}
+        <div className="ks-card" role="note" aria-label={tr('Изменение на день')} style={{ marginBottom: 12 }}>
+          <b>{c.cancelled ? tr('Тренировка в этот день отменена') : tr('Время изменено: {from} вместо {orig}', { from: `${hm(c.new_starts)}${c.new_ends ? `–${hm(c.new_ends)}` : ''}`, orig: hm(c.orig_starts) })}</b>
+          {c.cancelled && <p className="muted" style={{ margin: '4px 0 0' }}>{tr('Отметки не открываются, пока тренировка отменена.')}</p>}
+          {canChange && <div className="ks-btns" style={{ marginTop: 8 }}><button type="button" className="ks-btn secondary sm" onClick={onOpen}>{tr('Изменить')}</button></div>}
         </div>
       ) : (
-        canChange && <button type="button" className="ks-link" style={{ marginBottom: 12 }} onClick={onOpen}>Изменить время на этот день</button>
+        canChange && <button type="button" className="ks-link" style={{ marginBottom: 12 }} onClick={onOpen}>{tr('Изменить время на этот день')}</button>
       )}
       {!c?.cancelled && children}
     </>

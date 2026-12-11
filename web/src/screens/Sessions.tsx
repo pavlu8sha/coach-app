@@ -13,6 +13,7 @@ import { isMissingColumn } from '../lib/payMode';
 import DayChange, { DayChangeGate } from './DayChange';
 
 import { onRosterOn, type StatusLogPoint } from '../lib/playerStatus';
+import { tr } from '../i18n';
 
 // «Функции group_roster_on_date в базе нет» (0253 не применена): только PGRST202 либо точное сообщение об этой функции; остальные ошибки показываются.
 const isMissingRpc = (e: unknown): boolean => {
@@ -101,10 +102,10 @@ export default function Sessions({ groups, admin = false }: { groups: CoachGroup
   const changeDate = guarded(setDate);
   const changeAll = guarded(setAll);
 
-  if (error) return <Failure title="Не удалось загрузить расписание" text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
+  if (error) return <Failure title={tr('Не удалось загрузить расписание')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   const openInd = nav.top.screen === 'ind' ? indList?.find(x => x.id === nav.top.params.id) : undefined;
   if (openInd) return <IndMarks managed session={openInd} onBack={() => { nav.back(); setReload(n => n + 1); }} />;
-  if (!slots) return <main className="page"><h1>Отметки</h1><Loading /></main>;
+  if (!slots) return <main className="page"><h1>{tr('Отметки')}</h1><Loading /></main>;
 
   const dow = isoDow(date);
   const scheduled = (g: CoachGroup) => slots.some(x => x.group_id === g.id && x.weekday === dow && x.kind === 'Групповая');
@@ -117,16 +118,16 @@ export default function Sessions({ groups, admin = false }: { groups: CoachGroup
 
   return (
     <main className="page">
-      <h1>Отметки</h1>
-      <Segmented label="Тип занятий" value={tab} onChange={changeTab} items={[{ value: 'grp', label: 'Группы' }, { value: 'ind', label: 'Индивидуальные' }]} />
+      <h1>{tr('Отметки')}</h1>
+      <Segmented label={tr('Тип занятий')} value={tab} onChange={changeTab} items={[{ value: 'grp', label: tr('Группы') }, { value: 'ind', label: tr('Индивидуальные') }]} />
       <div className={tab === 'grp' && shown.length > 0 ? 'ks-pair' : undefined} style={{ marginBottom: 12 }}>
         {tab === 'grp' && shown.length > 0 && <GroupPicker groups={shown} value={gid} onChange={changeGroup} />}
-        <input className="ks-input" type="date" aria-label="Дата" value={date} onChange={e => e.target.value && changeDate(e.target.value)} />
+        <input className="ks-input" type="date" aria-label={tr('Дата')} value={date} onChange={e => e.target.value && changeDate(e.target.value)} />
       </div>
       {tab === 'grp' && (
         <>
           {shown.length === 0 ? (
-            <EmptyState icon="box" title="Нет занятий в расписании" text="В этот день по расписанию тренировок нет. Для дополнительной или перенесенной нажмите «Другая группа (доп. или перенос)…»." />
+            <EmptyState icon="box" title={tr('Нет занятий в расписании')} text={tr('В этот день по расписанию тренировок нет. Для дополнительной или перенесенной нажмите «Другая группа (доп. или перенос)…».')} />
           ) : (
             <>
               <DayChangeGate key={`dc|${gid}|${date}|${reloadChanges}`} gid={gid} date={date} canChange={date >= today() && scheduled(gidGroup!)} onOpen={() => dirtyGuard.leave(() => setDayChangeOpen(true))}>
@@ -137,15 +138,15 @@ export default function Sessions({ groups, admin = false }: { groups: CoachGroup
             </>
           )}
           <button type="button" className="ks-link" aria-pressed={all} onClick={() => changeAll(!all)}>
-            {all ? 'Только группы по расписанию' : 'Другая группа (доп. или перенос)…'}
+            {all ? tr('Только группы по расписанию') : tr('Другая группа (доп. или перенос)…')}
           </button>
         </>
       )}
       {tab === 'ind' && (
-        indError ? <Failure title="Не удалось загрузить занятия" text={indError} onRetry={() => setReload(n => n + 1)} /> : !indList ? <Loading /> : indList.length === 0 ? (
-          <EmptyState icon="users" title="Индивидуальных занятий нет" text="На выбранную дату нет индивидуальных, вратарских или дополнительных занятий." />
+        indError ? <Failure title={tr('Не удалось загрузить занятия')} text={indError} onRetry={() => setReload(n => n + 1)} /> : !indList ? <Loading /> : indList.length === 0 ? (
+          <EmptyState icon="users" title={tr('Индивидуальных занятий нет')} text={tr('На выбранную дату нет индивидуальных, вратарских или дополнительных занятий.')} />
         ) : indList.map(x => (
-          <ListRow key={x.id} title={indTitle(x)} sub={[x.topic ?? 'без темы', `Записано: ${x.individual_bookings.length}`]} onClick={() => nav.push('ind', { id: x.id })} />
+          <ListRow key={x.id} title={indTitle(x)} sub={[x.topic ?? tr('без темы'), tr('Записано: {individual_bookingsN}', { individual_bookingsN: x.individual_bookings.length })]} onClick={() => nav.push('ind', { id: x.id })} />
         ))
       )}
     </main>
@@ -214,13 +215,13 @@ function Roster({ gid, date }: { gid: string; date: string }) {
     if (m.error) return setMsg({ ok: false, text: coachError(m.error.message) });
     setDirty(false);
     window.dispatchEvent(new Event(ATTENDANCE_SAVED));
-    setMsg({ ok: true, text: 'Отметки сохранены. Баллы за посещаемость начислены автоматически.' });
+    setMsg({ ok: true, text: tr('Отметки сохранены. Баллы за посещаемость начислены автоматически.') });
   };
   const left = players ? players.filter(p => !marks[p.id]).length : 1; // сохранить можно, когда отмечены все (как в старом приложении)
   const canSave = dirty && !busy && !!players && players.length > 0 && left === 0;
-  const native = useMainButton({ text: 'Сохранить отметки', visible: true, enabled: canSave, loading: busy, onClick: () => void save() });
+  const native = useMainButton({ text: tr('Сохранить отметки'), visible: true, enabled: canSave, loading: busy, onClick: () => void save() });
 
-  if (error) return <Failure title="Не удалось загрузить занятие" text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
+  if (error) return <Failure title={tr('Не удалось загрузить занятие')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   if (!players) return <Loading />;
 
   const count = (st: Status) => players.filter(p => marks[p.id] === st).length;
@@ -235,7 +236,7 @@ function Roster({ gid, date }: { gid: string; date: string }) {
   return (
     <>
       {players.length === 0 ? (
-        <EmptyState icon="users" title="В группе нет игроков" text="Активных игроков в этой группе нет." />
+        <EmptyState icon="users" title={tr('В группе нет игроков')} text={tr('Активных игроков в этой группе нет.')} />
       ) : (
         <>
           <div className="ks-sumbar">
@@ -244,21 +245,21 @@ function Roster({ gid, date }: { gid: string; date: string }) {
             </div>
             <div className="ks-sumrow">
               <p className="ks-counts">
-                <span><b>{was}</b> были</span>
-                <span><b>{absent}</b> не были</span>
-                {excused > 0 && <span><b>{excused}</b> уваж.</span>}
-                <span><b>{left}</b> осталось</span>
+                <span><b>{was}</b> {tr('были')}</span>
+                <span><b>{absent}</b> {tr('не были')}</span>
+                {excused > 0 && <span><b>{excused}</b> {tr('уваж.')}</span>}
+                <span><b>{left}</b> {tr('осталось')}</span>
               </p>
               <span className="ks-sumbtns">
-                <button type="button" className="ks-link" onClick={() => setAll('present')}>Все были</button>
-                <button type="button" className="ks-link" disabled={Object.keys(marks).length === 0} onClick={() => setAll(null)}>Сбросить</button>
+                <button type="button" className="ks-link" onClick={() => setAll('present')}>{tr('Все были')}</button>
+                <button type="button" className="ks-link" disabled={Object.keys(marks).length === 0} onClick={() => setAll(null)}>{tr('Сбросить')}</button>
               </span>
             </div>
           </div>
           {players.map(p => (
-            <div className="ks-mark" key={p.id} role="group" aria-label={`Посещаемость: ${p.full_name}`}>
+            <div className="ks-mark" key={p.id} role="group" aria-label={tr('Посещаемость: {full_name}', { full_name: p.full_name })}>
               <b>{p.full_name}</b>
-              {([['present', 'Был'], ['absent', 'Не был']] as [Status, string][]).map(([st, label]) => (
+              {([['present', tr('Был')], ['absent', tr('Не был')]] as [Status, string][]).map(([st, label]) => (
                 <button key={st} type="button" className={`mk ${st}${marks[p.id] === st ? ' on' : ''}`} aria-pressed={marks[p.id] === st} onClick={() => set(p.id, st)}>
                   {label}
                 </button>
@@ -269,9 +270,9 @@ function Roster({ gid, date }: { gid: string; date: string }) {
           {!native && <div style={{ height: 96 }} aria-hidden="true" />}
           {!native && (
             <div className="ks-savebar">
-              <span>{left > 0 ? <>Осталось отметить: <b>{left}</b></> : <>Отмечено: <b>{players.length}</b> из {players.length}</>}</span>
+              <span>{left > 0 ? <>{tr('Осталось отметить:')} <b>{left}</b></> : <>{tr('Отмечено:')} <b>{players.length}</b> {tr('из {playersN}', { playersN: players.length })}</>}</span>
               <button type="button" className="ks-btn" disabled={!canSave} onClick={() => void save()}>
-                Сохранить отметки
+                {tr('Сохранить отметки')}
               </button>
             </div>
           )}

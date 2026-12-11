@@ -5,12 +5,13 @@ import { supabase } from '../lib/supabase';
 import { ListRow, Pill } from '../ui/components';
 import { useClosure } from '../ui/ClosureSheet';
 import { useConfirm } from '../ui/ConfirmSheet';
+import { tr } from '../i18n';
 
 interface FeeRow { player_id: string; full_name: string; group_name: string | null; due: number; paid: number }
 interface DiscRow { player_id: string; old_amount: number; new_amount: number; reason: string; by_name: string | null; at: string }
 interface PayRow { id: string; player_id: string; full_name: string; amount: number; paid_on: string; method: string | null; comment: string | null; cancelled: boolean }
 
-const METHODS = ['Наличные', 'Перевод'];
+const METHODS = ['Наличные', 'Перевод']; // значения для базы, на экране через tr()
 // неразрывный пробел: знак ₾ не переносится на новую строку отдельно от суммы
 const money = (n: number) => `${Number(n)}\u00A0₾`;
 
@@ -83,16 +84,16 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
     onChanged();
   };
 
-  if (error) return <p className="error">Взносы: {coachError(error)}</p>;
+  if (error) return <p className="error">{tr('Взносы: {x}', { x: coachError(error) })}</p>;
   if (!fees) return null;
   // отмененное событие: долгов нет (взносы не начисляются), принять оплату и менять суммы нельзя; видны только принятые платежи (возврат делается вручную)
   if (cancelled) {
     const paidRows = fees.filter(f => f.paid > 0);
     return (
       <section>
-        <h2 className="ks-sub">Взносы</h2>
-        <p className="muted" style={{ marginBottom: 8 }}>Турнир отменен: долги по взносам не начисляются.{paidRows.length > 0 ? ' Принятые платежи сохранены, возврат делается вручную.' : ''}</p>
-        {paidRows.map(f => <ListRow key={f.player_id} avatar={f.full_name} title={f.full_name} sub={[`Оплачено ${money(f.paid)}`]} end={<Pill tone="neutral">Нужен возврат</Pill>} />)}
+        <h2 className="ks-sub">{tr('Взносы')}</h2>
+        <p className="muted" style={{ marginBottom: 8 }}>{tr('Турнир отменен: долги по взносам не начисляются.')}{paidRows.length > 0 ? tr(' Принятые платежи сохранены, возврат делается вручную.') : ''}</p>
+        {paidRows.map(f => <ListRow key={f.player_id} avatar={f.full_name} title={f.full_name} sub={[tr('Оплачено {x}', { x: money(f.paid) })]} end={<Pill tone="neutral">{tr('Нужен возврат')}</Pill>} />)}
       </section>
     );
   }
@@ -105,7 +106,7 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
   const notPlayedPaid = played ? fees.filter(f => !played.has(f.player_id) && f.paid > 0) : [];
   const toggle = (id: string) => setSel(s => { const c = new Set(s); if (c.has(id)) c.delete(id); else c.add(id); return c; });
   const locked = rsvp && mode === 'match' && matchFee !== undefined; // сумму задает раздел «Состав и ответы»
-  const FEE_HINT = 'Укажите взнос в разделе «Состав и ответы» → «Изменить данные матча».';
+  const FEE_HINT = tr('Укажите взнос в разделе «Состав и ответы» → «Изменить данные матча».');
   // когда игравшие отмечены, во взнос добавляются только они: неигравших кнопка не возвращает (0233)
   const missing = addable.filter(a => !fees.some(f => f.player_id === a.id) && (!played || played.has(a.id)));
   const addAll = async () => {
@@ -119,15 +120,15 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
     // поле могло остаться пустым после перезагрузки экрана: берем сумму, уже назначенную другим игрокам
     if (locked && !(cur && cur > 0)) return setMsg({ ok: false, top: true, text: FEE_HINT });
     const amount = locked ? Number(cur) : feeInput !== '' ? Number(feeInput) : fees.length ? fees[0].due : NaN;
-    if (!(amount >= 0)) return setMsg({ ok: false, top: true, text: 'Укажите взнос с игрока в поле выше.' });
-    void run(supabase.rpc('match_fee_add', { m: eventId, ids: missing.map(a => a.id), amt: amount }), 'Игроки добавлены во взнос.');
+    if (!(amount >= 0)) return setMsg({ ok: false, top: true, text: tr('Укажите взнос с игрока в поле выше.') });
+    void run(supabase.rpc('match_fee_add', { m: eventId, ids: missing.map(a => a.id), amt: amount }), tr('Игроки добавлены во взнос.'));
   };
   const saveFee = () => {
     const amount = Number(feeInput);
-    if (feeInput === '' || !(amount >= 0)) return setMsg({ ok: false, top: true, text: 'Укажите взнос с игрока.' });
-    if (!api.add) return void run(supabase.rpc(api.setFee, { [api.key]: eventId, amt: amount }), 'Взнос обновлен (у тех, кому не делали скидку и кто не платил).');
+    if (feeInput === '' || !(amount >= 0)) return setMsg({ ok: false, top: true, text: tr('Укажите взнос с игрока.') });
+    if (!api.add) return void run(supabase.rpc(api.setFee, { [api.key]: eventId, amt: amount }), tr('Взнос обновлен (у тех, кому не делали скидку и кто не платил).'));
     // у матча взнос хранится у каждого игрока: сначала назначаем его тем, кого еще нет, затем обновляем остальных
-    if (fees.length === 0 && missing.length === 0) return setMsg({ ok: false, text: 'В составе матча нет игроков: взнос назначается игрокам состава.' });
+    if (fees.length === 0 && missing.length === 0) return setMsg({ ok: false, text: tr('В составе матча нет игроков: взнос назначается игрокам состава.') });
     void (async () => {
       setBusy(true);
       setMsg(null);
@@ -136,119 +137,119 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
       if (!r.error && fees.length) r = await supabase.rpc(api.setFee, { m: eventId, amt: amount });
       setBusy(false);
       if (r.error) return setMsg({ ok: false, text: coachError(r.error.message) });
-      setMsg({ ok: true, text: 'Взнос сохранен.' });
+      setMsg({ ok: true, text: tr('Взнос сохранен.') });
       setN(x => x + 1);
     })();
   };
   const setLate = async () => {
     const amount = Number(lateFee);
-    if (lateFee === '' || !(amount > 0)) return setMsg({ ok: false, top: true, text: 'Укажите взнос с игрока больше нуля.' });
-    if (!(await ask({ title: 'Назначить взнос игравшим?', lines: [['Взнос с игрока', money(amount)]], note: 'Взнос получат игроки, отмеченные «Играл». Остальные взнос не получат. Уже оплаченные и со скидкой не меняются.', confirmLabel: 'Назначить' }))) return;
+    if (lateFee === '' || !(amount > 0)) return setMsg({ ok: false, top: true, text: tr('Укажите взнос с игрока больше нуля.') });
+    if (!(await ask({ title: tr('Назначить взнос игравшим?'), lines: [[tr('Взнос с игрока'), money(amount)]], note: tr('Взнос получат игроки, отмеченные «Играл». Остальные взнос не получат. Уже оплаченные и со скидкой не меняются.'), confirmLabel: tr('Назначить') }))) return;
     setBusy(true);
     setMsg(null);
     const r = await supabase.rpc('match_fee_set_started', { m: eventId, p_fee: amount });
     setBusy(false);
     if (r.error) {
       const m = r.error.message;
-      return setMsg({ ok: false, top: true, text: /match_fee_set_started/.test(m) && /(does not exist|schema cache|not find)/i.test(m) ? 'Миграция 0234 еще не применена.' : /match not started/.test(m) ? 'Матч еще не начался: сумма меняется в «Состав и ответы».' : coachError(m) });
+      return setMsg({ ok: false, top: true, text: /match_fee_set_started/.test(m) && /(does not exist|schema cache|not find)/i.test(m) ? tr('Миграция 0234 еще не применена.') : /match not started/.test(m) ? tr('Матч еще не начался: сумма меняется в «Состав и ответы».') : coachError(m) });
     }
     const got = Number((r as { data?: unknown }).data ?? 0);
-    setMsg({ ok: true, top: true, text: got > 0 ? `Взнос назначен игравшим: ${got}.` : 'Взнос сохранен. Новых игроков для взноса нет: отметьте «Играл» и повторите.' });
+    setMsg({ ok: true, top: true, text: got > 0 ? tr('Взнос назначен игравшим: {got}.', { got }) : tr('Взнос сохранен. Новых игроков для взноса нет: отметьте «Играл» и повторите.') });
     setLateFee('');
     setMatchFee(amount);
     setN(x => x + 1);
   };
   const pay = () => {
-    if (sel.size === 0) return setMsg({ ok: false, text: 'Отметьте игроков, которые платят.' });
-    if (!method) return setMsg({ ok: false, text: 'Выберите способ оплаты.' });
-    if (amt !== '' && !(Number(amt) > 0)) return setMsg({ ok: false, text: 'Сумма должна быть больше нуля.' });
-    void run(supabase.rpc(api.pay, { [api.key]: eventId, ids: [...sel], amt: amt === '' ? null : Number(amt), d: date, mth: method, cmt: note }), 'Оплата записана.', () => { setSel(new Set()); setAmt(''); setNote(''); });
+    if (sel.size === 0) return setMsg({ ok: false, text: tr('Отметьте игроков, которые платят.') });
+    if (!method) return setMsg({ ok: false, text: tr('Выберите способ оплаты.') });
+    if (amt !== '' && !(Number(amt) > 0)) return setMsg({ ok: false, text: tr('Сумма должна быть больше нуля.') });
+    void run(supabase.rpc(api.pay, { [api.key]: eventId, ids: [...sel], amt: amt === '' ? null : Number(amt), d: date, mth: method, cmt: note }), tr('Оплата записана.'), () => { setSel(new Set()); setAmt(''); setNote(''); });
   };
 
   // Скидка: причина обязательна, прежняя сумма, автор и дата сохраняются в базе (#422)
   const applyDiscount = async (f: FeeRow) => {
     const paidUp = f.due - f.paid <= 0;
     const a = await askClosure({
-      title: paidUp ? 'Изменить сумму взноса' : 'Скидка на взнос',
-      lines: [['Игрок', f.full_name], ['Было', money(f.due)], ['Станет', money(Number(discount))]],
+      title: paidUp ? tr('Изменить сумму взноса') : tr('Скидка на взнос'),
+      lines: [[tr('Игрок'), f.full_name], [tr('Было'), money(f.due)], [tr('Станет'), money(Number(discount))]],
       reasonOnly: true,
-      confirmLabel: paidUp ? 'Изменить сумму' : 'Применить скидку',
-      note: 'Прежняя сумма, причина и автор сохранятся. Оплаты и касса не меняются.',
+      confirmLabel: paidUp ? tr('Изменить сумму') : tr('Применить скидку'),
+      note: tr('Прежняя сумма, причина и автор сохранятся. Оплаты и касса не меняются.'),
     });
     if (!a) return;
-    void run(supabase.rpc(api.discount, { [api.key]: eventId, pid: f.player_id, due: Number(discount), why: a.reason }), 'Сумма к оплате изменена.', () => setDiscountFor(null));
+    void run(supabase.rpc(api.discount, { [api.key]: eventId, pid: f.player_id, due: Number(discount), why: a.reason }), tr('Сумма к оплате изменена.'), () => setDiscountFor(null));
   };
 
   // Освободить от взноса турнира или чемпионата: игрок остается в заявке, к оплате 0 ₾; причина, прежняя сумма и автор в журнале скидок.
   // Только пока по игроку нет оплат (после оплаты возврат оформляется отдельно).
   const waive = async (f: FeeRow) => {
     const a = await askClosure({
-      title: 'Освободить от взноса?',
-      lines: [['Игрок', f.full_name], ['Было', money(f.due)], ['Станет', money(0)]],
+      title: tr('Освободить от взноса?'),
+      lines: [[tr('Игрок'), f.full_name], [tr('Было'), money(f.due)], [tr('Станет'), money(0)]],
       reasonOnly: true,
-      confirmLabel: 'Освободить',
-      note: 'Игрок остается в заявке без долга. Прежняя сумма, причина и автор сохранятся.',
+      confirmLabel: tr('Освободить'),
+      note: tr('Игрок остается в заявке без долга. Прежняя сумма, причина и автор сохранятся.'),
     });
     if (!a) return;
-    void run(supabase.rpc(api.discount, { [api.key]: eventId, pid: f.player_id, due: 0, why: a.reason }), 'Игрок освобожден от взноса.', () => setDiscountFor(null));
+    void run(supabase.rpc(api.discount, { [api.key]: eventId, pid: f.player_id, due: 0, why: a.reason }), tr('Игрок освобожден от взноса.'), () => setDiscountFor(null));
   };
 
   // Убрать из взноса матча неоплаченного игрока (например, не сыграл): только администратор, пока по игроку нет ни одной оплаты (match_fee_remove)
   const removeFee = async (f: FeeRow) => {
-    if (!(await ask({ title: 'Убрать из взноса?', lines: [['Игрок', f.full_name], ['К оплате', money(f.due)]], note: 'Игрок больше не будет должен взнос за этот матч. Оплат по нему нет.', confirmLabel: 'Убрать', danger: true }))) return;
-    void run(supabase.rpc('match_fee_remove', { m: eventId, pid: f.player_id }), 'Игрок убран из взноса.');
+    if (!(await ask({ title: tr('Убрать из взноса?'), lines: [[tr('Игрок'), f.full_name], [tr('К оплате'), money(f.due)]], note: tr('Игрок больше не будет должен взнос за этот матч. Оплат по нему нет.'), confirmLabel: tr('Убрать'), danger: true }))) return;
+    void run(supabase.rpc('match_fee_remove', { m: eventId, pid: f.player_id }), tr('Игрок убран из взноса.'));
   };
 
   const cancelPay = async (p: PayRow) => {
-    if (!(await ask({ title: 'Отменить оплату?', lines: [['Игрок', p.full_name], ['Сумма', money(p.amount)], ['Дата', fmtDate(p.paid_on)]], note: 'Оплата будет отменена. Запись останется в истории.', confirmLabel: 'Отменить оплату', danger: true }))) return;
-    void run(supabase.rpc(api.cancel, { payid: p.id }), 'Оплата отменена.');
+    if (!(await ask({ title: tr('Отменить оплату?'), lines: [[tr('Игрок'), p.full_name], [tr('Сумма'), money(p.amount)], [tr('Дата'), fmtDate(p.paid_on)]], note: tr('Оплата будет отменена. Запись останется в истории.'), confirmLabel: tr('Отменить оплату'), danger: true }))) return;
+    void run(supabase.rpc(api.cancel, { payid: p.id }), tr('Оплата отменена.'));
   };
 
   return (
     <section>
-      <h2 className="ks-sub">Взносы</h2>
-      <p className="muted" style={{ marginBottom: 8 }}>Не оплачено всего: {money(debt)}</p>
+      <h2 className="ks-sub">{tr('Взносы')}</h2>
+      <p className="muted" style={{ marginBottom: 8 }}>{tr('Не оплачено всего: {x}', { x: money(debt) })}</p>
       {played && fees.length > 0 && (
         <p className="muted" style={{ marginBottom: 8 }}>
-          Оплатили {paidPlayed} из {playedTotal} игравших{notPlayedPaid.length > 0 ? `. Оплатили, но не играли: ${notPlayedPaid.length}` : ''}
+          {tr('Оплатили {a} из {b} игравших', { a: paidPlayed, b: playedTotal })}{notPlayedPaid.length > 0 ? tr('. Оплатили, но не играли: {notPlayedPaidN}', { notPlayedPaidN: notPlayedPaid.length }) : ''}
         </p>
       )}
       {locked ? (
         <p style={{ marginBottom: 8 }}>
-          {matchFee && matchFee > 0 ? `Взнос с игрока: ${feeText(matchFee)}` : 'Взнос не задан.'}
-          <span className="muted" style={{ display: 'block', fontSize: 13 }}>{!coach && started ? 'Матч уже начался: сумму задает администратор ниже.' : matchFee && matchFee > 0 ? 'Сумма меняется в разделе «Состав и ответы» → «Изменить данные матча».' : FEE_HINT}</span>
+          {matchFee && matchFee > 0 ? tr('Взнос с игрока: {x}', { x: feeText(matchFee) }) : tr('Взнос не задан.')}
+          <span className="muted" style={{ display: 'block', fontSize: 13 }}>{!coach && started ? tr('Матч уже начался: сумму задает администратор ниже.') : matchFee && matchFee > 0 ? tr('Сумма меняется в разделе «Состав и ответы» → «Изменить данные матча».') : FEE_HINT}</span>
           {!coach && started && (
             <>
-              <label className="ks-label" htmlFor="ef-late-fee" style={{ marginTop: 8 }}>{matchFee && matchFee > 0 ? 'Изменить взнос с игрока, ₾' : 'Взнос с игрока, ₾'}</label>
+              <label className="ks-label" htmlFor="ef-late-fee" style={{ marginTop: 8 }}>{matchFee && matchFee > 0 ? tr('Изменить взнос с игрока, ₾') : tr('Взнос с игрока, ₾')}</label>
               <span className="ks-line" style={{ display: 'flex' }}>
-                <input id="ef-late-fee" className="ks-input" inputMode="decimal" value={lateFee} onChange={e => setLateFee(e.target.value.replace(/[^\d.]/g, '').slice(0, 7))} placeholder="Сумма" />
-                <button type="button" className="ks-btn secondary" style={{ width: 'auto' }} disabled={busy || lateFee === ''} onClick={() => void setLate()}>Назначить игравшим</button>
+                <input id="ef-late-fee" className="ks-input" inputMode="decimal" value={lateFee} onChange={e => setLateFee(e.target.value.replace(/[^\d.]/g, '').slice(0, 7))} placeholder={tr('Сумма')} />
+                <button type="button" className="ks-btn secondary" style={{ width: 'auto' }} disabled={busy || lateFee === ''} onClick={() => void setLate()}>{tr('Назначить игравшим')}</button>
               </span>
-              <span className="muted" style={{ display: 'block', fontSize: 13 }}>Матч уже начался: взнос получают только игроки, отмеченные «Играл».</span>
+              <span className="muted" style={{ display: 'block', fontSize: 13 }}>{tr('Матч уже начался: взнос получают только игроки, отмеченные «Играл».')}</span>
             </>
           )}
-          {fees.some(f => f.due !== Number(matchFee ?? 0)) && <span className="muted" style={{ display: 'block', fontSize: 13 }}>У части игроков сумма отличается от суммы матча (скидка, ручная сумма или взнос, созданный до этой правки). Менять ее можно только кнопкой «Скидка» у игрока.</span>}
+          {fees.some(f => f.due !== Number(matchFee ?? 0)) && <span className="muted" style={{ display: 'block', fontSize: 13 }}>{tr('У части игроков сумма отличается от суммы матча (скидка, ручная сумма или взнос, созданный до этой правки). Менять ее можно только кнопкой «Скидка» у игрока.')}</span>}
         </p>
       ) : (
         <>
-          <label className="ks-label" htmlFor="ef-fee">Взнос с игрока, ₾</label>
+          <label className="ks-label" htmlFor="ef-fee">{tr('Взнос с игрока, ₾')}</label>
           <div className="ks-line">
-            <input id="ef-fee" className="ks-input" inputMode="decimal" value={feeInput} onChange={e => setFeeInput(e.target.value.replace(/[^\d.]/g, '').slice(0, 7))} placeholder="Сумма" />
-            <button type="button" className="ks-btn secondary" style={{ width: 'auto' }} disabled={busy || feeInput === ''} onClick={saveFee}>Сохранить</button>
+            <input id="ef-fee" className="ks-input" inputMode="decimal" value={feeInput} onChange={e => setFeeInput(e.target.value.replace(/[^\d.]/g, '').slice(0, 7))} placeholder={tr('Сумма')} />
+            <button type="button" className="ks-btn secondary" style={{ width: 'auto' }} disabled={busy || feeInput === ''} onClick={saveFee}>{tr('Сохранить')}</button>
           </div>
         </>
       )}
       {readFailed && (
         <p className="error" role="alert">
-          Не удалось проверить состояние матча, поэтому кнопка «Назначить игравшим» недоступна. Если матч уже начался, повторите загрузку.{' '}
-          <button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 36 }} disabled={busy} onClick={() => setN(x => x + 1)}>Повторить загрузку</button>
+          {tr('Не удалось проверить состояние матча, поэтому кнопка «Назначить игравшим» недоступна. Если матч уже начался, повторите загрузку.')}{' '}
+          <button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 36 }} disabled={busy} onClick={() => setN(x => x + 1)}>{tr('Повторить загрузку')}</button>
         </p>
       )}
       {msg?.top && <p className={msg.ok ? 'ks-ok' : 'error'}>{msg.text}</p>}
       {api.add && missing.length > 0 && (
-        <button type="button" className="ks-btn secondary" style={{ marginBottom: 8 }} disabled={busy} onClick={() => void addAll()}>Добавить игроков состава во взнос, в том числе до игры ({missing.length})</button>
+        <button type="button" className="ks-btn secondary" style={{ marginBottom: 8 }} disabled={busy} onClick={() => void addAll()}>{tr('Добавить игроков состава во взнос, в том числе до игры ({n})', { n: missing.length })}</button>
       )}
-      {fees.length === 0 && api.add && <p className="muted">{locked ? 'Взнос за этот матч пока никому не назначен. Игроки получат его при публикации или кнопкой выше, когда сумма задана в «Состав и ответы».' : 'Взнос за этот матч пока никому не назначен. Укажите сумму и добавьте игроков состава.'}</p>}
+      {fees.length === 0 && api.add && <p className="muted">{locked ? tr('Взнос за этот матч пока никому не назначен. Игроки получат его при публикации или кнопкой выше, когда сумма задана в «Состав и ответы».') : tr('Взнос за этот матч пока никому не назначен. Укажите сумму и добавьте игроков состава.')}</p>}
       {fees.map(f => {
         const left = f.due - f.paid;
         return (
@@ -256,58 +257,58 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
             <ListRow
               avatar={f.full_name}
               title={f.full_name}
-              sub={[`К оплате ${money(f.due)} · оплачено ${money(f.paid)}`, ...(discs[f.player_id] ? [`${left <= 0 ? 'Сумма изменена' : 'Скидка'}: было ${money(discs[f.player_id].old_amount)}, стало ${money(discs[f.player_id].new_amount)} · ${discs[f.player_id].reason} · ${[discs[f.player_id].by_name, fmtDate(discs[f.player_id].at.slice(0, 10))].filter(Boolean).join(', ')}`] : [])]}
-              end={played && !played.has(f.player_id) && f.paid > 0 ? <Pill tone="neutral">{`Не играл, оплатил ${money(f.paid)}`}</Pill> : f.due === 0 ? <Pill tone="neutral">Без взноса</Pill> : left <= 0 ? <Pill tone="success">Оплачен</Pill> : <Pill tone="danger">Долг {money(left)}</Pill>}
+              sub={[tr('К оплате {x} · оплачено {x2}', { x: money(f.due), x2: money(f.paid) }), ...(discs[f.player_id] ? [tr('{x}: было {x2}, стало {x3} · {reason} · {x4}', { x: left <= 0 ? tr('Сумма изменена') : tr('Скидка'), x2: money(discs[f.player_id].old_amount), x3: money(discs[f.player_id].new_amount), reason: discs[f.player_id].reason, x4: [discs[f.player_id].by_name, fmtDate(discs[f.player_id].at.slice(0, 10))].filter(Boolean).join(', ') })] : [])]}
+              end={played && !played.has(f.player_id) && f.paid > 0 ? <Pill tone="neutral">{tr('Не играл, оплатил {x}', { x: money(f.paid) })}</Pill> : f.due === 0 ? <Pill tone="neutral">{tr('Без взноса')}</Pill> : left <= 0 ? <Pill tone="success">{tr('Оплачен')}</Pill> : <Pill tone="danger">{tr('Долг {x}', { x: money(left) })}</Pill>}
             />
             {/* «Изменить сумму» нужна и у полностью оплаченного взноса (оплата из импорта, играл часть турнира): сумма к оплате меняется, оплаты нет */}
             {(left > 0 || (!coach && f.due > 0)) && <div className="ks-line" style={{ marginBottom: 8 }}>
               {left > 0 && (
                 <label className="ks-check">
-                  <input type="checkbox" checked={sel.has(f.player_id)} onChange={() => toggle(f.player_id)} aria-label={`Платит: ${f.full_name}`} />
-                  <span>Платит</span>
+                  <input type="checkbox" checked={sel.has(f.player_id)} onChange={() => toggle(f.player_id)} aria-label={tr('Платит: {full_name}', { full_name: f.full_name })} />
+                  <span>{tr('Платит')}</span>
                 </label>
               )}
-              {left > 0 && !coach && api.add && f.paid === 0 && !pays.some(x => x.player_id === f.player_id) && <button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 36 }} aria-label={`Убрать из взноса: ${f.full_name}`} onClick={() => void removeFee(f)}>Убрать</button>}
-              {mode === 'event' && !coach && !cancelled && f.due > 0 && f.paid === 0 && !pays.some(x => x.player_id === f.player_id) && <button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 36 }} aria-label={`Освободить от взноса: ${f.full_name}`} onClick={() => void waive(f)}>Освободить</button>}
-              {!coach && f.due > 0 && <button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 36 }} aria-label={`${left <= 0 ? 'Изменить сумму' : 'Скидка'}: ${f.full_name}`} onClick={() => { setDiscountFor(discountFor === f.player_id ? null : f.player_id); setDiscount(String(f.due)); }}>{left <= 0 ? 'Изменить сумму' : 'Скидка'}</button>}
+              {left > 0 && !coach && api.add && f.paid === 0 && !pays.some(x => x.player_id === f.player_id) && <button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 36 }} aria-label={tr('Убрать из взноса: {full_name}', { full_name: f.full_name })} onClick={() => void removeFee(f)}>{tr('Убрать')}</button>}
+              {mode === 'event' && !coach && !cancelled && f.due > 0 && f.paid === 0 && !pays.some(x => x.player_id === f.player_id) && <button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 36 }} aria-label={tr('Освободить от взноса: {full_name}', { full_name: f.full_name })} onClick={() => void waive(f)}>{tr('Освободить')}</button>}
+              {!coach && f.due > 0 && <button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 36 }} aria-label={tr('{x}: {full_name}', { x: left <= 0 ? tr('Изменить сумму') : tr('Скидка'), full_name: f.full_name })} onClick={() => { setDiscountFor(discountFor === f.player_id ? null : f.player_id); setDiscount(String(f.due)); }}>{left <= 0 ? tr('Изменить сумму') : tr('Скидка')}</button>}
             </div>}
             {!coach && discountFor === f.player_id && (
               <div className="ks-line" style={{ marginBottom: 8 }}>
-                <input className="ks-input" inputMode="decimal" aria-label="Сумма к оплате" value={discount} onChange={e => setDiscount(e.target.value.replace(/[^\d.]/g, '').slice(0, 7))} />
-                <button type="button" className="ks-btn" style={{ width: 'auto' }} disabled={busy || discount === ''} onClick={() => void applyDiscount(f)}>Применить</button>
+                <input className="ks-input" inputMode="decimal" aria-label={tr('Сумма к оплате')} value={discount} onChange={e => setDiscount(e.target.value.replace(/[^\d.]/g, '').slice(0, 7))} />
+                <button type="button" className="ks-btn" style={{ width: 'auto' }} disabled={busy || discount === ''} onClick={() => void applyDiscount(f)}>{tr('Применить')}</button>
               </div>
             )}
           </div>
         );
       })}
-      <h2 className="ks-sub">Принять оплату</h2>
+      <h2 className="ks-sub">{tr('Принять оплату')}</h2>
       <div className="ks-actions" style={{ marginBottom: 8 }}>
-        <button type="button" className="ks-btn secondary sm" disabled={fees.every(f => f.due - f.paid <= 0)} onClick={() => setSel(new Set(fees.filter(f => f.due - f.paid > 0).map(f => f.player_id)))}>Выбрать всех должников</button>
-        <button type="button" className="ks-btn secondary sm" disabled={sel.size === 0} onClick={() => setSel(new Set())}>Снять выбор</button>
+        <button type="button" className="ks-btn secondary sm" disabled={fees.every(f => f.due - f.paid <= 0)} onClick={() => setSel(new Set(fees.filter(f => f.due - f.paid > 0).map(f => f.player_id)))}>{tr('Выбрать всех должников')}</button>
+        <button type="button" className="ks-btn secondary sm" disabled={sel.size === 0} onClick={() => setSel(new Set())}>{tr('Снять выбор')}</button>
       </div>
-      <p className="muted" style={{ fontSize: 13, marginBottom: 8 }}>Отметьте «Платит» у нужных игроков. Если сумму не указать, запишется остаток каждого.</p>
-      <label className="ks-label" htmlFor="ef-amt">Сумма с каждого, ₾ (необязательно)</label>
-      <input id="ef-amt" className="ks-input" inputMode="decimal" value={amt} onChange={e => setAmt(e.target.value.replace(/[^\d.]/g, '').slice(0, 7))} placeholder="Остаток" />
-      <label className="ks-label" htmlFor="ef-method">Способ</label>
+      <p className="muted" style={{ fontSize: 13, marginBottom: 8 }}>{tr('Отметьте «Платит» у нужных игроков. Если сумму не указать, запишется остаток каждого.')}</p>
+      <label className="ks-label" htmlFor="ef-amt">{tr('Сумма с каждого, ₾ (необязательно)')}</label>
+      <input id="ef-amt" className="ks-input" inputMode="decimal" value={amt} onChange={e => setAmt(e.target.value.replace(/[^\d.]/g, '').slice(0, 7))} placeholder={tr('Остаток')} />
+      <label className="ks-label" htmlFor="ef-method">{tr('Способ')}</label>
       <select id="ef-method" className="ks-select" value={method} onChange={e => setMethod(e.target.value)}>
-        <option value="">Выберите способ</option>
-        {METHODS.map(m => <option key={m}>{m}</option>)}
+        <option value="">{tr('Выберите способ')}</option>
+        {METHODS.map(m => <option key={m} value={m}>{tr(m)}</option>)}
       </select>
-      <label className="ks-label" htmlFor="ef-date">Дата</label>
+      <label className="ks-label" htmlFor="ef-date">{tr('Дата')}</label>
       <input id="ef-date" className="ks-input" type="date" value={date} onChange={e => setDate(e.target.value)} />
-      <label className="ks-label" htmlFor="ef-note">Комментарий</label>
+      <label className="ks-label" htmlFor="ef-note">{tr('Комментарий')}</label>
       <input id="ef-note" className="ks-input" value={note} onChange={e => setNote(e.target.value)} maxLength={120} />
-      <button type="button" className="ks-btn" disabled={busy || sel.size === 0} onClick={pay}>Записать оплату{sel.size ? ` (${sel.size})` : ''}</button>
+      <button type="button" className="ks-btn" disabled={busy || sel.size === 0} onClick={pay}>{tr('Записать оплату')}{sel.size ? ` (${sel.size})` : ''}</button>
       {msg && !msg.top && <p className={msg.ok ? 'ks-ok' : 'error'}>{msg.text}</p>}
       {pays.length > 0 && (
         <>
-          <h2 className="ks-sub">Платежи</h2>
+          <h2 className="ks-sub">{tr('Платежи')}</h2>
           {pays.map(p => (
             <ListRow
               key={p.id}
               title={`${p.full_name} · ${money(p.amount)}`}
-              sub={[`${fmtDate(p.paid_on)}${p.method ? ' · ' + p.method : ''}${p.comment ? ' · ' + p.comment : ''}`]}
-              end={!coach && p.amount > 0 && !p.cancelled ? <button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 36 }} aria-label={`Отменить оплату: ${p.full_name}`} disabled={busy} onClick={() => void cancelPay(p)}>Отменить</button> : p.cancelled ? <Pill tone="neutral">Отменен</Pill> : undefined}
+              sub={[`${fmtDate(p.paid_on)}${p.method ? ' · ' + tr(p.method) : ''}${p.comment ? ' · ' + p.comment : ''}`]}
+              end={!coach && p.amount > 0 && !p.cancelled ? <button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 36 }} aria-label={tr('Отменить оплату: {full_name}', { full_name: p.full_name })} disabled={busy} onClick={() => void cancelPay(p)}>{tr('Отменить')}</button> : p.cancelled ? <Pill tone="neutral">{tr('Отменен')}</Pill> : undefined}
             />
           ))}
         </>
