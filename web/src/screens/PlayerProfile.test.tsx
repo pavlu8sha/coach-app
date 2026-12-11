@@ -35,7 +35,7 @@ describe('профиль игрока: шапка и доступ', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Карточка игрока' }));
     expect(screen.getByLabelText('Карточка строится')).toBeInTheDocument();
     expect(screen.queryByRole('tablist', { name: 'Разделы профиля' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /К профилю/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
     expect(screen.getByRole('tablist', { name: 'Разделы профиля' })).toBeInTheDocument();
   });
 
