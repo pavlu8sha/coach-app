@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { seasonStart } from '../lib/seasonStats';
 import type { CardInput } from '../lib/playerCard';
 import { fake } from '../test/fakeSupabase';
+import { backStack } from '../nav/backStack';
 import * as card from '../lib/playerCard';
 import PlayerCardImage from './PlayerCardImage';
 
@@ -101,8 +102,19 @@ describe('предпросмотр карточки', () => {
   it('К1.1: «Назад» возвращает в профиль', () => {
     const onBack = vi.fn();
     open(input, onBack);
-    fireEvent.click(screen.getByRole('button', { name: /К профилю/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
     expect(onBack).toHaveBeenCalled();
+  });
+
+  it('К1.1: системная «Назад» (кнопка Telegram) закрывает карточку: обработчик есть в общем стеке', () => {
+    const onBack = vi.fn();
+    const before = backStack().size();
+    const { unmount } = open(input, onBack);
+    expect(backStack().size()).toBe(before + 1);
+    expect(backStack().invoke()).toBe(true);
+    expect(onBack).toHaveBeenCalledTimes(1);
+    unmount();
+    expect(backStack().size()).toBe(before);
   });
 });
 
@@ -317,5 +329,17 @@ describe('фото в карточке', () => {
     await new Promise(r => setTimeout(r, 30));
     expect(screen.getByRole('button', { name: 'Заменить фото' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Заменить фото' })).toBeEnabled();
+  });
+
+  it('К3: блок «Публичная ссылка» только у родителя (can_edit), у ребёнка и других его нет', async () => {
+    fake.rpc.player_photo_get = () => ({ photo: null, can_edit: false });
+    open();
+    await screen.findByText('Фото добавляет родитель.');
+    expect(screen.queryByRole('region', { name: 'Публичная ссылка' })).toBeNull();
+  });
+
+  it('К3: у родителя блок «Публичная ссылка» есть', async () => {
+    open();
+    expect(await screen.findByRole('region', { name: 'Публичная ссылка' })).toBeInTheDocument();
   });
 });

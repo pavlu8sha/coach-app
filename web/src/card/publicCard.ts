@@ -1,0 +1,115 @@
+// Публичная страница карточки игрока /card/<токен> (К3, docs/PLAYER_CARD_PUBLIC_ACCEPTANCE.md П2.1–П2.2).
+// Без входа, Telegram, сервис-воркера и хранения данных: один анонимный вызов public_player_card обычным fetch.
+// Показываются только поля, которые родитель включил (имя без фамилии, позиция, номер, группа, год); фото на странице нет.
+// Сезон на карточке: оформление макета, считается в браузере по дате, сервер его не отдаёт.
+// Любой текст из базы выводится через textContent. Неизвестная, отключённая и устаревшая ссылка выглядят одинаково.
+
+import { cardAlt, renderCardPng, seasonLabel, type CardModel } from '../lib/playerCard';
+import { tbilisiToday } from '../lib/campAttention';
+
+interface PublicCard { first_name?: string; position?: string; number?: number; group?: string; birth_year?: number }
+
+const TOKEN = /^[A-Za-z0-9_-]{24,200}$/;
+
+/** Токен из пути /card/<токен>; null, если путь или токен неверные. */
+export function cardTokenFromPath(pathname: string): string | null {
+  const parts = pathname.split('/').filter(Boolean);
+  if (parts.length !== 2 || parts[0] !== 'card') return null;
+  return TOKEN.test(parts[1]) ? parts[1] : null;
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cls?: string): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (text !== undefined) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+
+const isStr = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 80;
+const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 3000;
+
+function isCard(v: unknown): v is PublicCard {
+  const c = v as PublicCard | null;
+  return Boolean(c && typeof c === 'object' && (c.first_name === undefined || isStr(c.first_name)) && (c.position === undefined || isStr(c.position))
+    && (c.group === undefined || isStr(c.group)) && (c.number === undefined || isInt(c.number)) && (c.birth_year === undefined || isInt(c.birth_year)));
+}
+
+const model = (c: PublicCard): CardModel => ({
+  first: c.first_name ?? 'Игрок', last: null, number: c.number ?? null, position: c.position ?? null,
+  group: c.group ?? null, year: c.birth_year !== undefined ? String(c.birth_year) : null, season: seasonLabel(tbilisiToday()), theme: 'classic',
+});
+
+async function fetchCard(tok: string): Promise<{ data: unknown } | 'config' | 'error'> {
+  const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+  const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
+  if (!url || !key) return 'config';
+  try {
+    const res = await fetch(`${url}/rest/v1/rpc/public_player_card`, {
+      method: 'POST', headers: { apikey: key, 'Content-Type': 'application/json' }, body: JSON.stringify({ tok }),
+      cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer',
+    });
+    if (!res.ok) return 'error';
+    return { data: await res.json() };
+  } catch {
+    return 'error';
+  }
+}
+
+function message(root: HTMLElement, title: string, text: string, retry?: () => void) {
+  const m = el('main');
+  m.append(el('h1', title), el('p', text, 'muted'));
+  if (retry) {
+    const b = el('button', 'Повторить', 'btn');
+    b.type = 'button';
+    b.addEventListener('click', retry);
+    m.append(b);
+  }
+  root.replaceChildren(m);
+}
+
+async function render(root: HTMLElement, c: PublicCard) {
+  const m = model(c);
+  const main = el('main');
+  const alt = cardAlt(m, false);
+  try {
+    const blob = await renderCardPng(m, null);
+    const img = el('img', undefined, 'pcard');
+    img.src = URL.createObjectURL(blob);
+    img.alt = alt;
+    main.append(img);
+  } catch {
+    // Браузер не смог нарисовать картинку: тот же набор полей текстом
+    const s = el('section', undefined, 'card');
+    s.setAttribute('aria-label', alt);
+    s.append(el('h1', m.first));
+    for (const t of [m.position, m.group, m.year ? `Год рождения ${m.year}` : null, m.number !== null ? `Номер ${m.number}` : null]) if (t) s.append(el('p', t));
+    s.append(el('p', `Сезон ${m.season}`, 'muted'));
+    main.append(s);
+  }
+  root.replaceChildren(main);
+}
+
+export function mountPublicCard(root: HTMLElement, pathname: string): void {
+  const tok = cardTokenFromPath(pathname);
+  const dead = () => message(root, 'Ссылка не работает', 'Попросите родителя прислать новую ссылку.');
+  if (!tok) return dead();
+  let busy = false;
+  const load = async () => {
+    if (busy) return;
+    busy = true;
+    root.replaceChildren(el('p', 'Загрузка…', 'muted'));
+    try {
+      const r = await fetchCard(tok);
+      if (r === 'config') return message(root, 'Не удалось загрузить карточку', 'Страница временно недоступна. Попробуйте позже.', load);
+      if (r === 'error') return message(root, 'Не удалось загрузить карточку', 'Нет связи с сервером. Попробуйте ещё раз.', load);
+      if (r.data === null || r.data === undefined) return dead();
+      if (!isCard(r.data)) return message(root, 'Не удалось загрузить карточку', 'Ответ сервера не распознан. Попробуйте позже.', load);
+      await render(root, r.data);
+    } catch {
+      message(root, 'Не удалось загрузить карточку', 'Нет связи с сервером. Попробуйте ещё раз.', load);
+    } finally {
+      busy = false;
+    }
+  };
+  void load();
+}

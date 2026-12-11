@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { BackNav } from '../ui/nav';
+import PlayerCardLink from './PlayerCardLink';
 import { errMsg } from '../lib/coach';
 import { PhotoError, photoFailText, preparePhoto } from '../lib/photoPrepare';
 import { CARD_THEMES, cardAlt, cardFileName, cardModel, loadCardOpts, renderCardPng, saveCardOpts, type CardInput, type CardOpts, type CardTheme } from '../lib/playerCard';
@@ -155,7 +157,7 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
   return (
     <main className="page">
       <div style={{ marginBottom: 8 }}>
-        <button type="button" className="ks-btn secondary" style={{ width: 'auto' }} onClick={onBack}>← К профилю</button>
+        <BackNav onBack={onBack} />
       </div>
       {preview ? (
         <img className="ks-pcard" src={preview} alt={cardAlt(m, photoUrl !== null)} />
@@ -212,12 +214,14 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
         {phError && <p role="alert" className="error">{phError}</p>}
       </section>
 
+      {ph.status === 'ready' && ph.canEdit && <PlayerCardLink key={playerId} playerId={playerId} />}
+
       {error && <p role="alert" className="error">Не удалось создать картинку. Попробуйте ещё раз.</p>}
       <div className="ks-pcard-actions">
         <button type="button" className="ks-btn" disabled={busy || ph.status !== 'ready'} onClick={() => void save()}>Сохранить картинку</button>
         {canShareFiles() && <button type="button" className="ks-btn secondary" disabled={busy || ph.status !== 'ready'} onClick={() => void share()}>Поделиться</button>}
       </div>
-      <p className="muted">Картинка остаётся у вас на устройстве. Ссылку на карточку это не создаёт. Если файл не скачался, нажмите на картинку и удерживайте её, затем выберите «Сохранить».</p>
+      <p className="muted">Картинка остаётся у вас на устройстве и сама ссылку не создаёт. Если файл не скачался, нажмите на картинку и удерживайте её, затем выберите «Сохранить».</p>
     </main>
   );
 }

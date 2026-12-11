@@ -1,0 +1,120 @@
+// Публичная ссылка на карточку в приложении (К3, П2.3–П2.4; docs/PLAYER_CARD_PUBLIC_ACCEPTANCE.md).
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fake } from '../test/fakeSupabase';
+import PlayerCardLink from './PlayerCardLink';
+
+const TOK = 'b'.repeat(64);
+let link: { active: boolean; fields?: Record<string, boolean> };
+const open = () => render(<PlayerCardLink playerId="p1" />);
+const ready = () => screen.findByRole('checkbox', { name: 'В ссылке: Имя' });
+
+beforeEach(() => {
+  link = { active: false };
+  fake.rpc.player_card_link_get = () => link;
+  fake.rpc.player_card_link_create = () => { link = { active: true, fields: { first_name: true, position: false, number: false, group: false, birth_year: false } }; return TOK; };
+  fake.rpc.player_card_link_regen = () => 'c'.repeat(64);
+  fake.rpc.player_card_link_set = () => null;
+  fake.rpc.player_card_link_revoke = () => { link = { active: false }; return null; };
+  Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn(async () => undefined) }, configurable: true });
+});
+
+describe('публичная ссылка: выпуск', () => {
+  it('П2.3: по умолчанию все поля выключены, создать нельзя; фамилии и фото среди полей нет', async () => {
+    open();
+    await ready();
+    expect(screen.getAllByRole('checkbox').map(c => (c as HTMLInputElement).checked)).toEqual([false, false, false, false, false]);
+    expect(screen.getAllByRole('checkbox').map(c => c.getAttribute('aria-label'))).toEqual(['В ссылке: Имя', 'В ссылке: Позиция', 'В ссылке: Номер', 'В ссылке: Группа', 'В ссылке: Год рождения']);
+    expect(screen.getByRole('button', { name: 'Создать ссылку' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'В ссылке: Имя' }));
+    expect(screen.getByRole('button', { name: 'Создать ссылку' })).toBeEnabled();
+  });
+
+  it('П2.3: создание требует подтверждения; адрес показывается один раз и копируется', async () => {
+    open();
+    fireEvent.click(await ready());
+    fireEvent.click(screen.getByRole('button', { name: 'Создать ссылку' }));
+    expect(fake.rpcCalls('player_card_link_create')).toHaveLength(0);
+    expect(screen.getByRole('group', { name: 'Подтверждение' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Создать' }));
+    const addr = (await screen.findByLabelText('Адрес ссылки', { selector: 'input' })) as HTMLInputElement;
+    expect(addr.value).toBe(`${window.location.origin}/card/${TOK}`);
+    expect(fake.rpcCalls('player_card_link_create')).toEqual([{ p: 'p1', fields: { first_name: true, position: false, number: false, group: false, birth_year: false } }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Копировать' }));
+    await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledWith(`${window.location.origin}/card/${TOK}`));
+  });
+
+  it('отмена подтверждения ничего не создаёт', async () => {
+    open();
+    fireEvent.click(await ready());
+    fireEvent.click(screen.getByRole('button', { name: 'Создать ссылку' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Отмена' }));
+    expect(fake.rpcCalls('player_card_link_create')).toHaveLength(0);
+    expect(screen.getByRole('button', { name: 'Создать ссылку' })).toBeInTheDocument();
+  });
+
+  it('П2.4: двойное нажатие «Создать» выпускает одну ссылку', async () => {
+    open();
+    fireEvent.click(await ready());
+    fireEvent.click(screen.getByRole('button', { name: 'Создать ссылку' }));
+    const go = screen.getByRole('button', { name: 'Создать' });
+    fireEvent.click(go);
+    fireEvent.click(go);
+    await screen.findByLabelText('Адрес ссылки', { selector: 'input' });
+    expect(fake.rpcCalls('player_card_link_create')).toHaveLength(1);
+  });
+
+  it('П2.4: ошибка выпуска: понятный текст, адреса нет, ссылка не считается созданной', async () => {
+    fake.rpc.player_card_link_create = () => ({ error: { message: 'link exists', code: '23505' } });
+    open();
+    fireEvent.click(await ready());
+    fireEvent.click(screen.getByRole('button', { name: 'Создать ссылку' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Создать' }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Адрес ссылки', { selector: 'input' })).toBeNull();
+  });
+
+  it('П2.4: сбой загрузки состояния не превращается в «ссылки нет»: повтор', async () => {
+    fake.rpc.player_card_link_get = () => ({ error: { message: 'network', code: '' } });
+    open();
+    expect(await screen.findByRole('button', { name: 'Повторить' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Создать ссылку' })).toBeNull();
+  });
+});
+
+describe('публичная ссылка: управление', () => {
+  beforeEach(() => { link = { active: true, fields: { first_name: true, position: true, number: false, group: false, birth_year: false } }; });
+
+  it('П2.3: активная ссылка: поля подставлены, адрес не показывается (не хранится)', async () => {
+    open();
+    await ready();
+    expect((screen.getByRole('checkbox', { name: 'В ссылке: Позиция' }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByLabelText('Адрес ссылки', { selector: 'input' })).toBeNull();
+    expect(screen.getByText(/Адрес не хранится/)).toBeInTheDocument();
+  });
+
+  it('смена полей отправляет набор; пустой набор сохранить нельзя', async () => {
+    open();
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'В ссылке: Номер' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить поля' }));
+    await waitFor(() => expect(fake.rpcCalls('player_card_link_set')).toEqual([{ p: 'p1', fields: { first_name: true, position: true, number: true, group: false, birth_year: false } }]));
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'В ссылке: Номер' })).not.toBeChecked()); // после сохранения поля перечитаны с сервера
+    ['Имя', 'Позиция'].forEach(n => fireEvent.click(screen.getByRole('checkbox', { name: `В ссылке: ${n}` })));
+    expect(screen.getByRole('button', { name: 'Сохранить поля' })).toBeDisabled();
+  });
+
+  it('«Выпустить новую» показывает новый адрес', async () => {
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Выпустить новую' }));
+    const addr = (await screen.findByLabelText('Адрес ссылки', { selector: 'input' })) as HTMLInputElement;
+    expect(addr.value).toBe(`${window.location.origin}/card/${'c'.repeat(64)}`);
+  });
+
+  it('«Отключить» возвращает к выпуску', async () => {
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Отключить' }));
+    expect(await screen.findByRole('button', { name: 'Создать ссылку' })).toBeInTheDocument();
+    expect(fake.rpcCalls('player_card_link_revoke')).toEqual([{ p: 'p1' }]);
+  });
+});
