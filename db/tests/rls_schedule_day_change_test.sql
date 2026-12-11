@@ -3,7 +3,7 @@
 -- Даты будущего: 2099-11-07 (суббота, isodow 6). Для open_session нужен слот на сегодняшний день недели (по Тбилиси).
 begin;
 create extension if not exists pgtap;
-select plan(73);
+select plan(80);
 
 drop table if exists schedule_day_change_log, schedule_day_changes cascade;
 alter default privileges in schema public grant select, insert, update, delete on tables to anon, authenticated, service_role;
@@ -225,10 +225,14 @@ select as_user('00000000-0000-0000-0000-0000000000a1');
 select schedule_day_change_set('00000000-0000-0000-0000-0000000000e4', (now() at time zone 'Asia/Tbilisi')::date, '00000000-0000-0000-0000-0000000005a4', '17:00', null, 'Новый стадион', false, null, false);
 select as_user('00000000-0000-0000-0000-0000000000b1');
 select is((select location from parent_calendar('00000000-0000-0000-0000-00000000d007', (now() at time zone 'Asia/Tbilisi')::date, (now() at time zone 'Asia/Tbilisi')::date) where event_type = 'training' and title not like 'Вратарская%'), 'Новый стадион', 'открытая сессия, время прежнее, меняется место: календарь родителя отдаёт новое место');
+select ok((select title from parent_calendar('00000000-0000-0000-0000-00000000d007', (now() at time zone 'Asia/Tbilisi')::date, (now() at time zone 'Asia/Tbilisi')::date) where event_type = 'training' and title not like 'Вратарская%') like '%, место изменено', 'открытая сессия, время прежнее: заголовок «место изменено», не «время изменено»');
+select is((select title from parent_calendar('00000000-0000-0000-0000-00000000d007', (now() at time zone 'Asia/Tbilisi')::date, (now() at time zone 'Asia/Tbilisi')::date) where event_type = 'training' and title not like 'Вратарская%') like '%время изменено%', false, 'открытая сессия, время прежнее: в заголовке нет «время изменено»');
 select as_user('00000000-0000-0000-0000-0000000000a1');
 select schedule_day_change_set('00000000-0000-0000-0000-0000000000e4', (now() at time zone 'Asia/Tbilisi')::date, '00000000-0000-0000-0000-0000000005a4', '16:45', null, 'Другой стадион', false, null, false);
 select as_user('00000000-0000-0000-0000-0000000000b1');
 select is((select location from parent_calendar('00000000-0000-0000-0000-00000000d007', (now() at time zone 'Asia/Tbilisi')::date, (now() at time zone 'Asia/Tbilisi')::date) where event_type = 'training' and title not like 'Вратарская%'), 'Другой стадион', 'открытая сессия, время и место: календарь отдаёт новое место');
+select ok((select title from parent_calendar('00000000-0000-0000-0000-00000000d007', (now() at time zone 'Asia/Tbilisi')::date, (now() at time zone 'Asia/Tbilisi')::date) where event_type = 'training' and title not like 'Вратарская%') like '%, время изменено (обычно 17:00)%', 'открытая сессия, время и место: заголовок «время изменено (обычно 17:00)»');
+select is((select title from parent_calendar('00000000-0000-0000-0000-00000000d007', (now() at time zone 'Asia/Tbilisi')::date, (now() at time zone 'Asia/Tbilisi')::date) where event_type = 'training' and title not like 'Вратарская%') not like '%место изменено%', true, 'открытая сессия, время и место: заголовок про время, а не про место');
 select is((select event_time::text from parent_calendar('00000000-0000-0000-0000-00000000d007', (now() at time zone 'Asia/Tbilisi')::date, (now() at time zone 'Asia/Tbilisi')::date) where event_type = 'training' and title not like 'Вратарская%'), '16:45:00', 'открытая сессия, время и место: время тоже новое, строка одна');
 select as_user('00000000-0000-0000-0000-0000000000a1');
 select schedule_day_change_clear('00000000-0000-0000-0000-0000000000e4', (now() at time zone 'Asia/Tbilisi')::date, '00000000-0000-0000-0000-0000000005a4', false);
@@ -241,6 +245,21 @@ select is((select location from parent_calendar('00000000-0000-0000-0000-0000000
 select as_user('00000000-0000-0000-0000-0000000000a1');
 select schedule_day_change_clear('00000000-0000-0000-0000-0000000000e4', (now() at time zone 'Asia/Tbilisi')::date, '00000000-0000-0000-0000-0000000005a4', false);
 reset role;
+
+-- P2 PR #1073: изменение только места: текст сообщения и заголовок календаря говорят про место, а не про время (ветка расписания)
+select as_user('00000000-0000-0000-0000-0000000000a1');
+create temp table pv2 as select schedule_day_change_preview('00000000-0000-0000-0000-0000000000e1', '2099-11-14', '00000000-0000-0000-0000-0000000005a1', '17:00', null, 'Арена', false, null) as j;
+grant all on pv2 to authenticated;
+select is((select j->>'text' from pv2), 'U9: место тренировки в сб 14.11 в 17:00 изменено: Арена', 'место: текст предпросмотра про место, без «17:00 вместо 17:00»');
+select schedule_day_change_set('00000000-0000-0000-0000-0000000000e1', '2099-11-14', '00000000-0000-0000-0000-0000000005a1', '17:00', null, 'Арена', false, null, false);
+select as_user('00000000-0000-0000-0000-0000000000b1');
+select is((select title from parent_calendar('00000000-0000-0000-0000-00000000d001', '2099-11-14', '2099-11-14') where event_type = 'training' and title not like 'Вратарская%'), 'Тренировка по расписанию, место изменено', 'место: заголовок календаря (расписание) про место');
+select as_user('00000000-0000-0000-0000-0000000000a1');
+select schedule_day_change_set('00000000-0000-0000-0000-0000000000e1', '2099-11-14', '00000000-0000-0000-0000-0000000005a1', '17:30', null, 'Арена', false, null, false);
+select as_user('00000000-0000-0000-0000-0000000000b1');
+select is((select title from parent_calendar('00000000-0000-0000-0000-00000000d001', '2099-11-14', '2099-11-14') where event_type = 'training' and title not like 'Вратарская%'), 'Тренировка по расписанию, время изменено (обычно 17:00)', 'время и место: заголовок календаря (расписание) про время');
+reset role;
+delete from schedule_day_changes where day = '2099-11-14';
 
 -- P1 PR #1073: два групповых слота в один день: меняется только первый (его берёт open_session), второй отклонён, время первого не затрагивается
 reset role;

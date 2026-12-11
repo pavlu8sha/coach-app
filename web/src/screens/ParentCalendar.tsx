@@ -61,6 +61,7 @@ function statusLabel(event: CalendarEvent) {
   }
   if (event.event_type === 'match') return 'Матч';
   if (event.title.includes('время изменено')) return 'Время изменено';
+  if (event.title.includes('место изменено')) return 'Место изменено';
   return event.title.includes('расписанию') ? 'По расписанию' : 'Предстоит';
 }
 

@@ -73,6 +73,18 @@ describe('календарь родителя', () => {
     expect(screen.getByText('18:30')).toBeInTheDocument();
   });
 
+  it('изменено только место (в том числе у открытой сессии): подпись «Место изменено», не «Время изменено»', async () => {
+    const t = new Date();
+    const key = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+    fake.rpc.parent_calendar = (a: { p_from: string }) => [
+      { event_id: 'session:x1', event_date: key, event_time: '17:00:00', event_type: 'training', title: 'Групповая тренировка, место изменено', location: 'Арена', event_status: 'upcoming', attendance_status: null },
+    ].filter(() => !!a.p_from);
+    render(<ParentCalendar />);
+    expect(await screen.findByText('Групповая тренировка, место изменено')).toBeInTheDocument();
+    expect(screen.getByText('Место изменено')).toBeInTheDocument();
+    expect(screen.queryByText('Время изменено')).toBeNull();
+  });
+
   it('не подменяет ошибку загрузки пустым календарем', async () => {
     fake.rpc.parent_calendar = () => ({ data: null, error: { message: 'permission denied' } });
     render(<ParentCalendar />);

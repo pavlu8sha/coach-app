@@ -80,10 +80,17 @@ begin
     t := grp || ': тренировка в ' || sdc_when(d) || ' в ' || to_char(orig, 'HH24:MI') || ' отменена';
   elsif kind = 'reset' then
     t := grp || ': тренировка в ' || sdc_when(d) || ' снова в ' || to_char(orig, 'HH24:MI') || ', как обычно';
-  else
+  elsif nstart is not null and nstart <> orig then
     t := grp || ': время тренировки в ' || sdc_when(d) || ' изменено: ' || to_char(nstart, 'HH24:MI') || ' вместо ' || to_char(orig, 'HH24:MI');
     if nend is not null then t := t || ' (до ' || to_char(nend, 'HH24:MI') || ')'; end if;
     if nullif(trim(loc), '') is not null and loc is distinct from slot_loc then t := t || '. Место: ' || trim(loc); end if;
+  elsif nullif(trim(loc), '') is not null and loc is distinct from slot_loc then
+    -- время прежнее, меняется только место: не пишем «17:00 вместо 17:00»
+    t := grp || ': место тренировки в ' || sdc_when(d) || ' в ' || to_char(orig, 'HH24:MI') || ' изменено: ' || trim(loc);
+    if nend is not null then t := t || ' (до ' || to_char(nend, 'HH24:MI') || ')'; end if;
+  else
+    t := grp || ': тренировка в ' || sdc_when(d) || ' в ' || to_char(orig, 'HH24:MI') || ', детали изменены';
+    if nend is not null then t := t || ' (до ' || to_char(nend, 'HH24:MI') || ')'; end if;
   end if;
   if kind <> 'reset' and nullif(trim(note), '') is not null then t := t || '. ' || trim(note); end if;
   if again and kind <> 'reset' then t := 'Еще раз изменено: ' || t; end if;
@@ -331,7 +338,11 @@ begin
     select
       ('session:' || s.id::text)::text, (s.starts_at at time zone 'Asia/Tbilisi')::date,
       (s.starts_at at time zone 'Asia/Tbilisi')::time, 'training'::text,
-      case when s.kind = 'training' then 'Групповая тренировка' else 'Тренировка' end::text,
+      (case when s.kind = 'training' then 'Групповая тренировка' else 'Тренировка' end
+        -- те же признаки изменения, что в ветке расписания: по ним экран ставит статус
+        || case when c3.new_starts is not null and c3.new_starts <> w3.starts_at then ', время изменено (обычно ' || to_char(w3.starts_at, 'HH24:MI') || ')'
+                when nullif(trim(c3.new_location), '') is not null and c3.new_location is distinct from coalesce(w3.location, gr.location) then ', место изменено'
+                else '' end)::text,
       coalesce(c3.new_location, w3.location, gr.location)::text,
       case when (s.starts_at at time zone 'Asia/Tbilisi')::date < (now() at time zone 'Asia/Tbilisi')::date
         then 'past' else 'upcoming' end::text,
@@ -342,7 +353,7 @@ begin
     left join schedule_day_changes c3 on c3.group_id = s.group_id and c3.day = tbilisi_day(s.starts_at) and not c3.cancelled
     -- место слота расписания (первый групповой слот этого дня недели) как запасное перед местом группы, как в ветке расписания
     left join lateral (
-      select w.location from weekly_schedule w
+      select w.location, w.starts_at from weekly_schedule w
       where w.group_id = s.group_id and w.kind = 'Групповая' and w.weekday = extract(isodow from (s.starts_at at time zone 'Asia/Tbilisi'))::int
       order by w.starts_at, w.id limit 1
     ) w3 on true
@@ -418,7 +429,8 @@ begin
       case when c.id is not null and not c.cancelled and c.new_starts is not null then c.new_starts else ws.starts_at end,
       'training'::text,
       case when c.cancelled then 'Тренировка отменена'
-        when c.id is not null then 'Тренировка по расписанию, время изменено (обычно ' || to_char(ws.starts_at, 'HH24:MI') || ')'
+        when c.new_starts is not null and c.new_starts <> ws.starts_at then 'Тренировка по расписанию, время изменено (обычно ' || to_char(ws.starts_at, 'HH24:MI') || ')'
+        when nullif(trim(c.new_location), '') is not null and c.new_location is distinct from coalesce(ws.location, gr.location) then 'Тренировка по расписанию, место изменено'
         else case ws.kind when 'Вратарская' then 'Вратарская тренировка'
           when 'Индивидуальная' then 'Индивидуальная тренировка' else 'Тренировка по расписанию' end end::text,
       coalesce(case when c.cancelled then null else c.new_location end, ws.location, gr.location)::text,
