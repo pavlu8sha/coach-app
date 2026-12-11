@@ -8,7 +8,9 @@
  *
  * Язык: английский, только если Telegram сообщил язык пользователя и он не
  * русский. В веб-версии и в тестах — русский. Для проверки можно открыть
- * приложение с ?lang=en или ?lang=ru: выбор запоминается на устройстве.
+ * приложение с ?lang=en или ?lang=ru или выбрать язык переключателем в
+ * профиле (у тренера — в «Группе», у администратора — в «Еще»): выбор
+ * запоминается на устройстве.
  */
 import { tgApp } from '../lib/telegram';
 import { EN } from './en';
@@ -42,6 +44,23 @@ export function lang(): Lang {
   if (s) return s;
   const code = tgApp()?.initDataUnsafe?.user?.language_code;
   return code && !code.startsWith('ru') ? 'en' : 'ru';
+}
+
+/**
+ * Выбор языка в приложении (переключатель «Русский / English»): запоминается на
+ * устройстве и перезапускает экран, чтобы все тексты, включая посчитанные при
+ * загрузке, сменились сразу.
+ */
+export function setLang(l: Lang, open: (url: string) => void = u => window.location.replace(u)): void {
+  try {
+    window.localStorage.setItem(KEY, l);
+  } catch {
+    /* без хранилища выбор не запомнится */
+  }
+  // Перезапуск по тому же адресу без ?lang=, иначе ссылка с ?lang= перебила бы выбор.
+  const url = new URL(window.location.href);
+  url.searchParams.delete('lang');
+  open(url.toString());
 }
 
 /** Только для тестов: принудительно включить язык (null — снять). */

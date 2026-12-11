@@ -20,6 +20,12 @@
 - Я7. Переводы без кириллицы, с теми же подстановками и пробелами по краям, что у ключа.
 - Я8. Экран рендерится по-английски при английском языке.
 
+## Переключатель языка
+
+В профиле родителя (у тренера в «Группе», у администратора в «Еще» в следующих частях) есть переключатель «Русский / English». Выбор запоминается на устройстве (`ks.lang`) и сильнее языка Telegram; экран перезапускается по тому же адресу без `?lang=`.
+
+- Я10: выбор сохраняется в `ks.lang`, перезапуск идет по адресу без `?lang=`, повторное нажатие на текущий язык ничего не делает.
+
 ## Что переведено в PR-1 (режим родителя)
 
 Нижнее меню родителя и полоса режима тренера; вкладки «Ребенок» (Home, PlayerProfile, Link, LinkOnboarding, LinkStatus, ConsentAccept), «Расписание» (ParentSchedule, ParentCalendar, Booking), «Матчи» (Matches, MatchRsvp, MatchResultRow), «Оплата» (Payments, PaymentInfo), «Профиль» (Profile, MyKids, MyData, ParentEquipment, ParentOrderForm, ParentCamps); общие Message, ConfirmSheet, Lightbox, NotifyToggle, HomeScreenPrompt, ExpandableTextarea, components; тексты ошибок lib/userError, lib/matchRsvp (ответы и ошибки), lib/parentMatches.
