@@ -38,11 +38,40 @@ describe('публичная ссылка: выпуск', () => {
     expect(fake.rpcCalls('player_card_link_create')).toHaveLength(0);
     expect(screen.getByRole('group', { name: 'Подтверждение' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Создать' }));
-    const addr = (await screen.findByLabelText('Адрес ссылки', { selector: 'input' })) as HTMLInputElement;
+    const addr = (await screen.findByLabelText('Адрес ссылки', { selector: 'textarea' })) as HTMLTextAreaElement;
     expect(addr.value).toBe(`${window.location.origin}/card/${TOK}`);
     expect(fake.rpcCalls('player_card_link_create')).toEqual([{ p: 'p1', fields: { first_name: true, position: false, number: false, group: false, birth_year: false } }]);
     fireEvent.click(screen.getByRole('button', { name: 'Копировать' }));
     await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledWith(`${window.location.origin}/card/${TOK}`));
+  });
+
+  it('«Открыть» в Telegram открывает ссылку во внешнем браузере без копирования', async () => {
+    const openLink = vi.fn();
+    (window as unknown as { Telegram: unknown }).Telegram = { WebApp: { initData: 'x', openLink, ready() {}, expand() {}, themeParams: {} } };
+    try {
+      open();
+      fireEvent.click(await ready());
+      fireEvent.click(screen.getByRole('button', { name: 'Создать ссылку' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Создать' }));
+      await screen.findByLabelText('Адрес ссылки', { selector: 'textarea' });
+      fireEvent.click(screen.getByRole('button', { name: 'Открыть' }));
+      expect(openLink).toHaveBeenCalledWith(`${window.location.origin}/card/${TOK}`);
+    } finally {
+      delete (window as unknown as { Telegram?: unknown }).Telegram;
+    }
+  });
+
+  it('если буфер обмена недоступен, адрес выделяется целиком для ручного копирования', async () => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn(async () => { throw new Error('no'); }) }, configurable: true });
+    open();
+    fireEvent.click(await ready());
+    fireEvent.click(screen.getByRole('button', { name: 'Создать ссылку' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Создать' }));
+    const addr = (await screen.findByLabelText('Адрес ссылки', { selector: 'textarea' })) as HTMLTextAreaElement;
+    fireEvent.click(screen.getByRole('button', { name: 'Копировать' }));
+    await screen.findByText(/Не удалось скопировать/);
+    expect(addr.selectionStart).toBe(0);
+    expect(addr.selectionEnd).toBe(addr.value.length);
   });
 
   it('отмена подтверждения ничего не создаёт', async () => {
@@ -61,7 +90,7 @@ describe('публичная ссылка: выпуск', () => {
     const go = screen.getByRole('button', { name: 'Создать' });
     fireEvent.click(go);
     fireEvent.click(go);
-    await screen.findByLabelText('Адрес ссылки', { selector: 'input' });
+    await screen.findByLabelText('Адрес ссылки', { selector: 'textarea' });
     expect(fake.rpcCalls('player_card_link_create')).toHaveLength(1);
   });
 
@@ -72,7 +101,7 @@ describe('публичная ссылка: выпуск', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Создать ссылку' }));
     fireEvent.click(screen.getByRole('button', { name: 'Создать' }));
     expect(await screen.findByRole('alert')).toBeInTheDocument();
-    expect(screen.queryByLabelText('Адрес ссылки', { selector: 'input' })).toBeNull();
+    expect(screen.queryByLabelText('Адрес ссылки', { selector: 'textarea' })).toBeNull();
   });
 
   it('П2.4: сбой загрузки состояния не превращается в «ссылки нет»: повтор', async () => {
@@ -90,7 +119,7 @@ describe('публичная ссылка: управление', () => {
     open();
     await ready();
     expect((screen.getByRole('checkbox', { name: 'В ссылке: Позиция' }) as HTMLInputElement).checked).toBe(true);
-    expect(screen.queryByLabelText('Адрес ссылки', { selector: 'input' })).toBeNull();
+    expect(screen.queryByLabelText('Адрес ссылки', { selector: 'textarea' })).toBeNull();
     expect(screen.getByText(/Адрес не хранится/)).toBeInTheDocument();
   });
 
@@ -107,7 +136,7 @@ describe('публичная ссылка: управление', () => {
   it('«Выпустить новую» показывает новый адрес', async () => {
     open();
     fireEvent.click(await screen.findByRole('button', { name: 'Выпустить новую' }));
-    const addr = (await screen.findByLabelText('Адрес ссылки', { selector: 'input' })) as HTMLInputElement;
+    const addr = (await screen.findByLabelText('Адрес ссылки', { selector: 'textarea' })) as HTMLTextAreaElement;
     expect(addr.value).toBe(`${window.location.origin}/card/${'c'.repeat(64)}`);
   });
 

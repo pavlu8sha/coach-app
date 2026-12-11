@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { errMsg } from '../lib/coach';
+import { tgApp, inTelegram } from '../lib/telegram';
 
 // Публичная ссылка на карточку (К3, docs/PLAYER_CARD_PUBLIC_ACCEPTANCE.md П2.3–П2.4). Видит только родитель.
 // Публично только выбранные поля: имя (без фамилии), позиция, номер, группа, год рождения. Токен показывается один раз.
@@ -23,6 +24,7 @@ export default function PlayerCardLink({ playerId }: { playerId: string }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const addrRef = useRef<HTMLTextAreaElement>(null);
   const lock = useRef(false);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -82,7 +84,18 @@ export default function PlayerCardLink({ playerId }: { playerId: string }) {
 
   const copy = async () => {
     if (!tok) return;
-    try { await navigator.clipboard.writeText(cardLinkUrl(tok)); setNote('Ссылка скопирована.'); } catch { setNote('Не удалось скопировать: выделите адрес и скопируйте вручную.'); }
+    try { await navigator.clipboard.writeText(cardLinkUrl(tok)); setNote('Ссылка скопирована.'); } catch {
+      addrRef.current?.select(); // выделяем весь адрес целиком: частично скопированный адрес открывается как «Ссылка не работает»
+      setNote('Не удалось скопировать: адрес выделен, скопируйте его вручную целиком или нажмите «Открыть».');
+    }
+  };
+  // Открыть в браузере без копирования: в Telegram через openLink, иначе новая вкладка
+  const openIt = () => {
+    if (!tok) return;
+    const url = cardLinkUrl(tok);
+    const app = tgApp();
+    if (inTelegram() && app?.openLink) app.openLink(url);
+    else window.open(url, '_blank', 'noopener,noreferrer');
   };
   const share = async () => {
     if (!tok) return;
@@ -127,9 +140,10 @@ export default function PlayerCardLink({ playerId }: { playerId: string }) {
               {tok ? (
                 <div role="group" aria-label="Адрес ссылки">
                   <p className="muted">Адрес показывается один раз. Скопируйте его сейчас.</p>
-                  <input className="ks-input" readOnly aria-label="Адрес ссылки" value={cardLinkUrl(tok)} onFocus={e => e.currentTarget.select()} />
+                  <textarea ref={addrRef} className="ks-input" readOnly rows={4} aria-label="Адрес ссылки" value={cardLinkUrl(tok)} onFocus={e => e.currentTarget.select()} style={{ width: '100%', wordBreak: 'break-all', resize: 'none' }} />
                   <div className="ks-pcard-actions">
                     <button type="button" className="ks-btn" onClick={() => void copy()}>Копировать</button>
+                    <button type="button" className="ks-btn secondary" onClick={openIt}>Открыть</button>
                     {typeof navigator.share === 'function' && <button type="button" className="ks-btn secondary" onClick={() => void share()}>Поделиться</button>}
                   </div>
                 </div>
