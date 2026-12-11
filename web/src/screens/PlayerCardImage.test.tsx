@@ -330,4 +330,16 @@ describe('фото в карточке', () => {
     expect(screen.getByRole('button', { name: 'Заменить фото' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Заменить фото' })).toBeEnabled();
   });
+
+  it('К3: блок «Публичная ссылка» только у родителя (can_edit), у ребёнка и других его нет', async () => {
+    fake.rpc.player_photo_get = () => ({ photo: null, can_edit: false });
+    open();
+    await screen.findByText('Фото добавляет родитель.');
+    expect(screen.queryByRole('region', { name: 'Публичная ссылка' })).toBeNull();
+  });
+
+  it('К3: у родителя блок «Публичная ссылка» есть', async () => {
+    open();
+    expect(await screen.findByRole('region', { name: 'Публичная ссылка' })).toBeInTheDocument();
+  });
 });

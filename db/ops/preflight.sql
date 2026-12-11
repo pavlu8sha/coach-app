@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0272 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0273 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -355,7 +355,8 @@ with m(migration, applied) as (values
     and has_function_privilege('authenticated', to_regprocedure('public.owner_direction_report(date,date)'), 'execute')
     and not has_function_privilege('anon', to_regprocedure('public.owner_direction_report(date,date)'), 'execute')
     and not has_function_privilege('public', to_regprocedure('public.owner_direction_report(date,date)'), 'execute')
-  ), false))
+  ), false)),
+  ('0273_player_card_link', coalesce(to_regclass('public.player_card_links') is not null and to_regprocedure('public.player_card_link_create(uuid,jsonb)') is not null and to_regprocedure('public.player_card_link_set(uuid,jsonb)') is not null and to_regprocedure('public.player_card_link_revoke(uuid)') is not null and to_regprocedure('public.player_card_link_regen(uuid)') is not null and to_regprocedure('public.player_card_link_get(uuid)') is not null and to_regprocedure('public.public_player_card(text)') is not null and not has_table_privilege('authenticated', to_regclass('public.player_card_links'), 'select') and not has_function_privilege('anon', to_regprocedure('public.player_card_link_create(uuid,jsonb)'), 'execute') and has_function_privilege('anon', to_regprocedure('public.public_player_card(text)'), 'execute'), false))
 ),
 overrides(migration, status) as (
   select '0047_ind_no_autobook', case

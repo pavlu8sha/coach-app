@@ -72,7 +72,7 @@ preflight_partial "без 0207 и 0208" '0207_eq_freeze_2c|0208_eq_auto_recalc' 
 preflight_partial "без 0205, 0207 и 0208" '0205_eq_bundle_model|0207_eq_freeze_2c|0208_eq_auto_recalc' 0205_eq_bundle_model 0207_eq_freeze_2c 0208_eq_auto_recalc
 preflight_partial "без 0208" '0208_eq_auto_recalc' 0208_eq_auto_recalc
 # 0209 (профиль игрока, #654) самостоятельна: на базе без неё preflight не должен падать (to_regclass), строка 0209 даёт NOT_APPLIED.
-preflight_partial "без 0209" '0209_player_profile_attributes' 0209_player_profile_attributes
+preflight_partial "без 0209" '0209_player_profile_attributes|0273_player_card_link' 0209_player_profile_attributes 0273_player_card_link
 # 0237 (каталог размеров, #652) самостоятельна: на базе без неё preflight не падает (to_regclass/to_regprocedure), строка 0237 даёт NOT_APPLIED.
 preflight_partial "без 0237" '0237_eq_sizes_location' 0237_eq_sizes_location
 # 0238 (заказ родителем, #652) зависит от 0237 (размеры и локация): при пропуске 0237 пропускается и 0238; на базе без обеих preflight не падает.
@@ -255,6 +255,24 @@ if [ "$(st71)" = "APPLIED" ] \
   echo "ok - rollback 0271 убрал таблицу и функции, повторное применение возвращает их, preflight 0271 APPLIED/NOT_APPLIED"
 else echo "not ok - rollback 0271 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb71"
+# 0273 (публичная ссылка на карточку): на базе без неё строка 0273 даёт NOT_APPLIED и preflight не падает.
+preflight_partial "без 0273" '0273_player_card_link' 0273_player_card_link
+# Откат 0273: убирает таблицу и функции; повторное применение проходит.
+echo "== rollback 0273 (db/ops/rollback-0273-player-card-link.sql)"
+rb73="${DB}_rb73"
+$PSQL -q -d postgres -c "drop database if exists $rb73" -c "create database $rb73"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb73" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rb73" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0273: миграция $f не применилась"; fail=1; }; done
+st73() { $PSQL -q -At -d "$rb73" -f db/ops/preflight.sql | awk -F'|' '$1 == "0273_player_card_link" {print $3}'; }
+if [ "$(st73)" = "APPLIED" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb73" -f db/ops/rollback-0273-player-card-link.sql >/dev/null 2>&1 \
+   && [ "$(st73)" = "NOT_APPLIED" ] \
+   && [ "$($PSQL -q -At -d "$rb73" -c "select to_regclass('public.player_card_links') is null and to_regprocedure('public.public_player_card(text)') is null and to_regprocedure('public.player_card_link_create(uuid,jsonb)') is null")" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb73" -f db/migrations/0273_player_card_link.sql >/dev/null 2>&1 \
+   && [ "$(st73)" = "APPLIED" ]; then
+  echo "ok - rollback 0273 убрал таблицу и функции, повторное применение возвращает их, preflight 0273 APPLIED/NOT_APPLIED"
+else echo "not ok - rollback 0273 не отработал"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb73"
 # Откат 0266: убирает триггер и функцию; повторное применение проходит.
 echo "== rollback 0266 (db/ops/rollback-0266-eq-admin-created-notice.sql)"
 rb66="${DB}_rb66"

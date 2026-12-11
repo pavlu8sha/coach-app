@@ -16,7 +16,9 @@ select is(
     where n.nspname = 'public' and p.prosecdef and has_function_privilege('anon', p.oid, 'execute')
       and p.proname not in ('group_rating', 'is_admin', 'is_coach_of_group', 'is_coach_of_player', 'is_coach_of_subscription', 'is_guardian_in_group', 'is_guardian_of',
       -- 0160: публичные данные сбора без входа (без участников и персональных данных)
-      'camp_public')),
+      'camp_public',
+      -- 0273: публичная карточка игрока по случайному токену (только включённые родителем поля, без фото и фамилии)
+      'public_player_card')),
   '', 'гостю (anon) доступны только проверочные функции без данных');
 
 select is(
@@ -103,6 +105,8 @@ select is(
         'my_data_consent_ok', 'consent_current_version',
         -- 0162 (#238, PR 2a): принятие и отзыв согласий родителем; доступ проверяется внутри (только свои дети)
         'accept_consent', 'revoke_parent_consent',
+        -- 0273 (К3): публичная ссылка на карточку: управляет родитель (проверка внутри), выдача по токену; pcl_parent_ok только для самих функций
+        'player_card_link_get', 'player_card_link_create', 'player_card_link_set', 'player_card_link_revoke', 'player_card_link_regen', 'public_player_card',
         -- 0136: возврат отметок из снимка после переноса; доступ проверяется внутри
         'match_rsvp_restore_marks',
         -- 0160: самозапись на сборы. camp_parent_register: опекун ребёнка (проверка внутри); остальные: администратор или справочные данные
