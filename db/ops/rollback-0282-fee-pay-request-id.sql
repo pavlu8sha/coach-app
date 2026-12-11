@@ -1,4 +1,4 @@
--- Откат 0281 (#877): убрать match_pay_req, event_pay_req, fee_pay_request_run и таблицу ключей fee_pay_requests.
+-- Откат 0282 (#877): убрать match_pay_req, event_pay_req, fee_pay_request_run и таблицу ключей fee_pay_requests.
 -- Платежи не трогаются: все платежи записаны прежними match_pay / event_pay в match_payments / tournament_payments.
 -- Перед откатом вернуть экраны «Взносы» и «Касса» на match_pay / event_pay (иначе оплата там перестанет работать). Применять вручную, только по слову Павла.
 begin;

@@ -701,16 +701,16 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rb80" -f db/ops/rollback-0280-schedule-day-c
   echo "ok - rollback 0280 убрал таблицы и функции, open_session и parent_calendar вернулись, повторное применение проходит"
 else echo "not ok - rollback 0280 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb80"
-preflight_partial "без 0281" '0281_fee_pay_request_id' 0281_fee_pay_request_id
-# Откат 0281 (#877): убирает новые функции и таблицу ключей, старые match_pay/event_pay на месте; повторное применение проходит.
-echo "== rollback 0281 (db/ops/rollback-0281-fee-pay-request-id.sql)"
-if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0281_fee_pay_request_id.sql >/dev/null 2>&1 \
-   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0281-fee-pay-request-id.sql >/dev/null 2>&1 \
+preflight_partial "без 0282" '0282_fee_pay_request_id' 0282_fee_pay_request_id
+# Откат 0282 (#877): убирает новые функции и таблицу ключей, старые match_pay/event_pay на месте; повторное применение проходит.
+echo "== rollback 0282 (db/ops/rollback-0282-fee-pay-request-id.sql)"
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0282_fee_pay_request_id.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0282-fee-pay-request-id.sql >/dev/null 2>&1 \
    && [ "$($PSQL -q -At -d "$rbdb" -c "select to_regprocedure('public.match_pay_req(uuid,uuid,uuid[],numeric,date,text,text)') is null and to_regclass('public.fee_pay_requests') is null and to_regprocedure('public.match_pay(uuid,uuid[],numeric,date,text,text)') is not null and to_regprocedure('public.event_pay(uuid,uuid[],numeric,date,text,text)') is not null")" = "t" ] \
-   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0281_fee_pay_request_id.sql >/dev/null 2>&1 \
-   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0281_fee_pay_request_id.sql >/dev/null 2>&1; then
-  echo "ok - rollback 0281 убрал ключи оплат взносов, старые функции на месте, повторное применение проходит"
-else echo "not ok - rollback 0281 не отработал"; fail=1; fi
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0282_fee_pay_request_id.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0282_fee_pay_request_id.sql >/dev/null 2>&1; then
+  echo "ok - rollback 0282 убрал ключи оплат взносов, старые функции на месте, повторное применение проходит"
+else echo "not ok - rollback 0282 не отработал"; fail=1; fi
 # Откат 0247 (#951–#953, пачка 1): конфигурация search_path всех 26 функций до 0247 фиксируется, после отката совпадает точно; повторное применение даёт пустой путь у всех 26.
 echo "== rollback 0247 (db/ops/rollback-0247-definer-batch1.sql)"
 rb47="${DB}_rb47"

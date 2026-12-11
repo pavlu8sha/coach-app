@@ -1,4 +1,4 @@
--- pgTAP: ключ запроса у оплаты взносов матча и события (миграция 0281, #877; docs/acceptance/fee-pay-request-id-877-2026-12-11.md, П1–П3, П5–П10).
+-- pgTAP: ключ запроса у оплаты взносов матча и события (миграция 0282, #877; docs/acceptance/fee-pay-request-id-877-2026-12-11.md, П1–П3, П5–П10).
 -- Одновременные вызовы с одним ключом: db/tests/concurrency_fee_pay_request_id.sh (П4).
 begin;
 create extension if not exists pgtap;

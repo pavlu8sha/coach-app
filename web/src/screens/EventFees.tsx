@@ -164,7 +164,7 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
     if (sel.size === 0) return setMsg({ ok: false, text: 'Отметьте игроков, которые платят.' });
     if (!method) return setMsg({ ok: false, text: 'Выберите способ оплаты.' });
     if (amt !== '' && !(Number(amt) > 0)) return setMsg({ ok: false, text: 'Сумма должна быть больше нуля.' });
-    // Ключ запроса (#877, 0281): повтор того же действия после ошибки или обрыва связи уходит с тем же ключом, второй платеж не создается
+    // Ключ запроса (#877, 0282): повтор того же действия после ошибки или обрыва связи уходит с тем же ключом, второй платеж не создается
     const input: FeePayInput = { kind: mode, target: eventId, ids: [...sel], amt: amt === '' ? null : Number(amt), d: date, mth: method, cmt: note };
     const req = payKey.current.for(feePaySig(input));
     void run(payFee(input, req), r => r.duplicate ? DUPLICATE_FEE_PAY_NOTE : 'Оплата записана.', () => { payKey.current.clear(); setSel(new Set()); setAmt(''); setNote(''); }, m => feePayError(m, coachError));
