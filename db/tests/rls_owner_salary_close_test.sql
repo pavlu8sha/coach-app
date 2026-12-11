@@ -35,6 +35,8 @@ alter default privileges in schema owner_private grant execute on functions to a
 \i db/migrations/0265_salary_period_close.sql
 select is(pg_temp.leaks(), '', 'Г1: при привилегиях по умолчанию Supabase прав нет, кроме authenticated на RPC');
 \i db/migrations/0265_salary_period_close.sql
+-- 0278 (#1023) пересоздаёт функции с p_request и удаляет прежние сигнатуры, которые вернул повтор старой миграции
+\i db/migrations/0278_owner_request_id.sql
 select is(pg_temp.leaks(), '', 'Г1: повторный запуск миграции: прав по-прежнему нет');
 select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where n.nspname in ('public', 'owner_private') and (p.proname like 'owner\_salary\_close%' or p.proname like 'salary\_close%' or p.proname = 'salary_period_open'
