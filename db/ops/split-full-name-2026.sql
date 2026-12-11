@@ -7,7 +7,7 @@
 do $$
 declare
   club uuid; n_club int; probs text := ''; n_upd int := 0; r record;
-  ov jsonb := '{"Daniel van Rhoon":["van Rhoon","Daniel"],"Imanuel Charles McLure":["Charles McLure","Imanuel"],"Makhmad Ogly Reval":["Ogly Reval","Makhmad"]}';
+  ov jsonb := '{"Daniel van Rhoon":["Van Rhoon","Daniel"],"Imanuel Charles McLure":["Charles McLure","Imanuel"],"Makhmad Ogly Reval":["Ogly Reval","Makhmad"]}';
 begin
   select count(*) into n_club from clubs;
   if n_club <> 1 then raise exception 'ожидался ровно один клуб, найдено %', n_club; end if;

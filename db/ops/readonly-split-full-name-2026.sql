@@ -1,7 +1,7 @@
 -- Только чтение, ничего не меняет. Предпросмотр split-full-name-2026.sql (условия: docs/acceptance/split-full-name-2026-12-11.md).
 -- Результат 1: что будет записано. Результат 2: проблемы, из-за которых скрипт остановится. Результат 3: пропущены (колонки уже заполнены).
 with ov(full_name, last_name, first_name) as (values
-  ('Daniel van Rhoon', 'van Rhoon', 'Daniel'), ('Imanuel Charles McLure', 'Charles McLure', 'Imanuel'), ('Makhmad Ogly Reval', 'Ogly Reval', 'Makhmad')),
+  ('Daniel van Rhoon', 'Van Rhoon', 'Daniel'), ('Imanuel Charles McLure', 'Charles McLure', 'Imanuel'), ('Makhmad Ogly Reval', 'Ogly Reval', 'Makhmad')),
 plan as (
   select p.id, p.full_name, x.w, array_length(x.w, 1) n, o.last_name ov_last, o.first_name ov_first
   from players p join player_profiles pr on pr.player_id = p.id

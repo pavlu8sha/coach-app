@@ -55,8 +55,8 @@ select is(prof(102), '∅|∅', 'Р4: при остановке ничего н�
 delete from players where id = tx(109);
 
 -- Р6: новое полное имя совпало бы с другим игроком.
-insert into players (id, club_id, group_id, full_name, status) values (tx(110), tx(1), tx(10), 'van Rhoon Daniel', 'active');
-select throws_like(:'body', 'разделение имён остановлено, ничего не записано:%van Rhoon Daniel%', 'Р6: совпадение нового полного имени с другим игроком останавливает скрипт');
+insert into players (id, club_id, group_id, full_name, status) values (tx(110), tx(1), tx(10), 'Van Rhoon Daniel', 'active');
+select throws_like(:'body', 'разделение имён остановлено, ничего не записано:%Van Rhoon Daniel%', 'Р6: совпадение нового полного имени с другим игроком останавливает скрипт');
 select is(prof(105), '∅|∅', 'Р6: при остановке ничего не записано');
 delete from players where id = tx(110);
 
@@ -70,7 +70,7 @@ select lives_ok(:'body', 'скрипт выполняется');
 select is(prof(102), 'Podilchuk|George', 'Р2: два слова: фамилия + имя');
 select is(prof(103), 'Broytman-Parfenov|Mika', 'Р2: дефис остаётся внутри фамилии');
 select is(prof(104), '∅|Gabriel', 'Р3: одно слово только в имя');
-select is(prof(105), 'van Rhoon|Daniel', 'Р4: Daniel van Rhoon');
+select is(prof(105), 'Van Rhoon|Daniel', 'Р4: Daniel van Rhoon');
 select is(prof(106), 'Charles McLure|Imanuel', 'Р4: Imanuel Charles McLure');
 select is(prof(107), 'Ogly Reval|Makhmad', 'Р4: Makhmad Ogly Reval');
 select is(prof(101), 'Kizin|Roman', 'Р1: заполненный вручную не изменён');
@@ -78,7 +78,7 @@ select is(prof(108), 'Half|∅', 'Р1: частично заполненный �
 select is(fn(102), 'Podilchuk George', 'Р5: full_name двухсловного не изменился');
 select is(fn(103), 'Broytman-Parfenov Mika', 'Р5: full_name с дефисом не изменился');
 select is(fn(104), 'Gabriel', 'Р3: full_name одного слова не изменился');
-select is(fn(105), 'van Rhoon Daniel', 'Р5: full_name из списка собран как «Фамилия Имя»');
+select is(fn(105), 'Van Rhoon Daniel', 'Р5: full_name из списка собран как «Фамилия Имя»');
 select is(fn(107), 'Ogly Reval Makhmad', 'Р5: full_name Makhmad собран как «Фамилия Имя»');
 select is((select count(*)::int from player_profile_history where changed_by is null and field in ('first_name', 'last_name')), 11, 'Р10: история без автора: 5 игроков × имя и фамилия и Gabriel (11)');
 
