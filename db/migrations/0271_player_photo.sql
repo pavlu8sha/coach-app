@@ -2,7 +2,7 @@
 -- Фото лежит в закрытой таблице player_photos (одно на игрока, JPEG до 300 КБ). У ролей anon, authenticated и service_role прав на таблицу нет,
 -- работа только через security definer-функции:
 --  * player_photo_get(p): родитель с действующим доступом, ребёнок, администратор или тренер группы игрока; отдаёт {photo: base64 | null, can_edit}, can_edit только у родителя;
---  * player_photo_set(p, photo): только родитель; проверяет base64, размер, сигнатуру JPEG и отсутствие Exif; замена перезаписывает;
+--  * player_photo_set(p, photo): только родитель; проверяет base64, размер, сигнатуру JPEG и отсутствие Exif (маркер «Exif\0\0» по всему файлу, а не только в начале); замена перезаписывает;
 --  * player_photo_remove(p): только родитель; стирает строку.
 -- Тренер другой группы, чужие родители и anon фото не получают; администратор и тренер группы игрока только смотрят. Загрузка и удаление пишутся в audit_log без байтов.
 -- Откат: db/ops/rollback-0271-player-photo.sql (перед откатом выгрузить фото). Применять в SQL Editor целиком, сначала db/ops/preflight.sql.
@@ -40,7 +40,7 @@ begin
   end;
   if length(b) < 4 or length(b) > 307200
      or get_byte(b, 0) <> 255 or get_byte(b, 1) <> 216 or get_byte(b, 2) <> 255
-     or position('\x45786966'::bytea in substring(b from 1 for 65536)) > 0 then
+     or position('\x457869660000'::bytea in b) > 0 then
     raise exception 'bad photo' using errcode = '22023';
   end if;
   insert into player_photos (player_id, image, size_bytes, updated_by, updated_at)

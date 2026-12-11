@@ -31,7 +31,9 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
   const [phError, setPhError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [loadedFor, setLoadedFor] = useState(playerId);
-  if (loadedFor !== playerId) { setLoadedFor(playerId); setPh({ status: 'loading' }); setOpts(loadCardOpts(playerId)); setPreview(null); setPreviewFailed(false); }
+  const curPlayer = useRef(playerId); // актуальный игрок: поздний ответ прежнего не применяется
+  curPlayer.current = playerId;
+  if (loadedFor !== playerId) { setLoadedFor(playerId); setPhBusy(false); setPhError(null); setPh({ status: 'loading' }); setOpts(loadCardOpts(playerId)); setPreview(null); setPreviewFailed(false); }
   const m = cardModel(input, opts, tbilisiToday());
   const fileName = cardFileName(m.first, m.last);
 
@@ -39,6 +41,7 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
   const loadPhoto = useCallback(async () => {
     setPh({ status: 'loading' });
     const r = await supabase.rpc('player_photo_get', { p: playerId });
+    if (curPlayer.current !== playerId) return;
     if (r.error) return setPh({ status: 'error' });
     const d = (r.data ?? {}) as { photo?: string | null; can_edit?: boolean };
     setPh({ status: 'ready', photo: d.photo ?? null, canEdit: d.can_edit === true });
@@ -77,24 +80,29 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
   }, [cardKey, ph.status]);
   const upload = async (f: File | undefined) => {
     if (!f) return;
+    const forId = playerId;
+    const stale = () => curPlayer.current !== forId;
     setPhBusy(true);
     setPhError(null);
     try {
       const photo = await preparePhoto(f);
-      const r = await supabase.rpc('player_photo_set', { p: playerId, photo });
+      const r = await supabase.rpc('player_photo_set', { p: forId, photo });
+      if (stale()) return;
       if (r.error) return setPhError(errMsg(r.error));
       setPh(prev => ({ status: 'ready', photo, canEdit: prev.status === 'ready' ? prev.canEdit : true }));
     } catch (e) {
-      setPhError(e instanceof PhotoError ? photoFailText[e.kind] : 'Не удалось сохранить фото. Попробуйте ещё раз.');
+      if (!stale()) setPhError(e instanceof PhotoError ? photoFailText[e.kind] : 'Не удалось сохранить фото. Попробуйте ещё раз.');
     } finally {
-      setPhBusy(false);
+      if (!stale()) setPhBusy(false);
       if (fileRef.current) fileRef.current.value = '';
     }
   };
   const removePhoto = async () => {
+    const forId = playerId;
     setPhBusy(true);
     setPhError(null);
-    const r = await supabase.rpc('player_photo_remove', { p: playerId });
+    const r = await supabase.rpc('player_photo_remove', { p: forId });
+    if (curPlayer.current !== forId) return;
     setPhBusy(false);
     if (r.error) return setPhError(errMsg(r.error));
     setPh(prev => ({ status: 'ready', photo: null, canEdit: prev.status === 'ready' ? prev.canEdit : true }));

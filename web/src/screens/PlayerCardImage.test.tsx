@@ -287,4 +287,35 @@ describe('фото в карточке', () => {
     expect(screen.queryByRole('img', { name: /с фото$/ })).toBeNull();
     expect(drawn.filter(x => x.startsWith('data:'))).toEqual([]);
   });
+
+  it('Ф2.7: поздний ответ загрузки игрока p1 не меняет карточку p2', async () => {
+    let finish: (v: unknown) => void = () => {};
+    fake.rpc.player_photo_get = () => ({ photo: null, can_edit: true });
+    fake.rpc.player_photo_set = () => new Promise(r => { finish = r; });
+    const { rerender } = open();
+    await screen.findByRole('button', { name: 'Добавить фото' });
+    pick(pngFile());
+    await waitFor(() => expect(fake.rpcCalls('player_photo_set')).toHaveLength(1));
+    rerender(<PlayerCardImage playerId="p2" input={input} onBack={() => {}} />);
+    await screen.findByRole('button', { name: 'Добавить фото' });
+    finish({ size_bytes: 1 });
+    await new Promise(r => setTimeout(r, 30));
+    expect(screen.queryByRole('img', { name: /с фото$/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Добавить фото' })).toBeEnabled();
+  });
+
+  it('Ф2.7: поздний ответ удаления игрока p1 не убирает фото p2', async () => {
+    let finish: (v: unknown) => void = () => {};
+    fake.rpc.player_photo_get = (a: { p: string }) => ({ photo: b64, can_edit: true, p: a.p });
+    fake.rpc.player_photo_remove = () => new Promise(r => { finish = r; });
+    const { rerender } = open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Удалить фото' }));
+    await waitFor(() => expect(fake.rpcCalls('player_photo_remove')).toHaveLength(1));
+    rerender(<PlayerCardImage playerId="p2" input={input} onBack={() => {}} />);
+    await screen.findByRole('button', { name: 'Заменить фото' });
+    finish(null);
+    await new Promise(r => setTimeout(r, 30));
+    expect(screen.getByRole('button', { name: 'Заменить фото' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Заменить фото' })).toBeEnabled();
+  });
 });

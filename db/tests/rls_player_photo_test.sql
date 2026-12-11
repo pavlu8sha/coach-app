@@ -2,7 +2,7 @@
 -- Права проверяются на базе с привилегиями по умолчанию Supabase: объекты пересоздаются после alter default privileges.
 begin;
 create extension if not exists pgtap;
-select plan(54);
+select plan(55);
 
 alter default privileges in schema public grant select, insert, update, delete on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
@@ -25,6 +25,7 @@ begin
 end $$;
 -- Синтетический JPEG: сигнатура FF D8 FF E0 и n нулевых байт. Метаданные Exif: сегмент APP1 с меткой Exif.
 create function jpg(n int) returns text language sql immutable as $$ select encode(decode('ffd8ffe0', 'hex') || decode(repeat('00', n), 'hex'), 'base64') $$;
+create function jpg_exif_late() returns text language sql immutable as $$ select encode(decode('ffd8ffe0', 'hex') || decode(repeat('00', 70000), 'hex') || decode('ffe1001045786966000000000000', 'hex'), 'base64') $$;
 create function jpg_exif() returns text language sql immutable as $$ select encode(decode('ffd8ffe1001045786966000000000000', 'hex'), 'base64') $$;
 
 -- Клуб 1, группа 2; админ 10, тренер 11; родители 21 (игрок 31), 22 (игрок 32), 23 (отозван у игрока 31), 24 (без связи); ребёнок 41 (игрок 31), ребёнок 42 (игрок 32).
@@ -83,6 +84,7 @@ select throws_ok($$select player_photo_set(tx(31), '!!!не base64!!!')$$, '2202
 select throws_ok($$select player_photo_set(tx(31), encode('GIF89a123456'::bytea, 'base64'))$$, '22023', 'bad photo', 'Ф1.4: не JPEG');
 select throws_ok($$select player_photo_set(tx(31), jpg(307201))$$, '22023', 'bad photo', 'Ф1.4: больше 300 КБ');
 select throws_ok($$select player_photo_set(tx(31), jpg_exif())$$, '22023', 'bad photo', 'Ф1.4: с метаданными Exif');
+select throws_ok($$select player_photo_set(tx(31), jpg_exif_late())$$, '22023', 'bad photo', 'Ф1.4: Exif после первых 64 КиБ');
 select throws_ok($$select player_photo_set(tx(99), jpg(100))$$, '42501', null, 'Ф1.4: несуществующий игрок даёт отказ как чужой');
 reset role;
 select is((select count(*)::int from player_photos), 0, 'Ф1.4: после отказов ничего не сохранено');
