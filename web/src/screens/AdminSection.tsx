@@ -19,6 +19,7 @@ import Money from './Money';
 import OwnerExpenses from './OwnerExpenses';
 import OwnerPayRates from './OwnerPayRates';
 import OwnerDirections from './OwnerDirections';
+import OwnerOtherIncome from './OwnerOtherIncome';
 import OwnerReport from './OwnerReport';
 import OwnerSalaries from './OwnerSalaries';
 import OwnerIncome from './OwnerIncome';
@@ -32,7 +33,7 @@ import Stats from './Stats';
 import TrainerLog from './TrainerLog';
 
 // Экран раздела администратора: одинаков, лежит ли раздел на нижней панели или в «Ещё»
-export default function AdminSection({ id, groups, onMenuChanged }: { id: SectionId | 'owner' | 'owner-expenses' | 'owner-salaries' | 'owner-pay-rates' | 'owner-report' | 'owner-directions'; groups: CoachGroup[]; onMenuChanged: () => void }) {
+export default function AdminSection({ id, groups, onMenuChanged }: { id: SectionId | 'owner' | 'owner-expenses' | 'owner-salaries' | 'owner-pay-rates' | 'owner-report' | 'owner-directions' | 'owner-other-income'; groups: CoachGroup[]; onMenuChanged: () => void }) {
   switch (id) {
     case 'sessions': return <Sessions groups={groups} admin />;
     case 'players': return <Players />;
@@ -61,6 +62,7 @@ export default function AdminSection({ id, groups, onMenuChanged }: { id: Sectio
     case 'owner-expenses': return <OwnerExpenses />; // право проверяет сервер (0250)
     case 'owner-salaries': return <OwnerSalaries />; // право проверяет сервер (0257)
     case 'owner-pay-rates': return <OwnerPayRates />; // право проверяет сервер (0258)
+    case 'owner-other-income': return <OwnerOtherIncome />; // право проверяет сервер (0275)
     case 'owner-directions': return <OwnerDirections />; // право проверяет сервер (0271)
     case 'owner-report': return <OwnerReport />; // право проверяет сервер (0267)
     case 'owner': return <OwnerIncome />; // право проверяет сервер (0242); пункт в «Ещё» виден только владельцу

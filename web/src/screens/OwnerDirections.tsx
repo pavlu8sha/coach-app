@@ -15,9 +15,9 @@ const days = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)
 // Всё считает сервер одним вызовом owner_direction_report (0272): клуб и пользователь в вызов не передаются; при сбое только ошибка, без частичных сумм.
 // Деньги по дате платежа. Прямой результат только у мероприятий и сборов (к ним привязываются расходы); общие расходы не распределяются.
 interface Dir { source: string; kind: string | null; received: number; direct_expense: number | null }
-interface Item { kind: 'event' | 'camp'; id: string; name: string; received: number; direct_expense: number; result: number }
+interface Item { kind: 'event' | 'camp'; id: string; name: string; received: number; other_income?: number; direct_expense: number; result: number }
 interface Report {
-  received_total: number; expenses_total: number; expenses_direct: number; expenses_general: number;
+  received_total: number; other_income_total?: number; other_income_unlinked?: number; expenses_total: number; expenses_direct: number; expenses_general: number;
   directions: Dir[]; items: Item[];
   branches: { location: string | null; received: number }[];
   expenses_by_location: { location: string | null; total: number }[];
@@ -73,7 +73,7 @@ export default function OwnerDirections() {
   }, [from, to, periodOk]);
 
   const months = [...new Set([...monthsBack(), from.slice(0, 8) + '01'])].sort().reverse();
-  const empty = data && data.directions.length === 0 && data.items.length === 0 && Number(data.expenses_total) === 0;
+  const empty = data && data.directions.length === 0 && data.items.length === 0 && Number(data.expenses_total) === 0 && Number(data.other_income_total ?? 0) === 0;
   const branchIn = data ? byBranch(data.branches, r => Number(r.received), 'Филиал не определён') : [];
   const branchOut = data ? byBranch(data.expenses_by_location, r => Number(r.total), 'Расходы без филиала') : [];
 
@@ -113,13 +113,14 @@ export default function OwnerDirections() {
                 end={<Pill tone={res !== null && res < 0 ? 'danger' : 'neutral'}>{gel(res ?? d.received)}</Pill>} />
             );
           })}
+          {Number(data.other_income_total ?? 0) !== 0 && <ListRow title="Прочие поступления" sub={[`Внесены вручную, из них без привязки к мероприятию или сбору ${gel(data.other_income_unlinked ?? 0)}`]} end={<Pill tone="neutral">{gel(data.other_income_total ?? 0)}</Pill>} />}
           <ListRow title="Общие расходы клуба (не распределяются)" sub={['Не входят в прямой результат']} end={<Pill tone="neutral">{gel(data.expenses_general)}</Pill>} />
 
           {data.items.length > 0 && (
             <>
               <h2 className="ks-list-head"><span>Мероприятия и сборы</span><span>{data.items.length}</span></h2>
               {data.items.map(i => (
-                <ListRow key={`${i.kind}:${i.id}`} title={i.name} sub={[`${i.kind === 'camp' ? 'Сбор' : 'Мероприятие'} · получено ${gel(i.received)} · прямые расходы ${gel(i.direct_expense)}`]}
+                <ListRow key={`${i.kind}:${i.id}`} title={i.name} sub={[`${i.kind === 'camp' ? 'Сбор' : 'Мероприятие'} · получено ${gel(i.received)}${Number(i.other_income ?? 0) !== 0 ? ` · прочие ${gel(i.other_income ?? 0)}` : ''} · прямые расходы ${gel(i.direct_expense)}`]}
                   end={<Pill tone={Number(i.result) < 0 ? 'danger' : 'neutral'}>{gel(i.result)}</Pill>} />
               ))}
             </>
