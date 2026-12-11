@@ -426,6 +426,31 @@ with m(migration, applied) as (values
     and to_regprocedure('public.owner_salary_payment_add(text,date,numeric,text,date,text)') is null
     and to_regprocedure('public.owner_other_income_add(date,numeric,text,text,text,text,uuid,uuid)') is null
   ), false))
+,
+  ('0276_owner_income_import_not_money', coalesce((
+    -- точные предикаты (комментарии функций отброшены) и права, а не общее вхождение слова import
+    position('mp.method is distinct from ''import''' in regexp_replace(regexp_replace((select prosrc from pg_proc where oid = to_regprocedure('owner_private.income_rows(uuid[],date,date)')), '/\*.*?\*/', '', 'g'), '--[^\n]*', '', 'g')) > 0
+    and position('tp.method is distinct from ''import''' in regexp_replace(regexp_replace((select prosrc from pg_proc where oid = to_regprocedure('owner_private.income_rows(uuid[],date,date)')), '/\*.*?\*/', '', 'g'), '--[^\n]*', '', 'g')) > 0
+    and position('paid_flags_info' in regexp_replace(regexp_replace((select prosrc from pg_proc where oid = to_regprocedure('public.owner_income_summary(date,date)')), '/\*.*?\*/', '', 'g'), '--[^\n]*', '', 'g')) > 0
+    and position('p.method is distinct from ''import''' in regexp_replace(regexp_replace((select prosrc from pg_proc where oid = to_regprocedure('public.owner_income_summary(date,date)')), '/\*.*?\*/', '', 'g'), '--[^\n]*', '', 'g')) > 0
+    and position('m.method is distinct from ''import''' in regexp_replace(regexp_replace((select prosrc from pg_proc where oid = to_regprocedure('public.cash_report(date,date,text,uuid,text)')), '/\*.*?\*/', '', 'g'), '--[^\n]*', '', 'g')) > 0
+    and position('t.method is distinct from ''import''' in regexp_replace(regexp_replace((select prosrc from pg_proc where oid = to_regprocedure('public.cash_report(date,date,text,uuid,text)')), '/\*.*?\*/', '', 'g'), '--[^\n]*', '', 'g')) > 0
+    and position('mp.method is distinct from ''import''' in regexp_replace(regexp_replace((select prosrc from pg_proc where oid = to_regprocedure('public.cash_day_service(date)')), '/\*.*?\*/', '', 'g'), '--[^\n]*', '', 'g')) > 0
+    and position('tp.method is distinct from ''import''' in regexp_replace(regexp_replace((select prosrc from pg_proc where oid = to_regprocedure('public.cash_day_service(date)')), '/\*.*?\*/', '', 'g'), '--[^\n]*', '', 'g')) > 0
+    and has_function_privilege('authenticated', to_regprocedure('public.owner_income_summary(date,date)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.owner_income_summary(date,date)'), 'execute')
+    and not has_function_privilege('public', to_regprocedure('public.owner_income_summary(date,date)'), 'execute')
+    and has_function_privilege('authenticated', to_regprocedure('public.cash_report(date,date,text,uuid,text)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.cash_report(date,date,text,uuid,text)'), 'execute')
+    and not has_function_privilege('public', to_regprocedure('public.cash_report(date,date,text,uuid,text)'), 'execute')
+    and has_function_privilege('authenticated', to_regprocedure('public.cash_day_service(date)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.cash_day_service(date)'), 'execute')
+    and not has_function_privilege('public', to_regprocedure('public.cash_day_service(date)'), 'execute')
+    and not has_function_privilege('authenticated', to_regprocedure('owner_private.income_rows(uuid[],date,date)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('owner_private.income_rows(uuid[],date,date)'), 'execute')
+    and not has_function_privilege('service_role', to_regprocedure('owner_private.income_rows(uuid[],date,date)'), 'execute')
+    and not has_function_privilege('public', to_regprocedure('owner_private.income_rows(uuid[],date,date)'), 'execute')
+  ), false))
 ),
 overrides(migration, status) as (
   select '0047_ind_no_autobook', case
