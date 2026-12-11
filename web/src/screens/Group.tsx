@@ -10,6 +10,7 @@ import NotifyToggle from '../ui/NotifyToggle';
 import { BackNav } from '../ui/nav';
 import { Failure, Loading } from './Message';
 import PointsLedger from './PointsLedger';
+import LangSwitch from '../ui/LangSwitch';
 import { tr } from '../i18n';
 
 interface Player { id: string; full_name: string }
@@ -83,6 +84,7 @@ export default function Group({ groups, notify = false }: { groups: CoachGroup[]
         })()
       )}
       {notify && <NotifyToggle hint={tr('Бот пришлет сообщение, когда вам назначат группу. Чтобы сообщения приходили, один раз нажмите «Старт» в чате с ботом клуба.')} />}
+      {notify && <LangSwitch />}
     </main>
   );
 }

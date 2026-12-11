@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EN } from './en';
 import { lang, locale, setLangForTests, tr, trn } from './index';
 
@@ -101,5 +101,32 @@ describe('экран на английском', () => {
     setLangForTests('ru');
     expect(coachError('match not found')).toBe('Матч не найден.');
     expect(plural(5)).toBe('баллов');
+  });
+  it('Я10: переключатель языка запоминает выбор на устройстве, перезапускает экран по адресу без ?lang', async () => {
+    const { render, screen, fireEvent } = await import('@testing-library/react');
+    const { default: LangSwitch } = await import('../ui/LangSwitch');
+    setLangForTests(null);
+    window.localStorage.removeItem('ks.lang');
+    window.history.replaceState(null, '', '/?lang=ru&x=1'); // адрес для теста; приложение историю здесь не трогает
+    const open = vi.fn();
+    const view = render(<LangSwitch open={open} />);
+    expect(screen.getByRole('tab', { name: 'Русский' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('tab', { name: 'English' }));
+    expect(window.localStorage.getItem('ks.lang')).toBe('en');
+    expect(open).toHaveBeenCalledWith(`${window.location.origin}/?x=1`);
+    window.history.replaceState(null, '', '/?x=1');
+    expect(lang()).toBe('en');
+    view.unmount();
+    render(<LangSwitch open={open} />);
+    expect(screen.getByRole('tab', { name: 'English' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('tab', { name: 'English' }));
+    expect(open).toHaveBeenCalledTimes(1);
+    window.localStorage.removeItem('ks.lang');
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('Я11: у тренера переключатель языка стоит на вкладке «Группа»', async () => {
+    const { default: GroupSrc } = await import('../screens/Group?raw');
+    expect(GroupSrc).toMatch(/\{notify && <LangSwitch \/>\}/);
   });
 });

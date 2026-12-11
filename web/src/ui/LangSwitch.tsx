@@ -1,0 +1,24 @@
+import { lang, setLang, type Lang } from '../i18n';
+import { Segmented } from './components';
+
+/**
+ * Переключатель языка интерфейса. Названия языков пишутся на самих языках,
+ * чтобы их узнал человек, который не читает текущий язык.
+ */
+export default function LangSwitch({ open }: { open?: (url: string) => void }) {
+  const cur = lang();
+  return (
+    <>
+      <p className="ks-label">Язык / Language</p>
+      <Segmented
+        label="Язык / Language"
+        value={cur}
+        onChange={(v: Lang) => { if (v !== cur) setLang(v, open); }}
+        items={[
+          { value: 'ru', label: 'Русский' },
+          { value: 'en', label: 'English' },
+        ]}
+      />
+    </>
+  );
+}
