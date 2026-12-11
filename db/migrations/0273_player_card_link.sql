@@ -72,7 +72,7 @@ begin
     where player_card_links.revoked_at is not null;
   get diagnostics n = row_count;
   if n = 0 then raise exception 'link exists' using errcode = '23505'; end if;
-  insert into audit_log (actor_id, action, entity, entity_id, after) values (u, 'player_card_link_create', 'player', p, jsonb_build_object('fields', fields));
+  insert into audit_log (actor_id, action, entity, entity_id) values (u, 'player_card_link_create', 'player', p);
   return tok;
 end $$;
 
@@ -89,7 +89,7 @@ begin
    where player_id = p and revoked_at is null;
   get diagnostics n = row_count;
   if n = 0 then raise exception 'no active link' using errcode = 'P0002'; end if;
-  insert into audit_log (actor_id, action, entity, entity_id, after) values (u, 'player_card_link_set', 'player', p, jsonb_build_object('fields', fields));
+  insert into audit_log (actor_id, action, entity, entity_id) values (u, 'player_card_link_set', 'player', p);
 end $$;
 
 -- Отключение: повторный вызов безопасен, в журнал пишется только реальное отключение.

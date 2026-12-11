@@ -2,7 +2,7 @@
 -- Права проверяются на базе с привилегиями по умолчанию Supabase: объекты пересоздаются после alter default privileges.
 begin;
 create extension if not exists pgtap;
-select plan(68);
+select plan(70);
 
 alter default privileges in schema public grant select, insert, update, delete on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
@@ -103,6 +103,8 @@ select is((select count(*)::int from player_card_links where token_hash = sha256
 select is((select count(*)::int from audit_log where action like 'player_card_link%' and (coalesce(after::text, '') || coalesce(before::text, '')) like '%' || current_setting('pc.tok') || '%'), 0, 'П1.7: токена в журнале нет');
 select is((select count(*)::int from audit_log where action = 'player_card_link_create' and entity_id = tx(31)), 1, 'П1.7: выпуск записан в журнал');
 
+select is((select count(*)::int from audit_log where action = 'player_card_link_create' and entity_id = tx(31) and before is null and after is null), 1, 'П1.7: запись о выпуске без значений полей (нет ключа fields)');
+
 -- Состояние для родителя
 select as_user(tx(21));
 select is(player_card_link_get(tx(31)), '{"active": true, "fields": {"first_name": true, "position": false, "number": true, "group": false, "birth_year": false}}'::jsonb, 'П1.3: состояние без токена');
@@ -136,6 +138,9 @@ select as_anon();
 select is(keys_of(public_player_card(current_setting('pc.tok'))), 'birth_year,first_name,group,position,season', 'П1.5: токен прежний, поля новые');
 select is((public_player_card(current_setting('pc.tok')) ->> 'birth_year')::int, 2016, 'П1.8: год рождения');
 select is(public_player_card(current_setting('pc.tok')) ->> 'group', 'U10-A', 'П1.8: группа');
+
+reset role;
+select is((select count(*)::int from audit_log where action = 'player_card_link_set' and entity_id = tx(31) and before is null and after is null), 1, 'П1.7: запись о смене полей без значений полей');
 
 -- Игрок без имени: ключ не выводится и не подменяется полным именем
 reset role;
