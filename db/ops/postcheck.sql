@@ -160,4 +160,5 @@ select '0274 серия матчей: create/publish_series SECURITY DEFINER, an
        and has_function_privilege('authenticated', to_regprocedure('public.match_rsvp_publish_series(uuid[])'), 'execute')
        and not has_function_privilege('authenticated', to_regprocedure('public.rsvp_notify_series(uuid[])'), 'execute')
        and position('app.rsvp_series' in pg_get_functiondef(to_regprocedure('public.rsvp_matches_notify()'))) > 0
+       and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'matches' and column_name = 'series_id')
 order by ok, 1;

@@ -1304,28 +1304,29 @@ describe('«Матчи»: «+ Матч» в шапке и меню «⋯»', () 
     await waitFor(() => expect(fake.rpcCalls('match_rsvp_publish_series')).toHaveLength(1));
   });
 
-  it('#997 P1: «Опубликовать позже» не обещает серию по одному; черновики серии публикуются позже одним вызовом (одно сообщение)', async () => {
+  it('#997 P1/P2: черновики серии определяются по series_id: независимые черновики того же турнира не попадают в публикацию, каждая серия публикуется одним вызовом', async () => {
     seed();
     fake.db.clubs = [{ id: 'c1' }];
+    const d = (id: string, opp: string, day: string, series: string | null) => ({ id, team: 'U9', played_on: `2099-01-0${day}`, opponent: opp, goals_for: null, goals_against: null, lifecycle_status: 'draft', starts_at: `2099-01-0${day}T06:00:00Z`, series_id: series });
     fake.db.matches = [
-      { id: 'd1', team: 'U9', played_on: '2099-01-02', opponent: 'Олимп', goals_for: null, goals_against: null, lifecycle_status: 'draft', starts_at: '2099-01-02T06:00:00Z' },
-      { id: 'd2', team: 'U9', played_on: '2099-01-01', opponent: 'Динамо', goals_for: null, goals_against: null, lifecycle_status: 'draft', starts_at: '2099-01-01T06:00:00Z' },
-      { id: 'x1', team: 'U9', played_on: '2099-01-03', opponent: 'Чужой', goals_for: null, goals_against: null, lifecycle_status: 'draft', starts_at: '2099-01-03T06:00:00Z' },
+      d('a1', 'Олимп', '2', 'S1'), d('a2', 'Динамо', '1', 'S1'), // серия S1
+      d('i1', 'Независимый', '3', null), d('i2', 'Ещё независимый', '4', null), d('i3', 'И ещё', '5', null), d('i4', 'Четвёртый', '6', null), d('i5', 'Пятый', '7', null), d('i6', 'Шестой', '8', null), // шесть независимых: блока серии нет
+      d('b1', 'Колхеты', '9', 'S2'), // от серии S2 остался один черновик: серии нет
     ];
-    fake.rpc.match_tournaments = () => [
-      { match_id: 'd1', tournament_id: 'e1', tournament_name: 'Зимний кубок', tournament_kind: 'cup', match_kind: 'game' },
-      { match_id: 'd2', tournament_id: 'e1', tournament_name: 'Зимний кубок', tournament_kind: 'cup', match_kind: 'game' },
-    ];
-    fake.rpc.event_list = () => [{ id: 'e1', team: 'U9', kind: 'cup', name: 'Зимний кубок', starts_on: '2026-12-23', players: 3, games: 2, status: 'active' }];
+    fake.rpc.match_tournaments = (a: { p_match_ids: string[] }) => a.p_match_ids.map(id => ({ match_id: id, tournament_id: 'e1', tournament_name: 'Зимний кубок', tournament_kind: 'cup', match_kind: 'game' }));
+    fake.rpc.event_list = () => [{ id: 'e1', team: 'U9', kind: 'cup', name: 'Зимний кубок', starts_on: '2026-12-23', players: 3, games: 9, status: 'active' }];
     fake.rpc.event_roster = () => [];
     fake.rpc.match_rsvp_publish_series = () => null;
     render(<CoachMatches groups={groups} admin />);
     fireEvent.click(await screen.findByText('Состав и игры события'));
-    const block = await screen.findByLabelText('Черновики серии');
-    expect(block).toHaveTextContent('Неопубликованные матчи этого турнира: 2'); // чужой матч без турнира не считается
-    expect(block).toHaveTextContent('Публикация по одному даст отдельное сообщение на каждый матч');
-    fireEvent.click(within(block).getByRole('button', { name: 'Опубликовать черновики серией' }));
-    await waitFor(() => expect(fake.rpcCalls('match_rsvp_publish_series')).toEqual([{ p_ids: ['d2', 'd1'] }])); // по порядку начала
+    const blocks = await screen.findAllByLabelText('Черновики серии');
+    expect(blocks).toHaveLength(1); // только S1; независимые и одиночный остаток серии не считаются серией
+    expect(blocks[0]).toHaveTextContent('Матчей серии, ещё не опубликованных: 2');
+    expect(blocks[0]).toHaveTextContent('Публикация матчей по одному даст отдельное сообщение на каждый');
+    expect(blocks[0]).toHaveTextContent('Динамо');
+    expect(blocks[0]).not.toHaveTextContent('Независимый');
+    fireEvent.click(within(blocks[0]).getByRole('button', { name: 'Опубликовать черновики серией' }));
+    await waitFor(() => expect(fake.rpcCalls('match_rsvp_publish_series')).toEqual([{ p_ids: ['a2', 'a1'] }])); // только серия S1, по порядку начала
     expect(await screen.findByText(/Серия опубликована: матчей 2\. Родители получили одно сообщение/)).toBeInTheDocument();
   });
 

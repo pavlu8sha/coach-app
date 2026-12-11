@@ -1,7 +1,7 @@
 -- pgTAP: серия матчей турнира и одно уведомление (0274, Issue #997). Условия: docs/EVENT_MATCH_SERIES_ACCEPTANCE.md. Фикстуры вымышленные.
 begin;
 create extension if not exists pgtap;
-select plan(37);
+select plan(44);
 
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 
@@ -77,6 +77,9 @@ select is((select count(*)::int from match_invitations where match_id = sid('s1'
 select is((select count(*)::int from match_invitations where match_id = any (sv('s1'))), 9, 'серия: состав во всех трёх матчах');
 select is((select count(*)::int from notifications), 0, 'создание серии сообщений не шлёт');
 
+select ok((select count(distinct series_id) = 1 and bool_and(series_id is not null) from matches where id = any (sv('s1'))), 'серия: у всех трёх матчей один series_id');
+select is((select count(*)::int from matches where series_id is not null), 3, 'серия: series_id только у матчей серии');
+
 -- правка состава матча не меняет заявку турнира
 select as_user('00000000-0000-0000-0000-0000000000c1');
 select match_rsvp_remove(sid('s1', 1), array['00000000-0000-0000-0000-00000000d002']::uuid[]);
@@ -127,11 +130,28 @@ select match_rsvp_publish((select v from ids where k = 'one'));
 reset role; set constraints all immediate; set constraints all deferred;
 select is((select count(*)::int from notifications where kind = 'rsvp_invite'), 2, 'одиночная публикация: по сообщению каждому родителю, как раньше');
 
--- ---------- отказы публикации серии ----------
+-- ---------- серия связана общим series_id: чужие матчи в неё не попадают ----------
 select as_user('00000000-0000-0000-0000-0000000000c1');
-select throws_ok($$select match_rsvp_publish_series(array[(select v from ids where k = 'one'), sid('s1', 1)])$$, '55000', 'only draft can be published', 'опубликованный матч в серию не берётся');
+insert into sers select 's2', match_rsvp_create_series('00000000-0000-0000-0000-00000000c001', '00000000-0000-0000-0000-0000000007a1',
+  jsonb_build_array(jsonb_build_object('starts_at', day_at(20, 12), 'opponent', 'Р1'), jsonb_build_object('starts_at', day_at(21, 12), 'opponent', 'Р2')), null);
+insert into ids select 'one2', match_rsvp_create_draft('00000000-0000-0000-0000-00000000c001', 'game', 'U9', 'Независимый', day_at(15, 12), 'Поле', null, null, '00000000-0000-0000-0000-0000000007a1', null);
+reset role; set constraints all immediate; set constraints all deferred;
+select as_user('00000000-0000-0000-0000-0000000000c1');
+select match_rsvp_seed((select v from ids where k = 'one2'));
+select throws_ok($$select match_rsvp_publish_series(array[(select v from ids where k = 'one2'), sid('s2', 1), sid('s2', 2)])$$, '22023', 'not one series', 'независимый черновик турнира не публикуется вместе с серией');
+select throws_ok($$select match_rsvp_publish_series(array[sid('s1', 1), sid('s2', 1)])$$, '22023', 'not one series', 'матчи двух разных серий не публикуются вместе');
+select throws_ok($$select match_rsvp_publish_series(array[(select v from ids where k = 'one'), sid('s1', 1)])$$, '22023', 'not one series', 'одиночный матч без серии не берётся в серию');
 reset role;
-select is((select count(*)::int from matches where lifecycle_status = 'published'), 4, 'отказ публикации серии ничего не меняет');
+select is((select count(*)::int from matches where lifecycle_status = 'published'), 4, 'отказы публикации серии ничего не меняют');
+
+-- публикация второй серии: одно сообщение на семью; независимый черновик остаётся черновиком
+delete from notifications;
+select as_user('00000000-0000-0000-0000-0000000000c1');
+select match_rsvp_publish_series(sv('s2'));
+reset role; set constraints all immediate; set constraints all deferred;
+select is((select count(*)::int from matches where lifecycle_status = 'published'), 6, 'вторая серия опубликована');
+select is((select lifecycle_status from matches where id = (select v from ids where k = 'one2')), 'draft', 'независимый черновик не тронут');
+select is((select count(*)::int from notifications where kind = 'rsvp_invite'), 2, 'вторая серия: по одному сообщению каждому родителю');
 
 select * from finish();
 rollback;

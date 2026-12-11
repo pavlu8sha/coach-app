@@ -4,6 +4,12 @@
 -- Меняется rsvp_matches_notify (тело 0137): при публикации серии признак app.rsvp_series = 'on' гасит одиночные приглашения,
 -- а rsvp_notify_series отправляет родителю одно сообщение на все дни.
 
+-- ============================== связь серии ==============================
+-- Матчи, созданные одной серией, получают общий series_id: публикация одним сообщением возможна только для матчей одной серии,
+-- независимые черновики турнира в неё не попадают (ревью #1053).
+alter table matches add column if not exists series_id uuid;
+create index if not exists matches_series_idx on matches (series_id) where series_id is not null;
+
 -- ============================== рассылка серии ==============================
 create or replace function rsvp_notify_series(p_ids uuid[]) returns void
 language plpgsql security definer set search_path = public, pg_temp as $$
@@ -73,7 +79,7 @@ end $$;
 -- состав каждого матча из заявки турнира. Ошибка в любом элементе отменяет всю серию.
 create or replace function match_rsvp_create_series(p_club uuid, p_tournament uuid, p_items jsonb, p_fee numeric default null) returns uuid[]
 language plpgsql security definer set search_path = public, pg_temp as $$
-declare team_ text; e record; mid_ uuid; res uuid[] := '{}'; n int;
+declare team_ text; e record; mid_ uuid; res uuid[] := '{}'; n int; sid_ uuid := gen_random_uuid();
 begin
   if current_user_id() is null then raise exception 'not authenticated' using errcode = '42501'; end if;
   if p_club is null or not is_match_staff(p_club) then raise exception 'forbidden' using errcode = '42501'; end if;
@@ -90,6 +96,7 @@ begin
                                     e.elem->>'venue', e.elem->>'address', e.elem->>'notes', p_tournament, p_fee);
     n := match_rsvp_seed(mid_);
     if n = 0 then raise exception 'event roster is empty' using errcode = '22023'; end if;
+    update matches set series_id = sid_ where id = mid_;
     res := res || mid_;
   end loop;
   return res;
@@ -112,6 +119,10 @@ begin
      or (select count(distinct tournament_id) from matches where id = any (ids_)) <> 1
      or exists (select 1 from matches where id = any (ids_) and tournament_id is null) then
     raise exception 'series must be one event' using errcode = '22023';
+  end if;
+  if exists (select 1 from matches where id = any (ids_) and series_id is null)
+     or (select count(distinct series_id) from matches where id = any (ids_)) <> 1 then
+    raise exception 'not one series' using errcode = '22023'; -- только матчи, созданные одной серией
   end if;
   perform set_config('app.rsvp_series', 'on', true);
   for id_ in select m.id from matches m where m.id = any (ids_) order by m.starts_at, m.id loop

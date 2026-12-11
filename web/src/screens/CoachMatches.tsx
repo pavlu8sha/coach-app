@@ -14,14 +14,14 @@ import { RsvpCreate, RsvpDetail, SeriesCreate, type Note, type RsvpMatch } from 
 import { useConfirm } from '../ui/ConfirmSheet';
 import { MoreMenu } from '../ui/MoreMenu';
 
-interface Match { id: string; club_id?: string; team: string; played_on: string; opponent: string | null; goals_for: number | null; goals_against: number | null; technical?: boolean; lifecycle_status?: string; starts_at?: string | null }
+interface Match { id: string; club_id?: string; series_id?: string | null; team: string; played_on: string; opponent: string | null; goals_for: number | null; goals_against: number | null; technical?: boolean; lifecycle_status?: string; starts_at?: string | null }
 // Матч с подтверждением участия (PR 2–4 по #274): он открывается единым экраном матча («Состав и ответы» и «Результат»); отдельного раздела «Матчи с подтверждением» больше нет (PR 3)
 const isRsvp = (m: Pick<Match, 'lifecycle_status'>) => Boolean(m.lifecycle_status) && m.lifecycle_status !== 'legacy';
 interface Tour { match_id: string; tournament_id: string | null; tournament_name: string | null; tournament_kind: string | null; match_kind: string | null }
 interface Player { id: string; full_name: string }
 interface Line { played: boolean; goals: number; rating: number | null }
 
-const MATCH_COLS = 'id, club_id, team, played_on, opponent, goals_for, goals_against, technical, lifecycle_status, starts_at';
+const MATCH_COLS = 'id, club_id, team, played_on, opponent, goals_for, goals_against, technical, lifecycle_status, starts_at, series_id';
 
 // «Матчи»: матчи групп тренера (у администратора — всех команд), добавление матча, ввод результата, состава, голов и лучшего игрока.
 // Тренеры видят матчи всех команд (allTeams), как и администратор; взносы и поиск чужих игроков остаются у администратора.
@@ -103,7 +103,7 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
   if (screen === 'rsvp.series' && openEvent) return <SeriesCreate event={openEvent} onBack={() => nav.back()} onDone={text => { nav.back(); setSeriesNote(text); }} />;
   // форму нового события открывает только администратор (миграция 0195); тренер ведёт состав и игры уже созданных событий
   if (screen === 'event' && (openEvent || (!topId && admin))) {
-    if (openEvent) return <EventScreen event={openEvent} groups={groups} admin={admin} onBack={back} notice={seriesNote} seriesDrafts={(matches ?? []).filter(m => m.lifecycle_status === 'draft' && tours.get(m.id)?.tournament_id === openEvent.id).map(m => ({ id: m.id, starts_at: m.starts_at ?? null, opponent: m.opponent }))} onPublishDrafts={async ids => { const r = await supabase.rpc('match_rsvp_publish_series', { p_ids: ids }); if (r.error) return rsvpError(r.error.message); setSeriesNote(`Серия опубликована: матчей ${ids.length}. Родители получили одно сообщение со всеми днями.`); setReload(n => n + 1); return null; }} onAddMatch={() => nav.push('rsvp.create', { tournament: openEvent.id })} onAddSeries={() => nav.push('rsvp.series', { id: openEvent.id })} />;
+    if (openEvent) return <EventScreen event={openEvent} groups={groups} admin={admin} onBack={back} notice={seriesNote} seriesDrafts={seriesGroups(matches ?? [], tours, openEvent.id)} onPublishDrafts={async ids => { const r = await supabase.rpc('match_rsvp_publish_series', { p_ids: ids }); if (r.error) return rsvpError(r.error.message); setSeriesNote(`Серия опубликована: матчей ${ids.length}. Родители получили одно сообщение со всеми днями.`); setReload(n => n + 1); return null; }} onAddMatch={() => nav.push('rsvp.create', { tournament: openEvent.id })} onAddSeries={() => nav.push('rsvp.series', { id: openEvent.id })} />;
     const openCreated = async (id: string) => {
       const ev = await supabase.rpc('event_list');
       const list = ev.error ? [] : ((ev.data ?? []) as EventRow[]);
@@ -699,4 +699,16 @@ function MatchHub({ match, groups, admin, note, onBack, renderResult }: { match:
       )}
     </main>
   );
+}
+
+/** Черновики, созданные одной серией (общий series_id), по турниру; независимые черновики сюда не попадают (ревью #1053). */
+function seriesGroups(matches: Match[], tours: Map<string, Tour>, eventId: string): { id: string; items: { id: string; starts_at: string | null; opponent: string | null }[] }[] {
+  const by = new Map<string, { id: string; starts_at: string | null; opponent: string | null }[]>();
+  for (const m of matches) {
+    if (m.lifecycle_status !== 'draft' || !m.series_id || tours.get(m.id)?.tournament_id !== eventId) continue;
+    const g = by.get(m.series_id) ?? [];
+    g.push({ id: m.id, starts_at: m.starts_at ?? null, opponent: m.opponent });
+    by.set(m.series_id, g);
+  }
+  return [...by.entries()].filter(([, g]) => g.length >= 2).map(([id, items]) => ({ id, items }));
 }
