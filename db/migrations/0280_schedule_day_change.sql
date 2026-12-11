@@ -133,6 +133,8 @@ declare ws weekly_schedule; grp groups; old schedule_day_changes; cur schedule_d
 begin
   perform sdc_check_access(g);
   ws := sdc_check_slot(g, d, slot);
+  -- сериализация по ключу (группа, день, слот): пока строки исключения нет, FOR UPDATE ничего не блокирует
+  perform pg_advisory_xact_lock(hashtextextended('sdc|' || g || '|' || d || '|' || slot, 0));
   if not cancelled_ and starts is null then raise exception 'new time or cancel required' using errcode = '22023'; end if;
   if ends is not null and starts is not null and ends <= starts then raise exception 'end before start' using errcode = '22023'; end if;
   if cancelled_ then starts := null; ends := null; loc := null; end if;
@@ -178,6 +180,8 @@ declare ws weekly_schedule; grp groups; old schedule_day_changes; sess sessions;
 begin
   perform sdc_check_access(g);
   ws := sdc_check_slot(g, d, slot);
+  -- сериализация по ключу (группа, день, слот): пока строки исключения нет, FOR UPDATE ничего не блокирует
+  perform pg_advisory_xact_lock(hashtextextended('sdc|' || g || '|' || d || '|' || slot, 0));
   select * into grp from groups where id = g;
   select * into old from schedule_day_changes where group_id = g and day = d and slot_id = slot for update;
   if old.id is null then return jsonb_build_object('changed', false, 'queued', 0); end if;
