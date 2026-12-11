@@ -412,7 +412,7 @@ function PartView({ part, camp, tariffs, others, onBack }: { part: Part; camp: C
     const load = (withProfile: boolean) => supabase.from('camp_participants').select(partCols(withProfile)).eq('id', part.id).maybeSingle();
     let r = await load(true);
     if (r.error) r = await load(false);
-    if (!r.error && r.data) setP({ ...(r.data as unknown as Part), amount: Number((r.data as { amount: number }).amount) });
+    if (!r.error && r.data) setP({ ...(r.data as unknown as Part), amount: Number((r.data as unknown as { amount: number }).amount) });
   };
   const run = async (key: string, f: () => PromiseLike<{ error: { message: string } | null; duplicate?: boolean }>, ok?: string) => {
     setBusy(key);
