@@ -14,7 +14,7 @@ const days = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)
 // Всё считает сервер (owner_report_summary; 0267): клуб и пользователь в вызов не передаются. Чистое движение показывается
 // только после отметки владельца «источники подтверждены полными»; прибыль и остаток денег на дату не считаются.
 interface Summary {
-  received: number; expenses: number; salary_paid: number; salary_accrued: number; salary_balance_end: number;
+  received: number; other_income?: number; expenses: number; salary_paid: number; salary_accrued: number; salary_balance_end: number;
   received_by_method?: { method: string; total_sum: number }[];
   expenses_by_category: { name: string; total_sum: number }[];
   sources_complete: boolean; net: number | null;
@@ -75,7 +75,7 @@ export default function OwnerReport() {
   };
 
   const months = [...new Set([...monthsBack(), from.slice(0, 8) + '01'])].sort().reverse();
-  const empty = data && [data.received, data.expenses, data.salary_paid, data.salary_accrued, data.salary_balance_end].every(v => Number(v) === 0);
+  const empty = data && [data.received, data.other_income ?? 0, data.expenses, data.salary_paid, data.salary_accrued, data.salary_balance_end].every(v => Number(v) === 0);
   const bal = data?.salary_balance_end ?? 0;
 
   return (
@@ -106,10 +106,11 @@ export default function OwnerReport() {
         <>
           <h2 className="ks-list-head"><span>Деньги за период</span></h2>
           <ListRow title="Получено" sub={['Деньги от родителей по дате платежа, с учётом отмен']} end={<Pill tone="neutral">{gel(data.received)}</Pill>} />
+          {Number(data.other_income ?? 0) !== 0 && <ListRow title="Прочие поступления" sub={['Внесены владельцем вручную, например спонсоры; платежи участников сюда не входят']} end={<Pill tone="neutral">{gel(data.other_income ?? 0)}</Pill>} />}
           <ListRow title="Расходы клуба" sub={['Журнал расходов по дате расхода']} end={<Pill tone="neutral">{gel(data.expenses)}</Pill>} />
           <ListRow title="Выплачено сотрудникам" sub={['По дате выплаты; в журнал расходов не входит']} end={<Pill tone="neutral">{gel(data.salary_paid)}</Pill>} />
           {data.sources_complete && data.net !== null
-            ? <ListRow title="Чистое движение" sub={['Получено минус расходы минус выплачено']} end={<Pill tone="neutral">{gel(data.net)}</Pill>} />
+            ? <ListRow title="Чистое движение" sub={[(Number(data.other_income ?? 0) !== 0 ? 'Получено плюс прочие поступления минус расходы минус выплачено' : 'Получено минус расходы минус выплачено')]} end={<Pill tone="neutral">{gel(data.net)}</Pill>} />
             : <p className="ks-muted" role="note" style={{ margin: '8px 0' }}>Итог не показываем: источники не подтверждены полными. Три суммы выше показаны отдельно и не складываются в результат клуба.</p>}
           <div className="ks-btns">
             {data.sources_complete

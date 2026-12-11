@@ -161,4 +161,8 @@ select '0274 серия матчей: create/publish_series SECURITY DEFINER, an
        and not has_function_privilege('authenticated', to_regprocedure('public.rsvp_notify_series(uuid[])'), 'execute')
        and position('app.rsvp_series' in pg_get_functiondef(to_regprocedure('public.rsvp_matches_notify()'))) > 0
        and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'matches' and column_name = 'series_id')
+union all
+select '0275 прочие поступления: таблица закрыта, RPC SECURITY DEFINER, search_path пусто; исполняет только authenticated', to_regclass('owner_private.other_income') is not null, null, null,
+       (select count(*) = 3 from pg_proc p where p.oid in (to_regprocedure('public.owner_other_income_add(date,numeric,text,text,text,text,uuid,uuid)'), to_regprocedure('public.owner_other_income_void(uuid,text)'), to_regprocedure('public.owner_other_income_list(date,date,boolean)')) and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('public', p.oid, 'execute'))
+       and not has_table_privilege('authenticated', to_regclass('owner_private.other_income'), 'select')
 order by ok, 1;
