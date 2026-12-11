@@ -18,7 +18,7 @@ as() { printf "select set_config('role','authenticated',true), set_config('reque
 
 q <<SQL
 insert into clubs (id, name) values ('$CL', 'Конкурентность расписания');
-insert into users (id, telegram_id, display_name, is_admin) values ('$AD', 990301, 'Админ', true), ('$PA', 990302, 'Родитель', false);
+insert into users (id, telegram_id, display_name, is_admin) values ('$AD', 994801, 'Админ', true), ('$PA', 994802, 'Родитель', false);
 insert into groups (id, club_id, name, location) values ('$GR', '$CL', 'U9', 'Исани');
 insert into players (id, club_id, group_id, full_name, status) values ('$KID', '$CL', '$GR', 'Ребёнок', 'active');
 insert into player_guardians (player_id, user_id, consent_version, consent_given_at) values ('$KID', '$PA', 't', now());
