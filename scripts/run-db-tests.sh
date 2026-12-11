@@ -580,6 +580,21 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0275-owner-other-in
    && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0275_owner_other_income.sql >/dev/null 2>&1; then
   echo "ok - rollback 0275 убрал таблицу и RPC, отчёты вернулись, повторное применение проходит"
 else echo "not ok - rollback 0275 не отработал"; fail=1; fi
+# 0280 (изменение времени тренировки на день): на базе без неё строка 0280 даёт NOT_APPLIED и preflight не падает.
+preflight_partial "без 0280" '0280_schedule_day_change' 0280_schedule_day_change
+# Откат 0280: возвращает open_session и parent_calendar к прежним телам, убирает таблицы и функции; повторное применение проходит.
+echo "== rollback 0280 (db/ops/rollback-0280-schedule-day-change.sql)"
+rb80="${DB}_rb80"
+$PSQL -q -d postgres -c "drop database if exists $rb80" -c "create database $rb80"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb80" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rb80" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0280: миграция $f не применилась"; fail=1; }; done
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rb80" -f db/ops/rollback-0280-schedule-day-change.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -At -d "$rb80" -c "select to_regclass('public.schedule_day_changes') is null and to_regprocedure('public.schedule_day_change_set(uuid,date,uuid,time,time,text,boolean,text,boolean)') is null and pg_get_functiondef(to_regprocedure('public.open_session(uuid,date)')) not like '%schedule_day_changes%' and pg_get_functiondef(to_regprocedure('public.parent_calendar(uuid,date,date)')) not like '%schedule_day_changes%' and pg_get_functiondef(to_regprocedure('public.parent_calendar(uuid,date,date)')) like '%parent_access_ok%'")" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb80" -f db/migrations/0280_schedule_day_change.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb80" -f db/migrations/0280_schedule_day_change.sql >/dev/null 2>&1; then
+  echo "ok - rollback 0280 убрал таблицы и функции, open_session и parent_calendar вернулись, повторное применение проходит"
+else echo "not ok - rollback 0280 не отработал"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb80"
 # Откат 0247 (#951–#953, пачка 1): конфигурация search_path всех 26 функций до 0247 фиксируется, после отката совпадает точно; повторное применение даёт пустой путь у всех 26.
 echo "== rollback 0247 (db/ops/rollback-0247-definer-batch1.sql)"
 rb47="${DB}_rb47"

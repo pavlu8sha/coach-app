@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabase';
 import { EmptyState } from '../ui/components';
 import { Failure, Loading } from './Message';
 import SlotEdit, { type SlotForm } from './SlotEdit';
+import DayChange from './DayChange';
 
 interface Slot { id: string; weekday: number; starts_at: string; ends_at: string | null; location: string | null; kind: string; coaches: string | null }
 interface Match { id: string; played_on: string; opponent: string | null; goals_for: number | null; goals_against: number | null }
@@ -17,6 +18,12 @@ const fmtDate = (iso: string) => iso.split('-').reverse().slice(0, 2).join('.');
 // матчи команды ведутся без суффикса группы: у U10-A матчи команды «U10»
 const teamsOf = (name: string) => [...new Set([name, name.replace(/-[ABC]$/, '')])];
 const today = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD по местному времени телефона
+// ближайшая дата (сегодня или позже) с этим днём недели 1 (пн) … 7 (вс)
+const nextDay = (weekday: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() + ((weekday - (((d.getDay() + 6) % 7) + 1) + 7) % 7));
+  return d.toLocaleDateString('en-CA');
+};
 
 // Расписание и матчи групп, в которых играют дети текущего пользователя.
 export default function Schedule({ all = false, editable = all, results = true }: { all?: boolean; editable?: boolean; results?: boolean }) {
@@ -25,6 +32,7 @@ export default function Schedule({ all = false, editable = all, results = true }
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [editing, setEditing] = useState<{ group: string; slot: SlotForm; key: string } | null>(null);
+  const [dayChange, setDayChange] = useState<{ group: GroupView; date: string } | null>(null);
 
   useEffect(() => {
     void (async () => {
@@ -88,6 +96,9 @@ export default function Schedule({ all = false, editable = all, results = true }
     setEditing(null);
     setReload(n => n + 1);
   };
+  if (dayChange) {
+    return <DayChange groupId={dayChange.group.id} groupName={dayChange.group.name} date={dayChange.date} slots={dayChange.group.slots} onBack={() => setDayChange(null)} onSaved={() => setReload(n => n + 1)} />;
+  }
   return (
     <main className="page">
       <h1>Расписание</h1>
@@ -115,9 +126,16 @@ export default function Schedule({ all = false, editable = all, results = true }
                       )}
                     </span>
                     {editable && (
-                      <button className="ks-btn secondary sm" onClick={() => setEditing({ group: g.id, key: s.id, slot: s })}>
-                        Изменить
-                      </button>
+                      <span style={{ display: 'flex', flexDirection: 'column', gap: 6, flexShrink: 0 }}>
+                        <button className="ks-btn secondary sm" onClick={() => setEditing({ group: g.id, key: s.id, slot: s })}>
+                          Изменить
+                        </button>
+                        {s.kind === 'Групповая' && (
+                          <button className="ks-btn secondary sm" aria-label={`На один день: ${g.name}, ${DAYS[s.weekday]} ${hm(s.starts_at)}`} onClick={() => setDayChange({ group: g, date: nextDay(s.weekday) })}>
+                            На один день
+                          </button>
+                        )}
+                      </span>
                     )}
                   </>
                 )}

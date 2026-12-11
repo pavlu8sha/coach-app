@@ -370,6 +370,21 @@ with m(migration, applied) as (values
     and pg_get_functiondef(to_regprocedure('public.owner_report_summary(date,date)')) like '%other_income%'
     and pg_get_functiondef(to_regprocedure('public.owner_direction_report(date,date)')) like '%other_income%'
     and pg_get_functiondef(to_regprocedure('public.owner_event_budget(text,uuid)')) like '%other_income%'
+  ), false)),
+  ('0280_schedule_day_change', coalesce((
+    to_regclass('public.schedule_day_changes') is not null
+    and to_regclass('public.schedule_day_change_log') is not null
+    and to_regprocedure('public.schedule_day_change_set(uuid,date,uuid,time without time zone,time without time zone,text,boolean,text,boolean)') is not null
+    and to_regprocedure('public.schedule_day_change_clear(uuid,date,uuid,boolean)') is not null
+    and to_regprocedure('public.schedule_day_change_preview(uuid,date,uuid,time without time zone,time without time zone,text,boolean,text)') is not null
+    and to_regprocedure('public.schedule_day_changes_list(uuid,date,date)') is not null
+    and not has_table_privilege('authenticated', to_regclass('public.schedule_day_changes'), 'insert')
+    and not has_table_privilege('authenticated', to_regclass('public.schedule_day_changes'), 'select')
+    and has_function_privilege('authenticated', to_regprocedure('public.schedule_day_change_set(uuid,date,uuid,time without time zone,time without time zone,text,boolean,text,boolean)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.schedule_day_change_set(uuid,date,uuid,time without time zone,time without time zone,text,boolean,text,boolean)'), 'execute')
+    and pg_get_functiondef(to_regprocedure('public.parent_calendar(uuid,date,date)')) like '%schedule_day_changes%'
+    and pg_get_functiondef(to_regprocedure('public.parent_calendar(uuid,date,date)')) like '%parent_access_ok%'
+    and pg_get_functiondef(to_regprocedure('public.open_session(uuid,date)')) like '%schedule_day_changes%'
   ), false))
 ),
 overrides(migration, status) as (
