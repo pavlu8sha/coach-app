@@ -25,6 +25,14 @@ describe('подписи начислений', () => {
     const l = ledgerLabel(row({ source_type: 'match', points: 6, components: { model: 'rating', rating: 6, best: true, best_bonus: 1, before_cap: 7, cap: 6 } }));
     expect(l.detail).toBe('лучший игрок +1 · ограничено максимумом 6 за матч');
   });
+  it('Г2: оценка вне 1-5 или пустая в основании матча даёт «нет оценки», а не число', () => {
+    for (const rating of [0, 6, null, undefined, 2.5, '4']) {
+      const l = ledgerLabel(row({ source_type: 'match', points: 3, components: { model: 'rating', rating, best: false, best_bonus: 0 } }));
+      expect(l.title).toBe('Матч — нет оценки тренера');
+      expect(l.title).not.toMatch(/\d/);
+    }
+    expect(ledgerLabel(row({ source_type: 'match', points: 3, components: { model: 'rating', best: false } })).title).toBe('Матч — нет оценки тренера');
+  });
   it('старая запись за матч (победа, голы) показывается без расшифровки по старой формуле', () => {
     const l = ledgerLabel(row({ source_type: 'match', points: 5, components: { result: 'win', base: 2, goals: 3, best: 2, before_cap: 7, cap: 5 } }));
     expect(l).toEqual({ title: 'Матч (по прежним правилам)' });

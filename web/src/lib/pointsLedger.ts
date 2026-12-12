@@ -41,7 +41,7 @@ export function ledgerLabel(r: LedgerRow): Label {
         const bonus = num(c.best_bonus);
         const capped = num(c.before_cap) > r.points && num(c.cap) > 0 ? `ограничено максимумом ${num(c.cap)} за матч` : '';
         const detail = [bonus > 0 ? `лучший игрок +${bonus}` : '', capped].filter(Boolean).join(' · ');
-        return { title: `Матч — оценка тренера ${ratingLetter(num(c.rating)) ?? num(c.rating)}`, detail: detail || undefined };
+        return { title: (ratingLetter(c.rating as number | null | undefined) ? `Матч — оценка тренера ${ratingLetter(c.rating as number)}` : 'Матч — нет оценки тренера'), detail: detail || undefined };
       }
       // записи тестового периода, посчитанные по прежним правилам: основание не расшифровываем
       return { title: 'Матч (по прежним правилам)' };
