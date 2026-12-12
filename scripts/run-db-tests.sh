@@ -702,6 +702,24 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rb80" -f db/ops/rollback-0280-schedule-day-c
   echo "ok - rollback 0280 убрал таблицы и функции, open_session и parent_calendar вернулись, повторное применение проходит"
 else echo "not ok - rollback 0280 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb80"
+# 0281 (убрать из заявки при нулевом итоге оплат): на базе без неё строка 0281 даёт NOT_APPLIED и preflight не падает.
+preflight_partial "без 0281" '0281_event_roster_remove_cancelled' 0281_event_roster_remove_cancelled
+# Откат 0281: возвращает тело event_roster_remove из 0076, убирает триггер и ссылки; повторное применение проходит.
+echo "== rollback 0281 (db/ops/rollback-0281-event-roster-remove-cancelled.sql)"
+rb81="${DB}_rb81"
+$PSQL -q -d postgres -c "drop database if exists $rb81" -c "create database $rb81"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb81" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rb81" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0281: миграция $f не применилась"; fail=1; }; done
+st81() { $PSQL -q -At -d "$rb81" -f db/ops/preflight.sql | awk -F'|' '$1 == "0281_event_roster_remove_cancelled" {print $3}'; }
+if [ "$(st81)" = "APPLIED" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb81" -f db/ops/rollback-0281-event-roster-remove-cancelled.sql >/dev/null 2>&1 \
+   && [ "$(st81)" = "NOT_APPLIED" ] \
+   && [ "$($PSQL -q -At -d "$rb81" -c "select count(*) from pg_proc where proname = 'event_roster_remove' and prosrc like '%<> 0%'")" = "0" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb81" -f db/migrations/0281_event_roster_remove_cancelled.sql >/dev/null 2>&1 \
+   && [ "$(st81)" = "APPLIED" ]; then
+  echo "ok - rollback 0281 вернул прежнее тело и ссылки, повторное применение проходит, preflight 0281 APPLIED/NOT_APPLIED/APPLIED"
+else echo "not ok - rollback 0281 не отработал"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb81"
 # Откат 0247 (#951–#953, пачка 1): конфигурация search_path всех 26 функций до 0247 фиксируется, после отката совпадает точно; повторное применение даёт пустой путь у всех 26.
 echo "== rollback 0247 (db/ops/rollback-0247-definer-batch1.sql)"
 rb47="${DB}_rb47"
