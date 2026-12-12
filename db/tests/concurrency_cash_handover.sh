@@ -74,14 +74,21 @@ echo "$out" | grep -qi "duplicate key\|unique" && bad "сырая ошибка �
 [ $((t1 - t0)) -ge 2 ] && ok "второй запрос ждал ключ ($((t1 - t0)) с)" || bad "второй запрос не ждал ($((t1 - t0)) с)"
 n=$(q -c "select count(*) from owner_private.cash_handovers where request_id = '$K1'")
 [ "$n" = 1 ] && ok "по ключу создана одна передача" || bad "передач по ключу: $n"
-# обратный порядок: первым держит запрос с P3
+# обратный порядок: первым держит запрос с P3, второй с тем же ключом берет другой свободный платеж P5 (доменных отказов нет, значит отказ только от ключа)
 K2=00000000-0000-0000-0000-0000719f0002
 { as "$AD"; echo "begin;"; mk $P3 $K2; echo "select pg_sleep(4);"; echo "commit;"; } | $PSQL -q -d "$DB" >/dev/null 2>&1 & A=$!
 sleep 1
-out=$( { as "$AD"; mk $P2 $K2; } | timeout 40 $PSQL -q -d "$DB" 2>&1 || true )
+t0=$(date +%s)
+out=$( { as "$AD"; mk $P5 $K2; } | timeout 40 $PSQL -q -d "$DB" 2>&1 || true )
+t1=$(date +%s)
 wait $A
-echo "$out" | grep -q "request id reused\|not available\|amount exceeds available" && ok "обратный порядок: второй отклонён без сырой ошибки" || bad "обратный порядок: $out"
+echo "$out" | grep -q "request id reused" && ok "обратный порядок: строго request id reused" || bad "обратный порядок: $out"
 echo "$out" | grep -qi "duplicate key\|unique" && bad "обратный порядок: сырая ошибка индекса" || ok "обратный порядок: нет ошибки уникального индекса"
+[ $((t1 - t0)) -ge 2 ] && ok "обратный порядок: второй запрос ждал ключ ($((t1 - t0)) с)" || bad "обратный порядок: не ждал ($((t1 - t0)) с)"
+n=$(q -c "select count(*) from owner_private.cash_handovers where request_id = '$K2'")
+[ "$n" = 1 ] && ok "по ключу K2 создана ровно одна передача" || bad "передач по K2: $n"
+n=$(q -c "select count(*) from owner_private.cash_handover_items where source_id = '$P5'")
+[ "$n" = 0 ] && ok "P5 не зарезервирован второй передачей" || bad "P5 зарезервирован: $n"
 # тот же ключ и те же данные: второй возвращает первую передачу
 K3=00000000-0000-0000-0000-0000719f0003
 { as "$AD"; echo "begin;"; mk $P4 $K3; echo "select pg_sleep(4);"; echo "commit;"; } | $PSQL -q -d "$DB" >/dev/null 2>&1 & A=$!
