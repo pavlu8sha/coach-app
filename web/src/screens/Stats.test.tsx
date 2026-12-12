@@ -119,6 +119,30 @@ describe('«Статистика»', () => {
     expect(addDays(a.p_to, 1) > addDays(today(), -7)).toBe(true);
   });
 
+  it('С1/С2: «Последние матчи» только по командам из match_stats, чужие команды не показываются', async () => {
+    fake.rpc.attendance_stats = () => [];
+    fake.rpc.match_stats = () => [
+      { kind: 'team', team: 'U10', name: null, games: 1, wins: 0, draws: 1, losses: 0, goals_for: 2, goals_against: 2, played: null, goals: null },
+      { kind: 'team', team: 'U11', name: null, games: 1, wins: 0, draws: 0, losses: 1, goals_for: 3, goals_against: 4, played: null, goals: null },
+    ];
+    fake.db.matches = [
+      { team: 'U10', played_on: addDays(today(), -4), opponent: 'All Star', goals_for: 2, goals_against: 2 },
+      { team: 'U11', played_on: addDays(today(), -3), opponent: 'Morkinali', goals_for: 3, goals_against: 4 },
+      { team: 'U9', played_on: addDays(today(), -2), opponent: 'Dinamo', goals_for: 2, goals_against: 6 },
+      { team: 'U13-A', played_on: addDays(today(), -1), opponent: 'Liakhvi', goals_for: 0, goals_against: 3 },
+      { team: 'U7-A', played_on: addDays(today(), -1), opponent: 'Sansona-2018', goals_for: 5, goals_against: 2 },
+    ];
+    render(<Stats own />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Матчи' }));
+    await screen.findByLabelText('Сводка матчей');
+    const last = screen.getByText('Последние матчи').closest('details') as HTMLElement;
+    const items = within(last).getAllByRole('listitem').map(e => e.textContent);
+    expect(items).toHaveLength(2);
+    expect(items.join('|')).toMatch(/U11 — Morkinali/);
+    expect(items.join('|')).toMatch(/U10 — All Star/);
+    expect(items.join('|')).not.toMatch(/U9|U13-A|U7-A/);
+  });
+
   it('матчи: сводка по командам, значки В/Н/П, «Последние матчи», фильтр по команде; бомбардиры на месте', async () => {
     fake.rpc.attendance_stats = () => [];
     const pl = { kind: 'player', team: 'U9', name: 'Боря', games: null, wins: null, draws: null, losses: null, goals_for: null, goals_against: null, played: 2, goals: 4 };

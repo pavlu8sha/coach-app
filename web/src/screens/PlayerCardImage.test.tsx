@@ -160,7 +160,7 @@ describe('публичная ссылка: заполненность профи
     open({ ...input, firstName: null, lastName: null, position: null });
     await screen.findByRole('checkbox', { name: 'В ссылке: Имя' });
     expect(screen.getByText('— не заполнено в профиле')).toBeInTheDocument();
-    expect(screen.getByText('— не заполнена в профиле')).toBeInTheDocument();
+    expect(screen.getAllByText('— не заполнена в профиле')).toHaveLength(2); // фамилия и позиция
     expect(screen.queryByText(/— не указана/)).toBeNull();
   });
 });
