@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0283 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0284 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -404,6 +404,31 @@ with m(migration, applied) as (values
     and exists (select 1 from pg_constraint where contype = 'f' and conname = 'tournament_payments_player_fk' and conrelid = to_regclass('public.tournament_payments'))
     and pg_get_functiondef(to_regprocedure('public.event_roster_remove(uuid,uuid)')) like '%<> 0%'
     and not has_function_privilege('authenticated', to_regprocedure('public.tournament_fee_delete_guard()'), 'execute')
+  ), false))
+,
+  ('0284_cash_handover', coalesce((
+    to_regclass('owner_private.cash_handovers') is not null
+    and to_regclass('owner_private.cash_handover_items') is not null
+    and to_regclass('owner_private.cash_holder_assignments') is not null
+    and to_regclass('owner_private.cash_receivers') is not null
+    and to_regprocedure('owner_private.cash_receiver_club()') is not null
+    and not has_table_privilege('authenticated', to_regclass('owner_private.cash_receivers'), 'select')
+    and to_regprocedure('owner_private.cash_sources(uuid)') is not null
+    and to_regprocedure('public.cash_handover_create(jsonb,text,uuid)') is not null
+    and to_regprocedure('public.cash_handover_cancel(uuid)') is not null
+    and to_regprocedure('public.cash_handover_decide(uuid,boolean,jsonb,text,uuid)') is not null
+    and to_regprocedure('public.cash_handover_assign(text,uuid,uuid,text)') is not null
+    and to_regprocedure('public.cash_handover_my_balance()') is not null
+    and to_regprocedure('public.cash_handover_owner_overview(text)') is not null
+    and exists (select 1 from pg_proc where oid = to_regprocedure('public.cash_handover_create(jsonb,text,uuid)') and prosecdef and proconfig = array['search_path=""'])
+    and exists (select 1 from pg_proc where oid = to_regprocedure('public.cash_handover_decide(uuid,boolean,jsonb,text,uuid)') and prosecdef and proconfig = array['search_path=""'])
+    and has_function_privilege('authenticated', to_regprocedure('public.cash_handover_create(jsonb,text,uuid)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.cash_handover_create(jsonb,text,uuid)'), 'execute')
+    and not has_function_privilege('public', to_regprocedure('public.cash_handover_create(jsonb,text,uuid)'), 'execute')
+    and not has_function_privilege('authenticated', to_regprocedure('owner_private.cash_sources(uuid)'), 'execute')
+    and not has_table_privilege('authenticated', to_regclass('owner_private.cash_handovers'), 'select')
+    and not has_table_privilege('service_role', to_regclass('owner_private.cash_handovers'), 'insert')
+    and exists (select 1 from pg_trigger where tgrelid = to_regclass('owner_private.cash_handovers') and tgname = 'cash_handovers_guard' and not tgisinternal)
   ), false))
 ,
   ('0278_owner_request_id', coalesce((
