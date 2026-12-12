@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0281 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0283 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -475,6 +475,12 @@ with m(migration, applied) as (values
     and not has_function_privilege('anon', to_regprocedure('owner_private.income_rows(uuid[],date,date)'), 'execute')
     and not has_function_privilege('service_role', to_regprocedure('owner_private.income_rows(uuid[],date,date)'), 'execute')
     and not has_function_privilege('public', to_regprocedure('owner_private.income_rows(uuid[],date,date)'), 'execute')
+  ), false)),
+  ('0283_player_card_link_theme', coalesce((
+    to_regclass('public.player_card_links') is not null and to_regprocedure('public.player_card_link_theme(uuid,text)') is not null
+    and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'player_card_links' and column_name = 'theme')
+    and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'player_card_links' and column_name = 'show_last_name')
+    and pg_get_functiondef(to_regprocedure('public.public_player_card(text)')) like '%show_last_name%'
   ), false))
 ),
 overrides(migration, status) as (

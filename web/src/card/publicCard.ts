@@ -1,13 +1,13 @@
 // Публичная страница карточки игрока /card/<токен> (К3, docs/PLAYER_CARD_PUBLIC_ACCEPTANCE.md П2.1–П2.2).
 // Без входа, Telegram, сервис-воркера и хранения данных: один анонимный вызов public_player_card обычным fetch.
-// Показываются только поля, которые родитель включил (имя без фамилии, позиция, номер, группа, год); фото на странице нет.
+// Показываются только поля, которые родитель включил (имя, фамилия только если родитель включил, позиция, номер, группа, год); фото на странице нет.
 // Сезон на карточке: оформление макета, считается в браузере по дате, сервер его не отдает.
 // Любой текст из базы выводится через textContent. Неизвестная, отключенная и устаревшая ссылка выглядят одинаково.
 
-import { cardAlt, drawCard, seasonLabel, type CardModel } from '../lib/playerCard';
+import { CARD_THEMES, cardAlt, drawCard, seasonLabel, type CardModel, type CardTheme } from '../lib/playerCard';
 import { tbilisiToday } from '../lib/campAttention';
 
-interface PublicCard { first_name?: string; position?: string; number?: number; group?: string; birth_year?: number }
+interface PublicCard { first_name?: string; last_name?: string; theme?: string; position?: string; number?: number; group?: string; birth_year?: number }
 
 const TOKEN = /^[A-Za-z0-9_-]{24,200}$/;
 
@@ -40,13 +40,16 @@ const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInt
 
 function isCard(v: unknown): v is PublicCard {
   const c = v as PublicCard | null;
-  return Boolean(c && typeof c === 'object' && (c.first_name === undefined || isStr(c.first_name)) && (c.position === undefined || isStr(c.position))
+  return Boolean(c && typeof c === 'object' && (c.first_name === undefined || isStr(c.first_name)) && (c.last_name === undefined || isStr(c.last_name)) && (c.theme === undefined || typeof c.theme === 'string') && (c.position === undefined || isStr(c.position))
     && (c.group === undefined || isStr(c.group)) && (c.number === undefined || isInt(c.number)) && (c.birth_year === undefined || isInt(c.birth_year)));
 }
 
+/** Стиль с сервера; неизвестный или отсутствующий дает «Классику». */
+const themeOf = (t: unknown): CardTheme => CARD_THEMES.find(x => x.value === t)?.value ?? 'classic';
+
 const model = (c: PublicCard): CardModel => ({
-  first: c.first_name ?? 'Игрок', last: null, number: c.number ?? null, position: c.position ?? null,
-  group: c.group ?? null, year: c.birth_year !== undefined ? String(c.birth_year) : null, season: seasonLabel(tbilisiToday()), theme: 'classic',
+  first: c.first_name ?? c.last_name ?? 'Игрок', last: c.first_name ? c.last_name ?? null : null, number: c.number ?? null, position: c.position ?? null,
+  group: c.group ?? null, year: c.birth_year !== undefined ? String(c.birth_year) : null, season: seasonLabel(tbilisiToday()), theme: themeOf(c.theme),
 });
 
 async function fetchCard(tok: string): Promise<{ data: unknown } | 'config' | 'error'> {
@@ -91,7 +94,7 @@ async function render(root: HTMLElement, c: PublicCard) {
     // Браузер не смог нарисовать картинку: тот же набор полей текстом
     const s = el('section', undefined, 'card');
     s.setAttribute('aria-label', alt);
-    s.append(el('h1', m.first));
+    s.append(el('h1', [m.first, m.last].filter(Boolean).join(' ')));
     for (const t of [m.position, m.group, m.year ? `Год рождения ${m.year}` : null, m.number !== null ? `Номер ${m.number}` : null]) if (t) s.append(el('p', t));
     s.append(el('p', `Сезон ${m.season}`, 'muted'));
     main.append(s);

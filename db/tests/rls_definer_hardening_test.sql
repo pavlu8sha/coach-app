@@ -106,7 +106,7 @@ select is(
         -- 0162 (#238, PR 2a): принятие и отзыв согласий родителем; доступ проверяется внутри (только свои дети)
         'accept_consent', 'revoke_parent_consent',
         -- 0273 (К3): публичная ссылка на карточку: управляет родитель (проверка внутри), выдача по токену; pcl_parent_ok только для самих функций
-        'player_card_link_get', 'player_card_link_create', 'player_card_link_set', 'player_card_link_revoke', 'player_card_link_regen', 'public_player_card',
+        'player_card_link_get', 'player_card_link_create', 'player_card_link_set', 'player_card_link_revoke', 'player_card_link_regen', 'player_card_link_theme', 'public_player_card',
         -- 0136: возврат отметок из снимка после переноса; доступ проверяется внутри
         'match_rsvp_restore_marks',
         -- 0160: самозапись на сборы. camp_parent_register: опекун ребёнка (проверка внутри); остальные: администратор или справочные данные
