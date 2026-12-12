@@ -21,7 +21,7 @@ describe('строка результата матча (О1, О4, О5)', () => {
   });
   it('оценка 1-5 точками, баллы не выше 6; без оценки ничего', () => {
     const el = row({ kids: [{ status: 'played', rating: 5, best: true }] });
-    expect(within(el).getByRole('img', { name: 'Оценка 5 из 5' }).querySelectorAll('i.f')).toHaveLength(5);
+    expect(within(el).getByRole('img', { name: 'Оценка A+' }).querySelectorAll('i.f')).toHaveLength(5);
     expect(el).toHaveTextContent('+6 б.');
     const el2 = row({ kids: [{ status: 'played', rating: null }] });
     expect(within(el2).queryByRole('img', { name: /Оценка/ })).toBeNull();

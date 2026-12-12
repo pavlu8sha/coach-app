@@ -55,7 +55,7 @@ describe('баллы по новым правилам', () => {
     expect(await screen.findByText('Декабрь 2026')).toBeInTheDocument();
     expect(screen.getByText(/За месяц:/).textContent).toContain('7');
     expect(screen.getByText(/Всего накоплено: 9/)).toBeInTheDocument();
-    expect(screen.getByText('Матч — оценка тренера 5')).toBeInTheDocument();
+    expect(screen.getByText('Матч — оценка тренера A+')).toBeInTheDocument();
     expect(screen.getByText(/лучший игрок \+1/)).toBeInTheDocument();
     expect(screen.queryByText(/победа|ничья|поражение|голы/)).toBeNull();
     expect(screen.queryByText(/Ошибка/)).toBeNull();

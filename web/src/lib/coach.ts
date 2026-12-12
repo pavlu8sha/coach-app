@@ -64,7 +64,7 @@ export function coachError(m: string): string {
     ['match not found', tr('Матч не найден.')],
     ['player not in club', tr('Игрок не из этого клуба.')],
     ['only one best player', tr('Лучший игрок может быть только один.')],
-    ['invalid rating', tr('Оценка должна быть от 1 до 5.')],
+    ['invalid rating', tr('Оценка должна быть от D до A+.')],
     ['rating without playing', tr('Оценку можно выставить только тому, кто играл.')],
     ['ratings incomplete', tr('Выставьте оценку каждому, кто играл.')],
     ['best player required', tr('Выберите лучшего игрока матча.')],
