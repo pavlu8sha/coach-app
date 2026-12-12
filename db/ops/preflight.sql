@@ -406,6 +406,28 @@ with m(migration, applied) as (values
     and not has_function_privilege('authenticated', to_regprocedure('public.tournament_fee_delete_guard()'), 'execute')
   ), false))
 ,
+  ('0284_cash_handover', coalesce((
+    to_regclass('owner_private.cash_handovers') is not null
+    and to_regclass('owner_private.cash_handover_items') is not null
+    and to_regclass('owner_private.cash_holder_assignments') is not null
+    and to_regprocedure('owner_private.cash_sources(uuid)') is not null
+    and to_regprocedure('public.cash_handover_create(jsonb,text,uuid)') is not null
+    and to_regprocedure('public.cash_handover_cancel(uuid)') is not null
+    and to_regprocedure('public.cash_handover_decide(uuid,boolean,jsonb,text)') is not null
+    and to_regprocedure('public.cash_handover_assign(text,uuid,uuid,text)') is not null
+    and to_regprocedure('public.cash_handover_my_balance()') is not null
+    and to_regprocedure('public.cash_handover_owner_overview(text)') is not null
+    and exists (select 1 from pg_proc where oid = to_regprocedure('public.cash_handover_create(jsonb,text,uuid)') and prosecdef and proconfig = array['search_path=""'])
+    and exists (select 1 from pg_proc where oid = to_regprocedure('public.cash_handover_decide(uuid,boolean,jsonb,text)') and prosecdef and proconfig = array['search_path=""'])
+    and has_function_privilege('authenticated', to_regprocedure('public.cash_handover_create(jsonb,text,uuid)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.cash_handover_create(jsonb,text,uuid)'), 'execute')
+    and not has_function_privilege('public', to_regprocedure('public.cash_handover_create(jsonb,text,uuid)'), 'execute')
+    and not has_function_privilege('authenticated', to_regprocedure('owner_private.cash_sources(uuid)'), 'execute')
+    and not has_table_privilege('authenticated', to_regclass('owner_private.cash_handovers'), 'select')
+    and not has_table_privilege('service_role', to_regclass('owner_private.cash_handovers'), 'insert')
+    and exists (select 1 from pg_trigger where tgrelid = to_regclass('owner_private.cash_handovers') and tgname = 'cash_handovers_guard' and not tgisinternal)
+  ), false))
+,
   ('0278_owner_request_id', coalesce((
     exists (select 1 from pg_attribute a where a.attrelid = to_regclass('owner_private.expenses') and a.attname = 'request_id' and not a.attisdropped)
     and exists (select 1 from pg_index x where x.indexrelid = to_regclass('owner_private.expenses_request_uq') and x.indisunique and x.indrelid = to_regclass('owner_private.expenses'))

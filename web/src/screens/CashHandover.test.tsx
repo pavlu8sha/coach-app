@@ -1,0 +1,211 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { NavProvider, NavRoot } from '../nav';
+import { backStack } from '../nav/backStack';
+import { fake } from '../test/fakeSupabase';
+import CashHandover from './CashHandover';
+
+// Условия приемки: docs/acceptance/cash-handover-719-2026-12-12.md (Н1–Н14, раздел «Экраны»)
+const item = (over: Record<string, unknown> = {}) => ({ type: 'payments', id: 'pay1', player_name: 'Игрок Один', kind: null, paid_on: '2026-11-05', amount: 100, confirmed: 0, reserved: 0, available: 100, disputed: false, ...over });
+const balance = (items: unknown[] = [item(), item({ type: 'match_payments', id: 'm1', player_name: 'Игрок Два', amount: 30, available: 30 }), item({ id: 'bad', player_name: 'Спорный Игрок', disputed: true, amount: 90, available: 90 })]) => ({
+  items, totals: { unhanded: 130, reserved: 0, available: 130, disputed_count: 1 },
+});
+const handover = (over: Record<string, unknown> = {}) => ({
+  id: 'h1', status: 'pending', comment: null, created_at: '2026-12-12T08:00:00Z', decided_at: null, decision_comment: null, sender_id: 'a1', sender_name: 'Админ Один',
+  declared_total: 130, confirmed_total: 0,
+  items: [{ id: 'i1', type: 'payments', source_id: 'pay1', declared: 100, confirmed: null, player_name: 'Игрок Один', paid_on: '2026-11-05', kind: null },
+          { id: 'i2', type: 'match_payments', source_id: 'm1', declared: 30, confirmed: null, player_name: 'Игрок Два', paid_on: '2026-11-08', kind: null }],
+  ...over,
+});
+const open = () => render(<NavProvider initial="x"><NavRoot root="x"><CashHandover /></NavRoot></NavProvider>);
+const asAdmin = (list: unknown[] = []) => {
+  fake.rpc.cash_handover_role = () => 'admin';
+  fake.rpc.cash_handover_my_balance = () => balance();
+  fake.rpc.cash_handover_list = () => list;
+};
+const overview = (over: Record<string, unknown> = {}) => ({
+  holders: [{ user_id: 'a1', name: 'Админ Один', unhanded: 130, reserved: 0, available: 130, disputed_count: 0 }],
+  unattributed: [{ type: 'payments', id: 'u1', player_name: 'Без Ответственного', kind: null, paid_on: null, amount: 70, location: null }],
+  locations: ['Isani'], admins: [{ id: 'a1', name: 'Админ Один' }, { id: 'a2', name: 'Админ Два' }], ...over,
+});
+const asOwner = (pending: unknown[] = [handover()], all: unknown[] = pending) => {
+  fake.rpc.cash_handover_role = () => 'owner';
+  fake.rpc.cash_handover_owner_overview = () => overview();
+  fake.rpc.cash_handover_list = (a: { p_status?: string | null }) => (a?.p_status === 'pending' ? pending : all);
+};
+
+describe('Передача наличных: администратор', () => {
+  it('Н3: остаток, резерв и список платежей; спорный помечен и не выбирается', async () => {
+    asAdmin();
+    open();
+    await screen.findByText('Игрок Один');
+    expect(screen.getByText('На руках')).toBeTruthy();
+    expect(screen.getByText('Игрок Два')).toBeTruthy();
+    expect(screen.getByText(/Есть возврат/)).toBeTruthy();
+    const spor = screen.getByText('Спорный Игрок').closest('.ks-row') as HTMLElement;
+    expect(spor.tagName).toBe('DIV'); // не кнопка: выбрать нельзя
+  });
+
+  it('Н5/Н11: выбор платежей и суммы уходит одним вызовом с ключом запроса; два быстрых нажатия дают один вызов', async () => {
+    asAdmin();
+    fake.rpc.cash_handover_create = () => ({ data: handover(), error: null });
+    open();
+    await screen.findByText('Игрок Один');
+    fireEvent.click(screen.getByText('Игрок Один'));
+    fireEvent.change(screen.getByLabelText('Сумма, ₾: Игрок Один'), { target: { value: '40,5' } });
+    const send = screen.getByText('Отправить Диме');
+    act(() => { send.click(); send.click(); });
+    await waitFor(() => expect(fake.rpcCalls('cash_handover_create').length).toBeGreaterThan(0));
+    expect(fake.rpcCalls('cash_handover_create')).toHaveLength(1);
+    const a = fake.rpcCalls('cash_handover_create')[0] as { p_items: unknown[]; p_comment: unknown; p_request: unknown };
+    expect(a.p_items).toEqual([{ type: 'payments', id: 'pay1', amount: 40.5 }]);
+    expect(typeof a.p_request).toBe('string');
+    expect(Object.keys(a).some(k => /club|user|sender/i.test(k))).toBe(false);
+  });
+
+  it('Н5: «Передать все» выбирает все доступные платежи, кроме спорных, на полную доступную сумму', async () => {
+    asAdmin();
+    fake.rpc.cash_handover_create = () => ({ data: handover(), error: null });
+    open();
+    await screen.findByText('Игрок Один');
+    fireEvent.click(screen.getByText('Передать все'));
+    fireEvent.click(screen.getByText('Отправить Диме'));
+    await waitFor(() => expect(fake.rpcCalls('cash_handover_create')).toHaveLength(1));
+    expect((fake.rpcCalls('cash_handover_create')[0] as { p_items: unknown[] }).p_items).toEqual([
+      { type: 'payments', id: 'pay1', amount: 100 }, { type: 'match_payments', id: 'm1', amount: 30 }]);
+  });
+
+  it('Н5: сумма больше доступной не отправляется, показывается подсказка', async () => {
+    asAdmin();
+    open();
+    await screen.findByText('Игрок Один');
+    fireEvent.click(screen.getByText('Игрок Один'));
+    fireEvent.change(screen.getByLabelText('Сумма, ₾: Игрок Один'), { target: { value: '101' } });
+    expect((screen.getByText('Отправить Диме') as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/не больше 100/)).toBeTruthy();
+    expect(fake.rpcCalls('cash_handover_create')).toHaveLength(0);
+  });
+
+  it('ошибка сервера при создании показывается понятным текстом', async () => {
+    asAdmin();
+    fake.rpc.cash_handover_create = () => ({ data: null, error: { message: 'amount exceeds available' } });
+    open();
+    await screen.findByText('Игрок Один');
+    fireEvent.click(screen.getByText('Передать все'));
+    fireEvent.click(screen.getByText('Отправить Диме'));
+    await screen.findByText(/Остаток изменился/);
+  });
+
+  it('Н6: отмена ожидающей передачи вызывает cash_handover_cancel, у решенных кнопки нет', async () => {
+    asAdmin([handover(), handover({ id: 'h2', status: 'confirmed', decided_at: '2026-12-12T09:00:00Z', confirmed_total: 110 })]);
+    fake.rpc.cash_handover_cancel = () => ({ data: handover({ status: 'cancelled' }), error: null });
+    open();
+    await screen.findByText('Ожидает подтверждения');
+    expect(screen.getAllByText('Отменить передачу')).toHaveLength(1);
+    expect(screen.getByText('Подтверждена')).toBeTruthy();
+    fireEvent.click(screen.getByText('Отменить передачу'));
+    await waitFor(() => expect(fake.rpcCalls('cash_handover_cancel')).toEqual([{ p_id: 'h1' }]));
+  });
+
+  it('Н7: отклоненная передача показывает комментарий Димы', async () => {
+    asAdmin([handover({ status: 'rejected', decided_at: '2026-12-12T09:00:00Z', decision_comment: 'не получил' })]);
+    open();
+    await screen.findByText('Отклонена');
+    expect(screen.getByText(/не получил/)).toBeTruthy();
+  });
+
+  it('Н12: ошибка загрузки не показывает нулевой остаток, есть «Повторить»', async () => {
+    fake.rpc.cash_handover_role = () => 'admin';
+    fake.rpc.cash_handover_my_balance = () => ({ data: null, error: { message: 'boom' } });
+    fake.rpc.cash_handover_list = () => [];
+    open();
+    await screen.findByText(/Не удалось загрузить/);
+    expect(screen.queryByText('На руках')).toBeNull();
+    asAdmin();
+    fireEvent.click(screen.getByText('Повторить'));
+    await screen.findByText('Игрок Один');
+  });
+
+  it('пустые поля сервера не роняют экран', async () => {
+    asAdmin([handover({ created_at: null, items: [{ id: 'i1', type: 'payments', source_id: 'x', declared: 5, confirmed: null, player_name: null, paid_on: null, kind: null }] })]);
+    fake.rpc.cash_handover_my_balance = () => balance([item({ player_name: null, paid_on: null })]);
+    open();
+    await screen.findByText('Ожидает подтверждения');
+  });
+
+  it('Н10: тренер или родитель получает отказ', async () => {
+    fake.rpc.cash_handover_role = () => ({ data: null, error: { message: 'forbidden', code: '42501' } });
+    open();
+    await screen.findByText('Нет доступа к этому разделу.');
+  });
+});
+
+describe('Передача наличных: владелец', () => {
+  it('Н7: ожидающие передачи, остатки по администраторам, платежи без ответственного', async () => {
+    asOwner();
+    open();
+    await screen.findByText('Ожидают подтверждения');
+    expect(screen.getAllByText(/Админ Один/).length).toBeGreaterThan(0);
+    expect(screen.getByText('Без Ответственного')).toBeTruthy();
+    expect(screen.getByText('Ответственный не определен')).toBeTruthy();
+  });
+
+  it('Н7: подтверждение с меньшей суммой уходит с item_id и фактическими суммами; «Назад» закрывает карточку через общий стек', async () => {
+    asOwner();
+    fake.rpc.cash_handover_decide = () => ({ data: handover({ status: 'confirmed' }), error: null });
+    open();
+    fireEvent.click(await screen.findByText(/Админ Один · 130/));
+    await screen.findByText('Заявлено 100 ₾');
+    expect(backStack().invoke()).toBe(true); // карточка закрывается через BackNav
+    await screen.findByText('Ожидают подтверждения');
+    fireEvent.click(screen.getByText(/Админ Один · 130/));
+    fireEvent.change(await screen.findByLabelText('Получено, ₾: Игрок Один'), { target: { value: '80' } });
+    fireEvent.click(screen.getByText('Подтвердить получение'));
+    await waitFor(() => expect(fake.rpcCalls('cash_handover_decide')).toHaveLength(1));
+    expect(fake.rpcCalls('cash_handover_decide')[0]).toEqual({ p_id: 'h1', p_confirm: true, p_actuals: [{ item_id: 'i1', amount: 80 }, { item_id: 'i2', amount: 30 }], p_comment: null });
+  });
+
+  it('Н7: сумма больше заявленной не подтверждается; отклонение требует комментарий', async () => {
+    asOwner();
+    fake.rpc.cash_handover_decide = () => ({ data: handover({ status: 'rejected' }), error: null });
+    open();
+    fireEvent.click(await screen.findByText(/Админ Один · 130/));
+    fireEvent.change(await screen.findByLabelText('Получено, ₾: Игрок Один'), { target: { value: '101' } });
+    expect((screen.getByText('Подтвердить получение') as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByText('Отклонить') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Комментарий'), { target: { value: 'не получил' } });
+    fireEvent.click(screen.getByText('Отклонить'));
+    await waitFor(() => expect(fake.rpcCalls('cash_handover_decide')).toHaveLength(1));
+    expect(fake.rpcCalls('cash_handover_decide')[0]).toEqual({ p_id: 'h1', p_confirm: false, p_actuals: null, p_comment: 'не получил' });
+  });
+
+  it('Н8: назначение ответственного требует основание и вызывает cash_handover_assign', async () => {
+    asOwner();
+    fake.rpc.cash_handover_assign = () => ({ data: {}, error: null });
+    open();
+    await screen.findByText('Без Ответственного');
+    fireEvent.click(screen.getByText('Назначить'));
+    fireEvent.change(screen.getByLabelText('Ответственный'), { target: { value: 'a2' } });
+    expect((screen.getByText('Назначить ответственного') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Основание'), { target: { value: 'проверил по журналу' } });
+    fireEvent.click(screen.getByText('Назначить ответственного'));
+    await waitFor(() => expect(fake.rpcCalls('cash_handover_assign')).toEqual([{ p_type: 'payments', p_id: 'u1', p_holder: 'a2', p_reason: 'проверил по журналу' }]));
+  });
+
+  it('Н10: фильтр по локации передает локацию в сводку', async () => {
+    asOwner();
+    open();
+    await screen.findByText('Ожидают подтверждения');
+    fireEvent.change(screen.getByLabelText('Локация'), { target: { value: 'Isani' } });
+    await waitFor(() => expect(fake.rpcCalls('cash_handover_owner_overview').some(a => (a as { p_location?: string }).p_location === 'Isani')).toBe(true));
+  });
+
+  it('Н12: сбой одного из источников показывает ошибку, а не частичную сводку', async () => {
+    asOwner();
+    fake.rpc.cash_handover_owner_overview = () => ({ data: null, error: { message: 'boom' } });
+    open();
+    await screen.findByText(/Не удалось загрузить/);
+    expect(screen.queryByText('Ожидают подтверждения')).toBeNull();
+    expect(within(document.body).queryByText('Остатки по администраторам')).toBeNull();
+  });
+});
