@@ -1,7 +1,7 @@
 -- Откат 0284 (#719): стирает передачи, позиции и назначения ответственных. Перед откатом выгрузить таблицы owner_private.cash_*.
 drop function if exists public.cash_handover_assign(text, uuid, uuid, text);
 drop function if exists public.cash_handover_owner_overview(text);
-drop function if exists public.cash_handover_decide(uuid, boolean, jsonb, text);
+drop function if exists public.cash_handover_decide(uuid, boolean, jsonb, text, uuid);
 drop function if exists public.cash_handover_list(text);
 drop function if exists public.cash_handover_cancel(uuid);
 drop function if exists public.cash_handover_create(jsonb, text, uuid);

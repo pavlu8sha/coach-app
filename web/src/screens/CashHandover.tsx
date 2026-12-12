@@ -45,6 +45,7 @@ const num = (s: string) => Number(s.replace(/\s/g, '').replace(',', '.'));
 const day = (x: string | null | undefined) => (x ? fmtDate(x.slice(0, 10)) : '—');
 const KIND: Record<string, string> = { payments: 'Абонемент', camp_payments: 'Сбор', match_payments: 'Матч', tournament_payments: 'Событие', service_payments: 'Услуга' };
 const KEY_SCOPE = 'cash_handover';
+const DECIDE_SCOPE = 'cash_handover_decide';
 
 class Denied extends Error { constructor(readonly denied: boolean) { super('cash'); } }
 
@@ -189,6 +190,8 @@ export default function CashHandover() {
     const a = (it: HItem) => actuals[it.id] ?? String(it.declared);
     const badA = (it: HItem) => !(num(a(it)) >= 0) || num(a(it)) > it.declared + 1e-9;
     const sum = open.items.reduce((s, it) => s + (badA(it) ? 0 : num(a(it))), 0);
+    // Ключ привязан к передаче, решению, суммам и комментарию: повтор после сбоя с теми же данными идет с тем же ключом.
+    const decideKey = (confirm: boolean) => ownerRequestKey(DECIDE_SCOPE, { id: open.id, confirm, c: decisionComment.trim(), acts: confirm ? open.items.map(it => [it.id, num(a(it))]) : null });
     const close = () => { setOpenId(null); setActuals({}); setDecisionComment(''); setFormErr(null); };
     return (
       <main style={{ maxWidth: 560, margin: '0 auto', padding: '12px 16px calc(88px + var(--ks-safe-b))' }}>
@@ -209,9 +212,9 @@ export default function CashHandover() {
         {formErr && <p role="alert" className="ks-muted">{formErr}</p>}
         <div className="ks-btns">
           <button type="button" className="ks-btn" disabled={busy || open.status !== 'pending' || open.items.some(badA) || sum <= 0}
-            onClick={() => void run(() => supabase.rpc('cash_handover_decide', { p_id: open.id, p_confirm: true, p_actuals: open.items.map(it => ({ item_id: it.id, amount: num(a(it)) })), p_comment: decisionComment.trim() || null }), close)}>Подтвердить получение</button>
+            onClick={() => void run(() => supabase.rpc('cash_handover_decide', { p_id: open.id, p_confirm: true, p_actuals: open.items.map(it => ({ item_id: it.id, amount: num(a(it)) })), p_comment: decisionComment.trim() || null, p_request: decideKey(true) }), () => { clearOwnerRequestKey(DECIDE_SCOPE); close(); })}>Подтвердить получение</button>
           <button type="button" className="ks-btn secondary" disabled={busy || open.status !== 'pending' || !decisionComment.trim()}
-            onClick={() => void run(() => supabase.rpc('cash_handover_decide', { p_id: open.id, p_confirm: false, p_actuals: null, p_comment: decisionComment.trim() }), close)}>Отклонить</button>
+            onClick={() => void run(() => supabase.rpc('cash_handover_decide', { p_id: open.id, p_confirm: false, p_actuals: null, p_comment: decisionComment.trim(), p_request: decideKey(false) }), () => { clearOwnerRequestKey(DECIDE_SCOPE); close(); })}>Отклонить</button>
         </div>
       </main>
     );

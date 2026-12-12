@@ -416,12 +416,12 @@ with m(migration, applied) as (values
     and to_regprocedure('owner_private.cash_sources(uuid)') is not null
     and to_regprocedure('public.cash_handover_create(jsonb,text,uuid)') is not null
     and to_regprocedure('public.cash_handover_cancel(uuid)') is not null
-    and to_regprocedure('public.cash_handover_decide(uuid,boolean,jsonb,text)') is not null
+    and to_regprocedure('public.cash_handover_decide(uuid,boolean,jsonb,text,uuid)') is not null
     and to_regprocedure('public.cash_handover_assign(text,uuid,uuid,text)') is not null
     and to_regprocedure('public.cash_handover_my_balance()') is not null
     and to_regprocedure('public.cash_handover_owner_overview(text)') is not null
     and exists (select 1 from pg_proc where oid = to_regprocedure('public.cash_handover_create(jsonb,text,uuid)') and prosecdef and proconfig = array['search_path=""'])
-    and exists (select 1 from pg_proc where oid = to_regprocedure('public.cash_handover_decide(uuid,boolean,jsonb,text)') and prosecdef and proconfig = array['search_path=""'])
+    and exists (select 1 from pg_proc where oid = to_regprocedure('public.cash_handover_decide(uuid,boolean,jsonb,text,uuid)') and prosecdef and proconfig = array['search_path=""'])
     and has_function_privilege('authenticated', to_regprocedure('public.cash_handover_create(jsonb,text,uuid)'), 'execute')
     and not has_function_privilege('anon', to_regprocedure('public.cash_handover_create(jsonb,text,uuid)'), 'execute')
     and not has_function_privilege('public', to_regprocedure('public.cash_handover_create(jsonb,text,uuid)'), 'execute')

@@ -22,9 +22,12 @@ create table if not exists owner_private.cash_handovers (
   decided_at timestamptz,
   decided_by uuid references public.users(id) on delete restrict,
   decision_comment text check (decision_comment is null or char_length(decision_comment) <= 500),
+  decision_request_id uuid,
+  decision_fingerprint text,
   check ((status = 'pending') = (decided_at is null))
 );
 create unique index if not exists cash_handovers_request_uq on owner_private.cash_handovers (sender_id, request_id);
+create unique index if not exists cash_handovers_decision_request_uq on owner_private.cash_handovers (decided_by, decision_request_id) where decision_request_id is not null;
 create index if not exists cash_handovers_club_status_idx on owner_private.cash_handovers (club_id, status, created_at desc);
 
 create table if not exists owner_private.cash_handover_items (
@@ -114,7 +117,7 @@ language sql stable security definer set search_path = '' as $$
       select 'camp_payments', cp.id, c.club_id, cp.player_id, cp.kind, cp.amount, cp.paid_on, cp.recorded_by,
              exists (select 1 from public.camp_payments r where r.participant_id = cp.participant_id and r.amount < 0)
         from public.camp_payments cp join public.camps c on c.id = cp.camp_id
-       where cp.method = 'Наличные' and cp.amount > 0 and cp.kind in ('booking', 'payment') and cp.player_id is not null
+       where cp.method = 'Наличные' and cp.amount > 0 and cp.player_id is not null
       union all
       select 'match_payments', mp.id, m.club_id, mp.player_id, null, mp.amount, mp.paid_on, mp.recorded_by,
              exists (select 1 from public.match_payments c where c.cancels = mp.id)
@@ -316,24 +319,48 @@ begin
 end $$;
 
 -- Решение Owner: подтвердить фактические суммы или отклонить (Н7, Н11).
-create or replace function public.cash_handover_decide(p_id uuid, p_confirm boolean, p_actuals jsonb, p_comment text) returns jsonb
+create or replace function public.cash_handover_decide(p_id uuid, p_confirm boolean, p_actuals jsonb, p_comment text, p_request uuid) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare club uuid; uid uuid; h owner_private.cash_handovers; com text; it record; act numeric; total numeric := 0; want text;
+        fp text; parts text := '';
 begin
   club := owner_private.cash_receiver_club();
   uid := public.current_user_id();
+  if p_request is null then raise exception 'request id required' using errcode = '22023'; end if;
   com := nullif(btrim(coalesce(p_comment, '')), '');
   if com is not null and char_length(com) > 500 then raise exception 'bad comment' using errcode = '22023'; end if;
   want := case when coalesce(p_confirm, false) then 'confirmed' else 'rejected' end;
+  if p_actuals is not null and jsonb_typeof(p_actuals) <> 'array' then raise exception 'bad actuals' using errcode = '22023'; end if;
   select * into h from owner_private.cash_handovers x where x.id = p_id and x.club_id = club for update;
   if not found then raise exception 'not found' using errcode = '22023'; end if;
-  if h.status = want then return owner_private.cash_handover_json(h); end if;
-  if h.status <> 'pending' then raise exception 'not pending' using errcode = '22023'; end if;
+  -- Нормализованный отпечаток решения: тип, суммы по позициям (по умолчанию заявленные), комментарий.
+  if want = 'confirmed' then
+    for it in select * from owner_private.cash_handover_items i where i.handover_id = p_id order by i.id loop
+      if p_actuals is null then
+        act := it.declared;
+      else
+        select round((e ->> 'amount')::numeric, 2) into act from jsonb_array_elements(p_actuals) e where (e ->> 'item_id') = it.id::text;
+        act := coalesce(act, it.declared);
+      end if;
+      parts := parts || it.id::text || '=' || act::text || ';';
+    end loop;
+  end if;
+  fp := md5(want || '|' || parts || '|' || coalesce(com, ''));
+  if h.status <> 'pending' then
+    if h.decision_request_id is not distinct from p_request then
+      if h.decision_fingerprint is distinct from fp then raise exception 'request id reused' using errcode = '22023'; end if;
+      return owner_private.cash_handover_json(h);
+    end if;
+    raise exception 'not pending' using errcode = '22023';
+  end if;
+  if exists (select 1 from owner_private.cash_handovers x where x.decided_by = uid and x.decision_request_id = p_request) then
+    raise exception 'request id reused' using errcode = '22023';
+  end if;
   if want = 'rejected' then
     if com is null then raise exception 'comment required' using errcode = '22023'; end if;
-    update owner_private.cash_handovers x set status = 'rejected', decided_at = now(), decided_by = uid, decision_comment = com where x.id = p_id returning * into h;
+    update owner_private.cash_handovers x set status = 'rejected', decided_at = now(), decided_by = uid, decision_comment = com,
+           decision_request_id = p_request, decision_fingerprint = fp where x.id = p_id returning * into h;
   else
-    if p_actuals is not null and jsonb_typeof(p_actuals) <> 'array' then raise exception 'bad actuals' using errcode = '22023'; end if;
     for it in select * from owner_private.cash_handover_items i where i.handover_id = p_id loop
       if p_actuals is null then
         act := it.declared;
@@ -346,7 +373,8 @@ begin
       update owner_private.cash_handover_items i set confirmed = act where i.id = it.id;
     end loop;
     if total <= 0 then raise exception 'zero confirmation' using errcode = '22023'; end if;
-    update owner_private.cash_handovers x set status = 'confirmed', decided_at = now(), decided_by = uid, decision_comment = com where x.id = p_id returning * into h;
+    update owner_private.cash_handovers x set status = 'confirmed', decided_at = now(), decided_by = uid, decision_comment = com,
+           decision_request_id = p_request, decision_fingerprint = fp where x.id = p_id returning * into h;
   end if;
   insert into public.audit_log (actor_id, action, entity, entity_id, after) values (uid, 'cash_handover.' || want, 'cash_handover', h.id, owner_private.cash_handover_json(h));
   return owner_private.cash_handover_json(h);

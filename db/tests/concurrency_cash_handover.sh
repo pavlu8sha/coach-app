@@ -39,7 +39,7 @@ n=$(q -c "select coalesce(sum(i.declared), 0) from owner_private.cash_handover_i
 
 # 2. Отмена и подтверждение: подтверждение держит передачу, отмена ждёт и получает not pending; итог «подтверждена».
 HID=$(q -c "select id from owner_private.cash_handovers where status = 'pending' and club_id = '$CL'")
-{ as "$OW"; echo "begin;"; echo "select public.cash_handover_decide('$HID', true, null, null);"; echo "select pg_sleep(4);"; echo "commit;"; } | $PSQL -q -d "$DB" >/dev/null 2>&1 & B=$!
+{ as "$OW"; echo "begin;"; echo "select public.cash_handover_decide('$HID', true, null, null, gen_random_uuid());"; echo "select pg_sleep(4);"; echo "commit;"; } | $PSQL -q -d "$DB" >/dev/null 2>&1 & B=$!
 sleep 1
 t0=$(date +%s)
 out=$( { as "$AD"; echo "select public.cash_handover_cancel('$HID');"; } | timeout 40 $PSQL -q -d "$DB" 2>&1 || true )

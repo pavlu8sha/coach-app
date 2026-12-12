@@ -162,7 +162,23 @@ describe('Передача наличных: владелец', () => {
     fireEvent.change(await screen.findByLabelText('Получено, ₾: Игрок Один'), { target: { value: '80' } });
     fireEvent.click(screen.getByText('Подтвердить получение'));
     await waitFor(() => expect(fake.rpcCalls('cash_handover_decide')).toHaveLength(1));
-    expect(fake.rpcCalls('cash_handover_decide')[0]).toEqual({ p_id: 'h1', p_confirm: true, p_actuals: [{ item_id: 'i1', amount: 80 }, { item_id: 'i2', amount: 30 }], p_comment: null });
+    expect(fake.rpcCalls('cash_handover_decide')[0]).toEqual({ p_id: 'h1', p_confirm: true, p_actuals: [{ item_id: 'i1', amount: 80 }, { item_id: 'i2', amount: 30 }], p_comment: null, p_request: expect.any(String) });
+  });
+
+  it('Н11: повтор подтверждения после сбоя идет с тем же ключом', async () => {
+    asOwner();
+    let n = 0;
+    fake.rpc.cash_handover_decide = () => (++n === 1 ? { data: null, error: { message: 'network' } } : { data: handover({ status: 'confirmed' }), error: null });
+    open();
+    fireEvent.click(await screen.findByText(/Админ Один · 130/));
+    await screen.findByText('Заявлено 100 ₾');
+    fireEvent.click(screen.getByText('Подтвердить получение'));
+    await waitFor(() => expect(fake.rpcCalls('cash_handover_decide')).toHaveLength(1));
+    await waitFor(() => expect((screen.getByText('Подтвердить получение') as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByText('Подтвердить получение'));
+    await waitFor(() => expect(fake.rpcCalls('cash_handover_decide')).toHaveLength(2));
+    const [c1, c2] = fake.rpcCalls('cash_handover_decide') as { p_request: string }[];
+    expect(c1.p_request).toBe(c2.p_request);
   });
 
   it('Н7: сумма больше заявленной не подтверждается; отклонение требует комментарий', async () => {
@@ -176,7 +192,7 @@ describe('Передача наличных: владелец', () => {
     fireEvent.change(screen.getByLabelText('Комментарий'), { target: { value: 'не получил' } });
     fireEvent.click(screen.getByText('Отклонить'));
     await waitFor(() => expect(fake.rpcCalls('cash_handover_decide')).toHaveLength(1));
-    expect(fake.rpcCalls('cash_handover_decide')[0]).toEqual({ p_id: 'h1', p_confirm: false, p_actuals: null, p_comment: 'не получил' });
+    expect(fake.rpcCalls('cash_handover_decide')[0]).toEqual({ p_id: 'h1', p_confirm: false, p_actuals: null, p_comment: 'не получил', p_request: expect.any(String) });
   });
 
   it('Н8: назначение ответственного требует основание и вызывает cash_handover_assign', async () => {

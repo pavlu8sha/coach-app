@@ -1,7 +1,7 @@
 -- pgTAP: #719, этап 1, передача наличных владельцу (0284). Условия: docs/acceptance/cash-handover-719-2026-12-12.md (Н1–Н14).
 begin;
 create extension if not exists pgtap;
-select plan(93);
+select plan(100);
 
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
@@ -66,7 +66,8 @@ insert into players (id, club_id, full_name, status, group_id) values
   (pg_temp.id('p2'), pg_temp.id('clubA'), 'Игрок 2', 'active', null),
   (pg_temp.id('p3'), pg_temp.id('clubB'), 'Игрок Б', 'active', null);
 insert into camps (id, club_id, name, starts_on, ends_on) values (pg_temp.id('camp'), pg_temp.id('clubA'), 'Сбор', '2026-11-10', '2026-11-20');
-insert into camp_participants (id, camp_id, player_id, amount) values (pg_temp.id('cpart'), pg_temp.id('camp'), pg_temp.id('p1'), 250);
+insert into camp_participants (id, camp_id, player_id, amount) values (pg_temp.id('cpart'), pg_temp.id('camp'), pg_temp.id('p1'), 250),
+  (pg_temp.id('cpart2'), pg_temp.id('camp'), pg_temp.id('p2'), 250);
 insert into matches (id, club_id, played_on, team) values (pg_temp.id('m'), pg_temp.id('clubA'), '2026-11-08', 'U9');
 insert into tournaments (id, club_id, team, kind, name, fee, starts_on) values (pg_temp.id('t'), pg_temp.id('clubA'), 'U9', 'cup', 'Турнир', 40, '2026-11-09');
 insert into match_fees (id, match_id, player_id, amount, paid) values (pg_temp.id('mf'), pg_temp.id('m'), pg_temp.id('p1'), 30, true);
@@ -82,7 +83,8 @@ insert into payments (id, player_id, amount, paid_on, method, recorded_by, cance
   (pg_temp.id('payB'), pg_temp.id('p3'), 55, '2026-11-05', 'Наличные', pg_temp.id('b1'), null);
 insert into camp_payments (id, camp_id, participant_id, player_id, amount, paid_on, kind, method, recorded_by) values
   (pg_temp.id('camp1'), pg_temp.id('camp'), pg_temp.id('cpart'), pg_temp.id('p1'), 50, '2026-11-10', 'booking', 'Наличные', pg_temp.id('a1')),
-  (pg_temp.id('camp1r'), pg_temp.id('camp'), pg_temp.id('cpart'), pg_temp.id('p1'), -50, '2026-11-15', 'refund', 'Наличные', pg_temp.id('a1'));
+  (pg_temp.id('camp1r'), pg_temp.id('camp'), pg_temp.id('cpart'), pg_temp.id('p1'), -50, '2026-11-15', 'refund', 'Наличные', pg_temp.id('a1')),
+  (pg_temp.id('camp2'), pg_temp.id('camp'), pg_temp.id('cpart2'), pg_temp.id('p2'), 12, '2026-11-12', 'refund', 'Наличные', pg_temp.id('la'));
 insert into match_payments (id, match_id, player_id, amount, paid_on, method, recorded_by) values
   (pg_temp.id('match1'), pg_temp.id('m'), pg_temp.id('p1'), 30, '2026-11-08', 'Наличные', pg_temp.id('a1')),
   (pg_temp.id('matchI'), pg_temp.id('m'), pg_temp.id('p1'), 11, '2026-11-08', 'import', pg_temp.id('a1'));
@@ -113,8 +115,8 @@ select as_user(pg_temp.id('owner2'));
 select throws_ok($$select public.cash_handover_role()$$, '42501', null, 'Н7: другой активный Owner не получатель: роль отказ');
 select throws_ok($$select public.cash_handover_owner_overview()$$, '42501', null, 'Н7: другой Owner не видит сводку');
 select throws_ok($$select public.cash_handover_list()$$, '42501', null, 'Н7: другой Owner не видит передачи');
-select throws_ok($$select public.cash_handover_decide(gen_random_uuid(), true, null, null)$$, '42501', null, 'Н7: другой Owner не подтверждает');
-select throws_ok($$select public.cash_handover_decide(gen_random_uuid(), false, null, 'нет')$$, '42501', null, 'Н7: другой Owner не отклоняет');
+select throws_ok($$select public.cash_handover_decide(gen_random_uuid(), true, null, null, gen_random_uuid())$$, '42501', null, 'Н7: другой Owner не подтверждает');
+select throws_ok($$select public.cash_handover_decide(gen_random_uuid(), false, null, 'нет', gen_random_uuid())$$, '42501', null, 'Н7: другой Owner не отклоняет');
 select throws_ok($$select public.cash_handover_assign('payments', md5('c719:payN')::uuid, md5('c719:a2')::uuid, 'x')$$, '42501', null, 'Н8: другой Owner не назначает ответственного');
 select as_user(pg_temp.id('owner3'));
 select throws_ok($$select public.cash_handover_owner_overview()$$, '42501', null, 'Н7: пока получатель клуба не назначен, не может никто');
@@ -157,7 +159,7 @@ select is((select count(*)::int from bal1, jsonb_array_elements(j -> 'items') e 
 select ok(not exists (select 1 from bal1, jsonb_array_elements(j -> 'items') e where (e ->> 'id')::uuid in (pg_temp.id('payT'), pg_temp.id('payN'), pg_temp.id('matchI'), pg_temp.id('payB'), pg_temp.id('pay2'))),
   'Н1/Н2/Н10: нет переводов, import, платежей без ответственного, чужих и клуба Б');
 select as_user(pg_temp.id('la'));
-select is((select (public.cash_handover_my_balance() -> 'totals' ->> 'available')::numeric), 40::numeric, 'Н1: локальный админ видит свой взнос события 40');
+select is((select (public.cash_handover_my_balance() -> 'totals' ->> 'available')::numeric), 52::numeric, 'Н1: локальный админ видит взнос события 40 и сбор 12 с видом вне booking/payment (P2)');
 select as_user(pg_temp.id('a2'));
 select is((select (public.cash_handover_my_balance() -> 'totals' ->> 'available')::numeric), 60::numeric, 'Н10: администратор 2 видит только свои 60');
 reset role;
@@ -204,7 +206,7 @@ select throws_ok($$select public.cash_handover_create(jsonb_build_array(jsonb_bu
 select as_user(pg_temp.id('a2'));
 select is((select count(*)::int from jsonb_array_elements(public.cash_handover_list())), 0, 'Н10: другой администратор не видит чужую передачу');
 select throws_ok(format($$select public.cash_handover_cancel(%L)$$, (select j ->> 'id' from h1)), '22023', 'not found', 'Н6: чужую передачу отменить нельзя');
-select throws_ok(format($$select public.cash_handover_decide(%L, true, null, null)$$, (select j ->> 'id' from h1)), '42501', null, 'Н7: администратор не подтверждает');
+select throws_ok(format($$select public.cash_handover_decide(%L, true, null, null, gen_random_uuid())$$, (select j ->> 'id' from h1)), '42501', null, 'Н7: администратор не подтверждает');
 reset role;
 
 -- Отмена (Н6)
@@ -213,7 +215,7 @@ select is(public.cash_handover_cancel((select (j ->> 'id')::uuid from h1)) ->> '
 select is(public.cash_handover_cancel((select (j ->> 'id')::uuid from h1)) ->> 'status', 'cancelled', 'Н6: повторная отмена безопасна');
 select is((select (public.cash_handover_my_balance() -> 'totals' ->> 'available')::numeric), 155::numeric, 'Н6: резерв освобождён');
 select as_user(pg_temp.id('owner'));
-select throws_ok(format($$select public.cash_handover_decide(%L, true, null, null)$$, (select j ->> 'id' from h1)), '22023', 'not pending', 'Н4: отменённую подтвердить нельзя');
+select throws_ok(format($$select public.cash_handover_decide(%L, true, null, null, gen_random_uuid())$$, (select j ->> 'id' from h1)), '22023', 'not pending', 'Н4: отменённую подтвердить нельзя');
 reset role;
 
 -- Подтверждение с меньшей фактической суммой (Н7, Н3)
@@ -224,20 +226,30 @@ create temp table h2 on commit drop as select public.cash_handover_create(jsonb_
 grant select on h2 to authenticated;
 select as_user(pg_temp.id('owner'));
 select is((select count(*)::int from jsonb_array_elements(public.cash_handover_list('pending'))), 1, 'Н10: Owner видит ожидающую передачу');
-select throws_ok(format($$select public.cash_handover_decide(%L, true, %L::jsonb, null)$$, (select j ->> 'id' from h2),
+select throws_ok(format($$select public.cash_handover_decide(%L, true, %L::jsonb, null, gen_random_uuid())$$, (select j ->> 'id' from h2),
   jsonb_build_array(jsonb_build_object('item_id', (select (e ->> 'id') from h2, jsonb_array_elements(j -> 'items') e where e ->> 'type' = 'payments'), 'amount', 101))::text),
   '22023', 'actual exceeds declared', 'Н7: факт больше заявленного отклонён');
-select throws_ok(format($$select public.cash_handover_decide(%L, true, %L::jsonb, null)$$, (select j ->> 'id' from h2),
+select throws_ok(format($$select public.cash_handover_decide(%L, true, %L::jsonb, null, gen_random_uuid())$$, (select j ->> 'id' from h2),
   (select jsonb_agg(jsonb_build_object('item_id', e ->> 'id', 'amount', 0)) from h2, jsonb_array_elements(j -> 'items') e)::text),
   '22023', 'zero confirmation', 'Н7: нулевое подтверждение отклонено');
-select throws_ok(format($$select public.cash_handover_decide(%L, false, null, '  ')$$, (select j ->> 'id' from h2)), '22023', 'comment required', 'Н7: отклонение без комментария отклонено');
+select throws_ok(format($$select public.cash_handover_decide(%L, false, null, '  ', gen_random_uuid())$$, (select j ->> 'id' from h2)), '22023', 'comment required', 'Н7: отклонение без комментария отклонено');
 create temp table d2 on commit drop as select public.cash_handover_decide((select (j ->> 'id')::uuid from h2), true,
-  (select jsonb_agg(jsonb_build_object('item_id', e ->> 'id', 'amount', case when e ->> 'type' = 'payments' then 80 else 30 end)) from h2, jsonb_array_elements(j -> 'items') e), 'принял') j;
+  (select jsonb_agg(jsonb_build_object('item_id', e ->> 'id', 'amount', case when e ->> 'type' = 'payments' then 80 else 30 end)) from h2, jsonb_array_elements(j -> 'items') e), 'принял', pg_temp.id('d2')) j;
 grant select on d2 to authenticated;
 select is((select j ->> 'status' from d2), 'confirmed', 'Н4: подтверждена');
 select is((select (j ->> 'confirmed_total')::numeric from d2), 110::numeric, 'Н7: подтверждено 110 из 130');
-select is((public.cash_handover_decide((select (j ->> 'id')::uuid from h2), true, null, null) ->> 'confirmed_total')::numeric, 110::numeric, 'Н11: повторное подтверждение возвращает прежний итог');
-select throws_ok(format($$select public.cash_handover_decide(%L, false, null, 'нет')$$, (select j ->> 'id' from h2)), '22023', 'not pending', 'Н4: подтверждённую отклонить нельзя');
+-- Н11 (P2 ревью): повтор с тем же ключом и теми же данными возвращает прежний результат, с другими данными отклонён
+select is((public.cash_handover_decide((select (j ->> 'id')::uuid from h2), true,
+  (select jsonb_agg(jsonb_build_object('item_id', e ->> 'id', 'amount', case when e ->> 'type' = 'payments' then 80 else 30 end)) from h2, jsonb_array_elements(j -> 'items') e), 'принял', pg_temp.id('d2')) ->> 'confirmed_total')::numeric, 110::numeric, 'Н11: повтор с теми же данными и ключом возвращает прежний итог');
+reset role;
+select is((select count(*)::int from public.audit_log where action = 'cash_handover.confirmed' and entity_id = (select (j ->> 'id')::uuid from h2)), 1, 'Н11: повтор не пишет второй раз в журнал');
+select as_user(pg_temp.id('owner'));
+select throws_ok(format($$select public.cash_handover_decide(%L, true, null, 'принял', %L)$$, (select j ->> 'id' from h2), pg_temp.id('d2')), '22023', 'request id reused', 'Н11: тот же ключ с другими суммами отклонён');
+select throws_ok(format($$select public.cash_handover_decide(%L, true, %L::jsonb, 'другой', %L)$$, (select j ->> 'id' from h2),
+  (select jsonb_agg(jsonb_build_object('item_id', e ->> 'id', 'amount', case when e ->> 'type' = 'payments' then 80 else 30 end)) from h2, jsonb_array_elements(j -> 'items') e)::text, pg_temp.id('d2')), '22023', 'request id reused', 'Н11: тот же ключ с другим комментарием отклонён');
+select throws_ok(format($$select public.cash_handover_decide(%L, false, null, 'принял', %L)$$, (select j ->> 'id' from h2), pg_temp.id('d2')), '22023', 'request id reused', 'Н11: тот же ключ, но отклонение вместо подтверждения, отклонён');
+select throws_ok(format($$select public.cash_handover_decide(%L, true, null, null, null)$$, (select j ->> 'id' from h2)), '22023', 'request id required', 'Н11: без ключа отклонено');
+select throws_ok(format($$select public.cash_handover_decide(%L, false, null, 'нет', gen_random_uuid())$$, (select j ->> 'id' from h2)), '22023', 'not pending', 'Н4: подтверждённую отклонить нельзя (другой ключ)');
 select as_user(pg_temp.id('a1'));
 select throws_ok(format($$select public.cash_handover_cancel(%L)$$, (select j ->> 'id' from h2)), '22023', 'not pending', 'Н6: подтверждённую отменить нельзя');
 select is((select (public.cash_handover_my_balance() -> 'totals' ->> 'unhanded')::numeric), 45::numeric, 'Н3/Н8: остаток 155 − 110 = 45, разница осталась у администратора');
@@ -249,9 +261,11 @@ select is(public.cash_handover_create(jsonb_build_array(jsonb_build_object('type
 -- Отклонение (Н7, Н4)
 select as_user(pg_temp.id('owner'));
 create temp table rj on commit drop as select public.cash_handover_decide(
-  (select (x ->> 'id')::uuid from jsonb_array_elements(public.cash_handover_list('pending')) x limit 1), false, null, 'не получил') j;
+  (select (x ->> 'id')::uuid from jsonb_array_elements(public.cash_handover_list('pending')) x limit 1), false, null, 'не получил', pg_temp.id('rj')) j;
 grant select on rj to authenticated;
 select is((select j ->> 'status' from rj), 'rejected', 'Н7: отклонена');
+select is(public.cash_handover_decide((select (j ->> 'id')::uuid from rj), false, null, ' не получил ', pg_temp.id('rj')) ->> 'status', 'rejected', 'Н11: повтор отклонения с тем же ключом возвращает прежний результат');
+select throws_ok(format($$select public.cash_handover_decide(%L, false, null, 'иначе', %L)$$, (select j ->> 'id' from rj), pg_temp.id('rj')), '22023', 'request id reused', 'Н11: повтор отклонения с другим комментарием отклонён');
 select as_user(pg_temp.id('a1'));
 select is((select x ->> 'decision_comment' from jsonb_array_elements(public.cash_handover_list('rejected')) x), 'не получил', 'Н7: отправитель видит комментарий');
 select is((select (public.cash_handover_my_balance() -> 'totals' ->> 'unhanded')::numeric), 45::numeric, 'Н7: отклонение не меняет остаток');
