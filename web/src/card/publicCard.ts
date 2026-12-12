@@ -44,7 +44,7 @@ function isCard(v: unknown): v is PublicCard {
     && (c.group === undefined || isStr(c.group)) && (c.number === undefined || isInt(c.number)) && (c.birth_year === undefined || isInt(c.birth_year)));
 }
 
-/** Стиль с сервера; неизвестный или отсутствующий даёт «Классику». */
+/** Стиль с сервера; неизвестный или отсутствующий дает «Классику». */
 const themeOf = (t: unknown): CardTheme => CARD_THEMES.find(x => x.value === t)?.value ?? 'classic';
 
 const model = (c: PublicCard): CardModel => ({

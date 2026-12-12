@@ -223,7 +223,7 @@ describe('публичная ссылка: стиль и фамилия (0283)',
     expect(fake.rpcCalls('player_card_link_theme')).toEqual([]);
   });
 
-  it('Н: после выпуска новой ссылки стиль родителя отправляется (сервер даёт classic по умолчанию)', async () => {
+  it('Н: после выпуска новой ссылки стиль родителя отправляется (сервер дает classic по умолчанию)', async () => {
     withTheme('premium');
     fireEvent.click(await screen.findByRole('checkbox', { name: 'В ссылке: Имя' }));
     fireEvent.click(screen.getByRole('button', { name: 'Создать ссылку' }));
