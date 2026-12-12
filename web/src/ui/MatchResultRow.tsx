@@ -1,13 +1,17 @@
 import { Pill } from './components';
 import { RESULT_NAME, matchPoints, resultKind, type Participation } from '../lib/parentMatches';
 import { tr } from '../i18n';
+import { ratingLetter } from '../lib/rating';
 
 const TONE = { w: 'success', d: 'warning', l: 'danger' } as const;
 
-/** Оценка 1-5 точками; без оценки не рисуется. */
+/** Оценка D…A+ буквой и точками (пять уровней); без оценки не рисуется. */
 export function RatingDots({ rating }: { rating: number }) {
+  const letter = ratingLetter(rating);
+  if (!letter) return null;
   return (
-    <span className="ks-rate" role="img" aria-label={tr('Оценка {rating} из 5', { rating })}>
+    <span className="ks-rate" role="img" aria-label={tr('Оценка {letter}', { letter })}>
+      <b>{letter}</b>
       {[1, 2, 3, 4, 5].map(n => <i key={n} className={n <= rating ? 'f' : ''} />)}
     </span>
   );

@@ -210,7 +210,7 @@ describe('«Матчи» родителя: светофор, участие и �
     fireEvent.click(screen.getByText('10.2026'));
     expect(rowOf('Олимп')).toHaveTextContent('Играл · голы: 1');
     expect(rowOf('Олимп')).toHaveTextContent('★ Лучший');
-    expect(within(rowOf('Олимп')).getByRole('img', { name: 'Оценка 5 из 5' })).toBeInTheDocument();
+    expect(within(rowOf('Олимп')).getByRole('img', { name: 'Оценка A+' })).toBeInTheDocument();
     expect(rowOf('Олимп')).toHaveTextContent('+6 б.');
     expect(rowOf('Динамо')).toHaveTextContent('Не играл');
     expect(rowOf('Локомотив')).toHaveTextContent('Не играл'); // m3 позже первой записи (m1)

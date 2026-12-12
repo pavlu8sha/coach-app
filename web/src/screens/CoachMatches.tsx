@@ -14,6 +14,7 @@ import { RsvpCreate, RsvpDetail, SeriesCreate, type Note, type RsvpMatch } from 
 import { useConfirm } from '../ui/ConfirmSheet';
 import { MoreMenu } from '../ui/MoreMenu';
 import { tr } from '../i18n';
+import { ratingLetter } from '../lib/rating';
 
 interface Match { id: string; club_id?: string; series_id?: string | null; team: string; played_on: string; opponent: string | null; goals_for: number | null; goals_against: number | null; technical?: boolean; lifecycle_status?: string; starts_at?: string | null }
 // Матч с подтверждением участия (PR 2–4 по #274): он открывается единым экраном матча («Состав и ответы» и «Результат»); отдельного раздела «Матчи с подтверждением» больше нет (PR 3)
@@ -552,7 +553,7 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
       {technical && <p className="muted" style={{ fontSize: 13, marginBottom: 8 }}>{tr('За технический результат баллы игрокам не начисляются. Счет остается в статистике команды.')}</p>}
       <h2 className="ks-sub">{tr('Состав')}{Object.values(lines).some(l => l.played) ? tr(' · играло {x}', { x: Object.values(lines).filter(l => l.played).length }) : ''}</h2>
       <p className="muted" style={{ fontSize: 13, marginBottom: 8 }}>
-        {tr('Баллы начисляются автоматически, когда внесен счет, только тем, кто играл: оценка тренера от 1 до 5, лучшему игроку матча еще +1, всего не больше 6 за матч. Голы и результат команды на баллы игрока не влияют. За технический результат баллов нет.')}
+        {tr('Баллы начисляются автоматически, когда внесен счет, только тем, кто играл: оценка тренера от D до A+, лучшему игроку матча еще +1, всего не больше 6 за матч. Голы и результат команды на баллы игрока не влияют. За технический результат баллов нет.')}
       </p>
       {savedId && rsvpLocked && invitedIds.length > 0 && <p className="muted" style={{ fontSize: 13, marginBottom: 8 }}>{tr('Приглашенных добавляют и убирают в разделе «Состав и ответы»; здесь отмечается, кто играл.')}</p>}
       {players.length === 0 ? (
@@ -573,7 +574,7 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
                 <div className="ks-line" role="group" aria-label={tr('Оценка тренера: {full_name}', { full_name: p.full_name })} style={{ marginTop: 14, rowGap: 8 }}>
                   <span className="ks-muted">{tr('Оценка')}</span>
                   {[1, 2, 3, 4, 5].map(n => (
-                    <button key={n} type="button" className={`ks-btn sm ${line(p.id).rating === n ? '' : 'secondary'}`} style={{ width: 'auto', minWidth: 40 }} aria-pressed={line(p.id).rating === n} aria-label={tr('Оценка {n}: {full_name}', { n, full_name: p.full_name })} onClick={() => setLine(p.id, { ...line(p.id), played: true, rating: line(p.id).rating === n ? null : n })}>{n}</button>
+                    <button key={n} type="button" className={`ks-btn sm ${line(p.id).rating === n ? '' : 'secondary'}`} style={{ width: 'auto', minWidth: 40 }} aria-pressed={line(p.id).rating === n} aria-label={tr('Оценка {n}: {full_name}', { n: ratingLetter(n) ?? n, full_name: p.full_name })} onClick={() => setLine(p.id, { ...line(p.id), played: true, rating: line(p.id).rating === n ? null : n })}>{ratingLetter(n)}</button>
                   ))}
                 </div>
                 {ratingModel && line(p.id).rating !== null && gf !== '' && !technical && <p className="muted" style={{ fontSize: 13, margin: '4px 0 0' }}>{tr('Баллов за матч: {x}', { x: matchPoints(line(p.id).rating, bestId === p.id) })}</p>}

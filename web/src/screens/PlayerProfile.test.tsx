@@ -179,10 +179,10 @@ describe('профиль игрока: обзор и матчи', () => {
     await open('Матчи');
     const list = screen.getByRole('region', { name: 'Матчи' });
     const row = (t: string) => within(list).getByText(t).closest('.ks-mres') as HTMLElement;
-    expect(within(row('Три')).getByRole('img', { name: 'Оценка 3 из 5' })).toBeInTheDocument();
+    expect(within(row('Три')).getByRole('img', { name: 'Оценка B' })).toBeInTheDocument();
     expect(row('Три')).toHaveTextContent('+3 б.');
     expect(row('Три')).not.toHaveTextContent('Лучший');
-    expect(within(row('Пять')).getByRole('img', { name: 'Оценка 5 из 5' })).toBeInTheDocument();
+    expect(within(row('Пять')).getByRole('img', { name: 'Оценка A+' })).toBeInTheDocument();
     expect(row('Пять')).toHaveTextContent('★ Лучший');
     expect(row('Пять')).toHaveTextContent('+6 б.');
     expect(within(row('Нет')).queryByRole('img', { name: /Оценка/ })).toBeNull();
