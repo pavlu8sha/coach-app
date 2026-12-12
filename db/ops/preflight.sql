@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0280 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0281 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -395,6 +395,15 @@ with m(migration, applied) as (values
     and pg_get_functiondef(to_regprocedure('public.parent_calendar(uuid,date,date)')) like '%schedule_day_changes%'
     and pg_get_functiondef(to_regprocedure('public.parent_calendar(uuid,date,date)')) like '%parent_access_ok%'
     and pg_get_functiondef(to_regprocedure('public.open_session(uuid,date)')) like '%schedule_day_changes%'
+  ), false))
+,
+  ('0281_event_roster_remove_cancelled', coalesce((
+    to_regprocedure('public.tournament_fee_delete_guard()') is not null
+    and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.tournament_fees') and tgname = 'tournament_fees_payments_guard' and not tgisinternal)
+    and not exists (select 1 from pg_constraint where contype = 'f' and conrelid = to_regclass('public.tournament_payments') and confrelid = to_regclass('public.tournament_fees'))
+    and exists (select 1 from pg_constraint where contype = 'f' and conname = 'tournament_payments_player_fk' and conrelid = to_regclass('public.tournament_payments'))
+    and pg_get_functiondef(to_regprocedure('public.event_roster_remove(uuid,uuid)')) like '%<> 0%'
+    and not has_function_privilege('authenticated', to_regprocedure('public.tournament_fee_delete_guard()'), 'execute')
   ), false))
 ,
   ('0278_owner_request_id', coalesce((
