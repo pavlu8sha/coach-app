@@ -241,6 +241,8 @@ begin
   uid := public.current_user_id();
   if owner_private.cash_is_owner() then raise exception 'owner cannot hand over' using errcode = '42501'; end if;
   if p_request is null then raise exception 'request id required' using errcode = '22023'; end if;
+  -- Идемпотентный ключ сериализуется независимо от набора платежей и передачи: параллельные запросы с одним ключом идут по очереди.
+  perform pg_advisory_xact_lock(hashtextextended('cash_req:' || uid::text || ':' || p_request::text, 719));
   com := nullif(btrim(coalesce(p_comment, '')), '');
   if com is not null and char_length(com) > 500 then raise exception 'bad comment' using errcode = '22023'; end if;
   if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) not between 1 and 200 then
@@ -327,6 +329,8 @@ begin
   club := owner_private.cash_receiver_club();
   uid := public.current_user_id();
   if p_request is null then raise exception 'request id required' using errcode = '22023'; end if;
+  -- Идемпотентный ключ сериализуется независимо от набора платежей и передачи: параллельные запросы с одним ключом идут по очереди.
+  perform pg_advisory_xact_lock(hashtextextended('cash_req:' || uid::text || ':' || p_request::text, 719));
   com := nullif(btrim(coalesce(p_comment, '')), '');
   if com is not null and char_length(com) > 500 then raise exception 'bad comment' using errcode = '22023'; end if;
   want := case when coalesce(p_confirm, false) then 'confirmed' else 'rejected' end;
