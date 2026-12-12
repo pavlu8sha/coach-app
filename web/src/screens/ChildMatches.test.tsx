@@ -24,7 +24,7 @@ describe('экран ребенка «Матчи»: светофор, участ
     expect(o).toHaveClass('w');
     expect(o).toHaveTextContent('Играл · голы: 1');
     expect(o).toHaveTextContent('★ Лучший');
-    expect(within(o).getByRole('img', { name: 'Оценка 4 из 5' })).toBeInTheDocument();
+    expect(within(o).getByRole('img', { name: 'Оценка A' })).toBeInTheDocument();
     expect(o).toHaveTextContent('+5 б.');
     expect(await row('Динамо')).toHaveClass('l');
     expect(await row('Динамо')).toHaveTextContent('Не играл');

@@ -1,3 +1,4 @@
+import { ratingLetter } from './rating';
 import { supabase } from './supabase';
 import { errMsg } from './coach';
 // Новый журнал баллов (#18): подписи начислений, месячные итоги. Чистые функции, чтобы родитель, ребенок и тренер видели одинаковый текст.
@@ -35,12 +36,12 @@ export function ledgerLabel(r: LedgerRow): Label {
     case 'extra':
       return { title: 'Дополнительная тренировка — посещение' };
     case 'match': {
-      // Баллы за матч: оценка тренера 1-5 и +1 лучшему игроку (с 0223). Победа, ничья, поражение и голы основанием не бывают.
+      // Баллы за матч: оценка тренера (в базе 1-5, буквы D…A+) и +1 лучшему игроку (с 0223). Победа, ничья, поражение и голы основанием не бывают.
       if (c.model === 'rating') {
         const bonus = num(c.best_bonus);
         const capped = num(c.before_cap) > r.points && num(c.cap) > 0 ? `ограничено максимумом ${num(c.cap)} за матч` : '';
         const detail = [bonus > 0 ? `лучший игрок +${bonus}` : '', capped].filter(Boolean).join(' · ');
-        return { title: `Матч — оценка тренера ${num(c.rating)}`, detail: detail || undefined };
+        return { title: `Матч — оценка тренера ${ratingLetter(num(c.rating)) ?? num(c.rating)}`, detail: detail || undefined };
       }
       // записи тестового периода, посчитанные по прежним правилам: основание не расшифровываем
       return { title: 'Матч (по прежним правилам)' };

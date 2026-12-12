@@ -15,11 +15,11 @@ describe('подписи начислений', () => {
   });
   it('матч: оценка тренера и бонус лучшего игрока', () => {
     const l = ledgerLabel(row({ source_type: 'match', points: 6, components: { model: 'rating', rating: 5, best: true, best_bonus: 1, before_cap: 6, cap: 6, technical: false } }));
-    expect(l).toEqual({ title: 'Матч — оценка тренера 5', detail: 'лучший игрок +1' });
+    expect(l).toEqual({ title: 'Матч — оценка тренера A+', detail: 'лучший игрок +1' });
   });
   it('матч без бонуса: только оценка, без побед, голов и ограничения', () => {
     const l = ledgerLabel(row({ source_type: 'match', points: 3, components: { model: 'rating', rating: 3, best: false, best_bonus: 0, before_cap: 3, cap: 6 } }));
-    expect(l).toEqual({ title: 'Матч — оценка тренера 3', detail: undefined });
+    expect(l).toEqual({ title: 'Матч — оценка тренера B', detail: undefined });
   });
   it('матч: если до ограничения было больше, это видно в основании', () => {
     const l = ledgerLabel(row({ source_type: 'match', points: 6, components: { model: 'rating', rating: 6, best: true, best_bonus: 1, before_cap: 7, cap: 6 } }));

@@ -100,7 +100,7 @@ describe('«Матчи» тренера', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Показать всех игроков команды (2)' }));
     await screen.findByText('Новиков Лев');
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Сидоров Ян' }));
-    fireEvent.click(within(screen.getByText('Сидоров Ян').closest('.ks-card') as HTMLElement).getByRole('button', { name: 'Оценка 3: Сидоров Ян' }));
+    fireEvent.click(within(screen.getByText('Сидоров Ян').closest('.ks-card') as HTMLElement).getByRole('button', { name: 'Оценка B: Сидоров Ян' }));
     fireEvent.click(screen.getByText('Сохранить матч'));
     await waitFor(() => expect(fake.rpcCalls('save_match')).toHaveLength(2));
     expect(fake.rpcCalls('save_match')[1].roster).toContainEqual({ player_id: 'p2', played: true, goals: 0, best: false, performance_rating: 3 });
@@ -133,7 +133,7 @@ describe('«Матчи» тренера', () => {
     expect(screen.queryByText(/победа \+2/)).toBeNull();
     expect(screen.queryByText(/каждый гол \+1/)).toBeNull();
     expect(screen.queryByText(/не больше 5 за матч/)).toBeNull();
-    expect(screen.getByText(/оценка тренера от 1 до 5, лучшему игроку матча еще \+1, всего не больше 6 за матч/)).toBeInTheDocument();
+    expect(screen.getByText(/оценка тренера от D до A\+, лучшему игроку матча еще \+1, всего не больше 6 за матч/)).toBeInTheDocument();
     expect(screen.getByText(/Голы и результат команды на баллы игрока не влияют/)).toBeInTheDocument();
   });
 
@@ -213,13 +213,13 @@ describe('«Матчи»: оценка тренера (0223)', () => {
 
   it('сохраненная оценка показана на форме, итог баллов считается автоматически, голы на него не влияют', async () => {
     await open();
-    expect(within(card('Иванов Петр')).getByRole('button', { name: 'Оценка 4: Иванов Петр' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(card('Иванов Петр')).getByRole('button', { name: 'Оценка A: Иванов Петр' })).toHaveAttribute('aria-pressed', 'true');
     expect(within(card('Иванов Петр')).getByText('Баллов за матч: 4')).toBeInTheDocument();
     fireEvent.click(stepper('Голы: Иванов Петр', 'Больше'));
     expect(within(card('Иванов Петр')).getByText('Баллов за матч: 4')).toBeInTheDocument();
     fireEvent.click(within(card('Иванов Петр')).getByRole('button', { name: 'Назначить лучшим игроком' }));
     expect(within(card('Иванов Петр')).getByText('Баллов за матч: 5')).toBeInTheDocument();
-    fireEvent.click(within(card('Иванов Петр')).getByRole('button', { name: 'Оценка 5: Иванов Петр' }));
+    fireEvent.click(within(card('Иванов Петр')).getByRole('button', { name: 'Оценка A+: Иванов Петр' }));
     expect(within(card('Иванов Петр')).getByText('Баллов за матч: 6')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Начислить/ })).toBeNull();
   });
@@ -229,11 +229,11 @@ describe('«Матчи»: оценка тренера (0223)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Назначить лучшим игроком' }));
     fireEvent.click(screen.getByRole('button', { name: 'Показать всех игроков команды (1)' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Сидоров Ян' }));
-    fireEvent.click(within(card('Сидоров Ян')).getByRole('button', { name: 'Оценка 3: Сидоров Ян' }));
+    fireEvent.click(within(card('Сидоров Ян')).getByRole('button', { name: 'Оценка B: Сидоров Ян' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Сидоров Ян' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Сидоров Ян' }));
-    expect(within(card('Сидоров Ян')).getByRole('button', { name: 'Оценка 3: Сидоров Ян' })).toHaveAttribute('aria-pressed', 'false');
-    fireEvent.click(within(card('Сидоров Ян')).getByRole('button', { name: 'Оценка 2: Сидоров Ян' }));
+    expect(within(card('Сидоров Ян')).getByRole('button', { name: 'Оценка B: Сидоров Ян' })).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(within(card('Сидоров Ян')).getByRole('button', { name: 'Оценка C: Сидоров Ян' }));
     fireEvent.click(screen.getByText('Сохранить матч'));
     await waitFor(() => expect(fake.rpcCalls('save_match')).toHaveLength(1));
     expect(fake.rpcCalls('save_match')[0].roster).toEqual([
@@ -244,7 +244,7 @@ describe('«Матчи»: оценка тренера (0223)', () => {
 
   it('при внесенном счете без оценки у игравшего сохранение отклоняется до обращения к базе', async () => {
     await open();
-    fireEvent.click(screen.getByRole('button', { name: 'Оценка 4: Иванов Петр' })); // повторное нажатие снимает оценку
+    fireEvent.click(screen.getByRole('button', { name: 'Оценка A: Иванов Петр' })); // повторное нажатие снимает оценку
     fireEvent.click(screen.getByText('Сохранить матч'));
     expect(await screen.findByText('Выставьте оценку каждому, кто играл.')).toBeInTheDocument();
     expect(fake.rpcCalls('save_match')).toHaveLength(0);
@@ -275,7 +275,7 @@ describe('«Матчи»: оценка тренера (0223)', () => {
   it('технический результат: оценки не обязательны', async () => {
     await open();
     fake.rpc.save_match_tech = () => 'm1';
-    fireEvent.click(screen.getByRole('button', { name: 'Оценка 4: Иванов Петр' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Оценка A: Иванов Петр' }));
     fireEvent.click(screen.getByLabelText('Технический результат (матч не играли)'));
     fireEvent.click(screen.getByText('Сохранить матч'));
     await waitFor(() => expect(fake.rpcCalls('save_match_tech')).toHaveLength(1));
@@ -285,7 +285,7 @@ describe('«Матчи»: оценка тренера (0223)', () => {
   it('ошибки сервера по оценкам показаны по-русски', async () => {
     await open();
     fireEvent.click(screen.getByRole('button', { name: 'Назначить лучшим игроком' }));
-    for (const [msg, text] of [['ratings incomplete', 'Выставьте оценку каждому, кто играл.'], ['best player required', 'Выберите лучшего игрока матча.'], ['invalid rating', 'Оценка должна быть от 1 до 5.'], ['rating without playing', 'Оценку можно выставить только тому, кто играл.']]) {
+    for (const [msg, text] of [['ratings incomplete', 'Выставьте оценку каждому, кто играл.'], ['best player required', 'Выберите лучшего игрока матча.'], ['invalid rating', 'Оценка должна быть от D до A+.'], ['rating without playing', 'Оценку можно выставить только тому, кто играл.']]) {
       fake.rpc.save_match = () => ({ error: { message: msg } });
       fireEvent.click(screen.getByText('Сохранить матч'));
       expect(await screen.findByText(text)).toBeInTheDocument();
