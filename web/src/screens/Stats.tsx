@@ -112,7 +112,9 @@ function Matches({ own }: { own: boolean }) {
   const gf = sum(t => t.goals_for);
   const ga = sum(t => t.goals_against);
   const diffAll = gf - ga;
-  const shownGames = games.filter(g => g.goals_for !== null && g.goals_against !== null && (!teamSel || g.team === teamSel)).slice(0, 10);
+  // Матчи читаются из таблицы напрямую (тренерам открыты все, 0042), поэтому оставляем только команды из ответа match_stats: у тренера это его группы (0080)
+  const knownTeams = new Set(allTeams.map(t => t.team));
+  const shownGames = games.filter(g => knownTeams.has(g.team) && g.goals_for !== null && g.goals_against !== null && (!teamSel || g.team === teamSel)).slice(0, 10);
   return (
     <main className="page">
       <h1>{tr('Матчи')}</h1>
