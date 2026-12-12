@@ -5,14 +5,14 @@ import { fake } from '../test/fakeSupabase';
 import PlayerCardLink from './PlayerCardLink';
 
 const TOK = 'b'.repeat(64);
-let link: { active: boolean; fields?: Record<string, boolean> };
-const open = (filled?: Partial<Record<'first_name' | 'position' | 'number' | 'group' | 'birth_year', boolean>>, onShowBack?: (url: string) => void) => render(<PlayerCardLink playerId="p1" filled={filled} onShowBack={onShowBack} />);
+let link: { active: boolean; theme?: string; fields?: Record<string, boolean> };
+const open = (filled?: Partial<Record<'first_name' | 'last_name' | 'position' | 'number' | 'group' | 'birth_year', boolean>>, onShowBack?: (url: string) => void) => render(<PlayerCardLink playerId="p1" filled={filled} onShowBack={onShowBack} />);
 const ready = () => screen.findByRole('checkbox', { name: 'В ссылке: Имя' });
 
 beforeEach(() => {
   link = { active: false };
   fake.rpc.player_card_link_get = () => link;
-  fake.rpc.player_card_link_create = () => { link = { active: true, fields: { first_name: true, position: false, number: false, group: false, birth_year: false } }; return TOK; };
+  fake.rpc.player_card_link_create = () => { link = { active: true, fields: { first_name: true, last_name: false, position: false, number: false, group: false, birth_year: false } }; return TOK; };
   fake.rpc.player_card_link_regen = () => 'c'.repeat(64);
   fake.rpc.player_card_link_set = () => null;
   fake.rpc.player_card_link_revoke = () => { link = { active: false }; return null; };
@@ -34,7 +34,7 @@ describe('публичная ссылка: оборот с QR (О1)', () => {
   });
 
   it('если ссылка выпущена раньше (адреса нет), кнопки нет', async () => {
-    link = { active: true, fields: { first_name: true, position: false, number: false, group: false, birth_year: false } };
+    link = { active: true, fields: { first_name: true, last_name: false, position: false, number: false, group: false, birth_year: false } };
     open(undefined, vi.fn());
     await screen.findByText(/Адрес не хранится/);
     expect(screen.queryByRole('button', { name: 'Оборот с QR' })).toBeNull();
@@ -72,11 +72,11 @@ describe('публичная ссылка: пометки пустых поле�
 });
 
 describe('публичная ссылка: выпуск', () => {
-  it('П2.3: по умолчанию все поля выключены, создать нельзя; фамилии и фото среди полей нет', async () => {
+  it('П2.3: по умолчанию все поля выключены, создать нельзя; фамилия по выбору родителя, фото среди полей нет', async () => {
     open();
     await ready();
-    expect(screen.getAllByRole('checkbox').map(c => (c as HTMLInputElement).checked)).toEqual([false, false, false, false, false]);
-    expect(screen.getAllByRole('checkbox').map(c => c.getAttribute('aria-label'))).toEqual(['В ссылке: Имя', 'В ссылке: Позиция', 'В ссылке: Номер', 'В ссылке: Группа', 'В ссылке: Год рождения']);
+    expect(screen.getAllByRole('checkbox').map(c => (c as HTMLInputElement).checked)).toEqual([false, false, false, false, false, false]);
+    expect(screen.getAllByRole('checkbox').map(c => c.getAttribute('aria-label'))).toEqual(['В ссылке: Имя', 'В ссылке: Фамилия', 'В ссылке: Позиция', 'В ссылке: Номер', 'В ссылке: Группа', 'В ссылке: Год рождения']);
     expect(screen.getByRole('button', { name: 'Создать ссылку' })).toBeDisabled();
     fireEvent.click(screen.getByRole('checkbox', { name: 'В ссылке: Имя' }));
     expect(screen.getByRole('button', { name: 'Создать ссылку' })).toBeEnabled();
@@ -91,7 +91,7 @@ describe('публичная ссылка: выпуск', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Создать' }));
     const addr = (await screen.findByTestId('card-link-url'));
     expect(addr.textContent).toBe(`${window.location.origin}/card#${TOK}`);
-    expect(fake.rpcCalls('player_card_link_create')).toEqual([{ p: 'p1', fields: { first_name: true, position: false, number: false, group: false, birth_year: false } }]);
+    expect(fake.rpcCalls('player_card_link_create')).toEqual([{ p: 'p1', fields: { first_name: true, last_name: false, position: false, number: false, group: false, birth_year: false } }]);
     fireEvent.click(screen.getByRole('button', { name: 'Копировать' }));
     await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledWith(`${window.location.origin}/card#${TOK}`));
   });
@@ -163,7 +163,7 @@ describe('публичная ссылка: выпуск', () => {
 });
 
 describe('публичная ссылка: управление', () => {
-  beforeEach(() => { link = { active: true, fields: { first_name: true, position: true, number: false, group: false, birth_year: false } }; });
+  beforeEach(() => { link = { active: true, fields: { first_name: true, last_name: false, position: true, number: false, group: false, birth_year: false } }; });
 
   it('П2.3: активная ссылка: поля подставлены, адрес не показывается (не хранится)', async () => {
     open();
@@ -177,7 +177,7 @@ describe('публичная ссылка: управление', () => {
     open();
     fireEvent.click(await screen.findByRole('checkbox', { name: 'В ссылке: Номер' }));
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить поля' }));
-    await waitFor(() => expect(fake.rpcCalls('player_card_link_set')).toEqual([{ p: 'p1', fields: { first_name: true, position: true, number: true, group: false, birth_year: false } }]));
+    await waitFor(() => expect(fake.rpcCalls('player_card_link_set')).toEqual([{ p: 'p1', fields: { first_name: true, last_name: false, position: true, number: true, group: false, birth_year: false } }]));
     await waitFor(() => expect(screen.getByRole('checkbox', { name: 'В ссылке: Номер' })).not.toBeChecked()); // после сохранения поля перечитаны с сервера
     ['Имя', 'Позиция'].forEach(n => fireEvent.click(screen.getByRole('checkbox', { name: `В ссылке: ${n}` })));
     expect(screen.getByRole('button', { name: 'Сохранить поля' })).toBeDisabled();
@@ -195,5 +195,61 @@ describe('публичная ссылка: управление', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Отключить' }));
     expect(await screen.findByRole('button', { name: 'Создать ссылку' })).toBeInTheDocument();
     expect(fake.rpcCalls('player_card_link_revoke')).toEqual([{ p: 'p1' }]);
+  });
+});
+
+describe('публичная ссылка: стиль и фамилия (0283)', () => {
+  const withTheme = (theme: 'classic' | 'dynamic' | 'premium') => render(<PlayerCardLink playerId="p1" theme={theme} />);
+  beforeEach(() => { fake.rpc.player_card_link_theme = () => null; });
+
+  it('Н: стиль карточки отличается от стиля ссылки: уходит на сервер без сообщений', async () => {
+    link = { active: true, theme: 'classic', fields: { first_name: true, last_name: false, position: false, number: false, group: false, birth_year: false } };
+    withTheme('premium');
+    await screen.findByText(/Адрес не хранится/);
+    await waitFor(() => expect(fake.rpcCalls('player_card_link_theme')).toEqual([{ p: 'p1', t: 'premium' }]));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('Н: стили совпадают: сервер не вызывается', async () => {
+    link = { active: true, theme: 'dynamic', fields: { first_name: true, last_name: false, position: false, number: false, group: false, birth_year: false } };
+    withTheme('dynamic');
+    await screen.findByText(/Адрес не хранится/);
+    expect(fake.rpcCalls('player_card_link_theme')).toEqual([]);
+  });
+
+  it('Н: без активной ссылки стиль не отправляется', async () => {
+    withTheme('premium');
+    await screen.findByRole('checkbox', { name: 'В ссылке: Имя' });
+    expect(fake.rpcCalls('player_card_link_theme')).toEqual([]);
+  });
+
+  it('Н: после выпуска новой ссылки стиль родителя отправляется (сервер даёт classic по умолчанию)', async () => {
+    withTheme('premium');
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'В ссылке: Имя' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Создать ссылку' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Создать' }));
+    await screen.findByTestId('card-link-url');
+    await waitFor(() => expect(fake.rpcCalls('player_card_link_theme')).toEqual([{ p: 'p1', t: 'premium' }]));
+  });
+
+  it('Н: ошибка отправки стиля не показывается родителю и повторяется при следующей смене', async () => {
+    link = { active: true, theme: 'classic', fields: { first_name: true, last_name: false, position: false, number: false, group: false, birth_year: false } };
+    fake.rpc.player_card_link_theme = () => ({ error: { message: 'boom' } });
+    const r = withTheme('premium');
+    await screen.findByText(/Адрес не хранится/);
+    await waitFor(() => expect(fake.rpcCalls('player_card_link_theme').length).toBe(1));
+    expect(screen.queryByRole('alert')).toBeNull();
+    r.rerender(<PlayerCardLink playerId="p1" theme="dynamic" />);
+    await waitFor(() => expect(fake.rpcCalls('player_card_link_theme').length).toBe(2));
+  });
+
+  it('Н: галочка «Фамилия» уходит в набор полей и по умолчанию выключена', async () => {
+    link = { active: true, theme: 'classic', fields: { first_name: true, last_name: false, position: false, number: false, group: false, birth_year: false } };
+    open();
+    const box = await screen.findByRole('checkbox', { name: 'В ссылке: Фамилия' });
+    expect((box as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(box);
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить поля' }));
+    await waitFor(() => expect(fake.rpcCalls('player_card_link_set')).toEqual([{ p: 'p1', fields: { first_name: true, last_name: true, position: false, number: false, group: false, birth_year: false } }]));
   });
 });
