@@ -25,7 +25,7 @@ describe('подписи начислений', () => {
     const l = ledgerLabel(row({ source_type: 'match', points: 6, components: { model: 'rating', rating: 6, best: true, best_bonus: 1, before_cap: 7, cap: 6 } }));
     expect(l.detail).toBe('лучший игрок +1 · ограничено максимумом 6 за матч');
   });
-  it('Г2: оценка вне 1-5 или пустая в основании матча даёт «нет оценки», а не число', () => {
+  it('Г2: оценка вне 1-5 или пустая в основании матча дает «нет оценки», а не число', () => {
     for (const rating of [0, 6, null, undefined, 2.5, '4']) {
       const l = ledgerLabel(row({ source_type: 'match', points: 3, components: { model: 'rating', rating, best: false, best_bonus: 0 } }));
       expect(l.title).toBe('Матч — нет оценки тренера');
