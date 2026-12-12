@@ -17,7 +17,7 @@ export default function More({ groups, bar, onMenuChanged, onPreview }: { groups
   // раздел — вторая запись стека; вложенные экраны раздела (карточка, форма) лежат выше и каталогом не подменяются
   const base = nav.entries[1];
   const subId = base?.screen === 'section' ? base.params.id : null;
-  const sub: SectionId | 'owner' | 'owner-expenses' | 'owner-salaries' | 'owner-pay-rates' | 'owner-report' | 'owner-directions' | 'owner-other-income' | null = (subId === 'owner' || subId === 'owner-expenses' || subId === 'owner-salaries' || subId === 'owner-pay-rates' || subId === 'owner-report' || subId === 'owner-directions' || subId === 'owner-other-income') && owner ? subId : subId && isSection(subId) ? subId : null;
+  const sub: SectionId | 'owner' | 'owner-expenses' | 'owner-salaries' | 'owner-pay-rates' | 'owner-report' | 'owner-directions' | 'owner-other-income' | 'cash-handover' | null = (subId === 'owner' || subId === 'owner-expenses' || subId === 'owner-salaries' || subId === 'owner-pay-rates' || subId === 'owner-report' || subId === 'owner-directions' || subId === 'owner-other-income') && owner ? subId : subId === 'cash-handover' ? subId : subId && isSection(subId) ? subId : null;
   if (sub) {
     return (
       <NavEntry index={nav.depth - 1}>
@@ -46,6 +46,10 @@ export default function More({ groups, bar, onMenuChanged, onPreview }: { groups
           ))}
         </div>
       ))}
+      <div>
+        <p className="ks-label">{tr('Наличные')}</p>
+        <ListRow icon="wallet-cards" title={tr('Передача наличных')} sub={[tr('Передать собранные наличные Диме и подтвердить получение')]} onClick={() => nav.push('section', { id: 'cash-handover' })} />
+      </div>
       {owner && (
         <div>
           <p className="ks-label">{tr('Владелец')}</p>

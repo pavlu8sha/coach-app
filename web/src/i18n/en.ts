@@ -1317,6 +1317,8 @@ export const EN: Record<string, string> = {
   'Итоги за период': 'Period totals',
   'Получено, расходы, выплаты и остаток к выплате': 'Received, expenses, payouts and remaining to pay',
   'Прочие поступления': 'Other income',
+  'Передача наличных': 'Cash handover',
+  'Передать собранные наличные Диме и подтвердить получение': 'Hand collected cash to the owner and confirm receipt',
   'Спонсоры и другие деньги клубу, внесенные вручную': 'Sponsors and other money for the club, entered manually',
   'Результат по направлениям': 'Results by area',
   'Деньги по направлениям, мероприятия и сборы, филиалы': 'Money by area, events and camps, branches',
