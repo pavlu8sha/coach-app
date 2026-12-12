@@ -1,7 +1,7 @@
 -- pgTAP: #719, этап 1, передача наличных владельцу (0284). Условия: docs/acceptance/cash-handover-719-2026-12-12.md (Н1–Н14).
 begin;
 create extension if not exists pgtap;
-select plan(84);
+select plan(93);
 
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
@@ -49,11 +49,17 @@ insert into users (id, telegram_id, display_name, is_admin, club_id) values
   (pg_temp.id('parent'), 971905, 'Родитель', false, pg_temp.id('clubA')),
   (pg_temp.id('owner'), 971906, 'Дима', false, pg_temp.id('clubA')),
   (pg_temp.id('ownerB'), 971907, 'Владелец Б', false, pg_temp.id('clubB')),
-  (pg_temp.id('b1'), 971908, 'Админ клуба Б', true, pg_temp.id('clubB'));
+  (pg_temp.id('b1'), 971908, 'Админ клуба Б', true, pg_temp.id('clubB')),
+  (pg_temp.id('owner2'), 971909, 'Второй владелец', false, pg_temp.id('clubA')),
+  (pg_temp.id('owner3'), 971910, 'Владелец без назначения', false, pg_temp.id('clubB'));
 insert into location_admins (user_id, location) values (pg_temp.id('la'), 'Isani');
 insert into owner_private.grants (id, user_id, role, club_id, note) values
   (pg_temp.id('g1'), pg_temp.id('owner'), 'owner', pg_temp.id('clubA'), 'тест'),
-  (pg_temp.id('g2'), pg_temp.id('ownerB'), 'owner', pg_temp.id('clubB'), 'тест');
+  (pg_temp.id('g2'), pg_temp.id('ownerB'), 'owner', pg_temp.id('clubB'), 'тест'),
+  (pg_temp.id('g3'), pg_temp.id('owner2'), 'owner', pg_temp.id('clubA'), 'тест'),
+  (pg_temp.id('g4'), pg_temp.id('owner3'), 'owner', pg_temp.id('clubB'), 'тест');
+-- получатель наличных клуба А: только Дима; в клубе Б получатель не назначен
+insert into owner_private.cash_receivers (club_id, user_id) values (pg_temp.id('clubA'), pg_temp.id('owner'));
 insert into groups (id, club_id, name, location) values (pg_temp.id('grp'), pg_temp.id('clubA'), 'U9', 'Isani');
 insert into players (id, club_id, full_name, status, group_id) values
   (pg_temp.id('p1'), pg_temp.id('clubA'), 'Игрок 1', 'active', pg_temp.id('grp')),
@@ -101,6 +107,23 @@ select as_user(pg_temp.id('owner'));
 create temp table income_before on commit drop as select public.owner_income_summary('2026-01-01', '2026-12-31') j;
 grant select on income_before to authenticated;
 reset role;
+
+-- Н7/Н8 (P1 ревью): подтверждать, отклонять, назначать и смотреть сводку может только назначенный получатель, а не любой Owner
+select as_user(pg_temp.id('owner2'));
+select throws_ok($$select public.cash_handover_role()$$, '42501', null, 'Н7: другой активный Owner не получатель: роль отказ');
+select throws_ok($$select public.cash_handover_owner_overview()$$, '42501', null, 'Н7: другой Owner не видит сводку');
+select throws_ok($$select public.cash_handover_list()$$, '42501', null, 'Н7: другой Owner не видит передачи');
+select throws_ok($$select public.cash_handover_decide(gen_random_uuid(), true, null, null)$$, '42501', null, 'Н7: другой Owner не подтверждает');
+select throws_ok($$select public.cash_handover_decide(gen_random_uuid(), false, null, 'нет')$$, '42501', null, 'Н7: другой Owner не отклоняет');
+select throws_ok($$select public.cash_handover_assign('payments', md5('c719:payN')::uuid, md5('c719:a2')::uuid, 'x')$$, '42501', null, 'Н8: другой Owner не назначает ответственного');
+select as_user(pg_temp.id('owner3'));
+select throws_ok($$select public.cash_handover_owner_overview()$$, '42501', null, 'Н7: пока получатель клуба не назначен, не может никто');
+reset role;
+delete from owner_private.cash_receivers;
+select as_user(pg_temp.id('owner'));
+select throws_ok($$select public.cash_handover_owner_overview()$$, '42501', null, 'Н7: без строки получателя даже Дима отклонён (безопасное состояние)');
+reset role;
+insert into owner_private.cash_receivers (club_id, user_id) values (pg_temp.id('clubA'), pg_temp.id('owner'));
 
 -- Н10: роли
 select as_user(pg_temp.id('a1'));
@@ -271,6 +294,12 @@ select as_user(pg_temp.id('owner'));
 select is(public.owner_income_summary('2026-01-01', '2026-12-31'), (select j from income_before), 'Н13: Owner income не изменился после передач');
 reset role;
 select is((select count(*)::int from payments), 7, 'Н13: журнал платежей не менялся');
+
+-- Н7: получатель с отозванной ролью Owner (в конце: роль не возвращается)
+update owner_private.grants set revoked_at = now(), revoked_by = 'тест' where id = pg_temp.id('g1');
+select as_user(pg_temp.id('owner'));
+select throws_ok($$select public.cash_handover_owner_overview()$$, '42501', null, 'Н7: получатель с отозванной ролью Owner отклонён');
+reset role;
 
 select * from finish();
 rollback;

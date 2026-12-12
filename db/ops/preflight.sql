@@ -410,6 +410,9 @@ with m(migration, applied) as (values
     to_regclass('owner_private.cash_handovers') is not null
     and to_regclass('owner_private.cash_handover_items') is not null
     and to_regclass('owner_private.cash_holder_assignments') is not null
+    and to_regclass('owner_private.cash_receivers') is not null
+    and to_regprocedure('owner_private.cash_receiver_club()') is not null
+    and not has_table_privilege('authenticated', to_regclass('owner_private.cash_receivers'), 'select')
     and to_regprocedure('owner_private.cash_sources(uuid)') is not null
     and to_regprocedure('public.cash_handover_create(jsonb,text,uuid)') is not null
     and to_regprocedure('public.cash_handover_cancel(uuid)') is not null

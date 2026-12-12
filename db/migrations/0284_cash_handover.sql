@@ -8,7 +8,8 @@
 --    cash_handover_list, cash_handover_decide, cash_handover_owner_overview, cash_handover_assign.
 -- Ответственный = recorded_by, а при его отсутствии назначение Owner (Н2). Передача не доход: журналы платежей и отчёты не меняются (Н13).
 -- Спорным (Н14) считается платёж с отменой (cancels), у сбора с возвратом по тому же участнику; спорный платёж в новые передачи не входит.
--- Откат: db/ops/rollback-0284-cash-handover.sql (стирает передачи и назначения: перед откатом выгрузить).
+-- Получатель (Дима) задаётся db/ops/cash-receiver-set-719.sql; до этого подтверждать, отклонять и назначать не может никто (Н7, Н8).
+-- Откат: db/ops/rollback-0284-cash-handover.sql (стирает передачи, назначения и получателя: перед откатом выгрузить).
 
 create table if not exists owner_private.cash_handovers (
   id uuid primary key default gen_random_uuid(),
@@ -47,6 +48,17 @@ create table if not exists owner_private.cash_holder_assignments (
   assigned_at timestamptz not null default now(),
   primary key (source_type, source_id)
 );
+
+-- Единственный получатель наличных клуба (Дима): решает и назначает только он (условия #719, роли). Другие Owner прав не получают, делегирования нет.
+-- Строку задаёт Павел скриптом db/ops/cash-receiver-set-719.sql; пока её нет, подтверждать и назначать не может никто.
+create table if not exists owner_private.cash_receivers (
+  club_id uuid primary key references public.clubs(id) on delete restrict,
+  user_id uuid not null references public.users(id) on delete restrict,
+  set_at timestamptz not null default now(),
+  note text
+);
+alter table owner_private.cash_receivers enable row level security;
+revoke all on owner_private.cash_receivers from public, anon, authenticated, service_role;
 
 alter table owner_private.cash_handovers enable row level security;
 alter table owner_private.cash_handover_items enable row level security;
@@ -150,10 +162,26 @@ begin
   return c;
 end $$;
 
+-- Получатель наличных: назначенный аккаунт с активной ролью Owner своего клуба (Н7). Любой другой Owner получателем не считается.
 create or replace function owner_private.cash_is_owner() returns boolean
 language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from owner_private.grants g where g.user_id = public.current_user_id() and g.role = 'owner' and g.revoked_at is null)
+  select exists (select 1 from owner_private.cash_receivers r
+                  join owner_private.grants g on g.user_id = r.user_id and g.club_id = r.club_id and g.role = 'owner' and g.revoked_at is null
+                 where r.user_id = public.current_user_id())
 $$;
+
+create or replace function owner_private.cash_receiver_club() returns uuid
+language plpgsql stable security definer set search_path = '' as $$
+declare uid uuid; c uuid;
+begin
+  uid := public.current_user_id();
+  if uid is null then raise exception 'not authenticated' using errcode = '42501'; end if;
+  select r.club_id into c from owner_private.cash_receivers r
+    join owner_private.grants g on g.user_id = r.user_id and g.club_id = r.club_id and g.role = 'owner' and g.revoked_at is null
+   where r.user_id = uid;
+  if c is null then raise exception 'forbidden' using errcode = '42501'; end if;
+  return c;
+end $$;
 
 create or replace function owner_private.cash_handover_json(h owner_private.cash_handovers) returns jsonb
 language sql stable security definer set search_path = '' as $$
@@ -280,7 +308,7 @@ begin
   if uid is null then raise exception 'not authenticated' using errcode = '42501'; end if;
   if p_status is not null and p_status not in ('pending', 'confirmed', 'rejected', 'cancelled') then raise exception 'bad status' using errcode = '22023'; end if;
   owner := owner_private.cash_is_owner();
-  if owner then club := owner_private.expense_club(); else club := owner_private.cash_admin_club(); end if;
+  if owner then club := owner_private.cash_receiver_club(); else club := owner_private.cash_admin_club(); end if;
   return coalesce((select jsonb_agg(owner_private.cash_handover_json(h) order by h.created_at desc, h.id)
     from (select * from owner_private.cash_handovers x
            where x.club_id = club and (owner or x.sender_id = uid) and (p_status is null or x.status = p_status)
@@ -292,7 +320,7 @@ create or replace function public.cash_handover_decide(p_id uuid, p_confirm bool
 language plpgsql security definer set search_path = '' as $$
 declare club uuid; uid uuid; h owner_private.cash_handovers; com text; it record; act numeric; total numeric := 0; want text;
 begin
-  club := owner_private.expense_club();
+  club := owner_private.cash_receiver_club();
   uid := public.current_user_id();
   com := nullif(btrim(coalesce(p_comment, '')), '');
   if com is not null and char_length(com) > 500 then raise exception 'bad comment' using errcode = '22023'; end if;
@@ -329,7 +357,7 @@ create or replace function public.cash_handover_owner_overview(p_location text d
 language plpgsql stable security definer set search_path = '' as $$
 declare club uuid;
 begin
-  club := owner_private.expense_club();
+  club := owner_private.cash_receiver_club();
   return jsonb_build_object(
     'holders', coalesce((select jsonb_agg(jsonb_build_object('user_id', x.holder_id, 'name', coalesce(u.display_name, 'не указан'),
         'unhanded', x.unhanded, 'reserved', x.reserved, 'available', x.unhanded - x.reserved, 'disputed_count', x.disputed_count)
@@ -354,7 +382,7 @@ create or replace function public.cash_handover_assign(p_type text, p_id uuid, p
 language plpgsql security definer set search_path = '' as $$
 declare club uuid; uid uuid; why text; s record; a owner_private.cash_holder_assignments;
 begin
-  club := owner_private.expense_club();
+  club := owner_private.cash_receiver_club();
   uid := public.current_user_id();
   why := nullif(btrim(coalesce(p_reason, '')), '');
   if why is null or char_length(why) > 500 then raise exception 'reason required' using errcode = '22023'; end if;

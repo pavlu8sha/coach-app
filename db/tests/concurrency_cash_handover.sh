@@ -18,6 +18,7 @@ q <<SQL
 insert into clubs (id, name) values ('$CL', 'Конкурентность наличных');
 insert into users (id, telegram_id, display_name, is_admin, club_id) values ('$AD', 997191, 'Админ', true, '$CL'), ('$OW', 997192, 'Дима', false, '$CL');
 insert into owner_private.grants (id, user_id, role, club_id, note) values ('00000000-0000-0000-0000-00007190b001', '$OW', 'owner', '$CL', 'тест');
+insert into owner_private.cash_receivers (club_id, user_id) values ('$CL', '$OW');
 insert into players (id, club_id, full_name, status) values ('$PL', '$CL', 'Игрок конкурентности', 'active');
 alter table public.payments disable trigger user;
 insert into payments (id, player_id, amount, paid_on, method, recorded_by) values ('$PAY', '$PL', 100, date '2026-12-01', 'Наличные', '$AD');
