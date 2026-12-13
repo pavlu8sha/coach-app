@@ -1,16 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CONSENT, CONSENT_VERSION } from '../lib/consent';
+import { CONSENT } from '../lib/consent';
 import { useNav, useSubEntry } from '../nav';
 import Privacy from './Privacy';
 import { supabase } from '../lib/supabase';
 import { userError } from '../lib/userError';
-import { preferredLang } from '../lib/telegram';
 import { EmptyState, ListRow, Pill, searchFocusProps } from '../ui/components';
 import { useMainButton } from '../ui/nav';
 import { ADMIN_CHAT } from '../lib/clubInfo';
 import { STATUS, type Req } from './LinkStatus';
 import { loadMyLinkRequests } from '../lib/linkRequests';
-import { tr } from '../i18n';
+import { lang, tr } from '../i18n';
 
 interface Found { player_id: string; full_name: string; group_name: string | null }
 /** Открыта ли политика поверх экрана с формой привязки (запись стека 'policy'). */
@@ -49,7 +48,7 @@ export default function Link({ onApproved, onOpenStatus }: { onApproved?: () => 
   const policy = Boolean(useSubEntry('policy')); // политика — запись стека: список и согласие остаются
   const [selected, setSelected] = useState<string | null>(null);
   const notified = useRef(false); // «подтверждено» сообщаем родителю экрана один раз, иначе обновление зацикливается
-  const c = CONSENT[preferredLang()];
+  const c = CONSENT[lang()];
 
   // true: список запросов обновлен. report=false: после отправки сбой не выдается за ошибку самой отправки (#761), его показывает вызывающий
   const loadReqs = useCallback(async (report = true): Promise<boolean> => {
@@ -101,7 +100,7 @@ export default function Link({ onApproved, onOpenStatus }: { onApproved?: () => 
     setStaleSent(false);
     setBusy(true);
     try {
-      const r = await supabase.rpc('request_link', { p: id, consent: CONSENT_VERSION });
+      const r = await supabase.rpc('request_link', { p: id, consent: c.version }); // версия того языка, на котором родитель видел текст
       if (r.error) return setError(linkError(r.error));
       setFound(f => (f ?? []).filter(x => x.player_id !== id));
       setSelected(null);

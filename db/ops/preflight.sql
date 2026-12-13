@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0284 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0285 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -506,7 +506,8 @@ with m(migration, applied) as (values
     and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'player_card_links' and column_name = 'theme')
     and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'player_card_links' and column_name = 'show_last_name')
     and pg_get_functiondef(to_regprocedure('public.public_player_card(text)')) like '%show_last_name%'
-  ), false))
+  ), false)),
+  ('0285_consent_lawyer_v2_en', coalesce((select count(*) = 2 from consent_versions where version in ('lawyer-2026-11-v2', 'lawyer-2026-11-v2-en') and active and coach_contacts), false))
 ),
 overrides(migration, status) as (
   select '0047_ind_no_autobook', case

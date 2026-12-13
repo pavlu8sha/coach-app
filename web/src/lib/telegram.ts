@@ -60,9 +60,6 @@ export function prepareTelegram(): void {
   applyTelegramTheme('hybrid');
 }
 
-/** Язык интерфейса: русский, если в Telegram русский, иначе английский. */
-export const preferredLang = (): 'ru' | 'en' => (tgApp()?.initDataUnsafe?.user?.language_code?.startsWith('ru') ? 'ru' : 'en');
-
 /** Открыто ли приложение внутри Telegram: только тогда доступны нативные кнопки. */
 export const inTelegram = (): boolean => Boolean(initData());
 

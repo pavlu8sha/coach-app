@@ -1,15 +1,15 @@
-import { CONSENT, CONSENT_VERSION } from '../lib/consent';
-import { preferredLang } from '../lib/telegram';
+import { CONSENT } from '../lib/consent';
+import { lang } from '../i18n';
 import { BackNav } from '../ui/nav';
 
-// Правила обработки персональных данных: текст юриста клуба (lib/consent.ts), на отдельном экране.
+// Правила обработки персональных данных: текст юриста клуба (lib/consent.ts), на отдельном экране; язык тот же, что выбран в приложении (решение Павла 13.12.2026).
 export default function Privacy({ onBack }: { onBack: () => void }) {
-  const c = CONSENT[preferredLang()];
+  const c = CONSENT[lang()];
   return (
     <div className="policy-wrap">
     <section className="ks-card policy-doc">
       <BackNav onBack={onBack} managed />
-      <h1>Политика конфиденциальности</h1>
+      <h1>{c.heading}</h1>
       <p className="muted">FC Kickstart · {c.title}</p>
       {c.intro.map((t, i) => (
         <p key={i}>{t}</p>
@@ -30,7 +30,7 @@ export default function Privacy({ onBack }: { onBack: () => void }) {
           )}
         </div>
       ))}
-      <p className="muted">{CONSENT_VERSION}</p>
+      <p className="muted">{c.version}</p>
     </section>
     </div>
   );
