@@ -62,7 +62,7 @@ Resolver возвращает: `rtype, rid, club_id, player_id, amount, paid_on,
 
 ## 5a. Изменения сигнатур этапа 1 (миграция 2a)
 Новые сигнатуры (`p_request uuid` обязателен везде):
-- `cash_handover_cancel(p_id uuid, p_request uuid)`; прежняя `cash_handover_cancel(uuid)` УДАЛЯЕТСЯ командой `DROP FUNCTION public.cash_handover_cancel(uuid)` в той же миграции до создания новой (иначе остаётся overload и обход протокола блокировок). Прав на старую сигнатуру нет, потому что функции нет.
+- `cash_handover_cancel(p_id uuid, p_request uuid)`; прежняя `cash_handover_cancel(uuid)` УДАЛЯЕТСЯ командой `DROP FUNCTION public.cash_handover_cancel(uuid)` в той же миграции до создания новой (иначе остаётся overload и обход протокола блокировок). Сейчас (после 0284) старая сигнатура существует и имеет `EXECUTE` у `authenticated`; миграция 2a обязана удалить её до создания новой. Отдельный `REVOKE` перед `DROP` не нужен, удаление функции удаляет и её права.
 - `cash_handover_create(...)` и `cash_handover_decide(...)` уже с `p_request`, сигнатуры не меняются, тела переписываются под L1-L5.
 - Frontend: `CashHandover.tsx` и тесты переходят на новый вызов отмены с ключом из `ownerRequestKey`; идемпотентный повтор отмены возвращает прежний результат.
 - Откат 2a возвращает прежнюю `cash_handover_cancel(uuid)` и прежние тела, строка preflight проверяет новую сигнатуру и отсутствие старой.
