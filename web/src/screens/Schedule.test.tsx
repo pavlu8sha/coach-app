@@ -1,7 +1,8 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import Schedule from './Schedule';
+import { DirtyGuardHost } from '../nav';
 
 describe('расписание групп родителя', () => {
   beforeEach(() => {
@@ -94,5 +95,29 @@ describe('расписание групп родителя: ребенок бе�
     render(<Schedule all editable={false} />);
     expect(await screen.findByText('Red Garden')).toBeInTheDocument();
     expect(screen.queryByText('Группа еще не назначена')).toBeNull();
+  });
+  it('ДС-21: при двух групповых слотах в день кнопка «На один день» только у первого', async () => {
+    fake.db.groups = [{ id: 'g-U10-A', name: 'U10-A' }];
+    fake.db.weekly_schedule = [
+      { id: 's1', group_id: 'g-U10-A', weekday: 2, starts_at: '17:00', ends_at: '18:30', location: 'Красный парк', kind: 'Групповая', coaches: null },
+      { id: 's9', group_id: 'g-U10-A', weekday: 2, starts_at: '19:00', ends_at: '20:30', location: 'Красный парк', kind: 'Групповая', coaches: null },
+    ];
+    render(<><Schedule all editable /><DirtyGuardHost /></>);
+    await screen.findByRole('button', { name: /На один день: U10-A, Вт 17:00/ });
+    expect(screen.queryByRole('button', { name: /На один день: U10-A, Вт 19:00/ })).toBeNull();
+  });
+  it('ДС-15: у администратора на групповой тренировке кнопка «На один день» открывает форму на ближайшую дату этого дня недели; родитель кнопки не видит', async () => {
+    fake.db.groups = [{ id: 'g-U10-A', name: 'U10-A' }];
+    fake.rpc.schedule_day_changes_list = () => [];
+    const { unmount } = render(<><Schedule all editable /><DirtyGuardHost /></>);
+    fireEvent.click(await screen.findByRole('button', { name: /На один день: U10-A, Вт 17:00/ }));
+    const date = (await screen.findByLabelText('Дата')) as HTMLInputElement;
+    expect(new Date(date.value + 'T12:00:00').getDay()).toBe(2); // вторник
+    expect(date.value >= new Date().toLocaleDateString('en-CA')).toBe(true);
+    unmount();
+    fake.db.player_guardians = [kid('Мария Иванова', 'U10-A')];
+    render(<Schedule />);
+    await screen.findByText('Red Garden');
+    expect(screen.queryByRole('button', { name: /На один день/ })).toBeNull();
   });
 });

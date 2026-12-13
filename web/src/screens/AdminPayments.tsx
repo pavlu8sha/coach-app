@@ -5,13 +5,14 @@ import { addPayment, paymentError, DUPLICATE_PAYMENT_NOTE } from '../lib/payment
 import { EmptyState, ListRow, Pill, SearchInput } from '../ui/components';
 import { Failure, Loading } from './Message';
 import { useConfirm } from '../ui/ConfirmSheet';
+import { tr } from '../i18n';
 
 interface Player { id: string; full_name: string; groups: { name: string } | null }
 interface Pay { id: string; amount: number; paid_on: string; method: string | null }
 
 const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
 const fmt = (iso: string) => iso.split('-').reverse().join('.');
-const METHODS = ['Наличные', 'Перевод'];
+const METHODS = [tr('Наличные'), tr('Перевод')];
 
 // Для администратора: платежи игрока. Журнал платежей только добавляется (даже администратору нельзя менять и удалять записи):
 // ошибку исправляют записью с минусом («Исправление»). Расчет долга берет платежи по месяцу даты платежа.
@@ -33,13 +34,13 @@ export default function AdminPayments() {
   if (open) return <PlayerPayments player={open} onBack={() => setOpen(null)} />;
   return (
     <main className="page">
-      <h1>Платежи</h1>
-      <SearchInput label="Найти игрока" placeholder="Фамилия или имя (от 2 букв)" value={q} onChange={setQ} suggestions={found.map(f => f.full_name)} />
+      <h1>{tr('Платежи')}</h1>
+      <SearchInput label={tr('Найти игрока')} placeholder={tr('Фамилия или имя (от 2 букв)')} value={q} onChange={setQ} suggestions={found.map(f => f.full_name)} />
       <div style={{ height: 12 }} />
       {q.trim().length >= 2 && found.length === 0 ? (
-        <EmptyState icon="search" title="Никого не найдено" text="Проверьте написание." />
+        <EmptyState icon="search" title={tr('Никого не найдено')} text={tr('Проверьте написание.')} />
       ) : (
-        found.map(p => <ListRow key={p.id} avatar={p.full_name} title={p.full_name} sub={[p.groups?.name ?? 'без группы']} onClick={() => setOpen(p)} />)
+        found.map(p => <ListRow key={p.id} avatar={p.full_name} title={p.full_name} sub={[p.groups?.name ?? tr('без группы')]} onClick={() => setOpen(p)} />)
       )}
     </main>
   );
@@ -67,16 +68,16 @@ function PlayerPayments({ player, onBack }: { player: Player; onBack: () => void
 
   const num = Number(amount.replace(',', '.'));
   const problem = (): string | null => {
-    if (!amount.trim() || !Number.isFinite(num) || num === 0) return 'Введите сумму (не ноль).';
-    if (Math.abs(num) > 100000) return 'Сумма слишком большая.';
-    if (date > today()) return 'Дата платежа не может быть в будущем.';
-    if (!method) return 'Выберите способ оплаты.';
+    if (!amount.trim() || !Number.isFinite(num) || num === 0) return tr('Введите сумму (не ноль).');
+    if (Math.abs(num) > 100000) return tr('Сумма слишком большая.');
+    if (date > today()) return tr('Дата платежа не может быть в будущем.');
+    if (!method) return tr('Выберите способ оплаты.');
     return null;
   };
   const askAdd = async () => {
     const p = problem();
     if (p) return setMsg({ ok: false, text: p });
-    if (!(await ask({ title: 'Записать платеж?', lines: [['Игрок', player.full_name], ['Сумма', gel(num)], ['Дата', fmt(date)], ['Способ', method]], note: 'Запись нельзя изменить или удалить, ошибку исправляют записью с минусом.', confirmLabel: 'Записать платеж' }))) return;
+    if (!(await ask({ title: tr('Записать платеж?'), lines: [[tr('Игрок'), player.full_name], [tr('Сумма'), gel(num)], [tr('Дата'), fmt(date)], [tr('Способ'), method]], note: tr('Запись нельзя изменить или удалить, ошибку исправляют записью с минусом.'), confirmLabel: tr('Записать платеж') }))) return;
     await add({ amount: num, paid_on: date, method });
   };
   const add = async (row: { amount: number; paid_on: string; method: string }) => {
@@ -88,11 +89,11 @@ function PlayerPayments({ player, onBack }: { player: Player; onBack: () => void
     setUndo(null);
     if (r.error) return setMsg({ ok: false, text: paymentError(r.error) });
     setAmount('');
-    setMsg({ ok: true, text: r.duplicate ? DUPLICATE_PAYMENT_NOTE : 'Платеж записан.' });
+    setMsg({ ok: true, text: r.duplicate ? DUPLICATE_PAYMENT_NOTE : tr('Платеж записан.') });
     setReload(n => n + 1);
   };
 
-  if (error) return <Failure title="Не удалось загрузить платежи" text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
+  if (error) return <Failure title={tr('Не удалось загрузить платежи')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   if (!pays) return <Loading />;
   const total = pays.reduce((s, p) => s + p.amount, 0);
 
@@ -100,31 +101,31 @@ function PlayerPayments({ player, onBack }: { player: Player; onBack: () => void
     <main className="page">
       <button type="button" className="ks-back" onClick={onBack}>
         <span className="ks-chev back" aria-hidden="true" />
-        Платежи
+        {tr('Платежи')}
       </button>
       <h1 style={{ overflowWrap: 'anywhere' }}>{player.full_name}</h1>
-      <p className="muted" style={{ marginBottom: 12 }}>{player.groups?.name ?? 'без группы'} · в списке ниже: {gel(total)}</p>
+      <p className="muted" style={{ marginBottom: 12 }}>{player.groups?.name ?? tr('без группы')}{tr(' · в списке ниже: {x}', { x: gel(total) })}</p>
 
-      <h3>Внести платеж</h3>
+      <h3>{tr('Внести платеж')}</h3>
       <div className="ks-card">
-        <label className="ks-label" htmlFor="pay-amount">Сумма, ₾ (минус — исправление)</label>
-        <input id="pay-amount" className="ks-input" inputMode="decimal" value={amount} onChange={e => { setAmount(e.target.value); setMsg(null); }} placeholder="Например: 165" />
-        <label className="ks-label" htmlFor="pay-date">Дата платежа</label>
+        <label className="ks-label" htmlFor="pay-amount">{tr('Сумма, ₾ (минус — исправление)')}</label>
+        <input id="pay-amount" className="ks-input" inputMode="decimal" value={amount} onChange={e => { setAmount(e.target.value); setMsg(null); }} placeholder={tr('Например: 165')} />
+        <label className="ks-label" htmlFor="pay-date">{tr('Дата платежа')}</label>
         <input id="pay-date" className="ks-input" type="date" value={date} onChange={e => { setDate(e.target.value); }} />
-        <label className="ks-label" htmlFor="pay-method">Способ</label>
+        <label className="ks-label" htmlFor="pay-method">{tr('Способ')}</label>
         <select id="pay-method" className="ks-select" value={method} onChange={e => setMethod(e.target.value)}>
-          <option value="">Выберите способ</option>
+          <option value="">{tr('Выберите способ')}</option>
           {METHODS.map(m => (
             <option key={m}>{m}</option>
           ))}
         </select>
         {msg && <p className={msg.ok ? 'ks-ok' : 'error'}>{msg.text}</p>}
-        <button type="button" className="ks-btn" onClick={() => void askAdd()}>Внести платеж</button>
+        <button type="button" className="ks-btn" onClick={() => void askAdd()}>{tr('Внести платеж')}</button>
       </div>
 
-      <h3>Платежи игрока</h3>
+      <h3>{tr('Платежи игрока')}</h3>
       {pays.length === 0 ? (
-        <p className="muted">Платежей пока нет.</p>
+        <p className="muted">{tr('Платежей пока нет.')}</p>
       ) : (
         pays.map(p => (
           <div className="ks-card" key={p.id}>
@@ -134,13 +135,13 @@ function PlayerPayments({ player, onBack }: { player: Player; onBack: () => void
             </div>
             {undo?.id === p.id ? (
               <div style={{ marginTop: 8 }}>
-                <p style={{ marginBottom: 8 }}>Записать исправление {gel(-p.amount)} (отменить этот платеж)?</p>
-                <button type="button" className="ks-btn" disabled={busy} onClick={() => void add({ amount: -p.amount, paid_on: p.paid_on, method: 'Исправление' })}>Записать исправление</button>
+                <p style={{ marginBottom: 8 }}>{tr('Записать исправление {x} (отменить этот платеж)?', { x: gel(-p.amount) })}</p>
+                <button type="button" className="ks-btn" disabled={busy} onClick={() => void add({ amount: -p.amount, paid_on: p.paid_on, method: tr('Исправление') })}>{tr('Записать исправление')}</button>
                 <div style={{ height: 8 }} />
-                <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => setUndo(null)}>Не нужно</button>
+                <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => setUndo(null)}>{tr('Не нужно')}</button>
               </div>
             ) : (
-              <button type="button" className="ks-back" onClick={() => setUndo(p)}>Исправить (записать с минусом)</button>
+              <button type="button" className="ks-back" onClick={() => setUndo(p)}>{tr('Исправить (записать с минусом)')}</button>
             )}
           </div>
         ))

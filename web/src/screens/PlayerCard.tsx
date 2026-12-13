@@ -19,6 +19,7 @@ import { useClubSettings } from '../lib/clubSettings';
 import { nextMonthDueFor } from '../lib/nextMonth';
 import { monthIso, monthName, nextMonth, Row, tariffFor, type Sub } from './MonthPayments';
 import type { PlayerForm } from './PlayerEdit';
+import { tr } from '../i18n';
 
 interface Price { group_id: string | null; amount: number; valid_from: string; valid_to: string | null }
 interface Pay { amount: number; paid_on: string; pay_month?: string | null }
@@ -82,7 +83,7 @@ export default function PlayerCard({ player, onBack, onEdit, onStatus, managed }
       if (!cr.error) setEndsOn((cr.data as { ends_on?: string | null } | null)?.ends_on ?? null);
       const eq = await supabase.from('equipment_orders').select('number, ordered_on').eq('player_id', player.id);
       if (!eq.error) setShirt(((eq.data ?? []) as { number: string | null; ordered_on: string | null }[]).sort((a, b) => (b.ordered_on ?? '').localeCompare(a.ordered_on ?? '')).map(o => (o.number ?? '').trim()).find(Boolean) ?? null);
-      const bad = pr.error ?? pay.error ?? sb.error ?? cr.error ?? (cr.data ? null : { message: 'Игрок не найден' }); // нет даты добавления (ошибка или нет строки) — не снимаем ограничение 0248, показываем ошибку
+      const bad = pr.error ?? pay.error ?? sb.error ?? cr.error ?? (cr.data ? null : { message: tr('Игрок не найден') }); // нет даты добавления (ошибка или нет строки) — не снимаем ограничение 0248, показываем ошибку
       if (bad) return setError(errMsg(bad));
       setPrices(((pr.data ?? []) as Price[]).map(x => ({ ...x, amount: Number(x.amount) })));
       setPays(((pay.data ?? []) as Pay[]).map(x => ({ ...x, amount: Number(x.amount) })));
@@ -107,7 +108,7 @@ export default function PlayerCard({ player, onBack, onEdit, onStatus, managed }
   }, [player.id]);
   useEffect(() => { prefetchPoints(player.id); }, [player.id]); // вкладка «Баллы» открывается без пустого экрана
 
-  if (error) return <Failure title="Не удалось загрузить игрока" text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={<BackNav onBack={onBack} managed={managed} />} />;
+  if (error) return <Failure title={tr('Не удалось загрузить игрока')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={<BackNav onBack={onBack} managed={managed} />} />;
   const payMonths = (pays ?? []).map(x => ({ amount: x.amount, month: x.pay_month ?? x.paid_on.slice(0, 7) + '-01' }));
   const isPausedMonth = pausedMonthTest(statusLog);
   const afterLeft = afterLeftMonthTest(status, statusLog, endsOn);
@@ -118,22 +119,22 @@ export default function PlayerCard({ player, onBack, onEdit, onStatus, managed }
     <main className="page">
       <BackNav onBack={onBack} managed={managed} />
       <div className="ks-line" style={{ margin: "8px 0 4px", justifyContent: "flex-start", flexWrap: "nowrap" }}>
-        {photo ? <img className="ks-avatar lg ks-avatar-photo" src={`data:image/jpeg;base64,${photo}`} alt="Фото игрока" /> : <Avatar name={player.full_name} large />}
+        {photo ? <img className="ks-avatar lg ks-avatar-photo" src={`data:image/jpeg;base64,${photo}`} alt={tr('Фото игрока')} /> : <Avatar name={player.full_name} large />}
         <div style={{ minWidth: 0, flex: 1 }}>
           <h1 style={{ margin: 0, overflowWrap: 'anywhere' }}>{player.full_name}</h1>
-          <p className="muted">{[player.external_id, player.group_name ?? 'без группы'].filter(Boolean).join(' · ')}</p>
-          {player.primary_position && <p className="muted">Позиция: {player.primary_position}</p>}
-          {currentJersey !== null ? <p className="muted">Игровой номер: {currentJersey}</p> : shirt && <p className="muted">Номер: {shirt}</p>}
-          <p className="muted">{player.birth_date ? `Дата рождения: ${fmtDate(player.birth_date)}` : 'Дата рождения не указана'}</p>
+          <p className="muted">{[player.external_id, player.group_name ?? tr('без группы')].filter(Boolean).join(' · ')}</p>
+          {player.primary_position && <p className="muted">{tr('Позиция: {primary_position}', { primary_position: player.primary_position })}</p>}
+          {currentJersey !== null ? <p className="muted">{tr('Игровой номер: {currentJersey}', { currentJersey })}</p> : shirt && <p className="muted">{tr('Номер: {shirt}', { shirt })}</p>}
+          <p className="muted">{player.birth_date ? tr('Дата рождения: {x}', { x: fmtDate(player.birth_date) }) : tr('Дата рождения не указана')}</p>
         </div>
       </div>
       <PlayerStatusPanel playerId={player.id} status={status} externalId={player.external_id} onChanged={st => { setStatus(st); onStatus?.(st); }} />
       <PlayerPayMode playerId={player.id} />
-      <button type="button" className="ks-btn secondary" onClick={onEdit}>Изменить данные</button>
+      <button type="button" className="ks-btn secondary" onClick={onEdit}>{tr('Изменить данные')}</button>
 
-      <Segmented label="Раздел карточки" value={tab} onChange={setTab} items={[
-        { value: 'sub', label: 'Абонемент' }, { value: 'dues', label: 'К оплате' }, { value: 'sessions', label: 'Занятия' }, { value: 'attend', label: 'Посещаемость' },
-        { value: 'equip', label: 'Экипировка' }, { value: 'matches', label: 'Матчи' }, { value: 'points', label: 'Баллы' },
+      <Segmented label={tr('Раздел карточки')} value={tab} onChange={setTab} items={[
+        { value: 'sub', label: tr('Абонемент') }, { value: 'dues', label: tr('К оплате') }, { value: 'sessions', label: tr('Занятия') }, { value: 'attend', label: tr('Посещаемость') },
+        { value: 'equip', label: tr('Экипировка') }, { value: 'matches', label: tr('Матчи') }, { value: 'points', label: tr('Баллы') },
       ]} />
       <div style={{ height: 12 }} />
       {tab === 'dues' && <PlayerDues embedded player={{ id: player.id, full_name: player.full_name, group_id: player.group_id, groups: player.group_name ? { name: player.group_name } : null, status }} />}
@@ -144,16 +145,16 @@ export default function PlayerCard({ player, onBack, onEdit, onStatus, managed }
       {tab === 'points' && <PointsTab playerId={player.id} />}
       {tab === 'sub' && !hasSubscription(player.group_name) && (
         <div className="ks-card">
-          <p>У этой группы нет абонемента: оплата идет за занятия.</p>
-          <button type="button" className="ks-btn secondary" onClick={() => setTab('dues')}>Открыть «К оплате»</button>
+          <p>{tr('У этой группы нет абонемента: оплата идет за занятия.')}</p>
+          <button type="button" className="ks-btn secondary" onClick={() => setTab('dues')}>{tr('Открыть «К оплате»')}</button>
         </div>
       )}
-      {(tab === 'sub' || tab === 'dues') && payModeFailed && <p className="error" role="alert">Не удалось загрузить тип оплаты игрока: месяцы абонемента могут быть показаны неверно. Закройте и откройте карточку еще раз.</p>}
+      {(tab === 'sub' || tab === 'dues') && payModeFailed && <p className="error" role="alert">{tr('Не удалось загрузить тип оплаты игрока: месяцы абонемента могут быть показаны неверно. Закройте и откройте карточку еще раз.')}</p>}
       {tab === 'sub' && payMode?.pay_mode === 'per_visit' && payMode.pay_mode_from && (
-        <p className="muted" style={{ margin: '0 0 8px' }}>С {fmtDate(payMode.pay_mode_from)} игрок платит за визит: абонемент не начисляется. Визиты и оплата во вкладке «К оплате». Месяцы до этой даты ниже.</p>
+        <p className="muted" style={{ margin: '0 0 8px' }}>{tr('С {x} игрок платит за визит: абонемент не начисляется. Визиты и оплата во вкладке «К оплате». Месяцы до этой даты ниже.', { x: fmtDate(payMode.pay_mode_from) })}</p>
       )}
       {tab === 'sub' && payMode?.pay_mode === 'subscription' && payMode.pay_mode_from && payMode.pay_mode_until && (
-        <p className="muted" style={{ margin: '0 0 8px' }}>С {fmtDate(payMode.pay_mode_from)} по {fmtDate(payMode.pay_mode_until)} (не включая) игрок платил за визит: абонемент за эти месяцы не начисляется. С {fmtDate(payMode.pay_mode_until)} снова абонемент.</p>
+        <p className="muted" style={{ margin: '0 0 8px' }}>{tr('С {from} по {until} (не включая) игрок платил за визит: абонемент за эти месяцы не начисляется. С {until} снова абонемент.', { from: fmtDate(payMode.pay_mode_from), until: fmtDate(payMode.pay_mode_until) })}</p>
       )}
       {tab === 'sub' && hasSubscription(player.group_name) && (pays === null ? <Loading /> : visibleMonths(months, firstMonth(addedLimited ? [] : [...subs.keys()], payMonths, created, DEBT_START), status !== 'active' ? lastMonth([...subs.keys()], payMonths, firstMonth(addedLimited ? [] : [...subs.keys()], payMonths, created, DEBT_START)) : null).filter(m => !((isPausedMonth(m) || afterLeft(m)) && gotIn(m) <= 0) && !perVisitMonth(payMode, m)).map(m => {
         const tariff = player.group_id ? tariffFor(prices, player.group_id, m) : null;

@@ -248,7 +248,7 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
         {phError && <p role="alert" className="error">{phError}</p>}
       </section>
 
-      {ph.status === 'ready' && ph.canEdit && <PlayerCardLink key={playerId} playerId={playerId} onShowBack={setBackUrl} filled={{ first_name: Boolean(input.firstName?.trim()), position: Boolean(input.position?.trim()), number: allOn.number !== null, group: allOn.group !== null, birth_year: allOn.year !== null }} />}
+      {ph.status === 'ready' && ph.canEdit && <PlayerCardLink key={playerId} playerId={playerId} theme={opts.theme} onShowBack={setBackUrl} filled={{ first_name: Boolean(input.firstName?.trim()), last_name: Boolean(input.lastName?.trim()), position: Boolean(input.position?.trim()), number: allOn.number !== null, group: allOn.group !== null, birth_year: allOn.year !== null }} />}
 
       {error && <p role="alert" className="error">Не удалось создать картинку. Попробуйте еще раз.</p>}
       <div className="ks-pcard-actions">

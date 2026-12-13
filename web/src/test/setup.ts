@@ -11,6 +11,7 @@ import { resetParentEquipmentCache } from '../screens/ParentEquipment';
 import { resetMyKidsCache } from '../screens/MyKids';
 import { resetClubEventsCache } from '../screens/ClubEvents';
 import { resetOwnerAccess } from '../lib/ownerAccess';
+import { resetOwnerRequestKeys } from '../lib/ownerRequestKey';
 
 beforeEach(() => {
   fake.reset();
@@ -25,6 +26,7 @@ beforeEach(() => {
   resetMyKidsCache();
   resetClubEventsCache();
   resetOwnerAccess();
+  resetOwnerRequestKeys();
   document.documentElement.removeAttribute('data-theme');
 });
 afterEach(() => {

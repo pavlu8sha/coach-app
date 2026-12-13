@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useBodyScrollLock } from './ConfirmSheet';
+import { tr } from '../i18n';
 
 function ScrollLock() {
   useBodyScrollLock();
@@ -73,7 +74,7 @@ export function ExpandableTextarea({ label, value, onChange, rows = 6, maxLength
   const field = (
     <>
       <textarea ref={area} id={id} rows={rows} maxLength={maxLength} value={value} readOnly={readOnly} placeholder={placeholder} aria-label={hideLabel && !expanded ? label : undefined} onChange={e => onChange?.(e.target.value)} />
-      <button type="button" className="ks-expand-btn" aria-expanded={expanded} aria-label={expanded ? 'Свернуть' : 'Развернуть на весь экран'} onClick={toggle}>
+      <button type="button" className="ks-expand-btn" aria-expanded={expanded} aria-label={expanded ? tr('Свернуть') : tr('Развернуть на весь экран')} onClick={toggle}>
         <Icon expanded={expanded} />
       </button>
     </>

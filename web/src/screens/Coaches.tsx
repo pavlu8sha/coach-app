@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase';
 import { EmptyState, ListRow, Pill, SearchInput } from '../ui/components';
 import { BackNav } from '../ui/nav';
 import { Failure, Loading } from './Message';
+import { tr } from '../i18n';
 
 interface User { id: string; telegram_id: number; display_name: string | null; chosen_role: string | null }
 interface Group { id: string; name: string }
@@ -60,15 +61,15 @@ export default function Coaches() {
     });
   };
 
-  if (error) return <Failure title="Не удалось загрузить тренеров" text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={openId ? <BackNav onBack={() => nav.back()} managed /> : undefined} />;
-  if (!users) return <Loading title="Тренеры" />;
+  if (error) return <Failure title={tr('Не удалось загрузить тренеров')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={openId ? <BackNav onBack={() => nav.back()} managed /> : undefined} />;
+  if (!users) return <Loading title={tr('Тренеры')} />;
 
   if (open) {
     return (
       <main className="page">
         <BackNav onBack={() => nav.back()} managed />
         <h1 style={{ overflowWrap: 'anywhere' }}>{label(open)}</h1>
-        <p className="muted" style={{ marginBottom: 12 }}>Отметьте группы, в которых человек тренер. Тренер сможет отмечать занятия, вносить матчи и начислять баллы только в этих группах. Платежи ему не видны.</p>
+        <p className="muted" style={{ marginBottom: 12 }}>{tr('Отметьте группы, в которых человек тренер. Тренер сможет отмечать занятия, вносить матчи и начислять баллы только в этих группах. Платежи ему не видны.')}</p>
         {groups.map(g => {
           const key = `${open.id}|${g.id}`;
           return (
@@ -91,30 +92,30 @@ export default function Coaches() {
   const applicants = found.filter(u => !coachIds.has(u.id) && u.chosen_role === 'coach');
   const others = needle ? found.filter(u => !coachIds.has(u.id) && u.chosen_role !== 'coach') : [];
   const row = (u: User) => (
-    <ListRow key={u.id} avatar={label(u)} title={label(u)} sub={[`Telegram ID ${u.telegram_id}`]} end={coachIds.has(u.id) ? <Pill tone="primary">Тренер</Pill> : undefined} onClick={() => nav.push('coach', { id: u.id })} />
+    <ListRow key={u.id} avatar={label(u)} title={label(u)} sub={[`Telegram ID ${u.telegram_id}`]} end={coachIds.has(u.id) ? <Pill tone="primary">{tr('Тренер')}</Pill> : undefined} onClick={() => nav.push('coach', { id: u.id })} />
   );
 
   return (
     <main className="page">
-      <h1>Тренеры</h1>
-      <SearchInput label="Найти пользователя" placeholder="Имя или Telegram ID" value={q} onChange={setQ} />
+      <h1>{tr('Тренеры')}</h1>
+      <SearchInput label={tr('Найти пользователя')} placeholder={tr('Имя или Telegram ID')} value={q} onChange={setQ} />
       <div style={{ height: 12 }} />
-      {coaches.length > 0 && <h3>Тренеры</h3>}
+      {coaches.length > 0 && <h3>{tr('Тренеры')}</h3>}
       {coaches.map(row)}
       {applicants.length > 0 && (
         <>
-          <h3>Хотят стать тренерами</h3>
-          <p className="muted" style={{ marginBottom: 8 }}>Выбрали роль тренера при входе. Откройте человека и назначьте группы.</p>
+          <h3>{tr('Хотят стать тренерами')}</h3>
+          <p className="muted" style={{ marginBottom: 8 }}>{tr('Выбрали роль тренера при входе. Откройте человека и назначьте группы.')}</p>
           {applicants.map(row)}
         </>
       )}
       {needle && (
         <>
-          <h3>Другие пользователи</h3>
-          {others.length === 0 ? <p className="muted">Никого не найдено. Человек должен хотя бы раз открыть приложение из Telegram.</p> : others.map(row)}
+          <h3>{tr('Другие пользователи')}</h3>
+          {others.length === 0 ? <p className="muted">{tr('Никого не найдено. Человек должен хотя бы раз открыть приложение из Telegram.')}</p> : others.map(row)}
         </>
       )}
-      {!needle && coaches.length === 0 && applicants.length === 0 && <EmptyState icon="users" title="Тренеров пока нет" text="Найдите человека по имени или Telegram ID: он должен хотя бы раз открыть приложение из Telegram." />}
+      {!needle && coaches.length === 0 && applicants.length === 0 && <EmptyState icon="users" title={tr('Тренеров пока нет')} text={tr('Найдите человека по имени или Telegram ID: он должен хотя бы раз открыть приложение из Telegram.')} />}
     </main>
   );
 }

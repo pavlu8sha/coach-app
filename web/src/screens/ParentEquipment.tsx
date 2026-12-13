@@ -7,6 +7,7 @@ import { canonicalLocation } from '../lib/branches';
 import { orderStatusLabel } from '../lib/equipment';
 import { Failure, Loading } from './Message';
 import ParentOrderForm, { ONE_SIZE, parentOrderError } from './ParentOrderForm';
+import { tr } from '../i18n';
 
 // Экран родителя «Экипировка» (#652, этап 7, AC-20; docs/acceptance/eq-652-stage7-parent-orders-history-2026-12-05.md, Р11–Р12).
 // Только читает безопасный вид eq_parent_orders (миграция 0254): права, состав ответа и признак can_edit решает база.
@@ -28,7 +29,7 @@ const TONE: Record<string, Tone> = { new: 'neutral', accepted: 'primary', sewing
 const tbilisiDay = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Tbilisi' });
 const when = (iso: string) => fmtDate(tbilisiDay(iso));
 // ordered_on в базе может быть пустым (импортные заказы, миграция 0006): дата не обязательна, иначе экран падает.
-const orderTitle = (o: ParentOrder) => (o.ordered_on ? `Заказ от\u00a0${fmtDate(o.ordered_on)}` : 'Заказ');
+const orderTitle = (o: ParentOrder) => (o.ordered_on ? tr('Заказ от\u00a0{x}', { x: fmtDate(o.ordered_on) }) : tr('Заказ'));
 const NBSP = ' ';
 
 // Запомненный ответ между открытиями экрана: показывается в первом кадре и тихо обновляется (без пустого экрана и прыжка страницы).
@@ -52,19 +53,19 @@ export function orderTimeline(o: ParentOrder): Item[] {
   const items: Item[] = [];
   o.statuses.forEach((s, i) => {
     if (s.status === 'cancelled') return; // отмену показывает событие cancel
-    items.push({ key: `s${i}`, ts: Date.parse(s.at), text: s.status === 'new' ? 'Заказ создан' : orderStatusLabel(s.status) });
+    items.push({ key: `s${i}`, ts: Date.parse(s.at), text: s.status === 'new' ? tr('Заказ создан') : orderStatusLabel(s.status) });
   });
   o.events.forEach((e, i) => {
-    const who = e.by === 'parent' ? 'родителем' : 'клубом';
-    const text = e.event === 'cancel' ? `Заказ отменен ${who}${e.reason ? `: ${e.reason}` : ''}` : e.event === 'restore' ? 'Заказ восстановлен' : `Заказ изменен ${who}`;
+    const who = e.by === 'parent' ? tr('родителем') : tr('клубом');
+    const text = e.event === 'cancel' ? `${tr('Заказ отменен {who}', { who })}${e.reason ? `: ${e.reason}` : ''}` : e.event === 'restore' ? tr('Заказ восстановлен') : tr('Заказ изменен {who}', { who });
     items.push({ key: `e${i}`, ts: Date.parse(e.at), text });
   });
   o.payments.forEach((p, i) => {
     const amt = money(Math.abs(Number(p.amount)));
-    items.push({ key: `p${i}`, ts: Date.parse(`${p.paid_on}T23:59:59+04:00`), text: p.op === 'payment' ? `Оплата ${amt}` : p.op === 'refund' ? `Возврат ${amt}` : `Оплата отменена ${amt}` });
+    items.push({ key: `p${i}`, ts: Date.parse(`${p.paid_on}T23:59:59+04:00`), text: p.op === 'payment' ? tr('Оплата {amt}', { amt }) : p.op === 'refund' ? tr('Возврат {amt}', { amt }) : tr('Оплата отменена {amt}', { amt }) });
   });
-  const hasCreated = items.some(i => i.text === 'Заказ создан');
-  if (!hasCreated && o.created_at) items.push({ key: 'c', ts: Date.parse(o.created_at), text: 'Заказ создан' });
+  const hasCreated = items.some(i => i.text === tr('Заказ создан'));
+  if (!hasCreated && o.created_at) items.push({ key: 'c', ts: Date.parse(o.created_at), text: tr('Заказ создан') });
   return items.filter(i => Number.isFinite(i.ts)).sort((a, b) => a.ts - b.ts || a.key.localeCompare(b.key));
 }
 
@@ -81,51 +82,51 @@ function OrderCard({ o, enabled, onEdit, onDone, onStale }: { o: ParentOrder; en
     try { r = await supabase.rpc('eq_parent_cancel_order', { o: o.id, reason }); } catch { r = { error: { message: 'network' } }; }
     setBusy(false);
     if (r?.error) { const e = parentOrderError(r.error.message, r.error.code); setErr(e.text); if (e.stale) onStale(); return; }
-    onDone('Заказ отменен');
+    onDone(tr('Заказ отменен'));
   };
   const cancelled = o.status === 'cancelled';
   const timeline = open ? orderTimeline(o) : [];
   const loc = o.location ? canonicalLocation(o.location) : null;
   return (
-    <section className="ks-card" style={{ padding: 14, display: 'grid', gap: 8 }} aria-label={o.ordered_on ? `Заказ от ${fmtDate(o.ordered_on)}` : 'Заказ'}>
+    <section className="ks-card" style={{ padding: 14, display: 'grid', gap: 8 }} aria-label={o.ordered_on ? tr('Заказ от {x}', { x: fmtDate(o.ordered_on) }) : tr('Заказ')}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         <b>{orderTitle(o)}</b>
         <Pill tone={TONE[o.status] ?? 'neutral'}>{orderStatusLabel(o.status)}</Pill>
       </div>
-      {cancelled && o.cancel_reason && <div className="ks-muted">Причина отмены: {o.cancel_reason}</div>}
+      {cancelled && o.cancel_reason && <div className="ks-muted">{tr('Причина отмены: {cancel_reason}', { cancel_reason: o.cancel_reason })}</div>}
       <ul style={{ margin: 0, paddingLeft: 18 }}>
         {o.lines.map((l, i) => (
-          <li key={i}>{l.kit}{l.size && l.size !== ONE_SIZE ? `, размер${NBSP}${l.size}` : ''}{l.quantity > 1 ? `, ${l.quantity}${NBSP}шт.` : ''} — {money(Number(l.unit_price) * l.quantity)}</li>
+          <li key={i}>{l.kit}{l.size && l.size !== ONE_SIZE ? tr(', размер{NBSP}{size}', { NBSP, size: l.size }) : ''}{l.quantity > 1 ? tr(', {quantity}{NBSP}шт.', { quantity: l.quantity, NBSP }) : ''} — {money(Number(l.unit_price) * l.quantity)}</li>
         ))}
       </ul>
-      {(o.inscription || o.number) && <div className="ks-muted">{[o.inscription && `Надпись: ${o.inscription}`, o.number && `Номер: ${o.number}`].filter(Boolean).join(' · ')}</div>}
-      {loc && <div className="ks-muted">Площадка: {loc}</div>}
+      {(o.inscription || o.number) && <div className="ks-muted">{[o.inscription && tr('Надпись: {inscription}', { inscription: o.inscription }), o.number && tr('Номер: {number}', { number: o.number })].filter(Boolean).join(' · ')}</div>}
+      {loc && <div className="ks-muted">{tr('Площадка: {loc}', { loc })}</div>}
       <div style={{ display: 'grid', gap: 2 }}>
-        {Number(o.bundle_adjustment) < 0 && <div className="ks-muted">Скидка за комплект: {money(o.bundle_adjustment)}</div>}
-        <div>Итого: <b>{money(o.total)}</b></div>
-        <div>Оплачено: {money(o.paid)}</div>
-        {!cancelled && Number(o.due) > 0 && <div>Остаток: <b>{money(o.due)}</b></div>}
+        {Number(o.bundle_adjustment) < 0 && <div className="ks-muted">{tr('Скидка за комплект: {x}', { x: money(o.bundle_adjustment) })}</div>}
+        <div>{tr('Итого:')} <b>{money(o.total)}</b></div>
+        <div>{tr('Оплачено: {x}', { x: money(o.paid) })}</div>
+        {!cancelled && Number(o.due) > 0 && <div>{tr('Остаток:')} <b>{money(o.due)}</b></div>}
       </div>
-      <button type="button" className="ks-btn secondary" aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? 'Скрыть историю' : 'История заказа'}</button>
+      <button type="button" className="ks-btn secondary" aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? tr('Скрыть историю') : tr('История заказа')}</button>
       {open && (
-        <ol aria-label="История заказа" style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 4 }}>
+        <ol aria-label={tr('История заказа')} style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 4 }}>
           {timeline.map(t => <li key={t.key}>{t.ts < UNKNOWN_BEFORE ? t.text : `${when(new Date(t.ts).toISOString())}: ${t.text}`}</li>)}
         </ol>
       )}
       {enabled && o.can_edit && !asking && (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button type="button" className="ks-btn secondary" onClick={() => onEdit(o)}>Изменить</button>
-          <button type="button" className="ks-btn secondary" onClick={() => setAsking(true)}>Отменить заказ</button>
+          <button type="button" className="ks-btn secondary" onClick={() => onEdit(o)}>{tr('Изменить')}</button>
+          <button type="button" className="ks-btn secondary" onClick={() => setAsking(true)}>{tr('Отменить заказ')}</button>
         </div>
       )}
       {enabled && o.can_edit && asking && (
         <div style={{ display: 'grid', gap: 8 }}>
-          <b>Отменить заказ?</b>
-          <label className="field">Причина (необязательно)<input aria-label="Причина (необязательно)" value={reason} maxLength={200} onChange={e => setReason(e.target.value)} /></label>
+          <b>{tr('Отменить заказ?')}</b>
+          <label className="field">{tr('Причина (необязательно)')}<input aria-label={tr('Причина (необязательно)')} value={reason} maxLength={200} onChange={e => setReason(e.target.value)} /></label>
           {err && <div role="alert">{err}</div>}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button type="button" className="ks-btn" disabled={busy} onClick={() => void cancel()}>Да, отменить заказ</button>
-            <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => { setAsking(false); setErr(null); }}>Не отменять</button>
+            <button type="button" className="ks-btn" disabled={busy} onClick={() => void cancel()}>{tr('Да, отменить заказ')}</button>
+            <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => { setAsking(false); setErr(null); }}>{tr('Не отменять')}</button>
           </div>
         </div>
       )}
@@ -144,7 +145,7 @@ export default function ParentEquipment({ onBack }: { onBack: () => void }) {
     const r = await supabase.rpc('eq_parent_orders', { p: null });
     if (r.error) return { ok: false, e: errMsg(r.error) };
     const v = r.data as Loaded | null;
-    if (!v || !Array.isArray(v.orders)) return { ok: false, e: 'Пустой ответ сервера' };
+    if (!v || !Array.isArray(v.orders)) return { ok: false, e: tr('Пустой ответ сервера') };
     return { ok: true, v: { enabled: Boolean(v.enabled), orders: v.orders } };
   }, []);
   useEffect(() => {
@@ -165,8 +166,8 @@ export default function ParentEquipment({ onBack }: { onBack: () => void }) {
     return () => { alive = false; };
   }, []);
 
-  if (error && !data) return <Failure title="Не удалось загрузить экипировку" text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={<BackNav onBack={onBack} managed />} />;
-  if (!data) return <Loading title="Экипировка" rows={3} card />;
+  if (error && !data) return <Failure title={tr('Не удалось загрузить экипировку')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={<BackNav onBack={onBack} managed />} />;
+  if (!data) return <Loading title={tr('Экипировка')} rows={3} card />;
 
   const groups: string[] = [];
   for (const o of data.orders) if (!groups.includes(o.player_id)) groups.push(o.player_id);
@@ -175,15 +176,15 @@ export default function ParentEquipment({ onBack }: { onBack: () => void }) {
   return (
     <main className="page">
       <BackNav onBack={onBack} managed />
-      <h1>Экипировка</h1>
+      <h1>{tr('Экипировка')}</h1>
       {notice && <div className="ks-card" role="status" style={{ padding: 12 }}>{notice}</div>}
       {mode ? (
         <ParentOrderForm kids={kids} order={mode.type === 'edit' ? mode.o : undefined} onClose={() => setMode(null)} onDone={done} onStale={stale} />
       ) : (
         <>
-          {data.enabled && kids.length > 0 && <button type="button" className="ks-btn" onClick={() => { setNotice(null); setMode({ type: 'create' }); }}>Заказать экипировку</button>}
-          {!data.enabled && <div className="ks-muted">Прием заказов сейчас закрыт. Историю уже оформленных заказов можно смотреть здесь.</div>}
-          {data.orders.length === 0 && <EmptyState icon="box" title="Заказов пока нет" text="Здесь появятся заказы экипировки ваших детей и их история." />}
+          {data.enabled && kids.length > 0 && <button type="button" className="ks-btn" onClick={() => { setNotice(null); setMode({ type: 'create' }); }}>{tr('Заказать экипировку')}</button>}
+          {!data.enabled && <div className="ks-muted">{tr('Прием заказов сейчас закрыт. Историю уже оформленных заказов можно смотреть здесь.')}</div>}
+          {data.orders.length === 0 && <EmptyState icon="box" title={tr('Заказов пока нет')} text={tr('Здесь появятся заказы экипировки ваших детей и их история.')} />}
           {groups.map(pid => {
             const orders = data.orders.filter(o => o.player_id === pid);
             return (

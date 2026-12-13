@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { coachError, fmtDate, today } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { loadPayMode, type PayMode } from '../lib/payMode';
+import { tr } from '../i18n';
 
 // Тип оплаты игрока в карточке (миграция 0200): «Абонемент» или «Платит за визит» (20 ₾ за каждое посещение, без долга по абонементу).
 // Меняет администратор (player_set_pay_mode). Старые оплаты в абонемент остаются как есть. Итог за месяц: только факт, без сравнения «выгоды».
@@ -12,7 +13,7 @@ type Mode = PayMode;
 const nextMonthFirst = () => { const [y, m] = today().split('-').map(Number); return new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10); };
 interface Month { visits: number; guest_visits?: number; accrued: number; paid: number; subscription_price: number | null }
 const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
-const MONTHS = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+const MONTHS = [tr('январь'), tr('февраль'), tr('март'), tr('апрель'), tr('май'), tr('июнь'), tr('июль'), tr('август'), tr('сентябрь'), tr('октябрь'), tr('ноябрь'), tr('декабрь')];
 
 export default function PlayerPayMode({ playerId }: { playerId: string }) {
   const [mode, setMode] = useState<Mode | null>(null);
@@ -49,12 +50,12 @@ export default function PlayerPayMode({ playerId }: { playerId: string }) {
     setError(null);
     const r = await supabase.rpc('player_set_pay_mode', { p: playerId, mode: next, from_d: next === 'per_visit' ? date : returnDate });
     setBusy(false);
-    if (r.error) return setError(r.error.message.includes('date in the future') ? 'Дата не может быть в будущем.' : coachError(r.error.message));
+    if (r.error) return setError(r.error.message.includes('date in the future') ? tr('Дата не может быть в будущем.') : coachError(r.error.message));
     setEditing(false);
     setReload(n => n + 1);
   };
 
-  if (loadError) return <p className="error" role="alert">Не удалось загрузить тип оплаты. <button type="button" className="ks-btn secondary" onClick={() => setReload(n => n + 1)}>Повторить</button></p>;
+  if (loadError) return <p className="error" role="alert">{tr('Не удалось загрузить тип оплаты.')} <button type="button" className="ks-btn secondary" onClick={() => setReload(n => n + 1)}>{tr('Повторить')}</button></p>;
   if (!mode) return null;
   const per = mode.pay_mode === 'per_visit';
   const until = mode.pay_mode_until ?? null;
@@ -62,40 +63,40 @@ export default function PlayerPayMode({ playerId }: { playerId: string }) {
   const perNow = per || scheduled;
   const mi = Number(today().slice(5, 7)) - 1;
   return (
-    <section aria-label="Тип оплаты" style={{ margin: '8px 0 12px' }}>
+    <section aria-label={tr('Тип оплаты')} style={{ margin: '8px 0 12px' }}>
       <p style={{ margin: '0 0 8px' }}>
-        <b>{perNow ? 'Платит за визит' : 'Абонемент'}</b>
-        {per && mode.pay_mode_from && <span className="muted"> · с {fmtDate(mode.pay_mode_from)}</span>}
-        {scheduled && until && <span className="muted"> · абонемент с {fmtDate(until)}</span>}
-        {!perNow && until && mode.pay_mode_from && <span className="muted"> · с {fmtDate(until)} (до этого за визит с {fmtDate(mode.pay_mode_from)})</span>}
+        <b>{perNow ? tr('Платит за визит') : tr('Абонемент')}</b>
+        {per && mode.pay_mode_from && <span className="muted"> {tr('· с {x}', { x: fmtDate(mode.pay_mode_from) })}</span>}
+        {scheduled && until && <span className="muted"> {tr('· абонемент с {x}', { x: fmtDate(until) })}</span>}
+        {!perNow && until && mode.pay_mode_from && <span className="muted">{tr(' · с {x} (до этого за визит с {y})', { x: fmtDate(until), y: fmtDate(mode.pay_mode_from) })}</span>}
       </p>
       {perNow && month && (
         <p className="muted" style={{ margin: '0 0 8px' }}>
-          {MONTHS[mi]}: визитов {month.visits}{Number(month.guest_visits) > 0 ? ` (из них доп. посещений ${month.guest_visits})` : ''}, начислено {gel(Number(month.accrued))}, оплачено {gel(Number(month.paid))}.
-          {month.subscription_price != null && ` Абонемент в этом месяце: ${gel(Number(month.subscription_price))}.`}
+          {tr('{month}: визитов {n}', { month: MONTHS[mi], n: month.visits })}{Number(month.guest_visits) > 0 ? tr(' (из них доп. посещений {guest_visits})', { guest_visits: month.guest_visits }) : ''}{tr(', начислено {a}, оплачено {p}.', { a: gel(Number(month.accrued)), p: gel(Number(month.paid)) })}
+          {month.subscription_price != null && tr(' Абонемент в этом месяце: {x}.', { x: gel(Number(month.subscription_price)) })}
         </p>
       )}
       {!editing && (
         <button type="button" className="ks-btn secondary" onClick={() => { setEditing(true); setDate(mode.pay_mode_from ?? today()); setReturnDate(scheduled && until ? until : nextMonthFirst()); setError(null); }}>
-          {perNow ? 'Изменить тип оплаты' : 'Сменить на «Платит за визит»'}
+          {perNow ? tr('Изменить тип оплаты') : tr('Сменить на «Платит за визит»')}
         </button>
       )}
       {editing && (
-        <div className="ks-card" aria-label="Смена типа оплаты">
-          <p className="muted">Старые оплаты в абонемент остаются как есть. Игрок «за визит» не попадает в «Должники»: каждый визит с отметкой «Был» копится как долг до оплаты.</p>
-          <label className="ks-label" htmlFor="pm-date">Платит за визит с</label>
+        <div className="ks-card" aria-label={tr('Смена типа оплаты')}>
+          <p className="muted">{tr('Старые оплаты в абонемент остаются как есть. Игрок «за визит» не попадает в «Должники»: каждый визит с отметкой «Был» копится как долг до оплаты.')}</p>
+          <label className="ks-label" htmlFor="pm-date">{tr('Платит за визит с')}</label>
           <input id="pm-date" className="ks-input" type="date" value={date} max={today()} onChange={e => setDate(e.target.value)} />
           {perNow && (
             <>
-              <label className="ks-label" htmlFor="pm-return">Вернуть абонемент с</label>
+              <label className="ks-label" htmlFor="pm-return">{tr('Вернуть абонемент с')}</label>
               <input id="pm-return" className="ks-input" type="date" value={returnDate} onChange={e => setReturnDate(e.target.value)} />
-              <p className="muted">Месяц этой даты целиком абонементный, месяцы до него остаются «за визит». Неоплаченные визиты остаются долгом.</p>
+              <p className="muted">{tr('Месяц этой даты целиком абонементный, месяцы до него остаются «за визит». Неоплаченные визиты остаются долгом.')}</p>
             </>
           )}
           <div className="two" style={{ alignItems: 'stretch', marginTop: 8 }}>
-            <button type="button" className="ks-btn" disabled={busy || !date} onClick={() => void save('per_visit')}>Платит за визит</button>
-            {perNow && <button type="button" className="ks-btn secondary" disabled={busy || !returnDate} onClick={() => void save('subscription')}>Вернуть абонемент</button>}
-            <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => setEditing(false)}>Отмена</button>
+            <button type="button" className="ks-btn" disabled={busy || !date} onClick={() => void save('per_visit')}>{tr('Платит за визит')}</button>
+            {perNow && <button type="button" className="ks-btn secondary" disabled={busy || !returnDate} onClick={() => void save('subscription')}>{tr('Вернуть абонемент')}</button>}
+            <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => setEditing(false)}>{tr('Отмена')}</button>
           </div>
         </div>
       )}

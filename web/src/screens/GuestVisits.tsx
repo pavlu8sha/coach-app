@@ -4,22 +4,23 @@ import { supabase } from '../lib/supabase';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { useClosure } from '../ui/ClosureSheet';
 import { SearchInput } from '../ui/components';
+import { tr } from '../i18n';
 
 // Доп. посещения (миграция 0178, раньше «Разовые посещения»): игрок другой группы пришел на эту тренировку. Не отметка группы и не абонемент:
 // баллы начисляются автоматически, оплата идет отдельной строкой кассы и в долг по абонементу не входит.
 interface Guest { player_id: string; amount: number; paid: boolean; paid_amount: number | null; method: string | null; players: { full_name: string; groups: { name: string } | null } | null }
 interface Found { id: string; full_name: string; groups: { name: string } | null }
 
-const METHODS = ['Наличные', 'Перевод'];
+const METHODS = ['Наличные', 'Перевод']; // значения для базы, на экране через tr()
 const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
 const errText = (m: string) =>
-  m.includes('same group') ? 'Игрок из этой же группы: его отмечают в списке группы.' :
-  m.includes('player not active') ? 'Игрок сейчас не занимается.' :
-  m.includes('visit paid') ? 'Сначала снимите оплату.' :
-  m.includes('discount needs reason') ? 'Укажите причину (не короче 3 символов).' :
-  m.includes('invalid setting visit.fee') ? 'В настройках неверная сумма разового посещения (visit.fee).' :
-  m.includes('bad method') ? 'Выберите способ оплаты: наличные или перевод.' :
-  m.includes('forbidden') ? 'Нет прав на это действие. Оплату снимает администратор.' :
+  m.includes('same group') ? tr('Игрок из этой же группы: его отмечают в списке группы.') :
+  m.includes('player not active') ? tr('Игрок сейчас не занимается.') :
+  m.includes('visit paid') ? tr('Сначала снимите оплату.') :
+  m.includes('discount needs reason') ? tr('Укажите причину (не короче 3 символов).') :
+  m.includes('invalid setting visit.fee') ? tr('В настройках неверная сумма разового посещения (visit.fee).') :
+  m.includes('bad method') ? tr('Выберите способ оплаты: наличные или перевод.') :
+  m.includes('forbidden') ? tr('Нет прав на это действие. Оплату снимает администратор.') :
   coachError(m);
 
 export default function GuestVisits({ gid, date, admin = false }: { gid: string; date: string; admin?: boolean }) {
@@ -84,68 +85,68 @@ export default function GuestVisits({ gid, date, admin = false }: { gid: string;
       setSessionId(sid);
     }
     setBusy(null);
-    if (await run('add-' + p.id, () => supabase.rpc('session_guest_add', { s: sid, p: p.id }), `${p.full_name} добавлен как гость. Баллы начислены автоматически.`)) { setQ(''); setFound([]); }
+    if (await run('add-' + p.id, () => supabase.rpc('session_guest_add', { s: sid, p: p.id }), tr('{full_name} добавлен как гость. Баллы начислены автоматически.', { full_name: p.full_name }))) { setQ(''); setFound([]); }
   };
   const pay = async (g: Guest, mth: string) => {
-    const name = g.players?.full_name ?? 'Игрок';
-    if (!(await ask({ title: 'Принять оплату?', lines: [['Игрок', name], ['Сумма', gel(Number(g.amount))], ['Способ', mth]], confirmLabel: 'Принять оплату' }))) return;
+    const name = g.players?.full_name ?? tr('Игрок');
+    if (!(await ask({ title: tr('Принять оплату?'), lines: [[tr('Игрок'), name], [tr('Сумма'), gel(Number(g.amount))], [tr('Способ'), mth]], confirmLabel: tr('Принять оплату') }))) return;
     await run(g.player_id + mth, () => supabase.rpc('session_guest_set_paid', { s: sessionId, p: g.player_id, is_paid: true, mth }));
   };
   const unpay = async (g: Guest) => {
-    if (!(await ask({ title: 'Отменить оплату?', lines: [['Игрок', g.players?.full_name ?? 'Игрок'], ['Сумма', gel(Number(g.paid_amount ?? g.amount))]], note: 'Посещение снова станет неоплаченным, в кассе появится строка с минусом.', confirmLabel: 'Отменить оплату', danger: true }))) return;
+    if (!(await ask({ title: tr('Отменить оплату?'), lines: [[tr('Игрок'), g.players?.full_name ?? tr('Игрок')], [tr('Сумма'), gel(Number(g.paid_amount ?? g.amount))]], note: tr('Посещение снова станет неоплаченным, в кассе появится строка с минусом.'), confirmLabel: tr('Отменить оплату'), danger: true }))) return;
     await run(g.player_id + 'unpay', () => supabase.rpc('session_guest_set_paid', { s: sessionId, p: g.player_id, is_paid: false }));
   };
   // Закрытие без оплаты (0221): только администратор, причина обязательна; платежа нет, paid_amount = 0
   const closeFree = async (g: Guest) => {
     const a = await askClosure({
-      title: 'Закрыть без оплаты',
-      lines: [['Игрок', g.players?.full_name ?? 'Игрок'], ['Сумма', gel(Number(g.amount))]],
+      title: tr('Закрыть без оплаты'),
+      lines: [[tr('Игрок'), g.players?.full_name ?? tr('Игрок')], [tr('Сумма'), gel(Number(g.amount))]],
       reasonOnly: true,
-      confirmLabel: 'Закрыть без оплаты',
+      confirmLabel: tr('Закрыть без оплаты'),
     });
     if (!a) return;
-    await run(g.player_id + 'free', () => supabase.rpc('session_guest_discount', { s: sessionId, p: g.player_id, due: 0, why: a.reason }), 'Посещение закрыто без оплаты.');
+    await run(g.player_id + 'free', () => supabase.rpc('session_guest_discount', { s: sessionId, p: g.player_id, due: 0, why: a.reason }), tr('Посещение закрыто без оплаты.'));
   };
   const reopen = async (g: Guest) => {
-    if (!(await ask({ title: 'Вернуть в долг?', lines: [['Игрок', g.players?.full_name ?? 'Игрок'], ['Сумма', gel(Number(g.amount))]], note: 'Посещение снова станет неоплаченным. Платежа не было, в кассе ничего не изменится.', confirmLabel: 'Вернуть в долг', danger: true }))) return;
+    if (!(await ask({ title: tr('Вернуть в долг?'), lines: [[tr('Игрок'), g.players?.full_name ?? tr('Игрок')], [tr('Сумма'), gel(Number(g.amount))]], note: tr('Посещение снова станет неоплаченным. Платежа не было, в кассе ничего не изменится.'), confirmLabel: tr('Вернуть в долг'), danger: true }))) return;
     await run(g.player_id + 'reopen', () => supabase.rpc('session_guest_set_paid', { s: sessionId, p: g.player_id, is_paid: false }));
   };
   const remove = async (g: Guest) => {
-    if (!(await ask({ title: 'Убрать гостя?', lines: [['Игрок', g.players?.full_name ?? 'Игрок']], note: 'Начисленные за это посещение баллы будут сняты.', confirmLabel: 'Убрать', danger: true }))) return;
+    if (!(await ask({ title: tr('Убрать гостя?'), lines: [[tr('Игрок'), g.players?.full_name ?? tr('Игрок')]], note: tr('Начисленные за это посещение баллы будут сняты.'), confirmLabel: tr('Убрать'), danger: true }))) return;
     await run(g.player_id + 'rm', () => supabase.rpc('session_guest_remove', { s: sessionId, p: g.player_id }));
   };
 
-  if (error) return <p className="error">Не удалось загрузить доп. посещения: {error}</p>;
+  if (error) return <p className="error">{tr('Не удалось загрузить доп. посещения: {error}', { error })}</p>;
   const have = new Set((guests ?? []).map(g => g.player_id));
   return (
-    <section aria-label="Доп. посещения" style={{ marginTop: 20 }}>
-      <h2>Доп. посещения</h2>
-      <p className="muted">Игрок из другой группы пришел на эту тренировку. Баллы начисляются как за обычную тренировку, оплата записывается отдельно и в долг по абонементу не входит.</p>
-      {guests === null ? <p className="muted">Загрузка…</p> : guests.map(g => {
+    <section aria-label={tr('Доп. посещения')} style={{ marginTop: 20 }}>
+      <h2>{tr('Доп. посещения')}</h2>
+      <p className="muted">{tr('Игрок из другой группы пришел на эту тренировку. Баллы начисляются как за обычную тренировку, оплата записывается отдельно и в долг по абонементу не входит.')}</p>
+      {guests === null ? <p className="muted">{tr('Загрузка…')}</p> : guests.map(g => {
         const free = g.paid && g.paid_amount !== null && Number(g.paid_amount) === 0;
         return (
-        <div className="ks-mark ks-mark-guest" key={g.player_id} role="group" aria-label={`Гость: ${g.players?.full_name ?? ''}`}>
-          <b>{g.players?.full_name ?? 'Игрок'}</b>
-          <span className="muted">{g.players?.groups?.name ?? 'без группы'}{free ? '' : ` · ${gel(Number(g.amount))}`}</span>
-          {free ? <span className="muted">Закрыто без оплаты</span> : g.paid ? <span className="ks-ok">Оплачено{g.method ? ` (${g.method})` : ''}</span> : <span className="error">Не оплачено</span>}
+        <div className="ks-mark ks-mark-guest" key={g.player_id} role="group" aria-label={tr('Гость: {x}', { x: g.players?.full_name ?? '' })}>
+          <b>{g.players?.full_name ?? tr('Игрок')}</b>
+          <span className="muted">{g.players?.groups?.name ?? tr('без группы')}{free ? '' : ` · ${gel(Number(g.amount))}`}</span>
+          {free ? <span className="muted">{tr('Закрыто без оплаты')}</span> : g.paid ? <span className="ks-ok">{tr('Оплачено')}{g.method ? ` (${tr(g.method)})` : ''}</span> : <span className="error">{tr('Не оплачено')}</span>}
           <span className="ks-actions">
             {!g.paid && METHODS.map(m => (
-              <button key={m} type="button" className="ks-btn secondary sm" disabled={busy !== null} onClick={() => void pay(g, m)}>{m}</button>
+              <button key={m} type="button" className="ks-btn secondary sm" disabled={busy !== null} onClick={() => void pay(g, m)}>{tr(m)}</button>
             ))}
-            {!g.paid && admin && <button type="button" className="ks-btn secondary sm" disabled={busy !== null} onClick={() => void closeFree(g)}>Без оплаты</button>}
-            {!g.paid && <button type="button" className="ks-btn secondary sm" disabled={busy !== null} onClick={() => void remove(g)}>Убрать</button>}
-            {g.paid && admin && !free && <button type="button" className="ks-btn secondary sm" disabled={busy !== null} onClick={() => void unpay(g)}>Отменить оплату</button>}
-            {free && admin && <button type="button" className="ks-btn secondary sm" disabled={busy !== null} onClick={() => void reopen(g)}>Вернуть в долг</button>}
+            {!g.paid && admin && <button type="button" className="ks-btn secondary sm" disabled={busy !== null} onClick={() => void closeFree(g)}>{tr('Без оплаты')}</button>}
+            {!g.paid && <button type="button" className="ks-btn secondary sm" disabled={busy !== null} onClick={() => void remove(g)}>{tr('Убрать')}</button>}
+            {g.paid && admin && !free && <button type="button" className="ks-btn secondary sm" disabled={busy !== null} onClick={() => void unpay(g)}>{tr('Отменить оплату')}</button>}
+            {free && admin && <button type="button" className="ks-btn secondary sm" disabled={busy !== null} onClick={() => void reopen(g)}>{tr('Вернуть в долг')}</button>}
           </span>
         </div>
         );
       })}
-      <SearchInput label="Добавить гостя" placeholder="Имя игрока другой группы" value={q} onChange={setQ} />
+      <SearchInput label={tr('Добавить гостя')} placeholder={tr('Имя игрока другой группы')} value={q} onChange={setQ} />
       {found.filter(p => !have.has(p.id)).map(p => (
         <div className="ks-mark" key={p.id}>
           <b>{p.full_name}</b>
-          <span className="muted">{p.groups?.name ?? 'без группы'}</span>
-          <button type="button" className="ks-btn secondary sm" disabled={busy !== null} onClick={() => void add(p)}>Добавить</button>
+          <span className="muted">{p.groups?.name ?? tr('без группы')}</span>
+          <button type="button" className="ks-btn secondary sm" disabled={busy !== null} onClick={() => void add(p)}>{tr('Добавить')}</button>
         </div>
       ))}
       {msg && <p className={msg.ok ? 'ks-ok' : 'error'} role={msg.ok ? 'status' : 'alert'}>{msg.text}</p>}

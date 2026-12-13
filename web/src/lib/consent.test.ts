@@ -2,10 +2,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { createElement } from 'react';
 import { CONSENT, CONSENT_VERSIONS, type RuleBlock } from './consent';
-import { preferredLang } from './telegram';
+import { lang } from '../i18n';
 import Privacy from '../screens/Privacy';
 
-// Английский текст согласия (0281): перевод русского без изменений по смыслу и своя версия у каждого языка.
+// Английский текст согласия (0285): перевод русского без изменений по смыслу и своя версия у каждого языка.
 const setLang = (code?: string) => {
   (window as unknown as { Telegram?: unknown }).Telegram = code === undefined ? undefined : { WebApp: { initData: 'x', initDataUnsafe: { user: { language_code: code } } } };
 };
@@ -15,7 +15,7 @@ const allText = (lang: 'ru' | 'en') => {
   return [c.heading, c.title, ...c.intro, ...blocks, c.checkbox, ...c.agree].join('\n');
 };
 
-afterEach(() => { cleanup(); setLang(undefined); });
+afterEach(() => { cleanup(); setLang(undefined); window.localStorage.removeItem('ks.lang'); });
 
 describe('текст согласия: русский и английский', () => {
   it('у каждого языка своя версия, обе новые (миграция 0281)', () => {
@@ -47,24 +47,20 @@ describe('текст согласия: русский и английский', 
     }
   });
 
-  it('вне Telegram (язык неизвестен): русский, как остальной интерфейс', () => {
+  it('язык не выбран: по Telegram (ru-* русский, иначе английский), вне Telegram русский', () => {
     setLang(undefined);
-    expect(preferredLang()).toBe('ru');
-    (window as unknown as { Telegram?: unknown }).Telegram = { WebApp: { initData: '', initDataUnsafe: {} } };
-    expect(preferredLang()).toBe('ru');
-  });
-
-  it('язык Telegram не ru: английский; ru-*: русский', () => {
+    expect(lang()).toBe('ru');
     setLang('en');
-    expect(preferredLang()).toBe('en');
+    expect(lang()).toBe('en');
     setLang('de');
-    expect(preferredLang()).toBe('en');
+    expect(lang()).toBe('en');
     setLang('ru');
-    expect(preferredLang()).toBe('ru');
+    expect(lang()).toBe('ru');
   });
 
-  it('экран правил на английском при языке Telegram en: заголовок, текст и версия', () => {
-    setLang('en');
+  it('LANG-14: Telegram на русском, в приложении выбран English: правила на английском, версия v2-en', () => {
+    setLang('ru');
+    window.localStorage.setItem('ks.lang', 'en');
     render(createElement(Privacy, { onBack: () => {} }));
     expect(screen.getByRole('heading', { level: 1, name: 'Privacy policy' })).toBeInTheDocument();
     expect(screen.getByText('13. Confirmation of consent')).toBeInTheDocument();
@@ -72,8 +68,9 @@ describe('текст согласия: русский и английский', 
     expect(screen.queryByText(/Политика конфиденциальности/)).toBeNull();
   });
 
-  it('экран правил на русском при языке Telegram ru', () => {
-    setLang('ru');
+  it('Telegram на английском, в приложении выбран русский: правила на русском, версия v2', () => {
+    setLang('en');
+    window.localStorage.setItem('ks.lang', 'ru');
     render(createElement(Privacy, { onBack: () => {} }));
     expect(screen.getByRole('heading', { level: 1, name: 'Политика конфиденциальности' })).toBeInTheDocument();
     expect(screen.getByText('lawyer-2026-11-v2')).toBeInTheDocument();

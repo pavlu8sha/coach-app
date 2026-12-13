@@ -1,13 +1,14 @@
 import { useState, type ReactElement } from 'react';
 import { saveMyRole } from '../lib/role';
+import { tr } from '../i18n';
 
 export type Role = 'parent' | 'coach' | 'child' | 'guest';
 
 const ROLES: { value: Role; title: string; text: string; icon: ReactElement }[] = [
   {
     value: 'parent',
-    title: 'Родитель',
-    text: 'Баллы, расписание, матчи и оплата ребенка',
+    title: tr('Родитель'),
+    text: tr('Баллы, расписание, матчи и оплата ребенка'),
     icon: (
       <>
         <circle cx="9" cy="8" r="3.5" />
@@ -17,8 +18,8 @@ const ROLES: { value: Role; title: string; text: string; icon: ReactElement }[] 
   },
   {
     value: 'coach',
-    title: 'Тренер',
-    text: 'Отметки, матчи и баллы своей группы. Группы назначает администратор',
+    title: tr('Тренер'),
+    text: tr('Отметки, матчи и баллы своей группы. Группы назначает администратор'),
     icon: (
       <>
         <circle cx="9" cy="8" r="3.5" />
@@ -28,8 +29,8 @@ const ROLES: { value: Role; title: string; text: string; icon: ReactElement }[] 
   },
   {
     value: 'child',
-    title: 'Ребенок',
-    text: 'Свои баллы и матчи по коду от родителя, расписание клуба',
+    title: tr('Ребенок'),
+    text: tr('Свои баллы и матчи по коду от родителя, расписание клуба'),
     icon: (
       <>
         <circle cx="12" cy="12" r="9" />
@@ -39,8 +40,8 @@ const ROLES: { value: Role; title: string; text: string; icon: ReactElement }[] 
   },
   {
     value: 'guest',
-    title: 'Гость',
-    text: 'О клубе, расписание и результаты матчей, без личных данных',
+    title: tr('Гость'),
+    text: tr('О клубе, расписание и результаты матчей, без личных данных'),
     icon: (
       <>
         <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
@@ -71,8 +72,8 @@ export default function RoleSelect({ onDone, onCancel }: { onDone: (r: Role) => 
 
   return (
     <main className="page">
-      <h1>Добро пожаловать в FC KickStart</h1>
-      <p className="muted" style={{ marginBottom: 16 }}>Выберите свою роль. Ее можно сменить позже.</p>
+      <h1>{tr('Добро пожаловать в FC KickStart')}</h1>
+      <p className="muted" style={{ marginBottom: 16 }}>{tr('Выберите свою роль. Ее можно сменить позже.')}</p>
       {ROLES.map(r => (
         <button key={r.value} type="button" className="ks-row role" disabled={busy !== null} onClick={() => void pick(r.value)}>
           <span className="role-icon">
@@ -89,7 +90,7 @@ export default function RoleSelect({ onDone, onCancel }: { onDone: (r: Role) => 
       {error && <p className="error" role="alert">{error}</p>}
       {onCancel && (
         <button type="button" className="ks-btn secondary" onClick={onCancel}>
-          Назад
+          {tr('Назад')}
         </button>
       )}
     </main>

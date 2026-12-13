@@ -5,6 +5,7 @@ import type { PendingConsent } from '../lib/linkRequests';
 import { supabase } from '../lib/supabase';
 import { Avatar } from '../ui/components';
 import Privacy from './Privacy';
+import { tr } from '../i18n';
 
 // Запрос подтвержден, но доступ к ребенку открывается только после согласия родителя на обработку данных (новая модель согласий, #238).
 // Принять согласие может только сам родитель: accept_consent(ребенок, тип, версия). Текст правил открывается по ссылке (экран Privacy).
@@ -41,8 +42,8 @@ export default function ConsentAccept({ items, onDone, embedded = false }: { ite
   return (
     <Wrap className={embedded ? 'ks-card' : 'page'}>
       <div className="ks-state">
-        <H>Примите согласие</H>
-        <p className="muted">Администратор подтвердил запрос. Чтобы {items.length > 1 ? 'детей' : 'ребенка'} можно было увидеть в приложении, нужно ваше согласие на обработку данных.</p>
+        <H>{tr('Примите согласие')}</H>
+        <p className="muted">{items.length > 1 ? tr('Администратор подтвердил запрос. Чтобы детей можно было увидеть в приложении, нужно ваше согласие на обработку данных.') : tr('Администратор подтвердил запрос. Чтобы ребенка можно было увидеть в приложении, нужно ваше согласие на обработку данных.')}</p>
       </div>
       {items.map(i => (
         <div className="ks-row" key={i.player_id}>
@@ -55,17 +56,17 @@ export default function ConsentAccept({ items, onDone, embedded = false }: { ite
       ))}
       <div className="ks-consent">
         <label className="check agree">
-          <input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} aria-label={`Согласие на обработку данных: ${names}`} />
+          <input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} aria-label={tr('Согласие на обработку данных: {names}', { names })} />
           <span>
-            Я соглашаюсь с{' '}
-            <button type="button" className="link-btn" onClick={() => nav.push('policy')}>правилами обработки персональных данных</button>
-            {' '}и даю согласие на обработку данных {items.length > 1 ? 'детей' : 'ребенка'}.
+            {tr('Я соглашаюсь с')}{' '}
+            <button type="button" className="link-btn" onClick={() => nav.push('policy')}>{tr('правилами обработки персональных данных')}</button>
+            {' '}{items.length > 1 ? tr('и даю согласие на обработку данных детей.') : tr('и даю согласие на обработку данных ребенка.')}
           </span>
         </label>
-        {!agreed && <p className="muted note">Отметьте согласие, чтобы продолжить.</p>}
+        {!agreed && <p className="muted note">{tr('Отметьте согласие, чтобы продолжить.')}</p>}
         {error && <p className="error" role="alert">{error}</p>}
         <button type="button" className="ks-btn" style={{ marginTop: 12 }} disabled={busy || !agreed} onClick={() => void accept()}>
-          {busy ? 'Принимаю…' : 'Принять согласие'}
+          {busy ? tr('Принимаю…') : tr('Принять согласие')}
         </button>
       </div>
     </Wrap>

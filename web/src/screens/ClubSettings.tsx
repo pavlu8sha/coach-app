@@ -6,11 +6,12 @@ import { CHAMP_FEE_KEY, MATCH_DURATION_KEY, SETTINGS, settingError, settingText,
 import { supabase } from '../lib/supabase';
 import { Pill } from '../ui/components';
 import { Loading } from './Message';
+import { tr } from '../i18n';
 
 // «Настройки клуба» (#339): общие значения, которые раньше были зашиты в код или стояли в старом приложении.
 // В поле всегда стоит действующее значение. Пустое поле и «По умолчанию» убирают запись и возвращают значение по умолчанию.
 
-function Row({ def, scope = '', title, saved, clubId, resetLabel = 'По умолчанию', resetText = 'Команда снова берет общее значение.', showDefault = true, onSaved }: {
+function Row({ def, scope = '', title, saved, clubId, resetLabel = tr('По умолчанию'), resetText = tr('Команда снова берет общее значение.'), showDefault = true, onSaved }: {
   def: SettingDef; scope?: string; title?: string; saved: string | undefined; clubId: string; resetLabel?: string; resetText?: string; showDefault?: boolean; onSaved: () => void;
 }) {
   const custom = saved !== undefined && saved.trim() !== '';
@@ -28,7 +29,7 @@ function Row({ def, scope = '', title, saved, clubId, resetLabel = 'По умо�
   }, [effective]);
   useDirtyGuard(value.trim() !== effective);
   const inputId = `setting-${def.key}-${scope}`;
-  const defText = def.def === '' ? (def.emptyLabel ?? 'не задано') : def.def;
+  const defText = def.def === '' ? (def.emptyLabel ?? tr('не задано')) : def.def;
   const savedError = custom ? settingError(def, saved!.trim()) : null;
 
   const remove = async (okText: string) => {
@@ -36,23 +37,23 @@ function Row({ def, scope = '', title, saved, clubId, resetLabel = 'По умо�
     setMsg(null);
     const r = await supabase.from('club_settings').delete().eq('club_id', clubId).eq('key', def.key).eq('scope', scope);
     setBusy(false);
-    if (r.error) return setMsg({ ok: false, text: 'Не удалось вернуть значение по умолчанию.' });
+    if (r.error) return setMsg({ ok: false, text: tr('Не удалось вернуть значение по умолчанию.') });
     setValue(def.def);
     setMsg({ ok: true, text: okText });
     onSaved();
   };
   const save = async () => {
     const text = value.trim();
-    if (text === '') return void remove(showDefault ? 'Действует значение по умолчанию.' : 'Значение убрано.');
+    if (text === '') return void remove(showDefault ? tr('Действует значение по умолчанию.') : tr('Значение убрано.'));
     const bad = settingError(def, text);
     if (bad) return setMsg({ ok: false, text: bad });
     setBusy(true);
     setMsg(null);
     const r = await supabase.from('club_settings').upsert({ club_id: clubId, key: def.key, scope, value: text, updated_at: new Date().toISOString() }, { onConflict: 'club_id,key,scope' });
     setBusy(false);
-    if (r.error) return setMsg({ ok: false, text: 'Не удалось сохранить. Проверьте, что вы вошли как администратор.' });
+    if (r.error) return setMsg({ ok: false, text: tr('Не удалось сохранить. Проверьте, что вы вошли как администратор.') });
     setValue(text);
-    setMsg({ ok: true, text: 'Сохранено.' });
+    setMsg({ ok: true, text: tr('Сохранено.') });
     onSaved();
   };
 
@@ -60,29 +61,29 @@ function Row({ def, scope = '', title, saved, clubId, resetLabel = 'По умо�
     <div className="ks-card">
       <div className="ks-line" style={{ alignItems: 'flex-start', gap: 8 }}>
         <label htmlFor={inputId} style={{ fontWeight: 700, fontSize: '1rem', color: 'var(--ks-text, inherit)', overflowWrap: 'anywhere' }}>{title ?? def.title}</label>
-        <Pill tone={custom ? 'primary' : 'neutral'}>{custom ? 'свое' : showDefault ? 'по умолчанию' : 'общее'}</Pill>
+        <Pill tone={custom ? 'primary' : 'neutral'}>{custom ? tr('свое') : showDefault ? tr('по умолчанию') : tr('общее')}</Pill>
       </div>
       {def.hint && showDefault && <p className="muted" style={{ margin: '4px 0 0' }}>{def.hint}</p>}
-      {savedError && <p className="error" style={{ margin: '4px 0 0' }}>Сохраненное значение недопустимо: {savedError}</p>}
+      {savedError && <p className="error" style={{ margin: '4px 0 0' }}>{tr('Сохраненное значение недопустимо: {savedError}', { savedError })}</p>}
       <div className="field" style={{ marginTop: 10 }}>
         {def.kind === 'list'
           ? <ExpandableTextarea id={inputId} label={title ?? def.title} hideLabel rows={3} value={value} onChange={setValue} />
           : <input id={inputId} inputMode={def.integer ? 'numeric' : 'decimal'} value={value} onChange={e => setValue(e.target.value)} />}
       </div>
       <div className="two" style={{ marginTop: 10 }}>
-        <button type="button" className="ks-btn" disabled={busy} onClick={() => void save()}>Сохранить</button>
-        {custom && <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void remove(showDefault ? 'Действует значение по умолчанию.' : resetText)}>{resetLabel}</button>}
+        <button type="button" className="ks-btn" disabled={busy} onClick={() => void save()}>{tr('Сохранить')}</button>
+        {custom && <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void remove(showDefault ? tr('Действует значение по умолчанию.') : resetText)}>{resetLabel}</button>}
       </div>
-      {custom && showDefault && <p className="muted" style={{ margin: '8px 0 0' }}>По умолчанию: {defText}</p>}
-      {!custom && showDefault && def.def === '' && <p className="muted" style={{ margin: '8px 0 0' }}>Сейчас: {defText}</p>}
+      {custom && showDefault && <p className="muted" style={{ margin: '8px 0 0' }}>{tr('По умолчанию: {defText}', { defText })}</p>}
+      {!custom && showDefault && def.def === '' && <p className="muted" style={{ margin: '8px 0 0' }}>{tr('Сейчас: {defText}', { defText })}</p>}
       {msg && <p className={msg.ok ? 'muted' : 'error'} style={{ margin: '8px 0 0' }}>{msg.text}</p>}
     </div>
   );
 }
 
 interface TeamLabels { heading: string; team: string; value: string; add: string; reset: string; placeholder: string }
-const FEE_LABELS: TeamLabels = { heading: 'Свои значения команд', team: 'Команда', value: 'Взнос, ₾', add: 'Добавить', reset: 'Команда снова берет общий взнос.', placeholder: 'Например U13-A' };
-const DURATION_LABELS: TeamLabels = { heading: 'Своя длительность матча у команд', team: 'Команда (длительность матча)', value: 'Длительность, минут', add: 'Добавить длительность', reset: 'Команда снова берет общую длительность.', placeholder: 'Например U8' };
+const FEE_LABELS: TeamLabels = { heading: tr('Свои значения команд'), team: tr('Команда'), value: tr('Взнос, ₾'), add: tr('Добавить'), reset: tr('Команда снова берет общий взнос.'), placeholder: tr('Например U13-A') };
+const DURATION_LABELS: TeamLabels = { heading: tr('Своя длительность матча у команд'), team: tr('Команда (длительность матча)'), value: tr('Длительность, минут'), add: tr('Добавить длительность'), reset: tr('Команда снова берет общую длительность.'), placeholder: tr('Например U8') };
 
 // Свои значения настройки по командам (область = название команды): взнос за чемпионат (matches.champFee) и длительность матча (matches.durationMin).
 function TeamValues({ settingKey, labels, clubId, teams, onSaved }: { settingKey: string; labels: TeamLabels; clubId: string; teams: Record<string, string>; onSaved: () => void }) {
@@ -95,26 +96,26 @@ function TeamValues({ settingKey, labels, clubId, teams, onSaved }: { settingKey
   const add = async () => {
     const t = team.trim();
     const bad = settingError({ ...def, def: '0' }, fee); // def не пустой: пустое поле здесь не «не задано», а ошибка
-    if (!t) return setMsg({ ok: false, text: 'Укажите команду.' });
-    if (bad || fee.trim() === '') return setMsg({ ok: false, text: bad ?? 'Нужно число.' });
+    if (!t) return setMsg({ ok: false, text: tr('Укажите команду.') });
+    if (bad || fee.trim() === '') return setMsg({ ok: false, text: bad ?? tr('Нужно число.') });
     setBusy(true);
     setMsg(null);
     const r = await supabase.from('club_settings').upsert({ club_id: clubId, key: settingKey, scope: t, value: fee.trim(), updated_at: new Date().toISOString() }, { onConflict: 'club_id,key,scope' });
     setBusy(false);
-    if (r.error) return setMsg({ ok: false, text: 'Не удалось сохранить.' });
+    if (r.error) return setMsg({ ok: false, text: tr('Не удалось сохранить.') });
     setTeam('');
     setFee('');
-    setMsg({ ok: true, text: 'Сохранено.' });
+    setMsg({ ok: true, text: tr('Сохранено.') });
     onSaved();
   };
   return (
     <>
       <h3 className="ks-section-title">{labels.heading}</h3>
       {Object.entries(teams).sort(([a], [b]) => a.localeCompare(b, 'ru', { numeric: true })).map(([t, v]) => (
-        <Row key={t} def={def} scope={t} title={t} saved={v} clubId={clubId} resetLabel="К общему" resetText={labels.reset} showDefault={false} onSaved={onSaved} />
+        <Row key={t} def={def} scope={t} title={t} saved={v} clubId={clubId} resetLabel={tr('К общему')} resetText={labels.reset} showDefault={false} onSaved={onSaved} />
       ))}
       <div className="ks-card">
-        <b style={{ fontSize: '1rem' }}>Добавить свое значение команды</b>
+        <b style={{ fontSize: '1rem' }}>{tr('Добавить свое значение команды')}</b>
         <label className="field">{labels.team}<input value={team} placeholder={labels.placeholder} onChange={e => setTeam(e.target.value)} /></label>
         <label className="field">{labels.value}<input inputMode={def.integer ? 'numeric' : 'decimal'} value={fee} onChange={e => setFee(e.target.value)} /></label>
         <button type="button" className="ks-btn" style={{ marginTop: 10 }} disabled={busy} onClick={() => void add()}>{labels.add}</button>
@@ -128,14 +129,14 @@ export default function ClubSettings() {
   const s = useClubSettings();
   const order = s.values['groups.order'];
   useEffect(() => { if (s.loaded) setGroupOrder(order ?? ''); }, [s.loaded, order]);
-  if (!s.loaded) return <Loading title="Настройки клуба" />;
-  if (!s.clubId) return <main className="page"><p className="error">Клуб не найден.</p></main>;
+  if (!s.loaded) return <Loading title={tr('Настройки клуба')} />;
+  if (!s.clubId) return <main className="page"><p className="error">{tr('Клуб не найден.')}</p></main>;
   const groups = [...new Set(SETTINGS.map(x => x.group))];
   const values: SettingValues = s.values;
   return (
     <main className="page">
-      <h1>Настройки клуба</h1>
-      <p className="muted" style={{ marginBottom: 12 }}>Общие значения для всего приложения. Цены, расписание и реквизиты оплаты правятся в своих разделах.</p>
+      <h1>{tr('Настройки клуба')}</h1>
+      <p className="muted" style={{ marginBottom: 12 }}>{tr('Общие значения для всего приложения. Цены, расписание и реквизиты оплаты правятся в своих разделах.')}</p>
       {groups.map(g => (
         <section key={g}>
           <h3 className="ks-section-title">{g}</h3>
@@ -144,7 +145,7 @@ export default function ClubSettings() {
           {g === 'Матчи' && <TeamValues settingKey={MATCH_DURATION_KEY} labels={DURATION_LABELS} clubId={s.clubId!} teams={s.scoped[MATCH_DURATION_KEY] ?? {}} onSaved={s.reload} />}
         </section>
       ))}
-      <p className="muted">Сейчас в «Экипировке»: {(() => { const pct = settingText(values, 'equip.discPct'); return pct === '0' ? 'скидки нет' : `скидка ${pct}% на новый заказ, если набор собран по правилам выше`; })()}.</p>
+      <p className="muted">{tr('Сейчас в «Экипировке»:')} {(() => { const pct = settingText(values, 'equip.discPct'); return pct === '0' ? tr('скидки нет') : tr('скидка {pct}% на новый заказ, если набор собран по правилам выше', { pct }); })()}.</p>
     </main>
   );
 }

@@ -1,4 +1,5 @@
 import type { NavIcon } from '../ui/components';
+import { tr } from '../i18n';
 
 export type SectionId =
   | 'sessions' | 'players' | 'money' | 'cmatches' | 'clubevents' | 'requests' | 'ind' | 'extra' | 'schedule'
@@ -10,30 +11,30 @@ export interface Section { id: SectionId; title: string; shortLabel?: string; su
 
 // Все разделы администратора. Порядок здесь — порядок в «Еще»; на нижнюю панель администратор выносит их в «Еще → Меню».
 export const SECTIONS: Section[] = [
-  { id: 'sessions', title: 'Отметки', sub: 'Посещаемость по группам и занятиям', icon: 'clipboard-check', group: 'Основное' },
-  { id: 'players', title: 'Игроки', sub: 'Список, карточки, статус оплаты', icon: 'users', group: 'Основное' },
-  { id: 'money', title: 'Оплаты', sub: 'Прием оплат, за месяц, платежи, должники', icon: 'wallet', group: 'Основное' },
-  { id: 'cmatches', title: 'Матчи', sub: 'События, матчи, составы и взносы', icon: 'trophy', group: 'Основное' },
-  { id: 'clubevents', title: 'Мероприятия', shortLabel: 'События', sub: 'Платные мероприятия клуба: участники, цены, оплаты', icon: 'ticket', group: 'Основное' },
-  { id: 'requests', title: 'Запросы', sub: 'Связи родителей с детьми, согласия, родители по группам', icon: 'inbox', group: 'Основное' },
-  { id: 'ind', title: 'Индивидуальные', shortLabel: 'Индивид.', sub: 'Вратари и индивидуальные: запись, оплата, долги', icon: 'user', group: 'Занятия' },
-  { id: 'extra', title: 'Дополнительные', shortLabel: 'Доп. занятия', sub: 'Доп. тренировки: запись, оплата, долги', icon: 'dumbbell', group: 'Занятия' },
-  { id: 'schedule', title: 'Расписание', sub: 'Тренировки всех групп, правка слотов', icon: 'calendar', group: 'Занятия' },
-  { id: 'equip', title: 'Экипировка', sub: 'Заказы, оплата, выдача, каталог', icon: 'package', group: 'Клуб' },
-  { id: 'camps', title: 'Сборы', sub: 'Лагеря и сборы: участники, тарифы, платежи', icon: 'tent', group: 'Клуб' },
-  { id: 'photos', title: 'Фото клуба', sub: 'Заменить фото в «О клубе» и экипировке', icon: 'image', group: 'Клуб' },
-  { id: 'content', title: 'Статьи клуба', shortLabel: 'Статьи', sub: 'Цели, правила и полезная информация', icon: 'book-open', group: 'Клуб' },
-  { id: 'leads', title: 'Заявки', sub: 'Новые родители из бота «Хочу в KickStart»', icon: 'user-plus', group: 'Клуб' },
-  { id: 'stats', title: 'Статистика', sub: 'Посещаемость и матчи за период', icon: 'chart', group: 'Тренеры и игроки' },
-  { id: 'tlog', title: 'Учет тренеров', shortLabel: 'Учет трен.', sub: 'Проведенные тренировки и часы по месяцам', icon: 'clock', group: 'Тренеры и игроки' },
-  { id: 'points', title: 'Баллы игроков', shortLabel: 'Баллы', sub: 'Ручные баллы, история, контакты родителей', icon: 'star', group: 'Тренеры и игроки' },
-  { id: 'coaches', title: 'Тренеры', sub: 'Назначение групп тренерам', icon: 'user-round-cog', group: 'Тренеры и игроки' },
-  { id: 'prices', title: 'Цены', sub: 'Абонемент и индивидуальные занятия по месяцам', icon: 'tag', group: 'Настройки' },
-  { id: 'payinfo', title: 'Реквизиты и правила оплаты', shortLabel: 'Реквизиты', sub: 'Что видит родитель на экране «Оплата»', icon: 'wallet-cards', group: 'Настройки' },
-  { id: 'club', title: 'Настройки клуба', shortLabel: 'Настройки', sub: 'Порог посещаемости, день оплат, скидка на комплект', icon: 'settings', group: 'Настройки' },
-  { id: 'pstart', title: 'Старт подсчета баллов', shortLabel: 'Старт баллов', sub: 'С какой даты баллы видны родителям и тренерам', icon: 'calendar-clock', group: 'Настройки' },
-  { id: 'pcheck', title: 'Сверка баллов', shortLabel: 'Сверка', sub: 'Расхождения журнала с занятиями и матчами, исключения', icon: 'list-check', group: 'Настройки' },
-  { id: 'menu', title: 'Меню', sub: 'Что на нижней панели, а что в «Еще»', icon: 'sliders-horizontal', group: 'Настройки' },
+  { id: 'sessions', title: tr('Отметки'), sub: tr('Посещаемость по группам и занятиям'), icon: 'clipboard-check', group: tr('Основное') },
+  { id: 'players', title: tr('Игроки'), sub: tr('Список, карточки, статус оплаты'), icon: 'users', group: tr('Основное') },
+  { id: 'money', title: tr('Оплаты'), sub: tr('Прием оплат, за месяц, платежи, должники'), icon: 'wallet', group: tr('Основное') },
+  { id: 'cmatches', title: tr('Матчи'), sub: tr('События, матчи, составы и взносы'), icon: 'trophy', group: tr('Основное') },
+  { id: 'clubevents', title: tr('Мероприятия'), shortLabel: tr('События'), sub: tr('Платные мероприятия клуба: участники, цены, оплаты'), icon: 'ticket', group: tr('Основное') },
+  { id: 'requests', title: tr('Запросы'), sub: tr('Связи родителей с детьми, согласия, родители по группам'), icon: 'inbox', group: tr('Основное') },
+  { id: 'ind', title: tr('Индивидуальные'), shortLabel: tr('Индивид.'), sub: tr('Вратари и индивидуальные: запись, оплата, долги'), icon: 'user', group: tr('Занятия') },
+  { id: 'extra', title: tr('Дополнительные'), shortLabel: tr('Доп. занятия'), sub: tr('Доп. тренировки: запись, оплата, долги'), icon: 'dumbbell', group: tr('Занятия') },
+  { id: 'schedule', title: tr('Расписание'), sub: tr('Тренировки всех групп, правка слотов'), icon: 'calendar', group: tr('Занятия') },
+  { id: 'equip', title: tr('Экипировка'), sub: tr('Заказы, оплата, выдача, каталог'), icon: 'package', group: tr('Клуб') },
+  { id: 'camps', title: tr('Сборы'), sub: tr('Лагеря и сборы: участники, тарифы, платежи'), icon: 'tent', group: tr('Клуб') },
+  { id: 'photos', title: tr('Фото клуба'), sub: tr('Заменить фото в «О клубе» и экипировке'), icon: 'image', group: tr('Клуб') },
+  { id: 'content', title: tr('Статьи клуба'), shortLabel: tr('Статьи'), sub: tr('Цели, правила и полезная информация'), icon: 'book-open', group: tr('Клуб') },
+  { id: 'leads', title: tr('Заявки'), sub: tr('Новые родители из бота «Хочу в KickStart»'), icon: 'user-plus', group: tr('Клуб') },
+  { id: 'stats', title: tr('Статистика'), sub: tr('Посещаемость и матчи за период'), icon: 'chart', group: tr('Тренеры и игроки') },
+  { id: 'tlog', title: tr('Учет тренеров'), shortLabel: tr('Учет трен.'), sub: tr('Проведенные тренировки и часы по месяцам'), icon: 'clock', group: tr('Тренеры и игроки') },
+  { id: 'points', title: tr('Баллы игроков'), shortLabel: tr('Баллы'), sub: tr('Ручные баллы, история, контакты родителей'), icon: 'star', group: tr('Тренеры и игроки') },
+  { id: 'coaches', title: tr('Тренеры'), sub: tr('Назначение групп тренерам'), icon: 'user-round-cog', group: tr('Тренеры и игроки') },
+  { id: 'prices', title: tr('Цены'), sub: tr('Абонемент и индивидуальные занятия по месяцам'), icon: 'tag', group: tr('Настройки') },
+  { id: 'payinfo', title: tr('Реквизиты и правила оплаты'), shortLabel: tr('Реквизиты'), sub: tr('Что видит родитель на экране «Оплата»'), icon: 'wallet-cards', group: tr('Настройки') },
+  { id: 'club', title: tr('Настройки клуба'), shortLabel: tr('Настройки'), sub: tr('Порог посещаемости, день оплат, скидка на комплект'), icon: 'settings', group: tr('Настройки') },
+  { id: 'pstart', title: tr('Старт подсчета баллов'), shortLabel: tr('Старт баллов'), sub: tr('С какой даты баллы видны родителям и тренерам'), icon: 'calendar-clock', group: tr('Настройки') },
+  { id: 'pcheck', title: tr('Сверка баллов'), shortLabel: tr('Сверка'), sub: tr('Расхождения журнала с занятиями и матчами, исключения'), icon: 'list-check', group: tr('Настройки') },
+  { id: 'menu', title: tr('Меню'), sub: tr('Что на нижней панели, а что в «Еще»'), icon: 'sliders-horizontal', group: tr('Настройки') },
 ];
 
 export const MENU_KEY = 'admin_menu';
@@ -47,7 +48,7 @@ export const barLabel = (s: Section | undefined, fallback: string) => s?.shortLa
 export const adminBarItems = (bar: SectionId[]) => [
   // ariaLabel: при короткой видимой подписи скринридер получает полное название раздела
   ...bar.map(id => ({ value: id as SectionId | 'more', label: barLabel(sectionById(id), id), icon: (sectionById(id)?.icon ?? 'more') as NavIcon, ariaLabel: sectionById(id)?.shortLabel ? sectionById(id)?.title : undefined })),
-  { value: 'more' as SectionId | 'more', label: 'Еще', icon: 'more' as NavIcon, ariaLabel: undefined as string | undefined },
+  { value: 'more' as SectionId | 'more', label: tr('Еще'), icon: 'more' as NavIcon, ariaLabel: undefined as string | undefined },
 ];
 
 export const sectionById = (id: string): Section | undefined => SECTIONS.find(s => s.id === id);

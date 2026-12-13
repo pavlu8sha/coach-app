@@ -7,6 +7,7 @@ import { Loading } from './Message';
 import { gel, monthIso, monthName } from './MonthPayments';
 import { DEBT_START } from '../lib/debtSeason';
 import { useNavState } from '../nav';
+import { tr } from '../i18n';
 
 interface StaffSum { staff_id: string | null; name: string; sum: number }
 interface MethodSum { method: string; sum: number }
@@ -14,8 +15,8 @@ interface Row { id: string; kind: string; player: string; amount: number; paid_o
 interface Report { total: number; by_method: MethodSum[]; by_staff: StaffSum[]; rows: Row[] }
 
 type Preset = 'today' | 'day' | 'month' | 'custom';
-const CAMP_KIND = 'Сбор'; // вид операции из cash_report (0210)
-const METHOD_FILTERS = [{ value: '', label: 'Все' }, { value: 'Наличные', label: 'Наличные' }, { value: 'Перевод', label: 'Перевод' }, { value: 'не указан', label: 'Не указан' }];
+const CAMP_KIND = tr('Сбор'); // вид операции из cash_report (0210)
+const METHOD_FILTERS = [{ value: '', label: tr('Все') }, { value: tr('Наличные'), label: tr('Наличные') }, { value: tr('Перевод'), label: tr('Перевод') }, { value: tr('не указан'), label: tr('Не указан') }];
 
 /** Оставляет операции, подходящие под условие: итоги, суммы по способам и по сотрудникам пересчитываются из показанных операций и сходятся с ними. */
 function subset(r: Report, keep: (x: Row) => boolean): Report {
@@ -87,16 +88,16 @@ export default function CashReport() {
 
   return (
     <main style={{ maxWidth: 560, margin: '0 auto', padding: '12px 16px calc(88px + var(--ks-safe-b))' }}>
-      <h1>Кассовый отчет</h1>
-      <Segmented label="Период отчета" value={preset} onChange={choose} items={[{ value: 'today', label: 'Сегодня' }, { value: 'day', label: 'День' }, { value: 'month', label: 'Месяц' }, { value: 'custom', label: 'Период' }]} />
+      <h1>{tr('Кассовый отчет')}</h1>
+      <Segmented label={tr('Период отчета')} value={preset} onChange={choose} items={[{ value: 'today', label: tr('Сегодня') }, { value: 'day', label: tr('День') }, { value: 'month', label: tr('Месяц') }, { value: 'custom', label: tr('Период') }]} />
       {preset === 'day' && (
         <div style={{ marginTop: 8 }}>
-          <label className="field">Дата<input type="date" value={from} onChange={e => { setFrom(e.target.value); setTo(e.target.value); }} /></label>
+          <label className="field">{tr('Дата')}<input type="date" value={from} onChange={e => { setFrom(e.target.value); setTo(e.target.value); }} /></label>
         </div>
       )}
       {preset === 'month' && (
         <div style={{ marginTop: 8 }}>
-          <label className="field">Месяц
+          <label className="field">{tr('Месяц')}
             <select value={from.slice(0, 8) + '01'} onChange={e => pickMonth(e.target.value)}>
               {reportMonths().map(m => <option key={m} value={m}>{monthName(m)}</option>)}
             </select>
@@ -105,31 +106,31 @@ export default function CashReport() {
       )}
       {preset === 'custom' && (
         <div className="ks-pair">
-          <label className="field">С<input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
-          <label className="field">По<input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
+          <label className="field">{tr('С')}<input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
+          <label className="field">{tr('По')}<input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
         </div>
       )}
       <div className="ks-pair" style={{ marginTop: 8 }}>
-        <label className="field">Локация
+        <label className="field">{tr('Локация')}
           <select value={canonicalLocation(location)} onChange={e => setLocation(e.target.value)}>
-            <option value="">Все локации</option>
+            <option value="">{tr('Все локации')}</option>
             {locationOptions(location).map(l => <option key={l} value={l}>{l}</option>)}
           </select>
         </label>
-        <label className="field">Вид оплаты
+        <label className="field">{tr('Вид оплаты')}
           <select value={vidNow} disabled={ambiguousStaff} onChange={e => setVid(e.target.value)}>
-            <option value="">Все виды</option>
-            {vids.includes(CAMP_KIND) && <option value={NO_CAMPS}>Без сборов</option>}
+            <option value="">{tr('Все виды')}</option>
+            {vids.includes(CAMP_KIND) && <option value={NO_CAMPS}>{tr('Без сборов')}</option>}
             {vids.map(k => <option key={k} value={k}>{k} · {gel(sumOf(k))}</option>)}
           </select>
         </label>
       </div>
-      {ambiguousStaff && <p role="status" className="ks-muted" style={{ margin: '0 0 8px' }}>Фильтр по виду недоступен: в отчете есть сотрудники с одинаковым именем, суммы по ним нельзя разделить.</p>}
+      {ambiguousStaff && <p role="status" className="ks-muted" style={{ margin: '0 0 8px' }}>{tr('Фильтр по виду недоступен: в отчете есть сотрудники с одинаковым именем, суммы по ним нельзя разделить.')}</p>}
       <div style={{ marginTop: 8 }}>
-        <Segmented label="Способ оплаты" value={method} onChange={setMethod} items={METHOD_FILTERS} />
+        <Segmented label={tr('Способ оплаты')} value={method} onChange={setMethod} items={METHOD_FILTERS} />
       </div>
 
-      {to < from && <p role="alert" className="ks-muted">Конец периода раньше начала.</p>}
+      {to < from && <p role="alert" className="ks-muted">{tr('Конец периода раньше начала.')}</p>}
       {err && <p role="alert" className="ks-muted">{err}</p>}
       {!err && to >= from && !report && <Loading />}
 
@@ -140,12 +141,12 @@ export default function CashReport() {
             {shown.by_method.map(m => <div key={m.method} className="ks-tile"><b>{m.method}</b>{gel(m.sum)}</div>)}
           </div>
 
-          <h2 className="ks-list-head"><span>По сотрудникам</span></h2>
-          {shown.by_staff.length === 0 && <div className="ks-muted">Нет поступлений</div>}
+          <h2 className="ks-list-head"><span>{tr('По сотрудникам')}</span></h2>
+          {shown.by_staff.length === 0 && <div className="ks-muted">{tr('Нет поступлений')}</div>}
           {shown.by_staff.map(s => <ListRow key={s.staff_id ?? s.name} title={s.name} end={<Pill tone={s.sum < 0 ? 'danger' : 'success'}>{gel(s.sum)}</Pill>} />)}
 
-          <h2 className="ks-list-head"><span>Операции</span><span>{shown.rows.length}</span></h2>
-          {shown.rows.length === 0 && <EmptyState icon="box" title="За период платежей нет" />}
+          <h2 className="ks-list-head"><span>{tr('Операции')}</span><span>{shown.rows.length}</span></h2>
+          {shown.rows.length === 0 && <EmptyState icon="box" title={tr('За период платежей нет')} />}
           {shown.rows.map(x => (
             <ListRow key={x.id} title={x.player}
               sub={[[x.kind, x.method, x.staff, x.location].filter(Boolean).join(' · ')]}

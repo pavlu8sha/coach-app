@@ -2,6 +2,7 @@
 // подключение по шагам из docs/MINIAPP_UI_PLAN.md. Стили — ui/tokens.css и ui/kit.css.
 import { useId, type FocusEvent, type ReactNode } from 'react';
 import { dirtyGuard } from '../nav/dirtyGuard';
+import { tr } from '../i18n';
 
 export type Tone = 'success' | 'danger' | 'warning' | 'primary' | 'neutral';
 
@@ -388,7 +389,7 @@ export function BackButton(props: { onClick: () => void }) {
   return (
     <button type="button" className="ks-back" onClick={props.onClick}>
       <span className="ks-chev back" aria-hidden="true" />
-      Назад
+      {tr('Назад')}
     </button>
   );
 }

@@ -12,6 +12,7 @@ import { Failure, Loading } from './Message';
 import { tariffFor } from './MonthPayments';
 import PlayerCard, { type CardPlayer } from './PlayerCard';
 import PlayerEdit, { type PlayerForm } from './PlayerEdit';
+import { tr } from '../i18n';
 
 interface ProfileRow { first_name: string | null; last_name: string | null; primary_position: string | null; jersey_number: number | null; jersey_team: string | null; jersey_season_start: string | null }
 interface Row extends Partial<PayMode> { id: string; full_name: string; group_id: string | null; birth_date: string | null; status: PlayerStatus; external_id: string | null; joined_on?: string | null; player_profiles: ProfileRow | ProfileRow[] | null }
@@ -30,11 +31,11 @@ const monthLabel = (month: string) => new Date(month + 'T12:00:00').toLocaleDate
 
 /** Статус оплаты абонемента за месяц: как в «Оплатах за месяц» (списано и скидка считаются оплаченным). */
 function payState(got: number, tariff: number | null, sub?: Sub): { tone: Tone; label: string } {
-  if (sub?.written_off) return { tone: 'neutral', label: 'Списано' };
-  if (sub?.discount && got > 0) return { tone: 'success', label: 'Скидка' };
-  if (tariff !== null && got >= tariff) return { tone: 'success', label: 'Оплачено' };
-  if (got > 0) return { tone: 'warning', label: 'Частично' };
-  return { tone: 'danger', label: 'Не платил' };
+  if (sub?.written_off) return { tone: 'neutral', label: tr('Списано') };
+  if (sub?.discount && got > 0) return { tone: 'success', label: tr('Скидка') };
+  if (tariff !== null && got >= tariff) return { tone: 'success', label: tr('Оплачено') };
+  if (got > 0) return { tone: 'warning', label: tr('Частично') };
+  return { tone: 'danger', label: tr('Не платил') };
 }
 
 // «Игроки» для администратора: поиск, фильтры, статус оплаты за текущий месяц. Права проверяет база (администратор читает все).
@@ -95,8 +96,8 @@ export default function Players() {
 
   // игроки индивидуальных и вратарских платят за занятия, абонемента у них нет
   const noSub = (p: Row) => !hasSubscription(groupName.get(p.group_id ?? ''));
-  const state = (p: Row) => noSub(p) ? { tone: 'neutral' as Tone, label: 'Без абонемента' }
-    : perVisitMonth({ pay_mode: p.pay_mode ?? null, pay_mode_from: p.pay_mode_from ?? null, pay_mode_until: p.pay_mode_until ?? null }, month) ? { tone: 'neutral' as Tone, label: 'За визит' }
+  const state = (p: Row) => noSub(p) ? { tone: 'neutral' as Tone, label: tr('Без абонемента') }
+    : perVisitMonth({ pay_mode: p.pay_mode ?? null, pay_mode_from: p.pay_mode_from ?? null, pay_mode_until: p.pay_mode_until ?? null }, month) ? { tone: 'neutral' as Tone, label: tr('За визит') }
     : payState(paid.get(p.id) ?? 0, p.group_id ? tariffFor(prices, p.group_id, month) : null, subs.get(p.id));
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -111,8 +112,8 @@ export default function Players() {
     });
   }, [players, q, gid, status, years, onlyUnpaid, paid, subs, prices, groupName, month]);
 
-  if (error) return <Failure title="Не удалось загрузить игроков" text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
-  if (!players) return <Loading title="Игроки" />;
+  if (error) return <Failure title={tr('Не удалось загрузить игроков')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
+  if (!players) return <Loading title={tr('Игроки')} />;
   const done = () => {
     nav.backToRoot();
     setReload(n => n + 1);
@@ -124,7 +125,7 @@ export default function Players() {
   const asCard = (p: Row): CardPlayer => ({ ...profileOf(p), id: p.id, full_name: p.full_name, birth_date: p.birth_date, group_id: p.group_id, status: p.status, external_id: p.external_id, group_name: groupName.get(p.group_id ?? '') ?? null });
   const openCard = (p: Row) => nav.push('card', { id: p.id });
   if (nav.top.screen === 'edit') {
-    if (topId && !found) return <Loading title="Игроки" />; // игрока уже нет в списке: вернемся к списку
+    if (topId && !found) return <Loading title={tr('Игроки')} />; // игрока уже нет в списке: вернемся к списку
     const initial: PlayerForm = found
       ? { ...profileOf(found), id: found.id, full_name: found.full_name, birth_date: found.birth_date, group_id: found.group_id, status: found.status, external_id: found.external_id, joined_on: found.joined_on }
       : { full_name: '', first_name: null, last_name: null, primary_position: null, jersey_number: null, jersey_team: null, jersey_season_start: null, birth_date: null, group_id: null, status: 'active', external_id: null, joined_on: hasJoinedColumn ? null : undefined };
@@ -135,25 +136,25 @@ export default function Players() {
   }
   const toggleYear = (y: string) => setYears(cur => (cur.includes(y) ? cur.filter(x => x !== y) : [...cur, y]));
 
-  const statusNames: Record<StatusFilter, string> = { active: 'Активные', paused: 'На паузе', inactive: 'Ушли', all: 'Все' };
-  const yearName = (y: string) => (y === 'none' ? 'без даты' : y);
+  const statusNames: Record<StatusFilter, string> = { active: tr('Активные'), paused: tr('На паузе'), inactive: tr('Ушли'), all: tr('Все') };
+  const yearName = (y: string) => (y === 'none' ? tr('без даты') : y);
   const gName = gid ? groupName.get(gid) ?? '' : '';
   const count = (gid ? 1 : 0) + (status !== 'active' ? 1 : 0) + years.length;
   const reset = () => { setGid(''); setStatus('active'); setYears([]); };
   const Pillx = ({ label, onX }: { label: string; onX: () => void }) => (
-    <span className="ks-pill-x">{label}<button type="button" aria-label={`Убрать ${label}`} onClick={onX}>✕</button></span>
+    <span className="ks-pill-x">{label}<button type="button" aria-label={tr('Убрать {label}', { label })} onClick={onX}>✕</button></span>
   );
 
   return (
     <main className="page">
       <div className="ks-head">
-        <h1>Игроки</h1>
-        <button type="button" className="ks-btn sm" onClick={() => nav.push('edit')}>+ Добавить</button>
+        <h1>{tr('Игроки')}</h1>
+        <button type="button" className="ks-btn sm" onClick={() => nav.push('edit')}>{tr('+ Добавить')}</button>
       </div>
-      <SearchInput value={q} onChange={setQ} placeholder="Поиск: ФИ, ID, группа" label="Поиск игроков" suggestions={q.trim().length >= 2 ? list.slice(0, 8).map(p => p.full_name) : []} />
+      <SearchInput value={q} onChange={setQ} placeholder={tr('Поиск: ФИ, ID, группа')} label={tr('Поиск игроков')} suggestions={q.trim().length >= 2 ? list.slice(0, 8).map(p => p.full_name) : []} />
       <div className="ks-toolbar">
-        <button type="button" className="ks-chip" onClick={() => setSheet(true)}>{count ? `Фильтры · ${count}` : 'Фильтры'}</button>
-        <button type="button" className="ks-chip" aria-pressed={onlyUnpaid} onClick={() => setOnlyUnpaid(v => !v)}>Не оплатили</button>
+        <button type="button" className="ks-chip" onClick={() => setSheet(true)}>{count ? tr('Фильтры · {count}', { count }) : tr('Фильтры')}</button>
+        <button type="button" className="ks-chip" aria-pressed={onlyUnpaid} onClick={() => setOnlyUnpaid(v => !v)}>{tr('Не оплатили')}</button>
       </div>
       {count > 0 && (
         <div className="ks-pills">
@@ -163,19 +164,19 @@ export default function Players() {
         </div>
       )}
       {sheet && (
-        <FilterSheet showLabel={`Показать ${list.length}`} onReset={reset} onClose={() => setSheet(false)}>
-          <label className="ks-label" htmlFor="pf-group">Группа</label>
-          <select id="pf-group" className="ks-select" aria-label="Группа" value={gid} onChange={e => setGid(e.target.value)}>
-            <option value="">Все группы</option>
+        <FilterSheet showLabel={tr('Показать {listN}', { listN: list.length })} onReset={reset} onClose={() => setSheet(false)}>
+          <label className="ks-label" htmlFor="pf-group">{tr('Группа')}</label>
+          <select id="pf-group" className="ks-select" aria-label={tr('Группа')} value={gid} onChange={e => setGid(e.target.value)}>
+            <option value="">{tr('Все группы')}</option>
             {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
           </select>
-          <label className="ks-label" htmlFor="pf-status">Статус</label>
-          <select id="pf-status" className="ks-select" aria-label="Статус" value={status} onChange={e => setStatus(e.target.value as StatusFilter)}>
+          <label className="ks-label" htmlFor="pf-status">{tr('Статус')}</label>
+          <select id="pf-status" className="ks-select" aria-label={tr('Статус')} value={status} onChange={e => setStatus(e.target.value as StatusFilter)}>
             {(Object.keys(statusNames) as StatusFilter[]).map(k => <option key={k} value={k}>{statusNames[k]}</option>)}
           </select>
           {(allYears.length > 0 || hasNoDate) && (
             <>
-              <p className="ks-label">Год рождения (можно несколько)</p>
+              <p className="ks-label">{tr('Год рождения (можно несколько)')}</p>
               <div className="ks-chips">
                 {[...allYears, ...(hasNoDate ? ['none'] : [])].map(y => (
                   <button key={y} type="button" className="ks-chip" aria-pressed={years.includes(y)} onClick={() => toggleYear(y)}>{yearName(y)}</button>
@@ -185,14 +186,14 @@ export default function Players() {
           )}
         </FilterSheet>
       )}
-      <h2 className="ks-list-head"><span>Игроки</span><span>{list.length}</span></h2>
-      <p className="muted" style={{ marginBottom: 8 }}>Статус оплаты за {monthLabel(month)}</p>
+      <h2 className="ks-list-head"><span>{tr('Игроки')}</span><span>{list.length}</span></h2>
+      <p className="muted" style={{ marginBottom: 8 }}>{tr('Статус оплаты за {x}', { x: monthLabel(month) })}</p>
       {list.length === 0 ? (
-        <EmptyState icon="users" title="Никого не нашли" text="Измените поиск или фильтры." />
+        <EmptyState icon="users" title={tr('Никого не нашли')} text={tr('Измените поиск или фильтры.')} />
       ) : (
-        groupByGroupName(list, p => groupName.get(p.group_id ?? '') ?? 'без группы').map(([team, items]) => (
+        groupByGroupName(list, p => groupName.get(p.group_id ?? '') ?? tr('без группы')).map(([team, items]) => (
           <details className="ks-group" key={team} open={!!q.trim()}>
-            <summary><div className="ks-line"><b>{team}</b><span className="muted">{items.length} игр.</span></div></summary>
+            <summary><div className="ks-line"><b>{team}</b><span className="muted">{tr('{itemsN} игр.', { itemsN: items.length })}</span></div></summary>
             {items.map(p => {
               const s = state(p);
               // название группы уже в заголовке списка: отдельная строка с ним делала карточку выше
@@ -201,7 +202,7 @@ export default function Players() {
                   key={p.id}
                   avatar={p.full_name}
                   title={p.full_name}
-                  sub={[[p.external_id, p.birth_date ? `р. ${fmtDate(p.birth_date)}` : null].filter(Boolean).join(' · ')].filter(Boolean)}
+                  sub={[[p.external_id, p.birth_date ? tr('р. {x}', { x: fmtDate(p.birth_date) }) : null].filter(Boolean).join(' · ')].filter(Boolean)}
                   end={p.status !== 'active' ? <Pill tone={statusTone(p.status)}>{statusLabel(p.status, p.external_id)}</Pill> : <Pill tone={s.tone} dot>{s.label}</Pill>}
                   onClick={() => openCard(p)}
                 />

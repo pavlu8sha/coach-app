@@ -27,7 +27,7 @@ describe('п.2 и п.4: «Последние матчи» в статистик�
   it('ничья желтая (warning), как в «Матчах» родителя и профиле игрока', () => {
     expect(stats).toMatch(/const RES_TONE = \{ В: 'success', Н: 'warning', П: 'danger' \}/);
     const matches: string = readFileSync('src/screens/Matches.tsx', 'utf8');
-    expect(matches).toMatch(/d: \{ letter: 'Н', name: 'Ничья', tone: 'warning' \}/);
+    expect(matches).toMatch(/d: \{ letter: tr\('Н'\), name: tr\('Ничья'\), tone: 'warning' \}/);
   });
 });
 

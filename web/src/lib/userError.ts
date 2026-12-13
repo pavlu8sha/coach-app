@@ -1,5 +1,6 @@
-export const ERR_NETWORK = 'Нет связи. Проверьте интернет и попробуйте еще раз.';
-export const ERR_GENERIC = 'Не удалось выполнить действие. Попробуйте еще раз.';
+import { tr } from '../i18n';
+export const ERR_NETWORK = tr('Нет связи. Проверьте интернет и попробуйте еще раз.');
+export const ERR_GENERIC = tr('Не удалось выполнить действие. Попробуйте еще раз.');
 
 const NETWORK = /fetch|network|failed to load|timeout|load failed/i;
 
@@ -15,9 +16,9 @@ export function fallbackError(raw: string): string {
 
 /** Общие ошибки, одинаковые для любого экрана (права, сессия, функция не установлена); доменные тексты задают мапперы экранов. */
 export const genericKnown = (m: string): string | null =>
-  /forbidden|42501|permission denied/i.test(m) ? 'Нет прав на это действие.'
-  : /not authenticated|jwt/i.test(m) ? 'Сессия закончилась. Закройте приложение и откройте снова.'
-  : /Could not find the function|schema cache/.test(m) ? 'Эта функция еще не установлена в базе. Сообщите администратору.'
+  /forbidden|42501|permission denied/i.test(m) ? tr('Нет прав на это действие.')
+  : /not authenticated|jwt/i.test(m) ? tr('Сессия закончилась. Закройте приложение и откройте снова.')
+  : /Could not find the function|schema cache/.test(m) ? tr('Эта функция еще не установлена в базе. Сообщите администратору.')
   : null;
 
 /**

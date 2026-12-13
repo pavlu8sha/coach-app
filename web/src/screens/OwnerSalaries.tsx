@@ -6,6 +6,7 @@ import { EmptyState, ListRow, Pill } from '../ui/components';
 import { Loading } from './Message';
 import { gel, monthIso, monthName } from './MonthPayments';
 import { tbilisiToday } from './OwnerExpenses';
+import { ownerRequestKey, clearOwnerRequestKey } from '../lib/ownerRequestKey';
 
 // Экран владельца клуба (#269, шаг 2, этап 2а): зарплаты. Начислено, выплачено, остаток по сотруднику и месяцу.
 // Условия: docs/acceptance/owner-finance-269-salaries-2026-12-05.md. Данные и право доступа дает сервер (owner_salary_*; 0257).
@@ -44,6 +45,8 @@ const ERR: [string, string][] = [
   ['already voided', 'Запись уже отменена: обновите экран.'],
   ['not found', 'Запись не найдена: обновите экран.'],
   ['ambiguous club', 'У владельца несколько клубов: раздел пока не поддерживает такой случай.'],
+  ['request id reused', 'Данные изменились после неудачной попытки. Проверьте журнал и повторите.'],
+  ['request id required', 'Нужна свежая версия приложения: закройте и откройте его заново.'],
   ['network', 'Нет связи. Попробуйте еще раз.'],
 ];
 const salErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? 'Не получилось. Попробуйте еще раз.';
@@ -186,13 +189,15 @@ export default function OwnerSalaries() {
     if (!acc || busy) return;
     const amount = num(acc.amount);
     if (!acc.staff.trim() || !Number.isFinite(amount) || amount === 0 || !acc.basis.trim()) return;
-    void call('owner_salary_accrual_add', { p_staff: acc.staff, p_period: acc.period, p_kind: acc.kind, p_amount: amount, p_basis: acc.basis.trim() }, () => { setSel(acc.staff.trim().replace(/\s+/g, ' ')); setAcc(null); setFormErr(null); });
+    const a = { p_staff: acc.staff, p_period: acc.period, p_kind: acc.kind, p_amount: amount, p_basis: acc.basis.trim() };
+    void call('owner_salary_accrual_add', { ...a, p_request: ownerRequestKey('salary_accrual', a) }, () => { clearOwnerRequestKey('salary_accrual'); setSel(acc.staff.trim().replace(/\s+/g, ' ')); setAcc(null); setFormErr(null); });
   };
   const savePay = () => {
     if (!pay || busy) return;
     const amount = num(pay.amount);
     if (!pay.staff.trim() || !(amount > 0)) return;
-    void call('owner_salary_payment_add', { p_staff: pay.staff, p_paid_on: pay.paid_on, p_amount: amount, p_method: pay.method, p_period: pay.period || null, p_comment: pay.comment.trim() || null }, () => { setSel(pay.staff.trim().replace(/\s+/g, ' ')); setPay(null); setFormErr(null); });
+    const y = { p_staff: pay.staff, p_paid_on: pay.paid_on, p_amount: amount, p_method: pay.method, p_period: pay.period || null, p_comment: pay.comment.trim() || null };
+    void call('owner_salary_payment_add', { ...y, p_request: ownerRequestKey('salary_payment', y) }, () => { clearOwnerRequestKey('salary_payment'); setSel(pay.staff.trim().replace(/\s+/g, ' ')); setPay(null); setFormErr(null); });
   };
   const doVoid = () => {
     if (!voidT || !reason.trim() || busy) return;

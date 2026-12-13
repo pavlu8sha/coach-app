@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { errMsg } from '../lib/coach';
+import { tr } from '../i18n';
 
 export interface SlotForm { id?: string; weekday: number; starts_at: string; ends_at: string | null; location: string | null; kind: string; coaches: string | null }
 
-const DAYS = ['', 'Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'];
+const DAYS = ['', tr('Понедельник'), tr('Вторник'), tr('Среда'), tr('Четверг'), tr('Пятница'), tr('Суббота'), tr('Воскресенье')];
 const hm = (t: string | null) => (t ? t.slice(0, 5) : '');
 
 // Форма тренировки в расписании группы (для администратора). Права проверяет база (политика weekly_schedule_admin).
@@ -25,22 +26,22 @@ export default function SlotEdit({ groupId, initial, onDone, onCancel }: { group
   };
 
   const save = () => {
-    if (!f.starts_at) return setError('Укажите время начала.');
-    if (f.ends_at && f.ends_at <= f.starts_at) return setError('Окончание должно быть позже начала.');
+    if (!f.starts_at) return setError(tr('Укажите время начала.'));
+    if (f.ends_at && f.ends_at <= f.starts_at) return setError(tr('Окончание должно быть позже начала.'));
     const row = { weekday: f.weekday, starts_at: f.starts_at, ends_at: f.ends_at || null, location: f.location?.trim() || null, kind: f.kind.trim() || 'Групповая', coaches: f.coaches?.trim() || null };
     void run(initial.id ? supabase.from('weekly_schedule').update(row).eq('id', initial.id) : supabase.from('weekly_schedule').insert({ ...row, group_id: groupId }));
   };
 
   const remove = async () => {
     if (!initial.id) return;
-    if (!(await ask({ title: 'Удалить тренировку из расписания?', note: 'Слот пропадет из расписания группы. Отменить нельзя.', confirmLabel: 'Удалить', danger: true }))) return;
+    if (!(await ask({ title: tr('Удалить тренировку из расписания?'), note: tr('Слот пропадет из расписания группы. Отменить нельзя.'), confirmLabel: tr('Удалить'), danger: true }))) return;
     void run(supabase.from('weekly_schedule').delete().eq('id', initial.id));
   };
 
   return (
     <div className="ks-card" style={{ marginTop: 8 }}>
       <label className="field">
-        День недели
+        {tr('День недели')}
         <select value={f.weekday} onChange={e => setF({ ...f, weekday: Number(e.target.value) })}>
           {DAYS.slice(1).map((d, i) => (
             <option key={d} value={i + 1}>
@@ -51,37 +52,37 @@ export default function SlotEdit({ groupId, initial, onDone, onCancel }: { group
       </label>
       <div className="two">
         <label className="field">
-          Начало
+          {tr('Начало')}
           <input type="time" value={f.starts_at} onChange={e => setF({ ...f, starts_at: e.target.value })} />
         </label>
         <label className="field">
-          Конец
+          {tr('Конец')}
           <input type="time" value={f.ends_at ?? ''} onChange={e => setF({ ...f, ends_at: e.target.value || null })} />
         </label>
       </div>
       <label className="field">
-        Место
+        {tr('Место')}
         <input value={f.location ?? ''} onChange={e => setF({ ...f, location: e.target.value })} />
       </label>
       <label className="field">
-        Тип
-        <input value={f.kind} onChange={e => setF({ ...f, kind: e.target.value })} placeholder="Групповая" />
+        {tr('Тип')}
+        <input value={f.kind} onChange={e => setF({ ...f, kind: e.target.value })} placeholder={'Групповая'} />
       </label>
       <label className="field">
-        Тренеры
+        {tr('Тренеры')}
         <input value={f.coaches ?? ''} onChange={e => setF({ ...f, coaches: e.target.value })} />
       </label>
       {error && <p className="error">{error}</p>}
       <div className="ks-btns">
         <button className="ks-btn" disabled={busy} onClick={save}>
-          Сохранить
+          {tr('Сохранить')}
         </button>
         <button className="ks-btn secondary" disabled={busy} onClick={onCancel}>
-          Отмена
+          {tr('Отмена')}
         </button>
         {initial.id && (
           <button className="ks-btn danger" disabled={busy} onClick={remove}>
-            Удалить
+            {tr('Удалить')}
           </button>
         )}
       </div>

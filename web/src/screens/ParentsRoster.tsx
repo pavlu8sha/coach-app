@@ -3,6 +3,7 @@ import { coachError } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { EmptyState, ListRow, Pill } from '../ui/components';
 import { Failure, Loading } from './Message';
+import { tr } from '../i18n';
 
 interface U { id: string; display_name: string | null; telegram_id: number; chosen_role: string | null; is_admin: boolean }
 interface G { user_id: string; player_id: string }
@@ -36,9 +37,9 @@ export default function ParentsRoster() {
     })();
   }, [reload]);
 
-  if (error) return <Failure title="Не удалось загрузить родителей" text={error} onRetry={() => { setError(null); setData(null); setReload(n => n + 1); }} />;
+  if (error) return <Failure title={tr('Не удалось загрузить родителей')} text={error} onRetry={() => { setError(null); setData(null); setReload(n => n + 1); }} />;
   if (!data) return <Loading />;
-  const name = (id: string) => data.players.find(x => x.id === id)?.full_name ?? 'ребенок';
+  const name = (id: string) => data.players.find(x => x.id === id)?.full_name ?? tr('ребенок');
   // родители: выбравшие роль «Родитель», либо уже с детьми или запросом; тренеров и гостей без детей не показываем
   const kids = (uid: string) => data.guards.filter(g => g.user_id === uid).map(g => name(g.player_id));
   const asked = (uid: string) => data.reqs.filter(r => r.user_id === uid).map(r => name(r.player_id));
@@ -51,20 +52,20 @@ export default function ParentsRoster() {
 
   return (
     <>
-      <p className="muted">Родителей в приложении: {parents.length}. Привязали ребенка: {linked.length}. Еще нет: {notLinked.length}. Детей без привязанного родителя: {orphans.length} из {data.players.length}.</p>
-      <h3>Привязали ребенка ({linked.length})</h3>
-      {linked.length === 0 && <EmptyState icon="users" title="Пока никого" />}
-      {linked.map(x => <ListRow key={x.id} avatar={label(x)} title={label(x)} sub={[kids(x.id).join(', ')]} end={<Pill tone="success">Привязан</Pill>} />)}
+      <p className="muted">{tr('Родителей в приложении: {parentsN}. Привязали ребенка: {linkedN}. Еще нет: {notLinkedN}. Детей без привязанного родителя: {orphansN} из {playersN}.', { parentsN: parents.length, linkedN: linked.length, notLinkedN: notLinked.length, orphansN: orphans.length, playersN: data.players.length })}</p>
+      <h3>{tr('Привязали ребенка ({n})', { n: linked.length })}</h3>
+      {linked.length === 0 && <EmptyState icon="users" title={tr('Пока никого')} />}
+      {linked.map(x => <ListRow key={x.id} avatar={label(x)} title={label(x)} sub={[kids(x.id).join(', ')]} end={<Pill tone="success">{tr('Привязан')}</Pill>} />)}
       <details className="ks-group">
-        <summary><div className="ks-line"><b>Вошли, но ребенка не привязали</b><span className="muted">{notLinked.length}</span></div></summary>
-        {notLinked.length === 0 && <EmptyState icon="users" title="Таких нет" />}
+        <summary><div className="ks-line"><b>{tr('Вошли, но ребенка не привязали')}</b><span className="muted">{notLinked.length}</span></div></summary>
+        {notLinked.length === 0 && <EmptyState icon="users" title={tr('Таких нет')} />}
         {notLinked.map(x => (
-          <ListRow key={x.id} avatar={label(x)} title={label(x)} sub={[asked(x.id).length ? `Запрос ждет подтверждения: ${asked(x.id).join(', ')}` : 'Запроса нет']} end={asked(x.id).length ? <Pill tone="warning">Ждет</Pill> : <Pill tone="neutral">Не привязан</Pill>} />
+          <ListRow key={x.id} avatar={label(x)} title={label(x)} sub={[asked(x.id).length ? tr('Запрос ждет подтверждения: {x}', { x: asked(x.id).join(', ') }) : tr('Запроса нет')]} end={asked(x.id).length ? <Pill tone="warning">{tr('Ждет')}</Pill> : <Pill tone="neutral">{tr('Не привязан')}</Pill>} />
         ))}
       </details>
-      <h3>Дети без привязанного родителя ({orphans.length})</h3>
-      {orphans.length === 0 && <EmptyState icon="users" title="У всех детей есть родитель" />}
-      {orphans.map(p => <ListRow key={p.id} avatar={p.full_name} title={p.full_name} sub={[p.group_id ? data.groups[p.group_id] ?? '' : 'без группы']} />)}
+      <h3>{tr('Дети без привязанного родителя ({n})', { n: orphans.length })}</h3>
+      {orphans.length === 0 && <EmptyState icon="users" title={tr('У всех детей есть родитель')} />}
+      {orphans.map(p => <ListRow key={p.id} avatar={p.full_name} title={p.full_name} sub={[p.group_id ? data.groups[p.group_id] ?? '' : tr('без группы')]} />)}
     </>
   );
 }

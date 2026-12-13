@@ -10,6 +10,8 @@ alter default privileges in schema owner_private grant execute on functions to a
 \i db/migrations/0275_owner_other_income.sql
 select is((select count(*)::int from pg_proc p where p.oid in (to_regprocedure('public.owner_other_income_add(date,numeric,text,text,text,text,uuid,uuid)'), to_regprocedure('public.owner_other_income_void(uuid,text)'), to_regprocedure('public.owner_other_income_list(date,date,boolean)'), to_regprocedure('public.owner_report_summary(date,date)'), to_regprocedure('public.owner_event_budget(text,uuid)'), to_regprocedure('public.owner_direction_report(date,date)')) and p.prosecdef and p.proconfig = array['search_path=""'] and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute') and has_function_privilege('authenticated', p.oid, 'execute')), 6, 'П1: шесть RPC SECURITY DEFINER с пустым search_path, исполняет только authenticated (при привилегиях Supabase по умолчанию)');
 \i db/migrations/0275_owner_other_income.sql
+-- 0278 (#1023) пересоздаёт функции с p_request и удаляет прежние сигнатуры, которые вернул повтор старой миграции
+\i db/migrations/0278_owner_request_id.sql
 select is((select count(*)::int from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('owner_other_income_add', 'owner_other_income_void', 'owner_other_income_list', 'owner_report_summary', 'owner_event_budget', 'owner_direction_report') and (pg_get_functiondef(p.oid) ~* '\mexecute\M' or pg_get_functiondef(p.oid) ~* 'exception\s+when')), 0, 'П1: нет динамического SQL и обработчиков исключений; повторный запуск миграции проходит');
 
 set local session_replication_role = replica;

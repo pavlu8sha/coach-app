@@ -1,5 +1,6 @@
 import { screen, waitFor } from '@testing-library/dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import * as card from '../lib/playerCard';
 import { cardTokenFromLocation, cardTokenFromPath, mountPublicCard } from './publicCard';
 
 // Публичная страница карточки (К3, docs/PLAYER_CARD_PUBLIC_ACCEPTANCE.md П2.1–П2.2)
@@ -133,5 +134,34 @@ describe('публичная карточка', () => {
     api({ number: 'десять' });
     mount(`/card/${TOK}`);
     await waitFor(() => expect(screen.getByText('Не удалось загрузить карточку')).toBeInTheDocument());
+  });
+});
+
+describe('публичная карточка: стиль и фамилия (0283)', () => {
+  beforeEach(() => { vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null); });
+  it('К1: фамилия и стиль приходят с сервера: фамилия выводится текстом, ответ принимается', async () => {
+    api({ first_name: 'Аня', last_name: 'Петрова', theme: 'premium', group: 'U10-A' });
+    const root = mount('/card', `#${TOK}`);
+    await waitFor(() => expect(root.querySelector('h1')?.textContent).toBe('Аня Петрова'));
+  });
+  it('К1: без фамилии в ответе только имя', async () => {
+    api({ first_name: 'Аня', theme: 'classic' });
+    const root = mount('/card', `#${TOK}`);
+    await waitFor(() => expect(root.querySelector('h1')?.textContent).toBe('Аня'));
+  });
+  it('К1: неизвестный стиль не ломает страницу', async () => {
+    api({ first_name: 'Аня', theme: 'gold' });
+    const root = mount('/card', `#${TOK}`);
+    await waitFor(() => expect(root.querySelector('h1')?.textContent).toBe('Аня'));
+  });
+  it('К1: карточка рисуется стилем ссылки; неизвестный и пустой стиль дают Классику', async () => {
+    const themes: string[] = [];
+    vi.spyOn(card, 'drawCard').mockImplementation(async m => { themes.push(m.theme); return document.createElement('canvas'); });
+    for (const t of ['premium', 'dynamic', 'gold', undefined]) {
+      api({ first_name: 'Аня', ...(t ? { theme: t } : {}) });
+      mount('/card', `#${TOK}`);
+      await waitFor(() => expect(themes.length).toBeGreaterThan(['premium', 'dynamic', 'gold', undefined].indexOf(t as never)));
+    }
+    expect(themes).toEqual(['premium', 'dynamic', 'classic', 'classic']);
   });
 });

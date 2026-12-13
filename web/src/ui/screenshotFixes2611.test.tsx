@@ -14,7 +14,7 @@ describe('п.1: поле даты в «Отметках»: пробная пра
     const sessions: string = readFileSync('src/screens/Sessions.tsx', 'utf8');
     expect(kit).not.toMatch(/ks-date-native/);
     expect(sessions).not.toMatch(/ks-date-native/);
-    expect(sessions).toMatch(/className="ks-input" type="date" aria-label="Дата"/);
+    expect(sessions).toMatch(/className="ks-input" type="date" aria-label=\{tr\('Дата'\)\}/);
   });
 });
 

@@ -1,4 +1,5 @@
 import { fallbackError } from './userError';
+import { tr } from '../i18n';
 // Подтверждение участия в матчах (миграции 0134, 0136): типы ответов функций базы и общие подписи.
 export type RsvpResponse = 'yes' | 'no';
 export type Lifecycle = 'legacy' | 'draft' | 'published' | 'cancelled';
@@ -13,9 +14,9 @@ export interface MyRsvp {
   fee?: number | null;
 }
 
-export const RESPONSE_LABEL: Record<RsvpResponse, string> = { yes: 'Будет', no: 'Не будет' };
+export const RESPONSE_LABEL: Record<RsvpResponse, string> = { yes: tr('Будет'), no: tr('Не будет') };
 /** Нет ответа — это не вариант ответа родителя, а отдельное состояние «Не ответил». */
-export const responseText = (r: RsvpResponse | null) => (r ? RESPONSE_LABEL[r] : 'Не ответил');
+export const responseText = (r: RsvpResponse | null) => (r ? RESPONSE_LABEL[r] : tr('Не ответил'));
 export const LIFECYCLE_LABEL: Record<Lifecycle, string> = { legacy: 'Без подтверждения', draft: 'Черновик', published: 'Опубликован', cancelled: 'Отменен' };
 
 const TZ = 'Asia/Tbilisi';
@@ -52,29 +53,29 @@ export const feeText = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)}
 export const feeAllowed = (kind: 'friendly' | 'game', eventKind: string | undefined) => kind === 'friendly' || !eventKind || eventKind === 'cup';
 
 const ERRORS: [string, string][] = [
-  ['bad fee', 'Сумма взноса не может быть отрицательной'],
-  ['fee not allowed', 'У матча чемпионата или фестиваля взноса нет: он на событие'],
-  ['answers are closed', 'Прием ответов закрыт'],
-  ['only admin can cancel or reschedule', 'Отменять и переносить матч может только администратор'],
-  ['match is cancelled', 'Матч отменен'],
-  ['match already started', 'Матч уже начался'],
-  ['no invited players', 'Добавьте в состав хотя бы одного игрока'],
-  ['start in the past', 'Время начала должно быть в будущем'],
-  ['date change requires reschedule', 'Дату меняет только перенос матча'],
-  ['field is fixed after publish', 'Это поле после публикации не меняется'],
-  ['event is finished', 'Событие завершено'],
-  ['player is not of this club', 'Игрок из другого клуба'],
-  ['start time required', 'Укажите дату и время начала'],
-  ['team required', 'Укажите команду'],
-  ['match is not published', 'Матч не опубликован'],
-  ['only draft can be deleted', 'Удалить можно только черновик'],
-  ['only draft can be published', 'Опубликовать можно только черновик'],
-  ['match already has marks', 'На матче уже есть новые отметки'],
-  ['snapshot already restored', 'Отметки уже возвращены'],
-  ['series size', 'В серии должно быть от 2 до 5 матчей'],
-  ['event roster is empty', 'В заявке турнира нет игроков: сначала добавьте состав в событии'],
-  ['series must be one event', 'Матчи серии должны быть одного события'],
-  ['forbidden', 'Нет доступа'],
+  ['bad fee', tr('Сумма взноса не может быть отрицательной')],
+  ['fee not allowed', tr('У матча чемпионата или фестиваля взноса нет: он на событие')],
+  ['answers are closed', tr('Прием ответов закрыт')],
+  ['only admin can cancel or reschedule', tr('Отменять и переносить матч может только администратор')],
+  ['match is cancelled', tr('Матч отменен')],
+  ['match already started', tr('Матч уже начался')],
+  ['no invited players', tr('Добавьте в состав хотя бы одного игрока')],
+  ['start in the past', tr('Время начала должно быть в будущем')],
+  ['date change requires reschedule', tr('Дату меняет только перенос матча')],
+  ['field is fixed after publish', tr('Это поле после публикации не меняется')],
+  ['event is finished', tr('Событие завершено')],
+  ['player is not of this club', tr('Игрок из другого клуба')],
+  ['start time required', tr('Укажите дату и время начала')],
+  ['team required', tr('Укажите команду')],
+  ['match is not published', tr('Матч не опубликован')],
+  ['only draft can be deleted', tr('Удалить можно только черновик')],
+  ['only draft can be published', tr('Опубликовать можно только черновик')],
+  ['match already has marks', tr('На матче уже есть новые отметки')],
+  ['snapshot already restored', tr('Отметки уже возвращены')],
+  ['series size', tr('В серии должно быть от 2 до 5 матчей')],
+  ['event roster is empty', tr('В заявке турнира нет игроков: сначала добавьте состав в событии')],
+  ['series must be one event', tr('Матчи серии должны быть одного события')],
+  ['forbidden', tr('Нет доступа')],
 ];
 export function rsvpError(message: string): string {
   const hit = ERRORS.find(([k]) => message.includes(k));
@@ -102,7 +103,7 @@ export function splitLinks(text: string): TextPart[] {
 export function linkLabel(href: string): string {
   try {
     const u = new URL(href);
-    if (/(^|\.)(maps\.app\.goo\.gl|goo\.gl|google\.[a-z.]+|yandex\.[a-z.]+|2gis\.[a-z.]+|apple\.com|waze\.com)$/.test(u.hostname) && /map|goo\.gl|2gis|waze/.test(href)) return 'Открыть на карте';
+    if (/(^|\.)(maps\.app\.goo\.gl|goo\.gl|google\.[a-z.]+|yandex\.[a-z.]+|2gis\.[a-z.]+|apple\.com|waze\.com)$/.test(u.hostname) && /map|goo\.gl|2gis|waze/.test(href)) return tr('Открыть на карте');
     return u.hostname.replace(/^www\./, '');
   } catch {
     return href;

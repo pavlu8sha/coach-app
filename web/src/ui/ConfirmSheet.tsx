@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { tr } from '../i18n';
 
 export interface ConfirmRequest {
   title: string;
@@ -64,7 +65,7 @@ export function ConfirmSheet({ title, lines = [], note, confirmLabel, danger, on
         )}
         {note && <p className="muted" style={{ fontSize: 13, textAlign: 'center' }}>{note}</p>}
         <div className="ks-actions" style={{ flexWrap: 'wrap' }}>
-          <button ref={cancelRef} type="button" className="ks-btn secondary" style={{ flex: '1 1 120px' }} onClick={onCancel}>Отмена</button>
+          <button ref={cancelRef} type="button" className="ks-btn secondary" style={{ flex: '1 1 120px' }} onClick={onCancel}>{tr('Отмена')}</button>
           <button type="button" className={danger ? 'ks-btn ks-confirm-danger' : 'ks-btn'} style={{ flex: '1 1 120px' }} onClick={onConfirm}>{confirmLabel}</button>
         </div>
       </div>

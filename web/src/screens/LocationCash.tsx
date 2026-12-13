@@ -3,6 +3,7 @@ import { Segmented } from '../ui/components';
 import CashDesk from './CashDesk';
 import CashReport from './CashReport';
 import LocationEquipment from './LocationEquipment';
+import { tr } from '../i18n';
 
 type Sub = 'cash' | 'report' | 'issue';
 
@@ -13,8 +14,8 @@ export default function LocationCash({ locations }: { locations: string[] }) {
   return (
     <>
       <header style={{ maxWidth: 560, margin: '0 auto', padding: '12px 16px 0' }}>
-        <p className="ks-muted" style={{ margin: 0 }}>Касса: {locations.join(', ')}</p>
-        <Segmented label="Раздел кассы" value={sub} onChange={setSub} items={[{ value: 'cash', label: 'Прием оплат' }, { value: 'issue', label: 'Выдача формы' }, { value: 'report', label: 'Отчет' }]} />
+        <p className="ks-muted" style={{ margin: 0 }}>{tr('Касса: {list}', { list: locations.join(', ') })}</p>
+        <Segmented label={tr('Раздел кассы')} value={sub} onChange={setSub} items={[{ value: 'cash', label: tr('Прием оплат') }, { value: 'issue', label: tr('Выдача формы') }, { value: 'report', label: tr('Отчет') }]} />
       </header>
       {sub === 'cash' ? <CashDesk /> : sub === 'issue' ? <LocationEquipment /> : <CashReport />}
     </>

@@ -2,27 +2,28 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { errMsg } from '../lib/coach';
 import { tgApp, inTelegram } from '../lib/telegram';
+import type { CardTheme } from '../lib/playerCard';
 
 // Публичная ссылка на карточку (К3, docs/PLAYER_CARD_PUBLIC_ACCEPTANCE.md П2.3–П2.4). Видит только родитель.
 // Публично только выбранные поля: имя (без фамилии), позиция, номер, группа, год рождения. Токен показывается один раз.
-type Fields = { first_name: boolean; position: boolean; number: boolean; group: boolean; birth_year: boolean };
-const NONE: Fields = { first_name: false, position: false, number: false, group: false, birth_year: false };
+type Fields = { first_name: boolean; last_name: boolean; position: boolean; number: boolean; group: boolean; birth_year: boolean };
+const NONE: Fields = { first_name: false, last_name: false, position: false, number: false, group: false, birth_year: false };
 const LABELS: { k: keyof Fields; label: string }[] = [
-  { k: 'first_name', label: 'Имя' }, { k: 'position', label: 'Позиция' }, { k: 'number', label: 'Номер' },
+  { k: 'first_name', label: 'Имя' }, { k: 'last_name', label: 'Фамилия' }, { k: 'position', label: 'Позиция' }, { k: 'number', label: 'Номер' },
   { k: 'group', label: 'Группа' }, { k: 'birth_year', label: 'Год рождения' },
 ];
-type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; active: boolean; fields: Fields };
+type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; active: boolean; fields: Fields; theme: string };
 
 export const cardLinkUrl = (tok: string) => `${window.location.origin}/card#${tok}`;
 const anyOn = (f: Fields) => Object.values(f).some(Boolean);
 
 const EMPTY_NOTE: Record<keyof Fields, string> = {
-  first_name: '— не заполнено в профиле', position: '— не заполнена в профиле', number: '— нет номера на этот сезон',
+  first_name: '— не заполнено в профиле', last_name: '— не заполнена в профиле', position: '— не заполнена в профиле', number: '— нет номера на этот сезон',
   group: '— не указана', birth_year: '— не указан',
 };
 
 /** filled: есть ли у игрока данные для поля (из профиля). Без него пометок нет. Пустое поле выбрать можно, на странице его просто не будет. */
-export default function PlayerCardLink({ playerId, filled, onShowBack }: { playerId: string; filled?: Partial<Fields>; onShowBack?: (url: string) => void }) {
+export default function PlayerCardLink({ playerId, filled, theme, onShowBack }: { playerId: string; filled?: Partial<Fields>; theme?: CardTheme; onShowBack?: (url: string) => void }) {
   const [st, setSt] = useState<State>({ status: 'loading' });
   const [draft, setDraft] = useState<Fields>(NONE);
   const [confirming, setConfirming] = useState(false);
@@ -39,12 +40,26 @@ export default function PlayerCardLink({ playerId, filled, onShowBack }: { playe
     const r = await supabase.rpc('player_card_link_get', { p: playerId });
     if (!alive.current) return;
     if (r.error) return setSt({ status: 'error' });
-    const d = (r.data ?? {}) as { active?: boolean; fields?: Partial<Fields> };
+    const d = (r.data ?? {}) as { active?: boolean; theme?: string; fields?: Partial<Fields> };
     const f = { ...NONE, ...(d.fields ?? {}) };
-    setSt({ status: 'ready', active: d.active === true, fields: f });
+    setSt({ status: 'ready', active: d.active === true, fields: f, theme: d.theme ?? 'classic' });
     if (d.active === true) setDraft(f);
   }, [playerId]);
   useEffect(() => { void load(); }, [load]);
+
+  // Стиль карточки родителя уходит на ссылку сам: при выпуске и при любой смене, пока ссылка активна (тихо, без сообщений)
+  const synced = useRef<string | null>(null);
+  const serverTheme = st.status === 'ready' && st.active ? st.theme : null;
+  useEffect(() => {
+    if (!theme || serverTheme === null || serverTheme === theme) { synced.current = null; return; }
+    if (synced.current === theme) return;
+    synced.current = theme;
+    void supabase.rpc('player_card_link_theme', { p: playerId, t: theme }).then(r => {
+      if (!alive.current) return;
+      if (r.error) synced.current = null;
+      else setSt(s => (s.status === 'ready' ? { ...s, theme } : s));
+    });
+  }, [theme, serverTheme, playerId]);
 
   // Одно действие за раз: двойное нажатие не выпускает вторую ссылку
   const run = async (fn: () => Promise<void>) => {
@@ -127,7 +142,7 @@ export default function PlayerCardLink({ playerId, filled, onShowBack }: { playe
       )}
       {st.status === 'ready' && (
         <>
-          <p className="muted">Ссылку увидит любой, кому вы ее отправите. Фамилия, фото и статистика не показываются, только выбранные поля.</p>
+          <p className="muted">Ссылку увидит любой, кому вы ее отправите. Фото и статистика не показываются, фамилия только если вы ее включите. Вид карточки (цвет) берется с экрана выше.</p>
           {toggles(busy)}
           {!st.active && !confirming && (
             <button type="button" className="ks-btn" disabled={busy || !anyOn(draft)} onClick={() => setConfirming(true)}>Создать ссылку</button>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Photo, usePhoto } from '../lib/photos';
+import { tr } from '../i18n';
 
 /** Фото на весь экран: закрытие по нажатию на фон, крестику или Esc; листание стрелками и свайпом. */
 export function Lightbox({ keys, start = 0, alt, onClose }: { keys: string[]; start?: number; alt: string; onClose: () => void }) {
@@ -46,11 +47,11 @@ export function Lightbox({ keys, start = 0, alt, onClose }: { keys: string[]; st
       }}
     >
       <img src={src} alt={alt} onClick={e => e.stopPropagation()} />
-      <button type="button" className="ks-lb-close" aria-label="Закрыть" onClick={onClose}>×</button>
+      <button type="button" className="ks-lb-close" aria-label={tr('Закрыть')} onClick={onClose}>×</button>
       {keys.length > 1 && (
         <>
-          <button type="button" className="ks-lb-nav prev" aria-label="Предыдущее фото" onClick={e => (e.stopPropagation(), go(-1))}>‹</button>
-          <button type="button" className="ks-lb-nav next" aria-label="Следующее фото" onClick={e => (e.stopPropagation(), go(1))}>›</button>
+          <button type="button" className="ks-lb-nav prev" aria-label={tr('Предыдущее фото')} onClick={e => (e.stopPropagation(), go(-1))}>‹</button>
+          <button type="button" className="ks-lb-nav next" aria-label={tr('Следующее фото')} onClick={e => (e.stopPropagation(), go(1))}>›</button>
           <span className="ks-lb-count">{i + 1} / {keys.length}</span>
         </>
       )}
@@ -64,9 +65,9 @@ export function Gallery({ keys, alt, className }: { keys: string[]; alt: string;
   const [open, setOpen] = useState<number | null>(null);
   return (
     <>
-      <div className={className} aria-label="Фото">
+      <div className={className} aria-label={tr('Фото')}>
         {keys.map((k, n) => (
-          <button key={k} type="button" className="ks-zoom" aria-label={`Открыть фото: ${alt}`} onClick={() => setOpen(n)}>
+          <button key={k} type="button" className="ks-zoom" aria-label={tr('Открыть фото: {alt}', { alt })} onClick={() => setOpen(n)}>
             <Photo name={k} alt={alt} />
           </button>
         ))}
@@ -81,7 +82,7 @@ export function ZoomPhoto({ name, alt, className }: { name: string; alt: string;
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className="ks-zoom block" aria-label={`Открыть фото: ${alt}`} onClick={() => setOpen(true)}>
+      <button type="button" className="ks-zoom block" aria-label={tr('Открыть фото: {alt}', { alt })} onClick={() => setOpen(true)}>
         <Photo name={name} alt={alt} className={className} />
       </button>
       {open && <Lightbox keys={[name]} alt={alt} onClose={() => setOpen(false)} />}

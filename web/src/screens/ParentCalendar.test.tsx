@@ -58,6 +58,33 @@ describe('календарь родителя', () => {
     expect(screen.queryByText(/ Г\./)).toBeNull();
   });
 
+  it('ДС-05, ДС-07: измененное время и отмена дня видны родителю подписью, а не обычным «По расписанию»', async () => {
+    const t = new Date();
+    const day = (n: number) => { const d = new Date(t.getFullYear(), t.getMonth(), n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    fake.rpc.parent_calendar = (a: { p_from: string }) => [
+      { event_id: 'schedule:s1:a', event_date: day(t.getDate()), event_time: '18:30:00', event_type: 'training', title: 'Тренировка по расписанию, время изменено (обычно 17:00)', location: null, event_status: 'upcoming', attendance_status: null },
+      { event_id: 'schedule:s1:b', event_date: day(t.getDate()), event_time: '17:00:00', event_type: 'training', title: 'Тренировка отменена', location: null, event_status: 'cancelled', attendance_status: null },
+    ].filter(() => !!a.p_from);
+    render(<ParentCalendar />);
+    expect(await screen.findByText('Тренировка по расписанию, время изменено (обычно 17:00)')).toBeInTheDocument();
+    expect(screen.getByText('Время изменено')).toBeInTheDocument();
+    expect(screen.getByText('Отменена')).toBeInTheDocument();
+    expect(screen.queryByText('По расписанию')).toBeNull();
+    expect(screen.getByText('18:30')).toBeInTheDocument();
+  });
+
+  it('изменено только место (в том числе у открытой сессии): подпись «Место изменено», не «Время изменено»', async () => {
+    const t = new Date();
+    const key = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+    fake.rpc.parent_calendar = (a: { p_from: string }) => [
+      { event_id: 'session:x1', event_date: key, event_time: '17:00:00', event_type: 'training', title: 'Групповая тренировка, место изменено', location: 'Арена', event_status: 'upcoming', attendance_status: null },
+    ].filter(() => !!a.p_from);
+    render(<ParentCalendar />);
+    expect(await screen.findByText('Групповая тренировка, место изменено')).toBeInTheDocument();
+    expect(screen.getByText('Место изменено')).toBeInTheDocument();
+    expect(screen.queryByText('Время изменено')).toBeNull();
+  });
+
   it('не подменяет ошибку загрузки пустым календарем', async () => {
     fake.rpc.parent_calendar = () => ({ data: null, error: { message: 'permission denied' } });
     render(<ParentCalendar />);

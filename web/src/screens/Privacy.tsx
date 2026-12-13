@@ -1,10 +1,10 @@
 import { CONSENT } from '../lib/consent';
-import { preferredLang } from '../lib/telegram';
+import { lang } from '../i18n';
 import { BackNav } from '../ui/nav';
 
-// Правила обработки персональных данных: текст юриста клуба (lib/consent.ts), на отдельном экране; язык по языку Telegram.
+// Правила обработки персональных данных: текст юриста клуба (lib/consent.ts), на отдельном экране; язык тот же, что выбран в приложении (решение Павла 13.12.2026).
 export default function Privacy({ onBack }: { onBack: () => void }) {
-  const c = CONSENT[preferredLang()];
+  const c = CONSENT[lang()];
   return (
     <div className="policy-wrap">
     <section className="ks-card policy-doc">
