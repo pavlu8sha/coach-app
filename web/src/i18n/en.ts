@@ -2632,7 +2632,6 @@ export const EN: Record<string, string> = {
   'Не удалось скопировать. Выделите текст и скопируйте вручную.': 'Could not copy. Select the text and copy it manually.',
   'Направление': 'Direction',
   'Все направления': 'All directions',
-  'Филиал': 'Branch',
   'Все филиалы': 'All branches',
   'Не определен': 'Not set',
   'Итого': 'Total',
