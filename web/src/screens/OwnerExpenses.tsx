@@ -8,6 +8,7 @@ import { Loading } from './Message';
 import { gel, monthIso, monthName } from './MonthPayments';
 import { lastDay } from './OwnerIncome';
 import { ownerRequestKey, clearOwnerRequestKey } from '../lib/ownerRequestKey';
+import { tr } from '../i18n';
 
 // Экран владельца клуба (#269, шаг 1): журнал фактических расходов. Условия: docs/acceptance/owner-finance-269-expenses-2026-12-04.md.
 // Данные и право доступа дает сервер (owner_expense_*; 0250): клуб и пользователь в вызов не передаются.
@@ -26,29 +27,29 @@ interface Form { template: string; id: string | null; category: string; spent_on
 /** Календарный день Asia/Tbilisi: по нему сервер проверяет дату расхода (0250), а не по часовому поясу устройства. */
 export const tbilisiToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tbilisi' });
 const PAGE = 50;
-const METHODS = ['Наличные', 'Перевод'];
+const METHODS = ['Наличные', 'Перевод']; // значения из базы, подпись через tr()
 const ERR: [string, string][] = [
-  ['bad amount', 'Сумма должна быть больше нуля и не больше 10 000 000.'],
-  ['bad date', 'Дата не может быть в будущем или старше пяти лет.'],
-  ['bad category', 'Выберите категорию из списка (не архивную).'],
-  ['bad method', 'Способ оплаты: наличные или перевод.'],
-  ['bad comment', 'Комментарий не длиннее 500 символов.'],
-  ['bad location', 'Филиал слишком длинный.'],
-  ['bad name', 'Название категории: от 1 до 60 символов.'],
-  ['duplicate', 'Такой шаблон или категория уже есть.'],
-  ['bad template', 'Шаблон не найден или в архиве: обновите экран.'],
-  ['template used', 'По шаблону уже вносились расходы: его можно только отправить в архив.'],
-  ['reason required', 'Укажите причину отмены (до 300 символов).'],
-  ['voided', 'Расход уже отменен.'],
-  ['not found', 'Запись не найдена: обновите экран.'],
-  ['ambiguous club', 'У владельца несколько клубов: раздел пока не поддерживает такой случай.'],
-  ['bad period', 'Период указан неверно.'],
-  ['request id reused', 'Данные изменились после неудачной попытки. Проверьте журнал и повторите.'],
-  ['request id required', 'Нужна свежая версия приложения: закройте и откройте его заново.'],
-  ['network', 'Нет связи. Попробуйте еще раз.'],
+  ['bad amount', tr('Сумма должна быть больше нуля и не больше 10 000 000.')],
+  ['bad date', tr('Дата не может быть в будущем или старше пяти лет.')],
+  ['bad category', tr('Выберите категорию из списка (не архивную).')],
+  ['bad method', tr('Способ оплаты: наличные или перевод.')],
+  ['bad comment', tr('Комментарий не длиннее 500 символов.')],
+  ['bad location', tr('Филиал слишком длинный.')],
+  ['bad name', tr('Название категории: от 1 до 60 символов.')],
+  ['duplicate', tr('Такой шаблон или категория уже есть.')],
+  ['bad template', tr('Шаблон не найден или в архиве: обновите экран.')],
+  ['template used', tr('По шаблону уже вносились расходы: его можно только отправить в архив.')],
+  ['reason required', tr('Укажите причину отмены (до 300 символов).')],
+  ['voided', tr('Расход уже отменен.')],
+  ['not found', tr('Запись не найдена: обновите экран.')],
+  ['ambiguous club', tr('У владельца несколько клубов: раздел пока не поддерживает такой случай.')],
+  ['bad period', tr('Период указан неверно.')],
+  ['request id reused', tr('Данные изменились после неудачной попытки. Проверьте журнал и повторите.')],
+  ['request id required', tr('Нужна свежая версия приложения: закройте и откройте его заново.')],
+  ['network', tr('Нет связи. Попробуйте еще раз.')],
 ];
 const KEY_SCOPE = 'expense';
-const expErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? 'Не получилось. Попробуйте еще раз.';
+const expErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? tr('Не получилось. Попробуйте еще раз.');
 const isForbidden = (e: { message: string; code?: string }) => e.code === '42501' || /forbidden/i.test(e.message);
 const monthsBack = () => {
   const out: string[] = [];
@@ -181,45 +182,45 @@ export default function OwnerExpenses() {
 
   return (
     <main style={{ maxWidth: 560, margin: '0 auto', padding: '12px 16px calc(88px + var(--ks-safe-b))' }}>
-      <h1>Расходы</h1>
-      <label className="field">Месяц
+      <h1>{tr('Расходы')}</h1>
+      <label className="field">{tr('Месяц')}
         <select value={m1} onChange={e => setMonth(e.target.value)}>
           {[...new Set([...monthsBack(), m1])].sort().reverse().map(m => <option key={m} value={m}>{monthName(m)}</option>)}
         </select>
       </label>
 
-      {denied && <p role="alert" className="ks-muted">Нет доступа к этому разделу.</p>}
+      {denied && <p role="alert" className="ks-muted">{tr('Нет доступа к этому разделу.')}</p>}
       {err && <p role="alert" className="ks-muted">{err}</p>}
       {!denied && !err && !(sum && list && cats) && <Loading />}
 
       {sum && list && cats && !denied && (
         <>
           <div className="ks-btns" style={{ marginTop: 8 }}>
-            <button type="button" className="ks-btn" onClick={() => { setFormErr(null); setVoidId(null); setForm(blank(active[0]?.id ?? '')); }}>Добавить расход</button>
-            <button type="button" className="ks-btn secondary" onClick={() => setCatPanel(v => !v)}>Категории</button>
-            <button type="button" className="ks-btn secondary" onClick={() => setTplPanel(v => !v)}>Шаблоны</button>
+            <button type="button" className="ks-btn" onClick={() => { setFormErr(null); setVoidId(null); setForm(blank(active[0]?.id ?? '')); }}>{tr('Добавить расход')}</button>
+            <button type="button" className="ks-btn secondary" onClick={() => setCatPanel(v => !v)}>{tr('Категории')}</button>
+            <button type="button" className="ks-btn secondary" onClick={() => setTplPanel(v => !v)}>{tr('Шаблоны')}</button>
           </div>
 
           {tplPanel && (
             <>
-              <h2 className="ks-list-head"><span>Шаблоны</span></h2>
-              {tplFailed && <p className="ks-muted" role="note">Шаблоны сейчас недоступны, журнал расходов работает как обычно.</p>}
+              <h2 className="ks-list-head"><span>{tr('Шаблоны')}</span></h2>
+              {tplFailed && <p className="ks-muted" role="note">{tr('Шаблоны сейчас недоступны, журнал расходов работает как обычно.')}</p>}
               {!tplFailed && (
                 <>
-                  <button type="button" className="ks-btn secondary" onClick={() => { setTplErr(null); setTplForm(blankTpl(active[0]?.id ?? '')); }}>Новый шаблон</button>
-                  {tpls.length === 0 && <p className="ks-muted" role="note">Шаблонов пока нет.</p>}
+                  <button type="button" className="ks-btn secondary" onClick={() => { setTplErr(null); setTplForm(blankTpl(active[0]?.id ?? '')); }}>{tr('Новый шаблон')}</button>
+                  {tpls.length === 0 && <p className="ks-muted" role="note">{tr('Шаблонов пока нет.')}</p>}
                   {tpls.map(t => (
                     <div key={t.id}>
                       <ListRow title={t.name}
-                        sub={[[t.archived_at ? 'В архиве' : null, t.category_archived ? `${t.category_name} (категория в архиве)` : t.category_name, t.location, t.method].filter(Boolean).join(' · '), `Расходов по шаблону: ${t.used_count}`]}
+                        sub={[[t.archived_at ? tr('В архиве') : null, t.category_archived ? tr('{name} (категория в архиве)', { name: t.category_name }) : t.category_name, t.location, t.method && tr(t.method)].filter(Boolean).join(' · '), tr('Расходов по шаблону: {n}', { n: t.used_count })]}
                         end={t.amount == null ? undefined : <Pill tone="neutral">{gel(t.amount)}</Pill>} />
                       <div className="ks-btns">
-                        <button type="button" className="ks-btn secondary sm" aria-label={`Изменить шаблон ${t.name}`} onClick={() => { setTplErr(null); setTplForm({ id: t.id, name: t.name, category: t.category_id, amount: t.amount == null ? '' : String(t.amount), location: t.location ?? '', method: t.method ?? '', comment: t.comment ?? '' }); }}>Изменить</button>
-                        <button type="button" className="ks-btn secondary sm" disabled={busy} aria-label={`${t.archived_at ? 'Вернуть' : 'В архив'} шаблон ${t.name}`}
-                          onClick={() => void call('owner_expense_template_archive', { p_id: t.id, p_archived: !t.archived_at }, () => setTplErr(null), setTplErr)}>{t.archived_at ? 'Вернуть' : 'В архив'}</button>
+                        <button type="button" className="ks-btn secondary sm" aria-label={tr('Изменить шаблон {name}', { name: t.name })} onClick={() => { setTplErr(null); setTplForm({ id: t.id, name: t.name, category: t.category_id, amount: t.amount == null ? '' : String(t.amount), location: t.location ?? '', method: t.method ?? '', comment: t.comment ?? '' }); }}>{tr('Изменить')}</button>
+                        <button type="button" className="ks-btn secondary sm" disabled={busy} aria-label={tr('{x} шаблон {name}', { x: t.archived_at ? tr('Вернуть') : tr('В архив'), name: t.name })}
+                          onClick={() => void call('owner_expense_template_archive', { p_id: t.id, p_archived: !t.archived_at }, () => setTplErr(null), setTplErr)}>{t.archived_at ? tr('Вернуть') : tr('В архив')}</button>
                         {t.used_count === 0 && (
-                          <button type="button" className="ks-btn secondary sm" disabled={busy} aria-label={`Удалить шаблон ${t.name}`}
-                            onClick={() => void call('owner_expense_template_delete', { p_id: t.id }, () => setTplErr(null), setTplErr)}>Удалить</button>
+                          <button type="button" className="ks-btn secondary sm" disabled={busy} aria-label={tr('Удалить шаблон {name}', { name: t.name })}
+                            onClick={() => void call('owner_expense_template_delete', { p_id: t.id }, () => setTplErr(null), setTplErr)}>{tr('Удалить')}</button>
                         )}
                       </div>
                     </div>
@@ -227,49 +228,49 @@ export default function OwnerExpenses() {
                   {tplErr && !tplForm && <p role="alert" className="ks-muted">{tplErr}</p>}
                   {tplForm && (
                     <>
-                      <h2 className="ks-list-head"><span>{tplForm.id ? 'Изменить шаблон' : 'Новый шаблон'}</span></h2>
-                      <label className="field">Название шаблона
+                      <h2 className="ks-list-head"><span>{tplForm.id ? tr('Изменить шаблон') : tr('Новый шаблон')}</span></h2>
+                      <label className="field">{tr('Название шаблона')}
                         <input value={tplForm.name} maxLength={60} onChange={e => setTplForm({ ...tplForm, name: e.target.value })} />
                       </label>
-                      <label className="field">Категория шаблона
+                      <label className="field">{tr('Категория шаблона')}
                         <select value={tplForm.category} onChange={e => setTplForm({ ...tplForm, category: e.target.value })}>
-                          {!tplForm.category && <option value="">Выберите категорию</option>}
+                          {!tplForm.category && <option value="">{tr('Выберите категорию')}</option>}
                           {active.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                          {tplForm.category && !active.some(c => c.id === tplForm.category) && <option value={tplForm.category}>{(cats ?? []).find(c => c.id === tplForm.category)?.name ?? 'Категория'}</option>}
+                          {tplForm.category && !active.some(c => c.id === tplForm.category) && <option value={tplForm.category}>{(cats ?? []).find(c => c.id === tplForm.category)?.name ?? tr('Категория')}</option>}
                         </select>
                       </label>
                       {active.length === 0 && (
                         <>
-                          <p className="ks-muted" role="note">Категорий пока нет, а шаблон и расход привязываются к категории. Создайте первую здесь (например, «Аренда»): она сразу выберется в шаблоне.</p>
-                          <label className="field">Название новой категории
+                          <p className="ks-muted" role="note">{tr('Категорий пока нет, а шаблон и расход привязываются к категории. Создайте первую здесь (например, «Аренда»): она сразу выберется в шаблоне.')}</p>
+                          <label className="field">{tr('Название новой категории')}
                             <input value={newCat} maxLength={60} onChange={e => setNewCat(e.target.value)} />
                           </label>
-                          <button type="button" className="ks-btn secondary" disabled={busy || !newCat.trim()} onClick={() => saveCat(null, newCat, () => { setNewCat(''); setFormErr(null); })}>Создать категорию</button>
+                          <button type="button" className="ks-btn secondary" disabled={busy || !newCat.trim()} onClick={() => saveCat(null, newCat, () => { setNewCat(''); setFormErr(null); })}>{tr('Создать категорию')}</button>
                           {formErr && <p role="alert" className="ks-muted">{formErr}</p>}
                         </>
                       )}
-                      <label className="field">Сумма шаблона, ₾
+                      <label className="field">{tr('Сумма шаблона, ₾')}
                         <input inputMode="decimal" value={tplForm.amount} onChange={e => setTplForm({ ...tplForm, amount: e.target.value })} />
                       </label>
-                      <label className="field">Филиал шаблона
+                      <label className="field">{tr('Филиал шаблона')}
                         <select value={tplForm.location} onChange={e => setTplForm({ ...tplForm, location: e.target.value })}>
-                          <option value="">Не указан</option>
+                          <option value="">{tr('Не указан')}</option>
                           {locationOptions(tplForm.location).map(l => <option key={l} value={l}>{l}</option>)}
                         </select>
                       </label>
-                      <label className="field">Способ шаблона
+                      <label className="field">{tr('Способ шаблона')}
                         <select value={tplForm.method} onChange={e => setTplForm({ ...tplForm, method: e.target.value })}>
-                          <option value="">Не указан</option>
-                          {METHODS.map(m => <option key={m} value={m}>{m}</option>)}
+                          <option value="">{tr('Не указан')}</option>
+                          {METHODS.map(m => <option key={m} value={m}>{tr(m)}</option>)}
                         </select>
                       </label>
-                      <label className="field">Комментарий шаблона
+                      <label className="field">{tr('Комментарий шаблона')}
                         <input value={tplForm.comment} maxLength={500} onChange={e => setTplForm({ ...tplForm, comment: e.target.value })} />
                       </label>
                       {tplErr && <p role="alert" className="ks-muted">{tplErr}</p>}
                       <div className="ks-btns">
-                        <button type="button" className="ks-btn" disabled={busy || !tplForm.name.trim() || !tplForm.category} onClick={saveTpl}>{busy ? 'Сохраняю…' : 'Сохранить шаблон'}</button>
-                        <button type="button" className="ks-btn secondary" onClick={() => { setTplForm(null); setTplErr(null); }}>Закрыть</button>
+                        <button type="button" className="ks-btn" disabled={busy || !tplForm.name.trim() || !tplForm.category} onClick={saveTpl}>{busy ? tr('Сохраняю…') : tr('Сохранить шаблон')}</button>
+                        <button type="button" className="ks-btn secondary" onClick={() => { setTplForm(null); setTplErr(null); }}>{tr('Закрыть')}</button>
                       </div>
                     </>
                   )}
@@ -280,31 +281,31 @@ export default function OwnerExpenses() {
 
           {catPanel && (
             <>
-              <h2 className="ks-list-head"><span>Категории</span></h2>
-              <label className="field">Новая категория
+              <h2 className="ks-list-head"><span>{tr('Категории')}</span></h2>
+              <label className="field">{tr('Новая категория')}
                 <input value={newCat} maxLength={60} onChange={e => setNewCat(e.target.value)} />
               </label>
-              <button type="button" className="ks-btn secondary" disabled={busy || !newCat.trim()} onClick={() => saveCat(null, newCat, () => { setNewCat(''); setFormErr(null); })}>Добавить категорию</button>
+              <button type="button" className="ks-btn secondary" disabled={busy || !newCat.trim()} onClick={() => saveCat(null, newCat, () => { setNewCat(''); setFormErr(null); })}>{tr('Добавить категорию')}</button>
               {formErr && !form && !voidId && <p role="alert" className="ks-muted">{formErr}</p>}
               {cats.map(c => (
                 <div key={c.id}>
                   {rename?.id === c.id ? (
                     <>
-                      <label className="field">Название категории
+                      <label className="field">{tr('Название категории')}
                         <input value={rename.name} maxLength={60} onChange={e => setRename({ id: c.id, name: e.target.value })} />
                       </label>
                       <div className="ks-btns">
-                        <button type="button" className="ks-btn sm" disabled={busy || !rename.name.trim()} onClick={() => saveCat(c.id, rename.name, () => setRename(null))}>Сохранить название</button>
-                        <button type="button" className="ks-btn secondary sm" onClick={() => setRename(null)}>Отмена</button>
+                        <button type="button" className="ks-btn sm" disabled={busy || !rename.name.trim()} onClick={() => saveCat(c.id, rename.name, () => setRename(null))}>{tr('Сохранить название')}</button>
+                        <button type="button" className="ks-btn secondary sm" onClick={() => setRename(null)}>{tr('Отмена')}</button>
                       </div>
                     </>
                   ) : (
-                    <ListRow title={c.name} sub={[c.archived_at ? `В архиве · записей ${c.expense_count}` : `Записей ${c.expense_count}`]}
+                    <ListRow title={c.name} sub={[c.archived_at ? tr('В архиве · записей {expense_count}', { expense_count: c.expense_count }) : tr('Записей {expense_count}', { expense_count: c.expense_count })]}
                       end={
                         <span className="ks-btns">
-                          <button type="button" className="ks-btn secondary sm" onClick={() => setRename({ id: c.id, name: c.name })}>Изменить</button>
+                          <button type="button" className="ks-btn secondary sm" onClick={() => setRename({ id: c.id, name: c.name })}>{tr('Изменить')}</button>
                           <button type="button" className="ks-btn secondary sm" disabled={busy}
-                            onClick={() => void call('owner_expense_category_archive', { p_id: c.id, p_archived: !c.archived_at }, () => setFormErr(null), setFormErr)}>{c.archived_at ? 'Вернуть' : 'В архив'}</button>
+                            onClick={() => void call('owner_expense_category_archive', { p_id: c.id, p_archived: !c.archived_at }, () => setFormErr(null), setFormErr)}>{c.archived_at ? tr('Вернуть') : tr('В архив')}</button>
                         </span>
                       } />
                   )}
@@ -315,50 +316,50 @@ export default function OwnerExpenses() {
 
           {form && (
             <>
-              <h2 className="ks-list-head"><span>{form.id ? 'Изменить расход' : 'Новый расход'}</span></h2>
+              <h2 className="ks-list-head"><span>{form.id ? tr('Изменить расход') : tr('Новый расход')}</span></h2>
               {active.length === 0 ? (
-                <p className="ks-muted" role="note">Сначала создайте категорию (кнопка «Категории»).</p>
+                <p className="ks-muted" role="note">{tr('Сначала создайте категорию (кнопка «Категории»).')}</p>
               ) : (
                 <>
                   {!form.id && entryTpls.length > 0 && (
-                    <label className="field">Шаблон
+                    <label className="field">{tr('Шаблон')}
                       <select value={form.template} onChange={e => pickTemplate(e.target.value)}>
-                        <option value="">Без шаблона</option>
+                        <option value="">{tr('Без шаблона')}</option>
                         {entryTpls.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
                       </select>
                     </label>
                   )}
-                  <label className="field">Сумма, ₾
+                  <label className="field">{tr('Сумма, ₾')}
                     <input inputMode="decimal" value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} />
                   </label>
-                  <label className="field">Дата
+                  <label className="field">{tr('Дата')}
                     <input type="date" value={form.spent_on} onChange={e => setForm({ ...form, spent_on: e.target.value })} />
                   </label>
-                  <label className="field">Категория
+                  <label className="field">{tr('Категория')}
                     <select value={form.category} onChange={e => setForm({ ...form, category: e.target.value })}>
                       {active.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                      {form.category && !active.some(c => c.id === form.category) && <option value={form.category}>{cats.find(c => c.id === form.category)?.name ?? 'Категория'}</option>}
+                      {form.category && !active.some(c => c.id === form.category) && <option value={form.category}>{cats.find(c => c.id === form.category)?.name ?? tr('Категория')}</option>}
                     </select>
                   </label>
-                  <label className="field">Филиал
+                  <label className="field">{tr('Филиал')}
                     <select value={form.location} onChange={e => setForm({ ...form, location: e.target.value })}>
-                      <option value="">Не указан</option>
+                      <option value="">{tr('Не указан')}</option>
                       {locationOptions(form.location).map(l => <option key={l} value={l}>{l}</option>)}
                     </select>
                   </label>
-                  <label className="field">Способ оплаты
+                  <label className="field">{tr('Способ оплаты')}
                     <select value={form.method} onChange={e => setForm({ ...form, method: e.target.value })}>
-                      <option value="">Не указан</option>
-                      {METHODS.map(m => <option key={m} value={m}>{m}</option>)}
+                      <option value="">{tr('Не указан')}</option>
+                      {METHODS.map(m => <option key={m} value={m}>{tr(m)}</option>)}
                     </select>
                   </label>
-                  <label className="field">Комментарий
+                  <label className="field">{tr('Комментарий')}
                     <input value={form.comment} maxLength={500} onChange={e => setForm({ ...form, comment: e.target.value })} />
                   </label>
                   {formErr && <p role="alert" className="ks-muted">{formErr}</p>}
                   <div className="ks-btns">
-                    <button type="button" className="ks-btn" disabled={busy || !(num(form.amount) > 0) || !form.category} onClick={save}>{busy ? 'Сохраняю…' : 'Сохранить'}</button>
-                    <button type="button" className="ks-btn secondary" onClick={() => { setForm(null); setFormErr(null); }}>Закрыть</button>
+                    <button type="button" className="ks-btn" disabled={busy || !(num(form.amount) > 0) || !form.category} onClick={save}>{busy ? tr('Сохраняю…') : tr('Сохранить')}</button>
+                    <button type="button" className="ks-btn secondary" onClick={() => { setForm(null); setFormErr(null); }}>{tr('Закрыть')}</button>
                   </div>
                 </>
               )}
@@ -367,14 +368,14 @@ export default function OwnerExpenses() {
 
           {voidId && (
             <>
-              <h2 className="ks-list-head"><span>Отмена расхода</span></h2>
-              <label className="field">Причина отмены
+              <h2 className="ks-list-head"><span>{tr('Отмена расхода')}</span></h2>
+              <label className="field">{tr('Причина отмены')}
                 <input value={reason} maxLength={300} onChange={e => setReason(e.target.value)} />
               </label>
               {formErr && <p role="alert" className="ks-muted">{formErr}</p>}
               <div className="ks-btns">
-                <button type="button" className="ks-btn danger" disabled={busy || !reason.trim()} onClick={doVoid}>Подтвердить отмену</button>
-                <button type="button" className="ks-btn secondary" onClick={() => { setVoidId(null); setReason(''); setFormErr(null); }}>Не отменять</button>
+                <button type="button" className="ks-btn danger" disabled={busy || !reason.trim()} onClick={doVoid}>{tr('Подтвердить отмену')}</button>
+                <button type="button" className="ks-btn secondary" onClick={() => { setVoidId(null); setReason(''); setFormErr(null); }}>{tr('Не отменять')}</button>
               </div>
             </>
           )}
@@ -383,43 +384,43 @@ export default function OwnerExpenses() {
           {sum.count > 0 && (
             <>
               <div className="ks-tiles">
-                <div className="ks-tile"><b>Расходы</b>{gel(sum.total_sum)}</div>
-                <div className="ks-tile"><b>Записей</b>{sum.count}</div>
+                <div className="ks-tile"><b>{tr('Расходы')}</b>{gel(sum.total_sum)}</div>
+                <div className="ks-tile"><b>{tr('Записей')}</b>{sum.count}</div>
               </div>
-              <h2 className="ks-list-head"><span>По категориям</span></h2>
-              {sum.by_category.map(c => <ListRow key={c.category_id} title={c.name} sub={[`записей ${c.count}`]} end={<Pill tone="neutral">{gel(c.total_sum)}</Pill>} />)}
-              <h2 className="ks-list-head"><span>По филиалам</span></h2>
-              {sum.by_location.map(l => <ListRow key={l.location ?? 'none'} title={l.location ?? 'Филиал не указан'} sub={[`записей ${l.count}`]} end={<Pill tone="neutral">{gel(l.total_sum)}</Pill>} />)}
-              <h2 className="ks-list-head"><span>По способу оплаты</span></h2>
-              {sum.by_method.map(m => <ListRow key={m.method} title={m.method} sub={[`записей ${m.count}`]} end={<Pill tone="neutral">{gel(m.total_sum)}</Pill>} />)}
+              <h2 className="ks-list-head"><span>{tr('По категориям')}</span></h2>
+              {sum.by_category.map(c => <ListRow key={c.category_id} title={c.name} sub={[tr('записей {count}', { count: c.count })]} end={<Pill tone="neutral">{gel(c.total_sum)}</Pill>} />)}
+              <h2 className="ks-list-head"><span>{tr('По филиалам')}</span></h2>
+              {sum.by_location.map(l => <ListRow key={l.location ?? 'none'} title={l.location ?? tr('Филиал не указан')} sub={[tr('записей {count}', { count: l.count })]} end={<Pill tone="neutral">{gel(l.total_sum)}</Pill>} />)}
+              <h2 className="ks-list-head"><span>{tr('По способу оплаты')}</span></h2>
+              {sum.by_method.map(m => <ListRow key={m.method} title={tr(m.method)} sub={[tr('записей {count}', { count: m.count })]} end={<Pill tone="neutral">{gel(m.total_sum)}</Pill>} />)}
             </>
           )}
-          <p className="ks-muted" role="note" style={{ margin: '4px 0' }}>Показаны оплаченные расходы. Валюта в данных не хранится: суммы в лари.</p>
+          <p className="ks-muted" role="note" style={{ margin: '4px 0' }}>{tr('Показаны оплаченные расходы. Валюта в данных не хранится: суммы в лари.')}</p>
 
-          <h2 className="ks-list-head"><span>Операции</span><span>{list.total}</span></h2>
-          <label className="field">Показывать категорию
+          <h2 className="ks-list-head"><span>{tr('Операции')}</span><span>{list.total}</span></h2>
+          <label className="field">{tr('Показывать категорию')}
             <select value={catFilter} onChange={e => setCatFilter(e.target.value)}>
-              <option value="">Все категории</option>
+              <option value="">{tr('Все категории')}</option>
               {cats.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </label>
-          <button type="button" className="ks-btn secondary sm" onClick={() => setShowVoided(!showVoided)}>{showVoided ? 'Скрыть отмененные' : 'Показать отмененные'}</button>
-          {list.items.length === 0 && <EmptyState icon="box" title="Расходов за период нет" />}
+          <button type="button" className="ks-btn secondary sm" onClick={() => setShowVoided(!showVoided)}>{showVoided ? tr('Скрыть отмененные') : tr('Показать отмененные')}</button>
+          {list.items.length === 0 && <EmptyState icon="box" title={tr('Расходов за период нет')} />}
           {list.items.map(e => (
             <div key={e.id}>
               <ListRow title={e.category_name}
-                sub={[[e.voided ? 'Отменен' : null, fmtDate(e.spent_on), e.location, e.method, e.comment].filter(Boolean).join(' · '), e.voided && e.void_reason ? `Причина: ${e.void_reason}` : null].filter(Boolean) as string[]}
+                sub={[[e.voided ? tr('Отменен') : null, fmtDate(e.spent_on), e.location, e.method && tr(e.method), e.comment].filter(Boolean).join(' · '), e.voided && e.void_reason ? tr('Причина: {void_reason}', { void_reason: e.void_reason }) : null].filter(Boolean) as string[]}
                 end={<Pill tone="neutral">{gel(e.amount)}</Pill>} />
               {!e.voided && (
                 <div className="ks-btns">
-                  <button type="button" className="ks-btn secondary sm" aria-label={`Изменить расход ${e.category_name} ${fmtDate(e.spent_on)}`} onClick={() => startEdit(e)}>Изменить</button>
-                  <button type="button" className="ks-btn secondary sm" aria-label={`Отменить расход ${e.category_name} ${fmtDate(e.spent_on)}`} onClick={() => { setForm(null); setFormErr(null); setReason(''); setVoidId(e.id); }}>Отменить расход</button>
+                  <button type="button" className="ks-btn secondary sm" aria-label={tr('Изменить расход {category_name} {x}', { category_name: e.category_name, x: fmtDate(e.spent_on) })} onClick={() => startEdit(e)}>{tr('Изменить')}</button>
+                  <button type="button" className="ks-btn secondary sm" aria-label={tr('Отменить расход {category_name} {x}', { category_name: e.category_name, x: fmtDate(e.spent_on) })} onClick={() => { setForm(null); setFormErr(null); setReason(''); setVoidId(e.id); }}>{tr('Отменить расход')}</button>
                 </div>
               )}
             </div>
           ))}
           {list.items.length < list.total && (
-            <button type="button" className="ks-btn" disabled={more} onClick={() => void loadMore()}>{more ? 'Загружаю…' : 'Показать еще'}</button>
+            <button type="button" className="ks-btn" disabled={more} onClick={() => void loadMore()}>{more ? tr('Загружаю…') : tr('Показать еще')}</button>
           )}
         </>
       )}

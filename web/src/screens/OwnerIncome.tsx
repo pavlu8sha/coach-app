@@ -6,6 +6,7 @@ import { useNavState } from '../nav';
 import { EmptyState, ListRow, Pill, Segmented } from '../ui/components';
 import { Loading } from './Message';
 import { gel, monthIso, monthName } from './MonthPayments';
+import { tr } from '../i18n';
 
 // Экран владельца клуба (#269, PR-C): подтвержденные поступления за период, только чтение.
 // Данные и право доступа дает сервер (owner_income_summary, owner_income_list; 0242): клуб и пользователь в вызов не передаются.
@@ -36,9 +37,9 @@ type Preset = 'month' | 'custom';
 type Dir = '' | 'receipt' | 'reversal';
 const PAGE = 50;
 const MAX_DAYS = 400;
-const SOURCE_ORDER: [string, string][] = [['subscription', 'Абонементы'], ['camp', 'Сборы'], ['match', 'Взносы за матчи'], ['tournament', 'Взносы за турниры'], ['service', 'Услуги']];
-const CAMP_KIND: Record<string, string> = { booking: 'бронь', payment: 'платеж', refund: 'возврат' };
-const SERVICE_KIND: Record<string, string> = { equipment: 'Экипировка', individual: 'Индивидуальное', extra: 'Доп. занятие', visit: 'Доп. посещение', own_visit: 'Оплата за визит', event: 'Мероприятие' };
+const SOURCE_ORDER: [string, string][] = [['subscription', tr('Абонементы')], ['camp', tr('Сборы')], ['match', tr('Взносы за матчи')], ['tournament', tr('Взносы за турниры')], ['service', tr('Услуги')]];
+const CAMP_KIND: Record<string, string> = { booking: tr('бронь'), payment: tr('платеж'), refund: tr('возврат') };
+const SERVICE_KIND: Record<string, string> = { equipment: tr('Экипировка'), individual: tr('Индивидуальное'), extra: tr('Доп. занятие'), visit: tr('Доп. посещение'), own_visit: tr('Оплата за визит'), event: tr('Мероприятие') };
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export const lastDay = (monthStart: string) => {
@@ -81,24 +82,24 @@ function merge<T extends Slice>(rows: T[], keyOf: (r: T) => { key: string; label
   }
   return [...m.values()].sort((a, b) => b.slice.total_sum - a.slice.total_sum || a.label.localeCompare(b.label));
 }
-const NO_BRANCH = 'Филиал не определен';
-const NO_GROUP = 'Без группы';
+const NO_BRANCH = tr('Филиал не определен');
+const NO_GROUP = tr('Без группы');
 
 const pct = (part: number, base: number) => (base > 0 ? `${Math.round((part / base) * 100)}%` : null);
 const slSub = (x: Slice, base: number) => [
-  x.reversals_sum === 0 ? `Поступления ${gel(x.receipts_sum)}` : `Поступления ${gel(x.receipts_sum)} · возвраты ${gel(x.reversals_sum)}`,
-  `записей ${x.receipts_count + x.reversals_count}`,
-  pct(x.total_sum, base) ? `${pct(x.total_sum, base)} от итога` : null,
+  x.reversals_sum === 0 ? tr('Поступления {x}', { x: gel(x.receipts_sum) }) : tr('Поступления {x} · возвраты {x2}', { x: gel(x.receipts_sum), x2: gel(x.reversals_sum) }),
+  tr('записей {reversals_count}', { reversals_count: x.receipts_count + x.reversals_count }),
+  pct(x.total_sum, base) ? tr('{x} от итога', { x: pct(x.total_sum, base) }) : null,
 ].filter(Boolean).join(' · ');
-const weekLabel = (iso: string) => `Неделя с ${fmtDate(iso)}`;
+const weekLabel = (iso: string) => tr('Неделя с {x}', { x: fmtDate(iso) });
 
 export const rowKind = (r: IncomeRow): string => {
-  if (r.source === 'subscription') return 'Абонемент';
-  if (r.source === 'camp') return `Сбор${r.kind && CAMP_KIND[r.kind] ? ` · ${CAMP_KIND[r.kind]}` : ''}`;
-  if (r.source === 'match') return 'Взнос за матч';
-  if (r.source === 'tournament') return 'Взнос за турнир';
-  if (r.source === 'service') return (r.kind && SERVICE_KIND[r.kind]) || 'Услуга';
-  return 'Платеж';
+  if (r.source === 'subscription') return tr('Абонемент');
+  if (r.source === 'camp') return `${tr('Сбор')}${r.kind && CAMP_KIND[r.kind] ? ` · ${CAMP_KIND[r.kind]}` : ''}`;
+  if (r.source === 'match') return tr('Взнос за матч');
+  if (r.source === 'tournament') return tr('Взнос за турнир');
+  if (r.source === 'service') return (r.kind && SERVICE_KIND[r.kind]) || tr('Услуга');
+  return tr('Платеж');
 };
 
 function Breakdowns({ bd, branchNote }: { bd: Breakdown; branchNote: boolean }) {
@@ -108,8 +109,8 @@ function Breakdowns({ bd, branchNote }: { bd: Breakdown; branchNote: boolean }) 
     return b ? { key: `l:${b}`, label: b } : { key: 'l:none', label: NO_BRANCH, unknown: true };
   });
   const noBranchAtAll = loc.length > 0 && loc.every(x => x.unknown);
-  const grp = merge(bd.by_group, r => (r.group_id ? { key: `g:${r.group_id}`, label: r.group_name ?? 'Группа' } : { key: 'g:none', label: NO_GROUP, unknown: true }));
-  const mth = merge(bd.by_method, r => ({ key: `m:${r.method}`, label: r.method }));
+  const grp = merge(bd.by_group, r => (r.group_id ? { key: `g:${r.group_id}`, label: r.group_name ?? tr('Группа') } : { key: 'g:none', label: NO_GROUP, unknown: true }));
+  const mth = merge(bd.by_method, r => ({ key: `m:${r.method}`, label: r.method ? tr(r.method) : r.method }));
   const prev = bd.previous;
   const diff = prev ? round2(bd.current.total_sum - prev.total_sum) : 0;
   const diffPct = prev && prev.total_sum > 0 ? `${diff >= 0 ? '+' : ''}${Math.round((diff / prev.total_sum) * 100)}%` : null;
@@ -120,28 +121,28 @@ function Breakdowns({ bd, branchNote }: { bd: Breakdown; branchNote: boolean }) 
     <>
       {prev && (
         <>
-          <h2 className="ks-list-head"><span>Прошлый период</span><span>{`${fmtDate(prev.from)} — ${fmtDate(prev.to)}`}</span></h2>
+          <h2 className="ks-list-head"><span>{tr('Прошлый период')}</span><span>{`${fmtDate(prev.from)} — ${fmtDate(prev.to)}`}</span></h2>
           <div className="ks-tiles">
-            <div className="ks-tile"><b>Сейчас</b>{gel(bd.current.total_sum)}</div>
-            <div className="ks-tile"><b>Было</b>{gel(prev.total_sum)}</div>
+            <div className="ks-tile"><b>{tr('Сейчас')}</b>{gel(bd.current.total_sum)}</div>
+            <div className="ks-tile"><b>{tr('Было')}</b>{gel(prev.total_sum)}</div>
           </div>
           <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>
-            Разница: {diff > 0 ? '+' : ''}{gel(diff)}{diffPct ? ` (${diffPct})` : ' (процент: нет данных)'}. Прошлый период: поступления {gel(prev.receipts_sum)}, возвраты {gel(prev.reversals_sum)}.
+            {tr('Разница: {x}', { x: `${diff > 0 ? '+' : ''}${gel(diff)}` })}{diffPct ? ` (${diffPct})` : tr(' (процент: нет данных)')}. {tr('Прошлый период: поступления {a}, возвраты {b}.', { a: gel(prev.receipts_sum), b: gel(prev.reversals_sum) })}
           </p>
         </>
       )}
-      <h2 className="ks-list-head"><span>Филиалы</span></h2>
-      {noBranchAtAll && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>Филиалов в данных нет: все записи без филиала.</p>}
+      <h2 className="ks-list-head"><span>{tr('Филиалы')}</span></h2>
+      {noBranchAtAll && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('Филиалов в данных нет: все записи без филиала.')}</p>}
       {rows(loc)}
       {loc.some(x => x.unknown) && !noBranchAtAll && (
-        <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>«{NO_BRANCH}»: взносы за матчи и турниры, индивидуальные занятия и мероприятия филиала не имеют, к филиалу их никто не приписывает.</p>
+        <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('«{NO_BRANCH}»: взносы за матчи и турниры, индивидуальные занятия и мероприятия филиала не имеют, к филиалу их никто не приписывает.', { NO_BRANCH })}</p>
       )}
-      {branchNote && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>Филиал берется по группе игрока, сбору, заказу или месту занятия, как в кассовом отчете; платежные записи его не хранят.</p>}
-      <h2 className="ks-list-head"><span>Группы</span></h2>
+      {branchNote && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('Филиал берется по группе игрока, сбору, заказу или месту занятия, как в кассовом отчете; платежные записи его не хранят.')}</p>}
+      <h2 className="ks-list-head"><span>{tr('Группы')}</span></h2>
       {rows(grp)}
-      <h2 className="ks-list-head"><span>Способ оплаты</span></h2>
+      <h2 className="ks-list-head"><span>{tr('Способ оплаты')}</span></h2>
       {rows(mth)}
-      <h2 className="ks-list-head"><span>Недели</span></h2>
+      <h2 className="ks-list-head"><span>{tr('Недели')}</span></h2>
       {bd.by_week.map(w => (
         <ListRow key={w.week_start} title={weekLabel(w.week_start)} sub={[slSub(w, base)]} end={<Pill tone={w.total_sum < 0 ? 'danger' : 'success'}>{gel(w.total_sum)}</Pill>} />
       ))}
@@ -170,8 +171,8 @@ function OtherIncomeBlock({ from, to }: { from: string; to: string }) {
   if (!data || data.items.length === 0) return null;
   return (
     <>
-      <h2 className="ks-list-head"><span>Прочие поступления</span><span>{gel(round2(Number(data.total_sum)))}</span></h2>
-      <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>Внесены вручную (спонсоры и т.п.), в суммы платежей родителей ниже не входят. Журнал: «Еще → Прочие поступления».</p>
+      <h2 className="ks-list-head"><span>{tr('Прочие поступления')}</span><span>{gel(round2(Number(data.total_sum)))}</span></h2>
+      <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('Внесены вручную (спонсоры и т.п.), в суммы платежей родителей ниже не входят. Журнал: «Еще → Прочие поступления».')}</p>
       {data.items.map(i => <ListRow key={i.id} title={i.source} sub={[[fmtDate(i.received_on), i.target_name].filter(Boolean).join(' · ')]} end={<Pill tone="neutral">{gel(Number(i.amount))}</Pill>} />)}
     </>
   );
@@ -195,21 +196,21 @@ function SubsBlock({ month }: { month: string }) {
       }
     })();
   }, [month]);
-  if (failed) return <p className="ks-muted" role="note">Абонементы за месяц сейчас недоступны, остальные данные показаны.</p>;
+  if (failed) return <p className="ks-muted" role="note">{tr('Абонементы за месяц сейчас недоступны, остальные данные показаны.')}</p>;
   if (!info) return <Loading />;
   return (
     <>
-      <h2 className="ks-list-head"><span>{`Абонементы за ${monthName(month).toLowerCase()}`}</span><span>{`${info.count}`}</span></h2>
+      <h2 className="ks-list-head"><span>{tr('Абонементы за {x}', { x: monthName(month).toLowerCase() })}</span><span>{`${info.count}`}</span></h2>
       <div className="ks-tiles">
-        <div className="ks-tile"><b>Начислено</b>{gel(Number(info.due_sum))}</div>
-        <div className="ks-tile"><b>Оплачено</b>{gel(Number(info.paid_sum))}</div>
+        <div className="ks-tile"><b>{tr('Начислено')}</b>{gel(Number(info.due_sum))}</div>
+        <div className="ks-tile"><b>{tr('Оплачено')}</b>{gel(Number(info.paid_sum))}</div>
       </div>
-      <ListRow title="Оплачено полностью" end={<Pill tone="success">{info.paid_count}</Pill>} />
-      <ListRow title="Оплачено частично" end={<Pill tone="neutral">{info.partial_count}</Pill>} />
-      <ListRow title="Не оплачено" end={<Pill tone={info.unpaid_count > 0 ? 'danger' : 'neutral'}>{info.unpaid_count}</Pill>} />
-      {info.closed_count > 0 && <ListRow title="Закрыто вручную (скидка, списание или оплата вне приложения)" end={<Pill tone="neutral">{info.closed_count}</Pill>} />}
+      <ListRow title={tr('Оплачено полностью')} end={<Pill tone="success">{info.paid_count}</Pill>} />
+      <ListRow title={tr('Оплачено частично')} end={<Pill tone="neutral">{info.partial_count}</Pill>} />
+      <ListRow title={tr('Не оплачено')} end={<Pill tone={info.unpaid_count > 0 ? 'danger' : 'neutral'}>{info.unpaid_count}</Pill>} />
+      {info.closed_count > 0 && <ListRow title={tr('Закрыто вручную (скидка, списание или оплата вне приложения)')} end={<Pill tone="neutral">{info.closed_count}</Pill>} />}
       <p className="ks-muted" role="note" style={{ margin: '4px 0' }}>
-        {`Платеж считается за тот месяц, за который его внесли (родители платят за следующий месяц с 22 числа). Внесено в этом месяце за другие месяцы: ${gel(Number(info.paid_in_month_for_other_sum))}; за этот месяц внесено в другие месяцы: ${gel(Number(info.paid_for_month_outside_sum))}.${Number(info.other_paid_sum) !== 0 ? ` Игроки без абонемента этого месяца: ${gel(Number(info.other_paid_sum))}.` : ''}`}
+        {tr('Платеж считается за тот месяц, за который его внесли (родители платят за следующий месяц с 22 числа). Внесено в этом месяце за другие месяцы: {x}; за этот месяц внесено в другие месяцы: {x2}.{x3}', { x: gel(Number(info.paid_in_month_for_other_sum)), x2: gel(Number(info.paid_for_month_outside_sum)), x3: Number(info.other_paid_sum) !== 0 ? tr(' Игроки без абонемента этого месяца: {x}.', { x: gel(Number(info.other_paid_sum)) }) : '' })}
       </p>
     </>
   );
@@ -236,27 +237,27 @@ function ServicesBlock({ month }: { month: string }) {
       }
     })();
   }, [month]);
-  if (failed) return <p className="ks-muted" role="note">Занятия за месяц сейчас недоступны, остальные данные показаны.</p>;
+  if (failed) return <p className="ks-muted" role="note">{tr('Занятия за месяц сейчас недоступны, остальные данные показаны.')}</p>;
   if (!info) return <Loading />;
-  const kinds: Array<[string, SvcKind]> = [['Индивидуальные', info.individual], ['Дополнительные', info.extra]];
+  const kinds: Array<[string, SvcKind]> = [[tr('Индивидуальные'), info.individual], [tr('Дополнительные'), info.extra]];
   if (info.individual.count + info.extra.count === 0) return null;
   return (
     <>
-      <h2 className="ks-list-head"><span>{`Занятия за ${monthName(month).toLowerCase()}`}</span><span>{`${info.individual.count + info.extra.count}`}</span></h2>
+      <h2 className="ks-list-head"><span>{tr('Занятия за {x}', { x: monthName(month).toLowerCase() })}</span><span>{`${info.individual.count + info.extra.count}`}</span></h2>
       {kinds.filter(([, k]) => k.count > 0).map(([name, k]) => (
         <div key={name}>
           <h2 className="ks-list-head"><span>{name}</span><span>{`${k.count}`}</span></h2>
           <div className="ks-tiles">
-            <div className="ks-tile"><b>Начислено</b>{gel(Number(k.due_sum))}</div>
-            <div className="ks-tile"><b>Оплачено</b>{gel(Number(k.paid_sum))}</div>
+            <div className="ks-tile"><b>{tr('Начислено')}</b>{gel(Number(k.due_sum))}</div>
+            <div className="ks-tile"><b>{tr('Оплачено')}</b>{gel(Number(k.paid_sum))}</div>
           </div>
-          <ListRow title="Оплачено полностью" end={<Pill tone="success">{k.paid_count}</Pill>} />
-          <ListRow title="Оплачено частично" end={<Pill tone="neutral">{k.partial_count}</Pill>} />
-          <ListRow title="Не оплачено" end={<Pill tone={k.unpaid_count > 0 ? 'danger' : 'neutral'}>{k.unpaid_count}</Pill>} />
+          <ListRow title={tr('Оплачено полностью')} end={<Pill tone="success">{k.paid_count}</Pill>} />
+          <ListRow title={tr('Оплачено частично')} end={<Pill tone="neutral">{k.partial_count}</Pill>} />
+          <ListRow title={tr('Не оплачено')} end={<Pill tone={k.unpaid_count > 0 ? 'danger' : 'neutral'}>{k.unpaid_count}</Pill>} />
         </div>
       ))}
       <p className="ks-muted" role="note" style={{ margin: '4px 0' }}>
-        {`Занятие считается за месяц, в котором оно проведено, независимо от даты платежа. Внесено в этом месяце за занятия других месяцев: ${gel(Number(info.paid_in_month_for_other_sum))}; за занятия этого месяца внесено в другие месяцы: ${gel(Number(info.paid_for_month_outside_sum))}.`}
+        {tr('Занятие считается за месяц, в котором оно проведено, независимо от даты платежа. Внесено в этом месяце за занятия других месяцев: {x}; за занятия этого месяца внесено в другие месяцы: {x2}.', { x: gel(Number(info.paid_in_month_for_other_sum)), x2: gel(Number(info.paid_for_month_outside_sum)) })}
       </p>
     </>
   );
@@ -338,17 +339,17 @@ export default function OwnerIncome() {
   const info = summary?.paid_flags_info;
   const flagsTotal = info ? Number(info.total.count) : flags ? flags.match + flags.tournament + flags.individual + flags.extra + (flags.visit ?? 0) + (flags.own_visit ?? 0) : 0;
   const flagKinds: { key: 'match' | 'tournament' | 'individual' | 'extra' | 'visit' | 'own_visit'; label: string }[] = [
-    { key: 'match', label: 'Матчи' }, { key: 'tournament', label: 'Турниры' }, { key: 'individual', label: 'Индивидуальные' },
-    { key: 'extra', label: 'Дополнительные' }, { key: 'visit', label: 'Доп. посещения' }, { key: 'own_visit', label: 'Оплата за визит' },
+    { key: 'match', label: tr('Матчи') }, { key: 'tournament', label: tr('Турниры') }, { key: 'individual', label: tr('Индивидуальные') },
+    { key: 'extra', label: tr('Дополнительные') }, { key: 'visit', label: tr('Доп. посещения') }, { key: 'own_visit', label: tr('Оплата за визит') },
   ];
 
   return (
     <main style={{ maxWidth: 560, margin: '0 auto', padding: '12px 16px calc(88px + var(--ks-safe-b))' }}>
-      <h1>Поступления</h1>
-      <Segmented label="Период" value={preset} onChange={choose} items={[{ value: 'month', label: 'Месяц' }, { value: 'custom', label: 'Период' }]} />
+      <h1>{tr('Поступления')}</h1>
+      <Segmented label={tr('Период')} value={preset} onChange={choose} items={[{ value: 'month', label: tr('Месяц') }, { value: 'custom', label: tr('Период') }]} />
       {preset === 'month' && (
         <div style={{ marginTop: 8 }}>
-          <label className="field">Месяц
+          <label className="field">{tr('Месяц')}
             <select value={from.slice(0, 8) + '01'} onChange={e => pickMonth(e.target.value)}>
               {[...new Set([...monthsBack(), from.slice(0, 8) + '01'])].sort().reverse().map(m => <option key={m} value={m}>{monthName(m)}</option>)}
             </select>
@@ -357,17 +358,17 @@ export default function OwnerIncome() {
       )}
       {preset === 'custom' && (
         <div className="ks-pair">
-          <label className="field">С<input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
-          <label className="field">По<input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
+          <label className="field">{tr('С')}<input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
+          <label className="field">{tr('По')}<input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
         </div>
       )}
       <div style={{ marginTop: 8 }}>
-        <Segmented label="Что показывать" value={dir} onChange={setDir} wrap items={[{ value: '', label: 'Все' }, { value: 'receipt', label: 'Поступления' }, { value: 'reversal', label: 'Отмены и возвраты' }]} />
+        <Segmented label={tr('Что показывать')} value={dir} onChange={setDir} wrap items={[{ value: '', label: tr('Все') }, { value: 'receipt', label: tr('Поступления') }, { value: 'reversal', label: tr('Отмены и возвраты') }]} />
       </div>
 
-      {to < from && <p role="alert" className="ks-muted">Конец периода раньше начала.</p>}
-      {to >= from && !periodOk && <p role="alert" className="ks-muted">Период не длиннее {MAX_DAYS} дней.</p>}
-      {denied && <p role="alert" className="ks-muted">Нет доступа к этому разделу.</p>}
+      {to < from && <p role="alert" className="ks-muted">{tr('Конец периода раньше начала.')}</p>}
+      {to >= from && !periodOk && <p role="alert" className="ks-muted">{tr('Период не длиннее {MAX_DAYS} дней.', { MAX_DAYS })}</p>}
+      {denied && <p role="alert" className="ks-muted">{tr('Нет доступа к этому разделу.')}</p>}
       {err && <p role="alert" className="ks-muted">{err}</p>}
       {periodOk && !denied && !err && !summary && <Loading />}
 
@@ -379,29 +380,29 @@ export default function OwnerIncome() {
         <>
           <h2 className="ks-list-head"><span>{from === to ? fmtDate(from) : `${fmtDate(from)} — ${fmtDate(to)}`}</span><span>{gel(round2(receipts + reversals))}</span></h2>
           <div className="ks-tiles">
-            <div className="ks-tile"><b>Поступления</b>{gel(receipts)}</div>
-            <div className="ks-tile"><b>Отмены и возвраты</b>{gel(reversals)}</div>
+            <div className="ks-tile"><b>{tr('Поступления')}</b>{gel(receipts)}</div>
+            <div className="ks-tile"><b>{tr('Отмены и возвраты')}</b>{gel(reversals)}</div>
           </div>
-          {clubs > 1 && <p className="ks-muted" style={{ margin: '0 0 8px' }}>Клубов: {clubs}, суммы показаны вместе.</p>}
+          {clubs > 1 && <p className="ks-muted" style={{ margin: '0 0 8px' }}>{tr('Клубов: {clubs}, суммы показаны вместе.', { clubs })}</p>}
 
-          <h2 className="ks-list-head"><span>По источникам</span></h2>
+          <h2 className="ks-list-head"><span>{tr('По источникам')}</span></h2>
           {SOURCE_ORDER.map(([key, label]) => (
             <ListRow key={key} title={label}
-              sub={[sum(key, 'reversals_sum') === 0 ? `Поступления ${gel(sum(key, 'receipts_sum'))}` : `Поступления ${gel(sum(key, 'receipts_sum'))} · возвраты ${gel(sum(key, 'reversals_sum'))}`]}
+              sub={[sum(key, 'reversals_sum') === 0 ? tr('Поступления {x}', { x: gel(sum(key, 'receipts_sum')) }) : tr('Поступления {x} · возвраты {x2}', { x: gel(sum(key, 'receipts_sum')), x2: gel(sum(key, 'reversals_sum')) })]}
               end={<Pill tone={sum(key, 'total_sum') < 0 ? 'danger' : 'success'}>{gel(sum(key, 'total_sum'))}</Pill>} />
           ))}
 
-          <h2 className="ks-list-head"><span>Что учтено</span></h2>
-          <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>Считаются только записи о деньгах: платеж, отмена, возврат.</p>
-          {summary.currency_not_stored && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>Валюта в данных не хранится: суммы показаны в лари, как в остальном приложении.</p>}
-          {summary.branch_unknown && !bd && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>Филиал в платежах не хранится: разбивки по филиалам нет.</p>}
+          <h2 className="ks-list-head"><span>{tr('Что учтено')}</span></h2>
+          <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('Считаются только записи о деньгах: платеж, отмена, возврат.')}</p>
+          {summary.currency_not_stored && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('Валюта в данных не хранится: суммы показаны в лари, как в остальном приложении.')}</p>}
+          {summary.branch_unknown && !bd && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('Филиал в платежах не хранится: разбивки по филиалам нет.')}</p>}
           {flagsTotal > 0 && flags && (
             <>
               <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>
-                Исторические отметки «оплачено» без записи о деньгах за все время (не по периоду): {flagsTotal}{info ? ` на ${gel(Number(info.total.sum))}` : ''}.
-                Это не подтвержденные поступления, в суммы и графики не входят.
+                {tr('Исторические отметки «оплачено» без записи о деньгах за все время (не по периоду): {n}', { n: flagsTotal })}{info ? tr(' на {x}', { x: gel(Number(info.total.sum)) }) : ''}.
+                {' '}{tr('Это не подтвержденные поступления, в суммы и графики не входят.')}
               </p>
-              <ul aria-label="Исторические отметки по видам" className="ks-muted" style={{ margin: '0 0 4px', paddingLeft: 20 }}>
+              <ul aria-label={tr('Исторические отметки по видам')} className="ks-muted" style={{ margin: '0 0 4px', paddingLeft: 20 }}>
                 {flagKinds.map(k => {
                   const n = info ? Number(info[k.key].count) : Number(flags[k.key] ?? 0);
                   return <li key={k.key}>{k.label}: {n}{info ? ` (${gel(Number(info[k.key].sum))})` : ''}</li>;
@@ -410,21 +411,21 @@ export default function OwnerIncome() {
             </>
           )}
           {summary.legacy_without_recorded_at > 0 && (
-            <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>Старых записей без времени внесения: {summary.legacy_without_recorded_at}.</p>
+            <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('Старых записей без времени внесения: {legacy_without_recorded_at}.', { legacy_without_recorded_at: summary.legacy_without_recorded_at })}</p>
           )}
 
           {bd && <Breakdowns bd={bd} branchNote={summary.branch_unknown} />}
-          {bdFailed && !bd && <p className="ks-muted" role="note" style={{ margin: '8px 0 4px' }}>Разрезы сейчас недоступны, сводка и операции выше не затронуты.</p>}
+          {bdFailed && !bd && <p className="ks-muted" role="note" style={{ margin: '8px 0 4px' }}>{tr('Разрезы сейчас недоступны, сводка и операции выше не затронуты.')}</p>}
 
-          <h2 className="ks-list-head"><span>Операции</span><span>{page.total_count}</span></h2>
-          {page.rows.length === 0 && <EmptyState icon="box" title="За период поступлений нет" />}
+          <h2 className="ks-list-head"><span>{tr('Операции')}</span><span>{page.total_count}</span></h2>
+          {page.rows.length === 0 && <EmptyState icon="box" title={tr('За период поступлений нет')} />}
           {page.rows.map(r => (
-            <ListRow key={`${r.source}:${r.source_id}`} title={r.player_name ?? 'Без имени'}
-              sub={[[r.direction === 'reversal' ? 'Отмена' : null, rowKind(r), fmtDate(r.paid_on), r.method].filter(Boolean).join(' · ')]}
+            <ListRow key={`${r.source}:${r.source_id}`} title={r.player_name ?? tr('Без имени')}
+              sub={[[r.direction === 'reversal' ? tr('Отмена') : null, rowKind(r), fmtDate(r.paid_on), r.method && tr(r.method)].filter(Boolean).join(' · ')]}
               end={<Pill tone={r.direction === 'reversal' ? 'danger' : 'success'}>{gel(r.amount)}</Pill>} />
           ))}
           {page.rows.length < page.total_count && (
-            <button type="button" className="ks-btn" disabled={more} onClick={() => void loadMore()}>{more ? 'Загружаю…' : 'Показать еще'}</button>
+            <button type="button" className="ks-btn" disabled={more} onClick={() => void loadMore()}>{more ? tr('Загружаю…') : tr('Показать еще')}</button>
           )}
         </>
       )}

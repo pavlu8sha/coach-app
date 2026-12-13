@@ -6,6 +6,7 @@ import { Loading } from './Message';
 import { gel } from './MonthPayments';
 import { tbilisiToday } from './OwnerExpenses';
 import { ownerRequestKey, clearOwnerRequestKey } from '../lib/ownerRequestKey';
+import { tr } from '../i18n';
 
 // Карточка «Бюджет» мероприятия или сбора для владельца (#269, шаг 4а). Условия: docs/acceptance/owner-finance-269-event-budget-2026-12-10.md.
 // Все считает сервер одним вызовом owner_event_budget (0269): клуб и пользователь в вызов не передаются; при сбое только ошибка, без частичных сумм.
@@ -22,31 +23,31 @@ type Kind = 'event' | 'camp';
 type Mode = null | 'line' | 'expense' | 'link' | 'income';
 
 const ERR: [string, string][] = [
-  ['bad name', 'Название строки: от 1 до 80 символов.'],
-  ['bad amount', 'Сумма должна быть больше нуля и не больше 10 000 000.'],
-  ['bad date', 'Дата не может быть в будущем или старше пяти лет.'],
-  ['bad category', 'Выберите категорию из списка (не архивную).'],
-  ['bad method', 'Способ оплаты: наличные или перевод.'],
-  ['bad source', 'Источник: от 1 до 120 символов.'],
-  ['bad line', 'Строка бюджета не найдена или в архиве: обновите экран.'],
-  ['bad expense', 'Расход не найден или уже отменен: обновите экран.'],
-  ['bad target', 'Мероприятие или сбор не найдены.'],
-  ['bad type', 'Тип строки менять нельзя.'],
-  ['request id reused', 'Данные изменились после неудачной попытки. Проверьте журнал и повторите.'],
-  ['request id required', 'Нужна свежая версия приложения: закройте и откройте его заново.'],
-  ['network', 'Нет связи. Попробуйте еще раз.'],
+  ['bad name', tr('Название строки: от 1 до 80 символов.')],
+  ['bad amount', tr('Сумма должна быть больше нуля и не больше 10 000 000.')],
+  ['bad date', tr('Дата не может быть в будущем или старше пяти лет.')],
+  ['bad category', tr('Выберите категорию из списка (не архивную).')],
+  ['bad method', tr('Способ оплаты: наличные или перевод.')],
+  ['bad source', tr('Источник: от 1 до 120 символов.')],
+  ['bad line', tr('Строка бюджета не найдена или в архиве: обновите экран.')],
+  ['bad expense', tr('Расход не найден или уже отменен: обновите экран.')],
+  ['bad target', tr('Мероприятие или сбор не найдены.')],
+  ['bad type', tr('Тип строки менять нельзя.')],
+  ['request id reused', tr('Данные изменились после неудачной попытки. Проверьте журнал и повторите.')],
+  ['request id required', tr('Нужна свежая версия приложения: закройте и откройте его заново.')],
+  ['network', tr('Нет связи. Попробуйте еще раз.')],
 ];
 // #1023: ключ операции прочего поступления (0278), общий с экраном «Прочие поступления»: одна и та же операция, один ключ
 const INC_SCOPE = 'other_income';
 const incWithKey = (a: Record<string, unknown>) => ({ ...a, p_request: ownerRequestKey(INC_SCOPE, a) });
-const budgetErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? 'Не получилось. Попробуйте еще раз.';
+const budgetErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? tr('Не получилось. Попробуйте еще раз.');
 const isForbidden = (e: { message: string; code?: string }) => e.code === '42501' || /forbidden/i.test(e.message);
 const num = (s: string) => Number(s.replace(/\s/g, '').replace(',', '.'));
 const dev = (fact: number, plan: number, kind: 'income' | 'expense') => {
   const d = Math.round((fact - plan) * 100) / 100;
-  if (d === 0) return 'по плану';
-  if (kind === 'expense') return d > 0 ? `перерасход ${gel(d)}` : `экономия ${gel(-d)}`;
-  return d > 0 ? `выше плана на ${gel(d)}` : `ниже плана на ${gel(-d)}`;
+  if (d === 0) return tr('по плану');
+  if (kind === 'expense') return d > 0 ? tr('перерасход {x}', { x: gel(d) }) : tr('экономия {x}', { x: gel(-d) });
+  return d > 0 ? tr('выше плана на {x}', { x: gel(d) }) : tr('ниже плана на {x}', { x: gel(-d) });
 };
 
 export default function OwnerBudget({ kind, id }: { kind: Kind; id: string }) {
@@ -120,7 +121,7 @@ export default function OwnerBudget({ kind, id }: { kind: Kind; id: string }) {
     if (r.error) setFormErr(budgetErr(r.error.message)); else setCands((r.data ?? []) as Cand[]);
   };
 
-  if (denied) return <p role="alert" className="ks-muted">Нет доступа к этому разделу.</p>;
+  if (denied) return <p role="alert" className="ks-muted">{tr('Нет доступа к этому разделу.')}</p>;
   if (err) return <p role="alert" className="ks-muted">{err}</p>;
   if (!data) return <Loading />;
 
@@ -132,138 +133,138 @@ export default function OwnerBudget({ kind, id }: { kind: Kind; id: string }) {
 
   return (
     <section>
-      <h2 className="ks-list-head"><span>Бюджет</span></h2>
-      {!data.has_budget && <p className="ks-muted" role="note">Бюджет не составлен. Это необязательно: платежи и расходы учитываются и без него.</p>}
-      {data.has_budget && <ListRow title="Доходы" sub={[`План ${gel(data.planned_income)} · факт ${gel(data.fact_income)}`, dev(data.fact_income, data.planned_income, 'income')]} end={<Pill tone="neutral">{gel(data.fact_income)}</Pill>} />}
-      {!data.has_budget && <ListRow title="Взносы участников" sub={['Платежи по данным кассы']} end={<Pill tone="neutral">{gel(data.fact_income)}</Pill>} />}
-      {other !== 0 && <ListRow title="Прочие поступления" sub={['Внесены вручную, например спонсоры; платежи участников выше']} end={<Pill tone="neutral">{gel(other)}</Pill>} />}
-      {data.has_budget && <ListRow title="Расходы" sub={[`План ${gel(data.planned_expense)} · факт ${gel(data.fact_expense)}`, dev(data.fact_expense, data.planned_expense, 'expense')]} end={<Pill tone="neutral">{gel(data.fact_expense)}</Pill>} />}
-      {!data.has_budget && <ListRow title="Расходы" sub={['Привязанные расходы журнала']} end={<Pill tone="neutral">{gel(data.fact_expense)}</Pill>} />}
-      <ListRow title="Результат без общих расходов клуба" sub={[data.has_budget ? `План ${gel(data.result_plan)} · факт ${gel(data.result_fact)}` : 'Доходы минус привязанные расходы']} end={<Pill tone={data.result_fact < 0 ? 'danger' : 'neutral'}>{gel(data.result_fact)}</Pill>} />
-      <p className="ks-muted" role="note" style={{ margin: '4px 0' }}>Общие расходы клуба между мероприятиями не распределяются.</p>
+      <h2 className="ks-list-head"><span>{tr('Бюджет')}</span></h2>
+      {!data.has_budget && <p className="ks-muted" role="note">{tr('Бюджет не составлен. Это необязательно: платежи и расходы учитываются и без него.')}</p>}
+      {data.has_budget && <ListRow title={tr('Доходы')} sub={[tr('План {x} · факт {x2}', { x: gel(data.planned_income), x2: gel(data.fact_income) }), dev(data.fact_income, data.planned_income, 'income')]} end={<Pill tone="neutral">{gel(data.fact_income)}</Pill>} />}
+      {!data.has_budget && <ListRow title={tr('Взносы участников')} sub={[tr('Платежи по данным кассы')]} end={<Pill tone="neutral">{gel(data.fact_income)}</Pill>} />}
+      {other !== 0 && <ListRow title={tr('Прочие поступления')} sub={[tr('Внесены вручную, например спонсоры; платежи участников выше')]} end={<Pill tone="neutral">{gel(other)}</Pill>} />}
+      {data.has_budget && <ListRow title={tr('Расходы')} sub={[tr('План {x} · факт {x2}', { x: gel(data.planned_expense), x2: gel(data.fact_expense) }), dev(data.fact_expense, data.planned_expense, 'expense')]} end={<Pill tone="neutral">{gel(data.fact_expense)}</Pill>} />}
+      {!data.has_budget && <ListRow title={tr('Расходы')} sub={[tr('Привязанные расходы журнала')]} end={<Pill tone="neutral">{gel(data.fact_expense)}</Pill>} />}
+      <ListRow title={tr('Результат без общих расходов клуба')} sub={[data.has_budget ? tr('План {x} · факт {x2}', { x: gel(data.result_plan), x2: gel(data.result_fact) }) : tr('Доходы минус привязанные расходы')]} end={<Pill tone={data.result_fact < 0 ? 'danger' : 'neutral'}>{gel(data.result_fact)}</Pill>} />
+      <p className="ks-muted" role="note" style={{ margin: '4px 0' }}>{tr('Общие расходы клуба между мероприятиями не распределяются.')}</p>
 
-      {data.lines.length > 0 && <h2 className="ks-list-head"><span>Строки бюджета</span><span>{activeLines.length}</span></h2>}
+      {data.lines.length > 0 && <h2 className="ks-list-head"><span>{tr('Строки бюджета')}</span><span>{activeLines.length}</span></h2>}
       {data.lines.map(l => (
         <ListRow key={l.id} title={l.name}
-          sub={[l.line_type === 'income' ? `Доход · план ${gel(l.planned)}${Number(l.fact_other ?? 0) !== 0 ? ` · прочие ${gel(l.fact_other ?? 0)}` : ''}` : `Расход · план ${gel(l.planned)} · факт ${gel(l.fact ?? 0)}`, l.line_type === 'expense' && !l.archived ? dev(l.fact ?? 0, l.planned, 'expense') : null, l.archived ? 'в архиве' : null].filter((x): x is string => !!x)}
-          end={l.archived ? <Pill tone="neutral">Архив</Pill> : undefined}
+          sub={[l.line_type === 'income' ? tr('Доход · план {x}{x2}', { x: gel(l.planned), x2: Number(l.fact_other ?? 0) !== 0 ? tr(' · прочие {x}', { x: gel(l.fact_other ?? 0) }) : '' }) : tr('Расход · план {x} · факт {x2}', { x: gel(l.planned), x2: gel(l.fact ?? 0) }), l.line_type === 'expense' && !l.archived ? dev(l.fact ?? 0, l.planned, 'expense') : null, l.archived ? tr('в архиве') : null].filter((x): x is string => !!x)}
+          end={l.archived ? <Pill tone="neutral">{tr('Архив')}</Pill> : undefined}
           onClick={() => (l.archived ? void run(() => supabase.rpc('owner_budget_line_archive', { p_id: l.id, p_archived: false })) : openLine(l))} />
       ))}
-      {data.fact_expense_no_line > 0 && <ListRow title="Без статьи" sub={['Расходы мероприятия без строки бюджета']} end={<Pill tone="neutral">{gel(data.fact_expense_no_line)}</Pill>} />}
+      {data.fact_expense_no_line > 0 && <ListRow title={tr('Без статьи')} sub={[tr('Расходы мероприятия без строки бюджета')]} end={<Pill tone="neutral">{gel(data.fact_expense_no_line)}</Pill>} />}
 
-      {data.expenses.length > 0 && <h2 className="ks-list-head"><span>Расходы мероприятия</span><span>{data.expenses.length}</span></h2>}
+      {data.expenses.length > 0 && <h2 className="ks-list-head"><span>{tr('Расходы мероприятия')}</span><span>{data.expenses.length}</span></h2>}
       {data.expenses.map(e => (
-        <ListRow key={e.id} title={e.category_name} sub={[[fmtDate(e.spent_on), lineName2(e.line_id) ?? 'без статьи', e.comment].filter(Boolean).join(' · ')]}
-          end={<span className="ks-btns"><Pill tone="neutral">{gel(e.amount)}</Pill><button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void run(() => supabase.rpc('owner_expense_unlink', { p_expense: e.id }))}>Снять</button></span>} />
+        <ListRow key={e.id} title={e.category_name} sub={[[fmtDate(e.spent_on), lineName2(e.line_id) ?? tr('без статьи'), e.comment].filter(Boolean).join(' · ')]}
+          end={<span className="ks-btns"><Pill tone="neutral">{gel(e.amount)}</Pill><button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void run(() => supabase.rpc('owner_expense_unlink', { p_expense: e.id }))}>{tr('Снять')}</button></span>} />
       ))}
 
-      {(data.other_income ?? []).length > 0 && <h2 className="ks-list-head"><span>Прочие поступления</span><span>{(data.other_income ?? []).length}</span></h2>}
+      {(data.other_income ?? []).length > 0 && <h2 className="ks-list-head"><span>{tr('Прочие поступления')}</span><span>{(data.other_income ?? []).length}</span></h2>}
       {(data.other_income ?? []).map(o => (
         <ListRow key={o.id} title={o.source} sub={[[fmtDate(o.received_on), lineName2(o.line_id), o.comment].filter(Boolean).join(' · ')]} end={<Pill tone="neutral">{gel(o.amount)}</Pill>} />
       ))}
 
       {mode === null && (
         <div className="ks-btns" style={{ marginTop: 8 }}>
-          <button type="button" className="ks-btn secondary" onClick={() => openLine(null)}>Добавить строку бюджета</button>
-          <button type="button" className="ks-btn secondary" onClick={() => void openExpense()}>Новый расход</button>
-          <button type="button" className="ks-btn secondary" onClick={() => void openLink()}>Привязать расход</button>
-          <button type="button" className="ks-btn secondary" onClick={openIncome}>Прочее поступление</button>
+          <button type="button" className="ks-btn secondary" onClick={() => openLine(null)}>{tr('Добавить строку бюджета')}</button>
+          <button type="button" className="ks-btn secondary" onClick={() => void openExpense()}>{tr('Новый расход')}</button>
+          <button type="button" className="ks-btn secondary" onClick={() => void openLink()}>{tr('Привязать расход')}</button>
+          <button type="button" className="ks-btn secondary" onClick={openIncome}>{tr('Прочее поступление')}</button>
         </div>
       )}
 
       {mode === 'line' && (
         <div style={{ marginTop: 8 }}>
-          <label className="field">Название строки
+          <label className="field">{tr('Название строки')}
             <input value={lineName} maxLength={80} onChange={e => setLineName(e.target.value)} />
           </label>
-          {lineId === null && <Segmented label="Тип строки" value={lineType} onChange={setLineType} items={[{ value: 'expense', label: 'Расход' }, { value: 'income', label: 'Доход' }]} />}
-          <label className="field">Плановая сумма, ₾
+          {lineId === null && <Segmented label={tr('Тип строки')} value={lineType} onChange={setLineType} items={[{ value: 'expense', label: tr('Расход') }, { value: 'income', label: tr('Доход') }]} />}
+          <label className="field">{tr('Плановая сумма, ₾')}
             <input inputMode="decimal" value={linePlan} onChange={e => setLinePlan(e.target.value)} />
           </label>
           {formErr && <p role="alert" className="ks-muted">{formErr}</p>}
           <div className="ks-btns">
-            <button type="button" className="ks-btn" disabled={busy} onClick={() => void run(() => supabase.rpc('owner_budget_line_save', { p_kind: kind, p_target: id, p_id: lineId, p_name: lineName, p_type: lineType, p_planned: num(linePlan) }))}>Сохранить строку</button>
-            {lineId && <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void run(() => supabase.rpc('owner_budget_line_archive', { p_id: lineId, p_archived: true }))}>В архив</button>}
-            <button type="button" className="ks-btn secondary" onClick={() => setMode(null)}>Отмена</button>
+            <button type="button" className="ks-btn" disabled={busy} onClick={() => void run(() => supabase.rpc('owner_budget_line_save', { p_kind: kind, p_target: id, p_id: lineId, p_name: lineName, p_type: lineType, p_planned: num(linePlan) }))}>{tr('Сохранить строку')}</button>
+            {lineId && <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void run(() => supabase.rpc('owner_budget_line_archive', { p_id: lineId, p_archived: true }))}>{tr('В архив')}</button>}
+            <button type="button" className="ks-btn secondary" onClick={() => setMode(null)}>{tr('Отмена')}</button>
           </div>
         </div>
       )}
 
       {mode === 'expense' && (
         <div style={{ marginTop: 8 }}>
-          <label className="field">Категория
+          <label className="field">{tr('Категория')}
             <select value={cat} onChange={e => setCat(e.target.value)}>
-              <option value="">Выберите</option>
+              <option value="">{tr('Выберите')}</option>
               {cats.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </label>
-          <label className="field">Статья бюджета
+          <label className="field">{tr('Статья бюджета')}
             <select value={expLine} onChange={e => setExpLine(e.target.value)}>
-              <option value="">Без статьи</option>
+              <option value="">{tr('Без статьи')}</option>
               {expenseLines.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
             </select>
           </label>
-          <label className="field">Дата<input type="date" value={spent} onChange={e => setSpent(e.target.value)} /></label>
-          <label className="field">Сумма, ₾<input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} /></label>
-          <label className="field">Способ оплаты
-            <select value={method} onChange={e => setMethod(e.target.value)}><option>Наличные</option><option>Перевод</option></select>
+          <label className="field">{tr('Дата')}<input type="date" value={spent} onChange={e => setSpent(e.target.value)} /></label>
+          <label className="field">{tr('Сумма, ₾')}<input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} /></label>
+          <label className="field">{tr('Способ оплаты')}
+            <select value={method} onChange={e => setMethod(e.target.value)}><option value="Наличные">{tr('Наличные')}</option><option value="Перевод">{tr('Перевод')}</option></select>
           </label>
-          <label className="field">Комментарий<input value={comment} maxLength={500} onChange={e => setComment(e.target.value)} /></label>
+          <label className="field">{tr('Комментарий')}<input value={comment} maxLength={500} onChange={e => setComment(e.target.value)} /></label>
           {formErr && <p role="alert" className="ks-muted">{formErr}</p>}
           <div className="ks-btns">
-            <button type="button" className="ks-btn" disabled={busy || !cat} onClick={() => void run(() => supabase.rpc('owner_event_expense_add', { p_kind: kind, p_target: id, p_line: expLine || null, p_category: cat, p_spent_on: spent, p_amount: num(amount), p_location: null, p_method: method, p_comment: comment.trim() || null }))}>Внести расход</button>
-            <button type="button" className="ks-btn secondary" onClick={() => setMode(null)}>Отмена</button>
+            <button type="button" className="ks-btn" disabled={busy || !cat} onClick={() => void run(() => supabase.rpc('owner_event_expense_add', { p_kind: kind, p_target: id, p_line: expLine || null, p_category: cat, p_spent_on: spent, p_amount: num(amount), p_location: null, p_method: method, p_comment: comment.trim() || null }))}>{tr('Внести расход')}</button>
+            <button type="button" className="ks-btn secondary" onClick={() => setMode(null)}>{tr('Отмена')}</button>
           </div>
         </div>
       )}
 
       {mode === 'income' && (
         <div style={{ marginTop: 8 }}>
-          <label className="field">Источник
-            <input value={incSource} maxLength={120} placeholder="Кто заплатил" onChange={e => setIncSource(e.target.value)} />
+          <label className="field">{tr('Источник')}
+            <input value={incSource} maxLength={120} placeholder={tr('Кто заплатил')} onChange={e => setIncSource(e.target.value)} />
           </label>
           {incomeLines.length > 0 && (
-            <label className="field">Строка дохода
+            <label className="field">{tr('Строка дохода')}
               <select value={incLine} onChange={e => setIncLine(e.target.value)}>
-                <option value="">Без строки</option>
+                <option value="">{tr('Без строки')}</option>
                 {incomeLines.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
               </select>
             </label>
           )}
-          <label className="field">Дата<input type="date" value={spent} onChange={e => setSpent(e.target.value)} /></label>
-          <label className="field">Сумма, ₾<input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} /></label>
-          <label className="field">Способ
-            <select value={method} onChange={e => setMethod(e.target.value)}><option>Наличные</option><option>Перевод</option></select>
+          <label className="field">{tr('Дата')}<input type="date" value={spent} onChange={e => setSpent(e.target.value)} /></label>
+          <label className="field">{tr('Сумма, ₾')}<input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} /></label>
+          <label className="field">{tr('Способ')}
+            <select value={method} onChange={e => setMethod(e.target.value)}><option value="Наличные">{tr('Наличные')}</option><option value="Перевод">{tr('Перевод')}</option></select>
           </label>
-          <label className="field">Комментарий<input value={comment} maxLength={500} onChange={e => setComment(e.target.value)} /></label>
-          <p className="ks-muted" role="note">Платежи участников повторно не вносятся: они уже в доходах.</p>
+          <label className="field">{tr('Комментарий')}<input value={comment} maxLength={500} onChange={e => setComment(e.target.value)} /></label>
+          <p className="ks-muted" role="note">{tr('Платежи участников повторно не вносятся: они уже в доходах.')}</p>
           {formErr && <p role="alert" className="ks-muted">{formErr}</p>}
           <div className="ks-btns">
-            <button type="button" className="ks-btn" disabled={busy || !incSource.trim()} onClick={() => void run(() => supabase.rpc('owner_other_income_add', incWithKey({ p_received_on: spent, p_amount: num(amount), p_source: incSource.trim(), p_method: method, p_comment: comment.trim() || null, p_kind: kind, p_target: id, p_line: incLine || null })), () => clearOwnerRequestKey(INC_SCOPE))}>Внести поступление</button>
-            <button type="button" className="ks-btn secondary" onClick={() => setMode(null)}>Отмена</button>
+            <button type="button" className="ks-btn" disabled={busy || !incSource.trim()} onClick={() => void run(() => supabase.rpc('owner_other_income_add', incWithKey({ p_received_on: spent, p_amount: num(amount), p_source: incSource.trim(), p_method: method, p_comment: comment.trim() || null, p_kind: kind, p_target: id, p_line: incLine || null })), () => clearOwnerRequestKey(INC_SCOPE))}>{tr('Внести поступление')}</button>
+            <button type="button" className="ks-btn secondary" onClick={() => setMode(null)}>{tr('Отмена')}</button>
           </div>
         </div>
       )}
 
       {mode === 'link' && (
         <div style={{ marginTop: 8 }}>
-          <h2 className="ks-list-head"><span>Расходы без привязки</span></h2>
+          <h2 className="ks-list-head"><span>{tr('Расходы без привязки')}</span></h2>
           {expenseLines.length > 0 && (
-            <label className="field">Статья бюджета для привязки
+            <label className="field">{tr('Статья бюджета для привязки')}
               <select value={expLine} onChange={e => setExpLine(e.target.value)}>
-                <option value="">Без статьи</option>
+                <option value="">{tr('Без статьи')}</option>
                 {expenseLines.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
               </select>
             </label>
           )}
           {cands === null && !formErr && <Loading />}
-          {cands !== null && cands.length === 0 && <p className="ks-muted" role="note">Непривязанных расходов за последние 13 месяцев нет.</p>}
+          {cands !== null && cands.length === 0 && <p className="ks-muted" role="note">{tr('Непривязанных расходов за последние 13 месяцев нет.')}</p>}
           {(cands ?? []).map(c => (
             <ListRow key={c.id} title={c.category_name} sub={[[fmtDate(c.spent_on), c.comment].filter(Boolean).join(' · ')]}
-              end={<span className="ks-btns"><Pill tone="neutral">{gel(c.amount)}</Pill><button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void run(() => supabase.rpc('owner_expense_link', { p_expense: c.id, p_kind: kind, p_target: id, p_line: expLine || null }))}>Привязать</button></span>} />
+              end={<span className="ks-btns"><Pill tone="neutral">{gel(c.amount)}</Pill><button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void run(() => supabase.rpc('owner_expense_link', { p_expense: c.id, p_kind: kind, p_target: id, p_line: expLine || null }))}>{tr('Привязать')}</button></span>} />
           ))}
           {formErr && <p role="alert" className="ks-muted">{formErr}</p>}
-          <div className="ks-btns"><button type="button" className="ks-btn secondary" onClick={() => setMode(null)}>Закрыть</button></div>
+          <div className="ks-btns"><button type="button" className="ks-btn secondary" onClick={() => setMode(null)}>{tr('Закрыть')}</button></div>
         </div>
       )}
     </section>
