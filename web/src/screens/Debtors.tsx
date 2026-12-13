@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { hasSubscription, today, errMsg } from '../lib/coach';
 import { DEBT_START } from '../lib/debtSeason';
 import { supabase } from '../lib/supabase';
 import { addPayment, paymentError, DUPLICATE_PAYMENT_NOTE } from '../lib/paymentAdd';
-import { EmptyState, ListRow, Pill } from '../ui/components';
+import { EmptyState, ListRow, Pill, Segmented } from '../ui/components';
+import AllDebts from './AllDebts';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { closureFlags, useClosure, type ClosureKind } from '../ui/ClosureSheet';
 import { Failure, Loading } from './Message';
@@ -35,13 +36,29 @@ const monthsList = (withNext = false) => {
 
 // Для администратора: должники по абонементу за месяц, скидки и включение показа долга родителям (docs/DEBT_RULES.md).
 // Месяц по умолчанию зависит от порога payments.nextMonthDay: пока настройки не загружены, экран не открываем (иначе при пороге не 22 мелькал бы декабрь).
+type View = 'month' | 'all';
+
+// «Должники»: по-прежнему абонемент за месяц и сводка «Все долги» по всем направлениям (#269, решение владельца 01.12.2026)
 export default function Debtors() {
-  const settings = useClubSettings();
-  if (!settings.loaded) return <Loading title={tr('Должники')} bar />;
-  return <DebtorsView withNext={nextMonthDueFor(settings.values)} />;
+  const [view, setView] = useNavState<View>('db.view', 'month', { persist: { kind: 'enum', values: ['month', 'all'] } });
+  const switcher = <Segmented label={tr('Вид должников')} value={view} onChange={setView} items={[{ value: 'month', label: tr('Абонемент за месяц') }, { value: 'all', label: tr('Все долги') }]} />;
+  if (view === 'all') return (
+    <main className="page">
+      <h1>{tr('Должники')}</h1>
+      {switcher}
+      <AllDebts />
+    </main>
+  );
+  return <DebtorsMonth switcher={switcher} />;
 }
 
-function DebtorsView({ withNext }: { withNext: boolean }) {
+function DebtorsMonth({ switcher }: { switcher: ReactNode }) {
+  const settings = useClubSettings();
+  if (!settings.loaded) return <Loading title={tr('Должники')} bar />;
+  return <DebtorsView withNext={nextMonthDueFor(settings.values)} switcher={switcher} />;
+}
+
+function DebtorsView({ withNext, switcher }: { withNext: boolean; switcher: ReactNode }) {
   const months = useMemo(() => monthsList(withNext), [withNext]);
   const [month, setMonth] = useNavState('db.month', months[0] ?? DEBT_START);
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -156,6 +173,7 @@ function DebtorsView({ withNext }: { withNext: boolean }) {
   return (
     <main className="page">
       <h1>{tr('Должники')}</h1>
+      {switcher}
       <select className="ks-select" aria-label={tr('Месяц')} value={month} onChange={e => { setRows(null); setMonth(e.target.value); }}>
         {months.map(m => (
           <option key={m} value={m}>{monthName(m)}</option>

@@ -1,0 +1,131 @@
+-- pgTAP: «Все долги» (0286, docs/CLUB_DUES_ACCEPTANCE.md): club_dues() показывает администратору все открытые долги клуба
+-- по всем направлениям, одно обязательство одной строкой; тренеру и родителю закрыто, anon не может вызвать.
+begin;
+create extension if not exists pgtap;
+select plan(22);
+
+insert into clubs (id, name) values ('00000000-0000-0000-0000-00000000c001', 'Клуб');
+insert into users (id, telegram_id, display_name, is_admin) values
+  ('00000000-0000-0000-0000-0000000000a1', 9301, 'Админ', true),
+  ('00000000-0000-0000-0000-0000000000b1', 9302, 'Родитель', false),
+  ('00000000-0000-0000-0000-0000000000b2', 9303, 'Второй родитель', false);
+insert into groups (id, club_id, name, location) values
+  ('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-00000000c001', 'U9', 'Isani');
+insert into prices (club_id, group_id, kind, amount, valid_from) values
+  ('00000000-0000-0000-0000-00000000c001', '00000000-0000-0000-0000-0000000000f1', 'subscription', 100, '2026-09-01');
+-- external_id задан: дата добавления игрока не ограничивает месяцы (0248)
+insert into players (id, club_id, group_id, full_name, status, external_id) values
+  ('00000000-0000-0000-0000-00000000d001', '00000000-0000-0000-0000-00000000c001', '00000000-0000-0000-0000-0000000000f1', 'Аня', 'active', 'X1'),
+  ('00000000-0000-0000-0000-00000000d002', '00000000-0000-0000-0000-00000000c001', '00000000-0000-0000-0000-0000000000f1', 'Боря', 'inactive', 'X2');
+-- у Ани два родителя: долг не должен удваиваться
+insert into player_guardians (player_id, user_id, consent_version, consent_given_at) values
+  ('00000000-0000-0000-0000-00000000d001', '00000000-0000-0000-0000-0000000000b1', 'v', now()),
+  ('00000000-0000-0000-0000-00000000d001', '00000000-0000-0000-0000-0000000000b2', 'v', now());
+
+-- абонемент Ани: текущий месяц без строки и без оплаты (100), прошлый месяц со строкой и оплатой 40 (60), позапрошлый со скидкой (нет долга)
+insert into subscriptions (player_id, group_id, month, discount, closed_kind, closed_reason) values
+  ('00000000-0000-0000-0000-00000000d001', '00000000-0000-0000-0000-0000000000f1', (date_trunc('month', tbilisi_day(now())) - interval '1 month')::date, false, null, null),
+  ('00000000-0000-0000-0000-00000000d001', '00000000-0000-0000-0000-0000000000f1', (date_trunc('month', tbilisi_day(now())) - interval '2 month')::date, true, 'discount', 'тест');
+insert into payments (player_id, amount, paid_on, for_month) values
+  ('00000000-0000-0000-0000-00000000d001', 40, tbilisi_day(now()), (date_trunc('month', tbilisi_day(now())) - interval '1 month')::date);
+
+-- экипировка: ушедший Боря должен 50; отмененный заказ Ани долгом не считается
+-- отмененный заказ сразу создать нельзя (защита 0185), поэтому вставка без триггеров, как в ops_equipment_number_profile_test
+set local session_replication_role = replica;
+insert into equipment_orders (id, club_id, player_id, ordered_on, total, paid, location, status, cancelled_at, status_before_cancel) values
+  ('00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-00000000c001', '00000000-0000-0000-0000-00000000d002', '2026-10-10', 80, 30, 'Ortachala', 'new', null, null),
+  ('00000000-0000-0000-0000-0000000000e2', '00000000-0000-0000-0000-00000000c001', '00000000-0000-0000-0000-00000000d001', '2026-10-10', 90, 0, 'Isani', 'cancelled', now(), 'new');
+insert into equipment_order_lines (order_id, kit, quantity, unit_price) values ('00000000-0000-0000-0000-0000000000e1', 'Форма', 1, 80);
+set local session_replication_role = origin;
+
+-- индивидуальные: прошедшее неоплаченное — долг, будущее — нет
+insert into individual_sessions (id, club_id, external_id, starts_at, goalkeepers) values
+  ('00000000-0000-0000-0000-0000000005a1', '00000000-0000-0000-0000-00000000c001', 'i1', now() at time zone 'Asia/Tbilisi' - interval '3 days', true),
+  ('00000000-0000-0000-0000-0000000005a2', '00000000-0000-0000-0000-00000000c001', 'i2', now() at time zone 'Asia/Tbilisi' + interval '3 days', false);
+insert into individual_bookings (session_id, player_id, amount, paid) values
+  ('00000000-0000-0000-0000-0000000005a1', '00000000-0000-0000-0000-00000000d001', 50, false),
+  ('00000000-0000-0000-0000-0000000005a2', '00000000-0000-0000-0000-00000000d001', 50, false);
+
+-- дополнительные: прошедшая — долг, отмененная — нет
+insert into extra_sessions (id, club_id, starts_on, amount, place, cancelled_at) values
+  ('00000000-0000-0000-0000-0000000005e1', '00000000-0000-0000-0000-00000000c001', tbilisi_day(now()) - 2, 20, 'Зал', null),
+  ('00000000-0000-0000-0000-0000000005e2', '00000000-0000-0000-0000-00000000c001', tbilisi_day(now()) - 3, 20, 'Зал', now());
+insert into extra_bookings (session_id, player_id, paid) values
+  ('00000000-0000-0000-0000-0000000005e1', '00000000-0000-0000-0000-00000000d001', false),
+  ('00000000-0000-0000-0000-0000000005e2', '00000000-0000-0000-0000-00000000d001', false);
+
+-- сбор: цена 300, внесено 100 — остаток 200
+insert into camps (id, club_id, name, starts_on, ends_on, location) values
+  ('00000000-0000-0000-0000-0000000006c1', '00000000-0000-0000-0000-00000000c001', 'Winter Camp', '2027-01-02', '2027-01-09', 'Surami');
+insert into camp_participants (id, camp_id, player_id, amount, status) values
+  ('00000000-0000-0000-0000-0000000006d1', '00000000-0000-0000-0000-0000000006c1', '00000000-0000-0000-0000-00000000d001', 300, 'registered');
+insert into camp_payments (camp_id, participant_id, player_id, amount, paid_on, kind) values
+  ('00000000-0000-0000-0000-0000000006c1', '00000000-0000-0000-0000-0000000006d1', '00000000-0000-0000-0000-00000000d001', 100, tbilisi_day(now()), 'payment');
+
+-- матчи: флаг paid без платежей (импорт) — оплачено; частичная оплата 10 из 25 — остаток 15
+insert into matches (id, club_id, played_on, team, opponent) values
+  ('00000000-0000-0000-0000-0000000007a1', '00000000-0000-0000-0000-00000000c001', '2026-10-05', 'U9', 'Dinamo'),
+  ('00000000-0000-0000-0000-0000000007a2', '00000000-0000-0000-0000-00000000c001', '2026-10-12', 'U9', 'Locomotive');
+insert into match_fees (match_id, player_id, amount, paid) values
+  ('00000000-0000-0000-0000-0000000007a1', '00000000-0000-0000-0000-00000000d001', 25, true),
+  ('00000000-0000-0000-0000-0000000007a2', '00000000-0000-0000-0000-00000000d001', 25, false);
+insert into match_payments (match_id, player_id, amount, paid_on) values
+  ('00000000-0000-0000-0000-0000000007a2', '00000000-0000-0000-0000-00000000d001', 10, '2026-10-12');
+
+-- события: отмененный турнир долга не дает
+insert into tournaments (id, club_id, team, kind, name, fee, status) values
+  ('00000000-0000-0000-0000-0000000008a1', '00000000-0000-0000-0000-00000000c001', 'U9', 'cup', 'Кубок', 30, 'active'),
+  ('00000000-0000-0000-0000-0000000008a2', '00000000-0000-0000-0000-00000000c001', 'U9', 'cup', 'Отмененный', 30, 'active');
+insert into tournament_fees (tournament_id, player_id, amount, paid) values
+  ('00000000-0000-0000-0000-0000000008a1', '00000000-0000-0000-0000-00000000d001', 30, false),
+  ('00000000-0000-0000-0000-0000000008a2', '00000000-0000-0000-0000-00000000d001', 30, false);
+-- взнос остается в таблице, турнир отменяют после записи (как в жизни)
+update tournaments set status = 'cancelled', cancelled_at = now() where id = '00000000-0000-0000-0000-0000000008a2';
+
+-- мероприятия клуба: открытое — долг, черновик — нет
+insert into club_events (id, club_id, name, starts_on, place, base_price, status) values
+  ('00000000-0000-0000-0000-0000000009a1', '00000000-0000-0000-0000-00000000c001', 'Поход', '2026-11-20', 'Боржоми', 40, 'active'),
+  ('00000000-0000-0000-0000-0000000009a2', '00000000-0000-0000-0000-00000000c001', 'Черновик', '2026-12-20', null, 40, 'draft');
+insert into club_event_participants (event_id, player_id, status) values
+  ('00000000-0000-0000-0000-0000000009a1', '00000000-0000-0000-0000-00000000d001', 'active'),
+  ('00000000-0000-0000-0000-0000000009a2', '00000000-0000-0000-0000-00000000d001', 'active');
+
+create or replace function as_user(uid uuid) returns void language plpgsql as $$
+begin
+  perform set_config('role', 'authenticated', true);
+  perform set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true);
+end $$;
+
+select as_user('00000000-0000-0000-0000-0000000000a1');
+create temp table d on commit drop as select * from club_dues();
+reset role;
+
+select is((select count(*)::int from d where kind = 'sub' and on_date <= date_trunc('month', tbilisi_day(now()))::date), 2, 'абонемент: текущий месяц и прошлый с частичной оплатой; месяц со скидкой не долг');
+select is((select debt from d where kind = 'sub' and on_date = date_trunc('month', tbilisi_day(now()))::date), 100::numeric, 'абонемент текущего месяца без оплаты: 100');
+select is((select debt from d where kind = 'sub' and on_date = (date_trunc('month', tbilisi_day(now())) - interval '1 month')::date), 60::numeric, 'абонемент с оплатой 40 из 100: долг 60');
+select is((select location from d where kind = 'sub' limit 1), 'Isani', 'абонемент: филиал из группы абонемента');
+select is((select count(*)::int from d where kind = 'sub' and player_id = '00000000-0000-0000-0000-00000000d001' and on_date <= date_trunc('month', tbilisi_day(now()))::date), 2, 'два родителя у ребенка не удваивают долг');
+select is((select debt from d where kind = 'eq'), 50::numeric, 'экипировка ушедшего игрока: 80 минус 30');
+select is((select player_status from d where kind = 'eq'), 'inactive', 'долг ушедшего игрока виден со статусом');
+select is((select count(*)::int from d where kind = 'eq'), 1, 'отмененный заказ экипировки не долг');
+select is((select count(*)::int from d where kind = 'ind'), 1, 'индивидуальные: прошедшее неоплаченное видно, будущее нет');
+select is((select detail from d where kind = 'ind'), 'gk', 'вратарская тренировка помечена');
+select is((select count(*)::int from d where kind = 'extra'), 1, 'отмененная дополнительная тренировка не долг');
+select is((select debt from d where kind = 'camp'), 200::numeric, 'сбор: 300 минус 100');
+select is((select location from d where kind = 'camp'), 'Surami', 'сбор: место из карточки сбора');
+select is((select count(*)::int from d where kind = 'match'), 1, 'матч с флагом оплаты из импорта не долг');
+select is((select debt from d where kind = 'match'), 15::numeric, 'матч: 25 минус 10');
+select is((select count(*)::int from d where kind = 'event'), 1, 'отмененный турнир не долг');
+select is((select debt from d where kind = 'club_event'), 40::numeric, 'мероприятие клуба: цена 40 без оплат');
+select is((select count(*)::int from d where kind = 'club_event'), 1, 'черновик мероприятия не долг');
+select is((select count(*)::int from d where debt <= 0), 0, 'в сводке только строки с остатком больше нуля');
+
+select as_user('00000000-0000-0000-0000-0000000000b1');
+select throws_ok('select * from club_dues()', '42501', 'forbidden', 'родителю сводка закрыта');
+reset role;
+
+select ok(not has_function_privilege('anon', 'public.club_dues()', 'execute'), 'anon не может вызвать club_dues');
+select ok(has_function_privilege('authenticated', 'public.club_dues()', 'execute'), 'authenticated может вызвать (проверка прав внутри)');
+
+select * from finish();
+rollback;

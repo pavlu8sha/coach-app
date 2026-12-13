@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0285 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0286 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -516,7 +516,13 @@ with m(migration, applied) as (values
     and has_function_privilege('authenticated', to_regprocedure('public.event_pay_req(uuid,uuid,uuid[],numeric,date,text,text)'), 'execute')
     and not has_function_privilege('authenticated', to_regprocedure('public.fee_pay_request_run(uuid,text,uuid,uuid[],numeric,date,text,text)'), 'execute')
   ), false)),
-  ('0285_consent_lawyer_v2_en', coalesce((select count(*) = 2 from consent_versions where version in ('lawyer-2026-11-v2', 'lawyer-2026-11-v2-en') and active and coach_contacts), false))
+  ('0285_consent_lawyer_v2_en', coalesce((select count(*) = 2 from consent_versions where version in ('lawyer-2026-11-v2', 'lawyer-2026-11-v2-en') and active and coach_contacts), false)),
+  ('0286_club_dues', coalesce((
+    to_regprocedure('public.club_dues()') is not null
+    and has_function_privilege('authenticated', to_regprocedure('public.club_dues()'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.club_dues()'), 'execute')
+    and pg_get_functiondef(to_regprocedure('public.club_dues()')) like '%is_admin()%'
+  ), false))
 ),
 overrides(migration, status) as (
   select '0047_ind_no_autobook', case
