@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { addDays, coachError, fmtDate, hasSubscription, today, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { addPayment, clearPaymentKey, paymentError, DUPLICATE_PAYMENT_NOTE } from '../lib/paymentAdd';
+import { feePayError, newFeeKey, payFee } from '../lib/feePay';
 import { EmptyState, ListRow, Pill, SearchInput } from '../ui/components';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { useClosure } from '../ui/ClosureSheet';
@@ -31,7 +32,7 @@ const JUMPS = [
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const SECTIONS = ['Абонемент', 'Экипировка', 'Индивидуальные и вратари', 'Дополнительные тренировки', 'Сборы', 'Взносы матчей', 'Взносы событий', 'Доп. посещения', 'Оплата за визит'];
 const EVENT_KIND: Record<string, string> = { championship: tr('Чемпионат'), festival: tr('Фестиваль'), cup: tr('Кубок') };
-const errText = (m: string) => (m.includes('paid above total') ? tr('Оплата больше суммы заказа.') : m.includes('bad amount') ? tr('Сумма указана неверно.') : coachError(m));
+const errText = (m: string) => (m.includes('paid above total') ? tr('Оплата больше суммы заказа.') : m.includes('bad amount') ? tr('Сумма указана неверно.') : feePayError(m, coachError));
 
 /** Все, что игрок должен: абонемент по месяцам, заказы экипировки, занятия, сборы, взносы матчей и событий. Платеж по строке идет в нужный раздел. */
 async function loadDues(p: Pl, nextDue = false): Promise<{ dues: Due[]; missing: string[]; uncalc: boolean }> {
@@ -130,7 +131,7 @@ async function loadDues(p: Pl, nextDue = false): Promise<{ dues: Due[]; missing:
       const got = paidOf(pays, f.match_id, fee, f.paid);
       if (fee <= 0 || got >= fee) return;
       const m = f.matches;
-      out.push({ key: 'mf' + f.match_id, kind: 'match', section: SECTIONS[5], title: m ? `${fmtDate(m.played_on)} · ${m.team}${m.opponent ? ` — ${m.opponent}` : ''}` : tr('Матч'), sub: m?.kind === 'friendly' ? tr('товарищеская игра') : undefined, due: fee, paid: got, pay: (amount, method, date) => supabase.rpc('match_pay', { m: f.match_id, ids: [p.id], amt: r2(amount), d: date, mth: method, cmt: null }) });
+      out.push({ key: 'mf' + f.match_id, kind: 'match', section: SECTIONS[5], title: m ? `${fmtDate(m.played_on)} · ${m.team}${m.opponent ? ` — ${m.opponent}` : ''}` : tr('Матч'), sub: m?.kind === 'friendly' ? tr('товарищеская игра') : undefined, due: fee, paid: got, pay: (amount, method, date, req) => payFee({ kind: 'match', target: f.match_id, ids: [p.id], amt: r2(amount), d: date, mth: method, cmt: null }, req ?? newFeeKey()) });
     });
   }
   if (tFees.error || tPays.error) missing.push(tr('взносы событий'));
@@ -142,7 +143,7 @@ async function loadDues(p: Pl, nextDue = false): Promise<{ dues: Due[]; missing:
       const got = paidOf(pays, f.tournament_id, fee, f.paid);
       if (fee <= 0 || got >= fee) return;
       const t = f.tournaments;
-      out.push({ key: 'tf' + f.tournament_id, kind: 'event', section: SECTIONS[6], title: t ? (t.name?.trim() || `${EVENT_KIND[t.kind] ?? tr('Событие')} ${t.team}`) : tr('Событие'), sub: t?.name && t.kind ? `${EVENT_KIND[t.kind] ?? ''} ${t.team}`.trim() : undefined, due: fee, paid: got, pay: (amount, method, date) => supabase.rpc('event_pay', { t: f.tournament_id, ids: [p.id], amt: r2(amount), d: date, mth: method, cmt: null }) });
+      out.push({ key: 'tf' + f.tournament_id, kind: 'event', section: SECTIONS[6], title: t ? (t.name?.trim() || `${EVENT_KIND[t.kind] ?? tr('Событие')} ${t.team}`) : tr('Событие'), sub: t?.name && t.kind ? `${EVENT_KIND[t.kind] ?? ''} ${t.team}`.trim() : undefined, due: fee, paid: got, pay: (amount, method, date, req) => payFee({ kind: 'event', target: f.tournament_id, ids: [p.id], amt: r2(amount), d: date, mth: method, cmt: null }, req ?? newFeeKey()) });
     });
   }
   // доп. посещения тренировок других групп (0178): остаток = сумма посещения; сбой чтения не ломает остальные разделы
@@ -509,7 +510,7 @@ function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, locke
   // другие данные получают новый ключ. После успешной записи ключ сбрасывается.
   const reqRef = useRef<{ sig: string; key: string } | null>(null);
   const reqFor = (sig: string) => {
-    if (!reqRef.current || reqRef.current.sig !== sig) reqRef.current = { sig, key: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}` };
+    if (!reqRef.current || reqRef.current.sig !== sig) reqRef.current = { sig, key: newFeeKey() };
     return reqRef.current.key;
   };
   // Скидка на доп. посещение: новая сумма к оплате, 0 закрывает посещение без оплаты; причина обязательна, автор и прежняя сумма пишутся в журнал (0221)

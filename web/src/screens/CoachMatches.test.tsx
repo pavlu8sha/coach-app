@@ -877,7 +877,7 @@ describe('Взносы события (администратор)', () => {
       { player_id: 'p2', full_name: 'Сидоров Ян', group_name: 'U9', due: 50, paid: 20 },
     ];
     fake.rpc.event_payments = () => [{ id: 'x1', player_id: 'p1', full_name: 'Иванов Петр', amount: 50, paid_on: '2026-10-20', method: 'Перевод', comment: null, cancelled: false }];
-    fake.rpc.event_pay = () => 1;
+    fake.rpc.event_pay_req = () => 1;
     fake.rpc.event_discount = () => null;
     fake.rpc.event_cancel_payment = () => null;
   };
@@ -892,8 +892,8 @@ describe('Взносы события (администратор)', () => {
     fireEvent.change(screen.getByLabelText('Способ'), { target: { value: 'Наличные' } });
     fireEvent.change(screen.getByLabelText(/^Способ/), { target: { value: 'Наличные' } });
     fireEvent.click(screen.getByText('Записать оплату (1)'));
-    await waitFor(() => expect(fake.rpcCalls('event_pay')).toHaveLength(1));
-    expect(fake.rpcCalls('event_pay')[0]).toMatchObject({ t: 'e1', ids: ['p2'], amt: null, mth: 'Наличные' });
+    await waitFor(() => expect(fake.rpcCalls('event_pay_req')).toHaveLength(1));
+    expect(fake.rpcCalls('event_pay_req')[0]).toMatchObject({ t: 'e1', ids: ['p2'], amt: null, mth: 'Наличные' });
   });
 
   it('показывает причину, прежнюю сумму и автора последней скидки', async () => {
@@ -942,7 +942,7 @@ describe('Взносы за матч (администратор)', () => {
     fake.rpc.match_fees_list = () => fees;
     fake.rpc.match_payments_list = () => [];
     fake.rpc.match_fee_add = a => { fees = (a.ids as string[]).map(id => ({ player_id: id, full_name: id === 'p1' ? 'Иванов Петр' : 'Гость Игорь', group_name: 'U9', due: Number(a.amt), paid: 0 })); return fees.length; };
-    fake.rpc.match_pay = () => 1;
+    fake.rpc.match_pay_req = () => 1;
     render(<CoachMatches groups={groups} admin />);
     fireEvent.click(await screen.findByText('Олимп'));
     await screen.findByText('Взносы');
@@ -954,8 +954,8 @@ describe('Взносы за матч (администратор)', () => {
     fireEvent.click(await screen.findByLabelText('Платит: Иванов Петр'));
     fireEvent.change(screen.getByLabelText(/^Способ/), { target: { value: 'Наличные' } });
     fireEvent.click(screen.getByText(/Записать оплату/));
-    await waitFor(() => expect(fake.rpcCalls('match_pay')).toHaveLength(1));
-    expect(fake.rpcCalls('match_pay')[0]).toMatchObject({ m: 'm1', amt: null });
+    await waitFor(() => expect(fake.rpcCalls('match_pay_req')).toHaveLength(1));
+    expect(fake.rpcCalls('match_pay_req')[0]).toMatchObject({ m: 'm1', amt: null });
   });
 
   it('взнос назначается и оплата принимается до игры: в матче еще никто не отмечен «Играл»', async () => {
@@ -1034,7 +1034,7 @@ describe('Взносы за матч (администратор)', () => {
     seed();
     fake.rpc.match_fees_list = () => [{ player_id: 'p1', full_name: 'Иванов Петр', group_name: 'U9', due: 20, paid: 0 }];
     fake.rpc.match_payments_list = () => [{ id: 'x1', player_id: 'p1', full_name: 'Иванов Петр', amount: 5, paid_on: '2026-10-10', method: 'Наличные', comment: null, cancelled: false }];
-    fake.rpc.match_pay = () => 1;
+    fake.rpc.match_pay_req = () => 1;
     render(<CoachMatches groups={groups} />);
     fireEvent.click(await screen.findByText('Олимп'));
     await screen.findByText('Взносы');
@@ -1043,7 +1043,7 @@ describe('Взносы за матч (администратор)', () => {
     fireEvent.click(await screen.findByLabelText('Платит: Иванов Петр'));
     fireEvent.change(screen.getByLabelText(/^Способ/), { target: { value: 'Перевод' } });
     fireEvent.click(screen.getByText(/Записать оплату/));
-    await waitFor(() => expect(fake.rpcCalls('match_pay')).toHaveLength(1));
+    await waitFor(() => expect(fake.rpcCalls('match_pay_req')).toHaveLength(1));
   });
 
   it('у матча чемпионата администратор видит взнос гостя (играл, но не заявлен в этом чемпионате)', async () => {

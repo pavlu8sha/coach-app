@@ -77,9 +77,9 @@ select is(
         -- 0051: события (чемпионат, фестиваль, кубок): тренеры и админ, без сумм
         'event_list', 'event_create', 'event_roster', 'event_roster_add', 'event_roster_remove', 'event_set_status', 'player_set_status', 'player_paused_month', 'event_add_game',
         -- 0053: взносы за события (только админ; проверка внутри)
-        'event_set_fee', 'event_fees', 'event_payments', 'event_pay', 'event_discount', 'event_cancel_payment',
+        'event_set_fee', 'event_fees', 'event_payments', 'event_pay', 'event_pay_req', 'event_discount', 'event_cancel_payment',
         -- 0054: взносы за матч (только админ; проверка внутри)
-        'match_fees_list', 'match_payments_list', 'match_fee_add', 'match_set_fee', 'match_fee_remove', 'match_fee_set_started', 'match_pay', 'match_discount', 'match_cancel_payment',
+        'match_pay_req', 'match_fees_list', 'match_payments_list', 'match_fee_add', 'match_set_fee', 'match_fee_remove', 'match_fee_set_started', 'match_pay', 'match_discount', 'match_cancel_payment',
         -- 0063: турниры ребёнка для родителя, включая турниры без матчей
         'my_tournaments',
         -- 0078: кассовый отчёт по сотрудникам и способам (только админ; проверка внутри)
