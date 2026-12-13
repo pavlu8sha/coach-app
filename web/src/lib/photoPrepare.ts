@@ -1,5 +1,7 @@
 // Подготовка фото игрока перед отправкой (К2, docs/PLAYER_PHOTO_ACCEPTANCE.md Ф2.3):
 // уменьшение до 600×840 px с обрезкой по центру и пересохранение как JPEG. Метаданные (Exif, GPS) при этом пропадают.
+import { tr } from '../i18n';
+
 export const PHOTO_W = 600;
 export const PHOTO_H = 840;
 export const PHOTO_MAX_BYTES = 300 * 1024;
@@ -10,9 +12,9 @@ export class PhotoError extends Error {
   constructor(public kind: PhotoFail) { super(kind); }
 }
 export const photoFailText: Record<PhotoFail, string> = {
-  type: 'Выберите изображение.',
-  open: 'Не удалось открыть фото. Выберите другой файл.',
-  size: 'Фото слишком большое. Выберите другое.',
+  type: tr('Выберите изображение.'),
+  open: tr('Не удалось открыть фото. Выберите другой файл.'),
+  size: tr('Фото слишком большое. Выберите другое.'),
 };
 
 type Source = { width: number; height: number; draw: (ctx: CanvasRenderingContext2D, sx: number, sy: number, sw: number, sh: number) => void; close: () => void };

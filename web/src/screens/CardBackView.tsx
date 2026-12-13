@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { BackNav } from '../ui/nav';
 import { renderCardBackPng, type CardTheme } from '../lib/playerCard';
 import { inTelegram } from '../lib/telegram';
+import { tr } from '../i18n';
 
 const canShareFiles = () => {
   try {
@@ -45,30 +46,30 @@ export default function CardBackView({ url, theme, season, onClose }: { url: str
   const share = async () => {
     if (!blobRef.current) return;
     try {
-      await navigator.share({ files: [new File([blobRef.current], 'karta-oborot.png', { type: 'image/png' })], title: 'Оборот карточки игрока' });
+      await navigator.share({ files: [new File([blobRef.current], 'karta-oborot.png', { type: 'image/png' })], title: tr('Оборот карточки игрока') });
     } catch { /* закрыли окно отправки */ }
   };
 
   return (
-    <div role="dialog" aria-label="Оборот карточки" style={{ position: 'fixed', inset: 0, zIndex: 50, overflowY: 'auto', background: 'var(--ks-bg, #f3f5fa)' }}>
+    <div role="dialog" aria-label={tr('Оборот карточки')} style={{ position: 'fixed', inset: 0, zIndex: 50, overflowY: 'auto', background: 'var(--ks-bg, #f3f5fa)' }}>
       <main className="page">
         <div style={{ marginBottom: 8 }}>
           <BackNav onBack={onClose} />
         </div>
         {img ? (
-          <img className="ks-pcard" src={img} alt="Оборот карточки: код для открытия публичной страницы" />
+          <img className="ks-pcard" src={img} alt={tr('Оборот карточки: код для открытия публичной страницы')} />
         ) : (
-          <div className="ks-pcard ks-pcard-wait" role={failed ? 'alert' : undefined} aria-label="Оборот строится">
-            {failed ? 'Не удалось построить оборот. Закройте и попробуйте еще раз.' : 'Строю оборот…'}
+          <div className="ks-pcard ks-pcard-wait" role={failed ? 'alert' : undefined} aria-label={tr('Оборот строится')}>
+            {failed ? tr('Не удалось построить оборот. Закройте и попробуйте еще раз.') : tr('Строю оборот…')}
           </div>
         )}
         <div className="ks-pcard-actions">
-          {!inTelegram() && <button type="button" className="ks-btn" disabled={!img} onClick={download}>Сохранить оборот</button>}
-          {canShareFiles() && <button type="button" className="ks-btn secondary" disabled={!img} onClick={() => void share()}>Поделиться</button>}
+          {!inTelegram() && <button type="button" className="ks-btn" disabled={!img} onClick={download}>{tr('Сохранить оборот')}</button>}
+          {canShareFiles() && <button type="button" className="ks-btn secondary" disabled={!img} onClick={() => void share()}>{tr('Поделиться')}</button>}
         </div>
         <p className="muted">
-          Откройте камерой телефона: код ведет на публичную страницу карточки с теми полями, которые вы выбрали. Оборот можно распечатать. Если отключить или перевыпустить ссылку, этот код перестанет работать.
-          {inTelegram() ? ' Чтобы сохранить, нажмите «Поделиться» и «Сохранить изображение».' : ''}
+          {tr('Откройте камерой телефона: код ведет на публичную страницу карточки с теми полями, которые вы выбрали. Оборот можно распечатать. Если отключить или перевыпустить ссылку, этот код перестанет работать.')}
+          {inTelegram() ? tr(' Чтобы сохранить, нажмите «Поделиться» и «Сохранить изображение».') : ''}
         </p>
       </main>
     </div>
