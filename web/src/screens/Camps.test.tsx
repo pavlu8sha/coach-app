@@ -311,3 +311,72 @@ describe('«Сборы»: требует внимания (условия 66-67)
     expect(screen.queryByRole('region', { name: 'Требует внимания' })).toBeNull();
   });
 });
+
+describe('«Сборы»: дата записи участника (#989, Д1-Д5)', () => {
+    const seedReg = () => {
+      seed();
+      const parts = fake.db.camp_participants as Array<Record<string, any>>;
+      parts[0].registered_on = '2026-11-01';
+      parts[1].registered_on = '2026-12-04';
+      parts[2].registered_on = null;
+      fake.db.camp_participant_events = [
+        { participant_id: 'cp2', camp_id: 'c1', from_status: null, to_status: 'registered', at: '2026-12-05T10:30:00Z' },
+        { participant_id: 'cp2', camp_id: 'c1', from_status: 'registered', to_status: 'cancelled', at: '2026-12-07T10:30:00Z' },
+        { participant_id: 'cp1', camp_id: 'c1', from_status: 'cancelled', to_status: 'registered', at: '2026-12-09T10:30:00Z' },
+        { participant_id: 'x9', camp_id: 'c2', from_status: null, to_status: 'registered', at: '2026-12-08T10:30:00Z' },
+      ];
+    };
+    const open = async () => {
+      render(<Camps />);
+      fireEvent.click(await screen.findByText('Зимний лагерь'));
+      await screen.findByText(/Записано: 2/);
+    };
+
+    it('Д1, Д3: в строке время записи из журнала (событие создания), иначе дата; без даты подписи нет', async () => {
+      seedReg();
+      await open();
+      expect(await screen.findByText(/запись 05\.12\.2026 14:30/)).toBeInTheDocument();
+      expect(screen.getByText(/запись 01\.11\.2026/)).toBeInTheDocument();
+      expect(screen.queryByText(/запись 07\.12/)).toBeNull();
+      expect(screen.queryByText(/запись 09\.12/)).toBeNull(); // повторная запись после отмены не меняет дату (Д3)
+      expect(screen.queryByText(/1970/)).toBeNull();
+    });
+
+    it('Д4: «Сначала новые» и «Сначала старые» дают один список по моменту записи, без даты в конце', async () => {
+      seedReg();
+      await open();
+      await screen.findByText(/запись 05\.12\.2026 14:30/);
+      const names = () => screen.getAllByText(/^(Иванов Петр|Сидоров Ян|Отказался)$/).map(e => e.textContent);
+      expect(document.querySelector('details.ks-group')).not.toBeNull();
+      fireEvent.click(screen.getByRole('tab', { name: 'Сначала новые' }));
+      expect(document.querySelector('details.ks-group')).toBeNull();
+      expect(names()).toEqual(['Сидоров Ян', 'Иванов Петр', 'Отказался']);
+      fireEvent.click(screen.getByRole('tab', { name: 'Сначала старые' }));
+      expect(names()).toEqual(['Иванов Петр', 'Сидоров Ян', 'Отказался']);
+      fireEvent.click(screen.getByRole('tab', { name: 'По группам' }));
+      expect(document.querySelector('details.ks-group')).not.toBeNull();
+    });
+
+    it('Д2: в карточке участника видна дата записи', async () => {
+      seedReg();
+      await open();
+      fireEvent.click(await screen.findByText('Сидоров Ян'));
+      expect(await screen.findByText(/запись 05\.12\.2026 14:30|запись 04\.12\.2026/)).toBeInTheDocument();
+    });
+
+    it('Д1: события других участников сбора сверх лимита не вытесняют событие загруженного участника (ревью #1092)', async () => {
+      seedReg();
+      const evs = fake.db.camp_participant_events as Array<Record<string, unknown>>;
+      for (let i = 0; i < 2100; i++) evs.unshift({ participant_id: `old${i}`, camp_id: 'c1', from_status: null, to_status: 'registered', at: '2025-01-01T10:00:00Z' });
+      await open();
+      expect(await screen.findByText(/запись 05\.12\.2026 14:30/)).toBeInTheDocument();
+    });
+
+    it('Д5: ошибка журнала не ломает список, остаются даты registered_on', async () => {
+      seedReg();
+      fake.errorsNext.camp_participant_events = 'permission denied for table camp_participant_events';
+      await open();
+      expect(await screen.findByText(/запись 04\.12\.2026/)).toBeInTheDocument();
+      expect(screen.queryByText(/permission denied/)).toBeNull();
+    });
+});
