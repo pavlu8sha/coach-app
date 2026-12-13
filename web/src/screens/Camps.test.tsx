@@ -364,6 +364,14 @@ describe('«Сборы»: дата записи участника (#989, Д1-Д
       expect(await screen.findByText(/запись 05\.12\.2026 14:30|запись 04\.12\.2026/)).toBeInTheDocument();
     });
 
+    it('Д1: события других участников сбора сверх лимита не вытесняют событие загруженного участника (ревью #1092)', async () => {
+      seedReg();
+      const evs = fake.db.camp_participant_events as Array<Record<string, unknown>>;
+      for (let i = 0; i < 2100; i++) evs.unshift({ participant_id: `old${i}`, camp_id: 'c1', from_status: null, to_status: 'registered', at: '2025-01-01T10:00:00Z' });
+      await open();
+      expect(await screen.findByText(/запись 05\.12\.2026 14:30/)).toBeInTheDocument();
+    });
+
     it('Д5: ошибка журнала не ломает список, остаются даты registered_on', async () => {
       seedReg();
       fake.errorsNext.camp_participant_events = 'permission denied for table camp_participant_events';

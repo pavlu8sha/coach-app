@@ -142,8 +142,12 @@ function CampView({ camp, campIndex, onBack, onEdit, onPatched }: { camp: Camp; 
       if (r.error) r = await load(false);
       if (r.error) return setError(errText(r.error.message));
       // Момент записи из журнала (#989, Д1/Д3/Д5): только события создания; ошибка журнала оставляет даты registered_on
-      const ev = await supabase.from('camp_participant_events').select('participant_id, at').eq('camp_id', camp.id).is('from_status', null).order('at').limit(2000);
-      const regAt = firstRegistered(ev.error ? [] : ((ev.data ?? []) as RegEvent[]));
+      // Журнал читается только по загруженным участникам, частями по 100 id (длина адреса), чтобы история сбора не вытесняла их события
+      const ids = ((r.data ?? []) as unknown as { id: string }[]).map(p => p.id);
+      const chunks: string[][] = [];
+      for (let i = 0; i < ids.length; i += 100) chunks.push(ids.slice(i, i + 100));
+      const evs = await Promise.all(chunks.map(c => supabase.from('camp_participant_events').select('participant_id, at').eq('camp_id', camp.id).is('from_status', null).in('participant_id', c).order('at').limit(1000)));
+      const regAt = firstRegistered(evs.flatMap(ev => (ev.error ? [] : ((ev.data ?? []) as RegEvent[]))));
       setParts(((r.data ?? []) as unknown as Part[]).map(p => ({ ...p, amount: Number(p.amount), regAt: regAt.get(p.id) })).sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'ru')));
     })();
   }, [camp.id, reload]);
