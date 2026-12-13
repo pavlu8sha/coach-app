@@ -159,6 +159,26 @@ describe('экран на английском', () => {
     expect(monthLabel('2026-12')).toBe('December 2026');
     expect(ledgerLabel({ source_type: 'group_session', components: {} } as never).title).toBe('Training — attended');
   });
+  it('Я17: экраны владельца и передача наличных без русского текста вне tr(); значения способа оплаты из базы не переводятся', () => {
+    const files = ['OwnerBudget', 'OwnerDirections', 'OwnerExpenses', 'OwnerIncome', 'OwnerOtherIncome', 'OwnerPayRates', 'OwnerReport', 'OwnerSalaries', 'CashHandover'].map(n => `../screens/${n}.tsx`);
+    for (const f of files) {
+      const src = SOURCES[f];
+      expect(src, f).toBeTruthy();
+      const rest = src
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/\/\/.*$/gm, '')
+        .replace(/\btr\('(?:[^'\\]|\\.)*'/g, '')
+        // значения способа оплаты, которые хранятся в базе: подпись идет через tr(), само значение остается русским
+        .replace(/'(Наличные|Перевод)'|"(Наличные|Перевод)"/g, '');
+      expect(rest.match(/[А-Яа-я][^\n]*/g) ?? [], f).toEqual([]);
+    }
+    expect(SOURCES['../screens/OwnerBudget.tsx']).toContain('<option value="Наличные">{tr(\'Наличные\')}</option>');
+    setLangForTests('en');
+    expect(tr('Наличные')).toBe('Cash');
+    expect(tr('Закрыть {month}', { month: 'December' })).toBe('Close December');
+    expect(tr('Передача от {who}', { who: tr('администратора') })).toBe('Handover from an admin');
+    expect(tr('Отмены и возвраты')).toBe('Cancellations and refunds');
+  });
   it('Я11: у тренера переключатель языка стоит на вкладке «Группа»', async () => {
     const { default: GroupSrc } = await import('../screens/Group?raw');
     expect(GroupSrc).toMatch(/\{notify && <LangSwitch \/>\}/);
