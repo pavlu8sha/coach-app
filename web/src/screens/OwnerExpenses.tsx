@@ -392,7 +392,7 @@ export default function OwnerExpenses() {
               <h2 className="ks-list-head"><span>{tr('По филиалам')}</span></h2>
               {sum.by_location.map(l => <ListRow key={l.location ?? 'none'} title={l.location ?? tr('Филиал не указан')} sub={[tr('записей {count}', { count: l.count })]} end={<Pill tone="neutral">{gel(l.total_sum)}</Pill>} />)}
               <h2 className="ks-list-head"><span>{tr('По способу оплаты')}</span></h2>
-              {sum.by_method.map(m => <ListRow key={m.method} title={tr(m.method)} sub={[tr('записей {count}', { count: m.count })]} end={<Pill tone="neutral">{gel(m.total_sum)}</Pill>} />)}
+              {sum.by_method.map(m => <ListRow key={m.method} title={m.method ? tr(m.method) : tr('Способ не указан')} sub={[tr('записей {count}', { count: m.count })]} end={<Pill tone="neutral">{gel(m.total_sum)}</Pill>} />)}
             </>
           )}
           <p className="ks-muted" role="note" style={{ margin: '4px 0' }}>{tr('Показаны оплаченные расходы. Валюта в данных не хранится: суммы в лари.')}</p>
