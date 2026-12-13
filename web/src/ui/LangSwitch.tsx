@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { lang, setLang, type Lang } from '../i18n';
 import { Segmented } from './components';
 
@@ -6,14 +7,15 @@ import { Segmented } from './components';
  * чтобы их узнал человек, который не читает текущий язык.
  */
 export default function LangSwitch({ open }: { open?: (url: string) => void }) {
-  const cur = lang();
+  // Вкладка меняется сразу, не дожидаясь перезагрузки страницы (Я15).
+  const [cur, setCur] = useState<Lang>(lang);
   return (
     <>
       <p className="ks-label">Язык / Language</p>
       <Segmented
         label="Язык / Language"
         value={cur}
-        onChange={(v: Lang) => { if (v !== cur) setLang(v, open); }}
+        onChange={(v: Lang) => { if (v !== cur) { setCur(v); setLang(v, open); } }}
         items={[
           { value: 'ru', label: 'Русский' },
           { value: 'en', label: 'English' },

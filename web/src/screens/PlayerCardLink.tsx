@@ -3,14 +3,15 @@ import { supabase } from '../lib/supabase';
 import { errMsg } from '../lib/coach';
 import { tgApp, inTelegram } from '../lib/telegram';
 import type { CardTheme } from '../lib/playerCard';
+import { tr } from '../i18n';
 
 // Публичная ссылка на карточку (К3, docs/PLAYER_CARD_PUBLIC_ACCEPTANCE.md П2.3–П2.4). Видит только родитель.
 // Публично только выбранные поля: имя (без фамилии), позиция, номер, группа, год рождения. Токен показывается один раз.
 type Fields = { first_name: boolean; last_name: boolean; position: boolean; number: boolean; group: boolean; birth_year: boolean };
 const NONE: Fields = { first_name: false, last_name: false, position: false, number: false, group: false, birth_year: false };
 const LABELS: { k: keyof Fields; label: string }[] = [
-  { k: 'first_name', label: 'Имя' }, { k: 'last_name', label: 'Фамилия' }, { k: 'position', label: 'Позиция' }, { k: 'number', label: 'Номер' },
-  { k: 'group', label: 'Группа' }, { k: 'birth_year', label: 'Год рождения' },
+  { k: 'first_name', label: tr('Имя') }, { k: 'last_name', label: tr('Фамилия') }, { k: 'position', label: tr('Позиция') }, { k: 'number', label: tr('Номер') },
+  { k: 'group', label: tr('Группа') }, { k: 'birth_year', label: tr('Год рождения') },
 ];
 type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; active: boolean; fields: Fields; theme: string };
 
@@ -18,8 +19,8 @@ export const cardLinkUrl = (tok: string) => `${window.location.origin}/card#${to
 const anyOn = (f: Fields) => Object.values(f).some(Boolean);
 
 const EMPTY_NOTE: Record<keyof Fields, string> = {
-  first_name: '— не заполнено в профиле', last_name: '— не заполнена в профиле', position: '— не заполнена в профиле', number: '— нет номера на этот сезон',
-  group: '— не указана', birth_year: '— не указан',
+  first_name: tr('— не заполнено в профиле'), last_name: tr('— не заполнена в профиле'), position: tr('— не заполнена в профиле'), number: tr('— нет номера на этот сезон'),
+  group: tr('— не указана'), birth_year: tr('— не указан'),
 };
 
 /** filled: есть ли у игрока данные для поля (из профиля). Без него пометок нет. Пустое поле выбрать можно, на странице его просто не будет. */
@@ -83,7 +84,7 @@ export default function PlayerCardLink({ playerId, filled, theme, onShowBack }: 
   const save = () => run(async () => {
     const r = await supabase.rpc('player_card_link_set', { p: playerId, fields: draft });
     if (r.error) return fail(r.error);
-    if (alive.current) setNote('Поля сохранены. Адрес ссылки не изменился.');
+    if (alive.current) setNote(tr('Поля сохранены. Адрес ссылки не изменился.'));
     await load();
   });
   const revoke = () => run(async () => {
@@ -92,7 +93,7 @@ export default function PlayerCardLink({ playerId, filled, theme, onShowBack }: 
     if (!alive.current) return;
     setTok(null);
     setDraft(NONE);
-    setNote('Ссылка отключена. Старый адрес больше не открывается.');
+    setNote(tr('Ссылка отключена. Старый адрес больше не открывается.'));
     await load();
   });
   const regen = () => run(async () => {
@@ -104,9 +105,9 @@ export default function PlayerCardLink({ playerId, filled, theme, onShowBack }: 
 
   const copy = async () => {
     if (!tok) return;
-    try { await navigator.clipboard.writeText(cardLinkUrl(tok)); setNote('Ссылка скопирована.'); } catch {
+    try { await navigator.clipboard.writeText(cardLinkUrl(tok)); setNote(tr('Ссылка скопирована.')); } catch {
       // адрес в поле с выделением целиком одним касанием: частично скопированный адрес открывается как «Ссылка не работает»
-      setNote('Не удалось скопировать: нажмите на адрес, он выделится целиком, или нажмите «Открыть».');
+      setNote(tr('Не удалось скопировать: нажмите на адрес, он выделится целиком, или нажмите «Открыть».'));
     }
   };
   // Открыть в браузере без копирования: в Telegram через openLink, иначе новая вкладка
@@ -124,58 +125,58 @@ export default function PlayerCardLink({ playerId, filled, theme, onShowBack }: 
 
   const toggles = (disabled: boolean) => LABELS.map(f => (
     <label key={f.k} className="ks-pcard-opt">
-      <input type="checkbox" aria-label={`В ссылке: ${f.label}`} checked={draft[f.k]} disabled={disabled} onChange={e => setDraft(d => ({ ...d, [f.k]: e.target.checked }))} />
+      <input type="checkbox" aria-label={tr('В ссылке: {label}', { label: f.label })} checked={draft[f.k]} disabled={disabled} onChange={e => setDraft(d => ({ ...d, [f.k]: e.target.checked }))} />
       <span>{f.label}</span>
       {filled && filled[f.k] === false && <span className="muted"> {EMPTY_NOTE[f.k]}</span>}
     </label>
   ));
 
   return (
-    <section className="ks-card" aria-label="Публичная ссылка">
-      <h2 style={{ marginTop: 0 }}>Публичная ссылка</h2>
-      {st.status === 'loading' && <p className="muted">Проверяю ссылку…</p>}
+    <section className="ks-card" aria-label={tr('Публичная ссылка')}>
+      <h2 style={{ marginTop: 0 }}>{tr('Публичная ссылка')}</h2>
+      {st.status === 'loading' && <p className="muted">{tr('Проверяю ссылку…')}</p>}
       {st.status === 'error' && (
         <>
-          <p className="muted">Не удалось загрузить состояние ссылки.</p>
-          <button type="button" className="ks-btn secondary" onClick={() => void load()}>Повторить</button>
+          <p className="muted">{tr('Не удалось загрузить состояние ссылки.')}</p>
+          <button type="button" className="ks-btn secondary" onClick={() => void load()}>{tr('Повторить')}</button>
         </>
       )}
       {st.status === 'ready' && (
         <>
-          <p className="muted">Ссылку увидит любой, кому вы ее отправите. Фото и статистика не показываются, фамилия только если вы ее включите. Вид карточки (цвет) берется с экрана выше.</p>
+          <p className="muted">{tr('Ссылку увидит любой, кому вы ее отправите. Фото и статистика не показываются, фамилия только если вы ее включите. Вид карточки (цвет) берется с экрана выше.')}</p>
           {toggles(busy)}
           {!st.active && !confirming && (
-            <button type="button" className="ks-btn" disabled={busy || !anyOn(draft)} onClick={() => setConfirming(true)}>Создать ссылку</button>
+            <button type="button" className="ks-btn" disabled={busy || !anyOn(draft)} onClick={() => setConfirming(true)}>{tr('Создать ссылку')}</button>
           )}
           {!st.active && confirming && (
-            <div role="group" aria-label="Подтверждение">
-              <p>Создать публичную ссылку? Выбранные поля сможет открыть любой, у кого она есть. Отключить ее можно в любой момент.</p>
+            <div role="group" aria-label={tr('Подтверждение')}>
+              <p>{tr('Создать публичную ссылку? Выбранные поля сможет открыть любой, у кого она есть. Отключить ее можно в любой момент.')}</p>
               <div className="ks-pcard-actions">
-                <button type="button" className="ks-btn" disabled={busy} onClick={() => void create()}>Создать</button>
-                <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => setConfirming(false)}>Отмена</button>
+                <button type="button" className="ks-btn" disabled={busy} onClick={() => void create()}>{tr('Создать')}</button>
+                <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => setConfirming(false)}>{tr('Отмена')}</button>
               </div>
             </div>
           )}
           {st.active && (
             <>
               {tok ? (
-                <div role="group" aria-label="Адрес ссылки">
-                  <p className="muted">Адрес показывается один раз. Скопируйте его сейчас.</p>
+                <div role="group" aria-label={tr('Адрес ссылки')}>
+                  <p className="muted">{tr('Адрес показывается один раз. Скопируйте его сейчас.')}</p>
                   <p className="ks-input" data-testid="card-link-url" style={{ wordBreak: 'break-all', userSelect: 'all', WebkitUserSelect: 'all', margin: 0 }}>{cardLinkUrl(tok)}</p>
                   <div className="ks-pcard-actions">
-                    <button type="button" className="ks-btn" onClick={() => void copy()}>Копировать</button>
-                    <button type="button" className="ks-btn secondary" onClick={openIt}>Открыть</button>
-                    {onShowBack && <button type="button" className="ks-btn secondary" onClick={() => onShowBack(cardLinkUrl(tok))}>Оборот с QR</button>}
-                    {typeof navigator.share === 'function' && <button type="button" className="ks-btn secondary" onClick={() => void share()}>Поделиться</button>}
+                    <button type="button" className="ks-btn" onClick={() => void copy()}>{tr('Копировать')}</button>
+                    <button type="button" className="ks-btn secondary" onClick={openIt}>{tr('Открыть')}</button>
+                    {onShowBack && <button type="button" className="ks-btn secondary" onClick={() => onShowBack(cardLinkUrl(tok))}>{tr('Оборот с QR')}</button>}
+                    {typeof navigator.share === 'function' && <button type="button" className="ks-btn secondary" onClick={() => void share()}>{tr('Поделиться')}</button>}
                   </div>
                 </div>
               ) : (
-                <p className="muted">Ссылка выпущена. Адрес не хранится: если потеряли, выпустите новую.</p>
+                <p className="muted">{tr('Ссылка выпущена. Адрес не хранится: если потеряли, выпустите новую.')}</p>
               )}
               <div className="ks-pcard-actions">
-                <button type="button" className="ks-btn secondary" disabled={busy || !anyOn(draft)} onClick={() => void save()}>Сохранить поля</button>
-                <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void regen()}>Выпустить новую</button>
-                <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void revoke()}>Отключить</button>
+                <button type="button" className="ks-btn secondary" disabled={busy || !anyOn(draft)} onClick={() => void save()}>{tr('Сохранить поля')}</button>
+                <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void regen()}>{tr('Выпустить новую')}</button>
+                <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void revoke()}>{tr('Отключить')}</button>
               </div>
             </>
           )}

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EN } from './en';
-import { lang, locale, setLangForTests, tr, trn } from './index';
+import { lang, locale, relaunch, setLangForTests, tr, trn } from './index';
 
 // Условия приемки: docs/I18N_ACCEPTANCE.md
 const SOURCES = import.meta.glob(['../**/*.ts', '../**/*.tsx', '!../**/*.test.ts', '!../**/*.test.tsx', '!./en.ts', '!./index.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
@@ -125,6 +125,40 @@ describe('экран на английском', () => {
     window.history.replaceState(null, '', '/');
   });
 
+  it('Я15: смена языка перезагружает страницу и при том же адресе (Telegram: адрес с #tgWebAppData)', async () => {
+    const same = `${window.location.origin}/#tgWebAppData=x`;
+    const replaceState = vi.fn();
+    const reload = vi.fn();
+    const assign = vi.fn();
+    relaunch(same, { replaceState }, { reload, replace: assign });
+    expect(replaceState).toHaveBeenCalledWith(null, '', same);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(assign).not.toHaveBeenCalled(); // replace на тот же адрес с # страницу не перезагружает
+    const { render, screen, fireEvent } = await import('@testing-library/react');
+    const { default: LangSwitch } = await import('../ui/LangSwitch');
+    render(<LangSwitch open={vi.fn()} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'English' }));
+    expect(screen.getByRole('tab', { name: 'English' })).toHaveAttribute('aria-selected', 'true');
+  });
+  it('Я16: карточка игрока у родителя (вид, фото, публичная ссылка, оборот) без русского текста вне tr()', async () => {
+    const files = ['../screens/PlayerCardImage.tsx', '../screens/PlayerCardLink.tsx', '../screens/CardBackView.tsx', '../lib/photoPrepare.ts'];
+    for (const f of files) {
+      const src = SOURCES[f];
+      expect(src, f).toBeTruthy();
+      const rest = src
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/\/\/.*$/gm, '')
+        .replace(/\btr\('(?:[^'\\]|\\.)*'/g, '');
+      expect(rest.match(/[А-Яа-я][^\n]*/g) ?? [], f).toEqual([]);
+    }
+    expect(SOURCES['../screens/PlayerCardImage.tsx']).toContain('{tr(t.label)}');
+    setLangForTests('en');
+    expect(['Классика', 'Динамика', 'Премиум'].map(x => tr(x))).toEqual(['Classic', 'Dynamic', 'Premium']);
+    expect(tr('Что показывать')).toBe('What to show');
+    const { ledgerLabel, monthLabel } = await import('../lib/pointsLedger');
+    expect(monthLabel('2026-12')).toBe('December 2026');
+    expect(ledgerLabel({ source_type: 'group_session', components: {} } as never).title).toBe('Training — attended');
+  });
   it('Я11: у тренера переключатель языка стоит на вкладке «Группа»', async () => {
     const { default: GroupSrc } = await import('../screens/Group?raw');
     expect(GroupSrc).toMatch(/\{notify && <LangSwitch \/>\}/);

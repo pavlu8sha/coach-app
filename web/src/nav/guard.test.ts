@@ -24,6 +24,7 @@ describe('общий слой навигации: страж', () => {
 
   it('история браузера, popstate, beforeunload и прокрутка страницы управляются только из nav и окна подтверждения', () => {
     expect(filesWith(/\bhistory\.(pushState|replaceState|back|forward|go)\b|\bpopstate\b|\bbeforeunload\b|window\.scrollTo\(|scrollTop\s*=/)).toEqual([
+      'src/i18n/index.ts', // смена языка: адрес без ?lang= ставится прямо перед полной перезагрузкой страницы (Я15), не навигация
       'src/nav/backStack.ts',
       'src/nav/dirtyGuard.ts',
       'src/nav/react.tsx',

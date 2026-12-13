@@ -51,7 +51,19 @@ export function lang(): Lang {
  * устройстве и перезапускает экран, чтобы все тексты, включая посчитанные при
  * загрузке, сменились сразу.
  */
-export function setLang(l: Lang, open: (url: string) => void = u => window.location.replace(u)): void {
+/**
+ * Перезапуск экрана по адресу. Не `location.replace`: в Telegram у адреса есть часть после `#`
+ * (`#tgWebAppData…`), и replace на тот же адрес только переходит по якорю, без перезагрузки (Я15).
+ */
+export function relaunch(
+  url: string,
+  history: Pick<History, 'replaceState'> = window.history,
+  location: Pick<Location, 'reload'> & Partial<Pick<Location, 'replace'>> = window.location,
+): void {
+  history.replaceState(null, '', url);
+  location.reload();
+}
+export function setLang(l: Lang, open: (url: string) => void = u => relaunch(u)): void {
   try {
     window.localStorage.setItem(KEY, l);
   } catch {

@@ -7,6 +7,7 @@ import { errMsg } from '../lib/coach';
 import { inTelegram } from '../lib/telegram';
 import { PhotoError, photoFailText, preparePhoto } from '../lib/photoPrepare';
 import { CARD_THEMES, cardAlt, cardFileName, cardModel, loadCardOpts, renderCardPng, saveCardOpts, type CardInput, type CardOpts, type CardTheme } from '../lib/playerCard';
+import { tr } from '../i18n';
 const tbilisiToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tbilisi', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
 // Личная карточка-изображение (К1; условия в docs/PLAYER_CARD_IMAGE_ACCEPTANCE.md).
@@ -105,7 +106,7 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
       if (r.error) return setPhError(errMsg(r.error));
       setPh(prev => ({ status: 'ready', photo, canEdit: prev.status === 'ready' ? prev.canEdit : true }));
     } catch (e) {
-      if (!stale()) setPhError(e instanceof PhotoError ? photoFailText[e.kind] : 'Не удалось сохранить фото. Попробуйте еще раз.');
+      if (!stale()) setPhError(e instanceof PhotoError ? photoFailText[e.kind] : tr('Не удалось сохранить фото. Попробуйте еще раз.'));
     } finally {
       if (!stale()) setPhBusy(false);
       if (fileRef.current) fileRef.current.value = '';
@@ -157,17 +158,17 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
     const blob = await make();
     if (!blob) return;
     try {
-      await navigator.share({ files: [new File([blob], fileName, { type: 'image/png' })], title: 'Карточка игрока' });
+      await navigator.share({ files: [new File([blob], fileName, { type: 'image/png' })], title: tr('Карточка игрока') });
     } catch (e) {
       if (!(e instanceof DOMException && e.name === 'AbortError')) setError(true);
     }
   };
 
   const fields: { k: 'number' | 'position' | 'group' | 'year'; label: string }[] = [
-    { k: 'number', label: 'Номер' },
-    { k: 'position', label: 'Позиция' },
-    { k: 'group', label: 'Группа' },
-    { k: 'year', label: 'Год рождения' },
+    { k: 'number', label: tr('Номер') },
+    { k: 'position', label: tr('Позиция') },
+    { k: 'group', label: tr('Группа') },
+    { k: 'year', label: tr('Год рождения') },
   ];
 
   if (saved) {
@@ -176,12 +177,12 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
         <div style={{ marginBottom: 8 }}>
           <BackNav onBack={closeSaved} />
         </div>
-        <img className="ks-pcard" src={saved} alt={`Сохраняемая карточка: ${cardAlt(m, photoUrl !== null)}`} />
-        {canShareFiles() && <button type="button" className="ks-btn" disabled={busy} onClick={() => void share()}>Поделиться</button>}
+        <img className="ks-pcard" src={saved} alt={tr('Сохраняемая карточка: {x}', { x: cardAlt(m, photoUrl !== null) })} />
+        {canShareFiles() && <button type="button" className="ks-btn" disabled={busy} onClick={() => void share()}>{tr('Поделиться')}</button>}
         <p className="muted">
           {canShareFiles()
-            ? 'Нажмите «Поделиться», затем «Сохранить изображение». Если не получилось, нажмите на картинку и удерживайте ее.'
-            : 'Нажмите на картинку и удерживайте ее, затем выберите «Сохранить в Фото».'} «Назад» вернет к карточке.
+            ? tr('Нажмите «Поделиться», затем «Сохранить изображение». Если не получилось, нажмите на картинку и удерживайте ее.')
+            : tr('Нажмите на картинку и удерживайте ее, затем выберите «Сохранить в Фото».')} {tr('«Назад» вернет к карточке.')}
         </p>
       </main>
     );
@@ -196,13 +197,13 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
       {preview ? (
         <img className="ks-pcard" src={preview} alt={cardAlt(m, photoUrl !== null)} />
       ) : (
-        <div className="ks-pcard ks-pcard-wait" role={previewFailed ? 'alert' : undefined} aria-label="Карточка строится">
-          {previewFailed ? 'Не удалось построить карточку. Измените поле или откройте экран заново.' : 'Строю карточку…'}
+        <div className="ks-pcard ks-pcard-wait" role={previewFailed ? 'alert' : undefined} aria-label={tr('Карточка строится')}>
+          {previewFailed ? tr('Не удалось построить карточку. Измените поле или откройте экран заново.') : tr('Строю карточку…')}
         </div>
       )}
 
-      <section className="ks-card" aria-label="Вид карточки">
-        <h2 style={{ marginTop: 0 }}>Что показывать</h2>
+      <section className="ks-card" aria-label={tr('Вид карточки')}>
+        <h2 style={{ marginTop: 0 }}>{tr('Что показывать')}</h2>
         {fields.map(f => (
           <label key={f.k} className="ks-pcard-opt">
             <input type="checkbox" checked={opts[f.k]} onChange={e => set({ [f.k]: e.target.checked })} />
@@ -212,50 +213,50 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
         {ph.status === 'ready' && ph.photo && (
           <label className="ks-pcard-opt">
             <input type="checkbox" checked={opts.photo} onChange={e => set({ photo: e.target.checked })} />
-            <span>Фото</span>
+            <span>{tr('Фото')}</span>
           </label>
         )}
-        <div role="radiogroup" aria-label="Цвет" className="ks-pcard-themes">
+        <div role="radiogroup" aria-label={tr('Цвет')} className="ks-pcard-themes">
           {CARD_THEMES.map(t => (
             <label key={t.value} className="ks-pcard-opt">
               <input type="radio" name="pcard-theme" checked={opts.theme === t.value} onChange={() => set({ theme: t.value as CardTheme })} />
-              <span>{t.label}</span>
+              <span>{tr(t.label)}</span>
             </label>
           ))}
         </div>
       </section>
 
-      <section className="ks-card" aria-label="Фото">
-        <h2 style={{ marginTop: 0 }}>Фото</h2>
-        {ph.status === 'loading' && <p className="muted">Загружаю фото…</p>}
+      <section className="ks-card" aria-label={tr('Фото')}>
+        <h2 style={{ marginTop: 0 }}>{tr('Фото')}</h2>
+        {ph.status === 'loading' && <p className="muted">{tr('Загружаю фото…')}</p>}
         {ph.status === 'error' && (
           <>
-            <p className="muted">Не удалось загрузить фото. Карточку без него сохранять не будем, чтобы фото не пропало с картинки.</p>
-            <button type="button" className="ks-btn secondary" onClick={() => void loadPhoto()}>Повторить</button>
+            <p className="muted">{tr('Не удалось загрузить фото. Карточку без него сохранять не будем, чтобы фото не пропало с картинки.')}</p>
+            <button type="button" className="ks-btn secondary" onClick={() => void loadPhoto()}>{tr('Повторить')}</button>
           </>
         )}
         {ph.status === 'ready' && ph.canEdit && (
           <>
-            <p className="muted">Фото видите только вы и ребенок. Оно нужно для личной карточки и нигде не публикуется.</p>
-            <input ref={fileRef} type="file" accept="image/*" aria-label="Выбрать фото" hidden onChange={e => void upload(e.target.files?.[0])} />
+            <p className="muted">{tr('Фото видите только вы и ребенок. Оно нужно для личной карточки и нигде не публикуется.')}</p>
+            <input ref={fileRef} type="file" accept="image/*" aria-label={tr('Выбрать фото')} hidden onChange={e => void upload(e.target.files?.[0])} />
             <div className="ks-pcard-actions">
-              <button type="button" className="ks-btn secondary" disabled={phBusy} onClick={() => fileRef.current?.click()}>{ph.photo ? 'Заменить фото' : 'Добавить фото'}</button>
-              {ph.photo && <button type="button" className="ks-btn secondary" disabled={phBusy} onClick={() => void removePhoto()}>Удалить фото</button>}
+              <button type="button" className="ks-btn secondary" disabled={phBusy} onClick={() => fileRef.current?.click()}>{ph.photo ? tr('Заменить фото') : tr('Добавить фото')}</button>
+              {ph.photo && <button type="button" className="ks-btn secondary" disabled={phBusy} onClick={() => void removePhoto()}>{tr('Удалить фото')}</button>}
             </div>
           </>
         )}
-        {ph.status === 'ready' && !ph.canEdit && !ph.photo && <p className="muted">Фото добавляет родитель.</p>}
+        {ph.status === 'ready' && !ph.canEdit && !ph.photo && <p className="muted">{tr('Фото добавляет родитель.')}</p>}
         {phError && <p role="alert" className="error">{phError}</p>}
       </section>
 
       {ph.status === 'ready' && ph.canEdit && <PlayerCardLink key={playerId} playerId={playerId} theme={opts.theme} onShowBack={setBackUrl} filled={{ first_name: Boolean(input.firstName?.trim()), last_name: Boolean(input.lastName?.trim()), position: Boolean(input.position?.trim()), number: allOn.number !== null, group: allOn.group !== null, birth_year: allOn.year !== null }} />}
 
-      {error && <p role="alert" className="error">Не удалось создать картинку. Попробуйте еще раз.</p>}
+      {error && <p role="alert" className="error">{tr('Не удалось создать картинку. Попробуйте еще раз.')}</p>}
       <div className="ks-pcard-actions">
-        <button type="button" className="ks-btn" disabled={busy || ph.status !== 'ready'} onClick={() => void save()}>Сохранить картинку</button>
-        {canShareFiles() && <button type="button" className="ks-btn secondary" disabled={busy || ph.status !== 'ready'} onClick={() => void share()}>Поделиться</button>}
+        <button type="button" className="ks-btn" disabled={busy || ph.status !== 'ready'} onClick={() => void save()}>{tr('Сохранить картинку')}</button>
+        {canShareFiles() && <button type="button" className="ks-btn secondary" disabled={busy || ph.status !== 'ready'} onClick={() => void share()}>{tr('Поделиться')}</button>}
       </div>
-      <p className="muted">Картинка остается у вас на устройстве и сама ссылку не создает. Если файл не скачался, нажмите на картинку и удерживайте ее, затем выберите «Сохранить».</p>
+      <p className="muted">{tr('Картинка остается у вас на устройстве и сама ссылку не создает. Если файл не скачался, нажмите на картинку и удерживайте ее, затем выберите «Сохранить».')}</p>
     </main>
     {backUrl && <CardBackView url={backUrl} theme={opts.theme} season={m.season} onClose={() => setBackUrl(null)} />}
     </>
