@@ -1,5 +1,6 @@
 -- 0286: «Все долги» — сводка всех открытых долгов клуба в одном месте для администратора (#269, решение владельца 01.12.2026, ТЗ-6).
 -- Условия: docs/CLUB_DUES_ACCEPTANCE.md. Новая функция club_dues() только читает данные; таблицы и существующие функции не меняются.
+-- Доступ: администратор и только своего клуба (club_event_current_club(), как в 0202); клуб не определен — отказ 42501.
 -- Правила взяты из уже работающих расчетов, без новых финансовых правил:
 --   абонемент — как debtors(m) (0248) по всем месяцам сезона до debt_month_limit, плюс правило экрана «Должники» о переводе в индивидуальные;
 --   экипировка, индивидуальные, дополнительные, доп. посещения, оплата за визит, сборы, взносы матчей и событий — как «Прием оплат» (CashDesk.loadDues);
@@ -17,13 +18,18 @@ declare
   lim date;
   local_now timestamp := now() at time zone 'Asia/Tbilisi';
   today date := tbilisi_day(now());
+  c uuid;
 begin
   if not is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
-  lim := debt_month_limit(club_event_current_club(), true);
+  -- только клуб вызывающего (как в разделе мероприятий, 0202): клуб не определен — отказ, а не общая выборка
+  c := club_event_current_club();
+  if c is null then raise exception 'forbidden' using errcode = '42501'; end if;
+  lim := debt_month_limit(c, true);
   return query
   with pl as (
     select p.id, p.club_id, p.full_name, p.status, p.group_id, g.name gname
     from players p left join groups g on g.id = p.group_id
+    where p.club_id = c
   ), mon as (
     select generate_series(debt_start(), lim, interval '1 month')::date m
   ), sub as (
@@ -101,7 +107,7 @@ begin
     from club_event_participants pt join club_events e on e.id = pt.event_id
     left join lateral (select sum(x.amount) amt from service_payments x
                        where x.kind = 'event' and x.ref_id = pt.event_id and x.player_id = pt.player_id and x.op = 'payment') pm on true
-    where pt.status = 'active' and e.status in ('active', 'finished')
+    where pt.status = 'active' and e.status in ('active', 'finished') and e.club_id = c
   )
   select r.pid, p.full_name, p.status, p.gname, r.k, r.rid, r.det, r.ex, r.d, r.loc,
          round(r.du, 2), round(r.pd, 2), round(greatest(r.du - r.pd, 0), 2)

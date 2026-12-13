@@ -522,6 +522,7 @@ with m(migration, applied) as (values
     and has_function_privilege('authenticated', to_regprocedure('public.club_dues()'), 'execute')
     and not has_function_privilege('anon', to_regprocedure('public.club_dues()'), 'execute')
     and pg_get_functiondef(to_regprocedure('public.club_dues()')) like '%is_admin()%'
+    and pg_get_functiondef(to_regprocedure('public.club_dues()')) like '%club_event_current_club()%'
   ), false))
 ),
 overrides(migration, status) as (

@@ -2,7 +2,7 @@
 -- по всем направлениям, одно обязательство одной строкой; тренеру и родителю закрыто, anon не может вызвать.
 begin;
 create extension if not exists pgtap;
-select plan(22);
+select plan(27);
 
 insert into clubs (id, name) values ('00000000-0000-0000-0000-00000000c001', 'Клуб');
 insert into users (id, telegram_id, display_name, is_admin) values
@@ -122,6 +122,35 @@ select is((select count(*)::int from d where debt <= 0), 0, 'в сводке т�
 
 select as_user('00000000-0000-0000-0000-0000000000b1');
 select throws_ok('select * from club_dues()', '42501', 'forbidden', 'родителю сводка закрыта');
+reset role;
+
+-- два клуба: администратор видит только свой клуб; клуб не определен — отказ
+insert into clubs (id, name) values ('00000000-0000-0000-0000-00000000c002', 'Второй клуб');
+update users set club_id = '00000000-0000-0000-0000-00000000c001' where id = '00000000-0000-0000-0000-0000000000a1';
+insert into users (id, telegram_id, display_name, is_admin, club_id) values
+  ('00000000-0000-0000-0000-0000000000a2', 9304, 'Админ второго клуба', true, '00000000-0000-0000-0000-00000000c002'),
+  ('00000000-0000-0000-0000-0000000000a3', 9305, 'Админ без клуба', true, null);
+insert into players (id, club_id, full_name, status, external_id) values
+  ('00000000-0000-0000-0000-00000000d009', '00000000-0000-0000-0000-00000000c002', 'Чужой Игрок', 'active', 'Y1');
+insert into extra_sessions (id, club_id, starts_on, amount, place, cancelled_at) values
+  ('00000000-0000-0000-0000-0000000005e9', '00000000-0000-0000-0000-00000000c002', tbilisi_day(now()) - 2, 30, 'Другой зал', null);
+insert into extra_bookings (session_id, player_id, paid) values
+  ('00000000-0000-0000-0000-0000000005e9', '00000000-0000-0000-0000-00000000d009', false);
+
+select as_user('00000000-0000-0000-0000-0000000000a1');
+create temp table da on commit drop as select * from club_dues();
+reset role;
+select is((select count(*)::int from da where player_id = '00000000-0000-0000-0000-00000000d009'), 0, 'администратор клуба A не видит долги игроков клуба B');
+select is((select count(*)::int from da), (select count(*)::int from d), 'администратор клуба A видит свои долги как раньше');
+
+select as_user('00000000-0000-0000-0000-0000000000a2');
+create temp table db on commit drop as select * from club_dues();
+reset role;
+select is((select count(*)::int from db where player_id <> '00000000-0000-0000-0000-00000000d009'), 0, 'администратор клуба B не видит долги клуба A');
+select is((select debt from db where kind = 'extra'), 30::numeric, 'администратор клуба B видит долг своего игрока');
+
+select as_user('00000000-0000-0000-0000-0000000000a3');
+select throws_ok('select * from club_dues()', '42501', 'forbidden', 'клуб не определен (два клуба, у пользователя клуба нет): отказ, а не общая выборка');
 reset role;
 
 select ok(not has_function_privilege('anon', 'public.club_dues()', 'execute'), 'anon не может вызвать club_dues');
