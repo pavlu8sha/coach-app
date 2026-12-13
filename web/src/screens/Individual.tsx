@@ -13,6 +13,7 @@ import { Failure, Loading } from './Message';
 import IndRegulars from './IndRegulars';
 import IndTemplates from './IndTemplates';
 import BookingCancellations from './BookingCancellations';
+import IndSignupList from './IndSignupList';
 import { tr } from '../i18n';
 
 interface Booking { player_id: string; paid: boolean; attended: boolean | null; amount: number; players: { full_name: string } | null }
@@ -26,7 +27,7 @@ const title = (s: { starts_at: string; ends_at?: string | null; goalkeepers: boo
 const METHODS = [tr('Наличные'), tr('Перевод')];
 const nowLocal = () => `${today()}T${new Date().toTimeString().slice(0, 5)}`;
 
-type Tab = 'next' | 'past' | 'debt' | 'regular' | 'templates' | 'cancel' | 'wave';
+type Tab = 'next' | 'past' | 'debt' | 'lists' | 'regular' | 'templates' | 'cancel' | 'wave';
 
 const PAGE = 60;
 
@@ -35,7 +36,7 @@ export default function Individual() {
   const { ask, dialog: confirmDialog } = useConfirm();
   // Новое занятие и занятие — записи стека; вкладка списка и «Показать еще» возвращаются при «Назад»
   const nav = useNav();
-  const [tab, setTab] = useNavState<Tab>('ind.tab', 'next', { entry: 0, persist: { kind: 'enum', values: ['next', 'past', 'debt', 'regular', 'templates', 'cancel', 'wave'] } });
+  const [tab, setTab] = useNavState<Tab>('ind.tab', 'next', { entry: 0, persist: { kind: 'enum', values: ['next', 'past', 'debt', 'lists', 'regular', 'templates', 'cancel', 'wave'] } });
   const [list, setList] = useState<Session[] | null>(null);
   const [debts, setDebts] = useState<DebtRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -62,7 +63,7 @@ export default function Individual() {
   useEffect(() => {
     void (async () => {
       const now = nowLocal();
-      if (tab === 'regular' || tab === 'templates' || tab === 'cancel' || tab === 'wave') return;
+      if (tab === 'lists' || tab === 'regular' || tab === 'templates' || tab === 'cancel' || tab === 'wave') return;
       if (tab === 'debt') {
         const r = await supabase.from('individual_bookings').select('session_id, player_id, amount, players(full_name), individual_sessions!inner(starts_at, goalkeepers, topic)').eq('paid', false).lt('individual_sessions.starts_at', now).limit(1000);
         if (r.error) return setError(coachError(r.error.message));
@@ -117,8 +118,9 @@ export default function Individual() {
   return (
     <main className="page">
       <h1>{tr('Индивидуальные')}</h1>
-      <Segmented wrap label={tr('Раздел')} value={tab} onChange={v => { setList(null); setDebts(null); setPayErr(null); setLimit(PAGE); setHasMore(false); setTab(v); }} items={[{ value: 'next', label: tr('Предстоящие') }, { value: 'past', label: tr('Прошедшие') }, { value: 'debt', label: tr('Долги') }, { value: 'regular', label: tr('Постоянные') }, { value: 'templates', label: tr('Шаблоны') }, { value: 'cancel', label: tr('Отмены') }, { value: 'wave', label: tr('Первая волна') }]} />
+      <Segmented wrap label={tr('Раздел')} value={tab} onChange={v => { setList(null); setDebts(null); setPayErr(null); setLimit(PAGE); setHasMore(false); setTab(v); }} items={[{ value: 'next', label: tr('Предстоящие') }, { value: 'past', label: tr('Прошедшие') }, { value: 'debt', label: tr('Долги') }, { value: 'lists', label: tr('Списки') }, { value: 'regular', label: tr('Постоянные') }, { value: 'templates', label: tr('Шаблоны') }, { value: 'cancel', label: tr('Отмены') }, { value: 'wave', label: tr('Первая волна') }]} />
       <div style={{ height: 10 }} />
+      {tab === 'lists' && <IndSignupList />}
       {tab === 'regular' && <IndRegulars />}
       {tab === 'templates' && <IndTemplates />}
       {tab === 'cancel' && <BookingCancellations />}
@@ -136,7 +138,7 @@ export default function Individual() {
         <ListRow title={tr('Должники')} sub={[tr('Игроков: {n}', { n: debtTotal.n })]} end={<Pill tone="danger" dot>{gel(debtTotal.sum)}</Pill>} onClick={() => { setList(null); setDebts(null); setLimit(PAGE); setHasMore(false); setTab('debt'); }} />
       )}
       {(tab === 'next' || tab === 'past') && <button type="button" className="ks-btn" onClick={() => nav.push('new')}>{tr('Новое занятие')}</button>}
-      {tab === 'regular' || tab === 'templates' || tab === 'cancel' || tab === 'wave' ? null : tab === 'debt' ? (
+      {tab === 'lists' || tab === 'regular' || tab === 'templates' || tab === 'cancel' || tab === 'wave' ? null : tab === 'debt' ? (
         !debts ? <Loading /> : byPlayer.size === 0 ? (
           <EmptyState icon="users" title={tr('Долгов нет')} text={tr('Все записанные на прошедшие занятия оплатили.')} />
         ) : (
