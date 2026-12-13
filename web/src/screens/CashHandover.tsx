@@ -6,6 +6,7 @@ import { BackNav } from '../ui/nav';
 import { EmptyState, ListRow, Pill } from '../ui/components';
 import { Loading } from './Message';
 import { gel } from './MonthPayments';
+import { tr } from '../i18n';
 
 // Передача собранных наличных владельцу (#719, этап 1). Условия: docs/acceptance/cash-handover-719-2026-12-12.md (Н1–Н14).
 // Права решает сервер (0284): администратор видит свои платежи и передачи, владелец (Дима) подтверждает, отклоняет и назначает ответственного.
@@ -21,29 +22,29 @@ interface Overview {
 }
 type Data = { role: 'admin'; balance: Balance; list: Handover[] } | { role: 'owner'; overview: Overview; pending: Handover[]; all: Handover[] };
 
-const STATUS: Record<Handover['status'], string> = { pending: 'Ожидает подтверждения', confirmed: 'Подтверждена', rejected: 'Отклонена', cancelled: 'Отменена' };
+const STATUS: Record<Handover['status'], string> = { pending: tr('Ожидает подтверждения'), confirmed: tr('Подтверждена'), rejected: tr('Отклонена'), cancelled: tr('Отменена') };
 const ERR: [string, string][] = [
-  ['amount exceeds available', 'Остаток изменился: обновите экран и выберите платежи заново.'],
-  ['payment disputed', 'По платежу есть возврат или отмена: его нельзя передать.'],
-  ['not your payment', 'Платеж не числится за вами: обновите экран.'],
-  ['request id reused', 'Данные изменились после неудачной попытки. Проверьте список передач и повторите.'],
-  ['not pending', 'Передача уже решена: обновите экран.'],
-  ['actual exceeds declared', 'Получено не может быть больше заявленного.'],
-  ['zero confirmation', 'Все суммы нулевые: отклоните передачу с комментарием.'],
-  ['comment required', 'Укажите комментарий.'],
-  ['reason required', 'Укажите основание (до 500 символов).'],
-  ['already attributed', 'У платежа уже есть автор записи: назначение не нужно.'],
-  ['already assigned', 'Ответственный уже назначен: обновите экран.'],
-  ['bad holder', 'Ответственным может быть администратор клуба.'],
-  ['not found', 'Запись не найдена: обновите экран.'],
-  ['owner cannot hand over', 'Владелец не создает передачи.'],
-  ['network', 'Нет связи. Попробуйте еще раз.'],
+  ['amount exceeds available', tr('Остаток изменился: обновите экран и выберите платежи заново.')],
+  ['payment disputed', tr('По платежу есть возврат или отмена: его нельзя передать.')],
+  ['not your payment', tr('Платеж не числится за вами: обновите экран.')],
+  ['request id reused', tr('Данные изменились после неудачной попытки. Проверьте список передач и повторите.')],
+  ['not pending', tr('Передача уже решена: обновите экран.')],
+  ['actual exceeds declared', tr('Получено не может быть больше заявленного.')],
+  ['zero confirmation', tr('Все суммы нулевые: отклоните передачу с комментарием.')],
+  ['comment required', tr('Укажите комментарий.')],
+  ['reason required', tr('Укажите основание (до 500 символов).')],
+  ['already attributed', tr('У платежа уже есть автор записи: назначение не нужно.')],
+  ['already assigned', tr('Ответственный уже назначен: обновите экран.')],
+  ['bad holder', tr('Ответственным может быть администратор клуба.')],
+  ['not found', tr('Запись не найдена: обновите экран.')],
+  ['owner cannot hand over', tr('Владелец не создает передачи.')],
+  ['network', tr('Нет связи. Попробуйте еще раз.')],
 ];
-const errText = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? 'Не получилось. Попробуйте еще раз.';
+const errText = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? tr('Не получилось. Попробуйте еще раз.');
 const forbidden = (e: { message: string; code?: string }) => e.code === '42501' || /forbidden/i.test(e.message);
 const num = (s: string) => Number(s.replace(/\s/g, '').replace(',', '.'));
 const day = (x: string | null | undefined) => (x ? fmtDate(x.slice(0, 10)) : '—');
-const KIND: Record<string, string> = { payments: 'Абонемент', camp_payments: 'Сбор', match_payments: 'Матч', tournament_payments: 'Событие', service_payments: 'Услуга' };
+const KIND: Record<string, string> = { payments: tr('Абонемент'), camp_payments: tr('Сбор'), match_payments: tr('Матч'), tournament_payments: tr('Событие'), service_payments: tr('Услуга') };
 const KEY_SCOPE = 'cash_handover';
 const DECIDE_SCOPE = 'cash_handover_decide';
 
@@ -97,7 +98,7 @@ export default function CashHandover() {
         if (my === token.current) setData(next);
       } catch (e) {
         if (my !== token.current) return;
-        if (e instanceof Denied && e.denied) setDenied(true); else setErr('Не удалось загрузить данные. Остатки не показаны, чтобы не принять неполные данные за верные.');
+        if (e instanceof Denied && e.denied) setDenied(true); else setErr(tr('Не удалось загрузить данные. Остатки не показаны, чтобы не принять неполные данные за верные.'));
       }
     })();
   }, [bump, location]);
@@ -112,15 +113,15 @@ export default function CashHandover() {
     } catch { setFormErr(errText('network')); } finally { lock.current = false; setBusy(false); }
   };
 
-  if (denied) return <main className="page"><h1>Передача наличных</h1><p role="alert" className="ks-muted">Нет доступа к этому разделу.</p></main>;
+  if (denied) return <main className="page"><h1>{tr('Передача наличных')}</h1><p role="alert" className="ks-muted">{tr('Нет доступа к этому разделу.')}</p></main>;
   if (err) return (
     <main className="page">
-      <h1>Передача наличных</h1>
+      <h1>{tr('Передача наличных')}</h1>
       <p role="alert" className="ks-muted">{err}</p>
-      <div className="ks-btns"><button type="button" className="ks-btn" onClick={() => setBump(b => b + 1)}>Повторить</button></div>
+      <div className="ks-btns"><button type="button" className="ks-btn" onClick={() => setBump(b => b + 1)}>{tr('Повторить')}</button></div>
     </main>
   );
-  if (!data) return <Loading title="Передача наличных" />;
+  if (!data) return <Loading title={tr('Передача наличных')} />;
 
   // ---------- администратор ----------
   if (data.role === 'admin') {
@@ -138,27 +139,27 @@ export default function CashHandover() {
     };
     return (
       <main style={{ maxWidth: 560, margin: '0 auto', padding: '12px 16px calc(88px + var(--ks-safe-b))' }}>
-        <h1>Передача наличных</h1>
-        <p className="ks-muted" role="note">Передача идет непосредственно Диме и не считается доходом. Пока Дима не подтвердил, передача только резервирует сумму.</p>
-        <ListRow title="На руках" sub={['Подтвержденный остаток по вашим платежам']} end={<Pill tone="neutral">{gel(balance.totals.unhanded)}</Pill>} />
-        <ListRow title="В ожидании подтверждения" end={<Pill tone="neutral">{gel(balance.totals.reserved)}</Pill>} />
-        <ListRow title="Можно передать" end={<Pill tone="neutral">{gel(balance.totals.available)}</Pill>} />
-        <h2>Наличные платежи</h2>
-        {balance.items.length === 0 && <EmptyState icon="box" title="Наличных на руках нет" />}
-        {usable.length > 1 && <div className="ks-btns"><button type="button" className="ks-btn secondary" onClick={() => setSel(Object.fromEntries(usable.map(i => [`${i.type}:${i.id}`, String(i.available)])))}>Передать все</button></div>}
+        <h1>{tr('Передача наличных')}</h1>
+        <p className="ks-muted" role="note">{tr('Передача идет непосредственно Диме и не считается доходом. Пока Дима не подтвердил, передача только резервирует сумму.')}</p>
+        <ListRow title={tr('На руках')} sub={[tr('Подтвержденный остаток по вашим платежам')]} end={<Pill tone="neutral">{gel(balance.totals.unhanded)}</Pill>} />
+        <ListRow title={tr('В ожидании подтверждения')} end={<Pill tone="neutral">{gel(balance.totals.reserved)}</Pill>} />
+        <ListRow title={tr('Можно передать')} end={<Pill tone="neutral">{gel(balance.totals.available)}</Pill>} />
+        <h2>{tr('Наличные платежи')}</h2>
+        {balance.items.length === 0 && <EmptyState icon="box" title={tr('Наличных на руках нет')} />}
+        {usable.length > 1 && <div className="ks-btns"><button type="button" className="ks-btn secondary" onClick={() => setSel(Object.fromEntries(usable.map(i => [`${i.type}:${i.id}`, String(i.available)])))}>{tr('Передать все')}</button></div>}
         {balance.items.map(i => {
           const k = `${i.type}:${i.id}`;
-          const name = i.player_name ?? 'Игрок';
-          const sub = [`${day(i.paid_on)} · ${KIND[i.type] ?? ''}`, i.disputed ? 'Есть возврат: проверьте с владельцем' : `Доступно ${gel(i.available)}`];
-          if (i.disputed || i.available <= 0) return <ListRow key={k} title={name} sub={i.available <= 0 && !i.disputed ? [sub[0], 'Все в ожидании подтверждения'] : sub} end={<Pill tone="neutral">{gel(i.amount)}</Pill>} />;
+          const name = i.player_name ?? tr('Игрок');
+          const sub = [`${day(i.paid_on)} · ${KIND[i.type] ?? ''}`, i.disputed ? tr('Есть возврат: проверьте с владельцем') : tr('Доступно {x}', { x: gel(i.available) })];
+          if (i.disputed || i.available <= 0) return <ListRow key={k} title={name} sub={i.available <= 0 && !i.disputed ? [sub[0], tr('Все в ожидании подтверждения')] : sub} end={<Pill tone="neutral">{gel(i.amount)}</Pill>} />;
           const on = k in sel;
           return (
             <div key={k}>
               <ListRow title={name} sub={sub} selected={on} onClick={() => toggle(i)} end={<Pill tone="neutral">{gel(i.amount)}</Pill>} />
               {on && (
-                <label className="field">{`Сумма, ₾: ${name}`}
+                <label className="field">{tr('Сумма, ₾: {name}', { name })}
                   <input inputMode="decimal" value={sel[k]} onChange={e => setSel(s => ({ ...s, [k]: e.target.value }))} />
-                  {bad(i) && <span className="ks-muted" role="alert">Сумма: больше нуля и не больше {gel(i.available)}</span>}
+                  {bad(i) && <span className="ks-muted" role="alert">{tr('Сумма: больше нуля и не больше {x}', { x: gel(i.available) })}</span>}
                 </label>
               )}
             </div>
@@ -166,18 +167,18 @@ export default function CashHandover() {
         })}
         {chosen.length > 0 && (
           <>
-            <label className="field">Комментарий<input value={comment} maxLength={500} onChange={e => setComment(e.target.value)} /></label>
-            <p>Итого к передаче: {gel(total)}</p>
+            <label className="field">{tr('Комментарий')}<input value={comment} maxLength={500} onChange={e => setComment(e.target.value)} /></label>
+            <p>{tr('Итого к передаче: {x}', { x: gel(total) })}</p>
           </>
         )}
         {formErr && <p role="alert" className="ks-muted">{formErr}</p>}
-        <div className="ks-btns"><button type="button" className="ks-btn" disabled={busy || chosen.length === 0 || chosen.some(bad)} onClick={send}>Отправить Диме</button></div>
-        <h2>Мои передачи</h2>
-        {list.length === 0 && <EmptyState icon="box" title="Передач пока нет" />}
+        <div className="ks-btns"><button type="button" className="ks-btn" disabled={busy || chosen.length === 0 || chosen.some(bad)} onClick={send}>{tr('Отправить Диме')}</button></div>
+        <h2>{tr('Мои передачи')}</h2>
+        {list.length === 0 && <EmptyState icon="box" title={tr('Передач пока нет')} />}
         {list.map(h => (
           <ListRow key={h.id} title={`${day(h.created_at)} · ${gel(h.declared_total)}`}
-            sub={[STATUS[h.status], h.status === 'confirmed' ? `Подтверждено ${gel(h.confirmed_total)}` : null, h.decision_comment ? `Комментарий Димы: ${h.decision_comment}` : null].filter((x): x is string => !!x)}
-            end={h.status === 'pending' ? <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void run(() => supabase.rpc('cash_handover_cancel', { p_id: h.id }), () => undefined)}>Отменить передачу</button> : undefined} />
+            sub={[STATUS[h.status], h.status === 'confirmed' ? tr('Подтверждено {x}', { x: gel(h.confirmed_total) }) : null, h.decision_comment ? tr('Комментарий Димы: {decision_comment}', { decision_comment: h.decision_comment }) : null].filter((x): x is string => !!x)}
+            end={h.status === 'pending' ? <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void run(() => supabase.rpc('cash_handover_cancel', { p_id: h.id }), () => undefined)}>{tr('Отменить передачу')}</button> : undefined} />
         ))}
       </main>
     );
@@ -196,25 +197,25 @@ export default function CashHandover() {
     return (
       <main style={{ maxWidth: 560, margin: '0 auto', padding: '12px 16px calc(88px + var(--ks-safe-b))' }}>
         <BackNav onBack={close} />
-        <h1>Передача от {open.sender_name ?? 'администратора'}</h1>
-        <p className="ks-muted">{day(open.created_at)} · заявлено {gel(open.declared_total)}{open.comment ? ` · ${open.comment}` : ''}</p>
+        <h1>{tr('Передача от {who}', { who: open.sender_name ?? tr('администратора') })}</h1>
+        <p className="ks-muted">{day(open.created_at)} · {tr('заявлено {x}', { x: gel(open.declared_total) })}{open.comment ? ` · ${open.comment}` : ''}</p>
         {open.items.map(it => (
           <div key={it.id}>
-            <ListRow title={it.player_name ?? 'Игрок'} sub={[`${day(it.paid_on)} · ${KIND[it.type] ?? ''}`, `Заявлено ${gel(it.declared)}`]} />
-            <label className="field">{`Получено, ₾: ${it.player_name ?? 'Игрок'}`}
+            <ListRow title={it.player_name ?? tr('Игрок')} sub={[`${day(it.paid_on)} · ${KIND[it.type] ?? ''}`, tr('Заявлено {x}', { x: gel(it.declared) })]} />
+            <label className="field">{tr('Получено, ₾: {x}', { x: it.player_name ?? tr('Игрок') })}
               <input inputMode="decimal" value={a(it)} onChange={e => setActuals(s => ({ ...s, [it.id]: e.target.value }))} />
-              {badA(it) && <span className="ks-muted" role="alert">От нуля до {gel(it.declared)}</span>}
+              {badA(it) && <span className="ks-muted" role="alert">{tr('От нуля до {x}', { x: gel(it.declared) })}</span>}
             </label>
           </div>
         ))}
-        <p>Итого получено: {gel(sum)}</p>
-        <label className="field">Комментарий<input value={decisionComment} maxLength={500} onChange={e => setDecisionComment(e.target.value)} /></label>
+        <p>{tr('Итого получено: {x}', { x: gel(sum) })}</p>
+        <label className="field">{tr('Комментарий')}<input value={decisionComment} maxLength={500} onChange={e => setDecisionComment(e.target.value)} /></label>
         {formErr && <p role="alert" className="ks-muted">{formErr}</p>}
         <div className="ks-btns">
           <button type="button" className="ks-btn" disabled={busy || open.status !== 'pending' || open.items.some(badA) || sum <= 0}
-            onClick={() => void run(() => supabase.rpc('cash_handover_decide', { p_id: open.id, p_confirm: true, p_actuals: open.items.map(it => ({ item_id: it.id, amount: num(a(it)) })), p_comment: decisionComment.trim() || null, p_request: decideKey(true) }), () => { clearOwnerRequestKey(DECIDE_SCOPE); close(); })}>Подтвердить получение</button>
+            onClick={() => void run(() => supabase.rpc('cash_handover_decide', { p_id: open.id, p_confirm: true, p_actuals: open.items.map(it => ({ item_id: it.id, amount: num(a(it)) })), p_comment: decisionComment.trim() || null, p_request: decideKey(true) }), () => { clearOwnerRequestKey(DECIDE_SCOPE); close(); })}>{tr('Подтвердить получение')}</button>
           <button type="button" className="ks-btn secondary" disabled={busy || open.status !== 'pending' || !decisionComment.trim()}
-            onClick={() => void run(() => supabase.rpc('cash_handover_decide', { p_id: open.id, p_confirm: false, p_actuals: null, p_comment: decisionComment.trim(), p_request: decideKey(false) }), () => { clearOwnerRequestKey(DECIDE_SCOPE); close(); })}>Отклонить</button>
+            onClick={() => void run(() => supabase.rpc('cash_handover_decide', { p_id: open.id, p_confirm: false, p_actuals: null, p_comment: decisionComment.trim(), p_request: decideKey(false) }), () => { clearOwnerRequestKey(DECIDE_SCOPE); close(); })}>{tr('Отклонить')}</button>
         </div>
       </main>
     );
@@ -222,52 +223,52 @@ export default function CashHandover() {
   const history = all.filter(h => h.status !== 'pending');
   return (
     <main style={{ maxWidth: 560, margin: '0 auto', padding: '12px 16px calc(88px + var(--ks-safe-b))' }}>
-      <h1>Передача наличных</h1>
-      <p className="ks-muted" role="note">Внутреннее движение денег: доходом не считается. Подтвердить получение можете только вы.</p>
-      <label className="field">Локация
+      <h1>{tr('Передача наличных')}</h1>
+      <p className="ks-muted" role="note">{tr('Внутреннее движение денег: доходом не считается. Подтвердить получение можете только вы.')}</p>
+      <label className="field">{tr('Локация')}
         <select value={location} onChange={e => setLocation(e.target.value)}>
-          <option value="">Все</option>
+          <option value="">{tr('Все')}</option>
           {overview.locations.map(l => <option key={l} value={l}>{l}</option>)}
         </select>
       </label>
-      <h2>Ожидают подтверждения</h2>
-      {pending.length === 0 && <EmptyState icon="box" title="Ожидающих передач нет" />}
+      <h2>{tr('Ожидают подтверждения')}</h2>
+      {pending.length === 0 && <EmptyState icon="box" title={tr('Ожидающих передач нет')} />}
       {pending.map(h => (
-        <ListRow key={h.id} title={`${h.sender_name ?? 'Администратор'} · ${gel(h.declared_total)}`} sub={[day(h.created_at), h.comment]} onClick={() => { setOpenId(h.id); setActuals({}); setDecisionComment(''); setFormErr(null); }} />
+        <ListRow key={h.id} title={tr('{x} · {x2}', { x: h.sender_name ?? tr('Администратор'), x2: gel(h.declared_total) })} sub={[day(h.created_at), h.comment]} onClick={() => { setOpenId(h.id); setActuals({}); setDecisionComment(''); setFormErr(null); }} />
       ))}
-      <h2>Остатки по администраторам</h2>
-      {overview.holders.length === 0 && <EmptyState icon="box" title="Наличных на руках нет" />}
+      <h2>{tr('Остатки по администраторам')}</h2>
+      {overview.holders.length === 0 && <EmptyState icon="box" title={tr('Наличных на руках нет')} />}
       {overview.holders.map(h => (
-        <ListRow key={h.user_id} title={h.name} sub={[`На руках ${gel(h.unhanded)}`, `В ожидании ${gel(h.reserved)}`, h.disputed_count > 0 ? `Спорных платежей: ${h.disputed_count}` : null].filter((x): x is string => !!x)} />
+        <ListRow key={h.user_id} title={h.name} sub={[tr('На руках {x}', { x: gel(h.unhanded) }), tr('В ожидании {x}', { x: gel(h.reserved) }), h.disputed_count > 0 ? tr('Спорных платежей: {disputed_count}', { disputed_count: h.disputed_count }) : null].filter((x): x is string => !!x)} />
       ))}
-      <h2>Ответственный не определен</h2>
-      {overview.unattributed.length === 0 && <p className="ks-muted">Таких платежей нет.</p>}
+      <h2>{tr('Ответственный не определен')}</h2>
+      {overview.unattributed.length === 0 && <p className="ks-muted">{tr('Таких платежей нет.')}</p>}
       {overview.unattributed.map(u => (
-        <ListRow key={`${u.type}:${u.id}`} title={u.player_name ?? 'Игрок'} sub={[`${day(u.paid_on)} · ${KIND[u.type] ?? ''}${u.location ? ` · ${u.location}` : ''}`]}
-          end={<span className="ks-btns"><Pill tone="neutral">{gel(u.amount)}</Pill><button type="button" className="ks-btn secondary" disabled={busy} onClick={() => { setAssign({ type: u.type, id: u.id }); setHolder(''); setReason(''); setFormErr(null); }}>Назначить</button></span>} />
+        <ListRow key={`${u.type}:${u.id}`} title={u.player_name ?? tr('Игрок')} sub={[`${day(u.paid_on)} · ${KIND[u.type] ?? ''}${u.location ? ` · ${u.location}` : ''}`]}
+          end={<span className="ks-btns"><Pill tone="neutral">{gel(u.amount)}</Pill><button type="button" className="ks-btn secondary" disabled={busy} onClick={() => { setAssign({ type: u.type, id: u.id }); setHolder(''); setReason(''); setFormErr(null); }}>{tr('Назначить')}</button></span>} />
       ))}
       {assign && (
         <div style={{ marginTop: 8 }}>
-          <label className="field">Ответственный
+          <label className="field">{tr('Ответственный')}
             <select value={holder} onChange={e => setHolder(e.target.value)}>
-              <option value="">Выберите</option>
+              <option value="">{tr('Выберите')}</option>
               {overview.admins.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
             </select>
           </label>
-          <label className="field">Основание<input value={reason} maxLength={500} onChange={e => setReason(e.target.value)} /></label>
+          <label className="field">{tr('Основание')}<input value={reason} maxLength={500} onChange={e => setReason(e.target.value)} /></label>
           {formErr && <p role="alert" className="ks-muted">{formErr}</p>}
           <div className="ks-btns">
             <button type="button" className="ks-btn" disabled={busy || !holder || !reason.trim()}
-              onClick={() => void run(() => supabase.rpc('cash_handover_assign', { p_type: assign.type, p_id: assign.id, p_holder: holder, p_reason: reason.trim() }), () => setAssign(null))}>Назначить ответственного</button>
-            <button type="button" className="ks-btn secondary" onClick={() => setAssign(null)}>Отмена</button>
+              onClick={() => void run(() => supabase.rpc('cash_handover_assign', { p_type: assign.type, p_id: assign.id, p_holder: holder, p_reason: reason.trim() }), () => setAssign(null))}>{tr('Назначить ответственного')}</button>
+            <button type="button" className="ks-btn secondary" onClick={() => setAssign(null)}>{tr('Отмена')}</button>
           </div>
         </div>
       )}
-      <h2>История передач</h2>
-      {history.length === 0 && <p className="ks-muted">Решенных передач пока нет.</p>}
+      <h2>{tr('История передач')}</h2>
+      {history.length === 0 && <p className="ks-muted">{tr('Решенных передач пока нет.')}</p>}
       {history.map(h => (
-        <ListRow key={h.id} title={`${h.sender_name ?? 'Администратор'} · ${gel(h.declared_total)}`}
-          sub={[`${day(h.created_at)} · ${STATUS[h.status]}`, h.status === 'confirmed' ? `Подтверждено ${gel(h.confirmed_total)}` : null, h.decision_comment].filter((x): x is string => !!x)} onClick={() => { setOpenId(h.id); setActuals({}); }} />
+        <ListRow key={h.id} title={tr('{x} · {x2}', { x: h.sender_name ?? tr('Администратор'), x2: gel(h.declared_total) })}
+          sub={[`${day(h.created_at)} · ${STATUS[h.status]}`, h.status === 'confirmed' ? tr('Подтверждено {x}', { x: gel(h.confirmed_total) }) : null, h.decision_comment].filter((x): x is string => !!x)} onClick={() => { setOpenId(h.id); setActuals({}); }} />
       ))}
     </main>
   );
