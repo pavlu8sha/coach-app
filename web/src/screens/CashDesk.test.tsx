@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { describe, expect, it, vi } from 'vitest';
 import { today } from '../lib/coach';
 import { DEBT_START } from '../lib/debtSeason';
+import { setLangForTests } from '../i18n';
 import { fake, supabase } from '../test/fakeSupabase';
 import { failNth } from '../test/failNth';
 import CashDesk, { PlayerDues } from './CashDesk';
@@ -830,31 +831,94 @@ describe('«К оплате»: взносы матчей и событий', () 
     expect(screen.getByText(/к оплате: 140 ₾/)).toBeInTheDocument(); // 25 + 15 + 50 + 50
   });
 
-  it('оплата матча идет через match_pay с одним игроком, суммой, датой и способом', async () => {
+  it('оплата матча идет через match_pay_req с одним игроком, суммой, датой и способом', async () => {
     seedFees();
-    fake.rpc.match_pay = () => 1;
+    fake.rpc.match_pay_req = () => 1;
     await openPlayer();
     await payVia(card(/К оплате 25 ₾/));
-    await waitFor(() => expect(fake.rpcCalls('match_pay')).toHaveLength(1));
-    expect(fake.rpcCalls('match_pay')[0]).toMatchObject({ m: 'm1', ids: ['p1'], amt: 25, d: today(), mth: 'Наличные', cmt: null });
+    await waitFor(() => expect(fake.rpcCalls('match_pay_req')).toHaveLength(1));
+    expect(fake.rpcCalls('match_pay_req')[0]).toMatchObject({ m: 'm1', ids: ['p1'], amt: 25, d: today(), mth: 'Наличные', cmt: null });
   });
 
-  it('частичная оплата события идет через event_pay', async () => {
+  it('частичная оплата события идет через event_pay_req', async () => {
     seedFees();
-    fake.rpc.event_pay = () => 1;
+    fake.rpc.event_pay_req = () => 1;
     await openPlayer();
     const c = card(/Внесено 30 ₾ из 80 ₾/);
     fireEvent.click(within(c).getByRole('button', { name: 'Принять оплату' }));
     fireEvent.change(within(c).getByLabelText(/Сумма/), { target: { value: '20' } });
     fireEvent.click(within(c).getByRole('button', { name: 'Записать платеж' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Записать' }));
-    await waitFor(() => expect(fake.rpcCalls('event_pay')).toHaveLength(1));
-    expect(fake.rpcCalls('event_pay')[0]).toMatchObject({ t: 't1', ids: ['p1'], amt: 20, mth: 'Наличные', cmt: null });
+    await waitFor(() => expect(fake.rpcCalls('event_pay_req')).toHaveLength(1));
+    expect(fake.rpcCalls('event_pay_req')[0]).toMatchObject({ t: 't1', ids: ['p1'], amt: 20, mth: 'Наличные', cmt: null });
   });
 
-  it('ошибка match_pay показывается в строке, платеж не засчитан', async () => {
+  it('повтор оплаты матча после потери ответа: тот же ключ, duplicate, второй платеж не создан; следующее действие с новым ключом (#877)', async () => {
     seedFees();
-    fake.rpc.match_pay = () => ({ data: null, error: { message: 'bad amount' } });
+    // «Сервер»: платеж записывается по новому ключу; первый ответ теряется (ошибка связи), хотя платеж уже записан.
+    const recorded: string[] = [];
+    let call = 0;
+    fake.rpc.match_pay_req = (a: { req: string }) => {
+      call++;
+      const duplicate = recorded.includes(a.req);
+      if (!duplicate) recorded.push(a.req);
+      if (call === 1) return { data: null, error: { message: 'TypeError: Failed to fetch' } };
+      return { data: { paid: 1, duplicate } };
+    };
+    await openPlayer();
+    const send = async () => {
+      const c = card(/К оплате 25 ₾/);
+      await waitFor(() => expect(within(c).getByRole('button', { name: /Принять оплату|Записать платеж/ })).toBeEnabled());
+      const open = within(c).queryByRole('button', { name: 'Принять оплату' });
+      if (open) fireEvent.click(open);
+      fireEvent.click(within(c).getByRole('button', { name: 'Записать платеж' }));
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Записать' }));
+    };
+    await send();
+    await waitFor(() => expect(fake.rpcCalls('match_pay_req')).toHaveLength(1));
+    expect(screen.queryByText('Эта оплата уже была записана ранее, вторая не создана.')).not.toBeInTheDocument();
+    await send();
+    await waitFor(() => expect(fake.rpcCalls('match_pay_req')).toHaveLength(2));
+    expect(await screen.findByText('Эта оплата уже была записана ранее, вторая не создана.')).toBeInTheDocument();
+    expect(screen.queryByText('Платеж записан.')).not.toBeInTheDocument();
+    const [a, b] = fake.rpcCalls('match_pay_req') as { req: string; m: string; ids: string[]; amt: number }[];
+    expect(a.req).toMatch(/^[0-9a-f-]{36}$/);
+    expect(b.req).toBe(a.req);
+    expect(b).toMatchObject({ m: a.m, ids: a.ids, amt: a.amt });
+    expect(recorded).toHaveLength(1); // второй платеж не создан
+    // После успешного ответа ключ сброшен: следующая самостоятельная оплата уходит с новым ключом и записывается.
+    await send();
+    await waitFor(() => expect(fake.rpcCalls('match_pay_req')).toHaveLength(3));
+    const c3 = (fake.rpcCalls('match_pay_req') as { req: string }[])[2];
+    expect(c3.req).not.toBe(a.req);
+    expect(recorded).toHaveLength(2);
+    expect(await screen.findByText('Платеж записан.')).toBeInTheDocument();
+  });
+
+  it('повтор оплаты события в «Кассе» при английском интерфейсе: сообщение о повторе переведено (#877)', async () => {
+    seedFees();
+    fake.rpc.event_pay_req = () => ({ data: { paid: 1, duplicate: true } });
+    await openPlayer();
+    const c = card(/Внесено 30 ₾ из 80 ₾/);
+    fireEvent.click(within(c).getByRole('button', { name: 'Принять оплату' }));
+    fireEvent.click(within(c).getByRole('button', { name: 'Записать платеж' }));
+    const confirm = within(await screen.findByRole('dialog')).getByRole('button', { name: 'Записать' });
+    // Экран открыт по-русски, ответ сервера приходит уже при английском языке: текст сообщения берется из словаря в момент ответа.
+    setLangForTests('en');
+    try {
+      fireEvent.click(confirm);
+      await waitFor(() => expect(fake.rpcCalls('event_pay_req')).toHaveLength(1));
+      expect(await screen.findByText('This payment was already recorded earlier; a second one was not created.')).toBeInTheDocument();
+      expect(screen.queryByText('Эта оплата уже была записана ранее, вторая не создана.')).not.toBeInTheDocument();
+      expect(screen.queryByText('Этот платеж уже был записан ранее, второй не создан.')).not.toBeInTheDocument();
+    } finally {
+      setLangForTests(null);
+    }
+  });
+
+  it('ошибка match_pay_req показывается в строке, платеж не засчитан', async () => {
+    seedFees();
+    fake.rpc.match_pay_req = () => ({ data: null, error: { message: 'bad amount' } });
     await openPlayer();
     const c = card(/К оплате 25 ₾/);
     await payVia(c);
@@ -1015,8 +1079,8 @@ describe('«К оплате»: сбой чтения взносов матчей
     expect(screen.getByRole('button', { name: 'Наличные' })).toHaveAttribute('aria-pressed', 'true');
     expect(fake.calls.filter(c => c.kind !== 'rpc')).toHaveLength(writesBefore); // записей не добавилось
     expect(fake.calls.filter(c => c.kind === 'rpc' && c.name !== 'cash_find_players')).toHaveLength(rpcBefore); // платежных функций не вызывалось
-    expect(fake.rpcCalls('match_pay')).toHaveLength(0);
-    expect(fake.rpcCalls('event_pay')).toHaveLength(0);
+    expect(fake.rpcCalls('match_pay_req')).toHaveLength(0);
+    expect(fake.rpcCalls('event_pay_req')).toHaveLength(0);
   });
 
   it('повторный отказ оставляет предупреждение; потом успех снимает его', async () => {
