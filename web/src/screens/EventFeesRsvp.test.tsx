@@ -9,7 +9,7 @@ function seed(fee: number | null | undefined, rows = [{ player_id: 'p1', full_na
   fake.rpc.match_fees_list = () => rows;
   fake.rpc.match_payments_list = () => [];
   fake.rpc.fee_discounts = () => [];
-  fake.rpc.match_pay = () => null;
+  fake.rpc.match_pay_req = () => null;
   fake.rpc.match_fee_add = () => 1;
   fake.rpc.match_set_fee = () => null;
 }
@@ -42,7 +42,7 @@ describe('взносы матча с подтверждением: сумма в
     fireEvent.click(screen.getByLabelText('Платит: Иванов Петр'));
     fireEvent.change(screen.getByLabelText('Способ'), { target: { value: 'Наличные' } });
     fireEvent.click(screen.getByRole('button', { name: /Записать оплату/ }));
-    await waitFor(() => expect(fake.rpcCalls('match_pay')).toHaveLength(1));
+    await waitFor(() => expect(fake.rpcCalls('match_pay_req')).toHaveLength(1));
   });
 
   it('«Добавить игроков состава во взнос» берет сумму матча', async () => {

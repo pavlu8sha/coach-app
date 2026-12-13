@@ -507,6 +507,15 @@ with m(migration, applied) as (values
     and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'player_card_links' and column_name = 'show_last_name')
     and pg_get_functiondef(to_regprocedure('public.public_player_card(text)')) like '%show_last_name%'
   ), false)),
+  ('0282_fee_pay_request_id', coalesce((
+    to_regclass('public.fee_pay_requests') is not null
+    and (select c.relrowsecurity from pg_class c where c.oid = to_regclass('public.fee_pay_requests'))
+    and (select count(*) = 3 from pg_proc p where p.oid in (to_regprocedure('public.match_pay_req(uuid,uuid,uuid[],numeric,date,text,text)'), to_regprocedure('public.event_pay_req(uuid,uuid,uuid[],numeric,date,text,text)'), to_regprocedure('public.fee_pay_request_run(uuid,text,uuid,uuid[],numeric,date,text,text)'))
+         and p.prosecdef and p.proconfig @> array['search_path=public, pg_temp'] and not has_function_privilege('anon', p.oid, 'execute'))
+    and has_function_privilege('authenticated', to_regprocedure('public.match_pay_req(uuid,uuid,uuid[],numeric,date,text,text)'), 'execute')
+    and has_function_privilege('authenticated', to_regprocedure('public.event_pay_req(uuid,uuid,uuid[],numeric,date,text,text)'), 'execute')
+    and not has_function_privilege('authenticated', to_regprocedure('public.fee_pay_request_run(uuid,text,uuid,uuid[],numeric,date,text,text)'), 'execute')
+  ), false)),
   ('0285_consent_lawyer_v2_en', coalesce((select count(*) = 2 from consent_versions where version in ('lawyer-2026-11-v2', 'lawyer-2026-11-v2-en') and active and coach_contacts), false))
 ),
 overrides(migration, status) as (
