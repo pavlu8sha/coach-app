@@ -113,6 +113,19 @@ describe('«Индивидуальные» → «Списки»', () => {
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
 
+  it('С3: недопустимый лимит в настройках клуба — строки о свободных местах нет, пустой — по умолчанию', async () => {
+    seed();
+    fake.db.club_settings = [
+      { club_id: 'c1', key: 'ind.capIndividual', scope: null, value: 'abc' },
+      { club_id: 'c1', key: 'ind.capGoalkeepers', scope: null, value: '' },
+    ];
+    render(<IndSignupList />);
+    await waitFor(() => expect(box().value).toContain('Alfa Petr'));
+    const t = box().value;
+    expect(t).toContain('2 — Zeta Ivan\nВ очереди'); // у индивидуального строки о местах нет
+    expect(t).toContain('1 — Gk Oleg\nЕсть 6 свободных мест!'); // вратарский: пусто — 7 по умолчанию
+  });
+
   it('Э8: на английском весь служебный текст по-английски', async () => {
     seed();
     setLangForTests('en');

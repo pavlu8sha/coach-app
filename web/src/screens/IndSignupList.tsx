@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { addDays, coachError, DAYS, fmtShort, isoDow, today } from '../lib/coach';
-import { settingDef, settingNumber, useClubSettings } from '../lib/clubSettings';
+import { settingNumber, useClubSettings } from '../lib/clubSettings';
 import { signupDay, signupText, type SignupMode, type SignupSession } from '../lib/indSignupText';
 import { supabase } from '../lib/supabase';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
@@ -17,10 +17,9 @@ export const SIGNUP_DEFAULT_DAYS = 7;
 
 interface Row { id: string; starts_at: string; ends_at: string | null; topic: string | null; goalkeepers: boolean; individual_bookings: { player_id: string; players: { full_name: string } | null }[] }
 
-const capOf = (values: Record<string, string>, key: string) => {
-  const n = settingNumber(values, key);
-  return Number.isFinite(n) ? n : Number(settingDef(key)?.def ?? NaN);
-};
+// Пусто или нет записи — значение по умолчанию (6/7, как ind_cap на сервере); недопустимое сохраненное значение — NaN:
+// на сервере ind_cap на нем падает, лимит неизвестен, поэтому строка о свободных местах не выводится (С3).
+const capOf = (values: Record<string, string>, key: string) => settingNumber(values, key);
 
 export default function IndSignupList() {
   const settings = useClubSettings();
