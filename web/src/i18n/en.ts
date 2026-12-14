@@ -3218,7 +3218,6 @@ export const EN: Record<string, string> = {
   'Получат через бота': 'Will get it through the bot',
   'Вручную': 'Manually',
   'Сообщения уйдут родителям сразу. Кто успел оплатить, не получит сообщение: долги пересчитаются в момент отправки.': 'Parents get the messages right away. Anyone who has paid by then gets nothing: debts are recalculated when sending.',
-  'Отправить': 'Send',
   'В очереди бота: {bot}. Вручную: {manual}. Уже напоминали недавно: {recent}.': 'Queued in the bot: {bot}. Manually: {manual}. Reminded recently: {recent}.',
   'Напоминание через бота': 'Reminder through the bot',
   'Текст берется из шаблона «Текст сообщения родителям». Родителю приходит одно сообщение, даже если долг у двоих детей. Кого нет в приложении, видно в списке: им можно скопировать текст.': 'The text comes from the «Message text for parents» template. A parent gets one message even if two children owe. Those not in the app are shown in the list: you can copy the text for them.',
