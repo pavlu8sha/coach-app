@@ -3,6 +3,7 @@ import { sortGroups, errMsg } from '../lib/coach';
 import { canonicalLocation } from '../lib/branches';
 import { loadMyChildren } from '../lib/myChildren';
 import { supabase } from '../lib/supabase';
+import { currentUserId } from '../lib/auth';
 import { EmptyState } from '../ui/components';
 import { Failure, Loading } from './Message';
 import SlotEdit, { type SlotForm } from './SlotEdit';
@@ -46,8 +47,9 @@ export default function Schedule({ all = false, editable = all, results = true, 
         if (gr.error) return setError(errMsg(gr.error));
         for (const x of sortGroups((gr.data ?? []) as { id: string; name: string }[])) byGroup.set(x.id, { id: x.id, name: x.name, kids: [], slots: [], upcoming: [], results: [] });
       } else {
-        const me = (await supabase.auth.getUser()).data.user?.id;
-        if (!me) return setError(tr('Нет сессии'));
+        const who = await currentUserId();
+        if (who.error !== undefined) return setError(who.error);
+        const me = who.id;
         const links = await loadMyChildren(); // доступ решает сервер (my_children, 0215), как RLS
         if (links.error) return setError(errMsg(links.error));
         for (const p of links.kids ?? []) {
