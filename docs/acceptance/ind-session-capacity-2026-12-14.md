@@ -26,4 +26,5 @@
 ## Где проверяется
 
 - База: `db/tests/rls_ind_session_capacity_test.sql` (М1–М9, М12), миграция `db/migrations/0289_ind_session_capacity.sql`.
+- Откат: `db/ops/rollback-0289-ind-session-capacity.sql`; проверка в `scripts/run-db-tests.sh` (тела функций и триггер как на базе без 0289, повторное применение проходит).
 - Экран: `web/src/screens/IndSessionCapacity.test.tsx` (М11), `web/src/lib/indSignupText.test.ts` и `web/src/screens/IndSignupList.test.tsx` (М10).
