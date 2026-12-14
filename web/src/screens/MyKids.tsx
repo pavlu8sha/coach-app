@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNav, useSubEntry } from '../nav';
 import { loadMyChildren } from '../lib/myChildren';
 import { supabase } from '../lib/supabase';
+import { currentUserId } from '../lib/auth';
 import { EmptyState, ListRow } from '../ui/components';
 import { BackNav } from '../ui/nav';
 import Link, { HideWhen, useLinkPolicyOpen } from './Link';
@@ -63,9 +64,10 @@ export default function MyKids({ onBack }: { onBack: () => void }) {
     let cancelled = false; // устаревший ответ прежней загрузки списка не применяется
     const gen = reload;
     void (async () => {
-      const me = (await supabase.auth.getUser()).data.user?.id;
+      const who = await currentUserId();
       if (cancelled) return;
-      if (!me) return setError(tr('Нет сессии'));
+      if (who.error !== undefined) return setError(who.error);
+      const me = who.id;
       const links = await loadMyChildren();
       if (cancelled) return;
       if (links.error) return setError(errMsg(links.error));

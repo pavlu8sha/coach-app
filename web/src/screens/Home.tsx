@@ -4,6 +4,7 @@ import { loadMyChildren } from '../lib/myChildren';
 import { loadMyLinkRequests, loadPendingConsents, type PendingConsent } from '../lib/linkRequests';
 import ConsentAccept from './ConsentAccept';
 import { supabase } from '../lib/supabase';
+import { currentUserId } from '../lib/auth';
 import { Avatar, EmptyState, ListRow, Pill } from '../ui/components';
 import { BackNav } from '../ui/nav';
 import Link, { HideWhen, useLinkPolicyOpen } from './Link';
@@ -98,9 +99,10 @@ export default function Home({ isAdmin = false, onGuest }: { isAdmin?: boolean; 
       setSyncing(true);
       try {
         // Администратору RLS отдает все связи, поэтому берем только свои: «Мой ребенок» — это дети текущего пользователя
-        const me = (await supabase.auth.getUser()).data.user?.id;
+        const who = await currentUserId();
         if (cancelled) return;
-        if (!me) return setError(tr('Нет сессии'));
+        if (who.error !== undefined) return setError(who.error);
+        const me = who.id;
         // Запросы читаются раньше связей: если одобрение пришло между чтениями, связи уже новые, а запросы устаревшие, что безопаснее обратного (#761)
         const rq = await loadMyLinkRequests(me); // имя ребенка из my_link_requests() (0217)
         if (cancelled) return;

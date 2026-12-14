@@ -2,7 +2,7 @@
 -- по всем направлениям, одно обязательство одной строкой; тренеру и родителю закрыто, anon не может вызвать.
 begin;
 create extension if not exists pgtap;
-select plan(27);
+select plan(28);
 
 insert into clubs (id, name) values ('00000000-0000-0000-0000-00000000c001', 'Клуб');
 insert into users (id, telegram_id, display_name, is_admin) values
@@ -89,6 +89,9 @@ insert into club_events (id, club_id, name, starts_on, place, base_price, status
 insert into club_event_participants (event_id, player_id, status) values
   ('00000000-0000-0000-0000-0000000009a1', '00000000-0000-0000-0000-00000000d001', 'active'),
   ('00000000-0000-0000-0000-0000000009a2', '00000000-0000-0000-0000-00000000d001', 'active');
+-- освобождение от оплаты (docs/CLUB_EVENTS_MISSING_EXEMPT_ACCEPTANCE.md, О5): индивидуальная цена 0 при цене мероприятия 40 — не долг
+insert into club_event_participants (event_id, player_id, status, individual_price) values
+  ('00000000-0000-0000-0000-0000000009a1', '00000000-0000-0000-0000-00000000d002', 'active', 0);
 
 create or replace function as_user(uid uuid) returns void language plpgsql as $$
 begin
@@ -118,6 +121,7 @@ select is((select debt from d where kind = 'match'), 15::numeric, 'матч: 25 
 select is((select count(*)::int from d where kind = 'event'), 1, 'отмененный турнир не долг');
 select is((select debt from d where kind = 'club_event'), 40::numeric, 'мероприятие клуба: цена 40 без оплат');
 select is((select count(*)::int from d where kind = 'club_event'), 1, 'черновик мероприятия не долг');
+select is((select count(*)::int from d where kind = 'club_event' and player_id = '00000000-0000-0000-0000-00000000d002'), 0, 'освобожденный от оплаты мероприятия (цена 0) не долг');
 select is((select count(*)::int from d where debt <= 0), 0, 'в сводке только строки с остатком больше нуля');
 
 select as_user('00000000-0000-0000-0000-0000000000b1');
