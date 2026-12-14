@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0286 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0288 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -523,6 +523,17 @@ with m(migration, applied) as (values
     and not has_function_privilege('anon', to_regprocedure('public.club_dues()'), 'execute')
     and pg_get_functiondef(to_regprocedure('public.club_dues()')) like '%is_admin()%'
     and pg_get_functiondef(to_regprocedure('public.club_dues()')) like '%club_event_current_club()%'
+  ), false)),
+  ('0288_debt_reminders', coalesce((
+    to_regclass('public.debt_reminders') is not null and to_regclass('public.debt_reminder_recipients') is not null
+    and to_regprocedure('public.debt_reminder_send(date,text,text,uuid[],uuid)') is not null
+    and has_function_privilege('authenticated', to_regprocedure('public.debt_reminder_send(date,text,text,uuid[],uuid)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.debt_reminder_send(date,text,text,uuid[],uuid)'), 'execute')
+    and has_function_privilege('authenticated', to_regprocedure('public.debt_reminder_preview(date)'), 'execute')
+    and has_function_privilege('authenticated', to_regprocedure('public.debt_reminder_log(date)'), 'execute')
+    and has_function_privilege('authenticated', to_regprocedure('public.debt_reminder_recipients_list(uuid)'), 'execute')
+    and not has_function_privilege('authenticated', to_regprocedure('public.debt_reminder_plan(uuid,date)'), 'execute')
+    and not has_table_privilege('authenticated', 'public.debt_reminders', 'select')
   ), false))
 ),
 overrides(migration, status) as (

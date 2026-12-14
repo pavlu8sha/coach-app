@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabase';
 import { addPayment, paymentError, DUPLICATE_PAYMENT_NOTE } from '../lib/paymentAdd';
 import { EmptyState, ListRow, Pill, Segmented } from '../ui/components';
 import AllDebts from './AllDebts';
+import DebtReminders from './DebtReminders';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { closureFlags, useClosure, type ClosureKind } from '../ui/ClosureSheet';
 import { Failure, Loading } from './Message';
@@ -217,6 +218,10 @@ function DebtorsView({ withNext, switcher }: { withNext: boolean; switcher: Reac
         </select>
       )}
       <p className="muted" style={{ margin: '4px 0 10px' }}>{shown.length > 0 ? tr('Должны: {shownN}, всего {x}', { shownN: shown.length, x: gel(total) }) : ''}</p>
+      {shown.length > 0 && (
+        <DebtReminders month={month} monthLabel={monthName(month).split(' ')[0].toLowerCase()} tpl={tpl}
+          onlyPlayers={gname ? shown.map(r => r.player_id) : null} scope={gname || tr('Все группы')} />
+      )}
       {shown.length === 0 ? (
         <EmptyState icon="users" title={tr('Должников нет')} text={tr('За этот месяц у активных игроков нет неоплаченных абонементов.')} />
       ) : (

@@ -294,6 +294,8 @@ preflight_partial "без 0278" '0278_owner_request_id' 0278_owner_request_id
 preflight_partial "без 0284" '0284_cash_handover' 0284_cash_handover
 # 0286 (#269, «Все долги»): на базе без нее preflight не падает (to_regprocedure), строка 0286 дает NOT_APPLIED.
 preflight_partial "без 0286" '0286_club_dues' 0286_club_dues
+# 0288 (#988, напоминания должникам): на базе без нее preflight не падает (to_regclass/to_regprocedure), строка 0288 дает NOT_APPLIED.
+preflight_partial "без 0288" '0288_debt_reminders' 0288_debt_reminders
 # Откат 0278: прежние сигнатуры без p_request возвращены, индексы и колонки убраны; повторное применение возвращает APPLIED.
 echo "== rollback 0278 (db/ops/rollback-0278-owner-request-id.sql)"
 rb77="${DB}_rb77"
