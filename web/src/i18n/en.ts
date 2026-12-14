@@ -3212,7 +3212,6 @@ export const EN: Record<string, string> = {
   'доставлено': 'delivered',
   'в очереди': 'queued',
   'нет согласия, не отправлено': 'no consent, not sent',
-  'не доставлено': 'not delivered',
   'Напоминания еще не установлены в базе (миграция 0288).': 'Reminders are not installed in the database yet (migration 0288).',
   'Отправить напоминание через бота?': 'Send the reminder through the bot?',
   'Получат через бота': 'Will get it through the bot',
