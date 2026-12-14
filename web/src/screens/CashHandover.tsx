@@ -223,7 +223,7 @@ export default function CashHandover() {
   const history = all.filter(h => h.status !== 'pending');
   return (
     <main style={{ maxWidth: 560, margin: '0 auto', padding: '12px 16px calc(88px + var(--ks-safe-b))' }}>
-      <h1>{tr('Передача наличных')}</h1>
+      <h1>{tr('Прием наличных')}</h1>
       <p className="ks-muted" role="note">{tr('Внутреннее движение денег: доходом не считается. Подтвердить получение можете только вы.')}</p>
       <label className="field">{tr('Локация')}
         <select value={location} onChange={e => setLocation(e.target.value)}>
