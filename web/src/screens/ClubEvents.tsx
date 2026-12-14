@@ -54,7 +54,7 @@ function EventList({ ver }: { ver: number }) {
   if (error) return <Failure title={tr('Не удалось загрузить мероприятия')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   return (
     <main className="page ks-still">
-      <div className="ks-head">
+      <div className="ks-head ks-head-wrap">
         <h1>{tr('Мероприятия')}</h1>
         <div className="ks-head-actions">
           <button type="button" className="ks-btn sm secondary" onClick={() => nav.push('ce.missing')}>{tr('Не записались')}</button>

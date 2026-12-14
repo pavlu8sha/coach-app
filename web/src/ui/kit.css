@@ -552,6 +552,8 @@ ul.policy { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px
 
 /* Меню «⋯» в шапке (экран «Матчи», далее «Оплаты») */
 .ks-head-actions { display: flex; align-items: center; gap: 8px; }
+.ks-head-wrap { flex-wrap: wrap; row-gap: 8px; } /* шапка с несколькими кнопками («Мероприятия»): кнопки уходят на новую строку, а не за край */
+.ks-head-wrap .ks-head-actions { flex-wrap: wrap; }
 .ks-more { position: relative; }
 .ks-more > .ks-btn { gap: 6px; font-size: 20px; line-height: 1; }
 .ks-more-dot { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--ks-primary); color: var(--ks-on-primary); font: 700 12px/20px var(--ks-font); text-align: center; }
