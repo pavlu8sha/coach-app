@@ -17,7 +17,7 @@ import IndSignupList from './IndSignupList';
 import { tr } from '../i18n';
 
 interface Booking { player_id: string; paid: boolean; attended: boolean | null; amount: number; players: { full_name: string } | null }
-interface Session { id: string; starts_at: string; ends_at?: string | null; topic: string | null; goalkeepers: boolean; individual_bookings: Booking[] }
+interface Session { id: string; starts_at: string; ends_at?: string | null; topic: string | null; goalkeepers: boolean; capacity?: number | null; individual_bookings: Booking[] }
 interface DebtRow { session_id: string; player_id: string; amount: number; players: { full_name: string } | null; individual_sessions: { starts_at: string; goalkeepers: boolean; topic: string | null } }
 
 const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
@@ -69,7 +69,7 @@ export default function Individual() {
         if (r.error) return setError(coachError(r.error.message));
         return setDebts((r.data ?? []) as unknown as DebtRow[]);
       }
-      const q = supabase.from('individual_sessions').select('id, starts_at, ends_at, topic, goalkeepers, individual_bookings(player_id, paid, attended, amount, players(full_name))');
+      const q = supabase.from('individual_sessions').select('id, starts_at, ends_at, topic, goalkeepers, capacity, individual_bookings(player_id, paid, attended, amount, players(full_name))');
       const r = tab === 'next' ? await q.gte('starts_at', now).order('starts_at').limit(limit + 1) : await q.lt('starts_at', now).order('starts_at', { ascending: false }).limit(limit + 1);
       if (r.error) return setError(r.error.message.includes('goalkeepers') ? tr('Модуль еще не установлен в базе (миграция 0034).') : coachError(r.error.message));
       const rows = (r.data ?? []) as unknown as Session[];
@@ -225,6 +225,7 @@ function SessionView({ session, onBack }: { session: Session; onBack: () => void
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [gone, setGone] = useState(false);
+  const [cap, setCap] = useState(session.capacity == null ? '' : String(session.capacity)); // свое число мест; пусто — из настроек клуба
   const [copied, setCopied] = useState(false);
   const { ask, dialog: confirmDialog } = useConfirm();
 
@@ -252,7 +253,7 @@ function SessionView({ session, onBack }: { session: Session; onBack: () => void
     setBusy(null);
     if (r.error) {
       const m = r.error.message;
-      setMsg({ ok: false, text: m.includes('already booked') ? tr('Игрок уже записан.') : m.includes('session full') ? tr('Все места заняты (лимит из настроек).') : m.includes('booking is paid') ? tr('Сначала отмените оплату.') : m.includes('session has payments') ? tr('На занятии есть оплаты: дату и время менять и удалять нельзя.') : m.includes('session exists') ? tr('Занятие в это время уже есть.') : coachError(m) });
+      setMsg({ ok: false, text: m.includes('already booked') ? tr('Игрок уже записан.') : m.includes('session full') ? tr('Все места заняты.') : m.includes('booking is paid') ? tr('Сначала отмените оплату.') : m.includes('session has payments') ? tr('На занятии есть оплаты: дату и время менять и удалять нельзя.') : m.includes('session exists') ? tr('Занятие в это время уже есть.') : coachError(m) });
       return false;
     }
     if (ok) setMsg({ ok: true, text: ok });
@@ -263,6 +264,18 @@ function SessionView({ session, onBack }: { session: Session; onBack: () => void
   const deleteSession = async () => {
     if (!(await ask({ title: tr('Удалить занятие?'), lines: [[tr('Занятие'), title(session)]], note: tr('Занятие вместе с записями будет удалено. Отменить нельзя.'), confirmLabel: tr('Удалить'), danger: true }))) return;
     if (await run('del', () => supabase.rpc('ind_delete_session', { s: session.id }))) setGone(true);
+  };
+  // Свое число мест занятия (0288, условия docs/acceptance/ind-session-capacity-2026-12-14.md): пусто — лимит из настроек клуба
+  const saveCapacity = async () => {
+    const v = cap.trim() === '' ? null : Number(cap);
+    if (v !== null && (!Number.isInteger(v) || v < 1 || v > 100)) return setMsg({ ok: false, text: tr('Число мест: целое от 1 до 100.') });
+    setBusy('cap');
+    setMsg(null);
+    const r = await supabase.rpc('ind_set_capacity', { s: session.id, cap: v });
+    setBusy(null);
+    if (r.error) return setMsg({ ok: false, text: r.error.message.includes('bad capacity') ? tr('Число мест: целое от 1 до 100.') : coachError(r.error.message) });
+    const over = Number(r.data ?? 0);
+    setMsg({ ok: over === 0, text: over > 0 ? tr('Число мест сохранено, но записано на {over} больше. Записи не удалены: решите, кого убрать.', { over }) : tr('Число мест сохранено.') });
   };
   const togglePaid = async (b: Booking) => {
     if (b.paid && !(await ask({ title: tr('Отменить оплату?'), lines: [[tr('Игрок'), b.players?.full_name ?? tr('Игрок')], [tr('Сумма'), gel(Number(b.amount))]], note: tr('Занятие снова станет неоплаченным.'), confirmLabel: tr('Отменить оплату'), danger: true }))) return;
@@ -324,6 +337,9 @@ function SessionView({ session, onBack }: { session: Session; onBack: () => void
       <label className="field">{tr('Окончание (необязательно)')}<input type="time" value={end} onChange={e => setEnd(e.target.value)} /></label>
       <label className="field">{tr('Тема')}<input value={theme} maxLength={80} onChange={e => setTheme(e.target.value)} /></label>
       <button type="button" className="ks-btn" disabled={busy === 'edit' || !date || !time} onClick={() => void run('edit', () => supabase.rpc('ind_edit_session', { s: session.id, d: date, t: time, theme, gk, t_end: end || null }), tr('Сохранено.')).then(ok => { if (ok) setSaved({ starts_at: `${date}T${time}:00`, goalkeepers: gk, topic: theme.trim() || null }); })}>{tr('Сохранить')}</button>
+      <label className="field">{tr('Мест на этом занятии')}<input type="number" inputMode="numeric" min={1} max={100} step={1} value={cap} onChange={e => setCap(e.target.value)} /></label>
+      <p className="muted">{tr('Пусто: лимит из настроек клуба.')}</p>
+      <button type="button" className="ks-btn secondary" disabled={busy === 'cap'} onClick={() => void saveCapacity()}>{tr('Сохранить места')}</button>
       <div style={{ height: 8 }} />
       <button type="button" className="ks-btn secondary" disabled={anyPaid || busy === 'del'} onClick={() => void deleteSession()}>{anyPaid ? tr('Удалить нельзя: есть оплаты') : tr('Удалить занятие')}</button>
       {confirmDialog}

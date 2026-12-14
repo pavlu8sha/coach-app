@@ -15,7 +15,7 @@ import { tr } from '../i18n';
 export const SIGNUP_LOAD_DAYS = 14;
 export const SIGNUP_DEFAULT_DAYS = 7;
 
-interface Row { id: string; starts_at: string; ends_at: string | null; topic: string | null; goalkeepers: boolean; individual_bookings: { player_id: string; players: { full_name: string } | null }[] }
+interface Row { id: string; starts_at: string; ends_at: string | null; topic: string | null; goalkeepers: boolean; capacity?: number | null; individual_bookings: { player_id: string; players: { full_name: string } | null }[] }
 
 // Пусто или нет записи — значение по умолчанию (6/7, как ind_cap на сервере); недопустимое сохраненное значение — NaN:
 // на сервере ind_cap на нем падает, лимит неизвестен, поэтому строка о свободных местах не выводится (С3).
@@ -36,7 +36,7 @@ export default function IndSignupList() {
     let alive = true;
     void (async () => {
       const r = await supabase.from('individual_sessions')
-        .select('id, starts_at, ends_at, topic, goalkeepers, individual_bookings(player_id, players(full_name))')
+        .select('id, starts_at, ends_at, topic, goalkeepers, capacity, individual_bookings(player_id, players(full_name))')
         .gte('starts_at', `${day0}T00:00:00`).lt('starts_at', `${addDays(day0, SIGNUP_LOAD_DAYS)}T00:00:00`).order('starts_at');
       if (!alive) return;
       if (r.error) return setError(coachError(r.error.message));
@@ -47,7 +47,7 @@ export default function IndSignupList() {
       const bad = queues.find(q => q.error);
       if (bad?.error) return setError(coachError(bad.error.message));
       const list = rows.map((s, i) => ({
-        id: s.id, starts_at: s.starts_at, ends_at: s.ends_at, topic: s.topic, goalkeepers: s.goalkeepers,
+        id: s.id, starts_at: s.starts_at, ends_at: s.ends_at, topic: s.topic, goalkeepers: s.goalkeepers, capacity: s.capacity ?? null,
         names: (s.individual_bookings ?? []).map(b => b.players?.full_name ?? tr('Игрок')),
         queue: ((queues[i].data ?? []) as { pos: number; name: string }[]).sort((a, b) => a.pos - b.pos).map(q => q.name),
       }));
