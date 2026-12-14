@@ -537,6 +537,7 @@ with m(migration, applied) as (values
     and to_regprocedure('public.ind_session_cap(uuid)') is not null
     and to_regprocedure('public.ind_set_capacity(uuid,integer)') is not null
     and has_function_privilege('authenticated', to_regprocedure('public.ind_set_capacity(uuid,integer)'), 'execute')
+    and pg_get_functiondef(to_regprocedure('public.ind_set_capacity(uuid,integer)')) like '%club_event_current_club()%'
     and not has_function_privilege('authenticated', to_regprocedure('public.ind_session_cap(uuid)'), 'execute')
     and pg_get_functiondef(to_regprocedure('public.ind_book(uuid,uuid)')) like '%ind_session_cap(s)%'
     and pg_get_functiondef(to_regprocedure('public.booking_board()')) like '%ind_session_cap(s.id)%'

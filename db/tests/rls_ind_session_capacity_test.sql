@@ -2,7 +2,7 @@
 -- Занятия для экрана записи через 7 дней (экран показывает 60 дней), остальные в 2099 году. Пример Павла: в воскресенье в одно время индивидуальное 3 места, вратарское 4.
 begin;
 create extension if not exists pgtap;
-select plan(29);
+select plan(33);
 
 insert into clubs (id, name) values ('00000000-0000-0000-0000-00000000c001', 'Клуб');
 insert into users (id, telegram_id, display_name, is_admin) values
@@ -111,6 +111,22 @@ insert into ids select 'y', ind_create_session('2099-12-15', '18:00', false, nul
 select ind_set_capacity((select id from ids where k = 'y'), 1);
 select lives_ok($$select ind_add_player((select id from ids where k = 'y'), '00000000-0000-0000-0000-00000000d001')$$, 'М3: запись по своему числу мест при недопустимой настройке');
 select throws_ok($$select ind_add_player((select id from ids where k = 'y'), '00000000-0000-0000-0000-00000000d002')$$, '22023', 'session full', 'М3: и лимит своего числа соблюдается');
+
+-- М12 (ревью #1101, P1): администратор меняет число мест только у занятий своего клуба; клуб не определен — отказ. Два клуба.
+reset role;
+insert into clubs (id, name) values ('00000000-0000-0000-0000-00000000c002', 'Второй клуб');
+update users set club_id = '00000000-0000-0000-0000-00000000c001' where id = '00000000-0000-0000-0000-0000000000a1';
+insert into users (id, telegram_id, display_name, is_admin, club_id) values
+  ('00000000-0000-0000-0000-0000000000a2', 9875, 'Админ второго клуба', true, '00000000-0000-0000-0000-00000000c002'),
+  ('00000000-0000-0000-0000-0000000000a3', 9876, 'Админ без клуба', true, null);
+select as_user('00000000-0000-0000-0000-0000000000a2');
+select throws_ok($$select ind_set_capacity((select id from ids where k = 'y'), 50)$$, '42501', 'forbidden', 'М12: администратор другого клуба число мест не меняет');
+select as_user('00000000-0000-0000-0000-0000000000a3');
+select throws_ok($$select ind_set_capacity((select id from ids where k = 'y'), 50)$$, '42501', 'forbidden', 'М12: администратор без клуба получает отказ');
+reset role;
+select is((select capacity from individual_sessions where id = (select id from ids where k = 'y')), 1, 'М12: число мест чужого занятия не изменилось');
+select as_user('00000000-0000-0000-0000-0000000000a1');
+select is(ind_set_capacity((select id from ids where k = 'y'), 2), 0, 'М12: администратор своего клуба меняет свое занятие');
 
 -- права
 reset role;

@@ -13,15 +13,19 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke execute on function public.ind_session_cap(uuid) from public, anon, authenticated;
 
--- Задать число мест занятия (null — вернуть клубное). Только администратор. Возвращает, на сколько записанных больше нового лимита (0 — все в порядке);
+-- Задать число мест занятия (null — вернуть клубное). Только администратор и только у занятия своего клуба
+-- (club_event_current_club(), как в 0286; клуб не определен или занятие чужого клуба — отказ 42501, ревью #1101). Возвращает, на сколько записанных больше нового лимита (0 — все в порядке);
 -- записи не удаляются. Если мест стало больше, очередь получает сообщение (триггер waitlist_ind_session ниже).
 create or replace function public.ind_set_capacity(s uuid, cap int) returns int
 language plpgsql security definer set search_path = '' as $$
-declare ses public.individual_sessions; n int; eff int;
+declare ses public.individual_sessions; n int; eff int; c uuid;
 begin
   perform public.ind_assert_admin();
+  c := public.club_event_current_club();
+  if c is null then raise exception 'forbidden' using errcode = '42501'; end if;
   select * into ses from public.individual_sessions where id = s for update;
   if not found then raise exception 'session not found' using errcode = 'P0002'; end if;
+  if ses.club_id is distinct from c then raise exception 'forbidden' using errcode = '42501'; end if;
   if cap is not null and (cap < 1 or cap > 100) then raise exception 'bad capacity' using errcode = '22023'; end if;
   update public.individual_sessions set capacity = cap where id = s;
   eff := coalesce(cap, public.ind_cap(ses.club_id, ses.goalkeepers));
