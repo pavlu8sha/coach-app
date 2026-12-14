@@ -24,5 +24,5 @@
 
 ## Где проверяется
 
-- База: `db/tests/rls_ind_session_capacity_test.sql` (М1–М9), миграция `db/migrations/0288_ind_session_capacity.sql`.
+- База: `db/tests/rls_ind_session_capacity_test.sql` (М1–М9), миграция `db/migrations/0289_ind_session_capacity.sql`.
 - Экран: `web/src/screens/IndSessionCapacity.test.tsx` (М11), `web/src/lib/indSignupText.test.ts` и `web/src/screens/IndSignupList.test.tsx` (М10).

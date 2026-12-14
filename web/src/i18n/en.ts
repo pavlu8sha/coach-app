@@ -2672,7 +2672,7 @@ export const EN: Record<string, string> = {
   'группы не найдены': 'no groups found',
   'Освобождение от оплаты': 'Exemption from payment',
   'Отмена освобождения от оплаты': 'Exemption cancelled',
-  // Число мест на конкретном индивидуальном или вратарском занятии (0288)
+  // Число мест на конкретном индивидуальном или вратарском занятии (0289)
   'Все места заняты.': 'All spots are taken.',
   'Мест на этом занятии': 'Spots in this session',
   'Пусто: лимит из настроек клуба.': 'Empty: club setting applies.',

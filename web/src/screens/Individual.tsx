@@ -265,7 +265,7 @@ function SessionView({ session, onBack }: { session: Session; onBack: () => void
     if (!(await ask({ title: tr('Удалить занятие?'), lines: [[tr('Занятие'), title(session)]], note: tr('Занятие вместе с записями будет удалено. Отменить нельзя.'), confirmLabel: tr('Удалить'), danger: true }))) return;
     if (await run('del', () => supabase.rpc('ind_delete_session', { s: session.id }))) setGone(true);
   };
-  // Свое число мест занятия (0288, условия docs/acceptance/ind-session-capacity-2026-12-14.md): пусто — лимит из настроек клуба
+  // Свое число мест занятия (0289, условия docs/acceptance/ind-session-capacity-2026-12-14.md): пусто — лимит из настроек клуба
   const saveCapacity = async () => {
     const v = cap.trim() === '' ? null : Number(cap);
     if (v !== null && (!Number.isInteger(v) || v < 1 || v > 100)) return setMsg({ ok: false, text: tr('Число мест: целое от 1 до 100.') });

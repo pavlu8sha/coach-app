@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0288 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0289 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -524,7 +524,7 @@ with m(migration, applied) as (values
     and pg_get_functiondef(to_regprocedure('public.club_dues()')) like '%is_admin()%'
     and pg_get_functiondef(to_regprocedure('public.club_dues()')) like '%club_event_current_club()%'
   ), false)),
-  ('0288_ind_session_capacity', coalesce((
+  ('0289_ind_session_capacity', coalesce((
     exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'individual_sessions' and column_name = 'capacity')
     and to_regprocedure('public.ind_session_cap(uuid)') is not null
     and to_regprocedure('public.ind_set_capacity(uuid,integer)') is not null
