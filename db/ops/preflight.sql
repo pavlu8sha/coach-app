@@ -533,7 +533,7 @@ with m(migration, applied) as (values
     and has_function_privilege('authenticated', to_regprocedure('public.debt_reminder_log(date)'), 'execute')
     and has_function_privilege('authenticated', to_regprocedure('public.debt_reminder_recipients_list(uuid)'), 'execute')
     and not has_function_privilege('authenticated', to_regprocedure('public.debt_reminder_plan(uuid,date)'), 'execute')
-    and not has_table_privilege('authenticated', 'public.debt_reminders', 'select')
+    and not has_table_privilege('authenticated', to_regclass('public.debt_reminders'), 'select')
   ), false))
 ),
 overrides(migration, status) as (
