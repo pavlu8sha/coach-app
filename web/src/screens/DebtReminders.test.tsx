@@ -86,4 +86,38 @@ describe('«Должники»: напоминание через бота (0288
     expect(screen.getByText('Боря · Папа Бори: нет согласия, не отправлено')).toBeInTheDocument();
     expect(fake.rpcCalls('debt_reminder_recipients_list')).toEqual([{ rid: 'r1' }]);
   });
+
+  it('ответ предпросмотра, пришедший после смены группы, отбрасывается', async () => {
+    seed();
+    let answer: (v: unknown) => void = () => {};
+    fake.rpc.debt_reminder_preview = () => new Promise(r => { answer = r; });
+    render(<Debtors />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Кому уйдет напоминание' }));
+    fireEvent.change(screen.getByLabelText('Группа'), { target: { value: 'U9' } });
+    answer([{ user_id: 'u1', parent_name: 'Мама Ани', player_ids: ['p1'], names: 'Аня', debt: '100', channel: 'bot', reason: null, last_sent_at: null }]);
+    await new Promise(r => setTimeout(r, 0));
+    expect(screen.queryByText('Аня · Мама Ани')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Отправить через бота/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Кому уйдет напоминание' })).toBeEnabled();
+  });
+
+  it('журнал: ответ по первой рассылке не перезаписывает получателей второй', async () => {
+    seed();
+    fake.rpc.debt_reminder_log = () => [
+      { reminder_id: 'r1', created_at: '2026-11-10T08:00:00Z', created_by: 'Первый', template: 't', bot: 1, delivered: 1, failed: 0, manual: 0, recent: 0 },
+      { reminder_id: 'r2', created_at: '2026-11-11T08:00:00Z', created_by: 'Второй', template: 't', bot: 1, delivered: 1, failed: 0, manual: 0, recent: 0 },
+    ];
+    let first: (v: unknown) => void = () => {};
+    fake.rpc.debt_reminder_recipients_list = (a: { rid: string }) => a.rid === 'r1'
+      ? new Promise(r => { first = r; })
+      : [{ user_id: 'u2', parent_name: 'Папа Бори', names: 'Боря', text: 't', channel: 'bot', reason: null, state: 'sent' }];
+    render(<Debtors />);
+    fireEvent.click(await screen.findByRole('button', { name: /Первый: доставлено/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Второй: доставлено/ }));
+    expect(await screen.findByText('Боря · Папа Бори: доставлено')).toBeInTheDocument();
+    first([{ user_id: 'u1', parent_name: 'Мама Ани', names: 'Аня', text: 't', channel: 'bot', reason: null, state: 'sent' }]);
+    await new Promise(r => setTimeout(r, 0));
+    expect(screen.queryByText('Аня · Мама Ани: доставлено')).not.toBeInTheDocument();
+    expect(screen.getByText('Боря · Папа Бори: доставлено')).toBeInTheDocument();
+  });
 });

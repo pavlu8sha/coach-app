@@ -524,6 +524,14 @@ with m(migration, applied) as (values
     and pg_get_functiondef(to_regprocedure('public.club_dues()')) like '%is_admin()%'
     and pg_get_functiondef(to_regprocedure('public.club_dues()')) like '%club_event_current_club()%'
   ), false)),
+  ('0287_attendance_stats_group_dates', coalesce((
+    to_regprocedure('public.attendance_stats(date,date)') is not null
+    and has_function_privilege('authenticated', to_regprocedure('public.attendance_stats(date,date)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.attendance_stats(date,date)'), 'execute')
+    and pg_get_functiondef(to_regprocedure('public.attendance_stats(date,date)')) like '%points_group_at%'
+    and pg_get_functiondef(to_regprocedure('public.attendance_stats(date,date)')) like '%roster_access_ok%'
+    and pg_get_functiondef(to_regprocedure('public.attendance_stats(date,date)')) like '%club_event_current_club()%'
+  ), false)),
   ('0288_debt_reminders', coalesce((
     to_regclass('public.debt_reminders') is not null and to_regclass('public.debt_reminder_recipients') is not null
     and to_regprocedure('public.debt_reminder_send(date,text,text,uuid[],uuid)') is not null

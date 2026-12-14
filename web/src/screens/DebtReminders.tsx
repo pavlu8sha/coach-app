@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { errMsg } from '../lib/coach';
 import { newFeeKey } from '../lib/feePay';
@@ -38,19 +38,27 @@ export default function DebtReminders({ month, monthLabel, tpl, onlyPlayers, sco
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [key, setKey] = useState(newFeeKey);
   const [reload, setReload] = useState(0);
+  // Ответ, пришедший после смены месяца, группы или открытой рассылки, устарел: такие ответы отбрасываются
+  const gen = useRef(0);    // поколение параметров (месяц, группа); растет при каждой смене и каждом новом запросе
+  const openGen = useRef(0); // то же для списка получателей рассылки
 
-  useEffect(() => { setPlan(null); setOpen(null); setRecs(null); setMsg(null); setKey(newFeeKey()); }, [month, scope]);
+  useEffect(() => { gen.current++; openGen.current++; setPlan(null); setOpen(null); setRecs(null); setMsg(null); setBusy(false); setKey(newFeeKey()); }, [month, scope]);
   useEffect(() => {
+    let alive = true;
+    setLog(null);
     void (async () => {
       const l = await supabase.rpc('debt_reminder_log', { m: month });
-      setLog(l.error ? null : ((l.data ?? []) as LogRow[]));
+      if (alive) setLog(l.error ? null : ((l.data ?? []) as LogRow[]));
     })();
+    return () => { alive = false; };
   }, [month, reload]);
 
   const inScope = (r: PlanRow) => !onlyPlayers || r.player_ids.some(id => onlyPlayers.includes(id));
   const load = async () => {
+    const my = ++gen.current;
     setBusy(true); setMsg(null);
     const r = await supabase.rpc('debt_reminder_preview', { m: month });
+    if (my !== gen.current) return;
     setBusy(false);
     if (r.error) return setMsg({ ok: false, text: failText(r.error) });
     setPlan(((r.data ?? []) as PlanRow[]).map(x => ({ ...x, debt: Number(x.debt) })).filter(inScope));
@@ -58,6 +66,7 @@ export default function DebtReminders({ month, monthLabel, tpl, onlyPlayers, sco
 
   const send = async () => {
     if (!plan) return;
+    const my = gen.current; // список на экране построен для этих месяца и группы
     const bot = plan.filter(r => r.channel === 'bot');
     const ok = await ask({
       title: tr('Отправить напоминание через бота?'),
@@ -65,9 +74,10 @@ export default function DebtReminders({ month, monthLabel, tpl, onlyPlayers, sco
       note: tr('Сообщения уйдут родителям сразу. Кто успел оплатить, не получит сообщение: долги пересчитаются в момент отправки.'),
       confirmLabel: tr('Отправить'),
     });
-    if (!ok) return;
+    if (!ok || my !== gen.current) return;
     setBusy(true); setMsg(null);
     const r = await supabase.rpc('debt_reminder_send', { m: month, tpl, month_label: monthLabel, only_players: onlyPlayers, req: key });
+    if (my !== gen.current) return; // месяц или группу сменили во время отправки: итог относится к прежнему списку
     setBusy(false);
     if (r.error) return setMsg({ ok: false, text: failText(r.error) });
     const d = ((r.data ?? []) as { bot: number; manual: number; recent: number }[])[0] ?? { bot: 0, manual: 0, recent: 0 };
@@ -83,9 +93,11 @@ export default function DebtReminders({ month, monthLabel, tpl, onlyPlayers, sco
   };
 
   const openLog = async (id: string) => {
-    if (open === id) { setOpen(null); return; }
+    const my = ++openGen.current;
+    if (open === id) { setOpen(null); setRecs(null); return; }
     setOpen(id); setRecs(null);
     const r = await supabase.rpc('debt_reminder_recipients_list', { rid: id });
+    if (my !== openGen.current) return;
     if (r.error) { setOpen(null); return setMsg({ ok: false, text: errMsg(r.error) }); }
     setRecs((r.data ?? []) as RecRow[]);
   };

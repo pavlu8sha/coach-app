@@ -27,6 +27,21 @@ describe('«Статистика»', () => {
     expect(args.p_from.endsWith('-01')).toBe(true);
   });
 
+  it('посещаемость по датам состава (0287): переведенный игрок считается только за свои занятия, занятия группы из sessions', async () => {
+    fake.rpc.attendance_stats = () => [
+      { group_id: 'g1', group_name: 'Ortachala U12', player_id: 'p1', full_name: 'Аня', attended: 6, total: 8, sessions: 8 },
+      { group_id: 'g1', group_name: 'Ortachala U12', player_id: 'p2', full_name: 'Вова', attended: 1, total: 2, sessions: 8 },
+    ];
+    render(<Stats />);
+    // раньше: 7 из 16 (43.8%); теперь 7 из 10
+    expect(await screen.findByText(/Занятий: 8 · игроков: 2 · посещаемость 70%/)).toBeInTheDocument();
+    expect(screen.getByText('1 из 2 · 50%')).toBeInTheDocument();
+    const tiles = screen.getByLabelText('Сводка посещаемости');
+    expect(tiles).toHaveTextContent('8');
+    expect(tiles).toHaveTextContent('7 из 10');
+    expect(tiles).toHaveTextContent('70%');
+  });
+
   it('пустой период и слишком большой период — понятные сообщения', async () => {
     fake.rpc.attendance_stats = () => [];
     const { unmount } = render(<Stats />);

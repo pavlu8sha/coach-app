@@ -6,6 +6,7 @@ import { BackNav } from '../ui/nav';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { Failure, Loading } from './Message';
 import { ORDER_STATUSES, orderStatusLabel } from '../lib/equipment';
+import { tr } from '../i18n';
 
 // Экран «К пошиву» (0241): сводка позиция/размер по новым заказам, «Скопировать» и отметка «Передано в пошив».
 // Данные считает сервер (eq_sewing_summary); отметка передает идентификаторы строк, которые админ видел на экране.
@@ -16,22 +17,22 @@ interface SewingSent { line_id: string; order_id: string; player: string | null;
 interface Summary { rows: SewingRow[]; lines: SewingLine[]; total_qty: number; total_orders: number; batches: SewingBatch[]; sent?: SewingSent[] }
 
 const newReqKey = () => globalThis.crypto?.randomUUID?.() ?? 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.floor(Math.random() * 16); return (c === 'x' ? r : (r & 3) | 8).toString(16); });
-const sizeText = (s: string | null) => s ?? 'без размера';
+const sizeText = (s: string | null) => s ?? tr('без размера');
 // Распознанный размер: пусто, рост из 2-3 цифр (128, 140) или буквенный XXS…XXXL. Остальное (свободный текст старых заказов) нужно уточнить.
 export const isPlainSize = (s: string | null) => s === null || /^(\d{2,3}|XXS|XS|S|M|L|XL|XXL|XXXL)$/i.test(s.trim());
 
 const sewingError = (m: string) =>
-  m.includes('bad transition') ? 'Статус можно менять только на один шаг вперед (назад — в карточке заказа).'
-  : m.includes('not all issued') ? 'Статус «Выдан» можно поставить, только когда выданы все вещи заказа.'
-  :   m.includes('already sent') ? 'Часть позиций уже передана: список обновлен, проверьте его и повторите.'
-  : m.includes('order cancelled') ? 'Один из заказов отменен: список обновлен, проверьте его и повторите.'
-  : m.includes('not eligible') ? 'Статус одного из заказов изменился: список обновлен, проверьте его и повторите.'
-  : m.includes('line not found') ? 'Состав заказов изменился: список обновлен, проверьте его и повторите.'
-  : m.includes('bad lines') ? 'Нечего передавать или список слишком большой (не больше 500 позиций за раз).'
-  : m.includes('not latest') ? 'Отменить можно только последнюю передачу.'
-  : m.includes('already undone') || m.includes('batch not found') ? 'Эта передача уже отменена или не найдена: список обновлен.'
-  : m.includes('request id reused') ? 'Эта передача уже была отправлена. Обновите список.'
-  : m.includes('Could not find the function') ? 'Экран «К пошиву» еще не установлен в базе (миграция 0241).'
+  m.includes('bad transition') ? tr('Статус можно менять только на один шаг вперед (назад — в карточке заказа).')
+  : m.includes('not all issued') ? tr('Статус «Выдан» можно поставить, только когда выданы все вещи заказа.')
+  :   m.includes('already sent') ? tr('Часть позиций уже передана: список обновлен, проверьте его и повторите.')
+  : m.includes('order cancelled') ? tr('Один из заказов отменен: список обновлен, проверьте его и повторите.')
+  : m.includes('not eligible') ? tr('Статус одного из заказов изменился: список обновлен, проверьте его и повторите.')
+  : m.includes('line not found') ? tr('Состав заказов изменился: список обновлен, проверьте его и повторите.')
+  : m.includes('bad lines') ? tr('Нечего передавать или список слишком большой (не больше 500 позиций за раз).')
+  : m.includes('not latest') ? tr('Отменить можно только последнюю передачу.')
+  : m.includes('already undone') || m.includes('batch not found') ? tr('Эта передача уже отменена или не найдена: список обновлен.')
+  : m.includes('request id reused') ? tr('Эта передача уже была отправлена. Обновите список.')
+  : m.includes('Could not find the function') ? tr('Экран «К пошиву» еще не установлен в базе (миграция 0241).')
   : coachError(m);
 
 // Текст для кнопки «Скопировать»: без имен детей, только распознанные размеры; неясные упоминаются одной строкой.
@@ -39,7 +40,7 @@ export function sewingCopyText(rows: SewingRow[], totalQty: number, date: string
   const kits: string[] = [];
   rows.forEach(r => { if (!kits.includes(r.kit)) kits.push(r.kit); });
   const body = kits.map(k => `${k} — ${rows.filter(r => r.kit === k).map(r => `${sizeText(r.size)}: ${r.qty}`).join(', ')}`);
-  return [`К пошиву, ${fmtDate(date)}`, ...body, `Итого: ${totalQty} шт.`, ...(unclear > 0 ? [`Не включено, размер нужно уточнить: ${unclear} поз.`] : [])].join('\n');
+  return [tr('К пошиву, {x}', { x: fmtDate(date) }), ...body, tr('Итого: {totalQty} шт.', { totalQty }), ...(unclear > 0 ? [tr('Не включено, размер нужно уточнить: {unclear} поз.', { unclear })] : [])].join('\n');
 }
 
 // Кнопка входа на экране списка экипировки; число штук берется с сервера, при ошибке кнопка остается без числа.
@@ -53,7 +54,7 @@ export function SewingEntry({ onOpen }: { onOpen: () => void }) {
     }).catch(() => undefined);
     return () => { alive = false; };
   }, []);
-  return <button type="button" className="ks-btn secondary" onClick={onOpen}>{qty ? `К пошиву · ${qty}` : 'К пошиву'}</button>;
+  return <button type="button" className="ks-btn secondary" onClick={onOpen}>{qty ? tr('К пошиву · {qty}', { qty }) : tr('К пошиву')}</button>;
 }
 
 export default function EquipmentSewing({ onBack }: { onBack: () => void }) {
@@ -87,7 +88,7 @@ export default function EquipmentSewing({ onBack }: { onBack: () => void }) {
     return () => { alive = false; };
   }, [orderIds, reload]);
 
-  if (error && !data) return <Failure title="Не удалось загрузить список «К пошиву»" text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={<BackNav onBack={onBack} managed />} />;
+  if (error && !data) return <Failure title={tr('Не удалось загрузить список «К пошиву»')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={<BackNav onBack={onBack} managed />} />;
   if (!data) return <main className="page"><BackNav onBack={onBack} managed /><Loading /></main>;
 
   // Только распознанные размеры идут в таблицу, копирование и передачу; свободный текст размера показывается отдельно (У1–У3, У7)
@@ -106,20 +107,20 @@ export default function EquipmentSewing({ onBack }: { onBack: () => void }) {
     try {
       await navigator.clipboard.writeText(text);
       setManual(null);
-      setMsg({ ok: true, text: 'Список скопирован.' });
+      setMsg({ ok: true, text: tr('Список скопирован.') });
     } catch {
       setManual(text);
-      setMsg({ ok: false, text: 'Не удалось скопировать автоматически: выделите текст ниже и скопируйте его вручную.' });
+      setMsg({ ok: false, text: tr('Не удалось скопировать автоматически: выделите текст ниже и скопируйте его вручную.') });
     }
   };
 
   const mark = async () => {
     if (busy || plainLines.length === 0) return;
     if (!(await ask({
-      title: 'Передать в пошив?',
-      lines: [['Штук', String(plainQty)], ['Заказов', String(plainOrders)]],
-      note: 'Эти позиции пропадут из списка. Если ошиблись, передачу можно отменить в блоке «Передано раньше».',
-      confirmLabel: 'Передать',
+      title: tr('Передать в пошив?'),
+      lines: [[tr('Штук'), String(plainQty)], [tr('Заказов'), String(plainOrders)]],
+      note: tr('Эти позиции пропадут из списка. Если ошиблись, передачу можно отменить в блоке «Передано раньше».'),
+      confirmLabel: tr('Передать'),
     }))) return;
     setBusy(true);
     setMsg(null);
@@ -134,7 +135,7 @@ export default function EquipmentSewing({ onBack }: { onBack: () => void }) {
       return;
     }
     reqKey.current = null;
-    setMsg({ ok: true, text: `Передано в пошив: ${(r.data as { qty: number }).qty} шт.` });
+    setMsg({ ok: true, text: tr('Передано в пошив: {x} шт.', { x: (r.data as { qty: number }).qty }) });
     setReload(n => n + 1);
   };
 
@@ -146,10 +147,10 @@ export default function EquipmentSewing({ onBack }: { onBack: () => void }) {
     const goal = target === 'ready' ? stepsOf('ready') : i + 1;
     if (busy || stBusy || i < 0 || goal <= i) return;
     if (!(await ask({
-      title: 'Изменить статус заказа?',
-      lines: [['Игрок', l.player ?? 'Игрок'], ['Было', orderStatusLabel(cur)], ['Станет', orderStatusLabel(ORDER_STATUSES[goal].value)]],
-      note: goal >= stepsOf('sewing') ? 'Статус меняется у всего заказа. Заказ уйдет из списка «К пошиву». Назад статус возвращается в карточке заказа.' : 'Статус меняется у всего заказа.',
-      confirmLabel: 'Изменить',
+      title: tr('Изменить статус заказа?'),
+      lines: [[tr('Игрок'), l.player ?? tr('Игрок')], [tr('Было'), orderStatusLabel(cur)], [tr('Станет'), orderStatusLabel(ORDER_STATUSES[goal].value)]],
+      note: goal >= stepsOf('sewing') ? tr('Статус меняется у всего заказа. Заказ уйдет из списка «К пошиву». Назад статус возвращается в карточке заказа.') : tr('Статус меняется у всего заказа.'),
+      confirmLabel: tr('Изменить'),
     }))) return;
     setStBusy(true);
     setMsg(null);
@@ -159,7 +160,7 @@ export default function EquipmentSewing({ onBack }: { onBack: () => void }) {
       if (r.error) failed = sewingError(r.error.message);
     }
     setStBusy(false);
-    setMsg(failed ? { ok: false, text: `${l.player ?? 'Заказ'}: ${failed}` } : { ok: true, text: 'Статус заказа изменен.' });
+    setMsg(failed ? { ok: false, text: tr('{x}: {failed}', { x: l.player ?? tr('Заказ'), failed }) } : { ok: true, text: tr('Статус заказа изменен.') });
     setReload(n => n + 1);
   };
   const statusRow = (l: SewingLine) => {
@@ -169,8 +170,8 @@ export default function EquipmentSewing({ onBack }: { onBack: () => void }) {
     return (
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
         <Pill>{orderStatusLabel(cur)}</Pill>
-        <button type="button" className="ks-btn sm secondary" disabled={stBusy || busy} onClick={() => void changeStatus(l, 'next')}>Дальше: {orderStatusLabel(ORDER_STATUSES[i + 1].value)}</button>
-        {i < stepsOf('sewing') && <button type="button" className="ks-btn sm secondary" disabled={stBusy || busy} onClick={() => void changeStatus(l, 'ready')}>Сразу в «Готов к выдаче»</button>}
+        <button type="button" className="ks-btn sm secondary" disabled={stBusy || busy} onClick={() => void changeStatus(l, 'next')}>{tr('Дальше: {x}', { x: orderStatusLabel(ORDER_STATUSES[i + 1].value) })}</button>
+        {i < stepsOf('sewing') && <button type="button" className="ks-btn sm secondary" disabled={stBusy || busy} onClick={() => void changeStatus(l, 'ready')}>{tr('Сразу в «Готов к выдаче»')}</button>}
       </div>
     );
   };
@@ -178,10 +179,10 @@ export default function EquipmentSewing({ onBack }: { onBack: () => void }) {
   const unmark = async (b: SewingBatch) => {
     if (busy) return;
     if (!(await ask({
-      title: 'Отменить передачу?',
-      lines: [['Передано', fmtDate(b.created_at.slice(0, 10))], ['Штук', String(b.qty)], ['Кто', b.by]],
-      note: 'Позиции вернутся в список «К пошиву».',
-      confirmLabel: 'Отменить передачу',
+      title: tr('Отменить передачу?'),
+      lines: [[tr('Передано'), fmtDate(b.created_at.slice(0, 10))], [tr('Штук'), String(b.qty)], [tr('Кто'), b.by]],
+      note: tr('Позиции вернутся в список «К пошиву».'),
+      confirmLabel: tr('Отменить передачу'),
       danger: true,
     }))) return;
     setBusy(true);
@@ -189,28 +190,28 @@ export default function EquipmentSewing({ onBack }: { onBack: () => void }) {
     const r = await supabase.rpc('eq_sewing_unmark', { batch: b.id });
     setBusy(false);
     if (r.error) setMsg({ ok: false, text: sewingError(r.error.message) });
-    else setMsg({ ok: true, text: 'Передача отменена, позиции вернулись в список.' });
+    else setMsg({ ok: true, text: tr('Передача отменена, позиции вернулись в список.') });
     setReload(n => n + 1);
   };
 
   return (
     <main className="page">
       <BackNav onBack={onBack} managed />
-      <h1>К пошиву</h1>
+      <h1>{tr('К пошиву')}</h1>
       {msg && <p role={msg.ok ? 'status' : 'alert'} className={msg.ok ? 'muted' : 'error'}>{msg.text}</p>}
       {error && <p role="alert" className="error">{error}</p>}
       {plainLines.length === 0 && unclear.length === 0 ? (
-        <EmptyState icon="box" title="Нечего передавать в пошив" text="Новые заказы появятся здесь сами." />
+        <EmptyState icon="box" title={tr('Нечего передавать в пошив')} text={tr('Новые заказы появятся здесь сами.')} />
       ) : (
         <>
-          <p className="muted">Нажмите «Передано в пошив», когда отправили список мастеру: позиции уйдут из списка.</p>
+          <p className="muted">{tr('Нажмите «Передано в пошив», когда отправили список мастеру: позиции уйдут из списка.')}</p>
           {unclear.length > 0 && (
             <section className="ks-card" style={{ marginBottom: 12 }}>
-              <div className="ks-line"><b>Размер нужно уточнить</b><span className="muted">{unclear.length} поз.</span></div>
-              <p className="muted" style={{ marginBottom: 14 }}>Эти позиции не будут переданы, пока размер не исправлен в заказе.</p>
+              <div className="ks-line"><b>{tr('Размер нужно уточнить')}</b><span className="muted">{tr('{unclearN} поз.', { unclearN: unclear.length })}</span></div>
+              <p className="muted" style={{ marginBottom: 14 }}>{tr('Эти позиции не будут переданы, пока размер не исправлен в заказе.')}</p>
               {unclear.map(l => (
                 <div className="ks-line" key={l.line_id} style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2, marginBottom: 14 }}>
-                  <span><b>{l.player ?? 'Игрок'}</b>{l.group ? ` · ${l.group}` : ''}</span>
+                  <span><b>{l.player ?? tr('Игрок')}</b>{l.group ? ` · ${l.group}` : ''}</span>
                   <span className="muted">{l.kit}: «{l.size}»{l.qty > 1 ? ` × ${l.qty}` : ''}</span>
                   {statusRow(l)}
                 </div>
@@ -219,12 +220,12 @@ export default function EquipmentSewing({ onBack }: { onBack: () => void }) {
           )}
           {plainRows.length > 0 && (
             <>
-              <div className="ks-tile" style={{ marginBottom: 12 }}><b>{plainQty} шт.</b>ждут передачи в пошив · заказов: {plainOrders}{unclear.length > 0 ? ` · еще ${unclear.length} поз. с неясным размером` : ''}</div>
+              <div className="ks-tile" style={{ marginBottom: 12 }}><b>{tr('{plainQty} шт.', { plainQty })}</b>{tr('ждут передачи в пошив · заказов: {n}', { n: plainOrders })}{unclear.length > 0 ? tr(' · еще {unclearN} поз. с неясным размером', { unclearN: unclear.length }) : ''}</div>
               {kits.map(k => {
                 const rs = plainRows.filter(r => r.kit === k);
                 return (
                   <section className="ks-card" key={k} style={{ marginBottom: 12 }}>
-                    <div className="ks-line"><b>{k}</b><span className="muted">{rs.reduce((n, r) => n + r.qty, 0)} шт.</span></div>
+                    <div className="ks-line"><b>{k}</b><span className="muted">{tr('{plainQty} шт.', { plainQty: rs.reduce((n, r) => n + r.qty, 0) })}</span></div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                       {rs.map(r => <Pill key={`${k}|${r.size ?? ''}`}>{sizeText(r.size)} × {r.qty}</Pill>)}
                     </div>
@@ -232,40 +233,40 @@ export default function EquipmentSewing({ onBack }: { onBack: () => void }) {
                 );
               })}
               <details style={{ marginBottom: 12 }}>
-                <summary>По игрокам (с надписью и номером)</summary>
+                <summary>{tr('По игрокам (с надписью и номером)')}</summary>
                 {plainLines.map(l => (
                   <div className="ks-line" key={l.line_id} style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2, marginBottom: 14 }}>
-                    <b>{l.player ?? 'Игрок'}</b>
+                    <b>{l.player ?? tr('Игрок')}</b>
                     <span className="muted">{[l.group, `${l.kit} ${sizeText(l.size)}${l.qty > 1 ? ` × ${l.qty}` : ''}`, l.inscription ? `«${l.inscription}»` : null, l.number ? `№${l.number}` : null].filter(Boolean).join(' · ')}</span>
                     {statusRow(l)}
                   </div>
                 ))}
               </details>
               <div className="ks-pair" style={{ marginBottom: 12 }}>
-                <button type="button" className="ks-btn secondary" onClick={() => void copy()}>Скопировать</button>
-                <button type="button" className="ks-btn" disabled={busy} onClick={() => void mark()}>Передано в пошив</button>
+                <button type="button" className="ks-btn secondary" onClick={() => void copy()}>{tr('Скопировать')}</button>
+                <button type="button" className="ks-btn" disabled={busy} onClick={() => void mark()}>{tr('Передано в пошив')}</button>
               </div>
             </>
           )}
-          {manual && <div role="region" aria-label="Текст для копирования"><pre className="ks-line" tabIndex={0} style={{ whiteSpace: 'pre-wrap', userSelect: 'all', marginBottom: 12 }}>{manual}</pre></div>}
+          {manual && <div role="region" aria-label={tr('Текст для копирования')}><pre className="ks-line" tabIndex={0} style={{ whiteSpace: 'pre-wrap', userSelect: 'all', marginBottom: 12 }}>{manual}</pre></div>}
         </>
       )}
       {(data.batches.length > 0 || sent.length > 0) && (
         <details>
-          <summary>Передано раньше</summary>
+          <summary>{tr('Передано раньше')}</summary>
           {data.batches.map(b => (
             <div className="ks-line" key={b.id} style={{ flexWrap: 'wrap' }}>
-              <span>{fmtDate(b.created_at.slice(0, 10))} · {b.by ?? '—'} · {b.qty} шт.</span>
-              {b.can_undo && <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void unmark(b)}>Отменить</button>}
+              <span>{fmtDate(b.created_at.slice(0, 10))} · {b.by ?? '—'} · {tr('{plainQty} шт.', { plainQty: b.qty })}</span>
+              {b.can_undo && <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void unmark(b)}>{tr('Отменить')}</button>}
             </div>
           ))}
           {sent.length > 0 && (
             <>
-              <p className="ks-label" style={{ marginTop: 12 }}>Передано в пошив, еще не выдано: {sent.length} поз.</p>
+              <p className="ks-label" style={{ marginTop: 12 }}>{tr('Передано в пошив, еще не выдано: {sentN} поз.', { sentN: sent.length })}</p>
               {sent.map(l => (
                 <div key={l.line_id} style={{ display: 'flex', flexDirection: 'column', gap: 2, marginBottom: 14 }}>
-                  <b>{l.player ?? 'Игрок'}</b>
-                  <span className="muted">{`${l.group ? `${l.group} · ` : ''}${l.kit} ${l.size ?? 'без размера'} × ${l.qty} · передано ${fmtDate(l.batch_at.slice(0, 10))}`}</span>
+                  <b>{l.player ?? tr('Игрок')}</b>
+                  <span className="muted">{`${l.group ? `${l.group} · ` : ''}${l.kit} ${l.size ?? tr('без размера')} × ${l.qty} · ${tr('передано {x}', { x: fmtDate(l.batch_at.slice(0, 10)) })}`}</span>
                 </div>
               ))}
             </>
