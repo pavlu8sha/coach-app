@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { loadMyChildren } from '../lib/myChildren';
 import { loadPayMode, type PayMode } from '../lib/payMode';
 import { supabase } from '../lib/supabase';
+import { currentUserId } from '../lib/auth';
 import { useNavStore } from '../nav';
 import { EmptyState, Pill, SkeletonRows } from '../ui/components';
 import PaymentInfo from './PaymentInfo';
@@ -50,8 +51,9 @@ export default function Payments() {
     setDebts([]);
     setDues([]);
     void (async () => {
-      const me = (await supabase.auth.getUser()).data.user?.id;
-      if (!me) return setError(tr('Нет сессии'));
+      const who = await currentUserId();
+      if (who.error !== undefined) return setError(who.error);
+      const me = who.id;
       const links = await loadMyChildren();
       if (links.error) return setError(errMsg(links.error));
       const list: Kid[] = (links.kids ?? []).map(k => ({ id: k.player_id, name: k.full_name, months: [] }));

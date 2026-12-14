@@ -1,4 +1,7 @@
 import { SUPABASE_URL, supabase } from './supabase';
+import { initData } from './telegram';
+import { ERR_NETWORK } from './userError';
+import { tr } from '../i18n';
 
 export class AuthError extends Error {
   /** message — понятный текст для пользователя; detail (коды сервера) только для журнала. */
@@ -36,4 +39,54 @@ export const signInWithWidget = (auth: Record<string, unknown>): Promise<void> =
 export async function hasSession(): Promise<boolean> {
   const { data } = await supabase.auth.getSession();
   return Boolean(data.session);
+}
+
+/** Текст, когда сессии нет и войти заново не получилось. */
+export const ERR_SESSION = (): string => tr('Сессия закончилась. Закройте приложение и откройте снова.');
+
+let relogin: Promise<boolean> | null = null;
+
+/**
+ * Тихий повторный вход по initData Telegram, если приложение потеряло сессию (13.12.2026: сессия пропала из хранилища
+ * WebView через 2 секунды после входа, сервер ее не отзывал). Одновременные вызовы ждут один общий вход.
+ */
+export function reloginWithTelegram(): Promise<boolean> {
+  const data = initData();
+  if (!data) return Promise.resolve(false);
+  if (!relogin) {
+    relogin = signInWithTelegram(data).then(
+      () => true,
+      e => {
+        console.error('повторный вход', e instanceof AuthError ? `${e.code} ${e.detail}` : e);
+        return false;
+      },
+    ).finally(() => { relogin = null; });
+  }
+  return relogin;
+}
+
+const isNetworkError = (e: unknown): boolean => {
+  if (!e || typeof e !== 'object') return false;
+  const { name, status, message: text } = e as { name?: string; status?: number; message?: string };
+  return name === 'AuthRetryableFetchError' || (status ?? 0) >= 500 || text === ERR_NETWORK;
+};
+
+/**
+ * id текущего пользователя для экранов. Сессии нет — один повторный вход через Telegram; сетевой сбой — «Нет связи»,
+ * а не «нет сессии». Вместо прежнего getUser + «Нет сессии», после которого «Повторить» не помогало.
+ */
+export async function currentUserId(): Promise<{ id: string; error?: undefined } | { id?: undefined; error: string }> {
+  const first = await supabase.auth.getUser();
+  const id = first.data.user?.id;
+  if (id) return { id };
+  if (isNetworkError(first.error)) return { error: ERR_NETWORK };
+  if (first.error) console.error('сессия: getUser', first.error);
+  if (await reloginWithTelegram()) {
+    const again = await supabase.auth.getUser();
+    const id2 = again.data.user?.id;
+    if (id2) return { id: id2 };
+    if (isNetworkError(again.error)) return { error: ERR_NETWORK };
+    console.error('сессия: getUser после повторного входа', again.error);
+  }
+  return { error: ERR_SESSION() };
 }

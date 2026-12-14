@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { fmtDate, errMsg } from '../lib/coach';
 import { openCampDoc } from '../lib/campDocs';
 import { supabase } from '../lib/supabase';
+import { currentUserId } from '../lib/auth';
 import { useNav, useSubEntry } from '../nav';
 import { CAMP, INSTALLMENT_CHAT } from '../lib/clubInfo';
 import { CoverBanner } from '../ui/Cover';
@@ -45,8 +46,9 @@ const periodText = (p: Period) => {
 // Свои дети и свои записи. Администратору база отдает больше, поэтому фильтруем по себе.
 // Доступ к ребенку решает база (#238, parent_access_ok в политике players): ребенок без доступа приходит без players и не показывается.
 async function loadMine(campId?: string): Promise<{ me: string; kids: Kid[]; parts: Part[] } | { error: string }> {
-  const me = (await supabase.auth.getUser()).data.user?.id as string | undefined;
-  if (!me) return { error: tr('Нет сессии') };
+  const who = await currentUserId();
+  if (who.error !== undefined) return { error: who.error };
+  const me = who.id;
   const g = await supabase.from('player_guardians').select('player_id, players(id, full_name, club_id, status)').eq('user_id', me);
   if (g.error) return { error: errMsg(g.error) };
   const kids: Kid[] = (g.data ?? []).filter((l: any) => l.players?.id).map((l: any) => ({ id: l.players.id, name: l.players.full_name ?? '', club: l.players.club_id ?? null, active: l.players.status === 'active' }));
