@@ -230,19 +230,31 @@ describe('Передача наличных: владелец', () => {
   });
 });
 
-describe('Наличные в «Еще»: название пункта по роли', () => {
-  it('владелец видит «Прием наличных», администратор «Передача наличных»', async () => {
+describe('Наличные в «Еще»: название пункта по роли получателя', () => {
+  const more = () => render(<NavProvider initial="x"><NavRoot root="x"><More groups={[]} bar={[]} onMenuChanged={() => {}} /></NavRoot></NavProvider>);
+  it('назначенный получатель видит «Прием наличных»', async () => {
     resetOwnerAccess();
     fake.rpc.owner_me = () => ({ is_owner: true, club_ids: ['c1'] });
-    const r = render(<NavProvider initial="x"><NavRoot root="x"><More groups={[]} bar={[]} onMenuChanged={() => {}} /></NavRoot></NavProvider>);
+    fake.rpc.cash_handover_role = () => 'owner';
+    more();
     await screen.findByText('Прием наличных');
     expect(screen.queryByText('Передача наличных')).toBeNull();
-    r.unmount();
-    fake.reset();
+  });
+  it('Owner, который не получатель, и администратор видят «Передача наличных»', async () => {
     resetOwnerAccess();
-    fake.rpc.owner_me = () => ({ is_owner: false, club_ids: [] });
-    render(<NavProvider initial="x"><NavRoot root="x"><More groups={[]} bar={[]} onMenuChanged={() => {}} /></NavRoot></NavProvider>);
-    await waitFor(() => expect(fake.rpcCalls('owner_me')).toHaveLength(1));
+    fake.rpc.owner_me = () => ({ is_owner: true, club_ids: ['c1'] });
+    fake.rpc.cash_handover_role = () => 'admin';
+    more();
+    await waitFor(() => expect(fake.rpcCalls('cash_handover_role')).toHaveLength(1));
+    await screen.findByText('Ставки'); // владелец подтвержден, но получателем не назначен
+    expect(screen.getByText('Передача наличных')).toBeTruthy();
+    expect(screen.queryByText('Прием наличных')).toBeNull();
+  });
+  it('ошибка проверки роли: остается «Передача наличных»', async () => {
+    resetOwnerAccess();
+    fake.rpc.cash_handover_role = () => ({ data: null, error: { message: 'forbidden', code: '42501' } });
+    more();
+    await waitFor(() => expect(fake.rpcCalls('cash_handover_role')).toHaveLength(1));
     expect(screen.getByText('Передача наличных')).toBeTruthy();
     expect(screen.queryByText('Прием наличных')).toBeNull();
   });
