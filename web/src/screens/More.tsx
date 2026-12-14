@@ -48,7 +48,7 @@ export default function More({ groups, bar, onMenuChanged, onPreview }: { groups
       ))}
       <div>
         <p className="ks-label">{tr('Наличные')}</p>
-        <ListRow icon="wallet-cards" title={tr('Передача наличных')} sub={[tr('Передать собранные наличные Диме и подтвердить получение')]} onClick={() => nav.push('section', { id: 'cash-handover' })} />
+        <ListRow icon="wallet-cards" title={owner ? tr('Прием наличных') : tr('Передача наличных')} sub={[owner ? tr('Подтвердить наличные, которые передали администраторы') : tr('Передать собранные наличные Диме и подтвердить получение')]} onClick={() => nav.push('section', { id: 'cash-handover' })} />
       </div>
       {owner && (
         <div>
