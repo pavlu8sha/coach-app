@@ -530,6 +530,7 @@ with m(migration, applied) as (values
     and not has_function_privilege('anon', to_regprocedure('public.attendance_stats(date,date)'), 'execute')
     and pg_get_functiondef(to_regprocedure('public.attendance_stats(date,date)')) like '%points_group_at%'
     and pg_get_functiondef(to_regprocedure('public.attendance_stats(date,date)')) like '%roster_access_ok%'
+    and pg_get_functiondef(to_regprocedure('public.attendance_stats(date,date)')) like '%club_event_current_club()%'
   ), false))
 ),
 overrides(migration, status) as (

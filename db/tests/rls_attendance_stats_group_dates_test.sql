@@ -1,7 +1,7 @@
 -- pgTAP: статистика посещаемости по датам состава группы (0287). Условия: docs/ATTENDANCE_STATS_BY_GROUP_DATES_ACCEPTANCE.md.
 begin;
 create extension if not exists pgtap;
-select plan(16);
+select plan(19);
 
 insert into clubs (id, name) values ('00000000-0000-0000-0000-00000000c287', 'Клуб');
 insert into users (id, telegram_id, display_name, is_admin) values
@@ -74,6 +74,24 @@ select as_user('00000000-0000-0000-0000-0000000287c1');
 select is((select array_agg(distinct group_name) from attendance_stats('2026-12-01', '2026-12-31')), array['Ortachala U12'], 'тренер видит только свою группу');
 select as_user('00000000-0000-0000-0000-0000000287b1');
 select throws_ok($$select * from attendance_stats('2026-12-01', '2026-12-31')$$, '42501', 'forbidden', 'родителю недоступно');
+reset role;
+-- П1 ревью #1097: два клуба; администратор клуба A не видит клуб B, администратор без клуба получает отказ
+insert into clubs (id, name) values ('00000000-0000-0000-0000-00000000c288', 'Второй клуб');
+insert into users (id, telegram_id, display_name, is_admin, club_id) values
+  ('00000000-0000-0000-0000-0000000287a2', 828704, 'Админ клуба A', true, '00000000-0000-0000-0000-00000000c287'),
+  ('00000000-0000-0000-0000-0000000287a3', 828705, 'Админ без клуба', true, null),
+  ('00000000-0000-0000-0000-0000000287a4', 828706, 'Админ клуба B', true, '00000000-0000-0000-0000-00000000c288');
+insert into groups (id, club_id, name) values ('00000000-0000-0000-0000-0000000287e9', '00000000-0000-0000-0000-00000000c288', 'Чужая U12');
+insert into players (id, club_id, group_id, full_name, status, joined_on) values
+  ('00000000-0000-0000-0000-0000000287d9', '00000000-0000-0000-0000-00000000c288', '00000000-0000-0000-0000-0000000287e9', 'Чужой', 'active', '2026-01-01');
+insert into sessions (id, group_id, starts_at) values ('00000000-0000-0000-0000-0000000287f9', '00000000-0000-0000-0000-0000000287e9', '2026-12-02 15:00+04');
+insert into attendance (session_id, player_id, status) values ('00000000-0000-0000-0000-0000000287f9', '00000000-0000-0000-0000-0000000287d9', 'present');
+select as_user('00000000-0000-0000-0000-0000000287a2');
+select is((select array_agg(distinct group_name order by group_name) from attendance_stats('2026-12-01', '2026-12-31')), array['Isani', 'Ortachala U12'], 'администратор клуба A видит только группы клуба A');
+select as_user('00000000-0000-0000-0000-0000000287a4');
+select is((select array_agg(distinct group_name) from attendance_stats('2026-12-01', '2026-12-31')), array['Чужая U12'], 'администратор клуба B видит только клуб B');
+select as_user('00000000-0000-0000-0000-0000000287a3');
+select throws_ok($$select * from attendance_stats('2026-12-01', '2026-12-31')$$, '42501', 'forbidden', 'администратор без клуба (два клуба): отказ, а не данные всех клубов');
 reset role;
 select ok(not has_function_privilege('anon', 'public.attendance_stats(date,date)', 'execute'), 'anon не может вызвать');
 select ok(has_function_privilege('authenticated', 'public.attendance_stats(date,date)', 'execute'), 'authenticated может вызвать');
