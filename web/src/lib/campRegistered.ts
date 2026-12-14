@@ -1,5 +1,6 @@
 import { fmtDate } from './coach';
 import { fmtWhen } from './matchRsvp';
+import { tr } from '../i18n';
 
 // Дата записи участника сборов (#989, docs/CAMP_REGISTERED_DATE_ACCEPTANCE.md).
 // Точное время берется из журнала camp_participant_events (событие создания записи, from_status пустой),
@@ -30,8 +31,8 @@ export function registeredMs(at: string | undefined, day: string | null | undefi
 
 /** Подпись «запись 05.12.2026 14:30» или «запись 05.12.2026»; null, если даты нет. */
 export function registeredLabel(at: string | undefined, day: string | null | undefined): string | null {
-  if (at && !Number.isNaN(Date.parse(at))) return `запись ${fmtWhen(at)}`;
-  if (isDay(day)) return `запись ${fmtDate(day)}`;
+  if (at && !Number.isNaN(Date.parse(at))) return tr('запись {x}', { x: fmtWhen(at) });
+  if (isDay(day)) return tr('запись {x}', { x: fmtDate(day) });
   return null;
 }
 

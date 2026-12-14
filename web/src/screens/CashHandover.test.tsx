@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { NavProvider, NavRoot } from '../nav';
 import { backStack } from '../nav/backStack';
 import { fake } from '../test/fakeSupabase';
+import { resetOwnerAccess } from '../lib/ownerAccess';
 import CashHandover from './CashHandover';
+import More from './More';
 
 // Условия приемки: docs/acceptance/cash-handover-719-2026-12-12.md (Н1–Н14, раздел «Экраны»)
 const item = (over: Record<string, unknown> = {}) => ({ type: 'payments', id: 'pay1', player_name: 'Игрок Один', kind: null, paid_on: '2026-11-05', amount: 100, confirmed: 0, reserved: 0, available: 100, disputed: false, ...over });
@@ -39,6 +41,7 @@ describe('Передача наличных: администратор', () => 
     asAdmin();
     open();
     await screen.findByText('Игрок Один');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Передача наличных');
     expect(screen.getByText('На руках')).toBeTruthy();
     expect(screen.getByText('Игрок Два')).toBeTruthy();
     expect(screen.getByText(/Есть возврат/)).toBeTruthy();
@@ -145,6 +148,7 @@ describe('Передача наличных: владелец', () => {
     asOwner();
     open();
     await screen.findByText('Ожидают подтверждения');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Прием наличных'); // у владельца экран называется «Прием наличных»
     expect(screen.getAllByText(/Админ Один/).length).toBeGreaterThan(0);
     expect(screen.getByText('Без Ответственного')).toBeTruthy();
     expect(screen.getByText('Ответственный не определен')).toBeTruthy();
@@ -223,5 +227,35 @@ describe('Передача наличных: владелец', () => {
     await screen.findByText(/Не удалось загрузить/);
     expect(screen.queryByText('Ожидают подтверждения')).toBeNull();
     expect(within(document.body).queryByText('Остатки по администраторам')).toBeNull();
+  });
+});
+
+describe('Наличные в «Еще»: название пункта по роли получателя', () => {
+  const more = () => render(<NavProvider initial="x"><NavRoot root="x"><More groups={[]} bar={[]} onMenuChanged={() => {}} /></NavRoot></NavProvider>);
+  it('назначенный получатель видит «Прием наличных»', async () => {
+    resetOwnerAccess();
+    fake.rpc.owner_me = () => ({ is_owner: true, club_ids: ['c1'] });
+    fake.rpc.cash_handover_role = () => 'owner';
+    more();
+    await screen.findByText('Прием наличных');
+    expect(screen.queryByText('Передача наличных')).toBeNull();
+  });
+  it('Owner, который не получатель, и администратор видят «Передача наличных»', async () => {
+    resetOwnerAccess();
+    fake.rpc.owner_me = () => ({ is_owner: true, club_ids: ['c1'] });
+    fake.rpc.cash_handover_role = () => 'admin';
+    more();
+    await waitFor(() => expect(fake.rpcCalls('cash_handover_role')).toHaveLength(1));
+    await screen.findByText('Ставки'); // владелец подтвержден, но получателем не назначен
+    expect(screen.getByText('Передача наличных')).toBeTruthy();
+    expect(screen.queryByText('Прием наличных')).toBeNull();
+  });
+  it('ошибка проверки роли: остается «Передача наличных»', async () => {
+    resetOwnerAccess();
+    fake.rpc.cash_handover_role = () => ({ data: null, error: { message: 'forbidden', code: '42501' } });
+    more();
+    await waitFor(() => expect(fake.rpcCalls('cash_handover_role')).toHaveLength(1));
+    expect(screen.getByText('Передача наличных')).toBeTruthy();
+    expect(screen.queryByText('Прием наличных')).toBeNull();
   });
 });

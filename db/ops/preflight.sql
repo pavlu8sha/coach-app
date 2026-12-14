@@ -532,6 +532,17 @@ with m(migration, applied) as (values
     and pg_get_functiondef(to_regprocedure('public.attendance_stats(date,date)')) like '%roster_access_ok%'
     and pg_get_functiondef(to_regprocedure('public.attendance_stats(date,date)')) like '%club_event_current_club()%'
   ), false)),
+  ('0288_debt_reminders', coalesce((
+    to_regclass('public.debt_reminders') is not null and to_regclass('public.debt_reminder_recipients') is not null
+    and to_regprocedure('public.debt_reminder_send(date,text,text,uuid[],uuid)') is not null
+    and has_function_privilege('authenticated', to_regprocedure('public.debt_reminder_send(date,text,text,uuid[],uuid)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.debt_reminder_send(date,text,text,uuid[],uuid)'), 'execute')
+    and has_function_privilege('authenticated', to_regprocedure('public.debt_reminder_preview(date)'), 'execute')
+    and has_function_privilege('authenticated', to_regprocedure('public.debt_reminder_log(date)'), 'execute')
+    and has_function_privilege('authenticated', to_regprocedure('public.debt_reminder_recipients_list(uuid)'), 'execute')
+    and not has_function_privilege('authenticated', to_regprocedure('public.debt_reminder_plan(uuid,date)'), 'execute')
+    and not has_table_privilege('authenticated', to_regclass('public.debt_reminders'), 'select')
+  ), false)),
   ('0289_ind_session_capacity', coalesce((
     exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'individual_sessions' and column_name = 'capacity')
     and to_regprocedure('public.ind_session_cap(uuid)') is not null
