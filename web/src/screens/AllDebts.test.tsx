@@ -1,0 +1,114 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+// @ts-expect-error node:fs в тестах без типов node
+import { readFileSync } from 'node:fs';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setLangForTests } from '../i18n';
+import { fake } from '../test/fakeSupabase';
+import AllDebts, { dueTitle, totalsByKind, type DueRow } from './AllDebts';
+import Debtors from './Debtors';
+
+// Условия: docs/CLUB_DUES_ACCEPTANCE.md
+const row = (x: Partial<DueRow>): DueRow => ({
+  player_id: 'p1', full_name: 'Иванов Петр', player_status: 'active', group_name: 'U9', kind: 'sub', ref_id: '2026-11-01',
+  detail: 'U9', extra: null, on_date: '2026-11-01', location: 'Isani', due: 165, paid: 100, debt: 65, ...x,
+});
+function seed() {
+  fake.rpc.club_dues = () => [
+    row({}),
+    row({ kind: 'camp', ref_id: 'c1', detail: 'Winter Camp', location: 'Surami', on_date: '2026-12-20', due: 300, paid: 100, debt: 200 }),
+    row({ player_id: 'p2', full_name: 'Сидоров Ян', group_name: 'U11', kind: 'eq', ref_id: 'e1', detail: 'Форма', location: 'Ortachala', on_date: '2026-10-05', due: 80, paid: 0, debt: 80 }),
+    row({ player_id: 'p3', full_name: 'Ушедший Игрок', player_status: 'inactive', group_name: null, kind: 'match', ref_id: 'm1', detail: 'U9 — Динамо', location: null, on_date: '2026-11-10', due: 25, paid: 0, debt: 25 }),
+  ];
+}
+afterEach(() => setLangForTests(null));
+
+describe('«Все долги» (администратор)', () => {
+  it('показывает общий итог, итоги по направлениям и игроков по убыванию долга', async () => {
+    seed();
+    render(<AllDebts />);
+    expect(await screen.findByText('370 ₾')).toBeInTheDocument();
+    expect(screen.getByText('Должны: 3 игрока')).toBeInTheDocument();
+    expect(fake.rpcCalls('club_dues')).toHaveLength(1);
+    const names = screen.getAllByText(/Иванов Петр|Сидоров Ян|Ушедший Игрок/).map(e => e.textContent);
+    expect(names).toEqual(['Иванов Петр', 'Сидоров Ян', 'Ушедший Игрок']);
+    expect(screen.getByText('Ушел')).toBeInTheDocument();
+  });
+
+  it('раскрывает обязательства игрока: что, сколько внесено и остаток', async () => {
+    seed();
+    render(<AllDebts />);
+    fireEvent.click((await screen.findAllByText('Подробнее'))[0]);
+    expect(screen.getByText('Сборы: Winter Camp · 20.12.2026')).toBeInTheDocument();
+    expect(screen.getByText('Внесено 100 ₾ из 300 ₾')).toBeInTheDocument();
+    expect(screen.getByText('Внесено 100 ₾ из 165 ₾')).toBeInTheDocument();
+  });
+
+  it('фильтры по направлению, группе и филиалу пересчитывают итог', async () => {
+    seed();
+    render(<AllDebts />);
+    await screen.findByText('370 ₾');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Направление' }), { target: { value: 'eq' } });
+    expect(screen.getAllByText('80 ₾').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Иванов Петр')).toBeNull();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Направление' }), { target: { value: '' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Группа' }), { target: { value: 'U9' } });
+    expect(screen.getAllByText('265 ₾').length).toBeGreaterThan(0);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Группа' }), { target: { value: '' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Филиал' }), { target: { value: 'Surami' } });
+    expect(screen.getAllByText('200 ₾').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Сидоров Ян')).toBeNull();
+  });
+
+  it('ошибка загрузки не выглядит как «долгов нет»', async () => {
+    fake.rpc.club_dues = () => ({ error: { message: 'boom' } });
+    render(<AllDebts />);
+    expect(await screen.findByRole('button', { name: /Повторить/ })).toBeInTheDocument();
+    expect(screen.queryByText('Долгов нет')).toBeNull();
+  });
+
+  it('без функции в базе говорит про миграцию 0286', async () => {
+    fake.rpc.club_dues = () => ({ error: { message: 'Could not find the function public.club_dues' } });
+    render(<AllDebts />);
+    expect(await screen.findByText(/миграция 0286/)).toBeInTheDocument();
+  });
+
+  it('пустой ответ — «Долгов нет»', async () => {
+    fake.rpc.club_dues = () => [];
+    render(<AllDebts />);
+    expect(await screen.findByText('Долгов нет')).toBeInTheDocument();
+  });
+
+  it('по-английски все подписи на английском', async () => {
+    setLangForTests('en');
+    seed();
+    render(<AllDebts />);
+    expect(await screen.findByText('Total outstanding')).toBeInTheDocument();
+    expect(screen.getByText('Owing: 3 players')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Direction' })).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/Всего|Подробнее|Направлени|Сборы|Экипировка/);
+  });
+
+  it('вкладка «Все долги» в «Должники» открывает сводку', async () => {
+    seed();
+    fake.rpc.debtors = () => [];
+    fake.db.subscriptions = [];
+    fake.db.clubs = [{ id: 'c1' }];
+    fake.db.club_settings = [];
+    render(<Debtors />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Все долги' }));
+    expect(await screen.findByText('Всего к получению')).toBeInTheDocument();
+  });
+
+  it('итоги по направлениям и подписи строк', () => {
+    const rows = [row({}), row({ ref_id: '2026-10-01', on_date: '2026-10-01', debt: 165 }), row({ kind: 'ind', ref_id: 'i1', detail: 'gk', on_date: '2026-11-03', debt: 30 })];
+    expect(totalsByKind(rows)).toEqual([{ kind: 'sub', debt: 230, players: 1 }, { kind: 'ind', debt: 30, players: 1 }]);
+    expect(dueTitle(rows[2])).toBe('Вратари 03.11.2026');
+  });
+
+  it('в экране нет русского текста вне tr() и нет буквы йо', () => {
+    const src: string = readFileSync('src/screens/AllDebts.tsx', 'utf8');
+    expect(src).not.toMatch(/\u0451/);
+    const jsx = src.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/tr\('(?:[^'\\]|\\.)*'/g, "tr(''").replace(/trn\([^)]*\)/g, '');
+    expect(jsx).not.toMatch(/>[^<{]*[А-Яа-я]/);
+  });
+});
