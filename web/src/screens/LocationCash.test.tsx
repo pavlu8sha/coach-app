@@ -13,8 +13,11 @@ describe('Касса локального администратора', () => {
     render(<LocationCash locations={['Исани', 'Отрачала']} />);
     expect(screen.getByText('Касса: Исани, Отрачала')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Прием оплат' })).toBeInTheDocument();
+    // «Прием оплат» тоже читает отчет дня (автор оплаты): считаем только запрос вкладки «Отчет»
+    await waitFor(() => expect(fake.rpcCalls('cash_report').length).toBeGreaterThan(0));
+    const before = fake.rpcCalls('cash_report').length;
     fireEvent.click(screen.getByRole('tab', { name: 'Отчет' }));
-    await waitFor(() => expect(fake.rpcCalls('cash_report')).toHaveLength(1));
+    await waitFor(() => expect(fake.rpcCalls('cash_report')).toHaveLength(before + 1));
     expect(await screen.findByRole('heading', { name: 'Кассовый отчет' })).toBeInTheDocument();
   });
 
