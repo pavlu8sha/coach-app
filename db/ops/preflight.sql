@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0300 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0309 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -618,6 +618,14 @@ with m(migration, applied) as (values
       to_regprocedure('public.tl_confirm(date,text,text,time,time,text,text[])'),
       to_regprocedure('public.tl_edit_session(date,text,time,time,time,text)'))
       and p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%public.tl_legacy_admin_club()%')
+  ), false)),
+  ('0309_training_log_external_id_immutable', coalesce((
+    exists (select 1 from pg_trigger t where t.tgrelid = to_regclass('public.training_log')
+      and t.tgname = 'training_log_guard_external_id' and t.tgenabled in ('O', 'A')
+      and t.tgfoid = to_regprocedure('public.training_log_guard_external_id()'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.tl_replace_coach(uuid,text)')
+      and p.prosecdef and p.prosrc like '%update public.training_log set coach%'
+      and p.prosrc not like '%external_id%')
   ), false))
 ),
 overrides(migration, status) as (
