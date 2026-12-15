@@ -1,11 +1,15 @@
 -- Откат 0290 (ставки по ролям и ставка на событие). Применять только владельцу БД, после решения владельца продукта.
--- ВНИМАНИЕ: удаляет таблицу owner_private.pay_rate_events (ставки на события). Перед откатом выгрузите: select * from owner_private.pay_rate_events;
+-- Откат не удаляет историю ставок: если есть записи, сохраните данные и согласуйте отдельный план восстановления.
 -- Созданные начисления (owner_private.salary_accruals) и записи public.audit_log не трогаются.
 -- Откат остановится, если есть роль «Тренер на стажировке» в штате матчей или ставки match_trainee / match_operator:
 -- их нужно сначала разобрать вручную (решение владельца продукта), чтобы не потерять данные.
 begin;
+lock table owner_private.pay_rate_events in access exclusive mode;
 do $$
 begin
+  if exists (select 1 from owner_private.pay_rate_events) then
+    raise exception 'rollback 0290: есть история ставок на события';
+  end if;
   if exists (select 1 from public.match_staff where role = 'Тренер на стажировке') then
     raise exception 'rollback 0290: есть роль «Тренер на стажировке» в match_staff';
   end if;

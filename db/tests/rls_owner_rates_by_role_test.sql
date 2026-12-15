@@ -1,7 +1,7 @@
 -- pgTAP: ставки тренера по ролям и ставка на отдельное событие (0290). Условия: docs/acceptance/owner-finance-269-rates-by-role-2026-12-14.md (Р1–Р11).
 begin;
 create extension if not exists pgtap;
-select plan(46);
+select plan(50);
 
 create function pg_temp.leaks() returns text language sql as $$
   select coalesce(string_agg(x, ', ' order by x), '') from (
@@ -72,6 +72,10 @@ select throws_ok($$select public.match_staff_set('00000000-0000-0000-0000-000002
   '22023', 'bad role', 'Р1: неизвестная роль отклоняется');
 select throws_ok($$select public.owner_pay_rate_event_set('match', '00000000-0000-0000-0000-00000290d001|Вова|Оператор', 10, 'x')$$,
   '42501', null, 'Р8: администратор не задает ставку на событие');
+select throws_ok($$select public.owner_pay_rate_event_void('00000000-0000-0000-0000-00000290d001', 'x')$$,
+  '42501', null, 'Р8: администратор не отменяет ставку на событие');
+select throws_ok($$select public.owner_salary_calc_events(date '2026-11-01')$$,
+  '42501', null, 'Р8: администратор не читает расчет событий');
 reset role;
 
 -- Р2. Ставки по ролям.
@@ -176,6 +180,15 @@ select as_user('00000000-0000-0000-0000-00000290a002');
 select throws_ok($$select public.owner_pay_rate_event_void((select id from ev_id), 'x')$$,
   '22023', 'period closed', 'Р6: в закрытом месяце ставку на событие не отменить');
 reset role;
+
+-- Дата события может измениться, а исходное начисление остаться в закрытом месяце.
+update public.matches set played_on = '2026-12-01' where id = '00000000-0000-0000-0000-00000290d001';
+select as_user('00000000-0000-0000-0000-00000290a002');
+select throws_ok($$select public.owner_pay_rate_event_set('match', '00000000-0000-0000-0000-00000290d001|Иванов Иван', 190, 'x')$$,
+  '22023', 'accrual period mismatch', 'Р6: перенос матча не открывает начисления закрытого месяца');
+reset role;
+select is((select string_agg(amount::text, ',' order by amount) from owner_private.salary_accruals where staff = 'Иванов Иван' and voided_at is null),
+  '180.00', 'Р6: начисление закрытого месяца после переноса не изменилось');
 
 select * from finish();
 rollback;

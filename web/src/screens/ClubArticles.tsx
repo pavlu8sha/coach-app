@@ -6,6 +6,7 @@ import { EmptyState, ListRow } from '../ui/components';
 import { BackNav } from '../ui/nav';
 import { Failure, Loading } from './Message';
 import { errMsg } from '../lib/coach';
+import { tr } from '../i18n';
 
 // Список в памяти до закрытия приложения: повторное открытие раздела показывает его сразу и обновляет тихо, без мигания скелетона.
 const cache = new Map<string, ClubArticle[]>();
@@ -67,14 +68,14 @@ export default function ClubArticles({ role, onBack, section = 'article' }: { ro
           <h1>{open.title}</h1>
           <p className="muted">
             {open.author_name}
-            {open.editor_name && open.editor_name !== open.author_name ? ` · редактор: ${open.editor_name}` : ''}
+            {open.editor_name && open.editor_name !== open.author_name ? tr(' · редактор: {editor_name}', { editor_name: open.editor_name }) : ''}
             {' · '}
             {articleDate(open.published_at ?? open.updated_at)}
           </p>
           <p style={{ whiteSpace: 'pre-wrap' }}>{open.body}</p>
           {link && (
             <a className="ks-btn secondary" href={link} target="_blank" rel="noreferrer noopener">
-              {open.link_label?.trim() || 'Открыть ссылку'}
+              {open.link_label?.trim() || tr('Открыть ссылку')}
             </a>
           )}
         </article>
@@ -85,24 +86,24 @@ export default function ClubArticles({ role, onBack, section = 'article' }: { ro
   return (
     <main className="page">
       <BackNav onBack={onBack} managed />
-      <h1>{section === 'article' ? 'Материалы клуба' : SECTION_LABEL[section]}</h1>
+      <h1>{section === 'article' ? tr('Материалы клуба') : SECTION_LABEL[section]}</h1>
       <p className="muted">{SECTION_HINT[section]}</p>
       {error && rows !== null && (
         // обновление не удалось, но список уже есть: показываем его и неблокирующее предупреждение (#736), без технического текста
         <div className="ks-card" role="alert">
-          <b>Не удалось обновить материалы</b>
-          <p className="muted note">Показан сохраненный список, он мог устареть.</p>
+          <b>{tr('Не удалось обновить материалы')}</b>
+          <p className="muted note">{tr('Показан сохраненный список, он мог устареть.')}</p>
           <button type="button" className="ks-btn secondary" disabled={refreshing} onClick={() => setReload(n => n + 1)}>
-            {refreshing ? 'Обновляю…' : 'Повторить'}
+            {refreshing ? tr('Обновляю…') : tr('Повторить')}
           </button>
         </div>
       )}
       {rows === null && !error ? (
         slow ? <Loading rows={4} card /> : null
       ) : error && rows === null ? (
-        <Failure embedded title="Не удалось загрузить материалы" text={error} onRetry={() => { setFailure(null); setReload(n => n + 1); }} />
+        <Failure embedded title={tr('Не удалось загрузить материалы')} text={error} onRetry={() => { setFailure(null); setReload(n => n + 1); }} />
       ) : rows && rows.length === 0 ? (
-        <EmptyState icon="box" title={section === 'article' ? 'Материалы скоро появятся' : 'Пока пусто'} text={SECTION_EMPTY[section]} />
+        <EmptyState icon="box" title={section === 'article' ? tr('Материалы скоро появятся') : tr('Пока пусто')} text={SECTION_EMPTY[section]} />
       ) : (
         rows?.map(a => {
           const excerpt = articleExcerpt(a.body);

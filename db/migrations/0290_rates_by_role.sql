@@ -210,6 +210,9 @@ begin
   select * into old from owner_private.pay_rate_events x
     where x.club_id = club and x.source = p_source and x.source_key = p_source_key and x.voided_at is null for update;
   if found then
+    if date_trunc('month', old.work_date)::date is distinct from per then
+      raise exception 'accrual period mismatch' using errcode = '22023';
+    end if;
     update owner_private.pay_rate_events x set voided_at = now(), voided_by = public.current_user_id(), void_reason = 'заменена новой ставкой на событие'
       where x.id = old.id;
   end if;
@@ -227,6 +230,10 @@ begin
           where x.club_id = club and x.source = p_source and x.source_key = p_source_key and x.accrual_id is not null))
     order by a.created_at desc limit 1 for update;
   if found then
+    -- A rescheduled event can still point to payroll from its original month.
+    if acc.period is distinct from per then
+      raise exception 'accrual period mismatch' using errcode = '22023';
+    end if;
     update owner_private.salary_accruals a set voided_at = now(), voided_by = public.current_user_id(), void_reason = 'ставка на событие изменена'
       where a.id = acc.id;
     insert into public.audit_log (actor_id, action, entity, entity_id, before, after)

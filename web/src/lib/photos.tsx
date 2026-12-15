@@ -1,31 +1,32 @@
 import { fallbackError } from './userError';
 import { useEffect, useState } from 'react';
 import { supabase } from './supabase';
+import { tr } from '../i18n';
 
 // Фото клуба: по умолчанию файл из /img/<ключ>.jpg, администратор может заменить его в приложении (таблица club_photos, миграция 0046).
 export const PHOTO_SLOTS: { key: string; label: string; group: string }[] = [
-  { key: 'camp-hero', label: 'Сборы: обложка', group: 'Сборы' },
-  { key: 'camp-snow', label: 'Сборы: зимняя атмосфера', group: 'Сборы' },
-  { key: 'camp-field', label: 'Сборы: тренировка', group: 'Сборы' },
-  { key: 'camp-room', label: 'Сборы: номер отеля', group: 'Сборы' },
-  { key: 'camp-ages', label: 'Сборы: возрастные группы', group: 'Сборы' },
-  { key: 'camp-life1', label: 'Сборы: жизнь команды 1', group: 'Сборы' },
-  { key: 'camp-life2', label: 'Сборы: жизнь команды 2', group: 'Сборы' },
-  { key: 'camp-family', label: 'Сборы: семья', group: 'Сборы' },
-  { key: 'camp-team', label: 'Сборы: команда', group: 'Сборы' },
-  { key: 'camp-promo', label: 'Сборы: новогоднее предложение (рассрочка)', group: 'Сборы' },
-  { key: 'kit-lineup', label: 'Экипировка: все позиции', group: 'Экипировка' },
-  { key: 'kit-train', label: 'Тренировочный комплект', group: 'Экипировка' },
-  { key: 'kit-game', label: 'Игровой комплект', group: 'Экипировка' },
-  { key: 'kit-game-back', label: 'Игровой комплект: спина', group: 'Экипировка' },
-  { key: 'kit-gk', label: 'Вратарский комплект', group: 'Экипировка' },
-  { key: 'kit-gk-detail', label: 'Вратарский комплект: детали', group: 'Экипировка' },
-  { key: 'suit', label: 'Спортивный костюм', group: 'Экипировка' },
-  { key: 'suit-fabric', label: 'Костюм: ткань', group: 'Экипировка' },
-  { key: 'rain-front', label: 'Дождевик: спереди', group: 'Экипировка' },
-  { key: 'rain-back', label: 'Дождевик: сзади', group: 'Экипировка' },
-  { key: 'rain-fabric', label: 'Дождевик: ткань', group: 'Экипировка' },
-  { key: 'rain-vent', label: 'Дождевик: вентиляция', group: 'Экипировка' },
+  { key: 'camp-hero', label: tr('Сборы: обложка'), group: tr('Сборы') },
+  { key: 'camp-snow', label: tr('Сборы: зимняя атмосфера'), group: tr('Сборы') },
+  { key: 'camp-field', label: tr('Сборы: тренировка'), group: tr('Сборы') },
+  { key: 'camp-room', label: tr('Сборы: номер отеля'), group: tr('Сборы') },
+  { key: 'camp-ages', label: tr('Сборы: возрастные группы'), group: tr('Сборы') },
+  { key: 'camp-life1', label: tr('Сборы: жизнь команды 1'), group: tr('Сборы') },
+  { key: 'camp-life2', label: tr('Сборы: жизнь команды 2'), group: tr('Сборы') },
+  { key: 'camp-family', label: tr('Сборы: семья'), group: tr('Сборы') },
+  { key: 'camp-team', label: tr('Сборы: команда'), group: tr('Сборы') },
+  { key: 'camp-promo', label: tr('Сборы: новогоднее предложение (рассрочка)'), group: tr('Сборы') },
+  { key: 'kit-lineup', label: tr('Экипировка: все позиции'), group: tr('Экипировка') },
+  { key: 'kit-train', label: tr('Тренировочный комплект'), group: tr('Экипировка') },
+  { key: 'kit-game', label: tr('Игровой комплект'), group: tr('Экипировка') },
+  { key: 'kit-game-back', label: tr('Игровой комплект: спина'), group: tr('Экипировка') },
+  { key: 'kit-gk', label: tr('Вратарский комплект'), group: tr('Экипировка') },
+  { key: 'kit-gk-detail', label: tr('Вратарский комплект: детали'), group: tr('Экипировка') },
+  { key: 'suit', label: tr('Спортивный костюм'), group: tr('Экипировка') },
+  { key: 'suit-fabric', label: tr('Костюм: ткань'), group: tr('Экипировка') },
+  { key: 'rain-front', label: tr('Дождевик: спереди'), group: tr('Экипировка') },
+  { key: 'rain-back', label: tr('Дождевик: сзади'), group: tr('Экипировка') },
+  { key: 'rain-fabric', label: tr('Дождевик: ткань'), group: tr('Экипировка') },
+  { key: 'rain-vent', label: tr('Дождевик: вентиляция'), group: tr('Экипировка') },
 ];
 
 export const defaultPhoto = (key: string) => `/img/${key}.jpg`;
@@ -75,9 +76,9 @@ export function Photo({ name, alt, className }: { name: string; alt: string; cla
 }
 
 const errText = (m: string) =>
-  m.includes('42501') || m.includes('forbidden') ? 'Менять фото может только администратор.'
-  : m.includes('too large') ? 'Файл слишком большой. Выберите другое фото.'
-  : m.includes('Could not find the function') || m.includes('schema cache') ? 'Редактор фото еще не включен в базе (нужна миграция 0046).'
+  m.includes('42501') || m.includes('forbidden') ? tr('Менять фото может только администратор.')
+  : m.includes('too large') ? tr('Файл слишком большой. Выберите другое фото.')
+  : m.includes('Could not find the function') || m.includes('schema cache') ? tr('Редактор фото еще не включен в базе (нужна миграция 0046).')
   : fallbackError(m);
 
 /** Сохраняет замену фото; возвращает текст ошибки или null. */
@@ -113,7 +114,7 @@ export function resetPhotoCache() {
 
 /** Уменьшает выбранный файл до JPEG не шире 1200 px; ошибка — текст для администратора. */
 export async function shrinkImage(file: File, max = 1200): Promise<{ dataUrl: string } | { error: string }> {
-  if (!file.type.startsWith('image/')) return { error: 'Выберите файл с фото (JPG или PNG).' };
+  if (!file.type.startsWith('image/')) return { error: tr('Выберите файл с фото (JPG или PNG).') };
   try {
     const bmp = await createImageBitmap(file);
     const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
@@ -125,8 +126,8 @@ export async function shrinkImage(file: File, max = 1200): Promise<{ dataUrl: st
       const d = c.toDataURL('image/jpeg', q);
       if (d.length <= 880000) return { dataUrl: d };
     }
-    return { error: 'Фото слишком тяжелое. Выберите другое.' };
+    return { error: tr('Фото слишком тяжелое. Выберите другое.') };
   } catch {
-    return { error: 'Не удалось открыть файл. Попробуйте другое фото.' };
+    return { error: tr('Не удалось открыть файл. Попробуйте другое фото.') };
   }
 }
