@@ -1517,6 +1517,7 @@ export const EN: Record<string, string> = {
   'Вся история': 'All history',
   'Не удалось загрузить посещаемость: {error}': 'Couldn\'t load attendance: {error}',
   'Сводка периода': 'Period summary',
+  'Все тренировки': 'All sessions',
   'Сводка за загруженный период': 'Summary for the loaded period',
   'Сводка за выбранный период': 'Summary for the selected period',
   'Показать еще': 'Show more',

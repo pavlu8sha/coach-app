@@ -37,6 +37,7 @@ function Attendance({ playerId }: { playerId: string }) {
   const thisMonth = today.slice(0, 7);
   const [mode, setMode] = useState<Mode>('cur');
   const [month, setMonth] = useState(addMonths(thisMonth, -2));
+  const [filter, setFilter] = useState<TrainingRow['status'] | null>(null);
   const [rows, setRows] = useState<TrainingRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -52,7 +53,10 @@ function Attendance({ playerId }: { playerId: string }) {
     const id = ++seq.current;
     setBusy(true);
     setError(null);
-    if (!append) setRows(null);
+    if (!append) {
+      setRows(null);
+      setFilter(null);
+    }
     const r = await supabase.rpc('player_training_history', { p: playerId, p_from: f, p_to: t });
     if (!live.current || id !== seq.current) return;
     setBusy(false);
@@ -105,13 +109,20 @@ function Attendance({ playerId }: { playerId: string }) {
         <>
           <section className="ks-card" aria-label={tr('Сводка периода')}>
             <p className="muted" style={{ marginTop: 0 }}>{mode === 'all' ? tr('Сводка за загруженный период') : tr('Сводка за выбранный период')}</p>
-            <div className="ks-line"><span>{tr('Был')}</span><b>{count('present')}</b></div>
-            <div className="ks-line"><span>{tr('Не был')}</span><b>{count('absent')}</b></div>
-            <div className="ks-line"><span>{tr('Уважительная причина')}</span><b>{count('excused')}</b></div>
-            <div className="ks-line"><span>{tr('Нет отметки')}</span><b>{count('unmarked')}</b></div>
+            {([null, 'present', 'absent', 'excused', 'unmarked'] as const).map(status => {
+              const total = status ? count(status) : rows.length;
+              return (
+                <button key={status ?? 'all'} type="button" className="attendance-filter"
+                  aria-pressed={filter === status} disabled={!total}
+                  onClick={() => setFilter(filter === status ? null : status)}>
+                  <span>{status ? STATUS_LABEL[status] : tr('Все тренировки')}</span>
+                  <b>{total}</b>
+                </button>
+              );
+            })}
           </section>
           <ul className="ks-list" aria-label={tr('Тренировки')} style={{ listStyle: 'none', padding: 0, margin: '10px 0 0' }}>
-            {rows.map((r, i) => (
+            {(filter ? rows.filter(r => r.status === filter) : rows).map((r, i) => (
               <li key={`${r.day}|${r.starts_at ?? ''}|${r.kind}|${i}`} className="ks-slot">
                 <span className="ks-slot-main">
                   {r.title}

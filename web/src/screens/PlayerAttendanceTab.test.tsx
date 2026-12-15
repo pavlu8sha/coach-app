@@ -136,3 +136,23 @@ describe('переключатель периода (14.12)', () => {
     expect(tabs.className).not.toContain('many');
   });
 });
+
+it('фильтр разделяет пропуски и занятия без отметки, сбрасывается при смене периода', async () => {
+  fake.rpc.player_training_history = () => [tr(today, 'absent'), tr(today, 'unmarked')];
+  render(<PlayerAttendanceTab playerId="p1" />);
+  const summary = within(await screen.findByLabelText('Сводка периода'));
+  const list = within(screen.getByRole('list', { name: 'Тренировки' }));
+  expect(summary.getByRole('button', { name: 'Был 0' })).toBeDisabled();
+  fireEvent.click(summary.getByText('Не был'));
+  expect(list.getAllByRole('listitem')).toHaveLength(1);
+  expect(list.getByText('Не был')).toBeInTheDocument();
+  fireEvent.click(summary.getByText('Нет отметки'));
+  expect(list.queryByText('Не был')).toBeNull();
+  expect(list.getByText('Нет отметки')).toBeInTheDocument();
+  fireEvent.click(summary.getByText('Нет отметки'));
+  expect(list.getAllByRole('listitem')).toHaveLength(2);
+  expect(calls()).toHaveLength(1);
+  fireEvent.click(summary.getByText('Не был'));
+  fireEvent.click(screen.getByRole('tab', { name: 'Прошлый месяц' }));
+  expect(await screen.findByRole('button', { name: 'Все тренировки 2', pressed: true })).toBeInTheDocument();
+});
