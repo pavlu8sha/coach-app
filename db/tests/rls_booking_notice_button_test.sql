@@ -2,7 +2,7 @@
 -- docs/BOT_BOOKING_BUTTON_ACCEPTANCE.md). booking_family_notice вызывается напрямую с занятиями-заглушками (ref).
 begin;
 create extension if not exists pgtap;
-select plan(16);
+select plan(18);
 
 insert into clubs (id, name) values ('00000000-0000-0000-0000-00000000c001', 'Клуб');
 insert into club_settings (club_id, key, value, scope) values ('00000000-0000-0000-0000-00000000c001', 'booking.notify', 'on', '');
@@ -56,6 +56,16 @@ select is(btn_of('00000000-0000-0000-0000-0000000000b1', 'booking_open', '%сб 
 select booking_family_notice('00000000-0000-0000-0000-00000000c001', null, 'booking_open', '00000000-0000-0000-0000-0000000005e1',
   array['00000000-0000-0000-0000-00000000d001']::uuid[], 'Открыта запись: сб 19:00. Можно записать: ', '. Запись: «Расписание» → «Запись на занятия».');
 select is((select count(*)::int from notifications where user_id = '00000000-0000-0000-0000-0000000000b1' and kind = 'booking_open'), 2, 'К3. повтор по тому же занятию не ставит новое сообщение');
+
+-- К2в. другое занятие с тем же текстом (тот же день и время, те же дети) в той же транзакции: у каждой строки своя кнопка
+select booking_family_notice('00000000-0000-0000-0000-00000000c001', null, 'booking_open', '00000000-0000-0000-0000-0000000005e5',
+  array['00000000-0000-0000-0000-00000000d001', '00000000-0000-0000-0000-00000000d004']::uuid[],
+  'Открыта запись: сб 19:00. Можно записать: ', '. Запись: «Расписание» → «Запись на занятия».');
+select is((select count(*)::int from notifications where user_id = '00000000-0000-0000-0000-0000000000b1' and kind = 'booking_open' and text like '%сб 19:00%' and created_at = now()), 2,
+  'К2в. две строки с одинаковым текстом');
+select is((select array_agg(buttons->0->0->>'data' order by buttons->0->0->>'data') from notifications
+            where user_id = '00000000-0000-0000-0000-0000000000b1' and kind = 'booking_open' and text like '%сб 19:00%' and created_at = now()),
+  array['bs:00000000-0000-0000-0000-0000000005e1', 'bs:00000000-0000-0000-0000-0000000005e5'], 'К2г. одинаковый текст: каждая строка сохранила кнопку своего занятия');
 
 -- К4. приглашение на дополнительную тренировку (по направлению): тоже с кнопкой
 select booking_family_notice('00000000-0000-0000-0000-00000000c001', 'extra', 'booking_extra_invite', '00000000-0000-0000-0000-0000000005e3',
