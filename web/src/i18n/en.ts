@@ -3,6 +3,9 @@
  * Страж i18n.test.ts проверяет, что у каждой строки переведенных экранов есть перевод.
  */
 export const EN: Record<string, string> = {
+  'Каталог с фото': 'Photo catalog',
+  'Каталог: {x}': 'Catalog: {x}',
+  'Нет фото товара': 'No product photo',
   'Отклонить запрос?': 'Reject request?',
   'Родитель увидит причину отказа, если ее указать.': 'The parent will see the reason if you provide one.',
   'Отклоняем…': 'Rejecting…',

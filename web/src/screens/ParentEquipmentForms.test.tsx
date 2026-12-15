@@ -44,6 +44,27 @@ describe('Р1. Видимость кнопок', () => {
   });
 });
 
+it('карточка использует существующее фото и цену каталога, выбор сохраняет штатные размеры и поля', async () => {
+  setup();
+  await openCreate();
+  const grid = screen.getByRole('group', { name: 'Каталог: Позиция 1' });
+  const coat = within(grid).getByRole('button', { name: /Дождевик.*110/ });
+  const product = coat.querySelector('img')!;
+  expect(product).toHaveAttribute('src', '/img/rain-front.jpg');
+  fireEvent.error(product);
+  expect(within(coat).getByText('Нет фото товара')).toBeInTheDocument();
+  expect(within(grid).getByRole('button', { name: /Гетры.*Размеры не заданы/ })).toBeDisabled();
+  fireEvent.click(coat);
+  expect(screen.getByLabelText('Позиция 1')).toHaveValue('Дождевик');
+  expect(coat).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: 'Оформить заказ' })).toBeDisabled();
+  pick('Размер 1', 'L');
+  fireEvent.click(coat);
+  expect(screen.getByLabelText('Размер 1')).toHaveValue('L');
+  expect(screen.getByRole('button', { name: 'Оформить заказ' })).toBeEnabled();
+  expect(fake.rpcCalls('eq_parent_create_order')).toHaveLength(0);
+});
+
 describe('Р2–Р4, Р7. Создание заказа', () => {
   it('один ребенок без выбора; один вызов с kit/size/quantity, надписью, номером и UUID; список перезагружен', async () => {
     const st = setup();
