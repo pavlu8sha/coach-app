@@ -1,3 +1,4 @@
+import { retryUnavailable } from '../lib/paymentRetry';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { useEffect, useState } from 'react';
 import { useDirtyGuard, useDirtySignature } from '../nav';
@@ -6,7 +7,7 @@ import { seasonStart } from '../lib/seasonStats';
 import { campAttention, netPaid } from '../lib/campAttention';
 import { firstRegistered, registeredLabel, registeredMs, sortByRegistered, type RegEvent, type RegOrder } from '../lib/campRegistered';
 import { supabase } from '../lib/supabase';
-import { DUPLICATE_REFUND_NOTE, REUSED_REFUND_NOTE, refundCamp } from '../lib/campRefund';
+import { DUPLICATE_REFUND_NOTE, REUSED_REFUND_NOTE, refundAmountError, validRefundAmount, refundCamp } from '../lib/campRefund';
 import { EmptyState, ListRow, Pill, SearchInput, Segmented, SwitchRow } from '../ui/components';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { BackNav } from '../ui/nav';
@@ -34,6 +35,7 @@ const errText = (m: string) =>
   m.includes('camp full') ? tr('На сборе нет свободных мест.') : m.includes('capacity below registered') ? tr('Лимит не может быть меньше числа подтвержденных участников.') : m.includes('already registered') ? tr('Уже записан на этот сбор.') : m.includes('not a guest') ? tr('Имя и контакт правятся только у гостя.') : m.includes('already cancelled') ? tr('Этот платеж уже отменен.') : m.includes('not cancellable') ? tr('Этот платеж отменить нельзя.') : m.includes('paid below zero') ? tr('Отмена увела бы оплату ниже нуля.') :
   m.includes('bad dates') ? tr('Дата конца раньше даты начала.') : m.includes('bad amount') ? tr('Сумма указана неверно.') : m.includes('amount below paid') ? tr('Сумма участника не может быть меньше уже оплаченного.') : m.includes('name required') ? tr('Введите название.') : m.includes('tariff not found') ? tr('Выберите действующий тариф.') :
   m.includes('not registered') ? tr('Запись не активна: платеж не принимается.') : m.includes('duplicate payment') ? tr('Такой платеж только что внесен.') : m.includes('cancelled by parent') ? tr('Участник отменил запись. Откройте список заново.') :
+  m === retryUnavailable ? retryUnavailable :
   m.includes('request id reused') ? REUSED_REFUND_NOTE :
   m.includes('Could not find the function') || m.includes('camp_') ? tr('Модуль еще не установлен в базе (миграция 0037).') : campErr(m);
 // Действующий номер: команда текущей группы и текущий сезон (как в карточке игрока); иначе номера нет.
@@ -393,15 +395,17 @@ function PartView({ part, camp, tariffs, others, onBack }: { part: Part; camp: C
   };
 
   const refund = async () => {
+    const amt = num(refundAmount);
+    if (!validRefundAmount(amt)) return setMsg({ ok: false, text: refundAmountError() });
     const ok = await ask({
       title: tr('Оформить возврат?'),
-      lines: [[p.player_id ? tr('Игрок') : tr('Гость'), nameOf(p)], [tr('Сбор'), camp.name], [tr('Сумма'), gel(num(refundAmount))], [tr('Дата'), fmtDate(refundDate)]],
+      lines: [[p.player_id ? tr('Игрок') : tr('Гость'), nameOf(p)], [tr('Сбор'), camp.name], [tr('Сумма'), gel(amt)], [tr('Дата'), fmtDate(refundDate)]],
       note: tr('Возврат записывается суммой с минусом и не удаляется. Деньги возвращаются вручную.'),
       confirmLabel: tr('Вернуть деньги'),
       danger: true,
     });
     if (!ok) return;
-    const saved = await run('refund', () => refundCamp({ pid: p.id, amt: num(refundAmount), d: refundDate, cmt: refundNote.trim() || null }), tr('Возврат записан.'));
+    const saved = await run('refund', () => refundCamp({ pid: p.id, amt, d: refundDate, cmt: refundNote.trim() || null }), tr('Возврат записан.'));
     if (saved) { setRefundAmount(''); setRefundNote(''); }
   };
   const replace = async () => {
@@ -434,13 +438,14 @@ function PartView({ part, camp, tariffs, others, onBack }: { part: Part; camp: C
     if (r.error) r = await load(false);
     if (!r.error && r.data) setP({ ...(r.data as unknown as Part), amount: Number((r.data as unknown as { amount: number }).amount), regAt: part.regAt });
   };
-  const run = async (key: string, f: () => PromiseLike<{ error: { message: string } | null; duplicate?: boolean }>, ok?: string) => {
+  const run = async (key: string, f: () => PromiseLike<{ error: { message: string } | null; duplicate?: boolean; warning?: string }>, ok?: string) => {
     setBusy(key);
     setMsg(null);
     const r = await f();
     setBusy(null);
     if (r.error) { setMsg({ ok: false, text: errText(r.error.message) }); return false; }
-    if (r.duplicate) setMsg({ ok: true, text: DUPLICATE_REFUND_NOTE });
+    if (r.warning) setMsg({ ok: true, text: r.warning });
+    else if (r.duplicate) setMsg({ ok: true, text: DUPLICATE_REFUND_NOTE });
     else if (ok) setMsg({ ok: true, text: ok });
     await refresh();
     return true;
