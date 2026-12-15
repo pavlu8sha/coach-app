@@ -436,13 +436,14 @@ function PartView({ part, camp, tariffs, others, onBack }: { part: Part; camp: C
     if (r.error) r = await load(false);
     if (!r.error && r.data) setP({ ...(r.data as unknown as Part), amount: Number((r.data as unknown as { amount: number }).amount), regAt: part.regAt });
   };
-  const run = async (key: string, f: () => PromiseLike<{ error: { message: string } | null; duplicate?: boolean }>, ok?: string) => {
+  const run = async (key: string, f: () => PromiseLike<{ error: { message: string } | null; duplicate?: boolean; warning?: string }>, ok?: string) => {
     setBusy(key);
     setMsg(null);
     const r = await f();
     setBusy(null);
     if (r.error) { setMsg({ ok: false, text: errText(r.error.message) }); return false; }
-    if (r.duplicate) setMsg({ ok: true, text: DUPLICATE_REFUND_NOTE });
+    if (r.warning) setMsg({ ok: true, text: r.warning });
+    else if (r.duplicate) setMsg({ ok: true, text: DUPLICATE_REFUND_NOTE });
     else if (ok) setMsg({ ok: true, text: ok });
     await refresh();
     return true;
