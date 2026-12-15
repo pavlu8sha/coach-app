@@ -623,7 +623,7 @@ with m(migration, applied) as (values
       and not has_function_privilege('anon',p.oid,'execute')
       and not has_function_privilege('service_role',p.oid,'execute')
       and not exists (select 1 from aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
-                      where a.privilege_type='EXECUTE' and a.grantee not in (p.proowner,'authenticated'::regrole::oid)))
+                      where a.privilege_type='EXECUTE' and a.grantee not in (p.proowner,(select oid from pg_roles where rolname = 'authenticated'))))
   ), false))
 ),
 overrides(migration, status) as (
