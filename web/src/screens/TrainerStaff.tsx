@@ -6,7 +6,7 @@ import { Failure, Loading } from './Message';
 import { tr } from '../i18n';
 
 export interface Period { f: string; t: string }
-interface Staff { coach: string; role: 'Тренер' | 'Оператор'; reg: boolean }
+interface Staff { coach: string; role: 'Тренер' | 'Тренер на стажировке' | 'Оператор'; reg: boolean }
 interface GameRow { match_id: string; played_on: string; team: string; opponent: string | null; goals_for: number | null; goals_against: number | null; staff: Staff[] }
 interface StatRow { coach: string; trainings: number; hours: number | null; as_coach: number; as_operator: number; parts: number; reg_pct: number | null }
 
@@ -80,6 +80,7 @@ export function StaffGames({ period, admin }: { period: Period; admin: boolean }
                     </select>
                     <select className="ks-select" aria-label={tr('Роль')} value={s.role} onChange={e => patch(i, { role: e.target.value as Staff['role'] })}>
                       <option value="Тренер">{tr('Тренер')}</option>
+                      <option value="Тренер на стажировке">{tr('Тренер на стажировке')}</option>
                       <option value="Оператор">{tr('Оператор')}</option>
                     </select>
                     <SwitchRow id={`reg-${g.match_id}-${i}`} label={tr('Регламент выполнен')} checked={s.reg} onChange={v => patch(i, { reg: v })} />
