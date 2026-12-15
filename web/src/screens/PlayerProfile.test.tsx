@@ -337,7 +337,8 @@ describe('профиль игрока: тренировки', () => {
     const days = (Date.parse(call.p_to) - Date.parse(call.p_from)) / 86400000;
     expect(days).toBe(89);
     const sec = screen.getByRole('region', { name: 'Тренировки' });
-    for (const w of ['Был', 'Не был', 'Уважительная причина', 'Нет отметки']) expect(within(sec).getAllByText(w).length).toBeGreaterThan(0);
+    expect(within(sec).getAllByText('Не был')).toHaveLength(2);
+    for (const w of ['Был', 'Не был', 'Нет отметки']) expect(within(sec).getAllByText(w).length).toBeGreaterThan(0);
     expect(within(sec).getByText('05.11.2026 · 15:00 · U10-A')).toBeInTheDocument();
     expect(within(sec).getByText('29.10.2026')).toBeInTheDocument();
     expect(within(sec).getByText(/«Нет отметки» значит, что тренер не отметил посещение/)).toBeInTheDocument();

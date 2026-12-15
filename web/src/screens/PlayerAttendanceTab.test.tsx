@@ -19,19 +19,20 @@ describe('вкладка «Посещаемость» (#924)', () => {
     fake.rpc.player_training_history = () => [tr(today, 'present'), tr(today, 'absent', { kind: 'individual', title: 'Индивидуальное', group_name: null }), tr(today, 'excused'), tr(today, 'unmarked', { starts_at: null })];
     render(<PlayerAttendanceTab playerId="p1" />);
     const list = within(await screen.findByRole('list', { name: 'Тренировки' }));
-    expect(list.getByText('Уважительная причина')).toBeInTheDocument();
+    expect(list.getAllByText('Не был')).toHaveLength(2);
     expect(calls()).toEqual([{ p: 'p1', p_from: monthStart, p_to: today }]);
-    for (const t of ['Был', 'Не был', 'Нет отметки']) expect(list.getByText(t)).toBeInTheDocument();
+    for (const t of ['Был', 'Нет отметки']) expect(list.getByText(t)).toBeInTheDocument();
     expect(list.getByText('Индивидуальное')).toBeInTheDocument();
   });
 
-  it('Т2.6: сводка считает четыре категории отдельно, «Нет отметки» не пропуск', async () => {
+  it('Т2.6: сводка считает все пропуски вместе, «Нет отметки» не пропуск', async () => {
     fake.rpc.player_training_history = () => [tr(today, 'present'), tr(today, 'present'), tr(today, 'absent'), tr(today, 'excused'), tr(today, 'unmarked'), tr(today, 'unmarked'), tr(today, 'unmarked')];
     render(<PlayerAttendanceTab playerId="p1" />);
     const sum = await screen.findByLabelText('Сводка периода');
     expect(within(sum).getByText('Был').nextSibling).toHaveTextContent('2');
-    expect(within(sum).getByText('Не был').nextSibling).toHaveTextContent('1');
-    expect(within(sum).getByText('Уважительная причина').nextSibling).toHaveTextContent('1');
+    expect(within(sum).getByText('Не был').nextSibling).toHaveTextContent('2');
+    fireEvent.click(within(sum).getByText('Не был'));
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
     expect(within(sum).getByText('Нет отметки').nextSibling).toHaveTextContent('3');
   });
 

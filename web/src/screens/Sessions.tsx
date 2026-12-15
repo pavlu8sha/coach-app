@@ -1,3 +1,4 @@
+import { attendanceStatus } from '../lib/attendanceStatus';
 import { useEffect, useState } from 'react';
 import { coachError, DAYS, fmtShort, isoDow, today, type CoachGroup, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
@@ -224,8 +225,8 @@ function Roster({ gid, date }: { gid: string; date: string }) {
   if (error) return <Failure title={tr('Не удалось загрузить занятие')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   if (!players) return <Loading />;
 
-  const count = (st: Status) => players.filter(p => marks[p.id] === st).length;
-  const was = count('present'), absent = count('absent'), excused = count('excused');
+  const count = (st: Status) => players.filter(p => attendanceStatus(marks[p.id]) === st).length;
+  const was = count('present'), absent = count('absent');
   const setAll = (st: Status | null) => {
     const all: Record<string, Status> = {};
     if (st) players.forEach(p => (all[p.id] = st));
@@ -247,7 +248,6 @@ function Roster({ gid, date }: { gid: string; date: string }) {
               <p className="ks-counts">
                 <span><b>{was}</b> {tr('были')}</span>
                 <span><b>{absent}</b> {tr('не были')}</span>
-                {excused > 0 && <span><b>{excused}</b> {tr('уваж.')}</span>}
                 <span><b>{left}</b> {tr('осталось')}</span>
               </p>
               <span className="ks-sumbtns">
@@ -260,7 +260,7 @@ function Roster({ gid, date }: { gid: string; date: string }) {
             <div className="ks-mark" key={p.id} role="group" aria-label={tr('Посещаемость: {full_name}', { full_name: p.full_name })}>
               <b>{p.full_name}</b>
               {([['present', tr('Был')], ['absent', tr('Не был')]] as [Status, string][]).map(([st, label]) => (
-                <button key={st} type="button" className={`mk ${st}${marks[p.id] === st ? ' on' : ''}`} aria-pressed={marks[p.id] === st} onClick={() => set(p.id, st)}>
+                <button key={st} type="button" className={`mk ${st}${attendanceStatus(marks[p.id]) === st ? ' on' : ''}`} aria-pressed={attendanceStatus(marks[p.id]) === st} onClick={() => set(p.id, st)}>
                   {label}
                 </button>
               ))}

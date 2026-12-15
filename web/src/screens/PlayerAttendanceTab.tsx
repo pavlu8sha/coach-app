@@ -1,3 +1,4 @@
+import { attendanceStatus } from '../lib/attendanceStatus';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errMsg, fmtDate } from '../lib/coach';
 import { tbilisiToday } from '../lib/campAttention';
@@ -12,7 +13,7 @@ export const ATTENDANCE_FLOOR = '2019-01-01'; // раньше приложени
 const CHUNK = 400; // функция принимает не более 400 дней за вызов
 
 type Mode = 'cur' | 'prev' | 'month' | 'all';
-const TONE = { present: 'success', absent: 'danger', excused: 'warning', unmarked: 'neutral' } as const;
+const TONE = { present: 'success', absent: 'danger', unmarked: 'neutral' } as const;
 
 const shift = (iso: string, d: number) => {
   const x = new Date(iso + 'T12:00:00Z');
@@ -37,7 +38,7 @@ function Attendance({ playerId }: { playerId: string }) {
   const thisMonth = today.slice(0, 7);
   const [mode, setMode] = useState<Mode>('cur');
   const [month, setMonth] = useState(addMonths(thisMonth, -2));
-  const [filter, setFilter] = useState<TrainingRow['status'] | null>(null);
+  const [filter, setFilter] = useState<keyof typeof TONE | null>(null);
   const [rows, setRows] = useState<TrainingRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -83,7 +84,7 @@ function Attendance({ playerId }: { playerId: string }) {
   const canMore = mode === 'all' && from !== null && from > ATTENDANCE_FLOOR;
   const months: string[] = [];
   for (let m = thisMonth; m >= ATTENDANCE_FLOOR.slice(0, 7); m = addMonths(m, -1)) months.push(m);
-  const count = (s: TrainingRow['status']) => (rows ?? []).filter(r => r.status === s).length;
+  const count = (s: keyof typeof TONE) => (rows ?? []).filter(r => attendanceStatus(r.status) === s).length;
 
   return (
     <>
@@ -109,7 +110,7 @@ function Attendance({ playerId }: { playerId: string }) {
         <>
           <section className="ks-card" aria-label={tr('Сводка периода')}>
             <p className="muted" style={{ marginTop: 0 }}>{mode === 'all' ? tr('Сводка за загруженный период') : tr('Сводка за выбранный период')}</p>
-            {([null, 'present', 'absent', 'excused', 'unmarked'] as const).map(status => {
+            {([null, 'present', 'absent', 'unmarked'] as const).map(status => {
               const total = status ? count(status) : rows.length;
               return (
                 <button key={status ?? 'all'} type="button" className="attendance-filter"
@@ -122,13 +123,13 @@ function Attendance({ playerId }: { playerId: string }) {
             })}
           </section>
           <ul className="ks-list" aria-label={tr('Тренировки')} style={{ listStyle: 'none', padding: 0, margin: '10px 0 0' }}>
-            {(filter ? rows.filter(r => r.status === filter) : rows).map((r, i) => (
+            {(filter ? rows.filter(r => attendanceStatus(r.status) === filter) : rows).map((r, i) => (
               <li key={`${r.day}|${r.starts_at ?? ''}|${r.kind}|${i}`} className="ks-slot">
                 <span className="ks-slot-main">
                   {r.title}
                   <span className="ks-muted">{[fmtDate(r.day), ...(r.starts_at ? [r.starts_at.slice(0, 5)] : []), ...(r.group_name && r.kind === 'group' ? [r.group_name] : [])].join(' · ')}</span>
                 </span>
-                <Pill tone={TONE[r.status]}>{STATUS_LABEL[r.status]}</Pill>
+                <Pill tone={TONE[attendanceStatus(r.status)]}>{STATUS_LABEL[attendanceStatus(r.status)]}</Pill>
               </li>
             ))}
           </ul>

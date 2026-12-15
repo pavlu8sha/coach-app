@@ -40,7 +40,7 @@ describe('«Занятия»', () => {
     fake.db.attendance = [{ session_id: 'sid-1', player_id: 'p1', status: 'excused' }];
     render(<Sessions groups={groups} />);
     await screen.findByText('Иванов Петр');
-    await screen.findByText('Иванов Петр');
+    expect(screen.getByRole('button', { name: 'Не был', pressed: true })).toBeInTheDocument();
     expect(screen.getByText('Сохранить отметки')).toBeDisabled();
     expect(fake.rpcCalls('open_session')).toHaveLength(0); // просмотр занятие не создает
   });
