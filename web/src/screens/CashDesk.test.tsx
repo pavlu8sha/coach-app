@@ -626,8 +626,9 @@ describe('«Прием оплат»: платежи дня', () => {
     cancelViaMenu();
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Отменить оплату' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/Отмена не записана.*отмена могла примениться/);
+    const retry = await screen.findByRole('button', { name: 'Повторить' });
     delete fake.rejects.payments;
-    fireEvent.click(await screen.findByRole('button', { name: 'Повторить' }));
+    fireEvent.click(retry);
     await screen.findByRole('heading', { name: /Внесено сегодня.*50 ₾/ });
     cancelViaMenu();
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Отменить оплату' }));
