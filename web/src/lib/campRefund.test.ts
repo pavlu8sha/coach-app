@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { refundKey, refundCamp } from './campRefund';
+import { refundKey, refundCamp, refundAmountError } from './campRefund';
 import { fake } from '../test/fakeSupabase';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -8,6 +8,28 @@ const r = { pid: 'p1', amt: 100, d: '2026-11-27', cmt: null };
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('ключ возврата (#721)', () => {
+  it('отбрасывает сумму с лишним знаком до создания ключа и вызова RPC', async () => {
+    const randomUUID = vi.fn();
+    vi.stubGlobal('crypto', { ...globalThis.crypto, randomUUID });
+    const rpc = vi.fn(() => ({ id: 'x', duplicate: false }));
+    fake.rpc.camp_refund = rpc;
+    const invalid = { ...r, amt: 10.001 };
+    const length = localStorage.length;
+    await expect(refundKey(invalid)).rejects.toThrow(refundAmountError());
+    await expect(refundCamp(invalid)).resolves.toEqual({ error: { message: refundAmountError() }, duplicate: false });
+    expect(randomUUID).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+    expect(localStorage.length).toBe(length);
+  });
+  it('числовые варианты суммы с запятой и точкой повторяют один запрос', async () => {
+    const start = { ...r, amt: Number('10,50'.replace(',', '.')) };
+    const req = await refundKey(start);
+    const rpc = vi.fn(() => ({ id: 'x', duplicate: true }));
+    fake.rpc.camp_refund = rpc;
+    await expect(refundCamp({ ...r, amt: Number('10.500') })).resolves.toMatchObject({ error: null, duplicate: true });
+    expect(rpc).toHaveBeenCalledWith(expect.objectContaining({ amt: 10.5, req }));
+  });
+
   it('тот же ключ для тех же данных, новый для других', async () => {
     const a = await refundKey(r);
     expect(await refundKey(r)).toBe(a);

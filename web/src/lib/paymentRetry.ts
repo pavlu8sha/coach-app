@@ -7,6 +7,9 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
 export const retryUnavailable = tr('Операция не отправлена. Проверьте доступ к хранилищу браузера и сверьте предыдущие попытки с журналом.');
 
 type Purpose = 'plain' | 'discount';
+export class RetryPurposeMismatch extends Error {
+  constructor(readonly pending: Purpose) { super('pending retry uses a different purpose'); }
+}
 export interface RetryTicket { key: string; actor: string; settle: () => boolean }
 export const discountPending = tr('Предыдущий платеж со скидкой не завершен. Вернитесь в «Прием оплат» и завершите скидку либо сверьтесь с журналом.');
 export const settledStorageWarning = tr('Запись подтверждена, но браузер не сохранил завершение попытки. Перед повтором сверьтесь с журналом.');
@@ -59,7 +62,7 @@ function reserve(slot: string, actor: string, purpose: Purpose, existingOnly: bo
   const [stamp, key, savedPurpose = 'plain', extra] = value.split(':');
   if (!Number.isSafeInteger(Number(stamp)) || !uuid.test(key) || (savedPurpose !== 'plain' && savedPurpose !== 'discount') || extra !== undefined) throw new Error('invalid retry key');
   if (existingOnly && savedPurpose !== purpose) return null;
-  if (savedPurpose !== purpose) throw new Error(savedPurpose === 'discount' ? discountPending : plainPending());
+  if (savedPurpose !== purpose) throw new RetryPurposeMismatch(savedPurpose);
   const expire = () => {
     try { if (storage.getItem(slot) === value) storage.removeItem(slot); }
     catch { /* Следующая попытка снова проверит срок. */ }
@@ -83,7 +86,7 @@ function reserve(slot: string, actor: string, purpose: Purpose, existingOnly: bo
   } };
 }
 
-export const plainPending = () => tr('Предыдущая попытка была обычным платежом. Повторите её без скидки либо сверьтесь с журналом.');
+export const plainPending = () => tr('Предыдущая попытка была обычным платежом. Повторите ее без скидки либо сверьтесь с журналом.');
 export const retryTicket = async (kind: 'payment_add' | 'camp_refund', fields: unknown[], purpose: Purpose = 'plain', existingOnly = false) => {
   const { data, error } = await supabase.auth.getSession();
   const actor = data.session?.user.id;

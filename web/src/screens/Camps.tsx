@@ -7,7 +7,7 @@ import { seasonStart } from '../lib/seasonStats';
 import { campAttention, netPaid } from '../lib/campAttention';
 import { firstRegistered, registeredLabel, registeredMs, sortByRegistered, type RegEvent, type RegOrder } from '../lib/campRegistered';
 import { supabase } from '../lib/supabase';
-import { DUPLICATE_REFUND_NOTE, REUSED_REFUND_NOTE, refundCamp } from '../lib/campRefund';
+import { DUPLICATE_REFUND_NOTE, REUSED_REFUND_NOTE, refundAmountError, validRefundAmount, refundCamp } from '../lib/campRefund';
 import { EmptyState, ListRow, Pill, SearchInput, Segmented, SwitchRow } from '../ui/components';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { BackNav } from '../ui/nav';
@@ -18,7 +18,7 @@ import { Failure, Loading } from './Message';
 import OwnerBudget from './OwnerBudget';
 import { tr } from '../i18n';
 
-interface Camp { id: string; name: string; location: string | null; starts_on: string; ends_on: string; booking_fee: number; booking_deadline: string | null; full_payment_deadline: string | null; active: boolean; capacity: number | null; slug: string | null }
+interface Camp { id: string; club_id?: string; name: string; location: string | null; starts_on: string; ends_on: string; booking_fee: number; booking_deadline: string | null; full_payment_deadline: string | null; active: boolean; capacity: number | null; slug: string | null }
 interface Tariff { id: string; name: string; price: number; active: boolean }
 interface Pay { id: string; amount: number; paid_on: string; kind: 'booking' | 'payment' | 'refund'; method: string | null; comment: string | null; legacy_ref?: string | null }
 interface JerseyRow { jersey_number: number | null; jersey_team: string | null; jersey_season_start: string | null }
@@ -62,7 +62,7 @@ export default function Camps() {
   const nav = useNav();
 
   useEffect(() => {
-    void supabase.from('camps').select('id, name, location, starts_on, ends_on, booking_fee, booking_deadline, full_payment_deadline, active, capacity, slug').order('starts_on', { ascending: false }).limit(60).then(r => {
+    void supabase.from('camps').select('id, club_id, name, location, starts_on, ends_on, booking_fee, booking_deadline, full_payment_deadline, active, capacity, slug').order('starts_on', { ascending: false }).limit(60).then(r => {
       if (r.error) return setError(errText(r.error.message));
       setCamps(((r.data ?? []) as Camp[]).map(c => ({ ...c, booking_fee: Number(c.booking_fee) })));
     });
@@ -395,15 +395,17 @@ function PartView({ part, camp, tariffs, others, onBack }: { part: Part; camp: C
   };
 
   const refund = async () => {
+    const amt = num(refundAmount);
+    if (!validRefundAmount(amt)) return setMsg({ ok: false, text: refundAmountError() });
     const ok = await ask({
       title: tr('Оформить возврат?'),
-      lines: [[p.player_id ? tr('Игрок') : tr('Гость'), nameOf(p)], [tr('Сбор'), camp.name], [tr('Сумма'), gel(num(refundAmount))], [tr('Дата'), fmtDate(refundDate)]],
+      lines: [[p.player_id ? tr('Игрок') : tr('Гость'), nameOf(p)], [tr('Сбор'), camp.name], [tr('Сумма'), gel(amt)], [tr('Дата'), fmtDate(refundDate)]],
       note: tr('Возврат записывается суммой с минусом и не удаляется. Деньги возвращаются вручную.'),
       confirmLabel: tr('Вернуть деньги'),
       danger: true,
     });
     if (!ok) return;
-    const saved = await run('refund', () => refundCamp({ pid: p.id, amt: num(refundAmount), d: refundDate, cmt: refundNote.trim() || null }), tr('Возврат записан.'));
+    const saved = await run('refund', () => refundCamp({ pid: p.id, amt, d: refundDate, cmt: refundNote.trim() || null }), tr('Возврат записан.'));
     if (saved) { setRefundAmount(''); setRefundNote(''); }
   };
   const replace = async () => {

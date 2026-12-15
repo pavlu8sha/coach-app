@@ -1,4 +1,4 @@
-import { retryTicket, retryUnavailable, discountPending, plainPending, settledStorageWarning, type RetryTicket } from './paymentRetry';
+import { retryTicket, RetryPurposeMismatch, retryUnavailable, discountPending, plainPending, settledStorageWarning, type RetryTicket } from './paymentRetry';
 import { tr } from '../i18n';
 import { supabase } from './supabase';
 import { userError, genericKnown } from './userError';
@@ -18,7 +18,12 @@ export async function paymentKey(p: PaymentInput) { return (await ticketFor(p))!
 export async function addPayment(p: PaymentInput, opts: { keep?: boolean; discount?: boolean } = {}): Promise<PaymentResult> {
   let ticket: RetryTicket;
   try { ticket = (await ticketFor(p, opts.discount))!; }
-  catch (e) { return { error: { message: e instanceof Error && [discountPending, plainPending()].includes(e.message) ? e.message : retryUnavailable }, duplicate: false }; }
+  catch (e) {
+    const message = e instanceof RetryPurposeMismatch
+      ? (e.pending === 'discount' ? discountPending : plainPending())
+      : retryUnavailable;
+    return { error: { message }, duplicate: false };
+  }
   const amount = Math.round(p.amount * 100) / 100;
   const r = await supabase.rpc('payment_add', { req: ticket.key, pid: p.player_id, amt: amount, d: p.paid_on, mth: p.method, fm: p.for_month ?? null });
   if (r.error) return { error: r.error, duplicate: false };

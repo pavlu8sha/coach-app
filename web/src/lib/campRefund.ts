@@ -1,4 +1,5 @@
 import { retryTicket, retryUnavailable, settledStorageWarning, type RetryTicket } from './paymentRetry';
+import { tr } from '../i18n';
 import { supabase } from './supabase';
 
 // Идемпотентный возврат за сбор (#721, миграция 0231): одно подтвержденное действие = один ключ.
@@ -7,11 +8,19 @@ import { supabase } from './supabase';
 export interface RefundInput { pid: string; amt: number; d: string | null; cmt: string | null }
 export interface RefundResult { error: { message: string } | null; duplicate: boolean; warning?: string }
 
-const ticketFor = (r: RefundInput) => retryTicket('camp_refund', [r.pid, r.amt, r.d, r.cmt]);
+export const refundAmountError = () => tr('Введите сумму возврата больше нуля, не более двух знаков после запятой.');
+export const validRefundAmount = (amount: number) =>
+  Number.isFinite(amount) && amount > 0 && Math.round(amount * 100) / 100 === amount;
+
+const ticketFor = (r: RefundInput) => {
+  if (!validRefundAmount(r.amt)) throw new Error(refundAmountError());
+  return retryTicket('camp_refund', [r.pid, r.amt, r.d, r.cmt]);
+};
 
 export async function refundKey(r: RefundInput) { return (await ticketFor(r))!.key; }
 
 export async function refundCamp(r: RefundInput): Promise<RefundResult> {
+  if (!validRefundAmount(r.amt)) return { error: { message: refundAmountError() }, duplicate: false };
   let ticket: RetryTicket;
   try { ticket = (await ticketFor(r))!; }
   catch { return { error: { message: retryUnavailable }, duplicate: false }; }
