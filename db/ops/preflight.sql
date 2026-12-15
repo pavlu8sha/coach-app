@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0289 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0290 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -552,6 +552,14 @@ with m(migration, applied) as (values
     and not has_function_privilege('authenticated', to_regprocedure('public.ind_session_cap(uuid)'), 'execute')
     and pg_get_functiondef(to_regprocedure('public.ind_book(uuid,uuid)')) like '%ind_session_cap(s)%'
     and pg_get_functiondef(to_regprocedure('public.booking_board()')) like '%ind_session_cap(s.id)%'
+  ), false)),
+  ('0290_camp_signup_notify_toggle', coalesce((
+    to_regprocedure('public.camp_signup_notify_enabled(uuid)') is not null
+    and not has_function_privilege('authenticated', to_regprocedure('public.camp_signup_notify_enabled(uuid)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.camp_signup_notify_enabled(uuid)'), 'execute')
+    and pg_get_functiondef(to_regprocedure('public.camp_notify_event()')) like '%camps.notifySignup%'
+    and pg_get_functiondef(to_regprocedure('public.camp_notify_event()')) like '%camp_signup_notify_enabled%'
+    and pg_get_functiondef(to_regprocedure('public.camp_notify_event()')) like '%camp_notify_enabled(c.club_id)%'
   ), false))
 ),
 overrides(migration, status) as (

@@ -2,7 +2,7 @@ import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { useDirtyGuard } from '../nav';
 import { useEffect, useRef, useState } from 'react';
 import { setGroupOrder } from '../lib/coach';
-import { CHAMP_FEE_KEY, MATCH_DURATION_KEY, SETTINGS, settingError, settingText, useClubSettings, type SettingDef, type SettingValues } from '../lib/clubSettings';
+import { CHAMP_FEE_KEY, MATCH_DURATION_KEY, SETTINGS, settingError, settingFlagOn, settingText, useClubSettings, type SettingDef, type SettingValues } from '../lib/clubSettings';
 import { supabase } from '../lib/supabase';
 import { Pill, SwitchRow } from '../ui/components';
 import { Loading } from './Message';
@@ -82,7 +82,7 @@ function Row({ def, scope = '', title, saved, clubId, resetLabel = tr('По ум
 }
 
 function FlagRow({ def, saved, clubId, onSaved }: { def: SettingDef; saved: string | undefined; clubId: string; onSaved: () => void }) {
-  const savedOn = saved?.trim() === 'on';
+  const savedOn = settingFlagOn(saved);
   const [checked, setChecked] = useState(savedOn);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -95,16 +95,22 @@ function FlagRow({ def, saved, clubId, onSaved }: { def: SettingDef; saved: stri
   const inputId = `setting-${def.key}`;
   const toggle = async (next: boolean) => {
     if (busy) return;
+    const failText = next ? tr('Не удалось включить уведомления.') : tr('Не удалось выключить уведомления.');
     setBusy(true);
     setMsg(null);
-    const r = next
-      ? await supabase.from('club_settings').upsert({ club_id: clubId, key: def.key, scope: '', value: 'on', updated_at: new Date().toISOString() }, { onConflict: 'club_id,key,scope' })
-      : await supabase.from('club_settings').delete().eq('club_id', clubId).eq('key', def.key).eq('scope', '');
-    setBusy(false);
-    if (r.error) return setMsg({ ok: false, text: next ? tr('Не удалось включить уведомления.') : tr('Не удалось выключить уведомления.') });
-    setChecked(next);
-    setMsg({ ok: true, text: next ? tr('Включено.') : tr('Выключено.') });
-    onSaved();
+    try {
+      const r = next
+        ? await supabase.from('club_settings').upsert({ club_id: clubId, key: def.key, scope: '', value: 'on', updated_at: new Date().toISOString() }, { onConflict: 'club_id,key,scope' })
+        : await supabase.from('club_settings').delete().eq('club_id', clubId).eq('key', def.key).eq('scope', '');
+      if (r.error) return setMsg({ ok: false, text: failText });
+      setChecked(next);
+      setMsg({ ok: true, text: next ? tr('Включено.') : tr('Выключено.') });
+      onSaved();
+    } catch {
+      setMsg({ ok: false, text: failText });
+    } finally {
+      setBusy(false);
+    }
   };
   return (
     <div className="ks-card">
@@ -171,6 +177,12 @@ export default function ClubSettings() {
   const order = s.values['groups.order'];
   useEffect(() => { if (s.loaded) setGroupOrder(order ?? ''); }, [s.loaded, order]);
   if (!s.loaded) return <Loading title={tr('Настройки клуба')} />;
+  if (s.error) return (
+    <main className="page">
+      <p role="alert" className="error">{tr('Не удалось прочитать настройки клуба.')}</p>
+      <button type="button" className="ks-btn" onClick={s.reload}>{tr('Повторить')}</button>
+    </main>
+  );
   if (!s.clubId) return <main className="page"><p className="error">{tr('Клуб не найден.')}</p></main>;
   const groups = [...new Set(SETTINGS.map(x => x.group))];
   const values: SettingValues = s.values;

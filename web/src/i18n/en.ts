@@ -4,10 +4,14 @@
  */
 export const EN: Record<string, string> = {
   'Уведомления о записях на кэмпы': 'Camp sign-up notifications',
+  'Уведомления о новых записях на кэмпы': 'New camp sign-up notifications',
   'Кэмпы': 'Camps',
   'При включении администраторы клуба получают сообщение в Telegram о новой записи родителя. По умолчанию выключено.': 'When enabled, club admins receive a Telegram message about each new parent sign-up. Off by default.',
+  'При включении администраторы клуба получают сообщение в Telegram только о новой записи родителя. Отмены, гостевые заявки, документы и рассылки настраиваются отдельно. По умолчанию выключено.': 'When enabled, club admins receive a Telegram message only about a new parent sign-up. Cancellations, guest applications, documents and broadcasts are configured separately. Off by default.',
   'Уведомления о новых записях на кэмпы включены.': 'Notifications about new camp sign-ups are on.',
   'Уведомления о новых записях на кэмпы выключены. Включите их в «Настройки клуба» → «Кэмпы».': 'Notifications about new camp sign-ups are off. Turn them on in Club settings → Camps.',
+  'Не удалось проверить настройки уведомлений.': 'Could not check notification settings.',
+  'Не удалось прочитать настройки клуба.': 'Could not read club settings.',
   'Неверное значение.': 'Invalid value.',
   'Не удалось включить уведомления.': 'Could not turn notifications on.',
   'Не удалось выключить уведомления.': 'Could not turn notifications off.',

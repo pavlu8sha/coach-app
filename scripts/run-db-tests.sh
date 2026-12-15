@@ -298,6 +298,8 @@ preflight_partial "без 0286" '0286_club_dues' 0286_club_dues
 preflight_partial "без 0288" '0288_debt_reminders' 0288_debt_reminders
 # 0289 (свое число мест на индивидуальном занятии): на базе без нее preflight не падает, строка 0289 дает NOT_APPLIED.
 preflight_partial "без 0289" '0289_ind_session_capacity' 0289_ind_session_capacity
+# 0290 (#644, отдельный выключатель записи на сбор): на базе без нее preflight не падает, строка 0290 дает NOT_APPLIED.
+preflight_partial "без 0290" '0290_camp_signup_notify_toggle' 0290_camp_signup_notify_toggle
 # Откат 0289 (ревью #1101, P2): тела пяти функций и триггер очереди совпадают с базой без 0289, колонки и функций нет;
 # повторное применение возвращает APPLIED и тесты 0289 проходят.
 echo "== rollback 0289 (db/ops/rollback-0289-ind-session-capacity.sql)"
@@ -326,6 +328,35 @@ if [ "$(st89)" = "APPLIED" ] \
   echo "ok - rollback 0289 вернул тела функций и триггер как без 0289, убрал колонку и функции; повторное применение дает APPLIED и тесты 0289 проходят"
 else echo "not ok - rollback 0289 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb89" -c "drop database if exists $ref89"
+# Откат 0290 (#644): camp_notify_event совпадает с базой без 0290, helper убран, настройка не удаляется;
+# повторное применение возвращает APPLIED и тест 0290 проходит.
+echo "== rollback 0290 (db/ops/rollback-0290-camp-signup-notify-toggle.sql)"
+rb90="${DB}_rb90"; ref90="${DB}_ref90"
+snap90="select md5(pg_get_functiondef(to_regprocedure('public.camp_notify_event()')))"
+for d in "$rb90" "$ref90"; do
+  $PSQL -q -d postgres -c "drop database if exists $d" -c "create database $d"
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$d" -f db/tests/setup_local.sql
+done
+for f in db/migrations/*.sql; do
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$rb90" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0290: миграция $f не применилась"; fail=1; }
+  [ "$f" = db/migrations/0290_camp_signup_notify_toggle.sql ] && continue
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$ref90" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0290 (эталон без 0290): миграция $f не применилась"; fail=1; }
+done
+st90() { $PSQL -q -At -d "$rb90" -f db/ops/preflight.sql | awk -F'|' '$1 == "0290_camp_signup_notify_toggle" {print $3}'; }
+ref90s=$($PSQL -q -At -d "$ref90" -c "$snap90")
+if [ "$(st90)" = "APPLIED" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb90" -c "insert into clubs (id, name) values ('00000000-0000-0000-0000-000000000990', 'Тест 0290') on conflict (id) do nothing; insert into club_settings (club_id, key, value, scope) values ('00000000-0000-0000-0000-000000000990', 'camps.notifySignup', 'on', '') on conflict do nothing" >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb90" -f db/ops/rollback-0290-camp-signup-notify-toggle.sql >/dev/null 2>&1 \
+   && [ "$(st90)" = "NOT_APPLIED" ] \
+   && [ -n "$ref90s" ] && [ "$($PSQL -q -At -d "$rb90" -c "$snap90")" = "$ref90s" ] \
+   && [ "$($PSQL -q -At -d "$rb90" -c "select to_regprocedure('public.camp_signup_notify_enabled(uuid)') is null and exists (select 1 from club_settings where key = 'camps.notifySignup' and value = 'on')")" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb90" -f db/migrations/0290_camp_signup_notify_toggle.sql >/dev/null 2>&1 \
+   && [ "$(st90)" = "APPLIED" ] \
+   && out90=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$rb90" -f db/tests/rls_camp_signup_notify_test.sql 2>&1) \
+   && ! printf '%s\n' "$out90" | grep -q '^not ok' && printf '%s\n' "$out90" | grep -q '^ok'; then
+  echo "ok - rollback 0290 вернул camp_notify_event как без 0290 и убрал helper; настройка сохранилась, повторное применение дает APPLIED и тест 0290 проходит"
+else echo "not ok - rollback 0290 не отработал"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb90" -c "drop database if exists $ref90"
 # Откат 0278: прежние сигнатуры без p_request возвращены, индексы и колонки убраны; повторное применение возвращает APPLIED.
 echo "== rollback 0278 (db/ops/rollback-0278-owner-request-id.sql)"
 rb77="${DB}_rb77"

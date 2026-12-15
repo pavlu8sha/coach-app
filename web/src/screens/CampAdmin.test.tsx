@@ -156,7 +156,7 @@ describe('Админ: настройки и условия отмены (усл�
   it('настройки: предупреждает, что уведомления о записях на кэмпы выключены', async () => {
     seed();
     fake.db.clubs = [{ id: 'club1' }];
-    fake.db.club_settings = [{ club_id: 'club1', key: 'camps.notify', scope: '', value: 'off' }];
+    fake.db.club_settings = [{ club_id: 'club1', key: 'camps.notifySignup', scope: '', value: 'off' }];
     await openCamp('Настройки');
     const status = await screen.findByTestId('camp-notify-status');
     expect(status).toHaveTextContent(/выключены/);
@@ -169,14 +169,33 @@ describe('Админ: настройки и условия отмены (усл�
     const status = await screen.findByTestId('camp-notify-status');
     expect(status).toHaveTextContent(/выключены/);
   });
-  it('настройки: не предупреждает, когда уведомления о записях включены', async () => {
+  it('настройки: общий camps.notify не включает предупреждение о новых записях', async () => {
     seed();
     fake.db.clubs = [{ id: 'club1' }];
     fake.db.club_settings = [{ club_id: 'club1', key: 'camps.notify', scope: '', value: 'on' }];
     await openCamp('Настройки');
     const status = await screen.findByTestId('camp-notify-status');
+    expect(status).toHaveTextContent(/выключены/);
+    expect(status).toHaveAttribute('role', 'alert');
+  });
+  it('настройки: не предупреждает, когда уведомления о новых записях включены', async () => {
+    seed();
+    fake.db.clubs = [{ id: 'club1' }];
+    fake.db.club_settings = [{ club_id: 'club1', key: 'camps.notifySignup', scope: '', value: ' TRUE ' }];
+    await openCamp('Настройки');
+    const status = await screen.findByTestId('camp-notify-status');
     expect(status).toHaveTextContent(/включены/);
     expect(status).not.toHaveAttribute('role', 'alert');
+  });
+  it('настройки: ошибка чтения уведомлений не выдается за выключенные', async () => {
+    seed();
+    fake.db.clubs = [{ id: 'club1' }];
+    fake.errors.club_settings = 'permission denied';
+    await openCamp('Настройки');
+    const status = await screen.findByTestId('camp-notify-status');
+    expect(status).toHaveTextContent('Не удалось проверить настройки уведомлений.');
+    expect(status).not.toHaveTextContent(/выключены/);
+    expect(status).toHaveAttribute('role', 'alert');
   });
 });
 
