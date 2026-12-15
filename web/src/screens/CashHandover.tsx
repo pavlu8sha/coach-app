@@ -38,6 +38,7 @@ const ERR: [string, string][] = [
   ['bad holder', tr('Ответственным может быть администратор клуба.')],
   ['not found', tr('Запись не найдена: обновите экран.')],
   ['owner cannot hand over', tr('Владелец не создает передачи.')],
+  ['forbidden', tr('Недостаточно прав для этого действия.')],
   ['network', tr('Нет связи. Попробуйте еще раз.')],
 ];
 const errText = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? tr('Не получилось. Попробуйте еще раз.');
@@ -78,6 +79,14 @@ export default function CashHandover() {
   const [actuals, setActuals] = useState<Record<string, string>>({});
   const [decisionComment, setDecisionComment] = useState('');
   const [assign, setAssign] = useState<{ type: string; id: string } | null>(null);
+  const assignSelect = useRef<HTMLSelectElement>(null);
+  const assignPanel = useRef<HTMLElement>(null);
+  const assignTrigger = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (!assign) return;
+    assignPanel.current?.scrollIntoView?.({ block: 'nearest' });
+    (assignSelect.current ?? assignPanel.current)?.focus({ preventScroll: true });
+  }, [assign]);
   const [holder, setHolder] = useState('');
   const [reason, setReason] = useState('');
 
@@ -204,13 +213,15 @@ export default function CashHandover() {
         <h1>{tr('Передача от {who}', { who: open.sender_name ?? tr('администратора') })}</h1>
         <p className="ks-muted">{day(open.created_at)} · {tr('заявлено {x}', { x: gel(open.declared_total) })}{open.comment ? ` · ${open.comment}` : ''}</p>
         {byPaidOn(open.items).map(it => (
-          <div key={it.id}>
-            <ListRow title={it.player_name ?? tr('Игрок')} sub={[`${day(it.paid_on)} · ${KIND[it.type] ?? ''}`, tr('Заявлено {x}', { x: gel(it.declared) })]} />
-            <label className="field">{tr('Получено, ₾: {x}', { x: it.player_name ?? tr('Игрок') })}
-              <input inputMode="decimal" value={a(it)} onChange={e => setActuals(s => ({ ...s, [it.id]: e.target.value }))} />
+          <section key={it.id} className="ks-card" style={{ marginBottom: 10, padding: 14, minWidth: 0, overflowWrap: 'anywhere' }} aria-label={`${it.player_name ?? tr('Игрок')} · ${KIND[it.type] ?? day(it.paid_on)}`}>
+            <strong>{it.player_name ?? tr('Игрок')}</strong>
+            <div className="ks-muted">{`${day(it.paid_on)} · ${KIND[it.type] ?? ''}`}</div>
+            <div>{tr('Заявлено {x}', { x: gel(it.declared) })}</div>
+            <label className="field">{tr('Получено, ₾')}
+              <input aria-label={tr('Получено, ₾: {x}', { x: `${it.player_name ?? tr('Игрок')} · ${KIND[it.type] ?? day(it.paid_on)}` })} inputMode="decimal" value={a(it)} onChange={e => setActuals(s => ({ ...s, [it.id]: e.target.value }))} />
               {badA(it) && <span className="ks-muted" role="alert">{tr('От нуля до {x}', { x: gel(it.declared) })}</span>}
             </label>
-          </div>
+          </section>
         ))}
         <p>{tr('Итого получено: {x}', { x: gel(sum) })}</p>
         <label className="field">{tr('Комментарий')}<input value={decisionComment} maxLength={500} onChange={e => setDecisionComment(e.target.value)} /></label>
@@ -242,32 +253,45 @@ export default function CashHandover() {
       ))}
       <h2>{tr('Остатки по администраторам')}</h2>
       {overview.holders.length === 0 && <EmptyState icon="box" title={tr('Наличных на руках нет')} />}
+      {overview.holders.length > 0 && <p className="ks-muted">{tr('В ожидании — часть суммы на руках: передача еще не подтверждена.')}</p>}
       {overview.holders.map(h => (
         <ListRow key={h.user_id} title={h.name} sub={[tr('На руках {x}', { x: gel(h.unhanded) }), tr('В ожидании {x}', { x: gel(h.reserved) }), h.disputed_count > 0 ? tr('Спорных платежей: {disputed_count}', { disputed_count: h.disputed_count }) : null].filter((x): x is string => !!x)} />
       ))}
       <h2>{tr('Ответственный не определен')}</h2>
       {overview.unattributed.length === 0 && <p className="ks-muted">{tr('Таких платежей нет.')}</p>}
-      {byPaidOn(overview.unattributed).map(u => (
-        <ListRow key={`${u.type}:${u.id}`} title={u.player_name ?? tr('Игрок')} sub={[`${day(u.paid_on)} · ${KIND[u.type] ?? ''}${u.location ? ` · ${u.location}` : ''}`]}
-          end={<span className="ks-btns"><Pill tone="neutral">{gel(u.amount)}</Pill><button type="button" className="ks-btn secondary" disabled={busy} onClick={() => { setAssign({ type: u.type, id: u.id }); setHolder(''); setReason(''); setFormErr(null); }}>{tr('Назначить')}</button></span>} />
-      ))}
-      {assign && (
-        <div style={{ marginTop: 8 }}>
-          <label className="field">{tr('Ответственный')}
-            <select value={holder} onChange={e => setHolder(e.target.value)}>
-              <option value="">{tr('Выберите')}</option>
-              {overview.admins.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
-            </select>
-          </label>
-          <label className="field">{tr('Основание')}<input value={reason} maxLength={500} onChange={e => setReason(e.target.value)} /></label>
-          {formErr && <p role="alert" className="ks-muted">{formErr}</p>}
-          <div className="ks-btns">
-            <button type="button" className="ks-btn" disabled={busy || !holder || !reason.trim()}
-              onClick={() => void run(() => supabase.rpc('cash_handover_assign', { p_type: assign.type, p_id: assign.id, p_holder: holder, p_reason: reason.trim() }), () => setAssign(null))}>{tr('Назначить ответственного')}</button>
-            <button type="button" className="ks-btn secondary" onClick={() => setAssign(null)}>{tr('Отмена')}</button>
+      {byPaidOn(overview.unattributed).map(u => {
+        const active = assign?.type === u.type && assign.id === u.id;
+        return (
+          <div key={`${u.type}:${u.id}`}>
+            <ListRow title={u.player_name ?? tr('Игрок')} sub={[`${day(u.paid_on)} · ${KIND[u.type] ?? ''}${u.location ? ` · ${u.location}` : ''}`]}
+              end={<span className="ks-btns"><Pill tone="neutral">{gel(u.amount)}</Pill><button type="button" className="ks-btn secondary" disabled={busy} aria-expanded={active} onClick={e => {
+                assignTrigger.current = e.currentTarget;
+                setAssign(active ? null : { type: u.type, id: u.id }); setHolder(''); setReason(''); setFormErr(null);
+              }}>{tr('Назначить')}</button></span>} />
+            {active && (
+              <section ref={assignPanel} tabIndex={-1} className="ks-card" style={{ marginBottom: 10, padding: 14 }} aria-label={tr('Назначить ответственного')}>
+                {overview.admins.length ? (
+                  <>
+                    <label className="field">{tr('Ответственный')}
+                      <select ref={assignSelect} value={holder} onChange={e => setHolder(e.target.value)}>
+                        <option value="">{tr('Выберите')}</option>
+                        {overview.admins.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+                      </select>
+                    </label>
+                    <label className="field">{tr('Основание')}<input value={reason} maxLength={500} onChange={e => setReason(e.target.value)} /></label>
+                  </>
+                ) : <p className="ks-muted" role="status">{tr('Нет администраторов, которым можно назначить платеж.')}</p>}
+                {formErr && <p role="alert" className="ks-muted">{formErr}</p>}
+                <div className="ks-btns">
+                  {!!overview.admins.length && <button type="button" className="ks-btn" disabled={busy || !holder || !reason.trim()}
+                    onClick={() => void run(() => supabase.rpc('cash_handover_assign', { p_type: u.type, p_id: u.id, p_holder: holder, p_reason: reason.trim() }), () => setAssign(null))}>{tr('Назначить ответственного')}</button>}
+                  <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => { setAssign(null); assignTrigger.current?.focus(); }}>{tr('Отмена')}</button>
+                </div>
+              </section>
+            )}
           </div>
-        </div>
-      )}
+        );
+      })}
       <h2>{tr('История передач')}</h2>
       {history.length === 0 && <p className="ks-muted">{tr('Решенных передач пока нет.')}</p>}
       {history.map(h => (

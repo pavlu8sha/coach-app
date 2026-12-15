@@ -3,6 +3,10 @@
  * Страж i18n.test.ts проверяет, что у каждой строки переведенных экранов есть перевод.
  */
 export const EN: Record<string, string> = {
+  'Недостаточно прав для этого действия.': 'You do not have permission for this action.',
+  'Получено, ₾': 'Received, ₾',
+  'Нет администраторов, которым можно назначить платеж.': 'No admins are available to assign this payment to.',
+  'В ожидании — часть суммы на руках: передача еще не подтверждена.': 'Pending cash is included in cash on hand until the handover is confirmed.',
   'Отклонить запрос?': 'Reject request?',
   'Родитель увидит причину отказа, если ее указать.': 'The parent will see the reason if you provide one.',
   'Отклоняем…': 'Rejecting…',
