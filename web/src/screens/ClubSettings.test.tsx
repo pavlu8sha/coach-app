@@ -151,4 +151,95 @@ describe('Настройки клуба (#339)', () => {
       { club_id: 'c1', key: 'matches.champFee', scope: 'U8', value: '150' },
     ]));
   });
+
+  it('кэмпы: уведомления по умолчанию выключены', async () => {
+    render(<ClubSettings />);
+    const sw = await screen.findByRole('switch', { name: 'Включить уведомления' });
+    expect(sw).toHaveAttribute('aria-checked', 'false');
+    expect(within(card(/Уведомления о новых записях на кэмпы/)).getByText('выключено')).toBeInTheDocument();
+    expect(within(card(/Уведомления о новых записях на кэмпы/)).getByText('Пока действует общая настройка уведомлений по сборам.')).toBeInTheDocument();
+  });
+
+  it.each(['on', 'true', '1', 'да', ' TRUE ', 'Да'])('кэмпы: сохраненное значение %s показывает включенный переключатель', async (value) => {
+    fake.db.club_settings = [{ club_id: 'c1', key: 'camps.notifySignup', scope: '', value }];
+    render(<ClubSettings />);
+    const sw = await screen.findByRole('switch', { name: 'Включить уведомления' });
+    expect(sw).toHaveAttribute('aria-checked', 'true');
+    expect(within(card(/Уведомления о новых записях на кэмпы/)).getByText('включено')).toBeInTheDocument();
+  });
+
+  it('кэмпы: включение сохраняет camps.notifySignup=on', async () => {
+    render(<ClubSettings />);
+    const sw = await screen.findByRole('switch', { name: 'Включить уведомления' });
+    fireEvent.click(sw);
+    await waitFor(() => expect(fake.writes('club_settings', 'upsert')).toEqual([
+      { club_id: 'c1', key: 'camps.notifySignup', scope: '', value: 'on', updated_at: expect.any(String) },
+    ]));
+    expect(sw).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByText('Включено.')).toBeInTheDocument();
+    expect(within(card(/Уведомления о новых записях на кэмпы/)).getByText('включено')).toBeInTheDocument();
+  });
+
+  it('кэмпы: наследует общий on, а выключение сохраняет явный off и не меняет широкий флаг', async () => {
+    fake.db.club_settings = [{ club_id: 'c1', key: 'camps.notify', scope: '', value: 'on' }];
+    render(<ClubSettings />);
+    const sw = await screen.findByRole('switch', { name: 'Включить уведомления' });
+    expect(sw).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(sw);
+    await waitFor(() => expect(fake.writes('club_settings', 'upsert')).toEqual([
+      { club_id: 'c1', key: 'camps.notifySignup', scope: '', value: 'off', updated_at: expect.any(String) },
+    ]));
+    expect(fake.db.club_settings).toContainEqual({ club_id: 'c1', key: 'camps.notify', scope: '', value: 'on' });
+    expect(sw).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByText('Выключено.')).toBeInTheDocument();
+  });
+
+  it('кэмпы: при нескольких клубах сохраняет только настройки клуба текущего администратора', async () => {
+    fake.db.users = [{ id: 'u', club_id: 'c2' }];
+    fake.db.clubs = [{ id: 'c1' }, { id: 'c2' }];
+    fake.db.club_settings = [{ club_id: 'c1', key: 'camps.notify', scope: '', value: 'on' }];
+    render(<ClubSettings />);
+    const sw = await screen.findByRole('switch', { name: 'Включить уведомления' });
+    expect(sw).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(sw);
+    await waitFor(() => expect(fake.writes('club_settings', 'upsert')).toEqual([
+      { club_id: 'c2', key: 'camps.notifySignup', scope: '', value: 'on', updated_at: expect.any(String) },
+    ]));
+  });
+  it('кэмпы: при нескольких клубах и без выбранного клуба не пишет в первый клуб', async () => {
+    fake.db.clubs = [{ id: 'c1' }, { id: 'c2' }];
+    render(<ClubSettings />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось прочитать настройки клуба.');
+    expect(screen.queryByRole('switch')).toBeNull();
+    expect(fake.writes('club_settings', 'upsert')).toEqual([]);
+  });
+  it('кэмпы: ошибка записи off оставляет унаследованное on и разрешает повтор', async () => {
+    fake.db.club_settings = [{ club_id: 'c1', key: 'camps.notify', scope: '', value: 'on' }];
+    render(<ClubSettings />);
+    const sw = await screen.findByRole('switch', { name: 'Включить уведомления' });
+    fake.rejectsNext.club_settings = 'network down';
+    fireEvent.click(sw);
+    expect(await screen.findByText('Не удалось выключить уведомления.')).toBeInTheDocument();
+    expect(sw).toHaveAttribute('aria-checked', 'true');
+    expect(sw).not.toBeDisabled();
+  });
+  it('кэмпы: сбой сети при включении разблокирует переключатель и показывает ошибку', async () => {
+    render(<ClubSettings />);
+    const sw = await screen.findByRole('switch', { name: 'Включить уведомления' });
+    fake.rejectsNext.club_settings = 'network down';
+    fireEvent.click(sw);
+    expect(await screen.findByText('Не удалось включить уведомления.')).toBeInTheDocument();
+    expect(sw).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(sw);
+    await waitFor(() => expect(fake.writes('club_settings', 'upsert')).toHaveLength(1));
+    expect(sw).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('кэмпы: ошибка чтения не показывается как выключенные уведомления', async () => {
+    fake.errors.club_settings = 'permission denied';
+    render(<ClubSettings />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось прочитать настройки клуба.');
+    expect(screen.queryByRole('switch', { name: 'Включить уведомления' })).toBeNull();
+    expect(screen.queryByText('выключено')).toBeNull();
+  });
 });
