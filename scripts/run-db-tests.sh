@@ -294,8 +294,10 @@ preflight_partial "без 0278" '0278_owner_request_id' 0278_owner_request_id
 preflight_partial "без 0284" '0284_cash_handover' 0284_cash_handover
 # 0286 (#269, «Все долги»): на базе без нее preflight не падает (to_regprocedure), строка 0286 дает NOT_APPLIED.
 preflight_partial "без 0286" '0286_club_dues' 0286_club_dues
-# 0288 (#988, напоминания должникам): на базе без нее preflight не падает (to_regclass/to_regprocedure), строка 0288 дает NOT_APPLIED.
-preflight_partial "без 0288" '0288_debt_reminders' 0288_debt_reminders
+# 0288 (#988, напоминания должникам): на базе без нее (и без зависящей от нее 0291) preflight не падает (to_regclass/to_regprocedure), строки дают NOT_APPLIED.
+preflight_partial "без 0288 и 0291" '0288_debt_reminders|0291_debt_reminder_no_access' 0288_debt_reminders 0291_debt_reminder_no_access
+# 0291 (причина no_access): на базе с 0288 без 0291 строка 0291 дает NOT_APPLIED, а 0288 остается примененной.
+preflight_partial "без 0291" '0291_debt_reminder_no_access' 0291_debt_reminder_no_access
 # 0289 (свое число мест на индивидуальном занятии): на базе без нее preflight не падает, строка 0289 дает NOT_APPLIED.
 preflight_partial "без 0289" '0289_ind_session_capacity' 0289_ind_session_capacity
 # Откат 0289 (ревью #1101, P2): тела пяти функций и триггер очереди совпадают с базой без 0289, колонки и функций нет;
@@ -326,6 +328,33 @@ if [ "$(st89)" = "APPLIED" ] \
   echo "ok - rollback 0289 вернул тела функций и триггер как без 0289, убрал колонку и функции; повторное применение дает APPLIED и тесты 0289 проходят"
 else echo "not ok - rollback 0289 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb89" -c "drop database if exists $ref89"
+# Откат 0291 (замечание P3 к #1100): тело debt_reminder_plan и ограничение причины совпадают с базой без 0291;
+# повторное применение возвращает APPLIED и тест напоминаний проходит.
+echo "== rollback 0291 (db/ops/rollback-0291-debt-reminder-no-access.sql)"
+rb91="${DB}_rb91"; ref91="${DB}_ref91"
+snap91="select md5(pg_get_functiondef(to_regprocedure('public.debt_reminder_plan(uuid,date)'))) || '|' || has_function_privilege('authenticated', to_regprocedure('public.debt_reminder_plan(uuid,date)'), 'execute') || '|' || (select pg_get_constraintdef(oid) from pg_constraint where conrelid = 'public.debt_reminder_recipients'::regclass and conname = 'debt_reminder_recipients_reason_check')"
+for d in "$rb91" "$ref91"; do
+  $PSQL -q -d postgres -c "drop database if exists $d" -c "create database $d"
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$d" -f db/tests/setup_local.sql
+done
+for f in db/migrations/*.sql; do
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$rb91" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0291: миграция $f не применилась"; fail=1; }
+  [ "$f" = db/migrations/0291_debt_reminder_no_access.sql ] && continue
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$ref91" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0291 (эталон без 0291): миграция $f не применилась"; fail=1; }
+done
+st91() { $PSQL -q -At -d "$rb91" -f db/ops/preflight.sql | awk -F'|' '$1 == "0291_debt_reminder_no_access" {print $3}'; }
+ref91s=$($PSQL -q -At -d "$ref91" -c "$snap91")
+if [ "$(st91)" = "APPLIED" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb91" -f db/ops/rollback-0291-debt-reminder-no-access.sql >/dev/null 2>&1 \
+   && [ "$(st91)" = "NOT_APPLIED" ] \
+   && [ -n "$ref91s" ] && [ "$($PSQL -q -At -d "$rb91" -c "$snap91")" = "$ref91s" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb91" -f db/migrations/0291_debt_reminder_no_access.sql >/dev/null 2>&1 \
+   && [ "$(st91)" = "APPLIED" ] \
+   && out91=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$rb91" -f db/tests/rls_debt_reminders_test.sql 2>&1) \
+   && ! printf '%s\n' "$out91" | grep -q '^not ok' && printf '%s\n' "$out91" | grep -q '^ok'; then
+  echo "ok - rollback 0291 вернул план и ограничение причины как без 0291; повторное применение дает APPLIED и тест напоминаний проходит"
+else echo "not ok - rollback 0291 не отработал"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb91" -c "drop database if exists $ref91"
 # Откат 0278: прежние сигнатуры без p_request возвращены, индексы и колонки убраны; повторное применение возвращает APPLIED.
 echo "== rollback 0278 (db/ops/rollback-0278-owner-request-id.sql)"
 rb77="${DB}_rb77"

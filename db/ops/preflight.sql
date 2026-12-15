@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0290 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0291 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -564,6 +564,13 @@ with m(migration, applied) as (values
     and pg_get_functiondef(to_regprocedure('public.match_staff_set(uuid,jsonb)')) like '%Тренер на стажировке%'
     and pg_get_functiondef(to_regprocedure('public.owner_pay_rate_add(text,text,numeric,date)')) like '%match_operator%'
     and pg_get_functiondef(to_regprocedure('owner_private.salary_calc_rows(uuid,date)')) like '%pay_rate_events%'
+  ), false)),
+  ('0291_debt_reminder_no_access', coalesce((
+    to_regprocedure('public.debt_reminder_plan(uuid,date)') is not null
+    and pg_get_functiondef(to_regprocedure('public.debt_reminder_plan(uuid,date)')) like '%no_access%'
+    and not has_function_privilege('authenticated', to_regprocedure('public.debt_reminder_plan(uuid,date)'), 'execute')
+    and exists (select 1 from pg_constraint where conrelid = to_regclass('public.debt_reminder_recipients')
+                and conname = 'debt_reminder_recipients_reason_check' and pg_get_constraintdef(oid) like '%no_access%')
   ), false))
 ),
 overrides(migration, status) as (

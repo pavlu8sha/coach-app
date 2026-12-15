@@ -3211,6 +3211,7 @@ export const EN: Record<string, string> = {
   'Уже напоминали меньше суток назад': 'Already reminded less than a day ago',
   'Родитель отключил уведомления': 'The parent turned notifications off',
   'Родителя нет в приложении': 'No parent in the app',
+  'Нет действующего доступа родителя для отправки через бота': 'The parent has no active access, so the bot will not message them',
   'доставлено': 'delivered',
   'в очереди': 'queued',
   'нет согласия, не отправлено': 'no consent, not sent',
