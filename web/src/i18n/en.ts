@@ -3,6 +3,19 @@
  * Страж i18n.test.ts проверяет, что у каждой строки переведенных экранов есть перевод.
  */
 export const EN: Record<string, string> = {
+  "Telegram родителя": "Parent’s Telegram",
+  "Контакт подтвержден родителем и внесен администратором. Telegram не проверял адрес.": "Confirmed by the parent and recorded by an admin. Telegram did not verify the address.",
+  "Подтвержденного контакта нет.": "No confirmed contact.",
+  "Подтвердите актуальность контакта у родителя заново.": "Confirm the contact again with the parent.",
+  "Контакт отозван.": "Contact revoked.",
+  "Контакт недоступен: проверьте согласие и данные о родителях.": "Contact unavailable: check consent and parent records.",
+  "Имя пользователя личного Telegram": "Personal Telegram username",
+  "Родитель лично подтвердил этот адрес и разрешил клубу писать ему в Telegram.": "The parent personally confirmed this address and agreed to be contacted by the club on Telegram.",
+  "Сохранить контакт": "Save contact",
+  "Указать контакт": "Enter contact",
+  "Отозвать контакт": "Revoke contact",
+  "Не удалось проверить контакт родителя. Telegram не открыт.": "Could not verify the parent contact. Telegram was not opened.",
+  "Не удалось проверить или сохранить контакт родителя.": "Could not check or save the parent contact.",
   'Отклонить запрос?': 'Reject request?',
   'Родитель увидит причину отказа, если ее указать.': 'The parent will see the reason if you provide one.',
   'Отклоняем…': 'Rejecting…',
