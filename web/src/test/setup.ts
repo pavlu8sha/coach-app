@@ -1,11 +1,10 @@
+import './webCrypto.js';
 import { resetCampPayKeys } from '../lib/campPay';
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { fake } from './fakeSupabase';
 import { dirtyGuard, resetDetachedNav } from '../nav';
-import { resetPaymentKeys } from '../lib/paymentAdd';
-import { resetRefundKeys } from '../lib/campRefund';
 import { resetTgUsernameSync } from '../lib/tgUsername';
 import { resetPointsCache } from '../screens/PointsLedger';
 import { resetParentEquipmentCache } from '../screens/ParentEquipment';
@@ -20,8 +19,6 @@ beforeEach(() => {
   resetDetachedNav();
   dirtyGuard.reset();
   localStorage.clear();
-  resetPaymentKeys();
-  resetRefundKeys();
   resetTgUsernameSync();
   resetPointsCache();
   resetParentEquipmentCache();

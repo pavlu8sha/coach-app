@@ -66,7 +66,7 @@ select is((select event_date from points_ledger where player_id = '00000000-0000
 
 -- Боря: 5 подряд, пропуск, затем 6 подряд
 insert into attendance (session_id, player_id, status)
-  select id, '00000000-0000-0000-0000-00000000d002', case when n = 6 then 'excused' else 'present' end from s1 where n <= 12;
+  select id, '00000000-0000-0000-0000-00000000d002', case when n = 6 then 'absent' else 'present' end from s1 where n <= 12;
 select is((select sum(points)::int from points_ledger where player_id = '00000000-0000-0000-0000-00000000d002' and source_type = 'series_bonus' and status = 'active'), 1, 'Боря: пропуск обнулил серию, бонус только за вторую серию');
 select is((select count(*)::int from points_ledger where player_id = '00000000-0000-0000-0000-00000000d002' and source_type = 'series_bonus' and status = 'active' and event_date = date '2026-12-13'), 1, 'вторая серия дошла до 6 на 12-м занятии (13 декабря)');
 

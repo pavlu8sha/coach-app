@@ -24,17 +24,41 @@ describe('Реквизиты и правила оплаты: экран роди
     expect(screen.getByText(/обновлены: 3 ноября 2026/)).toBeInTheDocument();
   });
 
-  it('без записи в базе остаются утвержденные значения', async () => {
+  it('без записи родитель не видит начальные значения', async () => {
     render(<PaymentInfo />);
-    expect(await screen.findByText('GE11TB7050036080100015')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: '4. Сохранение места при длительном отсутствии' })).toBeInTheDocument();
+    await screen.findByText(/Клуб пока не опубликовал/);
+    expect(screen.queryByRole('button', { name: /Скопировать/ })).toBeNull();
+    expect(screen.queryByText(FALLBACK_PAYMENT_INFO.details[2].value)).toBeNull();
   });
+});
 
-  it('поврежденная запись не ломает экран: запасные значения', async () => {
+describe.each([PaymentInfo, PaymentInfoEditor])('%s — безопасная загрузка', Screen => {
+  beforeEach(() => fake.reset());
+
+  it.each(['error', 'invalid'])('при %s нет реквизитов и формы, повтор загружает запись', async scenario => {
     fake.db.payment_info = [row({ details: [] })];
-    render(<PaymentInfo />);
-    expect(await screen.findByText('GE11TB7050036080100015')).toBeInTheDocument();
+    if (scenario === 'error') fake.errorsNext.payment_info = 'offline';
+    render(<Screen />);
+    expect(screen.getByRole('status')).toBeInTheDocument();
+    expect(screen.queryByText(FALLBACK_PAYMENT_INFO.details[2].value)).toBeNull();
+    expect(await screen.findByRole('alert')).toHaveTextContent(scenario === 'error' ? /загрузить/ : /проверить/);
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Сохранить|Скопировать/ })).toBeNull();
+    expect(screen.queryByText(FALLBACK_PAYMENT_INFO.details[2].value)).toBeNull();
+    fake.db.payment_info = [row()];
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить загрузку реквизитов' }));
+    if (Screen === PaymentInfo) await screen.findByText('GE00NEW0000000000001');
+    else await screen.findByDisplayValue('GE00NEW0000000000001');
+    expect(fake.rpcCalls('payment_info_save')).toHaveLength(0);
   });
+});
+
+it('при пустой таблице начальные значения помечены и не сохраняются автоматически', async () => {
+  fake.reset();
+  render(<PaymentInfoEditor />);
+  await screen.findByText(/Проверьте начальные значения/);
+  expect(screen.getByLabelText('Beneficiary’s IBAN')).toHaveValue(FALLBACK_PAYMENT_INFO.details[2].value);
+  expect(fake.rpcCalls('payment_info_save')).toHaveLength(0);
 });
 
 describe('Экран администратора «Реквизиты и правила оплаты» (#239)', () => {
