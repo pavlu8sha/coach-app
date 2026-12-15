@@ -3,6 +3,20 @@
  * Страж i18n.test.ts проверяет, что у каждой строки переведенных экранов есть перевод.
  */
 export const EN: Record<string, string> = {
+  'Уведомления о записях на кэмпы': 'Camp sign-up notifications',
+  'Кэмпы': 'Camps',
+  'При включении администраторы клуба получают сообщение в Telegram о новой записи родителя. По умолчанию выключено.': 'When enabled, club admins receive a Telegram message about each new parent sign-up. Off by default.',
+  'Уведомления о новых записях на кэмпы включены.': 'Notifications about new camp sign-ups are on.',
+  'Уведомления о новых записях на кэмпы выключены. Включите их в «Настройки клуба» → «Кэмпы».': 'Notifications about new camp sign-ups are off. Turn them on in Club settings → Camps.',
+  'Неверное значение.': 'Invalid value.',
+  'Не удалось включить уведомления.': 'Could not turn notifications on.',
+  'Не удалось выключить уведомления.': 'Could not turn notifications off.',
+  'Включено.': 'On.',
+  'Выключено.': 'Off.',
+  'включено': 'on',
+  'выключено': 'off',
+  'Включить уведомления': 'Turn on notifications',
+  'По умолчанию: выкл.': 'Default: off',
   'Матчей сыграно: {played} · голов: {goals}': 'Matches played: {played} · goals: {goals}',
   'Профиль игрока: {name}': 'Player profile: {name}',
   'Профиль игрока': 'Player profile',

@@ -8,6 +8,7 @@ import { tr } from '../i18n';
 export const CHAMP_FEE_KEY = 'matches.champFee';
 export const GUEST_FEE_KEY = 'matches.guestFee';
 export const MATCH_DURATION_KEY = 'matches.durationMin';
+export const CAMPS_NOTIFY_KEY = 'camps.notify';
 /** Длительность матча, если настройка не задана, не читается или недопустима. */
 export const MATCH_DURATION_DEFAULT = 90;
 
@@ -15,7 +16,7 @@ export interface SettingDef {
   key: string;
   title: string;
   group: string;
-  kind: 'number' | 'list';
+  kind: 'number' | 'list' | 'flag';
   /** Значение по умолчанию; пустая строка — «не задано» (для чисел: без ограничения, для списков: утвержденный порядок). */
   def: string;
   /** Как называть пустое значение по умолчанию. */
@@ -45,6 +46,7 @@ export const SETTINGS: SettingDef[] = [
   { key: CHAMP_FEE_KEY, title: tr('Взнос за чемпионат, ₾ — общий'), group: tr('Матчи'), kind: 'number', def: '', emptyLabel: tr('не задан'), min: 0, max: 100000, hint: tr('Подставляется в новый чемпионат, если у команды нет своего значения (ниже). Пусто — взнос вводится вручную.') },
   { key: GUEST_FEE_KEY, title: tr('Разовый взнос гостя за матч чемпионата, ₾'), group: tr('Матчи'), kind: 'number', def: '25', min: 0, max: 100000, hint: tr('Игроку, отмеченному в матче чемпионата или фестиваля, но не входящему в заявку события, при сохранении матча назначается этот взнос. По умолчанию 25.') },
   { key: MATCH_DURATION_KEY, title: tr('Длительность матча, минут — общая'), group: tr('Матчи'), kind: 'number', def: String(MATCH_DURATION_DEFAULT), min: 10, max: 600, integer: true, hint: tr('Столько минут после начала матч без счета показывается родителям как «Идет», потом как «Прошел, результат не внесен». Свои значения команд ниже.') },
+  { key: CAMPS_NOTIFY_KEY, title: tr('Уведомления о записях на кэмпы'), group: tr('Кэмпы'), kind: 'flag', def: 'off', hint: tr('При включении администраторы клуба получают сообщение в Telegram о новой записи родителя. По умолчанию выключено.') },
 ];
 
 export const settingDef = (key: string) => SETTINGS.find(s => s.key === key);
@@ -79,6 +81,7 @@ export function settingError(def: SettingDef, raw: string): string | null {
   const v = raw.trim();
   if (v === '' && def.def === '') return null; // пустое значение допустимо: настройка не задана
   if (def.kind === 'list') return v === '' ? tr('Список не может быть пустым.') : null;
+  if (def.kind === 'flag') return v === 'on' || v === 'off' ? null : tr('Неверное значение.');
   if (v === '') return null; // пустое поле возвращает значение по умолчанию
   const n = Number(v.replace(',', '.'));
   if (!Number.isFinite(n)) return tr('Нужно число.');

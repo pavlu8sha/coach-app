@@ -153,6 +153,31 @@ describe('Админ: настройки и условия отмены (усл�
     fireEvent.click(screen.getAllByRole('button', { name: 'Убрать период' })[2]);
     expect(screen.getByRole('button', { name: 'Сохранить условия' })).not.toBeDisabled();
   });
+  it('настройки: предупреждает, что уведомления о записях на кэмпы выключены', async () => {
+    seed();
+    fake.db.clubs = [{ id: 'club1' }];
+    fake.db.club_settings = [{ club_id: 'club1', key: 'camps.notify', scope: '', value: 'off' }];
+    await openCamp('Настройки');
+    const status = await screen.findByTestId('camp-notify-status');
+    expect(status).toHaveTextContent(/выключены/);
+    expect(status).toHaveAttribute('role', 'alert');
+  });
+  it('настройки: предупреждает, когда настройка уведомлений отсутствует (default off)', async () => {
+    seed();
+    fake.db.clubs = [{ id: 'club1' }];
+    await openCamp('Настройки');
+    const status = await screen.findByTestId('camp-notify-status');
+    expect(status).toHaveTextContent(/выключены/);
+  });
+  it('настройки: не предупреждает, когда уведомления о записях включены', async () => {
+    seed();
+    fake.db.clubs = [{ id: 'club1' }];
+    fake.db.club_settings = [{ club_id: 'club1', key: 'camps.notify', scope: '', value: 'on' }];
+    await openCamp('Настройки');
+    const status = await screen.findByTestId('camp-notify-status');
+    expect(status).toHaveTextContent(/включены/);
+    expect(status).not.toHaveAttribute('role', 'alert');
+  });
 });
 
 describe('Админ: документы (условие 46)', () => {

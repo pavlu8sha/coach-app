@@ -1,6 +1,7 @@
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { coachError, fmtDate } from '../lib/coach';
+import { CAMPS_NOTIFY_KEY, settingText, useClubSettings } from '../lib/clubSettings';
 import { checkPdfFile, openCampDoc, uploadCampDoc } from '../lib/campDocs';
 import { supabase } from '../lib/supabase';
 import { telegramLink } from '../camp/publicCamp';
@@ -176,6 +177,8 @@ export function CampSettings({ camp, onPatched }: { camp: CampLite; onPatched: (
   const [rows, setRows] = useState<Period[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [termsMsg, setTermsMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const notify = useClubSettings();
+  const notifyEnabled = settingText(notify.values, CAMPS_NOTIFY_KEY) === 'on';
 
   const loadSeats = useCallback(() => {
     void supabase.rpc('camp_seats', { cid: camp.id }).then(r => setSeats(r.error || r.data === null || r.data === undefined ? null : Number(r.data)));
@@ -221,6 +224,13 @@ export function CampSettings({ camp, onPatched }: { camp: CampLite; onPatched: (
 
   return (
     <>
+      {notify.loaded && notify.clubId && (
+        <p data-testid="camp-notify-status" className={notifyEnabled ? 'muted' : 'error'} role={notifyEnabled ? undefined : 'alert'} style={{ margin: '4px 0' }}>
+          {notifyEnabled
+            ? tr('Уведомления о новых записях на кэмпы включены.')
+            : tr('Уведомления о новых записях на кэмпы выключены. Включите их в «Настройки клуба» → «Кэмпы».')}
+        </p>
+      )}
       <h3>{tr('Места и ссылка')}</h3>
       <label className="field">{tr('Лимит мест')}<input type="number" inputMode="numeric" min={1} step={1} value={cap} onChange={e => setCap(e.target.value)} /></label>
       <p className="muted" style={{ margin: '4px 0' }}>{tr('Пусто: без лимита.')}</p>

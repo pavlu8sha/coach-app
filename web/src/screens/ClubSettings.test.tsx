@@ -151,4 +151,35 @@ describe('Настройки клуба (#339)', () => {
       { club_id: 'c1', key: 'matches.champFee', scope: 'U8', value: '150' },
     ]));
   });
+
+  it('кэмпы: уведомления по умолчанию выключены', async () => {
+    render(<ClubSettings />);
+    const sw = await screen.findByRole('switch', { name: 'Включить уведомления' });
+    expect(sw).toHaveAttribute('aria-checked', 'false');
+    expect(within(card(/Уведомления о записях на кэмпы/)).getByText('выключено')).toBeInTheDocument();
+    expect(within(card(/Уведомления о записях на кэмпы/)).getByText('По умолчанию: выкл.')).toBeInTheDocument();
+  });
+
+  it('кэмпы: включение сохраняет camps.notify=on', async () => {
+    render(<ClubSettings />);
+    const sw = await screen.findByRole('switch', { name: 'Включить уведомления' });
+    fireEvent.click(sw);
+    await waitFor(() => expect(fake.writes('club_settings', 'upsert')).toEqual([
+      { club_id: 'c1', key: 'camps.notify', scope: '', value: 'on', updated_at: expect.any(String) },
+    ]));
+    expect(sw).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByText('Включено.')).toBeInTheDocument();
+    expect(within(card(/Уведомления о записях на кэмпы/)).getByText('включено')).toBeInTheDocument();
+  });
+
+  it('кэмпы: выключение удаляет camps.notify и возвращает default off', async () => {
+    fake.db.club_settings = [{ club_id: 'c1', key: 'camps.notify', scope: '', value: 'on' }];
+    render(<ClubSettings />);
+    const sw = await screen.findByRole('switch', { name: 'Включить уведомления' });
+    expect(sw).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(sw);
+    await waitFor(() => expect(fake.db.club_settings).toEqual([]));
+    expect(sw).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByText('Выключено.')).toBeInTheDocument();
+  });
 });
