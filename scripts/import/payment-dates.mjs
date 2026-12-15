@@ -98,13 +98,11 @@ export function planPaymentDates({ journal, db }) {
 
 const q = v => v === null || v === undefined ? 'null' : typeof v === 'number' ? String(v) : `'${String(v).replace(/'/g, "''")}'`;
 
-/** SQL для Supabase SQL Editor: в одной транзакции, уведомления родителям выключены на время замены, в конце rollback. */
+/** SQL для Supabase SQL Editor: в одной транзакции, в конце rollback. Уведомления после оплаты убраны в 0292, отключать нечего. */
 export function datesSql(ops) {
   const out = [
     '-- Настоящие даты оплат абонементов из журнала «АБОНЕМЕНТЫ». Сначала запустить как есть (rollback), смотреть итог, затем заменить rollback на commit.',
     'begin;',
-    '-- вставка платежа шлёт родителям уведомление «Получена оплата»: на время замены отключаем',
-    'alter table payments disable trigger payments_notify;',
   ];
   for (const o of ops) {
     const u = o.update;
@@ -115,7 +113,6 @@ export function datesSql(ops) {
     if (o.deleteIds.length) out.push(`delete from payments where id in (${o.deleteIds.map(q).join(', ')});`);
   }
   out.push(
-    'alter table payments enable trigger payments_notify;',
     '-- итоги по месяцам должны остаться теми же, что до запуска; число платежей может вырасти',
     'select pay_month, count(*) as платежей, sum(amount) as сумма from payments group by pay_month order by pay_month;',
     'rollback;  -- заменить на commit после проверки',

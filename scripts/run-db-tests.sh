@@ -357,6 +357,24 @@ if [ "$(st91)" = "APPLIED" ] \
   echo "ok - rollback 0291 вернул план и ограничение причины как без 0291; повторное применение дает APPLIED и тест напоминаний проходит"
 else echo "not ok - rollback 0291 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb91" -c "drop database if exists $ref91"
+# 0292 (все долги у родителя, без «Спасибо» после оплаты): на базе без нее preflight не падает, строка 0292 дает NOT_APPLIED.
+preflight_partial "без 0292" '0292_parent_all_dues' 0292_parent_all_dues
+# Откат 0292: тело parent_dues из 0200 и триггер payments_notify из 0031 возвращены; повторное применение дает APPLIED.
+echo "== rollback 0292 (db/ops/rollback-0292-parent-all-dues.sql)"
+rb92="${DB}_rb92"
+$PSQL -q -d postgres -c "drop database if exists $rb92" -c "create database $rb92"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb92" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rb92" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0292: миграция $f не применилась"; fail=1; }; done
+st92() { $PSQL -q -At -d "$rb92" -f db/ops/preflight.sql | awk -F'|' '$1 == "0292_parent_all_dues" {print $3}'; }
+if [ "$(st92)" = "APPLIED" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb92" -f db/ops/rollback-0292-parent-all-dues.sql >/dev/null 2>&1 \
+   && [ "$(st92)" = "NOT_APPLIED" ] \
+   && [ "$($PSQL -q -At -d "$rb92" -c "select to_regprocedure('public.notify_payment()') is not null and exists (select 1 from pg_trigger where tgname = 'payments_notify' and not tgisinternal) and position('club_event' in pg_get_functiondef(to_regprocedure('public.parent_dues()'))) = 0 and not has_function_privilege('authenticated', to_regprocedure('public.notify_payment()'), 'execute')")" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb92" -f db/migrations/0292_parent_all_dues.sql >/dev/null 2>&1 \
+   && [ "$(st92)" = "APPLIED" ]; then
+  echo "ok - rollback 0292 вернул parent_dues из 0200 и триггер payments_notify, повторное применение дает APPLIED"
+else echo "not ok - rollback 0292 не отработал (0292=$(st92))"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb92"
 # Откат 0294 (#644): camp_notify_event совпадает с базой без 0294, helper убран, настройка не удаляется;
 # повторное применение возвращает APPLIED и тест 0294 проходит.
 echo "== rollback 0294 (db/ops/rollback-0294-camp-signup-notify-toggle.sql)"
@@ -373,18 +391,24 @@ for f in db/migrations/*.sql; do
 done
 st94() { $PSQL -q -At -d "$rb94" -f db/ops/preflight.sql | awk -F'|' '$1 == "0294_camp_signup_notify_toggle" {print $3}'; }
 ref94s=$($PSQL -q -At -d "$ref94" -c "$snap94")
+phase94="исходный preflight"; out94=""
 if [ "$(st94)" = "APPLIED" ] \
-   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb94" -c "insert into clubs (id, name) values ('00000000-0000-0000-0000-000000000990', 'Тест 0294') on conflict (id) do nothing; insert into club_settings (club_id, key, value, scope) values ('00000000-0000-0000-0000-000000000990', 'camps.notifySignup', 'on', '') on conflict do nothing" >/dev/null 2>&1 \
-   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb94" -f db/ops/rollback-0294-camp-signup-notify-toggle.sql >/dev/null 2>&1 \
-   && [ "$(st94)" = "NOT_APPLIED" ] \
-   && [ -n "$ref94s" ] && [ "$($PSQL -q -At -d "$rb94" -c "$snap94")" = "$ref94s" ] \
-   && [ "$($PSQL -q -At -d "$rb94" -c "select to_regprocedure('public.camp_signup_notify_enabled(uuid)') is null and exists (select 1 from club_settings where key = 'camps.notifySignup' and value = 'on')")" = "t" ] \
-   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb94" -f db/migrations/0294_camp_signup_notify_toggle.sql >/dev/null 2>&1 \
-   && [ "$(st94)" = "APPLIED" ] \
-   && out94=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$rb94" -f db/tests/rls_camp_signup_notify_test.sql 2>&1) \
+   && { phase94="создание контрольного клуба"; $PSQL -q -v ON_ERROR_STOP=1 -d "$rb94" -c "insert into clubs (id, name) values ('00000000-0000-0000-0000-000000000990', 'Тест 0294') on conflict (id) do nothing; insert into club_settings (club_id, key, value, scope) values ('00000000-0000-0000-0000-000000000990', 'camps.notifySignup', 'on', '') on conflict do nothing" >/dev/null; } \
+   && { phase94="rollback"; $PSQL -q -v ON_ERROR_STOP=1 -d "$rb94" -f db/ops/rollback-0294-camp-signup-notify-toggle.sql >/dev/null; } \
+   && { phase94="preflight после отката"; [ "$(st94)" = "NOT_APPLIED" ]; } \
+   && { phase94="сверка тела триггера"; [ -n "$ref94s" ] && [ "$($PSQL -q -At -d "$rb94" -c "$snap94")" = "$ref94s" ]; } \
+   && { phase94="права и сохранность настройки"; [ "$($PSQL -q -At -d "$rb94" -c "select to_regprocedure('public.camp_signup_notify_enabled(uuid)') is null and to_regprocedure('public.camp_enqueue_signup_admins(uuid,text,uuid)') is null and exists (select 1 from club_settings where club_id = '00000000-0000-0000-0000-000000000990' and key = 'camps.notifySignup' and value = 'on')")" = "t" ]; } \
+   && { phase94="очистка контрольного клуба до pgTAP"; $PSQL -q -v ON_ERROR_STOP=1 -d "$rb94" -c "delete from club_settings where club_id = '00000000-0000-0000-0000-000000000990' and key = 'camps.notifySignup' and scope = ''; delete from clubs where id = '00000000-0000-0000-0000-000000000990';" >/dev/null; } \
+   && { phase94="повторное применение"; $PSQL -q -v ON_ERROR_STOP=1 -d "$rb94" -f db/migrations/0294_camp_signup_notify_toggle.sql >/dev/null; } \
+   && { phase94="preflight после повторного применения"; [ "$(st94)" = "APPLIED" ]; } \
+   && { phase94="pgTAP signup"; out94=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$rb94" -f db/tests/rls_camp_signup_notify_test.sql 2>&1); } \
    && ! printf '%s\n' "$out94" | grep -q '^not ok' && printf '%s\n' "$out94" | grep -q '^ok'; then
   echo "ok - rollback 0294 вернул camp_notify_event как без 0294 и убрал helper; настройка сохранилась, повторное применение дает APPLIED и тест 0294 проходит"
-else echo "not ok - rollback 0294 не отработал"; fail=1; fi
+else
+  echo "not ok - rollback 0294 не отработал ($phase94)"
+  [ -z "$out94" ] || printf '%s\n' "$out94"
+  fail=1
+fi
 $PSQL -q -d postgres -c "drop database if exists $rb94" -c "drop database if exists $ref94"
 # Откат 0278: прежние сигнатуры без p_request возвращены, индексы и колонки убраны; повторное применение возвращает APPLIED.
 echo "== rollback 0278 (db/ops/rollback-0278-owner-request-id.sql)"

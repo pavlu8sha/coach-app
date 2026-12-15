@@ -30,5 +30,6 @@ begin
   return null;
 end $$;
 
-drop function if exists camp_signup_notify_enabled(uuid);
+drop function if exists public.camp_signup_notify_enabled(uuid);
+drop function if exists public.camp_enqueue_signup_admins(uuid,text,uuid);
 commit;

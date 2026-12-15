@@ -572,6 +572,17 @@ with m(migration, applied) as (values
     and exists (select 1 from pg_constraint where conrelid = to_regclass('public.debt_reminder_recipients')
                 and conname = 'debt_reminder_recipients_reason_check' and pg_get_constraintdef(oid) like '%no_access%')
   ), false)),
+  ('0292_parent_all_dues', coalesce((
+    to_regprocedure('public.parent_dues()') is not null
+    and has_function_privilege('authenticated', to_regprocedure('public.parent_dues()'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.parent_dues()'), 'execute')
+    and pg_get_functiondef(to_regprocedure('public.parent_dues()')) like '%''club_event''%'
+    and pg_get_functiondef(to_regprocedure('public.parent_dues()')) like '%match_fees%'
+    and pg_get_functiondef(to_regprocedure('public.parent_dues()')) like '%tournament_fees%'
+    and pg_get_functiondef(to_regprocedure('public.parent_dues()')) like '%parent_access_ok%'
+    and to_regprocedure('public.notify_payment()') is null
+    and not exists (select 1 from pg_trigger where tgname = 'payments_notify' and not tgisinternal)
+  ), false)),
   ('0294_camp_signup_notify_toggle', coalesce((
     to_regprocedure('public.camp_signup_notify_enabled(uuid)') is not null
     and not has_function_privilege('authenticated', to_regprocedure('public.camp_signup_notify_enabled(uuid)'), 'execute')
@@ -580,7 +591,13 @@ with m(migration, applied) as (values
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.camp_signup_notify_enabled(uuid)')
       and p.prosecdef and p.proconfig = array['search_path=""']
       and p.prosrc like '%camps.notifySignup%' and p.prosrc like '%public.camp_notify_enabled(c)%')
-    and pg_get_functiondef(to_regprocedure('public.camp_notify_event()')) like '%u.club_id = c.club_id%'
+    and exists (select 1 from pg_proc h where h.oid = to_regprocedure('public.camp_enqueue_signup_admins(uuid,text,uuid)')
+      and h.prosecdef and h.proconfig = array['search_path=""']
+      and h.prosrc like '%u.club_id = c%' and h.prosrc like '%u.is_admin%'
+      and not has_function_privilege('authenticated', h.oid, 'execute')
+      and not has_function_privilege('anon', h.oid, 'execute')
+      and not has_function_privilege('service_role', h.oid, 'execute'))
+    and pg_get_functiondef(to_regprocedure('public.camp_notify_event()')) like '%public.camp_enqueue_signup_admins(c.club_id,%'
     and pg_get_functiondef(to_regprocedure('public.camp_notify_event()')) like '%camp_signup_notify_enabled%'
     and pg_get_functiondef(to_regprocedure('public.camp_notify_event()')) like '%camp_notify_enabled(c.club_id)%'
   ), false))

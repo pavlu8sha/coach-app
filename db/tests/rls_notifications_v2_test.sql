@@ -1,4 +1,4 @@
--- pgTAP: уведомления, часть 2 — назначение группы тренеру, оплата и ручные баллы родителю.
+-- pgTAP: уведомления, часть 2 — назначение группы, отсутствие уведомлений об оплате (0292), ручные баллы.
 begin;
 create extension if not exists pgtap;
 select plan(9);
@@ -31,14 +31,14 @@ select is((select text from notifications where user_id = '00000000-0000-0000-00
   E'Вам назначена группа U9.\nОткройте приложение: вкладки «Занятия», «Матчи» и «Группа».', 'тренеру пришло уведомление о назначении группы');
 
 insert into payments (player_id, amount, paid_on) values ('00000000-0000-0000-0000-00000000d001', 120.50, '2026-10-01');
-select is((select text from notifications where kind = 'payment' and user_id = '00000000-0000-0000-0000-0000000000b1'),
-  'Получена оплата 120.5 ₾ за Иванов Пётр. Спасибо!', 'родителю пришло сообщение об оплате');
+select is((select count(*)::int from payments where player_id = '00000000-0000-0000-0000-00000000d001'
+  and amount = 120.50 and paid_on = '2026-10-01'), 1, '0292: оплата абонемента сохранена один раз');
 insert into payments (player_id, amount, paid_on) values ('00000000-0000-0000-0000-00000000d001', 100, '2026-10-02');
-select ok(exists (select 1 from notifications where kind = 'payment' and text like 'Получена оплата 100 ₾%'), 'круглая сумма без нулей после точки');
+select is((select count(*)::int from notifications where kind = 'payment' and user_id = '00000000-0000-0000-0000-0000000000b1'), 0, '0292: обе оплаты не создают уведомлений даже для родителя с доступом и включёнными уведомлениями');
 select is((select count(*)::int from notifications where kind = 'payment' and user_id = '00000000-0000-0000-0000-0000000000b2'), 0, 'при отозванном согласии оплата не уведомляется');
 select is((select count(*)::int from notifications where kind = 'payment' and user_id = '00000000-0000-0000-0000-0000000000b3'), 0, 'при выключенных уведомлениях ничего не ставится в очередь');
 insert into payments (player_id, amount, paid_on) values ('00000000-0000-0000-0000-00000000d001', -50, '2026-10-03');
-select is((select count(*)::int from notifications where kind = 'payment'), 2, 'исправление с минусом не уведомляется');
+select is((select count(*)::int from notifications where kind = 'payment'), 0, '0292: ни оплаты, ни исправление с минусом не создают уведомлений');
 
 insert into point_events (player_id, rule_id, points, source_type, occurred_on, explanation) values
   ('00000000-0000-0000-0000-00000000d001', '00000000-0000-0000-0000-0000000000f0', 3, 'coach', '2026-10-20', 'Отличная игра');
