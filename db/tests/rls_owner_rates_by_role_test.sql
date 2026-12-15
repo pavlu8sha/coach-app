@@ -1,7 +1,7 @@
 -- pgTAP: ставки тренера по ролям и ставка на отдельное событие (0290). Условия: docs/acceptance/owner-finance-269-rates-by-role-2026-12-14.md (Р1–Р11).
 begin;
 create extension if not exists pgtap;
-select plan(37);
+select plan(40);
 
 create function pg_temp.leaks() returns text language sql as $$
   select coalesce(string_agg(x, ', ' order by x), '') from (
@@ -126,6 +126,8 @@ select is((select coalesce(sum(amount), 0) from owner_private.salary_accruals wh
   'Р6: итог месяца 150 + 90 + 30 + 80 + 30');
 select as_user('00000000-0000-0000-0000-00000290a002');
 select is((public.owner_salary_calc_apply(date '2026-11-01') ->> 'created')::int, 0, 'Р6: повторный расчет ничего не добавляет');
+select throws_ok($$select public.owner_pay_rate_event_set('match', '00000000-0000-0000-0000-00000290d001|Иванов Иван', 0, 'ноль')$$,
+  '22023', 'bad amount', 'Р6: ошибка суммы: ничего не меняется');
 select lives_ok($$select public.owner_pay_rate_event_set('match', '00000000-0000-0000-0000-00000290d001|Иванов Иван', 160, 'уточнили')$$,
   'Р6: повторная ставка на то же событие');
 reset role;
@@ -140,6 +142,9 @@ select lives_ok($$select public.owner_salary_close(date '2026-11-01', true)$$, '
 select throws_ok($$select public.owner_pay_rate_event_set('match', '00000000-0000-0000-0000-00000290d003|Вова|Оператор', 50, 'x')$$,
   '22023', 'period closed', 'Р6: в закрытом месяце ставку на событие не задать');
 reset role;
+select is((select count(*)::int from owner_private.salary_accruals where period = '2026-11-01'), 7,
+  'Р6: после отказа в закрытом месяце начислений столько же (5 расчетных + 2 ручных)');
+select is((select count(*)::int from owner_private.pay_rate_events), 3, 'Р6: после отказа ставок на события столько же');
 create temp table ev_id as select id from owner_private.pay_rate_events where voided_at is null limit 1;
 grant select on ev_id to authenticated;
 select as_user('00000000-0000-0000-0000-00000290a002');
