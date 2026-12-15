@@ -1,3 +1,4 @@
+import { settingsClub } from './lib/settingWrite';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from './lib/supabase';
 import { loadMyChildren } from './lib/myChildren';
@@ -255,8 +256,8 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
   useEffect(() => {
     if (!adminReal) return;
     void (async () => {
-      const c = await supabase.from('clubs').select('id').limit(1);
-      const cid = ((c.data ?? []) as { id: string }[])[0]?.id;
+      const { id: cid, error: clubError } = await settingsClub();
+      if (clubError) return;
       if (!cid) return;
       const st = await supabase.from('club_settings').select('value').eq('club_id', cid).eq('key', MENU_KEY).maybeSingle();
       if (!st.error) setBar(parseBar((st.data as { value: string } | null)?.value));

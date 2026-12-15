@@ -3,6 +3,22 @@
  * Страж i18n.test.ts проверяет, что у каждой строки переведенных экранов есть перевод.
  */
 export const EN: Record<string, string> = {
+  'Нет записи': 'No entry',
+  'Пустая строка': 'Empty string',
+  'Создание': 'Created',
+  'Изменение': 'Changed',
+  'Сброс': 'Reset',
+  'Удаление': 'Deleted',
+  'Время указано по Тбилиси.': 'All times are in Tbilisi time.',
+  'Взнос команды за чемпионат, ₾': 'Team championship fee, ₾',
+  'Длительность матча команды, мин': 'Team match length, min',
+  'Дата начала начисления баллов': 'Points start date',
+  'Меню администратора': 'Admin menu',
+  'Показ долга родителям': 'Show outstanding balances to parents',
+  'Служебная операция': 'System operation',
+  'Не удалось загрузить историю настроек.': 'Could not load settings history.',
+  'Изменений пока нет.': 'No changes yet.',
+  'История изменений настроек': 'Settings history',
   'Отклонить запрос?': 'Reject request?',
   'Родитель увидит причину отказа, если ее указать.': 'The parent will see the reason if you provide one.',
   'Отклоняем…': 'Rejecting…',

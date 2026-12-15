@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0294 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0297 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -590,6 +590,18 @@ with m(migration, applied) as (values
     and pg_get_functiondef(to_regprocedure('public.booking_family_notice(uuid,text,text,uuid,uuid[],text,text)')) like '%r.pids)%'
     and pg_get_functiondef(to_regprocedure('public.booking_family_notice(uuid,text,text,uuid,uuid[],text,text)')) like '%not (n.id = any(prev))%'
   ), false)),
+  ('0297_club_settings_audit', coalesce((
+    exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'club_settings'
+      and column_name = 'changed_at' and data_type = 'timestamp with time zone')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_setting_write(uuid,text,text,text)')
+      and p.prosecdef and p.proconfig = array['search_path=""']
+      and has_function_privilege('authenticated', p.oid, 'execute')
+      and not has_function_privilege('anon', p.oid, 'execute'))
+    and (select count(*) from pg_trigger where tgrelid = to_regclass('public.club_settings')
+      and tgname in ('club_setting_stamp','club_setting_audit') and tgenabled in ('O','A')) = 2
+    and not has_table_privilege('authenticated', to_regclass('public.club_settings'), 'insert,update,delete')
+    and pg_get_functiondef(to_regprocedure('public.set_points_start(date)')) like '%public.club_setting_write(%'
+  ),false)),
   ('0294_camp_signup_notify_toggle', coalesce((
     to_regprocedure('public.camp_signup_notify_enabled(uuid)') is not null
     and not has_function_privilege('authenticated', to_regprocedure('public.camp_signup_notify_enabled(uuid)'), 'execute')

@@ -1,3 +1,4 @@
+import { settingsClub, writeSetting } from '../lib/settingWrite';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { hasSubscription, today, errMsg } from '../lib/coach';
@@ -86,9 +87,8 @@ function DebtorsView({ withNext, switcher }: { withNext: boolean; switcher: Reac
       if (s.error) return setError(errMsg(s.error));
       const mi = await supabase.rpc('subscription_month_missing', { m: month });
       setMissing(mi.error ? null : Number(mi.data ?? 0)); // до миграции 0128 счетчик просто не показываем
-      const c = await supabase.from('clubs').select('id').limit(1);
-      if (c.error) return setError(errMsg(c.error));
-      const cid = ((c.data ?? []) as { id: string }[])[0]?.id ?? null;
+      const { id: cid, error: clubError } = await settingsClub();
+      if (clubError) return setError(errMsg(clubError));
       if (cid) {
         const st = await supabase.from('club_settings').select('value').eq('club_id', cid).eq('key', 'parent_debt_enabled').maybeSingle();
         if (st.error) return setError(errMsg(st.error));
@@ -158,7 +158,7 @@ function DebtorsView({ withNext, switcher }: { withNext: boolean; switcher: Reac
     if (!clubId) return;
     setBusy('flag');
     setMsg(null);
-    const r = await supabase.from('club_settings').upsert({ club_id: clubId, key: 'parent_debt_enabled', scope: '', value: enabled ? 'false' : 'true' }, { onConflict: 'club_id,key,scope' });
+    const r = await writeSetting(clubId, 'parent_debt_enabled', '', enabled ? 'false' : 'true');
     setBusy(null);
     if (r.error) return setMsg(errMsg(r.error));
     setEnabled(!enabled);
