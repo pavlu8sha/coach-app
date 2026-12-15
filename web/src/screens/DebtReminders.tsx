@@ -22,6 +22,7 @@ const reasonText = (r: { channel: string; reason: string | null }) =>
   r.channel === 'recent' ? tr('Уже напоминали меньше суток назад')
     : r.reason === 'notifications_off' ? tr('Родитель отключил уведомления')
     : r.reason === 'no_parent' ? tr('Родителя нет в приложении')
+    : r.reason === 'no_access' ? tr('Нет действующего доступа родителя для отправки через бота')
     : '';
 const stateText = (s: string | null) =>
   s === 'sent' ? tr('доставлено') : s === 'pending' ? tr('в очереди') : s === 'skipped' ? tr('нет согласия, не отправлено') : s === 'failed' ? tr('не доставлено') : '';

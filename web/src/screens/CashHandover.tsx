@@ -45,6 +45,10 @@ const forbidden = (e: { message: string; code?: string }) => e.code === '42501' 
 const num = (s: string) => Number(s.replace(/\s/g, '').replace(',', '.'));
 const day = (x: string | null | undefined) => (x ? fmtDate(x.slice(0, 10)) : '—');
 const KIND: Record<string, string> = { payments: tr('Абонемент'), camp_payments: tr('Сбор'), match_payments: tr('Матч'), tournament_payments: tr('Событие'), service_payments: tr('Услуга') };
+/** Сортировка по дате платежа (14.12): новые сверху, без даты в конце; в один день по имени игрока. Сервер отдает платежи передачи по виду и номеру, вразброс по датам. */
+export function byPaidOn<T extends { paid_on: string | null; player_name: string | null }>(list: T[]): T[] {
+  return [...list].sort((a, b) => (b.paid_on ?? '').localeCompare(a.paid_on ?? '') || (a.player_name ?? '').localeCompare(b.player_name ?? '', 'ru'));
+}
 const KEY_SCOPE = 'cash_handover';
 const DECIDE_SCOPE = 'cash_handover_decide';
 
@@ -147,7 +151,7 @@ export default function CashHandover() {
         <h2>{tr('Наличные платежи')}</h2>
         {balance.items.length === 0 && <EmptyState icon="box" title={tr('Наличных на руках нет')} />}
         {usable.length > 1 && <div className="ks-btns"><button type="button" className="ks-btn secondary" onClick={() => setSel(Object.fromEntries(usable.map(i => [`${i.type}:${i.id}`, String(i.available)])))}>{tr('Передать все')}</button></div>}
-        {balance.items.map(i => {
+        {byPaidOn(balance.items).map(i => {
           const k = `${i.type}:${i.id}`;
           const name = i.player_name ?? tr('Игрок');
           const sub = [`${day(i.paid_on)} · ${KIND[i.type] ?? ''}`, i.disputed ? tr('Есть возврат: проверьте с владельцем') : tr('Доступно {x}', { x: gel(i.available) })];
@@ -199,7 +203,7 @@ export default function CashHandover() {
         <BackNav onBack={close} />
         <h1>{tr('Передача от {who}', { who: open.sender_name ?? tr('администратора') })}</h1>
         <p className="ks-muted">{day(open.created_at)} · {tr('заявлено {x}', { x: gel(open.declared_total) })}{open.comment ? ` · ${open.comment}` : ''}</p>
-        {open.items.map(it => (
+        {byPaidOn(open.items).map(it => (
           <div key={it.id}>
             <ListRow title={it.player_name ?? tr('Игрок')} sub={[`${day(it.paid_on)} · ${KIND[it.type] ?? ''}`, tr('Заявлено {x}', { x: gel(it.declared) })]} />
             <label className="field">{tr('Получено, ₾: {x}', { x: it.player_name ?? tr('Игрок') })}
@@ -243,7 +247,7 @@ export default function CashHandover() {
       ))}
       <h2>{tr('Ответственный не определен')}</h2>
       {overview.unattributed.length === 0 && <p className="ks-muted">{tr('Таких платежей нет.')}</p>}
-      {overview.unattributed.map(u => (
+      {byPaidOn(overview.unattributed).map(u => (
         <ListRow key={`${u.type}:${u.id}`} title={u.player_name ?? tr('Игрок')} sub={[`${day(u.paid_on)} · ${KIND[u.type] ?? ''}${u.location ? ` · ${u.location}` : ''}`]}
           end={<span className="ks-btns"><Pill tone="neutral">{gel(u.amount)}</Pill><button type="button" className="ks-btn secondary" disabled={busy} onClick={() => { setAssign({ type: u.type, id: u.id }); setHolder(''); setReason(''); setFormErr(null); }}>{tr('Назначить')}</button></span>} />
       ))}
