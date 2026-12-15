@@ -47,8 +47,11 @@ insert into club_event_participants (event_id, player_id, status, individual_pri
   ('00000000-0000-0000-0000-0000000009a3', '00000000-0000-0000-0000-00000000d001', 'active', 0),
   ('00000000-0000-0000-0000-0000000009a4', '00000000-0000-0000-0000-00000000d001', 'cancelled', null),
   ('00000000-0000-0000-0000-0000000009a1', '00000000-0000-0000-0000-00000000d002', 'active', null);
-insert into service_payments (kind, ref_id, player_id, amount, paid_on, method, op) values
-  ('event', '00000000-0000-0000-0000-0000000009a1', '00000000-0000-0000-0000-00000000d001', 15, '2026-11-18', 'Наличные', 'payment');
+-- платеж мероприятия в журнал: страж 0210 требует JWT администратора клуба; в тесте (транзакция с откатом) страж на время вставки выключен
+alter table service_payments disable trigger service_payments_event_guard;
+insert into service_payments (kind, ref_id, player_id, amount, paid_on, method, op, request_id) values
+  ('event', '00000000-0000-0000-0000-0000000009a1', '00000000-0000-0000-0000-00000000d001', 15, '2026-11-18', 'Наличные', 'payment', gen_random_uuid());
+alter table service_payments enable trigger service_payments_event_guard;
 
 create or replace function as_user(uid uuid) returns void language plpgsql as $$
 begin
