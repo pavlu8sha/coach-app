@@ -3,7 +3,26 @@
 set -euo pipefail
 DB="${DB_NAME:?test database is required}"
 PSQL="${PSQL:-psql}"
-q() { "$PSQL" -X -qAt -v ON_ERROR_STOP=1 -d "$DB" "$@"; }
+# Only a plain disposable test database; no connection strings or shared app DB names.
+[[ "$DB" =~ ^([[:alnum:]]+_)*test(_[[:alnum:]]+)*$ ]] || { echo "Refusing non-test DB_NAME" >&2; exit 2; }
+. "$(dirname "$0")/../../scripts/lib/local-db-guard.sh"
+local_db_guard "$PSQL" || exit 2
+[[ "${PGHOST:-}${PGHOSTADDR:-}" != *,* ]] || { echo "Refusing multiple PostgreSQL hosts" >&2; exit 2; }
+
+# Runner contract: executable followed by whitespace-separated connection flags, not shell syntax.
+IFS=$' \t\n' read -r -a psql_args <<< "$PSQL"
+[[ ${#psql_args[@]} -gt 0 && "$PSQL" != *$'\n'* ]] || { echo "Invalid PSQL command" >&2; exit 2; }
+for ((i=1; i<${#psql_args[@]}; i++)); do
+  case "${psql_args[i]}" in
+    -h|--host|-U|--username|-p|--port)
+      ((i+=1))
+      [[ ${psql_args[i]:-} && "${psql_args[i]}" != -* && "${psql_args[i]}" != *,* ]] || { echo "Invalid PSQL connection option" >&2; exit 2; } ;;
+    --host=*|--username=*|--port=*|-h?*|-U?*|-p?*)
+      [[ "${psql_args[i]}" != *,* ]] || { echo "Invalid PSQL connection option" >&2; exit 2; } ;;
+    *) echo "Unsupported PSQL option" >&2; exit 2 ;;
+  esac
+done
+q() { "${psql_args[@]}" -X -qAt -v ON_ERROR_STOP=1 -d "$DB" "$@"; }
 work="$(mktemp -d)"
 a= b=
 cleanup() {

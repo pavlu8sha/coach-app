@@ -48,20 +48,18 @@ describe('payment_add: ключ операции', () => {
     expect(k[0]).not.toBe(k[1]);
   });
 
-  it('ключ живет не дольше 30 минут и не пишется в браузерное хранилище', () => {
-    const set = vi.spyOn(Storage.prototype, 'setItem');
-    const k1 = paymentKey(input);
-    expect(paymentKey(input)).toBe(k1);
-    expect(set).not.toHaveBeenCalled();
+  it('незавершенный ключ сохраняется после 30 минут', async () => {
+    const k1 = await paymentKey(input);
+    expect(await paymentKey(input)).toBe(k1);
     vi.setSystemTime(new Date(2026, 9, 15, 12, 31, 0));
-    expect(paymentKey(input)).not.toBe(k1);
+    expect(await paymentKey(input)).toBe(k1);
   });
 
   it('ответ сервера передает признак duplicate; ключ сбрасывается и при duplicate', async () => {
     fake.rpc.payment_add = () => ({ data: { id: 'x1', duplicate: true } });
     const r = await addPayment(input);
     expect(r).toEqual({ error: null, duplicate: true });
-    expect(paymentKey(input)).not.toBe(fake.paymentKeys()[0]);
+    expect(await paymentKey(input)).not.toBe(fake.paymentKeys()[0]);
   });
 
   it('вызов функции: сумма округляется до копеек, поля как у прямого INSERT', async () => {
