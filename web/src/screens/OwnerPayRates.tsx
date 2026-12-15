@@ -10,14 +10,14 @@ import { tr } from '../i18n';
 
 // Экран владельца клуба (#269, шаг 2, этап 2б-1): ставки оплаты тренировки и матча с датой действия.
 // Условия: docs/acceptance/owner-finance-269-salary-rates-2026-12-05.md. Данные и право доступа дает сервер (owner_pay_rate*; 0258).
-interface Rate { id: string; staff: string; kind: 'training' | 'match'; amount: number; valid_from: string; voided: boolean; void_reason: string | null; current: boolean }
+interface Rate { id: string; staff: string; kind: 'training' | 'match' | 'match_trainee' | 'match_operator'; amount: number; valid_from: string; voided: boolean; void_reason: string | null; current: boolean }
 interface Form { staff: string; kind: string; amount: string; valid_from: string }
 
-const KINDS: [string, string][] = [['training', tr('Тренировка')], ['match', tr('Матч')]];
+const KINDS: [string, string][] = [['training', tr('Тренировка')], ['match', tr('Матч')], ['match_trainee', tr('Матч: тренер на стажировке')], ['match_operator', tr('Матч: оператор')]];
 const kindName = (k: string) => KINDS.find(([v]) => v === k)?.[1] ?? k;
 const ERR: [string, string][] = [
   ['bad staff', tr('Укажите имя сотрудника (до 80 символов).')],
-  ['bad kind', tr('Выберите вид: тренировка или матч.')],
+  ['bad kind', tr('Выберите вид ставки.')],
   ['bad amount', tr('Сумма: больше нуля и не больше 100 000.')],
   ['bad date', tr('Дата начала указана неверно: не раньше 2020 года и не дальше года вперед.')],
   ['duplicate', tr('На эту дату у сотрудника уже есть такая ставка: задайте другую дату или отмените прежнюю.')],
@@ -104,7 +104,7 @@ export default function OwnerPayRates() {
             <button type="button" className="ks-btn" onClick={openForm}>{tr('Новая ставка')}</button>
           </div>
           <datalist id={listId}>{names.map(n => <option key={n} value={n} />)}</datalist>
-          <p className="ks-muted" role="note" style={{ margin: '4px 0' }}>{tr('Ставка действует с даты начала и до следующей версии. Для работы берется ставка на дату самой работы. Ошибочную версию не правят, а отменяют с причиной. Суммы в лари.')}</p>
+          <p className="ks-muted" role="note" style={{ margin: '4px 0' }}>{tr('Ставка действует с даты начала и до следующей версии. Для работы берется ставка на дату самой работы. «Матч» — ставка тренера; у тренера на стажировке и оператора свои ставки, без них их матчи не начисляются. Ошибочную версию не правят, а отменяют с причиной. Суммы в лари.')}</p>
 
           {form && (
             <>

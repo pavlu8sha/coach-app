@@ -1,8 +1,5 @@
--- Откат 0290 (#644): вернуть camp_notify_event() к общему выключателю camps.notify из 0167
--- и удалить helper camps.notifySignup. Значения club_settings не удаляются: после отката они просто не читаются.
--- НЕ ЗАПУСКАТЬ в production без отдельного решения владельца.
+-- Откат 0294: вернуть тело триггера 0167. Настройки не удаляются.
 begin;
-
 create or replace function camp_notify_event() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare c camps; child text; who text;
@@ -34,5 +31,4 @@ begin
 end $$;
 
 drop function if exists camp_signup_notify_enabled(uuid);
-
 commit;

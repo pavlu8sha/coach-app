@@ -2,7 +2,7 @@ import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { useDirtyGuard } from '../nav';
 import { useEffect, useRef, useState } from 'react';
 import { setGroupOrder } from '../lib/coach';
-import { CHAMP_FEE_KEY, MATCH_DURATION_KEY, SETTINGS, settingError, settingFlagOn, settingText, useClubSettings, type SettingDef, type SettingValues } from '../lib/clubSettings';
+import { CHAMP_FEE_KEY, MATCH_DURATION_KEY, SETTINGS, campSignupNotifyOn, settingError, settingText, useClubSettings, type SettingDef, type SettingValues } from '../lib/clubSettings';
 import { supabase } from '../lib/supabase';
 import { Pill, SwitchRow } from '../ui/components';
 import { Loading } from './Message';
@@ -81,8 +81,7 @@ function Row({ def, scope = '', title, saved, clubId, resetLabel = tr('По ум
   );
 }
 
-function FlagRow({ def, saved, clubId, onSaved }: { def: SettingDef; saved: string | undefined; clubId: string; onSaved: () => void }) {
-  const savedOn = settingFlagOn(saved);
+function FlagRow({ def, savedOn, inherited, clubId, onSaved }: { def: SettingDef; savedOn: boolean; inherited: boolean; clubId: string; onSaved: () => void }) {
   const [checked, setChecked] = useState(savedOn);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -99,9 +98,10 @@ function FlagRow({ def, saved, clubId, onSaved }: { def: SettingDef; saved: stri
     setBusy(true);
     setMsg(null);
     try {
-      const r = next
-        ? await supabase.from('club_settings').upsert({ club_id: clubId, key: def.key, scope: '', value: 'on', updated_at: new Date().toISOString() }, { onConflict: 'club_id,key,scope' })
-        : await supabase.from('club_settings').delete().eq('club_id', clubId).eq('key', def.key).eq('scope', '');
+      const r = await supabase.from('club_settings').upsert(
+        { club_id: clubId, key: def.key, scope: '', value: next ? 'on' : 'off', updated_at: new Date().toISOString() },
+        { onConflict: 'club_id,key,scope' },
+      );
       if (r.error) return setMsg({ ok: false, text: failText });
       setChecked(next);
       setMsg({ ok: true, text: next ? tr('Включено.') : tr('Выключено.') });
@@ -120,9 +120,9 @@ function FlagRow({ def, saved, clubId, onSaved }: { def: SettingDef; saved: stri
       </div>
       {def.hint && <p className="muted" style={{ margin: '4px 0 0' }}>{def.hint}</p>}
       <div style={{ marginTop: 10, opacity: busy ? 0.6 : 1 }}>
-        <SwitchRow id={inputId} label={tr('Включить уведомления')} checked={checked} onChange={v => void toggle(v)} />
+        <SwitchRow id={inputId} label={tr('Включить уведомления')} checked={checked} disabled={busy} onChange={v => void toggle(v)} />
       </div>
-      <p className="muted" style={{ margin: '8px 0 0' }}>{tr('По умолчанию: выкл.')}</p>
+      {inherited && <p className="muted" style={{ margin: '8px 0 0' }}>{tr('Пока действует общая настройка уведомлений по сборам.')}</p>}
       {msg && <p className={msg.ok ? 'muted' : 'error'} style={{ margin: '8px 0 0' }}>{msg.text}</p>}
     </div>
   );
@@ -173,7 +173,7 @@ function TeamValues({ settingKey, labels, clubId, teams, onSaved }: { settingKey
 }
 
 export default function ClubSettings() {
-  const s = useClubSettings();
+  const s = useClubSettings(undefined, true);
   const order = s.values['groups.order'];
   useEffect(() => { if (s.loaded) setGroupOrder(order ?? ''); }, [s.loaded, order]);
   if (!s.loaded) return <Loading title={tr('Настройки клуба')} />;
@@ -194,7 +194,7 @@ export default function ClubSettings() {
         <section key={g}>
           <h3 className="ks-section-title">{g}</h3>
           {SETTINGS.filter(x => x.group === g).map(d => d.kind === 'flag'
-            ? <FlagRow key={d.key} def={d} saved={values[d.key]} clubId={s.clubId!} onSaved={s.reload} />
+            ? <FlagRow key={d.key} def={d} savedOn={campSignupNotifyOn(values)} inherited={values[d.key] === undefined} clubId={s.clubId!} onSaved={s.reload} />
             : <Row key={d.key} def={d} saved={values[d.key]} clubId={s.clubId!} onSaved={s.reload} />)}
           {g === 'Матчи' && <TeamValues settingKey={CHAMP_FEE_KEY} labels={FEE_LABELS} clubId={s.clubId!} teams={s.scoped[CHAMP_FEE_KEY] ?? {}} onSaved={s.reload} />}
           {g === 'Матчи' && <TeamValues settingKey={MATCH_DURATION_KEY} labels={DURATION_LABELS} clubId={s.clubId!} teams={s.scoped[MATCH_DURATION_KEY] ?? {}} onSaved={s.reload} />}

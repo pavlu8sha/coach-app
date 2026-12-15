@@ -177,6 +177,8 @@ select is(
         'owner_salary_staff', 'owner_salary_accrual_add', 'owner_salary_accrual_void', 'owner_salary_payment_add', 'owner_salary_payment_void', 'owner_salary_summary', 'owner_salary_detail',
         -- 0258 (#269, шаг 2, этап 2б-1): ставки оплаты; только активный Owner (проверка по реестру внутри), клуб из реестра, прямой доступ к таблице закрыт.
         'owner_pay_rate_add', 'owner_pay_rate_void', 'owner_pay_rates',
+        -- 0290: RPC доступны authenticated для входа; внутренний expense_club() ограничивает их активным Owner.
+        'owner_pay_rate_event_set', 'owner_pay_rate_event_void', 'owner_salary_calc_events',
         -- 0259 (#269, шаг 2, этап 2б-2): расчёт начислений из журнала; только активный Owner (проверка по реестру внутри), клуб из реестра.
         'owner_salary_calc_preview', 'owner_salary_calc_apply', 'owner_income_subscriptions', 'owner_income_services',
         -- 0265 (#269, шаг 2, этап 2в): закрытие зарплатного периода; только активный Owner (проверка по реестру внутри), клуб из реестра, прямой доступ к таблице снимков закрыт

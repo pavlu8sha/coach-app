@@ -5,7 +5,7 @@ import Camps from './Camps';
 
 // Админский экран сборов, самозапись (Issue #470, docs/CAMP_SELF_SIGNUP_ACCEPTANCE.md, условия 43-48)
 function seed(extra: Record<string, unknown> = {}) {
-  fake.db.camps = [{ id: 'c1', name: 'Зимний лагерь', location: 'Бакуриани', starts_on: '2027-01-02', ends_on: '2027-01-09', booking_fee: 0, booking_deadline: null, full_payment_deadline: '2026-12-20', active: true, capacity: 20, slug: 'zima', ...extra }];
+  fake.db.camps = [{ id: 'c1', club_id: 'club1', name: 'Зимний лагерь', location: 'Бакуриани', starts_on: '2027-01-02', ends_on: '2027-01-09', booking_fee: 0, booking_deadline: null, full_payment_deadline: '2026-12-20', active: true, capacity: 20, slug: 'zima', ...extra }];
   fake.db.camp_tariffs = [{ id: 't1', camp_id: 'c1', name: 'Футболист', price: 850, active: true }];
   fake.db.camp_participants = [
     { id: 'cp1', camp_id: 'c1', player_id: 'p1', tariff_id: 't1', amount: 850, tshirt_size: null, comment: null, status: 'registered', players: { full_name: 'Иванов Петр', groups: { name: 'U9-A' } }, camp_tariffs: { name: 'Футболист' }, camp_payments: [{ id: 'pay1', amount: 500, paid_on: '2026-11-01', kind: 'payment', method: 'Наличные', comment: null }] },
@@ -169,14 +169,17 @@ describe('Админ: настройки и условия отмены (усл�
     const status = await screen.findByTestId('camp-notify-status');
     expect(status).toHaveTextContent(/выключены/);
   });
-  it('настройки: общий camps.notify не включает предупреждение о новых записях', async () => {
-    seed();
-    fake.db.clubs = [{ id: 'club1' }];
-    fake.db.club_settings = [{ club_id: 'club1', key: 'camps.notify', scope: '', value: 'on' }];
+  it('настройки: наследует общий флаг именно своего сбора', async () => {
+    seed({ club_id: 'club2' });
+    fake.db.clubs = [{ id: 'club1' }, { id: 'club2' }];
+    fake.db.club_settings = [
+      { club_id: 'club1', key: 'camps.notify', scope: '', value: 'off' },
+      { club_id: 'club2', key: 'camps.notify', scope: '', value: 'on' },
+    ];
     await openCamp('Настройки');
     const status = await screen.findByTestId('camp-notify-status');
-    expect(status).toHaveTextContent(/выключены/);
-    expect(status).toHaveAttribute('role', 'alert');
+    expect(status).toHaveTextContent(/включены/);
+    expect(status).not.toHaveAttribute('role', 'alert');
   });
   it('настройки: не предупреждает, когда уведомления о новых записях включены', async () => {
     seed();

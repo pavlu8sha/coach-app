@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0290 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0294 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -553,11 +553,34 @@ with m(migration, applied) as (values
     and pg_get_functiondef(to_regprocedure('public.ind_book(uuid,uuid)')) like '%ind_session_cap(s)%'
     and pg_get_functiondef(to_regprocedure('public.booking_board()')) like '%ind_session_cap(s.id)%'
   ), false)),
-  ('0290_camp_signup_notify_toggle', coalesce((
+  ('0290_rates_by_role', coalesce((
+    to_regclass('owner_private.pay_rate_events') is not null
+    and exists (select 1 from pg_attribute where attrelid = to_regclass('owner_private.pay_rate_events') and attname = 'accrual_id' and not attisdropped)
+    and to_regprocedure('public.owner_pay_rate_event_set(text,text,numeric,text)') is not null
+    and to_regprocedure('public.owner_pay_rate_event_void(uuid,text)') is not null
+    and to_regprocedure('public.owner_salary_calc_events(date)') is not null
+    and has_function_privilege('authenticated', to_regprocedure('public.owner_pay_rate_event_set(text,text,numeric,text)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.owner_pay_rate_event_set(text,text,numeric,text)'), 'execute')
+    and pg_get_functiondef(to_regprocedure('public.match_staff_set(uuid,jsonb)')) like '%Тренер на стажировке%'
+    and pg_get_functiondef(to_regprocedure('public.owner_pay_rate_add(text,text,numeric,date)')) like '%match_operator%'
+    and pg_get_functiondef(to_regprocedure('owner_private.salary_calc_rows(uuid,date)')) like '%pay_rate_events%'
+  ), false)),
+  ('0291_debt_reminder_no_access', coalesce((
+    to_regprocedure('public.debt_reminder_plan(uuid,date)') is not null
+    and pg_get_functiondef(to_regprocedure('public.debt_reminder_plan(uuid,date)')) like '%no_access%'
+    and not has_function_privilege('authenticated', to_regprocedure('public.debt_reminder_plan(uuid,date)'), 'execute')
+    and exists (select 1 from pg_constraint where conrelid = to_regclass('public.debt_reminder_recipients')
+                and conname = 'debt_reminder_recipients_reason_check' and pg_get_constraintdef(oid) like '%no_access%')
+  ), false)),
+  ('0294_camp_signup_notify_toggle', coalesce((
     to_regprocedure('public.camp_signup_notify_enabled(uuid)') is not null
     and not has_function_privilege('authenticated', to_regprocedure('public.camp_signup_notify_enabled(uuid)'), 'execute')
     and not has_function_privilege('anon', to_regprocedure('public.camp_signup_notify_enabled(uuid)'), 'execute')
-    and pg_get_functiondef(to_regprocedure('public.camp_notify_event()')) like '%camps.notifySignup%'
+    and not has_function_privilege('service_role', to_regprocedure('public.camp_signup_notify_enabled(uuid)'), 'execute')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.camp_signup_notify_enabled(uuid)')
+      and p.prosecdef and p.proconfig = array['search_path=""']
+      and p.prosrc like '%camps.notifySignup%' and p.prosrc like '%public.camp_notify_enabled(c)%')
+    and pg_get_functiondef(to_regprocedure('public.camp_notify_event()')) like '%u.club_id = c.club_id%'
     and pg_get_functiondef(to_regprocedure('public.camp_notify_event()')) like '%camp_signup_notify_enabled%'
     and pg_get_functiondef(to_regprocedure('public.camp_notify_event()')) like '%camp_notify_enabled(c.club_id)%'
   ), false))

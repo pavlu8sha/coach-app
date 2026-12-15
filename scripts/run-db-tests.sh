@@ -168,7 +168,7 @@ preflight_partial "без 0236" '0236_revoke_consent_idempotent' 0236_revoke_con
 # 0239 (права service_role на сборы, #602) самостоятельна: на базе без неё preflight не падает (to_regclass, has_table_privilege), строка 0239 даёт NOT_APPLIED.
 preflight_partial "без 0239" '0239_camp_service_role_privileges' 0239_camp_service_role_privileges
 # 0240 (основа Owner, #269 PR-A) самостоятельна: на базе без неё схемы и функций нет (to_regnamespace/to_regclass/to_regprocedure), строка 0240 даёт NOT_APPLIED.
-preflight_partial "без 0240, 0242, 0243, 0250, 0256, 0257, 0258 и 0259" '0240_owner_foundation|0242_owner_income|0243_owner_income_breakdown|0250_owner_expenses|0256_owner_expense_templates|0257_owner_salaries|0258_pay_rates|0259_salary_calc|0265_salary_period_close|0267_owner_report|0269_owner_event_budget|0272_owner_directions|0275_owner_other_income|0276_owner_income_import_not_money|0278_owner_request_id|0284_cash_handover' 0240_owner_foundation 0242_owner_income 0243_owner_income_breakdown 0250_owner_expenses 0256_owner_expense_templates 0257_owner_salaries 0258_pay_rates 0259_salary_calc 0265_salary_period_close 0267_owner_report 0269_owner_event_budget 0272_owner_directions 0275_owner_other_income 0276_owner_income_import_not_money 0278_owner_request_id 0284_cash_handover
+preflight_partial "без 0240, 0242, 0243, 0250, 0256, 0257, 0258 и 0259" '0240_owner_foundation|0242_owner_income|0243_owner_income_breakdown|0250_owner_expenses|0256_owner_expense_templates|0257_owner_salaries|0258_pay_rates|0259_salary_calc|0265_salary_period_close|0267_owner_report|0269_owner_event_budget|0272_owner_directions|0275_owner_other_income|0276_owner_income_import_not_money|0278_owner_request_id|0284_cash_handover|0290_rates_by_role' 0240_owner_foundation 0242_owner_income 0243_owner_income_breakdown 0250_owner_expenses 0256_owner_expense_templates 0257_owner_salaries 0258_pay_rates 0259_salary_calc 0265_salary_period_close 0267_owner_report 0269_owner_event_budget 0272_owner_directions 0275_owner_other_income 0276_owner_income_import_not_money 0278_owner_request_id 0284_cash_handover 0290_rates_by_role
 # 0246 (сводка считает и заказы админа): на базе без неё строка 0246 даёт NOT_APPLIED и preflight не падает.
 preflight_partial "без 0246" '0246_eq_digest_admin_orders' 0246_eq_digest_admin_orders
 # Откат 0246: сводка снова считает только заказы родителей; повторное применение проходит без ошибок.
@@ -294,12 +294,14 @@ preflight_partial "без 0278" '0278_owner_request_id' 0278_owner_request_id
 preflight_partial "без 0284" '0284_cash_handover' 0284_cash_handover
 # 0286 (#269, «Все долги»): на базе без нее preflight не падает (to_regprocedure), строка 0286 дает NOT_APPLIED.
 preflight_partial "без 0286" '0286_club_dues' 0286_club_dues
-# 0288 (#988, напоминания должникам): на базе без нее preflight не падает (to_regclass/to_regprocedure), строка 0288 дает NOT_APPLIED.
-preflight_partial "без 0288" '0288_debt_reminders' 0288_debt_reminders
+# 0288 (#988, напоминания должникам): на базе без нее (и без зависящей от нее 0291) preflight не падает (to_regclass/to_regprocedure), строки дают NOT_APPLIED.
+preflight_partial "без 0288 и 0291" '0288_debt_reminders|0291_debt_reminder_no_access' 0288_debt_reminders 0291_debt_reminder_no_access
+# 0291 (причина no_access): на базе с 0288 без 0291 строка 0291 дает NOT_APPLIED, а 0288 остается примененной.
+preflight_partial "без 0291" '0291_debt_reminder_no_access' 0291_debt_reminder_no_access
 # 0289 (свое число мест на индивидуальном занятии): на базе без нее preflight не падает, строка 0289 дает NOT_APPLIED.
 preflight_partial "без 0289" '0289_ind_session_capacity' 0289_ind_session_capacity
-# 0290 (#644, отдельный выключатель записи на сбор): на базе без нее preflight не падает, строка 0290 дает NOT_APPLIED.
-preflight_partial "без 0290" '0290_camp_signup_notify_toggle' 0290_camp_signup_notify_toggle
+# 0294 (#644, отдельный выключатель записи на сбор): на базе без нее preflight не падает, строка 0294 дает NOT_APPLIED.
+preflight_partial "без 0294" '0294_camp_signup_notify_toggle' 0294_camp_signup_notify_toggle
 # Откат 0289 (ревью #1101, P2): тела пяти функций и триггер очереди совпадают с базой без 0289, колонки и функций нет;
 # повторное применение возвращает APPLIED и тесты 0289 проходят.
 echo "== rollback 0289 (db/ops/rollback-0289-ind-session-capacity.sql)"
@@ -328,35 +330,62 @@ if [ "$(st89)" = "APPLIED" ] \
   echo "ok - rollback 0289 вернул тела функций и триггер как без 0289, убрал колонку и функции; повторное применение дает APPLIED и тесты 0289 проходят"
 else echo "not ok - rollback 0289 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb89" -c "drop database if exists $ref89"
-# Откат 0290 (#644): camp_notify_event совпадает с базой без 0290, helper убран, настройка не удаляется;
-# повторное применение возвращает APPLIED и тест 0290 проходит.
-echo "== rollback 0290 (db/ops/rollback-0290-camp-signup-notify-toggle.sql)"
-rb90="${DB}_rb90"; ref90="${DB}_ref90"
-snap90="select md5(pg_get_functiondef(to_regprocedure('public.camp_notify_event()')))"
-for d in "$rb90" "$ref90"; do
+# Откат 0291 (замечание P3 к #1100): тело debt_reminder_plan и ограничение причины совпадают с базой без 0291;
+# повторное применение возвращает APPLIED и тест напоминаний проходит.
+echo "== rollback 0291 (db/ops/rollback-0291-debt-reminder-no-access.sql)"
+rb91="${DB}_rb91"; ref91="${DB}_ref91"
+snap91="select md5(pg_get_functiondef(to_regprocedure('public.debt_reminder_plan(uuid,date)'))) || '|' || has_function_privilege('authenticated', to_regprocedure('public.debt_reminder_plan(uuid,date)'), 'execute') || '|' || (select pg_get_constraintdef(oid) from pg_constraint where conrelid = 'public.debt_reminder_recipients'::regclass and conname = 'debt_reminder_recipients_reason_check')"
+for d in "$rb91" "$ref91"; do
   $PSQL -q -d postgres -c "drop database if exists $d" -c "create database $d"
   $PSQL -q -v ON_ERROR_STOP=1 -d "$d" -f db/tests/setup_local.sql
 done
 for f in db/migrations/*.sql; do
-  $PSQL -q -v ON_ERROR_STOP=1 -d "$rb90" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0290: миграция $f не применилась"; fail=1; }
-  [ "$f" = db/migrations/0290_camp_signup_notify_toggle.sql ] && continue
-  $PSQL -q -v ON_ERROR_STOP=1 -d "$ref90" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0290 (эталон без 0290): миграция $f не применилась"; fail=1; }
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$rb91" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0291: миграция $f не применилась"; fail=1; }
+  [ "$f" = db/migrations/0291_debt_reminder_no_access.sql ] && continue
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$ref91" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0291 (эталон без 0291): миграция $f не применилась"; fail=1; }
 done
-st90() { $PSQL -q -At -d "$rb90" -f db/ops/preflight.sql | awk -F'|' '$1 == "0290_camp_signup_notify_toggle" {print $3}'; }
-ref90s=$($PSQL -q -At -d "$ref90" -c "$snap90")
-if [ "$(st90)" = "APPLIED" ] \
-   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb90" -c "insert into clubs (id, name) values ('00000000-0000-0000-0000-000000000990', 'Тест 0290') on conflict (id) do nothing; insert into club_settings (club_id, key, value, scope) values ('00000000-0000-0000-0000-000000000990', 'camps.notifySignup', 'on', '') on conflict do nothing" >/dev/null 2>&1 \
-   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb90" -f db/ops/rollback-0290-camp-signup-notify-toggle.sql >/dev/null 2>&1 \
-   && [ "$(st90)" = "NOT_APPLIED" ] \
-   && [ -n "$ref90s" ] && [ "$($PSQL -q -At -d "$rb90" -c "$snap90")" = "$ref90s" ] \
-   && [ "$($PSQL -q -At -d "$rb90" -c "select to_regprocedure('public.camp_signup_notify_enabled(uuid)') is null and exists (select 1 from club_settings where key = 'camps.notifySignup' and value = 'on')")" = "t" ] \
-   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb90" -f db/migrations/0290_camp_signup_notify_toggle.sql >/dev/null 2>&1 \
-   && [ "$(st90)" = "APPLIED" ] \
-   && out90=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$rb90" -f db/tests/rls_camp_signup_notify_test.sql 2>&1) \
-   && ! printf '%s\n' "$out90" | grep -q '^not ok' && printf '%s\n' "$out90" | grep -q '^ok'; then
-  echo "ok - rollback 0290 вернул camp_notify_event как без 0290 и убрал helper; настройка сохранилась, повторное применение дает APPLIED и тест 0290 проходит"
-else echo "not ok - rollback 0290 не отработал"; fail=1; fi
-$PSQL -q -d postgres -c "drop database if exists $rb90" -c "drop database if exists $ref90"
+st91() { $PSQL -q -At -d "$rb91" -f db/ops/preflight.sql | awk -F'|' '$1 == "0291_debt_reminder_no_access" {print $3}'; }
+ref91s=$($PSQL -q -At -d "$ref91" -c "$snap91")
+if [ "$(st91)" = "APPLIED" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb91" -f db/ops/rollback-0291-debt-reminder-no-access.sql >/dev/null 2>&1 \
+   && [ "$(st91)" = "NOT_APPLIED" ] \
+   && [ -n "$ref91s" ] && [ "$($PSQL -q -At -d "$rb91" -c "$snap91")" = "$ref91s" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb91" -f db/migrations/0291_debt_reminder_no_access.sql >/dev/null 2>&1 \
+   && [ "$(st91)" = "APPLIED" ] \
+   && out91=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$rb91" -f db/tests/rls_debt_reminders_test.sql 2>&1) \
+   && ! printf '%s\n' "$out91" | grep -q '^not ok' && printf '%s\n' "$out91" | grep -q '^ok'; then
+  echo "ok - rollback 0291 вернул план и ограничение причины как без 0291; повторное применение дает APPLIED и тест напоминаний проходит"
+else echo "not ok - rollback 0291 не отработал"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb91" -c "drop database if exists $ref91"
+# Откат 0294 (#644): camp_notify_event совпадает с базой без 0294, helper убран, настройка не удаляется;
+# повторное применение возвращает APPLIED и тест 0294 проходит.
+echo "== rollback 0294 (db/ops/rollback-0294-camp-signup-notify-toggle.sql)"
+rb94="${DB}_rb94"; ref94="${DB}_ref94"
+snap94="select md5(pg_get_functiondef(to_regprocedure('public.camp_notify_event()')))"
+for d in "$rb94" "$ref94"; do
+  $PSQL -q -d postgres -c "drop database if exists $d" -c "create database $d"
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$d" -f db/tests/setup_local.sql
+done
+for f in db/migrations/*.sql; do
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$rb94" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0294: миграция $f не применилась"; fail=1; }
+  [ "$f" = db/migrations/0294_camp_signup_notify_toggle.sql ] && continue
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$ref94" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0294 (эталон без 0294): миграция $f не применилась"; fail=1; }
+done
+st94() { $PSQL -q -At -d "$rb94" -f db/ops/preflight.sql | awk -F'|' '$1 == "0294_camp_signup_notify_toggle" {print $3}'; }
+ref94s=$($PSQL -q -At -d "$ref94" -c "$snap94")
+if [ "$(st94)" = "APPLIED" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb94" -c "insert into clubs (id, name) values ('00000000-0000-0000-0000-000000000990', 'Тест 0294') on conflict (id) do nothing; insert into club_settings (club_id, key, value, scope) values ('00000000-0000-0000-0000-000000000990', 'camps.notifySignup', 'on', '') on conflict do nothing" >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb94" -f db/ops/rollback-0294-camp-signup-notify-toggle.sql >/dev/null 2>&1 \
+   && [ "$(st94)" = "NOT_APPLIED" ] \
+   && [ -n "$ref94s" ] && [ "$($PSQL -q -At -d "$rb94" -c "$snap94")" = "$ref94s" ] \
+   && [ "$($PSQL -q -At -d "$rb94" -c "select to_regprocedure('public.camp_signup_notify_enabled(uuid)') is null and exists (select 1 from club_settings where key = 'camps.notifySignup' and value = 'on')")" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb94" -f db/migrations/0294_camp_signup_notify_toggle.sql >/dev/null 2>&1 \
+   && [ "$(st94)" = "APPLIED" ] \
+   && out94=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$rb94" -f db/tests/rls_camp_signup_notify_test.sql 2>&1) \
+   && ! printf '%s\n' "$out94" | grep -q '^not ok' && printf '%s\n' "$out94" | grep -q '^ok'; then
+  echo "ok - rollback 0294 вернул camp_notify_event как без 0294 и убрал helper; настройка сохранилась, повторное применение дает APPLIED и тест 0294 проходит"
+else echo "not ok - rollback 0294 не отработал"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb94" -c "drop database if exists $ref94"
 # Откат 0278: прежние сигнатуры без p_request возвращены, индексы и колонки убраны; повторное применение возвращает APPLIED.
 echo "== rollback 0278 (db/ops/rollback-0278-owner-request-id.sql)"
 rb77="${DB}_rb77"
@@ -508,7 +537,7 @@ preflight_partial "без 0243" '0243_owner_income_breakdown' 0243_owner_income_
 # 0247 (пачка 1 закрепления search_path, #951–#953): на базе без неё строка 0247 даёт NOT_APPLIED и preflight не падает.
 preflight_partial "без 0247" '0247_definer_batch1' 0247_definer_batch1
 # 0250 (журнал расходов Owner, #269 шаг 1): на базе без неё строка 0250 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0250, 0256, 0257, 0258 и 0259" '0250_owner_expenses|0256_owner_expense_templates|0257_owner_salaries|0258_pay_rates|0259_salary_calc|0265_salary_period_close|0267_owner_report|0269_owner_event_budget|0272_owner_directions|0275_owner_other_income|0278_owner_request_id' 0250_owner_expenses 0256_owner_expense_templates 0257_owner_salaries 0258_pay_rates 0259_salary_calc 0265_salary_period_close 0267_owner_report 0269_owner_event_budget 0272_owner_directions 0275_owner_other_income 0278_owner_request_id
+preflight_partial "без 0250, 0256, 0257, 0258 и 0259" '0250_owner_expenses|0256_owner_expense_templates|0257_owner_salaries|0258_pay_rates|0259_salary_calc|0265_salary_period_close|0267_owner_report|0269_owner_event_budget|0272_owner_directions|0275_owner_other_income|0278_owner_request_id|0290_rates_by_role' 0250_owner_expenses 0256_owner_expense_templates 0257_owner_salaries 0258_pay_rates 0259_salary_calc 0265_salary_period_close 0267_owner_report 0269_owner_event_budget 0272_owner_directions 0275_owner_other_income 0278_owner_request_id 0290_rates_by_role
 # 0241 (оповещения о заказах экипировки) самостоятельна: на базе без неё preflight не падает (to_regclass/to_regprocedure), строка 0241 даёт NOT_APPLIED.
 preflight_partial "без 0241" '0241_eq_order_alerts' 0241_eq_order_alerts
 # Откат 0241: убирает функции, триггеры, таблицу передач и колонки; повторное применение проходит без ошибок.
@@ -618,13 +647,13 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0256-owner-expense-
   echo "ok - rollback 0256 убрал шаблоны, журнал расходов 0250 на месте, повторное применение проходит"
 else echo "not ok - rollback 0256 не отработал"; fail=1; fi
 # 0257 (зарплаты Owner, #269 шаг 2, этап 2а): на базе без неё (0250 применена) строка 0257 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0257, 0258 и 0259" '0257_owner_salaries|0258_pay_rates|0259_salary_calc|0265_salary_period_close|0267_owner_report|0278_owner_request_id' 0257_owner_salaries 0258_pay_rates 0259_salary_calc 0265_salary_period_close 0267_owner_report 0278_owner_request_id
+preflight_partial "без 0257, 0258 и 0259" '0257_owner_salaries|0258_pay_rates|0259_salary_calc|0265_salary_period_close|0267_owner_report|0278_owner_request_id|0290_rates_by_role' 0257_owner_salaries 0258_pay_rates 0259_salary_calc 0265_salary_period_close 0267_owner_report 0278_owner_request_id 0290_rates_by_role
 # 0258 (ставки оплаты, этап 2б-1): на базе без неё (0257 применена) строка 0258 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0258 и 0259" '0258_pay_rates|0259_salary_calc|0265_salary_period_close' 0258_pay_rates 0259_salary_calc 0265_salary_period_close
+preflight_partial "без 0258 и 0259" '0258_pay_rates|0259_salary_calc|0265_salary_period_close|0290_rates_by_role' 0258_pay_rates 0259_salary_calc 0265_salary_period_close 0290_rates_by_role
 # 0259 (расчёт начислений, этап 2б-2): на базе без неё (0258 применена) строка 0259 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0259" '0259_salary_calc|0265_salary_period_close' 0259_salary_calc 0265_salary_period_close
+preflight_partial "без 0259" '0259_salary_calc|0265_salary_period_close|0290_rates_by_role' 0259_salary_calc 0265_salary_period_close 0290_rates_by_role
 # 0265 (закрытие зарплатного периода, этап 2в): на базе без неё (0259 применена) строка 0265 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0265" '0265_salary_period_close' 0265_salary_period_close
+preflight_partial "без 0265" '0265_salary_period_close|0290_rates_by_role' 0265_salary_period_close 0290_rates_by_role
 # 0260 (уведомления родителю о заказе экипировки, #652 этап 8) самостоятельна: на базе без неё preflight не падает, строка 0260 даёт NOT_APPLIED.
 preflight_partial "без 0260" '0260_eq_parent_notify' 0260_eq_parent_notify
 # 0261 (метки турниров только для выбранных матчей, #904) независима; на базе без неё строка 0261 даёт NOT_APPLIED.
