@@ -1,4 +1,3 @@
-import { attendanceStatus } from '../lib/attendanceStatus';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errMsg, fmtDate } from '../lib/coach';
 import { tbilisiToday } from '../lib/campAttention';
@@ -84,7 +83,7 @@ function Attendance({ playerId }: { playerId: string }) {
   const canMore = mode === 'all' && from !== null && from > ATTENDANCE_FLOOR;
   const months: string[] = [];
   for (let m = thisMonth; m >= ATTENDANCE_FLOOR.slice(0, 7); m = addMonths(m, -1)) months.push(m);
-  const count = (s: keyof typeof TONE) => (rows ?? []).filter(r => attendanceStatus(r.status) === s).length;
+  const count = (s: keyof typeof TONE) => (rows ?? []).filter(r => r.status === s).length;
 
   return (
     <>
@@ -123,13 +122,13 @@ function Attendance({ playerId }: { playerId: string }) {
             })}
           </section>
           <ul className="ks-list" aria-label={tr('Тренировки')} style={{ listStyle: 'none', padding: 0, margin: '10px 0 0' }}>
-            {(filter ? rows.filter(r => attendanceStatus(r.status) === filter) : rows).map((r, i) => (
+            {(filter ? rows.filter(r => r.status === filter) : rows).map((r, i) => (
               <li key={`${r.day}|${r.starts_at ?? ''}|${r.kind}|${i}`} className="ks-slot">
                 <span className="ks-slot-main">
                   {r.title}
                   <span className="ks-muted">{[fmtDate(r.day), ...(r.starts_at ? [r.starts_at.slice(0, 5)] : []), ...(r.group_name && r.kind === 'group' ? [r.group_name] : [])].join(' · ')}</span>
                 </span>
-                <Pill tone={TONE[attendanceStatus(r.status)]}>{STATUS_LABEL[attendanceStatus(r.status)]}</Pill>
+                <Pill tone={TONE[r.status]}>{STATUS_LABEL[r.status]}</Pill>
               </li>
             ))}
           </ul>

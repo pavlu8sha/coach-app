@@ -327,7 +327,7 @@ describe('профиль игрока: тренировки', () => {
       tr('2026-11-05', 'unmarked'),
       tr('2026-11-03', 'present'),
       tr('2026-11-01', 'absent'),
-      tr('2026-10-30', 'excused'),
+      tr('2026-10-30', 'absent'),
       { day: '2026-10-29', starts_at: null, kind: 'extra', title: 'Дополнительная тренировка', group_name: null, status: 'present' },
     ];
     await open('Тренировки');

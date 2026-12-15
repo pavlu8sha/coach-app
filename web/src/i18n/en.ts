@@ -45,7 +45,7 @@ export const EN: Record<string, string> = {
   'Завершен': 'Finished',
   'Был': 'Present',
   'Не был': 'Absent',
-  'Пропуск': 'Excused',
+  'Пропуск': 'Missed',
   'Прошло': 'Past',
   'Матч': 'Match',
   'Время изменено': 'Time changed',

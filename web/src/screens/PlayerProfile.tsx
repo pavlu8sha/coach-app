@@ -1,4 +1,3 @@
-import { attendanceStatus } from '../lib/attendanceStatus';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavState } from '../nav';
 import { fmtDate, playerTeam, plural, errMsg } from '../lib/coach';
@@ -29,7 +28,7 @@ interface MatchInfo { played_on: string; team: string; opponent: string | null; 
 interface MatchRow { match_id: string; played: boolean; goals: number; best?: boolean; performance_rating?: number | null; matches: MatchInfo | null }
 /** Строка списка матчей ребенка: матч и его участие (если запись есть) */
 interface ChildMatch { id: string; m: MatchInfo; part: Part | undefined }
-export interface TrainingRow { day: string; starts_at: string | null; kind: 'group' | 'guest' | 'individual' | 'goalkeeper' | 'extra'; title: string; group_name: string | null; status: 'present' | 'absent' | 'excused' | 'unmarked' }
+export interface TrainingRow { day: string; starts_at: string | null; kind: 'group' | 'guest' | 'individual' | 'goalkeeper' | 'extra'; title: string; group_name: string | null; status: 'present' | 'absent' | 'unmarked' }
 
 const WINDOW = 90; // дней в одной порции ленты
 const MAX_BACK = 360; // лента не глубже примерно года (четыре порции)
@@ -42,8 +41,8 @@ const shiftDay = (iso: string, d: number) => {
   return t.toISOString().slice(0, 10);
 };
 
-export const STATUS_LABEL: Record<Exclude<TrainingRow['status'], 'excused'>, string> = { present: tr('Был'), absent: tr('Не был'), unmarked: tr('Нет отметки') };
-const STATUS_TONE: Record<Exclude<TrainingRow['status'], 'excused'>, Tone> = { present: 'success', absent: 'danger', unmarked: 'neutral' };
+export const STATUS_LABEL: Record<TrainingRow['status'], string> = { present: tr('Был'), absent: tr('Не был'), unmarked: tr('Нет отметки') };
+const STATUS_TONE: Record<TrainingRow['status'], Tone> = { present: 'success', absent: 'danger', unmarked: 'neutral' };
 
 function Line({ label, value }: { label: string; value: string }) {
   return (
@@ -70,7 +69,7 @@ function Trainings(props: { rows: TrainingRow[] | null; error: string | null; bu
                 {r.title}
                 <span className="ks-muted">{[fmtDate(r.day), ...(r.starts_at ? [r.starts_at.slice(0, 5)] : []), ...(r.group_name && r.kind === 'group' ? [r.group_name] : [])].join(' · ')}</span>
               </span>
-              <Pill tone={STATUS_TONE[attendanceStatus(r.status)]}>{STATUS_LABEL[attendanceStatus(r.status)]}</Pill>
+              <Pill tone={STATUS_TONE[r.status]}>{STATUS_LABEL[r.status]}</Pill>
             </li>
           ))}
         </ul>
@@ -266,7 +265,7 @@ export default function PlayerProfile({ playerId, onBack }: { playerId: string; 
   }
 
   const goals = matches.reduce((s, m) => s + (m.goals ?? 0), 0);
-  const lastPresent = train?.find(r => attendanceStatus(r.status) === 'present');
+  const lastPresent = train?.find(r => r.status === 'present');
   const canMore = trainFrom !== null && trainFrom > shiftDay(tbilisiToday(), -(MAX_BACK - 1));
   const profile = player.player_profiles;
   const currentJersey = profile && profile.jersey_number !== null

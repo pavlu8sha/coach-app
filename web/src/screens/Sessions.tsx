@@ -1,4 +1,3 @@
-import { attendanceStatus } from '../lib/attendanceStatus';
 import { useEffect, useState } from 'react';
 import { coachError, DAYS, fmtShort, isoDow, today, type CoachGroup, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
@@ -24,7 +23,7 @@ const isMissingRpc = (e: unknown): boolean => {
   return m.includes('Could not find the function public.group_roster_on_date');
 };
 
-type Status = 'present' | 'absent' | 'excused';
+type Status = 'present' | 'absent';
 interface Slot { id?: string; group_id: string; weekday: number; kind: string; starts_at?: string; ends_at?: string | null; location?: string | null }
 interface Player { id: string; full_name: string }
 
@@ -225,7 +224,7 @@ function Roster({ gid, date }: { gid: string; date: string }) {
   if (error) return <Failure title={tr('Не удалось загрузить занятие')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   if (!players) return <Loading />;
 
-  const count = (st: Status) => players.filter(p => attendanceStatus(marks[p.id]) === st).length;
+  const count = (st: Status) => players.filter(p => marks[p.id] === st).length;
   const was = count('present'), absent = count('absent');
   const setAll = (st: Status | null) => {
     const all: Record<string, Status> = {};
@@ -260,7 +259,7 @@ function Roster({ gid, date }: { gid: string; date: string }) {
             <div className="ks-mark" key={p.id} role="group" aria-label={tr('Посещаемость: {full_name}', { full_name: p.full_name })}>
               <b>{p.full_name}</b>
               {([['present', tr('Был')], ['absent', tr('Не был')]] as [Status, string][]).map(([st, label]) => (
-                <button key={st} type="button" className={`mk ${st}${attendanceStatus(marks[p.id]) === st ? ' on' : ''}`} aria-pressed={attendanceStatus(marks[p.id]) === st} onClick={() => set(p.id, st)}>
+                <button key={st} type="button" className={`mk ${st}${marks[p.id] === st ? ' on' : ''}`} aria-pressed={marks[p.id] === st} onClick={() => set(p.id, st)}>
                   {label}
                 </button>
               ))}

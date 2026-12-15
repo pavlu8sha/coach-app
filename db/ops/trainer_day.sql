@@ -5,7 +5,6 @@ select g.name as группа,
        count(a.player_id) as отметок,
        count(a.player_id) filter (where a.status = 'present') as были,
        count(a.player_id) filter (where a.status = 'absent') as не_были,
-       count(a.player_id) filter (where a.status = 'excused') as уважительная,
        (select count(*) from players pl where pl.group_id = g.id and pl.status = 'active') as активных_в_группе,
        exists (select 1 from weekly_schedule w where w.group_id = g.id and w.weekday = extract(isodow from (select d from p))::int) as по_расписанию
 from groups g

@@ -37,7 +37,7 @@ describe('«Занятия»', () => {
   it('прежние отметки подгружаются, сохранять без изменений нельзя', async () => {
     seed();
     fake.db.sessions = [{ id: 'sid-1', group_id: 'g1', source_key: `ATT|${today()}` }];
-    fake.db.attendance = [{ session_id: 'sid-1', player_id: 'p1', status: 'excused' }];
+    fake.db.attendance = [{ session_id: 'sid-1', player_id: 'p1', status: 'absent' }];
     render(<Sessions groups={groups} />);
     await screen.findByText('Иванов Петр');
     expect(screen.getByRole('button', { name: 'Не был', pressed: true })).toBeInTheDocument();

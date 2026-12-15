@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0291 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0292 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -571,6 +571,12 @@ with m(migration, applied) as (values
     and not has_function_privilege('authenticated', to_regprocedure('public.debt_reminder_plan(uuid,date)'), 'execute')
     and exists (select 1 from pg_constraint where conrelid = to_regclass('public.debt_reminder_recipients')
                 and conname = 'debt_reminder_recipients_reason_check' and pg_get_constraintdef(oid) like '%no_access%')
+  ), false)),
+  ('0292_attendance_two_statuses', coalesce((
+    exists (select 1 from pg_constraint where conrelid = to_regclass('public.attendance')
+            and conname = 'attendance_two_statuses' and convalidated)
+    and pg_get_functiondef(to_regprocedure('public.mark_attendance(uuid,jsonb)'))
+        like '%st is null or st not in (''present'', ''absent'')%'
   ), false))
 ),
 overrides(migration, status) as (

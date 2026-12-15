@@ -63,7 +63,7 @@ select throws_ok($$insert into attendance (session_id, player_id, status) select
 select lives_ok($$select mark_attendance((select id from sessions where source_key = 'ATT|2026-10-19'),
   '[{"player_id":"00000000-0000-0000-0000-00000000d001","status":"present"},
     {"player_id":"00000000-0000-0000-0000-00000000d002","status":"present"},
-    {"player_id":"00000000-0000-0000-0000-00000000d003","status":"excused"}]'::jsonb)$$, 'тренер отмечает посещаемость');
+    {"player_id":"00000000-0000-0000-0000-00000000d003","status":"absent"}]'::jsonb)$$, 'тренер отмечает посещаемость');
 select is((select count(*)::int from attendance), 3, 'три отметки записаны');
 select is((select count(*)::int from point_events where source_type = 'session'), 2, 'баллы только тем, кто пришёл');
 select is((select occurred_on from point_events limit 1), '2026-10-19'::date, 'дата начисления — день занятия');

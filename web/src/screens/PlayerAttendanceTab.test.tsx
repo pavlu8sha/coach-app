@@ -16,7 +16,7 @@ const calls = () => fake.rpcCalls('player_training_history') as { p: string; p_f
 
 describe('вкладка «Посещаемость» (#924)', () => {
   it('Т2.2/Т2.3/Т2.5: текущий месяц по умолчанию; запрос по этому игроку; статусы словами', async () => {
-    fake.rpc.player_training_history = () => [tr(today, 'present'), tr(today, 'absent', { kind: 'individual', title: 'Индивидуальное', group_name: null }), tr(today, 'excused'), tr(today, 'unmarked', { starts_at: null })];
+    fake.rpc.player_training_history = () => [tr(today, 'present'), tr(today, 'absent', { kind: 'individual', title: 'Индивидуальное', group_name: null }), tr(today, 'absent'), tr(today, 'unmarked', { starts_at: null })];
     render(<PlayerAttendanceTab playerId="p1" />);
     const list = within(await screen.findByRole('list', { name: 'Тренировки' }));
     expect(list.getAllByText('Не был')).toHaveLength(2);
@@ -26,7 +26,7 @@ describe('вкладка «Посещаемость» (#924)', () => {
   });
 
   it('Т2.6: сводка считает все пропуски вместе, «Нет отметки» не пропуск', async () => {
-    fake.rpc.player_training_history = () => [tr(today, 'present'), tr(today, 'present'), tr(today, 'absent'), tr(today, 'excused'), tr(today, 'unmarked'), tr(today, 'unmarked'), tr(today, 'unmarked')];
+    fake.rpc.player_training_history = () => [tr(today, 'present'), tr(today, 'present'), tr(today, 'absent'), tr(today, 'absent'), tr(today, 'unmarked'), tr(today, 'unmarked'), tr(today, 'unmarked')];
     render(<PlayerAttendanceTab playerId="p1" />);
     const sum = await screen.findByLabelText('Сводка периода');
     expect(within(sum).getByText('Был').nextSibling).toHaveTextContent('2');

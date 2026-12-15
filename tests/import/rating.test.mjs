@@ -9,7 +9,7 @@ const base = {
   attendance: [
     { session_id: 'S1', player_id: 'P1', status: 'present' },
     { session_id: 'S1', player_id: 'P2', status: 'absent' },
-    { session_id: 'S2', player_id: 'P1', status: 'excused' },
+    { session_id: 'S2', player_id: 'P1', status: 'absent' },
   ],
   matches: [
     { id: 'M1', played_on: '2026-10-10', goals_for: 3, goals_against: 1 },

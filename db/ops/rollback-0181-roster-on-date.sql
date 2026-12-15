@@ -21,7 +21,7 @@ begin
   for m in select * from jsonb_array_elements(marks) loop
     pid := (m->>'player_id')::uuid;
     st := m->>'status';
-    if st not in ('present', 'absent', 'excused') then raise exception 'invalid status'; end if;
+    if st not in ('present', 'absent') then raise exception 'invalid status'; end if;
     if not exists (select 1 from players where id = pid and group_id = sess.group_id) then raise exception 'player not in group'; end if;
     insert into attendance (session_id, player_id, status, marked_by, marked_at)
       values (s, pid, st, current_user_id(), now())

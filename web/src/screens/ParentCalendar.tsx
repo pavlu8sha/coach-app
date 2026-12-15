@@ -19,7 +19,7 @@ interface CalendarEvent {
   title: string;
   location: string | null;
   event_status: 'past' | 'completed' | 'upcoming' | 'cancelled';
-  attendance_status: 'present' | 'absent' | 'excused' | 'played' | 'not_played' | null;
+  attendance_status: 'present' | 'absent' | 'played' | 'not_played' | null;
 }
 
 // Маркеры событий (#734): цвет из токенов (контраст ≥ 3:1 на выбранном и обычном дне в обеих темах), тип еще и формой: матч ромб, тренировка круг
@@ -56,7 +56,7 @@ function statusLabel(event: CalendarEvent) {
   if (event.event_type === 'match' && event.event_status === 'completed') return tr('Завершен');
   if (event.event_status === 'past') {
     if (event.attendance_status === 'present') return tr('Был');
-    if (event.attendance_status === 'absent' || event.attendance_status === 'excused') return tr('Не был');
+    if (event.attendance_status === 'absent') return tr('Не был');
     return tr('Прошло');
   }
   if (event.event_type === 'match') return tr('Матч');
