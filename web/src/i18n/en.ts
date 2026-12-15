@@ -3,6 +3,15 @@
  * Страж i18n.test.ts проверяет, что у каждой строки переведенных экранов есть перевод.
  */
 export const EN: Record<string, string> = {
+  'Отклонить запрос?': 'Reject request?',
+  'Родитель увидит причину отказа, если ее указать.': 'The parent will see the reason if you provide one.',
+  'Отклоняем…': 'Rejecting…',
+  'Отклонить запрос': 'Reject request',
+  'Причина отказа (необязательно)': 'Reason for rejection (optional)',
+  'Не удалось отклонить запрос. Попробуйте еще раз.': 'Could not reject the request. Try again.',
+  'Не удалось загрузить запросы на удаление данных': 'Could not load data deletion requests',
+  'Повторите загрузку, чтобы проверить список.': 'Retry to check the list.',
+  'Запросов на удаление данных нет': 'No data deletion requests',
   'Матчей сыграно: {played} · голов: {goals}': 'Matches played: {played} · goals: {goals}',
   'Профиль игрока: {name}': 'Player profile: {name}',
   'Профиль игрока': 'Player profile',

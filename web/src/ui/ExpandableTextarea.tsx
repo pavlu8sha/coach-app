@@ -66,9 +66,14 @@ export function ExpandableTextarea({ label, value, onChange, rows = 6, maxLength
 
   useEffect(() => {
     if (!expanded) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setExpanded(false); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      // Сначала свернуть вложенный редактор, не закрывая диалог под ним.
+      e.stopImmediatePropagation();
+      setExpanded(false);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [expanded]);
 
   const field = (
