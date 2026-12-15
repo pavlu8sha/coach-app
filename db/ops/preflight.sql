@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0294 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0300 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -607,6 +607,17 @@ with m(migration, applied) as (values
     and pg_get_functiondef(to_regprocedure('public.camp_notify_event()')) like '%public.camp_enqueue_signup_admins(c.club_id,%'
     and pg_get_functiondef(to_regprocedure('public.camp_notify_event()')) like '%camp_signup_notify_enabled%'
     and pg_get_functiondef(to_regprocedure('public.camp_notify_event()')) like '%camp_notify_enabled(c.club_id)%'
+  ), false)),
+  ('0300_training_log_rpc_club_scope', coalesce((
+    to_regprocedure('public.tl_legacy_admin_club()') is not null
+    and not has_function_privilege('anon', to_regprocedure('public.tl_legacy_admin_club()'), 'execute')
+    and not has_function_privilege('authenticated', to_regprocedure('public.tl_legacy_admin_club()'), 'execute')
+    and not has_function_privilege('service_role', to_regprocedure('public.tl_legacy_admin_club()'), 'execute')
+    and (select count(*) = 3 from pg_proc p where p.oid in (
+      to_regprocedure('public.tl_add(date,text,text,text,time,time,text,boolean)'),
+      to_regprocedure('public.tl_confirm(date,text,text,time,time,text,text[])'),
+      to_regprocedure('public.tl_edit_session(date,text,time,time,time,text)'))
+      and p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%public.tl_legacy_admin_club()%')
   ), false))
 ),
 overrides(migration, status) as (
