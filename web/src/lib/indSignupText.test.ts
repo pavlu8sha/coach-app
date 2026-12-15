@@ -88,4 +88,12 @@ describe('текст списка записавшихся', () => {
     expect(t.replace(/Прием мяча и удары по воротам/g, '')).not.toMatch(/[Ѐ-ӿ]/);
     expect(signupText([sat], caps, 'reminder', '2026-12-12').startsWith('Hello!\n\n')).toBe(true);
   });
+
+  it('М10: свое число мест занятия важнее клубного; без него — клубное', () => {
+    const own: SignupSession = { ...sunGk, id: 'd', capacity: 4 };
+    expect(signupText([own], caps, 'list', '2026-12-08')).toContain('1 — Gilichinskiy Shunya\nЕсть 3 свободных места!');
+    const ind3: SignupSession = { ...sat, id: 'e', capacity: 3 };
+    expect(signupText([ind3], caps, 'list', '2026-12-08')).not.toContain('свободн'); // 4 записано при 3 местах: строки нет
+    expect(signupText([{ ...sunGk, capacity: null }], caps, 'list', '2026-12-08')).toContain('Есть 6 свободных мест!');
+  });
 });
