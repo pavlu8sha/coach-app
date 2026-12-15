@@ -93,6 +93,7 @@ create table if not exists owner_private.pay_rate_events (
   work_date date not null,
   amount numeric(12,2) not null check (amount > 0 and amount <= 100000),
   reason text not null check (char_length(reason) between 1 and 500),
+  accrual_id uuid,
   created_by uuid references public.users(id),
   created_at timestamptz not null default clock_timestamp(),
   voided_at timestamptz,
@@ -100,6 +101,7 @@ create table if not exists owner_private.pay_rate_events (
   void_reason text check (void_reason is null or char_length(void_reason) between 1 and 500),
   constraint pay_rate_events_void_check check ((voided_at is null and voided_by is null and void_reason is null) or (voided_at is not null and void_reason is not null))
 );
+alter table owner_private.pay_rate_events add column if not exists accrual_id uuid;
 create unique index if not exists pay_rate_events_active_uq on owner_private.pay_rate_events (club_id, source, source_key) where voided_at is null;
 alter table owner_private.pay_rate_events enable row level security;
 revoke all on owner_private.pay_rate_events from public, anon, authenticated, service_role;
@@ -186,7 +188,8 @@ begin
 end $$;
 
 -- Р5, Р6. Задать ставку на событие. Прежняя ставка на это событие отменяется; если событие уже начислено,
--- начисление отменяется с причиной и создаётся новое на новую сумму. В закрытом месяце 'period closed', ничего не меняется.
+-- начисление отменяется с причиной и создаётся новое на новую сумму (его id хранится в accrual_id, чтобы следующая ставка на это
+-- событие заменила уже его). В закрытом месяце 'period closed', ничего не меняется.
 create or replace function public.owner_pay_rate_event_set(p_source text, p_source_key text, p_amount numeric, p_reason text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare club uuid; amt numeric; why text; nm text; wd date; ttl text; per date;
@@ -215,8 +218,11 @@ begin
   insert into public.audit_log (actor_id, action, entity, entity_id, before, after)
     values (public.current_user_id(), 'owner_pay_rate_event.set', 'pay_rate_event', e.id, case when old.id is null then null else to_jsonb(old) end, to_jsonb(e));
   -- Уже начисленное событие в открытом месяце: отменить и начислить по новой ставке.
+  -- Начисление события: по расчёту (source_key) или созданное прежней ставкой на это событие.
   select * into acc from owner_private.salary_accruals a
-    where a.club_id = club and a.source = p_source and a.source_key = p_source_key and a.voided_at is null for update;
+    where a.club_id = club and a.voided_at is null
+      and ((a.source = p_source and a.source_key = p_source_key) or (old.accrual_id is not null and a.id = old.accrual_id))
+    order by a.created_at desc limit 1 for update;
   if found then
     update owner_private.salary_accruals a set voided_at = now(), voided_by = public.current_user_id(), void_reason = 'ставка на событие изменена'
       where a.id = acc.id;
@@ -230,6 +236,7 @@ begin
         public.current_user_id()) returning * into na;
     insert into public.audit_log (actor_id, action, entity, entity_id, after)
       values (public.current_user_id(), 'owner_salary_accrual.add', 'owner_salary_accrual', na.id, to_jsonb(na));
+    update owner_private.pay_rate_events x set accrual_id = na.id where x.id = e.id returning * into e;
   end if;
   return owner_private.pay_rate_event_to_json(e) || jsonb_build_object('reaccrued', na.id is not null);
 end $$;
