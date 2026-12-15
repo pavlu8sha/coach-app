@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEBT_START } from '../lib/debtSeason';
 import { fake } from '../test/fakeSupabase';
@@ -322,5 +322,76 @@ describe('следующий месяц на карточке: красный т
     seed();
     render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
     expect((await pillOf(/Январь 2027/)).className).toContain('danger');
+  });
+});
+
+describe('ручной Telegram родителя в реестре (#699)', () => {
+  it('создает ручной контакт после явного подтверждения; актуальный адрес запрашивает при открытии', async () => {
+    seed();
+    const telegramOpen = vi.fn();
+    vi.stubGlobal('Telegram', { WebApp: { openTelegramLink: telegramOpen } });
+    try {
+      fake.rpc.player_manual_telegram_contact = (a: { p_action: string }) => a.p_action === 'status' ? { state: 'missing' }
+        : a.p_action === 'confirm' ? { state: 'ready', canRevoke: true } : { state: 'ready', canRevoke: true, username: 'SyntheticParent' };
+      render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Указать контакт' }));
+      fireEvent.change(screen.getByLabelText('Имя пользователя личного Telegram'), { target: { value: '@SyntheticParent' } });
+      const save = screen.getByRole('button', { name: 'Сохранить контакт' });
+      expect(save).toBeDisabled();
+      fireEvent.click(screen.getByRole('checkbox'));
+      fireEvent.click(save);
+      fireEvent.click(await screen.findByRole('button', { name: 'Написать в Telegram' }));
+      await screen.findByText(/внесен администратором/);
+      expect(fake.rpcCalls('player_manual_telegram_contact')).toEqual([
+        { p_player: 'p1', p_action: 'status' },
+        { p_player: 'p1', p_action: 'confirm', p_username: '@SyntheticParent', p_confirmed: true },
+        { p_player: 'p1', p_action: 'open' },
+      ]);
+      expect(telegramOpen).toHaveBeenCalledExactlyOnceWith('https://t.me/SyntheticParent');
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('не открывает Telegram, если согласие отозвали между показом кнопки и нажатием', async () => {
+    seed();
+    const telegramOpen = vi.fn();
+    vi.stubGlobal('Telegram', { WebApp: { openTelegramLink: telegramOpen } });
+    try {
+      fake.rpc.player_manual_telegram_contact = (a: { p_action: string }) => a.p_action === 'status'
+        ? { state: 'ready', canRevoke: true } : { state: 'blocked', canRevoke: true };
+      render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Написать в Telegram' }));
+      expect(await screen.findByText(/проверьте согласие/)).toBeVisible();
+      expect(telegramOpen).not.toHaveBeenCalled();
+      expect(screen.queryByRole('button', { name: 'Написать в Telegram' })).not.toBeInTheDocument();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('без группы не открывает диалог и позволяет только отозвать ранее сохраненный контакт', async () => {
+    seed();
+    fake.rpc.player_manual_telegram_contact = (a: { p_action: string }) => a.p_action === 'status'
+      ? { state: 'withdraw_only', canRevoke: true } : { state: 'revoked' };
+    render(<PlayerCard player={{ ...player, group_id: null, group_name: null }} onBack={() => {}} onEdit={() => {}} />);
+    const revoke = await screen.findByRole('button', { name: 'Отозвать контакт' });
+    expect(screen.queryByRole('button', { name: 'Написать в Telegram' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Указать контакт' })).not.toBeInTheDocument();
+    fireEvent.click(revoke);
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Telegram родителя' })).not.toBeInTheDocument());
+    expect(fake.rpcCalls('player_manual_telegram_contact')).toEqual([
+      { p_player: 'p1', p_action: 'status' }, { p_player: 'p1', p_action: 'revoke' },
+    ]);
+  });
+
+  it('при сетевой ошибке не использует адрес из предыдущего ответа', async () => {
+    seed();
+    const telegramOpen = vi.fn();
+    vi.stubGlobal('Telegram', { WebApp: { openTelegramLink: telegramOpen } });
+    try {
+      fake.rpc.player_manual_telegram_contact = (a: { p_action: string }) => a.p_action === 'status'
+        ? { state: 'ready', username: 'SyntheticParent' } : { error: { message: 'network' } };
+      render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Написать в Telegram' }));
+      expect(await screen.findByText('Не удалось проверить или сохранить контакт родителя.')).toBeVisible();
+      expect(telegramOpen).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); }
   });
 });

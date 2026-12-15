@@ -9,6 +9,7 @@ import { useNavState } from '../nav';
 import { PlayerDues } from './CashDesk';
 import PlayerStatusPanel from './PlayerStatusPanel';
 import PlayerPayMode from './PlayerPayMode';
+import PlayerParentTelegram from './PlayerParentTelegram';
 import { Failure, Loading } from './Message';
 import { EquipmentTab, MatchesTab, PointsTab, SessionsTab } from './PlayerCardTabs';
 import PlayerAttendanceTab from './PlayerAttendanceTab';
@@ -130,6 +131,7 @@ export default function PlayerCard({ player, onBack, onEdit, onStatus, managed }
       </div>
       <PlayerStatusPanel playerId={player.id} status={status} externalId={player.external_id} onChanged={st => { setStatus(st); onStatus?.(st); }} />
       <PlayerPayMode playerId={player.id} />
+      <PlayerParentTelegram key={`${player.id}:${player.group_id ?? ""}:${status}`} playerId={player.id} withdrawOnly={!player.group_id || status !== "active"} />
       <button type="button" className="ks-btn secondary" onClick={onEdit}>{tr('Изменить данные')}</button>
 
       <Segmented label={tr('Раздел карточки')} value={tab} onChange={setTab} items={[
