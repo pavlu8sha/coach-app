@@ -613,6 +613,23 @@ with m(migration, applied) as (values
     and pg_get_functiondef(to_regprocedure('public.camp_notify_event()')) like '%public.camp_enqueue_signup_admins(c.club_id,%'
     and pg_get_functiondef(to_regprocedure('public.camp_notify_event()')) like '%camp_signup_notify_enabled%'
     and pg_get_functiondef(to_regprocedure('public.camp_notify_event()')) like '%camp_notify_enabled(c.club_id)%'
+  ), false)),
+  ('0295_trainer_registry', coalesce((
+    (select count(*) = 2 from pg_class where oid in (to_regclass('public.trainers'),to_regclass('public.trainer_groups'))
+      and relrowsecurity
+      and not has_table_privilege('authenticated',oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      and not has_table_privilege('anon',oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      and not has_table_privilege('service_role',oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'))
+    and (select count(*) = 5 from pg_proc p where p.oid in (
+      to_regprocedure('public.trainer_list(boolean)'),to_regprocedure('public.trainer_save(uuid,integer,text,uuid[])'),
+      to_regprocedure('public.trainer_set_status(uuid,integer,text)'),to_regprocedure('public.trainer_account(text)'),
+      to_regprocedure('public.trainer_link_user(uuid,integer,uuid)'))
+      and p.prosecdef and p.proconfig = array['search_path=""']
+      and has_function_privilege('authenticated',p.oid,'execute')
+      and not has_function_privilege('anon',p.oid,'execute')
+      and not has_function_privilege('service_role',p.oid,'execute')
+      and not exists (select 1 from aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+                      where a.privilege_type='EXECUTE' and a.grantee not in (p.proowner,(select oid from pg_roles where rolname = 'authenticated'))))
   ), false))
 ),
 overrides(migration, status) as (

@@ -1,5 +1,6 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { resetDetachedNav } from '../nav';
 import { today } from '../lib/coach';
 import { DEBT_START } from '../lib/debtSeason';
 import { setLangForTests } from '../i18n';
@@ -50,7 +51,7 @@ function seed() {
 async function openPlayer() {
   render(<CashDesk />);
   fireEvent.change(screen.getByLabelText(/^Игрок/), { target: { value: 'Иванов' } });
-  fireEvent.click(await screen.findByRole('button', { name: /Иванов Петр/ }));
+  fireEvent.click(await screen.findByRole('button', { name: /^Иванов Петр.*U9-A/ }));
   fireEvent.click(await screen.findByRole('button', { name: 'Наличные' }));
 }
 // отмена оплаты: «⋯» у строки → пункт «Отменить оплату» (окно подтверждения открывается после него)
@@ -143,7 +144,10 @@ describe('«Прием оплат»', () => {
 
   it('абонемент: «Оплатить со скидкой» при duplicate применяет скидку и сообщает, что платеж не создавался заново (#724)', async () => {
     seed();
-    fake.rpc.payment_add = () => ({ data: { id: 'x1', duplicate: true } });
+    fake.rpc.payment_add = ({req, amt, d, fm, mth}) => {
+      fake.db.payments.push({ id: 'duplicate-discount', player_id: 'p1', request_id: req, recorded_by: 'u', amount: amt, paid_on: d, method: mth, for_month: fm });
+      return { data: { id: 'duplicate-discount', duplicate: true } };
+    };
     await openPlayer();
     await screen.findByText(/Внесено 50 ₾ из 165 ₾/);
     const sub = card(/Внесено 50 ₾ из 165 ₾/);
@@ -159,7 +163,10 @@ describe('«Прием оплат»', () => {
   it('абонемент: «Оплатить со скидкой», платеж записан, скидка упала, повтор: тот же ключ (duplicate), второй платеж не создается; повторяется только скидка (#724)', async () => {
     seed();
     let n = 0;
-    fake.rpc.payment_add = () => ({ data: { id: 'x1', duplicate: ++n > 1 } });
+    fake.rpc.payment_add = ({req, amt, d, fm, mth}) => {
+      if (++n === 1) fake.db.payments.push({ id: 'partial-discount', player_id: 'p1', request_id: req, recorded_by: 'u', amount: amt, paid_on: d, method: mth, for_month: fm });
+      return { data: { id: 'partial-discount', duplicate: n > 1 } };
+    };
     await openPlayer();
     await screen.findByText(/Внесено 50 ₾ из 165 ₾/);
     const sub = card(/Внесено 50 ₾ из 165 ₾/);
@@ -179,6 +186,35 @@ describe('«Прием оплат»', () => {
     expect(keys[0]).toBe(keys[1]);
     expect(fake.writes('payments')).toHaveLength(0);
     expect(await screen.findByText('Этот платеж уже был записан ранее, второй не создан.')).toBeInTheDocument();
+  });
+
+  it('завершает скидку после потери ответа и перезагрузки, даже если прежний платеж больше нового остатка', async () => {
+    seed();
+    fake.rpc.payment_add = ({ req, amt, d, mth, fm }) => {
+      if (fake.rpcCalls('payment_add').length > 1) return { data: { id: 'discount-p1', duplicate: true } };
+      fake.db.payments.push({ id: 'discount-p1', player_id: 'p1', request_id: req, recorded_by: 'u', amount: amt, paid_on: d, method: mth, for_month: fm, pay_month: fm, players: { full_name: 'Иванов Петр' } });
+      return { error: { message: 'Failed to fetch' } };
+    };
+    await openPlayer();
+    await screen.findByText(/Внесено 50 ₾ из 165 ₾/);
+    let sub = card(/Внесено 50 ₾ из 165 ₾/);
+    fireEvent.click(within(sub).getByRole('button', { name: 'Принять оплату' }));
+    fireEvent.change(within(sub).getByLabelText(/Сумма/), { target: { value: '100' } });
+    fireEvent.click(within(sub).getByRole('button', { name: 'Оплатить со скидкой' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Оплатить' }));
+    await waitFor(() => expect(fake.paymentKeys()).toHaveLength(1));
+    expect(fake.writes('subscriptions', 'upsert')).toHaveLength(0);
+    cleanup();
+    resetDetachedNav();
+    await openPlayer();
+    await screen.findByText(/Внесено 150 ₾ из 165 ₾/);
+    sub = card(/Внесено 150 ₾ из 165 ₾/);
+    fireEvent.click(within(sub).getByRole('button', { name: 'Принять оплату' }));
+    fireEvent.change(within(sub).getByLabelText(/Сумма/), { target: { value: '100' } });
+    fireEvent.click(await within(sub).findByRole('button', { name: /Завершить скидку/ }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /Завершить скидку/ }));
+    await waitFor(() => expect(fake.writes('subscriptions', 'upsert')).toHaveLength(1));
+    expect(fake.paymentKeys()).toHaveLength(1);
   });
 
   it('разовое посещение другой группы показано отдельным разделом и платится через session_guest_set_paid', async () => {
