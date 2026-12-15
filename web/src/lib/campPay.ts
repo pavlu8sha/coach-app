@@ -19,7 +19,7 @@ export async function campPay(p: CampPayInput): Promise<{ error: { message: stri
   try {
     const { data, error } = await supabase.auth.getSession();
     if (!error) session = data.session;
-  } catch { /* Не отправляем платёж без известной сессии. */ }
+  } catch { /* Не отправляем платеж без известной сессии. */ }
   if (!session?.user?.id || !session.access_token) return { error: { message: 'not authenticated' }, duplicate: false };
   const args = { ...p, mth: p.mth?.trim() || null, cmt: p.cmt?.trim() || null };
   const slot = JSON.stringify([session.user.id, args.pid, args.amt, args.k, args.d, args.mth, args.cmt]);
@@ -33,7 +33,7 @@ export async function campPay(p: CampPayInput): Promise<{ error: { message: stri
     } catch { return { error: { message: 'camp payment key unavailable' }, duplicate: false }; }
     pending.set(slot, ticket);
   }
-  // Не подменяем автора ключа, если учётная запись успела измениться между получением сессии и отправкой.
+  // Не подменяем автора ключа, если учетная запись успела измениться между получением сессии и отправкой.
   let reply: { id?: string; duplicate?: boolean } | null;
   try {
     const result = await supabase.rpc('camp_pay', { ...args, req: ticket.req }).setHeader('Authorization', `Bearer ${session.access_token}`);
