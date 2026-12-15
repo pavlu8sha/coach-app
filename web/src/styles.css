@@ -98,3 +98,9 @@ h3 { font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; color
 /* «Оплаты», строка игрока: имя и фамилия в одну строку, бейдж суммы справа и при скидке переносится внутри себя (#706, #1044) */
 .ks-pay-head > b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ks-pay-head > .ks-pill { white-space: normal; max-width: 55%; text-align: right; justify-content: flex-end; }
+
+.guardian-coverage .ks-line { min-height: var(--ks-tap); }
+.guardian-coverage .ks-select { width: 100%; margin-bottom: 12px; }
+.guardian-coverage .ks-seg { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.guardian-coverage .ks-seg button { white-space: normal; overflow-wrap: anywhere; padding-inline: 2px; }
+.guardian-coverage .ks-row-title { overflow-wrap: anywhere; white-space: normal; }

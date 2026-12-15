@@ -3,6 +3,16 @@
  * Страж i18n.test.ts проверяет, что у каждой строки переведенных экранов есть перевод.
  */
 export const EN: Record<string, string> = {
+  'Есть привязка': 'Linked',
+  'Без привязки': 'Unlinked',
+  'Нет активных игроков': 'No active players',
+  'Привязки родителей': 'Parent links',
+  'Не удалось загрузить привязки родителей.': 'Could not load parent links.',
+  'Привязано': 'Linked',
+  'Считаем активных игроков, у которых есть хотя бы один родитель с действующим доступом.': 'Counts active players with at least one parent who currently has access.',
+  'Имя или фамилия': 'First or last name',
+  'Привязаны': 'Linked',
+  'Найдено игроков: {n}': 'Players found: {n}',
   'Отклонить запрос?': 'Reject request?',
   'Родитель увидит причину отказа, если ее указать.': 'The parent will see the reason if you provide one.',
   'Отклоняем…': 'Rejecting…',
