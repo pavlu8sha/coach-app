@@ -160,7 +160,7 @@ describe('экран на английском', () => {
     expect(ledgerLabel({ source_type: 'group_session', components: {} } as never).title).toBe('Training — attended');
   });
   it('Я17: экраны владельца и передача наличных без русского текста вне tr(); значения способа оплаты из базы не переводятся', () => {
-    const files = ['OwnerBudget', 'OwnerDirections', 'OwnerExpenses', 'OwnerIncome', 'OwnerOtherIncome', 'OwnerPayRates', 'OwnerReport', 'OwnerSalaries', 'CashHandover'].map(n => `../screens/${n}.tsx`);
+    const files = ['OwnerBudget', 'OwnerDirections', 'OwnerExpenses', 'OwnerIncome', 'OwnerOtherIncome', 'OwnerPayRates', 'OwnerReport', 'OwnerSalaries', 'OwnerEventRates', 'CashHandover'].map(n => `../screens/${n}.tsx`);
     for (const f of files) {
       const src = SOURCES[f];
       expect(src, f).toBeTruthy();
