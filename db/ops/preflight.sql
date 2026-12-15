@@ -555,7 +555,7 @@ with m(migration, applied) as (values
   ), false)),
   ('0290_rates_by_role', coalesce((
     to_regclass('owner_private.pay_rate_events') is not null
-    and exists (select 1 from information_schema.columns where table_schema = 'owner_private' and table_name = 'pay_rate_events' and column_name = 'accrual_id')
+    and exists (select 1 from pg_attribute where attrelid = to_regclass('owner_private.pay_rate_events') and attname = 'accrual_id' and not attisdropped)
     and to_regprocedure('public.owner_pay_rate_event_set(text,text,numeric,text)') is not null
     and to_regprocedure('public.owner_pay_rate_event_void(uuid,text)') is not null
     and to_regprocedure('public.owner_salary_calc_events(date)') is not null
