@@ -1157,6 +1157,7 @@ export const EN: Record<string, string> = {
   'Нужен возврат': 'Refund needed',
   'Укажите взнос в разделе «Состав и ответы» → «Изменить данные матча».': 'Set the fee in “Squad and replies” → “Edit match details”.',
   'Укажите взнос с игрока в поле выше.': 'Set the fee per player in the field above.',
+  'Новых взносов не назначено.': 'No new fees were assigned.',
   'Игроки добавлены во взнос.': 'Players added to the fee.',
   'Укажите взнос с игрока.': 'Set the fee per player.',
   'Взнос обновлен (у тех, кому не делали скидку и кто не платил).': 'Fee updated (for those without a discount who haven\'t paid).',

@@ -93,6 +93,15 @@ describe('взносы матча с подтверждением: сумма в
     expect(fake.rpcCalls('match_set_fee')).toHaveLength(0);
   });
 
+  it('#844: если каноническая сумма исчезла между чтением и записью, не показывает ложный успех', async () => {
+    seed(30);
+    fake.rpc.match_fee_add = () => 0;
+    await open(true, [{ id: 'p9', name: 'Новый игрок' }]);
+    fireEvent.click(await screen.findByRole('button', { name: /Добавить игроков состава во взнос/ }));
+    expect(await screen.findByText('Новых взносов не назначено.')).toBeInTheDocument();
+    expect(screen.queryByText('Игроки добавлены во взнос.')).toBeNull();
+  });
+
   it('сумма матча 0: «Добавить игроков» не вызывает match_fee_add', async () => {
     seed(0);
     await open(true, [{ id: 'p9', name: 'Новый Игрок' }]);
