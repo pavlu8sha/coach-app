@@ -25,6 +25,8 @@ function readRaw(): string | null {
 
 // Кнопка «Открыть приложение» под сообщением о записи открывает адрес с ?open=booking (docs/BOT_BOOKING_BUTTON_ACCEPTANCE.md, О1).
 // Тот же экран открывает и ссылка t.me/kicksapp?startapp=booking. Другие значения игнорируются.
+// Адрес не меняем: историей браузера управляет только src/nav (страж nav/guard.test.ts); как и ссылка на сбор,
+// значение применяется один раз за запуск.
 export type OpenTarget = 'booking';
 export function openTargetFrom(v: string | null | undefined): OpenTarget | null {
   return v === 'booking' ? 'booking' : null;
@@ -38,18 +40,6 @@ function readOpen(): OpenTarget | null {
   }
   return openTargetFrom(readRaw());
 }
-// Убираем ?open= из адреса, чтобы перезагрузка страницы не открывала экран снова; хэш с данными Telegram сохраняется
-function stripOpen() {
-  try {
-    const u = new URL(window.location.href);
-    if (!u.searchParams.has('open')) return;
-    u.searchParams.delete('open');
-    window.history.replaceState(window.history.state, '', u.pathname + u.search + u.hash);
-  } catch {
-    // не мешаем запуску
-  }
-}
-
 // Один раз за запуск: после применения (или отказа) значение сбрасывается и экран повторно не открывается
 let state: { slug: string | null; open: OpenTarget | null } | null = null;
 const load = () => (state ??= { slug: campSlugFromStart(readRaw()), open: readOpen() });
@@ -66,7 +56,6 @@ export function takeOpenTarget(): OpenTarget | null {
   const s = load();
   const v = s.open;
   s.open = null;
-  stripOpen();
   return v;
 }
 /** Только для тестов. */

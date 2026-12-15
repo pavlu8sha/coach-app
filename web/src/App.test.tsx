@@ -191,7 +191,7 @@ describe('кнопка из бота открывает «Запись на за
     resetStartParam();
     try { localStorage.removeItem('ks.parentMode'); } catch { /* нет хранилища */ }
   });
-  it('родитель: «Расписание» на вкладке «Запись на занятия», ?open убран из адреса', async () => {
+  it('родитель: «Расписание» на вкладке «Запись на занятия» даже при другой последней вкладке', async () => {
     fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'parent' }];
     fake.db.player_guardians = kids;
     saved('payments');
@@ -199,8 +199,6 @@ describe('кнопка из бота открывает «Запись на за
     render(<App />);
     expect(await screen.findByRole('heading', { name: 'Запись на занятия' })).toBeInTheDocument();
     expect(await current()).toEqual(['Расписание']);
-    expect(window.location.search).toBe('');
-    expect(window.location.hash).toBe('#tgWebAppData=abc');
   });
   it('один раз за запуск: после выбора «Календарь» и возврата в раздел запись снова не открывается', async () => {
     fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'parent' }];

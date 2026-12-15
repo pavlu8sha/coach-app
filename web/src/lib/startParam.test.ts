@@ -67,13 +67,11 @@ describe('open=booking', () => {
   it('нет параметра: null', () => {
     expect(peekOpenTarget()).toBeNull();
   });
-  it('один раз за запуск: значение сбрасывается, ?open убирается из адреса, хэш остается', () => {
+  it('один раз за запуск: после применения значение сбрасывается, адрес не меняется', () => {
     window.history.replaceState(null, '', '/?x=1&open=booking#tgWebAppData=abc');
     expect(takeOpenTarget()).toBe('booking');
     expect(takeOpenTarget()).toBeNull();
-    expect(window.location.search).toBe('?x=1');
-    expect(window.location.hash).toBe('#tgWebAppData=abc');
-    resetStartParam();
     expect(peekOpenTarget()).toBeNull();
+    expect(window.location.search).toBe('?x=1&open=booking');
   });
 });
