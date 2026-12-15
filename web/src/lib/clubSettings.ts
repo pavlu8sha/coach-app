@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from './supabase';
+import { tr } from '../i18n';
 
 // Общие настройки клуба (#339): таблица club_settings, читает и пишет администратор.
 // Если записи нет, доступа нет (тренер, родитель) или база не ответила, действует значение по умолчанию из этого файла.
@@ -29,21 +30,21 @@ export interface SettingDef {
 // Ключи совпадают с теми, что пришли из листа «НАСТРОЙКИ» старого приложения (stats.lowPct, ind.capIndividual, ind.capGoalkeepers, equip.discNeedOwn/All, matches.champFee),
 // чтобы прежние значения подхватывались сами. Остальные названия новые.
 export const SETTINGS: SettingDef[] = [
-  { key: 'stats.lowPct', title: 'Порог низкой посещаемости, %', group: 'Посещаемость', kind: 'number', def: '50', min: 0, max: 100, hint: 'Ниже этого процента посещаемость в статистике красная, выше и до порога хорошей желтая.' },
-  { key: 'stats.highPct', title: 'Порог хорошей посещаемости, %', group: 'Посещаемость', kind: 'number', def: '80', min: 0, max: 100, hint: 'От этого процента посещаемость в статистике зеленая. Не ниже порога низкой посещаемости.' },
-  { key: 'groups.order', title: 'Порядок групп в листе посещаемости и в списке сбора (через запятую)', group: 'Посещаемость', kind: 'list', def: '', emptyLabel: 'U7→U13, Ortachala, Isani, затем новые группы, weekends, индивидуальные', hint: 'Новые группы идут после Isani и не теряются. Свой список полностью заменяет этот порядок.' },
-  { key: 'payments.nextMonthDay', title: 'С какого числа в «Оплатах» предлагать следующий месяц', group: 'Оплаты', kind: 'number', def: '22', min: 1, max: 31, integer: true, hint: 'С этого числа экран «Оплаты за месяц» открывается на следующем месяце.' },
-  { key: 'ind.capIndividual', title: 'Мест на индивидуальном занятии', group: 'Занятия', kind: 'number', def: '6', min: 1, max: 100, integer: true, hint: 'По умолчанию 6, как в старом приложении. Пустое поле возвращает это значение.' },
-  { key: 'ind.capGoalkeepers', title: 'Мест на вратарском занятии', group: 'Занятия', kind: 'number', def: '7', min: 1, max: 100, integer: true, hint: 'По умолчанию 7, как в старом приложении. Пустое поле возвращает это значение.' },
-  { key: 'extra.cap', title: 'Мест на дополнительной тренировке', group: 'Занятия', kind: 'number', def: '', emptyLabel: 'без ограничения', min: 1, max: 100, integer: true, hint: 'Пусто — без ограничения. Работает при записи родителями и администратором.' },
-  { key: 'equip.fullPrice', title: 'Без скидки, по полной цене (через запятую)', group: 'Экипировка', kind: 'list', def: 'Носки, Гетры' },
-  { key: 'equip.discNeedOwn', title: 'Скидка: у игрока в итоге есть каждая из позиций, в этом заказе или в прошлых (через запятую; «или» — любая из)', group: 'Экипировка', kind: 'list', def: 'Игровая форма или Вратарская форма, Тренировочная форма, Спортивный костюм, Дождевик' },
-  { key: 'equip.discNeedAll', title: 'Скидка: в этом заказе есть каждая из позиций (через запятую; «или» — любая из)', group: 'Экипировка', kind: 'list', def: 'Игровая форма или Вратарская форма или Тренировочная форма или Спортивный костюм или Дождевик' },
-  { key: 'equip.discPct', title: 'Скидка на комплект, % (0 — без скидки)', group: 'Экипировка', kind: 'number', def: '15', min: 0, max: 90 },
-  { key: 'equip.discRound', title: 'Сумма со скидкой округляется до, ₾', group: 'Экипировка', kind: 'number', def: '5', min: 1, max: 100, integer: true, hint: 'До ближайшего значения, минимум 1 — как в старом приложении.' },
-  { key: CHAMP_FEE_KEY, title: 'Взнос за чемпионат, ₾ — общий', group: 'Матчи', kind: 'number', def: '', emptyLabel: 'не задан', min: 0, max: 100000, hint: 'Подставляется в новый чемпионат, если у команды нет своего значения (ниже). Пусто — взнос вводится вручную.' },
-  { key: GUEST_FEE_KEY, title: 'Разовый взнос гостя за матч чемпионата, ₾', group: 'Матчи', kind: 'number', def: '25', min: 0, max: 100000, hint: 'Игроку, отмеченному в матче чемпионата или фестиваля, но не входящему в заявку события, при сохранении матча назначается этот взнос. По умолчанию 25.' },
-  { key: MATCH_DURATION_KEY, title: 'Длительность матча, минут — общая', group: 'Матчи', kind: 'number', def: String(MATCH_DURATION_DEFAULT), min: 10, max: 600, integer: true, hint: 'Столько минут после начала матч без счета показывается родителям как «Идет», потом как «Прошел, результат не внесен». Свои значения команд ниже.' },
+  { key: 'stats.lowPct', title: tr('Порог низкой посещаемости, %'), group: tr('Посещаемость'), kind: 'number', def: '50', min: 0, max: 100, hint: tr('Ниже этого процента посещаемость в статистике красная, выше и до порога хорошей желтая.') },
+  { key: 'stats.highPct', title: tr('Порог хорошей посещаемости, %'), group: tr('Посещаемость'), kind: 'number', def: '80', min: 0, max: 100, hint: tr('От этого процента посещаемость в статистике зеленая. Не ниже порога низкой посещаемости.') },
+  { key: 'groups.order', title: tr('Порядок групп в листе посещаемости и в списке сбора (через запятую)'), group: tr('Посещаемость'), kind: 'list', def: '', emptyLabel: tr('U7→U13, Ortachala, Isani, затем новые группы, weekends, индивидуальные'), hint: tr('Новые группы идут после Isani и не теряются. Свой список полностью заменяет этот порядок.') },
+  { key: 'payments.nextMonthDay', title: tr('С какого числа в «Оплатах» предлагать следующий месяц'), group: tr('Оплаты'), kind: 'number', def: '22', min: 1, max: 31, integer: true, hint: tr('С этого числа экран «Оплаты за месяц» открывается на следующем месяце.') },
+  { key: 'ind.capIndividual', title: tr('Мест на индивидуальном занятии'), group: tr('Занятия'), kind: 'number', def: '6', min: 1, max: 100, integer: true, hint: tr('По умолчанию 6, как в старом приложении. Пустое поле возвращает это значение.') },
+  { key: 'ind.capGoalkeepers', title: tr('Мест на вратарском занятии'), group: tr('Занятия'), kind: 'number', def: '7', min: 1, max: 100, integer: true, hint: tr('По умолчанию 7, как в старом приложении. Пустое поле возвращает это значение.') },
+  { key: 'extra.cap', title: tr('Мест на дополнительной тренировке'), group: tr('Занятия'), kind: 'number', def: '', emptyLabel: tr('без ограничения'), min: 1, max: 100, integer: true, hint: tr('Пусто — без ограничения. Работает при записи родителями и администратором.') },
+  { key: 'equip.fullPrice', title: tr('Без скидки, по полной цене (через запятую)'), group: tr('Экипировка'), kind: 'list', def: 'Носки, Гетры' },
+  { key: 'equip.discNeedOwn', title: tr('Скидка: у игрока в итоге есть каждая из позиций, в этом заказе или в прошлых (через запятую; «или» — любая из)'), group: tr('Экипировка'), kind: 'list', def: 'Игровая форма или Вратарская форма, Тренировочная форма, Спортивный костюм, Дождевик' },
+  { key: 'equip.discNeedAll', title: tr('Скидка: в этом заказе есть каждая из позиций (через запятую; «или» — любая из)'), group: tr('Экипировка'), kind: 'list', def: 'Игровая форма или Вратарская форма или Тренировочная форма или Спортивный костюм или Дождевик' },
+  { key: 'equip.discPct', title: tr('Скидка на комплект, % (0 — без скидки)'), group: tr('Экипировка'), kind: 'number', def: '15', min: 0, max: 90 },
+  { key: 'equip.discRound', title: tr('Сумма со скидкой округляется до, ₾'), group: tr('Экипировка'), kind: 'number', def: '5', min: 1, max: 100, integer: true, hint: tr('До ближайшего значения, минимум 1 — как в старом приложении.') },
+  { key: CHAMP_FEE_KEY, title: tr('Взнос за чемпионат, ₾ — общий'), group: tr('Матчи'), kind: 'number', def: '', emptyLabel: tr('не задан'), min: 0, max: 100000, hint: tr('Подставляется в новый чемпионат, если у команды нет своего значения (ниже). Пусто — взнос вводится вручную.') },
+  { key: GUEST_FEE_KEY, title: tr('Разовый взнос гостя за матч чемпионата, ₾'), group: tr('Матчи'), kind: 'number', def: '25', min: 0, max: 100000, hint: tr('Игроку, отмеченному в матче чемпионата или фестиваля, но не входящему в заявку события, при сохранении матча назначается этот взнос. По умолчанию 25.') },
+  { key: MATCH_DURATION_KEY, title: tr('Длительность матча, минут — общая'), group: tr('Матчи'), kind: 'number', def: String(MATCH_DURATION_DEFAULT), min: 10, max: 600, integer: true, hint: tr('Столько минут после начала матч без счета показывается родителям как «Идет», потом как «Прошел, результат не внесен». Свои значения команд ниже.') },
 ];
 
 export const settingDef = (key: string) => SETTINGS.find(s => s.key === key);
@@ -77,13 +78,13 @@ export function settingNumberError(values: SettingValues, key: string): string |
 export function settingError(def: SettingDef, raw: string): string | null {
   const v = raw.trim();
   if (v === '' && def.def === '') return null; // пустое значение допустимо: настройка не задана
-  if (def.kind === 'list') return v === '' ? 'Список не может быть пустым.' : null;
+  if (def.kind === 'list') return v === '' ? tr('Список не может быть пустым.') : null;
   if (v === '') return null; // пустое поле возвращает значение по умолчанию
   const n = Number(v.replace(',', '.'));
-  if (!Number.isFinite(n)) return 'Нужно число.';
-  if (def.integer && !Number.isInteger(n)) return 'Нужно целое число.';
-  if (def.min !== undefined && n < def.min) return `Не меньше ${def.min}.`;
-  if (def.max !== undefined && n > def.max) return `Не больше ${def.max}.`;
+  if (!Number.isFinite(n)) return tr('Нужно число.');
+  if (def.integer && !Number.isInteger(n)) return tr('Нужно целое число.');
+  if (def.min !== undefined && n < def.min) return tr('Не меньше {n}.', { n: def.min });
+  if (def.max !== undefined && n > def.max) return tr('Не больше {n}.', { n: def.max });
   return null;
 }
 

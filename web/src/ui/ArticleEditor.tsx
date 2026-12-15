@@ -3,6 +3,7 @@ import { useDirtyGuard } from '../nav';
 import { articleDate, safeHttpUrl, type ArticleAudience, type ArticleStatus } from '../lib/articles';
 import { Segmented } from './components';
 import { ExpandableTextarea } from './ExpandableTextarea';
+import { tr } from '../i18n';
 
 export interface ArticleDraft {
   title: string;
@@ -74,64 +75,64 @@ export default function ArticleEditor(props: {
   return (
     <>
       <p className="muted" style={{ marginBottom: 12 }}>
-        Текст выводится как обычный текст: HTML не поддерживается. Ссылка — только http:// или https://. Официальные правила и факты публикуйте только после подтверждения владельцем.
+        {tr('Текст выводится как обычный текст: HTML не поддерживается. Ссылка — только http:// или https://. Официальные правила и факты публикуйте только после подтверждения владельцем.')}
       </p>
       {author && (
         <p className="muted">
-          Автор: {author}
-          {editor && editor !== author ? ` · Редактор: ${editor}` : ''}
-          {initial?.updated_at ? ` · Обновлено: ${articleDate(initial.updated_at)}` : ''}
+          {tr('Автор: {author}', { author })}
+          {editor && editor !== author ? tr(' · Редактор: {editor}', { editor }) : ''}
+          {initial?.updated_at ? tr(' · Обновлено: {x}', { x: articleDate(initial.updated_at) }) : ''}
         </p>
       )}
       <label className="field">
-        Заголовок
+        {tr('Заголовок')}
         <input value={title} maxLength={200} onChange={e => setTitle(e.target.value)} />
       </label>
-      <ExpandableTextarea label="Текст" rows={10} maxLength={20000} value={body} onChange={setBody} />
-      <p className="ks-label">Аудитория</p>
+      <ExpandableTextarea label={tr('Текст')} rows={10} maxLength={20000} value={body} onChange={setBody} />
+      <p className="ks-label">{tr('Аудитория')}</p>
       <Segmented
-        label="Аудитория материала"
+        label={tr('Аудитория материала')}
         value={audience}
         onChange={setAudience}
         items={[
-          { value: 'guest', label: 'Гостям' },
-          { value: 'parent', label: 'Родителям' },
-          { value: 'both', label: 'Всем' },
+          { value: 'guest', label: tr('Гостям') },
+          { value: 'parent', label: tr('Родителям') },
+          { value: 'both', label: tr('Всем') },
         ]}
       />
-      <p className="ks-label">Статус</p>
+      <p className="ks-label">{tr('Статус')}</p>
       <Segmented
-        label="Статус публикации"
+        label={tr('Статус публикации')}
         value={status}
         onChange={setStatus}
         items={[
-          { value: 'draft', label: 'Черновик' },
-          { value: 'published', label: 'Опубликовано' },
+          { value: 'draft', label: tr('Черновик') },
+          { value: 'published', label: tr('Опубликовано') },
         ]}
       />
-      {status === 'published' && !body.trim() && <p className="error">Чтобы опубликовать материал, добавьте текст.</p>}
+      {status === 'published' && !body.trim() && <p className="error">{tr('Чтобы опубликовать материал, добавьте текст.')}</p>}
       <label className="field">
-        Порядок показа
+        {tr('Порядок показа')}
         <input type="number" min={-1000} max={10000} step={10} value={order} onChange={e => setOrder(e.target.value)} />
       </label>
-      {orderInvalid && <p className="error">Порядок должен быть целым числом от −1000 до 10000.</p>}
+      {orderInvalid && <p className="error">{tr('Порядок должен быть целым числом от −1000 до 10000.')}</p>}
       <label className="field">
-        Ссылка (необязательно)
+        {tr('Ссылка (необязательно)')}
         <input type="text" inputMode="url" maxLength={1000} placeholder="https://t.me/fc_kickstart_tbs" value={linkUrl} onChange={e => setLinkUrl(e.target.value)} />
       </label>
-      {linkInvalid && <p className="error">Ссылка должна начинаться с http:// или https:// и не содержать пробелов.</p>}
+      {linkInvalid && <p className="error">{tr('Ссылка должна начинаться с http:// или https:// и не содержать пробелов.')}</p>}
       <label className="field">
-        Подпись ссылки
-        <input maxLength={120} value={linkLabel} onChange={e => setLinkLabel(e.target.value)} placeholder="Открыть в Telegram" />
+        {tr('Подпись ссылки')}
+        <input maxLength={120} value={linkLabel} onChange={e => setLinkLabel(e.target.value)} placeholder={tr('Открыть в Telegram')} />
       </label>
-      {labelInvalid && <p className="error">Подпись нужна только вместе с безопасной ссылкой.</p>}
+      {labelInvalid && <p className="error">{tr('Подпись нужна только вместе с безопасной ссылкой.')}</p>}
       {props.error && <p className="error" role="alert">{props.error}</p>}
       <button type="button" className="ks-btn" disabled={props.busy || invalid} onClick={save}>
-        {props.busy ? 'Сохраняю…' : 'Сохранить'}
+        {props.busy ? tr('Сохраняю…') : tr('Сохранить')}
       </button>
       <div style={{ height: 8 }} />
       <button type="button" className="ks-btn secondary" disabled={props.busy} onClick={props.onCancel}>
-        Отмена
+        {tr('Отмена')}
       </button>
     </>
   );
