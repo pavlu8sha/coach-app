@@ -152,6 +152,20 @@ describe('Настройки клуба (#339)', () => {
     ]));
   });
 
+  it('#1120: в разделе «Уведомления» один переключатель, а чтение не перезаписывает явный off', async () => {
+    fake.db.club_settings = [
+      { club_id: 'c1', key: 'camps.notify', scope: '', value: 'on' },
+      { club_id: 'c1', key: 'camps.notifySignup', scope: '', value: 'off' },
+    ];
+    render(<ClubSettings />);
+    const section = await screen.findByRole('region', { name: 'Уведомления' });
+    expect(within(section).getByRole('heading', { name: 'Кэмпы', level: 3 })).toBeInTheDocument();
+    expect(within(section).getByRole('switch', { name: 'Включить уведомления' })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getAllByRole('switch')).toHaveLength(1);
+    expect(within(section).queryByText(/Пока действует общая настройка/)).toBeNull();
+    expect(fake.writes('club_settings', 'upsert')).toEqual([]);
+  });
+
   it('кэмпы: уведомления по умолчанию выключены', async () => {
     render(<ClubSettings />);
     const sw = await screen.findByRole('switch', { name: 'Включить уведомления' });

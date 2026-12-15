@@ -2,7 +2,7 @@ import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { useDirtyGuard } from '../nav';
 import { useEffect, useRef, useState } from 'react';
 import { setGroupOrder } from '../lib/coach';
-import { CHAMP_FEE_KEY, MATCH_DURATION_KEY, SETTINGS, campSignupNotifyOn, settingError, settingText, useClubSettings, type SettingDef, type SettingValues } from '../lib/clubSettings';
+import { CAMPS_SIGNUP_NOTIFY_KEY, CHAMP_FEE_KEY, MATCH_DURATION_KEY, SETTINGS, campSignupNotifyOn, settingError, settingText, useClubSettings, type SettingDef, type SettingValues } from '../lib/clubSettings';
 import { supabase } from '../lib/supabase';
 import { Pill, SwitchRow } from '../ui/components';
 import { Loading } from './Message';
@@ -184,18 +184,24 @@ export default function ClubSettings() {
     </main>
   );
   if (!s.clubId) return <main className="page"><p className="error">{tr('Клуб не найден.')}</p></main>;
-  const groups = [...new Set(SETTINGS.map(x => x.group))];
+  const general = SETTINGS.filter(d => d.kind !== 'flag');
+  const groups = [...new Set(general.map(x => x.group))];
+  const campSignup = SETTINGS.find(d => d.key === CAMPS_SIGNUP_NOTIFY_KEY)!;
   const values: SettingValues = s.values;
   return (
     <main className="page">
       <h1>{tr('Настройки клуба')}</h1>
       <p className="muted" style={{ marginBottom: 12 }}>{tr('Общие значения для всего приложения. Цены, расписание и реквизиты оплаты правятся в своих разделах.')}</p>
+      <section aria-labelledby="club-notifications-title">
+        <h2 id="club-notifications-title" className="ks-section-title">{tr('Уведомления')}</h2>
+        <h3 className="muted">{tr('Кэмпы')}</h3>
+        <FlagRow def={campSignup} savedOn={campSignupNotifyOn(values)} inherited={values[campSignup.key] === undefined} clubId={s.clubId} onSaved={s.reload} />
+      </section>
       {groups.map(g => (
         <section key={g}>
           <h3 className="ks-section-title">{g}</h3>
-          {SETTINGS.filter(x => x.group === g).map(d => d.kind === 'flag'
-            ? <FlagRow key={d.key} def={d} savedOn={campSignupNotifyOn(values)} inherited={values[d.key] === undefined} clubId={s.clubId!} onSaved={s.reload} />
-            : <Row key={d.key} def={d} saved={values[d.key]} clubId={s.clubId!} onSaved={s.reload} />)}
+          {general.filter(x => x.group === g).map(d =>
+            <Row key={d.key} def={d} saved={values[d.key]} clubId={s.clubId!} onSaved={s.reload} />)}
           {g === 'Матчи' && <TeamValues settingKey={CHAMP_FEE_KEY} labels={FEE_LABELS} clubId={s.clubId!} teams={s.scoped[CHAMP_FEE_KEY] ?? {}} onSaved={s.reload} />}
           {g === 'Матчи' && <TeamValues settingKey={MATCH_DURATION_KEY} labels={DURATION_LABELS} clubId={s.clubId!} teams={s.scoped[MATCH_DURATION_KEY] ?? {}} onSaved={s.reload} />}
         </section>
