@@ -968,6 +968,8 @@ echo "== db/tests/concurrency_pay_mode_return.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_pay_mode_return.sh || fail=1
 echo "== db/tests/concurrency_camp_refund.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_camp_refund.sh || fail=1
+echo "== db/tests/concurrency_camp_pay_idem.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_camp_pay_idem.sh || fail=1
 echo "== db/tests/concurrency_camp_refund_idem.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_camp_refund_idem.sh || fail=1
 echo "== db/tests/concurrency_consent_record.sh"
