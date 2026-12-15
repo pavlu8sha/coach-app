@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavState } from '../nav';
 import { supabase } from '../lib/supabase';
 import { EmptyState, Segmented } from '../ui/components';
@@ -35,6 +35,14 @@ export default function Admin() {
   const [rejectError, setRejectError] = useState(false);
   const [rejecting, setRejecting] = useState(false);
   const rejectInFlight = useRef(false);
+  const rejectTrigger = useRef<HTMLButtonElement | null>(null);
+  const deletionsHeading = useRef<HTMLHeadingElement | null>(null);
+  useLayoutEffect(() => {
+    if (reject || !rejectTrigger.current) return;
+    const trigger = rejectTrigger.current;
+    rejectTrigger.current = null;
+    (trigger.isConnected ? trigger : deletionsHeading.current)?.focus({ preventScroll: true });
+  }, [reject]);
   const cancelReject = useCallback(() => {
     if (!rejectInFlight.current) setReject(null);
   }, []);
@@ -113,7 +121,8 @@ export default function Admin() {
     await Promise.all([load(), loadDeletions()]);
   };
 
-  const openReject = (d: Del) => {
+  const openReject = (d: Del, trigger: HTMLButtonElement) => {
+    rejectTrigger.current = trigger;
     setReason('');
     setRejectError(false);
     setReject(d);
@@ -157,7 +166,7 @@ export default function Admin() {
           onConfirm={() => void rejectDel()}
           onCancel={cancelReject}
         >
-          <ExpandableTextarea label={tr('Причина отказа (необязательно)')} rows={3}
+          <ExpandableTextarea label={tr('Причина отказа (необязательно)')} rows={3} expandable={false}
             readOnly={rejecting} value={reason} onChange={setReason} />
           {rejectError && <p role="alert">{tr('Не удалось отклонить запрос. Попробуйте еще раз.')}</p>}
         </ConfirmSheet>
@@ -188,7 +197,7 @@ export default function Admin() {
       ))}
       {tab === 'requests' && (
         <>
-          <h2 style={{ marginTop: 28 }}>{tr('Запросы на удаление данных')}</h2>
+          <h2 ref={deletionsHeading} tabIndex={-1} style={{ marginTop: 28 }}>{tr('Запросы на удаление данных')}</h2>
           {deletions.status === 'loading' && <Loading rows={2} />}
           {deletions.status === 'error' && (
             <Failure title={tr('Не удалось загрузить запросы на удаление данных')}
@@ -206,7 +215,7 @@ export default function Admin() {
               <p className="muted">Telegram ID {d.users?.telegram_id} · {d.created_at.slice(0, 10).split('-').reverse().join('.')}</p>
               <div className="ks-btns">
                 <button className="ks-btn" disabled={busy === d.id} onClick={() => void erase(d)}>{tr('Удалить данные')}</button>
-                <button className="ks-btn secondary" disabled={busy === d.id} onClick={() => openReject(d)}>{tr('Отклонить')}</button>
+                <button className="ks-btn secondary" disabled={busy === d.id} onClick={e => openReject(d, e.currentTarget)}>{tr('Отклонить')}</button>
               </div>
             </article>
           ))}

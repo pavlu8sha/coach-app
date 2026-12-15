@@ -79,12 +79,32 @@ describe('Запросы на удаление данных', () => {
     render(<Admin />);
     const card = (await screen.findByText('Запрос удаления')).closest('article')!;
     fireEvent.click(within(card).getByRole('button', { name: 'Отклонить' }));
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Развернуть на весь экран' }));
-    expect(screen.getAllByRole('dialog')).toHaveLength(2);
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(screen.getByRole('dialog', { name: 'Отклонить запрос?' })).toBeTruthy();
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(within(screen.getByRole('dialog')).queryByRole('button', { name: 'Развернуть на весь экран' })).toBeNull();
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Отклонить запрос' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(rpc).toHaveBeenCalledWith('reject_data_request', { r: 'deletion', why: '' });
   });
+  it('после Escape возвращает фокус на кнопку и снимает блокировку прокрутки', async () => {
+    render(<Admin />);
+    const card = (await screen.findByText('Запрос удаления')).closest('article')!;
+    const button = within(card).getByRole('button', { name: 'Отклонить' });
+    fireEvent.click(button);
+    expect(document.body.style.position).toBe('fixed');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(button);
+    expect(document.body.style.position).not.toBe('fixed');
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('при уходе с экрана с открытым отказом не оставляет страницу заблокированной', async () => {
+    const view = render(<Admin />);
+    const card = (await screen.findByText('Запрос удаления')).closest('article')!;
+    fireEvent.click(within(card).getByRole('button', { name: 'Отклонить' }));
+    expect(document.body.style.position).toBe('fixed');
+    view.unmount();
+    expect(document.body.style.position).not.toBe('fixed');
+  });
+
 });
