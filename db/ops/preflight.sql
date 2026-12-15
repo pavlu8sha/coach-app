@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0292 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0296 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -582,6 +582,24 @@ with m(migration, applied) as (values
     and pg_get_functiondef(to_regprocedure('public.parent_dues()')) like '%parent_access_ok%'
     and to_regprocedure('public.notify_payment()') is null
     and not exists (select 1 from pg_trigger where tgname = 'payments_notify' and not tgisinternal)
+  ), false)),
+  ('0295_parent_calendar_additions', coalesce((
+    select p.prosecdef and p.proconfig = array['search_path=""']
+      and has_function_privilege('authenticated', p.oid, 'execute')
+      and not has_function_privilege('anon', p.oid, 'execute')
+      and not has_function_privilege('service_role', p.oid, 'execute')
+      and p.prosrc like '%parent_access_ok%' and p.prosrc like '%club_event_participants%' and p.prosrc like '%camp_participants%'
+      from pg_proc p where p.oid = to_regprocedure('public.parent_calendar_additions(uuid,date,date)')
+  ), false)),
+  ('0296_child_calendar', coalesce((
+    select p.prosecdef and p.proconfig = array['search_path=""']
+      and has_function_privilege('authenticated', p.oid, 'execute')
+      and not has_function_privilege('anon', p.oid, 'execute')
+      and not has_function_privilege('service_role', p.oid, 'execute')
+      and p.prosrc like '%child_links%' and p.prosrc like '%is_self_player%'
+      and to_regprocedure('calendar_private.child_calendar_rows(uuid,date,date)') is not null
+      and not has_function_privilege('authenticated', to_regprocedure('calendar_private.child_calendar_rows(uuid,date,date)'), 'execute')
+      from pg_proc p where p.oid = to_regprocedure('public.child_calendar(date,date)')
   ), false))
 ),
 overrides(migration, status) as (

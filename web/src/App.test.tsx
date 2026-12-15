@@ -16,6 +16,42 @@ async function bar() {
 const labels = async () => (await bar()).getAllByRole('button').map(b => b.textContent);
 const current = async () => (await bar()).getAllByRole('button').filter(b => b.getAttribute('aria-current') === 'page').map(b => b.textContent);
 
+describe('детский календарь в расписании', () => {
+  it('показывает свое приглашение и мероприятия только для чтения, без ID в RPC', async () => {
+    fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'child' }];
+    fake.db.child_links = [{ user_id: 'u', player_id: 'own', players: { id: 'own', full_name: 'Саша', groups: { name: 'U9' } } }];
+    const date = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tbilisi' });
+    fake.rpc.child_calendar = () => [
+      { event_id: 'match:m1', event_date: date, event_type: 'match', event_time: '17:30', title: 'Матч с Зарей', event_status: 'invited' },
+      { event_id: 'club_event:e1', event_date: date, event_type: 'club_event', title: 'Поход в парк', event_status: 'upcoming' },
+      { event_id: 'camp:c1', event_date: date, event_type: 'camp', title: 'Зимний сбор', event_status: 'upcoming' },
+    ];
+    render(<App />);
+    fireEvent.click((await bar()).getByRole('button', { name: 'Расписание' }));
+    expect(await screen.findByRole('heading', { name: 'Мой календарь' })).toBeInTheDocument();
+    expect(await screen.findByText('Матч с Зарей')).toBeInTheDocument();
+    expect(screen.getByText('Приглашение')).toBeInTheDocument();
+    expect(screen.getByText('Поход в парк')).toBeInTheDocument();
+    expect(screen.getByText('Зимний сбор')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Ребенок' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Запись на занятия' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Записать|Отменить|Оплатить/ })).toBeNull();
+    expect(fake.rpcCalls('child_calendar')).toEqual([{ p_from: expect.any(String), p_to: expect.any(String) }]);
+    expect(fake.rpcCalls('parent_calendar')).toHaveLength(0);
+  });
+
+  it('не открывает персональный календарь и не вызывает RPC без привязки', async () => {
+    fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'child' }];
+    fake.db.child_links = [];
+    render(<App />);
+    fireEvent.click((await bar()).getByRole('button', { name: 'Расписание' }));
+    expect(await screen.findByText('Пока пусто')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Расписание' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Мой календарь' })).toBeNull();
+    expect(fake.rpcCalls('child_calendar')).toHaveLength(0);
+  });
+});
+
 describe('нижняя панель по ролям', () => {
   it('тренер видит «Посещаемость» и «Учет», активный пункт подсвечен', async () => {
     fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'coach' }];
