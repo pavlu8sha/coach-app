@@ -17,7 +17,7 @@ import { Failure, Loading } from './Message';
 import OwnerBudget from './OwnerBudget';
 import { tr } from '../i18n';
 
-interface Camp { id: string; name: string; location: string | null; starts_on: string; ends_on: string; booking_fee: number; booking_deadline: string | null; full_payment_deadline: string | null; active: boolean; capacity: number | null; slug: string | null }
+interface Camp { id: string; club_id?: string; name: string; location: string | null; starts_on: string; ends_on: string; booking_fee: number; booking_deadline: string | null; full_payment_deadline: string | null; active: boolean; capacity: number | null; slug: string | null }
 interface Tariff { id: string; name: string; price: number; active: boolean }
 interface Pay { id: string; amount: number; paid_on: string; kind: 'booking' | 'payment' | 'refund'; method: string | null; comment: string | null; legacy_ref?: string | null }
 interface JerseyRow { jersey_number: number | null; jersey_team: string | null; jersey_season_start: string | null }
@@ -60,7 +60,7 @@ export default function Camps() {
   const nav = useNav();
 
   useEffect(() => {
-    void supabase.from('camps').select('id, name, location, starts_on, ends_on, booking_fee, booking_deadline, full_payment_deadline, active, capacity, slug').order('starts_on', { ascending: false }).limit(60).then(r => {
+    void supabase.from('camps').select('id, club_id, name, location, starts_on, ends_on, booking_fee, booking_deadline, full_payment_deadline, active, capacity, slug').order('starts_on', { ascending: false }).limit(60).then(r => {
       if (r.error) return setError(errText(r.error.message));
       setCamps(((r.data ?? []) as Camp[]).map(c => ({ ...c, booking_fee: Number(c.booking_fee) })));
     });

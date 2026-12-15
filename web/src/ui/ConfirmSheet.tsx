@@ -29,16 +29,18 @@ export const sheetCardStyle: CSSProperties = {
 };
 
 /** Окно подтверждения: показывает, что именно будет сделано, и ждет явного нажатия. Esc и фон закрывают без действия. */
-export function ConfirmSheet({ title, lines = [], note, confirmLabel, danger, onConfirm, onCancel }: ConfirmRequest & { onConfirm: () => void; onCancel: () => void }) {
+export function ConfirmSheet({ title, lines = [], note, confirmLabel, danger, busy = false, children, onConfirm, onCancel }: ConfirmRequest & { onConfirm: () => void; onCancel: () => void; busy?: boolean; children?: ReactNode }) {
   const cancelRef = useRef<HTMLButtonElement | null>(null);
   const titleId = useId();
 
   useEffect(() => {
     cancelRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onCancel(); };
+  }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) onCancel(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onCancel]);
+  }, [busy, onCancel]);
 
   useBodyScrollLock();
 
@@ -48,7 +50,7 @@ export function ConfirmSheet({ title, lines = [], note, confirmLabel, danger, on
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
-      onClick={onCancel}
+      onClick={busy ? undefined : onCancel}
       style={sheetOverlayStyle}
     >
       <div className="ks-card" onClick={e => e.stopPropagation()} style={sheetCardStyle}>
@@ -64,9 +66,10 @@ export function ConfirmSheet({ title, lines = [], note, confirmLabel, danger, on
           </dl>
         )}
         {note && <p className="muted" style={{ fontSize: 13, textAlign: 'center' }}>{note}</p>}
+        {children}
         <div className="ks-actions" style={{ flexWrap: 'wrap' }}>
-          <button ref={cancelRef} type="button" className="ks-btn secondary" style={{ flex: '1 1 120px' }} onClick={onCancel}>{tr('Отмена')}</button>
-          <button type="button" className={danger ? 'ks-btn ks-confirm-danger' : 'ks-btn'} style={{ flex: '1 1 120px' }} onClick={onConfirm}>{confirmLabel}</button>
+          <button ref={cancelRef} disabled={busy} type="button" className="ks-btn secondary" style={{ flex: '1 1 120px' }} onClick={onCancel}>{tr('Отмена')}</button>
+          <button type="button" disabled={busy} className={danger ? 'ks-btn ks-confirm-danger' : 'ks-btn'} style={{ flex: '1 1 120px' }} onClick={onConfirm}>{confirmLabel}</button>
         </div>
       </div>
     </div>,
