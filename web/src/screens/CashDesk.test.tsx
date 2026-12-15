@@ -1444,3 +1444,100 @@ describe('«К оплате»: сбой чтения режима оплаты p
     expect(fake.db.payments.length).toBe(before);
   });
 });
+
+// Условия: docs/acceptance/cash-desk-fixes-2026-12-15.md (П1–П6)
+describe('«Прием оплат»: мероприятия и автор оплаты (14.12)', () => {
+  const ev = (over: Record<string, unknown> = {}) => ({ name: 'Новогодний турнир', starts_on: '2026-12-20', place: 'Isani', base_price: 60, status: 'active', ...over });
+  function seedEvents() {
+    seed();
+    fake.db.club_event_participants = [
+      { event_id: 'ev1', player_id: 'p1', status: 'active', individual_price: null, club_events: ev() },
+      { event_id: 'ev2', player_id: 'p1', status: 'cancelled', individual_price: null, club_events: ev({ name: 'Отмененная запись' }) },
+      { event_id: 'ev3', player_id: 'p1', status: 'active', individual_price: null, club_events: ev({ name: 'Черновик', status: 'draft' }) },
+      { event_id: 'ev4', player_id: 'p1', status: 'active', individual_price: 0, club_events: ev({ name: 'Освобожден' }) },
+      { event_id: 'ev5', player_id: 'p1', status: 'active', individual_price: 40, club_events: ev({ name: 'Оплаченное', status: 'finished' }) },
+      { event_id: 'ev6', player_id: 'p1', status: 'active', individual_price: null, club_events: ev({ name: 'Отмененное мероприятие', status: 'cancelled' }) },
+    ];
+    fake.db.service_payments = [
+      { player_id: 'p1', kind: 'event', op: 'payment', ref_id: 'ev1', amount: 20 },
+      { player_id: 'p1', kind: 'event', op: 'payment', ref_id: 'ev5', amount: 40 },
+    ];
+  }
+
+  it('П1, П3: раздел «Мероприятия» с остатком; отмененные, черновики, освобожденные и оплаченные не попадают', async () => {
+    seedEvents();
+    await openPlayer();
+    expect(await screen.findByRole('heading', { name: 'Мероприятия' })).toBeInTheDocument();
+    const c = card('Новогодний турнир');
+    expect(within(c).getByText(/Внесено 20 ₾ из 60 ₾ · 20\.12\.2026 · Isani/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Мероприятия' })).toBeInTheDocument();
+    for (const t of ['Отмененная запись', 'Черновик', 'Освобожден', 'Оплаченное', 'Отмененное мероприятие']) expect(screen.queryByText(t)).not.toBeInTheDocument();
+    expect(screen.getByText(/к оплате: 1 075 ₾/)).toBeInTheDocument(); // 1 035 + 40
+  });
+
+  it('П2: платеж идет в club_event_pay с датой, способом и ключом', async () => {
+    seedEvents();
+    fake.rpc.club_event_pay = () => ({ applied: true, payment_id: 'sp1', price: 60, counted: 60, debt: 0, overpay: 0 });
+    await openPlayer();
+    await screen.findByRole('heading', { name: 'Мероприятия' });
+    const c = card('Новогодний турнир');
+    fireEvent.click(within(c).getByRole('button', { name: 'Принять оплату' }));
+    expect(within(c).getByLabelText(/Сумма/)).toHaveValue('40');
+    fireEvent.change(within(c).getByLabelText('Дата'), { target: { value: '2026-10-14' } });
+    fireEvent.click(within(c).getByRole('button', { name: 'Записать платеж' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Записать' }));
+    await waitFor(() => expect(fake.rpcCalls('club_event_pay')).toHaveLength(1));
+    const a = fake.rpcCalls('club_event_pay')[0];
+    expect(a).toMatchObject({ p_event: 'ev1', p_player: 'p1', p_amount: 40, p_method: 'Наличные', p_paid_on: '2026-10-14' });
+    expect(a.p_request).toMatch(/^[0-9a-f-]{36}$/);
+    expect(await screen.findByText('Платеж записан.')).toBeInTheDocument();
+  });
+
+  it('П2: повтор (applied: false) — «уже была записана ранее»; ошибка сервера — текст раздела мероприятий', async () => {
+    seedEvents();
+    fake.rpc.club_event_pay = () => ({ applied: false, payment_id: 'sp1' });
+    await openPlayer();
+    await screen.findByRole('heading', { name: 'Мероприятия' });
+    let c = card('Новогодний турнир');
+    fireEvent.click(within(c).getByRole('button', { name: 'Принять оплату' }));
+    fireEvent.click(within(c).getByRole('button', { name: 'Записать платеж' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Записать' }));
+    expect(await screen.findByText('Эта оплата уже была записана ранее, вторая не создана.')).toBeInTheDocument();
+    fake.rpc.club_event_pay = () => ({ error: { message: 'participant cancelled' } });
+    await waitFor(() => expect(within(card('Новогодний турнир')).getByRole('button', { name: 'Принять оплату' })).toBeEnabled());
+    c = card('Новогодний турнир');
+    fireEvent.click(within(c).getByRole('button', { name: 'Принять оплату' }));
+    fireEvent.click(within(c).getByRole('button', { name: 'Записать платеж' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Записать' }));
+    expect(await screen.findByText('Запись отменена: платеж не принимается.')).toBeInTheDocument();
+  });
+
+  it('П4: сбой чтения мероприятий — «Список долгов неполный», названы мероприятия', async () => {
+    seedEvents();
+    const f = failNth('club_event_participants', 1);
+    await openPlayer();
+    expect(await screen.findByText('Список долгов неполный')).toBeInTheDocument();
+    expect(screen.getByText(/Не удалось загрузить: мероприятия\./)).toBeInTheDocument();
+    f.restore();
+  });
+
+  it('П5, П6: в списке дня видно, кто внес; мероприятие подписано названием', async () => {
+    seed();
+    fake.db.payments = [{ id: 'x1', player_id: 'p1', amount: 50, paid_on: today(), method: 'Наличные', recorded_at: `${today()}T08:00:00Z`, players: { full_name: 'Иванов Петр' } }];
+    fake.rpc.cash_day_service = () => [{ id: 'sp1', amount: 60, method: 'Перевод', what: 'Мероприятие', player_id: 'p1', full_name: 'Иванов Петр', recorded_at: `${today()}T09:00:00Z`, detail: 'Новогодний турнир' }];
+    fake.rpc.cash_report = (a: { p_from: string; p_to: string }) => ({ data: { total: 110, by_method: [], by_staff: [], rows: a.p_from === today() && a.p_to === today() ? [{ id: 'x1', staff: 'Павел' }, { id: 'sp1', staff: 'Гил' }] : [] }, error: null });
+    render(<CashDesk />);
+    expect(await screen.findByText(/12:00 · Абонемент.*U9-A, Оплата, Наличные · внес Павел/)).toBeInTheDocument();
+    expect(screen.getByText(/13:00 · Мероприятие: Новогодний турнир, U9-A, Оплата, Перевод · внес Гил/)).toBeInTheDocument();
+  });
+
+  it('П5: сбой кассового отчета не делает список неполным, строки без автора', async () => {
+    seed();
+    fake.db.payments = [{ id: 'x1', player_id: 'p1', amount: 50, paid_on: today(), method: 'Наличные', players: { full_name: 'Иванов Петр' } }];
+    fake.rpc.cash_report = () => ({ error: { message: 'boom' } });
+    render(<CashDesk />);
+    await screen.findByRole('heading', { name: /Внесено сегодня.*50 ₾/ });
+    expect(screen.queryByText(/внес /)).not.toBeInTheDocument();
+    expect(screen.queryByText('Касса за день загружена не полностью')).not.toBeInTheDocument();
+  });
+});
