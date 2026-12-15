@@ -1433,6 +1433,7 @@ export const EN: Record<string, string> = {
   'Основная позиция': 'Main position',
   'например, вратарь': 'for example, goalkeeper',
   'Дата рождения': 'Date of birth',
+  'Операция не отправлена. Проверьте доступ к хранилищу браузера и сверьте предыдущие попытки с журналом.': 'Operation not sent. Check browser storage access and review previous attempts in the transaction log.',
   'Дата вступления': 'Joining date',
   'С этой даты игрок попадает в отметки и долги.': 'From this date the player appears in attendance and debts.',
   'Если пусто, ограничения по дате нет: игрок считается с самого начала.': 'If empty, there\'s no date limit: the player counts from the very beginning.',

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { addDays, coachError, fmtDate, hasSubscription, today, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
-import { addPayment, clearPaymentKey, paymentError, DUPLICATE_PAYMENT_NOTE } from '../lib/paymentAdd';
+import { addPayment, paymentError, DUPLICATE_PAYMENT_NOTE } from '../lib/paymentAdd';
 import { duplicateFeePayNote, feePayError, newFeeKey, payFee } from '../lib/feePay';
 import { clubEventErr } from '../lib/clubEvents';
 import { EmptyState, ListRow, Pill, SearchInput } from '../ui/components';
@@ -20,7 +20,7 @@ import { useNavState } from '../nav';
 import { tr } from '../i18n';
 
 interface Pl { id: string; full_name: string; group_id: string | null; groups: { name: string } | null; external_id?: string | null; birth_date?: string | null; status?: string }
-interface Due { key: string; kind: 'sub' | 'eq' | 'ind' | 'extra' | 'visit' | 'own_visit' | 'camp' | 'match' | 'event' | 'club_event'; section: string; title: string; sub?: string; due: number; paid: number; month?: string; advance?: boolean; pay: (amount: number, method: string, date: string, req?: string) => PromiseLike<{ error: { message: string } | null; duplicate?: boolean }>; discount?: () => PromiseLike<{ error: { message: string } | null }>; closeFree?: (due: number, why: string) => PromiseLike<{ error: { message: string } | null }>; settle?: () => void }
+interface Due { key: string; kind: 'sub' | 'eq' | 'ind' | 'extra' | 'visit' | 'own_visit' | 'camp' | 'match' | 'event' | 'club_event'; section: string; title: string; sub?: string; due: number; paid: number; month?: string; advance?: boolean; pay: (amount: number, method: string, date: string, req?: string) => PromiseLike<{ error: { message: string } | null; duplicate?: boolean; settle?: () => void }>; discount?: () => PromiseLike<{ error: { message: string } | null }>; closeFree?: (due: number, why: string) => PromiseLike<{ error: { message: string } | null }> }
 
 const METHODS = ['Наличные', 'Перевод'];
 const PAY_METHODS = ['Наличные', 'Перевод'];
@@ -90,7 +90,6 @@ async function loadDues(p: Pl, nextDue = false): Promise<{ dues: Due[]; missing:
       out.push({
         key: 'sub' + m, kind: 'sub', section: SECTIONS[0], title: m > cur && !nextDue ? tr('{x} (вперед)', { x: monthName(m) }) : monthName(m), sub: s?.discount ? tr('скидка по договоренности: оплатите любую сумму') : m > cur && !nextDue ? tr('оплата вперед: дата — день, когда внесли деньги') : undefined, due: tariff, paid: got, month: m, advance: m > cur && !nextDue, // с N-го числа (0230) следующий месяц — обычный долг
         pay: (amount, method, date) => addPayment({ player_id: p.id, amount: r2(amount), paid_on: date, for_month: m, method }, { keep: true }),
-        settle: () => clearPaymentKey(p.id), // ключ платежа живет, пока не закончена вся операция (платеж + скидка)
         discount: () => supabase.from('subscriptions').upsert({ player_id: p.id, month: m, discount: true, closed_kind: 'discount', closed_reason: tr('скидка при приеме оплаты в кассе') }, { onConflict: 'player_id,month' }),
       });
     }
@@ -583,7 +582,7 @@ function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, locke
     setBusy(false);
     if (r.error) return setErr(due.kind === 'sub' ? paymentError(r.error) : due.kind === 'club_event' ? tr(clubEventErr(r.error.message)) : errText(r.error.message));
     reqRef.current = null;
-    due.settle?.();
+    r.settle?.();
     onPaid(r.duplicate);
   };
   // «Оплатить со скидкой»: то же, что внести меньшую сумму и затем применить скидку месяца, одним действием
@@ -607,7 +606,7 @@ function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, locke
     // платеж уже записан: повторно его не отправляем, только сообщаем об ошибке скидки
     if (d.error) return setErr(tr('{x}, но скидку не применили ({x2}). Примените скидку в «Оплатах за месяц», платеж повторять не нужно.', { x: p.duplicate ? tr('Платеж уже был записан ранее, второй не создан') : tr('Платеж записан'), x2: errMsg(d.error) }));
     reqRef.current = null;
-    due.settle?.();
+    p.settle?.();
     onPaid(p.duplicate);
   };
   return (

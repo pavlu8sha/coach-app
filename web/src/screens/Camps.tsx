@@ -1,3 +1,4 @@
+import { retryUnavailable } from '../lib/paymentRetry';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { useEffect, useState } from 'react';
 import { useDirtyGuard, useDirtySignature } from '../nav';
@@ -34,6 +35,7 @@ const errText = (m: string) =>
   m.includes('camp full') ? tr('На сборе нет свободных мест.') : m.includes('capacity below registered') ? tr('Лимит не может быть меньше числа подтвержденных участников.') : m.includes('already registered') ? tr('Уже записан на этот сбор.') : m.includes('not a guest') ? tr('Имя и контакт правятся только у гостя.') : m.includes('already cancelled') ? tr('Этот платеж уже отменен.') : m.includes('not cancellable') ? tr('Этот платеж отменить нельзя.') : m.includes('paid below zero') ? tr('Отмена увела бы оплату ниже нуля.') :
   m.includes('bad dates') ? tr('Дата конца раньше даты начала.') : m.includes('bad amount') ? tr('Сумма указана неверно.') : m.includes('amount below paid') ? tr('Сумма участника не может быть меньше уже оплаченного.') : m.includes('name required') ? tr('Введите название.') : m.includes('tariff not found') ? tr('Выберите действующий тариф.') :
   m.includes('not registered') ? tr('Запись не активна: платеж не принимается.') : m.includes('duplicate payment') ? tr('Такой платеж только что внесен.') : m.includes('cancelled by parent') ? tr('Участник отменил запись. Откройте список заново.') :
+  m === retryUnavailable ? retryUnavailable :
   m.includes('request id reused') ? REUSED_REFUND_NOTE :
   m.includes('Could not find the function') || m.includes('camp_') ? tr('Модуль еще не установлен в базе (миграция 0037).') : campErr(m);
 // Действующий номер: команда текущей группы и текущий сезон (как в карточке игрока); иначе номера нет.
