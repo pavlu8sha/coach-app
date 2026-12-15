@@ -1,6 +1,7 @@
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { coachError, fmtDate } from '../lib/coach';
+import { campSignupNotifyOn, useClubSettings } from '../lib/clubSettings';
 import { checkPdfFile, openCampDoc, uploadCampDoc } from '../lib/campDocs';
 import { supabase } from '../lib/supabase';
 import { telegramLink } from '../camp/publicCamp';
@@ -12,7 +13,7 @@ import { tr } from '../i18n';
 // Админский экран сборов: самозапись родителей, документы, рассылки (Issue #470, docs/CAMP_SELF_SIGNUP_ACCEPTANCE.md, условия 43-48).
 // Экран только вызывает функции базы и показывает их ответ: права и правила проверяет база.
 
-export interface CampLite { id: string; name: string; capacity: number | null; slug: string | null }
+export interface CampLite { id: string; club_id?: string; name: string; capacity: number | null; slug: string | null }
 
 const MESSAGES: [string, string][] = [
   ['camp full', tr('На сборе нет свободных мест.')],
@@ -176,6 +177,8 @@ export function CampSettings({ camp, onPatched }: { camp: CampLite; onPatched: (
   const [rows, setRows] = useState<Period[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [termsMsg, setTermsMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const notify = useClubSettings(camp.club_id, true);
+  const notifyEnabled = campSignupNotifyOn(notify.values);
 
   const loadSeats = useCallback(() => {
     void supabase.rpc('camp_seats', { cid: camp.id }).then(r => setSeats(r.error || r.data === null || r.data === undefined ? null : Number(r.data)));
@@ -221,6 +224,15 @@ export function CampSettings({ camp, onPatched }: { camp: CampLite; onPatched: (
 
   return (
     <>
+      {notify.loaded && (notify.clubId || notify.error) && (
+        <p data-testid="camp-notify-status" className={notify.error || !notifyEnabled ? 'error' : 'muted'} role={notify.error || !notifyEnabled ? 'alert' : undefined} style={{ margin: '4px 0' }}>
+          {notify.error
+            ? tr('Не удалось проверить настройки уведомлений.')
+            : notifyEnabled
+              ? tr('Уведомления о новых записях на кэмпы включены.')
+              : tr('Уведомления о новых записях на кэмпы выключены. Включите их в «Настройки клуба» → «Кэмпы».')}
+        </p>
+      )}
       <h3>{tr('Места и ссылка')}</h3>
       <label className="field">{tr('Лимит мест')}<input type="number" inputMode="numeric" min={1} step={1} value={cap} onChange={e => setCap(e.target.value)} /></label>
       <p className="muted" style={{ margin: '4px 0' }}>{tr('Пусто: без лимита.')}</p>
