@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap;
 select plan(13);
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
-\i db/migrations/0295_parent_calendar_additions.sql
+\i db/migrations/0297_parent_calendar_additions.sql
 insert into clubs(id,name) values ('00000000-0000-0000-0000-000000000001','Клуб');
 insert into users(id,telegram_id,display_name,is_admin) values
  ('00000000-0000-0000-0000-000000000010',100610,'Родитель',false),
