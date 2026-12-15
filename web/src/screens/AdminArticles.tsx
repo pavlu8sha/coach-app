@@ -7,21 +7,22 @@ import { EmptyState, ListRow, Pill, Segmented } from '../ui/components';
 import { useNav, useNavState } from '../nav';
 import { BackNav } from '../ui/nav';
 import { Failure, Loading } from './Message';
+import { tr } from '../i18n';
 
-const TEMPLATES = ['Цели и принципы клуба', 'Правила клуба', 'Правила посещения', 'Полезная информация'];
-const NOT_INSTALLED = 'Раздел еще не установлен в базе (миграции 0111, 0113 и 0114).';
+const TEMPLATES = [tr('Цели и принципы клуба'), tr('Правила клуба'), tr('Правила посещения'), tr('Полезная информация')];
+const NOT_INSTALLED = tr('Раздел еще не установлен в базе (миграции 0111, 0113 и 0114).');
 
 const errText = (message: string) =>
-  message.includes('forbidden') ? 'Нет прав: материалы клуба может изменять только администратор.'
-  : message.includes('bad url') ? 'Ссылка должна начинаться с http:// или https:// и не содержать пробелов.'
-  : message.includes('bad article') ? 'Чтобы опубликовать материал, добавьте текст.'
-  : message.includes('bad title') ? 'Нужен заголовок до 200 символов.'
-  : message.includes('bad body') ? 'Текст слишком длинный.'
-  : message.includes('bad order') ? 'Порядок должен быть целым числом от −1000 до 10000.'
-  : message.includes('bad link label') ? 'Подпись ссылки слишком длинная.'
-  : message.includes('slug busy') ? 'Этот код страницы уже занят.'
+  message.includes('forbidden') ? tr('Нет прав: материалы клуба может изменять только администратор.')
+  : message.includes('bad url') ? tr('Ссылка должна начинаться с http:// или https:// и не содержать пробелов.')
+  : message.includes('bad article') ? tr('Чтобы опубликовать материал, добавьте текст.')
+  : message.includes('bad title') ? tr('Нужен заголовок до 200 символов.')
+  : message.includes('bad body') ? tr('Текст слишком длинный.')
+  : message.includes('bad order') ? tr('Порядок должен быть целым числом от −1000 до 10000.')
+  : message.includes('bad link label') ? tr('Подпись ссылки слишком длинная.')
+  : message.includes('slug busy') ? tr('Этот код страницы уже занят.')
   : message.includes('Could not find the function') || message.includes('club_article_save') ? NOT_INSTALLED
-  : 'Не удалось сохранить.';
+  : tr('Не удалось сохранить.');
 
 const loadErr = (message: string) =>
   message.includes('club_articles') || message.includes('Could not find') ? NOT_INSTALLED : fallbackError(message);
@@ -108,46 +109,46 @@ export default function AdminArticles() {
     }
     nav.back();
     setNewTitle('');
-    setMsg('Сохранено.');
+    setMsg(tr('Сохранено.'));
     setReload(n => n + 1);
   };
 
-  if (editId && !editing) return <Loading title="Материалы клуба" rows={4} avatar={false} card />;
+  if (editId && !editing) return <Loading title={tr('Материалы клуба')} rows={4} avatar={false} card />;
   if (editing) {
     const initial = editing === 'new' ? { title: newTitle, status: 'draft' as const } : editing;
     return (
       <main className="page">
         <BackNav onBack={cancel} managed />
-        <h1>{editing === 'new' ? 'Новый материал' : 'Редактирование материала'}</h1>
+        <h1>{editing === 'new' ? tr('Новый материал') : tr('Редактирование материала')}</h1>
         <ArticleEditor initial={initial} busy={busy} error={editorError} onSave={d => void save(d)} onCancel={cancel} />
       </main>
     );
   }
 
-  if (rows === null && !error) return <Loading title="Материалы клуба" rows={4} avatar={false} card />;
-  if (error) return <Failure title="Не удалось загрузить материалы" text={error} onRetry={() => setReload(n => n + 1)} />;
+  if (rows === null && !error) return <Loading title={tr('Материалы клуба')} rows={4} avatar={false} card />;
+  if (error) return <Failure title={tr('Не удалось загрузить материалы')} text={error} onRetry={() => setReload(n => n + 1)} />;
 
   const shown = (rows ?? []).filter(a => (a.section ?? 'article') === section);
 
   return (
     <main className="page">
-      <h1>Материалы клуба</h1>
-      <p className="muted">Цели, правила и полезная информация. Статью видит выбранная аудитория; черновики — только администратор.</p>
+      <h1>{tr('Материалы клуба')}</h1>
+      <p className="muted">{tr('Цели, правила и полезная информация. Статью видит выбранная аудитория; черновики — только администратор.')}</p>
       {msg && <p className="ks-ok" role="status">{msg}</p>}
       <Segmented
-        label="Раздел"
+        label={tr('Раздел')}
         value={section}
         onChange={setSection}
         items={(['article', 'news', 'tournaments'] as ArticleSection[]).map(v => ({ value: v, label: SECTION_LABEL[v] }))}
       />
-      {isAdmin && <button type="button" className="ks-btn" onClick={() => startNew()}>{section === 'news' ? 'Создать публикацию' : section === 'tournaments' ? 'Создать текст' : 'Создать статью'}</button>}
+      {isAdmin && <button type="button" className="ks-btn" onClick={() => startNew()}>{section === 'news' ? tr('Создать публикацию') : section === 'tournaments' ? tr('Создать текст') : tr('Создать статью')}</button>}
       {rows && shown.length === 0 ? (
         <>
-          <EmptyState icon="box" title="Пока нет материалов" text={isAdmin ? 'Создайте черновик и заполните текст. Официальные правила и факты публикуйте только после подтверждения владельцем.' : 'Материалов пока нет.'} />
+          <EmptyState icon="box" title={tr('Пока нет материалов')} text={isAdmin ? tr('Создайте черновик и заполните текст. Официальные правила и факты публикуйте только после подтверждения владельцем.') : tr('Материалов пока нет.')} />
           {isAdmin && section === 'article' && (
             <>
-              <p className="ks-label">Пустые шаблоны</p>
-              {TEMPLATES.map(t => <ListRow key={t} title={t} sub={['Черновик без текста']} onClick={() => startNew(t)} />)}
+              <p className="ks-label">{tr('Пустые шаблоны')}</p>
+              {TEMPLATES.map(t => <ListRow key={t} title={t} sub={[tr('Черновик без текста')]} onClick={() => startNew(t)} />)}
             </>
           )}
         </>
@@ -160,7 +161,7 @@ export default function AdminArticles() {
               title={a.title}
               sub={[
                 `${AUDIENCE_LABEL[a.audience]} · ${a.author_name}`,
-                editable ? `Обновлено ${articleDate(a.updated_at)}` : 'Изменить может только администратор',
+                editable ? tr('Обновлено {x}', { x: articleDate(a.updated_at) }) : tr('Изменить может только администратор'),
               ]}
               end={<Pill tone={a.status === 'published' ? 'success' : 'neutral'}>{STATUS_LABEL[a.status]}</Pill>}
               onClick={editable ? () => startEdit(a) : undefined}
