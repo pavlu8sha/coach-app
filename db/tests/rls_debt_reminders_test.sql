@@ -1,7 +1,7 @@
 -- pgTAP: напоминания должникам (0288, #988, docs/DEBT_REMINDERS_ACCEPTANCE.md).
 begin;
 create extension if not exists pgtap;
-select plan(35);
+select plan(38);
 
 insert into clubs (id, name) values
   ('00000000-0000-0000-0000-00000000c001', 'Клуб'),
@@ -66,8 +66,11 @@ select is((select channel || '|' || names || '|' || debt::int from pv where user
   'один родитель одной строкой: двое детей через запятую, долг суммой');
 select is((select channel || '|' || reason from pv where user_id = '00000000-0000-0000-0000-0000000000b2'), 'manual|notifications_off',
   'родитель отключил уведомления: вручную');
-select is((select string_agg(names, ',' order by names) from pv where user_id is null and reason = 'no_parent'), 'Дима,Женя',
-  'нет родителя или согласие отозвано: вручную без родителя');
+select is((select string_agg(names, ',' order by names) from pv where user_id is null and reason = 'no_parent'), 'Дима',
+  'нет привязанного родителя: вручную, причина no_parent');
+select is((select channel || '|' || reason from pv where names = 'Женя'), 'manual|no_access',
+  'родитель привязан, но согласие отозвано: вручную, причина no_access, а не «нет родителя»');
+select is((select user_id from pv where names = 'Женя'), null::uuid, 'родителю без согласия бот не пишет: строка без адресата');
 select is((select count(*)::int from pv where names like '%Ева%'), 0, 'оплатившая Ева не попадает');
 select is((select count(*)::int from pv where names like '%Зоя%'), 0, 'должник другого клуба не попадает');
 select is((select count(*)::int from pv where names like '%Ира%'), 0, 'ушедшая в индивидуальные не попадает, как на экране');
@@ -118,6 +121,8 @@ select is((select bot || '|' || delivered || '|' || failed || '|' || manual || '
 select is((select count(*)::int from rc), 4, 'получатели первой рассылки: четыре строки');
 select is((select state from rc where user_id = '00000000-0000-0000-0000-0000000000b1'), 'sent', 'состояние доставки из очереди');
 select is((select count(*)::int from rc where channel = 'manual' and state is null), 3, 'у строк вручную нет состояния доставки');
+select is((select string_agg(names || ':' || reason, ',' order by names) from rc where channel = 'manual'),
+  'Гоша:notifications_off,Дима:no_parent,Женя:no_access', 'в журнале получателей те же причины');
 
 delete from notifications where kind = 'debt_reminder'; -- отправленные удаляются из очереди через 30 дней
 select as_user('00000000-0000-0000-0000-0000000000a1');

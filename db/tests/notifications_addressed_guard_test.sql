@@ -137,7 +137,7 @@ select is(g_calls(p.prosrc, 'enqueue_notification'), array[4], 'Ф8. enqueue_dir
 select is(g_calls(p.prosrc, 'enqueue_notification'), array[3], 'Ф9. enqueue_direction_notification(4 арг.): общий вариант, вызов с 3 аргументами') from pg_proc p where p.oid = 'enqueue_direction_notification(uuid,text,text,text)'::regprocedure;
 select is((g_inserts(p.prosrc)).total, 1, 'Ф10. camp_broadcast_send: ровно один INSERT в notifications') from pg_proc p where p.oid = 'camp_broadcast_send(uuid,text,text,integer,text)'::regprocedure;
 -- адресные триггеры идут через enqueue_to_guardians, а не напрямую
-select is(g_calls(p.prosrc, 'enqueue_to_guardians'), array[3], 'Ф11. notify_payment вызывает enqueue_to_guardians') from pg_proc p where p.oid = 'notify_payment()'::regprocedure;
+select ok(to_regprocedure('public.notify_payment()') is null, 'Ф11. notify_payment удалена в 0292: после оплаты абонемента сообщения нет');
 select is(g_calls(p.prosrc, 'enqueue_to_guardians'), array[3], 'Ф12. notify_bonus вызывает enqueue_to_guardians') from pg_proc p where p.oid = 'notify_bonus()'::regprocedure;
 select is(g_calls(p.prosrc, 'enqueue_to_guardians'), array[3], 'Ф13. notify_points_ledger вызывает enqueue_to_guardians') from pg_proc p where p.oid = 'notify_points_ledger()'::regprocedure;
 select is((g_inserts(p.prosrc)).total, 0, 'Ф14. enqueue_to_guardians не вставляет в notifications напрямую') from pg_proc p where p.oid = 'enqueue_to_guardians(uuid,text,text)'::regprocedure;

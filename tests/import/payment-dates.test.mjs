@@ -73,12 +73,11 @@ test('непонятная дата журнала не пропускается
   assert.match(skipped[0].reason, /непонятная дата «вчера»/);
 });
 
-test('SQL: уведомления выключены на время замены, транзакция заканчивается откатом, кавычки экранируются', () => {
+test('SQL: без отключения триггера уведомлений (0292), транзакция заканчивается откатом, кавычки экранируются', () => {
   const { ops } = planPaymentDates({ journal, db });
   const sql = datesSql(ops);
   assert.match(sql, /^-- /);
-  assert.match(sql, /alter table payments disable trigger payments_notify;/);
-  assert.match(sql, /alter table payments enable trigger payments_notify;/);
+  assert.equal(sql.includes('payments_notify'), false); // триггера нет с 0292
   assert.match(sql, /update payments set amount = 130, paid_on = '2026-10-01', for_month = null, method = 'Наличные' where id = 'a1';/);
   assert.match(sql, /insert into payments .* values \('pid-KS-1', 'sub-KS-1', 35, '2026-10-07', null, 'Перевод', 'PAY_ID 2026-10 weekends №9 kiriiak vova #2'\);/);
   assert.match(sql, /delete from payments where id in \('a2'\);/);

@@ -125,3 +125,14 @@ describe('вкладка «Посещаемость» (#924)', () => {
     expect(screen.getByRole('status')).toBeInTheDocument();
   });
 });
+
+// Условия: docs/acceptance/cash-desk-fixes-2026-12-15.md (П9): скриншот Павла 14.12 — три кнопки в ряд и «Вся история» одна внизу
+describe('переключатель периода (14.12)', () => {
+  it('П9: четыре периода — две строки по две на телефоне (quad), а не три и одна (many)', async () => {
+    fake.rpc.player_training_history = () => [];
+    render(<PlayerAttendanceTab playerId="p1" />);
+    const tabs = await screen.findByRole('tablist', { name: 'Период' });
+    expect(tabs.className).toContain('quad');
+    expect(tabs.className).not.toContain('many');
+  });
+});
