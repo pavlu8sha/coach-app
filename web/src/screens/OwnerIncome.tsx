@@ -200,11 +200,14 @@ function SubsBlock({ month }: { month: string }) {
   if (!info) return <Loading />;
   return (
     <>
-      <h2 className="ks-list-head"><span>{tr('Абонементы за {x}', { x: monthName(month).toLowerCase() })}</span><span>{`${info.count}`}</span></h2>
-      <div className="ks-tiles">
-        <div className="ks-tile"><b>{tr('Начислено')}</b>{gel(Number(info.due_sum))}</div>
-        <div className="ks-tile"><b>{tr('Оплачено')}</b>{gel(Number(info.paid_sum))}</div>
-      </div>
+      <section className="ks-card ks-income-basis" aria-labelledby="oi-subscription-basis">
+        <h2 id="oi-subscription-basis">{tr('За месяц абонемента')}</h2>
+        <p>{tr('Абонементы за {x}', { x: monthName(month).toLowerCase() })} · {info.count}</p>
+        <div className="ks-tiles">
+          <div className="ks-tile"><b>{tr('Начислено')}</b>{gel(Number(info.due_sum))}</div>
+          <div className="ks-tile"><b>{tr('Оплачено')}</b>{gel(Number(info.paid_sum))}</div>
+        </div>
+      </section>
       <ListRow title={tr('Оплачено полностью')} end={<Pill tone="success">{info.paid_count}</Pill>} />
       <ListRow title={tr('Оплачено частично')} end={<Pill tone="neutral">{info.partial_count}</Pill>} />
       <ListRow title={tr('Не оплачено')} end={<Pill tone={info.unpaid_count > 0 ? 'danger' : 'neutral'}>{info.unpaid_count}</Pill>} />
@@ -414,6 +417,10 @@ export default function OwnerIncome() {
             <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('Старых записей без времени внесения: {legacy_without_recorded_at}.', { legacy_without_recorded_at: summary.legacy_without_recorded_at })}</p>
           )}
 
+          <section className="ks-card ks-income-basis" aria-labelledby="oi-payment-basis">
+            <h2 id="oi-payment-basis">{tr('По дате оплаты')}</h2>
+            <p>{tr('В разрезах и операциях учитывается дата платежа, а не месяц абонемента.')}</p>
+          </section>
           {bd && <Breakdowns bd={bd} branchNote={summary.branch_unknown} />}
           {bdFailed && !bd && <p className="ks-muted" role="note" style={{ margin: '8px 0 4px' }}>{tr('Разрезы сейчас недоступны, сводка и операции выше не затронуты.')}</p>}
 

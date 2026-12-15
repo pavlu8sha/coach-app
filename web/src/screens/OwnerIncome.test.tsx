@@ -465,6 +465,12 @@ describe('Экран «Поступления»: разрезы (PR-D)', () => {
     fake.rpc.owner_income_subscriptions = () => ({ month: today().slice(0, 8) + '01', count: 3, due_sum: 450, paid_sum: 230, paid_count: 1, partial_count: 1, unpaid_count: 1, closed_count: 1, other_paid_sum: 40, paid_in_month_for_other_sum: 150, paid_for_month_outside_sum: 150 });
     render(<NavProvider initial="x"><NavRoot root="x"><OwnerIncome /></NavRoot></NavProvider>);
     await screen.findByText(/^Абонементы за /);
+    const subscription = screen.getByRole('region', { name: 'За месяц абонемента' });
+    expect(within(subscription).getByText('230 ₾')).toBeInTheDocument();
+    const payments = await screen.findByRole('region', { name: 'По дате оплаты' });
+    expect(within(payments).getByRole('heading', { level: 2 })).toHaveTextContent('По дате оплаты');
+    expect(within(payments).queryByText('230 ₾')).toBeNull();
+    expect(within(payments).getByText(/учитывается дата платежа/)).toBeInTheDocument();
     expect(fake.rpcCalls('owner_income_subscriptions')[0]).toEqual({ p_month: today().slice(0, 8) + '01' });
     expect(screen.getByText('Оплачено полностью')).toBeTruthy();
     expect(screen.getByText('Не оплачено')).toBeTruthy();
