@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0294 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0308 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -607,6 +607,17 @@ with m(migration, applied) as (values
     and pg_get_functiondef(to_regprocedure('public.camp_notify_event()')) like '%public.camp_enqueue_signup_admins(c.club_id,%'
     and pg_get_functiondef(to_regprocedure('public.camp_notify_event()')) like '%camp_signup_notify_enabled%'
     and pg_get_functiondef(to_regprocedure('public.camp_notify_event()')) like '%camp_notify_enabled(c.club_id)%'
+  ), false)),
+  ('0308_ind_extra_attendance_batch', coalesce((
+    exists (select 1 from pg_trigger where tgrelid = to_regclass('public.individual_bookings')
+      and tgname = 'ind_attendance_version' and tgenabled in ('O', 'A'))
+    and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.extra_bookings')
+      and tgname = 'extra_attendance_version' and tgenabled in ('O', 'A'))
+    and (select count(*) = 2 from pg_proc p where p.oid in (
+      to_regprocedure('public.training_attendance_snapshot(text,uuid)'),
+      to_regprocedure('public.training_attendance_save_batch(text,uuid,jsonb)'))
+      and p.prosecdef and not has_function_privilege('anon', p.oid, 'execute')
+      and has_function_privilege('authenticated', p.oid, 'execute'))
   ), false))
 ),
 overrides(migration, status) as (
