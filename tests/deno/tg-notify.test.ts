@@ -338,3 +338,50 @@ Deno.test("tg-notify: renew delay that eats the batch budget does not start Tele
     await supa.close();
   }
 });
+
+// docs/BOT_BOOKING_BUTTON_ACCEPTANCE.md, О1/О5: «Открыть приложение» у сообщения о записи ведет в «Запись на занятия»;
+// сбой чтения вида не мешает отправке (кнопка открывает главный экран)
+Deno.test("tg-notify: booking notice opens the booking screen, kind read failure falls back", async (t) => {
+  const supa = createSupabaseFake();
+  const telegram = createTelegramFake();
+  const fn = await startFunction("tg-notify", envFor(supa.url, telegram.url));
+  const S = "0b9d3f2e-7a51-4c3e-9f10-2d6b8e4a1c77";
+  const booking = { ...rows[0], buttons: [[{ text: "Записаться", data: `bs:${S}` }]] };
+  const send = () => postJson(fn.url, {}, { "x-notify-secret": NOTIFY_SECRET });
+
+  try {
+    await t.step("booking_open: «Записаться» and app button with ?open=booking", async () => {
+      supa.reset();
+      telegram.reset();
+      supa.state.notifications = [booking, rows[1]];
+      supa.state.notificationKinds = { [rows[0].id]: "booking_open", [rows[1].id]: "rsvp_invite" };
+      const r = await send();
+      assert.deepEqual(r.data, { claimed: 2, sent: 2, failed: 0, released: 0 });
+      const kb = (i: number) => (telegram.state.calls[i].body as { reply_markup: { inline_keyboard: unknown } }).reply_markup.inline_keyboard;
+      assert.deepEqual(kb(0), [
+        [{ text: "Записаться", callback_data: `bs:${S}` }],
+        [{ text: "Открыть приложение", web_app: { url: `${APP_URL}?open=booking` } }],
+      ]);
+      assert.deepEqual(kb(1), [[{ text: "Открыть приложение", web_app: { url: APP_URL } }]]);
+    });
+
+    await t.step("kind read error: still sent, app button opens the home screen", async () => {
+      supa.reset();
+      telegram.reset();
+      supa.state.notifications = [booking];
+      supa.state.notificationKinds = { [rows[0].id]: "booking_open" };
+      supa.state.kindsError = "boom";
+      const r = await send();
+      assert.deepEqual(r.data, { claimed: 1, sent: 1, failed: 0, released: 0 });
+      const body = telegram.state.calls[0].body as { reply_markup: { inline_keyboard: unknown } };
+      assert.deepEqual(body.reply_markup.inline_keyboard, [
+        [{ text: "Записаться", callback_data: `bs:${S}` }],
+        [{ text: "Открыть приложение", web_app: { url: APP_URL } }],
+      ]);
+    });
+  } finally {
+    await fn.close();
+    await telegram.close();
+    await supa.close();
+  }
+});

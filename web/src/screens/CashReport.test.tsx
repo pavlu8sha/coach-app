@@ -287,3 +287,33 @@ describe('lastDay: последнее число месяца (#921)', () => {
     ['2027-02-01', '2027-02-28'], ['2028-02-01', '2028-02-29'], ['2100-02-01', '2100-02-28'],
   ])('%s → %s', (from, to) => expect(lastDay(from)).toBe(to));
 });
+
+// Условия: docs/acceptance/cash-desk-fixes-2026-12-15.md (П7)
+describe('Кассовый отчет: порядок внесения (14.12)', () => {
+  beforeEach(() => fake.reset());
+  const row = (id: string, player: string, recorded_at: string | null, paid_on = today()) => ({ id, kind: 'Абонемент', player, amount: 10, paid_on, method: 'Наличные', staff: 'Павел', recorded_at, location: null });
+
+  it('П7: последние внесенные сверху, без времени в конце; у строки время внесения', async () => {
+    // сервер отдает по дате оплаты, а внутри дня по времени; внесенная задним числом оплата оказывалась среди старых
+    const rows = [row('a', 'Аня', null), row('b', 'Боря', `${today()}T05:00:00Z`), row('c', 'Вера', `${today()}T14:30:00Z`), row('d', 'Глеб', `${today()}T09:15:00Z`)];
+    fake.rpc.cash_report = () => ({ data: { total: 40, by_method: [{ method: 'Наличные', sum: 40 }], by_staff: [{ staff_id: 'x', name: 'Павел', sum: 40 }], rows }, error: null });
+    render(<CashReport />);
+    await screen.findByText('Операции');
+    const names = ['Вера', 'Глеб', 'Боря', 'Аня'].map(n => screen.getByText(n));
+    for (let i = 1; i < names.length; i++) expect(names[i - 1].compareDocumentPosition(names[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText('18:30 · Абонемент · Наличные · Павел')).toBeInTheDocument();
+    expect(screen.getByText('Абонемент · Наличные · Павел')).toBeInTheDocument(); // импорт без времени
+  });
+
+  it('П7: внесенная не в день оплаты показывает дату внесения; за период видна дата оплаты', async () => {
+    const rows = [row('a', 'Аня', '2026-10-03T06:40:00Z', '2026-10-01'), row('b', 'Боря', '2026-10-02T10:00:00Z', '2026-10-02')];
+    fake.rpc.cash_report = () => ({ data: { total: 20, by_method: [], by_staff: [], rows }, error: null });
+    render(<CashReport />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Период' }));
+    fireEvent.change(screen.getByLabelText('С'), { target: { value: '2026-10-01' } });
+    fireEvent.change(screen.getByLabelText('По'), { target: { value: '2026-10-05' } });
+    expect(await screen.findByText('01.10.2026 · внесено 03.10.2026 10:40 · Абонемент · Наличные · Павел')).toBeInTheDocument();
+    const a = screen.getByText('Аня'); const b = screen.getByText('Боря');
+    expect(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); // Аню внесли позже Бори
+  });
+});

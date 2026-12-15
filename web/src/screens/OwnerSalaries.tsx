@@ -8,6 +8,7 @@ import { gel, monthIso, monthName } from './MonthPayments';
 import { tbilisiToday } from './OwnerExpenses';
 import { ownerRequestKey, clearOwnerRequestKey } from '../lib/ownerRequestKey';
 import { lang, tr } from '../i18n';
+import OwnerEventRates from './OwnerEventRates';
 
 /** Месяц внутри фразы: по-русски со строчной, по-английски как есть («Close December»). */
 const monthInText = (m: string) => (lang() === 'en' ? monthName(m) : monthName(m).toLowerCase());
@@ -281,6 +282,7 @@ export default function OwnerSalaries() {
                       ))}
                     </>
                   )}
+                  <OwnerEventRates month={m1} onChanged={msg => { reload(); void loadCalc(msg); }} />
                   <div className="ks-btns">
                     <button type="button" className="ks-btn" disabled={calcBusy || calc.totals.trainings + calc.totals.matches === 0} onClick={() => void applyCalc()}>{calcBusy ? tr('Считаю…') : tr('Создать начисления на {x}', { x: gel(calc.totals.amount) })}</button>
                     <button type="button" className="ks-btn secondary" onClick={() => { cToken.current++; setCalc(null); setCalcErr(null); setCalcMsg(null); setCalcBusy(false); }}>{tr('Закрыть')}</button>

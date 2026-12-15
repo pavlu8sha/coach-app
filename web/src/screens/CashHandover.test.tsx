@@ -259,3 +259,32 @@ describe('Наличные в «Еще»: название пункта по р�
     expect(screen.queryByText('Прием наличных')).toBeNull();
   });
 });
+
+// Условия: docs/acceptance/cash-desk-fixes-2026-12-15.md (П8)
+describe('Прием наличных: сортировка по дате (14.12)', () => {
+  const after = (a: HTMLElement, b: HTMLElement) => expect(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+  it('П8: платежи передачи у владельца по дате, новые сверху (сервер отдает по виду и номеру)', async () => {
+    const h = handover({ items: [
+      { id: 'i1', type: 'camp_payments', source_id: 'a', declared: 10, confirmed: null, player_name: 'Старый', paid_on: '2026-11-01', kind: null },
+      { id: 'i2', type: 'payments', source_id: 'b', declared: 10, confirmed: null, player_name: 'Новый', paid_on: '2026-12-10', kind: null },
+      { id: 'i3', type: 'match_payments', source_id: 'c', declared: 10, confirmed: null, player_name: 'Средний', paid_on: '2026-11-20', kind: null },
+    ] });
+    asOwner([h]);
+    open();
+    fireEvent.click(await screen.findByText(/Админ Один · /));
+    await screen.findByText('Новый');
+    after(screen.getByText('Новый'), screen.getByText('Средний'));
+    after(screen.getByText('Средний'), screen.getByText('Старый'));
+  });
+
+  it('П8: «Наличные платежи» администратора по дате, новые сверху', async () => {
+    fake.rpc.cash_handover_role = () => 'admin';
+    fake.rpc.cash_handover_my_balance = () => balance([item({ id: 'o', player_name: 'Октябрь', paid_on: '2026-10-05' }), item({ id: 'd', player_name: 'Декабрь', paid_on: '2026-12-05' }), item({ id: 'n', player_name: 'Ноябрь', paid_on: '2026-11-05' })]);
+    fake.rpc.cash_handover_list = () => [];
+    open();
+    await screen.findByText('Декабрь');
+    after(screen.getByText('Декабрь'), screen.getByText('Ноябрь'));
+    after(screen.getByText('Ноябрь'), screen.getByText('Октябрь'));
+  });
+});

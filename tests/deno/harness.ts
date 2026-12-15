@@ -21,6 +21,9 @@ export interface SupabaseState {
   // конкурентная вставка профиля (#816): строку уже создал другой запрос
   usersInsertConflictRow: { id: string; telegram_id: number; display_name?: string | null } | null;
   claimError: string | null;
+  // tg-notify читает вид уведомления отдельно (0293): id → kind; kindsError — сбой этого чтения
+  notificationKinds: Record<string, string>;
+  kindsError: string | null;
   notifications: Array<{ id: string; telegram_id: number; text: string; buttons?: unknown; claim_token?: string }>;
   rsvpResult: Json;
   rsvpError: string | null;
@@ -64,6 +67,8 @@ function freshState(): SupabaseState {
     usersInsertError: null,
     usersInsertConflictRow: null,
     claimError: null,
+    notificationKinds: {},
+    kindsError: null,
     notifications: [],
     rsvpResult: { ok: true, player: "Иванов Пётр" },
     rsvpError: null,
@@ -168,6 +173,13 @@ export function createSupabaseFake() {
     if (url.pathname === "/rest/v1/rpc/claim_notifications") {
       if (state.claimError) return postgrestError(state.claimError);
       return json(state.notifications);
+    }
+
+    if (url.pathname === "/rest/v1/notifications" && req.method === "GET") {
+      if (state.kindsError) return postgrestError(state.kindsError);
+      const m = /^in\.\((.*)\)$/.exec(url.searchParams.get("id") ?? "");
+      const ids = m ? m[1].split(",").map((x) => x.replace(/"/g, "")) : [];
+      return json(ids.filter((id) => id in state.notificationKinds).map((id) => ({ id, kind: state.notificationKinds[id] })));
     }
 
     if (url.pathname === "/rest/v1/rpc/rsvp_answer_by_telegram") {

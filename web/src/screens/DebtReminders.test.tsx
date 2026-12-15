@@ -64,6 +64,17 @@ describe('«Должники»: напоминание через бота (0288
     await waitFor(() => expect(fake.rpcCalls('debt_reminder_send')[0]).toMatchObject({ only_players: ['p1'] }));
   });
 
+  it('родитель привязан, но согласие отозвано: своя причина, а не «нет родителя» (0291)', async () => {
+    seed();
+    fake.rpc.debt_reminder_preview = () => [
+      { user_id: null, parent_name: '', player_ids: ['p2'], names: 'Гоша', debt: '100', channel: 'manual', reason: 'no_access', last_sent_at: null },
+    ];
+    render(<Debtors />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Кому уйдет напоминание' }));
+    expect(await screen.findByText(/Нет действующего доступа родителя для отправки через бота/)).toBeInTheDocument();
+    expect(screen.queryByText(/Родителя нет в приложении/)).not.toBeInTheDocument();
+  });
+
   it('без миграции понятное сообщение', async () => {
     seed();
     fake.rpc.debt_reminder_preview = () => ({ error: { code: 'PGRST202', message: 'Could not find the function public.debt_reminder_preview(m) in the schema cache' } });

@@ -37,14 +37,19 @@ export function sessionsMenu(sessions) {
   return { text: 'Выберите занятие:', inline_keyboard: rows };
 }
 
-/** @param {string} session  @param {boolean} free  @param {{id8: string, name: string}[]} children  @param {number|null} [price] цена показывается до записи */
-export function childrenMenu(session, free, children, price) {
-  if (!children.length) return { text: 'Нет детей, которых можно записать на это занятие.', inline_keyboard: [] };
+/**
+ * @param {string} session  @param {boolean} free  @param {{id8: string, name: string}[]} children  @param {number|null} [price] цена показывается до записи
+ * @param {string} [label] название занятия: экран выбора ребенка заменяет текст сообщения (в том числе «Открыта запись», 0293),
+ *   поэтому занятие называется в первой строке
+ */
+export function childrenMenu(session, free, children, price, label) {
+  const head = typeof label === 'string' && label.trim() ? `${label.trim()}\n` : '';
+  if (!children.length) return { text: `${head}Нет детей, которых можно записать на это занятие.`, inline_keyboard: [] };
   const rows = children.map(c => [free
     ? { text: `Записать: ${c.name}`, callback_data: `bc:${session}:${c.id8}` }
     : { text: `Встать в очередь: ${c.name}`, callback_data: `bw:${session}:${c.id8}` }]);
   const cost = price == null || Number.isNaN(Number(price)) ? '' : ` Стоимость: ${Number(price)} ₾.`;
-  return { text: free ? `Кого записать?${cost} Можно записать нескольких детей по очереди.` : `Мест нет.${cost} Можно встать в очередь: когда место освободится, придёт сообщение. Кого поставить?`, inline_keyboard: rows };
+  return { text: head + (free ? `Кого записать?${cost} Можно записать нескольких детей по очереди.` : `Мест нет.${cost} Можно встать в очередь: когда место освободится, придёт сообщение. Кого поставить?`), inline_keyboard: rows };
 }
 
 export const BOOK_FAIL = {
@@ -55,6 +60,8 @@ export const BOOK_FAIL = {
   forbidden: 'Нет доступа: вы не привязаны к этому ребёнку.',
   unknown_user: 'Не нашли ваш аккаунт. Откройте приложение и войдите.',
   not_found: 'Этого занятия уже нет.',
+  // 0293: кнопка «Записаться» из сообщения, а занятия нет среди доступных (дети уже записаны, запись закрыта или занятие прошло)
+  unavailable: 'На это занятие сейчас записать нельзя: дети уже записаны или запись закрыта. Подробности в приложении.',
   error: 'Не получилось записать. Попробуйте позже или откройте приложение.',
 };
 
@@ -109,6 +116,6 @@ export async function bookingFlow(cb, bk, rpc) {
   const sessions = Array.isArray(opts.sessions) ? opts.sessions : [];
   if (bk.action === 'menu') return show(sessionsMenu(sessions), false);
   const s = sessions.find(x => x.id === bk.session);
-  if (!s) return fail('not_found');
-  return show(childrenMenu(s.id, s.free, s.children ?? [], s.price), true);
+  if (!s) return fail('unavailable');
+  return show(childrenMenu(s.id, s.free, s.children ?? [], s.price, s.label), true);
 }
