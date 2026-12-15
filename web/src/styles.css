@@ -119,3 +119,4 @@ h3 { font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; color
 .trial-summary { overflow-wrap: anywhere; }
 .trial-summary > div { border-top: 1px solid var(--ks-border); padding-top: 12px; }
 .trial-summary button { min-height: var(--ks-tap); text-decoration: underline; }
+.trial-heading:focus { outline: none; }

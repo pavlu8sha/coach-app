@@ -53,7 +53,7 @@ export default function TrialForm({ startOpen = false }: { startOpen?: boolean }
   if (sent) {
     return (
       <section className="ks-card">
-        <H ref={heading} tabIndex={-1}>{tr('Заявка отправлена')}</H>
+        <H className="trial-heading" ref={heading} tabIndex={-1}>{tr('Заявка отправлена')}</H>
         <p style={{ overflowWrap: 'anywhere' }}><b>{child.trim()}</b> · {year}</p>
         <p className="muted">{tr('Администратор клуба свяжется с вами и предложит время пробной тренировки.')}</p>
         <p className="ks-hint">{tr('Если вы уже подавали заявку на этого ребенка за последние 24 часа, уточните изменения у администратора.')}</p>
@@ -109,7 +109,7 @@ export default function TrialForm({ startOpen = false }: { startOpen?: boolean }
   };
   return (
     <section className="ks-card">
-      <H ref={heading} tabIndex={-1}>{tr('Запись на пробную тренировку')}</H>
+      <H className="trial-heading" ref={heading} tabIndex={-1}>{tr('Запись на пробную тренировку')}</H>
       <ol className="trial-steps" aria-label={tr('Этапы заявки')}>
         {steps.map((s, i) => (
           <li key={s} aria-current={step === s ? 'step' : undefined} className={i < steps.indexOf(step) ? 'done' : ''}>
@@ -122,12 +122,12 @@ export default function TrialForm({ startOpen = false }: { startOpen?: boolean }
           <p className="muted">{tr('Администратор подберет группу и предложит время. Отправка заявки не бронирует место.')}</p>
           <label className="field">{tr('Имя и фамилия ребенка')}
             <input value={child} onChange={e => setChild(e.target.value)} maxLength={80} autoComplete="off"
-              placeholder={tr('Имя и фамилия ребенка')} aria-invalid={!!child && !childOK} />
+              aria-invalid={!!child && !childOK} />
           </label>
           {child && !childOK && <small className="error">{tr('Укажите имя и фамилию ребенка.')}</small>}
           <label className="field">{tr('Год рождения ребенка')}
             <input value={year} onChange={e => setYear(e.target.value.replace(/\D/g, '').slice(0, 4))}
-              placeholder={tr('Год рождения ребенка')} inputMode="numeric" autoComplete="off"
+              inputMode="numeric" autoComplete="off"
               aria-invalid={!!year && !yearOK} aria-describedby="trial-year-range" />
           </label>
           <small id="trial-year-range" className={year && !yearOK ? 'error' : 'muted'}>
@@ -144,12 +144,12 @@ export default function TrialForm({ startOpen = false }: { startOpen?: boolean }
           <p className="muted">{tr('Как с вами связаться, чтобы договориться о пробной тренировке?')}</p>
           <label className="field">{tr('Ваше имя')}
             <input value={parent} onChange={e => setParent(e.target.value)} maxLength={80}
-              placeholder={tr('Ваше имя')} autoComplete="name" aria-invalid={!!parent && !parentOK} />
+              autoComplete="name" aria-invalid={!!parent && !parentOK} />
           </label>
           {parent && !parentOK && <small className="error">{tr('Укажите имя родителя.')}</small>}
           <label className="field">{tr('Телефон')}
             <input type="tel" value={phone} onChange={e => setPhone(e.target.value)} autoComplete="tel"
-              placeholder={tr('Телефон')} aria-invalid={!!phone && !phoneOK} aria-describedby="trial-phone-hint" />
+              aria-invalid={!!phone && !phoneOK} aria-describedby="trial-phone-hint" />
           </label>
           <small className={phone && !phoneOK ? 'error' : 'muted'} id="trial-phone-hint">
             {tr('От 7 до 15 цифр, например +995 555 12 34 56')}

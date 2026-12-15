@@ -382,7 +382,7 @@ describe('Родитель, ребенок, гость', () => {
     fireEvent.change(screen.getByLabelText('Год рождения ребенка'), { target: { value: String(new Date().getFullYear() - 9) } });
     fireEvent.click(screen.getByText('К контактам'));
     fireEvent.change(screen.getByLabelText('Телефон'), { target: { value: '+995555123456' } });
-    fireEvent.change(screen.getByPlaceholderText('Ваше имя'), { target: { value: 'Мария' } });
+    fireEvent.change(screen.getByLabelText('Ваше имя'), { target: { value: 'Мария' } });
     fireEvent.click(screen.getByText('Проверить заявку'));
     fireEvent.click(screen.getByRole('button', { name: 'Политике конфиденциальности' }));
     expect(await screen.findByRole('heading', { name: 'Политика конфиденциальности' })).toBeInTheDocument();

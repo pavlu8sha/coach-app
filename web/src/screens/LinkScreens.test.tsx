@@ -284,7 +284,7 @@ describe('С14: «О клубе»', () => {
 });
 
 describe('С15: заявка на пробную тренировку', () => {
-  const t = (p: string, v: string) => fireEvent.change(screen.getByPlaceholderText(p), { target: { value: v } });
+  const t = (p: string, v: string) => fireEvent.change(screen.getByLabelText(p), { target: { value: v } });
   it('год 2003: сказано, какой год нужен, кнопка неактивна; с верным годом ошибка исчезает и кнопка активна', () => {
     render(<TrialForm startOpen />);
     t('Имя и фамилия ребенка', 'Ivan Petrov');
