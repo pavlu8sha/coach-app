@@ -113,7 +113,7 @@ begin
     select
       ('extra:' || ex.id::text)::text,
       ex.starts_on,
-      null::time,
+      ex.starts_time,
       'training'::text,
       'Дополнительная тренировка'::text,
       ex.place::text,

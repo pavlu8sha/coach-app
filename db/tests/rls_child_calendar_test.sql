@@ -1,7 +1,7 @@
 -- #1006: personal child calendar, explicit JWT scoping and consent.
 begin;
 create extension if not exists pgtap;
-select plan(16);
+select plan(18);
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 \i db/migrations/0298_child_calendar.sql
 insert into clubs(id,name) values ('00000000-0000-0000-0000-000000000001','Клуб');
@@ -58,6 +58,13 @@ insert into individual_bookings(session_id,player_id) values
  ('00000000-0000-0000-0000-000000000071','00000000-0000-0000-0000-000000000020'),
  ('00000000-0000-0000-0000-000000000072','00000000-0000-0000-0000-000000000021');
 
+insert into extra_sessions(id,club_id,starts_on,starts_time) values
+ ('00000000-0000-0000-0000-000000000081','00000000-0000-0000-0000-000000000001','2099-02-09','14:35'),
+ ('00000000-0000-0000-0000-000000000082','00000000-0000-0000-0000-000000000001','2099-02-10',null);
+insert into extra_bookings(session_id,player_id) values
+ ('00000000-0000-0000-0000-000000000081','00000000-0000-0000-0000-000000000020'),
+ ('00000000-0000-0000-0000-000000000082','00000000-0000-0000-0000-000000000020');
+
 select ok(not has_function_privilege('anon','public.child_calendar(date,date)','execute'),'аноним не вызывает RPC');
 select ok(not has_function_privilege('service_role','public.child_calendar(date,date)','execute'),'права по умолчанию отозваны');
 select ok(not has_schema_privilege('authenticated','calendar_private','usage'),'внутренний источник закрыт');
@@ -68,7 +75,12 @@ create temp view mine as select * from public.child_calendar('2099-02-01','2099-
 select results_eq($$select title from mine where event_type='match' order by event_date$$, array['Приглашен','Сыграл'],'активное приглашение или сыграл, без чужого и несыгранного');
 select is((select event_status from mine where title='Приглашен'),'invited','приглашение не подтверждение');
 select is((select event_time from mine where title='Приглашен'),'10:00'::time,'локальное время матча');
-select results_eq($$select title from mine where event_type='training' order by event_date$$, array['Индивидуальная тренировка: Своя запись'],'только свое занятие');
+select results_eq($$select title from mine where event_type='training' and event_id not like 'extra:%'$$, array['Индивидуальная тренировка: Своя запись'],'только свое индивидуальное занятие');
+set local time zone 'UTC';
+select results_eq(
+ $$select event_time from public.child_calendar('2099-02-09','2099-02-09') where event_type='training'$$,
+ array['14:35'::time,'18:00'::time], 'точное время по Тбилиси и порядок занятий одного дня');
+select is((select event_time from mine where event_id='extra:00000000-0000-0000-0000-000000000082'),null::time,'без указанного времени не подставляем полночь');
 select is((select count(*)::int from mine where event_type='camp'),2,'подтвержденный сбор по дням');
 select is((select count(*)::int from mine where event_type='club_event'),2,'только свои опубликованные мероприятия, включая отмену клуба');
 select ok(not exists (select 1 from mine m where to_jsonb(m) ?| array['amount','player_id','participants','price','responded_by']),'нет личных/платежных полей');
