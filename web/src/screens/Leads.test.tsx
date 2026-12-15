@@ -15,16 +15,20 @@ describe('«Заявки»', () => {
     expect(screen.queryByText(/Вступил/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Все' }));
     expect(screen.getByText(/Вступил Ребенок/)).toBeInTheDocument();
-    expect(screen.getByText(/Отказ Ребенок/)).toBeInTheDocument();
+    const closed = within(screen.getByText(/Отказ Ребенок/).closest('article')!);
+    expect(closed.getByText('Подробнее').closest('details')).not.toHaveAttribute('open');
+    fireEvent.click(closed.getByText('Подробнее'));
+    expect(closed.getByRole('button', { name: 'Отметить контакт' })).toBeInTheDocument();
+    expect(fake.rpcCalls('lead_set_status')).toEqual([]);
   });
 
   it('ссылки на Telegram и телефон безопасно собраны из данных', async () => {
     fake.db.trials = [lead('a', 'Иван Петров', 'new', { username: 'a b"><x', phone: '+995 (555) 12-34-56' })];
     render(<Leads />);
     await screen.findByText('Иван Петров, 2017 г.р.');
-    const tg = screen.getByText(/@a b/).closest('a') as HTMLAnchorElement;
+    const tg = screen.getByRole('link', { name: 'Telegram' });
     expect(tg.getAttribute('href')).toBe('https://t.me/a%20b%22%3E%3Cx');
-    expect((screen.getByText('+995 (555) 12-34-56') as HTMLAnchorElement).getAttribute('href')).toBe('tel:+995555123456');
+    expect(screen.getByRole('link', { name: 'Позвонить' }).getAttribute('href')).toBe('tel:+995555123456');
     expect(document.querySelector('x')).toBeNull();
   });
 
@@ -33,7 +37,14 @@ describe('«Заявки»', () => {
     fake.rpc.lead_set_status = () => null;
     render(<Leads />);
     const card = (await screen.findByText('Иван Петров, 2017 г.р.')).closest('.ks-card') as HTMLElement;
+    const summary = within(card).getByText('Заметка');
+    expect(summary.closest('details')).not.toHaveAttribute('open');
+    fireEvent.click(summary);
     fireEvent.change(within(card).getByLabelText('Заметка'), { target: { value: 'Позвонили' } });
+    fireEvent.click(within(card).getByText('Заметка · черновик'));
+    expect(summary.closest('details')).not.toHaveAttribute('open');
+    expect(within(card).getByLabelText('Заметка')).toHaveValue('Позвонили');
+    expect(fake.rpcCalls('lead_set_status')).toEqual([]);
     fireEvent.click(within(card).getByRole('button', { name: 'Отметить контакт' }));
     await waitFor(() => expect(fake.rpcCalls('lead_set_status')).toEqual([{ i: 'a', st: 'contacted', nt: 'Позвонили' }]));
   });
@@ -47,9 +58,7 @@ describe('«Заявки»', () => {
     fake.db.trials = [lead('a', 'Иван Петров', 'new', { phone, username })];
     render(<Leads />);
     await screen.findByText('Иван Петров, 2017 г.р.');
-    const hint = screen.queryByText('Свяжитесь с родителем по указанному контакту.');
-    if (visible) expect(hint).toBeInTheDocument();
-    else expect(hint).not.toBeInTheDocument();
+    expect(screen.queryAllByRole('link')).toHaveLength(visible ? 1 : 0);
   });
 
   it('разделяет текущий статус и имеющиеся действия, не подтверждая посещение пробной', async () => {
@@ -57,11 +66,14 @@ describe('«Заявки»', () => {
     render(<Leads />);
     const contacted = within((await screen.findByText(/После контакта/)).closest('.ks-card') as HTMLElement);
     expect(contacted.getByText('Связались')).toBeInTheDocument();
-    expect(contacted.getByText('Согласуйте следующий шаг с семьей.')).toBeInTheDocument();
-    expect(contacted.getByRole('button', { name: 'Отметить «В клубе»' })).toBeInTheDocument();
+    expect(contacted.getByRole('button', { name: 'Отметить «Пробное»' })).toHaveClass('ks-btn');
+    const more = contacted.getByText('Другие действия');
+    expect(more.closest('details')).not.toHaveAttribute('open');
+    fireEvent.click(more);
+    expect(within(more.closest('details')!).getByRole('button', { name: 'Отметить «В клубе»' })).toBeInTheDocument();
     const trial = within(screen.getByText(/После пробной/).closest('.ks-card') as HTMLElement);
     expect(trial.getByText('Пробное')).toBeInTheDocument();
-    expect(trial.getByText('Уточните, состоялась ли пробная и что решили дальше.')).toBeInTheDocument();
+    expect(trial.getByRole('button', { name: 'Отметить «В клубе»' })).toBeInTheDocument();
     expect(trial.queryByRole('button', { name: 'Отметить «Пробное»' })).not.toBeInTheDocument();
     expect(fake.rpcCalls('lead_set_status')).toEqual([]);
   });
