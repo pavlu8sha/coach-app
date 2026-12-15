@@ -2,9 +2,9 @@ import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { useDirtyGuard } from '../nav';
 import { useEffect, useRef, useState } from 'react';
 import { setGroupOrder } from '../lib/coach';
-import { CHAMP_FEE_KEY, MATCH_DURATION_KEY, SETTINGS, settingError, settingText, useClubSettings, type SettingDef, type SettingValues } from '../lib/clubSettings';
+import { CHAMP_FEE_KEY, MATCH_DURATION_KEY, SETTINGS, campSignupNotifyOn, settingError, settingText, useClubSettings, type SettingDef, type SettingValues } from '../lib/clubSettings';
 import { supabase } from '../lib/supabase';
-import { Pill } from '../ui/components';
+import { Pill, SwitchRow } from '../ui/components';
 import { Loading } from './Message';
 import { tr } from '../i18n';
 
@@ -81,6 +81,53 @@ function Row({ def, scope = '', title, saved, clubId, resetLabel = tr('По ум
   );
 }
 
+function FlagRow({ def, savedOn, inherited, clubId, onSaved }: { def: SettingDef; savedOn: boolean; inherited: boolean; clubId: string; onSaved: () => void }) {
+  const [checked, setChecked] = useState(savedOn);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const prev = useRef(savedOn);
+  useEffect(() => {
+    if (prev.current === savedOn) return;
+    prev.current = savedOn;
+    setChecked(savedOn);
+  }, [savedOn]);
+  const inputId = `setting-${def.key}`;
+  const toggle = async (next: boolean) => {
+    if (busy) return;
+    const failText = next ? tr('Не удалось включить уведомления.') : tr('Не удалось выключить уведомления.');
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await supabase.from('club_settings').upsert(
+        { club_id: clubId, key: def.key, scope: '', value: next ? 'on' : 'off', updated_at: new Date().toISOString() },
+        { onConflict: 'club_id,key,scope' },
+      );
+      if (r.error) return setMsg({ ok: false, text: failText });
+      setChecked(next);
+      setMsg({ ok: true, text: next ? tr('Включено.') : tr('Выключено.') });
+      onSaved();
+    } catch {
+      setMsg({ ok: false, text: failText });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="ks-card">
+      <div className="ks-line" style={{ alignItems: 'flex-start', gap: 8 }}>
+        <span style={{ fontWeight: 700, fontSize: '1rem', color: 'var(--ks-text, inherit)', overflowWrap: 'anywhere' }}>{def.title}</span>
+        <Pill tone={checked ? 'primary' : 'neutral'}>{checked ? tr('включено') : tr('выключено')}</Pill>
+      </div>
+      {def.hint && <p className="muted" style={{ margin: '4px 0 0' }}>{def.hint}</p>}
+      <div style={{ marginTop: 10, opacity: busy ? 0.6 : 1 }}>
+        <SwitchRow id={inputId} label={tr('Включить уведомления')} checked={checked} disabled={busy} onChange={v => void toggle(v)} />
+      </div>
+      {inherited && <p className="muted" style={{ margin: '8px 0 0' }}>{tr('Пока действует общая настройка уведомлений по сборам.')}</p>}
+      {msg && <p className={msg.ok ? 'muted' : 'error'} style={{ margin: '8px 0 0' }}>{msg.text}</p>}
+    </div>
+  );
+}
+
 interface TeamLabels { heading: string; team: string; value: string; add: string; reset: string; placeholder: string }
 const FEE_LABELS: TeamLabels = { heading: tr('Свои значения команд'), team: tr('Команда'), value: tr('Взнос, ₾'), add: tr('Добавить'), reset: tr('Команда снова берет общий взнос.'), placeholder: tr('Например U13-A') };
 const DURATION_LABELS: TeamLabels = { heading: tr('Своя длительность матча у команд'), team: tr('Команда (длительность матча)'), value: tr('Длительность, минут'), add: tr('Добавить длительность'), reset: tr('Команда снова берет общую длительность.'), placeholder: tr('Например U8') };
@@ -126,10 +173,16 @@ function TeamValues({ settingKey, labels, clubId, teams, onSaved }: { settingKey
 }
 
 export default function ClubSettings() {
-  const s = useClubSettings();
+  const s = useClubSettings(undefined, true);
   const order = s.values['groups.order'];
   useEffect(() => { if (s.loaded) setGroupOrder(order ?? ''); }, [s.loaded, order]);
   if (!s.loaded) return <Loading title={tr('Настройки клуба')} />;
+  if (s.error) return (
+    <main className="page">
+      <p role="alert" className="error">{tr('Не удалось прочитать настройки клуба.')}</p>
+      <button type="button" className="ks-btn" onClick={s.reload}>{tr('Повторить')}</button>
+    </main>
+  );
   if (!s.clubId) return <main className="page"><p className="error">{tr('Клуб не найден.')}</p></main>;
   const groups = [...new Set(SETTINGS.map(x => x.group))];
   const values: SettingValues = s.values;
@@ -140,7 +193,9 @@ export default function ClubSettings() {
       {groups.map(g => (
         <section key={g}>
           <h3 className="ks-section-title">{g}</h3>
-          {SETTINGS.filter(x => x.group === g).map(d => <Row key={d.key} def={d} saved={values[d.key]} clubId={s.clubId!} onSaved={s.reload} />)}
+          {SETTINGS.filter(x => x.group === g).map(d => d.kind === 'flag'
+            ? <FlagRow key={d.key} def={d} savedOn={campSignupNotifyOn(values)} inherited={values[d.key] === undefined} clubId={s.clubId!} onSaved={s.reload} />
+            : <Row key={d.key} def={d} saved={values[d.key]} clubId={s.clubId!} onSaved={s.reload} />)}
           {g === 'Матчи' && <TeamValues settingKey={CHAMP_FEE_KEY} labels={FEE_LABELS} clubId={s.clubId!} teams={s.scoped[CHAMP_FEE_KEY] ?? {}} onSaved={s.reload} />}
           {g === 'Матчи' && <TeamValues settingKey={MATCH_DURATION_KEY} labels={DURATION_LABELS} clubId={s.clubId!} teams={s.scoped[MATCH_DURATION_KEY] ?? {}} onSaved={s.reload} />}
         </section>

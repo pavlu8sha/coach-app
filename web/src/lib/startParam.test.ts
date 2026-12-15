@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { campSlugFromStart, peekCampSlug, resetStartParam, takeCampSlug } from './startParam';
+import { campSlugFromStart, openTargetFrom, peekCampSlug, peekOpenTarget, resetStartParam, takeCampSlug, takeOpenTarget } from './startParam';
 
 // Параметр запуска Mini App (Issue #470, docs/CAMP_SELF_SIGNUP_ACCEPTANCE.md, условие 62)
 const setTg = (start?: string) => {
@@ -46,5 +46,32 @@ describe('параметр запуска', () => {
     expect(takeCampSlug()).toBe('zima');
     expect(takeCampSlug()).toBeNull();
     expect(peekCampSlug()).toBeNull();
+  });
+});
+
+// docs/BOT_BOOKING_BUTTON_ACCEPTANCE.md, О1: кнопка из бота открывает «Запись на занятия»
+describe('open=booking', () => {
+  it('только значение booking', () => {
+    expect(openTargetFrom('booking')).toBe('booking');
+    for (const v of [undefined, null, '', 'Booking', 'home', 'booking ', 'camp_zima']) expect(openTargetFrom(v as string | null | undefined), String(v)).toBeNull();
+  });
+  it('из ?open=booking в адресе и из start_param booking', () => {
+    window.history.replaceState(null, '', '/?open=booking#tgWebAppData=abc');
+    expect(peekOpenTarget()).toBe('booking');
+    resetStartParam();
+    window.history.replaceState(null, '', '/');
+    setTg('booking');
+    expect(peekOpenTarget()).toBe('booking');
+    expect(peekCampSlug()).toBeNull();
+  });
+  it('нет параметра: null', () => {
+    expect(peekOpenTarget()).toBeNull();
+  });
+  it('один раз за запуск: после применения значение сбрасывается, адрес не меняется', () => {
+    window.history.replaceState(null, '', '/?x=1&open=booking#tgWebAppData=abc');
+    expect(takeOpenTarget()).toBe('booking');
+    expect(takeOpenTarget()).toBeNull();
+    expect(peekOpenTarget()).toBeNull();
+    expect(window.location.search).toBe('?x=1&open=booking');
   });
 });

@@ -583,15 +583,47 @@ with m(migration, applied) as (values
     and to_regprocedure('public.notify_payment()') is null
     and not exists (select 1 from pg_trigger where tgname = 'payments_notify' and not tgisinternal)
   ), false)),
+  ('0293_booking_notice_button', coalesce((
+    to_regprocedure('public.booking_family_notice(uuid,text,text,uuid,uuid[],text,text)') is not null
+    and pg_get_functiondef(to_regprocedure('public.booking_family_notice(uuid,text,text,uuid,uuid[],text,text)')) like '%booking_extra_invite%'
+    and pg_get_functiondef(to_regprocedure('public.booking_family_notice(uuid,text,text,uuid,uuid[],text,text)')) like '%''bs:''%'
+    and pg_get_functiondef(to_regprocedure('public.booking_family_notice(uuid,text,text,uuid,uuid[],text,text)')) like '%r.pids)%'
+    and pg_get_functiondef(to_regprocedure('public.booking_family_notice(uuid,text,text,uuid,uuid[],text,text)')) like '%not (n.id = any(prev))%'
+  ), false)),
+  ('0294_camp_signup_notify_toggle', coalesce((
+    to_regprocedure('public.camp_signup_notify_enabled(uuid)') is not null
+    and not has_function_privilege('authenticated', to_regprocedure('public.camp_signup_notify_enabled(uuid)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.camp_signup_notify_enabled(uuid)'), 'execute')
+    and not has_function_privilege('service_role', to_regprocedure('public.camp_signup_notify_enabled(uuid)'), 'execute')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.camp_signup_notify_enabled(uuid)')
+      and p.prosecdef and p.proconfig = array['search_path=""']
+      and p.prosrc like '%camps.notifySignup%' and p.prosrc like '%public.camp_notify_enabled(c)%')
+    and exists (select 1 from pg_proc h where h.oid = to_regprocedure('public.camp_enqueue_signup_admins(uuid,text,uuid)')
+      and h.prosecdef and h.proconfig = array['search_path=""']
+      and h.prosrc like '%u.club_id = c%' and h.prosrc like '%u.is_admin%'
+      and not has_function_privilege('authenticated', h.oid, 'execute')
+      and not has_function_privilege('anon', h.oid, 'execute')
+      and not has_function_privilege('service_role', h.oid, 'execute'))
+    and pg_get_functiondef(to_regprocedure('public.camp_notify_event()')) like '%public.camp_enqueue_signup_admins(c.club_id,%'
+    and pg_get_functiondef(to_regprocedure('public.camp_notify_event()')) like '%camp_signup_notify_enabled%'
+    and pg_get_functiondef(to_regprocedure('public.camp_notify_event()')) like '%camp_notify_enabled(c.club_id)%'
+  ), false)),
   ('0295_trainer_registry', coalesce((
-    (select count(*)=2 from pg_class where oid in (to_regclass('public.trainers'),to_regclass('public.trainer_groups'))
-      and relrowsecurity and not has_table_privilege('authenticated',oid,'SELECT,INSERT,UPDATE,DELETE'))
-    and (select count(*)=5 from pg_proc where oid in (
+    (select count(*) = 2 from pg_class where oid in (to_regclass('public.trainers'),to_regclass('public.trainer_groups'))
+      and relrowsecurity
+      and not has_table_privilege('authenticated',oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      and not has_table_privilege('anon',oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      and not has_table_privilege('service_role',oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'))
+    and (select count(*) = 5 from pg_proc p where p.oid in (
       to_regprocedure('public.trainer_list(boolean)'),to_regprocedure('public.trainer_save(uuid,integer,text,uuid[])'),
       to_regprocedure('public.trainer_set_status(uuid,integer,text)'),to_regprocedure('public.trainer_account(text)'),
       to_regprocedure('public.trainer_link_user(uuid,integer,uuid)'))
-      and prosecdef and has_function_privilege('authenticated',oid,'execute')
-      and not has_function_privilege('anon',oid,'execute'))
+      and p.prosecdef and p.proconfig = array['search_path=""']
+      and has_function_privilege('authenticated',p.oid,'execute')
+      and not has_function_privilege('anon',p.oid,'execute')
+      and not has_function_privilege('service_role',p.oid,'execute')
+      and not exists (select 1 from aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+                      where a.privilege_type='EXECUTE' and a.grantee not in (p.proowner,'authenticated'::regrole::oid)))
   ), false))
 ),
 overrides(migration, status) as (

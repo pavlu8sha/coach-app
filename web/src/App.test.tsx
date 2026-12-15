@@ -181,6 +181,69 @@ describe('ссылка на сбор при восстановленной вк�
   });
 });
 
+// docs/BOT_BOOKING_BUTTON_ACCEPTANCE.md, О1–О4: «Открыть приложение» под сообщением о записи (?open=booking)
+describe('кнопка из бота открывает «Запись на занятия»', () => {
+  const kids = [{ user_id: 'u', player_id: 'p1', consent_revoked_at: null, players: { id: 'p1', full_name: 'Аня', club_id: 'club1', status: 'active' } }];
+  const open = () => { window.history.replaceState(null, '', '/?open=booking#tgWebAppData=abc'); resetStartParam(); };
+  const saved = (active: string) => saveSnapshot('u', 'real', { v: 1, active, day: new Date().toLocaleDateString('en-CA'), stacks: { [active]: [{ screen: active, params: {}, ui: {}, scrollY: 0 }] } } as never);
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+    resetStartParam();
+    try { localStorage.removeItem('ks.parentMode'); } catch { /* нет хранилища */ }
+  });
+  it('родитель: «Расписание» на вкладке «Запись на занятия» даже при другой последней вкладке', async () => {
+    fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'parent' }];
+    fake.db.player_guardians = kids;
+    saved('payments');
+    open();
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Запись на занятия' })).toBeInTheDocument();
+    expect(await current()).toEqual(['Расписание']);
+  });
+  it('один раз за запуск: после выбора «Календарь» и возврата в раздел запись снова не открывается', async () => {
+    fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'parent' }];
+    fake.db.player_guardians = kids;
+    open();
+    render(<App />);
+    await screen.findByRole('heading', { name: 'Запись на занятия' });
+    fireEvent.click(screen.getByRole('tab', { name: 'Календарь' }));
+    expect(await screen.findByRole('heading', { name: 'Календарь' })).toBeInTheDocument();
+    fireEvent.click((await bar()).getByRole('button', { name: 'Оплата' }));
+    await waitFor(async () => expect(await current()).toEqual(['Оплата']));
+    fireEvent.click((await bar()).getByRole('button', { name: 'Расписание' }));
+    expect(await screen.findByRole('heading', { name: 'Календарь' })).toBeInTheDocument();
+  });
+  it('тренер с детьми: переходит в режим «Родитель» и открывает «Запись на занятия»', async () => {
+    try { localStorage.removeItem('ks.parentMode'); } catch { /* нет хранилища */ }
+    fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'coach' }];
+    fake.db.coach_groups = CG;
+    fake.db.groups = GROUPS;
+    fake.db.player_guardians = kids;
+    open();
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Запись на занятия' })).toBeInTheDocument();
+    expect(await labels()).toEqual(['Ребенок', 'Расписание', 'Матчи', 'Оплата', 'Профиль']);
+    expect(await current()).toEqual(['Расписание']);
+    expect(screen.getByText('Режим: родитель')).toBeInTheDocument();
+  });
+  it('тренер без детей и администратор: ссылка игнорируется', async () => {
+    fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'coach' }];
+    fake.db.coach_groups = CG;
+    fake.db.groups = GROUPS;
+    open();
+    const a = render(<App />);
+    expect(await current()).toEqual(['Отметки']);
+    expect(screen.queryByRole('heading', { name: 'Запись на занятия' })).toBeNull();
+    a.unmount();
+    fake.db.coach_groups = [];
+    fake.db.users = [{ id: 'u', is_admin: true, chosen_role: null }];
+    open();
+    render(<App />);
+    expect(await labels()).toContain('Еще');
+    expect(screen.queryByRole('heading', { name: 'Запись на занятия' })).toBeNull();
+  });
+});
+
 describe('первый вход: выбор роли и переход в гостя', () => {
   let spy: ReturnType<typeof vi.spyOn>;
   beforeEach(() => { spy = vi.spyOn(console, 'error').mockImplementation(() => undefined); });

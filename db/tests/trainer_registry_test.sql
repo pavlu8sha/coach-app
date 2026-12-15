@@ -28,7 +28,7 @@ begin
    'trainer_link_user(uuid,integer,uuid)'::regprocedure] loop
    if has_function_privilege('anon',f,'execute') or has_function_privilege('service_role',f,'execute')
      or not has_function_privilege('authenticated',f,'execute')
-     or not exists(select from pg_proc where oid=f and prosecdef and 'search_path=""'=any(proconfig))
+     or not exists(select from pg_proc where oid=f and prosecdef and proconfig=array['search_path=""'])
      then raise exception 'grants/search_path %',f; end if;
  end loop;
  perform set_config('request.jwt.claim.sub',a::text,true);
@@ -46,6 +46,9 @@ begin
  begin perform trainer_link_user(twin,1,u); raise exception 'duplicate account'; exception when unique_violation then null; end;
  begin perform trainer_save(t,1,'stale','{}'); raise exception 'revision'; exception when serialization_failure then null; end;
  perform set_config('request.jwt.claim.sub',u::text,true);
+ begin perform trainer_account('910003'); raise exception 'non-admin account'; exception when insufficient_privilege then null; end;
+ begin perform trainer_link_user(t,2,null); raise exception 'non-admin link'; exception when insufficient_privilege then null; end;
+ begin perform trainer_set_status(t,2,'inactive'); raise exception 'non-admin status'; exception when insufficient_privilege then null; end;
  if is_any_coach() then raise exception 'granted coach'; end if;
  begin perform trainer_list(); raise exception 'non-admin'; exception when insufficient_privilege then null; end;
  begin perform trainer_save(t,2,'self','{}'); raise exception 'self'; exception when insufficient_privilege then null; end;

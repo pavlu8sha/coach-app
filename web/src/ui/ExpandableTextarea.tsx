@@ -22,7 +22,7 @@ function Icon({ expanded }: { expanded: boolean }) {
  * `position: fixed` закрывал бы только карточку. При переключении режимов сохраняются текст,
  * положение курсора и прокрутка. Свернуть можно значком или клавишей Esc.
  */
-export function ExpandableTextarea({ label, value, onChange, rows = 6, maxLength, hint, readOnly, placeholder, hideLabel, id: idProp }: {
+export function ExpandableTextarea({ label, value, onChange, rows = 6, maxLength, hint, readOnly, placeholder, hideLabel, expandable = true, id: idProp }: {
   label: string;
   value: string;
   /** Для полей только для чтения можно не передавать. */
@@ -31,6 +31,8 @@ export function ExpandableTextarea({ label, value, onChange, rows = 6, maxLength
   placeholder?: string;
   /** Подпись уже есть рядом: в обычном виде не показывать вторую (в развернутом слое подпись остается). */
   hideLabel?: boolean;
+  /** В уже открытом диалоге не создавать второй полноэкранный слой. */
+  expandable?: boolean;
   /** Внешняя подпись может ссылаться на поле через htmlFor. */
   id?: string;
   rows?: number;
@@ -74,9 +76,11 @@ export function ExpandableTextarea({ label, value, onChange, rows = 6, maxLength
   const field = (
     <>
       <textarea ref={area} id={id} rows={rows} maxLength={maxLength} value={value} readOnly={readOnly} placeholder={placeholder} aria-label={hideLabel && !expanded ? label : undefined} onChange={e => onChange?.(e.target.value)} />
-      <button type="button" className="ks-expand-btn" aria-expanded={expanded} aria-label={expanded ? tr('Свернуть') : tr('Развернуть на весь экран')} onClick={toggle}>
-        <Icon expanded={expanded} />
-      </button>
+      {expandable && (
+        <button type="button" className="ks-expand-btn" aria-expanded={expanded} aria-label={expanded ? tr('Свернуть') : tr('Развернуть на весь экран')} onClick={toggle}>
+          <Icon expanded={expanded} />
+        </button>
+      )}
     </>
   );
 
