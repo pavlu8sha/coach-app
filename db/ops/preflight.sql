@@ -583,6 +583,13 @@ with m(migration, applied) as (values
     and to_regprocedure('public.notify_payment()') is null
     and not exists (select 1 from pg_trigger where tgname = 'payments_notify' and not tgisinternal)
   ), false)),
+  ('0293_booking_notice_button', coalesce((
+    to_regprocedure('public.booking_family_notice(uuid,text,text,uuid,uuid[],text,text)') is not null
+    and pg_get_functiondef(to_regprocedure('public.booking_family_notice(uuid,text,text,uuid,uuid[],text,text)')) like '%booking_extra_invite%'
+    and pg_get_functiondef(to_regprocedure('public.booking_family_notice(uuid,text,text,uuid,uuid[],text,text)')) like '%''bs:''%'
+    and pg_get_functiondef(to_regprocedure('public.booking_family_notice(uuid,text,text,uuid,uuid[],text,text)')) like '%r.pids)%'
+    and pg_get_functiondef(to_regprocedure('public.booking_family_notice(uuid,text,text,uuid,uuid[],text,text)')) like '%not (n.id = any(prev))%'
+  ), false)),
   ('0294_camp_signup_notify_toggle', coalesce((
     to_regprocedure('public.camp_signup_notify_enabled(uuid)') is not null
     and not has_function_privilege('authenticated', to_regprocedure('public.camp_signup_notify_enabled(uuid)'), 'execute')
