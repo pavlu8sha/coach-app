@@ -608,6 +608,29 @@ with m(migration, applied) as (values
     and pg_get_functiondef(to_regprocedure('public.camp_notify_event()')) like '%camp_signup_notify_enabled%'
     and pg_get_functiondef(to_regprocedure('public.camp_notify_event()')) like '%camp_notify_enabled(c.club_id)%'
   ), false)),
+  ('0295_trainer_registry', coalesce((
+    (select count(*) = 2 from pg_class where oid in (to_regclass('public.trainers'),to_regclass('public.trainer_groups'))
+      and relrowsecurity
+      and not has_table_privilege('authenticated',oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      and not has_table_privilege('anon',oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      and not has_table_privilege('service_role',oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'))
+    and (select count(*) = 5 from pg_proc p where p.oid in (
+      to_regprocedure('public.trainer_list(boolean)'),to_regprocedure('public.trainer_save(uuid,integer,text,uuid[])'),
+      to_regprocedure('public.trainer_set_status(uuid,integer,text)'),to_regprocedure('public.trainer_account(text)'),
+      to_regprocedure('public.trainer_link_user(uuid,integer,uuid)'))
+      and p.prosecdef and p.proconfig = array['search_path=""']
+      and has_function_privilege('authenticated',p.oid,'execute')
+      and not has_function_privilege('anon',p.oid,'execute')
+      and not has_function_privilege('service_role',p.oid,'execute')
+      and not exists (select 1 from aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+                      where a.privilege_type='EXECUTE' and a.grantee not in (p.proowner,(select oid from pg_roles where rolname = 'authenticated'))))
+  ), false)),
+  ('0296_attendance_preserve_history', coalesce((
+    exists (select 1 from pg_trigger t where t.tgrelid = to_regclass('public.attendance')
+      and t.tgname = 'attendance_no_new_excused' and t.tgenabled in ('O', 'A') and not t.tgisinternal
+      and t.tgfoid = to_regprocedure('public.attendance_no_new_excused()'))
+    and pg_get_functiondef(to_regprocedure('public.mark_attendance(uuid,jsonb)')) like '%then continue; end if;%'
+  ), false)),
   ('0297_parent_calendar_additions', coalesce((
     select p.prosecdef and p.proconfig = array['search_path=""']
       and has_function_privilege('authenticated', p.oid, 'execute')

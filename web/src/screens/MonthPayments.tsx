@@ -247,7 +247,7 @@ export function Row({ player, title, month, tariff, got, sub, paidUp, uncalc = f
     const r = await addPayment({ player_id: player.id, amount: num, paid_on: date, for_month: month, method });
     setBusy(false);
     if (r.error) return setErr(paymentError(r.error));
-    onSaved(r.duplicate ? DUPLICATE_PAYMENT_NOTE : undefined);
+    onSaved(r.warning ?? (r.duplicate ? DUPLICATE_PAYMENT_NOTE : undefined));
   };
   return (
     <div className="ks-card">
