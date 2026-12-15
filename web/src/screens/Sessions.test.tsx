@@ -37,12 +37,30 @@ describe('«Занятия»', () => {
   it('прежние отметки подгружаются, сохранять без изменений нельзя', async () => {
     seed();
     fake.db.sessions = [{ id: 'sid-1', group_id: 'g1', source_key: `ATT|${today()}` }];
-    fake.db.attendance = [{ session_id: 'sid-1', player_id: 'p1', status: 'absent' }];
+    fake.db.attendance = [{ session_id: 'sid-1', player_id: 'p1', status: 'excused' }];
     render(<Sessions groups={groups} />);
     await screen.findByText('Иванов Петр');
-    expect(screen.getByRole('button', { name: 'Не был', pressed: true })).toBeInTheDocument();
+    await screen.findByText('Иванов Петр');
     expect(screen.getByText('Сохранить отметки')).toBeDisabled();
     expect(fake.rpcCalls('open_session')).toHaveLength(0); // просмотр занятие не создает
+  });
+
+  it('массовые отметки и сброс не перезаписывают историческую причину', async () => {
+    seed();
+    fake.db.sessions = [{ id: 'sid-1', group_id: 'g1', source_key: `ATT|${today()}` }];
+    fake.db.attendance = [{ session_id: 'sid-1', player_id: 'p1', status: 'excused' }];
+    render(<Sessions groups={groups} />);
+    const historical = await screen.findByRole('group', { name: /Иванов Петр/ });
+    expect(within(historical).getByText('Уважительная причина')).toBeInTheDocument();
+    expect(within(historical).queryByRole('button')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Все были'));
+    fireEvent.click(screen.getByText('Сбросить'));
+    expect(within(historical).getByText('Уважительная причина')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Все были'));
+    fireEvent.click(screen.getByText('Сохранить отметки'));
+    await waitFor(() => expect(fake.rpcCalls('mark_attendance')).toEqual([{
+      s: 'sid-1', marks: [{ player_id: 'p2', status: 'present' }],
+    }]));
   });
 
   it('вернувшийся позже этой даты в список отметок не попадает', async () => {

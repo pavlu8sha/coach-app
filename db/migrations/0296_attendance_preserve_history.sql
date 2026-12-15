@@ -1,20 +1,26 @@
--- Применить перед обновлением клиента. Отсутствие отметки — отсутствие строки.
+-- New marks are present/absent; historical excused rows stay untouched.
 begin;
-lock table public.attendance in access exclusive mode;
-update public.attendance set status = 'absent' where status = 'excused';
-alter table public.attendance
-  drop constraint if exists attendance_status_check,
-  drop constraint if exists attendance_two_statuses,
-  add constraint attendance_two_statuses check (status in ('present', 'absent'));
 
--- Удаляем только неиспользованные нулевые правила. Историю начислений сохраняем.
-delete from public.rules r
- where r.code = 'attendance_excused' and r.points = 0
-   and not exists (select 1 from public.point_events e where e.rule_id = r.id);
-update public.rules set explanation = 'Пропуск: без штрафа'
- where code = 'attendance_absent' and explanation = 'Пропуск без причины: без штрафа';
+create or replace function public.attendance_no_new_excused() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if tg_op = 'INSERT' then
+    if new.status = 'excused' then raise exception 'invalid status' using errcode = '22023'; end if;
+  elsif old.status = 'excused' then
+    if row(old.status, old.session_id, old.player_id, old.marked_by, old.marked_at)
+      is distinct from row(new.status, new.session_id, new.player_id, new.marked_by, new.marked_at) then
+      raise exception 'historical attendance is read-only' using errcode = '22023';
+    end if;
+  elsif new.status = 'excused' then
+    raise exception 'invalid status' using errcode = '22023';
+  end if;
+  return new;
+end $$;
+revoke execute on function public.attendance_no_new_excused() from public, anon, authenticated, service_role;
+drop trigger if exists attendance_no_new_excused on public.attendance;
+create trigger attendance_no_new_excused before insert or update on public.attendance
+for each row execute function public.attendance_no_new_excused();
 
--- Как в 0253, с проверкой только двух допустимых значений.
 create or replace function public.mark_attendance(s uuid, marks jsonb) returns void
 language plpgsql security definer set search_path = '' as $$
 declare sess public.sessions; m jsonb; pid uuid; st text; rl public.rules; day date; club uuid;
@@ -35,6 +41,10 @@ begin
   for m in select * from jsonb_array_elements(marks) loop
     pid := (m->>'player_id')::uuid;
     st := m->>'status';
+    -- Older clients send the entire roster, including unchanged historical marks.
+    if st = 'excused' and exists (
+      select 1 from public.attendance a where a.session_id = s and a.player_id = pid and a.status = 'excused'
+    ) then continue; end if;
     if st is null or st not in ('present', 'absent') then raise exception 'invalid status'; end if;
     -- новая отметка: игрок в группе занятия на этот день и уже вступил; правка уже сохранённой отметки разрешена всегда
     if not exists (select 1 from public.attendance x where x.session_id = s and x.player_id = pid) then

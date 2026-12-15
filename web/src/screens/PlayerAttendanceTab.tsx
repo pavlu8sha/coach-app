@@ -12,7 +12,7 @@ export const ATTENDANCE_FLOOR = '2019-01-01'; // раньше приложени
 const CHUNK = 400; // функция принимает не более 400 дней за вызов
 
 type Mode = 'cur' | 'prev' | 'month' | 'all';
-const TONE = { present: 'success', absent: 'danger', unmarked: 'neutral' } as const;
+const TONE = { present: 'success', absent: 'danger', excused: 'warning', unmarked: 'neutral' } as const;
 
 const shift = (iso: string, d: number) => {
   const x = new Date(iso + 'T12:00:00Z');
@@ -109,7 +109,7 @@ function Attendance({ playerId }: { playerId: string }) {
         <>
           <section className="ks-card" aria-label={tr('Сводка периода')}>
             <p className="muted" style={{ marginTop: 0 }}>{mode === 'all' ? tr('Сводка за загруженный период') : tr('Сводка за выбранный период')}</p>
-            {([null, 'present', 'absent', 'unmarked'] as const).map(status => {
+            {([null, 'present', 'absent', 'unmarked', ...(count('excused') ? ['excused'] as const : [])] as const).map(status => {
               const total = status ? count(status) : rows.length;
               return (
                 <button key={status ?? 'all'} type="button" className="attendance-filter"

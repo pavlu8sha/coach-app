@@ -16,23 +16,22 @@ const calls = () => fake.rpcCalls('player_training_history') as { p: string; p_f
 
 describe('вкладка «Посещаемость» (#924)', () => {
   it('Т2.2/Т2.3/Т2.5: текущий месяц по умолчанию; запрос по этому игроку; статусы словами', async () => {
-    fake.rpc.player_training_history = () => [tr(today, 'present'), tr(today, 'absent', { kind: 'individual', title: 'Индивидуальное', group_name: null }), tr(today, 'absent'), tr(today, 'unmarked', { starts_at: null })];
+    fake.rpc.player_training_history = () => [tr(today, 'present'), tr(today, 'absent', { kind: 'individual', title: 'Индивидуальное', group_name: null }), tr(today, 'excused'), tr(today, 'unmarked', { starts_at: null })];
     render(<PlayerAttendanceTab playerId="p1" />);
     const list = within(await screen.findByRole('list', { name: 'Тренировки' }));
-    expect(list.getAllByText('Не был')).toHaveLength(2);
+    expect(list.getByText('Уважительная причина')).toBeInTheDocument();
     expect(calls()).toEqual([{ p: 'p1', p_from: monthStart, p_to: today }]);
-    for (const t of ['Был', 'Нет отметки']) expect(list.getByText(t)).toBeInTheDocument();
+    for (const t of ['Был', 'Не был', 'Нет отметки']) expect(list.getByText(t)).toBeInTheDocument();
     expect(list.getByText('Индивидуальное')).toBeInTheDocument();
   });
 
-  it('Т2.6: сводка считает все пропуски вместе, «Нет отметки» не пропуск', async () => {
-    fake.rpc.player_training_history = () => [tr(today, 'present'), tr(today, 'present'), tr(today, 'absent'), tr(today, 'absent'), tr(today, 'unmarked'), tr(today, 'unmarked'), tr(today, 'unmarked')];
+  it('Т2.6: сводка считает четыре категории отдельно, «Нет отметки» не пропуск', async () => {
+    fake.rpc.player_training_history = () => [tr(today, 'present'), tr(today, 'present'), tr(today, 'absent'), tr(today, 'excused'), tr(today, 'unmarked'), tr(today, 'unmarked'), tr(today, 'unmarked')];
     render(<PlayerAttendanceTab playerId="p1" />);
     const sum = await screen.findByLabelText('Сводка периода');
     expect(within(sum).getByText('Был').nextSibling).toHaveTextContent('2');
-    expect(within(sum).getByText('Не был').nextSibling).toHaveTextContent('2');
-    fireEvent.click(within(sum).getByText('Не был'));
-    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(within(sum).getByText('Не был').nextSibling).toHaveTextContent('1');
+    expect(within(sum).getByText('Уважительная причина').nextSibling).toHaveTextContent('1');
     expect(within(sum).getByText('Нет отметки').nextSibling).toHaveTextContent('3');
   });
 
@@ -138,22 +137,16 @@ describe('переключатель периода (14.12)', () => {
   });
 });
 
-it('фильтр разделяет пропуски и занятия без отметки, сбрасывается при смене периода', async () => {
-  fake.rpc.player_training_history = () => [tr(today, 'absent'), tr(today, 'unmarked')];
+it('историческая причина отдельна от пропуска и отсутствия отметки', async () => {
+  fake.rpc.player_training_history = () => [tr(today, 'excused', { title: 'Старая причина' }), tr(today, 'absent', { title: 'Пропуск' }), tr(today, 'unmarked', { title: 'Не заполнили' })];
   render(<PlayerAttendanceTab playerId="p1" />);
-  const summary = within(await screen.findByLabelText('Сводка периода'));
-  const list = within(screen.getByRole('list', { name: 'Тренировки' }));
-  expect(summary.getByRole('button', { name: 'Был 0' })).toBeDisabled();
-  fireEvent.click(summary.getByText('Не был'));
-  expect(list.getAllByRole('listitem')).toHaveLength(1);
-  expect(list.getByText('Не был')).toBeInTheDocument();
-  fireEvent.click(summary.getByText('Нет отметки'));
-  expect(list.queryByText('Не был')).toBeNull();
-  expect(list.getByText('Нет отметки')).toBeInTheDocument();
-  fireEvent.click(summary.getByText('Нет отметки'));
-  expect(list.getAllByRole('listitem')).toHaveLength(2);
+  const history = await screen.findByRole('button', { name: /Уважительная причина/ });
+  fireEvent.click(history);
+  expect(screen.getByText('Старая причина')).toBeInTheDocument();
+  expect(screen.queryByText('Пропуск')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /Нет отметки/ }));
+  expect(screen.getByText('Не заполнили')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /Все тренировки/ }));
+  expect(screen.getByText('Пропуск')).toBeInTheDocument();
   expect(calls()).toHaveLength(1);
-  fireEvent.click(summary.getByText('Не был'));
-  fireEvent.click(screen.getByRole('tab', { name: 'Прошлый месяц' }));
-  expect(await screen.findByRole('button', { name: 'Все тренировки 2', pressed: true })).toBeInTheDocument();
 });

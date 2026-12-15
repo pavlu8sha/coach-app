@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0292 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0296 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -572,11 +572,47 @@ with m(migration, applied) as (values
     and exists (select 1 from pg_constraint where conrelid = to_regclass('public.debt_reminder_recipients')
                 and conname = 'debt_reminder_recipients_reason_check' and pg_get_constraintdef(oid) like '%no_access%')
   ), false)),
-  ('0292_attendance_two_statuses', coalesce((
-    exists (select 1 from pg_constraint where conrelid = to_regclass('public.attendance')
-            and conname = 'attendance_two_statuses' and convalidated)
-    and pg_get_functiondef(to_regprocedure('public.mark_attendance(uuid,jsonb)'))
-        like '%st is null or st not in (''present'', ''absent'')%'
+  ('0292_parent_all_dues', coalesce((
+    to_regprocedure('public.parent_dues()') is not null
+    and has_function_privilege('authenticated', to_regprocedure('public.parent_dues()'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.parent_dues()'), 'execute')
+    and pg_get_functiondef(to_regprocedure('public.parent_dues()')) like '%''club_event''%'
+    and pg_get_functiondef(to_regprocedure('public.parent_dues()')) like '%match_fees%'
+    and pg_get_functiondef(to_regprocedure('public.parent_dues()')) like '%tournament_fees%'
+    and pg_get_functiondef(to_regprocedure('public.parent_dues()')) like '%parent_access_ok%'
+    and to_regprocedure('public.notify_payment()') is null
+    and not exists (select 1 from pg_trigger where tgname = 'payments_notify' and not tgisinternal)
+  ), false)),
+  ('0293_booking_notice_button', coalesce((
+    to_regprocedure('public.booking_family_notice(uuid,text,text,uuid,uuid[],text,text)') is not null
+    and pg_get_functiondef(to_regprocedure('public.booking_family_notice(uuid,text,text,uuid,uuid[],text,text)')) like '%booking_extra_invite%'
+    and pg_get_functiondef(to_regprocedure('public.booking_family_notice(uuid,text,text,uuid,uuid[],text,text)')) like '%''bs:''%'
+    and pg_get_functiondef(to_regprocedure('public.booking_family_notice(uuid,text,text,uuid,uuid[],text,text)')) like '%r.pids)%'
+    and pg_get_functiondef(to_regprocedure('public.booking_family_notice(uuid,text,text,uuid,uuid[],text,text)')) like '%not (n.id = any(prev))%'
+  ), false)),
+  ('0296_attendance_preserve_history', coalesce((
+    exists (select 1 from pg_trigger t where t.tgrelid = to_regclass('public.attendance')
+      and t.tgname = 'attendance_no_new_excused' and t.tgenabled in ('O', 'A') and not t.tgisinternal
+      and t.tgfoid = to_regprocedure('public.attendance_no_new_excused()'))
+    and pg_get_functiondef(to_regprocedure('public.mark_attendance(uuid,jsonb)')) like '%then continue; end if;%'
+  ), false)),
+  ('0294_camp_signup_notify_toggle', coalesce((
+    to_regprocedure('public.camp_signup_notify_enabled(uuid)') is not null
+    and not has_function_privilege('authenticated', to_regprocedure('public.camp_signup_notify_enabled(uuid)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.camp_signup_notify_enabled(uuid)'), 'execute')
+    and not has_function_privilege('service_role', to_regprocedure('public.camp_signup_notify_enabled(uuid)'), 'execute')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.camp_signup_notify_enabled(uuid)')
+      and p.prosecdef and p.proconfig = array['search_path=""']
+      and p.prosrc like '%camps.notifySignup%' and p.prosrc like '%public.camp_notify_enabled(c)%')
+    and exists (select 1 from pg_proc h where h.oid = to_regprocedure('public.camp_enqueue_signup_admins(uuid,text,uuid)')
+      and h.prosecdef and h.proconfig = array['search_path=""']
+      and h.prosrc like '%u.club_id = c%' and h.prosrc like '%u.is_admin%'
+      and not has_function_privilege('authenticated', h.oid, 'execute')
+      and not has_function_privilege('anon', h.oid, 'execute')
+      and not has_function_privilege('service_role', h.oid, 'execute'))
+    and pg_get_functiondef(to_regprocedure('public.camp_notify_event()')) like '%public.camp_enqueue_signup_admins(c.club_id,%'
+    and pg_get_functiondef(to_regprocedure('public.camp_notify_event()')) like '%camp_signup_notify_enabled%'
+    and pg_get_functiondef(to_regprocedure('public.camp_notify_event()')) like '%camp_notify_enabled(c.club_id)%'
   ), false))
 ),
 overrides(migration, status) as (

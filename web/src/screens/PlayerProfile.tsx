@@ -28,7 +28,7 @@ interface MatchInfo { played_on: string; team: string; opponent: string | null; 
 interface MatchRow { match_id: string; played: boolean; goals: number; best?: boolean; performance_rating?: number | null; matches: MatchInfo | null }
 /** Строка списка матчей ребенка: матч и его участие (если запись есть) */
 interface ChildMatch { id: string; m: MatchInfo; part: Part | undefined }
-export interface TrainingRow { day: string; starts_at: string | null; kind: 'group' | 'guest' | 'individual' | 'goalkeeper' | 'extra'; title: string; group_name: string | null; status: 'present' | 'absent' | 'unmarked' }
+export interface TrainingRow { day: string; starts_at: string | null; kind: 'group' | 'guest' | 'individual' | 'goalkeeper' | 'extra'; title: string; group_name: string | null; status: 'present' | 'absent' | 'excused' | 'unmarked' }
 
 const WINDOW = 90; // дней в одной порции ленты
 const MAX_BACK = 360; // лента не глубже примерно года (четыре порции)
@@ -41,8 +41,8 @@ const shiftDay = (iso: string, d: number) => {
   return t.toISOString().slice(0, 10);
 };
 
-export const STATUS_LABEL: Record<TrainingRow['status'], string> = { present: tr('Был'), absent: tr('Не был'), unmarked: tr('Нет отметки') };
-const STATUS_TONE: Record<TrainingRow['status'], Tone> = { present: 'success', absent: 'danger', unmarked: 'neutral' };
+export const STATUS_LABEL: Record<TrainingRow['status'], string> = { present: tr('Был'), absent: tr('Не был'), excused: tr('Уважительная причина'), unmarked: tr('Нет отметки') };
+const STATUS_TONE: Record<TrainingRow['status'], Tone> = { present: 'success', absent: 'danger', excused: 'warning', unmarked: 'neutral' };
 
 function Line({ label, value }: { label: string; value: string }) {
   return (

@@ -23,7 +23,7 @@ const isMissingRpc = (e: unknown): boolean => {
   return m.includes('Could not find the function public.group_roster_on_date');
 };
 
-type Status = 'present' | 'absent';
+type Status = 'present' | 'absent' | 'excused';
 interface Slot { id?: string; group_id: string; weekday: number; kind: string; starts_at?: string; ends_at?: string | null; location?: string | null }
 interface Player { id: string; full_name: string }
 
@@ -196,7 +196,7 @@ function Roster({ gid, date }: { gid: string; date: string }) {
     })();
   }, [gid, date, reload]);
 
-  const set = (id: string, st: Status) => {
+  const set = (id: string, st: Exclude<Status, 'excused'>) => {
     setMarks(m => ({ ...m, [id]: st }));
     setDirty(true);
     setMsg(null);
@@ -209,7 +209,7 @@ function Roster({ gid, date }: { gid: string; date: string }) {
       setBusy(false);
       return setMsg({ ok: false, text: coachError(o.error.message) });
     }
-    const list = Object.entries(marks).map(([player_id, status]) => ({ player_id, status }));
+    const list = Object.entries(marks).filter(([, status]) => status !== 'excused').map(([player_id, status]) => ({ player_id, status }));
     const m = await supabase.rpc('mark_attendance', { s: o.data as string, marks: list });
     setBusy(false);
     if (m.error) return setMsg({ ok: false, text: coachError(m.error.message) });
@@ -225,11 +225,16 @@ function Roster({ gid, date }: { gid: string; date: string }) {
   if (!players) return <Loading />;
 
   const count = (st: Status) => players.filter(p => marks[p.id] === st).length;
-  const was = count('present'), absent = count('absent');
-  const setAll = (st: Status | null) => {
-    const all: Record<string, Status> = {};
-    if (st) players.forEach(p => (all[p.id] = st));
-    setMarks(all);
+  const was = count('present'), absent = count('absent'), excused = count('excused');
+  const setAll = (st: Exclude<Status, 'excused'> | null) => {
+    setMarks(previous => {
+      const all: Record<string, Status> = {};
+      for (const p of players) {
+        if (previous[p.id] === 'excused') all[p.id] = 'excused';
+        else if (st) all[p.id] = st;
+      }
+      return all;
+    });
     setDirty(true);
     setMsg(null);
   };
@@ -247,18 +252,19 @@ function Roster({ gid, date }: { gid: string; date: string }) {
               <p className="ks-counts">
                 <span><b>{was}</b> {tr('были')}</span>
                 <span><b>{absent}</b> {tr('не были')}</span>
+                {excused > 0 && <span><b>{excused}</b> {tr('уваж.')}</span>}
                 <span><b>{left}</b> {tr('осталось')}</span>
               </p>
               <span className="ks-sumbtns">
-                <button type="button" className="ks-link" onClick={() => setAll('present')}>{tr('Все были')}</button>
-                <button type="button" className="ks-link" disabled={Object.keys(marks).length === 0} onClick={() => setAll(null)}>{tr('Сбросить')}</button>
+                <button type="button" className="ks-link" disabled={excused === players.length} onClick={() => setAll('present')}>{tr('Все были')}</button>
+                <button type="button" className="ks-link" disabled={!was && !absent} onClick={() => setAll(null)}>{tr('Сбросить')}</button>
               </span>
             </div>
           </div>
           {players.map(p => (
             <div className="ks-mark" key={p.id} role="group" aria-label={tr('Посещаемость: {full_name}', { full_name: p.full_name })}>
               <b>{p.full_name}</b>
-              {([['present', tr('Был')], ['absent', tr('Не был')]] as [Status, string][]).map(([st, label]) => (
+              {marks[p.id] === 'excused' ? <span>{tr('Уважительная причина')}</span> : ([['present', tr('Был')], ['absent', tr('Не был')]] as const).map(([st, label]) => (
                 <button key={st} type="button" className={`mk ${st}${marks[p.id] === st ? ' on' : ''}`} aria-pressed={marks[p.id] === st} onClick={() => set(p.id, st)}>
                   {label}
                 </button>

@@ -37,7 +37,7 @@ import { coachBar } from './lib/coachMenu';
 import Stats from './screens/Stats';
 import TrainerLog from './screens/TrainerLog';
 import { DirtyGuardHost, NavProvider, NavRoot, clearNavStorage, useActiveRoot, useNavScope, useNavStore, useResetNav } from './nav';
-import { peekCampSlug, takeCampSlug } from './lib/startParam';
+import { peekCampSlug, peekOpenTarget, takeCampSlug, takeOpenTarget } from './lib/startParam';
 import { tr } from './i18n';
 
 const MODE_KEY = 'ks.parentMode';
@@ -309,6 +309,23 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
     navStore.push('profile', { screen: 'ab.open', params: { id: 'camp' } });
     navStore.selectRoot('profile');
   }, [canCampLink, navStore]);
+  // Кнопка «Открыть приложение» под сообщением о записи (?open=booking, docs/BOT_BOOKING_BUTTON_ACCEPTANCE.md, О1):
+  // раз за запуск открываем «Расписание → Запись на занятия». Тренер с детьми сначала переходит в режим «Родитель».
+  const canBookingLink = Boolean(uid && loaded) && navReady && hasKids && !admin && !preview;
+  const scheduleAllowed = allowedRoots.includes('schedule');
+  useEffect(() => {
+    if (!canBookingLink || peekOpenTarget() !== 'booking') return;
+    if (canSwitch && !parentMode) {
+      setParentModeState(true);
+      writeParentMode(true);
+      return; // эффект повторится в режиме «Родитель»
+    }
+    takeOpenTarget();
+    if (coach || !scheduleAllowed) return;
+    navStore.backToRoot('schedule');
+    navStore.setUi('schedule', 0, 'ps.tab', 'booking');
+    navStore.selectRoot('schedule');
+  }, [canBookingLink, canSwitch, parentMode, coach, scheduleAllowed, navStore]);
   const cashItem = { value: 'cash' as Tab, label: tr('Касса'), icon: 'wallet' as const };
   if (!loaded) return <Splash />;
   if (profileError) return <Failure title={tr('Профиль недоступен')} text={profileError} onRetry={retryProfile} />;

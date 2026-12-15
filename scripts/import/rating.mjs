@@ -3,7 +3,8 @@
 // начислений по ним нет.
 export const RULES = [
   { code: 'attendance_present', points: 1, explanation: 'Пришёл на тренировку' },
-  { code: 'attendance_absent', points: 0, explanation: 'Пропуск: без штрафа' },
+  { code: 'attendance_excused', points: 0, explanation: 'Пропуск по уважительной причине не снижает баллы' },
+  { code: 'attendance_absent', points: 0, explanation: 'Пропуск без причины: без штрафа' },
   { code: 'match_played', points: 2, explanation: 'Участие в матче' },
   { code: 'match_win', points: 3, explanation: 'Победа команды в матче' },
   { code: 'match_draw', points: 1, explanation: 'Ничья в матче' },

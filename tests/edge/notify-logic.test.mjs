@@ -33,3 +33,36 @@ test('прочие ошибки: повторить позже', () => {
 test('текст ошибки обрезается', () => {
   assert.ok(classify(500, 'x'.repeat(1000)).error.length < 260);
 });
+
+// docs/BOT_BOOKING_BUTTON_ACCEPTANCE.md, О1–О3: «Открыть приложение» у сообщений о записи ведет в «Запись на занятия»
+import { appUrlFor, isBookingKind } from '../../supabase/functions/tg-notify/notify-logic.js';
+
+test('О1. сообщения о записи: «Открыть приложение» с ?open=booking', () => {
+  for (const kind of ['booking_open', 'booking_extra_invite', 'booking_confirm', 'booking_auto', 'booking_changed', 'booking_cancelled', 'waitlist_offer', 'waitlist_moved', 'first_wave_friday']) {
+    assert.equal(isBookingKind(kind), true, kind);
+    const c = buildCall({ telegram_id: 1, text: 'x', kind }, 'https://app.example/');
+    assert.equal(c.body.reply_markup.inline_keyboard.at(-1)[0].web_app.url, 'https://app.example/?open=booking', kind);
+  }
+});
+
+test('О2. остальные виды и неизвестный вид: адрес приложения без изменений', () => {
+  for (const kind of ['rsvp_invite', 'payment', 'debt_reminder', 'camp_broadcast_info', 'link_decided', 'bookings', '', null, undefined, 5]) {
+    assert.equal(isBookingKind(kind), false, String(kind));
+    assert.equal(buildCall({ telegram_id: 1, text: 'x', kind }, 'https://app.example/').body.reply_markup.inline_keyboard.at(-1)[0].web_app.url, 'https://app.example/');
+  }
+});
+
+test('О3. адрес со своей строкой запроса сохраняется, неверный адрес не трогается', () => {
+  assert.equal(appUrlFor('booking_open', 'https://app.example/path?x=1'), 'https://app.example/path?x=1&open=booking');
+  assert.equal(appUrlFor('booking_open', 'https://app.example/?open=home'), 'https://app.example/?open=booking');
+  assert.equal(appUrlFor('booking_open', 'не адрес'), 'не адрес');
+});
+
+test('О4. кнопка «Записаться» из базы стоит над «Открыть приложение»', () => {
+  const S = '0b9d3f2e-7a51-4c3e-9f10-2d6b8e4a1c77';
+  const c = buildCall({ telegram_id: 1, text: 'Открыта запись', kind: 'booking_open', buttons: [[{ text: 'Записаться', data: `bs:${S}` }]] }, 'https://app.example/');
+  assert.deepEqual(c.body.reply_markup.inline_keyboard, [
+    [{ text: 'Записаться', callback_data: `bs:${S}` }],
+    [{ text: 'Открыть приложение', web_app: { url: 'https://app.example/?open=booking' } }],
+  ]);
+});

@@ -368,6 +368,7 @@ a.ks-cover { text-decoration: none; display: block; }
 .ks-progress span { flex: 1; height: 8px; border-radius: 4px; background: var(--ks-neutral-fill); min-width: 4px; }
 .ks-progress .present { background: var(--ks-success); }
 .ks-progress .absent { background: var(--ks-danger); }
+.ks-progress .excused { background: var(--ks-warning); }
 .ks-counts { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 12px; color: var(--ks-text-muted); }
 .ks-counts b { color: var(--ks-text); font-size: 20px; font-weight: 800; margin-right: 3px; }
 .ks-actions { display: flex; gap: 8px; margin-bottom: 8px; }
@@ -394,6 +395,7 @@ a.ks-cover { text-decoration: none; display: block; }
 .ks-mark .mk.on { border-width: 2px; }
 .ks-mark .mk.on.present { background: var(--ks-success-subtle); border-color: var(--ks-success); color: var(--ks-success); }
 .ks-mark .mk.on.absent { background: var(--ks-danger-subtle); border-color: var(--ks-danger); color: var(--ks-danger); }
+.ks-mark .mk.on.excused { background: var(--ks-warning-subtle); border-color: var(--ks-warning); color: var(--ks-warning); }
 @media (max-width: 380px) { .ks-mark { flex-wrap: wrap; } .ks-mark b { flex-basis: 100%; } .ks-mark .mk { flex: 1; } }
 .ks-savebar { position: fixed; left: 0; right: 0; bottom: calc(58px + var(--ks-safe-b)); z-index: 5; display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--ks-surface); border-top: 1px solid var(--ks-border); }
 .ks-savebar span { flex: 1; color: var(--ks-text-muted); }
