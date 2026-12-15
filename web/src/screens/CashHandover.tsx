@@ -213,15 +213,13 @@ export default function CashHandover() {
         <h1>{tr('Передача от {who}', { who: open.sender_name ?? tr('администратора') })}</h1>
         <p className="ks-muted">{day(open.created_at)} · {tr('заявлено {x}', { x: gel(open.declared_total) })}{open.comment ? ` · ${open.comment}` : ''}</p>
         {byPaidOn(open.items).map(it => (
-          <section key={it.id} className="ks-card" style={{ marginBottom: 10, padding: 14, minWidth: 0, overflowWrap: 'anywhere' }} aria-label={`${it.player_name ?? tr('Игрок')} · ${KIND[it.type] ?? day(it.paid_on)}`}>
-            <strong>{it.player_name ?? tr('Игрок')}</strong>
-            <div className="ks-muted">{`${day(it.paid_on)} · ${KIND[it.type] ?? ''}`}</div>
-            <div>{tr('Заявлено {x}', { x: gel(it.declared) })}</div>
-            <label className="field">{tr('Получено, ₾')}
-              <input aria-label={tr('Получено, ₾: {x}', { x: `${it.player_name ?? tr('Игрок')} · ${KIND[it.type] ?? day(it.paid_on)}` })} inputMode="decimal" value={a(it)} onChange={e => setActuals(s => ({ ...s, [it.id]: e.target.value }))} />
+          <div key={it.id}>
+            <ListRow title={it.player_name ?? tr('Игрок')} sub={[`${day(it.paid_on)} · ${KIND[it.type] ?? ''}`, tr('Заявлено {x}', { x: gel(it.declared) })]} />
+            <label className="field">{tr('Получено, ₾: {x}', { x: it.player_name ?? tr('Игрок') })}
+              <input inputMode="decimal" value={a(it)} onChange={e => setActuals(s => ({ ...s, [it.id]: e.target.value }))} />
               {badA(it) && <span className="ks-muted" role="alert">{tr('От нуля до {x}', { x: gel(it.declared) })}</span>}
             </label>
-          </section>
+          </div>
         ))}
         <p>{tr('Итого получено: {x}', { x: gel(sum) })}</p>
         <label className="field">{tr('Комментарий')}<input value={decisionComment} maxLength={500} onChange={e => setDecisionComment(e.target.value)} /></label>
@@ -253,7 +251,6 @@ export default function CashHandover() {
       ))}
       <h2>{tr('Остатки по администраторам')}</h2>
       {overview.holders.length === 0 && <EmptyState icon="box" title={tr('Наличных на руках нет')} />}
-      {overview.holders.length > 0 && <p className="ks-muted">{tr('В ожидании — часть суммы на руках: передача еще не подтверждена.')}</p>}
       {overview.holders.map(h => (
         <ListRow key={h.user_id} title={h.name} sub={[tr('На руках {x}', { x: gel(h.unhanded) }), tr('В ожидании {x}', { x: gel(h.reserved) }), h.disputed_count > 0 ? tr('Спорных платежей: {disputed_count}', { disputed_count: h.disputed_count }) : null].filter((x): x is string => !!x)} />
       ))}

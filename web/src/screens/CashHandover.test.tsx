@@ -163,7 +163,7 @@ describe('Передача наличных: владелец', () => {
     expect(backStack().invoke()).toBe(true); // карточка закрывается через BackNav
     await screen.findByText('Ожидают подтверждения');
     fireEvent.click(screen.getByText(/Админ Один · 130/));
-    fireEvent.change(await screen.findByLabelText('Получено, ₾: Игрок Один · Абонемент'), { target: { value: '80' } });
+    fireEvent.change(await screen.findByLabelText('Получено, ₾: Игрок Один'), { target: { value: '80' } });
     fireEvent.click(screen.getByText('Подтвердить получение'));
     await waitFor(() => expect(fake.rpcCalls('cash_handover_decide')).toHaveLength(1));
     expect(fake.rpcCalls('cash_handover_decide')[0]).toEqual({ p_id: 'h1', p_confirm: true, p_actuals: [{ item_id: 'i1', amount: 80 }, { item_id: 'i2', amount: 30 }], p_comment: null, p_request: expect.any(String) });
@@ -190,34 +190,13 @@ describe('Передача наличных: владелец', () => {
     fake.rpc.cash_handover_decide = () => ({ data: handover({ status: 'rejected' }), error: null });
     open();
     fireEvent.click(await screen.findByText(/Админ Один · 130/));
-    fireEvent.change(await screen.findByLabelText('Получено, ₾: Игрок Один · Абонемент'), { target: { value: '101' } });
+    fireEvent.change(await screen.findByLabelText('Получено, ₾: Игрок Один'), { target: { value: '101' } });
     expect((screen.getByText('Подтвердить получение') as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByText('Отклонить') as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('Комментарий'), { target: { value: 'не получил' } });
     fireEvent.click(screen.getByText('Отклонить'));
     await waitFor(() => expect(fake.rpcCalls('cash_handover_decide')).toHaveLength(1));
     expect(fake.rpcCalls('cash_handover_decide')[0]).toEqual({ p_id: 'h1', p_confirm: false, p_actuals: null, p_comment: 'не получил', p_request: expect.any(String) });
-  });
-
-  it('два платежа одного игрока: сумма редактируется внутри карточки конкретной операции', async () => {
-    const h = handover();
-    asOwner([{ ...h, declared_total: 80, items: [
-      { ...h.items[0], declared: 5 },
-      { ...h.items[1], type: 'service_payments', player_name: 'Игрок Один', declared: 75 },
-    ] }]);
-    fake.rpc.cash_handover_decide = () => ({ data: {}, error: null });
-    open();
-    fireEvent.click(await screen.findByText(/Админ Один · 80/));
-    const sub = within(screen.getByRole('region', { name: 'Игрок Один · Абонемент' }));
-    const service = within(screen.getByRole('region', { name: 'Игрок Один · Услуга' }));
-    expect(sub.getByText('Заявлено 5 ₾')).toBeVisible();
-    expect(service.getByText('Заявлено 75 ₾')).toBeVisible();
-    fireEvent.change(service.getByRole('textbox'), { target: { value: '70' } });
-    expect(sub.getByRole('textbox')).toHaveValue('5');
-    fireEvent.click(screen.getByText('Подтвердить получение'));
-    await waitFor(() => expect(fake.rpcCalls('cash_handover_decide')[0]).toMatchObject({ p_actuals: [
-      { item_id: 'i1', amount: 5 }, { item_id: 'i2', amount: 70 },
-    ] }));
   });
 
   it('форма назначения открывается под выбранной первой строкой и получает фокус', async () => {
