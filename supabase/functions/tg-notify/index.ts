@@ -30,7 +30,22 @@ Deno.serve(async (req: Request) => {
     const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
     const claimed = await admin.rpc('claim_notifications', { n: 20 });
     if (claimed.error) throw new Error(`claim: ${claimed.error.message}`);
-    const rows = (claimed.data ?? []) as { id: string; telegram_id: number; text: string; buttons?: { text: string; data: string }[][] | null; claim_token?: string | null }[];
+    const rows = (claimed.data ?? []) as { id: string; telegram_id: number; text: string; buttons?: { text: string; data: string }[][] | null; claim_token?: string | null; kind?: string | null }[];
+    // Вид уведомления нужен только для адреса «Открыть приложение» (запись на занятия открывается сразу, 0293).
+    // claim_notifications его не возвращает; читаем отдельно. Сбой чтения не мешает отправке: кнопка откроет главный экран.
+    if (rows.length > 0) {
+      try {
+        const kinds = await admin.from('notifications').select('id, kind').in('id', rows.map(r => r.id))
+          .abortSignal(AbortSignal.timeout(RENEW_TIMEOUT_MS));
+        if (kinds.error) console.error('notifications kind', kinds.error.message);
+        else {
+          const byId = new Map(((kinds.data ?? []) as { id: string; kind: string }[]).map(k => [k.id, k.kind]));
+          for (const r of rows) r.kind = byId.get(r.id) ?? null;
+        }
+      } catch (e) {
+        console.error('notifications kind', e instanceof Error ? e.message : String(e));
+      }
+    }
     let sent = 0, failed = 0, released = 0;
     const startedAt = Date.now();
     const releaseFrom = async (from: number, claimToken: string | null) => {
