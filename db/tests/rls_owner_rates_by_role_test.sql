@@ -1,7 +1,7 @@
 -- pgTAP: ставки тренера по ролям и ставка на отдельное событие (0290). Условия: docs/acceptance/owner-finance-269-rates-by-role-2026-12-14.md (Р1–Р11).
 begin;
 create extension if not exists pgtap;
-select plan(40);
+select plan(46);
 
 create function pg_temp.leaks() returns text language sql as $$
   select coalesce(string_agg(x, ', ' order by x), '') from (
@@ -135,6 +135,31 @@ select is((select count(*)::int from owner_private.pay_rate_events where source_
   'Р6: действует одна ставка на событие');
 select is((select string_agg(amount::text, ',' order by amount) from owner_private.salary_accruals where staff = 'Иванов Иван' and voided_at is null), '160.00',
   'Р6: повторная ставка заменила начисление прежней ставки на событие');
+-- Р6. Цикл: отмена ставки на событие, затем новая ставка (170).
+create temp table ev_iv as select id from owner_private.pay_rate_events
+  where source_key = '00000000-0000-0000-0000-00000290d001|Иванов Иван' and voided_at is null;
+grant select on ev_iv to authenticated;
+select as_user('00000000-0000-0000-0000-00000290a002');
+select lives_ok($$select public.owner_pay_rate_event_void((select id from ev_iv), 'передумали')$$, 'Р6: отмена ставки на событие перед новой (170)');
+select is((public.owner_pay_rate_event_set('match', '00000000-0000-0000-0000-00000290d001|Иванов Иван', 170, 'снова') ->> 'reaccrued')::boolean, true,
+  'Р6: set после void находит действующее начисление (170)');
+reset role;
+drop table ev_iv;
+select is((select string_agg(amount::text, ',' order by amount) from owner_private.salary_accruals where staff = 'Иванов Иван' and voided_at is null), '170.00',
+  'Р6: после void -> set одно действующее начисление на последнюю сумму (170)');
+
+-- Р6. Цикл: отмена ставки на событие, затем новая ставка (180).
+create temp table ev_iv as select id from owner_private.pay_rate_events
+  where source_key = '00000000-0000-0000-0000-00000290d001|Иванов Иван' and voided_at is null;
+grant select on ev_iv to authenticated;
+select as_user('00000000-0000-0000-0000-00000290a002');
+select lives_ok($$select public.owner_pay_rate_event_void((select id from ev_iv), 'передумали')$$, 'Р6: отмена ставки на событие перед новой (180)');
+select is((public.owner_pay_rate_event_set('match', '00000000-0000-0000-0000-00000290d001|Иванов Иван', 180, 'снова') ->> 'reaccrued')::boolean, true,
+  'Р6: set после void находит действующее начисление (180)');
+reset role;
+drop table ev_iv;
+select is((select string_agg(amount::text, ',' order by amount) from owner_private.salary_accruals where staff = 'Иванов Иван' and voided_at is null), '180.00',
+  'Р6: после void -> set одно действующее начисление на последнюю сумму (180)');
 select as_user('00000000-0000-0000-0000-00000290a002');
 
 -- Р6. Закрытый месяц.
@@ -142,9 +167,9 @@ select lives_ok($$select public.owner_salary_close(date '2026-11-01', true)$$, '
 select throws_ok($$select public.owner_pay_rate_event_set('match', '00000000-0000-0000-0000-00000290d003|Вова|Оператор', 50, 'x')$$,
   '22023', 'period closed', 'Р6: в закрытом месяце ставку на событие не задать');
 reset role;
-select is((select count(*)::int from owner_private.salary_accruals where period = '2026-11-01'), 7,
-  'Р6: после отказа в закрытом месяце начислений столько же (5 расчетных + 2 ручных)');
-select is((select count(*)::int from owner_private.pay_rate_events), 3, 'Р6: после отказа ставок на события столько же');
+select is((select count(*)::int from owner_private.salary_accruals where period = '2026-11-01'), 9,
+  'Р6: после отказа в закрытом месяце начислений столько же (5 расчетных + 4 ручных)');
+select is((select count(*)::int from owner_private.pay_rate_events), 5, 'Р6: после отказа ставок на события столько же');
 create temp table ev_id as select id from owner_private.pay_rate_events where voided_at is null limit 1;
 grant select on ev_id to authenticated;
 select as_user('00000000-0000-0000-0000-00000290a002');

@@ -189,7 +189,7 @@ end $$;
 
 -- Р5, Р6. Задать ставку на событие. Прежняя ставка на это событие отменяется; если событие уже начислено,
 -- начисление отменяется с причиной и создаётся новое на новую сумму (его id хранится в accrual_id, чтобы следующая ставка на это
--- событие заменила уже его). В закрытом месяце 'period closed', ничего не меняется.
+-- событие, даже после отмены ставки, заменила уже его). В закрытом месяце 'period closed', ничего не меняется.
 create or replace function public.owner_pay_rate_event_set(p_source text, p_source_key text, p_amount numeric, p_reason text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare club uuid; amt numeric; why text; nm text; wd date; ttl text; per date;
@@ -218,10 +218,13 @@ begin
   insert into public.audit_log (actor_id, action, entity, entity_id, before, after)
     values (public.current_user_id(), 'owner_pay_rate_event.set', 'pay_rate_event', e.id, case when old.id is null then null else to_jsonb(old) end, to_jsonb(e));
   -- Уже начисленное событие в открытом месяце: отменить и начислить по новой ставке.
-  -- Начисление события: по расчёту (source_key) или созданное прежней ставкой на это событие.
+  -- Начисление события: по расчёту (source_key) или созданное любой прежней ставкой на это событие, в том числе
+  -- отменённой (отмена ставки начисление не трогает), чтобы set -> void -> set заменил действующее начисление.
   select * into acc from owner_private.salary_accruals a
     where a.club_id = club and a.voided_at is null
-      and ((a.source = p_source and a.source_key = p_source_key) or (old.accrual_id is not null and a.id = old.accrual_id))
+      and ((a.source = p_source and a.source_key = p_source_key)
+        or a.id in (select x.accrual_id from owner_private.pay_rate_events x
+          where x.club_id = club and x.source = p_source and x.source_key = p_source_key and x.accrual_id is not null))
     order by a.created_at desc limit 1 for update;
   if found then
     update owner_private.salary_accruals a set voided_at = now(), voided_by = public.current_user_id(), void_reason = 'ставка на событие изменена'
