@@ -1,3 +1,4 @@
+import { Loading } from './Message';
 import { useState } from 'react';
 import { INSTALLMENT_CHAT } from '../lib/clubInfo';
 import { COPY_LABELS, updatedLabel, usePaymentInfo } from '../lib/paymentInfo';
@@ -37,9 +38,26 @@ function CopyButton({ value, label }: { value: string; label: string }) {
   );
 }
 
-// Реквизиты и утвержденные правила оплаты для родителя. Значения из таблицы payment_info (правит администратор); запасной вариант в lib/clubInfo.
+export function PaymentInfoNotice({ status, retry }: {
+  status: 'loading' | 'error' | 'invalid' | 'empty';
+  retry: () => void;
+}) {
+  if (status === 'loading') return <Loading rows={2} />;
+  const message = status === 'empty' ? tr('Клуб пока не опубликовал реквизиты.')
+    : status === 'invalid' ? tr('Не удалось проверить реквизиты. Обратитесь к администратору клуба.')
+    : tr('Не удалось загрузить актуальные реквизиты.');
+  return (
+    <section className="ks-card">
+      <p role={status === 'empty' ? 'status' : 'alert'}>{message}</p>
+      <button type="button" className="ks-btn secondary" onClick={retry}>{tr('Повторить')}</button>
+    </section>
+  );
+}
+
 export default function PaymentInfo() {
-  const info = usePaymentInfo();
+  const state = usePaymentInfo();
+  if (state.status !== 'ready') return <PaymentInfoNotice {...state} />;
+  const { info } = state;
   return (
     <>
       <section className="ks-card" aria-labelledby="payment-details">
