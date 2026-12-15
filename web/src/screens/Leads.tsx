@@ -18,7 +18,7 @@ const ACTIONS = [
 ] as const;
 const NEXT_STEP: Partial<Record<Status, string>> = {
   new: tr('Свяжитесь с родителем по указанному контакту.'),
-  contacted: tr('Уточните с семьей, нужна ли пробная тренировка.'),
+  contacted: tr('Согласуйте следующий шаг с семьей.'),
   trial: tr('Уточните, состоялась ли пробная и что решили дальше.'),
 };
 const fmt = (iso: string) => new Date(iso).toLocaleDateString('ru', { day: '2-digit', month: '2-digit' });
@@ -70,7 +70,7 @@ export default function Leads() {
             {l.username ? <> · <a href={`https://t.me/${encodeURIComponent(l.username)}`} target="_blank" rel="noreferrer">@{l.username}</a></> : null}
             {l.phone ? <> · <a href={`tel:${l.phone.replace(/[^+\d]/g, '')}`}>{l.phone}</a></> : null}
           </div>
-          {NEXT_STEP[l.status] && (
+          {NEXT_STEP[l.status] && (l.status !== 'new' || l.phone?.trim() || l.username?.trim()) && (
             <p className="ks-muted" style={{ margin: '8px 0 0', fontSize: 13 }}>{NEXT_STEP[l.status]}</p>
           )}
           <input className="ks-input" aria-label={tr('Заметка')} placeholder={tr('Заметка')} maxLength={300} style={{ marginTop: 8 }} value={notes[l.id] ?? l.note ?? ''} onChange={e => setNotes({ ...notes, [l.id]: e.target.value })} />

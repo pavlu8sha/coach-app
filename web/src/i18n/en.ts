@@ -1791,7 +1791,7 @@ export const EN: Record<string, string> = {
   'Отметить «Пробное»': 'Mark as trial',
   'Отметить «В клубе»': 'Mark as joined',
   'Свяжитесь с родителем по указанному контакту.': 'Reach out to the parent using their contact details.',
-  'Уточните с семьей, нужна ли пробная тренировка.': 'Check with the family whether they need a trial session.',
+  'Согласуйте следующий шаг с семьей.': 'Agree on the next step with the family.',
   'Уточните, состоялась ли пробная и что решили дальше.': 'Check whether the trial took place and what the next step is.',
   'Пробное': 'Trial',
   'В клубе': 'In the club',

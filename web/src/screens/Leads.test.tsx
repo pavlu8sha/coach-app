@@ -38,12 +38,26 @@ describe('«Заявки»', () => {
     await waitFor(() => expect(fake.rpcCalls('lead_set_status')).toEqual([{ i: 'a', st: 'contacted', nt: 'Позвонили' }]));
   });
 
+  it.each([
+    [null, null, false],
+    ['   ', '', false],
+    ['+995 555 12 34 56', null, true],
+    [null, 'anna', true],
+  ])('подсказка о контакте для новой заявки (%s, %s): %s', async (phone, username, visible) => {
+    fake.db.trials = [lead('a', 'Иван Петров', 'new', { phone, username })];
+    render(<Leads />);
+    await screen.findByText('Иван Петров, 2017 г.р.');
+    const hint = screen.queryByText('Свяжитесь с родителем по указанному контакту.');
+    if (visible) expect(hint).toBeInTheDocument();
+    else expect(hint).not.toBeInTheDocument();
+  });
+
   it('разделяет текущий статус и имеющиеся действия, не подтверждая посещение пробной', async () => {
-    fake.db.trials = [lead('a', 'После контакта', 'contacted'), lead('b', 'После пробной', 'trial')];
+    fake.db.trials = [lead('a', 'После контакта', 'contacted', { source: 'app' }), lead('b', 'После пробной', 'trial')];
     render(<Leads />);
     const contacted = within((await screen.findByText(/После контакта/)).closest('.ks-card') as HTMLElement);
     expect(contacted.getByText('Связались')).toBeInTheDocument();
-    expect(contacted.getByText('Уточните с семьей, нужна ли пробная тренировка.')).toBeInTheDocument();
+    expect(contacted.getByText('Согласуйте следующий шаг с семьей.')).toBeInTheDocument();
     expect(contacted.getByRole('button', { name: 'Отметить «В клубе»' })).toBeInTheDocument();
     const trial = within(screen.getByText(/После пробной/).closest('.ks-card') as HTMLElement);
     expect(trial.getByText('Пробное')).toBeInTheDocument();
