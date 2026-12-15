@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0292 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0295 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -582,6 +582,16 @@ with m(migration, applied) as (values
     and pg_get_functiondef(to_regprocedure('public.parent_dues()')) like '%parent_access_ok%'
     and to_regprocedure('public.notify_payment()') is null
     and not exists (select 1 from pg_trigger where tgname = 'payments_notify' and not tgisinternal)
+  ), false)),
+  ('0295_trainer_registry', coalesce((
+    (select count(*)=2 from pg_class where oid in (to_regclass('public.trainers'),to_regclass('public.trainer_groups'))
+      and relrowsecurity and not has_table_privilege('authenticated',oid,'SELECT,INSERT,UPDATE,DELETE'))
+    and (select count(*)=5 from pg_proc where oid in (
+      to_regprocedure('public.trainer_list(boolean)'),to_regprocedure('public.trainer_save(uuid,integer,text,uuid[])'),
+      to_regprocedure('public.trainer_set_status(uuid,integer,text)'),to_regprocedure('public.trainer_account(text)'),
+      to_regprocedure('public.trainer_link_user(uuid,integer,uuid)'))
+      and prosecdef and has_function_privilege('authenticated',oid,'execute')
+      and not has_function_privilege('anon',oid,'execute'))
   ), false))
 ),
 overrides(migration, status) as (
