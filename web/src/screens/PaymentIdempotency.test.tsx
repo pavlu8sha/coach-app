@@ -48,11 +48,11 @@ describe('payment_add: ключ операции', () => {
     expect(k[0]).not.toBe(k[1]);
   });
 
-  it('ключ живет не дольше 30 минут и восстановим до истечения срока', async () => {
+  it('незавершенный ключ сохраняется после 30 минут', async () => {
     const k1 = await paymentKey(input);
     expect(await paymentKey(input)).toBe(k1);
     vi.setSystemTime(new Date(2026, 9, 15, 12, 31, 0));
-    expect(await paymentKey(input)).not.toBe(k1);
+    expect(await paymentKey(input)).toBe(k1);
   });
 
   it('ответ сервера передает признак duplicate; ключ сбрасывается и при duplicate', async () => {

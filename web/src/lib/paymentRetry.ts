@@ -2,7 +2,7 @@ import { supabase, SUPABASE_URL } from './supabase';
 import { tr } from '../i18n';
 
 const prefix = 'ks:retry:v1:';
-const ttl = 30 * 60 * 1000;
+const settledTtl = 30 * 60 * 1000;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const retryUnavailable = tr('Операция не отправлена. Проверьте доступ к хранилищу браузера и сверьте предыдущие попытки с журналом.');
 
@@ -28,17 +28,18 @@ const newKey = (): string => {
 };
 
 // Не сохраняем параметры, идентификаторы пользователя и игрока или комментарии.
-// Просроченные записи после закрытия вкладки удаляются при следующем обращении.
+// Подтвержденный маркер можно удалить. Незавершенную операцию нельзя считать новой по возрасту.
 function prune(storage: Storage, now: number) {
   for (let i = storage.length - 1; i >= 0; i--) {
     const name = storage.key(i);
     if (!name?.startsWith(prefix)) continue;
     const value = storage.getItem(name);
-    if (value && Number(value.split(':')[0]) <= now - ttl) storage.removeItem(name);
+    const parts = value?.split(':');
+    if (parts?.length === 3 && parts[2] === 'settled' && Number(parts[0]) <= now - settledTtl) storage.removeItem(name);
   }
 }
 
-// Если во время истечения срока приложение было закрыто, очищаем записи при запуске.
+// Подчищаем только подтвержденные маркеры. При переполнении не удаляем незавершенные ключи.
 try { prune(localStorage, Date.now()); } catch { /* Недоступность проверяется повторно перед отправкой. */ }
 
 function reserve(slot: string, actor: string, purpose: Purpose, existingOnly: boolean): RetryTicket | null {
@@ -63,14 +64,7 @@ function reserve(slot: string, actor: string, purpose: Purpose, existingOnly: bo
   if (!Number.isSafeInteger(Number(stamp)) || !uuid.test(key) || (savedPurpose !== 'plain' && savedPurpose !== 'discount') || extra !== undefined) throw new Error('invalid retry key');
   if (existingOnly && savedPurpose !== purpose) return null;
   if (savedPurpose !== purpose) throw new RetryPurposeMismatch(savedPurpose);
-  const expire = () => {
-    try { if (storage.getItem(slot) === value) storage.removeItem(slot); }
-    catch { /* Следующая попытка снова проверит срок. */ }
-    if (confirmed.get(slot) === value) confirmed.delete(slot);
-  };
-  const timer = window.setTimeout(expire, Math.min(ttl, Number(stamp) + ttl - now));
   return { key, actor, settle: () => {
-    window.clearTimeout(timer);
     try {
       if (storage.getItem(slot) !== value) return true;
       confirmed.set(slot, value);
@@ -80,7 +74,7 @@ function reserve(slot: string, actor: string, purpose: Purpose, existingOnly: bo
       storage.setItem(slot, marker);
       if (storage.getItem(slot) !== marker) return false;
       confirmed.delete(slot);
-      window.setTimeout(() => { try { prune(storage, Date.now()); } catch { /* Повторим при следующем обращении. */ } }, Math.min(ttl, Number(stamp) + ttl - now));
+      window.setTimeout(() => { try { prune(storage, Date.now()); } catch { /* Повторим при следующем обращении. */ } }, settledTtl);
       return true;
     } catch { return false; }
   } };

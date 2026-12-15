@@ -48,11 +48,11 @@ describe('ключ возврата (#721)', () => {
     expect(await refundKey(r)).toBe(a);
     expect(await refundKey({ ...r, amt: 101 })).not.toBe(b);
   });
-  it('просроченный ключ заменяется новым', async () => {
+  it('неподтвержденный ключ сохраняется после 30 минут', async () => {
     vi.useFakeTimers();
     const a = await refundKey(r);
     vi.setSystemTime(Date.now() + 31 * 60 * 1000);
-    expect(await refundKey(r)).not.toBe(a);
+    expect(await refundKey(r)).toBe(a);
     vi.useRealTimers();
   });
   it('без randomUUID ключ строится из getRandomValues и является корректным v4 UUID, разные у разных операций', async () => {

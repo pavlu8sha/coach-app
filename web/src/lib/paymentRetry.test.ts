@@ -8,7 +8,7 @@ describe.each(['payment_add', 'camp_refund'] as const)('%s после потер
     ? (await import('./paymentAdd')).addPayment({ ...payment, amount })
     : (await import('./campRefund')).refundCamp({ ...refund, amt: amount });
 
-  it('A → перезагрузка → B → A: сервер учитывает A один раз, затем разрешает новый такой же платеж', async () => {
+  it('A → 31 минута → перезагрузка → B → A: сервер учитывает A один раз, затем разрешает новый такой же платеж', async () => {
     const { fake } = await import('../test/fakeSupabase');
     fake.reset();
     const records = new Set<string>();
@@ -21,20 +21,24 @@ describe.each(['payment_add', 'camp_refund'] as const)('%s после потер
     expect((await send()).error).toBeTruthy();
     const raw = JSON.stringify(localStorage);
     for (const value of Object.values({ ...payment, ...refund })) expect(raw).not.toContain(String(value));
-    vi.resetModules();
-    const fresh = (await import('../test/fakeSupabase')).fake;
-    fresh.reset();
-    fresh.rpc[rpc] = ({ req }) => {
-      const duplicate = records.has(req);
-      records.add(req);
-      return { id: req, duplicate };
-    };
-    expect((await send(100)).duplicate).toBe(false);
-    expect((await send()).duplicate).toBe(true);
-    expect(records.size).toBe(2);
-    expect((await send()).duplicate).toBe(false);
-    expect(records.size).toBe(3);
-    expect(localStorage.length).toBe(0);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() + 31 * 60_000);
+    try {
+      vi.resetModules();
+      const fresh = (await import('../test/fakeSupabase')).fake;
+      fresh.reset();
+      fresh.rpc[rpc] = ({ req }) => {
+        const duplicate = records.has(req);
+        records.add(req);
+        return { id: req, duplicate };
+      };
+      expect((await send(100)).duplicate).toBe(false);
+      expect((await send()).duplicate).toBe(true);
+      expect(records.size).toBe(2);
+      expect((await send()).duplicate).toBe(false);
+      expect(records.size).toBe(3);
+      expect(localStorage.length).toBe(0);
+    } finally { vi.useRealTimers(); }
   });
 
   it('отделяет попытки разных пользователей', async () => {
