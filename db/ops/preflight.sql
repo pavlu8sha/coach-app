@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0295 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0296 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -589,6 +589,12 @@ with m(migration, applied) as (values
     and pg_get_functiondef(to_regprocedure('public.booking_family_notice(uuid,text,text,uuid,uuid[],text,text)')) like '%''bs:''%'
     and pg_get_functiondef(to_regprocedure('public.booking_family_notice(uuid,text,text,uuid,uuid[],text,text)')) like '%r.pids)%'
     and pg_get_functiondef(to_regprocedure('public.booking_family_notice(uuid,text,text,uuid,uuid[],text,text)')) like '%not (n.id = any(prev))%'
+  ), false)),
+  ('0296_attendance_preserve_history', coalesce((
+    exists (select 1 from pg_trigger t where t.tgrelid = to_regclass('public.attendance')
+      and t.tgname = 'attendance_no_new_excused' and t.tgenabled in ('O', 'A') and not t.tgisinternal
+      and t.tgfoid = to_regprocedure('public.attendance_no_new_excused()'))
+    and pg_get_functiondef(to_regprocedure('public.mark_attendance(uuid,jsonb)')) like '%then continue; end if;%'
   ), false)),
   ('0294_camp_signup_notify_toggle', coalesce((
     to_regprocedure('public.camp_signup_notify_enabled(uuid)') is not null

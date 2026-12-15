@@ -536,6 +536,7 @@ export const EN: Record<string, string> = {
   'Открыть': 'Open',
   'Открыть файл': 'Open file',
   'Уважительная причина': 'Excused',
+  'Все тренировки': 'All sessions',
   'Нет отметки': 'Not marked',
   'История групповых занятий собирается с первой отметки ребенка. «Нет отметки» значит, что тренер не отметил посещение.': 'The history of group sessions starts from your child\'s first attendance mark. «Not marked» means the coach did not mark attendance.',
   'Отмеченных тренировок за этот период нет': 'No marked trainings for this period',
