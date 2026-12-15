@@ -11,6 +11,7 @@ import type { Role } from './RoleSelect';
 import ClubArticles from './ClubArticles';
 import { SECTION_HINT, type ArticleSection } from '../lib/articles';
 import TrialForm from './TrialForm';
+import { tr } from '../i18n';
 
 export { CLUB_CHANNEL };
 
@@ -25,18 +26,18 @@ const Price = ({ name, note, price }: { name: string; note?: string; price: stri
     <span className="pr">{price}</span>
   </div>
 );
-const Sign = ({ text = 'Записаться' }: { text?: string }) => (
+const Sign = ({ text = tr('Записаться') }: { text?: string }) => (
   <a className="ks-btn" href={ADMIN_CHAT} target="_blank" rel="noreferrer">{text}</a>
 );
 // Заказ экипировки: родителю в кабинете две кнопки (заказ в приложении и вопрос админу), остальным прежняя ссылка в чат (#652, этап 7в).
 const OrderButtons = ({ onOrder }: { onOrder?: () => void }) => onOrder ? (
   <>
-    <button type="button" className="ks-btn" onClick={onOrder}>Заказать в приложении</button>
-    <a className="ks-btn secondary" href={ADMIN_CHAT} target="_blank" rel="noreferrer">Спросить админа</a>
+    <button type="button" className="ks-btn" onClick={onOrder}>{tr('Заказать в приложении')}</button>
+    <a className="ks-btn secondary" href={ADMIN_CHAT} target="_blank" rel="noreferrer">{tr('Спросить админа')}</a>
   </>
-) : <Sign text="Заказать" />;
+) : <Sign text={tr('Заказать')} />;
 // Родителю с привязанным ребенком запись доступна в приложении, чат админа не нужен.
-const BookHint = () => <p className="ks-hint">Записаться на свободное место можно во вкладке «Расписание» → «Запись на занятия».</p>;
+const BookHint = () => <p className="ks-hint">{tr('Записаться на свободное место можно во вкладке «Расписание» → «Запись на занятия».')}</p>;
 const Card = ({ title, children }: { title?: string; children: ReactNode }) => (
   <section className="ks-card">
     {title && <h2 className="ks-h">{title}</h2>}
@@ -48,14 +49,14 @@ const Card = ({ title, children }: { title?: string; children: ReactNode }) => (
 function Branches() {
   return (
     <>
-      <CoverBanner id="branches" title="Филиалы" sub="Три филиала в Тбилиси" />
+      <CoverBanner id="branches" title={tr('Филиалы')} sub={tr('Три филиала в Тбилиси')} />
       <section className="ks-card">
-        <p className="ks-lead">Время тренировок смотрите во вкладке «Расписание».</p>
+        <p className="ks-lead">{tr('Время тренировок смотрите во вкладке «Расписание».')}</p>
         {BRANCHES.map(b => (
-          <a key={b.name} className="ks-row" href={b.map} target="_blank" rel="noreferrer" aria-label="Открыть на карте">
+          <a key={b.name} className="ks-row" href={b.map} target="_blank" rel="noreferrer" aria-label={tr('Открыть на карте')}>
             <span className="ks-row-main">
               <span className="ks-row-title">{b.name}</span>
-              <span className="ks-row-sub">Открыть на карте</span>
+              <span className="ks-row-sub">{tr('Открыть на карте')}</span>
             </span>
             <span className="ks-row-end"><span className="ks-chev" aria-hidden="true" /></span>
           </a>
@@ -68,7 +69,7 @@ function Branches() {
 function Championships() {
   return (
     <>
-      <CoverBanner id="champ" title="Чемпионаты сезона 2026/27" sub="Где играют наши команды" />
+      <CoverBanner id="champ" title={tr('Чемпионаты сезона 2026/27')} sub={tr('Где играют наши команды')} />
       {CHAMPIONSHIPS.map(c => (
         <Card key={c.name}>
           <h2>{c.name}</h2>
@@ -83,16 +84,16 @@ function Championships() {
 function Individual({ cabinet }: { cabinet?: boolean }) {
   return (
     <>
-      <CoverBanner id="individual" title="Индивидуальные тренировки" sub={INDIVIDUAL.note} />
-      <Card title="Как проходят">
+      <CoverBanner id="individual" title={tr('Индивидуальные тренировки')} sub={INDIVIDUAL.note} />
+      <Card title={tr('Как проходят')}>
         <p className="ks-lead" style={{ marginBottom: 0 }}>{INDIVIDUAL.lead}</p>
       </Card>
-      <Card title="Четыре блока на три месяца">
+      <Card title={tr('Четыре блока на три месяца')}>
         <div className="ks-tiles">
-          {INDIVIDUAL.blocks.map((b, i) => <div className="ks-tile" key={b}><b>Блок {i + 1}</b>{b}</div>)}
+          {INDIVIDUAL.blocks.map((b, i) => <div className="ks-tile" key={b}><b>{tr('Блок {x}', { x: i + 1 })}</b>{b}</div>)}
         </div>
       </Card>
-      <Card title="Расписание">
+      <Card title={tr('Расписание')}>
         <div className="ks-chips">{INDIVIDUAL.schedule.map(s => <Pill key={s} tone="primary">{s}</Pill>)}</div>
         {cabinet ? <BookHint /> : <Sign />}
       </Card>
@@ -103,11 +104,11 @@ function Individual({ cabinet }: { cabinet?: boolean }) {
 function Goalkeepers({ cabinet }: { cabinet?: boolean }) {
   return (
     <>
-      <CoverBanner id="gk" title="Вратарские тренировки" sub="Отдельная роль в команде" />
-      <Card title="Зачем нужны">
+      <CoverBanner id="gk" title={tr('Вратарские тренировки')} sub={tr('Отдельная роль в команде')} />
+      <Card title={tr('Зачем нужны')}>
         <p className="ks-lead" style={{ marginBottom: 0 }}>{GOALKEEPERS.lead}</p>
       </Card>
-      <Card title="Что отрабатываем">
+      <Card title={tr('Что отрабатываем')}>
         <Checks items={GOALKEEPERS.skills} />
         {cabinet ? <BookHint /> : <Sign />}
       </Card>
@@ -145,17 +146,17 @@ function ProductDetail({ p, onOrder }: { p: Product; onOrder?: () => void }) {
           </div>
         ))}
         <div className="ks-eq-sec">
-          <p className="ks-label">Размеры</p>
+          <p className="ks-label">{tr('Размеры')}</p>
           <p className="ks-lead" style={{ margin: 0 }}><b>{p.sizes}</b></p>
         </div>
       </Card>
       {p.id === 'suit' && (
-        <Card title="Размерная таблица">
+        <Card title={tr('Размерная таблица')}>
           <table className="ks-table">
-            <thead><tr><th>Рост, см</th><th>Длина кофты</th><th>Брюки, внутр.</th><th>Брюки, внеш.</th></tr></thead>
+            <thead><tr><th>{tr('Рост, см')}</th><th>{tr('Длина кофты')}</th><th>{tr('Брюки, внутр.')}</th><th>{tr('Брюки, внеш.')}</th></tr></thead>
             <tbody>{SUIT_SIZES.map(r => <tr key={r[0]}><th scope="row">{r[0]}</th><td>{r[3]}</td><td>{r[1]}</td><td>{r[2]}</td></tr>)}</tbody>
           </table>
-          <p className="ks-hint">Длины в сантиметрах, включают пояс и манжеты. Допуск ±1 см. Размеры можно примерить на тренировке.</p>
+          <p className="ks-hint">{tr('Длины в сантиметрах, включают пояс и манжеты. Допуск ±1 см. Размеры можно примерить на тренировке.')}</p>
         </Card>
       )}
       <OrderButtons onOrder={onOrder} />
@@ -195,7 +196,7 @@ function Equipment({ product, setProduct, onOrder }: { product: Product['id'] | 
           {E.order.steps.map(x => <li key={x.title}><b>{x.title}</b>{x.text}</li>)}
         </ol>
         <OrderButtons onOrder={onOrder} />
-        <a className="ks-btn secondary" href={INSTALLMENT_CHAT} target="_blank" rel="noreferrer">Вопросы по рассрочке</a>
+        <a className="ks-btn secondary" href={INSTALLMENT_CHAT} target="_blank" rel="noreferrer">{tr('Вопросы по рассрочке')}</a>
       </Card>
     </>
   );
@@ -213,34 +214,34 @@ function Camp({ cabinet }: { cabinet?: boolean }) {
       <CoverBanner id="camp" title={C.title} sub={`${C.short} · ${C.groups}`} photo="camp-hero" />
       {cabinet && (
         <button type="button" className="ks-btn" style={{ marginBottom: 12 }} onClick={() => nav.push('ab.camps')}>
-          Записаться
+          {tr('Записаться')}
         </button>
       )}
       <Card>
         <Eyebrow>{C.atmosphere.label}</Eyebrow>
         <h2 className="ks-h">{C.atmosphere.title}</h2>
-        {photo('camp-snow', 'Футболисты на снегу')}
+        {photo('camp-snow', tr('Футболисты на снегу'))}
         <p className="ks-lead">{C.atmosphere.text}</p>
         <p className="ks-hint">{C.atmosphere.note}</p>
       </Card>
       <Card>
         <Eyebrow>{C.program.label}</Eyebrow>
         <h2 className="ks-h">{C.program.title}</h2>
-        {photo('camp-field', 'Тренировка на поле')}
+        {photo('camp-field', tr('Тренировка на поле'))}
         <p className="ks-callout"><b>{C.program.lead}</b></p>
         <p className="ks-lead" style={{ marginBottom: 0 }}>{C.program.text}</p>
       </Card>
       <Card>
         <Eyebrow>{C.hotel.label}</Eyebrow>
         <h2 className="ks-h">{C.hotel.title}</h2>
-        {photo('camp-room', 'Номер в отеле')}
+        {photo('camp-room', tr('Номер в отеле'))}
         <p className="ks-label">{C.hotel.lead}</p>
         <Checks items={C.hotel.items} />
       </Card>
       <Card>
         <Eyebrow>{C.ages.label}</Eyebrow>
         <h2 className="ks-h">{C.ages.title}</h2>
-        {photo('camp-ages', 'Занятие по возрастам')}
+        {photo('camp-ages', tr('Занятие по возрастам'))}
         <ul className="ks-steps2">
           {C.ages.items.map(a => <li key={a.group}><b>{a.group}</b>{a.text}</li>)}
         </ul>
@@ -248,7 +249,7 @@ function Camp({ cabinet }: { cabinet?: boolean }) {
       <Card>
         <Eyebrow>{C.life.label}</Eyebrow>
         <h2 className="ks-h">{C.life.title}</h2>
-        <div className="ks-two">{photo('camp-life1', 'Команда в свободное время')}{photo('camp-life2', 'Командный вечер')}</div>
+        <div className="ks-two">{photo('camp-life1', tr('Команда в свободное время'))}{photo('camp-life2', tr('Командный вечер'))}</div>
         <ul className="ks-steps2" style={{ marginTop: 10 }}>
           {C.life.day.map(d => <li key={d.title}><b>{d.title}</b>{d.text}</li>)}
         </ul>
@@ -256,7 +257,7 @@ function Camp({ cabinet }: { cabinet?: boolean }) {
       <Card>
         <Eyebrow>{C.family.label}</Eyebrow>
         <h2 className="ks-h">{C.family.title}</h2>
-        {photo('camp-family', 'Футболист на сборах')}
+        {photo('camp-family', tr('Футболист на сборах'))}
         <p className="ks-lead"><b>{C.family.lead}</b></p>
         <p className="ks-lead">{C.family.text}</p>
         <p className="ks-hint">{C.family.note}</p>
@@ -278,7 +279,7 @@ function Camp({ cabinet }: { cabinet?: boolean }) {
       <Card>
         <Eyebrow>{C.installment.label}</Eyebrow>
         <h2 className="ks-h">{C.installment.title}</h2>
-        {photo('camp-promo', 'Новогоднее предложение: рассрочка на три месяца')}
+        {photo('camp-promo', tr('Новогоднее предложение: рассрочка на три месяца'))}
         <p className="ks-lead">{C.installment.lead}</p>
         <ul className="ks-steps2">
           {C.installment.steps.map(x => <li key={x.amount}><b>{x.amount} · {x.due}</b>{x.text}</li>)}
@@ -288,11 +289,11 @@ function Camp({ cabinet }: { cabinet?: boolean }) {
         <a className="ks-btn secondary" href={INSTALLMENT_CHAT} target="_blank" rel="noreferrer">{C.installment.contact}</a>
       </Card>
       <Card>
-        {photo('camp-team', 'Участники Winter Camp')}
+        {photo('camp-team', tr('Участники Winter Camp'))}
         <h2 className="ks-h">{C.cta.title}</h2>
         <p className="ks-lead">{C.short}</p>
         <p className="ks-hint">{C.cta.note}</p>
-        <a className="ks-btn secondary" href={ADMIN_CHAT} target="_blank" rel="noreferrer">Остались вопросы? Написать администратору</a>
+        <a className="ks-btn secondary" href={ADMIN_CHAT} target="_blank" rel="noreferrer">{tr('Остались вопросы? Написать администратору')}</a>
       </Card>
     </>
   );
@@ -300,11 +301,11 @@ function Camp({ cabinet }: { cabinet?: boolean }) {
 
 const TILES: { id: Exclude<CoverId, 'channel'>; title: string; sub: string; wide?: boolean; photo?: string }[] = [
   { id: 'camp', title: CAMP.title, sub: CAMP.short, wide: true, photo: 'camp-hero' },
-  { id: 'branches', title: 'Филиалы', sub: 'Три филиала и карты' },
-  { id: 'champ', title: 'Чемпионаты', sub: 'Сезон 2026/27' },
-  { id: 'individual', title: 'Индивидуальные', sub: 'До 3 футболистов на тренера' },
-  { id: 'gk', title: 'Вратарские', sub: 'Отдельные тренировки' },
-  { id: 'equipment', title: 'Экипировка', sub: 'Комплекты от 100 GEL' },
+  { id: 'branches', title: tr('Филиалы'), sub: tr('Три филиала и карты') },
+  { id: 'champ', title: tr('Чемпионаты'), sub: tr('Сезон 2026/27') },
+  { id: 'individual', title: tr('Индивидуальные'), sub: tr('До 3 футболистов на тренера') },
+  { id: 'gk', title: tr('Вратарские'), sub: tr('Отдельные тренировки') },
+  { id: 'equipment', title: tr('Экипировка'), sub: tr('Комплекты от 100 GEL') },
 ];
 const SCREENS: Record<Exclude<CoverId, 'channel'>, (p: { cabinet?: boolean }) => ReactNode> = { branches: Branches, champ: Championships, individual: Individual, gk: Goalkeepers, equipment: () => null, camp: Camp };
 
@@ -340,30 +341,30 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
       {onBack && <BackNav onBack={onBack} managed />}
       <div className="ks-intro">
         <h1>FC KickStart Tbilisi</h1>
-        <p className="muted">Футбольная школа в Тбилиси. {cabinet ? 'Выберите раздел.' : 'Запишитесь на пробную тренировку или выберите раздел.'}</p>
-        {role !== 'child' && !cabinet && <button type="button" className="ks-btn" onClick={() => setOpen('trial')}>Записаться на пробную</button>}
-        {role !== 'child' && <a className="ks-btn secondary" href={ADMIN_CHAT} target="_blank" rel="noreferrer">Написать администратору</a>}
+        <p className="muted">{tr('Футбольная школа в Тбилиси.')} {cabinet ? tr('Выберите раздел.') : tr('Запишитесь на пробную тренировку или выберите раздел.')}</p>
+        {role !== 'child' && !cabinet && <button type="button" className="ks-btn" onClick={() => setOpen('trial')}>{tr('Записаться на пробную')}</button>}
+        {role !== 'child' && <a className="ks-btn secondary" href={ADMIN_CHAT} target="_blank" rel="noreferrer">{tr('Написать администратору')}</a>}
       </div>
       {!cabinet && (
         <>
-          <ListRow title="Новости клуба" sub={[SECTION_HINT.news]} onClick={() => setMaterials('news')} />
-          <ListRow title="Турниры и матчи" sub={[SECTION_HINT.tournaments]} onClick={() => setMaterials('tournaments')} />
-          <ListRow title="Материалы клуба" sub={[SECTION_HINT.article]} onClick={() => setMaterials('article')} />
+          <ListRow title={tr('Новости клуба')} sub={[SECTION_HINT.news]} onClick={() => setMaterials('news')} />
+          <ListRow title={tr('Турниры и матчи')} sub={[SECTION_HINT.tournaments]} onClick={() => setMaterials('tournaments')} />
+          <ListRow title={tr('Материалы клуба')} sub={[SECTION_HINT.article]} onClick={() => setMaterials('article')} />
         </>
       )}
       {role === 'coach' && (
         <section className="ks-card">
-          <h2>Вы вошли как тренер</h2>
-          <p className="muted">Администратор клуба назначит вам группы, после этого здесь появятся отметки, матчи и баллы. Пока доступна открытая информация о клубе.</p>
+          <h2>{tr('Вы вошли как тренер')}</h2>
+          <p className="muted">{tr('Администратор клуба назначит вам группы, после этого здесь появятся отметки, матчи и баллы. Пока доступна открытая информация о клубе.')}</p>
         </section>
       )}
       <div className="ks-hub">
         {tiles.map(t => <CoverTile key={t.id} {...t} onClick={() => setOpen(t.id)} />)}
-        <CoverTile id="channel" title="Наш канал" sub="Новости и фото клуба" href={CLUB_CHANNEL} />
+        <CoverTile id="channel" title={tr('Наш канал')} sub={tr('Новости и фото клуба')} href={CLUB_CHANNEL} />
       </div>
       {!onBack && (
         <button type="button" className="ks-btn secondary" onClick={onChangeRole}>
-          Сменить роль
+          {tr('Сменить роль')}
         </button>
       )}
     </main>

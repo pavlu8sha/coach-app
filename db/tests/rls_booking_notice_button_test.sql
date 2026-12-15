@@ -87,7 +87,7 @@ select ok(octet_length('bs:00000000-0000-0000-0000-0000000005e1') <= 64, 'К6. �
 
 -- К7. выдача очереди отдает кнопку боту
 create temp table claimed as select * from claim_notifications(50);
-select is((select buttons from claimed c join notifications n on n.id = c.id where n.user_id = '00000000-0000-0000-0000-0000000000b1' and n.text like '%вс 18:00%'),
+select is((select c.buttons from claimed c join notifications n on n.id = c.id where n.user_id = '00000000-0000-0000-0000-0000000000b1' and n.text like '%вс 18:00%'),
   bs('00000000-0000-0000-0000-0000000005e2'), 'К7. claim_notifications возвращает кнопку «Записаться»');
 
 -- К8. страж адресных уведомлений: функция по-прежнему ставит в очередь только через адресные формы, без прямого INSERT
