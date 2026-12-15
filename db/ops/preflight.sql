@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0298 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0317 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -625,6 +625,16 @@ with m(migration, applied) as (values
       and not exists (select 1 from aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
                       where a.privilege_type='EXECUTE' and a.grantee not in (p.proowner,(select oid from pg_roles where rolname = 'authenticated'))))
   ), false)),
+  ('0317_coach_workspace', exists (
+    select from pg_proc p where p.oid=to_regprocedure('public.coach_workspace(boolean)')
+      and p.provolatile='s'
+      and p.prosecdef and p.proconfig = array['search_path=""']
+      and has_function_privilege('authenticated',p.oid,'execute')
+      and not has_function_privilege('anon',p.oid,'execute')
+      and not has_function_privilege('service_role',p.oid,'execute')
+      and not exists (select 1 from aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+                      where a.privilege_type='EXECUTE' and a.grantee not in (p.proowner,(select oid from pg_roles where rolname = 'authenticated')))
+  )),
   ('0296_attendance_preserve_history', coalesce((
     exists (select 1 from pg_trigger t where t.tgrelid = to_regclass('public.attendance')
       and t.tgname = 'attendance_no_new_excused' and t.tgenabled in ('O', 'A') and not t.tgisinternal
