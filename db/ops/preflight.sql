@@ -553,6 +553,18 @@ with m(migration, applied) as (values
     and pg_get_functiondef(to_regprocedure('public.ind_book(uuid,uuid)')) like '%ind_session_cap(s)%'
     and pg_get_functiondef(to_regprocedure('public.booking_board()')) like '%ind_session_cap(s.id)%'
   ), false)),
+  ('0290_rates_by_role', coalesce((
+    to_regclass('owner_private.pay_rate_events') is not null
+    and exists (select 1 from pg_attribute where attrelid = to_regclass('owner_private.pay_rate_events') and attname = 'accrual_id' and not attisdropped)
+    and to_regprocedure('public.owner_pay_rate_event_set(text,text,numeric,text)') is not null
+    and to_regprocedure('public.owner_pay_rate_event_void(uuid,text)') is not null
+    and to_regprocedure('public.owner_salary_calc_events(date)') is not null
+    and has_function_privilege('authenticated', to_regprocedure('public.owner_pay_rate_event_set(text,text,numeric,text)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.owner_pay_rate_event_set(text,text,numeric,text)'), 'execute')
+    and pg_get_functiondef(to_regprocedure('public.match_staff_set(uuid,jsonb)')) like '%Тренер на стажировке%'
+    and pg_get_functiondef(to_regprocedure('public.owner_pay_rate_add(text,text,numeric,date)')) like '%match_operator%'
+    and pg_get_functiondef(to_regprocedure('owner_private.salary_calc_rows(uuid,date)')) like '%pay_rate_events%'
+  ), false)),
   ('0291_debt_reminder_no_access', coalesce((
     to_regprocedure('public.debt_reminder_plan(uuid,date)') is not null
     and pg_get_functiondef(to_regprocedure('public.debt_reminder_plan(uuid,date)')) like '%no_access%'
