@@ -242,7 +242,7 @@ describe('Передача наличных: владелец', () => {
     asOwner();
     fake.rpc.cash_handover_owner_overview = () => overview({ admins: [] });
     open();
-    fireEvent.click(await screen.findByRole('button', { name: 'Назначить', exact: true }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Назначить$/ }));
     expect(screen.getByText('Нет администраторов, которым можно назначить платеж.')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Назначить ответственного' })).not.toBeInTheDocument();
   });
