@@ -7,10 +7,12 @@ import TrialForm from './TrialForm';
 const YEAR = new Date().getFullYear();
 const fill = () => {
   const t = (p: string, v: string) => fireEvent.change(screen.getByPlaceholderText(p), { target: { value: v } });
-  t('Ваше имя', 'Анна');
   t('Имя и фамилия ребенка', 'Ivan Petrov');
   t('Год рождения ребенка', String(YEAR - 8));
+  fireEvent.click(screen.getByText('К контактам'));
+  t('Ваше имя', 'Анна');
   t('Телефон', '+995555123456');
+  fireEvent.click(screen.getByText('Проверить заявку'));
   fireEvent.click(screen.getByRole('checkbox'));
 };
 const submit = () => fireEvent.click(screen.getByRole('button', { name: 'Отправить заявку' }));
@@ -46,7 +48,7 @@ describe('TrialForm: ошибки отправки', () => {
     expect(await screen.findByText(/Нет связи/)).toBeInTheDocument();
     noRaw();
     expect(screen.getByRole('button', { name: 'Отправить заявку' })).toBeEnabled();
-    expect(screen.getByPlaceholderText('Ваше имя')).toHaveValue('Анна'); // введенное не потеряно
+    expect(screen.getByText('Анна')).toBeInTheDocument(); // введенное не потеряно
     fake.rpc.lead_submit_app = () => null;
     submit();
     expect(await screen.findByText('Заявка отправлена')).toBeInTheDocument();
