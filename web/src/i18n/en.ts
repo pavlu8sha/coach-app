@@ -3256,4 +3256,12 @@ export const EN: Record<string, string> = {
   'группы не найдены': 'no groups found',
   'Освобождение от оплаты': 'Exemption from payment',
   'Отмена освобождения от оплаты': 'Exemption cancelled',
+  // Число мест на конкретном индивидуальном или вратарском занятии (0289)
+  'Все места заняты.': 'All spots are taken.',
+  'Мест на этом занятии': 'Spots in this session',
+  'Пусто: лимит из настроек клуба.': 'Empty: club setting applies.',
+  'Сохранить места': 'Save spots',
+  'Число мест: целое от 1 до 100.': 'Number of spots: a whole number from 1 to 100.',
+  'Число мест сохранено.': 'Number of spots saved.',
+  'Число мест сохранено, но записано на {over} больше. Записи не удалены: решите, кого убрать.': '{over} more are booked than the new number of spots. Bookings were not deleted: decide whom to remove.',
 };
