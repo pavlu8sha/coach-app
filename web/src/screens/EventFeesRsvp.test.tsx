@@ -109,7 +109,7 @@ describe('взносы матча с подтверждением: сумма в
     await waitFor(() => expect(fake.rpcCalls('match_fee_add')).toEqual([{ m: 'm1', ids: ['p9'], amt: 25 }]));
   });
 
-  it('#887: запятая остаётся десятичным разделителем в подтверждении и RPC', async () => {
+  it('#887: запятая остается десятичным разделителем в подтверждении и RPC', async () => {
     seed(25);
     fake.db.matches = [{ id: 'm1', fee: 25, starts_at: '2020-01-01T10:00:00+04:00', lifecycle_status: 'published' }];
     fake.rpc.match_fee_set_started = () => 1;

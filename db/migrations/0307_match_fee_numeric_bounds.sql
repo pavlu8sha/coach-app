@@ -5,9 +5,10 @@ begin;
 create or replace function normalize_ordinary_match_fee(p_fee numeric) returns numeric
 language plpgsql immutable strict set search_path = pg_catalog as $$
 begin
-  if p_fee = 'NaN'::numeric or p_fee < 0 or p_fee >= 100000000 then raise exception 'bad fee' using errcode = '22023'; end if;
+  if p_fee < 0 then raise exception 'bad fee' using errcode = '22023'; end if;
+  if p_fee = 'NaN'::numeric or p_fee >= 100000000 then raise exception 'bad fee amount' using errcode = '22023'; end if;
   p_fee := round(p_fee, 2);
-  if p_fee >= 100000000 then raise exception 'bad fee' using errcode = '22023'; end if;
+  if p_fee >= 100000000 then raise exception 'bad fee amount' using errcode = '22023'; end if;
   return p_fee;
 end $$;
 revoke execute on function normalize_ordinary_match_fee(numeric) from public, anon, authenticated;
@@ -19,7 +20,7 @@ language plpgsql set search_path = pg_catalog as $$
 begin
   if new.fee = 'NaN'::numeric and
      (case when tg_op = 'INSERT' then true else new.fee is distinct from old.fee end) then
-    raise exception 'bad fee' using errcode = '22023';
+    raise exception 'bad fee amount' using errcode = '22023';
   end if;
   return new;
 end $$;
@@ -94,7 +95,7 @@ begin
     begin
       nw.fee := normalize_ordinary_match_fee(nullif(p->>'fee', '')::numeric);
     exception when invalid_text_representation or numeric_value_out_of_range then
-      raise exception 'bad fee' using errcode = '22023';
+      raise exception 'bad fee amount' using errcode = '22023';
     end;
   end if;
   if nw.fee is not null and not rsvp_fee_allowed(nw.kind, nw.tournament_id) then

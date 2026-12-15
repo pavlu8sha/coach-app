@@ -56,7 +56,6 @@ export const feeText = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)}
 export const feeAllowed = (kind: 'friendly' | 'game', eventKind: string | undefined) => kind === 'friendly' || !eventKind || eventKind === 'cup';
 
 const ERRORS: [string, string][] = [
-  ['bad fee', tr('Укажите корректную сумму взноса.')],
   ['fee not allowed', tr('У матча чемпионата или фестиваля взноса нет: он на событие')],
   ['answers are closed', tr('Прием ответов закрыт')],
   ['only admin can cancel or reschedule', tr('Отменять и переносить матч может только администратор')],
@@ -81,6 +80,8 @@ const ERRORS: [string, string][] = [
   ['forbidden', tr('Нет доступа')],
 ];
 export function rsvpError(message: string): string {
+  if (message.includes('bad fee amount')) return tr('Укажите корректную сумму взноса.');
+  if (message.includes('bad fee')) return tr('Сумма взноса не может быть отрицательной');
   const hit = ERRORS.find(([k]) => message.includes(k));
   return hit ? hit[1] : fallbackError(message);
 }
