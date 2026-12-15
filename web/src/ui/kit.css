@@ -637,3 +637,27 @@ main.page.ks-edit > *:not(h1) { animation: none; }
 .ks-pcard-themes { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--ks-border); }
 .ks-pcard-actions { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
 .ks-avatar-photo { object-fit: cover; padding: 0; }
+
+/* Coach group attendance: consistent control positions in each language. */
+.ks-coach-attendance-mark {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(2, minmax(0, 90px));
+}
+.ks-coach-attendance-mark .mk {
+  min-width: 0;
+  padding-inline: 6px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .ks-coach-attendance-summary { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .ks-coach-attendance-summary .ks-sumbtns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+  }
+  .ks-coach-attendance-summary .ks-link { min-height: 44px; overflow-wrap: anywhere; }
+}
+@media (max-width: 380px) {
+  .ks-coach-attendance-mark { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ks-coach-attendance-mark > b { grid-column: 1 / -1; }
+}
