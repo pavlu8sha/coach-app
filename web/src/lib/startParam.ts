@@ -23,15 +23,50 @@ function readRaw(): string | null {
   }
 }
 
+// Кнопка «Открыть приложение» под сообщением о записи открывает адрес с ?open=booking (docs/BOT_BOOKING_BUTTON_ACCEPTANCE.md, О1).
+// Тот же экран открывает и ссылка t.me/kicksapp?startapp=booking. Другие значения игнорируются.
+export type OpenTarget = 'booking';
+export function openTargetFrom(v: string | null | undefined): OpenTarget | null {
+  return v === 'booking' ? 'booking' : null;
+}
+function readOpen(): OpenTarget | null {
+  try {
+    const q = openTargetFrom(new URLSearchParams(window.location.search).get('open'));
+    if (q) return q;
+  } catch {
+    // адрес без строки запроса
+  }
+  return openTargetFrom(readRaw());
+}
+// Убираем ?open= из адреса, чтобы перезагрузка страницы не открывала экран снова; хэш с данными Telegram сохраняется
+function stripOpen() {
+  try {
+    const u = new URL(window.location.href);
+    if (!u.searchParams.has('open')) return;
+    u.searchParams.delete('open');
+    window.history.replaceState(window.history.state, '', u.pathname + u.search + u.hash);
+  } catch {
+    // не мешаем запуску
+  }
+}
+
 // Один раз за запуск: после применения (или отказа) значение сбрасывается и экран повторно не открывается
-let state: { slug: string | null } | null = null;
-const load = () => (state ??= { slug: campSlugFromStart(readRaw()) });
+let state: { slug: string | null; open: OpenTarget | null } | null = null;
+const load = () => (state ??= { slug: campSlugFromStart(readRaw()), open: readOpen() });
 
 export const peekCampSlug = (): string | null => load().slug;
 export function takeCampSlug(): string | null {
   const s = load();
   const v = s.slug;
   s.slug = null;
+  return v;
+}
+export const peekOpenTarget = (): OpenTarget | null => load().open;
+export function takeOpenTarget(): OpenTarget | null {
+  const s = load();
+  const v = s.open;
+  s.open = null;
+  stripOpen();
   return v;
 }
 /** Только для тестов. */

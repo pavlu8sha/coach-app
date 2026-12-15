@@ -326,6 +326,30 @@ if [ "$(st89)" = "APPLIED" ] \
   echo "ok - rollback 0289 вернул тела функций и триггер как без 0289, убрал колонку и функции; повторное применение дает APPLIED и тесты 0289 проходят"
 else echo "not ok - rollback 0289 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb89" -c "drop database if exists $ref89"
+# 0293 (кнопка «Записаться» под «Открыта запись»): на базе без нее preflight не падает, строка 0293 дает NOT_APPLIED.
+preflight_partial "без 0293" '0293_booking_notice_button' 0293_booking_notice_button
+# Откат 0293: booking_family_notice без кнопки (как в 0176), preflight NOT_APPLIED; повторное применение дает APPLIED и тесты 0293 проходят.
+echo "== rollback 0293 (db/ops/rollback-0293-booking-notice-button.sql)"
+rb93="${DB}_rb93"
+$PSQL -q -d postgres -c "drop database if exists $rb93" -c "create database $rb93"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb93" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$rb93" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0293: миграция $f не применилась"; fail=1; }
+done
+st93() { $PSQL -q -At -d "$rb93" -f db/ops/preflight.sql | awk -F'|' '$1 == "0293_booking_notice_button" {print $3}'; }
+def93="select md5(pg_get_functiondef(to_regprocedure('public.booking_family_notice(uuid,text,text,uuid,uuid[],text,text)')))"
+if [ "$(st93)" = "APPLIED" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb93" -f db/ops/rollback-0293-booking-notice-button.sql >/dev/null 2>&1 \
+   && [ "$(st93)" = "NOT_APPLIED" ] \
+   && [ "$($PSQL -q -At -d "$rb93" -c "select pg_get_functiondef(to_regprocedure('public.booking_family_notice(uuid,text,text,uuid,uuid[],text,text)')) not like '%bs:%' and pg_get_functiondef(to_regprocedure('public.booking_family_notice(uuid,text,text,uuid,uuid[],text,text)')) like '%enqueue_notification(r.user_id, nk, head || r.names || tail, r.pids)%'")" = "t" ] \
+   && [ "$($PSQL -q -At -d "$rb93" -c "$def93")" = "$($PSQL -q -At -d "$rb93" -c "begin; $(sed -n '/^CREATE OR REPLACE FUNCTION public.booking_family_notice/,/^end \$function\$;/p' db/migrations/0176_consent_claim_check.sql) $def93; rollback;" | tail -1)" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb93" -f db/migrations/0293_booking_notice_button.sql >/dev/null 2>&1 \
+   && [ "$(st93)" = "APPLIED" ] \
+   && out93=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$rb93" -f db/tests/rls_booking_notice_button_test.sql 2>&1) \
+   && ! printf '%s\n' "$out93" | grep -q '^not ok' && printf '%s\n' "$out93" | grep -q '^ok'; then
+  echo "ok - rollback 0293 вернул booking_family_notice как в 0176 (без кнопки); повторное применение дает APPLIED и тесты 0293 проходят"
+else echo "not ok - rollback 0293 не отработал"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb93"
 # Откат 0278: прежние сигнатуры без p_request возвращены, индексы и колонки убраны; повторное применение возвращает APPLIED.
 echo "== rollback 0278 (db/ops/rollback-0278-owner-request-id.sql)"
 rb77="${DB}_rb77"

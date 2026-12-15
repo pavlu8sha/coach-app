@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0289 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0293 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -552,6 +552,12 @@ with m(migration, applied) as (values
     and not has_function_privilege('authenticated', to_regprocedure('public.ind_session_cap(uuid)'), 'execute')
     and pg_get_functiondef(to_regprocedure('public.ind_book(uuid,uuid)')) like '%ind_session_cap(s)%'
     and pg_get_functiondef(to_regprocedure('public.booking_board()')) like '%ind_session_cap(s.id)%'
+  ), false)),
+  ('0293_booking_notice_button', coalesce((
+    to_regprocedure('public.booking_family_notice(uuid,text,text,uuid,uuid[],text,text)') is not null
+    and pg_get_functiondef(to_regprocedure('public.booking_family_notice(uuid,text,text,uuid,uuid[],text,text)')) like '%booking_extra_invite%'
+    and pg_get_functiondef(to_regprocedure('public.booking_family_notice(uuid,text,text,uuid,uuid[],text,text)')) like '%''bs:''%'
+    and pg_get_functiondef(to_regprocedure('public.booking_family_notice(uuid,text,text,uuid,uuid[],text,text)')) like '%r.pids)%'
   ), false))
 ),
 overrides(migration, status) as (
