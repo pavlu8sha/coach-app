@@ -28,6 +28,11 @@ Deno.serve(async (req: Request) => {
   if (req.method !== 'POST' || !secret || !token || !same(req.headers.get('x-notify-secret') ?? '', secret)) return new Response('forbidden', { status: 403 });
   try {
     const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+    // A failed reminder sweep must not stop delivery of other notifications.
+    try {
+      const sweep = await admin.rpc('trial_reminders');
+      if (sweep.error) console.warn('trial_reminders unavailable');
+    } catch { console.warn('trial_reminders unavailable'); }
     const claimed = await admin.rpc('claim_notifications', { n: 20 });
     if (claimed.error) throw new Error(`claim: ${claimed.error.message}`);
     const rows = (claimed.data ?? []) as { id: string; telegram_id: number; text: string; buttons?: { text: string; data: string }[][] | null; claim_token?: string | null; kind?: string | null }[];

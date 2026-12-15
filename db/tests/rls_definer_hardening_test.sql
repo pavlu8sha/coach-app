@@ -70,7 +70,7 @@ select is(
         -- 0043: штат матча и статистика тренеров (запись только админ, чтение админ и тренеры)
         'match_staff_set', 'match_staff_list', 'trainer_stats',
         -- 0044: заявка на пробную из приложения (лимит 3 в сутки, вызывает lead_submit)
-        'lead_submit_app',
+        'lead_submit_app', 'my_trials', 'trial_move',
         -- 0045: запись родителей на индивидуальные, вратарские и дополнительные
         'booking_is_parent', 'booking_board', 'booking_signup', 'booking_cancel',
         'club_photo_set', 'club_photo_clear',
