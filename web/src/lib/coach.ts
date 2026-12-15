@@ -71,7 +71,7 @@ export function coachError(m: string): string {
     ['best player must have played', tr('Лучшим может быть только тот, кто играл.')],
     ['only draft can be deleted', tr('Удалить можно только черновик')],
     ['draft has related data', tr('У черновика уже есть связанные данные: удалить его нельзя.')],
-    ['published match cannot be deleted', tr('Опубликованный или отменённый матч удалить нельзя.')],
+    ['published match cannot be deleted', tr('Опубликованный или отмененный матч удалить нельзя.')],
     ['match has fees', tr('У матча есть взносы: удалить его нельзя.')],
     ['group required', tr('Выберите группу для нового матча.')],
     ['match is not of this group', tr('Этот матч принадлежит другой группе.')],
