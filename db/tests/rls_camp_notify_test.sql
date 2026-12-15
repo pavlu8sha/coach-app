@@ -14,6 +14,8 @@ insert into users (id, telegram_id, display_name, is_admin, notifications_enable
   ('00000000-0000-0000-0000-0000000000b1', 9916, 'Мама Ани', false, true),
   ('00000000-0000-0000-0000-0000000000b2', 9917, 'Гость с уведомлениями', false, true),
   ('00000000-0000-0000-0000-0000000000b3', 9918, 'Гость без уведомлений', false, false);
+-- На базе из двух клубов администраторы клуба заданы явно.
+update users set club_id = '00000000-0000-0000-0000-00000000c001' where is_admin;
 insert into location_admins (user_id, location) values
   ('00000000-0000-0000-0000-0000000000d1', 'Исани'), ('00000000-0000-0000-0000-0000000000a3', 'Исани');
 insert into players (id, club_id, full_name, status) values
@@ -64,6 +66,7 @@ select camp_parent_cancel((select id from ids where k = 'anya'));
 select is(nq('camp_signup') + nq('camp_application') + nq('camp_cancel') + nq('camp_application_decision'), 0, 'пока camps.notify не включён, в очередь ничего не ставится');
 reset role;
 insert into club_settings (club_id, key, value, scope) values ('00000000-0000-0000-0000-00000000c001', 'camps.notify', 'on', ''),
+  ('00000000-0000-0000-0000-00000000c001', 'camps.notifySignup', 'on', ''),
   ('00000000-0000-0000-0000-00000000c002', 'camps.notify', 'on', 'other');
 
 -- ===== 34, 35. Новая запись игрока: администраторам, кроме локальных =====
@@ -153,7 +156,7 @@ reset role;
 select is(nq('camp_signup', '00000000-0000-0000-0000-0000000000a1')::text || '/' || (select count(*) from notifications where kind = 'camp_cancel' and user_id = '00000000-0000-0000-0000-0000000000a1' and text like '%Сын Админа%'), '4/3', 'повторные отмены и записи одной и той же записи ограничены тремя сообщениями каждого вида в сутки');
 -- ===== 36. Выключение обратно и права =====
 reset role;
-update club_settings set value = 'off' where key = 'camps.notify';
+update club_settings set value = 'off' where key in ('camps.notify', 'camps.notifySignup');
 create temp table cnt as select nq('camp_signup') n;
 grant select on cnt to authenticated;
 select as_user('00000000-0000-0000-0000-0000000000b1');
@@ -163,7 +166,7 @@ select throws_ok($$select camp_notify_enabled('00000000-0000-0000-0000-00000000c
 
 -- сбой очереди уведомлений не отменяет запись, отмену и решение
 reset role;
-update club_settings set value = 'on' where key = 'camps.notify';
+update club_settings set value = 'on' where key in ('camps.notify', 'camps.notifySignup');
 create or replace function enqueue_notification(u uuid, k text, t text) returns void language plpgsql as $$ begin raise exception 'queue down'; end $$;
 select as_user('00000000-0000-0000-0000-0000000000b1');
 select lives_ok($$select camp_parent_register('00000000-0000-0000-0000-0000000000ca', '00000000-0000-0000-0000-00000000d005', '00000000-0000-0000-0000-0000000000e1', null)$$, 'сбой очереди не отменяет запись');
