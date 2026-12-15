@@ -34,6 +34,14 @@ function subset(r: Report, keep: (x: Row) => boolean): Report {
   };
 }
 
+/** Порядок внесения (14.12): последние внесенные сверху, как в «Приеме оплат»; записи без времени (импорт) в конце. */
+const entered = (x: Row) => { const t = x.recorded_at ? Date.parse(x.recorded_at) : NaN; return Number.isFinite(t) ? t : -Infinity; };
+export const byEntry = (rows: Row[]): Row[] => [...rows].sort((a, b) => entered(b) - entered(a) || (a.paid_on < b.paid_on ? 1 : a.paid_on > b.paid_on ? -1 : 0) || String(a.id).localeCompare(String(b.id)));
+const timeOf = (iso: string) => new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tbilisi' }).format(new Date(iso));
+const dayOf = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tbilisi' }).format(new Date(iso)); // YYYY-MM-DD по Тбилиси
+/** Когда внесли: в день оплаты только время, иначе «внесено 14.12.2026 18:40», чтобы запись задним числом было видно. */
+const whenOf = (x: Row) => (!x.recorded_at || !Number.isFinite(Date.parse(x.recorded_at)) ? null : dayOf(x.recorded_at) === x.paid_on ? timeOf(x.recorded_at) : tr('внесено {x} {x2}', { x: fmtDate(dayOf(x.recorded_at)), x2: timeOf(x.recorded_at) }));
+
 const NO_CAMPS = '__nocamps'; // пункт списка «Без сборов»: все виды, кроме сбора
 
 export const lastDay = (monthStart: string) => {
@@ -74,7 +82,8 @@ export default function CashReport() {
     setReport(null);
     void supabase.rpc('cash_report', { p_from: from, p_to: to, p_location: canonicalLocation(location) || null, p_staff: null, p_method: method || null }).then(r => {
       if (r.error) return setErr(coachError(r.error.message));
-      setReport(r.data as Report);
+      const d = r.data as Report;
+      setReport({ ...d, rows: byEntry(d.rows ?? []) });
     });
   }, [from, to, location, method]);
 
@@ -149,7 +158,7 @@ export default function CashReport() {
           {shown.rows.length === 0 && <EmptyState icon="box" title={tr('За период платежей нет')} />}
           {shown.rows.map(x => (
             <ListRow key={x.id} title={x.player}
-              sub={[[x.kind, x.method, x.staff, x.location].filter(Boolean).join(' · ')]}
+              sub={[[from !== to ? fmtDate(x.paid_on) : null, whenOf(x), x.kind, x.method, x.staff, x.location].filter(Boolean).join(' · ')]}
               end={<Pill tone={x.amount < 0 ? 'danger' : 'success'}>{gel(x.amount)}</Pill>} />
           ))}
         </>

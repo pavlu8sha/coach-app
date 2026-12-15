@@ -1709,7 +1709,7 @@ export const EN: Record<string, string> = {
   'Отсутствие раздела не значит, что долга нет.': 'A missing section doesn\'t mean there\'s no debt.',
   'Долгов нет. Ниже можно принять оплату вперед.': 'No debts. You can take an advance payment below.',
   'Долгов нет': 'No debts',
-  'По абонементу, экипировке, занятиям, сборам и взносам матчей и событий все оплачено.': 'Subscription, equipment, sessions, camps, match and event fees are all paid.',
+  'По абонементу, экипировке, занятиям, сборам, взносам матчей и событий и мероприятиям все оплачено.': 'Subscription, equipment, sessions, camps, match and event fees and club events are all paid.',
   'Введите сумму к оплате от 0 и меньше текущей.': 'Enter an amount due from 0 and less than the current one.',
   'Скидка на посещение': 'Visit discount',
   'За что': 'For',
@@ -3270,6 +3270,8 @@ export const EN: Record<string, string> = {
   'группы не найдены': 'no groups found',
   'Освобождение от оплаты': 'Exemption from payment',
   'Отмена освобождения от оплаты': 'Exemption cancelled',
+  'мероприятия': 'club events',
+  'внес {name}': 'by {name}',
   // О клубе, пробная запись, материалы, фото, настройки клуба
   'Записаться': 'Sign up',
   'Заказать в приложении': 'Order in the app',
