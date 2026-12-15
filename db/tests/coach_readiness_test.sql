@@ -2,7 +2,7 @@
 \set audit_sql `sed -e '/^[[:space:]]*--/d' -e 's/;[[:space:]]*$//' db/ops/readonly-coach-readiness-911.sql`
 begin;
 create extension if not exists pgtap;
-select plan(15);
+select plan(24);
 create function pg_temp.k(n integer) returns uuid language sql immutable as $$
   select ('91100000-0000-0000-0000-' || lpad(n::text,12,'0'))::uuid
 $$;
@@ -48,6 +48,24 @@ select throws_ok('select * from group_roster_on_date(pg_temp.k(11),current_date)
 select set_config('request.jwt.claim.sub',pg_temp.k(23)::text,true);
 select lives_ok('select * from group_roster_on_date(pg_temp.k(11),current_date)','admin own club');
 select throws_ok('select * from group_roster_on_date(pg_temp.k(15),current_date)','42501','forbidden','admin other club');
+reset role;
+update users set chosen_role='child' where id=pg_temp.k(24);
+set local role authenticated;
+select set_config('request.jwt.claim.sub',pg_temp.k(21)::text,true);
+select is(coach_workspace()->'rows',jsonb_build_array(jsonb_build_object('name','Test 11','start',(now() at time zone 'Asia/Tbilisi')::date,'end',(now() at time zone 'Asia/Tbilisi')::date)),'only own confirmed assignment');
+select ok((coach_workspace()->>'review')::boolean,'mismatch warning');
+select throws_ok('select coach_workspace(true)','42501','forbidden','coach cannot audit');
+select set_config('request.jwt.claim.sub',pg_temp.k(22)::text,true);
+select throws_ok('select coach_workspace()','42501','forbidden','no permission');
+select set_config('request.jwt.claim.sub',pg_temp.k(24)::text,true);
+select throws_ok('select coach_workspace()','42501','forbidden','child account');
+select set_config('request.jwt.claim.sub',pg_temp.k(23)::text,true);
+select ok(not (coach_workspace(true)::text like '%Test 15%'),'admin cannot see foreign club');
+select ok(exists(select from jsonb_array_elements(coach_workspace(true)->'rows') r where r->>'finding'='unlinked'),'admin sees unlinked');
+select set_config('request.jwt.claim.sub',pg_temp.k(25)::text,true);
+select is(coach_workspace()->'rows','[]'::jsonb,'no registry, no assignments');
+reset role;
+select ok(not has_function_privilege('anon','coach_workspace(boolean)','execute') and not has_function_privilege('service_role','coach_workspace(boolean)','execute'),'no public execution');
 reset role;
 select * from finish();
 rollback;
