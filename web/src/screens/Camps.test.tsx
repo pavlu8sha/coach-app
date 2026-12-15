@@ -60,6 +60,30 @@ describe('«Сборы»', () => {
       expect(await openList()).toBe('Гости\n1 — Гость Алекс — № —\n\nU9\n1 — Иванов Петр — №7\n2 — Сидоров Ян — № —');
     });
 
+    it('показывает актуальный номер рядом с именем участника в обоих порядках, не меняя сводку оплаты и список', async () => {
+      seed();
+      const parts = fake.db.camp_participants as Array<Record<string, any>>;
+      const longName = 'Иванов Петр Оченьдлиннаяфамилия';
+      parts[0].players.full_name = longName;
+      parts[0].players.player_profiles = { jersey_number: 7, jersey_team: playerTeam('U9-A'), jersey_season_start: season() };
+      parts[2].players.player_profiles = { jersey_number: 4, jersey_team: playerTeam('U11'), jersey_season_start: '2001-09-01' };
+      parts.push({ id: 'cp4', camp_id: 'c1', player_id: null, guest_name: 'Гость Алекс', tariff_id: 't1', amount: 850, status: 'registered', players: null, camp_tariffs: { name: 'Футболист' }, camp_payments: [] });
+
+      render(<Camps />);
+      fireEvent.click(await screen.findByText('Зимний лагерь'));
+      for (const order of ['По группам', 'Сначала новые', 'Сначала старые']) {
+        fireEvent.click(await screen.findByRole('tab', { name: order }));
+        expect(await screen.findByText(longName + ' · №7')).toBeInTheDocument();
+        expect(screen.getByText('Сидоров Ян', { selector: '.ks-row-title' })).toBeInTheDocument();
+        expect(screen.getByText('Гость Алекс', { selector: '.ks-row-title' })).toBeInTheDocument();
+        expect(screen.queryByText(/№(?:0|4)\b/)).toBeNull();
+        expect(screen.getAllByText('100 ₾ из 850 ₾').length).toBeGreaterThan(0);
+      }
+      fireEvent.click(screen.getByRole('tab', { name: 'Список' }));
+      const text = (screen.getByLabelText('Список') as HTMLTextAreaElement).value;
+      expect(text).toBe(`Гости\n1 — Гость Алекс — № —\n\nU9\n1 — ${longName} — №7\n2 — Сидоров Ян — № —`);
+    });
+
     it('Н1.1: номер прошлого сезона или другой команды не показывается; пустое значение не 0', async () => {
       seed();
       const parts = fake.db.camp_participants as Array<Record<string, any>>;
