@@ -552,6 +552,17 @@ with m(migration, applied) as (values
     and not has_function_privilege('authenticated', to_regprocedure('public.ind_session_cap(uuid)'), 'execute')
     and pg_get_functiondef(to_regprocedure('public.ind_book(uuid,uuid)')) like '%ind_session_cap(s)%'
     and pg_get_functiondef(to_regprocedure('public.booking_board()')) like '%ind_session_cap(s.id)%'
+  ), false)),
+  ('0292_parent_all_dues', coalesce((
+    to_regprocedure('public.parent_dues()') is not null
+    and has_function_privilege('authenticated', to_regprocedure('public.parent_dues()'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.parent_dues()'), 'execute')
+    and pg_get_functiondef(to_regprocedure('public.parent_dues()')) like '%''club_event''%'
+    and pg_get_functiondef(to_regprocedure('public.parent_dues()')) like '%match_fees%'
+    and pg_get_functiondef(to_regprocedure('public.parent_dues()')) like '%tournament_fees%'
+    and pg_get_functiondef(to_regprocedure('public.parent_dues()')) like '%parent_access_ok%'
+    and to_regprocedure('public.notify_payment()') is null
+    and not exists (select 1 from pg_trigger where tgname = 'payments_notify' and not tgisinternal)
   ), false))
 ),
 overrides(migration, status) as (

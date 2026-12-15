@@ -326,6 +326,24 @@ if [ "$(st89)" = "APPLIED" ] \
   echo "ok - rollback 0289 вернул тела функций и триггер как без 0289, убрал колонку и функции; повторное применение дает APPLIED и тесты 0289 проходят"
 else echo "not ok - rollback 0289 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb89" -c "drop database if exists $ref89"
+# 0292 (все долги у родителя, без «Спасибо» после оплаты): на базе без нее preflight не падает, строка 0292 дает NOT_APPLIED.
+preflight_partial "без 0292" '0292_parent_all_dues' 0292_parent_all_dues
+# Откат 0292: тело parent_dues из 0200 и триггер payments_notify из 0031 возвращены; повторное применение дает APPLIED.
+echo "== rollback 0292 (db/ops/rollback-0292-parent-all-dues.sql)"
+rb92="${DB}_rb92"
+$PSQL -q -d postgres -c "drop database if exists $rb92" -c "create database $rb92"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb92" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rb92" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0292: миграция $f не применилась"; fail=1; }; done
+st92() { $PSQL -q -At -d "$rb92" -f db/ops/preflight.sql | awk -F'|' '$1 == "0292_parent_all_dues" {print $3}'; }
+if [ "$(st92)" = "APPLIED" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb92" -f db/ops/rollback-0292-parent-all-dues.sql >/dev/null 2>&1 \
+   && [ "$(st92)" = "NOT_APPLIED" ] \
+   && [ "$($PSQL -q -At -d "$rb92" -c "select to_regprocedure('public.notify_payment()') is not null and exists (select 1 from pg_trigger where tgname = 'payments_notify' and not tgisinternal) and position('club_event' in pg_get_functiondef(to_regprocedure('public.parent_dues()'))) = 0 and not has_function_privilege('authenticated', to_regprocedure('public.notify_payment()'), 'execute')")" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb92" -f db/migrations/0292_parent_all_dues.sql >/dev/null 2>&1 \
+   && [ "$(st92)" = "APPLIED" ]; then
+  echo "ok - rollback 0292 вернул parent_dues из 0200 и триггер payments_notify, повторное применение дает APPLIED"
+else echo "not ok - rollback 0292 не отработал (0292=$(st92))"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb92"
 # Откат 0278: прежние сигнатуры без p_request возвращены, индексы и колонки убраны; повторное применение возвращает APPLIED.
 echo "== rollback 0278 (db/ops/rollback-0278-owner-request-id.sql)"
 rb77="${DB}_rb77"

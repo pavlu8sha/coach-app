@@ -44,4 +44,24 @@ describe('Оплата у родителя: все виды', () => {
     expect(await screen.findByText('К оплате: 100 ₾')).toBeInTheDocument();
     expect(screen.getByText(/Отменен: Дождевик · 12.09.2026/)).toBeInTheDocument();
   });
+
+  it('0292: взносы матчей и событий, мероприятия клуба входят в «К оплате», оплаченное видно в «Других оплатах»', async () => {
+    fake.db.player_guardians = [{ user_id: 'u', consent_revoked_at: null, players: { id: 'p1', full_name: 'Кирилл' } }];
+    fake.db.payments = [];
+    fake.rpc.parent_debts = () => [];
+    fake.rpc.parent_dues = () => [
+      { player_id: 'p1', kind: 'match', title: 'U9 — Dinamo', on_date: '2026-10-12', due: 25, paid: 10, debt: 15 },
+      { player_id: 'p1', kind: 'event', title: 'Чемпионат', on_date: '2026-11-01', due: 30, paid: 0, debt: 30 },
+      { player_id: 'p1', kind: 'club_event', title: 'День рождения клуба', on_date: '2026-11-20', due: 40, paid: 15, debt: 25 },
+      { player_id: 'p1', kind: 'match', title: 'U9 — Locomotive', on_date: '2026-10-05', due: 25, paid: 25, debt: 0 },
+    ];
+    render(<Payments />);
+    expect(await screen.findByText('К оплате: 70 ₾')).toBeInTheDocument();
+    expect(screen.getAllByText(/U9 — Dinamo · 12.10.2026/).length).toBe(2); // долг и «Оплаты по другим видам»
+    expect(screen.getByText(/Взносы матчей · внесено 10 ₾ из 25 ₾/)).toBeInTheDocument();
+    expect(screen.getByText(/Взносы событий · внесено 0 ₾ из 30 ₾/)).toBeInTheDocument();
+    expect(screen.getByText(/Мероприятия · внесено 15 ₾ из 40 ₾/)).toBeInTheDocument();
+    expect(screen.getAllByText(/День рождения клуба · 20.11.2026/).length).toBe(2);
+    expect(screen.getByText(/U9 — Locomotive · 05.10.2026/)).toBeInTheDocument();
+  });
 });
