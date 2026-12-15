@@ -46,7 +46,7 @@ describe.each([PaymentInfo, PaymentInfoEditor])('%s — безопасная з�
     expect(screen.queryByRole('button', { name: /Сохранить|Скопировать/ })).toBeNull();
     expect(screen.queryByText(FALLBACK_PAYMENT_INFO.details[2].value)).toBeNull();
     fake.db.payment_info = [row()];
-    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить загрузку реквизитов' }));
     if (Screen === PaymentInfo) await screen.findByText('GE00NEW0000000000001');
     else await screen.findByDisplayValue('GE00NEW0000000000001');
     expect(fake.rpcCalls('payment_info_save')).toHaveLength(0);

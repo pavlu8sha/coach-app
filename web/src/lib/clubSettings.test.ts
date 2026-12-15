@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { champFeeFor, matchDurationFor, settingError, settingDef, settingNumber, settingNumberError, settingText } from './clubSettings';
+import { champFeeFor, matchDurationFor, settingError, settingDef, settingFlagOn, settingNumber, settingNumberError, settingText } from './clubSettings';
 import { compareGroups, setGroupOrder, sortGroups } from './coach';
 
 afterEach(() => setGroupOrder(''));
@@ -15,6 +15,18 @@ describe('Настройки клуба: значения и проверка', 
     expect(settingNumber({}, 'ind.capGoalkeepers')).toBe(7);
     expect(settingNumber({ 'ind.capIndividual': '6' }, 'ind.capIndividual')).toBe(6);
     expect(settingNumber({ 'ind.capIndividual': 'abc' }, 'ind.capIndividual')).toBeNaN();
+  });
+
+  it('флажок понимает серверные значения on, true, 1, да без учета регистра и пробелов', () => {
+    for (const value of ['on', 'ON', ' true ', 'True', '1', ' 1 ', 'да', ' ДА ', 'Да']) {
+      expect(settingFlagOn(value)).toBe(true);
+    }
+    for (const value of [undefined, null, '', 'off', 'false', '0', 'нет', 'вкл']) {
+      expect(settingFlagOn(value)).toBe(false);
+    }
+    expect(settingError(settingDef('camps.notifySignup')!, ' TRUE ')).toBeNull();
+    expect(settingError(settingDef('camps.notifySignup')!, 'да')).toBeNull();
+    expect(settingError(settingDef('camps.notifySignup')!, 'maybe')).toBe('Неверное значение.');
   });
 
   it('значения из старого приложения (null) считаются незаданными', () => {

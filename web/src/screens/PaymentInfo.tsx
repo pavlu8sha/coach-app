@@ -49,7 +49,7 @@ export function PaymentInfoNotice({ status, retry }: {
   return (
     <section className="ks-card">
       <p role={status === 'empty' ? 'status' : 'alert'}>{message}</p>
-      <button type="button" className="ks-btn secondary" onClick={retry}>{tr('Повторить')}</button>
+      <button type="button" className="ks-btn secondary" onClick={retry}>{tr('Повторить загрузку реквизитов')}</button>
     </section>
   );
 }

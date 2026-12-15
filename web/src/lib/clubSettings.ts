@@ -8,6 +8,8 @@ import { tr } from '../i18n';
 export const CHAMP_FEE_KEY = 'matches.champFee';
 export const GUEST_FEE_KEY = 'matches.guestFee';
 export const MATCH_DURATION_KEY = 'matches.durationMin';
+export const CAMPS_NOTIFY_KEY = 'camps.notify';
+export const CAMPS_SIGNUP_NOTIFY_KEY = 'camps.notifySignup';
 /** Длительность матча, если настройка не задана, не читается или недопустима. */
 export const MATCH_DURATION_DEFAULT = 90;
 
@@ -15,7 +17,7 @@ export interface SettingDef {
   key: string;
   title: string;
   group: string;
-  kind: 'number' | 'list';
+  kind: 'number' | 'list' | 'flag';
   /** Значение по умолчанию; пустая строка — «не задано» (для чисел: без ограничения, для списков: утвержденный порядок). */
   def: string;
   /** Как называть пустое значение по умолчанию. */
@@ -45,6 +47,7 @@ export const SETTINGS: SettingDef[] = [
   { key: CHAMP_FEE_KEY, title: tr('Взнос за чемпионат, ₾ — общий'), group: tr('Матчи'), kind: 'number', def: '', emptyLabel: tr('не задан'), min: 0, max: 100000, hint: tr('Подставляется в новый чемпионат, если у команды нет своего значения (ниже). Пусто — взнос вводится вручную.') },
   { key: GUEST_FEE_KEY, title: tr('Разовый взнос гостя за матч чемпионата, ₾'), group: tr('Матчи'), kind: 'number', def: '25', min: 0, max: 100000, hint: tr('Игроку, отмеченному в матче чемпионата или фестиваля, но не входящему в заявку события, при сохранении матча назначается этот взнос. По умолчанию 25.') },
   { key: MATCH_DURATION_KEY, title: tr('Длительность матча, минут — общая'), group: tr('Матчи'), kind: 'number', def: String(MATCH_DURATION_DEFAULT), min: 10, max: 600, integer: true, hint: tr('Столько минут после начала матч без счета показывается родителям как «Идет», потом как «Прошел, результат не внесен». Свои значения команд ниже.') },
+  { key: CAMPS_SIGNUP_NOTIFY_KEY, title: tr('Уведомления о новых записях на кэмпы'), group: tr('Кэмпы'), kind: 'flag', def: 'off', hint: tr('При включении администраторы клуба получают сообщение в Telegram только о новой записи родителя. Отмены, гостевые заявки, документы и рассылки настраиваются отдельно.') },
 ];
 
 export const settingDef = (key: string) => SETTINGS.find(s => s.key === key);
@@ -56,6 +59,19 @@ export const settingText = (values: SettingValues, key: string) => {
   const v = values[key];
   return v !== undefined && v !== null && v.trim() !== '' ? v.trim() : (settingDef(key)?.def ?? '');
 };
+
+// Сервер понимает on, true, 1 и «да» без учета регистра и пробелов по краям.
+const FLAG_ON_VALUES = ['on', 'true', '1', '\u0434\u0430'];
+const FLAG_VALUES = ['on', 'off', 'true', 'false', '1', '0', '\u0434\u0430', '\u043d\u0435\u0442'];
+
+/** Флажок включен по тем же значениям, что понимает сервер. */
+export const settingFlagOn = (raw: string | null | undefined) => {
+  if (raw === undefined || raw === null) return false;
+  return FLAG_ON_VALUES.includes(raw.trim().toLowerCase());
+};
+
+export const campSignupNotifyOn = (values: SettingValues) =>
+  settingFlagOn(values[CAMPS_SIGNUP_NOTIFY_KEY] ?? values[CAMPS_NOTIFY_KEY]);
 
 export function settingNumber(values: SettingValues, key: string): number {
   const def = settingDef(key);
@@ -79,6 +95,7 @@ export function settingError(def: SettingDef, raw: string): string | null {
   const v = raw.trim();
   if (v === '' && def.def === '') return null; // пустое значение допустимо: настройка не задана
   if (def.kind === 'list') return v === '' ? tr('Список не может быть пустым.') : null;
+  if (def.kind === 'flag') return FLAG_VALUES.includes(v.toLowerCase()) ? null : tr('Неверное значение.');
   if (v === '') return null; // пустое поле возвращает значение по умолчанию
   const n = Number(v.replace(',', '.'));
   if (!Number.isFinite(n)) return tr('Нужно число.');
@@ -91,7 +108,7 @@ export function settingError(def: SettingDef, raw: string): string | null {
 /** Значения по командам: ключ → (команда → значение). Так хранятся взнос за чемпионат (matches.champFee) и длительность матча (matches.durationMin). */
 export type ScopedValues = Record<string, Record<string, string>>;
 
-export interface ClubSettings { values: SettingValues; scoped: ScopedValues; clubId: string | null; loaded: boolean; reload: () => void }
+export interface ClubSettings { values: SettingValues; scoped: ScopedValues; clubId: string | null; loaded: boolean; error: boolean; reload: () => void }
 
 /** Взнос за чемпионат команды: свое значение команды, иначе общее; null — не задан. */
 export function champFeeFor(values: SettingValues, scoped: ScopedValues, team: string): number | null {
@@ -115,31 +132,49 @@ export function matchDurationFor(values: SettingValues, scoped: ScopedValues, te
   return valid(own) ?? valid(values[MATCH_DURATION_KEY]) ?? MATCH_DURATION_DEFAULT;
 }
 
-/** Читает все настройки клуба одним запросом. До ответа базы и при ошибке values пуст, и действуют значения по умолчанию. */
-export function useClubSettings(): ClubSettings {
-  const [state, setState] = useState<{ values: SettingValues; scoped: ScopedValues; clubId: string | null; loaded: boolean }>({ values: {}, scoped: {}, clubId: null, loaded: false });
+/** Читает все настройки клуба одним запросом. Ошибка чтения сохраняется в error: пустые values нельзя принимать за выключенные флажки. */
+export function useClubSettings(targetClubId?: string, requireCurrentClub = false): ClubSettings {
+  const [state, setState] = useState<{ values: SettingValues; scoped: ScopedValues; clubId: string | null; loaded: boolean; error: boolean }>({ values: {}, scoped: {}, clubId: null, loaded: false, error: false });
   const [tick, setTick] = useState(0);
   useEffect(() => {
     let alive = true;
     void (async () => {
-      const c = await supabase.from('clubs').select('id').limit(1);
-      const cid = c.error ? null : ((c.data ?? []) as { id: string }[])[0]?.id ?? null;
       const values: SettingValues = {};
       const scoped: ScopedValues = {};
-      if (cid) {
-        const r = await supabase.from('club_settings').select('key, scope, value').eq('club_id', cid).in('key', SETTINGS.map(s => s.key));
-        if (!r.error) {
-          for (const x of (r.data ?? []) as { key: string; scope: string | null; value: string | null }[]) {
-            if ((x.scope ?? '') === '') values[x.key] = x.value ?? '';
-            else (scoped[x.key] ??= {})[x.scope as string] = x.value ?? '';
+      let cid: string | null = null;
+      let error = false;
+      try {
+        cid = targetClubId ?? null;
+        if (!cid && requireCurrentClub) {
+          const auth = await supabase.auth.getUser();
+          if (auth.error || !auth.data.user) throw new Error('club context');
+          const me = await supabase.from('users').select('club_id').eq('id', auth.data.user.id).maybeSingle();
+          if (me.error) throw new Error('club context');
+          cid = (me.data as { club_id: string | null } | null)?.club_id ?? null;
+        }
+        if (!cid) {
+          const c = await supabase.from('clubs').select('id').limit(requireCurrentClub ? 2 : 1);
+          if (c.error || (requireCurrentClub && (c.data ?? []).length > 1)) throw new Error('club context');
+          cid = ((c.data ?? []) as { id: string }[])[0]?.id ?? null;
+        }
+        if (cid) {
+          const r = await supabase.from('club_settings').select('key, scope, value').eq('club_id', cid).in('key', [...SETTINGS.map(s => s.key), CAMPS_NOTIFY_KEY]);
+          if (r.error) error = true;
+          else {
+            for (const x of (r.data ?? []) as { key: string; scope: string | null; value: string | null }[]) {
+              if ((x.scope ?? '') === '') values[x.key] = x.value ?? '';
+              else (scoped[x.key] ??= {})[x.scope as string] = x.value ?? '';
+            }
           }
         }
+      } catch {
+        error = true;
       }
       if (!alive) return;
-      setState({ values, scoped, clubId: cid, loaded: true });
+      setState({ values, scoped, clubId: cid, loaded: true, error });
     })();
     return () => { alive = false; };
-  }, [tick]);
+  }, [tick, targetClubId, requireCurrentClub]);
   const reload = useCallback(() => setTick(t => t + 1), []);
   return { ...state, reload };
 }

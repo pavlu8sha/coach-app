@@ -1,7 +1,7 @@
 -- Проверка ключевых функций и прав доступа после применения миграций. Только чтение. Каждая строка должна быть ok = true.
 with expected(fn, for_app) as (values
   ('create_child_code(uuid)', true), ('redeem_child_code(text)', true),
-  ('enqueue_to_guardians(uuid,text,text)', false), ('notify_payment()', false), ('notify_bonus()', false), ('notify_coach_group()', false),
+  ('enqueue_to_guardians(uuid,text,text)', false), ('notify_bonus()', false), ('notify_coach_group()', false),
   ('create_subscription_month(date)', true), ('debtors(date)', true), ('parent_debts()', true),
   ('attendance_stats(date,date)', true), ('match_stats(date,date,text)', true),
   ('ind_create_session(date,time,boolean,text,time)', true), ('ind_set_paid(uuid,uuid,boolean,text,date)', true), ('ind_set_attended(uuid,uuid,boolean)', true), ('ind_book(uuid,uuid)', false),
