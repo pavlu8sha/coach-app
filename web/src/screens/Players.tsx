@@ -1,3 +1,4 @@
+import GuardianCoverage from './GuardianCoverage';
 import { useEffect, useMemo, useState } from 'react';
 import { errMsg, fmtDate, groupByGroupName, hasSubscription, sortGroups, today } from '../lib/coach';
 import { useClubSettings } from '../lib/clubSettings';
@@ -112,6 +113,7 @@ export default function Players() {
     });
   }, [players, q, gid, status, years, onlyUnpaid, paid, subs, prices, groupName, month]);
 
+  if (nav.top.screen === 'coverage') return <GuardianCoverage back={() => nav.back()} />;
   if (error) return <Failure title={tr('Не удалось загрузить игроков')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   if (!players) return <Loading title={tr('Игроки')} />;
   const done = () => {
@@ -153,6 +155,7 @@ export default function Players() {
       </div>
       <SearchInput value={q} onChange={setQ} placeholder={tr('Поиск: ФИ, ID, группа')} label={tr('Поиск игроков')} suggestions={q.trim().length >= 2 ? list.slice(0, 8).map(p => p.full_name) : []} />
       <div className="ks-toolbar">
+        <button type="button" className="ks-chip" onClick={() => nav.push('coverage')}>{tr('Привязки родителей')}</button>
         <button type="button" className="ks-chip" onClick={() => setSheet(true)}>{count ? tr('Фильтры · {count}', { count }) : tr('Фильтры')}</button>
         <button type="button" className="ks-chip" aria-pressed={onlyUnpaid} onClick={() => setOnlyUnpaid(v => !v)}>{tr('Не оплатили')}</button>
       </div>
