@@ -1061,6 +1061,28 @@ describe('Взносы за матч (администратор)', () => {
     expect(screen.getByText('Долг 25 ₾')).toBeInTheDocument();
   });
 
+  it('#998: позднее назначение гостевого взноса вызывает один отдельный RPC', async () => {
+    seed();
+    fake.rpc.match_tournaments = () => [{ match_id: 'm1', tournament_id: 't1', tournament_name: 'Ч1', tournament_kind: 'championship', match_kind: 'game' }];
+    fake.rpc.event_roster = () => [{ player_id: 'p1', full_name: 'Иванов Петр', group_name: 'U9' }];
+    fake.rpc.champ_guest_ids = () => [{ player_id: 'p9' }];
+    fake.rpc.match_fees_list = () => [];
+    fake.rpc.match_payments_list = () => [];
+    fake.rpc.match_guest_fee_status = () => ({ amount: null, can_assign: true });
+    fake.rpc.match_guest_fee_assign = () => 1;
+    render(<CoachMatches groups={groups} admin />);
+    fireEvent.click(await screen.findByText('Олимп'));
+    expect(await screen.findByText('Гостевой взнос не задан.')).toBeInTheDocument();
+    const button = screen.getByRole('button', { name: 'Назначить' });
+    expect(button).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Гостевой взнос за матч, ₾'), { target: { value: '30,50' } });
+    fireEvent.click(button);
+    await screen.findByText('Новых гостевых взносов: 1.');
+    expect(fake.rpcCalls('match_guest_fee_assign')).toEqual([{ m: 'm1', p_guest_fee: 30.5 }]);
+    expect(fake.rpcCalls('match_fee_add')).toHaveLength(0);
+    expect(fake.rpcCalls('match_set_fee')).toHaveLength(0);
+  });
+
   it('у матча чемпионата тренеру взносов нет: только посещаемость и состав', async () => {
     seed();
     fake.rpc.match_tournaments = () => [{ match_id: 'm1', tournament_id: 't1', tournament_name: 'Ч1', tournament_kind: 'championship', match_kind: 'game' }];
@@ -1229,6 +1251,28 @@ describe('«Матчи»: «+ Матч» в шапке и меню «⋯»', () 
     expect(fake.rpcCalls('match_rsvp_create_draft')[0]).toMatchObject({ p_kind: 'game', p_tournament: 'e1', p_team: 'U9' });
     expect(fake.rpcCalls('match_rsvp_seed')).toEqual([{ m: 'g1' }]); // состав события, без группы
     expect(fake.rpcCalls('event_add_game')).toHaveLength(0); // старый путь без приглашений не используется
+  });
+
+  it('#998: сумма гостя при создании чемпионатного матча передаётся отдельно от обычного взноса', async () => {
+    seed();
+    fake.db.clubs = [{ id: 'c1' }];
+    fake.rpc.event_list = () => [{ id: 'e1', team: 'U9', kind: 'championship', name: 'Чемпионат', starts_on: '2099-01-01', players: 3, games: 0, status: 'active' }];
+    fake.rpc.event_roster = () => [];
+    fake.rpc.match_rsvp_seed = () => 3;
+    fake.rpc.match_rsvp_create_guest_draft = () => 'g1';
+    render(<CoachMatches groups={groups} admin />);
+    fireEvent.click(await screen.findByText('Состав и игры события'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Добавить матч' }));
+    const fee = await screen.findByLabelText('Гостевой взнос за матч, ₾');
+    expect(fee).toHaveValue('');
+    expect(screen.queryByLabelText('Взнос за матч, ₾')).toBeNull();
+    fireEvent.change(fee, { target: { value: '30.50' } });
+    fireEvent.change(screen.getByLabelText('Дата и время (Тбилиси)'), { target: { value: '2099-01-01T11:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Создать черновик' }));
+    await waitFor(() => expect(fake.rpcCalls('match_rsvp_create_guest_draft')).toHaveLength(1));
+    expect(fake.rpcCalls('match_rsvp_create_guest_draft')[0]).toMatchObject({ p_kind: 'game', p_tournament: 'e1', p_guest_fee: 30.5 });
+    expect(fake.rpcCalls('match_rsvp_create_guest_draft')[0]).not.toHaveProperty('p_fee');
+    expect(fake.rpcCalls('match_rsvp_create_draft')).toHaveLength(0);
   });
 
   it('#997: серия матчей создается одним действием, публикуется одним вызовом, родителям одно сообщение', async () => {
