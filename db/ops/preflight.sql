@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0300 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0301 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -659,6 +659,16 @@ with m(migration, applied) as (values
       to_regprocedure('public.tl_confirm(date,text,text,time,time,text,text[])'),
       to_regprocedure('public.tl_edit_session(date,text,time,time,time,text)'))
       and p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%public.tl_legacy_admin_club()%')
+  ), false)),
+  ('0301_camp_pay_idempotency', coalesce((
+    to_regclass('public.camp_payments_request_uq') is not null
+    and to_regprocedure('public.camp_pay(uuid,numeric,text,date,text,text)') is not null
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.camp_pay(uuid,numeric,text,date,text,text,uuid)')
+      and p.prosecdef and p.proconfig = array['search_path=""'] and p.prorettype = 'jsonb'::regtype
+      and p.prosrc like '%on conflict (recorded_by, request_id)%'
+      and has_function_privilege('authenticated', p.oid, 'execute')
+      and not has_function_privilege('anon', p.oid, 'execute')
+      and not has_function_privilege('service_role', p.oid, 'execute'))
   ), false))
 ),
 overrides(migration, status) as (

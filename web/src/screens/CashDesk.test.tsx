@@ -343,7 +343,7 @@ describe('«Прием оплат»', () => {
     fake.rpc.eq_add_payment = () => 160;
     fake.rpc.ind_set_paid = () => null;
     fake.rpc.extra_set_paid = () => null;
-    fake.rpc.camp_pay = () => 'id';
+    fake.rpc.camp_pay = () => ({ id: 'fixture-paid', duplicate: false });
     await openPlayer();
     await screen.findByText(/к оплате:/);
     const pay = async (title: string | RegExp, btn: string) => {
@@ -362,7 +362,7 @@ describe('«Прием оплат»', () => {
     await pay(/Доп. тренировка 01.02.2020/, 'Записать платеж');
     await waitFor(() => expect(fake.rpcCalls('extra_set_paid')[0]).toMatchObject({ s: 'e1', p: 'p1', is_paid: true, amt: 20 }));
     await pay('Зимний лагерь', 'Записать платеж');
-    await waitFor(() => expect(fake.rpcCalls('camp_pay')[0]).toMatchObject({ pid: 'cp1', amt: 750, k: 'payment' }));
+    await waitFor(() => expect(fake.rpcCalls('camp_pay')[0]).toMatchObject({ pid: 'cp1', amt: 750, k: 'payment', req: expect.stringMatching(/^[0-9a-f-]{36}$/i) }));
   });
 
   it('списанный месяц и месяц со скидкой и оплатой в долги не попадают; ошибка базы показывается', async () => {
