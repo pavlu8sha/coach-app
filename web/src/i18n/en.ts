@@ -3,6 +3,10 @@
  * Страж i18n.test.ts проверяет, что у каждой строки переведенных экранов есть перевод.
  */
 export const EN: Record<string, string> = {
+  'Этот платеж за сбор уже был записан ранее, второй не создан.': 'This camp payment was already recorded. A second entry was not created.',
+  'Платеж не отправлен: не удалось создать ключ операции. Обновите приложение и проверьте журнал.': 'The payment was not sent because an operation key could not be created. Refresh the app and check the journal.',
+  'Подтверждение платежа не получено. Повторите с теми же данными или проверьте журнал.': 'Payment confirmation was not received. Retry with the same details or check the journal.',
+  'Платеж с этим ключом уже записан с другими данными. Проверьте журнал платежей.': 'A payment with this operation key was already recorded with different details. Check the payment journal.',
   'Уведомления о записях на кэмпы': 'Camp sign-up notifications',
   'Уведомления о новых записях на кэмпы': 'New camp sign-up notifications',
   'Кэмпы': 'Camps',

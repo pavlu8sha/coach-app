@@ -1,3 +1,4 @@
+import { resetCampPayKeys } from '../lib/campPay';
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
@@ -15,6 +16,7 @@ import { resetOwnerRequestKeys } from '../lib/ownerRequestKey';
 
 beforeEach(() => {
   fake.reset();
+  resetCampPayKeys();
   resetDetachedNav();
   dirtyGuard.reset();
   localStorage.clear();
