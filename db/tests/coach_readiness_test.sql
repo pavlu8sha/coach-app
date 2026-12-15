@@ -1,0 +1,53 @@
+-- #911. Сверка и исходная матрица до переключения прав.
+\set audit_sql `sed -e '/^[[:space:]]*--/d' -e 's/;[[:space:]]*$//' db/ops/readonly-coach-readiness-911.sql`
+begin;
+create extension if not exists pgtap;
+select plan(15);
+create function pg_temp.k(n integer) returns uuid language sql immutable as $$
+  select ('91100000-0000-0000-0000-' || lpad(n::text,12,'0'))::uuid
+$$;
+insert into clubs(id,name) values (pg_temp.k(1),'A'),(pg_temp.k(2),'B');
+insert into groups(id,club_id,name)
+select pg_temp.k(i),pg_temp.k(case when i=15 then 2 else 1 end),'Test '||i
+from generate_series(11,15) i;
+insert into users(id,telegram_id,display_name,is_admin,club_id)
+select pg_temp.k(i),911000+i,'Test',i=23,pg_temp.k(1) from generate_series(21,25) i;
+insert into trainers(id,club_id,user_id,display_name,status)
+select pg_temp.k(i),pg_temp.k(1),case when i<>36 then pg_temp.k(i-10) end,
+       'Same name',case when i=34 then 'inactive' else 'active' end
+from unnest(array[31,32,34,36]) i;
+insert into trainer_groups(club_id,trainer_id,group_id,valid_from,valid_to,ended_at)
+select pg_temp.k(1),pg_temp.k(t),pg_temp.k(g),d+b,d+e,case when e is not null then now() end
+from (values (31,11,0,0),(31,12,-2,-1),(31,13,1,null),(31,14,0,null),
+             (32,11,0,null),(34,11,0,0),(36,11,0,null)) a(t,g,b,e)
+cross join (select (now() at time zone 'Asia/Tbilisi')::date d) day_of_check;
+insert into coach_groups(user_id,group_id)
+select pg_temp.k(u),pg_temp.k(g) from (values (21,11),(21,12),(24,11),(25,11),(25,15)) a(u,g);
+
+create temp table audit_result as :audit_sql;
+select is((select array_agg(finding order by group_id) from audit_result where user_id=pg_temp.k(21)),
+  array['matched','missing_assignment','club_only','missing_permission'],'both boundaries, expired, future and missing grant');
+select is((select finding from audit_result where user_id=pg_temp.k(22) and not club_coverage),
+  'missing_permission','assignment alone');
+select is((select finding from audit_result where trainer_id=pg_temp.k(36) and user_id is null),'unlinked','no account');
+select is((select finding from audit_result where user_id=pg_temp.k(24) and explicit_access),'inactive','archived');
+select is((select finding from audit_result where user_id=pg_temp.k(25) and group_id=pg_temp.k(11)),'missing_trainer','grant without registry');
+select is((select finding from audit_result where user_id=pg_temp.k(25) and group_id=pg_temp.k(15)),'check_club','foreign grant');
+select is((select count(*) from audit_result where user_id=pg_temp.k(21) and club_coverage),4::bigint,'only club A');
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub',pg_temp.k(21)::text,true);
+select ok(is_coach_of_group(pg_temp.k(11)),'direct group');
+select ok(not is_coach_of_group(pg_temp.k(13)),'other group without direct grant');
+-- Зафиксировано до смены политики. При её включении заменить ожидание на отказ.
+select lives_ok('select * from group_roster_on_date(pg_temp.k(13),current_date)','baseline: same club roster');
+select throws_ok('select * from group_roster_on_date(pg_temp.k(15),current_date)','42501','forbidden','other club');
+select set_config('request.jwt.claim.sub',pg_temp.k(22)::text,true);
+select ok(not is_any_coach(),'registry grants no role');
+select throws_ok('select * from group_roster_on_date(pg_temp.k(11),current_date)','42501','forbidden','assignment grants no roster');
+select set_config('request.jwt.claim.sub',pg_temp.k(23)::text,true);
+select lives_ok('select * from group_roster_on_date(pg_temp.k(11),current_date)','admin own club');
+select throws_ok('select * from group_roster_on_date(pg_temp.k(15),current_date)','42501','forbidden','admin other club');
+reset role;
+select * from finish();
+rollback;
