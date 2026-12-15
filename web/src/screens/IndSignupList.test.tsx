@@ -137,4 +137,12 @@ describe('«Индивидуальные» → «Списки»', () => {
     expect(t.replace(/Удары/g, '')).not.toMatch(/[Ѐ-ӿ]/);
     expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument();
   });
+
+  it('М10: свое число мест занятия: свободные места по нему, а не по настройкам клуба', async () => {
+    seed();
+    fake.db.individual_sessions = fake.db.individual_sessions.map(s => (s.id === 's2' ? { ...s, capacity: 4 } : s));
+    render(<IndSignupList />);
+    await waitFor(() => expect(box().value).toContain('Gk Oleg'));
+    expect(box().value).toContain('1 — Gk Oleg\nЕсть 3 свободных места!'); // клубное для вратарей 7, у занятия 4
+  });
 });

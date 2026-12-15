@@ -15,6 +15,8 @@ export interface SignupSession {
   names: string[];
   /** Очередь ожидания в порядке очереди (ФИ). */
   queue: string[];
+  /** Свое число мест занятия; пусто — по настройкам клуба (условия: docs/acceptance/ind-session-capacity-2026-12-14.md, М10). */
+  capacity?: number | null;
 }
 
 /** Мест на занятии из настроек клуба; NaN или не число — строка о свободных местах не выводится. */
@@ -45,7 +47,7 @@ function sessionBlock(s: SignupSession, caps: SignupCaps): string {
   const lines = [head, '', `⏰ ${start}${end ? `–${end}` : ''}`];
   const names = [...s.names].sort(byName);
   lines.push(...numbered(names));
-  const cap = s.goalkeepers ? caps.goalkeepers : caps.individual;
+  const cap = s.capacity ?? (s.goalkeepers ? caps.goalkeepers : caps.individual);
   const free = Number.isFinite(cap) ? Math.floor(cap) - names.length : 0;
   if (free > 0) lines.push(tr('Есть {n} {word}!', { n: free, word: trn(free, ['свободное место', 'свободных места', 'свободных мест'], ['free spot', 'free spots']) }));
   if (s.queue.length > 0) lines.push(tr('В очереди, если освободятся места:'), ...numbered(s.queue));
