@@ -1897,3 +1897,81 @@ describe('«Матчи»: игры старых событий (зимние к�
     expect(screen.queryByText('Vazisubani')).toBeNull();
   });
 });
+
+describe('«Матчи»: архив по страницам (#847)', () => {
+  const row = (n: number, team = 'U9') => ({
+    id: `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`,
+    club_id: 'c1',
+    team,
+    played_on: '2026-10-10',
+    opponent: `Архив ${n}`,
+    goals_for: 1,
+    goals_against: 0,
+    tournament_id: null as string | null,
+  });
+  const button = () => screen.getByRole('button', { name: 'Показать еще' });
+  const archive = (n: number) => screen.queryByText(`Архив ${n}`, { exact: true });
+
+  it.each([
+    { role: 'admin', admin: true, allTeams: false, limit: 150 },
+    { role: 'all teams', admin: false, allTeams: true, limit: 150 },
+    { role: 'coach', admin: false, allTeams: false, limit: 60 },
+  ])('$role: находит матч за лимитом, разрывая одну дату без дублей', async ({ admin, allTeams, limit }) => {
+    const count = limit + 5;
+    fake.db.matches = [
+      ...Array.from({ length: count }, (_, i) => row(i + 1)), // не отсортированы в фикстуре
+      ...(admin || allTeams ? [] : [row(500, 'U18')]),
+      { ...row(0), played_on: '2026-10-09' },
+    ];
+    render(<CoachMatches groups={[{ id: 'g1', name: 'U9-A' }]} admin={admin} allTeams={allTeams} />);
+    await screen.findByText(`Архив ${count}`);
+    expect(screen.getAllByText(/^Архив \d+$/)).toHaveLength(limit);
+    expect(archive(1)).toBeNull();
+    // Удаление уже показанной записи не сдвигает ключ следующей страницы.
+    fake.db.matches = fake.db.matches.filter(x => x.opponent !== `Архив ${count}`);
+    fireEvent.click(button());
+    await screen.findByText('Архив 1', { exact: true });
+    expect(archive(0)).toBeInTheDocument();
+    expect(screen.getAllByText(/^Архив \d+$/)).toHaveLength(count + 1);
+    expect(archive(500)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Показать еще' })).toBeNull();
+  });
+
+  it('дочитывает после ошибки, сохраняет глубину при возврате и не дублирует игры событий', async () => {
+    const oldGame = { ...row(1), tournament_id: 't' };
+    fake.db.matches = [oldGame, ...Array.from({ length: 61 }, (_, i) => row(i + 2))];
+    fake.db.players = [];
+    fake.rpc.event_list = () => [{ id: 't', team: 'U9', kind: 'cup', name: 'Старый кубок', starts_on: '2026-10-10', players: 0, games: 1, status: 'finished' }];
+    fake.rpc.match_tournaments = ({ p_match_ids }: { p_match_ids: string[] }) => p_match_ids.filter(id => id === oldGame.id)
+      .map(id => ({ match_id: id, tournament_id: 't', tournament_name: 'Старый кубок', tournament_kind: 'cup', match_kind: 'game' }));
+    render(<CoachMatches groups={groups} />);
+    await screen.findByText('Архив 1', { exact: true });
+    fake.errorsNext.matches = 'connection refused';
+    fireEvent.click(button());
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось загрузить матчи');
+    expect(archive(62)).toBeInTheDocument();
+    expect(archive(2)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    const historic = await screen.findByText('Архив 2', { exact: true });
+    expect(screen.getAllByText('Архив 1', { exact: true })).toHaveLength(1);
+    fireEvent.click(historic);
+    await screen.findByRole('heading', { name: /Состав/ });
+    fireEvent.click(screen.getByRole('button', { name: /Назад/ }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Показать еще' })).toBeNull());
+    expect(archive(2)).toBeInTheDocument();
+  });
+
+  it('не смешивает ответ старой страницы с новой группой', async () => {
+    fake.db.matches = [...Array.from({ length: 62 }, (_, i) => row(i + 1)), row(100, 'U11')];
+    const view = render(<CoachMatches groups={groups} />);
+    await screen.findByText('Архив 62');
+    const pending = fake.hold('matches');
+    fireEvent.click(button());
+    expect(screen.getByRole('button', { name: 'Загрузка' })).toBeDisabled();
+    view.rerender(<CoachMatches groups={[{ id: 'g2', name: 'U11' }]} />);
+    await screen.findByText('Архив 100');
+    await act(async () => { pending.release(); });
+    expect(archive(1)).toBeNull();
+    expect(archive(62)).toBeNull();
+  });
+});
