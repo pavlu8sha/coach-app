@@ -32,11 +32,11 @@ import Sessions from './screens/Sessions';
 import ChildHome, { ChildCode, type ChildPlayer } from './screens/ChildHome';
 import ChildMatches from './screens/ChildMatches';
 import { compareGroups, errMsg, setGroupOrder, type CoachGroup } from './lib/coach';
-import { BottomNav } from './ui/components';
+import { MobileTabs } from './ui/MobileTabs';
 import { coachBar } from './lib/coachMenu';
 import Stats from './screens/Stats';
 import TrainerLog from './screens/TrainerLog';
-import { DirtyGuardHost, NavProvider, NavRoot, clearNavStorage, useActiveRoot, useNavScope, useNavStore, useResetNav } from './nav';
+import { DirtyGuardHost, NavProvider, clearNavStorage, useActiveRoot, useNavScope, useNavStore, useResetNav } from './nav';
 import { peekCampSlug, peekOpenTarget, takeCampSlug, takeOpenTarget } from './lib/startParam';
 import { tr } from './i18n';
 
@@ -351,18 +351,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
     const cur = !linked && ct === 'matches' ? 'home' : ct;
     return (
       <>
-        <NavRoot root={cur}>
-        {cur === 'home' ? (
-          childPlayer ? <ChildHome player={childPlayer} /> : <ChildCode onLinked={() => setChildKey(k => k + 1)} />
-        ) : cur === 'matches' && childPlayer ? (
-          <ChildMatches player={childPlayer} />
-        ) : cur === 'schedule' ? (
-          <Schedule all editable={false} />
-        ) : (
-          <About role={role} onChangeRole={() => (preview ? exitPreview() : setChangingRole(true))} />
-        )}
-        </NavRoot>
-        <BottomNav
+        <MobileTabs
           label={tr('Разделы')}
           value={cur}
           onChange={setTab}
@@ -372,7 +361,17 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
             { value: 'schedule', label: tr('Расписание'), icon: 'calendar' },
             { value: 'about', label: tr('О клубе'), icon: 'info' },
           ]}
-        />
+        >
+        {cur === 'home' ? (
+          childPlayer ? <ChildHome player={childPlayer} /> : <ChildCode onLinked={() => setChildKey(k => k + 1)} />
+        ) : cur === 'matches' && childPlayer ? (
+          <ChildMatches player={childPlayer} />
+        ) : cur === 'schedule' ? (
+          <Schedule all editable={false} />
+        ) : (
+          <About role={role} onChangeRole={() => (preview ? exitPreview() : setChangingRole(true))} />
+        )}
+        </MobileTabs>
       </>
     );
   }
@@ -380,10 +379,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
   if (!admin && !coach && !locAdmin && !hasKids && role !== 'parent') {
     return (
       <>
-        <NavRoot root={tab === 'schedule' ? 'schedule' : 'about'}>
-          {tab === 'schedule' ? <Schedule all editable={false} results={false} /> : <About role={role} onChangeRole={() => (preview ? exitPreview() : setChangingRole(true))} />}
-        </NavRoot>
-        <BottomNav
+        <MobileTabs
           label={tr('Разделы')}
           value={tab === 'schedule' ? 'schedule' : 'about'}
           onChange={setTab}
@@ -391,7 +387,9 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
             { value: 'about', label: tr('О клубе'), icon: 'info' },
             { value: 'schedule', label: tr('Расписание'), icon: 'calendar' },
           ]}
-        />
+        >
+          {tab === 'schedule' ? <Schedule all editable={false} results={false} /> : <About role={role} onChangeRole={() => (preview ? exitPreview() : setChangingRole(true))} />}
+        </MobileTabs>
       </>
     );
   }
@@ -420,11 +418,10 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
         </div>
       )}
       {guestError && <p className="error" role="alert" style={{ margin: '8px 16px' }}>{guestError}</p>}
-      <NavRoot root={tab}>{screen}</NavRoot>
-      <BottomNav
+      <MobileTabs
         label={tr('Разделы')}
         value={tab}
-        onChange={setTab} // повторное нажатие активного пункта ничего не сбрасывает
+        onChange={setTab}
         items={
           admin
             ? adminBarItems(bar)
@@ -440,7 +437,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
                   { value: 'profile', label: tr('Профиль'), icon: 'user' },
                 ]
         }
-      />
+      >{screen}</MobileTabs>
     </>
   );
 }
