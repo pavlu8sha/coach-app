@@ -156,13 +156,15 @@ preflight_0225_state "save_match_team со старым телом (первый
 preflight_0225_state "save_match_team без pg_temp в search_path" "alter function public.save_match_team(text,date,text,integer,integer,jsonb) set search_path = public"
 preflight_0225_state "save_match_team доступна anon" "grant execute on function public.save_match_team(text,date,text,integer,integer,jsonb) to anon"
 # 0226 (взнос за матч с подтверждением) пересоздаёт функции матчей с подтверждением: на базе без неё колонки matches.fee нет, preflight не падает (information_schema, to_regprocedure), строка 0226 даёт NOT_APPLIED.
-preflight_partial "без 0226" '0226_match_rsvp_fee' 0226_match_rsvp_fee
+preflight_partial "без 0226" '0226_match_rsvp_fee|0307_match_fee_numeric_bounds' 0226_match_rsvp_fee 0307_match_fee_numeric_bounds
 # 0227 (единый экран матча, PR 2) пересоздаёт match_rsvp_cancel/reschedule/update и save_match: на базе без неё функции есть со старыми телами, строка 0227 даёт NOT_APPLIED.
-preflight_partial "без 0227" '0227_match_unified_pr2' 0227_match_unified_pr2
+preflight_partial "без 0227" '0227_match_unified_pr2|0307_match_fee_numeric_bounds' 0227_match_unified_pr2 0307_match_fee_numeric_bounds
 # 0232 (сериализация оплат event_pay / match_pay, #722): на базе без неё функции есть со старым телом без блокировки.
 preflight_partial "без 0232" '0232_fee_pay_serialization' 0232_fee_pay_serialization
 # 0234 (взнос за матч после начала, match_fee_set_started) самостоятельна: на базе без неё функции нет (to_regprocedure), строка 0234 даёт NOT_APPLIED.
-preflight_partial "без 0234" '0234_match_fee_set_started' 0234_match_fee_set_started
+preflight_partial "без 0234" '0234_match_fee_set_started|0307_match_fee_numeric_bounds' 0234_match_fee_set_started 0307_match_fee_numeric_bounds
+# 0307 depends on the original RSVP functions and matches.fee. Old absence checks skip the replacement too.
+preflight_partial "без 0307" '0307_match_fee_numeric_bounds' 0307_match_fee_numeric_bounds
 # 0236 (идемпотентный revoke_consent) самостоятельна: на базе без неё строка 0236 даёт NOT_APPLIED.
 preflight_partial "без 0236" '0236_revoke_consent_idempotent' 0236_revoke_consent_idempotent
 # 0239 (права service_role на сборы, #602) самостоятельна: на базе без неё preflight не падает (to_regclass, has_table_privilege), строка 0239 даёт NOT_APPLIED.

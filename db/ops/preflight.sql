@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0294 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0307 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -607,6 +607,15 @@ with m(migration, applied) as (values
     and pg_get_functiondef(to_regprocedure('public.camp_notify_event()')) like '%public.camp_enqueue_signup_admins(c.club_id,%'
     and pg_get_functiondef(to_regprocedure('public.camp_notify_event()')) like '%camp_signup_notify_enabled%'
     and pg_get_functiondef(to_regprocedure('public.camp_notify_event()')) like '%camp_notify_enabled(c.club_id)%'
+  ), false)),
+  ('0307_match_fee_numeric_bounds', coalesce((
+    to_regprocedure('public.normalize_ordinary_match_fee(numeric)') is not null
+    and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.matches')
+      and tgname = 'match_fee_finite_guard' and tgenabled in ('O', 'A'))
+    and (select count(*) = 3 from pg_proc p where p.oid in (
+      to_regprocedure('public.match_rsvp_create_draft(uuid,text,text,text,timestamptz,text,text,text,uuid,numeric)'),
+      to_regprocedure('public.match_rsvp_update(uuid,jsonb)'),
+      to_regprocedure('public.match_fee_set_started(uuid,numeric)')) and p.prosrc like '%normalize_ordinary_match_fee%')
   ), false))
 ),
 overrides(migration, status) as (

@@ -109,6 +109,29 @@ describe('взносы матча с подтверждением: сумма в
     await waitFor(() => expect(fake.rpcCalls('match_fee_add')).toEqual([{ m: 'm1', ids: ['p9'], amt: 25 }]));
   });
 
+  it('#887: запятая остаётся десятичным разделителем в подтверждении и RPC', async () => {
+    seed(25);
+    fake.db.matches = [{ id: 'm1', fee: 25, starts_at: '2020-01-01T10:00:00+04:00', lifecycle_status: 'published' }];
+    fake.rpc.match_fee_set_started = () => 1;
+    await open();
+    fireEvent.change(screen.getByLabelText('Изменить взнос с игрока, ₾'), { target: { value: '1,25' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Назначить игравшим' }));
+    expect(document.body.textContent).toContain('1.25\u00a0₾');
+    fireEvent.click(screen.getByRole('button', { name: 'Назначить' }));
+    await waitFor(() => expect(fake.rpcCalls('match_fee_set_started')).toEqual([{ m: 'm1', p_fee: 1.25 }]));
+  });
+
+  it('#887: лишние знаки не изменяются молча и не отправляются', async () => {
+    seed(25);
+    fake.db.matches = [{ id: 'm1', fee: 25, starts_at: '2020-01-01T10:00:00+04:00', lifecycle_status: 'published' }];
+    await open();
+    fireEvent.change(screen.getByLabelText('Изменить взнос с игрока, ₾'), { target: { value: '20.105' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Назначить игравшим' }));
+    expect(await screen.findByText(/Взнос за матч: укажите сумму числом/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Назначить' })).toBeNull();
+    expect(fake.rpcCalls('match_fee_set_started')).toHaveLength(0);
+  });
+
   it('у игроков сумма не равна сумме матча: блок это показывает', async () => {
     seed(null, [{ player_id: 'p1', full_name: 'Иванов Петр', group_name: 'U9', due: 20, paid: 0 }]);
     await open();
