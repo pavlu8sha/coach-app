@@ -1244,7 +1244,7 @@ describe('«Матчи»: «+ Матч» в шапке и меню «⋯»', () 
     expect(fake.rpcCalls('event_add_game')).toHaveLength(0); // старый путь без приглашений не используется
   });
 
-  it('#998: сумма гостя при создании чемпионатного матча передаётся отдельно от обычного взноса', async () => {
+  it('#998: сумма гостя при создании чемпионатного матча передается отдельно от обычного взноса', async () => {
     seed();
     fake.db.clubs = [{ id: 'c1' }];
     fake.rpc.event_list = () => [{ id: 'e1', team: 'U9', kind: 'championship', name: 'Чемпионат', starts_on: '2099-01-01', players: 3, games: 0, status: 'active' }];
