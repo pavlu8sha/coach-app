@@ -249,17 +249,21 @@ describe('Настройки клуба (#339)', () => {
 
 describe('История настроек', () => {
   const change = (id: number) => ({
-    id, entity: 'club_settings', entity_id: 'c1', action: 'change', actor_id: 'admin',
-    users: { display_name: 'Test Admin' }, at: '2026-12-15T08:31:15Z',
+    id, entity: 'club_settings', entity_id: 'c1', action: 'change', author: 'Test Admin', at: '2026-12-15T08:31:15Z',
     before: { key: 'matches.champFee', scope: 'U7', value: '150' },
     after: { key: 'matches.champFee', scope: 'U7', value: String(200 + id) },
   });
+  const history = (rows: ReturnType<typeof change>[]) =>
+    ({ expected_club, before_id, page_size }: { expected_club: string; before_id: number | null; page_size: number }) =>
+      rows.filter(r => r.entity_id === expected_club && r.entity === 'club_settings' && (before_id === null || r.id < before_id))
+        .sort((x, y) => y.id - x.id).slice(0, page_size);
+
 
   it('по запросу показывает свой клуб, автора, команду, время Тбилиси и изменения без повторов', async () => {
-    fake.db.audit_log = [
+    fake.rpc.club_setting_history = history([
       ...Array.from({ length: 21 }, (_, i) => change(i + 1)),
       { ...change(22), entity_id: 'c2' }, { ...change(23), entity: 'payment' },
-    ];
+    ]);
     render(<ClubSettings />);
     const toggle = await screen.findByRole('button', { name: 'История изменений настроек' });
     expect(screen.queryByText('Test Admin')).toBeNull();
@@ -277,19 +281,24 @@ describe('История настроек', () => {
   });
 
   it('ошибка истории не блокирует настройки, повтор показывает сброс', async () => {
-    fake.errorsNext.audit_log = 'permission denied';
-    fake.db.audit_log = [{ ...change(1), action: 'reset', after: null }];
+    const row = { ...change(1), action: 'reset', after: null, author: null };
+    fake.rpc.club_setting_history = () => {
+      fake.rpc.club_setting_history = () => [row];
+      return { error: { message: 'permission denied' } };
+    };
     render(<ClubSettings />);
     fireEvent.click(await screen.findByText('История изменений настроек'));
     expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось загрузить историю настроек.');
     expect(within(card(/Порог низкой посещаемости/)).getByRole('textbox')).toBeEnabled();
     fireEvent.click(screen.getByText('Повторить'));
+    expect(await screen.findByText('Автор не отображается')).toBeVisible();
     expect((await screen.findByText('Нет записи')).parentElement).toHaveTextContent('150 → Нет записи');
   });
 
   it('обновляет открытый журнал только после успешного сохранения', async () => {
+    fake.rpc.club_setting_history = () => [];
     fake.rpc.club_setting_write = () => {
-      fake.db.audit_log = [change(1)];
+      fake.rpc.club_setting_history = history([change(1)]);
       return null;
     };
     render(<ClubSettings />);

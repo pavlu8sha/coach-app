@@ -8,8 +8,7 @@ interface Change {
   id: number;
   at: string;
   action: string;
-  actor_id: string | null;
-  users: { display_name: string | null } | null;
+  author: string | null;
   before: Snapshot | null;
   after: Snapshot | null;
 }
@@ -21,11 +20,13 @@ function titleOf({ key, scope }: Snapshot) {
   if (key === 'points_start') return tr('Дата начала начисления баллов');
   if (key === 'admin_menu') return tr('Меню администратора');
   if (key === 'parent_debt_enabled') return tr('Показ долга родителям');
+  if (key === '__restricted__') return tr('Служебная настройка');
   return settingDef(key)?.title ?? key;
 }
 
 const pageSize = 20;
 const describe = (row: Snapshot | null) => row === null ? tr('Нет записи')
+  : row.key === '__restricted__' ? tr('Значение скрыто')
   : row.value === null ? 'NULL' : row.value === '' ? tr('Пустая строка') : row.value;
 
 function HistoryList({ club }: { club: string }) {
@@ -41,17 +42,14 @@ function HistoryList({ club }: { club: string }) {
     async function load() {
       setLoading(true);
       setError(false);
-      let query = supabase.from('audit_log').select('id, at, action, actor_id, users(display_name), before, after')
-        .eq('entity', 'club_settings').eq('entity_id', club).order('id', { ascending: false }).limit(pageSize + 1);
-      if (cursor !== null) query = query.lt('id', cursor);
-      const result = await query;
+      const result = await supabase.rpc('club_setting_history', { expected_club: club, before_id: cursor, page_size: pageSize + 1 });
       if (!active) return;
       if (result.error || !Array.isArray(result.data)) throw new Error();
       const page = result.data as unknown as Change[];
       setMore(page.length > pageSize);
       setRows(previous => [...(cursor === null ? [] : previous), ...page.slice(0, pageSize)]);
     }
-    void load().catch(() => { if (active) setError(true); }).finally(() => { if (active) setLoading(false); });
+    void load().catch(() => { if (active) { setError(true); setRows([]); setMore(false); } }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [club, cursor, retry]);
 
@@ -65,12 +63,12 @@ function HistoryList({ club }: { club: string }) {
         <strong>{titleOf(setting)}{setting.scope && ' · ' + setting.scope}</strong>
         <p className="muted note" style={{ margin: '6px 0' }}>{action} · {new Date(r.at).toLocaleString(lang(), { timeZone: 'Asia/Tbilisi' })}</p>
         <div style={{ whiteSpace: 'pre-wrap', marginBottom: 6 }}>{describe(r.before)} → <b>{describe(r.after)}</b></div>
-        <small>{r.actor_id ? r.users?.display_name || r.actor_id : tr('Служебная операция')}</small>
+        <small>{r.author || tr('Автор не отображается')}</small>
       </article>;
     })}
     {loading ? <p role="status">{tr('Загрузка…')}</p> : error ? <>
       <p role="alert">{tr('Не удалось загрузить историю настроек.')}</p>
-      <button type="button" className="ks-btn secondary" onClick={() => setRetry(n => n + 1)}>{tr('Повторить')}</button>
+      <button type="button" className="ks-btn secondary" onClick={() => { setCursor(null); setRetry(n => n + 1); }}>{tr('Повторить')}</button>
     </> : more ? <button type="button" className="ks-btn secondary" onClick={() => setCursor(rows[rows.length - 1].id)}>{tr('Показать еще')}</button>
       : rows.length === 0 && <p>{tr('Изменений пока нет.')}</p>}
   </>;

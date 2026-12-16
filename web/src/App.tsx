@@ -25,6 +25,7 @@ import BrowserLogin, { browserLoginEnabled } from './screens/BrowserLogin';
 import About from './screens/About';
 import Welcome from './screens/Welcome';
 import ParentSchedule from './screens/ParentSchedule';
+import ChildSchedule from './screens/ChildSchedule';
 import RoleSelect, { type Role } from './screens/RoleSelect';
 import More from './screens/More';
 import CoachMatches from './screens/CoachMatches';
@@ -358,7 +359,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
         ) : cur === 'matches' && childPlayer ? (
           <ChildMatches player={childPlayer} />
         ) : cur === 'schedule' ? (
-          <Schedule all editable={false} />
+          linked ? <ChildSchedule key={childPlayer?.id} /> : <Schedule all editable={false} />
         ) : (
           <About role={role} onChangeRole={() => (preview ? exitPreview() : setChangingRole(true))} />
         )}

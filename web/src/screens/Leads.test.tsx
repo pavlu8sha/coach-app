@@ -4,7 +4,7 @@ import { fake } from '../test/fakeSupabase';
 import Leads from './Leads';
 
 const lead = (id: string, name: string, status: string, extra = {}) => ({
-  id, full_name: name, phone: '+995 555 12 34 56', parent_name: 'Анна', username: 'anna', birth_year: 2017, status, note: null, created_at: '2026-10-20T10:00:00Z', source: 'bot', ...extra,
+  id, stage: 'initial', revision: 0, full_name: name, phone: '+995 555 12 34 56', parent_name: 'Анна', username: 'anna', birth_year: 2017, status, note: null, created_at: '2026-10-20T10:00:00Z', source: 'bot', telegram_id: 99102, consent_at: '2026-10-20T10:00:00Z', ...extra,
 });
 
 describe('«Заявки»', () => {
@@ -58,7 +58,8 @@ describe('«Заявки»', () => {
     const contacted = within((await screen.findByText(/После контакта/)).closest('.ks-card') as HTMLElement);
     expect(contacted.getByText('Связались')).toBeInTheDocument();
     expect(contacted.getByText('Согласуйте следующий шаг с семьей.')).toBeInTheDocument();
-    expect(contacted.getByRole('button', { name: 'Отметить «В клубе»' })).toBeInTheDocument();
+    expect(contacted.queryByRole('button', { name: 'Отметить «В клубе»' })).not.toBeInTheDocument();
+    expect(contacted.getByRole('button', { name: 'Пригласить на пробную' })).toBeInTheDocument();
     const trial = within(screen.getByText(/После пробной/).closest('.ks-card') as HTMLElement);
     expect(trial.getByText('Пробное')).toBeInTheDocument();
     expect(trial.getByText('Уточните, состоялась ли пробная и что решили дальше.')).toBeInTheDocument();

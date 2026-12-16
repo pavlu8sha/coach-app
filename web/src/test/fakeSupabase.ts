@@ -151,12 +151,14 @@ function query(table: string): any {
 export const supabase: any = {
   from: query,
   rpc: (name: string, args?: any) => ({
+    setHeader() { return this; },
     then: (res: any, rej: any) => {
       fake.calls.push({ kind: 'rpc', name, args });
       // поиск игрока в кассе (0154): по умолчанию ищет по данным fake.db.players, как админ; тест может подставить свой ответ
       // список детей родителя (0215): по умолчанию строится из fake.db.player_guardians (вложенный players, как в прежних данных; решение о доступе принимает сервер, фильтра тут нет);
       // тест подставляет fake.rpc.my_children, чтобы проверить ответ сервера, ошибку или сбой сети
-      const h = fake.rpc[name] ?? (name === 'club_event_current_club'
+      const h = fake.rpc[name] ?? (name === 'payment_intake_branches' ? () => []
+        : name === 'club_event_current_club'
         ? () => fake.db.users?.find(u => u.id === fake.user?.id)?.club_id ?? (fake.db.clubs?.length === 1 ? fake.db.clubs[0].id : null)
         : name === 'my_children'
         ? () => {
@@ -199,7 +201,7 @@ export const supabase: any = {
   }),
   auth: {
     getUser: async () => ({ data: { user: fake.user } }),
-    getSession: async () => ({ data: { session: fake.user ? { access_token: 'test-token' } : null } }),
+    getSession: async () => ({ data: { session: fake.user ? { access_token: 'test-token', user: fake.user } : null } }),
     signOut: async () => {
       fake.calls.push({ kind: 'rpc', name: 'auth.signOut' });
       return { error: null };
