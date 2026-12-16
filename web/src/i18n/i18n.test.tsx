@@ -196,7 +196,7 @@ describe('экран на английском', () => {
     }
     expect(SOURCES['../screens/Camps.tsx']).toContain("const METHODS = ['Наличные', 'Перевод'];");
     expect(SOURCES['../screens/ClubEvents.tsx']).toContain("const METHODS = ['Наличные', 'Перевод'];");
-    expect(SOURCES['../screens/Equipment.tsx']).toContain('{ oneSize: ONE_SIZE }');
+    expect(SOURCES['../screens/EquipmentCatalog.tsx']).toContain('{ oneSize: ONE_SIZE }');
     setLangForTests('en');
     expect(tr('Отправить {recipients} {x}', { recipients: 5, x: tr('получателям') })).toBe('Send to 5 recipients');
     expect(tr('К пошиву')).toBe('For sewing');
