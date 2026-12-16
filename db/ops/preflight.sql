@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0304 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0318 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -707,6 +707,10 @@ with m(migration, applied) as (values
     and to_regprocedure('public.match_rsvp_create_guest_draft(uuid,text,text,text,timestamptz,text,text,text,uuid,numeric)') is not null
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.save_match(uuid,uuid,date,text,int,int,jsonb)')
       and p.prosrc like '%champ_guest_sync%')
+  ), false)),
+  ('0318_player_sex', coalesce((
+    exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'players' and column_name = 'sex')
+    and exists (select 1 from pg_constraint where conname = 'players_sex_check' and conrelid = to_regclass('public.players'))
   ), false))
 ),
 overrides(migration, status) as (

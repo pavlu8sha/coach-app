@@ -8,6 +8,7 @@ import { supabase } from '../lib/supabase';
 import type { PlayerStatus } from '../lib/playerStatus';
 import PlayerGroupSince from './PlayerGroupSince';
 import { tr } from '../i18n';
+import { loadSexField, type Sex } from '../lib/playerSex';
 
 export interface PlayerForm {
   id?: string;
@@ -57,11 +58,26 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
   const [error, setError] = useState<string | null>(null);
   const [dup, setDup] = useState<string | null>(null); // найден игрок с таким же именем: нужно подтверждение
   const [history, setHistory] = useState<{ fields: ProfileChange[]; jerseys: JerseyChange[] } | null>(null);
+  // #864: пол для подписей «Играла / Не играла». null — поле еще не загружено или колонки нет (миграция 0318 не применена): поле скрыто
+  const [sexStart, setSexStart] = useState<Sex | '' | null>(null);
+  const [sex, setSex] = useState<Sex | ''>('');
   const playerId = initial.id ?? null;
   const isNew = !playerId;
   const showJoined = initial.joined_on !== undefined; // 0255: и гостям, и импортным (пусто = ограничения нет)
   const team = playerTeam(groupName(f.group_id));
-  useDirtyGuard(JSON.stringify(f) !== JSON.stringify(startForm) || jersey !== initialJerseyText);
+  useDirtyGuard(JSON.stringify(f) !== JSON.stringify(startForm) || jersey !== initialJerseyText || (sexStart !== null && sex !== sexStart));
+
+  useEffect(() => {
+    let live = true;
+    void loadSexField(initial.id ?? null).then(r => {
+      if (!live || !r.available) return;
+      setSexStart(r.sex ?? '');
+      setSex(r.sex ?? '');
+    });
+    return () => {
+      live = false;
+    };
+  }, [initial.id]);
 
   useEffect(() => {
     if (!initial.id) return;
@@ -158,6 +174,18 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
         setError(saveErrorText(r.error.message));
         return;
       }
+      // #864: пол пишется отдельно и только при изменении (политика players_admin_write)
+      const savedId = (playerId ?? (r.data as string | null)) || null;
+      if (sexStart !== null && sex !== sexStart && savedId) {
+        const u = await supabase.from('players').update({ sex: sex || null }).eq('id', savedId);
+        if (u.error) {
+          console.error('player sex', u.error);
+          if (playerId) {
+            setError(tr('Данные сохранены, но пол не сохранился. Попробуйте еще раз.'));
+            return;
+          }
+        }
+      }
       saved = true;
     } catch (e) {
       // сбой сети или иной отклоненный Promise: форма остается с введенными значениями, подробности только в консоль
@@ -197,6 +225,17 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
         {tr('Основная позиция')}
         <input value={f.primary_position ?? ''} onChange={e => setF({ ...f, primary_position: e.target.value || null })} placeholder={tr('например, вратарь')} autoComplete="off" />
       </label>
+      {sexStart !== null && (
+        <label className="field">
+          {tr('Пол')}
+          <select aria-label={tr('Пол')} value={sex} onChange={e => setSex(e.target.value as Sex | '')}>
+            <option value="">{tr('Не указан')}</option>
+            <option value="m">{tr('Мальчик')}</option>
+            <option value="f">{tr('Девочка')}</option>
+          </select>
+          <span className="muted" style={{ fontSize: 13 }}>{tr('У девочек в матчах пишется «Играла» и «Не играла».')}</span>
+        </label>
+      )}
       <label className="field">
         {tr('Дата рождения')}
         <input type="date" value={f.birth_date ?? ''} onChange={e => setF({ ...f, birth_date: e.target.value || null })} />
