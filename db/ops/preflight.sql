@@ -711,6 +711,13 @@ with m(migration, applied) as (values
     and to_regprocedure('public.match_rsvp_create_guest_draft(uuid,text,text,text,timestamptz,text,text,text,uuid,numeric)') is not null
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.save_match(uuid,uuid,date,text,int,int,jsonb)')
       and p.prosrc like '%champ_guest_sync%')
+  ), false)),
+  ('0306_match_rsvp_canonical_fee', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_fee_add(uuid,uuid[],numeric)')
+      and p.prosrc like '%effective_fee := mt.fee%' and p.prosrc like '%match_invitations%'
+      and p.prosrc like '%champ_guest_scope%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_set_fee(uuid,numeric)')
+      and p.prosrc like '%fee is managed in match details%' and p.prosrc like '%order by f.player_id for update%')
   ), false))
 ),
 overrides(migration, status) as (
