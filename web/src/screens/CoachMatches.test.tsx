@@ -307,13 +307,13 @@ describe('«Матчи» администратора', () => {
     expect(await screen.findByRole('checkbox', { name: 'Иваненко Олег' })).toBeInTheDocument();
   });
 
-  it('удаляет матч после подтверждения', async () => {
+  it('не предлагает физическое удаление исторического матча администратору', async () => {
     seed();
     render(<CoachMatches groups={allGroups} admin />);
     fireEvent.click(await screen.findByText('Олимп'));
-    fireEvent.click(await screen.findByText('Удалить матч'));
-    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Удалить' }));
-    await waitFor(() => expect(fake.rpcCalls('delete_match')).toEqual([{ m: 'm1' }]));
+    expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Удалить матч' })).not.toBeInTheDocument();
+    expect(fake.rpcCalls('delete_match')).toHaveLength(0);
   });
 
   const removeRpc = () => {
@@ -431,15 +431,6 @@ describe('«Матчи» администратора', () => {
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Убрать' }));
     expect(await screen.findByText('Нет прав на это действие для выбранной группы.')).toBeInTheDocument();
     expect(screen.getByText('Иванов Петр')).toBeInTheDocument();
-  });
-
-  it('не удаляет, если администратор отказался в подтверждении', async () => {
-    seed();
-    render(<CoachMatches groups={allGroups} admin />);
-    fireEvent.click(await screen.findByText('Олимп'));
-    fireEvent.click(await screen.findByText('Удалить матч'));
-    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Отмена' }));
-    expect(fake.rpcCalls('delete_match')).toHaveLength(0);
   });
 
   it('тренер видит матчи всех команд и может фильтровать по команде', async () => {
@@ -1253,7 +1244,7 @@ describe('«Матчи»: «+ Матч» в шапке и меню «⋯»', () 
     expect(fake.rpcCalls('event_add_game')).toHaveLength(0); // старый путь без приглашений не используется
   });
 
-  it('#998: сумма гостя при создании чемпионатного матча передаётся отдельно от обычного взноса', async () => {
+  it('#998: сумма гостя при создании чемпионатного матча передается отдельно от обычного взноса', async () => {
     seed();
     fake.db.clubs = [{ id: 'c1' }];
     fake.rpc.event_list = () => [{ id: 'e1', team: 'U9', kind: 'championship', name: 'Чемпионат', starts_on: '2099-01-01', players: 3, games: 0, status: 'active' }];
