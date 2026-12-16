@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0301 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0302 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -669,6 +669,17 @@ with m(migration, applied) as (values
       and has_function_privilege('authenticated', p.oid, 'execute')
       and not has_function_privilege('anon', p.oid, 'execute')
       and not has_function_privilege('service_role', p.oid, 'execute'))
+  ), false)),
+  ('0302_match_lifecycle_delete_guards', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.assert_empty_match_draft(public.matches)')
+      and p.prosrc like '%draft has related data%' and not has_function_privilege('authenticated', p.oid, 'execute'))
+    and exists (select 1 from pg_trigger t where t.tgrelid = to_regclass('public.matches')
+      and t.tgname = 'matches_lifecycle_guard_del' and t.tgenabled = 'O'
+      and pg_get_functiondef(t.tgfoid) like '%public.assert_empty_match_draft(old)%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.set_match_technical(uuid,boolean)')
+      and p.prosrc like '%for update%' and p.prosrc like '%match is a draft%' and p.prosrc like '%match is cancelled%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.delete_match(uuid)')
+      and p.prosrc like '%for update%' and p.prosrc like '%public.assert_empty_match_draft(mt)%')
   ), false))
 ),
 overrides(migration, status) as (
