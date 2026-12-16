@@ -98,9 +98,9 @@ reset role;
 select ok(exists (select 1 from point_events where id = '00000000-0000-0000-0000-0000000008a2'), 'правка матча не стирает архивные баллы матча');
 
 select as_user('00000000-0000-0000-0000-0000000000a1');
-select lives_ok($$select delete_match('00000000-0000-0000-0000-0000000007a1')$$, 'delete_match работает');
+select throws_ok($$select delete_match('00000000-0000-0000-0000-0000000007a1')$$, '55000', 'only draft can be deleted', 'delete_match сохраняет исторический матч');
 reset role;
-select ok(exists (select 1 from point_events where id = '00000000-0000-0000-0000-0000000008a2'), 'удаление матча оставляет архив');
+select ok(exists (select 1 from point_events where id = '00000000-0000-0000-0000-0000000008a2'), 'отказ в удалении оставляет архив');
 
 -- 4. Каскад при удалении игрока не ломается
 select lives_ok($$delete from players where id = '00000000-0000-0000-0000-00000000d003'$$, 'удаление игрока с архивными баллами проходит');

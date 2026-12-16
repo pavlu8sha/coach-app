@@ -3,7 +3,7 @@ import { PAYMENT_DETAILS, PAYMENT_INFO_UPDATED, PAYMENT_RULES } from './clubInfo
 import { supabase } from './supabase';
 
 // Реквизиты и правила оплаты (#239, миграция 0099): значения хранятся в таблице payment_info, правит администратор.
-// Пока записи нет или база недоступна, показываются утвержденные значения из lib/clubInfo.
+// Начальные значения доступны администратору при отсутствии записи или явном сбросе.
 
 export interface PayDetail { label: string; value: string }
 export interface PayRule { title: string; items: string[] }
@@ -21,7 +21,7 @@ export const FALLBACK_PAYMENT_INFO: PaymentInfoData = {
 
 const isStr = (x: unknown): x is string => typeof x === 'string' && x.trim() !== '';
 
-/** Проверяет строку из базы; при любой неполадке возвращает null, и показывается запасной вариант. */
+/** Проверяет строку из базы; при любой неполадке возвращает null. */
 export function parsePaymentInfo(row: { details?: unknown; rules?: unknown; updated_at?: unknown } | null | undefined): PaymentInfoData | null {
   if (!row || !Array.isArray(row.details) || !Array.isArray(row.rules)) return null;
   const details = row.details as { label?: unknown; value?: unknown }[];
@@ -41,19 +41,33 @@ export const updatedLabel = (stamp: string) => {
   return d.toLocaleDateString('ru', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Tbilisi' });
 };
 
-export function usePaymentInfo(): PaymentInfoData & { loaded: boolean } {
-  const [info, setInfo] = useState<PaymentInfoData>(FALLBACK_PAYMENT_INFO);
-  const [loaded, setLoaded] = useState(false);
+type PaymentState =
+  | { status: 'loading' | 'empty' | 'error' | 'invalid' }
+  | { status: 'ready'; info: PaymentInfoData };
+
+async function readPaymentInfo(): Promise<PaymentState> {
+  try {
+    const { data, error } = await supabase.from('payment_info').select('details, rules, updated_at').limit(2);
+    if (error || !Array.isArray(data)) return { status: 'error' };
+    if (data.length === 0) return { status: 'empty' };
+    const info = data.length === 1 ? parsePaymentInfo(data[0]) : null;
+    return info ? { status: 'ready', info } : { status: 'invalid' };
+  } catch {
+    return { status: 'error' };
+  }
+}
+
+export function usePaymentInfo() {
+  const [state, setState] = useState<PaymentState>({ status: 'loading' });
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let alive = true;
-    void (async () => {
-      const r = await supabase.from('payment_info').select('details, rules, updated_at').limit(1).maybeSingle();
-      const parsed = r.error ? null : parsePaymentInfo(r.data as { details?: unknown; rules?: unknown; updated_at?: unknown } | null);
-      if (!alive) return;
-      if (parsed) setInfo(parsed);
-      setLoaded(true);
-    })();
+    void readPaymentInfo().then(next => { if (alive) setState(next); });
     return () => { alive = false; };
-  }, []);
-  return { ...info, loaded };
+  }, [attempt]);
+  const retry = () => {
+    setState({ status: 'loading' });
+    setAttempt(n => n + 1);
+  };
+  return { ...state, retry };
 }

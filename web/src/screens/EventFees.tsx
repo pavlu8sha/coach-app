@@ -23,7 +23,7 @@ const API = {
 
 // Взносы события или матча (только администратор): сумма, оплата одному или нескольким со способом и датой, скидка, отмена оплаты.
 // Для матча участников взноса добавляют из состава (addable): сумма берется из поля «Взнос с игрока».
-export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event', addable = [], coach = false, rsvp = false, playedIds, cancelled = false }: { cancelled?: boolean; eventId: string; reloadKey: number; onChanged: () => void; mode?: 'event' | 'match'; coach?: boolean; rsvp?: boolean; playedIds?: string[]; addable?: { id: string; name: string }[] }) {
+export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event', addable = [], coach = false, rsvp = false, guest = false, playedIds, cancelled = false }: { cancelled?: boolean; eventId: string; reloadKey: number; onChanged: () => void; mode?: 'event' | 'match'; coach?: boolean; rsvp?: boolean; guest?: boolean; playedIds?: string[]; addable?: { id: string; name: string }[] }) {
   const api = API[mode];
   const [fees, setFees] = useState<FeeRow[] | null>(null);
   const [pays, setPays] = useState<PayRow[]>([]);
@@ -50,6 +50,22 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
   const [lateFee, setLateFee] = useState('');
   // чтение matches не удалось (или строки нет): статус «начался» неизвестен, это не «матч еще не начался»
   const [readFailed, setReadFailed] = useState(false);
+  const [guestStatus, setGuestStatus] = useState<{ id: string; amount: number | null; canAssign: boolean } | null>(null);
+  const [guestFailed, setGuestFailed] = useState(false);
+  useEffect(() => {
+    if (!guest) return;
+    let alive = true;
+    setGuestStatus(null);
+    setGuestFailed(false);
+    void Promise.resolve(supabase.rpc('match_guest_fee_status', { m: eventId })).then(r => {
+      if (!alive) return;
+      const row = r.data as { amount: number | null; can_assign: boolean } | null;
+      if (r.error || !row) setGuestFailed(true);
+      else setGuestStatus({ id: eventId, amount: row.amount, canAssign: row.can_assign });
+    }).catch(() => { if (alive) setGuestFailed(true); });
+    return () => { alive = false; };
+  }, [guest, eventId, reloadKey, n]);
+
 
   useEffect(() => {
     void (async () => {
@@ -221,7 +237,26 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
           {tr('Оплатили {a} из {b} игравших', { a: paidPlayed, b: playedTotal })}{notPlayedPaid.length > 0 ? tr('. Оплатили, но не играли: {notPlayedPaidN}', { notPlayedPaidN: notPlayedPaid.length }) : ''}
         </p>
       )}
-      {locked ? (
+      {guest ? (
+        <>
+          {guestStatus?.id === eventId && (
+            <p className="muted">{guestStatus.amount == null ? tr('Гостевой взнос не задан.') : tr('Гостевой взнос: {x}', { x: money(guestStatus.amount) })}</p>
+          )}
+          {guestFailed && <p role="alert">{tr('Не удалось загрузить гостевой взнос.')} <button type="button" className="ks-btn secondary" onClick={() => setN(x => x + 1)}>{tr('Повторить')}</button></p>}
+          {guestStatus?.id === eventId && guestStatus.canAssign && (
+            <>
+              <label className="ks-label" htmlFor="ef-fee">{tr('Гостевой взнос за матч, ₾')}</label>
+              <div className="ks-line">
+                <input id="ef-fee" className="ks-input" inputMode="decimal" value={feeInput} onChange={e => setFeeInput(e.target.value)} />
+                <button type="button" className="ks-btn secondary" disabled={busy || !/^\d+(?:[.,]\d{1,2})?$/.test(feeInput.trim()) || Number(feeInput.replace(',', '.')) <= 0}
+                  onClick={() => void run(supabase.rpc('match_guest_fee_assign', { m: eventId, p_guest_fee: Number(feeInput.replace(',', '.')) }),
+                    r => tr('Новых гостевых взносов: {n}.', { n: Number(r.data ?? 0) }), () => setFeeInput(''))}>{tr('Назначить')}</button>
+              </div>
+              <p className="muted">{tr('Действующие взносы не изменятся.')}</p>
+            </>
+          )}
+        </>
+      ) : locked ? (
         <p style={{ marginBottom: 8 }}>
           {matchFee && matchFee > 0 ? tr('Взнос с игрока: {x}', { x: feeText(matchFee) }) : tr('Взнос не задан.')}
           <span className="muted" style={{ display: 'block', fontSize: 13 }}>{!coach && started ? tr('Матч уже начался: сумму задает администратор ниже.') : matchFee && matchFee > 0 ? tr('Сумма меняется в разделе «Состав и ответы» → «Изменить данные матча».') : FEE_HINT}</span>
@@ -253,10 +288,10 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
         </p>
       )}
       {msg?.top && <p className={msg.ok ? 'ks-ok' : 'error'}>{msg.text}</p>}
-      {api.add && missing.length > 0 && (
+      {!guest && api.add && missing.length > 0 && (
         <button type="button" className="ks-btn secondary" style={{ marginBottom: 8 }} disabled={busy} onClick={() => void addAll()}>{tr('Добавить игроков состава во взнос, в том числе до игры ({n})', { n: missing.length })}</button>
       )}
-      {fees.length === 0 && api.add && <p className="muted">{locked ? tr('Взнос за этот матч пока никому не назначен. Игроки получат его при публикации или кнопкой выше, когда сумма задана в «Состав и ответы».') : tr('Взнос за этот матч пока никому не назначен. Укажите сумму и добавьте игроков состава.')}</p>}
+      {!guest && fees.length === 0 && api.add && <p className="muted">{locked ? tr('Взнос за этот матч пока никому не назначен. Игроки получат его при публикации или кнопкой выше, когда сумма задана в «Состав и ответы».') : tr('Взнос за этот матч пока никому не назначен. Укажите сумму и добавьте игроков состава.')}</p>}
       {fees.map(f => {
         const left = f.due - f.paid;
         return (

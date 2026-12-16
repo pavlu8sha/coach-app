@@ -56,6 +56,8 @@ export const feeText = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)}
 export const feeAllowed = (kind: 'friendly' | 'game', eventKind: string | undefined) => kind === 'friendly' || !eventKind || eventKind === 'cup';
 
 const ERRORS: [string, string][] = [
+  ['invalid guest fee', tr('Укажите взнос с игрока больше нуля.')],
+  ['guest fee unavailable', tr('Гостевой взнос недоступен для этого матча.')],
   ['fee not allowed', tr('У матча чемпионата или фестиваля взноса нет: он на событие')],
   ['answers are closed', tr('Прием ответов закрыт')],
   ['only admin can cancel or reschedule', tr('Отменять и переносить матч может только администратор')],
@@ -71,6 +73,8 @@ const ERRORS: [string, string][] = [
   ['team required', tr('Укажите команду')],
   ['match is not published', tr('Матч не опубликован')],
   ['only draft can be deleted', tr('Удалить можно только черновик')],
+  ['draft has related data', tr('У черновика уже есть связанные данные: удалить его нельзя.')],
+  ['published match cannot be deleted', tr('Опубликованный или отмененный матч удалить нельзя.')],
   ['only draft can be published', tr('Опубликовать можно только черновик')],
   ['match already has marks', tr('На матче уже есть новые отметки')],
   ['snapshot already restored', tr('Отметки уже возвращены')],
