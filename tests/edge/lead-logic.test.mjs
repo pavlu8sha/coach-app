@@ -87,3 +87,18 @@ test('группы и чужие кнопки не относятся к диа�
   assert.equal(leadStep({ message: { chat: { id: 1, type: 'group' }, text: 'hi' } }, { step: 'child' }, Y), null);
   assert.equal(leadStep(cb('next'), null, Y), null);
 });
+
+test('/trial reuses want consent and leaves an in-progress application untouched', () => {
+  const command = leadStep(msg('/trial'), null, Y);
+  assert.deepEqual(command.calls, leadStep(cb('want'), null, Y).calls.slice(1));
+  assert.equal(command.draft.step, 'consent');
+  assert.equal(command.submit, undefined);
+  const pending = { step: 'phone', child_name: 'Ivan Petrov', birth_year: 2017 };
+  const repeat = leadStep(msg('/trial'), pending, Y);
+  assert.equal(repeat.keepDraft, true);
+  assert.equal(repeat.draft, pending);
+  assert.equal(repeat.submit, undefined);
+  assert.equal(leadStep(msg('/trial', { chat: { id: 99, type: 'private' } }), null, Y), null);
+  assert.equal(leadStep(msg('/trial@other_bot'), null, Y), null);
+  assert.equal(leadStep(msg('/trial', { chat: { id: 7, type: 'group' } }), null, Y), null);
+});

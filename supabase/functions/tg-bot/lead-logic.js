@@ -2,6 +2,8 @@
 // Чистая функция: принимает update Telegram и сохранённый черновик, возвращает вызовы Bot API и новое состояние черновика.
 // Сеть и база — в index.ts. Включается переменной LEADS_ENABLED=1 (по умолчанию выключено: см. README.md).
 
+import { shortcut } from './shortcuts.js';
+
 export const WANT_BUTTON = { text: 'Заявка на пробную тренировку', callback_data: 'want' };
 
 export const CONSENT = [
@@ -30,18 +32,29 @@ export function withLeadButton(calls, beforeStartText) {
     : c));
 }
 
+const begin = (chat, from) => ({
+  calls: [send(chat, CONSENT, kb([[{ text: 'Согласен(на)', callback_data: 'lead_yes' }], cancelRow]))],
+  draft: { ...buildDraft(from), step: 'consent' },
+});
+
 /**
  * @param {object} update  update от Telegram
  * @param {object|null} draft  сохранённый черновик ({step, child_name, birth_year, phone, parent_name, username}) или null
  * @param {number} [year]  текущий год (для проверки года рождения)
- * @returns {null | {calls: object[], draft: object|null, submit?: object}}  null — обновление не относится к диалогу
+ * @returns {null | {calls: object[], draft: object|null, submit?: object, keepDraft?: boolean}}  null — обновление не относится к диалогу
  */
 export function leadStep(update, draft, year = new Date().getFullYear()) {
+  const message = update?.message;
+  if (shortcut(message) === 'trial') {
+    if (!draft) return begin(message.chat.id, message.from);
+    return { calls: [send(message.chat.id, 'Заявка уже начата. Продолжите с последнего шага или отправьте /cancel, чтобы начать заново.')], draft, keepDraft: true };
+  }
   const cb = update?.callback_query;
   if (cb && cb.message?.chat?.type === 'private') {
     const chat = cb.message.chat.id;
     if (cb.data === 'want') {
-      return { calls: [answer(cb.id), send(chat, CONSENT, kb([[{ text: 'Согласен(на)', callback_data: 'lead_yes' }], cancelRow]))], draft: { ...buildDraft(cb.from), step: 'consent' } };
+      const flow = begin(chat, cb.from);
+      return { ...flow, calls: [answer(cb.id), ...flow.calls] };
     }
     if (cb.data === 'lead_cancel') {
       return { calls: [answer(cb.id), send(chat, 'Хорошо, ничего не сохранили. Если захотите записаться, нажмите «Заявка на пробную тренировку» снова.')], draft: null };
