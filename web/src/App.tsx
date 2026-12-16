@@ -405,7 +405,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
     : coach && tab === 'group' ? <Group groups={coachGroups} notify />
     : coach && tab === 'attendance' ? <Stats own />
     : coach && tab === 'ledger' ? <TrainerLog readOnly />
-    : tab === 'schedule' ? (admin || coach || !hasKids ? <Schedule all={admin} results={!guestOnly} /> : <ParentSchedule />)
+    : tab === 'schedule' ? (admin || coach || !hasKids ? <Schedule all={admin} results={!guestOnly} linkCta={!admin && !coach && !locAdmin && !hasKids} /> : <ParentSchedule />)
     : !admin && !coach && tab === 'matches' ? <Matches />
     : !admin && !coach && tab === 'profile' ? <Profile />
     : !admin && !coach && tab === 'payments' ? <Payments />
