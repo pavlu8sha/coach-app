@@ -185,7 +185,7 @@ export default function Matches() {
   const lines = (m: Match) =>
     kids.flatMap(k => {
       const r = parts.get(`${m.id}|${k.id}`);
-      return r?.played ? [`${kids.length > 1 ? kidShort(k.name) + ': ' : ''}${tr('играл')}${r.goals > 0 ? tr(', голов: {goals}', { goals: r.goals }) : ''}`] : [];
+      return r?.played ? [`${kids.length > 1 ? kidShort(k.name) + ': ' : ''}${tr('в игре')}${r.goals > 0 ? tr(', голов: {goals}', { goals: r.goals }) : ''}`] : [];
     });
 
   // первая запись ребенка в матчах: до нее «не играл» не ставим (его еще не было в команде)

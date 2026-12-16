@@ -23,7 +23,7 @@ export interface ResultRowProps {
   meta: string;
   gf: number | null;
   ga: number | null;
-  /** участие своего ребенка: «Играл», «Не играл» или без пометки; с именем при нескольких детях */
+  /** участие своего ребенка: «В игре», «Не в игре» (без рода, #864) или без пометки; с именем при нескольких детях */
   kids?: { name?: string; status: Participation; goals?: number; best?: boolean; rating?: number | null }[];
 }
 
@@ -39,7 +39,7 @@ export default function MatchResultRow({ title, meta, gf, ga, kids = [] }: Resul
         {kids.filter(k => k.status).map((k, i) => (
           <span className="ks-row-sub ks-mres-kid" key={i}>
             {k.name ? `${k.name}: ` : ''}
-            <b>{k.status === 'played' ? tr('Играл') : tr('Не играл')}</b>
+            <b>{k.status === 'played' ? tr('В игре') : tr('Не в игре')}</b>
             {k.status === 'played' && (k.goals ?? 0) > 0 && tr(' · голы: {goals}', { goals: k.goals ?? 0 })}
             {k.status === 'played' && k.best && <span className="ks-mres-star"> {tr('· ★ Лучший')}</span>}
             {k.status === 'played' && k.rating != null && (

@@ -138,12 +138,12 @@ describe('профиль игрока: обзор и матчи', () => {
     expect(within(list).queryByText('Чужой')).toBeNull();
     const row = (t: string) => within(list).getByText(t).closest('.ks-mres') as HTMLElement;
     expect(row('Динамо')).toHaveTextContent('10.10.2026 · U10');
-    expect(row('Динамо')).toHaveTextContent('Играл · голы: 2');
+    expect(row('Динамо')).toHaveTextContent('В игре · голы: 2');
     expect(row('Динамо')).toHaveTextContent('3:1');
     expect(row('Динамо')).toHaveClass('w');
-    expect(row('Торпедо')).toHaveTextContent('Не играл');
+    expect(row('Торпедо')).toHaveTextContent('Не в игре');
     expect(row('Торпедо')).toHaveClass('l');
-    expect(row('Урожай')).toHaveTextContent('Не играл');
+    expect(row('Урожай')).toHaveTextContent('Не в игре');
     expect(row('Урожай')).toHaveClass('d');
     expect(row('Локо')).toHaveTextContent('Без счета');
     expect(row('Локо')).toHaveClass('n');
@@ -160,7 +160,7 @@ describe('профиль игрока: обзор и матчи', () => {
     await open('Матчи');
     const sum = screen.getByLabelText('Итоги ребенка');
     expect(within(sum).getByText('матчей').parentElement).toHaveTextContent('4'); // не меньше, чем «играл»
-    expect(within(sum).getByText('играл').parentElement).toHaveTextContent('2');
+    expect(within(sum).getByText('в игре').parentElement).toHaveTextContent('2');
     expect(within(sum).getByText('голов').parentElement).toHaveTextContent('2');
     const t = within(sum).getByRole('group', { name: 'Результаты матчей' });
     for (const k of ['побед', 'ничьих', 'поражений']) expect(within(t).getByText(k).parentElement).toHaveTextContent('1');
@@ -212,14 +212,14 @@ describe('профиль игрока: обзор и матчи', () => {
     ];
     await open('Матчи');
     const list = screen.getByRole('region', { name: 'Матчи' });
-    fireEvent.click(within(list).getByRole('tab', { name: 'Не играл' }));
+    fireEvent.click(within(list).getByRole('tab', { name: 'Не в игре' }));
     expect(within(list).queryByText('А')).toBeNull();
     expect(within(list).getByText('Б')).toBeInTheDocument();
     const sum = within(list).getByLabelText('Итоги ребенка');
     expect(within(sum).getByText('матчей').parentElement).toHaveTextContent('1');
     expect(within(sum).getByText('поражений').parentElement).toHaveTextContent('1');
     expect(within(sum).getByText('побед').parentElement).toHaveTextContent('0');
-    fireEvent.click(within(list).getByRole('tab', { name: 'Играл' }));
+    fireEvent.click(within(list).getByRole('tab', { name: 'В игре' }));
     expect(within(list).getByText('А')).toBeInTheDocument();
     expect(within(list).queryByText('Б')).toBeNull();
     fireEvent.click(within(list).getByRole('tab', { name: 'Все' }));
@@ -251,7 +251,7 @@ describe('профиль игрока: обзор и матчи', () => {
     expect(within(list).queryByText('В', { selector: '.ks-row-title' })).toBeNull(); // без известного турнира: только «Все турниры»
     fireEvent.change(sel, { target: { value: 'Товарищеские' } });
     expect(within(list).getByText('Б')).toBeInTheDocument();
-    fireEvent.click(within(list).getByRole('tab', { name: 'Не играл' }));
+    fireEvent.click(within(list).getByRole('tab', { name: 'Не в игре' }));
     expect(within(list).getByText('По выбранным условиям матчей нет')).toBeInTheDocument();
   });
 
@@ -290,12 +290,12 @@ describe('профиль игрока: обзор и матчи', () => {
     await open('Матчи');
     const list = screen.getByRole('region', { name: 'Матчи' });
     const sum = () => within(list).getByLabelText('Итоги ребенка');
-    expect(['матчей', 'играл', 'голов'].map(t => within(sum()).queryByText(t) !== null)).toEqual([true, true, true]);
-    fireEvent.click(within(list).getByRole('tab', { name: 'Играл' }));
-    expect(['матчей', 'играл', 'голов'].map(t => within(sum()).queryByText(t) !== null)).toEqual([true, false, true]);
+    expect(['матчей', 'в игре', 'голов'].map(t => within(sum()).queryByText(t) !== null)).toEqual([true, true, true]);
+    fireEvent.click(within(list).getByRole('tab', { name: 'В игре' }));
+    expect(['матчей', 'в игре', 'голов'].map(t => within(sum()).queryByText(t) !== null)).toEqual([true, false, true]);
     expect(within(sum()).getByText('голов').parentElement).toHaveTextContent('2');
-    fireEvent.click(within(list).getByRole('tab', { name: 'Не играл' }));
-    expect(['матчей', 'играл', 'голов'].map(t => within(sum()).queryByText(t) !== null)).toEqual([true, false, false]);
+    fireEvent.click(within(list).getByRole('tab', { name: 'Не в игре' }));
+    expect(['матчей', 'в игре', 'голов'].map(t => within(sum()).queryByText(t) !== null)).toEqual([true, false, false]);
   });
 
   it('К4, К5: без записей об участии пустое состояние, плиток нет; обзор не меняется', async () => {
