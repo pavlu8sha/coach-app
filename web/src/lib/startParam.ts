@@ -27,9 +27,9 @@ function readRaw(): string | null {
 // Тот же экран открывает и ссылка t.me/kicksapp?startapp=booking. Другие значения игнорируются.
 // Адрес не меняем: историей браузера управляет только src/nav (страж nav/guard.test.ts); как и ссылка на сбор,
 // значение применяется один раз за запуск.
-export type OpenTarget = 'booking';
+export type OpenTarget = 'booking' | 'invitations';
 export function openTargetFrom(v: string | null | undefined): OpenTarget | null {
-  return v === 'booking' ? 'booking' : null;
+  return v === 'booking' || v === 'invitations' ? v : null;
 }
 function readOpen(): OpenTarget | null {
   try {
