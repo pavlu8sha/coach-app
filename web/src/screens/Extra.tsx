@@ -1,3 +1,5 @@
+import { PAYMENT_METHODS } from '../lib/paymentMethods';
+import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { useEffect, useState } from 'react';
 import { coachError, fmtDate, groupInOrder, today } from '../lib/coach';
 import { supabase } from '../lib/supabase';
@@ -16,7 +18,6 @@ interface Session { id: string; starts_on: string; starts_time: string | null; e
 interface DebtRow { session_id: string; player_id: string; players: { full_name: string } | null; extra_sessions: { starts_on: string; amount: number; place: string | null } }
 
 const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
-const METHODS = [tr('Наличные'), tr('Перевод')];
 const errText = (m: string) =>
   m.includes('already booked') ? tr('Игрок уже записан.') : m.includes('session full') ? tr('Все места заняты (лимит из настроек).') : m.includes('booking is paid') ? tr('Сначала отмените оплату.') : m.includes('session has payments') ? tr('На тренировке есть оплаты: сумму менять и тренировку удалять нельзя.') : m.includes('session exists') ? tr('Тренировка на эту дату уже есть.') : m.includes('session cancelled') ? tr('Тренировка отменена.') : m.includes('attendance marked') ? tr('У части записей отмечено посещение «Был(а)». Сначала снимите отметки («—»), затем отмените тренировку.') : m.includes('bad capacity') ? tr('Вместимость: число от 1 до 100.') : m.includes('bad amount') ? tr('Сумма указана неверно.') : m.includes('end before start') ? tr('Окончание должно быть позже начала.') : m.includes('start required') ? tr('Укажите время начала.') : coachError(m);
 
@@ -64,7 +65,7 @@ export default function Extra() {
   });
   // Оплата тренировки прямо из списка долгов
   const payDebt = async (d: DebtRow, mth: string) => {
-    if (!(await ask({ title: tr('Принять оплату?'), lines: [[tr('Игрок'), d.players?.full_name ?? tr('Игрок')], [tr('Сумма'), gel(Number(d.extra_sessions.amount))], [tr('Тренировка'), fmtDate(d.extra_sessions.starts_on)], [tr('Способ'), mth]], confirmLabel: tr('Принять оплату') }))) return;
+    if (!(await ask({ title: tr('Принять оплату?'), lines: [[tr('Игрок'), d.players?.full_name ?? tr('Игрок')], [tr('Сумма'), gel(Number(d.extra_sessions.amount))], [tr('Тренировка'), fmtDate(d.extra_sessions.starts_on)], [tr('Способ'), tr(mth)]], confirmLabel: tr('Принять оплату') }))) return;
     setPaying(d.session_id + d.player_id + mth);
     const r = await supabase.rpc('extra_set_paid', { s: d.session_id, p: d.player_id, is_paid: true, mth });
     setPaying(null);
@@ -90,8 +91,8 @@ export default function Extra() {
                 <div key={d.session_id} style={{ marginTop: 8 }}>
                   <span>{fmtDate(d.extra_sessions.starts_on)} · {tr('Дополнительная')}{d.extra_sessions.place ? ` · ${d.extra_sessions.place}` : ''} · {gel(Number(d.extra_sessions.amount))}</span>
                   <div className="ks-line" style={{ marginTop: 4 }}>
-                    {[tr('Наличные'), tr('Перевод')].map(m => (
-                      <button type="button" key={m} className="ks-btn secondary sm" style={{ flex: 1 }} disabled={paying !== null} aria-label={`${m}: ${v.name}, ${fmtDate(d.extra_sessions.starts_on)}`} onClick={() => void payDebt(d, m)}>{m}</button>
+                    {PAYMENT_METHODS.map(m => (
+                      <button type="button" key={m} className="ks-btn secondary sm" style={{ flex: 1 }} disabled={paying !== null} aria-label={`${tr(m)}: ${v.name}, ${fmtDate(d.extra_sessions.starts_on)}`} onClick={() => void payDebt(d, m)}>{tr(m)}</button>
                     ))}
                   </div>
                 </div>
@@ -234,7 +235,7 @@ function View({ session, onBack }: { session: Session; onBack: () => void }) {
       {msg && <p className={msg.ok ? 'muted' : 'error'}>{msg.text}</p>}
 
       <h3 className="ks-section-title">{tr('Записанные')}</h3>
-      <label className="field">{tr('Способ оплаты')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option>{METHODS.map(m => <option key={m}>{m}</option>)}</select></label>
+      <label className="field">{tr('Способ оплаты')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option><PaymentMethodOptions /></select></label>
       {sorted.length === 0 ? <p className="muted">{tr('Пока никого.')}</p> : sorted.map(b => (
         <div className="ks-card" key={b.player_id}>
           <div className="ks-line">

@@ -1,3 +1,4 @@
+import { PAYMENT_METHODS } from '../lib/paymentMethods';
 import { useEffect, useState } from 'react';
 import { coachError, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
@@ -9,7 +10,6 @@ import { tr } from '../i18n';
 // Не абонемент и не доп. посещение чужой группы (то в блоке GuestVisits).
 interface Visit { player_id: string; amount: number; paid: boolean; paid_amount: number | null; method: string | null; players: { full_name: string } | null }
 
-const METHODS = ['Наличные', 'Перевод']; // значения для базы, на экране через tr()
 const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
 const errText = (m: string) =>
   m.includes('bad method') ? tr('Выберите способ оплаты: наличные или перевод.') :
@@ -55,7 +55,7 @@ export default function OwnVisits({ gid, date, admin = false }: { gid: string; d
     setReload(n => n + 1);
   };
   const pay = async (v: Visit, mth: string) => {
-    if (!(await ask({ title: tr('Принять оплату за визит?'), lines: [[tr('Игрок'), v.players?.full_name ?? tr('Игрок')], [tr('Сумма'), gel(Number(v.amount))], [tr('Способ'), mth]], confirmLabel: tr('Принять оплату') }))) return;
+    if (!(await ask({ title: tr('Принять оплату за визит?'), lines: [[tr('Игрок'), v.players?.full_name ?? tr('Игрок')], [tr('Сумма'), gel(Number(v.amount))], [tr('Способ'), tr(mth)]], confirmLabel: tr('Принять оплату') }))) return;
     await run(v.player_id + mth, () => supabase.rpc('own_visit_set_paid', { s: sessionId, p: v.player_id, is_paid: true, mth }));
   };
   const unpay = async (v: Visit) => {
@@ -75,7 +75,7 @@ export default function OwnVisits({ gid, date, admin = false }: { gid: string; d
           <span className="muted">{gel(Number(v.amount))}</span>
           {v.paid ? <span className="ks-ok">{tr('Оплачено')}{v.method ? ` (${tr(v.method)})` : ''}</span> : <span className="error">{tr('Не оплачено')}</span>}
           <span className="ks-actions">
-            {!v.paid && METHODS.map(m => (
+            {!v.paid && PAYMENT_METHODS.map(m => (
               <button key={m} type="button" className="ks-btn secondary sm" disabled={busy !== null} onClick={() => void pay(v, m)}>{tr(m)}</button>
             ))}
             {v.paid && admin && <button type="button" className="ks-btn secondary sm" disabled={busy !== null} onClick={() => void unpay(v)}>{tr('Отменить оплату')}</button>}

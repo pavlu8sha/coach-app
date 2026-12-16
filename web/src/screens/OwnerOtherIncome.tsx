@@ -1,3 +1,5 @@
+import { TRANSFER } from '../lib/paymentMethods';
+import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { useEffect, useRef, useState } from 'react';
 import { fmtDate } from '../lib/coach';
 import { supabase } from '../lib/supabase';
@@ -54,7 +56,7 @@ export default function OwnerOtherIncome() {
   const [source, setSource] = useState('');
   const [date, setDate] = useState(tbilisiToday());
   const [amount, setAmount] = useState('');
-  const [method, setMethod] = useState('Перевод');
+  const [method, setMethod] = useState<string>(TRANSFER);
   const [comment, setComment] = useState('');
   const token = useRef(0);
   const lock = useRef(false); // синхронная защита от двойного нажатия: state busy обновляется только при следующей отрисовке
@@ -81,7 +83,7 @@ export default function OwnerOtherIncome() {
       if (r.error) setFormErr(incErr(r.error.message)); else { done(); setBump(b => b + 1); }
     } catch { setFormErr(incErr('network')); } finally { lock.current = false; setBusy(false); }
   };
-  const openAdd = () => { setSource(''); setDate(tbilisiToday()); setAmount(''); setMethod('Перевод'); setComment(''); setFormErr(null); setVoidId(null); setAdding(true); };
+  const openAdd = () => { setSource(''); setDate(tbilisiToday()); setAmount(''); setMethod(TRANSFER); setComment(''); setFormErr(null); setVoidId(null); setAdding(true); };
 
   const months = [...new Set([...monthsBack(), from])].sort().reverse();
   return (
@@ -126,7 +128,7 @@ export default function OwnerOtherIncome() {
           <label className="field">{tr('Дата')}<input type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
           <label className="field">{tr('Сумма, ₾')}<input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} /></label>
           <label className="field">{tr('Способ')}
-            <select value={method} onChange={e => setMethod(e.target.value)}><option value="Наличные">{tr('Наличные')}</option><option value="Перевод">{tr('Перевод')}</option></select>
+            <select value={method} onChange={e => setMethod(e.target.value)}><PaymentMethodOptions /></select>
           </label>
           <label className="field">{tr('Комментарий')}<input value={comment} maxLength={500} onChange={e => setComment(e.target.value)} /></label>
           {formErr && <p role="alert" className="ks-muted">{formErr}</p>}
