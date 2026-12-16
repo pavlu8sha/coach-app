@@ -117,6 +117,13 @@ reset role;
 select ok(not exists (select from player_guardians where player_id='00000000-0000-0000-0000-000000000782'),'selection does not grant access');
 
 reset role;
+create temp table linked_player as select enrolled_player as id from trials where full_name='Test Player';
+grant select on linked_player to authenticated;
+select pg_temp.login(2);
+select lives_ok($$select revoke_consent(id) from linked_player$$,'parent can revoke their player consent');
+select ok(not exists(select from my_trials() where full_name='Test Player' and link_state='linked'),'withdrawn player consent no longer reports a linked profile');
+select is((select stage from my_trials() where full_name='Test Player'),'enrolled','player consent does not rewrite trial enrollment');
+reset role;
 update users set chosen_role='child' where telegram_id=99102;
 select pg_temp.login(2);
 select is_empty('select * from my_trials()','child role cannot read applications');

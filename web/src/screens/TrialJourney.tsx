@@ -5,6 +5,7 @@ import { CONSENT } from '../lib/consent';
 import { supabase } from '../lib/supabase';
 import { genericKnown, userError } from '../lib/userError';
 import { useNav, useSubEntry } from '../nav';
+import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { BackNav } from '../ui/nav';
 import Privacy from './Privacy';
 import TrialForm from './TrialForm';
@@ -116,7 +117,7 @@ export function TrialJourney({ row, admin = false, reload }: { row: Trial; admin
         {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
       </select></label>
       <label className="field">{tr('Дата и время в Тбилиси')}<input type="datetime-local" value={time} onChange={e => setTime(e.target.value)} /></label>
-      <label className="field">{tr('Адрес и что взять с собой')}<textarea className="ks-input" maxLength={300} value={instructions} onChange={e => setInstructions(e.target.value)} /></label>
+      <ExpandableTextarea label={tr('Адрес и что взять с собой')} rows={3} maxLength={300} value={instructions} onChange={setInstructions} />
       <small>{tr('Проверьте наличие места. Новое приглашение заменит прежнее.')}</small>
       {button(tr('Отправить приглашение'), 'invite', { group, time, instructions }, !group || !time || !instructions.trim())}
     </div>}

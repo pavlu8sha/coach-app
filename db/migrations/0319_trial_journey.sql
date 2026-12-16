@@ -101,7 +101,8 @@ create function public.my_trials() returns table(
   from public.users u join public.trials t on t.telegram_id=u.telegram_id
   left join public.groups g on g.id=t.trial_group
   left join public.link_requests lr on lr.player_id=t.enrolled_player and lr.user_id=u.id
-  left join public.player_guardians pg on pg.player_id=t.enrolled_player and pg.user_id=u.id and pg.consent_revoked_at is null
+  -- The guardian row establishes linkage; canonical consent determines current access.
+  left join public.player_guardians pg on pg.player_id=t.enrolled_player and pg.user_id=u.id
   where u.id=public.current_user_id() and u.chosen_role is distinct from 'child'
     and not exists(select from public.child_links where user_id=u.id)
     and t.club_id=public.club_event_current_club() and t.consent_at is not null
