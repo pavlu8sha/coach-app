@@ -321,6 +321,48 @@ describe('профиль игрока: обзор и матчи', () => {
 });
 
 describe('профиль игрока: тренировки', () => {
+  it('обзор: после ошибки повторяет ту же порцию и не запускает второй запрос', async () => {
+    fake.db.players = [anya];
+    fake.rpc.player_training_history = () => ({ error: { message: 'offline' } });
+    await open();
+    const overview = screen.getByRole('region', { name: 'Обзор' });
+    await within(overview).findByText('Не удалось загрузить');
+    const retry = within(overview).getByRole('button', { name: 'Повторить' });
+    let finish!: (rows: ReturnType<typeof tr>[]) => void;
+    fake.rpc.player_training_history = () => new Promise(resolve => { finish = resolve; });
+    fireEvent.click(retry);
+    fireEvent.click(retry);
+    expect(within(overview).getByText('…')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Тренировки' }));
+    expect(screen.queryByRole('button', { name: 'Повторить' })).not.toBeInTheDocument();
+    await waitFor(() => expect(fake.rpcCalls('player_training_history')).toHaveLength(2));
+    expect(fake.rpcCalls('player_training_history')[1]).toEqual(fake.rpcCalls('player_training_history')[0]);
+    finish([tr('2026-11-03', 'present')]);
+    expect(await screen.findByText('Был')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Обзор' }));
+    expect(within(screen.getByRole('region', { name: 'Обзор' })).getByText('03.11.2026')).toBeInTheDocument();
+    expect(fake.rpcCalls('player_training_history')).toHaveLength(2);
+  });
+
+  it('ошибка догрузки: из обзора можно повторить неудачную порцию, не дублируя первую', async () => {
+    fake.db.players = [anya];
+    fake.rpc.player_training_history = () => [tr('2026-11-03', 'present')];
+    await open('Тренировки');
+    expect(await screen.findByText('Был')).toBeInTheDocument();
+    fake.rpc.player_training_history = () => Promise.reject(new Error('offline'));
+    fireEvent.click(screen.getByRole('button', { name: 'Показать еще 90 дней' }));
+    expect(await screen.findByText(/Не удалось загрузить тренировки/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Обзор' }));
+    fake.rpc.player_training_history = () => [];
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByText('03.11.2026')).toBeInTheDocument();
+    const calls = fake.rpcCalls('player_training_history');
+    expect(calls).toHaveLength(3);
+    expect(calls[2]).toEqual(calls[1]);
+    fireEvent.click(screen.getByRole('tab', { name: 'Тренировки' }));
+    expect(screen.getAllByText('Был')).toHaveLength(1);
+  });
+
   it('первая порция: последние 90 дней по Тбилиси, статусы словами', async () => {
     fake.db.players = [anya];
     fake.rpc.player_training_history = () => [
