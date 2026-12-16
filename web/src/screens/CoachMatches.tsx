@@ -27,7 +27,7 @@ const MATCH_COLS = 'id, club_id, team, played_on, opponent, goals_for, goals_aga
 
 // «Матчи»: матчи групп тренера (у администратора — всех команд), добавление матча, ввод результата, состава, голов и лучшего игрока.
 // Тренеры видят матчи всех команд (allTeams), как и администратор; взносы и поиск чужих игроков остаются у администратора.
-export default function CoachMatches({ groups, admin = false, allTeams = false }: { groups: CoachGroup[]; admin?: boolean; allTeams?: boolean }) {
+export default function CoachMatches({ groups, admin = false, allTeams = false, directId }: { groups: CoachGroup[]; admin?: boolean; allTeams?: boolean; directId?: string }) {
   const showAll = admin || allTeams;
   const [matches, setMatches] = useState<Match[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -57,10 +57,12 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
   useEffect(() => {
     void (async () => {
       // события (чемпионаты, фестивали, кубки) со счетчиками; без миграции 0051 список остается прежним
-      const ev = await supabase.rpc('event_list');
+      const ev = directId ? { data: [], error: null } : await supabase.rpc('event_list');
       setEvents(ev.error ? [] : ((ev.data ?? []) as EventRow[]));
       let q = supabase.from('matches').select(MATCH_COLS);
       // команда матча может быть общей для возраста («U9»), когда у тренера группы «U9-A» и «U9-B» (так создает матч RsvpCreate): ищем и по группе, и по ее возрасту
+      // Из «Сегодня» открываем конкретный опубликованный матч вне зависимости от лимита общего списка.
+      if (directId) q = q.eq('id', directId).eq('lifecycle_status', 'published');
       if (!showAll) q = q.in('team', [...new Set(groups.flatMap(g => [g.name, matchTeam(g.name)]))]);
       const r = await q.order('played_on', { ascending: false }).limit(showAll ? 150 : 60);
       if (r.error) return setError(errMsg(r.error));
@@ -92,9 +94,12 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
         setTours(new Map());
       }
     })();
-  }, [groups, showAll, reload]);
+  }, [groups, showAll, reload, directId]);
 
-  if (error) return <Failure title={tr('Не удалось загрузить матчи')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
+  if (directId && !error && matches && !matches.length) return <main className="page">
+    <BackNav onBack={nav.back} managed /><p>{tr('Матч больше недоступен')}</p>
+  </main>;
+  if (error) return <Failure back={directId ? <BackNav onBack={nav.back} managed /> : undefined} title={tr('Не удалось загрузить матчи')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   const screen = nav.top.screen;
   const topId = nav.top.params.id;
   const back = () => { nav.back(); setCreatedNote(undefined); setSeriesNote(null); setReload(n => n + 1); };
