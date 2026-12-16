@@ -4,7 +4,7 @@ import { tbilisiToday } from '../lib/campAttention';
 import { useNav } from '../nav';
 import { BackNav } from '../ui/nav';
 import { useConfirm } from '../ui/ConfirmSheet';
-import { tr } from '../i18n';
+import { lang, tr } from '../i18n';
 import './CampDiary.css';
 
 type Named = { id: string; name: string };
@@ -53,6 +53,11 @@ type Family = {
       | null;
   })[];
 };
+function shortDate(day: string) {
+  return day
+    ? new Date(day + 'T12:00:00Z').toLocaleDateString(lang(), { day: 'numeric', month: 'short', timeZone: 'Asia/Tbilisi' })
+    : '';
+}
 const btn = 'ks-btn secondary';
 function useDiary<T>(rpc: string, cid?: string) {
   const [data, set] = useState<T>();
@@ -175,6 +180,11 @@ export function CampDiary({ cid }: { cid: string }) {
     ? b.units.filter((u) => u.kind === 'room' && active.some((p) => place(p.id, 'room') === u.id))
     : active.filter((p) => !a?.team || a.team === place(p.id, 'group'));
   const present = (id: string) => b.presence.find((h) => h.participant === id && h.day === day)?.present;
+  const eligible = subjects.filter((p) => a?.room || present(p.id));
+  const marked = new Set(
+    b.marks.filter((m) => m.day === day && m.nomination === a?.id && m.author === b.me).map((m) => m.subject),
+  );
+  const pending = eligible.filter((p) => !marked.has(p.id));
   const tabs = [tr('День'), tr('Состав'), tr('Итоги'), ...(admin ? [tr('Настройки')] : [])];
   const phases = {
     new: tr('Не создан'),
@@ -187,9 +197,32 @@ export function CampDiary({ cid }: { cid: string }) {
     <main className="page diary">
       <Back />
       <h1>{tr('Дневник сборов')}</h1>
-      <strong>
-        {b.name} · {phases[b.phase]} {b.version || ''}
-      </strong>
+      <div className="diary-hero">
+        <small>
+          {b.name} · {phases[b.phase]} {b.version || ''}
+        </small>
+        {tab === 0 && a && (
+          <>
+            <h2>
+              {shortDate(day)} · {tr(a.name)}
+            </h2>
+            <div role="status">
+              {tr('Отмечено')} {eligible.length - pending.length}/{eligible.length}
+            </div>
+            <progress value={eligible.length - pending.length} max={eligible.length || 1} />
+            {!a.winner && pending.length > 0 && (
+              <div>
+                {tr('Ожидает оценки')} ·{' '}
+                {pending
+                  .slice(0, 3)
+                  .map((p) => p.name)
+                  .join(', ')}{' '}
+                {pending.length > 3 ? '+' + (pending.length - 3) : ''}
+              </div>
+            )}
+          </>
+        )}
+      </div>
       {dialog}
       {(failure || conflict) && (
         <section role="alert">
@@ -249,7 +282,7 @@ export function CampDiary({ cid }: { cid: string }) {
                 </select>
               </label>
             )}
-            {(tab === 0 || tab === 2) && a && <strong>{tr(a.name)}</strong>}
+            {tab === 2 && a && <strong>{tr(a.name)}</strong>}
             {tab === 0 && a && (
               <>
                 <p>
@@ -257,26 +290,16 @@ export function CampDiary({ cid }: { cid: string }) {
                     ? tr('Можно выбрать нескольких победителей за день.')
                     : tr('Оценки тренеров за день усредняются.')}
                 </p>
-                <p role="status">
-                  {tr('Отмечено')}{' '}
-                  {
-                    subjects.filter(
-                      (p) =>
-                        b.marks.some(
-                          (m) => m.subject === p.id && m.author === b.me && m.nomination === a.id && m.day === day,
-                        ) &&
-                        (a.room || present(p.id)),
-                    ).length
-                  }
-                  /{subjects.filter((p) => a.room || present(p.id)).length}
-                </p>
                 {!subjects.length && <p>{tr('Нет участников на эту дату')}</p>}
                 {subjects.map((p) => {
                   const marks = b.marks.filter((m) => m.day === day && m.nomination === a.id && m.subject === p.id);
                   const can = edit && day <= today;
                   return (
-                    <section key={p.id}>
-                      <strong>{p.name}</strong>
+                    <section key={p.id} className="diary-person">
+                      <strong>
+                        <span aria-hidden="true">{p.name.slice(0, 1)}</span>
+                        {p.name}
+                      </strong>
                       {!a.room && (
                         <div className="choices">
                           {[true, false].map((v) => (
@@ -635,20 +658,26 @@ export function DiaryFamily({ cid }: { cid: string }) {
         <p>{tr('Нет доступа к дневнику')}</p>
       ) : (
         <>
-          <div className="choices">
-            {b.children.map((x) => (
-              <button key={x.id} className={child.id === x.id ? 'ks-btn' : btn} onClick={() => pick(x.id)}>
-                {x.name}
-              </button>
-            ))}
+          <div className="diary-hero">
+            <small>{b.version ? tr('Утвержденные итоги') + ' · ' + b.version : tr('Предварительные итоги')}</small>
+            {b.children.length === 1 ? (
+              <h2>{child.name}</h2>
+            ) : (
+              <div className="choices">
+                {b.children.map((x) => (
+                  <button key={x.id} className={child.id === x.id ? 'ks-btn' : btn} onClick={() => pick(x.id)}>
+                    {x.name}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           {child.guest && <Consent key={child.id} item={child} reload={reload} />}
-          <h2>{b.version ? tr('Утвержденные итоги') + ' · ' + b.version : tr('Предварительные итоги')}</h2>
           {!b.started || !child.results?.length ? (
             <p>{tr('Пока нет отметок')}</p>
           ) : (
             child.results.map((x, i) => (
-              <section key={child.id + i}>
+              <section className="diary-result" key={child.id + i}>
                 <strong>
                   {tr(x.name)} ·{' '}
                   {x.winner
@@ -657,9 +686,18 @@ export function DiaryFamily({ cid }: { cid: string }) {
                       : tr('Нет побед')
                     : (x.value?.toFixed(1) ?? tr('Ожидает оценки'))}
                 </strong>
+                {!x.winner && x.value != null && (
+                  <div className="diary-scale" aria-hidden="true">
+                    {[0, 1, 2, 3, 4].map((n) => (
+                      <i key={n}>
+                        <b style={{ width: Math.max(0, Math.min(1, (x.value ?? 0) - n)) * 100 + '%' }} />
+                      </i>
+                    ))}
+                  </div>
+                )}
                 <p>
                   {x.unit && x.unit + ' · '}
-                  {x.start} — {x.end}
+                  {shortDate(x.start)} — {shortDate(x.end)}
                 </p>
                 {!x.winner && x.value != null && !x.qualified && <p>{tr('Недостаточно оценок для зачета')}</p>}
                 {x.average != null && (
@@ -673,7 +711,8 @@ export function DiaryFamily({ cid }: { cid: string }) {
                   </summary>
                   {x.days?.map((d) => (
                     <p key={d.day}>
-                      {d.day} · {x.winner ? (d.value ? tr('Победа') : '—') : (d.value?.toFixed(1) ?? tr('Ожидает оценки'))}
+                      {shortDate(d.day)} ·{' '}
+                      {x.winner ? (d.value ? tr('Победа') : '—') : (d.value?.toFixed(1) ?? tr('Ожидает оценки'))}
                     </p>
                   ))}
                 </details>
