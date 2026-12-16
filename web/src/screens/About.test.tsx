@@ -6,6 +6,14 @@ import About from './About';
 describe('«О клубе» для гостя', () => {
   const open = (name: RegExp | string) => fireEvent.click(screen.getByRole('button', { name }));
 
+  it('действующая семья переходит к выбору роли без заявки', () => {
+    let choosing = false;
+    render(<About role="guest" onChangeRole={() => { choosing = true; }} />);
+    open('Уже занимаемся — выбрать роль');
+    expect(choosing).toBe(true);
+    expect(fake.rpcCalls('lead_submit_app')).toHaveLength(0);
+  });
+
   it('главный экран: плитки разделов, запись на пробную и канал', () => {
     render(<About role="guest" onChangeRole={() => undefined} />);
     expect(screen.getByText('2–9 января · Hotel Surami')).toBeInTheDocument();
@@ -136,11 +144,13 @@ describe('«О клубе» для гостя', () => {
     fake.rpc.lead_submit_app = () => 'lead-1';
     render(<About role="guest" onChangeRole={() => undefined} />);
     fireEvent.click(screen.getByRole('button', { name: 'Записаться на пробную' }));
-    fireEvent.change(screen.getByLabelText('Ваше имя'), { target: { value: 'Мама' } });
     fireEvent.change(screen.getByLabelText('Имя и фамилия ребенка'), { target: { value: 'Иван Петров' } });
     fireEvent.change(screen.getByLabelText('Год рождения ребенка'), { target: { value: String(new Date().getFullYear() - 8) } });
-    fireEvent.change(screen.getByLabelText('Телефон'), { target: { value: '+995 555 12 34 56' } });
     fireEvent.change(screen.getByLabelText('Удобный филиал'), { target: { value: 'Isani' } });
+    open('К контактам');
+    fireEvent.change(screen.getByLabelText('Ваше имя'), { target: { value: 'Мама' } });
+    fireEvent.change(screen.getByLabelText('Телефон'), { target: { value: '+995 555 12 34 56' } });
+    open('Проверить заявку');
     const send = screen.getByRole('button', { name: 'Отправить заявку' });
     expect(send).toBeDisabled();
     fireEvent.click(screen.getByRole('checkbox'));
@@ -160,10 +170,12 @@ describe('«О клубе» для гостя', () => {
     fake.rpc.lead_submit_app = () => ({ error: { message: 'too many leads' } });
     render(<About role="guest" onChangeRole={() => undefined} />);
     fireEvent.click(screen.getByRole('button', { name: 'Записаться на пробную' }));
-    fireEvent.change(screen.getByLabelText('Ваше имя'), { target: { value: 'Мама' } });
     fireEvent.change(screen.getByLabelText('Имя и фамилия ребенка'), { target: { value: 'Иван Петров' } });
     fireEvent.change(screen.getByLabelText('Год рождения ребенка'), { target: { value: String(new Date().getFullYear() - 8) } });
+    open('К контактам');
+    fireEvent.change(screen.getByLabelText('Ваше имя'), { target: { value: 'Мама' } });
     fireEvent.change(screen.getByLabelText('Телефон'), { target: { value: '+995 555 12 34 56' } });
+    open('Проверить заявку');
     fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(screen.getByRole('button', { name: 'Отправить заявку' }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Сегодня уже отправлено три заявки'));
