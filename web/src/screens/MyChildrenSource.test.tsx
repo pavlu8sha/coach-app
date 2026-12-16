@@ -9,6 +9,7 @@ import { fake } from '../test/fakeSupabase';
 import Matches from './Matches';
 import MyKids from './MyKids';
 import Payments from './Payments';
+import { FALLBACK_PAYMENT_INFO } from '../lib/paymentInfo';
 
 const KID = { player_id: 'p1', full_name: 'Аня Серверная', group_id: 'g1', group_name: 'U9' };
 // строка связи, которую прежний клиентский фильтр скрыл бы (старое поле отзыва не пустое): сервер ее допускает; другая строка в таблице сервером не названа
@@ -26,6 +27,27 @@ beforeEach(() => {
   fake.rpc.match_tournaments = () => [];
   fake.rpc.my_tournaments = () => [];
   fake.rpc.child_linked = () => false;
+});
+
+it('Оплата: ошибки реквизитов и списка детей восстанавливаются независимо', async () => {
+  fake.rpc.my_children = () => ({ data: null, error: { message: 'offline' } });
+  fake.errors.payment_info = 'offline';
+  render(<Payments />);
+  const retryChildren = await screen.findByRole('button', { name: 'Повторить' });
+  const retryDetails = await screen.findByRole('button', { name: 'Повторить загрузку реквизитов' });
+
+  delete fake.errors.payment_info;
+  fake.db.payment_info = [{ ...FALLBACK_PAYMENT_INFO, updated_at: FALLBACK_PAYMENT_INFO.updatedAt }];
+  fake.rpc.my_children = () => [KID];
+  fireEvent.click(retryChildren);
+  expect(await screen.findByText(KID.full_name)).toBeInTheDocument();
+  expect(screen.getByText('Не удалось загрузить актуальные реквизиты.')).toBeInTheDocument();
+  expect(fake.rpcCalls('my_children')).toHaveLength(2);
+
+  fireEvent.click(retryDetails);
+  expect(await screen.findByRole('heading', { name: 'Реквизиты для оплаты' })).toBeInTheDocument();
+  expect(screen.getByText(KID.full_name)).toBeInTheDocument();
+  expect(fake.rpcCalls('my_children')).toHaveLength(2);
 });
 
 describe('К1: список детей из my_children()', () => {

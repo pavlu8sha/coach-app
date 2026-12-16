@@ -136,3 +136,17 @@ describe('переключатель периода (14.12)', () => {
     expect(tabs.className).not.toContain('many');
   });
 });
+
+it('историческая причина отдельна от пропуска и отсутствия отметки', async () => {
+  fake.rpc.player_training_history = () => [tr(today, 'excused', { title: 'Старая причина' }), tr(today, 'absent', { title: 'Пропуск' }), tr(today, 'unmarked', { title: 'Не заполнили' })];
+  render(<PlayerAttendanceTab playerId="p1" />);
+  const history = await screen.findByRole('button', { name: /Уважительная причина/ });
+  fireEvent.click(history);
+  expect(screen.getByText('Старая причина')).toBeInTheDocument();
+  expect(screen.queryByText('Пропуск')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /Нет отметки/ }));
+  expect(screen.getByText('Не заполнили')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /Все тренировки/ }));
+  expect(screen.getByText('Пропуск')).toBeInTheDocument();
+  expect(calls()).toHaveLength(1);
+});

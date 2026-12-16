@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0305 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0307 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -608,6 +608,106 @@ with m(migration, applied) as (values
     and pg_get_functiondef(to_regprocedure('public.camp_notify_event()')) like '%camp_signup_notify_enabled%'
     and pg_get_functiondef(to_regprocedure('public.camp_notify_event()')) like '%camp_notify_enabled(c.club_id)%'
   ), false)),
+  ('0295_trainer_registry', coalesce((
+    (select count(*) = 2 from pg_class where oid in (to_regclass('public.trainers'),to_regclass('public.trainer_groups'))
+      and relrowsecurity
+      and not has_table_privilege('authenticated',oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      and not has_table_privilege('anon',oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      and not has_table_privilege('service_role',oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'))
+    and (select count(*) = 5 from pg_proc p where p.oid in (
+      to_regprocedure('public.trainer_list(boolean)'),to_regprocedure('public.trainer_save(uuid,integer,text,uuid[])'),
+      to_regprocedure('public.trainer_set_status(uuid,integer,text)'),to_regprocedure('public.trainer_account(text)'),
+      to_regprocedure('public.trainer_link_user(uuid,integer,uuid)'))
+      and p.prosecdef and p.proconfig = array['search_path=""']
+      and has_function_privilege('authenticated',p.oid,'execute')
+      and not has_function_privilege('anon',p.oid,'execute')
+      and not has_function_privilege('service_role',p.oid,'execute')
+      and not exists (select 1 from aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+                      where a.privilege_type='EXECUTE' and a.grantee not in (p.proowner,(select oid from pg_roles where rolname = 'authenticated'))))
+  ), false)),
+  ('0296_attendance_preserve_history', coalesce((
+    exists (select 1 from pg_trigger t where t.tgrelid = to_regclass('public.attendance')
+      and t.tgname = 'attendance_no_new_excused' and t.tgenabled in ('O', 'A') and not t.tgisinternal
+      and t.tgfoid = to_regprocedure('public.attendance_no_new_excused()'))
+    and pg_get_functiondef(to_regprocedure('public.mark_attendance(uuid,jsonb)')) like '%then continue; end if;%'
+  ), false)),
+  ('0297_parent_calendar_additions', coalesce((
+    select p.prosecdef and p.proconfig = array['search_path=""']
+      and has_function_privilege('authenticated', p.oid, 'execute')
+      and not has_function_privilege('anon', p.oid, 'execute')
+      and not has_function_privilege('service_role', p.oid, 'execute')
+      and p.prosrc like '%parent_access_ok%' and p.prosrc like '%club_event_participants%' and p.prosrc like '%camp_participants%'
+      from pg_proc p where p.oid = to_regprocedure('public.parent_calendar_additions(uuid,date,date)')
+  ), false)),
+  ('0298_child_calendar', coalesce((
+    select p.prosecdef and p.proconfig = array['search_path=""']
+      and has_function_privilege('authenticated', p.oid, 'execute')
+      and not has_function_privilege('anon', p.oid, 'execute')
+      and not has_function_privilege('service_role', p.oid, 'execute')
+      and p.prosrc like '%child_links%' and p.prosrc like '%is_self_player%'
+      and to_regprocedure('calendar_private.child_calendar_rows(uuid,date,date)') is not null
+      and not has_function_privilege('authenticated', to_regprocedure('calendar_private.child_calendar_rows(uuid,date,date)'), 'execute')
+      from pg_proc p where p.oid = to_regprocedure('public.child_calendar(date,date)')
+  ), false)),
+  ('0300_training_log_rpc_club_scope', coalesce((
+    to_regprocedure('public.tl_legacy_admin_club()') is not null
+    and not has_function_privilege('anon', to_regprocedure('public.tl_legacy_admin_club()'), 'execute')
+    and not has_function_privilege('authenticated', to_regprocedure('public.tl_legacy_admin_club()'), 'execute')
+    and not has_function_privilege('service_role', to_regprocedure('public.tl_legacy_admin_club()'), 'execute')
+    and (select count(*) = 3 from pg_proc p where p.oid in (
+      to_regprocedure('public.tl_add(date,text,text,text,time,time,text,boolean)'),
+      to_regprocedure('public.tl_confirm(date,text,text,time,time,text,text[])'),
+      to_regprocedure('public.tl_edit_session(date,text,time,time,time,text)'))
+      and p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%public.tl_legacy_admin_club()%')
+  ), false)),
+  ('0301_camp_pay_idempotency', coalesce((
+    to_regclass('public.camp_payments_request_uq') is not null
+    and to_regprocedure('public.camp_pay(uuid,numeric,text,date,text,text)') is not null
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.camp_pay(uuid,numeric,text,date,text,text,uuid)')
+      and p.prosecdef and p.proconfig = array['search_path=""'] and p.prorettype = 'jsonb'::regtype
+      and p.prosrc like '%on conflict (recorded_by, request_id)%'
+      and has_function_privilege('authenticated', p.oid, 'execute')
+      and not has_function_privilege('anon', p.oid, 'execute')
+      and not has_function_privilege('service_role', p.oid, 'execute'))
+  ), false)),
+  ('0302_match_lifecycle_delete_guards', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.assert_empty_match_draft(public.matches)')
+      and p.prosrc like '%draft has related data%' and not has_function_privilege('authenticated', p.oid, 'execute'))
+    and exists (select 1 from pg_trigger t where t.tgrelid = to_regclass('public.matches')
+      and t.tgname = 'matches_lifecycle_guard_del' and t.tgenabled = 'O'
+      and pg_get_functiondef(t.tgfoid) like '%public.assert_empty_match_draft(old)%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.set_match_technical(uuid,boolean)')
+      and p.prosrc like '%for update%' and p.prosrc like '%match is a draft%' and p.prosrc like '%match is cancelled%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.delete_match(uuid)')
+      and p.prosrc like '%for update%' and p.prosrc like '%public.assert_empty_match_draft(mt)%')
+  ), false)),
+  ('0303_serialize_fee_mutations', coalesce((
+    (select count(*) = 10 from pg_proc p where p.oid in (
+      to_regprocedure('public.event_discount(uuid,uuid,numeric,text)'),
+      to_regprocedure('public.match_discount(uuid,uuid,numeric,text)'),
+      to_regprocedure('public.event_cancel_payment(uuid)'),
+      to_regprocedure('public.match_cancel_payment(uuid)'),
+      to_regprocedure('public.event_set_fee(uuid,numeric)'),
+      to_regprocedure('public.match_set_fee(uuid,numeric)'),
+      to_regprocedure('public.event_roster_remove(uuid,uuid)'),
+      to_regprocedure('public.match_fee_remove(uuid,uuid)'),
+      to_regprocedure('public.rsvp_fee_drop(uuid,uuid[])'),
+      to_regprocedure('public.rsvp_fee_resync(uuid,numeric,numeric)'))
+      and p.prosecdef and p.proconfig @> array['search_path=public, pg_temp'] and p.prosrc like '%for update%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.event_set_fee(uuid,numeric)')
+      and p.prosrc like '%for no key update%')
+  ), false)),
+  ('0304_explicit_champ_guest_fees', coalesce((
+    exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'matches' and column_name = 'guest_fee')
+    and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'match_fees' and column_name = 'is_champ_guest')
+    and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.matches') and tgname = 'guard_champ_guest_match_input' and tgenabled in ('O', 'A'))
+    and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.match_fees') and tgname = 'guard_champ_guest_fee_input' and tgenabled in ('O', 'A'))
+    and to_regprocedure('public.match_guest_fee_assign(uuid,numeric)') is not null
+    and to_regprocedure('public.match_rsvp_create_guest_series(uuid,uuid,jsonb,numeric)') is not null
+    and to_regprocedure('public.match_rsvp_create_guest_draft(uuid,text,text,text,timestamptz,text,text,text,uuid,numeric)') is not null
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.save_match(uuid,uuid,date,text,int,int,jsonb)')
+      and p.prosrc like '%champ_guest_sync%')
+  ), false)),
   ('0305_parent_historical_paid_status', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.parent_dues_with_payment_status()')
       and p.prosecdef and p.provolatile = 's'
@@ -615,6 +715,22 @@ with m(migration, applied) as (values
       and p.prosrc like '%parent_access_ok%' and p.prosrc like '%parent_debt_enabled%'
       and not has_function_privilege('anon', p.oid, 'execute')
       and has_function_privilege('authenticated', p.oid, 'execute'))
+  ), false)),
+  ('0306_match_rsvp_canonical_fee', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_fee_add(uuid,uuid[],numeric)')
+      and p.prosrc like '%effective_fee := mt.fee%' and p.prosrc like '%match_invitations%'
+      and p.prosrc like '%champ_guest_scope%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_set_fee(uuid,numeric)')
+      and p.prosrc like '%fee is managed in match details%' and p.prosrc like '%order by f.player_id for update%')
+  ), false)),
+  ('0307_match_fee_numeric_bounds', coalesce((
+    to_regprocedure('public.normalize_ordinary_match_fee(numeric)') is not null
+    and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.matches')
+      and tgname = 'match_fee_finite_guard' and tgenabled in ('O', 'A'))
+    and (select count(*) = 3 from pg_proc p where p.oid in (
+      to_regprocedure('public.match_rsvp_create_draft(uuid,text,text,text,timestamptz,text,text,text,uuid,numeric)'),
+      to_regprocedure('public.match_rsvp_update(uuid,jsonb)'),
+      to_regprocedure('public.match_fee_set_started(uuid,numeric)')) and p.prosrc like '%normalize_ordinary_match_fee%')
   ), false))
 ),
 overrides(migration, status) as (

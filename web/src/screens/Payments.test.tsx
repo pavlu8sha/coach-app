@@ -1,3 +1,4 @@
+import { FALLBACK_PAYMENT_INFO } from '../lib/paymentInfo';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
@@ -12,6 +13,7 @@ const BENEFICIARY = 'F.C. Kickstart LLC';
 
 function seed(withKids = true) {
   fake.reset();
+  fake.db.payment_info = [{ ...FALLBACK_PAYMENT_INFO, updated_at: FALLBACK_PAYMENT_INFO.updatedAt }];
   fake.db.player_guardians = withKids ? [{ user_id: 'u', consent_revoked_at: null, players: { id: 'p1', full_name: 'Аня' } }] : [];
   fake.db.payments = [];
   fake.rpc.parent_debts = () => [];

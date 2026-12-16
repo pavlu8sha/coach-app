@@ -155,8 +155,8 @@ export default function Payments() {
           )}
           {visitMonths.map(([m, v]) => (
             <div className="ks-slot" key={`v${m}`}>
-              <span>{tr('Визиты · {x}', { x: monthName(m) })}<br /><span className="muted">{tr('{x}, начислено {x2}', { x: visitsWord(v.n), x2: gel(v.due) })}</span></span>
-              {v.historical > 0 && <span className="muted">{historicalLabel(v.historical)}</span>}
+              <span className="ks-slot-main">{tr('Визиты · {x}', { x: monthName(m) })}<br /><span className="muted">{tr('{x}, начислено {x2}', { x: visitsWord(v.n), x2: gel(v.due) })}</span></span>
+              {v.historical > 0 && <div className="muted ks-slot-main">{historicalLabel(v.historical)}</div>}
               {(v.debt > 0 || v.historical === 0 || v.confirmed > 0) && <Pill tone={v.debt > 0 ? 'warning' : 'success'} dot>{v.debt === 0 ? gel(v.confirmed) : tr('{x} из {x2}', { x: Number.isInteger(v.confirmed) ? v.confirmed : v.confirmed.toFixed(2), x2: gel(v.due) })}</Pill>}
             </div>
           ))}
@@ -176,8 +176,8 @@ export default function Payments() {
               <h3>{tr('Исторические отметки')}</h3>
               {historical.map((d, i) => (
                 <div className="ks-slot" key={d.kind + i}>
-                  <span>{d.title}</span>
-                  <span className="muted">{historicalLabel(historicalPaid(d))}</span>
+                  <span className="ks-slot-main">{d.title}</span>
+                  <div className="muted ks-slot-main">{historicalLabel(historicalPaid(d))}</div>
                 </div>
               ))}
             </div>
