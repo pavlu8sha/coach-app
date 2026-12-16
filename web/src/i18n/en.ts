@@ -3764,4 +3764,15 @@ export const EN: Record<string, string> = {
   'Отменить ставку на событие: {staff}, {x}': 'Cancel event rate: {staff}, {x}',
   'Ставка': 'Rate',
   'Сумма на это событие, ₾': 'Amount for this event, ₾',
+  // «Требует внимания» в «Еще» (#1004)
+  'Ошибка': 'Error',
+  'Новые заявки': 'New applications',
+  'Отмены записей ждут решения': 'Cancelled bookings need a decision',
+  'Долги игроков': 'Player debts',
+  'Ждут первого контакта': 'Waiting for the first contact',
+  'Решить, что делать с оплатой: перенести, вернуть или оставить': 'Decide what to do with the payment: transfer, refund or keep',
+  'Игроков с долгом: {x}, всего {x2}': 'Players with debts: {x}, total {x2}',
+  'Не удалось проверить: {x}. Нажмите, чтобы повторить': 'Could not check: {x}. Tap to try again',
+  'Проверяю заявки, отмены и долги…': 'Checking applications, cancellations and debts…',
+  'Новых заявок, отмен без решения и долгов нет': 'No new applications, open cancellations or debts',
 };

@@ -1,0 +1,95 @@
+import { useEffect, useState } from 'react';
+import { errMsg } from '../lib/coach';
+import { supabase } from '../lib/supabase';
+import type { SectionId } from '../lib/adminMenu';
+import { ListRow, Pill } from '../ui/components';
+import { gel } from './MonthPayments';
+import { tr } from '../i18n';
+
+// «Требует внимания» (#1004, первая версия): дела администратора из уже хранимых данных, без своих статусов и реестров.
+// Каждый источник читается отдельно: сбой одного показывается как ошибка этой строки, а не как «дел нет».
+// Счетчики заявок и отмен — запросы только числа (head), долги — та же сводка club_dues, что и «Все долги»,
+// поэтому ее результат держится 5 минут и не пересчитывается при каждом открытии «Еще».
+
+export type SignalId = 'leads' | 'cancel' | 'debts';
+/** Куда ведет строка: раздел и состояние его экрана (вкладка), как если бы администратор открыл его сам. */
+export interface SignalTarget { section: SectionId; ui: { key: string; value: string; entry: 'list' | 'section' }[] }
+interface Signal { id: SignalId; title: string; count: number | null; sum?: number; error: string | null }
+
+export const TARGETS: Record<SignalId, SignalTarget> = {
+  leads: { section: 'leads', ui: [] },
+  cancel: { section: 'ind', ui: [{ key: 'ind.tab', value: 'cancel', entry: 'list' }] },
+  debts: { section: 'money', ui: [{ key: 'sub', value: 'debtors', entry: 'list' }, { key: 'db.view', value: 'all', entry: 'section' }] },
+};
+
+const DEBT_TTL = 5 * 60 * 1000;
+let debtCache: { at: number; players: number; sum: number } | null = null;
+/** Сброс кэша сводки долгов (тесты и принудительное обновление). */
+export const resetAttentionCache = () => { debtCache = null; };
+
+async function countWhere(table: string, column: string, value: string): Promise<{ count: number | null; error: string | null }> {
+  const r = await supabase.from(table).select('id', { count: 'exact', head: true }).eq(column, value);
+  if (r.error) return { count: null, error: errMsg(r.error) };
+  return r.count === null || r.count === undefined ? { count: null, error: tr('Нет данных') } : { count: r.count, error: null };
+}
+
+async function loadDebts(force: boolean): Promise<{ count: number | null; sum?: number; error: string | null }> {
+  if (!force && debtCache && Date.now() - debtCache.at < DEBT_TTL) return { count: debtCache.players, sum: debtCache.sum, error: null };
+  const r = await supabase.rpc('club_dues');
+  if (r.error) return { count: null, error: errMsg(r.error) };
+  const byPlayer = new Map<string, number>();
+  ((r.data ?? []) as { player_id: string; debt: number }[]).forEach(x => { const d = Number(x.debt); if (d > 0) byPlayer.set(x.player_id, (byPlayer.get(x.player_id) ?? 0) + d); });
+  const sum = Math.round([...byPlayer.values()].reduce((s, x) => s + x, 0) * 100) / 100;
+  debtCache = { at: Date.now(), players: byPlayer.size, sum };
+  return { count: byPlayer.size, sum, error: null };
+}
+
+/** Загрузка всех сигналов: каждый источник независим, ошибка одного не скрывает остальные. */
+export async function loadSignals(force = false): Promise<Signal[]> {
+  const [leads, cancel, debts] = await Promise.all([
+    countWhere('trials', 'status', 'new').catch(() => ({ count: null, error: tr('Не удалось загрузить') })),
+    countWhere('booking_cancellations', 'status', 'awaiting').catch(() => ({ count: null, error: tr('Не удалось загрузить') })),
+    loadDebts(force).catch(() => ({ count: null, error: tr('Не удалось загрузить') })),
+  ]);
+  return [
+    { id: 'leads', title: tr('Новые заявки'), ...leads },
+    { id: 'cancel', title: tr('Отмены записей ждут решения'), ...cancel },
+    { id: 'debts', title: tr('Долги игроков'), ...debts },
+  ];
+}
+
+const subOf = (s: Signal): string => {
+  if (s.error) return tr('Не удалось проверить: {x}. Нажмите, чтобы повторить', { x: s.error });
+  if (s.id === 'leads') return tr('Ждут первого контакта');
+  if (s.id === 'cancel') return tr('Решить, что делать с оплатой: перенести, вернуть или оставить');
+  return tr('Игроков с долгом: {x}, всего {x2}', { x: String(s.count), x2: gel(s.sum ?? 0) });
+};
+
+/** Блок «Требует внимания» вверху «Еще»: только строки, где есть что делать, или ошибка загрузки. */
+export default function Attention({ onOpen }: { onOpen: (t: SignalTarget) => void }) {
+  const [signals, setSignals] = useState<Signal[] | null>(null);
+  const [reload, setReload] = useState(0);
+  useEffect(() => {
+    let live = true;
+    void loadSignals(reload > 0).then(s => { if (live) setSignals(s); });
+    return () => { live = false; };
+  }, [reload]);
+
+  const shown = (signals ?? []).filter(s => s.error || (s.count ?? 0) > 0);
+  return (
+    <div>
+      <p className="ks-label">{tr('Требует внимания')}</p>
+      {!signals ? <p className="muted">{tr('Проверяю заявки, отмены и долги…')}</p>
+        : shown.length === 0 ? <p className="muted">{tr('Новых заявок, отмен без решения и долгов нет')}</p>
+        : shown.map(s => (
+          <ListRow
+            key={s.id}
+            title={s.title}
+            sub={[subOf(s)]}
+            end={s.error ? <Pill tone="danger">{tr('Ошибка')}</Pill> : <Pill tone="warning">{String(s.count)}</Pill>}
+            onClick={() => (s.error ? (setSignals(null), setReload(n => n + 1)) : onOpen(TARGETS[s.id]))}
+          />
+        ))}
+    </div>
+  );
+}
