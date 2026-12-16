@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0312 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0314 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -523,6 +523,10 @@ with m(migration, applied) as (values
     and not has_function_privilege('anon', to_regprocedure('public.club_dues()'), 'execute')
     and pg_get_functiondef(to_regprocedure('public.club_dues()')) like '%is_admin()%'
     and pg_get_functiondef(to_regprocedure('public.club_dues()')) like '%club_event_current_club()%'
+  ), false)),
+  ('0314_attendance_stats_exit', coalesce((
+    pg_get_functiondef(to_regprocedure('public.attendance_stats(date,date)')) like '%m.d <= m.ends_on%'
+    and pg_get_functiondef(to_regprocedure('public.attendance_stats(date,date)')) like '%m.exit_state is distinct from ''inactive''%'
   ), false)),
   ('0287_attendance_stats_group_dates', coalesce((
     to_regprocedure('public.attendance_stats(date,date)') is not null
