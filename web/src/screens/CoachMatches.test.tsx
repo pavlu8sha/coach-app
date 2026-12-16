@@ -677,7 +677,7 @@ describe('«Новое событие»', () => {
         { ...base, id: 'm4', played_on: '2026-12-16', starts_at: '2026-12-16T16:00:00+04:00', opponent: 'Сегодня вечером' },
         { ...base, id: 'm2', played_on: '2026-12-16', starts_at: '2026-12-16T10:00:00+04:00', opponent: 'Сегодня утром' },
         { ...base, id: 'm3', played_on: '2026-12-16', opponent: 'Сегодня без времени' },
-        { ...base, id: 'm6', played_on: '2026-12-19', opponent: 'Отменённый будущий', lifecycle_status: 'cancelled' },
+        { ...base, id: 'm6', played_on: '2026-12-19', opponent: 'Отмененный будущий', lifecycle_status: 'cancelled' },
         { ...base, id: 'm7', played_on: '2026-12-15', opponent: 'Вчера нет счета' },
         { ...base, id: 'm8', played_on: '2026-12-16', opponent: 'Сегодня сыграли', goals_for: 2, goals_against: 1 },
         { ...base, id: 'm9', played_on: '2026-12-19', opponent: 'Технический итог', technical: true, goals_for: 3, goals_against: 0 },
@@ -703,10 +703,10 @@ describe('«Новое событие»', () => {
       ]);
       expect(mixed.getByRole('button', { name: /Сегодня утром.*10:00.*Без счета/ })).toBeInTheDocument();
       const disclosure = mixed.getByRole('button', { name: 'История матчей (5)', expanded: false });
-      expect(mixed.queryByRole('button', { name: /Отменённый будущий|Вчера нет счета|Сегодня сыграли|Технический итог|Отложенный черновик/ })).toBeNull();
+      expect(mixed.queryByRole('button', { name: /Отмененный будущий|Вчера нет счета|Сегодня сыграли|Технический итог|Отложенный черновик/ })).toBeNull();
       fireEvent.click(disclosure);
       expect(mixed.getByRole('button', { name: /Отложенный черновик.*Черновик/ })).toBeInTheDocument();
-      expect(mixed.getByRole('button', { name: /Отменённый будущий.*Отменен/ })).toBeInTheDocument();
+      expect(mixed.getByRole('button', { name: /Отмененный будущий.*Отменен/ })).toBeInTheDocument();
       expect(mixed.getByRole('button', { name: /Вчера нет счета.*Без счета/ })).toBeInTheDocument();
       expect(mixed.getByRole('button', { name: /Сегодня сыграли.*2:1/ })).toBeInTheDocument();
       expect(mixed.getByRole('button', { name: /Технический итог.*3:0/ })).toBeInTheDocument();

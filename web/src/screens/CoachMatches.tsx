@@ -277,7 +277,7 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
   // команды для «Добавить матч»: свои группы тренера; у администратора и тренера со всеми командами — все команды клуба
   const addTeams = [...new Set((showAll ? [...groups.map(g => g.name), ...matches.map(m => m.team), ...events.map(e => e.team)] : groups.map(g => g.name)).filter(playsMatches).map(matchTeam))].sort(compareGroups);
   if (other.length) sections.push({ key: 'other', title: byTour.size ? tr('Матчи без соревнования') : tr('Матчи'), items: other });
-  // Состояние берём только из события, а не из дат или частично загруженных игр.
+  // Состояние берем только из события, а не из дат или частично загруженных игр.
   sections.sort((a, b) => Number(Boolean(a.event && isFinished(a.event))) - Number(Boolean(b.event && isFinished(b.event))));
   const clubDay = toTbilisiLocal(new Date().toISOString()).slice(0, 10);
   const renderMatch = (m: Match, standalone: boolean, upcomingDay?: string, when?: string) => {
