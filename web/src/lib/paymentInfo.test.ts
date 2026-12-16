@@ -1,7 +1,9 @@
+import { renderHook, waitFor } from '@testing-library/react';
+import { fake } from '../test/fakeSupabase';
 import { describe, expect, it } from 'vitest';
 import sql from '../../../db/migrations/0099_payment_info.sql?raw';
 import { PAYMENT_DETAILS, PAYMENT_RULES } from './clubInfo';
-import { FALLBACK_PAYMENT_INFO, parsePaymentInfo } from './paymentInfo';
+import { FALLBACK_PAYMENT_INFO, parsePaymentInfo, usePaymentInfo } from './paymentInfo';
 
 const details = FALLBACK_PAYMENT_INFO.details;
 const rules = FALLBACK_PAYMENT_INFO.rules;
@@ -13,7 +15,7 @@ describe('Реквизиты и правила оплаты: проверка з
     expect(p?.updatedAt).toBe('2026-11-03T08:00:00Z');
   });
 
-  it('любая неполадка дает null: тогда показываются утвержденные значения', () => {
+  it('поврежденные реквизиты и правила отклоняются', () => {
     expect(parsePaymentInfo(null)).toBeNull();
     expect(parsePaymentInfo({ details: details.slice(0, 3), rules })).toBeNull(); // не четыре реквизита
     expect(parsePaymentInfo({ details: [...details.slice(0, 3), { label: 'Другое поле', value: 'x' }], rules })).toBeNull(); // чужое название
@@ -33,5 +35,20 @@ describe('Миграция 0099: начальные значения совпа�
 
   it('правила', () => {
     expect(part('rules')).toEqual(PAYMENT_RULES);
+  });
+});
+
+describe('usePaymentInfo', () => {
+  const row = { details, rules, updated_at: '2026-11-03' };
+  it.each([
+    ['empty', []], ['error', []], ['invalid', [{}]], ['invalid', [row, row]], ['ready', [row]],
+  ] as const)('результат чтения %s', async (status, rows) => {
+    fake.reset();
+    fake.db.payment_info = [...rows];
+    if (status === 'error') fake.errors.payment_info = 'offline';
+    const { result } = renderHook(usePaymentInfo);
+    expect(result.current.status).toBe('loading');
+    await waitFor(() => expect(result.current.status).toBe(status));
+    expect('info' in result.current).toBe(status === 'ready');
   });
 });

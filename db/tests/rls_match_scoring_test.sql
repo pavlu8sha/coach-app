@@ -87,12 +87,12 @@ select as_user('00000000-0000-0000-0000-0000000000c1');
 select throws_ok($$select delete_match((select id from matches where opponent = 'Ничья FC'))$$, '42501', 'forbidden', 'тренер не удаляет матчи');
 select throws_ok($$select recalc_match_points()$$, '42501', 'forbidden', 'тренер не пересчитывает баллы');
 select as_user('00000000-0000-0000-0000-0000000000a1');
-select lives_ok($$select delete_match((select id from matches where opponent = 'Ничья FC'))$$, 'администратор удаляет матч');
-select is((select count(*)::int from point_events where explanation like 'Гол в матче%' and player_id = '00000000-0000-0000-0000-00000000d003' and occurred_on = '2026-10-19'), 0, 'вместе с матчем удалены его автобаллы');
+select throws_ok($$select delete_match((select id from matches where opponent = 'Ничья FC'))$$, '55000', 'only draft can be deleted', 'администратор не удаляет исторический матч');
+select is((select count(*)::int from point_events where explanation like 'Гол в матче%' and player_id = '00000000-0000-0000-0000-00000000d003' and occurred_on = '2026-10-19'), 1, 'архивные автобаллы исторического матча сохраняются');
 reset role;
 insert into rules (club_id, code, version, points, explanation, active_from) values ('00000000-0000-0000-0000-00000000c001', 'match_win', 2, 5, 'Победа (новая цена)', '2026-01-01');
 select as_user('00000000-0000-0000-0000-0000000000a1');
-select is(recalc_match_points(), 4, 'пересчёт по действующим правилам охватил все матчи с составом');
+select is(recalc_match_points(), 5, 'пересчёт по действующим правилам охватил все матчи с составом');
 select is(pts('00000000-0000-0000-0000-00000000d001'), 12, 'после пересчёта победа стоит 5: (5 + гол 1) + поражение 1 + победа 5');
 
 select * from finish();
