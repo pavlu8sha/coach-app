@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0314 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0327 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -735,7 +735,14 @@ with m(migration, applied) as (values
       to_regprocedure('public.match_rsvp_create_draft(uuid,text,text,text,timestamptz,text,text,text,uuid,numeric)'),
       to_regprocedure('public.match_rsvp_update(uuid,jsonb)'),
       to_regprocedure('public.match_fee_set_started(uuid,numeric)')) and p.prosrc like '%normalize_ordinary_match_fee%')
-  ), false))
+  ), false)),
+  ('0327_club_dues_home_branch', exists (
+    select 1 from pg_proc p where p.oid = to_regprocedure('public.club_dues_home_branch()')
+     and not p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
+     and has_function_privilege('authenticated',p.oid,'execute')
+     and not has_function_privilege('anon',p.oid,'execute') and not has_function_privilege('service_role',p.oid,'execute')
+     and p.prosrc like '%public.club_dues()%'
+     and p.prosrc like '%g.id = p.group_id and g.club_id = p.club_id%'))
 ),
 overrides(migration, status) as (
   select '0047_ind_no_autobook', case

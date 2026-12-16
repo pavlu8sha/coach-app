@@ -294,8 +294,8 @@ $PSQL -q -d postgres -c "drop database if exists $mu76"
 preflight_partial "без 0278" '0278_owner_request_id' 0278_owner_request_id
 # 0284 (#719, передача наличных): на базе без неё preflight не падает (to_regclass/to_regprocedure), строка 0284 даёт NOT_APPLIED.
 preflight_partial "без 0284" '0284_cash_handover' 0284_cash_handover
-# 0286 (#269, «Все долги»): на базе без нее preflight не падает (to_regprocedure), строка 0286 дает NOT_APPLIED.
-preflight_partial "без 0286" '0286_club_dues' 0286_club_dues
+# 0327 использует club_dues() из 0286: тестируем preflight на базе без обеих миграций.
+preflight_partial "без 0286 и 0327" '0286_club_dues|0327_club_dues_home_branch' 0286_club_dues 0327_club_dues_home_branch
 # 0288 (#988, напоминания должникам): на базе без нее (и без зависящей от нее 0291) preflight не падает (to_regclass/to_regprocedure), строки дают NOT_APPLIED.
 preflight_partial "без 0288 и 0291" '0288_debt_reminders|0291_debt_reminder_no_access' 0288_debt_reminders 0291_debt_reminder_no_access
 # 0291 (причина no_access): на базе с 0288 без 0291 строка 0291 дает NOT_APPLIED, а 0288 остается примененной.

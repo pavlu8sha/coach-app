@@ -9,11 +9,11 @@ import { gel, monthName } from './MonthPayments';
 import { useNavState } from '../nav';
 import { tr, trn } from '../i18n';
 
-/** Строка club_dues() (0286): одно открытое обязательство игрока. */
+/** Строка club_dues_home_branch() (0327): одно открытое обязательство игрока. */
 export interface DueRow {
   player_id: string; full_name: string; player_status: string; group_name: string | null;
   kind: string; ref_id: string; detail: string | null; extra: string | null; on_date: string | null; location: string | null;
-  due: number; paid: number; debt: number;
+  due: number; paid: number; debt: number; home_location: string | null;
 }
 
 /** Направления в порядке «Приема оплат». */
@@ -44,11 +44,8 @@ export function dueTitle(r: DueRow): string {
   }
 }
 
-// 0286 возвращает в location как филиалы, так и места занятий, сборов и мероприятий.
-const branchOfRow = (r: DueRow) =>
-  (r.kind === 'sub' || r.kind === 'eq' || r.kind === 'extra' || r.kind === 'visit' || r.kind === 'own_visit')
-    ? branchOf(r.location) ?? NO_BRANCH
-    : NO_BRANCH;
+// location остается местом услуги; домашний филиал определяется только по текущей группе.
+const branchOfRow = (r: DueRow) => branchOf(r.home_location) ?? NO_BRANCH;
 const groupOfRow = (r: DueRow) => r.group_name ?? NO_GROUP;
 
 /** Итоги по направлениям: сумма остатка и число игроков. */
@@ -75,10 +72,10 @@ export default function AllDebts() {
   useEffect(() => {
     let live = true;
     void (async () => {
-      const r = await supabase.rpc('club_dues');
+      const r = await supabase.rpc('club_dues_home_branch');
       if (!live) return;
       // ошибка загрузки — не «долгов нет»: показываем ошибку и повтор (#701)
-      if (r.error) return setError(r.error.message.includes('Could not find the function') ? tr('Сводка долгов еще не установлена в базе (миграция 0286).') : errMsg(r.error));
+      if (r.error) return setError(r.error.message.includes('Could not find the function') ? tr('Филиалы в сводке долгов еще не настроены (миграция 0327).') : errMsg(r.error));
       setRows(((r.data ?? []) as DueRow[]).map(x => ({ ...x, due: Number(x.due), paid: Number(x.paid), debt: Number(x.debt) })));
     })();
     return () => { live = false; };
@@ -86,9 +83,9 @@ export default function AllDebts() {
 
   const shown = useMemo(() => (rows ?? []).filter(r => (!kind || r.kind === kind) && (!group || groupOfRow(r) === group) && (!branch || branchOfRow(r) === branch)), [rows, kind, group, branch]);
   const players = useMemo(() => {
-    const m = new Map<string, { id: string; name: string; status: string; group: string | null; debt: number; items: DueRow[] }>();
+    const m = new Map<string, { id: string; name: string; status: string; group: string | null; branch: string; debt: number; items: DueRow[] }>();
     shown.forEach(r => {
-      const p = m.get(r.player_id) ?? { id: r.player_id, name: r.full_name, status: r.player_status, group: r.group_name, debt: 0, items: [] };
+      const p = m.get(r.player_id) ?? { id: r.player_id, name: r.full_name, status: r.player_status, group: r.group_name, branch: branchOfRow(r), debt: 0, items: [] };
       p.debt += r.debt;
       p.items.push(r);
       m.set(r.player_id, p);
@@ -144,7 +141,7 @@ export default function AllDebts() {
                 <Pill tone="danger" dot>{gel(p.debt)}</Pill>
               </div>
               <div className="ks-muted" style={{ fontSize: 13 }}>
-                {[p.group ?? tr('Без группы'), tr('позиций: {n}', { n: p.items.length })].join(' · ')}
+                {[p.group ?? tr('Без группы'), p.branch === NO_BRANCH ? tr('Не определен') : p.branch, tr('позиций: {n}', { n: p.items.length })].join(' · ')}
                 {p.status !== 'active' && <> <Pill tone={statusTone(p.status)}>{tr(statusLabel(p.status))}</Pill></>}
               </div>
               <button type="button" className="ks-btn secondary sm" style={{ marginTop: 8 }} aria-expanded={open === p.id} onClick={() => setOpen(open === p.id ? null : p.id)}>
