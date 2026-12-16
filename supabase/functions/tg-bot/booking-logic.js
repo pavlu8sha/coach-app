@@ -23,7 +23,7 @@ export function parseBookingData(data) {
   return null;
 }
 
-export const bookMenuButton = () => ({ text: 'Записаться на тренировку', callback_data: 'bk' });
+export const bookMenuButton = () => ({ text: 'Индивидуальные и вратарские', callback_data: 'bk' });
 
 /** @param {{id: string, label: string, free: boolean, price?: number|null}[]} sessions */
 export function sessionsMenu(sessions) {

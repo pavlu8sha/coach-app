@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import TrialForm from './TrialForm';
+import { setLangForTests } from '../i18n';
 
 // Условия приемки: docs/acceptance/link-trial-error-handling-2026-11-20.md
 const YEAR = new Date().getFullYear();
@@ -30,6 +31,17 @@ describe('TrialForm: ошибки отправки', () => {
     submit();
     expect(await screen.findByText('Заявка отправлена')).toBeInTheDocument();
     expect(fake.rpcCalls('lead_submit_app')).toEqual([{ parent: 'Анна', child: 'Ivan Petrov', byear: YEAR - 8, phone: '+995555123456', wish: null, consent: true }]);
+  });
+
+  it.each([
+    ['ru', 'Имя и фамилия ребенка', /имя и фамилию ребенка латиницей/],
+    ['en', "Child's first and last name", /first and last names in Latin letters/],
+  ] as const)('подсказка привязана к полю имени (%s)', (language, label, help) => {
+    setLangForTests(language);
+    try {
+      render(<TrialForm startOpen />);
+      expect(screen.getByRole('textbox', { name: label })).toHaveAccessibleDescription(help);
+    } finally { setLangForTests('ru'); }
   });
 
   it('известная ошибка показывается прежним понятным текстом', async () => {
