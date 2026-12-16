@@ -3,7 +3,7 @@ import { useDirtyGuard } from '../nav';
 import { FALLBACK_PAYMENT_INFO, updatedLabel, usePaymentInfo, type PaymentInfoData } from '../lib/paymentInfo';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { supabase } from '../lib/supabase';
-import { Loading } from './Message';
+import { PaymentInfoNotice } from './PaymentInfo';
 import { tr } from '../i18n';
 
 const errText = (m: string) =>
@@ -69,16 +69,21 @@ function Form({ initial }: { initial: PaymentInfoData }) {
 
 // Для администратора (миграция 0099): реквизиты и правила оплаты, которые видит родитель, без релиза приложения.
 export default function PaymentInfoEditor() {
-  const info = usePaymentInfo();
+  const state = usePaymentInfo();
   return (
     <main className="page">
       <h1>{tr('Реквизиты и правила оплаты')}</h1>
-      {!info.loaded ? <Loading /> : (
+      {state.status === 'ready' ? (
         <>
-          <p className="muted">{tr('Последнее обновление: {x}.', { x: updatedLabel(info.updatedAt) })}</p>
-          <Form initial={info} />
+          <p className="muted">{tr('Последнее обновление: {x}.', { x: updatedLabel(state.info.updatedAt) })}</p>
+          <Form initial={state.info} />
         </>
-      )}
+      ) : state.status === 'empty' ? (
+        <>
+          <p role="status">{tr('Реквизиты еще не опубликованы. Проверьте начальные значения перед сохранением.')}</p>
+          <Form initial={FALLBACK_PAYMENT_INFO} />
+        </>
+      ) : <PaymentInfoNotice {...state} />}
     </main>
   );
 }
