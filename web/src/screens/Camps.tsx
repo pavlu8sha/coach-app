@@ -1,3 +1,4 @@
+import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { retryUnavailable } from '../lib/paymentRetry';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { useEffect, useState } from 'react';
@@ -30,7 +31,6 @@ interface Part {
 
 const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
 const num = (s: string) => Number(s.replace(',', '.'));
-const METHODS = ['Наличные', 'Перевод']; // значения из базы, подпись через tr()
 const KIND: Record<Pay['kind'], string> = { booking: tr('Бронь'), payment: tr('Оплата'), refund: tr('Возврат') };
 const errText = (m: string) =>
   m.includes('camp full') ? tr('На сборе нет свободных мест.') : m.includes('capacity below registered') ? tr('Лимит не может быть меньше числа подтвержденных участников.') : m.includes('already registered') ? tr('Уже записан на этот сбор.') : m.includes('not a guest') ? tr('Имя и контакт правятся только у гостя.') : m.includes('already cancelled') ? tr('Этот платеж уже отменен.') : m.includes('not cancellable') ? tr('Этот платеж отменить нельзя.') : m.includes('paid below zero') ? tr('Отмена увела бы оплату ниже нуля.') :
@@ -497,7 +497,7 @@ function PartView({ part, camp, tariffs, others, onBack }: { part: Part; camp: C
       <label className="field">{tr('Сумма, ₾')}<input inputMode="decimal" value={payAmount} onChange={e => setPayAmount(e.target.value)} /></label>
       <div className="two">
         <label className="field">{tr('Дата')}<input type="date" value={date} max={today()} onChange={e => setDate(e.target.value)} /></label>
-        <label className="field">{tr('Способ')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option>{METHODS.map(m => <option key={m} value={m}>{tr(m)}</option>)}</select></label>
+        <label className="field">{tr('Способ')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option><PaymentMethodOptions /></select></label>
       </div>
       <button type="button" className="ks-btn" disabled={busy === 'pay' || !method || payAmount.trim() === '' || Number.isNaN(num(payAmount)) || num(payAmount) <= 0} onClick={() => void recordPay()}>{tr('Записать платеж')}</button>
 

@@ -1,3 +1,4 @@
+import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { useEffect, useState } from 'react';
 import { today, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
@@ -12,7 +13,6 @@ interface Pay { id: string; amount: number; paid_on: string; method: string | nu
 
 const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
 const fmt = (iso: string) => iso.split('-').reverse().join('.');
-const METHODS = [tr('Наличные'), tr('Перевод')];
 
 // Для администратора: платежи игрока. Журнал платежей только добавляется (даже администратору нельзя менять и удалять записи):
 // ошибку исправляют записью с минусом («Исправление»). Расчет долга берет платежи по месяцу даты платежа.
@@ -77,7 +77,7 @@ function PlayerPayments({ player, onBack }: { player: Player; onBack: () => void
   const askAdd = async () => {
     const p = problem();
     if (p) return setMsg({ ok: false, text: p });
-    if (!(await ask({ title: tr('Записать платеж?'), lines: [[tr('Игрок'), player.full_name], [tr('Сумма'), gel(num)], [tr('Дата'), fmt(date)], [tr('Способ'), method]], note: tr('Запись нельзя изменить или удалить, ошибку исправляют записью с минусом.'), confirmLabel: tr('Записать платеж') }))) return;
+    if (!(await ask({ title: tr('Записать платеж?'), lines: [[tr('Игрок'), player.full_name], [tr('Сумма'), gel(num)], [tr('Дата'), fmt(date)], [tr('Способ'), tr(method)]], note: tr('Запись нельзя изменить или удалить, ошибку исправляют записью с минусом.'), confirmLabel: tr('Записать платеж') }))) return;
     await add({ amount: num, paid_on: date, method });
   };
   const add = async (row: { amount: number; paid_on: string; method: string }) => {
@@ -115,9 +115,7 @@ function PlayerPayments({ player, onBack }: { player: Player; onBack: () => void
         <label className="ks-label" htmlFor="pay-method">{tr('Способ')}</label>
         <select id="pay-method" className="ks-select" value={method} onChange={e => setMethod(e.target.value)}>
           <option value="">{tr('Выберите способ')}</option>
-          {METHODS.map(m => (
-            <option key={m}>{m}</option>
-          ))}
+          <PaymentMethodOptions />
         </select>
         {msg && <p className={msg.ok ? 'ks-ok' : 'error'}>{msg.text}</p>}
         <button type="button" className="ks-btn" onClick={() => void askAdd()}>{tr('Внести платеж')}</button>
