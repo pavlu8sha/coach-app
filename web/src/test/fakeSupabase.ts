@@ -151,6 +151,7 @@ function query(table: string): any {
 export const supabase: any = {
   from: query,
   rpc: (name: string, args?: any) => ({
+    setHeader() { return this; },
     then: (res: any, rej: any) => {
       fake.calls.push({ kind: 'rpc', name, args });
       // поиск игрока в кассе (0154): по умолчанию ищет по данным fake.db.players, как админ; тест может подставить свой ответ
