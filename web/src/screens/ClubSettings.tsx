@@ -1,7 +1,7 @@
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { useDirtyGuard } from '../nav';
 import { useEffect, useRef, useState } from 'react';
-import { setGroupOrder } from '../lib/coach';
+import { useApplyGroupOrder } from '../lib/groupOrder';
 import { CHAMP_FEE_KEY, MATCH_DURATION_KEY, SETTINGS, campSignupNotifyOn, settingError, settingText, useClubSettings, type SettingDef, type SettingValues } from '../lib/clubSettings';
 import { supabase } from '../lib/supabase';
 import { Pill, SwitchRow } from '../ui/components';
@@ -14,6 +14,7 @@ import { tr } from '../i18n';
 function Row({ def, scope = '', title, saved, clubId, resetLabel = tr('По умолчанию'), resetText = tr('Команда снова берет общее значение.'), showDefault = true, onSaved }: {
   def: SettingDef; scope?: string; title?: string; saved: string | undefined; clubId: string; resetLabel?: string; resetText?: string; showDefault?: boolean; onSaved: () => void;
 }) {
+  const applyOrder = useApplyGroupOrder();
   const custom = saved !== undefined && saved.trim() !== '';
   const effective = custom ? saved!.trim() : def.def;
   const [value, setValue] = useState(effective);
@@ -38,6 +39,7 @@ function Row({ def, scope = '', title, saved, clubId, resetLabel = tr('По ум
     const r = await supabase.from('club_settings').delete().eq('club_id', clubId).eq('key', def.key).eq('scope', scope);
     setBusy(false);
     if (r.error) return setMsg({ ok: false, text: tr('Не удалось вернуть значение по умолчанию.') });
+    if (def.key === 'groups.order') applyOrder(clubId, '');
     setValue(def.def);
     setMsg({ ok: true, text: okText });
     onSaved();
@@ -52,6 +54,7 @@ function Row({ def, scope = '', title, saved, clubId, resetLabel = tr('По ум
     const r = await supabase.from('club_settings').upsert({ club_id: clubId, key: def.key, scope, value: text, updated_at: new Date().toISOString() }, { onConflict: 'club_id,key,scope' });
     setBusy(false);
     if (r.error) return setMsg({ ok: false, text: tr('Не удалось сохранить. Проверьте, что вы вошли как администратор.') });
+    if (def.key === 'groups.order') applyOrder(clubId, text);
     setValue(text);
     setMsg({ ok: true, text: tr('Сохранено.') });
     onSaved();
@@ -175,7 +178,10 @@ function TeamValues({ settingKey, labels, clubId, teams, onSaved }: { settingKey
 export default function ClubSettings() {
   const s = useClubSettings(undefined, true);
   const order = s.values['groups.order'];
-  useEffect(() => { if (s.loaded) setGroupOrder(order ?? ''); }, [s.loaded, order]);
+  const applyOrder = useApplyGroupOrder();
+  useEffect(() => {
+    if (s.loaded && !s.error && s.clubId) applyOrder(s.clubId, order ?? '');
+  }, [s.loaded, s.error, s.clubId, order, applyOrder]);
   if (!s.loaded) return <Loading title={tr('Настройки клуба')} />;
   if (s.error) return (
     <main className="page">

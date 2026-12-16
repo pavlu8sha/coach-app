@@ -1,5 +1,6 @@
+import { useGroupOrder } from '../lib/groupOrder';
 import { useEffect, useRef, useState } from 'react';
-import { compareGroups, matchTeam, playsMatches, type CoachGroup, errMsg } from '../lib/coach';
+import { matchTeam, playsMatches, type CoachGroup, errMsg } from '../lib/coach';
 import { FILTER_LABEL, LIFECYCLE_LABEL, activityLine, feeAllowed, feeText, fmtWhen, parseFee, matchesFilter, fromTbilisiLocal, responseText, rsvpError, toTbilisiLocal, type Lifecycle, type RsvpResponse, type SummaryFilter } from '../lib/matchRsvp';
 import { supabase } from '../lib/supabase';
 import { Avatar, Pill } from '../ui/components';
@@ -67,6 +68,7 @@ function BlockError({ title, text, onRetry, label = tr('Повторить') }: 
  * Все правила (кто может, сроки, лимит напоминаний) проверяет база; здесь только вызовы.
  */
 export function RsvpCreate({ groups, all, preset, onBack, onCreated }: { groups: CoachGroup[]; all: boolean; preset?: string; onBack: () => void; onCreated: (id: string, note: Note) => void }) {
+  const { compareGroups } = useGroupOrder();
   // команда матча: «U13» (все группы возраста) или группа «U13-A», «U13-B» (как в «Добавить матч», миграция 0193)
   const names = groups.map(g => g.name).filter(playsMatches);
   const teams = [...new Set([...names.map(matchTeam), ...names.filter(n => /-[A-Z]$/.test(n))])].sort(compareGroups);

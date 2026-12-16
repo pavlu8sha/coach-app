@@ -1,6 +1,7 @@
+import { useGroupOrder } from '../lib/groupOrder';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
-import { coachError, compareGroups, fmtDate, groupByGroupName, playerTeam, today, errMsg } from '../lib/coach';
+import { coachError, fmtDate, playerTeam, today, errMsg } from '../lib/coach';
 import { seasonStart } from '../lib/seasonStats';
 import { supabase } from '../lib/supabase';
 import { EmptyState, ListRow, Pill, SearchInput, Segmented, SwitchRow } from '../ui/components';
@@ -105,6 +106,7 @@ type Tab = 'all' | 'unpaid' | 'noissue' | 'incomplete' | 'catalog' | 'text';
 
 // Экипировка для администратора (миграция 0036): заказы, оплата, выдача, каталог.
 export default function Equipment() {
+  const { compareGroups, groupByGroupName } = useGroupOrder();
   // Каталог, требование к форме, новый заказ и заказ — записи стека; фильтры списка живут в записи списка (entry: 0)
   const nav = useNav();
   const [tab, setTab] = useNavState<Tab>('eq.tab', 'all', { entry: 0, persist: { kind: 'enum', values: ['all', 'unpaid', 'noissue', 'incomplete'] } });
@@ -157,7 +159,7 @@ export default function Equipment() {
       kits: uniq([...(orders ?? []).flatMap(o => o.equipment_order_lines.map(l => l.kit)), ...(catalogKits ?? []).map(k => k.kit)]),
       locs: uniq((orders ?? []).map(o => o.location)),
     };
-  }, [orders, catalogKits]);
+  }, [orders, catalogKits, compareGroups]);
   const numbers = useMemo(() => knownNumbers(orders ?? []), [orders]);
   const sums = useMemo(() => {
     const live = shown.filter(o => !isCancelled(o)); // отмененные не входят ни в заказано, ни в долг
@@ -270,7 +272,7 @@ export default function Equipment() {
       const all = await loadAll();
       if (!all) return;
       if (notMode && !notOrdered) return setExportMsg({ ok: false, text: tr('Список игроков еще загружается: нажмите еще раз через секунду.') });
-      const csv = notMode ? notOrderedCsv(notOrdered ?? []) : equipmentCsv(all.filter(o => !isCancelled(o) && matches(o)), fKit, lineOk); // отмененные в выгрузку не попадают
+      const csv = notMode ? notOrderedCsv(notOrdered ?? [], compareGroups) : equipmentCsv(all.filter(o => !isCancelled(o) && matches(o)), fKit, lineOk); // отмененные в выгрузку не попадают
       const fileName = notMode ? notOrderedFileName(today()) : csvFileName(today());
       if (!csv) return setExportMsg({ ok: false, text: notMode ? tr('Нет игроков по выбранным фильтрам.') : tr('Нет заказов по выбранным фильтрам.') });
       if (kind === 'copy') {

@@ -120,25 +120,28 @@ function groupRank(name: string): [number, number, string] {
   return [3, 0, n.toLowerCase()];
 }
 // Свой порядок групп из настроек клуба («Порядок групп»): группы из списка идут первыми в заданном порядке, остальные после них в обычном.
-let customOrder: string[] = [];
-export function setGroupOrder(list: string): void {
-  customOrder = list.split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
-}
-const customRank = (name: string) => { const i = customOrder.indexOf(name.trim().toLowerCase()); return i < 0 ? Infinity : i; };
-export function compareGroups(a: string, b: string): number {
-  const ca = customRank(a), cb = customRank(b);
-  if (ca !== cb) return ca < cb ? -1 : 1; // оба вне списка: Infinity === Infinity, идем дальше
-  const x = groupRank(a), y = groupRank(b);
-  return x[0] - y[0] || x[1] - y[1] || x[2].localeCompare(y[2], 'ru', { numeric: true });
-}
-export function sortGroups<T extends { name: string }>(groups: T[]): T[] {
-  return [...groups].sort((p, q) => compareGroups(p.name, q.name));
+export function createGroupOrder(list = '') {
+  const customOrder = list.split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+  const customRank = (name: string) => { const i = customOrder.indexOf(name.trim().toLowerCase()); return i < 0 ? Infinity : i; };
+  function compareGroups(a: string, b: string): number {
+    const ca = customRank(a), cb = customRank(b);
+    if (ca !== cb) return ca < cb ? -1 : 1; // оба вне списка: Infinity === Infinity, идем дальше
+    const x = groupRank(a), y = groupRank(b);
+    return x[0] - y[0] || x[1] - y[1] || x[2].localeCompare(y[2], 'ru', { numeric: true });
+  }
+  function sortGroups<T extends { name: string }>(groups: T[]): T[] {
+    return [...groups].sort((p, q) => compareGroups(p.name, q.name));
+  }
+
+  // То же, что groupInOrder, но группы идут в едином порядке (compareGroups).
+  function groupByGroupName<T>(items: T[], key: (x: T) => string): [string, T[]][] {
+    return groupInOrder(items, key).sort((p, q) => compareGroups(p[0], q[0]));
+  }
+  return { compareGroups, sortGroups, groupByGroupName };
 }
 
-// То же, что groupInOrder, но группы идут в едином порядке (compareGroups).
-export function groupByGroupName<T>(items: T[], key: (x: T) => string): [string, T[]][] {
-  return groupInOrder(items, key).sort((p, q) => compareGroups(p[0], q[0]));
-}
+export const defaultGroupOrder = createGroupOrder();
+export const { compareGroups, sortGroups, groupByGroupName } = defaultGroupOrder;
 
 // Группирует по ключу, сохраняя порядок первого появления: для списков по дню или группе.
 export function groupInOrder<T>(items: T[], key: (x: T) => string): [string, T[]][] {
