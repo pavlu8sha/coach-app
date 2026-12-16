@@ -181,6 +181,7 @@ describe('экран на английском', () => {
   });
   it('Я18: сборы, мероприятия, экипировка у админа и «К пошиву» без русского текста вне tr(); значения из базы не переводятся', () => {
     const files = ['Camps', 'CampSelfSignup', 'ClubEvents', 'Equipment', 'EquipmentSewing'].map(n => `../screens/${n}.tsx`);
+    files.push(...['EquipmentCatalog.tsx', 'EquipmentNewOrder.tsx', 'EquipmentOrderView.tsx', 'equipmentOrder.ts', 'useEquipmentExport.ts', 'useEquipmentPayments.tsx'].map(file => '../screens/' + file));
     for (const f of files) {
       const src = SOURCES[f];
       expect(src, f).toBeTruthy();
