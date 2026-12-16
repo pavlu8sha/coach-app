@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from './lib/supabase';
 import { loadMyChildren } from './lib/myChildren';
 import { saveMyRole } from './lib/role';
@@ -32,7 +32,8 @@ import Group from './screens/Group';
 import Sessions from './screens/Sessions';
 import ChildHome, { ChildCode, type ChildPlayer } from './screens/ChildHome';
 import ChildMatches from './screens/ChildMatches';
-import { compareGroups, errMsg, setGroupOrder, type CoachGroup } from './lib/coach';
+import { GroupOrderContext, useGroupOrderSource } from './lib/groupOrder';
+import { errMsg, type CoachGroup } from './lib/coach';
 import { BottomNav } from './ui/components';
 import { coachBar } from './lib/coachMenu';
 import Stats from './screens/Stats';
@@ -84,8 +85,8 @@ export function Shell() {
 
 function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview: (r: Role | null) => void }) {
   const [adminReal, setAdmin] = useState(false);
-  const [coachGroups, setCoachGroups] = useState<CoachGroup[]>([]);
-  const [allGroups, setAllGroups] = useState<CoachGroup[]>([]); // все группы: администратору и тренеру (тренеры ведут все группы, миграция 0042)
+  const [assigned, setCoachGroups] = useState<CoachGroup[]>([]);
+  const [available, setAllGroups] = useState<CoachGroup[]>([]); // все группы: администратору и тренеру (тренеры ведут все группы, миграция 0042)
   const [bar, setBar] = useState<SectionId[]>(DEFAULT_BAR); // разделы администратора на нижней панели (настройка «Меню»)
   const [menuKey, setMenuKey] = useState(0);
   const [hasKidsReal, setHasKids] = useState(true); // пока не знаем — не прячем вкладку
@@ -106,6 +107,17 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
   const [parentMode, setParentModeState] = useState<boolean>(() => readParentMode());
   // локальный администратор (#321): свои локации, только касса
   const [locations, setLocations] = useState<string[]>([]);
+  const [clubId, setClubId] = useState<string | null>(null);
+  const source = useGroupOrderSource(loaded && (adminReal || assigned.length || locations.length) ? uid : null, clubId);
+  const { sortGroups } = source.order;
+  const coachGroups = useMemo(() => sortGroups(assigned), [assigned, sortGroups]);
+  const allGroups = useMemo(() => {
+    const all = sortGroups(available);
+    if (adminReal) return all;
+    const mine = new Set(assigned.map(g => g.id));
+    return [...all.filter(g => mine.has(g.id)), ...all.filter(g => !mine.has(g.id))];
+  }, [available, assigned, adminReal, sortGroups]);
+
   // в предпросмотре администратор «становится» выбранной ролью без детей и без групп
   const admin = adminReal && !preview;
   const hasKids = hasKidsReal && !preview;
@@ -174,7 +186,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
       }
       setUid(userId);
       clearNavStorage(userId); // состояние другого пользователя на этом устройстве удаляем
-      const read = (id: string) => supabase.from('users').select('is_admin, chosen_role').eq('id', id).maybeSingle();
+      const read = (id: string) => supabase.from('users').select('is_admin, chosen_role, club_id').eq('id', id).maybeSingle();
       // RLS: пользователь читает только свою строку; флаг и роль — только подсказка для меню, права проверяет база
       let r = await read(userId);
       if (!active) return;
@@ -201,6 +213,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
         setLoaded(true);
         return;
       }
+      setClubId(r.data.club_id ?? null);
       setRole((r.data.chosen_role as Role | null) ?? null);
       const isAdm = Boolean(r.data.is_admin);
       // у администратора вкладка «Ребенок» нужна, только если он сам родитель
@@ -212,16 +225,14 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
       // тренер — тот, кому администратор назначил группы (coach_groups); каждый видит только свои строки
       const cg = await supabase.from('coach_groups').select('groups(id, name)').eq('user_id', userId);
       if (!active) return;
-      const mineGroups = ((cg.data ?? []) as unknown as { groups: CoachGroup | null }[]).map(x => x.groups).filter((g): g is CoachGroup => Boolean(g)).sort((x, y) => compareGroups(x.name, y.name));
+      const mineGroups = ((cg.data ?? []) as unknown as { groups: CoachGroup | null }[]).map(x => x.groups).filter((g): g is CoachGroup => Boolean(g));
       setCoachGroups(mineGroups);
       if (isAdm || mineGroups.length) {
         // тренеры видят и ведут все группы (миграция 0042): свои идут первыми
         const ag = await supabase.from('groups').select('id, name').order('name');
         if (!active) return;
-        const all = ((ag.data ?? []) as CoachGroup[]).sort((x, y) => compareGroups(x.name, y.name));
-        const mineIds = new Set(mineGroups.map(g => g.id));
-        setAllGroups(isAdm ? all : [...all.filter(g => mineIds.has(g.id)), ...all.filter(g => !mineIds.has(g.id))]);
-      }
+        setAllGroups((ag.data ?? []) as CoachGroup[]);
+      } else setAllGroups([]);
       setAdmin(isAdm);
       let locs: string[] = [];
       if (!isAdm) {
@@ -261,8 +272,6 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
       if (!cid) return;
       const st = await supabase.from('club_settings').select('value').eq('club_id', cid).eq('key', MENU_KEY).maybeSingle();
       if (!st.error) setBar(parseBar((st.data as { value: string } | null)?.value));
-      const ord = await supabase.from('club_settings').select('value').eq('club_id', cid).eq('key', 'groups.order').eq('scope', '').maybeSingle();
-      if (!ord.error) setGroupOrder((ord.data as { value: string | null } | null)?.value ?? ''); // свой порядок групп из настроек клуба
     })();
   }, [adminReal, menuKey]);
   useEffect(() => {
@@ -421,7 +430,9 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
         </div>
       )}
       {guestError && <p className="error" role="alert" style={{ margin: '8px 16px' }}>{guestError}</p>}
-      <NavRoot root={tab}>{screen}</NavRoot>
+      <GroupOrderContext.Provider value={source}>
+        <NavRoot root={tab}>{screen}</NavRoot>
+      </GroupOrderContext.Provider>
       <BottomNav
         label={tr('Разделы')}
         value={tab}

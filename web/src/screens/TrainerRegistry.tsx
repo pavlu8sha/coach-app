@@ -1,6 +1,7 @@
+import { useGroupOrder } from '../lib/groupOrder';
 import { useEffect, useState } from 'react';
 import { tr } from '../i18n';
-import { fmtDate, sortGroups } from '../lib/coach';
+import { fmtDate } from '../lib/coach';
 import { tbilisiToday } from '../lib/campAttention';
 import { supabase } from '../lib/supabase';
 import { genericKnown, userError } from '../lib/userError';
@@ -29,6 +30,7 @@ const errorText = (e: unknown) => userError(e, m => {
 });
 
 export default function TrainerRegistry() {
+  const { sortGroups } = useGroupOrder();
   const [data, setData] = useState<Registry | null>(null);
   const [error, setError] = useState('');
   const [version, setVersion] = useState(0);
@@ -52,7 +54,7 @@ export default function TrainerRegistry() {
         if (r.error) throw r.error;
         const result = r.data as Registry;
         if (!Array.isArray(result?.trainers) || !Array.isArray(result?.groups)) throw new Error('registry unavailable');
-        if (live) setData({ ...result, groups: sortGroups(result.groups) });
+        if (live) setData(result);
       } catch (e) { if (live) setError(errorText(e)); }
     })();
     return () => { live = false; };
@@ -60,7 +62,8 @@ export default function TrainerRegistry() {
 
   if (error) return <Failure embedded title={tr('Не удалось загрузить тренеров')} text={error} onRetry={() => refresh()} />;
   if (!data) return <Loading rows={3} />;
-  if (edit) return <TrainerForm trainer={edit} groups={data.groups} close={() => setEdit(null)} refresh={refresh} />;
+  const groups = sortGroups(data.groups);
+  if (edit) return <TrainerForm trainer={edit} groups={groups} close={() => setEdit(null)} refresh={refresh} />;
 
   const rows = data.trainers.filter(t => t.status === status && t.display_name.toLowerCase().includes(query.trim().toLowerCase()));
   return (
@@ -76,7 +79,7 @@ export default function TrainerRegistry() {
       {rows.length === 0 && <p className="muted">{tr('Нет подходящих карточек.')}</p>}
       {rows.map(t => (
         <ListRow key={t.id} title={t.display_name} avatar={t.display_name} onClick={() => setEdit(t)}
-          sub={[data.groups.filter(g => current(t).includes(g.id)).map(g => g.name).join(', ') || tr('Без групп'),
+          sub={[groups.filter(g => current(t).includes(g.id)).map(g => g.name).join(', ') || tr('Без групп'),
             (t.user_id ? tr('Аккаунт связан') : tr('Без аккаунта')) + ' · #' + t.id.slice(0, 8)]} />
       ))}
     </>

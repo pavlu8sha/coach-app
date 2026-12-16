@@ -1,5 +1,6 @@
+import { useGroupOrder } from '../lib/groupOrder';
 import { useEffect, useMemo, useState } from 'react';
-import { errMsg, fmtDate, groupByGroupName, hasSubscription, sortGroups, today } from '../lib/coach';
+import { errMsg, fmtDate, hasSubscription, today } from '../lib/coach';
 import { useClubSettings } from '../lib/clubSettings';
 import { nextMonthDueFor } from '../lib/nextMonth';
 import { isMissingColumn, perVisitMonth, type PayMode } from '../lib/payMode';
@@ -40,9 +41,11 @@ function payState(got: number, tariff: number | null, sub?: Sub): { tone: Tone; 
 
 // «Игроки» для администратора: поиск, фильтры, статус оплаты за текущий месяц. Права проверяет база (администратор читает все).
 export default function Players() {
+  const { sortGroups, groupByGroupName } = useGroupOrder();
   const [players, setPlayers] = useState<Row[] | null>(null);
   const [hasJoinedColumn, setHasJoinedColumn] = useState(false); // 0251 применена: колонка players.joined_on читается
-  const [groups, setGroups] = useState<GroupRow[]>([]);
+  const [rawGroups, setGroups] = useState<GroupRow[]>([]);
+  const groups = useMemo(() => sortGroups(rawGroups), [rawGroups, sortGroups]);
   const [paid, setPaid] = useState<Map<string, number>>(new Map());
   const [subs, setSubs] = useState<Map<string, Sub>>(new Map());
   const [prices, setPrices] = useState<Price[]>([]);
@@ -80,7 +83,7 @@ export default function Players() {
       if (bad) return setError(errMsg(bad));
       const m = new Map<string, number>();
       ((pay.data ?? []) as { player_id: string; amount: number }[]).forEach(x => m.set(x.player_id, (m.get(x.player_id) ?? 0) + Number(x.amount)));
-      setGroups(sortGroups((g.data ?? []) as GroupRow[]));
+      setGroups((g.data ?? []) as GroupRow[]);
       setHasJoinedColumn(joinedLoaded);
       setPlayers((p.data ?? []) as Row[]);
       setPrices(((pr.data ?? []) as Price[]).map(x => ({ ...x, amount: Number(x.amount) })));
