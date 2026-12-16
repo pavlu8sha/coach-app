@@ -7,6 +7,8 @@
 -- Статус описывает текущее состояние объектов, а не историю выполнения миграции.
 -- Не применяйте все NOT_APPLIED подряд: сначала проверьте зависимости и порядок миграций.
 with m(migration, applied) as (values
+  ('0328_personal_calendar', coalesce((select prosrc like '%m.club_id = player_club%mp.played is true%public.match_invitations i%i.player_id = p_player%status = ''invited''%'
+    from pg_proc where oid=to_regprocedure('public.parent_calendar(uuid,date,date)')),false)),
   ('0001_init',                    coalesce((to_regclass('public.clubs') is not null and to_regclass('public.players') is not null and to_regclass('public.groups') is not null), false)),
   ('0002_rls',                     coalesce((to_regprocedure('public.is_admin()') is not null), false)),
   ('0003_legacy_domains',          coalesce((to_regclass('public.equipment_orders') is not null and to_regclass('public.payments') is not null), false)),
