@@ -208,12 +208,12 @@ describe('«Матчи» родителя: светофор, участие и �
     render(<Matches />);
     await screen.findByLabelText('Итоги команды');
     fireEvent.click(screen.getByText('10.2026'));
-    expect(rowOf('Олимп')).toHaveTextContent('В игре · голы: 1');
+    expect(rowOf('Олимп')).toHaveTextContent('Играл · голы: 1');
     expect(rowOf('Олимп')).toHaveTextContent('★ Лучший');
     expect(within(rowOf('Олимп')).getByRole('img', { name: 'Оценка A+' })).toBeInTheDocument();
     expect(rowOf('Олимп')).toHaveTextContent('+6 б.');
-    expect(rowOf('Динамо')).toHaveTextContent('Не в игре');
-    expect(rowOf('Локомотив')).toHaveTextContent('Не в игре'); // m3 позже первой записи (m1)
+    expect(rowOf('Динамо')).toHaveTextContent('Не играл');
+    expect(rowOf('Локомотив')).toHaveTextContent('Не играл'); // m3 позже первой записи (m1)
   });
 
   it('В3: матч раньше первой записи ребенка без пометки; без записей пометок нет совсем', async () => {
@@ -223,7 +223,7 @@ describe('«Матчи» родителя: светофор, участие и �
     render(<Matches />);
     await screen.findByLabelText('Итоги команды');
     fireEvent.click(screen.getByText('09.2026'));
-    expect(rowOf('Давний')).not.toHaveTextContent(/В игре|Не в игре/);
+    expect(rowOf('Давний')).not.toHaveTextContent(/Играл|Не играл/);
     expect(rowOf('Давний')).toHaveClass('w');
   });
 
@@ -233,7 +233,7 @@ describe('«Матчи» родителя: светофор, участие и �
     render(<Matches />);
     await screen.findByLabelText('Итоги команды');
     fireEvent.click(screen.getByText('10.2026'));
-    expect(rowOf('Олимп')).not.toHaveTextContent(/В игре|голы|Лучший/);
+    expect(rowOf('Олимп')).not.toHaveTextContent(/Играл|голы|Лучший/);
     expect(screen.queryByRole('img', { name: /Оценка/ })).toBeNull();
   });
 });

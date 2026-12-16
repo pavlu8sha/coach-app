@@ -561,10 +561,6 @@ export const EN: Record<string, string> = {
   'Участие': 'Participation',
   'Играл': 'Played',
   'Не играл': 'Did not play',
-  // #864: подписи участия без рода
-  'В игре': 'Played',
-  'Не в игре': 'Did not play',
-  'в игре': 'played',
   'По выбранным условиям матчей нет': 'No matches match the selected filters',
   'Итоги ребенка': 'Child summary',
   'голов': 'goals',

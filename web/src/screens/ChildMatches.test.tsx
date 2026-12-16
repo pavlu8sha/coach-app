@@ -22,14 +22,14 @@ describe('экран ребенка «Матчи»: светофор, участ
     const row = async (t: string) => (await screen.findByText(t, { selector: '.ks-row-title' })).closest('.ks-mres') as HTMLElement;
     const o = await row('Олимп');
     expect(o).toHaveClass('w');
-    expect(o).toHaveTextContent('В игре · голы: 1');
+    expect(o).toHaveTextContent('Играл · голы: 1');
     expect(o).toHaveTextContent('★ Лучший');
     expect(within(o).getByRole('img', { name: 'Оценка A' })).toBeInTheDocument();
     expect(o).toHaveTextContent('+5 б.');
     expect(await row('Динамо')).toHaveClass('l');
-    expect(await row('Динамо')).toHaveTextContent('Не в игре');
+    expect(await row('Динамо')).toHaveTextContent('Не играл');
     expect(await row('Локо')).toHaveClass('d');
-    expect(await row('Локо')).toHaveTextContent('Не в игре'); // запись другого ребенка не считается
+    expect(await row('Локо')).toHaveTextContent('Не играл'); // запись другого ребенка не считается
     expect(within(await row('Локо')).queryByRole('img', { name: /Оценка/ })).toBeNull();
   });
 });

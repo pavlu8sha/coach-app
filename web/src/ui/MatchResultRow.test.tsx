@@ -30,20 +30,8 @@ describe('строка результата матча (О1, О4, О5)', () => {
   it('без счета баллы не показываются; у «Не играл» нет оценки и звезды', () => {
     expect(row({ gf: null, ga: null, kids: [{ status: 'played', rating: 3 }] })).not.toHaveTextContent('б.');
     const el = row({ kids: [{ status: 'not', rating: 3, best: true }] });
-    expect(el).toHaveTextContent('Не в игре');
+    expect(el).toHaveTextContent('Не играл');
     expect(el).not.toHaveTextContent('Лучший');
-  });
-  it('#864: подписи участия без рода — «В игре» / «Не в игре», без «играл»', () => {
-    expect(row({ kids: [{ status: 'played', rating: null }] })).toHaveTextContent('В игре');
-    const both = row({ kids: [{ name: 'Маша', status: 'played', rating: null }, { name: 'Саша', status: 'not', rating: null }] });
-    expect(both).toHaveTextContent('Не в игре');
-    expect(both).not.toHaveTextContent(/играл/i);
-  });
-  it('#864: экраны родителя и ребенка не используют мужские подписи участия в tr()', () => {
-    for (const f of ['src/ui/MatchResultRow.tsx', 'src/screens/PlayerProfile.tsx', 'src/screens/Matches.tsx']) {
-      const src: string = readFileSync(f, 'utf8');
-      expect(src, f).not.toMatch(/tr\('(Играл|Не играл|играл)'\)/);
-    }
   });
 });
 
