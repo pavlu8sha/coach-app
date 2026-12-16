@@ -82,9 +82,9 @@ describe('«Матчи» родителя: ошибка загрузки под�
     expect(alert).not.toHaveTextContent('boom');
     expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
     expect(screen.queryByText('Матчей пока нет')).toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: 'Предстоящие' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Предстоящие' }));
     expect(screen.queryByText('Нет ближайших матчей')).toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: 'Прошедшие' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Прошедшие' }));
     expect(screen.queryByText('Нет результатов')).toBeNull();
   });
 
