@@ -245,6 +245,8 @@ export const EN: Record<string, string> = {
   '{x}, начислено {x2}': '{x}, charged {x2}',
   '{x} из {x2}': '{x} of {x2}',
   'Оплаты по другим видам': 'Other payments',
+  'Исторические отметки': 'Historical payment status',
+  'Исторически отмечено оплаченным: {x}': 'Historically marked paid: {x}',
   'Платежей пока нет.': 'No payments yet.',
   'Абонемент · {x}': 'Subscription · {x}',
   'Показаны внесенные суммы по месяцам. Если что-то не сходится, напишите администратору клуба.': 'Payments are shown by month. If something does not add up, write to the club administrator.',

@@ -712,6 +712,14 @@ with m(migration, applied) as (values
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.save_match(uuid,uuid,date,text,int,int,jsonb)')
       and p.prosrc like '%champ_guest_sync%')
   ), false)),
+  ('0305_parent_historical_paid_status', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.parent_dues_with_payment_status()')
+      and p.prosecdef and p.provolatile = 's'
+      and p.proargnames @> array['confirmed_paid', 'historical_paid']::text[]
+      and p.prosrc like '%parent_access_ok%' and p.prosrc like '%parent_debt_enabled%'
+      and not has_function_privilege('anon', p.oid, 'execute')
+      and has_function_privilege('authenticated', p.oid, 'execute'))
+  ), false)),
   ('0306_match_rsvp_canonical_fee', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_fee_add(uuid,uuid[],numeric)')
       and p.prosrc like '%effective_fee := mt.fee%' and p.prosrc like '%match_invitations%'
