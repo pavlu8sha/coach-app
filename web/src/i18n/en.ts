@@ -690,6 +690,8 @@ export const EN: Record<string, string> = {
   'Команда': 'Team',
   'Все команды': 'All teams',
   'Добавьте матч, чтобы внести состав, счет и голы.': 'Add a match to enter the squad, score and goals.',
+  'История матчей ({n})': 'Match history ({n})',
+  'Технический результат': 'Technical result',
   'Состав и игры события': 'Event squad and games',
   'Соперник не указан': 'Opponent not set',
   '{x}{x2}{x3}{x4}': '{x}{x2}{x3}{x4}',

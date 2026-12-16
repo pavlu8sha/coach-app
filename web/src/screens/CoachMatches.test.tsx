@@ -630,11 +630,11 @@ describe('«Новое событие»', () => {
     expect(calls.some(c => c.name === 'save_match')).toBe(false);
   });
 
-  it('раскрывает независимые соревнования с одинаковым названием и ставит завершённое после остальных', async () => {
+  it('по одинаковому названию: отдельная история каждого турнира, завершенный внизу', async () => {
     fake.db.matches = [
-      { id: 'm1', team: 'U9', played_on: '2026-10-01', opponent: 'Первый матч' },
-      { id: 'm2', team: 'U9', played_on: '2026-10-20', opponent: 'Архивная игра' },
-      { id: 'm3', team: 'U9', played_on: '2026-10-05', opponent: 'Без турнира' },
+      { id: 'm1', team: 'U9', played_on: '2020-10-01', opponent: 'Первый матч', goals_for: 2, goals_against: 1 },
+      { id: 'm2', team: 'U9', played_on: '2020-10-20', opponent: 'Архивная игра', goals_for: 1, goals_against: 0 },
+      { id: 'm3', team: 'U9', played_on: '2020-10-05', opponent: 'Без турнира' },
     ];
     fake.rpc.event_list = () => [
       { id: 'e1', team: 'U9', kind: 'cup', name: 'Кубок города', players: 0, games: 1, status: 'active' },
@@ -645,16 +645,81 @@ describe('«Новое событие»', () => {
       { match_id: 'm2', tournament_id: 'e2', tournament_name: 'Кубок города', tournament_kind: 'cup', match_kind: 'game' },
     ];
     render(<CoachMatches groups={groups} />);
-    const active = await screen.findByRole('button', { name: 'Кубок города Идет', expanded: true });
-    const finished = screen.getByRole('button', { name: 'Кубок города Завершен', expanded: false });
+    const active = await screen.findByRole('region', { name: /Кубок города.*Идет/ });
+    const finished = screen.getByRole('region', { name: /Кубок города.*Завершен/ });
     const standalone = screen.getByRole('button', { name: /Без турнира/ });
     expect(standalone.compareDocumentPosition(finished) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Архивная игра/ })).toBeNull();
-    fireEvent.click(finished);
+    const activeHistory = within(active).getByRole('button', { name: 'История матчей (1)', expanded: false });
+    const finishedHistory = within(finished).getByRole('button', { name: 'История матчей (1)', expanded: false });
+    expect(activeHistory.getAttribute('aria-controls')).not.toBe(finishedHistory.getAttribute('aria-controls'));
+    expect(screen.queryByRole('button', { name: /Первый матч|Архивная игра/ })).toBeNull();
+    fireEvent.click(finishedHistory);
     expect(screen.getByRole('button', { name: /Архивная игра/ })).toBeInTheDocument();
-    fireEvent.click(active);
     expect(screen.queryByRole('button', { name: /Первый матч/ })).toBeNull();
+    fireEvent.click(activeHistory);
+    expect(screen.getByRole('button', { name: /Первый матч/ })).toBeInTheDocument();
+    expect(finishedHistory).toHaveAttribute('aria-expanded', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: /Первый матч/ }));
+    expect(await screen.findByRole('button', { name: /Назад/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Назад/ }));
+    expect(await screen.findByRole('button', { name: /Первый матч/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Архивная игра/ })).toBeInTheDocument();
+  });
+
+  it('показывает все ближайшие матчи по времени клуба, сворачивает только историю', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-15T21:30:00Z')); // в Тбилиси уже 16 декабря.
+      const base = { team: 'U9', goals_for: null, goals_against: null, lifecycle_status: 'published' };
+      fake.db.matches = [
+        { ...base, id: 'm5', played_on: '2026-12-17', opponent: 'Завтра' },
+        { ...base, id: 'm4', played_on: '2026-12-16', starts_at: '2026-12-16T16:00:00+04:00', opponent: 'Сегодня вечером' },
+        { ...base, id: 'm2', played_on: '2026-12-16', starts_at: '2026-12-16T10:00:00+04:00', opponent: 'Сегодня утром' },
+        { ...base, id: 'm3', played_on: '2026-12-16', opponent: 'Сегодня без времени' },
+        { ...base, id: 'm6', played_on: '2026-12-19', opponent: 'Отменённый будущий', lifecycle_status: 'cancelled' },
+        { ...base, id: 'm7', played_on: '2026-12-15', opponent: 'Вчера нет счета' },
+        { ...base, id: 'm8', played_on: '2026-12-16', opponent: 'Сегодня сыграли', goals_for: 2, goals_against: 1 },
+        { ...base, id: 'm9', played_on: '2026-12-19', opponent: 'Технический итог', technical: true, goals_for: 3, goals_against: 0 },
+        { ...base, id: 'm10', played_on: '2026-12-14', opponent: 'Отложенный черновик', lifecycle_status: 'draft' },
+        { ...base, id: 'm11', played_on: '2026-12-18', opponent: 'Будущий в завершенном' },
+        { ...base, id: 'm12', played_on: '2026-12-18', opponent: 'Только будущий' },
+      ];
+      fake.rpc.event_list = () => [
+        { id: 'e1', team: 'U9', kind: 'cup', name: 'Смешанный', players: 0, games: 10, status: 'active' },
+        { id: 'e2', team: 'U9', kind: 'cup', name: 'Завершенное событие', players: 0, games: 1, status: 'finished' },
+        { id: 'e3', team: 'U9', kind: 'cup', name: 'Без истории', players: 0, games: 1, status: 'active' },
+        { id: 'e4', team: 'U9', kind: 'cup', name: 'Пустое событие', players: 0, games: 0, status: 'active' },
+      ];
+      fake.rpc.match_tournaments = () => fake.db.matches.map(({ id }) => ({
+        match_id: id, tournament_id: id === 'm11' ? 'e2' : id === 'm12' ? 'e3' : 'e1',
+        tournament_name: id === 'm11' ? 'Завершенное событие' : id === 'm12' ? 'Без истории' : 'Смешанный',
+        tournament_kind: 'cup', match_kind: 'game',
+      }));
+      render(<CoachMatches groups={groups} />);
+      const mixed = within(await screen.findByRole('region', { name: /Смешанный/ }));
+      expect(mixed.getAllByRole('button').filter(x => x.classList.contains('ks-row')).map(x => x.querySelector('.ks-row-title')?.textContent)).toEqual([
+        'Сегодня утром', 'Сегодня вечером', 'Сегодня без времени', 'Завтра',
+      ]);
+      expect(mixed.getByRole('button', { name: /Сегодня утром.*10:00.*Без счета/ })).toBeInTheDocument();
+      const disclosure = mixed.getByRole('button', { name: 'История матчей (5)', expanded: false });
+      expect(mixed.queryByRole('button', { name: /Отменённый будущий|Вчера нет счета|Сегодня сыграли|Технический итог|Отложенный черновик/ })).toBeNull();
+      fireEvent.click(disclosure);
+      expect(mixed.getByRole('button', { name: /Отложенный черновик.*Черновик/ })).toBeInTheDocument();
+      expect(mixed.getByRole('button', { name: /Отменённый будущий.*Отменен/ })).toBeInTheDocument();
+      expect(mixed.getByRole('button', { name: /Вчера нет счета.*Без счета/ })).toBeInTheDocument();
+      expect(mixed.getByRole('button', { name: /Сегодня сыграли.*2:1/ })).toBeInTheDocument();
+      expect(mixed.getByRole('button', { name: /Технический итог.*3:0/ })).toBeInTheDocument();
+      fireEvent.click(disclosure);
+      expect(mixed.getByRole('button', { name: /Сегодня утром/ })).toBeInTheDocument();
+      for (const name of [/Без истории/, /Завершенное событие/, /Пустое событие/]) {
+        const region = within(screen.getByRole('region', { name }));
+        expect(region.queryByRole('button', { name: /История матчей/ })).toBeNull();
+        expect(region.getByRole('button', { name: /Состав и игры события/ })).toBeInTheDocument();
+      }
+      expect(screen.getByRole('button', { name: /Будущий в завершенном/ })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Только будущий/ })).toBeInTheDocument();
+    } finally { vi.useRealTimers(); }
   });
 
   it('«Добавить матч»: завершенные соревнования не предлагаются, в списке они помечены', async () => {
