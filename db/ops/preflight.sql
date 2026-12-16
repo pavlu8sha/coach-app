@@ -736,6 +736,17 @@ with m(migration, applied) as (values
       to_regprocedure('public.match_rsvp_update(uuid,jsonb)'),
       to_regprocedure('public.match_fee_set_started(uuid,numeric)')) and p.prosrc like '%normalize_ordinary_match_fee%')
   ), false)),
+  ('0308_ind_extra_attendance_batch', coalesce((
+    exists (select 1 from pg_trigger where tgrelid = to_regclass('public.individual_bookings')
+      and tgname = 'ind_attendance_version' and tgenabled in ('O', 'A'))
+    and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.extra_bookings')
+      and tgname = 'extra_attendance_version' and tgenabled in ('O', 'A'))
+    and (select count(*) = 2 from pg_proc p where p.oid in (
+      to_regprocedure('public.training_attendance_snapshot(text,uuid)'),
+      to_regprocedure('public.training_attendance_save_batch(text,uuid,jsonb)'))
+      and p.prosecdef and not has_function_privilege('anon', p.oid, 'execute')
+      and has_function_privilege('authenticated', p.oid, 'execute'))
+  ), false)),
   ('0312_owner_income_subscription_month', coalesce((to_regprocedure('public.owner_income_month_summary(date)') is not null and (select p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = to_regprocedure('public.owner_income_month_summary(date)')) and not exists (select 1 from pg_proc p cross join unnest(array['anon', 'service_role']) r where p.oid = to_regprocedure('public.owner_income_month_summary(date)') and has_function_privilege(r, p.oid, 'execute')) and has_function_privilege('authenticated', to_regprocedure('public.owner_income_month_summary(date)'), 'execute') and not exists (select 1 from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where p.oid = to_regprocedure('public.owner_income_month_summary(date)') and a.grantee = 0)), false))
 ),
 overrides(migration, status) as (
