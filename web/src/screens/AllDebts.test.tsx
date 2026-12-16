@@ -1,7 +1,9 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 // @ts-expect-error node:fs в тестах без типов node
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
+import { BRANCHES } from '../lib/branches';
+import { useNavState } from '../nav';
 import { setLangForTests } from '../i18n';
 import { fake } from '../test/fakeSupabase';
 import AllDebts, { dueTitle, totalsByKind, type DueRow } from './AllDebts';
@@ -54,9 +56,50 @@ describe('«Все долги» (администратор)', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Группа' }), { target: { value: 'U9' } });
     expect(screen.getAllByText('265 ₾').length).toBeGreaterThan(0);
     fireEvent.change(screen.getByRole('combobox', { name: 'Группа' }), { target: { value: '' } });
-    fireEvent.change(screen.getByRole('combobox', { name: 'Филиал' }), { target: { value: 'Surami' } });
-    expect(screen.getAllByText('200 ₾').length).toBeGreaterThan(0);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Филиал' }), { target: { value: 'Isani' } });
+    expect(screen.getAllByText('65 ₾').length).toBeGreaterThan(0);
+    expect(screen.queryByText('200 ₾')).toBeNull();
     expect(screen.queryByText('Сидоров Ян')).toBeNull();
+  });
+
+  it('филиалы из справочника, сборы и мероприятия не считаются филиалом, доп. занятие в филиале учитывается', async () => {
+    fake.rpc.club_dues = () => [
+      row({ location: '  Исани  ' }),
+      row({ kind: 'camp', ref_id: 'c1', location: 'Isani', debt: 200 }),
+      row({ kind: 'club_event', ref_id: 'ce1', location: 'Ortachala', debt: 20 }),
+      row({ kind: 'extra', ref_id: 'x1', location: 'Исани', debt: 30 }),
+      row({ kind: 'extra', ref_id: 'x2', location: 'Зал школы', debt: 5 }),
+    ];
+    render(<AllDebts />);
+    const select = await screen.findByRole('combobox', { name: 'Филиал' });
+    const total = () => within(screen.getByLabelText('Итого'));
+    expect(within(select).getAllByRole('option').map(o => o.textContent)).toEqual(['Все филиалы', ...BRANCHES, 'Не определен']);
+    expect(total().getByText('320 ₾')).toBeInTheDocument();
+    fireEvent.change(select, { target: { value: 'Isani' } });
+    expect(total().getByText('95 ₾')).toBeInTheDocument();
+    fireEvent.change(select, { target: { value: 'Ortachala' } });
+    expect(screen.getByText('Долгов нет')).toBeInTheDocument();
+    expect(select).toHaveValue('Ortachala');
+    fireEvent.change(select, { target: { value: (within(select).getByRole('option', { name: 'Не определен' }) as HTMLOptionElement).value } });
+    expect(total().getByText('225 ₾')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Подробнее' }));
+    expect(screen.getByText(/Зал школы/)).toBeInTheDocument();
+    expect(fake.rpcCalls('club_dues')).toHaveLength(1);
+  });
+
+  it('устаревшая площадка в сохраненном фильтре не скрывает долги и не сбрасывает направление', async () => {
+    // Записываем в тот же NavStore до открытия экрана, как при повторном входе.
+    function Restore() {
+      const [, setBranch] = useNavState('ad.branch', '');
+      const [, setKind] = useNavState('ad.kind', '');
+      return <><button onClick={() => { setBranch('Surami'); setKind('camp'); }}>Восстановить</button><AllDebts /></>;
+    }
+    seed();
+    render(<Restore />);
+    fireEvent.click(screen.getByRole('button', { name: 'Восстановить' }));
+    expect(await screen.findByRole('combobox', { name: 'Филиал' })).toHaveValue('');
+    expect(screen.getByRole('combobox', { name: 'Направление' })).toHaveValue('camp');
+    expect(within(screen.getByLabelText('Итого')).getAllByText('200 ₾')).toHaveLength(2);
   });
 
   it('ошибка загрузки не выглядит как «долгов нет»', async () => {

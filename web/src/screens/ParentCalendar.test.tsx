@@ -85,6 +85,28 @@ describe('календарь родителя', () => {
     expect(screen.queryByText('Время изменено')).toBeNull();
   });
 
+  it('показывает мероприятие и сбор выбранного ребенка, а при ошибке дополнений оставляет тренировки', async () => {
+    const today = new Date();
+    const eventDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    const event = { event_id: 'club_event:e1', event_date: eventDate, event_time: '14:00:00', event_type: 'club_event',
+      title: 'Праздник клуба', location: null, event_status: 'cancelled', attendance_status: null };
+    fake.db.player_guardians.push({ user_id: 'u', player_id: 'p2', consent_revoked_at: null,
+      players: { id: 'p2', full_name: 'Борис', groups: { name: 'U9' } } });
+    fake.rpc.parent_calendar = () => [{ ...event, event_id: 'training:t1', event_type: 'training', title: 'Тренировка ребенка', event_status: 'upcoming' }];
+    fake.rpc.parent_calendar_additions = ({ p_player }) => p_player === 'p1' ? [
+      event, { ...event, event_id: `camp:c1:${eventDate}`, event_type: 'camp', title: 'Зимний сбор', event_time: null, event_status: 'upcoming' },
+    ] : { data: null, error: { message: 'network' } };
+    render(<ParentCalendar />);
+    expect(await screen.findByText('Праздник клуба')).toBeInTheDocument();
+    expect(screen.getByText('Отменено')).toBeInTheDocument();
+    expect(screen.getByText('Зимний сбор')).toBeInTheDocument();
+    expect(screen.getByText('Сбор')).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Ребенок' }), { target: { value: 'p2' } });
+    expect(screen.queryByText('Праздник клуба')).toBeNull();
+    expect(await screen.findByText('Не удалось загрузить мероприятия и сборы')).toBeInTheDocument();
+    expect(await screen.findByText('Тренировка ребенка')).toBeInTheDocument();
+  });
+
   it('не подменяет ошибку загрузки пустым календарем', async () => {
     fake.rpc.parent_calendar = () => ({ data: null, error: { message: 'permission denied' } });
     render(<ParentCalendar />);
@@ -209,7 +231,9 @@ describe('календарь родителя', () => {
       fake.rpc.parent_calendar = () => [];
       await day();
       const legend = screen.getByText('Матчи').parentElement!;
-      expect(legend.textContent).toBe('МатчиТренировки');
+      expect(legend.textContent).toBe('МатчиТренировкиМероприятияСборы');
+      expect(legend.querySelector('[data-marker="club_event"]')).not.toBeNull();
+      expect(legend.querySelector('[data-marker="camp"]')).not.toBeNull();
       expect(legend.querySelector('[data-marker="match"]')).not.toBeNull();
       expect(legend.querySelector('[data-marker="training"]')).not.toBeNull();
       expect(document.body.textContent).not.toMatch(/🔵|🟢/);
