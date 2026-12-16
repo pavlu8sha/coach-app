@@ -1,9 +1,10 @@
+import { SectionTabs } from '../ui/SectionTabs';
 import { useEffect, useMemo, useState } from 'react';
 import { sortGroups, errMsg } from '../lib/coach';
 import TrainerRegistry from './TrainerRegistry';
 import { dirtyGuard, useNav, useNavState } from '../nav';
 import { supabase } from '../lib/supabase';
-import { EmptyState, ListRow, Pill, SearchInput, Segmented } from '../ui/components';
+import { EmptyState, ListRow, Pill, SearchInput } from '../ui/components';
 import { BackNav } from '../ui/nav';
 import { Failure, Loading } from './Message';
 import { tr } from '../i18n';
@@ -20,9 +21,10 @@ export default function Coaches() {
   return (
     <main className="page">
       <h1>{tr('Тренеры')}</h1>
-      <Segmented label={tr('Тренеры')} value={tab} onChange={v => dirtyGuard.leave(() => setTab(v))}
-        items={[{ value: 'access', label: tr('Права доступа') }, { value: 'registry', label: tr('Реестр') }]} />
-      {tab === 'registry' ? <TrainerRegistry /> : <CoachAccess />}
+      <SectionTabs label={tr('Тренеры')} value={tab} onChange={v => dirtyGuard.leave(() => setTab(v))}
+        items={[{ value: 'access', label: tr('Права доступа') }, { value: 'registry', label: tr('Реестр') }]}>
+        {tab === 'registry' ? <TrainerRegistry /> : <CoachAccess />}
+      </SectionTabs>
     </main>
   );
 }

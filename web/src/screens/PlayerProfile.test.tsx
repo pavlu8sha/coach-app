@@ -380,11 +380,11 @@ describe('профиль игрока: смена вкладки без мига
   it('В1–В2: разделы в одной обертке, она не пересоздается и держит высоту', async () => {
     fake.db.players = [anya];
     await open();
-    const wrap = screen.getByLabelText('Обзор').parentElement as HTMLElement;
+    const wrap = screen.getByRole('region', { name: 'Обзор' }).parentElement as HTMLElement;
     expect(wrap.classList.contains('ks-prof-body')).toBe(true);
     expect(wrap.parentElement?.classList.contains('page')).toBe(true);
     fireEvent.click(screen.getByRole('tab', { name: 'Матчи' }));
-    const wrap2 = screen.getByLabelText('Матчи').parentElement as HTMLElement;
+    const wrap2 = screen.getByRole('region', { name: 'Матчи' }).parentElement as HTMLElement;
     expect(wrap2).toBe(wrap);
     expect(wrap2.style.minHeight).not.toBe('');
   });

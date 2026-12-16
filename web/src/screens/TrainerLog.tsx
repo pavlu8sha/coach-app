@@ -1,7 +1,8 @@
+import { SectionTabs } from '../ui/SectionTabs';
 import { useEffect, useMemo, useState } from 'react';
 import { coachError, fmtShort, hm, isoDow, today } from '../lib/coach';
 import { supabase } from '../lib/supabase';
-import { EmptyState, Pill, Segmented } from '../ui/components';
+import { EmptyState, Pill } from '../ui/components';
 import { Failure, Loading } from './Message';
 import { monthPeriod, StaffGames, StaffStats } from './TrainerStaff';
 import { useNavState } from '../nav';
@@ -32,8 +33,9 @@ export default function TrainerLog({ readOnly = false }: { readOnly?: boolean })
   return (
     <main className="page">
       <h1>{readOnly ? tr('Учет') : tr('Учет тренеров')}</h1>
-      <Segmented label={tr('Раздел')} value={tab} onChange={setTab} items={[{ value: 'day', label: tr('День') }, { value: 'month', label: tr('Месяц') }, { value: 'games', label: tr('Игры') }, { value: 'stats', label: tr('Статистика') }]} />
-      {tab === 'day' ? <Day readOnly={readOnly} /> : tab === 'month' ? <Month readOnly={readOnly} /> : <StaffMonth tab={tab} readOnly={readOnly} />}
+      <SectionTabs label={tr('Раздел')} value={tab} onChange={setTab} items={[{ value: 'day', label: tr('День') }, { value: 'month', label: tr('Месяц') }, { value: 'games', label: tr('Игры') }, { value: 'stats', label: tr('Статистика') }]}>
+        {tab === 'day' ? <Day readOnly={readOnly} /> : tab === 'month' ? <Month readOnly={readOnly} /> : <StaffMonth tab={tab} readOnly={readOnly} />}
+      </SectionTabs>
     </main>
   );
 }

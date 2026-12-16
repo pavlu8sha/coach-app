@@ -1,3 +1,4 @@
+import { SectionTabs } from '../ui/SectionTabs';
 import { useEffect, useRef, useState } from 'react';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { useDirtySignature, useNav, useNavState } from '../nav';
@@ -306,55 +307,56 @@ function EventView({ id, index, ver, onBack }: { id: string; index: number; ver:
       )}
       {actErr && <p className="error">{actErr}</p>}
       {dialog}
-      <Segmented label={tr('Раздел')} value={tab} onChange={setTab} items={[{ value: 'people', label: tr('Участники') }, { value: 'finance', label: tr('Финансы') }, { value: 'list', label: tr('Список') }]} />
-      {tab === 'people' && (
-        <>
-          {rec === 'active' && (
-            <>
-              <button type="button" className="ks-btn" disabled={ev.status !== 'active'} aria-expanded={addOpen} onClick={() => setAddOpen(o => !o)}>{tr('+ Добавить участников')}</button>
-              {addOpen && (
-                <div className="ks-btns">
-                  <button type="button" className="ks-btn secondary" onClick={() => nav.push('ce.add', { mode: 'player' })}>{tr('Игрока (поиск)')}</button>
-                  <button type="button" className="ks-btn secondary" onClick={() => nav.push('ce.add', { mode: 'group' })}>{tr('Всю группу')}</button>
-                </div>
-              )}
-              {ev.status !== 'active' && <p className="muted" style={{ fontSize: 13 }}>{tr('Записывать игроков можно только в активное мероприятие.')}</p>}
-            </>
-          )}
-          {rec === 'cancelled' && <h2>{tr('Отмененные записи')}</h2>}
-          {shown.length === 0 ? <EmptyState icon="users" title={rec === 'active' ? tr('Участников пока нет') : tr('Отмененных записей нет')} text={rec === 'active' ? tr('Добавьте игроков или целую группу.') : undefined} /> : shown.map(p => (
-            <ListRow
-              key={p.id}
-              avatar={p.full_name}
-              title={p.full_name}
-              sub={[
-                tr('{x} · {x2}', { x: p.group_name ?? tr('Без группы'), x2: gel(p.price) }),
-                ...(isExempt(p) ? [tr('Освобожден от оплаты')] : []),
-                ...(num(p.debt) > 0 ? [tr('Долг {x}', { x: gel(p.debt) })] : num(p.overpay) > 0 ? [tr('Переплата {x}', { x: gel(p.overpay) })] : []),
-                ...(p.not_in_group ? [<Pill key="g" tone="warning">{tr('Не из группы мероприятия')}</Pill>] : []),
-              ]}
-              end={<Pill tone={recordPill(p).tone} dot>{recordPill(p).label}</Pill>}
-              onClick={() => nav.push('ce.person', { id: p.id })}
-            />
-          ))}
-          {rec === 'active' && <button type="button" className="ks-btn secondary" onClick={() => nav.push('ce.missing', { id: ev.id })}>{tr('Кто не записался')}</button>}
-          {rec === 'active' && cancelledCount > 0 && <button type="button" className="ks-btn secondary" onClick={() => setRec('cancelled')}>{tr('Отмененные записи ({n})', { n: cancelledCount })}</button>}
-          {rec === 'cancelled' && <button type="button" className="ks-btn secondary" onClick={() => setRec('active')}>{tr('К активным записям')}</button>}
-        </>
-      )}
-      {tab === 'list' && <ListText parts={parts.filter(p => p.status === 'active')} />}
-      {tab === 'finance' && fin && (
-        <section className="ks-card">
-          <p><b>{tr('Принято: {x}', { x: gel(fin.counted) })}</b></p>
-          <p>{tr('Долг: {x}', { x: gel(fin.debt) })}</p>
-          <p>{tr('Переплата: {x}', { x: gel(fin.overpay) })}</p>
-          {exemptCount > 0 && <p>{tr('Освобождены от оплаты: {n}', { n: exemptCount })}</p>}
-          <p className="muted" style={{ fontSize: 13 }}>{tr('Переплата не вычитается из долга других игроков.')}</p>
-          {debtors.length > 0 && <h2>{tr('Долги по игрокам')}</h2>}
-          {debtors.map(p => <ListRow key={p.id} title={p.full_name} sub={[tr('Долг {x}', { x: gel(p.debt) })]} end={p.status === 'cancelled' ? <Pill>{tr('Отмена')}</Pill> : undefined} onClick={() => nav.push('ce.person', { id: p.id })} />)}
-        </section>
-      )}
-      {tab === 'finance' && owner && <OwnerBudget kind="event" id={ev.id} />}
+      <SectionTabs label={tr('Раздел')} value={tab} onChange={setTab} items={[{ value: 'people', label: tr('Участники') }, { value: 'finance', label: tr('Финансы') }, { value: 'list', label: tr('Список') }]}>
+        {tab === 'people' && (
+          <>
+            {rec === 'active' && (
+              <>
+                <button type="button" className="ks-btn" disabled={ev.status !== 'active'} aria-expanded={addOpen} onClick={() => setAddOpen(o => !o)}>{tr('+ Добавить участников')}</button>
+                {addOpen && (
+                  <div className="ks-btns">
+                    <button type="button" className="ks-btn secondary" onClick={() => nav.push('ce.add', { mode: 'player' })}>{tr('Игрока (поиск)')}</button>
+                    <button type="button" className="ks-btn secondary" onClick={() => nav.push('ce.add', { mode: 'group' })}>{tr('Всю группу')}</button>
+                  </div>
+                )}
+                {ev.status !== 'active' && <p className="muted" style={{ fontSize: 13 }}>{tr('Записывать игроков можно только в активное мероприятие.')}</p>}
+              </>
+            )}
+            {rec === 'cancelled' && <h2>{tr('Отмененные записи')}</h2>}
+            {shown.length === 0 ? <EmptyState icon="users" title={rec === 'active' ? tr('Участников пока нет') : tr('Отмененных записей нет')} text={rec === 'active' ? tr('Добавьте игроков или целую группу.') : undefined} /> : shown.map(p => (
+              <ListRow
+                key={p.id}
+                avatar={p.full_name}
+                title={p.full_name}
+                sub={[
+                  tr('{x} · {x2}', { x: p.group_name ?? tr('Без группы'), x2: gel(p.price) }),
+                  ...(isExempt(p) ? [tr('Освобожден от оплаты')] : []),
+                  ...(num(p.debt) > 0 ? [tr('Долг {x}', { x: gel(p.debt) })] : num(p.overpay) > 0 ? [tr('Переплата {x}', { x: gel(p.overpay) })] : []),
+                  ...(p.not_in_group ? [<Pill key="g" tone="warning">{tr('Не из группы мероприятия')}</Pill>] : []),
+                ]}
+                end={<Pill tone={recordPill(p).tone} dot>{recordPill(p).label}</Pill>}
+                onClick={() => nav.push('ce.person', { id: p.id })}
+              />
+            ))}
+            {rec === 'active' && <button type="button" className="ks-btn secondary" onClick={() => nav.push('ce.missing', { id: ev.id })}>{tr('Кто не записался')}</button>}
+            {rec === 'active' && cancelledCount > 0 && <button type="button" className="ks-btn secondary" onClick={() => setRec('cancelled')}>{tr('Отмененные записи ({n})', { n: cancelledCount })}</button>}
+            {rec === 'cancelled' && <button type="button" className="ks-btn secondary" onClick={() => setRec('active')}>{tr('К активным записям')}</button>}
+          </>
+        )}
+        {tab === 'list' && <ListText parts={parts.filter(p => p.status === 'active')} />}
+        {tab === 'finance' && fin && (
+          <section className="ks-card">
+            <p><b>{tr('Принято: {x}', { x: gel(fin.counted) })}</b></p>
+            <p>{tr('Долг: {x}', { x: gel(fin.debt) })}</p>
+            <p>{tr('Переплата: {x}', { x: gel(fin.overpay) })}</p>
+            {exemptCount > 0 && <p>{tr('Освобождены от оплаты: {n}', { n: exemptCount })}</p>}
+            <p className="muted" style={{ fontSize: 13 }}>{tr('Переплата не вычитается из долга других игроков.')}</p>
+            {debtors.length > 0 && <h2>{tr('Долги по игрокам')}</h2>}
+            {debtors.map(p => <ListRow key={p.id} title={p.full_name} sub={[tr('Долг {x}', { x: gel(p.debt) })]} end={p.status === 'cancelled' ? <Pill>{tr('Отмена')}</Pill> : undefined} onClick={() => nav.push('ce.person', { id: p.id })} />)}
+          </section>
+        )}
+        {tab === 'finance' && owner && <OwnerBudget kind="event" id={ev.id} />}
+      </SectionTabs>
     </main>
   );
 }

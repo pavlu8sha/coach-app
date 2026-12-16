@@ -1,3 +1,4 @@
+import { SectionTabs } from '../ui/SectionTabs';
 import { useEffect, useState } from 'react';
 import { coachError, fmtDate, groupInOrder, today } from '../lib/coach';
 import { supabase } from '../lib/supabase';
@@ -76,44 +77,45 @@ export default function Extra() {
   return (
     <main className="page">
       <h1>{tr('Дополнительные')}</h1>
-      <Segmented label={tr('Раздел')} value={tab} onChange={v => { setList(null); setDebts(null); setTab(v); }} items={[{ value: 'next', label: tr('Предстоящие') }, { value: 'past', label: tr('Прошедшие') }, { value: 'debt', label: tr('Долги') }]} />
-      <div style={{ height: 10 }} />
-      {tab !== 'debt' && <button type="button" className="ks-btn" onClick={() => nav.push('new')}>{tr('Новая тренировка')}</button>}
-      {tab === 'debt' ? (
-        !debts ? <Loading /> : byPlayer.size === 0 ? (
-          <EmptyState icon="users" title={tr('Долгов нет')} text={tr('Все записанные на прошедшие тренировки оплатили.')} />
-        ) : (
-          [...byPlayer.entries()].sort((x, y) => x[1].name.localeCompare(y[1].name, 'ru')).filter(([, v]) => v.sum > 0).map(([id, v]) => (
-            <div className="ks-card" key={id}>
-              <div className="ks-line"><b style={{ overflowWrap: 'anywhere' }}>{v.name}</b><Pill tone="danger" dot>{gel(v.sum)}</Pill></div>
-              {[...v.rows].sort((x, y) => x.extra_sessions.starts_on.localeCompare(y.extra_sessions.starts_on)).map(d => (
-                <div key={d.session_id} style={{ marginTop: 8 }}>
-                  <span>{fmtDate(d.extra_sessions.starts_on)} · {tr('Дополнительная')}{d.extra_sessions.place ? ` · ${d.extra_sessions.place}` : ''} · {gel(Number(d.extra_sessions.amount))}</span>
-                  <div className="ks-line" style={{ marginTop: 4 }}>
-                    {[tr('Наличные'), tr('Перевод')].map(m => (
-                      <button type="button" key={m} className="ks-btn secondary sm" style={{ flex: 1 }} disabled={paying !== null} aria-label={`${m}: ${v.name}, ${fmtDate(d.extra_sessions.starts_on)}`} onClick={() => void payDebt(d, m)}>{m}</button>
-                    ))}
+      <SectionTabs label={tr('Раздел')} value={tab} onChange={v => { setList(null); setDebts(null); setTab(v); }} items={[{ value: 'next', label: tr('Предстоящие') }, { value: 'past', label: tr('Прошедшие') }, { value: 'debt', label: tr('Долги') }]}>
+        <div style={{ height: 10 }} />
+        {tab !== 'debt' && <button type="button" className="ks-btn" onClick={() => nav.push('new')}>{tr('Новая тренировка')}</button>}
+        {tab === 'debt' ? (
+          !debts ? <Loading /> : byPlayer.size === 0 ? (
+            <EmptyState icon="users" title={tr('Долгов нет')} text={tr('Все записанные на прошедшие тренировки оплатили.')} />
+          ) : (
+            [...byPlayer.entries()].sort((x, y) => x[1].name.localeCompare(y[1].name, 'ru')).filter(([, v]) => v.sum > 0).map(([id, v]) => (
+              <div className="ks-card" key={id}>
+                <div className="ks-line"><b style={{ overflowWrap: 'anywhere' }}>{v.name}</b><Pill tone="danger" dot>{gel(v.sum)}</Pill></div>
+                {[...v.rows].sort((x, y) => x.extra_sessions.starts_on.localeCompare(y.extra_sessions.starts_on)).map(d => (
+                  <div key={d.session_id} style={{ marginTop: 8 }}>
+                    <span>{fmtDate(d.extra_sessions.starts_on)} · {tr('Дополнительная')}{d.extra_sessions.place ? ` · ${d.extra_sessions.place}` : ''} · {gel(Number(d.extra_sessions.amount))}</span>
+                    <div className="ks-line" style={{ marginTop: 4 }}>
+                      {[tr('Наличные'), tr('Перевод')].map(m => (
+                        <button type="button" key={m} className="ks-btn secondary sm" style={{ flex: 1 }} disabled={paying !== null} aria-label={`${m}: ${v.name}, ${fmtDate(d.extra_sessions.starts_on)}`} onClick={() => void payDebt(d, m)}>{m}</button>
+                      ))}
+                    </div>
                   </div>
-                </div>
+                ))}
+              </div>
+            ))
+          )
+        ) : !list ? (
+          <Loading />
+        ) : list.length === 0 ? (
+          <EmptyState icon="users" title={tr('Тренировок нет')} text={tab === 'next' ? tr('Создайте тренировку кнопкой выше.') : tr('Прошедших тренировок пока нет.')} />
+        ) : (
+          groupInOrder(list, s => s.starts_on).map(([day, items]) => (
+            <details className="ks-group" key={day}>
+              <summary><div className="ks-line"><b>{fmtDate(day)}</b><span className="muted">{tr('{itemsN} тр.', { itemsN: items.length })}</span></div></summary>
+              {items.map(s => (
+                <ListRow key={s.id} avatar="Д" title={`${fmtDate(s.starts_on)}${timeSpan(s)} · ${gel(Number(s.amount))}`} sub={[s.place ?? tr('место не указано'), `${tr('Записано: {n}, оплатили:', { n: s.extra_bookings.length })} ${s.extra_bookings.filter(b => b.paid).length}`, ...(s.cancelled_at ? [tr('Отменена')] : [])]} onClick={() => nav.push('session', { id: s.id })} />
               ))}
-            </div>
+            </details>
           ))
-        )
-      ) : !list ? (
-        <Loading />
-      ) : list.length === 0 ? (
-        <EmptyState icon="users" title={tr('Тренировок нет')} text={tab === 'next' ? tr('Создайте тренировку кнопкой выше.') : tr('Прошедших тренировок пока нет.')} />
-      ) : (
-        groupInOrder(list, s => s.starts_on).map(([day, items]) => (
-          <details className="ks-group" key={day}>
-            <summary><div className="ks-line"><b>{fmtDate(day)}</b><span className="muted">{tr('{itemsN} тр.', { itemsN: items.length })}</span></div></summary>
-            {items.map(s => (
-              <ListRow key={s.id} avatar="Д" title={`${fmtDate(s.starts_on)}${timeSpan(s)} · ${gel(Number(s.amount))}`} sub={[s.place ?? tr('место не указано'), `${tr('Записано: {n}, оплатили:', { n: s.extra_bookings.length })} ${s.extra_bookings.filter(b => b.paid).length}`, ...(s.cancelled_at ? [tr('Отменена')] : [])]} onClick={() => nav.push('session', { id: s.id })} />
-            ))}
-          </details>
-        ))
-      )}
-      {confirmDialog}
+        )}
+        {confirmDialog}
+      </SectionTabs>
     </main>
   );
 }

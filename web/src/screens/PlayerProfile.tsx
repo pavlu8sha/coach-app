@@ -1,3 +1,4 @@
+import { SectionTabs } from '../ui/SectionTabs';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavState } from '../nav';
 import { fmtDate, playerTeam, plural, errMsg } from '../lib/coach';
@@ -303,7 +304,7 @@ export default function PlayerProfile({ playerId, onBack }: { playerId: string; 
         <button type="button" className="ks-btn secondary" style={{ marginTop: 12 }} onClick={() => setShowCard(true)}>{tr('Карточка игрока')}</button>
       </section>
 
-      <Segmented<Section>
+      <SectionTabs<Section>
         label={tr('Разделы профиля')}
         value={section}
         onChange={pick}
@@ -313,35 +314,34 @@ export default function PlayerProfile({ playerId, onBack }: { playerId: string; 
           { value: 'trainings', label: tr('Тренировки') },
           { value: 'points', label: tr('Баллы') },
         ]}
-      />
+        panelProps={{ ref: bodyRef, className: 'ks-prof-body', style: hold !== null ? { minHeight: hold } : undefined }}
+      >
+        {section === 'overview' && (
+          <section className="ks-card" aria-label={tr('Обзор')}>
+            {matches.length ? <Line label={tr('Сыграно матчей')} value={tr('{matchesN} · голов: {goals}', { matchesN: matches.length, goals })} /> : <Line label={tr('Матчи')} value={tr('Пока нет отмеченных матчей')} />}
+            <Line label={tr('Баллы')} value={`${points} ${plural(points)}`} />
+            <Line
+              label={tr('Последняя тренировка')}
+              value={trainErr ? tr('Не удалось загрузить') : !train ? '…' : lastPresent ? fmtDate(lastPresent.day) : tr('За {WINDOW} дней посещений не отмечено', { WINDOW })}
+            />
+          </section>
+        )}
 
-      <div ref={bodyRef} className="ks-prof-body" style={hold !== null ? { minHeight: hold } : undefined}>
-      {section === 'overview' && (
-        <section className="ks-card" aria-label={tr('Обзор')}>
-          {matches.length ? <Line label={tr('Сыграно матчей')} value={tr('{matchesN} · голов: {goals}', { matchesN: matches.length, goals })} /> : <Line label={tr('Матчи')} value={tr('Пока нет отмеченных матчей')} />}
-          <Line label={tr('Баллы')} value={`${points} ${plural(points)}`} />
-          <Line
-            label={tr('Последняя тренировка')}
-            value={trainErr ? tr('Не удалось загрузить') : !train ? '…' : lastPresent ? fmtDate(lastPresent.day) : tr('За {WINDOW} дней посещений не отмечено', { WINDOW })}
+        {section === 'matches' && <ChildMatchesList list={list} tours={tours} />}
+
+        {section === 'trainings' && (
+          <Trainings
+            rows={train}
+            error={trainErr}
+            busy={trainBusy}
+            canMore={canMore}
+            onMore={() => trainFrom && void loadTrain(shiftDay(trainFrom, -1))}
+            onRetry={() => void loadTrain(trainFrom ? shiftDay(trainFrom, -1) : tbilisiToday())}
           />
-        </section>
-      )}
+        )}
 
-      {section === 'matches' && <ChildMatchesList list={list} tours={tours} />}
-
-      {section === 'trainings' && (
-        <Trainings
-          rows={train}
-          error={trainErr}
-          busy={trainBusy}
-          canMore={canMore}
-          onMore={() => trainFrom && void loadTrain(shiftDay(trainFrom, -1))}
-          onRetry={() => void loadTrain(trainFrom ? shiftDay(trainFrom, -1) : tbilisiToday())}
-        />
-      )}
-
-      {section === 'points' && <PointsLedger playerId={player.id} showEmpty />}
-      </div>
+        {section === 'points' && <PointsLedger playerId={player.id} showEmpty />}
+      </SectionTabs>
     </main>
   );
 }
