@@ -15,7 +15,7 @@ interface CalendarEvent {
   event_id: string;
   event_date: string;
   event_time: string | null;
-  event_type: 'match' | 'training' | 'club_event' | 'camp';
+  event_type: 'match' | 'training' | 'club_event' | 'camp' | 'competition';
   title: string;
   location: string | null;
   event_status: 'past' | 'completed' | 'upcoming' | 'cancelled';
@@ -30,10 +30,11 @@ const MARKER_LABEL: Record<EventType, [string, string, string]> = {
   training: [tr('тренировка'), tr('тренировки'), tr('тренировок')],
   club_event: [tr('мероприятие'), tr('мероприятия'), tr('мероприятий')],
   camp: [tr('сбор'), tr('сбора'), tr('сборов')],
+  competition: [tr('соревнование'), tr('соревнования'), tr('соревнований')],
 };
 const pluralForm = (n: number, forms: [string, string, string]) => (n % 10 === 1 && n % 100 !== 11 ? forms[0] : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? forms[1] : forms[2]);
 // типы, которые есть в дне: матчи, затем тренировки
-const markerTypes = (events: CalendarEvent[]): EventType[] => (['match', 'training', 'club_event', 'camp'] as const).filter(type => events.some(e => e.event_type === type));
+const markerTypes = (events: CalendarEvent[]): EventType[] => (['match', 'training', 'club_event', 'camp','competition'] as const).filter(type => events.some(e => e.event_type === type));
 // «, 1 матч, 1 тренировка»; день без событий — пустая строка
 const typesLabel = (events: CalendarEvent[]) => markerTypes(events).map(type => { const n = events.filter(e => e.event_type === type).length; return `, ${n} ${pluralForm(n, MARKER_LABEL[type])}`; }).join('');
 function Marker({ type, compact = false }: { type: EventType; compact?: boolean }) {
@@ -42,7 +43,7 @@ function Marker({ type, compact = false }: { type: EventType; compact?: boolean 
   return <i data-marker={type} aria-hidden="true" style={{ display: 'block', flexShrink: 0,
     width: type === 'camp' ? size + 2 : size, height: type === 'camp' ? size - 2 : size,
     background: match || type === 'camp' ? 'var(--ks-primary)' : 'var(--ks-success)',
-    borderRadius: type === 'training' ? '50%' : 1, alignSelf: 'center', transform: match ? 'rotate(45deg)' : undefined }} />;
+    borderRadius: type === 'training' ? '50%' : 1, alignSelf: 'center', transform: match || type === 'competition' ? 'rotate(45deg)' : undefined }} />;
 }
 const WEEKDAYS = [tr('Пн'), tr('Вт'), tr('Ср'), tr('Чт'), tr('Пт'), tr('Сб'), tr('Вс')];
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -70,7 +71,7 @@ function statusLabel(event: CalendarEvent) {
     return tr('Прошло');
   }
   if (event.event_type === 'match') return tr('Матч');
-  if (event.event_type === 'club_event' || event.event_type === 'camp') return tr('Предстоит');
+  if (event.event_type === 'club_event' || event.event_type === 'camp' || event.event_type === 'competition') return tr('Предстоит');
   if (event.title.includes('время изменено')) return tr('Время изменено');
   if (event.title.includes('место изменено')) return tr('Место изменено');
   return event.title.includes('расписанию') ? tr('По расписанию') : tr('Предстоит');
@@ -307,6 +308,7 @@ export default function ParentCalendar({ heading = true }: { heading?: boolean }
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Marker type="training" />{tr('Тренировки')}</span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Marker type="club_event" />{tr('Мероприятия')}</span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Marker type="camp" />{tr('Сборы')}</span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Marker type="competition" />{tr('Соревнования')}</span>
         </div>
       </section>
 
@@ -326,7 +328,7 @@ export default function ParentCalendar({ heading = true }: { heading?: boolean }
                   <div>
                     <div style={{ fontWeight: 650 }}>{event.title}</div>
                     <div style={{ color: 'var(--ks-text-muted, #5a6584)', fontSize: 13, marginTop: 4 }}>
-                      {[event.event_type === 'camp' ? tr('Сбор') : event.event_type === 'club_event' ? tr('Мероприятие') : null,
+                      {[event.event_type === 'competition' ? tr('Соревнование') : event.event_type === 'camp' ? tr('Сбор') : event.event_type === 'club_event' ? tr('Мероприятие') : null,
                         eventTime(event), event.location ? canonicalLocation(event.location) : null].filter(Boolean).join(' · ') ||
                         (event.event_type === 'match' ? matchLabel(event.event_id) : tr('Тренировка'))}
                     </div>

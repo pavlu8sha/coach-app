@@ -1,3 +1,4 @@
+import Competition from './Competition';
 import { useState } from 'react';
 import { useNav } from '../nav';
 import { closeApp, telegramName } from '../lib/telegram';
@@ -30,6 +31,7 @@ export default function Profile() {
   const [pref, setPref] = useState<ThemePref>(getThemePref());
   const [busy, setBusy] = useState(false);
   const name = telegramName();
+  if (nav.top.screen === 'competition') return <Competition />;
   if (view === 'kids') return <MyKids onBack={() => setView('main')} />;
   if (view === 'equipment') return <ParentEquipment onBack={() => setView('main')} />;
   if (view === 'camps') return <ParentCamps onBack={() => setView('main')} />;
@@ -56,6 +58,7 @@ export default function Profile() {
   return (
     <main className="page">
       <h1>{tr('Профиль')}</h1>
+      <button className="ks-btn secondary" onClick={() => nav.push('competition')}>{tr('Приглашения')}</button>
       <div className="ks-card" style={{ display: 'flex', alignItems: 'center', gap: 14, padding: 14 }}>
         <Avatar name={name ?? tr('Родитель')} large />
         <div style={{ minWidth: 0 }}>

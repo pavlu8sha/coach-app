@@ -1,3 +1,4 @@
+import Competition from './Competition';
 import { useEffect, useRef, useState } from 'react';
 import { coachError, compareGroups, fmtDate, matchTeam, playsMatches, today, type CoachGroup, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
@@ -201,6 +202,7 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
 
   if (error) return <Failure title={tr('Не удалось загрузить матчи')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   const screen = nav.top.screen;
+  if (admin && screen === 'competition') return <Competition admin />;
   const topId = nav.top.params.id;
   const back = () => { nav.back(); setCreatedNote(undefined); setSeriesNote(null); setReload(n => n + 1); };
   const openedNote = createdNote && createdNote.id === topId ? createdNote.note : undefined;
@@ -262,6 +264,7 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
   if (other.length) sections.push({ key: 'other', title: byTour.size ? tr('Товарищеские и кубки') : tr('Матчи'), items: other });
   return (
     <main className="page">
+      {admin && <button className="ks-btn secondary" onClick={() => nav.push('competition')}>{tr('Приглашения')}</button>}
       <div className="ks-head">
         <h1>{tr('Матчи')}</h1>
         <div className="ks-head-actions">

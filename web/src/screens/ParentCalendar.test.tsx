@@ -231,7 +231,8 @@ describe('календарь родителя', () => {
       fake.rpc.parent_calendar = () => [];
       await day();
       const legend = screen.getByText('Матчи').parentElement!;
-      expect(legend.textContent).toBe('МатчиТренировкиМероприятияСборы');
+      expect(legend.textContent).toBe('МатчиТренировкиМероприятияСборыСоревнования');
+      expect(legend.querySelector('[data-marker="competition"]')).not.toBeNull();
       expect(legend.querySelector('[data-marker="club_event"]')).not.toBeNull();
       expect(legend.querySelector('[data-marker="camp"]')).not.toBeNull();
       expect(legend.querySelector('[data-marker="match"]')).not.toBeNull();

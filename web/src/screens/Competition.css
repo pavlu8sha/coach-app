@@ -1,0 +1,89 @@
+.competition fieldset,
+.competition form,
+.competition section {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 12px 0;
+  padding: 0;
+  border: 0;
+  overflow-wrap: anywhere;
+}
+.competition section,
+.competition form {
+  background: var(--ks-surface);
+  border: 1px solid var(--ks-border);
+  border-radius: 18px;
+  padding: 16px;
+}
+.competition h2,
+.competition p {
+  margin: 2px 0;
+  white-space: pre-line;
+}
+.competition input:not([type='checkbox']),
+.competition select {
+  width: 100%;
+  display: block;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px;
+  box-sizing: border-box;
+  font-size: 16px;
+  border: 1px solid var(--ks-border-strong);
+  border-radius: 10px;
+  color: inherit;
+  background: var(--ks-surface);
+}
+.competition label,
+.competition summary {
+  display: block;
+  min-width: 0;
+  padding: 8px 0;
+}
+.competition summary {
+  cursor: pointer;
+  border-bottom: 1px solid var(--ks-border);
+  display: list-item;
+}
+.comp-list {
+  max-height: 38vh;
+  overflow: auto;
+}
+.comp-list label {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--ks-border);
+}
+.comp-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.comp-options button {
+  width: auto;
+  flex: 1 1 auto;
+  font-size: 14px;
+  padding: 8px;
+}
+.competition button {
+  white-space: normal;
+}
+.comp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.comp-head small {
+  background: var(--ks-primary-subtle);
+  padding: 5px 10px;
+  border-radius: 12px;
+}
+.competition section > strong {
+  color: var(--ks-primary);
+  font-size: 16px;
+}
+.competition section h2 {
+  font-size: 24px;
+}

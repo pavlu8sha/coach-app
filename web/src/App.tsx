@@ -315,18 +315,25 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
   const canBookingLink = Boolean(uid && loaded) && navReady && hasKids && !admin && !preview;
   const scheduleAllowed = allowedRoots.includes('schedule');
   useEffect(() => {
-    if (!canBookingLink || peekOpenTarget() !== 'booking') return;
+    if (!canBookingLink || !peekOpenTarget()) return;
     if (canSwitch && !parentMode) {
       setParentModeState(true);
       writeParentMode(true);
       return; // эффект повторится в режиме «Родитель»
     }
-    takeOpenTarget();
+    if (takeOpenTarget() === 'invitations') {
+      if (!coach && canCampLink) {
+        navStore.backToRoot('profile');
+        navStore.push('profile', { screen: 'competition', params: {} });
+        navStore.selectRoot('profile');
+      }
+      return;
+    }
     if (coach || !scheduleAllowed) return;
     navStore.backToRoot('schedule');
     navStore.setUi('schedule', 0, 'ps.tab', 'booking');
     navStore.selectRoot('schedule');
-  }, [canBookingLink, canSwitch, parentMode, coach, scheduleAllowed, navStore]);
+  }, [canBookingLink, canCampLink, canSwitch, parentMode, coach, scheduleAllowed, navStore]);
   const cashItem = { value: 'cash' as Tab, label: tr('Касса'), icon: 'wallet' as const };
   if (!loaded) return <Splash />;
   if (profileError) return <Failure title={tr('Профиль недоступен')} text={profileError} onRetry={retryProfile} />;
