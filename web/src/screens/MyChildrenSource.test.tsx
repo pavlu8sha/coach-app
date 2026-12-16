@@ -23,7 +23,7 @@ beforeEach(() => {
   fake.db.match_players = [];
   fake.db.matches = [];
   fake.rpc.parent_debts = () => [];
-  fake.rpc.parent_dues = () => [];
+  fake.rpc.parent_dues_with_payment_status = () => [];
   fake.rpc.match_tournaments = () => [];
   fake.rpc.my_tournaments = () => [];
   fake.rpc.child_linked = () => false;

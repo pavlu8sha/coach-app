@@ -3,6 +3,9 @@
  * Страж i18n.test.ts проверяет, что у каждой строки переведенных экранов есть перевод.
  */
 export const EN: Record<string, string> = {
+  'В сводке абонементы относятся к месяцу абонемента. Остальные поступления, разрезы и операции показаны по дате платежа.': 'The summary counts subscriptions in their subscription month. Other receipts, breakdowns and transactions are shown by payment date.',
+  'Недостаточно прав для этого действия.': 'You do not have permission for this action.',
+  'Нет администраторов, которым можно назначить платеж.': 'No admins are available to assign this payment to.',
   'Этот платеж за сбор уже был записан ранее, второй не создан.': 'This camp payment was already recorded. A second entry was not created.',
   'Платеж не отправлен: не удалось создать ключ операции. Обновите приложение и проверьте журнал.': 'The payment was not sent because an operation key could not be created. Refresh the app and check the journal.',
   'Подтверждение платежа не получено. Повторите с теми же данными или проверьте журнал.': 'Payment confirmation was not received. Retry with the same details or check the journal.',
@@ -245,6 +248,8 @@ export const EN: Record<string, string> = {
   '{x}, начислено {x2}': '{x}, charged {x2}',
   '{x} из {x2}': '{x} of {x2}',
   'Оплаты по другим видам': 'Other payments',
+  'Исторические отметки': 'Historical payment status',
+  'Исторически отмечено оплаченным: {x}': 'Historically marked paid: {x}',
   'Платежей пока нет.': 'No payments yet.',
   'Абонемент · {x}': 'Subscription · {x}',
   'Показаны внесенные суммы по месяцам. Если что-то не сходится, напишите администратору клуба.': 'Payments are shown by month. If something does not add up, write to the club administrator.',

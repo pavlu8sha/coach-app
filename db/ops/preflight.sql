@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0308 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0314 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -524,6 +524,10 @@ with m(migration, applied) as (values
     and pg_get_functiondef(to_regprocedure('public.club_dues()')) like '%is_admin()%'
     and pg_get_functiondef(to_regprocedure('public.club_dues()')) like '%club_event_current_club()%'
   ), false)),
+  ('0314_attendance_stats_exit', coalesce((
+    pg_get_functiondef(to_regprocedure('public.attendance_stats(date,date)')) like '%m.d <= m.ends_on%'
+    and pg_get_functiondef(to_regprocedure('public.attendance_stats(date,date)')) like '%m.exit_state is distinct from ''inactive''%'
+  ), false)),
   ('0287_attendance_stats_group_dates', coalesce((
     to_regprocedure('public.attendance_stats(date,date)') is not null
     and has_function_privilege('authenticated', to_regprocedure('public.attendance_stats(date,date)'), 'execute')
@@ -708,6 +712,14 @@ with m(migration, applied) as (values
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.save_match(uuid,uuid,date,text,int,int,jsonb)')
       and p.prosrc like '%champ_guest_sync%')
   ), false)),
+  ('0305_parent_historical_paid_status', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.parent_dues_with_payment_status()')
+      and p.prosecdef and p.provolatile = 's'
+      and p.proargnames @> array['confirmed_paid', 'historical_paid']::text[]
+      and p.prosrc like '%parent_access_ok%' and p.prosrc like '%parent_debt_enabled%'
+      and not has_function_privilege('anon', p.oid, 'execute')
+      and has_function_privilege('authenticated', p.oid, 'execute'))
+  ), false)),
   ('0306_match_rsvp_canonical_fee', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_fee_add(uuid,uuid[],numeric)')
       and p.prosrc like '%effective_fee := mt.fee%' and p.prosrc like '%match_invitations%'
@@ -734,7 +746,8 @@ with m(migration, applied) as (values
       to_regprocedure('public.training_attendance_save_batch(text,uuid,jsonb)'))
       and p.prosecdef and not has_function_privilege('anon', p.oid, 'execute')
       and has_function_privilege('authenticated', p.oid, 'execute'))
-  ), false))
+  ), false)),
+  ('0312_owner_income_subscription_month', coalesce((to_regprocedure('public.owner_income_month_summary(date)') is not null and (select p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = to_regprocedure('public.owner_income_month_summary(date)')) and not exists (select 1 from pg_proc p cross join unnest(array['anon', 'service_role']) r where p.oid = to_regprocedure('public.owner_income_month_summary(date)') and has_function_privilege(r, p.oid, 'execute')) and has_function_privilege('authenticated', to_regprocedure('public.owner_income_month_summary(date)'), 'execute') and not exists (select 1 from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where p.oid = to_regprocedure('public.owner_income_month_summary(date)') and a.grantee = 0)), false))
 ),
 overrides(migration, status) as (
   select '0047_ind_no_autobook', case
