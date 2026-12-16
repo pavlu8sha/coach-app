@@ -69,6 +69,8 @@ const ERRORS: [string, string][] = [
   ['team required', tr('Укажите команду')],
   ['match is not published', tr('Матч не опубликован')],
   ['only draft can be deleted', tr('Удалить можно только черновик')],
+  ['draft has related data', tr('У черновика уже есть связанные данные: удалить его нельзя.')],
+  ['published match cannot be deleted', tr('Опубликованный или отмененный матч удалить нельзя.')],
   ['only draft can be published', tr('Опубликовать можно только черновик')],
   ['match already has marks', tr('На матче уже есть новые отметки')],
   ['snapshot already restored', tr('Отметки уже возвращены')],
