@@ -98,6 +98,7 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
   // Вложенные экраны (матч, событие, создание матча с подтверждением) — записи стека раздела; список остается под ними
   const nav = useNav();
   const [team, setTeam] = useNavState('cm.team', '', { entry: 0 });
+  const [expanded, setExpanded] = useNavState<Record<string, boolean>>('cm.expanded', {}, { entry: 0 });
   const [tours, setTours] = useState<Map<string, Tour>>(new Map());
   const [events, setEvents] = useState<EventRow[]>([]);
   const [playedBy, setPlayedBy] = useState<Map<string, number>>(new Map());
@@ -243,7 +244,7 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
   for (const m of shown) {
     const t = tours.get(m.id);
     const ev = t?.tournament_id ? evById.get(t.tournament_id) : undefined;
-    if (t?.tournament_id && t.match_kind !== 'friendly' && (ev || t.tournament_kind !== 'cup')) {
+    if (t?.tournament_id && t.match_kind !== 'friendly') {
       const g = byTour.get(t.tournament_id) ?? { title: tr('{x}{x2}', { x: t.tournament_name ?? (t.tournament_kind === 'festival' ? tr('Фестиваль') : t.tournament_kind === 'cup' ? tr('Кубок') : tr('Чемпионат')), x2: multi ? ' · ' + m.team : '' }), items: [], event: ev };
       g.items.push(m);
       byTour.set(t.tournament_id, g);
@@ -259,7 +260,9 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
   const champEvents = events.filter(e => !isClosed(e) && (showAll || groups.some(g => g.name === e.team || matchTeam(g.name) === e.team)));
   // команды для «Добавить матч»: свои группы тренера; у администратора и тренера со всеми командами — все команды клуба
   const addTeams = [...new Set((showAll ? [...groups.map(g => g.name), ...matches.map(m => m.team), ...events.map(e => e.team)] : groups.map(g => g.name)).filter(playsMatches).map(matchTeam))].sort(compareGroups);
-  if (other.length) sections.push({ key: 'other', title: byTour.size ? tr('Товарищеские и кубки') : tr('Матчи'), items: other });
+  if (other.length) sections.push({ key: 'other', title: byTour.size ? tr('Матчи без соревнования') : tr('Матчи'), items: other });
+  // Состояние берём только из события, а не из дат или частично загруженных игр.
+  sections.sort((a, b) => Number(Boolean(a.event && isFinished(a.event))) - Number(Boolean(b.event && isFinished(b.event))));
   return (
     <main className="page">
       <div className="ks-head">
@@ -313,10 +316,21 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
       {shown.length === 0 && sections.length === 0 ? (
         <EmptyState icon="trophy" title={tr('Матчей пока нет')} text={tr('Добавьте матч, чтобы внести состав, счет и голы.')} />
       ) : (
-        sections.map(sec => (
+        sections.map(sec => {
+          const standalone = sec.key === 'other';
+          const open = standalone || (expanded[sec.key] ?? !(sec.event && isFinished(sec.event)));
+          return (
           <section key={sec.key}>
-            <p className="ks-label">{sec.title}</p>
-            {sec.event && <ListRow title={tr('Состав и игры события')} sub={[eventCounts(sec.event)]} end={isCancelled(sec.event) ? <Pill tone="danger">{tr('Отменен')}</Pill> : isFinished(sec.event) ? <Pill tone="neutral">{tr('Завершен')}</Pill> : <Pill tone="success">{tr('Идет')}</Pill>} onClick={() => nav.push('event', sec.event ? { id: sec.event.id } : undefined)} />}
+            {standalone ? <p className="ks-label">{sec.title}</p> : (
+              <button type="button" className="ks-btn secondary ks-competition-disclosure"
+                aria-expanded={open} aria-controls={`cm-competition-${sec.key}`}
+                onClick={() => setExpanded(prev => ({ ...prev, [sec.key]: !open }))}>
+                <span>{sec.title}</span>
+                <span className="ks-competition-status">{sec.event && (isCancelled(sec.event) ? <Pill tone="danger">{tr('Отменен')}</Pill> : isFinished(sec.event) ? <Pill tone="neutral">{tr('Завершен')}</Pill> : <Pill tone="success">{tr('Идет')}</Pill>)} <span aria-hidden="true">{open ? '−' : '+'}</span></span>
+              </button>
+            )}
+            <div id={standalone ? undefined : `cm-competition-${sec.key}`} hidden={!open}>
+            {sec.event && <ListRow title={tr('Состав и игры события')} sub={[eventCounts(sec.event)]} onClick={() => nav.push('event', sec.event ? { id: sec.event.id } : undefined)} />}
             {sec.items.map(m => {
               const done = m.goals_for !== null && m.goals_against !== null;
               const cup = sec.key === 'other' ? tours.get(m.id) : undefined;
@@ -331,8 +345,10 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
                 />
               );
             })}
+            </div>
           </section>
-        ))
+          );
+        })
       )}
       {hasMore && (
         <div className="ks-card">

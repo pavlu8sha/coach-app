@@ -673,6 +673,7 @@ export const EN: Record<string, string> = {
   'из {playersN}': 'of {playersN}',
   'Серия опубликована: матчей {idsN}. Родители получили одно сообщение со всеми днями.': 'Series published: {idsN} matches. Parents got one message with all the days.',
   '{x}{x2}': '{x}{x2}',
+  'Матчи без соревнования': 'Matches without a competition',
   'Товарищеские и кубки': 'Friendlies and cups',
   '+ Матч': '+ Match',
   'Новое событие': 'New event',

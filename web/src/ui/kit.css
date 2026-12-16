@@ -637,3 +637,7 @@ main.page.ks-edit > *:not(h1) { animation: none; }
 .ks-pcard-themes { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--ks-border); }
 .ks-pcard-actions { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
 .ks-avatar-photo { object-fit: cover; padding: 0; }
+
+.ks-btn.ks-competition-disclosure { display: flex; justify-content: space-between; gap: 8px; min-height: var(--ks-tap); text-align: start; margin: 8px 0; }
+.ks-competition-disclosure span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.ks-competition-status { flex: none; display: inline-flex; gap: 8px; align-items: center; }

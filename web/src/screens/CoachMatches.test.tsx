@@ -27,7 +27,7 @@ const openNewEvent = async () => {
 const stepper = (name: string, label: string) => within(screen.getByRole('group', { name })).getByRole('button', { name: label });
 
 describe('«Матчи» по категориям', () => {
-  it('чемпионаты и фестивали идут отдельными разделами, товарищеские и кубки одним', async () => {
+  it('соревнования идут отдельными разделами, товарищеские остаются отдельно', async () => {
     fake.db.matches = [
       { id: 'a', team: 'U9', played_on: '2026-10-10', opponent: 'Олимп', goals_for: 3, goals_against: 1 },
       { id: 'b', team: 'U9', played_on: '2026-10-03', opponent: 'Динамо', goals_for: 0, goals_against: 0 },
@@ -45,7 +45,7 @@ describe('«Матчи» по категориям', () => {
     const calls = fake.rpcCalls('match_tournaments');
     expect(calls).toHaveLength(1);
     expect([...calls[0].p_match_ids].sort()).toEqual(['a', 'b', 'c', 'd']);
-    expect(screen.getByText('Товарищеские и кубки')).toBeInTheDocument();
+    expect(screen.getByText('Матчи без соревнования')).toBeInTheDocument();
     expect(screen.getByText(/Newton cup/)).toBeInTheDocument();
   });
 });
@@ -628,6 +628,33 @@ describe('«Новое событие»', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить матч' }));
     await waitFor(() => expect(calls.some(c => c.name === 'save_match_team' && c.args.tm === 'U12')).toBe(true));
     expect(calls.some(c => c.name === 'save_match')).toBe(false);
+  });
+
+  it('раскрывает независимые соревнования с одинаковым названием и ставит завершённое после остальных', async () => {
+    fake.db.matches = [
+      { id: 'm1', team: 'U9', played_on: '2026-10-01', opponent: 'Первый матч' },
+      { id: 'm2', team: 'U9', played_on: '2026-10-20', opponent: 'Архивная игра' },
+      { id: 'm3', team: 'U9', played_on: '2026-10-05', opponent: 'Без турнира' },
+    ];
+    fake.rpc.event_list = () => [
+      { id: 'e1', team: 'U9', kind: 'cup', name: 'Кубок города', players: 0, games: 1, status: 'active' },
+      { id: 'e2', team: 'U9', kind: 'cup', name: 'Кубок города', players: 0, games: 1, status: 'finished' },
+    ];
+    fake.rpc.match_tournaments = () => [
+      { match_id: 'm1', tournament_id: 'e1', tournament_name: 'Кубок города', tournament_kind: 'cup', match_kind: 'game' },
+      { match_id: 'm2', tournament_id: 'e2', tournament_name: 'Кубок города', tournament_kind: 'cup', match_kind: 'game' },
+    ];
+    render(<CoachMatches groups={groups} />);
+    const active = await screen.findByRole('button', { name: 'Кубок города Идет', expanded: true });
+    const finished = screen.getByRole('button', { name: 'Кубок города Завершен', expanded: false });
+    const standalone = screen.getByRole('button', { name: /Без турнира/ });
+    expect(standalone.compareDocumentPosition(finished) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Архивная игра/ })).toBeNull();
+    fireEvent.click(finished);
+    expect(screen.getByRole('button', { name: /Архивная игра/ })).toBeInTheDocument();
+    fireEvent.click(active);
+    expect(screen.queryByRole('button', { name: /Первый матч/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /Архивная игра/ })).toBeInTheDocument();
   });
 
   it('«Добавить матч»: завершенные соревнования не предлагаются, в списке они помечены', async () => {
