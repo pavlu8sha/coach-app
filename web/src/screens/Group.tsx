@@ -11,15 +11,29 @@ import { BackNav } from '../ui/nav';
 import { Failure, Loading } from './Message';
 import PointsLedger from './PointsLedger';
 import LangSwitch from '../ui/LangSwitch';
+import Schedule from './Schedule';
+import { EmergencyContact } from './EmergencyContact';
 import { tr } from '../i18n';
 
-interface Player { id: string; full_name: string }
+interface Player {
+  id: string; full_name: string; number?: number | null; present?: number; absent?: number;
+  history?: { day: string; status: 'present' | 'absent' }[];
+}
+function recordSummary(player: Player) {
+  const present = player.present ?? 0;
+  const absent = player.absent ?? 0;
+  const percent = present + absent ? Math.round(100 * present / (present + absent)) + '%' : '—';
+  return tr('Был {x} · Не был {y} · {z}', { x: present, y: absent, z: percent });
+}
+function label(player: Player) {
+  return (player.number == null ? '' : '№' + player.number + ' · ') + player.full_name;
+}
 interface ManualRow { id: string; points: number; event_date: string; status: string; cancel_reason: string | null; components: { note?: string } | null }
 interface ManualStatus { active: boolean; remaining?: Record<string, number>; month_total?: number; month_cap?: number }
 interface Parent { player_id: string; parent_name: string | null; telegram_id: number }
 
 // «Группа»: игроки группы; карточка игрока с ручными баллами и контактами родителей.
-export default function Group({ groups, notify = false }: { groups: CoachGroup[]; notify?: boolean }) {
+export default function Group({ groups, notify = false, scoped = false }: { groups: CoachGroup[]; notify?: boolean; scoped?: boolean }) {
   // Выбранная группа возвращается при «Назад» из карточки игрока; карточка — запись стека раздела
   const nav = useNav();
   const [gidPick, setGid] = useNavState('gid', groups[0]?.id ?? '', { entry: 0, persist: { kind: 'uuid' } });
@@ -31,34 +45,49 @@ export default function Group({ groups, notify = false }: { groups: CoachGroup[]
   const [totalsError, setTotalsError] = useState(false); // баллы не загрузились: список без баллов и мест, с предупреждением и повтором
   const [ranked, setRanked] = useState(false); // баллы загружены (или не загрузились): до этого список не показываем, чтобы он не мелькал по алфавиту, а потом по баллам
 
+  const selected = nav.top.screen === 'player' ? nav.top.params.id : null;
   useEffect(() => {
+    if (nav.top.screen === 'clubSchedule') return;
+    let active = true;
     setPlayers(null);
     setTotals(null);
     setRanked(false);
     setTotalsError(false);
     void (async () => {
-      const p = await supabase.from('players').select('id, full_name').eq('group_id', gid).eq('status', 'active').order('full_name');
-      if (p.error) return setError(errMsg(p.error));
+      const p = scoped ? await supabase.rpc('coach_squad', { g: gid, p: selected })
+        : await supabase.from('players').select('id, full_name').eq('group_id', gid).eq('status', 'active').order('full_name');
+      if (!active) return;
+      if (p.error) return setError(scoped ? tr('Проверьте назначение группы у администратора и повторите загрузку.') : errMsg(p.error));
+      if (scoped && !Array.isArray(p.data)) throw new Error();
       const list = (p.data ?? []) as Player[];
       setPlayers(list);
       // Рейтинг по баллам: если баллы не загрузились, список остается по алфавиту
       const led = await fetchLedgerTotals(list.map(x => x.id)); // чтение по ключу, общий порядок с карточкой игрока
+      if (!active) return;
       if (led.error) { setTotalsError(true); return setRanked(true); }
       const sums = led.totals;
       setTotals(sums);
       setRanked(true);
-    })();
-  }, [gid, reload, nav.top.screen]);
+    })().catch(() => { if (active) setError(tr('Не удалось загрузить группу')); });
+    return () => { active = false; };
+  }, [gid, reload, nav.top.screen, scoped, selected]);
 
-  if (error) return <Failure title={tr('Не удалось загрузить группу')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
+  if (scoped && nav.top.screen === 'clubSchedule') return <>
+    <div style={{ padding: '8px 16px 0' }}><BackNav managed onBack={nav.back} /></div>
+    <Schedule all editable={false} results={false} />
+  </>;
+  if (error) return <Failure back={selected ? <BackNav onBack={() => { setError(null); nav.back(); }} managed /> : undefined} title={tr('Не удалось загрузить группу')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   const open = nav.top.screen === 'player' ? (players ?? []).find(p => p.id === nav.top.params.id) : undefined;
-  if (open) return <PlayerCard gid={gid} player={open} onBack={() => nav.back()} />;
+  if (open) return <PlayerCard key={open.id} scoped={scoped} gid={gid} player={open} onBack={() => nav.back()} />;
   if (!players || !ranked) return <Loading title={tr('Группа')} />;
 
   return (
     <main className="page">
       <h1>{tr('Группа')}</h1>
+      {scoped && <button className="ks-btn secondary" style={{ marginBottom: 12 }}
+        onClick={() => nav.push('clubSchedule')}>{tr('Расписание клуба')}</button>}
       <GroupPicker groups={groups} value={gid} onChange={setGid} />
+      {scoped && <p className="muted">{tr('Посещаемость за 30 дней')}</p>}
       {totalsError && (
         <p className="muted" role="alert">
           {tr('Не удалось загрузить баллы, поэтому баллов и мест нет. Список показан по алфавиту.')}{' '}
@@ -75,8 +104,8 @@ export default function Group({ groups, notify = false }: { groups: CoachGroup[]
             <ListRow
               key={p.id}
               avatar={p.full_name}
-              title={p.full_name}
-              sub={totals ? [tr('Место {x} по баллам', { x: places[i] })] : undefined}
+              title={label(p)}
+              sub={[...(scoped ? [recordSummary(p)] : []), ...(totals ? [tr('Место {x} по баллам', { x: places[i] })] : [])]}
               end={totals && <Pill tone="primary">{totals[p.id] ?? 0}</Pill>}
               onClick={() => nav.push('player', { id: p.id })}
             />
@@ -97,7 +126,7 @@ export function competitionPlaces(sortedDesc: number[]): number[] {
   return out;
 }
 
-function PlayerCard({ gid, player, onBack }: { gid: string; player: Player; onBack: () => void }) {
+function PlayerCard({ gid, player, onBack, scoped }: { scoped: boolean; gid: string; player: Player; onBack: () => void }) {
   const [ledger, setLedger] = useState<{ total: number; count: number } | null>(null);
   const [parents, setParents] = useState<Parent[] | null | 'na'>(null);
   const [nicks, setNicks] = useState<Record<string, string>>({}); // telegram_id → ник (0218); пока функции нет или она отказала, ников нет
@@ -151,6 +180,7 @@ function PlayerCard({ gid, player, onBack }: { gid: string; player: Player; onBa
   }, [player.id, reload]);
 
   useEffect(() => {
+    if (scoped) return;
     void (async () => {
       const r = await supabase.rpc('group_parents', { g: gid });
       if (r.error) return setParents('na'); // функции нет или нет прав: контакты просто не показываем
@@ -160,7 +190,7 @@ function PlayerCard({ gid, player, onBack }: { gid: string; player: Player; onBa
       const rows = !u.error && Array.isArray(u.data) ? (u.data as { telegram_id: number; username: string | null }[]) : [];
       setNicks(Object.fromEntries(rows.filter(x => x.username).map(x => [String(x.telegram_id), x.username as string])));
     })();
-  }, [gid, player.id]);
+  }, [gid, player.id, scoped]);
 
   const award = async () => {
     setBusy(true);
@@ -192,7 +222,19 @@ function PlayerCard({ gid, player, onBack }: { gid: string; player: Player; onBa
   return (
     <main className="page">
       <BackNav onBack={onBack} managed />
-      <h1 style={{ overflowWrap: 'anywhere' }}>{player.full_name}</h1>
+      <h1 style={{ overflowWrap: 'anywhere' }}>{label(player)}</h1>
+      {scoped && <>
+        <section className="ks-card">
+          <h2>{tr('Посещаемость за 30 дней')}</h2>
+          <p>{recordSummary(player)}</p>
+          {player.history?.length ? <details>
+            <summary style={{ paddingBlock: 10 }}>{tr('История отметок')}</summary>
+            {player.history.map((mark, i) => <ListRow key={i} title={fmtDate(mark.day)}
+              end={<Pill tone={mark.status === 'present' ? 'success' : 'neutral'}>{mark.status === 'present' ? tr('Был') : tr('Не был')}</Pill>} />)}
+          </details> : <p className="muted">{tr('За этот период нет отметок')}</p>}
+        </section>
+        <EmergencyContact group={gid} player={player.id} />
+      </>}
       <p className="muted" style={{ marginBottom: 12 }}>{tr('Всего: {total} {word}', { total, word: plural(total) })}{ledger.count > 0 ? tr(' · начислений: {count}', { count: ledger.count }) : ''}</p>
 
       <h2 className="ks-sub">{tr('Ручные баллы')}</h2>
@@ -228,6 +270,7 @@ function PlayerCard({ gid, player, onBack }: { gid: string; player: Player; onBa
       </div>
       )}
 
+      {!scoped && <>
       <h2 className="ks-sub">{tr('Родители')}</h2>
       {parents === null ? (
         <p className="muted">{tr('Загрузка…')}</p>
@@ -251,6 +294,7 @@ function PlayerCard({ gid, player, onBack }: { gid: string; player: Player; onBa
         ))
       )}
 
+      </>}
       {manual && (manualRows.length > 0 || manualError) && (
         <>
           <h2 className="ks-sub">{tr('Ручные начисления')}</h2>

@@ -212,10 +212,11 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
       // тренер — тот, кому администратор назначил группы (coach_groups); каждый видит только свои строки
       const cg = await supabase.from('coach_groups').select('groups(id, name)').eq('user_id', userId);
       if (!active) return;
+      if (cg.error) { setProfileError(errMsg(cg.error)); setLoaded(true); return; }
       const mineGroups = ((cg.data ?? []) as unknown as { groups: CoachGroup | null }[]).map(x => x.groups).filter((g): g is CoachGroup => Boolean(g)).sort((x, y) => compareGroups(x.name, y.name));
       setCoachGroups(mineGroups);
       if (isAdm || mineGroups.length) {
-        // тренеры видят и ведут все группы (миграция 0042): свои идут первыми
+        // Расписание и матчи показывают клуб. Журнал тренера ограничен назначениями.
         const ag = await supabase.from('groups').select('id, name').order('name');
         if (!active) return;
         const all = ((ag.data ?? []) as CoachGroup[]).sort((x, y) => compareGroups(x.name, y.name));
@@ -400,9 +401,9 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
     locAdmin && tab === 'cash' ? <LocationCash locations={locations} />
     : admin && tab === 'more' ? <More groups={allGroups} bar={bar} onMenuChanged={() => setMenuKey(k => k + 1)} onPreview={startPreview} />
     : admin && isSection(tab) ? <AdminSection key={tab} id={tab} groups={allGroups} onMenuChanged={() => setMenuKey(k => k + 1)} />
-    : (admin || coach) && tab === 'sessions' ? <Sessions groups={allGroups.length ? allGroups : coachGroups} admin={admin} />
+    : (admin || coach) && tab === 'sessions' ? <Sessions groups={admin ? allGroups : coachGroups} admin={admin} />
     : (admin || coach) && tab === 'cmatches' ? <CoachMatches groups={allGroups.length ? allGroups : coachGroups} admin={admin} allTeams={!admin} />
-    : coach && tab === 'group' ? <Group groups={coachGroups} notify />
+    : coach && tab === 'group' ? <Group groups={coachGroups} notify scoped />
     : coach && tab === 'attendance' ? <Stats own />
     : coach && tab === 'ledger' ? <TrainerLog readOnly />
     : tab === 'schedule' ? (admin || coach || !hasKids ? <Schedule all={admin} results={!guestOnly} /> : <ParentSchedule />)
