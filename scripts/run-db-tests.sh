@@ -951,6 +951,8 @@ for t in db/tests/*_test.sql; do
 done
 echo "== db/tests/concurrency_match_rsvp.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_match_rsvp.sh || fail=1
+echo "== db/tests/concurrency_match_lifecycle_delete_846.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_match_lifecycle_delete_846.sh || fail=1
 echo "== db/tests/concurrency_match_unified_pr2.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_match_unified_pr2.sh || fail=1
 echo "== db/tests/concurrency_booking.sh"
@@ -967,6 +969,8 @@ echo "== db/tests/concurrency_pay_mode_return.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_pay_mode_return.sh || fail=1
 echo "== db/tests/concurrency_camp_refund.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_camp_refund.sh || fail=1
+echo "== db/tests/concurrency_camp_pay_idem.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_camp_pay_idem.sh || fail=1
 echo "== db/tests/concurrency_camp_refund_idem.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_camp_refund_idem.sh || fail=1
 echo "== db/tests/concurrency_consent_record.sh"
@@ -1018,6 +1022,8 @@ echo "== db/tests/concurrency_event_cancel.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_event_cancel.sh || fail=1
 echo "== db/tests/concurrency_fee_pay.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_fee_pay.sh || fail=1
+echo "== db/tests/concurrency_fee_mutations_878.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_fee_mutations_878.sh || fail=1
 echo "== db/tests/concurrency_fee_pay_request_id.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_fee_pay_request_id.sh || fail=1
 echo "== db/tests/concurrency_match_fee_set_started.sh"

@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Кабинет тренера · макет #911</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#e5eaf4;color:#141c33;font:15px/1.45 system-ui,sans-serif}
+main{max-width:420px;margin:auto;min-height:100vh;background:#f3f5fa;padding:20px 16px}
+header,.row,nav{display:flex;justify-content:space-between;align-items:center;gap:8px}
+header{font-size:12px;letter-spacing:1.5px;font-weight:800;color:#25335a}
+header span,.tag{font-size:12px;padding:5px 9px;border-radius:12px;background:#dde4f6;letter-spacing:0;font-weight:650}
+h1{font-size:27px;letter-spacing:-.6px;margin:20px 0 0}
+h2{font-size:17px;margin:22px 0 10px}
+p{margin:6px 0;color:#505d7b}
+small{display:block;color:#505d7b;font-size:13px;margin-top:3px}
+section{background:white;border:1px solid #dadfec;border-radius:16px;padding:14px;margin:10px 0}
+button{min-height:44px;cursor:pointer;border:0;font:inherit;font-weight:650;padding:8px;color:#25335a;background:#e9edf7;border-radius:11px;flex:1}
+button:focus-visible{outline:3px solid #3474d8}
+.primary,button[aria-pressed=true]{color:white;background:#25335a}
+.primary{width:100%;margin-top:12px}
+button:disabled{opacity:.45;cursor:default}
+nav{margin:12px 0}
+.link{background:transparent;text-align:left;padding:0;flex:none;font-size:14px}
+.warn{color:#805000;background:#fbefcf}
+.good{color:#17603d;background:#dff2e7}
+.hero{background:#25335a;color:white;border:none;padding:17px}
+.hero button{background:white;color:#25335a}
+.hero small{color:#dce4f6}
+.hero strong{font-size:20px}
+.track{background:#50648f;border-radius:8px;margin:14px 0 7px;overflow:hidden}
+.track div{background:#a4eacf;height:6px}
+.time{min-width:50px;font-variant-numeric:tabular-nums;align-self:flex-start}
+.item{display:flex;gap:12px;padding:14px 0}
+.item+.item{border-top:1px solid #e5eaf4}
+.item:first-child{padding-top:0}.item:last-child{padding-bottom:0}
+.item>div{flex:1}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stats section{margin-bottom:0}
+.stats b{display:block;font-size:32px;color:#25335a}
+#marks nav{margin-bottom:0}
+#marks button[aria-pressed=true]:first-child{background:#1e7049}
+#marks button[aria-pressed=true]:last-child{background:#9e2b1f}
+footer{font-size:12px;color:#5a6584;text-align:center;margin:24px auto 0}
+[hidden]{display:none!important}
+</style>
+<main>
+<header>KICKSTART <span>Тренер · макет</span></header>
+<article id="day">
+<h1>Сегодня</h1>
+<div class="row"><small>Вт, 15 декабря · Тбилиси</small><button class="link" data-go="history">Моя история →</button></div>
+<section class="hero" id="pending">
+<div class="row"><strong>U10 · 15:00</strong><span class="tag warn">Осталось 2</span></div>
+<div class="track"><div style="width:83.33%"></div></div>
+<small>Отмечено 10 из 12 игроков</small>
+<button class="primary" data-go="marks">Продолжить отметки →</button>
+</section>
+<section id="saved" hidden role="status">Отметки сохранены в макете · 12 из 12</section>
+<h2>Расписание на день</h2>
+<nav aria-label="Группы"><button id="own" aria-pressed="true">Мои</button><button id="club" aria-pressed="false">Весь клуб</button></nav>
+<section>
+<div class="item"><b class="time">15:00</b><div><b>U10 · Поле 1</b><small>Групповая тренировка</small></div></div>
+<div class="item" id="other" hidden><b class="time">16:30</b><div><b>U14 · Поле 2</b><small>Другая группа · только расписание</small></div></div>
+<div class="item"><b class="time">18:30</b><div><b>U12 · Поле 2</b><small>Перенос с 18:00</small></div><span class="tag warn">Перенос</span></div>
+</section>
+<h2>Ближайший матч</h2>
+<section><b>U12 — Академия</b><small>Сб, 19 декабря · 11:00 · Поле 1</small></section>
+</article>
+<article id="marks" hidden>
+<button class="link" data-go="day">← Сегодня</button>
+<h1>Отметки · U10</h1>
+<p>15 декабря · 15:00 · Поле 1</p>
+<section class="hero"><div class="row"><strong id="count" aria-live="polite">10 из 12</strong><span>Отмечено</span></div><div class="track"><div id="bar" style="width:83.33%"></div></div>
+<small>Показаны последние два игрока</small></section>
+<section><div class="row"><b>№ 7 · Лев Орлов</b><button class="link" data-go="player">Карточка →</button></div>
+<nav aria-label="Лев Орлов"><button aria-pressed="false">Был</button><button aria-pressed="false">Не был</button></nav></section>
+<section><div class="row"><b>№ 9 · Илья Волков</b><span class="tag">U10</span></div>
+<nav aria-label="Илья Волков"><button aria-pressed="false">Был</button><button aria-pressed="false">Не был</button></nav></section>
+<button class="primary" id="save" disabled>Сохранить отметки</button>
+</article>
+<article id="player" hidden>
+<button class="link" data-go="marks">← Отметки</button>
+<h1>Лев Орлов</h1><p>U10 · № 7</p>
+<section><b>Посещаемость в ноябре</b><p>Был 7 раз · 1 пропуск</p></section>
+<h2>Экстренная связь</h2>
+<section><b>Контакт родителя</b><small>Только для экстренной связи по этому ребенку</small>
+<button class="primary" id="contact">Проверить доступ</button>
+<p id="message" role="status" hidden>Контакт недоступен. Свяжитесь с администратором.</p></section>
+</article>
+<article id="history" hidden>
+<button class="link" data-go="day">← Сегодня</button>
+<h1>Моя история</h1><p>Декабрь 2026 · подтвержденные события</p>
+<div class="stats"><section><b>3</b>Тренировки</section><section><b>1</b>Матч</section></div>
+<h2>Мои события</h2>
+<section>
+<div class="item"><b class="time">14 дек</b><div><b>U12 · Тренировка</b><small>18:00 · Поле 2</small></div></div>
+<div class="item"><b class="time">12 дек</b><div><b>U10 — Академия</b><small>11:00 · Поле 1</small></div><span class="tag good">Матч</span></div>
+<div class="item"><b class="time">10 дек</b><div><b>U10 · Тренировка</b><small>15:00 · Совместное проведение</small></div></div>
+<div class="item"><b class="time">8 дек</b><div><b>U12 · Тренировка</b><small>18:00 · Поле 2</small></div></div>
+</section>
+<small>Отметки игроков не добавляют тренировку в историю автоматически.</small>
+</article>
+<footer>Демонстрационные данные · без записи в клубе</footer>
+</main>
+<script>
+const el = id => document.getElementById(id);
+for (const button of document.querySelectorAll('[data-go]')) {
+  button.onclick = () => {
+    for (const page of document.querySelectorAll('article')) page.hidden = page.id !== button.dataset.go;
+    const heading = el(button.dataset.go).querySelector('h1');
+    heading.tabIndex = -1;
+    heading.focus();
+    window.scrollTo(0, 0);
+  };
+}
+for (const group of document.querySelectorAll('nav')) {
+  for (const button of group.children) button.onclick = () => {
+    for (const option of group.children) option.setAttribute('aria-pressed', String(option === button));
+    if (group.closest('#day')) el('other').hidden = button.id === 'own';
+    const total = 10 + document.querySelectorAll('#marks [aria-pressed=true]').length;
+    el('count').textContent = total + ' из 12';
+    el('bar').style.width = total * 100 / 12 + '%';
+    el('save').disabled = total !== 12;
+  };
+}
+el('save').onclick = () => {
+  el('pending').hidden = true;
+  el('saved').hidden = false;
+  document.querySelector('#marks [data-go=day]').click();
+};
+el('contact').onclick = () => { el('message').hidden = false; };
+</script>
+</html>
