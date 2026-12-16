@@ -48,20 +48,18 @@ describe('payment_add: ключ операции', () => {
     expect(k[0]).not.toBe(k[1]);
   });
 
-  it('ключ живет не дольше 30 минут и не пишется в браузерное хранилище', () => {
-    const set = vi.spyOn(Storage.prototype, 'setItem');
-    const k1 = paymentKey(input);
-    expect(paymentKey(input)).toBe(k1);
-    expect(set).not.toHaveBeenCalled();
+  it('незавершенный ключ сохраняется после 30 минут', async () => {
+    const k1 = await paymentKey(input);
+    expect(await paymentKey(input)).toBe(k1);
     vi.setSystemTime(new Date(2026, 9, 15, 12, 31, 0));
-    expect(paymentKey(input)).not.toBe(k1);
+    expect(await paymentKey(input)).toBe(k1);
   });
 
   it('ответ сервера передает признак duplicate; ключ сбрасывается и при duplicate', async () => {
     fake.rpc.payment_add = () => ({ data: { id: 'x1', duplicate: true } });
     const r = await addPayment(input);
     expect(r).toEqual({ error: null, duplicate: true });
-    expect(paymentKey(input)).not.toBe(fake.paymentKeys()[0]);
+    expect(await paymentKey(input)).not.toBe(fake.paymentKeys()[0]);
   });
 
   it('вызов функции: сумма округляется до копеек, поля как у прямого INSERT', async () => {
@@ -127,4 +125,28 @@ describe('«Платежи игрока»: повтор после потери 
     expect(k1).toBe(k2);
     expect(await screen.findByText('Платеж записан.')).toBeInTheDocument();
   });
+});
+
+it('#727: месячная форма сохраняет прежний ключ даже при выборе другого филиала', async () => {
+  seed();
+  fake.rpc.payment_intake_branches = () => ['Isani', 'Ortachala'];
+  fake.rpc.payment_add_at_branch = () => ({ error: { message: 'Failed to fetch' } });
+  render(<MonthPayments />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Внести платеж' }));
+  fireEvent.change(screen.getByLabelText(/Сумма/), { target: { value: '65' } });
+  fireEvent.change(screen.getByLabelText(/^Способ/), { target: { value: 'Наличные' } });
+  const branch = await screen.findByLabelText('Филиал приема');
+  fireEvent.click(screen.getByRole('button', { name: 'Записать платеж' }));
+  expect(await screen.findByText('Выберите филиал приема платежа.', { selector: '.error' })).toBeInTheDocument();
+  expect(fake.rpcCalls('payment_add_at_branch')).toHaveLength(0);
+  fireEvent.change(branch, { target: { value: 'Isani' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Записать платеж' }));
+  expect(await screen.findByText(/Нет связи/)).toBeInTheDocument();
+  fireEvent.change(branch, { target: { value: 'Ortachala' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Записать платеж' }));
+  await waitFor(() => expect(fake.rpcCalls('payment_add_at_branch')).toHaveLength(2));
+  const [first, retry] = fake.rpcCalls('payment_add_at_branch');
+  expect(first.branch).toBe('Isani');
+  expect(retry.branch).toBe('Ortachala');
+  expect(retry.req).toBe(first.req);
 });

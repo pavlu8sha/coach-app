@@ -2,10 +2,12 @@
 begin;
 lock table public.trials in access exclusive mode;
 do $$ begin
-  if exists (select from public.trials where revision>0) then
+  if exists (select from public.trials where revision>0) or exists (select from public.trial_submission_receipts) then
     raise exception 'Trial history exists. Keep the schema and roll forward.';
   end if;
 end $$;
+drop function public.lead_submit_trial(uuid,text,text,int,text,text,boolean);
+drop table public.trial_submission_receipts;
 drop function public.my_trials(), public.trial_move(uuid,int,text,jsonb), public.trial_reminders();
 drop policy trials_admin on public.trials;
 create policy trials_admin on public.trials for all using (is_admin()) with check (is_admin());

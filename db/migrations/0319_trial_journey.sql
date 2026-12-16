@@ -1,4 +1,4 @@
--- #991. 0295 reserved for the trainer registry. No historical visits inferred.
+-- #991 on the established trial and #238 link flows. No historical visits or consent inferred.
 begin;
 alter table public.trials
   add column stage text not null default 'initial',
@@ -29,7 +29,10 @@ begin
   select club_id into c from users where telegram_id=tg;
   if c is null and (select count(*) from clubs)=1 then select id into c from clubs; end if;
   if c is null then raise exception 'ambiguous club' using errcode='22023'; end if;
-  select id into r from trials where club_id=c and telegram_id = tg and lower(full_name) = lower(trim(child)) and created_at > now() - interval '1 day' limit 1;
+  select id into r from trials where club_id=c and telegram_id = tg and lower(trim(full_name)) = lower(trim(child))
+    and birth_year=byear and consent_at is not null and stage <> 'closed'
+    and status <> 'declined' and created_at > now() - interval '1 day'
+    order by created_at desc, id limit 1;
   if r is not null then return r; end if;
   if (select count(*) from trials where telegram_id = tg and created_at > now() - interval '1 day') >= 3 then raise exception 'too many leads' using errcode = '54000'; end if;
   insert into trials (club_id, full_name, phone, source, status, telegram_id, parent_name, username, birth_year, consent_at)
@@ -42,6 +45,42 @@ begin
   end loop;
   return r;
 end $$;
+
+-- Private operation map: no names, phones or application answers in retry storage.
+create table public.trial_submission_receipts (
+  actor_id uuid not null references public.users(id) on delete cascade,
+  request_id uuid not null,
+  trial_id uuid not null references public.trials(id) on delete cascade,
+  primary key (actor_id, request_id)
+);
+alter table public.trial_submission_receipts enable row level security;
+revoke all on public.trial_submission_receipts from public, anon, authenticated, service_role;
+
+create function public.lead_submit_trial(req uuid, parent text, child text, byear int, phone text, wish text, consent boolean) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare me public.users%rowtype; r uuid; c uuid; closed boolean;
+begin
+  select * into me from public.users where id=public.current_user_id();
+  if me.id is null or me.telegram_id is null or me.chosen_role='child'
+     or exists(select from public.child_links where user_id=me.id)
+    then raise exception 'forbidden' using errcode='42501'; end if;
+  if req is null or not coalesce(consent,false)
+    then raise exception 'consent required' using errcode='22023'; end if;
+  c := public.club_event_current_club();
+  if c is null then raise exception 'ambiguous club' using errcode='22023'; end if;
+  lock table public.trials in row share mode;
+  perform pg_catalog.pg_advisory_xact_lock(me.telegram_id);
+  select receipt.trial_id, t.stage='closed' or t.status in ('declined','joined') into r,closed from public.trial_submission_receipts receipt
+    join public.trials t on t.id=receipt.trial_id and t.club_id=c and t.telegram_id=me.telegram_id
+    where receipt.actor_id=me.id and receipt.request_id=req;
+  if r is not null then return jsonb_build_object('id',r,'closed',closed); end if;
+  r := public.lead_submit_app(parent,child,byear,phone,wish,consent);
+  insert into public.trial_submission_receipts(actor_id,request_id,trial_id) values (me.id,req,r);
+  select t.stage='closed' or t.status in ('declined','joined') into closed from public.trials t where t.id=r;
+  return jsonb_build_object('id',r,'closed',coalesce(closed,false));
+end $$;
+revoke all on function public.lead_submit_trial(uuid,text,text,int,text,text,boolean) from public, anon, authenticated, service_role;
+grant execute on function public.lead_submit_trial(uuid,text,text,int,text,text,boolean) to authenticated;
 
 create or replace function public.lead_set_status(i uuid, st text, nt text) returns void
 language plpgsql security definer set search_path = '' as $$
@@ -80,6 +119,7 @@ declare
   recipient uuid;
   msg text;
   pid uuid;
+  matching_player uuid;
   joined_on date;
 begin
   select * into me from public.users where id=public.current_user_id();
@@ -121,7 +161,7 @@ begin
     t.stage:='accepted';
     msg:='Клуб приглашает вас вступить. Проверьте и заполните анкету игрока.';
   elsif action='apply' and t.stage='accepted' then
-    t.applicant_name:=nullif(trim(details->>'name'),'');
+    t.applicant_name:=nullif(regexp_replace(trim(details->>'name'),'[[:space:]]+',' ','g'),'');
     t.applicant_birth:=(details->>'birth')::date;
     if t.applicant_name is null or length(t.applicant_name) not between 3 and 80
        or t.applicant_name !~ '[A-Za-z]' or t.applicant_birth is null
@@ -134,8 +174,17 @@ begin
     perform 1 from public.clubs where id=t.club_id for update;
     if not exists(select from public.groups where id=t.trial_group and club_id=t.club_id)
       then raise exception 'invalid group' using errcode='22023'; end if;
+    -- Both paths agree on what counts as the same substantive name. Creating
+    -- still stops on any name match; selecting one also requires date/group proof.
+    select p.id into matching_player from public.players p
+      where p.club_id=t.club_id
+        and lower(trim(regexp_replace(p.full_name,'[[:space:]]+',' ','g'))) =
+            lower(trim(regexp_replace(t.applicant_name,'[[:space:]]+',' ','g')))
+        and (pid is null or (p.id=pid and p.status='active'
+          and p.group_id=t.trial_group and p.birth_date=t.applicant_birth))
+      limit 1 for update;
     if pid is null then
-      if exists(select from public.players where club_id=t.club_id and lower(trim(full_name))=lower(t.applicant_name))
+      if matching_player is not null
         then raise exception 'check existing player' using errcode='22023'; end if;
       joined_on:=(details->>'joined')::date;
       if joined_on is null or joined_on<public.tbilisi_day(t.starts_at) or joined_on>public.tbilisi_day(now())
@@ -143,9 +192,9 @@ begin
       pid:=public.player_save(null,t.club_id,jsonb_build_object('full_name',t.applicant_name,
         'birth_date',t.applicant_birth,'group_id',t.trial_group,'status','active','joined_on',joined_on),'{}');
     else
-      perform 1 from public.players where id=pid and club_id=t.club_id and status='active'
-        and group_id=t.trial_group and birth_date=t.applicant_birth for update;
-      if not found then raise exception 'check existing player' using errcode='22023'; end if;
+      if matching_player is null or not coalesce((details->>'verified')::boolean,false) or exists (
+        select from public.trials prev where prev.enrolled_player=pid and prev.id<>t.id
+      ) then raise exception 'check existing player' using errcode='22023'; end if;
     end if;
     t.enrolled_player:=pid; t.stage:='enrolled'; t.status:='joined';
     msg:='Игрок зачислен. Откройте заявку и запросите доступ к профилю ребенка.';

@@ -87,6 +87,35 @@ select trial_move(id,5,'invite',offer) from fixture;
 select pg_temp.login(2);
 select trial_move(id,6,'withdraw') from fixture;
 select is((select stage from my_trials() where full_name='Second Player'),'closed','withdrawal closes only this application');
+-- Retry after commit and intentional fresh submission after withdrawal perform different operations.
+-- Start in a later application window, leaving the historical copy untouched.
+reset role;
+update trials set created_at=now()-interval '2 days' where telegram_id=99102;
+select pg_temp.login(2);
+select lead_submit_trial('00000000-0000-0000-0000-000000000771','Parent','Second Player',extract(year from now())::int-7,'+995555000000',null,true);
+select is((select count(*) from my_trials() where full_name='Second Player' and stage='initial'),1::bigint,'new operation opens with fresh consent');
+select trial_move(id,revision,'withdraw') from my_trials() where full_name='Second Player' and stage='initial';
+select is((lead_submit_trial('00000000-0000-0000-0000-000000000771','Parent','Second Player',extract(year from now())::int-7,'+995555000000',null,true)->>'closed'),
+ 'true','lost response uses original closed application and does not create another');
+select isnt(lead_submit_trial('00000000-0000-0000-0000-000000000772','Parent','Second Player',extract(year from now())::int-7,'+995555000000',null,true)->>'id',
+ lead_submit_trial('00000000-0000-0000-0000-000000000771','Parent','Second Player',extract(year from now())::int-7,'+995555000000',null,true)->>'id','intentional new key creates fresh request');
+select is((select count(*) from my_trials() where full_name='Second Player' and stage='initial'),1::bigint,'one active application after resubmission');
+-- Same birth date and group do not identify a child. An exact same-name candidate still needs an explicit check.
+reset role;
+insert into players (id,club_id,group_id,full_name,birth_date,status,joined_on) values
+ ('00000000-0000-0000-0000-000000000781','00000000-0000-0000-0000-000000000991','00000000-0000-0000-0000-000000000992','Other Child','2017-01-01','active','2026-01-01'),
+ ('00000000-0000-0000-0000-000000000782','00000000-0000-0000-0000-000000000991','00000000-0000-0000-0000-000000000992','Matched   Child','2017-01-01','active','2026-01-01');
+update trials set stage='ready', applicant_name='Matched Child', applicant_birth='2017-01-01', trial_group='00000000-0000-0000-0000-000000000992'
+ where full_name='Second Player' and stage='initial';
+select pg_temp.login(1);
+select throws_ok($$select trial_move(id,revision,'enroll',jsonb_build_object('joined',tbilisi_day(now()))) from trials where applicant_name='Matched Child'$$,
+ '22023','check existing player','create cannot duplicate a same-name card with repeated interior spaces');
+select throws_ok($$select trial_move(id,revision,'enroll','{"player":"00000000-0000-0000-0000-000000000781","verified":true}') from trials where applicant_name='Matched Child'$$,'22023','check existing player','same birthday alone is not a match');
+select throws_ok($$select trial_move(id,revision,'enroll','{"player":"00000000-0000-0000-0000-000000000782"}') from trials where applicant_name='Matched Child'$$,'22023','check existing player','matching card still requires explicit verification');
+select lives_ok($$select trial_move(id,revision,'enroll','{"player":"00000000-0000-0000-0000-000000000782","verified":true}') from trials where applicant_name='Matched Child'$$,'verified matching card can be selected');
+reset role;
+select ok(not exists (select from player_guardians where player_id='00000000-0000-0000-0000-000000000782'),'selection does not grant access');
+
 reset role;
 update users set chosen_role='child' where telegram_id=99102;
 select pg_temp.login(2);

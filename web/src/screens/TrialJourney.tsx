@@ -25,7 +25,7 @@ export interface Trial {
   id: string; revision: number; stage: keyof typeof stages; full_name: string; birth_year: number | null;
   starts_at: string | null; instructions: string | null; group_name?: string;
   link_state?: string; applicant_name?: string; applicant_birth?: string;
-  club_id?: string; trial_group?: string;
+  club_id?: string; trial_group?: string; telegram_id?: number | null; consent_at?: string | null;
 }
 
 const errorText = (e: unknown) => userError(e, m =>
@@ -52,6 +52,7 @@ export function TrialJourney({ row, admin = false, reload }: { row: Trial; admin
   const [name, setName] = useState(row.applicant_name ?? row.full_name);
   const [birth, setBirth] = useState(row.applicant_birth ?? '');
   const [player, setPlayer] = useState('');
+  const [verified, setVerified] = useState(false);
   const [joined, setJoined] = useState(day(new Date()));
   const [agreed, setAgreed] = useState(false);
   const [closing, setClosing] = useState(false);
@@ -59,7 +60,9 @@ export function TrialJourney({ row, admin = false, reload }: { row: Trial; admin
   const s = row.stage;
   const start = row.starts_at && new Date(row.starts_at);
   const future = !!start && start.getTime() > Date.now();
-  const canInvite = admin && ['initial','offered','confirmed','reschedule','absent'].includes(s);
+  const manual = admin && s === 'initial' && (!row.telegram_id || !row.consent_at);
+  const matchesName = (input: string) => input.trim().replace(/\s+/g, ' ').toLowerCase();
+  const canInvite = admin && !manual && ['initial','offered','confirmed','reschedule','absent'].includes(s);
 
   useEffect(() => {
     if (!admin || !row.club_id || (!editing && s !== 'ready')) return;
@@ -104,6 +107,7 @@ export function TrialJourney({ row, admin = false, reload }: { row: Trial; admin
       <div>{row.group_name ?? groups.find(g => g.id === row.trial_group)?.name} · {start.toLocaleString(lang(), { timeZone: 'Asia/Tbilisi', dateStyle: 'medium', timeStyle: 'short' })} ({tr('Тбилиси')})</div>
       {['confirmed','offered'].includes(s) && <div>{row.instructions}</div>}
     </>}
+    {manual && <p className="ks-muted">{tr('Свяжитесь с семьей вручную. Попросите взрослого войти в KicksApp и отправить новую заявку с согласием. Данные старой заявки не переносятся.')}</p>}
     {canInvite && <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => setEditing(!editing)}>
       {editing ? tr('Отмена') : s === 'initial' ? tr('Пригласить на пробную') : tr('Предложить другое время')}</button>}
     {editing && <div className="trial-flow">
@@ -131,13 +135,19 @@ export function TrialJourney({ row, admin = false, reload }: { row: Trial; admin
     </>}
     {admin && s === 'ready' && <>
       <b>{row.applicant_name} · {row.applicant_birth}</b>
-      <label className="field">{tr('Сверьте игрока по группе и дате рождения')}<select value={player} onChange={e => setPlayer(e.target.value)}>
+      <label className="field">{tr('Сверьте игрока по группе и дате рождения')}<select value={player} onChange={e => { setPlayer(e.target.value); setVerified(false); }}>
         <option value="">{tr('Выберите карточку')}</option>
-        {players?.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+        {players?.map(p => <option key={p.id} value={p.id} disabled={matchesName(p.name) !== matchesName(row.applicant_name ?? '')}>{p.name}</option>)}
         <option value="new">{tr('Проверено, создать нового игрока')}</option>
       </select></label>
       {player === 'new' && <label className="field">{tr('Дата вступления')}<input type="date" min={start ? day(start) : undefined} max={day(new Date())} value={joined} onChange={e => setJoined(e.target.value)} /></label>}
-      {button(tr('Оформить в группу'), 'enroll', { player: player === 'new' ? '' : player, joined }, !players || !player || (player === 'new' && !joined))}
+      {player && player !== 'new' && <label className="check">
+        <input type="checkbox" checked={verified} onChange={e => setVerified(e.target.checked)} />
+        {tr('Подтверждаю, что имя, дата рождения и группа относятся к этому ребенку.')}
+      </label>}
+      {button(tr('Оформить в группу'), 'enroll', { player: player === 'new' ? '' : player, joined, verified: String(verified) },
+        !players || !player || (player === 'new' ? !joined : !verified))}
+
       {button(tr('Вернуть анкету на исправление'), 'correct', {}, false, true)}
     </>}
     {!admin && s === 'enrolled' && (!row.link_state ? <>
@@ -157,7 +167,7 @@ export function TrialJourney({ row, admin = false, reload }: { row: Trial; admin
 export function TrialInbox() {
   const nav = useNav();
   const policy = Boolean(useSubEntry('policy'));
-  const form = Boolean(useSubEntry('trial.new'));
+  const form = useSubEntry('trial.new');
   const [rows, setRows] = useState<Trial[] | null>(null);
   const [error, setError] = useState('');
   const [version, setVersion] = useState(0);
@@ -178,7 +188,7 @@ export function TrialInbox() {
   if (policy && !form) return <Privacy onBack={() => nav.back()} />;
   return <main className="page">
     <BackNav managed onBack={() => nav.back()} />
-    {form ? <TrialForm startOpen /> : <>
+    {form ? <TrialForm startOpen journey restartFrom={form.params.restartFrom} /> : <>
       <h1>{tr('Пробные тренировки')}</h1>
       <button type="button" className="ks-btn" onClick={() => nav.push('trial.new')}>{tr('Записаться на пробную')}</button>
       <button type="button" className="link-btn" onClick={reload}>{tr('Обновить')}</button>
@@ -186,6 +196,7 @@ export function TrialInbox() {
       {rows?.map(row => <section key={row.id} className="ks-card">
         <h2>{row.full_name} · {row.birth_year}</h2>
         <TrialJourney row={row} reload={reload} />
+        {row.stage === 'closed' && <button type="button" className="ks-btn secondary" onClick={() => nav.push('trial.new', { restartFrom: row.id })}>{tr('Подать новую заявку')}</button>}
       </section>)}
       <a className="ks-btn secondary" href={ADMIN_CHAT} target="_blank" rel="noreferrer">{tr('Написать администратору')}</a>
     </>}

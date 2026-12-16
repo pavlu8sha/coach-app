@@ -31,7 +31,7 @@ export default function Leads() {
   useEffect(() => {
     let active = true;
     async function load() {
-      const r = await supabase.from('trials').select('id, full_name, phone, parent_name, username, birth_year, status, note, created_at, source, stage, revision, club_id, trial_group, starts_at, instructions, applicant_name, applicant_birth, groups(name)').order('updated_at', { ascending: false }).limit(300);
+      const r = await supabase.from('trials').select('id, full_name, phone, parent_name, username, birth_year, status, note, created_at, source, telegram_id, consent_at, stage, revision, club_id, trial_group, starts_at, instructions, applicant_name, applicant_birth, groups(name)').order('updated_at', { ascending: false }).limit(300);
       if (!active) return;
       if (r.error) return setError(r.error.message.includes('birth_year') ? tr('Заявки еще не установлены в базе (миграция 0039).') : userError(r.error, genericKnown));
       setRows((r.data ?? []) as unknown as Lead[]);

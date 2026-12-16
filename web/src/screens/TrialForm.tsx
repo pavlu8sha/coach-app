@@ -1,3 +1,4 @@
+import { retryTicket } from '../lib/paymentRetry';
 import { useEffect, useRef, useState } from 'react';
 import { coachError } from '../lib/coach';
 import { userError } from '../lib/userError';
@@ -22,7 +23,7 @@ const known = (m: string): string | null =>
 const err = (e: unknown) => userError(e, known);
 
 // Заявка на пробную тренировку из приложения (миграция 0044): попадает администратору в «Еще → Заявки».
-export default function TrialForm({ startOpen = false }: { startOpen?: boolean }) {
+export default function TrialForm({ startOpen = false, journey = false, restartFrom }: { startOpen?: boolean; journey?: boolean; restartFrom?: string }) {
   const [open, setOpen] = useState(startOpen);
   const [parent, setParent] = useState('');
   const [child, setChild] = useState('');
@@ -98,8 +99,19 @@ export default function TrialForm({ startOpen = false }: { startOpen?: boolean }
     setBusy(true);
     setError(null);
     try {
-      const r = await supabase.rpc('lead_submit_app', { parent: parent.trim(), child: child.trim(), byear: y, phone: phone.trim(), wish: branch ? tr('Филиал: {branch}', { branch }) : null, consent: agreed });
+      const payload = { parent: parent.trim(), child: child.trim(), byear: y, phone: phone.trim(), wish: branch ? tr('Филиал: {branch}', { branch }) : null, consent: agreed };
+      const ticket = journey ? await retryTicket('lead_submit_trial', [payload, restartFrom ?? null]) : null;
+      if (journey && !ticket) throw new Error('trial submit unavailable');
+      const r = ticket
+        ? await supabase.rpc('lead_submit_trial', { req: ticket.key, ...payload })
+        : await supabase.rpc('lead_submit_app', payload);
       if (r.error) return setError(err(r.error));
+      if (ticket && r.data?.closed) {
+        ticket.settle();
+        setError(tr('Эта заявка уже закрыта. Откройте «Пробные тренировки» и подайте новую заявку.'));
+        return;
+      }
+      ticket?.settle();
       setSent(true);
     } catch (e) {
       setError(err(e));

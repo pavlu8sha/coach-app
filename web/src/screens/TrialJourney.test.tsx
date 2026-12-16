@@ -5,7 +5,7 @@ import { TrialInbox, TrialJourney, type Trial } from './TrialJourney';
 
 const row: Trial = {
   id: 'lead', stage: 'offered', revision: 2, full_name: 'Test Player', birth_year: 2017,
-  group_name: 'U10', starts_at: '2099-01-02T06:00:00Z', instructions: 'Stadium', club_id: 'club',
+  group_name: 'U10', starts_at: '2099-01-02T06:00:00Z', instructions: 'Stadium', club_id: 'club', telegram_id: 99102, consent_at: '2026-01-01',
 };
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 
@@ -64,16 +64,29 @@ describe('Пробная тренировка', () => {
 
   it('действующая карточка выбирается явно, без создания игрока в браузере', async () => {
     fake.db.groups = [];
-    fake.db.players = [{ id: 'p', full_name: 'Test Player', club_id: 'club', group_id: 'g', status: 'active', birth_date: '2017-01-01' }];
+    fake.db.players = [
+      { id: 'p', full_name: 'Test Player', club_id: 'club', group_id: 'g', status: 'active', birth_date: '2017-01-01' },
+      { id: 'other', full_name: 'Same Birthday', club_id: 'club', group_id: 'g', status: 'active', birth_date: '2017-01-01' },
+    ];
     fake.rpc.trial_move = () => null;
-    render(<TrialJourney admin row={{ ...row, stage: 'ready', trial_group: 'g', applicant_birth: '2017-01-01' }} reload={() => undefined} />);
+    render(<TrialJourney admin row={{ ...row, stage: 'ready', trial_group: 'g', applicant_name: 'Test Player', applicant_birth: '2017-01-01' }} reload={() => undefined} />);
     expect(screen.getByText('Оформить в группу')).toBeDisabled();
     await screen.findByRole('option', { name: 'Test Player' });
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'p' } });
+    expect(screen.getByRole('option', { name: 'Same Birthday' })).toBeDisabled();
+    expect(screen.getByText('Оформить в группу')).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox'));
     click('Оформить в группу');
     await waitFor(() => expect(fake.rpcCalls('trial_move')).toEqual([
       expect.objectContaining({ action: 'enroll', details: expect.objectContaining({ player: 'p' }) }),
     ]));
     expect(fake.rpcCalls('player_save')).toHaveLength(0);
+  });
+
+  it('старая заявка без согласия не предлагает отправку приглашения', () => {
+    render(<TrialJourney admin row={{ ...row, stage: 'initial', telegram_id: null, consent_at: null }} reload={() => undefined} />);
+    expect(screen.queryByRole('button', { name: 'Пригласить на пробную' })).toBeNull();
+    expect(screen.getByText(/Попросите взрослого войти в KicksApp/)).toBeInTheDocument();
+    expect(fake.rpcCalls('trial_move')).toEqual([]);
   });
 });

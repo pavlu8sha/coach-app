@@ -198,13 +198,16 @@ describe('Тренер: взнос в карточке и правке матч�
     expect(screen.queryByLabelText('Взнос за матч, ₾')).toBeNull();
   });
 
-  it('ошибка базы показывается по-русски, без технического текста', async () => {
-    fake.rpc.match_rsvp_update = () => ({ data: null, error: { message: 'bad fee' } });
+  it.each([
+    ['bad fee', 'Сумма взноса не может быть отрицательной'],
+    ['bad fee amount', 'Укажите корректную сумму взноса.'],
+  ])('ошибка базы %s показывается по-русски, без технического текста', async (message, translated) => {
+    fake.rpc.match_rsvp_update = () => ({ data: null, error: { message } });
     await open({ lifecycle_status: 'draft' });
     fireEvent.click(await screen.findByRole('button', { name: 'Изменить данные матча' }));
     fireEvent.change(await screen.findByLabelText('Взнос за матч, ₾'), { target: { value: '5' } });
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
-    expect(await screen.findByText(/Сумма взноса не может быть отрицательной/)).toBeInTheDocument();
+    expect(await screen.findByText(translated)).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent('bad fee');
   });
 });

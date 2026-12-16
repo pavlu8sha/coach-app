@@ -336,7 +336,7 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
     return (
       <main className="page">
         <BackNav onBack={() => nav.back()} managed />
-        {open === 'equipment' ? <Equipment product={product} setProduct={setProduct} onOrder={onOrder} /> : Screen ? <Screen cabinet={cabinet} /> : <TrialForm startOpen />}
+        {open === 'equipment' ? <Equipment product={product} setProduct={setProduct} onOrder={onOrder} /> : Screen ? <Screen cabinet={cabinet} /> : <TrialForm startOpen journey />}
       </main>
     );
   }

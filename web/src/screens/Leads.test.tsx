@@ -4,7 +4,7 @@ import { fake } from '../test/fakeSupabase';
 import Leads from './Leads';
 
 const lead = (id: string, name: string, status: string, extra = {}) => ({
-  id, stage: 'initial', revision: 0, full_name: name, phone: '+995 555 12 34 56', parent_name: 'Анна', username: 'anna', birth_year: 2017, status, note: null, created_at: '2026-10-20T10:00:00Z', source: 'bot', ...extra,
+  id, stage: 'initial', revision: 0, full_name: name, phone: '+995 555 12 34 56', parent_name: 'Анна', username: 'anna', birth_year: 2017, status, note: null, created_at: '2026-10-20T10:00:00Z', source: 'bot', telegram_id: 99102, consent_at: '2026-10-20T10:00:00Z', ...extra,
 });
 
 describe('«Заявки»', () => {
