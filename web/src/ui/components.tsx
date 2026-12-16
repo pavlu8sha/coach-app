@@ -330,6 +330,7 @@ const NAV_ICONS = {
       <path d="M17 15v2l1.2 1" />
     </>
   ),
+  bell: <path d="M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3zM10 20a2.5 2.5 0 0 0 4 0" />,
   'list-check': <path d="M10 6h10M10 12h10M10 18h10M3.5 6l1.5 1.5L7.5 5M3.5 12l1.5 1.5 2.5-2.5M3.5 18l1.5 1.5 2.5-2.5" />,
   'sliders-horizontal': (
     <>

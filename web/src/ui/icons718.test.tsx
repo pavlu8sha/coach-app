@@ -11,14 +11,14 @@ const DICT: Record<string, string> = {
   sessions: 'clipboard-check', players: 'users', money: 'wallet', cmatches: 'trophy', clubevents: 'ticket', requests: 'inbox',
   ind: 'user', extra: 'dumbbell', schedule: 'calendar', equip: 'package', camps: 'tent', photos: 'image', content: 'book-open',
   leads: 'user-plus', stats: 'chart', tlog: 'clock', points: 'star', coaches: 'user-round-cog', prices: 'tag', payinfo: 'wallet-cards',
-  club: 'settings', pstart: 'calendar-clock', pcheck: 'list-check', menu: 'sliders-horizontal',
+  club: 'settings', pstart: 'calendar-clock', pcheck: 'list-check', journal: 'bell', menu: 'sliders-horizontal',
 };
 
 describe('словарь иконок разделов администратора (#718, I1)', () => {
-  it('все 24 раздела получают назначенную иконку, все различны', () => {
-    expect(SECTIONS).toHaveLength(24);
+  it('все 25 разделов получают назначенную иконку, все различны', () => {
+    expect(SECTIONS).toHaveLength(25);
     for (const s of SECTIONS) expect(s.icon, s.id).toBe(DICT[s.id]);
-    expect(new Set(SECTIONS.map(s => s.icon)).size).toBe(24);
+    expect(new Set(SECTIONS.map(s => s.icon)).size).toBe(25);
   });
 
   it('«Настройки клуба» и «Меню», «Фото клуба» и «Индивидуальные» различаются', () => {

@@ -4,7 +4,7 @@ import { tr } from '../i18n';
 export type SectionId =
   | 'sessions' | 'players' | 'money' | 'cmatches' | 'clubevents' | 'requests' | 'ind' | 'extra' | 'schedule'
   | 'equip' | 'camps' | 'photos' | 'content' | 'leads' | 'stats' | 'tlog' | 'points' | 'coaches'
-  | 'prices' | 'payinfo' | 'club' | 'pstart' | 'pcheck' | 'menu';
+  | 'prices' | 'payinfo' | 'club' | 'pstart' | 'pcheck' | 'journal' | 'menu';
 
 /** shortLabel — подпись только для нижней панели (#718, N1); в «Еще», настройках меню и заголовках остается полный title. */
 export interface Section { id: SectionId; title: string; shortLabel?: string; sub: string; icon: NavIcon; group: string }
@@ -34,6 +34,7 @@ export const SECTIONS: Section[] = [
   { id: 'club', title: tr('Настройки клуба'), shortLabel: tr('Настройки'), sub: tr('Порог посещаемости, день оплат, скидка на комплект'), icon: 'settings', group: tr('Настройки') },
   { id: 'pstart', title: tr('Старт подсчета баллов'), shortLabel: tr('Старт баллов'), sub: tr('С какой даты баллы видны родителям и тренерам'), icon: 'calendar-clock', group: tr('Настройки') },
   { id: 'pcheck', title: tr('Сверка баллов'), shortLabel: tr('Сверка'), sub: tr('Расхождения журнала с занятиями и матчами, исключения'), icon: 'list-check', group: tr('Настройки') },
+  { id: 'journal', title: tr('Журнал уведомлений'), shortLabel: tr('Журнал'), sub: tr('Очередь Telegram и причины ошибок'), icon: 'bell', group: tr('Настройки') },
   { id: 'menu', title: tr('Меню'), sub: tr('Что на нижней панели, а что в «Еще»'), icon: 'sliders-horizontal', group: tr('Настройки') },
 ];
 

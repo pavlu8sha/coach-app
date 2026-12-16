@@ -1,0 +1,107 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { expect, it } from 'vitest';
+import { fake } from '../test/fakeSupabase';
+import NotificationJournal from './NotificationJournal';
+
+const created = '2026-05-02T12:10Z';
+const row = {
+  id: 'notice',
+  recipient: 'test-112233',
+  name: 'Example A',
+  kind: 'rsvp_invite',
+  state: 'failed',
+  attempts: 1,
+  created,
+  preview: 'Winter Cup',
+  reason: 'blocked',
+};
+const page = {
+  updated: created,
+  summary: { total: 1, pending: 0, sent: 0, failed: 1, skipped: 0, old: 0, stalled: 0 },
+  rows: [row],
+  kinds: ['rsvp_invite'],
+  people: [],
+  next_cursor: null,
+};
+const detail = { ...row, body: 'Winter Cup details', diagnostic: 'Blocked', checks: 0 };
+const click = async (name: string) => fireEvent.click(await screen.findByRole('button', { name }));
+
+it('loads detail separately, renders text safely and returns to the list', async () => {
+  fake.rpc.notification_journal_page = () => page;
+  fake.rpc.notification_journal_detail = () => ({ ...detail, body: '<b>details</b>' });
+  render(<NotificationJournal />);
+  expect(screen.getByRole('status')).toBeInTheDocument();
+  fireEvent.click(await screen.findByText(row.preview));
+  expect(await screen.findByText('<b>details</b>')).toBeInTheDocument();
+  expect(fake.rpcCalls('notification_journal_detail')).toEqual([{ notification_id: row.id }]);
+  await click('Назад');
+  expect(await screen.findByText(row.preview)).toBeInTheDocument();
+  expect(fake.rpcCalls('notification_journal_page')).toHaveLength(1);
+});
+it('recovers from a failed read and keeps the previous snapshot on refresh error', async () => {
+  fake.rpc.notification_journal_page = () => ({ error: { message: 'private' } });
+  render(<NotificationJournal />);
+  expect(await screen.findByRole('alert')).toBeInTheDocument();
+  expect(screen.queryByText(/private/)).toBeNull();
+  fake.rpc.notification_journal_page = () => page;
+  await click('Повторить загрузку');
+  await screen.findByText(row.preview);
+  fake.rpc.notification_journal_page = () => ({ error: { message: 'offline' } });
+  await click('Обновить');
+  await screen.findByRole('alert');
+  expect(screen.getByText(row.preview)).toBeInTheDocument();
+});
+it('clears protected data when authorization is revoked', async () => {
+  fake.rpc.notification_journal_page = () => page;
+  fake.rpc.notification_journal_detail = () => ({ error: { code: '42501' } });
+  render(<NotificationJournal />);
+  fireEvent.click(await screen.findByText(row.preview));
+  expect(await screen.findByRole('alert')).toHaveTextContent('глобального администратора');
+  await click('Назад');
+  expect(screen.queryByText(row.preview)).toBeNull();
+});
+it('deduplicates next pages and resets the cursor when filtering', async () => {
+  const cursor = { created, id: 'notice', as_of: created };
+  fake.rpc.notification_journal_page = ({ p_cursor }) =>
+    p_cursor ? { ...page, rows: [row, { ...row, id: 'second', preview: 'Next' }] } : { ...page, next_cursor: cursor };
+  render(<NotificationJournal />);
+  await click('Показать еще');
+  await screen.findByText('Next');
+  expect(screen.getAllByText(row.preview)).toHaveLength(1);
+  fireEvent.click(screen.getByText('Дольше 15 минут'));
+  await waitFor(() =>
+    expect(fake.rpcCalls('notification_journal_page').at(-1)).toMatchObject({ p_cursor: null, old_only: true }),
+  );
+});
+it('allows selecting a precise recipient after a name search', async () => {
+  fake.rpc.notification_journal_page = ({ name_query }) =>
+    name_query ? { ...page, people: [{ id: 'demo-445566', name: 'Test B' }] } : page;
+  render(<NotificationJournal />);
+  await click('Фильтры');
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Test' } });
+  await click('Test B · 445566');
+  await click('Применить');
+  await waitFor(() =>
+    expect(fake.rpcCalls('notification_journal_page').at(-1)).toMatchObject({ recipient_id: 'demo-445566' }),
+  );
+});
+
+it('handles a notification disappearing after the list was read', async () => {
+  fake.rpc.notification_journal_page = () => page;
+  fake.rpc.notification_journal_detail = () => null;
+  render(<NotificationJournal />);
+  fireEvent.click(await screen.findByText(row.preview));
+  expect(await screen.findByText('Запись больше недоступна')).toBeInTheDocument();
+  await click('Назад');
+  await waitFor(() => expect(fake.rpcCalls('notification_journal_page')).toHaveLength(2));
+});
+
+it('revalidates on returning from background and hides the previous snapshot', async () => {
+  fake.rpc.notification_journal_page = () => page;
+  render(<NotificationJournal />);
+  await screen.findByText(row.preview);
+  fake.rpc.notification_journal_page = () => ({ error: { code: '42501' } });
+  fireEvent(document, new Event('visibilitychange'));
+  expect(await screen.findByRole('alert')).toHaveTextContent('глобального администратора');
+  expect(screen.queryByText(row.preview)).toBeNull();
+});
