@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0304 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0320 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -7,6 +7,21 @@
 -- Статус описывает текущее состояние объектов, а не историю выполнения миграции.
 -- Не применяйте все NOT_APPLIED подряд: сначала проверьте зависимости и порядок миграций.
 with m(migration, applied) as (values
+  ('0320_coach_scope', coalesce((
+    (select count(*)=2 from pg_class where oid in (to_regclass('public.coach_scope_release'),to_regclass('public.coach_emergency_choices'))
+      and relrowsecurity and not has_table_privilege('authenticated',oid,'SELECT,INSERT,UPDATE,DELETE'))
+    and (select count(*)=4 from pg_proc p where p.oid in (to_regprocedure('public.coach_scope_enabled()'),
+      to_regprocedure('public.coach_squad(uuid,uuid)'),to_regprocedure('public.coach_emergency(uuid,uuid)'),
+      to_regprocedure('public.emergency_choice(uuid,boolean)'))
+      and p.prosecdef and p.proconfig=array['search_path=""']
+      and has_function_privilege('authenticated',p.oid,'execute')
+      and not has_function_privilege('anon',p.oid,'execute')
+      and not has_function_privilege('service_role',p.oid,'execute'))
+    and (select count(*)=13 from pg_proc p where p.pronamespace='public'::regnamespace
+      and p.proname in ('roster_access_ok','open_session','open_session_special','group_parents','session_guest_add',
+        'session_guest_remove','session_guest_set_paid','own_visit_set_paid','player_visit_month','ind_set_attended','extra_set_attended','ind_roster_list','extra_roster_list')
+      and p.prosrc like '%public.coach_scope_enabled()%')
+  ),false)),
   ('0001_init',                    coalesce((to_regclass('public.clubs') is not null and to_regclass('public.players') is not null and to_regclass('public.groups') is not null), false)),
   ('0002_rls',                     coalesce((to_regprocedure('public.is_admin()') is not null), false)),
   ('0003_legacy_domains',          coalesce((to_regclass('public.equipment_orders') is not null and to_regclass('public.payments') is not null), false)),

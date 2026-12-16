@@ -1,3 +1,4 @@
+import { EmergencyChoice } from './EmergencyContact';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNav, useSubEntry } from '../nav';
 import { loadMyChildren } from '../lib/myChildren';
@@ -149,6 +150,7 @@ export default function MyKids({ onBack }: { onBack: () => void }) {
           kids.map(k => (
             <div key={k.id}>
               <ListRow avatar={k.name} title={k.name} sub={k.group ? [k.group] : undefined} />
+              <EmergencyChoice player={k.id} />
               {codes[k.id] ? (
                 <div className="ks-card" style={{ marginTop: -4, marginBottom: 8 }}>
                   <p className="muted">{tr('Код для ребенка (действует 3 дня): ребенок выбирает роль «Ребенок» и вводит его при входе.')}</p>
