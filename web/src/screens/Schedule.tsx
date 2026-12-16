@@ -121,7 +121,7 @@ export default function Schedule({ all = false, editable = all, results = true, 
                 ) : (
                   <>
                     <span className="ks-slot-main">
-                      <strong>{DAYS[s.weekday]}</strong> {hm(s.starts_at)}
+                      <strong>{tr(DAYS[s.weekday])}</strong> {hm(s.starts_at)}
                       {s.ends_at ? `–${hm(s.ends_at)}` : ''}
                       {(s.kind !== 'Групповая' || s.location) && (
                         <span className="ks-muted">
@@ -135,7 +135,7 @@ export default function Schedule({ all = false, editable = all, results = true, 
                           {tr('Изменить')}
                         </button>
                         {s.kind === 'Групповая' && !g.slots.some(o => o.kind === 'Групповая' && o.weekday === s.weekday && (o.starts_at < s.starts_at || (o.starts_at === s.starts_at && o.id < s.id))) && (
-                          <button className="ks-btn secondary sm" aria-label={tr('На один день: {name}, {x} {x2}', { name: g.name, x: DAYS[s.weekday], x2: hm(s.starts_at) })} onClick={() => setDayChange({ group: g, date: nextDay(s.weekday) })}>
+                          <button className="ks-btn secondary sm" aria-label={tr('На один день: {name}, {x} {x2}', { name: g.name, x: tr(DAYS[s.weekday]), x2: hm(s.starts_at) })} onClick={() => setDayChange({ group: g, date: nextDay(s.weekday) })}>
                             {tr('На один день')}
                           </button>
                         )}

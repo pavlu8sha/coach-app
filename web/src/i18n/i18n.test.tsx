@@ -224,6 +224,26 @@ describe('экран на английском', () => {
     expect(tr('Записаться на пробную тренировку')).toBe('Sign up for a trial session');
     expect(tr('Не меньше {n}.', { n: 5 })).toBe('At least 5.');
   });
+  it('Я20: статусы и ошибки мероприятий, статусы матчей, матчи ребенка и публичная страница сбора без русского текста вне tr(); причины освобождения из базы не переводятся', () => {
+    const files = ['../lib/clubEvents.ts', '../lib/matchRsvp.ts', '../screens/ChildMatches.tsx', '../camp/publicCamp.ts'];
+    for (const f of files) {
+      const src = SOURCES[f];
+      expect(src, f).toBeTruthy();
+      const rest = src
+        .replace(/\btr\('(?:[^'\\]|\\.)*'/g, '')
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/\/\/.*$/gm, '')
+        // причины освобождения записываются в базу и сравниваются с ней; буква группы — проверка по данным
+        .replace(/export const (UN)?EXEMPT_REASON = '[^']*';/g, '')
+        .replace(/\/-\[A-Za-zА-Яа-я\]\$\//g, '');
+      expect(rest.match(/[А-Яа-я][^\n]*/g) ?? [], f).toEqual([]);
+    }
+    expect(SOURCES['../lib/clubEvents.ts']).toContain("export const EXEMPT_REASON = 'Освобождение от оплаты';");
+    expect(SOURCES['../screens/Schedule.tsx']).toContain('<strong>{tr(DAYS[s.weekday])}</strong>');
+    setLangForTests('en');
+    expect(tr('Лимит: {x} · Свободно: {x2}', { x: 20, x2: 3 })).toBe('Limit: 20 · Free: 3');
+    expect(tr('Сбор не найден')).toBe('Camp not found');
+  });
   it('Я11: у тренера переключатель языка стоит на вкладке «Группа»', async () => {
     const { default: GroupSrc } = await import('../screens/Group?raw');
     expect(GroupSrc).toMatch(/\{notify && <LangSwitch \/>\}/);
