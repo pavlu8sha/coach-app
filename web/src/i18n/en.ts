@@ -608,6 +608,8 @@ export const EN: Record<string, string> = {
   'Свернуть': 'Collapse',
   'Развернуть на весь экран': 'Expand to full screen',
   'Не ответил': 'No answer',
+  'Взнос за матч: укажите сумму числом, например 30 или 30,5.': 'Enter the match fee as a number, for example 30 or 30.50.',
+  'Укажите корректную сумму взноса.': 'Enter a valid fee amount.',
   'Сумма взноса не может быть отрицательной': 'The match fee cannot be negative',
   'У матча чемпионата или фестиваля взноса нет: он на событие': 'Championship and festival matches have no match fee: the fee is for the event',
   'Отменять и переносить матч может только администратор': 'Only the administrator can cancel or reschedule a match',

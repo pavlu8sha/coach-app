@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { feeText } from '../lib/matchRsvp';
+import { feeText, parseFee, rsvpError } from '../lib/matchRsvp';
 import { coachError, fmtDate, today, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { RequestKey, duplicateFeePayNote, feePayError, feePaySig, payFee, type FeePayInput } from '../lib/feePay';
@@ -161,8 +161,10 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
     })();
   };
   const setLate = async () => {
-    const amount = Number(lateFee);
-    if (lateFee === '' || !(amount > 0)) return setMsg({ ok: false, top: true, text: tr('Укажите взнос с игрока больше нуля.') });
+    const parsed = parseFee(lateFee);
+    if ('error' in parsed) return setMsg({ ok: false, top: true, text: parsed.error });
+    const amount = parsed.value;
+    if (amount == null || amount <= 0) return setMsg({ ok: false, top: true, text: tr('Укажите взнос с игрока больше нуля.') });
     if (!(await ask({ title: tr('Назначить взнос игравшим?'), lines: [[tr('Взнос с игрока'), money(amount)]], note: tr('Взнос получат игроки, отмеченные «Играл». Остальные взнос не получат. Уже оплаченные и со скидкой не меняются.'), confirmLabel: tr('Назначить') }))) return;
     setBusy(true);
     setMsg(null);
@@ -170,7 +172,7 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
     setBusy(false);
     if (r.error) {
       const m = r.error.message;
-      return setMsg({ ok: false, top: true, text: /match_fee_set_started/.test(m) && /(does not exist|schema cache|not find)/i.test(m) ? tr('Миграция 0234 еще не применена.') : /match not started/.test(m) ? tr('Матч еще не начался: сумма меняется в «Состав и ответы».') : coachError(m) });
+      return setMsg({ ok: false, top: true, text: /match_fee_set_started/.test(m) && /(does not exist|schema cache|not find)/i.test(m) ? tr('Миграция 0234 еще не применена.') : /match not started/.test(m) ? tr('Матч еще не начался: сумма меняется в «Состав и ответы».') : /bad fee/.test(m) ? rsvpError(m) : coachError(m) });
     }
     const got = Number((r as { data?: unknown }).data ?? 0);
     setMsg({ ok: true, top: true, text: got > 0 ? tr('Взнос назначен игравшим: {got}.', { got }) : tr('Взнос сохранен. Новых игроков для взноса нет: отметьте «Играл» и повторите.') });
@@ -263,7 +265,7 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
             <>
               <label className="ks-label" htmlFor="ef-late-fee" style={{ marginTop: 8 }}>{matchFee && matchFee > 0 ? tr('Изменить взнос с игрока, ₾') : tr('Взнос с игрока, ₾')}</label>
               <span className="ks-line" style={{ display: 'flex' }}>
-                <input id="ef-late-fee" className="ks-input" inputMode="decimal" value={lateFee} onChange={e => setLateFee(e.target.value.replace(/[^\d.]/g, '').slice(0, 7))} placeholder={tr('Сумма')} />
+                <input id="ef-late-fee" className="ks-input" inputMode="decimal" value={lateFee} onChange={e => setLateFee(e.target.value)} placeholder={tr('Сумма')} />
                 <button type="button" className="ks-btn secondary" style={{ width: 'auto' }} disabled={busy || lateFee === ''} onClick={() => void setLate()}>{tr('Назначить игравшим')}</button>
               </span>
               <span className="muted" style={{ display: 'block', fontSize: 13 }}>{tr('Матч уже начался: взнос получают только игроки, отмеченные «Играл».')}</span>
