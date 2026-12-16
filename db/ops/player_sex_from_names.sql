@@ -19,27 +19,27 @@ with base as (
    where p.sex is null
 ),
 guess as (
+  -- Девочка, только если и фамилия женская (-ова, -ева, -ина, -ая), и имя женское (на -а/-я) или из списка женских имен.
+  -- Мальчик, если имя из списка мужских или имя не на -а/-я при нежеженской фамилии. Все остальное — под вопросом.
   select b.*,
-    case
-      -- имена, которые бывают и у мальчиков, и у девочек
-      when fn in ('саша', 'женя', 'валя', 'ника', 'sasha', 'zhenya', 'nika') then null
-      -- мужские имена на -а/-я (русские и грузинские)
-      when fn in ('никита', 'илья', 'савва', 'лука', 'кузьма', 'фома', 'данила', 'гаврила', 'миша', 'гоша', 'паша', 'дима', 'вова', 'коля', 'петя', 'ваня', 'толя', 'саба', 'гига', 'гога', 'дата', 'шота', 'зура', 'леша', 'алеша', 'алёша', 'сережа', 'серёжа',
-                  'nikita', 'ilya', 'ilia', 'luka', 'saba', 'giga', 'goga', 'data', 'shota', 'misha', 'zura') then 'm'
-      -- женские имена не на -а/-я
-      when fn in ('мариам', 'нино', 'ани', 'кетеван', 'элене', 'тамар', 'мари', 'софи', 'любовь', 'mariam', 'nino', 'ani', 'ketevan', 'elene', 'tamar', 'mari', 'sofi') then 'f'
-      when fn ~ '(а|я|a)$' then 'f'
-      when fn ~ '^[а-яёa-z-]+$' then 'm'
-      else null
-    end as sex
+    (ln ~ '(ова|ева|ёва|ина|ая)$' or ln ~ '(ova|eva|yova|ina|aya)$') as ln_f,
+    (fn ~ '(а|я|a|ia|ya)$') as fn_a,
+    fn in ('саша', 'женя', 'валя', 'ника', 'мика', 'sasha', 'zhenya', 'valya', 'nika', 'mika') as fn_both,
+    fn in ('никита', 'илья', 'савва', 'сава', 'лука', 'кузьма', 'фома', 'данила', 'гаврила', 'добрыня', 'миша', 'гоша', 'паша', 'дима', 'вова', 'коля', 'петя', 'ваня', 'толя', 'рома', 'митя', 'костя', 'слава', 'сева', 'юра', 'шуня', 'леша', 'алеша', 'алёша', 'сережа', 'серёжа', 'саба', 'гига', 'гога', 'дата', 'шота', 'зура', 'андриа', 'мустафа',
+           'nikita', 'ilya', 'ilia', 'savva', 'sava', 'luka', 'danila', 'dobrynya', 'misha', 'gosha', 'pasha', 'dima', 'vova', 'kolya', 'petya', 'vanya', 'roma', 'mitya', 'kostya', 'slava', 'seva', 'yura', 'shunya', 'lesha', 'alesha', 'seryozha', 'saba', 'giga', 'goga', 'data', 'shota', 'zura', 'andria', 'mustafa') as fn_m,
+    fn in ('мариам', 'нино', 'ани', 'кетеван', 'элене', 'тамар', 'мари', 'софи', 'любовь', 'mariam', 'nino', 'ani', 'ketevan', 'elene', 'tamar', 'mari', 'sofi') as fn_f
   from base b
 )
 select g.*,
-  -- русская фамилия спорит с именем: оставляем пустым
   case
-    when g.sex = 'm' and g.ln ~ '(ова|ева|ёва|ина|ская|цкая|ая)$' then null
-    when g.sex = 'f' and g.ln ~ '(ов|ев|ёв|ин|ский|цкий)$' then null
-    else g.sex
+    when fn_both then null
+    when fn_m then case when ln_f then null else 'm' end
+    when ln_f and (fn_a or fn_f) then 'f'
+    when ln_f then null
+    when fn_f then 'f'
+    when fn_a then null
+    when fn ~ '^[а-яёa-z-]+$' then 'm'
+    else null
   end as sure_sex
 from guess g;
 
