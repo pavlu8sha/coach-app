@@ -714,6 +714,8 @@ function OrderView({ order, knownNumber, onBack, onChanged }: { order: Order; kn
     if (!r.error && r.data) {
       const d = r.data as unknown as Order;
       const fresh = { ...d, total: Number(d.total), paid: Number(d.paid) };
+      // После пересчета скидки или правки состава не отправляем старую сумму при сохранении номера.
+      if (fresh.total !== o.total) setTotal(String(fresh.total));
       setO(fresh);
       onChanged(fresh); // «Назад» через стек навигации список не перезагружает: без этого заказ открывается по старой копии
       return fresh;

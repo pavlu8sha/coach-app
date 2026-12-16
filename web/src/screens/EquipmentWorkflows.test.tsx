@@ -134,4 +134,34 @@ describe('#1013 — действия в одной карточке заказа
     expect(calls).toEqual([calls[0], calls[0]]);
   });
 
+  it('после пересчета скидки при правке номера отправляется новая сумма', async () => {
+    const update = await openOrder();
+    fake.rpc.eq_bundle_preview = () => ({ fingerprint: 'price', state: 'active', changed: true,
+      overpaid: 0, orders: [{ order_id: 'target', total_before: 160, total_after: 140, paid: 60 }] });
+    fake.rpc.eq_bundle_recalc = () => update({ total: 140 });
+    fake.rpc.eq_edit_order = () => null;
+    fireEvent.click(button('Пересчитать по скидке на комплект'));
+    await confirmAction('Применить');
+    await screen.findByText(/оплачено 60 ₾ из 140 ₾/);
+    change(/^Номер$/, '9');
+    const total = screen.getByLabelText(/^Сумма заказа/);
+    expect(total).toHaveValue("140");
+    const save = screen.getAllByRole("button", { name: "Сохранить" })
+      .find(b => total.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    fireEvent.click(save!);
+    await screen.findByText('Сохранено.');
+    expect(fake.rpcCalls('eq_edit_order')).toMatchObject([{ o: 'target', num: '9', new_total: 140 }]);
+  });
+
+  it('при неизменной стоимости платеж не сбрасывает черновик суммы', async () => {
+    const update = await openOrder();
+    fake.rpc.eq_add_payment = () => update({ paid: 90 });
+    change(/^Сумма заказа/, '155');
+    change(/^Способ оплаты/, 'Перевод');
+    change(/^Сумма платежа/, '30');
+    fireEvent.click(button('Записать платеж'));
+    await screen.findByText(/оплачено 90 ₾ из 160 ₾/);
+    expect(screen.getByLabelText(/^Сумма заказа/)).toHaveValue('155');
+    expect(fake.rpcCalls('eq_edit_order')).toHaveLength(0);
+  });
 });
