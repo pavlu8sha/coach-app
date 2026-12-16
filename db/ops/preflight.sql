@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0304 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0324 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -7,6 +7,17 @@
 -- Статус описывает текущее состояние объектов, а не историю выполнения миграции.
 -- Не применяйте все NOT_APPLIED подряд: сначала проверьте зависимости и порядок миграций.
 with m(migration, applied) as (values
+  ('0324_camp_diary', coalesce((
+    (select count(*)=14 from pg_class where relnamespace=to_regnamespace('diary') and relkind='r' and relrowsecurity
+      and not has_table_privilege('authenticated',oid,'SELECT,INSERT,UPDATE,DELETE'))
+    and (select count(*)=7 from pg_proc p where p.oid in (to_regprocedure('public.camp_diary_list()'),
+      to_regprocedure('public.camp_diary_write(uuid,integer,uuid,text,jsonb)'),to_regprocedure('public.camp_diary_read(uuid)'),
+      to_regprocedure('public.camp_diary_family(uuid)'),to_regprocedure('public.camp_diary_consent(uuid,boolean)'),
+      to_regprocedure('public.camp_diary_pending(uuid)'),to_regprocedure('public.camp_diary_apply(uuid,text,date,text,text,uuid,boolean)'))
+      and p.prosecdef and p.proconfig=array['search_path=""'] and has_function_privilege('authenticated',p.oid,'execute')
+      and not has_function_privilege('anon',p.oid,'execute') and not has_function_privilege('service_role',p.oid,'execute'))
+    and exists(select from pg_proc where oid=to_regprocedure('public.renew_notifications(uuid,uuid)') and prosrc like '%diary.notify_allowed%')
+  ),false)),
   ('0001_init',                    coalesce((to_regclass('public.clubs') is not null and to_regclass('public.players') is not null and to_regclass('public.groups') is not null), false)),
   ('0002_rls',                     coalesce((to_regprocedure('public.is_admin()') is not null), false)),
   ('0003_legacy_domains',          coalesce((to_regclass('public.equipment_orders') is not null and to_regclass('public.payments') is not null), false)),
