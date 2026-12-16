@@ -49,7 +49,7 @@ select is(
         'camp_save', 'camp_tariff_save', 'camp_tariff_reprice_preview', 'camp_register', 'camp_update_participant', 'camp_pay', 'camp_cancel_payment', 'tl_add', 'tl_confirm',
         'tl_set_held', 'tl_replace_coach', 'tl_edit_session', 'lead_set_status', 'ind_roster_list', 'extra_roster_list',
         -- 0058: родителю долги и оплаты по всем видам
-        'parent_dues',
+        'parent_dues', 'parent_dues_with_payment_status',
         -- 0070: время дополнительной тренировки; функция администратора, внутри проверяется is_admin()
         'extra_set_time',
         -- 0040: старт подсчёта баллов
