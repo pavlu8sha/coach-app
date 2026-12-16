@@ -112,3 +112,33 @@ describe('Путь семьи', () => {
     expect(fake.rpcCalls('lead_submit_app')).toHaveLength(1);
   });
 });
+
+it('повтор потерянного ответа сохраняет ключ, новая заявка после отзыва получает другой', async () => {
+  fake.rpc.lead_submit_trial = () => Promise.reject(new TypeError('Failed to fetch'));
+  const first = render(<TrialForm startOpen journey />);
+  fill();
+  submit();
+  await screen.findByRole('alert');
+  fake.rpc.lead_submit_trial = () => 'trial';
+  submit();
+  await screen.findByText('Заявка отправлена');
+  const prior = fake.rpcCalls('lead_submit_trial') as { req: string }[];
+  expect(prior).toHaveLength(2);
+  expect(prior[0].req).toBeTruthy();
+  expect(prior[0].req).toBe(prior[1].req);
+  first.unmount();
+  render(<TrialForm startOpen journey restartFrom="closed-trial" />);
+  fill();
+  submit();
+  await screen.findByText('Заявка отправлена');
+  expect((fake.rpcCalls('lead_submit_trial')[2] as {req: string}).req).not.toBe(prior[0].req);
+});
+
+it('ответ на уже закрытую заявку не показывает ложную отправку', async () => {
+  fake.rpc.lead_submit_trial = () => ({ id: 'closed-trial', closed: true });
+  render(<TrialForm startOpen journey />);
+  fill();
+  submit();
+  expect(await screen.findByText(/Эта заявка уже закрыта/)).toBeInTheDocument();
+  expect(screen.queryByText('Заявка отправлена')).toBeNull();
+});
