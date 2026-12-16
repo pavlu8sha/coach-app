@@ -29,12 +29,13 @@ beforeEach(() => {
   fake.db.trials = [{ id: 't1', status: 'new' }, { id: 't2', status: 'new' }, { id: 't3', status: 'contacted' }];
   fake.db.booking_cancellations = [{ id: 'c1', status: 'awaiting' }, { id: 'c2', status: 'refunded' }];
   fake.rpc.club_dues = () => DUES;
+  fake.rpc.notifications_failed_recent = () => 3;
 });
 
 describe('loadSignals: счет из уже хранимых данных', () => {
-  it('новые заявки, отмены «ждет решения», игроки с долгом и сумма', async () => {
+  it('новые заявки, отмены «ждет решения», игроки с долгом и сумма, недошедшие уведомления', async () => {
     const s = await loadSignals();
-    expect(s.map(x => [x.id, x.count, x.error])).toEqual([['leads', 2, null], ['cancel', 1, null], ['debts', 2, null]]);
+    expect(s.map(x => [x.id, x.count, x.error])).toEqual([['leads', 2, null], ['cancel', 1, null], ['debts', 2, null], ['notify', 3, null]]);
     expect(s[2].sum).toBe(180.5);
   });
 
@@ -47,6 +48,13 @@ describe('loadSignals: счет из уже хранимых данных', () =
     expect(s[1]).toMatchObject({ id: 'cancel', count: 1, error: null });
     expect(s[2]).toMatchObject({ id: 'debts', count: null });
     expect(s[2].error).toBeTruthy();
+  });
+
+  it('уведомления: миграция 0318 не применена — понятная ошибка, а не ноль; пустой ответ — тоже ошибка', async () => {
+    fake.rpc.notifications_failed_recent = () => ({ error: { code: 'PGRST202', message: 'Could not find the function public.notifications_failed_recent in the schema cache' } });
+    expect((await loadSignals())[3]).toMatchObject({ count: null, error: 'счетчик еще не установлен в базе (миграция 0318)' });
+    fake.rpc.notifications_failed_recent = () => null;
+    expect((await loadSignals())[3].count).toBeNull();
   });
 
   it('сбой сети (исключение) тоже показывается как ошибка', async () => {
@@ -87,9 +95,10 @@ describe('блок в «Еще»', () => {
     fake.db.trials = [];
     fake.db.booking_cancellations = [];
     fake.rpc.club_dues = () => [];
+    fake.rpc.notifications_failed_recent = () => 0;
     more();
     const b = await block();
-    expect(await within(b).findByText('Новых заявок, отмен без решения и долгов нет')).toBeInTheDocument();
+    expect(await within(b).findByText('Новых заявок, отмен без решения, долгов и недошедших уведомлений нет')).toBeInTheDocument();
   });
 
   it('ошибка источника видна, нажатие повторяет загрузку', async () => {
@@ -101,6 +110,15 @@ describe('блок в «Еще»', () => {
     fireEvent.click(row);
     await waitFor(() => expect(within(b).queryByText(/Не удалось проверить/)).not.toBeInTheDocument());
     expect(within(b).getByText('Ждут первого контакта')).toBeInTheDocument();
+  });
+
+  it('«Уведомления не дошли»: число видно, экрана журнала пока нет, нажатие никуда не ведет', async () => {
+    more();
+    const b = await block();
+    const row = await within(b).findByText('Уведомления не дошли');
+    expect(within(b).getByText('3')).toBeInTheDocument();
+    fireEvent.click(row);
+    expect(screen.getByRole('heading', { name: 'Еще' })).toBeInTheDocument();
   });
 
   it('«Новые заявки» открывает раздел «Заявки»', async () => {

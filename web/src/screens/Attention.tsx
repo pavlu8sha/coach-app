@@ -10,13 +10,15 @@ import { tr } from '../i18n';
 // Каждый источник читается отдельно: сбой одного показывается как ошибка этой строки, а не как «дел нет».
 // Счетчики заявок и отмен — запросы только числа (head), долги — та же сводка club_dues, что и «Все долги»,
 // поэтому ее результат держится 5 минут и не пересчитывается при каждом открытии «Еще».
+// Недошедшие уведомления — функция notifications_failed_recent (0318): таблица уведомлений клиенту закрыта, журнала пока нет (#712).
 
-export type SignalId = 'leads' | 'cancel' | 'debts';
+export type SignalId = 'leads' | 'cancel' | 'debts' | 'notify';
 /** Куда ведет строка: раздел и состояние его экрана (вкладка), как если бы администратор открыл его сам. */
 export interface SignalTarget { section: SectionId; ui: { key: string; value: string; entry: 'list' | 'section' }[] }
 interface Signal { id: SignalId; title: string; count: number | null; sum?: number; error: string | null }
 
-export const TARGETS: Record<SignalId, SignalTarget> = {
+/** Куда ведет строка; у недошедших уведомлений своего экрана пока нет (журнал — #712). */
+export const TARGETS: Partial<Record<SignalId, SignalTarget>> = {
   leads: { section: 'leads', ui: [] },
   cancel: { section: 'ind', ui: [{ key: 'ind.tab', value: 'cancel', entry: 'list' }] },
   debts: { section: 'money', ui: [{ key: 'sub', value: 'debtors', entry: 'list' }, { key: 'db.view', value: 'all', entry: 'section' }] },
@@ -44,23 +46,33 @@ async function loadDebts(force: boolean): Promise<{ count: number | null; sum?: 
   return { count: byPlayer.size, sum, error: null };
 }
 
+async function loadNotify(): Promise<{ count: number | null; error: string | null }> {
+  const r = await supabase.rpc('notifications_failed_recent');
+  if (r.error) return { count: null, error: r.error.message.includes('Could not find the function') ? tr('счетчик еще не установлен в базе (миграция 0318)') : errMsg(r.error) };
+  const n = r.data === null || r.data === undefined ? NaN : Number(r.data);
+  return Number.isFinite(n) ? { count: n, error: null } : { count: null, error: tr('Нет данных') };
+}
+
 /** Загрузка всех сигналов: каждый источник независим, ошибка одного не скрывает остальные. */
 export async function loadSignals(force = false): Promise<Signal[]> {
-  const [leads, cancel, debts] = await Promise.all([
+  const [leads, cancel, debts, notify] = await Promise.all([
     countWhere('trials', 'status', 'new').catch(() => ({ count: null, error: tr('Не удалось загрузить') })),
     countWhere('booking_cancellations', 'status', 'awaiting').catch(() => ({ count: null, error: tr('Не удалось загрузить') })),
     loadDebts(force).catch(() => ({ count: null, error: tr('Не удалось загрузить') })),
+    loadNotify().catch(() => ({ count: null, error: tr('Не удалось загрузить') })),
   ]);
   return [
     { id: 'leads', title: tr('Новые заявки'), ...leads },
     { id: 'cancel', title: tr('Отмены записей ждут решения'), ...cancel },
     { id: 'debts', title: tr('Долги игроков'), ...debts },
+    { id: 'notify', title: tr('Уведомления не дошли'), ...notify },
   ];
 }
 
 const subOf = (s: Signal): string => {
   if (s.error) return tr('Не удалось проверить: {x}. Нажмите, чтобы повторить', { x: s.error });
   if (s.id === 'leads') return tr('Ждут первого контакта');
+  if (s.id === 'notify') return tr('За последние 7 дней: получатель не получил сообщение от бота');
   if (s.id === 'cancel') return tr('Решить, что делать с оплатой: перенести, вернуть или оставить');
   return tr('Игроков с долгом: {x}, всего {x2}', { x: String(s.count), x2: gel(s.sum ?? 0) });
 };
@@ -77,17 +89,17 @@ export default function Attention({ onOpen }: { onOpen: (t: SignalTarget) => voi
 
   const shown = (signals ?? []).filter(s => s.error || (s.count ?? 0) > 0);
   return (
-    <div>
+    <div className="ks-attention">
       <p className="ks-label">{tr('Требует внимания')}</p>
-      {!signals ? <p className="muted">{tr('Проверяю заявки, отмены и долги…')}</p>
-        : shown.length === 0 ? <p className="muted">{tr('Новых заявок, отмен без решения и долгов нет')}</p>
+      {!signals ? <p className="muted">{tr('Проверяю заявки, отмены, долги и уведомления…')}</p>
+        : shown.length === 0 ? <p className="muted">{tr('Новых заявок, отмен без решения, долгов и недошедших уведомлений нет')}</p>
         : shown.map(s => (
           <ListRow
             key={s.id}
             title={s.title}
             sub={[subOf(s)]}
             end={s.error ? <Pill tone="danger">{tr('Ошибка')}</Pill> : <Pill tone="warning">{String(s.count)}</Pill>}
-            onClick={() => (s.error ? (setSignals(null), setReload(n => n + 1)) : onOpen(TARGETS[s.id]))}
+            onClick={s.error ? () => { setSignals(null); setReload(n => n + 1); } : TARGETS[s.id] ? () => onOpen(TARGETS[s.id]!) : undefined}
           />
         ))}
     </div>

@@ -3773,6 +3773,9 @@ export const EN: Record<string, string> = {
   'Решить, что делать с оплатой: перенести, вернуть или оставить': 'Decide what to do with the payment: transfer, refund or keep',
   'Игроков с долгом: {x}, всего {x2}': 'Players with debts: {x}, total {x2}',
   'Не удалось проверить: {x}. Нажмите, чтобы повторить': 'Could not check: {x}. Tap to try again',
-  'Проверяю заявки, отмены и долги…': 'Checking applications, cancellations and debts…',
-  'Новых заявок, отмен без решения и долгов нет': 'No new applications, open cancellations or debts',
+  'Проверяю заявки, отмены, долги и уведомления…': 'Checking applications, cancellations, debts and notifications…',
+  'Новых заявок, отмен без решения, долгов и недошедших уведомлений нет': 'No new applications, open cancellations, debts or failed notifications',
+  'Уведомления не дошли': 'Notifications not delivered',
+  'За последние 7 дней: получатель не получил сообщение от бота': 'In the last 7 days: the recipient did not get the bot message',
+  'счетчик еще не установлен в базе (миграция 0318)': 'the counter is not installed in the database yet (migration 0318)',
 };

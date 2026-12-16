@@ -298,6 +298,8 @@ preflight_partial "без 0286" '0286_club_dues' 0286_club_dues
 preflight_partial "без 0288 и 0291" '0288_debt_reminders|0291_debt_reminder_no_access' 0288_debt_reminders 0291_debt_reminder_no_access
 # 0291 (причина no_access): на базе с 0288 без 0291 строка 0291 дает NOT_APPLIED, а 0288 остается примененной.
 preflight_partial "без 0291" '0291_debt_reminder_no_access' 0291_debt_reminder_no_access
+# 0318 (#1004, счетчик недошедших уведомлений): на базе без нее строка 0318 дает NOT_APPLIED, preflight не падает.
+preflight_partial "без 0318" '0318_attention_notify_failed' 0318_attention_notify_failed
 # 0289 (свое число мест на индивидуальном занятии): на базе без нее preflight не падает, строка 0289 дает NOT_APPLIED.
 preflight_partial "без 0289" '0289_ind_session_capacity' 0289_ind_session_capacity
 # 0294 (#644, отдельный выключатель записи на сбор): на базе без нее preflight не падает, строка 0294 дает NOT_APPLIED.
@@ -1043,5 +1045,17 @@ echo "== db/tests/concurrency_schedule_day_change.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_schedule_day_change.sh || fail=1
 echo "== db/tests/concurrency_notifications_release.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_notifications_release.sh || fail=1
+# Откат 0318 (#1004): функции нет, preflight дает NOT_APPLIED; повторное применение возвращает APPLIED и тест проходит.
+echo "== rollback 0318 (db/ops/rollback-0318-attention-notify-failed.sql)"
+st318() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0318_attention_notify_failed" {print $3}'; }
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0318-attention-notify-failed.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -q -At -d "$DB" -c "select to_regprocedure('public.notifications_failed_recent()') is null")" = t ] \
+   && [ "$(st318)" = NOT_APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0318_attention_notify_failed.sql >/dev/null 2>&1 \
+   && [ "$(st318)" = APPLIED ] \
+   && out318=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/tests/rls_attention_notify_failed_test.sql 2>&1) \
+   && ! printf '%s\n' "$out318" | grep -q '^not ok'; then
+  echo "ok - rollback 0318 убрал функцию, preflight NOT_APPLIED; повторное применение дает APPLIED и тест проходит"
+else echo "not ok - rollback 0318 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $DB"
 [ "$fail" = 0 ] && echo "Все тесты доступа прошли" || { echo "ЕСТЬ ПАДЕНИЯ"; exit 1; }
