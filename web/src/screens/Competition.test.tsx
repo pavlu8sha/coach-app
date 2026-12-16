@@ -62,3 +62,12 @@ it('offers retry after a load failure without showing an empty list', async () =
   await click('Повторить');
   expect(await screen.findByText('Alex')).toBeInTheDocument();
 });
+
+it('recognizes a stale family reply by status code without exposing the database message', async () => {
+  fake.rpc.competition_api = ({ op }) => op === 'family' ? family : { error: { code: 'PT409', message: 'private detail' } };
+  render(<Competition />);
+  await click('Участвуем');
+  await click('Подтвердить');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Данные изменились');
+  expect(screen.queryByText(/private detail/)).toBeNull();
+});

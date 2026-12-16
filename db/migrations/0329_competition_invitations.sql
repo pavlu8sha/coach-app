@@ -125,7 +125,7 @@ begin
  select * into i from competition.invites where event=eid and player=pid and active for update;
  if not found or e.state<>'open' or moment>=e.deadline or coalesce(body->>'answer','') not in ('yes','no')
  then raise exception 'closed'; end if;
- if i.rev is distinct from (body->>'rev')::int then raise exception 'conflict'; end if;
+ if i.rev is distinct from (body->>'rev')::int then raise exception 'conflict' using errcode='PT409'; end if;
  before_data:=to_jsonb(i);
  if i.answer is distinct from body->>'answer' then
  update competition.invites set answer=body->>'answer',responder=u,replied=moment,rev=rev+1 where event=eid and player=pid;
@@ -133,7 +133,7 @@ begin
  end if;
  else
  if coalesce(e.revision,0) is distinct from (body->>'revision')::int or e.state in ('finished','cancelled')
- or (e.id is null and op not in ('publish','draft')) then raise exception 'conflict'; end if;
+ or (e.id is null and op not in ('publish','draft')) then raise exception 'conflict' using errcode='PT409'; end if;
  before_data:=jsonb_build_object('event',to_jsonb(e),'rows',(select jsonb_agg(x) from competition.invites x where x.event=eid));
  if op='cancel' then
  if e.state<>'open' then raise exception 'closed'; end if;
@@ -142,7 +142,7 @@ begin
  perform competition.notice(eid,x.player,'cancel',request_id) from competition.invites x where x.event=eid and x.active;
  else
  people:=competition.people(c);
- if body->>'stamp' is distinct from md5(people::text) then raise exception 'conflict'; end if;
+ if body->>'stamp' is distinct from md5(people::text) then raise exception 'conflict' using errcode='PT409'; end if;
  select array_agg(distinct v::uuid) into selected from jsonb_array_elements_text(body->'players') v;
  if op='remind' then
  if e.state<>'open' or moment>=e.deadline or selected is null then raise exception 'closed'; end if;
@@ -151,7 +151,7 @@ begin
  and (reminded is null or reminded<=moment-interval '24 hours');
  if not found or not exists(select from public.player_guardians g join public.users a on a.id=g.user_id
  where g.player_id=target and a.notifications_enabled and a.telegram_id>0 and competition.family(target,a.id))
- then raise exception 'conflict'; end if;
+ then raise exception 'conflict' using errcode='PT409'; end if;
  perform competition.notice(eid,target,'remind',request_id);
  end loop;
  else

@@ -113,7 +113,7 @@ export default function Competition({ admin = false }: { admin?: boolean }) {
       const r = await supabase.rpc('competition_api', { ...cmd });
       if (r.error) {
         message(
-          r.error.message === 'conflict'
+          r.error.code === 'PT409'
             ? tr('Данные изменились. Обновите список и проверьте ответ.')
             : tr('Проверьте срок, условия, состав и права доступа.'),
         );

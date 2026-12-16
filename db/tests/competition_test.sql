@@ -35,7 +35,7 @@ select is(jsonb_array_length(competition_api('family')->'rows'),1,'only own chil
 select is((select count(*) from parent_calendar_additions(pg_temp.k(20),current_date,current_date+7) where event_type='competition'),2::bigint,'one row per day');
 select pg_temp.reply(1);
 select pg_temp.login(12);
-select throws_ok('select pg_temp.reply(1)','P0001','conflict','second parent sees conflict');
+select throws_ok('select pg_temp.reply(1)','PT409','conflict','second parent sees conflict');
 select is(competition_api('family')#>>'{rows,0,answer}','yes','shared answer');
 select pg_temp.login(10);
 select pg_temp.send(1,'B');
@@ -56,7 +56,7 @@ create function pg_temp.remind(n int) returns jsonb language sql as $$
  'players',array[pg_temp.k(20)]),gen_random_uuid())
 $$;
 select pg_temp.remind(2);
-select throws_ok('select pg_temp.remind(3)','P0001','conflict','reminder cooldown');
+select throws_ok('select pg_temp.remind(3)','PT409','conflict','reminder cooldown');
 select competition_api('cancel',jsonb_build_object('id',pg_temp.k(30),'revision',3,'reason','rain'),gen_random_uuid());
 select pg_temp.login(12);
 select throws_ok('select pg_temp.reply(3)','P0001','closed','cancelled');
