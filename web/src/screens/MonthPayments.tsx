@@ -1,5 +1,7 @@
+import { monthPaymentPages } from '../lib/monthPaymentPages';
+import { tbilisiToday as today } from '../lib/campAttention';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { hasSubscription, sortGroups, today, errMsg } from '../lib/coach';
+import { hasSubscription, sortGroups, errMsg } from '../lib/coach';
 import { settingNumber, settingNumberError, useClubSettings } from '../lib/clubSettings';
 import { BAR_COLOR, payBarTone } from '../lib/seasonStats';
 import { isMissingColumn, perVisitMonth, type PayMode } from '../lib/payMode';
@@ -52,19 +54,21 @@ export function inMonth<T extends { id: string }>(all: T[], month: string, curre
 
 // «Оплаты»: весь клуб за месяц — итоги плиткой, группы раскрываются списком игроков (как в старом приложении). Журнал платежей только добавляется.
 export default function MonthPayments() {
+  const localDate = today();
+  const currentMonth = localDate.slice(0, 7) + '-01';
   const months = useMemo(() => {
     const out: string[] = [];
-    const now = new Date();
+    const now = new Date(currentMonth + 'T12:00:00');
     // следующий месяц тоже доступен: родители платят вперед
     for (let d = new Date(now.getFullYear(), now.getMonth() + 1, 1); monthIso(d) >= DEBT_START; d.setMonth(d.getMonth() - 1)) out.push(monthIso(d));
     return out;
-  }, []);
+  }, [currentMonth]);
   // Месяц, выбранный администратором, хранится в навигации (возвращается при «Назад» и смене вкладок).
   // Пока он не выбран, с заданного числа (по умолчанию с 22-го) экран открывается на следующем месяце.
   const [pickedMonth, setPickedMonth] = useNavState<string | null>('mp.month', null);
   const settings = useClubSettings();
   // Месяц по умолчанию считается сразу по настройке, без промежуточного кадра с текущим месяцем.
-  const autoMonth = settings.loaded && new Date().getDate() >= settingNumber(settings.values, 'payments.nextMonthDay') ? nextMonth(monthIso(new Date())) : monthIso(new Date());
+  const autoMonth = settings.loaded && Number(localDate.slice(-2)) >= settingNumber(settings.values, 'payments.nextMonthDay') ? nextMonth(currentMonth) : currentMonth;
   const month = pickedMonth ?? autoMonth;
   const nextDayError = settingNumberError(settings.values, 'payments.nextMonthDay');
   // полоса оплаты группы красится по доле оплативших так же, как посещаемость в статистике (те же пороги клуба)
@@ -85,64 +89,74 @@ export default function MonthPayments() {
   const [onlyDebt, setOnlyDebt] = useNavState('mp.debt', false, { persist: { kind: 'bool' } });
 
   useEffect(() => {
-    void (async () => {
-      const g = await supabase.from('groups').select('id, name').order('name');
-      const p = await supabase.from('prices').select('group_id, amount, valid_from, valid_to').eq('kind', 'subscription');
-      if (g.error || p.error) return setError(errMsg((g.error ?? p.error)!));
-      // игроки индивидуальных и вратарских платят за занятия, а не абонементом
-      const gs = ((g.data ?? []) as Group[]).filter(x => hasSubscription(x.name));
-      setGroups(sortGroups(gs));
-      setPrices(((p.data ?? []) as Price[]).map(x => ({ ...x, amount: Number(x.amount) })));
-    })();
-  }, []);
-
-  useEffect(() => {
-    if (!groups.length || !settings.loaded) return; // месяц по умолчанию зависит от настройки клуба: не грузим за месяц, который сразу сменится
-    let alive = true; // ответ за прежний месяц не должен попасть под заголовок нового
+    if (!settings.loaded) return;
+    let alive = true;
     setPlayers(null);
+    const activeRequest = () => alive;
+    const exact = { count: 'exact' } as const;
     void (async () => {
-      const pl = await supabase.from('players').select('id, full_name, group_id').eq('status', 'active').order('full_name').limit(1000);
-      const pay = await supabase.from('payments').select('player_id, amount').eq('pay_month', month).limit(5000);
-      const sb = await supabase.from('subscriptions').select('player_id, discount, written_off, group_id, closed_kind, closed_reason').eq('month', month).limit(5000);
-      if (pl.error) return alive ? setError(errMsg(pl.error)) : undefined;
-      if (pay.error) return alive ? setError(errMsg(pay.error)) : undefined;
-      if (sb.error) return alive ? setError(errMsg(sb.error)) : undefined;
+      const [g, prices, pl, pay, sb] = await Promise.all([
+        monthPaymentPages((a, b) => supabase.from('groups').select('id, name', exact)
+          .order('name').order('id').range(a, b), activeRequest),
+        monthPaymentPages((a, b) => supabase.from('prices').select('id, group_id, amount, valid_from, valid_to', exact)
+          .eq('kind', 'subscription').order('id').range(a, b), activeRequest),
+        monthPaymentPages((a, b) => supabase.from('players').select('id, full_name, group_id', exact)
+          .eq('status', 'active').order('id').range(a, b), activeRequest),
+        monthPaymentPages((a, b) => supabase.from('payments').select('id, player_id, amount', exact)
+          .eq('pay_month', month).order('id').range(a, b), activeRequest),
+        monthPaymentPages((a, b) => supabase.from('subscriptions').select('id, player_id, discount, written_off, group_id, closed_kind, closed_reason', exact)
+          .eq('month', month).order('id').range(a, b), activeRequest),
+      ]);
+      if (!alive) return;
+      const groups = (g as Group[]).filter(x => hasSubscription(x.name));
       const ok = new Set(groups.map(x => x.id));
       const m = new Map<string, number>();
-      ((pay.data ?? []) as { player_id: string; amount: number }[]).forEach(x => m.set(x.player_id, (m.get(x.player_id) ?? 0) + Number(x.amount)));
-      if (!alive) return;
-      setPaid(m);
-      setSubs(new Map(((sb.data ?? []) as Sub[]).map(x => [x.player_id, x])));
-      const withSub = new Set(((sb.data ?? []) as Sub[]).map(x => x.player_id));
+      pay.forEach(x => m.set(x.player_id, (m.get(x.player_id) ?? 0) + Number(x.amount)));
+      const withSub = new Set(sb.map(x => x.player_id));
       const withPay = new Set([...m].filter(([, v]) => v > 0).map(([k]) => k));
       // деньги ушедших игроков остаются в итогах месяца: добираем неактивных, у которых за месяц есть платежи
       // группа игрока в месяце — из абонемента этого месяца (перешел в другую группу позже — в прошедших месяцах остается в прежней; текущий и будущие — по нынешней группе)
-      const past = month < monthIso(new Date());
-      const subGroup = new Map(((sb.data ?? []) as (Sub & { group_id: string | null })[]).filter(x => past && x.group_id).map(x => [x.player_id, x.group_id as string]));
+      const past = month < currentMonth;
+      const subGroup = new Map(sb.filter(x => past && x.group_id).map(x => [x.player_id, x.group_id as string]));
       const inGroup = (x: Pl): Pl => ({ ...x, group_id: subGroup.get(x.id) ?? x.group_id });
       // 0200: игрок «Платит за визит» в этом месяце не в списке абонементов (оплата по визитам), если за месяц у него нет платежей; ошибка чтения колонок (нет миграции) = как раньше
       // 0229: после возврата на абонемент период «за визит» тоже учитывается (pay_mode_until); без миграции колонки нет — читаем только per_visit
-      const pmA = await supabase.from('players').select('id, pay_mode, pay_mode_from').eq('pay_mode', 'per_visit').limit(1000);
-      const pmB = await supabase.from('players').select('id, pay_mode, pay_mode_from, pay_mode_until').gt('pay_mode_until', '1900-01-01').limit(1000);
-      // сбой чтения не равен «игроков за визит нет»: список остается, суммы долга не показываются (#701)
-      const modeFailed = (!!pmA.error && !isMissingColumn(pmA.error)) || (!!pmB.error && !isMissingColumn(pmB.error));
-      const pmRows = [...(pmA.error ? [] : (pmA.data ?? [])), ...(pmB.error ? [] : (pmB.data ?? []))] as (PayMode & { id: string })[];
+      let modeFailed = false;
+      const modeError = (e: unknown) => {
+        if (!isMissingColumn(e as { message?: string })) modeFailed = true;
+        return [];
+      };
+      const pmA = await monthPaymentPages((a, b) => supabase.from('players').select('id, pay_mode, pay_mode_from', exact)
+        .eq('pay_mode', 'per_visit').order('id').range(a, b), activeRequest).catch(modeError);
+      const pmB = await monthPaymentPages((a, b) => supabase.from('players').select('id, pay_mode, pay_mode_from, pay_mode_until', exact)
+        .gt('pay_mode_until', '1900-01-01').order('id').range(a, b), activeRequest).catch(modeError);
+      const pmRows = [...pmA, ...pmB] as (PayMode & { id: string })[];
       const perVisit = new Set(pmRows.filter(x => perVisitMonth(x, month) && (m.get(x.id) ?? 0) <= 0).map(x => x.id));
-      const active = ((pl.data ?? []) as Pl[]).map(inGroup).filter(x => ok.has(x.group_id) && !perVisit.has(x.id));
-      const have = new Set((pl.data ?? []).map((x: Pl) => x.id));
+      const active = pl.map(inGroup).filter(x => ok.has(x.group_id) && !perVisit.has(x.id));
+      const have = new Set(pl.map((x: Pl) => x.id));
       const gone = [...withPay].filter(id => !have.has(id));
-      let extra: Pl[] = [];
-      if (gone.length) {
-        const ex = await supabase.from('players').select('id, full_name, group_id').in('id', gone).limit(1000);
-        if (ex.error) return alive ? setError(errMsg(ex.error)) : undefined;
-        extra = ((ex.data ?? []) as Pl[]).map(inGroup).filter(x => ok.has(x.group_id));
+      // Ограничиваем длину URL со списком UUID, в том числе при массовом уходе игроков.
+      const extra: Pl[] = [];
+      for (let i = 0; i < gone.length; i += 80) {
+        const ids = gone.slice(i, i + 80);
+        const ex = await monthPaymentPages((a, b) => supabase.from('players').select('id, full_name, group_id', exact)
+          .in('id', ids).order('id').range(a, b), activeRequest);
+        extra.push(...ex.map(inGroup).filter(x => ok.has(x.group_id)));
       }
       if (!alive) return;
+      setGroups(sortGroups(groups));
+      setPrices(prices.map(x => ({ ...x, amount: Number(x.amount) })));
+      setPaid(m);
+      setSubs(new Map(sb.map(x => [x.player_id, x])));
       setNoMode(modeFailed);
-      setPlayers(inMonth([...active, ...extra].sort((a, b) => a.full_name.localeCompare(b.full_name)), month, monthIso(new Date()), withSub, withPay));
-    })();
+      setPlayers(inMonth([...active, ...extra].sort((a, b) => a.full_name.localeCompare(b.full_name)), month, currentMonth, withSub, withPay));
+    })().catch(e => {
+      if (!alive) return;
+      alive = false;
+      setError(errMsg(e));
+    });
     return () => { alive = false; };
-  }, [groups, month, reload, settings.loaded]);
+  }, [month, currentMonth, reload, settings.loaded]);
 
   if (error) return <Failure title={tr('Не удалось загрузить оплаты')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   const tariffOf = (p: Pl) => tariffFor(prices, p.group_id, month);
@@ -206,7 +220,7 @@ export default function MonthPayments() {
                   <p className="muted" style={{ fontSize: 13 }}>{noMode ? tr('внесено {x}', { x: gel(gTotal) }) : tr('внесено {x} из {y}', { x: gel(gTotal), y: gel(gExp) })}</p>
                 </summary>
                 {shown.map(p => (
-                  <Row key={`${p.id}|${gotOf(p)}|${month}`} player={p} month={month} tariff={tariffOf(p)} got={gotOf(p)} sub={subs.get(p.id)} paidUp={done(p)} uncalc={noMode} open={openId === p.id} onOpen={() => setOpenId(openId === p.id ? null : p.id)} onSaved={n => { setNote(n ?? null); setOpenId(null); setReload(x => x + 1); }} />
+                  <Row key={`${p.id}|${gotOf(p)}|${month}`} player={p} month={month} tariff={tariffOf(p)} got={gotOf(p)} sub={subs.get(p.id)} paidUp={done(p)} uncalc={noMode} open={openId === p.id} onOpen={() => setOpenId(openId === p.id ? null : p.id)} onSaved={n => { setPlayers(null); setNote(n ?? null); setOpenId(null); setReload(x => x + 1); }} />
                 ))}
               </details>
             );

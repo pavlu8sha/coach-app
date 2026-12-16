@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEBT_START } from '../lib/debtSeason';
 import { fake } from '../test/fakeSupabase';
@@ -326,5 +326,106 @@ describe('«Оплаты за месяц»: сбой чтения режима �
     expect(screen.queryByText('Иванов Петр')).toBeNull(); // «за визит», платежей нет: не в списке абонементов
     expect(screen.getByText('Сидоров Ян')).toBeInTheDocument();
     expect(fake.db.payments.length).toBe(before);
+  });
+});
+
+describe('Полнота месячных оплат и повтор загрузки', () => {
+  const rows = (n: number) => Array.from({ length: n }, (_, i) => ({
+    id: String(i).padStart(5, '0'), player_id: 'p1', amount: 1, paid_on: monthIso(),
+  }));
+
+  it('учитывает платежи за пределами старого лимита и их корректировки', async () => {
+    seed();
+    fake.db.payments = [...rows(5001), { id: 'last', player_id: 'p1', amount: -2, paid_on: monthIso() }];
+    render(<MonthPayments />);
+    await waitFor(() => expect(screen.getByText('Внесено').closest('.ks-tile')).toHaveTextContent('4 999 ₾'));
+  });
+
+  it('находит игрока за первой тысячей и закрытие абонемента на следующей странице', async () => {
+    seed();
+    fake.db.players.unshift(...Array.from({ length: 1001 }, (_, i) => ({
+      id: String(i), status: 'active', full_name: 'А', group_id: 'other',
+    })));
+    fake.db.subscriptions = [
+      ...rows(500).map(({ id }) => ({ id, player_id: id, month: monthIso() })),
+      { ...fake.db.subscriptions[0], id: 'last' },
+    ];
+    render(<MonthPayments />);
+    expect(await screen.findByText('Скидка · внесено 50 ₾')).toBeInTheDocument();
+    expect(screen.getByText(/внесено 150 ₾ из 495 ₾/)).toBeInTheDocument();
+  });
+
+  it.each(['groups', 'prices', 'payments', 'subscriptions'])('при сбое %s скрывает итоги до успешного повтора', async table => {
+    seed();
+    fake.db.payments = rows(501);
+    const failure = failNth(table, table === 'payments' ? 2 : 1);
+    try {
+      render(<MonthPayments />);
+      await screen.findByText('Не удалось загрузить оплаты');
+      expect(screen.queryByText('Внесено')).toBeNull();
+      expect(screen.queryByText('Должников')).toBeNull();
+    } finally {
+      failure.restore();
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByText(/внесено 501 ₾ из 495 ₾/)).toBeInTheDocument();
+    expect(fake.rpcCalls('payment_add')).toHaveLength(0);
+  });
+
+  it('после сетевого исключения разрешает повтор и завершает загрузку при пустом списке групп', async () => {
+    seed();
+    fake.rejectsNext.groups = 'offline';
+    fake.db.groups = [];
+    render(<MonthPayments />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByText('Внесено')).toBeInTheDocument();
+  });
+
+  it('принимает решение о следующем месяце по полуночи Тбилиси', async () => {
+    vi.setSystemTime(new Date('2026-10-21T20:01:00Z'));
+    seed();
+    render(<MonthPayments />);
+    expect(await screen.findByRole('combobox', { name: 'Месяц' })).toHaveValue('2026-11-01');
+  });
+
+  it('не теряет взносы ушедших игроков при нескольких пакетах идентификаторов', async () => {
+    seed();
+    const past = rows(81).map(({ id }) => ({ id, status: 'inactive', full_name: 'Test ' + id, group_id: 'g1' }));
+    fake.db.players.push(...past);
+    fake.db.payments = rows(81).map(p => ({ ...p, player_id: p.id }));
+    render(<MonthPayments />);
+    expect(await screen.findByText('Test 00080')).toBeInTheDocument();
+    expect(screen.getByText('Внесено').closest('.ks-tile')).toHaveTextContent('81 ₾');
+  });
+
+  it('при сбое второй страницы режимов сохраняет поступления и блокирует расчет долга', async () => {
+    seed();
+    fake.db.players.push(...rows(501).map(({ id }) => ({
+      id, status: 'inactive', pay_mode: 'per_visit', pay_mode_from: '2026-09-01',
+    })));
+    const failure = failNth('players', 3);
+    try {
+      render(<MonthPayments />);
+      await screen.findByText('Повторить загрузку');
+      expect(screen.getByText('Должников').closest('.ks-tile')).toHaveTextContent('Не рассчитано');
+      expect(screen.getByText('Внесено').closest('.ks-tile')).toHaveTextContent('150 ₾');
+      expect(screen.queryByText('Внести платеж')).toBeNull();
+    } finally {
+      failure.restore();
+    }
+  });
+
+  it('запоздалая ошибка старого месяца не заменяет новый отчет', async () => {
+    seed();
+    const held = fake.hold('payments');
+    render(<MonthPayments />);
+    const month = await screen.findByRole('combobox', { name: 'Месяц' });
+    await waitFor(() => expect(fake.holds.payments).toHaveLength(0));
+    fireEvent.change(month, { target: { value: '2026-11-01' } });
+    await screen.findByText('Внесено');
+    await act(async () => held.release({ error: { message: 'offline' } }));
+    expect(month).toHaveValue('2026-11-01');
+    expect(screen.getByText('Внесено').closest('.ks-tile')).toHaveTextContent('0 ₾');
+    expect(screen.queryByText('Не удалось загрузить оплаты')).toBeNull();
   });
 });
