@@ -88,7 +88,7 @@ select is(
         -- 0063: турниры ребёнка для родителя, включая турниры без матчей
         'my_tournaments',
         -- 0078: кассовый отчёт по сотрудникам и способам (только админ; проверка внутри)
-        'cash_report',
+        'cash_report', 'payment_intake_branches', 'payment_add_at_branch', 'payment_intake_receipt',
         -- 0085: локальный админ по локации (вызываются из политик RLS, данные — только по своему id)
         'is_location_admin', 'has_location_admin', 'group_location', 'player_location', 'camp_location', 'extra_place', 'my_locations',
         -- 0086: список оплат дня в кассе (область видимости как у отчёта)

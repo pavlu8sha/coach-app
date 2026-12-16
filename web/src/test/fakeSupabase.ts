@@ -157,7 +157,7 @@ export const supabase: any = {
       // поиск игрока в кассе (0154): по умолчанию ищет по данным fake.db.players, как админ; тест может подставить свой ответ
       // список детей родителя (0215): по умолчанию строится из fake.db.player_guardians (вложенный players, как в прежних данных; решение о доступе принимает сервер, фильтра тут нет);
       // тест подставляет fake.rpc.my_children, чтобы проверить ответ сервера, ошибку или сбой сети
-      const h = fake.rpc[name] ?? (name === 'my_children'
+      const h = fake.rpc[name] ?? (name === 'payment_intake_branches' ? () => [] : name === 'my_children'
         ? () => {
             if (!fake.user) return { error: { message: 'forbidden', code: '42501' } };
             return (fake.db.player_guardians ?? []).filter(g => g.user_id === fake.user!.id && g.players)

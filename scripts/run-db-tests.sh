@@ -237,7 +237,8 @@ if [ "$(st74)" = "APPLIED" ] \
 else echo "not ok - rollback 0274 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb74"
 # 0276 (#1025: import не деньги): на базе без неё строка 0276 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0276" '0276_owner_income_import_not_money' 0276_owner_income_import_not_money
+preflight_partial "без 0276" '0276_owner_income_import_not_money|0313_payment_intake_snapshot' 0276_owner_income_import_not_money 0313_payment_intake_snapshot
+preflight_partial "без 0313" '0313_payment_intake_snapshot' 0313_payment_intake_snapshot
 # Откат 0276: тела возвращены к 0242/0210 (import снова деньги), preflight NOT_APPLIED; повторное применение возвращает APPLIED.
 echo "== rollback 0276 (db/ops/rollback-0276-import-not-money.sql)"
 rb76="${DB}_rb76"
