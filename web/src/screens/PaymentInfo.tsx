@@ -60,7 +60,7 @@ export default function PaymentInfo() {
   const { info } = state;
   return (
     <>
-      <section className="ks-card" aria-labelledby="payment-details">
+      <section className="ks-card ks-payment-info-panel" aria-labelledby="payment-details">
         <h2 id="payment-details">{tr('Реквизиты для оплаты')}</h2>
         <p className="muted" style={{ marginTop: 0 }}>{tr('Перевод по реквизитам ниже. IBAN и имя получателя можно скопировать одним нажатием.')}</p>
         {info.details.map(d => (
@@ -74,7 +74,7 @@ export default function PaymentInfo() {
           </div>
         ))}
       </section>
-      <details className="ks-details ks-card" aria-labelledby="payment-rules">
+      <details className="ks-details ks-card ks-payment-info-panel" aria-labelledby="payment-rules">
         <summary><h2 id="payment-rules" style={{ margin: 0 }}>{tr('Правила оплаты')}</h2></summary>
         {info.rules.map(r => (
           <div key={r.title}>
