@@ -7,6 +7,7 @@ import { seasonStart } from '../lib/seasonStats';
 import { campAttention, netPaid } from '../lib/campAttention';
 import { firstRegistered, registeredLabel, registeredMs, sortByRegistered, type RegEvent, type RegOrder } from '../lib/campRegistered';
 import { supabase } from '../lib/supabase';
+import { campPay, campPaymentDuplicateNote, campPaymentError } from '../lib/campPay';
 import { DUPLICATE_REFUND_NOTE, REUSED_REFUND_NOTE, refundAmountError, validRefundAmount, refundCamp } from '../lib/campRefund';
 import { EmptyState, ListRow, Pill, SearchInput, Segmented, SwitchRow } from '../ui/components';
 import { useConfirm } from '../ui/ConfirmSheet';
@@ -390,7 +391,7 @@ function PartView({ part, camp, tariffs, others, onBack }: { part: Part; camp: C
       confirmLabel: tr('Записать'),
     });
     if (!ok) return;
-    const saved = await run('pay', () => supabase.rpc('camp_pay', { pid: p.id, amt: num(payAmount), k: kind, d: date, mth: method, cmt: null }), tr('Платеж записан.'));
+    const saved = await run('pay', () => campPay({ pid: p.id, amt: num(payAmount), k: kind, d: date, mth: method, cmt: null }), tr('Платеж записан.'));
     if (saved) setPayAmount('');
   };
 
@@ -443,9 +444,9 @@ function PartView({ part, camp, tariffs, others, onBack }: { part: Part; camp: C
     setMsg(null);
     const r = await f();
     setBusy(null);
-    if (r.error) { setMsg({ ok: false, text: errText(r.error.message) }); return false; }
+    if (r.error) { setMsg({ ok: false, text: key === 'pay' ? campPaymentError(r.error.message, errText) : errText(r.error.message) }); return false; }
     if (r.warning) setMsg({ ok: true, text: r.warning });
-    else if (r.duplicate) setMsg({ ok: true, text: DUPLICATE_REFUND_NOTE });
+    else if (r.duplicate) setMsg({ ok: true, text: key === 'pay' ? campPaymentDuplicateNote() : DUPLICATE_REFUND_NOTE });
     else if (ok) setMsg({ ok: true, text: ok });
     await refresh();
     return true;

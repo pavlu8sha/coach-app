@@ -480,14 +480,6 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
     // список матчей перечитывается сразу, чтобы счет был виден без выхода из матча
     onSaved?.();
   };
-  const remove = async () => {
-    if (!savedId || !(await ask({ title: tr('Удалить матч?'), note: tr('Матч удалится вместе с составом и начисленными за него баллами. Отменить нельзя.'), confirmLabel: tr('Удалить'), danger: true }))) return;
-    setBusy(true);
-    const r = await supabase.rpc('delete_match', { m: savedId });
-    setBusy(false);
-    if (r.error) return setMsg({ ok: false, text: coachError(r.error.message) });
-    onBack();
-  };
   // Убрать игрока из матча совсем (администратор и тренер): функция remove_match_player (0192) снимает отметку, голы и баллы
   // и удаляет строку состава. Нужно для ушедших игроков: снятая отметка «играл» оставляла их в составе матча.
   const removeFromMatch = async (p: Player) => {
@@ -606,23 +598,17 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
       {feeMode && savedId && (
         <EventFees mode="match" rsvp={rsvpLocked} coach={!admin} eventId={savedId} reloadKey={reload} onChanged={() => undefined} playedIds={players.filter(p => line(p.id).played).map(p => p.id)} addable={players.map(p => ({ id: p.id, name: p.full_name }))} />
       )}
-      {/* гости чемпионата или фестиваля (играли, но не в заявке события): при сохранении матча им автоматически назначается разовый взнос за матч */}
-      {!feeMode && admin && savedId && guests.length > 0 && (
+      {/* Гостевой матчевый взнос отдельно от взноса соревнования и только с явно заданной суммой. */}
+      {!feeMode && admin && savedId && rosterOf && (
         <>
-          <p className="muted">{tr('Не заявлены в этом чемпионате, разовый взнос за матч: {names}.', { names: guests.map(g => g.full_name).join(', ') })}</p>
-          <EventFees mode="match" coach={false} eventId={savedId} reloadKey={reload} onChanged={() => undefined} addable={guests.map(p => ({ id: p.id, name: p.full_name }))} />
+          {guests.length > 0 && <p className="muted">{tr('Не заявлены в этом чемпионате, разовый взнос за матч: {names}.', { names: guests.map(g => g.full_name).join(', ') })}</p>}
+          <EventFees mode="match" guest eventId={savedId} reloadKey={reload} onChanged={() => undefined} />
         </>
       )}
       {!native && (
         <button type="button" className="ks-btn" disabled={busy} onClick={() => void save()}>
           {tr('Сохранить матч')}
         </button>
-      )}
-      {admin && savedId && (
-        <>
-          <div style={{ height: 12 }} />
-          <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void remove()}>{tr('Удалить матч')}</button>
-        </>
       )}
       {confirmDialog}
     </Wrap>
