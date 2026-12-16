@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0302 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0303 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -680,6 +680,22 @@ with m(migration, applied) as (values
       and p.prosrc like '%for update%' and p.prosrc like '%match is a draft%' and p.prosrc like '%match is cancelled%')
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.delete_match(uuid)')
       and p.prosrc like '%for update%' and p.prosrc like '%public.assert_empty_match_draft(mt)%')
+  ), false)),
+  ('0303_serialize_fee_mutations', coalesce((
+    (select count(*) = 10 from pg_proc p where p.oid in (
+      to_regprocedure('public.event_discount(uuid,uuid,numeric,text)'),
+      to_regprocedure('public.match_discount(uuid,uuid,numeric,text)'),
+      to_regprocedure('public.event_cancel_payment(uuid)'),
+      to_regprocedure('public.match_cancel_payment(uuid)'),
+      to_regprocedure('public.event_set_fee(uuid,numeric)'),
+      to_regprocedure('public.match_set_fee(uuid,numeric)'),
+      to_regprocedure('public.event_roster_remove(uuid,uuid)'),
+      to_regprocedure('public.match_fee_remove(uuid,uuid)'),
+      to_regprocedure('public.rsvp_fee_drop(uuid,uuid[])'),
+      to_regprocedure('public.rsvp_fee_resync(uuid,numeric,numeric)'))
+      and p.prosecdef and p.proconfig @> array['search_path=public, pg_temp'] and p.prosrc like '%for update%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.event_set_fee(uuid,numeric)')
+      and p.prosrc like '%for no key update%')
   ), false))
 ),
 overrides(migration, status) as (
