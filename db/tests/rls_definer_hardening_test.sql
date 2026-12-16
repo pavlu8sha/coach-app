@@ -23,18 +23,23 @@ select is(
 
 select is(
   (select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'public' and p.proname in ('apply_match_points', 'claim_notifications', 'camp_broadcast_player_ids', 'enqueue_notification', 'enqueue_to_admins', 'enqueue_to_guardians', 'notify_coach_group', 'notify_payment', 'notify_bonus', 'lead_submit', 'has_consent', 'consent_record', 'consent_on_link_delete', 'consent_versions_lock', 'consent_links_lock', 'ind_book', 'ind_assert_admin', 'ind_price', 'ind_cap', 'ind_session_cap', 'extra_cap', 'eq_assert_admin', 'eq_number_taken', 'eq_price', 'camp_assert_admin', 'camp_participants_log', 'camp_participants_seat_guard', 'camp_assert_seat', 'camp_terms_for', 'camp_participant_mine', 'camp_notify_enabled', 'camp_enqueue_admins', 'camp_notify_event', 'camp_notify_application', 'camps_capacity_guard', 'tl_assert_admin', 'finish_notification', 'notify_link_request', 'notify_data_request', 'rate_limit_hit', 'rule_for', 'tariff_for', 'rsvp_assert_staff', 'rsvp_lock_match', 'rsvp_log', 'rsvp_claim_reminder', 'rsvp_notify_parent', 'rsvp_notify_match', 'rsvp_matches_notify', 'rsvp_invitation_notify', 'rsvp_auto_reminders', 'rsvp_answer_by_telegram', 'rsvp_notify_players', 'rsvp_invitations_stage', 'rsvp_notice_flush', 'rsvp_matches_details_notify', 'extra_log', 'extra_session_cap', 'notify_pref_default', 'notify_direction_enabled', 'enqueue_direction_notification', 'booking_cancellation_assert', 'extra_eligible', 'extra_recipients', 'booking_notify_enabled', 'booking_when', 'booking_session_label', 'booking_notice_once', 'booking_family_notice', 'waitlist_state', 'waitlist_notify', 'waitlist_trg_freed', 'waitlist_trg_booked', 'waitlist_trg_ind_session', 'waitlist_trg_extra_session', 'first_wave_has_booking', 'waitlist_claim_by_telegram')
+    where n.nspname = 'public' and p.proname in ('apply_match_points', 'claim_notifications', 'camp_broadcast_player_ids', 'enqueue_notification', 'enqueue_to_admins', 'enqueue_to_guardians', 'notify_coach_group', 'notify_payment', 'notify_bonus', 'lead_submit', 'has_consent', 'consent_record', 'consent_on_link_delete', 'consent_versions_lock', 'consent_links_lock', 'ind_book', 'ind_assert_admin', 'ind_price', 'ind_cap', 'ind_session_cap', 'extra_cap', 'eq_assert_admin', 'eq_number_taken', 'eq_price', 'camp_assert_admin', 'camp_participants_log', 'camp_participants_seat_guard', 'camp_assert_seat', 'camp_terms_for', 'camp_participant_mine', 'camp_notify_enabled', 'camp_signup_notify_enabled', 'camp_enqueue_signup_admins', 'camp_enqueue_admins', 'camp_notify_event', 'camp_notify_application', 'camps_capacity_guard', 'tl_assert_admin', 'finish_notification', 'notify_link_request', 'notify_data_request', 'rate_limit_hit', 'rule_for', 'tariff_for', 'rsvp_assert_staff', 'rsvp_lock_match', 'rsvp_log', 'rsvp_claim_reminder', 'rsvp_notify_parent', 'rsvp_notify_match', 'rsvp_matches_notify', 'rsvp_invitation_notify', 'rsvp_auto_reminders', 'rsvp_answer_by_telegram', 'rsvp_notify_players', 'rsvp_invitations_stage', 'rsvp_notice_flush', 'rsvp_matches_details_notify', 'extra_log', 'extra_session_cap', 'notify_pref_default', 'notify_direction_enabled', 'enqueue_direction_notification', 'booking_cancellation_assert', 'extra_eligible', 'extra_recipients', 'booking_notify_enabled', 'booking_when', 'booking_session_label', 'booking_notice_once', 'booking_family_notice', 'waitlist_state', 'waitlist_notify', 'waitlist_trg_freed', 'waitlist_trg_booked', 'waitlist_trg_ind_session', 'waitlist_trg_extra_session', 'first_wave_has_booking', 'waitlist_claim_by_telegram')
       and has_function_privilege('authenticated', p.oid, 'execute')),
   '', 'служебные функции недоступны из приложения');
 
 select is(
   (select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')
+      -- 0295 (#910): только точные сигнатуры; остальные перегрузки не разрешены.
+      and not exists (select 1 from (values
+        ('public.trainer_list(boolean)'), ('public.trainer_save(uuid,integer,text,uuid[])'),
+        ('public.trainer_set_status(uuid,integer,text)'), ('public.trainer_account(text)'),
+        ('public.trainer_link_user(uuid,integer,uuid)')) t(signature) where to_regprocedure(t.signature) = p.oid)
       and p.proname not in (
         'award_bonus', 'booking_info_pending', 'booking_info_seen', 'first_wave_add', 'first_wave_friday', 'first_wave_list', 'first_wave_remove', 'booking_conflicts', 'waitlist_board', 'waitlist_claim', 'waitlist_join', 'waitlist_leave', 'waitlist_session', 'can_see_team', 'champ_guest_ids', 'cancel_link', 'child_linked', 'create_child_code', 'debtors', 'decide_link', 'delete_match',
         'erase_parent', 'export_my_data', 'group_parents', 'group_rating', 'is_admin', 'is_coach_of_group', 'is_coach_of_player',
         'is_coach_of_subscription', 'is_guardian_in_group', 'is_guardian_of', 'is_self_player', 'mark_attendance', 'open_session',
-        'parent_calendar', 'parent_first_attendance', 'parent_debts', 'recalc_match_points', 'redeem_child_code', 'reject_data_request', 'request_data_deletion', 'request_link',
+        'parent_calendar', 'parent_calendar_additions', 'child_calendar', 'parent_first_attendance', 'parent_debts', 'recalc_match_points', 'redeem_child_code', 'reject_data_request', 'request_data_deletion', 'request_link',
         'retry_link', 'revoke_bonus', 'revoke_consent', 'save_match', 'search_players_for_link', 'set_my_role', 'set_notifications', 'notify_prefs_get', 'notify_pref_set', 'extra_target_group', 'extra_target_player', 'extra_ineligible', 'booking_cancel_keep', 'booking_cancel_refund', 'booking_cancel_transfer', 'booking_transfer_targets',
         'unlink_child',
         -- функции администратора из следующих миграций (0032–0039): внутри каждой проверяется is_admin()
@@ -44,7 +49,7 @@ select is(
         'camp_save', 'camp_tariff_save', 'camp_tariff_reprice_preview', 'camp_register', 'camp_update_participant', 'camp_pay', 'camp_cancel_payment', 'tl_add', 'tl_confirm',
         'tl_set_held', 'tl_replace_coach', 'tl_edit_session', 'lead_set_status', 'ind_roster_list', 'extra_roster_list',
         -- 0058: родителю долги и оплаты по всем видам
-        'parent_dues',
+        'parent_dues', 'parent_dues_with_payment_status',
         -- 0070: время дополнительной тренировки; функция администратора, внутри проверяется is_admin()
         'extra_set_time',
         -- 0040: старт подсчёта баллов
@@ -150,6 +155,8 @@ select is(
         'event_cancel', 'event_restore', 'event_delete',
         -- 0274: серия матчей турнира (проверка прав внутри; публикация серии шлёт одно сообщение)
         'match_rsvp_create_series', 'match_rsvp_publish_series',
+        -- #998: scoped admin fee status/assignment and staff-owned atomic draft creation.
+        'match_guest_fee_status', 'match_guest_fee_assign', 'match_rsvp_create_guest_draft', 'match_rsvp_create_guest_series',
         -- 0215: серверный список детей родителя (только чтение, предикат parent_access_ok; без пользователя forbidden)
         'my_children',
         -- 0217: свои запросы на привязку с именем ребёнка и дети, ожидающие принятия согласия (только чтение, без пользователя forbidden)

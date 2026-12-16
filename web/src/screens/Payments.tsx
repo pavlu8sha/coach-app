@@ -12,8 +12,11 @@ import { locale, tr, trn } from '../i18n';
 interface Kid { id: string; name: string; months: { month: string; sum: number }[]; pay?: PayMode | null }
 interface Debt { player_id: string; month: string; tariff: number; paid: number; debt: number }
 // match, event, club_event: с 0292 (взносы матчей и событий, мероприятия клуба), подписи как в «Все долги»
-interface Due { player_id: string; kind: 'eq' | 'ind' | 'extra' | 'visit' | 'own_visit' | 'camp' | 'match' | 'event' | 'club_event'; title: string; on_date: string | null; due: number; paid: number; debt: number }
+interface Due { player_id: string; kind: 'eq' | 'ind' | 'extra' | 'visit' | 'own_visit' | 'camp' | 'match' | 'event' | 'club_event'; title: string; on_date: string | null; due: number; paid: number; debt: number; confirmed_paid?: number | null; historical_paid?: number | null }
 const KIND_NAME: Record<Due['kind'], string> = { eq: tr('Экипировка'), ind: tr('Индивидуальные и вратарские'), extra: tr('Дополнительные тренировки'), visit: tr('Доп. посещения'), own_visit: tr('Оплата за визит'), camp: tr('Сборы'), match: tr('Взносы матчей'), event: tr('Взносы событий'), club_event: tr('Мероприятия') };
+const TYPES_WITH_PAYMENT_STATUS = new Set<Due['kind']>(['ind', 'extra', 'visit', 'own_visit', 'match', 'event']);
+const confirmedPaid = (d: Due) => TYPES_WITH_PAYMENT_STATUS.has(d.kind) ? Number(d.confirmed_paid ?? 0) : d.paid;
+const historicalPaid = (d: Due) => Number(d.historical_paid ?? 0);
 const fmt = (iso: string | null) => (iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(0, 4) : '');
 
 /** 1 визит, 2–4 визита, 5+ визитов. */
@@ -95,7 +98,7 @@ export default function Payments() {
       setKids(list);
       // Долги загружаются отдельно от истории платежей. Ошибка не должна выглядеть как отсутствие задолженности.
       const d = await supabase.rpc('parent_debts');
-      const o = await supabase.rpc('parent_dues');
+      const o = await supabase.rpc('parent_dues_with_payment_status');
       if (!o.error) setDues(((o.data ?? []) as Due[]).map(x => ({ ...x, due: Number(x.due), paid: Number(x.paid), debt: Number(x.debt) })));
       if (!d.error) setDebts(((d.data ?? []) as Debt[]).map(r => ({ ...r, tariff: Number(r.tariff), paid: Number(r.paid), debt: Number(r.debt) })).filter(r => r.debt > 0));
       if (d.error || o.error || payFailed) setDebtError(true);
@@ -124,14 +127,19 @@ export default function Payments() {
       {kids.map(k => {
         const modeLine = payModeLine(k.pay, new Date().toLocaleDateString('en-CA'));
         // визиты за плату по месяцам занятия: число, начислено, внесено (parent_dues вида own_visit)
-        const byMonth = new Map<string, { n: number; due: number; paid: number }>();
+        const byMonth = new Map<string, { n: number; due: number; confirmed: number; historical: number; debt: number }>();
         for (const d of dues) {
           if (d.player_id !== k.id || d.kind !== 'own_visit' || !d.on_date) continue;
           const m = d.on_date.slice(0, 7) + '-01';
-          const cur = byMonth.get(m) ?? { n: 0, due: 0, paid: 0 };
-          byMonth.set(m, { n: cur.n + 1, due: cur.due + d.due, paid: cur.paid + d.paid });
+          const cur = byMonth.get(m) ?? { n: 0, due: 0, confirmed: 0, historical: 0, debt: 0 };
+          byMonth.set(m, { n: cur.n + 1, due: cur.due + d.due, confirmed: cur.confirmed + confirmedPaid(d), historical: cur.historical + historicalPaid(d), debt: cur.debt + d.debt });
         }
         const visitMonths = [...byMonth.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1));
+        const historicalRows = dues.filter(d => d.player_id === k.id && d.kind !== 'own_visit' && historicalPaid(d) > 0)
+          .map((d, i) => ({ key: 'due' + i, title: d.title, date: d.on_date, amount: historicalPaid(d) }));
+        for (const [month, visit] of visitMonths) {
+          if (visit.historical > 0) historicalRows.push({ key: month, title: tr('Визиты · {x}', { x: monthName(month) }), date: null, amount: visit.historical });
+        }
         const history = new Map<HistoryKind, HistoryRow[]>();
         const addRow = (kind: HistoryKind, row: HistoryRow) => {
           const rows = history.get(kind) ?? [];
@@ -142,15 +150,15 @@ export default function Payments() {
           key: m.month, date: m.month, amount: m.sum, label: tr('Абонемент · {x}', { x: monthName(m.month) }),
         }));
         dues.forEach((d, i) => {
-          if (d.player_id !== k.id || d.paid <= 0 || d.kind === 'own_visit') return;
+          if (d.player_id !== k.id || confirmedPaid(d) <= 0 || d.kind === 'own_visit') return;
           addRow(paymentGroup(d), {
-            key: String(i), date: d.on_date, amount: d.paid, label: d.title + (d.on_date ? ` · ${fmt(d.on_date)}` : ''),
+            key: String(i), date: d.on_date, amount: confirmedPaid(d), label: d.title + (d.on_date ? ` · ${fmt(d.on_date)}` : ''),
           });
         });
         const visitRows: HistoryRow[] = visitMonths.map(([m, v]) => ({
-          key: m, date: m, amount: v.paid,
+          key: m, date: m, amount: v.confirmed,
           label: <>{tr('Визиты · {x}', { x: monthName(m) })}<br /><span className="muted">{tr('{x}, начислено {x2}', { x: visitsWord(v.n), x2: gel(v.due) })}</span></>,
-          badge: <Pill tone={v.paid >= v.due ? 'success' : 'warning'} dot>{v.paid >= v.due ? gel(v.paid) : tr('{x} из {x2}', { x: Number.isInteger(v.paid) ? v.paid : v.paid.toFixed(2), x2: gel(v.due) })}</Pill>,
+          badge: <Pill tone={v.debt === 0 ? 'success' : 'warning'} dot>{v.debt === 0 ? gel(v.confirmed) : tr('{x} из {x2}', { x: Number.isInteger(v.confirmed) ? v.confirmed : v.confirmed.toFixed(2), x2: gel(v.due) })}</Pill>,
         }));
         visitRows.filter(row => row.amount > 0).forEach(row => addRow('own_visit', row));
         const renderHistoryRow = (row: HistoryRow) => (
@@ -183,13 +191,13 @@ export default function Payments() {
                     <span>{d.title}{d.on_date ? ` · ${fmt(d.on_date)}` : ''}</span>
                     <b>{gel(d.debt)}</b>
                   </div>
-                  <div className="debt-sub">{tr('{x} · внесено {x2} из {x3}', { x: KIND_NAME[d.kind], x2: gel(d.paid), x3: gel(d.due) })}</div>
+                  <div className="debt-sub">{tr('{x} · внесено {x2} из {x3}', { x: KIND_NAME[d.kind], x2: gel(confirmedPaid(d)), x3: gel(d.due) })}</div>
                   {d.kind === 'eq' && <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} onClick={openOrder}>{tr('Открыть заказ')}</button>}
                 </div>
               ))}
             </div>
           )}
-          {visitRows.filter(row => row.amount <= 0).map(renderHistoryRow)}
+          {visitRows.filter((row, i) => row.amount <= 0 && (visitMonths[i][1].debt > 0 || visitMonths[i][1].historical === 0)).map(renderHistoryRow)}
           {history.size ? (
             <div>
               <h3>{tr('Оплачено')}</h3>
@@ -211,6 +219,22 @@ export default function Payments() {
             </div>
           ) : (
             <p className="muted">{tr('Платежей пока нет.')}</p>
+          )}
+          {historicalRows.length > 0 && (
+            <details>
+              <summary className="ks-slot ks-disclosure">
+                <b className="ks-slot-main">{tr('Исторические отметки')}</b>
+              </summary>
+              <p className="muted">{tr('Отмечены как оплаченные раньше. Эти суммы не входят в подтвержденные оплаты.')}</p>
+              {historicalRows.map(row => (
+                <div className="ks-slot" key={row.key}>
+                  <div className="ks-slot-main" style={{ minWidth: 0, wordBreak: 'normal', overflowWrap: 'anywhere' }}>
+                    <div>{row.title}{row.date ? ` · ${fmt(row.date)}` : ''}</div>
+                    <div className="muted">{tr('Старая отметка')} · {gel(row.amount)}</div>
+                  </div>
+                </div>
+              ))}
+            </details>
           )}
         </section>
         );

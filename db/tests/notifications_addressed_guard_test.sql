@@ -5,7 +5,7 @@
 -- Ограничение: динамический SQL (execute) страж не видит; отдельная проверка требует, чтобы такого обращения к notifications не было.
 begin;
 create extension if not exists pgtap;
-select plan(53);
+select plan(58);
 
 -- ===== разбор исходника =====
 -- g_clean: убирает комментарии (-- и /* */) и содержимое строк '...', чтобы текст в них не давал ложных срабатываний.
@@ -73,6 +73,8 @@ insert into g_indirect values
 create temp table g_general_callers (sig regprocedure primary key) on commit drop;
 insert into g_general_callers values
   ('enqueue_to_admins(text,text)'), ('camp_enqueue_admins(text,text,uuid)'), ('camp_notify_application()'),
+  -- #644: фиксированный camp_signup для администраторов одного клуба, не рассылка родителям.
+  ('camp_enqueue_signup_admins(uuid,text,uuid)'),
   ('camp_document_finish(uuid,boolean)'), ('notify_coach_group()'), ('notify_link_request()'), ('notify_data_request()'),
   ('enqueue_direction_notification(uuid,text,text,text)'),
   ('eq_digest_run()'), ('eq_notify_each_order()'); -- 0241: общие сообщения админам о заказах экипировки (без имён детей, player_ids пусто)
@@ -111,7 +113,7 @@ $$;
 -- ===== 1. классификация согласована с базой =====
 select is((select count(*)::int from pg_proc p join g_direct d on p.oid = d.sig::oid where p.pronamespace = 'public'::regnamespace), 6, 'К2. прямых адресных функций 6, все в схеме public');
 select is((select count(*)::int from g_indirect i join pg_proc p on p.oid = i.sig::oid), 3, 'К3. косвенных адресных функций 3');
-select is((select count(*)::int from g_general_callers i join pg_proc p on p.oid = i.sig::oid), 10, 'К4. функций с сознательным общим вызовом 10');
+select is((select count(*)::int from g_general_callers i join pg_proc p on p.oid = i.sig::oid), 11, 'К4. функций с сознательным общим вызовом 11');
 select is((select count(*)::int from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('enqueue_notification', 'enqueue_direction_notification')), 4, 'К5. перегрузок enqueue_notification и enqueue_direction_notification две и две: новая перегрузка требует пересмотра стража');
 select is((select count(*)::int from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('rsvp_notify_parent', 'waitlist_notify', 'camp_broadcast_send', 'enqueue_to_guardians', 'booking_family_notice')), 5, 'К6. у остальных адресных функций нет перегрузок (сигнатура однозначна)');
 select is((select count(*)::int from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.prosrc ~* 'execute[^;]*notifications')), 0, 'К7. динамического SQL с notifications нет (страж его не видит)');
@@ -191,6 +193,21 @@ select alike(g_sub($d$create function new_caller(u uuid) returns void language p
 select is(g_unclassified_inserters() || g_direct_violations() || g_indirect_violations() || g_unclassified_general_callers(), '', 'Д10. дефектные версии откатились: страж на настоящих определениях проходит');
 -- дефект, исправленный обратно: проходит
 select is(g_sub($d$select g_break('rsvp_notify_parent(uuid,uuid,text,uuid[],text)', '(user_id, kind, text, buttons, player_ids)', '(user_id, kind, text, buttons)'); select g_break('rsvp_notify_parent(uuid,uuid,text,uuid[],text)', '(user_id, kind, text, buttons)', '(user_id, kind, text, buttons, player_ids)')$d$, 'select g_direct_violations()'), '', 'Д11. дефект исправлен обратно (player_ids возвращён): страж проходит');
+
+-- #644: классифицируем только admin-only helper, не весь триггер и не его будущие ветки.
+select is(g_calls((select prosrc from pg_proc where oid = 'camp_notify_event()'::regprocedure), 'enqueue_notification'),
+  '{}'::integer[], 'С1. триггер не ставит сообщение напрямую в общую очередь');
+select is(g_calls((select prosrc from pg_proc where oid = 'camp_notify_event()'::regprocedure), 'camp_enqueue_signup_admins'),
+  array[3], 'С2. триггер использует единственный узкий admin-only путь для signup');
+select ok((select p.prosecdef and p.proconfig = array['search_path=""'] and not (
+    has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute')
+    or has_function_privilege('service_role', p.oid, 'execute'))
+    from pg_proc p where p.oid = 'camp_enqueue_signup_admins(uuid,text,uuid)'::regprocedure),
+  'С3. helper закрыт для прикладных ролей');
+select is(g_calls((select prosrc from pg_proc where oid = 'camp_enqueue_signup_admins(uuid,text,uuid)'::regprocedure), 'enqueue_notification'),
+  array[3], 'С4. helper использует общий enqueue ровно один раз');
+select alike(g_sub($d$select g_break('camp_notify_event()', 'public.camp_enqueue_signup_admins(', 'public.enqueue_notification(')$d$,
+  'select g_unclassified_general_callers()'), '%camp_notify_event%', 'С5. замена узкого helper прямой общей постановкой снова ломает страж');
 
 select * from finish();
 rollback;

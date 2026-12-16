@@ -127,7 +127,27 @@ test('поток: выбор занятия — кнопки детей; без 
   const full = await bookingFlow(priv(), { action: 'session', session: S2 }, rpc);
   assert.equal(full[1].body.reply_markup.inline_keyboard[0][0].callback_data, `bw:${S2}:${P8}`);
   const gone = await bookingFlow(priv(), { action: 'session', session: '2d1f5b4a-9c73-4e5a-8b32-4f8d0a6c3e99' }, rpc);
-  assert.equal(gone[0].body.text, BOOK_FAIL.not_found);
+  assert.equal(gone[0].body.text, BOOK_FAIL.unavailable);
+});
+
+// docs/BOT_BOOKING_BUTTON_ACCEPTANCE.md, Б2–Б3: кнопка «Записаться» из сообщения «Открыта запись» (0293)
+test('Б2. «Записаться» из сообщения: экран выбора ребенка называет занятие первой строкой и показывает цену', async () => {
+  const rpc = fakeRpc({ booking_options_by_telegram: { ok: true, sessions: [{ ...OPTS.sessions[0], label: 'Индивидуальная тренировка, сб 19.12 19:00', price: 40 }] } });
+  const calls = await bookingFlow(priv(), parseBookingData(`bs:${S}`), rpc);
+  assert.deepEqual(calls.map(c => c.method), ['answerCallbackQuery', 'editMessageText']);
+  assert.match(calls[1].body.text, /^Индивидуальная тренировка, сб 19\.12 19:00\nКого записать\? Стоимость: 40 ₾\./);
+  assert.deepEqual(calls[1].body.reply_markup.inline_keyboard.map(r => r[0].text), ['Записать: Аня', 'Записать: Боря', '← К занятиям']);
+  // без названия текст прежний
+  assert.match(childrenMenu(S, true, [{ id8: P8, name: 'Аня' }]).text, /^Кого записать\?/);
+  assert.match(childrenMenu(S, true, [], null, 'Сб 19:00').text, /^Сб 19:00\nНет детей/);
+});
+
+test('Б3. занятия нет среди доступных (дети записаны, запись закрыта): понятное сообщение, текст не меняется', async () => {
+  const calls = await bookingFlow(priv(), parseBookingData(`bs:${S}`), fakeRpc({ booking_options_by_telegram: { ok: true, sessions: [] } }));
+  assert.deepEqual(calls.map(c => c.method), ['answerCallbackQuery']);
+  assert.equal(calls[0].body.text, BOOK_FAIL.unavailable);
+  assert.equal(calls[0].body.show_alert, true);
+  assert.match(BOOK_FAIL.unavailable, /записать нельзя/);
 });
 
 test('поток: запись передаёт в базу Telegram ID из from, а не из данных кнопки', async () => {
