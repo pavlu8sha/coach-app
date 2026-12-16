@@ -11,6 +11,8 @@ import { tr } from '../i18n';
 export const ATTENDANCE_FLOOR = '2019-01-01'; // раньше приложения не было: ниже не заходим
 const CHUNK = 400; // функция принимает не более 400 дней за вызов
 
+const MAX_MORE_RANGES = 3;
+
 type Mode = 'cur' | 'prev' | 'month' | 'all';
 const TONE = { present: 'success', absent: 'danger', excused: 'warning', unmarked: 'neutral' } as const;
 
@@ -40,6 +42,8 @@ function Attendance({ playerId }: { playerId: string }) {
   const [filter, setFilter] = useState<keyof typeof TONE | null>(null);
   const [rows, setRows] = useState<TrainingRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [emptyPage, setEmptyPage] = useState(false);
+  const paging = useRef(false);
   const [busy, setBusy] = useState(false);
   const [from, setFrom] = useState<string | null>(null); // для «Вся история»: начало последней загруженной порции
   const live = useRef(true);
@@ -49,36 +53,63 @@ function Attendance({ playerId }: { playerId: string }) {
     return () => { live.current = false; };
   }, []);
 
-  const fetchRange = useCallback(async (f: string, t: string, append: boolean) => {
+  const fetchRange = useCallback(async (f: string, t: string) => {
     const id = ++seq.current;
     setBusy(true);
     setError(null);
-    if (!append) {
-      setRows(null);
-      setFilter(null);
-    }
+    paging.current = false;
+    setEmptyPage(false);
+    setRows(null);
+    setFilter(null);
     const r = await supabase.rpc('player_training_history', { p: playerId, p_from: f, p_to: t });
     if (!live.current || id !== seq.current) return;
     setBusy(false);
     if (r.error) return setError(errMsg(r.error));
     const data = (r.data ?? []) as TrainingRow[];
-    setRows(prev => (append ? [...(prev ?? []), ...data] : data));
+    setRows(data);
     setFrom(f);
   }, [playerId]);
 
   const run = useCallback(() => {
-    if (mode === 'cur') return void fetchRange(`${thisMonth}-01`, today, false);
-    if (mode === 'prev') { const pm = addMonths(thisMonth, -1); return void fetchRange(monthStart(pm), monthEnd(pm), false); }
-    if (mode === 'month') return void fetchRange(monthStart(month), monthEnd(month) > today ? today : monthEnd(month), false);
-    return void fetchRange(shift(today, -(CHUNK - 1)) < ATTENDANCE_FLOOR ? ATTENDANCE_FLOOR : shift(today, -(CHUNK - 1)), today, false);
+    if (mode === 'cur') return void fetchRange(`${thisMonth}-01`, today);
+    if (mode === 'prev') { const pm = addMonths(thisMonth, -1); return void fetchRange(monthStart(pm), monthEnd(pm)); }
+    if (mode === 'month') return void fetchRange(monthStart(month), monthEnd(month) > today ? today : monthEnd(month));
+    return void fetchRange(shift(today, -(CHUNK - 1)) < ATTENDANCE_FLOOR ? ATTENDANCE_FLOOR : shift(today, -(CHUNK - 1)), today);
   }, [mode, month, today, thisMonth, fetchRange]);
   useEffect(() => { run(); }, [run]);
 
-  const more = () => {
-    if (!from) return;
-    const to = shift(from, -1);
-    const f = shift(to, -(CHUNK - 1));
-    void fetchRange(f < ATTENDANCE_FLOOR ? ATTENDANCE_FLOOR : f, to, true);
+  const more = async () => {
+    if (!from || from <= ATTENDANCE_FLOOR || busy || paging.current) return;
+    paging.current = true;
+    const id = ++seq.current;
+    setBusy(true);
+    setError(null);
+    setEmptyPage(false);
+    let cursor = from;
+    const loaded: TrainingRow[] = [];
+    try {
+      for (let i = 0; i < MAX_MORE_RANGES && cursor > ATTENDANCE_FLOOR; i += 1) {
+        const to = shift(cursor, -1);
+        const start = shift(to, -(CHUNK - 1));
+        cursor = start < ATTENDANCE_FLOOR ? ATTENDANCE_FLOOR : start;
+        const r = await supabase.rpc('player_training_history', { p: playerId, p_from: cursor, p_to: to });
+        if (!live.current || id !== seq.current) return;
+        if (r.error) throw r.error;
+        const page = (r.data ?? []) as TrainingRow[];
+        loaded.push(...page);
+        if (page.some(row => !filter || row.status === filter)) break;
+      }
+      setRows(prev => [...(prev ?? []), ...loaded]);
+      setFrom(cursor);
+      setEmptyPage(!loaded.some(row => !filter || row.status === filter));
+    } catch (error) {
+      if (live.current && id === seq.current) setError(errMsg(error));
+    } finally {
+      if (live.current && id === seq.current) {
+        paging.current = false;
+        setBusy(false);
+      }
+    }
   };
   const canMore = mode === 'all' && from !== null && from > ATTENDANCE_FLOOR;
   const months: string[] = [];
@@ -100,7 +131,7 @@ function Attendance({ playerId }: { playerId: string }) {
       {error && (
         <p className="error" role="alert">
           {tr('Не удалось загрузить посещаемость: {error}', { error })}{' '}
-          <button type="button" className="ks-btn secondary" onClick={() => (rows && mode === 'all' ? more() : run())}>{tr('Повторить')}</button>
+          <button type="button" className="ks-btn secondary" onClick={() => (rows && mode === 'all' ? void more() : run())}>{tr('Повторить')}</button>
         </p>
       )}
       {!rows && !error && <div style={{ minHeight: 160 }}><Loading rows={3} /></div>}
@@ -113,8 +144,8 @@ function Attendance({ playerId }: { playerId: string }) {
               const total = status ? count(status) : rows.length;
               return (
                 <button key={status ?? 'all'} type="button" className="attendance-filter"
-                  aria-pressed={filter === status} disabled={!total}
-                  onClick={() => setFilter(filter === status ? null : status)}>
+                  aria-pressed={filter === status} disabled={busy || !total}
+                  onClick={() => { setEmptyPage(false); setFilter(filter === status ? null : status); }}>
                   <span>{status ? STATUS_LABEL[status] : tr('Все тренировки')}</span>
                   <b>{total}</b>
                 </button>
@@ -134,7 +165,8 @@ function Attendance({ playerId }: { playerId: string }) {
           </ul>
         </>
       )}
-      {rows && canMore && !error && <button type="button" className="ks-btn secondary" style={{ marginTop: 10 }} disabled={busy} onClick={more}>{tr('Показать еще')}</button>}
+      {emptyPage && <p className="muted" role="status">{tr('За проверенный период больше подходящих тренировок не найдено')}</p>}
+      {rows && canMore && !error && <button type="button" className="ks-btn secondary" style={{ marginTop: 10 }} disabled={busy} onClick={() => void more()}>{busy ? tr('Загружаю…') : tr('Показать еще')}</button>}
     </>
   );
 }

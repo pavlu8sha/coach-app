@@ -1627,6 +1627,7 @@ export const EN: Record<string, string> = {
   'Сводка периода': 'Period summary',
   'Сводка за загруженный период': 'Summary for the loaded period',
   'Сводка за выбранный период': 'Summary for the selected period',
+  'За проверенный период больше подходящих тренировок не найдено': 'No more matching training sessions found in the dates checked',
   'Показать еще': 'Show more',
   'Дата не может быть в будущем.': 'The date can\'t be in the future.',
   'Не удалось загрузить тип оплаты.': 'Couldn\'t load the payment type.',

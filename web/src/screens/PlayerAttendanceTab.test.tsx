@@ -82,6 +82,46 @@ describe('вкладка «Посещаемость» (#924)', () => {
     for (const c of calls()) expect(c.p_from >= ATTENDANCE_FLOOR).toBe(true);
   });
 
+  it('ищет дальше при пустом окне/другом статусе, не теряет записи и при ошибке повторяет тот же поиск', async () => {
+    let fail = true;
+    fake.rpc.player_training_history = ({ p_to }: { p_to: string }) => {
+      if (p_to === shift(today, -400)) return [];
+      if (p_to === shift(today, -800)) return [tr(p_to, 'present', { title: 'Старая явка' })];
+      if (p_to === shift(today, -1200)) return fail
+        ? { data: null, error: { message: 'offline' } }
+        : [tr(p_to, 'absent', { title: 'Старый пропуск' })];
+      return [tr(today, 'absent', { title: 'Свежий пропуск' })];
+    };
+    render(<PlayerAttendanceTab playerId="p1" />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Вся история' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Не был/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Показать еще' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось загрузить посещаемость');
+    expect(screen.getByText('Свежий пропуск')).toBeInTheDocument();
+    expect(calls().slice(-3).map(({ p_to }) => p_to)).toEqual([400, 800, 1200].map(n => shift(today, -n)));
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByText('Старый пропуск')).toBeInTheDocument();
+    expect(screen.queryByText('Старая явка')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Все тренировки/ }));
+    expect(screen.getAllByText('Старая явка')).toHaveLength(1);
+  });
+
+  it('ограничивает пустой поиск тремя диапазонами и сообщает, что проверило даты', async () => {
+    fake.rpc.player_training_history = ({ p_to }: { p_to: string }) =>
+      p_to === today ? [tr(today, 'absent')] : [];
+    render(<PlayerAttendanceTab playerId="p1" />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Вся история' }));
+    const button = await screen.findByRole('button', { name: 'Показать еще' });
+    const before = calls().length;
+    fireEvent.click(button);
+    expect(await screen.findByText(/За проверенный период/)).toBeInTheDocument();
+    expect(calls()).toHaveLength(before + 3);
+    fireEvent.click(screen.getByRole('button', { name: 'Показать еще' }));
+    await waitFor(() => expect(calls().at(-1)?.p_to).toBe(shift(today, -2400)));
+    expect(calls()[before + 3]?.p_to).toBe(shift(today, -1600));
+  });
+
   it('Т2.7: пустой период без нулей; ошибка с кнопкой «Повторить»', async () => {
     let fail = true;
     fake.rpc.player_training_history = () => (fail ? { data: null, error: { message: 'boom' } } : []);
