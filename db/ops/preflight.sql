@@ -747,6 +747,14 @@ with m(migration, applied) as (values
       and p.prosecdef and not has_function_privilege('anon', p.oid, 'execute')
       and has_function_privilege('authenticated', p.oid, 'execute'))
   ), false)),
+  ('0309_training_log_external_id_immutable', coalesce((
+    exists (select 1 from pg_trigger t where t.tgrelid = to_regclass('public.training_log')
+      and t.tgname = 'training_log_guard_external_id' and t.tgenabled in ('O', 'A')
+      and t.tgfoid = to_regprocedure('public.training_log_guard_external_id()'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.tl_replace_coach(uuid,text)')
+      and p.prosecdef and p.prosrc like '%update public.training_log set coach%'
+      and p.prosrc not like '%external_id%')
+  ), false)),
   ('0312_owner_income_subscription_month', coalesce((to_regprocedure('public.owner_income_month_summary(date)') is not null and (select p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = to_regprocedure('public.owner_income_month_summary(date)')) and not exists (select 1 from pg_proc p cross join unnest(array['anon', 'service_role']) r where p.oid = to_regprocedure('public.owner_income_month_summary(date)') and has_function_privilege(r, p.oid, 'execute')) and has_function_privilege('authenticated', to_regprocedure('public.owner_income_month_summary(date)'), 'execute') and not exists (select 1 from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where p.oid = to_regprocedure('public.owner_income_month_summary(date)') and a.grantee = 0)), false))
 ),
 overrides(migration, status) as (
