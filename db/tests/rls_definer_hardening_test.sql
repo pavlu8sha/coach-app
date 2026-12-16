@@ -30,11 +30,16 @@ select is(
 select is(
   (select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')
+      -- 0295 (#910): только точные сигнатуры; остальные перегрузки не разрешены.
+      and not exists (select 1 from (values
+        ('public.trainer_list(boolean)'), ('public.trainer_save(uuid,integer,text,uuid[])'),
+        ('public.trainer_set_status(uuid,integer,text)'), ('public.trainer_account(text)'),
+        ('public.trainer_link_user(uuid,integer,uuid)')) t(signature) where to_regprocedure(t.signature) = p.oid)
       and p.proname not in (
         'award_bonus', 'booking_info_pending', 'booking_info_seen', 'first_wave_add', 'first_wave_friday', 'first_wave_list', 'first_wave_remove', 'booking_conflicts', 'waitlist_board', 'waitlist_claim', 'waitlist_join', 'waitlist_leave', 'waitlist_session', 'can_see_team', 'champ_guest_ids', 'cancel_link', 'child_linked', 'create_child_code', 'debtors', 'decide_link', 'delete_match',
         'erase_parent', 'export_my_data', 'group_parents', 'group_rating', 'is_admin', 'is_coach_of_group', 'is_coach_of_player',
         'is_coach_of_subscription', 'is_guardian_in_group', 'is_guardian_of', 'is_self_player', 'mark_attendance', 'open_session',
-        'parent_calendar', 'parent_first_attendance', 'parent_debts', 'recalc_match_points', 'redeem_child_code', 'reject_data_request', 'request_data_deletion', 'request_link',
+        'parent_calendar', 'parent_calendar_additions', 'child_calendar', 'parent_first_attendance', 'parent_debts', 'recalc_match_points', 'redeem_child_code', 'reject_data_request', 'request_data_deletion', 'request_link',
         'retry_link', 'revoke_bonus', 'revoke_consent', 'save_match', 'search_players_for_link', 'set_my_role', 'set_notifications', 'notify_prefs_get', 'notify_pref_set', 'extra_target_group', 'extra_target_player', 'extra_ineligible', 'booking_cancel_keep', 'booking_cancel_refund', 'booking_cancel_transfer', 'booking_transfer_targets',
         'unlink_child',
         -- функции администратора из следующих миграций (0032–0039): внутри каждой проверяется is_admin()
@@ -150,6 +155,8 @@ select is(
         'event_cancel', 'event_restore', 'event_delete',
         -- 0274: серия матчей турнира (проверка прав внутри; публикация серии шлёт одно сообщение)
         'match_rsvp_create_series', 'match_rsvp_publish_series',
+        -- #998: scoped admin fee status/assignment and staff-owned atomic draft creation.
+        'match_guest_fee_status', 'match_guest_fee_assign', 'match_rsvp_create_guest_draft', 'match_rsvp_create_guest_series',
         -- 0215: серверный список детей родителя (только чтение, предикат parent_access_ok; без пользователя forbidden)
         'my_children',
         -- 0217: свои запросы на привязку с именем ребёнка и дети, ожидающие принятия согласия (только чтение, без пользователя forbidden)

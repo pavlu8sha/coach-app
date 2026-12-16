@@ -89,7 +89,7 @@ function PlayerPayments({ player, onBack }: { player: Player; onBack: () => void
     setUndo(null);
     if (r.error) return setMsg({ ok: false, text: paymentError(r.error) });
     setAmount('');
-    setMsg({ ok: true, text: r.duplicate ? DUPLICATE_PAYMENT_NOTE : tr('Платеж записан.') });
+    setMsg({ ok: true, text: r.warning ?? (r.duplicate ? DUPLICATE_PAYMENT_NOTE : tr('Платеж записан.')) });
     setReload(n => n + 1);
   };
 
