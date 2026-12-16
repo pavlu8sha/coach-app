@@ -100,6 +100,7 @@ describe('«Занятия»: возврат из индивидуальной �
     fake.db.players = [];
     fake.rpc.ind_roster_list = () => [{ session_id: 's1', starts_at: `${t}T19:00:00`, topic: 'Дриблинг', goalkeepers: true, player_id: 'p1', full_name: 'Иванов Петр', attended: null }];
     fake.rpc.extra_roster_list = () => [];
+    fake.rpc.training_attendance_snapshot = () => [{ player_id: 'p1', full_name: 'Иванов Петр', attended: null, version: 'v1' }];
     render(inApp('sessions', <Sessions groups={[{ id: 'g1', name: 'U9' }]} />));
     fireEvent.click(await screen.findByRole('tab', { name: 'Индивидуальные' }));
     fireEvent.click(await screen.findByText('Записано: 1'));
