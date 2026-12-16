@@ -1,3 +1,4 @@
+import NotificationJournal from './NotificationJournal';
 import type { CoachGroup } from '../lib/coach';
 import type { SectionId } from '../lib/adminMenu';
 import AdminPhotos from './AdminPhotos';
@@ -59,6 +60,7 @@ export default function AdminSection({ id, groups, onMenuChanged }: { id: Sectio
     case 'club': return <ClubSettings />;
     case 'pstart': return <PointsStart />;
     case 'pcheck': return <PointsCheck />;
+    case 'journal': return <NotificationJournal />;
     case 'menu': return <MenuSettings onChanged={onMenuChanged} />;
     case 'owner-expenses': return <OwnerExpenses />; // право проверяет сервер (0250)
     case 'owner-salaries': return <OwnerSalaries />; // право проверяет сервер (0257)
