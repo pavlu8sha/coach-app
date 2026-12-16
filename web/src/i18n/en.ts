@@ -3,6 +3,8 @@
  * Страж i18n.test.ts проверяет, что у каждой строки переведенных экранов есть перевод.
  */
 export const EN: Record<string, string> = {
+  'Недостаточно прав для этого действия.': 'You do not have permission for this action.',
+  'Нет администраторов, которым можно назначить платеж.': 'No admins are available to assign this payment to.',
   'Этот платеж за сбор уже был записан ранее, второй не создан.': 'This camp payment was already recorded. A second entry was not created.',
   'Платеж не отправлен: не удалось создать ключ операции. Обновите приложение и проверьте журнал.': 'The payment was not sent because an operation key could not be created. Refresh the app and check the journal.',
   'Подтверждение платежа не получено. Повторите с теми же данными или проверьте журнал.': 'Payment confirmation was not received. Retry with the same details or check the journal.',
