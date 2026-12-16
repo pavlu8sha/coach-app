@@ -189,7 +189,12 @@ select as_user('00000000-0000-0000-0000-0000000000c1');
 select lives_ok($$insert into ids select 'e', match_rsvp_create_draft('00000000-0000-0000-0000-00000000c001', 'friendly', 'U12', 'Ручные взносы', now() + interval '9 days', null, null, null)$$, 'матч без суммы');
 select lives_ok($$select match_rsvp_invite(mid('e'), array['00000000-0000-0000-0000-00000000d001','00000000-0000-0000-0000-00000000d002','00000000-0000-0000-0000-00000000d003']::uuid[])$$, 'состав матча без суммы');
 select lives_ok($$select match_rsvp_publish(mid('e'))$$, 'публикация матча без суммы');
-select lives_ok($$select match_fee_add(mid('e'), array['00000000-0000-0000-0000-00000000d001','00000000-0000-0000-0000-00000000d002']::uuid[], 25)$$, 'взносы вручную по 25');
+-- These rows stand for historical fees written before #844. Their preservation
+-- is the contract here; the current public RPC must not create them.
+reset role;
+select lives_ok($$insert into match_fees (match_id, player_id, amount) values
+  (mid('e'), '00000000-0000-0000-0000-00000000d001', 25),
+  (mid('e'), '00000000-0000-0000-0000-00000000d002', 25)$$, 'исторические ручные взносы по 25 для проверки сохранности');
 select as_user('00000000-0000-0000-0000-0000000000a1');
 select lives_ok($$select match_discount(mid('e'), '00000000-0000-0000-0000-00000000d002', 10, 'Скидка вручную')$$, 'скидка d002 до 10');
 select as_user('00000000-0000-0000-0000-0000000000c1');
