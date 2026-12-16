@@ -1,31 +1,82 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import IndMarks, { type IndSession } from './IndMarks';
 
 const session: IndSession = {
-  id: 's1',
-  starts_at: '2026-11-03T18:00:00',
-  topic: null,
-  goalkeepers: false,
+  id: 's1', starts_at: '2026-11-03T18:00:00', topic: null, goalkeepers: false,
   individual_bookings: [
     { player_id: 'p1', attended: null, players: { full_name: 'Иванов Петр' } },
     { player_id: 'p2', attended: null, players: { full_name: 'Сидоров Ян' } },
   ],
 };
+const baseline = [
+  { player_id: 'p1', full_name: 'Иванов Петр', attended: null, version: 'v1' },
+  { player_id: 'p2', full_name: 'Сидоров Ян', attended: null, version: 'v2' },
+];
+const saved = baseline.map((p, i) => ({ ...p, attended: i === 0, version: 'saved-' + i }));
+const present = (name: string) => within(screen.getByRole('group', { name: 'Посещаемость: ' + name })).getByRole('button', { name: 'Был' });
+const markPair = async () => {
+  const save = await screen.findByRole('button', { name: 'Сохранить отметки' });
+  expect(save).toBeDisabled();
+  fireEvent.click(present('Иванов Петр'));
+  expect(save).toBeDisabled();
+  fireEvent.click(screen.getAllByRole('button', { name: 'Не был' })[1]);
+  expect(save).toBeEnabled();
+  return save;
+};
 
 describe('Отметки индивидуального занятия', () => {
-  it('сохранить можно только когда отмечены все, как в групповых', async () => {
-    fake.rpc.ind_set_attended = () => null;
+  it('все отметки отправляются одним пакетом, результат берется из ответа сервера', async () => {
+    fake.rpc.training_attendance_snapshot = () => baseline;
+    fake.rpc.training_attendance_save_batch = () => saved;
     render(<IndMarks session={session} onBack={() => {}} />);
-    const save = screen.getByText('Сохранить отметки');
-    expect(save).toBeDisabled();
-    fireEvent.click(screen.getAllByText('Был')[0]);
-    expect(save).toBeDisabled();
-    fireEvent.click(screen.getAllByText('Не был')[1]);
-    expect(save).toBeEnabled();
-    fireEvent.click(save);
-    await waitFor(() => expect(fake.rpcCalls('ind_set_attended')).toHaveLength(2));
+    fireEvent.click(await markPair());
+    await waitFor(() => expect(fake.rpcCalls('training_attendance_save_batch')).toEqual([{
+      p_kind: 'ind', p_session: 's1', p_updates: [
+        { player_id: 'p1', version: 'v1', was: true }, { player_id: 'p2', version: 'v2', was: false },
+      ],
+    }]));
     expect(await screen.findByText('Отметки сохранены.')).toBeInTheDocument();
+    expect(session.individual_bookings.every(b => b.attended == null)).toBe(true);
+    expect(screen.getByRole('button', { name: 'Сохранить отметки' })).toBeDisabled();
+  });
+
+  it('конфликт версии показывает свежий серверный набор без повторной записи', async () => {
+    const concurrent = [{ ...baseline[0], attended: false, version: 'concurrent' }, baseline[1]];
+    let reads = 0;
+    fake.rpc.training_attendance_snapshot = () => ++reads === 1 ? baseline : concurrent;
+    fake.rpc.training_attendance_save_batch = () => ({ data: null, error: { message: 'attendance snapshot conflict', code: '40001' } });
+    render(<IndMarks session={session} onBack={() => {}} />);
+    fireEvent.click(await markPair());
+    expect(await screen.findByRole('alert')).toHaveTextContent('Отметки изменились');
+    expect(present('Иванов Петр')).toHaveAttribute('aria-pressed', 'false');
+    expect(fake.rpcCalls('training_attendance_save_batch')).toHaveLength(1);
+  });
+
+  it('если тренер не может отметить будущее занятие, сохраняет прежний понятный текст ошибки', async () => {
+    fake.rpc.training_attendance_snapshot = () => baseline;
+    fake.rpc.training_attendance_save_batch = () => ({ data: null, error: { message: 'date in the future', code: '22023' } });
+    render(<IndMarks session={session} onBack={() => {}} />);
+    fireEvent.click(await markPair());
+    expect(await screen.findByRole('alert')).toHaveTextContent('Нельзя отметить занятие, которое еще не прошло.');
+    expect(fake.rpcCalls('training_attendance_save_batch')).toHaveLength(1);
+  });
+
+  it('после потерянного результата и сбоя перечитывания можно только перепроверить', async () => {
+    let reads = 0;
+    fake.rpc.training_attendance_snapshot = () => ++reads === 1 ? baseline : reads === 2
+      ? { data: null, error: { message: 'offline' } } : saved;
+    fake.rpc.training_attendance_save_batch = () => ({ data: null, error: { message: 'lost response' } });
+    render(<IndMarks session={{ ...session, kind: 'extra' }} onBack={() => {}} />);
+    const save = await markPair();
+    fireEvent.click(save);
+    const retry = await screen.findByRole('button', { name: 'Повторить проверку' });
+    expect(save).toBeDisabled();
+    expect(present('Иванов Петр')).toBeDisabled();
+    fireEvent.click(retry);
+    expect(await screen.findByText('Отметки совпадают с сохраненными на сервере.')).toBeInTheDocument();
+    expect(fake.rpcCalls('training_attendance_save_batch')).toHaveLength(1);
+    expect(fake.rpcCalls('training_attendance_save_batch')[0]).toMatchObject({ p_kind: 'extra' });
   });
 });
