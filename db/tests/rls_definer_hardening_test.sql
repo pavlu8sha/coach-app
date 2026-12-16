@@ -155,6 +155,8 @@ select is(
         'event_cancel', 'event_restore', 'event_delete',
         -- 0274: серия матчей турнира (проверка прав внутри; публикация серии шлёт одно сообщение)
         'match_rsvp_create_series', 'match_rsvp_publish_series',
+        -- #998: scoped admin fee status/assignment and staff-owned atomic draft creation.
+        'match_guest_fee_status', 'match_guest_fee_assign', 'match_rsvp_create_guest_draft', 'match_rsvp_create_guest_series',
         -- 0215: серверный список детей родителя (только чтение, предикат parent_access_ok; без пользователя forbidden)
         'my_children',
         -- 0217: свои запросы на привязку с именем ребёнка и дети, ожидающие принятия согласия (только чтение, без пользователя forbidden)

@@ -598,11 +598,11 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
       {feeMode && savedId && (
         <EventFees mode="match" rsvp={rsvpLocked} coach={!admin} eventId={savedId} reloadKey={reload} onChanged={() => undefined} playedIds={players.filter(p => line(p.id).played).map(p => p.id)} addable={players.map(p => ({ id: p.id, name: p.full_name }))} />
       )}
-      {/* гости чемпионата или фестиваля (играли, но не в заявке события): при сохранении матча им автоматически назначается разовый взнос за матч */}
-      {!feeMode && admin && savedId && guests.length > 0 && (
+      {/* Гостевой матчевый взнос отдельно от взноса соревнования и только с явно заданной суммой. */}
+      {!feeMode && admin && savedId && rosterOf && (
         <>
-          <p className="muted">{tr('Не заявлены в этом чемпионате, разовый взнос за матч: {names}.', { names: guests.map(g => g.full_name).join(', ') })}</p>
-          <EventFees mode="match" coach={false} eventId={savedId} reloadKey={reload} onChanged={() => undefined} addable={guests.map(p => ({ id: p.id, name: p.full_name }))} />
+          {guests.length > 0 && <p className="muted">{tr('Не заявлены в этом чемпионате, разовый взнос за матч: {names}.', { names: guests.map(g => g.full_name).join(', ') })}</p>}
+          <EventFees mode="match" guest eventId={savedId} reloadKey={reload} onChanged={() => undefined} />
         </>
       )}
       {!native && (

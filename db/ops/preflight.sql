@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0303 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0304 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -696,6 +696,17 @@ with m(migration, applied) as (values
       and p.prosecdef and p.proconfig @> array['search_path=public, pg_temp'] and p.prosrc like '%for update%')
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.event_set_fee(uuid,numeric)')
       and p.prosrc like '%for no key update%')
+  ), false)),
+  ('0304_explicit_champ_guest_fees', coalesce((
+    exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'matches' and column_name = 'guest_fee')
+    and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'match_fees' and column_name = 'is_champ_guest')
+    and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.matches') and tgname = 'guard_champ_guest_match_input' and tgenabled in ('O', 'A'))
+    and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.match_fees') and tgname = 'guard_champ_guest_fee_input' and tgenabled in ('O', 'A'))
+    and to_regprocedure('public.match_guest_fee_assign(uuid,numeric)') is not null
+    and to_regprocedure('public.match_rsvp_create_guest_series(uuid,uuid,jsonb,numeric)') is not null
+    and to_regprocedure('public.match_rsvp_create_guest_draft(uuid,text,text,text,timestamptz,text,text,text,uuid,numeric)') is not null
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.save_match(uuid,uuid,date,text,int,int,jsonb)')
+      and p.prosrc like '%champ_guest_sync%')
   ), false))
 ),
 overrides(migration, status) as (

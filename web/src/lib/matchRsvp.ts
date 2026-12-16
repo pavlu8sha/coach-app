@@ -54,6 +54,8 @@ export const feeAllowed = (kind: 'friendly' | 'game', eventKind: string | undefi
 
 const ERRORS: [string, string][] = [
   ['bad fee', tr('Сумма взноса не может быть отрицательной')],
+  ['invalid guest fee', tr('Укажите взнос с игрока больше нуля.')],
+  ['guest fee unavailable', tr('Гостевой взнос недоступен для этого матча.')],
   ['fee not allowed', tr('У матча чемпионата или фестиваля взноса нет: он на событие')],
   ['answers are closed', tr('Прием ответов закрыт')],
   ['only admin can cancel or reschedule', tr('Отменять и переносить матч может только администратор')],
