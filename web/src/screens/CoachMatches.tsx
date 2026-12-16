@@ -480,14 +480,6 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
     // список матчей перечитывается сразу, чтобы счет был виден без выхода из матча
     onSaved?.();
   };
-  const remove = async () => {
-    if (!savedId || !(await ask({ title: tr('Удалить матч?'), note: tr('Матч удалится вместе с составом и начисленными за него баллами. Отменить нельзя.'), confirmLabel: tr('Удалить'), danger: true }))) return;
-    setBusy(true);
-    const r = await supabase.rpc('delete_match', { m: savedId });
-    setBusy(false);
-    if (r.error) return setMsg({ ok: false, text: coachError(r.error.message) });
-    onBack();
-  };
   // Убрать игрока из матча совсем (администратор и тренер): функция remove_match_player (0192) снимает отметку, голы и баллы
   // и удаляет строку состава. Нужно для ушедших игроков: снятая отметка «играл» оставляла их в составе матча.
   const removeFromMatch = async (p: Player) => {
@@ -617,12 +609,6 @@ function MatchForm({ groups, match, admin, feeMode, rosterOf, presetTeam, onBack
         <button type="button" className="ks-btn" disabled={busy} onClick={() => void save()}>
           {tr('Сохранить матч')}
         </button>
-      )}
-      {admin && savedId && (
-        <>
-          <div style={{ height: 12 }} />
-          <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void remove()}>{tr('Удалить матч')}</button>
-        </>
       )}
       {confirmDialog}
     </Wrap>

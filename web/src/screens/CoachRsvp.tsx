@@ -299,7 +299,7 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
     await run('match_rsvp_restore_marks', { p_snapshot: snapshot }, () => tr('Отметки и счет возвращены'));
   };
   const del = async () => {
-    if (!(await confirm({ title: tr('Удалить черновик?'), note: tr('Черновик еще не виден родителям.'), confirmLabel: tr('Удалить'), danger: true }))) return;
+    if (!(await confirm({ title: tr('Удалить черновик?'), note: tr('Удалить можно только пустой черновик. Отменить удаление нельзя.'), confirmLabel: tr('Удалить'), danger: true }))) return;
     setBusy(true);
     const r = await supabase.rpc('match_rsvp_delete_draft', { m: id });
     setBusy(false);

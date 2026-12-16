@@ -68,7 +68,7 @@ select is((select count(*)::int from points_ledger_audit where source_id = '0000
 
 -- исправление Был -> Не был -> Был
 select as_user('00000000-0000-0000-0000-0000000000c1');
-select mark_attendance('00000000-0000-0000-0000-0000000005a1', '[{"player_id":"00000000-0000-0000-0000-00000000d001","status":"excused"},{"player_id":"00000000-0000-0000-0000-00000000d002","status":"absent"}]');
+select mark_attendance('00000000-0000-0000-0000-0000000005a1', '[{"player_id":"00000000-0000-0000-0000-00000000d001","status":"absent"},{"player_id":"00000000-0000-0000-0000-00000000d002","status":"absent"}]');
 reset role;
 select is((select count(*)::int from points_ledger where source_id = '00000000-0000-0000-0000-0000000005a1' and status = 'active'), 0, 'Был -> Не был: балл снят');
 select is((select count(*)::int from points_ledger where source_id = '00000000-0000-0000-0000-0000000005a1' and status = 'cancelled'), 1, 'строка отменена, а не удалена');
