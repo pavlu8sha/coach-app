@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0318 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0319 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -708,7 +708,7 @@ with m(migration, applied) as (values
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.save_match(uuid,uuid,date,text,int,int,jsonb)')
       and p.prosrc like '%champ_guest_sync%')
   ), false)),
-  ('0318_attention_notify_failed', coalesce((
+  ('0319_attention_notify_failed', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.notifications_failed_recent()')
       and p.prosecdef and p.proconfig @> array['search_path=public, pg_temp'] and p.prosrc like '%club_event_current_club%')
   ), false))
