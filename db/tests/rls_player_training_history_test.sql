@@ -56,6 +56,8 @@ insert into sessions (id, group_id, starts_at, source_key) values
   ('00000000-0000-0000-0000-000000005e13', '00000000-0000-0000-0000-0000000000e2', '2099-12-01 15:00+04', 't13'), -- будущее
   -- разовое посещение U9
   ('00000000-0000-0000-0000-000000005e14', '00000000-0000-0000-0000-0000000000e1', '2026-10-22 15:00+04', 't14');
+-- Fixture for an excused mark stored before 0296 (test transaction only).
+alter table attendance disable trigger attendance_no_new_excused;
 insert into attendance (session_id, player_id, status) values
   ('00000000-0000-0000-0000-000000005e01', '00000000-0000-0000-0000-00000000d002', 'present'),
   ('00000000-0000-0000-0000-000000005e02', '00000000-0000-0000-0000-00000000d001', 'present'),
@@ -74,6 +76,8 @@ insert into attendance (session_id, player_id, status) values
   ('00000000-0000-0000-0000-000000005e12', '00000000-0000-0000-0000-00000000d003', 'present'),
   ('00000000-0000-0000-0000-000000005e13', '00000000-0000-0000-0000-00000000d001', 'present'),
   ('00000000-0000-0000-0000-000000005e14', '00000000-0000-0000-0000-00000000d002', 'present');
+set constraints all immediate;
+alter table attendance enable trigger attendance_no_new_excused;
 insert into session_guests (session_id, player_id, amount) values
   ('00000000-0000-0000-0000-000000005e14', '00000000-0000-0000-0000-00000000d001', 20);
 

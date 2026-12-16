@@ -120,3 +120,25 @@ h3 { font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; color
 .trial-summary > div { border-top: 1px solid var(--ks-border); padding-top: 12px; }
 .trial-summary button { min-height: var(--ks-tap); text-decoration: underline; }
 .trial-heading:focus { outline: none; }
+.attendance-filter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: var(--ks-tap);
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.attendance-filter:disabled { opacity: .55; cursor: default; }
+.attendance-filter:enabled:hover { box-shadow: inset 0 0 0 1px var(--accent); }
+.attendance-filter[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 600;
+}
