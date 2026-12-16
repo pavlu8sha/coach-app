@@ -1,0 +1,125 @@
+begin;
+create extension if not exists pgtap;
+select no_plan();
+create function pg_temp.k(i int) returns uuid language sql immutable as $$
+ select ('90500000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid
+$$;
+create function pg_temp.login(i int) returns void language plpgsql as $$
+begin perform set_config('request.jwt.claim.sub',pg_temp.k(i)::text,true); end $$;
+insert into clubs(id,name) values(pg_temp.k(1),'Test'),(pg_temp.k(2),'Other');
+insert into users(id,telegram_id,club_id,is_admin,display_name)
+select pg_temp.k(i),905000+i,pg_temp.k(case when i=17 then 2 else 1 end),i in(10,17),'User '||i from generate_series(10,17)i;
+insert into club_settings(club_id,key,scope,value) values(pg_temp.k(1),'camps.notify','','on');
+insert into owner_private.grants(user_id,role,club_id) values(pg_temp.k(11),'owner',pg_temp.k(1));
+insert into trainers(id,user_id,club_id,display_name) select pg_temp.k(i+20),pg_temp.k(i),pg_temp.k(1),'Coach '||i from generate_series(12,13)i;
+insert into camps(id,club_id,name,starts_on,ends_on) select pg_temp.k(i),pg_temp.k(1),'Camp '||i,'2025-01-02','2025-01-04' from generate_series(20,21)i;
+insert into players(id,club_id,full_name) values(pg_temp.k(40),pg_temp.k(1),'Child');
+insert into player_guardians(player_id,user_id,consent_version,consent_given_at) values(pg_temp.k(40),pg_temp.k(14),'lawyer-2026-11-v1',now());
+insert into camp_participants(id,camp_id,player_id) values(pg_temp.k(50),pg_temp.k(20),pg_temp.k(40));
+insert into camp_participants(id,camp_id,guest_name,owner_user_id) values(pg_temp.k(51),pg_temp.k(20),'Secret guest',pg_temp.k(15));
+create function pg_temp.act(op text, body jsonb default '{}') returns void language plpgsql as $$
+begin perform camp_diary_write(pg_temp.k(20), (camp_diary_read(pg_temp.k(20))->>'revision')::int,gen_random_uuid(),op,body); end $$;
+set local role authenticated;
+select pg_temp.login(10);
+select pg_temp.act('create');
+select pg_temp.act('staff',jsonb_build_object('id',pg_temp.k(32),'enabled',true));
+select pg_temp.act('staff',jsonb_build_object('id',pg_temp.k(33),'enabled',true));
+select pg_temp.act('group','{"name":"A"}');
+select pg_temp.act('room','{"name":"101"}');
+select (camp_diary_read(pg_temp.k(20))#>>'{units,0,id}')::uuid as grp \gset
+select (camp_diary_read(pg_temp.k(20))#>>'{units,1,id}')::uuid as room \gset
+select pg_temp.act('assign',jsonb_build_object('participant',pg_temp.k(50),'unit',:'grp','kind','group','day','2025-01-02'));
+select pg_temp.act('assign',jsonb_build_object('participant',pg_temp.k(50),'unit',:'room','kind','room','day','2025-01-02'));
+select throws_ok($$select pg_temp.act('publish')$$,'42501','forbidden','admin cannot publish');
+select pg_temp.login(17);
+select throws_ok($$select camp_diary_read(pg_temp.k(20))$$,'42501','forbidden','foreign admin');
+select pg_temp.login(12);
+select throws_ok($$select camp_diary_read(pg_temp.k(21))$$,'42501','forbidden','other camp');
+select throws_ok($$select * from diary.marks$$,'42501',null,'no direct access');
+select pg_temp.act('presence',jsonb_build_object('participant',pg_temp.k(50),'day',date '2025-01-02'+i,'present',true)) from generate_series(0,2)i;
+create function pg_temp.score(v int,d int default 0) returns jsonb language sql as $$
+ select jsonb_build_object('subject',pg_temp.k(50),'nomination',camp_diary_read(pg_temp.k(20))#>>'{categories,0,id}','day',date '2025-01-02'+d,'value',v)
+$$;
+select pg_temp.act('score',pg_temp.score(5));
+select pg_temp.login(13);
+select throws_ok($$select pg_temp.act('score',pg_temp.score(1)||jsonb_build_object('author',pg_temp.k(12)))$$,'42501','forbidden','other author');
+select pg_temp.act('score',pg_temp.score(3));
+select pg_temp.act('score',pg_temp.score(2,1));
+select throws_ok($$select pg_temp.act('score',pg_temp.score(6))$$,'23514',null,'score above scale');
+select pg_temp.act('presence',jsonb_build_object('participant',pg_temp.k(51),'day','2025-01-02','present',true));
+create function pg_temp.win(i int) returns jsonb language sql as $$
+ select pg_temp.score(1)||jsonb_build_object('subject',pg_temp.k(i),'nomination',camp_diary_read(pg_temp.k(20))#>>'{categories,5,id}')
+$$;
+select pg_temp.act('score',pg_temp.win(50));
+select pg_temp.act('score',pg_temp.win(51));
+select pg_temp.login(12);
+select pg_temp.act('score',pg_temp.win(50));
+select pg_temp.act('score',pg_temp.win(50));
+reset role;
+select is((select count(*) from jsonb_array_elements(diary.ranking(pg_temp.k(20))) x
+ where x->>'nid'=(select id::text from diary.categories where name='Лучший игрок дня') and x->>'place'='1' and (x->>'value')::int=1),
+ 2::bigint,'two winners, repeat and second author do not add wins');
+set local role authenticated;
+select pg_temp.login(12);
+select pg_temp.act('presence',jsonb_build_object('participant',pg_temp.k(51),'day','2025-01-02','present',false));
+select throws_ok($$select pg_temp.act('score',pg_temp.win(51))$$,'P0001','not eligible','absence prevents scoring');
+select pg_temp.login(10);
+select pg_temp.act('assign',jsonb_build_object('participant',pg_temp.k(50),'unit',null,'kind','group','day','2025-01-04'));
+reset role;
+select is(diary.place(pg_temp.k(20),pg_temp.k(50),'group','2025-01-03'),:'grp'::uuid,'prior assignment retained');
+select is(diary.place(pg_temp.k(20),pg_temp.k(50),'group','2025-01-04'),null::uuid,'move starts on selected date');
+set local role authenticated;
+select pg_temp.login(14);
+select ok(camp_diary_family(pg_temp.k(20))::text not like '%Secret guest%','family privacy');
+select throws_ok($$select camp_diary_read(pg_temp.k(20))$$,'42501','forbidden','parent cannot read staff');
+select pg_temp.login(11);
+select pg_temp.act('publish');
+select is((camp_diary_read(pg_temp.k(20))->>'version')::int,1,'published');
+select pg_temp.act('correct','{"reason":"Test"}');
+select pg_temp.login(14);
+select is((camp_diary_family(pg_temp.k(20))->>'version')::int,1,'last approved version');
+reset role;
+select is((select count(*) from diary.outbox),1::bigint,'guest has not opted in');
+select is((select (x->>'value')::numeric from jsonb_array_elements(diary.ranking(pg_temp.k(20))) x
+ where x->>'nid'=(select id::text from diary.categories where name='Дисциплина')),3::numeric,'daily means weighted equally');
+select is((select count(*) from diary.daily(pg_temp.k(20)) where subject=:'room'),6::bigint,'two room categories across three days');
+set local role authenticated;
+select pg_temp.login(11);
+select throws_ok($$select pg_temp.act('score',pg_temp.score(null)||jsonb_build_object('author',pg_temp.k(12)))$$,'P0001','invalid score','reason required');
+select pg_temp.act('score',pg_temp.score(null)||jsonb_build_object('author',pg_temp.k(12),'reason','duplicate'));
+select pg_temp.login(15);
+select camp_diary_consent(pg_temp.k(51),true);
+select pg_temp.login(11);
+select pg_temp.act('publish');
+select throws_ok($$select pg_temp.act('score',pg_temp.score(5))$$,'P0001','diary locked','locked after approval');
+select pg_temp.login(14);
+select is((camp_diary_family(pg_temp.k(20))#>>'{children,0,results,0,value}')::numeric,2.5,'recalculated publication');
+select throws_ok($$select camp_diary_consent(pg_temp.k(51),false)$$,'42501','forbidden','foreign guest consent');
+select pg_temp.login(15);
+select camp_diary_consent(pg_temp.k(51),false);
+reset role;
+select is((select count(*) from diary.outbox),3::bigint,'one notification per publication and recipient');
+update notifications set claimed_at=now(),claim_token=pg_temp.k(87) where user_id=pg_temp.k(15) and kind='camp_diary';
+select is(renew_notifications((select notification from diary.outbox where recipient=pg_temp.k(15)),pg_temp.k(87)),false,'guest revoked before delivery');
+update player_guardians set consent_revoked_at=now() where user_id=pg_temp.k(14);
+set local role authenticated;
+select pg_temp.login(14);
+select is(camp_diary_family(pg_temp.k(20))->'children','[]'::jsonb,'revoked guardian loses archive');
+select pg_temp.login(10);
+select is(camp_diary_write(pg_temp.k(21),0,pg_temp.k(90),'create','{}'),1,'create');
+select is(camp_diary_write(pg_temp.k(21),0,pg_temp.k(90),'create','{}'),1,'retry');
+select throws_ok($$select camp_diary_write(pg_temp.k(21),0,pg_temp.k(91),'create','{}')$$,'P0001','diary changed','conflict');
+reset role;
+insert into camps(id,club_id,name,starts_on,ends_on,active) values(pg_temp.k(22),pg_temp.k(1),'Future',current_date+2,current_date+5,true);
+insert into camp_tariffs(id,camp_id,name,price) values(pg_temp.k(23),pg_temp.k(22),'Base',100);
+set local role authenticated;
+select pg_temp.login(16);
+select camp_diary_apply(pg_temp.k(22),'Test Child','2016-01-01','Test Parent','000000',pg_temp.k(23),false) as aid \gset
+select is(camp_diary_pending(pg_temp.k(22))#>>'{0,notify}','false','optional consent');
+select camp_diary_consent(:'aid',true);
+select pg_temp.login(10);
+select camp_application_decide(:'aid',true,null);
+select pg_temp.login(16);
+select is(camp_diary_family(pg_temp.k(22))#>>'{children,0,notify}','true','guest approval transfers preference');
+select * from finish();
+rollback;

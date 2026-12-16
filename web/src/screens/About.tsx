@@ -1,3 +1,4 @@
+import { CampDiary, DiaryLinks } from './CampDiary';
 import { useState, type ReactNode } from 'react';
 import { useNav, useNavState, useSubEntry } from '../nav';
 import ParentCamps from './ParentCamps';
@@ -322,6 +323,7 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
   const setMaterials = (s: ArticleSection) => nav.push('ab.materials', { s });
 
   const campsOpen = Boolean(useSubEntry('ab.camps'));
+  if (nav.top.screen === 'diary.staff') return <CampDiary cid={String(nav.top.params.id)} />;
   if (campsOpen) return <ParentCamps onBack={() => nav.back()} />;
   if (materials) return <ClubArticles role={role === 'parent' ? 'parent' : 'guest'} section={materials} onBack={() => nav.back()} />;
 
@@ -352,6 +354,8 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
           <ListRow title={tr('Материалы клуба')} sub={[SECTION_HINT.article]} onClick={() => setMaterials('article')} />
         </>
       )}
+      {role === 'guest' && <button className="ks-btn secondary" onClick={() => nav.push('ab.camps')}>{tr('Мои сборы')}</button>}
+      {role === 'coach' && <DiaryLinks />}
       {role === 'coach' && (
         <section className="ks-card">
           <h2>{tr('Вы вошли как тренер')}</h2>

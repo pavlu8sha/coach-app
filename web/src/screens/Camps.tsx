@@ -1,3 +1,4 @@
+import { CampDiary } from './CampDiary';
 import { retryUnavailable } from '../lib/paymentRetry';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { useEffect, useState } from 'react';
@@ -158,6 +159,7 @@ function CampView({ camp, campIndex, onBack, onEdit, onPatched }: { camp: Camp; 
 
   const refresh = () => { setParts(null); setReload(n => n + 1); };
   if (error) return <Failure title={tr('Не удалось загрузить сбор')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
+  if (nav.top.screen === 'diary.staff') return <CampDiary cid={camp.id} />;
   if (nav.top.screen === 'camp.add') return <AddPart camp={camp} tariffs={tariffs.filter(t => t.active)} taken={new Set((parts ?? []).filter(p => p.status === 'registered' && p.player_id).map(p => p.player_id as string))} onBack={() => nav.back()} onDone={() => { nav.back(); refresh(); }} />;
   const open = nav.top.screen === 'camp.part' ? parts?.find(p => p.id === nav.top.params.id) : undefined;
   if (open) return <PartView part={open} camp={camp} tariffs={tariffs} others={(parts ?? []).filter(x => x.status === 'registered' && x.id !== open.id).map(x => ({ id: x.id, name: nameOf(x) }))} onBack={() => { nav.back(); refresh(); }} />;
@@ -169,6 +171,7 @@ function CampView({ camp, campIndex, onBack, onEdit, onPatched }: { camp: Camp; 
     <main className="page">
       <BackNav onBack={onBack} managed />
       <h1>{camp.name}</h1>
+      <button className="ks-btn secondary" onClick={() => nav.push('diary.staff', { id: camp.id })}>{tr('Дневник сборов')}</button>
       <p className="muted">{fmtDate(camp.starts_on)} — {fmtDate(camp.ends_on)}{camp.location ? ` · ${camp.location}` : ''}{camp.booking_fee ? tr(' · бронь {x}', { x: gel(camp.booking_fee) }) : ''}</p>
       <button type="button" className="ks-btn secondary" onClick={onEdit}>{tr('Данные сбора')}</button>
       <div style={{ height: 10 }} />

@@ -1,3 +1,4 @@
+import { DiaryFamily, GuestDiarySignup } from './CampDiary';
 import { BackNav } from '../ui/nav';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -97,6 +98,7 @@ export default function ParentCamps({ onBack, openSlug }: { onBack?: () => void;
     if (c) nav.push('pc.camp', { id: c.id });
   }, [data, openSlug, nav]);
 
+  if (nav.top.screen === 'diary.family') return <DiaryFamily cid={String(nav.top.params.id)} />;
   if (error) return <Failure title={tr('Не удалось загрузить сборы')} text={error} onRetry={() => { setError(null); setData(null); setReload(n => n + 1); }} />;
   if (!data) return <Loading card rows={2} />;
   // Единственный сбор открывается сразу, без промежуточного списка (условие 109); «Назад» ведет туда, откуда пришли
@@ -119,6 +121,7 @@ export default function ParentCamps({ onBack, openSlug }: { onBack?: () => void;
 }
 
 function CampCard({ camp, onBack }: { camp: Camp; onBack: () => void }) {
+  const nav = useNav();
   const [mine, setMine] = useState<{ kids: Kid[]; parts: Part[] } | null>(null);
   const [tariffs, setTariffs] = useState<Tariff[]>([]);
   const [periods, setPeriods] = useState<Period[]>([]);
@@ -182,6 +185,8 @@ function CampCard({ camp, onBack }: { camp: Camp; onBack: () => void }) {
     <main className="page">
       <BackNav onBack={onBack} managed />
       <CoverBanner id="camp" title={camp.name} sub={`${fmtDate(camp.starts_on)} — ${fmtDate(camp.ends_on)}${camp.location ? ` · ${camp.location}` : ''}`} photo={isSurami ? 'camp-hero' : undefined} />
+      {mine.parts.some(p => p.status === 'registered') && <button className="ks-btn secondary" onClick={() => nav.push('diary.family', { id: camp.id })}>{tr('Дневник сборов')}</button>}
+      <GuestDiarySignup cid={camp.id} tariffs={open ? activeTariffs : []} />
       <div className="ks-camp-facts">
         {seats !== null && <span className="ks-camp-fact">{tr('Свободно мест: {seats}', { seats })}</span>}
         {seatsFailed && <span className="ks-camp-fact muted">{tr('Не удалось загрузить количество мест')}</span>}

@@ -1,3 +1,4 @@
+import { CampDiary, DiaryLinks } from './CampDiary';
 import { useEffect, useState } from 'react';
 import { coachError, fmtDate, plural, type CoachGroup, errMsg } from '../lib/coach';
 import { fetchLedgerTotals } from '../lib/pointsLedger';
@@ -50,6 +51,7 @@ export default function Group({ groups, notify = false }: { groups: CoachGroup[]
     })();
   }, [gid, reload, nav.top.screen]);
 
+  if (notify && nav.top.screen === 'diary.staff') return <CampDiary cid={String(nav.top.params.id)} />;
   if (error) return <Failure title={tr('Не удалось загрузить группу')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   const open = nav.top.screen === 'player' ? (players ?? []).find(p => p.id === nav.top.params.id) : undefined;
   if (open) return <PlayerCard gid={gid} player={open} onBack={() => nav.back()} />;
@@ -84,6 +86,7 @@ export default function Group({ groups, notify = false }: { groups: CoachGroup[]
         })()
       )}
       {notify && <NotifyToggle hint={tr('Бот пришлет сообщение, когда вам назначат группу. Чтобы сообщения приходили, один раз нажмите «Старт» в чате с ботом клуба.')} />}
+      {notify && <DiaryLinks />}
       {notify && <LangSwitch />}
     </main>
   );
