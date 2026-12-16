@@ -2,7 +2,7 @@
 -- по всем направлениям, одно обязательство одной строкой; тренеру и родителю закрыто, anon не может вызвать.
 begin;
 create extension if not exists pgtap;
-select plan(28);
+select plan(40);
 
 insert into clubs (id, name) values ('00000000-0000-0000-0000-00000000c001', 'Клуб');
 insert into users (id, telegram_id, display_name, is_admin) values
@@ -159,6 +159,44 @@ reset role;
 
 select ok(not has_function_privilege('anon', 'public.club_dues()', 'execute'), 'anon не может вызвать club_dues');
 select ok(has_function_privilege('authenticated', 'public.club_dues()', 'execute'), 'authenticated может вызвать (проверка прав внутри)');
+
+-- 0327: the old report is the exact source; group provenance is enrichment only.
+insert into groups(id,club_id,name,location) values
+ ('00000000-0000-0000-0000-00000000f002','00000000-0000-0000-0000-00000000c001','U11','Ortachala'),
+ ('00000000-0000-0000-0000-00000000f009','00000000-0000-0000-0000-00000000c002','U9','Red Garden');
+insert into users(id,telegram_id,display_name,is_admin,club_id) values
+ ('00000000-0000-0000-0000-00000000a004',9341,'Owner without admin',false,'00000000-0000-0000-0000-00000000c001'),
+ ('00000000-0000-0000-0000-00000000a005',9342,'Local admin',false,'00000000-0000-0000-0000-00000000c001'),
+ ('00000000-0000-0000-0000-00000000a006',9343,'Coach',false,'00000000-0000-0000-0000-00000000c001');
+insert into owner_private.grants(user_id,role,club_id) values
+ ('00000000-0000-0000-0000-00000000a004','owner','00000000-0000-0000-0000-00000000c001');
+insert into location_admins(user_id,location) values ('00000000-0000-0000-0000-00000000a005','Isani');
+insert into coach_groups(user_id,group_id) values ('00000000-0000-0000-0000-00000000a006','00000000-0000-0000-0000-0000000000f1');
+select as_user('00000000-0000-0000-0000-0000000000a1');
+select is_empty($$select to_jsonb(d) from club_dues() d except all select to_jsonb(x)-'home_location' from club_dues_home_branch() x$$,'every historical amount and venue retained');
+select is_empty($$select to_jsonb(x)-'home_location' from club_dues_home_branch() x except all select to_jsonb(d) from club_dues() d$$,'no added, duplicated or foreign debt');
+select is((select home_location from club_dues_home_branch() where kind='camp' and location='Surami'),'Isani','camp keeps venue but uses home branch');
+select is((select home_location from club_dues_home_branch() where kind='ind' and detail='gk' and location is null),'Isani','goalkeeper debt uses current group even with no venue');
+select is_empty($$select * from club_dues_home_branch() where player_id='00000000-0000-0000-0000-00000000d001' and home_location is distinct from 'Isani'$$,'all directions use exactly one home group');
+reset role;
+update players set group_id='00000000-0000-0000-0000-00000000f002' where id='00000000-0000-0000-0000-00000000d001';
+select as_user('00000000-0000-0000-0000-0000000000a1');
+select is((select concat_ws('|',group_name,home_location,location,debt) from club_dues_home_branch() where kind='camp'),'U11|Ortachala|Surami|200.00','transfer moves the filter and keeps amount and venue');
+reset role;
+-- Do not infer from named venue when a valid same-club group is unavailable.
+select as_user('00000000-0000-0000-0000-0000000000a2');
+select ok(exists(select from club_dues_home_branch() where kind='extra' and location='Другой зал' and home_location is null),'unassigned stays unknown');
+reset role;
+select as_user('00000000-0000-0000-0000-00000000a004');
+select throws_ok('select * from club_dues_home_branch()','42501','forbidden','owner role alone does not grant administrative report');
+select as_user('00000000-0000-0000-0000-00000000a005');
+select throws_ok('select * from club_dues_home_branch()','42501','forbidden','local admin does not gain club report');
+select as_user('00000000-0000-0000-0000-00000000a006');
+select throws_ok('select * from club_dues_home_branch()','42501','forbidden','coach does not gain club report');
+select as_user('00000000-0000-0000-0000-0000000000b1');
+select throws_ok('select * from club_dues_home_branch()','42501','forbidden','parent does not gain club report');
+reset role;
+select ok(not has_function_privilege('anon','club_dues_home_branch()','execute') and not has_function_privilege('service_role','club_dues_home_branch()','execute'),'no anonymous or service grant');
 
 select * from finish();
 rollback;

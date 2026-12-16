@@ -12,14 +12,14 @@ import Debtors from './Debtors';
 // Условия: docs/CLUB_DUES_ACCEPTANCE.md
 const row = (x: Partial<DueRow>): DueRow => ({
   player_id: 'p1', full_name: 'Иванов Петр', player_status: 'active', group_name: 'U9', kind: 'sub', ref_id: '2026-11-01',
-  detail: 'U9', extra: null, on_date: '2026-11-01', location: 'Isani', due: 165, paid: 100, debt: 65, ...x,
+  detail: 'U9', extra: null, on_date: '2026-11-01', location: 'Isani', home_location: 'Isani', due: 165, paid: 100, debt: 65, ...x,
 });
 function seed() {
-  fake.rpc.club_dues = () => [
+  fake.rpc.club_dues_home_branch = () => [
     row({}),
     row({ kind: 'camp', ref_id: 'c1', detail: 'Winter Camp', location: 'Surami', on_date: '2026-12-20', due: 300, paid: 100, debt: 200 }),
-    row({ player_id: 'p2', full_name: 'Сидоров Ян', group_name: 'U11', kind: 'eq', ref_id: 'e1', detail: 'Форма', location: 'Ortachala', on_date: '2026-10-05', due: 80, paid: 0, debt: 80 }),
-    row({ player_id: 'p3', full_name: 'Ушедший Игрок', player_status: 'inactive', group_name: null, kind: 'match', ref_id: 'm1', detail: 'U9 — Динамо', location: null, on_date: '2026-11-10', due: 25, paid: 0, debt: 25 }),
+    row({ player_id: 'p2', full_name: 'Сидоров Ян', group_name: 'U11', home_location: 'Ortachala', kind: 'eq', ref_id: 'e1', detail: 'Форма', location: 'Ortachala', on_date: '2026-10-05', due: 80, paid: 0, debt: 80 }),
+    row({ player_id: 'p3', full_name: 'Ушедший Игрок', player_status: 'inactive', group_name: null, home_location: null, kind: 'match', ref_id: 'm1', detail: 'U9 — Динамо', location: null, on_date: '2026-11-10', due: 25, paid: 0, debt: 25 }),
   ];
 }
 afterEach(() => setLangForTests(null));
@@ -30,7 +30,7 @@ describe('«Все долги» (администратор)', () => {
     render(<AllDebts />);
     expect(await screen.findByText('370 ₾')).toBeInTheDocument();
     expect(screen.getByText('Должны: 3 игрока')).toBeInTheDocument();
-    expect(fake.rpcCalls('club_dues')).toHaveLength(1);
+    expect(fake.rpcCalls('club_dues_home_branch')).toHaveLength(1);
     const names = screen.getAllByText(/Иванов Петр|Сидоров Ян|Ушедший Игрок/).map(e => e.textContent);
     expect(names).toEqual(['Иванов Петр', 'Сидоров Ян', 'Ушедший Игрок']);
     expect(screen.getByText('Ушел')).toBeInTheDocument();
@@ -57,18 +57,18 @@ describe('«Все долги» (администратор)', () => {
     expect(screen.getAllByText('265 ₾').length).toBeGreaterThan(0);
     fireEvent.change(screen.getByRole('combobox', { name: 'Группа' }), { target: { value: '' } });
     fireEvent.change(screen.getByRole('combobox', { name: 'Филиал' }), { target: { value: 'Isani' } });
-    expect(screen.getAllByText('65 ₾').length).toBeGreaterThan(0);
-    expect(screen.queryByText('200 ₾')).toBeNull();
+    expect(screen.getAllByText('265 ₾').length).toBeGreaterThan(0);
+    expect(screen.getByText('200 ₾')).toBeInTheDocument();
     expect(screen.queryByText('Сидоров Ян')).toBeNull();
   });
 
-  it('филиалы из справочника, сборы и мероприятия не считаются филиалом, доп. занятие в филиале учитывается', async () => {
-    fake.rpc.club_dues = () => [
-      row({ location: '  Исани  ' }),
+  it('все направления берут домашний филиал, не место услуги', async () => {
+    fake.rpc.club_dues_home_branch = () => [
+      row({ location: null, home_location: '  Исани  ' }),
       row({ kind: 'camp', ref_id: 'c1', location: 'Isani', debt: 200 }),
       row({ kind: 'club_event', ref_id: 'ce1', location: 'Ortachala', debt: 20 }),
       row({ kind: 'extra', ref_id: 'x1', location: 'Исани', debt: 30 }),
-      row({ kind: 'extra', ref_id: 'x2', location: 'Зал школы', debt: 5 }),
+      row({ player_id: 'p2', full_name: 'Сидоров Ян', group_name: 'U11', kind: 'extra', ref_id: 'x2', location: 'Зал школы', home_location: null, debt: 5 }),
     ];
     render(<AllDebts />);
     const select = await screen.findByRole('combobox', { name: 'Филиал' });
@@ -76,15 +76,16 @@ describe('«Все долги» (администратор)', () => {
     expect(within(select).getAllByRole('option').map(o => o.textContent)).toEqual(['Все филиалы', ...BRANCHES, 'Не определен']);
     expect(total().getByText('320 ₾')).toBeInTheDocument();
     fireEvent.change(select, { target: { value: 'Isani' } });
-    expect(total().getByText('95 ₾')).toBeInTheDocument();
+    expect(total().getByText('315 ₾')).toBeInTheDocument();
     fireEvent.change(select, { target: { value: 'Ortachala' } });
     expect(screen.getByText('Долгов нет')).toBeInTheDocument();
     expect(select).toHaveValue('Ortachala');
     fireEvent.change(select, { target: { value: (within(select).getByRole('option', { name: 'Не определен' }) as HTMLOptionElement).value } });
-    expect(total().getByText('225 ₾')).toBeInTheDocument();
+    expect(total().getAllByText('5 ₾')).toHaveLength(2);
+    expect(screen.queryByText('Иванов Петр')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Подробнее' }));
     expect(screen.getByText(/Зал школы/)).toBeInTheDocument();
-    expect(fake.rpcCalls('club_dues')).toHaveLength(1);
+    expect(fake.rpcCalls('club_dues_home_branch')).toHaveLength(1);
   });
 
   it('устаревшая площадка в сохраненном фильтре не скрывает долги и не сбрасывает направление', async () => {
@@ -103,20 +104,20 @@ describe('«Все долги» (администратор)', () => {
   });
 
   it('ошибка загрузки не выглядит как «долгов нет»', async () => {
-    fake.rpc.club_dues = () => ({ error: { message: 'boom' } });
+    fake.rpc.club_dues_home_branch = () => ({ error: { message: 'boom' } });
     render(<AllDebts />);
     expect(await screen.findByRole('button', { name: /Повторить/ })).toBeInTheDocument();
     expect(screen.queryByText('Долгов нет')).toBeNull();
   });
 
   it('без функции в базе говорит про миграцию 0286', async () => {
-    fake.rpc.club_dues = () => ({ error: { message: 'Could not find the function public.club_dues' } });
+    fake.rpc.club_dues_home_branch = () => ({ error: { message: 'Could not find the function public.club_dues_home_branch' } });
     render(<AllDebts />);
-    expect(await screen.findByText(/миграция 0286/)).toBeInTheDocument();
+    expect(await screen.findByText(/миграция 0327/)).toBeInTheDocument();
   });
 
   it('пустой ответ — «Долгов нет»', async () => {
-    fake.rpc.club_dues = () => [];
+    fake.rpc.club_dues_home_branch = () => [];
     render(<AllDebts />);
     expect(await screen.findByText('Долгов нет')).toBeInTheDocument();
   });
