@@ -139,7 +139,8 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
     if (locked && !(cur && cur > 0)) return setMsg({ ok: false, top: true, text: FEE_HINT });
     const amount = locked ? Number(cur) : feeInput !== '' ? Number(feeInput) : fees.length ? fees[0].due : NaN;
     if (!(amount >= 0)) return setMsg({ ok: false, top: true, text: tr('Укажите взнос с игрока в поле выше.') });
-    void run(supabase.rpc('match_fee_add', { m: eventId, ids: missing.map(a => a.id), amt: amount }), tr('Игроки добавлены во взнос.'));
+    void run(supabase.rpc('match_fee_add', { m: eventId, ids: missing.map(a => a.id), amt: amount }),
+      r => Number(r.data ?? 0) === 0 ? tr('Новых взносов не назначено.') : tr('Игроки добавлены во взнос.'));
   };
   const saveFee = () => {
     const amount = Number(feeInput);
