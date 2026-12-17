@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { coachError, DAYS, fmtShort, isoDow, today, type CoachGroup, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { EmptyState, ListRow, Segmented } from '../ui/components';
@@ -153,13 +153,26 @@ export default function Sessions({ groups, admin = false }: { groups: CoachGroup
   );
 }
 
+type RosterMarks = Record<string, Status>;
+type RosterDraft = { marks: RosterMarks; confirmed: RosterMarks };
+
 function Roster({ gid, date }: { gid: string; date: string }) {
   const [players, setPlayers] = useState<Player[] | null>(null);
-  const [marks, setMarks] = useState<Record<string, Status>>({});
+  const [draft, setDraft] = useState<RosterDraft>(() => {
+    const marks = {};
+    return { marks, confirmed: marks };
+  });
+  const currentDraft = useRef(draft);
+  const updateDraft = useCallback((next: RosterDraft) => {
+    currentDraft.current = next;
+    setDraft(next);
+  }, []);
+  const { marks, confirmed } = draft;
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [dirty, setDirty] = useState(false);
+  const saving = useRef(false);
+  const dirty = marks !== confirmed;
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   useDirtyGuard(dirty); // несохраненные отметки: уход спрашивает подтверждение, на диск ничего не пишется
 
@@ -190,32 +203,41 @@ function Roster({ gid, date }: { gid: string; date: string }) {
         if (a.error) return setError(errMsg(a.error));
         for (const r of (a.data ?? []) as { player_id: string; status: Status }[]) existing[r.player_id] = r.status;
       }
-      setMarks(existing);
+      updateDraft({ marks: existing, confirmed: existing });
       // в списке: кто занимался в этот день (ушедшие, вернувшиеся и добавленные позже не попадают; 0248), плюс те, у кого отметка уже есть
       setPlayers(all.filter(x => existing[x.id] || onRosterOn(x.status, logBy.get(x.id) ?? [], date, x.created_at, x.external_id, x.joined_on)).map(x => ({ id: x.id, full_name: x.full_name })));
     })();
-  }, [gid, date, reload]);
+  }, [gid, date, reload, updateDraft]);
 
   const set = (id: string, st: Exclude<Status, 'excused'>) => {
-    setMarks(m => ({ ...m, [id]: st }));
-    setDirty(true);
+    if (saving.current) return;
+    const previous = currentDraft.current;
+    updateDraft({ ...previous, marks: { ...previous.marks, [id]: st } });
     setMsg(null);
   };
   const save = async () => {
+    const { marks: snapshot, confirmed } = currentDraft.current;
+    if (saving.current || snapshot === confirmed || !players?.length || players.some(p => !snapshot[p.id])) return;
+    // Block repeated native callbacks and stale click handlers before React commits disabled states.
+    saving.current = true;
     setBusy(true);
     setMsg(null);
-    const o = await supabase.rpc('open_session', { g: gid, d: date });
-    if (o.error) {
+    try {
+      const o = await supabase.rpc('open_session', { g: gid, d: date });
+      if (o.error) return setMsg({ ok: false, text: coachError(o.error.message) });
+      const list = Object.entries(snapshot).filter(([, status]) => status !== 'excused').map(([player_id, status]) => ({ player_id, status }));
+      const m = await supabase.rpc('mark_attendance', { s: o.data as string, marks: list });
+      if (m.error) return setMsg({ ok: false, text: coachError(m.error.message) });
+      const latest = currentDraft.current;
+      updateDraft({ ...latest, confirmed: snapshot });
+      window.dispatchEvent(new Event(ATTENDANCE_SAVED));
+      if (latest.marks === snapshot) setMsg({ ok: true, text: tr('Отметки сохранены. Баллы за посещаемость начислены автоматически.') });
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof Error ? coachError(e.message) : errMsg(e) });
+    } finally {
+      saving.current = false;
       setBusy(false);
-      return setMsg({ ok: false, text: coachError(o.error.message) });
     }
-    const list = Object.entries(marks).filter(([, status]) => status !== 'excused').map(([player_id, status]) => ({ player_id, status }));
-    const m = await supabase.rpc('mark_attendance', { s: o.data as string, marks: list });
-    setBusy(false);
-    if (m.error) return setMsg({ ok: false, text: coachError(m.error.message) });
-    setDirty(false);
-    window.dispatchEvent(new Event(ATTENDANCE_SAVED));
-    setMsg({ ok: true, text: tr('Отметки сохранены. Баллы за посещаемость начислены автоматически.') });
   };
   const left = players ? players.filter(p => !marks[p.id]).length : 1; // сохранить можно, когда отмечены все (как в старом приложении)
   const canSave = dirty && !busy && !!players && players.length > 0 && left === 0;
@@ -227,15 +249,14 @@ function Roster({ gid, date }: { gid: string; date: string }) {
   const count = (st: Status) => players.filter(p => marks[p.id] === st).length;
   const was = count('present'), absent = count('absent'), excused = count('excused');
   const setAll = (st: Exclude<Status, 'excused'> | null) => {
-    setMarks(previous => {
-      const all: Record<string, Status> = {};
-      for (const p of players) {
-        if (previous[p.id] === 'excused') all[p.id] = 'excused';
-        else if (st) all[p.id] = st;
-      }
-      return all;
-    });
-    setDirty(true);
+    if (saving.current) return;
+    const previous = currentDraft.current;
+    const all: RosterMarks = {};
+    for (const p of players) {
+      if (previous.marks[p.id] === 'excused') all[p.id] = 'excused';
+      else if (st) all[p.id] = st;
+    }
+    updateDraft({ ...previous, marks: all });
     setMsg(null);
   };
   return (
@@ -256,8 +277,8 @@ function Roster({ gid, date }: { gid: string; date: string }) {
                 <span><b>{left}</b> {tr('осталось')}</span>
               </p>
               <span className="ks-sumbtns">
-                <button type="button" className="ks-link" disabled={excused === players.length} onClick={() => setAll('present')}>{tr('Все были')}</button>
-                <button type="button" className="ks-link" disabled={!was && !absent} onClick={() => setAll(null)}>{tr('Сбросить')}</button>
+                <button type="button" className="ks-link" disabled={busy || excused === players.length} onClick={() => setAll('present')}>{tr('Все были')}</button>
+                <button type="button" className="ks-link" disabled={busy || (!was && !absent)} onClick={() => setAll(null)}>{tr('Сбросить')}</button>
               </span>
             </div>
           </div>
@@ -265,7 +286,7 @@ function Roster({ gid, date }: { gid: string; date: string }) {
             <div className="ks-mark" key={p.id} role="group" aria-label={tr('Посещаемость: {full_name}', { full_name: p.full_name })}>
               <b>{p.full_name}</b>
               {marks[p.id] === 'excused' ? <span>{tr('Уважительная причина')}</span> : ([['present', tr('Был')], ['absent', tr('Не был')]] as const).map(([st, label]) => (
-                <button key={st} type="button" className={`mk ${st}${marks[p.id] === st ? ' on' : ''}`} aria-pressed={marks[p.id] === st} onClick={() => set(p.id, st)}>
+                <button key={st} type="button" className={`mk ${st}${marks[p.id] === st ? ' on' : ''}`} aria-pressed={marks[p.id] === st} disabled={busy} onClick={() => set(p.id, st)}>
                   {label}
                 </button>
               ))}
