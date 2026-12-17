@@ -1,4 +1,4 @@
--- pgTAP R-07: extra_set_paid отклоняет отрицательную сумму; нулевая, пустая и отмена работают как раньше.
+-- pgTAP R-07: extra_set_paid отклоняет отрицательную сумму и (с #723, 0341) ноль при ненулевой цене; пустая и отмена работают как раньше.
 begin;
 create extension if not exists pgtap;
 select plan(7);
@@ -23,9 +23,8 @@ select throws_ok($$select extra_set_paid((select id from sid), '00000000-0000-00
 select is((select paid from extra_bookings where session_id = (select id from sid)), false, 'после отказа запись не оплачена');
 select is((select paid_amount from extra_bookings where session_id = (select id from sid)), null, 'после отказа суммы нет');
 
-select extra_set_paid((select id from sid), '00000000-0000-0000-0000-00000000d001', true, 'Наличные', 0);
-select is((select paid_amount from extra_bookings where session_id = (select id from sid)), 0::numeric, 'нулевая сумма принимается как раньше');
-select extra_set_paid((select id from sid), '00000000-0000-0000-0000-00000000d001', false);
+-- #723 (0341): ноль при цене 20 не оплата; закрыть без денег можно только extra_waive с основанием
+select throws_ok($$select extra_set_paid((select id from sid), '00000000-0000-0000-0000-00000000d001', true, 'Наличные', 0)$$, '22023', 'bad amount', 'нулевая сумма при ненулевой цене отклоняется (#723)');
 select extra_set_paid((select id from sid), '00000000-0000-0000-0000-00000000d001', true, 'Наличные');
 select is((select paid_amount from extra_bookings where session_id = (select id from sid)), 20::numeric, 'пустая сумма — по цене тренировки');
 select extra_set_paid((select id from sid), '00000000-0000-0000-0000-00000000d001', false);

@@ -1045,6 +1045,8 @@ echo "== db/tests/concurrency_match_rating.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_match_rating.sh || fail=1
 echo "== db/tests/migration_match_rating.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_match_rating.sh || fail=1
+echo "== db/tests/migration_0341_service_waive.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0341_service_waive.sh || fail=1
 echo "== db/tests/rollback_0223_match_rating.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/rollback_0223_match_rating.sh || fail=1
 echo "== db/tests/concurrency_schedule_day_change.sh"

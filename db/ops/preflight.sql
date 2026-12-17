@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0323 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0341 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -798,6 +798,29 @@ with m(migration, applied) as (values
       and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
     and pg_get_functiondef(to_regprocedure('public.cash_report(date,date,text,uuid,text)')) like '%p.intake_branch as location%'
     and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.payments') and tgname = 'payments_intake_branch' and tgenabled = 'O')
+  ), false)),
+  -- 0341 (#723): закрытие без оплаты доп. тренировки и визита за плату
+  ('0341_service_waive', coalesce((
+    (select count(*) from information_schema.columns where table_schema = 'public' and table_name in ('extra_bookings', 'own_visits')
+      and column_name in ('waived_reason', 'waived_comment', 'waived_by', 'waived_at')) = 8
+    and exists (select 1 from pg_constraint where conrelid = to_regclass('public.extra_bookings') and conname = 'extra_bookings_waived_check')
+    and exists (select 1 from pg_constraint where conrelid = to_regclass('public.own_visits') and conname = 'own_visits_waived_check')
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.extra_waive(uuid,uuid,text,text)'), to_regprocedure('public.own_visit_waive(uuid,uuid,text,text)'))
+      and p.prosecdef and p.proconfig = array['search_path=public, pg_temp'] and p.prosrc like '%club_event_current_club()%'
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')
+      and not exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0)) = 2
+    and to_regprocedure('public.service_waive_args_ok(text,text)') is not null
+    and not has_function_privilege('authenticated', to_regprocedure('public.service_waive_args_ok(text,text)'), 'execute')
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.extra_set_paid(uuid,uuid,boolean,text,numeric,date)'), to_regprocedure('public.own_visit_set_paid(uuid,uuid,boolean,text,numeric,date)'))
+      and p.prosecdef and p.proconfig = array['search_path=public, pg_temp'] and p.prosrc like '%service_waive_undo%' and p.prosrc like '%got = 0 and%'
+      and not has_function_privilege('anon', p.oid, 'execute')) = 2
+    and pg_get_function_result(to_regprocedure('public.parent_dues_with_payment_status()')) like '%waived numeric%'
+    and not has_function_privilege('anon', to_regprocedure('public.parent_dues_with_payment_status()'), 'execute')
+    and has_function_privilege('authenticated', to_regprocedure('public.parent_dues_with_payment_status()'), 'execute')
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.parent_dues()'), to_regprocedure('public.parent_dues_with_payment_status()'),
+           to_regprocedure('public.player_visit_month(uuid,date)'), to_regprocedure('public.booking_cancel(text,uuid,uuid)'),
+           to_regprocedure('public.extra_cancel_session(uuid,text)'), to_regprocedure('public.booking_board()'))
+      and p.prosecdef and p.prosrc like '%waived%' and not has_function_privilege('anon', p.oid, 'execute')) = 6
   ), false))
 ),
 overrides(migration, status) as (
