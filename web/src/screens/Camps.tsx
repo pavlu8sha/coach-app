@@ -7,6 +7,7 @@ import { seasonStart } from '../lib/seasonStats';
 import { campAttention, netPaid } from '../lib/campAttention';
 import { firstRegistered, registeredLabel, registeredMs, sortByRegistered, type RegEvent, type RegOrder } from '../lib/campRegistered';
 import { supabase } from '../lib/supabase';
+import { campPay, campPaymentDuplicateNote, campPaymentError } from '../lib/campPay';
 import { DUPLICATE_REFUND_NOTE, REUSED_REFUND_NOTE, refundAmountError, validRefundAmount, refundCamp } from '../lib/campRefund';
 import { EmptyState, ListRow, Pill, SearchInput, Segmented, SwitchRow } from '../ui/components';
 import { useConfirm } from '../ui/ConfirmSheet';
@@ -48,6 +49,10 @@ function jerseyOf(p: Part): number | null {
 // Колонки участника; профиль с номером футболки отдельно: если его чтение не удалось, список все равно грузится без номеров (Н1.6).
 const partCols = (withProfile: boolean) => `id, player_id, guest_name, guest_contact, tariff_id, amount, tshirt_size, comment, status, registered_on, players(full_name, groups(name)${withProfile ? ', player_profiles(jersey_number, jersey_team, jersey_season_start)' : ''}), camp_tariffs(name), camp_payments(id, amount, paid_on, kind, method, comment, legacy_ref)`;
 const nameOf = (p: Pick<Part, 'players' | 'guest_name'>) => p.players?.full_name ?? p.guest_name ?? tr('Участник');
+const participantTitle = (p: Part) => {
+  const jersey = p.player_id ? jerseyOf(p) : null;
+  return jersey === null ? nameOf(p) : `${nameOf(p)} · №${jersey}`;
+};
 const groupOf = (p: Pick<Part, 'players' | 'player_id'>) => (p.player_id ? p.players?.groups?.name ?? tr('Без группы') : tr('Гости'));
 const regText = (p: Pick<Part, 'regAt' | 'registered_on'>) => registeredLabel(p.regAt, p.registered_on);
 const regMs = (p: Pick<Part, 'regAt' | 'registered_on'>) => registeredMs(p.regAt, p.registered_on);
@@ -181,7 +186,7 @@ function CampView({ camp, campIndex, onBack, onEdit, onPatched }: { camp: Camp; 
           {parts.length === 0 ? <EmptyState icon="users" title={tr('Пока никого')} /> : order !== 'group' ? (
             <div className="ks-group ks-group-spaced">
               {sortByRegistered(parts, order, regMs, nameOf).map(p => (
-                <ListRow key={p.id} endInline avatar={nameOf(p)} title={nameOf(p)} sub={[p.camp_tariffs?.name ?? tr('без тарифа'), p.status === 'declined' ? tr('отказ') : p.status === 'cancelled' ? tr('отменил родитель') : p.player_id ? p.players?.groups?.name ?? tr('без группы') : tr('гость'), ...(regText(p) ? [regText(p) as string] : [])]}
+                <ListRow key={p.id} endInline avatar={nameOf(p)} title={participantTitle(p)} sub={[p.camp_tariffs?.name ?? tr('без тарифа'), p.status === 'declined' ? tr('отказ') : p.status === 'cancelled' ? tr('отменил родитель') : p.player_id ? p.players?.groups?.name ?? tr('без группы') : tr('гость'), ...(regText(p) ? [regText(p) as string] : [])]}
                   end={p.status !== 'registered' && netPaid(p) > 0 ? <Pill tone="danger" dot>{tr('Возврат {x}', { x: gel(netPaid(p)) })}</Pill> : p.status === 'declined' ? <Pill>{tr('Отказ')}</Pill> : p.status === 'cancelled' ? <Pill>{tr('Отмена')}</Pill> : <Pill tone={paidOf(p) >= p.amount ? 'success' : 'danger'} dot>{paidOf(p) >= p.amount ? tr('Оплачен') : tr('{x} из {x2}', { x: gel(paidOf(p)), x2: gel(p.amount) })}</Pill>} onClick={() => nav.push('camp.part', { id: p.id })} />
               ))}
             </div>
@@ -189,7 +194,7 @@ function CampView({ camp, campIndex, onBack, onEdit, onPatched }: { camp: Camp; 
             <details className="ks-group ks-group-spaced" key={group}>
               <summary><div className="ks-line"><b>{group}</b><span className="muted">{tr('{itemsN} уч.', { itemsN: items.length })}</span></div></summary>
               {items.map(p => (
-                <ListRow key={p.id} endInline avatar={nameOf(p)} title={nameOf(p)} sub={[p.camp_tariffs?.name ?? tr('без тарифа'), p.status === 'declined' ? tr('отказ') : p.status === 'cancelled' ? tr('отменил родитель') : p.player_id ? p.players?.groups?.name ?? tr('без группы') : tr('гость'), ...(regText(p) ? [regText(p) as string] : [])]}
+                <ListRow key={p.id} endInline avatar={nameOf(p)} title={participantTitle(p)} sub={[p.camp_tariffs?.name ?? tr('без тарифа'), p.status === 'declined' ? tr('отказ') : p.status === 'cancelled' ? tr('отменил родитель') : p.player_id ? p.players?.groups?.name ?? tr('без группы') : tr('гость'), ...(regText(p) ? [regText(p) as string] : [])]}
                   end={p.status !== 'registered' && netPaid(p) > 0 ? <Pill tone="danger" dot>{tr('Возврат {x}', { x: gel(netPaid(p)) })}</Pill> : p.status === 'declined' ? <Pill>{tr('Отказ')}</Pill> : p.status === 'cancelled' ? <Pill>{tr('Отмена')}</Pill> : <Pill tone={paidOf(p) >= p.amount ? 'success' : 'danger'} dot>{paidOf(p) >= p.amount ? tr('Оплачен') : tr('{x} из {x2}', { x: gel(paidOf(p)), x2: gel(p.amount) })}</Pill>} onClick={() => nav.push('camp.part', { id: p.id })} />
               ))}
             </details>
@@ -390,7 +395,7 @@ function PartView({ part, camp, tariffs, others, onBack }: { part: Part; camp: C
       confirmLabel: tr('Записать'),
     });
     if (!ok) return;
-    const saved = await run('pay', () => supabase.rpc('camp_pay', { pid: p.id, amt: num(payAmount), k: kind, d: date, mth: method, cmt: null }), tr('Платеж записан.'));
+    const saved = await run('pay', () => campPay({ pid: p.id, amt: num(payAmount), k: kind, d: date, mth: method, cmt: null }), tr('Платеж записан.'));
     if (saved) setPayAmount('');
   };
 
@@ -443,9 +448,9 @@ function PartView({ part, camp, tariffs, others, onBack }: { part: Part; camp: C
     setMsg(null);
     const r = await f();
     setBusy(null);
-    if (r.error) { setMsg({ ok: false, text: errText(r.error.message) }); return false; }
+    if (r.error) { setMsg({ ok: false, text: key === 'pay' ? campPaymentError(r.error.message, errText) : errText(r.error.message) }); return false; }
     if (r.warning) setMsg({ ok: true, text: r.warning });
-    else if (r.duplicate) setMsg({ ok: true, text: DUPLICATE_REFUND_NOTE });
+    else if (r.duplicate) setMsg({ ok: true, text: key === 'pay' ? campPaymentDuplicateNote() : DUPLICATE_REFUND_NOTE });
     else if (ok) setMsg({ ok: true, text: ok });
     await refresh();
     return true;

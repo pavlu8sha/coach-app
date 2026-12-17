@@ -1,3 +1,4 @@
+import { settingsClub, writeSetting } from '../lib/settingWrite';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { coachError, compareGroups, fmtDate, groupByGroupName, playerTeam, today, errMsg } from '../lib/coach';
@@ -518,9 +519,8 @@ function RequirementEditor({ onBack }: { onBack: () => void }) {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   useEffect(() => {
     void (async () => {
-      const c = await supabase.from('clubs').select('id').limit(1);
-      if (c.error) return setError(errMsg(c.error));
-      const cid = ((c.data ?? []) as { id: string }[])[0]?.id ?? null;
+      const { id: cid, error: clubError } = await settingsClub();
+      if (clubError) return setError(errMsg(clubError));
       if (!cid) return setError(tr('Клуб не найден'));
       setClubId(cid);
       const r = await supabase.from('club_settings').select('value').eq('club_id', cid).eq('key', EQUIPMENT_REQUIRED_KEY).eq('scope', '').maybeSingle();
@@ -532,7 +532,7 @@ function RequirementEditor({ onBack }: { onBack: () => void }) {
     if (!clubId || text === null) return;
     setBusy(true);
     setMsg(null);
-    const r = await supabase.from('club_settings').upsert({ club_id: clubId, key: EQUIPMENT_REQUIRED_KEY, scope: '', value: text.trim(), updated_at: today() }, { onConflict: 'club_id,key,scope' });
+    const r = await writeSetting(clubId, EQUIPMENT_REQUIRED_KEY, '', text.trim());
     setBusy(false);
     setMsg(r.error ? { ok: false, text: tr('Не удалось сохранить текст.') } : { ok: true, text: tr('Текст сохранен. Родители увидят его сразу.') });
   };

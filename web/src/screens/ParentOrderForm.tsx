@@ -133,6 +133,8 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
   if (!kits) return <section className="ks-card" role="status" aria-label={tr('Загрузка')} style={{ padding: 14, minHeight: 220 }}><span className="ks-muted">{tr('Загрузка…')}</span></section>;
 
   const kidName = kids.find(k => k.id === player)?.name ?? '';
+  // Same current/snapshot price as the line total; server still owns all financial calculations.
+  const choices = kits.map(k => ({ kit: k.kit, priceText: money(price(k.kit)) }));
   const renderLines = (ls: FormLine[], upd: (f: (cur: FormLine[]) => FormLine[]) => void, pre: string) => ls.map((l, i) => {
     const list = sizes[l.kit] ?? [];
     const opts = l.size && !list.includes(l.size) ? [l.size, ...list] : list;
@@ -142,11 +144,11 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
     };
     return (
       <div key={i} style={{ display: 'grid', gap: 6, minWidth: 0 }}>
-        <ParentEquipmentCatalog kits={kits} sizes={sizes} value={l.kit} onPick={pick} label={tr('{pre}Позиция {x}', { pre, x: i + 1 })} initiallyOpen={!l.kit} />
+        <ParentEquipmentCatalog kits={choices} sizes={sizes} value={l.kit} onPick={pick} label={tr('{pre}Позиция {x}', { pre, x: i + 1 })} initiallyOpen={!l.kit} />
         <label className="field">{tr('{pre}Позиция {x}', { pre, x: i + 1 })}
           <select aria-label={tr('{pre}Позиция {x}', { pre, x: i + 1 })} value={l.kit} onChange={e => pick(e.target.value)}>
             <option value="">{tr('Выберите')}</option>
-            {kits.map(k => { const none = !(sizes[k.kit]?.length); return <option key={k.kit} value={k.kit} disabled={none && k.kit !== l.kit}>{k.kit}, {money(k.price)}{none ? tr(' (размеры не заданы)') : ''}</option>; })}
+            {choices.map(k => { const none = !(sizes[k.kit]?.length); return <option key={k.kit} value={k.kit} disabled={none && k.kit !== l.kit}>{tr(k.kit)}, {k.priceText}{none ? tr(' (размеры не заданы)') : ''}</option>; })}
           </select>
         </label>
         <div className="ks-pair">

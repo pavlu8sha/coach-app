@@ -17,9 +17,9 @@ describe('«Еще → Меню»', () => {
     fireEvent.click(screen.getByLabelText('На панель: Запросы'));
     fireEvent.click(screen.getByText('Сохранить меню'));
     await waitFor(() => expect(changed).toHaveBeenCalled());
-    const [w] = fake.writes('club_settings', 'upsert') as { key: string; value: string }[];
-    expect(w.key).toBe('admin_menu');
-    expect(JSON.parse(w.value)).toEqual({ bar: ['sessions', 'money', 'players', 'requests'] });
+    const [w] = fake.rpcCalls('club_setting_write') as { setting_key: string; setting_value: string }[];
+    expect(w.setting_key).toBe('admin_menu');
+    expect(JSON.parse(w.setting_value)).toEqual({ bar: ['sessions', 'money', 'players', 'requests'] });
   });
 
   it('больше четырех разделов на панель не пускает', async () => {

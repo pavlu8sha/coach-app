@@ -261,6 +261,10 @@ a.ks-btn { text-decoration: none; }
 /* Заголовок содержательного подраздела (#718, C2), opt-in; уровень h2/h3 выбирает экран. Отступы как у глобального h3, чтобы верстка не сдвигалась. */
 .ks-section-title { margin: 16px 0 8px; font-size: 16px; font-weight: 600; line-height: 1.3; letter-spacing: 0; text-transform: none; color: var(--ks-text); }
 .ks-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ks-card.ks-income-basis { margin-top: 12px; overflow-wrap: anywhere; }
+.ks-income-basis h2 { font-size: 1rem; line-height: 1.3; }
+.ks-income-basis p { color: var(--ks-text-muted); font-size: 0.85rem; margin: 0; }
+.ks-income-basis .ks-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 10px; }
 .ks-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .ks-tile { padding: 10px 12px; border-radius: var(--ks-radius); background: var(--ks-primary-subtle); color: var(--ks-text); font-size: 0.92rem; line-height: 1.3; }
 .ks-tile b { display: block; color: var(--ks-primary); font-size: 0.8rem; margin-bottom: 2px; }
@@ -638,6 +642,14 @@ main.page.ks-edit > *:not(h1) { animation: none; }
 .ks-pcard-actions { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
 .ks-avatar-photo { object-fit: cover; padding: 0; }
 
+.ks-match-team-heading { margin: 20px 0 10px; font-size: 19px; overflow-wrap: anywhere; padding-inline-start: 10px; border-inline-start: 4px solid var(--ks-primary); }
+.ks-competition-heading { margin: 8px 0; font-size: 16px; }
+.ks-btn.ks-competition-card, .ks-btn.ks-competition-disclosure { display: flex; justify-content: space-between; gap: 8px; min-height: var(--ks-tap); text-align: start; }
+.ks-btn.ks-competition-card { padding: 10px 14px; }
+.ks-btn.ks-competition-disclosure { margin: 8px 0; }
+.ks-competition-copy { min-width: 0; overflow-wrap: anywhere; }
+.ks-competition-meta { display: block; margin-top: 3px; color: var(--ks-text-muted); font-weight: 400; }
+
 /* Parent order: photo catalog uses the existing product rows and visual tokens. */
 .ks-shop-catalog { min-width: 0; }
 .ks-shop-catalog summary { font-weight: 650; padding: 8px 0; min-height: var(--ks-tap); cursor: pointer; }
@@ -651,7 +663,7 @@ main.page.ks-edit > *:not(h1) { animation: none; }
 .ks-shop-product[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--ks-primary); }
 .ks-shop-product:focus-visible, .ks-shop-catalog summary:focus-visible { outline: 2px solid var(--ks-primary); outline-offset: 2px; }
 .ks-shop-product:disabled { cursor: not-allowed; }
-.ks-shop-photo { aspect-ratio: 1; display: grid; place-items: center; text-align: center; overflow: hidden; border-radius: 8px; color: var(--ks-text-muted); background: var(--ks-bg); }
-.ks-shop-photo img { display: block; width: 100%; height: 100%; object-fit: contain; background: #fff; }
+.ks-shop-photo { position: relative; aspect-ratio: 1; display: grid; place-items: center; text-align: center; overflow: hidden; border-radius: 8px; color: var(--ks-text-muted); background: var(--ks-bg); }
+.ks-shop-photo img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; background: #fff; }
 .ks-shop-product-name { overflow-wrap: anywhere; font-size: clamp(.8rem, 4vw, .88rem); font-weight: 650; flex: 1; }
 .ks-shop-actions .ks-btn { min-width: 0; width: 100%; white-space: normal; overflow-wrap: anywhere; }

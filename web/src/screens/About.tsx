@@ -1,3 +1,4 @@
+import { TrialInbox } from './TrialJourney';
 import { useState, type ReactNode } from 'react';
 import { useNav, useNavState, useSubEntry } from '../nav';
 import ParentCamps from './ParentCamps';
@@ -322,17 +323,20 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
   const setMaterials = (s: ArticleSection) => nav.push('ab.materials', { s });
 
   const campsOpen = Boolean(useSubEntry('ab.camps'));
+  const inbox = useSubEntry('trial.inbox');
+  if (inbox && role !== 'child') return <TrialInbox />;
   if (campsOpen) return <ParentCamps onBack={() => nav.back()} />;
   if (materials) return <ClubArticles role={role === 'parent' ? 'parent' : 'guest'} section={materials} onBack={() => nav.back()} />;
 
   // «Экипировка» не для гостя (#234): плитки нет, а прямое открытие раздела закрыто. Родителю раздел остается.
   const tiles = role === 'guest' ? TILES.filter(t => t.id !== 'equipment') : TILES;
-  if (open && (open !== 'equipment' || role !== 'guest')) {
+  const showTrial = role !== 'child' && !cabinet;
+  if (open && (open !== 'trial' || showTrial) && (open !== 'equipment' || role !== 'guest')) {
     const Screen = open === 'trial' ? null : SCREENS[open];
     return (
       <main className="page">
         <BackNav onBack={() => nav.back()} managed />
-        {open === 'equipment' ? <Equipment product={product} setProduct={setProduct} onOrder={onOrder} /> : Screen ? <Screen cabinet={cabinet} /> : <TrialForm startOpen />}
+        {open === 'equipment' ? <Equipment product={product} setProduct={setProduct} onOrder={onOrder} /> : Screen ? <Screen cabinet={cabinet} /> : <TrialForm startOpen journey />}
       </main>
     );
   }
@@ -341,9 +345,15 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
       {onBack && <BackNav onBack={onBack} managed />}
       <div className="ks-intro">
         <h1>FC KickStart Tbilisi</h1>
-        <p className="muted">{tr('Футбольная школа в Тбилиси.')} {cabinet ? tr('Выберите раздел.') : tr('Запишитесь на пробную тренировку или выберите раздел.')}</p>
-        {role !== 'child' && !cabinet && <button type="button" className="ks-btn" onClick={() => setOpen('trial')}>{tr('Записаться на пробную')}</button>}
+        <p className="muted">{tr('Футбольная школа в Тбилиси.')} {!showTrial ? tr('Выберите раздел.') : tr('Запишитесь на пробную тренировку или выберите раздел.')}</p>
+        {showTrial && <button type="button" className="ks-btn" onClick={() => setOpen('trial')}>{tr('Записаться на пробную')}</button>}
+        {role !== 'child' && <button type="button" className="ks-btn secondary" onClick={() => nav.push('trial.inbox')}>{tr('Пробные тренировки')}</button>}
         {role !== 'child' && <a className="ks-btn secondary" href={ADMIN_CHAT} target="_blank" rel="noreferrer">{tr('Написать администратору')}</a>}
+        {role === 'guest' && !onBack && !cabinet && (
+          <button type="button" className="ks-btn secondary" onClick={onChangeRole}>
+            {tr('Уже занимаемся — выбрать роль')}
+          </button>
+        )}
       </div>
       {!cabinet && (
         <>
@@ -362,7 +372,7 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
         {tiles.map(t => <CoverTile key={t.id} {...t} onClick={() => setOpen(t.id)} />)}
         <CoverTile id="channel" title={tr('Наш канал')} sub={tr('Новости и фото клуба')} href={CLUB_CHANNEL} />
       </div>
-      {!onBack && (
+      {!onBack && (role !== 'guest' || cabinet) && (
         <button type="button" className="ks-btn secondary" onClick={onChangeRole}>
           {tr('Сменить роль')}
         </button>

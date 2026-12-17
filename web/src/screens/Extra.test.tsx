@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import Extra from './Extra';
+import { setLangForTests } from '../i18n';
 
 const future = '2099-01-10';
 function seed() {
@@ -74,6 +75,39 @@ describe('«Дополнительные»', () => {
     fireEvent.click(btns[btns.length - 1]);
     await waitFor(() => expect(fake.rpcCalls('extra_target_group')).toEqual([{ s: 'e1', g: 'g1', on_: false }]));
     expect(await screen.findByText(/Записанных без допуска: 1/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['ru', 'Личное приглашение', 'Записать игрока', 'Игрок для приглашения', 'Игрок для записи', 'Пригласить', 'Записать'],
+    ['en', 'Personal invitation', 'Book a player', 'Player to invite', 'Player to book', 'Invite', 'Book'],
+  ] as const)('существующая тренировка: личное приглашение и прямая запись не смешиваются (%s)', async (lang, invite, book, inviteInput, bookInput, inviteAction, bookAction) => {
+    setLangForTests(lang);
+    try {
+      seed();
+      fake.db.groups = [{ id: 'g1', name: 'U9' }];
+      fake.db.extra_session_groups = [{ session_id: 'e1', group_id: 'g1' }];
+      fake.db.players = [{ id: 'p9', full_name: 'Кузнецов Лев', status: 'active' }];
+      fake.rpc.extra_target_player = () => 0;
+      fake.rpc.extra_add_player = () => null;
+      render(<Extra />);
+      fireEvent.click(await screen.findByText('10.01.2099 · 20 ₾'));
+
+      const inviteSection = within(await screen.findByRole('region', { name: invite }));
+      const bookSection = within(screen.getByRole('region', { name: book }));
+      const inviteField = inviteSection.getByRole('combobox', { name: inviteInput });
+      const bookField = bookSection.getByRole('combobox', { name: bookInput });
+      expect(inviteField.getAttribute('placeholder')).not.toBe(bookField.getAttribute('placeholder'));
+      fireEvent.change(inviteField, { target: { value: 'Кузн' } });
+      expect(bookField).toHaveValue('');
+      fireEvent.click(await inviteSection.findByRole('button', { name: inviteAction }));
+      await waitFor(() => expect(fake.rpcCalls('extra_target_player')).toEqual([{ s: 'e1', p: 'p9', on_: true }]));
+      expect(fake.rpcCalls('extra_add_player')).toEqual([]);
+
+      fireEvent.change(bookField, { target: { value: 'Кузн' } });
+      fireEvent.click(await bookSection.findByRole('button', { name: bookAction }));
+      await waitFor(() => expect(fake.rpcCalls('extra_add_player')).toEqual([{ s: 'e1', p: 'p9' }]));
+      expect(fake.rpcCalls('extra_target_player')).toHaveLength(1);
+    } finally { setLangForTests('ru'); }
   });
 
   it('оплата со способом, посещение; у тренировки с оплатой удаление закрыто', async () => {
@@ -155,11 +189,25 @@ describe('«Дополнительные»', () => {
     fake.db.extra_sessions[0].cancelled_at = '2099-01-01T00:00:00Z';
     fake.db.extra_sessions[0].cancel_reason = 'Дождь';
     render(<Extra />);
-    expect(await screen.findByText(/Отменена/)).toBeInTheDocument();
+    expect(await screen.findByText('Отменена')).toHaveClass('ks-pill', 'danger');
     fireEvent.click(screen.getByText('10.01.2099 · 20 ₾'));
     expect(await screen.findByText(/Тренировка отменена: Дождь/)).toBeInTheDocument();
     expect(screen.queryByText('Записать игрока')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Отметить оплату' })).toBeNull();
+  });
+
+  it('shows a danger badge only for cancelled sessions in English', async () => {
+    seed();
+    fake.db.extra_sessions.push({ ...fake.db.extra_sessions[0], id: 'e2', place: 'Cancelled fixture', cancelled_at: '2099-01-01T00:00:00Z' });
+    setLangForTests('en');
+    try {
+      render(<Extra />);
+      expect(await screen.findByRole('button', { name: /Cancelled fixture.*Cancelled/ })).toBeEnabled();
+      expect(screen.getByText('Cancelled')).toHaveClass('ks-pill', 'danger');
+      expect(within(screen.getByRole('button', { name: /Зал/ })).queryByText('Cancelled')).not.toBeInTheDocument();
+    } finally {
+      setLangForTests(null);
+    }
   });
 
   it('очередь ожидания видна администратору в карточке тренировки', async () => {

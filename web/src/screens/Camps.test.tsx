@@ -60,6 +60,30 @@ describe('«Сборы»', () => {
       expect(await openList()).toBe('Гости\n1 — Гость Алекс — № —\n\nU9\n1 — Иванов Петр — №7\n2 — Сидоров Ян — № —');
     });
 
+    it('показывает актуальный номер рядом с именем участника в обоих порядках, не меняя сводку оплаты и список', async () => {
+      seed();
+      const parts = fake.db.camp_participants as Array<Record<string, any>>;
+      const longName = 'Иванов Петр Оченьдлиннаяфамилия';
+      parts[0].players.full_name = longName;
+      parts[0].players.player_profiles = { jersey_number: 7, jersey_team: playerTeam('U9-A'), jersey_season_start: season() };
+      parts[2].players.player_profiles = { jersey_number: 4, jersey_team: playerTeam('U11'), jersey_season_start: '2001-09-01' };
+      parts.push({ id: 'cp4', camp_id: 'c1', player_id: null, guest_name: 'Гость Алекс', tariff_id: 't1', amount: 850, status: 'registered', players: null, camp_tariffs: { name: 'Футболист' }, camp_payments: [] });
+
+      render(<Camps />);
+      fireEvent.click(await screen.findByText('Зимний лагерь'));
+      for (const order of ['По группам', 'Сначала новые', 'Сначала старые']) {
+        fireEvent.click(await screen.findByRole('tab', { name: order }));
+        expect(await screen.findByText(longName + ' · №7')).toBeInTheDocument();
+        expect(screen.getByText('Сидоров Ян', { selector: '.ks-row-title' })).toBeInTheDocument();
+        expect(screen.getByText('Гость Алекс', { selector: '.ks-row-title' })).toBeInTheDocument();
+        expect(screen.queryByText(/№(?:0|4)\b/)).toBeNull();
+        expect(screen.getAllByText('100 ₾ из 850 ₾').length).toBeGreaterThan(0);
+      }
+      fireEvent.click(screen.getByRole('tab', { name: 'Список' }));
+      const text = (screen.getByLabelText('Список') as HTMLTextAreaElement).value;
+      expect(text).toBe(`Гости\n1 — Гость Алекс — № —\n\nU9\n1 — ${longName} — №7\n2 — Сидоров Ян — № —`);
+    });
+
     it('Н1.1: номер прошлого сезона или другой команды не показывается; пустое значение не 0', async () => {
       seed();
       const parts = fake.db.camp_participants as Array<Record<string, any>>;
@@ -89,7 +113,7 @@ describe('«Сборы»', () => {
 
   it('платеж: вид, сумма и дата уходят в camp_pay', async () => {
     seed();
-    fake.rpc.camp_pay = () => 'new';
+    fake.rpc.camp_pay = () => ({ id: 'fixture-paid', duplicate: false });
     render(<Camps />);
     fireEvent.click(await screen.findByText('Зимний лагерь'));
     fireEvent.click(await screen.findByText('Сидоров Ян'));
@@ -100,6 +124,35 @@ describe('«Сборы»', () => {
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Записать' }));
     await waitFor(() => expect(fake.rpcCalls('camp_pay')).toHaveLength(1));
     expect(fake.rpcCalls('camp_pay')[0]).toMatchObject({ pid: 'cp2', amt: 250.5, k: 'payment', mth: 'Наличные' });
+  });
+
+  it('оплата сбора: после потерянного ответа повтор возвращает подтверждение, следующий платеж получает новый ключ', async () => {
+    seed();
+    fake.rpc.camp_pay = () => {
+      const number = fake.rpcCalls('camp_pay').length;
+      if (number === 1) return { error: { message: 'network' } };
+      return { id: number === 2 ? 'first' : 'second', duplicate: number === 2 };
+    };
+    render(<Camps />);
+    fireEvent.click(await screen.findByText('Зимний лагерь'));
+    fireEvent.click(await screen.findByText('Сидоров Ян'));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Оплата' }));
+    const submit = async () => {
+      fireEvent.change(screen.getAllByLabelText('Сумма, ₾')[0], { target: { value: '100' } });
+      fireEvent.change(screen.getByLabelText(/^Способ/), { target: { value: 'Наличные' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Записать платеж' }));
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Записать' }));
+    };
+    await submit();
+    expect(await screen.findByText(/Нет связи/)).toBeInTheDocument();
+    await submit();
+    expect(await screen.findByText('Этот платеж за сбор уже был записан ранее, второй не создан.')).toBeInTheDocument();
+    await submit();
+    expect(await screen.findByText('Платеж записан.')).toBeInTheDocument();
+    const [first, retry, separate] = fake.rpcCalls('camp_pay');
+    expect(first.req).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(retry.req).toBe(first.req);
+    expect(separate.req).not.toBe(first.req);
   });
 
   it.each([

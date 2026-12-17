@@ -2,19 +2,19 @@ import { useState } from 'react';
 import { tr } from '../i18n';
 import { defaultPhoto } from '../lib/photos';
 
-// These photographs already exist in the app and in the approved shop mockup.
-// Match exact catalog names; do not infer that a similarly named custom item uses the same photo.
+// The size catalog (0237) uses «форма», while the club showcase also uses «комплект».
+// Match only these documented aliases. Never change the actual order or size lookup key.
 const PHOTO_BY_KIT = new Map([
-  ['Тренировочный комплект', 'kit-train'],
-  ['Игровой комплект', 'kit-game'],
-  ['Вратарский комплект', 'kit-gk'],
-  ['Спортивный костюм', 'suit'],
-  ['Дождевик', 'rain-front'],
+  ['тренировочная форма', 'kit-train'], ['тренировочный комплект', 'kit-train'],
+  ['игровая форма', 'kit-game'], ['игровой комплект', 'kit-game'],
+  ['вратарская форма', 'kit-gk'], ['вратарский комплект', 'kit-gk'],
+  ['спортивный костюм', 'suit'], ['дождевик', 'rain-front'],
 ]);
 
 function ProductPhoto({ kit }: { kit: string }) {
   const [failed, setFailed] = useState(false);
-  const key = PHOTO_BY_KIT.get(kit);
+  // Only bundled product photos: legacy club_photos has a global key, not a club-scoped override.
+  const key = PHOTO_BY_KIT.get(kit.trim().replace(/\s+/g, ' ').toLowerCase());
   return <span className="ks-shop-photo">
     {key && !failed
       ? <img src={defaultPhoto(key)} alt="" loading="lazy" onError={() => setFailed(true)} />
@@ -23,7 +23,7 @@ function ProductPhoto({ kit }: { kit: string }) {
 }
 
 export function ParentEquipmentCatalog({ kits, sizes, value, onPick, label, initiallyOpen }: {
-  kits: { kit: string; price: number }[];
+  kits: { kit: string; priceText: string }[];
   sizes: Record<string, string[]>;
   value: string;
   onPick: (kit: string) => void;
@@ -35,13 +35,13 @@ export function ParentEquipmentCatalog({ kits, sizes, value, onPick, label, init
   return <details className="ks-shop-catalog" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
     <summary>{tr('Каталог с фото')}</summary>
     <div className="ks-shop-grid" role="group" aria-label={tr("Каталог: {x}", { x: label })}>
-      {kits.map(({ kit, price }) => {
+      {kits.map(({ kit, priceText }) => {
         const unavailable = !sizes[kit]?.length && kit !== value;
         return (
           <button key={kit} type="button" className="ks-shop-product" aria-pressed={kit === value} disabled={unavailable} onClick={() => onPick(kit)}>
             <ProductPhoto kit={kit} />
             <span className="ks-shop-product-name">{tr(kit)}</span>
-            <b>{price} ₾</b>
+            <b>{priceText}</b>
             {unavailable && <small className="ks-muted">{tr('Размеры не заданы')}</small>}
           </button>
         );
