@@ -9,6 +9,8 @@ import PaymentInfo from './PaymentInfo';
 import { errMsg } from '../lib/coach';
 import { locale, tr } from '../i18n';
 
+import ParentPaymentHistory from './ParentPaymentHistory';
+
 interface Kid { id: string; name: string; months: { month: string; sum: number }[]; pay?: PayMode | null }
 interface Debt { player_id: string; month: string; tariff: number; paid: number; debt: number }
 // match, event, club_event: с 0292 (взносы матчей и событий, мероприятия клуба), подписи как в «Все долги»
@@ -126,6 +128,7 @@ export default function Payments() {
         return (
         <section className="ks-card" key={k.id}>
           <h2>{k.name}</h2>
+          <ParentPaymentHistory player={k.id} name={k.name} />
           {modeLine && <p className="muted">{modeLine}</p>}
           {(debts.some(d => d.player_id === k.id) || dues.some(d => d.player_id === k.id && d.debt > 0)) && (
             <div className="debt">
