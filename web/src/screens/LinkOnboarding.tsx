@@ -1,3 +1,4 @@
+import { TrialInbox } from './TrialJourney';
 import { useState, type ReactNode } from 'react';
 import { useNav, useSubEntry } from '../nav';
 import { BackNav } from '../ui/nav';
@@ -61,6 +62,10 @@ export default function LinkOnboarding({ reqs, onApproved, onOpenStatus, onGuest
     />
   );
 
+  const inbox = useSubEntry('trial.inbox');
+  if (inbox) return <TrialInbox />;
+  const trials = <button type="button" className="ks-btn secondary" onClick={() => nav.push('trial.inbox')}>{tr('Пробные тренировки')}</button>;
+
   if (waiting > 0 && !searching) {
     return (
       <main className="page">
@@ -70,6 +75,7 @@ export default function LinkOnboarding({ reqs, onApproved, onOpenStatus, onGuest
         <button type="button" className="ks-btn secondary" style={{ marginTop: 12 }} onClick={openSearch}>
           {tr('Добавить другого ребенка')}
         </button>
+        {trials}
       </main>
     );
   }
@@ -92,6 +98,7 @@ export default function LinkOnboarding({ reqs, onApproved, onOpenStatus, onGuest
         <button type="button" className="ks-btn secondary" style={{ marginTop: 12 }} onClick={openSearch}>
           {tr('Найти другого ребенка')}
         </button>
+        {trials}
       </main>
     );
   }
@@ -120,6 +127,7 @@ export default function LinkOnboarding({ reqs, onApproved, onOpenStatus, onGuest
             </button>
           </p>
         )}
+        {trials}
       </main>
     );
   }

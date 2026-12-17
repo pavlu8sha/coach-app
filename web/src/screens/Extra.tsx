@@ -263,7 +263,7 @@ function View({ session, onBack }: { session: Session; onBack: () => void }) {
 
       <section aria-label={tr('Записать игрока')}>
         <h3 className="ks-section-title">{tr('Записать игрока')}</h3>
-        <p className="ks-muted">{tr('Игрок сразу попадёт в список записанных, если есть место.')}</p>
+        <p className="ks-muted">{tr('Игрок сразу попадет в список записанных, если есть место.')}</p>
         <SearchInput label={tr('Игрок для записи')} placeholder={tr('Записать: от 2 букв')} value={q} onChange={setQ} suggestions={found.map(f => f.full_name)} />
         {found.map(p => (
           <ListRow key={p.id} avatar={p.full_name} title={p.full_name} end={<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} disabled={busy === 'a' + p.id} onClick={() => void clashConfirmed(ask, 'extra', session.id, p.id, p.full_name).then(go => go ? run('a' + p.id, () => supabase.rpc('extra_add_player', { s: session.id, p: p.id }), tr('Записан.')).then(ok => { if (ok) setQ(''); }) : undefined)}>{tr('Записать')}</button>} />

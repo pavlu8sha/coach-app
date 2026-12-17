@@ -72,6 +72,8 @@ insert into g_indirect values
 -- Функции, вызывающие общие варианты (3 арг. enqueue_notification / 4 арг. enqueue_direction_notification) сознательно:
 create temp table g_general_callers (sig regprocedure primary key) on commit drop;
 insert into g_general_callers values
+  -- #991: сервисные сообщения о заявке без данных игрока.
+  ('lead_submit(bigint,text,text,text,integer,text)'), ('trial_move(uuid,integer,text,jsonb)'), ('trial_reminders()'),
   ('enqueue_to_admins(text,text)'), ('camp_enqueue_admins(text,text,uuid)'), ('camp_notify_application()'),
   -- #644: фиксированный camp_signup для администраторов одного клуба, не рассылка родителям.
   ('camp_enqueue_signup_admins(uuid,text,uuid)'),
@@ -113,7 +115,7 @@ $$;
 -- ===== 1. классификация согласована с базой =====
 select is((select count(*)::int from pg_proc p join g_direct d on p.oid = d.sig::oid where p.pronamespace = 'public'::regnamespace), 6, 'К2. прямых адресных функций 6, все в схеме public');
 select is((select count(*)::int from g_indirect i join pg_proc p on p.oid = i.sig::oid), 3, 'К3. косвенных адресных функций 3');
-select is((select count(*)::int from g_general_callers i join pg_proc p on p.oid = i.sig::oid), 11, 'К4. функций с сознательным общим вызовом 11');
+select is((select count(*)::int from g_general_callers i join pg_proc p on p.oid = i.sig::oid), 14, 'К4. функций с сознательным общим вызовом 14');
 select is((select count(*)::int from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('enqueue_notification', 'enqueue_direction_notification')), 4, 'К5. перегрузок enqueue_notification и enqueue_direction_notification две и две: новая перегрузка требует пересмотра стража');
 select is((select count(*)::int from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('rsvp_notify_parent', 'waitlist_notify', 'camp_broadcast_send', 'enqueue_to_guardians', 'booking_family_notice')), 5, 'К6. у остальных адресных функций нет перегрузок (сигнатура однозначна)');
 select is((select count(*)::int from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.prosrc ~* 'execute[^;]*notifications')), 0, 'К7. динамического SQL с notifications нет (страж его не видит)');
