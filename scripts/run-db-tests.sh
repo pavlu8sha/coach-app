@@ -1054,16 +1054,24 @@ DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_schedule_day_change.sh || fail=1
 echo "== db/tests/concurrency_notifications_release.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_notifications_release.sh || fail=1
 # Откат 0331 (#1004): функции нет, preflight дает NOT_APPLIED; повторное применение возвращает APPLIED и тест проходит.
+# Своя чистая база: к этому месту тесты конкурентности уже оставили в "$DB" свои клубы и уведомления, а тест 0331 считает точные числа.
 echo "== rollback 0331 (db/ops/rollback-0331-attention-notify-failed.sql)"
-st331() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0331_attention_notify_failed" {print $3}'; }
-if $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0331-attention-notify-failed.sql >/dev/null 2>&1 \
-   && [ "$($PSQL -q -At -d "$DB" -c "select to_regprocedure('public.notifications_failed_recent()') is null")" = t ] \
+rb331="${DB}_rb331"
+$PSQL -q -d postgres -c "drop database if exists $rb331" -c "create database $rb331"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb331" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$rb331" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0331: миграция $f не применилась"; fail=1; }
+done
+st331() { $PSQL -q -At -d "$rb331" -f db/ops/preflight.sql | awk -F'|' '$1 == "0331_attention_notify_failed" {print $3}'; }
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rb331" -f db/ops/rollback-0331-attention-notify-failed.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -q -At -d "$rb331" -c "select to_regprocedure('public.notifications_failed_recent()') is null")" = t ] \
    && [ "$(st331)" = NOT_APPLIED ] \
-   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0331_attention_notify_failed.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb331" -f db/migrations/0331_attention_notify_failed.sql >/dev/null 2>&1 \
    && [ "$(st331)" = APPLIED ] \
-   && out331=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/tests/rls_attention_notify_failed_test.sql 2>&1) \
+   && out331=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$rb331" -f db/tests/rls_attention_notify_failed_test.sql 2>&1) \
    && ! printf '%s\n' "$out331" | grep -q '^not ok'; then
   echo "ok - rollback 0331 убрал функцию, preflight NOT_APPLIED; повторное применение дает APPLIED и тест проходит"
-else echo "not ok - rollback 0331 не отработал"; fail=1; fi
+else echo "${out331:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0331 не отработал"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb331"
 $PSQL -q -d postgres -c "drop database if exists $DB"
 [ "$fail" = 0 ] && echo "Все тесты доступа прошли" || { echo "ЕСТЬ ПАДЕНИЯ"; exit 1; }
