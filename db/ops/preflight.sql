@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0319 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0321 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -602,6 +602,24 @@ with m(migration, applied) as (values
     and to_regprocedure('public.trial_reminders()') is not null
     and not has_function_privilege('authenticated',to_regprocedure('public.trial_reminders()'),'execute')
     and exists(select from information_schema.columns where table_schema = 'public' and table_name = 'trials' and column_name='revision')
+  ),false)),
+  ('0321_club_settings_audit', coalesce((
+    exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'club_settings'
+      and column_name = 'changed_at' and data_type = 'timestamp with time zone')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_setting_write(uuid,text,text,text)')
+      and p.prosecdef and p.proconfig = array['search_path=""']
+      and has_function_privilege('authenticated', p.oid, 'execute')
+      and not has_function_privilege('anon', p.oid, 'execute'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_setting_history(uuid,bigint,integer)')
+      and p.prosecdef and p.proconfig = array['search_path=""']
+      and has_function_privilege('authenticated',p.oid,'execute')
+      and not has_function_privilege('anon',p.oid,'execute') and not has_function_privilege('service_role',p.oid,'execute'))
+    and exists (select 1 from pg_class t join pg_namespace n on n.oid=t.relnamespace
+      where n.nspname='club_settings_private' and t.relname='audit_actor' and t.relkind='r'
+      and t.relrowsecurity and not has_table_privilege('authenticated',t.oid,'select,insert,update,delete')
+      and not has_table_privilege('service_role',t.oid,'select,insert,update,delete'))
+    and (select count(*) from pg_trigger where tgrelid = to_regclass('public.club_settings')
+      and tgname in ('club_setting_stamp','club_setting_audit') and tgenabled in ('O','A')) = 2
   ),false)),
   ('0294_camp_signup_notify_toggle', coalesce((
     to_regprocedure('public.camp_signup_notify_enabled(uuid)') is not null

@@ -53,7 +53,7 @@ select is(
         -- 0070: время дополнительной тренировки; функция администратора, внутри проверяется is_admin()
         'extra_set_time',
         -- 0040: старт подсчёта баллов
-        'points_start', 'set_points_start',
+        'points_start', 'set_points_start', 'club_setting_write', 'club_setting_history',
         -- 0117: версии правил баллов; обе функции администратора проверяют is_admin() внутри
         'points_rules_list', 'points_rules_save',
         -- 0122: технический результат матча; админ или тренер, проверка внутри
