@@ -44,8 +44,11 @@ export function fromTbilisiLocal(local: string): string {
 export function parseFee(input: string): { value: number | null } | { error: string } {
   const t = input.trim().replace(',', '.');
   if (!t) return { value: null };
-  if (!/^\d+(\.\d{1,2})?$/.test(t)) return { error: tr('Взнос за матч: укажите сумму числом, например 30 или 30,5.') };
-  return { value: Number(t) };
+  const value = Number(t);
+  if (!/^\d+(\.\d{1,2})?$/.test(t) || !Number.isFinite(value) || value >= 100_000_000) {
+    return { error: tr('Взнос за матч: укажите сумму числом, например 30 или 30,5.') };
+  }
+  return { value };
 }
 /** «30 ₾» с неразрывным пробелом (кошелек не переносится на следующую строку) */
 export const feeText = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)}\u00a0₾`;
@@ -53,7 +56,8 @@ export const feeText = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)}
 export const feeAllowed = (kind: 'friendly' | 'game', eventKind: string | undefined) => kind === 'friendly' || !eventKind || eventKind === 'cup';
 
 const ERRORS: [string, string][] = [
-  ['bad fee', tr('Сумма взноса не может быть отрицательной')],
+  ['invalid guest fee', tr('Укажите взнос с игрока больше нуля.')],
+  ['guest fee unavailable', tr('Гостевой взнос недоступен для этого матча.')],
   ['fee not allowed', tr('У матча чемпионата или фестиваля взноса нет: он на событие')],
   ['answers are closed', tr('Прием ответов закрыт')],
   ['only admin can cancel or reschedule', tr('Отменять и переносить матч может только администратор')],
@@ -80,6 +84,8 @@ const ERRORS: [string, string][] = [
   ['forbidden', tr('Нет доступа')],
 ];
 export function rsvpError(message: string): string {
+  if (message.includes('bad fee amount')) return tr('Укажите корректную сумму взноса.');
+  if (message.includes('bad fee')) return tr('Сумма взноса не может быть отрицательной');
   const hit = ERRORS.find(([k]) => message.includes(k));
   return hit ? hit[1] : fallbackError(message);
 }

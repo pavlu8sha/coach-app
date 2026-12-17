@@ -228,7 +228,7 @@ describe('«Отметки»: несохраненные отметки (UI-016)
 });
 
 describe('«Отметки»: вкладка «Индивидуальные»', () => {
-  it('показывает занятия выбранной даты, отметка идет в ind_set_attended', async () => {
+  it('показывает занятия выбранной даты, отметка сохраняется одним пакетом', async () => {
     const t = today();
     seed();
     fake.db.individual_sessions = [];
@@ -237,14 +237,19 @@ describe('«Отметки»: вкладка «Индивидуальные»', 
       { session_id: 's1', starts_at: `${t}T19:00:00`, topic: 'Дриблинг', goalkeepers: true, player_id: 'p2', full_name: 'Сидоров Ян', attended: false },
     ];
     fake.rpc.extra_roster_list = () => [];
-    fake.rpc.ind_set_attended = () => null;
+    const marks = [
+      { player_id: 'p1', full_name: 'Иванов Петр', attended: null, version: 'v1' },
+      { player_id: 'p2', full_name: 'Сидоров Ян', attended: false, version: 'v2' },
+    ];
+    fake.rpc.training_attendance_snapshot = () => marks;
+    fake.rpc.training_attendance_save_batch = () => [{ ...marks[0], attended: true, version: 'v3' }, marks[1]];
     render(<Sessions groups={groups} />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Индивидуальные' }));
     fireEvent.click(await screen.findByText('Записано: 2'));
     expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
     fireEvent.click(within(screen.getByRole('group', { name: 'Посещаемость: Иванов Петр' })).getByRole('button', { name: 'Был' }));
     fireEvent.click(screen.getByText('Сохранить отметки'));
-    await waitFor(() => expect(fake.rpcCalls('ind_set_attended')).toEqual([{ s: 's1', p: 'p1', was: true }]));
+    await waitFor(() => expect(fake.rpcCalls('training_attendance_save_batch')).toEqual([{ p_kind: 'ind', p_session: 's1', p_updates: [{ player_id: 'p1', version: 'v1', was: true }] }]));
   });
 
   it('если занятий на дату нет, говорит об этом', async () => {

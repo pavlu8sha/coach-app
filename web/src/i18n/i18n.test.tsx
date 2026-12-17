@@ -239,10 +239,25 @@ describe('экран на английском', () => {
       expect(rest.match(/[А-Яа-я][^\n]*/g) ?? [], f).toEqual([]);
     }
     expect(SOURCES['../lib/clubEvents.ts']).toContain("export const EXEMPT_REASON = 'Освобождение от оплаты';");
-    expect(SOURCES['../screens/Schedule.tsx']).toContain('<strong>{tr(DAYS[s.weekday])}</strong>');
+    // DAYS в «Расписании» уже собран через tr(): второй вызов не нужен
+    expect(SOURCES['../screens/Schedule.tsx']).toContain('<strong>{DAYS[s.weekday]}</strong>');
     setLangForTests('en');
     expect(tr('Лимит: {x} · Свободно: {x2}', { x: 20, x2: 3 })).toBe('Limit: 20 · Free: 3');
     expect(tr('Сбор не найден')).toBe('Camp not found');
+  });
+  it('Я21: плашка предпросмотра, сообщения «Должников» и ошибка повторного платежа переводятся; успех в «Должниках» не определяется по русскому тексту', () => {
+    const app = SOURCES['../App.tsx'];
+    expect(app).not.toMatch(/<span>Режим просмотра/);
+    expect(app).toContain("tr('Режим просмотра: {x}', { x: tr(PREVIEW_LABEL[preview]) })");
+    expect(app).toContain("{tr('Выйти')}</button>");
+    const debtors = SOURCES['../screens/Debtors.tsx'];
+    expect(debtors).not.toMatch(/\/\^\(Создано\|Скопировано/);
+    expect(debtors).toContain('{tr(msg.text)}');
+    expect(SOURCES['../lib/paymentAdd.ts']).toContain("tr('Платеж с такими данными уже записан с другими параметрами. Проверьте список платежей игрока.')");
+    setLangForTests('en');
+    expect(tr('Режим просмотра: {x}', { x: tr('Гость') })).toBe('Preview mode: Guest');
+    expect(tr('Этот платеж уже был записан ранее, второй не создан.')).not.toBe('Этот платеж уже был записан ранее, второй не создан.');
+    expect(tr('Платеж с такими данными уже записан с другими параметрами. Проверьте список платежей игрока.')).not.toMatch(/[А-Яа-я]/);
   });
   it('Я11: у тренера переключатель языка стоит на вкладке «Группа»', async () => {
     const { default: GroupSrc } = await import('../screens/Group?raw');

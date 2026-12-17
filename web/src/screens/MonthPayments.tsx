@@ -5,6 +5,7 @@ import { BAR_COLOR, payBarTone } from '../lib/seasonStats';
 import { isMissingColumn, perVisitMonth, type PayMode } from '../lib/payMode';
 import { DEBT_START } from '../lib/debtSeason';
 import { supabase } from '../lib/supabase';
+import { usePaymentIntakeBranch } from '../ui/PaymentIntakeBranch';
 import { addPayment, paymentError, DUPLICATE_PAYMENT_NOTE } from '../lib/paymentAdd';
 import { EmptyState, Pill, SearchInput, SwitchRow } from '../ui/components';
 import { CLOSURE_LABELS, closureFlags, useClosure, type ClosureKind } from '../ui/ClosureSheet';
@@ -173,7 +174,7 @@ export default function MonthPayments() {
         <SwitchRow id="md" label={tr('Только должники')} checked={onlyDebt} onChange={setOnlyDebt} />
       </div>
       <SearchInput value={q} onChange={setQ} placeholder={tr('Поиск по ФИ')} label={tr('Поиск по ФИ')} />
-      {note && <p className="ks-muted" role="status">{note}</p>}
+      {note && <p className="ks-muted" role="status">{tr(note)}</p>}
       {!players ? <Loading /> : (
         <>
           {noMode && (
@@ -221,6 +222,7 @@ export default function MonthPayments() {
 }
 
 export function Row({ player, title, month, tariff, got, sub, paidUp, uncalc = false, advance = false, open, onOpen, onSaved }: { player: Player; title?: string; month: string; tariff: number | null; got: number; sub?: Sub; paidUp: boolean; uncalc?: boolean; advance?: boolean; open: boolean; onOpen: () => void; onSaved: (note?: string) => void }) {
+  const intake = usePaymentIntakeBranch(open && !uncalc ? player.id : null);
   const [amount, setAmount] = useState(String(Math.max((tariff ?? 0) - got, 0) || ''));
   const [date, setDate] = useState(today());
   const [method, setMethod] = useState('');
@@ -242,9 +244,11 @@ export function Row({ player, title, month, tariff, got, sub, paidUp, uncalc = f
     if (!method) return setErr(tr('Выберите способ оплаты.'));
     if (!amount.trim() || !Number.isFinite(num) || num === 0 || Math.abs(num) > 100000) return setErr(tr('Введите сумму (не ноль).'));
     if (date > today()) return setErr(tr('Дата платежа не может быть в будущем.'));
+    const selected = await intake.resolve();
+    if (!selected) return setErr(intake.problem);
     setBusy(true);
     setErr(null);
-    const r = await addPayment({ player_id: player.id, amount: num, paid_on: date, for_month: month, method });
+    const r = await addPayment({ player_id: player.id, amount: num, paid_on: date, for_month: month, method }, { branch: selected.branch });
     setBusy(false);
     if (r.error) return setErr(paymentError(r.error));
     onSaved(r.warning ?? (r.duplicate ? DUPLICATE_PAYMENT_NOTE : undefined));
@@ -269,6 +273,7 @@ export function Row({ player, title, month, tariff, got, sub, paidUp, uncalc = f
             <label className="field">{tr('Дата')}<input type="date" value={date} max={today()} onChange={e => setDate(e.target.value)} /></label>
             <label className="field">{tr('Способ')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option>{METHODS.map(m => <option key={m}>{m}</option>)}</select></label>
           </div>
+          {intake.field}
           {err && <p className="error">{err}</p>}
           <button type="button" className="ks-btn" disabled={busy} onClick={() => void save()}>{tr('Записать платеж')}</button>
           <p className="ks-muted" style={{ fontSize: 13, marginTop: 6 }}>{tr('Запись нельзя изменить или удалить: ошибку исправляют записью с минусом.')}</p>

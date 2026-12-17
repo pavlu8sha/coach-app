@@ -12,7 +12,7 @@ describe('Ошибка загрузки задолженности родите�
 
   it('не выдает ошибку RPC за отсутствие долга и позволяет повторить загрузку', async () => {
     fake.rpc.parent_debts = () => ({ data: null, error: { message: 'RPC unavailable' } });
-    fake.rpc.parent_dues = () => [];
+    fake.rpc.parent_dues_with_payment_status = () => [];
 
     render(<Payments />);
 
