@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0323 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0343 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -373,6 +373,15 @@ with m(migration, applied) as (values
   ), false)),
   ('0277_owner_income_services', coalesce((to_regprocedure('public.owner_income_services(date)') is not null and (select p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = to_regprocedure('public.owner_income_services(date)')) and not exists (select 1 from pg_proc p cross join unnest(array['anon', 'service_role']) r where p.oid = to_regprocedure('public.owner_income_services(date)') and has_function_privilege(r, p.oid, 'execute')) and has_function_privilege('authenticated', to_regprocedure('public.owner_income_services(date)'), 'execute') and not exists (select 1 from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where p.oid = to_regprocedure('public.owner_income_services(date)') and a.grantee = 0)), false)),
   ('0323_parent_payment_history', coalesce((to_regprocedure('public.parent_payment_history(uuid,integer,integer,text)') is not null and (select p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""'] and p.prosrc like '%original.id = mp.cancels%' and p.prosrc like '%original.id = tp.cancels%' from pg_proc p where p.oid = to_regprocedure('public.parent_payment_history(uuid,integer,integer,text)')) and not exists (select 1 from pg_proc p cross join unnest(array['anon', 'service_role']) r where p.oid = to_regprocedure('public.parent_payment_history(uuid,integer,integer,text)') and has_function_privilege(r, p.oid, 'execute')) and has_function_privilege('authenticated', to_regprocedure('public.parent_payment_history(uuid,integer,integer,text)'), 'execute') and not exists (select 1 from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where p.oid = to_regprocedure('public.parent_payment_history(uuid,integer,integer,text)') and a.grantee = 0)), false)),
+  ('0343_booking_weekend_preview', exists (
+    select 1 from pg_proc p
+    where p.oid = to_regprocedure('public.booking_weekend_preview()')
+      and p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
+      and has_function_privilege('authenticated', p.oid, 'execute')
+      and not has_function_privilege('anon', p.oid, 'execute')
+      and not has_function_privilege('service_role', p.oid, 'execute')
+      and not exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0)
+  )),
   ('0279_player_jersey_duplicates', coalesce((
     to_regprocedure('public.player_team(text)') is not null
     and to_regprocedure('public.player_profiles_before_write()') is not null
