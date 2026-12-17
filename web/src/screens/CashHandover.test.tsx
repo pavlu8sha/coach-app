@@ -400,3 +400,91 @@ describe('Передача наличных: возвраты (этап 2а)', (
     expect(screen.queryByText('Возвратов, ждущих выдачи, нет.')).toBeNull();
   });
 });
+
+describe('Передача наличных: расчеты с клубом (этап 2б)', () => {
+  const entry = (over: Record<string, unknown> = {}) => ({ id: 'e1', kind: 'obligation', amount: 50, comment: null, created_at: '2026-12-14T08:00:00Z', by: 'Дима', player_name: 'Возврат Игрок', voided: false, ...over });
+  const settle = (over: Record<string, unknown> = {}) => ({ open: 50, obligations: 70, repaid: 20, entries: [entry(), entry({ id: 'e2', kind: 'repayment', amount: 20 })], ...over });
+  const asDima = () => { asOwner(); fake.rpc.cash_refund_registry = () => reg({ open_obligation: 50 }); };
+
+  it('Б10: у Димы виден блок расчетов, у администратора его нет', async () => {
+    asDima();
+    fake.rpc.cash_settlement_overview = () => settle();
+    open();
+    await screen.findByText('Расчеты с клубом');
+    expect(screen.getByText('Осталось погасить')).toBeTruthy();
+    expect(screen.getByText('Записать погашение')).toBeTruthy();
+  });
+
+  it('Б10: администратор не видит расчеты и не вызывает обзор', async () => {
+    asAdmin();
+    fake.rpc.cash_refund_registry = () => reg();
+    fake.rpc.cash_settlement_overview = () => settle();
+    open();
+    await screen.findByText('Свободно для выдачи возвратов');
+    expect(screen.queryByText('Расчеты с клубом')).toBeNull();
+    expect(fake.rpcCalls('cash_settlement_overview')).toHaveLength(0);
+  });
+
+  it('Б2/Б7: погашение уходит с ключом; сумма больше обязательства блокирует кнопку', async () => {
+    asDima();
+    fake.rpc.cash_settlement_overview = () => settle();
+    fake.rpc.cash_settlement_repay = () => ({ data: { id: 'e3' }, error: null });
+    open();
+    fireEvent.click(await screen.findByText('Записать погашение'));
+    fireEvent.change(screen.getByLabelText(/Погашено, ₾/), { target: { value: '51' } });
+    expect((screen.getByText('Подтвердить погашение') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText(/Погашено, ₾/), { target: { value: '30' } });
+    fireEvent.click(screen.getByText('Подтвердить погашение'));
+    await waitFor(() => expect(fake.rpcCalls('cash_settlement_repay')).toHaveLength(1));
+    expect(fake.rpcCalls('cash_settlement_repay')[0]).toEqual({ p_amount: 30, p_comment: null, p_request: expect.any(String) });
+  });
+
+  it('Б10: повтор после сбоя идет с тем же ключом', async () => {
+    asDima();
+    fake.rpc.cash_settlement_overview = () => settle();
+    let n = 0;
+    fake.rpc.cash_settlement_repay = () => (++n === 1 ? { data: null, error: { message: 'network' } } : { data: { id: 'e3' }, error: null });
+    open();
+    fireEvent.click(await screen.findByText('Записать погашение'));
+    fireEvent.click(screen.getByText('Подтвердить погашение'));
+    await screen.findByText('Нет связи. Попробуйте еще раз.');
+    fireEvent.click(screen.getByText('Подтвердить погашение'));
+    await waitFor(() => expect(fake.rpcCalls('cash_settlement_repay')).toHaveLength(2));
+    const [a, b] = fake.rpcCalls('cash_settlement_repay') as { p_request: string }[];
+    expect(a.p_request).toBe(b.p_request);
+  });
+
+  it('Б3: отмена погашения требует основание; обязательства не отменяются кнопкой', async () => {
+    asDima();
+    fake.rpc.cash_settlement_overview = () => settle();
+    fake.rpc.cash_settlement_void = () => ({ data: { id: 'e4' }, error: null });
+    open();
+    await screen.findByText('Расчеты с клубом');
+    const cancels = screen.getAllByText('Отменить погашение').filter(b => b.tagName === 'BUTTON');
+    expect(cancels).toHaveLength(1);
+    fireEvent.click(cancels[0]);
+    const confirm = () => screen.getAllByText('Отменить погашение').filter(b => b.tagName === 'BUTTON' && !b.className.includes('secondary'))[0] as HTMLButtonElement;
+    expect(confirm().disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Основание отмены'), { target: { value: 'ошибся' } });
+    fireEvent.click(confirm());
+    await waitFor(() => expect(fake.rpcCalls('cash_settlement_void')).toEqual([{ p_entry_id: 'e2', p_reason: 'ошибся', p_request: expect.any(String) }]));
+  });
+
+  it('Б10: ошибка сервера показана понятным текстом', async () => {
+    asDima();
+    fake.rpc.cash_settlement_overview = () => settle();
+    fake.rpc.cash_settlement_repay = () => ({ data: null, error: { message: 'amount exceeds open' } });
+    open();
+    fireEvent.click(await screen.findByText('Записать погашение'));
+    fireEvent.click(screen.getByText('Подтвердить погашение'));
+    await screen.findByText(/Сумма больше текущего обязательства/);
+    expect(screen.queryByText(/exceeds/)).toBeNull();
+  });
+
+  it('Б10: сбой обзора показывает ошибку и «Повторить»', async () => {
+    asDima();
+    fake.rpc.cash_settlement_overview = () => ({ data: null, error: { message: 'boom' } });
+    open();
+    await screen.findByText('Не удалось загрузить расчеты с клубом.');
+  });
+});

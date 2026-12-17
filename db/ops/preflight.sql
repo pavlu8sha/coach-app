@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0325 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0326 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -450,6 +450,18 @@ with m(migration, applied) as (values
     and not has_function_privilege('anon', to_regprocedure('public.cash_refund_issue(text,uuid,numeric,text,uuid)'), 'execute')
     and not has_function_privilege('authenticated', to_regprocedure('owner_private.cash_returns(uuid)'), 'execute')
     and exists (select 1 from pg_trigger where tgrelid = to_regclass('owner_private.cash_refund_fundings') and tgname = 'cash_refund_fundings_guard')
+  ), false))
+,
+  ('0326_cash_settlement', coalesce((
+    to_regprocedure('public.cash_settlement_repay(numeric,text,uuid)') is not null
+    and to_regprocedure('public.cash_settlement_void(uuid,text,uuid)') is not null
+    and to_regprocedure('public.cash_settlement_overview()') is not null
+    and exists (select 1 from pg_proc where oid = to_regprocedure('public.cash_settlement_repay(numeric,text,uuid)') and prosecdef and proconfig = array['search_path=""'])
+    and has_function_privilege('authenticated', to_regprocedure('public.cash_settlement_repay(numeric,text,uuid)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.cash_settlement_repay(numeric,text,uuid)'), 'execute')
+    and to_regclass('owner_private.cash_settlement_entries') is not null
+    and exists (select 1 from pg_attribute where attrelid = to_regclass('owner_private.cash_settlement_entries') and attname = 'ref_entry_id' and not attisdropped)
+    and exists (select 1 from pg_proc where oid = to_regprocedure('public.cash_refund_void(uuid,text,uuid)') and position('cash_settle:' in prosrc) > 0)
   ), false))
 ,
   ('0278_owner_request_id', coalesce((
