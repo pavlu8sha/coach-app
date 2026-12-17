@@ -93,6 +93,15 @@ describe('взносы матча с подтверждением: сумма в
     expect(fake.rpcCalls('match_set_fee')).toHaveLength(0);
   });
 
+  it('#844: если каноническая сумма исчезла между чтением и записью, не показывает ложный успех', async () => {
+    seed(30);
+    fake.rpc.match_fee_add = () => 0;
+    await open(true, [{ id: 'p9', name: 'Новый игрок' }]);
+    fireEvent.click(await screen.findByRole('button', { name: /Добавить игроков состава во взнос/ }));
+    expect(await screen.findByText('Новых взносов не назначено.')).toBeInTheDocument();
+    expect(screen.queryByText('Игроки добавлены во взнос.')).toBeNull();
+  });
+
   it('сумма матча 0: «Добавить игроков» не вызывает match_fee_add', async () => {
     seed(0);
     await open(true, [{ id: 'p9', name: 'Новый Игрок' }]);
@@ -107,6 +116,29 @@ describe('взносы матча с подтверждением: сумма в
     fake.db.matches = [{ id: 'm1', fee: 25 }];
     fireEvent.click(screen.getByRole('button', { name: /Добавить игроков состава во взнос/ }));
     await waitFor(() => expect(fake.rpcCalls('match_fee_add')).toEqual([{ m: 'm1', ids: ['p9'], amt: 25 }]));
+  });
+
+  it('#887: запятая остается десятичным разделителем в подтверждении и RPC', async () => {
+    seed(25);
+    fake.db.matches = [{ id: 'm1', fee: 25, starts_at: '2020-01-01T10:00:00+04:00', lifecycle_status: 'published' }];
+    fake.rpc.match_fee_set_started = () => 1;
+    await open();
+    fireEvent.change(screen.getByLabelText('Изменить взнос с игрока, ₾'), { target: { value: '1,25' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Назначить игравшим' }));
+    expect(document.body.textContent).toContain('1.25\u00a0₾');
+    fireEvent.click(screen.getByRole('button', { name: 'Назначить' }));
+    await waitFor(() => expect(fake.rpcCalls('match_fee_set_started')).toEqual([{ m: 'm1', p_fee: 1.25 }]));
+  });
+
+  it('#887: лишние знаки не изменяются молча и не отправляются', async () => {
+    seed(25);
+    fake.db.matches = [{ id: 'm1', fee: 25, starts_at: '2020-01-01T10:00:00+04:00', lifecycle_status: 'published' }];
+    await open();
+    fireEvent.change(screen.getByLabelText('Изменить взнос с игрока, ₾'), { target: { value: '20.105' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Назначить игравшим' }));
+    expect(await screen.findByText(/Взнос за матч: укажите сумму числом/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Назначить' })).toBeNull();
+    expect(fake.rpcCalls('match_fee_set_started')).toHaveLength(0);
   });
 
   it('у игроков сумма не равна сумме матча: блок это показывает', async () => {

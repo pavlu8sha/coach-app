@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavState } from '../nav';
 import { supabase } from '../lib/supabase';
 import { EmptyState, Segmented } from '../ui/components';
-import { useConfirm } from '../ui/ConfirmSheet';
+import { ConfirmSheet, useConfirm } from '../ui/ConfirmSheet';
+import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { Failure, Loading } from './Message';
 import ParentsRoster from './ParentsRoster';
 import { errMsg } from '../lib/coach';
@@ -28,7 +29,23 @@ export default function Admin() {
   const [rows, setRows] = useState<Pending[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [dels, setDels] = useState<Del[]>([]);
+  const [deletions, setDeletions] = useState<{ status: 'loading' } | { status: 'ready'; rows: Del[] } | { status: 'error' }>({ status: 'loading' });
+  const [reject, setReject] = useState<Del | null>(null);
+  const [reason, setReason] = useState('');
+  const [rejectError, setRejectError] = useState(false);
+  const [rejecting, setRejecting] = useState(false);
+  const rejectInFlight = useRef(false);
+  const rejectTrigger = useRef<HTMLButtonElement | null>(null);
+  const deletionsHeading = useRef<HTMLHeadingElement | null>(null);
+  useLayoutEffect(() => {
+    if (reject || !rejectTrigger.current) return;
+    const trigger = rejectTrigger.current;
+    rejectTrigger.current = null;
+    (trigger.isConnected ? trigger : deletionsHeading.current)?.focus({ preventScroll: true });
+  }, [reject]);
+  const cancelReject = useCallback(() => {
+    if (!rejectInFlight.current) setReject(null);
+  }, []);
   const [hints, setHints] = useState<Record<string, Hint>>({});
   const [tab, setTab] = useNavState<'requests' | 'parents'>('ad.tab', 'requests', { persist: { kind: 'enum', values: ['requests', 'parents'] } });
 
@@ -61,14 +78,20 @@ export default function Admin() {
       }
       setHints(byPlayer.error || byUser.error ? {} : h);
     }
-    // запросы на удаление данных (миграция 0025); если таблицы еще нет, блок просто пуст
-    const d = await supabase.from('data_requests').select('id, created_at, users!data_requests_user_id_fkey(display_name, telegram_id)').eq('status', 'open').order('created_at');
-    setDels(d.error ? [] : ((d.data ?? []) as unknown as Del[]));
   }, []);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const loadDeletions = useCallback(async () => {
+    setDeletions({ status: 'loading' });
+    try {
+      const d = await supabase.from('data_requests').select('id, created_at, users!data_requests_user_id_fkey(display_name, telegram_id)').eq('status', 'open').order('created_at');
+      setDeletions(d.error ? { status: 'error' } : { status: 'ready', rows: (d.data ?? []) as unknown as Del[] });
+    } catch {
+      setDeletions({ status: 'error' });
+    }
+  }, []);
+
+  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void loadDeletions(); }, [loadDeletions]);
 
   const { ask, dialog } = useConfirm();
 
@@ -95,16 +118,34 @@ export default function Admin() {
     const r = await supabase.rpc('erase_parent', { r: d.id });
     setBusy(null);
     if (r.error) return setError(r.error.message.includes('admin or coach') ? tr('Нельзя: это администратор или тренер, за ними числятся действия в журналах. Разберите вручную.') : errMsg(r.error));
-    await load();
+    await Promise.all([load(), loadDeletions()]);
   };
-  const rejectDel = async (d: Del) => {
-    const why = window.prompt(tr('Причина отказа (ее увидит родитель; можно оставить пустой)'));
-    if (why === null) return;
-    setBusy(d.id);
-    const r = await supabase.rpc('reject_data_request', { r: d.id, why });
-    setBusy(null);
-    if (r.error) return setError(errMsg(r.error));
-    await load();
+
+  const openReject = (d: Del, trigger: HTMLButtonElement) => {
+    rejectTrigger.current = trigger;
+    setReason('');
+    setRejectError(false);
+    setReject(d);
+  };
+  const rejectDel = async () => {
+    if (!reject || rejectInFlight.current) return;
+    rejectInFlight.current = true;
+    setRejecting(true);
+    setRejectError(false);
+    try {
+      const r = await supabase.rpc('reject_data_request', { r: reject.id, why: reason });
+      if (r.error) {
+        setRejectError(true);
+        return;
+      }
+      setReject(null);
+      void loadDeletions();
+    } catch {
+      setRejectError(true);
+    } finally {
+      rejectInFlight.current = false;
+      setRejecting(false);
+    }
   };
 
   if (error) return <Failure title={tr('Не удалось загрузить запросы')} text={error} onRetry={() => { setError(null); void load(); }} />;
@@ -115,6 +156,21 @@ export default function Admin() {
       <Segmented label={tr('Раздел')} value={tab} onChange={setTab} items={[{ value: 'requests', label: `${tr('Запросы')}${rows.length ? ` (${rows.length})` : ''}` }, { value: 'parents', label: tr('Родители') }]} />
       {tab === 'parents' && <ParentsRoster />}
       {dialog}
+      {reject && (
+        <ConfirmSheet
+          title={tr('Отклонить запрос?')}
+          note={tr('Родитель увидит причину отказа, если ее указать.')}
+          confirmLabel={rejecting ? tr('Отклоняем…') : tr('Отклонить запрос')}
+          danger
+          busy={rejecting}
+          onConfirm={() => void rejectDel()}
+          onCancel={cancelReject}
+        >
+          <ExpandableTextarea label={tr('Причина отказа (необязательно)')} rows={3} expandable={false}
+            readOnly={rejecting} value={reason} onChange={setReason} />
+          {rejectError && <p role="alert">{tr('Не удалось отклонить запрос. Попробуйте еще раз.')}</p>}
+        </ConfirmSheet>
+      )}
       {tab === 'requests' && rows.length === 0 && <EmptyState icon="box" title={tr('Новых запросов нет')} text={tr('Когда родитель попросит связать его с ребенком, запрос появится здесь.')} />}
       {tab === 'requests' && rows.map(r => (
         <section className="ks-card" key={r.id}>
@@ -139,21 +195,29 @@ export default function Admin() {
           </div>
         </section>
       ))}
-      {tab === 'requests' && dels.length > 0 && (
+      {tab === 'requests' && (
         <>
-          <h1 style={{ marginTop: 28 }}>{tr('Запросы на удаление данных')}</h1>
-          <p className="muted" style={{ marginBottom: 10 }}>
+          <h2 ref={deletionsHeading} tabIndex={-1} style={{ marginTop: 28 }}>{tr('Запросы на удаление данных')}</h2>
+          {deletions.status === 'loading' && <Loading rows={2} />}
+          {deletions.status === 'error' && (
+            <Failure title={tr('Не удалось загрузить запросы на удаление данных')}
+              text={tr('Повторите загрузку, чтобы проверить список.')} onRetry={() => void loadDeletions()} embedded />
+          )}
+          {deletions.status === 'ready' && deletions.rows.length === 0 && (
+            <EmptyState icon="box" title={tr('Запросов на удаление данных нет')} />
+          )}
+          {deletions.status === 'ready' && deletions.rows.length > 0 && <p className="muted" style={{ marginBottom: 10 }}>
             {tr('«Удалить» убирает связи родителя с детьми, его запросы, отметки о согласии и имя в профиле. Данные игроков остаются у клуба. Учетную запись Telegram в Supabase (Authentication) при необходимости удалите вручную.')}
-          </p>
-          {dels.map(d => (
-            <section className="ks-card" key={d.id}>
+          </p>}
+          {deletions.status === 'ready' && deletions.rows.map(d => (
+            <article className="ks-card" key={d.id}>
               <h2>{d.users?.display_name ?? tr('без имени')}</h2>
               <p className="muted">Telegram ID {d.users?.telegram_id} · {d.created_at.slice(0, 10).split('-').reverse().join('.')}</p>
               <div className="ks-btns">
                 <button className="ks-btn" disabled={busy === d.id} onClick={() => void erase(d)}>{tr('Удалить данные')}</button>
-                <button className="ks-btn secondary" disabled={busy === d.id} onClick={() => void rejectDel(d)}>{tr('Отклонить')}</button>
+                <button className="ks-btn secondary" disabled={busy === d.id} onClick={e => openReject(d, e.currentTarget)}>{tr('Отклонить')}</button>
               </div>
-            </section>
+            </article>
           ))}
         </>
       )}

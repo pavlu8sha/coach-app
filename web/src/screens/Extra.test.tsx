@@ -77,6 +77,39 @@ describe('«Дополнительные»', () => {
     expect(await screen.findByText(/Записанных без допуска: 1/)).toBeInTheDocument();
   });
 
+  it.each([
+    ['ru', 'Личное приглашение', 'Записать игрока', 'Игрок для приглашения', 'Игрок для записи', 'Пригласить', 'Записать'],
+    ['en', 'Personal invitation', 'Book a player', 'Player to invite', 'Player to book', 'Invite', 'Book'],
+  ] as const)('существующая тренировка: личное приглашение и прямая запись не смешиваются (%s)', async (lang, invite, book, inviteInput, bookInput, inviteAction, bookAction) => {
+    setLangForTests(lang);
+    try {
+      seed();
+      fake.db.groups = [{ id: 'g1', name: 'U9' }];
+      fake.db.extra_session_groups = [{ session_id: 'e1', group_id: 'g1' }];
+      fake.db.players = [{ id: 'p9', full_name: 'Кузнецов Лев', status: 'active' }];
+      fake.rpc.extra_target_player = () => 0;
+      fake.rpc.extra_add_player = () => null;
+      render(<Extra />);
+      fireEvent.click(await screen.findByText('10.01.2099 · 20 ₾'));
+
+      const inviteSection = within(await screen.findByRole('region', { name: invite }));
+      const bookSection = within(screen.getByRole('region', { name: book }));
+      const inviteField = inviteSection.getByRole('combobox', { name: inviteInput });
+      const bookField = bookSection.getByRole('combobox', { name: bookInput });
+      expect(inviteField.getAttribute('placeholder')).not.toBe(bookField.getAttribute('placeholder'));
+      fireEvent.change(inviteField, { target: { value: 'Кузн' } });
+      expect(bookField).toHaveValue('');
+      fireEvent.click(await inviteSection.findByRole('button', { name: inviteAction }));
+      await waitFor(() => expect(fake.rpcCalls('extra_target_player')).toEqual([{ s: 'e1', p: 'p9', on_: true }]));
+      expect(fake.rpcCalls('extra_add_player')).toEqual([]);
+
+      fireEvent.change(bookField, { target: { value: 'Кузн' } });
+      fireEvent.click(await bookSection.findByRole('button', { name: bookAction }));
+      await waitFor(() => expect(fake.rpcCalls('extra_add_player')).toEqual([{ s: 'e1', p: 'p9' }]));
+      expect(fake.rpcCalls('extra_target_player')).toHaveLength(1);
+    } finally { setLangForTests('ru'); }
+  });
+
   it('оплата со способом, посещение; у тренировки с оплатой удаление закрыто', async () => {
     seed();
     fake.rpc.extra_set_paid = () => null;

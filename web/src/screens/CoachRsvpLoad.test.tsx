@@ -338,3 +338,20 @@ describe('Поиск игроков в составе: ошибки и гонк�
     expect(screen.queryByText('Поиск…')).toBeNull();
   });
 });
+
+it.each(['published', 'cancelled'])('не показывает удаление в состоянии %s (#846)', async lifecycle_status => {
+  seed({ match: { lifecycle_status } });
+  await open();
+  expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Удалить черновик' })).not.toBeInTheDocument();
+});
+it.each(['confirm', 'cancel', 'blocked'] as const)('удаление открытого черновика: %s (#846)', async action => {
+  seed({ match: { lifecycle_status: 'draft' }, roster: () => [] });
+  fake.rpc.match_rsvp_delete_draft = () => action === 'blocked' ? { error: { message: 'draft has related data' } } : null;
+  await open();
+  fireEvent.click(await screen.findByRole('button', { name: 'Удалить черновик' }));
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: action === 'cancel' ? 'Отмена' : 'Удалить' }));
+  if (action !== 'cancel') await waitFor(() => expect(fake.rpcCalls('match_rsvp_delete_draft')).toEqual([{ m: 'm1' }]));
+  else expect(fake.rpcCalls('match_rsvp_delete_draft')).toHaveLength(0);
+  if (action === 'blocked') expect(await screen.findByText('У черновика уже есть связанные данные: удалить его нельзя.')).toBeInTheDocument();
+});
