@@ -114,7 +114,9 @@ scenario() {  # $1 метка, $2 FROM, $3 supabase|plain, $4 atomic|-
   snapshot "$A" "$s/a" && snapshot "$B" "$s/b" || { bad "$label: снимок баз после применения"; return; }
 
   local bad_pf
-  bad_pf=$(awk -F'|' '$1 ~ /^[0-9]{4}_/ && $3 != "APPLIED" && $3 != "SUPERSEDED"' "$s/a.preflight")
+  # С пустой базы клуба нет: строка 0224 (версия правил для каждого клуба) честно NOT_APPLIED, как в run-db-tests.sh.
+  local skip224=""; [ "$from" = 0001 ] && skip224=0224_points_rules_match_rating
+  bad_pf=$(awk -F'|' -v skip="$skip224" '$1 ~ /^[0-9]{4}_/ && $3 != "APPLIED" && $3 != "SUPERSEDED" && $1 != skip' "$s/a.preflight")
   [ -z "$bad_pf" ] && ok "$label: после пакета preflight: только APPLIED/SUPERSEDED ($(grep -c '|APPLIED|' "$s/a.preflight") APPLIED)" \
     || { echo "$bad_pf" | sed 's/^/#   /'; bad "$label: после пакета в preflight есть NOT_APPLIED/UNKNOWN"; }
   same "схема" "$s/a.schema" "$s/b.schema" && ok "$label: схема после пакета = схеме после миграций по одной ($(wc -l < "$s/a.schema") строк pg_dump)" || bad "$label: схема после пакета отличается"
@@ -164,5 +166,7 @@ scenario() {  # $1 метка, $2 FROM, $3 supabase|plain, $4 atomic|-
 scenario long_plain "$FROM_LONG" plain atomic
 scenario long_supabase "$FROM_LONG" supabase atomic
 scenario last_supabase "$latest" supabase -
+# С пустой базы (только setup_local.sql): preflight не падает и даёт все NOT_APPLIED, пакет 0001–последняя (в нём 0119 с BOM в начале файла).
+scenario full_supabase 0001 supabase -
 
 [ "$fail" = 0 ] && echo "ok - пакет миграций: применение, равенство поочерёдному и откат проверены" || { echo "not ok - пакет миграций: есть падения"; exit 1; }
