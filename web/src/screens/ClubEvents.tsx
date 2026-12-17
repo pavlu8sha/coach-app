@@ -12,6 +12,7 @@ import { useConfirm } from '../ui/ConfirmSheet';
 import { BackNav } from '../ui/nav';
 import { useIsOwner } from '../lib/ownerAccess';
 import { Failure, Loading } from './Message';
+import EventRefund, { type EventOperation } from './EventRefund';
 import OwnerBudget from './OwnerBudget';
 
 const METHODS = ['Наличные', 'Перевод']; // значения из базы, подпись через tr()
@@ -245,13 +246,13 @@ function EventView({ id, index, ver, onBack }: { id: string; index: number; ver:
 
   if (nav.top.screen === 'ce.person') {
     const p = parts.find(x => x.id === nav.top.params.id);
-    if (p) return <PersonCard ev={ev} p={p} onBack={() => nav.back()} onChanged={refresh} />;
+    if (p) return <PersonCard key={p.id} ev={ev} p={p} onBack={() => nav.back()} onChanged={refresh} />;
   }
   if (nav.top.screen === 'ce.add') return <AddPeople ev={ev} parts={parts} mode={nav.top.params.mode === 'group' ? 'group' : 'player'} onBack={() => nav.back()} onDone={() => { nav.back(); refresh(); }} />;
 
   const setStatus = async (to: EventStatus) => {
     const copy: Partial<Record<EventStatus, { title: string; note: string; label: string; danger?: boolean }>> = {
-      cancelled: { title: tr('Отменить мероприятие?'), note: tr('Записи и платежи сохранятся. Возвраты в приложении недоступны.'), label: tr('Отменить мероприятие'), danger: true },
+      cancelled: { title: tr('Отменить мероприятие?'), note: tr('Записи и платежи сохранятся. При отмене деньги не возвращаются автоматически.'), label: tr('Отменить мероприятие'), danger: true },
       finished: { title: tr('Завершить мероприятие?'), note: tr('Записи и платежи сохранятся. Оплаты по-прежнему принимаются.'), label: tr('Завершить') },
     };
     const c = copy[to];
@@ -456,12 +457,14 @@ function AddPeople({ ev, parts, mode, onBack, onDone }: { ev: ClubEvent; parts: 
   );
 }
 
-interface PayRow { id: string; amount: number | string; paid_on: string; method: string | null }
+type PayRow = EventOperation;
 interface Bal { counted: number; debt: number; overpay: number }
 
 function PersonCard({ ev, p, onBack, onChanged }: { ev: ClubEvent; p: Participant; onBack: () => void; onChanged: () => void }) {
   const [pays, setPays] = useState<PayRow[] | null>(null);
   const [paysErr, setPaysErr] = useState<string | null>(null);
+  const [cashReady, setCashReady] = useState<boolean | null>(null);
+  const [refundCheckFailed, setRefundCheckFailed] = useState(false);
   const [payVer, setPayVer] = useState(0);
   const [last, setLast] = useState<Bal | null>(null);
   const [priceOpen, setPriceOpen] = useState(false);
@@ -479,12 +482,23 @@ function PersonCard({ ev, p, onBack, onChanged }: { ev: ClubEvent; p: Participan
   useDirtySignature(JSON.stringify([np, reason, amount, method, date]));
 
   useEffect(() => {
-    void supabase.from('service_payments').select('id, amount, paid_on, method, op').eq('kind', 'event').eq('ref_id', ev.id).eq('player_id', p.player_id).eq('op', 'payment').order('paid_on', { ascending: true })
-      .then((r: { data: PayRow[] | null; error: { message: string } | null }) => {
+    let live = true;
+    setCashReady(null);
+    setRefundCheckFailed(false);
+    const failed = () => { if (live) setRefundCheckFailed(true); };
+    void Promise.resolve(supabase.rpc('club_event_refund_cash_ready')).then(r => {
+      if (!live) return;
+      if (r.error || typeof r.data !== 'boolean') return failed();
+      setCashReady(r.data);
+    }).catch(failed);
+    void Promise.resolve(supabase.from('service_payments').select('id, amount, paid_on, method, op, cancels').eq('kind', 'event').eq('ref_id', ev.id).eq('player_id', p.player_id).in('op', ['payment','refund']).order('paid_on', { ascending: true }))
+      .then(r => {
+        if (!live) return;
         if (r.error) return setPaysErr(clubEventErr(r.error.message));
         setPaysErr(null);
         setPays(r.data ?? []);
-      });
+      }).catch(() => { if (live) setPaysErr(tr('Проверьте подключение к сети.')); });
+    return ()=>{live=false;};
   }, [ev.id, p.player_id, payVer]);
 
   const bal: Bal = last ?? { counted: num(p.counted), debt: num(p.debt), overpay: num(p.overpay) };
@@ -533,7 +547,7 @@ function PersonCard({ ev, p, onBack, onChanged }: { ev: ClubEvent; p: Participan
 
   // Запись
   const cancelRec = async () => {
-    if (!(await ask({ title: tr('Отменить запись?'), lines: [[tr('Игрок'), p.full_name], [tr('Мероприятие'), ev.name]], note: tr('Платежи сохранятся. Возвраты в приложении недоступны.'), confirmLabel: tr('Отменить запись'), danger: true }))) return;
+    if (!(await ask({ title: tr('Отменить запись?'), lines: [[tr('Игрок'), p.full_name], [tr('Мероприятие'), ev.name]], note: tr('Платежи сохранятся. При отмене деньги не возвращаются автоматически.'), confirmLabel: tr('Отменить запись'), danger: true }))) return;
     setErr(null);
     const r = await supabase.rpc('club_event_participant_cancel', { p_participant: p.id });
     if (r.error) return setErr(clubEventErr(r.error.message));
@@ -580,8 +594,10 @@ function PersonCard({ ev, p, onBack, onChanged }: { ev: ClubEvent; p: Participan
       <p className="muted">{ev.name} · {p.group_name ?? tr('Без группы')}</p>
       <section className="ks-card">
         <p>{tr('Цена:')} <b>{gel(p.price)}</b>{p.individual_price != null ? tr(' (индивидуальная)') : ''}</p>
-        <p>{tr('Засчитано: {x}', { x: gel(bal.counted) })}</p>
-        <p>{bal.debt > 0 ? tr('Долг {x}', { x: gel(bal.debt) }) : bal.overpay > 0 ? tr('Переплата {x}', { x: gel(bal.overpay) }) : exempt ? tr('Освобожден от оплаты') : tr('Оплачено')}</p>
+        {p.gross!=null && <p>{tr('Внесено: {x}',{x:gel(p.gross)})}</p>}
+        {num(p.refunded)>0 && <p>{tr('Возвращено: {x}',{x:gel(num(p.refunded))})}</p>}
+        <p>{num(p.refunded) > 0 ? tr('Остаток после возвратов: {x}', { x: gel(bal.counted) }) : tr('Засчитано: {x}', { x: gel(bal.counted) })}</p>
+        <p>{bal.debt > 0 ? tr('Долг {x}', { x: gel(bal.debt) }) : bal.overpay > 0 ? tr('Переплата {x}', { x: gel(bal.overpay) }) : cancelled ? tr('Запись отменена') : exempt ? tr('Освобожден от оплаты') : tr('Оплачено')}</p>
       </section>
       {msg && <p>{msg}</p>}
       {err && <p className="error">{err}</p>}
@@ -624,7 +640,14 @@ function PersonCard({ ev, p, onBack, onChanged }: { ev: ClubEvent; p: Participan
         <button type="button" className="ks-btn" disabled={busy || !payOk} onClick={() => void pay()}>{tr('Проверить и записать')}</button>
       </section>
       <h2>{tr('Платежи')}</h2>
-      {paysErr ? <><p className="error">{tr('Не удалось загрузить платежи: {paysErr}', { paysErr })}</p><button type="button" className="ks-btn secondary" onClick={() => { setPaysErr(null); setPayVer(n => n + 1); }}>{tr('Повторить')}</button></> : !pays ? <Loading rows={1} /> : pays.length === 0 ? <p className="muted">{tr('Платежей пока нет.')}</p> : pays.map(x => <p key={x.id}>{tr('{x} · {x2} · {x3}', { x: fmtDate(x.paid_on), x2: x.method ?? tr('не указан'), x3: gel(x.amount) })}</p>)}
+      {pays && pays.length > 0 && <button type="button" className="ks-btn secondary" onClick={() => { setPays(null); setLast(null); setPayVer(v => v + 1); onChanged(); }}>{tr('Обновить журнал')}</button>}
+      {refundCheckFailed && pays?.some(x => x.op === 'payment') && <p role="alert">{tr('Не удалось проверить доступность возвратов. Обновите журнал.')}</p>}
+      {paysErr ? <><p className="error">{tr('Не удалось загрузить платежи: {paysErr}', { paysErr })}</p><button type="button" className="ks-btn secondary" onClick={() => { setPaysErr(null); setPayVer(n => n + 1); }}>{tr('Повторить')}</button></> : !pays ? <Loading rows={1} /> : pays.length === 0 ? <p className="muted">{tr('Платежей пока нет.')}</p> : pays.map(x => <div key={x.id}>
+        <p>{x.op==='refund' && <b>{tr('Возврат')} · </b>}{tr('{x} · {x2} · {x3}', { x: fmtDate(x.paid_on), x2: x.method ? tr(x.method) : tr('не указан'), x3: gel(x.amount) })}</p>
+        {x.op==='payment' && <EventRefund event={ev.id} player={p.player_id} name={p.full_name} eventName={ev.name} source={x} cashReady={cashReady}
+          limit={Math.round((num(x.amount)+pays.filter(r=>r.op==='refund' && r.cancels===x.id).reduce((a,r)=>a+num(r.amount),0))*100)/100}
+          onDone={note=>{setPays(null);setLast(null);setMsg(note);setPayVer(v=>v+1);onChanged();}}/>}
+      </div>)}
     </main>
   );
 }

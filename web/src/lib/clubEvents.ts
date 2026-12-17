@@ -15,6 +15,7 @@ export interface ClubEvent {
 export interface Participant {
   id: string; player_id: string; full_name: string; group_id: string | null; group_name: string | null; player_status: string; status: 'active' | 'cancelled';
   base_price: number | string; individual_price: number | string | null; price: number | string; counted: number | string; debt: number | string; overpay: number | string;
+  gross?: number | string; refunded?: number | string;
   pay_state: 'debt' | 'overpaid' | 'paid'; not_in_group: boolean;
 }
 
@@ -77,6 +78,14 @@ export const deadlineText = (v: string) => `${ruDate(v)} ${v.slice(11, 16)}`.tri
 export const seatsText = (e: Pick<ClubEvent, 'capacity' | 'free_places'>) => (e.capacity == null ? 'Без лимита' : `Лимит: ${e.capacity} · Свободно: ${e.free_places ?? 0}`);
 
 export function clubEventErr(m: string): string {
+  if (m.includes('refund exceeds remainder')) return 'Сумма больше доступного остатка. Обновите карточку.';
+  if (m.includes('bad refund date')) return 'Дата возврата не может быть раньше платежа или позже сегодняшнего дня.';
+  if (m.includes('refund method mismatch')) return 'Способ возврата должен совпадать с исходным платежом.';
+  if (m.includes('cash issuer confirmation required')) return 'Подтвердите, что вы лично выдали наличные.';
+  if (m.includes('cash issuer unavailable')) return 'Этот наличный возврат недоступен с вашего аккаунта или доступного остатка нет.';
+  if (m.includes('cash funding unavailable')) return 'Возвраты по наличным пока недоступны: требуется обновление кассы.';
+  if (m.includes('insufficient free balance')) return 'У текущего держателя недостаточно свободных наличных. Возврат не записан.';
+  if (m.includes('refund source unavailable')) return 'Исходный платеж недоступен.';
   if (m.includes('event full')) return 'Нет свободных мест.';
   if (m.includes('already participating')) return 'Игрок уже участвует (возможно, запись отменена: восстановите ее).';
   if (m.includes('player not active')) return 'Игрок не в статусе «Занимается».';

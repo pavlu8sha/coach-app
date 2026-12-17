@@ -8,6 +8,10 @@ select plan(180);
 drop table if exists club_event_participant_log, club_event_participants, club_event_price_log, club_event_log, club_event_groups, club_events cascade;
 alter default privileges in schema public grant select, insert, update, delete on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+-- Historical V1 contract (before 0344). Remove only the new refund functions from this rolled-back test transaction.
+drop function if exists public.club_event_record_refund(uuid,uuid,uuid,numeric,text,date,text,uuid,boolean);
+drop function if exists public.club_event_refund_cash_limit(uuid);
+drop function if exists public.club_event_refund_cash_ready();
 \i db/migrations/0202_club_events.sql
 \i db/migrations/0204_club_event_participants.sql
 \i db/migrations/0210_club_event_payments.sql
