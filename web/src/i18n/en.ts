@@ -3,9 +3,9 @@
  * Страж i18n.test.ts проверяет, что у каждой строки переведенных экранов есть перевод.
  */
 export const EN: Record<string, string> = {
-  'Сводка начислений и оплат': 'Charges and payments summary',
+  'Сводка начислений': 'Charges summary',
   'Итоги по начислениям, не отдельные платежи.': 'Totals by charge, not individual transactions.',
-  'Отмечены как оплаченные раньше. Эти суммы не входят в подтвержденные оплаты.': 'Marked as paid in the past. These amounts are not confirmed payments.',
+  'Это старые отметки об оплате, а не платежи. Эти суммы не входят в подтвержденные оплаты.': 'These are old payment marks, not transactions. These amounts are not included in confirmed payments.',
   'Другие платежи': 'Other payments',
   'Записи требуют сверки': 'Entries need reconciliation',
   'В сводке абонементы относятся к месяцу абонемента. Остальные поступления, разрезы и операции показаны по дате платежа.': 'The summary counts subscriptions in their subscription month. Other receipts, breakdowns and transactions are shown by payment date.',
@@ -43,6 +43,12 @@ export const EN: Record<string, string> = {
   'Не удалось загрузить историю платежей.': 'Could not load payment history.',
   'Повторить загрузку истории': 'Retry loading payment history',
   'Нет записей о платежах.': 'No payment entries.',
+  'В этой категории нет платежей.': 'No payments in this category.',
+  'В загруженной части нет платежей этой категории. Можно проверить более ранние платежи.': 'No payments in this category on the pages loaded so far. You can check older payments.',
+  'Загрузить более ранние платежи': 'Load older payments',
+  'К сверке': 'Needs review',
+  'Доп. визиты': 'Extra visits',
+  'Инд. занятия': 'Individual',
   'Не указано': 'Not specified',
   'Филиал приема': 'Payment intake branch',
   'Выберите филиал приема платежа.': 'Choose where the payment was received.',
