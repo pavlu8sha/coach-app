@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0323 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0345 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -7,6 +7,7 @@
 -- Статус описывает текущее состояние объектов, а не историю выполнения миграции.
 -- Не применяйте все NOT_APPLIED подряд: сначала проверьте зависимости и порядок миграций.
 with m(migration, applied) as (values
+  ('0345_camp_guest_web', coalesce((to_regprocedure('public.camp_guest_mine()') is not null and (select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='camp_web' and c.relname in ('intake','receipts') and c.relrowsecurity)=2 and exists (select from pg_proc where oid=to_regprocedure('public.camp_public(text)') and prosrc like '%guest_tariff%') and to_regprocedure('public.camp_guest_intake(uuid,boolean)') is not null and to_regprocedure('public.camp_guest_submit(text,text,date,text,text,uuid,boolean,uuid)') is not null and to_regprocedure('public.camp_guest_confirm(uuid)') is not null and exists (select from pg_trigger where tgname='camp_web_decision' and tgrelid=to_regclass('public.camp_applications') and tgenabled='O')), false)),
   ('0001_init',                    coalesce((to_regclass('public.clubs') is not null and to_regclass('public.players') is not null and to_regclass('public.groups') is not null), false)),
   ('0002_rls',                     coalesce((to_regprocedure('public.is_admin()') is not null), false)),
   ('0003_legacy_domains',          coalesce((to_regclass('public.equipment_orders') is not null and to_regclass('public.payments') is not null), false)),

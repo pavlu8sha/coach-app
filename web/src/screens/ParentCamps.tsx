@@ -378,7 +378,7 @@ function PartRow(props: { name: string; kid: Kid | null; part: Part | null; camp
   );
 }
 
-function Docs({ docs }: { docs: Doc[] }) {
+export function Docs({ docs }: { docs: Doc[] }) {
   const [msg, setMsg] = useState<string | null>(null);
   const [fallback, setFallback] = useState<string | null>(null);
   const openDoc = async (d: Doc) => {

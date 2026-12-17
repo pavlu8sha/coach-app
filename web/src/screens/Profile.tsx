@@ -1,3 +1,4 @@
+import { GuestApplications } from './GuestApplications';
 import { useState } from 'react';
 import { useNav } from '../nav';
 import { closeApp, telegramName } from '../lib/telegram';
@@ -56,6 +57,7 @@ export default function Profile() {
   return (
     <main className="page">
       <h1>{tr('Профиль')}</h1>
+      <GuestApplications />
       <div className="ks-card" style={{ display: 'flex', alignItems: 'center', gap: 14, padding: 14 }}>
         <Avatar name={name ?? tr('Родитель')} large />
         <div style={{ minWidth: 0 }}>

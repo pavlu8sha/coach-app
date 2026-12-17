@@ -22,6 +22,11 @@
       .pill { display: inline-block; font-weight: 600; margin: 0 0 14px; }
       .pill.ok { color: var(--ok); }
       .pill.no { color: var(--no); }
+      .guest label { display:block; margin: 12px 0; }
+      .guest :is(input:not([type=checkbox]), select) { display:block; width:100%; min-width:0; padding:10px; border:1px solid var(--line); border-radius:10px; background:var(--bg); color:inherit; font:inherit; }
+      .guest input[type=checkbox] { width:20px; height:20px; vertical-align:middle; }
+      .guest [role=alert] { color:var(--no); }
+      .guest button:disabled { opacity:.6; }
       .btn { display: block; width: 100%; padding: 14px 16px; margin: 8px 0 12px; border: 0; border-radius: 12px; background: var(--primary); color: var(--on-primary); font: inherit; font-weight: 600; text-align: center; text-decoration: none; cursor: pointer; }
     </style>
   </head>

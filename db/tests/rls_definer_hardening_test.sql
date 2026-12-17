@@ -14,6 +14,7 @@ select is(
 select is(
   (select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.prosecdef and has_function_privilege('anon', p.oid, 'execute')
+      and p.oid is distinct from to_regprocedure('public.camp_guest_submit(text,text,date,text,text,uuid,boolean,uuid)') -- 0345, только отправка
       and p.proname not in ('group_rating', 'is_admin', 'is_coach_of_group', 'is_coach_of_player', 'is_coach_of_subscription', 'is_guardian_in_group', 'is_guardian_of',
       -- 0160: публичные данные сбора без входа (без участников и персональных данных)
       'camp_public',
@@ -31,6 +32,8 @@ select is(
   (select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')
       -- 0295 (#910): только точные сигнатуры; остальные перегрузки не разрешены.
+      and not exists (select from (values ('public.camp_guest_mine()'), ('public.camp_guest_confirm(uuid)'),
+        ('public.camp_guest_intake(uuid,boolean)')) g(signature) where to_regprocedure(g.signature) = p.oid) -- 0345
       and not exists (select 1 from (values
         ('public.trainer_list(boolean)'), ('public.trainer_save(uuid,integer,text,uuid[])'),
         ('public.trainer_set_status(uuid,integer,text)'), ('public.trainer_account(text)'),

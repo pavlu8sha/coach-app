@@ -189,3 +189,36 @@ describe('без следов в браузере (условие 63)', () => {
     setItem.mockRestore();
   });
 });
+
+describe('гостевая заявка #1223', () => {
+  const opened = { ...camp, tariffs: [{ ...camp.tariffs[0], guest_tariff: 'rate' }] };
+  it.each([camp, { ...opened, seats_available: false }])('без открытия или места форма скрыта', async data => {
+    api(data);
+    const root = mount('/camp/zima');
+    await screen.findByText(camp.camp.name);
+    expect(root.querySelector('form')).toBeNull();
+  });
+
+  it('согласие обязательно, повтор сохраняет код, ссылка без данных', async () => {
+    api(() => calls.length === 1 ? opened : calls.length === 2 ? { fail: true } : true);
+    const root = mount('/camp/zima');
+    await screen.findByText('Гостевая заявка');
+    const form = root.querySelector('form')!;
+    const inputs = form.querySelectorAll('input');
+    ['Test Child', '2015-02-01', 'Test Guardian', '55500000'].forEach((value, i) => fireEvent.input(inputs[i], { target: { value } }));
+    fireEvent.submit(form);
+    expect(calls).toHaveLength(1);
+    fireEvent.click(inputs[4]);
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    await screen.findByText(/Не удалось получить код/);
+    fireEvent.submit(form);
+    await screen.findByText('Подтвердите заявку в Telegram');
+    expect(calls).toHaveLength(3);
+    expect(calls[2].init.body).toBe(calls[1].init.body);
+    expect(calls[2].init.credentials).toBe('omit');
+    expect(JSON.parse(String(calls[2].init.body))).toMatchObject({ consent: true, sl: 'zima', tid: 'rate' });
+    expect(form.querySelector('a')?.href).toBe(telegramLink('zima'));
+    expect(form.textContent).not.toContain('Test Child');
+  });
+});

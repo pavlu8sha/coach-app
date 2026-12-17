@@ -2,8 +2,9 @@
 // Без входа и без Telegram: один анонимный вызов camp_public обычным fetch (без клиента Supabase, без сессии и без хранения данных). Весь текст из базы выводится через textContent, разметка не создается.
 
 import { CAMP } from '../lib/clubInfo';
+import { guestForm } from './guestForm';
 
-interface Tariff { name: string; price: number }
+export interface Tariff { guest_tariff?: string; name: string; price: number }
 interface Period { from: string | null; to: string | null; text: string }
 interface PublicCamp {
   camp: { name: string; location: string | null; starts_on: string; ends_on: string; booking_fee: number | null; booking_deadline: string | null; full_payment_deadline: string | null };
@@ -79,6 +80,7 @@ function renderCamp(root: HTMLElement, slug: string, d: PublicCamp) {
   main.append(el('h1', c.name));
   main.append(el('p', `${fmtDate(c.starts_on)} — ${fmtDate(c.ends_on)}${c.location ? ` · ${c.location}` : ''}`, 'muted'));
   main.append(el('p', d.seats_available ? 'Есть места' : 'Мест нет', d.seats_available ? 'pill ok' : 'pill no'));
+  if (d.seats_available && d.tariffs.some(t => t.guest_tariff)) main.append(guestForm(slug, d.tariffs, telegramLink(slug)));
   main.append(...about());
   if (d.tariffs.length) main.append(card('Тарифы', d.tariffs.map(t => `${t.name}: ${money(t.price)}`)));
   const dates: string[] = [];
@@ -89,7 +91,7 @@ function renderCamp(root: HTMLElement, slug: string, d: PublicCamp) {
   const a = el('a', 'Открыть в Telegram', 'btn');
   a.href = telegramLink(slug);
   main.append(a);
-  main.append(el('p', 'Запись на сбор оформляется в приложении клуба.', 'muted'));
+  if (!d.tariffs.some(t => t.guest_tariff)) main.append(el('p', 'Запись на сбор оформляется в приложении клуба.', 'muted'));
   root.replaceChildren(main);
 }
 
