@@ -1,4 +1,4 @@
--- 0341 (#762): атомарный лимит 5 ожидающих запросов на привязку. Условия: docs/acceptance/link-pending-limit-762.md.
+-- 0342 (#762): атомарный лимит 5 ожидающих запросов на привязку. Условия: docs/acceptance/link-pending-limit-762.md.
 -- request_link и retry_link считают pending и затем пишут; без общей блокировки две одновременные операции
 -- при 4 ожидающих обе видели «4» и проходили (итог 6). Теперь обе функции до чтения link_requests берут
 -- транзакционную advisory-блокировку по родителю: pg_advisory_xact_lock(hashtext('link_pending_limit'), hashtext(user_id)).
@@ -8,7 +8,7 @@
 -- Кроме блокировки (в retry_link чтение запроса уже под ней) логика не меняется: лимиты, проверки, тексты и коды ошибок.
 -- Раз функции пересоздаются, они переводятся на search_path = '' с квалификацией public. (как 0247, ENGINEERING_SELFCHECK 2.1).
 -- SECURITY DEFINER и сигнатуры прежние; CREATE OR REPLACE сохраняет права (authenticated, без anon/public).
--- Откат: db/ops/rollback-0341-link-pending-limit.sql.
+-- Откат: db/ops/rollback-0342-link-pending-limit.sql.
 
 create or replace function public.request_link(p uuid, consent text) returns uuid
 language plpgsql security definer set search_path = '' as $$

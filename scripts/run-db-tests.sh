@@ -97,8 +97,8 @@ preflight_partial "без 0231" '0231_camp_refund_idempotency' 0231_camp_refund_
 preflight_partial "без 0216" '0216_payment_set_method' 0216_payment_set_method
 # 0217 (my_link_requests, my_pending_consents) самостоятельна: на базе без неё preflight не падает, строка 0217 даёт NOT_APPLIED.
 preflight_partial "без 0217" '0217_link_screens' 0217_link_screens
-# 0341 (блокировка лимита ожидающих запросов, #762) пересоздаёт request_link и retry_link: на базе без неё тела старые, строка 0341 NOT_APPLIED, preflight не падает.
-preflight_partial "без 0341" '0341_link_pending_limit_lock' 0341_link_pending_limit_lock
+# 0342 (блокировка лимита ожидающих запросов, #762) пересоздаёт request_link и retry_link: на базе без неё тела старые, строка 0342 NOT_APPLIED, preflight не падает.
+preflight_partial "без 0342" '0342_link_pending_limit_lock' 0342_link_pending_limit_lock
 # 0218 (ник родителя: колонка и group_parent_usernames) самостоятельна: на базе без неё preflight не падает, строка 0218 даёт NOT_APPLIED.
 preflight_partial "без 0218" '0218_parent_tg_username' 0218_parent_tg_username
 # 0219 (player_group_since) самостоятельна: на базе без неё preflight не падает (to_regprocedure), строка 0219 даёт NOT_APPLIED.

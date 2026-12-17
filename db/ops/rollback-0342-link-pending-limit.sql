@@ -1,7 +1,7 @@
--- Откат 0341 (#762): убрать блокировку link_pending_limit из request_link и retry_link.
+-- Откат 0342 (#762): убрать блокировку link_pending_limit из request_link и retry_link.
 -- Логика возвращается к 0066/0017 (подсчёт без блокировки, retry читает запрос до подсчёта). Закрытый search_path = ''
 -- и квалификация public. сохраняются: откат не возвращает прежний search_path = public (ENGINEERING_SELFCHECK, раздел 5).
--- Права не меняются (CREATE OR REPLACE их сохраняет). После отката строка 0341 в db/ops/preflight.sql даёт NOT_APPLIED.
+-- Права не меняются (CREATE OR REPLACE их сохраняет). После отката строка 0342 в db/ops/preflight.sql даёт NOT_APPLIED.
 
 create or replace function public.request_link(p uuid, consent text) returns uuid
 language plpgsql security definer set search_path = '' as $$
