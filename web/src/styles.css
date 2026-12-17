@@ -99,6 +99,31 @@ h3 { font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; color
 .ks-pay-head > b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ks-pay-head > .ks-pill { white-space: normal; max-width: 55%; text-align: right; justify-content: flex-end; }
 
+.trial-steps {
+  display: flex;
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 16px;
+  font-size: 13px;
+  color: var(--ks-text-muted);
+}
+.trial-steps li {
+  flex: 1;
+  border-top: 4px solid var(--ks-border);
+  padding-top: 6px;
+  text-align: center;
+}
+.trial-steps .done { border-color: var(--ks-success); }
+.trial-steps [aria-current] { border-color: var(--ks-primary); color: var(--ks-text); font-weight: 700; }
+.trial-summary { overflow-wrap: anywhere; }
+.trial-summary > div { border-top: 1px solid var(--ks-border); padding-top: 12px; }
+.trial-summary button { min-height: var(--ks-tap); text-decoration: underline; }
+.trial-heading:focus { outline: none; }
+
+.trial-flow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 12px 0; overflow-wrap: anywhere; }
+.trial-flow :is(input:not([type=checkbox]), select, textarea) { display: block; width: 100%; min-width: 0; margin-top: 4px; }
+.trial-flow .link-btn { min-height: var(--ks-tap); }
 .attendance-filter {
   display: flex;
   align-items: center;

@@ -58,7 +58,7 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
   const [error, setError] = useState<string | null>(null);
   const [dup, setDup] = useState<string | null>(null); // найден игрок с таким же именем: нужно подтверждение
   const [history, setHistory] = useState<{ fields: ProfileChange[]; jerseys: JerseyChange[] } | null>(null);
-  // #864: пол для подписей «Играла / Не играла». null — поле еще не загружено или колонки нет (миграция 0318 не применена): поле скрыто
+  // #864: пол для подписей «Играла / Не играла». null — поле еще не загружено или колонки нет (миграция 0331 не применена): поле скрыто
   const [sexStart, setSexStart] = useState<Sex | '' | null>(null);
   const [sex, setSex] = useState<Sex | ''>('');
   const playerId = initial.id ?? null;
