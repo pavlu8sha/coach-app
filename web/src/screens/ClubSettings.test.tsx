@@ -39,8 +39,8 @@ describe('Настройки клуба (#339)', () => {
     const c = card(/С какого числа/);
     fireEvent.change(within(c).getByRole('textbox'), { target: { value: '25' } });
     fireEvent.click(within(c).getByRole('button', { name: 'Сохранить' }));
-    await waitFor(() => expect(fake.writes('club_settings', 'upsert')).toEqual([
-      { club_id: 'c1', key: 'payments.nextMonthDay', scope: '', value: '25', updated_at: expect.any(String) },
+    await waitFor(() => expect(fake.rpcCalls('club_setting_write')).toEqual([
+      { expected_club: 'c1', setting_key: 'payments.nextMonthDay', setting_scope: '', setting_value: '25' },
     ]));
   });
 
@@ -51,14 +51,17 @@ describe('Настройки клуба (#339)', () => {
     fireEvent.change(within(c).getByRole('textbox'), { target: { value: '40' } });
     fireEvent.click(within(c).getByRole('button', { name: 'Сохранить' }));
     expect(await within(c).findByText('Не больше 31.')).toBeInTheDocument();
-    expect(fake.writes('club_settings', 'upsert')).toHaveLength(0);
+    expect(fake.rpcCalls('club_setting_write')).toHaveLength(0);
   });
 
   it('«По умолчанию» удаляет запись', async () => {
     render(<ClubSettings />);
     await screen.findByText(/Порог низкой посещаемости/);
     fireEvent.click(within(card(/Порог низкой посещаемости/)).getByRole('button', { name: 'По умолчанию' }));
-    await waitFor(() => expect(fake.db.club_settings).toEqual([]));
+    await waitFor(() => expect(fake.rpcCalls('club_setting_write')).toEqual([
+      { expected_club: 'c1', setting_key: 'stats.lowPct', setting_scope: '', setting_value: null },
+    ]));
+    expect(fake.writes('club_settings')).toEqual([]);
   });
 
   it('пустое поле убирает запись и возвращает значение по умолчанию', async () => {
@@ -69,7 +72,7 @@ describe('Настройки клуба (#339)', () => {
     expect(within(c).getByRole('textbox')).toHaveValue('6');
     fireEvent.change(within(c).getByRole('textbox'), { target: { value: '' } });
     fireEvent.click(within(c).getByRole('button', { name: 'Сохранить' }));
-    await waitFor(() => expect(fake.db.club_settings).toEqual([]));
+    await waitFor(() => expect(fake.rpcCalls('club_setting_write')).toEqual([{ expected_club: 'c1', setting_key: 'ind.capIndividual', setting_scope: '', setting_value: null }]));
   });
 
   it('взнос за чемпионат: общий и свои значения команд (область = команда)', async () => {
@@ -84,8 +87,8 @@ describe('Настройки клуба (#339)', () => {
     fireEvent.change(screen.getByLabelText('Команда'), { target: { value: 'U9' } });
     fireEvent.change(screen.getByLabelText('Взнос, ₾'), { target: { value: '150' } });
     fireEvent.click(screen.getByRole('button', { name: 'Добавить' }));
-    await waitFor(() => expect(fake.writes('club_settings', 'upsert')).toEqual([
-      { club_id: 'c1', key: 'matches.champFee', scope: 'U9', value: '150', updated_at: expect.any(String) },
+    await waitFor(() => expect(fake.rpcCalls('club_setting_write')).toEqual([
+      { expected_club: 'c1', setting_key: 'matches.champFee', setting_scope: 'U9', setting_value: '150' },
     ]));
   });
 
@@ -101,8 +104,8 @@ describe('Настройки клуба (#339)', () => {
     fireEvent.change(screen.getByLabelText('Команда (длительность матча)'), { target: { value: 'U14' } });
     fireEvent.change(screen.getByLabelText('Длительность, минут'), { target: { value: '120' } });
     fireEvent.click(screen.getByRole('button', { name: 'Добавить длительность' }));
-    await waitFor(() => expect(fake.writes('club_settings', 'upsert')).toEqual([
-      { club_id: 'c1', key: 'matches.durationMin', scope: 'U14', value: '120', updated_at: expect.any(String) },
+    await waitFor(() => expect(fake.rpcCalls('club_setting_write')).toEqual([
+      { expected_club: 'c1', setting_key: 'matches.durationMin', setting_scope: 'U14', setting_value: '120' },
     ]));
   });
 
@@ -114,7 +117,7 @@ describe('Настройки клуба (#339)', () => {
     fireEvent.change(screen.getByLabelText('Длительность, минут'), { target: { value: '5' } });
     fireEvent.click(screen.getByRole('button', { name: 'Добавить длительность' }));
     expect(await screen.findByText('Не меньше 10.')).toBeInTheDocument();
-    expect(fake.writes('club_settings', 'upsert')).toEqual([]);
+    expect(fake.rpcCalls('club_setting_write')).toEqual([]);
   });
 
   it('длительность матча: общее значение сохраняется, 601 и дробное не принимаются', async () => {
@@ -128,11 +131,11 @@ describe('Настройки клуба (#339)', () => {
     fireEvent.change(within(c).getByRole('textbox'), { target: { value: '75,5' } });
     fireEvent.click(within(c).getByRole('button', { name: 'Сохранить' }));
     expect(await within(c).findByText('Нужно целое число.')).toBeInTheDocument();
-    expect(fake.writes('club_settings', 'upsert')).toEqual([]);
+    expect(fake.rpcCalls('club_setting_write')).toEqual([]);
     fireEvent.change(within(c).getByRole('textbox'), { target: { value: '75' } });
     fireEvent.click(within(c).getByRole('button', { name: 'Сохранить' }));
-    await waitFor(() => expect(fake.writes('club_settings', 'upsert')).toEqual([
-      { club_id: 'c1', key: 'matches.durationMin', scope: '', value: '75', updated_at: expect.any(String) },
+    await waitFor(() => expect(fake.rpcCalls('club_setting_write')).toEqual([
+      { expected_club: 'c1', setting_key: 'matches.durationMin', setting_scope: '', setting_value: '75' },
     ]));
   });
 
@@ -147,8 +150,8 @@ describe('Настройки клуба (#339)', () => {
     const c = screen.getAllByText(/^U8$/)[1].closest('.ks-card') as HTMLElement;
     expect(within(c).getByRole('textbox')).toHaveValue('50');
     fireEvent.click(within(c).getByRole('button', { name: 'К общему' }));
-    await waitFor(() => expect(fake.db.club_settings).toEqual([
-      { club_id: 'c1', key: 'matches.champFee', scope: 'U8', value: '150' },
+    await waitFor(() => expect(fake.rpcCalls('club_setting_write')).toEqual([
+      { expected_club: 'c1', setting_key: 'matches.durationMin', setting_scope: 'U8', setting_value: null },
     ]));
   });
 
@@ -163,6 +166,7 @@ describe('Настройки клуба (#339)', () => {
     expect(within(section).getByRole('switch', { name: 'Включить уведомления' })).toHaveAttribute('aria-checked', 'false');
     expect(screen.getAllByRole('switch')).toHaveLength(1);
     expect(within(section).queryByText(/Пока действует общая настройка/)).toBeNull();
+    expect(fake.rpcCalls('club_setting_write')).toEqual([]);
     expect(fake.writes('club_settings', 'upsert')).toEqual([]);
   });
 
@@ -186,8 +190,8 @@ describe('Настройки клуба (#339)', () => {
     render(<ClubSettings />);
     const sw = await screen.findByRole('switch', { name: 'Включить уведомления' });
     fireEvent.click(sw);
-    await waitFor(() => expect(fake.writes('club_settings', 'upsert')).toEqual([
-      { club_id: 'c1', key: 'camps.notifySignup', scope: '', value: 'on', updated_at: expect.any(String) },
+    await waitFor(() => expect(fake.rpcCalls('club_setting_write')).toEqual([
+      { expected_club: 'c1', setting_key: 'camps.notifySignup', setting_scope: '', setting_value: 'on' },
     ]));
     expect(sw).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByText('Включено.')).toBeInTheDocument();
@@ -200,8 +204,8 @@ describe('Настройки клуба (#339)', () => {
     const sw = await screen.findByRole('switch', { name: 'Включить уведомления' });
     expect(sw).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(sw);
-    await waitFor(() => expect(fake.writes('club_settings', 'upsert')).toEqual([
-      { club_id: 'c1', key: 'camps.notifySignup', scope: '', value: 'off', updated_at: expect.any(String) },
+    await waitFor(() => expect(fake.rpcCalls('club_setting_write')).toEqual([
+      { expected_club: 'c1', setting_key: 'camps.notifySignup', setting_scope: '', setting_value: 'off' },
     ]));
     expect(fake.db.club_settings).toContainEqual({ club_id: 'c1', key: 'camps.notify', scope: '', value: 'on' });
     expect(sw).toHaveAttribute('aria-checked', 'false');
@@ -216,8 +220,8 @@ describe('Настройки клуба (#339)', () => {
     const sw = await screen.findByRole('switch', { name: 'Включить уведомления' });
     expect(sw).toHaveAttribute('aria-checked', 'false');
     fireEvent.click(sw);
-    await waitFor(() => expect(fake.writes('club_settings', 'upsert')).toEqual([
-      { club_id: 'c2', key: 'camps.notifySignup', scope: '', value: 'on', updated_at: expect.any(String) },
+    await waitFor(() => expect(fake.rpcCalls('club_setting_write')).toEqual([
+      { expected_club: 'c2', setting_key: 'camps.notifySignup', setting_scope: '', setting_value: 'on' },
     ]));
   });
   it('кэмпы: при нескольких клубах и без выбранного клуба не пишет в первый клуб', async () => {
@@ -225,13 +229,13 @@ describe('Настройки клуба (#339)', () => {
     render(<ClubSettings />);
     expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось прочитать настройки клуба.');
     expect(screen.queryByRole('switch')).toBeNull();
-    expect(fake.writes('club_settings', 'upsert')).toEqual([]);
+    expect(fake.rpcCalls('club_setting_write')).toEqual([]);
   });
   it('кэмпы: ошибка записи off оставляет унаследованное on и разрешает повтор', async () => {
     fake.db.club_settings = [{ club_id: 'c1', key: 'camps.notify', scope: '', value: 'on' }];
     render(<ClubSettings />);
     const sw = await screen.findByRole('switch', { name: 'Включить уведомления' });
-    fake.rejectsNext.club_settings = 'network down';
+    fake.rpc.club_setting_write = () => { delete fake.rpc.club_setting_write; throw new TypeError('network down'); };
     fireEvent.click(sw);
     expect(await screen.findByText('Не удалось выключить уведомления.')).toBeInTheDocument();
     expect(sw).toHaveAttribute('aria-checked', 'true');
@@ -240,12 +244,12 @@ describe('Настройки клуба (#339)', () => {
   it('кэмпы: сбой сети при включении разблокирует переключатель и показывает ошибку', async () => {
     render(<ClubSettings />);
     const sw = await screen.findByRole('switch', { name: 'Включить уведомления' });
-    fake.rejectsNext.club_settings = 'network down';
+    fake.rpc.club_setting_write = () => { delete fake.rpc.club_setting_write; throw new TypeError('network down'); };
     fireEvent.click(sw);
     expect(await screen.findByText('Не удалось включить уведомления.')).toBeInTheDocument();
     expect(sw).toHaveAttribute('aria-checked', 'false');
     fireEvent.click(sw);
-    await waitFor(() => expect(fake.writes('club_settings', 'upsert')).toHaveLength(1));
+    await waitFor(() => expect(fake.rpcCalls('club_setting_write')).toHaveLength(2));
     expect(sw).toHaveAttribute('aria-checked', 'true');
   });
 
@@ -255,5 +259,69 @@ describe('Настройки клуба (#339)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось прочитать настройки клуба.');
     expect(screen.queryByRole('switch', { name: 'Включить уведомления' })).toBeNull();
     expect(screen.queryByText('выключено')).toBeNull();
+  });
+});
+
+describe('История настроек', () => {
+  const change = (id: number) => ({
+    id, entity: 'club_settings', entity_id: 'c1', action: 'change', author: 'Test Admin', at: '2026-12-15T08:31:15Z',
+    before: { key: 'matches.champFee', scope: 'U7', value: '150' },
+    after: { key: 'matches.champFee', scope: 'U7', value: String(200 + id) },
+  });
+  const history = (rows: ReturnType<typeof change>[]) =>
+    ({ expected_club, before_id, page_size }: { expected_club: string; before_id: number | null; page_size: number }) =>
+      rows.filter(r => r.entity_id === expected_club && r.entity === 'club_settings' && (before_id === null || r.id < before_id))
+        .sort((x, y) => y.id - x.id).slice(0, page_size);
+
+
+  it('по запросу показывает свой клуб, автора, команду, время Тбилиси и изменения без повторов', async () => {
+    fake.rpc.club_setting_history = history([
+      ...Array.from({ length: 21 }, (_, i) => change(i + 1)),
+      { ...change(22), entity_id: 'c2' }, { ...change(23), entity: 'payment' },
+    ]);
+    render(<ClubSettings />);
+    const toggle = await screen.findByRole('button', { name: 'История изменений настроек' });
+    expect(screen.queryByText('Test Admin')).toBeNull();
+    fireEvent.click(toggle);
+    expect(await screen.findByText('221')).toBeVisible();
+    expect(screen.getAllByText('Test Admin')).toHaveLength(20);
+    expect(screen.getAllByText(/12:31:15/)).toHaveLength(20);
+    expect(screen.getAllByText(/· U7$/)).toHaveLength(20);
+    expect(screen.queryByText('201')).toBeNull();
+    fireEvent.click(screen.getByText('Показать еще'));
+    expect(await screen.findByText('201')).toBeVisible();
+    expect(screen.getAllByText('Test Admin')).toHaveLength(21);
+    expect(screen.queryByText('Показать еще')).toBeNull();
+    expect(fake.writes('audit_log')).toEqual([]);
+  });
+
+  it('ошибка истории не блокирует настройки, повтор показывает сброс', async () => {
+    const row = { ...change(1), action: 'reset', after: null, author: null };
+    fake.rpc.club_setting_history = () => {
+      fake.rpc.club_setting_history = () => [row];
+      return { error: { message: 'permission denied' } };
+    };
+    render(<ClubSettings />);
+    fireEvent.click(await screen.findByText('История изменений настроек'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось загрузить историю настроек.');
+    expect(within(card(/Порог низкой посещаемости/)).getByRole('textbox')).toBeEnabled();
+    fireEvent.click(screen.getByText('Повторить'));
+    expect(await screen.findByText('Автор не отображается')).toBeVisible();
+    expect((await screen.findByText('Нет записи')).parentElement).toHaveTextContent('150 → Нет записи');
+  });
+
+  it('обновляет открытый журнал только после успешного сохранения', async () => {
+    fake.rpc.club_setting_history = () => [];
+    fake.rpc.club_setting_write = () => {
+      fake.rpc.club_setting_history = history([change(1)]);
+      return null;
+    };
+    render(<ClubSettings />);
+    fireEvent.click(await screen.findByText('История изменений настроек'));
+    await screen.findByText('Изменений пока нет.');
+    const c = card(/Порог низкой посещаемости/);
+    fireEvent.change(within(c).getByRole('textbox'), { target: { value: '45' } });
+    fireEvent.click(within(c).getByText('Сохранить'));
+    expect(await screen.findByText('201')).toBeVisible();
   });
 });

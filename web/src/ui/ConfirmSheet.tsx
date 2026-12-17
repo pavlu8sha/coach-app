@@ -9,6 +9,7 @@ export interface ConfirmRequest {
   /** Текст предупреждения, например «Запись нельзя изменить или удалить». */
   note?: string;
   confirmLabel: string;
+  cancelLabel?: string;
   /** Для необратимых действий: кнопка подтверждения красная, «Отмена» в фокусе. */
   danger?: boolean;
 }
@@ -29,7 +30,7 @@ export const sheetCardStyle: CSSProperties = {
 };
 
 /** Окно подтверждения: показывает, что именно будет сделано, и ждет явного нажатия. Esc и фон закрывают без действия. */
-export function ConfirmSheet({ title, lines = [], note, confirmLabel, danger, busy = false, children, onConfirm, onCancel }: ConfirmRequest & { onConfirm: () => void; onCancel: () => void; busy?: boolean; children?: ReactNode }) {
+export function ConfirmSheet({ title, lines = [], note, confirmLabel, cancelLabel, danger, busy = false, children, onConfirm, onCancel }: ConfirmRequest & { onConfirm: () => void; onCancel: () => void; busy?: boolean; children?: ReactNode }) {
   const cancelRef = useRef<HTMLButtonElement | null>(null);
   const titleId = useId();
 
@@ -68,7 +69,7 @@ export function ConfirmSheet({ title, lines = [], note, confirmLabel, danger, bu
         {note && <p className="muted" style={{ fontSize: 13, textAlign: 'center' }}>{note}</p>}
         {children}
         <div className="ks-actions" style={{ flexWrap: 'wrap' }}>
-          <button ref={cancelRef} disabled={busy} type="button" className="ks-btn secondary" style={{ flex: '1 1 120px' }} onClick={onCancel}>{tr('Отмена')}</button>
+          <button ref={cancelRef} disabled={busy} type="button" className="ks-btn secondary" style={{ flex: '1 1 120px' }} onClick={onCancel}>{cancelLabel ?? tr('Отмена')}</button>
           <button type="button" disabled={busy} className={danger ? 'ks-btn ks-confirm-danger' : 'ks-btn'} style={{ flex: '1 1 120px' }} onClick={onConfirm}>{confirmLabel}</button>
         </div>
       </div>

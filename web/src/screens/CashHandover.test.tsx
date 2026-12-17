@@ -199,6 +199,33 @@ describe('Передача наличных: владелец', () => {
     expect(fake.rpcCalls('cash_handover_decide')[0]).toEqual({ p_id: 'h1', p_confirm: false, p_actuals: null, p_comment: 'не получил', p_request: expect.any(String) });
   });
 
+  it('форма назначения открывается под выбранной первой строкой и получает фокус', async () => {
+    asOwner();
+    const data = overview();
+    fake.rpc.cash_handover_owner_overview = () => ({
+      ...data, unattributed: [data.unattributed[0], { ...data.unattributed[0], id: 'u2', player_name: 'Следующая строка' }],
+    });
+    open();
+    const first = within((await screen.findByText('Без Ответственного')).closest('.ks-row') as HTMLElement).getByRole('button');
+    fireEvent.click(first);
+    const form = screen.getByRole('region', { name: 'Назначить ответственного' });
+    expect(first).toHaveAttribute('aria-expanded', 'true');
+    expect(form.compareDocumentPosition(screen.getByText('Следующая строка')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(form).getByLabelText('Ответственный')).toHaveFocus();
+    expect(fake.rpcCalls('cash_handover_assign')).toEqual([]);
+    fireEvent.click(within(form).getByRole('button', { name: 'Отмена' }));
+    expect(first).toHaveFocus();
+  });
+
+  it('при отсутствии допустимых администраторов форма объясняет, почему назначение невозможно', async () => {
+    asOwner();
+    fake.rpc.cash_handover_owner_overview = () => overview({ admins: [] });
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: /^Назначить$/ }));
+    expect(screen.getByText('Нет администраторов, которым можно назначить платеж.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Назначить ответственного' })).not.toBeInTheDocument();
+  });
+
   it('Н8: назначение ответственного требует основание и вызывает cash_handover_assign', async () => {
     asOwner();
     fake.rpc.cash_handover_assign = () => ({ data: {}, error: null });

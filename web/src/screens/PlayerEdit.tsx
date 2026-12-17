@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useConfirm } from '../ui/ConfirmSheet';
 import { useDirtyGuard } from '../nav';
 import { fmtDate, playerTeam, today } from '../lib/coach';
 import { tbilisiToday } from '../lib/campAttention';
@@ -42,6 +43,8 @@ function saveErrorText(message: string): string {
 
 // Форма ребенка для администратора: правка и добавление. Права проверяет база (политика players_admin_write).
 export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }: { initial: PlayerForm; groups: GroupRow[]; clubId: string | null; onDone: () => void; onCancel: () => void }) {
+  const { ask, dialog } = useConfirm();
+  const joinedInput = useRef<HTMLInputElement>(null);
   const currentSeason = seasonStart(today());
   const groupName = (id: string | null) => groups.find(g => g.id === id)?.name ?? null;
   const initialTeam = playerTeam(groupName(initial.group_id));
@@ -123,13 +126,31 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
           return;
         }
       }
+      const sendJoined = showJoined && (isNew || (f.joined_on ?? null) !== (initial.joined_on ?? null));
+      if (sendJoined && f.joined_on) {
+        const day = tbilisiToday();
+        const cutoff = String(Number(day.slice(0, 4)) - 1) + (day.endsWith('-02-29') ? '-02-28' : day.slice(4));
+        if (f.joined_on < cutoff) {
+          const confirmed = await ask({
+            title: tr('Проверьте дату вступления'),
+            lines: [[tr('Дата вступления'), fmtDate(f.joined_on)]],
+            note: tr('С этой даты игрок может появиться в списках посещаемости за прошлые занятия.'),
+            cancelLabel: tr('Исправить дату'),
+            confirmLabel: tr('Все верно'),
+          });
+          if (!confirmed) {
+            joinedInput.current?.focus();
+            return;
+          }
+        }
+      }
       // Одна серверная транзакция (0209, И2.4а): игрок, профиль и абонемент текущего месяца при смене группы.
       // Любая ошибка откатывает все. Повтор номера в команде допустим (0279).
       const r = await supabase.rpc('player_save', {
         p_id: playerId,
         p_club: playerId ? null : clubId,
         // дата вступления: новому игроку всегда, при правке только если ее изменили (ключа нет — сервер дату не трогает)
-        p_row: { full_name: full, birth_date: f.birth_date || null, group_id: f.group_id || null, status: f.status, ...(showJoined && (isNew || (f.joined_on ?? null) !== (initial.joined_on ?? null)) ? { joined_on: f.joined_on || null } : {}) },
+        p_row: { full_name: full, birth_date: f.birth_date || null, group_id: f.group_id || null, status: f.status, ...(sendJoined ? { joined_on: f.joined_on || null } : {}) },
         p_profile: { first_name: first || null, last_name: last || null, primary_position: position || null, jersey_number: number },
       });
       if (r.error) {
@@ -183,7 +204,7 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
       {showJoined && (
         <label className="field">
           {tr('Дата вступления')}
-          <input type="date" aria-label={tr('Дата вступления')} value={f.joined_on ?? ''} onChange={e => setF({ ...f, joined_on: e.target.value || null })} />
+          <input ref={joinedInput} type="date" aria-label={tr('Дата вступления')} value={f.joined_on ?? ''} onChange={e => setF({ ...f, joined_on: e.target.value || null })} />
           <span className="muted" style={{ fontSize: 13 }}>{tr('С этой даты игрок попадает в отметки и долги.')} {initial.external_id ? tr('Если пусто, ограничения по дате нет: игрок считается с самого начала.') : tr('Если пусто, считается день добавления игрока.')}</span>
         </label>
       )}
@@ -214,6 +235,7 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
         </select>
         {!isNew && <span className="muted" style={{ fontSize: 13 }}>{tr('Паузу и уход с датами ставьте в карточке игрока: там сохраняется история.')}</span>}
       </label>
+      {dialog}
       {dup && <p className="error">{tr('Игрок с таким именем уже есть: {dup}. Если это другой ребенок, нажмите «Все равно добавить».', { dup })}</p>}
       {error && <p className="error">{error}</p>}
       <div className="ks-btns">
