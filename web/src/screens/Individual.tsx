@@ -198,7 +198,7 @@ function SessionForm({ onBack, onDone }: { onBack: () => void; onDone: () => voi
     <main className="page">
       <BackNav onBack={onBack} managed />
       <h1>{tr('Новое занятие')}</h1>
-      <Segmented label={tr('Тип')} value={gk ? 'gk' : 'ind'} onChange={v => setGk(v === 'gk')} items={[{ value: 'ind', label: tr('Индивидуальные') }, { value: 'gk', label: tr('Вратари') }]} />
+      <Segmented mode="filter" label={tr('Тип')} value={gk ? 'gk' : 'ind'} onChange={v => setGk(v === 'gk')} items={[{ value: 'ind', label: tr('Индивидуальные') }, { value: 'gk', label: tr('Вратари') }]} />
       <label className="field">{tr('Дата')}<input type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
       <label className="field">{tr('Начало')}<input type="time" value={time} onChange={e => setTime(e.target.value)} /></label>
       <label className="field">{tr('Окончание (необязательно)')}<input type="time" value={end} onChange={e => setEnd(e.target.value)} /></label>
@@ -307,7 +307,7 @@ function SessionView({ session, onBack }: { session: Session; onBack: () => void
             <Pill tone={b.paid ? 'success' : 'danger'} dot>{b.paid ? tr('Оплачено') : gel(Number(b.amount))}</Pill>
           </div>
           <div style={{ marginTop: 8 }}>
-            <Segmented label={tr('Посещение: {x}', { x: b.players?.full_name ?? '' })} value={b.attended === true ? 'yes' : b.attended === false ? 'no' : 'none'} onChange={v => void run('t' + b.player_id, () => supabase.rpc('ind_set_attended', { s: session.id, p: b.player_id, was: v === 'yes' ? true : v === 'no' ? false : null }))} items={[{ value: 'yes', label: tr('Был(а)') }, { value: 'no', label: tr('Нет') }, { value: 'none', label: '—' }]} />
+            <Segmented mode="filter" label={tr('Посещение: {x}', { x: b.players?.full_name ?? '' })} value={b.attended === true ? 'yes' : b.attended === false ? 'no' : 'none'} onChange={v => void run('t' + b.player_id, () => supabase.rpc('ind_set_attended', { s: session.id, p: b.player_id, was: v === 'yes' ? true : v === 'no' ? false : null }))} items={[{ value: 'yes', label: tr('Был(а)') }, { value: 'no', label: tr('Нет') }, { value: 'none', label: '—' }]} />
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
             <button type="button" className="ks-btn secondary" style={{ width: 'auto' }} disabled={busy === b.player_id || (!b.paid && !method)} onClick={() => void togglePaid(b)}>
@@ -331,7 +331,7 @@ function SessionView({ session, onBack }: { session: Session; onBack: () => void
       ))}
 
       <h3 className="ks-section-title">{tr('Занятие')}</h3>
-      <Segmented label={tr('Тип занятия')} value={gk ? 'gk' : 'ind'} onChange={v => setGk(v === 'gk')} items={[{ value: 'ind', label: tr('Индивидуальное') }, { value: 'gk', label: tr('Вратари') }]} />
+      <Segmented mode="filter" label={tr('Тип занятия')} value={gk ? 'gk' : 'ind'} onChange={v => setGk(v === 'gk')} items={[{ value: 'ind', label: tr('Индивидуальное') }, { value: 'gk', label: tr('Вратари') }]} />
       <label className="field">{tr('Дата')}<input type="date" value={date} disabled={anyPaid} onChange={e => setDate(e.target.value)} /></label>
       <label className="field">{tr('Начало')}<input type="time" value={time} disabled={anyPaid} onChange={e => setTime(e.target.value)} /></label>
       <label className="field">{tr('Окончание (необязательно)')}<input type="time" value={end} onChange={e => setEnd(e.target.value)} /></label>

@@ -178,7 +178,7 @@ function CampView({ camp, campIndex, onBack, onEdit, onPatched }: { camp: Camp; 
           <p className="muted" style={{ margin: '10px 0' }}>{tr('Записано: {regN} · оплачено {x} из {x2}', { regN: reg.length, x: gel(paid), x2: gel(owed) })}</p>
           <button type="button" className="ks-btn" onClick={() => nav.push('camp.add')} disabled={tariffs.filter(t => t.active).length === 0}>{tariffs.some(t => t.active) ? tr('Записать игрока') : tr('Сначала добавьте тариф')}</button>
           <Attention camp={camp} parts={parts} onOpen={id => nav.push('camp.part', { id })} />
-          {parts.length > 1 && <Segmented label={tr('Порядок')} value={order} onChange={setOrder} items={[{ value: 'group', label: tr('По группам') }, { value: 'new', label: tr('Сначала новые') }, { value: 'old', label: tr('Сначала старые') }]} />}
+          {parts.length > 1 && <Segmented mode="filter" label={tr('Порядок')} value={order} onChange={setOrder} items={[{ value: 'group', label: tr('По группам') }, { value: 'new', label: tr('Сначала новые') }, { value: 'old', label: tr('Сначала старые') }]} />}
           {parts.length === 0 ? <EmptyState icon="users" title={tr('Пока никого')} /> : order !== 'group' ? (
             <div className="ks-group ks-group-spaced">
               {sortByRegistered(parts, order, regMs, nameOf).map(p => (
@@ -338,7 +338,7 @@ function AddPart({ camp, tariffs, taken, onBack, onDone }: { camp: Camp; tariffs
     <main className="page">
       <BackNav onBack={onBack} managed />
       <h1>{tr('Записать на сбор')}</h1>
-      <Segmented label={tr('Кого записать')} value={who} onChange={setWho} items={[{ value: 'player', label: tr('Игрок клуба') }, { value: 'guest', label: tr('Гость') }]} />
+      <Segmented mode="filter" label={tr('Кого записать')} value={who} onChange={setWho} items={[{ value: 'player', label: tr('Игрок клуба') }, { value: 'guest', label: tr('Гость') }]} />
       {who === 'guest' ? (
         <>
           <p className="muted" style={{ margin: '10px 0' }}>{tr('Гость не заводится как игрок клуба: достаточно имени и контакта.')}</p>
@@ -493,7 +493,7 @@ function PartView({ part, camp, tariffs, others, onBack }: { part: Part; camp: C
         </>
       )}
       <h3>{tr('Внести платеж')}</h3>
-      <Segmented label={tr('Вид')} value={kind} onChange={setKind} items={[{ value: 'booking', label: tr('Бронь') }, { value: 'payment', label: tr('Оплата') }]} />
+      <Segmented mode="filter" label={tr('Вид')} value={kind} onChange={setKind} items={[{ value: 'booking', label: tr('Бронь') }, { value: 'payment', label: tr('Оплата') }]} />
       <label className="field">{tr('Сумма, ₾')}<input inputMode="decimal" value={payAmount} onChange={e => setPayAmount(e.target.value)} /></label>
       <div className="two">
         <label className="field">{tr('Дата')}<input type="date" value={date} max={today()} onChange={e => setDate(e.target.value)} /></label>

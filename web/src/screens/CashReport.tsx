@@ -98,7 +98,7 @@ export default function CashReport() {
   return (
     <main style={{ maxWidth: 560, margin: '0 auto', padding: '12px 16px calc(88px + var(--ks-safe-b))' }}>
       <h1>{tr('Кассовый отчет')}</h1>
-      <Segmented label={tr('Период отчета')} value={preset} onChange={choose} items={[{ value: 'today', label: tr('Сегодня') }, { value: 'day', label: tr('День') }, { value: 'month', label: tr('Месяц') }, { value: 'custom', label: tr('Период') }]} />
+      <Segmented mode="filter" label={tr('Период отчета')} value={preset} onChange={choose} items={[{ value: 'today', label: tr('Сегодня') }, { value: 'day', label: tr('День') }, { value: 'month', label: tr('Месяц') }, { value: 'custom', label: tr('Период') }]} />
       {preset === 'day' && (
         <div style={{ marginTop: 8 }}>
           <label className="field">{tr('Дата')}<input type="date" value={from} onChange={e => { setFrom(e.target.value); setTo(e.target.value); }} /></label>
@@ -136,7 +136,7 @@ export default function CashReport() {
       </div>
       {ambiguousStaff && <p role="status" className="ks-muted" style={{ margin: '0 0 8px' }}>{tr('Фильтр по виду недоступен: в отчете есть сотрудники с одинаковым именем, суммы по ним нельзя разделить.')}</p>}
       <div style={{ marginTop: 8 }}>
-        <Segmented label={tr('Способ оплаты')} value={method} onChange={setMethod} items={METHOD_FILTERS} />
+        <Segmented mode="filter" label={tr('Способ оплаты')} value={method} onChange={setMethod} items={METHOD_FILTERS} />
       </div>
 
       {to < from && <p role="alert" className="ks-muted">{tr('Конец периода раньше начала.')}</p>}

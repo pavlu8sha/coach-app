@@ -13,7 +13,7 @@ describe('«Заявки»', () => {
     render(<Leads />);
     expect(await screen.findByText('Иван Петров, 2017 г.р.')).toBeInTheDocument();
     expect(screen.queryByText(/Вступил/)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Все' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Все' }));
     expect(screen.getByText(/Вступил Ребенок/)).toBeInTheDocument();
     expect(screen.getByText(/Отказ Ребенок/)).toBeInTheDocument();
   });

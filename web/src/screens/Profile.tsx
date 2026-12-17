@@ -78,7 +78,7 @@ export default function Profile() {
       <ListRow title={tr('Материалы клуба')} sub={[tr('Цели, правила и полезная информация')]} onClick={() => setView('articles')} />
 
       <p className="ks-label">{tr('Тема')}</p>
-      <Segmented
+      <Segmented mode="filter"
         label={tr('Тема оформления')}
         value={pref}
         onChange={choose}

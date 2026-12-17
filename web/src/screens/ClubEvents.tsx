@@ -173,7 +173,7 @@ function EventFormBody({ ev, onBack, onDone }: { ev: ClubEvent | null; onBack: (
           </label>
         ))}
       </fieldset>
-      {!ev && <Segmented label={tr('Статус при создании')} value={f.status} onChange={v => setF({ ...f, status: v })} items={[{ value: 'draft', label: tr('Черновик') }, { value: 'active', label: tr('Активное') }]} />}
+      {!ev && <Segmented mode="filter" label={tr('Статус при создании')} value={f.status} onChange={v => setF({ ...f, status: v })} items={[{ value: 'draft', label: tr('Черновик') }, { value: 'active', label: tr('Активное') }]} />}
       {dialog}
       {err && <p className="error">{err}</p>}
       <button type="button" className="ks-btn" disabled={busy || !valid} onClick={() => void save()}>{ev ? tr('Сохранить') : tr('Создать')}</button>

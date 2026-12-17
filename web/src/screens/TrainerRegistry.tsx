@@ -71,7 +71,7 @@ export default function TrainerRegistry() {
         id: crypto.randomUUID(), display_name: '', revision: 0, status: 'active', assignments: [], user_id: null, account: null,
       })}>{tr('Добавить тренера')}</button>
       <SearchInput label={tr('Найти тренера')} placeholder={tr('Имя тренера')} value={query} onChange={setQuery} />
-      <Segmented label={tr('Статус')} value={status} onChange={setStatus}
+      <Segmented mode="filter" label={tr('Статус')} value={status} onChange={setStatus}
         items={[{ value: 'active', label: tr('Активные') }, { value: 'inactive', label: tr('Архив') }]} />
       {rows.length === 0 && <p className="muted">{tr('Нет подходящих карточек.')}</p>}
       {rows.map(t => (
