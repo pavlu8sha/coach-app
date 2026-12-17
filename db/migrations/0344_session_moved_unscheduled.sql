@@ -21,7 +21,7 @@ create unique index if not exists sessions_moved_from_unique on public.sessions 
 create or replace function public.session_class_title(cls text, moved_from date) returns text
 language sql immutable set search_path = '' as $$
   select case cls
-    when 'moved' then 'Перенесённая тренировка' || coalesce(' (вместо ' || to_char(moved_from, 'DD.MM') || ')', '')
+    when 'moved' then 'Перенесенная тренировка' || coalesce(' (вместо ' || to_char(moved_from, 'DD.MM') || ')', '')
     when 'unscheduled' then 'Внеплановая тренировка'
     else 'Групповая тренировка' end
 $$;

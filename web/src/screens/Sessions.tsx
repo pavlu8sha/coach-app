@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { coachError, DAYS, fmtShort, isoDow, today, type CoachGroup, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { EmptyState, ListRow, Segmented } from '../ui/components';
@@ -11,6 +11,7 @@ import GuestVisits from './GuestVisits';
 import OwnVisits, { ATTENDANCE_SAVED } from './OwnVisits';
 import { isMissingColumn } from '../lib/payMode';
 import DayChange, { DayChangeGate } from './DayChange';
+import SessionPick, { sessionKey, type SessionTarget } from './SessionPick';
 
 import { onRosterOn, type StatusLogPoint } from '../lib/playerStatus';
 import { tr } from '../i18n';
@@ -116,6 +117,15 @@ export default function Sessions({ groups, admin = false }: { groups: CoachGroup
     return <DayChange groupId={gid} groupName={gidGroup.name} date={date} slots={slots.filter(x => x.group_id === gid) as never} onBack={() => setDayChangeOpen(false)} onSaved={() => setReloadChanges(n => n + 1)} />;
   }
 
+  // обычное занятие дня по расписанию: как раньше, под шлюзом изменения дня
+  const regular = () => (
+    <DayChangeGate key={`dc|${gid}|${date}|${reloadChanges}`} gid={gid} date={date} canChange={date >= today() && scheduled(gidGroup!)} onOpen={() => dirtyGuard.leave(() => setDayChangeOpen(true))}>
+      <Roster key={`${gid}|${date}`} gid={gid} date={date} />
+      <OwnVisits key={`own|${gid}|${date}`} gid={gid} date={date} admin={admin} />
+      <GuestVisits key={`guest|${gid}|${date}`} gid={gid} date={date} admin={admin} />
+    </DayChangeGate>
+  );
+
   return (
     <main className="page">
       <h1>{tr('Отметки')}</h1>
@@ -130,11 +140,17 @@ export default function Sessions({ groups, admin = false }: { groups: CoachGroup
             <EmptyState icon="box" title={tr('Нет занятий в расписании')} text={tr('В этот день по расписанию тренировок нет. Для дополнительной или перенесенной нажмите «Другая группа (доп. или перенос)…».')} />
           ) : (
             <>
-              <DayChangeGate key={`dc|${gid}|${date}|${reloadChanges}`} gid={gid} date={date} canChange={date >= today() && scheduled(gidGroup!)} onOpen={() => dirtyGuard.leave(() => setDayChangeOpen(true))}>
-                <Roster key={`${gid}|${date}`} gid={gid} date={date} />
-                <OwnVisits key={`own|${gid}|${date}`} gid={gid} date={date} admin={admin} />
-                <GuestVisits key={`guest|${gid}|${date}`} gid={gid} date={date} admin={admin} />
-              </DayChangeGate>
+              {all ? (
+                // #1020: в режиме «Другая группа» выбирается занятие: по расписанию, перенос или внеплановое
+                <SessionPick key={`sp|${gid}|${date}`} gid={gid} date={date} scheduled={scheduled(gidGroup!)}>
+                  {t => t.cls === 'regular' ? regular() : (
+                    <>
+                      <Roster key={`${gid}|${date}|special|${t.rev ?? 0}`} gid={gid} date={date} target={t} />
+                      {sessionKey(date, t) && <OwnVisits key={`own|${gid}|${sessionKey(date, t)}`} gid={gid} date={date} admin={admin} sourceKey={sessionKey(date, t)!} />}
+                    </>
+                  )}
+                </SessionPick>
+              ) : regular()}
             </>
           )}
           <button type="button" className="ks-link" aria-pressed={all} onClick={() => changeAll(!all)}>
@@ -153,7 +169,10 @@ export default function Sessions({ groups, admin = false }: { groups: CoachGroup
   );
 }
 
-function Roster({ gid, date }: { gid: string; date: string }) {
+const REGULAR: SessionTarget = { cls: 'regular', time: '', from: null };
+
+function Roster({ gid, date, target = REGULAR }: { gid: string; date: string; target?: SessionTarget }) {
+  const key = sessionKey(date, target); // ключ занятия на сервере; пусто, пока особое занятие не описано
   const [players, setPlayers] = useState<Player[] | null>(null);
   const [marks, setMarks] = useState<Record<string, Status>>({});
   const [error, setError] = useState<string | null>(null);
@@ -161,9 +180,12 @@ function Roster({ gid, date }: { gid: string; date: string }) {
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const dirtyRef = useRef(false);
+  dirtyRef.current = dirty;
   useDirtyGuard(dirty); // несохраненные отметки: уход спрашивает подтверждение, на диск ничего не пишется
 
   useEffect(() => {
+    setMsg(null);
     void (async () => {
       // 0253: кандидаты по истории групп и дате добавления (группа на день занятия, не текущая); пока функции нет в базе, прежний выбор по текущей группе
       type Cand = Player & { status: string; created_at?: string | null; external_id?: string | null; joined_on?: string | null };
@@ -182,7 +204,7 @@ function Roster({ gid, date }: { gid: string; date: string }) {
       if (lg.error) return setError(errMsg(lg.error));
       const logBy = new Map<string, StatusLogPoint[]>();
       for (const r of (lg.data ?? []) as (StatusLogPoint & { player_id: string })[]) logBy.set(r.player_id, [...(logBy.get(r.player_id) ?? []), r]);
-      const s = await supabase.from('sessions').select('id').eq('group_id', gid).eq('source_key', 'ATT|' + date).maybeSingle();
+      const s = key ? await supabase.from('sessions').select('id').eq('group_id', gid).eq('source_key', key).maybeSingle() : { data: null, error: null };
       if (s.error) return setError(errMsg(s.error));
       const existing: Record<string, Status> = {};
       if (s.data) {
@@ -190,11 +212,12 @@ function Roster({ gid, date }: { gid: string; date: string }) {
         if (a.error) return setError(errMsg(a.error));
         for (const r of (a.data ?? []) as { player_id: string; status: Status }[]) existing[r.player_id] = r.status;
       }
-      setMarks(existing);
+      // #1020: правка времени или исходного дня особого занятия не стирает несохраненные отметки, пока такого занятия на сервере нет
+      if (s.data || !dirtyRef.current) { setMarks(existing); setDirty(false); }
       // в списке: кто занимался в этот день (ушедшие, вернувшиеся и добавленные позже не попадают; 0248), плюс те, у кого отметка уже есть
       setPlayers(all.filter(x => existing[x.id] || onRosterOn(x.status, logBy.get(x.id) ?? [], date, x.created_at, x.external_id, x.joined_on)).map(x => ({ id: x.id, full_name: x.full_name })));
     })();
-  }, [gid, date, reload]);
+  }, [gid, date, key, reload]);
 
   const set = (id: string, st: Exclude<Status, 'excused'>) => {
     setMarks(m => ({ ...m, [id]: st }));
@@ -204,7 +227,9 @@ function Roster({ gid, date }: { gid: string; date: string }) {
   const save = async () => {
     setBusy(true);
     setMsg(null);
-    const o = await supabase.rpc('open_session', { g: gid, d: date });
+    const o = target.cls === 'regular'
+      ? await supabase.rpc('open_session', { g: gid, d: date })
+      : await supabase.rpc('session_special_open', { g: gid, d: date, t: target.time, cls: target.cls, from_day: target.cls === 'moved' ? target.from : null });
     if (o.error) {
       setBusy(false);
       return setMsg({ ok: false, text: coachError(o.error.message) });
@@ -218,7 +243,7 @@ function Roster({ gid, date }: { gid: string; date: string }) {
     setMsg({ ok: true, text: tr('Отметки сохранены. Баллы за посещаемость начислены автоматически.') });
   };
   const left = players ? players.filter(p => !marks[p.id]).length : 1; // сохранить можно, когда отмечены все (как в старом приложении)
-  const canSave = dirty && !busy && !!players && players.length > 0 && left === 0;
+  const canSave = dirty && !busy && !!key && !!players && players.length > 0 && left === 0;
   const native = useMainButton({ text: tr('Сохранить отметки'), visible: true, enabled: canSave, loading: busy, onClick: () => void save() });
 
   if (error) return <Failure title={tr('Не удалось загрузить занятие')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;

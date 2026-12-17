@@ -149,13 +149,13 @@ select throws_ok($$insert into sessions (group_id, starts_at, source_key, class,
 -- П14. Календарь родителя
 select as_user('00000000-0000-0000-0000-0000000000b1');
 select is((select title from parent_calendar('00000000-0000-0000-0000-00000000d001', pg_temp.t(-20), pg_temp.t(14)) where event_id = 'session:' || (select id from mv)),
-  'Перенесённая тренировка (вместо ' || to_char(pg_temp.t(-9), 'DD.MM') || ')', 'календарь: перенесённая с исходной датой');
+  'Перенесенная тренировка (вместо ' || to_char(pg_temp.t(-9), 'DD.MM') || ')', 'календарь: перенесённая с исходной датой');
 select is((select title from parent_calendar('00000000-0000-0000-0000-00000000d001', pg_temp.t(-20), pg_temp.t(14)) where event_id = 'session:' || (select id from un)), 'Внеплановая тренировка', 'календарь: внеплановая');
 select is((select title || '|' || event_status from parent_calendar('00000000-0000-0000-0000-00000000d001', pg_temp.t(-20), pg_temp.t(14)) where event_date = pg_temp.t(5) and event_id like 'schedule:%'),
   'Тренировка перенесена на ' || to_char(pg_temp.t(0), 'DD.MM') || '|cancelled', 'календарь: будущий перенесённый день отменён с датой переноса');
 -- П15. История игрока
 select is((select string_agg(distinct title, ',' order by title) from player_training_history('00000000-0000-0000-0000-00000000d001', pg_temp.t(-20), pg_temp.t(0)) where kind = 'group'),
-  'Внеплановая тренировка,Групповая тренировка,Перенесённая тренировка (вместо ' || to_char(pg_temp.t(-9), 'DD.MM') || ')', 'история: названия по классу');
+  'Внеплановая тренировка,Групповая тренировка,Перенесенная тренировка (вместо ' || to_char(pg_temp.t(-9), 'DD.MM') || ')', 'история: названия по классу');
 reset role;
 
 select * from finish();

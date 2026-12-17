@@ -326,3 +326,129 @@ describe('«Занятия»: состав по истории групп', () =
     fake.db.player_status_log = [];
   });
 });
+
+// #1020: перенесенное и внеплановое занятие в режиме «Другая группа»
+describe('«Отметки»: перенос и внеплановое занятие (#1020)', () => {
+  const shift = (n: number) => { const d = new Date(`${today()}T12:00:00`); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); };
+  const dow = (d: string) => ((new Date(`${d}T12:00:00`).getDay() + 6) % 7) + 1;
+  function seedNoSlot() {
+    seed();
+    // слот группы только в день недели «позавчера»: сегодня занятия по расписанию нет
+    fake.db.weekly_schedule = [{ group_id: 'g1', weekday: dow(shift(-2)), starts_at: '17:00:00', location: 'Стадион', kind: 'Групповая' }];
+    fake.rpc.session_move_candidates = () => [
+      { day: shift(-9), starts: '17:00:00', state: 'marked', moved_to: null, session_id: null },
+      { day: shift(-2), starts: '17:00:00', state: 'free', moved_to: null, session_id: null },
+      { day: shift(5), starts: '17:00:00', state: 'moved', moved_to: shift(-1), session_id: 'sx' },
+    ];
+    fake.rpc.session_special_open = () => 'sp-1';
+  }
+  async function openOther() {
+    render(<Sessions groups={groups} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Другая группа/ }));
+    await screen.findByText('Иванов Петр');
+  }
+
+  it('группа без слота: по умолчанию «Перенос» вместо ближайшей свободной тренировки, сохранение через session_special_open', async () => {
+    seedNoSlot();
+    await openOther();
+    const tabs = screen.getByRole('tablist', { name: 'Занятие' });
+    expect(within(tabs).queryByRole('tab', { name: 'По расписанию' })).not.toBeInTheDocument();
+    expect(within(tabs).getByRole('tab', { name: 'Перенос' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('combobox', { name: 'Вместо тренировки' })).toHaveValue(shift(-2));
+    expect(screen.getByLabelText('Время начала')).toHaveValue('17:00');
+    fireEvent.click(screen.getByText('Все были'));
+    fireEvent.click(screen.getByText('Сохранить отметки'));
+    await waitFor(() => expect(fake.rpcCalls('mark_attendance')).toHaveLength(1));
+    expect(fake.rpcCalls('open_session')).toHaveLength(0);
+    expect(fake.rpcCalls('session_special_open')).toEqual([{ g: 'g1', d: today(), t: '17:00', cls: 'moved', from_day: shift(-2) }]);
+    expect(fake.rpcCalls('mark_attendance')[0].s).toBe('sp-1');
+  });
+
+  it('отмеченный и уже перенесенный дни выбрать нельзя', async () => {
+    seedNoSlot();
+    await openOther();
+    const sel = screen.getByRole('combobox', { name: 'Вместо тренировки' });
+    const opt = (v: string) => within(sel).getAllByRole('option').find(o => (o as HTMLOptionElement).value === v) as HTMLOptionElement;
+    expect(opt(shift(-9)).disabled).toBe(true);
+    expect(opt(shift(-9)).textContent).toMatch(/уже отмечена/);
+    expect(opt(shift(5)).disabled).toBe(true);
+    expect(opt(shift(5)).textContent).toMatch(/перенесена на/);
+    expect(opt(shift(-2)).disabled).toBe(false);
+  });
+
+  it('внеплановая: без времени сохранить нельзя, с временем уходит без исходного дня', async () => {
+    seedNoSlot();
+    await openOther();
+    fireEvent.click(screen.getByRole('tab', { name: 'Внеплановая' }));
+    expect(await screen.findByText('Укажите время начала занятия.')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Вместо тренировки' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Все были'));
+    expect(screen.getByText('Сохранить отметки')).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Время начала'), { target: { value: '19:30' } });
+    // время правится без вопроса и без потери отметок: такого занятия на сервере еще нет
+    await waitFor(() => expect(screen.getByText('Сохранить отметки')).toBeEnabled());
+    fireEvent.click(screen.getByText('Сохранить отметки'));
+    await waitFor(() => expect(fake.rpcCalls('session_special_open')).toEqual([{ g: 'g1', d: today(), t: '19:30', cls: 'unscheduled', from_day: null }]));
+  });
+
+  it('группа со слотом в режиме «Другая группа»: по умолчанию обычное занятие через open_session', async () => {
+    seed();
+    fake.rpc.session_move_candidates = () => [];
+    await openOther();
+    expect(screen.getByRole('tab', { name: 'По расписанию' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByText('Все были'));
+    fireEvent.click(screen.getByText('Сохранить отметки'));
+    await waitFor(() => expect(fake.rpcCalls('mark_attendance')).toHaveLength(1));
+    expect(fake.rpcCalls('open_session')).toEqual([{ g: 'g1', d: today() }]);
+    expect(fake.rpcCalls('session_special_open')).toHaveLength(0);
+  });
+
+  it('уже созданное особое занятие дня открывается со своими отметками', async () => {
+    seedNoSlot();
+    const key = `ATT|${today()}|unscheduled|1930`;
+    fake.db.sessions = [{ id: 'sp-9', group_id: 'g1', class: 'unscheduled', starts_at: `${today()}T15:30:00+00:00`, moved_from: null, source_key: key }];
+    fake.db.attendance = [{ session_id: 'sp-9', player_id: 'p1', status: 'present' }, { session_id: 'sp-9', player_id: 'p2', status: 'absent' }];
+    await openOther();
+    fireEvent.click(await screen.findByRole('button', { name: 'Внеплановая · 19:30' }));
+    await waitFor(() => expect(within(screen.getByRole('group', { name: 'Посещаемость: Иванов Петр' })).getByRole('button', { name: 'Был' })).toHaveAttribute('aria-pressed', 'true'));
+    expect(screen.getByRole('button', { name: 'Внеплановая · 19:30' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Сохранить отметки')).toBeDisabled();
+  });
+
+  it('сбой загрузки кандидатов показывается ошибкой с повтором, а не пустым выбором', async () => {
+    seedNoSlot();
+    fake.rpc.session_move_candidates = () => ({ error: { message: 'forbidden' } });
+    render(<Sessions groups={groups} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Другая группа/ }));
+    expect(await screen.findByText('Не удалось загрузить занятия группы')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Вместо тренировки' })).not.toBeInTheDocument();
+  });
+
+  it('отказ сервера (исходное занятие уже отмечено) переводится в понятный текст', async () => {
+    seedNoSlot();
+    fake.rpc.session_special_open = () => ({ error: { message: 'original already marked' } });
+    await openOther();
+    fireEvent.click(screen.getByText('Все были'));
+    fireEvent.click(screen.getByText('Сохранить отметки'));
+    expect(await screen.findByText(/уже есть отметки: перенести ее нельзя/)).toBeInTheDocument();
+    expect(fake.rpcCalls('mark_attendance')).toHaveLength(0);
+  });
+});
+
+describe('sessionKey и defaultFrom (#1020)', () => {
+  it('ключ совпадает с серверным (0344)', async () => {
+    const { sessionKey } = await import('./SessionPick');
+    expect(sessionKey('2026-12-17', { cls: 'regular', time: '', from: null })).toBe('ATT|2026-12-17');
+    expect(sessionKey('2026-12-17', { cls: 'unscheduled', time: '19:30', from: null })).toBe('ATT|2026-12-17|unscheduled|1930');
+    expect(sessionKey('2026-12-17', { cls: 'moved', time: '09:05', from: '2026-12-15' })).toBe('ATT|2026-12-17|moved|0905|2026-12-15');
+    expect(sessionKey('2026-12-17', { cls: 'moved', time: '09:05', from: null })).toBeNull();
+    expect(sessionKey('2026-12-17', { cls: 'unscheduled', time: '', from: null })).toBeNull();
+  });
+  it('по умолчанию ближайший прошедший свободный день, иначе ближайший будущий', async () => {
+    const { defaultFrom } = await import('./SessionPick');
+    const c = (day: string, state: 'free' | 'cancelled' | 'marked' | 'moved') => ({ day, starts: '17:00:00', state, moved_to: null, session_id: null });
+    expect(defaultFrom([c('2026-12-08', 'free'), c('2026-12-15', 'cancelled'), c('2026-12-16', 'marked'), c('2026-12-22', 'free')], '2026-12-17')?.day).toBe('2026-12-15');
+    expect(defaultFrom([c('2026-12-16', 'marked'), c('2026-12-24', 'free'), c('2026-12-22', 'free')], '2026-12-17')?.day).toBe('2026-12-22');
+    expect(defaultFrom([c('2026-12-16', 'moved')], '2026-12-17')).toBeUndefined();
+  });
+});
