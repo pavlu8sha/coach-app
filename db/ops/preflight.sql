@@ -697,6 +697,13 @@ with m(migration, applied) as (values
       and not has_function_privilege('authenticated', to_regprocedure('calendar_private.child_calendar_rows(uuid,date,date)'), 'execute')
       from pg_proc p where p.oid = to_regprocedure('public.child_calendar(date,date)')
   ), false)),
+  ('0299_player_training_history_start', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.player_training_history_start(uuid)')
+      and p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""'])
+    and has_function_privilege('authenticated', to_regprocedure('public.player_training_history_start(uuid)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.player_training_history_start(uuid)'), 'execute')
+    and not has_function_privilege('service_role', to_regprocedure('public.player_training_history_start(uuid)'), 'execute')
+  ), false)),
   ('0300_training_log_rpc_club_scope', coalesce((
     to_regprocedure('public.tl_legacy_admin_club()') is not null
     and not has_function_privilege('anon', to_regprocedure('public.tl_legacy_admin_club()'), 'execute')
