@@ -1,4 +1,4 @@
--- pgTAP: счетчик недошедших уведомлений для «Требует внимания» (0319, #1004).
+-- pgTAP: счетчик недошедших уведомлений для «Требует внимания» (0331, #1004).
 begin;
 create extension if not exists pgtap;
 select plan(11);
@@ -73,7 +73,7 @@ select ok(not has_table_privilege('authenticated', 'public.notifications', 'sele
 select ok(has_function_privilege('authenticated', 'public.notifications_failed_recent()', 'execute'), 'authenticated может вызвать функцию');
 select ok(not has_function_privilege('anon', 'public.notifications_failed_recent()', 'execute'), 'anon не может вызвать функцию');
 select ok((select prosecdef from pg_proc where oid = 'public.notifications_failed_recent()'::regprocedure), 'security definer');
-select ok((select proconfig @> array['search_path=public, pg_temp'] from pg_proc where oid = 'public.notifications_failed_recent()'::regprocedure), 'search_path = public, pg_temp');
+select ok((select proconfig = array['search_path=""'] from pg_proc where oid = 'public.notifications_failed_recent()'::regprocedure), 'search_path пустой, имена схемы явные');
 select is((select provolatile from pg_proc where oid = 'public.notifications_failed_recent()'::regprocedure), 's'::"char", 'функция только читает (stable)');
 
 select * from finish();

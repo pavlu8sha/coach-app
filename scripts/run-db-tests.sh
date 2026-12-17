@@ -156,13 +156,15 @@ preflight_0225_state "save_match_team со старым телом (первый
 preflight_0225_state "save_match_team без pg_temp в search_path" "alter function public.save_match_team(text,date,text,integer,integer,jsonb) set search_path = public"
 preflight_0225_state "save_match_team доступна anon" "grant execute on function public.save_match_team(text,date,text,integer,integer,jsonb) to anon"
 # 0226 (взнос за матч с подтверждением) пересоздаёт функции матчей с подтверждением: на базе без неё колонки matches.fee нет, preflight не падает (information_schema, to_regprocedure), строка 0226 даёт NOT_APPLIED.
-preflight_partial "без 0226" '0226_match_rsvp_fee' 0226_match_rsvp_fee
+preflight_partial "без 0226" '0226_match_rsvp_fee|0307_match_fee_numeric_bounds' 0226_match_rsvp_fee 0307_match_fee_numeric_bounds
 # 0227 (единый экран матча, PR 2) пересоздаёт match_rsvp_cancel/reschedule/update и save_match: на базе без неё функции есть со старыми телами, строка 0227 даёт NOT_APPLIED.
-preflight_partial "без 0227" '0227_match_unified_pr2' 0227_match_unified_pr2
+preflight_partial "без 0227" '0227_match_unified_pr2|0307_match_fee_numeric_bounds' 0227_match_unified_pr2 0307_match_fee_numeric_bounds
 # 0232 (сериализация оплат event_pay / match_pay, #722): на базе без неё функции есть со старым телом без блокировки.
 preflight_partial "без 0232" '0232_fee_pay_serialization' 0232_fee_pay_serialization
 # 0234 (взнос за матч после начала, match_fee_set_started) самостоятельна: на базе без неё функции нет (to_regprocedure), строка 0234 даёт NOT_APPLIED.
-preflight_partial "без 0234" '0234_match_fee_set_started' 0234_match_fee_set_started
+preflight_partial "без 0234" '0234_match_fee_set_started|0307_match_fee_numeric_bounds' 0234_match_fee_set_started 0307_match_fee_numeric_bounds
+# 0307 depends on the original RSVP functions and matches.fee. Old absence checks skip the replacement too.
+preflight_partial "без 0307" '0307_match_fee_numeric_bounds' 0307_match_fee_numeric_bounds
 # 0236 (идемпотентный revoke_consent) самостоятельна: на базе без неё строка 0236 даёт NOT_APPLIED.
 preflight_partial "без 0236" '0236_revoke_consent_idempotent' 0236_revoke_consent_idempotent
 # 0239 (права service_role на сборы, #602) самостоятельна: на базе без неё preflight не падает (to_regclass, has_table_privilege), строка 0239 даёт NOT_APPLIED.
@@ -237,7 +239,8 @@ if [ "$(st74)" = "APPLIED" ] \
 else echo "not ok - rollback 0274 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb74"
 # 0276 (#1025: import не деньги): на базе без неё строка 0276 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0276" '0276_owner_income_import_not_money' 0276_owner_income_import_not_money
+preflight_partial "без 0276" '0276_owner_income_import_not_money|0313_payment_intake_snapshot' 0276_owner_income_import_not_money 0313_payment_intake_snapshot
+preflight_partial "без 0313" '0313_payment_intake_snapshot' 0313_payment_intake_snapshot
 # Откат 0276: тела возвращены к 0242/0210 (import снова деньги), preflight NOT_APPLIED; повторное применение возвращает APPLIED.
 echo "== rollback 0276 (db/ops/rollback-0276-import-not-money.sql)"
 rb76="${DB}_rb76"
@@ -298,12 +301,14 @@ preflight_partial "без 0286" '0286_club_dues' 0286_club_dues
 preflight_partial "без 0288 и 0291" '0288_debt_reminders|0291_debt_reminder_no_access' 0288_debt_reminders 0291_debt_reminder_no_access
 # 0291 (причина no_access): на базе с 0288 без 0291 строка 0291 дает NOT_APPLIED, а 0288 остается примененной.
 preflight_partial "без 0291" '0291_debt_reminder_no_access' 0291_debt_reminder_no_access
-# 0319 (#1004, счетчик недошедших уведомлений): на базе без нее строка 0319 дает NOT_APPLIED, preflight не падает.
-preflight_partial "без 0319" '0319_attention_notify_failed' 0319_attention_notify_failed
+# 0331 (#1004, счетчик недошедших уведомлений): на базе без нее строка 0331 дает NOT_APPLIED, preflight не падает.
+preflight_partial "без 0331" '0331_attention_notify_failed' 0331_attention_notify_failed
 # 0289 (свое число мест на индивидуальном занятии): на базе без нее preflight не падает, строка 0289 дает NOT_APPLIED.
 preflight_partial "без 0289" '0289_ind_session_capacity' 0289_ind_session_capacity
 # 0294 (#644, отдельный выключатель записи на сбор): на базе без нее preflight не падает, строка 0294 дает NOT_APPLIED.
 preflight_partial "без 0294" '0294_camp_signup_notify_toggle' 0294_camp_signup_notify_toggle
+preflight_partial "без 0319" '0319_trial_journey' 0319_trial_journey
+preflight_partial "без 0321" '0321_club_settings_audit' 0321_club_settings_audit
 # Откат 0289 (ревью #1101, P2): тела пяти функций и триггер очереди совпадают с базой без 0289, колонки и функций нет;
 # повторное применение возвращает APPLIED и тесты 0289 проходят.
 echo "== rollback 0289 (db/ops/rollback-0289-ind-session-capacity.sql)"
@@ -833,7 +838,8 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0277-owner-income-s
   echo "ok - rollback 0277 убрал функцию, абонементы на месте, повторное применение проходит"
 else echo "not ok - rollback 0277 не отработал"; fail=1; fi
 # 0280 (изменение времени тренировки на день): на базе без неё строка 0280 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0280" '0280_schedule_day_change' 0280_schedule_day_change
+preflight_partial "без 0280" '0280_schedule_day_change|0310_parent_calendar_cancelled_slot' 0280_schedule_day_change
+preflight_partial "без 0310" '0310_parent_calendar_cancelled_slot' 0310_parent_calendar_cancelled_slot
 preflight_partial "без 0283" '0283_player_card_link_theme' 0283_player_card_link_theme
 # Откат 0280: возвращает open_session и parent_calendar к прежним телам, убирает таблицы и функции; повторное применение проходит.
 echo "== rollback 0280 (db/ops/rollback-0280-schedule-day-change.sql)"
@@ -1027,6 +1033,8 @@ echo "== db/tests/concurrency_fee_mutations_878.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_fee_mutations_878.sh || fail=1
 echo "== db/tests/concurrency_fee_pay_request_id.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_fee_pay_request_id.sh || fail=1
+echo "== db/tests/concurrency_training_attendance_batch.sh"
+DB_NAME="$DB" PSQL="$PSQL" bash db/tests/concurrency_training_attendance_batch.sh || fail=1
 echo "== db/tests/concurrency_match_fee_set_started.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_match_fee_set_started.sh || fail=1
 echo "== db/tests/concurrency_payment_add.sh"
@@ -1045,17 +1053,17 @@ echo "== db/tests/concurrency_schedule_day_change.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_schedule_day_change.sh || fail=1
 echo "== db/tests/concurrency_notifications_release.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_notifications_release.sh || fail=1
-# Откат 0319 (#1004): функции нет, preflight дает NOT_APPLIED; повторное применение возвращает APPLIED и тест проходит.
-echo "== rollback 0319 (db/ops/rollback-0319-attention-notify-failed.sql)"
-st319() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0319_attention_notify_failed" {print $3}'; }
-if $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0319-attention-notify-failed.sql >/dev/null 2>&1 \
+# Откат 0331 (#1004): функции нет, preflight дает NOT_APPLIED; повторное применение возвращает APPLIED и тест проходит.
+echo "== rollback 0331 (db/ops/rollback-0331-attention-notify-failed.sql)"
+st331() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0331_attention_notify_failed" {print $3}'; }
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0331-attention-notify-failed.sql >/dev/null 2>&1 \
    && [ "$($PSQL -q -At -d "$DB" -c "select to_regprocedure('public.notifications_failed_recent()') is null")" = t ] \
-   && [ "$(st319)" = NOT_APPLIED ] \
-   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0319_attention_notify_failed.sql >/dev/null 2>&1 \
-   && [ "$(st319)" = APPLIED ] \
-   && out319=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/tests/rls_attention_notify_failed_test.sql 2>&1) \
-   && ! printf '%s\n' "$out319" | grep -q '^not ok'; then
-  echo "ok - rollback 0319 убрал функцию, preflight NOT_APPLIED; повторное применение дает APPLIED и тест проходит"
-else echo "not ok - rollback 0319 не отработал"; fail=1; fi
+   && [ "$(st331)" = NOT_APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0331_attention_notify_failed.sql >/dev/null 2>&1 \
+   && [ "$(st331)" = APPLIED ] \
+   && out331=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/tests/rls_attention_notify_failed_test.sql 2>&1) \
+   && ! printf '%s\n' "$out331" | grep -q '^not ok'; then
+  echo "ok - rollback 0331 убрал функцию, preflight NOT_APPLIED; повторное применение дает APPLIED и тест проходит"
+else echo "not ok - rollback 0331 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $DB"
 [ "$fail" = 0 ] && echo "Все тесты доступа прошли" || { echo "ЕСТЬ ПАДЕНИЯ"; exit 1; }

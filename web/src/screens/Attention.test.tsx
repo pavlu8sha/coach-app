@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import { DirtyGuardHost, NavProvider, NavRoot } from '../nav';
 import More from './More';
-import { loadSignals, resetAttentionCache } from './Attention';
+import { loadSignals, notifyTarget, resetAttentionCache, TARGETS } from './Attention';
 
 const inApp = (ui: React.ReactNode) => (
   <NavProvider initial="more">
@@ -50,9 +50,9 @@ describe('loadSignals: счет из уже хранимых данных', () =
     expect(s[2].error).toBeTruthy();
   });
 
-  it('уведомления: миграция 0319 не применена — понятная ошибка, а не ноль; пустой ответ — тоже ошибка', async () => {
+  it('уведомления: миграция 0331 не применена — понятная ошибка, а не ноль; пустой ответ — тоже ошибка', async () => {
     fake.rpc.notifications_failed_recent = () => ({ error: { code: 'PGRST202', message: 'Could not find the function public.notifications_failed_recent in the schema cache' } });
-    expect((await loadSignals())[3]).toMatchObject({ count: null, error: 'счетчик еще не установлен в базе (миграция 0319)' });
+    expect((await loadSignals())[3]).toMatchObject({ count: null, error: 'счетчик еще не установлен в базе (миграция 0331)' });
     fake.rpc.notifications_failed_recent = () => null;
     expect((await loadSignals())[3].count).toBeNull();
   });
@@ -141,5 +141,11 @@ describe('блок в «Еще»', () => {
     fireEvent.click(await within(await block()).findByText('Отмены записей ждут решения'));
     expect(await screen.findByRole('heading', { name: 'Индивидуальные' })).toBeInTheDocument();
     expect(await screen.findByText('Гоша Отмена', { exact: false })).toBeInTheDocument();
+  });
+
+  it('уведомления: переход в журнал появляется, только когда раздел «Журнал уведомлений» есть в меню', () => {
+    expect(notifyTarget(() => false)).toBeUndefined();
+    expect(notifyTarget(id => id === 'journal')).toEqual({ section: 'journal', ui: [] });
+    expect(TARGETS.notify).toEqual(notifyTarget());
   });
 });
