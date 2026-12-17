@@ -315,3 +315,20 @@ describe('Дата вступления (0251, #895)', () => {
     expect(screen.queryByLabelText('Дата вступления')).toBeNull();
   });
 });
+
+describe('Статус в форме игрока (#707, С4)', () => {
+  it('у существующего игрока статус только показывается: выбора нет, в player_save уходит прежний статус', async () => {
+    const onDone = open(vi.fn(), { ...initial, status: 'paused' });
+    expect(screen.queryByRole('combobox', { name: 'Статус' })).not.toBeInTheDocument();
+    expect(screen.getByText('Пауза')).toBeInTheDocument();
+    expect(screen.getByText('Паузу, уход и возвращение ставьте в карточке игрока: там сохраняется история и причина.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(fake.rpcCalls('player_save')[0]).toMatchObject({ p_row: expect.objectContaining({ status: 'paused' }) });
+  });
+  it('новый игрок создается только активным, выбора статуса и слова «Ушел» в форме нет', async () => {
+    open(vi.fn(), blank);
+    expect(screen.queryByRole('combobox', { name: 'Статус' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Ушел')).not.toBeInTheDocument();
+  });
+});

@@ -12,7 +12,7 @@ import { useConfirm } from '../ui/ConfirmSheet';
 import { errMsg } from '../lib/coach';
 import { tr } from '../i18n';
 
-interface Kid { id: string; name: string; group: string | null }
+interface Kid { id: string; name: string; group: string | null; former?: boolean }
 // Статус привязки аккаунта ребенка (#735): пока он неизвестен или не удалось проверить, действий над кодом нет
 type LinkState = 'loading' | 'linked' | 'free' | 'error';
 // Статус действует только для того поколения списка (счетчик reload), в котором получен: с началом новой загрузки
@@ -72,7 +72,7 @@ export default function MyKids({ onBack }: { onBack: () => void }) {
       if (cancelled) return;
       if (links.error) return setError(errMsg(links.error));
       kidsGen.current = gen;
-      const list = (links.kids ?? []).map(k => ({ id: k.player_id, name: k.full_name ?? '', group: k.group_name }));
+      const list = (links.kids ?? []).map(k => ({ id: k.player_id, name: k.full_name ?? '', group: k.group_name, former: k.status === 'inactive' }));
       kidsMemory = { kids: list, links: Object.fromEntries(list.filter(k => kidsMemory?.links[k.id]).map(k => [k.id, kidsMemory!.links[k.id]])) };
       setKids(list); // новый массив: статусы привязки перепроверяются для этого поколения списка
     })();
@@ -148,7 +148,7 @@ export default function MyKids({ onBack }: { onBack: () => void }) {
         ) : (
           kids.map(k => (
             <div key={k.id}>
-              <ListRow avatar={k.name} title={k.name} sub={k.group ? [k.group] : undefined} />
+              <ListRow avatar={k.name} title={k.name} sub={k.former ? [tr('Бывший игрок')] : k.group ? [k.group] : undefined} />
               {codes[k.id] ? (
                 <div className="ks-card" style={{ marginTop: -4, marginBottom: 8 }}>
                   <p className="muted">{tr('Код для ребенка (действует 3 дня): ребенок выбирает роль «Ребенок» и вводит его при входе.')}</p>

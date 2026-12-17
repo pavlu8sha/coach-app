@@ -90,7 +90,7 @@ preflight_partial "без 0237 и 0238" '0237_eq_sizes_location|0238_eq_parent_o
 preflight_partial "без 0214" '0214_payment_idempotency' 0214_payment_idempotency
 # 0215 (my_children, серверный список детей) самостоятельна: на базе без неё preflight не падает (to_regprocedure), строка 0215 даёт NOT_APPLIED.
 # 0262 зависит от my_children(), поэтому на базе без 0215 её тоже не применяем и ждём NOT_APPLIED.
-preflight_partial "без 0215 и 0262" '0215_my_children|0262_parent_match_totals' 0215_my_children 0262_parent_match_totals
+preflight_partial "без 0215, 0262 и 0340" '0215_my_children|0262_parent_match_totals|0340_player_lifecycle' 0215_my_children 0262_parent_match_totals 0340_player_lifecycle  # 0340 пересоздает my_children (поверх 0215)
 # 0231 (идемпотентность возврата за сбор, #721) самостоятельна: на базе без неё preflight не падает, строка 0231 даёт NOT_APPLIED.
 preflight_partial "без 0231" '0231_camp_refund_idempotency' 0231_camp_refund_idempotency
 # 0216 (payment_set_method) самостоятельна: на базе без неё preflight не падает, строка 0216 даёт NOT_APPLIED.
@@ -871,6 +871,7 @@ if [ "$(st81)" = "APPLIED" ] \
 else echo "not ok - rollback 0281 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb81"
 preflight_partial "без 0282" '0282_fee_pay_request_id' 0282_fee_pay_request_id
+preflight_partial "без 0340" '0340_player_lifecycle' 0340_player_lifecycle
 # Откат 0282 (#877): убирает новые функции и таблицу ключей, старые match_pay/event_pay на месте; повторное применение проходит.
 echo "== rollback 0282 (db/ops/rollback-0282-fee-pay-request-id.sql)"
 if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0282_fee_pay_request_id.sql >/dev/null 2>&1 \
@@ -880,6 +881,16 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0282_fee_pay_request_
    && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0282_fee_pay_request_id.sql >/dev/null 2>&1; then
   echo "ok - rollback 0282 убрал ключи оплат взносов, старые функции на месте, повторное применение проходит"
 else echo "not ok - rollback 0282 не отработал"; fail=1; fi
+# Откат 0340 (#707): триггеры и player_exit_preview убраны, my_children без status, preflight NOT_APPLIED; повторное применение возвращает APPLIED.
+echo "== rollback 0340 (db/ops/rollback-0340-player-lifecycle.sql)"
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0340_player_lifecycle.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0340-player-lifecycle.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -q -At -d "$rbdb" -c "select to_regprocedure('public.player_exit_preview(uuid)') is null and not exists (select 1 from pg_trigger where tgname in ('players_status_guard', 'match_invitations_former_guard')) and pg_get_function_result('public.my_children()'::regprocedure) not like '%status%' and (select proconfig from pg_proc where oid = 'public.player_set_status(uuid,text,date,date,text)'::regprocedure) = array['search_path=public, pg_temp'] and not has_function_privilege('anon', 'public.my_children()', 'execute')")" = "t" ] \
+   && [ "$($PSQL -q -At -d "$rbdb" -f db/ops/preflight.sql | awk -F'|' '$1 == "0340_player_lifecycle" {print $3}')" = "NOT_APPLIED" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0340_player_lifecycle.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -q -At -d "$rbdb" -f db/ops/preflight.sql | awk -F'|' '$1 == "0340_player_lifecycle" {print $3}')" = "APPLIED" ]; then
+  echo "ok - rollback 0340 убрал триггеры и предпросмотр, вернул my_children без статуса; повторное применение даёт APPLIED"
+else echo "not ok - rollback 0340 не отработал"; fail=1; fi
 # Откат 0247 (#951–#953, пачка 1): конфигурация search_path всех 26 функций до 0247 фиксируется, после отката совпадает точно; повторное применение даёт пустой путь у всех 26.
 echo "== rollback 0247 (db/ops/rollback-0247-definer-batch1.sql)"
 rb47="${DB}_rb47"

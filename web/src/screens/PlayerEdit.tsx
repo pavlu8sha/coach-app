@@ -5,7 +5,8 @@ import { fmtDate, playerTeam, today } from '../lib/coach';
 import { tbilisiToday } from '../lib/campAttention';
 import { seasonStart } from '../lib/seasonStats';
 import { supabase } from '../lib/supabase';
-import type { PlayerStatus } from '../lib/playerStatus';
+import { statusLabel, statusTone, type PlayerStatus } from '../lib/playerStatus';
+import { Pill } from '../ui/components';
 import PlayerGroupSince from './PlayerGroupSince';
 import { tr } from '../i18n';
 
@@ -122,7 +123,7 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
         const same = await supabase.from('players').select('full_name, status, groups(name)').ilike('full_name', norm).limit(3);
         if (!same.error && (same.data ?? []).length > 0) {
           const p = (same.data as unknown as { full_name: string; status: string; groups: { name: string } | null }[])[0];
-          setDup(tr('{full_name} ({x}, {x2})', { full_name: p.full_name, x: p.groups?.name ?? tr('без группы'), x2: p.status === 'active' ? tr('занимается') : tr('не занимается') }));
+          setDup(tr('{full_name} ({x}, {x2})', { full_name: p.full_name, x: p.groups?.name ?? tr('без группы'), x2: statusLabel(p.status).toLowerCase() }));
           return;
         }
       }
@@ -150,7 +151,7 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
         p_id: playerId,
         p_club: playerId ? null : clubId,
         // дата вступления: новому игроку всегда, при правке только если ее изменили (ключа нет — сервер дату не трогает)
-        p_row: { full_name: full, birth_date: f.birth_date || null, group_id: f.group_id || null, status: f.status, ...(sendJoined ? { joined_on: f.joined_on || null } : {}) },
+        p_row: { full_name: full, birth_date: f.birth_date || null, group_id: f.group_id || null, status: isNew ? 'active' : f.status, ...(sendJoined ? { joined_on: f.joined_on || null } : {}) },
         p_profile: { first_name: first || null, last_name: last || null, primary_position: position || null, jersey_number: number },
       });
       if (r.error) {
@@ -226,15 +227,14 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
           {team ? tr('Команда: {team} · сезон с {x}', { team, x: fmtDate(currentSeason) }) : tr('Для индивидуальных и вратарских групп номера нет.')}
         </span>
       </label>
-      <label className="field">
-        {tr('Статус')}
-        <select value={f.status} onChange={e => setF({ ...f, status: e.target.value as PlayerForm['status'] })}>
-          <option value="active">{tr('Занимается')}</option>
-          {f.status === 'paused' && <option value="paused">{tr('Пауза')}</option>}
-          <option value="inactive">{tr('Ушел')}</option>
-        </select>
-        {!isNew && <span className="muted" style={{ fontSize: 13 }}>{tr('Паузу и уход с датами ставьте в карточке игрока: там сохраняется история.')}</span>}
-      </label>
+      {/* #707: статус меняется только в карточке игрока (player_set_status: журнал, дата, причина); новый игрок всегда активный */}
+      {!isNew && (
+        <div className="field">
+          {tr('Статус')}
+          <span><Pill tone={statusTone(f.status)} dot>{statusLabel(f.status)}</Pill></span>
+          <span className="muted" style={{ fontSize: 13 }}>{tr('Паузу, уход и возвращение ставьте в карточке игрока: там сохраняется история и причина.')}</span>
+        </div>
+      )}
       {dialog}
       {dup && <p className="error">{tr('Игрок с таким именем уже есть: {dup}. Если это другой ребенок, нажмите «Все равно добавить».', { dup })}</p>}
       {error && <p className="error">{error}</p>}
