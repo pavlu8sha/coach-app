@@ -1052,6 +1052,7 @@ DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_schedule_day_change.sh || fail=1
 echo "== db/tests/concurrency_notifications_release.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_notifications_release.sh || fail=1
 # 0332 пересоздаёт notify_points_ledger из 0223, 0333 добавляет функцию рейтинга за турнир: на базе без них preflight не падает, строки дают NOT_APPLIED.
+preflight_partial "без 0348" '0348_configurable_player_testing' 0348_configurable_player_testing
 preflight_partial "без 0332 и 0333" '0332_notify_points_rating_letter|0333_player_tournament_ratings' 0332_notify_points_rating_letter 0333_player_tournament_ratings
 $PSQL -q -d postgres -c "drop database if exists $DB"
 [ "$fail" = 0 ] && echo "Все тесты доступа прошли" || { echo "ЕСТЬ ПАДЕНИЯ"; exit 1; }
