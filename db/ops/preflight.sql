@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0331 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0332 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -799,7 +799,7 @@ with m(migration, applied) as (values
     and pg_get_functiondef(to_regprocedure('public.cash_report(date,date,text,uuid,text)')) like '%p.intake_branch as location%'
     and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.payments') and tgname = 'payments_intake_branch' and tgenabled = 'O')
   ), false)),
-  ('0331_player_sex', coalesce((
+  ('0332_player_sex', coalesce((
     exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'players' and column_name = 'sex')
     and exists (select 1 from pg_constraint where conname = 'players_sex_check' and conrelid = to_regclass('public.players'))
   ), false))
