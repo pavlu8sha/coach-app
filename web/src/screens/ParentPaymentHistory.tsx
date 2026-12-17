@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { fmtDate } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { Pill, SkeletonRows } from '../ui/components';
@@ -26,14 +26,29 @@ const groupKind = (kind: string) => GROUPS.some(([key]) => key === kind) ? kind 
 
 export default function ParentPaymentHistory({ player, name }: { player: string; name: string }) {
   const [open, setOpen] = useState(false);
+  const panelId = useId();
+  const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(() => new Set(['subscription']));
+  function toggleGroup(kind: string) {
+    setExpandedGroups(current => {
+      const next = new Set(current);
+      if (next.has(kind)) next.delete(kind); else next.add(kind);
+      return next;
+    });
+  }
   return <>
-    <button type="button" className="ks-btn secondary" aria-expanded={open} aria-label={tr('История платежей: {x}', { x: name })}
-      onClick={() => setOpen(v => !v)}>{tr('История платежей')}</button>
-    {open && <History key={player} player={player} name={name} />}
+    <button type="button" className="ks-slot ks-disclosure ks-history-toggle" aria-expanded={open} aria-controls={panelId}
+      aria-label={tr('История платежей: {x}', { x: name })} onClick={() => setOpen(v => !v)}>
+      <b className="ks-slot-main">{tr('История платежей')}</b>
+    </button>
+    <div id={panelId} hidden={!open}>
+      {open && <History key={player} player={player} name={name} expandedGroups={expandedGroups} toggleGroup={toggleGroup} />}
+    </div>
   </>;
 }
 
-function History({ player, name }: { player: string; name: string }) {
+function History({ player, name, expandedGroups, toggleGroup }: {
+  player: string; name: string; expandedGroups: ReadonlySet<string>; toggleGroup: (kind: string) => void;
+}) {
   const [rows, setRows] = useState<Entry[]>([]);
   const [offset, setOffset] = useState(0);
   const [attempt, setAttempt] = useState(0);
@@ -81,12 +96,16 @@ function History({ player, name }: { player: string; name: string }) {
     return () => { live = false; };
   }, [player, offset, attempt, requestSnapshot]);
 
-  return <section aria-label={tr('История платежей: {x}', { x: name })}>
+  return <section className="ks-history-groups" aria-label={tr('История платежей: {x}', { x: name })}>
     {restarted && !loading && !failed && <p role="status" className="ks-muted">{tr('История изменилась. Показаны актуальные платежи с начала списка.')}</p>}
     {GROUPS.map(([kind, title]) => {
       const entries = rows.filter(row => groupKind(row.kind) === kind);
-      return entries.length ? <details key={kind}>
-        <summary className="ks-slot ks-disclosure"><b className="ks-slot-main">{tr(title)}</b></summary>
+      return entries.length ? <details key={kind} open={expandedGroups.has(kind)}>
+        <summary className="ks-slot ks-disclosure" onClick={event => {
+          // Commit the choice before pagination or closing the panel can unmount this group.
+          event.preventDefault();
+          toggleGroup(kind);
+        }}><b className="ks-slot-main">{tr(title)}</b></summary>
         {entries.map((r, i) => {
       const amount = Number(r.amount);
       const purpose = r.subscription_month ? new Date(`${r.subscription_month}T12:00:00`).toLocaleDateString(locale(), { month: 'long', year: 'numeric' }) : r.purpose;
