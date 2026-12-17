@@ -159,6 +159,7 @@ describe('Админ: настройки и условия отмены (усл�
     fake.db.club_settings = [{ club_id: 'club1', key: 'camps.notifySignup', scope: '', value: 'off' }];
     await openCamp('Настройки');
     const status = await screen.findByTestId('camp-notify-status');
+    expect(status).toHaveTextContent('«Настройки клуба» → «Уведомления» → «Кэмпы»');
     expect(status).toHaveTextContent(/выключены/);
     expect(status).toHaveAttribute('role', 'alert');
   });
