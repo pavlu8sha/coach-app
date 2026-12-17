@@ -30,7 +30,7 @@ select matches((select text from notifications where kind = 'bonus' and text lik
 create temp table src as select gen_random_uuid() as id;
 insert into points_ledger (club_id, player_id, event_date, source_type, source_id, reason_code, points, components)
   select '00000000-0000-0000-0000-00000000c001', '00000000-0000-0000-0000-00000000d001', tbilisi_day(now()), 'match', id, 'match', 6, '{"model":"rating","rating":5,"best":true,"best_bonus":1}' from src;
-select matches((select text from notifications where kind = 'bonus' and text like 'Аня: +6%'), '^Аня: \+6 — матч \d\d\.\d\d, оценка A+, лучший игрок матча$', 'текст: оценка и лучший игрок');
+select matches((select text from notifications where kind = 'bonus' and text like 'Аня: +6%'), '^Аня: \+6 — матч \d\d\.\d\d, оценка A\+, лучший игрок матча$', 'текст: оценка и лучший игрок');
 select is(n_count(), 3, 'уведомления: ручной, два матча');
 select is(points_ledger_apply('00000000-0000-0000-0000-00000000c001', 'match', (select id from src), jsonb_build_array(jsonb_build_object('player_id', '00000000-0000-0000-0000-00000000d001', 'group_id', null, 'event_date', tbilisi_day(now()), 'reason_code', 'match', 'points', 4, 'components', '{"model":"rating","rating":4,"best":false,"best_bonus":0}'::jsonb)), 'match_changed'), 1, 'смена оценки: одна замена строки');
 select is(n_count(), 3, 'смена оценки не шлёт повторное уведомление');
