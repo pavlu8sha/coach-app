@@ -798,6 +798,14 @@ with m(migration, applied) as (values
       and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
     and pg_get_functiondef(to_regprocedure('public.cash_report(date,date,text,uuid,text)')) like '%p.intake_branch as location%'
     and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.payments') and tgname = 'payments_intake_branch' and tgenabled = 'O')
+  ), false)),
+  ('0337_match_fee_save', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_fee_save(uuid,uuid[],numeric,jsonb)')
+      and p.prosecdef and p.proconfig @> array['search_path=public, pg_temp']
+      and p.prosrc like '%order by f.player_id for update%' and p.prosrc like '%match fees changed%'
+      and p.prosrc like '%champ_guest_scope%' and p.prosrc like '%fee is managed in match details%'
+      and not has_function_privilege('anon', p.oid, 'execute')
+      and has_function_privilege('authenticated', p.oid, 'execute'))
   ), false))
 ),
 overrides(migration, status) as (
