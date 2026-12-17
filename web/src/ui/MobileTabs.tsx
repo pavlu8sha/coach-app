@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type ComponentProps, type ReactNode } from 'react';
 import { telegramHaptic } from '../lib/telegram';
-import { dirtyGuard, NavRoot, prefersReducedMotion, scrollActiveTop, useNavStore } from '../nav';
+import { backStack, dirtyGuard, NavRoot, prefersReducedMotion, scrollActiveTop, useNavStore } from '../nav';
 import { BottomNav } from './components';
 import { editableTarget, hasOpenDialog, interactiveTarget, observeMobileTabSwipe } from './mobileTabSwipe';
 
@@ -77,13 +77,18 @@ export function MobileTabs<T extends string>({ children, ...nav }: ComponentProp
       telegramHaptic('selection');
     }
   }, [store]);
-  useEffect(() => content.current ? observeMobileTabSwipe(content.current, direction => {
-    const live = latest.current;
-    const index = live.items.findIndex(item => item.value === live.value);
-    if (index < 0 || dirtyGuard.isDirty()) return;
-    const next = live.items[index + direction]?.value;
-    if (next !== undefined) dirtyGuard.leave(() => select(next));
-  }) : undefined, [nav.value, top, select]);
+  useEffect(() => {
+    if (!content.current) return;
+    // Стек раздела и обычный BackNav (карточки/формы) защищают жест «Назад».
+    const atRoot = () => store.entries(latest.current.value).length === 1 && backStack().size() === 0;
+    return observeMobileTabSwipe(content.current, atRoot, direction => {
+      const live = latest.current;
+      const index = live.items.findIndex(item => item.value === live.value);
+      if (index < 0) return;
+      const next = live.items[index + direction]?.value;
+      if (next !== undefined) dirtyGuard.leave(() => select(next));
+    });
+  }, [nav.value, top, select, store]);
   useLayoutEffect(() => {
     const next = pending.current;
     pending.current = null;

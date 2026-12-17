@@ -205,7 +205,7 @@ select as_user(tx(10));
 select throws_ok($$insert into club_settings (club_id, key, scope, value) values (tx(1), 'consent.mode', '', 'all')$$, '42501', null, 'Р3: администратор не включает режим из приложения');
 select throws_ok($$update club_settings set value = 'all' where key = 'consent.mode'$$, '42501', null, 'Р3: администратор не меняет режим из приложения');
 select throws_ok($$delete from club_settings where key = 'consent.mode'$$, '42501', null, 'Р3: администратор не удаляет режим из приложения');
-select lives_ok($$insert into club_settings (club_id, key, scope, value) values (tx(1), 'syn.other', '', '1')$$, 'Р3: другие настройки администратор меняет как раньше');
+select lives_ok($$select club_setting_write(tx(1), 'stats.lowPct', '', '40')$$, 'Р3: настройки приложения доступны администратору через RPC');
 select throws_ok($$select * from consent_test_parents$$, '42501', null, 'Р3: список тестовых родителей недоступен из приложения');
 reset role;
 select set_config('role', 'service_role', true), set_config('request.jwt.claims', '{"role":"service_role"}', true);

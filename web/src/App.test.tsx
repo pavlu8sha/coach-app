@@ -16,6 +16,65 @@ async function bar() {
 const labels = async () => (await bar()).getAllByRole('button').map(b => b.textContent);
 const current = async () => (await bar()).getAllByRole('button').filter(b => b.getAttribute('aria-current') === 'page').map(b => b.textContent);
 
+describe('детский календарь в расписании', () => {
+  async function openSchedule(mode: string, linked: boolean) {
+    if (mode === 'кнопка') {
+      fireEvent.click((await bar()).getByRole('button', { name: 'Расписание' }));
+    } else {
+      vi.stubGlobal('innerWidth', 390);
+      if (linked) fireEvent.click((await bar()).getByRole('button', { name: 'Матчи' }));
+      else await bar();
+      const content = await screen.findByRole('main');
+      const start = { identifier: 7, clientX: 250, clientY: 220 };
+      const end = { ...start, clientX: 100 };
+      fireEvent.touchStart(content, { touches: [start] });
+      fireEvent.touchMove(content, { touches: [end] });
+      fireEvent.touchEnd(content, { changedTouches: [end], touches: [] });
+    }
+    expect(await current()).toEqual(['Расписание']);
+  }
+
+  it.each(['кнопка', 'свайп'])('показывает свое приглашение и мероприятия только для чтения, без ID в RPC (%s)', async mode => {
+    fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'child' }];
+    fake.db.child_links = [{ user_id: 'u', player_id: 'own', players: { id: 'own', full_name: 'Саша', groups: { name: 'U9' } } }];
+    const date = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tbilisi' });
+    fake.rpc.child_calendar = () => [
+      { event_id: 'extra:1', event_date: date, event_type: 'training', event_time: '14:35:00', title: 'Дополнительная тренировка', event_status: 'upcoming' },
+      { event_id: 'match:m1', event_date: date, event_type: 'match', event_time: '17:30', title: 'Матч с Зарей', event_status: 'invited' },
+      { event_id: 'club_event:e1', event_date: date, event_type: 'club_event', title: 'Поход в парк', event_status: 'upcoming' },
+      { event_id: 'camp:c1', event_date: date, event_type: 'camp', title: 'Зимний сбор', event_status: 'upcoming' },
+    ];
+    render(<App />);
+    await openSchedule(mode, true);
+    expect(await screen.findByRole('heading', { name: 'Мой календарь' })).toBeInTheDocument();
+    expect(await screen.findByText('Матч с Зарей')).toBeInTheDocument();
+    const cards = screen.getAllByRole('article');
+    expect(within(cards[0]).getByText('Дополнительная тренировка')).toBeInTheDocument();
+    expect(within(cards[0]).getByText(/14:35/)).toBeInTheDocument();
+    expect(within(cards[1]).getByText('Матч с Зарей')).toBeInTheDocument();
+    expect(within(cards[2]).queryByText(/00:00/)).not.toBeInTheDocument();
+    expect(screen.getByText('Приглашение')).toBeInTheDocument();
+    expect(screen.getByText('Поход в парк')).toBeInTheDocument();
+    expect(screen.getByText('Зимний сбор')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Ребенок' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Запись на занятия' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Записать|Отменить|Оплатить/ })).toBeNull();
+    expect(fake.rpcCalls('child_calendar')).toEqual([{ p_from: expect.any(String), p_to: expect.any(String) }]);
+    expect(fake.rpcCalls('parent_calendar')).toHaveLength(0);
+  });
+
+  it.each(['кнопка', 'свайп'])('не открывает персональный календарь и не вызывает RPC без привязки (%s)', async mode => {
+    fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'child' }];
+    fake.db.child_links = [];
+    render(<App />);
+    await openSchedule(mode, false);
+    expect(await screen.findByText('Пока пусто')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Расписание' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Мой календарь' })).toBeNull();
+    expect(fake.rpcCalls('child_calendar')).toHaveLength(0);
+  });
+});
+
 describe('нижняя панель по ролям', () => {
   it('тренер видит «Посещаемость» и «Учет», активный пункт подсвечен', async () => {
     fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'coach' }];

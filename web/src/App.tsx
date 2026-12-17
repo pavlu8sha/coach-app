@@ -1,3 +1,4 @@
+import { settingsClub } from './lib/settingWrite';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from './lib/supabase';
 import { loadMyChildren } from './lib/myChildren';
@@ -24,6 +25,7 @@ import BrowserLogin, { browserLoginEnabled } from './screens/BrowserLogin';
 import About from './screens/About';
 import Welcome from './screens/Welcome';
 import ParentSchedule from './screens/ParentSchedule';
+import ChildSchedule from './screens/ChildSchedule';
 import RoleSelect, { type Role } from './screens/RoleSelect';
 import More from './screens/More';
 import CoachMatches from './screens/CoachMatches';
@@ -255,8 +257,8 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
   useEffect(() => {
     if (!adminReal) return;
     void (async () => {
-      const c = await supabase.from('clubs').select('id').limit(1);
-      const cid = ((c.data ?? []) as { id: string }[])[0]?.id;
+      const { id: cid, error: clubError } = await settingsClub();
+      if (clubError) return;
       if (!cid) return;
       const st = await supabase.from('club_settings').select('value').eq('club_id', cid).eq('key', MENU_KEY).maybeSingle();
       if (!st.error) setBar(parseBar((st.data as { value: string } | null)?.value));
@@ -362,15 +364,15 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
             { value: 'about', label: tr('О клубе'), icon: 'info' },
           ]}
         >
-        {cur === 'home' ? (
-          childPlayer ? <ChildHome player={childPlayer} /> : <ChildCode onLinked={() => setChildKey(k => k + 1)} />
-        ) : cur === 'matches' && childPlayer ? (
-          <ChildMatches player={childPlayer} />
-        ) : cur === 'schedule' ? (
-          <Schedule all editable={false} />
-        ) : (
-          <About role={role} onChangeRole={() => (preview ? exitPreview() : setChangingRole(true))} />
-        )}
+          {cur === 'home' ? (
+            childPlayer ? <ChildHome player={childPlayer} /> : <ChildCode onLinked={() => setChildKey(k => k + 1)} />
+          ) : cur === 'matches' && childPlayer ? (
+            <ChildMatches player={childPlayer} />
+          ) : cur === 'schedule' ? (
+            linked ? <ChildSchedule key={childPlayer?.id} /> : <Schedule all editable={false} />
+          ) : (
+            <About role={role} onChangeRole={() => (preview ? exitPreview() : setChangingRole(true))} />
+          )}
         </MobileTabs>
       </>
     );

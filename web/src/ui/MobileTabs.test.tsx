@@ -1,6 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { NavProvider, dirtyGuard, useActiveRoot, useNav } from '../nav';
+import { NavProvider, backStack, dirtyGuard, useActiveRoot, useNav } from '../nav';
+import { BackNav } from './nav';
 import { MobileTabs } from './MobileTabs';
 
 const tabs = [
@@ -17,8 +19,11 @@ function Screen() {
 }
 function Content() {
   const nav = useNav();
+  const [preview, setPreview] = useState(false);
   return <main>
     <button onClick={() => nav.push('details')}>Открыть</button>
+    <button onClick={() => setPreview(true)}>Предпросмотр</button>
+    {preview && <section><BackNav onBack={() => setPreview(false)} /><p>Снимок</p></section>}
     <p>{nav.top.screen}</p>
     <label>Черновик<input defaultValue="текст" /></label>
     <div>Список</div>
@@ -123,9 +128,8 @@ const swipe = (target: HTMLElement, startX: number, endX: number, endY = 220) =>
   fireEvent.touchEnd(target, { changedTouches: [end], touches: [] });
 };
 
-it('M5/M7: оба направления, без циклического перехода; сохраняется открытый экран', () => {
+it('M5/M7: оба направления на корне, без циклического перехода', () => {
   const { selectionChanged } = setup();
-  fireEvent.click(screen.getByRole('button', { name: 'Открыть' }));
   swipe(screen.getByText('Список'), 90, 220);
   expect(currentTab()).toBe('А');
   swipe(screen.getByText('Список'), 250, 100);
@@ -137,8 +141,51 @@ it('M5/M7: оба направления, без циклического пер
   swipe(screen.getByText('Список'), 100, 250);
   swipe(screen.getByText('Список'), 100, 250);
   expect(currentTab()).toBe('А');
-  expect(screen.getByText('details')).toBeInTheDocument();
   expect(selectionChanged).toHaveBeenCalledTimes(4);
+});
+
+it.each([
+  { opener: 'Открыть', detail: 'details' },
+  { opener: 'Предпросмотр', detail: 'Снимок' },
+])('вложенный экран: $opener, жест сохраняет экран, а «Назад» возвращает на корень', ({ opener, detail }) => {
+  const { selectionChanged } = setup();
+  fireEvent.click(screen.getByRole('button', { name: 'Б' }));
+  selectionChanged.mockClear();
+  const stack = backStack();
+  const originalSize = stack.size();
+  fireEvent.click(screen.getByRole('button', { name: opener }));
+  expect(stack.size()).toBe(originalSize + 1);
+  const input = screen.getByRole('textbox');
+  fireEvent.change(input, { target: { value: 'мой черновик' } });
+  const list = screen.getByText('Список');
+  swipe(list, 250, 100);
+  swipe(list, 100, 250);
+  expect(currentTab()).toBe('Б');
+  expect(screen.getByText(detail)).toBeInTheDocument();
+  expect(selectionChanged).not.toHaveBeenCalled();
+  expect(stack.size()).toBe(originalSize + 1);
+  act(() => { expect(stack.invoke()).toBe(true); });
+  expect(stack.size()).toBe(originalSize);
+  expect(screen.queryByText(detail)).toBeNull();
+  expect(input).toHaveValue('мой черновик');
+  swipe(list, 250, 100);
+  expect(currentTab()).toBe('В');
+});
+
+it('вкладка не меняется, если обычный BackNav появился до окончания корневого жеста', () => {
+  const { selectionChanged } = setup();
+  const list = screen.getByText('Список');
+  const start = { identifier: 12, clientX: 250, clientY: 220 };
+  const end = { ...start, clientX: 100 };
+  fireEvent.touchStart(list, { touches: [start] });
+  fireEvent.touchMove(list, { touches: [end] });
+  fireEvent.click(screen.getByRole('button', { name: 'Предпросмотр' }));
+  fireEvent.touchEnd(list, { changedTouches: [end], touches: [] });
+  expect(currentTab()).toBe('А');
+  expect(screen.getByText('Снимок')).toBeInTheDocument();
+  expect(selectionChanged).not.toHaveBeenCalled();
+  act(() => { expect(backStack().invoke()).toBe(true); });
+  expect(screen.queryByText('Снимок')).toBeNull();
 });
 
 it('M5/M6: исключает короткий, вертикальный, системный край, форму, карусель, модалку и черновик', () => {
@@ -147,6 +194,12 @@ it('M5/M6: исключает короткий, вертикальный, сис
   swipe(list, 250, 230);
   swipe(list, 250, 220, 50);
   swipe(list, 380, 120);
+  // Левый край в средней вкладке: иначе жест вправо мог бы переключить на «А».
+  fireEvent.click(screen.getByRole('button', { name: 'Б' }));
+  swipe(list, 10, 170);
+  expect(currentTab()).toBe('Б');
+  fireEvent.click(screen.getByRole('button', { name: 'А' }));
+  selectionChanged.mockClear();
   swipe(screen.getByText('Карусель'), 250, 100);
   const nested = screen.getByText('Широкий блок');
   Object.defineProperties(nested.parentElement!, { scrollWidth: { value: 700 }, clientWidth: { value: 270 } });

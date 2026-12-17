@@ -16,7 +16,6 @@ export function hasOpenDialog() {
     return true;
   });
 }
-const blocked = () => dirtyGuard.isDirty() || hasOpenDialog() || Boolean(window.getSelection()?.toString()) || Boolean(document.activeElement?.matches(editableTarget));
 
 function nestedScroller(target: Element, content: HTMLElement) {
   for (let el: Element | null = target; el && el !== content; el = el.parentElement) {
@@ -26,7 +25,9 @@ function nestedScroller(target: Element, content: HTMLElement) {
   return false;
 }
 
-export function observeMobileTabSwipe(content: HTMLElement, adjacent: (offset: -1 | 1) => void) {
+export function observeMobileTabSwipe(content: HTMLElement, atRoot: () => boolean, adjacent: (offset: -1 | 1) => void) {
+  const blocked = () => !atRoot() || dirtyGuard.isDirty() || hasOpenDialog()
+    || Boolean(window.getSelection()?.toString()) || Boolean(document.activeElement?.matches(editableTarget));
   let touch: { id: number; x: number; y: number; horizontal: boolean; time: number } | null = null;
   const cancel = () => { touch = null; };
   const start = (event: TouchEvent) => {
