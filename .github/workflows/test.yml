@@ -16,7 +16,7 @@ jobs:
         with:
           node-version: 24
       - name: node --test (приложение, импорт, вход через Telegram)
-        run: node --test tests/preflight-coverage.test.mjs tests/migration-bundle.test.mjs tests/consent-legacy-guard.test.mjs tests/eq471-pr0.test.mjs tests/eq-bundle-settings-parity.test.mjs tests/import/*.test.mjs tests/edge/*.test.mjs tests/ops/backup-scripts.test.mjs
+        run: node --test tests/db-contracts.test.mjs tests/preflight-coverage.test.mjs tests/migration-bundle.test.mjs tests/consent-legacy-guard.test.mjs tests/eq471-pr0.test.mjs tests/eq-bundle-settings-parity.test.mjs tests/import/*.test.mjs tests/edge/*.test.mjs tests/ops/backup-scripts.test.mjs
 
   edge:
     runs-on: ubuntu-latest
@@ -32,12 +32,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - name: PostgreSQL и pgTAP
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql postgresql-contrib postgresql-*-pgtap
           sudo systemctl start postgresql
           sudo -u postgres psql -c "create role runner superuser login"
+      - name: Проверка контрактов публичной схемы
+        run: PGHOST=/var/run/postgresql PGUSER=runner scripts/check-db-contracts.sh
       - name: Миграции и pgTAP-тесты доступа (RLS)
         run: PSQL="psql -h /var/run/postgresql -U runner" scripts/run-db-tests.sh
       - name: Резервные копии (REL-01) на локальном PostgreSQL
