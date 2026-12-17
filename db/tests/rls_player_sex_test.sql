@@ -1,4 +1,4 @@
--- pgTAP: пол игрока для подписей участия в матче (миграция 0332, Issue #864). Условия: docs/PARENT_MATCHES_VISUAL_ACCEPTANCE.md, П1, П8. Фикстуры вымышленные.
+-- pgTAP: пол игрока для подписей участия в матче (миграция 0335, Issue #864). Условия: docs/PARENT_MATCHES_VISUAL_ACCEPTANCE.md, П1, П8. Фикстуры вымышленные.
 begin;
 create extension if not exists pgtap;
 select plan(11);
