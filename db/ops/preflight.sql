@@ -858,9 +858,7 @@ st(migration, status) as (
 select m.migration,
        m.applied,
        st.status,
-  case when m.migration = '0180_function_acl' and m.applied then
-    'Права уже ограничены. Статус не подтверждает запуск файла 0180. Не меняйте статус вручную.'
-  when m.migration = '0176_consent_claim_check' then
+  case when m.migration = '0176_consent_claim_check' then
     (select case
        when p73 is null or p75 is null or m.applied is null then 'unknown: признак 0173, 0175 или 0176 не определён (NULL)'
        when s176 not in (0, 4) then 'ambiguous: 0176 применена частично (' || s176 || ' из 4 признаков), не применять, разобрать вручную'
