@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0314 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0323 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -372,6 +372,7 @@ with m(migration, applied) as (values
     and pg_get_functiondef(to_regprocedure('public.owner_event_budget(text,uuid)')) like '%other_income%'
   ), false)),
   ('0277_owner_income_services', coalesce((to_regprocedure('public.owner_income_services(date)') is not null and (select p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = to_regprocedure('public.owner_income_services(date)')) and not exists (select 1 from pg_proc p cross join unnest(array['anon', 'service_role']) r where p.oid = to_regprocedure('public.owner_income_services(date)') and has_function_privilege(r, p.oid, 'execute')) and has_function_privilege('authenticated', to_regprocedure('public.owner_income_services(date)'), 'execute') and not exists (select 1 from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where p.oid = to_regprocedure('public.owner_income_services(date)') and a.grantee = 0)), false)),
+  ('0323_parent_payment_history', coalesce((to_regprocedure('public.parent_payment_history(uuid,integer,integer,text)') is not null and (select p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""'] and p.prosrc like '%original.id = mp.cancels%' and p.prosrc like '%original.id = tp.cancels%' from pg_proc p where p.oid = to_regprocedure('public.parent_payment_history(uuid,integer,integer,text)')) and not exists (select 1 from pg_proc p cross join unnest(array['anon', 'service_role']) r where p.oid = to_regprocedure('public.parent_payment_history(uuid,integer,integer,text)') and has_function_privilege(r, p.oid, 'execute')) and has_function_privilege('authenticated', to_regprocedure('public.parent_payment_history(uuid,integer,integer,text)'), 'execute') and not exists (select 1 from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where p.oid = to_regprocedure('public.parent_payment_history(uuid,integer,integer,text)') and a.grantee = 0)), false)),
   ('0279_player_jersey_duplicates', coalesce((
     to_regprocedure('public.player_team(text)') is not null
     and to_regprocedure('public.player_profiles_before_write()') is not null
@@ -594,6 +595,33 @@ with m(migration, applied) as (values
     and pg_get_functiondef(to_regprocedure('public.booking_family_notice(uuid,text,text,uuid,uuid[],text,text)')) like '%r.pids)%'
     and pg_get_functiondef(to_regprocedure('public.booking_family_notice(uuid,text,text,uuid,uuid[],text,text)')) like '%not (n.id = any(prev))%'
   ), false)),
+  ('0319_trial_journey', coalesce((
+    to_regprocedure('public.my_trials()') is not null
+    and to_regprocedure('public.lead_submit_trial(uuid,text,text,integer,text,text,boolean)') is not null
+    and to_regclass('public.trial_submission_receipts') is not null
+    and to_regprocedure('public.trial_move(uuid,integer,text,jsonb)') is not null
+    and to_regprocedure('public.trial_reminders()') is not null
+    and not has_function_privilege('authenticated',to_regprocedure('public.trial_reminders()'),'execute')
+    and exists(select from information_schema.columns where table_schema = 'public' and table_name = 'trials' and column_name='revision')
+  ),false)),
+  ('0321_club_settings_audit', coalesce((
+    exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'club_settings'
+      and column_name = 'changed_at' and data_type = 'timestamp with time zone')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_setting_write(uuid,text,text,text)')
+      and p.prosecdef and p.proconfig = array['search_path=""']
+      and has_function_privilege('authenticated', p.oid, 'execute')
+      and not has_function_privilege('anon', p.oid, 'execute'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_setting_history(uuid,bigint,integer)')
+      and p.prosecdef and p.proconfig = array['search_path=""']
+      and has_function_privilege('authenticated',p.oid,'execute')
+      and not has_function_privilege('anon',p.oid,'execute') and not has_function_privilege('service_role',p.oid,'execute'))
+    and exists (select 1 from pg_class t join pg_namespace n on n.oid=t.relnamespace
+      where n.nspname='club_settings_private' and t.relname='audit_actor' and t.relkind='r'
+      and t.relrowsecurity and not has_table_privilege('authenticated',t.oid,'select,insert,update,delete')
+      and not has_table_privilege('service_role',t.oid,'select,insert,update,delete'))
+    and (select count(*) from pg_trigger where tgrelid = to_regclass('public.club_settings')
+      and tgname in ('club_setting_stamp','club_setting_audit') and tgenabled in ('O','A')) = 2
+  ),false)),
   ('0294_camp_signup_notify_toggle', coalesce((
     to_regprocedure('public.camp_signup_notify_enabled(uuid)') is not null
     and not has_function_privilege('authenticated', to_regprocedure('public.camp_signup_notify_enabled(uuid)'), 'execute')
@@ -735,6 +763,41 @@ with m(migration, applied) as (values
       to_regprocedure('public.match_rsvp_create_draft(uuid,text,text,text,timestamptz,text,text,text,uuid,numeric)'),
       to_regprocedure('public.match_rsvp_update(uuid,jsonb)'),
       to_regprocedure('public.match_fee_set_started(uuid,numeric)')) and p.prosrc like '%normalize_ordinary_match_fee%')
+  ), false)),
+  ('0308_ind_extra_attendance_batch', coalesce((
+    exists (select 1 from pg_trigger where tgrelid = to_regclass('public.individual_bookings')
+      and tgname = 'ind_attendance_version' and tgenabled in ('O', 'A'))
+    and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.extra_bookings')
+      and tgname = 'extra_attendance_version' and tgenabled in ('O', 'A'))
+    and (select count(*) = 2 from pg_proc p where p.oid in (
+      to_regprocedure('public.training_attendance_snapshot(text,uuid)'),
+      to_regprocedure('public.training_attendance_save_batch(text,uuid,jsonb)'))
+      and p.prosecdef and not has_function_privilege('anon', p.oid, 'execute')
+      and has_function_privilege('authenticated', p.oid, 'execute'))
+  ), false)),
+  ('0309_training_log_external_id_immutable', coalesce((
+    exists (select 1 from pg_trigger t where t.tgrelid = to_regclass('public.training_log')
+      and t.tgname = 'training_log_guard_external_id' and t.tgenabled in ('O', 'A')
+      and t.tgfoid = to_regprocedure('public.training_log_guard_external_id()'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.tl_replace_coach(uuid,text)')
+      and p.prosecdef and p.prosrc like '%update public.training_log set coach%'
+      and p.prosrc not like '%external_id%')
+  ), false)),
+  ('0310_parent_calendar_cancelled_slot', exists (select 1 from pg_proc p
+    where p.oid = to_regprocedure('public.parent_calendar(uuid,date,date)') and p.prosecdef
+      and p.prosrc like '%#1019: подтверждённый отдельный негрупповой слот%'
+      and p.prosrc like '%other.kind = tl.kind and other.starts_at = tl.starts_at%'
+      and p.prosrc like '%parent_access_ok%')),
+  ('0312_owner_income_subscription_month', coalesce((to_regprocedure('public.owner_income_month_summary(date)') is not null and (select p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = to_regprocedure('public.owner_income_month_summary(date)')) and not exists (select 1 from pg_proc p cross join unnest(array['anon', 'service_role']) r where p.oid = to_regprocedure('public.owner_income_month_summary(date)') and has_function_privilege(r, p.oid, 'execute')) and has_function_privilege('authenticated', to_regprocedure('public.owner_income_month_summary(date)'), 'execute') and not exists (select 1 from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where p.oid = to_regprocedure('public.owner_income_month_summary(date)') and a.grantee = 0)), false)),
+  ('0313_payment_intake_snapshot', coalesce((
+    exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'payments' and column_name = 'intake_branch')
+    and to_regprocedure('public.payment_intake_branches(uuid)') is not null
+    and to_regprocedure('public.payment_add_at_branch(uuid,uuid,numeric,date,text,date,text)') is not null
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.payment_intake_receipt(uuid,uuid,numeric,date,text,date,text)')
+      and p.prosecdef and p.proconfig = array['search_path=""']
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+    and pg_get_functiondef(to_regprocedure('public.cash_report(date,date,text,uuid,text)')) like '%p.intake_branch as location%'
+    and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.payments') and tgname = 'payments_intake_branch' and tgenabled = 'O')
   ), false))
 ),
 overrides(migration, status) as (

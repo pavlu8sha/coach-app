@@ -172,7 +172,7 @@ describe('Оплата родителя: задолженности и исто�
     ];
     render(<Payments />);
     expect(await screen.findByText('Исторически отмечено оплаченным: 30 ₾')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Исторические отметки' })).toBeInTheDocument();
+    expect(screen.getByText('Исторические отметки', { selector: 'summary b' })).toBeInTheDocument();
     expect(screen.getByText('Исторически отмечено оплаченным: 25 ₾')).toBeInTheDocument();
     expect(screen.getByText('15 ₾')).toBeInTheDocument();
     expect(screen.queryByText('30 ₾', { exact: true })).toBeNull();
