@@ -168,7 +168,7 @@ preflight_partial "без 0236" '0236_revoke_consent_idempotent' 0236_revoke_con
 # 0239 (права service_role на сборы, #602) самостоятельна: на базе без неё preflight не падает (to_regclass, has_table_privilege), строка 0239 даёт NOT_APPLIED.
 preflight_partial "без 0239" '0239_camp_service_role_privileges' 0239_camp_service_role_privileges
 # 0240 (основа Owner, #269 PR-A) самостоятельна: на базе без неё схемы и функций нет (to_regnamespace/to_regclass/to_regprocedure), строка 0240 даёт NOT_APPLIED.
-preflight_partial "без 0240, 0242, 0243, 0250, 0256, 0257, 0258 и 0259" '0240_owner_foundation|0242_owner_income|0243_owner_income_breakdown|0250_owner_expenses|0256_owner_expense_templates|0257_owner_salaries|0258_pay_rates|0259_salary_calc|0265_salary_period_close|0267_owner_report|0269_owner_event_budget|0272_owner_directions|0275_owner_other_income|0276_owner_income_import_not_money|0278_owner_request_id|0284_cash_handover' 0240_owner_foundation 0242_owner_income 0243_owner_income_breakdown 0250_owner_expenses 0256_owner_expense_templates 0257_owner_salaries 0258_pay_rates 0259_salary_calc 0265_salary_period_close 0267_owner_report 0269_owner_event_budget 0272_owner_directions 0275_owner_other_income 0276_owner_income_import_not_money 0278_owner_request_id 0284_cash_handover
+preflight_partial "без 0240, 0242, 0243, 0250, 0256, 0257, 0258 и 0259" '0240_owner_foundation|0242_owner_income|0243_owner_income_breakdown|0250_owner_expenses|0256_owner_expense_templates|0257_owner_salaries|0258_pay_rates|0259_salary_calc|0265_salary_period_close|0267_owner_report|0269_owner_event_budget|0272_owner_directions|0275_owner_other_income|0276_owner_income_import_not_money|0278_owner_request_id|0284_cash_handover|0286_cash_refund_issue' 0240_owner_foundation 0242_owner_income 0243_owner_income_breakdown 0250_owner_expenses 0256_owner_expense_templates 0257_owner_salaries 0258_pay_rates 0259_salary_calc 0265_salary_period_close 0267_owner_report 0269_owner_event_budget 0272_owner_directions 0275_owner_other_income 0276_owner_income_import_not_money 0278_owner_request_id 0284_cash_handover 0286_cash_refund_issue
 # 0246 (сводка считает и заказы админа): на базе без неё строка 0246 даёт NOT_APPLIED и preflight не падает.
 preflight_partial "без 0246" '0246_eq_digest_admin_orders' 0246_eq_digest_admin_orders
 # Откат 0246: сводка снова считает только заказы родителей; повторное применение проходит без ошибок.
@@ -291,7 +291,25 @@ $PSQL -q -d postgres -c "drop database if exists $mu76"
 # 0278 (#1023, идемпотентность ручных операций Owner): на базе без неё строка 0278 даёт NOT_APPLIED и preflight не падает (строки 0250, 0256, 0257, 0265, 0275 принимают и прежние сигнатуры).
 preflight_partial "без 0278" '0278_owner_request_id' 0278_owner_request_id
 # 0284 (#719, передача наличных): на базе без неё preflight не падает (to_regclass/to_regprocedure), строка 0284 даёт NOT_APPLIED.
-preflight_partial "без 0284" '0284_cash_handover' 0284_cash_handover
+preflight_partial "без 0284 и 0286" '0284_cash_handover|0286_cash_refund_issue' 0284_cash_handover 0286_cash_refund_issue
+# 0286 (#719, этап 2а, возвраты из остатков): на базе без неё строка 0286 даёт NOT_APPLIED, 0284 остаётся APPLIED.
+preflight_partial "без 0286" '0286_cash_refund_issue' 0286_cash_refund_issue
+# Откат 0286: функции и таблицы возвратов убраны, тела этапа 1 и cancel(uuid) возвращены; повторное применение даёт APPLIED.
+echo "== rollback 0286 (db/ops/rollback-0286-cash-refund-issue.sql)"
+rb86="${DB}_rb86"
+$PSQL -q -d postgres -c "drop database if exists $rb86" -c "create database $rb86"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb86" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rb86" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0286: миграция $f не применилась"; fail=1; }; done
+st86() { $PSQL -q -At -d "$rb86" -f db/ops/preflight.sql | awk -F'|' -v k="$1" '$1 == k {print $3}'; }
+if [ "$(st86 0286_cash_refund_issue)" = "APPLIED" ] && [ "$(st86 0284_cash_handover)" = "APPLIED" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb86" -f db/ops/rollback-0286-cash-refund-issue.sql >/dev/null 2>&1 \
+   && [ "$(st86 0286_cash_refund_issue)" = "NOT_APPLIED" ] && [ "$(st86 0284_cash_handover)" = "APPLIED" ] \
+   && [ "$($PSQL -q -At -d "$rb86" -c "select to_regprocedure('public.cash_handover_cancel(uuid)') is not null and to_regprocedure('public.cash_handover_cancel(uuid,uuid)') is null and to_regprocedure('public.cash_refund_issue(text,uuid,numeric,text,uuid)') is null and to_regclass('owner_private.cash_refund_fundings') is null")" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb86" -f db/migrations/0286_cash_refund_issue.sql >/dev/null 2>&1 \
+   && [ "$(st86 0286_cash_refund_issue)" = "APPLIED" ] && [ "$(st86 0284_cash_handover)" = "APPLIED" ]; then
+  echo "ok - rollback 0286 вернул тела этапа 1 и cancel(uuid), повторное применение даёт APPLIED"
+else echo "not ok - rollback 0286 не отработал (0286=$(st86 0286_cash_refund_issue), 0284=$(st86 0284_cash_handover))"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb86"
 # Откат 0278: прежние сигнатуры без p_request возвращены, индексы и колонки убраны; повторное применение возвращает APPLIED.
 echo "== rollback 0278 (db/ops/rollback-0278-owner-request-id.sql)"
 rb77="${DB}_rb77"
@@ -855,6 +873,8 @@ echo "== db/tests/concurrency_owner_other_income.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_owner_other_income.sh || fail=1
 echo "== db/tests/concurrency_cash_handover.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_cash_handover.sh || fail=1
+echo "== db/tests/concurrency_cash_refund.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_cash_refund.sh || fail=1
 echo "== db/tests/concurrency_owner_idempotency.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_owner_idempotency.sh || fail=1
 echo "== db/tests/concurrency_club_event_seats.sh"

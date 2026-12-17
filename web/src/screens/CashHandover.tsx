@@ -37,6 +37,12 @@ const ERR: [string, string][] = [
   ['bad holder', 'Ответственным может быть администратор клуба.'],
   ['not found', 'Запись не найдена: обновите экран.'],
   ['owner cannot hand over', 'Владелец не создает передачи.'],
+  ['amount exceeds unfunded', 'Сумма больше невыданной части возврата: обновите экран.'],
+  ['insufficient free balance', 'Недостаточно свободных наличных для этой выдачи.'],
+  ['return not supported', 'Этот возврат нельзя выдать из наличных.'],
+  ['already voided', 'Выдача уже отменена: обновите экран.'],
+  ['obligation settled', 'Обязательство перед клубом уже погашено: отмена невозможна.'],
+  ['bad amount', 'Сумма: больше нуля, не больше свободного остатка.'],
   ['network', 'Нет связи. Попробуйте еще раз.'],
 ];
 const errText = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? 'Не получилось. Попробуйте еще раз.';
@@ -46,6 +52,9 @@ const day = (x: string | null | undefined) => (x ? fmtDate(x.slice(0, 10)) : '�
 const KIND: Record<string, string> = { payments: 'Абонемент', camp_payments: 'Сбор', match_payments: 'Матч', tournament_payments: 'Событие', service_payments: 'Услуга' };
 const KEY_SCOPE = 'cash_handover';
 const DECIDE_SCOPE = 'cash_handover_decide';
+const CANCEL_SCOPE = 'cash_handover_cancel';
+const ISSUE_SCOPE = 'cash_refund_issue';
+const VOID_SCOPE = 'cash_refund_void';
 
 class Denied extends Error { constructor(readonly denied: boolean) { super('cash'); } }
 
@@ -53,6 +62,117 @@ async function call<T>(p: PromiseLike<{ data: unknown; error: { message: string;
   const r = await p;
   if (r.error) throw new Denied(forbidden(r.error));
   return r.data as T;
+}
+
+interface RReturn { type: string; id: string; player_name: string | null; amount: number; funded: number; unfunded: number; class: string; reason: string | null; paid_on: string | null }
+interface RFunding { id: string; refund_type: string; refund_id: string; holder_kind: 'admin' | 'receiver'; holder_name: string | null; amount: number; status: 'issued' | 'voided'; comment: string | null; issued_at: string | null; void_reason: string | null }
+interface Registry { free: number; open_obligation: number | null; returns: RReturn[]; fundings: RFunding[] }
+
+// Возвраты без выдачи (этап 2а): держатель наличных выдает часть возврата одним действием; сервер сам распределяет сумму по платежам.
+function Refunds({ bump, onChanged }: { bump: number; onChanged: () => void }) {
+  const [reg, setReg] = useState<Registry | null>(null);
+  const [err, setErr] = useState(false);
+  const [open, setOpen] = useState<RReturn | null>(null);
+  const [amount, setAmount] = useState('');
+  const [com, setCom] = useState('');
+  const [voiding, setVoiding] = useState<RFunding | null>(null);
+  const [why, setWhy] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const lock = useRef(false);
+  const token = useRef(0);
+  const [local, setLocal] = useState(0);
+
+  useEffect(() => {
+    const my = ++token.current;
+    setErr(false);
+    void (async () => {
+      try { const r = await call<Registry>(supabase.rpc('cash_refund_registry')); if (my === token.current) setReg(r); }
+      catch { if (my === token.current) setErr(true); }
+    })();
+  }, [bump, local]);
+
+  const act = async (fn: () => PromiseLike<{ error: { message: string } | null }>, done: () => void) => {
+    if (lock.current) return;
+    lock.current = true; setBusy(true); setMsg(null);
+    try {
+      const r = await fn();
+      if (r.error) setMsg(errText(r.error.message)); else { done(); setLocal(x => x + 1); onChanged(); }
+    } catch { setMsg(errText('network')); } finally { lock.current = false; setBusy(false); }
+  };
+
+  if (err) return (
+    <>
+      <h2>Возвраты</h2>
+      <p role="alert" className="ks-muted">Не удалось загрузить возвраты.</p>
+      <div className="ks-btns"><button type="button" className="ks-btn secondary" onClick={() => setLocal(x => x + 1)}>Повторить</button></div>
+    </>
+  );
+  if (!reg) return <><h2>Возвраты</h2><p className="ks-muted">Загрузка…</p></>;
+
+  const amt = num(amount);
+  const max = open ? Math.min(open.unfunded, reg.free) : 0;
+  const badAmt = !(amt > 0) || amt > max + 1e-9;
+  const issued = reg.fundings.filter(f => f.status === 'issued');
+  const issue = () => {
+    if (!open) return;
+    const a = { p_type: open.type, p_id: open.id, p_amount: Math.round(amt * 100) / 100, p_comment: com.trim() || null };
+    void act(() => supabase.rpc('cash_refund_issue', { ...a, p_request: ownerRequestKey(ISSUE_SCOPE, a) }), () => { clearOwnerRequestKey(ISSUE_SCOPE); setOpen(null); setAmount(''); setCom(''); });
+  };
+  const doVoid = () => {
+    if (!voiding) return;
+    const a = { p_funding_id: voiding.id, p_reason: why.trim() };
+    void act(() => supabase.rpc('cash_refund_void', { ...a, p_request: ownerRequestKey(VOID_SCOPE, a) }), () => { clearOwnerRequestKey(VOID_SCOPE); setVoiding(null); setWhy(''); });
+  };
+  return (
+    <>
+      <h2>Возвраты</h2>
+      <p className="ks-muted" role="note">Возврат наличными выдается из наличных на руках. Платеж и возврат в учете остаются, доходом выдача не считается.</p>
+      <ListRow title="Свободно для выдачи возвратов" end={<Pill tone="neutral">{gel(reg.free)}</Pill>} />
+      {reg.open_obligation !== null && <ListRow title="Обязательство перед клубом" sub={['Выдано из ваших наличных сверх переданного клубу']} end={<Pill tone="neutral">{gel(reg.open_obligation)}</Pill>} />}
+      {reg.returns.length === 0 && <p className="ks-muted">Возвратов, ждущих выдачи, нет.</p>}
+      {reg.returns.map(r => {
+        const name = r.player_name ?? 'Игрок';
+        const fundable = r.class === 'A' && r.unfunded > 0;
+        const sub = [`${day(r.paid_on)} · возврат ${gel(r.amount)}`, r.funded > 0 ? `Выдано ${gel(r.funded)}` : null, fundable ? `Осталось выдать ${gel(r.unfunded)}` : 'Нельзя выдать из наличных: решает владелец'].filter((x): x is string => !!x);
+        return (
+          <ListRow key={`${r.type}:${r.id}`} title={name} sub={sub}
+            end={fundable ? <button type="button" className="ks-btn secondary" disabled={busy || reg.free <= 0} onClick={() => { setOpen(r); setAmount(String(Math.min(r.unfunded, reg.free))); setCom(''); setMsg(null); setVoiding(null); }}>Выдать</button> : undefined} />
+        );
+      })}
+      {open && (
+        <div style={{ marginTop: 8 }}>
+          <label className="field">{`Выдано, ₾: ${open.player_name ?? 'Игрок'}`}
+            <input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} />
+            {badAmt && <span className="ks-muted" role="alert">Сумма: больше нуля и не больше {gel(max)}</span>}
+          </label>
+          <label className="field">Комментарий<input value={com} maxLength={500} onChange={e => setCom(e.target.value)} /></label>
+          {msg && <p role="alert" className="ks-muted">{msg}</p>}
+          <div className="ks-btns">
+            <button type="button" className="ks-btn" disabled={busy || badAmt} onClick={issue}>Подтвердить выдачу</button>
+            <button type="button" className="ks-btn secondary" onClick={() => setOpen(null)}>Отмена</button>
+          </div>
+        </div>
+      )}
+      <h2>Выданные возвраты</h2>
+      {issued.length === 0 && <p className="ks-muted">Выдач пока нет.</p>}
+      {issued.map(f => (
+        <ListRow key={f.id} title={`${day(f.issued_at)} · ${gel(f.amount)}`} sub={[f.holder_kind === 'receiver' ? `Из наличных владельца${f.holder_name ? `: ${f.holder_name}` : ''}` : 'Из наличных администратора', f.comment]}
+          end={<button type="button" className="ks-btn secondary" disabled={busy} onClick={() => { setVoiding(f); setWhy(''); setMsg(null); setOpen(null); }}>Отменить выдачу</button>} />
+      ))}
+      {voiding && (
+        <div style={{ marginTop: 8 }}>
+          <label className="field">Основание отмены<input value={why} maxLength={500} onChange={e => setWhy(e.target.value)} /></label>
+          {msg && <p role="alert" className="ks-muted">{msg}</p>}
+          <div className="ks-btns">
+            <button type="button" className="ks-btn" disabled={busy || !why.trim()} onClick={doVoid}>Отменить выдачу</button>
+            <button type="button" className="ks-btn secondary" onClick={() => setVoiding(null)}>Закрыть</button>
+          </div>
+        </div>
+      )}
+      {!open && !voiding && msg && <p role="alert" className="ks-muted">{msg}</p>}
+    </>
+  );
 }
 
 export default function CashHandover() {
@@ -177,8 +297,9 @@ export default function CashHandover() {
         {list.map(h => (
           <ListRow key={h.id} title={`${day(h.created_at)} · ${gel(h.declared_total)}`}
             sub={[STATUS[h.status], h.status === 'confirmed' ? `Подтверждено ${gel(h.confirmed_total)}` : null, h.decision_comment ? `Комментарий Димы: ${h.decision_comment}` : null].filter((x): x is string => !!x)}
-            end={h.status === 'pending' ? <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void run(() => supabase.rpc('cash_handover_cancel', { p_id: h.id }), () => undefined)}>Отменить передачу</button> : undefined} />
+            end={h.status === 'pending' ? <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => { const a = { p_id: h.id }; void run(() => supabase.rpc('cash_handover_cancel', { ...a, p_request: ownerRequestKey(CANCEL_SCOPE, a) }), () => clearOwnerRequestKey(CANCEL_SCOPE)); }}>Отменить передачу</button> : undefined} />
         ))}
+        <Refunds bump={bump} onChanged={() => setBump(b => b + 1)} />
       </main>
     );
   }
@@ -269,6 +390,7 @@ export default function CashHandover() {
         <ListRow key={h.id} title={`${h.sender_name ?? 'Администратор'} · ${gel(h.declared_total)}`}
           sub={[`${day(h.created_at)} · ${STATUS[h.status]}`, h.status === 'confirmed' ? `Подтверждено ${gel(h.confirmed_total)}` : null, h.decision_comment].filter((x): x is string => !!x)} onClick={() => { setOpenId(h.id); setActuals({}); }} />
       ))}
+      <Refunds bump={bump} onChanged={() => setBump(b => b + 1)} />
     </main>
   );
 }

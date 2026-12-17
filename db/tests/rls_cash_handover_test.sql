@@ -1,13 +1,13 @@
 -- pgTAP: #719, этап 1, передача наличных владельцу (0284). Условия: docs/acceptance/cash-handover-719-2026-12-12.md (Н1–Н14).
 begin;
 create extension if not exists pgtap;
-select plan(100);
+select plan(101);
 
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema owner_private grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema owner_private grant execute on functions to anon, authenticated, service_role;
-\i db/migrations/0284_cash_handover.sql
+\i db/migrations/0286_cash_refund_issue.sql
 
 create function pg_temp.id(k text) returns uuid language sql immutable as $$ select md5('c719:' || k)::uuid $$;
 
@@ -23,19 +23,19 @@ select is((select coalesce(string_agg(x, ', ' order by x), '') from (
     union all
     select 'public.' || p.proname || ':' || r from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       cross join unnest(array['anon', 'service_role']) r
-     where n.nspname = 'public' and p.proname like 'cash\_handover\_%' and has_function_privilege(r, p.oid, 'execute')
+     where n.nspname = 'public' and (p.proname like 'cash\_handover\_%' or p.proname like 'cash\_refund\_%') and has_function_privilege(r, p.oid, 'execute')
     union all
     select 'public.' || p.proname || ':PUBLIC' from pg_proc p join pg_namespace n on n.oid = p.pronamespace, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
-     where n.nspname = 'public' and p.proname like 'cash\_handover\_%' and a.grantee = 0
+     where n.nspname = 'public' and (p.proname like 'cash\_handover\_%' or p.proname like 'cash\_refund\_%') and a.grantee = 0
     union all
     select 'public.' || p.proname || ':noauth' from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-     where n.nspname = 'public' and p.proname like 'cash\_handover\_%' and not has_function_privilege('authenticated', p.oid, 'execute')
+     where n.nspname = 'public' and (p.proname like 'cash\_handover\_%' or p.proname like 'cash\_refund\_%') and not has_function_privilege('authenticated', p.oid, 'execute')
   ) q(x)), '', 'Н9: при привилегиях по умолчанию Supabase прав нет, кроме authenticated на RPC');
-\i db/migrations/0284_cash_handover.sql
+\i db/migrations/0286_cash_refund_issue.sql
 select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-  where ((n.nspname = 'owner_private' and p.proname like 'cash\_%') or (n.nspname = 'public' and p.proname like 'cash\_handover\_%'))
+  where ((n.nspname = 'owner_private' and p.proname like 'cash\_%') or (n.nspname = 'public' and (p.proname like 'cash\_handover\_%' or p.proname like 'cash\_refund\_%')))
     and p.prosecdef and p.proconfig = array['search_path=""']), (select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-  where (n.nspname = 'owner_private' and p.proname like 'cash\_%' and p.proname <> 'cash_history_guard') or (n.nspname = 'public' and p.proname like 'cash\_handover\_%')),
+  where (n.nspname = 'owner_private' and p.proname like 'cash\_%' and p.proname not in ('cash_history_guard', 'cash_refund_guard')) or (n.nspname = 'public' and (p.proname like 'cash\_handover\_%' or p.proname like 'cash\_refund\_%'))),
   'Н9: все функции SECURITY DEFINER с пустым search_path; повторный запуск миграции безопасен');
 
 -- Данные (без пользовательских триггеров, как после импорта; recorded_by задан явно)
@@ -205,14 +205,14 @@ select throws_ok($$select public.cash_handover_create(jsonb_build_array(jsonb_bu
   '42501', null, 'Н7: Owner не создаёт передачу');
 select as_user(pg_temp.id('a2'));
 select is((select count(*)::int from jsonb_array_elements(public.cash_handover_list())), 0, 'Н10: другой администратор не видит чужую передачу');
-select throws_ok(format($$select public.cash_handover_cancel(%L)$$, (select j ->> 'id' from h1)), '22023', 'not found', 'Н6: чужую передачу отменить нельзя');
+select throws_ok(format($$select public.cash_handover_cancel(%L, gen_random_uuid())$$, (select j ->> 'id' from h1)), '22023', 'not found', 'Н6: чужую передачу отменить нельзя');
 select throws_ok(format($$select public.cash_handover_decide(%L, true, null, null, gen_random_uuid())$$, (select j ->> 'id' from h1)), '42501', null, 'Н7: администратор не подтверждает');
 reset role;
 
 -- Отмена (Н6)
 select as_user(pg_temp.id('a1'));
-select is(public.cash_handover_cancel((select (j ->> 'id')::uuid from h1)) ->> 'status', 'cancelled', 'Н6: автор отменил ожидающую');
-select is(public.cash_handover_cancel((select (j ->> 'id')::uuid from h1)) ->> 'status', 'cancelled', 'Н6: повторная отмена безопасна');
+select is(public.cash_handover_cancel((select (j ->> 'id')::uuid from h1), pg_temp.id('c1')) ->> 'status', 'cancelled', 'Н6: автор отменил ожидающую');
+select is(public.cash_handover_cancel((select (j ->> 'id')::uuid from h1), pg_temp.id('c1')) ->> 'status', 'cancelled', 'Н6: повторная отмена безопасна');
 select is((select (public.cash_handover_my_balance() -> 'totals' ->> 'available')::numeric), 155::numeric, 'Н6: резерв освобождён');
 select as_user(pg_temp.id('owner'));
 select throws_ok(format($$select public.cash_handover_decide(%L, true, null, null, gen_random_uuid())$$, (select j ->> 'id' from h1)), '22023', 'not pending', 'Н4: отменённую подтвердить нельзя');
@@ -251,7 +251,7 @@ select throws_ok(format($$select public.cash_handover_decide(%L, false, null, '�
 select throws_ok(format($$select public.cash_handover_decide(%L, true, null, null, null)$$, (select j ->> 'id' from h2)), '22023', 'request id required', 'Н11: без ключа отклонено');
 select throws_ok(format($$select public.cash_handover_decide(%L, false, null, 'нет', gen_random_uuid())$$, (select j ->> 'id' from h2)), '22023', 'not pending', 'Н4: подтверждённую отклонить нельзя (другой ключ)');
 select as_user(pg_temp.id('a1'));
-select throws_ok(format($$select public.cash_handover_cancel(%L)$$, (select j ->> 'id' from h2)), '22023', 'not pending', 'Н6: подтверждённую отменить нельзя');
+select throws_ok(format($$select public.cash_handover_cancel(%L, gen_random_uuid())$$, (select j ->> 'id' from h2)), '22023', 'not pending', 'Н6: подтверждённую отменить нельзя');
 select is((select (public.cash_handover_my_balance() -> 'totals' ->> 'unhanded')::numeric), 45::numeric, 'Н3/Н8: остаток 155 − 110 = 45, разница осталась у администратора');
 select is((select (e ->> 'available')::numeric from jsonb_array_elements(public.cash_handover_my_balance() -> 'items') e where (e ->> 'id')::uuid = pg_temp.id('pay1')), 20::numeric, 'Н7: по платежу осталось 20');
 select throws_ok($$select public.cash_handover_create(jsonb_build_array(jsonb_build_object('type', 'payments', 'id', md5('c719:pay1')::uuid, 'amount', 21)), null, gen_random_uuid())$$,
@@ -298,7 +298,8 @@ reset role;
 
 -- Н9: неизменяемость (даже владельцу таблиц)
 select throws_ok($$delete from owner_private.cash_handovers$$, '42501', 'cash history is immutable', 'Н9: удаление передач запрещено');
-select throws_ok($$truncate owner_private.cash_handover_items$$, '42501', 'cash history is immutable', 'Н9: очистка позиций запрещена');
+select throws_ok($$truncate owner_private.cash_handover_items$$, '0A000', null, 'Н9: очистка позиций запрещена (на таблицу ссылаются распределения возвратов)');
+select throws_ok($$truncate owner_private.cash_handover_items cascade$$, '42501', 'cash history is immutable', 'Н9: очистка позиций каскадом запрещена');
 select throws_ok($$update owner_private.cash_handovers set status = 'pending', decided_at = null where status = 'confirmed'$$, '42501', 'handover already decided', 'Н9: решённая передача не меняется');
 select throws_ok($$update owner_private.cash_handover_items set declared = 1$$, '42501', 'handover item is immutable', 'Н9: заявленная сумма не меняется');
 select throws_ok($$update owner_private.cash_holder_assignments set reason = 'x'$$, '42501', 'assignment is immutable', 'Н9: назначение не меняется');

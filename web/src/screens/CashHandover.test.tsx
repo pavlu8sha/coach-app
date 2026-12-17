@@ -17,7 +17,14 @@ const handover = (over: Record<string, unknown> = {}) => ({
           { id: 'i2', type: 'match_payments', source_id: 'm1', declared: 30, confirmed: null, player_name: 'Игрок Два', paid_on: '2026-11-08', kind: null }],
   ...over,
 });
-const open = () => render(<NavProvider initial="x"><NavRoot root="x"><CashHandover /></NavRoot></NavProvider>);
+const retA = (over: Record<string, unknown> = {}) => ({ type: 'payments', id: 'r1', player_name: 'Возврат Игрок', amount: 50, funded: 0, unfunded: 50, class: 'A', reason: null, paid_on: '2026-12-01', ...over });
+const reg = (over: Record<string, unknown> = {}) => ({ free: 80, open_obligation: null, returns: [], fundings: [], ...over });
+const funding = (over: Record<string, unknown> = {}) => ({ id: 'f1', refund_type: 'payments', refund_id: 'r1', holder_kind: 'admin', holder_name: null, amount: 20, status: 'issued', comment: null, issued_at: '2026-12-13T08:00:00Z', void_reason: null, ...over });
+const open = () => {
+  if (!fake.rpc.cash_refund_registry) fake.rpc.cash_refund_registry = () => reg();
+  return render(<NavProvider initial="x"><NavRoot root="x"><CashHandover /></NavRoot></NavProvider>);
+};
+
 const asAdmin = (list: unknown[] = []) => {
   fake.rpc.cash_handover_role = () => 'admin';
   fake.rpc.cash_handover_my_balance = () => balance();
@@ -104,7 +111,7 @@ describe('Передача наличных: администратор', () => 
     expect(screen.getAllByText('Отменить передачу')).toHaveLength(1);
     expect(screen.getByText('Подтверждена')).toBeTruthy();
     fireEvent.click(screen.getByText('Отменить передачу'));
-    await waitFor(() => expect(fake.rpcCalls('cash_handover_cancel')).toEqual([{ p_id: 'h1' }]));
+    await waitFor(() => expect(fake.rpcCalls('cash_handover_cancel')).toEqual([{ p_id: 'h1', p_request: expect.any(String) }]));
   });
 
   it('Н7: отклоненная передача показывает комментарий Димы', async () => {
@@ -223,5 +230,84 @@ describe('Передача наличных: владелец', () => {
     await screen.findByText(/Не удалось загрузить/);
     expect(screen.queryByText('Ожидают подтверждения')).toBeNull();
     expect(within(document.body).queryByText('Остатки по администраторам')).toBeNull();
+  });
+});
+
+describe('Передача наличных: возвраты (этап 2а)', () => {
+  it('А: администратор видит свободный остаток и выдает часть возврата одним действием с ключом', async () => {
+    asAdmin();
+    fake.rpc.cash_refund_registry = () => reg({ returns: [retA()] });
+    fake.rpc.cash_refund_issue = () => ({ data: funding(), error: null });
+    open();
+    await screen.findByText('Возврат Игрок');
+    expect(screen.getByText('Свободно для выдачи возвратов')).toBeTruthy();
+    fireEvent.click(screen.getByText('Выдать'));
+    fireEvent.change(screen.getByLabelText(/Выдано, ₾/), { target: { value: '30' } });
+    fireEvent.click(screen.getByText('Подтвердить выдачу'));
+    await waitFor(() => expect(fake.rpcCalls('cash_refund_issue')).toHaveLength(1));
+    expect(fake.rpcCalls('cash_refund_issue')[0]).toEqual({ p_type: 'payments', p_id: 'r1', p_amount: 30, p_comment: null, p_request: expect.any(String) });
+  });
+
+  it('А: сумма больше свободного остатка или невыданной части блокирует кнопку', async () => {
+    asAdmin();
+    fake.rpc.cash_refund_registry = () => reg({ free: 20, returns: [retA()] });
+    open();
+    await screen.findByText('Возврат Игрок');
+    fireEvent.click(screen.getByText('Выдать'));
+    fireEvent.change(screen.getByLabelText(/Выдано, ₾/), { target: { value: '21' } });
+    expect((screen.getByText('Подтвердить выдачу') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText(/Выдано, ₾/), { target: { value: '20' } });
+    expect((screen.getByText('Подтвердить выдачу') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('А: не наличный или неопределенный возврат показан без кнопки «Выдать»', async () => {
+    asAdmin();
+    fake.rpc.cash_refund_registry = () => reg({ returns: [retA({ class: 'B', unfunded: 50, player_name: 'Перевод Игрок' })] });
+    open();
+    await screen.findByText('Перевод Игрок');
+    expect(screen.queryByText('Выдать')).toBeNull();
+    expect(screen.getByText(/Нельзя выдать из наличных/)).toBeTruthy();
+  });
+
+  it('А: ошибка сервера показывается понятным текстом, без сырого сообщения', async () => {
+    asAdmin();
+    fake.rpc.cash_refund_registry = () => reg({ returns: [retA()] });
+    fake.rpc.cash_refund_issue = () => ({ data: null, error: { message: 'insufficient free balance' } });
+    open();
+    await screen.findByText('Возврат Игрок');
+    fireEvent.click(screen.getByText('Выдать'));
+    fireEvent.click(screen.getByText('Подтвердить выдачу'));
+    await screen.findByText(/Недостаточно свободных наличных/);
+    expect(screen.queryByText(/insufficient/)).toBeNull();
+  });
+
+  it('А: отмена выдачи требует основание и вызывает cash_refund_void с ключом', async () => {
+    asAdmin();
+    fake.rpc.cash_refund_registry = () => reg({ fundings: [funding(), funding({ id: 'f2', status: 'voided' })] });
+    fake.rpc.cash_refund_void = () => ({ data: funding({ status: 'voided' }), error: null });
+    open();
+    await screen.findByText('Отменить выдачу');
+    fireEvent.click(screen.getByText('Отменить выдачу'));
+    const btns = () => screen.getAllByText('Отменить выдачу').filter(b => b.tagName === 'BUTTON' && b.className.includes('ks-btn') && !b.className.includes('secondary'));
+    expect((btns()[0] as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Основание отмены'), { target: { value: 'ошибся' } });
+    fireEvent.click(btns()[0]);
+    await waitFor(() => expect(fake.rpcCalls('cash_refund_void')).toEqual([{ p_funding_id: 'f1', p_reason: 'ошибся', p_request: expect.any(String) }]));
+  });
+
+  it('Дима: видит обязательство перед клубом и выдает возврат из своих наличных', async () => {
+    asOwner();
+    fake.rpc.cash_refund_registry = () => reg({ open_obligation: 20, returns: [retA()] });
+    open();
+    await screen.findByText('Обязательство перед клубом');
+    expect(screen.getByText('Возврат Игрок')).toBeTruthy();
+  });
+
+  it('А: сбой загрузки возвратов показывает ошибку и «Повторить», а не пустой список', async () => {
+    asAdmin();
+    fake.rpc.cash_refund_registry = () => ({ data: null, error: { message: 'boom' } });
+    open();
+    await screen.findByText('Не удалось загрузить возвраты.');
+    expect(screen.queryByText('Возвратов, ждущих выдачи, нет.')).toBeNull();
   });
 });

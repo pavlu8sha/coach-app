@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0285 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0286 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -415,7 +415,7 @@ with m(migration, applied) as (values
     and not has_table_privilege('authenticated', to_regclass('owner_private.cash_receivers'), 'select')
     and to_regprocedure('owner_private.cash_sources(uuid)') is not null
     and to_regprocedure('public.cash_handover_create(jsonb,text,uuid)') is not null
-    and to_regprocedure('public.cash_handover_cancel(uuid)') is not null
+    and (to_regprocedure('public.cash_handover_cancel(uuid)') is not null or to_regprocedure('public.cash_handover_cancel(uuid,uuid)') is not null)
     and to_regprocedure('public.cash_handover_decide(uuid,boolean,jsonb,text,uuid)') is not null
     and to_regprocedure('public.cash_handover_assign(text,uuid,uuid,text)') is not null
     and to_regprocedure('public.cash_handover_my_balance()') is not null
@@ -429,6 +429,26 @@ with m(migration, applied) as (values
     and not has_table_privilege('authenticated', to_regclass('owner_private.cash_handovers'), 'select')
     and not has_table_privilege('service_role', to_regclass('owner_private.cash_handovers'), 'insert')
     and exists (select 1 from pg_trigger where tgrelid = to_regclass('owner_private.cash_handovers') and tgname = 'cash_handovers_guard' and not tgisinternal)
+  ), false))
+,
+  ('0286_cash_refund_issue', coalesce((
+    to_regclass('owner_private.cash_refund_fundings') is not null
+    and to_regclass('owner_private.cash_refund_allocations') is not null
+    and to_regclass('owner_private.cash_settlement_entries') is not null
+    and not has_table_privilege('authenticated', to_regclass('owner_private.cash_refund_fundings'), 'select')
+    and not has_table_privilege('authenticated', to_regclass('owner_private.cash_settlement_entries'), 'select')
+    and to_regprocedure('owner_private.cash_returns(uuid)') is not null
+    and to_regprocedure('public.cash_refund_issue(text,uuid,numeric,text,uuid)') is not null
+    and to_regprocedure('public.cash_refund_void(uuid,text,uuid)') is not null
+    and to_regprocedure('public.cash_refund_registry()') is not null
+    and to_regprocedure('public.cash_handover_cancel(uuid,uuid)') is not null
+    and to_regprocedure('public.cash_handover_cancel(uuid)') is null
+    and exists (select 1 from pg_proc where oid = to_regprocedure('public.cash_refund_issue(text,uuid,numeric,text,uuid)') and prosecdef and proconfig = array['search_path=""'])
+    and exists (select 1 from pg_proc where oid = to_regprocedure('public.cash_handover_cancel(uuid,uuid)') and prosecdef and proconfig = array['search_path=""'])
+    and has_function_privilege('authenticated', to_regprocedure('public.cash_refund_issue(text,uuid,numeric,text,uuid)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.cash_refund_issue(text,uuid,numeric,text,uuid)'), 'execute')
+    and not has_function_privilege('authenticated', to_regprocedure('owner_private.cash_returns(uuid)'), 'execute')
+    and exists (select 1 from pg_trigger where tgrelid = to_regclass('owner_private.cash_refund_fundings') and tgname = 'cash_refund_fundings_guard')
   ), false))
 ,
   ('0278_owner_request_id', coalesce((
