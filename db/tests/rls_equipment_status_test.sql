@@ -66,7 +66,7 @@ select throws_ok($$select eq_set_order_status((select id from ids where k = 'o3'
 select ok(equipment_requirement() like '%обязателен для всех воспитанников%', 'по умолчанию отдаётся утверждённый текст');
 select ok(equipment_requirement() like E'%единую тренировочную экипировку.\nЕсли у ребёнка%', 'утверждённый текст — две строки');
 select as_user('00000000-0000-0000-0000-0000000000a1');
-insert into club_settings (club_id, key, scope, value, updated_at) values ('00000000-0000-0000-0000-00000000c001', 'equipment.required_text', '', 'Новый текст требования', current_date);
+select club_setting_write('00000000-0000-0000-0000-00000000c001','equipment.required_text','','Новый текст требования');
 select as_user('00000000-0000-0000-0000-0000000000b2');
 select is(equipment_requirement() || '|' || (select count(*)::text from club_settings), 'Новый текст требования|0', 'родитель получает текст администратора, но club_settings читать не может');
 

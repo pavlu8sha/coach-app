@@ -379,11 +379,17 @@ describe('Родитель, ребенок, гость', () => {
 
   it('«Пробная»: введенное в форму остается после просмотра политики и «Назад»', async () => {
     render(inApp('about', <TrialForm startOpen />));
-    fireEvent.change(screen.getByPlaceholderText('Ваше имя'), { target: { value: 'Мария' } });
+    fireEvent.change(screen.getByLabelText('Имя и фамилия ребенка'), { target: { value: 'Иван Петров' } });
+    fireEvent.change(screen.getByLabelText('Год рождения ребенка'), { target: { value: String(new Date().getFullYear() - 9) } });
+    fireEvent.click(screen.getByText('К контактам'));
+    fireEvent.change(screen.getByLabelText('Телефон'), { target: { value: '+995555123456' } });
+    fireEvent.change(screen.getByLabelText('Ваше имя'), { target: { value: 'Мария' } });
+    fireEvent.click(screen.getByText('Проверить заявку'));
     fireEvent.click(screen.getByRole('button', { name: 'Политике конфиденциальности' }));
     expect(await screen.findByRole('heading', { name: 'Политика конфиденциальности' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
-    expect(await screen.findByPlaceholderText('Ваше имя')).toHaveValue('Мария');
+    expect(await screen.findByText('Мария')).toBeInTheDocument();
+    expect(screen.getByText('+995555123456')).toBeInTheDocument();
   });
 
   it('«Расписание» родителя: вкладка остается после ухода в другой раздел', async () => {
@@ -425,16 +431,21 @@ describe('Предупреждение о несохраненном в форм
     const push = vi.spyOn(window.history, 'pushState');
     render(inApp('about', <About role="guest" onChangeRole={() => {}} />));
     fireEvent.click(await screen.findByRole('button', { name: 'Записаться на пробную' }));
-    fireEvent.change(await screen.findByLabelText('Ваше имя'), { target: { value: 'Мария' } });
+    fireEvent.change(await screen.findByLabelText('Имя и фамилия ребенка'), { target: { value: 'Иван Петров' } });
+    fireEvent.change(screen.getByLabelText('Год рождения ребенка'), { target: { value: String(new Date().getFullYear() - 9) } });
+    fireEvent.click(screen.getByText('К контактам'));
+    fireEvent.change(screen.getByLabelText('Телефон'), { target: { value: '+995555123456' } });
+    fireEvent.change(screen.getByLabelText('Ваше имя'), { target: { value: 'Мария' } });
+    fireEvent.click(screen.getByText('Проверить заявку'));
     fireEvent.click(screen.getByRole('button', { name: 'Политике конфиденциальности' }));
     fireEvent.click((await screen.findAllByRole('button', { name: 'Назад' })).at(-1)!); // кнопка политики
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(await screen.findByLabelText('Ваше имя')).toHaveValue('Мария');
+    expect(await screen.findByText('Мария')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
     expect(await screen.findByRole('dialog', { name: 'Уйти без сохранения?' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Отмена' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(screen.getByLabelText('Ваше имя')).toHaveValue('Мария');
+    expect(screen.getByText('Мария')).toBeInTheDocument();
     expect(push).toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Уйти' }));
