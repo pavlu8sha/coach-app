@@ -141,3 +141,22 @@ describe('«Должники»: оплата из строки, текст дл�
     expect(written[1]).toMatch(/^, оплатите абонемент за [а-яе]+$/);
   });
 });
+
+it('#727: должники не принимают оплату при сбое чтения филиалов; повтор разрешает только показанный филиал', async () => {
+  seed();
+  fake.rpc.payment_intake_branches = () => ({ error: { message: 'offline' } });
+  fake.rpc.payment_add_at_branch = () => ({ id: 'pmt', duplicate: false });
+  render(<Debtors />);
+  const card = within((await screen.findByText('Иванов Петр')).closest('.ks-card') as HTMLElement);
+  fireEvent.click(card.getByRole('button', { name: 'Принять оплату' }));
+  fireEvent.change(card.getByLabelText('Способ'), { target: { value: 'Перевод' } });
+  fireEvent.click(card.getByRole('button', { name: 'Записать платеж' }));
+  expect(await card.findByRole('alert')).toHaveTextContent(/Не удалось получить филиалы приема/);
+  expect(fake.rpcCalls('payment_add_at_branch')).toHaveLength(0);
+  expect(fake.rpcCalls('payment_add')).toHaveLength(0);
+  fake.rpc.payment_intake_branches = () => ['Isani'];
+  fireEvent.click(card.getByRole('button', { name: 'Повторить' }));
+  expect(await card.findByText('Филиал приема: Isani')).toBeInTheDocument();
+  fireEvent.click(card.getByRole('button', { name: 'Записать платеж' }));
+  await waitFor(() => expect(fake.rpcCalls('payment_add_at_branch')[0]).toMatchObject({ pid: 'p1', branch: 'Isani', amt: 165 }));
+});

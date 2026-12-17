@@ -1,3 +1,4 @@
+import { retryUnavailable } from '../lib/paymentRetry';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { useEffect, useState } from 'react';
 import { useDirtyGuard, useDirtySignature } from '../nav';
@@ -6,7 +7,8 @@ import { seasonStart } from '../lib/seasonStats';
 import { campAttention, netPaid } from '../lib/campAttention';
 import { firstRegistered, registeredLabel, registeredMs, sortByRegistered, type RegEvent, type RegOrder } from '../lib/campRegistered';
 import { supabase } from '../lib/supabase';
-import { DUPLICATE_REFUND_NOTE, REUSED_REFUND_NOTE, refundCamp } from '../lib/campRefund';
+import { campPay, campPaymentDuplicateNote, campPaymentError } from '../lib/campPay';
+import { DUPLICATE_REFUND_NOTE, REUSED_REFUND_NOTE, refundAmountError, validRefundAmount, refundCamp } from '../lib/campRefund';
 import { EmptyState, ListRow, Pill, SearchInput, Segmented, SwitchRow } from '../ui/components';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { BackNav } from '../ui/nav';
@@ -34,6 +36,7 @@ const errText = (m: string) =>
   m.includes('camp full') ? tr('На сборе нет свободных мест.') : m.includes('capacity below registered') ? tr('Лимит не может быть меньше числа подтвержденных участников.') : m.includes('already registered') ? tr('Уже записан на этот сбор.') : m.includes('not a guest') ? tr('Имя и контакт правятся только у гостя.') : m.includes('already cancelled') ? tr('Этот платеж уже отменен.') : m.includes('not cancellable') ? tr('Этот платеж отменить нельзя.') : m.includes('paid below zero') ? tr('Отмена увела бы оплату ниже нуля.') :
   m.includes('bad dates') ? tr('Дата конца раньше даты начала.') : m.includes('bad amount') ? tr('Сумма указана неверно.') : m.includes('amount below paid') ? tr('Сумма участника не может быть меньше уже оплаченного.') : m.includes('name required') ? tr('Введите название.') : m.includes('tariff not found') ? tr('Выберите действующий тариф.') :
   m.includes('not registered') ? tr('Запись не активна: платеж не принимается.') : m.includes('duplicate payment') ? tr('Такой платеж только что внесен.') : m.includes('cancelled by parent') ? tr('Участник отменил запись. Откройте список заново.') :
+  m === retryUnavailable ? retryUnavailable :
   m.includes('request id reused') ? REUSED_REFUND_NOTE :
   m.includes('Could not find the function') || m.includes('camp_') ? tr('Модуль еще не установлен в базе (миграция 0037).') : campErr(m);
 // Действующий номер: команда текущей группы и текущий сезон (как в карточке игрока); иначе номера нет.
@@ -46,6 +49,10 @@ function jerseyOf(p: Part): number | null {
 // Колонки участника; профиль с номером футболки отдельно: если его чтение не удалось, список все равно грузится без номеров (Н1.6).
 const partCols = (withProfile: boolean) => `id, player_id, guest_name, guest_contact, tariff_id, amount, tshirt_size, comment, status, registered_on, players(full_name, groups(name)${withProfile ? ', player_profiles(jersey_number, jersey_team, jersey_season_start)' : ''}), camp_tariffs(name), camp_payments(id, amount, paid_on, kind, method, comment, legacy_ref)`;
 const nameOf = (p: Pick<Part, 'players' | 'guest_name'>) => p.players?.full_name ?? p.guest_name ?? tr('Участник');
+const participantTitle = (p: Part) => {
+  const jersey = p.player_id ? jerseyOf(p) : null;
+  return jersey === null ? nameOf(p) : `${nameOf(p)} · №${jersey}`;
+};
 const groupOf = (p: Pick<Part, 'players' | 'player_id'>) => (p.player_id ? p.players?.groups?.name ?? tr('Без группы') : tr('Гости'));
 const regText = (p: Pick<Part, 'regAt' | 'registered_on'>) => registeredLabel(p.regAt, p.registered_on);
 const regMs = (p: Pick<Part, 'regAt' | 'registered_on'>) => registeredMs(p.regAt, p.registered_on);
@@ -179,7 +186,7 @@ function CampView({ camp, campIndex, onBack, onEdit, onPatched }: { camp: Camp; 
           {parts.length === 0 ? <EmptyState icon="users" title={tr('Пока никого')} /> : order !== 'group' ? (
             <div className="ks-group ks-group-spaced">
               {sortByRegistered(parts, order, regMs, nameOf).map(p => (
-                <ListRow key={p.id} endInline avatar={nameOf(p)} title={nameOf(p)} sub={[p.camp_tariffs?.name ?? tr('без тарифа'), p.status === 'declined' ? tr('отказ') : p.status === 'cancelled' ? tr('отменил родитель') : p.player_id ? p.players?.groups?.name ?? tr('без группы') : tr('гость'), ...(regText(p) ? [regText(p) as string] : [])]}
+                <ListRow key={p.id} endInline avatar={nameOf(p)} title={participantTitle(p)} sub={[p.camp_tariffs?.name ?? tr('без тарифа'), p.status === 'declined' ? tr('отказ') : p.status === 'cancelled' ? tr('отменил родитель') : p.player_id ? p.players?.groups?.name ?? tr('без группы') : tr('гость'), ...(regText(p) ? [regText(p) as string] : [])]}
                   end={p.status !== 'registered' && netPaid(p) > 0 ? <Pill tone="danger" dot>{tr('Возврат {x}', { x: gel(netPaid(p)) })}</Pill> : p.status === 'declined' ? <Pill>{tr('Отказ')}</Pill> : p.status === 'cancelled' ? <Pill>{tr('Отмена')}</Pill> : <Pill tone={paidOf(p) >= p.amount ? 'success' : 'danger'} dot>{paidOf(p) >= p.amount ? tr('Оплачен') : tr('{x} из {x2}', { x: gel(paidOf(p)), x2: gel(p.amount) })}</Pill>} onClick={() => nav.push('camp.part', { id: p.id })} />
               ))}
             </div>
@@ -187,7 +194,7 @@ function CampView({ camp, campIndex, onBack, onEdit, onPatched }: { camp: Camp; 
             <details className="ks-group ks-group-spaced" key={group}>
               <summary><div className="ks-line"><b>{group}</b><span className="muted">{tr('{itemsN} уч.', { itemsN: items.length })}</span></div></summary>
               {items.map(p => (
-                <ListRow key={p.id} endInline avatar={nameOf(p)} title={nameOf(p)} sub={[p.camp_tariffs?.name ?? tr('без тарифа'), p.status === 'declined' ? tr('отказ') : p.status === 'cancelled' ? tr('отменил родитель') : p.player_id ? p.players?.groups?.name ?? tr('без группы') : tr('гость'), ...(regText(p) ? [regText(p) as string] : [])]}
+                <ListRow key={p.id} endInline avatar={nameOf(p)} title={participantTitle(p)} sub={[p.camp_tariffs?.name ?? tr('без тарифа'), p.status === 'declined' ? tr('отказ') : p.status === 'cancelled' ? tr('отменил родитель') : p.player_id ? p.players?.groups?.name ?? tr('без группы') : tr('гость'), ...(regText(p) ? [regText(p) as string] : [])]}
                   end={p.status !== 'registered' && netPaid(p) > 0 ? <Pill tone="danger" dot>{tr('Возврат {x}', { x: gel(netPaid(p)) })}</Pill> : p.status === 'declined' ? <Pill>{tr('Отказ')}</Pill> : p.status === 'cancelled' ? <Pill>{tr('Отмена')}</Pill> : <Pill tone={paidOf(p) >= p.amount ? 'success' : 'danger'} dot>{paidOf(p) >= p.amount ? tr('Оплачен') : tr('{x} из {x2}', { x: gel(paidOf(p)), x2: gel(p.amount) })}</Pill>} onClick={() => nav.push('camp.part', { id: p.id })} />
               ))}
             </details>
@@ -388,20 +395,22 @@ function PartView({ part, camp, tariffs, others, onBack }: { part: Part; camp: C
       confirmLabel: tr('Записать'),
     });
     if (!ok) return;
-    const saved = await run('pay', () => supabase.rpc('camp_pay', { pid: p.id, amt: num(payAmount), k: kind, d: date, mth: method, cmt: null }), tr('Платеж записан.'));
+    const saved = await run('pay', () => campPay({ pid: p.id, amt: num(payAmount), k: kind, d: date, mth: method, cmt: null }), tr('Платеж записан.'));
     if (saved) setPayAmount('');
   };
 
   const refund = async () => {
+    const amt = num(refundAmount);
+    if (!validRefundAmount(amt)) return setMsg({ ok: false, text: refundAmountError() });
     const ok = await ask({
       title: tr('Оформить возврат?'),
-      lines: [[p.player_id ? tr('Игрок') : tr('Гость'), nameOf(p)], [tr('Сбор'), camp.name], [tr('Сумма'), gel(num(refundAmount))], [tr('Дата'), fmtDate(refundDate)]],
+      lines: [[p.player_id ? tr('Игрок') : tr('Гость'), nameOf(p)], [tr('Сбор'), camp.name], [tr('Сумма'), gel(amt)], [tr('Дата'), fmtDate(refundDate)]],
       note: tr('Возврат записывается суммой с минусом и не удаляется. Деньги возвращаются вручную.'),
       confirmLabel: tr('Вернуть деньги'),
       danger: true,
     });
     if (!ok) return;
-    const saved = await run('refund', () => refundCamp({ pid: p.id, amt: num(refundAmount), d: refundDate, cmt: refundNote.trim() || null }), tr('Возврат записан.'));
+    const saved = await run('refund', () => refundCamp({ pid: p.id, amt, d: refundDate, cmt: refundNote.trim() || null }), tr('Возврат записан.'));
     if (saved) { setRefundAmount(''); setRefundNote(''); }
   };
   const replace = async () => {
@@ -434,13 +443,14 @@ function PartView({ part, camp, tariffs, others, onBack }: { part: Part; camp: C
     if (r.error) r = await load(false);
     if (!r.error && r.data) setP({ ...(r.data as unknown as Part), amount: Number((r.data as unknown as { amount: number }).amount), regAt: part.regAt });
   };
-  const run = async (key: string, f: () => PromiseLike<{ error: { message: string } | null; duplicate?: boolean }>, ok?: string) => {
+  const run = async (key: string, f: () => PromiseLike<{ error: { message: string } | null; duplicate?: boolean; warning?: string }>, ok?: string) => {
     setBusy(key);
     setMsg(null);
     const r = await f();
     setBusy(null);
-    if (r.error) { setMsg({ ok: false, text: errText(r.error.message) }); return false; }
-    if (r.duplicate) setMsg({ ok: true, text: DUPLICATE_REFUND_NOTE });
+    if (r.error) { setMsg({ ok: false, text: key === 'pay' ? campPaymentError(r.error.message, errText) : errText(r.error.message) }); return false; }
+    if (r.warning) setMsg({ ok: true, text: r.warning });
+    else if (r.duplicate) setMsg({ ok: true, text: key === 'pay' ? campPaymentDuplicateNote() : DUPLICATE_REFUND_NOTE });
     else if (ok) setMsg({ ok: true, text: ok });
     await refresh();
     return true;

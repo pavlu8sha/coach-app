@@ -38,6 +38,7 @@ const ERR: [string, string][] = [
   ['bad holder', tr('Ответственным может быть администратор клуба.')],
   ['not found', tr('Запись не найдена: обновите экран.')],
   ['owner cannot hand over', tr('Владелец не создает передачи.')],
+  ['forbidden', tr('Недостаточно прав для этого действия.')],
   ['network', tr('Нет связи. Попробуйте еще раз.')],
 ];
 const errText = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? tr('Не получилось. Попробуйте еще раз.');
@@ -78,6 +79,14 @@ export default function CashHandover() {
   const [actuals, setActuals] = useState<Record<string, string>>({});
   const [decisionComment, setDecisionComment] = useState('');
   const [assign, setAssign] = useState<{ type: string; id: string } | null>(null);
+  const assignSelect = useRef<HTMLSelectElement>(null);
+  const assignPanel = useRef<HTMLElement>(null);
+  const assignTrigger = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (!assign) return;
+    assignPanel.current?.scrollIntoView?.({ block: 'nearest' });
+    (assignSelect.current ?? assignPanel.current)?.focus({ preventScroll: true });
+  }, [assign]);
   const [holder, setHolder] = useState('');
   const [reason, setReason] = useState('');
 
@@ -247,27 +256,39 @@ export default function CashHandover() {
       ))}
       <h2>{tr('Ответственный не определен')}</h2>
       {overview.unattributed.length === 0 && <p className="ks-muted">{tr('Таких платежей нет.')}</p>}
-      {byPaidOn(overview.unattributed).map(u => (
-        <ListRow key={`${u.type}:${u.id}`} title={u.player_name ?? tr('Игрок')} sub={[`${day(u.paid_on)} · ${KIND[u.type] ?? ''}${u.location ? ` · ${u.location}` : ''}`]}
-          end={<span className="ks-btns"><Pill tone="neutral">{gel(u.amount)}</Pill><button type="button" className="ks-btn secondary" disabled={busy} onClick={() => { setAssign({ type: u.type, id: u.id }); setHolder(''); setReason(''); setFormErr(null); }}>{tr('Назначить')}</button></span>} />
-      ))}
-      {assign && (
-        <div style={{ marginTop: 8 }}>
-          <label className="field">{tr('Ответственный')}
-            <select value={holder} onChange={e => setHolder(e.target.value)}>
-              <option value="">{tr('Выберите')}</option>
-              {overview.admins.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
-            </select>
-          </label>
-          <label className="field">{tr('Основание')}<input value={reason} maxLength={500} onChange={e => setReason(e.target.value)} /></label>
-          {formErr && <p role="alert" className="ks-muted">{formErr}</p>}
-          <div className="ks-btns">
-            <button type="button" className="ks-btn" disabled={busy || !holder || !reason.trim()}
-              onClick={() => void run(() => supabase.rpc('cash_handover_assign', { p_type: assign.type, p_id: assign.id, p_holder: holder, p_reason: reason.trim() }), () => setAssign(null))}>{tr('Назначить ответственного')}</button>
-            <button type="button" className="ks-btn secondary" onClick={() => setAssign(null)}>{tr('Отмена')}</button>
+      {byPaidOn(overview.unattributed).map(u => {
+        const active = assign?.type === u.type && assign.id === u.id;
+        return (
+          <div key={`${u.type}:${u.id}`}>
+            <ListRow title={u.player_name ?? tr('Игрок')} sub={[`${day(u.paid_on)} · ${KIND[u.type] ?? ''}${u.location ? ` · ${u.location}` : ''}`]}
+              end={<span className="ks-btns"><Pill tone="neutral">{gel(u.amount)}</Pill><button type="button" className="ks-btn secondary" disabled={busy} aria-expanded={active} onClick={e => {
+                assignTrigger.current = e.currentTarget;
+                setAssign(active ? null : { type: u.type, id: u.id }); setHolder(''); setReason(''); setFormErr(null);
+              }}>{tr('Назначить')}</button></span>} />
+            {active && (
+              <section ref={assignPanel} tabIndex={-1} className="ks-card" style={{ marginBottom: 10, padding: 14 }} aria-label={tr('Назначить ответственного')}>
+                {overview.admins.length ? (
+                  <>
+                    <label className="field">{tr('Ответственный')}
+                      <select ref={assignSelect} value={holder} onChange={e => setHolder(e.target.value)}>
+                        <option value="">{tr('Выберите')}</option>
+                        {overview.admins.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+                      </select>
+                    </label>
+                    <label className="field">{tr('Основание')}<input value={reason} maxLength={500} onChange={e => setReason(e.target.value)} /></label>
+                  </>
+                ) : <p className="ks-muted" role="status">{tr('Нет администраторов, которым можно назначить платеж.')}</p>}
+                {formErr && <p role="alert" className="ks-muted">{formErr}</p>}
+                <div className="ks-btns">
+                  {!!overview.admins.length && <button type="button" className="ks-btn" disabled={busy || !holder || !reason.trim()}
+                    onClick={() => void run(() => supabase.rpc('cash_handover_assign', { p_type: u.type, p_id: u.id, p_holder: holder, p_reason: reason.trim() }), () => setAssign(null))}>{tr('Назначить ответственного')}</button>}
+                  <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => { setAssign(null); assignTrigger.current?.focus(); }}>{tr('Отмена')}</button>
+                </div>
+              </section>
+            )}
           </div>
-        </div>
-      )}
+        );
+      })}
       <h2>{tr('История передач')}</h2>
       {history.length === 0 && <p className="ks-muted">{tr('Решенных передач пока нет.')}</p>}
       {history.map(h => (

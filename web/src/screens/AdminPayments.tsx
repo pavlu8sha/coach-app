@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { today, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
+import { usePaymentIntakeBranch } from '../ui/PaymentIntakeBranch';
 import { addPayment, paymentError, DUPLICATE_PAYMENT_NOTE } from '../lib/paymentAdd';
 import { EmptyState, ListRow, Pill, SearchInput } from '../ui/components';
 import { Failure, Loading } from './Message';
@@ -47,6 +48,7 @@ export default function AdminPayments() {
 }
 
 function PlayerPayments({ player, onBack }: { player: Player; onBack: () => void }) {
+  const intake = usePaymentIntakeBranch(player.id);
   const { ask, dialog: confirmDialog } = useConfirm();
   const [pays, setPays] = useState<Pay[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -77,19 +79,21 @@ function PlayerPayments({ player, onBack }: { player: Player; onBack: () => void
   const askAdd = async () => {
     const p = problem();
     if (p) return setMsg({ ok: false, text: p });
-    if (!(await ask({ title: tr('Записать платеж?'), lines: [[tr('Игрок'), player.full_name], [tr('Сумма'), gel(num)], [tr('Дата'), fmt(date)], [tr('Способ'), method]], note: tr('Запись нельзя изменить или удалить, ошибку исправляют записью с минусом.'), confirmLabel: tr('Записать платеж') }))) return;
-    await add({ amount: num, paid_on: date, method });
+    const selected = await intake.resolve();
+    if (!selected) return setMsg({ ok: false, text: intake.problem });
+    if (!(await ask({ title: tr('Записать платеж?'), lines: [[tr('Игрок'), player.full_name], [tr('Сумма'), gel(num)], [tr('Дата'), fmt(date)], [tr('Способ'), method], selected.detail], note: tr('Запись нельзя изменить или удалить, ошибку исправляют записью с минусом.'), confirmLabel: tr('Записать платеж') }))) return;
+    await add({ amount: num, paid_on: date, method }, selected.branch);
   };
-  const add = async (row: { amount: number; paid_on: string; method: string }) => {
+  const add = async (row: { amount: number; paid_on: string; method: string }, branch?: string | null) => {
     setBusy(true);
     setMsg(null);
-    const r = await addPayment({ player_id: player.id, amount: row.amount, paid_on: row.paid_on, method: row.method });
+    const r = await addPayment({ player_id: player.id, amount: row.amount, paid_on: row.paid_on, method: row.method }, { branch });
     setBusy(false);
    
     setUndo(null);
     if (r.error) return setMsg({ ok: false, text: paymentError(r.error) });
     setAmount('');
-    setMsg({ ok: true, text: r.duplicate ? DUPLICATE_PAYMENT_NOTE : tr('Платеж записан.') });
+    setMsg({ ok: true, text: r.warning ?? (r.duplicate ? DUPLICATE_PAYMENT_NOTE : tr('Платеж записан.')) });
     setReload(n => n + 1);
   };
 
@@ -119,6 +123,7 @@ function PlayerPayments({ player, onBack }: { player: Player; onBack: () => void
             <option key={m}>{m}</option>
           ))}
         </select>
+        {intake.field}
         {msg && <p className={msg.ok ? 'ks-ok' : 'error'}>{msg.text}</p>}
         <button type="button" className="ks-btn" onClick={() => void askAdd()}>{tr('Внести платеж')}</button>
       </div>
