@@ -164,54 +164,54 @@ export default function Payments() {
             </div>
           )}
           <ParentPaymentHistory player={k.id} name={k.name} />
-          {(visitMonths.length > 0 || confirmed.length > 0 || k.months.length > 0) && <details>
-            <summary className="ks-slot ks-disclosure"><b className="ks-slot-main">{tr('Сводка начислений и оплат')}</b></summary>
+          {(visitMonths.length > 0 || confirmed.length > 0 || k.months.length > 0 || historical.size > 0) && <details className="ks-history-summary">
+            <summary className="ks-slot ks-disclosure"><b className="ks-slot-main">{tr('Сводка начислений')}</b></summary>
             <p className="muted">{tr('Итоги по начислениям, не отдельные платежи.')}</p>
-          {visitMonths.map(([m, v]) => (
-            <div className="ks-slot" key={`v${m}`}>
-              <span className="ks-slot-main">{tr('Визиты · {x}', { x: monthName(m) })}<br /><span className="muted">{tr('{x}, начислено {x2}', { x: visitsWord(v.n), x2: gel(v.due) })}</span></span>
-              {(v.debt > 0 || v.historical === 0 || v.confirmed > 0) && <Pill tone={v.debt > 0 ? 'warning' : 'success'} dot>{v.debt === 0 ? gel(v.confirmed) : tr('{x} из {x2}', { x: Number.isInteger(v.confirmed) ? v.confirmed : v.confirmed.toFixed(2), x2: gel(v.due) })}</Pill>}
-            </div>
-          ))}
-          {confirmed.length > 0 && (
-            <div>
-              <h3>{tr('Оплаты по другим видам')}</h3>
-              {confirmed.map((d, i) => (
-                <div className="ks-slot" key={d.kind + i}>
-                  <span>{d.title}{d.on_date ? ` · ${fmt(d.on_date)}` : ''}</span>
-                  <Pill tone="success" dot>{gel(confirmedPaid(d))}</Pill>
-                </div>
-              ))}
-            </div>
-          )}
-          {k.months.length > 0 && (
-            <div>
-              {k.months.map(m => (
-                <div className="ks-slot" key={m.month}>
-                  <span>{tr('Абонемент · {x}', { x: monthName(m.month) })}</span>
-                  <Pill tone="success" dot>{gel(m.sum)}</Pill>
-                </div>
-              ))}
-            </div>
-          )}
+            {visitMonths.map(([m, v]) => (
+              <div className="ks-slot" key={`v${m}`}>
+                <span className="ks-slot-main">{tr('Визиты · {x}', { x: monthName(m) })}<br /><span className="muted">{tr('{x}, начислено {x2}', { x: visitsWord(v.n), x2: gel(v.due) })}</span></span>
+                {(v.debt > 0 || v.historical === 0 || v.confirmed > 0) && <Pill tone={v.debt > 0 ? 'warning' : 'success'} dot>{v.debt === 0 ? gel(v.confirmed) : tr('{x} из {x2}', { x: Number.isInteger(v.confirmed) ? v.confirmed : v.confirmed.toFixed(2), x2: gel(v.due) })}</Pill>}
+              </div>
+            ))}
+            {confirmed.length > 0 && (
+              <div>
+                <h3>{tr('Оплаты по другим видам')}</h3>
+                {confirmed.map((d, i) => (
+                  <div className="ks-slot" key={d.kind + i}>
+                    <span>{d.title}{d.on_date ? ` · ${fmt(d.on_date)}` : ''}</span>
+                    <Pill tone="success" dot>{gel(confirmedPaid(d))}</Pill>
+                  </div>
+                ))}
+              </div>
+            )}
+            {k.months.length > 0 && (
+              <div>
+                {k.months.map(m => (
+                  <div className="ks-slot" key={m.month}>
+                    <span>{tr('Абонемент · {x}', { x: monthName(m.month) })}</span>
+                    <Pill tone="success" dot>{gel(m.sum)}</Pill>
+                  </div>
+                ))}
+              </div>
+            )}
+            {historical.size > 0 && (
+              <details className="ks-historical-marks">
+                <summary className="ks-slot ks-disclosure"><b className="ks-slot-main">{tr('Исторические отметки')}</b></summary>
+                <p className="muted">{tr('Это старые отметки об оплате, а не платежи. Эти суммы не входят в подтвержденные оплаты.')}</p>
+                {Array.from(historical, ([kind, rows]) => (
+                  <details key={kind}>
+                    <summary className="ks-slot ks-disclosure"><b className="ks-slot-main">{KIND_NAME[kind] ?? tr('Прочее')}</b></summary>
+                    {rows.map((row, i) => (
+                      <div className="ks-slot" key={i}>
+                        <span className="ks-slot-main">{row.title}</span>
+                        <span className="ks-slot-end">{gel(row.amount)}</span>
+                      </div>
+                    ))}
+                  </details>
+                ))}
+              </details>
+            )}
           </details>}
-          {historical.size > 0 && (
-            <details>
-              <summary className="ks-slot ks-disclosure"><b className="ks-slot-main">{tr('Исторические отметки')}</b></summary>
-              <p className="muted">{tr('Отмечены как оплаченные раньше. Эти суммы не входят в подтвержденные оплаты.')}</p>
-              {Array.from(historical, ([kind, rows]) => (
-                <details key={kind}>
-                  <summary className="ks-slot ks-disclosure"><b className="ks-slot-main">{KIND_NAME[kind] ?? tr('Прочее')}</b></summary>
-                  {rows.map((row, i) => (
-                    <div className="ks-slot" key={i}>
-                      <span className="ks-slot-main">{row.title}</span>
-                      <span className="ks-slot-end">{gel(row.amount)}</span>
-                    </div>
-                  ))}
-                </details>
-              ))}
-            </details>
-          )}
         </section>
         );
       })}

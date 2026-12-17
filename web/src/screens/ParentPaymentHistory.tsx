@@ -22,33 +22,25 @@ const GROUPS = [
   ['equipment', 'Экипировка'], ['visit', 'Доп. посещения'], ['own_visit', 'Оплата за визит'],
   ['unverified_service', 'Записи требуют сверки'], ['other', 'Другие платежи'],
 ] as const;
+type Category = typeof GROUPS[number][0] | 'all';
 const groupKind = (kind: string) => GROUPS.some(([key]) => key === kind) ? kind : 'other';
 
 export default function ParentPaymentHistory({ player, name }: { player: string; name: string }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
-  const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(() => new Set(['subscription']));
-  function toggleGroup(kind: string) {
-    setExpandedGroups(current => {
-      const next = new Set(current);
-      if (next.has(kind)) next.delete(kind); else next.add(kind);
-      return next;
-    });
-  }
   return <>
     <button type="button" className="ks-slot ks-disclosure ks-history-toggle" aria-expanded={open} aria-controls={panelId}
       aria-label={tr('История платежей: {x}', { x: name })} onClick={() => setOpen(v => !v)}>
       <b className="ks-slot-main">{tr('История платежей')}</b>
     </button>
     <div id={panelId} hidden={!open}>
-      {open && <History key={player} player={player} name={name} expandedGroups={expandedGroups} toggleGroup={toggleGroup} />}
+      {open && <History key={player} player={player} name={name} />}
     </div>
   </>;
 }
 
-function History({ player, name, expandedGroups, toggleGroup }: {
-  player: string; name: string; expandedGroups: ReadonlySet<string>; toggleGroup: (kind: string) => void;
-}) {
+function History({ player, name }: { player: string; name: string }) {
+  const [category, setCategory] = useState<Category>('subscription');
   const [rows, setRows] = useState<Entry[]>([]);
   const [offset, setOffset] = useState(0);
   const [attempt, setAttempt] = useState(0);
@@ -96,36 +88,43 @@ function History({ player, name, expandedGroups, toggleGroup }: {
     return () => { live = false; };
   }, [player, offset, attempt, requestSnapshot]);
 
-  return <section className="ks-history-groups" aria-label={tr('История платежей: {x}', { x: name })}>
+  // The RPC returns a single newest-first snapshot. Keep its order and paginate
+  // all operations, never derive the next offset from the filtered list.
+  const visible = category === 'all' ? rows : rows.filter(row => groupKind(row.kind) === category);
+  return <section className="ks-history-panel" aria-label={tr('История платежей: {x}', { x: name })}>
+    <label className="ks-history-category">
+      <span>{tr('Категория')}</span>
+      <select className="ks-input" value={category} onChange={event => setCategory(event.currentTarget.value as Category)}>
+        <option value="all">{tr('Все')}</option>
+        {GROUPS.map(([kind, title]) => <option key={kind} value={kind}>{tr(title)}</option>)}
+      </select>
+    </label>
     {restarted && !loading && !failed && <p role="status" className="ks-muted">{tr('История изменилась. Показаны актуальные платежи с начала списка.')}</p>}
-    {GROUPS.map(([kind, title]) => {
-      const entries = rows.filter(row => groupKind(row.kind) === kind);
-      return entries.length ? <details key={kind} open={expandedGroups.has(kind)}>
-        <summary className="ks-slot ks-disclosure" onClick={event => {
-          // Commit the choice before pagination or closing the panel can unmount this group.
-          event.preventDefault();
-          toggleGroup(kind);
-        }}><b className="ks-slot-main">{tr(title)}</b></summary>
-        {entries.map((r, i) => {
-      const amount = Number(r.amount);
-      const purpose = r.subscription_month ? new Date(`${r.subscription_month}T12:00:00`).toLocaleDateString(locale(), { month: 'long', year: 'numeric' }) : r.purpose;
-      return <div className="ks-slot" key={i}>
-        <div className="ks-slot-main">
-          <b>{tr(LABEL[r.kind] ?? 'Платеж')}{purpose ? ` · ${purpose}` : ''}</b>
-          <small className="ks-muted">{tr('Дата платежа: {x}', { x: r.paid_on ? fmtDate(r.paid_on) : tr('Не указано') })}</small>
-          <small className="ks-muted">{tr('Способ оплаты: {x}', { x: r.method ? tr(r.method) : tr('Не указано') })}</small>
-        </div>
-        <Pill tone={amount < 0 || r.kind === 'unverified_service' ? 'neutral' : 'success'}>{gel(amount)}</Pill>
-      </div>;
-        })}
-      </details> : null;
-    })}
+    {visible.length > 0 && <ul className="ks-history-list" role="list">
+      {visible.map((r, i) => {
+        const amount = Number(r.amount);
+        const purpose = r.subscription_month ? new Date(`${r.subscription_month}T12:00:00`).toLocaleDateString(locale(), { month: 'long', year: 'numeric' }) : r.purpose;
+        return <li className="ks-slot" key={i}>
+          <div className="ks-slot-main">
+            <b>{tr(LABEL[r.kind] ?? 'Платеж')}{purpose ? ` · ${purpose}` : ''}</b>
+            <small className="ks-muted">{tr('Дата платежа: {x}', { x: r.paid_on ? fmtDate(r.paid_on) : tr('Не указано') })}</small>
+            <small className="ks-muted">{tr('Способ оплаты: {x}', { x: r.method ? tr(r.method) : tr('Не указано') })}</small>
+          </div>
+          <Pill tone={amount < 0 || r.kind === 'unverified_service' ? 'neutral' : 'success'}>{gel(amount)}</Pill>
+        </li>;
+      })}
+    </ul>}
     {loading && <div role="status" aria-label={tr('Загрузка')}><SkeletonRows count={2} /></div>}
     {failed && <>
       <p role="alert">{tr('Не удалось загрузить историю платежей.')}</p>
       <button type="button" className="ks-btn secondary" onClick={() => { setFailed(false); setLoading(true); setOffset(0); setRequestSnapshot(null); setAttempt(n => n + 1); }}>{tr('Повторить загрузку истории')}</button>
     </>}
-    {!loading && !failed && !rows.length && <p className="ks-muted">{tr('Нет записей о платежах.')}</p>}
-    {!failed && hasMore && <button type="button" className="ks-btn secondary" disabled={loading} onClick={() => { setLoading(true); setRequestSnapshot(stableSnapshot); setOffset(rows.length); }}>{tr('Показать еще')}</button>}
+    {!loading && !failed && !visible.length && <p className="ks-muted" role="status">{
+      hasMore ? tr('В загруженной части нет платежей этой категории. Можно проверить более ранние платежи.')
+        : rows.length ? tr('В этой категории нет платежей.') : tr('Нет записей о платежах.')
+    }</p>}
+    {!failed && hasMore && <button type="button" className="ks-btn secondary" disabled={loading} onClick={() => { setLoading(true); setRequestSnapshot(stableSnapshot); setOffset(rows.length); }}>
+      {tr('Загрузить более ранние платежи')}
+    </button>}
   </section>;
 }

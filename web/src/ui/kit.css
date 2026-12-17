@@ -572,9 +572,13 @@ ul.policy { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px
 .ks-history-toggle[aria-expanded=true]::after, details[open] > .ks-disclosure::after { transform: translateY(-30%) rotate(-135deg); }
 /* The payment history opens in the same child card, not on a separate screen. */
 .ks-history-toggle { appearance: none; width: 100%; min-height: var(--ks-tap); padding-left: 0; border: 0; border-top: 1px solid var(--ks-border); border-radius: 0; background: transparent; font: inherit; color: inherit; text-align: start; }
-.ks-history-groups { margin: 0 0 8px 3px; padding-inline-start: 12px; border-inline-start: 2px solid var(--ks-border); }
-.ks-history-groups .ks-disclosure { min-height: var(--ks-tap); }
-.ks-history-toggle:focus-visible, .ks-history-groups summary:focus-visible { outline: 3px solid var(--ks-primary); outline-offset: -3px; border-radius: 4px; }
+.ks-history-panel, .ks-historical-marks { margin: 0 0 8px 3px; padding-inline-start: 12px; border-inline-start: 2px solid var(--ks-border); }
+.ks-history-category { display: flex; gap: 10px; align-items: center; padding: 2px 0 10px; font-size: 14px; color: var(--ks-text-muted); }
+.ks-history-category .ks-input { flex: 1; margin: 0; min-height: var(--ks-tap); padding: 6px 8px; }
+.ks-history-list { margin: 0; padding: 0; list-style: none; }
+.ks-history-panel > p { margin-bottom: 8px; }
+.ks-history-summary summary { min-height: var(--ks-tap); }
+.ks-history-toggle:focus-visible, .ks-history-summary summary:focus-visible { outline: 3px solid var(--ks-primary); outline-offset: -3px; border-radius: 4px; }
 
 
 /* «Мероприятия»: сводка в карточке и свернутое описание */
