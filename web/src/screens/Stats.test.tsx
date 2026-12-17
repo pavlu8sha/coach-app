@@ -10,6 +10,16 @@ vi.useFakeTimers({ toFake: ['Date'] });
 vi.setSystemTime(new Date(2026, 10, 15, 12, 0, 0));
 
 describe('«Статистика»', () => {
+  it('после ухода берет персональный знаменатель, а не число занятий группы', async () => {
+    fake.rpc.attendance_stats = () => [
+      { group_id: 'g1', group_name: 'U9', player_id: 'p1', full_name: 'Аня', attended: 1, total: 2, sessions: 4 },
+      { group_id: 'g1', group_name: 'U9', player_id: 'p2', full_name: 'Боря', attended: 3, total: 4, sessions: 4 },
+    ];
+    render(<Stats />);
+    expect(await screen.findByText('1 из 2 · 50%')).toBeInTheDocument();
+    expect(screen.getByText(/Занятий: 4 · игроков: 2 · посещаемость 66.7%/)).toBeInTheDocument();
+  });
+
   it('посещаемость: группы, игроки по возрастанию, красным ниже порога; период — текущий месяц', async () => {
     fake.rpc.attendance_stats = () => [
       { group_id: 'g1', group_name: 'U9', player_id: 'p1', full_name: 'Аня', attended: 2, total: 4 },

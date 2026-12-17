@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import { today } from '../lib/coach';
+import { setLangForTests } from '../i18n';
 import Sessions, { groupExtraRoster, groupRoster } from './Sessions';
 import { DirtyGuardHost, dirtyGuard } from '../nav';
 
@@ -34,6 +35,29 @@ describe('«Занятия»', () => {
     expect(await screen.findByText(/Отметки сохранены/)).toBeInTheDocument();
   });
 
+  it.each([
+    ['ru', 'Был', 'Не был', 'Все были', 'Сбросить'],
+    ['en', 'Present', 'Absent', 'All present', 'Reset'],
+  ] as const)('group roster keeps text actions and order in %s', async (lang, present, absent, markAll, reset) => {
+    setLangForTests(lang);
+    try {
+      seed();
+      render(<Sessions groups={groups} />);
+      const row = await screen.findByRole('group', { name: /Иванов Петр/ });
+      expect(row).toHaveClass('ks-coach-attendance-mark');
+      const actions = within(row).getAllByRole('button');
+      expect(actions.map(b => b.textContent)).toEqual([present, absent]);
+      expect(actions[0].closest('.ks-coach-attendance-actions')).toContainElement(actions[1]);
+      expect(screen.getByRole('button', { name: markAll }).closest('.ks-coach-attendance-summary'))
+        .toContainElement(screen.getByRole('button', { name: reset }));
+      fireEvent.click(actions[1]);
+      expect(actions[1]).toHaveAttribute('aria-pressed', 'true');
+      expect(actions[0]).toHaveAttribute('aria-pressed', 'false');
+    } finally {
+      setLangForTests('ru');
+    }
+  });
+
   it('прежние отметки подгружаются, сохранять без изменений нельзя', async () => {
     seed();
     fake.db.sessions = [{ id: 'sid-1', group_id: 'g1', source_key: `ATT|${today()}` }];
@@ -43,6 +67,24 @@ describe('«Занятия»', () => {
     await screen.findByText('Иванов Петр');
     expect(screen.getByText('Сохранить отметки')).toBeDisabled();
     expect(fake.rpcCalls('open_session')).toHaveLength(0); // просмотр занятие не создает
+  });
+
+  it('массовые отметки и сброс не перезаписывают историческую причину', async () => {
+    seed();
+    fake.db.sessions = [{ id: 'sid-1', group_id: 'g1', source_key: `ATT|${today()}` }];
+    fake.db.attendance = [{ session_id: 'sid-1', player_id: 'p1', status: 'excused' }];
+    render(<Sessions groups={groups} />);
+    const historical = await screen.findByRole('group', { name: /Иванов Петр/ });
+    expect(within(historical).getByText('Уважительная причина')).toBeInTheDocument();
+    expect(within(historical).queryByRole('button')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Все были'));
+    fireEvent.click(screen.getByText('Сбросить'));
+    expect(within(historical).getByText('Уважительная причина')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Все были'));
+    fireEvent.click(screen.getByText('Сохранить отметки'));
+    await waitFor(() => expect(fake.rpcCalls('mark_attendance')).toEqual([{
+      s: 'sid-1', marks: [{ player_id: 'p2', status: 'present' }],
+    }]));
   });
 
   it('вернувшийся позже этой даты в список отметок не попадает', async () => {
@@ -131,17 +173,31 @@ describe('«Отметки»: компактная сводка (UI-016)', () =>
 describe('«Отметки»: несохраненные отметки (UI-016)', () => {
   beforeEach(() => { vi.spyOn(window, 'scrollTo').mockImplementation(() => {}); }); // окно подтверждения возвращает прокрутку; в jsdom метода нет
 
-  it('после отметки включен guard, после сохранения снят', async () => {
+  it('после отметки guard остается включен до подтверждения сохранения', async () => {
     seed();
+    let acknowledge!: (result: null) => void;
+    const saved = new Promise<null>(resolve => { acknowledge = resolve; });
+    fake.rpc.mark_attendance = () => saved;
+
     render(<Sessions groups={groups} />);
     await screen.findByText('Иванов Петр');
     expect(dirtyGuard.isDirty()).toBe(false);
     markOf('Иванов Петр', 'Был');
     expect(dirtyGuard.isDirty()).toBe(true);
     markOf('Сидоров Ян', 'Был');
-    fireEvent.click(screen.getByText('Сохранить отметки'));
-    await screen.findByText(/Отметки сохранены/);
-    expect(dirtyGuard.isDirty()).toBe(false);
+
+    const save = screen.getByRole('button', { name: 'Сохранить отметки' });
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    await waitFor(() => expect(fake.rpcCalls('mark_attendance')).toHaveLength(1));
+    expect(save).toBeDisabled();
+    expect(dirtyGuard.isDirty()).toBe(true);
+    expect(screen.queryByText(/Отметки сохранены/)).not.toBeInTheDocument();
+
+    acknowledge(null);
+    expect(await screen.findByText(/Отметки сохранены/)).toBeInTheDocument();
+    // Success text commits to the DOM before useDirtyGuard's passive effect is guaranteed to run.
+    await waitFor(() => expect(dirtyGuard.isDirty()).toBe(false));
   });
 
   it('смена вкладки при несохраненных отметках: «Отмена» оставляет все, «Уйти» меняет', async () => {
@@ -210,7 +266,7 @@ describe('«Отметки»: несохраненные отметки (UI-016)
 });
 
 describe('«Отметки»: вкладка «Индивидуальные»', () => {
-  it('показывает занятия выбранной даты, отметка идет в ind_set_attended', async () => {
+  it('показывает занятия выбранной даты, отметка сохраняется одним пакетом', async () => {
     const t = today();
     seed();
     fake.db.individual_sessions = [];
@@ -219,14 +275,19 @@ describe('«Отметки»: вкладка «Индивидуальные»', 
       { session_id: 's1', starts_at: `${t}T19:00:00`, topic: 'Дриблинг', goalkeepers: true, player_id: 'p2', full_name: 'Сидоров Ян', attended: false },
     ];
     fake.rpc.extra_roster_list = () => [];
-    fake.rpc.ind_set_attended = () => null;
+    const marks = [
+      { player_id: 'p1', full_name: 'Иванов Петр', attended: null, version: 'v1' },
+      { player_id: 'p2', full_name: 'Сидоров Ян', attended: false, version: 'v2' },
+    ];
+    fake.rpc.training_attendance_snapshot = () => marks;
+    fake.rpc.training_attendance_save_batch = () => [{ ...marks[0], attended: true, version: 'v3' }, marks[1]];
     render(<Sessions groups={groups} />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Индивидуальные' }));
     fireEvent.click(await screen.findByText('Записано: 2'));
     expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
     fireEvent.click(within(screen.getByRole('group', { name: 'Посещаемость: Иванов Петр' })).getByRole('button', { name: 'Был' }));
     fireEvent.click(screen.getByText('Сохранить отметки'));
-    await waitFor(() => expect(fake.rpcCalls('ind_set_attended')).toEqual([{ s: 's1', p: 'p1', was: true }]));
+    await waitFor(() => expect(fake.rpcCalls('training_attendance_save_batch')).toEqual([{ p_kind: 'ind', p_session: 's1', p_updates: [{ player_id: 'p1', version: 'v1', was: true }] }]));
   });
 
   it('если занятий на дату нет, говорит об этом', async () => {

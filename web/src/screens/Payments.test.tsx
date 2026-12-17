@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { FALLBACK_PAYMENT_INFO } from '../lib/paymentInfo';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import Payments from './Payments';
@@ -12,10 +13,11 @@ const BENEFICIARY = 'F.C. Kickstart LLC';
 
 function seed(withKids = true) {
   fake.reset();
+  fake.db.payment_info = [{ ...FALLBACK_PAYMENT_INFO, updated_at: FALLBACK_PAYMENT_INFO.updatedAt }];
   fake.db.player_guardians = withKids ? [{ user_id: 'u', consent_revoked_at: null, players: { id: 'p1', full_name: 'Аня' } }] : [];
   fake.db.payments = [];
   fake.rpc.parent_debts = () => [];
-  fake.rpc.parent_dues = () => [];
+  fake.rpc.parent_dues_with_payment_status = () => [];
 }
 
 describe('Оплата родителя: реквизиты и правила (#239)', () => {
@@ -71,12 +73,12 @@ describe('Оплата родителя: реквизиты и правила (#
 
 // Условия приемки: docs/PARENT_VISITS_PAYMENTS_ACCEPTANCE.md
 describe('Оплата родителя: ребенок на оплате за визит', () => {
-  const visit = (on: string, paid: number, group = 'U9-A') => ({ player_id: 'p1', kind: 'own_visit', title: `Оплата за визит: ${group}`, on_date: on, due: 20, paid, debt: 20 - paid });
+  const visit = (on: string, paid: number, group = 'U9-A') => ({ player_id: 'p1', kind: 'own_visit', title: `Оплата за визит: ${group}`, on_date: on, due: 20, paid, debt: 20 - paid, confirmed_paid: paid, historical_paid: 0 });
   beforeEach(() => { seed(); });
 
   it('показывает статус «Платит за визит с…» и визиты по месяцам; неоплаченные остаются в «К оплате», оплаченные не дублируются', async () => {
     fake.db.players = [{ id: 'p1', pay_mode: 'per_visit', pay_mode_from: '2026-11-01', pay_mode_until: null }];
-    fake.rpc.parent_dues = () => [visit('2026-11-04', 20), visit('2026-11-06', 20), visit('2026-11-11', 0), visit('2026-11-13', 0), visit('2026-10-30', 20)];
+    fake.rpc.parent_dues_with_payment_status = () => [visit('2026-11-04', 20), visit('2026-11-06', 20), visit('2026-11-11', 0), visit('2026-11-13', 0), visit('2026-10-30', 20)];
     render(<Payments />);
     expect(await screen.findByText('Платит за визит с 01.11.2026')).toBeInTheDocument();
     expect(screen.getByText('Визиты · Ноябрь 2026 г.')).toBeInTheDocument();
@@ -92,7 +94,7 @@ describe('Оплата родителя: ребенок на оплате за �
   it('склонение: 2, 5 и 21 визит', async () => {
     fake.db.players = [{ id: 'p1', pay_mode: 'per_visit', pay_mode_from: '2026-09-01', pay_mode_until: null }];
     const many = (n: number, month: string) => Array.from({ length: n }, (_, i) => visit(`${month}-${String(i + 1).padStart(2, '0')}`, 20));
-    fake.rpc.parent_dues = () => [...many(2, '2026-09'), ...many(5, '2026-10'), ...many(21, '2026-11')];
+    fake.rpc.parent_dues_with_payment_status = () => [...many(2, '2026-09'), ...many(5, '2026-10'), ...many(21, '2026-11')];
     render(<Payments />);
     expect(await screen.findByText('2 визита, начислено 40 ₾')).toBeInTheDocument();
     expect(screen.getByText('5 визитов, начислено 100 ₾')).toBeInTheDocument();
@@ -101,7 +103,7 @@ describe('Оплата родителя: ребенок на оплате за �
 
   it('вернулся на абонемент: «Платил за визит с … до …, дальше абонемент»; назначенный возврат — «Платит за визит до …»', async () => {
     fake.db.players = [{ id: 'p1', pay_mode: 'subscription', pay_mode_from: '2026-11-01', pay_mode_until: '2026-12-01' }];
-    fake.rpc.parent_dues = () => [visit('2026-11-04', 20)];
+    fake.rpc.parent_dues_with_payment_status = () => [visit('2026-11-04', 20)];
     const { unmount } = render(<Payments />);
     expect(await screen.findByText('Платил за визит с 01.11.2026 до 01.12.2026, дальше абонемент')).toBeInTheDocument();
     unmount();
@@ -144,8 +146,8 @@ describe('Оплата родителя: задолженности и исто�
     fake.rpc.parent_debts = () => [
       { player_id: 'p1', month: '2026-10-01', tariff: 165, paid: 65, debt: 100 },
     ];
-    fake.rpc.parent_dues = () => [
-      { player_id: 'p1', kind: 'extra', title: 'Дополнительная тренировка, U9-A', on_date: '2026-11-05', due: 20, paid: 5, debt: 15 },
+    fake.rpc.parent_dues_with_payment_status = () => [
+      { player_id: 'p1', kind: 'extra', title: 'Дополнительная тренировка, U9-A', on_date: '2026-11-05', due: 20, paid: 5, debt: 15, confirmed_paid: 5, historical_paid: 0 },
       { player_id: 'p1', kind: 'eq', title: 'Форма', on_date: '2026-09-10', due: 160, paid: 60, debt: 100 },
       { player_id: 'p1', kind: 'eq', title: 'Носки', on_date: '2026-09-12', due: 40, paid: 40, debt: 0 },
       { player_id: 'p1', kind: 'camp', title: 'Winter Camp 2027', on_date: '2027-01-10', due: 1350, paid: 350, debt: 1000 },
@@ -163,11 +165,61 @@ describe('Оплата родителя: задолженности и исто�
     expect(screen.getByText('Носки · 12.09.2026')).toBeInTheDocument();
   });
 
+  it('#1025: исторический взнос не выглядит реальным, смешанные суммы разделены, долга нет', async () => {
+    fake.rpc.parent_dues_with_payment_status = () => [
+      { player_id: 'p1', kind: 'match', title: 'Матч: отметка из архива', on_date: null, due: 30, paid: 30, debt: 0, confirmed_paid: 0, historical_paid: 30 },
+      { player_id: 'p1', kind: 'event', title: 'Чемпионат: смешанная оплата', on_date: null, due: 40, paid: 40, debt: 0, confirmed_paid: 15, historical_paid: 25 },
+    ];
+    render(<Payments />);
+    const marks = (await screen.findByText('Исторические отметки')).closest('details')!;
+    const summary = screen.getByText('Сводка начислений и оплат').closest('details')!;
+    expect(within(marks).getByText('30 ₾')).toBeInTheDocument();
+    expect(within(marks).getByText('25 ₾')).toBeInTheDocument();
+    expect(within(marks).queryByText('15 ₾')).toBeNull();
+    expect(within(summary).getByText('15 ₾')).toBeInTheDocument();
+    expect(within(summary).queryByText('30 ₾')).toBeNull();
+    expect(within(summary).queryByText('25 ₾')).toBeNull();
+    expect(screen.queryByText(/К оплате:/)).toBeNull();
+  });
+
+  it('#1205: категории отметок независимы, одинаковые строки сохранены, визиты остаются по месяцам', async () => {
+    const extra = { player_id: 'p1', kind: 'extra', title: 'Festival', due: 15.5, paid: 15.5, debt: 0, confirmed_paid: 0, historical_paid: 15.5 };
+    fake.rpc.parent_dues_with_payment_status = () => [
+      { ...extra, on_date: '2026-11-03' }, { ...extra, on_date: '2026-11-05' },
+      { ...extra, player_id: 'p2', title: 'Чужая запись' },
+      { ...extra, kind: 'match', historical_paid: 0, confirmed_paid: 15.5 },
+      ...['2026-11-06', '2026-11-11'].map(date => ({ ...extra, kind: 'own_visit', title: 'Визит', on_date: date, paid: 20, due: 20, historical_paid: 20 })),
+    ];
+    render(<Payments />);
+    const heading = await screen.findByText('Исторические отметки');
+    const marks = heading.closest('details')!;
+    expect(marks.open).toBe(false);
+    fireEvent.click(heading);
+    const group = within(marks);
+    expect(group.getAllByText(/Эти суммы не входят/)).toHaveLength(1);
+    expect(group.queryByText(/Исторически отмечено оплаченным/)).toBeNull();
+    expect(group.queryByText('Чужая запись')).toBeNull();
+    expect(group.queryByText('Взносы матчей')).toBeNull();
+    const trainings = group.getByText('Дополнительные тренировки');
+    const visits = group.getByText('Оплата за визит');
+    expect(trainings.closest('details')!.open).toBe(false);
+    expect(visits.closest('details')!.open).toBe(false);
+    fireEvent.click(trainings);
+    expect(group.getAllByText('Festival')).toHaveLength(2);
+    expect(group.getAllByText('15.50 ₾')).toHaveLength(2);
+    fireEvent.click(visits);
+    expect(trainings.closest('details')!.open).toBe(true);
+    expect(group.getByText('Визиты · Ноябрь 2026 г.')).toBeInTheDocument();
+    expect(group.getByText('40 ₾')).toBeInTheDocument();
+    fireEvent.click(trainings);
+    expect(visits.closest('details')!.open).toBe(true);
+  });
+
   it('показывает долг и историю оплат одновременно, не дублируя историю', async () => {
     fake.rpc.parent_debts = () => [
       { player_id: 'p1', month: '2026-10-01', tariff: 165, paid: 65, debt: 100 },
     ];
-    fake.rpc.parent_dues = () => [
+    fake.rpc.parent_dues_with_payment_status = () => [
       { player_id: 'p1', kind: 'eq', title: 'Форма', on_date: '2026-09-10', due: 160, paid: 60, debt: 100 },
     ];
     fake.db.payments = [
@@ -186,7 +238,7 @@ describe('Оплата родителя: задолженности и исто�
   });
 
   it('без задолженности не показывает «К оплате», но оставляет историю оплат', async () => {
-    fake.rpc.parent_dues = () => [
+    fake.rpc.parent_dues_with_payment_status = () => [
       { player_id: 'p1', kind: 'eq', title: 'Форма', on_date: '2026-09-10', due: 160, paid: 160, debt: 0 },
     ];
     fake.db.payments = [{ player_id: 'p1', amount: 165, paid_on: '2026-10-01' }];
@@ -204,7 +256,7 @@ describe('Оплата родителя: задолженности и исто�
     fake.rpc.parent_debts = () => [
       { player_id: 'p1', month: '2026-10-01', tariff: 165, paid: 65, debt: 100 },
     ];
-    fake.rpc.parent_dues = () => ({ data: null, error: { message: 'dues unavailable' } });
+    fake.rpc.parent_dues_with_payment_status = () => ({ data: null, error: { message: 'dues unavailable' } });
     fake.db.payments = [{ player_id: 'p1', amount: 65, paid_on: '2026-10-03' }];
     render(<Payments />);
 
@@ -217,7 +269,7 @@ describe('Оплата родителя: задолженности и исто�
 
   it('при ошибке обоих RPC предупреждает, а не показывает ложное отсутствие долга', async () => {
     fake.rpc.parent_debts = () => ({ data: null, error: { message: 'debts unavailable' } });
-    fake.rpc.parent_dues = () => ({ data: null, error: { message: 'dues unavailable' } });
+    fake.rpc.parent_dues_with_payment_status = () => ({ data: null, error: { message: 'dues unavailable' } });
     fake.db.payments = [{ player_id: 'p1', amount: 165, paid_on: '2026-09-05' }];
     render(<Payments />);
 
