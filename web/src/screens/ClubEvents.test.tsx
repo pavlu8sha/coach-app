@@ -9,7 +9,7 @@ import ClubEvents from './ClubEvents';
 const ev = (o: Record<string, unknown>) => ({
   id: 'e1', name: 'Турнир Осень', description: null, starts_on: '2026-12-20', starts_time: null, place: 'Стадион', base_price: 100, signup_deadline: null,
   capacity: 10, status: 'active', active_count: 3, free_places: 7, over_limit: false, club_wide: true, group_ids: [], group_names: [],
-  finance: { counted: 290, debt: 160, overpay: 50 }, ...o,
+  finance: { counted: 290, debt: 100, overpay: 50 }, ...o,
 });
 const part = (o: Record<string, unknown>) => ({
   id: 'pt1', player_id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', group_name: 'U9-A', player_status: 'active', status: 'active', base_price: 100, individual_price: null,
@@ -28,7 +28,7 @@ const PARTS = [
   part({}),
   part({ id: 'pt2', player_id: 'p2', full_name: 'Петров Сергей', counted: 150, debt: 0, overpay: 50, pay_state: 'overpaid' }),
   part({ id: 'pt3', player_id: 'p3', full_name: 'Сидоров Ян', counted: 100, debt: 0, pay_state: 'paid', not_in_group: true }),
-  part({ id: 'pt4', player_id: 'p4', full_name: 'Отмененный Олег', status: 'cancelled', counted: 40, debt: 60, pay_state: 'debt' }),
+  part({ id: 'pt4', player_id: 'p4', full_name: 'Отмененный Олег', status: 'cancelled', counted: 40, debt: 0, pay_state: 'cancelled' }),
 ];
 const open = async (name = 'Турнир Осень') => { render(<ClubEvents />); fireEvent.click(await screen.findByText(name)); await screen.findByRole('tab', { name: 'Участники' }); };
 const menuBtn = () => screen.getByRole('button', { name: 'Действия с мероприятием' });
@@ -163,7 +163,7 @@ describe('UI17: действия по статусам', () => {
     await open();
     menu('Отменить мероприятие');
     const dlg = within(await screen.findByRole('dialog'));
-    expect(dlg.getByText('Записи и платежи сохранятся. Возвраты в приложении недоступны.')).toBeInTheDocument();
+    expect(dlg.getByText('При отмене долги участников исчезнут. Записи и платежи сохранятся, деньги не вернутся автоматически.')).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/Возврат автоматически|вернуть/i);
     fireEvent.click(dlg.getByRole('button', { name: 'Отменить мероприятие' }));
     await waitFor(() => expect(fake.rpcCalls('club_event_set_status')).toEqual([{ p_id: 'e1', p_to: 'cancelled' }]));
@@ -185,7 +185,7 @@ describe('участники: UI5/UI14', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Отмененные записи \(\d+\)$/ }));
     expect(screen.getByText('Отмененный Олег')).toBeInTheDocument();
     expect(screen.getAllByText('Отмена').length).toBeGreaterThan(0);
-    expect(screen.getByText('Долг 60 ₾')).toBeInTheDocument();
+    expect(screen.queryByText('Долг 60 ₾')).not.toBeInTheDocument();
   });
 
   it('вкладка «Финансы»: принято, долг и переплата отдельными суммами; без кнопок правки платежей (UI12)', async () => {
@@ -193,7 +193,8 @@ describe('участники: UI5/UI14', () => {
     await open();
     fireEvent.click(screen.getByRole('tab', { name: 'Финансы' }));
     expect(await screen.findByText('Принято: 290 ₾')).toBeInTheDocument();
-    expect(screen.getByText('Долг: 160 ₾')).toBeInTheDocument();
+    expect(screen.getByText('Долг: 100 ₾')).toBeInTheDocument();
+    expect(screen.queryByText('Отмененный Олег')).not.toBeInTheDocument();
     expect(screen.getByText('Переплата: 50 ₾')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Изменить|Удалить|Отменить платеж|Вернуть|Перенести/ })).toBeNull();
   });
@@ -537,7 +538,7 @@ describe('редизайн экранов (docs/CLUB_EVENTS_UI_REDESIGN_ACCEPTAN
     const tiles = document.querySelector('.ks-ce-tiles')!;
     expect(tiles.textContent).toContain('Записано3');
     expect(tiles.textContent).toContain('Принято290 ₾');
-    expect(tiles.textContent).toContain('Долг160 ₾');
+    expect(tiles.textContent).toContain('Долг100 ₾');
   });
   it('C2: длинное описание свернуто и раскрывается; короткое без ссылки', async () => {
     seed(ev({ description: 'Лазертаг для всех участников. Настольный футбол, настольный теннис, PlayStation-зона. Дед Мороз и подарки.' }), []);
@@ -707,5 +708,17 @@ describe('L1–L7: копирование списка записавшихся'
     fireEvent.click(screen.getByRole('tab', { name: 'Участники' }));
     expect(await screen.findByText('Оплачен')).toBeInTheDocument();
     expect(screen.getAllByText('0 ₾ из 100 ₾').length).toBe(3);
+  });
+});
+
+describe('отмена обычного мероприятия: карточка участника', () => {
+  it.each([['active', 'cancelled'], ['cancelled', 'active']])('мероприятие %s, запись %s: без долга вместо «Оплачено»', async (eventStatus, status) => {
+    seed(ev({ status: eventStatus, finance: { counted: 0, debt: 0, overpay: 0 } }),
+      [part({ status, counted: 0, debt: 0, pay_state: 'cancelled' })]);
+    await openPerson('Иванов Петр', status === 'cancelled');
+    expect(await screen.findByText('Долга нет из-за отмены.')).toBeInTheDocument();
+    expect(screen.queryByText('Оплачено')).not.toBeInTheDocument();
+    expect(screen.queryByText('Оплачен')).not.toBeInTheDocument();
+    expect(screen.getByText('Засчитано: 0 ₾')).toBeInTheDocument();
   });
 });

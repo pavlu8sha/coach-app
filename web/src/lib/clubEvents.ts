@@ -15,7 +15,7 @@ export interface ClubEvent {
 export interface Participant {
   id: string; player_id: string; full_name: string; group_id: string | null; group_name: string | null; player_status: string; status: 'active' | 'cancelled';
   base_price: number | string; individual_price: number | string | null; price: number | string; counted: number | string; debt: number | string; overpay: number | string;
-  pay_state: 'debt' | 'overpaid' | 'paid'; not_in_group: boolean;
+  pay_state: 'debt' | 'overpaid' | 'paid' | 'cancelled'; not_in_group: boolean;
 }
 
 // Статусы мероприятия по макету v3 (UI9, UI18): цвет всегда сопровождается текстом
@@ -24,6 +24,7 @@ export const STATUS_TONE: Record<EventStatus, Tone> = { draft: 'primary', active
 /** Подпись записи по аналогии с экипировкой и сборами: «Оплачен» или «внесено из цены»; отмененная запись — «Отмена». */
 export function recordPill(p: Pick<Participant, 'status' | 'pay_state' | 'counted' | 'price'> & Partial<Pick<Participant, 'individual_price' | 'base_price'>>): { label: string; tone: Tone } {
   if (p.status === 'cancelled') return { label: 'Отмена', tone: 'neutral' };
+  if (p.pay_state === 'cancelled') return { label: tr('Без долга'), tone: 'neutral' };
   if (isExempt(p)) return { label: tr('Освобожден'), tone: 'primary' };
   if (p.pay_state === 'debt') return { label: `${gel(p.counted)} из ${gel(p.price)}`, tone: 'danger' };
   return { label: 'Оплачен', tone: 'success' };

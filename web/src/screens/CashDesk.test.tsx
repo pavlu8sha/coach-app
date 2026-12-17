@@ -1512,6 +1512,24 @@ describe('«Прием оплат»: мероприятия и автор опл
     expect(screen.getByText(/к оплате: 1 075 ₾/)).toBeInTheDocument(); // 1 035 + 40
   });
 
+  it('после восстановления записи за 80 и возврата 10 из 30 снова к оплате 60; чужие и другие виды операций не входят', async () => {
+    seedEvents();
+    fake.db.club_event_participants[0].individual_price = 80;
+    fake.db.service_payments[0].amount = 30;
+    fake.db.service_payments.push(
+      { player_id: 'p1', kind: 'event', op: 'refund', ref_id: 'ev1', amount: -10 },
+      { player_id: 'p2', kind: 'event', op: 'refund', ref_id: 'ev1', amount: -5 },
+      { player_id: 'p1', kind: 'extra', op: 'refund', ref_id: 'ev1', amount: -7 },
+      { player_id: 'p1', kind: 'event', op: 'refund', ref_id: 'ev2', amount: -4 },
+    );
+    await openPlayer();
+    await screen.findByRole('heading', { name: 'Мероприятия' });
+    expect(within(card('Новогодний турнир')).getByText(/Внесено 20 ₾ из 80 ₾/)).toBeInTheDocument();
+    expect(screen.getByText(/к оплате: 1 095 ₾/)).toBeInTheDocument(); // прочие обязательства 1 035 + мероприятие 60
+    expect(screen.queryByText('Отмененная запись')).not.toBeInTheDocument();
+    expect(screen.queryByText('Отмененное мероприятие')).not.toBeInTheDocument();
+  });
+
   it('П2: платеж идет в club_event_pay с датой, способом и ключом', async () => {
     seedEvents();
     fake.rpc.club_event_pay = () => ({ applied: true, payment_id: 'sp1', price: 60, counted: 60, debt: 0, overpay: 0 });

@@ -251,7 +251,7 @@ function EventView({ id, index, ver, onBack }: { id: string; index: number; ver:
 
   const setStatus = async (to: EventStatus) => {
     const copy: Partial<Record<EventStatus, { title: string; note: string; label: string; danger?: boolean }>> = {
-      cancelled: { title: tr('Отменить мероприятие?'), note: tr('Записи и платежи сохранятся. Возвраты в приложении недоступны.'), label: tr('Отменить мероприятие'), danger: true },
+      cancelled: { title: tr('Отменить мероприятие?'), note: tr('При отмене долги участников исчезнут. Записи и платежи сохранятся, деньги не вернутся автоматически.'), label: tr('Отменить мероприятие'), danger: true },
       finished: { title: tr('Завершить мероприятие?'), note: tr('Записи и платежи сохранятся. Оплаты по-прежнему принимаются.'), label: tr('Завершить') },
     };
     const c = copy[to];
@@ -533,16 +533,18 @@ function PersonCard({ ev, p, onBack, onChanged }: { ev: ClubEvent; p: Participan
 
   // Запись
   const cancelRec = async () => {
-    if (!(await ask({ title: tr('Отменить запись?'), lines: [[tr('Игрок'), p.full_name], [tr('Мероприятие'), ev.name]], note: tr('Платежи сохранятся. Возвраты в приложении недоступны.'), confirmLabel: tr('Отменить запись'), danger: true }))) return;
+    if (!(await ask({ title: tr('Отменить запись?'), lines: [[tr('Игрок'), p.full_name], [tr('Мероприятие'), ev.name]], note: tr('Платежи сохранятся. Долга не будет, деньги не вернутся автоматически.'), confirmLabel: tr('Отменить запись'), danger: true }))) return;
     setErr(null);
     const r = await supabase.rpc('club_event_participant_cancel', { p_participant: p.id });
     if (r.error) return setErr(clubEventErr(r.error.message));
+    setLast(null);
     onChanged();
   };
   const restoreRec = async () => {
     setErr(null);
     const r = await supabase.rpc('club_event_participant_restore', { p_participant: p.id });
     if (r.error) return setErr(clubEventErr(r.error.message));
+    setLast(null);
     onChanged();
   };
 
@@ -581,7 +583,7 @@ function PersonCard({ ev, p, onBack, onChanged }: { ev: ClubEvent; p: Participan
       <section className="ks-card">
         <p>{tr('Цена:')} <b>{gel(p.price)}</b>{p.individual_price != null ? tr(' (индивидуальная)') : ''}</p>
         <p>{tr('Засчитано: {x}', { x: gel(bal.counted) })}</p>
-        <p>{bal.debt > 0 ? tr('Долг {x}', { x: gel(bal.debt) }) : bal.overpay > 0 ? tr('Переплата {x}', { x: gel(bal.overpay) }) : exempt ? tr('Освобожден от оплаты') : tr('Оплачено')}</p>
+        <p>{bal.debt > 0 ? tr('Долг {x}', { x: gel(bal.debt) }) : bal.overpay > 0 ? tr('Переплата {x}', { x: gel(bal.overpay) }) : cancelled || ev.status === 'cancelled' ? tr('Долга нет из-за отмены.') : exempt ? tr('Освобожден от оплаты') : tr('Оплачено')}</p>
       </section>
       {msg && <p>{msg}</p>}
       {err && <p className="error">{err}</p>}
