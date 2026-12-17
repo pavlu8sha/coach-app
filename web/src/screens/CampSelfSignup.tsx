@@ -1,3 +1,4 @@
+import { GuestIntake } from './GuestIntake';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { coachError, fmtDate } from '../lib/coach';
@@ -240,6 +241,7 @@ export function CampSettings({ camp, onPatched }: { camp: CampLite; onPatched: (
       <label className="field">{tr('Адрес публичной ссылки')}<input value={slug} maxLength={60} placeholder={tr('например, zima-2027')} onChange={e => setSlug(e.target.value)} /></label>
       <p className="muted" style={{ margin: '4px 0' }}>{tr('Короткое имя латиницей: оно становится концом ссылки ниже. Пусто: публичной ссылки нет.')}</p>
       {slugClean && <CopyLink url={telegramLink(slugClean)} />}
+      <GuestIntake key={camp.id} cid={camp.id} slug={camp.slug} />
       {msg && <p className={msg.ok ? 'muted' : 'error'}>{msg.text}</p>}
       <button type="button" className="ks-btn" disabled={busy || !capOk} onClick={() => void save()}>{tr('Сохранить настройки')}</button>
 

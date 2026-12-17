@@ -1,3 +1,4 @@
+import { GuestApplications } from './GuestApplications';
 import { TrialInbox } from './TrialJourney';
 import { useState, type ReactNode } from 'react';
 import { useNav, useNavState, useSubEntry } from '../nav';
@@ -348,6 +349,7 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
         <p className="muted">{tr('Футбольная школа в Тбилиси.')} {!showTrial ? tr('Выберите раздел.') : tr('Запишитесь на пробную тренировку или выберите раздел.')}</p>
         {showTrial && <button type="button" className="ks-btn" onClick={() => setOpen('trial')}>{tr('Записаться на пробную')}</button>}
         {role !== 'child' && <button type="button" className="ks-btn secondary" onClick={() => nav.push('trial.inbox')}>{tr('Пробные тренировки')}</button>}
+        {role !== 'child' && <GuestApplications />}
         {role !== 'child' && <a className="ks-btn secondary" href={ADMIN_CHAT} target="_blank" rel="noreferrer">{tr('Написать администратору')}</a>}
         {role === 'guest' && !onBack && !cabinet && (
           <button type="button" className="ks-btn secondary" onClick={onChangeRole}>

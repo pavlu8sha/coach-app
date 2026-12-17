@@ -188,6 +188,18 @@ describe('ссылка на сбор при восстановленной вк�
     fake.db.player_guardians = [{ user_id: 'u', player_id: 'p1', consent_revoked_at: null, players: { id: 'p1', full_name: 'Аня', club_id: 'club1', status: 'active' } }];
   };
   const saved = (active: string) => saveSnapshot('u', 'real', { v: 1, active, day: new Date().toLocaleDateString('en-CA'), stacks: { [active]: [{ screen: active, params: {}, ui: {}, scrollY: 0 }] } } as never);
+  it.each(['parent', 'guest'])('guest_apply открывает ввод кода для %s с другой вкладки', async role => {
+    if (role === 'parent') parent();
+    else fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'guest' }];
+    saved('schedule');
+    tg();
+    (window as any).Telegram.WebApp.initDataUnsafe.start_param = 'guest_apply';
+    fake.rpc.camp_guest_mine = () => [];
+    render(<App />);
+    expect(await screen.findByPlaceholderText('Вставьте код')).toBeVisible();
+    expect(fake.rpcCalls('camp_guest_confirm')).toEqual([]);
+  });
+
   it.each(['profile', 'schedule', 'payments'])('последняя вкладка «%s»: ссылка все равно открывает «Профиль → О клубе → Winter Camp»', async tab => {
     parent();
     saved(tab);

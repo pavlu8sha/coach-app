@@ -60,3 +60,6 @@ export function takeOpenTarget(): OpenTarget | null {
 }
 /** Только для тестов. */
 export const resetStartParam = () => { state = null; };
+
+// Navigation only. The receipt never travels in a Telegram link.
+export const guestLaunch = () => readRaw() === 'guest_apply';

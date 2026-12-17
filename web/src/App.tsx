@@ -39,7 +39,7 @@ import { coachBar } from './lib/coachMenu';
 import Stats from './screens/Stats';
 import TrainerLog from './screens/TrainerLog';
 import { DirtyGuardHost, NavProvider, NavRoot, clearNavStorage, useActiveRoot, useNavScope, useNavStore, useResetNav } from './nav';
-import { peekCampSlug, peekOpenTarget, takeCampSlug, takeOpenTarget } from './lib/startParam';
+import { guestLaunch, peekCampSlug, peekOpenTarget, takeCampSlug, takeOpenTarget } from './lib/startParam';
 import { tr } from './i18n';
 
 const MODE_KEY = 'ks.parentMode';
@@ -303,6 +303,14 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
   // Обрабатывается здесь, а не на вкладке «Ребенок»: после перезапуска открыта последняя вкладка, и ссылка иначе молча терялась (04.12.2026)
   const navStore = useNavStore();
   // navReady истинно и пока область не задана (scope === null): ждем пользователя и профиль, иначе стек сбросится при смене области
+  const guestRouted = useRef(false);
+  const guestRoot = allowedRoots.includes("profile") ? "profile" : allowedRoots.includes("about") ? "about" : null;
+  useEffect(() => {
+    if (!uid || !loaded || !navReady || !guestRoot || guestRouted.current || !guestLaunch()) return;
+    guestRouted.current = true;
+    navStore.backToRoot(guestRoot);
+    navStore.selectRoot(guestRoot);
+  }, [uid, loaded, navReady, guestRoot, navStore]);
   const canCampLink = Boolean(uid && loaded) && navReady && hasKids && allowedRoots.includes('profile');
   useEffect(() => {
     if (!canCampLink || !peekCampSlug() || !takeCampSlug()) return;
