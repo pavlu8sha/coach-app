@@ -260,10 +260,16 @@ function View({ session, onBack }: { session: Session; onBack: () => void }) {
       <label className="field">{tr('Способ оплаты')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option>{METHODS.map(m => <option key={m}>{m}</option>)}</select></label>
       {sorted.length === 0 ? <p className="muted">{tr('Пока никого.')}</p> : sorted.map(b => (
         <div className="ks-card" key={b.player_id}>
-          <div className="ks-line">
-            <b style={{ overflowWrap: 'anywhere' }}>{b.players?.full_name ?? tr('Игрок')}</b>
-            {ineligible.includes(b.player_id) && <Pill tone="warning">{tr('Не из целевой группы')}</Pill>}
-            <Pill tone={b.paid ? 'success' : 'danger'} dot>{b.paid ? `${gel(Number(b.paid_amount ?? session.amount))}${b.method ? ` · ${b.method}` : ''}` : tr('Не оплачено')}</Pill>
+          <div className="extra-booking-head">
+            <b className="extra-booking-name">{b.players?.full_name ?? tr('Игрок')}</b>
+            <div className="extra-booking-payment">
+              <Pill tone={b.paid ? 'success' : 'danger'} dot>
+                {b.paid ? (
+                  <span><span className="extra-booking-amount">{gel(Number(b.paid_amount ?? session.amount))}</span>{b.method ? ` ·\u00a0${b.method}` : ''}</span>
+                ) : tr('Не оплачено')}
+              </Pill>
+            </div>
+            {ineligible.includes(b.player_id) && <div className="extra-booking-note"><Pill tone="warning">{tr('Не из целевой группы')}</Pill></div>}
           </div>
           {!cancelled && <div style={{ marginTop: 8 }}>
             <Segmented label={tr('Посещение: {x}', { x: b.players?.full_name ?? '' })} value={b.attended === true ? 'yes' : b.attended === false ? 'no' : 'none'} onChange={v => void run('t' + b.player_id, () => supabase.rpc('extra_set_attended', { s: session.id, p: b.player_id, was: v === 'yes' ? true : v === 'no' ? false : null }))} items={[{ value: 'yes', label: tr('Был(а)') }, { value: 'no', label: tr('Нет') }, { value: 'none', label: '—' }]} />

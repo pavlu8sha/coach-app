@@ -106,6 +106,34 @@ describe('«Дополнительные»', () => {
   });
 
   it.each([
+    ['ru', 'Не оплачено', 'Не из целевой группы', 'Отметить оплату', 'Отменить оплату'],
+    ['en', 'Not paid', 'Not from the target group', 'Mark payment', 'Cancel payment'],
+  ] as const)('детали: оплата идет после имени и до предупреждения (%s)', async (lang, unpaid, ineligible, mark, undo) => {
+    setLangForTests(lang);
+    try {
+      seed();
+      fake.db.extra_bookings[1].paid_amount = 125.75;
+      fake.db.extra_bookings[1].method = 'Bank transfer / club ledger';
+      fake.rpc.extra_ineligible = () => [{ player_id: 'p1' }, { player_id: 'p2' }];
+      render(<Extra />);
+      await openSeedSession();
+
+      for (const [name, paid] of [['Иванов Петр', false], ['Сидоров Ян', true]] as const) {
+        const card = screen.getByText(name, { exact: true }).closest('.ks-card') as HTMLElement;
+        const status = within(card).getByText(paid ? '125.75 ₾' : unpaid).closest('.ks-pill')!;
+        const note = await within(card).findByText(ineligible);
+        expect(status).toHaveClass(paid ? 'success' : 'danger', 'dot');
+        if (paid) expect(status).toHaveTextContent('125.75 ₾ · Bank transfer / club ledger');
+        expect(note).toHaveClass('warning');
+        expect(status.parentElement).toHaveClass('extra-booking-payment');
+        expect(note.parentElement).toHaveClass('extra-booking-note');
+        expect(status.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(within(card).getByRole('button', { name: paid ? undo : mark })).toBeInTheDocument();
+      }
+    } finally { setLangForTests('ru'); }
+  });
+
+  it.each([
     ['ru', 'Личное приглашение', 'Записать игрока', 'Игрок для приглашения', 'Игрок для записи', 'Пригласить', 'Записать'],
     ['en', 'Personal invitation', 'Book a player', 'Player to invite', 'Player to book', 'Invite', 'Book'],
   ] as const)('существующая тренировка: личное приглашение и прямая запись не смешиваются (%s)', async (lang, invite, book, inviteInput, bookInput, inviteAction, bookAction) => {
