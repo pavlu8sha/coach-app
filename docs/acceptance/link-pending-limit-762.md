@@ -73,7 +73,8 @@ advisory(U) ждут только `request_link` и `retry_link`. Что они 
    существующие `rls_link_test.sql`, `rls_link_cancel_test.sql`, `rls_link_flood_test.sql`,
    `rls_link_server_contract_test.sql`.
 10. Права не меняются: `request_link(uuid,text)` и `retry_link(uuid)` выполняет `authenticated`, не `anon` и не `public`;
-    `SECURITY DEFINER` и `search_path` прежние. RLS не меняется.
+    `SECURITY DEFINER` сохраняется. Раз функции пересоздаются, они переходят на `search_path = ''` с квалификацией `public.`
+    (как 0247, `docs/ENGINEERING_SELFCHECK.md` 2.1); откат этот `search_path` не возвращает к `public`. RLS не меняется.
 11. Страж: обе функции содержат `link_pending_limit`; строка preflight 0341 даёт `APPLIED` на полной базе и
     `NOT_APPLIED` на базе без 0341, preflight не падает.
 

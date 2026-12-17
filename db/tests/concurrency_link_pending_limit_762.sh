@@ -19,15 +19,15 @@ k() { printf '00000000-0000-0000-0000-0000076201%02d' "$1"; }   # ребёнок
 r() { printf '00000000-0000-0000-0000-0000076202%02d' "$1"; }   # запрос на ребёнка N
 
 q <<SQL >/dev/null
-insert into clubs (id, name) values ('$CL', 'Клуб #762');
-insert into groups (id, club_id, name) values ('$GR', '$CL', 'Группа #762');
+insert into clubs (id, name) values ('$CL', 'Клуб #762') on conflict do nothing;
+insert into groups (id, club_id, name) values ('$GR', '$CL', 'Группа #762') on conflict do nothing;
 insert into users (id, telegram_id, display_name, is_admin, club_id) values
   ('$A', 7620003, 'Админ #762', true, '$CL'),
-  ('$P', 7620004, 'Родитель #762', false, '$CL');
+  ('$P', 7620004, 'Родитель #762', false, '$CL') on conflict do nothing;
 insert into consent_versions (version) values ('$V') on conflict do nothing;
 insert into players (id, club_id, group_id, full_name)
   select ('00000000-0000-0000-0000-0000076201' || lpad(n::text, 2, '0'))::uuid, '$CL', '$GR', 'Ребёнок 762-' || n
-  from generate_series(1, 12) n;
+  from generate_series(1, 12) n on conflict do nothing;
 SQL
 
 # Состояние: ожидающие запросы на детей из $1 (через пробел), отклонённые позавчера — из $2.
@@ -64,10 +64,21 @@ show() { echo "# A rc=$RA: $(grep -h ERROR "$TMP/a.out" 2>/dev/null | head -2)";
 check() { if eval "$2"; then ok "$1"; else bad "$1"; show; fi; }
 
 # 0. Страж и права (условия 10, 11).
-check "0.1 request_link и retry_link берут блокировку link_pending_limit" \
-  '[ "$(q -c "select count(*) from pg_proc where oid in (to_regprocedure('"'"'public.request_link(uuid,text)'"'"'), to_regprocedure('"'"'public.retry_link(uuid)'"'"')) and position('"'"'link_pending_limit'"'"' in prosrc) > 0")" = 2 ]'
-check "0.2 права: authenticated да, anon нет; security definer" \
-  '[ "$(q -c "select bool_and(has_function_privilege('"'"'authenticated'"'"', f, '"'"'execute'"'"') and not has_function_privilege('"'"'anon'"'"', f, '"'"'execute'"'"') and (select prosecdef from pg_proc where oid = f)) from (values (to_regprocedure('"'"'public.request_link(uuid,text)'"'"')), (to_regprocedure('"'"'public.retry_link(uuid)'"'"'))) v(f)")" = t ]'
+guard=$(q <<'SQL'
+select count(*) from pg_proc
+ where oid in (to_regprocedure('public.request_link(uuid,text)'), to_regprocedure('public.retry_link(uuid)'))
+   and position('link_pending_limit' in prosrc) > 0
+SQL
+)
+acl=$(q <<'SQL'
+select bool_and(has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')
+                and p.prosecdef and p.proconfig = array['search_path=""'])
+  from pg_proc p
+ where p.oid in (to_regprocedure('public.request_link(uuid,text)'), to_regprocedure('public.retry_link(uuid)'))
+SQL
+)
+check "0.1 request_link и retry_link берут блокировку link_pending_limit" '[ "$guard" = 2 ]'
+check "0.2 права: authenticated да, anon нет; security definer; search_path = ''" '[ "$acl" = t ]'
 
 # 1. Два request_link при 4 ожидающих.
 state "1 2 3 4" ""
