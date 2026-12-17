@@ -6,6 +6,7 @@ import { Loading } from './Message';
 import { gel, monthIso, monthName } from './MonthPayments';
 import { tbilisiToday } from './OwnerExpenses';
 import { lastDay } from './OwnerIncome';
+import { tr } from '../i18n';
 
 const MAX_DAYS = 400;
 const days = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
@@ -21,11 +22,11 @@ interface Summary {
 }
 
 const ERR: [string, string][] = [
-  ['bad period', 'Период указан неверно.'],
-  ['ambiguous club', 'У владельца несколько клубов: раздел пока не поддерживает такой случай.'],
-  ['network', 'Нет связи. Попробуйте еще раз.'],
+  ['bad period', tr('Период указан неверно.')],
+  ['ambiguous club', tr('У владельца несколько клубов: раздел пока не поддерживает такой случай.')],
+  ['network', tr('Нет связи. Попробуйте еще раз.')],
 ];
-const repErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? 'Не получилось. Попробуйте еще раз.';
+const repErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? tr('Не получилось. Попробуйте еще раз.');
 const isForbidden = (e: { message: string; code?: string }) => e.code === '42501' || /forbidden/i.test(e.message);
 const monthsBack = () => {
   const out: string[] = [];
@@ -80,10 +81,10 @@ export default function OwnerReport() {
 
   return (
     <main style={{ maxWidth: 560, margin: '0 auto', padding: '12px 16px calc(88px + var(--ks-safe-b))' }}>
-      <h1>Итоги за период</h1>
-      <Segmented label="Период" value={preset} onChange={choose} items={[{ value: 'month', label: 'Месяц' }, { value: 'custom', label: 'Период' }]} />
+      <h1>{tr('Итоги за период')}</h1>
+      <Segmented label={tr('Период')} value={preset} onChange={choose} items={[{ value: 'month', label: tr('Месяц') }, { value: 'custom', label: tr('Период') }]} />
       {preset === 'month' && (
-        <label className="field">Месяц
+        <label className="field">{tr('Месяц')}
           <select value={from.slice(0, 8) + '01'} onChange={e => pickMonth(e.target.value)}>
             {months.map(m => <option key={m} value={m}>{monthName(m)}</option>)}
           </select>
@@ -91,48 +92,48 @@ export default function OwnerReport() {
       )}
       {preset === 'custom' && (
         <div className="ks-pair">
-          <label className="field">С<input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
-          <label className="field">По<input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
+          <label className="field">{tr('С')}<input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
+          <label className="field">{tr('По')}<input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
         </div>
       )}
-      {to < from && <p role="alert" className="ks-muted">Конец периода раньше начала.</p>}
-      {to >= from && !periodOk && <p role="alert" className="ks-muted">Период не длиннее {MAX_DAYS} дней.</p>}
+      {to < from && <p role="alert" className="ks-muted">{tr('Конец периода раньше начала.')}</p>}
+      {to >= from && !periodOk && <p role="alert" className="ks-muted">{tr('Период не длиннее {MAX_DAYS} дней.', { MAX_DAYS })}</p>}
 
-      {denied && <p role="alert" className="ks-muted">Нет доступа к этому разделу.</p>}
+      {denied && <p role="alert" className="ks-muted">{tr('Нет доступа к этому разделу.')}</p>}
       {err && <p role="alert" className="ks-muted">{err}</p>}
       {periodOk && !denied && !err && !data && <Loading />}
 
-      {periodOk && data && !denied && (empty ? <EmptyState icon="box" title="За период данных нет" /> : (
+      {periodOk && data && !denied && (empty ? <EmptyState icon="box" title={tr('За период данных нет')} /> : (
         <>
-          <h2 className="ks-list-head"><span>Деньги за период</span></h2>
-          <ListRow title="Получено" sub={['Деньги от родителей по дате платежа, с учетом отмен']} end={<Pill tone="neutral">{gel(data.received)}</Pill>} />
-          {Number(data.other_income ?? 0) !== 0 && <ListRow title="Прочие поступления" sub={['Внесены владельцем вручную, например спонсоры; платежи участников сюда не входят']} end={<Pill tone="neutral">{gel(data.other_income ?? 0)}</Pill>} />}
-          <ListRow title="Расходы клуба" sub={['Журнал расходов по дате расхода']} end={<Pill tone="neutral">{gel(data.expenses)}</Pill>} />
-          <ListRow title="Выплачено сотрудникам" sub={['По дате выплаты; в журнал расходов не входит']} end={<Pill tone="neutral">{gel(data.salary_paid)}</Pill>} />
+          <h2 className="ks-list-head"><span>{tr('Деньги за период')}</span></h2>
+          <ListRow title={tr('Получено')} sub={[tr('Деньги от родителей по дате платежа, с учетом отмен')]} end={<Pill tone="neutral">{gel(data.received)}</Pill>} />
+          {Number(data.other_income ?? 0) !== 0 && <ListRow title={tr('Прочие поступления')} sub={[tr('Внесены владельцем вручную, например спонсоры; платежи участников сюда не входят')]} end={<Pill tone="neutral">{gel(data.other_income ?? 0)}</Pill>} />}
+          <ListRow title={tr('Расходы клуба')} sub={[tr('Журнал расходов по дате расхода')]} end={<Pill tone="neutral">{gel(data.expenses)}</Pill>} />
+          <ListRow title={tr('Выплачено сотрудникам')} sub={[tr('По дате выплаты; в журнал расходов не входит')]} end={<Pill tone="neutral">{gel(data.salary_paid)}</Pill>} />
           {data.sources_complete && data.net !== null
-            ? <ListRow title="Чистое движение" sub={[(Number(data.other_income ?? 0) !== 0 ? 'Получено плюс прочие поступления минус расходы минус выплачено' : 'Получено минус расходы минус выплачено')]} end={<Pill tone="neutral">{gel(data.net)}</Pill>} />
-            : <p className="ks-muted" role="note" style={{ margin: '8px 0' }}>Итог не показываем: источники не подтверждены полными. Три суммы выше показаны отдельно и не складываются в результат клуба.</p>}
+            ? <ListRow title={tr('Чистое движение')} sub={[(Number(data.other_income ?? 0) !== 0 ? tr('Получено плюс прочие поступления минус расходы минус выплачено') : tr('Получено минус расходы минус выплачено'))]} end={<Pill tone="neutral">{gel(data.net)}</Pill>} />
+            : <p className="ks-muted" role="note" style={{ margin: '8px 0' }}>{tr('Итог не показываем: источники не подтверждены полными. Три суммы выше показаны отдельно и не складываются в результат клуба.')}</p>}
           <div className="ks-btns">
             {data.sources_complete
-              ? <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void mark(false)}>Снять отметку о полноте</button>
-              : <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void mark(true)}>Источники полные: показывать итог</button>}
+              ? <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void mark(false)}>{tr('Снять отметку о полноте')}</button>
+              : <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void mark(true)}>{tr('Источники полные: показывать итог')}</button>}
           </div>
           {markErr && <p role="alert" className="ks-muted">{markErr}</p>}
 
-          <h2 className="ks-list-head"><span>Зарплаты</span></h2>
-          <ListRow title="Начислено за период" sub={['По месяцу работы: месяцы, которые целиком или частично входят в период']} end={<Pill tone="neutral">{gel(data.salary_accrued)}</Pill>} />
-          <ListRow title={bal < 0 ? 'Переплачено на конец периода' : 'К выплате на конец периода'} sub={['Накопленный остаток: все начисления минус все выплаты']} end={<Pill tone="neutral">{gel(Math.abs(bal))}</Pill>} />
+          <h2 className="ks-list-head"><span>{tr('Зарплаты')}</span></h2>
+          <ListRow title={tr('Начислено за период')} sub={[tr('По месяцу работы: месяцы, которые целиком или частично входят в период')]} end={<Pill tone="neutral">{gel(data.salary_accrued)}</Pill>} />
+          <ListRow title={bal < 0 ? tr('Переплачено на конец периода') : tr('К выплате на конец периода')} sub={[tr('Накопленный остаток: все начисления минус все выплаты')]} end={<Pill tone="neutral">{gel(Math.abs(bal))}</Pill>} />
 
           {(data.received_by_method ?? []).length > 0 && (
             <>
-              <h2 className="ks-list-head"><span>Получено по способу оплаты</span></h2>
-              {(data.received_by_method ?? []).map(m => <ListRow key={m.method} title={m.method || 'Способ не указан'} end={<Pill tone="neutral">{gel(m.total_sum)}</Pill>} />)}
+              <h2 className="ks-list-head"><span>{tr('Получено по способу оплаты')}</span></h2>
+              {(data.received_by_method ?? []).map(m => <ListRow key={m.method} title={m.method ? tr(m.method) : tr('Способ не указан')} end={<Pill tone="neutral">{gel(m.total_sum)}</Pill>} />)}
             </>
           )}
 
           {data.expenses_by_category.length > 0 && (
             <>
-              <h2 className="ks-list-head"><span>Расходы по категориям</span><span>{data.expenses_by_category.length}</span></h2>
+              <h2 className="ks-list-head"><span>{tr('Расходы по категориям')}</span><span>{data.expenses_by_category.length}</span></h2>
               {data.expenses_by_category.map(c => <ListRow key={c.name} title={c.name} end={<Pill tone="neutral">{gel(c.total_sum)}</Pill>} />)}
             </>
           )}

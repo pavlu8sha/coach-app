@@ -3,6 +3,7 @@ import { groupInOrder, errMsg } from '../lib/coach';
 import { useNavState } from '../nav';
 import { loadMyChildren } from '../lib/myChildren';
 import { supabase } from '../lib/supabase';
+import { currentUserId } from '../lib/auth';
 import { MATCH_DURATION_KEY, matchDurationFor, type ScopedValues, type SettingValues } from '../lib/clubSettings';
 import { teamResults } from '../lib/teamResults';
 import { EmptyState, ListRow, Pill, Segmented, type Tone } from '../ui/components';
@@ -64,9 +65,10 @@ export default function Matches() {
     // после ошибки оставляем error: блок с повтором остается видимым и на время новой проверки; при обычной перезагрузке счет снова неизвестен
     setScoreCheck(s => s === 'error' ? 'error' : 'loading');
     const load = async () => {
-      const me = (await supabase.auth.getUser()).data.user?.id;
+      const who = await currentUserId();
       if (cancelled) return;
-      if (!me) return setError(tr('Нет сессии'));
+      if (who.error !== undefined) return setError(who.error);
+      const me = who.id;
       const links = await loadMyChildren();
       if (cancelled) return;
       if (links.error) return setError(errMsg(links.error));

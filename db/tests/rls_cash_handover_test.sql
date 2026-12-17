@@ -7,7 +7,7 @@ alter default privileges in schema public grant execute on functions to anon, au
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema owner_private grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema owner_private grant execute on functions to anon, authenticated, service_role;
-\i db/migrations/0286_cash_refund_issue.sql
+\i db/migrations/0325_cash_refund_issue.sql
 
 create function pg_temp.id(k text) returns uuid language sql immutable as $$ select md5('c719:' || k)::uuid $$;
 
@@ -31,7 +31,7 @@ select is((select coalesce(string_agg(x, ', ' order by x), '') from (
     select 'public.' || p.proname || ':noauth' from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where n.nspname = 'public' and (p.proname like 'cash\_handover\_%' or p.proname like 'cash\_refund\_%') and not has_function_privilege('authenticated', p.oid, 'execute')
   ) q(x)), '', 'Н9: при привилегиях по умолчанию Supabase прав нет, кроме authenticated на RPC');
-\i db/migrations/0286_cash_refund_issue.sql
+\i db/migrations/0325_cash_refund_issue.sql
 select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where ((n.nspname = 'owner_private' and p.proname like 'cash\_%') or (n.nspname = 'public' and (p.proname like 'cash\_handover\_%' or p.proname like 'cash\_refund\_%')))
     and p.prosecdef and p.proconfig = array['search_path=""']), (select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace

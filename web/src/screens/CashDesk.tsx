@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { addDays, coachError, fmtDate, hasSubscription, today, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
-import { addPayment, clearPaymentKey, paymentError, DUPLICATE_PAYMENT_NOTE } from '../lib/paymentAdd';
+import { settledStorageWarning } from '../lib/paymentRetry';
+import { usePaymentIntakeBranch } from '../ui/PaymentIntakeBranch';
+import { addPayment, paymentError, hasDiscountPayment, recoverDiscountPayment, DUPLICATE_PAYMENT_NOTE } from '../lib/paymentAdd';
+import { duplicateFeePayNote, feePayError, newFeeKey, payFee } from '../lib/feePay';
+import { clubEventErr } from '../lib/clubEvents';
 import { EmptyState, ListRow, Pill, SearchInput } from '../ui/components';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { useClosure } from '../ui/ClosureSheet';
@@ -11,6 +15,7 @@ import { Failure, Loading } from './Message';
 import { afterLeftMonthTest, pausedMonthTest, type StatusLogPoint } from '../lib/playerStatus';
 import { DEBT_START } from '../lib/debtSeason';
 import { loadPayMode, perVisitMonth, type PayMode } from '../lib/payMode';
+import { campPay, campPaymentDuplicateNote, campPaymentError } from '../lib/campPay';
 import { useClubSettings } from '../lib/clubSettings';
 import { nextMonthDueFor } from '../lib/nextMonth';
 import { gel, monthIso, monthName, nextMonth, tariffFor } from './MonthPayments';
@@ -18,20 +23,20 @@ import { useNavState } from '../nav';
 import { tr } from '../i18n';
 
 interface Pl { id: string; full_name: string; group_id: string | null; groups: { name: string } | null; external_id?: string | null; birth_date?: string | null; status?: string }
-interface Due { key: string; kind: 'sub' | 'eq' | 'ind' | 'extra' | 'visit' | 'own_visit' | 'camp' | 'match' | 'event'; section: string; title: string; sub?: string; due: number; paid: number; month?: string; advance?: boolean; pay: (amount: number, method: string, date: string, req?: string) => PromiseLike<{ error: { message: string } | null; duplicate?: boolean }>; discount?: () => PromiseLike<{ error: { message: string } | null }>; closeFree?: (due: number, why: string) => PromiseLike<{ error: { message: string } | null }>; settle?: () => void }
+interface Due { key: string; kind: 'sub' | 'eq' | 'ind' | 'extra' | 'visit' | 'own_visit' | 'camp' | 'match' | 'event' | 'club_event'; section: string; title: string; sub?: string; due: number; paid: number; month?: string; advance?: boolean; pay: (amount: number, method: string, date: string, req?: string, applyDiscount?: boolean, branch?: string | null) => PromiseLike<{ error: { message: string } | null; duplicate?: boolean; settle?: () => boolean; warning?: string }>; hasDiscountPayment?: typeof hasDiscountPayment; recoverDiscountPayment?: (amount: number, method: string, date: string) => ReturnType<typeof recoverDiscountPayment>; discount?: () => PromiseLike<{ error: { message: string } | null }>; closeFree?: (due: number, why: string) => PromiseLike<{ error: { message: string } | null }> }
 
 const METHODS = ['Наличные', 'Перевод'];
 const PAY_METHODS = ['Наличные', 'Перевод'];
 const JUMPS = [
   { label: 'Абонемент', section: 'Абонемент' }, { label: 'Экипировка', section: 'Экипировка' },
   { label: 'Индивидуальные', section: 'Индивидуальные и вратари' }, { label: 'Дополнительные', section: 'Дополнительные тренировки' },
-  { label: 'Сборы', section: 'Сборы' }, { label: 'Матчи', section: 'Взносы матчей' }, { label: 'События', section: 'Взносы событий' },
+  { label: 'Сборы', section: 'Сборы' }, { label: 'Матчи', section: 'Взносы матчей' }, { label: 'События', section: 'Взносы событий' }, { label: 'Мероприятия', section: 'Мероприятия' },
   { label: 'Доп. посещения', section: 'Доп. посещения' }, { label: 'За визит', section: 'Оплата за визит' },
 ];
 const r2 = (n: number) => Math.round(n * 100) / 100;
-const SECTIONS = ['Абонемент', 'Экипировка', 'Индивидуальные и вратари', 'Дополнительные тренировки', 'Сборы', 'Взносы матчей', 'Взносы событий', 'Доп. посещения', 'Оплата за визит'];
+const SECTIONS = ['Абонемент', 'Экипировка', 'Индивидуальные и вратари', 'Дополнительные тренировки', 'Сборы', 'Взносы матчей', 'Взносы событий', 'Доп. посещения', 'Оплата за визит', 'Мероприятия'];
 const EVENT_KIND: Record<string, string> = { championship: tr('Чемпионат'), festival: tr('Фестиваль'), cup: tr('Кубок') };
-const errText = (m: string) => (m.includes('paid above total') ? tr('Оплата больше суммы заказа.') : m.includes('bad amount') ? tr('Сумма указана неверно.') : coachError(m));
+const errText = (m: string) => (m.includes('paid above total') ? tr('Оплата больше суммы заказа.') : m.includes('bad amount') ? tr('Сумма указана неверно.') : feePayError(m, coachError));
 
 /** Все, что игрок должен: абонемент по месяцам, заказы экипировки, занятия, сборы, взносы матчей и событий. Платеж по строке идет в нужный раздел. */
 async function loadDues(p: Pl, nextDue = false): Promise<{ dues: Due[]; missing: string[]; uncalc: boolean }> {
@@ -87,8 +92,9 @@ async function loadDues(p: Pl, nextDue = false): Promise<{ dues: Due[]; missing:
       if (got >= tariff) continue;
       out.push({
         key: 'sub' + m, kind: 'sub', section: SECTIONS[0], title: m > cur && !nextDue ? tr('{x} (вперед)', { x: monthName(m) }) : monthName(m), sub: s?.discount ? tr('скидка по договоренности: оплатите любую сумму') : m > cur && !nextDue ? tr('оплата вперед: дата — день, когда внесли деньги') : undefined, due: tariff, paid: got, month: m, advance: m > cur && !nextDue, // с N-го числа (0230) следующий месяц — обычный долг
-        pay: (amount, method, date) => addPayment({ player_id: p.id, amount: r2(amount), paid_on: date, for_month: m, method }, { keep: true }),
-        settle: () => clearPaymentKey(p.id), // ключ платежа живет, пока не закончена вся операция (платеж + скидка)
+        pay: (amount, method, date, _req, discount, branch) => addPayment({ player_id: p.id, amount: r2(amount), paid_on: date, for_month: m, method }, { keep: Boolean(discount), discount, branch }),
+        hasDiscountPayment,
+        recoverDiscountPayment: (amount, method, date) => recoverDiscountPayment({ player_id: p.id, amount: r2(amount), paid_on: date, for_month: m, method }),
         discount: () => supabase.from('subscriptions').upsert({ player_id: p.id, month: m, discount: true, closed_kind: 'discount', closed_reason: tr('скидка при приеме оплаты в кассе') }, { onConflict: 'player_id,month' }),
       });
     }
@@ -109,7 +115,7 @@ async function loadDues(p: Pl, nextDue = false): Promise<{ dues: Due[]; missing:
   ((camps.data ?? []) as unknown as { id: string; amount: number; camps: { name: string } | null; camp_payments: { amount: number }[] }[]).forEach(c => {
     const got = c.camp_payments.reduce((s, x) => s + Number(x.amount), 0);
     if (got >= Number(c.amount)) return;
-    out.push({ key: 'camp' + c.id, kind: 'camp', section: SECTIONS[4], title: c.camps?.name ?? tr('Сбор'), due: Number(c.amount), paid: got, pay: (amount, method, date) => supabase.rpc('camp_pay', { pid: c.id, amt: r2(amount), k: 'payment', d: date, mth: method, cmt: null }) });
+    out.push({ key: 'camp' + c.id, kind: 'camp', section: SECTIONS[4], title: c.camps?.name ?? tr('Сбор'), due: Number(c.amount), paid: got, pay: (amount, method, date) => campPay({ pid: c.id, amt: r2(amount), k: 'payment', d: date, mth: method, cmt: null }) });
   });
   // взносы матчей и событий (match_fees, tournament_fees): остаток = взнос минус платежи; флаг paid без платежей — оплата из импорта (как в match_pay и event_pay).
   // Сбой чтения не ломает остальные разделы, но и не выдается за «долга нет»: раздел попадает в missing, экран показывает предупреждение (#692).
@@ -130,7 +136,7 @@ async function loadDues(p: Pl, nextDue = false): Promise<{ dues: Due[]; missing:
       const got = paidOf(pays, f.match_id, fee, f.paid);
       if (fee <= 0 || got >= fee) return;
       const m = f.matches;
-      out.push({ key: 'mf' + f.match_id, kind: 'match', section: SECTIONS[5], title: m ? `${fmtDate(m.played_on)} · ${m.team}${m.opponent ? ` — ${m.opponent}` : ''}` : tr('Матч'), sub: m?.kind === 'friendly' ? tr('товарищеская игра') : undefined, due: fee, paid: got, pay: (amount, method, date) => supabase.rpc('match_pay', { m: f.match_id, ids: [p.id], amt: r2(amount), d: date, mth: method, cmt: null }) });
+      out.push({ key: 'mf' + f.match_id, kind: 'match', section: SECTIONS[5], title: m ? `${fmtDate(m.played_on)} · ${m.team}${m.opponent ? ` — ${m.opponent}` : ''}` : tr('Матч'), sub: m?.kind === 'friendly' ? tr('товарищеская игра') : undefined, due: fee, paid: got, pay: (amount, method, date, req) => payFee({ kind: 'match', target: f.match_id, ids: [p.id], amt: r2(amount), d: date, mth: method, cmt: null }, req ?? newFeeKey()) });
     });
   }
   if (tFees.error || tPays.error) missing.push(tr('взносы событий'));
@@ -142,7 +148,7 @@ async function loadDues(p: Pl, nextDue = false): Promise<{ dues: Due[]; missing:
       const got = paidOf(pays, f.tournament_id, fee, f.paid);
       if (fee <= 0 || got >= fee) return;
       const t = f.tournaments;
-      out.push({ key: 'tf' + f.tournament_id, kind: 'event', section: SECTIONS[6], title: t ? (t.name?.trim() || `${EVENT_KIND[t.kind] ?? tr('Событие')} ${t.team}`) : tr('Событие'), sub: t?.name && t.kind ? `${EVENT_KIND[t.kind] ?? ''} ${t.team}`.trim() : undefined, due: fee, paid: got, pay: (amount, method, date) => supabase.rpc('event_pay', { t: f.tournament_id, ids: [p.id], amt: r2(amount), d: date, mth: method, cmt: null }) });
+      out.push({ key: 'tf' + f.tournament_id, kind: 'event', section: SECTIONS[6], title: t ? (t.name?.trim() || `${EVENT_KIND[t.kind] ?? tr('Событие')} ${t.team}`) : tr('Событие'), sub: t?.name && t.kind ? `${EVENT_KIND[t.kind] ?? ''} ${t.team}`.trim() : undefined, due: fee, paid: got, pay: (amount, method, date, req) => payFee({ kind: 'event', target: f.tournament_id, ids: [p.id], amt: r2(amount), d: date, mth: method, cmt: null }, req ?? newFeeKey()) });
     });
   }
   // доп. посещения тренировок других групп (0178): остаток = сумма посещения; сбой чтения не ломает остальные разделы
@@ -163,6 +169,29 @@ async function loadDues(p: Pl, nextDue = false): Promise<{ dues: Due[]; missing:
       out.push({ key: 'ov' + g.session_id, kind: 'own_visit', section: SECTIONS[8], title: `${tr('Оплата за визит')}${day ? ` ${fmtDate(day)}` : ''}${g.sessions?.groups ? ` · ${g.sessions.groups.name}` : ''}`, due: Number(g.amount), paid: 0, pay: (amount, method, date) => supabase.rpc('own_visit_set_paid', { s: g.session_id, p: p.id, is_paid: true, mth: method, amt: r2(amount), d: date }) });
     });
   }
+  // мероприятия клуба (0204, 0210): цена участника (индивидуальная или базовая) минус его платежи; платеж идет через club_event_pay, как в карточке мероприятия.
+  // Только активная запись в активном или завершенном мероприятии (те же условия, что у club_event_pay и club_dues). Сбой чтения не выдается за «долга нет» (#692).
+  const [cev, cevPays] = await Promise.all([
+    supabase.from('club_event_participants').select('event_id, status, individual_price, club_events(name, starts_on, place, base_price, status)').eq('player_id', p.id).eq('status', 'active'),
+    supabase.from('service_payments').select('ref_id, amount').eq('player_id', p.id).eq('kind', 'event').eq('op', 'payment'),
+  ]);
+  if (cev.error || cevPays.error) missing.push(tr('мероприятия'));
+  else {
+    const got = new Map<string, number>();
+    ((cevPays.data ?? []) as { ref_id: string; amount: number }[]).forEach(x => got.set(x.ref_id, r2((got.get(x.ref_id) ?? 0) + Number(x.amount))));
+    ((cev.data ?? []) as unknown as { event_id: string; status: string; individual_price: number | null; club_events: { name: string; starts_on: string; place: string | null; base_price: number; status: string } | null }[]).forEach(pt => {
+      const e = pt.club_events;
+      if (!e || pt.status !== 'active' || (e.status !== 'active' && e.status !== 'finished')) return;
+      const price = Number(pt.individual_price ?? e.base_price);
+      const paid = got.get(pt.event_id) ?? 0;
+      if (price <= 0 || paid >= price) return; // освобожден от оплаты (цена 0) или уже оплачено
+      out.push({
+        key: 'ce' + pt.event_id, kind: 'club_event', section: SECTIONS[9], title: e.name, sub: [fmtDate(e.starts_on), e.place].filter(Boolean).join(' · '), due: price, paid,
+        pay: (amount, method, date, req) => supabase.rpc('club_event_pay', { p_event: pt.event_id, p_player: p.id, p_amount: r2(amount), p_method: method, p_paid_on: date, p_request: req ?? newFeeKey() })
+          .then(r => ({ error: r.error, duplicate: !r.error && (r.data as { applied?: boolean } | null)?.applied === false })),
+      });
+    });
+  }
   return { dues: out, missing, uncalc: uncalc && !noSub };
 }
 
@@ -171,7 +200,7 @@ const timeOf = (iso: string) => new Intl.DateTimeFormat('ru-RU', { hour: '2-digi
 const dayOf = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tbilisi' }).format(new Date(iso)); // YYYY-MM-DD по Тбилиси
 // время записи: если внесено в тот же день, что и оплата, только время; иначе «внесено 02.11 08:41», чтобы вчерашняя оплата не выглядела сегодняшней
 const whenOf = (iso: string, payDay: string) => dayOf(iso) === payDay ? timeOf(iso) : tr('внесено {x} {x2}', { x: fmtDate(dayOf(iso)), x2: timeOf(iso) });
-type TodayRow = { id: string; amount: number; method: string | null; recorded_at?: string | null; what: string; kind?: string; player_id?: string; pay_month?: string | null; cancels?: string | null; cancelled?: boolean; detail?: string; sub?: string; players: { full_name: string } | null };
+type TodayRow = { id: string; amount: number; method: string | null; recorded_at?: string | null; what: string; kind?: string; player_id?: string; pay_month?: string | null; cancels?: string | null; cancelled?: boolean; detail?: string; sub?: string; staff?: string; players: { full_name: string } | null };
 const monthShort = (iso: string) => `${iso.slice(5, 7)}.${iso.slice(2, 4)}`; // 2026-10-01 → 10.26
 const CAMP_KIND: Record<string, string> = { booking: tr('Бронь'), payment: tr('Оплата'), refund: tr('Возврат') };
 // «Абонемент 10.26, U7-A, Оплата, Перевод» · «Экипировка: Форма + Куртка, Наличные» · «Индивидуальное, U9-A, Оплата, Перевод»
@@ -180,7 +209,7 @@ function payLine(x: TodayRow, group: string | undefined, detail: string | undefi
   const kind = neg ? tr('Исправление') : x.what === 'Сбор' ? CAMP_KIND[x.kind ?? ''] ?? tr('Оплата') : tr('Оплата');
   const method = x.method && x.method !== 'Исправление' ? tr(x.method) : null;
   if (x.what === 'Экипировка') return [detail ? tr('Экипировка: {detail}', { detail }) : tr('Экипировка'), neg ? kind : null, method].filter(Boolean).join(', ');
-  const head = x.what === 'Абонемент' ? (detail ? tr('Абонемент {detail}', { detail }) : tr('Абонемент')) : x.what === 'Сбор' && detail ? tr('Сбор: {detail}', { detail }) : (x.what === 'Взнос матча' || x.what === 'Взнос события') && detail ? `${tr(x.what)}: ${detail}` : tr(x.what);
+  const head = x.what === 'Абонемент' ? (detail ? tr('Абонемент {detail}', { detail }) : tr('Абонемент')) : x.what === 'Сбор' && detail ? tr('Сбор: {detail}', { detail }) : (x.what === 'Взнос матча' || x.what === 'Взнос события' || x.what === 'Мероприятие') && detail ? `${tr(x.what)}: ${detail}` : tr(x.what);
   return [head, group, kind, method].filter(Boolean).join(', ');
 }
 
@@ -262,6 +291,13 @@ export default function CashDesk() {
           for (const [pid, list] of per) if (list.length === 1 && list[0].length) kits.set(pid, list[0]);
         }
       }
+      // кто внес оплату (сверка своих оплат): имя сотрудника берем из кассового отчета за этот же день (cash_report, 0078/0276), он уже знает автора записи по всем видам оплат.
+      // Это только подпись: сбой отчета не делает список неполным, строки остаются без имени.
+      const staffById = new Map<string, string>();
+      try {
+        const rep = await supabase.rpc('cash_report', { p_from: day, p_to: day, p_location: null, p_staff: null, p_method: null });
+        for (const x of (((rep.data as { rows?: { id: string; staff: string | null }[] } | null)?.rows) ?? [])) if (x.staff && x.staff !== 'не указан') staffById.set(String(x.id), x.staff);
+      } catch { /* без подписи автора */ }
       if (!alive) return;
       dayLoading.current = false;
       setTodayFailed(failed);
@@ -270,7 +306,8 @@ export default function CashDesk() {
         const group = pid ? (x.what === 'Абонемент' && x.pay_month ? gBySub.get(`${pid}|${x.pay_month}`) : undefined) ?? gById.get(pid) : undefined;
         const detail = x.what === 'Абонемент' ? (x.pay_month ? monthShort(x.pay_month) : undefined) : x.what === 'Экипировка' && pid && kits.has(pid) ? (kits.get(pid) as string[]).join(' + ') : x.detail;
         const line = payLine(x, group, detail);
-        return { ...x, cancelled: x.what === 'Абонемент' && cancelledIds.has(x.id), sub: x.recorded_at ? `${whenOf(x.recorded_at, day)} · ${line}` : line };
+        const staff = staffById.get(String(x.id));
+        return { ...x, staff, cancelled: x.what === 'Абонемент' && cancelledIds.has(x.id), sub: [x.recorded_at ? whenOf(x.recorded_at, day) : null, line, staff ? tr('внес {name}', { name: staff }) : null].filter(Boolean).join(' · ') };
       }));
     })().catch(e => {
       // непредвиденный сбой (например, обрыв связи): список не показываем как полный
@@ -366,7 +403,7 @@ export default function CashDesk() {
           <p className="ks-label">{tr('Способ оплаты')}</p>
           <div className="two" role="group" aria-label={tr('Способ оплаты')}>
             {PAY_METHODS.map(m => (
-              <button type="button" key={m} className={payMethod === m ? 'ks-btn' : 'ks-btn secondary'} aria-pressed={payMethod === m} onClick={() => setPayMethod(m)}>{m}</button>
+              <button type="button" key={m} className={payMethod === m ? 'ks-btn' : 'ks-btn secondary'} aria-pressed={payMethod === m} onClick={() => setPayMethod(m)}>{tr(m)}</button>
             ))}
           </div>
           <PlayerDues embedded jumps player={player} sharedMethod={payMethod} />
@@ -476,13 +513,13 @@ export function PlayerDues({ player, onBack, embedded = false, sharedMethod, jum
       {msg && <p className="ks-ok">{msg}</p>}
       {dues && missing.length === 0 && !uncalc && dues.length > 0 && !dues.some(d => !d.advance) && <p className="muted">{tr('Долгов нет. Ниже можно принять оплату вперед.')}</p>}
       {!dues ? <Loading /> : dues.length === 0 ? (missing.length > 0 || uncalc ? null : (
-        <EmptyState icon="users" title={tr('Долгов нет')} text={tr('По абонементу, экипировке, занятиям, сборам и взносам матчей и событий все оплачено.')} />
+        <EmptyState icon="users" title={tr('Долгов нет')} text={tr('По абонементу, экипировке, занятиям, сборам, взносам матчей и событий и мероприятиям все оплачено.')} />
       )) : (
         SECTIONS.filter(s => dues.some(d => d.section === s)).map(s => (
           <section key={s} data-sec={s}>
             <h2 className="ks-sub">{tr(s)}</h2>
             {dues.filter(d => d.section === s).map(d => (
-              <DueCard key={d.key} due={d} who={player.full_name} sharedMethod={sharedMethod} open={openKey === d.key} onOpen={() => setOpenKey(openKey === d.key ? null : d.key)} locked={refreshing} onPaid={dup => { setOpenKey(null); setMsg(dup ? DUPLICATE_PAYMENT_NOTE : tr('Платеж записан.')); setRefreshing(true); setReload(n => n + 1); }} onClosed={text => { setOpenKey(null); setMsg(text); setRefreshing(true); setReload(n => n + 1); }} />
+              <DueCard key={d.key} due={d} who={player.full_name} playerId={player.id} sharedMethod={sharedMethod} open={openKey === d.key} onOpen={() => setOpenKey(openKey === d.key ? null : d.key)} locked={refreshing} onPaid={dup => { setOpenKey(null); setMsg(dup ? (d.kind === 'camp' ? campPaymentDuplicateNote() : d.kind === 'match' || d.kind === 'event' || d.kind === 'club_event' ? duplicateFeePayNote() : DUPLICATE_PAYMENT_NOTE) : tr('Платеж записан.')); setRefreshing(true); setReload(n => n + 1); }} onClosed={text => { setOpenKey(null); setMsg(text); setRefreshing(true); setReload(n => n + 1); }} />
             ))}
           </section>
         ))
@@ -491,8 +528,9 @@ export function PlayerDues({ player, onBack, embedded = false, sharedMethod, jum
   );
 }
 
-function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, locked = false }: { due: Due; open: boolean; onOpen: () => void; onPaid: (duplicate?: boolean) => void; onClosed?: (text: string) => void; sharedMethod?: string; who: string; locked?: boolean }) {
+function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, playerId, locked = false }: { due: Due; open: boolean; onOpen: () => void; onPaid: (duplicate?: boolean) => void; onClosed?: (text: string) => void; sharedMethod?: string; who: string; playerId: string; locked?: boolean }) {
   const left = r2(due.due - due.paid);
+  const intake = usePaymentIntakeBranch(open && due.kind === 'sub' ? playerId : null);
   const [amount, setAmount] = useState(String(left));
   const [ownMethod, setMethod] = useState('');
   const method = sharedMethod !== undefined ? sharedMethod : ownMethod;
@@ -505,11 +543,20 @@ function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, locke
   const [discAmount, setDiscAmount] = useState('0');
   const fixedAmount = due.kind === 'ind'; // индивидуальное занятие отмечается оплаченным целиком
   const num = Number(amount.replace(',', '.'));
+  const [recoverableDiscount, setRecoverableDiscount] = useState(false);
+  useEffect(() => {
+    setRecoverableDiscount(false);
+    if (!open || !due.hasDiscountPayment || !method || !date || date > today() || !Number.isFinite(num) || r2(num) < left || r2(num) > r2(due.paid)) return;
+    let active = true;
+    void due.hasDiscountPayment({ player_id: playerId, amount: num, paid_on: date, for_month: due.month, method })
+      .then(found => { if (active) setRecoverableDiscount(found); });
+    return () => { active = false; };
+  }, [open, due.hasDiscountPayment, method, date, num, left, due.paid, due.month, playerId]);
   // Ключ запроса (#471, 0188): одно действие кассира = один ключ. Повтор после обрыва связи с теми же данными не создает вторую оплату;
   // другие данные получают новый ключ. После успешной записи ключ сбрасывается.
   const reqRef = useRef<{ sig: string; key: string } | null>(null);
   const reqFor = (sig: string) => {
-    if (!reqRef.current || reqRef.current.sig !== sig) reqRef.current = { sig, key: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}` };
+    if (!reqRef.current || reqRef.current.sig !== sig) reqRef.current = { sig, key: newFeeKey() };
     return reqRef.current.key;
   };
   // Скидка на доп. посещение: новая сумма к оплате, 0 закрывает посещение без оплаты; причина обязательна, автор и прежняя сумма пишутся в журнал (0221)
@@ -536,45 +583,51 @@ function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, locke
     if (!method) return setErr(sharedMethod !== undefined ? tr('Выберите способ оплаты вверху экрана: «Наличные» или «Перевод».') : tr('Выберите способ оплаты.'));
     if (!fixedAmount && (!Number.isFinite(num) || num <= 0 || num > 100000)) return setErr(tr('Введите сумму больше нуля.'));
     if (date > today()) return setErr(tr('Дата платежа не может быть в будущем.'));
+    const selected = due.kind === 'sub' ? await intake.resolve() : null;
+    if (due.kind === 'sub' && !selected) return setErr(intake.problem);
     const sum = fixedAmount ? left : num;
     const ok = await ask({
       title: fixedAmount ? tr('Отметить занятие оплаченным?') : tr('Записать платеж?'),
-      lines: [[tr('Игрок'), who], [tr('За что'), due.title], [tr('Сумма'), gel(sum)], [tr('Способ'), method], [tr('Дата'), fmtDate(date)]],
+      lines: [[tr('Игрок'), who], [tr('За что'), due.title], [tr('Сумма'), gel(sum)], [tr('Способ'), method], [tr('Дата'), fmtDate(date)], ...(selected ? [selected.detail] : [])],
       note: tr('Запись нельзя изменить или удалить, ошибку исправляют записью с минусом.'),
       confirmLabel: tr('Записать'),
     });
     if (!ok) return;
     setBusy(true);
     setErr(null);
-    const r = await due.pay(fixedAmount ? left : num, method, date, reqFor(`${fixedAmount ? left : num}|${method}|${date}`));
+    const r = await due.pay(fixedAmount ? left : num, method, date, reqFor(`${fixedAmount ? left : num}|${method}|${date}`), undefined, selected?.branch);
     setBusy(false);
-    if (r.error) return setErr(due.kind === 'sub' ? paymentError(r.error) : errText(r.error.message));
+    if (r.error) return setErr(due.kind === 'sub' ? paymentError(r.error) : due.kind === 'camp' ? campPaymentError(r.error.message, errText) : due.kind === 'club_event' ? tr(clubEventErr(r.error.message)) : errText(r.error.message));
     reqRef.current = null;
-    due.settle?.();
+    if (r.warning && onClosed) return onClosed(r.warning);
     onPaid(r.duplicate);
   };
   // «Оплатить со скидкой»: то же, что внести меньшую сумму и затем применить скидку месяца, одним действием
   const payWithDiscount = async () => {
     if (!method) return setErr(sharedMethod !== undefined ? tr('Выберите способ оплаты вверху экрана: «Наличные» или «Перевод».') : tr('Выберите способ оплаты.'));
-    if (!due.discount || !Number.isFinite(num) || num <= 0 || num >= left) return setErr(tr('Введите сумму больше нуля и меньше остатка.'));
+    const recovering = r2(num) >= left;
+    if (!due.discount || !Number.isFinite(num) || r2(num) <= 0 || (recovering && !due.recoverDiscountPayment)) return setErr(tr('Введите сумму больше нуля и меньше остатка.'));
     if (date > today()) return setErr(tr('Дата платежа не может быть в будущем.'));
+    const selected = recovering ? null : await intake.resolve();
+    if (!recovering && !selected) return setErr(intake.problem);
     const ok = await ask({
-      title: tr('Оплатить со скидкой?'),
-      lines: [[tr('Игрок'), who], [tr('За что'), due.title], [tr('Внесем'), gel(num)], [tr('Скидка'), tr('месяц закрывается, остаток не считается долгом')], [tr('Способ'), method], [tr('Дата'), fmtDate(date)]],
+      title: recovering ? tr('Завершить скидку без нового платежа?') : tr('Оплатить со скидкой?'),
+      lines: [[tr('Игрок'), who], [tr('За что'), due.title], [recovering ? tr('Предыдущий платеж') : tr('Внесем'), gel(num)], [tr('Скидка'), tr('месяц закрывается, остаток не считается долгом')], [tr('Способ'), method], [tr('Дата'), fmtDate(date)], ...(selected ? [selected.detail] : [])],
       note: tr('Запись нельзя изменить или удалить, ошибку исправляют записью с минусом.'),
-      confirmLabel: tr('Оплатить'),
+      confirmLabel: recovering ? tr('Завершить скидку') : tr('Оплатить'),
     });
     if (!ok) return;
     setBusy(true);
     setErr(null);
-    const p = await due.pay(num, method, date, reqFor(`${num}|${method}|${date}`));
+    const p = recovering ? await due.recoverDiscountPayment!(num, method, date)
+      : await due.pay(num, method, date, undefined, true, selected?.branch);
     if (p.error) { setBusy(false); return setErr(due.kind === 'sub' ? paymentError(p.error) : errText(p.error.message)); }
     const d = await due.discount!();
     setBusy(false);
     // платеж уже записан: повторно его не отправляем, только сообщаем об ошибке скидки
     if (d.error) return setErr(tr('{x}, но скидку не применили ({x2}). Примените скидку в «Оплатах за месяц», платеж повторять не нужно.', { x: p.duplicate ? tr('Платеж уже был записан ранее, второй не создан') : tr('Платеж записан'), x2: errMsg(d.error) }));
     reqRef.current = null;
-    due.settle?.();
+    if (p.settle?.() === false && onClosed) return onClosed(settledStorageWarning);
     onPaid(p.duplicate);
   };
   return (
@@ -586,13 +639,14 @@ function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, locke
         <div style={{ marginTop: 8 }}>
           {!fixedAmount && <label className="field">{tr('Сумма, ₾ (меньше остатка — частичный платеж, останется долг)')}<input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} /></label>}
           {(() => {
-            const dateField = due.kind === 'sub' || due.kind === 'eq' || due.kind === 'camp' || due.kind === 'ind' || due.kind === 'extra' || due.kind === 'visit' || due.kind === 'own_visit' || due.kind === 'match' || due.kind === 'event' ? <label className="field">{tr('Дата')}<input type="date" value={date} max={today()} onChange={e => setDate(e.target.value)} /></label> : null;
-            const methodField = sharedMethod !== undefined ? null : <label className="field">{tr('Способ')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option>{METHODS.map(m => <option key={m}>{m}</option>)}</select></label>;
+            const dateField = due.kind === 'sub' || due.kind === 'eq' || due.kind === 'camp' || due.kind === 'ind' || due.kind === 'extra' || due.kind === 'visit' || due.kind === 'own_visit' || due.kind === 'match' || due.kind === 'event' || due.kind === 'club_event' ? <label className="field">{tr('Дата')}<input type="date" value={date} max={today()} onChange={e => setDate(e.target.value)} /></label> : null;
+            const methodField = sharedMethod !== undefined ? null : <label className="field">{tr('Способ')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option>{METHODS.map(m => <option key={m} value={m}>{tr(m)}</option>)}</select></label>;
             return dateField && methodField ? <div className="two pay-fields">{dateField}{methodField}</div> : dateField ?? methodField;
           })()}
+          {intake.field}
           {err && <p className="error">{err}</p>}
           <button type="button" className="ks-btn" disabled={busy} onClick={() => void save()}>{fixedAmount ? tr('Отметить оплаченным ({x})', { x: gel(left) }) : tr('Записать платеж')}</button>
-          {!fixedAmount && due.discount && num > 0 && num < left && <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy} onClick={() => void payWithDiscount()}>{tr('Оплатить со скидкой')}</button>}
+          {!fixedAmount && due.discount && Number.isFinite(num) && r2(num) > 0 && (r2(num) < left || recoverableDiscount) && <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy} onClick={() => void payWithDiscount()}>{r2(num) < left ? tr('Оплатить со скидкой') : tr('Завершить скидку')}</button>}
           {due.closeFree && (
             <>
               <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy} aria-expanded={discOpen} onClick={() => { setDiscOpen(v => !v); setErr(null); }}>{tr('Скидка или закрыть без оплаты')}</button>

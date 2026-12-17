@@ -23,32 +23,37 @@ select is(
 
 select is(
   (select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'public' and p.proname in ('apply_match_points', 'claim_notifications', 'camp_broadcast_player_ids', 'enqueue_notification', 'enqueue_to_admins', 'enqueue_to_guardians', 'notify_coach_group', 'notify_payment', 'notify_bonus', 'lead_submit', 'has_consent', 'consent_record', 'consent_on_link_delete', 'consent_versions_lock', 'consent_links_lock', 'ind_book', 'ind_assert_admin', 'ind_price', 'ind_cap', 'extra_cap', 'eq_assert_admin', 'eq_number_taken', 'eq_price', 'camp_assert_admin', 'camp_participants_log', 'camp_participants_seat_guard', 'camp_assert_seat', 'camp_terms_for', 'camp_participant_mine', 'camp_notify_enabled', 'camp_enqueue_admins', 'camp_notify_event', 'camp_notify_application', 'camps_capacity_guard', 'tl_assert_admin', 'finish_notification', 'notify_link_request', 'notify_data_request', 'rate_limit_hit', 'rule_for', 'tariff_for', 'rsvp_assert_staff', 'rsvp_lock_match', 'rsvp_log', 'rsvp_claim_reminder', 'rsvp_notify_parent', 'rsvp_notify_match', 'rsvp_matches_notify', 'rsvp_invitation_notify', 'rsvp_auto_reminders', 'rsvp_answer_by_telegram', 'rsvp_notify_players', 'rsvp_invitations_stage', 'rsvp_notice_flush', 'rsvp_matches_details_notify', 'extra_log', 'extra_session_cap', 'notify_pref_default', 'notify_direction_enabled', 'enqueue_direction_notification', 'booking_cancellation_assert', 'extra_eligible', 'extra_recipients', 'booking_notify_enabled', 'booking_when', 'booking_session_label', 'booking_notice_once', 'booking_family_notice', 'waitlist_state', 'waitlist_notify', 'waitlist_trg_freed', 'waitlist_trg_booked', 'waitlist_trg_ind_session', 'waitlist_trg_extra_session', 'first_wave_has_booking', 'waitlist_claim_by_telegram')
+    where n.nspname = 'public' and p.proname in ('apply_match_points', 'claim_notifications', 'camp_broadcast_player_ids', 'enqueue_notification', 'enqueue_to_admins', 'enqueue_to_guardians', 'notify_coach_group', 'notify_payment', 'notify_bonus', 'lead_submit', 'has_consent', 'consent_record', 'consent_on_link_delete', 'consent_versions_lock', 'consent_links_lock', 'ind_book', 'ind_assert_admin', 'ind_price', 'ind_cap', 'ind_session_cap', 'extra_cap', 'eq_assert_admin', 'eq_number_taken', 'eq_price', 'camp_assert_admin', 'camp_participants_log', 'camp_participants_seat_guard', 'camp_assert_seat', 'camp_terms_for', 'camp_participant_mine', 'camp_notify_enabled', 'camp_signup_notify_enabled', 'camp_enqueue_signup_admins', 'camp_enqueue_admins', 'camp_notify_event', 'camp_notify_application', 'camps_capacity_guard', 'tl_assert_admin', 'finish_notification', 'notify_link_request', 'notify_data_request', 'rate_limit_hit', 'rule_for', 'tariff_for', 'rsvp_assert_staff', 'rsvp_lock_match', 'rsvp_log', 'rsvp_claim_reminder', 'rsvp_notify_parent', 'rsvp_notify_match', 'rsvp_matches_notify', 'rsvp_invitation_notify', 'rsvp_auto_reminders', 'rsvp_answer_by_telegram', 'rsvp_notify_players', 'rsvp_invitations_stage', 'rsvp_notice_flush', 'rsvp_matches_details_notify', 'extra_log', 'extra_session_cap', 'notify_pref_default', 'notify_direction_enabled', 'enqueue_direction_notification', 'booking_cancellation_assert', 'extra_eligible', 'extra_recipients', 'booking_notify_enabled', 'booking_when', 'booking_session_label', 'booking_notice_once', 'booking_family_notice', 'waitlist_state', 'waitlist_notify', 'waitlist_trg_freed', 'waitlist_trg_booked', 'waitlist_trg_ind_session', 'waitlist_trg_extra_session', 'first_wave_has_booking', 'waitlist_claim_by_telegram')
       and has_function_privilege('authenticated', p.oid, 'execute')),
   '', 'служебные функции недоступны из приложения');
 
 select is(
   (select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')
+      -- 0295 (#910): только точные сигнатуры; остальные перегрузки не разрешены.
+      and not exists (select 1 from (values
+        ('public.trainer_list(boolean)'), ('public.trainer_save(uuid,integer,text,uuid[])'),
+        ('public.trainer_set_status(uuid,integer,text)'), ('public.trainer_account(text)'),
+        ('public.trainer_link_user(uuid,integer,uuid)')) t(signature) where to_regprocedure(t.signature) = p.oid)
       and p.proname not in (
         'award_bonus', 'booking_info_pending', 'booking_info_seen', 'first_wave_add', 'first_wave_friday', 'first_wave_list', 'first_wave_remove', 'booking_conflicts', 'waitlist_board', 'waitlist_claim', 'waitlist_join', 'waitlist_leave', 'waitlist_session', 'can_see_team', 'champ_guest_ids', 'cancel_link', 'child_linked', 'create_child_code', 'debtors', 'decide_link', 'delete_match',
         'erase_parent', 'export_my_data', 'group_parents', 'group_rating', 'is_admin', 'is_coach_of_group', 'is_coach_of_player',
         'is_coach_of_subscription', 'is_guardian_in_group', 'is_guardian_of', 'is_self_player', 'mark_attendance', 'open_session',
-        'parent_calendar', 'parent_first_attendance', 'parent_debts', 'recalc_match_points', 'redeem_child_code', 'reject_data_request', 'request_data_deletion', 'request_link',
+        'parent_calendar', 'parent_calendar_additions', 'child_calendar', 'parent_first_attendance', 'parent_debts', 'recalc_match_points', 'redeem_child_code', 'reject_data_request', 'request_data_deletion', 'request_link',
         'retry_link', 'revoke_bonus', 'revoke_consent', 'save_match', 'search_players_for_link', 'set_my_role', 'set_notifications', 'notify_prefs_get', 'notify_pref_set', 'extra_target_group', 'extra_target_player', 'extra_ineligible', 'booking_cancel_keep', 'booking_cancel_refund', 'booking_cancel_transfer', 'booking_transfer_targets',
         'unlink_child',
         -- функции администратора из следующих миграций (0032–0039): внутри каждой проверяется is_admin()
         'create_subscription_month', 'subscription_month_missing', 'ind_create_session', 'ind_add_player', 'ind_set_paid', 'ind_remove_player', 'ind_edit_session', 'ind_delete_session',
-        'ind_set_regular', 'ind_autocreate_now', 'ind_slot_member_set', 'ind_regulars_overflow', 'ind_set_attended', 'extra_create_session', 'extra_edit_session', 'extra_delete_session', 'extra_add_player', 'extra_remove_player',
+        'ind_set_regular', 'ind_autocreate_now', 'ind_slot_member_set', 'ind_regulars_overflow', 'ind_set_capacity', 'ind_set_attended', 'training_attendance_snapshot', 'training_attendance_save_batch', 'extra_create_session', 'extra_edit_session', 'extra_delete_session', 'extra_add_player', 'extra_remove_player',
         'extra_set_paid', 'extra_set_attended', 'extra_set_capacity', 'extra_cancel_session', 'eq_create_order', 'eq_edit_order', 'eq_add_payment', 'eq_set_issued', 'eq_delete_order', 'eq_catalog_save', 'eq_set_order_status', 'eq_edit_line', 'eq_add_line', 'eq_delete_line', 'eq_set_order_date', 'eq_bundle_preview', 'eq_bundle_recalc', 'eq_forfeit_reset', 'eq_restore_preview', 'equipment_requirement', 'payment_info_save', 'camp_register_guest', 'camp_update_guest',
         'camp_save', 'camp_tariff_save', 'camp_tariff_reprice_preview', 'camp_register', 'camp_update_participant', 'camp_pay', 'camp_cancel_payment', 'tl_add', 'tl_confirm',
         'tl_set_held', 'tl_replace_coach', 'tl_edit_session', 'lead_set_status', 'ind_roster_list', 'extra_roster_list',
         -- 0058: родителю долги и оплаты по всем видам
-        'parent_dues',
+        'parent_dues', 'parent_dues_with_payment_status',
         -- 0070: время дополнительной тренировки; функция администратора, внутри проверяется is_admin()
         'extra_set_time',
         -- 0040: старт подсчёта баллов
-        'points_start', 'set_points_start',
+        'points_start', 'set_points_start', 'club_setting_write', 'club_setting_history',
         -- 0117: версии правил баллов; обе функции администратора проверяют is_admin() внутри
         'points_rules_list', 'points_rules_save',
         -- 0122: технический результат матча; админ или тренер, проверка внутри
@@ -70,20 +75,20 @@ select is(
         -- 0043: штат матча и статистика тренеров (запись только админ, чтение админ и тренеры)
         'match_staff_set', 'match_staff_list', 'trainer_stats',
         -- 0044: заявка на пробную из приложения (лимит 3 в сутки, вызывает lead_submit)
-        'lead_submit_app',
+        'lead_submit_app', 'lead_submit_trial', 'my_trials', 'trial_move',
         -- 0045: запись родителей на индивидуальные, вратарские и дополнительные
         'booking_is_parent', 'booking_board', 'booking_signup', 'booking_cancel',
         'club_photo_set', 'club_photo_clear',
         -- 0051: события (чемпионат, фестиваль, кубок): тренеры и админ, без сумм
         'event_list', 'event_create', 'event_roster', 'event_roster_add', 'event_roster_remove', 'event_set_status', 'player_set_status', 'player_paused_month', 'event_add_game',
         -- 0053: взносы за события (только админ; проверка внутри)
-        'event_set_fee', 'event_fees', 'event_payments', 'event_pay', 'event_discount', 'event_cancel_payment',
+        'event_set_fee', 'event_fees', 'event_payments', 'event_pay', 'event_pay_req', 'event_discount', 'event_cancel_payment',
         -- 0054: взносы за матч (только админ; проверка внутри)
-        'match_fees_list', 'match_payments_list', 'match_fee_add', 'match_set_fee', 'match_fee_remove', 'match_fee_set_started', 'match_pay', 'match_discount', 'match_cancel_payment',
+        'match_pay_req', 'match_fees_list', 'match_payments_list', 'match_fee_add', 'match_set_fee', 'match_fee_remove', 'match_fee_set_started', 'match_pay', 'match_discount', 'match_cancel_payment',
         -- 0063: турниры ребёнка для родителя, включая турниры без матчей
         'my_tournaments',
         -- 0078: кассовый отчёт по сотрудникам и способам (только админ; проверка внутри)
-        'cash_report',
+        'cash_report', 'payment_intake_branches', 'payment_add_at_branch', 'payment_intake_receipt',
         -- 0085: локальный админ по локации (вызываются из политик RLS, данные — только по своему id)
         'is_location_admin', 'has_location_admin', 'group_location', 'player_location', 'camp_location', 'extra_place', 'my_locations',
         -- 0086: список оплат дня в кассе (область видимости как у отчёта)
@@ -138,12 +143,20 @@ select is(
         'club_event_participant_set_price', 'club_event_participants_list', 'club_event_participant_history',
         -- 0210 (#677, этап 3): приём платежа мероприятия (только администратор своего клуба, проверка внутри); функция триггера authenticated недоступна
         'club_event_pay',
+        -- 0286 (#269, реестр долгов): сводка «Все долги», только чтение; только администратор (is_admin() внутри), без пользователя отказ 42501
+        'club_dues',
+        -- 0287: статистика посещаемости по датам состава группы, только чтение; администратор своего клуба (club_event_current_club, без клуба 42501) или тренер своих групп (coach_groups, roster_access_ok), иначе 42501
+        'attendance_stats',
+        -- 0288 (#988): напоминания должникам (только администратор своего клуба, проверка внутри; отправка ставит сообщения в очередь бота)
+        'debt_reminder_preview', 'debt_reminder_send', 'debt_reminder_log', 'debt_reminder_recipients_list',
         -- 0211 (#677): скрытие черновика мероприятия (только администратор своего клуба, проверка внутри)
         'club_event_delete_draft',
         -- 0270: отмена, возврат и удаление события (чемпионат, фестиваль, кубок); только администратор (проверка внутри)
         'event_cancel', 'event_restore', 'event_delete',
         -- 0274: серия матчей турнира (проверка прав внутри; публикация серии шлёт одно сообщение)
         'match_rsvp_create_series', 'match_rsvp_publish_series',
+        -- #998: scoped admin fee status/assignment and staff-owned atomic draft creation.
+        'match_guest_fee_status', 'match_guest_fee_assign', 'match_rsvp_create_guest_draft', 'match_rsvp_create_guest_series',
         -- 0215: серверный список детей родителя (только чтение, предикат parent_access_ok; без пользователя forbidden)
         'my_children',
         -- 0217: свои запросы на привязку с именем ребёнка и дети, ожидающие принятия согласия (только чтение, без пользователя forbidden)
@@ -171,8 +184,10 @@ select is(
         'owner_salary_staff', 'owner_salary_accrual_add', 'owner_salary_accrual_void', 'owner_salary_payment_add', 'owner_salary_payment_void', 'owner_salary_summary', 'owner_salary_detail',
         -- 0258 (#269, шаг 2, этап 2б-1): ставки оплаты; только активный Owner (проверка по реестру внутри), клуб из реестра, прямой доступ к таблице закрыт.
         'owner_pay_rate_add', 'owner_pay_rate_void', 'owner_pay_rates',
+        -- 0290: RPC доступны authenticated для входа; внутренний expense_club() ограничивает их активным Owner.
+        'owner_pay_rate_event_set', 'owner_pay_rate_event_void', 'owner_salary_calc_events',
         -- 0259 (#269, шаг 2, этап 2б-2): расчёт начислений из журнала; только активный Owner (проверка по реестру внутри), клуб из реестра.
-        'owner_salary_calc_preview', 'owner_salary_calc_apply', 'owner_income_subscriptions', 'owner_income_services',
+        'owner_salary_calc_preview', 'owner_salary_calc_apply', 'owner_income_subscriptions', 'owner_income_services', 'owner_income_month_summary', 'parent_payment_history',
         -- 0265 (#269, шаг 2, этап 2в): закрытие зарплатного периода; только активный Owner (проверка по реестру внутри), клуб из реестра, прямой доступ к таблице снимков закрыт
         'owner_salary_close_preview', 'owner_salary_close', 'owner_salary_closes', 'owner_salary_close_detail',
         -- 0267 (#269, шаг 3): отчёт владельца; только активный Owner (проверка по реестру внутри), клуб из реестра
@@ -204,15 +219,23 @@ select is(
   (select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.proname in ('eq_notify_parent_enabled', 'eq_notify_parent_send', 'eq_notify_parent_status', 'eq_notify_parent_event', 'eq_notify_parent_created', 'group_roster_on_date', 'roster_access_ok', 'mark_attendance', 'eq_kit_sizes', 'eq_sizes_save', 'eq_size_assert', 'eq_player_location', 'eq_parent_create_order', 'eq_parent_create_batch', 'eq_parent_make_order', 'eq_parent_batch_key', 'eq_parent_edit_order', 'eq_parent_cancel_order', 'eq_parent_lock_order', 'eq_parent_lines_snapshot', 'eq_edit_order', 'eq_edit_line', 'eq_add_line', 'eq_delete_line', 'eq_edit_snapshot', 'eq_admin_edit_log', 'eq_parent_orders', 'owner_income_summary', 'owner_income_list', 'owner_income_breakdown', 'camp_has_my_child', 'camp_location', 'camp_owns_participant', 'camp_public', 'camp_visible_to_parent', 'can_see_team', 'club_event_current_club', 'extra_place', 'group_location', 'group_rating', 'is_admin', 'is_any_coach', 'is_any_guardian', 'is_coach_of_club', 'is_coach_of_group', 'is_coach_of_player', 'is_coach_of_subscription', 'is_guardian_in_group', 'is_guardian_of', 'is_location_admin', 'is_match_staff', 'is_self_player', 'player_location', 'points_start', 'rsvp_is_invited_guardian', 'rsvp_match_visible', 'owner_expense_categories', 'owner_expense_category_save', 'owner_expense_category_archive', 'owner_expense_add', 'owner_expense_update', 'owner_expense_void', 'owner_expense_list', 'owner_expense_summary', 'owner_expense_templates', 'owner_expense_template_save', 'owner_expense_template_archive', 'owner_expense_template_delete', 'owner_expense_add_from_template', 'owner_salary_staff', 'owner_salary_accrual_add', 'owner_salary_accrual_void', 'owner_salary_payment_add', 'owner_salary_payment_void', 'owner_salary_summary', 'owner_salary_detail', 'owner_pay_rate_add', 'owner_pay_rate_void', 'owner_pay_rates', 'owner_salary_calc_preview', 'owner_salary_calc_apply', 'owner_salary_close_preview', 'owner_salary_close', 'owner_salary_closes', 'owner_salary_close_detail', 'owner_report_summary', 'owner_report_set_complete',
         -- 0269 (#269, шаг 4а): бюджет мероприятий и сборов; только активный Owner, клуб из реестра
-        'owner_direction_report', 'owner_other_income_add', 'owner_other_income_void', 'owner_other_income_list', 'cash_handover_assign', 'cash_handover_cancel', 'cash_refund_issue', 'cash_refund_void', 'cash_refund_registry', 'cash_handover_create', 'cash_handover_decide', 'cash_handover_list', 'cash_handover_my_balance', 'cash_handover_owner_overview', 'cash_handover_role', 'owner_event_budget', 'owner_budget_line_save', 'owner_budget_line_archive', 'owner_expense_link', 'owner_expense_unlink', 'owner_event_expense_add', 'owner_budget_expense_candidates', 'owner_income_subscriptions', 'owner_income_services')
+        'owner_direction_report', 'owner_other_income_add', 'owner_other_income_void', 'owner_other_income_list', 'cash_handover_assign', 'cash_handover_cancel', 'cash_refund_issue', 'cash_refund_void', 'cash_refund_registry', 'cash_handover_create', 'cash_handover_decide', 'cash_handover_list', 'cash_handover_my_balance', 'cash_handover_owner_overview', 'cash_handover_role', 'owner_event_budget', 'owner_budget_line_save', 'owner_budget_line_archive', 'owner_expense_link', 'owner_expense_unlink', 'owner_event_expense_add', 'owner_budget_expense_candidates', 'owner_income_subscriptions', 'owner_income_services', 'owner_income_month_summary', 'parent_payment_history',
+        -- 0287: статистика посещаемости по датам состава группы
+        'attendance_stats',
+        -- 0289: число мест на индивидуальном или вратарском занятии
+        'ind_session_cap', 'ind_set_capacity')
       and not (p.prosecdef and p.proconfig = array['search_path=""'])),
-  '', 'функции нового стандарта (0237, 0238, 0242, 0243, 0245, 0247, 0249, 0250, 0253, 0254, 0256, 0257, 0258, 0259, 0260, 0264, 0265, 0266, 0267, 0269, 0272, 0275, 0277, 0284) объявлены SECURITY DEFINER с search_path = пусто');
+  '', 'функции нового стандарта (0237, 0238, 0242, 0243, 0245, 0247, 0249, 0250, 0253, 0254, 0256, 0257, 0258, 0259, 0260, 0264, 0265, 0266, 0267, 0269, 0272, 0275, 0277, 0284, 0287, 0289, 0312) объявлены SECURITY DEFINER с search_path = пусто');
 select is(
   (select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.proname in ('eq_notify_parent_enabled', 'eq_notify_parent_send', 'eq_notify_parent_status', 'eq_notify_parent_event', 'eq_notify_parent_created', 'group_roster_on_date', 'roster_access_ok', 'mark_attendance', 'eq_kit_sizes', 'eq_sizes_save', 'eq_size_assert', 'eq_player_location', 'eq_parent_create_order', 'eq_parent_create_batch', 'eq_parent_make_order', 'eq_parent_batch_key', 'eq_parent_edit_order', 'eq_parent_cancel_order', 'eq_parent_lock_order', 'eq_parent_lines_snapshot', 'eq_edit_order', 'eq_edit_line', 'eq_add_line', 'eq_delete_line', 'eq_edit_snapshot', 'eq_admin_edit_log', 'eq_parent_orders', 'owner_income_summary', 'owner_income_list', 'owner_income_breakdown', 'camp_has_my_child', 'camp_location', 'camp_owns_participant', 'camp_public', 'camp_visible_to_parent', 'can_see_team', 'club_event_current_club', 'extra_place', 'group_location', 'group_rating', 'is_admin', 'is_any_coach', 'is_any_guardian', 'is_coach_of_club', 'is_coach_of_group', 'is_coach_of_player', 'is_coach_of_subscription', 'is_guardian_in_group', 'is_guardian_of', 'is_location_admin', 'is_match_staff', 'is_self_player', 'player_location', 'points_start', 'rsvp_is_invited_guardian', 'rsvp_match_visible', 'owner_expense_categories', 'owner_expense_category_save', 'owner_expense_category_archive', 'owner_expense_add', 'owner_expense_update', 'owner_expense_void', 'owner_expense_list', 'owner_expense_summary', 'owner_expense_templates', 'owner_expense_template_save', 'owner_expense_template_archive', 'owner_expense_template_delete', 'owner_expense_add_from_template', 'owner_salary_staff', 'owner_salary_accrual_add', 'owner_salary_accrual_void', 'owner_salary_payment_add', 'owner_salary_payment_void', 'owner_salary_summary', 'owner_salary_detail', 'owner_pay_rate_add', 'owner_pay_rate_void', 'owner_pay_rates', 'owner_salary_calc_preview', 'owner_salary_calc_apply', 'owner_salary_close_preview', 'owner_salary_close', 'owner_salary_closes', 'owner_salary_close_detail', 'owner_report_summary', 'owner_report_set_complete',
         -- 0269 (#269, шаг 4а): бюджет мероприятий и сборов; только активный Owner, клуб из реестра
-        'owner_direction_report', 'owner_other_income_add', 'owner_other_income_void', 'owner_other_income_list', 'cash_handover_assign', 'cash_handover_cancel', 'cash_refund_issue', 'cash_refund_void', 'cash_refund_registry', 'cash_handover_create', 'cash_handover_decide', 'cash_handover_list', 'cash_handover_my_balance', 'cash_handover_owner_overview', 'cash_handover_role', 'owner_event_budget', 'owner_budget_line_save', 'owner_budget_line_archive', 'owner_expense_link', 'owner_expense_unlink', 'owner_event_expense_add', 'owner_budget_expense_candidates', 'owner_income_subscriptions', 'owner_income_services')),
-  111, 'функции нового стандарта (0237, 0238, 0242, 0243, 0245, 0247, 0249, 0250, 0253, 0254, 0256, 0257, 0258, 0259, 0260, 0264, 0265, 0266, 0267, 0269, 0272, 0275, 0277, 0284) на месте');
+        'owner_direction_report', 'owner_other_income_add', 'owner_other_income_void', 'owner_other_income_list', 'cash_handover_assign', 'cash_handover_cancel', 'cash_refund_issue', 'cash_refund_void', 'cash_refund_registry', 'cash_handover_create', 'cash_handover_decide', 'cash_handover_list', 'cash_handover_my_balance', 'cash_handover_owner_overview', 'cash_handover_role', 'owner_event_budget', 'owner_budget_line_save', 'owner_budget_line_archive', 'owner_expense_link', 'owner_expense_unlink', 'owner_event_expense_add', 'owner_budget_expense_candidates', 'owner_income_subscriptions', 'owner_income_services', 'owner_income_month_summary', 'parent_payment_history',
+        -- 0287: статистика посещаемости по датам состава группы
+        'attendance_stats',
+        -- 0289: число мест на индивидуальном или вратарском занятии
+        'ind_session_cap', 'ind_set_capacity')),
+  116, 'функции нового стандарта (0237, 0238, 0242, 0243, 0245, 0247, 0249, 0250, 0253, 0254, 0256, 0257, 0258, 0259, 0260, 0264, 0265, 0266, 0267, 0269, 0272, 0275, 0277, 0284, 0287, 0289, 0312, 0323) на месте');
 
 select * from finish();
 rollback;

@@ -1,4 +1,4 @@
--- pgTAP: #719, этап 2a, выдача возвратов (0286). Условия: docs/acceptance/cash-handover-719-stage2a-2026-12-12.md (А1-А19).
+-- pgTAP: #719, этап 2a, выдача возвратов (0325). Условия: docs/acceptance/cash-handover-719-stage2a-2026-12-12.md (А1-А19).
 begin;
 create extension if not exists pgtap;
 select plan(81);
@@ -7,7 +7,7 @@ alter default privileges in schema public grant execute on functions to anon, au
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema owner_private grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema owner_private grant execute on functions to anon, authenticated, service_role;
-\i db/migrations/0286_cash_refund_issue.sql
+\i db/migrations/0325_cash_refund_issue.sql
 
 create function pg_temp.id(k text) returns uuid language sql immutable as $$ select md5('c719r:' || k)::uuid $$;
 

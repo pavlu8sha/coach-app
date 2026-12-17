@@ -7,6 +7,7 @@ import { Loading } from './Message';
 import { gel, monthIso, monthName } from './MonthPayments';
 import { tbilisiToday } from './OwnerExpenses';
 import { lastDay } from './OwnerIncome';
+import { tr } from '../i18n';
 
 const MAX_DAYS = 400;
 const days = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
@@ -23,15 +24,15 @@ interface Report {
   expenses_by_location: { location: string | null; total: number }[];
 }
 
-const SERVICE: Record<string, string> = { equipment: 'Экипировка', individual: 'Индивидуальные занятия', extra: 'Доп. занятия', visit: 'Доп. посещения', own_visit: 'Оплата за визит', event: 'Мероприятия' };
-const SOURCE: Record<string, string> = { subscription: 'Абонементы', camp: 'Сборы', match: 'Взносы за матчи', tournament: 'Взносы за турниры' };
-const dirLabel = (d: Dir) => (d.source === 'service' ? SERVICE[d.kind ?? ''] ?? 'Услуги' : SOURCE[d.source] ?? 'Прочее');
+const SERVICE: Record<string, string> = { equipment: tr('Экипировка'), individual: tr('Индивидуальные занятия'), extra: tr('Доп. занятия'), visit: tr('Доп. посещения'), own_visit: tr('Оплата за визит'), event: tr('Мероприятия') };
+const SOURCE: Record<string, string> = { subscription: tr('Абонементы'), camp: tr('Сборы'), match: tr('Взносы за матчи'), tournament: tr('Взносы за турниры') };
+const dirLabel = (d: Dir) => (d.source === 'service' ? SERVICE[d.kind ?? ''] ?? tr('Услуги') : SOURCE[d.source] ?? tr('Прочее'));
 const ERR: [string, string][] = [
-  ['bad period', 'Период указан неверно.'],
-  ['ambiguous club', 'У владельца несколько клубов: раздел пока не поддерживает такой случай.'],
-  ['network', 'Нет связи. Попробуйте еще раз.'],
+  ['bad period', tr('Период указан неверно.')],
+  ['ambiguous club', tr('У владельца несколько клубов: раздел пока не поддерживает такой случай.')],
+  ['network', tr('Нет связи. Попробуйте еще раз.')],
 ];
-const dirErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? 'Не получилось. Попробуйте еще раз.';
+const dirErr = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? tr('Не получилось. Попробуйте еще раз.');
 const isForbidden = (e: { message: string; code?: string }) => e.code === '42501' || /forbidden/i.test(e.message);
 const monthsBack = () => {
   const out: string[] = [];
@@ -74,15 +75,15 @@ export default function OwnerDirections() {
 
   const months = [...new Set([...monthsBack(), from.slice(0, 8) + '01'])].sort().reverse();
   const empty = data && data.directions.length === 0 && data.items.length === 0 && Number(data.expenses_total) === 0 && Number(data.other_income_total ?? 0) === 0;
-  const branchIn = data ? byBranch(data.branches, r => Number(r.received), 'Филиал не определен') : [];
-  const branchOut = data ? byBranch(data.expenses_by_location, r => Number(r.total), 'Расходы без филиала') : [];
+  const branchIn = data ? byBranch(data.branches, r => Number(r.received), tr('Филиал не определен')) : [];
+  const branchOut = data ? byBranch(data.expenses_by_location, r => Number(r.total), tr('Расходы без филиала')) : [];
 
   return (
     <main style={{ maxWidth: 560, margin: '0 auto', padding: '12px 16px calc(88px + var(--ks-safe-b))' }}>
-      <h1>Результат по направлениям</h1>
-      <Segmented label="Период" value={preset} onChange={choose} items={[{ value: 'month', label: 'Месяц' }, { value: 'custom', label: 'Период' }]} />
+      <h1>{tr('Результат по направлениям')}</h1>
+      <Segmented label={tr('Период')} value={preset} onChange={choose} items={[{ value: 'month', label: tr('Месяц') }, { value: 'custom', label: tr('Период') }]} />
       {preset === 'month' && (
-        <label className="field">Месяц
+        <label className="field">{tr('Месяц')}
           <select value={from.slice(0, 8) + '01'} onChange={e => pickMonth(e.target.value)}>
             {months.map(m => <option key={m} value={m}>{monthName(m)}</option>)}
           </select>
@@ -90,48 +91,48 @@ export default function OwnerDirections() {
       )}
       {preset === 'custom' && (
         <div className="ks-pair">
-          <label className="field">С<input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
-          <label className="field">По<input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
+          <label className="field">{tr('С')}<input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
+          <label className="field">{tr('По')}<input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
         </div>
       )}
-      {to < from && <p role="alert" className="ks-muted">Конец периода раньше начала.</p>}
-      {to >= from && !periodOk && <p role="alert" className="ks-muted">Период не длиннее {MAX_DAYS} дней.</p>}
-      {denied && <p role="alert" className="ks-muted">Нет доступа к этому разделу.</p>}
+      {to < from && <p role="alert" className="ks-muted">{tr('Конец периода раньше начала.')}</p>}
+      {to >= from && !periodOk && <p role="alert" className="ks-muted">{tr('Период не длиннее {MAX_DAYS} дней.', { MAX_DAYS })}</p>}
+      {denied && <p role="alert" className="ks-muted">{tr('Нет доступа к этому разделу.')}</p>}
       {err && <p role="alert" className="ks-muted">{err}</p>}
       {periodOk && !denied && !err && !data && <Loading />}
 
-      {periodOk && data && !denied && (empty ? <EmptyState icon="box" title="За период данных нет" /> : (
+      {periodOk && data && !denied && (empty ? <EmptyState icon="box" title={tr('За период данных нет')} /> : (
         <>
-          <p className="ks-muted" role="note" style={{ margin: '8px 0' }}>Деньги за период: платежи по дате платежа, расходы по дате расхода. Начисленный доход здесь не показывается.</p>
-          <h2 className="ks-list-head"><span>Направления</span></h2>
+          <p className="ks-muted" role="note" style={{ margin: '8px 0' }}>{tr('Деньги за период: платежи по дате платежа, расходы по дате расхода. Начисленный доход здесь не показывается.')}</p>
+          <h2 className="ks-list-head"><span>{tr('Направления')}</span></h2>
           {data.directions.map(d => {
             const direct = d.direct_expense;
             const res = direct === null ? null : Math.round((Number(d.received) - Number(direct)) * 100) / 100;
             return (
               <ListRow key={`${d.source}:${d.kind ?? ''}`} title={dirLabel(d)}
-                sub={[direct === null ? 'Получено. Прямых расходов у направления нет' : `Получено ${gel(d.received)} · прямые расходы ${gel(direct)}`, res === null ? null : 'Прямой результат']}
+                sub={[direct === null ? tr('Получено. Прямых расходов у направления нет') : tr('Получено {x} · прямые расходы {x2}', { x: gel(d.received), x2: gel(direct) }), res === null ? null : tr('Прямой результат')]}
                 end={<Pill tone={res !== null && res < 0 ? 'danger' : 'neutral'}>{gel(res ?? d.received)}</Pill>} />
             );
           })}
-          {Number(data.other_income_total ?? 0) !== 0 && <ListRow title="Прочие поступления" sub={[`Внесены вручную, из них без привязки к мероприятию или сбору ${gel(data.other_income_unlinked ?? 0)}`]} end={<Pill tone="neutral">{gel(data.other_income_total ?? 0)}</Pill>} />}
-          <ListRow title="Общие расходы клуба (не распределяются)" sub={['Не входят в прямой результат']} end={<Pill tone="neutral">{gel(data.expenses_general)}</Pill>} />
+          {Number(data.other_income_total ?? 0) !== 0 && <ListRow title={tr('Прочие поступления')} sub={[tr('Внесены вручную, из них без привязки к мероприятию или сбору {x}', { x: gel(data.other_income_unlinked ?? 0) })]} end={<Pill tone="neutral">{gel(data.other_income_total ?? 0)}</Pill>} />}
+          <ListRow title={tr('Общие расходы клуба (не распределяются)')} sub={[tr('Не входят в прямой результат')]} end={<Pill tone="neutral">{gel(data.expenses_general)}</Pill>} />
 
           {data.items.length > 0 && (
             <>
-              <h2 className="ks-list-head"><span>Мероприятия и сборы</span><span>{data.items.length}</span></h2>
+              <h2 className="ks-list-head"><span>{tr('Мероприятия и сборы')}</span><span>{data.items.length}</span></h2>
               {data.items.map(i => (
-                <ListRow key={`${i.kind}:${i.id}`} title={i.name} sub={[`${i.kind === 'camp' ? 'Сбор' : 'Мероприятие'} · получено ${gel(i.received)}${Number(i.other_income ?? 0) !== 0 ? ` · прочие ${gel(i.other_income ?? 0)}` : ''} · прямые расходы ${gel(i.direct_expense)}`]}
+                <ListRow key={`${i.kind}:${i.id}`} title={i.name} sub={[tr('{kind} · получено {x}{x2} · прямые расходы {x3}', { kind: i.kind === 'camp' ? tr('Сбор') : tr('Мероприятие'), x: gel(i.received), x2: Number(i.other_income ?? 0) !== 0 ? tr(' · прочие {x}', { x: gel(i.other_income ?? 0) }) : '', x3: gel(i.direct_expense) })]}
                   end={<Pill tone={Number(i.result) < 0 ? 'danger' : 'neutral'}>{gel(i.result)}</Pill>} />
               ))}
             </>
           )}
 
-          <h2 className="ks-list-head"><span>Филиалы: получено</span></h2>
+          <h2 className="ks-list-head"><span>{tr('Филиалы: получено')}</span></h2>
           {branchIn.map(([n, v]) => <ListRow key={n} title={n} end={<Pill tone="neutral">{gel(v)}</Pill>} />)}
-          {branchIn.some(([n]) => n === 'Филиал не определен') && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>Взносы за матчи и турниры, индивидуальные занятия и мероприятия филиала не имеют.</p>}
-          <h2 className="ks-list-head"><span>Филиалы: расходы клуба</span></h2>
+          {branchIn.some(([n]) => n === tr('Филиал не определен')) && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('Взносы за матчи и турниры, индивидуальные занятия и мероприятия филиала не имеют.')}</p>}
+          <h2 className="ks-list-head"><span>{tr('Филиалы: расходы клуба')}</span></h2>
           {branchOut.map(([n, v]) => <ListRow key={n} title={n} end={<Pill tone="neutral">{gel(v)}</Pill>} />)}
-          <p className="ks-muted" role="note" style={{ margin: '4px 0' }}>Прибыль филиала не считаем: часть платежей филиала не имеет.</p>
+          <p className="ks-muted" role="note" style={{ margin: '4px 0' }}>{tr('Прибыль филиала не считаем: часть платежей филиала не имеет.')}</p>
         </>
       ))}
     </main>

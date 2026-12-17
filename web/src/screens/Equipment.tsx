@@ -1,3 +1,4 @@
+import { settingsClub, writeSetting } from '../lib/settingWrite';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { coachError, compareGroups, fmtDate, groupByGroupName, playerTeam, today, errMsg } from '../lib/coach';
@@ -13,6 +14,8 @@ import { settingNumberError, useClubSettings } from '../lib/clubSettings';
 import { CSV_BOM, csvFileName, equipmentCsv, notOrderedCsv, notOrderedFileName, notOrderedPlayers, type RosterPlayer } from '../lib/equipmentExport';
 import { initData } from '../lib/telegram';
 import { allKitsIssued, EQUIPMENT_REQUIRED_KEY, ORDER_STATUSES, EQUIPMENT_REQUIRED_TEXT, isCancelled, issueStateLabel, kitIssued, lastStatusDate, orderDue, orderMatchesIssue, nextStatus, orderStatusLabel, prevStatus, type StatusEvent } from '../lib/equipment';
+import { tr } from '../i18n';
+import { ONE_SIZE } from './ParentOrderForm';
 
 interface Line { id?: string; kit: string; size: string | null; quantity: number; unit_price?: number | string | null }
 interface Order {
@@ -29,23 +32,23 @@ const newReqKey = () => globalThis.crypto?.randomUUID?.() ?? 'xxxxxxxx-xxxx-4xxx
 const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
 const num = (s: string) => Number(s.replace(',', '.'));
 const errText = (m: string) =>
-  m.includes('request id reused') ? 'Этот заказ уже был отправлен с другим составом. Закройте форму и создайте заказ заново: прежний мог сохраниться.' : m.includes('bad quantity') ? 'Количество вещи: целое число от 1 до 10.' :
-  m.includes('paid above total') ? 'Оплата больше суммы заказа.' : m.includes('paid below zero') ? 'Оплачено не может быть меньше нуля.' :
-  m.includes('order has payments') ? 'По заказу есть записи об оплате (в том числе отмена оплаты или возврат): удалить его нельзя, его можно отменить.' : m.includes('order has issues') ? 'У заказа есть выданные вещи: сначала снимите выдачу.' : m.includes('item issued') ? 'Вещь уже выдана: сначала снимите выдачу (размер менять можно).' : m.includes('last line') ? 'Это последняя вещь в заказе: удалите весь заказ.' : m.includes('bad quantity') ? 'Количество от 1 до 10.' : m.includes('bad date') ? 'Дата не может быть в будущем.' : m.includes('kit not in catalog') ? 'Позиции нет в каталоге.' : m.includes('no items') ? 'Выберите хотя бы одну вещь.' : m.includes('bad amount') ? 'Сумма указана неверно.' :
-  m.includes('use reversal or refund') ? 'Сумма должна быть больше нуля. Ошибочную оплату отменяет «Отменить оплату», деньги клиенту возвращает «Возврат».' : m.includes('already reversed') ? 'Эта оплата уже отменена.' : m.includes('not a payment') ? 'Отменить можно только оплату.' : m.includes('note required') ? 'Укажите причину.' : m.includes('refund above paid') ? 'Возврат больше оплаченной суммы.' : m.includes('request id reused') ? 'Эта отправка уже была с другими данными. Обновите экран и повторите.' :
-  m.includes('order cancelled') ? 'Заказ отменен: менять его нельзя. Сначала восстановите заказ.' : m.includes('already cancelled') ? 'Заказ уже отменен.' : m.includes('not cancelled') ? 'Заказ не отменен.' : m.includes('reason required') ? 'Укажите причину отмены.' :
-  m.includes('parent order') ? 'Заказ оформил родитель: удалить его нельзя, можно только отменить.' : m.includes('order has events') ? 'У заказа есть история (отмена, восстановление или правки): удалить его нельзя, его можно отменить.' :
-  m.includes('bad transition') ? 'Статус можно менять только на один шаг вперед (назад — администратору).' : m.includes('bad status') ? 'Такого статуса нет.' : m.includes('not all issued') ? 'Статус «Выдан» можно поставить, только когда выданы все вещи заказа.' :
-  m.includes('bad size list') ? 'Размеры указаны неверно: до 20 размеров, каждый не длиннее 12 знаков, без повторов.' :
-  m.includes('bundle freeze not applied') ? 'Скидка на комплект еще не включена в базе (нужна заморозка прежних скидок, шаг 2c). Обратитесь к администратору.' : m.includes('preview changed') ? 'Данные заказов игрока изменились после расчета. Ничего не применено: нажмите кнопку еще раз, проверьте новые суммы и подтвердите.' : m.includes('confirm required') ? 'Нужно подтверждение: обновите экран и повторите.' : m.includes('discount fields are managed') ? 'Скидка на комплект считается системой: править ее вручную нельзя.' :
-  m.includes('Could not find the function') || m.includes('equipment_issues') ? 'Модуль еще не установлен в базе (миграция 0036).' : coachError(m);
+  m.includes('request id reused') ? tr('Этот заказ уже был отправлен с другим составом. Закройте форму и создайте заказ заново: прежний мог сохраниться.') : m.includes('bad quantity') ? tr('Количество вещи: целое число от 1 до 10.') :
+  m.includes('paid above total') ? tr('Оплата больше суммы заказа.') : m.includes('paid below zero') ? tr('Оплачено не может быть меньше нуля.') :
+  m.includes('order has payments') ? tr('По заказу есть записи об оплате (в том числе отмена оплаты или возврат): удалить его нельзя, его можно отменить.') : m.includes('order has issues') ? tr('У заказа есть выданные вещи: сначала снимите выдачу.') : m.includes('item issued') ? tr('Вещь уже выдана: сначала снимите выдачу (размер менять можно).') : m.includes('last line') ? tr('Это последняя вещь в заказе: удалите весь заказ.') : m.includes('bad quantity') ? tr('Количество от 1 до 10.') : m.includes('bad date') ? tr('Дата не может быть в будущем.') : m.includes('kit not in catalog') ? tr('Позиции нет в каталоге.') : m.includes('no items') ? tr('Выберите хотя бы одну вещь.') : m.includes('bad amount') ? tr('Сумма указана неверно.') :
+  m.includes('use reversal or refund') ? tr('Сумма должна быть больше нуля. Ошибочную оплату отменяет «Отменить оплату», деньги клиенту возвращает «Возврат».') : m.includes('already reversed') ? tr('Эта оплата уже отменена.') : m.includes('not a payment') ? tr('Отменить можно только оплату.') : m.includes('note required') ? tr('Укажите причину.') : m.includes('refund above paid') ? tr('Возврат больше оплаченной суммы.') : m.includes('request id reused') ? tr('Эта отправка уже была с другими данными. Обновите экран и повторите.') :
+  m.includes('order cancelled') ? tr('Заказ отменен: менять его нельзя. Сначала восстановите заказ.') : m.includes('already cancelled') ? tr('Заказ уже отменен.') : m.includes('not cancelled') ? tr('Заказ не отменен.') : m.includes('reason required') ? tr('Укажите причину отмены.') :
+  m.includes('parent order') ? tr('Заказ оформил родитель: удалить его нельзя, можно только отменить.') : m.includes('order has events') ? tr('У заказа есть история (отмена, восстановление или правки): удалить его нельзя, его можно отменить.') :
+  m.includes('bad transition') ? tr('Статус можно менять только на один шаг вперед (назад — администратору).') : m.includes('bad status') ? tr('Такого статуса нет.') : m.includes('not all issued') ? tr('Статус «Выдан» можно поставить, только когда выданы все вещи заказа.') :
+  m.includes('bad size list') ? tr('Размеры указаны неверно: до 20 размеров, каждый не длиннее 12 знаков, без повторов.') :
+  m.includes('bundle freeze not applied') ? tr('Скидка на комплект еще не включена в базе (нужна заморозка прежних скидок, шаг 2c). Обратитесь к администратору.') : m.includes('preview changed') ? tr('Данные заказов игрока изменились после расчета. Ничего не применено: нажмите кнопку еще раз, проверьте новые суммы и подтвердите.') : m.includes('confirm required') ? tr('Нужно подтверждение: обновите экран и повторите.') : m.includes('discount fields are managed') ? tr('Скидка на комплект считается системой: править ее вручную нельзя.') :
+  m.includes('Could not find the function') || m.includes('equipment_issues') ? tr('Модуль еще не установлен в базе (миграция 0036).') : coachError(m);
 // Предпросмотр расчета скидки (eq_bundle_preview / eq_restore_preview): суммы заказов игрока до и после, переплата.
 interface BundlePreview { fingerprint?: string; state?: string; changed?: boolean; overpaid?: number | string; orders?: { order_id: string; frozen?: boolean; total_before: number | string; total_after: number | string; paid?: number | string }[] }
 const bundleAsk = (title: string, who: string, pv: BundlePreview, confirmLabel: string, intro?: string) => {
   const rows = (pv.orders ?? []).filter(x => !x.frozen && Number(x.total_before) !== Number(x.total_after));
   const over = Number(pv.overpaid ?? 0);
-  const lines: [string, string][] = [['Игрок', who], ...rows.map((x, i): [string, string] => [`Заказ ${i + 1}`, `${gel(Number(x.total_before))} → ${gel(Number(x.total_after))}`])];
-  const note = [intro, rows.length > 0 ? 'Суммы заказов изменятся по скидке на комплект.' : 'Суммы заказов не изменятся.', over > 0 ? `Переплата ${gel(over)} останется на заказе, платежи не меняются.` : ''].filter(Boolean).join(' ');
+  const lines: [string, string][] = [[tr('Игрок'), who], ...rows.map((x, i): [string, string] => [tr('Заказ {x}', { x: i + 1 }), `${gel(Number(x.total_before))} → ${gel(Number(x.total_after))}`])];
+  const note = [intro, rows.length > 0 ? tr('Суммы заказов изменятся по скидке на комплект.') : tr('Суммы заказов не изменятся.'), over > 0 ? tr('Переплата {x} останется на заказе, платежи не меняются.', { x: gel(over) }) : ''].filter(Boolean).join(' ');
   return { title, lines, note, confirmLabel };
 };
 const issueState = (o: Order) => issueStateLabel(o.equipment_order_lines, o.equipment_issues);
@@ -53,9 +56,9 @@ const issueState = (o: Order) => issueStateLabel(o.equipment_order_lines, o.equi
 // Чего не хватает в заказе: позиции, размера, номера (для гетр и носков номер не нужен).
 const missingOf = (o: Pick<Order, 'number' | 'equipment_order_lines'>): string[] => {
   const lines = o.equipment_order_lines, m: string[] = [];
-  if (lines.length === 0) m.push('позиции');
-  if (lines.some(l => !(l.size ?? '').trim())) m.push('размер');
-  if (lines.length > 0 && !(o.number ?? '').trim() && lines.some(l => !/гетр|носк/i.test(l.kit))) m.push('номер');
+  if (lines.length === 0) m.push(tr('позиции'));
+  if (lines.some(l => !(l.size ?? '').trim())) m.push(tr('размер'));
+  if (lines.length > 0 && !(o.number ?? '').trim() && lines.some(l => !/гетр|носк/i.test(l.kit))) m.push(tr('номер'));
   return m;
 };
 
@@ -80,7 +83,7 @@ function useNumberNote(playerId: string | undefined, number: string): string | n
         const who = [...new Set(((o.data ?? []) as unknown as Who[])
           .filter(x => x.players && normNumber(x.number) === normNumber(t) && family(x.players.groups?.name) === mine)
           .map(x => `${x.players!.full_name} (${x.players!.groups?.name})`))].slice(0, 3);
-        if (alive) setNote(who.length ? `Номер ${t} уже есть в группе ${groupName}: ${who.join(', ')}.` : null);
+        if (alive) setNote(who.length ? tr('Номер {t} уже есть в группе {groupName}: {x}.', { t, groupName, x: who.join(', ') }) : null);
       })();
     }, 250);
     return () => { alive = false; clearTimeout(timer); };
@@ -182,7 +185,7 @@ export default function Equipment() {
     setStepMsg(null);
     const r = await supabase.rpc('eq_set_order_status', { o: o.id, st: next });
     setStepBusy(null);
-    if (r.error) return setStepMsg({ ok: false, text: `${o.players?.full_name ?? 'Заказ'}: ${errText(r.error.message)}` });
+    if (r.error) return setStepMsg({ ok: false, text: tr('{x}: {x2}', { x: o.players?.full_name ?? tr('Заказ'), x2: errText(r.error.message) }) });
     setStatusLocal(o.id, next);
   };
   const stepMany = async () => {
@@ -190,10 +193,10 @@ export default function Equipment() {
     const plan = new Map<string, number>();
     pickedOrders.forEach(o => { const k = `${orderStatusLabel(o.status)} → ${orderStatusLabel(stepOf(o))}`; plan.set(k, (plan.get(k) ?? 0) + 1); });
     if (!(await askStep({
-      title: 'Перевести заказы на шаг вперед?',
+      title: tr('Перевести заказы на шаг вперед?'),
       lines: [...plan.entries()].map(([k, n]) => [k, String(n)] as [string, string]),
-      note: 'Каждый заказ переходит на один следующий шаг. Назад можно вернуть в карточке заказа.',
-      confirmLabel: 'Перевести',
+      note: tr('Каждый заказ переходит на один следующий шаг. Назад можно вернуть в карточке заказа.'),
+      confirmLabel: tr('Перевести'),
     }))) return;
     setStepBusy('bulk');
     setStepMsg(null);
@@ -203,12 +206,12 @@ export default function Equipment() {
     for (const o of pickedOrders) {
       const next = stepOf(o)!;
       const r = await supabase.rpc('eq_set_order_status', { o: o.id, st: next });
-      if (r.error) failed.push(`${o.players?.full_name ?? 'Заказ'}: ${errText(r.error.message)}`);
+      if (r.error) failed.push(tr('{x}: {x2}', { x: o.players?.full_name ?? tr('Заказ'), x2: errText(r.error.message) }));
       else { ok++; left.delete(o.id); setStatusLocal(o.id, next); }
     }
     setStepBusy(null);
     setPicked(left);
-    setStepMsg({ ok: failed.length === 0, text: `Переведено: ${ok} из ${pickedOrders.length}.${failed.length ? ` Не удалось: ${failed.length}. ${failed.join('; ')}` : ''}` });
+    setStepMsg({ ok: failed.length === 0, text: tr('Переведено: {ok} из {length}.{x}', { ok, length: pickedOrders.length, x: failed.length ? tr(' Не удалось: {length}. {join}', { length: failed.length, join: failed.join('; ') }) : '' }) });
     setReload(n => n + 1);
   };
 
@@ -267,16 +270,16 @@ export default function Equipment() {
     try {
       const all = await loadAll();
       if (!all) return;
-      if (notMode && !notOrdered) return setExportMsg({ ok: false, text: 'Список игроков еще загружается: нажмите еще раз через секунду.' });
+      if (notMode && !notOrdered) return setExportMsg({ ok: false, text: tr('Список игроков еще загружается: нажмите еще раз через секунду.') });
       const csv = notMode ? notOrderedCsv(notOrdered ?? []) : equipmentCsv(all.filter(o => !isCancelled(o) && matches(o)), fKit, lineOk); // отмененные в выгрузку не попадают
       const fileName = notMode ? notOrderedFileName(today()) : csvFileName(today());
-      if (!csv) return setExportMsg({ ok: false, text: notMode ? 'Нет игроков по выбранным фильтрам.' : 'Нет заказов по выбранным фильтрам.' });
+      if (!csv) return setExportMsg({ ok: false, text: notMode ? tr('Нет игроков по выбранным фильтрам.') : tr('Нет заказов по выбранным фильтрам.') });
       if (kind === 'copy') {
         try {
           await navigator.clipboard.writeText(csv.replace(CSV_BOM, ''));
-          setExportMsg({ ok: true, text: 'Список скопирован.' });
+          setExportMsg({ ok: true, text: tr('Список скопирован.') });
         } catch {
-          setExportMsg({ ok: false, text: 'Не удалось скопировать список. Нажмите «Скопировать» еще раз.' });
+          setExportMsg({ ok: false, text: tr('Не удалось скопировать список. Нажмите «Скопировать» еще раз.') });
         }
         return;
       }
@@ -284,13 +287,13 @@ export default function Equipment() {
         // В Mini App переход по blob-ссылке уводит окно со страницы приложения (и ломает «Назад»): отдаем файл через системное меню «Поделиться».
         const file = new File([csv], fileName, { type: 'text/csv' });
         if (typeof navigator.canShare !== 'function' || typeof navigator.share !== 'function' || !navigator.canShare({ files: [file] })) {
-          return setExportMsg({ ok: false, text: 'В Telegram файл скачать нельзя: нажмите «Скопировать» и вставьте список в таблицу или откройте приложение в браузере.' });
+          return setExportMsg({ ok: false, text: tr('В Telegram файл скачать нельзя: нажмите «Скопировать» и вставьте список в таблицу или откройте приложение в браузере.') });
         }
         try {
           await navigator.share({ files: [file] });
-          setExportMsg({ ok: true, text: 'Файл передан в меню «Поделиться».' });
+          setExportMsg({ ok: true, text: tr('Файл передан в меню «Поделиться».') });
         } catch (e) {
-          if ((e as { name?: string }).name !== 'AbortError') setExportMsg({ ok: false, text: 'Не удалось открыть меню «Поделиться»: нажмите «Скачать CSV» еще раз или «Скопировать».' });
+          if ((e as { name?: string }).name !== 'AbortError') setExportMsg({ ok: false, text: tr('Не удалось открыть меню «Поделиться»: нажмите «Скачать CSV» еще раз или «Скопировать».') });
         }
         return;
       }
@@ -303,12 +306,12 @@ export default function Equipment() {
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 10000);
-        setExportMsg({ ok: true, text: 'Файл сохранен. Если не открылся, нажмите «Скопировать».' });
+        setExportMsg({ ok: true, text: tr('Файл сохранен. Если не открылся, нажмите «Скопировать».') });
       } catch {
-        setExportMsg({ ok: false, text: 'Не удалось сохранить файл: нажмите «Скопировать».' });
+        setExportMsg({ ok: false, text: tr('Не удалось сохранить файл: нажмите «Скопировать».') });
       }
     } catch {
-      setExportMsg({ ok: false, text: 'Не удалось загрузить заказы для выгрузки.' });
+      setExportMsg({ ok: false, text: tr('Не удалось загрузить заказы для выгрузки.') });
     } finally {
       setExporting(false);
     }
@@ -322,7 +325,7 @@ export default function Equipment() {
     setOrders(null);
     setReload(n => n + 1);
   };
-  if (error) return <Failure title="Не удалось загрузить заказы" text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
+  if (error) return <Failure title={tr('Не удалось загрузить заказы')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   const screen = nav.top.screen;
   if (screen === 'new') return <NewOrder onBack={() => nav.back()} onDone={done} />;
   if (screen === 'sewing') return <EquipmentSewing onBack={() => nav.back()} />;
@@ -333,85 +336,85 @@ export default function Equipment() {
 
   return (
     <main className="page">
-      <h1>Экипировка</h1>
-      <Segmented label="Раздел" value={tab} onChange={v => (v === 'catalog' || v === 'text' ? nav.push(v) : setTab(v))} items={[{ value: 'all', label: 'Все' }, { value: 'unpaid', label: 'Не оплачены' }, { value: 'noissue', label: 'Не выданы' }, { value: 'incomplete', label: 'Неполные' }, { value: 'catalog', label: 'Каталог' }, { value: 'text', label: 'Текст' }]} />
+      <h1>{tr('Экипировка')}</h1>
+      <Segmented label={tr('Раздел')} value={tab} onChange={v => (v === 'catalog' || v === 'text' ? nav.push(v) : setTab(v))} items={[{ value: 'all', label: tr('Все') }, { value: 'unpaid', label: tr('Не оплачены') }, { value: 'noissue', label: tr('Не выданы') }, { value: 'incomplete', label: tr('Неполные') }, { value: 'catalog', label: tr('Каталог') }, { value: 'text', label: tr('Текст') }]} />
       <div style={{ height: 10 }} />
-      <button type="button" className="ks-btn" onClick={() => nav.push('new')}>Новый заказ</button>
+      <button type="button" className="ks-btn" onClick={() => nav.push('new')}>{tr('Новый заказ')}</button>
       <div style={{ height: 10 }} />
       <SewingEntry onOpen={() => nav.push('sewing')} />
       <div style={{ height: 10 }} />
-      <SearchInput label="Найти игрока" placeholder="Фамилия или имя" value={q} onChange={setQ} suggestions={q.trim().length >= 2 ? shown.slice(0, 8).map(o => o.players?.full_name ?? "") .filter(Boolean) : []} />
+      <SearchInput label={tr('Найти игрока')} placeholder={tr('Фамилия или имя')} value={q} onChange={setQ} suggestions={q.trim().length >= 2 ? shown.slice(0, 8).map(o => o.players?.full_name ?? "") .filter(Boolean) : []} />
       <div className="ks-pair">
-        <select className="ks-select" aria-label="Группа" value={fGroup} onChange={e => setFGroup(e.target.value)}><option value="">Все группы</option>{options.groups.map(g => <option key={g}>{g}</option>)}</select>
-        <select className="ks-select" aria-label="Товар" value={fKit} onChange={e => setFKit(e.target.value)}><option value="">Все товары</option>{options.kits.map(k => <option key={k}>{k}</option>)}</select>
+        <select className="ks-select" aria-label={tr('Группа')} value={fGroup} onChange={e => setFGroup(e.target.value)}><option value="">{tr('Все группы')}</option>{options.groups.map(g => <option key={g}>{g}</option>)}</select>
+        <select className="ks-select" aria-label={tr('Товар')} value={fKit} onChange={e => setFKit(e.target.value)}><option value="">{tr('Все товары')}</option>{options.kits.map(k => <option key={k}>{k}</option>)}</select>
       </div>
       <div className="ks-pair">
-        <select className="ks-select" aria-label="Локация" disabled={notMode} value={fLoc} onChange={e => setFLoc(e.target.value)}><option value="">Все локации</option>{options.locs.map(l => <option key={l}>{l}</option>)}</select>
-        <select className="ks-select" aria-label="Выдача" disabled={notMode} value={fIssue} onChange={e => setFIssue(e.target.value as '' | 'yes' | 'no')}><option value="">Выдача: любая</option><option value="yes">Выдано</option><option value="no">Не выдано</option></select>
+        <select className="ks-select" aria-label={tr('Локация')} disabled={notMode} value={fLoc} onChange={e => setFLoc(e.target.value)}><option value="">{tr('Все локации')}</option>{options.locs.map(l => <option key={l}>{l}</option>)}</select>
+        <select className="ks-select" aria-label={tr('Выдача')} disabled={notMode} value={fIssue} onChange={e => setFIssue(e.target.value as '' | 'yes' | 'no')}><option value="">{tr('Выдача: любая')}</option><option value="yes">{tr('Выдано')}</option><option value="no">{tr('Не выдано')}</option></select>
       </div>
       <div className="ks-pair">
-        <select className="ks-select" aria-label="Заказ" disabled={!fKit} value={fKit ? fOrd : ''} onChange={e => setFOrd(e.target.value as '' | 'no')}><option value="">Заказ: любой</option><option value="no">Не заказан</option></select>
-        <select className="ks-select" aria-label="Статус" disabled={notMode} value={fStatus} onChange={e => setFStatus(e.target.value)}><option value="">Статус: любой</option>{ORDER_STATUSES.map(x => <option key={x.value} value={x.value}>{x.label}</option>)}<option value="cancelled">Отменен</option></select>
+        <select className="ks-select" aria-label={tr('Заказ')} disabled={!fKit} value={fKit ? fOrd : ''} onChange={e => setFOrd(e.target.value as '' | 'no')}><option value="">{tr('Заказ: любой')}</option><option value="no">{tr('Не заказан')}</option></select>
+        <select className="ks-select" aria-label={tr('Статус')} disabled={notMode} value={fStatus} onChange={e => setFStatus(e.target.value)}><option value="">{tr('Статус: любой')}</option>{ORDER_STATUSES.map(x => <option key={x.value} value={x.value}>{x.label}</option>)}<option value="cancelled">{tr('Отменен')}</option></select>
       </div>
       {orders && !notMode && (
         <div className="ks-tiles" style={{ marginBottom: 12, gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
-          <div className="ks-tile"><b>{sums.players}</b>игроков в списке</div>
-          <div className="ks-tile"><b>{gel(sums.total)}</b>заказано</div>
-          <div className="ks-tile"><b>{gel(sums.paid)}</b>оплачено</div>
-          <div className="ks-tile"><b style={{ color: sums.debt > 0 ? 'var(--ks-danger, #b3261e)' : undefined }}>{gel(sums.debt)}</b>долг</div>
+          <div className="ks-tile"><b>{sums.players}</b>{tr('игроков в списке')}</div>
+          <div className="ks-tile"><b>{gel(sums.total)}</b>{tr('заказано')}</div>
+          <div className="ks-tile"><b>{gel(sums.paid)}</b>{tr('оплачено')}</div>
+          <div className="ks-tile"><b style={{ color: sums.debt > 0 ? 'var(--ks-danger, #b3261e)' : undefined }}>{gel(sums.debt)}</b>{tr('долг')}</div>
         </div>
       )}
       <div className="ks-pair" style={{ marginBottom: 12 }}>
-        <button type="button" className="ks-btn secondary" disabled={exporting || !orders} onClick={() => void exportCsv('file')}>Скачать CSV</button>
-        <button type="button" className="ks-btn secondary" disabled={exporting || !orders} onClick={() => void exportCsv('copy')}>Скопировать</button>
+        <button type="button" className="ks-btn secondary" disabled={exporting || !orders} onClick={() => void exportCsv('file')}>{tr('Скачать CSV')}</button>
+        <button type="button" className="ks-btn secondary" disabled={exporting || !orders} onClick={() => void exportCsv('copy')}>{tr('Скопировать')}</button>
       </div>
       {exportMsg && <div role="status" className={exportMsg.ok ? 'ks-muted' : 'ks-error'} style={{ marginBottom: 12, fontSize: 13 }}>{exportMsg.text}</div>}
       {stepMsg && <div role={stepMsg.ok ? 'status' : 'alert'} className={stepMsg.ok ? 'ks-muted' : 'ks-error'} style={{ marginBottom: 12, fontSize: 13 }}>{stepMsg.text}</div>}
       {pickedOrders.length > 0 && (
         <div className="ks-card" style={{ marginBottom: 12 }}>
-          <div className="ks-line"><b>Выбрано: {pickedOrders.length}</b><button type="button" className="ks-btn secondary" disabled={!!stepBusy} onClick={() => setPicked(new Set())}>Снять выбор</button></div>
-          <button type="button" className="ks-btn" style={{ marginTop: 8 }} disabled={!!stepBusy} onClick={() => void stepMany()}>Перевести на шаг вперед</button>
+          <div className="ks-line"><b>{tr('Выбрано: {pickedOrdersN}', { pickedOrdersN: pickedOrders.length })}</b><button type="button" className="ks-btn secondary" disabled={!!stepBusy} onClick={() => setPicked(new Set())}>{tr('Снять выбор')}</button></div>
+          <button type="button" className="ks-btn" style={{ marginTop: 8 }} disabled={!!stepBusy} onClick={() => void stepMany()}>{tr('Перевести на шаг вперед')}</button>
         </div>
       )}
       {notMode ? (
         !notOrdered ? <Loading /> : notOrdered.length === 0 ? (
-          <EmptyState icon="box" title="Все заказали" text={`Нет активных игроков без заказа: ${fKit}.`} />
+          <EmptyState icon="box" title={tr('Все заказали')} text={tr('Нет активных игроков без заказа: {fKit}.', { fKit })} />
         ) : (
           <>
-            <div className="ks-tile" style={{ marginBottom: 12 }}><b>{notOrdered.length}</b>игроков без заказа: {fKit}</div>
-            {groupByGroupName(notOrdered, p => p.groups?.name ?? 'Без группы').map(([group, items]) => (
+            <div className="ks-tile" style={{ marginBottom: 12 }}><b>{notOrdered.length}</b>{tr('игроков без заказа: {fKit}', { fKit })}</div>
+            {groupByGroupName(notOrdered, p => p.groups?.name ?? tr('Без группы')).map(([group, items]) => (
               <details className="ks-group" key={group} open={!!fGroup || !!q.trim()}>
-                <summary><div className="ks-line"><b>{group}</b><span className="muted">{items.length} игр.</span></div></summary>
-                {items.map(p => <ListRow key={p.id} avatar={p.full_name} title={p.full_name} sub={[`не заказано: ${fKit}`]} />)}
+                <summary><div className="ks-line"><b>{group}</b><span className="muted">{tr('{itemsN} игр.', { itemsN: items.length })}</span></div></summary>
+                {items.map(p => <ListRow key={p.id} avatar={p.full_name} title={p.full_name} sub={[tr('не заказано: {fKit}', { fKit })]} />)}
               </details>
             ))}
           </>
         )
       ) : !orders ? <Loading /> : shown.length === 0 ? (
-        <EmptyState icon="box" title="Заказов нет" text="Измените фильтр или создайте заказ." />
+        <EmptyState icon="box" title={tr('Заказов нет')} text={tr('Измените фильтр или создайте заказ.')} />
       ) : (
-        groupByGroupName(shown, o => o.players?.groups?.name ?? 'Без группы').map(([group, items]) => (
+        groupByGroupName(shown, o => o.players?.groups?.name ?? tr('Без группы')).map(([group, items]) => (
           <details className="ks-group" key={group} open={!!fGroup || !!q.trim()}>
-            <summary><div className="ks-line"><b>{group}</b><span className="muted">{items.length} заказ.</span></div></summary>
+            <summary><div className="ks-line"><b>{group}</b><span className="muted">{tr('{itemsN} заказ.', { itemsN: items.length })}</span></div></summary>
             {items.map(o => (
               <Fragment key={o.id}>
               <ListRow
                 avatar={o.players?.full_name ?? '—'}
-                title={o.players?.full_name ?? 'Игрок'}
-                sub={[[...new Set(o.equipment_order_lines.map(l => l.kit))].join(' + ') || 'без позиций', `${o.ordered_on ? fmtDate(o.ordered_on) : 'без даты'} · ${orderStatusLabel(o.status)} · выдано: ${issueState(o)}${missingOf(o).length ? ` · не заполнено: ${missingOf(o).join(', ')}${missingOf(o).includes('номер') && o.player_id && numbers.has(o.player_id) ? ` (номер ${numbers.get(o.player_id)} есть в другом заказе)` : ''}` : ''}`]}
+                title={o.players?.full_name ?? tr('Игрок')}
+                sub={[[...new Set(o.equipment_order_lines.map(l => l.kit))].join(' + ') || tr('без позиций'), `${o.ordered_on ? fmtDate(o.ordered_on) : tr('без даты')} · ${orderStatusLabel(o.status)} · ${tr('выдано: {x}', { x: issueState(o) })}${missingOf(o).length ? tr(' · не заполнено: {join}{x}', { join: missingOf(o).join(', '), x: missingOf(o).includes(tr('номер')) && o.player_id && numbers.has(o.player_id) ? tr(' (номер {get} есть в другом заказе)', { get: numbers.get(o.player_id) }) : '' }) : ''}`]}
                 end={isCancelled(o)
-                  ? <Pill tone="neutral" dot>{o.paid > 0 ? `Отменен, оплачено ${gel(o.paid)}` : 'Отменен'}</Pill>
-                  : <Pill tone={o.paid >= o.total ? 'success' : 'danger'} dot>{o.paid >= o.total ? 'Оплачен' : `${o.paid} из ${gel(o.total)}`}</Pill>}
+                  ? <Pill tone="neutral" dot>{o.paid > 0 ? tr('Отменен, оплачено {x}', { x: gel(o.paid) }) : tr('Отменен')}</Pill>
+                  : <Pill tone={o.paid >= o.total ? 'success' : 'danger'} dot>{o.paid >= o.total ? tr('Оплачен') : tr('{paid} из {x}', { paid: o.paid, x: gel(o.total) })}</Pill>}
                 onClick={() => nav.push('order', { id: o.id })}
               />
               {(canStep(o) || needIssue(o)) && (
                 <div className="ks-line" style={{ margin: '0 0 12px', padding: '0 4px' }}>
                   {canStep(o) ? (
                     <>
-                      <label className="ks-check"><input type="checkbox" aria-label={`Выбрать: ${o.players?.full_name ?? 'заказ'}`} checked={picked.has(o.id)} disabled={!!stepBusy} onChange={e => setPicked(prev => { const n = new Set(prev); if (e.target.checked) n.add(o.id); else n.delete(o.id); return n; })} /><span>Выбрать</span></label>
-                      <button type="button" className="ks-btn secondary" disabled={!!stepBusy} onClick={() => void stepOne(o)}>Дальше: {orderStatusLabel(stepOf(o))}</button>
+                      <label className="ks-check"><input type="checkbox" aria-label={tr('Выбрать: {x}', { x: o.players?.full_name ?? tr('заказ') })} checked={picked.has(o.id)} disabled={!!stepBusy} onChange={e => setPicked(prev => { const n = new Set(prev); if (e.target.checked) n.add(o.id); else n.delete(o.id); return n; })} /><span>{tr('Выбрать')}</span></label>
+                      <button type="button" className="ks-btn secondary" disabled={!!stepBusy} onClick={() => void stepOne(o)}>{tr('Дальше: {x}', { x: orderStatusLabel(stepOf(o)) })}</button>
                     </>
-                  ) : <span className="muted">Сначала отметьте выдачу всех вещей</span>}
+                  ) : <span className="muted">{tr('Сначала отметьте выдачу всех вещей')}</span>}
                 </div>
               )}
               </Fragment>
@@ -471,7 +474,7 @@ function Catalog({ onBack }: { onBack: () => void }) {
     const r = await supabase.rpc('eq_sizes_save', { k: kit.trim(), sizes: parsedSizes });
     setBusy(false);
     if (r.error) return setSizesMsg({ ok: false, text: errText(r.error.message) });
-    setSizesMsg({ ok: true, text: parsedSizes.length ? 'Размеры сохранены. Родитель увидит их при заказе.' : 'Размеры убраны: родитель эту вещь заказать не сможет, пока их нет.' });
+    setSizesMsg({ ok: true, text: parsedSizes.length ? tr('Размеры сохранены. Родитель увидит их при заказе.') : tr('Размеры убраны: родитель эту вещь заказать не сможет, пока их нет.') });
     setSizesReload(n => n + 1);
   };
   const save = async () => {
@@ -479,7 +482,7 @@ function Catalog({ onBack }: { onBack: () => void }) {
     const r = await supabase.rpc('eq_catalog_save', { k: kit, pr: num(price), d: today() });
     setBusy(false);
     if (r.error) return setMsg({ ok: false, text: errText(r.error.message) });
-    setMsg({ ok: true, text: 'Сохранено. Старые заказы остаются по прежней цене.' });
+    setMsg({ ok: true, text: tr('Сохранено. Старые заказы остаются по прежней цене.') });
     setKit('');
     setPrice('');
     refresh();
@@ -487,22 +490,22 @@ function Catalog({ onBack }: { onBack: () => void }) {
   return (
     <main className="page">
       <BackNav onBack={onBack} managed />
-      <h1>Каталог</h1>
-      {!kits ? <Loading /> : kits.map(k => <ListRow key={k.kit} title={k.kit} sub={sizesReady ? [sizesBy[k.kit]?.length ? `Размеры: ${sizesBy[k.kit].join(', ')}` : 'Размеры не заданы'] : undefined} end={<b>{gel(k.price)}</b>} onClick={() => pickKit(k)} />)}
-      <h3>Позиция и цена</h3>
-      <p className="muted">Выберите позицию выше, чтобы изменить цену, или введите новое название. Новая цена действует с сегодняшнего дня.</p>
-      <label className="field">Название<input value={kit} maxLength={80} onChange={e => setKit(e.target.value)} /></label>
-      <label className="field">Цена, ₾<input inputMode="decimal" value={price} onChange={e => setPrice(e.target.value)} /></label>
+      <h1>{tr('Каталог')}</h1>
+      {!kits ? <Loading /> : kits.map(k => <ListRow key={k.kit} title={k.kit} sub={sizesReady ? [sizesBy[k.kit]?.length ? tr('Размеры: {x}', { x: sizesBy[k.kit].join(', ') }) : tr('Размеры не заданы')] : undefined} end={<b>{gel(k.price)}</b>} onClick={() => pickKit(k)} />)}
+      <h3>{tr('Позиция и цена')}</h3>
+      <p className="muted">{tr('Выберите позицию выше, чтобы изменить цену, или введите новое название. Новая цена действует с сегодняшнего дня.')}</p>
+      <label className="field">{tr('Название')}<input value={kit} maxLength={80} onChange={e => setKit(e.target.value)} /></label>
+      <label className="field">{tr('Цена, ₾')}<input inputMode="decimal" value={price} onChange={e => setPrice(e.target.value)} /></label>
       {msg && <p className={msg.ok ? 'muted' : 'error'}>{msg.text}</p>}
-      <button type="button" className="ks-btn" disabled={busy || !kit.trim() || price.trim() === '' || Number.isNaN(num(price))} onClick={() => void save()}>Сохранить</button>
-      <h3>Размеры</h3>
-      <p className="muted">Выберите позицию выше и перечислите размеры через запятую (например: 28-30, 31-33, 34-36). Для вещи без размера (шапка) напишите: Единый, родитель выберет ее без размера. Без размеров вещь родитель заказать не сможет.</p>
-      <label className="field">Размеры<input aria-label="Размеры позиции" value={sizesText} disabled={!inCatalog} onChange={e => setSizesText(e.target.value)} /></label>
-      {sizesState === 'loading' && <p className="muted">Загружаю размеры…</p>}
-      {sizesState === 'error' && <p className="error">Не удалось загрузить размеры, поэтому менять их сейчас нельзя. <button type="button" className="ks-btn secondary" onClick={() => { setSizesState('loading'); setSizesReload(n => n + 1); }}>Повторить</button></p>}
-      {sizesReady && kit.trim() && !kits?.some(k => k.kit === kit.trim()) && <p className="muted">Сначала сохраните позицию с ценой, потом задайте размеры.</p>}
+      <button type="button" className="ks-btn" disabled={busy || !kit.trim() || price.trim() === '' || Number.isNaN(num(price))} onClick={() => void save()}>{tr('Сохранить')}</button>
+      <h3>{tr('Размеры')}</h3>
+      <p className="muted">{tr('Выберите позицию выше и перечислите размеры через запятую (например: 28-30, 31-33, 34-36). Для вещи без размера (шапка) напишите: {oneSize}, родитель выберет ее без размера. Без размеров вещь родитель заказать не сможет.', { oneSize: ONE_SIZE })}</p>
+      <label className="field">{tr('Размеры')}<input aria-label={tr('Размеры позиции')} value={sizesText} disabled={!inCatalog} onChange={e => setSizesText(e.target.value)} /></label>
+      {sizesState === 'loading' && <p className="muted">{tr('Загружаю размеры…')}</p>}
+      {sizesState === 'error' && <p className="error">{tr('Не удалось загрузить размеры, поэтому менять их сейчас нельзя.')} <button type="button" className="ks-btn secondary" onClick={() => { setSizesState('loading'); setSizesReload(n => n + 1); }}>{tr('Повторить')}</button></p>}
+      {sizesReady && kit.trim() && !kits?.some(k => k.kit === kit.trim()) && <p className="muted">{tr('Сначала сохраните позицию с ценой, потом задайте размеры.')}</p>}
       {sizesMsg && <p className={sizesMsg.ok ? 'muted' : 'error'}>{sizesMsg.text}</p>}
-      <button type="button" className="ks-btn secondary" disabled={busy || !inCatalog} onClick={() => void saveSizes()}>Сохранить размеры</button>
+      <button type="button" className="ks-btn secondary" disabled={busy || !inCatalog} onClick={() => void saveSizes()}>{tr('Сохранить размеры')}</button>
     </main>
   );
 }
@@ -516,10 +519,9 @@ function RequirementEditor({ onBack }: { onBack: () => void }) {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   useEffect(() => {
     void (async () => {
-      const c = await supabase.from('clubs').select('id').limit(1);
-      if (c.error) return setError(errMsg(c.error));
-      const cid = ((c.data ?? []) as { id: string }[])[0]?.id ?? null;
-      if (!cid) return setError('Клуб не найден');
+      const { id: cid, error: clubError } = await settingsClub();
+      if (clubError) return setError(errMsg(clubError));
+      if (!cid) return setError(tr('Клуб не найден'));
       setClubId(cid);
       const r = await supabase.from('club_settings').select('value').eq('club_id', cid).eq('key', EQUIPMENT_REQUIRED_KEY).eq('scope', '').maybeSingle();
       if (r.error) return setError(errMsg(r.error));
@@ -530,23 +532,23 @@ function RequirementEditor({ onBack }: { onBack: () => void }) {
     if (!clubId || text === null) return;
     setBusy(true);
     setMsg(null);
-    const r = await supabase.from('club_settings').upsert({ club_id: clubId, key: EQUIPMENT_REQUIRED_KEY, scope: '', value: text.trim(), updated_at: today() }, { onConflict: 'club_id,key,scope' });
+    const r = await writeSetting(clubId, EQUIPMENT_REQUIRED_KEY, '', text.trim());
     setBusy(false);
-    setMsg(r.error ? { ok: false, text: 'Не удалось сохранить текст.' } : { ok: true, text: 'Текст сохранен. Родители увидят его сразу.' });
+    setMsg(r.error ? { ok: false, text: tr('Не удалось сохранить текст.') } : { ok: true, text: tr('Текст сохранен. Родители увидят его сразу.') });
   };
-  if (error) return <Failure title="Не удалось загрузить текст" text={error} onRetry={() => { setError(null); onBack(); }} />;
+  if (error) return <Failure title={tr('Не удалось загрузить текст')} text={error} onRetry={() => { setError(null); onBack(); }} />;
   return (
     <main className="page">
       <BackNav onBack={onBack} managed />
-      <h1>Требование к форме</h1>
-      <p className="muted">Этот текст видят родители в экипировке. Пишите только утвержденные условия: сроки, состав и цены без согласования не добавляйте.</p>
+      <h1>{tr('Требование к форме')}</h1>
+      <p className="muted">{tr('Этот текст видят родители в экипировке. Пишите только утвержденные условия: сроки, состав и цены без согласования не добавляйте.')}</p>
       {text === null ? <Loading /> : (
         <>
-          <ExpandableTextarea label="Требование к форме" rows={6} maxLength={1000} value={text} onChange={setText} />
+          <ExpandableTextarea label={tr('Требование к форме')} rows={6} maxLength={1000} value={text} onChange={setText} />
           {msg && <p className={msg.ok ? 'muted' : 'error'}>{msg.text}</p>}
-          <button type="button" className="ks-btn" disabled={busy || !text.trim()} onClick={() => void save()}>Сохранить</button>
+          <button type="button" className="ks-btn" disabled={busy || !text.trim()} onClick={() => void save()}>{tr('Сохранить')}</button>
           <div style={{ height: 8 }} />
-          <button type="button" className="ks-btn secondary" disabled={busy || text === EQUIPMENT_REQUIRED_TEXT} onClick={() => setText(EQUIPMENT_REQUIRED_TEXT)}>Вернуть утвержденный текст</button>
+          <button type="button" className="ks-btn secondary" disabled={busy || text === EQUIPMENT_REQUIRED_TEXT} onClick={() => setText(EQUIPMENT_REQUIRED_TEXT)}>{tr('Вернуть утвержденный текст')}</button>
         </>
       )}
     </main>
@@ -613,16 +615,16 @@ function NewOrder({ onBack, onDone }: { onBack: () => void; onDone: () => void }
   return (
     <main className="page">
       <BackNav onBack={onBack} managed />
-      <h1>Новый заказ</h1>
+      <h1>{tr('Новый заказ')}</h1>
       {player ? (
-        <ListRow avatar={player.full_name} title={player.full_name} end={<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} onClick={() => setPlayer(null)}>Сменить</button>} />
+        <ListRow avatar={player.full_name} title={player.full_name} end={<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} onClick={() => setPlayer(null)}>{tr('Сменить')}</button>} />
       ) : (
         <>
-          <SearchInput label="Найти игрока" placeholder="Фамилия или имя (от 2 букв)" value={q} onChange={setQ} suggestions={found.map(f => f.full_name)} />
+          <SearchInput label={tr('Найти игрока')} placeholder={tr('Фамилия или имя (от 2 букв)')} value={q} onChange={setQ} suggestions={found.map(f => f.full_name)} />
           {found.map(p => <ListRow key={p.id} avatar={p.full_name} title={p.full_name} onClick={() => { setPlayer(p); if (!loc.trim() && p.groups?.location) setLoc(p.groups.location); void prefillNumber(p.id); }} />)}
         </>
       )}
-      <h3>Что заказываем</h3>
+      <h3>{tr('Что заказываем')}</h3>
       {!kits ? <Loading /> : kits.map(k => {
         const v = pick[k.kit];
         return (
@@ -633,24 +635,24 @@ function NewOrder({ onBack, onDone }: { onBack: () => void; onDone: () => void }
             </label>
             {v && (
               <div className="two" style={{ marginTop: 8 }}>
-                <input aria-label={`Размер: ${k.kit}`} placeholder="Размер" value={v.size} onChange={e => setPick(p => ({ ...p, [k.kit]: { ...v, size: e.target.value } }))} />
-                <input aria-label={`Количество: ${k.kit}`} type="number" min={1} max={10} value={v.quantity} onChange={e => setPick(p => ({ ...p, [k.kit]: { ...v, quantity: Math.max(1, Math.min(10, Number(e.target.value) || 1)) } }))} />
+                <input aria-label={tr('Размер: {kit}', { kit: k.kit })} placeholder={tr('Размер')} value={v.size} onChange={e => setPick(p => ({ ...p, [k.kit]: { ...v, size: e.target.value } }))} />
+                <input aria-label={tr('Количество: {kit}', { kit: k.kit })} type="number" min={1} max={10} value={v.quantity} onChange={e => setPick(p => ({ ...p, [k.kit]: { ...v, quantity: Math.max(1, Math.min(10, Number(e.target.value) || 1)) } }))} />
               </div>
             )}
           </div>
         );
       })}
-      <label className="field">Надпись<input value={insc} maxLength={40} onChange={e => setInsc(e.target.value)} /></label>
-      <label className="field">Номер<input value={number} maxLength={10} onChange={e => setNumber(e.target.value)} /></label>
+      <label className="field">{tr('Надпись')}<input value={insc} maxLength={40} onChange={e => setInsc(e.target.value)} /></label>
+      <label className="field">{tr('Номер')}<input value={number} maxLength={10} onChange={e => setNumber(e.target.value)} /></label>
       {numberNote && <p className="ks-callout" role="status">{numberNote}</p>}
-      <label className="field">Локация<input value={loc} maxLength={40} onChange={e => setLoc(e.target.value)} /></label>
-      <div style={{ marginTop: 12 }}><SwitchRow id="inst" label="Рассрочка" checked={inst} onChange={setInst} /></div>
-      <label className="field">Своя сумма, ₾ (только если нужна не каталожная цена; иначе пусто)<input inputMode="decimal" value={custom} onChange={e => setCustom(e.target.value)} /></label>
-      {discError && <p className="error">Скидка не рассчитана: исправьте настройку в «Настройках клуба». {discError}</p>}
-      <p className="muted">По каталогу: {gel(total)}</p>
-      {custom.trim() === '' && <p className="muted">Скидку на комплект, если она положена, система посчитает сама после создания заказа.</p>}
+      <label className="field">{tr('Локация')}<input value={loc} maxLength={40} onChange={e => setLoc(e.target.value)} /></label>
+      <div style={{ marginTop: 12 }}><SwitchRow id="inst" label={tr('Рассрочка')} checked={inst} onChange={setInst} /></div>
+      <label className="field">{tr('Своя сумма, ₾ (только если нужна не каталожная цена; иначе пусто)')}<input inputMode="decimal" value={custom} onChange={e => setCustom(e.target.value)} /></label>
+      {discError && <p className="error">{tr('Скидка не рассчитана: исправьте настройку в «Настройках клуба». {discError}', { discError })}</p>}
+      <p className="muted">{tr('По каталогу: {x}', { x: gel(total) })}</p>
+      {custom.trim() === '' && <p className="muted">{tr('Скидку на комплект, если она положена, система посчитает сама после создания заказа.')}</p>}
       {err && <p className="error" style={{ marginBottom: 12 }}>{err}</p>}
-      <button type="button" className="ks-btn" style={{ marginTop: 16 }} disabled={busy || !player || Object.keys(pick).length === 0 || (custom.trim() !== '' && Number.isNaN(num(custom)))} onClick={() => void save()}>Создать заказ</button>
+      <button type="button" className="ks-btn" style={{ marginTop: 16 }} disabled={busy || !player || Object.keys(pick).length === 0 || (custom.trim() !== '' && Number.isNaN(num(custom)))} onClick={() => void save()}>{tr('Создать заказ')}</button>
     </main>
   );
 }
@@ -662,11 +664,11 @@ function LineEditor({ line, locked, last, busy, onSave, onRemove }: { line: Line
   const dirty = size.trim() !== (line.size ?? '') || qty !== line.quantity;
   return (
     <div>
-      <label className="field">Размер<input aria-label={`Размер: ${line.kit}`} placeholder="Например, 140" value={size} maxLength={40} onChange={e => setSize(e.target.value)} /></label>
-      <label className="field">Количество<input aria-label={`Количество: ${line.kit}`} type="number" inputMode="numeric" min={1} max={10} value={qty} disabled={locked} onChange={e => setQty(Math.max(1, Math.min(10, Number(e.target.value) || 1)))} /></label>
+      <label className="field">{tr('Размер')}<input aria-label={tr('Размер: {kit}', { kit: line.kit })} placeholder={tr('Например, 140')} value={size} maxLength={40} onChange={e => setSize(e.target.value)} /></label>
+      <label className="field">{tr('Количество')}<input aria-label={tr('Количество: {kit}', { kit: line.kit })} type="number" inputMode="numeric" min={1} max={10} value={qty} disabled={locked} onChange={e => setQty(Math.max(1, Math.min(10, Number(e.target.value) || 1)))} /></label>
       <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-        <button type="button" className="ks-btn" style={{ flex: 1 }} disabled={busy || !dirty} onClick={() => onSave(size, qty)}>Сохранить</button>
-        {!locked && !last && <button type="button" className="ks-btn secondary" style={{ flex: 1 }} disabled={busy} onClick={onRemove}>Убрать</button>}
+        <button type="button" className="ks-btn" style={{ flex: 1 }} disabled={busy || !dirty} onClick={() => onSave(size, qty)}>{tr('Сохранить')}</button>
+        {!locked && !last && <button type="button" className="ks-btn secondary" style={{ flex: 1 }} disabled={busy} onClick={onRemove}>{tr('Убрать')}</button>}
       </div>
     </div>
   );
@@ -721,15 +723,15 @@ function OrderView({ order, knownNumber, onBack, onChanged }: { order: Order; kn
   // Скидка на комплект считается в базе (0208) при создании, правке, отмене и восстановлении заказа. Кнопка «Пересчитать» нужна после
   // исправления настроек или для проверки: показываем предпросмотр сервера и применяем его же расчет после подтверждения.
   const offerBundle = async (fresh: Order) => {
-    if (!fresh.player_id) return setMsg({ ok: true, text: 'Скидку посчитать нельзя: у заказа нет игрока.' });
+    if (!fresh.player_id) return setMsg({ ok: true, text: tr('Скидку посчитать нельзя: у заказа нет игрока.') });
     const r = await supabase.rpc('eq_bundle_preview', { p: fresh.player_id });
     if (r.error) return setMsg({ ok: false, text: errText(r.error.message) });
     const pv = (r.data ?? {}) as BundlePreview;
-    if (pv.state === 'unchecked') return setMsg({ ok: false, text: 'Скидка не рассчитана: исправьте настройки скидки в «Настройках клуба».' });
-    if (!pv.changed) return setMsg({ ok: true, text: 'Суммы заказов игрока уже верные.' });
-    const yes = await ask(bundleAsk('Пересчитать суммы по скидке на комплект?', fresh.players?.full_name ?? 'Игрок', pv, 'Применить'));
+    if (pv.state === 'unchecked') return setMsg({ ok: false, text: tr('Скидка не рассчитана: исправьте настройки скидки в «Настройках клуба».') });
+    if (!pv.changed) return setMsg({ ok: true, text: tr('Суммы заказов игрока уже верные.') });
+    const yes = await ask(bundleAsk(tr('Пересчитать суммы по скидке на комплект?'), fresh.players?.full_name ?? tr('Игрок'), pv, tr('Применить')));
     if (!yes) return;
-    await run('edit', () => supabase.rpc('eq_bundle_recalc', { p: fresh.player_id, mode: 'manual', expect: pv.fingerprint ?? null }), 'Суммы пересчитаны.');
+    await run('edit', () => supabase.rpc('eq_bundle_recalc', { p: fresh.player_id, mode: 'manual', expect: pv.fingerprint ?? null }), tr('Суммы пересчитаны.'));
   };
   const run = async (key: string, f: () => PromiseLike<{ error: { message: string } | null }>, ok?: string) => {
     setBusy(key);
@@ -756,80 +758,80 @@ function OrderView({ order, knownNumber, onBack, onChanged }: { order: Order; kn
   const stepBack = async () => {
     const prev = prevStatus(o.status);
     if (!prev) return;
-    if (!(await ask({ title: 'Вернуть статус?', lines: [['Игрок', o.players?.full_name ?? 'Игрок'], ['Сейчас', orderStatusLabel(o.status)], ['Будет', orderStatusLabel(prev)]], note: 'Возврат попадет в историю статусов.', confirmLabel: 'Вернуть' }))) return;
-    await run('status', () => supabase.rpc('eq_set_order_status', { o: o.id, st: prev }), 'Статус возвращен.');
+    if (!(await ask({ title: tr('Вернуть статус?'), lines: [[tr('Игрок'), o.players?.full_name ?? tr('Игрок')], [tr('Сейчас'), orderStatusLabel(o.status)], [tr('Будет'), orderStatusLabel(prev)]], note: tr('Возврат попадет в историю статусов.'), confirmLabel: tr('Вернуть') }))) return;
+    await run('status', () => supabase.rpc('eq_set_order_status', { o: o.id, st: prev }), tr('Статус возвращен.'));
   };
   const removeLine = async (l: Line) => {
     if (!l.id) return;
-    if (!(await ask({ title: 'Убрать вещь из заказа?', lines: [['Игрок', o.players?.full_name ?? 'Игрок'], ['Вещь', `${l.kit}${l.size ? ` (${l.size})` : ''} × ${l.quantity}`]], note: 'Сумма заказа уменьшится на стоимость вещи.', confirmLabel: 'Убрать', danger: true }))) return;
-    await run(`rm-${l.id}`, () => supabase.rpc('eq_delete_line', { l: l.id }), 'Вещь убрана.');
+    if (!(await ask({ title: tr('Убрать вещь из заказа?'), lines: [[tr('Игрок'), o.players?.full_name ?? tr('Игрок')], [tr('Вещь'), `${l.kit}${l.size ? ` (${l.size})` : ''} × ${l.quantity}`]], note: tr('Сумма заказа уменьшится на стоимость вещи.'), confirmLabel: tr('Убрать'), danger: true }))) return;
+    await run(`rm-${l.id}`, () => supabase.rpc('eq_delete_line', { l: l.id }), tr('Вещь убрана.'));
   };
   // Отмена и восстановление (#471, 0185): только администратор; платежи и суммы не меняются.
   const cancelOrder = async () => {
     const why = cancelReason.trim();
-    if (!why) return setMsg({ ok: false, text: 'Укажите причину отмены.' });
-    if (!(await ask({ title: 'Отменить заказ?', lines: [['Игрок', o.players?.full_name ?? 'Игрок'], ['Сумма', gel(o.total)], ['Оплачено', gel(o.paid)], ['Причина', why]], note: o.paid > 0 ? 'Оплата останется на заказе. Возврат денег решает администратор отдельно.' : 'Заказ можно будет восстановить.', confirmLabel: 'Отменить заказ', danger: true }))) return;
-    if (await run('cancel', () => supabase.rpc('eq_cancel_order', { o: o.id, reason: why }), 'Заказ отменен.')) setCancelReason('');
+    if (!why) return setMsg({ ok: false, text: tr('Укажите причину отмены.') });
+    if (!(await ask({ title: tr('Отменить заказ?'), lines: [[tr('Игрок'), o.players?.full_name ?? tr('Игрок')], [tr('Сумма'), gel(o.total)], [tr('Оплачено'), gel(o.paid)], [tr('Причина'), why]], note: o.paid > 0 ? tr('Оплата останется на заказе. Возврат денег решает администратор отдельно.') : tr('Заказ можно будет восстановить.'), confirmLabel: tr('Отменить заказ'), danger: true }))) return;
+    if (await run('cancel', () => supabase.rpc('eq_cancel_order', { o: o.id, reason: why }), tr('Заказ отменен.'))) setCancelReason('');
   };
   // Восстановление меняет скидку на комплект: сначала предпросмотр сервера, подтверждение с суммами до и после, потом вызов с confirm = true.
   const restoreOrder = async () => {
     const r = await supabase.rpc('eq_restore_preview', { o: o.id });
     if (r.error) return setMsg({ ok: false, text: errText(r.error.message) });
     const pv = (r.data ?? {}) as BundlePreview;
-    const yes = await ask(bundleAsk('Восстановить заказ?', o.players?.full_name ?? 'Игрок', pv, 'Восстановить', 'Заказ вернется в статус, который был до отмены.'));
+    const yes = await ask(bundleAsk(tr('Восстановить заказ?'), o.players?.full_name ?? tr('Игрок'), pv, tr('Восстановить'), tr('Заказ вернется в статус, который был до отмены.')));
     if (!yes) return;
-    await run('restore', () => supabase.rpc('eq_restore_order', { o: o.id, note: null, expect: pv.fingerprint ?? null }), 'Заказ восстановлен.');
+    await run('restore', () => supabase.rpc('eq_restore_order', { o: o.id, note: null, expect: pv.fingerprint ?? null }), tr('Заказ восстановлен.'));
   };
   // Отмена оплаты и возврат денег (#471, 0188): только администратор, причина обязательна.
   const reversePayment = async (p: Pay) => {
-    if (!(await ask({ title: 'Отменить оплату?', lines: [['Игрок', o.players?.full_name ?? 'Игрок'], ['Оплата', `${fmtDate(p.paid_on)} · ${gel(Number(p.amount))}`], ['Причина', reason.trim()]], note: 'Появится запись с минусом на ту же сумму. Саму оплату удалить нельзя.', confirmLabel: 'Отменить', danger: true }))) return;
-    if (await run(`rev-${p.id}`, () => supabase.rpc('eq_reverse_payment', { pid: p.id, note: reason.trim(), req: newKey() }), 'Оплата отменена.')) setReason('');
+    if (!(await ask({ title: tr('Отменить оплату?'), lines: [[tr('Игрок'), o.players?.full_name ?? tr('Игрок')], [tr('Оплата'), `${fmtDate(p.paid_on)} · ${gel(Number(p.amount))}`], [tr('Причина'), reason.trim()]], note: tr('Появится запись с минусом на ту же сумму. Саму оплату удалить нельзя.'), confirmLabel: tr('Отменить'), danger: true }))) return;
+    if (await run(`rev-${p.id}`, () => supabase.rpc('eq_reverse_payment', { pid: p.id, note: reason.trim(), req: newKey() }), tr('Оплата отменена.'))) setReason('');
   };
   const refund = async () => {
     const amt = num(refundAmt);
-    if (!(await ask({ title: 'Записать возврат?', lines: [['Игрок', o.players?.full_name ?? 'Игрок'], ['Сумма', gel(amt)], ['Способ', method], ['Причина', reason.trim()]], note: 'Появится запись возврата с минусом. Деньги возвращаются вручную, итог заказа не меняется.', confirmLabel: 'Записать возврат', danger: true }))) return;
-    if (await run('refund', () => supabase.rpc('eq_refund', { o: o.id, amt, d: null, mth: method, note: reason.trim(), req: refundKey.current }), 'Возврат записан.')) { setRefundAmt(''); setReason(''); refundKey.current = newKey(); }
+    if (!(await ask({ title: tr('Записать возврат?'), lines: [[tr('Игрок'), o.players?.full_name ?? tr('Игрок')], [tr('Сумма'), gel(amt)], [tr('Способ'), tr(method)], [tr('Причина'), reason.trim()]], note: tr('Появится запись возврата с минусом. Деньги возвращаются вручную, итог заказа не меняется.'), confirmLabel: tr('Записать возврат'), danger: true }))) return;
+    if (await run('refund', () => supabase.rpc('eq_refund', { o: o.id, amt, d: null, mth: method, note: reason.trim(), req: refundKey.current }), tr('Возврат записан.'))) { setRefundAmt(''); setReason(''); refundKey.current = newKey(); }
   };
   const deleteOrder = async () => {
-    if (!(await ask({ title: 'Удалить заказ?', lines: [['Игрок', o.players?.full_name ?? 'Игрок'], ['Сумма', gel(o.total)]], note: 'Заказ будет удален. Отменить нельзя.', confirmLabel: 'Удалить', danger: true }))) return;
+    if (!(await ask({ title: tr('Удалить заказ?'), lines: [[tr('Игрок'), o.players?.full_name ?? tr('Игрок')], [tr('Сумма'), gel(o.total)]], note: tr('Заказ будет удален. Отменить нельзя.'), confirmLabel: tr('Удалить'), danger: true }))) return;
     if (await run('del', () => supabase.rpc('eq_delete_order', { o: o.id }))) setGone(true);
   };
   return (
     <main className="page">
       <BackNav onBack={onBack} managed />
-      <h1 style={{ overflowWrap: 'anywhere' }}>{o.players?.full_name ?? 'Заказ'}</h1>
-      <p className="muted">{o.ordered_on ? fmtDate(o.ordered_on) : 'Дата не указана'} · оплачено {gel(o.paid)} из {gel(o.total)}{o.installment ? ' · рассрочка' : ''}</p>
+      <h1 style={{ overflowWrap: 'anywhere' }}>{o.players?.full_name ?? tr('Заказ')}</h1>
+      <p className="muted">{o.ordered_on ? fmtDate(o.ordered_on) : tr('Дата не указана')} · {tr('оплачено {x} из {x2}', { x: gel(o.paid), x2: gel(o.total) })}{o.installment ? tr(' · рассрочка') : ''}</p>
       {msg && <p ref={msgRef} role={msg.ok ? 'status' : 'alert'} className={msg.ok ? 'muted' : 'error'}>{msg.text}</p>}
 
       {isCancelled(o) ? (
         <>
-          <h3>Заказ отменен</h3>
+          <h3>{tr('Заказ отменен')}</h3>
           <div className="ks-card">
-            <div className="ks-line"><b>Отменен</b>{o.cancelled_at && <span className="muted">{fmtDate(o.cancelled_at.slice(0, 10))}</span>}</div>
-            {o.cancel_reason && <p className="muted" style={{ marginTop: 8, overflowWrap: 'anywhere' }}>Причина: {o.cancel_reason}</p>}
-            <p className="muted" style={{ marginTop: 8 }}>{o.paid > 0 ? `Оплачено ${gel(o.paid)}: к возврату, решает администратор.` : 'Оплат по заказу нет.'} Вещи, оплату и данные отмененного заказа менять нельзя.</p>
+            <div className="ks-line"><b>{tr('Отменен')}</b>{o.cancelled_at && <span className="muted">{fmtDate(o.cancelled_at.slice(0, 10))}</span>}</div>
+            {o.cancel_reason && <p className="muted" style={{ marginTop: 8, overflowWrap: 'anywhere' }}>{tr('Причина: {cancel_reason}', { cancel_reason: o.cancel_reason })}</p>}
+            <p className="muted" style={{ marginTop: 8 }}>{o.paid > 0 ? tr('Оплачено {x}: к возврату, решает администратор.', { x: gel(o.paid) }) : tr('Оплат по заказу нет.')} {tr('Вещи, оплату и данные отмененного заказа менять нельзя.')}</p>
             <div className="ks-muted" style={{ fontSize: 13, marginTop: 8 }}>
-              {o.equipment_order_lines.map((l, i) => <div key={i}>{l.kit}{l.size ? ` (${l.size})` : ''} × {l.quantity}{issued.has(l.kit) ? ' · выдано' : ''}</div>)}
+              {o.equipment_order_lines.map((l, i) => <div key={i}>{l.kit}{l.size ? ` (${l.size})` : ''} × {l.quantity}{issued.has(l.kit) ? tr(' · выдано') : ''}</div>)}
             </div>
-            <button type="button" className="ks-btn" style={{ marginTop: 8 }} disabled={busy === 'restore'} onClick={() => void restoreOrder()}>Восстановить заказ</button>
+            <button type="button" className="ks-btn" style={{ marginTop: 8 }} disabled={busy === 'restore'} onClick={() => void restoreOrder()}>{tr('Восстановить заказ')}</button>
           </div>
           {confirmDialog}
         </>
       ) : <>
-      <h3>Статус заказа</h3>
+      <h3>{tr('Статус заказа')}</h3>
       <div className="ks-card">
-        <div className="ks-line"><b>{orderStatusLabel(o.status)}</b>{lastStatusDate(hist) && <span className="muted">с {fmtDate(lastStatusDate(hist) as string)}</span>}</div>
+        <div className="ks-line"><b>{orderStatusLabel(o.status)}</b>{lastStatusDate(hist) && <span className="muted">{tr('с {x}', { x: fmtDate(lastStatusDate(hist) as string) })}</span>}</div>
         {nextStatus(o.status) === 'issued' && !allKitsIssued(o.equipment_order_lines, o.equipment_issues) && (
-          <p className="muted" style={{ marginTop: 8 }}>Статус «Выдан» станет доступен, когда будут выданы все вещи заказа.</p>
+          <p className="muted" style={{ marginTop: 8 }}>{tr('Статус «Выдан» станет доступен, когда будут выданы все вещи заказа.')}</p>
         )}
         {nextStatus(o.status) && (
-          <button type="button" className="ks-btn" style={{ marginTop: 8 }} disabled={busy === 'status' || (nextStatus(o.status) === 'issued' && !allKitsIssued(o.equipment_order_lines, o.equipment_issues))} onClick={() => void run('status', () => supabase.rpc('eq_set_order_status', { o: o.id, st: nextStatus(o.status) }), 'Статус обновлен.')}>
-            Перевести: {orderStatusLabel(nextStatus(o.status))}
+          <button type="button" className="ks-btn" style={{ marginTop: 8 }} disabled={busy === 'status' || (nextStatus(o.status) === 'issued' && !allKitsIssued(o.equipment_order_lines, o.equipment_issues))} onClick={() => void run('status', () => supabase.rpc('eq_set_order_status', { o: o.id, st: nextStatus(o.status) }), tr('Статус обновлен.'))}>
+            {tr('Перевести: {x}', { x: orderStatusLabel(nextStatus(o.status)) })}
           </button>
         )}
         {prevStatus(o.status) && (
           <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy === 'status'} onClick={() => void stepBack()}>
-            Вернуть: {orderStatusLabel(prevStatus(o.status))}
+            {tr('Вернуть: {x}', { x: orderStatusLabel(prevStatus(o.status)) })}
           </button>
         )}
         {hist.length > 0 && (
@@ -841,83 +843,83 @@ function OrderView({ order, knownNumber, onBack, onChanged }: { order: Order; kn
         )}
       </div>
 
-      <h3>Вещи и выдача</h3>
-      <label className="field">Кто выдает (для отметок)<input value={who} maxLength={40} onChange={e => setWho(e.target.value)} /></label>
+      <h3>{tr('Вещи и выдача')}</h3>
+      <label className="field">{tr('Кто выдает (для отметок)')}<input value={who} maxLength={40} onChange={e => setWho(e.target.value)} /></label>
       {kitsInOrder.map(k => {
         const lines = o.equipment_order_lines.filter(l => l.kit === k);
         const i = issued.get(k);
         return (
           <div className="ks-card" key={k}>
-            <div className="ks-line"><b>{k}</b><Pill tone={i ? 'success' : 'neutral'} dot>{i ? `Выдано ${fmtDate(i.issued_on)}` : 'Не выдано'}</Pill></div>
-            {i?.issued_by && <div className="ks-muted" style={{ fontSize: 13 }}>выдал: {i.issued_by}</div>}
+            <div className="ks-line"><b>{k}</b><Pill tone={i ? 'success' : 'neutral'} dot>{i ? tr('Выдано {x}', { x: fmtDate(i.issued_on) }) : tr('Не выдано')}</Pill></div>
+            {i?.issued_by && <div className="ks-muted" style={{ fontSize: 13 }}>{tr('выдал: {issued_by}', { issued_by: i.issued_by })}</div>}
             {lines.map((l, n) => l.id
               ? <LineEditor key={`${l.id}-${l.size}-${l.quantity}`} line={l} locked={!!i} last={o.equipment_order_lines.length <= 1} busy={busy === `ln-${l.id}` || busy === `rm-${l.id}`}
-                  onSave={(size, qty) => void run(`ln-${l.id}`, () => supabase.rpc('eq_edit_line', { l: l.id, sz: size, qty }), 'Сохранено.')} onRemove={() => void removeLine(l)} />
-              : <div key={n} className="ks-muted" style={{ fontSize: 13 }}>{l.size ?? 'размер не указан'} × {l.quantity}</div>)}
-            <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy === k} onClick={() => void run(k, () => supabase.rpc('eq_set_issued', { o: o.id, k, on_: !i, who }))}>{i ? 'Снять выдачу' : 'Отметить выдачу'}</button>
+                  onSave={(size, qty) => void run(`ln-${l.id}`, () => supabase.rpc('eq_edit_line', { l: l.id, sz: size, qty }), tr('Сохранено.'))} onRemove={() => void removeLine(l)} />
+              : <div key={n} className="ks-muted" style={{ fontSize: 13 }}>{l.size ?? tr('размер не указан')} × {l.quantity}</div>)}
+            <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy === k} onClick={() => void run(k, () => supabase.rpc('eq_set_issued', { o: o.id, k, on_: !i, who }))}>{i ? tr('Снять выдачу') : tr('Отметить выдачу')}</button>
           </div>
         );
       })}
 
-      <h3>Добавить вещь</h3>
+      <h3>{tr('Добавить вещь')}</h3>
       <div className="ks-card">
-        <label className="field">Вещь<select value={addKit} onChange={e => setAddKit(e.target.value)}><option value="">Выберите вещь</option>{(catalog ?? []).filter(k => !issued.has(k.kit)).map(k => <option key={k.kit} value={k.kit}>{k.kit} — {gel(k.price)}</option>)}</select></label>
-        <label className="field">Размер новой вещи<input value={addSize} maxLength={40} onChange={e => setAddSize(e.target.value)} /></label>
-        <button type="button" className="ks-btn secondary" disabled={busy === 'add' || !addKit} onClick={() => void run('add', () => supabase.rpc('eq_add_line', { o: o.id, k: addKit, sz: addSize, qty: 1 }), 'Вещь добавлена.').then(ok => { if (ok) { setAddKit(''); setAddSize(''); } })}>Добавить в заказ</button>
+        <label className="field">{tr('Вещь')}<select value={addKit} onChange={e => setAddKit(e.target.value)}><option value="">{tr('Выберите вещь')}</option>{(catalog ?? []).filter(k => !issued.has(k.kit)).map(k => <option key={k.kit} value={k.kit}>{k.kit} — {gel(k.price)}</option>)}</select></label>
+        <label className="field">{tr('Размер новой вещи')}<input value={addSize} maxLength={40} onChange={e => setAddSize(e.target.value)} /></label>
+        <button type="button" className="ks-btn secondary" disabled={busy === 'add' || !addKit} onClick={() => void run('add', () => supabase.rpc('eq_add_line', { o: o.id, k: addKit, sz: addSize, qty: 1 }), tr('Вещь добавлена.')).then(ok => { if (ok) { setAddKit(''); setAddSize(''); } })}>{tr('Добавить в заказ')}</button>
       </div>
 
-      <h3>Оплата</h3>
-      <label className="field">Способ оплаты<select value={method} onChange={e => setMethod(e.target.value)}><option value="">Выберите способ</option><option>Наличные</option><option>Перевод</option></select></label>
-      <label className="field">Сумма платежа, ₾<input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} /></label>
-      <label className="field">Дата платежа<input type="date" max={today()} value={payDate} onChange={e => { setPayDate(e.target.value); setPayDateErr(null); }} /></label>
+      <h3>{tr('Оплата')}</h3>
+      <label className="field">{tr('Способ оплаты')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option><option value="Наличные">{tr('Наличные')}</option><option value="Перевод">{tr('Перевод')}</option></select></label>
+      <label className="field">{tr('Сумма платежа, ₾')}<input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} /></label>
+      <label className="field">{tr('Дата платежа')}<input type="date" max={today()} value={payDate} onChange={e => { setPayDate(e.target.value); setPayDateErr(null); }} /></label>
       {payDateErr && <p className="ks-callout" role="alert">{payDateErr}</p>}
       <button type="button" className="ks-btn" disabled={busy === 'pay' || !method || !payDate || amount.trim() === '' || Number.isNaN(num(amount)) || num(amount) <= 0} onClick={() => {
-        if (payDate > today()) return setPayDateErr('Дата платежа не может быть в будущем.');
-        void run('pay', () => supabase.rpc('eq_add_payment', { o: o.id, amt: num(amount), d: payDate, mth: method, req: payKey.current }), 'Платеж записан.').then(ok => { if (ok) { setAmount(''); setPayDate(today()); payKey.current = newKey(); } });
-      }}>Записать платеж</button>
+        if (payDate > today()) return setPayDateErr(tr('Дата платежа не может быть в будущем.'));
+        void run('pay', () => supabase.rpc('eq_add_payment', { o: o.id, amt: num(amount), d: payDate, mth: method, req: payKey.current }), tr('Платеж записан.')).then(ok => { if (ok) { setAmount(''); setPayDate(today()); payKey.current = newKey(); } });
+      }}>{tr('Записать платеж')}</button>
 
       {pays.length > 0 && (
         <>
-          <h3>Журнал оплат</h3>
+          <h3>{tr('Журнал оплат')}</h3>
           <div className="ks-card">
             {pays.map(p => {
               const reversed = pays.some(x => x.cancels === p.id);
-              const kind = p.op === 'reversal' ? 'Отмена оплаты' : p.op === 'refund' ? 'Возврат' : p.op === 'opening_balance' ? 'Внесено до начала учета' : reversed ? 'Оплата отменена' : 'Оплата';
+              const kind = p.op === 'reversal' ? tr('Отмена оплаты') : p.op === 'refund' ? tr('Возврат') : p.op === 'opening_balance' ? tr('Внесено до начала учета') : reversed ? tr('Оплата отменена') : tr('Оплата');
               return (
                 <div className="ks-line" key={p.id} style={{ alignItems: 'flex-start', marginBottom: 12 }}>
                   <span style={{ overflowWrap: 'anywhere' }}>{p.op === 'opening_balance' ? kind : `${fmtDate(p.paid_on)} · ${kind}${p.method ? ` · ${p.method}` : ''}${p.note ? ` · ${p.note}` : ''}`}</span>
                   <b>{gel(Number(p.amount))}</b>
                   {p.op === 'payment' && !reversed && (
-                    <button type="button" className="ks-btn secondary" disabled={busy === `rev-${p.id}` || !reason.trim()} onClick={() => void reversePayment(p)}>Отменить оплату</button>
+                    <button type="button" className="ks-btn secondary" disabled={busy === `rev-${p.id}` || !reason.trim()} onClick={() => void reversePayment(p)}>{tr('Отменить оплату')}</button>
                   )}
                 </div>
               );
             })}
           </div>
-          <label className="field">Причина (для отмены оплаты и возврата)<input value={reason} maxLength={200} onChange={e => setReason(e.target.value)} /></label>
-          <label className="field">Сумма возврата, ₾<input inputMode="decimal" value={refundAmt} onChange={e => setRefundAmt(e.target.value)} /></label>
-          <button type="button" className="ks-btn secondary" disabled={busy === 'refund' || !method || !reason.trim() || refundAmt.trim() === '' || Number.isNaN(num(refundAmt)) || num(refundAmt) <= 0} onClick={() => void refund()}>Записать возврат</button>
+          <label className="field">{tr('Причина (для отмены оплаты и возврата)')}<input value={reason} maxLength={200} onChange={e => setReason(e.target.value)} /></label>
+          <label className="field">{tr('Сумма возврата, ₾')}<input inputMode="decimal" value={refundAmt} onChange={e => setRefundAmt(e.target.value)} /></label>
+          <button type="button" className="ks-btn secondary" disabled={busy === 'refund' || !method || !reason.trim() || refundAmt.trim() === '' || Number.isNaN(num(refundAmt)) || num(refundAmt) <= 0} onClick={() => void refund()}>{tr('Записать возврат')}</button>
         </>
       )}
 
-      <h3>Данные заказа</h3>
-      <label className="field">Надпись<input value={insc} maxLength={40} onChange={e => setInsc(e.target.value)} /></label>
-      <label className="field">Номер<input value={number} maxLength={10} onChange={e => setNumber(e.target.value)} /></label>
+      <h3>{tr('Данные заказа')}</h3>
+      <label className="field">{tr('Надпись')}<input value={insc} maxLength={40} onChange={e => setInsc(e.target.value)} /></label>
+      <label className="field">{tr('Номер')}<input value={number} maxLength={10} onChange={e => setNumber(e.target.value)} /></label>
       {numberNote && <p className="ks-callout" role="status">{numberNote}</p>}
-      {!number.trim() && knownNumber && <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} onClick={() => setNumber(knownNumber)}>Подставить номер {knownNumber} из другого заказа игрока</button>}
-      <label className="field">Дата заказа<input type="date" max={today()} value={orderedOn} onChange={e => setOrderedOn(e.target.value)} /></label>
-      <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy === 'date' || !orderedOn || orderedOn === (o.ordered_on ?? '')} onClick={() => void run('date', () => supabase.rpc('eq_set_order_date', { o: o.id, d: orderedOn }), 'Дата сохранена.')}>Сохранить дату</button>
-      <label className="field">Локация<input value={loc} maxLength={40} onChange={e => setLoc(e.target.value)} /></label>
-      <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy === 'edit'} onClick={() => void offerBundle(o)}>Пересчитать по скидке на комплект</button>
-      <label className="field">Сумма заказа, ₾<input inputMode="decimal" value={total} onChange={e => setTotal(e.target.value)} /></label>
-      <div style={{ marginTop: 12 }}><SwitchRow id="inst" label="Рассрочка" checked={inst} onChange={setInst} /></div>
-      <button type="button" className="ks-btn" style={{ marginTop: 16 }} disabled={busy === 'edit' || Number.isNaN(num(total))} onClick={() => void run('edit', () => supabase.rpc('eq_edit_order', { o: o.id, insc, num: number, inst, loc, new_total: num(total) }), 'Сохранено.')}>Сохранить</button>
+      {!number.trim() && knownNumber && <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} onClick={() => setNumber(knownNumber)}>{tr('Подставить номер {knownNumber} из другого заказа игрока', { knownNumber })}</button>}
+      <label className="field">{tr('Дата заказа')}<input type="date" max={today()} value={orderedOn} onChange={e => setOrderedOn(e.target.value)} /></label>
+      <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy === 'date' || !orderedOn || orderedOn === (o.ordered_on ?? '')} onClick={() => void run('date', () => supabase.rpc('eq_set_order_date', { o: o.id, d: orderedOn }), tr('Дата сохранена.'))}>{tr('Сохранить дату')}</button>
+      <label className="field">{tr('Локация')}<input value={loc} maxLength={40} onChange={e => setLoc(e.target.value)} /></label>
+      <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy === 'edit'} onClick={() => void offerBundle(o)}>{tr('Пересчитать по скидке на комплект')}</button>
+      <label className="field">{tr('Сумма заказа, ₾')}<input inputMode="decimal" value={total} onChange={e => setTotal(e.target.value)} /></label>
+      <div style={{ marginTop: 12 }}><SwitchRow id="inst" label={tr('Рассрочка')} checked={inst} onChange={setInst} /></div>
+      <button type="button" className="ks-btn" style={{ marginTop: 16 }} disabled={busy === 'edit' || Number.isNaN(num(total))} onClick={() => void run('edit', () => supabase.rpc('eq_edit_order', { o: o.id, insc, num: number, inst, loc, new_total: num(total) }), tr('Сохранено.'))}>{tr('Сохранить')}</button>
       <div style={{ height: 8 }} />
-      <h3>Отмена заказа</h3>
-      <label className="field">Причина отмены<input value={cancelReason} maxLength={200} onChange={e => setCancelReason(e.target.value)} /></label>
-      <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy === 'cancel' || !cancelReason.trim()} onClick={() => void cancelOrder()}>Отменить заказ</button>
+      <h3>{tr('Отмена заказа')}</h3>
+      <label className="field">{tr('Причина отмены')}<input value={cancelReason} maxLength={200} onChange={e => setCancelReason(e.target.value)} /></label>
+      <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy === 'cancel' || !cancelReason.trim()} onClick={() => void cancelOrder()}>{tr('Отменить заказ')}</button>
       <div style={{ height: 8 }} />
-      <button type="button" className="ks-btn secondary" disabled={busy === 'del'} onClick={() => void deleteOrder()}>Удалить заказ</button>
+      <button type="button" className="ks-btn secondary" disabled={busy === 'del'} onClick={() => void deleteOrder()}>{tr('Удалить заказ')}</button>
       {confirmDialog}
       </>}
     </main>

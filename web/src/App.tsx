@@ -1,3 +1,4 @@
+import { settingsClub } from './lib/settingWrite';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from './lib/supabase';
 import { loadMyChildren } from './lib/myChildren';
@@ -24,6 +25,7 @@ import BrowserLogin, { browserLoginEnabled } from './screens/BrowserLogin';
 import About from './screens/About';
 import Welcome from './screens/Welcome';
 import ParentSchedule from './screens/ParentSchedule';
+import ChildSchedule from './screens/ChildSchedule';
 import RoleSelect, { type Role } from './screens/RoleSelect';
 import More from './screens/More';
 import CoachMatches from './screens/CoachMatches';
@@ -37,7 +39,7 @@ import { coachBar } from './lib/coachMenu';
 import Stats from './screens/Stats';
 import TrainerLog from './screens/TrainerLog';
 import { DirtyGuardHost, NavProvider, NavRoot, clearNavStorage, useActiveRoot, useNavScope, useNavStore, useResetNav } from './nav';
-import { peekCampSlug, takeCampSlug } from './lib/startParam';
+import { peekCampSlug, peekOpenTarget, takeCampSlug, takeOpenTarget } from './lib/startParam';
 import { tr } from './i18n';
 
 const MODE_KEY = 'ks.parentMode';
@@ -255,8 +257,8 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
   useEffect(() => {
     if (!adminReal) return;
     void (async () => {
-      const c = await supabase.from('clubs').select('id').limit(1);
-      const cid = ((c.data ?? []) as { id: string }[])[0]?.id;
+      const { id: cid, error: clubError } = await settingsClub();
+      if (clubError) return;
       if (!cid) return;
       const st = await supabase.from('club_settings').select('value').eq('club_id', cid).eq('key', MENU_KEY).maybeSingle();
       if (!st.error) setBar(parseBar((st.data as { value: string } | null)?.value));
@@ -309,6 +311,23 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
     navStore.push('profile', { screen: 'ab.open', params: { id: 'camp' } });
     navStore.selectRoot('profile');
   }, [canCampLink, navStore]);
+  // Кнопка «Открыть приложение» под сообщением о записи (?open=booking, docs/BOT_BOOKING_BUTTON_ACCEPTANCE.md, О1):
+  // раз за запуск открываем «Расписание → Запись на занятия». Тренер с детьми сначала переходит в режим «Родитель».
+  const canBookingLink = Boolean(uid && loaded) && navReady && hasKids && !admin && !preview;
+  const scheduleAllowed = allowedRoots.includes('schedule');
+  useEffect(() => {
+    if (!canBookingLink || peekOpenTarget() !== 'booking') return;
+    if (canSwitch && !parentMode) {
+      setParentModeState(true);
+      writeParentMode(true);
+      return; // эффект повторится в режиме «Родитель»
+    }
+    takeOpenTarget();
+    if (coach || !scheduleAllowed) return;
+    navStore.backToRoot('schedule');
+    navStore.setUi('schedule', 0, 'ps.tab', 'booking');
+    navStore.selectRoot('schedule');
+  }, [canBookingLink, canSwitch, parentMode, coach, scheduleAllowed, navStore]);
   const cashItem = { value: 'cash' as Tab, label: tr('Касса'), icon: 'wallet' as const };
   if (!loaded) return <Splash />;
   if (profileError) return <Failure title={tr('Профиль недоступен')} text={profileError} onRetry={retryProfile} />;
@@ -340,7 +359,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
         ) : cur === 'matches' && childPlayer ? (
           <ChildMatches player={childPlayer} />
         ) : cur === 'schedule' ? (
-          <Schedule all editable={false} />
+          linked ? <ChildSchedule key={childPlayer?.id} /> : <Schedule all editable={false} />
         ) : (
           <About role={role} onChangeRole={() => (preview ? exitPreview() : setChangingRole(true))} />
         )}

@@ -1,3 +1,4 @@
+import { locale, tr } from '../i18n';
 export type ArticleAudience = 'guest' | 'parent' | 'both';
 export type ArticleStatus = 'draft' | 'published';
 export type ArticleSection = 'article' | 'news' | 'tournaments';
@@ -23,14 +24,14 @@ export interface ClubArticle {
 }
 
 export const AUDIENCE_LABEL: Record<ArticleAudience, string> = {
-  guest: 'Гостям',
-  parent: 'Родителям',
-  both: 'Всем',
+  guest: tr('Гостям'),
+  parent: tr('Родителям'),
+  both: tr('Всем'),
 };
 
 export const STATUS_LABEL: Record<ArticleStatus, string> = {
-  draft: 'Черновик',
-  published: 'Опубликовано',
+  draft: tr('Черновик'),
+  published: tr('Опубликовано'),
 };
 
 /** Аудитории, которые видит читатель. Общие статьи видят все. */
@@ -60,23 +61,23 @@ export function articleDate(value: string | null | undefined): string {
   if (!value) return '';
   const date = value.length > 10 ? new Date(value) : new Date(`${value}T12:00:00`);
   if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleDateString('ru', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Tbilisi' });
+  return date.toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Tbilisi' });
 }
 
 export const SECTION_LABEL: Record<ArticleSection, string> = {
-  article: 'Статьи',
-  news: 'Новости',
-  tournaments: 'Турниры и матчи',
+  article: tr('Статьи'),
+  news: tr('Новости'),
+  tournaments: tr('Турниры и матчи'),
 };
 
 export const SECTION_HINT: Record<ArticleSection, string> = {
-  article: 'Цели, правила и полезная информация',
-  news: 'Публикации клуба с указанием автора',
-  tournaments: 'Турниры, товарищеские матчи и как участвовать',
+  article: tr('Цели, правила и полезная информация'),
+  news: tr('Публикации клуба с указанием автора'),
+  tournaments: tr('Турниры, товарищеские матчи и как участвовать'),
 };
 
 export const SECTION_EMPTY: Record<ArticleSection, string> = {
-  article: 'Администратор клуба еще не опубликовал материалы.',
-  news: 'Новостей пока нет.',
-  tournaments: 'Информация о турнирах и матчах появится позже.',
+  article: tr('Администратор клуба еще не опубликовал материалы.'),
+  news: tr('Новостей пока нет.'),
+  tournaments: tr('Информация о турнирах и матчах появится позже.'),
 };

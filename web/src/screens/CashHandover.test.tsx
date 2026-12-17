@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { NavProvider, NavRoot } from '../nav';
 import { backStack } from '../nav/backStack';
 import { fake } from '../test/fakeSupabase';
+import { resetOwnerAccess } from '../lib/ownerAccess';
 import CashHandover from './CashHandover';
+import More from './More';
 
 // Условия приемки: docs/acceptance/cash-handover-719-2026-12-12.md (Н1–Н14, раздел «Экраны»)
 const item = (over: Record<string, unknown> = {}) => ({ type: 'payments', id: 'pay1', player_name: 'Игрок Один', kind: null, paid_on: '2026-11-05', amount: 100, confirmed: 0, reserved: 0, available: 100, disputed: false, ...over });
@@ -24,7 +26,6 @@ const open = () => {
   if (!fake.rpc.cash_refund_registry) fake.rpc.cash_refund_registry = () => reg();
   return render(<NavProvider initial="x"><NavRoot root="x"><CashHandover /></NavRoot></NavProvider>);
 };
-
 const asAdmin = (list: unknown[] = []) => {
   fake.rpc.cash_handover_role = () => 'admin';
   fake.rpc.cash_handover_my_balance = () => balance();
@@ -46,6 +47,7 @@ describe('Передача наличных: администратор', () => 
     asAdmin();
     open();
     await screen.findByText('Игрок Один');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Передача наличных');
     expect(screen.getByText('На руках')).toBeTruthy();
     expect(screen.getByText('Игрок Два')).toBeTruthy();
     expect(screen.getByText(/Есть возврат/)).toBeTruthy();
@@ -152,6 +154,7 @@ describe('Передача наличных: владелец', () => {
     asOwner();
     open();
     await screen.findByText('Ожидают подтверждения');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Прием наличных'); // у владельца экран называется «Прием наличных»
     expect(screen.getAllByText(/Админ Один/).length).toBeGreaterThan(0);
     expect(screen.getByText('Без Ответственного')).toBeTruthy();
     expect(screen.getByText('Ответственный не определен')).toBeTruthy();
@@ -202,6 +205,33 @@ describe('Передача наличных: владелец', () => {
     expect(fake.rpcCalls('cash_handover_decide')[0]).toEqual({ p_id: 'h1', p_confirm: false, p_actuals: null, p_comment: 'не получил', p_request: expect.any(String) });
   });
 
+  it('форма назначения открывается под выбранной первой строкой и получает фокус', async () => {
+    asOwner();
+    const data = overview();
+    fake.rpc.cash_handover_owner_overview = () => ({
+      ...data, unattributed: [data.unattributed[0], { ...data.unattributed[0], id: 'u2', player_name: 'Следующая строка' }],
+    });
+    open();
+    const first = within((await screen.findByText('Без Ответственного')).closest('.ks-row') as HTMLElement).getByRole('button');
+    fireEvent.click(first);
+    const form = screen.getByRole('region', { name: 'Назначить ответственного' });
+    expect(first).toHaveAttribute('aria-expanded', 'true');
+    expect(form.compareDocumentPosition(screen.getByText('Следующая строка')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(form).getByLabelText('Ответственный')).toHaveFocus();
+    expect(fake.rpcCalls('cash_handover_assign')).toEqual([]);
+    fireEvent.click(within(form).getByRole('button', { name: 'Отмена' }));
+    expect(first).toHaveFocus();
+  });
+
+  it('при отсутствии допустимых администраторов форма объясняет, почему назначение невозможно', async () => {
+    asOwner();
+    fake.rpc.cash_handover_owner_overview = () => overview({ admins: [] });
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: /^Назначить$/ }));
+    expect(screen.getByText('Нет администраторов, которым можно назначить платеж.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Назначить ответственного' })).not.toBeInTheDocument();
+  });
+
   it('Н8: назначение ответственного требует основание и вызывает cash_handover_assign', async () => {
     asOwner();
     fake.rpc.cash_handover_assign = () => ({ data: {}, error: null });
@@ -230,6 +260,65 @@ describe('Передача наличных: владелец', () => {
     await screen.findByText(/Не удалось загрузить/);
     expect(screen.queryByText('Ожидают подтверждения')).toBeNull();
     expect(within(document.body).queryByText('Остатки по администраторам')).toBeNull();
+  });
+});
+
+describe('Наличные в «Еще»: название пункта по роли получателя', () => {
+  const more = () => render(<NavProvider initial="x"><NavRoot root="x"><More groups={[]} bar={[]} onMenuChanged={() => {}} /></NavRoot></NavProvider>);
+  it('назначенный получатель видит «Прием наличных»', async () => {
+    resetOwnerAccess();
+    fake.rpc.owner_me = () => ({ is_owner: true, club_ids: ['c1'] });
+    fake.rpc.cash_handover_role = () => 'owner';
+    more();
+    await screen.findByText('Прием наличных');
+    expect(screen.queryByText('Передача наличных')).toBeNull();
+  });
+  it('Owner, который не получатель, и администратор видят «Передача наличных»', async () => {
+    resetOwnerAccess();
+    fake.rpc.owner_me = () => ({ is_owner: true, club_ids: ['c1'] });
+    fake.rpc.cash_handover_role = () => 'admin';
+    more();
+    await waitFor(() => expect(fake.rpcCalls('cash_handover_role')).toHaveLength(1));
+    await screen.findByText('Ставки'); // владелец подтвержден, но получателем не назначен
+    expect(screen.getByText('Передача наличных')).toBeTruthy();
+    expect(screen.queryByText('Прием наличных')).toBeNull();
+  });
+  it('ошибка проверки роли: остается «Передача наличных»', async () => {
+    resetOwnerAccess();
+    fake.rpc.cash_handover_role = () => ({ data: null, error: { message: 'forbidden', code: '42501' } });
+    more();
+    await waitFor(() => expect(fake.rpcCalls('cash_handover_role')).toHaveLength(1));
+    expect(screen.getByText('Передача наличных')).toBeTruthy();
+    expect(screen.queryByText('Прием наличных')).toBeNull();
+  });
+});
+
+// Условия: docs/acceptance/cash-desk-fixes-2026-12-15.md (П8)
+describe('Прием наличных: сортировка по дате (14.12)', () => {
+  const after = (a: HTMLElement, b: HTMLElement) => expect(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+  it('П8: платежи передачи у владельца по дате, новые сверху (сервер отдает по виду и номеру)', async () => {
+    const h = handover({ items: [
+      { id: 'i1', type: 'camp_payments', source_id: 'a', declared: 10, confirmed: null, player_name: 'Старый', paid_on: '2026-11-01', kind: null },
+      { id: 'i2', type: 'payments', source_id: 'b', declared: 10, confirmed: null, player_name: 'Новый', paid_on: '2026-12-10', kind: null },
+      { id: 'i3', type: 'match_payments', source_id: 'c', declared: 10, confirmed: null, player_name: 'Средний', paid_on: '2026-11-20', kind: null },
+    ] });
+    asOwner([h]);
+    open();
+    fireEvent.click(await screen.findByText(/Админ Один · /));
+    await screen.findByText('Новый');
+    after(screen.getByText('Новый'), screen.getByText('Средний'));
+    after(screen.getByText('Средний'), screen.getByText('Старый'));
+  });
+
+  it('П8: «Наличные платежи» администратора по дате, новые сверху', async () => {
+    fake.rpc.cash_handover_role = () => 'admin';
+    fake.rpc.cash_handover_my_balance = () => balance([item({ id: 'o', player_name: 'Октябрь', paid_on: '2026-10-05' }), item({ id: 'd', player_name: 'Декабрь', paid_on: '2026-12-05' }), item({ id: 'n', player_name: 'Ноябрь', paid_on: '2026-11-05' })]);
+    fake.rpc.cash_handover_list = () => [];
+    open();
+    await screen.findByText('Декабрь');
+    after(screen.getByText('Декабрь'), screen.getByText('Ноябрь'));
+    after(screen.getByText('Ноябрь'), screen.getByText('Октябрь'));
   });
 });
 

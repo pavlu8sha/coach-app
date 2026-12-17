@@ -1,6 +1,7 @@
 import { fallbackError } from './userError';
 // «Мероприятия» (Issue #677, этап 4): общие подписи, цвета статусов, тексты ошибок базы. Деньги и правила считает база; здесь только показ.
 import type { Tone } from '../ui/components';
+import { tr } from '../i18n';
 
 export type EventStatus = 'draft' | 'active' | 'finished' | 'cancelled';
 
@@ -21,10 +22,44 @@ export interface Participant {
 export const STATUS_LABEL: Record<EventStatus, string> = { draft: 'Черновик', active: 'Активное', finished: 'Завершенное', cancelled: 'Отмененное' };
 export const STATUS_TONE: Record<EventStatus, Tone> = { draft: 'primary', active: 'success', finished: 'neutral', cancelled: 'danger' };
 /** Подпись записи по аналогии с экипировкой и сборами: «Оплачен» или «внесено из цены»; отмененная запись — «Отмена». */
-export function recordPill(p: Pick<Participant, 'status' | 'pay_state' | 'counted' | 'price'>): { label: string; tone: Tone } {
+export function recordPill(p: Pick<Participant, 'status' | 'pay_state' | 'counted' | 'price'> & Partial<Pick<Participant, 'individual_price' | 'base_price'>>): { label: string; tone: Tone } {
   if (p.status === 'cancelled') return { label: 'Отмена', tone: 'neutral' };
+  if (isExempt(p)) return { label: tr('Освобожден'), tone: 'primary' };
   if (p.pay_state === 'debt') return { label: `${gel(p.counted)} из ${gel(p.price)}`, tone: 'danger' };
   return { label: 'Оплачен', tone: 'success' };
+}
+
+/**
+ * Освобождение от оплаты (docs/CLUB_EVENTS_MISSING_EXEMPT_ACCEPTANCE.md, О2, О8): индивидуальная цена 0 при платном мероприятии.
+ * Отдельного поля в базе нет: это обычная индивидуальная цена с причиной в истории цен, поэтому долг 0 везде, где считается долг.
+ */
+export const isExempt = (p: Partial<Pick<Participant, 'individual_price' | 'base_price'>>) =>
+  p.individual_price != null && p.individual_price !== '' && Number(p.individual_price) === 0 && Number(p.base_price ?? 0) > 0;
+export const EXEMPT_REASON = 'Освобождение от оплаты';
+export const UNEXEMPT_REASON = 'Отмена освобождения от оплаты';
+
+/** Текст списка по группам (как во вкладке «Список» и в «Сборах»): U9-A и U9-B вместе, «1 — Фамилия Имя», без сумм. */
+export function namesByGroupText(rows: { full_name: string; group_name: string | null }[]): string {
+  const groups = new Map<string, string[]>();
+  rows.forEach(p => {
+    const g = (p.group_name ?? tr('Без группы')).replace(/-[A-Za-zА-Яа-я]$/, '');
+    groups.set(g, [...(groups.get(g) ?? []), p.full_name]);
+  });
+  return [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0], 'ru'))
+    .map(([g, names]) => `${g}\n${[...names].sort((a, b) => a.localeCompare(b, 'ru')).map((n, i) => `${i + 1} — ${n}`).join('\n')}`).join('\n\n');
+}
+
+export interface RosterPlayer { id: string; full_name: string; group_id: string | null }
+export interface MissingResult { clubWide: boolean; groupIds: string[]; inScope: RosterPlayer[]; missing: RosterPlayer[] }
+/**
+ * Кто не записался (Н3–Н5): охват — весь клуб, если хоть одно выбранное мероприятие на весь клуб, иначе объединение групп выбранных;
+ * «не записан» — нет активной записи ни в одном выбранном мероприятии. players — игроки «Занимается»; registered — игроки с активной записью.
+ */
+export function missingPlayers(events: Pick<ClubEvent, 'club_wide' | 'group_ids'>[], players: RosterPlayer[], registered: Set<string>): MissingResult {
+  const clubWide = events.some(e => e.club_wide ?? (e.group_ids ?? []).length === 0);
+  const groupIds = clubWide ? [] : [...new Set(events.flatMap(e => e.group_ids ?? []))];
+  const inScope = clubWide ? players : players.filter(p => p.group_id != null && groupIds.includes(p.group_id));
+  return { clubWide, groupIds, inScope, missing: inScope.filter(p => !registered.has(p.id)) };
 }
 
 export const num = (v: number | string | null | undefined) => Number(v ?? 0);
