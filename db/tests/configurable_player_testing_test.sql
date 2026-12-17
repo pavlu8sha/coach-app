@@ -23,6 +23,7 @@ insert into public.players(id,club_id,group_id,full_name,status,external_id)
 insert into public.players(id,club_id,group_id,full_name,created_at) values(pg_temp.u('late'),pg_temp.u('A'),pg_temp.u('g'),'Late',now());
 insert into public.consent_versions(version) values('test1240') on conflict do nothing;
 insert into public.player_guardians(player_id,user_id,consent_version,consent_given_at) values
+  (pg_temp.u('two'),pg_temp.u('siblingparent'),'test1240',now()),
   (pg_temp.u('one'),pg_temp.u('parent'),'test1240',now()),(pg_temp.u('three'),pg_temp.u('siblingparent'),'test1240',now());
 insert into public.child_links(user_id,player_id) values(pg_temp.u('child'),pg_temp.u('one'));
 insert into public.players(id,club_id,group_id,full_name,status,external_id,starts_on,ends_on) values
@@ -53,6 +54,9 @@ select throws_ok($$select testing_save(pg_temp.k('session'),0,jsonb_build_array(
 select throws_ok($$select testing_save(pg_temp.k('session'),0,jsonb_build_array(pg_temp.mark('one','1'),pg_temp.mark('two','0',true,'away'),pg_temp.mark('three','3')))$$,'22023','invalid skip','cannot mark skipped and entered');
 select is(testing_sheet(pg_temp.k('session'))->>'revision','0','rejected batch atomic');
 select is(testing_save(pg_temp.k('session'),0,jsonb_build_array(pg_temp.mark('one','0'),pg_temp.mark('two',null,true,'Unavailable'),pg_temp.mark('three'))),1,'save zero, skip with reason, blank');
+select is(testing_save(pg_temp.k('session'),0,jsonb_build_array(pg_temp.mark('one','0'),pg_temp.mark('two',null,true,'Unavailable'),pg_temp.mark('three'))),1,'lost response retry acknowledges the saved revision');
+select is(testing_sheet(pg_temp.k('session'))->>'revision','1','retry did not write again');
+select throws_ok($$select testing_save(pg_temp.k('session'),0,jsonb_build_array(pg_temp.mark('one','0'),pg_temp.mark('two',null,true,'different'),pg_temp.mark('three')))$$,'40001','stale revision','changed comment is a different edit');
 select throws_ok($$select testing_save(pg_temp.k('session'),0,'[]')$$,'40001','stale revision','stale editor cannot overwrite after save');
 select pg_temp.actor('admin');
 select ok(exists(select from jsonb_array_elements(testing_sheet(pg_temp.k('session'))->'rows') r where r->>'player_id'=pg_temp.u('former')::text),
@@ -60,6 +64,7 @@ select ok(exists(select from jsonb_array_elements(testing_sheet(pg_temp.k('sessi
 select ok(not exists(select from jsonb_array_elements(testing_sheet(pg_temp.k('session'))->'rows') r where r->>'player_id'=pg_temp.u('newimport')::text),
   'known imported start bounds a backdated roster');
 select pg_temp.actor('assistant');
+select throws_ok($$select testing_save(pg_temp.k('session'),0,jsonb_build_array(pg_temp.mark('one','0'),pg_temp.mark('two',null,true,'Unavailable'),pg_temp.mark('three')))$$,'40001','stale revision','identical data from another coach conflicts');
 select ok(not (testing_sheet(pg_temp.k('session'))->>'can_publish')::boolean,'another authorized coach may review, not publish');
 select throws_ok($$select testing_publish(pg_temp.k('session'),1)$$,'42501','forbidden','other coach cannot publish');
 select pg_temp.actor('parent');
@@ -82,6 +87,10 @@ select is(testing_history(pg_temp.u('one'))->0->>'unit','touches','user-defined 
 select pg_temp.actor('child');
 select is(jsonb_array_length(testing_history(pg_temp.u('one'))),1,'linked child sees only own single result');
 select pg_temp.actor('siblingparent');
+select ok((testing_history(pg_temp.u('two'))->0->>'skipped')::boolean
+  and testing_history(pg_temp.u('two'))->0->'value'='null'::jsonb
+  and not (testing_history(pg_temp.u('two'))->0 ? 'reason')
+  and testing_history(pg_temp.u('two'))::text not like '%Unavailable%', 'explicit skip without staff reason');
 select is(testing_history(pg_temp.u('three')),'[]'::jsonb,'empty not published as 0');
 select pg_temp.actor('trainer');
 insert into testing_keys values ('later',testing_open(pg_temp.u('g'),pg_temp.k('count'),public.tbilisi_day(now())-1)),
@@ -106,6 +115,8 @@ select is(testing_save(pg_temp.k('later'),0,jsonb_build_array(pg_temp.mark('one'
 reset role;
 update public.players set group_id=pg_temp.u('g2') where id=pg_temp.u('one');
 set local role authenticated;
+select pg_temp.actor('trainer');
+select throws_ok($$select testing_save(pg_temp.k('later'),0,jsonb_build_array(pg_temp.mark('one','12'),pg_temp.mark('two'),pg_temp.mark('three')))$$,'40001','stale revision','roster changed after transfer');
 select pg_temp.actor('trainer');
 select ok(not exists(select from jsonb_array_elements(testing_sheet(pg_temp.k('later'))->'rows')r where r->>'player_id'=pg_temp.u('one')::text),'old coach cannot see transferred child in a draft');
 select throws_ok($$select testing_publish(pg_temp.k('later'),1)$$,'42501','admin required','old coach cannot publish invisible measurement');
