@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0323 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0333 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -798,7 +798,12 @@ with m(migration, applied) as (values
       and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
     and pg_get_functiondef(to_regprocedure('public.cash_report(date,date,text,uuid,text)')) like '%p.intake_branch as location%'
     and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.payments') and tgname = 'payments_intake_branch' and tgenabled = 'O')
-  ), false))
+  ), false)),
+  ('0332_notify_points_rating_letter', coalesce(to_regprocedure('public.notify_points_ledger()') is not null
+    and pg_get_functiondef(to_regprocedure('public.notify_points_ledger()')) like '%нет оценки%', false)),
+  ('0333_player_tournament_ratings', coalesce(to_regprocedure('public.player_tournament_ratings(uuid)') is not null
+    and has_function_privilege('authenticated', to_regprocedure('public.player_tournament_ratings(uuid)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.player_tournament_ratings(uuid)'), 'execute'), false))
 ),
 overrides(migration, status) as (
   select '0047_ind_no_autobook', case
