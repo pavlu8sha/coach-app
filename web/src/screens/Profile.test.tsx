@@ -7,12 +7,12 @@ describe('«Профиль»', () => {
   it('тема сохраняется на устройстве и применяется сразу; «Авто» возвращает тему устройства', async () => {
     fake.db.users = [{ id: 'u', notifications_enabled: true }];
     render(<Profile />);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Темная' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Темная' }));
     expect(localStorage.getItem('ks-theme')).toBe('dark');
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
-    fireEvent.click(screen.getByRole('tab', { name: 'Светлая' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Светлая' }));
     expect(document.documentElement.getAttribute('data-theme')).toBe('light');
-    fireEvent.click(screen.getByRole('tab', { name: 'Авто' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Авто' }));
     expect(localStorage.getItem('ks-theme')).toBeNull();
     expect(document.documentElement.hasAttribute('data-theme')).toBe(false);
   });

@@ -138,7 +138,7 @@ describe('«Все долги» (администратор)', () => {
     fake.db.clubs = [{ id: 'c1' }];
     fake.db.club_settings = [];
     render(<Debtors />);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Все долги' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Все долги' }));
     expect(await screen.findByText('Всего к получению')).toBeInTheDocument();
   });
 

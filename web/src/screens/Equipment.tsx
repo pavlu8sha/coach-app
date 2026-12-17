@@ -336,7 +336,7 @@ export default function Equipment() {
   return (
     <main className="page">
       <h1>{tr('Экипировка')}</h1>
-      <Segmented label={tr('Раздел')} value={tab} onChange={v => (v === 'catalog' || v === 'text' ? nav.push(v) : setTab(v))} items={[{ value: 'all', label: tr('Все') }, { value: 'unpaid', label: tr('Не оплачены') }, { value: 'noissue', label: tr('Не выданы') }, { value: 'incomplete', label: tr('Неполные') }, { value: 'catalog', label: tr('Каталог') }, { value: 'text', label: tr('Текст') }]} />
+      <Segmented mode="filter" label={tr('Раздел')} value={tab} onChange={v => (v === 'catalog' || v === 'text' ? nav.push(v) : setTab(v))} items={[{ value: 'all', label: tr('Все') }, { value: 'unpaid', label: tr('Не оплачены') }, { value: 'noissue', label: tr('Не выданы') }, { value: 'incomplete', label: tr('Неполные') }, { value: 'catalog', action: true, label: tr('Каталог') }, { value: 'text', action: true, label: tr('Текст') }]} />
       <div style={{ height: 10 }} />
       <button type="button" className="ks-btn" onClick={() => nav.push('new')}>{tr('Новый заказ')}</button>
       <div style={{ height: 10 }} />

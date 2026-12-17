@@ -42,7 +42,7 @@ type View = 'month' | 'all';
 // «Должники»: по-прежнему абонемент за месяц и сводка «Все долги» по всем направлениям (#269, решение владельца 01.12.2026)
 export default function Debtors() {
   const [view, setView] = useNavState<View>('db.view', 'month', { persist: { kind: 'enum', values: ['month', 'all'] } });
-  const switcher = <Segmented label={tr('Вид должников')} value={view} onChange={setView} items={[{ value: 'month', label: tr('Абонемент за месяц') }, { value: 'all', label: tr('Все долги') }]} />;
+  const switcher = <Segmented mode="filter" label={tr('Вид должников')} value={view} onChange={setView} items={[{ value: 'month', label: tr('Абонемент за месяц') }, { value: 'all', label: tr('Все долги') }]} />;
   if (view === 'all') return (
     <main className="page">
       <h1>{tr('Должники')}</h1>

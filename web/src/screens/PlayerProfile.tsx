@@ -119,7 +119,7 @@ function ChildMatchesList({ list, tours }: { list: ChildMatch[]; tours: Map<stri
   const word = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? tr('матч') : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? tr('матча') : tr('матчей'));
   return (
     <section aria-label={tr('Матчи')}>
-      <Segmented<PartFilter> label={tr('Участие')} value={partF} onChange={setPartF} items={[{ value: 'all', label: tr('Все') }, { value: 'played', label: tr('Играл') }, { value: 'not', label: tr('Не играл') }]} />
+      <Segmented<PartFilter> mode="filter" label={tr('Участие')} value={partF} onChange={setPartF} items={[{ value: 'all', label: tr('Все') }, { value: 'played', label: tr('Играл') }, { value: 'not', label: tr('Не играл') }]} />
       {tourNames.length > 0 && (
         <select aria-label={tr('Турнир')} className="ks-select" value={tourEff} onChange={e => setTourF(e.target.value)}>
           <option value="">{tr('Все турниры')}</option>

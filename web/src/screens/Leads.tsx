@@ -55,7 +55,7 @@ export default function Leads() {
   return (
     <main className="page">
       <h1>{tr('Заявки')}</h1>
-      <Segmented label={tr('Фильтр')} value={filter} onChange={setFilter} items={[{ value: 'open', label: tr('В работе') }, { value: 'all', label: tr('Все') }]} />
+      <Segmented mode="filter" label={tr('Фильтр')} value={filter} onChange={setFilter} items={[{ value: 'open', label: tr('В работе') }, { value: 'all', label: tr('Все') }]} />
       {msg && <p className="error">{msg}</p>}
       {!rows ? <Loading /> : shown.length === 0 ? (
         <EmptyState icon="users" title={tr('Заявок нет')} text={tr('Здесь появятся родители, которые нажали «Хочу в KickStart» в боте.')} />

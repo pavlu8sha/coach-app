@@ -86,7 +86,7 @@ describe('«Дополнительные»', () => {
     const ivan = (await screen.findByText('Иванов Петр')).closest('.ks-card') as HTMLElement;
     fireEvent.click(within(ivan).getByRole('button', { name: 'Отметить оплату' }));
     await waitFor(() => expect(fake.rpcCalls('extra_set_paid')).toEqual([{ s: 'e1', p: 'p1', is_paid: true, mth: 'Перевод' }]));
-    fireEvent.click(within(ivan).getByRole('tab', { name: 'Нет' }));
+    fireEvent.click(within(ivan).getByRole('button', { name: 'Нет' }));
     await waitFor(() => expect(fake.rpcCalls('extra_set_attended')).toEqual([{ s: 'e1', p: 'p1', was: false }]));
     expect(screen.getByRole('button', { name: 'Удалить нельзя: есть оплаты' })).toBeDisabled();
   });

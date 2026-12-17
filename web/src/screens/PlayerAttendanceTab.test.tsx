@@ -39,7 +39,7 @@ describe('вкладка «Посещаемость» (#924)', () => {
     fake.rpc.player_training_history = () => [];
     render(<PlayerAttendanceTab playerId="p1" />);
     await screen.findByText('Отмеченных тренировок за этот период нет');
-    fireEvent.click(screen.getByRole('tab', { name: 'Прошлый месяц' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Прошлый месяц' }));
     await waitFor(() => expect(calls()).toHaveLength(2));
     expect(calls()[1]).toEqual({ p: 'p1', p_from: prevMonthStart, p_to: prevMonthEnd });
   });
@@ -48,7 +48,7 @@ describe('вкладка «Посещаемость» (#924)', () => {
     fake.rpc.player_training_history = () => [];
     render(<PlayerAttendanceTab playerId="p1" />);
     await screen.findByText('Отмеченных тренировок за этот период нет');
-    fireEvent.click(screen.getByRole('tab', { name: 'Другой месяц' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Другой месяц' }));
     fireEvent.change(screen.getByLabelText('Месяц'), { target: { value: '2025-03' } });
     await waitFor(() => expect(calls().at(-1)).toEqual({ p: 'p1', p_from: '2025-03-01', p_to: '2025-03-31' }));
     for (const c of calls()) expect((Date.parse(c.p_to) - Date.parse(c.p_from)) / 86400000).toBeLessThanOrEqual(400);
@@ -58,7 +58,7 @@ describe('вкладка «Посещаемость» (#924)', () => {
     fake.rpc.player_training_history = () => [tr(today, 'present')];
     render(<PlayerAttendanceTab playerId="p1" />);
     await screen.findByText('Отмеченных тренировок за этот период нет', {}, { timeout: 50 }).catch(() => null);
-    fireEvent.click(screen.getByRole('tab', { name: 'Вся история' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Вся история' }));
     await waitFor(() => expect(calls().at(-1)?.p_to).toBe(today));
     expect(calls().at(-1)?.p_from).toBe(shift(today, -399));
     fireEvent.click(await screen.findByRole('button', { name: 'Показать еще' }));
@@ -71,7 +71,7 @@ describe('вкладка «Посещаемость» (#924)', () => {
   it('Т2.4: у нижней границы кнопка «Показать еще» пропадает, начало порции не раньше границы', async () => {
     fake.rpc.player_training_history = () => [];
     render(<PlayerAttendanceTab playerId="p1" />);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Вся история' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Вся история' }));
     for (let i = 0; i < 12; i++) {
       const more = await screen.findByRole('button', { name: /Показать еще|Загружаю/ }).catch(() => null);
       if (!more || (more as HTMLButtonElement).disabled) { await new Promise(r => setTimeout(r, 20)); if (!screen.queryByRole('button', { name: 'Показать еще' })) break; continue; }
@@ -131,7 +131,7 @@ describe('переключатель периода (14.12)', () => {
   it('П9: четыре периода — две строки по две на телефоне (quad), а не три и одна (many)', async () => {
     fake.rpc.player_training_history = () => [];
     render(<PlayerAttendanceTab playerId="p1" />);
-    const tabs = await screen.findByRole('tablist', { name: 'Период' });
+    const tabs = await screen.findByRole('group', { name: 'Период' });
     expect(tabs.className).toContain('quad');
     expect(tabs.className).not.toContain('many');
   });
