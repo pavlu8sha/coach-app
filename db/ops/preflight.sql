@@ -198,6 +198,9 @@ with m(migration, applied) as (values
     and to_regprocedure('public.fee_player_cascade_guard()') is not null
     and coalesce((select not has_table_privilege('authenticated', c.oid, 'delete') from pg_class c where c.oid = to_regclass('public.players')), false)
   ), false)),
+  -- #1209: 0180 содержит только REVOKE. Без стандартных выдач Supabase
+  -- все 30 запретов могут выполняться уже на 0149. По ACL нельзя отличить
+  -- этот случай от запуска 0180. Не подменяем проверку прав номером соседней миграции.
   ('0180_function_acl', coalesce((
     select bool_and(case when to_regprocedure('public.' || s) is null then false
                          else not has_function_privilege('anon', to_regprocedure('public.' || s), 'execute') end)
@@ -855,7 +858,9 @@ st(migration, status) as (
 select m.migration,
        m.applied,
        st.status,
-  case when m.migration = '0176_consent_claim_check' then
+  case when m.migration = '0180_function_acl' and m.applied then
+    'Права уже ограничены. Статус не подтверждает запуск файла 0180. Не меняйте статус вручную.'
+  when m.migration = '0176_consent_claim_check' then
     (select case
        when p73 is null or p75 is null or m.applied is null then 'unknown: признак 0173, 0175 или 0176 не определён (NULL)'
        when s176 not in (0, 4) then 'ambiguous: 0176 применена частично (' || s176 || ' из 4 признаков), не применять, разобрать вручную'
