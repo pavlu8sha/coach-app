@@ -23,6 +23,7 @@ select camp_pay((select id from ids where k = 'g'), 1000, 'payment', current_dat
 select camp_refund((select id from ids where k = 'g'), 300, current_date, 'до отката', '00000000-0000-0000-0000-000000000701');
 reset role;
 
+drop function if exists camp_refund(uuid, numeric, date, text, uuid, text); -- 0286 заменяет 0231: сначала откат 0286
 \i db/ops/rollback-0231-camp-refund-idempotency.sql
 
 select is((select count(*)::int from pg_proc where proname = 'camp_refund' and pronamespace = 'public'::regnamespace), 1, 'после отката одна функция camp_refund');

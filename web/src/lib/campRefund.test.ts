@@ -3,7 +3,7 @@ import { refundKey, refundCamp, resetRefundKeys } from './campRefund';
 import { fake } from '../test/fakeSupabase';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const r = { pid: 'p1', amt: 100, d: '2026-11-27', cmt: null };
+const r = { pid: 'p1', amt: 100, d: '2026-11-27', cmt: null, mth: 'Наличные' };
 
 afterEach(() => { vi.unstubAllGlobals(); resetRefundKeys(); });
 
@@ -18,6 +18,16 @@ describe('ключ возврата (#721)', () => {
     expect(b).not.toBe(a);
     expect(refundKey(r)).toBe(a);
     expect(refundKey({ ...r, amt: 101 })).toBe(b);
+  });
+  it('способ входит в ключ: другой способ при тех же данных = другая операция (#719)', () => {
+    const a = refundKey(r);
+    expect(refundKey({ ...r, mth: 'Перевод' })).not.toBe(a);
+    expect(refundKey(r)).toBe(a);
+  });
+  it('способ уходит в camp_refund как mth', async () => {
+    fake.rpc.camp_refund = () => ({ id: 'x', duplicate: false });
+    await refundCamp({ ...r, mth: 'Перевод' });
+    expect(fake.rpcCalls('camp_refund')[0]).toMatchObject({ pid: 'p1', amt: 100, mth: 'Перевод' });
   });
   it('успех снимает только ключ своей операции, неподтвержденные другие остаются', async () => {
     fake.rpc.camp_refund = () => ({ id: 'x', duplicate: false });

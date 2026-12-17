@@ -6,7 +6,8 @@ import { supabase } from './supabase';
 // Ключ хранится только в памяти (до 30 минут): браузерное хранилище разрешено лишь в местах из src/nav/guard.test.ts.
 const TTL_MS = 30 * 60 * 1000;
 
-export interface RefundInput { pid: string; amt: number; d: string | null; cmt: string | null }
+// mth: способ возврата («Наличные» или «Перевод», миграция 0285): входит в отпечаток ключа, смена способа = другая операция.
+export interface RefundInput { pid: string; amt: number; d: string | null; cmt: string | null; mth: string }
 export interface RefundResult { error: { message: string } | null; duplicate: boolean }
 
 interface Saved { sig: string; key: string; at: number }
@@ -25,7 +26,7 @@ const newKey = (): string => {
   }
   throw new Error('crypto unavailable');
 };
-const sigOf = (r: RefundInput) => JSON.stringify([r.pid, r.amt, r.d, r.cmt]);
+const sigOf = (r: RefundInput) => JSON.stringify([r.pid, r.amt, r.d, r.cmt, r.mth]);
 
 const slot = (r: RefundInput) => `${r.pid}|${sigOf(r)}`;
 
@@ -43,13 +44,14 @@ export function refundKey(r: RefundInput): string {
 export async function refundCamp(r: RefundInput): Promise<RefundResult> {
   let req: string;
   try { req = refundKey(r); } catch { return { error: { message: 'Не удалось создать ключ операции: возврат не выполнен, чтобы не записать его дважды. Обновите браузер.' }, duplicate: false }; }
-  const res = await supabase.rpc('camp_refund', { pid: r.pid, amt: r.amt, d: r.d, cmt: r.cmt, req });
+  const res = await supabase.rpc('camp_refund', { pid: r.pid, amt: r.amt, d: r.d, cmt: r.cmt, req, mth: r.mth });
   if (res.error) return { error: res.error, duplicate: false };
   memory.delete(slot(r));
   return { error: null, duplicate: Boolean((res.data as { duplicate?: boolean } | null)?.duplicate) };
 }
 
 export const DUPLICATE_REFUND_NOTE = 'Этот возврат уже был записан ранее, второй не создан.';
+export const BAD_REFUND_METHOD_NOTE = 'Выберите способ возврата: наличные или перевод.';
 export const REUSED_REFUND_NOTE = 'Возврат с такими данными уже записан с другими параметрами. Проверьте список платежей участника.';
 
 /** Только для тестов: забыть сохраненные ключи. */

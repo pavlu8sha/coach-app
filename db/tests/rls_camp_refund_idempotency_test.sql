@@ -9,6 +9,7 @@ alter default privileges in schema public grant select, insert, update, delete o
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 drop function if exists camp_refund(uuid, numeric, date, text);
 drop function if exists camp_refund(uuid, numeric, date, text, uuid);
+drop function if exists camp_refund(uuid, numeric, date, text, uuid, text); -- 0286 заменяет 0231: проверяем 0231 отдельно
 \i db/migrations/0231_camp_refund_idempotency.sql
 
 insert into clubs (id, name) values ('00000000-0000-0000-0000-00000000c001', 'Клуб');
