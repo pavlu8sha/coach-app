@@ -1051,5 +1051,8 @@ echo "== db/tests/concurrency_schedule_day_change.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_schedule_day_change.sh || fail=1
 echo "== db/tests/concurrency_notifications_release.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_notifications_release.sh || fail=1
+# #914 A2.1: пакет make-apply-bundle.sh из настоящего вывода preflight.sql применяется без правок, равен поочерёдному применению и откатывается целиком при ошибке.
+echo "== db/tests/migration_bundle_apply.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_bundle_apply.sh || fail=1
 $PSQL -q -d postgres -c "drop database if exists $DB"
 [ "$fail" = 0 ] && echo "Все тесты доступа прошли" || { echo "ЕСТЬ ПАДЕНИЯ"; exit 1; }
