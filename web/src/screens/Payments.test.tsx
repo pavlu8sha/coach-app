@@ -161,7 +161,7 @@ describe('Оплата родителя: задолженности и исто�
     expect(screen.getAllByText('Дополнительная тренировка, U9-A · 05.11.2026').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Форма · 10.09.2026').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Winter Camp 2027 · 10.01.2027').length).toBeGreaterThan(0);
-    expect(screen.getByRole('heading', { name: 'Оплачено' })).toBeInTheDocument();
+    expect(screen.getByText('Оплаты по другим видам')).toBeInTheDocument();
     expect(screen.getByText('Носки · 12.09.2026')).toBeInTheDocument();
   });
 
@@ -171,11 +171,10 @@ describe('Оплата родителя: задолженности и исто�
       { player_id: 'p1', kind: 'event', title: 'Чемпионат: смешанная оплата', on_date: null, due: 40, paid: 40, debt: 0, confirmed_paid: 15, historical_paid: 25 },
     ];
     render(<Payments />);
-    const history = (await screen.findByText('Исторические отметки')).closest('details')!;
-    expect(history).not.toHaveAttribute('open');
-    expect(screen.getByText('Старая отметка · 30 ₾')).not.toBeVisible();
-    expect(screen.getByText('Старая отметка · 25 ₾')).not.toBeVisible();
-    expect(screen.getAllByText('15 ₾').some(el => el.closest('summary'))).toBe(true);
+    expect(await screen.findByText('Исторически отмечено оплаченным: 30 ₾')).toBeInTheDocument();
+    expect(screen.getByText('Исторические отметки', { selector: 'summary b' })).toBeInTheDocument();
+    expect(screen.getByText('Исторически отмечено оплаченным: 25 ₾')).toBeInTheDocument();
+    expect(screen.getByText('15 ₾')).toBeInTheDocument();
     expect(screen.queryByText('30 ₾', { exact: true })).toBeNull();
     expect(screen.queryByText(/К оплате:/)).toBeNull();
   });
@@ -198,8 +197,8 @@ describe('Оплата родителя: задолженности и исто�
     expect(screen.getAllByText('Абонемент · Сентябрь 2026 г.')).toHaveLength(1);
     expect(screen.getByText('65 ₾')).toBeInTheDocument();
     expect(screen.getByText('165 ₾')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Оплачено' })).toBeInTheDocument();
-    expect(screen.getAllByText('60 ₾')).toHaveLength(2);
+    expect(screen.getByText('Оплаты по другим видам')).toBeInTheDocument();
+    expect(screen.getByText('60 ₾')).toBeInTheDocument();
   });
 
   it('без задолженности не показывает «К оплате», но оставляет историю оплат', async () => {
@@ -210,10 +209,10 @@ describe('Оплата родителя: задолженности и исто�
     render(<Payments />);
 
     expect(await screen.findByText('Абонемент · Октябрь 2026 г.')).toBeInTheDocument();
-    expect(screen.getAllByText('165 ₾')).toHaveLength(2);
+    expect(screen.getByText('165 ₾')).toBeInTheDocument();
     expect(screen.queryByText(/К оплате:/)).not.toBeInTheDocument();
     expect(screen.queryByText('Платежей пока нет.')).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Оплачено' })).toBeInTheDocument();
+    expect(screen.getByText('Оплаты по другим видам')).toBeInTheDocument();
     expect(screen.getByText('Форма · 10.09.2026')).toBeInTheDocument();
   });
 

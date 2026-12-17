@@ -239,7 +239,8 @@ if [ "$(st74)" = "APPLIED" ] \
 else echo "not ok - rollback 0274 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb74"
 # 0276 (#1025: import не деньги): на базе без неё строка 0276 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0276" '0276_owner_income_import_not_money' 0276_owner_income_import_not_money
+preflight_partial "без 0276" '0276_owner_income_import_not_money|0313_payment_intake_snapshot' 0276_owner_income_import_not_money 0313_payment_intake_snapshot
+preflight_partial "без 0313" '0313_payment_intake_snapshot' 0313_payment_intake_snapshot
 # Откат 0276: тела возвращены к 0242/0210 (import снова деньги), preflight NOT_APPLIED; повторное применение возвращает APPLIED.
 echo "== rollback 0276 (db/ops/rollback-0276-import-not-money.sql)"
 rb76="${DB}_rb76"
@@ -304,6 +305,8 @@ preflight_partial "без 0291" '0291_debt_reminder_no_access' 0291_debt_reminde
 preflight_partial "без 0289" '0289_ind_session_capacity' 0289_ind_session_capacity
 # 0294 (#644, отдельный выключатель записи на сбор): на базе без нее preflight не падает, строка 0294 дает NOT_APPLIED.
 preflight_partial "без 0294" '0294_camp_signup_notify_toggle' 0294_camp_signup_notify_toggle
+preflight_partial "без 0319" '0319_trial_journey' 0319_trial_journey
+preflight_partial "без 0321" '0321_club_settings_audit' 0321_club_settings_audit
 # Откат 0289 (ревью #1101, P2): тела пяти функций и триггер очереди совпадают с базой без 0289, колонки и функций нет;
 # повторное применение возвращает APPLIED и тесты 0289 проходят.
 echo "== rollback 0289 (db/ops/rollback-0289-ind-session-capacity.sql)"
@@ -833,7 +836,8 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0277-owner-income-s
   echo "ok - rollback 0277 убрал функцию, абонементы на месте, повторное применение проходит"
 else echo "not ok - rollback 0277 не отработал"; fail=1; fi
 # 0280 (изменение времени тренировки на день): на базе без неё строка 0280 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0280" '0280_schedule_day_change' 0280_schedule_day_change
+preflight_partial "без 0280" '0280_schedule_day_change|0310_parent_calendar_cancelled_slot' 0280_schedule_day_change
+preflight_partial "без 0310" '0310_parent_calendar_cancelled_slot' 0310_parent_calendar_cancelled_slot
 preflight_partial "без 0283" '0283_player_card_link_theme' 0283_player_card_link_theme
 # Откат 0280: возвращает open_session и parent_calendar к прежним телам, убирает таблицы и функции; повторное применение проходит.
 echo "== rollback 0280 (db/ops/rollback-0280-schedule-day-change.sql)"
@@ -1027,6 +1031,8 @@ echo "== db/tests/concurrency_fee_mutations_878.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_fee_mutations_878.sh || fail=1
 echo "== db/tests/concurrency_fee_pay_request_id.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_fee_pay_request_id.sh || fail=1
+echo "== db/tests/concurrency_training_attendance_batch.sh"
+DB_NAME="$DB" PSQL="$PSQL" bash db/tests/concurrency_training_attendance_batch.sh || fail=1
 echo "== db/tests/concurrency_match_fee_set_started.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_match_fee_set_started.sh || fail=1
 echo "== db/tests/concurrency_payment_add.sh"

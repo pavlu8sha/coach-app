@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { loadMyChildren } from '../lib/myChildren';
 import { loadPayMode, type PayMode } from '../lib/payMode';
 import { supabase } from '../lib/supabase';
@@ -7,7 +7,9 @@ import { useNavStore } from '../nav';
 import { EmptyState, Pill, SkeletonRows } from '../ui/components';
 import PaymentInfo from './PaymentInfo';
 import { errMsg } from '../lib/coach';
-import { locale, tr, trn } from '../i18n';
+import { locale, tr } from '../i18n';
+
+import ParentPaymentHistory from './ParentPaymentHistory';
 
 interface Kid { id: string; name: string; months: { month: string; sum: number }[]; pay?: PayMode | null }
 interface Debt { player_id: string; month: string; tariff: number; paid: number; debt: number }
@@ -17,6 +19,7 @@ const KIND_NAME: Record<Due['kind'], string> = { eq: tr('Экипировка'),
 const TYPES_WITH_PAYMENT_STATUS = new Set<Due['kind']>(['ind', 'extra', 'visit', 'own_visit', 'match', 'event']);
 const confirmedPaid = (d: Due) => TYPES_WITH_PAYMENT_STATUS.has(d.kind) ? Number(d.confirmed_paid ?? 0) : d.paid;
 const historicalPaid = (d: Due) => Number(d.historical_paid ?? 0);
+const historicalLabel = (d: number) => tr('Исторически отмечено оплаченным: {x}', { x: gel(d) });
 const fmt = (iso: string | null) => (iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(0, 4) : '');
 
 /** 1 визит, 2–4 визита, 5+ визитов. */
@@ -37,22 +40,6 @@ const monthName = (iso: string) => {
   const s = new Date(y, m - 1, 1).toLocaleDateString(locale(), { month: 'long', year: 'numeric' });
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
-
-const HISTORY_GROUPS = [
-  ['subscription', 'Абонементы'], ['individual', 'Индивидуальные тренировки'], ['goalkeeper', 'Вратарские тренировки'],
-  ['ind', 'Индивидуальные и вратарские'], ['extra', 'Дополнительные тренировки'], ['match', 'Матчи'],
-  ['event', 'Турниры'], ['camp', 'Сборы'], ['club_event', 'Мероприятия'], ['eq', 'Экипировка'],
-  ['visit', 'Доп. посещения'], ['own_visit', 'Оплата за визит'],
-] as const;
-type HistoryKind = typeof HISTORY_GROUPS[number][0];
-type HistoryRow = { key: string; date: string | null; amount: number; label: ReactNode; badge?: ReactNode };
-
-function paymentGroup(d: Due): HistoryKind {
-  // RPC различает индивидуальное и вратарское занятие фиксированным заголовком.
-  if (d.kind === 'ind' && d.title === 'Вратарская тренировка') return 'goalkeeper';
-  if (d.kind === 'ind' && d.title === 'Индивидуальная тренировка') return 'individual';
-  return d.kind;
-}
 
 // Оплаты ребенка по месяцам (внесенные суммы) и долг по абонементу (docs/DEBT_RULES.md), если администратор включил его показ.
 export default function Payments() {
@@ -135,38 +122,9 @@ export default function Payments() {
           byMonth.set(m, { n: cur.n + 1, due: cur.due + d.due, confirmed: cur.confirmed + confirmedPaid(d), historical: cur.historical + historicalPaid(d), debt: cur.debt + d.debt });
         }
         const visitMonths = [...byMonth.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1));
-        const historicalRows = dues.filter(d => d.player_id === k.id && d.kind !== 'own_visit' && historicalPaid(d) > 0)
-          .map((d, i) => ({ key: 'due' + i, title: d.title, date: d.on_date, amount: historicalPaid(d) }));
-        for (const [month, visit] of visitMonths) {
-          if (visit.historical > 0) historicalRows.push({ key: month, title: tr('Визиты · {x}', { x: monthName(month) }), date: null, amount: visit.historical });
-        }
-        const history = new Map<HistoryKind, HistoryRow[]>();
-        const addRow = (kind: HistoryKind, row: HistoryRow) => {
-          const rows = history.get(kind) ?? [];
-          rows.push(row);
-          history.set(kind, rows);
-        };
-        k.months.forEach(m => addRow('subscription', {
-          key: m.month, date: m.month, amount: m.sum, label: tr('Абонемент · {x}', { x: monthName(m.month) }),
-        }));
-        dues.forEach((d, i) => {
-          if (d.player_id !== k.id || confirmedPaid(d) <= 0 || d.kind === 'own_visit') return;
-          addRow(paymentGroup(d), {
-            key: String(i), date: d.on_date, amount: confirmedPaid(d), label: d.title + (d.on_date ? ` · ${fmt(d.on_date)}` : ''),
-          });
-        });
-        const visitRows: HistoryRow[] = visitMonths.map(([m, v]) => ({
-          key: m, date: m, amount: v.confirmed,
-          label: <>{tr('Визиты · {x}', { x: monthName(m) })}<br /><span className="muted">{tr('{x}, начислено {x2}', { x: visitsWord(v.n), x2: gel(v.due) })}</span></>,
-          badge: <Pill tone={v.debt === 0 ? 'success' : 'warning'} dot>{v.debt === 0 ? gel(v.confirmed) : tr('{x} из {x2}', { x: Number.isInteger(v.confirmed) ? v.confirmed : v.confirmed.toFixed(2), x2: gel(v.due) })}</Pill>,
-        }));
-        visitRows.filter(row => row.amount > 0).forEach(row => addRow('own_visit', row));
-        const renderHistoryRow = (row: HistoryRow) => (
-          <div className="ks-slot" key={row.key}>
-            <span className="ks-slot-main">{row.label}</span>
-            {row.badge ?? <Pill tone="success" dot>{gel(row.amount)}</Pill>}
-          </div>
-        );
+        const otherDues = dues.filter(d => d.player_id === k.id && d.kind !== 'own_visit');
+        const confirmed = otherDues.filter(d => confirmedPaid(d) > 0);
+        const historical = otherDues.filter(d => historicalPaid(d) > 0);
         return (
         <section className="ks-card" key={k.id}>
           <h2>{k.name}</h2>
@@ -197,41 +155,52 @@ export default function Payments() {
               ))}
             </div>
           )}
-          {visitRows.filter((row, i) => row.amount <= 0 && (visitMonths[i][1].debt > 0 || visitMonths[i][1].historical === 0)).map(renderHistoryRow)}
-          {history.size ? (
-            <div>
-              <h3>{tr('Оплачено')}</h3>
-              {HISTORY_GROUPS.map(([kind, title]) => {
-                const rows = history.get(kind);
-                if (!rows?.length) return null;
-                const total = Math.round(rows.reduce((sum, row) => sum + row.amount, 0) * 100) / 100;
-                const sorted = [...rows].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
-                return (
-                  <details key={kind}>
-                    <summary className="ks-slot ks-disclosure">
-                      <span className="ks-slot-main"><b>{tr(title)}</b><span className="ks-muted">{rows.length} {trn(rows.length, ['запись', 'записи', 'записей'], ['entry', 'entries'])}</span></span>
-                      <Pill tone="neutral">{gel(total)}</Pill>
-                    </summary>
-                    {sorted.map(renderHistoryRow)}
-                  </details>
-                );
-              })}
+          <ParentPaymentHistory player={k.id} name={k.name} />
+          {(visitMonths.length > 0 || confirmed.length > 0 || k.months.length > 0) && <details>
+            <summary className="ks-slot ks-disclosure"><b className="ks-slot-main">{tr('Сводка начислений и оплат')}</b></summary>
+            <p className="muted">{tr('Итоги по начислениям, не отдельные платежи.')}</p>
+          {visitMonths.map(([m, v]) => (
+            <div className="ks-slot" key={`v${m}`}>
+              <span className="ks-slot-main">{tr('Визиты · {x}', { x: monthName(m) })}<br /><span className="muted">{tr('{x}, начислено {x2}', { x: visitsWord(v.n), x2: gel(v.due) })}</span></span>
+              {(v.debt > 0 || v.historical === 0 || v.confirmed > 0) && <Pill tone={v.debt > 0 ? 'warning' : 'success'} dot>{v.debt === 0 ? gel(v.confirmed) : tr('{x} из {x2}', { x: Number.isInteger(v.confirmed) ? v.confirmed : v.confirmed.toFixed(2), x2: gel(v.due) })}</Pill>}
             </div>
-          ) : (
-            <p className="muted">{tr('Платежей пока нет.')}</p>
+          ))}
+          {confirmed.length > 0 && (
+            <div>
+              <h3>{tr('Оплаты по другим видам')}</h3>
+              {confirmed.map((d, i) => (
+                <div className="ks-slot" key={d.kind + i}>
+                  <span>{d.title}{d.on_date ? ` · ${fmt(d.on_date)}` : ''}</span>
+                  <Pill tone="success" dot>{gel(confirmedPaid(d))}</Pill>
+                </div>
+              ))}
+            </div>
           )}
-          {historicalRows.length > 0 && (
+          {k.months.length > 0 && (
+            <div>
+              {k.months.map(m => (
+                <div className="ks-slot" key={m.month}>
+                  <span>{tr('Абонемент · {x}', { x: monthName(m.month) })}</span>
+                  <Pill tone="success" dot>{gel(m.sum)}</Pill>
+                </div>
+              ))}
+            </div>
+          )}
+          </details>}
+          {(historical.length > 0 || visitMonths.some(([, v]) => v.historical > 0)) && (
             <details>
-              <summary className="ks-slot ks-disclosure">
-                <b className="ks-slot-main">{tr('Исторические отметки')}</b>
-              </summary>
+              <summary className="ks-slot ks-disclosure"><b className="ks-slot-main">{tr('Исторические отметки')}</b></summary>
               <p className="muted">{tr('Отмечены как оплаченные раньше. Эти суммы не входят в подтвержденные оплаты.')}</p>
-              {historicalRows.map(row => (
-                <div className="ks-slot" key={row.key}>
-                  <div className="ks-slot-main" style={{ minWidth: 0, wordBreak: 'normal', overflowWrap: 'anywhere' }}>
-                    <div>{row.title}{row.date ? ` · ${fmt(row.date)}` : ''}</div>
-                    <div className="muted">{tr('Старая отметка')} · {gel(row.amount)}</div>
-                  </div>
+              {historical.map((d, i) => (
+                <div className="ks-slot" key={d.kind + i}>
+                  <span className="ks-slot-main">{d.title}</span>
+                  <div className="muted ks-slot-main">{historicalLabel(historicalPaid(d))}</div>
+                </div>
+              ))}
+              {visitMonths.filter(([, v]) => v.historical > 0).map(([m, v]) => (
+                <div className="ks-slot" key={m}>
+                  <span className="ks-slot-main">{tr('Визиты · {x}', { x: monthName(m) })}</span>
+                  <div className="muted ks-slot-main">{historicalLabel(v.historical)}</div>
                 </div>
               ))}
             </details>
