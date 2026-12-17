@@ -2,7 +2,7 @@
 -- остается закрытой для клиента (0026), функция отдает администратору одно число по получателям его клуба.
 -- Клуб получателя: users.club_id, родитель — через детей (player_guardians → players.club_id); при единственном клубе
 -- в базе в счет идут и получатели без клуба (как club_event_current_club, 0202). Клуб администратора не определен — отказ.
--- Откат: db/ops/rollback-0331-attention-notify-failed.sql. Применять в SQL Editor целиком, сначала db/ops/preflight.sql.
+-- Откат: db/ops/rollback-0336-attention-notify-failed.sql. Применять в SQL Editor целиком, сначала db/ops/preflight.sql.
 begin;
 
 create or replace function public.notifications_failed_recent()

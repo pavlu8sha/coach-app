@@ -50,9 +50,9 @@ describe('loadSignals: счет из уже хранимых данных', () =
     expect(s[2].error).toBeTruthy();
   });
 
-  it('уведомления: миграция 0331 не применена — понятная ошибка, а не ноль; пустой ответ — тоже ошибка', async () => {
+  it('уведомления: миграция 0336 не применена — понятная ошибка, а не ноль; пустой ответ — тоже ошибка', async () => {
     fake.rpc.notifications_failed_recent = () => ({ error: { code: 'PGRST202', message: 'Could not find the function public.notifications_failed_recent in the schema cache' } });
-    expect((await loadSignals())[3]).toMatchObject({ count: null, error: 'счетчик еще не установлен в базе (миграция 0331)' });
+    expect((await loadSignals())[3]).toMatchObject({ count: null, error: 'счетчик еще не установлен в базе (миграция 0336)' });
     fake.rpc.notifications_failed_recent = () => null;
     expect((await loadSignals())[3].count).toBeNull();
   });

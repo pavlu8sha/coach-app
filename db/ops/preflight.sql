@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0331 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0336 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -799,7 +799,7 @@ with m(migration, applied) as (values
     and pg_get_functiondef(to_regprocedure('public.cash_report(date,date,text,uuid,text)')) like '%p.intake_branch as location%'
     and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.payments') and tgname = 'payments_intake_branch' and tgenabled = 'O')
   ), false)),
-  ('0331_attention_notify_failed', coalesce((
+  ('0336_attention_notify_failed', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.notifications_failed_recent()')
       and p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%public.club_event_current_club%')
   ), false))

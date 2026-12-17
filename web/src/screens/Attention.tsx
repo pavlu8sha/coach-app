@@ -10,7 +10,7 @@ import { tr } from '../i18n';
 // Каждый источник читается отдельно: сбой одного показывается как ошибка этой строки, а не как «дел нет».
 // Счетчики заявок и отмен — запросы только числа (head), долги — та же сводка club_dues, что и «Все долги»,
 // поэтому ее результат держится 5 минут и не пересчитывается при каждом открытии «Еще».
-// Недошедшие уведомления — функция notifications_failed_recent (0331): таблица уведомлений клиенту закрыта.
+// Недошедшие уведомления — функция notifications_failed_recent (0336): таблица уведомлений клиенту закрыта.
 // Строка ведет в «Журнал уведомлений» (#712, PR #1189), как только этот раздел есть в меню; до того она без перехода.
 
 export type SignalId = 'leads' | 'cancel' | 'debts' | 'notify';
@@ -54,7 +54,7 @@ async function loadDebts(force: boolean): Promise<{ count: number | null; sum?: 
 
 async function loadNotify(): Promise<{ count: number | null; error: string | null }> {
   const r = await supabase.rpc('notifications_failed_recent');
-  if (r.error) return { count: null, error: r.error.message.includes('Could not find the function') ? tr('счетчик еще не установлен в базе (миграция 0331)') : errMsg(r.error) };
+  if (r.error) return { count: null, error: r.error.message.includes('Could not find the function') ? tr('счетчик еще не установлен в базе (миграция 0336)') : errMsg(r.error) };
   const n = r.data === null || r.data === undefined ? NaN : Number(r.data);
   return Number.isFinite(n) ? { count: n, error: null } : { count: null, error: tr('Нет данных') };
 }
