@@ -1,9 +1,10 @@
+import { SectionTabs } from '../ui/SectionTabs';
 import { useEffect, useMemo, useState } from 'react';
 import { errMsg, fmtDate, hasSubscription, playerTeam, today } from '../lib/coach';
 import { seasonStart } from '../lib/seasonStats';
 import { afterLeftMonthTest, pausedMonthTest, playerAddedDay, type PlayerStatus, type StatusLogPoint } from '../lib/playerStatus';
 import { supabase } from '../lib/supabase';
-import { Avatar, Segmented } from '../ui/components';
+import { Avatar } from '../ui/components';
 import { BackNav } from '../ui/nav';
 import { useNavState } from '../nav';
 import { PlayerDues } from './CashDesk';
@@ -132,39 +133,40 @@ export default function PlayerCard({ player, onBack, onEdit, onStatus, managed }
       <PlayerPayMode playerId={player.id} />
       <button type="button" className="ks-btn secondary" onClick={onEdit}>{tr('Изменить данные')}</button>
 
-      <Segmented label={tr('Раздел карточки')} value={tab} onChange={setTab} items={[
+      <SectionTabs label={tr('Раздел карточки')} value={tab} onChange={setTab} items={[
         { value: 'sub', label: tr('Абонемент') }, { value: 'dues', label: tr('К оплате') }, { value: 'sessions', label: tr('Занятия') }, { value: 'attend', label: tr('Посещаемость') },
         { value: 'equip', label: tr('Экипировка') }, { value: 'matches', label: tr('Матчи') }, { value: 'points', label: tr('Баллы') },
-      ]} />
-      <div style={{ height: 12 }} />
-      {tab === 'dues' && <PlayerDues embedded player={{ id: player.id, full_name: player.full_name, group_id: player.group_id, groups: player.group_name ? { name: player.group_name } : null, status }} />}
-      {tab === 'sessions' && <SessionsTab playerId={player.id} />}
-      {tab === 'attend' && <PlayerAttendanceTab playerId={player.id} />}
-      {tab === 'equip' && <EquipmentTab playerId={player.id} staff />}
-      {tab === 'matches' && <MatchesTab playerId={player.id} />}
-      {tab === 'points' && <PointsTab playerId={player.id} />}
-      {tab === 'sub' && !hasSubscription(player.group_name) && (
-        <div className="ks-card">
-          <p>{tr('У этой группы нет абонемента: оплата идет за занятия.')}</p>
-          <button type="button" className="ks-btn secondary" onClick={() => setTab('dues')}>{tr('Открыть «К оплате»')}</button>
-        </div>
-      )}
-      {(tab === 'sub' || tab === 'dues') && payModeFailed && <p className="error" role="alert">{tr('Не удалось загрузить тип оплаты игрока: месяцы абонемента могут быть показаны неверно. Закройте и откройте карточку еще раз.')}</p>}
-      {tab === 'sub' && payMode?.pay_mode === 'per_visit' && payMode.pay_mode_from && (
-        <p className="muted" style={{ margin: '0 0 8px' }}>{tr('С {x} игрок платит за визит: абонемент не начисляется. Визиты и оплата во вкладке «К оплате». Месяцы до этой даты ниже.', { x: fmtDate(payMode.pay_mode_from) })}</p>
-      )}
-      {tab === 'sub' && payMode?.pay_mode === 'subscription' && payMode.pay_mode_from && payMode.pay_mode_until && (
-        <p className="muted" style={{ margin: '0 0 8px' }}>{tr('С {from} по {until} (не включая) игрок платил за визит: абонемент за эти месяцы не начисляется. С {until} снова абонемент.', { from: fmtDate(payMode.pay_mode_from), until: fmtDate(payMode.pay_mode_until) })}</p>
-      )}
-      {tab === 'sub' && hasSubscription(player.group_name) && (pays === null ? <Loading /> : visibleMonths(months, firstMonth(addedLimited ? [] : [...subs.keys()], payMonths, created, DEBT_START), status !== 'active' ? lastMonth([...subs.keys()], payMonths, firstMonth(addedLimited ? [] : [...subs.keys()], payMonths, created, DEBT_START)) : null).filter(m => !((isPausedMonth(m) || afterLeft(m)) && gotIn(m) <= 0) && !perVisitMonth(payMode, m)).map(m => {
-        const tariff = player.group_id ? tariffFor(prices, player.group_id, m) : null;
-        const got = gotIn(m);
-        const sub = subs.get(m);
-        const paidUp = !!sub?.written_off || !!sub?.discount || (tariff !== null && got >= tariff);
-        return (
-          <Row key={`${m}|${got}`} player={{ id: player.id, full_name: player.full_name }} title={monthName(m)} month={m} tariff={tariff} got={got} sub={sub} paidUp={paidUp} advance={m > monthIso(new Date()) && !nextDue} open={openMonth === m} onOpen={() => setOpenMonth(openMonth === m ? null : m)} onSaved={() => { setOpenMonth(null); setReload(n => n + 1); }} />
-        );
-      }))}
+      ]}>
+        <div style={{ height: 12 }} />
+        {tab === 'dues' && <PlayerDues embedded player={{ id: player.id, full_name: player.full_name, group_id: player.group_id, groups: player.group_name ? { name: player.group_name } : null, status }} />}
+        {tab === 'sessions' && <SessionsTab playerId={player.id} />}
+        {tab === 'attend' && <PlayerAttendanceTab playerId={player.id} />}
+        {tab === 'equip' && <EquipmentTab playerId={player.id} staff />}
+        {tab === 'matches' && <MatchesTab playerId={player.id} />}
+        {tab === 'points' && <PointsTab playerId={player.id} />}
+        {tab === 'sub' && !hasSubscription(player.group_name) && (
+          <div className="ks-card">
+            <p>{tr('У этой группы нет абонемента: оплата идет за занятия.')}</p>
+            <button type="button" className="ks-btn secondary" onClick={() => setTab('dues')}>{tr('Открыть «К оплате»')}</button>
+          </div>
+        )}
+        {(tab === 'sub' || tab === 'dues') && payModeFailed && <p className="error" role="alert">{tr('Не удалось загрузить тип оплаты игрока: месяцы абонемента могут быть показаны неверно. Закройте и откройте карточку еще раз.')}</p>}
+        {tab === 'sub' && payMode?.pay_mode === 'per_visit' && payMode.pay_mode_from && (
+          <p className="muted" style={{ margin: '0 0 8px' }}>{tr('С {x} игрок платит за визит: абонемент не начисляется. Визиты и оплата во вкладке «К оплате». Месяцы до этой даты ниже.', { x: fmtDate(payMode.pay_mode_from) })}</p>
+        )}
+        {tab === 'sub' && payMode?.pay_mode === 'subscription' && payMode.pay_mode_from && payMode.pay_mode_until && (
+          <p className="muted" style={{ margin: '0 0 8px' }}>{tr('С {from} по {until} (не включая) игрок платил за визит: абонемент за эти месяцы не начисляется. С {until} снова абонемент.', { from: fmtDate(payMode.pay_mode_from), until: fmtDate(payMode.pay_mode_until) })}</p>
+        )}
+        {tab === 'sub' && hasSubscription(player.group_name) && (pays === null ? <Loading /> : visibleMonths(months, firstMonth(addedLimited ? [] : [...subs.keys()], payMonths, created, DEBT_START), status !== 'active' ? lastMonth([...subs.keys()], payMonths, firstMonth(addedLimited ? [] : [...subs.keys()], payMonths, created, DEBT_START)) : null).filter(m => !((isPausedMonth(m) || afterLeft(m)) && gotIn(m) <= 0) && !perVisitMonth(payMode, m)).map(m => {
+          const tariff = player.group_id ? tariffFor(prices, player.group_id, m) : null;
+          const got = gotIn(m);
+          const sub = subs.get(m);
+          const paidUp = !!sub?.written_off || !!sub?.discount || (tariff !== null && got >= tariff);
+          return (
+            <Row key={`${m}|${got}`} player={{ id: player.id, full_name: player.full_name }} title={monthName(m)} month={m} tariff={tariff} got={got} sub={sub} paidUp={paidUp} advance={m > monthIso(new Date()) && !nextDue} open={openMonth === m} onOpen={() => setOpenMonth(openMonth === m ? null : m)} onSaved={() => { setOpenMonth(null); setReload(n => n + 1); }} />
+          );
+        }))}
+      </SectionTabs>
     </main>
   );
 }

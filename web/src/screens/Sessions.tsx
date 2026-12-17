@@ -1,7 +1,8 @@
+import { SectionTabs } from '../ui/SectionTabs';
 import { useEffect, useState } from 'react';
 import { coachError, DAYS, fmtShort, isoDow, today, type CoachGroup, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
-import { EmptyState, ListRow, Segmented } from '../ui/components';
+import { EmptyState, ListRow } from '../ui/components';
 import { GroupPicker } from '../ui/coach';
 import { useMainButton } from '../ui/nav';
 import { dirtyGuard, useDirtyGuard, useNav, useNavState } from '../nav';
@@ -119,36 +120,37 @@ export default function Sessions({ groups, admin = false }: { groups: CoachGroup
   return (
     <main className="page">
       <h1>{tr('Отметки')}</h1>
-      <Segmented label={tr('Тип занятий')} value={tab} onChange={changeTab} items={[{ value: 'grp', label: tr('Группы') }, { value: 'ind', label: tr('Индивидуальные') }]} />
-      <div className={tab === 'grp' && shown.length > 0 ? 'ks-pair' : undefined} style={{ marginBottom: 12 }}>
-        {tab === 'grp' && shown.length > 0 && <GroupPicker groups={shown} value={gid} onChange={changeGroup} />}
-        <input className="ks-input" type="date" aria-label={tr('Дата')} value={date} onChange={e => e.target.value && changeDate(e.target.value)} />
-      </div>
-      {tab === 'grp' && (
-        <>
-          {shown.length === 0 ? (
-            <EmptyState icon="box" title={tr('Нет занятий в расписании')} text={tr('В этот день по расписанию тренировок нет. Для дополнительной или перенесенной нажмите «Другая группа (доп. или перенос)…».')} />
-          ) : (
-            <>
-              <DayChangeGate key={`dc|${gid}|${date}|${reloadChanges}`} gid={gid} date={date} canChange={date >= today() && scheduled(gidGroup!)} onOpen={() => dirtyGuard.leave(() => setDayChangeOpen(true))}>
-                <Roster key={`${gid}|${date}`} gid={gid} date={date} />
-                <OwnVisits key={`own|${gid}|${date}`} gid={gid} date={date} admin={admin} />
-                <GuestVisits key={`guest|${gid}|${date}`} gid={gid} date={date} admin={admin} />
-              </DayChangeGate>
-            </>
-          )}
-          <button type="button" className="ks-link" aria-pressed={all} onClick={() => changeAll(!all)}>
-            {all ? tr('Только группы по расписанию') : tr('Другая группа (доп. или перенос)…')}
-          </button>
-        </>
-      )}
-      {tab === 'ind' && (
-        indError ? <Failure title={tr('Не удалось загрузить занятия')} text={indError} onRetry={() => setReload(n => n + 1)} /> : !indList ? <Loading /> : indList.length === 0 ? (
-          <EmptyState icon="users" title={tr('Индивидуальных занятий нет')} text={tr('На выбранную дату нет индивидуальных, вратарских или дополнительных занятий.')} />
-        ) : indList.map(x => (
-          <ListRow key={x.id} title={indTitle(x)} sub={[x.topic ?? tr('без темы'), tr('Записано: {individual_bookingsN}', { individual_bookingsN: x.individual_bookings.length })]} onClick={() => nav.push('ind', { id: x.id })} />
-        ))
-      )}
+      <SectionTabs label={tr('Тип занятий')} value={tab} onChange={changeTab} items={[{ value: 'grp', label: tr('Группы') }, { value: 'ind', label: tr('Индивидуальные') }]}>
+        <div className={tab === 'grp' && shown.length > 0 ? 'ks-pair' : undefined} style={{ marginBottom: 12 }}>
+          {tab === 'grp' && shown.length > 0 && <GroupPicker groups={shown} value={gid} onChange={changeGroup} />}
+          <input className="ks-input" type="date" aria-label={tr('Дата')} value={date} onChange={e => e.target.value && changeDate(e.target.value)} />
+        </div>
+        {tab === 'grp' && (
+          <>
+            {shown.length === 0 ? (
+              <EmptyState icon="box" title={tr('Нет занятий в расписании')} text={tr('В этот день по расписанию тренировок нет. Для дополнительной или перенесенной нажмите «Другая группа (доп. или перенос)…».')} />
+            ) : (
+              <>
+                <DayChangeGate key={`dc|${gid}|${date}|${reloadChanges}`} gid={gid} date={date} canChange={date >= today() && scheduled(gidGroup!)} onOpen={() => dirtyGuard.leave(() => setDayChangeOpen(true))}>
+                  <Roster key={`${gid}|${date}`} gid={gid} date={date} />
+                  <OwnVisits key={`own|${gid}|${date}`} gid={gid} date={date} admin={admin} />
+                  <GuestVisits key={`guest|${gid}|${date}`} gid={gid} date={date} admin={admin} />
+                </DayChangeGate>
+              </>
+            )}
+            <button type="button" className="ks-link" aria-pressed={all} onClick={() => changeAll(!all)}>
+              {all ? tr('Только группы по расписанию') : tr('Другая группа (доп. или перенос)…')}
+            </button>
+          </>
+        )}
+        {tab === 'ind' && (
+          indError ? <Failure title={tr('Не удалось загрузить занятия')} text={indError} onRetry={() => setReload(n => n + 1)} /> : !indList ? <Loading /> : indList.length === 0 ? (
+            <EmptyState icon="users" title={tr('Индивидуальных занятий нет')} text={tr('На выбранную дату нет индивидуальных, вратарских или дополнительных занятий.')} />
+          ) : indList.map(x => (
+            <ListRow key={x.id} title={indTitle(x)} sub={[x.topic ?? tr('без темы'), tr('Записано: {individual_bookingsN}', { individual_bookingsN: x.individual_bookings.length })]} onClick={() => nav.push('ind', { id: x.id })} />
+          ))
+        )}
+      </SectionTabs>
     </main>
   );
 }

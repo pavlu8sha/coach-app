@@ -1,3 +1,4 @@
+import { SectionTabs } from '../ui/SectionTabs';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { addDays, coachError, today } from '../lib/coach';
 import { BAR_COLOR, attendanceTone, matchHighlights, prevWeek, seasonStart, thisWeek, type ScoredMatch } from '../lib/seasonStats';
@@ -33,10 +34,15 @@ export default function Stats({ own = false }: { own?: boolean }) {
   const [kind, setKind] = useNavState<Kind>('st.kind', 'att', { entry: 0, persist: { kind: 'enum', values: ['att', 'matches'] } });
   return (
     <>
-      <header style={{ maxWidth: 560, margin: '0 auto', padding: '8px 16px 0' }}>
-        <Segmented label={tr('Статистика')} value={kind} onChange={setKind} items={[{ value: 'att', label: tr('Посещаемость') }, { value: 'matches', label: tr('Матчи') }]} />
-      </header>
-      {kind === 'att' ? <Attendance own={own} /> : <Matches own={own} />}
+      <SectionTabs label={tr('Статистика')} value={kind} onChange={setKind} items={[{ value: 'att', label: tr('Посещаемость') }, { value: 'matches', label: tr('Матчи') }]}
+        header={tabs => (
+          <header style={{ maxWidth: 560, margin: '0 auto', padding: '8px 16px 0' }}>
+            {tabs}
+          </header>
+        )}
+      >
+        {kind === 'att' ? <Attendance own={own} /> : <Matches own={own} />}
+      </SectionTabs>
     </>
   );
 }

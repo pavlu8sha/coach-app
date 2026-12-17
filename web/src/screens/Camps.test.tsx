@@ -39,7 +39,7 @@ describe('«Сборы»', () => {
     render(<Camps />);
     fireEvent.click(await screen.findByText('Зимний лагерь'));
     fireEvent.click(await screen.findByRole('tab', { name: 'Список' }));
-    const text = (screen.getByLabelText('Список') as HTMLTextAreaElement).value;
+    const text = (screen.getByRole('textbox', { name: 'Список' }) as HTMLTextAreaElement).value;
     expect(text).toBe('U9\n1 — Иванов Петр — № —\n2 — Сидоров Ян — № —');
   });
 
@@ -49,7 +49,7 @@ describe('«Сборы»', () => {
       render(<Camps />);
       fireEvent.click(await screen.findByText('Зимний лагерь'));
       fireEvent.click(await screen.findByRole('tab', { name: 'Список' }));
-      return (screen.getByLabelText('Список') as HTMLTextAreaElement).value;
+      return (screen.getByRole('textbox', { name: 'Список' }) as HTMLTextAreaElement).value;
     };
 
     it('Н1.1-Н1.4: действующий номер выводится как №N, без номера и у гостя прочерк, порядковый номер отдельно', async () => {
