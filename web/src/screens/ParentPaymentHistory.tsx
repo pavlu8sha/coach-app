@@ -15,12 +15,13 @@ const LABEL: Record<string, string> = {
   unverified_service: 'Запись требует сверки',
 };
 
+// Keep these names short for the native picker, including at large text sizes.
 const GROUPS = [
-  ['subscription', 'Абонементы'], ['individual', 'Индивидуальные тренировки'],
-  ['goalkeeper', 'Вратарские тренировки'], ['extra', 'Дополнительные тренировки'],
+  ['subscription', 'Абонементы'], ['individual', 'Инд. занятия'],
+  ['goalkeeper', 'Вратарские'], ['extra', 'Доп. занятия'],
   ['match', 'Матчи'], ['tournament', 'Турниры'], ['camp', 'Сборы'], ['event', 'Мероприятия'],
-  ['equipment', 'Экипировка'], ['visit', 'Доп. посещения'], ['own_visit', 'Оплата за визит'],
-  ['unverified_service', 'Записи требуют сверки'], ['other', 'Другие платежи'],
+  ['equipment', 'Экипировка'], ['visit', 'Доп. визиты'], ['own_visit', 'За визит'],
+  ['unverified_service', 'К сверке'], ['other', 'Прочее'],
 ] as const;
 type Category = typeof GROUPS[number][0] | 'all';
 const groupKind = (kind: string) => GROUPS.some(([key]) => key === kind) ? kind : 'other';
