@@ -279,6 +279,32 @@ describe('экран на английском', () => {
     for (const line of EQUIPMENT_REQUIRED_TEXT.split('\n')) expect(tr(line), line).not.toMatch(/[\u0400-\u04FF]/);
     for (const v of ['Наличные', 'Перевод', 'Групповая', 'Групповая тренировка', 'Индивидуальная тренировка', 'Вратарская тренировка', 'Дополнительная тренировка', 'Матч']) expect(tr(v), v).not.toMatch(/[\u0400-\u04FF]/);
   });
+  it('Я23: вход, ошибки ролей, пересечение записи, статус игрока, документы сбора, фильтры, очередь и выгрузка экипировки на выбранном языке', async () => {
+    const files = ['../screens/WaitlistList.tsx', '../screens/BrowserLogin.tsx', '../ui/FilterSheet.tsx', '../ui/MoreMenu.tsx', '../screens/bookingClash.ts', '../lib/campDocs.ts', '../lib/playerStatus.ts', '../lib/auth.ts', '../lib/equipmentExport.ts'];
+    for (const f of files) {
+      const src = SOURCES[f];
+      expect(src, f).toBeTruthy();
+      const rest = src
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/\/\/.*$/gm, '')
+        .replace(/console\.\w+\([^\n]*/g, '') // журнал для разработчика, не текст экрана
+        .replace(/\btr\('(?:[^'\\]|\\.)*'/g, '');
+      expect(rest.match(/[\u0400-\u04FF][^\n]*/g) ?? [], f).toEqual([]);
+    }
+    // тексты ошибок роли сравниваются в коде по-русски, переводятся при показе
+    expect(SOURCES['../screens/RoleSelect.tsx']).toContain('setError(tr(res.text))');
+    expect(SOURCES['../App.tsx']).toContain('setGuestError(tr(res.text))');
+    const { ROLE_ERR_GENERIC, ROLE_ERR_NETWORK, ROLE_ERR_PROFILE, ROLE_ERR_SESSION } = await import('../lib/role');
+    const { checkPdfFile } = await import('../lib/campDocs');
+    const { statusLabel } = await import('../lib/playerStatus');
+    const { equipmentCsv } = await import('../lib/equipmentExport');
+    setLangForTests('en');
+    for (const t of [ROLE_ERR_GENERIC, ROLE_ERR_NETWORK, ROLE_ERR_PROFILE, ROLE_ERR_SESSION]) expect(tr(t), t).not.toMatch(/[\u0400-\u04FF]/);
+    expect(checkPdfFile({ name: 'a.txt', type: 'text/plain', size: 5 })).toBe('A PDF file is required.');
+    for (const s of ['active', 'paused', 'inactive']) expect(statusLabel(s), s).not.toMatch(/[\u0400-\u04FF]/);
+    const csv = equipmentCsv([{ id: '1', ordered_on: '2026-12-01', number: null, location: null, players: { full_name: 'A B' }, equipment_order_lines: [{ kit: 'x', size: null, quantity: 1 }] }], '');
+    expect(csv.split('\r\n')[0]).not.toMatch(/[\u0400-\u04FF]/);
+  });
   it('Я11: у тренера переключатель языка стоит на вкладке «Группа»', async () => {
     const { default: GroupSrc } = await import('../screens/Group?raw');
     expect(GroupSrc).toMatch(/\{notify && <LangSwitch \/>\}/);

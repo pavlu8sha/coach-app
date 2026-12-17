@@ -124,7 +124,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
     try {
       // saveMyRole не бросает: ошибка RPC и сетевой сбой приходят как { ok: false, message } (#705)
       const res = await saveMyRole('guest');
-      if (!res.ok) return setGuestError(res.text);
+      if (!res.ok) return setGuestError(tr(res.text));
       setRole('guest');
       setTab('about');
     } finally {
