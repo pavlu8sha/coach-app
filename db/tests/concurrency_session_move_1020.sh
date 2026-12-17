@@ -60,11 +60,31 @@ echo "$out" | grep -q "original already moved" && ok "второй паралл�
 n=$(q -c "select count(*) from sessions where group_id = '$G' and moved_from = date '$O3'")
 [ "$n" = 1 ] && ok "у дня один перенос" || bad "переносов: $n"
 
+# 4. Два одинаковых плана переноса одновременно (повтор после потери ответа): оба успешны, занятие одно.
+F1=$(day 5); F2=$(day 6)
+{ as "$CO"; echo "begin;"; echo "select public.session_move_plan('$G', date '$F2', '18:00', date '$F1', false);"; echo "select pg_sleep(4);"; echo "commit;"; } | $PSQL -q -d "$DB" >/dev/null 2>&1 & E=$!
+sleep 1
+out=$( { as "$CO"; echo "select public.session_move_plan('$G', date '$F2', '18:00', date '$F1', false)->>'created';"; } | timeout 40 $PSQL -q -t -A -d "$DB" 2>&1 || true )
+wait $E
+echo "$out" | tail -1 | grep -qx "false" && ok "повторный план после параллельного вернул то же занятие (created=false)" || bad "повторный план: $out"
+n=$(q -c "select count(*) from sessions where group_id = '$G' and moved_from = date '$F1'")
+[ "$n" = 1 ] && ok "запланированный перенос один" || bad "переносов: $n"
+
+# 5. Перепривязка и обычное открытие нового исходного дня: перепривязка держит блокировку, открытие получает training_moved.
+O4=$(day -23)
+MV=$(q -c "select id from sessions where group_id = '$G' and moved_from = date '$O3'")
+{ as "$CO"; echo "begin;"; echo "select public.session_move_relink('$MV', date '$O4', false);"; echo "select pg_sleep(4);"; echo "commit;"; } | $PSQL -q -d "$DB" >/dev/null 2>&1 & H=$!
+sleep 1
+out=$( { as "$CO"; echo "select public.open_session('$G', date '$O4');"; } | timeout 40 $PSQL -q -d "$DB" 2>&1 || true )
+wait $H
+echo "$out" | grep -q "training_moved" && ok "открытие дня, к которому параллельно привязали перенос, отклонено" || bad "открытие не отклонено: $out"
+
 q <<SQL
 delete from attendance where session_id in (select id from sessions where group_id = '$G');
 delete from own_visits where session_id in (select id from sessions where group_id = '$G');
 delete from points_ledger where player_id = '$PL';
 delete from point_events where player_id = '$PL';
 delete from sessions where group_id = '$G';
+delete from session_move_log where group_id = '$G';
 SQL
 exit $fail

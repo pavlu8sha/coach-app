@@ -1,5 +1,7 @@
 -- Откат 0344 (#1020): возвращает open_session (0280), open_session_special (0120), parent_calendar (0310), player_training_history (0200),
 -- удаляет session_special_open, session_move_candidates, session_class_title, индекс и колонку sessions.moved_from.
+-- Журнал переносов session_move_log удаляется (перед откатом выгрузить: select * from session_move_log).
+-- Запланированные заранее переносы без отметок остаются занятиями в будущем: перед откатом удалить их функцией session_special_delete.
 -- Перенесённые и внеплановые занятия с отметками остаются (класс moved / unscheduled), теряется только связь с исходным днём:
 -- после отката исходный день снова можно отметить обычным занятием. Перед откатом выгрузить связи:
 --   select id, group_id, moved_from, starts_at from sessions where moved_from is not null;
@@ -7,6 +9,11 @@
 begin;
 drop function if exists public.session_special_open(uuid, date, time, text, date);
 drop function if exists public.session_move_candidates(uuid, date);
+drop function if exists public.session_move_plan(uuid, date, time, date, boolean);
+drop function if exists public.session_special_delete(uuid, boolean);
+drop function if exists public.session_move_relink(uuid, date, boolean);
+drop trigger if exists attendance_special_not_future on public.attendance;
+drop function if exists public.attendance_special_not_future();
 CREATE OR REPLACE FUNCTION public.open_session(g uuid, d date)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -352,6 +359,12 @@ end $rbfn$
 
 ;
 drop function if exists public.session_class_title(text, date);
+drop function if exists public.smv_notify(uuid, date, text);
+drop function if exists public.smv_text(text, text, date, time, date, time, date, time);
+drop function if exists public.smv_create(uuid, date, time, date);
+drop function if exists public.smv_take_original(uuid, date, date, uuid);
+drop function if exists public.smv_slot(uuid, date);
+drop table if exists public.session_move_log;
 revoke execute on function public.open_session(uuid, date) from public, anon;
 grant execute on function public.open_session(uuid, date) to authenticated;
 revoke execute on function public.open_session_special(uuid, date, time, text) from public, anon;

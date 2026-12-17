@@ -383,6 +383,11 @@ with m(migration, applied) as (values
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.open_session_special(uuid,date,time without time zone,text)') and p.prosrc like '%session_special_open%')
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.parent_calendar(uuid,date,date)') and p.prosrc like '%mv.moved_from = cal.day%')
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.player_training_history(uuid,date,date)') and p.prosrc like '%session_class_title%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.session_move_plan(uuid,date,time without time zone,date,boolean)') and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.session_special_delete(uuid,boolean)') and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.session_move_relink(uuid,date,boolean)') and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0))
+    and to_regclass('public.session_move_log') is not null and not has_table_privilege('authenticated', to_regclass('public.session_move_log'), 'select')
+    and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.attendance') and tgname = 'attendance_special_not_future' and not tgisinternal)
   ), false)),
   ('0279_player_jersey_duplicates', coalesce((
     to_regprocedure('public.player_team(text)') is not null

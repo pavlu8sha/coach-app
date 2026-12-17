@@ -6,6 +6,9 @@
 --  * session_special_open(g, d, t, cls, from_day): особое занятие с проверкой клуба (roster_access_ok); перенос только для дня без отметок,
 --    пустая сессия исходного дня удаляется; повтор возвращает то же занятие. open_session_special (0120) вызывает её же.
 --  * open_session: перенесённый день отвечает training_moved; добавлена проверка клуба группы.
+--  * Доработка 17.12 (слово Павла): session_move_plan (перенос заранее с рассылкой по schedule.notify), session_special_delete
+--    (удалить пустой перенос/внеплановое), session_move_relink (другой исходный день), журнал session_move_log, запрет отметок
+--    на будущее особое занятие (триггер attendance_special_not_future).
 --  * session_move_candidates(g, d): дни для выбора исходного (±14 дней) с состоянием free / cancelled / marked / moved.
 --  * parent_calendar (последнее определение 0310) и player_training_history (0200): названия перенесённой и внеплановой тренировки,
 --    будущий перенесённый день показывается отменённым «перенесена на ДД.ММ». Остальные тела без изменений.
@@ -27,6 +30,113 @@ language sql immutable set search_path = '' as $$
 $$;
 revoke execute on function public.session_class_title(text, date) from public, anon;
 grant execute on function public.session_class_title(text, date) to authenticated;
+
+-- Журнал переносов и внеплановых занятий: создание, перепривязка, удаление (таблица закрыта, пишут только функции)
+create table if not exists public.session_move_log (
+  id uuid primary key default gen_random_uuid(),
+  session_id uuid not null,
+  group_id uuid not null,
+  action text not null check (action in ('create', 'relink', 'delete')),
+  old_value jsonb,
+  new_value jsonb,
+  notified int not null default 0,
+  actor uuid,
+  at timestamptz not null default now()
+);
+create index if not exists session_move_log_group on public.session_move_log (group_id, at);
+alter table public.session_move_log enable row level security;
+revoke all on public.session_move_log from public, anon, authenticated;
+grant select, insert on public.session_move_log to service_role;
+
+-- Первый групповой слот дня недели (исходное занятие дня, как в open_session)
+create or replace function public.smv_slot(g uuid, d date) returns public.weekly_schedule
+language sql stable security definer set search_path = '' as $$
+  select w.* from public.weekly_schedule w
+   where w.group_id = g and w.weekday = extract(isodow from d)::int and w.kind = 'Групповая'
+   order by w.starts_at, w.id limit 1
+$$;
+
+-- Исходный день переноса: проверки и блокировка дня; пустая обычная сессия дня удаляется. except_s — само переносимое занятие (при перепривязке).
+create or replace function public.smv_take_original(g uuid, d date, from_day date, except_s uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare sl public.weekly_schedule; orig public.sessions;
+begin
+  if from_day is null then raise exception 'original day required' using errcode = '22023'; end if;
+  if from_day = d then raise exception 'original day equals session day' using errcode = '22023'; end if;
+  if abs(from_day - d) > 31 then raise exception 'original day too far' using errcode = '22023'; end if;
+  sl := public.smv_slot(g, from_day);
+  if sl.id is null then raise exception 'no training scheduled on original day' using errcode = '22023'; end if;
+  -- тот же ключ, что у open_session и изменения дня (0280): перенос и открытие исходного дня идут друг за другом
+  perform pg_advisory_xact_lock(hashtextextended('sdc|' || g || '|' || from_day || '|' || sl.id, 0));
+  if exists (select 1 from public.sessions m where m.group_id = g and m.moved_from = from_day and m.id is distinct from except_s) then
+    raise exception 'original already moved' using errcode = '22023';
+  end if;
+  select * into orig from public.sessions o where o.group_id = g and o.source_key = 'ATT|' || from_day;
+  if orig.id is not null then
+    -- одно посещение не считается дважды: занятие с отметками, гостями или визитами не переносится
+    if exists (select 1 from public.attendance a where a.session_id = orig.id)
+       or exists (select 1 from public.session_guests x where x.session_id = orig.id)
+       or exists (select 1 from public.own_visits v where v.session_id = orig.id) then
+      raise exception 'original already marked' using errcode = '22023';
+    end if;
+    delete from public.sessions where id = orig.id;
+  end if;
+end $$;
+
+-- Создание переноса без проверки даты занятия (дату проверяют вызывающие: отметки — не в будущем, план — не в прошлом)
+create or replace function public.smv_create(g uuid, d date, t time, from_day date) returns public.sessions
+language plpgsql security definer set search_path = '' as $$
+declare mv public.sessions; key text; sl public.weekly_schedule;
+begin
+  if from_day is null then raise exception 'original day required' using errcode = '22023'; end if;
+  key := 'ATT|' || d || '|moved|' || to_char(t, 'HH24MI') || '|' || from_day;
+  -- блокировка исходного дня до проверки повтора: два одинаковых одновременных запроса возвращают одно занятие
+  sl := public.smv_slot(g, from_day);
+  if sl.id is not null then perform pg_advisory_xact_lock(hashtextextended('sdc|' || g || '|' || from_day || '|' || sl.id, 0)); end if;
+  -- повтор того же переноса возвращает то же занятие
+  select * into mv from public.sessions s where s.group_id = g and s.source_key = key and s.moved_from = from_day;
+  if mv.id is not null then return mv; end if;
+  perform public.smv_take_original(g, d, from_day, null);
+  insert into public.sessions (group_id, starts_at, kind, source_key, class, moved_from)
+    values (g, (d + t) at time zone 'Asia/Tbilisi', 'training', key, 'moved', from_day)
+    on conflict (group_id, source_key) do nothing
+    returning * into mv;
+  if mv.id is null then select * into mv from public.sessions s where s.group_id = g and s.source_key = key; end if;
+  insert into public.session_move_log (session_id, group_id, action, new_value, actor)
+    values (mv.id, g, 'create', jsonb_build_object('day', d, 'time', to_char(t, 'HH24:MI'), 'moved_from', from_day, 'class', 'moved'), public.current_user_id());
+  return mv;
+end $$;
+
+-- Текст сообщения родителям. kind: move | cancel | relink
+create or replace function public.smv_text(kind text, grp text, from_day date, from_t time, d date, t time, old_from date, old_from_t time) returns text
+language sql immutable set search_path = '' as $$
+  select case kind
+    when 'move' then grp || ': тренировка ' || public.sdc_when(from_day) || ' в ' || to_char(from_t, 'HH24:MI')
+                     || ' перенесена на ' || public.sdc_when(d) || ' в ' || to_char(t, 'HH24:MI')
+    when 'cancel' then grp || ': перенос отменен. Тренировки ' || public.sdc_when(d) || ' в ' || to_char(t, 'HH24:MI')
+                     || ' не будет, тренировка ' || public.sdc_when(from_day) || ' в ' || to_char(from_t, 'HH24:MI') || ' по расписанию'
+    else grp || ': тренировка ' || public.sdc_when(d) || ' в ' || to_char(t, 'HH24:MI') || ' проводится вместо тренировки '
+                     || public.sdc_when(from_day) || ' в ' || to_char(from_t, 'HH24:MI') || '. Тренировка ' || public.sdc_when(old_from)
+                     || ' в ' || to_char(old_from_t, 'HH24:MI') || ' по расписанию'
+  end
+$$;
+
+-- Рассылка о переносе: только при schedule.notify = on (0280), только если занятие еще впереди; возвращает число семей в очереди
+create or replace function public.smv_notify(g uuid, d date, txt text) returns int
+language plpgsql security definer set search_path = '' as $$
+declare grp public.groups; r record; q int := 0;
+begin
+  select * into grp from public.groups where id = g;
+  if d < public.tbilisi_day(now()) or not public.sdc_notify_enabled(grp.club_id) then return 0; end if;
+  for r in select * from public.sdc_recipients(g, d) loop
+    perform public.enqueue_notification(r.user_id, 'schedule_change', txt || E'.\nДети: ' || r.names, r.pids);
+    q := q + 1;
+  end loop;
+  return q;
+end $$;
+
+revoke execute on function public.smv_slot(uuid, date), public.smv_take_original(uuid, date, date, uuid), public.smv_create(uuid, date, time, date),
+  public.smv_text(text, text, date, time, date, time, date, time), public.smv_notify(uuid, date, text) from public, anon, authenticated;
 
 -- Особое занятие группы: перенесённое (вместо занятия исходного дня) или внеплановое
 create or replace function public.session_special_open(g uuid, d date, t time, cls text, from_day date default null) returns uuid
@@ -50,37 +160,7 @@ begin
     return sid;
   end if;
 
-  if from_day is null then raise exception 'original day required' using errcode = '22023'; end if;
-  if from_day = d then raise exception 'original day equals session day' using errcode = '22023'; end if;
-  if abs(from_day - d) > 31 then raise exception 'original day too far' using errcode = '22023'; end if;
-  -- исходное занятие дня = первый групповой слот, как в open_session
-  select w.id into sl_id from public.weekly_schedule w
-   where w.group_id = g and w.weekday = extract(isodow from from_day)::int and w.kind = 'Групповая'
-   order by w.starts_at, w.id limit 1;
-  if sl_id is null then raise exception 'no training scheduled on original day' using errcode = '22023'; end if;
-  -- тот же ключ, что у open_session и изменения дня (0280): перенос и открытие исходного дня идут друг за другом
-  perform pg_advisory_xact_lock(hashtextextended('sdc|' || g || '|' || from_day || '|' || sl_id, 0));
-  key := 'ATT|' || d || '|moved|' || to_char(t, 'HH24MI') || '|' || from_day;
-  select * into mv from public.sessions s where s.group_id = g and s.moved_from = from_day;
-  if mv.id is not null then
-    if mv.source_key = key then return mv.id; end if; -- повтор того же переноса
-    raise exception 'original already moved' using errcode = '22023';
-  end if;
-  select * into orig from public.sessions s where s.group_id = g and s.source_key = 'ATT|' || from_day;
-  if orig.id is not null then
-    -- одно посещение не считается дважды: занятие с отметками, гостями или визитами не переносится
-    if exists (select 1 from public.attendance a where a.session_id = orig.id)
-       or exists (select 1 from public.session_guests x where x.session_id = orig.id)
-       or exists (select 1 from public.own_visits v where v.session_id = orig.id) then
-      raise exception 'original already marked' using errcode = '22023';
-    end if;
-    delete from public.sessions where id = orig.id;
-  end if;
-  insert into public.sessions (group_id, starts_at, kind, source_key, class, moved_from)
-    values (g, (d + t) at time zone 'Asia/Tbilisi', 'training', key, 'moved', from_day)
-    on conflict (group_id, source_key) do nothing;
-  select s.id into sid from public.sessions s where s.group_id = g and s.source_key = key;
-  return sid;
+  return (public.smv_create(g, d, t, from_day)).id;
 end $$;
 revoke execute on function public.session_special_open(uuid, date, time, text, date) from public, anon;
 grant execute on function public.session_special_open(uuid, date, time, text, date) to authenticated;
@@ -461,5 +541,121 @@ begin
 end $pthfn$;
 revoke execute on function public.player_training_history(uuid, date, date) from public, anon;
 grant execute on function public.player_training_history(uuid, date, date) to authenticated;
+
+-- Перенос заранее (#1020, доработка 17.12): занятие сегодня или позже, с рассылкой родителям по schedule.notify
+create or replace function public.session_move_plan(g uuid, d date, t time, from_day date, notify boolean) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare existed boolean; mv public.sessions; sl public.weekly_schedule; grp public.groups; q int := 0;
+begin
+  if public.current_user_id() is null then raise exception 'not authenticated' using errcode = '42501'; end if;
+  if not (public.is_admin() or public.is_any_coach()) then raise exception 'forbidden' using errcode = '42501'; end if;
+  if d is null or t is null then raise exception 'date and time required' using errcode = '22023'; end if;
+  if d < public.tbilisi_day(now()) then raise exception 'date in the past' using errcode = '22023'; end if;
+  if not public.roster_access_ok(g) then raise exception 'forbidden' using errcode = '42501'; end if;
+  -- блокировка исходного дня до проверки повтора: при двух одинаковых запросах сообщение уходит один раз
+  sl := public.smv_slot(g, from_day);
+  if sl.id is not null then perform pg_advisory_xact_lock(hashtextextended('sdc|' || g || '|' || from_day || '|' || sl.id, 0)); end if;
+  existed := exists (select 1 from public.sessions s where s.group_id = g and s.moved_from = from_day
+                      and s.source_key = 'ATT|' || d || '|moved|' || to_char(t, 'HH24MI') || '|' || from_day);
+  mv := public.smv_create(g, d, t, from_day);
+  select * into grp from public.groups where id = g;
+  if not existed and coalesce(notify, false) then
+    q := public.smv_notify(g, d, public.smv_text('move', grp.name, from_day, sl.starts_at, d, t, null, null));
+    if q > 0 then update public.session_move_log set notified = q where session_id = mv.id and action = 'create'; end if;
+  end if;
+  return jsonb_build_object('id', mv.id, 'created', not existed, 'queued', q,
+    'families', (select count(*) from public.sdc_recipients(g, d)), 'notify_enabled', public.sdc_notify_enabled(grp.club_id));
+end $$;
+revoke execute on function public.session_move_plan(uuid, date, time, date, boolean) from public, anon;
+grant execute on function public.session_move_plan(uuid, date, time, date, boolean) to authenticated;
+
+-- Удалить ошибочный перенос или внеплановое занятие: только без отметок, гостей и визитов. Исходный день снова обычный.
+create or replace function public.session_special_delete(s uuid, notify boolean) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare ses public.sessions; sl public.weekly_schedule; grp public.groups; d date; q int := 0;
+begin
+  if public.current_user_id() is null then raise exception 'not authenticated' using errcode = '42501'; end if;
+  if not (public.is_admin() or public.is_any_coach()) then raise exception 'forbidden' using errcode = '42501'; end if;
+  select * into ses from public.sessions x where x.id = s;
+  if ses.id is null then raise exception 'session not found' using errcode = 'P0002'; end if;
+  if not public.roster_access_ok(ses.group_id) then raise exception 'forbidden' using errcode = '42501'; end if;
+  if ses.class = 'regular' then raise exception 'only special sessions' using errcode = '22023'; end if;
+  if ses.moved_from is not null then
+    sl := public.smv_slot(ses.group_id, ses.moved_from);
+    if sl.id is not null then perform pg_advisory_xact_lock(hashtextextended('sdc|' || ses.group_id || '|' || ses.moved_from || '|' || sl.id, 0)); end if;
+  end if;
+  select * into ses from public.sessions x where x.id = s for update;
+  if ses.id is null then raise exception 'session not found' using errcode = 'P0002'; end if;
+  if exists (select 1 from public.attendance a where a.session_id = s)
+     or exists (select 1 from public.session_guests x where x.session_id = s)
+     or exists (select 1 from public.own_visits v where v.session_id = s) then
+    raise exception 'session has marks' using errcode = '22023';
+  end if;
+  d := public.tbilisi_day(ses.starts_at);
+  delete from public.sessions where id = s;
+  select * into grp from public.groups where id = ses.group_id;
+  if coalesce(notify, false) and ses.class = 'moved' and sl.id is not null then
+    q := public.smv_notify(ses.group_id, d, public.smv_text('cancel', grp.name, ses.moved_from, sl.starts_at, d, (ses.starts_at at time zone 'Asia/Tbilisi')::time, null, null));
+  end if;
+  insert into public.session_move_log (session_id, group_id, action, old_value, notified, actor)
+    values (s, ses.group_id, 'delete', jsonb_build_object('day', d, 'time', to_char(ses.starts_at at time zone 'Asia/Tbilisi', 'HH24:MI'), 'moved_from', ses.moved_from, 'class', ses.class), q, public.current_user_id());
+  return jsonb_build_object('deleted', true, 'queued', q, 'notify_enabled', public.sdc_notify_enabled(grp.club_id));
+end $$;
+revoke execute on function public.session_special_delete(uuid, boolean) from public, anon;
+grant execute on function public.session_special_delete(uuid, boolean) to authenticated;
+
+-- Привязать перенос к другому исходному дню. Отметки, баллы и визиты занятия не меняются; прежний исходный день снова обычный.
+create or replace function public.session_move_relink(s uuid, from_day date, notify boolean) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare ses public.sessions; d date; t time; old_sl public.weekly_schedule; new_sl public.weekly_schedule; grp public.groups; q int := 0; a date; b date;
+begin
+  if public.current_user_id() is null then raise exception 'not authenticated' using errcode = '42501'; end if;
+  if not (public.is_admin() or public.is_any_coach()) then raise exception 'forbidden' using errcode = '42501'; end if;
+  select * into ses from public.sessions x where x.id = s;
+  if ses.id is null then raise exception 'session not found' using errcode = 'P0002'; end if;
+  if not public.roster_access_ok(ses.group_id) then raise exception 'forbidden' using errcode = '42501'; end if;
+  if ses.class <> 'moved' or ses.moved_from is null then raise exception 'only moved sessions' using errcode = '22023'; end if;
+  if from_day is null then raise exception 'original day required' using errcode = '22023'; end if;
+  if from_day = ses.moved_from then return jsonb_build_object('id', s, 'changed', false, 'queued', 0); end if;
+  d := public.tbilisi_day(ses.starts_at);
+  t := (ses.starts_at at time zone 'Asia/Tbilisi')::time;
+  -- прежний день блокируем раньше нового, если он раньше по дате: единый порядок, без взаимной блокировки
+  old_sl := public.smv_slot(ses.group_id, ses.moved_from);
+  a := least(ses.moved_from, from_day); b := greatest(ses.moved_from, from_day);
+  if a = ses.moved_from and old_sl.id is not null then
+    perform pg_advisory_xact_lock(hashtextextended('sdc|' || ses.group_id || '|' || ses.moved_from || '|' || old_sl.id, 0));
+  end if;
+  perform public.smv_take_original(ses.group_id, d, from_day, s);
+  if b = ses.moved_from and old_sl.id is not null then
+    perform pg_advisory_xact_lock(hashtextextended('sdc|' || ses.group_id || '|' || ses.moved_from || '|' || old_sl.id, 0));
+  end if;
+  update public.sessions set moved_from = from_day, source_key = 'ATT|' || d || '|moved|' || to_char(t, 'HH24MI') || '|' || from_day where id = s;
+  select * into grp from public.groups where id = ses.group_id;
+  new_sl := public.smv_slot(ses.group_id, from_day);
+  if coalesce(notify, false) then
+    q := public.smv_notify(ses.group_id, d, public.smv_text('relink', grp.name, from_day, new_sl.starts_at, d, t, ses.moved_from, old_sl.starts_at));
+  end if;
+  insert into public.session_move_log (session_id, group_id, action, old_value, new_value, notified, actor)
+    values (s, ses.group_id, 'relink', jsonb_build_object('moved_from', ses.moved_from), jsonb_build_object('moved_from', from_day), q, public.current_user_id());
+  return jsonb_build_object('id', s, 'changed', true, 'queued', q, 'notify_enabled', public.sdc_notify_enabled(grp.club_id));
+end $$;
+revoke execute on function public.session_move_relink(uuid, date, boolean) from public, anon;
+grant execute on function public.session_move_relink(uuid, date, boolean) to authenticated;
+
+-- Запланированный заранее перенос нельзя отметить до его дня: отметки только на прошедшие и сегодняшние особые занятия
+create or replace function public.attendance_special_not_future() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if exists (select 1 from public.sessions s where s.id = new.session_id and s.class <> 'regular'
+             and public.tbilisi_day(s.starts_at) > public.tbilisi_day(now())) then
+    raise exception 'date in the future';
+  end if;
+  return new;
+end $$;
+revoke execute on function public.attendance_special_not_future() from public, anon, authenticated, service_role;
+drop trigger if exists attendance_special_not_future on public.attendance;
+create trigger attendance_special_not_future before insert or update on public.attendance
+for each row execute function public.attendance_special_not_future();
+
 
 commit;
