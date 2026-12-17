@@ -3069,7 +3069,7 @@ export const EN: Record<string, string> = {
   'Возврат {x}': 'Refund {x}',
   'Свяжитесь с семьей вручную. Попросите взрослого войти в KicksApp и отправить новую заявку с согласием. Данные старой заявки не переносятся.': 'Contact the family directly. Ask an adult to sign in to KicksApp and submit a new request with consent. The previous request is not copied.',
   'Подтверждаю, что имя, дата рождения и группа относятся к этому ребенку.': 'I verified that the name, date of birth and group belong to this child.',
-  'Эта заявка уже закрыта. Откройте «Пробные тренировки» и подайте новую заявку.': 'This request has already closed. Open Trial sessions to submit a new request.',
+  'Эта заявка уже закрыта. Откройте «Мои заявки» и подайте новую заявку.': 'This request has already closed. Open My requests to submit a new request.',
   'Подать новую заявку': 'Submit a new request',
   'Требует внимания': 'Needs attention',
   'Возврат не оформлен': 'Refund not recorded',
