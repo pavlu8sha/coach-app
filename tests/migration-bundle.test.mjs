@@ -166,3 +166,45 @@ test('#914: BOM в начале файла миграции не попадае�
   const lines = r.stdout.split('\n');
   assert.equal(lines.filter(l => l.startsWith('\ufeff')).length, 0, 'строка пакета начинается с BOM: PostgreSQL даст syntax error');
 }));
+
+for (const [format, prefix] of [['psql', '  '], ['Markdown', '  | ']]) {
+  test('#1207: ' + format + ' дает тот же SQL, что TSV', { skip: !hasBash }, () => {
+    withStatusDir(dir => {
+      const rows = statusesFor(from);
+      const file = writeStatusFile(dir, rows);
+      const reference = runBundle([from, file]);
+      assert.equal(reference.status, 0, reference.stderr);
+      const lines = [
+        prefix + 'migration | applied | status | note |',
+        format === 'psql' ? '----------+---------+--------+-----' : '|:---|:---:|---:|---|',
+        ...rows.map(([name, status]) => prefix + name.padEnd(60) + ' | ' +
+          (status === 'APPLIED' ? 'true ' : 'f    ') + ' | ' + status.padEnd(14) + ' | UNKNOWN |'),
+        '(' + rows.length + ' rows)',
+      ];
+      fs.writeFileSync(file, lines.join('\r\n'));
+      const result = runBundle([from, file]);
+      assert.equal(result.status, 0, result.stderr);
+      assert.ok(result.stdout === reference.stdout);
+    });
+  });
+
+  test('#1207: ' + format + ' не скрывает опасные статусы и не читает note вместо status', { skip: !hasBash }, () => {
+    withStatusDir(dir => {
+      const file = path.join(dir, 'table.txt');
+      const lines = statusesFor(from).map(([name, status]) => prefix + name + ' | f | ' + status + ' | |');
+      const name = migrations.at(-1);
+      for (const last of ['APPLIED', 'SUPERSEDED', 'UNKNOWN', '', 'NOT_APPLIED_EXTRA']) {
+        const row = prefix + name + ' | f | ' + last + ' | NOT_APPLIED |';
+        fs.writeFileSync(file, [...lines.slice(0, -1), row].join('\n'));
+        const result = runBundle([from, file]);
+        assert.notEqual(result.status, 0, last);
+        assert.equal(result.stdout, '');
+      }
+      fs.writeFileSync(file, [...lines, name + ',true,APPLIED,'].join('\n'));
+      const conflict = runBundle([from, file]);
+      assert.equal(conflict.status, 2);
+      assert.match(conflict.stderr, /Противоречивые/);
+      assert.equal(conflict.stdout, '');
+    });
+  });
+}
