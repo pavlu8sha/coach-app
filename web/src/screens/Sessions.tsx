@@ -5,6 +5,7 @@ import { EmptyState, ListRow, Segmented } from '../ui/components';
 import { GroupPicker } from '../ui/coach';
 import { useMainButton } from '../ui/nav';
 import { dirtyGuard, useDirtyGuard, useNav, useNavState } from '../nav';
+import Testing from './Testing';
 import IndMarks, { indDay, indTitle, type IndSession } from './IndMarks';
 import { Failure, Loading } from './Message';
 import GuestVisits from './GuestVisits';
@@ -102,6 +103,7 @@ export default function Sessions({ groups, admin = false }: { groups: CoachGroup
   const changeDate = guarded(setDate);
   const changeAll = guarded(setAll);
 
+  if (nav.top.screen === 'testing' || nav.top.screen === 'testingSheet') return <Testing />;
   if (error) return <Failure title={tr('Не удалось загрузить расписание')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   const openInd = nav.top.screen === 'ind' ? indList?.find(x => x.id === nav.top.params.id) : undefined;
   if (openInd) return <IndMarks managed session={openInd} onBack={() => { nav.back(); setReload(n => n + 1); }} />;
@@ -119,6 +121,7 @@ export default function Sessions({ groups, admin = false }: { groups: CoachGroup
   return (
     <main className="page">
       <h1>{tr('Отметки')}</h1>
+      <button className="ks-btn secondary" type="button" onClick={() => dirtyGuard.leave(() => nav.push('testing'))}>{tr('Тестирования')}</button>
       <Segmented label={tr('Тип занятий')} value={tab} onChange={changeTab} items={[{ value: 'grp', label: tr('Группы') }, { value: 'ind', label: tr('Индивидуальные') }]} />
       <div className={tab === 'grp' && shown.length > 0 ? 'ks-pair' : undefined} style={{ marginBottom: 12 }}>
         {tab === 'grp' && shown.length > 0 && <GroupPicker groups={shown} value={gid} onChange={changeGroup} />}

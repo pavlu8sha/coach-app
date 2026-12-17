@@ -799,6 +799,12 @@ with m(migration, applied) as (values
     and pg_get_functiondef(to_regprocedure('public.cash_report(date,date,text,uuid,text)')) like '%p.intake_branch as location%'
     and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.payments') and tgname = 'payments_intake_branch' and tgenabled = 'O')
   ), false)),
+  ('0348_configurable_player_testing', coalesce(to_regclass('public.testing_rows') is not null
+    and to_regclass('public.testing_sheets') is not null and to_regclass('public.testing_definitions') is not null
+    and (select count(*) = 8 from unnest(array['testing_groups()', 'testing_catalog(uuid)', 'testing_create_definition(uuid,text,text,text)',
+      'testing_open(uuid,uuid,date)', 'testing_sheet(uuid)', 'testing_save(uuid,integer,jsonb)', 'testing_publish(uuid,integer)', 'testing_history(uuid)']) sig
+      where has_function_privilege('authenticated',to_regprocedure('public.'||sig),'execute')
+        and not has_function_privilege('anon',to_regprocedure('public.'||sig),'execute')), false)),
   ('0332_notify_points_rating_letter', coalesce(to_regprocedure('public.notify_points_ledger()') is not null
     and pg_get_functiondef(to_regprocedure('public.notify_points_ledger()')) like '%нет оценки%', false)),
   ('0333_player_tournament_ratings', coalesce(to_regprocedure('public.player_tournament_ratings(uuid)') is not null

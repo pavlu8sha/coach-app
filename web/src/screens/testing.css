@@ -1,0 +1,18 @@
+.test-work { max-width: 760px; overflow-wrap: anywhere; }
+.test-work > .field { margin: 0 0 14px; }
+.test-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.test-panel .field, .test-row .field { margin: 0; }
+.test-panel .ks-btn, .test-panel .field + button { margin: 0; }
+.test-protocol { white-space: pre-line; }
+.test-linkrow { min-height: 48px; text-align: start; display: grid; gap: 4px; padding: 10px 4px; border: 0; border-top: 1px solid var(--ks-border); color: var(--ks-text); background: transparent; font: inherit; overflow-wrap: anywhere; }
+.test-linkrow span { color: var(--ks-text-muted); font-size: .88rem; }
+.test-roster .card { margin-bottom: 8px; }
+.test-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.test-controls { border: 0; margin: 0; padding: 0; min-width: 0; }
+.test-controls .check { min-height: var(--ks-tap); }
+.test-controls input[aria-invalid=true] { border-color: var(--ks-danger); }
+@media (min-width: 650px) {
+  .test-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+}
+.test-history-row { display: grid; gap: 4px; padding: 10px 0; }
+.test-history-row + .test-history-row { border-top: 1px solid var(--ks-border); }
