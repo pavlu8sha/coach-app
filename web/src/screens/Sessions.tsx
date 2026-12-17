@@ -248,7 +248,7 @@ function Roster({ gid, date }: { gid: string; date: string }) {
             <div className="ks-progress" aria-hidden="true">
               {players.map(p => <span key={p.id} className={marks[p.id] ?? ''} />)}
             </div>
-            <div className="ks-sumrow">
+            <div className="ks-sumrow ks-coach-attendance-summary">
               <p className="ks-counts">
                 <span><b>{was}</b> {tr('были')}</span>
                 <span><b>{absent}</b> {tr('не были')}</span>
@@ -262,13 +262,17 @@ function Roster({ gid, date }: { gid: string; date: string }) {
             </div>
           </div>
           {players.map(p => (
-            <div className="ks-mark" key={p.id} role="group" aria-label={tr('Посещаемость: {full_name}', { full_name: p.full_name })}>
+            <div className="ks-mark ks-coach-attendance-mark" key={p.id} role="group" aria-label={tr('Посещаемость: {full_name}', { full_name: p.full_name })}>
               <b>{p.full_name}</b>
-              {marks[p.id] === 'excused' ? <span>{tr('Уважительная причина')}</span> : ([['present', tr('Был')], ['absent', tr('Не был')]] as const).map(([st, label]) => (
-                <button key={st} type="button" className={`mk ${st}${marks[p.id] === st ? ' on' : ''}`} aria-pressed={marks[p.id] === st} onClick={() => set(p.id, st)}>
-                  {label}
-                </button>
-              ))}
+              {marks[p.id] === 'excused' ? <span>{tr('Уважительная причина')}</span> : (
+                <div className="ks-coach-attendance-actions">
+                  {([['present', tr('Был')], ['absent', tr('Не был')]] as const).map(([st, label]) => (
+                    <button key={st} type="button" className={`mk ${st}${marks[p.id] === st ? ' on' : ''}`} aria-pressed={marks[p.id] === st} onClick={() => set(p.id, st)}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           ))}
           {msg && <p className={msg.ok ? 'ks-ok' : 'error'}>{msg.text}</p>}
