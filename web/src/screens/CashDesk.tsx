@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { addDays, coachError, fmtDate, today, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { settledStorageWarning } from '../lib/paymentRetry';
+import { usePaymentIntakeBranch } from '../ui/PaymentIntakeBranch';
 import { paymentError, DUPLICATE_PAYMENT_NOTE } from '../lib/paymentAdd';
 import { duplicateFeePayNote, feePayError, newFeeKey } from '../lib/feePay';
 import { clubEventErr } from '../lib/clubEvents';
@@ -363,6 +364,7 @@ export function PlayerDues({ player, onBack, embedded = false, sharedMethod, jum
 
 function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, playerId, locked = false }: { due: Due; open: boolean; onOpen: () => void; onPaid: (duplicate?: boolean) => void; onClosed?: (text: string) => void; sharedMethod?: string; who: string; playerId: string; locked?: boolean }) {
   const left = r2(due.due - due.paid);
+  const intake = usePaymentIntakeBranch(open && due.kind === 'sub' ? playerId : null);
   const [amount, setAmount] = useState(String(left));
   const [ownMethod, setMethod] = useState('');
   const method = sharedMethod !== undefined ? sharedMethod : ownMethod;
@@ -415,17 +417,19 @@ function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, playe
     if (!method) return setErr(sharedMethod !== undefined ? tr('Выберите способ оплаты вверху экрана: «Наличные» или «Перевод».') : tr('Выберите способ оплаты.'));
     if (!fixedAmount && (!Number.isFinite(num) || num <= 0 || num > 100000)) return setErr(tr('Введите сумму больше нуля.'));
     if (date > today()) return setErr(tr('Дата платежа не может быть в будущем.'));
+    const selected = due.kind === 'sub' ? await intake.resolve() : null;
+    if (due.kind === 'sub' && !selected) return setErr(intake.problem);
     const sum = fixedAmount ? left : num;
     const ok = await ask({
       title: fixedAmount ? tr('Отметить занятие оплаченным?') : tr('Записать платеж?'),
-      lines: [[tr('Игрок'), who], [tr('За что'), due.title], [tr('Сумма'), gel(sum)], [tr('Способ'), method], [tr('Дата'), fmtDate(date)]],
+      lines: [[tr('Игрок'), who], [tr('За что'), due.title], [tr('Сумма'), gel(sum)], [tr('Способ'), method], [tr('Дата'), fmtDate(date)], ...(selected ? [selected.detail] : [])],
       note: tr('Запись нельзя изменить или удалить, ошибку исправляют записью с минусом.'),
       confirmLabel: tr('Записать'),
     });
     if (!ok) return;
     setBusy(true);
     setErr(null);
-    const r = await due.pay(fixedAmount ? left : num, method, date, reqFor(`${fixedAmount ? left : num}|${method}|${date}`));
+    const r = await due.pay(fixedAmount ? left : num, method, date, reqFor(`${fixedAmount ? left : num}|${method}|${date}`), undefined, selected?.branch);
     setBusy(false);
     if (r.error) return setErr(due.kind === 'sub' ? paymentError(r.error) : due.kind === 'camp' ? campPaymentError(r.error.message, errText) : due.kind === 'club_event' ? tr(clubEventErr(r.error.message)) : errText(r.error.message));
     reqRef.current = null;
@@ -438,9 +442,11 @@ function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, playe
     const recovering = r2(num) >= left;
     if (!due.discount || !Number.isFinite(num) || r2(num) <= 0 || (recovering && !due.recoverDiscountPayment)) return setErr(tr('Введите сумму больше нуля и меньше остатка.'));
     if (date > today()) return setErr(tr('Дата платежа не может быть в будущем.'));
+    const selected = recovering ? null : await intake.resolve();
+    if (!recovering && !selected) return setErr(intake.problem);
     const ok = await ask({
       title: recovering ? tr('Завершить скидку без нового платежа?') : tr('Оплатить со скидкой?'),
-      lines: [[tr('Игрок'), who], [tr('За что'), due.title], [recovering ? tr('Предыдущий платеж') : tr('Внесем'), gel(num)], [tr('Скидка'), tr('месяц закрывается, остаток не считается долгом')], [tr('Способ'), method], [tr('Дата'), fmtDate(date)]],
+      lines: [[tr('Игрок'), who], [tr('За что'), due.title], [recovering ? tr('Предыдущий платеж') : tr('Внесем'), gel(num)], [tr('Скидка'), tr('месяц закрывается, остаток не считается долгом')], [tr('Способ'), method], [tr('Дата'), fmtDate(date)], ...(selected ? [selected.detail] : [])],
       note: tr('Запись нельзя изменить или удалить, ошибку исправляют записью с минусом.'),
       confirmLabel: recovering ? tr('Завершить скидку') : tr('Оплатить'),
     });
@@ -448,7 +454,7 @@ function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, playe
     setBusy(true);
     setErr(null);
     const p = recovering ? await due.recoverDiscountPayment!(num, method, date)
-      : await due.pay(num, method, date, undefined, true);
+      : await due.pay(num, method, date, undefined, true, selected?.branch);
     if (p.error) { setBusy(false); return setErr(due.kind === 'sub' ? paymentError(p.error) : errText(p.error.message)); }
     const d = await due.discount!();
     setBusy(false);
@@ -471,6 +477,7 @@ function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, playe
             const methodField = sharedMethod !== undefined ? null : <label className="field">{tr('Способ')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option>{METHODS.map(m => <option key={m} value={m}>{tr(m)}</option>)}</select></label>;
             return dateField && methodField ? <div className="two pay-fields">{dateField}{methodField}</div> : dateField ?? methodField;
           })()}
+          {intake.field}
           {err && <p className="error">{err}</p>}
           <button type="button" className="ks-btn" disabled={busy} onClick={() => void save()}>{fixedAmount ? tr('Отметить оплаченным ({x})', { x: gel(left) }) : tr('Записать платеж')}</button>
           {!fixedAmount && due.discount && Number.isFinite(num) && r2(num) > 0 && (r2(num) < left || recoverableDiscount) && <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy} onClick={() => void payWithDiscount()}>{r2(num) < left ? tr('Оплатить со скидкой') : tr('Завершить скидку')}</button>}
