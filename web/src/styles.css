@@ -146,3 +146,39 @@ h3 { font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; color
   color: var(--accent-fg);
   font-weight: 600;
 }
+
+/* Строка в группе дополнительных тренировок: дата общая; цена и счетчики не делят ширину с плашкой. */
+.ks-row.extra-session-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .2rem .5rem;
+  margin: .5rem 0 0;
+}
+.extra-session-row > .extra-session-line {
+  grid-column: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .15rem .35rem;
+}
+.extra-session-title { font-weight: 700; }
+.extra-session-title > span, .extra-session-counts > span { white-space: nowrap; }
+.extra-session-meta, .extra-session-counts { color: var(--ks-text-muted); font-size: .8125rem; }
+.extra-session-place { min-width: 0; overflow-wrap: anywhere; }
+.extra-session-meta > .ks-pill { margin-inline-start: auto; }
+.extra-session-row > .ks-chev { grid-column: 2; grid-row: 1 / 4; align-self: center; }
+
+/* Детали дополнительной тренировки: предупреждение не занимает колонку оплаты. */
+.extra-booking-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(min(75%, 11.5rem));
+  align-items: start;
+  gap: .4rem .5rem;
+}
+.extra-booking-name, .extra-booking-head .ks-pill { overflow-wrap: anywhere; }
+.extra-booking-payment { display: flex; justify-self: end; min-width: 0; max-width: 100%; }
+.extra-booking-head .ks-pill { max-width: 100%; font-size: .8125rem; white-space: normal; }
+.extra-booking-payment .ks-pill.dot::before { flex: none; }
+.extra-booking-payment .ks-pill > span { min-width: 0; }
+.extra-booking-amount { display: inline-block; max-width: 100%; }
+.extra-booking-note { grid-column: 1 / -1; }

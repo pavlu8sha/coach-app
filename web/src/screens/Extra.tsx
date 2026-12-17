@@ -23,6 +23,29 @@ const errText = (m: string) =>
 // Время занятия «ЧЧ:ММ–ЧЧ:ММ» (миграция 0070); пусто, если время не указано
 const timeSpan = (s: { starts_time: string | null; ends_time: string | null }) => (s.starts_time ? ` ${s.starts_time.slice(0, 5)}${s.ends_time ? `–${s.ends_time.slice(0, 5)}` : ''}` : '');
 
+// В сгруппированном списке дата уже видна в заголовке, но нужна в имени отдельной кнопки.
+function SessionRow({ session, onOpen }: { session: Session; onOpen: () => void }) {
+  const time = timeSpan(session).trim();
+  return (
+    <button type="button" className="ks-row extra-session-row" onClick={onOpen}>
+      <span className="visually-hidden">{fmtDate(session.starts_on)}</span>
+      <span className="extra-session-line extra-session-title">
+        {time && <span>{time}</span>}
+        <span>{time && <span aria-hidden="true">· </span>}{gel(Number(session.amount))}</span>
+      </span>
+      <span className="extra-session-line extra-session-meta">
+        <span className="extra-session-place">{session.place ?? tr('место не указано')}</span>
+        {session.cancelled_at && <Pill tone="danger">{tr('Отменена')}</Pill>}
+      </span>
+      <span className="extra-session-line extra-session-counts">
+        <span>{tr('Записано')} {session.extra_bookings.length}</span>
+        <span><span aria-hidden="true">· </span>{tr('Оплатили')} {session.extra_bookings.filter(b => b.paid).length}</span>
+      </span>
+      <span className="ks-chev" aria-hidden="true" />
+    </button>
+  );
+}
+
 type Tab = 'next' | 'past' | 'debt';
 
 // Дополнительные тренировки для администратора (миграция 0035): запись, оплата, долги.
@@ -108,7 +131,7 @@ export default function Extra() {
           <details className="ks-group" key={day}>
             <summary><div className="ks-line"><b>{fmtDate(day)}</b><span className="muted">{tr('{itemsN} тр.', { itemsN: items.length })}</span></div></summary>
             {items.map(s => (
-              <ListRow key={s.id} avatar="Д" title={`${fmtDate(s.starts_on)}${timeSpan(s)} · ${gel(Number(s.amount))}`} sub={[s.place ?? tr('место не указано'), `${tr('Записано: {n}, оплатили:', { n: s.extra_bookings.length })} ${s.extra_bookings.filter(b => b.paid).length}`]} end={s.cancelled_at ? <Pill tone="danger">{tr('Отменена')}</Pill> : undefined} onClick={() => nav.push('session', { id: s.id })} />
+              <SessionRow key={s.id} session={s} onOpen={() => nav.push('session', { id: s.id })} />
             ))}
           </details>
         ))
@@ -237,10 +260,16 @@ function View({ session, onBack }: { session: Session; onBack: () => void }) {
       <label className="field">{tr('Способ оплаты')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option>{METHODS.map(m => <option key={m}>{m}</option>)}</select></label>
       {sorted.length === 0 ? <p className="muted">{tr('Пока никого.')}</p> : sorted.map(b => (
         <div className="ks-card" key={b.player_id}>
-          <div className="ks-line">
-            <b style={{ overflowWrap: 'anywhere' }}>{b.players?.full_name ?? tr('Игрок')}</b>
-            {ineligible.includes(b.player_id) && <Pill tone="warning">{tr('Не из целевой группы')}</Pill>}
-            <Pill tone={b.paid ? 'success' : 'danger'} dot>{b.paid ? `${gel(Number(b.paid_amount ?? session.amount))}${b.method ? ` · ${b.method}` : ''}` : tr('Не оплачено')}</Pill>
+          <div className="extra-booking-head">
+            <b className="extra-booking-name">{b.players?.full_name ?? tr('Игрок')}</b>
+            <div className="extra-booking-payment">
+              <Pill tone={b.paid ? 'success' : 'danger'} dot>
+                {b.paid ? (
+                  <span><span className="extra-booking-amount">{gel(Number(b.paid_amount ?? session.amount))}</span>{b.method ? ` ·\u00a0${b.method}` : ''}</span>
+                ) : tr('Не оплачено')}
+              </Pill>
+            </div>
+            {ineligible.includes(b.player_id) && <div className="extra-booking-note"><Pill tone="warning">{tr('Не из целевой группы')}</Pill></div>}
           </div>
           {!cancelled && <div style={{ marginTop: 8 }}>
             <Segmented label={tr('Посещение: {x}', { x: b.players?.full_name ?? '' })} value={b.attended === true ? 'yes' : b.attended === false ? 'no' : 'none'} onChange={v => void run('t' + b.player_id, () => supabase.rpc('extra_set_attended', { s: session.id, p: b.player_id, was: v === 'yes' ? true : v === 'no' ? false : null }))} items={[{ value: 'yes', label: tr('Был(а)') }, { value: 'no', label: tr('Нет') }, { value: 'none', label: '—' }]} />

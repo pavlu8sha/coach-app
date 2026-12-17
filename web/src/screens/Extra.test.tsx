@@ -15,12 +15,40 @@ function seed() {
   fake.db.extra_sessions[0].extra_bookings = fake.db.extra_bookings.filter(b => b.session_id === 'e1');
 }
 
+async function expandDay(date: string) {
+  const day = await screen.findByText(date, { selector: 'summary b' });
+  fireEvent.click(day);
+}
+
+async function openSeedSession() {
+  await expandDay('10.01.2099');
+  fireEvent.click(await screen.findByRole('button', { name: /10\.01\.2099.*20 ₾/ }));
+}
+
 describe('«Дополнительные»', () => {
   it('предстоящие: дата, сумма, место и счетчики', async () => {
     seed();
     render(<Extra />);
-    expect(await screen.findByText('10.01.2099 · 20 ₾')).toBeInTheDocument();
-    expect(screen.getByText('Записано: 2, оплатили: 1')).toBeInTheDocument();
+    await expandDay('10.01.2099');
+    const row = await screen.findByRole('button', { name: /10\.01\.2099.*20 ₾.*Зал.*Записано 2.*Оплатили 1/ });
+    expect(within(row).getByText('10.01.2099')).toHaveClass('visually-hidden');
+    expect(within(row).queryByText('Отменена')).not.toBeInTheDocument();
+  });
+
+  it('прошедшие: общая дата и две тренировки с разным временем, клик открывает нужную', async () => {
+    fake.db.extra_sessions = [
+      { id: 'old1', starts_on: '2020-12-12', starts_time: '15:00:00', ends_time: '16:30:00', amount: 15, place: 'Isani', extra_bookings: [], cancelled_at: '2020-12-12' },
+      { id: 'old2', starts_on: '2020-12-12', starts_time: '17:00:00', ends_time: null, amount: 12.5, place: null, extra_bookings: [] },
+    ];
+    render(<Extra />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Прошедшие' }));
+    await expandDay('12.12.2020');
+    const first = screen.getByRole('button', { name: /12\.12\.2020.*15:00–16:30.*15 ₾.*Isani.*Отменена.*Записано 0.*Оплатили 0/ });
+    const next = screen.getByRole('button', { name: /12\.12\.2020.*17:00.*12.50 ₾.*место не указано/ });
+    expect(within(first).getByText('Отменена')).toHaveClass('danger');
+    expect(within(next).queryByText('Отменена')).not.toBeInTheDocument();
+    fireEvent.click(next);
+    expect(await screen.findByRole('heading', { name: '12.12.2020 17:00 · 12.50 ₾' })).toBeInTheDocument();
   });
 
   it('долги: неоплаченные прошедшие тренировки по игроку', async () => {
@@ -68,13 +96,41 @@ describe('«Дополнительные»', () => {
     fake.rpc.extra_ineligible = () => [{ player_id: 'p1' }];
     fake.rpc.extra_target_group = () => 1;
     render(<Extra />);
-    fireEvent.click(await screen.findByText('10.01.2099 · 20 ₾'));
+    await openSeedSession();
     expect(await screen.findByText('Не из целевой группы')).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('switch', { name: 'U9' }));
     const btns = await screen.findAllByRole('button', { name: 'Убрать' });
     fireEvent.click(btns[btns.length - 1]);
     await waitFor(() => expect(fake.rpcCalls('extra_target_group')).toEqual([{ s: 'e1', g: 'g1', on_: false }]));
     expect(await screen.findByText(/Записанных без допуска: 1/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['ru', 'Не оплачено', 'Не из целевой группы', 'Отметить оплату', 'Отменить оплату'],
+    ['en', 'Not paid', 'Not from the target group', 'Mark payment', 'Cancel payment'],
+  ] as const)('детали: оплата идет после имени и до предупреждения (%s)', async (lang, unpaid, ineligible, mark, undo) => {
+    setLangForTests(lang);
+    try {
+      seed();
+      fake.db.extra_bookings[1].paid_amount = 125.75;
+      fake.db.extra_bookings[1].method = 'Bank transfer / club ledger';
+      fake.rpc.extra_ineligible = () => [{ player_id: 'p1' }, { player_id: 'p2' }];
+      render(<Extra />);
+      await openSeedSession();
+
+      for (const [name, paid] of [['Иванов Петр', false], ['Сидоров Ян', true]] as const) {
+        const card = screen.getByText(name, { exact: true }).closest('.ks-card') as HTMLElement;
+        const status = within(card).getByText(paid ? '125.75 ₾' : unpaid).closest('.ks-pill')!;
+        const note = await within(card).findByText(ineligible);
+        expect(status).toHaveClass(paid ? 'success' : 'danger', 'dot');
+        if (paid) expect(status).toHaveTextContent('125.75 ₾ · Bank transfer / club ledger');
+        expect(note).toHaveClass('warning');
+        expect(status.parentElement).toHaveClass('extra-booking-payment');
+        expect(note.parentElement).toHaveClass('extra-booking-note');
+        expect(status.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(within(card).getByRole('button', { name: paid ? undo : mark })).toBeInTheDocument();
+      }
+    } finally { setLangForTests('ru'); }
   });
 
   it.each([
@@ -90,7 +146,7 @@ describe('«Дополнительные»', () => {
       fake.rpc.extra_target_player = () => 0;
       fake.rpc.extra_add_player = () => null;
       render(<Extra />);
-      fireEvent.click(await screen.findByText('10.01.2099 · 20 ₾'));
+      await openSeedSession();
 
       const inviteSection = within(await screen.findByRole('region', { name: invite }));
       const bookSection = within(screen.getByRole('region', { name: book }));
@@ -115,7 +171,7 @@ describe('«Дополнительные»', () => {
     fake.rpc.extra_set_paid = () => null;
     fake.rpc.extra_set_attended = () => null;
     render(<Extra />);
-    fireEvent.click(await screen.findByText('10.01.2099 · 20 ₾'));
+    await openSeedSession();
     fireEvent.change(await screen.findByLabelText('Способ оплаты'), { target: { value: 'Перевод' } });
     const ivan = (await screen.findByText('Иванов Петр')).closest('.ks-card') as HTMLElement;
     fireEvent.click(within(ivan).getByRole('button', { name: 'Отметить оплату' }));
@@ -129,7 +185,7 @@ describe('«Дополнительные»', () => {
     seed();
     fake.rpc.extra_set_time = () => null;
     render(<Extra />);
-    fireEvent.click(await screen.findByText('10.01.2099 · 20 ₾'));
+    await openSeedSession();
     fireEvent.change(await screen.findByLabelText('Начало'), { target: { value: '19:00' } });
     fireEvent.change(screen.getByLabelText('Окончание'), { target: { value: '20:30' } });
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить время' }));
@@ -144,7 +200,7 @@ describe('«Дополнительные»', () => {
     seed();
     fake.rpc.extra_set_capacity = () => 2;
     render(<Extra />);
-    fireEvent.click(await screen.findByText('10.01.2099 · 20 ₾'));
+    await openSeedSession();
     fireEvent.change(await screen.findByLabelText(/Мест \(пусто/), { target: { value: '1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить вместимость' }));
     await waitFor(() => expect(fake.rpcCalls('extra_set_capacity')).toEqual([{ s: 'e1', cap: 1 }]));
@@ -155,7 +211,7 @@ describe('«Дополнительные»', () => {
     seed();
     fake.rpc.extra_set_capacity = () => 0;
     render(<Extra />);
-    fireEvent.click(await screen.findByText('10.01.2099 · 20 ₾'));
+    await openSeedSession();
     fireEvent.change(await screen.findByLabelText(/Мест \(пусто/), { target: { value: '500' } });
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить вместимость' }));
     expect(await screen.findByText('Вместимость: число от 1 до 100.')).toBeInTheDocument();
@@ -166,7 +222,7 @@ describe('«Дополнительные»', () => {
     seed();
     fake.rpc.extra_cancel_session = () => null;
     render(<Extra />);
-    fireEvent.click(await screen.findByText('10.01.2099 · 20 ₾'));
+    await openSeedSession();
     expect(await screen.findByLabelText('Дата')).not.toBeDisabled();
     fireEvent.change(screen.getByLabelText(/Причина/), { target: { value: 'Дождь' } });
     fireEvent.click(screen.getByRole('button', { name: 'Отменить тренировку' }));
@@ -178,7 +234,7 @@ describe('«Дополнительные»', () => {
     seed();
     fake.rpc.extra_cancel_session = () => ({ error: { message: 'attendance marked' } });
     render(<Extra />);
-    fireEvent.click(await screen.findByText('10.01.2099 · 20 ₾'));
+    await openSeedSession();
     fireEvent.click(await screen.findByRole('button', { name: 'Отменить тренировку' }));
     fireEvent.click(screen.getAllByRole('button', { name: 'Отменить тренировку' }).slice(-1)[0]);
     expect(await screen.findByText(/Сначала снимите отметки/)).toBeInTheDocument();
@@ -190,7 +246,7 @@ describe('«Дополнительные»', () => {
     fake.db.extra_sessions[0].cancel_reason = 'Дождь';
     render(<Extra />);
     expect(await screen.findByText('Отменена')).toHaveClass('ks-pill', 'danger');
-    fireEvent.click(screen.getByText('10.01.2099 · 20 ₾'));
+    await openSeedSession();
     expect(await screen.findByText(/Тренировка отменена: Дождь/)).toBeInTheDocument();
     expect(screen.queryByText('Записать игрока')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Отметить оплату' })).toBeNull();
@@ -214,7 +270,7 @@ describe('«Дополнительные»', () => {
     seed();
     fake.rpc.waitlist_session = () => [{ pos: 1, player_id: 'p9', name: 'Кузнецов Лев' }];
     render(<Extra />);
-    fireEvent.click(await screen.findByText('10.01.2099 · 20 ₾'));
+    await openSeedSession();
     expect(await screen.findByText('Очередь ожидания')).toBeInTheDocument();
     expect(screen.getByText('Кузнецов Лев')).toBeInTheDocument();
   });
