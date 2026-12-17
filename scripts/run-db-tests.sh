@@ -60,10 +60,10 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
   $PSQL -q -d postgres -c "drop database if exists $pdb"
 }
 # 0210 (платежи мероприятий) зависит от 0204 и 0202, 0211 (скрытие черновика) от 0210: при пропуске зависимости пропускается и зависимая миграция.
-preflight_partial "без 0202, 0204, 0210 и 0211" '0202_club_events|0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft' 0202_club_events 0204_club_event_participants 0210_club_event_payments 0211_club_event_delete_draft
-preflight_partial "без 0204, 0210 и 0211" '0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft' 0204_club_event_participants 0210_club_event_payments 0211_club_event_delete_draft
-preflight_partial "без 0210 и 0211" '0210_club_event_payments|0211_club_event_delete_draft' 0210_club_event_payments 0211_club_event_delete_draft
-preflight_partial "без 0211" '0211_club_event_delete_draft' 0211_club_event_delete_draft
+preflight_partial "без 0202, 0204, 0210 и 0211" '0202_club_events|0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft|0344_club_event_refunds' 0202_club_events 0204_club_event_participants 0210_club_event_payments 0211_club_event_delete_draft 0344_club_event_refunds
+preflight_partial "без 0204, 0210 и 0211" '0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft|0344_club_event_refunds' 0204_club_event_participants 0210_club_event_payments 0211_club_event_delete_draft 0344_club_event_refunds
+preflight_partial "без 0210 и 0211" '0210_club_event_payments|0211_club_event_delete_draft|0344_club_event_refunds' 0210_club_event_payments 0211_club_event_delete_draft 0344_club_event_refunds
+preflight_partial "без 0211" '0211_club_event_delete_draft|0344_club_event_refunds' 0211_club_event_delete_draft 0344_club_event_refunds
 # 0212 (set_my_role подтверждает сохранение) заменяет функцию из 0022: на базе без неё preflight не падает, строка NOT_APPLIED.
 preflight_partial "без 0212" '0212_set_my_role_confirm' 0212_set_my_role_confirm
 # 0207 (шаг 2c) проверяет отметку freeze_2c в таблице equipment_bundle_steps: на базе без 0205 таблицы нет, preflight не должен падать.
@@ -296,7 +296,7 @@ preflight_partial "без 0278" '0278_owner_request_id' 0278_owner_request_id
 # 0284 (#719, передача наличных): на базе без неё preflight не падает (to_regclass/to_regprocedure), строка 0284 даёт NOT_APPLIED.
 preflight_partial "без 0284" '0284_cash_handover' 0284_cash_handover
 # 0286 (#269, «Все долги»): на базе без нее preflight не падает (to_regprocedure), строка 0286 дает NOT_APPLIED.
-preflight_partial "без 0286" '0286_club_dues' 0286_club_dues
+preflight_partial "без 0286" '0286_club_dues|0344_club_event_refunds' 0286_club_dues 0344_club_event_refunds
 # 0288 (#988, напоминания должникам): на базе без нее (и без зависящей от нее 0291) preflight не падает (to_regclass/to_regprocedure), строки дают NOT_APPLIED.
 preflight_partial "без 0288 и 0291" '0288_debt_reminders|0291_debt_reminder_no_access' 0288_debt_reminders 0291_debt_reminder_no_access
 # 0291 (причина no_access): на базе с 0288 без 0291 строка 0291 дает NOT_APPLIED, а 0288 остается примененной.
@@ -363,7 +363,7 @@ if [ "$(st91)" = "APPLIED" ] \
 else echo "not ok - rollback 0291 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb91" -c "drop database if exists $ref91"
 # 0292 (все долги у родителя, без «Спасибо» после оплаты): на базе без нее preflight не падает, строка 0292 дает NOT_APPLIED.
-preflight_partial "без 0292" '0292_parent_all_dues' 0292_parent_all_dues
+preflight_partial "без 0292" '0292_parent_all_dues|0344_club_event_refunds' 0292_parent_all_dues 0344_club_event_refunds
 # Откат 0292: тело parent_dues из 0200 и триггер payments_notify из 0031 возвращены; повторное применение дает APPLIED.
 echo "== rollback 0292 (db/ops/rollback-0292-parent-all-dues.sql)"
 rb92="${DB}_rb92"
@@ -1021,6 +1021,8 @@ echo "== db/tests/concurrency_owner_idempotency.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_owner_idempotency.sh || fail=1
 echo "== db/tests/concurrency_club_event_seats.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_club_event_seats.sh || fail=1
+echo "== db/tests/concurrency_club_event_refund.sh"
+DB_NAME="$DB" PSQL="$PSQL" bash db/tests/concurrency_club_event_refund.sh || fail=1
 echo "== db/tests/concurrency_club_event_pay.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_club_event_pay.sh || fail=1
 echo "== db/tests/concurrency_event_cancel.sh"

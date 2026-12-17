@@ -1,6 +1,6 @@
 // «Мероприятия», этап 4 (Issue #677): тесты от условий UI1–UI19 из docs/CLUB_EVENTS_ACCEPTANCE.md.
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import { DEFAULT_BAR, SECTIONS, parseBar } from '../lib/adminMenu';
 import { restorableEntry } from '../nav/restore';
@@ -163,7 +163,7 @@ describe('UI17: действия по статусам', () => {
     await open();
     menu('Отменить мероприятие');
     const dlg = within(await screen.findByRole('dialog'));
-    expect(dlg.getByText('Записи и платежи сохранятся. Возвраты в приложении недоступны.')).toBeInTheDocument();
+    expect(dlg.getByText('Записи и платежи сохранятся. При отмене деньги не возвращаются автоматически.')).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/Возврат автоматически|вернуть/i);
     fireEvent.click(dlg.getByRole('button', { name: 'Отменить мероприятие' }));
     await waitFor(() => expect(fake.rpcCalls('club_event_set_status')).toEqual([{ p_id: 'e1', p_to: 'cancelled' }]));
@@ -708,4 +708,132 @@ describe('L1–L7: копирование списка записавшихся'
     expect(await screen.findByText('Оплачен')).toBeInTheDocument();
     expect(screen.getAllByText('0 ₾ из 100 ₾').length).toBe(3);
   });
+});
+describe('#1228: журнал отмененного участника', () => {
+  const locksDescriptor = Object.getOwnPropertyDescriptor(navigator, 'locks');
+  beforeEach(() => { Object.defineProperty(navigator,'locks',{configurable:true,value:{request:async (_s:string,run:()=>unknown)=>run()}}); });
+  afterEach(() => { if (locksDescriptor) Object.defineProperty(navigator,'locks',locksDescriptor); else Reflect.deleteProperty(navigator,'locks'); });
+
+  const start = async (method='Перевод', cash: boolean | null=false, allowed=true, max=135, paid=135) => {
+    seed(ev({}), PARTS);
+    fake.rpc.club_event_refund_cash_ready=()=>cash;
+    fake.rpc.club_event_refund_cash_limit=()=>allowed ? max : 0;
+    fake.db.service_payments=[{id:'s1',kind:'event',ref_id:'e1',player_id:'p4',amount:paid,paid_on:'2025-01-01',method,op:'payment',cancels:null}];
+    await openPerson('Отмененный Олег',true);
+    const button = await screen.findByRole('button',{name:'Оформить возврат'});
+    if (cash !== null && (method === 'Перевод' || (cash && allowed))) await waitFor(() => expect(button).toBeEnabled());
+    return button;
+  };
+  it('квитанция → явное подтверждение → обе строки в истории, без повторной отправки денег',async()=>{
+    const action=await start();
+    fake.rpc.club_event_record_refund=(args: {p_payment:string;p_method:string;p_date:string})=>{
+      fake.db.service_payments.push({id:'r1',kind:'event',ref_id:'e1',player_id:'p4',amount:-135,paid_on:args.p_date,method:args.p_method,op:'refund',cancels:args.p_payment}); return 'r1';};
+    fireEvent.click(action);
+    expect(screen.getByLabelText('Сумма возврата')).toHaveValue('135');
+    fireEvent.change(screen.getByLabelText('Дата возврата'),{target:{value:'2025-02-02'}});
+    fireEvent.change(screen.getByLabelText('Причина возврата'),{target:{value:'Возврат уже получен'}});
+    fireEvent.click(screen.getByRole('button',{name:'Проверить возврат'}));
+    expect(fake.rpcCalls('club_event_record_refund')).toHaveLength(0);
+    fireEvent.click(await screen.findByRole('button',{name:'Записать возврат'}));
+    await waitFor(()=>expect(fake.rpcCalls('club_event_record_refund')).toHaveLength(1));
+    expect(fake.rpcCalls('club_event_record_refund')[0]).toMatchObject({p_event:'e1',p_player:'p4',p_payment:'s1',p_amount:135,p_method:'Перевод',p_date:'2025-02-02',p_reason:'Возврат уже получен',p_request:expect.any(String)});
+    expect(await screen.findByText('Возвращено полностью')).toBeVisible();
+  });
+  it('если статус кассы не прочитан, возврат закрыт до успешной проверки; проверка ничего не записывает', async () => {
+    expect(await start('Перевод', null)).toBeDisabled();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось проверить доступность возвратов');
+    fake.rpc.club_event_refund_cash_ready = () => false;
+    fireEvent.click(screen.getByRole('button', { name: 'Обновить журнал' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Оформить возврат' })).toBeEnabled());
+    expect(fake.rpcCalls('club_event_record_refund')).toHaveLength(0);
+  });
+  const fill = (amount: string) => {
+    fireEvent.change(screen.getByLabelText('Сумма возврата'), {target:{value:amount}});
+    fireEvent.change(screen.getByLabelText('Причина возврата'), {target:{value:'Частичный возврат'}});
+  };
+  async function submit(retry=false) {
+    fireEvent.click(screen.getByRole('button',{name:'Проверить возврат'}));
+    fireEvent.click(await screen.findByRole('button',{name:retry?'Повторить прежнюю запись':'Записать возврат'}));
+  }
+  const row = (args: {p_request:string;p_amount:number;p_date:string;p_method:string;p_payment:string}, id:string, actor='u') =>
+    ({id,kind:'event',ref_id:'e1',player_id:'p4',amount:-args.p_amount,paid_on:args.p_date,method:args.p_method,op:'refund',cancels:args.p_payment,request_id:args.p_request,recorded_by:actor});
+  it('потеря ответа: сверка ничего не пишет; второй фактический одинаковый возврат получает новый ключ', async () => {
+    const action = await start();
+    fake.rpc.club_event_record_refund = args => {
+      const id = 'r' + fake.rpcCalls('club_event_record_refund').length;
+      fake.db.service_payments.push(row(args,id)); return id === 'r1' ? null : id;
+    };
+    fireEvent.click(action); fill('40'); await submit();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Проверьте журнал');
+    fireEvent.click(screen.getByRole('button', {name:'Обновить журнал'}));
+    expect(await screen.findByText(/Предыдущий возврат найден в журнале/)).toBeVisible();
+    expect(fake.rpcCalls('club_event_record_refund')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', {name:'Оформить возврат'}));
+    expect(screen.getByLabelText('Сумма возврата')).toHaveValue('95');
+    fill('40'); await submit();
+    expect(await screen.findByText('Возврат записан.')).toBeVisible();
+    const calls = fake.rpcCalls('club_event_record_refund');
+    expect(calls).toHaveLength(2);
+    expect(calls[0].p_request).not.toBe(calls[1].p_request);
+    expect(fake.db.service_payments.reduce((n,r)=>n+r.amount,0)).toBe(55);
+  });
+  it('не принимает строку другого оператора за подтверждение: неизвестный результат разрешает только явный повтор тех же данных',async()=>{
+    const action=await start();
+    fake.rpc.club_event_record_refund = args => {
+      if (fake.rpcCalls('club_event_record_refund').length === 1) {fake.db.service_payments.push(row(args,'other','someone-else')); return null;}
+      fake.db.service_payments.push(row(args,'r1')); return 'r1';
+    };
+    fireEvent.click(action);fill('40');await submit();
+    await screen.findByRole('alert');
+    fireEvent.click(screen.getByRole('button',{name:'Обновить журнал'}));
+    fireEvent.click(await screen.findByRole('button',{name:'Повторить незавершенный возврат'}));
+    fill('35');await submit(true);
+    expect(await screen.findByRole('alert')).toHaveTextContent('введены другие данные');
+    expect(fake.rpcCalls('club_event_record_refund')).toHaveLength(1);
+    fill('40');await submit(true);
+    expect(await screen.findByText('Возврат записан.')).toBeVisible();
+    const calls=fake.rpcCalls('club_event_record_refund');
+    expect(calls[0].p_request).toBe(calls[1].p_request);
+  });
+  it('не предлагает другой способ; наличную выдачу подтверждает сам держатель',async()=>{
+    const action=await start('Наличные',true);
+    fake.rpc.club_event_record_refund=()=> 'r1';
+    fireEvent.click(action); await screen.findByLabelText('Сумма возврата'); fill('40');
+    expect(screen.queryByRole('combobox',{name:'Способ возврата'})).toBeNull();
+    expect(screen.getByRole('button',{name:'Проверить возврат'})).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox',{name:/Я лично выдал/})); await submit();
+    expect(await screen.findByText(/Возврат и источник наличных записаны/)).toBeVisible();
+    expect(fake.rpcCalls('club_event_record_refund')[0]).toMatchObject({p_cash_issued_by_me:true,p_method:'Наличные'});
+  });
+  it('наличные: при оплате 30 и резерве 20 виден и принимается максимум 10; новое ограничение не отправляет возврат',async()=>{
+    const action=await start('Наличные',true,true,10,30);
+    expect(await screen.findByText('Сейчас можно вернуть наличными: 10 ₾')).toBeVisible();
+    fireEvent.click(action);expect(await screen.findByLabelText('Сумма возврата')).toHaveValue('10');
+    fireEvent.click(screen.getByRole('checkbox',{name:/Я лично выдал/}));fill('11');
+    expect(screen.getByRole('button',{name:'Проверить возврат'})).toBeDisabled();fill('10');
+    expect(screen.getByRole('button',{name:'Проверить возврат'})).toBeEnabled();
+    fake.rpc.club_event_refund_cash_limit=()=>5;
+    await submit();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Доступный остаток изменился');
+    expect(screen.getByText('Сейчас можно вернуть наличными: 5 ₾')).toBeVisible();
+    expect(fake.rpcCalls('club_event_record_refund')).toHaveLength(0);
+    fake.rpc.club_event_refund_cash_limit=()=>4;
+    fireEvent.click(screen.getByRole('button',{name:'Обновить доступный остаток'}));
+    expect(await screen.findByText('Сейчас можно вернуть наличными: 4 ₾')).toBeVisible();
+  });
+  it('другой администратор не может подтвердить чужую выдачу',async()=>{
+    expect(await start('Наличные',true,false)).toBeDisabled();
+    expect(await screen.findByText(/недоступен с вашего аккаунта/)).toBeVisible();
+    expect(fake.rpcCalls('club_event_record_refund')).toHaveLength(0);
+  });
+  it('при отсутствии межвкладочной блокировки новая запись не разрешается',async()=>{
+    Reflect.deleteProperty(navigator,'locks');
+    seed(ev({}), PARTS); fake.rpc.club_event_refund_cash_ready=()=>false;
+    fake.db.service_payments=[{id:'s1',kind:'event',ref_id:'e1',player_id:'p4',amount:135,paid_on:'2025-01-01',method:'Перевод',op:'payment',cancels:null}];
+    await openPerson('Отмененный Олег',true);
+    expect(await screen.findByText(/Для безопасной записи возврата/)).toBeVisible();
+    expect(screen.queryByRole('button',{name:'Оформить возврат'})).toBeNull();
+    expect(fake.rpcCalls('club_event_record_refund')).toHaveLength(0);
+  });
+  it('не предлагает оформить наличный возврат без модуля кассы',async()=>{expect(await start('Наличные')).toBeDisabled(); expect(await screen.findByText(/требуется обновление кассы/)).toBeVisible();});
 });
