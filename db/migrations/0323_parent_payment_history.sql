@@ -47,10 +47,22 @@ begin
     select 'match', concat_ws(' — ', m.team, nullif(m.opponent, '')), null, mp.paid_on, mp.amount, mp.method, mp.id
       from public.match_payments mp left join public.matches m on m.id = mp.match_id
      where mp.player_id = p_player
+       -- The cancellation RPC omits method; classify only an exact linked import reversal.
+       and not (mp.amount < 0 and exists (
+         select 1 from public.match_payments original
+          where original.id = mp.cancels and original.player_id = mp.player_id
+            and original.match_id = mp.match_id and original.method = 'import'
+            and original.cancels is null and original.amount = -mp.amount))
     union all
     select 'tournament', coalesce(nullif(btrim(t.name), ''), t.team), null, tp.paid_on, tp.amount, tp.method, tp.id
       from public.tournament_payments tp left join public.tournaments t on t.id = tp.tournament_id
      where tp.player_id = p_player
+       -- The cancellation RPC omits method; classify only an exact linked import reversal.
+       and not (tp.amount < 0 and exists (
+         select 1 from public.tournament_payments original
+          where original.id = tp.cancels and original.player_id = tp.player_id
+            and original.tournament_id = tp.tournament_id and original.method = 'import'
+            and original.cancels is null and original.amount = -tp.amount))
     union all
     -- Equipment, visits and lessons already post into this same journal. Club events (0210)
     -- post here too, and the left join deliberately does not inspect participation/event status.

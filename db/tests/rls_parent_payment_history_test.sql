@@ -1,7 +1,7 @@
 -- #698: synthetic, granted parent and independent family; no production state.
 begin;
 create extension if not exists pgtap;
-select plan(26);
+select plan(30);
 insert into clubs (id, name) values ('00000000-0000-0000-0000-00000000c001', 'Клуб');
 insert into users (id, telegram_id, display_name, is_admin) values
   ('00000000-0000-0000-0000-0000000000b1', 9301, 'Родитель', false),
@@ -29,11 +29,16 @@ insert into service_payments (kind,ref_id,player_id,amount,paid_on,method,op) va
 ('equipment',gen_random_uuid(),'00000000-0000-0000-0000-00000000d001',-8,'2026-12-08','Перевод','refund'),
 ('extra',gen_random_uuid(),'00000000-0000-0000-0000-00000000d001',21,'2026-12-02','Наличные','payment'),
 ('individual',gen_random_uuid(),'00000000-0000-0000-0000-00000000d001',22,'2026-12-02','Наличные','payment');
-insert into match_payments (match_id,player_id,amount,paid_on,method) values
-(gen_random_uuid(),'00000000-0000-0000-0000-00000000d001',35,'2026-12-05','import'),
-(gen_random_uuid(),'00000000-0000-0000-0000-00000000d001',12,'2026-12-05','Наличные');
-insert into tournament_payments (tournament_id,player_id,amount,paid_on,method) values
-(gen_random_uuid(),'00000000-0000-0000-0000-00000000d001',13,'2026-12-05','Наличные');
+insert into match_payments (id,match_id,player_id,amount,paid_on,method,cancels) values
+('00000000-0000-0000-0000-000000000101','00000000-0000-0000-0000-000000000104','00000000-0000-0000-0000-00000000d001',35,'2026-12-05','import',null),
+('00000000-0000-0000-0000-000000000102','00000000-0000-0000-0000-000000000104','00000000-0000-0000-0000-00000000d001',-35,'2026-12-05',null,'00000000-0000-0000-0000-000000000101'),
+('00000000-0000-0000-0000-000000000103','00000000-0000-0000-0000-000000000105','00000000-0000-0000-0000-00000000d001',12,'2026-12-05','Наличные',null),
+('00000000-0000-0000-0000-000000000106','00000000-0000-0000-0000-000000000105','00000000-0000-0000-0000-00000000d001',-12,'2026-12-05',null,'00000000-0000-0000-0000-000000000103');
+insert into tournament_payments (id,tournament_id,player_id,amount,paid_on,method,cancels) values
+('00000000-0000-0000-0000-000000000201','00000000-0000-0000-0000-000000000204','00000000-0000-0000-0000-00000000d001',36,'2026-12-05','import',null),
+('00000000-0000-0000-0000-000000000202','00000000-0000-0000-0000-000000000204','00000000-0000-0000-0000-00000000d001',-36,'2026-12-05',null,'00000000-0000-0000-0000-000000000201'),
+('00000000-0000-0000-0000-000000000203','00000000-0000-0000-0000-000000000205','00000000-0000-0000-0000-00000000d001',13,'2026-12-05','Наличные',null),
+('00000000-0000-0000-0000-000000000206','00000000-0000-0000-0000-000000000205','00000000-0000-0000-0000-00000000d001',-13,'2026-12-05',null,'00000000-0000-0000-0000-000000000203');
 insert into camp_payments (camp_id,participant_id,player_id,amount,paid_on,kind,method) values
 (gen_random_uuid(),gen_random_uuid(),'00000000-0000-0000-0000-00000000d001',14,'2026-12-05','payment','Наличные');
 -- All values are synthetic; the native journal shape/timestamps match 0077 and 0145.
@@ -69,7 +74,7 @@ language sql as $$
 $$;
 select as_user('00000000-0000-0000-0000-0000000000b1');
 create temp table hist on commit drop as select * from pg_temp.history('00000000-0000-0000-0000-00000000d001',0,50);
-select is((select count(*)::int from hist),15,'Все отдельные проведенные строки из пяти журналов');
+select is((select count(*)::int from hist),17,'Все отдельные проведенные строки из пяти журналов');
 select is((select array_agg(amount order by amount) from hist where kind='subscription' and amount in (25,50)),array[25,50]::numeric[],'Две частичные оплаты не объединены');
 select is((select subscription_month from hist where amount=50),'2026-12-01'::date,'Назначение: декабрьский абонемент');
 select is((select paid_on from hist where amount=50),'2026-11-27'::date,'Показывается фактическая дата, не время внесения');
@@ -77,9 +82,13 @@ select is((select method from hist where amount=50),'Перевод','Показ
 select ok((select method is null from hist where amount=25),'Неизвестный способ не угадывается');
 select is((select purpose from hist where kind='event'),'Экскурсия','Оплата отмененного мероприятия и участия остается');
 select is((select count(*)::int from hist where amount in (35,60,999)),0,'Импорт, технический остаток, чужой платеж исключены');
+select is_empty($$select amount from hist where kind='match' and amount in (35,-35)$$,'Матч: техническая отметка и ее сторно не считаются оплатой');
+select is_empty($$select amount from hist where kind='tournament' and amount in (36,-36)$$,'Турнир: техническая отметка и ее сторно не считаются оплатой');
+select is((select array_agg(amount order by amount) from hist where kind='match'),array[-12,12]::numeric[],'Матч: проведенная оплата и ее сторно сохранены');
+select is((select array_agg(amount order by amount) from hist where kind='tournament'),array[-13,13]::numeric[],'Турнир: проведенная оплата и ее сторно сохранены');
 select is((select amount from hist where kind='equipment' and amount=-8),-8::numeric,'Фактический возврат показан один раз');
 select ok(not exists (select 1 from hist h where to_jsonb(h) ? 'comment' or to_jsonb(h) ? 'recorded_at'),'Только разрешенные поля');
-select is((select count(*)::int from pg_temp.history('00000000-0000-0000-0000-00000000d001',14,2)),1,'Постраничный просмотр');
+select is((select count(*)::int from pg_temp.history('00000000-0000-0000-0000-00000000d001',16,2)),1,'Постраничный просмотр');
 select is((select count(*)::int from pg_temp.history('00000000-0000-0000-0000-00000000d001',0,3)),3,'Сервер ограничивает выборку');
 reset role;
 set local session_replication_role = replica;

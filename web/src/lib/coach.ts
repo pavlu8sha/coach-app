@@ -61,6 +61,7 @@ export function coachError(m: string): string {
     ['player not in group', tr('Игрок не из этой группы.')],
     ['roster incomplete', tr('Отметьте всех игроков группы, затем сохраните.')],
     ['player not in match', tr('Игрока уже нет в составе этого матча.')],
+    ['fee is managed in match details', tr('Укажите взнос в разделе «Состав и ответы» → «Изменить данные матча».')],
     ['match not found', tr('Матч не найден.')],
     ['player not in club', tr('Игрок не из этого клуба.')],
     ['only one best player', tr('Лучший игрок может быть только один.')],
