@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { today } from '../lib/coach';
 import { tbilisiToday } from '../lib/campAttention';
 import { seasonStart } from '../lib/seasonStats';
@@ -215,6 +215,12 @@ describe('Данные ребенка: сбой сети при сохранен
 });
 
 describe('Дата вступления (0251, #895)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-04T21:30:00Z')); // уже 5 декабря в Тбилиси
+    return () => { vi.useRealTimers(); };
+  });
+
   const withJoined: PlayerForm = { ...blank, external_id: null, joined_on: null };
   it('новый игрок: подставлена сегодняшняя дата, она уходит в player_save', async () => {
     const onDone = open(vi.fn(), withJoined);
@@ -226,16 +232,49 @@ describe('Дата вступления (0251, #895)', () => {
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(fake.rpcCalls('player_save')).toEqual([expect.objectContaining({ p_row: expect.objectContaining({ joined_on: '2026-12-05' }) })]);
   });
-  it('дата по умолчанию считается по Тбилиси, а не по часовому поясу телефона (граница суток)', () => {
-    vi.useFakeTimers();
-    try {
-      vi.setSystemTime(new Date('2026-12-04T21:30:00Z')); // 01:30 5 декабря в Тбилиси, еще 4 декабря в UTC
-      open(vi.fn(), withJoined);
-      expect(screen.getByLabelText('Дата вступления')).toHaveValue('2026-12-05');
-    } finally {
-      vi.useRealTimers();
-    }
+  const save = () => fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+  const changeDate = (value: string) => fireEvent.change(screen.getByLabelText('Дата вступления'), { target: { value } });
+
+  it('новый игрок с давней датой сохраняется только после подтверждения', async () => {
+    const done = open(vi.fn(), { ...withJoined, first_name: 'Петр', last_name: 'Петров' });
+    changeDate('2020-12-12');
+    save();
+    expect(await screen.findByRole('dialog')).toHaveTextContent('12.12.2020');
+    expect(fake.rpcCalls('player_save')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Все верно' }));
+    await waitFor(() => expect(done).toHaveBeenCalledTimes(1));
+    expect(fake.rpcCalls('player_save')).toEqual([expect.objectContaining({ p_row: expect.objectContaining({ joined_on: '2020-12-12' }) })]);
   });
+
+  it('на сутки старше года по Тбилиси — можно отменить и исправить на ровно год', async () => {
+    const done = open(vi.fn(), { ...initial, joined_on: null });
+    changeDate('2025-12-04');
+    save();
+    fireEvent.click(await screen.findByRole('button', { name: 'Исправить дату' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Сохранить' })).toBeEnabled());
+    expect(screen.getByLabelText('Дата вступления')).toHaveValue('2025-12-04');
+    expect(fake.rpcCalls('player_save')).toHaveLength(0);
+    expect(done).not.toHaveBeenCalled();
+    changeDate('2025-12-05');
+    save();
+    await waitFor(() => expect(done).toHaveBeenCalledOnce());
+  });
+
+  it('не запрашивает подтверждение неизмененной старой даты', async () => {
+    const done = open(vi.fn(), { ...initial, joined_on: '2020-01-01' });
+    save();
+    await waitFor(() => expect(done).toHaveBeenCalledOnce());
+    expect(fake.rpcCalls('player_save')[0].p_row).not.toHaveProperty('joined_on');
+  });
+
+  it('29 февраля граница приходится на 28 февраля прошлого года', async () => {
+    vi.setSystemTime(new Date('2028-02-29T12:00:00Z'));
+    const done = open(vi.fn(), { ...initial, joined_on: null });
+    changeDate('2027-02-28');
+    save();
+    await waitFor(() => expect(done).toHaveBeenCalledOnce());
+  });
+
   it('подсказка: у гостя пустая дата значит «без ограничения», у обычного игрока — день добавления', () => {
     open(vi.fn(), { ...initial, external_id: 'GUEST-X', joined_on: null });
     expect(screen.getByText(/ограничения по дате нет/)).toBeInTheDocument();
