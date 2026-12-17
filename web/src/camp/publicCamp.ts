@@ -80,7 +80,7 @@ function renderCamp(root: HTMLElement, slug: string, d: PublicCamp) {
   main.append(el('h1', c.name));
   main.append(el('p', `${fmtDate(c.starts_on)} — ${fmtDate(c.ends_on)}${c.location ? ` · ${c.location}` : ''}`, 'muted'));
   main.append(el('p', d.seats_available ? 'Есть места' : 'Мест нет', d.seats_available ? 'pill ok' : 'pill no'));
-  if (d.seats_available && d.tariffs.some(t => t.guest_tariff)) main.append(guestForm(slug, d.tariffs, telegramLink(slug)));
+  if (d.seats_available && d.tariffs.some(t => t.guest_tariff)) main.append(guestForm(slug, d.tariffs));
   main.append(...about());
   if (d.tariffs.length) main.append(card('Тарифы', d.tariffs.map(t => `${t.name}: ${money(t.price)}`)));
   const dates: string[] = [];

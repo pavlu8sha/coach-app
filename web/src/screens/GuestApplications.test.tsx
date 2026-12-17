@@ -33,3 +33,17 @@ it('приём открывается только отдельным дейст
   ]));
   await screen.findByText('Закрыть приём гостей');
 });
+
+it('ссылка открывает ввод кода без автоматического подтверждения', async () => {
+  const previous = location.href;
+  history.replaceState(null, '', '?tgWebAppStartParam=guest_apply');
+  try {
+    fake.rpc.camp_guest_mine = () => [];
+    render(<GuestApplications />);
+    await screen.findByText('Заявок пока нет');
+    expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe('');
+    expect(fake.rpcCalls('camp_guest_confirm')).toEqual([]);
+  } finally {
+    history.replaceState(null, '', previous);
+  }
+});

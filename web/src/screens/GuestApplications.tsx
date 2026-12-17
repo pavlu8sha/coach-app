@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { lang } from '../i18n';
 import { supabase } from '../lib/supabase';
+import { guestLaunch } from '../lib/startParam';
 import { Docs } from './ParentCamps';
 
 interface Application {
@@ -28,6 +29,7 @@ function GuestDocs({ cid }: { cid: string }) {
 
 function Inbox() {
   const en = lang() === 'en';
+  const [adding, setAdding] = useState(guestLaunch);
   const [code, setCode] = useState('');
   const [rows, setRows] = useState<Application[]>();
   const [busy, setBusy] = useState(false);
@@ -49,6 +51,7 @@ function Inbox() {
           return;
         }
         setCode('');
+        setAdding(false);
       }
       const result = await supabase.rpc('camp_guest_mine');
       if (result.error || !Array.isArray(result.data)) throw new Error();
@@ -61,18 +64,27 @@ function Inbox() {
   }
   useEffect(() => { void load(); }, []);
   return <>
+    {adding || !rows?.length ? <>
+    <p className="muted">{en ? 'Paste your code within 30 minutes. Only confirm your own application.' : 'Вставьте код в течение 30 минут. Подтверждайте только свою заявку.'}</p>
     <label className="field">{en ? 'Private code from camp page' : 'Личный код со страницы сбора'}
-      <input autoComplete="off" disabled={busy} value={code} maxLength={38} onChange={e => setCode(e.target.value)} />
+      <input placeholder={en ? 'Paste code' : 'Вставьте код'} autoComplete="off" disabled={busy} value={code} maxLength={38} onChange={e => setCode(e.target.value)} />
     </label>
     <button className="ks-btn" type="button" disabled={busy || !code.trim()} onClick={() => void load(code.trim())}>
       {en ? 'Send for review' : 'Передать на рассмотрение'}
     </button>
+    </> : <button type="button" className="ks-btn secondary" onClick={() => setAdding(true)}>
+      {en ? '+ Enter another code' : '+ Ввести ещё один код'}
+    </button>}
     {busy && <p role="status">{en ? 'Loading…' : 'Загрузка…'}</p>}
     {error && <p role="alert">{error}</p>}
     {rows?.length === 0 && <p>{en ? 'No applications yet' : 'Заявок пока нет'}</p>}
-    {rows?.map(row => <article key={row.id}>
+    {rows?.map(row => <article key={row.id} style={{ marginBlock: 16, overflowWrap: 'anywhere' }}>
       <h3>{row.title} · {row.child}</h3>
-      <strong>{labels[row.state]}</strong>
+      <strong style={{ display: 'inline-block', padding: '5px 12px', borderRadius: 18, fontSize: 14,
+        background: row.state === 'approved' ? '#d9f5e9' : '#fff0d3', color: row.state === 'approved' ? '#136147' : '#73460a' }}>
+        {labels[row.state]}
+      </strong>
+      {row.state === 'new' && <p className="muted">{en ? 'The club will review your application. Your place is not reserved yet.' : 'Администратор проверит заявку. Место пока не забронировано.'}</p>}
       {row.note && <p>{row.note}</p>}
       {row.state === 'approved' && <GuestDocs cid={row.camp_id} />}
     </article>)}
@@ -83,9 +95,9 @@ function Inbox() {
 }
 
 export function GuestApplications() {
-  const [open, setOpen] = useState(false);
-  return <details className="ks-card" onToggle={e => setOpen(e.currentTarget.open)}>
-    <summary>{lang() === 'en' ? 'Guest applications' : 'Гостевые заявки'}</summary>
+  const [open, setOpen] = useState(guestLaunch);
+  return <details open={open} className="ks-card" onToggle={e => setOpen(e.currentTarget.open)}>
+    <summary style={{ cursor: 'pointer', fontWeight: 700, paddingBlock: 6 }}>{lang() === 'en' ? 'Guest applications' : 'Гостевые заявки'}</summary>
     {open && <Inbox />}
   </details>;
 }

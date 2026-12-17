@@ -28,6 +28,19 @@
       .guest [role=alert] { color:var(--no); }
       .guest button:disabled { opacity:.6; }
       .btn { display: block; width: 100%; padding: 14px 16px; margin: 8px 0 12px; border: 0; border-radius: 12px; background: var(--primary); color: var(--on-primary); font: inherit; font-weight: 600; text-align: center; text-decoration: none; cursor: pointer; }
+      .guest { padding:20px; border-radius:20px; box-shadow:0 8px 28px #162f600b; }
+      .guest-step { display:flex; align-items:center; gap:12px; color:var(--muted); font-size:12px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; margin-bottom:14px; }
+      .guest-step::after { content:""; height:5px; flex:1; border-radius:5px; background:linear-gradient(to right,#18997d 49%,var(--line) 49%); }
+      .guest-step[data-step="2"]::after { background:#18997d; }
+      .guest h2 { font-size:22px; line-height:1.2; outline:none; }
+      .guest p,.guest small,.guest label:has(input[type=checkbox]) { font-size:14px; color:var(--muted); font-weight:400; margin:10px 0 14px; }
+      .guest h3 { font-size:16px; margin:18px 0 0; padding-top:14px; border-top:1px solid var(--line); }
+      .guest label { font-size:14px; font-weight:600; }
+      .guest label input,.guest select { margin-top:5px; font-size:16px!important; font-weight:400!important; accent-color:#13785f; }
+      .guest summary { cursor:pointer; font-size:14px; }
+      .guest .telegram { background:#106ea9; color:white; }
+      .guest .copied { background:#13785f; color:white; }
+      .guest p:empty { display:none; }
     </style>
   </head>
   <body>

@@ -218,7 +218,25 @@ describe('гостевая заявка #1223', () => {
     expect(calls[2].init.body).toBe(calls[1].init.body);
     expect(calls[2].init.credentials).toBe('omit');
     expect(JSON.parse(String(calls[2].init.body))).toMatchObject({ consent: true, sl: 'zima', tid: 'rate' });
-    expect(form.querySelector('a')?.href).toBe(telegramLink('zima'));
+    expect(form.querySelector('a')?.href).toBe('https://t.me/kicksapp?startapp=guest_apply');
     expect(form.textContent).not.toContain('Test Child');
+    const receipt = form.querySelector<HTMLInputElement>('input[readonly]')!;
+    const copy = screen.getByText('Скопировать личный код');
+    const writeText = vi.fn().mockRejectedValueOnce(new Error('denied')).mockResolvedValue(undefined);
+    const previous = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      expect(form.querySelector('details')?.open).toBe(false);
+      fireEvent.click(copy);
+      await screen.findByText('Скопируйте выделенный код вручную.');
+      expect(receipt.selectionEnd).toBe(receipt.value.length);
+      fireEvent.click(copy);
+      await screen.findByText('✓ Код скопирован');
+      expect(writeText).toHaveBeenCalledWith(JSON.parse(String(calls[2].init.body)).code);
+      expect(calls).toHaveLength(3);
+    } finally {
+      if (previous) Object.defineProperty(navigator, 'clipboard', previous);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
   });
 });
