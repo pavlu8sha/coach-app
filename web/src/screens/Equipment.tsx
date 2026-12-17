@@ -887,7 +887,7 @@ function OrderView({ order, knownNumber, onBack, onChanged }: { order: Order; kn
               const kind = p.op === 'reversal' ? tr('Отмена оплаты') : p.op === 'refund' ? tr('Возврат') : p.op === 'opening_balance' ? tr('Внесено до начала учета') : reversed ? tr('Оплата отменена') : tr('Оплата');
               return (
                 <div className="ks-line" key={p.id} style={{ alignItems: 'flex-start', marginBottom: 12 }}>
-                  <span style={{ overflowWrap: 'anywhere' }}>{p.op === 'opening_balance' ? kind : `${fmtDate(p.paid_on)} · ${kind}${p.method ? ` · ${p.method}` : ''}${p.note ? ` · ${p.note}` : ''}`}</span>
+                  <span style={{ overflowWrap: 'anywhere' }}>{p.op === 'opening_balance' ? kind : `${fmtDate(p.paid_on)} · ${kind}${p.method ? ` · ${tr(p.method)}` : ''}${p.note ? ` · ${p.note}` : ''}`}</span>
                   <b>{gel(Number(p.amount))}</b>
                   {p.op === 'payment' && !reversed && (
                     <button type="button" className="ks-btn secondary" disabled={busy === `rev-${p.id}` || !reason.trim()} onClick={() => void reversePayment(p)}>{tr('Отменить оплату')}</button>

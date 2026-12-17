@@ -259,6 +259,26 @@ describe('экран на английском', () => {
     expect(tr('Этот платеж уже был записан ранее, второй не создан.')).not.toBe('Этот платеж уже был записан ранее, второй не создан.');
     expect(tr('Платеж с такими данными уже записан с другими параметрами. Проверьте список платежей игрока.')).not.toMatch(/[А-Яа-я]/);
   });
+  it('Я22: правила оплаты, текст про экипировку и значения из базы показываются на выбранном языке, а в базе остаются русскими', async () => {
+    const { PAYMENT_RULES } = await import('../lib/clubInfo');
+    const { EQUIPMENT_REQUIRED_TEXT } = await import('../lib/equipment');
+    // утвержденные тексты в коде не меняются: перевод только при показе
+    expect(SOURCES['../lib/clubInfo.ts']).toContain("title: '1. Абонементы'");
+    expect(SOURCES['../screens/PaymentInfo.tsx']).toContain('<h3>{tr(r.title)}</h3>');
+    expect(SOURCES['../screens/PaymentInfo.tsx']).toContain('<RuleText text={tr(t)} />');
+    expect(SOURCES['../screens/PlayerCardTabs.tsx']).toContain("requirement.split('\\n').map(line => tr(line)).join('\\n')");
+    for (const f of ['../screens/Equipment.tsx', '../screens/CashReport.tsx', '../screens/Camps.tsx', '../screens/Extra.tsx', '../screens/AdminPayments.tsx']) {
+      expect(SOURCES[f], f).not.toMatch(/\$\{[a-z]\.method\}|<b>\{m\.method\}<\/b>/);
+    }
+    expect(SOURCES['../screens/TrainerLog.tsx']).toContain('{tr(it.kind)}');
+    setLangForTests('en');
+    for (const r of PAYMENT_RULES) {
+      expect(tr(r.title), r.title).not.toMatch(/[\u0400-\u04FF]/);
+      for (const t of r.items) expect(tr(t), t).not.toMatch(/[\u0400-\u04FF]/);
+    }
+    for (const line of EQUIPMENT_REQUIRED_TEXT.split('\n')) expect(tr(line), line).not.toMatch(/[\u0400-\u04FF]/);
+    for (const v of ['Наличные', 'Перевод', 'Групповая', 'Групповая тренировка', 'Индивидуальная тренировка', 'Вратарская тренировка', 'Дополнительная тренировка', 'Матч']) expect(tr(v), v).not.toMatch(/[\u0400-\u04FF]/);
+  });
   it('Я11: у тренера переключатель языка стоит на вкладке «Группа»', async () => {
     const { default: GroupSrc } = await import('../screens/Group?raw');
     expect(GroupSrc).toMatch(/\{notify && <LangSwitch \/>\}/);

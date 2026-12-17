@@ -464,7 +464,7 @@ function PartView({ part, camp, tariffs, others, onBack }: { part: Part; camp: C
       <h3>{tr('Платежи')}</h3>
       {pays.length === 0 ? <p className="muted">{tr('Платежей нет.')}</p> : pays.map(x => (
         <div className="ks-card" key={x.id}>
-          <div className="ks-line"><span>{KIND[x.kind]} · {fmtDate(x.paid_on)}{x.method ? ` · ${x.method}` : ''}</span><b>{gel(Number(x.amount))}</b></div>
+          <div className="ks-line"><span>{KIND[x.kind]} · {fmtDate(x.paid_on)}{x.method ? ` · ${tr(x.method)}` : ''}</span><b>{gel(Number(x.amount))}</b></div>
           {cancelled.has(x.id) && <div className="ks-muted" style={{ fontSize: 13 }}>{tr('Отменен')}</div>}
           {x.kind !== 'refund' && Number(x.amount) > 0 && !cancelled.has(x.id) && (
             <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy === x.id} onClick={() => void cancelPay(x)}>{tr('Отменить платеж')}</button>
