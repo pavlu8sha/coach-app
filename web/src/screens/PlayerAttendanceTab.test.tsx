@@ -125,3 +125,28 @@ describe('вкладка «Посещаемость» (#924)', () => {
     expect(screen.getByRole('status')).toBeInTheDocument();
   });
 });
+
+// Условия: docs/acceptance/cash-desk-fixes-2026-12-15.md (П9): скриншот Павла 14.12 — три кнопки в ряд и «Вся история» одна внизу
+describe('переключатель периода (14.12)', () => {
+  it('П9: четыре периода — две строки по две на телефоне (quad), а не три и одна (many)', async () => {
+    fake.rpc.player_training_history = () => [];
+    render(<PlayerAttendanceTab playerId="p1" />);
+    const tabs = await screen.findByRole('tablist', { name: 'Период' });
+    expect(tabs.className).toContain('quad');
+    expect(tabs.className).not.toContain('many');
+  });
+});
+
+it('историческая причина отдельна от пропуска и отсутствия отметки', async () => {
+  fake.rpc.player_training_history = () => [tr(today, 'excused', { title: 'Старая причина' }), tr(today, 'absent', { title: 'Пропуск' }), tr(today, 'unmarked', { title: 'Не заполнили' })];
+  render(<PlayerAttendanceTab playerId="p1" />);
+  const history = await screen.findByRole('button', { name: /Уважительная причина/ });
+  fireEvent.click(history);
+  expect(screen.getByText('Старая причина')).toBeInTheDocument();
+  expect(screen.queryByText('Пропуск')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /Нет отметки/ }));
+  expect(screen.getByText('Не заполнили')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /Все тренировки/ }));
+  expect(screen.getByText('Пропуск')).toBeInTheDocument();
+  expect(calls()).toHaveLength(1);
+});

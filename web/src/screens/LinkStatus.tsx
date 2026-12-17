@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { currentUserId } from '../lib/auth';
 import { userError } from '../lib/userError';
 import { Avatar, EmptyState, Pill, type Tone } from '../ui/components';
 import { BackNav } from '../ui/nav';
@@ -63,9 +64,10 @@ export default function LinkStatus({ onBack }: { onBack: () => void }) {
     let cancelled = false; // ответ устаревшей загрузки не применяется
     void (async () => {
       try {
-        const me = (await supabase.auth.getUser()).data.user?.id;
+        const who = await currentUserId();
         if (cancelled) return;
-        if (!me) return setError(tr('Нет сессии'));
+        if (who.error !== undefined) return setError(who.error);
+        const me = who.id;
         const r = await loadMyLinkRequests(me); // имя ребенка из my_link_requests() (0217): до подтверждения родитель не видит строку players
         if (cancelled) return;
         if (r.error) return setError(actionError(r.error));

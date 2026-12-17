@@ -24,6 +24,7 @@ insert into player_guardians (player_id, user_id, consent_version, consent_given
   ('00000000-0000-0000-0000-00000000d003', '00000000-0000-0000-0000-0000000000b2', 'test', now());
 insert into club_settings (club_id, key, value, scope) values
   ('00000000-0000-0000-0000-00000000c001', 'camps.notify', 'on', ''),
+  ('00000000-0000-0000-0000-00000000c001', 'camps.notifySignup', 'on', ''),
   ('00000000-0000-0000-0000-00000000c001', 'parent_debt_enabled', 'true', '');
 -- сбор через месяц, два места, два тарифа, полная оплата до начала
 insert into camps (id, club_id, name, starts_on, ends_on, capacity, full_payment_deadline, active) values

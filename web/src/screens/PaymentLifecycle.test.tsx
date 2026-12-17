@@ -102,7 +102,7 @@ describe('Суммы: округление и формат', () => {
 });
 
 describe('Родитель: история оплат', () => {
-  const guardian = () => { fake.db.player_guardians = [{ user_id: 'u', consent_revoked_at: null, players: { id: 'p1', full_name: 'Аня' } }]; fake.rpc.parent_debts = () => []; fake.rpc.parent_dues = () => []; };
+  const guardian = () => { fake.db.player_guardians = [{ user_id: 'u', consent_revoked_at: null, players: { id: 'p1', full_name: 'Аня' } }]; fake.rpc.parent_debts = () => []; fake.rpc.parent_dues_with_payment_status = () => []; };
   const slot = (month: RegExp) => screen.getByText(month).closest('.ks-slot') as HTMLElement;
 
   it('оплата вперед попадает в месяц назначения, а не в месяц, когда внесены деньги', async () => {

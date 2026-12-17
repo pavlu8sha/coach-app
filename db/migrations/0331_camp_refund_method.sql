@@ -1,4 +1,4 @@
--- 0286 (#719 этап 2, docs/acceptance/camp-refund-method-2026-12-13.md): способ оплаты в свободном возврате за сбор.
+-- 0331 (#719 этап 2, docs/acceptance/camp-refund-method-2026-12-13.md): способ оплаты в свободном возврате за сбор.
 -- Раньше camp_refund (0231) писал возврат с method = null, и из журнала не видно, что возврат наличный; нужно, чтобы наличный возврат можно было отнести к кассе.
 --  * camp_refund(pid, amt, d, cmt, req default null, mth default null) возвращает jsonb {id, duplicate}, как и в 0231.
 --    Пятиаргументная функция 0231 удаляется (иначе вызов с пятью аргументами неоднозначен); прежний интерфейс, передающий пять аргументов по имени, работает (mth = null).
@@ -7,7 +7,7 @@
 -- Новых столбцов нет: camp_payments.method существует с 0010. Старые возвраты остаются с null. Учёт возвратов в кассе в эту миграцию не входит.
 -- Остальные правила 0231 не меняются: администратор, блокировки сбор → участник, сумма > 0, дата не в будущем, не больше оплаченного, search_path = public, pg_temp, права.
 -- Тело берётся из 0231 (единственное определение: grep -lEi "function +(public\.)?camp_refund *\(" db/migrations/*.sql).
--- Откат: db/ops/rollback-0286-camp-refund-method.sql.
+-- Откат: db/ops/rollback-0331-camp-refund-method.sql.
 
 drop function if exists camp_refund(uuid, numeric, date, text, uuid);
 

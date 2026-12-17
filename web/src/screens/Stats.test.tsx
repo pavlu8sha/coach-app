@@ -10,6 +10,16 @@ vi.useFakeTimers({ toFake: ['Date'] });
 vi.setSystemTime(new Date(2026, 10, 15, 12, 0, 0));
 
 describe('«Статистика»', () => {
+  it('после ухода берет персональный знаменатель, а не число занятий группы', async () => {
+    fake.rpc.attendance_stats = () => [
+      { group_id: 'g1', group_name: 'U9', player_id: 'p1', full_name: 'Аня', attended: 1, total: 2, sessions: 4 },
+      { group_id: 'g1', group_name: 'U9', player_id: 'p2', full_name: 'Боря', attended: 3, total: 4, sessions: 4 },
+    ];
+    render(<Stats />);
+    expect(await screen.findByText('1 из 2 · 50%')).toBeInTheDocument();
+    expect(screen.getByText(/Занятий: 4 · игроков: 2 · посещаемость 66.7%/)).toBeInTheDocument();
+  });
+
   it('посещаемость: группы, игроки по возрастанию, красным ниже порога; период — текущий месяц', async () => {
     fake.rpc.attendance_stats = () => [
       { group_id: 'g1', group_name: 'U9', player_id: 'p1', full_name: 'Аня', attended: 2, total: 4 },
@@ -25,6 +35,21 @@ describe('«Статистика»', () => {
     const args = fake.rpcCalls('attendance_stats')[0];
     expect(args.p_from <= args.p_to).toBe(true);
     expect(args.p_from.endsWith('-01')).toBe(true);
+  });
+
+  it('посещаемость по датам состава (0287): переведенный игрок считается только за свои занятия, занятия группы из sessions', async () => {
+    fake.rpc.attendance_stats = () => [
+      { group_id: 'g1', group_name: 'Ortachala U12', player_id: 'p1', full_name: 'Аня', attended: 6, total: 8, sessions: 8 },
+      { group_id: 'g1', group_name: 'Ortachala U12', player_id: 'p2', full_name: 'Вова', attended: 1, total: 2, sessions: 8 },
+    ];
+    render(<Stats />);
+    // раньше: 7 из 16 (43.8%); теперь 7 из 10
+    expect(await screen.findByText(/Занятий: 8 · игроков: 2 · посещаемость 70%/)).toBeInTheDocument();
+    expect(screen.getByText('1 из 2 · 50%')).toBeInTheDocument();
+    const tiles = screen.getByLabelText('Сводка посещаемости');
+    expect(tiles).toHaveTextContent('8');
+    expect(tiles).toHaveTextContent('7 из 10');
+    expect(tiles).toHaveTextContent('70%');
   });
 
   it('пустой период и слишком большой период — понятные сообщения', async () => {

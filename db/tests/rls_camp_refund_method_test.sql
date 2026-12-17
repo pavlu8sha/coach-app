@@ -1,5 +1,5 @@
--- pgTAP: способ оплаты в свободном возврате за сбор (миграция 0286, docs/acceptance/camp-refund-method-2026-12-13.md).
--- Условия 1-11 и 13 проверяются здесь; строка preflight на базе без 0286 проверяется шагом preflight_partial в scripts/run-db-tests.sh.
+-- pgTAP: способ оплаты в свободном возврате за сбор (миграция 0331, docs/acceptance/camp-refund-method-2026-12-13.md).
+-- Условия 1-11 и 13 проверяются здесь; строка preflight на базе без 0331 проверяется шагом preflight_partial в scripts/run-db-tests.sh.
 -- Права проверяются на базе с привилегиями по умолчанию Supabase: функция пересоздаётся после alter default privileges.
 \set pf `cat db/ops/preflight.sql`
 begin;
@@ -10,7 +10,7 @@ create temp view pf as :pf;
 alter default privileges in schema public grant select, insert, update, delete on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 drop function if exists camp_refund(uuid, numeric, date, text, uuid, text);
-\i db/migrations/0286_camp_refund_method.sql
+\i db/migrations/0331_camp_refund_method.sql
 
 insert into clubs (id, name) values ('00000000-0000-0000-0000-00000000c001', 'Клуб');
 insert into users (id, telegram_id, display_name, is_admin) values
@@ -133,27 +133,27 @@ select is((select count(*)::int from owner_private.cash_sources('00000000-0000-0
 select is((select disputed from owner_private.cash_sources('00000000-0000-0000-0000-00000000c001') where stype = 'camp_payments'), true, '11: платёж участника с возвратом помечен спорным');
 select is((select count(*)::int from camp_payments where kind = 'refund' and method = 'Наличные'), 4, '11: возвратов наличными четыре (g1: 100 и 10 с пробелами, g3: 1000, p1: 200)');
 
--- 13. откат 0286 и повторное применение
-\i db/ops/rollback-0286-camp-refund-method.sql
+-- 13. откат 0331 и повторное применение
+\i db/ops/rollback-0331-camp-refund-method.sql
 select ok(to_regprocedure('public.camp_refund(uuid,numeric,date,text,uuid)') is not null and to_regprocedure('public.camp_refund(uuid,numeric,date,text,uuid,text)') is null, '13: после отката сигнатура 0231');
 select is((select count(*)::int from pg_proc where proname = 'camp_refund' and pronamespace = 'public'::regnamespace), 1, '13: после отката одна функция');
 select is((select status from pf where migration = '0231_camp_refund_idempotency'), 'APPLIED', '13: после отката 0231 снова APPLIED');
-select is((select status from pf where migration = '0286_camp_refund_method'), 'NOT_APPLIED', '13: после отката 0286 NOT_APPLIED');
+select is((select status from pf where migration = '0331_camp_refund_method'), 'NOT_APPLIED', '13: после отката 0331 NOT_APPLIED');
 select is((select count(*)::int from camp_payments where kind = 'refund' and method = 'Наличные'), 4, '13: записанные способы остались в журнале');
-\i db/migrations/0286_camp_refund_method.sql
-select is((select status from pf where migration = '0286_camp_refund_method'), 'APPLIED', '13: после повторного применения 0286 APPLIED');
-select is((select status from pf where migration = '0231_camp_refund_idempotency'), 'APPLIED', '12: на базе с 0286 строка 0231 остаётся APPLIED');
+\i db/migrations/0331_camp_refund_method.sql
+select is((select status from pf where migration = '0331_camp_refund_method'), 'APPLIED', '13: после повторного применения 0331 APPLIED');
+select is((select status from pf where migration = '0231_camp_refund_idempotency'), 'APPLIED', '12: на базе с 0331 строка 0231 остаётся APPLIED');
 -- 12. preflight различает безопасную и небезопасную установку
 alter function camp_refund(uuid, numeric, date, text, uuid, text) set search_path = public;
-select isnt((select status from pf where migration = '0286_camp_refund_method'), 'APPLIED', '12: search_path без pg_temp не считается установленным');
+select isnt((select status from pf where migration = '0331_camp_refund_method'), 'APPLIED', '12: search_path без pg_temp не считается установленным');
 alter function camp_refund(uuid, numeric, date, text, uuid, text) set search_path = public, pg_temp;
 alter function camp_refund(uuid, numeric, date, text, uuid, text) security invoker;
-select isnt((select status from pf where migration = '0286_camp_refund_method'), 'APPLIED', '12: security invoker не считается установленным');
+select isnt((select status from pf where migration = '0331_camp_refund_method'), 'APPLIED', '12: security invoker не считается установленным');
 alter function camp_refund(uuid, numeric, date, text, uuid, text) security definer;
 grant execute on function camp_refund(uuid, numeric, date, text, uuid, text) to anon;
-select isnt((select status from pf where migration = '0286_camp_refund_method'), 'APPLIED', '12: EXECUTE у anon не считается установленным');
+select isnt((select status from pf where migration = '0331_camp_refund_method'), 'APPLIED', '12: EXECUTE у anon не считается установленным');
 revoke execute on function camp_refund(uuid, numeric, date, text, uuid, text) from anon;
-select is((select status from pf where migration = '0286_camp_refund_method'), 'APPLIED', '12: после исправления снова APPLIED');
+select is((select status from pf where migration = '0331_camp_refund_method'), 'APPLIED', '12: после исправления снова APPLIED');
 
 select * from finish();
 rollback;

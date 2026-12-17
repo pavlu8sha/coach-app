@@ -8,7 +8,9 @@ import { Failure, Loading } from './Message';
 import { useNavState } from '../nav';
 import { tr } from '../i18n';
 
-interface Row { group_id: string; group_name: string; player_id: string; full_name: string; attended: number; total: number }
+// total: занятия игрока за время в группе (0287); sessions: проведенные занятия группы. Без sessions (до 0287) число занятий группы = total.
+interface Row { group_id: string; group_name: string; player_id: string; full_name: string; attended: number; total: number; sessions?: number }
+const groupSessions = (list: Row[]) => list[0].sessions ?? list[0].total;
 
 const pct = (a: number, t: number) => (t ? Math.round((a * 1000) / t) / 10 : null);
 const monthStart = (iso: string) => iso.slice(0, 8) + '01';
@@ -255,10 +257,10 @@ function Attendance({ own }: { own: boolean }) {
   // светофор: красный ниже низкого порога, желтый между порогами, зеленый от высокого; неверные пороги: без подсветки
   const toneOf = (v: number | null) => (lowPctError || highPctError ? 'neutral' : attendanceTone(v, lowPct, highPct));
 
-  // сводка клуба: занятия групп, отметки «был» из возможных (игроки × занятия)
-  const sumSessions = groups.reduce((x, [, l]) => x + l[0].total, 0);
+  // сводка клуба: занятия групп, отметки «был» из возможных (сумма занятий каждого игрока за время в группе)
+  const sumSessions = groups.reduce((x, [, l]) => x + groupSessions(l), 0);
   const sumAtt = (rows ?? []).reduce((x, r) => x + r.attended, 0);
-  const sumPossible = groups.reduce((x, [, l]) => x + l.length * l[0].total, 0);
+  const sumPossible = (rows ?? []).reduce((x, r) => x + r.total, 0);
   const sumPct = pct(sumAtt, sumPossible);
 
   if (error) return <Failure title={tr('Не удалось загрузить статистику')} text={error} onRetry={() => { setError(null); setRows(null); setReload(n => n + 1); }} />;
@@ -297,9 +299,9 @@ function Attendance({ own }: { own: boolean }) {
             {[[String(sumSessions), tr('групповых тренировок')], [tr('{sumAtt} из {sumPossible}', { sumAtt, sumPossible }), tr('отметок «был»')], [sumPct === null ? '—' : `${sumPct}%`, tr('посещаемость')]].map(([v, k]) => <Tile key={k} value={v} label={k} />)}
           </div>
           {groups.map(([name, list]) => {
-            const total = list[0].total;
+            const total = groupSessions(list);
             const att = list.reduce((x, r) => x + r.attended, 0);
-            const p = pct(att, list.length * total);
+            const p = pct(att, list.reduce((x, r) => x + r.total, 0));
             return (
               <details className="ks-card" key={name}>
                 <summary className="ks-disclosure">

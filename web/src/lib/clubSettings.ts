@@ -1,5 +1,7 @@
+import { settingsClub } from './settingWrite';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from './supabase';
+import { tr } from '../i18n';
 
 // Общие настройки клуба (#339): таблица club_settings, читает и пишет администратор.
 // Если записи нет, доступа нет (тренер, родитель) или база не ответила, действует значение по умолчанию из этого файла.
@@ -7,6 +9,8 @@ import { supabase } from './supabase';
 export const CHAMP_FEE_KEY = 'matches.champFee';
 export const GUEST_FEE_KEY = 'matches.guestFee';
 export const MATCH_DURATION_KEY = 'matches.durationMin';
+export const CAMPS_NOTIFY_KEY = 'camps.notify';
+export const CAMPS_SIGNUP_NOTIFY_KEY = 'camps.notifySignup';
 /** Длительность матча, если настройка не задана, не читается или недопустима. */
 export const MATCH_DURATION_DEFAULT = 90;
 
@@ -14,7 +18,7 @@ export interface SettingDef {
   key: string;
   title: string;
   group: string;
-  kind: 'number' | 'list';
+  kind: 'number' | 'list' | 'flag';
   /** Значение по умолчанию; пустая строка — «не задано» (для чисел: без ограничения, для списков: утвержденный порядок). */
   def: string;
   /** Как называть пустое значение по умолчанию. */
@@ -29,21 +33,22 @@ export interface SettingDef {
 // Ключи совпадают с теми, что пришли из листа «НАСТРОЙКИ» старого приложения (stats.lowPct, ind.capIndividual, ind.capGoalkeepers, equip.discNeedOwn/All, matches.champFee),
 // чтобы прежние значения подхватывались сами. Остальные названия новые.
 export const SETTINGS: SettingDef[] = [
-  { key: 'stats.lowPct', title: 'Порог низкой посещаемости, %', group: 'Посещаемость', kind: 'number', def: '50', min: 0, max: 100, hint: 'Ниже этого процента посещаемость в статистике красная, выше и до порога хорошей желтая.' },
-  { key: 'stats.highPct', title: 'Порог хорошей посещаемости, %', group: 'Посещаемость', kind: 'number', def: '80', min: 0, max: 100, hint: 'От этого процента посещаемость в статистике зеленая. Не ниже порога низкой посещаемости.' },
-  { key: 'groups.order', title: 'Порядок групп в листе посещаемости и в списке сбора (через запятую)', group: 'Посещаемость', kind: 'list', def: '', emptyLabel: 'U7→U13, Ortachala, Isani, затем новые группы, weekends, индивидуальные', hint: 'Новые группы идут после Isani и не теряются. Свой список полностью заменяет этот порядок.' },
-  { key: 'payments.nextMonthDay', title: 'С какого числа в «Оплатах» предлагать следующий месяц', group: 'Оплаты', kind: 'number', def: '22', min: 1, max: 31, integer: true, hint: 'С этого числа экран «Оплаты за месяц» открывается на следующем месяце.' },
-  { key: 'ind.capIndividual', title: 'Мест на индивидуальном занятии', group: 'Занятия', kind: 'number', def: '6', min: 1, max: 100, integer: true, hint: 'По умолчанию 6, как в старом приложении. Пустое поле возвращает это значение.' },
-  { key: 'ind.capGoalkeepers', title: 'Мест на вратарском занятии', group: 'Занятия', kind: 'number', def: '7', min: 1, max: 100, integer: true, hint: 'По умолчанию 7, как в старом приложении. Пустое поле возвращает это значение.' },
-  { key: 'extra.cap', title: 'Мест на дополнительной тренировке', group: 'Занятия', kind: 'number', def: '', emptyLabel: 'без ограничения', min: 1, max: 100, integer: true, hint: 'Пусто — без ограничения. Работает при записи родителями и администратором.' },
-  { key: 'equip.fullPrice', title: 'Без скидки, по полной цене (через запятую)', group: 'Экипировка', kind: 'list', def: 'Носки, Гетры' },
-  { key: 'equip.discNeedOwn', title: 'Скидка: у игрока в итоге есть каждая из позиций, в этом заказе или в прошлых (через запятую; «или» — любая из)', group: 'Экипировка', kind: 'list', def: 'Игровая форма или Вратарская форма, Тренировочная форма, Спортивный костюм, Дождевик' },
-  { key: 'equip.discNeedAll', title: 'Скидка: в этом заказе есть каждая из позиций (через запятую; «или» — любая из)', group: 'Экипировка', kind: 'list', def: 'Игровая форма или Вратарская форма или Тренировочная форма или Спортивный костюм или Дождевик' },
-  { key: 'equip.discPct', title: 'Скидка на комплект, % (0 — без скидки)', group: 'Экипировка', kind: 'number', def: '15', min: 0, max: 90 },
-  { key: 'equip.discRound', title: 'Сумма со скидкой округляется до, ₾', group: 'Экипировка', kind: 'number', def: '5', min: 1, max: 100, integer: true, hint: 'До ближайшего значения, минимум 1 — как в старом приложении.' },
-  { key: CHAMP_FEE_KEY, title: 'Взнос за чемпионат, ₾ — общий', group: 'Матчи', kind: 'number', def: '', emptyLabel: 'не задан', min: 0, max: 100000, hint: 'Подставляется в новый чемпионат, если у команды нет своего значения (ниже). Пусто — взнос вводится вручную.' },
-  { key: GUEST_FEE_KEY, title: 'Разовый взнос гостя за матч чемпионата, ₾', group: 'Матчи', kind: 'number', def: '25', min: 0, max: 100000, hint: 'Игроку, отмеченному в матче чемпионата или фестиваля, но не входящему в заявку события, при сохранении матча назначается этот взнос. По умолчанию 25.' },
-  { key: MATCH_DURATION_KEY, title: 'Длительность матча, минут — общая', group: 'Матчи', kind: 'number', def: String(MATCH_DURATION_DEFAULT), min: 10, max: 600, integer: true, hint: 'Столько минут после начала матч без счета показывается родителям как «Идет», потом как «Прошел, результат не внесен». Свои значения команд ниже.' },
+  { key: 'stats.lowPct', title: tr('Порог низкой посещаемости, %'), group: tr('Посещаемость'), kind: 'number', def: '50', min: 0, max: 100, hint: tr('Ниже этого процента посещаемость в статистике красная, выше и до порога хорошей желтая.') },
+  { key: 'stats.highPct', title: tr('Порог хорошей посещаемости, %'), group: tr('Посещаемость'), kind: 'number', def: '80', min: 0, max: 100, hint: tr('От этого процента посещаемость в статистике зеленая. Не ниже порога низкой посещаемости.') },
+  { key: 'groups.order', title: tr('Порядок групп в листе посещаемости и в списке сбора (через запятую)'), group: tr('Посещаемость'), kind: 'list', def: '', emptyLabel: tr('U7→U13, Ortachala, Isani, затем новые группы, weekends, индивидуальные'), hint: tr('Новые группы идут после Isani и не теряются. Свой список полностью заменяет этот порядок.') },
+  { key: 'payments.nextMonthDay', title: tr('С какого числа в «Оплатах» предлагать следующий месяц'), group: tr('Оплаты'), kind: 'number', def: '22', min: 1, max: 31, integer: true, hint: tr('С этого числа экран «Оплаты за месяц» открывается на следующем месяце.') },
+  { key: 'ind.capIndividual', title: tr('Мест на индивидуальном занятии'), group: tr('Занятия'), kind: 'number', def: '6', min: 1, max: 100, integer: true, hint: tr('По умолчанию 6, как в старом приложении. Пустое поле возвращает это значение.') },
+  { key: 'ind.capGoalkeepers', title: tr('Мест на вратарском занятии'), group: tr('Занятия'), kind: 'number', def: '7', min: 1, max: 100, integer: true, hint: tr('По умолчанию 7, как в старом приложении. Пустое поле возвращает это значение.') },
+  { key: 'extra.cap', title: tr('Мест на дополнительной тренировке'), group: tr('Занятия'), kind: 'number', def: '', emptyLabel: tr('без ограничения'), min: 1, max: 100, integer: true, hint: tr('Пусто — без ограничения. Работает при записи родителями и администратором.') },
+  { key: 'equip.fullPrice', title: tr('Без скидки, по полной цене (через запятую)'), group: tr('Экипировка'), kind: 'list', def: 'Носки, Гетры' },
+  { key: 'equip.discNeedOwn', title: tr('Скидка: у игрока в итоге есть каждая из позиций, в этом заказе или в прошлых (через запятую; «или» — любая из)'), group: tr('Экипировка'), kind: 'list', def: 'Игровая форма или Вратарская форма, Тренировочная форма, Спортивный костюм, Дождевик' },
+  { key: 'equip.discNeedAll', title: tr('Скидка: в этом заказе есть каждая из позиций (через запятую; «или» — любая из)'), group: tr('Экипировка'), kind: 'list', def: 'Игровая форма или Вратарская форма или Тренировочная форма или Спортивный костюм или Дождевик' },
+  { key: 'equip.discPct', title: tr('Скидка на комплект, % (0 — без скидки)'), group: tr('Экипировка'), kind: 'number', def: '15', min: 0, max: 90 },
+  { key: 'equip.discRound', title: tr('Сумма со скидкой округляется до, ₾'), group: tr('Экипировка'), kind: 'number', def: '5', min: 1, max: 100, integer: true, hint: tr('До ближайшего значения, минимум 1 — как в старом приложении.') },
+  { key: CHAMP_FEE_KEY, title: tr('Взнос за чемпионат, ₾ — общий'), group: tr('Матчи'), kind: 'number', def: '', emptyLabel: tr('не задан'), min: 0, max: 100000, hint: tr('Подставляется в новый чемпионат, если у команды нет своего значения (ниже). Пусто — взнос вводится вручную.') },
+  { key: GUEST_FEE_KEY, title: tr('Разовый взнос гостя за матч чемпионата, ₾'), group: tr('Матчи'), kind: 'number', def: '25', min: 0, max: 100000, hint: tr('Игроку, отмеченному в матче чемпионата или фестиваля, но не входящему в заявку события, при сохранении матча назначается этот взнос. По умолчанию 25.') },
+  { key: MATCH_DURATION_KEY, title: tr('Длительность матча, минут — общая'), group: tr('Матчи'), kind: 'number', def: String(MATCH_DURATION_DEFAULT), min: 10, max: 600, integer: true, hint: tr('Столько минут после начала матч без счета показывается родителям как «Идет», потом как «Прошел, результат не внесен». Свои значения команд ниже.') },
+  { key: CAMPS_SIGNUP_NOTIFY_KEY, title: tr('Уведомления о новых записях на кэмпы'), group: tr('Кэмпы'), kind: 'flag', def: 'off', hint: tr('При включении администраторы клуба получают сообщение в Telegram только о новой записи родителя. Отмены, гостевые заявки, документы и рассылки настраиваются отдельно.') },
 ];
 
 export const settingDef = (key: string) => SETTINGS.find(s => s.key === key);
@@ -55,6 +60,19 @@ export const settingText = (values: SettingValues, key: string) => {
   const v = values[key];
   return v !== undefined && v !== null && v.trim() !== '' ? v.trim() : (settingDef(key)?.def ?? '');
 };
+
+// Сервер понимает on, true, 1 и «да» без учета регистра и пробелов по краям.
+const FLAG_ON_VALUES = ['on', 'true', '1', '\u0434\u0430'];
+const FLAG_VALUES = ['on', 'off', 'true', 'false', '1', '0', '\u0434\u0430', '\u043d\u0435\u0442'];
+
+/** Флажок включен по тем же значениям, что понимает сервер. */
+export const settingFlagOn = (raw: string | null | undefined) => {
+  if (raw === undefined || raw === null) return false;
+  return FLAG_ON_VALUES.includes(raw.trim().toLowerCase());
+};
+
+export const campSignupNotifyOn = (values: SettingValues) =>
+  settingFlagOn(values[CAMPS_SIGNUP_NOTIFY_KEY] ?? values[CAMPS_NOTIFY_KEY]);
 
 export function settingNumber(values: SettingValues, key: string): number {
   const def = settingDef(key);
@@ -77,20 +95,21 @@ export function settingNumberError(values: SettingValues, key: string): string |
 export function settingError(def: SettingDef, raw: string): string | null {
   const v = raw.trim();
   if (v === '' && def.def === '') return null; // пустое значение допустимо: настройка не задана
-  if (def.kind === 'list') return v === '' ? 'Список не может быть пустым.' : null;
+  if (def.kind === 'list') return v === '' ? tr('Список не может быть пустым.') : null;
+  if (def.kind === 'flag') return FLAG_VALUES.includes(v.toLowerCase()) ? null : tr('Неверное значение.');
   if (v === '') return null; // пустое поле возвращает значение по умолчанию
   const n = Number(v.replace(',', '.'));
-  if (!Number.isFinite(n)) return 'Нужно число.';
-  if (def.integer && !Number.isInteger(n)) return 'Нужно целое число.';
-  if (def.min !== undefined && n < def.min) return `Не меньше ${def.min}.`;
-  if (def.max !== undefined && n > def.max) return `Не больше ${def.max}.`;
+  if (!Number.isFinite(n)) return tr('Нужно число.');
+  if (def.integer && !Number.isInteger(n)) return tr('Нужно целое число.');
+  if (def.min !== undefined && n < def.min) return tr('Не меньше {n}.', { n: def.min });
+  if (def.max !== undefined && n > def.max) return tr('Не больше {n}.', { n: def.max });
   return null;
 }
 
 /** Значения по командам: ключ → (команда → значение). Так хранятся взнос за чемпионат (matches.champFee) и длительность матча (matches.durationMin). */
 export type ScopedValues = Record<string, Record<string, string>>;
 
-export interface ClubSettings { values: SettingValues; scoped: ScopedValues; clubId: string | null; loaded: boolean; reload: () => void }
+export interface ClubSettings { values: SettingValues; scoped: ScopedValues; clubId: string | null; loaded: boolean; error: boolean; reload: () => void }
 
 /** Взнос за чемпионат команды: свое значение команды, иначе общее; null — не задан. */
 export function champFeeFor(values: SettingValues, scoped: ScopedValues, team: string): number | null {
@@ -114,31 +133,47 @@ export function matchDurationFor(values: SettingValues, scoped: ScopedValues, te
   return valid(own) ?? valid(values[MATCH_DURATION_KEY]) ?? MATCH_DURATION_DEFAULT;
 }
 
-/** Читает все настройки клуба одним запросом. До ответа базы и при ошибке values пуст, и действуют значения по умолчанию. */
-export function useClubSettings(): ClubSettings {
-  const [state, setState] = useState<{ values: SettingValues; scoped: ScopedValues; clubId: string | null; loaded: boolean }>({ values: {}, scoped: {}, clubId: null, loaded: false });
+/** Читает все настройки клуба одним запросом. Ошибка чтения сохраняется в error: пустые values нельзя принимать за выключенные флажки. */
+export function useClubSettings(targetClubId?: string, requireCurrentClub = false): ClubSettings {
+  const [state, setState] = useState<{ values: SettingValues; scoped: ScopedValues; clubId: string | null; loaded: boolean; error: boolean }>({ values: {}, scoped: {}, clubId: null, loaded: false, error: false });
   const [tick, setTick] = useState(0);
   useEffect(() => {
     let alive = true;
     void (async () => {
-      const c = await supabase.from('clubs').select('id').limit(1);
-      const cid = c.error ? null : ((c.data ?? []) as { id: string }[])[0]?.id ?? null;
       const values: SettingValues = {};
       const scoped: ScopedValues = {};
-      if (cid) {
-        const r = await supabase.from('club_settings').select('key, scope, value').eq('club_id', cid).in('key', SETTINGS.map(s => s.key));
-        if (!r.error) {
-          for (const x of (r.data ?? []) as { key: string; scope: string | null; value: string | null }[]) {
-            if ((x.scope ?? '') === '') values[x.key] = x.value ?? '';
-            else (scoped[x.key] ??= {})[x.scope as string] = x.value ?? '';
+      let cid: string | null = null;
+      let error = false;
+      try {
+        cid = targetClubId ?? null;
+        if (!cid && requireCurrentClub) {
+          const club = await settingsClub();
+          if (club.error || !club.id) throw new Error('club context');
+          cid = club.id;
+        }
+        if (!cid) {
+          const c = await supabase.from('clubs').select('id').limit(1);
+          if (c.error) throw new Error('club context');
+          cid = ((c.data ?? []) as { id: string }[])[0]?.id ?? null;
+        }
+        if (cid) {
+          const r = await supabase.from('club_settings').select('key, scope, value').eq('club_id', cid).in('key', [...SETTINGS.map(s => s.key), CAMPS_NOTIFY_KEY]);
+          if (r.error) error = true;
+          else {
+            for (const x of (r.data ?? []) as { key: string; scope: string | null; value: string | null }[]) {
+              if ((x.scope ?? '') === '') values[x.key] = x.value ?? '';
+              else (scoped[x.key] ??= {})[x.scope as string] = x.value ?? '';
+            }
           }
         }
+      } catch {
+        error = true;
       }
       if (!alive) return;
-      setState({ values, scoped, clubId: cid, loaded: true });
+      setState({ values, scoped, clubId: cid, loaded: true, error });
     })();
     return () => { alive = false; };
-  }, [tick]);
+  }, [tick, targetClubId, requireCurrentClub]);
   const reload = useCallback(() => setTick(t => t + 1), []);
   return { ...state, reload };
 }

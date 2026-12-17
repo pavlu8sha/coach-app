@@ -159,6 +159,71 @@ describe('экран на английском', () => {
     expect(monthLabel('2026-12')).toBe('December 2026');
     expect(ledgerLabel({ source_type: 'group_session', components: {} } as never).title).toBe('Training — attended');
   });
+  it('Я17: экраны владельца и передача наличных без русского текста вне tr(); значения способа оплаты из базы не переводятся', () => {
+    const files = ['OwnerBudget', 'OwnerDirections', 'OwnerExpenses', 'OwnerIncome', 'OwnerOtherIncome', 'OwnerPayRates', 'OwnerReport', 'OwnerSalaries', 'OwnerEventRates', 'CashHandover'].map(n => `../screens/${n}.tsx`);
+    for (const f of files) {
+      const src = SOURCES[f];
+      expect(src, f).toBeTruthy();
+      const rest = src
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/\/\/.*$/gm, '')
+        .replace(/\btr\('(?:[^'\\]|\\.)*'/g, '')
+        // значения способа оплаты, которые хранятся в базе: подпись идет через tr(), само значение остается русским
+        .replace(/'(Наличные|Перевод)'|"(Наличные|Перевод)"/g, '');
+      expect(rest.match(/[А-Яа-я][^\n]*/g) ?? [], f).toEqual([]);
+    }
+    expect(SOURCES['../screens/OwnerBudget.tsx']).toContain('<option value="Наличные">{tr(\'Наличные\')}</option>');
+    setLangForTests('en');
+    expect(tr('Наличные')).toBe('Cash');
+    expect(tr('Закрыть {month}', { month: 'December' })).toBe('Close December');
+    expect(tr('Передача от {who}', { who: tr('администратора') })).toBe('Handover from an admin');
+    expect(tr('Отмены и возвраты')).toBe('Cancellations and refunds');
+  });
+  it('Я18: сборы, мероприятия, экипировка у админа и «К пошиву» без русского текста вне tr(); значения из базы не переводятся', () => {
+    const files = ['Camps', 'CampSelfSignup', 'ClubEvents', 'Equipment', 'EquipmentSewing'].map(n => `../screens/${n}.tsx`);
+    for (const f of files) {
+      const src = SOURCES[f];
+      expect(src, f).toBeTruthy();
+      const rest = src
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/\/\/.*$/gm, '')
+        .replace(/\btr\('(?:[^'\\]|\\.)*'/g, '')
+        // значения способа оплаты из базы и проверки по данным (названия вещей, буква группы) остаются русскими
+        .replace(/'(Наличные|Перевод)'|"(Наличные|Перевод)"/g, '')
+        .replace(/\/-\[A-Za-zА-Яа-я\]\$\//g, '')
+        .replace(/\/гетр\|носк\/i/g, '');
+      expect(rest.match(/[А-Яа-я][^\n]*/g) ?? [], f).toEqual([]);
+    }
+    expect(SOURCES['../screens/Camps.tsx']).toContain("const METHODS = ['Наличные', 'Перевод'];");
+    expect(SOURCES['../screens/ClubEvents.tsx']).toContain("const METHODS = ['Наличные', 'Перевод'];");
+    expect(SOURCES['../screens/Equipment.tsx']).toContain('{ oneSize: ONE_SIZE }');
+    setLangForTests('en');
+    expect(tr('Отправить {recipients} {x}', { recipients: 5, x: tr('получателям') })).toBe('Send to 5 recipients');
+    expect(tr('К пошиву')).toBe('For sewing');
+    expect(tr('Отмененные записи ({n})', { n: 2 })).toBe('Cancelled sign-ups (2)');
+  });
+  it('Я19: «О клубе», пробная запись, материалы, фото и настройки клуба без русского текста вне tr(); правила оплаты и значения по умолчанию не переводятся', () => {
+    const files = ['../screens/About.tsx', '../screens/TrialForm.tsx', '../screens/FirstWave.tsx', '../screens/AdminArticles.tsx', '../screens/ClubArticles.tsx', '../screens/AdminPhotos.tsx', '../ui/ArticleEditor.tsx', '../ui/preview.tsx', '../lib/photos.tsx', '../lib/articles.ts', '../lib/clubSettings.ts', '../lib/clubInfo.ts'];
+    for (const f of files) {
+      let src = SOURCES[f];
+      expect(src, f).toBeTruthy();
+      // правила оплаты утверждены владельцем дословно и остаются русскими
+      if (f.endsWith('clubInfo.ts')) src = src.slice(0, src.indexOf('// Реквизиты и правила оплаты'));
+      // tr() снимается до комментариев: внутри строк есть «http://»
+      const rest = src
+        .replace(/\btr\('(?:[^'\\]|\\.)*'/g, '')
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/\/\/.*$/gm, '')
+        // значения по умолчанию в настройках экипировки — названия вещей из базы
+        .replace(/def: '(?:[^'\\]|\\.)*'/g, '');
+      expect(rest.match(/[А-Яа-я][^\n]*/g) ?? [], f).toEqual([]);
+    }
+    expect(SOURCES['../lib/clubInfo.ts']).toContain("title: '1. Абонементы'");
+    expect(SOURCES['../screens/CashDesk.tsx']).toContain('{METHODS.map(m => <option key={m} value={m}>{tr(m)}</option>)}');
+    setLangForTests('en');
+    expect(tr('Записаться на пробную тренировку')).toBe('Sign up for a trial session');
+    expect(tr('Не меньше {n}.', { n: 5 })).toBe('At least 5.');
+  });
   it('Я11: у тренера переключатель языка стоит на вкладке «Группа»', async () => {
     const { default: GroupSrc } = await import('../screens/Group?raw');
     expect(GroupSrc).toMatch(/\{notify && <LangSwitch \/>\}/);

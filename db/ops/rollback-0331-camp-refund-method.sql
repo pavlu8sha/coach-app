@@ -1,6 +1,6 @@
--- Откат 0286: вернуть camp_refund(uuid, numeric, date, text, uuid) → jsonb (тело 0231, с защитой от повтора) вместо шестиаргументной функции.
+-- Откат 0331: вернуть camp_refund(uuid, numeric, date, text, uuid) → jsonb (тело 0231, с защитой от повтора) вместо шестиаргументной функции.
 -- Записанные способы возвратов остаются в camp_payments.method, ничего не теряется. Перед откатом выложить интерфейс, который не передаёт mth
--- (интерфейс после 0286 вызывает функцию с mth; без неё вызов не найдёт функцию).
+-- (интерфейс после 0331 вызывает функцию с mth; без неё вызов не найдёт функцию).
 drop function if exists camp_refund(uuid, numeric, date, text, uuid, text);
 
 create or replace function camp_refund(pid uuid, amt numeric, d date, cmt text, req uuid default null) returns jsonb

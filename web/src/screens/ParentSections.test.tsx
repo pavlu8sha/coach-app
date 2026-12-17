@@ -87,7 +87,7 @@ describe('С4. «Оплата»: «Открыть заказ»', () => {
     fake.db.payments = [];
     fake.db.users = [{ id: 'u', notifications_enabled: true }];
     fake.rpc.parent_debts = () => [];
-    fake.rpc.parent_dues = () => [
+    fake.rpc.parent_dues_with_payment_status = () => [
       { player_id: 'p1', kind: 'eq', title: 'Форма', on_date: '2026-09-10', due: 160, paid: 60, debt: 100 },
       { player_id: 'p1', kind: 'extra', title: 'Дополнительная тренировка', on_date: '2026-10-17', due: 20, paid: 0, debt: 20 },
       { player_id: 'p1', kind: 'eq', title: 'Куртка', on_date: '2026-08-01', due: 80, paid: 80, debt: 0 },

@@ -1,10 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
+import { settingsClub, writeSetting } from '../lib/settingWrite';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { hasSubscription, today, errMsg } from '../lib/coach';
 import { DEBT_START } from '../lib/debtSeason';
 import { supabase } from '../lib/supabase';
+import { usePaymentIntakeBranch } from '../ui/PaymentIntakeBranch';
 import { addPayment, paymentError, DUPLICATE_PAYMENT_NOTE } from '../lib/paymentAdd';
-import { EmptyState, ListRow, Pill } from '../ui/components';
+import { EmptyState, ListRow, Pill, Segmented } from '../ui/components';
+import AllDebts from './AllDebts';
+import DebtReminders from './DebtReminders';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { closureFlags, useClosure, type ClosureKind } from '../ui/ClosureSheet';
 import { Failure, Loading } from './Message';
@@ -35,13 +39,29 @@ const monthsList = (withNext = false) => {
 
 // Для администратора: должники по абонементу за месяц, скидки и включение показа долга родителям (docs/DEBT_RULES.md).
 // Месяц по умолчанию зависит от порога payments.nextMonthDay: пока настройки не загружены, экран не открываем (иначе при пороге не 22 мелькал бы декабрь).
+type View = 'month' | 'all';
+
+// «Должники»: по-прежнему абонемент за месяц и сводка «Все долги» по всем направлениям (#269, решение владельца 01.12.2026)
 export default function Debtors() {
-  const settings = useClubSettings();
-  if (!settings.loaded) return <Loading title={tr('Должники')} bar />;
-  return <DebtorsView withNext={nextMonthDueFor(settings.values)} />;
+  const [view, setView] = useNavState<View>('db.view', 'month', { persist: { kind: 'enum', values: ['month', 'all'] } });
+  const switcher = <Segmented label={tr('Вид должников')} value={view} onChange={setView} items={[{ value: 'month', label: tr('Абонемент за месяц') }, { value: 'all', label: tr('Все долги') }]} />;
+  if (view === 'all') return (
+    <main className="page">
+      <h1>{tr('Должники')}</h1>
+      {switcher}
+      <AllDebts />
+    </main>
+  );
+  return <DebtorsMonth switcher={switcher} />;
 }
 
-function DebtorsView({ withNext }: { withNext: boolean }) {
+function DebtorsMonth({ switcher }: { switcher: ReactNode }) {
+  const settings = useClubSettings();
+  if (!settings.loaded) return <Loading title={tr('Должники')} bar />;
+  return <DebtorsView withNext={nextMonthDueFor(settings.values)} switcher={switcher} />;
+}
+
+function DebtorsView({ withNext, switcher }: { withNext: boolean; switcher: ReactNode }) {
   const months = useMemo(() => monthsList(withNext), [withNext]);
   const [month, setMonth] = useNavState('db.month', months[0] ?? DEBT_START);
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -68,9 +88,8 @@ function DebtorsView({ withNext }: { withNext: boolean }) {
       if (s.error) return setError(errMsg(s.error));
       const mi = await supabase.rpc('subscription_month_missing', { m: month });
       setMissing(mi.error ? null : Number(mi.data ?? 0)); // до миграции 0128 счетчик просто не показываем
-      const c = await supabase.from('clubs').select('id').limit(1);
-      if (c.error) return setError(errMsg(c.error));
-      const cid = ((c.data ?? []) as { id: string }[])[0]?.id ?? null;
+      const { id: cid, error: clubError } = await settingsClub();
+      if (clubError) return setError(errMsg(clubError));
       if (cid) {
         const st = await supabase.from('club_settings').select('value').eq('club_id', cid).eq('key', 'parent_debt_enabled').maybeSingle();
         if (st.error) return setError(errMsg(st.error));
@@ -140,7 +159,7 @@ function DebtorsView({ withNext }: { withNext: boolean }) {
     if (!clubId) return;
     setBusy('flag');
     setMsg(null);
-    const r = await supabase.from('club_settings').upsert({ club_id: clubId, key: 'parent_debt_enabled', scope: '', value: enabled ? 'false' : 'true' }, { onConflict: 'club_id,key,scope' });
+    const r = await writeSetting(clubId, 'parent_debt_enabled', '', enabled ? 'false' : 'true');
     setBusy(null);
     if (r.error) return setMsg(errMsg(r.error));
     setEnabled(!enabled);
@@ -156,6 +175,7 @@ function DebtorsView({ withNext }: { withNext: boolean }) {
   return (
     <main className="page">
       <h1>{tr('Должники')}</h1>
+      {switcher}
       <select className="ks-select" aria-label={tr('Месяц')} value={month} onChange={e => { setRows(null); setMonth(e.target.value); }}>
         {months.map(m => (
           <option key={m} value={m}>{monthName(m)}</option>
@@ -199,6 +219,10 @@ function DebtorsView({ withNext }: { withNext: boolean }) {
         </select>
       )}
       <p className="muted" style={{ margin: '4px 0 10px' }}>{shown.length > 0 ? tr('Должны: {shownN}, всего {x}', { shownN: shown.length, x: gel(total) }) : ''}</p>
+      {shown.length > 0 && (
+        <DebtReminders month={month} monthLabel={monthName(month).split(' ')[0].toLowerCase()} tpl={tpl}
+          onlyPlayers={gname ? shown.map(r => r.player_id) : null} scope={gname || tr('Все группы')} />
+      )}
       {shown.length === 0 ? (
         <EmptyState icon="users" title={tr('Должников нет')} text={tr('За этот месяц у активных игроков нет неоплаченных абонементов.')} />
       ) : (
@@ -213,7 +237,7 @@ function DebtorsView({ withNext }: { withNext: boolean }) {
                 </div>
                 <div className="ks-muted" style={{ fontSize: 13 }}>{tr('Внесено {x} из {x2}', { x: gel(r.paid), x2: gel(r.tariff) })}</div>
                 <button type="button" className="ks-btn" style={{ marginTop: 8 }} onClick={() => setPayKey(payKey === r.player_id ? null : r.player_id)}>{payKey === r.player_id ? tr('Свернуть') : tr('Принять оплату')}</button>
-                {payKey === r.player_id && <PayInline playerId={r.player_id} month={month} debt={r.debt} onSaved={dup => { setPayKey(null); setMsg(dup ? DUPLICATE_PAYMENT_NOTE : tr('Платеж записан.')); setRows(null); setReload(n => n + 1); }} />}
+                {payKey === r.player_id && <PayInline playerId={r.player_id} month={month} debt={r.debt} onSaved={(dup, warning) => { setPayKey(null); setMsg(warning ?? (dup ? DUPLICATE_PAYMENT_NOTE : tr('Платеж записан.'))); setRows(null); setReload(n => n + 1); }} />}
                 <div className="ks-actions" style={{ flexWrap: 'wrap', marginTop: 8, marginBottom: 0 }}>
                 <button type="button" className="ks-btn secondary sm" onClick={() => void copy(textFor(r.full_name), tr('сообщение для {full_name}', { full_name: r.full_name }))}>{tr('Скопировать сообщение')}</button>
                 <button type="button" className="ks-btn secondary sm" disabled={busy === r.player_id} onClick={() => void closeDebt(r, 'discount')}>
@@ -251,7 +275,8 @@ function DebtorsView({ withNext }: { withNext: boolean }) {
 }
 
 // Платеж прямо из строки должника: сумма по умолчанию — долг (меньше — частичный, останется остаток); дата в выбранном месяце.
-function PayInline({ playerId, month, debt, onSaved }: { playerId: string; month: string; debt: number; onSaved: (duplicate?: boolean) => void }) {
+function PayInline({ playerId, month, debt, onSaved }: { playerId: string; month: string; debt: number; onSaved: (duplicate?: boolean, warning?: string) => void }) {
+  const intake = usePaymentIntakeBranch(playerId);
   const [amount, setAmount] = useState(String(debt));
   const [method, setMethod] = useState('');
   const [date, setDate] = useState(today());
@@ -263,12 +288,14 @@ function PayInline({ playerId, month, debt, onSaved }: { playerId: string; month
     if (!method) return setErr(tr('Выберите способ оплаты.'));
     if (!Number.isFinite(num) || num <= 0 || num > 100000) return setErr(tr('Введите сумму больше нуля.'));
     if (date > today()) return setErr(tr('Дата платежа не может быть в будущем.'));
+    const selected = await intake.resolve();
+    if (!selected) return setErr(intake.problem);
     setBusy(true);
     setErr(null);
-    const r = await addPayment({ player_id: playerId, amount: num, paid_on: date, for_month: month, method });
+    const r = await addPayment({ player_id: playerId, amount: num, paid_on: date, for_month: month, method }, { branch: selected.branch });
     setBusy(false);
     if (r.error) return setErr(paymentError(r.error));
-    onSaved(r.duplicate);
+    onSaved(r.duplicate, r.warning);
   };
   return (
     <div style={{ marginTop: 8 }}>
@@ -277,6 +304,7 @@ function PayInline({ playerId, month, debt, onSaved }: { playerId: string; month
         <label className="field">{tr('Дата')}<input type="date" value={date} max={today()} onChange={e => setDate(e.target.value)} /></label>
         <label className="field">{tr('Способ')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option>{METHODS.map(m => <option key={m}>{m}</option>)}</select></label>
       </div>
+      {intake.field}
       {err && <p className="error">{err}</p>}
       <button type="button" className="ks-btn" disabled={busy} onClick={() => void save()}>{tr('Записать платеж')}</button>
     </div>

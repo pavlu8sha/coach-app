@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react';
 import type { CoachGroup } from '../lib/coach';
+import { supabase } from '../lib/supabase';
 import { SECTIONS, isSection, type SectionId } from '../lib/adminMenu';
 import { useIsOwner } from '../lib/ownerAccess';
 import { NavEntry, dirtyGuard, useNav } from '../nav';
@@ -14,6 +16,13 @@ import { tr } from '../i18n';
 export default function More({ groups, bar, onMenuChanged, onPreview }: { groups: CoachGroup[]; bar: SectionId[]; onMenuChanged: () => void; onPreview?: (r: 'guest' | 'parent' | 'child') => void }) {
   const nav = useNav();
   const owner = useIsOwner(); // пункт «Поступления» (#269): только если сервер подтвердил роль владельца
+  // «Прием наличных» только у назначенного получателя: тот же серверный признак, что выбирает вид экрана (cash_handover_role, #719)
+  const [cashReceiver, setCashReceiver] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void supabase.rpc('cash_handover_role').then(r => { if (live) setCashReceiver(!r.error && r.data === 'owner'); }, () => undefined);
+    return () => { live = false; };
+  }, []);
   // раздел — вторая запись стека; вложенные экраны раздела (карточка, форма) лежат выше и каталогом не подменяются
   const base = nav.entries[1];
   const subId = base?.screen === 'section' ? base.params.id : null;
@@ -48,7 +57,7 @@ export default function More({ groups, bar, onMenuChanged, onPreview }: { groups
       ))}
       <div>
         <p className="ks-label">{tr('Наличные')}</p>
-        <ListRow icon="wallet-cards" title={tr('Передача наличных')} sub={[tr('Передать собранные наличные Диме и подтвердить получение')]} onClick={() => nav.push('section', { id: 'cash-handover' })} />
+        <ListRow icon="wallet-cards" title={cashReceiver ? tr('Прием наличных') : tr('Передача наличных')} sub={[cashReceiver ? tr('Подтвердить наличные, которые передали администраторы') : tr('Передать собранные наличные Диме и подтвердить получение')]} onClick={() => nav.push('section', { id: 'cash-handover' })} />
       </div>
       {owner && (
         <div>
