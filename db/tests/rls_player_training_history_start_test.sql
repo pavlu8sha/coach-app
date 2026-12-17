@@ -28,9 +28,13 @@ insert into sessions(id,group_id,starts_at,source_key) values
  (uid924(51),uid924(20),'2019-06-20 11:00+04','history-start-2'),
  (uid924(52),uid924(20),'2018-03-01 11:00+04','history-start-3'),
  (uid924(53),uid924(20),'2019-03-01 11:00+04','history-start-4');
+-- Recreate a mark already present before 0296; only inside this rolled-back fixture.
+set constraints all immediate;
+alter table attendance disable trigger attendance_no_new_excused;
 insert into attendance(session_id,player_id,status) values
  (uid924(50),uid924(30),'excused'),(uid924(50),uid924(31),'present'),
  (uid924(52),uid924(35),'present'),(uid924(53),uid924(31),'present');
+alter table attendance enable trigger attendance_no_new_excused;
 delete from player_group_history where player_id=uid924(35);
 insert into player_group_history(player_id,group_id,valid_from) values (uid924(35),uid924(20),'2018-01-01');
 insert into session_guests(session_id,player_id,amount) values (uid924(51),uid924(30),20);

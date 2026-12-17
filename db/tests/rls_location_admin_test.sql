@@ -57,7 +57,7 @@ select is((select count(*)::int from players), 2, 'Гио видит игрок�
 select is((select count(*)::int from groups), 2, 'Гио видит группы своих локаций');
 
 -- запись в кассу своей локации
-select lives_ok($$insert into payments (player_id, amount, paid_on, method) values ('00000000-0000-0000-0000-00000000d001', 30, '2026-10-06', 'Наличные')$$, 'Гио принимает платёж в своей локации');
+select lives_ok($$insert into payments (player_id, amount, paid_on, method, intake_branch) values ('00000000-0000-0000-0000-00000000d001', 30, '2026-10-06', 'Наличные', 'Исани')$$, 'Гио принимает платёж в своей локации');
 select throws_ok($$insert into payments (player_id, amount, paid_on, method) values ('00000000-0000-0000-0000-00000000d003', 10, '2026-10-06', 'Наличные')$$, '42501', null, 'Гио не принимает платёж в чужой локации');
 select is(eq_add_payment((select id from ids where k = 'eq1'), 40, '2026-10-06', 'Наличные'), 40::numeric, 'Гио принимает оплату экипировки своей локации');
 select throws_ok($$select eq_add_payment((select id from ids where k = 'eq3'), 40, '2026-10-06', 'Наличные')$$, '42501', 'forbidden', 'Гио не принимает оплату экипировки чужой локации');
