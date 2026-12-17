@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0323 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0347 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -789,6 +789,15 @@ with m(migration, applied) as (values
       and p.prosrc like '%other.kind = tl.kind and other.starts_at = tl.starts_at%'
       and p.prosrc like '%parent_access_ok%')),
   ('0312_owner_income_subscription_month', coalesce((to_regprocedure('public.owner_income_month_summary(date)') is not null and (select p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = to_regprocedure('public.owner_income_month_summary(date)')) and not exists (select 1 from pg_proc p cross join unnest(array['anon', 'service_role']) r where p.oid = to_regprocedure('public.owner_income_month_summary(date)') and has_function_privilege(r, p.oid, 'execute')) and has_function_privilege('authenticated', to_regprocedure('public.owner_income_month_summary(date)'), 'execute') and not exists (select 1 from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where p.oid = to_regprocedure('public.owner_income_month_summary(date)') and a.grantee = 0)), false)),
+  ('0347_club_event_cancelled_debt', coalesce((
+    exists (select 1 from pg_proc p where p.oid=to_regprocedure('public.club_event_balance_cancelled(text,text)')
+      and not p.prosecdef and p.provolatile='i' and not has_function_privilege('authenticated',p.oid,'execute')
+      and not has_function_privilege('anon',p.oid,'execute') and not has_function_privilege('service_role',p.oid,'execute'))
+    and (select count(*)=3 from pg_proc p where p.oid in (
+      to_regprocedure('public.club_event_get(uuid)'), to_regprocedure('public.club_event_participants_list(uuid,text)'),
+      to_regprocedure('public.club_event_pay(uuid,uuid,numeric,text,date,uuid)')) and p.prosecdef
+      and p.prosrc like '%public.club_event_balance_cancelled(%')
+  ), false)),
   ('0313_payment_intake_snapshot', coalesce((
     exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'payments' and column_name = 'intake_branch')
     and to_regprocedure('public.payment_intake_branches(uuid)') is not null

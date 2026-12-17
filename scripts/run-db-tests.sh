@@ -60,10 +60,10 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
   $PSQL -q -d postgres -c "drop database if exists $pdb"
 }
 # 0210 (платежи мероприятий) зависит от 0204 и 0202, 0211 (скрытие черновика) от 0210: при пропуске зависимости пропускается и зависимая миграция.
-preflight_partial "без 0202, 0204, 0210 и 0211" '0202_club_events|0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft' 0202_club_events 0204_club_event_participants 0210_club_event_payments 0211_club_event_delete_draft
-preflight_partial "без 0204, 0210 и 0211" '0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft' 0204_club_event_participants 0210_club_event_payments 0211_club_event_delete_draft
-preflight_partial "без 0210 и 0211" '0210_club_event_payments|0211_club_event_delete_draft' 0210_club_event_payments 0211_club_event_delete_draft
-preflight_partial "без 0211" '0211_club_event_delete_draft' 0211_club_event_delete_draft
+preflight_partial "без 0202, 0204, 0210 и 0211" '0202_club_events|0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft|0347_club_event_cancelled_debt' 0202_club_events 0204_club_event_participants 0210_club_event_payments 0211_club_event_delete_draft 0347_club_event_cancelled_debt
+preflight_partial "без 0204, 0210 и 0211" '0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft|0347_club_event_cancelled_debt' 0204_club_event_participants 0210_club_event_payments 0211_club_event_delete_draft 0347_club_event_cancelled_debt
+preflight_partial "без 0210 и 0211" '0210_club_event_payments|0211_club_event_delete_draft|0347_club_event_cancelled_debt' 0210_club_event_payments 0211_club_event_delete_draft 0347_club_event_cancelled_debt
+preflight_partial "без 0211" '0211_club_event_delete_draft|0347_club_event_cancelled_debt' 0211_club_event_delete_draft 0347_club_event_cancelled_debt
 # 0212 (set_my_role подтверждает сохранение) заменяет функцию из 0022: на базе без неё preflight не падает, строка NOT_APPLIED.
 preflight_partial "без 0212" '0212_set_my_role_confirm' 0212_set_my_role_confirm
 # 0207 (шаг 2c) проверяет отметку freeze_2c в таблице equipment_bundle_steps: на базе без 0205 таблицы нет, preflight не должен падать.

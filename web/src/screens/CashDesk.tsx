@@ -173,7 +173,7 @@ async function loadDues(p: Pl, nextDue = false): Promise<{ dues: Due[]; missing:
   // Только активная запись в активном или завершенном мероприятии (те же условия, что у club_event_pay и club_dues). Сбой чтения не выдается за «долга нет» (#692).
   const [cev, cevPays] = await Promise.all([
     supabase.from('club_event_participants').select('event_id, status, individual_price, club_events(name, starts_on, place, base_price, status)').eq('player_id', p.id).eq('status', 'active'),
-    supabase.from('service_payments').select('ref_id, amount').eq('player_id', p.id).eq('kind', 'event').eq('op', 'payment'),
+    supabase.from('service_payments').select('ref_id, amount').eq('player_id', p.id).eq('kind', 'event').in('op', ['payment', 'refund']),
   ]);
   if (cev.error || cevPays.error) missing.push(tr('мероприятия'));
   else {
