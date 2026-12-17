@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { coachError, DAYS, fmtShort, isoDow } from '../lib/coach';
+import { coachError, DAYS, fmtShort, isoDow, today } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { Segmented } from '../ui/components';
 import { dirtyGuard } from '../nav';
 import { Failure, Loading } from './Message';
+import { useConfirm } from '../ui/ConfirmSheet';
 import { tr } from '../i18n';
 
 // #1020: какое занятие группы отмечается в режиме «Другая группа»: обычное по расписанию, перенесенное (вместо занятия исходного дня) или внеплановое.
@@ -50,6 +51,11 @@ export default function SessionPick({ gid, date, scheduled, children }: { gid: s
   const [specials, setSpecials] = useState<Special[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  const [notify, setNotify] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [relinkTo, setRelinkTo] = useState<string | null>(null); // выбор другого исходного дня для уже созданного переноса
+  const { ask, dialog } = useConfirm();
 
   useEffect(() => {
     let off = false;
@@ -92,6 +98,43 @@ export default function SessionPick({ gid, date, scheduled, children }: { gid: s
     { value: 'unscheduled' as const, label: tr('Внеплановая') },
   ];
   const key = sessionKey(date, t);
+  const ahead = date >= today(); // сегодня и позже: перенос можно запланировать с сообщением родителям
+  const future = date > today(); // в будущем отметок нет: только план
+  const current = specials?.find(x => x.source_key === key) ?? null; // уже созданное занятие с этим ключом
+  // ответ сервера о рассылке: сколько семей получат сообщение или почему не получат
+  const sentText = (r: { queued?: number; notify_enabled?: boolean }, base: string) =>
+    !ahead || !notify ? base
+      : r.notify_enabled === false ? `${base} ${tr('Рассылка о расписании выключена в настройках клуба: сообщения не ушли.')}`
+      : r.queued ? `${base} ${tr('Сообщение получат семей: {n}.', { n: r.queued })}` : base;
+  const act = async (call: () => PromiseLike<{ data: unknown; error: { message: string } | null }>, ok: (d: Record<string, unknown>) => string, after?: () => void) => {
+    setBusy(true);
+    setNote(null);
+    const r = await call();
+    setBusy(false);
+    if (r.error) return setNote({ ok: false, text: coachError(r.error.message) });
+    setNote({ ok: true, text: ok((r.data ?? {}) as Record<string, unknown>) });
+    after?.();
+    setReload(n => n + 1);
+  };
+  const plan = () => act(
+    () => supabase.rpc('session_move_plan', { g: gid, d: date, t: t.time, from_day: t.from, notify: ahead && notify }),
+    d => sentText(d, tr('Перенос сохранен.')),
+  );
+  const remove = async () => {
+    if (!current) return;
+    const what = current.class === 'moved'
+      ? tr('Перенос вместо {day} · {time}', { day: current.moved_from ? fmtShort(current.moved_from) : '?', time: keyTime(current.source_key) })
+      : tr('Внеплановая · {time}', { time: keyTime(current.source_key) });
+    if (!(await ask({ title: tr('Удалить занятие?'), lines: [[tr('Занятие'), what], [tr('Дата'), dayLabel(date)]], note: current.class === 'moved' ? tr('Исходная тренировка снова будет по расписанию.') : undefined, confirmLabel: tr('Удалить'), danger: true }))) return;
+    await act(() => supabase.rpc('session_special_delete', { s: current.id, notify: ahead && notify }), d => sentText(d, tr('Занятие удалено.')),
+      () => setT(p => ({ cls: scheduled ? 'regular' : p.cls, time: '', from: null, rev: (p.rev ?? 0) + 1 })));
+  };
+  const relink = () => {
+    if (!current || !relinkTo) return;
+    const to = relinkTo;
+    return act(() => supabase.rpc('session_move_relink', { s: current.id, from_day: to, notify: ahead && notify }), d => sentText(d, tr('Перенос привязан к другой тренировке.')),
+      () => { setRelinkTo(null); setT(p => ({ ...p, from: to })); });
+  };
   const hint = t.cls === 'moved' && !t.from ? tr('Выберите, вместо какой тренировки перенос.') : t.cls !== 'regular' && !key ? tr('Укажите время начала занятия.') : null;
 
   return (
@@ -115,26 +158,66 @@ export default function SessionPick({ gid, date, scheduled, children }: { gid: s
               </div>
             </div>
           )}
-          {t.cls !== 'regular' && <p className="muted" style={{ margin: '0 0 6px' }}>{t.cls === 'moved' ? tr('Вместо какой тренировки и фактическое время начала') : tr('Фактическое время начала')}</p>}
-          {t.cls !== 'regular' && (
-            <div className="ks-pair" style={{ marginBottom: 12 }}>
-              {t.cls === 'moved' && (
-                <select className="ks-input" aria-label={tr('Вместо тренировки')} value={t.from ?? ''} onChange={e => pickFrom(e.target.value)}>
-                  <option value="">{tr('Вместо тренировки…')}</option>
-                  {cands.map(c => (
-                    <option key={c.day} value={c.day} disabled={c.state === 'marked' || (c.state === 'moved' && c.day !== t.from)}>{candidateLabel(c)}</option>
-                  ))}
-                </select>
+          {current ? (
+            <div className="ks-card" role="group" aria-label={tr('Выбранное занятие')} style={{ marginBottom: 12 }}>
+              <b>{current.class === 'moved'
+                ? tr('Перенос вместо {day} · {time}', { day: current.moved_from ? dayLabel(current.moved_from) : '?', time: keyTime(current.source_key) })
+                : tr('Внеплановая · {time}', { time: keyTime(current.source_key) })}</b>
+              {relinkTo !== null && current.class === 'moved' ? (
+                <div className="ks-pair" style={{ marginTop: 8 }}>
+                  <select className="ks-input" aria-label={tr('Другой исходный день')} value={relinkTo} onChange={e => setRelinkTo(e.target.value)}>
+                    <option value="">{tr('Вместо тренировки…')}</option>
+                    {cands.filter(c => c.day !== current.moved_from).map(c => (
+                      <option key={c.day} value={c.day} disabled={c.state === 'marked' || c.state === 'moved'}>{candidateLabel(c)}</option>
+                    ))}
+                  </select>
+                  <button type="button" className="ks-btn sm" disabled={busy || !relinkTo} onClick={() => void relink()}>{tr('Сохранить')}</button>
+                </div>
+              ) : (
+                <div className="ks-btns" style={{ marginTop: 8 }}>
+                  {current.class === 'moved' && <button type="button" className="ks-btn secondary sm" disabled={busy} onClick={() => setRelinkTo('')}>{tr('Другой день')}</button>}
+                  <button type="button" className="ks-btn sm danger" disabled={busy} onClick={() => void remove()}>{tr('Удалить')}</button>
+                </div>
               )}
-              <input className="ks-input" type="time" aria-label={tr('Время начала')} value={t.time} onChange={e => edit({ ...t, time: e.target.value })} />
             </div>
+          ) : (
+            <>
+              {t.cls !== 'regular' && <p className="muted" style={{ margin: '0 0 6px' }}>{t.cls === 'moved' ? tr('Вместо какой тренировки и фактическое время начала') : tr('Фактическое время начала')}</p>}
+              {t.cls !== 'regular' && (
+                <div className="ks-pair" style={{ marginBottom: 12 }}>
+                  {t.cls === 'moved' && (
+                    <select className="ks-input" aria-label={tr('Вместо тренировки')} value={t.from ?? ''} onChange={e => pickFrom(e.target.value)}>
+                      <option value="">{tr('Вместо тренировки…')}</option>
+                      {cands.map(c => (
+                        <option key={c.day} value={c.day} disabled={c.state === 'marked' || (c.state === 'moved' && c.day !== t.from)}>{candidateLabel(c)}</option>
+                      ))}
+                    </select>
+                  )}
+                  <input className="ks-input" type="time" aria-label={tr('Время начала')} value={t.time} onChange={e => edit({ ...t, time: e.target.value })} />
+                </div>
+              )}
+              {t.cls === 'moved' && ahead && (
+                <div className="ks-btns" style={{ marginBottom: 12 }}>
+                  <button type="button" className="ks-btn sm" disabled={busy || !key} onClick={() => void plan()}>{tr('Запланировать перенос')}</button>
+                </div>
+              )}
+              {t.cls === 'unscheduled' && future && <p className="muted">{tr('Внеплановую тренировку отмечают в день занятия.')}</p>}
+            </>
           )}
+          {ahead && (t.cls === 'moved' || current) && (
+            <label className="ks-check" style={{ marginBottom: 12 }}>
+              <input type="checkbox" checked={notify} onChange={e => setNotify(e.target.checked)} />
+              <span>{tr('Оповестить родителей')}</span>
+            </label>
+          )}
+          {note && <p className={note.ok ? 'ks-ok' : 'error'} role="status">{note.text}</p>}
           {t.cls === 'moved' && cands.length === 0 && <p className="muted">{tr('У группы нет тренировок по расписанию за две недели до и после этой даты: перенос не к чему привязать. Отметьте как внеплановую.')}</p>}
           {hint && <p className="muted">{hint}</p>}
         </>
       )}
       {/* список отметок всегда на одном месте дерева: загрузка выбора не пересоздает его и не стирает отметки */}
-      {(t.cls === 'regular' || (!error && cands && specials)) && children(t)}
+      {(t.cls === 'regular' || (!error && cands && specials && !future)) && children(t)}
+      {dialog}
     </>
   );
 }

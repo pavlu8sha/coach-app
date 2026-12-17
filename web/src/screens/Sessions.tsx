@@ -147,6 +147,7 @@ export default function Sessions({ groups, admin = false }: { groups: CoachGroup
                     <>
                       <Roster key={`${gid}|${date}|special|${t.rev ?? 0}`} gid={gid} date={date} target={t} />
                       {sessionKey(date, t) && <OwnVisits key={`own|${gid}|${sessionKey(date, t)}`} gid={gid} date={date} admin={admin} sourceKey={sessionKey(date, t)!} />}
+                      {sessionKey(date, t) && <GuestVisits key={`guest|${gid}|${sessionKey(date, t)}`} gid={gid} date={date} admin={admin} sourceKey={sessionKey(date, t)!} open={() => openSpecial(gid, date, t)} />}
                     </>
                   )}
                 </SessionPick>
@@ -168,6 +169,10 @@ export default function Sessions({ groups, admin = false }: { groups: CoachGroup
     </main>
   );
 }
+
+// особое занятие (#1020): создается или находится тем же вызовом при сохранении отметок и при добавлении гостя
+const openSpecial = (gid: string, date: string, t: SessionTarget) =>
+  supabase.rpc('session_special_open', { g: gid, d: date, t: t.time, cls: t.cls, from_day: t.cls === 'moved' ? t.from : null });
 
 const REGULAR: SessionTarget = { cls: 'regular', time: '', from: null };
 
@@ -227,9 +232,7 @@ function Roster({ gid, date, target = REGULAR }: { gid: string; date: string; ta
   const save = async () => {
     setBusy(true);
     setMsg(null);
-    const o = target.cls === 'regular'
-      ? await supabase.rpc('open_session', { g: gid, d: date })
-      : await supabase.rpc('session_special_open', { g: gid, d: date, t: target.time, cls: target.cls, from_day: target.cls === 'moved' ? target.from : null });
+    const o = target.cls === 'regular' ? await supabase.rpc('open_session', { g: gid, d: date }) : await openSpecial(gid, date, target);
     if (o.error) {
       setBusy(false);
       return setMsg({ ok: false, text: coachError(o.error.message) });

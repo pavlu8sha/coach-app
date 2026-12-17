@@ -452,3 +452,101 @@ describe('sessionKey и defaultFrom (#1020)', () => {
     expect(defaultFrom([c('2026-12-16', 'moved')], '2026-12-17')).toBeUndefined();
   });
 });
+
+// #1020, доработка 17.12: перенос заранее с сообщением родителям, удаление и перепривязка, гости особого занятия
+describe('«Отметки»: управление переносом (#1020)', () => {
+  beforeEach(() => { vi.spyOn(window, 'scrollTo').mockImplementation(() => {}); });
+  const shift = (n: number) => { const d = new Date(`${today()}T12:00:00`); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); };
+  const dow = (d: string) => ((new Date(`${d}T12:00:00`).getDay() + 6) % 7) + 1;
+  function seedMove() {
+    seed();
+    fake.db.weekly_schedule = [{ group_id: 'g1', weekday: dow(shift(-2)), starts_at: '17:00:00', location: 'Стадион', kind: 'Групповая' }];
+    fake.rpc.session_move_candidates = () => [
+      { day: shift(-2), starts: '17:00:00', state: 'free', moved_to: null, session_id: null },
+      { day: shift(5), starts: '17:00:00', state: 'free', moved_to: null, session_id: null },
+    ];
+  }
+  async function openOther(date?: string) {
+    render(<><Sessions groups={groups} /><DirtyGuardHost /></>);
+    fireEvent.click(await screen.findByRole('button', { name: /Другая группа/ }));
+    if (date) fireEvent.change(screen.getByLabelText('Дата'), { target: { value: date } });
+  }
+
+  it('будущая дата: отметок нет, «Запланировать перенос» уходит с галочкой «Оповестить родителей»', async () => {
+    seedMove();
+    fake.rpc.session_move_plan = () => ({ id: 'sp-1', created: true, queued: 2, notify_enabled: true });
+    await openOther(shift(4));
+    fireEvent.click(await screen.findByRole('button', { name: 'Запланировать перенос' }));
+    await waitFor(() => expect(fake.rpcCalls('session_move_plan')).toEqual([{ g: 'g1', d: shift(4), t: '17:00', from_day: shift(-2), notify: true }]));
+    expect(await screen.findByText(/Перенос сохранен\. Сообщение получат семей: 2\./)).toBeInTheDocument();
+    expect(screen.queryByText('Сохранить отметки')).not.toBeInTheDocument();
+  });
+
+  it('галочку можно снять; выключенная рассылка сказана прямо', async () => {
+    seedMove();
+    fake.rpc.session_move_plan = () => ({ id: 'sp-1', created: true, queued: 0, notify_enabled: false });
+    await openOther(shift(4));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Оповестить родителей' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Оповестить родителей' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Запланировать перенос' }));
+    expect(await screen.findByText(/Рассылка о расписании выключена/)).toBeInTheDocument();
+  });
+
+  it('созданный перенос: «Удалить» спрашивает подтверждение и вызывает session_special_delete', async () => {
+    seedMove();
+    const key = `ATT|${today()}|moved|1800|${shift(-2)}`;
+    fake.db.sessions = [{ id: 'sp-7', group_id: 'g1', class: 'moved', starts_at: `${today()}T14:00:00+00:00`, moved_from: shift(-2), source_key: key }];
+    fake.rpc.session_special_delete = () => ({ deleted: true, queued: 0, notify_enabled: true });
+    await openOther();
+    fireEvent.click(await screen.findByRole('button', { name: /^Перенос вместо .* · 18:00$/ }));
+    const card = await screen.findByRole('group', { name: 'Выбранное занятие' });
+    fireEvent.click(within(card).getByRole('button', { name: 'Удалить' }));
+    expect(await screen.findByRole('dialog', { name: 'Удалить занятие?' })).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Удалить' }));
+    await waitFor(() => expect(fake.rpcCalls('session_special_delete')).toEqual([{ s: 'sp-7', notify: true }]));
+    expect(await screen.findByText(/Занятие удалено/)).toBeInTheDocument();
+  });
+
+  it('отказ «есть отметки» показывается понятным текстом', async () => {
+    seedMove();
+    const key = `ATT|${today()}|unscheduled|1930`;
+    fake.db.sessions = [{ id: 'sp-8', group_id: 'g1', class: 'unscheduled', starts_at: `${today()}T15:30:00+00:00`, moved_from: null, source_key: key }];
+    fake.rpc.session_special_delete = () => ({ error: { message: 'session has marks' } });
+    await openOther();
+    fireEvent.click(await screen.findByRole('button', { name: 'Внеплановая · 19:30' }));
+    const card = await screen.findByRole('group', { name: 'Выбранное занятие' });
+    expect(within(card).queryByRole('button', { name: 'Другой день' })).not.toBeInTheDocument();
+    fireEvent.click(within(card).getByRole('button', { name: 'Удалить' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Удалить' }));
+    expect(await screen.findByText(/удалить его нельзя/)).toBeInTheDocument();
+  });
+
+  it('«Другой день» привязывает перенос к выбранной тренировке', async () => {
+    seedMove();
+    const key = `ATT|${today()}|moved|1800|${shift(-2)}`;
+    fake.db.sessions = [{ id: 'sp-7', group_id: 'g1', class: 'moved', starts_at: `${today()}T14:00:00+00:00`, moved_from: shift(-2), source_key: key }];
+    fake.rpc.session_move_relink = () => ({ id: 'sp-7', changed: true, queued: 0, notify_enabled: true });
+    await openOther();
+    fireEvent.click(await screen.findByRole('button', { name: /^Перенос вместо .* · 18:00$/ }));
+    fireEvent.click(within(await screen.findByRole('group', { name: 'Выбранное занятие' })).getByRole('button', { name: 'Другой день' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Другой исходный день' }), { target: { value: shift(5) } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => expect(fake.rpcCalls('session_move_relink')).toEqual([{ s: 'sp-7', from_day: shift(5), notify: true }]));
+    expect(await screen.findByText(/Перенос привязан к другой тренировке/)).toBeInTheDocument();
+  });
+
+  it('гость на особом занятии: занятие открывается session_special_open, не open_session', async () => {
+    seedMove();
+    fake.rpc.session_special_open = () => 'sp-9';
+    fake.db.players.push({ id: 'p9', full_name: 'Гостев Олег', group_id: 'g2', status: 'active', groups: { name: 'U11' } });
+    await openOther();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Внеплановая' }));
+    fireEvent.change(screen.getByLabelText('Время начала'), { target: { value: '19:30' } });
+    fireEvent.change(await screen.findByPlaceholderText('Имя игрока другой группы'), { target: { value: 'Гостев' } });
+    await screen.findByText(/Гостев Олег/);
+    fireEvent.click(await screen.findByRole('button', { name: 'Добавить' }));
+    await waitFor(() => expect(fake.rpcCalls('session_guest_add')).toEqual([{ s: 'sp-9', p: 'p9' }]));
+    expect(fake.rpcCalls('session_special_open')).toEqual([{ g: 'g1', d: today(), t: '19:30', cls: 'unscheduled', from_day: null }]);
+    expect(fake.rpcCalls('open_session')).toHaveLength(0);
+  });
+});
