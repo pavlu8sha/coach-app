@@ -31,7 +31,7 @@ const row = (i: number, over: Record<string, unknown> = {}) => ({
 });
 const listOf = (rows: unknown[], total = rows.length) => ({ from: '2026-12-01', to: '2026-12-31', total_count: total, limit: 50, offset: 0, rows });
 const setup = (rows: unknown[] = [row(1), row(2, { direction: 'reversal', amount: -100, paid_on: '2026-12-03' })], total = rows.length) => {
-  fake.rpc.owner_income_summary = () => summary;
+  fake.rpc.owner_income_month_summary = () => summary;
   fake.rpc.owner_income_list = () => listOf(rows, total);
 };
 const open = (ui = <OwnerIncome />) => render(<NavProvider initial="x"><NavRoot root="x">{ui}</NavRoot></NavProvider>);
@@ -42,11 +42,26 @@ describe('Экран «Поступления» владельца', () => {
     open();
     await screen.findByText('По источникам');
     const from = today().slice(0, 8) + '01';
-    expect(fake.rpcCalls('owner_income_summary')[0]).toEqual({ p_from: from, p_to: lastDay(from) });
+    expect(fake.rpcCalls('owner_income_month_summary')[0]).toEqual({ p_month: from });
+    expect(fake.rpcCalls('owner_income_summary')).toHaveLength(0);
     expect(fake.rpcCalls('owner_income_list')[0]).toEqual({ p_from: from, p_to: lastDay(from), p_direction: null, p_limit: 50, p_offset: 0 });
-    for (const a of [...fake.rpcCalls('owner_income_summary'), ...fake.rpcCalls('owner_income_list')]) {
+    for (const a of [...fake.rpcCalls('owner_income_month_summary'), ...fake.rpcCalls('owner_income_list')]) {
       expect(Object.keys(a).some(k => /club|user|owner/i.test(k))).toBe(false);
     }
+  });
+
+  it('#1153: сводка месяца и произвольного периода показывают разные суммы, журнал остается по дате платежа', async () => {
+    setup([row(1, { player_name: 'Оплатил январь в декабре' })]);
+    fake.rpc.owner_income_summary = () => ({ ...summary, sources: [summary.sources[1]] });
+    open();
+    await screen.findByText('По источникам');
+    expect(screen.getByText('Поступления 200 ₾ · возвраты -100 ₾')).toBeInTheDocument();
+    expect(screen.getByText('Оплатил январь в декабре')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Период' }));
+    await waitFor(() => expect(screen.queryByText('Поступления 200 ₾ · возвраты -100 ₾')).toBeNull());
+    expect(await screen.findByText('Поступления 250 ₾ · возвраты -50 ₾')).toBeInTheDocument();
+    expect(screen.getByText('Оплатил январь в декабре')).toBeInTheDocument();
+    expect(fake.rpcCalls('owner_income_summary')).toHaveLength(1);
   });
 
   it('4б: прочие поступления показаны отдельным блоком и не входят в суммы родителей; без них блока нет', async () => {
@@ -111,7 +126,7 @@ describe('Экран «Поступления» владельца', () => {
   });
 
   it('Э6: нулевые счетчики не выводятся (кроме валюты и филиала)', async () => {
-    fake.rpc.owner_income_summary = () => ({ ...summary, paid_flags_without_money: { match: 0, tournament: 0, individual: 0, extra: 0, visit: 0, own_visit: 0 }, paid_flags_info: undefined, legacy_without_recorded_at: 0 });
+    fake.rpc.owner_income_month_summary = () => ({ ...summary, paid_flags_without_money: { match: 0, tournament: 0, individual: 0, extra: 0, visit: 0, own_visit: 0 }, paid_flags_info: undefined, legacy_without_recorded_at: 0 });
     fake.rpc.owner_income_list = () => listOf([row(1)]);
     open();
     await screen.findByText('Что учтено');
@@ -179,7 +194,7 @@ describe('Экран «Поступления» владельца', () => {
   it('Э8: запрос еще идет, период стал некорректным — поздний ответ ничего не показывает', async () => {
     let release: () => void = () => {};
     const gate = new Promise<void>(ok => { release = ok; });
-    fake.rpc.owner_income_summary = async () => { await gate; return summary; };
+    fake.rpc.owner_income_month_summary = async () => { await gate; return summary; };
     fake.rpc.owner_income_list = async () => { await gate; return listOf([row(1)]); };
     open();
     fireEvent.click(await screen.findByRole('tab', { name: 'Период' }));
@@ -194,7 +209,7 @@ describe('Экран «Поступления» владельца', () => {
 
   it('Э8: «Показать еще» в полете, период стал некорректным — подгруженные строки не появляются', async () => {
     const all = Array.from({ length: 60 }, (_, i) => row(i + 1));
-    fake.rpc.owner_income_summary = () => summary;
+    fake.rpc.owner_income_month_summary = () => summary;
     let release: () => void = () => {};
     const gate = new Promise<void>(ok => { release = ok; });
     fake.rpc.owner_income_list = async (a: { p_offset: number; p_limit: number }) => {
@@ -223,7 +238,7 @@ describe('Экран «Поступления» владельца', () => {
 
   it('Э9: «Показать еще» подгружает следующую страницу и прячется, когда все загружено', async () => {
     const all = Array.from({ length: 53 }, (_, i) => row(i + 1));
-    fake.rpc.owner_income_summary = () => summary;
+    fake.rpc.owner_income_month_summary = () => summary;
     fake.rpc.owner_income_list = (a: { p_offset: number; p_limit: number }) => listOf(all.slice(a.p_offset, a.p_offset + a.p_limit), 53);
     open();
     await screen.findByText('Игрок 50');
@@ -235,7 +250,7 @@ describe('Экран «Поступления» владельца', () => {
   });
 
   it('Э9: устаревший ответ на прежний фильтр не затирает свежий', async () => {
-    fake.rpc.owner_income_summary = () => summary;
+    fake.rpc.owner_income_month_summary = () => summary;
     let slow: (v: unknown) => void = () => {};
     let first = true;
     fake.rpc.owner_income_list = (a: { p_direction: string | null }) => {
@@ -257,7 +272,7 @@ describe('Экран «Поступления» владельца', () => {
   });
 
   it('Э2: отказ сервера — «Нет доступа» без сумм', async () => {
-    fake.rpc.owner_income_summary = () => ({ error: { message: 'forbidden', code: '42501' } });
+    fake.rpc.owner_income_month_summary = () => ({ error: { message: 'forbidden', code: '42501' } });
     fake.rpc.owner_income_list = () => ({ error: { message: 'forbidden', code: '42501' } });
     open();
     expect(await screen.findByText('Нет доступа к этому разделу.')).toBeInTheDocument();
@@ -265,7 +280,7 @@ describe('Экран «Поступления» владельца', () => {
   });
 
   it('Э4: ошибка загрузки — понятная фраза, сырой текст базы не показывается', async () => {
-    fake.rpc.owner_income_summary = () => ({ error: { message: 'relation "owner_private.grants" does not exist' } });
+    fake.rpc.owner_income_month_summary = () => ({ error: { message: 'relation "owner_private.grants" does not exist' } });
     fake.rpc.owner_income_list = () => ({ error: { message: 'relation "owner_private.grants" does not exist' } });
     open();
     await screen.findByRole('alert');
@@ -277,7 +292,7 @@ describe('Экран «Поступления» владельца', () => {
     open();
     await screen.findByText('По источникам');
     const names = new Set(fake.calls.map(c => `${c.kind}:${c.name}`));
-    expect([...names].sort()).toEqual(['rpc:owner_income_breakdown', 'rpc:owner_income_list', 'rpc:owner_income_services', 'rpc:owner_income_subscriptions', 'rpc:owner_income_summary', 'rpc:owner_other_income_list']);
+    expect([...names].sort()).toEqual(['rpc:owner_income_breakdown', 'rpc:owner_income_list', 'rpc:owner_income_month_summary', 'rpc:owner_income_services', 'rpc:owner_income_subscriptions', 'rpc:owner_other_income_list']);
     const src = readFileSync('src/screens/OwnerIncome.tsx', 'utf8');
     expect(src).not.toMatch(/\.(insert|update|delete|upsert)\(|\.from\(/);
   });
@@ -403,6 +418,7 @@ describe('Экран «Поступления»: разрезы (PR-D)', () => {
     expect(screen.getByText('Isani')).toBeInTheDocument();      // два написания слились в одну строку
     expect(screen.getAllByText('Isani')).toHaveLength(1);
     expect(screen.getByText('Филиал не определен')).toBeInTheDocument();
+    expect(screen.getByText(/по текущей группе игрока/)).toHaveTextContent('на момент приема платежа');
     expect(screen.getByText(/индивидуальные занятия и мероприятия филиала не имеют/)).toBeInTheDocument();
   });
   it('Р11: если во всех строках филиала нет, экран пишет, что филиалов в данных нет', async () => {

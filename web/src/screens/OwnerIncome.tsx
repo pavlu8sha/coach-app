@@ -137,7 +137,7 @@ function Breakdowns({ bd, branchNote }: { bd: Breakdown; branchNote: boolean }) 
       {loc.some(x => x.unknown) && !noBranchAtAll && (
         <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('«{NO_BRANCH}»: взносы за матчи и турниры, индивидуальные занятия и мероприятия филиала не имеют, к филиалу их никто не приписывает.', { NO_BRANCH })}</p>
       )}
-      {branchNote && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('Филиал берется по группе игрока, сбору, заказу или месту занятия, как в кассовом отчете; платежные записи его не хранят.')}</p>}
+      {branchNote && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('Здесь филиал абонемента определяется по текущей группе игрока. В кассовом отчете используется филиал на момент приема платежа.')}</p>}
       <h2 className="ks-list-head"><span>{tr('Группы')}</span></h2>
       {rows(grp)}
       <h2 className="ks-list-head"><span>{tr('Способ оплаты')}</span></h2>
@@ -293,7 +293,9 @@ export default function OwnerIncome() {
       try {
         const prev = previousPeriod(preset, from, to);
         const [s, l, b] = await Promise.all([
-          supabase.rpc('owner_income_summary', { p_from: from, p_to: to }),
+          preset === 'month'
+            ? supabase.rpc('owner_income_month_summary', { p_month: from })
+            : supabase.rpc('owner_income_summary', { p_from: from, p_to: to }),
           supabase.rpc('owner_income_list', { p_from: from, p_to: to, p_direction: dir || null, p_limit: PAGE, p_offset: 0 }),
           // сбой разрезов (в том числе сетевой отказ) не должен прятать уже полученные сводку и операции
           Promise.resolve(supabase.rpc('owner_income_breakdown', { p_from: from, p_to: to, p_prev_from: prev.from, p_prev_to: prev.to })).catch(() => ({ data: null, error: { message: 'network' } })),
@@ -381,6 +383,7 @@ export default function OwnerIncome() {
 
       {summary && page && !denied && (
         <>
+          {preset === 'month' && <p className="ks-muted" role="note">{tr('В сводке абонементы относятся к месяцу абонемента. Остальные поступления, разрезы и операции показаны по дате платежа.')}</p>}
           <h2 className="ks-list-head"><span>{from === to ? fmtDate(from) : `${fmtDate(from)} — ${fmtDate(to)}`}</span><span>{gel(round2(receipts + reversals))}</span></h2>
           <div className="ks-tiles">
             <div className="ks-tile"><b>{tr('Поступления')}</b>{gel(receipts)}</div>
@@ -398,7 +401,7 @@ export default function OwnerIncome() {
           <h2 className="ks-list-head"><span>{tr('Что учтено')}</span></h2>
           <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('Считаются только записи о деньгах: платеж, отмена, возврат.')}</p>
           {summary.currency_not_stored && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('Валюта в данных не хранится: суммы показаны в лари, как в остальном приложении.')}</p>}
-          {summary.branch_unknown && !bd && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('Филиал в платежах не хранится: разбивки по филиалам нет.')}</p>}
+          {summary.branch_unknown && !bd && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('В сводке разбивки по филиалам нет.')}</p>}
           {flagsTotal > 0 && flags && (
             <>
               <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>
