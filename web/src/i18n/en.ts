@@ -3,6 +3,12 @@
  * Страж i18n.test.ts проверяет, что у каждой строки переведенных экранов есть перевод.
  */
 export const EN: Record<string, string> = {
+  'Тренировочная форма': 'Training kit',
+  'Игровая форма': 'Match kit',
+  'Вратарская форма': 'Goalkeeper kit',
+  'Каталог с фото': 'Photo catalog',
+  'Каталог: {x}': 'Catalog: {x}',
+  'Нет фото товара': 'No product photo',
   'Сводка начислений и оплат': 'Charges and payments summary',
   'Итоги по начислениям, не отдельные платежи.': 'Totals by charge, not individual transactions.',
   'Отмечены как оплаченные раньше. Эти суммы не входят в подтвержденные оплаты.': 'Marked as paid in the past. These amounts are not confirmed payments.',
