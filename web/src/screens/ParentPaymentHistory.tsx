@@ -15,6 +15,15 @@ const LABEL: Record<string, string> = {
   unverified_service: 'Запись требует сверки',
 };
 
+const GROUPS = [
+  ['subscription', 'Абонементы'], ['individual', 'Индивидуальные тренировки'],
+  ['goalkeeper', 'Вратарские тренировки'], ['extra', 'Дополнительные тренировки'],
+  ['match', 'Матчи'], ['tournament', 'Турниры'], ['camp', 'Сборы'], ['event', 'Мероприятия'],
+  ['equipment', 'Экипировка'], ['visit', 'Доп. посещения'], ['own_visit', 'Оплата за визит'],
+  ['unverified_service', 'Записи требуют сверки'], ['other', 'Другие платежи'],
+] as const;
+const groupKind = (kind: string) => GROUPS.some(([key]) => key === kind) ? kind : 'other';
+
 export default function ParentPaymentHistory({ player, name }: { player: string; name: string }) {
   const [open, setOpen] = useState(false);
   return <>
@@ -74,7 +83,11 @@ function History({ player, name }: { player: string; name: string }) {
 
   return <section aria-label={tr('История платежей: {x}', { x: name })}>
     {restarted && !loading && !failed && <p role="status" className="ks-muted">{tr('История изменилась. Показаны актуальные платежи с начала списка.')}</p>}
-    {rows.map((r, i) => {
+    {GROUPS.map(([kind, title]) => {
+      const entries = rows.filter(row => groupKind(row.kind) === kind);
+      return entries.length ? <details key={kind}>
+        <summary className="ks-slot ks-disclosure"><b className="ks-slot-main">{tr(title)}</b></summary>
+        {entries.map((r, i) => {
       const amount = Number(r.amount);
       const purpose = r.subscription_month ? new Date(`${r.subscription_month}T12:00:00`).toLocaleDateString(locale(), { month: 'long', year: 'numeric' }) : r.purpose;
       return <div className="ks-slot" key={i}>
@@ -85,6 +98,8 @@ function History({ player, name }: { player: string; name: string }) {
         </div>
         <Pill tone={amount < 0 || r.kind === 'unverified_service' ? 'neutral' : 'success'}>{gel(amount)}</Pill>
       </div>;
+        })}
+      </details> : null;
     })}
     {loading && <div role="status" aria-label={tr('Загрузка')}><SkeletonRows count={2} /></div>}
     {failed && <>

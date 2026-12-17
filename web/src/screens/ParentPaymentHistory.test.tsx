@@ -23,6 +23,12 @@ it('#698: история открывается только для выбран
   expect(within(history).getByText('Способ оплаты: Наличные')).toBeInTheDocument();
   expect(within(history).getByText('Дата платежа: Не указано')).toBeInTheDocument();
   expect(within(history).getByText('Способ оплаты: Не указано')).toBeInTheDocument();
+  const categories = [...history.querySelectorAll('details')];
+  expect(categories).toHaveLength(3);
+  expect(categories.every(x => !x.open)).toBe(true);
+  const equipment = within(history).getByText('Экипировка', { selector: 'summary b' }).closest('summary')!;
+  fireEvent.click(equipment);
+  expect(equipment.parentElement).toHaveAttribute('open');
   expect(within(history).getByText('-7 ₾')).toBeInTheDocument();
   expect(screen.getByText('К оплате: 50 ₾')).toBeInTheDocument();
   expect(fake.rpcCalls('parent_payment_history')).toEqual([{ p_player: 'p1', p_limit: 31, p_offset: 0, p_snapshot: null }]);

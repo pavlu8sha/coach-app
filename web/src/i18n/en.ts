@@ -3,6 +3,11 @@
  * Страж i18n.test.ts проверяет, что у каждой строки переведенных экранов есть перевод.
  */
 export const EN: Record<string, string> = {
+  'Сводка начислений и оплат': 'Charges and payments summary',
+  'Итоги по начислениям, не отдельные платежи.': 'Totals by charge, not individual transactions.',
+  'Отмечены как оплаченные раньше. Эти суммы не входят в подтвержденные оплаты.': 'Marked as paid in the past. These amounts are not confirmed payments.',
+  'Другие платежи': 'Other payments',
+  'Записи требуют сверки': 'Entries need reconciliation',
   'В сводке абонементы относятся к месяцу абонемента. Остальные поступления, разрезы и операции показаны по дате платежа.': 'The summary counts subscriptions in their subscription month. Other receipts, breakdowns and transactions are shown by payment date.',
   'Недостаточно прав для этого действия.': 'You do not have permission for this action.',
   'Нет администраторов, которым можно назначить платеж.': 'No admins are available to assign this payment to.',
