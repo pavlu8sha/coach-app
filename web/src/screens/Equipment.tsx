@@ -1,56 +1,20 @@
-import { settingsClub, writeSetting } from '../lib/settingWrite';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ExpandableTextarea } from '../ui/ExpandableTextarea';
-import { coachError, compareGroups, fmtDate, groupByGroupName, playerTeam, today, errMsg } from '../lib/coach';
-import { seasonStart } from '../lib/seasonStats';
+import { compareGroups, fmtDate, groupByGroupName, today, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { EmptyState, ListRow, Pill, SearchInput, Segmented, SwitchRow } from '../ui/components';
 import { BackNav } from '../ui/nav';
-import { useDirtyGuard, useNav, useNavState } from '../nav';
+import { useNav, useNavState } from '../nav';
 import { Failure, Loading } from './Message';
 import EquipmentSewing, { SewingEntry } from './EquipmentSewing';
 import { useConfirm } from '../ui/ConfirmSheet';
-import { settingNumberError, useClubSettings } from '../lib/clubSettings';
 import { CSV_BOM, csvFileName, equipmentCsv, notOrderedCsv, notOrderedFileName, notOrderedPlayers, type RosterPlayer } from '../lib/equipmentExport';
 import { initData } from '../lib/telegram';
-import { allKitsIssued, EQUIPMENT_REQUIRED_KEY, ORDER_STATUSES, EQUIPMENT_REQUIRED_TEXT, isCancelled, issueStateLabel, kitIssued, lastStatusDate, orderDue, orderMatchesIssue, nextStatus, orderStatusLabel, prevStatus, type StatusEvent } from '../lib/equipment';
+import { allKitsIssued, ORDER_STATUSES, isCancelled, issueStateLabel, kitIssued, lastStatusDate, orderDue, orderMatchesIssue, nextStatus, orderStatusLabel, prevStatus } from '../lib/equipment';
 import { tr } from '../i18n';
-import { ONE_SIZE } from './ParentOrderForm';
+import { Order, Line, ORDER_COLS, gel, num, errText, useNumberNote, knownNumbers } from './equipmentOrder';
+import { Catalog, RequirementEditor, useCatalog } from './EquipmentCatalog';
+import { NewOrder } from './EquipmentNewOrder';
 
-interface Line { id?: string; kit: string; size: string | null; quantity: number; unit_price?: number | string | null }
-interface Order {
-  id: string; player_id: string | null; ordered_on: string | null; total: number; paid: number; installment: boolean; number: string | null; inscription: string | null; location: string | null;
-  status: string; cancel_reason?: string | null; cancelled_at?: string | null; equipment_order_status_history: StatusEvent[];
-  players: { full_name: string; groups?: { name: string } | null } | null; equipment_order_lines: Line[]; equipment_issues: { kit: string; issued_on: string; issued_by: string | null }[];
-}
-const ORDER_COLS = 'id, player_id, ordered_on, total, paid, installment, number, inscription, location, status, cancel_reason, cancelled_at, equipment_order_status_history(status, changed_at, changed_by_name), equipment_order_lines(id, kit, size, quantity, unit_price), equipment_issues(kit, issued_on, issued_by)';
-interface Pay { id: string; amount: number | string; paid_on: string; method: string | null; op: string; note: string | null; cancels: string | null }
-interface Kit { kit: string; price: number }
-
-// Ключ запроса для идемпотентных вызовов: UUID (сервер принимает только его).
-const newReqKey = () => globalThis.crypto?.randomUUID?.() ?? 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.floor(Math.random() * 16); return (c === 'x' ? r : (r & 3) | 8).toString(16); });
-const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
-const num = (s: string) => Number(s.replace(',', '.'));
-const errText = (m: string) =>
-  m.includes('request id reused') ? tr('Этот заказ уже был отправлен с другим составом. Закройте форму и создайте заказ заново: прежний мог сохраниться.') : m.includes('bad quantity') ? tr('Количество вещи: целое число от 1 до 10.') :
-  m.includes('paid above total') ? tr('Оплата больше суммы заказа.') : m.includes('paid below zero') ? tr('Оплачено не может быть меньше нуля.') :
-  m.includes('order has payments') ? tr('По заказу есть записи об оплате (в том числе отмена оплаты или возврат): удалить его нельзя, его можно отменить.') : m.includes('order has issues') ? tr('У заказа есть выданные вещи: сначала снимите выдачу.') : m.includes('item issued') ? tr('Вещь уже выдана: сначала снимите выдачу (размер менять можно).') : m.includes('last line') ? tr('Это последняя вещь в заказе: удалите весь заказ.') : m.includes('bad quantity') ? tr('Количество от 1 до 10.') : m.includes('bad date') ? tr('Дата не может быть в будущем.') : m.includes('kit not in catalog') ? tr('Позиции нет в каталоге.') : m.includes('no items') ? tr('Выберите хотя бы одну вещь.') : m.includes('bad amount') ? tr('Сумма указана неверно.') :
-  m.includes('use reversal or refund') ? tr('Сумма должна быть больше нуля. Ошибочную оплату отменяет «Отменить оплату», деньги клиенту возвращает «Возврат».') : m.includes('already reversed') ? tr('Эта оплата уже отменена.') : m.includes('not a payment') ? tr('Отменить можно только оплату.') : m.includes('note required') ? tr('Укажите причину.') : m.includes('refund above paid') ? tr('Возврат больше оплаченной суммы.') : m.includes('request id reused') ? tr('Эта отправка уже была с другими данными. Обновите экран и повторите.') :
-  m.includes('order cancelled') ? tr('Заказ отменен: менять его нельзя. Сначала восстановите заказ.') : m.includes('already cancelled') ? tr('Заказ уже отменен.') : m.includes('not cancelled') ? tr('Заказ не отменен.') : m.includes('reason required') ? tr('Укажите причину отмены.') :
-  m.includes('parent order') ? tr('Заказ оформил родитель: удалить его нельзя, можно только отменить.') : m.includes('order has events') ? tr('У заказа есть история (отмена, восстановление или правки): удалить его нельзя, его можно отменить.') :
-  m.includes('bad transition') ? tr('Статус можно менять только на один шаг вперед (назад — администратору).') : m.includes('bad status') ? tr('Такого статуса нет.') : m.includes('not all issued') ? tr('Статус «Выдан» можно поставить, только когда выданы все вещи заказа.') :
-  m.includes('bad size list') ? tr('Размеры указаны неверно: до 20 размеров, каждый не длиннее 12 знаков, без повторов.') :
-  m.includes('bundle freeze not applied') ? tr('Скидка на комплект еще не включена в базе (нужна заморозка прежних скидок, шаг 2c). Обратитесь к администратору.') : m.includes('preview changed') ? tr('Данные заказов игрока изменились после расчета. Ничего не применено: нажмите кнопку еще раз, проверьте новые суммы и подтвердите.') : m.includes('confirm required') ? tr('Нужно подтверждение: обновите экран и повторите.') : m.includes('discount fields are managed') ? tr('Скидка на комплект считается системой: править ее вручную нельзя.') :
-  m.includes('Could not find the function') || m.includes('equipment_issues') ? tr('Модуль еще не установлен в базе (миграция 0036).') : coachError(m);
-// Предпросмотр расчета скидки (eq_bundle_preview / eq_restore_preview): суммы заказов игрока до и после, переплата.
-interface BundlePreview { fingerprint?: string; state?: string; changed?: boolean; overpaid?: number | string; orders?: { order_id: string; frozen?: boolean; total_before: number | string; total_after: number | string; paid?: number | string }[] }
-const bundleAsk = (title: string, who: string, pv: BundlePreview, confirmLabel: string, intro?: string) => {
-  const rows = (pv.orders ?? []).filter(x => !x.frozen && Number(x.total_before) !== Number(x.total_after));
-  const over = Number(pv.overpaid ?? 0);
-  const lines: [string, string][] = [[tr('Игрок'), who], ...rows.map((x, i): [string, string] => [tr('Заказ {x}', { x: i + 1 }), `${gel(Number(x.total_before))} → ${gel(Number(x.total_after))}`])];
-  const note = [intro, rows.length > 0 ? tr('Суммы заказов изменятся по скидке на комплект.') : tr('Суммы заказов не изменятся.'), over > 0 ? tr('Переплата {x} останется на заказе, платежи не меняются.', { x: gel(over) }) : ''].filter(Boolean).join(' ');
-  return { title, lines, note, confirmLabel };
-};
 const issueState = (o: Order) => issueStateLabel(o.equipment_order_lines, o.equipment_issues);
 
 // Чего не хватает в заказе: позиции, размера, номера (для гетр и носков номер не нужен).
@@ -61,46 +25,6 @@ const missingOf = (o: Pick<Order, 'number' | 'equipment_order_lines'>): string[]
   if (lines.length > 0 && !(o.number ?? '').trim() && lines.some(l => !/гетр|носк/i.test(l.kit))) m.push(tr('номер'));
   return m;
 };
-
-// Номер игрока: берем из его самого свежего заказа, где номер указан.
-// Номер уже у другого игрока той же возрастной группы («U10-A» и «U10-B» считаются одной группой U10)? Только подсказка: заказ это не блокирует (#339).
-const family = (n: string | null | undefined) => (n ?? '').toLowerCase().replace(/-.*$/, '');
-const normNumber = (n: string | null | undefined) => (n ?? '').replace(/\//g, ',').replace(/\s+/g, '');
-function useNumberNote(playerId: string | undefined, number: string): string | null {
-  const [note, setNote] = useState<string | null>(null);
-  useEffect(() => {
-    const t = number.trim();
-    if (!playerId || !t) return setNote(null);
-    let alive = true;
-    const timer = setTimeout(() => {
-      void (async () => {
-        const g = await supabase.from('players').select('groups(name)').eq('id', playerId).maybeSingle();
-        const mine = family((g.data as unknown as { groups?: { name: string } | null } | null)?.groups?.name);
-        const groupName = (g.data as unknown as { groups?: { name: string } | null } | null)?.groups?.name ?? '';
-        if (mine === '') return alive && setNote(null);
-        const o = await supabase.from('equipment_orders').select('player_id, number, players(full_name, groups(name))').ilike('number', `%${t}%`).neq('player_id', playerId).limit(200);
-        type Who = { players: { full_name: string; groups: { name: string } | null } | null; number: string | null };
-        const who = [...new Set(((o.data ?? []) as unknown as Who[])
-          .filter(x => x.players && normNumber(x.number) === normNumber(t) && family(x.players.groups?.name) === mine)
-          .map(x => `${x.players!.full_name} (${x.players!.groups?.name})`))].slice(0, 3);
-        if (alive) setNote(who.length ? tr('Номер {t} уже есть в группе {groupName}: {x}.', { t, groupName, x: who.join(', ') }) : null);
-      })();
-    }, 250);
-    return () => { alive = false; clearTimeout(timer); };
-  }, [playerId, number]);
-  return note;
-}
-
-const knownNumbers = (orders: Pick<Order, 'player_id' | 'number' | 'ordered_on'>[]) => {
-  const m = new Map<string, string>();
-  [...orders].sort((a, b) => (b.ordered_on ?? '').localeCompare(a.ordered_on ?? '')).forEach(o => {
-    const n = (o.number ?? '').trim();
-    if (o.player_id && n && !m.has(o.player_id)) m.set(o.player_id, n);
-  });
-  return m;
-};
-
-interface JerseyRow { jersey_number: number | null; jersey_team: string | null; jersey_season_start: string | null }
 
 type Tab = 'all' | 'unpaid' | 'noissue' | 'incomplete' | 'catalog' | 'text';
 
@@ -427,236 +351,16 @@ export default function Equipment() {
   );
 }
 
-function useCatalog() {
-  const [kits, setKits] = useState<Kit[] | null>(null);
-  const [reload, setReload] = useState(0);
-  useEffect(() => {
-    void supabase.from('equipment_catalog').select('kit, price, valid_from').lte('valid_from', today()).order('valid_from', { ascending: false }).then(r => {
-      const seen = new Map<string, Kit>();
-      ((r.data ?? []) as { kit: string; price: number }[]).forEach(k => { if (!seen.has(k.kit)) seen.set(k.kit, { kit: k.kit, price: Number(k.price) }); });
-      setKits([...seen.values()].sort((a, b) => a.kit.localeCompare(b.kit, 'ru')));
-    });
-  }, [reload]);
-  return { kits, refresh: () => setReload(n => n + 1) };
-}
-
-function Catalog({ onBack }: { onBack: () => void }) {
-  const { kits, refresh } = useCatalog();
-  const [kit, setKit] = useState('');
-  const [price, setPrice] = useState('');
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-  // Размеры позиций (#652): список по каждой вещи; «Единый» у вещи без размера (шапка).
-  const [sizesBy, setSizesBy] = useState<Record<string, string[]>>({});
-  const [sizesText, setSizesText] = useState('');
-  const [sizesMsg, setSizesMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [sizesReload, setSizesReload] = useState(0);
-  // Пока размеры не загружены (или загрузка не удалась), редактировать их нельзя: пустое поле не должно стереть настроенный список.
-  const [sizesState, setSizesState] = useState<'loading' | 'ok' | 'error'>('loading');
-  useEffect(() => {
-    let live = true;
-    void Promise.resolve(supabase.rpc('eq_kit_sizes')).then((r: any) => {
-      if (!live) return;
-      if (!r || r.error) { setSizesState('error'); return; }
-      const by: Record<string, string[]> = {};
-      ((r.data ?? []) as { kit: string; size: string }[]).forEach(x => { (by[x.kit] ??= []).push(x.size); });
-      setSizesBy(by);
-      setSizesState('ok');
-    }).catch(() => { if (live) setSizesState('error'); });
-    return () => { live = false; };
-  }, [sizesReload]);
-  const sizesReady = sizesState === 'ok';
-  const pickKit = (k: Kit) => { if (!sizesReady) { setKit(k.kit); setPrice(String(k.price)); return; } setKit(k.kit); setPrice(String(k.price)); setSizesText((sizesBy[k.kit] ?? []).join(', ')); setSizesMsg(null); };
-  const parsedSizes = sizesText.split(/[,;/\n]+/).map(x => x.trim()).filter(Boolean).filter((x, i, a) => a.findIndex(y => y.toLowerCase() === x.toLowerCase()) === i);
-  const inCatalog = sizesReady && !!kits?.some(k => k.kit === kit.trim());
-  const saveSizes = async () => {
-    setBusy(true);
-    const r = await supabase.rpc('eq_sizes_save', { k: kit.trim(), sizes: parsedSizes });
-    setBusy(false);
-    if (r.error) return setSizesMsg({ ok: false, text: errText(r.error.message) });
-    setSizesMsg({ ok: true, text: parsedSizes.length ? tr('Размеры сохранены. Родитель увидит их при заказе.') : tr('Размеры убраны: родитель эту вещь заказать не сможет, пока их нет.') });
-    setSizesReload(n => n + 1);
-  };
-  const save = async () => {
-    setBusy(true);
-    const r = await supabase.rpc('eq_catalog_save', { k: kit, pr: num(price), d: today() });
-    setBusy(false);
-    if (r.error) return setMsg({ ok: false, text: errText(r.error.message) });
-    setMsg({ ok: true, text: tr('Сохранено. Старые заказы остаются по прежней цене.') });
-    setKit('');
-    setPrice('');
-    refresh();
-  };
-  return (
-    <main className="page">
-      <BackNav onBack={onBack} managed />
-      <h1>{tr('Каталог')}</h1>
-      {!kits ? <Loading /> : kits.map(k => <ListRow key={k.kit} title={k.kit} sub={sizesReady ? [sizesBy[k.kit]?.length ? tr('Размеры: {x}', { x: sizesBy[k.kit].join(', ') }) : tr('Размеры не заданы')] : undefined} end={<b>{gel(k.price)}</b>} onClick={() => pickKit(k)} />)}
-      <h3>{tr('Позиция и цена')}</h3>
-      <p className="muted">{tr('Выберите позицию выше, чтобы изменить цену, или введите новое название. Новая цена действует с сегодняшнего дня.')}</p>
-      <label className="field">{tr('Название')}<input value={kit} maxLength={80} onChange={e => setKit(e.target.value)} /></label>
-      <label className="field">{tr('Цена, ₾')}<input inputMode="decimal" value={price} onChange={e => setPrice(e.target.value)} /></label>
-      {msg && <p className={msg.ok ? 'muted' : 'error'}>{msg.text}</p>}
-      <button type="button" className="ks-btn" disabled={busy || !kit.trim() || price.trim() === '' || Number.isNaN(num(price))} onClick={() => void save()}>{tr('Сохранить')}</button>
-      <h3>{tr('Размеры')}</h3>
-      <p className="muted">{tr('Выберите позицию выше и перечислите размеры через запятую (например: 28-30, 31-33, 34-36). Для вещи без размера (шапка) напишите: {oneSize}, родитель выберет ее без размера. Без размеров вещь родитель заказать не сможет.', { oneSize: ONE_SIZE })}</p>
-      <label className="field">{tr('Размеры')}<input aria-label={tr('Размеры позиции')} value={sizesText} disabled={!inCatalog} onChange={e => setSizesText(e.target.value)} /></label>
-      {sizesState === 'loading' && <p className="muted">{tr('Загружаю размеры…')}</p>}
-      {sizesState === 'error' && <p className="error">{tr('Не удалось загрузить размеры, поэтому менять их сейчас нельзя.')} <button type="button" className="ks-btn secondary" onClick={() => { setSizesState('loading'); setSizesReload(n => n + 1); }}>{tr('Повторить')}</button></p>}
-      {sizesReady && kit.trim() && !kits?.some(k => k.kit === kit.trim()) && <p className="muted">{tr('Сначала сохраните позицию с ценой, потом задайте размеры.')}</p>}
-      {sizesMsg && <p className={sizesMsg.ok ? 'muted' : 'error'}>{sizesMsg.text}</p>}
-      <button type="button" className="ks-btn secondary" disabled={busy || !inCatalog} onClick={() => void saveSizes()}>{tr('Сохранить размеры')}</button>
-    </main>
-  );
-}
-
-// Требование к тренировочной форме (#240): текст в club_settings, его видит родитель; правит администратор.
-function RequirementEditor({ onBack }: { onBack: () => void }) {
-  const [clubId, setClubId] = useState<string | null>(null);
-  const [text, setText] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  useEffect(() => {
-    void (async () => {
-      const { id: cid, error: clubError } = await settingsClub();
-      if (clubError) return setError(errMsg(clubError));
-      if (!cid) return setError(tr('Клуб не найден'));
-      setClubId(cid);
-      const r = await supabase.from('club_settings').select('value').eq('club_id', cid).eq('key', EQUIPMENT_REQUIRED_KEY).eq('scope', '').maybeSingle();
-      if (r.error) return setError(errMsg(r.error));
-      setText(((r.data as { value: string } | null)?.value ?? '').trim() || EQUIPMENT_REQUIRED_TEXT);
-    })();
-  }, []);
-  const save = async () => {
-    if (!clubId || text === null) return;
-    setBusy(true);
-    setMsg(null);
-    const r = await writeSetting(clubId, EQUIPMENT_REQUIRED_KEY, '', text.trim());
-    setBusy(false);
-    setMsg(r.error ? { ok: false, text: tr('Не удалось сохранить текст.') } : { ok: true, text: tr('Текст сохранен. Родители увидят его сразу.') });
-  };
-  if (error) return <Failure title={tr('Не удалось загрузить текст')} text={error} onRetry={() => { setError(null); onBack(); }} />;
-  return (
-    <main className="page">
-      <BackNav onBack={onBack} managed />
-      <h1>{tr('Требование к форме')}</h1>
-      <p className="muted">{tr('Этот текст видят родители в экипировке. Пишите только утвержденные условия: сроки, состав и цены без согласования не добавляйте.')}</p>
-      {text === null ? <Loading /> : (
-        <>
-          <ExpandableTextarea label={tr('Требование к форме')} rows={6} maxLength={1000} value={text} onChange={setText} />
-          {msg && <p className={msg.ok ? 'muted' : 'error'}>{msg.text}</p>}
-          <button type="button" className="ks-btn" disabled={busy || !text.trim()} onClick={() => void save()}>{tr('Сохранить')}</button>
-          <div style={{ height: 8 }} />
-          <button type="button" className="ks-btn secondary" disabled={busy || text === EQUIPMENT_REQUIRED_TEXT} onClick={() => setText(EQUIPMENT_REQUIRED_TEXT)}>{tr('Вернуть утвержденный текст')}</button>
-        </>
-      )}
-    </main>
-  );
-}
-
-function NewOrder({ onBack, onDone }: { onBack: () => void; onDone: () => void }) {
-  const { kits } = useCatalog();
-  const [q, setQ] = useState('');
-  const [found, setFound] = useState<{ id: string; full_name: string; groups?: { location: string | null; name?: string | null } | null }[]>([]);
-  const [player, setPlayer] = useState<{ id: string; full_name: string; groups?: { name?: string | null } | null } | null>(null);
-  const [pick, setPick] = useState<Record<string, { size: string; quantity: number }>>({});
-  const [insc, setInsc] = useState('');
-  const [number, setNumber] = useState('');
-  const [inst, setInst] = useState(false);
-  const [loc, setLoc] = useState('');
-  const [custom, setCustom] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  // Ключ идемпотентности (#652, 0203): живет, пока заказ не создан. Повтор после обрыва связи вернет тот же заказ, а не второй.
-  const orderKey = useRef(newReqKey());
-  const settings = useClubSettings();
-  useDirtyGuard(player !== null || Object.keys(pick).length > 0 || insc.trim() !== '' || number.trim() !== '' || custom.trim() !== '');
-  const numberNote = useNumberNote(player?.id, number);
-
-  useEffect(() => {
-    if (q.trim().length < 2) return setFound([]);
-    const t = setTimeout(() => {
-      void supabase.from('players').select('id, full_name, groups(location, name)').ilike('full_name', `%${q.trim()}%`).order('full_name').limit(8).then(r => {
-        if (!r.error) setFound((r.data ?? []) as unknown as { id: string; full_name: string; groups?: { location: string | null } | null }[]);
-      });
-    }, 250);
-    return () => clearTimeout(t);
-  }, [q]);
-
-  // Номер подставляем сами, его можно поправить: сначала действующий игровой номер профиля (команда и сезон текущие), иначе из прежних заказов игрока.
-  const prefillNumber = async (id: string) => {
-    const pr = await supabase.from('players').select('groups(name), player_profiles(jersey_number, jersey_team, jersey_season_start)').eq('id', id).maybeSingle();
-    if (!pr.error && pr.data) {
-      const row = pr.data as unknown as { groups: { name: string } | null; player_profiles: JerseyRow | JerseyRow[] | null };
-      const j = Array.isArray(row.player_profiles) ? row.player_profiles[0] : row.player_profiles;
-      if (j && j.jersey_number !== null && j.jersey_number !== undefined && j.jersey_team === playerTeam(row.groups?.name) && j.jersey_season_start === seasonStart(today())) {
-        setNumber(cur => (cur.trim() ? cur : String(j.jersey_number)));
-        return;
-      }
-    }
-    const r = await supabase.from('equipment_orders').select('number, ordered_on').eq('player_id', id);
-    if (r.error) return;
-    const n = knownNumbers(((r.data ?? []) as { number: string | null; ordered_on: string | null }[]).map(x => ({ ...x, player_id: id }))).get(id);
-    if (n) setNumber(cur => (cur.trim() ? cur : n));
-  };
-  const total = (kits ?? []).reduce((s, k) => s + (pick[k.kit] ? k.price * pick[k.kit].quantity : 0), 0);
-  const discError = settingNumberError(settings.values, 'equip.discPct') ?? settingNumberError(settings.values, 'equip.discRound');
-  const save = async () => {
-    if (!player) return;
-    setBusy(true);
-    setErr(null);
-    const lines = Object.entries(pick).map(([kit, v]) => ({ kit, size: v.size, quantity: v.quantity }));
-    const r = await supabase.rpc('eq_create_order', { p: player.id, lines, insc, num: number, inst, loc, custom_total: custom.trim() !== '' ? num(custom) : null, req: orderKey.current });
-    setBusy(false);
-    if (r.error) return setErr(errText(r.error.message));
-    onDone();
-  };
-  return (
-    <main className="page">
-      <BackNav onBack={onBack} managed />
-      <h1>{tr('Новый заказ')}</h1>
-      {player ? (
-        <ListRow avatar={player.full_name} title={player.full_name} end={<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} onClick={() => setPlayer(null)}>{tr('Сменить')}</button>} />
-      ) : (
-        <>
-          <SearchInput label={tr('Найти игрока')} placeholder={tr('Фамилия или имя (от 2 букв)')} value={q} onChange={setQ} suggestions={found.map(f => f.full_name)} />
-          {found.map(p => <ListRow key={p.id} avatar={p.full_name} title={p.full_name} onClick={() => { setPlayer(p); if (!loc.trim() && p.groups?.location) setLoc(p.groups.location); void prefillNumber(p.id); }} />)}
-        </>
-      )}
-      <h3>{tr('Что заказываем')}</h3>
-      {!kits ? <Loading /> : kits.map(k => {
-        const v = pick[k.kit];
-        return (
-          <div className="ks-card" key={k.kit}>
-            <label className="ks-line" style={{ cursor: 'pointer' }}>
-              <span><input type="checkbox" checked={!!v} onChange={e => setPick(p => { const n = { ...p }; if (e.target.checked) n[k.kit] = { size: '', quantity: 1 }; else delete n[k.kit]; return n; })} /> {k.kit}</span>
-              <b>{gel(k.price)}</b>
-            </label>
-            {v && (
-              <div className="two" style={{ marginTop: 8 }}>
-                <input aria-label={tr('Размер: {kit}', { kit: k.kit })} placeholder={tr('Размер')} value={v.size} onChange={e => setPick(p => ({ ...p, [k.kit]: { ...v, size: e.target.value } }))} />
-                <input aria-label={tr('Количество: {kit}', { kit: k.kit })} type="number" min={1} max={10} value={v.quantity} onChange={e => setPick(p => ({ ...p, [k.kit]: { ...v, quantity: Math.max(1, Math.min(10, Number(e.target.value) || 1)) } }))} />
-              </div>
-            )}
-          </div>
-        );
-      })}
-      <label className="field">{tr('Надпись')}<input value={insc} maxLength={40} onChange={e => setInsc(e.target.value)} /></label>
-      <label className="field">{tr('Номер')}<input value={number} maxLength={10} onChange={e => setNumber(e.target.value)} /></label>
-      {numberNote && <p className="ks-callout" role="status">{numberNote}</p>}
-      <label className="field">{tr('Локация')}<input value={loc} maxLength={40} onChange={e => setLoc(e.target.value)} /></label>
-      <div style={{ marginTop: 12 }}><SwitchRow id="inst" label={tr('Рассрочка')} checked={inst} onChange={setInst} /></div>
-      <label className="field">{tr('Своя сумма, ₾ (только если нужна не каталожная цена; иначе пусто)')}<input inputMode="decimal" value={custom} onChange={e => setCustom(e.target.value)} /></label>
-      {discError && <p className="error">{tr('Скидка не рассчитана: исправьте настройку в «Настройках клуба». {discError}', { discError })}</p>}
-      <p className="muted">{tr('По каталогу: {x}', { x: gel(total) })}</p>
-      {custom.trim() === '' && <p className="muted">{tr('Скидку на комплект, если она положена, система посчитает сама после создания заказа.')}</p>}
-      {err && <p className="error" style={{ marginBottom: 12 }}>{err}</p>}
-      <button type="button" className="ks-btn" style={{ marginTop: 16 }} disabled={busy || !player || Object.keys(pick).length === 0 || (custom.trim() !== '' && Number.isNaN(num(custom)))} onClick={() => void save()}>{tr('Создать заказ')}</button>
-    </main>
-  );
-}
-
+interface Pay { id: string; amount: number | string; paid_on: string; method: string | null; op: string; note: string | null; cancels: string | null }
+// Предпросмотр расчета скидки (eq_bundle_preview / eq_restore_preview): суммы заказов игрока до и после, переплата.
+interface BundlePreview { fingerprint?: string; state?: string; changed?: boolean; overpaid?: number | string; orders?: { order_id: string; frozen?: boolean; total_before: number | string; total_after: number | string; paid?: number | string }[] }
+const bundleAsk = (title: string, who: string, pv: BundlePreview, confirmLabel: string, intro?: string) => {
+  const rows = (pv.orders ?? []).filter(x => !x.frozen && Number(x.total_before) !== Number(x.total_after));
+  const over = Number(pv.overpaid ?? 0);
+  const lines: [string, string][] = [[tr('Игрок'), who], ...rows.map((x, i): [string, string] => [tr('Заказ {x}', { x: i + 1 }), `${gel(Number(x.total_before))} → ${gel(Number(x.total_after))}`])];
+  const note = [intro, rows.length > 0 ? tr('Суммы заказов изменятся по скидке на комплект.') : tr('Суммы заказов не изменятся.'), over > 0 ? tr('Переплата {x} останется на заказе, платежи не меняются.', { x: gel(over) }) : ''].filter(Boolean).join(' ');
+  return { title, lines, note, confirmLabel };
+};
 // Строка заказа: размер и количество правятся отдельно по каждой вещи (0125).
 function LineEditor({ line, locked, last, busy, onSave, onRemove }: { line: Line; locked: boolean; last: boolean; busy: boolean; onSave: (size: string, qty: number) => void; onRemove: () => void }) {
   const [size, setSize] = useState(line.size ?? '');
