@@ -50,6 +50,10 @@ function jerseyOf(p: Part): number | null {
 // Колонки участника; профиль с номером футболки отдельно: если его чтение не удалось, список все равно грузится без номеров (Н1.6).
 const partCols = (withProfile: boolean) => `id, player_id, guest_name, guest_contact, tariff_id, amount, tshirt_size, comment, status, registered_on, players(full_name, groups(name)${withProfile ? ', player_profiles(jersey_number, jersey_team, jersey_season_start)' : ''}), camp_tariffs(name), camp_payments(id, amount, paid_on, kind, method, comment, legacy_ref)`;
 const nameOf = (p: Pick<Part, 'players' | 'guest_name'>) => p.players?.full_name ?? p.guest_name ?? tr('Участник');
+const participantTitle = (p: Part) => {
+  const jersey = p.player_id ? jerseyOf(p) : null;
+  return jersey === null ? nameOf(p) : `${nameOf(p)} · №${jersey}`;
+};
 const groupOf = (p: Pick<Part, 'players' | 'player_id'>) => (p.player_id ? p.players?.groups?.name ?? tr('Без группы') : tr('Гости'));
 const regText = (p: Pick<Part, 'regAt' | 'registered_on'>) => registeredLabel(p.regAt, p.registered_on);
 const regMs = (p: Pick<Part, 'regAt' | 'registered_on'>) => registeredMs(p.regAt, p.registered_on);
@@ -183,7 +187,7 @@ function CampView({ camp, campIndex, onBack, onEdit, onPatched }: { camp: Camp; 
           {parts.length === 0 ? <EmptyState icon="users" title={tr('Пока никого')} /> : order !== 'group' ? (
             <div className="ks-group ks-group-spaced">
               {sortByRegistered(parts, order, regMs, nameOf).map(p => (
-                <ListRow key={p.id} endInline avatar={nameOf(p)} title={nameOf(p)} sub={[p.camp_tariffs?.name ?? tr('без тарифа'), p.status === 'declined' ? tr('отказ') : p.status === 'cancelled' ? tr('отменил родитель') : p.player_id ? p.players?.groups?.name ?? tr('без группы') : tr('гость'), ...(regText(p) ? [regText(p) as string] : [])]}
+                <ListRow key={p.id} endInline avatar={nameOf(p)} title={participantTitle(p)} sub={[p.camp_tariffs?.name ?? tr('без тарифа'), p.status === 'declined' ? tr('отказ') : p.status === 'cancelled' ? tr('отменил родитель') : p.player_id ? p.players?.groups?.name ?? tr('без группы') : tr('гость'), ...(regText(p) ? [regText(p) as string] : [])]}
                   end={p.status !== 'registered' && netPaid(p) > 0 ? <Pill tone="danger" dot>{tr('Возврат {x}', { x: gel(netPaid(p)) })}</Pill> : p.status === 'declined' ? <Pill>{tr('Отказ')}</Pill> : p.status === 'cancelled' ? <Pill>{tr('Отмена')}</Pill> : <Pill tone={paidOf(p) >= p.amount ? 'success' : 'danger'} dot>{paidOf(p) >= p.amount ? tr('Оплачен') : tr('{x} из {x2}', { x: gel(paidOf(p)), x2: gel(p.amount) })}</Pill>} onClick={() => nav.push('camp.part', { id: p.id })} />
               ))}
             </div>
@@ -191,7 +195,7 @@ function CampView({ camp, campIndex, onBack, onEdit, onPatched }: { camp: Camp; 
             <details className="ks-group ks-group-spaced" key={group}>
               <summary><div className="ks-line"><b>{group}</b><span className="muted">{tr('{itemsN} уч.', { itemsN: items.length })}</span></div></summary>
               {items.map(p => (
-                <ListRow key={p.id} endInline avatar={nameOf(p)} title={nameOf(p)} sub={[p.camp_tariffs?.name ?? tr('без тарифа'), p.status === 'declined' ? tr('отказ') : p.status === 'cancelled' ? tr('отменил родитель') : p.player_id ? p.players?.groups?.name ?? tr('без группы') : tr('гость'), ...(regText(p) ? [regText(p) as string] : [])]}
+                <ListRow key={p.id} endInline avatar={nameOf(p)} title={participantTitle(p)} sub={[p.camp_tariffs?.name ?? tr('без тарифа'), p.status === 'declined' ? tr('отказ') : p.status === 'cancelled' ? tr('отменил родитель') : p.player_id ? p.players?.groups?.name ?? tr('без группы') : tr('гость'), ...(regText(p) ? [regText(p) as string] : [])]}
                   end={p.status !== 'registered' && netPaid(p) > 0 ? <Pill tone="danger" dot>{tr('Возврат {x}', { x: gel(netPaid(p)) })}</Pill> : p.status === 'declined' ? <Pill>{tr('Отказ')}</Pill> : p.status === 'cancelled' ? <Pill>{tr('Отмена')}</Pill> : <Pill tone={paidOf(p) >= p.amount ? 'success' : 'danger'} dot>{paidOf(p) >= p.amount ? tr('Оплачен') : tr('{x} из {x2}', { x: gel(paidOf(p)), x2: gel(p.amount) })}</Pill>} onClick={() => nav.push('camp.part', { id: p.id })} />
               ))}
             </details>
@@ -466,7 +470,7 @@ function PartView({ part, camp, tariffs, others, onBack }: { part: Part; camp: C
       <h3>{tr('Платежи')}</h3>
       {pays.length === 0 ? <p className="muted">{tr('Платежей нет.')}</p> : pays.map(x => (
         <div className="ks-card" key={x.id}>
-          <div className="ks-line"><span>{KIND[x.kind]} · {fmtDate(x.paid_on)}{x.method ? ` · ${x.method}` : ''}</span><b>{gel(Number(x.amount))}</b></div>
+          <div className="ks-line"><span>{KIND[x.kind]} · {fmtDate(x.paid_on)}{x.method ? ` · ${tr(x.method)}` : ''}</span><b>{gel(Number(x.amount))}</b></div>
           {cancelled.has(x.id) && <div className="ks-muted" style={{ fontSize: 13 }}>{tr('Отменен')}</div>}
           {x.kind !== 'refund' && Number(x.amount) > 0 && !cancelled.has(x.id) && (
             <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy === x.id} onClick={() => void cancelPay(x)}>{tr('Отменить платеж')}</button>
