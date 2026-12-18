@@ -340,7 +340,7 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
     );
     return () => { active = false; };
   }, [checkTrials, onMain, trialCheck]);
-  if (inbox && role !== 'child') return <TrialInbox />;
+  if (inbox && role !== 'child') return <TrialInbox allowNewTrial={!cabinet} />;
   if (campsOpen) return <ParentCamps onBack={() => nav.back()} />;
   if (materials) return <ClubArticles role={role === 'parent' ? 'parent' : 'guest'} section={materials} onBack={() => nav.back()} />;
 
@@ -369,7 +369,7 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
             {tr('Уже занимаемся — выбрать роль')}
           </button>
         )}
-        {checkTrials && trials === 'some' && <button type="button" className="ks-btn secondary" onClick={() => nav.push('trial.inbox', cabinet ? { cabinet: '1' } : {})}>{tr('Мои заявки')}</button>}
+        {checkTrials && trials === 'some' && <button type="button" className="ks-btn secondary" onClick={() => nav.push('trial.inbox')}>{tr('Мои заявки')}</button>}
         {checkTrials && trials === 'error' && <p className="muted">{tr('Не удалось проверить ваши заявки')} <button type="button" className="link-btn" onClick={() => setTrialCheck(n => n + 1)}>{tr('Повторить')}</button></p>}
       </div>
       {!cabinet && (
