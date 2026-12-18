@@ -61,6 +61,22 @@ describe('«Игроки»', () => {
     expect(screen.getAllByText('Не платил')).toHaveLength(1);
   });
 
+  it('#1008: признак группы сильнее названия: обычное название без абонемента, индивидуальные с абонементом', async () => {
+    seed();
+    fake.db.groups = [
+      { id: 'g1', name: 'U10-B', club_id: 'c1', has_subscription: false },
+      { id: 'g2', name: 'U7-A', club_id: 'c1', has_subscription: null },
+      { id: 'g3', name: 'Индивидуальные / вратарские', club_id: 'c1', has_subscription: true },
+    ];
+    fake.db.players.push({ id: 'p4', full_name: 'Только Индивидуальные', group_id: 'g3', birth_date: null, status: 'active', external_id: 'KS-0100' });
+    render(<Players />);
+    await screen.findByText('Только Индивидуальные');
+    // Amodeo (g1, признак false) — без абонемента; Andreev (g2, по названию) и p4 (g3, признак true) — не платили
+    expect(screen.getAllByText('Без абонемента')).toHaveLength(1);
+    expect(screen.getAllByText('Не платил')).toHaveLength(2);
+    expect(screen.queryByText('Оплачено')).toBeNull();
+  });
+
   it('ищет по ID и фильтрует по году рождения', async () => {
     seed();
     render(<Players />);
