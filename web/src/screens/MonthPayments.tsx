@@ -174,7 +174,7 @@ export default function MonthPayments() {
         <SwitchRow id="md" label={tr('Только должники')} checked={onlyDebt} onChange={setOnlyDebt} />
       </div>
       <SearchInput value={q} onChange={setQ} placeholder={tr('Поиск по ФИ')} label={tr('Поиск по ФИ')} />
-      {note && <p className="ks-muted" role="status">{note}</p>}
+      {note && <p className="ks-muted" role="status">{tr(note)}</p>}
       {!players ? <Loading /> : (
         <>
           {noMode && (

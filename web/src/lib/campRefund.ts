@@ -30,5 +30,5 @@ export async function refundCamp(r: RefundInput): Promise<RefundResult> {
   return { error: null, duplicate: Boolean(res.data?.duplicate), warning };
 }
 
-export const DUPLICATE_REFUND_NOTE = 'Этот возврат уже был записан ранее, второй не создан.';
-export const REUSED_REFUND_NOTE = 'Возврат с такими данными уже записан с другими параметрами. Проверьте список платежей участника.';
+export const DUPLICATE_REFUND_NOTE = tr('Этот возврат уже был записан ранее, второй не создан.');
+export const REUSED_REFUND_NOTE = tr('Возврат с такими данными уже записан с другими параметрами. Проверьте список платежей участника.');
