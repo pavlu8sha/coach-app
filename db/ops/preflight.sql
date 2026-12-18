@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0335 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0336 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -810,6 +810,10 @@ with m(migration, applied) as (values
   ('0335_player_sex', coalesce((
     exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'players' and column_name = 'sex')
     and exists (select 1 from pg_constraint where conname = 'players_sex_check' and conrelid = to_regclass('public.players'))
+  ), false)),
+  ('0336_attention_notify_failed', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.notifications_failed_recent()')
+      and p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%public.club_event_current_club%')
   ), false))
 ),
 overrides(migration, status) as (
