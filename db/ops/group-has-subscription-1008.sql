@@ -1,13 +1,22 @@
--- #1008: заполнение groups.has_subscription после миграции 0349. Запускать вручную, после предпросмотра
--- db/ops/readonly-group-has-subscription-1008.sql. Меняет только пустой признак; заданный вручную не трогает.
--- Правила те же, что сейчас по названию, поэтому должники и абонементы не меняются:
---   «Индивидуальные / Вратарские» — абонемента нет; название не начинается с «индивидуальн» — абонемент есть;
---   остальные группы с названием на «индивидуальн» остаются пустыми: их решают вручную.
--- Откат: update public.groups set has_subscription = null where id in (<id из вывода>);
-begin;
-update public.groups set has_subscription = false
- where has_subscription is null and lower(btrim(name)) = 'индивидуальные / вратарские';
-update public.groups set has_subscription = true
- where has_subscription is null and lower(btrim(name)) !~ '^индивидуальн';
-select id, name, has_subscription from public.groups order by has_subscription nulls first, name;
-commit;
+-- #1008: заполнение после 0349 и обновления веб-клиента (см. docs/acceptance/group-flags-1008.md).
+-- Вставьте вместо [] JSON-массив из согласованных backfill_item из свежего предпросмотра.
+-- Пустой список ничего не меняет. Сохраните возвращенный rollback_items: в нем только измененные группы.
+with approved as (
+  select id, has_subscription, row_version
+  from jsonb_to_recordset($items$[]$items$::jsonb)
+    as a(id uuid, has_subscription boolean, row_version text)
+), changed as (
+  update public.groups g
+  set has_subscription = a.has_subscription
+  from approved a
+  where g.id = a.id and g.has_subscription is null
+    and g.xmin::text || ':' || g.ctid::text = a.row_version
+    -- Сверяем старые условия ещё раз: точное имя (все финансовые пути), префиксы
+    -- «Все долги» и напоминаний. При расхождении нужен отдельный ручной выбор.
+    and a.has_subscription = (lower(g.name) <> 'индивидуальные / вратарские')
+    and a.has_subscription = not (g.name ~* '^\s*индивидуальн')
+    and a.has_subscription = not (lower(btrim(g.name)) like 'индивидуальн%')
+  returning g.id, g.has_subscription, g.xmin::text || ':' || g.ctid::text as row_version
+)
+select coalesce(jsonb_agg(to_jsonb(c) order by c.id), '[]'::jsonb) as rollback_items
+from changed c;
