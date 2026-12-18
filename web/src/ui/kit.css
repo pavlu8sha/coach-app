@@ -722,7 +722,7 @@ main.page.ks-edit > *:not(h1) { animation: none; }
 .gv-spot small { display: block; margin-top: 3px; font-size: 13px; }
 .gv-spot-txt { position: relative; min-width: 0; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.35); }
 .gv-art { position: absolute; right: -8px; top: -8px; opacity: 0.28; display: flex; transform: rotate(-8deg); }
-.gv-topic { display: flex; align-items: center; gap: 10px; width: 100%; margin-bottom: 8px; padding: 0 10px 0 0; font: inherit; font-size: 15px; text-align: left; color: var(--ks-text); background: var(--ks-surface); border: 1px solid var(--ks-border); border-radius: 16px; overflow: hidden; cursor: pointer; }
+.gv-topic { text-decoration: none; display: flex; align-items: center; gap: 10px; width: 100%; margin-bottom: 8px; padding: 0 10px 0 0; font: inherit; font-size: 15px; text-align: left; color: var(--ks-text); background: var(--ks-surface); border: 1px solid var(--ks-border); border-radius: 16px; overflow: hidden; cursor: pointer; }
 .gv-topic img, .gv-topic-ph { flex: none; width: 31%; height: 84px; object-fit: cover; display: flex; align-items: center; justify-content: center; color: #fff; }
 .gv-topic-txt { min-width: 0; overflow-wrap: anywhere; }
 .gv-topic small { margin-top: 4px; }

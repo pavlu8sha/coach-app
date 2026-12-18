@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import About from './About';
-import { Rail } from './GuestHome';
+import { Rail, telegramPostUrl } from './GuestHome';
 
 // Условия приемки: docs/GUEST_ABOUT_V3_ACCEPTANCE.md (#1258)
 const renderGuest = (role: 'guest' | null = 'guest', onChangeRole = () => undefined) => render(<About role={role} onChangeRole={onChangeRole} />);
@@ -188,6 +188,26 @@ describe('#1258 гостевая «О клубе» V3', () => {
     expect(await screen.findByRole('heading', { name: 'Набор в группы' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
     expect(await screen.findByRole('heading', { name: 'Новости' })).toBeInTheDocument();
+  });
+
+  it('Н3: новость со ссылкой на пост канала открывает пост в Telegram, а чужая ссылка и новость без ссылки ведут в статью', async () => {
+    fake.db.club_articles = [
+      { ...news('a1', 'Пост канала', '2026-12-14T10:00:00Z'), link_url: 'https://t.me/fc_kickstart_tbs/123' },
+      { ...news('a2', 'Внешняя ссылка', '2026-12-12T10:00:00Z'), link_url: 'https://example.com/x' },
+    ];
+    renderGuest();
+    const post = await screen.findByRole('link', { name: /Пост канала/ });
+    expect(post).toHaveAttribute('href', 'https://t.me/fc_kickstart_tbs/123');
+    expect(post).toHaveAttribute('target', '_blank');
+    expect(screen.queryByRole('link', { name: /Внешняя ссылка/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Внешняя ссылка/ }));
+    expect(await screen.findByRole('heading', { name: 'Внешняя ссылка' })).toBeInTheDocument();
+  });
+
+  it('Н4: только https-ссылки на t.me и telegram.me считаются постом канала', () => {
+    expect(telegramPostUrl('https://t.me/fc_kickstart_tbs/5')).toBe('https://t.me/fc_kickstart_tbs/5');
+    expect(telegramPostUrl('https://telegram.me/chan/5')).toBe('https://telegram.me/chan/5');
+    for (const bad of [null, '', 'http://t.me/chan/5', 'https://t.me.evil.com/5', 'https://evil.com/t.me/5', 'javascript:alert(1)', 'https://t.me/a b']) expect(telegramPostUrl(bad), String(bad)).toBeNull();
   });
 
   it('Н2: нет материалов или ошибка загрузки: карточек нет, остальное работает', async () => {
