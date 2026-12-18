@@ -819,6 +819,12 @@ with m(migration, applied) as (values
   ('0336_attention_notify_failed', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.notifications_failed_recent()')
       and p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%public.club_event_current_club%')
+  ), false)),
+  ('0350_attention_debt_summary', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.attention_debt_summary()')
+      and not p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
+      and p.prosrc like '%public.club_dues()%'
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
   ), false))
 ),
 overrides(migration, status) as (
