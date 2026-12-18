@@ -134,4 +134,171 @@ describe('#1013 — действия в одной карточке заказа
     expect(calls).toEqual([calls[0], calls[0]]);
   });
 
+  it('после пересчета скидки при правке номера отправляется новая сумма', async () => {
+    const update = await openOrder();
+    fake.rpc.eq_bundle_preview = () => ({ fingerprint: 'price', state: 'active', changed: true,
+      overpaid: 0, orders: [{ order_id: 'target', total_before: 160, total_after: 140, paid: 60 }] });
+    fake.rpc.eq_bundle_recalc = () => update({ total: 140 });
+    fake.rpc.eq_edit_order = () => null;
+    fireEvent.click(button('Пересчитать по скидке на комплект'));
+    await confirmAction('Применить');
+    await screen.findByText(/оплачено 60 ₾ из 140 ₾/);
+    change(/^Номер$/, '9');
+    const total = screen.getByLabelText(/^Сумма заказа/);
+    expect(total).toHaveValue("140");
+    const save = screen.getAllByRole("button", { name: "Сохранить" })
+      .find(b => total.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    fireEvent.click(save!);
+    await screen.findByText('Сохранено.');
+    expect(fake.rpcCalls('eq_edit_order')).toMatchObject([{ o: 'target', num: '9', new_total: 140 }]);
+  });
+
+  it('при неизменной стоимости платеж не сбрасывает черновик суммы', async () => {
+    const update = await openOrder();
+    fake.rpc.eq_add_payment = () => update({ paid: 90 });
+    change(/^Сумма заказа/, '155');
+    change(/^Способ оплаты/, 'Перевод');
+    change(/^Сумма платежа/, '30');
+    fireEvent.click(button('Записать платеж'));
+    await screen.findByText(/оплачено 90 ₾ из 160 ₾/);
+    expect(screen.getByLabelText(/^Сумма заказа/)).toHaveValue('155');
+    expect(fake.rpcCalls('eq_edit_order')).toHaveLength(0);
+  });
+  it.each(['delay', 'failure', 'lost reply'] as const)('не сохраняет старую сумму пока обновление не подтверждено (%s)', async status => {
+    const update = await openOrder();
+    let applied = false;
+    fake.rpc.eq_bundle_preview = () => ({ fingerprint: applied ? 'after' : 'price', state: 'active', changed: !applied,
+      overpaid: 0, orders: [{ order_id: 'target', total_before: applied ? 140 : 160, total_after: 140, paid: 60 }] });
+    const pending = status === 'lost reply' ? null : fake.hold('equipment_orders');
+    fake.rpc.eq_bundle_recalc = () => {
+      applied = true;
+      update({ total: 140 });
+      return status === 'lost reply' ? Promise.reject(new Error('network')) : null;
+    };
+    fake.rpc.eq_edit_order = () => null;
+    fireEvent.click(button('Пересчитать по скидке на комплект'));
+    await confirmAction('Применить');
+    await waitFor(() => expect(fake.rpcCalls('eq_bundle_recalc')).toHaveLength(1));
+    change(/^Номер$/, '9');
+    const orderSave = () => screen.getAllByRole('button', { name: 'Сохранить' })
+      .find(b => screen.getByLabelText(/^Сумма заказа/).compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)!;
+    expect(orderSave()).toBeDisabled();
+    fireEvent.click(orderSave());
+    expect(fake.rpcCalls('eq_edit_order')).toHaveLength(0);
+    pending?.release(status === 'failure' ? { error: { message: 'refresh failed' } } : undefined);
+    if (status !== 'delay') {
+      await screen.findByText('Не удалось обновить сумму заказа. Обновите заказ перед сохранением.');
+      expect(orderSave()).toBeDisabled();
+      expect(fake.rpcCalls('eq_edit_order')).toHaveLength(0);
+      fireEvent.click(button('Обновить заказ'));
+    }
+    await screen.findByText(/оплачено 60 ₾ из 140 ₾/);
+    await waitFor(() => expect(orderSave()).toBeEnabled());
+    expect(screen.getByLabelText(/^Сумма заказа/)).toHaveValue('140');
+    expect(screen.getByLabelText(/^Номер$/)).toHaveValue('9');
+    fireEvent.click(orderSave());
+    await waitFor(() => expect(fake.rpcCalls('eq_edit_order')).toMatchObject([{ o: 'target', num: '9', new_total: 140 }]));
+    expect(fake.rpcCalls('eq_bundle_recalc')).toHaveLength(1);
+  });
+
+  it.each(['resolved error', 'thrown', 'ack with stale read'] as const)('не снимает блокировку до доказанного результата: %s', async mode => {
+    const update = await openOrder();
+    let currentFingerprint = 'before';
+    fake.rpc.eq_bundle_preview = () => ({ fingerprint: currentFingerprint, changed: currentFingerprint === 'before',
+      orders: [{ order_id: 'target', total_before: currentFingerprint === 'before' ? 160 : 140, total_after: 140 }] });
+    fake.rpc.eq_bundle_recalc = () => mode === 'thrown' ? Promise.reject(new Error('network')) :
+      mode === 'resolved error' ? { error: { code: '', message: 'TypeError: Failed to fetch' }, status: 0 } : null;
+    change(/^Номер$/, '9');
+    fireEvent.click(button('Пересчитать по скидке на комплект'));
+    await confirmAction('Применить');
+    const retry = await screen.findByRole('button', { name: 'Обновить заказ' });
+    const save = screen.getAllByRole('button', { name: 'Сохранить' })
+      .find(b => screen.getByLabelText(/^Сумма заказа/).compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)!;
+    expect(save).toBeDisabled();
+    fireEvent.click(retry);
+    await waitFor(() => expect(fake.rpcCalls('eq_bundle_preview')).toHaveLength(2));
+    await waitFor(() => expect(retry).toBeEnabled());
+    expect(save).toBeDisabled(); // still the pre-commit row or no evidence of completion
+    currentFingerprint = 'after';
+    fireEvent.click(retry);
+    await waitFor(() => expect(fake.rpcCalls('eq_bundle_preview')).toHaveLength(3));
+    await waitFor(() => expect(retry).toBeEnabled());
+    expect(save).toBeDisabled(); // new fingerprint, but the read still shows 160 rather than 140
+    expect(fake.rpcCalls('eq_edit_order')).toHaveLength(0);
+    update({ total: 140 });
+    fireEvent.click(retry);
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+    await waitFor(() => expect(fake.rpcCalls('eq_edit_order')).toMatchObject([{ num: '9', new_total: 140 }]));
+    expect(fake.rpcCalls('eq_bundle_recalc')).toHaveLength(1); // retries were read-only
+  });
+
+  it('если первый запрос не дошел, только явное подтверждение повторяет исходный отпечаток', async () => {
+    const update = await openOrder();
+    fake.rpc.eq_bundle_preview = () => ({ fingerprint: 'original', changed: true,
+      orders: [{ order_id: 'target', total_before: 160, total_after: 140 }] });
+    fake.rpc.eq_bundle_recalc = () => ({ error: { code: '', message: 'Failed to fetch' } });
+    fireEvent.click(button('Пересчитать по скидке на комплект'));
+    await confirmAction('Применить');
+    const repeat = await screen.findByRole('button', { name: 'Повторить пересчет' });
+    fireEvent.click(repeat);
+    await confirmAction('Отмена');
+    expect(fake.rpcCalls('eq_bundle_recalc')).toHaveLength(1);
+    fake.rpc.eq_bundle_recalc = () => update({total:140});
+    fireEvent.click(repeat);
+    await confirmAction('Применить');
+    await screen.findByText(/оплачено 60 ₾ из 140 ₾/);
+    expect(screen.queryByRole('button', { name: 'Обновить заказ' })).toBeNull();
+    const call = { p:'p1', mode:'manual', expect:'original' };
+    expect(fake.rpcCalls('eq_bundle_recalc')).toEqual([call, call]);
+    expect(fake.rpcCalls('eq_add_payment')).toHaveLength(0);
+  });
+
+  it('после явного отказа PostgreSQL пересчет не повторяется, прежняя цена остается актуальной', async () => {
+    await openOrder();
+    fake.rpc.eq_bundle_preview = () => ({ fingerprint:'stale', changed:true,
+      orders:[{ order_id:'target', total_before:160, total_after:140 }] });
+    fake.rpc.eq_bundle_recalc = () => ({ error:{ message:'preview changed', code:'40001' } });
+    fireEvent.click(button('Пересчитать по скидке на комплект'));
+    await confirmAction('Применить');
+    await screen.findByText(/Ничего не применено/);
+    expect(screen.queryByRole('button',{ name:'Повторить пересчет' })).toBeNull();
+    const save=screen.getAllByRole('button',{ name:'Сохранить' })
+      .find(b=>screen.getByLabelText(/^Сумма заказа/).compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)!;
+    expect(save).toBeEnabled();
+    expect(screen.getByLabelText(/^Сумма заказа/)).toHaveValue('160');
+  });
+
+  it.each([true, false])('другая запись или оплата не доказывает пересчет (меняется этот заказ: %s)', async selectedChanges => {
+    const update = await openOrder();
+    let fp = 'fp0', applied = false;
+    fake.rpc.eq_bundle_preview = () => ({ fingerprint: fp, changed: !applied, orders: [
+      { order_id: 'target', total_before: selectedChanges && applied ? 140 : 160, total_after: selectedChanges ? 140 : 160 },
+      { order_id: 'other', total_before: !selectedChanges && applied ? 70 : 80, total_after: !selectedChanges ? 70 : 80 },
+    ] });
+    fake.rpc.eq_bundle_recalc = () => ({ error: { code: '', message: 'Failed to fetch' } });
+    fireEvent.click(button('Пересчитать по скидке на комплект'));
+    await confirmAction('Применить');
+    const retry = await screen.findByRole('button', { name:'Обновить заказ' });
+    const save = screen.getAllByRole('button', { name:'Сохранить' })
+      .find(b => screen.getByLabelText(/^Сумма заказа/).compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)!;
+    fp = 'unrelated-payment';
+    fireEvent.click(retry);
+    await waitFor(() => expect(fake.rpcCalls('eq_bundle_preview')).toHaveLength(2));
+    await waitFor(() => expect(retry).toBeEnabled());
+    expect(save).toBeDisabled();
+    fp = 'fp0'; // unrelated field reverts before the delayed write reaches the lock
+    fireEvent.click(retry);
+    await waitFor(() => expect(fake.rpcCalls('eq_bundle_preview')).toHaveLength(3));
+    await waitFor(() => expect(retry).toBeEnabled());
+    expect(save).toBeDisabled();
+    applied = true;
+    fp = 'applied';
+    if (selectedChanges) update({ total:140 });
+    fireEvent.click(retry);
+    await waitFor(() => expect(save).toBeEnabled());
+    expect(screen.getByLabelText(/^Сумма заказа/)).toHaveValue(selectedChanges ? '140' : '160');
+    expect(fake.rpcCalls('eq_bundle_recalc')).toHaveLength(1);
+    expect(fake.rpcCalls('eq_edit_order')).toHaveLength(0);
+  });
 });
