@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import About from './About';
-import { Rail } from './GuestHome';
+import { Rail, telegramPostUrl } from './GuestHome';
 
 // Условия приемки: docs/GUEST_ABOUT_V3_ACCEPTANCE.md (#1258)
 const renderGuest = (role: 'guest' | null = 'guest', onChangeRole = () => undefined) => render(<About role={role} onChangeRole={onChangeRole} />);
@@ -13,7 +13,9 @@ describe('#1258 гостевая «О клубе» V3', () => {
   it('В1–В3: шапка, одна кнопка записи, чат администратора и выбор роли', () => {
     let chose = false;
     renderGuest('guest', () => { chose = true; });
-    expect(screen.getByRole('img', { name: 'KICKSAPP' })).toHaveAttribute('src', '/icon-192.png');
+    // клубный логотип (не KICKSAPP), декоративный: рядом тот же текст в заголовке
+    expect(document.querySelector('.gv-brand img')).toHaveAttribute('src', '/img/club-logo.jpg');
+    expect(screen.queryByRole('img', { name: 'KICKSAPP' })).toBeNull();
     expect(screen.getByRole('heading', { level: 1, name: 'FC KickStart Tbilisi' })).toBeInTheDocument();
     expect(screen.getByText('Детская футбольная школа')).toBeInTheDocument();
     expect(screen.getByText('Первая тренировка')).toBeInTheDocument();
@@ -25,10 +27,9 @@ describe('#1258 гостевая «О клубе» V3', () => {
     expect(screen.getByRole('button', { name: 'Назад' })).toBeInTheDocument();
   });
 
-  it('публичный вход: те же блоки, кнопки «Выбрать роль» нет, заявки не проверяются', () => {
+  it('публичный вход: те же блоки, заявки не проверяются', () => {
     renderGuest(null);
     expect(screen.getByRole('button', { name: 'Записаться на пробную' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Выбрать роль/ })).toBeNull();
     expect(screen.getByRole('heading', { name: 'Жизнь клуба' })).toBeInTheDocument();
     expect(fake.rpcCalls('my_trials')).toHaveLength(0);
   });
@@ -55,7 +56,7 @@ describe('#1258 гостевая «О клубе» V3', () => {
     expect(within(rail).getAllByText(/Узнать, кто ведет/)).toHaveLength(2);
   });
 
-  it('В8–В9: «Сейчас в клубе», «Жизнь клуба» и переходы без вымышленных новостей', () => {
+  it('В8–В9: «Сейчас в клубе» и «Жизнь клуба»: сборы и чемпионаты не повторяются', () => {
     renderGuest();
     const now = screen.getByRole('group', { name: 'Сейчас в клубе' });
     expect(within(now).getByText('2–9 января · Hotel Surami')).toBeInTheDocument();
@@ -65,12 +66,8 @@ describe('#1258 гостевая «О клубе» V3', () => {
     fireEvent.click(within(screen.getByRole('group', { name: 'Сейчас в клубе' })).getByRole('button', { name: /^Чемпионаты/ }));
     expect(screen.getByRole('heading', { name: 'Чемпионаты сезона 2026/27' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
-    fireEvent.click(screen.getByRole('button', { name: /^Зимние сборы/ }));
-    expect(screen.getByText('Тренировочная программа')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
-    fireEvent.click(screen.getByRole('button', { name: /^Где играют наши команды/ }));
-    expect(screen.getByRole('heading', { name: 'Чемпионаты сезона 2026/27' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
+    expect(screen.queryByRole('button', { name: /^Зимние сборы/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Где играют/ })).toBeNull();
     expect(screen.getByRole('link', { name: 'Наш канал' })).toHaveAttribute('href', 'https://t.me/fc_kickstart_tbs');
     fireEvent.click(screen.getByRole('button', { name: /^Все новости/ }));
     expect(screen.getByRole('heading', { name: 'Новости' })).toBeInTheDocument();
@@ -127,24 +124,99 @@ describe('#1258 гостевая «О клубе» V3', () => {
     vi.stubGlobal('Image', BrokenImage);
     renderGuest();
     await screen.findByRole('button', { name: /Winter Camp 2027/ });
-    await vi.waitFor(() => expect(document.querySelectorAll('.gv-topic img')).toHaveLength(0));
-    expect(document.querySelectorAll('.gv-topic-ph')).toHaveLength(2);
-    expect(document.querySelectorAll('.gv-spot .gv-art')).toHaveLength(2);
+    await vi.waitFor(() => expect(document.querySelectorAll('.gv-spot .gv-art')).toHaveLength(2));
     expect(document.querySelector<HTMLElement>('.gv-hero')?.style.background).not.toContain('url(');
     expect(screen.getByRole('button', { name: 'Записаться на пробную' })).toBeInTheDocument();
   });
 
-  it('Рг1: родитель, ребенок и тренер без групп видят прежний главный экран', () => {
-    const { unmount } = render(<About role="parent" cabinet onBack={() => undefined} onChangeRole={() => undefined} />);
-    expect(screen.queryByText('Первая тренировка')).toBeNull();
-    expect(screen.getByRole('button', { name: /^Филиалы/ })).toBeInTheDocument();
-    unmount();
-    const c = render(<About role="child" onChangeRole={() => undefined} />);
-    expect(screen.queryByText('Первая тренировка')).toBeNull();
-    expect(screen.getByRole('button', { name: /^Филиалы/ })).toBeInTheDocument();
-    c.unmount();
+  it('Рг1: тренер без групп видит прежний главный экран', () => {
     render(<About role="coach" onChangeRole={() => undefined} />);
     expect(screen.queryByText('Первая тренировка')).toBeNull();
     expect(screen.getByRole('button', { name: /^Филиалы/ })).toBeInTheDocument();
+  });
+
+  it('Я1: родитель в кабинете: тот же вид без записи на пробную, с экипировкой, без материалов', () => {
+    render(<About role="parent" cabinet onBack={() => undefined} onOrder={() => undefined} onChangeRole={() => undefined} />);
+    expect(screen.queryByText('Первая тренировка')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Записаться на пробную' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Написать администратору' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Выбрать роль|Сменить роль/ })).toBeNull();
+    expect(screen.getByRole('group', { name: 'Тренеры' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Сейчас в клубе' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Экипировка/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Все новости/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Материалы клуба/ })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Наш канал' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Индивидуальные/ }));
+    expect(screen.getByText(/Запись на занятия/)).toBeInTheDocument(); // у родителя запись в приложении, а не чат
+  });
+
+  it('Я2: ребенок: без чата администратора и тренеров, со сменой роли и экипировкой', () => {
+    let changed = false;
+    render(<About role="child" onChangeRole={() => { changed = true; }} />);
+    expect(screen.queryByText('Первая тренировка')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Написать администратору' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Тренеры' })).toBeNull();
+    expect(screen.getByRole('button', { name: /^Экипировка/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Материалы клуба/ })).toBeInTheDocument();
+    expect(fake.rpcCalls('my_trials')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: /^Сменить роль/ }));
+    expect(changed).toBe(true);
+  });
+
+  it('Я3: родитель с подтвержденной заявкой видит «Мои заявки»', async () => {
+    fake.rpc.my_trials = () => [{ id: 't1', stage: 'initial', revision: 1, full_name: 'Test Kid', birth_year: 2017, group_name: null, starts_at: null, instructions: null, applicant_name: null, applicant_birth: null, link_state: null }];
+    render(<About role="parent" cabinet onBack={() => undefined} onChangeRole={() => undefined} />);
+    expect(await screen.findByRole('button', { name: /^Мои заявки/ })).toBeInTheDocument();
+  });
+
+  const news = (id: string, title: string, at: string) => ({ id, slug: null, title, body: `Текст ${title}`, audience: 'both', status: 'published', sort_order: 1, author_id: 'u', author_name: 'Admin', editor_id: null, editor_name: null, link_url: null, link_label: null, created_at: at, updated_at: at, published_at: at, section: 'news' });
+
+  it('Н1: «Жизнь клуба» показывает два последних опубликованных материала из «Новостей», открытие ведет в статью и «Назад» в список', async () => {
+    fake.db.club_articles = [
+      news('a1', 'Победа U10', '2026-12-10T10:00:00Z'),
+      news('a2', 'Набор в группы', '2026-12-12T10:00:00Z'),
+      { ...news('a3', 'Черновик', '2026-12-13T10:00:00Z'), status: 'draft' },
+      { ...news('a4', 'Для родителей', '2026-12-14T10:00:00Z'), audience: 'parent' },
+    ];
+    renderGuest();
+    const first = await screen.findByRole('button', { name: /Набор в группы/ });
+    expect(screen.getByRole('button', { name: /Победа U10/ })).toBeInTheDocument();
+    expect(screen.queryByText('Черновик')).toBeNull();
+    expect(screen.queryByText('Для родителей')).toBeNull();
+    fireEvent.click(first);
+    expect(await screen.findByRole('heading', { name: 'Набор в группы' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
+    expect(await screen.findByRole('heading', { name: 'Новости' })).toBeInTheDocument();
+  });
+
+  it('Н3: новость со ссылкой на пост канала открывает пост в Telegram, а чужая ссылка и новость без ссылки ведут в статью', async () => {
+    fake.db.club_articles = [
+      { ...news('a1', 'Пост канала', '2026-12-14T10:00:00Z'), link_url: 'https://t.me/fc_kickstart_tbs/123' },
+      { ...news('a2', 'Внешняя ссылка', '2026-12-12T10:00:00Z'), link_url: 'https://example.com/x' },
+    ];
+    renderGuest();
+    const post = await screen.findByRole('link', { name: /Пост канала/ });
+    expect(post).toHaveAttribute('href', 'https://t.me/fc_kickstart_tbs/123');
+    expect(post).toHaveAttribute('target', '_blank');
+    expect(screen.queryByRole('link', { name: /Внешняя ссылка/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Внешняя ссылка/ }));
+    expect(await screen.findByRole('heading', { name: 'Внешняя ссылка' })).toBeInTheDocument();
+  });
+
+  it('Н4: только https-ссылки на t.me и telegram.me считаются постом канала', () => {
+    expect(telegramPostUrl('https://t.me/fc_kickstart_tbs/5')).toBe('https://t.me/fc_kickstart_tbs/5');
+    expect(telegramPostUrl('https://telegram.me/chan/5')).toBe('https://telegram.me/chan/5');
+    for (const bad of [null, '', 'http://t.me/chan/5', 'https://t.me.evil.com/5', 'https://evil.com/t.me/5', 'javascript:alert(1)', 'https://t.me/a b']) expect(telegramPostUrl(bad), String(bad)).toBeNull();
+  });
+
+  it('Н2: нет материалов или ошибка загрузки: карточек нет, остальное работает', async () => {
+    fake.db.club_articles = [];
+    const { unmount } = renderGuest();
+    await vi.waitFor(() => expect(document.querySelectorAll('.gv-skel')).toHaveLength(0));
+    expect(document.querySelectorAll('.gv-topic')).toHaveLength(0);
+    expect(screen.getByRole('button', { name: /^Все новости/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Записаться на пробную' })).toBeEnabled();
+    unmount();
   });
 });
