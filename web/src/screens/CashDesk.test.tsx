@@ -315,10 +315,14 @@ describe('«Прием оплат»', () => {
     expect(screen.queryByText('Дождевик')).not.toBeInTheDocument();
   });
 
-  it('экипировка: платеж уходит с ключом запроса; повтор после ошибки с теми же данными шлет тот же ключ (#471, 0188)', async () => {
+  it.each(['ответ с ошибкой', 'обрыв связи'])('экипировка: %s — повтор с теми же данными шлет тот же ключ (#471, 0188)', async failure => {
     seed();
     let n = 0;
-    fake.rpc.eq_add_payment = () => (++n === 1 ? { error: { message: 'network' } } : 160);
+    fake.rpc.eq_add_payment = () => {
+      if (++n > 1) return 160;
+      if (failure === 'обрыв связи') return Promise.reject(new Error('Failed to fetch'));
+      return { error: { message: 'network' } };
+    };
     await openPlayer();
     await screen.findByText(/к оплате:/);
     const c = card('Форма + Куртка');
@@ -739,7 +743,7 @@ describe('«Прием оплат»: платежи дня', () => {
     await screen.findByRole('heading', { name: /Внесено сегодня.*165 ₾/ });
     cancelViaMenu();
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Отменить оплату' }));
-    await waitFor(() => expect(fake.writes('payments', 'insert')).toEqual([expect.objectContaining({ amount: -165, for_month: '2099-11-01', method: 'Перевод' })]));
+    await waitFor(() => expect(fake.writes('payments', 'insert')).toEqual([{ player_id: 'p1', cancels: 'a1', paid_on: today(), amount: -165, for_month: '2099-11-01', method: 'Перевод' }]));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Действия: Иванов Петр' })).toBeNull());
   });
   it('два одинаковых платежа за день: отмена уходит со ссылкой на выбранный платеж и гасит только его', async () => {
