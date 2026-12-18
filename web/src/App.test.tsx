@@ -449,3 +449,29 @@ describe('первый вход: выбор роли и переход в гос
     expect(fake.rpcCalls('set_my_role')).toHaveLength(1);
   });
 });
+
+describe('вкладка «Профиль» ребенка (ПР-1, ПР-2, ПР-8)', () => {
+  it('привязанный ребенок: пять вкладок, «Профиль» открывает свой экран, «Сменить роль» остается в «О клубе»', async () => {
+    fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'child' }];
+    fake.db.child_links = [{ user_id: 'u', player_id: 'own', players: { id: 'own', full_name: 'Саша', groups: { name: 'U9' } } }];
+    fake.db.match_players = [];
+    render(<App />);
+    expect(await labels()).toEqual(['Главная', 'Матчи', 'Расписание', 'О клубе', 'Профиль']);
+    fireEvent.click((await bar()).getByRole('button', { name: 'Профиль' }));
+    expect(await screen.findByRole('heading', { name: 'Профиль' })).toBeInTheDocument();
+    expect(await current()).toEqual(['Профиль']);
+    expect(screen.getByText('Мой профиль игрока')).toBeInTheDocument();
+    fireEvent.click((await bar()).getByRole('button', { name: 'О клубе' }));
+    expect(await screen.findByRole('button', { name: 'Сменить роль' })).toBeInTheDocument();
+  });
+
+  it('ребенок без привязки: «Профиль» есть, строк про игрока нет', async () => {
+    fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'child' }];
+    fake.db.child_links = [];
+    render(<App />);
+    expect(await labels()).toEqual(['Главная', 'Расписание', 'О клубе', 'Профиль']);
+    fireEvent.click((await bar()).getByRole('button', { name: 'Профиль' }));
+    expect(await screen.findByRole('button', { name: 'Выйти' })).toBeInTheDocument();
+    expect(screen.queryByText('Мой профиль игрока')).toBeNull();
+  });
+});

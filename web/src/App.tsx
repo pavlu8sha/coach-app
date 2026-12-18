@@ -34,6 +34,7 @@ import Group from './screens/Group';
 import Sessions from './screens/Sessions';
 import ChildHome, { ChildCode, type ChildPlayer } from './screens/ChildHome';
 import ChildMatches from './screens/ChildMatches';
+import ChildProfile from './screens/ChildProfile';
 import { compareGroups, errMsg, setGroupOrder, type CoachGroup } from './lib/coach';
 import { MobileTabs } from './ui/MobileTabs';
 import { coachBar } from './lib/coachMenu';
@@ -294,7 +295,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
   // Разделы, доступные роли сейчас: после перезагрузки сохраненный раздел поднимается, только если он в этом списке (права проверяются заново)
   const guestOnly = !admin && !coach && !locAdmin && !hasKids;
   const allowedRoots: string[] =
-    guestOnly && role === 'child' ? ['home', 'matches', 'schedule', 'about']
+    guestOnly && role === 'child' ? ['home', 'matches', 'schedule', 'about', 'profile']
     : guestOnly && role !== 'parent' ? ['about', 'schedule']
     : admin ? [...bar, 'more']
     : coach ? [...coachBar(false).map(i => i.value as string), ...(locAdmin ? ['cash'] : [])]
@@ -350,7 +351,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
   // Ребенок: свои баллы и матчи после ввода кода от родителя, плюс расписание клуба
   if (!admin && !coach && !locAdmin && !hasKids && role === 'child') {
     if (!childLoaded) return <Splash />;
-    const ct: 'home' | 'matches' | 'schedule' | 'about' = tab === 'matches' || tab === 'schedule' || tab === 'about' ? tab : 'home';
+    const ct: 'home' | 'matches' | 'schedule' | 'about' | 'profile' = tab === 'matches' || tab === 'schedule' || tab === 'about' || tab === 'profile' ? tab : 'home';
     const linked = childPlayer !== null;
     const cur = !linked && ct === 'matches' ? 'home' : ct;
     return (
@@ -364,6 +365,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
             ...(linked ? [{ value: 'matches' as const, label: tr('Матчи'), icon: 'trophy' as const }] : []),
             { value: 'schedule', label: tr('Расписание'), icon: 'calendar' },
             { value: 'about', label: tr('О клубе'), icon: 'info' },
+            { value: 'profile', label: tr('Профиль'), icon: 'user' },
           ]}
         >
           {cur === 'home' ? (
@@ -372,6 +374,8 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
             <ChildMatches player={childPlayer} />
           ) : cur === 'schedule' ? (
             linked ? <ChildSchedule key={childPlayer?.id} /> : <Schedule all editable={false} />
+          ) : cur === 'profile' ? (
+            <ChildProfile player={childPlayer} onChangeRole={() => (preview ? exitPreview() : setChangingRole(true))} />
           ) : (
             <About role={role} onChangeRole={() => (preview ? exitPreview() : setChangingRole(true))} />
           )}

@@ -2378,6 +2378,11 @@ export const EN: Record<string, string> = {
   // Меню, выход без сохранения, статусы заказа экипировки
   'Касса': 'Cash desk',
   'Главная': 'Home',
+  'Мой профиль игрока': 'My player profile',
+  'Карточка, матчи, баллы, тренировки': 'Card, matches, points, training',
+  'Привязка к игроку': 'Linked player',
+  'Привязан к игроку {name}. Отвязать может родитель.': 'Linked to player {name}. Only a parent can unlink.',
+  'Родитель, ребенок, гость, тренер': 'Parent, child, guest, coach',
   'Уйти без сохранения?': 'Leave without saving?',
   'Введенные изменения не сохранятся.': 'Your changes won\'t be saved.',
   'Уйти': 'Leave',
