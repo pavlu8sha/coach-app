@@ -189,11 +189,25 @@ describe('«Дополнительные»', () => {
     fake.db.extra_sessions[0].cancelled_at = '2099-01-01T00:00:00Z';
     fake.db.extra_sessions[0].cancel_reason = 'Дождь';
     render(<Extra />);
-    expect(await screen.findByText(/Отменена/)).toBeInTheDocument();
+    expect(await screen.findByText('Отменена')).toHaveClass('ks-pill', 'danger');
     fireEvent.click(screen.getByText('10.01.2099 · 20 ₾'));
     expect(await screen.findByText(/Тренировка отменена: Дождь/)).toBeInTheDocument();
     expect(screen.queryByText('Записать игрока')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Отметить оплату' })).toBeNull();
+  });
+
+  it('shows a danger badge only for cancelled sessions in English', async () => {
+    seed();
+    fake.db.extra_sessions.push({ ...fake.db.extra_sessions[0], id: 'e2', place: 'Cancelled fixture', cancelled_at: '2099-01-01T00:00:00Z' });
+    setLangForTests('en');
+    try {
+      render(<Extra />);
+      expect(await screen.findByRole('button', { name: /Cancelled fixture.*Cancelled/ })).toBeEnabled();
+      expect(screen.getByText('Cancelled')).toHaveClass('ks-pill', 'danger');
+      expect(within(screen.getByRole('button', { name: /Зал/ })).queryByText('Cancelled')).not.toBeInTheDocument();
+    } finally {
+      setLangForTests(null);
+    }
   });
 
   it('очередь ожидания видна администратору в карточке тренировки', async () => {

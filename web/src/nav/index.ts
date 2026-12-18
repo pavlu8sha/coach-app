@@ -1,4 +1,4 @@
-export { NavProvider, NavRoot, NavEntry, useActiveRoot, useNav, useNavScope, useNavState, useNavStore, useResetNav, useRestoreScroll, useSubEntry, resetDetachedNav } from './react';
+export { NavProvider, NavRoot, NavEntry, useActiveRoot, useNav, useNavScope, useNavState, useNavStore, useResetNav, useRestoreScroll, prefersReducedMotion, scrollActiveTop, useSubEntry, resetDetachedNav } from './react';
 export { NavStore, type NavEntry as NavEntryData } from './store';
 export { dirtyGuard, useDirtyGuard, useDirtySignature } from './dirtyGuard';
 export { default as DirtyGuardHost } from './DirtyGuardHost';
