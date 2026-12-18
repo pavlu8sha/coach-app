@@ -73,8 +73,8 @@ export function Shell() {
     <NavProvider initial="home">
       {preview && (
         <div role="status" style={{ position: 'sticky', top: 0, zIndex: 20, display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between', padding: '8px 16px', background: 'var(--ks-primary, #14213d)', color: 'var(--ks-on-primary, #fff)', fontSize: 14 }}>
-          <span>Режим просмотра: {PREVIEW_LABEL[preview]}</span>
-          <button type="button" className="ks-btn sm" style={{ width: 'auto' }} onClick={() => setPreview(null)}>Выйти</button>
+          <span>{tr('Режим просмотра: {x}', { x: tr(PREVIEW_LABEL[preview]) })}</span>
+          <button type="button" className="ks-btn sm" style={{ width: 'auto' }} onClick={() => setPreview(null)}>{tr('Выйти')}</button>
         </div>
       )}
       <ShellInner preview={preview} setPreview={setPreview} />
@@ -124,7 +124,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
     try {
       // saveMyRole не бросает: ошибка RPC и сетевой сбой приходят как { ok: false, message } (#705)
       const res = await saveMyRole('guest');
-      if (!res.ok) return setGuestError(res.text);
+      if (!res.ok) return setGuestError(tr(res.text));
       setRole('guest');
       setTab('about');
     } finally {
