@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { ADMIN_CHAT, BRANCHES, CAMP, CLUB_CHANNEL } from '../lib/clubInfo';
 import { supabase } from '../lib/supabase';
-import { allowedAudiences, articleDate, articleExcerpt } from '../lib/articles';
+import { allowedAudiences, articleDate, articleExcerpt, safeHttpUrl } from '../lib/articles';
 import { usePhoto } from '../lib/photos';
 import { ListRow } from '../ui/components';
 import { Art, COVER_COLORS, CoverTile, type CoverId } from '../ui/Cover';
@@ -10,7 +10,15 @@ import { tr } from '../i18n';
 
 export type GuestSection = 'branches' | 'champ' | 'individual' | 'gk' | 'camp' | 'equipment';
 export type HomeVariant = 'guest' | 'parent' | 'child';
-type NewsItem = { id: string; title: string; body: string; published_at: string | null; updated_at: string };
+type NewsItem = { id: string; title: string; body: string; link_url: string | null; published_at: string | null; updated_at: string };
+
+// Пост канала: ссылка вида t.me/<канал>/<номер>. Такую новость карточка открывает сразу в Telegram, остальные ведут в статью.
+export function telegramPostUrl(raw: string | null | undefined): string | null {
+  const url = safeHttpUrl(raw);
+  if (!url) return null;
+  const u = new URL(url);
+  return u.protocol === 'https:' && (u.hostname === 't.me' || u.hostname === 'telegram.me') ? url : null;
+}
 export type TrialsState = 'unknown' | 'none' | 'some' | 'error';
 
 // Фото считается рабочим, пока оно не сообщило об ошибке: тогда блок показывает штатную цветную обложку (#1258)
@@ -112,7 +120,7 @@ function LifeNews({ audience, onOpen }: { audience: 'guest' | 'parent'; onOpen: 
     void (async () => {
       const r = await supabase
         .from('club_articles')
-        .select('id,title,body,published_at,updated_at')
+        .select('id,title,body,link_url,published_at,updated_at')
         .eq('status', 'published')
         .eq('section', 'news')
         .in('audience', allowedAudiences(audience))
@@ -127,12 +135,18 @@ function LifeNews({ audience, onOpen }: { audience: 'guest' | 'parent'; onOpen: 
   const [a, b] = COVER_COLORS.channel;
   return (
     <>
-      {items.map(n => (
-        <button key={n.id} type="button" className="gv-topic" onClick={() => onOpen(n.id)}>
-          <span className="gv-topic-ph" aria-hidden="true" style={{ background: `linear-gradient(145deg, ${a}, ${b})` }}><Art id="channel" size={40} /></span>
-          <span className="gv-topic-txt"><b>{n.title}</b><small>{articleDate(n.published_at ?? n.updated_at)} · {articleExcerpt(n.body, 60)}</small></span>
-        </button>
-      ))}
+      {items.map(n => {
+        const post = telegramPostUrl(n.link_url);
+        const inner = (
+          <>
+            <span className="gv-topic-ph" aria-hidden="true" style={{ background: `linear-gradient(145deg, ${a}, ${b})` }}><Art id="channel" size={40} /></span>
+            <span className="gv-topic-txt"><b>{n.title}</b><small>{articleDate(n.published_at ?? n.updated_at)} · {articleExcerpt(n.body, 60)}</small></span>
+          </>
+        );
+        return post
+          ? <a key={n.id} className="gv-topic" href={post} target="_blank" rel="noreferrer">{inner}</a>
+          : <button key={n.id} type="button" className="gv-topic" onClick={() => onOpen(n.id)}>{inner}</button>;
+      })}
     </>
   );
 }
