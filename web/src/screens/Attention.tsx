@@ -12,6 +12,8 @@ import { tr } from '../i18n';
 // поэтому ее результат держится 5 минут и не пересчитывается при каждом открытии «Еще».
 // Недошедшие уведомления — функция notifications_failed_recent (0336): таблица уведомлений клиенту закрыта.
 // Строка ведет в «Журнал уведомлений» (#712, PR #1189), как только этот раздел есть в меню; до того она без перехода.
+// Без прыжка при загрузке (18.12.2026): первое открытие — заглушка из строк геометрии ListRow вместо однострочного
+// текста; повторное — последний показанный набор строк сразу, с тихим обновлением (урок 2026-11-26 в CLAUDE.md).
 
 export type SignalId = 'leads' | 'cancel' | 'debts' | 'notify';
 /** Куда ведет строка: раздел и состояние его экрана (вкладка), как если бы администратор открыл его сам. */
@@ -35,12 +37,14 @@ let debtCache: { at: number; players: number; sum: number } | null = null;
 // Поколение кэша: ответ, пришедший после выхода или смены пользователя, не попадает в кэш нового пользователя.
 let generation = 0;
 let lastAuthUser: string | undefined;
-/** Сброс кэша сводки долгов (тесты и принудительное обновление). */
-export const resetAttentionCache = () => { debtCache = null; generation++; lastAuthUser = undefined; };
+// Последний показанный набор строк блока и поколение, в котором он получен: повторное открытие «Еще» рисует его сразу.
+let lastSignals: { gen: number; signals: Signal[] } | null = null;
+/** Сброс кэша сводки долгов и последних строк блока (тесты и принудительное обновление). */
+export const resetAttentionCache = () => { debtCache = null; lastSignals = null; generation++; lastAuthUser = undefined; };
 /** Событие входа/выхода: при выходе и смене пользователя сводка долгов прежнего пользователя забывается. */
 export function attentionAuthEvent(ev: string, session: { user?: { id?: string } } | null): void {
   const id = session?.user?.id;
-  if (ev === 'SIGNED_OUT' || (id && lastAuthUser && id !== lastAuthUser)) { debtCache = null; generation++; }
+  if (ev === 'SIGNED_OUT' || (id && lastAuthUser && id !== lastAuthUser)) { debtCache = null; lastSignals = null; generation++; }
   if (ev === 'SIGNED_OUT') lastAuthUser = undefined;
   else if (id) lastAuthUser = id;
 }
@@ -94,13 +98,39 @@ const subOf = (s: Signal): string => {
   return tr('Игроков с долгом: {x}, всего {x2}', { x: String(s.count), x2: gel(s.sum ?? 0) });
 };
 
+/** Запомненные строки, если они получены текущим пользователем (после выхода и смены пользователя их нет). */
+const remembered = (): Signal[] | null => (lastSignals && lastSignals.gen === generation ? lastSignals.signals : null);
+
+/** Заглушка на время первой загрузки: две строки той же геометрии, что ListRow с заголовком и подписью в одну и две строки. */
+function AttentionSkeleton() {
+  return (
+    <div role="status" aria-label={tr('Проверяю заявки, отмены, долги и уведомления…')}>
+      <div aria-hidden="true">
+        {[2, 3].map(lines => (
+          <div className="ks-skel" key={lines}>
+            <span className="t">
+              <i style={{ width: '45%' }} />
+              <i style={{ width: '85%' }} />
+              {lines > 2 && <i style={{ width: '60%' }} />}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Блок «Требует внимания» вверху «Еще»: только строки, где есть что делать, или ошибка загрузки. */
 export default function Attention({ onOpen }: { onOpen: (t: SignalTarget) => void }) {
-  const [signals, setSignals] = useState<Signal[] | null>(null);
+  const [signals, setSignals] = useState<Signal[] | null>(remembered);
   const [reload, setReload] = useState(0);
   useEffect(() => {
     let live = true;
-    void loadSignals(reload > 0).then(s => { if (live) setSignals(s); });
+    const gen = generation;
+    void loadSignals(reload > 0).then(s => {
+      if (gen === generation) lastSignals = { gen, signals: s };
+      if (live) setSignals(s);
+    });
     return () => { live = false; };
   }, [reload]);
 
@@ -108,7 +138,7 @@ export default function Attention({ onOpen }: { onOpen: (t: SignalTarget) => voi
   return (
     <div className="ks-attention">
       <p className="ks-label">{tr('Требует внимания')}</p>
-      {!signals ? <p className="muted">{tr('Проверяю заявки, отмены, долги и уведомления…')}</p>
+      {!signals ? <AttentionSkeleton />
         : shown.length === 0 ? <p className="muted">{tr('Новых заявок, отмен без решения, долгов и недошедших уведомлений нет')}</p>
         : shown.map(s => (
           <ListRow
