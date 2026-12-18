@@ -150,7 +150,8 @@ h3 { font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; color
   cursor: pointer;
 }
 .attendance-filter:disabled { opacity: .55; cursor: default; }
-.attendance-filter:enabled:hover { box-shadow: inset 0 0 0 1px var(--accent); }
+/* На телефоне :hover залипает на последней нажатой строке: обводка только для мыши */
+@media (hover: hover) { .attendance-filter:enabled:hover { box-shadow: inset 0 0 0 1px var(--accent); } }
 .attendance-filter[aria-pressed="true"] {
   background: var(--accent);
   color: var(--accent-fg);
