@@ -876,6 +876,7 @@ with m(migration, applied) as (values
       and p.prosrc like '%champ_guest_scope%' and p.prosrc like '%fee is managed in match details%'
       and not has_function_privilege('anon', p.oid, 'execute')
       and has_function_privilege('authenticated', p.oid, 'execute'))
+  ), false)),
   -- 0351 (#723): закрытие без оплаты доп. тренировки и визита за плату
   ('0351_service_waive', coalesce((
     (select count(*) from information_schema.columns where table_schema = 'public' and table_name in ('extra_bookings', 'own_visits')
