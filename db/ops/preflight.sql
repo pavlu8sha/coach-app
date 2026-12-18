@@ -855,6 +855,14 @@ with m(migration, applied) as (values
   ('0333_player_tournament_ratings', coalesce(to_regprocedure('public.player_tournament_ratings(uuid)') is not null
     and has_function_privilege('authenticated', to_regprocedure('public.player_tournament_ratings(uuid)'), 'execute')
     and not has_function_privilege('anon', to_regprocedure('public.player_tournament_ratings(uuid)'), 'execute'), false)),
+  ('0337_match_fee_save', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_fee_save(uuid,uuid[],numeric,jsonb)')
+      and p.prosecdef and p.proconfig @> array['search_path=public, pg_temp']
+      and p.prosrc like '%order by f.player_id for update%' and p.prosrc like '%match fees changed%'
+      and p.prosrc like '%champ_guest_scope%' and p.prosrc like '%fee is managed in match details%'
+      and not has_function_privilege('anon', p.oid, 'execute')
+      and has_function_privilege('authenticated', p.oid, 'execute'))
+  ), false)),
   ('0334_definer_search_path_helpers', coalesce(((select p.prosecdef and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = to_regprocedure('public.has_location_admin()')) and (select p.prosecdef and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = to_regprocedure('public.my_locations()')) and (select p.prosecdef and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = to_regprocedure('public.my_children()')) and (select p.prosecdef and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = to_regprocedure('public.my_tournaments()'))), false)),
   ('0335_player_sex', coalesce((
     exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'players' and column_name = 'sex')
