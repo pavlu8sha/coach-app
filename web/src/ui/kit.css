@@ -737,6 +737,9 @@ main.page.ks-edit > *:not(h1) { animation: none; }
   .gv-spot { min-height: 188px; }
 }
 .gv-lineup button > span, .gv-head > button > span { margin-left: 4px; }
+.gv-hero-sub { font-size: 14px; opacity: .9; margin-top: 6px; }
+.gv-hero.gv-skel { height: auto; }
+.gv-lineup + .gv-head { margin-top: 2px; }
 .gv-skel { height: 84px; background: var(--ks-neutral-fill); border-color: transparent; cursor: default; }
 .gv-one > .ks-cover { width: 100%; min-height: 96px; }
 .gv-topic-txt b { display: block; }
