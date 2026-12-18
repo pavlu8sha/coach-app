@@ -32,8 +32,8 @@ describe('«О клубе» для гостя', () => {
     unmount();
     render(<About role="parent" onChangeRole={() => undefined} onBack={() => undefined} />);
     expect(screen.getByRole('button', { name: /^Экипировка/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Филиалы/ })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Сменить роль' })).toBeNull();
+    expect(screen.getByRole('button', { name: /^Все филиалы/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Сменить роль/ })).toBeNull();
   });
 
   it('гостю открываются материалы клуба и возвращаются назад', async () => {
@@ -163,7 +163,7 @@ describe('«О клубе» для гостя', () => {
   it('ребенок кнопки записи на пробную не видит (#235)', () => {
     render(<About role="child" onChangeRole={() => undefined} />);
     expect(screen.queryByRole('button', { name: 'Записаться на пробную' })).toBeNull();
-    expect(screen.getByRole('button', { name: /^Филиалы/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Все филиалы/ })).toBeInTheDocument();
   });
 
   it('лимит заявок: понятное сообщение', async () => {
