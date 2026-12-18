@@ -651,6 +651,8 @@ main.page.ks-still { animation: none; }
 .ks-camp-terms summary { font-weight: 700; cursor: pointer; min-height: var(--ks-tap); display: flex; align-items: center; }
 /* форма правки игрока: только вход экрана, без повторного проявления содержимого (мигание при открытии, 05.12.2026) */
 main.page.ks-edit > *:not(h1) { animation: none; }
+/* карточка игрока и форма «Изменить данные»: без входа экрана и проявления содержимого, иначе при открытии формы и возврате на карточку экран моргает (запись 18.12.2026) */
+main.page.ks-calm, main.page.ks-calm > *:not(h1) { animation: none; }
 
 /* Личная карточка игрока (К1): картинка 5:7 (рисует renderCardPng), поля и кнопки. Узкие экраны от 320 px. */
 .ks-pcard { display: block; width: 100%; max-width: 340px; aspect-ratio: 5 / 7; margin: 0 auto 16px; border-radius: 24px; box-shadow: 0 8px 24px rgba(10, 29, 70, 0.35); }
@@ -722,7 +724,7 @@ main.page.ks-edit > *:not(h1) { animation: none; }
 .gv-spot small { display: block; margin-top: 3px; font-size: 13px; }
 .gv-spot-txt { position: relative; min-width: 0; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.35); }
 .gv-art { position: absolute; right: -8px; top: -8px; opacity: 0.28; display: flex; transform: rotate(-8deg); }
-.gv-topic { display: flex; align-items: center; gap: 10px; width: 100%; margin-bottom: 8px; padding: 0 10px 0 0; font: inherit; font-size: 15px; text-align: left; color: var(--ks-text); background: var(--ks-surface); border: 1px solid var(--ks-border); border-radius: 16px; overflow: hidden; cursor: pointer; }
+.gv-topic { text-decoration: none; display: flex; align-items: center; gap: 10px; width: 100%; margin-bottom: 8px; padding: 0 10px 0 0; font: inherit; font-size: 15px; text-align: left; color: var(--ks-text); background: var(--ks-surface); border: 1px solid var(--ks-border); border-radius: 16px; overflow: hidden; cursor: pointer; }
 .gv-topic img, .gv-topic-ph { flex: none; width: 31%; height: 84px; object-fit: cover; display: flex; align-items: center; justify-content: center; color: #fff; }
 .gv-topic-txt { min-width: 0; overflow-wrap: anywhere; }
 .gv-topic small { margin-top: 4px; }
@@ -737,3 +739,9 @@ main.page.ks-edit > *:not(h1) { animation: none; }
   .gv-spot { min-height: 188px; }
 }
 .gv-lineup button > span, .gv-head > button > span { margin-left: 4px; }
+.gv-hero-sub { font-size: 14px; opacity: .9; margin-top: 6px; }
+.gv-hero.gv-skel { height: auto; }
+.gv-lineup + .gv-head { margin-top: 2px; }
+.gv-skel { height: 84px; background: var(--ks-neutral-fill); border-color: transparent; cursor: default; }
+.gv-one > .ks-cover { width: 100%; min-height: 96px; }
+.gv-topic-txt b { display: block; }
