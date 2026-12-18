@@ -13,12 +13,25 @@ local_db_guard "$PSQL" || exit 2
 $PSQL -q -d postgres -c "drop database if exists $DB" -c "create database $DB"
 run() { $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f "$1"; }
 
+fail=0
+# #914: preflight.sql выполняется на базе любой ранней стадии (после setup_local и после каждой миграции), а не только на полной.
+# Ссылка на таблицу или колонку, которой ещё нет, ломает весь preflight (уроки 2026-11-16, #914): такие проверки только через to_regclass и query_to_xml.
+pf_steps=0; pf_bad=0
+preflight_step() {
+  local err
+  if ! err=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/preflight.sql 2>&1 >/dev/null); then
+    echo "$err" | head -3; echo "not ok - preflight.sql падает на базе после $1"; fail=1; pf_bad=$((pf_bad + 1))
+  fi
+  pf_steps=$((pf_steps + 1))
+}
 run db/tests/setup_local.sql
+preflight_step setup_local.sql
 for f in db/migrations/*.sql; do
   echo "== $f"; run "$f"
+  preflight_step "${f##*/}"
 done
+[ "$pf_bad" = 0 ] && echo "ok - preflight.sql выполнен на $pf_steps стадиях базы (пустая и после каждой миграции)"
 
-fail=0
 # preflight.sql должен выполняться, не падать на отсутствующих объектах и на полной базе
 # показывать только APPLIED или SUPERSEDED. NOT_APPLIED/UNKNOWN — красный тест.
 echo "== db/ops/preflight.sql"
@@ -1128,6 +1141,9 @@ echo "== db/tests/concurrency_notifications_release.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_notifications_release.sh || fail=1
 # 0332 пересоздаёт notify_points_ledger из 0223, 0333 добавляет функцию рейтинга за турнир: на базе без них preflight не падает, строки дают NOT_APPLIED.
 preflight_partial "без 0332 и 0333" '0332_notify_points_rating_letter|0333_player_tournament_ratings' 0332_notify_points_rating_letter 0333_player_tournament_ratings
+# #914 A2.1: пакет make-apply-bundle.sh из настоящего вывода preflight.sql применяется без правок, равен поочерёдному применению и откатывается целиком при ошибке.
+echo "== db/tests/migration_bundle_apply.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_bundle_apply.sh || fail=1
 # Откат 0336 (#1004): функции нет, preflight дает NOT_APPLIED; повторное применение возвращает APPLIED и тест проходит.
 # Своя чистая база: к этому месту тесты конкурентности уже оставили в "$DB" свои клубы и уведомления, а тест 0336 считает точные числа.
 echo "== rollback 0336 (db/ops/rollback-0336-attention-notify-failed.sql)"
