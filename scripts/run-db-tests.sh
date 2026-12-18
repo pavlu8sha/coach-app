@@ -92,7 +92,10 @@ preflight_partial "без 0214" '0214_payment_idempotency' 0214_payment_idempote
 # 0262 зависит от my_children(), поэтому на базе без 0215 её тоже не применяем и ждём NOT_APPLIED.
 preflight_partial "без 0215 и 0262" '0215_my_children|0262_parent_match_totals' 0215_my_children 0262_parent_match_totals
 # 0231 (идемпотентность возврата за сбор, #721) самостоятельна: на базе без неё preflight не падает, строка 0231 даёт NOT_APPLIED.
-preflight_partial "без 0231" '0231_camp_refund_idempotency' 0231_camp_refund_idempotency
+# 0331 (способ оплаты в возврате за сбор, #719) зависит от 0231: при пропуске 0231 пропускается и 0331; строка 0231 при этом NOT_APPLIED.
+preflight_partial "без 0231 и 0331" '0231_camp_refund_idempotency|0331_camp_refund_method' 0231_camp_refund_idempotency 0331_camp_refund_method
+# без одной 0331 (0231 применена): строка 0331 NOT_APPLIED, строка 0231 остаётся APPLIED (проверяется ниже в test).
+preflight_partial "без 0331" '0331_camp_refund_method' 0331_camp_refund_method
 # 0216 (payment_set_method) самостоятельна: на базе без неё preflight не падает, строка 0216 даёт NOT_APPLIED.
 preflight_partial "без 0216" '0216_payment_set_method' 0216_payment_set_method
 # 0217 (my_link_requests, my_pending_consents) самостоятельна: на базе без неё preflight не падает, строка 0217 даёт NOT_APPLIED.
