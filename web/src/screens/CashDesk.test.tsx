@@ -1600,3 +1600,19 @@ it('#727: касса подтверждает филиал абонемента 
   await waitFor(() => expect(fake.rpcCalls('payment_add_at_branch')).toHaveLength(1));
   expect(fake.rpcCalls('payment_add_at_branch')[0]).toMatchObject({ pid: 'p1', branch: 'Ortachala', amt: 115 });
 });
+
+it.each([
+  ['session_guests', 'Доп. посещения'],
+  ['own_visits', 'Оплата за визит'],
+])('сбой визитов %s виден в кассе, после повтора возвращается сумма', async (table, section) => {
+  seed();
+  fake.db[table] = [{ session_id: 'v', player_id: 'p1', paid: false, amount: 17, sessions: null }];
+  fake.errors[table] = 'offline';
+  await openPlayer();
+  expect(await screen.findByText('Не удалось загрузить: ' + section + '.')).toBeInTheDocument();
+  expect(screen.getByText('Форма + Куртка')).toBeInTheDocument();
+  delete fake.errors[table];
+  fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+  await waitFor(() => expect(screen.queryByText('Список долгов неполный')).toBeNull());
+  expect(screen.getAllByText(/17 ₾/).length).toBeGreaterThan(0);
+});
