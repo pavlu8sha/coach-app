@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import { DirtyGuardHost, NavProvider, NavRoot } from '../nav';
 import More from './More';
-import { loadSignals, notifyTarget, resetAttentionCache, TARGETS } from './Attention';
+import { attentionAuthEvent, loadSignals, notifyTarget, resetAttentionCache, TARGETS } from './Attention';
 
 const inApp = (ui: React.ReactNode) => (
   <NavProvider initial="more">
@@ -69,6 +69,31 @@ describe('loadSignals: счет из уже хранимых данных', () =
     await loadSignals();
     expect(fake.rpcCalls('club_dues')).toHaveLength(1);
     await loadSignals(true);
+    expect(fake.rpcCalls('club_dues')).toHaveLength(2);
+  });
+
+  it('выход и смена пользователя забывают сводку долгов: новый администратор не видит чужие числа', async () => {
+    attentionAuthEvent('SIGNED_IN', { user: { id: 'admin-a' } });
+    expect((await loadSignals())[2]).toMatchObject({ count: 2 });
+    attentionAuthEvent('SIGNED_OUT', null);
+    fake.rpc.club_dues = () => [due('p9', 'Гоша', 10)];
+    attentionAuthEvent('SIGNED_IN', { user: { id: 'admin-b' } });
+    expect((await loadSignals())[2]).toMatchObject({ count: 1, sum: 10 });
+    expect(fake.rpcCalls('club_dues')).toHaveLength(2);
+    // смена пользователя без события выхода тоже сбрасывает кэш
+    fake.rpc.club_dues = () => DUES;
+    attentionAuthEvent('SIGNED_IN', { user: { id: 'admin-a' } });
+    expect((await loadSignals())[2]).toMatchObject({ count: 2 });
+    expect(fake.rpcCalls('club_dues')).toHaveLength(3);
+  });
+
+  it('ответ, пришедший после выхода, не попадает в кэш следующего пользователя', async () => {
+    attentionAuthEvent('SIGNED_IN', { user: { id: 'admin-a' } });
+    fake.rpc.club_dues = () => { attentionAuthEvent('SIGNED_OUT', null); return DUES; };
+    await loadSignals();
+    fake.rpc.club_dues = () => [];
+    attentionAuthEvent('SIGNED_IN', { user: { id: 'admin-b' } });
+    expect((await loadSignals())[2]).toMatchObject({ count: 0 });
     expect(fake.rpcCalls('club_dues')).toHaveLength(2);
   });
 

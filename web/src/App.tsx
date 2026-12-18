@@ -13,6 +13,7 @@ import Home from './screens/Home';
 import { pointsAuthEvent } from './screens/PointsLedger';
 import { myKidsAuthEvent } from './screens/MyKids';
 import { parentEquipmentAuthEvent } from './screens/ParentEquipment';
+import { attentionAuthEvent } from './screens/Attention';
 import { ownerRequestKeysAuthEvent } from './lib/ownerRequestKey';
 import Payments from './screens/Payments';
 import Players from './screens/Players';
@@ -246,6 +247,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
       pointsAuthEvent(ev, session);
       myKidsAuthEvent(ev, session);
       parentEquipmentAuthEvent(ev, session);
+      attentionAuthEvent(ev, session);
       ownerRequestKeysAuthEvent(ev, session);
       if (ev === 'SIGNED_OUT') {
         resetNav();

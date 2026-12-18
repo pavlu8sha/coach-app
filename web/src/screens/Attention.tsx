@@ -32,8 +32,18 @@ export const TARGETS: Partial<Record<SignalId, SignalTarget>> = {
 
 const DEBT_TTL = 5 * 60 * 1000;
 let debtCache: { at: number; players: number; sum: number } | null = null;
+// Поколение кэша: ответ, пришедший после выхода или смены пользователя, не попадает в кэш нового пользователя.
+let generation = 0;
+let lastAuthUser: string | undefined;
 /** Сброс кэша сводки долгов (тесты и принудительное обновление). */
-export const resetAttentionCache = () => { debtCache = null; };
+export const resetAttentionCache = () => { debtCache = null; generation++; lastAuthUser = undefined; };
+/** Событие входа/выхода: при выходе и смене пользователя сводка долгов прежнего пользователя забывается. */
+export function attentionAuthEvent(ev: string, session: { user?: { id?: string } } | null): void {
+  const id = session?.user?.id;
+  if (ev === 'SIGNED_OUT' || (id && lastAuthUser && id !== lastAuthUser)) { debtCache = null; generation++; }
+  if (ev === 'SIGNED_OUT') lastAuthUser = undefined;
+  else if (id) lastAuthUser = id;
+}
 
 async function countWhere(table: string, column: string, value: string): Promise<{ count: number | null; error: string | null }> {
   const r = await supabase.from(table).select('id', { count: 'exact', head: true }).eq(column, value);
@@ -43,12 +53,13 @@ async function countWhere(table: string, column: string, value: string): Promise
 
 async function loadDebts(force: boolean): Promise<{ count: number | null; sum?: number; error: string | null }> {
   if (!force && debtCache && Date.now() - debtCache.at < DEBT_TTL) return { count: debtCache.players, sum: debtCache.sum, error: null };
+  const gen = generation;
   const r = await supabase.rpc('club_dues');
   if (r.error) return { count: null, error: errMsg(r.error) };
   const byPlayer = new Map<string, number>();
   ((r.data ?? []) as { player_id: string; debt: number }[]).forEach(x => { const d = Number(x.debt); if (d > 0) byPlayer.set(x.player_id, (byPlayer.get(x.player_id) ?? 0) + d); });
   const sum = Math.round([...byPlayer.values()].reduce((s, x) => s + x, 0) * 100) / 100;
-  debtCache = { at: Date.now(), players: byPlayer.size, sum };
+  if (gen === generation) debtCache = { at: Date.now(), players: byPlayer.size, sum };
   return { count: byPlayer.size, sum, error: null };
 }
 
