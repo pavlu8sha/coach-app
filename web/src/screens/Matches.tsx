@@ -174,9 +174,7 @@ export default function Matches() {
   matches = matches.filter(m => !rsvpIds.has(m.id));
   const hasRsvpUpcoming = rsvpShown.some(isUpcomingRsvp);
   const hasRsvpPast = rsvpShown.some(r => !isUpcomingRsvp(r) && (r.lifecycle_status === 'cancelled' || !rsvpScored.has(r.match_id)));
-  // ближайшие: только матчи, где ребенок в составе (старый вид без приглашений); приглашения показывает блок подтверждения выше.
-  // Матч команды, на который ребенка не пригласили, сюда не попадает (правило Павла 18.12); «Результаты» команды остаются.
-  const upcoming = matches.filter(m => m.played_on >= t && m.goals_for === null && kids.some(k => parts.has(`${m.id}|${k.id}`))).reverse();
+  const upcoming = matches.filter(m => m.played_on >= t && m.goals_for === null).reverse();
   // сыгранные: со счетом, а также прошедшие без счета (например, товарищеские без результата): их тоже показываем, но в итоги команды они не входят
   const finished = (m: Match) => isResult(m) || m.played_on < t;
   const tourNames = [...new Set(matches.filter(finished).map(m => tours.get(m.id)).filter((n): n is string => Boolean(n)))].sort();
@@ -274,7 +272,7 @@ export default function Matches() {
           {upcoming.map(m => (
             <ListRow key={m.id} title={m.opponent ?? tr('Соперник уточняется')} sub={[sub(m), ...lines(m)]} end={<Pill tone="primary">{tr('Предстоит')}</Pill>} />
           ))}
-          {filter === 'upcoming' && upcoming.length === 0 && !hasRsvpUpcoming && !rsvpFailed && <EmptyState icon="trophy" title={tr('Нет ближайших матчей')} text={tr('Когда ребенка пригласят на матч, он появится здесь.')} />}
+          {filter === 'upcoming' && upcoming.length === 0 && !hasRsvpUpcoming && !rsvpFailed && <EmptyState icon="trophy" title={tr('Нет ближайших матчей')} text={tr('Когда матч появится в расписании группы, он будет здесь.')} />}
         </>
       )}
 

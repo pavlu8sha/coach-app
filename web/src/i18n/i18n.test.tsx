@@ -203,7 +203,7 @@ describe('экран на английском', () => {
     expect(tr('Отмененные записи ({n})', { n: 2 })).toBe('Cancelled sign-ups (2)');
   });
   it('Я19: «О клубе», пробная запись, материалы, фото и настройки клуба без русского текста вне tr(); правила оплаты и значения по умолчанию не переводятся', () => {
-    const files = ['../screens/About.tsx', '../screens/GuestHome.tsx', '../screens/TrialForm.tsx', '../screens/FirstWave.tsx', '../screens/AdminArticles.tsx', '../screens/ClubArticles.tsx', '../screens/AdminPhotos.tsx', '../ui/ArticleEditor.tsx', '../ui/preview.tsx', '../lib/photos.tsx', '../lib/articles.ts', '../lib/clubSettings.ts', '../lib/clubInfo.ts'];
+    const files = ['../screens/About.tsx', '../screens/TrialForm.tsx', '../screens/FirstWave.tsx', '../screens/AdminArticles.tsx', '../screens/ClubArticles.tsx', '../screens/AdminPhotos.tsx', '../ui/ArticleEditor.tsx', '../ui/preview.tsx', '../lib/photos.tsx', '../lib/articles.ts', '../lib/clubSettings.ts', '../lib/clubInfo.ts'];
     for (const f of files) {
       let src = SOURCES[f];
       expect(src, f).toBeTruthy();

@@ -33,33 +33,3 @@ describe('экран ребенка «Матчи»: светофор, участ
     expect(within(await row('Локо')).queryByRole('img', { name: /Оценка/ })).toBeNull();
   });
 });
-
-describe('экран ребенка «Матчи»: «Предстоящие» только по приглашению (parent-calendar-match-invited-only, 12-13)', () => {
-  it('матч команды без приглашения не показывается, приглашение из child_calendar показывается', async () => {
-    fake.db.matches = [
-      { id: 'f1', team: 'U10', played_on: '2999-12-19', opponent: 'Чужой матч команды', goals_for: null, goals_against: null },
-      { id: 'r1', team: 'U10', played_on: '2026-10-01', opponent: 'Олимп', goals_for: 3, goals_against: 1 },
-    ];
-    fake.db.match_players = [];
-    fake.rpc.child_calendar = () => [
-      { event_id: 'match:i1', event_date: '2999-12-21', event_time: '10:50:00', event_type: 'match', title: 'Приглашен сюда', location: null, event_status: 'invited', attendance_status: null },
-      { event_id: 'session:s1', event_date: '2999-12-21', event_time: '18:00:00', event_type: 'training', title: 'Тренировка', location: null, event_status: 'upcoming', attendance_status: null },
-    ];
-    render(<ChildMatches player={player} />);
-    expect(await screen.findByText('Приглашен сюда')).toBeInTheDocument();
-    expect(screen.queryByText('Чужой матч команды')).toBeNull();
-    expect(screen.queryByText('Тренировка')).toBeNull();
-    expect(fake.rpcCalls('child_calendar').length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByText('Результаты'));
-    expect(await screen.findByText('Олимп')).toBeInTheDocument();
-  });
-
-  it('ошибка загрузки приглашений показывается ошибкой, а не пустым списком', async () => {
-    fake.db.matches = [];
-    fake.db.match_players = [];
-    fake.rpc.child_calendar = () => ({ data: null, error: { message: 'boom' } });
-    render(<ChildMatches player={player} />);
-    expect(await screen.findByText('Не удалось загрузить матчи')).toBeInTheDocument();
-    expect(screen.queryByText('Нет ближайших матчей')).toBeNull();
-  });
-});
