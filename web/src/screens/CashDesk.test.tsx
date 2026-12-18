@@ -160,7 +160,7 @@ describe('«Прием оплат»', () => {
     expect(await screen.findByText('Этот платеж уже был записан ранее, второй не создан.')).toBeInTheDocument();
   });
 
-  it('абонемент: «Оплатить со скидкой», платеж записан, скидка упала, повтор: тот же ключ (duplicate), второй платеж не создается; повторяется только скидка (#724)', async () => {
+  it.each(['ошибка', 'обрыв связи'])('абонемент: %s при записи скидки, повтор с тем же ключом без второго платежа (#724)', async failure => {
     seed();
     let n = 0;
     fake.rpc.payment_add = ({req, amt, d, fm, mth}) => {
@@ -174,9 +174,10 @@ describe('«Прием оплат»', () => {
     fireEvent.change(within(sub).getByLabelText(/Сумма/), { target: { value: '60' } });
     fireEvent.click(screen.getByRole('button', { name: 'Перевод' }));
     fireEvent.click(within(sub).getByRole('button', { name: 'Оплатить со скидкой' }));
-    fake.errors.subscriptions = 'boom'; // платеж пройдет, скидка не запишется
+    if (failure === 'обрыв связи') fake.rejectsNext.subscriptions = 'Failed to fetch';
+    else fake.errors.subscriptions = 'boom';
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Оплатить' }));
-    expect(await screen.findByText(/Платеж записан, но скидку не применили/)).toBeInTheDocument();
+    expect(await screen.findByText(failure === 'обрыв связи' ? /Платеж записан. Ответ по скидке не получен/ : /Платеж записан, но скидку не применили/)).toBeInTheDocument();
     delete fake.errors.subscriptions;
     fireEvent.click(within(sub).getByRole('button', { name: 'Оплатить со скидкой' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Оплатить' }));
