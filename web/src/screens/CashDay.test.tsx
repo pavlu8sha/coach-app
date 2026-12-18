@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { today } from '../lib/coach';
 import { fake } from '../test/fakeSupabase';
@@ -44,4 +44,18 @@ it('не приписывает оплате состав одного из дв
   await screen.findByRole('heading', { name: /Внесено сегодня.*35/ });
   expect(screen.getByText('Экипировка, Перевод')).toBeVisible();
   expect(screen.queryByText(/Форма|Куртка/)).toBeNull();
+});
+
+it('при пустом ответе RPC скрывает итог и восстанавливает его только после успешного повтора', async () => {
+  fake.db.payments = [payment('a', 20, 'Игрок А')];
+  fake.rpc.cash_day_service = () => null;
+  render(<CashDesk />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('оплаты экипировки и занятий');
+  expect(screen.getByRole('heading', { name: 'Внесено сегодня' })).toBeVisible();
+  expect(screen.getByText('Игрок А')).toBeVisible();
+  expect(screen.queryByText('Всего')).toBeNull();
+  fake.rpc.cash_day_service = () => [{ id: 'b', amount: 5, method: 'Перевод', what: 'Экипировка', full_name: 'Игрок Б' }];
+  fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+  await screen.findByRole('heading', { name: /Внесено сегодня.*25 ₾/ });
+  expect(screen.queryByRole('alert')).toBeNull();
 });
