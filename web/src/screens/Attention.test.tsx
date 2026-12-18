@@ -197,3 +197,57 @@ describe('блок в «Еще»', () => {
     expect(TARGETS.notify).toEqual(notifyTarget());
   });
 });
+
+describe('без прыжка при загрузке (18.12.2026)', () => {
+  const status = () => screen.getByRole('status', { name: 'Проверяю заявки, отмены, долги и уведомления…' });
+
+  it('первое открытие: заглушка из двух строк геометрии ListRow, а не строка текста; потом сами строки', async () => {
+    more();
+    const s = status();
+    expect(s.querySelectorAll('.ks-skel')).toHaveLength(2);
+    expect(s.closest('.ks-attention')).not.toBeNull();
+    const b = await block();
+    expect(await within(b).findByText('Долги игроков')).toBeInTheDocument();
+    expect(within(b).queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('повторное открытие «Еще»: строки видны в первом кадре и тихо обновляются', async () => {
+    const first = more();
+    expect(await screen.findByText('Долги игроков')).toBeInTheDocument();
+    first.unmount();
+    fake.rpc.notifications_failed_recent = () => 5;
+    more();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByText('Долги игроков')).toBeInTheDocument();
+    expect(screen.getByText('3')).toBeInTheDocument();
+    expect(await screen.findByText('5')).toBeInTheDocument();
+  });
+
+  it('выход и вход другим администратором: строк прежнего нет ни в одном кадре', async () => {
+    attentionAuthEvent('SIGNED_IN', { user: { id: 'admin-a' } });
+    const first = more();
+    expect(await screen.findByText('Новые заявки')).toBeInTheDocument();
+    first.unmount();
+    attentionAuthEvent('SIGNED_OUT', null);
+    fake.db.trials = [];
+    attentionAuthEvent('SIGNED_IN', { user: { id: 'admin-b' } });
+    more();
+    expect(status()).toBeInTheDocument();
+    expect(screen.queryByText('Новые заявки')).not.toBeInTheDocument();
+    expect(await screen.findByText('Долги игроков')).toBeInTheDocument();
+    expect(screen.queryByText('Новые заявки')).not.toBeInTheDocument();
+  });
+
+  it('ответ, пришедший после выхода, не запоминается для следующего пользователя', async () => {
+    attentionAuthEvent('SIGNED_IN', { user: { id: 'admin-a' } });
+    fake.rpc.notifications_failed_recent = () => { attentionAuthEvent('SIGNED_OUT', null); return 3; };
+    const first = more();
+    expect(await screen.findByText('Новые заявки')).toBeInTheDocument();
+    first.unmount();
+    fake.rpc.notifications_failed_recent = () => 3;
+    attentionAuthEvent('SIGNED_IN', { user: { id: 'admin-b' } });
+    more();
+    expect(status()).toBeInTheDocument();
+    expect(screen.queryByText('Новые заявки')).not.toBeInTheDocument();
+  });
+});
