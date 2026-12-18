@@ -5,7 +5,7 @@ import { addPayment, hasDiscountPayment, recoverDiscountPayment } from './paymen
 import { newFeeKey, payFee } from './feePay';
 import { campPay } from './campPay';
 
-export const r2 = (n: number) => Math.round(n * 100) / 100;
+import { r2 } from './cashRounding';
 
 export interface CashOperations {
   pay: (amount: number, method: string, date: string, req?: string, applyDiscount?: boolean, branch?: string | null) => PromiseLike<{ error: { message: string } | null; duplicate?: boolean; settle?: () => boolean; warning?: string }>;
