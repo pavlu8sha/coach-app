@@ -6,6 +6,14 @@ import About from './About';
 describe('«О клубе» для гостя', () => {
   const open = (name: RegExp | string) => fireEvent.click(screen.getByRole('button', { name }));
 
+  it('действующая семья переходит к выбору роли без заявки', () => {
+    let choosing = false;
+    render(<About role="guest" onChangeRole={() => { choosing = true; }} />);
+    open('Уже занимаемся — выбрать роль');
+    expect(choosing).toBe(true);
+    expect(fake.rpcCalls('lead_submit_trial')).toHaveLength(0);
+  });
+
   it('главный экран: плитки разделов, запись на пробную и канал', () => {
     render(<About role="guest" onChangeRole={() => undefined} />);
     expect(screen.getByText('2–9 января · Hotel Surami')).toBeInTheDocument();
@@ -133,21 +141,23 @@ describe('«О клубе» для гостя', () => {
   });
 
   it('заявка на пробную: отправка только с согласием, данные уходят в базу', async () => {
-    fake.rpc.lead_submit_app = () => 'lead-1';
+    fake.rpc.lead_submit_trial = () => 'lead-1';
     render(<About role="guest" onChangeRole={() => undefined} />);
     fireEvent.click(screen.getByRole('button', { name: 'Записаться на пробную' }));
-    fireEvent.change(screen.getByLabelText('Ваше имя'), { target: { value: 'Мама' } });
     fireEvent.change(screen.getByLabelText('Имя и фамилия ребенка'), { target: { value: 'Иван Петров' } });
     fireEvent.change(screen.getByLabelText('Год рождения ребенка'), { target: { value: String(new Date().getFullYear() - 8) } });
-    fireEvent.change(screen.getByLabelText('Телефон'), { target: { value: '+995 555 12 34 56' } });
     fireEvent.change(screen.getByLabelText('Удобный филиал'), { target: { value: 'Isani' } });
+    open('К контактам');
+    fireEvent.change(screen.getByLabelText('Ваше имя'), { target: { value: 'Мама' } });
+    fireEvent.change(screen.getByLabelText('Телефон'), { target: { value: '+995 555 12 34 56' } });
+    open('Проверить заявку');
     const send = screen.getByRole('button', { name: 'Отправить заявку' });
     expect(send).toBeDisabled();
     fireEvent.click(screen.getByRole('checkbox'));
     expect(send).toBeEnabled();
     fireEvent.click(send);
     expect(await screen.findByText('Заявка отправлена')).toBeInTheDocument();
-    expect(fake.rpcCalls('lead_submit_app')).toEqual([{ parent: 'Мама', child: 'Иван Петров', byear: new Date().getFullYear() - 8, phone: '+995 555 12 34 56', wish: 'Филиал: Isani', consent: true }]);
+    expect(fake.rpcCalls('lead_submit_trial')).toEqual([{ req: expect.any(String), parent: 'Мама', child: 'Иван Петров', byear: new Date().getFullYear() - 8, phone: '+995 555 12 34 56', wish: 'Филиал: Isani', consent: true }]);
   });
 
   it('ребенок кнопки записи на пробную не видит (#235)', () => {
@@ -157,13 +167,15 @@ describe('«О клубе» для гостя', () => {
   });
 
   it('лимит заявок: понятное сообщение', async () => {
-    fake.rpc.lead_submit_app = () => ({ error: { message: 'too many leads' } });
+    fake.rpc.lead_submit_trial = () => ({ error: { message: 'too many leads' } });
     render(<About role="guest" onChangeRole={() => undefined} />);
     fireEvent.click(screen.getByRole('button', { name: 'Записаться на пробную' }));
-    fireEvent.change(screen.getByLabelText('Ваше имя'), { target: { value: 'Мама' } });
     fireEvent.change(screen.getByLabelText('Имя и фамилия ребенка'), { target: { value: 'Иван Петров' } });
     fireEvent.change(screen.getByLabelText('Год рождения ребенка'), { target: { value: String(new Date().getFullYear() - 8) } });
+    open('К контактам');
+    fireEvent.change(screen.getByLabelText('Ваше имя'), { target: { value: 'Мама' } });
     fireEvent.change(screen.getByLabelText('Телефон'), { target: { value: '+995 555 12 34 56' } });
+    open('Проверить заявку');
     fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(screen.getByRole('button', { name: 'Отправить заявку' }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Сегодня уже отправлено три заявки'));
@@ -179,5 +191,80 @@ describe('«О клубе» для гостя', () => {
     expect(screen.getByRole('link', { name: 'Для оформления рассрочки напишите @coach_siordia' })).toHaveAttribute('href', 'https://t.me/coach_siordia');
     // общие сроки сборов не затронуты
     expect(screen.getByText(/Полная оплата — до 20 декабря/)).toBeInTheDocument();
+  });
+});
+
+describe('#1220 одна кнопка записи и «Мои заявки»', () => {
+  const trial = { id: 't1', stage: 'initial', revision: 1, full_name: 'Test Kid', birth_year: 2017, group_name: null, starts_at: null, instructions: null, applicant_name: null, applicant_birth: null, link_state: null };
+  const open = (name: RegExp | string) => fireEvent.click(screen.getByRole('button', { name }));
+  const settled = () => waitFor(() => expect(fake.rpcCalls('my_trials').length).toBeGreaterThan(0));
+
+  it('у гостя без заявок одна кнопка записи, ссылки на заявки нет', async () => {
+    fake.rpc.my_trials = () => [];
+    render(<About role="guest" onChangeRole={() => undefined} />);
+    await settled();
+    expect(screen.getAllByRole('button', { name: 'Записаться на пробную' })).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Пробные тренировки' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Мои заявки' })).toBeNull();
+    expect(screen.queryByText('Не удалось проверить ваши заявки')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Написать администратору' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Уже занимаемся — выбрать роль' })).toBeInTheDocument();
+  });
+
+  it('с заявкой появляется «Мои заявки», список без второй основной кнопки', async () => {
+    fake.rpc.my_trials = () => [trial];
+    render(<About role="guest" onChangeRole={() => undefined} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Мои заявки' }));
+    expect(await screen.findByRole('heading', { name: 'Мои заявки' })).toBeInTheDocument();
+    await screen.findByText('Test Kid · 2017');
+    expect(screen.queryByRole('button', { name: 'Записаться на пробную' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Записать еще одного ребенка' })).toBeInTheDocument();
+  });
+
+  it('ошибка проверки не превращается в «заявок нет» и повторяется', async () => {
+    fake.rpc.my_trials = () => ({ error: { message: 'forbidden', code: '42501' } });
+    render(<About role="guest" onChangeRole={() => undefined} />);
+    expect(await screen.findByText('Не удалось проверить ваши заявки')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Мои заявки' })).toBeNull();
+    fake.rpc.my_trials = () => [trial];
+    open('Повторить');
+    expect(await screen.findByRole('button', { name: 'Мои заявки' })).toBeInTheDocument();
+    expect(screen.queryByText('Не удалось проверить ваши заявки')).toBeNull();
+  });
+
+  it('после отправки заявки и возврата назад ссылка появляется', async () => {
+    fake.rpc.my_trials = () => [];
+    fake.rpc.lead_submit_trial = () => { fake.rpc.my_trials = () => [trial]; return 'lead-1'; };
+    render(<About role="guest" onChangeRole={() => undefined} />);
+    await settled();
+    open('Записаться на пробную');
+    fireEvent.change(screen.getByLabelText('Имя и фамилия ребенка'), { target: { value: 'Иван Петров' } });
+    fireEvent.change(screen.getByLabelText('Год рождения ребенка'), { target: { value: String(new Date().getFullYear() - 8) } });
+    open('К контактам');
+    fireEvent.change(screen.getByLabelText('Ваше имя'), { target: { value: 'Мама' } });
+    fireEvent.change(screen.getByLabelText('Телефон'), { target: { value: '+995 555 12 34 56' } });
+    open('Проверить заявку');
+    fireEvent.click(screen.getByRole('checkbox'));
+    open('Отправить заявку');
+    await screen.findByText('Заявка отправлена');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Назад' })[0]);
+    expect(await screen.findByRole('button', { name: 'Мои заявки' })).toBeInTheDocument();
+  });
+
+  it('кабинет родителя: записи нет, свои заявки только при подтвержденной заявке и без новой записи', async () => {
+    fake.rpc.my_trials = () => [trial];
+    render(<About role="parent" cabinet onChangeRole={() => undefined} onBack={() => undefined} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Мои заявки' }));
+    await screen.findByText('Test Kid · 2017');
+    expect(screen.queryByRole('button', { name: 'Записаться на пробную' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Записать еще одного ребенка' })).toBeNull();
+  });
+
+  it('ребенку заявки не проверяются и не показываются', async () => {
+    fake.rpc.my_trials = () => [trial];
+    render(<About role="child" onChangeRole={() => undefined} />);
+    await new Promise(r => setTimeout(r, 0));
+    expect(fake.rpcCalls('my_trials')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'Мои заявки' })).toBeNull();
   });
 });

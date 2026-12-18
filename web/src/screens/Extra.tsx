@@ -108,7 +108,7 @@ export default function Extra() {
           <details className="ks-group" key={day}>
             <summary><div className="ks-line"><b>{fmtDate(day)}</b><span className="muted">{tr('{itemsN} тр.', { itemsN: items.length })}</span></div></summary>
             {items.map(s => (
-              <ListRow key={s.id} avatar="Д" title={`${fmtDate(s.starts_on)}${timeSpan(s)} · ${gel(Number(s.amount))}`} sub={[s.place ?? tr('место не указано'), `${tr('Записано: {n}, оплатили:', { n: s.extra_bookings.length })} ${s.extra_bookings.filter(b => b.paid).length}`, ...(s.cancelled_at ? [tr('Отменена')] : [])]} onClick={() => nav.push('session', { id: s.id })} />
+              <ListRow key={s.id} avatar="Д" title={`${fmtDate(s.starts_on)}${timeSpan(s)} · ${gel(Number(s.amount))}`} sub={[s.place ?? tr('место не указано'), `${tr('Записано: {n}, оплатили:', { n: s.extra_bookings.length })} ${s.extra_bookings.filter(b => b.paid).length}`]} end={s.cancelled_at ? <Pill tone="danger">{tr('Отменена')}</Pill> : undefined} onClick={() => nav.push('session', { id: s.id })} />
             ))}
           </details>
         ))
@@ -240,7 +240,7 @@ function View({ session, onBack }: { session: Session; onBack: () => void }) {
           <div className="ks-line">
             <b style={{ overflowWrap: 'anywhere' }}>{b.players?.full_name ?? tr('Игрок')}</b>
             {ineligible.includes(b.player_id) && <Pill tone="warning">{tr('Не из целевой группы')}</Pill>}
-            <Pill tone={b.paid ? 'success' : 'danger'} dot>{b.paid ? `${gel(Number(b.paid_amount ?? session.amount))}${b.method ? ` · ${b.method}` : ''}` : tr('Не оплачено')}</Pill>
+            <Pill tone={b.paid ? 'success' : 'danger'} dot>{b.paid ? `${gel(Number(b.paid_amount ?? session.amount))}${b.method ? ` · ${tr(b.method)}` : ''}` : tr('Не оплачено')}</Pill>
           </div>
           {!cancelled && <div style={{ marginTop: 8 }}>
             <Segmented label={tr('Посещение: {x}', { x: b.players?.full_name ?? '' })} value={b.attended === true ? 'yes' : b.attended === false ? 'no' : 'none'} onChange={v => void run('t' + b.player_id, () => supabase.rpc('extra_set_attended', { s: session.id, p: b.player_id, was: v === 'yes' ? true : v === 'no' ? false : null }))} items={[{ value: 'yes', label: tr('Был(а)') }, { value: 'no', label: tr('Нет') }, { value: 'none', label: '—' }]} />
@@ -261,11 +261,14 @@ function View({ session, onBack }: { session: Session; onBack: () => void }) {
 
       <WaitlistList sessionId={session.id} />
 
-      <h3 className="ks-section-title">{tr('Записать игрока')}</h3>
-      <SearchInput label={tr('Найти игрока')} placeholder={tr('Фамилия или имя (от 2 букв)')} value={q} onChange={setQ} suggestions={found.map(f => f.full_name)} />
-      {found.map(p => (
-        <ListRow key={p.id} avatar={p.full_name} title={p.full_name} end={<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} disabled={busy === 'a' + p.id} onClick={() => void clashConfirmed(ask, 'extra', session.id, p.id, p.full_name).then(go => go ? run('a' + p.id, () => supabase.rpc('extra_add_player', { s: session.id, p: p.id }), tr('Записан.')).then(ok => { if (ok) setQ(''); }) : undefined)}>{tr('Записать')}</button>} />
-      ))}
+      <section aria-label={tr('Записать игрока')}>
+        <h3 className="ks-section-title">{tr('Записать игрока')}</h3>
+        <p className="ks-muted">{tr('Игрок сразу попадет в список записанных, если есть место.')}</p>
+        <SearchInput label={tr('Игрок для записи')} placeholder={tr('Записать: от 2 букв')} value={q} onChange={setQ} suggestions={found.map(f => f.full_name)} />
+        {found.map(p => (
+          <ListRow key={p.id} avatar={p.full_name} title={p.full_name} end={<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} disabled={busy === 'a' + p.id} onClick={() => void clashConfirmed(ask, 'extra', session.id, p.id, p.full_name).then(go => go ? run('a' + p.id, () => supabase.rpc('extra_add_player', { s: session.id, p: p.id }), tr('Записан.')).then(ok => { if (ok) setQ(''); }) : undefined)}>{tr('Записать')}</button>} />
+        ))}
+      </section>
 
       <h3 className="ks-section-title">{tr('Тренировка')}</h3>
       <label className="field">{tr('Дата')}<input type="date" value={date} onChange={e => setDate(e.target.value)} /></label>

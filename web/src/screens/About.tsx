@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react';
+import { TrialInbox } from './TrialJourney';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useNav, useNavState, useSubEntry } from '../nav';
 import ParentCamps from './ParentCamps';
 import { ADMIN_CHAT, BRANCHES, CAMP, CHAMPIONSHIPS, CLUB_CHANNEL, EQUIPMENT, GOALKEEPERS, INDIVIDUAL, INSTALLMENT_CHAT, PRODUCTS, SUIT_SIZES, type Product } from '../lib/clubInfo';
@@ -12,6 +13,7 @@ import ClubArticles from './ClubArticles';
 import { SECTION_HINT, type ArticleSection } from '../lib/articles';
 import TrialForm from './TrialForm';
 import { tr } from '../i18n';
+import { supabase } from '../lib/supabase';
 
 export { CLUB_CHANNEL };
 
@@ -322,17 +324,35 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
   const setMaterials = (s: ArticleSection) => nav.push('ab.materials', { s });
 
   const campsOpen = Boolean(useSubEntry('ab.camps'));
+  const inbox = useSubEntry('trial.inbox');
+  // #1220: «Мои заявки» только при подтвержденной сервером своей заявке; ошибка не равна ни «есть», ни «нет».
+  // Проверка повторяется при возврате на главный экран (после отправки формы) и по кнопке «Повторить».
+  const [trials, setTrials] = useState<'unknown' | 'none' | 'some' | 'error'>('unknown');
+  const [trialCheck, setTrialCheck] = useState(0);
+  const checkTrials = role !== 'child' && role !== null;
+  const onMain = !open && !inbox && !campsOpen && !materials;
+  useEffect(() => {
+    if (!checkTrials || !onMain) return;
+    let active = true;
+    supabase.rpc('my_trials').then(
+      (r: { data: unknown[] | null; error: unknown }) => { if (active) setTrials(r.error ? 'error' : r.data?.length ? 'some' : 'none'); },
+      () => { if (active) setTrials('error'); },
+    );
+    return () => { active = false; };
+  }, [checkTrials, onMain, trialCheck]);
+  if (inbox && role !== 'child') return <TrialInbox />;
   if (campsOpen) return <ParentCamps onBack={() => nav.back()} />;
   if (materials) return <ClubArticles role={role === 'parent' ? 'parent' : 'guest'} section={materials} onBack={() => nav.back()} />;
 
   // «Экипировка» не для гостя (#234): плитки нет, а прямое открытие раздела закрыто. Родителю раздел остается.
   const tiles = role === 'guest' ? TILES.filter(t => t.id !== 'equipment') : TILES;
-  if (open && (open !== 'equipment' || role !== 'guest')) {
+  const showTrial = role !== 'child' && !cabinet;
+  if (open && (open !== 'trial' || showTrial) && (open !== 'equipment' || role !== 'guest')) {
     const Screen = open === 'trial' ? null : SCREENS[open];
     return (
       <main className="page">
         <BackNav onBack={() => nav.back()} managed />
-        {open === 'equipment' ? <Equipment product={product} setProduct={setProduct} onOrder={onOrder} /> : Screen ? <Screen cabinet={cabinet} /> : <TrialForm startOpen />}
+        {open === 'equipment' ? <Equipment product={product} setProduct={setProduct} onOrder={onOrder} /> : Screen ? <Screen cabinet={cabinet} /> : <TrialForm startOpen journey />}
       </main>
     );
   }
@@ -341,9 +361,16 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
       {onBack && <BackNav onBack={onBack} managed />}
       <div className="ks-intro">
         <h1>FC KickStart Tbilisi</h1>
-        <p className="muted">{tr('Футбольная школа в Тбилиси.')} {cabinet ? tr('Выберите раздел.') : tr('Запишитесь на пробную тренировку или выберите раздел.')}</p>
-        {role !== 'child' && !cabinet && <button type="button" className="ks-btn" onClick={() => setOpen('trial')}>{tr('Записаться на пробную')}</button>}
+        <p className="muted">{tr('Футбольная школа в Тбилиси.')} {!showTrial ? tr('Выберите раздел.') : tr('Запишитесь на пробную тренировку или выберите раздел.')}</p>
+        {showTrial && <button type="button" className="ks-btn" onClick={() => setOpen('trial')}>{tr('Записаться на пробную')}</button>}
         {role !== 'child' && <a className="ks-btn secondary" href={ADMIN_CHAT} target="_blank" rel="noreferrer">{tr('Написать администратору')}</a>}
+        {role === 'guest' && !onBack && !cabinet && (
+          <button type="button" className="ks-btn secondary" onClick={onChangeRole}>
+            {tr('Уже занимаемся — выбрать роль')}
+          </button>
+        )}
+        {checkTrials && trials === 'some' && <button type="button" className="ks-btn secondary" onClick={() => nav.push('trial.inbox', cabinet ? { cabinet: '1' } : {})}>{tr('Мои заявки')}</button>}
+        {checkTrials && trials === 'error' && <p className="muted">{tr('Не удалось проверить ваши заявки')} <button type="button" className="link-btn" onClick={() => setTrialCheck(n => n + 1)}>{tr('Повторить')}</button></p>}
       </div>
       {!cabinet && (
         <>
@@ -362,7 +389,7 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
         {tiles.map(t => <CoverTile key={t.id} {...t} onClick={() => setOpen(t.id)} />)}
         <CoverTile id="channel" title={tr('Наш канал')} sub={tr('Новости и фото клуба')} href={CLUB_CHANNEL} />
       </div>
-      {!onBack && (
+      {!onBack && (role !== 'guest' || cabinet) && (
         <button type="button" className="ks-btn secondary" onClick={onChangeRole}>
           {tr('Сменить роль')}
         </button>

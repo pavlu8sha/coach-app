@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { coachError, errMsg } from '../lib/coach';
 import { loadMyChildren } from '../lib/myChildren';
+import { telegramHaptic } from '../lib/telegram';
 import { supabase } from '../lib/supabase';
 import { EmptyState, Pill } from '../ui/components';
 import { Failure, Loading } from './Message';
@@ -151,10 +152,17 @@ export default function Booking() {
   const run = async (fn: 'booking_signup' | 'booking_cancel' | 'waitlist_join' | 'waitlist_leave' | 'waitlist_claim', r: Row, kid: Kid) => {
     setBusy(r.session_id + kid.id);
     setMsg(null);
+    const current = seq.current;
+    const booking = (fn === 'booking_signup' || fn === 'waitlist_claim') && r.kind !== 'extra';
+    const feedback = (kind: 'success' | 'error') => {
+      if (booking && seq.current === current) telegramHaptic(kind);
+    };
     let res: { error: { message: string } | null };
-    try { res = await supabase.rpc(fn, { k: r.kind, s: r.session_id, p: kid.id }); } catch (e) { setBusy(null); return setMsg(errMsg(e)); }
+    try { res = await supabase.rpc(fn, { k: r.kind, s: r.session_id, p: kid.id }); }
+    catch (e) { feedback('error'); setBusy(null); return setMsg(errMsg(e)); }
     setBusy(null);
-    if (res.error) return setMsg(err(res.error.message));
+    if (res.error) { feedback('error'); return setMsg(err(res.error.message)); }
+    feedback('success');
     setClash(null);
     await load();
   };
