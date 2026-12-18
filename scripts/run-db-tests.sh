@@ -65,6 +65,7 @@ preflight_partial "без 0204, 0210 и 0211" '0204_club_event_participants|0210
 preflight_partial "без 0210 и 0211" '0210_club_event_payments|0211_club_event_delete_draft' 0210_club_event_payments 0211_club_event_delete_draft
 preflight_partial "без 0211" '0211_club_event_delete_draft' 0211_club_event_delete_draft
 # 0212 (set_my_role подтверждает сохранение) заменяет функцию из 0022: на базе без неё preflight не падает, строка NOT_APPLIED.
+preflight_partial "без 0352" '0352_session_moved_unscheduled' 0352_session_moved_unscheduled
 preflight_partial "без 0212" '0212_set_my_role_confirm' 0212_set_my_role_confirm
 # 0207 (шаг 2c) проверяет отметку freeze_2c в таблице equipment_bundle_steps: на базе без 0205 таблицы нет, preflight не должен падать.
 # 0208 требует 0205 и 0207 (отметка freeze_2c), поэтому в «без 0207» и «без 0205 и 0207» её тоже пропускаем.
@@ -843,8 +844,8 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0277-owner-income-s
   echo "ok - rollback 0277 убрал функцию, абонементы на месте, повторное применение проходит"
 else echo "not ok - rollback 0277 не отработал"; fail=1; fi
 # 0280 (изменение времени тренировки на день): на базе без неё строка 0280 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0280" '0280_schedule_day_change|0310_parent_calendar_cancelled_slot' 0280_schedule_day_change
-preflight_partial "без 0310" '0310_parent_calendar_cancelled_slot' 0310_parent_calendar_cancelled_slot
+preflight_partial "без 0280" '0280_schedule_day_change|0310_parent_calendar_cancelled_slot|0352_session_moved_unscheduled' 0280_schedule_day_change 0352_session_moved_unscheduled
+preflight_partial "без 0310" '0310_parent_calendar_cancelled_slot|0352_session_moved_unscheduled' 0310_parent_calendar_cancelled_slot 0352_session_moved_unscheduled
 preflight_partial "без 0283" '0283_player_card_link_theme' 0283_player_card_link_theme
 # Откат 0280: возвращает open_session и parent_calendar к прежним телам, убирает таблицы и функции; повторное применение проходит.
 echo "== rollback 0280 (db/ops/rollback-0280-schedule-day-change.sql)"
@@ -975,6 +976,8 @@ echo "== db/tests/concurrency_camp_seats.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_camp_seats.sh || fail=1
 echo "== db/tests/concurrency_camp_applications.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_camp_applications.sh || fail=1
+echo "== db/tests/concurrency_session_move_1020.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_session_move_1020.sh || fail=1
 echo "== db/tests/concurrency_own_visit_backfill.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_own_visit_backfill.sh || fail=1
 echo "== db/tests/concurrency_pay_mode_return.sh"

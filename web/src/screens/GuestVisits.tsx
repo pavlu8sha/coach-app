@@ -23,7 +23,9 @@ const errText = (m: string) =>
   m.includes('forbidden') ? tr('Нет прав на это действие. Оплату снимает администратор.') :
   coachError(m);
 
-export default function GuestVisits({ gid, date, admin = false }: { gid: string; date: string; admin?: boolean }) {
+type Opened = { data: unknown; error: { message: string } | null };
+// sourceKey и open (#1020): гости перенесенного или внепланового занятия; по умолчанию обычное занятие дня
+export default function GuestVisits({ gid, date, admin = false, sourceKey, open }: { gid: string; date: string; admin?: boolean; sourceKey?: string; open?: () => PromiseLike<Opened> }) {
   const [guests, setGuests] = useState<Guest[] | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -37,7 +39,7 @@ export default function GuestVisits({ gid, date, admin = false }: { gid: string;
 
   useEffect(() => {
     void (async () => {
-      const s = await supabase.from('sessions').select('id').eq('group_id', gid).eq('source_key', 'ATT|' + date).maybeSingle();
+      const s = await supabase.from('sessions').select('id').eq('group_id', gid).eq('source_key', sourceKey ?? 'ATT|' + date).maybeSingle();
       if (s.error) return setError(errMsg(s.error));
       const id = (s.data as { id: string } | null)?.id ?? null;
       setSessionId(id);
@@ -79,7 +81,7 @@ export default function GuestVisits({ gid, date, admin = false }: { gid: string;
     // занятие группы за день открывается так же, как при сохранении отметок
     let sid = sessionId;
     if (!sid) {
-      const o = await supabase.rpc('open_session', { g: gid, d: date });
+      const o = open ? await open() : await supabase.rpc('open_session', { g: gid, d: date });
       if (o.error) { setBusy(null); return setMsg({ ok: false, text: coachError(o.error.message) }); }
       sid = o.data as string;
       setSessionId(sid);

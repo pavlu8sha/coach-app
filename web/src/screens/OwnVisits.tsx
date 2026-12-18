@@ -18,7 +18,8 @@ const errText = (m: string) =>
 /** Событие, которое отправляет экран отметок после сохранения: визиты появляются на сервере по триггеру. */
 export const ATTENDANCE_SAVED = 'ks-attendance-saved';
 
-export default function OwnVisits({ gid, date, admin = false }: { gid: string; date: string; admin?: boolean }) {
+// sourceKey: ключ занятия (#1020: перенесенное или внеплановое); по умолчанию обычное занятие дня
+export default function OwnVisits({ gid, date, admin = false, sourceKey }: { gid: string; date: string; admin?: boolean; sourceKey?: string }) {
   const [visits, setVisits] = useState<Visit[] | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -35,7 +36,7 @@ export default function OwnVisits({ gid, date, admin = false }: { gid: string; d
 
   useEffect(() => {
     void (async () => {
-      const s = await supabase.from('sessions').select('id').eq('group_id', gid).eq('source_key', 'ATT|' + date).maybeSingle();
+      const s = await supabase.from('sessions').select('id').eq('group_id', gid).eq('source_key', sourceKey ?? 'ATT|' + date).maybeSingle();
       if (s.error) return setError(errMsg(s.error));
       const id = (s.data as { id: string } | null)?.id ?? null;
       setSessionId(id);
