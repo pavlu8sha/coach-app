@@ -58,6 +58,7 @@ function query(table: string): any {
   const orders: { c: string; asc: boolean }[] = [];
   let op: Call['kind'] | 'select' = 'select';
   let payload: any;
+  let exactCount = false;
   let returning = false;
   let lim = Infinity, from = 0, to = Infinity, single = false;
 
@@ -107,8 +108,9 @@ function query(table: string): any {
     }
     let out = rows.filter(r => filters.every(f => f(r)));
     for (const o of [...orders].reverse()) out = [...out].sort((a, b) => (a[o.c] < b[o.c] ? -1 : a[o.c] > b[o.c] ? 1 : 0) * (o.asc ? 1 : -1));
+    const total = out.length;
     out = out.slice(from, Math.min(to + 1, from + lim));
-    return { data: single ? out[0] ?? null : out, error: null, count: out.length };
+    return { data: single ? out[0] ?? null : out, error: null, count: exactCount ? total : out.length };
   };
 
   // запрос, взятый на удержание (fake.hold), ждет release; ответ данных берется в момент ответа, как у настоящей базы
@@ -120,7 +122,7 @@ function query(table: string): any {
       return (held ? held.promise.then(r => { heldError = r?.error; return go(); }) : go()).then(res, rej);
     },
   };
-  q.select = () => { if (op === 'insert' || op === 'update' || op === 'upsert') returning = true; return q; };
+  q.select = (_columns?: string, options?: { count?: string }) => { exactCount = options?.count === 'exact'; if (op === 'insert' || op === 'update' || op === 'upsert') returning = true; return q; };
   q.insert = (p: any) => ((op = 'insert'), (payload = p), q);
   q.upsert = (p: any) => ((op = 'upsert'), (payload = p), q);
   q.update = (p: any) => ((op = 'update'), (payload = p), q);
