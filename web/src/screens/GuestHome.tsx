@@ -3,6 +3,8 @@ import { ADMIN_CHAT, BRANCHES, CAMP, CLUB_CHANNEL } from '../lib/clubInfo';
 import { supabase } from '../lib/supabase';
 import { allowedAudiences, articleDate, articleExcerpt, safeHttpUrl } from '../lib/articles';
 import { usePhoto } from '../lib/photos';
+import { tbilisiToday } from '../lib/campAttention';
+import { tgApp } from '../lib/telegram';
 import { ListRow } from '../ui/components';
 import { Art, COVER_COLORS, CoverTile, type CoverId } from '../ui/Cover';
 import type { ArticleSection } from '../lib/articles';
@@ -111,6 +113,44 @@ function Hero({ onTrial }: { onTrial: () => void }) {
   );
 }
 
+// Главный блок родителя (Р-5–Р-8): пока запись на сбор открыта, «Зимние сборы»; потом «Приведите друга».
+// Запись открыта: есть действующий сбор, срок полной оплаты (без него дата начала) не прошел по Тбилиси.
+export const APP_LINK = 'https://t.me/kicksapp';
+export const inviteUrl = () => `https://t.me/share/url?url=${encodeURIComponent(APP_LINK)}&text=${encodeURIComponent(tr('Детская футбольная школа FC KickStart Tbilisi: запишитесь на пробную тренировку в приложении клуба'))}`;
+function inviteFriend() {
+  const app = tgApp();
+  if (typeof app?.openTelegramLink === 'function') app.openTelegramLink(inviteUrl());
+  else window.open(inviteUrl(), '_blank', 'noopener');
+}
+type CampRow = { active: boolean; starts_on: string; full_payment_deadline: string | null };
+function ParentHero({ onCamp }: { onCamp: () => void }) {
+  const [campOpen, setCampOpen] = useState<boolean | null>(null);
+  const campPhoto = usePhoto('camp-hero');
+  const teamPhoto = usePhoto('camp-team');
+  const camp = campOpen === true;
+  const photo = camp ? campPhoto : teamPhoto;
+  const ok = useImageOk(photo);
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      const r = await supabase.from('camps').select('active, starts_on, full_payment_deadline').eq('active', true).limit(20);
+      const today = tbilisiToday();
+      if (live) setCampOpen(!r.error && ((r.data ?? []) as CampRow[]).some(c => c.active && (c.full_payment_deadline ?? c.starts_on) >= today));
+    })().catch(() => { if (live) setCampOpen(false); });
+    return () => { live = false; };
+  }, []);
+  if (campOpen === null) return <div className="gv-hero gv-skel" aria-hidden="true" />;
+  return (
+    <section className="gv-hero" style={coverStyle('camp', photo, ok, 'linear-gradient(90deg,#142546ed,#13294d88 52%,transparent 92%), linear-gradient(0deg,#11203ac2,transparent 80%)', 'center 38%')}>
+      <strong>{camp ? tr('Зимние сборы') : tr('Приведите друга')}</strong>
+      <small className="gv-hero-sub">{camp ? CAMP.short : tr('Запись на пробную в приложении клуба')}</small>
+      {camp
+        ? <button type="button" className="ks-btn" onClick={onCamp}>{tr('Записать ребенка')}</button>
+        : <button type="button" className="ks-btn" onClick={inviteFriend}>{tr('Пригласить на пробную')}</button>}
+    </section>
+  );
+}
+
 // Два последних опубликованных материала из раздела «Новости»: настоящие данные клуба, без вымышленных карточек.
 // Пока идет загрузка, место занято заглушкой; пусто или ошибка: блока нет («Все новости» откроет список со своим «Повторить»).
 function LifeNews({ audience, onOpen }: { audience: 'guest' | 'parent'; onOpen: (id: string) => void }) {
@@ -177,6 +217,7 @@ export default function GuestHome({ variant = 'guest', cabinet = false, trials, 
       <div className="gv-layout">
         <div>
           {guest && <Hero onTrial={onTrial} />}
+          {variant === 'parent' && <ParentHero onCamp={() => onOpen('camp')} />}
           <div className="gv-lineup">
             {withAdmin && <a href={ADMIN_CHAT} target="_blank" rel="noreferrer">{tr('Написать администратору')}</a>}
             {onChangeRole && <button type="button" onClick={onChangeRole}>{guest ? tr('Выбрать роль') : tr('Сменить роль')}<span aria-hidden="true"> ›</span></button>}
