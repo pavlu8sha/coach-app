@@ -363,7 +363,9 @@ for d in "$rb89" "$ref89"; do
   $PSQL -q -d postgres -c "drop database if exists $d" -c "create database $d"
   $PSQL -q -v ON_ERROR_STOP=1 -d "$d" -f db/tests/setup_local.sql
 done
+# 0351 (#723) пересоздаёт booking_board поверх 0289: откат 0289 проверяется на базе без 0351 (откат идёт от новых к старым, сначала rollback-0351).
 for f in db/migrations/*.sql; do
+  [ "$f" = db/migrations/0351_service_waive.sql ] && continue
   $PSQL -q -v ON_ERROR_STOP=1 -d "$rb89" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0289: миграция $f не применилась"; fail=1; }
   [ "$f" = db/migrations/0289_ind_session_capacity.sql ] && continue
   $PSQL -q -v ON_ERROR_STOP=1 -d "$ref89" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0289 (эталон без 0289): миграция $f не применилась"; fail=1; }
@@ -1132,6 +1134,10 @@ echo "== db/tests/concurrency_match_rating.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_match_rating.sh || fail=1
 echo "== db/tests/migration_match_rating.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_match_rating.sh || fail=1
+echo "== db/tests/migration_0351_service_waive.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0351_service_waive.sh || fail=1
+echo "== db/tests/concurrency_service_waive.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_service_waive.sh || fail=1
 echo "== db/tests/rollback_0223_match_rating.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/rollback_0223_match_rating.sh || fail=1
 echo "== db/tests/concurrency_schedule_day_change.sh"
