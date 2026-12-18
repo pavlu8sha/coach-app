@@ -8,6 +8,7 @@ import { ListRow } from '../ui/components';
 import HomeScreenPrompt from '../ui/HomeScreenPrompt';
 import NotifyToggle from '../ui/NotifyToggle';
 import LangSwitch from '../ui/LangSwitch';
+import ThemePreference from '../ui/ThemePreference';
 import AdminSection from './AdminSection';
 import Attention, { type SignalTarget } from './Attention';
 import { tr } from '../i18n';
@@ -56,6 +57,7 @@ export default function More({ groups, bar, onMenuChanged, onPreview }: { groups
     <main className="page ks-menu">
       <h1>{tr('Еще')}</h1>
       <Attention onOpen={openTarget} />
+      <ThemePreference />
       {groupsOrder.map(g => (
         <div key={g}>
           <p className="ks-label">{g}</p>
