@@ -180,7 +180,7 @@ describe('экран на английском', () => {
     expect(tr('Отмены и возвраты')).toBe('Cancellations and refunds');
   });
   it('Я18: сборы, мероприятия, экипировка у админа и «К пошиву» без русского текста вне tr(); значения из базы не переводятся', () => {
-    const files = ['Camps', 'CampSelfSignup', 'ClubEvents', 'Equipment', 'EquipmentSewing'].map(n => `../screens/${n}.tsx`);
+    const files = ['Camps', 'CampSelfSignup', 'ClubEvents', 'Equipment', 'EquipmentCatalog', 'EquipmentNewOrder', 'EquipmentSewing'].map(n => `../screens/${n}.tsx`).concat('../screens/equipmentOrder.ts');
     for (const f of files) {
       const src = SOURCES[f];
       expect(src, f).toBeTruthy();
@@ -196,7 +196,7 @@ describe('экран на английском', () => {
     }
     expect(SOURCES['../screens/Camps.tsx']).toContain("const METHODS = ['Наличные', 'Перевод'];");
     expect(SOURCES['../screens/ClubEvents.tsx']).toContain("const METHODS = ['Наличные', 'Перевод'];");
-    expect(SOURCES['../screens/Equipment.tsx']).toContain('{ oneSize: ONE_SIZE }');
+    expect(SOURCES['../screens/EquipmentCatalog.tsx']).toContain('{ oneSize: ONE_SIZE }');
     setLangForTests('en');
     expect(tr('Отправить {recipients} {x}', { recipients: 5, x: tr('получателям') })).toBe('Send to 5 recipients');
     expect(tr('К пошиву')).toBe('For sewing');
