@@ -99,3 +99,19 @@ describe('«Тип оплаты» в карточке игрока', () => {
     await waitFor(() => expect(container.querySelector('section')).toBeNull());
   });
 });
+
+// docs/UI_PLAYER_CARD_BLINK_2026-12-18_ACCEPTANCE.md, п. 3: панель не появляется позже остальной карточки при возврате
+describe('«Тип оплаты»: повторное открытие', () => {
+  it('тип оплаты в первом кадре при повторном открытии того же игрока', async () => {
+    const first = render(<PlayerPayMode playerId="p1" />);
+    expect(await screen.findByText('Абонемент')).toBeInTheDocument();
+    first.unmount();
+    render(<PlayerPayMode playerId="p1" />);
+    expect(screen.getByText('Абонемент')).toBeInTheDocument();
+  });
+
+  it('у другого игрока до ответа базы панели нет', () => {
+    render(<PlayerPayMode playerId="p2" />);
+    expect(screen.queryByText('Абонемент')).toBeNull();
+  });
+});

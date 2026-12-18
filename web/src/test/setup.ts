@@ -13,6 +13,7 @@ import { resetMyKidsCache } from '../screens/MyKids';
 import { resetClubEventsCache } from '../screens/ClubEvents';
 import { resetOwnerAccess } from '../lib/ownerAccess';
 import { resetOwnerRequestKeys } from '../lib/ownerRequestKey';
+import { resetPlayerCardMemo } from '../screens/PlayerCard';
 
 beforeEach(() => {
   fake.reset();
@@ -28,6 +29,7 @@ beforeEach(() => {
   resetClubEventsCache();
   resetOwnerAccess();
   resetOwnerRequestKeys();
+  resetPlayerCardMemo();
   document.documentElement.removeAttribute('data-theme');
 });
 afterEach(() => {
