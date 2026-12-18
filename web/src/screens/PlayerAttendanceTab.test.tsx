@@ -1,4 +1,6 @@
 // Вкладка «Посещаемость» служебной карточки игрока (#924): условия Т2.1–Т2.11 из docs/PLAYER_CARD_ADMIN_925_924_ACCEPTANCE.md.
+// @ts-expect-error node:fs в тестах без типов node
+import { readFileSync } from 'node:fs';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { describe, expect, it } from 'vitest';
@@ -187,4 +189,30 @@ it('историческая причина отдельна от пропуск
   fireEvent.click(screen.getByRole('button', { name: /Все тренировки/ }));
   expect(screen.getByText('Пропуск')).toBeInTheDocument();
   expect(calls()).toHaveLength(1);
+});
+
+it('повторное нажатие на выбранную категорию сводки оставляет ее выбранной, выбор не переходит на «Все тренировки»', async () => {
+  fake.rpc.player_training_history = () => [tr(today, 'present', { title: 'Пришел' }), tr(today, 'absent', { title: 'Пропуск' })];
+  render(<PlayerAttendanceTab playerId="p1" />);
+  const present = await screen.findByRole('button', { name: /^Был/ });
+  const all = screen.getByRole('button', { name: /Все тренировки/ });
+  fireEvent.click(present);
+  fireEvent.click(present);
+  expect(present).toHaveAttribute('aria-pressed', 'true');
+  expect(all).toHaveAttribute('aria-pressed', 'false');
+  expect(screen.queryByText('Пропуск')).not.toBeInTheDocument();
+  fireEvent.click(all);
+  fireEvent.click(all);
+  expect(all).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByText('Пропуск')).toBeInTheDocument();
+});
+
+it('обводка при наведении на строку сводки только на устройствах с мышью: на iPhone она не залипает на прошлой строке', () => {
+  const css: string = readFileSync('src/styles.css', 'utf8');
+  const hover = css.indexOf('.attendance-filter:enabled:hover');
+  expect(hover).toBeGreaterThan(-1);
+  const before = css.slice(0, hover);
+  const media = before.lastIndexOf('@media (hover: hover)');
+  expect(media).toBeGreaterThan(-1);
+  expect(before.slice(media).split('{').length - before.slice(media).split('}').length).toBe(1);
 });

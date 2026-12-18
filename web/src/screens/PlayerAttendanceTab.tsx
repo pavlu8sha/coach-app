@@ -176,7 +176,7 @@ function Attendance({ playerId }: { playerId: string }) {
               return (
                 <button key={status ?? 'all'} type="button" className="attendance-filter"
                   aria-pressed={filter === status} disabled={!total}
-                  onClick={() => setFilter(filter === status ? null : status)}>
+                  onClick={() => setFilter(status)}>
                   <span>{status ? STATUS_LABEL[status] : tr('Все тренировки')}</span>
                   <b>{total}</b>
                 </button>
