@@ -92,7 +92,7 @@ function Hero({ onTrial }: { onTrial: () => void }) {
   const photo = usePhoto('camp-team');
   const ok = useImageOk(photo);
   return (
-    <section className="gv-hero" aria-label={tr('Первая тренировка')} style={coverStyle('camp', photo, ok, 'linear-gradient(90deg,#142546ed,#13294d88 52%,transparent 92%), linear-gradient(0deg,#11203ac2,transparent 80%)', 'center 38%')}>
+    <section className="gv-hero" style={coverStyle('camp', photo, ok, 'linear-gradient(90deg,#142546ed,#13294d88 52%,transparent 92%), linear-gradient(0deg,#11203ac2,transparent 80%)', 'center 38%')}>
       <strong>{tr('Первая тренировка')}</strong>
       <button type="button" className="ks-btn" onClick={onTrial}>{tr('Записаться на пробную')}</button>
     </section>
@@ -125,8 +125,8 @@ export default function GuestHome({ trials, onTrial, onChangeRole, onInbox, onRe
             <a href={ADMIN_CHAT} target="_blank" rel="noreferrer">{tr('Написать администратору')}</a>
             {onChangeRole && <button type="button" onClick={onChangeRole}>{tr('Выбрать роль')}<span aria-hidden="true"> ›</span></button>}
             {trials === 'some' && <button type="button" onClick={onInbox}>{tr('Мои заявки')}<span aria-hidden="true"> ›</span></button>}
+            {trials === 'error' && <span className="gv-note">{tr('Не удалось проверить ваши заявки')} <button type="button" onClick={onRetry}>{tr('Повторить')}</button></span>}
           </div>
-          {trials === 'error' && <p className="muted gv-note">{tr('Не удалось проверить ваши заявки')} <button type="button" className="link-btn" onClick={onRetry}>{tr('Повторить')}</button></p>}
           <div className="gv-head">
             <h2>{tr('Филиалы')}</h2>
             <button type="button" onClick={() => onOpen('branches')}>{tr('Все филиалы')}<span aria-hidden="true"> ›</span></button>

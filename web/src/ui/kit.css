@@ -699,7 +699,7 @@ main.page.ks-edit > *:not(h1) { animation: none; }
 .gv-hero .ks-btn { width: auto; max-width: 100%; background: #fff; color: #25335a; margin-top: 18px; padding: 0 16px; border: 0; font-size: 14px; }
 .gv-lineup { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; padding: 4px 0 0; }
 .gv-lineup a, .gv-lineup button, .gv-head > button { display: inline-flex; align-items: center; background: none; border: 0; color: var(--ks-primary); font: 600 13px var(--ks-font); padding: 0; min-height: 44px; text-decoration: none; cursor: pointer; }
-.gv-note { margin: 0 0 4px; font-size: 13px; }
+.gv-note { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--ks-text-muted); font-size: 13px; }
 .gv-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 15px 0 10px; min-height: 32px; }
 .gv-head h2 { font-size: 19px; letter-spacing: -0.4px; margin: 0; }
 .gv-step { min-height: 34px; min-width: 36px; font: 21px var(--ks-font); color: var(--ks-primary); background: var(--ks-surface); border: 1px solid var(--ks-border); border-radius: 10px; cursor: pointer; }
