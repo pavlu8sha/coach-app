@@ -55,7 +55,7 @@ export function EquipmentTab({ playerId, staff = false }: { playerId: string; st
   const { rows, error } = useRows<Ord>(() => supabase.from('equipment_orders').select('id, ordered_on, total, paid, installment, number, status, equipment_order_status_history(status, changed_at, changed_by_name), equipment_order_lines(kit, size, quantity), equipment_issues(kit, issued_on)').eq('player_id', playerId).order('ordered_on', { ascending: false }), [playerId]);
   if (error) return <Err text={error} />;
   if (!rows) return <Loading />;
-  const note = staff ? null : <p className="ks-callout" style={{ marginTop: 0, whiteSpace: 'pre-line' }}>{requirement}</p>;
+  const note = staff ? null : <p className="ks-callout" style={{ marginTop: 0, whiteSpace: 'pre-line' }}>{requirement.split('\n').map(line => tr(line)).join('\n')}</p>;
   if (rows.length === 0) return <>{note}<EmptyState icon="box" title={tr('Заказов нет')} text={tr('У игрока нет заказов экипировки.')} /></>;
   const playerNumber = [...rows].filter(o => !isCancelled(o)).sort((x, y) => (y.ordered_on ?? '').localeCompare(x.ordered_on ?? '')).map(o => (o.number ?? '').trim()).find(Boolean);
   return (
