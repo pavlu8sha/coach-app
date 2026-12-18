@@ -4,7 +4,13 @@
 \set undo `cat db/ops/rollback-group-has-subscription-1008.sql`
 begin;
 create extension if not exists pgtap;
+-- Проверяем поведение на обеих локалях; на C ожидаем отказ вместо неверной классификации.
+select lower('И') = 'и' and E'\t ИНДИВИДУАЛЬНЫЕ' ~* '^\s*индивидуальн' as locale_ok \gset
+\if :locale_ok
 select plan(15);
+\else
+select plan(5);
+\endif
 
 create function pg_temp.flag_id(n int) returns uuid language sql immutable as $$
   select ('a1008000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid
@@ -39,6 +45,7 @@ end
 $$;
 
 select pg_temp.capture_group_flag_preview(:'preview');
+\if :locale_ok
 select is((select proposed from subscription_preview where id = pg_temp.flag_id(1)), true, 'обычная группа получает true');
 select is((select proposed from subscription_preview where id = pg_temp.flag_id(2)), false, 'точное имя получает false');
 select is((select count(*)::int from subscription_preview where id in (pg_temp.flag_id(3), pg_temp.flag_id(4), pg_temp.flag_id(5))
@@ -83,6 +90,29 @@ select is((select array_agg(has_subscription order by id) from public.groups whe
   array[false, true], 'откат не тронул ручные значения, заданные до заполнения');
 select is(pg_temp.run_group_flag_op(:'undo', (select items from subscription_backfill_result)), '[]'::jsonb,
   'повторный откат ничего не меняет');
+
+\else
+select is((select count(*) from subscription_preview where backfill_item is not null), 0::bigint,
+  'локаль без кириллической классификации не выдает ни одного backfill_item');
+select is((select count(*) from subscription_preview where current is null
+  and (proposed is not null or exact_subscription is not null or club_dues_subscription is not null or reminder_subscription is not null)),
+  0::bigint, 'неопределенные группы не классифицируются');
+select is((select count(distinct reason) from subscription_preview where reason like 'Локаль базы не поддерживает%'),
+  1::bigint, 'предпросмотр объясняет, почему заполнение заблокировано');
+-- Имитируем уже согласованный JSON с правильной версией, но со старым ошибочным выводом.
+create function pg_temp.blocked_fill(stmt text, items jsonb) returns boolean language plpgsql as $$
+declare result jsonb; info text;
+begin
+  execute replace(stmt, '$items$[]$items$', quote_literal(items::text)) into result, info;
+  return result = '[]'::jsonb and info like 'Локаль базы не поддерживает%';
+end
+$$;
+select ok(pg_temp.blocked_fill(:'backfill', (select jsonb_agg(jsonb_build_object('id', g.id, 'has_subscription', true,
+  'row_version', g.xmin::text || ':' || g.ctid::text)) from public.groups g where g.id in (pg_temp.flag_id(1), pg_temp.flag_id(2)))),
+  'запись возвращает пустой откат и понятную диагностику');
+select is((select count(*) from public.groups where id in (pg_temp.flag_id(1), pg_temp.flag_id(2)) and has_subscription is null),
+  2::bigint, 'подставленный JSON не меняет даже строки с точными версией и ID');
+\endif
 
 select * from finish();
 rollback;
