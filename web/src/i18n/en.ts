@@ -4087,6 +4087,7 @@ export const EN: Record<string, string> = {
   'Новых заявок, отмен без решения, долгов и недошедших уведомлений нет': 'No new applications, open cancellations, debts or failed notifications',
   'Уведомления не дошли': 'Notifications not delivered',
   'За последние 7 дней: получатель не получил сообщение от бота': 'In the last 7 days: the recipient did not get the bot message',
+  'сводка долгов еще не установлена в базе (миграция 0350)': 'the debt summary is not installed in the database yet (migration 0350)',
   'счетчик еще не установлен в базе (миграция 0336)': 'the counter is not installed in the database yet (migration 0336)',
   'Детская футбольная школа': "Children's football school",
   'Первая тренировка': 'First session',
