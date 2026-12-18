@@ -133,7 +133,7 @@ export default function Extra() {
           <details className="ks-group" key={day}>
             <summary><div className="ks-line"><b>{fmtDate(day)}</b><span className="muted">{tr('{itemsN} тр.', { itemsN: items.length })}</span></div></summary>
             {items.map(s => (
-              <ListRow key={s.id} avatar="Д" title={`${fmtDate(s.starts_on)}${timeSpan(s)} · ${gel(Number(s.amount))}`} sub={[s.place ?? tr('место не указано'), `${tr('Записано: {n}, оплатили:', { n: s.extra_bookings.length })} ${s.extra_bookings.filter(paidMoney).length}${s.extra_bookings.some(b => b.waived_reason) ? tr(', без оплаты: {n}', { n: s.extra_bookings.filter(b => b.waived_reason).length }) : ''}`, ...(s.cancelled_at ? [tr('Отменена')] : [])]} onClick={() => nav.push('session', { id: s.id })} />
+              <ListRow key={s.id} avatar="Д" title={`${fmtDate(s.starts_on)}${timeSpan(s)} · ${gel(Number(s.amount))}`} sub={[s.place ?? tr('место не указано'), `${tr('Записано: {n}, оплатили:', { n: s.extra_bookings.length })} ${s.extra_bookings.filter(paidMoney).length}${s.extra_bookings.some(b => b.waived_reason) ? tr(', без оплаты: {n}', { n: s.extra_bookings.filter(b => b.waived_reason).length }) : ''}`]} end={s.cancelled_at ? <Pill tone="danger">{tr('Отменена')}</Pill> : undefined} onClick={() => nav.push('session', { id: s.id })} />
             ))}
           </details>
         ))
@@ -277,7 +277,7 @@ function View({ session, onBack }: { session: Session; onBack: () => void }) {
           <div className="ks-line">
             <b style={{ overflowWrap: 'anywhere' }}>{b.players?.full_name ?? tr('Игрок')}</b>
             {ineligible.includes(b.player_id) && <Pill tone="warning">{tr('Не из целевой группы')}</Pill>}
-            <Pill tone={b.paid ? 'success' : 'danger'} dot>{b.waived_reason ? tr('Без оплаты') : b.paid ? `${gel(Number(b.paid_amount ?? session.amount))}${b.method ? ` · ${b.method}` : ''}` : tr('Не оплачено')}</Pill>
+            <Pill tone={b.paid ? 'success' : 'danger'} dot>{b.waived_reason ? tr('Без оплаты') : b.paid ? `${gel(Number(b.paid_amount ?? session.amount))}${b.method ? ` · ${tr(b.method)}` : ''}` : tr('Не оплачено')}</Pill>
           </div>
           {b.waived_reason && <p className="ks-muted" style={{ fontSize: 13, margin: '4px 0 0', overflowWrap: 'anywhere' }}>{waivedLine(b)}</p>}
           {!cancelled && <div style={{ marginTop: 8 }}>

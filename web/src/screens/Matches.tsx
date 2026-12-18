@@ -13,8 +13,9 @@ import RsvpSection from './MatchRsvp';
 import MatchResultRow, { ResultTiles } from '../ui/MatchResultRow';
 import { firstRecordDate, participation, type Part } from '../lib/parentMatches';
 import { tr } from '../i18n';
+import { loadPlayerSex, playedWord, type Sex } from '../lib/playerSex';
 
-interface Kid { id: string; name: string }
+interface Kid { id: string; name: string; sex?: Sex | null }
 interface Match { id: string; team: string; played_on: string; opponent: string | null; goals_for: number | null; goals_against: number | null }
 // Команда матча совпадает с группой по названию или по названию без суффикса -A/-B/-C («U10-A» → «U10»); то же правило в can_see_team (миграция 0048)
 export function teamNames(groupNames: string[]): string[] {
@@ -74,7 +75,11 @@ export default function Matches() {
       if (links.error) return setError(errMsg(links.error));
       const ps = (links.kids ?? []).map(k => ({ id: k.player_id, full_name: k.full_name, groups: k.group_name ? { name: k.group_name } : null }));
       const names = [...new Set(ps.map(p => p.groups?.name as string | undefined).filter((n): n is string => Boolean(n)))];
-      const myKids = ps.map(p => ({ id: p.id as string, name: (p.full_name ?? '') as string }));
+      const ids = ps.map(p => p.id as string);
+      // #864: пол детей для «играла»; ошибка не ломает экран (подписи как раньше)
+      const sexes = await loadPlayerSex(ids);
+      if (cancelled) return;
+      const myKids = ps.map(p => ({ id: p.id as string, name: (p.full_name ?? '') as string, sex: sexes.get(p.id as string) ?? null }));
       setKids(myKids);
       setMulti(names.length > 1);
       setNoGroups(!names.length);
@@ -185,12 +190,12 @@ export default function Matches() {
   const lines = (m: Match) =>
     kids.flatMap(k => {
       const r = parts.get(`${m.id}|${k.id}`);
-      return r?.played ? [`${kids.length > 1 ? kidShort(k.name) + ': ' : ''}${tr('играл')}${r.goals > 0 ? tr(', голов: {goals}', { goals: r.goals }) : ''}`] : [];
+      return r?.played ? [`${kids.length > 1 ? kidShort(k.name) + ': ' : ''}${playedWord(k.sex)}${r.goals > 0 ? tr(', голов: {goals}', { goals: r.goals }) : ''}`] : [];
     });
 
   // первая запись ребенка в матчах: до нее «не играл» не ставим (его еще не было в команде)
   const firstOn = new Map(kids.map(k => [k.id, firstRecordDate(matches0.filter(m => parts.has(`${m.id}|${k.id}`)).map(m => m.played_on))]));
-  const kidRows = (m: Match) => kids.map(k => { const r = parts.get(`${m.id}|${k.id}`); return { name: kids.length > 1 ? kidShort(k.name) : undefined, status: participation(r, m.played_on, firstOn.get(k.id) ?? null), goals: r?.goals, best: r?.best, rating: r?.rating }; });
+  const kidRows = (m: Match) => kids.map(k => { const r = parts.get(`${m.id}|${k.id}`); return { name: kids.length > 1 ? kidShort(k.name) : undefined, status: participation(r, m.played_on, firstOn.get(k.id) ?? null), goals: r?.goals, best: r?.best, rating: r?.rating, sex: k.sex }; });
 
   return (
     <main className="page">

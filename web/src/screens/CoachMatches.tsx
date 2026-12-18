@@ -33,18 +33,47 @@ const matchNewestFirst = (a: Match, b: Match) => a.played_on === b.played_on
 
 const hasMatchScore = (m: Match) => m.goals_for != null && m.goals_against != null;
 
-function competitionMatches(items: Match[], clubDay: string) {
-  const scheduled: { match: Match; day: string; at: number }[] = [];
-  const history: Match[] = [];
-  for (const match of items) {
+type TimedMatch = { match: Match; day: string; at: number };
+type MatchBlock = { key: string; team: string; title: string; items: Match[]; event?: EventRow; standalone?: boolean };
+
+function competitionMatches(block: MatchBlock, clubDay: string) {
+  const scheduled: TimedMatch[] = [];
+  const history: TimedMatch[] = [];
+  for (const match of block.items) {
     const at = match.starts_at ? Date.parse(match.starts_at) : NaN;
     const day = Number.isFinite(at) ? toTbilisiLocal(match.starts_at!).slice(0, 10) : match.played_on;
-    if (match.lifecycle_status === 'cancelled' || match.technical || hasMatchScore(match)) history.push(match);
-    else if (day >= clubDay) scheduled.push({ match, day, at: Number.isFinite(at) ? at : Infinity });
-    else history.push(match);
+    const upcoming = day >= clubDay && match.lifecycle_status !== 'cancelled' && !match.technical && !hasMatchScore(match);
+    (upcoming ? scheduled : history).push({ match, day, at: Number.isFinite(at) ? at : Infinity });
   }
-  scheduled.sort((a, b) => a.day.localeCompare(b.day) || (a.at === b.at ? a.match.id.localeCompare(b.match.id) : a.at - b.at));
-  return { scheduled, history };
+  history.sort((a, b) => b.day.localeCompare(a.day) || (Number.isFinite(b.at) ? b.at : 0) - (Number.isFinite(a.at) ? a.at : 0) || a.match.id.localeCompare(b.match.id));
+  // Отмена, технический результат или черновик не вытесняют последнюю сыгранную игру.
+  const last = history.find(({ match, day }) => day <= clubDay && hasMatchScore(match) && !match.technical
+    && match.lifecycle_status !== 'cancelled' && match.lifecycle_status !== 'draft')
+    ?? history.find(({ day }) => day <= clubDay);
+  const start = block.event?.starts_on;
+  return { ...block, scheduled, history: history.map(x => x.match),
+    day: last?.day ?? (start && start <= clubDay ? start : ''), at: last && Number.isFinite(last.at) ? last.at : 0 };
+}
+
+function teamTimeline(blocks: MatchBlock[], clubDay: string) {
+  const cards = blocks.map(block => competitionMatches(block, clubDay));
+  const archive = cards.filter(c => !c.scheduled.length)
+    .sort((a, b) => b.day.localeCompare(a.day) || b.at - a.at || a.key.localeCompare(b.key));
+  // Две игры кубка могут разделяться товарищеской. Раскрытие истории оставляем у первой карточки.
+  const games = cards.flatMap(card => card.scheduled.map(game => ({ card, game })))
+    .sort((a, b) => a.game.day.localeCompare(b.game.day) || a.game.at - b.game.at || a.game.match.id.localeCompare(b.game.match.id));
+  const upcoming: typeof cards = [];
+  const seen = new Set<string>();
+  for (const { card, game } of games) {
+    const previous = upcoming[upcoming.length - 1];
+    if (previous?.key === card.key) previous.scheduled.push(game);
+    else if (seen.has(card.key)) upcoming.push({ ...card, key: 'next:' + game.match.id, standalone: true, scheduled: [game], history: [] });
+    else {
+      upcoming.push({ ...card, scheduled: [game] });
+      seen.add(card.key);
+    }
+  }
+  return [...upcoming, ...archive];
 }
 
 async function matchPage(teams: string[] | null, count: number, cursor: MatchCursor | null) {
@@ -253,44 +282,50 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
   const shown = team ? matches.filter(m => m.team === team) : matches;
   // Соревнования привязаны к ID события; товарищеские и игры без соревнования идут отдельно.
   const evById = new Map(events.map(e => [e.id, e]));
-  const sections: { key: string; title: string; items: Match[]; event?: EventRow }[] = [];
-  const byTour = new Map<string, { title: string; items: Match[]; event?: EventRow }>();
-  const other: Match[] = [];
+  const blocks = new Map<string, MatchBlock>();
+  const tourKey = (name: string, id: string) => `tour:${encodeURIComponent(name)}:${id}`;
   const multi = showAll || groups.length > 1;
   for (const m of shown) {
     const t = tours.get(m.id);
     const ev = t?.tournament_id ? evById.get(t.tournament_id) : undefined;
     if (t?.tournament_id && t.match_kind !== 'friendly') {
-      const g = byTour.get(t.tournament_id) ?? { title: tr('{x}{x2}', { x: t.tournament_name ?? (t.tournament_kind === 'festival' ? tr('Фестиваль') : t.tournament_kind === 'cup' ? tr('Кубок') : tr('Чемпионат')), x2: multi ? ' · ' + m.team : '' }), items: [], event: ev };
+      const key = tourKey(m.team, t.tournament_id);
+      const g = blocks.get(key) ?? { key, team: m.team, title: tr('{x}{x2}', { x: t.tournament_name ?? (t.tournament_kind === 'festival' ? tr('Фестиваль') : t.tournament_kind === 'cup' ? tr('Кубок') : tr('Чемпионат')), x2: multi ? ' · ' + m.team : '' }), items: [], event: ev };
       g.items.push(m);
-      byTour.set(t.tournament_id, g);
-    } else other.push(m);
+      blocks.set(key, g);
+    } else {
+      const key = 'match:' + m.id;
+      blocks.set(key, { key, title: '', team: m.team, standalone: true, items: [m] });
+    }
   }
   // события без игр тоже показываем (для своих команд), чтобы вести состав до первого матча
   for (const e of events) {
-    if (byTour.has(e.id) || (team && e.team !== team) || !(showAll || groups.some(g => g.name === e.team || matchTeam(g.name) === e.team))) continue;
-    byTour.set(e.id, { title: `${eventTitle(e)}${multi ? ' · ' + e.team : ''}`, items: [], event: e });
+    const key = tourKey(e.team, e.id);
+    if (blocks.has(key) || (team && e.team !== team) || !(showAll || groups.some(g => g.name === e.team || matchTeam(g.name) === e.team))) continue;
+    blocks.set(key, { key, team: e.team, title: `${eventTitle(e)}${multi ? ' · ' + e.team : ''}`, items: [], event: e });
   }
-  for (const [id, g] of byTour) sections.push({ key: id, ...g });
+  const byTeam = new Map<string, MatchBlock[]>();
+  for (const block of blocks.values()) {
+    const list = byTeam.get(block.team) ?? [];
+    list.push(block);
+    byTeam.set(block.team, list);
+  }
   // события, в которые можно добавить игру: только идущие, свои команды тренера (администратор и тренеры со всеми командами — все)
   const champEvents = events.filter(e => !isClosed(e) && (showAll || groups.some(g => g.name === e.team || matchTeam(g.name) === e.team)));
   // команды для «Добавить матч»: свои группы тренера; у администратора и тренера со всеми командами — все команды клуба
   const addTeams = [...new Set((showAll ? [...groups.map(g => g.name), ...matches.map(m => m.team), ...events.map(e => e.team)] : groups.map(g => g.name)).filter(playsMatches).map(matchTeam))].sort(compareGroups);
-  if (other.length) sections.push({ key: 'other', title: byTour.size ? tr('Матчи без соревнования') : tr('Матчи'), items: other });
-  // Состояние берем только из события, а не из дат или частично загруженных игр.
-  sections.sort((a, b) => Number(Boolean(a.event && isFinished(a.event))) - Number(Boolean(b.event && isFinished(b.event))));
   const clubDay = toTbilisiLocal(new Date().toISOString()).slice(0, 10);
   const renderMatch = (m: Match, standalone: boolean, upcomingDay?: string, when?: string) => {
     const ungrouped = standalone ? tours.get(m.id) : undefined;
     const cupName = ungrouped?.match_kind !== 'friendly' ? ungrouped?.tournament_name : null;
-    const isFuture = standalone ? m.played_on > today() : Boolean(upcomingDay && upcomingDay > clubDay);
+    const isFuture = Boolean(upcomingDay && upcomingDay > clubDay);
     const statusLabel = isFuture ? tr('Предстоит') : tr('Без счета');
     return <ListRow
       key={m.id}
       title={m.opponent ?? tr('Соперник не указан')}
       sub={[tr('{x}{x2}{x3}{x4}', { x: when ?? fmtDate(m.played_on), x2: multi ? ' · ' + m.team : '', x3: cupName ? ' · ' + cupName : '', x4: playedBy.get(m.id) ? tr(' · играло ') + playedBy.get(m.id) : '' })]}
       end={m.lifecycle_status === 'cancelled' ? <Pill tone="danger">{tr('Отменен')}</Pill>
-        : !standalone && m.technical && !hasMatchScore(m) ? <Pill tone="neutral">{tr('Технический результат')}</Pill>
+        : m.technical && !hasMatchScore(m) ? <Pill tone="neutral">{tr('Технический результат')}</Pill>
         : m.lifecycle_status === 'draft' && (standalone || !hasMatchScore(m)) ? <Pill tone="warning">{tr('Черновик')}</Pill>
         : hasMatchScore(m) ? <span className="ks-score">{m.goals_for}:{m.goals_against}{m.technical ? tr(' (тех.)') : ''}</span>
         : <Pill tone="primary">{statusLabel}</Pill>}
@@ -347,52 +382,54 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
           ))}
         </select>
       )}
-      {shown.length === 0 && sections.length === 0 ? (
+      {!byTeam.size ? (
         <EmptyState icon="trophy" title={tr('Матчей пока нет')} text={tr('Добавьте матч, чтобы внести состав, счет и голы.')} />
       ) : (
-        sections.map(sec => {
-          if (sec.key === 'other') return (
-            <section key={sec.key}>
-              <p className="ks-label">{sec.title}</p>
-              <div>{sec.items.map(m => renderMatch(m, true))}</div>
-            </section>
-          );
-          const event = sec.event;
-          const open = expanded[sec.key] ?? false;
-          const { scheduled, history: past } = competitionMatches(sec.items, clubDay);
-          const titleId = `cm-competition-title-${sec.key}`;
-          const historyId = `cm-competition-history-${sec.key}`;
-          const status = event && (isCancelled(event) ? <Pill tone="danger">{tr('Отменен')}</Pill> : isFinished(event) ? <Pill tone="neutral">{tr('Завершен')}</Pill> : <Pill tone="success">{tr('Идет')}</Pill>);
-          return (
-            <section key={sec.key} aria-labelledby={titleId}>
-              <h2 className="ks-competition-heading" id={titleId}>
-                {event ? (
-                  <button type="button" className="ks-btn secondary ks-competition-card" onClick={() => nav.push('event', { id: event.id })}>
-                    <span className="ks-competition-copy">
-                      <span>{sec.title}</span>
-                      <small className="ks-competition-meta"><span>{tr('Состав и игры события')}</span> · {eventCounts(event)}</small>
-                    </span>
-                    {status}
-                  </button>
-                ) : sec.title}
-              </h2>
-              {scheduled.length > 0 && (
-                <div>
-                  {scheduled.map(({ match, day, at }) => renderMatch(match, false, day, Number.isFinite(at) ? fmtWhen(match.starts_at!) : undefined))}
-                </div>
-              )}
-              {past.length > 0 && <>
-                <button type="button" className="ks-btn secondary ks-competition-disclosure"
-                  aria-expanded={open} aria-controls={historyId}
-                  onClick={() => setExpanded(prev => ({ ...prev, [sec.key]: !open }))}>
-                  <span>{tr('История матчей ({n})', { n: past.length })}</span>
-                  <span aria-hidden="true">{open ? '−' : '+'}</span>
-                </button>
-                <div id={historyId} hidden={!open}>{past.map(m => renderMatch(m, false))}</div>
-              </>}
-            </section>
-          );
-        })
+        [...byTeam.keys()].sort(compareGroups).map(name => (
+          <section key={name} aria-label={name}>
+            <h2 className="ks-match-team-heading">{name}</h2>
+            {teamTimeline(byTeam.get(name)!, clubDay).map(sec => {
+              const { event, scheduled, history: past } = sec;
+              if (sec.standalone) {
+                const next = scheduled[0];
+                return renderMatch(next?.match ?? past[0], true, next?.day, next && Number.isFinite(next.at) ? fmtWhen(next.match.starts_at!) : undefined);
+              }
+              const open = expanded[sec.key] ?? false;
+              const titleId = `cm-competition-title-${sec.key}`;
+              const historyId = `cm-competition-history-${sec.key}`;
+              const status = event && (isCancelled(event) ? <Pill tone="danger">{tr('Отменен')}</Pill> : isFinished(event) ? <Pill tone="neutral">{tr('Завершен')}</Pill> : <Pill tone="success">{tr('Идет')}</Pill>);
+              return (
+                <section key={sec.key} aria-labelledby={titleId}>
+                  <h3 className="ks-competition-heading" id={titleId}>
+                    {event ? (
+                      <button type="button" className="ks-btn secondary ks-competition-card" onClick={() => nav.push('event', { id: event.id })}>
+                        <span className="ks-competition-copy">
+                          <span>{sec.title}</span>
+                          <small className="ks-competition-meta"><span>{tr('Состав и игры события')}</span> · {eventCounts(event)}</small>
+                        </span>
+                        {status}
+                      </button>
+                    ) : sec.title}
+                  </h3>
+                  {scheduled.length > 0 && (
+                    <div>
+                      {scheduled.map(({ match, day, at }) => renderMatch(match, false, day, Number.isFinite(at) ? fmtWhen(match.starts_at!) : undefined))}
+                    </div>
+                  )}
+                  {past.length > 0 && <>
+                    <button type="button" className="ks-btn secondary ks-competition-disclosure"
+                      aria-expanded={open} aria-controls={historyId}
+                      onClick={() => setExpanded(prev => ({ ...prev, [sec.key]: !open }))}>
+                      <span>{tr('История матчей ({n})', { n: past.length })}</span>
+                      <span aria-hidden="true">{open ? '−' : '+'}</span>
+                    </button>
+                    <div id={historyId} hidden={!open}>{past.map(m => renderMatch(m, false))}</div>
+                  </>}
+                </section>
+              );
+            })}
+          </section>
+        ))
       )}
       {hasMore && (
         <div className="ks-card">

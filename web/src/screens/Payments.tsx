@@ -21,7 +21,6 @@ const confirmedPaid = (d: Due) => TYPES_WITH_PAYMENT_STATUS.has(d.kind) ? Number
 const historicalPaid = (d: Due) => Number(d.historical_paid ?? 0);
 /** Закрыто без оплаты (#723, 0341): не деньги и не долг; до миграции колонки нет. */
 const waivedSum = (d: Due) => Number(d.waived ?? 0);
-const historicalLabel = (d: number) => tr('Исторически отмечено оплаченным: {x}', { x: gel(d) });
 const fmt = (iso: string | null) => (iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(0, 4) : '');
 
 /** 1 визит, 2–4 визита, 5+ визитов. */
@@ -126,7 +125,16 @@ export default function Payments() {
         const visitMonths = [...byMonth.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1));
         const otherDues = dues.filter(d => d.player_id === k.id && d.kind !== 'own_visit');
         const confirmed = otherDues.filter(d => confirmedPaid(d) > 0);
-        const historical = otherDues.filter(d => historicalPaid(d) > 0);
+        // Группируем только для показа: одноименные записи сохраняем, визиты уже свернуты по месяцу.
+        const historical = new Map<Due['kind'], { title: string; amount: number }[]>();
+        const addMark = (kind: Due['kind'], title: string, amount: number) => {
+          if (!(amount > 0)) return;
+          const rows = historical.get(kind) ?? [];
+          rows.push({ title, amount });
+          historical.set(kind, rows);
+        };
+        for (const d of otherDues) addMark(d.kind, d.title, historicalPaid(d));
+        for (const [m, v] of visitMonths) addMark('own_visit', tr('Визиты · {x}', { x: monthName(m) }), v.historical);
         const waivedDues = otherDues.filter(d => waivedSum(d) > 0);
         return (
         <section className="ks-card" key={k.id}>
@@ -201,21 +209,20 @@ export default function Payments() {
             </div>
           )}
           </details>}
-          {(historical.length > 0 || visitMonths.some(([, v]) => v.historical > 0)) && (
+          {historical.size > 0 && (
             <details>
               <summary className="ks-slot ks-disclosure"><b className="ks-slot-main">{tr('Исторические отметки')}</b></summary>
               <p className="muted">{tr('Отмечены как оплаченные раньше. Эти суммы не входят в подтвержденные оплаты.')}</p>
-              {historical.map((d, i) => (
-                <div className="ks-slot" key={d.kind + i}>
-                  <span className="ks-slot-main">{d.title}</span>
-                  <div className="muted ks-slot-main">{historicalLabel(historicalPaid(d))}</div>
-                </div>
-              ))}
-              {visitMonths.filter(([, v]) => v.historical > 0).map(([m, v]) => (
-                <div className="ks-slot" key={m}>
-                  <span className="ks-slot-main">{tr('Визиты · {x}', { x: monthName(m) })}</span>
-                  <div className="muted ks-slot-main">{historicalLabel(v.historical)}</div>
-                </div>
+              {Array.from(historical, ([kind, rows]) => (
+                <details key={kind}>
+                  <summary className="ks-slot ks-disclosure"><b className="ks-slot-main">{KIND_NAME[kind] ?? tr('Прочее')}</b></summary>
+                  {rows.map((row, i) => (
+                    <div className="ks-slot" key={i}>
+                      <span className="ks-slot-main">{row.title}</span>
+                      <span className="ks-slot-end">{gel(row.amount)}</span>
+                    </div>
+                  ))}
+                </details>
               ))}
             </details>
           )}
