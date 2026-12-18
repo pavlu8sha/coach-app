@@ -1,7 +1,7 @@
 -- pgTAP: подтверждение участия в матчах (миграция 0134, Issue #274, PR 1): схема, жизненный цикл, RLS, права, серверные проверки.
 begin;
 create extension if not exists pgtap;
-select plan(169);
+select plan(170);
 
 -- ---------- данные ----------
 insert into clubs (id, name) values ('00000000-0000-0000-0000-00000000c001', 'Клуб А'), ('00000000-0000-0000-0000-00000000c002', 'Клуб Б');
@@ -199,6 +199,11 @@ select is((select responded_by_coach from match_invitations where match_id = mid
 select is((select (payload->>'after_deadline')::boolean from match_activity where match_id = mid('m') and action = 'coach_response'), false, 'до дедлайна — без пометки «после дедлайна»');
 select throws_ok($$select match_rsvp_coach_set(mid('m'), '00000000-0000-0000-0000-00000000d004', 'yes')$$, 'P0002', 'player is not invited', 'нельзя ответить за неприглашённого');
 -- добавление после публикации: до дедлайна окно — до дедлайна
+-- #707 (0340): бывшего (inactive) не приглашают; после возвращения в клуб приглашение проходит.
+select throws_ok($$select match_rsvp_invite(mid('m'), array['00000000-0000-0000-0000-00000000d004']::uuid[])$$, '22023', 'player not active', 'бывшего игрока не приглашают (0340)');
+reset role;
+update players set status = 'active' where id = '00000000-0000-0000-0000-00000000d004';
+select as_user('00000000-0000-0000-0000-0000000000c1');
 select lives_ok($$select match_rsvp_invite(mid('m'), array['00000000-0000-0000-0000-00000000d004']::uuid[])$$, 'игрок добавлен после публикации');
 select is((select response from match_invitations where match_id = mid('m') and player_id = '00000000-0000-0000-0000-00000000d004'), null, 'новый игрок: «Не ответил»');
 -- исключение и повторное приглашение

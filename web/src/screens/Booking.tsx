@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { coachError, errMsg } from '../lib/coach';
-import { loadMyChildren } from '../lib/myChildren';
+import { isFormerChild, loadMyChildren } from '../lib/myChildren';
 import { telegramHaptic } from '../lib/telegram';
 import { supabase } from '../lib/supabase';
 import { EmptyState, Pill } from '../ui/components';
@@ -22,7 +22,7 @@ const err = (m: string) =>
   : m.includes('already booked') ? tr('Ребенок уже записан.')
   : m.includes('session in the past') ? tr('Занятие уже прошло.')
   : m.includes('not eligible') ? tr('Эта тренировка не для группы ребенка. Если нужно записаться, напишите администратору.')
-  : m.includes('player not active') ? tr('Запись недоступна: ребенок сейчас не в статусе «Занимается». Напишите администратору.')
+  : m.includes('player not active') ? tr('Запись недоступна: ребенок сейчас не в статусе «Активный». Напишите администратору.')
   : m.includes('session already started') ? tr('Занятие уже началось, отменить запись нельзя. Напишите администратору.')
   : m.includes('attendance marked') ? tr('На занятии уже отмечена посещаемость. Отменить запись может администратор, напишите ему.')
   : m.includes('too late') ? tr('Слишком поздно отменять через приложение. Напишите администратору.')
@@ -76,7 +76,7 @@ export default function Booking() {
         try {
           const g = await loadMyChildren();
           if (g.error) kidsErr = errMsg(g.error);
-          else kidsNext = (g.kids ?? []).map(x => ({ id: x.player_id, name: x.full_name }));
+          else kidsNext = (g.kids ?? []).filter(x => !isFormerChild(x)).map(x => ({ id: x.player_id, name: x.full_name })); // бывшего не записывают (#707)
         } catch (e) { kidsErr = errMsg(e); }
       }
       if (!live()) return;
