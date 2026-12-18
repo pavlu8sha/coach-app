@@ -298,7 +298,8 @@ preflight_partial "без 0284" '0284_cash_handover' 0284_cash_handover
 # 0286 (#269, «Все долги»): на базе без нее preflight не падает (to_regprocedure), строка 0286 дает NOT_APPLIED.
 preflight_partial "без 0286" '0286_club_dues' 0286_club_dues
 # 0288 (#988, напоминания должникам): на базе без нее (и без зависящей от нее 0291) preflight не падает (to_regclass/to_regprocedure), строки дают NOT_APPLIED.
-preflight_partial "без 0288 и 0291" '0288_debt_reminders|0291_debt_reminder_no_access' 0288_debt_reminders 0291_debt_reminder_no_access
+# 0349 (#1008) пересоздает debt_reminder_plan из 0291, поэтому без 0288 и 0291 ее тоже нет.
+preflight_partial "без 0288, 0291 и 0349" '0288_debt_reminders|0291_debt_reminder_no_access|0349_group_has_subscription' 0288_debt_reminders 0291_debt_reminder_no_access 0349_group_has_subscription
 # 0291 (причина no_access): на базе с 0288 без 0291 строка 0291 дает NOT_APPLIED, а 0288 остается примененной.
 preflight_partial "без 0291" '0291_debt_reminder_no_access' 0291_debt_reminder_no_access
 # 0289 (свое число мест на индивидуальном занятии): на базе без нее preflight не падает, строка 0289 дает NOT_APPLIED.
@@ -346,6 +347,8 @@ for d in "$rb91" "$ref91"; do
   $PSQL -q -v ON_ERROR_STOP=1 -d "$d" -f db/tests/setup_local.sql
 done
 for f in db/migrations/*.sql; do
+  # 0349 (#1008) пересоздает debt_reminder_plan поверх 0291; откат 0291 проверяется на базе до нее.
+  [ "$f" = db/migrations/0349_group_has_subscription.sql ] && continue
   $PSQL -q -v ON_ERROR_STOP=1 -d "$rb91" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0291: миграция $f не применилась"; fail=1; }
   [ "$f" = db/migrations/0291_debt_reminder_no_access.sql ] && continue
   $PSQL -q -v ON_ERROR_STOP=1 -d "$ref91" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0291 (эталон без 0291): миграция $f не применилась"; fail=1; }
