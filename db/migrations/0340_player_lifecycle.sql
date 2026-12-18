@@ -178,10 +178,10 @@ end $$;
 revoke execute on function public.player_exit_preview(uuid) from public, anon, service_role;
 grant execute on function public.player_exit_preview(uuid) to authenticated;
 
--- my_children: тот же список (0215) плюс статус игрока, чтобы экраны родителя скрывали действия у бывшего.
+-- my_children: тот же список (0215, стандарт 0334: пустой search_path) плюс статус игрока, чтобы экраны родителя скрывали действия у бывшего.
 drop function if exists public.my_children();
 create function public.my_children() returns table (player_id uuid, full_name text, group_id uuid, group_name text, status text)
-language plpgsql stable security definer set search_path = public, pg_temp as $$
+language plpgsql stable security definer set search_path = '' as $$
 begin
   if public.current_user_id() is null then raise exception 'forbidden' using errcode = '42501'; end if;
   return query
