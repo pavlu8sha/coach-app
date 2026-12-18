@@ -8,7 +8,7 @@ import { BackNav } from '../ui/nav';
 import { useNavState } from '../nav';
 import { PlayerDues } from './CashDesk';
 import PlayerStatusPanel from './PlayerStatusPanel';
-import PlayerPayMode from './PlayerPayMode';
+import PlayerPayMode, { resetPayModeMemo } from './PlayerPayMode';
 import { Failure, Loading } from './Message';
 import { EquipmentTab, MatchesTab, PointsTab, SessionsTab } from './PlayerCardTabs';
 import PlayerAttendanceTab from './PlayerAttendanceTab';
@@ -43,10 +43,31 @@ export function lastMonth(subMonths: string[], pays: { month: string }[], fallba
 
 export interface CardPlayer extends PlayerForm { id: string; external_id: string | null; group_name: string | null }
 
+// Запомненные данные карточки (запись 18.12.2026): возврат из «Изменить данные» рисует карточку сразу полной высоты,
+// без заглушки вместо месяцев, а свежие данные подтягиваются тихо. docs/UI_PLAYER_CARD_BLINK_2026-12-18_ACCEPTANCE.md
+interface CardMemo { prices: Price[]; pays: Pay[]; subs: Map<string, Sub>; created: string | null; addedLimited: boolean; endsOn: string | null; payMode: PayMode | null; payModeFailed: boolean; shirt: string | null; statusLog: StatusLogPoint[]; photo: string | null }
+const cardMemo = new Map<string, Partial<CardMemo>>();
+let memoUser: string | undefined;
+let memoListening = false;
+/** Забыть запомненные карточки и типы оплаты: при выходе из аккаунта, смене пользователя и в тестах. */
+export function resetPlayerCardMemo(): void { cardMemo.clear(); memoUser = undefined; resetPayModeMemo(); }
+function remember(playerId: string, part: Partial<CardMemo>): void {
+  if (!memoListening) {
+    memoListening = true;
+    supabase.auth.onAuthStateChange?.((ev: string, session: { user?: { id?: string } } | null) => {
+      const id = session?.user?.id;
+      if (ev === 'SIGNED_OUT' || (id && memoUser && id !== memoUser)) resetPlayerCardMemo();
+      if (ev !== 'SIGNED_OUT' && id) memoUser = id;
+    });
+  }
+  cardMemo.set(playerId, { ...cardMemo.get(playerId), ...part });
+}
+
 // Карточка игрока для администратора: данные и абонемент по месяцам сезона с быстрым платежом.
 // managed: карточка открыта через стек навигации (Players), ее «Назад» зарегистрирован слоем навигации
 export default function PlayerCard({ player, onBack, onEdit, onStatus, managed }: { player: CardPlayer; onBack: () => void; onEdit: () => void; onStatus?: (s: PlayerStatus) => void; managed?: boolean }) {
   const [status, setStatus] = useState<PlayerStatus>(player.status);
+  const [memo] = useState(() => cardMemo.get(player.id)); // данные прошлого открытия этого игрока: первый кадр без заглушки
   const nextDue = nextMonthDueFor(useClubSettings().values); // следующий месяц красный только с N-го числа (по умолчанию 22), раньше это оплата вперед (0230)
   const months = useMemo(() => {
     const out: string[] = [];
@@ -55,19 +76,19 @@ export default function PlayerCard({ player, onBack, onEdit, onStatus, managed }
     for (let d = new Date(now.getFullYear(), now.getMonth() + 1, 1); monthIso(d) >= DEBT_START; d.setMonth(d.getMonth() - 1)) out.push(monthIso(d));
     return out;
   }, []);
-  const [prices, setPrices] = useState<Price[]>([]);
-  const [pays, setPays] = useState<Pay[] | null>(null);
-  const [subs, setSubs] = useState<Map<string, Sub>>(new Map());
-  const [created, setCreated] = useState<string | null>(null); // месяц добавления игрока (только созданные в приложении, не импорт)
-  const [addedLimited, setAddedLimited] = useState(false); // игрок добавлен в приложении: абонементы до месяца добавления не считаем началом истории (0248)
-  const [endsOn, setEndsOn] = useState<string | null>(null); // дата ухода из старой таблицы (если нет журнала)
-  const [payModeFailed, setPayModeFailed] = useState(false);
-  const [payMode, setPayMode] = useState<PayMode | null>(null); // тип оплаты (0200): у игрока «за визит» месяцы абонемента с месяца начала не показываются
-  const [shirt, setShirt] = useState<string | null>(null); // номер из самого свежего заказа экипировки
+  const [prices, setPrices] = useState<Price[]>(memo?.prices ?? []);
+  const [pays, setPays] = useState<Pay[] | null>(memo?.pays ?? null);
+  const [subs, setSubs] = useState<Map<string, Sub>>(memo?.subs ?? new Map());
+  const [created, setCreated] = useState<string | null>(memo?.created ?? null); // месяц добавления игрока (только созданные в приложении, не импорт)
+  const [addedLimited, setAddedLimited] = useState(memo?.addedLimited ?? false); // игрок добавлен в приложении: абонементы до месяца добавления не считаем началом истории (0248)
+  const [endsOn, setEndsOn] = useState<string | null>(memo?.endsOn ?? null); // дата ухода из старой таблицы (если нет журнала)
+  const [payModeFailed, setPayModeFailed] = useState(memo?.payModeFailed ?? false);
+  const [payMode, setPayMode] = useState<PayMode | null>(memo?.payMode ?? null); // тип оплаты (0200): у игрока «за визит» месяцы абонемента с месяца начала не показываются
+  const [shirt, setShirt] = useState<string | null>(memo?.shirt ?? null); // номер из самого свежего заказа экипировки
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
-  const [photo, setPhoto] = useState<string | null>(null); // фото для просмотра (К2): украшение, ошибка чтения оставляет кружок с инициалами
-  const [statusLog, setStatusLog] = useState<StatusLogPoint[]>([]); // журнал статусов: месяцы паузы без платежей не рисуем
+  const [photo, setPhoto] = useState<string | null>(memo?.photo ?? null); // фото для просмотра (К2): украшение, ошибка чтения оставляет кружок с инициалами
+  const [statusLog, setStatusLog] = useState<StatusLogPoint[]>(memo?.statusLog ?? []); // журнал статусов: месяцы паузы без платежей не рисуем
   const [openMonth, setOpenMonth] = useNavState<string | null>('openMonth', null); // раскрытый месяц возвращается при «Назад» из правки
   const [tab, setTab] = useNavState<'sub' | 'dues' | 'sessions' | 'attend' | 'equip' | 'matches' | 'points'>('tab', 'sub', { persist: { kind: 'enum', values: ['sub', 'dues', 'sessions', 'attend', 'equip', 'matches', 'points'] } });
 
@@ -78,31 +99,43 @@ export default function PlayerCard({ player, onBack, onEdit, onStatus, managed }
       const sb = await supabase.from('subscriptions').select('player_id, month, discount, written_off, closed_kind, closed_reason').eq('player_id', player.id);
       let cr = await supabase.from('players').select('created_at, ends_on, external_id, joined_on').eq('id', player.id).maybeSingle();
       if (cr.error && isMissingColumn(cr.error)) cr = await supabase.from('players').select('created_at, ends_on, external_id').eq('id', player.id).maybeSingle(); // 0251 еще не применена
-      try { setPayMode(await loadPayMode(player.id)); setPayModeFailed(false); } catch { setPayModeFailed(true); } // 0200/0229: «Платит за визит» и дата возврата; сбой — явное сообщение, не «абонемент»
-      { const d = cr.error ? null : playerAddedDay((cr.data as { created_at?: string } | null)?.created_at, (cr.data as { external_id?: string | null } | null)?.external_id, (cr.data as { joined_on?: string | null } | null)?.joined_on); setCreated(d ? `${d.slice(0, 7)}-01` : null); setAddedLimited(!!d); }
-      if (!cr.error) setEndsOn((cr.data as { ends_on?: string | null } | null)?.ends_on ?? null);
+      let pm: PayMode | null = null;
+      let pmFailed = false;
+      try { pm = await loadPayMode(player.id); setPayMode(pm); setPayModeFailed(false); } catch { pmFailed = true; setPayModeFailed(true); } // 0200/0229: «Платит за визит» и дата возврата; сбой — явное сообщение, не «абонемент»
+      const d = cr.error ? null : playerAddedDay((cr.data as { created_at?: string } | null)?.created_at, (cr.data as { external_id?: string | null } | null)?.external_id, (cr.data as { joined_on?: string | null } | null)?.joined_on);
+      const createdM = d ? `${d.slice(0, 7)}-01` : null;
+      setCreated(createdM); setAddedLimited(!!d);
+      const ends = cr.error ? null : (cr.data as { ends_on?: string | null } | null)?.ends_on ?? null;
+      if (!cr.error) setEndsOn(ends);
       const eq = await supabase.from('equipment_orders').select('number, ordered_on').eq('player_id', player.id);
-      if (!eq.error) setShirt(((eq.data ?? []) as { number: string | null; ordered_on: string | null }[]).sort((a, b) => (b.ordered_on ?? '').localeCompare(a.ordered_on ?? '')).map(o => (o.number ?? '').trim()).find(Boolean) ?? null);
+      const sh = eq.error ? null : ((eq.data ?? []) as { number: string | null; ordered_on: string | null }[]).sort((a, b) => (b.ordered_on ?? '').localeCompare(a.ordered_on ?? '')).map(o => (o.number ?? '').trim()).find(Boolean) ?? null;
+      if (!eq.error) setShirt(sh);
       const bad = pr.error ?? pay.error ?? sb.error ?? cr.error ?? (cr.data ? null : { message: tr('Игрок не найден') }); // нет даты добавления (ошибка или нет строки) — не снимаем ограничение 0248, показываем ошибку
       if (bad) return setError(errMsg(bad));
-      setPrices(((pr.data ?? []) as Price[]).map(x => ({ ...x, amount: Number(x.amount) })));
-      setPays(((pay.data ?? []) as Pay[]).map(x => ({ ...x, amount: Number(x.amount) })));
-      setSubs(new Map(((sb.data ?? []) as (Sub & { month: string })[]).map(x => [x.month, x])));
+      const nextPrices = ((pr.data ?? []) as Price[]).map(x => ({ ...x, amount: Number(x.amount) }));
+      const nextPays = ((pay.data ?? []) as Pay[]).map(x => ({ ...x, amount: Number(x.amount) }));
+      const nextSubs = new Map(((sb.data ?? []) as (Sub & { month: string })[]).map(x => [x.month, x]));
+      setPrices(nextPrices);
+      setPays(nextPays);
+      setSubs(nextSubs);
+      remember(player.id, { prices: nextPrices, pays: nextPays, subs: nextSubs, created: createdM, addedLimited: !!d, endsOn: ends, payMode: pm, payModeFailed: pmFailed, shirt: eq.error ? cardMemo.get(player.id)?.shirt ?? null : sh });
     })();
   }, [player.id, reload]);
 
   useEffect(() => {
     void supabase.from('player_status_log').select('status, on_date, created_at').eq('player_id', player.id).limit(200).then(r => {
-      setStatusLog(!r.error ? ((r.data ?? []) as StatusLogPoint[]) : []);
+      const log = !r.error ? ((r.data ?? []) as StatusLogPoint[]) : [];
+      setStatusLog(log);
+      remember(player.id, { statusLog: log });
     });
   }, [player.id, status, reload]);
 
   useEffect(() => {
     let live = true;
-    setPhoto(null);
+    setPhoto(cardMemo.get(player.id)?.photo ?? null);
     void (async () => {
       const r = await supabase.rpc('player_photo_get', { p: player.id });
-      if (live && !r.error) setPhoto(((r.data ?? {}) as { photo?: string | null }).photo ?? null);
+      if (live && !r.error) { const ph = ((r.data ?? {}) as { photo?: string | null }).photo ?? null; setPhoto(ph); remember(player.id, { photo: ph }); }
     })();
     return () => { live = false; };
   }, [player.id]);
@@ -116,7 +149,7 @@ export default function PlayerCard({ player, onBack, onEdit, onStatus, managed }
   const currentJersey = player.jersey_number !== null && player.jersey_team === playerTeam(player.group_name) && player.jersey_season_start === seasonStart(today()) ? player.jersey_number : null;
 
   return (
-    <main className="page">
+    <main className="page ks-calm">
       <BackNav onBack={onBack} managed={managed} />
       <div className="ks-line" style={{ margin: "8px 0 4px", justifyContent: "flex-start", flexWrap: "nowrap" }}>
         {photo ? <img className="ks-avatar lg ks-avatar-photo" src={`data:image/jpeg;base64,${photo}`} alt={tr('Фото игрока')} /> : <Avatar name={player.full_name} large />}
