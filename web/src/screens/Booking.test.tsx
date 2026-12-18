@@ -583,3 +583,58 @@ describe('#767: проверка пересечений', () => {
     expect(fake.rpcCalls('booking_signup')).toHaveLength(1);
   });
 });
+
+describe('Выбор занятия #1264', () => {
+  beforeEach(() => {
+    fake.rpc.my_children = () => [{ player_id: 'p1', full_name: 'Аня' }, { player_id: 'p2', full_name: 'Боря' }];
+    fake.rpc.booking_board = () => board();
+  });
+
+  it('сохраняет ребёнка и занятие при потере последнего места и предлагает очередь без автоматической записи', async () => {
+    fake.rpc.booking_signup = () => {
+      fake.rpc.booking_board = () => board([], ['А', 'Б', 'В']);
+      return { error: { message: 'session full' } };
+    };
+    render(<Booking />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Боря' }));
+    expect(screen.queryByRole('button', { name: 'Записать: Аня' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Записать: Боря' }));
+    expect(await screen.findByRole('button', { name: 'Встать в очередь: Боря' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Боря', pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Индивидуальная:/, pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Мест уже нет');
+    expect(fake.rpcCalls('booking_signup')).toEqual([{ k: 'individual', s: 's1', p: 'p2' }]);
+    expect(fake.rpcCalls('waitlist_join')).toEqual([]);
+  });
+
+  it('выбор карточки не записывает ребёнка, смена выбора не переносит предупреждение', async () => {
+    fake.rpc.booking_board = () => [...board(), { ...board()[0], session_id: 's2', title: 'Другая группа' }];
+    fake.rpc.booking_conflicts = () => [{ kind: 'training', label: 'Группа', starts_at: start }];
+    render(<Booking />);
+    const cards = await screen.findAllByRole('button', { name: /Индивидуальная:/ });
+    fireEvent.click(cards[0]);
+    expect(cards[0]).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getAllByText('Записать: Аня')[0]);
+    await screen.findByRole('alert');
+    fireEvent.click(cards[1]);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(cards[0]).toHaveAttribute('aria-pressed', 'false');
+    expect(fake.rpcCalls('booking_signup')).toEqual([]);
+  });
+});
+
+it('после отмены можно заново записать того же ребёнка на выбранное занятие (#1264)', async () => {
+  fake.rpc.my_children = () => [{ player_id: 'p1', full_name: 'Анна' }];
+  let booked = false;
+  fake.rpc.booking_board = () => booked
+    ? board([{ player_id: 'p1', name: 'Анна', paid: false, amount: 50 }], ['Анна']) : board();
+  fake.rpc.booking_signup = () => { booked = true; return null; };
+  fake.rpc.booking_cancel = () => { booked = false; return null; };
+  render(<Booking />);
+  for (const name of ['Записать: Анна', 'Отменить запись: Анна', 'Записать: Анна']) {
+    fireEvent.click(await screen.findByRole('button', { name }));
+  }
+  expect(await screen.findByText('Не оплачено 50 ₾')).toBeInTheDocument();
+  expect(fake.rpcCalls('booking_signup')).toHaveLength(2);
+  expect(fake.rpcCalls('booking_cancel')).toHaveLength(1);
+});
