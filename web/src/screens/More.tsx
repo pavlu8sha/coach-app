@@ -57,7 +57,9 @@ export default function More({ groups, bar, onMenuChanged, onPreview }: { groups
     <main className="page ks-menu">
       <h1>{tr('Еще')}</h1>
       <Attention onOpen={openTarget} />
-      <ThemePreference />
+      <section aria-label={tr('Тема')}>
+        <ThemePreference />
+      </section>
       {groupsOrder.map(g => (
         <div key={g}>
           <p className="ks-label">{g}</p>

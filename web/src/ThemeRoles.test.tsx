@@ -29,7 +29,8 @@ describe('личная тема в реальном интерфейсе при�
     setup('admin');
     const opened = render(<App />);
     fireEvent.click(await navButton('Еще'));
-    const picker = await theme();
+    const personalAppearance = await screen.findByRole('region', { name: 'Тема' });
+    const picker = within(within(personalAppearance).getByRole('tablist', { name: 'Тема оформления' }));
     expect(html).not.toHaveAttribute('data-theme');
     const dark = picker.getByRole('tab', { name: 'Темная' });
     dark.focus();
