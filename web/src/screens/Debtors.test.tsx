@@ -47,7 +47,7 @@ describe('«Должники» (администратор)', () => {
     render(<Debtors />);
     expect(await screen.findByText('Показ долга родителям: выключен')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Включить показ родителям'));
-    await waitFor(() => expect(fake.writes('club_settings', 'upsert')).toEqual([{ club_id: 'c1', key: 'parent_debt_enabled', scope: '', value: 'true' }]));
+    await waitFor(() => expect(fake.rpcCalls('club_setting_write')).toEqual([{ expected_club: 'c1', setting_key: 'parent_debt_enabled', setting_scope: '', setting_value: 'true' }]));
     expect(await screen.findByText('Показ долга родителям: включен')).toBeInTheDocument();
   });
 

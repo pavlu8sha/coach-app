@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { today } from '../lib/coach';
 import { tr } from '../i18n';
+import { ParentEquipmentCatalog } from './ParentEquipmentCatalog';
 
 // Форма заказа экипировки родителем (#652, этап 7б; docs/acceptance/eq-652-stage7b-parent-order-forms-2026-12-05.md).
 // Цену, итог, скидку за комплект, площадку и статус считает сервер (eq_parent_create_order, eq_parent_edit_order); здесь только выбор позиций, размеров и количества.
@@ -122,7 +123,7 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
     return (
       <section className="ks-card" style={{ padding: 14, display: 'grid', gap: 8 }}>
         <div role="alert">{tr('Не удалось загрузить каталог экипировки.')}</div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div className="ks-shop-actions">
           <button type="button" className="ks-btn" onClick={() => setReload(n => n + 1)}>{tr('Повторить')}</button>
           <button type="button" className="ks-btn secondary" onClick={onClose}>{tr('Закрыть')}</button>
         </div>
@@ -132,16 +133,22 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
   if (!kits) return <section className="ks-card" role="status" aria-label={tr('Загрузка')} style={{ padding: 14, minHeight: 220 }}><span className="ks-muted">{tr('Загрузка…')}</span></section>;
 
   const kidName = kids.find(k => k.id === player)?.name ?? '';
+  // Same current/snapshot price as the line total; server still owns all financial calculations.
+  const choices = kits.map(k => ({ kit: k.kit, priceText: money(price(k.kit)) }));
   const renderLines = (ls: FormLine[], upd: (f: (cur: FormLine[]) => FormLine[]) => void, pre: string) => ls.map((l, i) => {
     const list = sizes[l.kit] ?? [];
     const opts = l.size && !list.includes(l.size) ? [l.size, ...list] : list;
     const setL = (patch: Partial<FormLine>) => upd(cur => cur.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+    const pick = (kit: string) => {
+      if (kit !== l.kit) setL({ kit, size: isOneSize(sizes[kit]) ? ONE_SIZE : '' });
+    };
     return (
-      <div key={i} style={{ display: 'grid', gap: 6 }}>
+      <div key={i} style={{ display: 'grid', gap: 6, minWidth: 0 }}>
+        <ParentEquipmentCatalog kits={choices} sizes={sizes} value={l.kit} onPick={pick} label={tr('{pre}Позиция {x}', { pre, x: i + 1 })} initiallyOpen={!l.kit} />
         <label className="field">{tr('{pre}Позиция {x}', { pre, x: i + 1 })}
-          <select aria-label={tr('{pre}Позиция {x}', { pre, x: i + 1 })} value={l.kit} onChange={e => setL({ kit: e.target.value, size: isOneSize(sizes[e.target.value]) ? ONE_SIZE : '' })}>
+          <select aria-label={tr('{pre}Позиция {x}', { pre, x: i + 1 })} value={l.kit} onChange={e => pick(e.target.value)}>
             <option value="">{tr('Выберите')}</option>
-            {kits.map(k => { const none = !(sizes[k.kit]?.length); return <option key={k.kit} value={k.kit} disabled={none && k.kit !== l.kit}>{k.kit}, {money(k.price)}{none ? tr(' (размеры не заданы)') : ''}</option>; })}
+            {choices.map(k => { const none = !(sizes[k.kit]?.length); return <option key={k.kit} value={k.kit} disabled={none && k.kit !== l.kit}>{tr(k.kit)}, {k.priceText}{none ? tr(' (размеры не заданы)') : ''}</option>; })}
           </select>
         </label>
         <div className="ks-pair">
@@ -197,7 +204,7 @@ export default function ParentOrderForm({ kids, order, onClose, onDone, onStale 
       <div>{tr('По каталогу:')} <b>{money(total)}</b><div className="ks-muted">{tr('Скидку за комплект посчитает клуб.')}</div></div>
       {extra.length > 0 && !complete && <div role="status" className="ks-muted">{tr('Заполните вещи и размеры:')} {[{ id: player, ls: lines }, ...extra.map(x => ({ id: x.player, ls: x.lines }))].filter(k => !doneLines(k.ls)).map(k => nameOf(k.id)).join(', ')}.</div>}
       {err && <div role="alert">{err}</div>}
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+      <div className="ks-shop-actions">
         <button type="submit" className="ks-btn" disabled={busy || !complete}>{order ? tr('Сохранить') : tr('Оформить заказ')}</button>
         <button type="button" className="ks-btn secondary" disabled={busy} onClick={onClose}>{tr('Закрыть')}</button>
       </div>

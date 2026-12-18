@@ -126,3 +126,27 @@ describe('«Платежи игрока»: повтор после потери 
     expect(await screen.findByText('Платеж записан.')).toBeInTheDocument();
   });
 });
+
+it('#727: месячная форма сохраняет прежний ключ даже при выборе другого филиала', async () => {
+  seed();
+  fake.rpc.payment_intake_branches = () => ['Isani', 'Ortachala'];
+  fake.rpc.payment_add_at_branch = () => ({ error: { message: 'Failed to fetch' } });
+  render(<MonthPayments />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Внести платеж' }));
+  fireEvent.change(screen.getByLabelText(/Сумма/), { target: { value: '65' } });
+  fireEvent.change(screen.getByLabelText(/^Способ/), { target: { value: 'Наличные' } });
+  const branch = await screen.findByLabelText('Филиал приема');
+  fireEvent.click(screen.getByRole('button', { name: 'Записать платеж' }));
+  expect(await screen.findByText('Выберите филиал приема платежа.', { selector: '.error' })).toBeInTheDocument();
+  expect(fake.rpcCalls('payment_add_at_branch')).toHaveLength(0);
+  fireEvent.change(branch, { target: { value: 'Isani' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Записать платеж' }));
+  expect(await screen.findByText(/Нет связи/)).toBeInTheDocument();
+  fireEvent.change(branch, { target: { value: 'Ortachala' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Записать платеж' }));
+  await waitFor(() => expect(fake.rpcCalls('payment_add_at_branch')).toHaveLength(2));
+  const [first, retry] = fake.rpcCalls('payment_add_at_branch');
+  expect(first.branch).toBe('Isani');
+  expect(retry.branch).toBe('Ortachala');
+  expect(retry.req).toBe(first.req);
+});
