@@ -66,7 +66,7 @@ export default function SlotEdit({ groupId, initial, onDone, onCancel }: { group
       </label>
       <label className="field">
         {tr('Тип')}
-        <input value={f.kind} onChange={e => setF({ ...f, kind: e.target.value })} placeholder={'Групповая'} />
+        <input value={f.kind} onChange={e => setF({ ...f, kind: e.target.value })} placeholder={tr('Групповая')} />
       </label>
       <label className="field">
         {tr('Тренеры')}

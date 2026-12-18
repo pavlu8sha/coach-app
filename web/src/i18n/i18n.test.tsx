@@ -180,7 +180,7 @@ describe('экран на английском', () => {
     expect(tr('Отмены и возвраты')).toBe('Cancellations and refunds');
   });
   it('Я18: сборы, мероприятия, экипировка у админа и «К пошиву» без русского текста вне tr(); значения из базы не переводятся', () => {
-    const files = ['Camps', 'CampSelfSignup', 'ClubEvents', 'Equipment', 'EquipmentSewing'].map(n => `../screens/${n}.tsx`);
+    const files = ['Camps', 'CampSelfSignup', 'ClubEvents', 'Equipment', 'EquipmentCatalog', 'EquipmentNewOrder', 'EquipmentSewing'].map(n => `../screens/${n}.tsx`).concat('../screens/equipmentOrder.ts');
     for (const f of files) {
       const src = SOURCES[f];
       expect(src, f).toBeTruthy();
@@ -196,7 +196,7 @@ describe('экран на английском', () => {
     }
     expect(SOURCES['../screens/Camps.tsx']).toContain("const METHODS = ['Наличные', 'Перевод'];");
     expect(SOURCES['../screens/ClubEvents.tsx']).toContain("const METHODS = ['Наличные', 'Перевод'];");
-    expect(SOURCES['../screens/Equipment.tsx']).toContain('{ oneSize: ONE_SIZE }');
+    expect(SOURCES['../screens/EquipmentCatalog.tsx']).toContain('{ oneSize: ONE_SIZE }');
     setLangForTests('en');
     expect(tr('Отправить {recipients} {x}', { recipients: 5, x: tr('получателям') })).toBe('Send to 5 recipients');
     expect(tr('К пошиву')).toBe('For sewing');
@@ -223,6 +223,87 @@ describe('экран на английском', () => {
     setLangForTests('en');
     expect(tr('Записаться на пробную тренировку')).toBe('Sign up for a trial session');
     expect(tr('Не меньше {n}.', { n: 5 })).toBe('At least 5.');
+  });
+  it('Я20: статусы и ошибки мероприятий, статусы матчей, матчи ребенка и публичная страница сбора без русского текста вне tr(); причины освобождения из базы не переводятся', () => {
+    const files = ['../lib/clubEvents.ts', '../lib/matchRsvp.ts', '../screens/ChildMatches.tsx', '../camp/publicCamp.ts'];
+    for (const f of files) {
+      const src = SOURCES[f];
+      expect(src, f).toBeTruthy();
+      const rest = src
+        .replace(/\btr\('(?:[^'\\]|\\.)*'/g, '')
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/\/\/.*$/gm, '')
+        // причины освобождения записываются в базу и сравниваются с ней; буква группы — проверка по данным
+        .replace(/export const (UN)?EXEMPT_REASON = '[^']*';/g, '')
+        .replace(/\/-\[A-Za-zА-Яа-я\]\$\//g, '');
+      expect(rest.match(/[А-Яа-я][^\n]*/g) ?? [], f).toEqual([]);
+    }
+    expect(SOURCES['../lib/clubEvents.ts']).toContain("export const EXEMPT_REASON = 'Освобождение от оплаты';");
+    // DAYS в «Расписании» уже собран через tr(): второй вызов не нужен
+    expect(SOURCES['../screens/Schedule.tsx']).toContain('<strong>{DAYS[s.weekday]}</strong>');
+    setLangForTests('en');
+    expect(tr('Лимит: {x} · Свободно: {x2}', { x: 20, x2: 3 })).toBe('Limit: 20 · Free: 3');
+    expect(tr('Сбор не найден')).toBe('Camp not found');
+  });
+  it('Я21: плашка предпросмотра, сообщения «Должников» и ошибка повторного платежа переводятся; успех в «Должниках» не определяется по русскому тексту', () => {
+    const app = SOURCES['../App.tsx'];
+    expect(app).not.toMatch(/<span>Режим просмотра/);
+    expect(app).toContain("tr('Режим просмотра: {x}', { x: tr(PREVIEW_LABEL[preview]) })");
+    expect(app).toContain("{tr('Выйти')}</button>");
+    const debtors = SOURCES['../screens/Debtors.tsx'];
+    expect(debtors).not.toMatch(/\/\^\(Создано\|Скопировано/);
+    expect(debtors).toContain('{tr(msg.text)}');
+    expect(SOURCES['../lib/paymentAdd.ts']).toContain("tr('Платеж с такими данными уже записан с другими параметрами. Проверьте список платежей игрока.')");
+    setLangForTests('en');
+    expect(tr('Режим просмотра: {x}', { x: tr('Гость') })).toBe('Preview mode: Guest');
+    expect(tr('Этот платеж уже был записан ранее, второй не создан.')).not.toBe('Этот платеж уже был записан ранее, второй не создан.');
+    expect(tr('Платеж с такими данными уже записан с другими параметрами. Проверьте список платежей игрока.')).not.toMatch(/[А-Яа-я]/);
+  });
+  it('Я22: правила оплаты, текст про экипировку и значения из базы показываются на выбранном языке, а в базе остаются русскими', async () => {
+    const { PAYMENT_RULES } = await import('../lib/clubInfo');
+    const { EQUIPMENT_REQUIRED_TEXT } = await import('../lib/equipment');
+    // утвержденные тексты в коде не меняются: перевод только при показе
+    expect(SOURCES['../lib/clubInfo.ts']).toContain("title: '1. Абонементы'");
+    expect(SOURCES['../screens/PaymentInfo.tsx']).toContain('<h3>{tr(r.title)}</h3>');
+    expect(SOURCES['../screens/PaymentInfo.tsx']).toContain('<RuleText text={tr(t)} />');
+    expect(SOURCES['../screens/PlayerCardTabs.tsx']).toContain("requirement.split('\\n').map(line => tr(line)).join('\\n')");
+    for (const f of ['../screens/Equipment.tsx', '../screens/CashReport.tsx', '../screens/Camps.tsx', '../screens/Extra.tsx', '../screens/AdminPayments.tsx']) {
+      expect(SOURCES[f], f).not.toMatch(/\$\{[a-z]\.method\}|<b>\{m\.method\}<\/b>/);
+    }
+    expect(SOURCES['../screens/TrainerLog.tsx']).toContain('{tr(it.kind)}');
+    setLangForTests('en');
+    for (const r of PAYMENT_RULES) {
+      expect(tr(r.title), r.title).not.toMatch(/[\u0400-\u04FF]/);
+      for (const t of r.items) expect(tr(t), t).not.toMatch(/[\u0400-\u04FF]/);
+    }
+    for (const line of EQUIPMENT_REQUIRED_TEXT.split('\n')) expect(tr(line), line).not.toMatch(/[\u0400-\u04FF]/);
+    for (const v of ['Наличные', 'Перевод', 'Групповая', 'Групповая тренировка', 'Индивидуальная тренировка', 'Вратарская тренировка', 'Дополнительная тренировка', 'Матч']) expect(tr(v), v).not.toMatch(/[\u0400-\u04FF]/);
+  });
+  it('Я23: вход, ошибки ролей, пересечение записи, статус игрока, документы сбора, фильтры, очередь и выгрузка экипировки на выбранном языке', async () => {
+    const files = ['../screens/WaitlistList.tsx', '../screens/BrowserLogin.tsx', '../ui/FilterSheet.tsx', '../ui/MoreMenu.tsx', '../screens/bookingClash.ts', '../lib/campDocs.ts', '../lib/playerStatus.ts', '../lib/auth.ts', '../lib/equipmentExport.ts'];
+    for (const f of files) {
+      const src = SOURCES[f];
+      expect(src, f).toBeTruthy();
+      const rest = src
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/\/\/.*$/gm, '')
+        .replace(/console\.\w+\([^\n]*/g, '') // журнал для разработчика, не текст экрана
+        .replace(/\btr\('(?:[^'\\]|\\.)*'/g, '');
+      expect(rest.match(/[\u0400-\u04FF][^\n]*/g) ?? [], f).toEqual([]);
+    }
+    // тексты ошибок роли сравниваются в коде по-русски, переводятся при показе
+    expect(SOURCES['../screens/RoleSelect.tsx']).toContain('setError(tr(res.text))');
+    expect(SOURCES['../App.tsx']).toContain('setGuestError(tr(res.text))');
+    const { ROLE_ERR_GENERIC, ROLE_ERR_NETWORK, ROLE_ERR_PROFILE, ROLE_ERR_SESSION } = await import('../lib/role');
+    const { checkPdfFile } = await import('../lib/campDocs');
+    const { statusLabel } = await import('../lib/playerStatus');
+    const { equipmentCsv } = await import('../lib/equipmentExport');
+    setLangForTests('en');
+    for (const t of [ROLE_ERR_GENERIC, ROLE_ERR_NETWORK, ROLE_ERR_PROFILE, ROLE_ERR_SESSION]) expect(tr(t), t).not.toMatch(/[\u0400-\u04FF]/);
+    expect(checkPdfFile({ name: 'a.txt', type: 'text/plain', size: 5 })).toBe('A PDF file is required.');
+    for (const s of ['active', 'paused', 'inactive']) expect(statusLabel(s), s).not.toMatch(/[\u0400-\u04FF]/);
+    const csv = equipmentCsv([{ id: '1', ordered_on: '2026-12-01', number: null, location: null, players: { full_name: 'A B' }, equipment_order_lines: [{ kit: 'x', size: null, quantity: 1 }] }], '');
+    expect(csv.split('\r\n')[0]).not.toMatch(/[\u0400-\u04FF]/);
   });
   it('Я11: у тренера переключатель языка стоит на вкладке «Группа»', async () => {
     const { default: GroupSrc } = await import('../screens/Group?raw');
