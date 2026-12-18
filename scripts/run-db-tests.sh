@@ -483,7 +483,8 @@ mutate77 "нет EXECUTE у authenticated на прочее поступлени
 mutate77 "выплата без блокировки и duplicate" "create or replace function public.owner_salary_payment_add(p_staff text, p_paid_on date, p_amount numeric, p_method text, p_period date, p_comment text, p_request uuid default null) returns jsonb language sql security definer set search_path = '' as 'select null::jsonb'"
 $PSQL -q -d postgres -c "drop database if exists $mu77"
 # 0270 (отмена и удаление события): на базе без неё строка 0270 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0270" '0270_event_cancel_delete' 0270_event_cancel_delete
+# 0334 (#951) пересоздает my_tournaments с полями status и cancel_reason из 0270, поэтому без 0270 пропускается и 0334.
+preflight_partial "без 0270" '0270_event_cancel_delete|0334_definer_search_path_helpers' 0270_event_cancel_delete 0334_definer_search_path_helpers
 # Откат 0270: убирает функции, триггеры, статус cancelled; прежние event_list/event_set_status/my_tournaments возвращены; повторное применение проходит (ревью #1041 P2).
 echo "== rollback 0270 (db/ops/rollback-0270-event-cancel-delete.sql)"
 rb70="${DB}_rb70"
