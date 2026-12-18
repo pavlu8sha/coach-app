@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import { supabase } from '../lib/supabase';
 import Booking from './Booking';
@@ -27,6 +27,24 @@ describe('Запись на занятия', () => {
     expect(screen.getByText('Боря Второй').tagName).toBe('LI');
     fireEvent.click(screen.getByRole('button', { name: 'Записать: Аня Первая' }));
     await waitFor(() => expect(fake.rpcCalls('booking_signup')).toEqual([{ k: 'individual', s: 's1', p: 'p1' }]));
+  });
+
+  it.each(['success', 'error'] as const)('M2: один отклик %s после явной записи, не после загрузки', async result => {
+    const notify = vi.fn();
+    vi.stubGlobal('Telegram', { WebApp: { initData: 'fixture', isVersionAtLeast: () => true, HapticFeedback: { notificationOccurred: notify } } });
+    fake.db.player_guardians = [{ user_id: 'u', consent_revoked_at: null, players: { id: 'p1', full_name: 'Аня Первая' } }];
+    fake.rpc.booking_board = () => board();
+    let finish!: (value: unknown) => void;
+    fake.rpc.booking_signup = () => new Promise(resolve => { finish = resolve; });
+    render(<Booking />);
+    const button = await screen.findByRole('button', { name: 'Записать: Аня Первая' });
+    expect(notify).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    await waitFor(() => expect(finish).toBeTypeOf('function'));
+    expect(notify).not.toHaveBeenCalled();
+    finish(result === 'success' ? null : { error: { message: 'session full' } });
+    await waitFor(() => expect(notify).toHaveBeenCalledExactlyOnceWith(result));
+    if (result === 'error') expect(screen.getByText(/Мест уже нет/)).toBeInTheDocument();
   });
 
   it('записанный ребенок: видна оплата, запись можно отменить', async () => {
@@ -100,6 +118,23 @@ describe('Запись на занятия', () => {
     expect(screen.queryByRole('button', { name: 'Занять место: Аня Первая' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Выйти из очереди: Аня Первая' }));
     await waitFor(() => expect(fake.rpcCalls('waitlist_leave')).toHaveLength(1));
+  });
+
+  it('M2: отклик при подтверждении предложенного места, а не при вступлении в очередь', async () => {
+    const notify = vi.fn();
+    vi.stubGlobal('Telegram', { WebApp: { initData: 'fixture', HapticFeedback: { notificationOccurred: notify } } });
+    fake.db.player_guardians = [{ user_id: 'u', consent_revoked_at: null, players: { id: 'p1', full_name: 'Аня Первая' } }];
+    let canClaim = false;
+    fake.rpc.booking_board = () => board([], canClaim ? ['А', 'Б'] : ['А', 'Б', 'В']);
+    fake.rpc.waitlist_board = () => canClaim ? [{ kind: 'individual', session_id: 's1', player_id: 'p1', pos: 1, total: 1, offer: true }] : [];
+    fake.rpc.waitlist_join = () => { canClaim = true; return null; };
+    fake.rpc.waitlist_claim = () => null;
+    render(<Booking />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Встать в очередь: Аня Первая' }));
+    const claim = await screen.findByRole('button', { name: 'Занять место: Аня Первая' });
+    expect(notify).not.toHaveBeenCalled();
+    fireEvent.click(claim);
+    await waitFor(() => expect(notify).toHaveBeenCalledExactlyOnceWith('success'));
   });
 
   it('есть предложение: кнопка «Занять место»; проигравшему гонку понятный текст', async () => {
