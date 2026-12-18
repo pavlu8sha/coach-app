@@ -3198,6 +3198,7 @@ export const EN: Record<string, string> = {
   'Внесено {x}. Сумму возврата определяете вы по условиям отмены.': 'Paid {x}. You decide the refund amount based on the cancellation terms.',
   'Дата возврата': 'Refund date',
   'Комментарий к возврату': 'Refund comment',
+  'Выберите способ возврата: наличные или перевод.': 'Choose the refund method: cash or transfer.',
   'Замена': 'Replacement',
   'Если место заняли другим игроком, отметьте это. Деньги переносятся вручную.': 'If another player took the place, mark it. Money is moved manually.',
   'Кто занял место': 'Who took the place',
