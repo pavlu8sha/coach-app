@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { hasSubscription, sortGroups, today, errMsg } from '../lib/coach';
+import { groupHasSubscription, sortGroups, today, errMsg } from '../lib/coach';
 import { settingNumber, settingNumberError, useClubSettings } from '../lib/clubSettings';
 import { BAR_COLOR, payBarTone } from '../lib/seasonStats';
 import { isMissingColumn, perVisitMonth, type PayMode } from '../lib/payMode';
@@ -13,7 +13,7 @@ import { Failure, Loading } from './Message';
 import { useNavState } from '../nav';
 import { tr } from '../i18n';
 
-interface Group { id: string; name: string }
+interface Group { id: string; name: string; has_subscription?: boolean | null }
 export interface Player { id: string; full_name: string }
 interface Price { group_id: string | null; amount: number; valid_from: string; valid_to: string | null }
 // Заглушка миграции 0100 для закрытий, сделанных до появления причины: настоящей причины нет, не показываем
@@ -87,11 +87,11 @@ export default function MonthPayments() {
 
   useEffect(() => {
     void (async () => {
-      const g = await supabase.from('groups').select('id, name').order('name');
+      const g = await supabase.from('groups').select('id, name, has_subscription').order('name');
       const p = await supabase.from('prices').select('group_id, amount, valid_from, valid_to').eq('kind', 'subscription');
       if (g.error || p.error) return setError(errMsg((g.error ?? p.error)!));
-      // игроки индивидуальных и вратарских платят за занятия, а не абонементом
-      const gs = ((g.data ?? []) as Group[]).filter(x => hasSubscription(x.name));
+      // группы без абонемента (признак has_subscription, а пока его нет — индивидуальные и вратарские по названию) платят за занятия
+      const gs = ((g.data ?? []) as Group[]).filter(groupHasSubscription);
       setGroups(sortGroups(gs));
       setPrices(((p.data ?? []) as Price[]).map(x => ({ ...x, amount: Number(x.amount) })));
     })();
