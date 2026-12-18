@@ -3,7 +3,7 @@
 -- Случай из жизни: матч команды U13, приглашена часть группы U13-C; остальные родители матч видеть не должны.
 begin;
 create extension if not exists pgtap;
-select plan(13);
+select plan(14);
 
 create function mi_id(n int) returns uuid language sql immutable as
 $$ select ('00000000-0000-0000-0000-' || lpad(to_hex(353000+n), 12, '0'))::uuid $$;
@@ -67,11 +67,15 @@ select is(mi_cnt(22, 30), 0::bigint, 'группа U13-A: совпадение �
 reset role;
 insert into match_players (match_id, player_id, played, goals) values (mi_id(34), mi_id(21), true, 0);
 insert into matches (id, club_id, played_on, team, opponent, lifecycle_status, starts_at) values
-  (mi_id(35), mi_id(2), mi_td(1), 'U13', 'Матч другого клуба', 'published', ((mi_td(1) + time '12:00') at time zone 'Asia/Tbilisi'));
+  (mi_id(35), mi_id(2), mi_td(1), 'U13', 'Матч другого клуба', 'published', ((mi_td(1) + time '12:00') at time zone 'Asia/Tbilisi')),
+  -- из #1187: приглашение на матч чужой команды (U15) открывает матч
+  (mi_id(36), mi_id(1), mi_td(6), 'U15', 'Приглашение вне группы', 'published', ((mi_td(6) + time '12:00') at time zone 'Asia/Tbilisi'));
+insert into match_invitations (match_id, club_id, player_id) values (mi_id(36), mi_id(1), mi_id(21));
 select mi_user(11);
 select is(mi_cnt(21, 34), 1::bigint, 'ребёнок с отметкой «играл» видит матч без приглашения');
 select is((select attendance_status from parent_calendar(mi_id(21), mi_td(-5), mi_td(10)) where event_id = 'match:' || mi_id(34)), 'played', 'отметка посещения «играл» сохранена');
 select is(mi_cnt(21, 35), 0::bigint, 'матч другого клуба не показывается');
+select is(mi_cnt(21, 36), 1::bigint, 'приглашение на матч другой команды клуба показывает матч (#1187)');
 
 select * from finish();
 rollback;
