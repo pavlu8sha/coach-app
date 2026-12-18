@@ -12,6 +12,7 @@ import type { Role } from './RoleSelect';
 import ClubArticles from './ClubArticles';
 import { SECTION_HINT, type ArticleSection } from '../lib/articles';
 import TrialForm from './TrialForm';
+import GuestHome from './GuestHome';
 import { tr } from '../i18n';
 import { supabase } from '../lib/supabase';
 
@@ -353,6 +354,22 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
       <main className="page">
         <BackNav onBack={() => nav.back()} managed />
         {open === 'equipment' ? <Equipment product={product} setProduct={setProduct} onOrder={onOrder} /> : Screen ? <Screen cabinet={cabinet} /> : <TrialForm startOpen journey />}
+      </main>
+    );
+  }
+  // Гость и публичный вход: главная V3 (#1258). Остальные роли и кабинет родителя сохраняют прежний экран.
+  if (!cabinet && !onBack && (role === 'guest' || role === null)) {
+    return (
+      <main className="page">
+        <GuestHome
+          trials={trials}
+          onTrial={() => setOpen('trial')}
+          onChangeRole={role === 'guest' ? onChangeRole : undefined}
+          onInbox={() => nav.push('trial.inbox', {})}
+          onRetry={() => setTrialCheck(n => n + 1)}
+          onOpen={setOpen}
+          onMaterials={setMaterials}
+        />
       </main>
     );
   }
