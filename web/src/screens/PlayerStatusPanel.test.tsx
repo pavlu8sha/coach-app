@@ -9,7 +9,7 @@ describe('статус игрока в карточке', () => {
     fake.rpc.player_set_status = () => null;
     const onChanged = vi.fn();
     render(<PlayerStatusPanel playerId="p1" status="active" externalId="KS-001" onChanged={onChanged} />);
-    expect(screen.getByText('Занимается')).toBeInTheDocument();
+    expect(screen.getByText('Активный')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Поставить на паузу' }));
     fireEvent.change(screen.getByLabelText('Пауза с'), { target: { value: '2026-11-02' } });
     fireEvent.change(screen.getByLabelText('Вернется (необязательно)'), { target: { value: '2026-12-01' } });
@@ -37,24 +37,68 @@ describe('статус игрока в карточке', () => {
     render(<PlayerStatusPanel playerId="p1" status="paused" externalId="KS-001" onChanged={() => {}} />);
     expect(screen.getByText('Пауза')).toBeInTheDocument();
     expect(await screen.findByText('с 02.11.2026, вернется 01.12.2026')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Игрок ушел' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Перевести в бывшие' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Поставить на паузу' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Вернуть в группу' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Вернуть в клуб' }));
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
     await waitFor(() => expect(fake.rpcCalls('player_set_status')).toHaveLength(1));
     expect(fake.rpcCalls('player_set_status')[0]).toMatchObject({ p: 'p1', s: 'active', until: null, note: null });
   });
 
-  it('ушедшему доступно только возвращение, гостю кнопок нет', () => {
+  it('С1/С3: бывшему доступно только возвращение, в том числе импортному GUEST-; слова «Гость» и «Ушел» не используются', () => {
     fake.db.player_status_log = [];
     const { unmount } = render(<PlayerStatusPanel playerId="p1" status="inactive" externalId="KS-001" onChanged={() => {}} />);
-    expect(screen.getByText('Ушел')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Вернуть в группу' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Игрок ушел' })).not.toBeInTheDocument();
+    expect(screen.getByText('Бывший')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Вернуть в клуб' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Перевести в бывшие' })).not.toBeInTheDocument();
     unmount();
     render(<PlayerStatusPanel playerId="p9" status="inactive" externalId="GUEST-12" onChanged={() => {}} />);
-    expect(screen.getByText('Гость')).toBeInTheDocument();
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.getByText('Бывший')).toBeInTheDocument();
+    expect(screen.queryByText('Гость')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Вернуть в клуб' })).toBeInTheDocument();
+  });
+
+  it('С2.2: без причины ухода форма не отправляется', async () => {
+    fake.db.player_status_log = [];
+    fake.rpc.player_set_status = () => null;
+    fake.rpc.player_exit_preview = () => ({ individual: 0, extra: 0, waitlist: 0, regular_slots: 0, matches: 0, camps: 0, events: 0 });
+    render(<PlayerStatusPanel playerId="p1" status="active" externalId={null} onChanged={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Перевести в бывшие' }));
+    expect(screen.getByLabelText('Причина ухода')).toBeRequired();
+    fireEvent.change(screen.getByLabelText('Причина ухода'), { target: { value: ' a ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    expect(await screen.findByText('Укажите причину ухода: от 3 до 200 символов.')).toBeInTheDocument();
+    expect(fake.rpcCalls('player_set_status')).toHaveLength(0);
+    fireEvent.change(screen.getByLabelText('Причина ухода'), { target: { value: 'переехали' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => expect(fake.rpcCalls('player_set_status')).toHaveLength(1));
+    expect(fake.rpcCalls('player_set_status')[0]).toMatchObject({ p: 'p1', s: 'inactive', note: 'переехали' });
+  });
+
+  it('С5.5: форма ухода показывает, что осталось в будущем; переход ничего не отменяет сам', async () => {
+    fake.db.player_status_log = [];
+    fake.rpc.player_exit_preview = () => ({ individual: 2, extra: 0, waitlist: 0, regular_slots: 1, matches: 1, camps: 0, events: 0 });
+    render(<PlayerStatusPanel playerId="p1" status="active" externalId={null} onChanged={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Перевести в бывшие' }));
+    expect(await screen.findByText('Осталось в будущем: индивидуальные 2, регулярный слот 1, матчи 1. Перевод их не отменяет: снимите вручную, если нужно.')).toBeInTheDocument();
+    expect(fake.rpcCalls('player_exit_preview')).toEqual([{ p: 'p1' }]);
+  });
+
+  it('С5.5: ошибка предпросмотра не выдается за «ничего не осталось»', async () => {
+    fake.db.player_status_log = [];
+    fake.rpc.player_exit_preview = () => ({ error: { message: 'boom' } });
+    render(<PlayerStatusPanel playerId="p1" status="active" externalId={null} onChanged={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Перевести в бывшие' }));
+    expect(await screen.findByText('Не удалось проверить будущие записи игрока.')).toBeInTheDocument();
+    expect(screen.queryByText(/Будущих записей нет/)).not.toBeInTheDocument();
+  });
+
+  it('С5.5: если ничего не осталось, так и написано', async () => {
+    fake.db.player_status_log = [];
+    fake.rpc.player_exit_preview = () => ({ individual: 0, extra: 0, waitlist: 0, regular_slots: 0, matches: 0, camps: 0, events: 0 });
+    render(<PlayerStatusPanel playerId="p1" status="active" externalId={null} onChanged={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Перевести в бывшие' }));
+    expect(await screen.findByText('Будущих записей нет.')).toBeInTheDocument();
   });
 
   it('даты из старого приложения показываются, пока журнал пуст', async () => {
@@ -74,11 +118,13 @@ describe('статус игрока в карточке', () => {
 
   it('ошибка базы показывается по-русски, форма остается открытой', async () => {
     fake.db.player_status_log = [];
-    fake.rpc.player_set_status = () => ({ error: { message: 'invalid return date' } });
+    fake.rpc.player_set_status = () => ({ error: { message: 'reason required' } });
+    fake.rpc.player_exit_preview = () => ({ individual: 0, extra: 0, waitlist: 0, regular_slots: 0, matches: 0, camps: 0, events: 0 });
     render(<PlayerStatusPanel playerId="p1" status="active" externalId="KS-001" onChanged={() => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Игрок ушел' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Перевести в бывшие' }));
+    fireEvent.change(screen.getByLabelText('Причина ухода'), { target: { value: 'переехали' } });
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
-    expect(await screen.findByText('Неверная дата возвращения: она нужна только для паузы и не раньше ее начала.')).toBeInTheDocument();
+    expect(await screen.findByText('Укажите причину ухода: от 3 до 200 символов.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Сохранить' })).toBeInTheDocument();
   });
 });
