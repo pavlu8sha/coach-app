@@ -54,6 +54,10 @@ const COLORS: Record<CoverId, [string, string]> = {
 // Фото с темным градиентом снизу, чтобы белый текст читался
 const withPhoto = (url: string) => `linear-gradient(to top, rgba(8,14,30,0.78), rgba(8,14,30,0.08) 70%), url(${url}) center / cover no-repeat`;
 
+// Цвета и затемнение фото для обложек вне плиток (главная гостя, #1258)
+export const COVER_COLORS = COLORS;
+export const coverPhotoBg = withPhoto;
+
 export const Art = ({ id, size = 96 }: { id: CoverId; size?: number }) => (
   <svg viewBox="0 0 100 100" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     {ART[id]}
