@@ -161,7 +161,7 @@ export default function ParentEquipment({ onBack }: { onBack: () => void }) {
   useEffect(() => {
     let alive = true;
     void Promise.resolve(supabase.rpc('my_children')).then((r: any) => {
-      if (alive && !r.error) setKids(((r.data ?? []) as { player_id: string; full_name: string }[]).map(k => ({ id: k.player_id, name: k.full_name })));
+      if (alive && !r.error) setKids(((r.data ?? []) as { player_id: string; full_name: string; status?: string | null }[]).filter(k => k.status !== 'inactive').map(k => ({ id: k.player_id, name: k.full_name }))); // бывшему новый заказ не оформляется (#707)
     }).catch(() => {});
     return () => { alive = false; };
   }, []);

@@ -656,6 +656,19 @@ with m(migration, applied) as (values
     and (select count(*) from pg_trigger where tgrelid = to_regclass('public.club_settings')
       and tgname in ('club_setting_stamp','club_setting_audit') and tgenabled in ('O','A')) = 2
   ),false)),
+  ('0340_player_lifecycle', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.player_set_status(uuid,text,date,date,text)')
+      and p.prosecdef and p.proconfig = array['search_path=public, pg_temp'] and p.prosrc like '%reason required%'
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.player_exit_preview(uuid)')
+      and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.eq_parent_make_order(uuid,jsonb,text,text,uuid)')
+      and p.prosrc like '%player not active%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.my_children()')
+      and pg_get_function_result(p.oid) like '%status text%' and not has_function_privilege('anon', p.oid, 'execute'))
+    and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.players') and tgname = 'players_status_guard' and tgenabled in ('O','A'))
+    and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.match_invitations') and tgname = 'match_invitations_former_guard' and tgenabled in ('O','A'))
+  ),false)),
   ('0294_camp_signup_notify_toggle', coalesce((
     to_regprocedure('public.camp_signup_notify_enabled(uuid)') is not null
     and not has_function_privilege('authenticated', to_regprocedure('public.camp_signup_notify_enabled(uuid)'), 'execute')
