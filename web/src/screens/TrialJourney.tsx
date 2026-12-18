@@ -191,6 +191,8 @@ export function TrialInbox() {
   const nav = useNav();
   const policy = Boolean(useSubEntry('policy'));
   const form = useSubEntry('trial.new');
+  // из кабинета родителя с привязанным ребенком новая запись не предлагается (#1220)
+  const fromCabinet = Boolean(useSubEntry('trial.inbox')?.params.cabinet);
   const [rows, setRows] = useState<Trial[] | null>(null);
   const [error, setError] = useState('');
   const [version, setVersion] = useState(0);
@@ -212,8 +214,8 @@ export function TrialInbox() {
   return <main className="page">
     <BackNav managed onBack={() => nav.back()} />
     {form ? <TrialForm startOpen journey restartFrom={form.params.restartFrom} /> : <>
-      <h1>{tr('Пробные тренировки')}</h1>
-      <button type="button" className="ks-btn" onClick={() => nav.push('trial.new')}>{tr('Записаться на пробную')}</button>
+      <h1>{tr('Мои заявки')}</h1>
+      {!fromCabinet && rows && !rows.length && <button type="button" className="ks-btn" onClick={() => nav.push('trial.new')}>{tr('Записаться на пробную')}</button>}
       <button type="button" className="link-btn" onClick={reload}>{tr('Обновить')}</button>
       {error ? <p role="alert">{error}</p> : !rows ? <p>{tr('Загрузка…')}</p> : !rows.length && <p>{tr('Заявок нет')}</p>}
       {rows?.map(row => <section key={row.id} className="ks-card">
@@ -221,6 +223,7 @@ export function TrialInbox() {
         <TrialJourney row={row} reload={reload} />
         {row.stage === 'closed' && <button type="button" className="ks-btn secondary" onClick={() => nav.push('trial.new', { restartFrom: row.id })}>{tr('Подать новую заявку')}</button>}
       </section>)}
+      {!fromCabinet && !!rows?.length && <button type="button" className="ks-btn secondary" onClick={() => nav.push('trial.new')}>{tr('Записать еще одного ребенка')}</button>}
       <a className="ks-btn secondary" href={ADMIN_CHAT} target="_blank" rel="noreferrer">{tr('Написать администратору')}</a>
     </>}
   </main>;
