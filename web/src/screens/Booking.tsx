@@ -8,7 +8,8 @@ import { Failure, Loading } from './Message';
 import { locale, tr } from '../i18n';
 
 type Kind = 'individual' | 'goalkeeper' | 'extra';
-interface Mine { player_id: string; name: string; paid: boolean; amount: number | string }
+// waived: закрыто без оплаты (#723, 0351); до миграции ключа нет
+interface Mine { player_id: string; name: string; paid: boolean; amount: number | string; waived?: boolean }
 interface Row { kind: Kind; session_id: string; starts_at: string; ends_at?: string | null; title: string; place: string | null; capacity: number | null; amount: number | string | null; booked: string[]; mine: Mine[]; eligible?: string[] | null }
 interface Kid { id: string; name: string }
 interface Clash { kind: string; label: string; starts_at: string; ends_at: string | null }
@@ -215,9 +216,9 @@ export default function Booking() {
               const mine = r.mine.find(m => m.player_id === k.id);
               return mine ? (
                 <div key={k.id} style={{ marginTop: 8 }}>
-                  <div className="ks-line"><span>{k.name}</span>{mine.paid ? <Pill tone="success">{tr('Оплачено')}</Pill> : <Pill tone="warning">{tr('Не оплачено {x}', { x: gel(mine.amount) })}</Pill>}</div>
+                  <div className="ks-line"><span>{k.name}</span>{mine.waived ? <Pill tone="success">{tr('Без оплаты')}</Pill> : mine.paid ? <Pill tone="success">{tr('Оплачено')}</Pill> : <Pill tone="warning">{tr('Не оплачено {x}', { x: gel(mine.amount) })}</Pill>}</div>
                   <button type="button" className="ks-btn secondary" style={{ marginTop: 6 }} disabled={busy !== null} onClick={() => void act('booking_cancel', r, k)}>{tr('Отменить запись: {name}', { name: k.name })}</button>
-                  {mine.paid && <p className="ks-muted" style={{ fontSize: 13, margin: '4px 0 0' }}>{tr('Оплата сохранится: администратор решит, оставить ее клубу, перенести на другое занятие или вернуть.')}</p>}
+                  {mine.paid && !mine.waived && <p className="ks-muted" style={{ fontSize: 13, margin: '4px 0 0' }}>{tr('Оплата сохранится: администратор решит, оставить ее клубу, перенести на другое занятие или вернуть.')}</p>}
                 </div>
               ) : r.eligible && !r.eligible.includes(k.id) ? null : (() => {
                 if (waits === null) return null; // очередь неизвестна: не предполагаем, что ребенка в ней нет
