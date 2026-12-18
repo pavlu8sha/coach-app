@@ -69,7 +69,7 @@ export default function IndRegulars() {
     setBusy(null);
     if (r.error) {
       const m = r.error.message;
-      setMsg({ ok: false, text: m.includes('player not in club') ? tr('Игрок из другого клуба.') : m.includes('player not active') ? tr('Постоянным можно назначить только игрока в статусе «Занимается».') : coachError(m) });
+      setMsg({ ok: false, text: m.includes('player not in club') ? tr('Игрок из другого клуба.') : m.includes('player not active') ? tr('Постоянным можно назначить только игрока в статусе «Активный».') : coachError(m) });
       return false;
     }
     setMsg({ ok: true, text: ok(r.data) });
