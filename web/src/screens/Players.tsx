@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { errMsg, fmtDate, groupByGroupName, hasSubscription, sortGroups, today } from '../lib/coach';
+import { errMsg, fmtDate, groupByGroupName, groupHasSubscription, sortGroups, today } from '../lib/coach';
 import { useClubSettings } from '../lib/clubSettings';
 import { nextMonthDueFor } from '../lib/nextMonth';
 import { isMissingColumn, perVisitMonth, type PayMode } from '../lib/payMode';
@@ -16,7 +16,7 @@ import { tr } from '../i18n';
 
 interface ProfileRow { first_name: string | null; last_name: string | null; primary_position: string | null; jersey_number: number | null; jersey_team: string | null; jersey_season_start: string | null }
 interface Row extends Partial<PayMode> { id: string; full_name: string; group_id: string | null; birth_date: string | null; status: PlayerStatus; external_id: string | null; joined_on?: string | null; player_profiles: ProfileRow | ProfileRow[] | null }
-interface GroupRow { id: string; name: string; club_id: string }
+interface GroupRow { id: string; name: string; club_id: string; has_subscription?: boolean | null }
 interface Price { group_id: string | null; amount: number; valid_from: string; valid_to: string | null }
 interface Sub { player_id: string; discount: boolean; written_off: boolean }
 type StatusFilter = 'active' | 'paused' | 'inactive' | 'trial' | 'all';
@@ -66,7 +66,7 @@ export default function Players() {
   useEffect(() => {
     if (!settings.loaded) return; // месяц зависит от настройки клуба
     void (async () => {
-      const g = await supabase.from('groups').select('id, name, club_id').order('name');
+      const g = await supabase.from('groups').select('id, name, club_id, has_subscription').order('name');
       // тип оплаты (0200, 0229): без миграции колонок нет — читаем прежние; настоящий сбой — ошибка экрана
       const profile = 'player_profiles(first_name, last_name, primary_position, jersey_number, jersey_team, jersey_season_start)';
       const base = 'id, full_name, group_id, birth_date, status, external_id';
@@ -107,11 +107,12 @@ export default function Players() {
 
   const gid = groups.some(g => g.id === gidPick) ? gidPick : ''; // после перезагрузки группы может уже не быть
   const groupName = useMemo(() => new Map(groups.map(g => [g.id, g.name])), [groups]);
+  const groupById = useMemo(() => new Map(groups.map(g => [g.id, g])), [groups]);
   const allYears = useMemo(() => [...new Set((players ?? []).map(p => p.birth_date?.slice(0, 4)).filter((y): y is string => Boolean(y)))].sort().reverse(), [players]);
   const hasNoDate = (players ?? []).some(p => !p.birth_date);
 
-  // игроки индивидуальных и вратарских платят за занятия, абонемента у них нет
-  const noSub = (p: Row) => !hasSubscription(groupName.get(p.group_id ?? ''));
+  // у группы без абонемента (признак has_subscription, а пока его нет — индивидуальные и вратарские по названию) платят за занятия
+  const noSub = (p: Row) => !groupHasSubscription(groupById.get(p.group_id ?? ''));
   const state = (p: Row) => noSub(p) ? { tone: 'neutral' as Tone, label: tr('Без абонемента') }
     : perVisitMonth({ pay_mode: p.pay_mode ?? null, pay_mode_from: p.pay_mode_from ?? null, pay_mode_until: p.pay_mode_until ?? null }, month) ? { tone: 'neutral' as Tone, label: tr('За визит') }
     : payState(paid.get(p.id) ?? 0, p.group_id ? tariffFor(prices, p.group_id, month) : null, subs.get(p.id));
@@ -127,7 +128,7 @@ export default function Players() {
       if (onlyUnpaid && p.status !== 'active') return false;
       return true;
     });
-  }, [players, q, gid, status, years, onlyUnpaid, paid, subs, prices, groupName, month]);
+  }, [players, q, gid, status, years, onlyUnpaid, paid, subs, prices, groupName, groupById, month]);
 
   if (error) return <Failure title={tr('Не удалось загрузить игроков')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   if (!players) return <Loading title={tr('Игроки')} />;
@@ -146,7 +147,7 @@ export default function Players() {
     const initial: PlayerForm = found
       ? { ...profileOf(found), id: found.id, full_name: found.full_name, birth_date: found.birth_date, group_id: found.group_id, status: found.status, external_id: found.external_id, joined_on: found.joined_on }
       : { full_name: '', first_name: null, last_name: null, primary_position: null, jersey_number: null, jersey_team: null, jersey_season_start: null, birth_date: null, group_id: null, status: 'active', external_id: null, joined_on: hasJoinedColumn ? null : undefined };
-    return <main className="page ks-edit"><PlayerEdit initial={initial} groups={groups} clubId={groups[0]?.club_id ?? null} onDone={done} onCancel={() => nav.back()} /></main>;
+    return <main className="page ks-edit ks-calm"><PlayerEdit initial={initial} groups={groups} clubId={groups[0]?.club_id ?? null} onDone={done} onCancel={() => nav.back()} /></main>;
   }
   if (nav.top.screen === 'card' && found) {
     return <PlayerCard managed player={asCard(found)} onBack={() => nav.back()} onStatus={() => setReload(n => n + 1)} onEdit={() => nav.push('edit', { id: found.id })} />;
