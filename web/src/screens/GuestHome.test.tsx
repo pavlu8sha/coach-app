@@ -13,7 +13,9 @@ describe('#1258 гостевая «О клубе» V3', () => {
   it('В1–В3: шапка, одна кнопка записи, чат администратора и выбор роли', () => {
     let chose = false;
     renderGuest('guest', () => { chose = true; });
-    expect(screen.getByRole('img', { name: 'KICKSAPP' })).toHaveAttribute('src', '/icon-192.png');
+    // клубный логотип (не KICKSAPP), декоративный: рядом тот же текст в заголовке
+    expect(document.querySelector('.gv-brand img')).toHaveAttribute('src', '/img/club-logo.jpg');
+    expect(screen.queryByRole('img', { name: 'KICKSAPP' })).toBeNull();
     expect(screen.getByRole('heading', { level: 1, name: 'FC KickStart Tbilisi' })).toBeInTheDocument();
     expect(screen.getByText('Детская футбольная школа')).toBeInTheDocument();
     expect(screen.getByText('Первая тренировка')).toBeInTheDocument();

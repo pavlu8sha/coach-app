@@ -112,7 +112,7 @@ export default function GuestHome({ trials, onTrial, onChangeRole, onInbox, onRe
   return (
     <div className="gv">
       <div className="gv-brand">
-        <img src="/icon-192.png" alt="KICKSAPP" width={54} height={54} />
+        <img src="/img/club-logo.jpg" alt="" width={54} height={54} />
         <div>
           <h1>FC KickStart Tbilisi</h1>
           <small>{tr('Детская футбольная школа')}</small>
