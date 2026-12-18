@@ -4102,4 +4102,8 @@ export const EN: Record<string, string> = {
   'До 3 игроков на тренера': 'Up to 3 players per coach',
   'Вперед': 'Forward',
   'Зимние сборы': 'Winter camp',
+  'Приведите друга': 'Bring a friend',
+  'Записать ребенка': 'Sign up your child',
+  'Запись на пробную в приложении клуба': 'Trial sign-up in the club app',
+  'Детская футбольная школа FC KickStart Tbilisi: запишитесь на пробную тренировку в приложении клуба': "FC KickStart Tbilisi kids' football school: sign up for a trial session in the club app",
 };

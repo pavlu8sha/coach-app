@@ -219,4 +219,62 @@ describe('#1258 гостевая «О клубе» V3', () => {
     expect(screen.getByRole('button', { name: 'Записаться на пробную' })).toBeEnabled();
     unmount();
   });
+
+  describe('Р-5–Р-8: главный блок родителя', () => {
+    const renderParent = () => render(<About role="parent" cabinet onBack={() => undefined} onOrder={() => undefined} onChangeRole={() => undefined} />);
+    const day = (d: number) => new Date(Date.now() + d * 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Tbilisi' });
+    const camp = (over: Record<string, unknown> = {}) => ({ id: 'c1', club_id: 'k1', active: true, starts_on: day(20), ends_on: day(27), full_payment_deadline: day(3), ...over });
+
+    it('Р-6: запись на сбор открыта: «Зимние сборы» и «Записать ребенка» ведет в сборы', async () => {
+      fake.db.camps = [camp()];
+      renderParent();
+      const btn = await screen.findByRole('button', { name: 'Записать ребенка' });
+      expect(screen.getByText('Зимние сборы')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Пригласить на пробную' })).toBeNull();
+      fireEvent.click(btn);
+      expect(screen.getByRole('button', { name: 'Назад' })).toBeInTheDocument();
+    });
+
+    it('Р-7: срок оплаты прошел или сбор неактивен: приглашение друга через окно «Поделиться» Telegram', async () => {
+      fake.db.camps = [camp({ full_payment_deadline: day(-1) }), camp({ id: 'c2', active: false, full_payment_deadline: day(10) })];
+      const openTelegramLink = vi.fn();
+      (window as any).Telegram = { WebApp: { initData: 'x', openTelegramLink } };
+      try {
+        renderParent();
+        fireEvent.click(await screen.findByRole('button', { name: 'Пригласить на пробную' }));
+        expect(screen.getByText('Приведите друга')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Записать ребенка' })).toBeNull();
+        expect(openTelegramLink).toHaveBeenCalledTimes(1);
+        const url = new URL(openTelegramLink.mock.calls[0][0]);
+        expect(url.origin + url.pathname).toBe('https://t.me/share/url');
+        expect(url.searchParams.get('url')).toBe('https://t.me/kicksapp');
+      } finally { delete (window as any).Telegram; }
+    });
+
+    it('Р-7: вне Telegram ссылка открывается в новом окне; без срока оплаты считается дата начала', async () => {
+      fake.db.camps = [camp({ full_payment_deadline: null, starts_on: day(-2) })];
+      const open = vi.fn();
+      vi.stubGlobal('open', open);
+      renderParent();
+      fireEvent.click(await screen.findByRole('button', { name: 'Пригласить на пробную' }));
+      expect(open).toHaveBeenCalledWith(expect.stringContaining('https://t.me/share/url?url='), '_blank', 'noopener');
+    });
+
+    it('Р-8: заглушка на время загрузки, ошибка дает приглашение; у гостя и ребенка блока нет', async () => {
+      fake.db.camps = [camp()];
+      fake.errors.camps = 'boom';
+      const { unmount } = renderParent();
+      expect(document.querySelector('.gv-hero.gv-skel')).not.toBeNull();
+      await screen.findByRole('button', { name: 'Пригласить на пробную' });
+      expect(document.querySelector('.gv-hero.gv-skel')).toBeNull();
+      unmount();
+      fake.errors = {};
+      const g = renderGuest();
+      expect(screen.queryByText('Приведите друга')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Записать ребенка' })).toBeNull();
+      g.unmount();
+      render(<About role="child" onChangeRole={() => undefined} />);
+      expect(document.querySelector('.gv-hero')).toBeNull();
+    });
+  });
 });
