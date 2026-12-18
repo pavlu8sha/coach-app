@@ -324,3 +324,57 @@ describe('следующий месяц на карточке: красный т
     expect((await pillOf(/Январь 2027/)).className).toContain('danger');
   });
 });
+
+// docs/UI_PLAYER_CARD_BLINK_2026-12-18_ACCEPTANCE.md, п. 3-5
+describe('карточка игрока: повторное открытие без заглушки', () => {
+  it('первое открытие с заглушкой; возврат к тому же игроку показывает месяцы, тип оплаты и номер в первом кадре', async () => {
+    seed();
+    fake.db.players = [{ id: 'p1', created_at: '2026-09-01T00:00:00Z', ends_on: null, external_id: 'KS-0001', pay_mode: 'subscription', pay_mode_from: null }];
+    const first = render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+    expect(screen.getByRole('status', { name: 'Загрузка' })).toBeInTheDocument();
+    expect(await screen.findByText(/Сентябрь 2026/)).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Сменить на «Платит за визит»' })).toBeInTheDocument();
+    expect(await screen.findByText('Номер: 7')).toBeInTheDocument();
+    first.unmount();
+
+    render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+    // первый кадр, до ответа базы: заглушки нет, страница уже полной высоты
+    expect(screen.queryByRole('status', { name: 'Загрузка' })).toBeNull();
+    expect(screen.getByText(/Сентябрь 2026/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Сменить на «Платит за визит»' })).toBeInTheDocument();
+    expect(screen.getByText('Номер: 7')).toBeInTheDocument();
+    expect(document.querySelector('main.page')).toHaveClass('ks-calm');
+  });
+
+  it('свежие данные заменяют запомненные тихо', async () => {
+    seed();
+    const first = render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+    expect(await screen.findByText(/Сентябрь 2026/)).toBeInTheDocument();
+    first.unmount();
+    fake.db.equipment_orders = [{ id: 'o2', player_id: 'p1', ordered_on: '2026-11-10', total: 160, paid: 160, installment: false, number: '9', equipment_order_lines: [], equipment_issues: [] }];
+    render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+    expect(screen.getByText('Номер: 7')).toBeInTheDocument();
+    expect(await screen.findByText('Номер: 9')).toBeInTheDocument();
+  });
+
+  it('другой игрок не берет запомненное чужой карточки: заглушка', async () => {
+    seed();
+    const first = render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+    expect(await screen.findByText(/Сентябрь 2026/)).toBeInTheDocument();
+    first.unmount();
+    render(<PlayerCard player={{ ...player, id: 'p2', full_name: 'Другой Игрок' }} onBack={() => {}} onEdit={() => {}} />);
+    expect(screen.getByRole('status', { name: 'Загрузка' })).toBeInTheDocument();
+    expect(screen.queryByText('Номер: 7')).toBeNull();
+  });
+
+  it('ошибка обновления при запомненных данных показывает экран ошибки с повтором, как раньше', async () => {
+    seed();
+    const first = render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+    expect(await screen.findByText(/Сентябрь 2026/)).toBeInTheDocument();
+    first.unmount();
+    fake.db.players = [];
+    render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+    expect(await screen.findByText('Не удалось загрузить игрока')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
+  });
+});

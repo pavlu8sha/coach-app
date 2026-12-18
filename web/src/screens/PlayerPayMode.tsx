@@ -15,9 +15,14 @@ interface Month { visits: number; guest_visits?: number; accrued: number; paid: 
 const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
 const MONTHS = [tr('январь'), tr('февраль'), tr('март'), tr('апрель'), tr('май'), tr('июнь'), tr('июль'), tr('август'), tr('сентябрь'), tr('октябрь'), tr('ноябрь'), tr('декабрь')];
 
+// Запомненный тип оплаты (запись 18.12.2026): при возврате на карточку панель видна в первом кадре и не сдвигает страницу
+const payModeMemo = new Map<string, { mode: Mode | null; month: Month | null }>();
+/** Забыть запомненные типы оплаты (выход из аккаунта и тесты: через resetPlayerCardMemo). */
+export function resetPayModeMemo(): void { payModeMemo.clear(); }
+
 export default function PlayerPayMode({ playerId }: { playerId: string }) {
-  const [mode, setMode] = useState<Mode | null>(null);
-  const [month, setMonth] = useState<Month | null>(null);
+  const [mode, setMode] = useState<Mode | null>(() => payModeMemo.get(playerId)?.mode ?? null);
+  const [month, setMonth] = useState<Month | null>(() => payModeMemo.get(playerId)?.month ?? null);
   const [editing, setEditing] = useState(false);
   const [date, setDate] = useState(today());
   const [returnDate, setReturnDate] = useState(nextMonthFirst());
@@ -35,12 +40,13 @@ export default function PlayerPayMode({ playerId }: { playerId: string }) {
       try { md = await loadPayMode(playerId); } catch { if (alive) { setLoadError(true); setMode(null); } return; }
       if (!alive) return;
       setLoadError(false);
-      if (!md) return setMode(null);
+      if (!md) { payModeMemo.set(playerId, { mode: null, month: null }); return setMode(null); }
       setMode(md);
       if (md.pay_mode === 'per_visit' || (md.pay_mode_until && md.pay_mode_until > today())) {
         const s = await supabase.rpc('player_visit_month', { p: playerId, m: m1 });
         if (alive && !s.error && s.data) setMonth(s.data as Month);
-      } else setMonth(null);
+        payModeMemo.set(playerId, { mode: md, month: !s.error && s.data ? (s.data as Month) : payModeMemo.get(playerId)?.month ?? null });
+      } else { setMonth(null); payModeMemo.set(playerId, { mode: md, month: null }); }
     })();
     return () => { alive = false; };
   }, [playerId, reload, m1]);
