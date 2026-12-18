@@ -4,7 +4,7 @@ import { sheetCardStyle, sheetOverlayStyle, useBodyScrollLock } from './ConfirmS
 import { fmtDate } from '../lib/coach';
 import { tr } from '../i18n';
 
-// Закрытие без оплаты доп. тренировки и визита за плату (#723, миграция 0341). Это не платеж: касса и журнал оплат не меняются.
+// Закрытие без оплаты доп. тренировки и визита за плату (#723, миграция 0351). Это не платеж: касса и журнал оплат не меняются.
 // Основания решил владелец 19.11.2026: бесплатное посещение по решению клуба или индивидуальное освобождение (причина обязательна).
 export type WaiveReason = 'club_free' | 'individual';
 export const WAIVE_LABELS: Record<WaiveReason, string> = {

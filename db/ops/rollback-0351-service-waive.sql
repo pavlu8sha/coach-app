@@ -1,13 +1,13 @@
--- Откат 0341 (#723, закрытие без оплаты). Применять в SQL Editor целиком, после проверки db/ops/preflight.sql.
+-- Откат 0351 (#723, закрытие без оплаты). Применять в SQL Editor целиком, после проверки db/ops/preflight.sql.
 -- Если есть записи, закрытые без оплаты, откат не выполняется: сначала решить, что с ними делать (снять закрытие в приложении
 -- или вручную), иначе пропали бы основание, причина, автор и время. История в audit_log остаётся в любом случае.
--- Тела функций: определения до 0341 (pg_get_functiondef на базе со всеми миграциями до 0323).
+-- Тела функций: определения до 0351 (pg_get_functiondef на базе со всеми миграциями до 0323).
 begin;
 do $$
 begin
   if to_regclass('public.extra_bookings') is not null and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'extra_bookings' and column_name = 'waived_reason') then
     if exists (select 1 from public.extra_bookings where waived_reason is not null) or exists (select 1 from public.own_visits where waived_reason is not null) then
-      raise exception 'rollback 0341: есть записи, закрытые без оплаты; сначала снимите закрытие' using errcode = '55000';
+      raise exception 'rollback 0351: есть записи, закрытые без оплаты; сначала снимите закрытие' using errcode = '55000';
     end if;
   end if;
 end $$;

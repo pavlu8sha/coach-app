@@ -9,7 +9,7 @@ import { useWaive, waivedLine, waiveError, type Waived } from '../ui/WaiveSheet'
 // Визит создается автоматически при отметке «Был»; оплату можно принять сразу или позже (долг остается).
 // Не абонемент и не доп. посещение чужой группы (то в блоке GuestVisits).
 interface Visit extends Waived { player_id: string; amount: number; paid: boolean; paid_amount: number | null; method: string | null; players: { full_name: string } | null }
-// Поля закрытия без оплаты (#723, 0341). До применения миграции колонок нет: читаем без них.
+// Поля закрытия без оплаты (#723, 0351). До применения миграции колонок нет: читаем без них.
 const COLS = 'player_id, amount, paid, paid_amount, method, players(full_name)';
 const COLS_WAIVED = `${COLS}, waived_reason, waived_comment, waived_at, waiver:users!own_visits_waived_by_fkey(display_name)`;
 

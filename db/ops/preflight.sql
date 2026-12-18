@@ -808,8 +808,8 @@ with m(migration, applied) as (values
     and pg_get_functiondef(to_regprocedure('public.cash_report(date,date,text,uuid,text)')) like '%p.intake_branch as location%'
     and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.payments') and tgname = 'payments_intake_branch' and tgenabled = 'O')
   ), false)),
-  -- 0341 (#723): закрытие без оплаты доп. тренировки и визита за плату
-  ('0341_service_waive', coalesce((
+  -- 0351 (#723): закрытие без оплаты доп. тренировки и визита за плату
+  ('0351_service_waive', coalesce((
     (select count(*) from information_schema.columns where table_schema = 'public' and table_name in ('extra_bookings', 'own_visits')
       and column_name in ('waived_reason', 'waived_comment', 'waived_by', 'waived_at')) = 8
     and exists (select 1 from pg_constraint where conrelid = to_regclass('public.extra_bookings') and conname = 'extra_bookings_waived_check')

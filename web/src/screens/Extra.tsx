@@ -18,7 +18,7 @@ interface DebtRow { session_id: string; player_id: string; players: { full_name:
 
 const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
 const METHODS = [tr('Наличные'), tr('Перевод')];
-// Поля закрытия без оплаты (#723, 0341). До применения миграции колонок нет: читаем без них.
+// Поля закрытия без оплаты (#723, 0351). До применения миграции колонок нет: читаем без них.
 const BOOKING_COLS = 'player_id, paid, attended, paid_amount, method, players(full_name)';
 const BOOKING_COLS_WAIVED = `player_id, paid, attended, paid_amount, method, waived_reason, waived_comment, waived_at, waiver:users!extra_bookings_waived_by_fkey(display_name), players(full_name)`;
 const isWaiveColsError = (m: string) => /waive/.test(m);

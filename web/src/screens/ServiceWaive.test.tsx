@@ -72,7 +72,7 @@ describe('#723 «Оплата за визит»: закрыть без опла�
     expect(await screen.findByText('Для индивидуального освобождения укажите причину.')).toBeInTheDocument();
   });
 
-  it('до применения 0341 (нет колонок закрытия) визиты все равно видны', async () => {
+  it('до применения 0351 (нет колонок закрытия) визиты все равно видны', async () => {
     seedOwn([visit()]);
     fake.errorsNext.own_visits = 'column own_visits.waived_reason does not exist';
     render(<OwnVisits gid="g1" date={today()} admin />);

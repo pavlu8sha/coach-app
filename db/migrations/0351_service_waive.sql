@@ -1,4 +1,4 @@
--- 0341 (#723): закрытие без оплаты доп. тренировки и визита за плату. Условия приёмки: docs/SERVICE_WAIVE_723_ACCEPTANCE.md.
+-- 0351 (#723): закрытие без оплаты доп. тренировки и визита за плату. Условия приёмки: docs/SERVICE_WAIVE_723_ACCEPTANCE.md.
 -- Решение владельца 19.11.2026 (вариант B): обязательство закрывается без денег по основанию «Бесплатное посещение по решению клуба»
 -- (club_free) или «Индивидуальное освобождение от оплаты» (individual, причина обязательна). Это не платёж: service_payments, касса и доходы не меняются.
 --  * extra_bookings, own_visits: поля waived_reason, waived_comment, waived_by, waived_at и ограничение согласованности
@@ -11,7 +11,7 @@
 -- parent_dues 0292, parent_dues_with_payment_status 0305, player_visit_month 0229, booking_cancel 0174, extra_cancel_session 0196, booking_board 0173)
 -- и изменены только перечисленным выше; search_path всех пересоздаваемых функций: public, pg_temp. Урок 2026-11-11: перед слиянием обновить ветку с master
 -- и пересобрать тела, если эти функции менялись после.
--- Откат: db/ops/rollback-0341-service-waive.sql. Применять в SQL Editor целиком, сначала db/ops/preflight.sql.
+-- Откат: db/ops/rollback-0351-service-waive.sql. Применять в SQL Editor целиком, сначала db/ops/preflight.sql.
 begin;
 
 -- 1. Поля закрытия без оплаты
@@ -124,13 +124,13 @@ begin
     if b.paid then return; end if;
     perform service_method_ok(mth);
     got := coalesce(amt, ses.amount);
-    -- 0341 (#723): ноль при ненулевой цене не оплата; закрыть без денег можно только extra_waive с основанием
+    -- 0351 (#723): ноль при ненулевой цене не оплата; закрыть без денег можно только extra_waive с основанием
     if got = 0 and ses.amount > 0 then raise exception 'bad amount' using errcode = '22023'; end if;
     update extra_bookings set paid = true, paid_amount = got, method = trim(mth) where session_id = s and player_id = p;
     if got <> 0 then perform service_payment_add('extra', s, p, got, d, mth); end if;
   else
     if not b.paid then return; end if;
-    -- 0341 (#723): снятие закрытия без оплаты: денег не было, сторно в журнал не пишется
+    -- 0351 (#723): снятие закрытия без оплаты: денег не было, сторно в журнал не пишется
     if b.waived_reason is not null then
       update extra_bookings set paid = false, paid_amount = null, method = null,
              waived_reason = null, waived_comment = null, waived_by = null, waived_at = null
@@ -169,13 +169,13 @@ begin
     if g.paid then return; end if;
     perform service_method_ok(mth);
     got := coalesce(amt, g.amount);
-    -- 0341 (#723): ноль при ненулевой сумме визита не оплата; закрыть без денег можно только own_visit_waive с основанием
+    -- 0351 (#723): ноль при ненулевой сумме визита не оплата; закрыть без денег можно только own_visit_waive с основанием
     if got = 0 and g.amount > 0 then raise exception 'bad amount' using errcode = '22023'; end if;
     update own_visits set paid = true, paid_amount = got, method = trim(mth) where session_id = s and player_id = p;
     if got <> 0 then perform service_payment_add('own_visit', s, p, got, d, mth); end if;
   else
     if not g.paid then return; end if;
-    -- 0341 (#723): снятие закрытия без оплаты: денег не было, сторно в журнал не пишется
+    -- 0351 (#723): снятие закрытия без оплаты: денег не было, сторно в журнал не пишется
     if g.waived_reason is not null then
       update own_visits set paid = false, paid_amount = null, method = null,
              waived_reason = null, waived_comment = null, waived_by = null, waived_at = null
@@ -416,7 +416,7 @@ begin
            'guest_visits', count(*) filter (where v.guest),
            'accrued', coalesce(sum(v.amount), 0),
            'paid', coalesce(sum(case when v.paid then coalesce(v.paid_amount, v.amount) else 0 end), 0),
-           -- 0341 (#723): закрыто без оплаты (не деньги, в paid не входит)
+           -- 0351 (#723): закрыто без оплаты (не деньги, в paid не входит)
            'waived', coalesce(sum(v.amount) filter (where v.waived), 0))
     into res
     from (
@@ -455,7 +455,7 @@ begin
       from individual_sessions ses join individual_bookings b on b.session_id = ses.id and b.player_id = p
      where ses.id = s and ses.goalkeepers = (k = 'goalkeeper') for update of b;
   elsif k = 'extra' then
-    -- 0341 (#723): закрытая без оплаты запись не «оплачена»: в историю отмен со статусом cancelled и суммой 0
+    -- 0351 (#723): закрытая без оплаты запись не «оплачена»: в историю отмен со статусом cancelled и суммой 0
     select e.starts_on::timestamp + coalesce(e.starts_time, time '00:00'), e.club_id, b.paid and b.waived_reason is null, b.attended is not null, case when b.paid and b.waived_reason is null then coalesce(b.paid_amount, e.amount) else 0 end, e.place
       into st, c, was_paid, marked, amt, lbl
       from extra_sessions e join extra_bookings b on b.session_id = e.id and b.player_id = p where e.id = s for update of b;
@@ -503,7 +503,7 @@ begin
   update extra_sessions set cancelled_at = clock_timestamp(), cancelled_by = current_user_id(), cancel_reason = nullif(trim(p_reason), '') where id = s;
   insert into booking_cancellations (club_id, kind, session_id, player_id, starts_at, label, amount, status, cancelled_by)
     select ses.club_id, 'extra', s, b.player_id, ses.starts_on::timestamp + coalesce(ses.starts_time, time '00:00'), ses.place,
-           -- 0341 (#723): закрытая без оплаты запись уходит со статусом cancelled и суммой 0
+           -- 0351 (#723): закрытая без оплаты запись уходит со статусом cancelled и суммой 0
            case when b.paid and b.waived_reason is null then coalesce(b.paid_amount, ses.amount) else 0 end,
            case when b.paid and b.waived_reason is null then 'awaiting' else 'cancelled' end, current_user_id()
       from extra_bookings b where b.session_id = s;

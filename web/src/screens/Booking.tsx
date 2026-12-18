@@ -8,7 +8,7 @@ import { Failure, Loading } from './Message';
 import { locale, tr } from '../i18n';
 
 type Kind = 'individual' | 'goalkeeper' | 'extra';
-// waived: закрыто без оплаты (#723, 0341); до миграции ключа нет
+// waived: закрыто без оплаты (#723, 0351); до миграции ключа нет
 interface Mine { player_id: string; name: string; paid: boolean; amount: number | string; waived?: boolean }
 interface Row { kind: Kind; session_id: string; starts_at: string; ends_at?: string | null; title: string; place: string | null; capacity: number | null; amount: number | string | null; booked: string[]; mine: Mine[]; eligible?: string[] | null }
 interface Kid { id: string; name: string }

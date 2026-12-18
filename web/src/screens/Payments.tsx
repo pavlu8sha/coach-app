@@ -19,7 +19,7 @@ const KIND_NAME: Record<Due['kind'], string> = { eq: tr('Экипировка'),
 const TYPES_WITH_PAYMENT_STATUS = new Set<Due['kind']>(['ind', 'extra', 'visit', 'own_visit', 'match', 'event']);
 const confirmedPaid = (d: Due) => TYPES_WITH_PAYMENT_STATUS.has(d.kind) ? Number(d.confirmed_paid ?? 0) : d.paid;
 const historicalPaid = (d: Due) => Number(d.historical_paid ?? 0);
-/** Закрыто без оплаты (#723, 0341): не деньги и не долг; до миграции колонки нет. */
+/** Закрыто без оплаты (#723, 0351): не деньги и не долг; до миграции колонки нет. */
 const waivedSum = (d: Due) => Number(d.waived ?? 0);
 const fmt = (iso: string | null) => (iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(0, 4) : '');
 
