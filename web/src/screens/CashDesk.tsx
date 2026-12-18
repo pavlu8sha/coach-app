@@ -18,7 +18,7 @@ import { useClubSettings } from '../lib/clubSettings';
 import { nextMonthDueFor } from '../lib/nextMonth';
 import { loadCashDay } from '../lib/loadCashDay';
 import type { CashDay } from '../lib/cashDay';
-import { loadDues, r2, SECTIONS, type Due, type Pl } from '../lib/cashDues';
+import { dueSubtotal, loadDues, r2, SECTIONS, type Due, type Pl } from '../lib/cashDues';
 import { gel } from './MonthPayments';
 import { useNavState } from '../nav';
 import { tr } from '../i18n';
@@ -230,7 +230,7 @@ export function PlayerDues({ player, onBack, embedded = false, sharedMethod, jum
   }, [player, reload, nextDue]);
 
   if (error) return <Failure title={tr('Не удалось загрузить долги игрока')} text={coachError(error)} embedded={embedded} onRetry={() => { setError(null); setDues(null); setReload(n => n + 1); }} />;
-  const sum = (dues ?? []).filter(d => !d.advance).reduce((s, d) => s + (d.due - d.paid), 0);
+  const sum = dueSubtotal(dues ?? [], uncalc, missing);
   const Wrap = embedded ? 'div' : 'main';
   return (
     <Wrap className={embedded ? undefined : 'page'}>
@@ -246,7 +246,7 @@ export function PlayerDues({ player, onBack, embedded = false, sharedMethod, jum
           </div>
         </>
       )}
-      <p className="muted">{embedded ? '' : `${player.groups?.name ?? tr('без группы')}`}{dues ? `${embedded ? '' : ' · '}${tr('к оплате: {sum}', { sum: uncalc ? tr('не рассчитано') : gel(sum) })}${missing.length ? tr(' (неполно)') : ''}` : ''}</p>
+      <p className="muted">{embedded ? '' : `${player.groups?.name ?? tr('без группы')}`}{dues ? `${embedded ? '' : ' · '}${tr('к оплате: {sum}', { sum: sum === null ? tr('не рассчитано') : gel(sum) })}${missing.length ? tr(' (неполно)') : ''}` : ''}</p>
       {dues && uncalc && (
         <div className="ks-card" role="alert" style={{ marginBottom: 12 }}>
           <b>{tr('Абонемент: не рассчитано')}</b>
