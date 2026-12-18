@@ -1,6 +1,6 @@
 -- 0354 (#969): в результате рассылки по сбору рядом с родителем видны его дети, чтобы различать родителей
 -- с одинаковыми именами и понимать, по какому ребенку сообщение не дошло.
--- Дети: активные игроки клуба сбора, привязанные к этому пользователю без отозванного согласия, и гостевые записи
+-- Дети: активные игроки клуба сбора, к которым у пользователя есть доступ родителя (parent_access_ok), и гостевые записи
 -- этого сбора, которые он оформил сам. Состояние, причина и порядок строк прежние (0172); меняется только форма ответа.
 -- Доступ прежний: только администратор (camp_assert_admin), anon и прочие роли не получают.
 begin;
@@ -18,7 +18,7 @@ begin
               from (select btrim(p.full_name) as child
                       from public.player_guardians g
                       join public.players p on p.id = g.player_id
-                     where g.user_id = m.user_id and g.consent_revoked_at is null
+                     where g.user_id = m.user_id and public.parent_access_ok(g.user_id, g.player_id)
                        and p.status = 'active' and p.club_id = c.club_id
                     union
                     select btrim(cp.guest_name)
