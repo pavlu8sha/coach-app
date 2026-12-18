@@ -129,6 +129,7 @@ export const EN: Record<string, string> = {
   'Матчей сыграно: {played} · голов: {goals}': 'Matches played: {played} · goals: {goals}',
   'Профиль игрока: {name}': 'Player profile: {name}',
   'Профиль игрока': 'Player profile',
+  'Сыгранные матчи': 'Matches played',
   'Нет сессии': 'No session',
   'Не удалось загрузить данные': 'Could not load data',
   'Запросы на привязку': 'Link requests',
