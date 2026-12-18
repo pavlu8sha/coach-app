@@ -1,5 +1,5 @@
 import { settingsClub } from './lib/settingWrite';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from './lib/supabase';
 import { loadMyChildren } from './lib/myChildren';
 import { saveMyRole } from './lib/role';
@@ -8,6 +8,7 @@ import { syncTelegramUsername } from './lib/tgUsername';
 import { configured } from './lib/supabase';
 import { initData, prepareTelegram } from './lib/telegram';
 import AdminSection from './screens/AdminSection';
+import { createExtraRosterWork, ExtraRosterContext } from './screens/Extra';
 import { DEFAULT_BAR, MENU_KEY, adminBarItems, isSection, parseBar, type SectionId } from './lib/adminMenu';
 import Home from './screens/Home';
 import { pointsAuthEvent } from './screens/PointsLedger';
@@ -104,6 +105,9 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
   const [childKey, setChildKey] = useState(0);
   const [tabRaw, setTab] = useActiveRoot<Tab>('home'); // раздел и его стек живут в слое навигации (src/nav)
   const [uid, setUid] = useState<string | null>(null);
+  const [rosterEpoch, setRosterEpoch] = useState(0);
+  const rosterAccount = useRef<string | null>(null);
+  const rosterWork = useMemo(createExtraRosterWork, [uid, rosterEpoch]);
   const resetNav = useResetNav();
   const [parentMode, setParentModeState] = useState<boolean>(() => readParentMode());
   // локальный администратор (#321): свои локации, только касса
@@ -249,6 +253,11 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
       parentEquipmentAuthEvent(ev, session);
       attentionAuthEvent(ev, session);
       ownerRequestKeysAuthEvent(ev, session);
+      const account = session?.user?.id;
+      if (ev === 'SIGNED_OUT' || (account && rosterAccount.current !== account)) {
+        rosterAccount.current = account ?? null;
+        setRosterEpoch(n => n + 1);
+      }
       if (ev === 'SIGNED_OUT') {
         resetNav();
         clearNavStorage();
@@ -441,7 +450,9 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
                   { value: 'profile', label: tr('Профиль'), icon: 'user' },
                 ]
         }
-      >{screen}</MobileTabs>
+      >
+        {admin ? <ExtraRosterContext.Provider value={rosterWork} key={`${uid}:${rosterEpoch}`}>{screen}</ExtraRosterContext.Provider> : screen}
+      </MobileTabs>
     </>
   );
 }

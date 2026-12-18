@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { coachError, fmtDate, groupInOrder, today } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { EmptyState, ListRow, Pill, SearchInput, Segmented } from '../ui/components';
@@ -24,6 +24,11 @@ const errText = (m: string) =>
 const timeSpan = (s: { starts_time: string | null; ends_time: string | null }) => (s.starts_time ? ` ${s.starts_time.slice(0, 5)}${s.ends_time ? `–${s.ends_time.slice(0, 5)}` : ''}` : '');
 
 type Tab = 'next' | 'past' | 'debt';
+type RosterStatus = 'ready' | 'updating' | 'stale';
+
+type RosterWork = { pending: Map<string, Promise<void>>; revision: number };
+export const createExtraRosterWork = (): RosterWork => ({ pending: new Map(), revision: 0 });
+export const ExtraRosterContext = createContext<RosterWork | null>(null);
 
 // Дополнительные тренировки для администратора (миграция 0035): запись, оплата, долги.
 export default function Extra() {
@@ -31,11 +36,14 @@ export default function Extra() {
   // Новая тренировка и тренировка — записи стека; вкладка списка возвращается при «Назад»
   const nav = useNav();
   const [tab, setTab] = useNavState<Tab>('ex.tab', 'next', { entry: 0, persist: { kind: 'enum', values: ['next', 'past', 'debt'] } });
-  const [list, setList] = useState<Session[] | null>(null);
+  const [list, setList] = useState<{ sessions: Session[]; revision: number } | null>(null);
   const [debts, setDebts] = useState<DebtRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [paying, setPaying] = useState<string | null>(null);
+  const sessionWork = useContext(ExtraRosterContext);
+  const [localWork] = useState(createExtraRosterWork);
+  const rosterWork = sessionWork ?? localWork;
 
   useEffect(() => {
     void (async () => {
@@ -44,18 +52,19 @@ export default function Extra() {
         if (r.error) return setError(r.error.message.includes('extra_') ? tr('Модуль еще не установлен в базе (миграция 0035).') : coachError(r.error.message));
         return setDebts((r.data ?? []) as unknown as DebtRow[]);
       }
+      const revision = rosterWork.revision;
       const q = supabase.from('extra_sessions').select('id, starts_on, starts_time, ends_time, amount, place, capacity, cancelled_at, cancel_reason, extra_bookings(player_id, paid, attended, paid_amount, method, players(full_name))');
       const r = tab === 'next' ? await q.gt('starts_on', today()).order('starts_on').limit(60) : await q.lte('starts_on', today()).order('starts_on', { ascending: false }).limit(60);
       if (r.error) return setError(r.error.message.includes('extra_') ? tr('Модуль еще не установлен в базе (миграция 0035).') : coachError(r.error.message));
-      setList((r.data ?? []) as unknown as Session[]);
+      setList({ sessions: (r.data ?? []) as unknown as Session[], revision });
     })();
-  }, [tab, reload]);
+  }, [tab, reload, rosterWork]);
 
   const done = () => { setList(null); setDebts(null); setReload(n => n + 1); };
   if (error) return <Failure title={tr('Не удалось загрузить тренировки')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   if (nav.top.screen === 'new') return <Form onBack={() => nav.back()} onDone={() => { nav.back(); done(); }} />;
-  const open = nav.top.screen === 'session' ? list?.find(s => s.id === nav.top.params.id) : undefined;
-  if (open) return <View session={open} onBack={() => { nav.back(); done(); }} />;
+  const open = nav.top.screen === 'session' ? list?.sessions.find(s => s.id === nav.top.params.id) : undefined;
+  if (open && list) return <View key={open.id} session={open} snapshotRevision={list.revision} rosterWork={rosterWork} onBack={() => { nav.back(); done(); }} />;
 
   const byPlayer = new Map<string, { name: string; sum: number; n: number; rows: DebtRow[] }>();
   (debts ?? []).forEach(d => {
@@ -101,10 +110,10 @@ export default function Extra() {
         )
       ) : !list ? (
         <Loading />
-      ) : list.length === 0 ? (
+      ) : list.sessions.length === 0 ? (
         <EmptyState icon="users" title={tr('Тренировок нет')} text={tab === 'next' ? tr('Создайте тренировку кнопкой выше.') : tr('Прошедших тренировок пока нет.')} />
       ) : (
-        groupInOrder(list, s => s.starts_on).map(([day, items]) => (
+        groupInOrder(list.sessions, s => s.starts_on).map(([day, items]) => (
           <details className="ks-group" key={day}>
             <summary><div className="ks-line"><b>{fmtDate(day)}</b><span className="muted">{tr('{itemsN} тр.', { itemsN: items.length })}</span></div></summary>
             {items.map(s => (
@@ -152,7 +161,7 @@ function Form({ onBack, onDone }: { onBack: () => void; onDone: () => void }) {
   );
 }
 
-function View({ session, onBack }: { session: Session; onBack: () => void }) {
+function View({ session, snapshotRevision, rosterWork, onBack }: { session: Session; snapshotRevision: number; rosterWork: RosterWork; onBack: () => void }) {
   const [bookings, setBookings] = useState<Booking[]>(session.extra_bookings);
   const [q, setQ] = useState('');
   const [found, setFound] = useState<{ id: string; full_name: string }[]>([]);
@@ -166,15 +175,78 @@ function View({ session, onBack }: { session: Session; onBack: () => void }) {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [copyState, setCopyState] = useState<'idle' | 'pending' | 'copied' | 'error'>('idle');
+  // Если вернулись в ту же карточку до завершения операции, исходный список мог устареть.
+  const workOnOpen = useRef(rosterWork.pending.get(session.id));
+  const refreshOnOpen = useRef(Boolean(workOnOpen.current) || snapshotRevision !== rosterWork.revision);
+  const [rosterStatus, setRosterStatus] = useState<RosterStatus>(refreshOnOpen.current ? 'updating' : 'ready');
+  const roster = useRef<{ status: RosterStatus; revision: number; read: number }>({ status: rosterStatus, revision: 0, read: 0 });
+  const mounted = useRef(true);
   const [gone, setGone] = useState(false);
   const [ineligible, setIneligible] = useState<string[]>([]);
   const { ask, dialog: confirmDialog } = useConfirm();
 
-  const refresh = async () => {
-    const r = await supabase.from('extra_bookings').select('player_id, paid, attended, paid_amount, method, players(full_name)').eq('session_id', session.id);
-    if (!r.error) setBookings((r.data ?? []) as unknown as Booking[]);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  const loadBookings = async () => {
+    try {
+      const r = await supabase.from('extra_bookings').select('player_id, paid, attended, paid_amount, method, players(full_name)').eq('session_id', session.id);
+      return !r.error && Array.isArray(r.data) ? r.data as unknown as Booking[] : null;
+    } catch {
+      return null;
+    }
   };
+  const refresh = async () => {
+    const read = ++roster.current.read;
+    const { status, revision } = roster.current;
+    if (!mounted.current || status !== 'ready') return;
+    const next = await loadBookings();
+    // Старый ответ после оплаты не подменяет новую версию списка.
+    if (next && mounted.current && roster.current.revision === revision && roster.current.read === read) setBookings(next);
+  };
+  const setRoster = (status: RosterStatus) => {
+    roster.current.status = status;
+    setRosterStatus(status);
+  };
+  const beginRosterUpdate = () => {
+    if (!mounted.current || roster.current.status === 'updating') return null;
+    const revision = ++roster.current.revision;
+    setRoster('updating');
+    setCopyState('idle');
+    return revision;
+  };
+  const updateRoster = async (revision: number) => {
+    while (mounted.current && roster.current.revision === revision) {
+      const read = roster.current.read;
+      const next = await loadBookings();
+      if (!mounted.current || roster.current.revision !== revision) return;
+      // Платеж или отметка могли измениться во время чтения. Не теряем их обновление.
+      if (roster.current.read !== read) continue;
+      if (next === null) return setRoster('stale');
+      setBookings(next);
+      setRoster('ready');
+      return;
+    }
+  };
+  const retryRoster = async () => {
+    const revision = beginRosterUpdate();
+    if (revision !== null) await updateRoster(revision);
+  };
+  useEffect(() => {
+    if (!refreshOnOpen.current) return;
+    let live = true;
+    void Promise.resolve(workOnOpen.current).then(() => { if (live) void updateRoster(0); });
+    return () => { live = false; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- карточка перемонтируется при смене session.id
   useEffect(() => { if (gone) onBack(); }, [gone]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (copyState !== 'copied') return;
+    const timer = setTimeout(() => setCopyState('idle'), 1800);
+    return () => clearTimeout(timer);
+  }, [copyState]);
 
   useEffect(() => {
     if (q.trim().length < 2) return setFound([]);
@@ -187,9 +259,11 @@ function View({ session, onBack }: { session: Session; onBack: () => void }) {
   }, [q]);
 
   const run = async (key: string, f: () => PromiseLike<{ error: { message: string } | null }>, ok?: string) => {
+    if (!mounted.current) return false;
     setBusy(key);
     setMsg(null);
     const r = await f();
+    if (!mounted.current) return false;
     setBusy(null);
     if (r.error) { setMsg({ ok: false, text: errText(r.error.message) }); return false; }
     if (ok) setMsg({ ok: true, text: ok });
@@ -197,9 +271,37 @@ function View({ session, onBack }: { session: Session; onBack: () => void }) {
     return true;
   };
 
+  const runRosterChange = async (...args: Parameters<typeof run>) => {
+    const revision = beginRosterUpdate();
+    if (revision === null) return false;
+    const action = (async () => {
+      let ok = false;
+      try {
+        ok = await run(...args);
+      } catch {
+        if (mounted.current) {
+          setBusy(null);
+          setMsg({ ok: false, text: tr('Не удалось выполнить действие. Попробуйте еще раз.') });
+        }
+      }
+      // Даже при сетевой ошибке запрос мог примениться; обновление только читает данные.
+      await updateRoster(revision);
+      return ok && mounted.current;
+    })();
+    const work = action.then(() => undefined);
+    rosterWork.pending.set(session.id, work);
+    try {
+      return await action;
+    } finally {
+      if (rosterWork.pending.get(session.id) === work) rosterWork.pending.delete(session.id);
+      // Снимок, начатый до этой операции, требует перечитать список при открытии карточки.
+      rosterWork.revision++;
+    }
+  };
+
   const deleteSession = async () => {
     if (!(await ask({ title: tr('Удалить тренировку?'), lines: [[tr('Тренировка'), `${fmtDate(session.starts_on)}${timeSpan(session)}`]], note: tr('Тренировка вместе с записями будет удалена. Отменить нельзя.'), confirmLabel: tr('Удалить'), danger: true }))) return;
-    if (await run('del', () => supabase.rpc('extra_delete_session', { s: session.id }))) setGone(true);
+    if (await runRosterChange('del', () => supabase.rpc('extra_delete_session', { s: session.id }))) setGone(true);
   };
   const saveCapacity = async () => {
     const v = cap.trim() === '' ? null : Number(cap);
@@ -214,7 +316,7 @@ function View({ session, onBack }: { session: Session; onBack: () => void }) {
   };
   const cancelSession = async () => {
     if (!(await ask({ title: tr('Отменить тренировку?'), lines: [[tr('Тренировка'), `${fmtDate(session.starts_on)}${timeSpan(session)}`]], note: tr('Все записи перейдут в историю отмен (раздел «Индивидуальные», вкладка «Отмены»), оплаты не меняются, решение по ним принимаете вы. Если у кого-то стоит отметка «Был(а)», отмена не пройдет: сначала снимите отметку. Новые записи и отметки закроются, баллы не начисляются. Отменить отмену нельзя.'), confirmLabel: tr('Отменить тренировку'), danger: true }))) return;
-    if (await run('cancel', () => supabase.rpc('extra_cancel_session', { s: session.id, p_reason: reason }))) setGone(true);
+    if (await runRosterChange('cancel', () => supabase.rpc('extra_cancel_session', { s: session.id, p_reason: reason }))) setGone(true);
   };
   const togglePaid = async (b: Booking) => {
     if (b.paid && !(await ask({ title: tr('Отменить оплату?'), lines: [[tr('Игрок'), b.players?.full_name ?? tr('Игрок')], [tr('Сумма'), gel(Number(b.paid_amount ?? 0))]], note: tr('Тренировка снова станет неоплаченной.'), confirmLabel: tr('Отменить оплату'), danger: true }))) return;
@@ -225,6 +327,21 @@ function View({ session, onBack }: { session: Session; onBack: () => void }) {
   const anyPaid = bookings.some(b => b.paid);
   const cancelled = !!session.cancelled_at;
   const sorted = [...bookings].sort((a, b) => (a.players?.full_name ?? '').localeCompare(b.players?.full_name ?? '', 'ru'));
+  const names = sorted.map(b => b.players?.full_name.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const revision = roster.current.revision;
+  const canCopy = () => mounted.current && rosterStatus === 'ready' && roster.current.status === 'ready' && roster.current.revision === revision;
+  const copyBookings = async () => {
+    if (!canCopy()) return;
+    setCopyState('pending');
+    try {
+      const clipboard = navigator.clipboard;
+      if (!clipboard?.writeText) return setCopyState('error');
+      await clipboard.writeText(names.map((name, i) => tr('{x} — {x2}', { x: i + 1, x2: name })).join('\n'));
+      if (canCopy()) setCopyState('copied');
+    } catch {
+      if (canCopy()) setCopyState('error');
+    }
+  };
   return (
     <main className="page">
       <BackNav onBack={onBack} managed />
@@ -234,6 +351,17 @@ function View({ session, onBack }: { session: Session; onBack: () => void }) {
       {msg && <p className={msg.ok ? 'muted' : 'error'}>{msg.text}</p>}
 
       <h3 className="ks-section-title">{tr('Записанные')}</h3>
+      {!cancelled && names.length > 0 && <>
+        <button type="button" className="ks-btn secondary" style={{ marginBottom: 8 }} disabled={rosterStatus !== 'ready' || copyState === 'pending'} onClick={() => void copyBookings()}>
+          {copyState === 'copied' ? tr('Скопировано') : tr('Скопировать список записавшихся')}
+        </button>
+        <span role="status" className="visually-hidden">{rosterStatus === 'updating' ? tr('Загрузка…') : copyState === 'copied' ? tr('Скопировано') : ''}</span>
+        {copyState === 'error' && <p role="alert" className="error">{tr('Не удалось скопировать список.')}</p>}
+      </>}
+      {!cancelled && rosterStatus === 'stale' && <>
+        <p role="alert" className="error">{tr('Не удалось загрузить список')}</p>
+        <button type="button" className="ks-btn secondary" style={{ marginBottom: 8 }} onClick={() => void retryRoster()}>{tr('Повторить загрузку')}</button>
+      </>}
       <label className="field">{tr('Способ оплаты')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option>{METHODS.map(m => <option key={m}>{m}</option>)}</select></label>
       {sorted.length === 0 ? <p className="muted">{tr('Пока никого.')}</p> : sorted.map(b => (
         <div className="ks-card" key={b.player_id}>
@@ -250,7 +378,7 @@ function View({ session, onBack }: { session: Session; onBack: () => void }) {
               {b.paid ? tr('Отменить оплату') : tr('Отметить оплату')}
             </button>
             {!b.paid && (
-              <button type="button" className="ks-btn secondary" style={{ width: 'auto' }} disabled={busy === b.player_id} onClick={() => void run(b.player_id, () => supabase.rpc('extra_remove_player', { s: session.id, p: b.player_id }))}>{tr('Убрать')}</button>
+              <button type="button" className="ks-btn secondary" style={{ width: 'auto' }} disabled={rosterStatus === 'updating' || busy === b.player_id} onClick={() => void runRosterChange(b.player_id, () => supabase.rpc('extra_remove_player', { s: session.id, p: b.player_id }))}>{tr('Убрать')}</button>
             )}
           </div>}
         </div>
@@ -266,7 +394,7 @@ function View({ session, onBack }: { session: Session; onBack: () => void }) {
         <p className="ks-muted">{tr('Игрок сразу попадет в список записанных, если есть место.')}</p>
         <SearchInput label={tr('Игрок для записи')} placeholder={tr('Записать: от 2 букв')} value={q} onChange={setQ} suggestions={found.map(f => f.full_name)} />
         {found.map(p => (
-          <ListRow key={p.id} avatar={p.full_name} title={p.full_name} end={<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} disabled={busy === 'a' + p.id} onClick={() => void clashConfirmed(ask, 'extra', session.id, p.id, p.full_name).then(go => go ? run('a' + p.id, () => supabase.rpc('extra_add_player', { s: session.id, p: p.id }), tr('Записан.')).then(ok => { if (ok) setQ(''); }) : undefined)}>{tr('Записать')}</button>} />
+          <ListRow key={p.id} avatar={p.full_name} title={p.full_name} end={<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} disabled={rosterStatus === 'updating' || busy === 'a' + p.id} onClick={() => void clashConfirmed(ask, 'extra', session.id, p.id, p.full_name).then(go => go ? runRosterChange('a' + p.id, () => supabase.rpc('extra_add_player', { s: session.id, p: p.id }), tr('Записан.')).then(ok => { if (ok) setQ(''); }) : undefined)}>{tr('Записать')}</button>} />
         ))}
       </section>
 
@@ -284,9 +412,9 @@ function View({ session, onBack }: { session: Session; onBack: () => void }) {
       <button type="button" className="ks-btn secondary" disabled={busy === 'cap'} onClick={() => void saveCapacity()}>{tr('Сохранить вместимость')}</button>
       <h3 className="ks-section-title">{tr('Отмена')}</h3>
       <label className="field">{tr('Причина (необязательно)')}<input value={reason} maxLength={200} onChange={e => setReason(e.target.value)} /></label>
-      <button type="button" className="ks-btn secondary" disabled={busy === 'cancel'} onClick={() => void cancelSession()}>{tr('Отменить тренировку')}</button>
+      <button type="button" className="ks-btn secondary" disabled={rosterStatus === 'updating' || busy === 'cancel'} onClick={() => void cancelSession()}>{tr('Отменить тренировку')}</button>
       <div style={{ height: 8 }} />
-      <button type="button" className="ks-btn secondary" disabled={anyPaid || busy === 'del'} onClick={() => void deleteSession()}>{anyPaid ? tr('Удалить нельзя: есть оплаты') : tr('Удалить тренировку')}</button>
+      <button type="button" className="ks-btn secondary" disabled={anyPaid || rosterStatus === 'updating' || busy === 'del'} onClick={() => void deleteSession()}>{anyPaid ? tr('Удалить нельзя: есть оплаты') : tr('Удалить тренировку')}</button>
       </>}
       {confirmDialog}
     </main>
