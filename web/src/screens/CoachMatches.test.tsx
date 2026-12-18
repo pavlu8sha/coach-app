@@ -45,7 +45,7 @@ describe('«Матчи» по категориям', () => {
     const calls = fake.rpcCalls('match_tournaments');
     expect(calls).toHaveLength(1);
     expect([...calls[0].p_match_ids].sort()).toEqual(['a', 'b', 'c', 'd']);
-    expect(screen.getByText('Матчи без соревнования')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Локо/ })).toBeInTheDocument();
     expect(screen.getByText(/Newton cup/)).toBeInTheDocument();
   });
 });
@@ -630,7 +630,54 @@ describe('«Новое событие»', () => {
     expect(calls.some(c => c.name === 'save_match')).toBe(false);
   });
 
-  it('по одинаковому названию: отдельная история каждого турнира, завершенный внизу', async () => {
+  it('разделы команд не смешивают одно соревнование, фильтр оставляет только выбранную команду', async () => {
+    fake.db.matches = [
+      { id: 'a', team: 'U9', played_on: '2020-01-01', opponent: 'Олимпи', goals_for: 2, goals_against: 0 },
+      { id: 'b', team: 'U11', played_on: '2020-01-02', opponent: 'Динамо', goals_for: 0, goals_against: 1 },
+    ];
+    fake.rpc.match_tournaments = () => ['a', 'b'].map(match_id => ({ match_id, tournament_id: 'cup', tournament_name: 'Newton', match_kind: 'game' }));
+    render(<CoachMatches groups={allGroups} admin />);
+    const first = within(await screen.findByRole('region', { name: 'U9' }));
+    const second = within(screen.getByRole('region', { name: 'U11' }));
+    expect(first.getByRole('heading', { name: 'U9' })).toBeVisible();
+    fireEvent.click(first.getByRole('button', { name: /История матчей/ }));
+    expect(first.getByRole('button', { name: /Олимпи/ })).toBeVisible();
+    expect(second.getByRole('button', { name: /История матчей/, expanded: false })).toBeVisible();
+    fireEvent.change(screen.getByLabelText('Команда'), { target: { value: 'U11' } });
+    expect(screen.queryByRole('region', { name: 'U9' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'U11' })).toBeVisible();
+  });
+
+  it('между двумя играми кубка видна ближайшая товарищеская, а история доступна один раз', async () => {
+    fake.db.matches = [
+      { id: 'a', team: 'U9', played_on: '2099-01-03', opponent: 'Олимпи' },
+      { id: 'b', team: 'U9', played_on: '2099-01-01', opponent: 'Динамо' },
+      { id: 'c', team: 'U9', played_on: '2099-01-02', opponent: 'Локо' },
+      { id: 'd', team: 'U9', played_on: '2020-01-02', opponent: 'Волна' },
+    ];
+    fake.rpc.match_tournaments = () => ['a', 'b', 'd'].map(match_id => ({ match_id, tournament_id: 'cup', tournament_name: 'Newton', match_kind: 'game' }));
+    render(<CoachMatches groups={groups} />);
+    const list = within(await screen.findByRole('region', { name: 'U9' }));
+    expect(list.getAllByRole('button', { name: /Динамо|Олимпи|Локо/ }).map(b => b.querySelector('.ks-row-title')?.textContent)).toEqual(['Динамо', 'Локо', 'Олимпи']);
+    expect(list.getByRole('button', { name: /Олимпи.*Newton/ })).toBeVisible();
+    expect(list.getByRole('button', { name: /История матчей/, expanded: false })).toBeVisible();
+  });
+
+  it('технический результат, отмена и черновик не меняют дату последней сыгранной игры', async () => {
+    fake.db.matches = [
+      { id: 'a', team: 'U9', played_on: '2020-01-01', opponent: 'Олимпи', goals_for: 2, goals_against: 1 },
+      { id: 'b', team: 'U9', played_on: '2020-01-03', opponent: 'Динамо', technical: true, goals_for: 3, goals_against: 0 },
+      { id: 'c', team: 'U9', played_on: '2020-01-02', opponent: 'Локо', goals_for: 0, goals_against: 0 },
+      { id: 'd', team: 'U9', played_on: '2099-01-02', opponent: 'Волна', lifecycle_status: 'cancelled' },
+      { id: 'e', team: 'U9', played_on: '2020-01-04', opponent: 'Метеор', lifecycle_status: 'draft' },
+    ];
+    fake.rpc.match_tournaments = () => ['a', 'b', 'd', 'e'].map(match_id => ({ match_id, tournament_id: 'cup', tournament_name: 'Newton', match_kind: 'game' }));
+    render(<CoachMatches groups={groups} />);
+    const friendly = await screen.findByRole('button', { name: /Локо/ });
+    expect(friendly.compareDocumentPosition(screen.getByRole('region', { name: 'Newton' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('по одинаковому названию: отдельная история каждого турнира, сортировка по последней игре', async () => {
     fake.db.matches = [
       { id: 'm1', team: 'U9', played_on: '2020-10-01', opponent: 'Первый матч', goals_for: 2, goals_against: 1 },
       { id: 'm2', team: 'U9', played_on: '2020-10-20', opponent: 'Архивная игра', goals_for: 1, goals_against: 0 },
@@ -648,7 +695,8 @@ describe('«Новое событие»', () => {
     const active = await screen.findByRole('region', { name: /Кубок города.*Идет/ });
     const finished = screen.getByRole('region', { name: /Кубок города.*Завершен/ });
     const standalone = screen.getByRole('button', { name: /Без турнира/ });
-    expect(standalone.compareDocumentPosition(finished) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(standalone.compareDocumentPosition(active) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(finished.compareDocumentPosition(standalone) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const activeHistory = within(active).getByRole('button', { name: 'История матчей (1)', expanded: false });
     const finishedHistory = within(finished).getByRole('button', { name: 'История матчей (1)', expanded: false });
     expect(activeHistory.getAttribute('aria-controls')).not.toBe(finishedHistory.getAttribute('aria-controls'));
