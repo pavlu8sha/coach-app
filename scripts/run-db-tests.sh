@@ -311,6 +311,8 @@ preflight_partial "без 0294" '0294_camp_signup_notify_toggle' 0294_camp_signu
 preflight_partial "без 0319" '0319_trial_journey' 0319_trial_journey
 preflight_partial "без 0321" '0321_club_settings_audit' 0321_club_settings_audit
 preflight_partial "без 0349" '0349_group_has_subscription' 0349_group_has_subscription
+# 0354 (#969, дети родителя в результате рассылки): на базе без нее строка 0354 дает NOT_APPLIED, preflight не падает.
+preflight_partial "без 0354" '0354_camp_broadcast_recipient_children' 0354_camp_broadcast_recipient_children
 # Откат 0289 (ревью #1101, P2): тела пяти функций и триггер очереди совпадают с базой без 0289, колонки и функций нет;
 # повторное применение возвращает APPLIED и тесты 0289 проходят.
 echo "== rollback 0289 (db/ops/rollback-0289-ind-session-capacity.sql)"
@@ -1078,5 +1080,27 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rb331" -f db/ops/rollback-0336-attention-not
   echo "ok - rollback 0336 убрал функцию, preflight NOT_APPLIED; повторное применение дает APPLIED и тест проходит"
 else echo "${out331:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0336 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb331"
+# Откат 0354 (#969): результат рассылки снова в форме 0172 (имя, состояние, причина), preflight NOT_APPLIED;
+# повторное применение возвращает APPLIED и тест рассылок проходит.
+echo "== rollback 0354 (db/ops/rollback-0354-camp-broadcast-recipient-children.sql)"
+rb354="${DB}_rb354"
+$PSQL -q -d postgres -c "drop database if exists $rb354" -c "create database $rb354"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb354" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$rb354" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0354: миграция $f не применилась"; fail=1; }
+done
+st354() { $PSQL -q -At -d "$rb354" -f db/ops/preflight.sql | awk -F'|' '$1 == "0354_camp_broadcast_recipient_children" {print $3}'; }
+st172() { $PSQL -q -At -d "$rb354" -f db/ops/preflight.sql | awk -F'|' '$1 == "0172_camp_broadcast_audience" {print $3}'; }
+if [ "$(st354)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb354" -f db/ops/rollback-0354-camp-broadcast-recipient-children.sql >/dev/null 2>&1 \
+   && [ "$(st354)" = NOT_APPLIED ] && [ "$(st172)" = APPLIED ] \
+   && [ "$($PSQL -q -At -d "$rb354" -c "select p.proargnames = array['bid','name','state','error'] and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') from pg_proc p where p.oid = to_regprocedure('public.camp_broadcast_recipients(uuid)')")" = t ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb354" -f db/migrations/0354_camp_broadcast_recipient_children.sql >/dev/null 2>&1 \
+   && [ "$(st354)" = APPLIED ] \
+   && out354=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$rb354" -f db/tests/rls_camp_broadcasts_test.sql 2>&1) \
+   && ! printf '%s\n' "$out354" | grep -q '^not ok' && printf '%s\n' "$out354" | grep -q '^ok'; then
+  echo "ok - rollback 0354 вернул результат рассылки из 0172, preflight NOT_APPLIED; повторное применение дает APPLIED и тест рассылок проходит"
+else echo "${out354:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0354 не отработал (0354=$(st354))"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb354"
 $PSQL -q -d postgres -c "drop database if exists $DB"
 [ "$fail" = 0 ] && echo "Все тесты доступа прошли" || { echo "ЕСТЬ ПАДЕНИЯ"; exit 1; }
