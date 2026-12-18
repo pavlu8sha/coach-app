@@ -1,6 +1,6 @@
 # #1020 «Другая группа»: перенесённое и внеплановое занятие — условия приёмки
 
-Дата: 2026-12-17. Миграция 0344. Issue #1020.
+Дата: 2026-12-17. Миграция 0352. Issue #1020.
 
 ## Решение владельца (Issue #1020, 15.12.2026)
 
@@ -164,7 +164,7 @@ future`); исходный день переноса не открывается
 - `db/tests/rls_session_move_manage_1020_test.sql` (П22–П34),
   `db/tests/concurrency_session_move_1020.sh` (одновременные перенос, план, перепривязка).
 - `web/src/screens/Sessions.test.tsx` (П16–П21, «управление переносом»).
-- Строка preflight `0344_session_moved_unscheduled`, проверка на базе без 0344
+- Строка preflight `0352_session_moved_unscheduled`, проверка на базе без 0352
   (`preflight_partial`).
 - Полный `scripts/run-db-tests.sh`, `npm test`, `npm run build`.
-- Откат: `db/ops/rollback-0344-session-moved-unscheduled.sql`.
+- Откат: `db/ops/rollback-0352-session-moved-unscheduled.sql`.

@@ -474,7 +474,7 @@ describe('«Отметки»: перенос и внеплановое заня�
 });
 
 describe('sessionKey и defaultFrom (#1020)', () => {
-  it('ключ совпадает с серверным (0344)', async () => {
+  it('ключ совпадает с серверным (0352)', async () => {
     const { sessionKey } = await import('./SessionPick');
     expect(sessionKey('2026-12-17', { cls: 'regular', time: '', from: null })).toBe('ATT|2026-12-17');
     expect(sessionKey('2026-12-17', { cls: 'unscheduled', time: '19:30', from: null })).toBe('ATT|2026-12-17|unscheduled|1930');

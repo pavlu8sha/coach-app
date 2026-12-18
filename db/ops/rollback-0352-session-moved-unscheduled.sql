@@ -1,11 +1,11 @@
--- Откат 0344 (#1020): возвращает open_session (0280), open_session_special (0120), parent_calendar (0310), player_training_history (0200),
+-- Откат 0352 (#1020): возвращает open_session (0280), open_session_special (0120), parent_calendar (0310), player_training_history (0200),
 -- удаляет session_special_open, session_move_candidates, session_class_title, индекс и колонку sessions.moved_from.
 -- Журнал переносов session_move_log удаляется (перед откатом выгрузить: select * from session_move_log).
 -- Запланированные заранее переносы без отметок остаются занятиями в будущем: перед откатом удалить их функцией session_special_delete.
 -- Перенесённые и внеплановые занятия с отметками остаются (класс moved / unscheduled), теряется только связь с исходным днём:
 -- после отката исходный день снова можно отметить обычным занятием. Перед откатом выгрузить связи:
 --   select id, group_id, moved_from, starts_at from sessions where moved_from is not null;
--- Тела взяты pg_get_functiondef с базы без 0344. Применять в SQL Editor целиком.
+-- Тела взяты pg_get_functiondef с базы без 0352. Применять в SQL Editor целиком.
 begin;
 drop function if exists public.session_special_open(uuid, date, time, text, date);
 drop function if exists public.session_move_candidates(uuid, date);

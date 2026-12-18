@@ -14,7 +14,7 @@ export type SessionClass = 'regular' | 'moved' | 'unscheduled';
 export interface SessionTarget { cls: SessionClass; time: string; from: string | null; rev?: number }
 
 const hhmm = (t: string) => t.slice(0, 5).replace(':', '');
-/** Ключ занятия на сервере (0344): тот же, что строят open_session и session_special_open. Пусто, пока особое занятие не описано полностью. */
+/** Ключ занятия на сервере (0352): тот же, что строят open_session и session_special_open. Пусто, пока особое занятие не описано полностью. */
 export function sessionKey(date: string, t: SessionTarget): string | null {
   if (t.cls === 'regular') return `ATT|${date}`;
   if (!/^\d\d:\d\d/.test(t.time)) return null;
