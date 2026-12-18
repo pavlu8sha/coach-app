@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { fake } from './test/fakeSupabase';
+import { supabase } from './lib/supabase';
 import { resetStartParam } from './lib/startParam';
 import { saveSnapshot } from './nav/storage';
 
@@ -449,5 +450,107 @@ describe('первый вход: выбор роли и переход в гос
     done();
     await guestBar();
     expect(fake.rpcCalls('set_my_role')).toHaveLength(1);
+  });
+});
+
+
+describe('#1277: список доптренировки при переключении вкладок и аккаунтов', () => {
+  const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  const authEvents = Object.getOwnPropertyDescriptor(supabase.auth, 'onAuthStateChange');
+  const copyName = 'Скопировать список записавшихся';
+  const child = (player_id: string, full_name: string) => ({ session_id: 'e1', player_id, paid: false, attended: null, players: { full_name } });
+  const seed = (...rows: ReturnType<typeof child>[]) => {
+    fake.db.extra_sessions = [{ id: 'e1', starts_on: '2099-01-10', amount: 20, place: 'Зал', extra_bookings: [...rows] }];
+    fake.db.extra_bookings = [...rows];
+  };
+  const open = async () => {
+    fireEvent.click((await bar()).getByRole('button', { name: 'Еще' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Дополнительные.*Доп\. тренировки/ }));
+    fireEvent.click(await screen.findByText('10.01.2099 · 20 ₾'));
+  };
+  const startRemoval = (name: string) => {
+    let finish!: () => void;
+    fake.rpc.extra_remove_player = () => new Promise<void>(done => {
+      finish = () => {
+        fake.db.extra_bookings = fake.db.extra_bookings.filter(b => b.players?.full_name !== name);
+        done();
+      };
+    });
+    const row = screen.getByText(name).closest('.ks-card') as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { name: 'Убрать' }));
+    return () => finish();
+  };
+  const stubClipboard = () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    return writeText;
+  };
+
+  afterEach(() => {
+    if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard);
+    else Reflect.deleteProperty(navigator, 'clipboard');
+    if (authEvents) Object.defineProperty(supabase.auth, 'onAuthStateChange', authEvents);
+    else Reflect.deleteProperty(supabase.auth, 'onAuthStateChange');
+  });
+
+  it.each([false, true])('возврат с нижней вкладки не копирует удаляемого игрока (ответ уже пришел: %s)', async finishedBeforeReturn => {
+    fake.db.users = [{ id: 'u', is_admin: true, chosen_role: null }];
+    seed(child('p1', 'Иванов Петр'), child('p2', 'Сидоров Ян'));
+    const writeText = stubClipboard();
+    render(<App />);
+    await open();
+    const finish = startRemoval('Иванов Петр');
+    await waitFor(() => expect(fake.rpcCalls('extra_remove_player')).toHaveLength(1));
+    fireEvent.click((await bar()).getByRole('button', { name: 'Игроки' }));
+    expect(await current()).toEqual(['Игроки']);
+    expect(screen.queryByRole('button', { name: copyName })).not.toBeInTheDocument();
+    if (finishedBeforeReturn) {
+      await act(async () => { finish(); });
+      // Новое чтение общего списка после завершения операции уже видит подтвержденную запись.
+      fake.db.extra_sessions[0].extra_bookings = fake.db.extra_bookings;
+    }
+    fireEvent.click((await bar()).getByRole('button', { name: 'Еще' }));
+    const copy = await screen.findByRole('button', { name: copyName });
+    if (!finishedBeforeReturn) {
+      expect(copy).toBeDisabled();
+      fireEvent.click(copy);
+      expect(writeText).not.toHaveBeenCalled();
+      await act(async () => { finish(); });
+    }
+    await waitFor(() => expect(copy).toBeEnabled());
+    fireEvent.click(copy);
+    expect(await screen.findByRole('button', { name: 'Скопировано' })).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledExactlyOnceWith('1 — Сидоров Ян');
+  });
+
+  it('после выхода другой аккаунт не ждет операцию прежнего аккаунта с тем же ID занятия', async () => {
+    type OnAuthEvent = (event: string, session: { user: { id: string } } | null) => void;
+    let emit!: OnAuthEvent;
+    Object.defineProperty(supabase.auth, 'onAuthStateChange', { configurable: true, value: (cb: OnAuthEvent) => {
+      emit = cb;
+      return { data: { subscription: { unsubscribe() {} } } };
+    } });
+    fake.db.users = [{ id: 'u', is_admin: true, chosen_role: null }, { id: 'u2', is_admin: true, chosen_role: null }];
+    seed(child('old', 'Исходная Запись'));
+    const writeText = stubClipboard();
+    const first = render(<App />);
+    await open();
+    const finish = startRemoval('Исходная Запись');
+    await waitFor(() => expect(fake.rpcCalls('extra_remove_player')).toHaveLength(1));
+    await act(async () => {
+      fake.user = null;
+      emit('SIGNED_OUT', null);
+    });
+    first.unmount();
+    fake.user = { id: 'u2' };
+    seed(child('new', 'Новая Запись'));
+    render(<App />);
+    await open();
+    const copy = await screen.findByRole('button', { name: copyName });
+    expect(copy).toBeEnabled();
+    await act(async () => { finish(); });
+    fireEvent.click(copy);
+    expect(await screen.findByRole('button', { name: 'Скопировано' })).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledExactlyOnceWith('1 — Новая Запись');
   });
 });
