@@ -853,6 +853,11 @@ with m(migration, applied) as (values
     and (select p.prosecdef and p.proconfig @> array['search_path=public, pg_temp'] and position('bad method' in p.prosrc) > 0
            from pg_proc p where p.oid = to_regprocedure('public.camp_refund(uuid,numeric,date,text,uuid,text)'))
   ), false)),
+  ('0332_notify_points_rating_letter', coalesce(to_regprocedure('public.notify_points_ledger()') is not null
+    and pg_get_functiondef(to_regprocedure('public.notify_points_ledger()')) like '%нет оценки%', false)),
+  ('0333_player_tournament_ratings', coalesce(to_regprocedure('public.player_tournament_ratings(uuid)') is not null
+    and has_function_privilege('authenticated', to_regprocedure('public.player_tournament_ratings(uuid)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.player_tournament_ratings(uuid)'), 'execute'), false)),
   ('0334_definer_search_path_helpers', coalesce(((select p.prosecdef and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = to_regprocedure('public.has_location_admin()')) and (select p.prosecdef and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = to_regprocedure('public.my_locations()')) and (select p.prosecdef and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = to_regprocedure('public.my_children()')) and (select p.prosecdef and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = to_regprocedure('public.my_tournaments()'))), false)),
   ('0335_player_sex', coalesce((
     exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'players' and column_name = 'sex')
