@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useConfirm } from '../ui/ConfirmSheet';
-import { useDirtyGuard } from '../nav';
+import { dirtyGuard, useDirtyGuard } from '../nav';
 import { fmtDate, playerTeam, today } from '../lib/coach';
 import { tbilisiToday } from '../lib/campAttention';
 import { seasonStart } from '../lib/seasonStats';
@@ -47,6 +47,8 @@ function saveErrorText(message: string): string {
 export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }: { initial: PlayerForm; groups: GroupRow[]; clubId: string | null; onDone: () => void; onCancel: () => void }) {
   const { ask, dialog } = useConfirm();
   const joinedInput = useRef<HTMLInputElement>(null);
+  const focusJoined = useRef(false);
+  const mounted = useRef(true);
   const currentSeason = seasonStart(today());
   const groupName = (id: string | null) => groups.find(g => g.id === id)?.name ?? null;
   const initialTeam = playerTeam(groupName(initial.group_id));
@@ -56,6 +58,10 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
   const [f, setF] = useState<PlayerForm>(startForm);
   const [jersey, setJersey] = useState(initialJerseyText);
   const [busy, setBusy] = useState(false);
+  const saving = useRef(false);
+  // Когда основные данные подтверждены сервером, повторяем только пол по ID
+  // уже сохраненной записи, а не создание игрока или смену группы.
+  const [sexRetry, setSexRetry] = useState<{ id: string | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dup, setDup] = useState<string | null>(null); // найден игрок с таким же именем: нужно подтверждение
   const [history, setHistory] = useState<{ fields: ProfileChange[]; jerseys: JerseyChange[] } | null>(null);
@@ -66,7 +72,22 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
   const isNew = !playerId;
   const showJoined = initial.joined_on !== undefined; // 0255: и гостям, и импортным (пусто = ограничения нет)
   const team = playerTeam(groupName(f.group_id));
-  useDirtyGuard(JSON.stringify(f) !== JSON.stringify(startForm) || jersey !== initialJerseyText || (sexStart !== null && sex !== sexStart));
+  const lockSavedFields = busy || sexRetry !== null;
+  useDirtyGuard(lockSavedFields || JSON.stringify(f) !== JSON.stringify(startForm) || jersey !== initialJerseyText || (sexStart !== null && sex !== sexStart));
+
+  // Снять флаг в самом коммите размонтирования, до запоздавшего ответа сервера.
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  useEffect(() => {
+    if (busy || !focusJoined.current) return;
+    focusJoined.current = false;
+    joinedInput.current?.focus();
+  }, [busy]);
+  const finishIfMounted = () => {
+    if (mounted.current) onDone();
+  };
 
   useEffect(() => {
     let live = true;
@@ -109,7 +130,37 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
     if (newTeam !== oldTeam) setJersey('');
   };
 
+  const saveSex = async (id: string) => {
+    let confirmed = false;
+    try {
+      const r = await supabase.from('players').update({ sex: sex || null }).eq('id', id).select('id');
+      // UPDATE может успешно завершиться без затронутых строк (например, после смены прав).
+      confirmed = !r.error && r.data?.some(row => row.id === id) === true;
+    } catch {
+      // Ответ мог потеряться после записи. Повтор того же значения для того же ID безопасен.
+    }
+    if (!confirmed && mounted.current) {
+      setSexRetry({ id });
+      setDup(null);
+      setError(tr('Данные сохранены, но пол не сохранился. Попробуйте еще раз.'));
+    }
+    return confirmed;
+  };
+
   const save = async () => {
+    if (saving.current) return;
+    if (sexRetry) {
+      if (!sexRetry.id) return;
+      saving.current = true;
+      setBusy(true);
+      try {
+        if (await saveSex(sexRetry.id)) finishIfMounted();
+      } finally {
+        saving.current = false;
+        setBusy(false);
+      }
+      return;
+    }
     const first = (f.first_name ?? '').trim();
     const last = (f.last_name ?? '').trim();
     const position = (f.primary_position ?? '').trim();
@@ -130,6 +181,7 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
       number = Number(jerseyText);
     }
     if (isNew && !clubId) return setError(tr('Не удалось определить клуб.'));
+    saving.current = true;
     setBusy(true);
     setError(null);
     let saved = false;
@@ -156,7 +208,7 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
             confirmLabel: tr('Все верно'),
           });
           if (!confirmed) {
-            joinedInput.current?.focus();
+            focusJoined.current = true;
             return;
           }
         }
@@ -175,27 +227,29 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
         setError(saveErrorText(r.error.message));
         return;
       }
-      // #864: пол пишется отдельно и только при изменении (политика players_admin_write)
-      const savedId = (playerId ?? (r.data as string | null)) || null;
-      if (sexStart !== null && sex !== sexStart && savedId) {
-        const u = await supabase.from('players').update({ sex: sex || null }).eq('id', savedId);
-        if (u.error) {
-          console.error('player sex', u.error);
-          if (playerId) {
-            setError(tr('Данные сохранены, но пол не сохранился. Попробуйте еще раз.'));
-            return;
-          }
-        }
+      // #864: пол пишется отдельно и только при изменении (политика players_admin_write).
+      // player_save возвращает UUID записи; для существующего игрока ID уже известен.
+      const sexChanged = sexStart !== null && sex !== sexStart;
+      const savedId = playerId ?? (typeof r.data === 'string' && r.data.length > 0 ? r.data : null);
+      if (!sexChanged) {
+        saved = true;
+      } else if (savedId) {
+        saved = await saveSex(savedId);
+      } else {
+        // Сервер подтвердил создание, но без ID невозможно безопасно повторить запрос.
+        setSexRetry({ id: null });
+        setDup(null);
+        setError(tr('Игрок сохранен, но пол не сохранился. Откройте карточку из списка и задайте пол.'));
       }
-      saved = true;
     } catch (e) {
       // сбой сети или иной отклоненный Promise: форма остается с введенными значениями, подробности только в консоль
       console.error('PlayerEdit.save', e);
       setError(SAVE_FAILED);
     } finally {
+      saving.current = false;
       setBusy(false);
     }
-    if (saved) onDone();
+    if (saved) finishIfMounted();
   };
 
   const historyLines = history
@@ -207,29 +261,29 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
 
   return (
     <section className="ks-card">
-      <h1>{isNew ? tr('Новый ребенок') : tr('Данные ребенка')}</h1>
+      <h1>{isNew && !sexRetry ? tr('Новый ребенок') : tr('Данные ребенка')}</h1>
       <label className="field">
         {tr('Фамилия')}
-        <input value={f.last_name ?? ''} onChange={e => { setDup(null); setF({ ...f, last_name: e.target.value || null }); }} autoComplete="off" />
+        <input disabled={lockSavedFields} value={f.last_name ?? ''} onChange={e => { setDup(null); setF({ ...f, last_name: e.target.value || null }); }} autoComplete="off" />
       </label>
       <label className="field">
         {tr('Имя')}
-        <input value={f.first_name ?? ''} onChange={e => { setDup(null); setF({ ...f, first_name: e.target.value || null }); }} autoComplete="off" />
+        <input disabled={lockSavedFields} value={f.first_name ?? ''} onChange={e => { setDup(null); setF({ ...f, first_name: e.target.value || null }); }} autoComplete="off" />
       </label>
       {!isNew && !f.first_name && !f.last_name && (
         <label className="field">
           {tr('Сохраненное полное имя')}
-          <input value={f.full_name} onChange={e => { setDup(null); setF({ ...f, full_name: e.target.value }); }} autoComplete="off" />
+          <input disabled={lockSavedFields} value={f.full_name} onChange={e => { setDup(null); setF({ ...f, full_name: e.target.value }); }} autoComplete="off" />
         </label>
       )}
       <label className="field">
         {tr('Основная позиция')}
-        <input value={f.primary_position ?? ''} onChange={e => setF({ ...f, primary_position: e.target.value || null })} placeholder={tr('например, вратарь')} autoComplete="off" />
+        <input disabled={lockSavedFields} value={f.primary_position ?? ''} onChange={e => setF({ ...f, primary_position: e.target.value || null })} placeholder={tr('например, вратарь')} autoComplete="off" />
       </label>
       {sexStart !== null && (
         <label className="field">
           {tr('Пол')}
-          <select aria-label={tr('Пол')} value={sex} onChange={e => setSex(e.target.value as Sex | '')}>
+          <select disabled={busy || sexRetry?.id === null} aria-label={tr('Пол')} value={sex} onChange={e => setSex(e.target.value as Sex | '')}>
             <option value="">{tr('Не указан')}</option>
             <option value="m">{tr('Мальчик')}</option>
             <option value="f">{tr('Девочка')}</option>
@@ -239,18 +293,18 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
       )}
       <label className="field">
         {tr('Дата рождения')}
-        <input type="date" value={f.birth_date ?? ''} onChange={e => setF({ ...f, birth_date: e.target.value || null })} />
+        <input disabled={lockSavedFields} type="date" value={f.birth_date ?? ''} onChange={e => setF({ ...f, birth_date: e.target.value || null })} />
       </label>
       {showJoined && (
         <label className="field">
           {tr('Дата вступления')}
-          <input ref={joinedInput} type="date" aria-label={tr('Дата вступления')} value={f.joined_on ?? ''} onChange={e => setF({ ...f, joined_on: e.target.value || null })} />
+          <input disabled={lockSavedFields} ref={joinedInput} type="date" aria-label={tr('Дата вступления')} value={f.joined_on ?? ''} onChange={e => setF({ ...f, joined_on: e.target.value || null })} />
           <span className="muted" style={{ fontSize: 13 }}>{tr('С этой даты игрок попадает в отметки и долги.')} {initial.external_id ? tr('Если пусто, ограничения по дате нет: игрок считается с самого начала.') : tr('Если пусто, считается день добавления игрока.')}</span>
         </label>
       )}
       <label className="field">
         {tr('Группа')}
-        <select value={f.group_id ?? ''} onChange={e => setGroup(e.target.value)}>
+        <select disabled={lockSavedFields} value={f.group_id ?? ''} onChange={e => setGroup(e.target.value)}>
           <option value="">{tr('Без группы')}</option>
           {groups.map(g => (
             <option key={g.id} value={g.id}>
@@ -261,7 +315,7 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
       </label>
       <label className="field">
         {tr('Игровой номер')}
-        <input type="number" min={1} max={99} inputMode="numeric" aria-label={tr('Игровой номер')} value={jersey} disabled={!team} onChange={e => setJersey(e.target.value)} />
+        <input type="number" min={1} max={99} inputMode="numeric" aria-label={tr('Игровой номер')} value={jersey} disabled={lockSavedFields || !team} onChange={e => setJersey(e.target.value)} />
         <span className="muted" style={{ fontSize: 13 }}>
           {team ? tr('Команда: {team} · сезон с {x}', { team, x: fmtDate(currentSeason) }) : tr('Для индивидуальных и вратарских групп номера нет.')}
         </span>
@@ -276,16 +330,18 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
       )}
       {dialog}
       {dup && <p className="error">{tr('Игрок с таким именем уже есть: {dup}. Если это другой ребенок, нажмите «Все равно добавить».', { dup })}</p>}
-      {error && <p className="error">{error}</p>}
+      {error && <p role="alert" className="error">{error}</p>}
       <div className="ks-btns">
-        <button className="ks-btn" disabled={busy} onClick={() => void save()}>
-          {dup ? tr('Все равно добавить') : tr('Сохранить')}
-        </button>
-        <button className="ks-btn secondary" disabled={busy} onClick={onCancel}>
-          {tr('Отмена')}
+        {sexRetry?.id !== null && (
+          <button className="ks-btn" disabled={busy} onClick={() => void save()}>
+            {sexRetry ? tr('Повторить сохранение пола') : dup ? tr('Все равно добавить') : tr('Сохранить')}
+          </button>
+        )}
+        <button className="ks-btn secondary" disabled={busy} onClick={sexRetry ? () => dirtyGuard.leave(finishIfMounted) : onCancel}>
+          {sexRetry ? tr('Закрыть') : tr('Отмена')}
         </button>
       </div>
-      {playerId && <PlayerGroupSince playerId={playerId} groups={groups} />}
+      {playerId && !sexRetry && <PlayerGroupSince playerId={playerId} groups={groups} />}
       {historyLines.length > 0 && (
         <details style={{ marginTop: 12 }}>
           <summary>{tr('История изменений')}</summary>
