@@ -237,3 +237,32 @@ describe('«Матчи» родителя: светофор, участие и �
     expect(screen.queryByRole('img', { name: /Оценка/ })).toBeNull();
   });
 });
+
+describe('«Матчи» родителя: «Ближайшие» только по приглашению (parent-calendar-match-invited-only, 11-14)', () => {
+  it('будущий матч команды без приглашения и без состава не показывается, результаты команды остаются', async () => {
+    seed();
+    fake.db.player_guardians = [{ user_id: 'u1', consent_revoked_at: null, players: { id: 'p1', full_name: 'Иванов Петр', groups: { name: 'U13-C' } } }];
+    fake.db.matches = [
+      { id: 'r1', team: 'U13', played_on: '2026-10-01', opponent: 'Олимп', goals_for: 3, goals_against: 1 },
+      { id: 'f1', team: 'U13', played_on: '2999-12-19', opponent: 'FC Tbilisi 2025', goals_for: null, goals_against: null },
+    ];
+    fake.rpc.match_tournaments = () => [];
+    render(<Matches />);
+    await screen.findByLabelText('Итоги команды');
+    expect(screen.queryByText('FC Tbilisi 2025')).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Предстоящие' }));
+    expect(await screen.findByText('Нет ближайших матчей')).toBeInTheDocument();
+    expect(screen.getByText('Когда ребенка пригласят на матч, он появится здесь.')).toBeInTheDocument();
+    expect(screen.queryByText('FC Tbilisi 2025')).toBeNull();
+  });
+
+  it('будущий матч старого вида, где ребенок в составе, остается в «Ближайших»', async () => {
+    seed();
+    fake.db.matches = [{ id: 'f2', team: 'U9', played_on: '2999-12-20', opponent: 'Старый вид', goals_for: null, goals_against: null }];
+    fake.db.match_players = [{ match_id: 'f2', player_id: 'p1', played: false, goals: 0 }];
+    fake.rpc.match_tournaments = () => [];
+    render(<Matches />);
+    expect(await screen.findByText('Старый вид')).toBeInTheDocument();
+    expect(screen.getByText('Предстоит')).toBeInTheDocument();
+  });
+});
