@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Проверка db/ops/postcheck.sql на закрытых таблицах 0237/0238 (#652, TECH-05): на защищённой базе провалов нет;
 # отключённый RLS и привилегия (таблицы или колонки) у любой из ролей PUBLIC, anon, authenticated, service_role дают строку ok = false.
-# Мутации выполняются в транзакции с откатом. Запуск из scripts/run-db-tests.sh после миграций (на базе с привилегиями по умолчанию Supabase).
+# Мутации выполняются в транзакции с откатом. Запуск из scripts/run-db-tests.sh после миграций.
 set -euo pipefail
+# Сначала проверяем все строки на двух чистых базах. Фильтр ниже относится только к мутациям ACL.
+db/tests/postcheck_full.sh
 DB="${DB_NAME:-kickstart_test}"
 PSQL="${PSQL:-psql}"
 fail=0; ok() { echo "ok - $1"; }; bad() { echo "not ok - $1"; fail=1; }
@@ -59,6 +61,9 @@ done
 # Preflight: строка 0245 без лишних прав и со всеми событиями журнала.
 pf() { { echo "begin;"; echo "$1"; cat db/ops/preflight.sql; echo "rollback;"; } > "$T/pf.sql"
   $PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f "$T/pf.sql" | awk -F'|' -v m="${2:-0245_eq_parent_edit_cancel}" '$1 == m {print $3}'; }
+[ "$(pf 'select 1;' 0341_can_see_team_anon)" = APPLIED ] || bad "preflight 0341: ожидался APPLIED"
+[ "$(pf 'grant execute on function public.can_see_team(uuid,text) to anon;' 0341_can_see_team_anon)" = NOT_APPLIED ] || bad "preflight 0341: пропущен доступ гостя"
+[ "$(pf 'revoke execute on function public.can_see_team(uuid,text) from authenticated;' 0341_can_see_team_anon)" = NOT_APPLIED ] || bad "preflight 0341: пропущена потеря доступа authenticated"
 [ "$(pf 'select 1;')" = APPLIED ] && ok "preflight 0245: APPLIED на защищённой базе" || bad "preflight 0245 не APPLIED на защищённой базе"
 for fn in $FN_PUB $FN_INT; do
   for r in anon service_role PUBLIC; do
