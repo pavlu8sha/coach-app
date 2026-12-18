@@ -139,6 +139,6 @@ it('ответ на уже закрытую заявку не показывае
   render(<TrialForm startOpen journey />);
   fill();
   submit();
-  expect(await screen.findByText(/Эта заявка уже закрыта/)).toBeInTheDocument();
+  expect(await screen.findByText('Эта заявка уже закрыта. Откройте «Мои заявки» и подайте новую заявку.')).toBeInTheDocument();
   expect(screen.queryByText('Заявка отправлена')).toBeNull();
 });

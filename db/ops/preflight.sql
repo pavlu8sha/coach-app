@@ -807,6 +807,15 @@ with m(migration, applied) as (values
       and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
     and pg_get_functiondef(to_regprocedure('public.cash_report(date,date,text,uuid,text)')) like '%p.intake_branch as location%'
     and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.payments') and tgname = 'payments_intake_branch' and tgenabled = 'O')
+  ), false)),
+  ('0334_definer_search_path_helpers', coalesce(((select p.prosecdef and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = to_regprocedure('public.has_location_admin()')) and (select p.prosecdef and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = to_regprocedure('public.my_locations()')) and (select p.prosecdef and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = to_regprocedure('public.my_children()')) and (select p.prosecdef and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = to_regprocedure('public.my_tournaments()'))), false)),
+  ('0335_player_sex', coalesce((
+    exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'players' and column_name = 'sex')
+    and exists (select 1 from pg_constraint where conname = 'players_sex_check' and conrelid = to_regclass('public.players'))
+  ), false)),
+  ('0336_attention_notify_failed', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.notifications_failed_recent()')
+      and p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%public.club_event_current_club%')
   ), false))
 ),
 overrides(migration, status) as (

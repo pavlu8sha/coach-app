@@ -1,4 +1,5 @@
 import { compareGroups } from './coach';
+import { tr } from '../i18n';
 // Выгрузка заказов экипировки в CSV (docs/acceptance/eq-export-csv-2026-11-09.md).
 // Колонки и порядок строк совпадают с эталонным запросом db/ops/readonly-raincoats-2026-11-09.sql.
 // Только форматирование уже загруженных заказов: в базу не пишем и RPC не вызываем.
@@ -10,7 +11,7 @@ export interface ExportOrder {
 }
 
 export const CSV_BOM = '﻿';
-const HEAD = ['дата заказа', 'номер', 'игрок', 'группа', 'локация', 'вещь', 'размер', 'количество', 'id заказа'];
+const head = () => [tr('дата заказа'), tr('номер'), tr('игрок'), tr('группа'), tr('локация'), tr('вещь'), tr('размер'), tr('количество'), tr('id заказа')];
 
 // Текст ячейки: защита от формул (= + - @) и кавычки по правилам CSV.
 const cell = (v: string | number | null | undefined, isText = true): string => {
@@ -35,7 +36,7 @@ export function equipmentCsv(orders: ExportOrder[], kit: string, lineOk?: (o: Ex
       ].join(';'));
     }
   }
-  return rows.length ? CSV_BOM + [HEAD.join(';'), ...rows].join('\r\n') : '';
+  return rows.length ? CSV_BOM + [head().join(';'), ...rows].join('\r\n') : '';
 }
 
 export const csvFileName = (isoDate: string) => `equipment-${isoDate}.csv`;
@@ -60,7 +61,7 @@ export function notOrderedCsv(players: RosterPlayer[]): string {
   // Блоки: название группы, под ней игроки, между группами пустая строка.
   const out: string[] = [];
   sorted.forEach((p, i) => {
-    if (i === 0 || g(p) !== g(sorted[i - 1])) { if (i > 0) out.push(''); out.push(cell(g(p) || 'Без группы')); }
+    if (i === 0 || g(p) !== g(sorted[i - 1])) { if (i > 0) out.push(''); out.push(cell(g(p) || tr('Без группы'))); }
     out.push(cell(p.full_name));
   });
   return CSV_BOM + out.join('\r\n');

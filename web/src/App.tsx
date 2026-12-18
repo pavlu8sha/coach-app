@@ -13,6 +13,7 @@ import Home from './screens/Home';
 import { pointsAuthEvent } from './screens/PointsLedger';
 import { myKidsAuthEvent } from './screens/MyKids';
 import { parentEquipmentAuthEvent } from './screens/ParentEquipment';
+import { attentionAuthEvent } from './screens/Attention';
 import { ownerRequestKeysAuthEvent } from './lib/ownerRequestKey';
 import Payments from './screens/Payments';
 import Players from './screens/Players';
@@ -73,8 +74,8 @@ export function Shell() {
     <NavProvider initial="home">
       {preview && (
         <div role="status" style={{ position: 'sticky', top: 0, zIndex: 20, display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between', padding: '8px 16px', background: 'var(--ks-primary, #14213d)', color: 'var(--ks-on-primary, #fff)', fontSize: 14 }}>
-          <span>Режим просмотра: {PREVIEW_LABEL[preview]}</span>
-          <button type="button" className="ks-btn sm" style={{ width: 'auto' }} onClick={() => setPreview(null)}>Выйти</button>
+          <span>{tr('Режим просмотра: {x}', { x: tr(PREVIEW_LABEL[preview]) })}</span>
+          <button type="button" className="ks-btn sm" style={{ width: 'auto' }} onClick={() => setPreview(null)}>{tr('Выйти')}</button>
         </div>
       )}
       <ShellInner preview={preview} setPreview={setPreview} />
@@ -124,7 +125,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
     try {
       // saveMyRole не бросает: ошибка RPC и сетевой сбой приходят как { ok: false, message } (#705)
       const res = await saveMyRole('guest');
-      if (!res.ok) return setGuestError(res.text);
+      if (!res.ok) return setGuestError(tr(res.text));
       setRole('guest');
       setTab('about');
     } finally {
@@ -246,6 +247,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
       pointsAuthEvent(ev, session);
       myKidsAuthEvent(ev, session);
       parentEquipmentAuthEvent(ev, session);
+      attentionAuthEvent(ev, session);
       ownerRequestKeysAuthEvent(ev, session);
       if (ev === 'SIGNED_OUT') {
         resetNav();
@@ -404,7 +406,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
     : coach && tab === 'group' ? <Group groups={coachGroups} notify />
     : coach && tab === 'attendance' ? <Stats own />
     : coach && tab === 'ledger' ? <TrainerLog readOnly />
-    : tab === 'schedule' ? (admin || coach || !hasKids ? <Schedule all={admin} results={!guestOnly} /> : <ParentSchedule />)
+    : tab === 'schedule' ? (admin || coach || !hasKids ? <Schedule all={admin} results={!guestOnly} linkCta={!admin && !coach && !locAdmin && !hasKids} /> : <ParentSchedule />)
     : !admin && !coach && tab === 'matches' ? <Matches />
     : !admin && !coach && tab === 'profile' ? <Profile />
     : !admin && !coach && tab === 'payments' ? <Payments />

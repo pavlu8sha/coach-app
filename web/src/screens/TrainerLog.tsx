@@ -136,7 +136,7 @@ function Day({ readOnly }: { readOnly: boolean }) {
         return (
           <div className="ks-card" key={k}>
             <div className="ks-line ks-head-badge"><b>{it.label}<span style={{ display: 'block', fontWeight: 600, fontSize: '0.92em', whiteSpace: 'nowrap' }}>{it.start}{it.end ? `–${it.end}` : ''}</span></b><span><Pill tone={held.length ? 'success' : 'neutral'} dot>{held.length ? tr('Проведена') : tr('Не отмечена')}</Pill></span></div>
-            <div className="ks-muted" style={{ fontSize: 13 }}>{it.kind}{it.loc ? ` · ${it.loc}` : ''}{!held.length && it.plan.length ? tr(' · по плану: {x}', { x: it.plan.join(', ') }) : ''}</div>
+            <div className="ks-muted" style={{ fontSize: 13 }}>{tr(it.kind)}{it.loc ? ` · ${it.loc}` : ''}{!held.length && it.plan.length ? tr(' · по плану: {x}', { x: it.plan.join(', ') }) : ''}</div>
             {!readOnly && <button type="button" className="ks-btn secondary sm" style={{ marginTop: 8 }} onClick={() => (editKey === k ? setEditKey(null) : startEdit())}>{editKey === k ? tr('Свернуть') : tr('Изменить время, место') + (held.length ? '' : tr(', тренеров'))}</button>}
             {!readOnly && editKey === k && (
               <div style={{ marginTop: 8 }}>
