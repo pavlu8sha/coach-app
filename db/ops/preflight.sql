@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0344 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0349 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -389,6 +389,8 @@ with m(migration, applied) as (values
     and to_regclass('public.session_move_log') is not null and not has_table_privilege('authenticated', to_regclass('public.session_move_log'), 'select')
     and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.attendance') and tgname = 'attendance_special_not_future' and not tgisinternal)
   ), false)),
+  ('0349_group_has_subscription', coalesce((exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'groups' and column_name = 'has_subscription' and is_nullable = 'YES' and column_default is null)
+    and coalesce((select p.prosrc like '%has_subscription%' from pg_proc p where p.oid = to_regprocedure('public.create_subscription_month(date)')), false) and coalesce((select p.prosrc like '%has_subscription%' from pg_proc p where p.oid = to_regprocedure('public.subscription_month_auto(date)')), false) and coalesce((select p.prosrc like '%has_subscription%' from pg_proc p where p.oid = to_regprocedure('public.subscription_month_missing(date)')), false) and coalesce((select p.prosrc like '%has_subscription%' from pg_proc p where p.oid = to_regprocedure('public.debtors(date)')), false) and coalesce((select p.prosrc like '%has_subscription%' from pg_proc p where p.oid = to_regprocedure('public.parent_debts()')), false) and coalesce((select p.prosrc like '%has_subscription%' from pg_proc p where p.oid = to_regprocedure('public.club_dues()')), false) and coalesce((select p.prosrc like '%has_subscription%' from pg_proc p where p.oid = to_regprocedure('public.own_visits_backfill(uuid)')), false) and coalesce((select p.prosrc like '%has_subscription%' from pg_proc p where p.oid = to_regprocedure('public.attendance_own_visit_sync()')), false) and coalesce((select p.prosrc like '%has_subscription%' from pg_proc p where p.oid = to_regprocedure('public.debt_reminder_plan(uuid,date)')), false)), false)),
   ('0279_player_jersey_duplicates', coalesce((
     to_regprocedure('public.player_team(text)') is not null
     and to_regprocedure('public.player_profiles_before_write()') is not null
@@ -821,6 +823,15 @@ with m(migration, applied) as (values
       and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
     and pg_get_functiondef(to_regprocedure('public.cash_report(date,date,text,uuid,text)')) like '%p.intake_branch as location%'
     and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.payments') and tgname = 'payments_intake_branch' and tgenabled = 'O')
+  ), false)),
+  ('0334_definer_search_path_helpers', coalesce(((select p.prosecdef and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = to_regprocedure('public.has_location_admin()')) and (select p.prosecdef and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = to_regprocedure('public.my_locations()')) and (select p.prosecdef and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = to_regprocedure('public.my_children()')) and (select p.prosecdef and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = to_regprocedure('public.my_tournaments()'))), false)),
+  ('0335_player_sex', coalesce((
+    exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'players' and column_name = 'sex')
+    and exists (select 1 from pg_constraint where conname = 'players_sex_check' and conrelid = to_regclass('public.players'))
+  ), false)),
+  ('0336_attention_notify_failed', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.notifications_failed_recent()')
+      and p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%public.club_event_current_club%')
   ), false))
 ),
 overrides(migration, status) as (

@@ -90,3 +90,20 @@ describe('Пробная тренировка', () => {
     expect(fake.rpcCalls('trial_move')).toEqual([]);
   });
 });
+
+describe('#1220 список своих заявок', () => {
+  it('пустой список предлагает основную запись, непустой — одну вторичную', async () => {
+    fake.rpc.my_trials = () => [];
+    const { unmount } = render(<TrialInbox />);
+    expect(await screen.findByText('Заявок нет')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Мои заявки' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Записаться на пробную' })).toHaveClass('ks-btn');
+    expect(screen.getByRole('button', { name: 'Записаться на пробную' })).not.toHaveClass('secondary');
+    unmount();
+    fake.rpc.my_trials = () => [row];
+    render(<TrialInbox />);
+    await screen.findByText('Stadium');
+    expect(screen.queryByRole('button', { name: 'Записаться на пробную' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Записать еще одного ребенка' })).toHaveClass('secondary');
+  });
+});
