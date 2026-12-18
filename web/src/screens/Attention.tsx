@@ -8,8 +8,8 @@ import { tr } from '../i18n';
 
 // «Требует внимания» (#1004, первая версия): дела администратора из уже хранимых данных, без своих статусов и реестров.
 // Каждый источник читается отдельно: сбой одного показывается как ошибка этой строки, а не как «дел нет».
-// Счетчики заявок и отмен — запросы только числа (head), долги — та же сводка club_dues, что и «Все долги»,
-// поэтому ее результат держится 5 минут и не пересчитывается при каждом открытии «Еще».
+// Счетчики заявок и отмен — запросы только числа (head). Итог долгов (0350) считается на сервере
+// из тех же обязательств, что и «Все долги» (club_dues), и кэшируется на 5 минут.
 // Недошедшие уведомления — функция notifications_failed_recent (0336): таблица уведомлений клиенту закрыта.
 // Строка ведет в «Журнал уведомлений» (#712, PR #1189), как только этот раздел есть в меню; до того она без перехода.
 
@@ -54,13 +54,20 @@ async function countWhere(table: string, column: string, value: string): Promise
 async function loadDebts(force: boolean): Promise<{ count: number | null; sum?: number; error: string | null }> {
   if (!force && debtCache && Date.now() - debtCache.at < DEBT_TTL) return { count: debtCache.players, sum: debtCache.sum, error: null };
   const gen = generation;
-  const r = await supabase.rpc('club_dues');
-  if (r.error) return { count: null, error: errMsg(r.error) };
-  const byPlayer = new Map<string, number>();
-  ((r.data ?? []) as { player_id: string; debt: number }[]).forEach(x => { const d = Number(x.debt); if (d > 0) byPlayer.set(x.player_id, (byPlayer.get(x.player_id) ?? 0) + d); });
-  const sum = Math.round([...byPlayer.values()].reduce((s, x) => s + x, 0) * 100) / 100;
-  if (gen === generation) debtCache = { at: Date.now(), players: byPlayer.size, sum };
-  return { count: byPlayer.size, sum, error: null };
+  const r = await supabase.rpc('attention_debt_summary');
+  if (r.error) {
+    const missing = r.error.code === 'PGRST202' || r.error.code === '42883';
+    return { count: null, error: missing ? tr('сводка долгов еще не установлена в базе (миграция 0350)') : errMsg(r.error) };
+  }
+  const row = Array.isArray(r.data) && r.data.length === 1 ? r.data[0] : null;
+  const numeric = (x: unknown) => typeof x === 'number' || (typeof x === 'string' && x.trim() !== '') ? Number(x) : NaN;
+  const count = numeric(row?.debtor_count);
+  const sum = numeric(row?.debt_total);
+  if (!Number.isSafeInteger(count) || count < 0 || !Number.isFinite(sum) || sum < 0 || (count === 0) !== (sum === 0)) {
+    return { count: null, error: tr('Нет данных') };
+  }
+  if (gen === generation) debtCache = { at: Date.now(), players: count, sum };
+  return { count, sum, error: null };
 }
 
 async function loadNotify(): Promise<{ count: number | null; error: string | null }> {
