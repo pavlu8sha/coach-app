@@ -12,16 +12,17 @@ import { BackNav } from '../ui/nav';
 import { Avatar, EmptyState, Pill, Segmented, type Tone } from '../ui/components';
 import { Failure, Loading } from './Message';
 import PointsLedger, { prefetchPoints } from './PointsLedger';
+import PlayerProgress from './PlayerProgress';
 import PlayerCardImage from './PlayerCardImage';
 import { tr } from '../i18n';
 import { loadPlayerSex, playedLabel, playedWord, type Sex } from '../lib/playerSex';
 
 // Профиль игрока для родителя и ребенка (#266, этапы 1–2; условия П1.*, П2.11–П2.14 в docs/PLAYER_PROFILE_ACCEPTANCE.md).
 // Только данные этого ребенка: строку игрока, его матчи и посещения отдает сервер по правам (RLS и player_training_history).
-// Фото, номера, позиции, «Прогресса» и «Достижений» пока нет: не показываем их как работающие.
+// «Прогресс» (этап 3) — вкладка PlayerProgress. Фото, номера, позиции и «Достижений» пока нет: не показываем их как работающие.
 
 type PartFilter = 'all' | 'played' | 'not';
-type Section = 'overview' | 'matches' | 'trainings' | 'points';
+type Section = 'overview' | 'matches' | 'trainings' | 'points' | 'progress';
 
 interface Profile { first_name: string | null; last_name: string | null; primary_position: string | null; jersey_number: number | null; jersey_team: string | null; jersey_season_start: string | null }
 interface Player { id: string; full_name: string; birth_date: string | null; groups: { name: string } | null; player_profiles: Profile | null }
@@ -321,6 +322,7 @@ export default function PlayerProfile({ playerId, onBack }: { playerId: string; 
           { value: 'matches', label: tr('Матчи') },
           { value: 'trainings', label: tr('Тренировки') },
           { value: 'points', label: tr('Баллы') },
+          { value: 'progress', label: tr('Прогресс') },
         ]}
       />
 
@@ -350,6 +352,8 @@ export default function PlayerProfile({ playerId, onBack }: { playerId: string; 
       )}
 
       {section === 'points' && <PointsLedger playerId={player.id} showEmpty />}
+
+      {section === 'progress' && <PlayerProgress playerId={player.id} />}
       </div>
     </main>
   );
