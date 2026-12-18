@@ -629,7 +629,7 @@ function PersonCard({ ev, p, onBack, onChanged }: { ev: ClubEvent; p: Participan
   );
 }
 
-// «Не записались» (docs/CLUB_EVENTS_MISSING_EXEMPT_ACCEPTANCE.md, Н1–Н10): игроки «Занимается» из охвата выбранных мероприятий без активной записи ни в одном из них.
+// «Не записались» (docs/CLUB_EVENTS_MISSING_EXEMPT_ACCEPTANCE.md, Н1–Н10): игроки «Активный» из охвата выбранных мероприятий без активной записи ни в одном из них.
 // Считается на экране из данных, которые администратор и так читает: список мероприятий, игроки, активные записи каждого выбранного мероприятия.
 function MissingList({ preset, onBack }: { preset: string | null; onBack: () => void }) {
   const [events, setEvents] = useState<ClubEvent[] | null>(cache.rows);
@@ -697,7 +697,7 @@ function MissingList({ preset, onBack }: { preset: string | null; onBack: () => 
     <main className="page ks-still">
       {back}
       <h1>{tr('Не записались')}</h1>
-      <p className="muted">{tr('Игроки «Занимается», у которых нет записи ни на одно из выбранных мероприятий.')}</p>
+      <p className="muted">{tr('Игроки в статусе «Активный», у которых нет записи ни на одно из выбранных мероприятий.')}</p>
       <fieldset style={{ border: 0, padding: 0, margin: '12px 0 0' }}>
         <legend className="muted" style={{ fontSize: 13 }}>{tr('Мероприятия')}</legend>
         {!events && <div className="ks-skel" role="status" aria-label={tr('Загрузка')} style={{ height: 44 }} />}
