@@ -329,6 +329,22 @@ describe('Админ: рассылки (условие 47)', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Напоминание об оплате' }));
     expect(screen.queryByText('Получателей: 12')).toBeNull();
   });
+  it('поздний предпросмотр не показывает образец и не разрешает отправить предыдущий текст', async () => {
+    seed();
+    let release!: (v: typeof preview) => void;
+    fake.rpc.camp_broadcast_list = () => [];
+    fake.rpc.camp_broadcast_preview = () => new Promise(resolve => { release = resolve; });
+    await openCamp('Рассылки');
+    const input = await screen.findByLabelText('Текст рассылки');
+    fireEvent.change(input, { target: { value: 'Первая версия' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Предпросмотр' }));
+    fireEvent.change(input, { target: { value: 'Вторая версия' } });
+    await waitFor(() => expect(typeof release).toBe('function'));
+    release(preview);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Предпросмотр' })).toBeEnabled());
+    expect(screen.queryByText('Получателей: 12')).toBeNull();
+    expect(fake.rpcCalls('camp_broadcast_send')).toHaveLength(0);
+  });
   it('отправка: подтверждение с числом, метка состава и число уходят в camp_broadcast_send', async () => {
     seed();
     fake.rpc.camp_broadcast_list = () => [];
@@ -357,6 +373,23 @@ describe('Админ: рассылки (условие 47)', () => {
     expect(await screen.findByText('Получателей: 3')).toBeInTheDocument();
     expect(screen.getByText('Должников, до которых рассылка не дойдет: 2')).toBeInTheDocument();
     expect(fake.rpcCalls('camp_broadcast_preview')[0]).toEqual({ cid: 'c1', k: 'reminder', b: null });
+  });
+  it('отделяет личный пример от авторского текста и не отправляет при просмотре', async () => {
+    seed();
+    fake.rpc.camp_broadcast_list = () => [];
+    fake.rpc.camp_broadcast_preview = () => ({ ...preview, sample: 'Игрок А: 10 ₾\n\nПожалуйста, внесите оплату.' });
+    await openCamp('Рассылки');
+    fireEvent.click(await screen.findByRole('tab', { name: 'Напоминание об оплате' }));
+    const input = screen.getByLabelText('Текст рассылки');
+    fireEvent.change(input, { target: { value: 'Пожалуйста, внесите оплату.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Предпросмотр' }));
+    const summary = await screen.findByText('Пример сообщения для одной семьи');
+    expect(summary.closest('details')).not.toHaveAttribute('open');
+    fireEvent.click(summary);
+    expect(screen.getByText(/Игрок А: 10 ₾/, { selector: 'pre' })).toBeVisible();
+    expect(input).toHaveValue('Пожалуйста, внесите оплату.');
+    expect(fake.rpcCalls('camp_broadcast_preview')[0].b).toBe('Пожалуйста, внесите оплату.');
+    expect(fake.rpcCalls('camp_broadcast_send')).toHaveLength(0);
   });
   it('при выключенных уведомлениях по сборам отправка недоступна, виден запрет', async () => {
     seed();
