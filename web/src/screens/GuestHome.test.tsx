@@ -1,0 +1,150 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fake } from '../test/fakeSupabase';
+import About from './About';
+import { Rail } from './GuestHome';
+
+// Условия приемки: docs/GUEST_ABOUT_V3_ACCEPTANCE.md (#1258)
+const renderGuest = (role: 'guest' | null = 'guest', onChangeRole = () => undefined) => render(<About role={role} onChangeRole={onChangeRole} />);
+
+describe('#1258 гостевая «О клубе» V3', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('В1–В3: шапка, одна кнопка записи, чат администратора и выбор роли', () => {
+    let chose = false;
+    renderGuest('guest', () => { chose = true; });
+    expect(screen.getByRole('img', { name: 'KICKSAPP' })).toHaveAttribute('src', '/icon-192.png');
+    expect(screen.getByRole('heading', { level: 1, name: 'FC KickStart Tbilisi' })).toBeInTheDocument();
+    expect(screen.getByText('Детская футбольная школа')).toBeInTheDocument();
+    expect(screen.getByText('Первая тренировка')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Записаться на пробную' })).toHaveLength(1);
+    expect(screen.getByRole('link', { name: 'Написать администратору' })).toHaveAttribute('href', 'https://t.me/fc_kickstart_tbs_admin');
+    fireEvent.click(screen.getByRole('button', { name: /^Выбрать роль/ }));
+    expect(chose).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Записаться на пробную' }));
+    expect(screen.getByRole('button', { name: 'Назад' })).toBeInTheDocument();
+  });
+
+  it('публичный вход: те же блоки, кнопки «Выбрать роль» нет, заявки не проверяются', () => {
+    renderGuest(null);
+    expect(screen.getByRole('button', { name: 'Записаться на пробную' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Выбрать роль/ })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Жизнь клуба' })).toBeInTheDocument();
+    expect(fake.rpcCalls('my_trials')).toHaveLength(0);
+  });
+
+  it('В5–В6: филиалы с картами и две плитки дополнительных тренировок', () => {
+    renderGuest();
+    const maps = ['Red Garden', 'Ortachala', 'Isani'].map(n => screen.getByRole('link', { name: `${n}: Открыть на карте` }));
+    expect(maps[0]).toHaveAttribute('href', 'https://www.google.com/maps?q=41.724328,44.755409');
+    expect(maps[1]).toHaveAttribute('href', 'https://maps.app.goo.gl/o1VdhsCw8cdAWUq4A');
+    expect(maps[2]).toHaveAttribute('href', 'https://maps.app.goo.gl/cSQRGNk3Ug1UBedx8');
+    fireEvent.click(screen.getByRole('button', { name: /^Индивидуальные/ }));
+    expect(screen.getByRole('heading', { name: 'Индивидуальные тренировки' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Вратарские/ }));
+    expect(screen.getByRole('heading', { name: 'Вратарские тренировки' })).toBeInTheDocument();
+  });
+
+  it('В7: «Тренеры» ведут в чат администратора, имен тренеров нет', () => {
+    renderGuest();
+    const rail = screen.getByRole('group', { name: 'Тренеры' });
+    const links = within(rail).getAllByRole('link');
+    expect(links).toHaveLength(2);
+    links.forEach(a => expect(a).toHaveAttribute('href', 'https://t.me/fc_kickstart_tbs_admin'));
+    expect(within(rail).getAllByText(/Узнать, кто ведет/)).toHaveLength(2);
+  });
+
+  it('В8–В9: «Сейчас в клубе», «Жизнь клуба» и переходы без вымышленных новостей', () => {
+    renderGuest();
+    const now = screen.getByRole('group', { name: 'Сейчас в клубе' });
+    expect(within(now).getByText('2–9 января · Hotel Surami')).toBeInTheDocument();
+    fireEvent.click(within(now).getByRole('button', { name: /Winter Camp 2027/ }));
+    expect(screen.getByText('Зимняя атмосфера. Футбольный характер.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Сейчас в клубе' })).getByRole('button', { name: /^Чемпионаты/ }));
+    expect(screen.getByRole('heading', { name: 'Чемпионаты сезона 2026/27' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Зимние сборы/ }));
+    expect(screen.getByText('Тренировочная программа')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Где играют наши команды/ }));
+    expect(screen.getByRole('heading', { name: 'Чемпионаты сезона 2026/27' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
+    expect(screen.getByRole('link', { name: 'Наш канал' })).toHaveAttribute('href', 'https://t.me/fc_kickstart_tbs');
+    fireEvent.click(screen.getByRole('button', { name: /^Все новости/ }));
+    expect(screen.getByRole('heading', { name: 'Новости' })).toBeInTheDocument();
+  });
+
+  it('В10: экипировки нет', () => {
+    renderGuest();
+    expect(screen.queryByText(/Экипировка/)).toBeNull();
+  });
+
+  it('В4/Р5: ошибка проверки заявок показывает «Повторить» и не блокирует запись, контакты и карты', async () => {
+    fake.rpc.my_trials = () => ({ error: { message: 'forbidden', code: '42501' } });
+    renderGuest();
+    expect(await screen.findByText('Не удалось проверить ваши заявки')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Мои заявки/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Записаться на пробную' })).toBeEnabled();
+    expect(screen.getByRole('link', { name: 'Написать администратору' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Isani: Открыть на карте' })).toBeInTheDocument();
+    fake.rpc.my_trials = () => [{ id: 't1', stage: 'initial', revision: 1, full_name: 'Test Kid', birth_year: 2017, group_name: null, starts_at: null, instructions: null, applicant_name: null, applicant_birth: null, link_state: null }];
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByRole('button', { name: /^Мои заявки/ })).toBeInTheDocument();
+  });
+
+  it('Р3: лента листается стрелками на экране и клавишами ←/→', () => {
+    renderGuest();
+    const rail = screen.getByRole('group', { name: 'Сейчас в клубе' });
+    const scrollBy = vi.fn();
+    (rail as HTMLElement & { scrollBy: unknown }).scrollBy = scrollBy;
+    fireEvent.click(screen.getAllByRole('button', { name: 'Вперед' })[1]);
+    expect(scrollBy).toHaveBeenLastCalledWith(expect.objectContaining({ left: expect.any(Number) }));
+    expect(scrollBy.mock.calls[0][0].left).toBeGreaterThan(0);
+    fireEvent.keyDown(rail, { key: 'ArrowLeft' });
+    expect(scrollBy.mock.calls[1][0].left).toBeLessThan(0);
+    fireEvent.keyDown(rail, { key: 'ArrowRight' });
+    expect(scrollBy.mock.calls[2][0].left).toBeGreaterThan(0);
+    expect(rail).toHaveAttribute('tabindex', '0');
+  });
+
+  it('Р3: у ленты с одним элементом стрелок нет, пустой ленты нет', () => {
+    const { rerender } = render(<Rail title="Одна" items={[<span key="a">A</span>]} />);
+    expect(screen.getByRole('group', { name: 'Одна' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Вперед' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Назад' })).toBeNull();
+    rerender(<Rail title="Одна" items={[]} />);
+    expect(screen.queryByRole('group', { name: 'Одна' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Одна' })).toBeNull();
+  });
+
+  it('Р4: при ошибке фото блок показывает штатную обложку и остается нажимаемым', async () => {
+    class BrokenImage {
+      onerror: (() => void) | null = null;
+      set src(_: string) { queueMicrotask(() => this.onerror?.()); }
+    }
+    vi.stubGlobal('Image', BrokenImage);
+    renderGuest();
+    await screen.findByRole('button', { name: /Winter Camp 2027/ });
+    await vi.waitFor(() => expect(document.querySelectorAll('.gv-topic img')).toHaveLength(0));
+    expect(document.querySelectorAll('.gv-topic-ph')).toHaveLength(2);
+    expect(document.querySelectorAll('.gv-spot .gv-art')).toHaveLength(2);
+    expect(document.querySelector<HTMLElement>('.gv-hero')?.style.background).not.toContain('url(');
+    expect(screen.getByRole('button', { name: 'Записаться на пробную' })).toBeInTheDocument();
+  });
+
+  it('Рг1: родитель, ребенок и тренер без групп видят прежний главный экран', () => {
+    const { unmount } = render(<About role="parent" cabinet onBack={() => undefined} onChangeRole={() => undefined} />);
+    expect(screen.queryByText('Первая тренировка')).toBeNull();
+    expect(screen.getByRole('button', { name: /^Филиалы/ })).toBeInTheDocument();
+    unmount();
+    const c = render(<About role="child" onChangeRole={() => undefined} />);
+    expect(screen.queryByText('Первая тренировка')).toBeNull();
+    expect(screen.getByRole('button', { name: /^Филиалы/ })).toBeInTheDocument();
+    c.unmount();
+    render(<About role="coach" onChangeRole={() => undefined} />);
+    expect(screen.queryByText('Первая тренировка')).toBeNull();
+    expect(screen.getByRole('button', { name: /^Филиалы/ })).toBeInTheDocument();
+  });
+});
