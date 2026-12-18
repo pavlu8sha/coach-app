@@ -1,3 +1,4 @@
+import { settingsClub, writeSetting } from '../lib/settingWrite';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { coachError, compareGroups, fmtDate, groupByGroupName, playerTeam, today, errMsg } from '../lib/coach';
@@ -518,9 +519,8 @@ function RequirementEditor({ onBack }: { onBack: () => void }) {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   useEffect(() => {
     void (async () => {
-      const c = await supabase.from('clubs').select('id').limit(1);
-      if (c.error) return setError(errMsg(c.error));
-      const cid = ((c.data ?? []) as { id: string }[])[0]?.id ?? null;
+      const { id: cid, error: clubError } = await settingsClub();
+      if (clubError) return setError(errMsg(clubError));
       if (!cid) return setError(tr('Клуб не найден'));
       setClubId(cid);
       const r = await supabase.from('club_settings').select('value').eq('club_id', cid).eq('key', EQUIPMENT_REQUIRED_KEY).eq('scope', '').maybeSingle();
@@ -532,7 +532,7 @@ function RequirementEditor({ onBack }: { onBack: () => void }) {
     if (!clubId || text === null) return;
     setBusy(true);
     setMsg(null);
-    const r = await supabase.from('club_settings').upsert({ club_id: clubId, key: EQUIPMENT_REQUIRED_KEY, scope: '', value: text.trim(), updated_at: today() }, { onConflict: 'club_id,key,scope' });
+    const r = await writeSetting(clubId, EQUIPMENT_REQUIRED_KEY, '', text.trim());
     setBusy(false);
     setMsg(r.error ? { ok: false, text: tr('Не удалось сохранить текст.') } : { ok: true, text: tr('Текст сохранен. Родители увидят его сразу.') });
   };
@@ -691,7 +691,13 @@ function OrderView({ order, knownNumber, onBack, onChanged }: { order: Order; kn
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const { ask, dialog: confirmDialog } = useConfirm();
   const msgRef = useRef<HTMLParagraphElement>(null);
-  const lastFresh = useRef<Order | null>(null);
+  const orderRequest = useRef(false);
+  const totalUnverified = useRef(false);
+  // A transport failure does not prove that the write rolled back. Keep the exact confirmed preview
+  // until a new fingerprint under the server's player lock, or an acknowledged replay, proves the outcome.
+  type Reprice = { playerId: string; acknowledged?: boolean; preview: BundlePreview & { fingerprint: string } };
+  const pendingReprice = useRef<Reprice | null>(null);
+  const [refreshRequired, setRefreshRequired] = useState(false);
   const [gone, setGone] = useState(false);
   const { kits: catalog } = useCatalog();
   const [addKit, setAddKit] = useState('');
@@ -709,11 +715,12 @@ function OrderView({ order, knownNumber, onBack, onChanged }: { order: Order; kn
   useEffect(() => { msg && msgRef.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); }, [msg]);
   useEffect(() => { if (gone) onBack(); }, [gone]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const refresh = async (): Promise<Order | null> => {
+  const refresh = async (expectedTotal?: number): Promise<Order | null> => {
     const r = await supabase.from('equipment_orders').select(`${ORDER_COLS}, players(full_name)`).eq('id', order.id).maybeSingle();
     if (!r.error && r.data) {
       const d = r.data as unknown as Order;
       const fresh = { ...d, total: Number(d.total), paid: Number(d.paid) };
+      if (!Number.isFinite(fresh.total) || (expectedTotal !== undefined && fresh.total !== expectedTotal)) return null;
       // После пересчета скидки или правки состава не отправляем старую сумму при сохранении номера.
       if (fresh.total !== o.total) setTotal(String(fresh.total));
       setO(fresh);
@@ -731,20 +738,100 @@ function OrderView({ order, knownNumber, onBack, onChanged }: { order: Order; kn
     const pv = (r.data ?? {}) as BundlePreview;
     if (pv.state === 'unchecked') return setMsg({ ok: false, text: tr('Скидка не рассчитана: исправьте настройки скидки в «Настройках клуба».') });
     if (!pv.changed) return setMsg({ ok: true, text: tr('Суммы заказов игрока уже верные.') });
-    const yes = await ask(bundleAsk(tr('Пересчитать суммы по скидке на комплект?'), fresh.players?.full_name ?? tr('Игрок'), pv, tr('Применить')));
-    if (!yes) return;
-    await run('edit', () => supabase.rpc('eq_bundle_recalc', { p: fresh.player_id, mode: 'manual', expect: pv.fingerprint ?? null }), tr('Суммы пересчитаны.'));
+    if (!pv.fingerprint) return setMsg({ ok: false, text: errText('confirm required') });
+    await confirmReprice({ playerId: fresh.player_id, preview: { ...pv, fingerprint: pv.fingerprint } });
   };
-  const run = async (key: string, f: () => PromiseLike<{ error: { message: string } | null }>, ok?: string) => {
+  const confirmReprice = async (intent: Reprice) => {
+    if (orderRequest.current) return;
+    const yes = await ask(bundleAsk(tr('Пересчитать суммы по скидке на комплект?'), o.players?.full_name ?? tr('Игрок'), intent.preview, tr('Применить')));
+    if (yes) await run('reprice', () => supabase.rpc('eq_bundle_recalc', { p: intent.playerId, mode: 'manual', expect: intent.preview.fingerprint }), tr('Суммы пересчитаны.'), intent);
+  };
+  const setUnverified = (unverified: boolean) => {
+    totalUnverified.current = unverified;
+    setRefreshRequired(unverified);
+  };
+  const reconcile = async (verifyVersion = false) => {
+    let fresh: Order | null = null;
+    try {
+      const intent = pendingReprice.current;
+      if (intent?.acknowledged && !verifyVersion) {
+        const row = intent.preview.orders?.find(x => x.order_id === order.id);
+        // Acknowledgement validates the original preview. A stale replica/cache must not replace it.
+        if (row && row.total_after != null && Number.isFinite(Number(row.total_after))) fresh = await refresh(Number(row.total_after));
+      } else if (intent) {
+        // A plain order SELECT can still see the old committed row while the first write is in flight.
+        // eq_bundle_preview locks the same player as apply. If its fingerprint is still the original,
+        // the first request might not have reached that lock yet. This retry must stay read-only.
+        const r = await supabase.rpc('eq_bundle_preview', { p: intent.playerId });
+        const pv = r.data as BundlePreview | null;
+        const row = pv?.orders?.find(x => x.order_id === order.id);
+        const original = intent.preview.orders?.find(x => x.order_id === order.id);
+        const expected = original?.total_after;
+        const liveTotal = row?.total_before;
+        const changed = (intent.preview.orders ?? []).filter(x => !x.frozen && x.total_before != null &&
+          x.total_after != null && Number(x.total_before) !== Number(x.total_after));
+        // A fingerprint is not a version counter: an unrelated payment can change it temporarily.
+        // An unknown outcome needs the originally confirmed effects, possibly on a sibling order
+        // when this order was not meant to change. An acknowledged request is already terminal.
+        const effectsVisible = expected != null && liveTotal != null && Number(expected) === Number(liveTotal) &&
+          changed.length > 0 && changed.every(x => {
+            const observed = pv?.orders?.find(y => y.order_id === x.order_id)?.total_before;
+            return observed != null && Number(observed) === Number(x.total_after);
+          });
+        if (!r.error && pv?.fingerprint && pv.fingerprint !== intent.preview.fingerprint &&
+            liveTotal != null && Number.isFinite(Number(liveTotal)) && (intent.acknowledged || effectsVisible)) {
+          fresh = await refresh(Number(liveTotal));
+        }
+      } else {
+        fresh = await refresh();
+      }
+    } catch { /* A failed read cannot confirm the total. */ }
+    if (fresh) pendingReprice.current = null;
+    setUnverified(!fresh);
+    return fresh !== null;
+  };
+  const retryRefresh = async () => {
+    if (orderRequest.current) return;
+    orderRequest.current = true;
+    setBusy('refresh');
+    try { await reconcile(true); } finally { orderRequest.current = false; setBusy(null); }
+  };
+  const run = async (key: string, f: () => PromiseLike<{ error: { message: string; code?: string } | null; status?: number }>, ok?: string, intent?: Reprice) => {
+    if (orderRequest.current || (key === 'edit' && totalUnverified.current) ||
+        (pendingReprice.current && intent !== pendingReprice.current)) return false;
+    orderRequest.current = true;
     setBusy(key);
     setMsg(null);
-    const r = await f();
-    setBusy(null);
-    if (r.error) { setMsg({ ok: false, text: errText(r.error.message) }); return false; }
-    if (ok) setMsg({ ok: true, text: ok });
-    lastFresh.current = await refresh();
-    void loadPays();
-    return true;
+    try {
+      const r = await f();
+      if (r.error) {
+        // postgrest-js normally *resolves* network failures with status=0 and no SQLSTATE.
+        // Only an actual database rejection is evidence this RPC did not commit.
+        if (intent && (r.status === 0 || !/^[0-9A-Z]{5}$/.test(r.error.code ?? ''))) {
+          pendingReprice.current = intent;
+          setUnverified(true);
+        } else if (key !== 'del') await reconcile();
+        setMsg({ ok: false, text: errText(r.error.message) });
+        return false;
+      }
+      if (intent) pendingReprice.current = { ...intent, acknowledged: true };
+      // A successful write stays successful even if its follow-up read fails.
+      // This preserves the existing payment/request-key lifecycle.
+      if (key !== 'del') await reconcile();
+      if (ok) setMsg({ ok: true, text: ok });
+      void loadPays();
+      return true;
+    } catch (e) {
+      if (key !== 'del') {
+        if (intent) pendingReprice.current = intent;
+        setUnverified(true);
+      }
+      setMsg({ ok: false, text: errText(errMsg(e)) });
+      return false;
+    } finally {
+      orderRequest.current = false;
+      setBusy(null);
+    }
   };
   const loadPays = async () => {
     const r = await supabase.from('service_payments').select('id, amount, paid_on, method, op, note, cancels').eq('kind', 'equipment').eq('ref_id', order.id).order('paid_on', { ascending: true });
@@ -798,12 +885,25 @@ function OrderView({ order, knownNumber, onBack, onChanged }: { order: Order; kn
     if (!(await ask({ title: tr('Удалить заказ?'), lines: [[tr('Игрок'), o.players?.full_name ?? tr('Игрок')], [tr('Сумма'), gel(o.total)]], note: tr('Заказ будет удален. Отменить нельзя.'), confirmLabel: tr('Удалить'), danger: true }))) return;
     if (await run('del', () => supabase.rpc('eq_delete_order', { o: o.id }))) setGone(true);
   };
+  const repriceUnresolved = pendingReprice.current !== null;
   return (
     <main className="page">
       <BackNav onBack={onBack} managed />
       <h1 style={{ overflowWrap: 'anywhere' }}>{o.players?.full_name ?? tr('Заказ')}</h1>
       <p className="muted">{o.ordered_on ? fmtDate(o.ordered_on) : tr('Дата не указана')} · {tr('оплачено {x} из {x2}', { x: gel(o.paid), x2: gel(o.total) })}{o.installment ? tr(' · рассрочка') : ''}</p>
       {msg && <p ref={msgRef} role={msg.ok ? 'status' : 'alert'} className={msg.ok ? 'muted' : 'error'}>{msg.text}</p>}
+      {refreshRequired && <div className="ks-card">
+        <p role="alert">{tr('Не удалось обновить сумму заказа. Обновите заказ перед сохранением.')}</p>
+        <button type="button" className="ks-btn secondary" disabled={busy !== null} onClick={() => void retryRefresh()}>
+          {tr('Обновить заказ')}
+        </button>
+        {pendingReprice.current && !pendingReprice.current.acknowledged && <>
+          <p className="muted">{tr('Результат пересчета пока не подтвержден. Можно проверить заказ или повторить тот же пересчет с подтверждением.')}</p>
+          <button type="button" className="ks-btn secondary" disabled={busy !== null} onClick={() => { const intent = pendingReprice.current; if (intent) void confirmReprice(intent); }}>
+            {tr('Повторить пересчет')}
+          </button>
+        </>}
+      </div>}
 
       {isCancelled(o) ? (
         <>
@@ -815,7 +915,7 @@ function OrderView({ order, knownNumber, onBack, onChanged }: { order: Order; kn
             <div className="ks-muted" style={{ fontSize: 13, marginTop: 8 }}>
               {o.equipment_order_lines.map((l, i) => <div key={i}>{l.kit}{l.size ? ` (${l.size})` : ''} × {l.quantity}{issued.has(l.kit) ? tr(' · выдано') : ''}</div>)}
             </div>
-            <button type="button" className="ks-btn" style={{ marginTop: 8 }} disabled={busy === 'restore'} onClick={() => void restoreOrder()}>{tr('Восстановить заказ')}</button>
+            <button type="button" className="ks-btn" style={{ marginTop: 8 }} disabled={repriceUnresolved || busy === 'restore'} onClick={() => void restoreOrder()}>{tr('Восстановить заказ')}</button>
           </div>
           {confirmDialog}
         </>
@@ -827,12 +927,12 @@ function OrderView({ order, knownNumber, onBack, onChanged }: { order: Order; kn
           <p className="muted" style={{ marginTop: 8 }}>{tr('Статус «Выдан» станет доступен, когда будут выданы все вещи заказа.')}</p>
         )}
         {nextStatus(o.status) && (
-          <button type="button" className="ks-btn" style={{ marginTop: 8 }} disabled={busy === 'status' || (nextStatus(o.status) === 'issued' && !allKitsIssued(o.equipment_order_lines, o.equipment_issues))} onClick={() => void run('status', () => supabase.rpc('eq_set_order_status', { o: o.id, st: nextStatus(o.status) }), tr('Статус обновлен.'))}>
+          <button type="button" className="ks-btn" style={{ marginTop: 8 }} disabled={repriceUnresolved || busy === 'status' || (nextStatus(o.status) === 'issued' && !allKitsIssued(o.equipment_order_lines, o.equipment_issues))} onClick={() => void run('status', () => supabase.rpc('eq_set_order_status', { o: o.id, st: nextStatus(o.status) }), tr('Статус обновлен.'))}>
             {tr('Перевести: {x}', { x: orderStatusLabel(nextStatus(o.status)) })}
           </button>
         )}
         {prevStatus(o.status) && (
-          <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy === 'status'} onClick={() => void stepBack()}>
+          <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={repriceUnresolved || busy === 'status'} onClick={() => void stepBack()}>
             {tr('Вернуть: {x}', { x: orderStatusLabel(prevStatus(o.status)) })}
           </button>
         )}
@@ -855,10 +955,10 @@ function OrderView({ order, knownNumber, onBack, onChanged }: { order: Order; kn
             <div className="ks-line"><b>{k}</b><Pill tone={i ? 'success' : 'neutral'} dot>{i ? tr('Выдано {x}', { x: fmtDate(i.issued_on) }) : tr('Не выдано')}</Pill></div>
             {i?.issued_by && <div className="ks-muted" style={{ fontSize: 13 }}>{tr('выдал: {issued_by}', { issued_by: i.issued_by })}</div>}
             {lines.map((l, n) => l.id
-              ? <LineEditor key={`${l.id}-${l.size}-${l.quantity}`} line={l} locked={!!i} last={o.equipment_order_lines.length <= 1} busy={busy === `ln-${l.id}` || busy === `rm-${l.id}`}
+              ? <LineEditor key={`${l.id}-${l.size}-${l.quantity}`} line={l} locked={!!i} last={o.equipment_order_lines.length <= 1} busy={repriceUnresolved || busy === `ln-${l.id}` || busy === `rm-${l.id}`}
                   onSave={(size, qty) => void run(`ln-${l.id}`, () => supabase.rpc('eq_edit_line', { l: l.id, sz: size, qty }), tr('Сохранено.'))} onRemove={() => void removeLine(l)} />
               : <div key={n} className="ks-muted" style={{ fontSize: 13 }}>{l.size ?? tr('размер не указан')} × {l.quantity}</div>)}
-            <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy === k} onClick={() => void run(k, () => supabase.rpc('eq_set_issued', { o: o.id, k, on_: !i, who }))}>{i ? tr('Снять выдачу') : tr('Отметить выдачу')}</button>
+            <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={repriceUnresolved || busy === k} onClick={() => void run(k, () => supabase.rpc('eq_set_issued', { o: o.id, k, on_: !i, who }))}>{i ? tr('Снять выдачу') : tr('Отметить выдачу')}</button>
           </div>
         );
       })}
@@ -867,7 +967,7 @@ function OrderView({ order, knownNumber, onBack, onChanged }: { order: Order; kn
       <div className="ks-card">
         <label className="field">{tr('Вещь')}<select value={addKit} onChange={e => setAddKit(e.target.value)}><option value="">{tr('Выберите вещь')}</option>{(catalog ?? []).filter(k => !issued.has(k.kit)).map(k => <option key={k.kit} value={k.kit}>{k.kit} — {gel(k.price)}</option>)}</select></label>
         <label className="field">{tr('Размер новой вещи')}<input value={addSize} maxLength={40} onChange={e => setAddSize(e.target.value)} /></label>
-        <button type="button" className="ks-btn secondary" disabled={busy === 'add' || !addKit} onClick={() => void run('add', () => supabase.rpc('eq_add_line', { o: o.id, k: addKit, sz: addSize, qty: 1 }), tr('Вещь добавлена.')).then(ok => { if (ok) { setAddKit(''); setAddSize(''); } })}>{tr('Добавить в заказ')}</button>
+        <button type="button" className="ks-btn secondary" disabled={repriceUnresolved || busy === 'add' || !addKit} onClick={() => void run('add', () => supabase.rpc('eq_add_line', { o: o.id, k: addKit, sz: addSize, qty: 1 }), tr('Вещь добавлена.')).then(ok => { if (ok) { setAddKit(''); setAddSize(''); } })}>{tr('Добавить в заказ')}</button>
       </div>
 
       <h3>{tr('Оплата')}</h3>
@@ -875,7 +975,7 @@ function OrderView({ order, knownNumber, onBack, onChanged }: { order: Order; kn
       <label className="field">{tr('Сумма платежа, ₾')}<input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} /></label>
       <label className="field">{tr('Дата платежа')}<input type="date" max={today()} value={payDate} onChange={e => { setPayDate(e.target.value); setPayDateErr(null); }} /></label>
       {payDateErr && <p className="ks-callout" role="alert">{payDateErr}</p>}
-      <button type="button" className="ks-btn" disabled={busy === 'pay' || !method || !payDate || amount.trim() === '' || Number.isNaN(num(amount)) || num(amount) <= 0} onClick={() => {
+      <button type="button" className="ks-btn" disabled={repriceUnresolved || busy === 'pay' || !method || !payDate || amount.trim() === '' || Number.isNaN(num(amount)) || num(amount) <= 0} onClick={() => {
         if (payDate > today()) return setPayDateErr(tr('Дата платежа не может быть в будущем.'));
         void run('pay', () => supabase.rpc('eq_add_payment', { o: o.id, amt: num(amount), d: payDate, mth: method, req: payKey.current }), tr('Платеж записан.')).then(ok => { if (ok) { setAmount(''); setPayDate(today()); payKey.current = newKey(); } });
       }}>{tr('Записать платеж')}</button>
@@ -892,7 +992,7 @@ function OrderView({ order, knownNumber, onBack, onChanged }: { order: Order; kn
                   <span style={{ overflowWrap: 'anywhere' }}>{p.op === 'opening_balance' ? kind : `${fmtDate(p.paid_on)} · ${kind}${p.method ? ` · ${p.method}` : ''}${p.note ? ` · ${p.note}` : ''}`}</span>
                   <b>{gel(Number(p.amount))}</b>
                   {p.op === 'payment' && !reversed && (
-                    <button type="button" className="ks-btn secondary" disabled={busy === `rev-${p.id}` || !reason.trim()} onClick={() => void reversePayment(p)}>{tr('Отменить оплату')}</button>
+                    <button type="button" className="ks-btn secondary" disabled={repriceUnresolved || busy === `rev-${p.id}` || !reason.trim()} onClick={() => void reversePayment(p)}>{tr('Отменить оплату')}</button>
                   )}
                 </div>
               );
@@ -900,7 +1000,7 @@ function OrderView({ order, knownNumber, onBack, onChanged }: { order: Order; kn
           </div>
           <label className="field">{tr('Причина (для отмены оплаты и возврата)')}<input value={reason} maxLength={200} onChange={e => setReason(e.target.value)} /></label>
           <label className="field">{tr('Сумма возврата, ₾')}<input inputMode="decimal" value={refundAmt} onChange={e => setRefundAmt(e.target.value)} /></label>
-          <button type="button" className="ks-btn secondary" disabled={busy === 'refund' || !method || !reason.trim() || refundAmt.trim() === '' || Number.isNaN(num(refundAmt)) || num(refundAmt) <= 0} onClick={() => void refund()}>{tr('Записать возврат')}</button>
+          <button type="button" className="ks-btn secondary" disabled={repriceUnresolved || busy === 'refund' || !method || !reason.trim() || refundAmt.trim() === '' || Number.isNaN(num(refundAmt)) || num(refundAmt) <= 0} onClick={() => void refund()}>{tr('Записать возврат')}</button>
         </>
       )}
 
@@ -910,18 +1010,18 @@ function OrderView({ order, knownNumber, onBack, onChanged }: { order: Order; kn
       {numberNote && <p className="ks-callout" role="status">{numberNote}</p>}
       {!number.trim() && knownNumber && <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} onClick={() => setNumber(knownNumber)}>{tr('Подставить номер {knownNumber} из другого заказа игрока', { knownNumber })}</button>}
       <label className="field">{tr('Дата заказа')}<input type="date" max={today()} value={orderedOn} onChange={e => setOrderedOn(e.target.value)} /></label>
-      <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy === 'date' || !orderedOn || orderedOn === (o.ordered_on ?? '')} onClick={() => void run('date', () => supabase.rpc('eq_set_order_date', { o: o.id, d: orderedOn }), tr('Дата сохранена.'))}>{tr('Сохранить дату')}</button>
+      <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={repriceUnresolved || busy === 'date' || !orderedOn || orderedOn === (o.ordered_on ?? '')} onClick={() => void run('date', () => supabase.rpc('eq_set_order_date', { o: o.id, d: orderedOn }), tr('Дата сохранена.'))}>{tr('Сохранить дату')}</button>
       <label className="field">{tr('Локация')}<input value={loc} maxLength={40} onChange={e => setLoc(e.target.value)} /></label>
-      <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy === 'edit'} onClick={() => void offerBundle(o)}>{tr('Пересчитать по скидке на комплект')}</button>
+      <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy !== null || refreshRequired} onClick={() => void offerBundle(o)}>{tr('Пересчитать по скидке на комплект')}</button>
       <label className="field">{tr('Сумма заказа, ₾')}<input inputMode="decimal" value={total} onChange={e => setTotal(e.target.value)} /></label>
       <div style={{ marginTop: 12 }}><SwitchRow id="inst" label={tr('Рассрочка')} checked={inst} onChange={setInst} /></div>
-      <button type="button" className="ks-btn" style={{ marginTop: 16 }} disabled={busy === 'edit' || Number.isNaN(num(total))} onClick={() => void run('edit', () => supabase.rpc('eq_edit_order', { o: o.id, insc, num: number, inst, loc, new_total: num(total) }), tr('Сохранено.'))}>{tr('Сохранить')}</button>
+      <button type="button" className="ks-btn" style={{ marginTop: 16 }} disabled={busy !== null || refreshRequired || Number.isNaN(num(total))} onClick={() => void run('edit', () => supabase.rpc('eq_edit_order', { o: o.id, insc, num: number, inst, loc, new_total: num(total) }), tr('Сохранено.'))}>{tr('Сохранить')}</button>
       <div style={{ height: 8 }} />
       <h3>{tr('Отмена заказа')}</h3>
       <label className="field">{tr('Причина отмены')}<input value={cancelReason} maxLength={200} onChange={e => setCancelReason(e.target.value)} /></label>
-      <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy === 'cancel' || !cancelReason.trim()} onClick={() => void cancelOrder()}>{tr('Отменить заказ')}</button>
+      <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={repriceUnresolved || busy === 'cancel' || !cancelReason.trim()} onClick={() => void cancelOrder()}>{tr('Отменить заказ')}</button>
       <div style={{ height: 8 }} />
-      <button type="button" className="ks-btn secondary" disabled={busy === 'del'} onClick={() => void deleteOrder()}>{tr('Удалить заказ')}</button>
+      <button type="button" className="ks-btn secondary" disabled={repriceUnresolved || busy === 'del'} onClick={() => void deleteOrder()}>{tr('Удалить заказ')}</button>
       {confirmDialog}
       </>}
     </main>

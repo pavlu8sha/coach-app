@@ -1578,3 +1578,20 @@ describe('«Прием оплат»: мероприятия и автор опл
     expect(screen.queryByText('Касса за день загружена не полностью')).not.toBeInTheDocument();
   });
 });
+
+it('#727: касса подтверждает филиал абонемента и передает его один раз', async () => {
+  seed();
+  fake.rpc.payment_intake_branches = () => ['Isani', 'Ortachala'];
+  fake.rpc.payment_add_at_branch = () => ({ id: 'pmt', duplicate: false });
+  await openPlayer();
+  await screen.findByText(/Внесено 50 ₾ из 165 ₾/);
+  const sub = within(card(/Внесено 50 ₾ из 165 ₾/));
+  fireEvent.click(sub.getByRole('button', { name: 'Принять оплату' }));
+  fireEvent.change(await sub.findByLabelText('Филиал приема'), { target: { value: 'Ortachala' } });
+  fireEvent.click(sub.getByRole('button', { name: 'Записать платеж' }));
+  const dlg = await screen.findByRole('dialog');
+  expect(dlg).toHaveTextContent('Ortachala');
+  fireEvent.click(within(dlg).getByRole('button', { name: 'Записать' }));
+  await waitFor(() => expect(fake.rpcCalls('payment_add_at_branch')).toHaveLength(1));
+  expect(fake.rpcCalls('payment_add_at_branch')[0]).toMatchObject({ pid: 'p1', branch: 'Ortachala', amt: 115 });
+});
