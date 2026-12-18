@@ -127,3 +127,53 @@ it('account and player switches hide history immediately and ignore old response
 it('exact decimal limits and both separators; empty is never zero', () => {
   expect(['', '0', '001,230000', '999999999999.000001', '-1', '1e3', '0.0000001', '1234567890123'].map(decimal)).toEqual([null, '0', '1.23', '999999999999.000001', undefined, undefined, undefined, undefined]);
 });
+
+it('filters existing sheets by date without changing the date for a new sheet', async () => {
+  seed();
+  fake.rpc.testing_catalog = () => ({ definitions: [def], sheets: ['2026-01-03', '2026-01-02', '2026-01-02']
+    .map((test_date, i) => ({ ...sample(), id: String(i), test_date })) });
+  await start();
+  const filter = await screen.findByLabelText('Фильтр по дате');
+  const day = screen.getByLabelText('Дата тестирования') as HTMLInputElement;
+  const original = day.value;
+  expect(within(filter).getAllByRole('option')).toHaveLength(3);
+  fill('Фильтр по дате', '2026-01-02');
+  expect(screen.queryByText(/03\.01\.2026/,{ selector: 'span' })).toBeNull();
+  expect(screen.getAllByText(/02\.01\.2026/, { selector: 'span' })).toHaveLength(2);
+  expect(day.value).toBe(original);
+  fireEvent.click(screen.getAllByText(/02\.01\.2026/, { selector: 'span' })[0]);
+  await screen.findByText('Alpha');
+  await click('Назад');
+  expect(await screen.findByLabelText('Фильтр по дате')).toHaveValue('2026-01-02');
+  fill('Фильтр по дате', '');
+  expect(screen.getByText(/03\.01\.2026/, { selector: 'span' })).toBeVisible();
+  expect(fake.rpcCalls('testing_open')).toHaveLength(0);
+});
+
+it('resends identical rows and revision after a lost reply, without publishing', async () => {
+  seed();
+  let lost = true;
+  fake.rpc.testing_save = () => {
+    if (lost) { lost = false; return { error: { message: 'offline' } }; }
+    return 1;
+  };
+  await open();
+  enter('Alpha', '0');
+  await click('Сохранить черновик');
+  await screen.findByRole('alert');
+  await click('Сохранить черновик');
+  await screen.findByText('Черновик сохранен. Семьи его не видят.');
+  const requests = fake.rpcCalls('testing_save');
+  expect(requests).toHaveLength(2);
+  expect(requests[1]).toEqual(requests[0]);
+  expect(fake.rpcCalls('testing_publish')).toHaveLength(0);
+});
+
+it.each(['ru', 'en'] as const)('shows a skip without reason, unit or false zero in %s', async locale => {
+  setLangForTests(locale);
+  fake.rpc.testing_history = () => [{ ...def, value: null, skipped: true, reason: 'private', test_date: '2026-01-03' }];
+  render(<PlayerProgress playerId="a" />);
+  const item = await screen.findByText(/Control square:/);
+  expect(item.textContent).toBe(locale === 'ru' ? 'Control square: Пропуск' : 'Control square: Skipped');
+  expect(screen.queryByText(/private/)).toBeNull();
+});

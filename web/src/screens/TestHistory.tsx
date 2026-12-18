@@ -13,7 +13,7 @@ export default function TestHistory({ playerId }: { playerId: string }) {
       : !history.data.length ? <p className="muted">{tr('Опубликованных результатов пока нет.')}</p>
       : <ul className="ks-list" style={{ padding: 0, listStyle: 'none' }}>
         {history.data.map((r, index) => <li key={r.definition_id + ':' + r.test_date + ':' + index} className="test-history-row">
-          <span className="muted">{fmtDate(r.test_date)}</span><b>{r.name}: {r.value} {r.unit}</b>
+          <span className="muted">{fmtDate(r.test_date)}</span><b>{r.name}: {r.skipped ? tr('Пропуск') : `${r.value} ${r.unit}`}</b>
           {r.protocol && <span className="muted test-protocol">{r.protocol}</span>}
         </li>)}
       </ul>}

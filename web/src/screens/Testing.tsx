@@ -48,6 +48,7 @@ function CatalogScreen({ gid, open }: { gid: string; open: (id: string) => void 
   const catalog = useTestRead<Catalog>('testing_catalog', { p_group: gid });
   const [picked, pick] = useState('');
   const [date, setDate] = useState(clubDay);
+  const [filterDay, setFilterDay] = useNavState(`testingDate:${gid}`, '');
   const [creating, setCreating] = useState(false);
   const req = useRequest();
   const current = catalog.data?.definitions.find(d => d.id === picked) ?? catalog.data?.definitions[0];
@@ -55,6 +56,8 @@ function CatalogScreen({ gid, open }: { gid: string; open: (id: string) => void 
   if (catalog.error) return <Failure embedded title={tr('Не удалось загрузить тесты')} text={catalog.error} onRetry={catalog.reload} />;
   if (!catalog.data) return <Loading />;
   const { definitions, sheets } = catalog.data;
+  const days = [...new Set(sheets.map(s => s.test_date))].sort().reverse();
+  const chosen = days.includes(filterDay) ? filterDay : '';
   const openForDate = () => req.run(async () => {
     if (!current || !date || date > clubDay()) return;
     const id = await testRpc<string>('testing_open', { p_group: gid, p_definition: current.id, p_date: date });
@@ -79,7 +82,13 @@ function CatalogScreen({ gid, open }: { gid: string; open: (id: string) => void 
     </section>
     {!creating && <section className="card test-panel"><h2>{tr('Ведомости группы')}</h2>
       {!sheets.length && <p className="muted">{tr('Для этой группы ведомостей пока нет.')}</p>}
-      {sheets.map(s => {
+      {days.length > 1 && <label className="field">{tr('Фильтр по дате')}
+        <select disabled={req.busy} value={chosen} onChange={e => setFilterDay(e.target.value)}>
+          <option value="">{tr('Все даты ведомостей')}</option>
+          {days.map(day => <option key={day} value={day}>{fmtDate(day)}</option>)}
+        </select>
+      </label>}
+      {sheets.filter(s => !chosen || s.test_date === chosen).map(s => {
         const def = definitions.find(d => d.id === s.definition_id);
         return <button type="button" key={s.id} className="test-linkrow" disabled={req.busy} onClick={() => open(s.id)}>
           <b>{def ? definitionLabel(def) : tr('Тест')}</b><span>{fmtDate(s.test_date)} · {s.published ? tr('Опубликовано') : tr('Черновик')}</span>
@@ -203,6 +212,6 @@ function Editor({ sheet, reload }: { sheet: Sheet; reload: () => void }) {
     {confirm && <ConfirmSheet title={tr('Опубликовать результаты?')} lines={[
       [tr('Тест'), sheet.name], [tr('Дата тестирования'), fmtDate(sheet.test_date)],
       [tr('Результаты'), String(measured)], [tr('Пропуски'), String(skipped)], [tr('Без записи'), String(missing)],
-    ]} note={tr('Каждая семья увидит только измеренные результаты своего ребенка. После публикации изменить ведомость нельзя.')} confirmLabel={tr('Опубликовать')} busy={req.busy} onCancel={() => setConfirm(false)} onConfirm={() => void write('publish')} />}
+    ]} note={tr('Семья увидит результаты и пропуски своего ребёнка. Причины пропусков останутся у сотрудников. После публикации изменить ведомость нельзя.')} confirmLabel={tr('Опубликовать')} busy={req.busy} onCancel={() => setConfirm(false)} onConfirm={() => void write('publish')} />}
   </>;
 }

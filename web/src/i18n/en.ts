@@ -3,6 +3,8 @@
  * Страж i18n.test.ts проверяет, что у каждой строки переведенных экранов есть перевод.
  */
 export const EN: Record<string, string> = {
+  'Фильтр по дате': 'Filter by date',
+  'Все даты ведомостей': 'All sheet dates',
   'Без записи': "No entry",
   'Введите неотрицательное число: до 12 цифр до запятой и до 6 после.': "Enter a nonnegative number with up to 12 digits before the decimal point and 6 after it.",
   'Ведомости группы': "Group sheets",
@@ -15,7 +17,7 @@ export const EN: Record<string, string> = {
   'Загрузить ведомость заново': "Reload sheet",
   'Изменения не сохранены.': "Changes have not been saved.",
   'История тестирований': "Test history",
-  'Каждая семья увидит только измеренные результаты своего ребенка. После публикации изменить ведомость нельзя.': "Each family will see only their own child's measured results. You cannot edit the sheet after publication.",
+  'Семья увидит результаты и пропуски своего ребёнка. Причины пропусков останутся у сотрудников. После публикации изменить ведомость нельзя.': "Families see their own child’s results and skips. Reasons stay private to staff. You cannot edit the sheet after publication.",
   'Методика, условия и попытки (необязательно)': "Protocol, conditions and attempts (optional)",
   'На эту дату в группе нет доступных игроков.': "No eligible players in this group on this date.",
   'Название теста': "Test name",
@@ -200,7 +202,7 @@ export const EN: Record<string, string> = {
   'Завершен': 'Finished',
   'Был': 'Present',
   'Не был': 'Absent',
-  'Пропуск': 'Excused',
+  'Пропуск': 'Skipped',
   'Прошло': 'Past',
   'Матч': 'Match',
   'Время изменено': 'Time changed',

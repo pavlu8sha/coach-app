@@ -14,6 +14,7 @@ create table public.testing_sheets (
   id uuid primary key default gen_random_uuid(),
   group_id uuid not null references public.groups, definition_id uuid not null references public.testing_definitions,
   test_date date not null, created_by uuid references public.users on delete set null,
+  last_save_hash bytea,
   revision integer not null default 0, published_at timestamptz, published_by uuid references public.users on delete set null,
   unique(group_id, definition_id, test_date)
 );
@@ -128,15 +129,23 @@ begin
 end $$;
 create function public.testing_save(p_sheet uuid,p_revision integer,p_rows jsonb) returns integer
 language plpgsql security definer set search_path='' as $$
-declare s public.testing_sheets; elem jsonb; pid uuid; val text; reason1 text; skip1 boolean; expected integer;
+declare s public.testing_sheets; elem jsonb; pid uuid; val text; reason1 text; skip1 boolean; expected integer; request_hash bytea;
 begin
   select * into s from public.testing_sheets where id=p_sheet for update;
   if s.id is null or not exists(select from public.testing_definitions td join public.groups g on g.club_id=td.club_id
     where td.id=s.definition_id and g.id=s.group_id) or not public.testing_staff(s.group_id) then raise exception 'forbidden' using errcode='42501'; end if;
   if s.published_at is not null then raise exception 'already published' using errcode='55000'; end if;
-  if p_revision is distinct from s.revision then raise exception 'stale revision' using errcode='40001'; end if;
+  -- Bind the last successful request to the actor, base revision and visible roster.
+  -- Another editor, changed access or modified rows must still conflict.
+  select count(*), sha256(convert_to(jsonb_build_array(public.current_user_id(),p_sheet,p_revision,p_rows,
+    array_agg(r.player_id order by r.player_id))::text,'UTF8'))
+    into expected,request_hash from public.testing_rows r
+    where r.sheet_id=p_sheet and public.testing_staff_row(s.group_id,r.player_id);
+  if p_revision is distinct from s.revision then
+    if p_revision=s.revision-1 and s.last_save_hash=request_hash then return s.revision; end if;
+    raise exception 'stale revision' using errcode='40001';
+  end if;
   if jsonb_typeof(p_rows) is distinct from 'array' then raise exception 'expected rows' using errcode='22023'; end if;
-  select count(*) into expected from public.testing_rows r where r.sheet_id=p_sheet and public.testing_staff_row(s.group_id,r.player_id);
   if jsonb_array_length(p_rows)<>expected or (select count(distinct (e->>'player_id')::uuid) from jsonb_array_elements(p_rows) e)<>expected
     then raise exception 'invalid roster' using errcode='22023'; end if;
   for elem in select * from jsonb_array_elements(p_rows) loop
@@ -152,7 +161,9 @@ begin
       where sheet_id=p_sheet and player_id=pid and public.testing_staff_row(s.group_id,pid);
     if not found then raise exception 'invalid roster' using errcode='22023'; end if;
   end loop;
-  update public.testing_sheets set revision=revision+1 where id=p_sheet returning revision into expected;
+  update public.testing_sheets set revision=revision+1,
+    last_save_hash=request_hash
+    where id=p_sheet returning revision into expected;
   return expected;
 end $$;
 create function public.testing_publish(p_sheet uuid,p_revision integer) returns void
@@ -184,11 +195,11 @@ begin
     or public.is_self_player(pl.id)) then
     raise exception 'forbidden' using errcode='42501'; end if;
   return coalesce((select jsonb_agg(jsonb_build_object('definition_id',d.id,'name',d.name,'unit',d.unit,
-      'protocol',nullif(d.protocol,''),'test_date',s.test_date,'value',r.value::text)
+      'protocol',nullif(d.protocol,''),'test_date',s.test_date,'value',r.value::text,'skipped',r.skipped)
       order by s.test_date desc,s.published_at desc,s.id)
     from public.testing_rows r join public.testing_sheets s on r.sheet_id=s.id
     join public.testing_definitions d on d.id=s.definition_id and d.club_id=pl.club_id
-    where r.player_id=pl.id and r.value is not null and s.published_at is not null),'[]');
+    where r.player_id=pl.id and (r.value is not null or r.skipped) and s.published_at is not null),'[]');
 end $$;
 revoke all on function public.testing_staff(uuid), public.testing_admin(uuid), public.testing_staff_row(uuid,uuid)
   from public,anon,authenticated,service_role;

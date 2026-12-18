@@ -11,7 +11,7 @@ export interface SheetRow {
   previous_value: Measurement | null; previous_date: string | null;
 }
 export interface Sheet extends SheetSummary { name: string; unit: string; protocol: string | null; can_publish: boolean; rows: SheetRow[] }
-export interface HistoryRow { definition_id: string; name: string; unit: string; protocol: string | null; test_date: string; value: Measurement }
+export interface HistoryRow { definition_id: string; name: string; unit: string; protocol: string | null; test_date: string; value: Measurement | null; skipped: boolean }
 export const clubDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tbilisi', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 export const errorText = (e: unknown): string => {
   const info = e as { code?: string; message?: string } | null;

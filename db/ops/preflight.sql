@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0333 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0348 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -800,6 +800,9 @@ with m(migration, applied) as (values
     and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.payments') and tgname = 'payments_intake_branch' and tgenabled = 'O')
   ), false)),
   ('0348_configurable_player_testing', coalesce(to_regclass('public.testing_rows') is not null
+    and exists(select from pg_attribute where attrelid=to_regclass('public.testing_sheets') and attname='last_save_hash' and atttypid='bytea'::regtype and not attisdropped)
+    and exists(select from pg_proc where oid=to_regprocedure('public.testing_save(uuid,integer,jsonb)') and prosrc like '%last_save_hash%')
+    and exists(select from pg_proc where oid=to_regprocedure('public.testing_history(uuid)') and prosrc like '%''skipped'',r.skipped%')
     and to_regclass('public.testing_sheets') is not null and to_regclass('public.testing_definitions') is not null
     and (select count(*) = 8 from unnest(array['testing_groups()', 'testing_catalog(uuid)', 'testing_create_definition(uuid,text,text,text)',
       'testing_open(uuid,uuid,date)', 'testing_sheet(uuid)', 'testing_save(uuid,integer,jsonb)', 'testing_publish(uuid,integer)', 'testing_history(uuid)']) sig
