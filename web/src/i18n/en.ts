@@ -673,6 +673,8 @@ export const EN: Record<string, string> = {
   'Девочка': 'Girl',
   'У девочек в матчах пишется «Играла» и «Не играла».': 'Match labels use the feminine form in Russian for girls.',
   'Данные сохранены, но пол не сохранился. Попробуйте еще раз.': 'Details saved, but the sex was not saved. Please try again.',
+  'Повторить сохранение пола': 'Retry saving sex',
+  'Игрок сохранен, но пол не сохранился. Откройте карточку из списка и задайте пол.': 'The player was saved, but sex was not saved. Open the player from the list to set it.',
   'По выбранным условиям матчей нет': 'No matches match the selected filters',
   'Итоги ребенка': 'Child summary',
   'голов': 'goals',
