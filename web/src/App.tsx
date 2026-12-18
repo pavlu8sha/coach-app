@@ -12,6 +12,7 @@ import { DEFAULT_BAR, MENU_KEY, adminBarItems, isSection, parseBar, type Section
 import Home from './screens/Home';
 import { pointsAuthEvent } from './screens/PointsLedger';
 import { myKidsAuthEvent } from './screens/MyKids';
+import { progressAuthEvent } from './screens/PlayerProgress';
 import { parentEquipmentAuthEvent } from './screens/ParentEquipment';
 import { attentionAuthEvent } from './screens/Attention';
 import { ownerRequestKeysAuthEvent } from './lib/ownerRequestKey';
@@ -246,6 +247,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
     const sub = supabase.auth.onAuthStateChange?.((ev: string, session: { user?: { id?: string } } | null) => {
       pointsAuthEvent(ev, session);
       myKidsAuthEvent(ev, session);
+      progressAuthEvent(ev, session);
       parentEquipmentAuthEvent(ev, session);
       attentionAuthEvent(ev, session);
       ownerRequestKeysAuthEvent(ev, session);

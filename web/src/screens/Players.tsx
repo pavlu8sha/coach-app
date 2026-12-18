@@ -19,7 +19,10 @@ interface Row extends Partial<PayMode> { id: string; full_name: string; group_id
 interface GroupRow { id: string; name: string; club_id: string }
 interface Price { group_id: string | null; amount: number; valid_from: string; valid_to: string | null }
 interface Sub { player_id: string; discount: boolean; written_off: boolean }
-type StatusFilter = 'active' | 'paused' | 'inactive' | 'all';
+type StatusFilter = 'active' | 'paused' | 'inactive' | 'trial' | 'all';
+// «Пробный» (#707, решение Павла 17.12.2026): открытая заявка на пробную (trials), как «В работе» в «Заявках»; это не статус игрока.
+interface TrialRow { id: string; full_name: string; birth_year: number | null; status: string; stage: string | null; starts_at: string | null; created_at: string; groups: { name: string } | null }
+const OPEN_TRIAL = ['new', 'contacted', 'trial'];
 
 const calendarMonth = () => today().slice(0, 7) + '-01';
 /** Месяц статуса: календарный; с N-го числа (payments.nextMonthDay, по умолчанию 22) следующий, он уже считается долгом, а не оплатой «вперед» (0230). */
@@ -52,10 +55,11 @@ export default function Players() {
   const nav = useNav();
   const [q, setQ] = useNavState('q', '', { entry: 0 });
   const [gidPick, setGid] = useNavState('gid', '', { entry: 0, persist: { kind: 'uuid' } });
-  const [status, setStatus] = useNavState<StatusFilter>('status', 'active', { entry: 0, persist: { kind: 'enum', values: ['active', 'paused', 'inactive', 'all'] } });
+  const [status, setStatus] = useNavState<StatusFilter>('status', 'active', { entry: 0, persist: { kind: 'enum', values: ['active', 'paused', 'inactive', 'trial', 'all'] } });
   const [onlyUnpaid, setOnlyUnpaid] = useNavState('onlyUnpaid', false, { entry: 0, persist: { kind: 'bool' } });
   const [years, setYears] = useNavState<string[]>('years', [], { entry: 0, persist: { kind: 'list', item: { kind: 'slug' }, max: 40 } });
   const [sheet, setSheet] = useState(false);
+  const [trials, setTrials] = useState<{ rows: TrialRow[] } | { error: true } | null>(null);
   const settings = useClubSettings();
   const month = statusMonth(nextMonthDueFor(settings.values));
 
@@ -89,6 +93,18 @@ export default function Players() {
     })();
   }, [reload, settings.loaded, month]);
 
+  // открытые заявки грузятся только для фильтра «Пробные»; ответ после смены фильтра не применяется
+  useEffect(() => {
+    if (status !== 'trial') { setTrials(null); return; }
+    let alive = true;
+    setTrials(null);
+    Promise.resolve(supabase.from('trials').select('id, full_name, birth_year, status, stage, starts_at, created_at, groups(name)').order('created_at', { ascending: false }).limit(300)).then(r => {
+      if (!alive) return;
+      setTrials(r.error ? { error: true } : { rows: ((r.data ?? []) as unknown as TrialRow[]).filter(t => OPEN_TRIAL.includes(t.status)) });
+    }, () => { if (alive) setTrials({ error: true }); });
+    return () => { alive = false; };
+  }, [status, reload]);
+
   const gid = groups.some(g => g.id === gidPick) ? gidPick : ''; // после перезагрузки группы может уже не быть
   const groupName = useMemo(() => new Map(groups.map(g => [g.id, g.name])), [groups]);
   const allYears = useMemo(() => [...new Set((players ?? []).map(p => p.birth_date?.slice(0, 4)).filter((y): y is string => Boolean(y)))].sort().reverse(), [players]);
@@ -102,6 +118,7 @@ export default function Players() {
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return (players ?? []).filter(p => {
+      if (status === 'trial') return false; // пробные — заявки, список ниже
       if (status !== 'all' && p.status !== status) return false;
       if (gid && p.group_id !== gid) return false;
       if (years.length && !years.includes(p.birth_date?.slice(0, 4) ?? 'none')) return false;
@@ -136,7 +153,7 @@ export default function Players() {
   }
   const toggleYear = (y: string) => setYears(cur => (cur.includes(y) ? cur.filter(x => x !== y) : [...cur, y]));
 
-  const statusNames: Record<StatusFilter, string> = { active: tr('Активные'), paused: tr('На паузе'), inactive: tr('Ушли'), all: tr('Все') };
+  const statusNames: Record<StatusFilter, string> = { active: tr('Активные'), paused: tr('Пауза'), inactive: tr('Бывшие'), trial: tr('Пробные'), all: tr('Все') };
   const yearName = (y: string) => (y === 'none' ? tr('без даты') : y);
   const gName = gid ? groupName.get(gid) ?? '' : '';
   const count = (gid ? 1 : 0) + (status !== 'active' ? 1 : 0) + years.length;
@@ -186,6 +203,27 @@ export default function Players() {
           )}
         </FilterSheet>
       )}
+      {status === 'trial' ? (
+        <section aria-label={tr('Пробные')}>
+          <h2 className="ks-list-head"><span>{tr('Пробные')}</span><span>{trials && 'rows' in trials ? trials.rows.length : ''}</span></h2>
+          <p className="muted" style={{ marginBottom: 8 }}>{tr('Пробный — это заявка до зачисления. Вести ее: Еще → Заявки.')}</p>
+          {trials === null ? <Loading /> : 'error' in trials ? (
+            <p className="error">{tr('Не удалось загрузить заявки на пробную.')} <button type="button" className="ks-btn sm secondary" onClick={() => setReload(n => n + 1)}>{tr('Повторить')}</button></p>
+          ) : trials.rows.length === 0 ? (
+            <EmptyState icon="users" title={tr('Пробных сейчас нет.')} text={tr('Новые заявки появляются в «Заявках».')} />
+          ) : (
+            trials.rows.filter(t => !q.trim() || t.full_name.toLowerCase().includes(q.trim().toLowerCase())).map(t => (
+              <ListRow
+                key={t.id}
+                avatar={t.full_name}
+                title={t.full_name}
+                sub={[[t.birth_year ? tr('{x} г.', { x: t.birth_year }) : null, t.groups?.name ?? null, t.starts_at ? tr('пробная {x}', { x: fmtDate(t.starts_at.slice(0, 10)) }) : null].filter(Boolean).join(' · ')].filter(Boolean)}
+                end={<Pill tone="warning">{tr('Пробный')}</Pill>}
+              />
+            ))
+          )}
+        </section>
+      ) : (<>
       <h2 className="ks-list-head"><span>{tr('Игроки')}</span><span>{list.length}</span></h2>
       <p className="muted" style={{ marginBottom: 8 }}>{tr('Статус оплаты за {x}', { x: monthLabel(month) })}</p>
       {list.length === 0 ? (
@@ -203,7 +241,7 @@ export default function Players() {
                   avatar={p.full_name}
                   title={p.full_name}
                   sub={[[p.external_id, p.birth_date ? tr('р. {x}', { x: fmtDate(p.birth_date) }) : null].filter(Boolean).join(' · ')].filter(Boolean)}
-                  end={p.status !== 'active' ? <Pill tone={statusTone(p.status)}>{statusLabel(p.status, p.external_id)}</Pill> : <Pill tone={s.tone} dot>{s.label}</Pill>}
+                  end={p.status !== 'active' ? <Pill tone={statusTone(p.status)}>{statusLabel(p.status)}</Pill> : <Pill tone={s.tone} dot>{s.label}</Pill>}
                   onClick={() => openCard(p)}
                 />
               );
@@ -211,6 +249,7 @@ export default function Players() {
           </details>
         ))
       )}
+      </>)}
     </main>
   );
 }
