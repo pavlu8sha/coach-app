@@ -882,8 +882,26 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0277-owner-income-s
   echo "ok - rollback 0277 убрал функцию, абонементы на месте, повторное применение проходит"
 else echo "not ok - rollback 0277 не отработал"; fail=1; fi
 # 0280 (изменение времени тренировки на день): на базе без неё строка 0280 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0280" '0280_schedule_day_change|0310_parent_calendar_cancelled_slot' 0280_schedule_day_change
-preflight_partial "без 0310" '0310_parent_calendar_cancelled_slot' 0310_parent_calendar_cancelled_slot
+preflight_partial "без 0280" '0280_schedule_day_change|0310_parent_calendar_cancelled_slot|0353_parent_calendar_invited_matches' 0280_schedule_day_change
+preflight_partial "без 0310" '0310_parent_calendar_cancelled_slot|0353_parent_calendar_invited_matches' 0310_parent_calendar_cancelled_slot
+# 0353 (календарь родителя: только приглашённые матчи): без неё строка 0353 даёт NOT_APPLIED, preflight не падает.
+preflight_partial "без 0353" '0353_parent_calendar_invited_matches' 0353_parent_calendar_invited_matches
+# Откат 0353: возвращает parent_calendar из 0310 (матчи по команде); повторное применение проходит.
+echo "== rollback 0353 (db/ops/rollback-0353-parent-calendar-invited-matches.sql)"
+rb353="${DB}_rb353"
+$PSQL -q -d postgres -c "drop database if exists $rb353" -c "create database $rb353"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb353" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rb353" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0353: миграция $f не применилась"; fail=1; }; done
+st353() { $PSQL -q -At -d "$rb353" -f db/ops/preflight.sql | awk -F'|' '$1 == "0353_parent_calendar_invited_matches" {print $3}'; }
+if [ "$(st353)" = "APPLIED" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb353" -f db/ops/rollback-0353-parent-calendar-invited-matches.sql >/dev/null 2>&1 \
+   && [ "$(st353)" = "NOT_APPLIED" ] \
+   && [ "$($PSQL -At -d "$rb353" -c "select position('m.team = player_group_name' in prosrc) > 0 and position('#1019' in prosrc) > 0 from pg_proc where oid = to_regprocedure('public.parent_calendar(uuid,date,date)')")" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb353" -f db/migrations/0353_parent_calendar_invited_matches.sql >/dev/null 2>&1 \
+   && [ "$(st353)" = "APPLIED" ]; then
+  echo "ok - rollback 0353 вернул parent_calendar из 0310, повторное применение проходит"
+else echo "not ok - rollback 0353 не отработал"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb353"
 preflight_partial "без 0283" '0283_player_card_link_theme' 0283_player_card_link_theme
 # Откат 0280: возвращает open_session и parent_calendar к прежним телам, убирает таблицы и функции; повторное применение проходит.
 echo "== rollback 0280 (db/ops/rollback-0280-schedule-day-change.sql)"
