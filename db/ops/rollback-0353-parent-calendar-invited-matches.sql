@@ -1,12 +1,12 @@
--- Откат 0351: возвращает parent_calendar из 0310 (матчи по названию команды). Данные и права не меняются.
--- Не перезаписывает отличающееся определение, если функция изменилась после 0351.
+-- Откат 0353: возвращает parent_calendar из 0310 (матчи по названию команды). Данные и права не меняются.
+-- Не перезаписывает отличающееся определение, если функция изменилась после 0353.
 begin;
 
 do $$
 begin
   if coalesce((select md5(prosrc) from pg_proc where oid = to_regprocedure('public.parent_calendar(uuid,date,date)')), '')
        <> 'd4685bdd34f6d53c1dcd7ff9f6aa7d9b' then
-    raise exception 'parent_calendar does not match migration 0351';
+    raise exception 'parent_calendar does not match migration 0353';
   end if;
 end $$;
 

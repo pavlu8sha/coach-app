@@ -1,4 +1,4 @@
--- pgTAP: календарь родителя показывает матч, только если ребёнок приглашён или играл (миграция 0351).
+-- pgTAP: календарь родителя показывает матч, только если ребёнок приглашён или играл (миграция 0353).
 -- Условия: docs/acceptance/parent-calendar-match-invited-only.md. Фикстуры вымышленные.
 -- Случай из жизни: матч команды U13, приглашена часть группы U13-C; остальные родители матч видеть не должны.
 begin;
@@ -6,7 +6,7 @@ create extension if not exists pgtap;
 select plan(13);
 
 create function mi_id(n int) returns uuid language sql immutable as
-$$ select ('00000000-0000-0000-0000-' || lpad(to_hex(351000+n), 12, '0'))::uuid $$;
+$$ select ('00000000-0000-0000-0000-' || lpad(to_hex(353000+n), 12, '0'))::uuid $$;
 create function mi_td(n int) returns date language sql as $$ select (now() at time zone 'Asia/Tbilisi')::date + n $$;
 create function mi_user(n int) returns void language plpgsql as $$
 begin
@@ -19,12 +19,12 @@ create function mi_cnt(player int, match int) returns bigint language sql stable
 $$;
 grant execute on function mi_cnt(int, int) to authenticated;
 
-insert into clubs (id, name) values (mi_id(1), 'Клуб #351'), (mi_id(2), 'Другой клуб #351');
+insert into clubs (id, name) values (mi_id(1), 'Клуб #353'), (mi_id(2), 'Другой клуб #353');
 insert into groups (id, club_id, name) values (mi_id(3), mi_id(1), 'U13-C'), (mi_id(4), mi_id(1), 'U13-A');
 insert into users (id, telegram_id, display_name, club_id, is_admin) values
-  (mi_id(10), 351010, 'Родитель приглашённого', mi_id(1), false),
-  (mi_id(11), 351011, 'Родитель неприглашённого', mi_id(1), false),
-  (mi_id(12), 351012, 'Родитель из группы без буквы', mi_id(1), false);
+  (mi_id(10), 353010, 'Родитель приглашённого', mi_id(1), false),
+  (mi_id(11), 353011, 'Родитель неприглашённого', mi_id(1), false),
+  (mi_id(12), 353012, 'Родитель из группы без буквы', mi_id(1), false);
 insert into players (id, club_id, group_id, full_name) values
   (mi_id(20), mi_id(1), mi_id(3), 'Приглашённый Игрок'),
   (mi_id(21), mi_id(1), mi_id(3), 'Неприглашённый Игрок'),
