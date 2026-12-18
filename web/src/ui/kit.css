@@ -261,6 +261,10 @@ a.ks-btn { text-decoration: none; }
 /* Заголовок содержательного подраздела (#718, C2), opt-in; уровень h2/h3 выбирает экран. Отступы как у глобального h3, чтобы верстка не сдвигалась. */
 .ks-section-title { margin: 16px 0 8px; font-size: 16px; font-weight: 600; line-height: 1.3; letter-spacing: 0; text-transform: none; color: var(--ks-text); }
 .ks-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ks-card.ks-income-basis { margin-top: 12px; overflow-wrap: anywhere; }
+.ks-income-basis h2 { font-size: 1rem; line-height: 1.3; }
+.ks-income-basis p { color: var(--ks-text-muted); font-size: 0.85rem; margin: 0; }
+.ks-income-basis .ks-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 10px; }
 .ks-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .ks-tile { padding: 10px 12px; border-radius: var(--ks-radius); background: var(--ks-primary-subtle); color: var(--ks-text); font-size: 0.92rem; line-height: 1.3; }
 .ks-tile b { display: block; color: var(--ks-primary); font-size: 0.8rem; margin-bottom: 2px; }
@@ -397,6 +401,24 @@ a.ks-cover { text-decoration: none; display: block; }
 .ks-mark .mk.on.absent { background: var(--ks-danger-subtle); border-color: var(--ks-danger); color: var(--ks-danger); }
 .ks-mark .mk.on.excused { background: var(--ks-warning-subtle); border-color: var(--ks-warning); color: var(--ks-warning); }
 @media (max-width: 380px) { .ks-mark { flex-wrap: wrap; } .ks-mark b { flex-basis: 100%; } .ks-mark .mk { flex: 1; } }
+/* Group roster only: wrap before name and actions become cramped at larger text sizes. */
+.ks-coach-attendance-mark { flex-wrap: wrap; }
+.ks-coach-attendance-mark > b { flex: 1 1 7em; }
+.ks-coach-attendance-actions, .ks-coach-attendance-mark > span {
+  flex: 0 0 min(100%, clamp(186px, 10em, 240px));
+  min-width: 0;
+}
+.ks-coach-attendance-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.ks-coach-attendance-actions .mk { min-width: 0; padding: 4px 6px; overflow-wrap: anywhere; }
+.ks-coach-attendance-mark > span { overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .ks-coach-attendance-summary { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .ks-coach-attendance-summary .ks-sumbtns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+  .ks-coach-attendance-summary .ks-link { min-height: 44px; overflow-wrap: anywhere; }
+}
+@media (max-width: 380px) {
+  .ks-coach-attendance-mark > b, .ks-coach-attendance-actions, .ks-coach-attendance-mark > span { flex-basis: 100%; }
+}
 .ks-savebar { position: fixed; left: 0; right: 0; bottom: calc(58px + var(--ks-safe-b)); z-index: 5; display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--ks-surface); border-top: 1px solid var(--ks-border); }
 .ks-savebar span { flex: 1; color: var(--ks-text-muted); }
 .ks-savebar .ks-btn { width: auto; flex: none; }
@@ -638,9 +660,28 @@ main.page.ks-edit > *:not(h1) { animation: none; }
 .ks-pcard-actions { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
 .ks-avatar-photo { object-fit: cover; padding: 0; }
 
+.ks-match-team-heading { margin: 20px 0 10px; font-size: 19px; overflow-wrap: anywhere; padding-inline-start: 10px; border-inline-start: 4px solid var(--ks-primary); }
 .ks-competition-heading { margin: 8px 0; font-size: 16px; }
 .ks-btn.ks-competition-card, .ks-btn.ks-competition-disclosure { display: flex; justify-content: space-between; gap: 8px; min-height: var(--ks-tap); text-align: start; }
 .ks-btn.ks-competition-card { padding: 10px 14px; }
 .ks-btn.ks-competition-disclosure { margin: 8px 0; }
 .ks-competition-copy { min-width: 0; overflow-wrap: anywhere; }
 .ks-competition-meta { display: block; margin-top: 3px; color: var(--ks-text-muted); font-weight: 400; }
+
+/* Parent order: photo catalog uses the existing product rows and visual tokens. */
+.ks-shop-catalog { min-width: 0; }
+.ks-shop-catalog summary { font-weight: 650; padding: 8px 0; min-height: var(--ks-tap); cursor: pointer; }
+.ks-shop-grid, .ks-shop-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ks-shop-product {
+  display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 0;
+  min-height: var(--ks-tap); padding: 6px; text-align: start; font: inherit; color: var(--ks-text); cursor: pointer;
+  background: var(--ks-surface); border: 1px solid var(--ks-border); border-radius: var(--ks-radius-card);
+}
+.ks-shop-product:not(:disabled):is(:hover,[aria-pressed="true"]) { border-color: var(--ks-primary); }
+.ks-shop-product[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--ks-primary); }
+.ks-shop-product:focus-visible, .ks-shop-catalog summary:focus-visible { outline: 2px solid var(--ks-primary); outline-offset: 2px; }
+.ks-shop-product:disabled { cursor: not-allowed; }
+.ks-shop-photo { position: relative; aspect-ratio: 1; display: grid; place-items: center; text-align: center; overflow: hidden; border-radius: 8px; color: var(--ks-text-muted); background: var(--ks-bg); }
+.ks-shop-photo img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; background: #fff; }
+.ks-shop-product-name { overflow-wrap: anywhere; font-size: clamp(.8rem, 4vw, .88rem); font-weight: 650; flex: 1; }
+.ks-shop-actions .ks-btn { min-width: 0; width: 100%; white-space: normal; overflow-wrap: anywhere; }
