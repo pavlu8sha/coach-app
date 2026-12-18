@@ -2,10 +2,26 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import ChildMatches from './ChildMatches';
+import { setLangForTests } from '../i18n';
 
 const player = { id: 'p1', group: 'U10' } as any;
 
 describe('экран ребенка «Матчи»: светофор, участие, оценка (PARENT_MATCHES_VISUAL_ACCEPTANCE, Р1)', () => {
+  it.each([
+    ['ru', 'Фильтр матчей', 'Предстоящие', 'Результаты'],
+    ['en', 'Match filter', 'Upcoming', 'Results'],
+  ] as const)('доступные имена фильтра: %s', async (lang, name, upcoming, results) => {
+    setLangForTests(lang);
+    try {
+      render(<ChildMatches player={player} />);
+      const filter = within(await screen.findByRole('group', { name }));
+      expect(filter.getByRole('button', { name: upcoming, pressed: true })).toBeInTheDocument();
+      expect(filter.getByRole('button', { name: results, pressed: false })).toBeInTheDocument();
+    } finally {
+      setLangForTests('ru');
+    }
+  });
+
   it('результаты со светофором, «Не играл», оценкой и звездой', async () => {
     fake.db.matches = [
       { id: 'm1', team: 'U10', played_on: '2026-10-01', opponent: 'Олимп', goals_for: 3, goals_against: 1 },
@@ -18,7 +34,16 @@ describe('экран ребенка «Матчи»: светофор, участ
       { match_id: 'm3', player_id: 'pX', played: true, goals: 7, best: true, performance_rating: 5 },
     ];
     render(<ChildMatches player={player} />);
-    fireEvent.click(await screen.findByText('Результаты'));
+    const filter = await screen.findByRole('group', { name: 'Фильтр матчей' });
+    const tabs = within(filter);
+    const upcoming = tabs.getByRole('button', { name: 'Предстоящие', pressed: true });
+    const results = tabs.getByRole('button', { name: 'Результаты', pressed: false });
+    expect(tabs.queryByRole('tab')).not.toBeInTheDocument();
+    results.focus();
+    fireEvent.click(results);
+    expect(results).toHaveFocus();
+    expect(results).toHaveAttribute('aria-pressed', 'true');
+    expect(upcoming).toHaveAttribute('aria-pressed', 'false');
     const row = async (t: string) => (await screen.findByText(t, { selector: '.ks-row-title' })).closest('.ks-mres') as HTMLElement;
     const o = await row('Олимп');
     expect(o).toHaveClass('w');

@@ -7,6 +7,7 @@ import { firstRecordDate, participation, type Part } from '../lib/parentMatches'
 import { Failure, Loading } from './Message';
 import type { ChildPlayer } from './ChildHome';
 import { errMsg } from '../lib/coach';
+import { tr } from '../i18n';
 
 interface Match { id: string; team: string; played_on: string; opponent: string | null; goals_for: number | null; goals_against: number | null }
 type Filter = 'upcoming' | 'past';
@@ -47,7 +48,7 @@ export default function ChildMatches({ player }: { player: ChildPlayer }) {
   return (
     <main className="page">
       <h1>Матчи</h1>
-      <Segmented label="Фильтр матчей" value={filter} onChange={setFilter} items={[{ value: 'upcoming', label: 'Предстоящие' }, { value: 'past', label: 'Результаты' }]} />
+      <Segmented mode="filter" label={tr('Фильтр матчей')} value={filter} onChange={setFilter} items={[{ value: 'upcoming', label: tr('Предстоящие') }, { value: 'past', label: tr('Результаты') }]} />
       {filter === 'upcoming' &&
         (upcoming.length ? (
           upcoming.map(m => <ListRow key={m.id} title={m.opponent ?? 'Соперник уточняется'} sub={[fmtDate(m.played_on)]} end={<Pill tone="primary">Предстоит</Pill>} />)
