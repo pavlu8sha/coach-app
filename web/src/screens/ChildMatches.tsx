@@ -7,6 +7,8 @@ import { firstRecordDate, participation, type Part } from '../lib/parentMatches'
 import { Failure, Loading } from './Message';
 import type { ChildPlayer } from './ChildHome';
 import { errMsg } from '../lib/coach';
+import { loadPlayerSex, type Sex } from '../lib/playerSex';
+import { tr } from '../i18n';
 
 interface Match { id: string; team: string; played_on: string; opponent: string | null; goals_for: number | null; goals_against: number | null }
 type Filter = 'upcoming' | 'past';
@@ -21,9 +23,11 @@ export default function ChildMatches({ player }: { player: ChildPlayer }) {
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useNavState<Filter>('cm.filter', 'upcoming', { persist: { kind: 'enum', values: ['upcoming', 'past'] } });
   const [reload, setReload] = useState(0);
+  const [sex, setSex] = useState<Sex | null>(null); // #864: у девочек «Играла / Не играла»
 
   useEffect(() => {
     void (async () => {
+      void loadPlayerSex([player.id]).then(s => setSex(s.get(player.id) ?? null));
       const mp = await supabase.from('match_players').select('match_id, played, goals, best, performance_rating').eq('player_id', player.id);
       if (mp.error) return setError(errMsg(mp.error));
       const map = new Map<string, Part>();
@@ -36,29 +40,29 @@ export default function ChildMatches({ player }: { player: ChildPlayer }) {
     })();
   }, [player.id, player.group, reload]);
 
-  if (error) return <Failure title="Не удалось загрузить матчи" text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
+  if (error) return <Failure title={tr('Не удалось загрузить матчи')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   if (!matches) return <Loading />;
 
   const t = today();
   const upcoming = matches.filter(m => m.played_on >= t && m.goals_for === null).reverse();
   const past = matches.filter(m => m.goals_for !== null && m.goals_against !== null);
   const firstOn = firstRecordDate(matches.filter(m => parts.has(m.id)).map(m => m.played_on));
-  const mine = (m: Match) => { const r = parts.get(m.id); return [{ status: participation(r, m.played_on, firstOn), goals: r?.goals, best: r?.best, rating: r?.rating }]; };
+  const mine = (m: Match) => { const r = parts.get(m.id); return [{ status: participation(r, m.played_on, firstOn), goals: r?.goals, best: r?.best, rating: r?.rating, sex }]; };
   return (
     <main className="page">
-      <h1>Матчи</h1>
-      <Segmented label="Фильтр матчей" value={filter} onChange={setFilter} items={[{ value: 'upcoming', label: 'Предстоящие' }, { value: 'past', label: 'Результаты' }]} />
+      <h1>{tr('Матчи')}</h1>
+      <Segmented label={tr('Фильтр матчей')} value={filter} onChange={setFilter} items={[{ value: 'upcoming', label: tr('Предстоящие') }, { value: 'past', label: tr('Результаты') }]} />
       {filter === 'upcoming' &&
         (upcoming.length ? (
-          upcoming.map(m => <ListRow key={m.id} title={m.opponent ?? 'Соперник уточняется'} sub={[fmtDate(m.played_on)]} end={<Pill tone="primary">Предстоит</Pill>} />)
+          upcoming.map(m => <ListRow key={m.id} title={m.opponent ?? tr('Соперник уточняется')} sub={[fmtDate(m.played_on)]} end={<Pill tone="primary">{tr('Предстоит')}</Pill>} />)
         ) : (
-          <EmptyState icon="trophy" title="Нет ближайших матчей" text="Когда матч появится в расписании группы, он будет здесь." />
+          <EmptyState icon="trophy" title={tr('Нет ближайших матчей')} text={tr('Когда матч появится в расписании группы, он будет здесь.')} />
         ))}
       {filter === 'past' &&
         (past.length ? (
-          past.map(m => <MatchResultRow key={m.id} title={m.opponent ?? 'Матч'} meta={fmtDate(m.played_on)} gf={m.goals_for} ga={m.goals_against} kids={mine(m)} />)
+          past.map(m => <MatchResultRow key={m.id} title={m.opponent ?? tr('Матч')} meta={fmtDate(m.played_on)} gf={m.goals_for} ga={m.goals_against} kids={mine(m)} />)
         ) : (
-          <EmptyState icon="trophy" title="Нет результатов" text="Сыгранных матчей пока нет." />
+          <EmptyState icon="trophy" title={tr('Нет результатов')} text={tr('Сыгранных матчей пока нет.')} />
         ))}
     </main>
   );

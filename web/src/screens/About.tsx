@@ -1,5 +1,5 @@
 import { TrialInbox } from './TrialJourney';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useNav, useNavState, useSubEntry } from '../nav';
 import ParentCamps from './ParentCamps';
 import { ADMIN_CHAT, BRANCHES, CAMP, CHAMPIONSHIPS, CLUB_CHANNEL, EQUIPMENT, GOALKEEPERS, INDIVIDUAL, INSTALLMENT_CHAT, PRODUCTS, SUIT_SIZES, type Product } from '../lib/clubInfo';
@@ -13,6 +13,7 @@ import ClubArticles from './ClubArticles';
 import { SECTION_HINT, type ArticleSection } from '../lib/articles';
 import TrialForm from './TrialForm';
 import { tr } from '../i18n';
+import { supabase } from '../lib/supabase';
 
 export { CLUB_CHANNEL };
 
@@ -324,6 +325,21 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
 
   const campsOpen = Boolean(useSubEntry('ab.camps'));
   const inbox = useSubEntry('trial.inbox');
+  // #1220: «Мои заявки» только при подтвержденной сервером своей заявке; ошибка не равна ни «есть», ни «нет».
+  // Проверка повторяется при возврате на главный экран (после отправки формы) и по кнопке «Повторить».
+  const [trials, setTrials] = useState<'unknown' | 'none' | 'some' | 'error'>('unknown');
+  const [trialCheck, setTrialCheck] = useState(0);
+  const checkTrials = role !== 'child' && role !== null;
+  const onMain = !open && !inbox && !campsOpen && !materials;
+  useEffect(() => {
+    if (!checkTrials || !onMain) return;
+    let active = true;
+    supabase.rpc('my_trials').then(
+      (r: { data: unknown[] | null; error: unknown }) => { if (active) setTrials(r.error ? 'error' : r.data?.length ? 'some' : 'none'); },
+      () => { if (active) setTrials('error'); },
+    );
+    return () => { active = false; };
+  }, [checkTrials, onMain, trialCheck]);
   if (inbox && role !== 'child') return <TrialInbox />;
   if (campsOpen) return <ParentCamps onBack={() => nav.back()} />;
   if (materials) return <ClubArticles role={role === 'parent' ? 'parent' : 'guest'} section={materials} onBack={() => nav.back()} />;
@@ -347,13 +363,14 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
         <h1>FC KickStart Tbilisi</h1>
         <p className="muted">{tr('Футбольная школа в Тбилиси.')} {!showTrial ? tr('Выберите раздел.') : tr('Запишитесь на пробную тренировку или выберите раздел.')}</p>
         {showTrial && <button type="button" className="ks-btn" onClick={() => setOpen('trial')}>{tr('Записаться на пробную')}</button>}
-        {role !== 'child' && <button type="button" className="ks-btn secondary" onClick={() => nav.push('trial.inbox')}>{tr('Пробные тренировки')}</button>}
         {role !== 'child' && <a className="ks-btn secondary" href={ADMIN_CHAT} target="_blank" rel="noreferrer">{tr('Написать администратору')}</a>}
         {role === 'guest' && !onBack && !cabinet && (
           <button type="button" className="ks-btn secondary" onClick={onChangeRole}>
             {tr('Уже занимаемся — выбрать роль')}
           </button>
         )}
+        {checkTrials && trials === 'some' && <button type="button" className="ks-btn secondary" onClick={() => nav.push('trial.inbox', cabinet ? { cabinet: '1' } : {})}>{tr('Мои заявки')}</button>}
+        {checkTrials && trials === 'error' && <p className="muted">{tr('Не удалось проверить ваши заявки')} <button type="button" className="link-btn" onClick={() => setTrialCheck(n => n + 1)}>{tr('Повторить')}</button></p>}
       </div>
       {!cabinet && (
         <>
