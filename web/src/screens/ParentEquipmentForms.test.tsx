@@ -44,6 +44,89 @@ describe('Р1. Видимость кнопок', () => {
   });
 });
 
+it('карточка использует существующее фото и цену каталога, выбор сохраняет штатные размеры и поля', async () => {
+  setup();
+  await openCreate();
+  const grid = screen.getByRole('group', { name: 'Каталог: Позиция 1' });
+  const coat = within(grid).getByRole('button', { name: /Дождевик.*110/ });
+  const product = coat.querySelector('img')!;
+  expect(product).toHaveAttribute('src', '/img/rain-front.jpg');
+  fireEvent.error(product);
+  expect(within(coat).getByText('Нет фото товара')).toBeInTheDocument();
+  expect(within(grid).getByRole('button', { name: /Гетры.*Размеры не заданы/ })).toBeDisabled();
+  fireEvent.click(coat);
+  expect(screen.getByLabelText('Позиция 1')).toHaveValue('Дождевик');
+  expect(coat).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: 'Оформить заказ' })).toBeDisabled();
+  pick('Размер 1', 'L');
+  fireEvent.click(coat);
+  expect(screen.getByLabelText('Размер 1')).toHaveValue('L');
+  expect(screen.getByRole('button', { name: 'Оформить заказ' })).toBeEnabled();
+  expect(fake.rpcCalls('eq_parent_create_order')).toHaveLength(0);
+});
+
+it('официальные формы и комплекты используют фото, произвольный похожий товар не подменяется', async () => {
+  setup();
+  const rows = [
+    ['Тренировочная форма', 'kit-train'], ['Игровая форма', 'kit-game'], ['Вратарская форма', 'kit-gk'],
+    ['Тренировочный комплект', 'kit-train'], ['Игровой комплект', 'kit-game'], ['Вратарский комплект', 'kit-gk'],
+    ['Спортивный костюм', 'suit'], ['Дождевик', 'rain-front'], ['Игровая форма в полоску', null],
+  ] as const;
+  fake.db.equipment_catalog = rows.map(([kit]) => ({ kit, price: 25.5, valid_from: '2026-01-01' }));
+  fake.rpc.eq_kit_sizes = () => rows.map(([kit]) => ({ kit, size: 'M', sort: 1 }));
+  // club_photos currently has no club_id. A legacy override must never reach this form.
+  fake.db.club_photos = [{ key: 'kit-game', data: 'data:image/jpeg;base64,foreign' }];
+  await openCreate();
+  const grid = screen.getByRole('group', { name: 'Каталог: Позиция 1' });
+  for (const [kit, key] of rows) {
+    const card = within(grid).getByText(kit, { selector: '.ks-shop-product-name' }).closest('button')!;
+    if (key) expect(card.querySelector('img')).toHaveAttribute('src', '/img/' + key + '.jpg');
+    else expect(card.querySelector('img')).toBeNull();
+    expect(card).toHaveTextContent('25.5 ₾');
+  }
+});
+
+it('при правке карточка, список и итог сохраняют цену заказа вместо новой цены каталога', async () => {
+  setup({ orders: [order()] });
+  fake.db.equipment_catalog = [
+    { kit: 'Игровая форма', price: 220, valid_from: '2026-01-01' },
+    { kit: 'Дождевик', price: 130, valid_from: '2026-01-01' },
+    { kit: 'Шапка', price: 35, valid_from: '2026-01-01' },
+  ];
+  render(<ParentEquipment onBack={() => {}} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Изменить' }));
+  const form = await screen.findByRole('form', { name: 'Изменить заказ' });
+  const catalog = form.querySelector('details')!;
+  fireEvent.click(catalog.querySelector('summary')!);
+  await waitFor(() => expect(catalog.open).toBe(true));
+  expect(within(catalog).getByRole('button', { name: /Игровая форма.*150/ })).toBeEnabled();
+  expect(within(catalog).getByRole('button', { name: /Шапка.*35/ })).toBeDisabled();
+  expect(within(screen.getByLabelText('Позиция 1')).getByRole('option', { name: /Игровая форма.*150/ })).toBeInTheDocument();
+  expect(form).toHaveTextContent('260 ₾');
+  expect(fake.rpcCalls('eq_parent_edit_order')).toHaveLength(0);
+});
+
+it('выбор по фото в двух секциях отправляет конкретного ребенка, вещь, размер и количество', async () => {
+  setup({ kids: kids2 });
+  await openCreate();
+  pick('Ребенок', 'p2');
+  const first = screen.getByRole('group', { name: 'Каталог: Позиция 1' });
+  fireEvent.click(within(first).getByRole('button', { name: /Игровая форма/ }));
+  pick('Размер 1', 'M');
+  fireEvent.click(screen.getByRole('button', { name: 'Добавить еще ребенка' }));
+  const second = screen.getByRole('group', { name: 'Каталог: Аня: Позиция 1' });
+  fireEvent.click(within(second).getByRole('button', { name: /Дождевик/ }));
+  pick('Аня: Размер 1', 'L'); pick('Аня: Количество 1', '2');
+  expect(screen.getByRole('form')).toHaveTextContent('370 ₾');
+  fake.rpc.eq_parent_create_batch = () => ({ orders: [], duplicate: false });
+  fireEvent.click(screen.getByRole('button', { name: 'Оформить заказ' }));
+  await screen.findByText('Заказы оформлены');
+  expect(fake.rpcCalls('eq_parent_create_batch')).toEqual([{ req: expect.stringMatching(UUID), items: [
+    { player_id: 'p2', lines: [{ kit: 'Игровая форма', size: 'M', quantity: 1 }], inscription: '', number: '' },
+    { player_id: 'p1', lines: [{ kit: 'Дождевик', size: 'L', quantity: 2 }], inscription: '', number: '' },
+  ] }]);
+});
+
 describe('Р2–Р4, Р7. Создание заказа', () => {
   it('один ребенок без выбора; один вызов с kit/size/quantity, надписью, номером и UUID; список перезагружен', async () => {
     const st = setup();
