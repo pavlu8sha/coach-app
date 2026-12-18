@@ -180,7 +180,7 @@ describe('экран на английском', () => {
     expect(tr('Отмены и возвраты')).toBe('Cancellations and refunds');
   });
   it('Я18: сборы, мероприятия, экипировка у админа и «К пошиву» без русского текста вне tr(); значения из базы не переводятся', () => {
-    const files = ['Camps', 'CampSelfSignup', 'ClubEvents', 'Equipment', 'EquipmentSewing'].map(n => `../screens/${n}.tsx`);
+    const files = ['Camps', 'CampSelfSignup', 'ClubEvents', 'Equipment', 'EquipmentCatalog', 'EquipmentNewOrder', 'EquipmentSewing'].map(n => `../screens/${n}.tsx`).concat('../screens/equipmentOrder.ts');
     for (const f of files) {
       const src = SOURCES[f];
       expect(src, f).toBeTruthy();
