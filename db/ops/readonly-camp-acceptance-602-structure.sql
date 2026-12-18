@@ -23,7 +23,7 @@ with acl(sig, anon_x, auth_x, svc_x) as (values
   ('camp_application_decide(uuid,boolean,text)',               false, true,  null),
   ('camp_pay(uuid,numeric,text,date,text,text)',               false, true,  null),
   ('camp_cancel_payment(uuid)',                                false, true,  null),
-  ('camp_refund(uuid,numeric,date,text,uuid)',                 false, true,  null),
+  ('camp_refund(uuid,numeric,date,text,uuid,text)',           false, true,  null),
   ('camp_replace_participant(uuid,uuid,text)',                 false, true,  null),
   ('camp_tariff_save(uuid,text,numeric,boolean)',              false, true,  null),
   ('camp_tariff_reprice_preview(uuid,text,numeric)',           false, true,  null),

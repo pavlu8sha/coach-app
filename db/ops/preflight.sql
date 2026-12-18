@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0349 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0353 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -257,7 +257,7 @@ with m(migration, applied) as (values
   ('0228_own_visits_boundaries', coalesce(exists (select 1 from pg_proc where oid = to_regprocedure('public.own_visits_backfill(uuid)') and position('''training''' in prosrc) > 0) and exists (select 1 from pg_proc where oid = to_regprocedure('public.player_set_pay_mode(uuid, text, date)') and position('club_event_current_club' in prosrc) > 0) and (select count(*) = 3 from pg_proc p where p.oid in (to_regprocedure('public.own_visits_backfill(uuid)'), to_regprocedure('public.attendance_own_visit_sync()'), to_regprocedure('public.player_set_pay_mode(uuid, text, date)')) and p.prosecdef and p.proconfig @> array['search_path=public, pg_temp']), false)),
   ('0229_pay_mode_until', coalesce(exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'players' and column_name = 'pay_mode_until') and to_regprocedure('public.player_per_visit_day(uuid,date)') is not null and exists (select 1 from pg_proc where oid = to_regprocedure('public.player_set_pay_mode(uuid, text, date)') and position('pay_mode_until' in prosrc) > 0) and (select count(*) = 7 from pg_proc p where p.oid in (to_regprocedure('public.player_per_visit_month(uuid,date)'), to_regprocedure('public.player_per_visit_day(uuid,date)'), to_regprocedure('public.own_visits_backfill(uuid)'), to_regprocedure('public.attendance_own_visit_sync()'), to_regprocedure('public.player_set_pay_mode(uuid,text,date)'), to_regprocedure('public.session_guest_add(uuid,uuid)'), to_regprocedure('public.player_visit_month(uuid,date)')) and p.prosecdef and p.proconfig @> array['search_path=public, pg_temp']) and has_function_privilege('authenticated', to_regprocedure('public.player_set_pay_mode(uuid,text,date)'), 'execute') and not has_function_privilege('anon', to_regprocedure('public.player_set_pay_mode(uuid,text,date)'), 'execute') and not has_function_privilege('authenticated', to_regprocedure('public.player_per_visit_month(uuid,date)'), 'execute') and not has_function_privilege('anon', to_regprocedure('public.player_per_visit_month(uuid,date)'), 'execute') and not has_function_privilege('authenticated', to_regprocedure('public.player_per_visit_day(uuid,date)'), 'execute') and not has_function_privilege('anon', to_regprocedure('public.player_per_visit_day(uuid,date)'), 'execute'), false)),
   ('0230_next_month_due', coalesce(to_regprocedure('public.debt_month_limit(uuid,boolean,date)') is not null and exists (select 1 from pg_proc where oid = to_regprocedure('public.debtors(date)') and position('debt_month_limit' in prosrc) > 0) and exists (select 1 from pg_proc where oid = to_regprocedure('public.parent_debts()') and position('debt_month_limit' in prosrc) > 0) and (select count(*) = 3 from pg_proc p where p.oid in (to_regprocedure('public.debt_month_limit(uuid,boolean,date)'), to_regprocedure('public.debtors(date)'), to_regprocedure('public.parent_debts()')) and p.prosecdef and p.proconfig @> array['search_path=public, pg_temp']) and not has_function_privilege('authenticated', to_regprocedure('public.debt_month_limit(uuid,boolean,date)'), 'execute') and not has_function_privilege('anon', to_regprocedure('public.debt_month_limit(uuid,boolean,date)'), 'execute') and not has_function_privilege('anon', to_regprocedure('public.debtors(date)'), 'execute') and not has_function_privilege('anon', to_regprocedure('public.parent_debts()'), 'execute'), false)),
-  ('0231_camp_refund_idempotency', coalesce(exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'camp_payments' and column_name = 'request_id') and to_regclass('public.camp_payments_request_uq') is not null and to_regprocedure('public.camp_refund(uuid,numeric,date,text,uuid)') is not null and to_regprocedure('public.camp_refund(uuid,numeric,date,text)') is null and has_function_privilege('authenticated', to_regprocedure('public.camp_refund(uuid,numeric,date,text,uuid)'), 'execute') and not has_function_privilege('anon', to_regprocedure('public.camp_refund(uuid,numeric,date,text,uuid)'), 'execute') and (select p.prosecdef and p.proconfig @> array['search_path=public, pg_temp'] from pg_proc p where p.oid = to_regprocedure('public.camp_refund(uuid,numeric,date,text,uuid)')), false)),
+  ('0231_camp_refund_idempotency', coalesce(exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'camp_payments' and column_name = 'request_id') and to_regclass('public.camp_payments_request_uq') is not null and coalesce(to_regprocedure('public.camp_refund(uuid,numeric,date,text,uuid)'), to_regprocedure('public.camp_refund(uuid,numeric,date,text,uuid,text)')) is not null and to_regprocedure('public.camp_refund(uuid,numeric,date,text)') is null and has_function_privilege('authenticated', coalesce(to_regprocedure('public.camp_refund(uuid,numeric,date,text,uuid)'), to_regprocedure('public.camp_refund(uuid,numeric,date,text,uuid,text)')), 'execute') and not has_function_privilege('anon', coalesce(to_regprocedure('public.camp_refund(uuid,numeric,date,text,uuid)'), to_regprocedure('public.camp_refund(uuid,numeric,date,text,uuid,text)')), 'execute') and (select p.prosecdef and p.proconfig @> array['search_path=public, pg_temp'] from pg_proc p where p.oid = coalesce(to_regprocedure('public.camp_refund(uuid,numeric,date,text,uuid)'), to_regprocedure('public.camp_refund(uuid,numeric,date,text,uuid,text)'))), false)),
   ('0232_fee_pay_serialization', coalesce((select count(*) = 2 from pg_proc p where p.oid in (to_regprocedure('public.event_pay(uuid,uuid[],numeric,date,text,text)'), to_regprocedure('public.match_pay(uuid,uuid[],numeric,date,text,text)')) and p.prosecdef and p.proconfig @> array['search_path=public, pg_temp'] and position('for update' in lower(p.prosrc)) > 0 and position('order by x' in lower(p.prosrc)) > 0 and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('public', p.oid, 'execute')), false)),
   ('0233_match_fee_played_only', coalesce(to_regprocedure('public.match_fees_apply_played(uuid)') is not null and exists (select 1 from pg_proc where oid = to_regprocedure('public.save_match(uuid,uuid,date,text,integer,integer,jsonb)') and position('match_fees_apply_played' in prosrc) > 0) and not has_function_privilege('authenticated', to_regprocedure('public.match_fees_apply_played(uuid)'), 'execute'), false)),
   ('0234_match_fee_set_started', coalesce((select p.prosecdef and p.proconfig @> array['search_path=public, pg_temp'] and position('match not started' in p.prosrc) > 0 and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('public', p.oid, 'execute') from pg_proc p where p.oid = to_regprocedure('public.match_fee_set_started(uuid,numeric)')), false)),
@@ -373,6 +373,7 @@ with m(migration, applied) as (values
   ), false)),
   ('0277_owner_income_services', coalesce((to_regprocedure('public.owner_income_services(date)') is not null and (select p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = to_regprocedure('public.owner_income_services(date)')) and not exists (select 1 from pg_proc p cross join unnest(array['anon', 'service_role']) r where p.oid = to_regprocedure('public.owner_income_services(date)') and has_function_privilege(r, p.oid, 'execute')) and has_function_privilege('authenticated', to_regprocedure('public.owner_income_services(date)'), 'execute') and not exists (select 1 from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where p.oid = to_regprocedure('public.owner_income_services(date)') and a.grantee = 0)), false)),
   ('0323_parent_payment_history', coalesce((to_regprocedure('public.parent_payment_history(uuid,integer,integer,text)') is not null and (select p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""'] and p.prosrc like '%original.id = mp.cancels%' and p.prosrc like '%original.id = tp.cancels%' from pg_proc p where p.oid = to_regprocedure('public.parent_payment_history(uuid,integer,integer,text)')) and not exists (select 1 from pg_proc p cross join unnest(array['anon', 'service_role']) r where p.oid = to_regprocedure('public.parent_payment_history(uuid,integer,integer,text)') and has_function_privilege(r, p.oid, 'execute')) and has_function_privilege('authenticated', to_regprocedure('public.parent_payment_history(uuid,integer,integer,text)'), 'execute') and not exists (select 1 from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where p.oid = to_regprocedure('public.parent_payment_history(uuid,integer,integer,text)') and a.grantee = 0)), false)),
+  ('0342_link_pending_limit_lock', coalesce((select count(*) = 2 from pg_proc p where p.oid in (to_regprocedure('public.request_link(uuid,text)'), to_regprocedure('public.retry_link(uuid)')) and p.prosecdef and p.proconfig = array['search_path=""'] and position('link_pending_limit' in p.prosrc) > 0 and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')), false)),
   ('0349_group_has_subscription', coalesce((exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'groups' and column_name = 'has_subscription' and is_nullable = 'YES' and column_default is null)
     and coalesce((select p.prosrc like '%has_subscription%' from pg_proc p where p.oid = to_regprocedure('public.create_subscription_month(date)')), false) and coalesce((select p.prosrc like '%has_subscription%' from pg_proc p where p.oid = to_regprocedure('public.subscription_month_auto(date)')), false) and coalesce((select p.prosrc like '%has_subscription%' from pg_proc p where p.oid = to_regprocedure('public.subscription_month_missing(date)')), false) and coalesce((select p.prosrc like '%has_subscription%' from pg_proc p where p.oid = to_regprocedure('public.debtors(date)')), false) and coalesce((select p.prosrc like '%has_subscription%' from pg_proc p where p.oid = to_regprocedure('public.parent_debts()')), false) and coalesce((select p.prosrc like '%has_subscription%' from pg_proc p where p.oid = to_regprocedure('public.club_dues()')), false) and coalesce((select p.prosrc like '%has_subscription%' from pg_proc p where p.oid = to_regprocedure('public.own_visits_backfill(uuid)')), false) and coalesce((select p.prosrc like '%has_subscription%' from pg_proc p where p.oid = to_regprocedure('public.attendance_own_visit_sync()')), false) and coalesce((select p.prosrc like '%has_subscription%' from pg_proc p where p.oid = to_regprocedure('public.debt_reminder_plan(uuid,date)')), false)), false)),
   ('0279_player_jersey_duplicates', coalesce((
@@ -418,7 +419,7 @@ with m(migration, applied) as (values
     and not has_table_privilege('authenticated', to_regclass('owner_private.cash_receivers'), 'select')
     and to_regprocedure('owner_private.cash_sources(uuid)') is not null
     and to_regprocedure('public.cash_handover_create(jsonb,text,uuid)') is not null
-    and to_regprocedure('public.cash_handover_cancel(uuid)') is not null
+    and (to_regprocedure('public.cash_handover_cancel(uuid)') is not null or to_regprocedure('public.cash_handover_cancel(uuid,uuid)') is not null)
     and to_regprocedure('public.cash_handover_decide(uuid,boolean,jsonb,text,uuid)') is not null
     and to_regprocedure('public.cash_handover_assign(text,uuid,uuid,text)') is not null
     and to_regprocedure('public.cash_handover_my_balance()') is not null
@@ -432,6 +433,38 @@ with m(migration, applied) as (values
     and not has_table_privilege('authenticated', to_regclass('owner_private.cash_handovers'), 'select')
     and not has_table_privilege('service_role', to_regclass('owner_private.cash_handovers'), 'insert')
     and exists (select 1 from pg_trigger where tgrelid = to_regclass('owner_private.cash_handovers') and tgname = 'cash_handovers_guard' and not tgisinternal)
+  ), false))
+,
+  ('0325_cash_refund_issue', coalesce((
+    to_regclass('owner_private.cash_refund_fundings') is not null
+    and to_regclass('owner_private.cash_refund_allocations') is not null
+    and to_regclass('owner_private.cash_settlement_entries') is not null
+    and not has_table_privilege('authenticated', to_regclass('owner_private.cash_refund_fundings'), 'select')
+    and not has_table_privilege('authenticated', to_regclass('owner_private.cash_settlement_entries'), 'select')
+    and to_regprocedure('owner_private.cash_returns(uuid)') is not null
+    and to_regprocedure('public.cash_refund_issue(text,uuid,numeric,text,uuid)') is not null
+    and to_regprocedure('public.cash_refund_void(uuid,text,uuid)') is not null
+    and to_regprocedure('public.cash_refund_registry()') is not null
+    and to_regprocedure('public.cash_handover_cancel(uuid,uuid)') is not null
+    and to_regprocedure('public.cash_handover_cancel(uuid)') is null
+    and exists (select 1 from pg_proc where oid = to_regprocedure('public.cash_refund_issue(text,uuid,numeric,text,uuid)') and prosecdef and proconfig = array['search_path=""'])
+    and exists (select 1 from pg_proc where oid = to_regprocedure('public.cash_handover_cancel(uuid,uuid)') and prosecdef and proconfig = array['search_path=""'])
+    and has_function_privilege('authenticated', to_regprocedure('public.cash_refund_issue(text,uuid,numeric,text,uuid)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.cash_refund_issue(text,uuid,numeric,text,uuid)'), 'execute')
+    and not has_function_privilege('authenticated', to_regprocedure('owner_private.cash_returns(uuid)'), 'execute')
+    and exists (select 1 from pg_trigger where tgrelid = to_regclass('owner_private.cash_refund_fundings') and tgname = 'cash_refund_fundings_guard')
+  ), false))
+,
+  ('0326_cash_settlement', coalesce((
+    to_regprocedure('public.cash_settlement_repay(numeric,text,uuid)') is not null
+    and to_regprocedure('public.cash_settlement_void(uuid,text,uuid)') is not null
+    and to_regprocedure('public.cash_settlement_overview()') is not null
+    and exists (select 1 from pg_proc where oid = to_regprocedure('public.cash_settlement_repay(numeric,text,uuid)') and prosecdef and proconfig = array['search_path=""'])
+    and has_function_privilege('authenticated', to_regprocedure('public.cash_settlement_repay(numeric,text,uuid)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.cash_settlement_repay(numeric,text,uuid)'), 'execute')
+    and to_regclass('owner_private.cash_settlement_entries') is not null
+    and exists (select 1 from pg_attribute where attrelid = to_regclass('owner_private.cash_settlement_entries') and attname = 'ref_entry_id' and not attisdropped)
+    and exists (select 1 from pg_proc where oid = to_regprocedure('public.cash_refund_void(uuid,text,uuid)') and position('cash_settle:' in prosrc) > 0)
   ), false))
 ,
   ('0278_owner_request_id', coalesce((
@@ -624,6 +657,19 @@ with m(migration, applied) as (values
     and (select count(*) from pg_trigger where tgrelid = to_regclass('public.club_settings')
       and tgname in ('club_setting_stamp','club_setting_audit') and tgenabled in ('O','A')) = 2
   ),false)),
+  ('0340_player_lifecycle', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.player_set_status(uuid,text,date,date,text)')
+      and p.prosecdef and p.proconfig = array['search_path=public, pg_temp'] and p.prosrc like '%reason required%'
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.player_exit_preview(uuid)')
+      and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.eq_parent_make_order(uuid,jsonb,text,text,uuid)')
+      and p.prosrc like '%player not active%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.my_children()')
+      and pg_get_function_result(p.oid) like '%status text%' and not has_function_privilege('anon', p.oid, 'execute'))
+    and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.players') and tgname = 'players_status_guard' and tgenabled in ('O','A'))
+    and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.match_invitations') and tgname = 'match_invitations_former_guard' and tgenabled in ('O','A'))
+  ),false)),
   ('0294_camp_signup_notify_toggle', coalesce((
     to_regprocedure('public.camp_signup_notify_enabled(uuid)') is not null
     and not has_function_privilege('authenticated', to_regprocedure('public.camp_signup_notify_enabled(uuid)'), 'execute')
@@ -797,6 +843,9 @@ with m(migration, applied) as (values
       and p.prosrc like '%#1019: подтверждённый отдельный негрупповой слот%'
       and p.prosrc like '%other.kind = tl.kind and other.starts_at = tl.starts_at%'
       and p.prosrc like '%parent_access_ok%')),
+  ('0353_parent_calendar_invited_matches', coalesce((select p.prosecdef and p.prosrc like '%#parent-calendar-invited%'
+      and p.prosrc like '%match_invitations inv%' and p.prosrc not like '%m.team = player_group_name%' and p.prosrc like '%parent_access_ok%'
+    from pg_proc p where p.oid = to_regprocedure('public.parent_calendar(uuid,date,date)')), false)),
   ('0312_owner_income_subscription_month', coalesce((to_regprocedure('public.owner_income_month_summary(date)') is not null and (select p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = to_regprocedure('public.owner_income_month_summary(date)')) and not exists (select 1 from pg_proc p cross join unnest(array['anon', 'service_role']) r where p.oid = to_regprocedure('public.owner_income_month_summary(date)') and has_function_privilege(r, p.oid, 'execute')) and has_function_privilege('authenticated', to_regprocedure('public.owner_income_month_summary(date)'), 'execute') and not exists (select 1 from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where p.oid = to_regprocedure('public.owner_income_month_summary(date)') and a.grantee = 0)), false)),
   ('0313_payment_intake_snapshot', coalesce((
     exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'payments' and column_name = 'intake_branch')
@@ -808,6 +857,52 @@ with m(migration, applied) as (values
     and pg_get_functiondef(to_regprocedure('public.cash_report(date,date,text,uuid,text)')) like '%p.intake_branch as location%'
     and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.payments') and tgname = 'payments_intake_branch' and tgenabled = 'O')
   ), false)),
+  ('0331_camp_refund_method', coalesce((
+    to_regprocedure('public.camp_refund(uuid,numeric,date,text,uuid,text)') is not null
+    and to_regprocedure('public.camp_refund(uuid,numeric,date,text,uuid)') is null
+    and to_regprocedure('public.camp_refund(uuid,numeric,date,text)') is null
+    and has_function_privilege('authenticated', to_regprocedure('public.camp_refund(uuid,numeric,date,text,uuid,text)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.camp_refund(uuid,numeric,date,text,uuid,text)'), 'execute')
+    and not has_function_privilege('public', to_regprocedure('public.camp_refund(uuid,numeric,date,text,uuid,text)'), 'execute')
+    and (select p.prosecdef and p.proconfig @> array['search_path=public, pg_temp'] and position('bad method' in p.prosrc) > 0
+           from pg_proc p where p.oid = to_regprocedure('public.camp_refund(uuid,numeric,date,text,uuid,text)'))
+  ), false)),
+  ('0332_notify_points_rating_letter', coalesce(to_regprocedure('public.notify_points_ledger()') is not null
+    and pg_get_functiondef(to_regprocedure('public.notify_points_ledger()')) like '%нет оценки%', false)),
+  ('0333_player_tournament_ratings', coalesce(to_regprocedure('public.player_tournament_ratings(uuid)') is not null
+    and has_function_privilege('authenticated', to_regprocedure('public.player_tournament_ratings(uuid)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.player_tournament_ratings(uuid)'), 'execute'), false)),
+  ('0337_match_fee_save', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_fee_save(uuid,uuid[],numeric,jsonb)')
+      and p.prosecdef and p.proconfig @> array['search_path=public, pg_temp']
+      and p.prosrc like '%order by f.player_id for update%' and p.prosrc like '%match fees changed%'
+      and p.prosrc like '%champ_guest_scope%' and p.prosrc like '%fee is managed in match details%'
+      and not has_function_privilege('anon', p.oid, 'execute')
+      and has_function_privilege('authenticated', p.oid, 'execute'))
+  ), false)),
+  -- 0351 (#723): закрытие без оплаты доп. тренировки и визита за плату
+  ('0351_service_waive', coalesce((
+    (select count(*) from information_schema.columns where table_schema = 'public' and table_name in ('extra_bookings', 'own_visits')
+      and column_name in ('waived_reason', 'waived_comment', 'waived_by', 'waived_at')) = 8
+    and exists (select 1 from pg_constraint where conrelid = to_regclass('public.extra_bookings') and conname = 'extra_bookings_waived_check')
+    and exists (select 1 from pg_constraint where conrelid = to_regclass('public.own_visits') and conname = 'own_visits_waived_check')
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.extra_waive(uuid,uuid,text,text)'), to_regprocedure('public.own_visit_waive(uuid,uuid,text,text)'))
+      and p.prosecdef and p.proconfig = array['search_path=public, pg_temp'] and p.prosrc like '%club_event_current_club()%'
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')
+      and not exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0)) = 2
+    and to_regprocedure('public.service_waive_args_ok(text,text)') is not null
+    and not has_function_privilege('authenticated', to_regprocedure('public.service_waive_args_ok(text,text)'), 'execute')
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.extra_set_paid(uuid,uuid,boolean,text,numeric,date)'), to_regprocedure('public.own_visit_set_paid(uuid,uuid,boolean,text,numeric,date)'))
+      and p.prosecdef and p.proconfig = array['search_path=public, pg_temp'] and p.prosrc like '%service_waive_undo%' and p.prosrc like '%got = 0 and%'
+      and not has_function_privilege('anon', p.oid, 'execute')) = 2
+    and pg_get_function_result(to_regprocedure('public.parent_dues_with_payment_status()')) like '%waived numeric%'
+    and not has_function_privilege('anon', to_regprocedure('public.parent_dues_with_payment_status()'), 'execute')
+    and has_function_privilege('authenticated', to_regprocedure('public.parent_dues_with_payment_status()'), 'execute')
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.parent_dues()'), to_regprocedure('public.parent_dues_with_payment_status()'),
+           to_regprocedure('public.player_visit_month(uuid,date)'), to_regprocedure('public.booking_cancel(text,uuid,uuid)'),
+           to_regprocedure('public.extra_cancel_session(uuid,text)'), to_regprocedure('public.booking_board()'))
+      and p.prosecdef and p.prosrc like '%waived%' and not has_function_privilege('anon', p.oid, 'execute')) = 6
+  ), false)),
   ('0334_definer_search_path_helpers', coalesce(((select p.prosecdef and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = to_regprocedure('public.has_location_admin()')) and (select p.prosecdef and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = to_regprocedure('public.my_locations()')) and (select p.prosecdef and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = to_regprocedure('public.my_children()')) and (select p.prosecdef and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = to_regprocedure('public.my_tournaments()'))), false)),
   ('0335_player_sex', coalesce((
     exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'players' and column_name = 'sex')
@@ -816,6 +911,12 @@ with m(migration, applied) as (values
   ('0336_attention_notify_failed', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.notifications_failed_recent()')
       and p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%public.club_event_current_club%')
+  ), false)),
+  ('0350_attention_debt_summary', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.attention_debt_summary()')
+      and not p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
+      and p.prosrc like '%public.club_dues()%'
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
   ), false))
 ),
 overrides(migration, status) as (

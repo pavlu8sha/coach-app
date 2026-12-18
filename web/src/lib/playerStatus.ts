@@ -1,13 +1,15 @@
 import { tr } from '../i18n';
-// Статусы игрока: «занимается», «пауза» (вернется) и «ушел» (в базе inactive; гости из импорта тоже inactive).
+// Статусы игрока (#707, docs/PLAYER_LIFECYCLE_ACCEPTANCE.md): «Активный», «Пауза» (вернется) и «Бывший» (в базе inactive).
+// «Пробный» — открытая заявка на пробную (trials), а не статус игрока (решение Павла 17.12.2026).
 export type PlayerStatus = 'active' | 'paused' | 'inactive';
 
 export const isGuest = (externalId?: string | null) => Boolean(externalId && externalId.startsWith('GUEST-'));
 
-export function statusLabel(s: string | undefined, externalId?: string | null): string {
+// Импортные GUEST-… (доп. тренировки, 29.10) — ушедшие из клуба дети: для них тоже «Бывший», а не «Гость» (#707).
+export function statusLabel(s: string | undefined): string {
   if (s === 'paused') return tr('Пауза');
-  if (s === 'inactive') return isGuest(externalId) ? tr('Гость') : tr('Ушел');
-  return tr('Занимается');
+  if (s === 'inactive') return tr('Бывший');
+  return tr('Активный');
 }
 
 export const statusTone = (s: string | undefined): 'success' | 'warning' | 'neutral' => (s === 'paused' ? 'warning' : s === 'inactive' ? 'neutral' : 'success');
@@ -47,9 +49,9 @@ export function afterLeftMonthTest(status: string | undefined, log: StatusLogPoi
 }
 
 /**
- * Был ли игрок «Занимается» в указанный день (для списка отметок за прошедшую тренировку).
+ * Был ли игрок «Активный» в указанный день (для списка отметок за прошедшую тренировку).
  * Берем последнюю запись журнала с on_date не позже дня. Если такой записи нет:
- * первая запись журнала «Занимается» значит, что до нее игрок не занимался (вернулся позже этого дня);
+ * первая запись журнала «Активный» значит, что до нее игрок не занимался (вернулся позже этого дня);
  * первая запись «Пауза»/«Ушел» значит, что до нее он занимался; игрок без журнала: по текущему статусу.
  */
 export function wasActiveOn(currentStatus: string | undefined, log: StatusLogPoint[], day: string): boolean {
