@@ -14,6 +14,7 @@ import { pointsAuthEvent } from './screens/PointsLedger';
 import { myKidsAuthEvent } from './screens/MyKids';
 import { progressAuthEvent } from './screens/PlayerProgress';
 import { parentEquipmentAuthEvent } from './screens/ParentEquipment';
+import { attentionAuthEvent } from './screens/Attention';
 import { ownerRequestKeysAuthEvent } from './lib/ownerRequestKey';
 import Payments from './screens/Payments';
 import Players from './screens/Players';
@@ -35,11 +36,11 @@ import Sessions from './screens/Sessions';
 import ChildHome, { ChildCode, type ChildPlayer } from './screens/ChildHome';
 import ChildMatches from './screens/ChildMatches';
 import { compareGroups, errMsg, setGroupOrder, type CoachGroup } from './lib/coach';
-import { BottomNav } from './ui/components';
+import { MobileTabs } from './ui/MobileTabs';
 import { coachBar } from './lib/coachMenu';
 import Stats from './screens/Stats';
 import TrainerLog from './screens/TrainerLog';
-import { DirtyGuardHost, NavProvider, NavRoot, clearNavStorage, useActiveRoot, useNavScope, useNavStore, useResetNav } from './nav';
+import { DirtyGuardHost, NavProvider, clearNavStorage, useActiveRoot, useNavScope, useNavStore, useResetNav } from './nav';
 import { peekCampSlug, peekOpenTarget, takeCampSlug, takeOpenTarget } from './lib/startParam';
 import { tr } from './i18n';
 
@@ -74,8 +75,8 @@ export function Shell() {
     <NavProvider initial="home">
       {preview && (
         <div role="status" style={{ position: 'sticky', top: 0, zIndex: 20, display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between', padding: '8px 16px', background: 'var(--ks-primary, #14213d)', color: 'var(--ks-on-primary, #fff)', fontSize: 14 }}>
-          <span>Режим просмотра: {PREVIEW_LABEL[preview]}</span>
-          <button type="button" className="ks-btn sm" style={{ width: 'auto' }} onClick={() => setPreview(null)}>Выйти</button>
+          <span>{tr('Режим просмотра: {x}', { x: tr(PREVIEW_LABEL[preview]) })}</span>
+          <button type="button" className="ks-btn sm" style={{ width: 'auto' }} onClick={() => setPreview(null)}>{tr('Выйти')}</button>
         </div>
       )}
       <ShellInner preview={preview} setPreview={setPreview} />
@@ -125,7 +126,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
     try {
       // saveMyRole не бросает: ошибка RPC и сетевой сбой приходят как { ok: false, message } (#705)
       const res = await saveMyRole('guest');
-      if (!res.ok) return setGuestError(res.text);
+      if (!res.ok) return setGuestError(tr(res.text));
       setRole('guest');
       setTab('about');
     } finally {
@@ -248,6 +249,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
       myKidsAuthEvent(ev, session);
       progressAuthEvent(ev, session);
       parentEquipmentAuthEvent(ev, session);
+      attentionAuthEvent(ev, session);
       ownerRequestKeysAuthEvent(ev, session);
       if (ev === 'SIGNED_OUT') {
         resetNav();
@@ -355,18 +357,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
     const cur = !linked && ct === 'matches' ? 'home' : ct;
     return (
       <>
-        <NavRoot root={cur}>
-        {cur === 'home' ? (
-          childPlayer ? <ChildHome player={childPlayer} /> : <ChildCode onLinked={() => setChildKey(k => k + 1)} />
-        ) : cur === 'matches' && childPlayer ? (
-          <ChildMatches player={childPlayer} />
-        ) : cur === 'schedule' ? (
-          linked ? <ChildSchedule key={childPlayer?.id} /> : <Schedule all editable={false} />
-        ) : (
-          <About role={role} onChangeRole={() => (preview ? exitPreview() : setChangingRole(true))} />
-        )}
-        </NavRoot>
-        <BottomNav
+        <MobileTabs
           label={tr('Разделы')}
           value={cur}
           onChange={setTab}
@@ -376,7 +367,17 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
             { value: 'schedule', label: tr('Расписание'), icon: 'calendar' },
             { value: 'about', label: tr('О клубе'), icon: 'info' },
           ]}
-        />
+        >
+          {cur === 'home' ? (
+            childPlayer ? <ChildHome player={childPlayer} /> : <ChildCode onLinked={() => setChildKey(k => k + 1)} />
+          ) : cur === 'matches' && childPlayer ? (
+            <ChildMatches player={childPlayer} />
+          ) : cur === 'schedule' ? (
+            linked ? <ChildSchedule key={childPlayer?.id} /> : <Schedule all editable={false} />
+          ) : (
+            <About role={role} onChangeRole={() => (preview ? exitPreview() : setChangingRole(true))} />
+          )}
+        </MobileTabs>
       </>
     );
   }
@@ -384,10 +385,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
   if (!admin && !coach && !locAdmin && !hasKids && role !== 'parent') {
     return (
       <>
-        <NavRoot root={tab === 'schedule' ? 'schedule' : 'about'}>
-          {tab === 'schedule' ? <Schedule all editable={false} results={false} /> : <About role={role} onChangeRole={() => (preview ? exitPreview() : setChangingRole(true))} />}
-        </NavRoot>
-        <BottomNav
+        <MobileTabs
           label={tr('Разделы')}
           value={tab === 'schedule' ? 'schedule' : 'about'}
           onChange={setTab}
@@ -395,7 +393,9 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
             { value: 'about', label: tr('О клубе'), icon: 'info' },
             { value: 'schedule', label: tr('Расписание'), icon: 'calendar' },
           ]}
-        />
+        >
+          {tab === 'schedule' ? <Schedule all editable={false} results={false} /> : <About role={role} onChangeRole={() => (preview ? exitPreview() : setChangingRole(true))} />}
+        </MobileTabs>
       </>
     );
   }
@@ -408,7 +408,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
     : coach && tab === 'group' ? <Group groups={coachGroups} notify />
     : coach && tab === 'attendance' ? <Stats own />
     : coach && tab === 'ledger' ? <TrainerLog readOnly />
-    : tab === 'schedule' ? (admin || coach || !hasKids ? <Schedule all={admin} results={!guestOnly} /> : <ParentSchedule />)
+    : tab === 'schedule' ? (admin || coach || !hasKids ? <Schedule all={admin} results={!guestOnly} linkCta={!admin && !coach && !locAdmin && !hasKids} /> : <ParentSchedule />)
     : !admin && !coach && tab === 'matches' ? <Matches />
     : !admin && !coach && tab === 'profile' ? <Profile />
     : !admin && !coach && tab === 'payments' ? <Payments />
@@ -424,11 +424,10 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
         </div>
       )}
       {guestError && <p className="error" role="alert" style={{ margin: '8px 16px' }}>{guestError}</p>}
-      <NavRoot root={tab}>{screen}</NavRoot>
-      <BottomNav
+      <MobileTabs
         label={tr('Разделы')}
         value={tab}
-        onChange={setTab} // повторное нажатие активного пункта ничего не сбрасывает
+        onChange={setTab}
         items={
           admin
             ? adminBarItems(bar)
@@ -444,7 +443,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
                   { value: 'profile', label: tr('Профиль'), icon: 'user' },
                 ]
         }
-      />
+      >{screen}</MobileTabs>
     </>
   );
 }

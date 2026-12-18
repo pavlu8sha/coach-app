@@ -15,6 +15,7 @@ import PointsLedger, { prefetchPoints } from './PointsLedger';
 import PlayerProgress from './PlayerProgress';
 import PlayerCardImage from './PlayerCardImage';
 import { tr } from '../i18n';
+import { loadPlayerSex, playedLabel, playedWord, type Sex } from '../lib/playerSex';
 
 // Профиль игрока для родителя и ребенка (#266, этапы 1–2; условия П1.*, П2.11–П2.14 в docs/PLAYER_PROFILE_ACCEPTANCE.md).
 // Только данные этого ребенка: строку игрока, его матчи и посещения отдает сервер по правам (RLS и player_training_history).
@@ -92,8 +93,8 @@ function Trainings(props: { rows: TrainingRow[] | null; error: string | null; bu
   );
 }
 
-/** Вкладка «Матчи» ребенка: матчи команды с пометкой «Играл / Не играл», светофором результата и оценкой (условия К1-К4). */
-function ChildMatchesList({ list, tours }: { list: ChildMatch[]; tours: Map<string, string> }) {
+/** Вкладка «Матчи» ребенка: матчи команды с пометкой «Играл / Не играл» (у девочек «Играла / Не играла», #864), светофором результата и оценкой (условия К1-К4). */
+function ChildMatchesList({ list, tours, sex = null }: { list: ChildMatch[]; tours: Map<string, string>; sex?: Sex | null }) {
   const [partF, setPartF] = useNavState<PartFilter>('pc.part', 'all', { persist: { kind: 'enum', values: ['all', 'played', 'not'] } });
   const [tourF, setTourF] = useNavState('pc.tour', ''); // название турнира на диск не пишем
   const firstOn = firstRecordDate(list.filter(x => x.part).map(x => x.m.played_on));
@@ -120,7 +121,7 @@ function ChildMatchesList({ list, tours }: { list: ChildMatch[]; tours: Map<stri
   const word = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? tr('матч') : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? tr('матча') : tr('матчей'));
   return (
     <section aria-label={tr('Матчи')}>
-      <Segmented<PartFilter> label={tr('Участие')} value={partF} onChange={setPartF} items={[{ value: 'all', label: tr('Все') }, { value: 'played', label: tr('Играл') }, { value: 'not', label: tr('Не играл') }]} />
+      <Segmented<PartFilter> label={tr('Участие')} value={partF} onChange={setPartF} items={[{ value: 'all', label: tr('Все') }, { value: 'played', label: playedLabel(true, sex) }, { value: 'not', label: playedLabel(false, sex) }]} />
       {tourNames.length > 0 && (
         <select aria-label={tr('Турнир')} className="ks-select" value={tourEff} onChange={e => setTourF(e.target.value)}>
           <option value="">{tr('Все турниры')}</option>
@@ -132,7 +133,7 @@ function ChildMatchesList({ list, tours }: { list: ChildMatch[]; tours: Map<stri
         {/* верхние плитки зависят от фильтра: «играл» только при «Все» (иначе он равен «матчей»), «голов» только если ребенок играл */}
         <div className="ks-mres-tiles" style={{ gridTemplateColumns: `repeat(${1 + (partF === 'all' ? 1 : 0) + (partF !== 'not' ? 1 : 0)}, minmax(0, 1fr))` }}>
           <div className="ks-tile"><b>{tr('матчей')}</b>{shown.length}</div>
-          {partF === 'all' && <div className="ks-tile"><b>{tr('играл')}</b>{playedN}</div>}
+          {partF === 'all' && <div className="ks-tile"><b>{playedWord(sex)}</b>{playedN}</div>}
           {partF !== 'not' && <div className="ks-tile"><b>{tr('голов')}</b>{goals}</div>}
         </div>
         <ResultTiles wins={cnt('w')} draws={cnt('d')} losses={cnt('l')} />
@@ -155,7 +156,7 @@ function ChildMatchesList({ list, tours }: { list: ChildMatch[]; tours: Map<stri
               meta={[fmtDate(x.m.played_on), x.m.team].join(' · ')}
               gf={x.m.goals_for}
               ga={x.m.goals_against}
-              kids={[{ status: participation(x.part, x.m.played_on, firstOn), goals: x.part?.goals, best: x.part?.best, rating: x.part?.rating }]}
+              kids={[{ status: participation(x.part, x.m.played_on, firstOn), goals: x.part?.goals, best: x.part?.best, rating: x.part?.rating, sex }]}
             />
           ))}
         </details>
@@ -169,6 +170,14 @@ export default function PlayerProfile({ playerId, onBack }: { playerId: string; 
   const [matches, setMatches] = useState<MatchRow[]>([]); // матчи, где ребенок играл
   const [tours, setTours] = useState<Map<string, string>>(new Map()); // матч → подпись турнира (для фильтра)
   const [list, setList] = useState<ChildMatch[]>([]); // все матчи команды ребенка для вкладки «Матчи»
+  const [sex, setSex] = useState<Sex | null>(null); // #864: пол для подписей; не загрузился — как раньше
+  useEffect(() => {
+    let live = true;
+    void loadPlayerSex([playerId]).then(m => live && setSex(m.get(playerId) ?? null));
+    return () => {
+      live = false;
+    };
+  }, [playerId]);
   const [points, setPoints] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
@@ -329,7 +338,7 @@ export default function PlayerProfile({ playerId, onBack }: { playerId: string; 
         </section>
       )}
 
-      {section === 'matches' && <ChildMatchesList list={list} tours={tours} />}
+      {section === 'matches' && <ChildMatchesList list={list} tours={tours} sex={sex} />}
 
       {section === 'trainings' && (
         <Trainings

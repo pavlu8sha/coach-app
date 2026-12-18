@@ -5,6 +5,7 @@ import { loadMyChildren } from '../lib/myChildren';
 import { supabase } from '../lib/supabase';
 import { ChevronSvg, EmptyState } from '../ui/components';
 import { Failure, Loading } from './Message';
+import NoChildEmpty, { loadNoChildLink, type NoChildLink } from './NoChildEmpty';
 import { locale, tr } from '../i18n';
 
 interface Child {
@@ -101,6 +102,7 @@ export default function ParentCalendar({ heading = true }: { heading?: boolean }
   const [childrenError, setChildrenError] = useState(false);
   const [eventsError, setEventsError] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [link, setLink] = useState<NoChildLink>('unknown'); // детей нет: статус запросов на привязку для пустого календаря (#730)
 
   useEffect(() => {
     let cancelled = false;
@@ -118,6 +120,10 @@ export default function ParentCalendar({ heading = true }: { heading?: boolean }
         setChildrenError(true);
       } else {
         const next: Child[] = (mine.kids ?? []).map(k => ({ id: k.player_id, name: k.full_name || tr('Ребенок') }));
+        // детей нет: статус запросов грузим до показа, чтобы пустой календарь не мигал (#730)
+        const state = next.length ? 'unknown' : await loadNoChildLink();
+        if (cancelled) return;
+        setLink(state);
         setChildren(next);
         setPlayerId(current => next.some(child => child.id === current) ? current : next[0]?.id ?? '');
       }
@@ -251,7 +257,7 @@ export default function ParentCalendar({ heading = true }: { heading?: boolean }
   if (childrenLoading) return <Loading />;
   if (childrenError) return <Failure title={tr('Не удалось загрузить календарь')} text={tr('Не получилось проверить связь с ребенком. Повтори попытку.')} onRetry={() => setRetry(n => n + 1)} />;
   if (!children.length) {
-    return <main className="page"><EmptyState icon="calendar" title={tr('Нет привязанных детей')} text={tr('Календарь появится после подтверждения связи с ребенком.')} /></main>;
+    return <main className="page"><NoChildEmpty state={link} scope="calendar" /></main>;
   }
 
   return (
