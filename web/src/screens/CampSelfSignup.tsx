@@ -365,6 +365,10 @@ const plural = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? tr('получа
 const resultText = (r: Result) => (r.state === 'sent' ? tr('отправлено') : r.state === 'failed' ? `${tr('не доставлено')}${r.error ? ` (${r.error})` : ''}` : r.state === 'pending' ? tr('ждет отправки') : r.state === 'skipped' ? tr('не отправлено: нет согласия') : tr('очищено из очереди'));
 
 export function CampBroadcasts({ camp }: { camp: CampLite }) {
+  return <CampBroadcastForm key={camp.id} camp={camp} />;
+}
+
+function CampBroadcastForm({ camp }: { camp: CampLite }) {
   const [kind, setKind] = useState<Kind>('participants');
   const [text, setText] = useState('');
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -382,14 +386,17 @@ export function CampBroadcasts({ camp }: { camp: CampLite }) {
     });
   }, [camp.id, reload]);
 
+  const version = useRef(0);
   const body = text.trim() || null;
-  const edit = (f: () => void) => { f(); setPreview(null); setMsg(null); };
+  const edit = (f: () => void) => { version.current++; f(); setPreview(null); setMsg(null); };
 
   const doPreview = async () => {
+    const request = ++version.current;
     setBusy(true);
     setMsg(null);
     const r = await supabase.rpc('camp_broadcast_preview', { cid: camp.id, k: kind, b: body });
     setBusy(false);
+    if (request !== version.current) return;
     if (r.error) return setMsg({ ok: false, text: campErr(r.error.message) });
     setPreview(r.data as Preview);
   };
@@ -424,12 +431,18 @@ export function CampBroadcasts({ camp }: { camp: CampLite }) {
       <p className="muted" style={{ margin: '10px 0' }}>{tr('Рассылка уходит только после предпросмотра и вашего подтверждения. Каждый родитель получает свое сообщение, недоступного родителя другим членом семьи не заменяют.')}</p>
       <Segmented wrap label={tr('Вид рассылки')} value={kind} onChange={v => edit(() => setKind(v))} items={[{ value: 'participants', label: KIND.participants }, { value: 'unregistered', label: KIND.unregistered }, { value: 'info', label: KIND.info }, { value: 'reminder', label: KIND.reminder }]} />
       <ExpandableTextarea label={tr('Текст рассылки')} rows={4} maxLength={1000} value={text} placeholder={kind === 'reminder' ? tr('Необязательно: добавится к напоминанию') : kind === 'participants' ? tr('Сообщение семьям записанных участников') : kind === 'unregistered' ? tr('Сообщение родителям, чьи дети еще не записаны') : tr('Сообщение родителям клуба')} onChange={v => edit(() => setText(v))} />
+      {kind === 'reminder' && <p className="ks-muted ks-reminder-note">{tr('Имя ребенка и его долг добавляются автоматически для каждой семьи. Ваш текст будет ниже, одинаковым для всех.')}</p>}
       {msg && <p className={msg.ok ? 'muted' : 'error'}>{msg.text}</p>}
       <button type="button" className="ks-btn secondary" disabled={busy || (kind !== 'reminder' && !text.trim())} onClick={() => void doPreview()}>{tr('Предпросмотр')}</button>
       {preview && (
         <div className="ks-card" style={{ marginTop: 10 }}>
           <b>{tr('Получателей: {recipients}', { recipients: preview.recipients })}</b>
-          {preview.sample && <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: '8px 0' }}>{preview.sample}</pre>}
+          {preview.sample && (kind === 'reminder' ? (
+            <details className="ks-reminder-example">
+              <summary>{tr('Пример сообщения для одной семьи')}</summary>
+              <pre>{preview.sample}</pre>
+            </details>
+          ) : <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: '8px 0' }}>{preview.sample}</pre>)}
           {preview.recipients > 0 && (
             <>
               <p className="muted" style={{ margin: '4px 0' }}>{tr('Список получателей')}</p>

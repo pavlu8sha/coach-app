@@ -62,12 +62,13 @@ describe('п.6: форма шаблона занятия', () => {
     fake.db.clubs = [{ id: 'c1' }];
     render(<IndTemplates />);
     fireEvent.click(await screen.findByRole('button', { name: 'Новый шаблон' }));
-    const end = screen.getByLabelText('Окончание (необязательно)');
-    expect(end.closest('.two')).toHaveClass('ks-time-pair');
-    expect(screen.getByLabelText('Начало').closest('.two')).toBe(end.closest('.two'));
-    expect(screen.getByRole('button', { name: 'Создать' }).parentElement).toHaveClass('ks-form-actions');
-    expect(rule('.two.ks-time-pair')).toMatch(/align-items: end/);
-    expect(rule('.ks-form-actions')).toMatch(/margin-top: 16px/);
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить окончание' }));
+    const end = screen.getByLabelText('Окончание');
+    expect(end.closest('.ks-template-times')).not.toBeNull();
+    expect(screen.getByLabelText('Начало').closest('.ks-template-times')).toBe(end.closest('.ks-template-times'));
+    expect(screen.getByRole('button', { name: 'Создать' }).parentElement).toHaveClass('ks-template-actions');
+    expect(rule('.ks-template-times, .ks-template-actions')).toMatch(/align-items: end/);
+    expect(rule('.ks-template-actions')).toMatch(/padding-top: 14px/);
   });
 });
 
