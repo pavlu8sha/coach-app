@@ -81,10 +81,11 @@ function Agenda({ player, today }: { player: string; today: string }) {
   </>;
 }
 
-export default function FamilyUpcoming({ kids }: { kids: { id: string; name: string }[] }) {
+export default function FamilyUpcoming({ kids }: { kids: { id: string; name: string; former?: boolean }[] }) {
   const store = useNavStore();
   const [choice, choose] = useNavState('home.upcoming', '');
-  const player = kids.find(k => k.id === choice)?.id ?? kids[0]?.id;
+  const selected = kids.find(k => k.id === choice) ?? kids[0];
+  const player = selected?.id;
   const today = dayKey(new Date());
   if (!player) return null;
   const open = (tab: 'calendar' | 'booking' | 'payments') => dirtyGuard.leave(() => {
@@ -109,9 +110,9 @@ export default function FamilyUpcoming({ kids }: { kids: { id: string; name: str
       </select>
     </label>
     <Agenda key={player + today} player={player} today={today} />
-    <div className="family-shortcuts">
+    <div className="family-shortcuts" data-former={selected.former}>
       <button type="button" className="ks-btn secondary" onClick={() => open('calendar')}>{tr('Календарь')}</button>
-      <button type="button" className="ks-btn secondary" onClick={() => open('booking')}>{tr('Запись')}</button>
+      {!selected.former && <button type="button" className="ks-btn secondary" onClick={() => open('booking')}>{tr('Запись')}</button>}
       <button type="button" className="ks-btn secondary" onClick={() => open('payments')}>{tr('Оплата')}</button>
     </div>
   </section>;

@@ -95,6 +95,7 @@ describe('главная родителя', () => {
     fake.db.player_guardians = [kid('p1', 'Алексей Петров', 'U10-A')]; // доступ появился, пока родитель в поиске
     fireEvent.click(open);
     expect(await screen.findByRole('heading', { name: 'Мой ребенок' })).toBeInTheDocument();
+    await screen.findByRole('region', { name: 'Ближайшие события' });
     expect(screen.queryByLabelText('Фамилия или имя ребенка')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Назад' })).toBeNull();
   });

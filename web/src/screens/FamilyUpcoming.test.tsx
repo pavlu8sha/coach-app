@@ -51,3 +51,11 @@ it.each([['Календарь', 'calendar'], ['Запись', 'booking'], ['Оп
     if (tab === 'booking') expect(store.getUi('schedule', 0, 'booking.child')).toBe('b');
   }
 });
+
+it('для бывшего игрока сохраняет календарь и оплату без перехода к новой записи', async () => {
+  render(<FamilyUpcoming kids={[{ ...kids[0], former: true }]} />);
+  await screen.findAllByText('Нет запланированных событий');
+  expect(screen.queryByText('Запись')).toBeNull();
+  expect(screen.getByText('Календарь')).toBeVisible();
+  expect(screen.getByText('Оплата')).toBeVisible();
+});

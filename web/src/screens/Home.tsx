@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNav, useSubEntry } from '../nav';
-import { loadMyChildren } from '../lib/myChildren';
+import { isFormerChild, loadMyChildren } from '../lib/myChildren';
 import { loadMyLinkRequests, loadPendingConsents, type PendingConsent } from '../lib/linkRequests';
 import FamilyUpcoming from './FamilyUpcoming';
 import ConsentAccept from './ConsentAccept';
@@ -21,6 +21,7 @@ interface Child {
   id: string;
   name: string;
   group: string | null;
+  former: boolean;
   played: number;
   goals: number;
 }
@@ -112,7 +113,7 @@ export default function Home({ isAdmin = false, onGuest }: { isAdmin?: boolean; 
         if (!cancelled && !links.error && !links.kids?.length && rq.reqs?.some(r => r.status === 'approved')) links = await loadMyChildren();
         if (cancelled) return;
         if (links.error) return setError(errMsg(links.error));
-        const kids = (links.kids ?? []).map(k => ({ id: k.player_id, name: k.full_name ?? '', group: k.group_name })).filter(k => k.id);
+        const kids = (links.kids ?? []).map(k => ({ id: k.player_id, name: k.full_name ?? '', group: k.group_name, former: isFormerChild(k) })).filter(k => k.id);
         // сбой запросов без детей не выдаем за онбординг «запросов нет»: ошибка с повтором; с детьми — предупреждение рядом с ними
         if (rq.error && !kids.length) return setError(errMsg(rq.error));
         // Серверный агрегат по каждому ребенку: не зависит от лимита PostgREST и не читает все строки на клиенте.
