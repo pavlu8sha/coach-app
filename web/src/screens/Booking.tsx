@@ -51,7 +51,7 @@ function sessionDate(r: Row) {
 export default function Booking() {
   const [child, setChild] = useNavState('booking.child', '');
   const [selected, setSelected] = useState('');
-  const [rows, setRows] = useState<Row[] | null>(null);
+  const [boardRows, setRows] = useState<Row[] | null>(null);
   // null = состояние неизвестно (идет загрузка или она не удалась); [] = успешно пусто (#765, #766)
   const [kids, setKids] = useState<Kid[] | null>(null);
   const [kidsError, setKidsError] = useState<string | null>(null);
@@ -204,12 +204,12 @@ export default function Booking() {
   };
 
   if (error) return <Failure title={tr('Не удалось загрузить занятия')} text={error} onRetry={() => { setError(null); setRows(null); void load(); }} />;
-  if (!rows) return <Loading />;
-  if (!kidsError && !waitsError && rows.length === 0) return <EmptyState icon="box" title={tr('Занятий для записи пока нет')} text={tr('Когда клуб объявит индивидуальные, вратарские или дополнительные тренировки, они появятся здесь.')} />;
+  if (!boardRows) return <Loading />;
+  if (!kidsError && !waitsError && boardRows.length === 0) return <EmptyState icon="box" title={tr('Занятий для записи пока нет')} text={tr('Когда клуб объявит индивидуальные, вратарские или дополнительные тренировки, они появятся здесь.')} />;
   const visibleKids = (kids ?? []).filter(k => !child || k.id === child);
-  const sessions = rows.filter(r => !kids || !child || !r.eligible || r.eligible.includes(child)
+  const rows = boardRows.filter(r => !kids || !child || !r.eligible || r.eligible.includes(child)
     || r.mine.some(m => m.player_id === child));
-  const picked = sessions.find(r => rowKey(r) === selected) ?? sessions[0];
+  const picked = rows.find(r => rowKey(r) === selected) ?? rows[0];
   return (
     <>
       {info && (
@@ -228,7 +228,18 @@ export default function Booking() {
           )}
         </div>
       )}
-      {msg && !sessions.some(r => rowKey(r) === selected) && <p className="error" role="alert">{msg}</p>}
+      {msg && !rows.some(r => rowKey(r) === selected) && <p className="error" role="alert">{msg}</p>}
+      {child && kids && !rows.length && <p className="muted">{tr('Для этого ребенка пока нет доступных занятий.')}</p>}
+      {picked && (
+        <>
+          <div className="ks-card booking-quote" aria-live="polite">
+            <strong>{picked.amount === null ? tr('Цена не указана') : gel(picked.amount)}</strong>
+            <span>{picked.title || KIND_LABEL[picked.kind]}</span>
+          </div>
+          <h2 className="booking-heading">{tr('Выберите занятие')}</h2>
+        </>
+      )}
+      <div className="booking-list">
       {kidsError && (
         <section className="ks-card" role="alert">
           <b>{tr('Не удалось загрузить список детей')}</b>
@@ -244,18 +255,7 @@ export default function Booking() {
         </section>
       )}
       {kids && kids.length === 0 && <p className="muted">{tr('К профилю не привязан ни один ребенок, записывать некого.')}</p>}
-      {child && kids && !sessions.length && <p className="muted">{tr('Для этого ребенка пока нет доступных занятий.')}</p>}
-      {picked && (
-        <>
-          <div className="ks-card booking-quote" aria-live="polite">
-            <strong>{picked.amount === null ? tr('Цена не указана') : gel(picked.amount)}</strong>
-            <span>{picked.title || KIND_LABEL[picked.kind]}</span>
-          </div>
-          <h2 className="booking-heading">{tr('Выберите занятие')}</h2>
-        </>
-      )}
-      <div className="booking-list">
-      {sessions.map(r => {
+      {rows.map(r => {
         const key = rowKey(r);
         const active = picked === r;
         const stamp = sessionDate(r);
