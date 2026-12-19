@@ -3,7 +3,7 @@
 -- ниже, если она должна вызываться из приложения, или отзовите права).
 begin;
 create extension if not exists pgtap;
-select plan(7);
+select plan(8);
 
 select is(
   (select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -27,14 +27,17 @@ select is(
       and has_function_privilege('authenticated', p.oid, 'execute')),
   '', 'служебные функции недоступны из приложения');
 
-select is(
-  (select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+-- Общее правило и тест на перегрузку используют один запрос, а не две версии списка.
+create temporary view unexpected_authenticated_definers as
+select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')
-      -- 0295 (#910): только точные сигнатуры; остальные перегрузки не разрешены.
+      -- Для этих функций допускаются только точные сигнатуры, не любые перегрузки.
       and not exists (select 1 from (values
         ('public.trainer_list(boolean)'), ('public.trainer_save(uuid,integer,text,uuid[])'),
         ('public.trainer_set_status(uuid,integer,text)'), ('public.trainer_account(text)'),
-        ('public.trainer_link_user(uuid,integer,uuid)')) t(signature) where to_regprocedure(t.signature) = p.oid)
+        ('public.trainer_link_user(uuid,integer,uuid)'),
+        -- 0351: только проверенная staff-проекция причин и платежей из одного снимка.
+        ('public.service_waive_state(text,uuid[],boolean,boolean)')) t(signature) where to_regprocedure(t.signature) = p.oid)
       and p.proname not in (
         'award_bonus', 'booking_info_pending', 'booking_info_seen', 'first_wave_add', 'first_wave_friday', 'first_wave_list', 'first_wave_remove', 'booking_conflicts', 'waitlist_board', 'waitlist_claim', 'waitlist_join', 'waitlist_leave', 'waitlist_session', 'can_see_team', 'champ_guest_ids', 'cancel_link', 'child_linked', 'create_child_code', 'debtors', 'decide_link', 'delete_match',
         'erase_parent', 'export_my_data', 'group_parents', 'group_rating', 'is_admin', 'is_coach_of_group', 'is_coach_of_player',
@@ -212,7 +215,10 @@ select is(
         -- 0280: время и отмена тренировки группы на один день; администратор и тренер клуба группы (sdc_check_access, roster_access_ok внутри), родителю отказ 42501; прямая запись в таблицу закрыта
         'schedule_day_change_preview', 'schedule_day_change_set', 'schedule_day_change_clear', 'schedule_day_changes_list',
         -- 0340 (#707): будущие записи игрока для формы ухода; только администратор (is_admin() внутри), без пользователя отказ 42501
-        'player_exit_preview')),
+        'player_exit_preview');
+
+select is(
+  (select coalesce(string_agg(proname, ', ' order by proname), '') from pg_temp.unexpected_authenticated_definers),
   '', 'список функций, доступных вошедшим пользователям, не расширился без решения');
 
 select is(
@@ -247,6 +253,15 @@ select is(
         -- 0334 (#951): RLS-помощники на пустом search_path
         'has_location_admin', 'my_locations', 'my_children', 'my_tournaments')),
   124, 'функции нового стандарта (0237, 0238, 0242, 0243, 0245, 0247, 0249, 0250, 0253, 0254, 0256, 0257, 0258, 0259, 0260, 0264, 0265, 0266, 0267, 0269, 0272, 0275, 0277, 0284, 0287, 0289, 0312, 0323, 0325, 0326, 0334, 0336) на месте');
+
+-- Синтетическая функция не читает данные и исчезает при откате теста.
+create function public.service_waive_state(text) returns jsonb
+language sql security definer set search_path = '' as 'select null::jsonb';
+revoke all on function public.service_waive_state(text) from public, anon, authenticated, service_role;
+grant execute on function public.service_waive_state(text) to authenticated;
+select ok(
+  exists (select 1 from pg_temp.unexpected_authenticated_definers where oid = 'public.service_waive_state(text)'::regprocedure),
+  'allowlist 0351 не разрешает другой перегрузке service_waive_state доступ authenticated');
 
 select * from finish();
 rollback;
