@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNav, useSubEntry } from '../nav';
 import { loadMyChildren } from '../lib/myChildren';
 import { loadMyLinkRequests, loadPendingConsents, type PendingConsent } from '../lib/linkRequests';
+import FamilyUpcoming from './FamilyUpcoming';
 import ConsentAccept from './ConsentAccept';
 import { supabase } from '../lib/supabase';
 import { currentUserId } from '../lib/auth';
@@ -185,6 +186,7 @@ export default function Home({ isAdmin = false, onGuest }: { isAdmin?: boolean; 
         {children.map(c => (
           <ChildCard c={c} key={c.id} onProfile={() => nav.push('hm.profile', { pid: c.id })} />
         ))}
+        {!isAdmin && !addMore && <FamilyUpcoming kids={children} />}
       </HideWhen>
       {addMore ? (
         <>
