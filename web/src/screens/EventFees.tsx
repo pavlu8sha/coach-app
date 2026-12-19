@@ -38,6 +38,7 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
   const [discount, setDiscount] = useState('');
   const [busy, setBusy] = useState(false);
   const payKey = useRef(new RequestKey());
+  const saving = useRef(false); // одна операция «Сохранить взнос» за раз: повторное нажатие во время запроса ничего не отправляет
   const { ask, dialog: confirmDialog } = useConfirm();
   const { askClosure, closureDialog } = useClosure();
   const [discs, setDiscs] = useState<Record<string, DiscRow>>({});
@@ -146,18 +147,40 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
     const amount = Number(feeInput);
     if (feeInput === '' || !(amount >= 0)) return setMsg({ ok: false, top: true, text: tr('Укажите взнос с игрока.') });
     if (!api.add) return void run(supabase.rpc(api.setFee, { [api.key]: eventId, amt: amount }), tr('Взнос обновлен (у тех, кому не делали скидку и кто не платил).'));
-    // у матча взнос хранится у каждого игрока: сначала назначаем его тем, кого еще нет, затем обновляем остальных
+    // у матча взнос хранится у каждого игрока: добавление новых и новая сумма остальным идут одной транзакцией (#700, 0337)
     if (fees.length === 0 && missing.length === 0) return setMsg({ ok: false, text: tr('В составе матча нет игроков: взнос назначается игрокам состава.') });
+    if (saving.current) return;
+    saving.current = true;
+    const ids = missing.map(a => a.id);
+    // снимок экрана: сервер сверяет его под блокировкой и не перезаписывает чужие свежие изменения (скидку, удаление)
+    const expected = Object.fromEntries(fees.map(f => [f.player_id, f.due]));
     void (async () => {
       setBusy(true);
       setMsg(null);
-      let r: { error: { message: string } | null } = { error: null };
-      if (missing.length) r = await supabase.rpc('match_fee_add', { m: eventId, ids: missing.map(a => a.id), amt: amount });
-      if (!r.error && fees.length) r = await supabase.rpc(api.setFee, { m: eventId, amt: amount });
-      setBusy(false);
-      if (r.error) return setMsg({ ok: false, text: coachError(r.error.message) });
-      setMsg({ ok: true, text: tr('Взнос сохранен.') });
-      setN(x => x + 1);
+      let outcome: 'ok' | 'conflict' | 'unknown' | { error: string } = 'unknown';
+      try {
+        const r = await supabase.rpc('match_fee_save', { m: eventId, ids, amt: amount, p_expected: expected });
+        outcome = !r.error ? 'ok' : r.error.code === '40001' ? 'conflict' : { error: coachError(r.error.message) };
+      } catch { /* ответ потерян: сервер мог сохранить. Сначала читаем, вслепую не повторяем */ }
+      try {
+        // после любого исхода сначала фактическое состояние с сервера
+        const f = await supabase.rpc(api.fees, { [api.key]: eventId });
+        if (f.error || !Array.isArray(f.data)) throw new Error('fees unavailable');
+        const rows = (f.data as FeeRow[]).map(x => ({ ...x, due: Number(x.due), paid: Number(x.paid) }));
+        const applied = ids.every(id => rows.some(x => x.player_id === id)) && rows.every(x => x.paid > 0 || x.due === amount);
+        setMsg(outcome === 'ok' ? { ok: true, text: tr('Взнос сохранен.') }
+          : outcome === 'conflict' ? { ok: false, text: tr('Взносы изменились. Загружены актуальные данные. Проверьте и сохраните снова.') }
+          : outcome !== 'unknown' ? { ok: false, text: outcome.error }
+          : applied ? { ok: true, text: tr('Взнос совпадает с сохраненным на сервере.') }
+          : { ok: false, text: tr('Сохранение не подтверждено. Взносы загружены с сервера, можно сохранить снова.') });
+        setFees(rows);
+        setN(x => x + 1);
+      } catch {
+        setMsg({ ok: false, text: outcome === 'ok' ? tr('Взнос сохранен, но список не обновился. Обновите экран.') : tr('Не удалось проверить сохранение. Обновите экран, прежде чем сохранять снова.') });
+      } finally {
+        saving.current = false;
+        setBusy(false);
+      }
     })();
   };
   const setLate = async () => {

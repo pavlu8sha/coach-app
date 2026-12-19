@@ -328,3 +328,32 @@ describe('«Оплаты за месяц»: сбой чтения режима �
     expect(fake.db.payments.length).toBe(before);
   });
 });
+
+describe('«Оплаты за месяц»: признак абонемента у группы (#1008, этап 2)', () => {
+  it('группа читается с признаком; признак сильнее названия в обе стороны', async () => {
+    seed();
+    fake.db.groups = [
+      { id: 'g1', name: 'U9', has_subscription: false },
+      { id: 'gi', name: 'Индивидуальные / вратарские', has_subscription: true },
+    ];
+    fake.db.players = [
+      { id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', status: 'active' },
+      { id: 'p4', full_name: 'Петров Индивид', group_id: 'gi', status: 'active' },
+    ];
+    render(<MonthPayments />);
+    expect(await screen.findByText('Петров Индивид')).toBeInTheDocument();
+    expect(screen.queryByText('Иванов Петр')).toBeNull();
+  });
+
+  it('признак не задан: индивидуальные и вратарские по названию остаются без абонемента', async () => {
+    seed();
+    fake.db.groups = [{ id: 'g1', name: 'U9', has_subscription: null }, { id: 'gi', name: 'Индивидуальные / вратарские', has_subscription: null }];
+    fake.db.players = [
+      { id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', status: 'active' },
+      { id: 'p4', full_name: 'Петров Индивид', group_id: 'gi', status: 'active' },
+    ];
+    render(<MonthPayments />);
+    expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
+    expect(screen.queryByText('Петров Индивид')).toBeNull();
+  });
+});

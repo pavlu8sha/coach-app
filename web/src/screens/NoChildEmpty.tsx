@@ -1,4 +1,4 @@
-import { useNavStore } from '../nav';
+import { dirtyGuard, useNavStore } from '../nav';
 import { currentUserId } from '../lib/auth';
 import { loadMyLinkRequests, type LinkReq } from '../lib/linkRequests';
 import { EmptyState } from '../ui/components';
@@ -44,11 +44,19 @@ const TEXT: Record<'schedule' | 'calendar', { none: string; pending: string; unk
 /** Переход в раздел «Ребенок» родителя, при необходимости сразу на вложенный экран (поиск или статусы запросов). */
 function useOpenChild() {
   const store = useNavStore();
-  return (screen?: 'hm.link' | 'hm.status') => {
-    // повторное нажатие не кладет в стек второй такой же экран
-    if (screen && !store.entries('home').some(e => e.screen === screen)) store.push('home', { screen });
-    store.selectRoot('home');
-  };
+  return (screen?: 'hm.link' | 'hm.status') => dirtyGuard.leave(() => {
+    const root = 'home';
+    const entries = store.entries(root);
+    // Оставляем только подходящую ветку. Иначе прежние «Мои заявки» или политика перекрывают цель.
+    // Поиск под статусом сохраняем: «Назад» вернет к его черновику, а не на другой экран.
+    const hasSearch = entries[1]?.screen === 'hm.link';
+    const parentDepth = screen === 'hm.status' && hasSearch ? 2 : 1;
+    const keepTarget = screen !== undefined && entries[parentDepth]?.screen === screen;
+    const depth = parentDepth + (keepTarget ? 1 : 0);
+    for (let i = entries.length; i > depth; i--) store.back(root);
+    if (screen && !keepTarget) store.push(root, { screen });
+    store.selectRoot(root);
+  });
 }
 
 export default function NoChildEmpty({ state, scope }: { state: NoChildLink; scope: 'schedule' | 'calendar' }) {
