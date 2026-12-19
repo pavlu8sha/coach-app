@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { coachError, fmtDate, groupInOrder, today } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { EmptyState, ListRow, Pill, SearchInput, Segmented } from '../ui/components';
@@ -10,43 +10,23 @@ import { clashConfirmed } from './bookingClash';
 import WaitlistList from './WaitlistList';
 import ExtraTargets, { TargetPicker, useGroups, type Pl } from './ExtraTargets';
 import { tr } from '../i18n';
-import { useWaive, waivedLine, waiveError, type Waived } from '../ui/WaiveSheet';
+import { useWaive, waivedLine, waiveError } from '../ui/WaiveSheet';
+import { completePaymentSnapshot, paymentKnown, paymentOf, paymentsFor, readServiceWaives, waiverManageable, waiverOf, type WaivePayment, type WaiveState } from '../lib/serviceWaiveState';
 
-interface Booking extends Waived { player_id: string; paid: boolean; attended: boolean | null; paid_amount: number | null; method: string | null; players: { full_name: string } | null }
+interface Booking extends WaivePayment { player_id: string; attended: boolean | null; players: { full_name: string } | null }
 interface Session { id: string; starts_on: string; starts_time: string | null; ends_time: string | null; amount: number; place: string | null; capacity?: number | null; cancelled_at?: string | null; cancel_reason?: string | null; extra_bookings: Booking[] }
 interface DebtRow { session_id: string; player_id: string; players: { full_name: string } | null; extra_sessions: { starts_on: string; amount: number; place: string | null } }
 
 const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
 const METHODS = [tr('Наличные'), tr('Перевод')];
-// Поля закрытия без оплаты (#723, 0351). До применения миграции колонок нет: читаем без них.
+// Базовый SELECT участвует в старом контракте #1299; закрытия читаем отдельно через scoped RPC.
 const BOOKING_COLS = 'player_id, paid, attended, paid_amount, method, players(full_name)';
-const WAIVE_COLS = 'waived_reason, waived_comment, waived_at';
-const WAIVER_FK = 'extra_bookings_waived_by_fkey';
-type ReadError = { message: string; code?: string; details?: string | null; hint?: string | null };
-type ReadResult<T> = { data: T | null; error: ReadError | null };
-
-const missingWaiveColumn = (e: ReadError) =>
-  (e.code === '42703' || e.code === 'PGRST204') && /\bwaived_(?:reason|comment|at)\b/i.test(e.message);
-const missingWaiverEmbed = (e: ReadError) =>
-  e.code === 'PGRST200' &&
-  (e.message.includes(WAIVER_FK) || e.details?.includes(WAIVER_FK) || e.hint?.includes(WAIVER_FK));
-
-// A stale author relationship needn't hide existing waiver history or count it as money.
-async function readBookings<T>(load: (cols: string) => PromiseLike<ReadResult<T>>, cols = BOOKING_COLS, withAuthor = true) {
-  const extended = `${cols}, ${withAuthor ? WAIVE_COLS : 'waived_reason'}`;
-  let r = await load(withAuthor ? `${extended}, waiver:users!${WAIVER_FK}(display_name)` : extended);
-  if (withAuthor && r.error && missingWaiverEmbed(r.error)) r = await load(extended);
-  if (r.error && missingWaiveColumn(r.error)) return { ...await load(cols), canWaive: false };
-  return { ...r, canWaive: !r.error };
-}
-
+type ReadError = { message: string; code?: string };
 // Don't infer that a migration is missing from an unrelated error or stale relationship cache.
 const loadError = (e: ReadError) =>
   e.code === '42P01' && /relation "(?:public\.)?extra_(?:sessions|bookings)" does not exist/i.test(e.message)
     ? tr('Модуль еще не установлен в базе (миграция 0035).')
     : coachError(e.message);
-/** Оплачено деньгами (закрытое без оплаты не в счет). */
-const paidMoney = (b: Booking) => b.paid && !b.waived_reason;
 const errText = (m: string): string => waiveError(m, errBase);
 const errBase = (m: string) =>
   m.includes('already booked') ? tr('Игрок уже записан.') : m.includes('session full') ? tr('Все места заняты (лимит из настроек).') : m.includes('booking is paid') ? tr('Сначала отмените оплату.') : m.includes('session has payments') ? tr('На тренировке есть оплаты: сумму менять и тренировку удалять нельзя.') : m.includes('session exists') ? tr('Тренировка на эту дату уже есть.') : m.includes('session cancelled') ? tr('Тренировка отменена.') : m.includes('attendance marked') ? tr('У части записей отмечено посещение «Был(а)». Сначала снимите отметки («—»), затем отмените тренировку.') : m.includes('bad capacity') ? tr('Вместимость: число от 1 до 100.') : m.includes('bad amount') ? tr('Сумма указана неверно.') : m.includes('end before start') ? tr('Окончание должно быть позже начала.') : m.includes('start required') ? tr('Укажите время начала.') : coachError(m);
@@ -67,31 +47,33 @@ export default function Extra() {
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [paying, setPaying] = useState<string | null>(null);
-  const [canWaive, setCanWaive] = useState(false);
+  const [waivers, setWaivers] = useState<WaiveState | null>(null);
   const { askWaive, waiveDialog } = useWaive();
 
   useEffect(() => {
     let active = true;
     void (async () => {
       if (tab === 'debt') {
-        const r = await readBookings(
-          cols => supabase.from('extra_bookings').select(cols).eq('paid', false).is('extra_sessions.cancelled_at', null).lte('extra_sessions.starts_on', today()).limit(1000),
-          'session_id, player_id, players(full_name), extra_sessions!inner(starts_on, amount, place)',
-          false,
-        );
+        const r = await supabase.from('extra_bookings').select('session_id, player_id, players(full_name), extra_sessions!inner(starts_on, amount, place)').eq('paid', false).is('extra_sessions.cancelled_at', null).lte('extra_sessions.starts_on', today()).limit(1000);
         if (!active) return;
         if (r.error) return setError(loadError(r.error));
-        setCanWaive(r.canWaive);
-        return setDebts((r.data ?? []) as unknown as DebtRow[]);
+        const rows = (r.data ?? []) as unknown as DebtRow[];
+        const state = await readServiceWaives('extra', rows.map(d => d.session_id), false, false);
+        if (!active) return;
+        if (state.mode === 'error') return setError(loadError(state.error));
+        setWaivers(state);
+        return setDebts(rows.filter(d => !waiverOf(state, d.session_id, d.player_id)));
       }
-      const r = await readBookings(cols => {
-        const q = supabase.from('extra_sessions').select(`id, starts_on, starts_time, ends_time, amount, place, capacity, cancelled_at, cancel_reason, extra_bookings(${cols})`);
-        return tab === 'next' ? q.gt('starts_on', today()).order('starts_on').limit(60) : q.lte('starts_on', today()).order('starts_on', { ascending: false }).limit(60);
-      });
+      const q = supabase.from('extra_sessions').select(`id, starts_on, starts_time, ends_time, amount, place, capacity, cancelled_at, cancel_reason, extra_bookings(${BOOKING_COLS})`);
+      const r = await (tab === 'next' ? q.gt('starts_on', today()).order('starts_on').limit(60) : q.lte('starts_on', today()).order('starts_on', { ascending: false }).limit(60));
       if (!active) return;
       if (r.error) return setError(loadError(r.error));
-      setCanWaive(r.canWaive);
-      setList((r.data ?? []) as unknown as Session[]);
+      const rows = (r.data ?? []) as unknown as Session[];
+      const state = await readServiceWaives('extra', rows.map(x => x.id), false);
+      if (!active) return;
+      if (state.mode === 'error') return setError(loadError(state.error));
+      setWaivers(state);
+      setList(rows);
     })().catch(() => { if (active) setError(coachError('')); });
     return () => { active = false; };
   }, [tab, reload]);
@@ -100,8 +82,14 @@ export default function Extra() {
   if (error) return <Failure title={tr('Не удалось загрузить тренировки')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   if (nav.top.screen === 'new') return <Form onBack={() => nav.back()} onDone={() => { nav.back(); done(); }} />;
   const open = nav.top.screen === 'session' ? list?.find(s => s.id === nav.top.params.id) : undefined;
-  if (open) return <View session={open} canWaiveInitially={canWaive} onBack={() => { nav.back(); done(); }} />;
+  if (open) return <View key={open.id} session={open} onBack={() => { nav.back(); done(); }} />;
 
+  const paymentBreakdown = (session: Session) => {
+    const all = waivers?.mode === 'legacy' ? session.extra_bookings : paymentsFor(waivers, session.id);
+    if (!all) return tr('Записано: {n}', { n: session.extra_bookings.length });
+    const closed = all.filter(b => waiverOf(waivers, session.id, b.player_id)).length;
+    return `${tr('Записано: {n}, оплатили:', { n: all.length })} ${all.filter(b => b.paid && !waiverOf(waivers, session.id, b.player_id)).length}${closed ? tr(', без оплаты: {n}', { n: closed }) : ''}`;
+  };
   const byPlayer = new Map<string, { name: string; sum: number; n: number; rows: DebtRow[] }>();
   (debts ?? []).forEach(d => {
     const cur = byPlayer.get(d.player_id) ?? { name: d.players?.full_name ?? tr('Игрок'), sum: 0, n: 0, rows: [] };
@@ -145,12 +133,12 @@ export default function Extra() {
               {[...v.rows].sort((x, y) => x.extra_sessions.starts_on.localeCompare(y.extra_sessions.starts_on)).map(d => (
                 <div key={d.session_id} style={{ marginTop: 8 }}>
                   <span>{fmtDate(d.extra_sessions.starts_on)} · {tr('Дополнительная')}{d.extra_sessions.place ? ` · ${d.extra_sessions.place}` : ''} · {gel(Number(d.extra_sessions.amount))}</span>
-                  <div className="ks-line" style={{ marginTop: 4 }}>
+                  {paymentKnown(waivers, d.session_id) ? <div className="ks-line" style={{ marginTop: 4 }}>
                     {[tr('Наличные'), tr('Перевод')].map(m => (
                       <button type="button" key={m} className="ks-btn secondary sm" style={{ flex: 1 }} disabled={paying !== null} aria-label={`${m}: ${v.name}, ${fmtDate(d.extra_sessions.starts_on)}`} onClick={() => void payDebt(d, m)}>{m}</button>
                     ))}
-                    {canWaive && <button type="button" className="ks-btn secondary sm" style={{ flex: 1 }} disabled={paying !== null} aria-label={`${tr('Без оплаты')}: ${v.name}, ${fmtDate(d.extra_sessions.starts_on)}`} onClick={() => void waiveDebt(d)}>{tr('Без оплаты')}</button>}
-                  </div>
+                    {waiverManageable(waivers, d.session_id) && <button type="button" className="ks-btn secondary sm" style={{ flex: 1 }} disabled={paying !== null} aria-label={`${tr('Без оплаты')}: ${v.name}, ${fmtDate(d.extra_sessions.starts_on)}`} onClick={() => void waiveDebt(d)}>{tr('Без оплаты')}</button>}
+                  </div> : <p className="muted">{tr('Статус оплаты недоступен')}</p>}
                 </div>
               ))}
             </div>
@@ -165,7 +153,7 @@ export default function Extra() {
           <details className="ks-group" key={day}>
             <summary><div className="ks-line"><b>{fmtDate(day)}</b><span className="muted">{tr('{itemsN} тр.', { itemsN: items.length })}</span></div></summary>
             {items.map(s => (
-              <ListRow key={s.id} avatar="Д" title={`${fmtDate(s.starts_on)}${timeSpan(s)} · ${gel(Number(s.amount))}`} sub={[s.place ?? tr('место не указано'), `${tr('Записано: {n}, оплатили:', { n: s.extra_bookings.length })} ${s.extra_bookings.filter(paidMoney).length}${s.extra_bookings.some(b => b.waived_reason) ? tr(', без оплаты: {n}', { n: s.extra_bookings.filter(b => b.waived_reason).length }) : ''}`]} end={s.cancelled_at ? <Pill tone="danger">{tr('Отменена')}</Pill> : undefined} onClick={() => nav.push('session', { id: s.id })} />
+              <ListRow key={s.id} avatar="Д" title={`${fmtDate(s.starts_on)}${timeSpan(s)} · ${gel(Number(s.amount))}`} sub={[s.place ?? tr('место не указано'), paymentBreakdown(s)]} end={s.cancelled_at ? <Pill tone="danger">{tr('Отменена')}</Pill> : undefined} onClick={() => nav.push('session', { id: s.id })} />
             ))}
           </details>
         ))
@@ -210,9 +198,13 @@ function Form({ onBack, onDone }: { onBack: () => void; onDone: () => void }) {
   );
 }
 
-function View({ session, canWaiveInitially, onBack }: { session: Session; canWaiveInitially: boolean; onBack: () => void }) {
-  const [bookings, setBookings] = useState<Booking[]>(session.extra_bookings);
-  const [canWaive, setCanWaive] = useState(canWaiveInitially);
+function View({ session, onBack }: { session: Session; onBack: () => void }) {
+  const [bookings, setBookings] = useState<Booking[] | null>(null);
+  const [waivers, setWaivers] = useState<WaiveState | null>(null);
+  const readId = useRef(0);
+  const mounted = useRef(false);
+  const canWaive = waiverManageable(waivers, session.id);
+  const known = paymentKnown(waivers, session.id);
   const [q, setQ] = useState('');
   const [found, setFound] = useState<{ id: string; full_name: string }[]>([]);
   const [date, setDate] = useState(session.starts_on);
@@ -231,12 +223,28 @@ function View({ session, canWaiveInitially, onBack }: { session: Session; canWai
   const { askWaive, waiveDialog } = useWaive();
 
   const refresh = async () => {
-    const r = await readBookings(cols => supabase.from('extra_bookings').select(cols).eq('session_id', session.id));
-    if (!r.error) {
-      setCanWaive(r.canWaive);
-      setBookings((r.data ?? []) as unknown as Booking[]);
+    if (!mounted.current) return;
+    const id = ++readId.current;
+    setWaivers(null);
+    try {
+      const [r, state] = await Promise.all([
+        supabase.from('extra_bookings').select(BOOKING_COLS).eq('session_id', session.id),
+        readServiceWaives('extra', [session.id], true),
+      ]);
+      if (!mounted.current || id !== readId.current) return;
+      if (r.error) return setWaivers({ mode: 'error', error: r.error });
+      const fresh = (r.data ?? []) as unknown as Booking[];
+      setBookings(fresh);
+      setWaivers(completePaymentSnapshot(state, session.id, fresh.map(b => b.player_id)));
+    } catch {
+      if (mounted.current && id === readId.current) setWaivers({ mode: 'error', error: { message: '' } });
     }
   };
+  useEffect(() => {
+    mounted.current = true;
+    void refresh();
+    return () => { mounted.current = false; readId.current += 1; };
+  }, [session.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (gone) onBack(); }, [gone]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -288,15 +296,17 @@ function View({ session, canWaiveInitially, onBack }: { session: Session; canWai
     if (!(await ask({ title: tr('Снять закрытие без оплаты?'), lines: [[tr('Игрок'), b.players?.full_name ?? tr('Игрок')], [tr('Сумма'), gel(Number(session.amount))]], note: tr('Тренировка снова станет неоплаченной и попадет в долг. Касса не меняется.'), confirmLabel: tr('Снять закрытие') }))) return;
     await run(b.player_id, () => supabase.rpc('extra_set_paid', { s: session.id, p: b.player_id, is_paid: false }));
   };
-  const togglePaid = async (b: Booking) => {
-    if (b.paid && !(await ask({ title: tr('Отменить оплату?'), lines: [[tr('Игрок'), b.players?.full_name ?? tr('Игрок')], [tr('Сумма'), gel(Number(b.paid_amount ?? 0))]], note: tr('Тренировка снова станет неоплаченной.'), confirmLabel: tr('Отменить оплату'), danger: true }))) return;
-    await run(b.player_id, () => supabase.rpc('extra_set_paid', { s: session.id, p: b.player_id, is_paid: !b.paid, mth: method }));
+  const togglePaid = async (b: Booking, payment: WaivePayment) => {
+    if (payment.paid && !(await ask({ title: tr('Отменить оплату?'), lines: [[tr('Игрок'), b.players?.full_name ?? tr('Игрок')], [tr('Сумма'), gel(Number(payment.paid_amount ?? 0))]], note: tr('Тренировка снова станет неоплаченной.'), confirmLabel: tr('Отменить оплату'), danger: true }))) return;
+    await run(b.player_id, () => supabase.rpc('extra_set_paid', { s: session.id, p: b.player_id, is_paid: !payment.paid, mth: method }));
   };
 
   if (gone) return null;
-  const anyPaid = bookings.some(b => b.paid);
+  // The existing server guard protects closed bookings from amount edits/deletion, including waivers.
+  const hasClosure = bookings?.some(b => paymentOf(waivers, session.id, b)?.paid);
+  const hasPayment = bookings?.some(b => paymentOf(waivers, session.id, b)?.paid && !waiverOf(waivers, session.id, b.player_id));
   const cancelled = !!session.cancelled_at;
-  const sorted = [...bookings].sort((a, b) => (a.players?.full_name ?? '').localeCompare(b.players?.full_name ?? '', 'ru'));
+  const sorted = [...(bookings ?? [])].sort((a, b) => (a.players?.full_name ?? '').localeCompare(b.players?.full_name ?? '', 'ru'));
   return (
     <main className="page">
       <BackNav onBack={onBack} managed />
@@ -306,35 +316,40 @@ function View({ session, canWaiveInitially, onBack }: { session: Session; canWai
       {msg && <p className={msg.ok ? 'muted' : 'error'}>{msg.text}</p>}
 
       <h3 className="ks-section-title">{tr('Записанные')}</h3>
-      <label className="field">{tr('Способ оплаты')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option>{METHODS.map(m => <option key={m}>{m}</option>)}</select></label>
-      {sorted.length === 0 ? <p className="muted">{tr('Пока никого.')}</p> : sorted.map(b => (
-        <div className="ks-card" key={b.player_id}>
+      {!known && (waivers?.mode === 'error'
+        ? <div role="alert" className="ks-callout">{tr('Статус оплаты недоступен')} <button type="button" className="ks-link" onClick={() => void refresh()}>{tr('Повторить')}</button></div>
+        : <p className="muted" role="status">{waivers ? tr('Статус оплаты недоступен') : tr('Загрузка…')}</p>)}
+      {known && <label className="field">{tr('Способ оплаты')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option>{METHODS.map(m => <option key={m}>{m}</option>)}</select></label>}
+      {!bookings ? null : sorted.length === 0 ? <p className="muted">{tr('Пока никого.')}</p> : sorted.map(b => {
+        const waived = waiverOf(waivers, session.id, b.player_id);
+        const payment = paymentOf(waivers, session.id, b);
+        return <div className="ks-card" key={b.player_id}>
           <div className="ks-line">
             <b style={{ overflowWrap: 'anywhere' }}>{b.players?.full_name ?? tr('Игрок')}</b>
             {ineligible.includes(b.player_id) && <Pill tone="warning">{tr('Не из целевой группы')}</Pill>}
-            <Pill tone={b.paid ? 'success' : 'danger'} dot>{b.waived_reason ? tr('Без оплаты') : b.paid ? `${gel(Number(b.paid_amount ?? session.amount))}${b.method ? ` · ${tr(b.method)}` : ''}` : tr('Не оплачено')}</Pill>
+            {payment && <Pill tone={payment.paid || waived ? 'success' : 'danger'} dot>{waived ? tr('Без оплаты') : payment.paid ? `${gel(Number(payment.paid_amount ?? session.amount))}${payment.method ? ` · ${tr(payment.method)}` : ''}` : tr('Не оплачено')}</Pill>}
           </div>
-          {b.waived_reason && <p className="ks-muted" style={{ fontSize: 13, margin: '4px 0 0', overflowWrap: 'anywhere' }}>{waivedLine(b)}</p>}
+          {waived?.waived_reason && <p className="ks-muted" style={{ fontSize: 13, margin: '4px 0 0', overflowWrap: 'anywhere' }}>{waivedLine(waived)}</p>}
           {!cancelled && <div style={{ marginTop: 8 }}>
             <Segmented label={tr('Посещение: {x}', { x: b.players?.full_name ?? '' })} value={b.attended === true ? 'yes' : b.attended === false ? 'no' : 'none'} onChange={v => void run('t' + b.player_id, () => supabase.rpc('extra_set_attended', { s: session.id, p: b.player_id, was: v === 'yes' ? true : v === 'no' ? false : null }))} items={[{ value: 'yes', label: tr('Был(а)') }, { value: 'no', label: tr('Нет') }, { value: 'none', label: '—' }]} />
           </div>}
           {!cancelled && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
-            {b.waived_reason ? (
-              <button type="button" className="ks-btn secondary" style={{ width: 'auto' }} disabled={busy === b.player_id} onClick={() => void unwaive(b)}>{tr('Снять закрытие')}</button>
+            {payment && (waived ? (
+              canWaive && <button type="button" className="ks-btn secondary" style={{ width: 'auto' }} disabled={busy === b.player_id} onClick={() => void unwaive(b)}>{tr('Снять закрытие')}</button>
             ) : (
-              <button type="button" className="ks-btn secondary" style={{ width: 'auto' }} disabled={busy === b.player_id || (!b.paid && !method)} onClick={() => void togglePaid(b)}>
-                {b.paid ? tr('Отменить оплату') : tr('Отметить оплату')}
+              <button type="button" className="ks-btn secondary" style={{ width: 'auto' }} disabled={busy === b.player_id || (!payment.paid && !method)} onClick={() => void togglePaid(b, payment)}>
+                {payment.paid ? tr('Отменить оплату') : tr('Отметить оплату')}
               </button>
-            )}
-            {canWaive && !b.paid && Number(session.amount) > 0 && (
+            ))}
+            {canWaive && payment && !waived && !payment.paid && Number(session.amount) > 0 && (
               <button type="button" className="ks-btn secondary" style={{ width: 'auto' }} disabled={busy === b.player_id} onClick={() => void waive(b)}>{tr('Закрыть без оплаты')}</button>
             )}
-            {!b.paid && (
+            {payment && !payment.paid && !waived && (
               <button type="button" className="ks-btn secondary" style={{ width: 'auto' }} disabled={busy === b.player_id} onClick={() => void run(b.player_id, () => supabase.rpc('extra_remove_player', { s: session.id, p: b.player_id }))}>{tr('Убрать')}</button>
             )}
           </div>}
-        </div>
-      ))}
+        </div>;
+      })}
 
       {cancelled ? null : <>
       <ExtraTargets sessionId={session.id} onIneligible={setIneligible} />
@@ -352,7 +367,7 @@ function View({ session, canWaiveInitially, onBack }: { session: Session; canWai
 
       <h3 className="ks-section-title">{tr('Тренировка')}</h3>
       <label className="field">{tr('Дата')}<input type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
-      <label className="field">{tr('Сумма, ₾')}<input inputMode="decimal" value={amount} disabled={anyPaid} onChange={e => setAmount(e.target.value)} /></label>
+      <label className="field">{tr('Сумма, ₾')}<input inputMode="decimal" value={amount} disabled={!known || hasClosure} onChange={e => setAmount(e.target.value)} /></label>
       <label className="field">{tr('Место')}<input value={place} maxLength={80} onChange={e => setPlace(e.target.value)} /></label>
       <button type="button" className="ks-btn" disabled={busy === 'edit' || !date || Number.isNaN(Number(amount.replace(',', '.')))} onClick={() => void run('edit', () => supabase.rpc('extra_edit_session', { s: session.id, d: date, amt: Number(amount.replace(',', '.')), plc: place }), tr('Сохранено.'))}>{tr('Сохранить')}</button>
       <h3 className="ks-section-title">{tr('Время')}</h3>
@@ -366,7 +381,7 @@ function View({ session, canWaiveInitially, onBack }: { session: Session; canWai
       <label className="field">{tr('Причина (необязательно)')}<input value={reason} maxLength={200} onChange={e => setReason(e.target.value)} /></label>
       <button type="button" className="ks-btn secondary" disabled={busy === 'cancel'} onClick={() => void cancelSession()}>{tr('Отменить тренировку')}</button>
       <div style={{ height: 8 }} />
-      <button type="button" className="ks-btn secondary" disabled={anyPaid || busy === 'del'} onClick={() => void deleteSession()}>{anyPaid ? tr('Удалить нельзя: есть оплаты') : tr('Удалить тренировку')}</button>
+      <button type="button" className="ks-btn secondary" disabled={!known || hasClosure || busy === 'del'} onClick={() => void deleteSession()}>{known && hasClosure ? (hasPayment ? tr('Удалить нельзя: есть оплаты') : tr('Удалить нельзя: есть закрытые записи')) : tr('Удалить тренировку')}</button>
       </>}
       {confirmDialog}
       {waiveDialog}
