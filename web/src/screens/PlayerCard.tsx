@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { errMsg, fmtDate, hasSubscription, playerTeam, today } from '../lib/coach';
 import { seasonStart } from '../lib/seasonStats';
 import { afterLeftMonthTest, pausedMonthTest, playerAddedDay, type PlayerStatus, type StatusLogPoint } from '../lib/playerStatus';
@@ -8,7 +8,8 @@ import { BackNav } from '../ui/nav';
 import { useNavState } from '../nav';
 import { PlayerDues } from './CashDesk';
 import PlayerStatusPanel from './PlayerStatusPanel';
-import PlayerPayMode, { resetPayModeMemo } from './PlayerPayMode';
+import PlayerPayMode from './PlayerPayMode';
+import { playerMemoSlot, usePlayerMemoViewActive, type PlayerCardMemoScope } from '../lib/playerCardMemo';
 import { Failure, Loading } from './Message';
 import { EquipmentTab, MatchesTab, PointsTab, SessionsTab } from './PlayerCardTabs';
 import PlayerAttendanceTab from './PlayerAttendanceTab';
@@ -46,28 +47,27 @@ export interface CardPlayer extends PlayerForm { id: string; external_id: string
 // Запомненные данные карточки (запись 18.12.2026): возврат из «Изменить данные» рисует карточку сразу полной высоты,
 // без заглушки вместо месяцев, а свежие данные подтягиваются тихо. docs/UI_PLAYER_CARD_BLINK_2026-12-18_ACCEPTANCE.md
 interface CardMemo { prices: Price[]; pays: Pay[]; subs: Map<string, Sub>; created: string | null; addedLimited: boolean; endsOn: string | null; payMode: PayMode | null; payModeFailed: boolean; shirt: string | null; statusLog: StatusLogPoint[]; photo: string | null }
-const cardMemo = new Map<string, Partial<CardMemo>>();
-let memoUser: string | undefined;
-let memoListening = false;
-/** Забыть запомненные карточки и типы оплаты: при выходе из аккаунта, смене пользователя и в тестах. */
-export function resetPlayerCardMemo(): void { cardMemo.clear(); memoUser = undefined; resetPayModeMemo(); }
-function remember(playerId: string, part: Partial<CardMemo>): void {
-  if (!memoListening) {
-    memoListening = true;
-    supabase.auth.onAuthStateChange?.((ev: string, session: { user?: { id?: string } } | null) => {
-      const id = session?.user?.id;
-      if (ev === 'SIGNED_OUT' || (id && memoUser && id !== memoUser)) resetPlayerCardMemo();
-      if (ev !== 'SIGNED_OUT' && id) memoUser = id;
-    });
-  }
-  cardMemo.set(playerId, { ...cardMemo.get(playerId), ...part });
+const cardMemo = playerMemoSlot<Partial<CardMemo>>();
+type Props = { player: CardPlayer; onBack: () => void; onEdit: () => void; onStatus?: (s: PlayerStatus) => void; managed?: boolean; memoScope?: PlayerCardMemoScope; playerClubId?: string | null };
+
+// managed: карточка открыта через стек навигации (Players), ее «Назад» зарегистрирован слоем навигации
+export default function PlayerCard(props: Props) {
+  return <PlayerCardInner key={`${props.memoScope?.epoch ?? 0}:${props.player.id}:${props.playerClubId ?? ''}`} {...props} />;
 }
 
-// Карточка игрока для администратора: данные и абонемент по месяцам сезона с быстрым платежом.
-// managed: карточка открыта через стек навигации (Players), ее «Назад» зарегистрирован слоем навигации
-export default function PlayerCard({ player, onBack, onEdit, onStatus, managed }: { player: CardPlayer; onBack: () => void; onEdit: () => void; onStatus?: (s: PlayerStatus) => void; managed?: boolean }) {
+function PlayerCardInner({ player, onBack, onEdit, onStatus, managed, memoScope, playerClubId }: Props) {
+  const activeView = usePlayerMemoViewActive(memoScope);
+  const canMemo = memoScope?.allows(playerClubId) ?? false;
+  const [memo] = useState(() => canMemo ? memoScope?.read(cardMemo, player.id) : undefined);
+  const snapshot = useRef<Partial<CardMemo>>(memo ?? {});
+  const remember = useCallback((part: Partial<CardMemo>) => {
+    if (!activeView()) return;
+    snapshot.current = { ...snapshot.current, ...part };
+    if (canMemo && snapshot.current.pays !== undefined && !snapshot.current.payModeFailed) {
+      memoScope?.write(cardMemo, player.id, snapshot.current);
+    }
+  }, [activeView, canMemo, player.id, memoScope]);
   const [status, setStatus] = useState<PlayerStatus>(player.status);
-  const [memo] = useState(() => cardMemo.get(player.id)); // данные прошлого открытия этого игрока: первый кадр без заглушки
   const nextDue = nextMonthDueFor(useClubSettings().values); // следующий месяц красный только с N-го числа (по умолчанию 22), раньше это оплата вперед (0230)
   const months = useMemo(() => {
     const out: string[] = [];
@@ -93,54 +93,76 @@ export default function PlayerCard({ player, onBack, onEdit, onStatus, managed }
   const [tab, setTab] = useNavState<'sub' | 'dues' | 'sessions' | 'attend' | 'equip' | 'matches' | 'points'>('tab', 'sub', { persist: { kind: 'enum', values: ['sub', 'dues', 'sessions', 'attend', 'equip', 'matches', 'points'] } });
 
   useEffect(() => {
-    void (async () => {
+    let live = true;
+    const active = () => live && activeView();
+    const fail = (cause: unknown) => {
+      if (!active()) return;
+      snapshot.current = {};
+      memoScope?.forget(player.id);
+      setError(errMsg(cause));
+    };
+    if (active()) void (async () => {
       const pr = await supabase.from('prices').select('group_id, amount, valid_from, valid_to').eq('kind', 'subscription');
+      if (!active()) return;
       const pay = await supabase.from('payments').select('amount, paid_on, pay_month').eq('player_id', player.id).gte('pay_month', DEBT_START).limit(1000);
+      if (!active()) return;
       const sb = await supabase.from('subscriptions').select('player_id, month, discount, written_off, closed_kind, closed_reason').eq('player_id', player.id);
+      if (!active()) return;
       let cr = await supabase.from('players').select('created_at, ends_on, external_id, joined_on').eq('id', player.id).maybeSingle();
+      if (!active()) return;
       if (cr.error && isMissingColumn(cr.error)) cr = await supabase.from('players').select('created_at, ends_on, external_id').eq('id', player.id).maybeSingle(); // 0251 еще не применена
+      if (!active()) return;
+      const bad = pr.error ?? pay.error ?? sb.error ?? cr.error ?? (cr.data ? null : { message: tr('Игрок не найден') });
+      if (bad) { fail(bad); return; }
       let pm: PayMode | null = null;
       let pmFailed = false;
-      try { pm = await loadPayMode(player.id); setPayMode(pm); setPayModeFailed(false); } catch { pmFailed = true; setPayModeFailed(true); } // 0200/0229: «Платит за визит» и дата возврата; сбой — явное сообщение, не «абонемент»
-      const d = cr.error ? null : playerAddedDay((cr.data as { created_at?: string } | null)?.created_at, (cr.data as { external_id?: string | null } | null)?.external_id, (cr.data as { joined_on?: string | null } | null)?.joined_on);
-      const createdM = d ? `${d.slice(0, 7)}-01` : null;
-      setCreated(createdM); setAddedLimited(!!d);
-      const ends = cr.error ? null : (cr.data as { ends_on?: string | null } | null)?.ends_on ?? null;
-      if (!cr.error) setEndsOn(ends);
+      try { pm = await loadPayMode(player.id); } catch { pmFailed = true; }
+      if (!active()) return;
       const eq = await supabase.from('equipment_orders').select('number, ordered_on').eq('player_id', player.id);
-      const sh = eq.error ? null : ((eq.data ?? []) as { number: string | null; ordered_on: string | null }[]).sort((a, b) => (b.ordered_on ?? '').localeCompare(a.ordered_on ?? '')).map(o => (o.number ?? '').trim()).find(Boolean) ?? null;
-      if (!eq.error) setShirt(sh);
-      const bad = pr.error ?? pay.error ?? sb.error ?? cr.error ?? (cr.data ? null : { message: tr('Игрок не найден') }); // нет даты добавления (ошибка или нет строки) — не снимаем ограничение 0248, показываем ошибку
-      if (bad) return setError(errMsg(bad));
+      if (!active()) return;
+      const sh = eq.error ? snapshot.current.shirt ?? null : ((eq.data ?? []) as { number: string | null; ordered_on: string | null }[]).sort((a, b) => (b.ordered_on ?? '').localeCompare(a.ordered_on ?? '')).map(o => (o.number ?? '').trim()).find(Boolean) ?? null;
+      const row = cr.data as { created_at?: string; ends_on?: string | null; external_id?: string | null; joined_on?: string | null };
+      const d = playerAddedDay(row.created_at, row.external_id, row.joined_on);
+      const createdM = d ? `${d.slice(0, 7)}-01` : null;
+      const ends = row.ends_on ?? null;
       const nextPrices = ((pr.data ?? []) as Price[]).map(x => ({ ...x, amount: Number(x.amount) }));
       const nextPays = ((pay.data ?? []) as Pay[]).map(x => ({ ...x, amount: Number(x.amount) }));
       const nextSubs = new Map(((sb.data ?? []) as (Sub & { month: string })[]).map(x => [x.month, x]));
-      setPrices(nextPrices);
-      setPays(nextPays);
-      setSubs(nextSubs);
-      remember(player.id, { prices: nextPrices, pays: nextPays, subs: nextSubs, created: createdM, addedLimited: !!d, endsOn: ends, payMode: pm, payModeFailed: pmFailed, shirt: eq.error ? cardMemo.get(player.id)?.shirt ?? null : sh });
-    })();
-  }, [player.id, reload]);
-
-  useEffect(() => {
-    void supabase.from('player_status_log').select('status, on_date, created_at').eq('player_id', player.id).limit(200).then(r => {
-      const log = !r.error ? ((r.data ?? []) as StatusLogPoint[]) : [];
-      setStatusLog(log);
-      remember(player.id, { statusLog: log });
-    });
-  }, [player.id, status, reload]);
+      setCreated(createdM); setAddedLimited(!!d); setEndsOn(ends);
+      setPayMode(pm); setPayModeFailed(pmFailed); setShirt(sh);
+      setPrices(nextPrices); setPays(nextPays); setSubs(nextSubs);
+      if (pmFailed) memoScope?.forget(player.id);
+      remember({ prices: nextPrices, pays: nextPays, subs: nextSubs, created: createdM, addedLimited: !!d, endsOn: ends, payMode: pm, payModeFailed: pmFailed, shirt: sh });
+    })().catch(fail);
+    return () => { live = false; };
+  }, [player.id, reload, activeView, memoScope, remember]);
 
   useEffect(() => {
     let live = true;
-    setPhoto(cardMemo.get(player.id)?.photo ?? null);
-    void (async () => {
-      const r = await supabase.rpc('player_photo_get', { p: player.id });
-      if (live && !r.error) { const ph = ((r.data ?? {}) as { photo?: string | null }).photo ?? null; setPhoto(ph); remember(player.id, { photo: ph }); }
-    })();
+    const publish = (log: StatusLogPoint[]) => {
+      if (!live || !activeView()) return;
+      setStatusLog(log);
+      remember({ statusLog: log });
+    };
+    if (activeView()) Promise.resolve(supabase.from('player_status_log').select('status, on_date, created_at').eq('player_id', player.id).limit(200))
+      .then(r => publish(!r.error ? ((r.data ?? []) as StatusLogPoint[]) : []), () => publish([]));
     return () => { live = false; };
-  }, [player.id]);
-  useEffect(() => { prefetchPoints(player.id); }, [player.id]); // вкладка «Баллы» открывается без пустого экрана
+  }, [player.id, status, reload, activeView, remember]);
 
+  useEffect(() => {
+    let live = true;
+    if (activeView()) void (async () => {
+      const r = await supabase.rpc('player_photo_get', { p: player.id });
+      if (live && activeView() && !r.error) {
+        const photo = ((r.data ?? {}) as { photo?: string | null }).photo ?? null;
+        setPhoto(photo); remember({ photo });
+      }
+    })().catch(() => { /* Photo is optional. */ });
+    return () => { live = false; };
+  }, [player.id, activeView, remember]);
+  useEffect(() => { if (activeView()) prefetchPoints(player.id); }, [player.id, activeView]); // вкладка «Баллы» открывается без пустого экрана
+
+  if (memoScope && !memoScope.active()) return null;
   if (error) return <Failure title={tr('Не удалось загрузить игрока')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={<BackNav onBack={onBack} managed={managed} />} />;
   const payMonths = (pays ?? []).map(x => ({ amount: x.amount, month: x.pay_month ?? x.paid_on.slice(0, 7) + '-01' }));
   const isPausedMonth = pausedMonthTest(statusLog);
@@ -161,8 +183,8 @@ export default function PlayerCard({ player, onBack, onEdit, onStatus, managed }
           <p className="muted">{player.birth_date ? tr('Дата рождения: {x}', { x: fmtDate(player.birth_date) }) : tr('Дата рождения не указана')}</p>
         </div>
       </div>
-      <PlayerStatusPanel playerId={player.id} status={status} externalId={player.external_id} onChanged={st => { setStatus(st); onStatus?.(st); }} />
-      <PlayerPayMode playerId={player.id} />
+      <PlayerStatusPanel playerId={player.id} status={status} externalId={player.external_id} onChanged={st => { if (activeView()) { setStatus(st); onStatus?.(st); } }} />
+      <PlayerPayMode playerId={player.id} memoScope={memoScope} playerClubId={playerClubId} />
       <button type="button" className="ks-btn secondary" onClick={onEdit}>{tr('Изменить данные')}</button>
 
       <Segmented label={tr('Раздел карточки')} value={tab} onChange={setTab} items={[
@@ -195,7 +217,7 @@ export default function PlayerCard({ player, onBack, onEdit, onStatus, managed }
         const sub = subs.get(m);
         const paidUp = !!sub?.written_off || !!sub?.discount || (tariff !== null && got >= tariff);
         return (
-          <Row key={`${m}|${got}`} player={{ id: player.id, full_name: player.full_name }} title={monthName(m)} month={m} tariff={tariff} got={got} sub={sub} paidUp={paidUp} advance={m > monthIso(new Date()) && !nextDue} open={openMonth === m} onOpen={() => setOpenMonth(openMonth === m ? null : m)} onSaved={() => { setOpenMonth(null); setReload(n => n + 1); }} />
+          <Row key={`${m}|${got}`} player={{ id: player.id, full_name: player.full_name }} title={monthName(m)} month={m} tariff={tariff} got={got} sub={sub} paidUp={paidUp} advance={m > monthIso(new Date()) && !nextDue} open={openMonth === m} onOpen={() => setOpenMonth(openMonth === m ? null : m)} onSaved={() => { if (activeView()) { setOpenMonth(null); setReload(n => n + 1); } }} />
         );
       }))}
     </main>

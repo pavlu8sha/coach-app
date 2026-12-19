@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
-import { coachError, fmtDate, today } from '../lib/coach';
+import { useEffect, useRef, useState } from 'react';
+import { coachError, errMsg, fmtDate, today } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { loadPayMode, type PayMode } from '../lib/payMode';
 import { tr } from '../i18n';
+import { playerMemoSlot, usePlayerMemoViewActive, type PlayerCardMemoScope } from '../lib/playerCardMemo';
 
 // Тип оплаты игрока в карточке (миграция 0200): «Абонемент» или «Платит за визит» (20 ₾ за каждое посещение, без долга по абонементу).
 // Меняет администратор (player_set_pay_mode). Старые оплаты в абонемент остаются как есть. Итог за месяц: только факт, без сравнения «выгоды».
@@ -15,14 +16,20 @@ interface Month { visits: number; guest_visits?: number; accrued: number; paid: 
 const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
 const MONTHS = [tr('январь'), tr('февраль'), tr('март'), tr('апрель'), tr('май'), tr('июнь'), tr('июль'), tr('август'), tr('сентябрь'), tr('октябрь'), tr('ноябрь'), tr('декабрь')];
 
-// Запомненный тип оплаты (запись 18.12.2026): при возврате на карточку панель видна в первом кадре и не сдвигает страницу
-const payModeMemo = new Map<string, { mode: Mode | null; month: Month | null }>();
-/** Забыть запомненные типы оплаты (выход из аккаунта и тесты: через resetPlayerCardMemo). */
-export function resetPayModeMemo(): void { payModeMemo.clear(); }
+const payModeMemo = playerMemoSlot<{ mode: Mode | null; month: Month | null; period: string }>();
+type Props = { playerId: string; memoScope?: PlayerCardMemoScope; playerClubId?: string | null };
 
-export default function PlayerPayMode({ playerId }: { playerId: string }) {
-  const [mode, setMode] = useState<Mode | null>(() => payModeMemo.get(playerId)?.mode ?? null);
-  const [month, setMonth] = useState<Month | null>(() => payModeMemo.get(playerId)?.month ?? null);
+export default function PlayerPayMode(props: Props) {
+  return <PlayerPayModeInner key={`${props.memoScope?.epoch ?? 0}:${props.playerId}:${props.playerClubId ?? ''}`} {...props} />;
+}
+
+function PlayerPayModeInner({ playerId, memoScope, playerClubId }: Props) {
+  const m1 = today().slice(0, 8) + '01';
+  const activeView = usePlayerMemoViewActive(memoScope);
+  const canMemo = memoScope?.allows(playerClubId) ?? false;
+  const [initial] = useState(() => canMemo ? memoScope?.read(payModeMemo, playerId) : undefined);
+  const [mode, setMode] = useState<Mode | null>(initial?.mode ?? null);
+  const [summary, setSummary] = useState(initial?.period === m1 ? initial : undefined);
   const [editing, setEditing] = useState(false);
   const [date, setDate] = useState(today());
   const [returnDate, setReturnDate] = useState(nextMonthFirst());
@@ -30,37 +37,62 @@ export default function PlayerPayMode({ playerId }: { playerId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [reload, setReload] = useState(0);
-  const m1 = today().slice(0, 8) + '01';
+  const generation = useRef(0);
+  const month = summary?.period === m1 ? summary.month : null;
 
   useEffect(() => {
-    let alive = true; // ответ устаревшей загрузки (другой игрок, «Повторить», смена типа) состояние не перезаписывает
-    void (async () => {
-      // без миграции 0200 колонок нет: панель просто не показывается
-      let md: Mode | null;
-      try { md = await loadPayMode(playerId); } catch { if (alive) { setLoadError(true); setMode(null); } return; }
-      if (!alive) return;
-      setLoadError(false);
-      if (!md) { payModeMemo.set(playerId, { mode: null, month: null }); return setMode(null); }
-      setMode(md);
-      if (md.pay_mode === 'per_visit' || (md.pay_mode_until && md.pay_mode_until > today())) {
-        const s = await supabase.rpc('player_visit_month', { p: playerId, m: m1 });
-        if (alive && !s.error && s.data) setMonth(s.data as Month);
-        payModeMemo.set(playerId, { mode: md, month: !s.error && s.data ? (s.data as Month) : payModeMemo.get(playerId)?.month ?? null });
-      } else { setMonth(null); payModeMemo.set(playerId, { mode: md, month: null }); }
-    })();
-    return () => { alive = false; };
-  }, [playerId, reload, m1]);
+    let live = true;
+    const request = generation.current;
+    const active = () => live && activeView() && request === generation.current;
+    if (active()) void (async () => {
+      const md = await loadPayMode(playerId);
+      if (!active()) return;
+      const needsReport = md && (md.pay_mode === 'per_visit' || (md.pay_mode_until && md.pay_mode_until > today()));
+      const cached = canMemo ? memoScope?.read(payModeMemo, playerId) : undefined;
+      const warm = needsReport && cached?.period === m1 && cached.mode
+        && cached.mode.pay_mode === md.pay_mode && cached.mode.pay_mode_from === md.pay_mode_from
+        && (cached.mode.pay_mode_until ?? null) === (md.pay_mode_until ?? null) ? cached.month : null;
+      const publish = (month: Month | null) => {
+        const value = { mode: md, month, period: m1 };
+        setSummary(value);
+        if (canMemo) memoScope?.write(payModeMemo, playerId, value);
+      };
+      setLoadError(false); setMode(md); publish(warm);
+      if (!needsReport) return;
+      let month: Month | null = null;
+      try {
+        const report = await supabase.rpc('player_visit_month', { p: playerId, m: m1 });
+        if (!report.error && report.data) month = report.data as Month;
+      } catch { /* The optional report does not change the confirmed mode. */ }
+      if (active()) publish(month);
+    })().catch(() => {
+      if (!active()) return;
+      memoScope?.forget(playerId);
+      setLoadError(true); setMode(null); setSummary(undefined);
+    });
+    return () => { live = false; };
+  }, [playerId, reload, m1, activeView, memoScope, canMemo]);
 
   const save = async (next: 'subscription' | 'per_visit') => {
+    if (!activeView() || busy) return;
     setBusy(true);
     setError(null);
-    const r = await supabase.rpc('player_set_pay_mode', { p: playerId, mode: next, from_d: next === 'per_visit' ? date : returnDate });
-    setBusy(false);
-    if (r.error) return setError(r.error.message.includes('date in the future') ? tr('Дата не может быть в будущем.') : coachError(r.error.message));
-    setEditing(false);
-    setReload(n => n + 1);
+    try {
+      const r = await supabase.rpc('player_set_pay_mode', { p: playerId, mode: next, from_d: next === 'per_visit' ? date : returnDate });
+      if (!activeView()) return;
+      if (r.error) { setError(r.error.message.includes('date in the future') ? tr('Дата не может быть в будущем.') : coachError(r.error.message)); return; }
+      generation.current++;
+      memoScope?.forget(playerId);
+      setSummary(undefined); setEditing(false);
+      setReload(n => n + 1);
+    } catch (e) {
+      if (activeView()) setError(errMsg(e));
+    } finally {
+      if (activeView()) setBusy(false);
+    }
   };
 
+  if (memoScope && !memoScope.active()) return null;
   if (loadError) return <p className="error" role="alert">{tr('Не удалось загрузить тип оплаты.')} <button type="button" className="ks-btn secondary" onClick={() => setReload(n => n + 1)}>{tr('Повторить')}</button></p>;
   if (!mode) return null;
   const per = mode.pay_mode === 'per_visit';

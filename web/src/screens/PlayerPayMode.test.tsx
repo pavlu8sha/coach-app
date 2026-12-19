@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
+import { createPlayerCardMemoScope } from '../lib/playerCardMemo';
 import PlayerPayMode from './PlayerPayMode';
 
 // Условия приемки: docs/PAY_PER_VISIT_ACCEPTANCE.md, п. 1 и 13 (тип игрока в карточке)
@@ -103,10 +104,12 @@ describe('«Тип оплаты» в карточке игрока', () => {
 // docs/UI_PLAYER_CARD_BLINK_2026-12-18_ACCEPTANCE.md, п. 3: панель не появляется позже остальной карточки при возврате
 describe('«Тип оплаты»: повторное открытие', () => {
   it('тип оплаты в первом кадре при повторном открытии того же игрока', async () => {
-    const first = render(<PlayerPayMode playerId="p1" />);
+    const scope = createPlayerCardMemoScope('u', 'fixture-club');
+    const contents = () => <PlayerPayMode playerId="p1" memoScope={scope} playerClubId="fixture-club" />;
+    const first = render(contents());
     expect(await screen.findByText('Абонемент')).toBeInTheDocument();
     first.unmount();
-    render(<PlayerPayMode playerId="p1" />);
+    render(contents());
     expect(screen.getByText('Абонемент')).toBeInTheDocument();
   });
 
@@ -114,4 +117,57 @@ describe('«Тип оплаты»: повторное открытие', () => {
     render(<PlayerPayMode playerId="p2" />);
     expect(screen.queryByText('Абонемент')).toBeNull();
   });
+});
+
+it('подтвержденный тип оплаты виден до ответа отчета и остается доступен при его сбое', async () => {
+  fake.db.players = [{ id: 'p1', pay_mode: 'per_visit', pay_mode_from: '2026-11-01' }];
+  let reject!: (e: Error) => void;
+  fake.rpc.player_visit_month = () => new Promise((_, fail) => { reject = fail; });
+  render(<PlayerPayMode playerId="p1" />);
+  await waitFor(() => expect(typeof reject).toBe('function'));
+  expect(screen.getByRole('button', { name: 'Изменить тип оплаты' })).toBeInTheDocument();
+  expect(screen.queryByText(/визитов/)).not.toBeInTheDocument();
+  await act(async () => { reject(new Error('synthetic report unavailable')); });
+  expect(screen.getByRole('button', { name: 'Изменить тип оплаты' })).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+it('сбой отчета очищает старый итог, не скрывая панель при повторном открытии', async () => {
+  const scope = createPlayerCardMemoScope('u', 'fixture-club');
+  const content = () => <PlayerPayMode playerId="p1" memoScope={scope} playerClubId="fixture-club" />;
+  fake.db.players = [{ id: 'p1', pay_mode: 'per_visit', pay_mode_from: '2026-11-01' }];
+  const first = render(content());
+  expect(await screen.findByText(/визитов 6/)).toBeInTheDocument();
+  first.unmount();
+  let reject!: (e: Error) => void;
+  fake.rpc.player_visit_month = () => new Promise((_, fail) => { reject = fail; });
+  const second = render(content());
+  expect(screen.getByText(/визитов 6/)).toBeInTheDocument();
+  await waitFor(() => expect(typeof reject).toBe('function'));
+  expect(screen.getByText(/визитов 6/)).toBeInTheDocument();
+  await act(async () => { reject(new Error('synthetic report unavailable')); });
+  expect(screen.getByText('Платит за визит')).toBeInTheDocument();
+  expect(screen.queryByText(/визитов 6/)).not.toBeInTheDocument();
+  second.unmount();
+  render(content());
+  expect(screen.getByText('Платит за визит')).toBeInTheDocument();
+  expect(screen.queryByText(/визитов 6/)).not.toBeInTheDocument();
+});
+
+it('не применяет отложенный отчет после завершения области карточки', async () => {
+  const scope = createPlayerCardMemoScope('u', 'fixture-club');
+  const write = vi.spyOn(scope, 'write');
+  fake.db.players = [{ id: 'p1', pay_mode: 'per_visit', pay_mode_from: '2026-11-01' }];
+  let release!: (data: unknown) => void;
+  fake.rpc.player_visit_month = () => new Promise(resolve => { release = resolve; });
+  const content = () => <PlayerPayMode playerId="p1" memoScope={scope} playerClubId="fixture-club" />;
+  const view = render(content());
+  await waitFor(() => expect(typeof release).toBe('function'));
+  expect(screen.getByText('Платит за визит')).toBeInTheDocument();
+  write.mockClear();
+  scope.revoke();
+  await act(async () => { release({ visits: 6, accrued: 120, paid: 100 }); });
+  view.rerender(content());
+  expect(screen.queryByText(/визитов 6/)).not.toBeInTheDocument();
+  expect(write).not.toHaveBeenCalled();
 });
