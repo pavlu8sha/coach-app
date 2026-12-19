@@ -1,8 +1,130 @@
+-- Checked 0351 rollback; pinned source db/ops/rollback-0351-service-waive.sql SHA256 bb37e35ee8ca6ad26a048a767544b097d65ed5dec86b324ecca24c540d334c3b. Do not run in fragments.
+begin;
+set local lock_timeout = '4s';
+set local statement_timeout = '45s';
+set local search_path = public, pg_temp;
+
+-- Session-local snapshots only; no user rows are read by this gate.
+create temporary table waive0351_before on commit drop as
+select w.*, p.oid, p.proowner, p.prosecdef, p.provolatile, p.proparallel, p.proisstrict, p.proconfig,
+       pg_get_function_result(p.oid) as output_type,
+       encode(sha256(convert_to(replace(p.prosrc, chr(13), ''), 'UTF8')), 'hex') as src_sha,
+       (select jsonb_agg(jsonb_build_array(a.grantee, a.privilege_type, a.is_grantable)
+                        order by a.grantee, a.privilege_type, a.is_grantable)
+        from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a) as grants
+from (values
+  ('public.booking_board()', true, false, '3c5e2baaefb96eb0367d2f27a49d1ae9e83f77738b8c4910fc752b113e65c891', '0103282ef328d3ebb18aeb32e26074e80f9b08fa210d2b90e1db4c8d9bdf5ac1'),
+  ('public.booking_cancel(text,uuid,uuid)', true, false, '8d47465558d5ab1f1656288b79e321fbd16c6ed3f95a135dd85ccea1a59bfdca', 'f245433e5a0957212e0bb176f8fe5851126b558c777cae4d9487ed8f27c2ab5b'),
+  ('public.extra_cancel_session(uuid,text)', true, false, '4572c28311806400cf9331fe24c7cb72ce911ccf06231d44214d85419452a762', 'bf191cbbf8b85195c1d0c91129a382f7b3171949c27dc069f947d9b9ebfc11fd'),
+  ('public.extra_set_paid(uuid,uuid,boolean,text,numeric,date)', true, false, 'ebf41ddfee1be9701698064699124b85b3e86376a2b2c3cf095a39e65640cf49', 'a436f00be2eb9b4316a85d0a6bd203c83cc1dfd95fd59a5b1e81ed768aa0c7d1'),
+  ('public.own_visit_set_paid(uuid,uuid,boolean,text,numeric,date)', true, false, '90c5b287b593e57e31975d71659db00f8dcb231a96d392baa8ee56a8ee2b4fd7', 'ad6624447347c1b1387a51651b317c875f2b3e99adc64c6474022eeee244b3c3'),
+  ('public.parent_dues()', true, false, '6d01945ee043382d652fd6167c8fdbb343c39192ffce16ce9272688524b7af40', 'a70ebbd958d14d0d8253128d396a48a274f5dd4fdc6cd1452fe1d3f8cb93363d'),
+  ('public.parent_dues_with_payment_status()', true, false, 'd64f191d6b9308a00f48a177bb1dd1cd9cdcda40e64239112380c18b61d00039', '39f3da009eea993707a3bb34757b11ee328419aeae816c1b0c365e3feec02059'),
+  ('public.player_visit_month(uuid,date)', true, false, '9e01f625295c5e407084b66555d54c70830063f71f52fda06c6a377b2fb7785e', 'd0d85b0b2f8d846b7de3c1642c724c353fdf847e661d36c7bdd54187a457cdc5'),
+  ('public.create_subscription_month(date)', false, true, null, null),
+  ('public.subscription_month_auto(date)', false, true, null, null),
+  ('public.subscription_month_missing(date)', false, true, null, null),
+  ('public.debtors(date)', false, true, null, null),
+  ('public.parent_debts()', false, true, null, null),
+  ('public.club_dues()', false, true, null, null),
+  ('public.own_visits_backfill(uuid)', false, true, null, null),
+  ('public.attendance_own_visit_sync()', false, true, null, null),
+  ('public.debt_reminder_plan(uuid,date)', false, true, null, null),
+  ('public.attention_debt_summary()', false, false, null, null),
+  ('public.has_location_admin()', false, false, null, null),
+  ('public.my_locations()', false, false, null, null),
+  ('public.my_children()', false, false, null, null),
+  ('public.my_tournaments()', false, false, null, null)
+) as w(sig, writes_function, sub_flag, old_sha, new_sha)
+left join pg_proc p on p.oid = to_regprocedure(w.sig);
+do $guard0351$
+declare bad text;
+begin
+  select string_agg(sig, ', ' order by sig) into bad
+  from pg_temp.waive0351_before b
+  where b.oid is null
+     or (b.writes_function and (
+         b.src_sha is distinct from b.old_sha or not b.prosecdef
+         or b.proconfig is distinct from array[case when true or b.sig in
+            ('public.parent_dues_with_payment_status()', 'public.player_visit_month(uuid,date)')
+            then 'search_path=public, pg_temp' else 'search_path=public' end]
+         or not has_function_privilege('authenticated', b.oid, 'EXECUTE')
+         or has_function_privilege('anon', b.oid, 'EXECUTE')
+         or exists (select 1 from jsonb_array_elements(b.grants) g where g->>0 = '0')
+         or (b.sig = 'public.parent_dues_with_payment_status()' and pg_get_userbyid(b.proowner) <> current_user)))
+     or (b.sub_flag and not exists (select from pg_proc p where p.oid = b.oid and position('has_subscription' in p.prosrc) > 0))
+     or (b.sig = 'public.attention_debt_summary()' and (b.prosecdef or not exists (
+           select from pg_proc p where p.oid = b.oid and position('public.club_dues()' in p.prosrc) > 0)));
+  if bad is not null then
+    raise exception '0351: required RPC contract differs: %', bad using errcode = '55000';
+  end if;
+  if not exists (select from information_schema.columns
+                 where table_schema = 'public' and table_name = 'groups' and column_name = 'has_subscription'
+                   and data_type = 'boolean' and is_nullable = 'YES' and column_default is null) then
+    raise exception '0351: required 0349 group flag is not installed' using errcode = '55000';
+  end if;
+end $guard0351$;
+
+lock table public.extra_bookings, public.own_visits in access exclusive mode;
+
+do $status0351$
+declare n_cols integer;
+begin
+  select count(*) into n_cols
+  from information_schema.columns
+  where table_schema = 'public' and table_name in ('extra_bookings', 'own_visits')
+    and column_name in ('waived_reason', 'waived_comment', 'waived_by', 'waived_at');
+  if n_cols <> 8 then
+    raise exception '0351: waiver columns do not match the expected rollout stage' using errcode = '55000';
+  end if;
+  if exists (select from (values
+      ('public.service_waive_args_ok(text,text)', '517c99e109534c1a720662def6f3fab370f7f9ee6445f706d0a6df8985a6cd98'),
+      ('public.extra_waive(uuid,uuid,text,text)', 'dc0769b304456f2384fc87f1d7f9fb5ea6b474edff15c05b9f089c59e3c4ffe7'),
+      ('public.own_visit_waive(uuid,uuid,text,text)', '1a3bfa94a201745c0aff4d6b2e2eecc648d866784b5f6f07055cec19be3f367d'),
+      ('public.service_waive_state(text,uuid[],boolean,boolean)', 'd542fcdc07b790eb099fe6e95e6442df6cf425509fe8d129aa8c4d781aef520a')
+    ) w(sig, src_sha) left join pg_proc p on p.oid = to_regprocedure(w.sig)
+    where p.oid is null
+       or encode(sha256(convert_to(replace(p.prosrc, chr(13), ''), 'UTF8')), 'hex') <> w.src_sha
+       or has_function_privilege('anon', p.oid, 'EXECUTE')
+       or exists (select from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0)
+       or p.proconfig is distinct from array[case when w.sig like 'public.service_waive_state%'
+                 then 'search_path=""' else 'search_path=public, pg_temp' end]
+       or has_function_privilege('service_role', p.oid, 'EXECUTE')
+       or p.prosecdef is distinct from (w.sig not like 'public.service_waive_args_ok%')
+       or has_function_privilege('authenticated', p.oid, 'EXECUTE') is distinct from p.prosecdef
+    ) then
+    raise exception '0351: waiver RPC or ACL differs' using errcode = '55000';
+  end if;
+  if (select count(*) from pg_constraint
+      where conrelid in ('public.extra_bookings'::regclass, 'public.own_visits'::regclass)
+        and convalidated
+        and ((conname in ('extra_bookings_waived_check', 'own_visits_waived_check') and contype = 'c')
+         or (conname in ('extra_bookings_waived_by_fkey', 'own_visits_waived_by_fkey') and contype = 'f'
+             and confrelid = 'public.users'::regclass))) <> 4 then
+    raise exception '0351: required waiver CHECK/FK constraints not installed' using errcode = '55000';
+  end if;
+  if (select count(*) from pg_class where oid in ('owner_private.extra_waivers'::regclass,
+     'owner_private.own_visit_waivers'::regclass, 'owner_private.service_waiver_audit'::regclass)
+     and relrowsecurity and not has_table_privilege('authenticated', oid, 'SELECT,INSERT,UPDATE,DELETE')
+     and not has_table_privilege('anon', oid, 'SELECT,INSERT,UPDATE,DELETE')
+     and not has_table_privilege('service_role', oid, 'SELECT,INSERT,UPDATE,DELETE')) <> 3 then
+    raise exception '0351: private waiver storage or ACL differs' using errcode = '55000';
+  end if;
+end $status0351$;
+
+
+do $rollback0351$
+begin
+  if exists (select from owner_private.extra_waivers) or exists (select from owner_private.own_visit_waivers)
+     or exists (select from owner_private.service_waiver_audit) then
+    raise exception '0351: rollback refused after waiver activity; preserve private history' using errcode = '55000';
+  end if;
+end $rollback0351$;
+
 -- Откат 0351 (#723, закрытие без оплаты). Применять в SQL Editor целиком, после проверки db/ops/preflight.sql.
 -- Если есть записи, закрытые без оплаты, откат не выполняется: сначала решить, что с ними делать (снять закрытие в приложении
 -- или вручную), иначе пропали бы основание, причина, автор и время. История в audit_log остаётся в любом случае.
 -- Тела функций: определения до 0351 (pg_get_functiondef на базе со всеми миграциями до 0323).
-begin;
 do $$
 begin
   if to_regclass('public.extra_bookings') is not null and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'extra_bookings' and column_name = 'waived_reason') then
@@ -441,4 +563,70 @@ alter table public.extra_bookings drop column if exists waived_reason, drop colu
 alter table public.own_visits drop constraint if exists own_visits_waived_check;
 alter table public.own_visits drop column if exists waived_reason, drop column if exists waived_comment, drop column if exists waived_by, drop column if exists waived_at;
 
+
+drop function public.service_waive_state(text,uuid[],boolean,boolean);
+drop trigger extra_keep_active_waiver on public.extra_bookings;
+drop trigger own_visit_keep_active_waiver on public.own_visits;
+drop function owner_private.keep_active_waiver_paid();
+drop function owner_private.log_service_waiver(uuid,text,uuid,uuid,boolean,numeric,text,text,uuid,timestamptz);
+drop policy audit_service_waiver_club on public.audit_log;
+drop table owner_private.extra_waivers, owner_private.own_visit_waivers, owner_private.service_waiver_audit;
+
+
+do $verify0351$
+declare bad text;
+begin
+  select string_agg(b.sig, ', ' order by b.sig) into bad
+  from pg_temp.waive0351_before b
+  left join pg_proc p on p.oid = to_regprocedure(b.sig)
+  where p.oid is null
+     or encode(sha256(convert_to(replace(p.prosrc, chr(13), ''), 'UTF8')), 'hex')
+        is distinct from (case when b.writes_function then b.new_sha else b.src_sha end)
+     or (p.proowner, p.prosecdef, p.provolatile, p.proparallel, p.proisstrict)
+        is distinct from (b.proowner, b.prosecdef, b.provolatile, b.proparallel, b.proisstrict)
+     or (not b.writes_function and (p.oid, p.proconfig) is distinct from (b.oid, b.proconfig))
+     or (b.writes_function and p.proconfig is distinct from array[case when false or b.sig in
+           ('public.parent_dues_with_payment_status()', 'public.player_visit_month(uuid,date)')
+           then 'search_path=public, pg_temp' else 'search_path=public' end])
+     or (pg_get_function_result(p.oid) is distinct from
+         case when b.sig = 'public.parent_dues_with_payment_status()' then regexp_replace(b.output_type, ', waived numeric\)$', ')') else b.output_type end)
+     or (select jsonb_agg(jsonb_build_array(a.grantee, a.privilege_type, a.is_grantable)
+                        order by a.grantee, a.privilege_type, a.is_grantable)
+         from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a)
+        is distinct from b.grants;
+  if bad is not null then
+    raise exception '0351: protected RPC metadata or result differs: %', bad using errcode = '55000';
+  end if;
+end $verify0351$;
+
+
+do $status0351$
+declare n_cols integer;
+begin
+  select count(*) into n_cols
+  from information_schema.columns
+  where table_schema = 'public' and table_name in ('extra_bookings', 'own_visits')
+    and column_name in ('waived_reason', 'waived_comment', 'waived_by', 'waived_at');
+  if n_cols <> 0 then
+    raise exception '0351: waiver columns do not match the expected rollout stage' using errcode = '55000';
+  end if;
+  if exists (select from (values
+      ('public.service_waive_args_ok(text,text)', '517c99e109534c1a720662def6f3fab370f7f9ee6445f706d0a6df8985a6cd98'),
+      ('public.extra_waive(uuid,uuid,text,text)', 'dc0769b304456f2384fc87f1d7f9fb5ea6b474edff15c05b9f089c59e3c4ffe7'),
+      ('public.own_visit_waive(uuid,uuid,text,text)', '1a3bfa94a201745c0aff4d6b2e2eecc648d866784b5f6f07055cec19be3f367d'),
+      ('public.service_waive_state(text,uuid[],boolean,boolean)', 'd542fcdc07b790eb099fe6e95e6442df6cf425509fe8d129aa8c4d781aef520a')
+    ) w(sig, src_sha) where to_regprocedure(w.sig) is not null) then
+    raise exception '0351: unexpected existing waiver functions' using errcode = '55000';
+  end if;
+  if exists (select from pg_constraint where conname in ('extra_bookings_waived_check', 'own_visits_waived_check',
+         'extra_bookings_waived_by_fkey', 'own_visits_waived_by_fkey')
+       and conrelid in ('public.extra_bookings'::regclass, 'public.own_visits'::regclass))
+     or to_regclass('owner_private.extra_waivers') is not null
+     or to_regclass('owner_private.own_visit_waivers') is not null
+     or to_regclass('owner_private.service_waiver_audit') is not null then
+    raise exception '0351: unexpected pre-existing waiver objects' using errcode = '55000';
+  end if;
+end $status0351$;
+
+notify pgrst, 'reload schema';
 commit;

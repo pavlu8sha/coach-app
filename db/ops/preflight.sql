@@ -885,9 +885,22 @@ with m(migration, applied) as (values
       and not has_function_privilege('anon', p.oid, 'execute')
       and has_function_privilege('authenticated', p.oid, 'execute'))
   ), false)),
-  -- 0351 (#723): закрытие без оплаты доп. тренировки и визита за плату
+  -- 0351 (#723): приватная версия. Одна ранняя публичная схема не считается применённой.
   ('0351_service_waive', coalesce((
-    (select count(*) from information_schema.columns where table_schema = 'public' and table_name in ('extra_bookings', 'own_visits')
+    (select count(*) from pg_class c where c.oid in
+       (to_regclass('owner_private.extra_waivers'), to_regclass('owner_private.own_visit_waivers'),
+        to_regclass('owner_private.service_waiver_audit'))
+       and c.relrowsecurity and not has_table_privilege('authenticated', c.oid, 'SELECT,INSERT,UPDATE,DELETE')
+       and not has_table_privilege('anon', c.oid, 'SELECT,INSERT,UPDATE,DELETE')
+       and not has_table_privilege('service_role', c.oid, 'SELECT,INSERT,UPDATE,DELETE')) = 3
+    and exists (select from pg_proc p where p.oid = to_regprocedure('public.service_waive_state(text,uuid[],boolean,boolean)')
+       and p.prosecdef and p.proconfig = array['search_path=""']
+       and not has_function_privilege('anon', p.oid, 'execute')
+       and not has_function_privilege('service_role', p.oid, 'execute')
+       and has_function_privilege('authenticated', p.oid, 'execute'))
+    and exists (select from pg_policy where polrelid = to_regclass('public.audit_log')
+       and polname = 'audit_service_waiver_club' and not polpermissive)
+    and (select count(*) from information_schema.columns where table_schema = 'public' and table_name in ('extra_bookings', 'own_visits')
       and column_name in ('waived_reason', 'waived_comment', 'waived_by', 'waived_at')) = 8
     and exists (select 1 from pg_constraint where conrelid = to_regclass('public.extra_bookings') and conname = 'extra_bookings_waived_check')
     and exists (select 1 from pg_constraint where conrelid = to_regclass('public.own_visits') and conname = 'own_visits_waived_check')
