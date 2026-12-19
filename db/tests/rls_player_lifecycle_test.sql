@@ -2,7 +2,7 @@
 -- Права проверяются на базе с привилегиями по умолчанию Supabase: миграция применяется повторно после alter default privileges.
 begin;
 create extension if not exists pgtap;
-select plan(53);
+select plan(62);
 
 alter default privileges in schema public grant select, insert, update, delete on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
@@ -47,6 +47,8 @@ select ok(not has_function_privilege('service_role', 'player_set_status(uuid,tex
 select ok(has_function_privilege('authenticated', 'player_set_status(uuid,text,date,date,text)', 'execute'), 'authenticated вызывает player_set_status');
 select ok(not has_function_privilege('anon', 'player_exit_preview(uuid)', 'execute'), 'anon не вызывает player_exit_preview');
 select ok(not has_function_privilege('anon', 'my_children()', 'execute'), 'anon не вызывает my_children');
+select ok(not has_function_privilege('service_role', 'my_children()', 'execute'), 'service_role не вызывает my_children');
+select is((select proconfig from pg_proc where oid = 'my_children()'::regprocedure), array['search_path=""'], 'my_children сохраняет закрытый путь 0334');
 select ok(not has_function_privilege('authenticated', 'players_status_guard()', 'execute'), 'триггерную функцию статуса напрямую не вызвать');
 select is((select proconfig from pg_proc where oid = 'player_set_status(uuid,text,date,date,text)'::regprocedure), array['search_path=public, pg_temp'], 'player_set_status: закрытый search_path');
 select ok((select prosecdef from pg_proc where oid = 'player_exit_preview(uuid)'::regprocedure), 'player_exit_preview: security definer');
@@ -104,6 +106,12 @@ select throws_ok($$select match_rsvp_answer(k(41), k(33), 'yes')$$, '22023', 'pl
 select throws_ok($$select eq_parent_create_order(k(33), '[{"kit":"Носки","size":"M","quantity":1}]'::jsonb, null, null, k(91))$$, '22023', 'player not active', 'родитель бывшего не заказывает экипировку');
 select as_user(k(14));
 select lives_ok($$select eq_parent_create_order(k(31), '[{"kit":"Носки","size":"M","quantity":1}]'::jsonb, null, null, k(92))$$, 'родитель активного заказывает как раньше');
+select as_user(k(11));
+select lives_ok($$select player_set_status(k(31), 'inactive', '2026-12-11', null, 'перешёл в другой клуб')$$, 'активный с заказом переводится в бывшие');
+select as_user(k(14));
+select is((eq_parent_create_order(k(31), '[{"kit":"Носки","size":"M","quantity":1}]'::jsonb, null, null, k(92)) ->> 'duplicate')::boolean, true, 'повтор предыдущего заказа бывшего возвращает тот же заказ');
+select as_user(k(11));
+select lives_ok($$select player_set_status(k(31), 'active', '2026-12-12', null, null)$$, 'возврат в активные оставляет доступ прежнего заказа');
 -- регрессия: запреты, которые уже были (С5.4)
 select as_user(k(15));
 select throws_ok($$select request_link(k(33))$$, null, null, 'запрос привязки к бывшему отклоняется');
@@ -119,6 +127,19 @@ select is((select status from my_children() where player_id = k(33)), 'inactive'
 select as_user(k(14));
 select is((select status from my_children() where player_id = k(31)), 'active', 'у активного статус active');
 select is((select count(*)::int from my_children()), 1, 'чужих детей нет');
+select is((select player_id from parent_match_totals()), k(31), 'старый parent_match_totals использует те же первые поля');
+reset role;
+update players set status = 'paused' where id = k(31);
+select as_user(k(14));
+select is((select status from my_children()), 'paused', 'статус паузы доступен действующему родителю');
+reset role;
+update players set status = 'active' where id = k(31);
+update player_guardians set consent_revoked_at = now() where player_id = k(31) and user_id = k(14);
+select as_user(k(14));
+select is((select count(*)::int from my_children()), 0, 'отозванное согласие не возвращает ребёнка');
+select is((select count(*)::int from parent_match_totals()), 0, 'старый parent_match_totals тоже не возвращает ребёнка без согласия');
+reset role;
+update player_guardians set consent_revoked_at = null where player_id = k(31) and user_id = k(14);
 reset role;
 
 -- С4 статус только через журнал

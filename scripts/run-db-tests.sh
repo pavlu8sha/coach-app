@@ -70,6 +70,18 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
     done
     [ "$bad" = 0 ] && echo "ok - preflight.sql на базе без новых миграций ($label) выполняется, неприменённые строки NOT_APPLIED"
   fi
+  if [ "$label" = "без 0270" ]; then
+    local reject unchanged
+    if reject=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$pdb" -f db/migrations/0340_player_lifecycle.sql 2>&1); then
+      echo "not ok - 0340 без 0334 ошибочно применилась"; fail=1
+    elif [[ "$reject" != *'0340 requires the canonical hardened my_children'* ]]; then
+      echo "$reject"; echo "not ok - 0340 без 0334: неожиданная причина отказа"; fail=1
+    elif unchanged=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$pdb" -f db/ops/preflight.sql 2>&1) && [ "$out" = "$unchanged" ]; then
+      echo "ok - 0340 без 0334: ожидаемый отказ без изменений"
+    else
+      echo "not ok - 0340 без 0334: preflight изменился после отказа"; fail=1
+    fi
+  fi
   $PSQL -q -d postgres -c "drop database if exists $pdb"
 }
 # 0210 (платежи мероприятий) зависит от 0204 и 0202, 0211 (скрытие черновика) от 0210: при пропуске зависимости пропускается и зависимая миграция.
@@ -545,8 +557,9 @@ mutate77 "нет EXECUTE у authenticated на прочее поступлени
 mutate77 "выплата без блокировки и duplicate" "create or replace function public.owner_salary_payment_add(p_staff text, p_paid_on date, p_amount numeric, p_method text, p_period date, p_comment text, p_request uuid default null) returns jsonb language sql security definer set search_path = '' as 'select null::jsonb'"
 $PSQL -q -d postgres -c "drop database if exists $mu77"
 # 0270 (отмена и удаление события): на базе без неё строка 0270 даёт NOT_APPLIED и preflight не падает.
-# 0334 (#951) пересоздает my_tournaments с полями status и cancel_reason из 0270, поэтому без 0270 пропускается и 0334.
-preflight_partial "без 0270" '0270_event_cancel_delete|0334_definer_search_path_helpers' 0270_event_cancel_delete 0334_definer_search_path_helpers
+# 0334 (#951) требует my_tournaments из 0270; 0340 требует my_children из 0334.
+# Без зависимости используем старую схему для preflight и отдельно проверяем безопасный отказ 0340.
+preflight_partial "без 0270" '0270_event_cancel_delete|0334_definer_search_path_helpers|0340_player_lifecycle' 0270_event_cancel_delete 0334_definer_search_path_helpers 0340_player_lifecycle
 # Откат 0270: убирает функции, триггеры, статус cancelled; прежние event_list/event_set_status/my_tournaments возвращены; повторное применение проходит (ревью #1041 P2).
 echo "== rollback 0270 (db/ops/rollback-0270-event-cancel-delete.sql)"
 rb70="${DB}_rb70"
@@ -964,16 +977,39 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0282_fee_pay_request_
    && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0282_fee_pay_request_id.sql >/dev/null 2>&1; then
   echo "ok - rollback 0282 убрал ключи оплат взносов, старые функции на месте, повторное применение проходит"
 else echo "not ok - rollback 0282 не отработал"; fail=1; fi
-# Откат 0340 (#707): триггеры и player_exit_preview убраны, my_children без status, preflight NOT_APPLIED; повторное применение возвращает APPLIED.
+# Откат 0340 (#707): прежний ответ my_children с защитой 0334; итоговый статус снова APPLIED.
 echo "== rollback 0340 (db/ops/rollback-0340-player-lifecycle.sql)"
+st340() { $PSQL -q -At -d "$rbdb" -f db/ops/preflight.sql | awk -F'|' '$1 == "0340_player_lifecycle" {print $3}'; }
+my_children_no_service() {
+  [ "$($PSQL -q -At -d "$rbdb" -c "select not has_function_privilege('service_role', 'public.my_children()', 'execute')")" = "t" ]
+}
 if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0340_player_lifecycle.sql >/dev/null 2>&1 \
    && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0340-player-lifecycle.sql >/dev/null 2>&1 \
-   && [ "$($PSQL -q -At -d "$rbdb" -c "select to_regprocedure('public.player_exit_preview(uuid)') is null and not exists (select 1 from pg_trigger where tgname in ('players_status_guard', 'match_invitations_former_guard')) and pg_get_function_result('public.my_children()'::regprocedure) not like '%status%' and (select proconfig from pg_proc where oid = 'public.player_set_status(uuid,text,date,date,text)'::regprocedure) = array['search_path=public, pg_temp'] and not has_function_privilege('anon', 'public.my_children()', 'execute')")" = "t" ] \
-   && [ "$($PSQL -q -At -d "$rbdb" -f db/ops/preflight.sql | awk -F'|' '$1 == "0340_player_lifecycle" {print $3}')" = "NOT_APPLIED" ] \
+   && [ "$($PSQL -q -At -d "$rbdb" -c "select to_regprocedure('public.player_exit_preview(uuid)') is null and not exists (select 1 from pg_trigger where tgname in ('players_status_guard', 'match_invitations_former_guard')) and pg_get_function_result('public.my_children()'::regprocedure) = 'TABLE(player_id uuid, full_name text, group_id uuid, group_name text)' and (select prosecdef and proconfig = array['search_path=\"\"'] and position('public.parent_access_ok(g.user_id, g.player_id)' in prosrc) > 0 from pg_proc where oid = 'public.my_children()'::regprocedure) and (select prosecdef and proconfig = array['search_path=\"\"'] and position('where id = p and club_id = club' in prosrc) > 0 from pg_proc where oid = 'public.player_set_status(uuid,text,date,date,text)'::regprocedure) and has_function_privilege('authenticated', 'public.my_children()', 'execute') and not has_function_privilege('anon', 'public.my_children()', 'execute')")" = "t" ] \
+   && my_children_no_service \
+   && [ "$(st340)" = "NOT_APPLIED" ] \
    && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0340_player_lifecycle.sql >/dev/null 2>&1 \
-   && [ "$($PSQL -q -At -d "$rbdb" -f db/ops/preflight.sql | awk -F'|' '$1 == "0340_player_lifecycle" {print $3}')" = "APPLIED" ]; then
-  echo "ok - rollback 0340 убрал триггеры и предпросмотр, вернул my_children без статуса; повторное применение даёт APPLIED"
+   && [ "$(st340)" = "APPLIED" ]; then
+  echo "ok - rollback 0340 вернул безопасную версию my_children без статуса; повторное применение даёт APPLIED"
 else echo "not ok - rollback 0340 не отработал"; fail=1; fi
+
+# Перед 0340 в Supabase может сохраниться обычный EXECUTE service_role от default ACL 0215.
+# С GRANT OPTION или на уже обновлённом контракте не принимаем неожиданный доступ.
+rapply340() { $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0340_player_lifecycle.sql 2>&1; }
+racl340() { $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -c "$1"; }
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0340-player-lifecycle.sql >/dev/null 2>&1 \
+   && racl340 "grant execute on function public.my_children() to service_role with grant option" \
+   && ! bad340=$(rapply340) && [[ "$bad340" == *'0340 requires the canonical hardened my_children'* ]] \
+   && [ "$(st340)" = "NOT_APPLIED" ] \
+   && racl340 "revoke grant option for execute on function public.my_children() from service_role" \
+   && rapply340 >/dev/null && [ "$(st340)" = "APPLIED" ] && my_children_no_service \
+   && racl340 "grant execute on function public.my_children() to service_role" \
+   && ! bad340=$(rapply340) && [[ "$bad340" == *'0340 requires the canonical hardened my_children'* ]] \
+   && [ "$(st340)" = "NOT_APPLIED" ] \
+   && racl340 "revoke execute on function public.my_children() from service_role" \
+   && [ "$(st340)" = "APPLIED" ] && my_children_no_service; then
+  echo "ok - 0340 принимает только известный ACL 0334 и убирает service_role при обновлении"
+else echo "not ok - 0340: не удалось проверить совместимость и безопасный отказ по ACL"; fail=1; fi
 # Откат 0247 (#951–#953, пачка 1): конфигурация search_path всех 26 функций до 0247 фиксируется, после отката совпадает точно; повторное применение даёт пустой путь у всех 26.
 echo "== rollback 0247 (db/ops/rollback-0247-definer-batch1.sql)"
 rb47="${DB}_rb47"
