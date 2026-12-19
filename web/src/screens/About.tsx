@@ -341,7 +341,7 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
     );
     return () => { active = false; };
   }, [checkTrials, onMain, trialCheck]);
-  if (inbox && role !== 'child') return <TrialInbox />;
+  if (inbox && role !== 'child') return <TrialInbox allowNewTrial={!cabinet} />;
   if (campsOpen) return <ParentCamps onBack={() => nav.back()} />;
   if (materials) return <ClubArticles role={role === 'parent' ? 'parent' : 'guest'} section={materials} onBack={() => nav.back()} />;
 
@@ -369,7 +369,7 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
           trials={trials}
           onTrial={() => setOpen('trial')}
           onChangeRole={!onBack && !cabinet ? onChangeRole : undefined}
-          onInbox={() => nav.push('trial.inbox', cabinet ? { cabinet: '1' } : {})}
+          onInbox={() => nav.push('trial.inbox')}
           onRetry={() => setTrialCheck(n => n + 1)}
           onOpen={setOpen}
           onMaterials={setMaterials}
@@ -386,7 +386,7 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
         <p className="muted">{tr('Футбольная школа в Тбилиси.')} {!showTrial ? tr('Выберите раздел.') : tr('Запишитесь на пробную тренировку или выберите раздел.')}</p>
         {showTrial && <button type="button" className="ks-btn" onClick={() => setOpen('trial')}>{tr('Записаться на пробную')}</button>}
         <a className="ks-btn secondary" href={ADMIN_CHAT} target="_blank" rel="noreferrer">{tr('Написать администратору')}</a>
-        {checkTrials && trials === 'some' && <button type="button" className="ks-btn secondary" onClick={() => nav.push('trial.inbox', cabinet ? { cabinet: '1' } : {})}>{tr('Мои заявки')}</button>}
+        {checkTrials && trials === 'some' && <button type="button" className="ks-btn secondary" onClick={() => nav.push('trial.inbox')}>{tr('Мои заявки')}</button>}
         {checkTrials && trials === 'error' && <p className="muted">{tr('Не удалось проверить ваши заявки')} <button type="button" className="link-btn" onClick={() => setTrialCheck(n => n + 1)}>{tr('Повторить')}</button></p>}
       </div>
       {!cabinet && (
