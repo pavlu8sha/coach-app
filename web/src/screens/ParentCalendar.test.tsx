@@ -261,3 +261,24 @@ describe('календарь родителя', () => {
     });
   });
 });
+
+it('после обрыва связи повторяет загрузку, листает месяц и возвращает выбранный день Тбилиси (#1263)', async () => {
+  fake.rpc.my_children = () => [{ player_id: 'p', full_name: 'Анна' }];
+  let offline = true;
+  fake.rpc.parent_calendar = () => {
+    if (offline) return Promise.reject(new Error('offline'));
+    return [];
+  };
+  render(<ParentCalendar />);
+  await screen.findByText('События не загрузились');
+  offline = false;
+  fireEvent.click(screen.getByText('Повторить'));
+  await screen.findByText('На этот день событий нет');
+  const today = document.querySelector('[aria-current="date"]')!;
+  expect(today).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(screen.getByLabelText('Следующий месяц'));
+  expect(document.querySelector('[aria-current="date"]')).toBeNull();
+  fireEvent.click(screen.getByText('Сегодня'));
+  expect(document.querySelector('[aria-current="date"]')).toHaveAttribute('aria-label', today.getAttribute('aria-label'));
+  expect(document.querySelector('[aria-current="date"]')).toHaveAttribute('aria-pressed', 'true');
+});
