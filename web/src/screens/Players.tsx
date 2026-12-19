@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { errMsg, fmtDate, groupByGroupName, groupHasSubscription, sortGroups, today } from '../lib/coach';
 import { useClubSettings } from '../lib/clubSettings';
 import { nextMonthDueFor } from '../lib/nextMonth';
 import { isMissingColumn, perVisitMonth, type PayMode } from '../lib/payMode';
 import { statusLabel, statusTone, type PlayerStatus } from '../lib/playerStatus';
 import { supabase } from '../lib/supabase';
+import { settingsClub } from '../lib/settingWrite';
+import { createPlayerCardMemoScope, usePlayerMemoViewActive, type PlayerCardMemoScope } from '../lib/playerCardMemo';
 import { useNav, useNavState } from '../nav';
 import { EmptyState, ListRow, Pill, SearchInput, type Tone } from '../ui/components';
 import { FilterSheet } from '../ui/FilterSheet';
@@ -15,7 +17,7 @@ import PlayerEdit, { type PlayerForm } from './PlayerEdit';
 import { tr } from '../i18n';
 
 interface ProfileRow { first_name: string | null; last_name: string | null; primary_position: string | null; jersey_number: number | null; jersey_team: string | null; jersey_season_start: string | null }
-interface Row extends Partial<PayMode> { id: string; full_name: string; group_id: string | null; birth_date: string | null; status: PlayerStatus; external_id: string | null; joined_on?: string | null; player_profiles: ProfileRow | ProfileRow[] | null }
+interface Row extends Partial<PayMode> { id: string; club_id?: string | null; full_name: string; group_id: string | null; birth_date: string | null; status: PlayerStatus; external_id: string | null; joined_on?: string | null; player_profiles: ProfileRow | ProfileRow[] | null }
 interface GroupRow { id: string; name: string; club_id: string; has_subscription?: boolean | null }
 interface Price { group_id: string | null; amount: number; valid_from: string; valid_to: string | null }
 interface Sub { player_id: string; discount: boolean; written_off: boolean }
@@ -42,7 +44,60 @@ function payState(got: number, tariff: number | null, sub?: Sub): { tone: Tone; 
 }
 
 // «Игроки» для администратора: поиск, фильтры, статус оплаты за текущий месяц. Права проверяет база (администратор читает все).
-export default function Players() {
+export function VerifiedPlayers() {
+  const [attempt, setAttempt] = useState(0);
+  const [access, setAccess] = useState<PlayerCardMemoScope | 'denied' | 'retry' | null>(null);
+  useLayoutEffect(() => {
+    let live = true;
+    let invalid = false;
+    let observed: string | undefined;
+    let verified: string | undefined;
+    let scope: PlayerCardMemoScope | undefined;
+    setAccess(null);
+    const retire = () => {
+      if (!live) return;
+      invalid = true;
+      scope?.revoke();
+      setAccess('denied');
+    };
+    const sub = supabase.auth.onAuthStateChange?.((event, session) => {
+      const id = session?.user?.id;
+      if (event === 'SIGNED_OUT' || (event === 'INITIAL_SESSION' && !id)
+        || (id && ((observed && id !== observed) || (verified && id !== verified)))
+        || (event === 'USER_UPDATED' && verified)) {
+        retire();
+      } else if (id) observed = id;
+    });
+    const active = () => live && !invalid;
+    void (async () => {
+      const auth = await supabase.auth.getUser();
+      if (!active()) return;
+      if (auth.error) { setAccess('retry'); return; }
+      verified = auth.data.user?.id;
+      if (!verified || (observed && observed !== verified)) { retire(); return; }
+      const staff = await supabase.from('users').select('id, is_admin, club_id').eq('id', verified).maybeSingle();
+      if (!active()) return;
+      if (staff.error) { setAccess('retry'); return; }
+      if (!staff.data?.is_admin || staff.data.id !== verified) { retire(); return; }
+      const club = staff.data.club_id || (await settingsClub()).id;
+      if (!active()) return;
+      scope = createPlayerCardMemoScope(verified, typeof club === 'string' && club.length > 0 ? club : null);
+      setAccess(scope);
+    })().catch(() => { if (active()) setAccess('retry'); });
+    return () => {
+      live = false;
+      scope?.revoke();
+      sub?.data.subscription.unsubscribe();
+    };
+  }, [attempt]);
+  if (access === 'denied') return <main className="page"><p role="alert">{tr('Нет прав на это действие.')}</p></main>;
+  if (access === 'retry') return <Failure title={tr('Не удалось загрузить игроков')} text={tr('Не удалось загрузить данные')} onRetry={() => setAttempt(n => n + 1)} />;
+  if (access?.active()) return <Players key={access.epoch} memoScope={access} />;
+  return <Loading title={tr('Игроки')} />;
+}
+
+export default function Players({ memoScope }: { memoScope?: PlayerCardMemoScope } = {}) {
+  const scopeActive = usePlayerMemoViewActive(memoScope);
   const [players, setPlayers] = useState<Row[] | null>(null);
   const [hasJoinedColumn, setHasJoinedColumn] = useState(false); // 0251 применена: колонка players.joined_on читается
   const [groups, setGroups] = useState<GroupRow[]>([]);
@@ -65,21 +120,31 @@ export default function Players() {
 
   useEffect(() => {
     if (!settings.loaded) return; // месяц зависит от настройки клуба
-    void (async () => {
+    let live = true;
+    const active = () => live && scopeActive();
+    if (active()) void (async () => {
       const g = await supabase.from('groups').select('id, name, club_id, has_subscription').order('name');
+      if (!active()) return;
       // тип оплаты (0200, 0229): без миграции колонок нет — читаем прежние; настоящий сбой — ошибка экрана
       const profile = 'player_profiles(first_name, last_name, primary_position, jersey_number, jersey_team, jersey_season_start)';
-      const base = 'id, full_name, group_id, birth_date, status, external_id';
+      const base = 'id, club_id, full_name, group_id, birth_date, status, external_id';
       const selectPlayers = (cols: string) => supabase.from('players').select(`${base}, ${cols}${profile}`).order('full_name').limit(1000) as unknown as PromiseLike<{ data: Row[] | null; error: { code?: string; message: string } | null }>;
       // дата вступления (0251): без миграции колонки нет — читаем без нее, поле в форме скрыто
       let p = await selectPlayers('joined_on, pay_mode, pay_mode_from, pay_mode_until, ');
+      if (!active()) return;
       const joinedLoaded = !p.error;
       if (p.error && isMissingColumn(p.error)) p = await selectPlayers('pay_mode, pay_mode_from, pay_mode_until, ');
+      if (!active()) return;
       if (p.error && isMissingColumn(p.error)) p = await selectPlayers('pay_mode, pay_mode_from, ');
+      if (!active()) return;
       if (p.error && isMissingColumn(p.error)) p = await selectPlayers('');
+      if (!active()) return;
       const pr = await supabase.from('prices').select('group_id, amount, valid_from, valid_to').eq('kind', 'subscription');
+      if (!active()) return;
       const pay = await supabase.from('payments').select('player_id, amount').eq('pay_month', month).limit(1000);
+      if (!active()) return;
       const sb = await supabase.from('subscriptions').select('player_id, discount, written_off').eq('month', month).limit(1000);
+      if (!active()) return;
       const bad = g.error ?? p.error ?? pr.error ?? pay.error ?? sb.error;
       if (bad) return setError(errMsg(bad));
       const m = new Map<string, number>();
@@ -90,8 +155,9 @@ export default function Players() {
       setPrices(((pr.data ?? []) as Price[]).map(x => ({ ...x, amount: Number(x.amount) })));
       setPaid(m);
       setSubs(new Map(((sb.data ?? []) as Sub[]).map(x => [x.player_id, x])));
-    })();
-  }, [reload, settings.loaded, month]);
+    })().catch(e => { if (active()) setError(errMsg(e)); });
+    return () => { live = false; };
+  }, [reload, settings.loaded, month, scopeActive]);
 
   // открытые заявки грузятся только для фильтра «Пробные»; ответ после смены фильтра не применяется
   useEffect(() => {
@@ -99,11 +165,11 @@ export default function Players() {
     let alive = true;
     setTrials(null);
     Promise.resolve(supabase.from('trials').select('id, full_name, birth_year, status, stage, starts_at, created_at, groups(name)').order('created_at', { ascending: false }).limit(300)).then(r => {
-      if (!alive) return;
+      if (!alive || !scopeActive()) return;
       setTrials(r.error ? { error: true } : { rows: ((r.data ?? []) as unknown as TrialRow[]).filter(t => OPEN_TRIAL.includes(t.status)) });
-    }, () => { if (alive) setTrials({ error: true }); });
+    }, () => { if (alive && scopeActive()) setTrials({ error: true }); });
     return () => { alive = false; };
-  }, [status, reload]);
+  }, [status, reload, scopeActive]);
 
   const gid = groups.some(g => g.id === gidPick) ? gidPick : ''; // после перезагрузки группы может уже не быть
   const groupName = useMemo(() => new Map(groups.map(g => [g.id, g.name])), [groups]);
@@ -130,6 +196,7 @@ export default function Players() {
     });
   }, [players, q, gid, status, years, onlyUnpaid, paid, subs, prices, groupName, groupById, month]);
 
+  if (memoScope && !memoScope.active()) return null;
   if (error) return <Failure title={tr('Не удалось загрузить игроков')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   if (!players) return <Loading title={tr('Игроки')} />;
   const done = () => {
@@ -150,7 +217,7 @@ export default function Players() {
     return <main className="page ks-edit ks-calm"><PlayerEdit initial={initial} groups={groups} clubId={groups[0]?.club_id ?? null} onDone={done} onCancel={() => nav.back()} /></main>;
   }
   if (nav.top.screen === 'card' && found) {
-    return <PlayerCard managed player={asCard(found)} onBack={() => nav.back()} onStatus={() => setReload(n => n + 1)} onEdit={() => nav.push('edit', { id: found.id })} />;
+    return <PlayerCard managed player={asCard(found)} memoScope={memoScope} playerClubId={found.club_id} onBack={() => nav.back()} onStatus={() => setReload(n => n + 1)} onEdit={() => nav.push('edit', { id: found.id })} />;
   }
   const toggleYear = (y: string) => setYears(cur => (cur.includes(y) ? cur.filter(x => x !== y) : [...cur, y]));
 
