@@ -10,6 +10,7 @@ import { clashConfirmed } from './bookingClash';
 import WaitlistList from './WaitlistList';
 import ExtraTargets, { TargetPicker, useGroups, type Pl } from './ExtraTargets';
 import { tr } from '../i18n';
+import { extraPhase, isExtraPast, tbilisiNow } from '../lib/extraSessionPhase';
 import { useWaive, waivedLine, waiveError, type Waived } from '../ui/WaiveSheet';
 
 interface Booking extends Waived { player_id: string; paid: boolean; attended: boolean | null; paid_amount: number | null; method: string | null; players: { full_name: string } | null }
@@ -86,12 +87,15 @@ export default function Extra() {
       }
       const r = await readBookings(cols => {
         const q = supabase.from('extra_sessions').select(`id, starts_on, starts_time, ends_time, amount, place, capacity, cancelled_at, cancel_reason, extra_bookings(${cols})`);
-        return tab === 'next' ? q.gt('starts_on', today()).order('starts_on').limit(60) : q.lte('starts_on', today()).order('starts_on', { ascending: false }).limit(60);
+        // Сегодняшние приходят в обе вкладки, делим их по времени окончания (#1303)
+        const day = tbilisiNow().day;
+        return tab === 'next' ? q.gte('starts_on', day).order('starts_on').order('starts_time').limit(60) : q.lte('starts_on', day).order('starts_on', { ascending: false }).order('starts_time', { ascending: false }).limit(60);
       });
       if (!active) return;
       if (r.error) return setError(loadError(r.error));
       setCanWaive(r.canWaive);
-      setList((r.data ?? []) as unknown as Session[]);
+      const now = new Date();
+      setList(((r.data ?? []) as unknown as Session[]).filter(s => isExtraPast(s, now) === (tab === 'past')));
     })().catch(() => { if (active) setError(coachError('')); });
     return () => { active = false; };
   }, [tab, reload]);
@@ -165,7 +169,7 @@ export default function Extra() {
           <details className="ks-group" key={day}>
             <summary><div className="ks-line"><b>{fmtDate(day)}</b><span className="muted">{tr('{itemsN} тр.', { itemsN: items.length })}</span></div></summary>
             {items.map(s => (
-              <ListRow key={s.id} avatar="Д" title={`${fmtDate(s.starts_on)}${timeSpan(s)} · ${gel(Number(s.amount))}`} sub={[s.place ?? tr('место не указано'), `${tr('Записано: {n}, оплатили:', { n: s.extra_bookings.length })} ${s.extra_bookings.filter(paidMoney).length}${s.extra_bookings.some(b => b.waived_reason) ? tr(', без оплаты: {n}', { n: s.extra_bookings.filter(b => b.waived_reason).length }) : ''}`]} end={s.cancelled_at ? <Pill tone="danger">{tr('Отменена')}</Pill> : undefined} onClick={() => nav.push('session', { id: s.id })} />
+              <ListRow key={s.id} avatar="Д" title={`${fmtDate(s.starts_on)}${timeSpan(s)} · ${gel(Number(s.amount))}`} sub={[s.place ?? tr('место не указано'), `${tr('Записано: {n}, оплатили:', { n: s.extra_bookings.length })} ${s.extra_bookings.filter(paidMoney).length}${s.extra_bookings.some(b => b.waived_reason) ? tr(', без оплаты: {n}', { n: s.extra_bookings.filter(b => b.waived_reason).length }) : ''}`]} end={s.cancelled_at ? <Pill tone="danger">{tr('Отменена')}</Pill> : tab === 'next' && extraPhase(s) === 'running' ? <Pill tone="success">{tr('Идет')}</Pill> : undefined} onClick={() => nav.push('session', { id: s.id })} />
             ))}
           </details>
         ))

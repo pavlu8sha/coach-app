@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fake, supabase } from '../test/fakeSupabase';
 import Extra from './Extra';
 import { setLangForTests } from '../i18n';
@@ -317,5 +317,88 @@ describe('«Дополнительные»', () => {
     fireEvent.click(await screen.findByText('10.01.2099 · 20 ₾'));
     expect(await screen.findByText('Очередь ожидания')).toBeInTheDocument();
     expect(screen.getByText('Кузнецов Лев')).toBeInTheDocument();
+  });
+});
+
+// Часовой пояс «телефона» в тестах: переменная TZ процесса Node (типов node в проекте нет).
+const env = (globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process.env;
+// #1303: сегодняшнее занятие не уходит в «Прошедшие» до окончания; граница по времени Тбилиси.
+describe('«Дополнительные»: сегодняшнее занятие по времени окончания (#1303)', () => {
+  const tz = env.TZ;
+  afterEach(() => { vi.useRealTimers(); env.TZ = tz; });
+  const clock = (tbilisi: string) => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(`${tbilisi}+04:00`)); };
+  const session = (id: string, starts_on: string, starts_time: string | null, ends_time: string | null, place: string) =>
+    ({ id, starts_on, starts_time, ends_time, amount: 20, place, extra_bookings: [] });
+  function seedDay() {
+    fake.db.extra_sessions = [
+      session('m', '2026-12-19', '10:00:00', '11:00:00', 'Утро'),
+      session('e', '2026-12-19', '18:00:00', '19:30:00', 'Вечер'),
+      session('n', '2026-12-19', '20:00:00', null, 'Без окончания'),
+      session('y', '2026-12-18', '18:00:00', '19:00:00', 'Вчера'),
+      session('t', '2026-12-20', '09:00:00', '10:00:00', 'Завтра'),
+    ];
+    fake.db.extra_bookings = [];
+  }
+  // Места в порядке показа на экране
+  const places = () => {
+    const text = document.body.textContent ?? '';
+    return ['Утро', 'Вечер', 'Без окончания', 'Вчера', 'Завтра'].filter(p => text.includes(p)).sort((a, b) => text.indexOf(a) - text.indexOf(b));
+  };
+  async function show(tab: 'Предстоящие' | 'Прошедшие') {
+    if (tab === 'Прошедшие') fireEvent.click(await screen.findByRole('tab', { name: 'Прошедшие' }));
+    await waitFor(() => expect(screen.queryByText(/Загрузка|Loading/)).toBeNull());
+    await screen.findAllByText(/Записано: 0/);
+    document.querySelectorAll('details').forEach(d => { d.open = true; });
+  }
+
+  it('до начала (12:00): вечернее и без окончания в «Предстоящих», утреннее уже в «Прошедших»', async () => {
+    seedDay();
+    clock('2026-12-19T12:00:00');
+    render(<Extra />);
+    await show('Предстоящие');
+    expect(places()).toEqual(['Вечер', 'Без окончания', 'Завтра']);
+    expect(screen.queryByText('Идет')).toBeNull();
+    await show('Прошедшие');
+    expect(places()).toEqual(['Утро', 'Вчера']);
+  });
+
+  it('во время занятия (18:30): вечернее в «Предстоящих» с пометкой «Идет»', async () => {
+    seedDay();
+    clock('2026-12-19T18:30:00');
+    render(<Extra />);
+    await show('Предстоящие');
+    expect(places()).toEqual(['Вечер', 'Без окончания', 'Завтра']);
+    expect(screen.getAllByText('Идет')).toHaveLength(1);
+    expect(screen.getByText('Идет').closest('.ks-row, button, li, div')?.textContent).toContain('Вечер');
+  });
+
+  it('после окончания (19:30): вечернее в «Прошедших»; без окончания до конца дня в «Предстоящих»', async () => {
+    seedDay();
+    clock('2026-12-19T19:30:00');
+    render(<Extra />);
+    await show('Предстоящие');
+    expect(places()).toEqual(['Без окончания', 'Завтра']);
+    await show('Прошедшие');
+    expect(places()).toEqual(['Вечер', 'Утро', 'Вчера']);
+  });
+
+  it('телефон в другом часовом поясе: граница дня по Тбилиси, а не по телефону', async () => {
+    seedDay();
+    env.TZ = 'America/New_York';
+    clock('2026-12-20T01:00:00'); // в Нью-Йорке еще 19.12, 16:00
+    render(<Extra />);
+    await show('Предстоящие');
+    expect(places()).toEqual(['Завтра']);
+    await show('Прошедшие');
+    expect(places()).toEqual(['Без окончания', 'Вечер', 'Утро', 'Вчера']); // в «Прошедших» поздние выше
+  });
+
+  it('«Долги» не меняются: неоплаченная запись на сегодня видна как раньше (логика оплаты не тронута)', async () => {
+    seedDay();
+    fake.db.extra_bookings = [{ session_id: 'e', player_id: 'p1', paid: false, extra_sessions: { starts_on: '2026-12-19', amount: 20, place: 'Вечер' }, players: { full_name: 'Иванов Петр' } }];
+    clock('2026-12-19T12:00:00');
+    render(<Extra />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Долги' }));
+    expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
   });
 });
