@@ -226,6 +226,7 @@ export const EN: Record<string, string> = {
   'Не удалось загрузить очередь ожидания': 'Could not load the waiting list',
   '{waitsError} Пока неизвестно, стоит ли ребенок в очереди, записаться или встать в очередь нельзя.': '{waitsError} It is not known yet whether your child is in the waiting list, so booking or joining the list is not possible.',
   'К профилю не привязан ни один ребенок, записывать некого.': 'No child is linked to your profile, there is no one to book.',
+  'Нет активных детей для записи: бывших игроков записать нельзя, их история сохраняется в «Мои дети».': 'No active children to book: former players cannot be booked, their history stays in My children.',
   'Мест: {left}': 'Places: {left}',
   'Мест нет': 'No places',
   'Записаны:': 'Booked:',
