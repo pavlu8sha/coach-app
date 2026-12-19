@@ -2,9 +2,8 @@ import { useState } from 'react';
 import { useNav, useSubEntry } from '../nav';
 import { closeApp, telegramName } from '../lib/telegram';
 import { supabase } from '../lib/supabase';
-import { getThemePref, saveThemePref, type ThemePref } from '../lib/theme';
-import { applyTelegramTheme } from '../ui/telegram-theme';
-import { Avatar, ListRow, Segmented } from '../ui/components';
+import { Avatar, ListRow } from '../ui/components';
+import ThemePreference from '../ui/ThemePreference';
 import LangSwitch from '../ui/LangSwitch';
 import { useConfirm } from '../ui/ConfirmSheet';
 import PlayerProfile from './PlayerProfile';
@@ -17,15 +16,9 @@ export default function ChildProfile({ player, onChangeRole }: { player: ChildPl
   const { ask, dialog: confirmDialog } = useConfirm();
   const nav = useNav();
   const open = Boolean(useSubEntry('ch.profile')); // свой профиль игрока (#266, П1.2)
-  const [pref, setPref] = useState<ThemePref>(getThemePref());
   const [busy, setBusy] = useState(false);
   if (open && player) return <PlayerProfile playerId={player.id} onBack={() => nav.back()} />;
 
-  const choose = (p: ThemePref) => {
-    saveThemePref(p);
-    setPref(p);
-    applyTelegramTheme('hybrid');
-  };
   const logout = async () => {
     if (!(await ask({ title: tr('Выйти из аккаунта?'), note: tr('Приложение закроется. При следующем открытии из Telegram вход произойдет снова.'), confirmLabel: tr('Выйти'), danger: true }))) return;
     setBusy(true);
@@ -52,17 +45,7 @@ export default function ChildProfile({ player, onChangeRole }: { player: ChildPl
         </>
       )}
 
-      <p className="ks-label">{tr('Тема')}</p>
-      <Segmented
-        label={tr('Тема оформления')}
-        value={pref}
-        onChange={choose}
-        items={[
-          { value: 'auto', label: tr('Авто') },
-          { value: 'light', label: tr('Светлая') },
-          { value: 'dark', label: tr('Темная') },
-        ]}
-      />
+      <ThemePreference />
 
       <LangSwitch />
 
