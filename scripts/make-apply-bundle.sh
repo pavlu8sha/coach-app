@@ -35,7 +35,15 @@ latest=$(LC_ALL=C ls db/migrations/[0-9][0-9][0-9][0-9]_*.sql | tail -1 | sed 's
 normalized=$(mktemp)
 trap 'rm -f "$normalized"' EXIT
 
+# В таблицах с | читаем ячейки строго по порядку. Пустой status
+# не должен сдвинуть текст из note в колонку статуса (#1207).
 sed -nE \
+  -e '/^[[:blank:]]*[|]?[[:blank:]]*[0-9]{4}(_[A-Za-z0-9_.]+)?[[:blank:]]*[|]/ {
+    s/^[[:blank:]]*[|]?[[:blank:]]*//
+    s/[[:blank:]]*[|][[:blank:]]*/|/g
+    s/^([0-9]{4})(_[A-Za-z0-9_.]+)?[|]((true|false|t|f)?[|])?(APPLIED|SUPERSEDED|NOT_APPLIED|UNKNOWN)([|]|[[:space:]]*$).*/\1 \5/p
+    d
+  }' \
   -e 's/^([0-9]{4})_[A-Za-z0-9_.]+[[:space:],|]+(true|false|t|f)[[:space:],|]+(APPLIED|SUPERSEDED|NOT_APPLIED|UNKNOWN)([[:space:],|]|$).*/\1 \3/p' -e 't' \
   -e 's/^([0-9]{4})_[A-Za-z0-9_.]+[[:space:],|]+(APPLIED|SUPERSEDED|NOT_APPLIED|UNKNOWN)([[:space:],|]|$).*/\1 \2/p' -e 't' \
   -e 's/^([0-9]{4})[[:space:],|]+(APPLIED|SUPERSEDED|NOT_APPLIED|UNKNOWN)([[:space:],|]|$).*/\1 \2/p' \
@@ -47,7 +55,7 @@ if [[ ! -s "$normalized" ]]; then
 fi
 
 declare -A status_by_num=()
-while IFS=' ' read -r num status; do
+while IFS=' ' read -r num status || [[ -n "${num:-}" ]]; do
   [[ -z "${num:-}" ]] && continue
   if [[ -n "${status_by_num[$num]:-}" && "${status_by_num[$num]}" != "$status" ]]; then
     echo "Противоречивые статусы для ${num}: ${status_by_num[$num]} и ${status}" >&2
