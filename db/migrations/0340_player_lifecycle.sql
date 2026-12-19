@@ -13,6 +13,8 @@
 do $$
 declare
   target regprocedure := to_regprocedure('public.my_children()');
+  v4 constant text := 'TABLE(player_id uuid, full_name text, group_id uuid, group_name text)';
+  v5 constant text := 'TABLE(player_id uuid, full_name text, group_id uuid, group_name text, status text)';
   result text;
 begin
   if target is null then
@@ -23,15 +25,34 @@ begin
    where p.oid = target
      and p.proowner = (select oid from pg_roles where rolname = current_user)
      and p.prosecdef and p.proconfig = array['search_path=""']
-     and position('public.parent_access_ok(g.user_id, g.player_id)' in p.prosrc) > 0
+     and btrim(regexp_replace(p.prosrc, '\s+', ' ', 'g')) =
+          'begin if public.current_user_id() is null then raise exception ''forbidden'' using errcode = ''42501''; end if; return query select p.id, p.full_name, p.group_id, gr.name'
+          || case pg_get_function_result(p.oid) when v5 then ', p.status' else '' end
+          || ' from public.player_guardians g join public.players p on p.id = g.player_id left join public.groups gr on gr.id = p.group_id where g.user_id = public.current_user_id() and public.parent_access_ok(g.user_id, g.player_id) order by p.full_name, p.id; end'
      and has_function_privilege('authenticated', p.oid, 'execute')
      and not has_function_privilege('anon', p.oid, 'execute')
-     and not has_function_privilege('service_role', p.oid, 'execute');
+     and (
+       not has_function_privilege('service_role', p.oid, 'execute')
+       or (pg_get_function_result(p.oid) = v4 and exists (
+         -- The Supabase default direct grant can survive 0215 + 0334. This
+         -- predecessor variant is accepted only if ordinary and revoked on upgrade.
+         select from aclexplode(p.proacl) a
+          where a.grantee = 'service_role'::regrole and a.grantor = p.proowner
+            and a.privilege_type = 'EXECUTE' and not a.is_grantable
+       ))
+     )
+     and not exists (
+       select from aclexplode(p.proacl) a
+        where a.grantee <> p.proowner and
+          (a.grantor <> p.proowner or a.is_grantable or a.privilege_type <> 'EXECUTE'
+            or (a.grantee <> 'authenticated'::regrole
+                and (a.grantee <> 'service_role'::regrole or pg_get_function_result(p.oid) <> v4)))
+     );
   case result
-    when 'TABLE(player_id uuid, full_name text, group_id uuid, group_name text)' then
+    when v4 then
       -- RESTRICT is intentional: a database dependent on the old row type must be reviewed.
       drop function public.my_children() restrict;
-    when 'TABLE(player_id uuid, full_name text, group_id uuid, group_name text, status text)' then null;
+    when v5 then null;
     else raise exception '0340 requires the canonical hardened my_children' using errcode = '55000';
   end case;
 end $$;
