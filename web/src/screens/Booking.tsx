@@ -47,6 +47,7 @@ export default function Booking() {
   // null = состояние неизвестно (идет загрузка или она не удалась); [] = успешно пусто (#765, #766)
   const [kids, setKids] = useState<Kid[] | null>(null);
   const [kidsError, setKidsError] = useState<string | null>(null);
+  const [formerOnly, setFormerOnly] = useState(false); // дети привязаны, но все бывшие: записывать некого, но «не привязан» неверно (#1295)
   const [error, setError] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -72,11 +73,16 @@ export default function Booking() {
       if (!me) return setError(errMsg({ message: 'not authenticated' })); // как сервер: без пользователя booking_board отвечает forbidden
       let kidsNext: Kid[] | null = null;
       let kidsErr: string | null = null;
+      let formerNext = false;
       {
         try {
           const g = await loadMyChildren();
           if (g.error) kidsErr = errMsg(g.error);
-          else kidsNext = (g.kids ?? []).filter(x => !isFormerChild(x)).map(x => ({ id: x.player_id, name: x.full_name })); // бывшего не записывают (#707)
+          else {
+            const all = g.kids ?? [];
+            kidsNext = all.filter(x => !isFormerChild(x)).map(x => ({ id: x.player_id, name: x.full_name })); // бывшего не записывают (#707)
+            formerNext = all.length > 0 && kidsNext.length === 0;
+          }
         } catch (e) { kidsErr = errMsg(e); }
       }
       if (!live()) return;
@@ -102,7 +108,7 @@ export default function Booking() {
       } catch (e) { waitsErr = errMsg(e); }
       if (!live()) return;
       // все применяется разом: экран не показывает промежуточное «очереди нет»
-      setKids(kidsNext); setKidsError(kidsErr);
+      setKids(kidsNext); setKidsError(kidsErr); setFormerOnly(formerNext);
       setWaits(waitsNext); setWaitsError(waitsErr);
       setInfo(infoNext);
       setRows(board);
@@ -196,7 +202,9 @@ export default function Booking() {
           <button type="button" className="ks-btn secondary" disabled={loading} onClick={() => void load()}>{loading ? tr('Загружаю…') : tr('Повторить')}</button>
         </section>
       )}
-      {kids && kids.length === 0 && <p className="muted">{tr('К профилю не привязан ни один ребенок, записывать некого.')}</p>}
+      {kids && kids.length === 0 && <p className="muted">{formerOnly
+        ? tr('Нет активных детей для записи: бывших игроков записать нельзя, их история сохраняется в «Мои дети».')
+        : tr('К профилю не привязан ни один ребенок, записывать некого.')}</p>}
       {rows.map(r => {
         const left = r.capacity === null ? null : Math.max(0, r.capacity - r.booked.length);
         return (

@@ -354,6 +354,40 @@ describe('#765: загрузка связанных детей', () => {
   });
 });
 
+describe('#1295: семья с бывшим игроком', () => {
+  const kid = (id: string, name: string, status: string) => ({ player_id: id, full_name: name, group_id: null, group_name: null, status });
+
+  it('Б1: привязан только бывший игрок: «нет активных детей», а не «не привязан ни один»; записать некого', async () => {
+    fake.rpc.my_children = () => [kid('p1', 'Аня Первая', 'inactive')];
+    fake.rpc.booking_board = () => board();
+    render(<Booking />);
+    expect(await screen.findByText(/Нет активных детей для записи/)).toBeInTheDocument();
+    expect(screen.queryByText(/не привязан ни один ребенок/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Записать:/ })).toBeNull();
+  });
+
+  it('Б2: активный и бывший: активного можно записать, бывшего нет, пустой подсказки нет', async () => {
+    fake.rpc.my_children = () => [kid('p1', 'Аня Первая', 'active'), kid('p2', 'Боря Второй', 'inactive')];
+    fake.rpc.booking_board = () => board();
+    render(<Booking />);
+    expect(await screen.findByRole('button', { name: 'Записать: Аня Первая' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Записать: Боря Второй' })).toBeNull();
+    expect(screen.queryByText(/Нет активных детей для записи/)).toBeNull();
+    expect(screen.queryByText(/не привязан ни один ребенок/)).toBeNull();
+  });
+
+  it('Б3: EN: подсказка про бывших переведена', async () => {
+    const { setLangForTests } = await import('../i18n');
+    setLangForTests('en');
+    try {
+      fake.rpc.my_children = () => [kid('p1', 'Аня Первая', 'inactive')];
+      fake.rpc.booking_board = () => board();
+      render(<Booking />);
+      expect(await screen.findByText(/No active children to book/)).toBeInTheDocument();
+    } finally { setLangForTests(null); }
+  });
+});
+
 describe('#766: очередь ожидания', () => {
   const full = () => [{ ...board([], ['А', 'Б', 'В'])[0] }];
   const wl = (offer: boolean) => [{ kind: 'individual', session_id: 's1', player_id: 'p1', pos: 2, total: 3, offer }];
