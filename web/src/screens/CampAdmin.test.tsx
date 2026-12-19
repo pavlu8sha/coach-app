@@ -419,6 +419,23 @@ describe('Админ: рассылки (условие 47)', () => {
     ]);
     expect(list.style.overflowWrap).toBe('anywhere'); // длинный текст ошибки не выходит за край экрана (113)
   });
+  it('результат рассылки: рядом с родителем его дети, одноименные родители различимы (#969)', async () => {
+    seed();
+    fake.rpc.camp_broadcast_list = () => [{ id: 'b2', kind: 'info', body: 'Выезд', recipients: 3, author_name: 'Админ', created_at: '2026-11-10T08:00:00Z', pending: 0, sent: 2, failed: 1, cleared: 0 }];
+    fake.rpc.camp_broadcast_recipients = () => [
+      { name: 'Мама Анна', state: 'sent', error: null, children: 'Аня, Боря' },
+      { name: 'Мама Анна', state: 'failed', error: 'Bad Request: chat not found', children: 'Вася' },
+      { name: 'Папа Глеб', state: 'sent', error: null, children: null },
+    ];
+    await openCamp('Рассылки');
+    fireEvent.click(await screen.findByRole('button', { name: 'Результат' }));
+    const list = await screen.findByRole('list', { name: 'Результат по получателям' });
+    expect(within(list).getAllByRole('listitem').map(e => e.textContent)).toEqual([
+      'Мама Анна (Аня, Боря): отправлено',
+      'Мама Анна (Вася): не доставлено (Bad Request: chat not found)',
+      'Папа Глеб: отправлено',
+    ]);
+  });
   it('подавленные по согласию (skipped): отдельный счетчик журнала и строка результата', async () => {
     seed();
     fake.rpc.camp_broadcast_list = () => [{ id: 'b3', kind: 'reminder', body: 'Напоминание', recipients: 3, author_name: 'Админ', created_at: '2026-11-10T08:00:00Z', pending: 0, sent: 1, failed: 0, skipped: 1, cleared: 1 }];
