@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase';
 import { allowedAudiences, articleDate, articleExcerpt, safeHttpUrl } from '../lib/articles';
 import { usePhoto } from '../lib/photos';
 import { tbilisiToday } from '../lib/campAttention';
-import { tgApp } from '../lib/telegram';
+import { inTelegram, tgApp } from '../lib/telegram';
 import { ListRow } from '../ui/components';
 import { Art, COVER_COLORS, CoverTile, type CoverId } from '../ui/Cover';
 import type { ArticleSection } from '../lib/articles';
@@ -118,7 +118,8 @@ function Hero({ onTrial }: { onTrial: () => void }) {
 export const APP_LINK = 'https://t.me/kicksapp';
 export const inviteUrl = () => `https://t.me/share/url?url=${encodeURIComponent(APP_LINK)}&text=${encodeURIComponent(tr('Детская футбольная школа FC KickStart Tbilisi: запишитесь на пробную тренировку в приложении клуба'))}`;
 function inviteFriend() {
-  const app = tgApp();
+  // SDK только внутри Mini App: в обычном браузере скрипт тоже загружен, но initData пустой (R-7, #1293)
+  const app = inTelegram() ? tgApp() : null;
   if (typeof app?.openTelegramLink === 'function') app.openTelegramLink(inviteUrl());
   else window.open(inviteUrl(), '_blank', 'noopener');
 }
