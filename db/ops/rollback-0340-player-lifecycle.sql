@@ -1,4 +1,5 @@
--- Откат 0340 (#707): прежние player_set_status (0104, но с закрытым search_path), eq_parent_make_order (0238), my_children (0215);
+-- Откат 0340 (#707): прежние правила статусов, eq_parent_make_order (0238), my_children (0334).
+-- Оставляем проверку клуба и пустой search_path: откат сценария не снимает ограничения доступа.
 -- триггеры статуса и приглашений и player_exit_preview удаляются. Данные (статусы, журнал) не меняются.
 begin;
 
@@ -9,17 +10,19 @@ drop function if exists public.match_invitations_former_guard();
 drop function if exists public.player_exit_preview(uuid);
 
 create or replace function public.player_set_status(p uuid, s text, d date, until date, note text) returns void
-language plpgsql security definer set search_path = public, pg_temp as $$
-declare day date := coalesce(d, public.tbilisi_day(now()));
+language plpgsql security definer set search_path = '' as $$
+declare
+  day date := coalesce(d, public.tbilisi_day(now()));
+  club uuid := public.club_event_current_club();
 begin
-  if not public.is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
+  if public.current_user_id() is null or not public.is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
   if s not in ('active', 'paused', 'inactive') then raise exception 'invalid status'; end if;
   if until is not null and (s <> 'paused' or until < day) then raise exception 'invalid return date'; end if;
   update public.players
      set status = s,
          ends_on = case when s = 'inactive' then day else null end,
          starts_on = case when s = 'active' and starts_on is null then day else starts_on end
-   where id = p;
+   where id = p and club_id = club;
   if not found then raise exception 'player not found'; end if;
   insert into public.player_status_log (player_id, status, on_date, until_on, comment, changed_by)
     values (p, s, day, until, nullif(trim(coalesce(note, '')), ''), public.current_user_id());
@@ -104,9 +107,9 @@ begin
 end $$;
 revoke execute on function public.eq_parent_make_order(uuid, jsonb, text, text, uuid) from public, anon, authenticated, service_role;
 
-drop function if exists public.my_children();
+drop function if exists public.my_children() restrict;
 create function public.my_children() returns table (player_id uuid, full_name text, group_id uuid, group_name text)
-language plpgsql stable security definer set search_path = public, pg_temp as $$
+language plpgsql stable security definer set search_path = '' as $$
 begin
   if public.current_user_id() is null then raise exception 'forbidden' using errcode = '42501'; end if;
   return query

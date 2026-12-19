@@ -666,7 +666,10 @@ with m(migration, applied) as (values
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.eq_parent_make_order(uuid,jsonb,text,text,uuid)')
       and p.prosrc like '%player not active%')
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.my_children()')
-      and pg_get_function_result(p.oid) like '%status text%' and not has_function_privilege('anon', p.oid, 'execute'))
+      and pg_get_function_result(p.oid) like '%status text%' and p.prosecdef and p.proconfig = array['search_path=""']
+      and position('public.parent_access_ok(g.user_id, g.player_id)' in p.prosrc) > 0
+      and has_function_privilege('authenticated', p.oid, 'execute')
+      and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute'))
     and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.players') and tgname = 'players_status_guard' and tgenabled in ('O','A'))
     and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.match_invitations') and tgname = 'match_invitations_former_guard' and tgenabled in ('O','A'))
   ),false)),
@@ -869,9 +872,11 @@ with m(migration, applied) as (values
   ), false)),
   ('0332_notify_points_rating_letter', coalesce(to_regprocedure('public.notify_points_ledger()') is not null
     and pg_get_functiondef(to_regprocedure('public.notify_points_ledger()')) like '%нет оценки%', false)),
-  ('0333_player_tournament_ratings', coalesce(to_regprocedure('public.player_tournament_ratings(uuid)') is not null
-    and has_function_privilege('authenticated', to_regprocedure('public.player_tournament_ratings(uuid)'), 'execute')
-    and not has_function_privilege('anon', to_regprocedure('public.player_tournament_ratings(uuid)'), 'execute'), false)),
+  ('0333_player_tournament_ratings', coalesce(exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.player_tournament_ratings(uuid)')
+      and p.prosecdef and p.proconfig = array['search_path=""']
+      and position('pl.club_id = public.club_event_current_club()' in p.prosrc) > 0
+      and has_function_privilege('authenticated', p.oid, 'execute')
+      and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute')), false)),
   ('0337_match_fee_save', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_fee_save(uuid,uuid[],numeric,jsonb)')
       and p.prosecdef and p.proconfig @> array['search_path=public, pg_temp']
