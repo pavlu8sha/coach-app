@@ -1,10 +1,11 @@
-// Тема UI-kit внутри Telegram (docs/MINIAPP_UI_PLAN.md, решение 1: гибрид) и личный выбор темы родителем (lib/theme.ts).
+// Тема UI-kit внутри Telegram (docs/MINIAPP_UI_PLAN.md, решение 1: гибрид) и личный выбор темы (lib/theme.ts).
 // Рекомендуемый вариант «гибрид»: светлая/темная — как в Telegram, фон и поверхности — из темы Telegram,
 // основной цвет (кнопки, выбранные вкладки) — синий клуба, чтобы приложение узнавалось.
 
 import { getThemePref } from '../lib/theme';
 
 interface TgThemeApp {
+  initData?: string;
   colorScheme?: 'light' | 'dark';
   themeParams: Record<string, string | undefined>;
   setHeaderColor?: (c: string) => void;
@@ -12,7 +13,11 @@ interface TgThemeApp {
   onEvent?: (e: 'themeChanged', cb: () => void) => void;
 }
 
-const app = (): TgThemeApp | null => (window as unknown as { Telegram?: { WebApp?: TgThemeApp } }).Telegram?.WebApp ?? null;
+const app = (): TgThemeApp | null => {
+  const tg = (window as unknown as { Telegram?: { WebApp?: TgThemeApp } }).Telegram?.WebApp;
+  // The Telegram script can expose WebApp on an ordinary browser page as well.
+  return tg?.initData ? tg : null;
+};
 
 export type ThemeMode = 'club' | 'telegram' | 'hybrid';
 
