@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { tr } from '../i18n';
 
 const BOT = (import.meta.env.VITE_TG_BOT_USERNAME as string | undefined)?.replace(/^@/, '');
 
@@ -28,8 +29,8 @@ export default function BrowserLogin({ onUser }: { onUser: (user: Record<string,
   }, [onUser]);
   return (
     <main className="page center">
-      <h1>Вход</h1>
-      <p className="muted">Войдите через свой аккаунт Telegram: это тот же вход, что и в приложении в Telegram, дети и данные те же.</p>
+      <h1>{tr('Вход')}</h1>
+      <p className="muted">{tr('Войдите через свой аккаунт Telegram: это тот же вход, что и в приложении в Telegram, дети и данные те же.')}</p>
       <div ref={box} style={{ marginTop: 12, minHeight: 48 }} />
     </main>
   );

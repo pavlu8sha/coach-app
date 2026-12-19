@@ -64,7 +64,7 @@ export default function LinkOnboarding({ reqs, onApproved, onOpenStatus, onGuest
 
   const inbox = useSubEntry('trial.inbox');
   if (inbox) return <TrialInbox />;
-  const trials = <button type="button" className="ks-btn secondary" onClick={() => nav.push('trial.inbox')}>{tr('Пробные тренировки')}</button>;
+  const trials = <button type="button" className="ks-btn secondary" onClick={() => nav.push('trial.inbox')}>{tr('Мои заявки')}</button>;
 
   if (waiting > 0 && !searching) {
     return (

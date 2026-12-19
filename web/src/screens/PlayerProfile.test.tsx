@@ -19,14 +19,14 @@ const open = (section?: string) => {
 };
 
 describe('профиль игрока: шапка и доступ', () => {
-  it('шапка: имя, группа, дата рождения; разделов ровно четыре', async () => {
+  it('шапка: имя, группа, дата рождения; разделов ровно пять (П1: добавлен «Прогресс»)', async () => {
     fake.db.players = [anya];
     await open();
     expect(screen.getByText('U10-A')).toBeInTheDocument();
     expect(screen.getByText('Дата рождения: 02.04.2016')).toBeInTheDocument();
     const tabs = within(screen.getByRole('tablist', { name: 'Разделы профиля' })).getAllByRole('tab').map(t => t.textContent);
-    expect(tabs).toEqual(['Обзор', 'Матчи', 'Тренировки', 'Баллы']);
-    expect(screen.queryByText(/Прогресс|Достижения|Номер|Позиция/)).toBeNull();
+    expect(tabs).toEqual(['Обзор', 'Матчи', 'Тренировки', 'Баллы', 'Прогресс']);
+    expect(screen.queryByText(/Достижения|Номер|Позиция/)).toBeNull();
   });
 
   it('К1.1: кнопка «Карточка игрока» открывает карточку, «К профилю» возвращает', async () => {

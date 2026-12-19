@@ -11,6 +11,7 @@ import { BackNav } from '../ui/nav';
 import { Failure, Loading } from './Message';
 import PointsLedger from './PointsLedger';
 import LangSwitch from '../ui/LangSwitch';
+import ThemePreference from '../ui/ThemePreference';
 import { tr } from '../i18n';
 
 interface Player { id: string; full_name: string }
@@ -58,6 +59,7 @@ export default function Group({ groups, notify = false }: { groups: CoachGroup[]
   return (
     <main className="page">
       <h1>{tr('Группа')}</h1>
+      {notify && <ThemePreference />}
       <GroupPicker groups={groups} value={gid} onChange={setGid} />
       {totalsError && (
         <p className="muted" role="alert">

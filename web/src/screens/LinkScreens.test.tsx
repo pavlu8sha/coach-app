@@ -275,7 +275,7 @@ describe('С14: «О клубе»', () => {
   it('роль «Ребенок»: кнопки «Написать администратору» нет', () => {
     render(<About role="child" onChangeRole={() => undefined} />);
     expect(screen.queryByRole('link', { name: 'Написать администратору' })).toBeNull();
-    expect(screen.getByRole('button', { name: /^Филиалы/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Все филиалы/ })).toBeInTheDocument();
   });
   it('гость остается с кнопкой', () => {
     render(<About role="guest" onChangeRole={() => undefined} />);
