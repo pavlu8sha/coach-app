@@ -1,4 +1,4 @@
-.booking-kids, .booking-meta {
+.booking-kids {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -20,55 +20,47 @@
   background: var(--ks-surface);
   font-size: 14px;
 }
-.booking-kids button[aria-pressed=true], .booking-slot[data-selected=true] .booking-date,
-.booking-pick[aria-pressed=true] .booking-check {
+.booking-kids button[aria-pressed=true] {
   background: var(--ks-primary);
   color: var(--ks-on-primary);
   border-color: var(--ks-primary);
 }
+.booking-quote, .booking-main { display: grid; gap: 3px; overflow-wrap: anywhere; }
+.booking-quote strong { font-size: 22px; }
+.booking-quote span, .booking-main { color: var(--ks-text-muted); font-size: 14px; }
+.booking-heading { font-size: 18px; margin: 20px 0 12px; }
+.booking-list:not(:empty) {
+  border: 1px solid var(--ks-border);
+  border-radius: 16px;
+  background: var(--ks-surface);
+  padding: 0 14px;
+}
 .booking-slot { overflow-wrap: anywhere; }
-.booking-slot[data-selected=true] { box-shadow: inset 0 0 0 2px var(--ks-primary); }
+.booking-slot + .booking-slot { border-top: 1px solid var(--ks-border); }
 .booking-pick {
   display: grid;
   width: 100%;
-  grid-template-columns: 52px minmax(0, 1fr) 22px;
-  align-items: start;
-  gap: 12px;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
   background: transparent;
   border: 0;
-  padding: 0;
+  padding: 16px 0;
   text-align: left;
 }
-.booking-date {
-  display: grid;
-  text-align: center;
-  background: var(--ks-primary-subtle);
-  color: var(--ks-primary);
-  border-radius: 14px;
-  padding: 8px 0;
-  font-size: 12px;
-  font-weight: 650;
-  text-transform: uppercase;
-}
-.booking-date strong { font-size: 23px; line-height: 1.15; }
 .booking-check {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   border: 1px solid var(--ks-border-strong);
-  font-weight: 700;
 }
-.booking-main { display: grid; gap: 4px; font-size: 14px; }
-.booking-main b { font-size: 16px; line-height: 1.35; }
-.booking-place { color: var(--ks-text-muted); }
-.booking-meta {
-  margin: 12px 0 8px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--ks-border);
+.booking-pick[aria-pressed=true] .booking-check {
+  border-color: var(--ks-primary);
+  background: var(--ks-primary);
+  box-shadow: inset 0 0 0 3px var(--ks-surface);
 }
-.booking-meta strong { margin-left: auto; font-variant-numeric: tabular-nums; }
+.booking-main strong { color: var(--ks-text); font-size: 15px; }
+.booking-main strong::first-letter { text-transform: uppercase; }
+.booking-main b { font-weight: 500; text-wrap: balance; }
+.booking-actions { padding-bottom: 14px; font-size: 14px; }
 .booking-slot .ks-btn { white-space: normal; overflow-wrap: anywhere; }
-.booking-date span { margin-top: 2px; font-size: 11px; }
-.booking-main b { text-wrap: balance; }

@@ -7,6 +7,7 @@ import { EmptyState, Pill } from '../ui/components';
 import { Failure, Loading } from './Message';
 import { locale, tr } from '../i18n';
 
+import { useNavState } from '../nav';
 import './Booking.css';
 
 type Kind = 'individual' | 'goalkeeper' | 'extra';
@@ -43,12 +44,12 @@ function sessionDate(r: Row) {
   const start = clockOf(r.starts_at);
   const timed = start && (r.kind !== 'extra' || start !== '00:00');
   const time = timed ? start + (r.ends_at ? '–' + clockOf(r.ends_at) : '') : '';
-  return { month: label({ month: 'short' }), date: r.starts_at.slice(8, 10), weekday: label({ weekday: 'short' }), time };
+  return { date: label({ day: 'numeric', month: 'short' }), weekday: label({ weekday: 'long' }), time };
 }
 
 // Запись детей на индивидуальные, вратарские и дополнительные тренировки (миграция 0045). Оплату вносит администратор.
 export default function Booking() {
-  const [child, setChild] = useState('');
+  const [child, setChild] = useNavState('booking.child', '');
   const [selected, setSelected] = useState('');
   const [rows, setRows] = useState<Row[] | null>(null);
   // null = состояние неизвестно (идет загрузка или она не удалась); [] = успешно пусто (#765, #766)
@@ -208,6 +209,7 @@ export default function Booking() {
   const visibleKids = (kids ?? []).filter(k => !child || k.id === child);
   const sessions = rows.filter(r => !kids || !child || !r.eligible || r.eligible.includes(child)
     || r.mine.some(m => m.player_id === child));
+  const picked = sessions.find(r => rowKey(r) === selected) ?? sessions[0];
   return (
     <>
       {info && (
@@ -243,28 +245,36 @@ export default function Booking() {
       )}
       {kids && kids.length === 0 && <p className="muted">{tr('К профилю не привязан ни один ребенок, записывать некого.')}</p>}
       {child && kids && !sessions.length && <p className="muted">{tr('Для этого ребенка пока нет доступных занятий.')}</p>}
+      {picked && (
+        <>
+          <div className="ks-card booking-quote" aria-live="polite">
+            <strong>{picked.amount === null ? tr('Цена не указана') : gel(picked.amount)}</strong>
+            <span>{picked.title || KIND_LABEL[picked.kind]}</span>
+          </div>
+          <h2 className="booking-heading">{tr('Выберите занятие')}</h2>
+        </>
+      )}
+      <div className="booking-list">
       {sessions.map(r => {
         const key = rowKey(r);
-        const active = selected === key;
+        const active = picked === r;
         const stamp = sessionDate(r);
         const left = r.capacity === null ? null : Math.max(0, r.capacity - r.booked.length);
         return (
-          <section className="ks-card booking-slot" data-selected={active} key={key}>
+          <section className="booking-slot" data-selected={active} key={key}>
             <button className="booking-pick" type="button" aria-pressed={active}
               disabled={busy !== null || loading} onClick={() => { if (!active) select(key); }}>
-              <span className="booking-date"><strong>{stamp.date}</strong>{stamp.month}<span>{stamp.weekday}</span></span>
+              <span className="booking-check" aria-hidden="true" />
               <span className="booking-main">
+                <strong>{stamp.weekday} · {stamp.date}</strong>
                 <b>{stamp.time ? KIND_LABEL[r.kind] + ': ' + stamp.time : KIND_LABEL[r.kind]}</b>
-                <span>{r.title}</span>
-                {r.place && <span className="booking-place">{r.place}</span>}
+                {r.place && <span>{r.place}</span>}
+                {!active && <span>{r.title}{r.amount !== null && ' · ' + gel(r.amount)}</span>}
               </span>
-              <span className="booking-check" aria-hidden="true">{active && '✓'}</span>
-            </button>
-            <div className="booking-meta">
               {left !== null && <Pill tone={left > 0 ? 'success' : 'neutral'}>{left > 0 ? tr('Мест: {left}', { left }) : tr('Мест нет')}</Pill>}
-              <strong>{r.amount === null ? tr('Цена не указана') : gel(r.amount)}</strong>
-            </div>
-            {active && msg && <p className="error" role="alert">{msg}</p>}
+            </button>
+            {active && <div className="booking-actions">
+            {msg && selected === key && <p className="error" role="alert">{msg}</p>}
             {r.booked.length ? (
               <div style={{ margin: '8px 0' }}>
                 <div>{tr('Записаны:')}</div>
@@ -316,9 +326,11 @@ export default function Booking() {
                   : <button key={k.id} type="button" className="ks-btn" style={{ marginTop: 8 }} disabled={busy !== null || loading} onClick={() => void trySignup(r, k)}>{tr('Записать: {name}', { name: k.name })}</button>;
               })();
             })}
+            </div>}
           </section>
         );
       })}
+      </div>
     </>
   );
 }
