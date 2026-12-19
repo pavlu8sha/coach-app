@@ -84,7 +84,7 @@ select is(
         -- 0053: взносы за события (только админ; проверка внутри)
         'event_set_fee', 'event_fees', 'event_payments', 'event_pay', 'event_pay_req', 'event_discount', 'event_cancel_payment',
         -- 0054: взносы за матч (только админ; проверка внутри)
-        'match_pay_req', 'match_fees_list', 'match_payments_list', 'match_fee_add', 'match_set_fee', 'match_fee_remove', 'match_fee_set_started', 'match_pay', 'match_discount', 'match_cancel_payment',
+        'match_pay_req', 'match_fees_list', 'match_payments_list', 'match_fee_add', 'match_set_fee', 'match_fee_save', 'match_fee_remove', 'match_fee_set_started', 'match_pay', 'match_discount', 'match_cancel_payment',
         -- 0063: турниры ребёнка для родителя, включая турниры без матчей
         'my_tournaments',
         -- 0078: кассовый отчёт по сотрудникам и способам (только админ; проверка внутри)
@@ -171,6 +171,8 @@ select is(
         'payment_set_method',
         -- 0221: скидка на доп. посещение и закрытие без оплаты; только глобальный администратор (проверка внутри), запись в fee_discount_log
         'session_guest_discount',
+        -- 0351 (#723): закрытие без оплаты доп. тренировки (админ или админ локации) и визита за плату (только админ); проверка прав и клуба внутри
+        'extra_waive', 'own_visit_waive',
         -- 0237 (#652): списки допустимых размеров по позициям (чтение любым вошедшим, нужно родителю для выбора; сохранение только глобальный администратор, проверка внутри)
         'eq_kit_sizes', 'eq_sizes_save',
         -- 0240 (#269 PR-A): «я владелец?» для будущего финансового кабинета; отдаёт только собственные клубы вошедшего, пользователя и клуб указать нельзя
@@ -205,8 +207,12 @@ select is(
         'group_roster_on_date',
         -- 0271 (#654, К2): приватное фото игрока; родитель с действующим доступом (is_guardian_of и parent_access_ok) или ребёнок (is_self_player) внутри, без пользователя отказ 42501
         'player_photo_get', 'player_photo_set', 'player_photo_remove',
+        -- 0333: рейтинг игрока за турнир; только чтение, доступ внутри (администратор, тренер игрока, сам ребенок, родитель с parent_access_ok), без пользователя отказ 42501
+        'player_tournament_ratings',
         -- 0280: время и отмена тренировки группы на один день; администратор и тренер клуба группы (sdc_check_access, roster_access_ok внутри), родителю отказ 42501; прямая запись в таблицу закрыта
-        'schedule_day_change_preview', 'schedule_day_change_set', 'schedule_day_change_clear', 'schedule_day_changes_list')),
+        'schedule_day_change_preview', 'schedule_day_change_set', 'schedule_day_change_clear', 'schedule_day_changes_list',
+        -- 0340 (#707): будущие записи игрока для формы ухода; только администратор (is_admin() внутри), без пользователя отказ 42501
+        'player_exit_preview')),
   '', 'список функций, доступных вошедшим пользователям, не расширился без решения');
 
 select is(

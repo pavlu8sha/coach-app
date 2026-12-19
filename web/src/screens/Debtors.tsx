@@ -1,7 +1,7 @@
 import { settingsClub, writeSetting } from '../lib/settingWrite';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
-import { hasSubscription, today, errMsg } from '../lib/coach';
+import { groupHasSubscription, today, errMsg } from '../lib/coach';
 import { DEBT_START } from '../lib/debtSeason';
 import { supabase } from '../lib/supabase';
 import { usePaymentIntakeBranch } from '../ui/PaymentIntakeBranch';
@@ -104,11 +104,11 @@ function DebtorsView({ withNext, switcher }: { withNext: boolean; switcher: Reac
       // как в «Оплатах за месяц»: в текущем и будущих месяцах группа берется из карточки игрока; переведенный в индивидуальные абонементом не должен
       let moved = new Set<string>();
       if (month >= monthIso(new Date())) {
-        const g = await supabase.from('groups').select('id, name');
+        const g = await supabase.from('groups').select('id, name, has_subscription');
         const pl = await supabase.from('players').select('id, group_id').eq('status', 'active').limit(1000);
         if (g.error) return setError(errMsg(g.error));
         if (pl.error) return setError(errMsg(pl.error));
-        const ind = new Set(((g.data ?? []) as { id: string; name: string }[]).filter(x => !hasSubscription(x.name)).map(x => x.id));
+        const ind = new Set(((g.data ?? []) as { id: string; name: string; has_subscription?: boolean | null }[]).filter(x => !groupHasSubscription(x)).map(x => x.id));
         moved = new Set(((pl.data ?? []) as { id: string; group_id: string | null }[]).filter(x => x.group_id && ind.has(x.group_id)).map(x => x.id));
       }
       setRows(((d.data ?? []) as Row[]).filter(r => !moved.has(r.player_id)).map(r => ({ ...r, tariff: Number(r.tariff), paid: Number(r.paid), debt: Number(r.debt) })));

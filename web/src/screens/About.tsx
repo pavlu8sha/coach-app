@@ -341,7 +341,7 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
     );
     return () => { active = false; };
   }, [checkTrials, onMain, trialCheck]);
-  if (inbox && role !== 'child') return <TrialInbox />;
+  if (inbox && role !== 'child') return <TrialInbox allowNewTrial={!cabinet} />;
   if (campsOpen) return <ParentCamps onBack={() => nav.back()} />;
   if (materials) return <ClubArticles role={role === 'parent' ? 'parent' : 'guest'} section={materials} onBack={() => nav.back()} />;
 
@@ -357,18 +357,23 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
       </main>
     );
   }
-  // Гость и публичный вход: главная V3 (#1258). Остальные роли и кабинет родителя сохраняют прежний экран.
-  if (!cabinet && !onBack && (role === 'guest' || role === null)) {
+  // Главная V3 (#1258): гость, публичный вход, родитель (кабинет) и ребенок. Тренер без групп сохраняет прежний экран.
+  if (role !== 'coach') {
+    const variant = role === 'parent' ? 'parent' : role === 'child' ? 'child' : 'guest';
     return (
       <main className="page">
+        {onBack && <BackNav onBack={onBack} managed />}
         <GuestHome
+          variant={variant}
+          cabinet={cabinet}
           trials={trials}
           onTrial={() => setOpen('trial')}
-          onChangeRole={role === 'guest' ? onChangeRole : undefined}
-          onInbox={() => nav.push('trial.inbox', {})}
+          onChangeRole={!onBack && !cabinet ? onChangeRole : undefined}
+          onInbox={() => nav.push('trial.inbox')}
           onRetry={() => setTrialCheck(n => n + 1)}
           onOpen={setOpen}
           onMaterials={setMaterials}
+          onArticle={id => { setMaterials('news'); nav.push('ca.article', { id }); }}
         />
       </main>
     );
@@ -380,13 +385,8 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
         <h1>FC KickStart Tbilisi</h1>
         <p className="muted">{tr('Футбольная школа в Тбилиси.')} {!showTrial ? tr('Выберите раздел.') : tr('Запишитесь на пробную тренировку или выберите раздел.')}</p>
         {showTrial && <button type="button" className="ks-btn" onClick={() => setOpen('trial')}>{tr('Записаться на пробную')}</button>}
-        {role !== 'child' && <a className="ks-btn secondary" href={ADMIN_CHAT} target="_blank" rel="noreferrer">{tr('Написать администратору')}</a>}
-        {role === 'guest' && !onBack && !cabinet && (
-          <button type="button" className="ks-btn secondary" onClick={onChangeRole}>
-            {tr('Уже занимаемся — выбрать роль')}
-          </button>
-        )}
-        {checkTrials && trials === 'some' && <button type="button" className="ks-btn secondary" onClick={() => nav.push('trial.inbox', cabinet ? { cabinet: '1' } : {})}>{tr('Мои заявки')}</button>}
+        <a className="ks-btn secondary" href={ADMIN_CHAT} target="_blank" rel="noreferrer">{tr('Написать администратору')}</a>
+        {checkTrials && trials === 'some' && <button type="button" className="ks-btn secondary" onClick={() => nav.push('trial.inbox')}>{tr('Мои заявки')}</button>}
         {checkTrials && trials === 'error' && <p className="muted">{tr('Не удалось проверить ваши заявки')} <button type="button" className="link-btn" onClick={() => setTrialCheck(n => n + 1)}>{tr('Повторить')}</button></p>}
       </div>
       {!cabinet && (
@@ -396,17 +396,15 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
           <ListRow title={tr('Материалы клуба')} sub={[SECTION_HINT.article]} onClick={() => setMaterials('article')} />
         </>
       )}
-      {role === 'coach' && (
-        <section className="ks-card">
-          <h2>{tr('Вы вошли как тренер')}</h2>
-          <p className="muted">{tr('Администратор клуба назначит вам группы, после этого здесь появятся отметки, матчи и баллы. Пока доступна открытая информация о клубе.')}</p>
-        </section>
-      )}
+      <section className="ks-card">
+        <h2>{tr('Вы вошли как тренер')}</h2>
+        <p className="muted">{tr('Администратор клуба назначит вам группы, после этого здесь появятся отметки, матчи и баллы. Пока доступна открытая информация о клубе.')}</p>
+      </section>
       <div className="ks-hub">
         {tiles.map(t => <CoverTile key={t.id} {...t} onClick={() => setOpen(t.id)} />)}
         <CoverTile id="channel" title={tr('Наш канал')} sub={tr('Новости и фото клуба')} href={CLUB_CHANNEL} />
       </div>
-      {!onBack && (role !== 'guest' || cabinet) && (
+      {!onBack && (
         <button type="button" className="ks-btn secondary" onClick={onChangeRole}>
           {tr('Сменить роль')}
         </button>
