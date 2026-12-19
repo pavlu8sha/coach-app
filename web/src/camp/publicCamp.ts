@@ -2,6 +2,7 @@
 // Без входа и без Telegram: один анонимный вызов camp_public обычным fetch (без клиента Supabase, без сессии и без хранения данных). Весь текст из базы выводится через textContent, разметка не создается.
 
 import { CAMP } from '../lib/clubInfo';
+import { tr } from '../i18n';
 
 interface Tariff { name: string; price: number }
 interface Period { from: string | null; to: string | null; text: string }
@@ -41,7 +42,7 @@ function isCamp(v: unknown): v is PublicCamp {
 }
 
 const periodText = (p: Period) => {
-  const range = p.from && p.to ? `с ${fmtDate(p.from)} по ${fmtDate(p.to)}` : p.from ? `с ${fmtDate(p.from)}` : p.to ? `до ${fmtDate(p.to)}` : 'всегда';
+  const range = p.from && p.to ? tr('с {x} по {x2}', { x: fmtDate(p.from), x2: fmtDate(p.to) }) : p.from ? tr('с {x}', { x: fmtDate(p.from) }) : p.to ? tr('до {x}', { x: fmtDate(p.to) }) : tr('всегда');
   return `${range}: ${p.text}`;
 };
 
@@ -78,18 +79,18 @@ function renderCamp(root: HTMLElement, slug: string, d: PublicCamp) {
   const main = el('main');
   main.append(el('h1', c.name));
   main.append(el('p', `${fmtDate(c.starts_on)} — ${fmtDate(c.ends_on)}${c.location ? ` · ${c.location}` : ''}`, 'muted'));
-  main.append(el('p', d.seats_available ? 'Есть места' : 'Мест нет', d.seats_available ? 'pill ok' : 'pill no'));
+  main.append(el('p', d.seats_available ? tr('Есть места') : tr('Мест нет'), d.seats_available ? 'pill ok' : 'pill no'));
   main.append(...about());
-  if (d.tariffs.length) main.append(card('Тарифы', d.tariffs.map(t => `${t.name}: ${money(t.price)}`)));
+  if (d.tariffs.length) main.append(card(tr('Тарифы'), d.tariffs.map(t => `${t.name}: ${money(t.price)}`)));
   const dates: string[] = [];
-  if (c.booking_deadline) dates.push(`Бронь${c.booking_fee ? ` ${money(c.booking_fee)}` : ''} до ${fmtDate(c.booking_deadline)}`);
-  if (c.full_payment_deadline) dates.push(`Полная оплата до ${fmtDate(c.full_payment_deadline)}`);
-  if (dates.length) main.append(card('Сроки', dates));
-  if (d.terms.length) main.append(card('Условия отмены', d.terms.map(periodText)));
-  const a = el('a', 'Открыть в Telegram', 'btn');
+  if (c.booking_deadline) dates.push(c.booking_fee ? tr('Бронь {x} до {x2}', { x: money(c.booking_fee), x2: fmtDate(c.booking_deadline) }) : tr('Бронь до {x}', { x: fmtDate(c.booking_deadline) }));
+  if (c.full_payment_deadline) dates.push(tr('Полная оплата до {x}', { x: fmtDate(c.full_payment_deadline) }));
+  if (dates.length) main.append(card(tr('Сроки'), dates));
+  if (d.terms.length) main.append(card(tr('Условия отмены'), d.terms.map(periodText)));
+  const a = el('a', tr('Открыть в Telegram'), 'btn');
   a.href = telegramLink(slug);
   main.append(a);
-  main.append(el('p', 'Запись на сбор оформляется в приложении клуба.', 'muted'));
+  main.append(el('p', tr('Запись на сбор оформляется в приложении клуба.'), 'muted'));
   root.replaceChildren(main);
 }
 
@@ -98,7 +99,7 @@ function renderMessage(root: HTMLElement, title: string, text?: string, retry?: 
   main.append(el('h1', title));
   if (text) main.append(el('p', text, 'muted'));
   if (retry) {
-    const b = el('button', 'Повторить', 'btn');
+    const b = el('button', tr('Повторить'), 'btn');
     b.type = 'button';
     b.addEventListener('click', retry);
     main.append(b);
@@ -129,21 +130,21 @@ async function fetchCamp(slug: string): Promise<{ data: unknown } | 'config' | '
 /** Показывает страницу сбора для пути вида /camp/<имя> в элементе root. */
 export function mountPublicCamp(root: HTMLElement, pathname: string): void {
   const slug = campSlugFromPath(pathname);
-  if (!slug) return renderMessage(root, 'Сбор не найден', 'Проверьте ссылку.');
+  if (!slug) return renderMessage(root, tr('Сбор не найден'), tr('Проверьте ссылку.'));
   let busy = false;
   const load = async () => {
     if (busy) return;
     busy = true;
-    root.replaceChildren(el('p', 'Загрузка…', 'muted'));
+    root.replaceChildren(el('p', tr('Загрузка…'), 'muted'));
     try {
       const r = await fetchCamp(slug);
-      if (r === 'config') return renderMessage(root, 'Не удалось загрузить сбор', 'Страница временно недоступна. Попробуйте позже.', load);
-      if (r === 'error') return renderMessage(root, 'Не удалось загрузить сбор', 'Нет связи с сервером. Попробуйте еще раз.', load);
-      if (r.data === null || r.data === undefined) return renderMessage(root, 'Сбор не найден или запись закрыта', 'Проверьте ссылку или спросите у тренера.');
-      if (!isCamp(r.data)) return renderMessage(root, 'Не удалось загрузить сбор', 'Ответ сервера не распознан. Попробуйте позже.', load);
+      if (r === 'config') return renderMessage(root, tr('Не удалось загрузить сбор'), tr('Страница временно недоступна. Попробуйте позже.'), load);
+      if (r === 'error') return renderMessage(root, tr('Не удалось загрузить сбор'), tr('Нет связи с сервером. Попробуйте еще раз.'), load);
+      if (r.data === null || r.data === undefined) return renderMessage(root, tr('Сбор не найден или запись закрыта'), tr('Проверьте ссылку или спросите у тренера.'));
+      if (!isCamp(r.data)) return renderMessage(root, tr('Не удалось загрузить сбор'), tr('Ответ сервера не распознан. Попробуйте позже.'), load);
       renderCamp(root, slug, r.data);
     } catch {
-      renderMessage(root, 'Не удалось загрузить сбор', 'Нет связи с сервером. Попробуйте еще раз.', load);
+      renderMessage(root, tr('Не удалось загрузить сбор'), tr('Нет связи с сервером. Попробуйте еще раз.'), load);
     } finally {
       busy = false;
     }

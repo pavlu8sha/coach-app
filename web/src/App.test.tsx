@@ -17,7 +17,24 @@ const labels = async () => (await bar()).getAllByRole('button').map(b => b.textC
 const current = async () => (await bar()).getAllByRole('button').filter(b => b.getAttribute('aria-current') === 'page').map(b => b.textContent);
 
 describe('детский календарь в расписании', () => {
-  it('показывает свое приглашение и мероприятия только для чтения, без ID в RPC', async () => {
+  async function openSchedule(mode: string, linked: boolean) {
+    if (mode === 'кнопка') {
+      fireEvent.click((await bar()).getByRole('button', { name: 'Расписание' }));
+    } else {
+      vi.stubGlobal('innerWidth', 390);
+      if (linked) fireEvent.click((await bar()).getByRole('button', { name: 'Матчи' }));
+      else await bar();
+      const content = await screen.findByRole('main');
+      const start = { identifier: 7, clientX: 250, clientY: 220 };
+      const end = { ...start, clientX: 100 };
+      fireEvent.touchStart(content, { touches: [start] });
+      fireEvent.touchMove(content, { touches: [end] });
+      fireEvent.touchEnd(content, { changedTouches: [end], touches: [] });
+    }
+    expect(await current()).toEqual(['Расписание']);
+  }
+
+  it.each(['кнопка', 'свайп'])('показывает свое приглашение и мероприятия только для чтения, без ID в RPC (%s)', async mode => {
     fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'child' }];
     fake.db.child_links = [{ user_id: 'u', player_id: 'own', players: { id: 'own', full_name: 'Саша', groups: { name: 'U9' } } }];
     const date = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tbilisi' });
@@ -28,7 +45,7 @@ describe('детский календарь в расписании', () => {
       { event_id: 'camp:c1', event_date: date, event_type: 'camp', title: 'Зимний сбор', event_status: 'upcoming' },
     ];
     render(<App />);
-    fireEvent.click((await bar()).getByRole('button', { name: 'Расписание' }));
+    await openSchedule(mode, true);
     expect(await screen.findByRole('heading', { name: 'Мой календарь' })).toBeInTheDocument();
     expect(await screen.findByText('Матч с Зарей')).toBeInTheDocument();
     const cards = screen.getAllByRole('article');
@@ -42,15 +59,17 @@ describe('детский календарь в расписании', () => {
     expect(screen.queryByRole('combobox', { name: 'Ребенок' })).toBeNull();
     expect(screen.queryByRole('tab', { name: 'Запись на занятия' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Записать|Отменить|Оплатить/ })).toBeNull();
-    expect(fake.rpcCalls('child_calendar')).toEqual([{ p_from: expect.any(String), p_to: expect.any(String) }]);
+    // при свайпе соседняя вкладка «Матчи» тоже читает child_calendar (предстоящие по приглашению): каждый вызов без ID игрока
+    expect(fake.rpcCalls('child_calendar').length).toBeGreaterThan(0);
+    for (const args of fake.rpcCalls('child_calendar')) expect(args).toEqual({ p_from: expect.any(String), p_to: expect.any(String) });
     expect(fake.rpcCalls('parent_calendar')).toHaveLength(0);
   });
 
-  it('не открывает персональный календарь и не вызывает RPC без привязки', async () => {
+  it.each(['кнопка', 'свайп'])('не открывает персональный календарь и не вызывает RPC без привязки (%s)', async mode => {
     fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'child' }];
     fake.db.child_links = [];
     render(<App />);
-    fireEvent.click((await bar()).getByRole('button', { name: 'Расписание' }));
+    await openSchedule(mode, false);
     expect(await screen.findByText('Пока пусто')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Расписание' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Мой календарь' })).toBeNull();
@@ -430,5 +449,31 @@ describe('первый вход: выбор роли и переход в гос
     done();
     await guestBar();
     expect(fake.rpcCalls('set_my_role')).toHaveLength(1);
+  });
+});
+
+describe('вкладка «Профиль» ребенка (ПР-1, ПР-2, ПР-8)', () => {
+  it('привязанный ребенок: пять вкладок, «Профиль» открывает свой экран, «Сменить роль» остается в «О клубе»', async () => {
+    fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'child' }];
+    fake.db.child_links = [{ user_id: 'u', player_id: 'own', players: { id: 'own', full_name: 'Саша', groups: { name: 'U9' } } }];
+    fake.db.match_players = [];
+    render(<App />);
+    expect(await labels()).toEqual(['Главная', 'Матчи', 'Расписание', 'О клубе', 'Профиль']);
+    fireEvent.click((await bar()).getByRole('button', { name: 'Профиль' }));
+    expect(await screen.findByRole('heading', { name: 'Профиль' })).toBeInTheDocument();
+    expect(await current()).toEqual(['Профиль']);
+    expect(screen.getByText('Мой профиль игрока')).toBeInTheDocument();
+    fireEvent.click((await bar()).getByRole('button', { name: 'О клубе' }));
+    expect(await screen.findByRole('button', { name: 'Сменить роль' })).toBeInTheDocument();
+  });
+
+  it('ребенок без привязки: «Профиль» есть, строк про игрока нет', async () => {
+    fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'child' }];
+    fake.db.child_links = [];
+    render(<App />);
+    expect(await labels()).toEqual(['Главная', 'Расписание', 'О клубе', 'Профиль']);
+    fireEvent.click((await bar()).getByRole('button', { name: 'Профиль' }));
+    expect(await screen.findByRole('button', { name: 'Выйти' })).toBeInTheDocument();
+    expect(screen.queryByText('Мой профиль игрока')).toBeNull();
   });
 });

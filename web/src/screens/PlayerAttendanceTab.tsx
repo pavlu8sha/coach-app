@@ -6,6 +6,7 @@ import { EmptyState, Pill, Segmented } from '../ui/components';
 import { Loading } from './Message';
 import { STATUS_LABEL, type TrainingRow } from './PlayerProfile';
 import { tr } from '../i18n';
+import './PlayerAttendanceTab.css';
 
 // Табель посещаемости в служебной карточке игрока (#924). Только чтение, данные из player_training_history (права функции не меняются).
 export const ATTENDANCE_FLOOR = '2019-01-01'; // раньше приложения не было: ниже не заходим
@@ -30,7 +31,7 @@ const addMonths = (ym: string, n: number) => {
   d.setUTCMonth(d.getUTCMonth() + n);
   return d.toISOString().slice(0, 7);
 };
-const monthLabel = (ym: string) => tr('{x} {x2}', { x: [tr('январь'), tr('февраль'), tr('март'), tr('апрель'), tr('май'), tr('июнь'), tr('июль'), tr('август'), tr('сентябрь'), tr('октябрь'), tr('ноябрь'), tr('декабрь')][Number(ym.slice(5)) - 1], x2: ym.slice(0, 4) });
+const monthName = (n: number) => [tr('январь'), tr('февраль'), tr('март'), tr('апрель'), tr('май'), tr('июнь'), tr('июль'), tr('август'), tr('сентябрь'), tr('октябрь'), tr('ноябрь'), tr('декабрь')][n - 1];
 
 function Attendance({ playerId }: { playerId: string }) {
   const today = tbilisiToday();
@@ -38,6 +39,12 @@ function Attendance({ playerId }: { playerId: string }) {
   const [mode, setMode] = useState<Mode>('cur');
   const [month, setMonth] = useState(addMonths(thisMonth, -2));
   const [filter, setFilter] = useState<keyof typeof TONE | null>(null);
+  const [draftMonth, setDraftMonth] = useState(month);
+  const [start, setStart] = useState<{ status: 'loading' | 'error' } | { status: 'ready'; day: string | null }>({ status: 'loading' });
+  const [startAttempt, setStartAttempt] = useState(0);
+  const firstMonth = start.status === 'ready' ? start.day?.slice(0, 7) : undefined;
+  const selectedMonth = firstMonth && month < firstMonth ? firstMonth : month;
+  const pickerMonth = firstMonth && draftMonth < firstMonth ? firstMonth : draftMonth;
   const [rows, setRows] = useState<TrainingRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -48,6 +55,24 @@ function Attendance({ playerId }: { playerId: string }) {
     live.current = true; // повторный setup в StrictMode возвращает true
     return () => { live.current = false; };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    setStart({ status: 'loading' });
+    void (async () => {
+      try {
+        const r = await supabase.rpc('player_training_history_start', { p: playerId });
+        if (!active) return;
+        const day = r.data;
+        if (r.error || !(day === null || (typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) && day >= ATTENDANCE_FLOOR && day <= today))) {
+          setStart({ status: 'error' });
+        } else setStart({ status: 'ready', day });
+      } catch {
+        if (active) setStart({ status: 'error' });
+      }
+    })();
+    return () => { active = false; };
+  }, [playerId, startAttempt, today]);
 
   const fetchRange = useCallback(async (f: string, t: string, append: boolean) => {
     const id = ++seq.current;
@@ -66,12 +91,17 @@ function Attendance({ playerId }: { playerId: string }) {
     setFrom(f);
   }, [playerId]);
 
+  const chosenMonth = mode === 'month' ? selectedMonth : null;
+  const chosenFirstMonth = mode === 'month' ? firstMonth : undefined;
   const run = useCallback(() => {
     if (mode === 'cur') return void fetchRange(`${thisMonth}-01`, today, false);
     if (mode === 'prev') { const pm = addMonths(thisMonth, -1); return void fetchRange(monthStart(pm), monthEnd(pm), false); }
-    if (mode === 'month') return void fetchRange(monthStart(month), monthEnd(month) > today ? today : monthEnd(month), false);
+    if (mode === 'month') {
+      if (!chosenFirstMonth || !chosenMonth) { ++seq.current; setRows(null); setError(null); setBusy(false); return; }
+      return void fetchRange(monthStart(chosenMonth), monthEnd(chosenMonth) > today ? today : monthEnd(chosenMonth), false);
+    }
     return void fetchRange(shift(today, -(CHUNK - 1)) < ATTENDANCE_FLOOR ? ATTENDANCE_FLOOR : shift(today, -(CHUNK - 1)), today, false);
-  }, [mode, month, today, thisMonth, fetchRange]);
+  }, [mode, chosenMonth, chosenFirstMonth, today, thisMonth, fetchRange]);
   useEffect(() => { run(); }, [run]);
 
   const more = () => {
@@ -81,20 +111,53 @@ function Attendance({ playerId }: { playerId: string }) {
     void fetchRange(f < ATTENDANCE_FLOOR ? ATTENDANCE_FLOOR : f, to, true);
   };
   const canMore = mode === 'all' && from !== null && from > ATTENDANCE_FLOOR;
-  const months: string[] = [];
-  for (let m = thisMonth; m >= ATTENDANCE_FLOOR.slice(0, 7); m = addMonths(m, -1)) months.push(m);
-  const count = (s: keyof typeof TONE) => (rows ?? []).filter(r => r.status === s).length;
+  const firstYear = Number(firstMonth?.slice(0, 4) ?? thisMonth.slice(0, 4));
+  const firstMonthNumber = Number(firstMonth?.slice(5) ?? thisMonth.slice(5));
+  const currentYear = Number(thisMonth.slice(0, 4));
+  const currentMonth = Number(thisMonth.slice(5));
+  const draftYear = Number(pickerMonth.slice(0, 4));
+  const draftMonthNumber = Number(pickerMonth.slice(5));
+  const monthFloor = draftYear === firstYear ? firstMonthNumber : 1;
+  const monthLimit = draftYear === currentYear ? currentMonth : 12;
+  const setDraft = (year: number, number: number) => setDraftMonth(`${year}-${String(number).padStart(2, '0')}`);
+  const count = (s: TrainingRow['status']) => (rows ?? []).filter(r => r.status === s).length;
 
   return (
     <>
-      <Segmented label={tr('Период')} value={mode} onChange={setMode} items={[{ value: 'cur', label: tr('Этот месяц') }, { value: 'prev', label: tr('Прошлый месяц') }, { value: 'month', label: tr('Другой месяц') }, { value: 'all', label: tr('Вся история') }]} />
-      {mode === 'month' && (
-        <label className="field" style={{ marginTop: 8 }}>
-          {tr('Месяц')}
-          <select value={month} onChange={e => setMonth(e.target.value)}>
-            {months.map(m => <option key={m} value={m}>{monthLabel(m)}</option>)}
-          </select>
-        </label>
+      <div className="attendance-period">
+        <Segmented label={tr('Период')} value={mode} onChange={setMode} items={[{ value: 'cur', label: tr('Этот месяц') }, { value: 'prev', label: tr('Прошлый месяц') }, { value: 'month', label: tr('Другой месяц') }, { value: 'all', label: tr('Вся история') }]} />
+      </div>
+      {mode === 'month' && start.status === 'loading' && <Loading rows={1} />}
+      {mode === 'month' && start.status === 'error' && (
+        <div className="ks-card" role="alert">
+          <p>{tr('Не удалось определить первый месяц истории.')}</p>
+          <button type="button" className="ks-btn secondary sm" onClick={() => setStartAttempt(n => n + 1)}>{tr('Повторить')}</button>
+        </div>
+      )}
+      {mode === 'month' && start.status === 'ready' && start.day === null && (
+        <EmptyState icon="calendar" title={tr('Отмеченных тренировок за этот период нет')} />
+      )}
+      {mode === 'month' && firstMonth && (
+        <form onSubmit={e => { e.preventDefault(); setMonth(pickerMonth); }} style={{ marginTop: 8 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.4fr) minmax(0, 1fr)', gap: 8 }}>
+            <label className="field">
+              {tr('Месяц')}
+              <select value={draftMonthNumber} onChange={e => setDraft(draftYear, Number(e.target.value))}>
+                {Array.from({ length: monthLimit - monthFloor + 1 }, (_, i) => <option key={i + monthFloor} value={i + monthFloor}>{monthName(i + monthFloor)}</option>)}
+              </select>
+            </label>
+            <label className="field">
+              {tr('Год')}
+              <select value={draftYear} onChange={e => {
+                const year = Number(e.target.value);
+                setDraft(year, Math.max(year === firstYear ? firstMonthNumber : 1, Math.min(year === currentYear ? currentMonth : 12, draftMonthNumber)));
+              }}>
+                {Array.from({ length: currentYear - firstYear + 1 }, (_, i) => <option key={currentYear - i}>{currentYear - i}</option>)}
+              </select>
+            </label>
+          </div>
+          <button type="submit" className="ks-btn secondary sm" disabled={pickerMonth === selectedMonth}>{tr('Показать')}</button>
+        </form>
       )}
       <p className="muted" style={{ margin: '10px 0' }}>{tr('История групповых занятий собирается с первой отметки ребенка. «Нет отметки» значит, что тренер не отметил посещение.')}</p>
       {error && (
@@ -103,25 +166,27 @@ function Attendance({ playerId }: { playerId: string }) {
           <button type="button" className="ks-btn secondary" onClick={() => (rows && mode === 'all' ? more() : run())}>{tr('Повторить')}</button>
         </p>
       )}
-      {!rows && !error && <div style={{ minHeight: 160 }}><Loading rows={3} /></div>}
+      {!rows && !error && (mode !== 'month' || firstMonth) && <div style={{ minHeight: 160 }}><Loading rows={3} /></div>}
       {rows && rows.length === 0 && !error && <EmptyState icon="calendar" title={tr('Отмеченных тренировок за этот период нет')} />}
       {rows && rows.length > 0 && (
-        <>
-          <section className="ks-card" aria-label={tr('Сводка периода')}>
-            <p className="muted" style={{ marginTop: 0 }}>{mode === 'all' ? tr('Сводка за загруженный период') : tr('Сводка за выбранный период')}</p>
-            {([null, 'present', 'absent', 'unmarked', ...(count('excused') ? ['excused'] as const : [])] as const).map(status => {
+        <section className="ks-card" aria-label={tr('Сводка периода')}>
+          <p className="muted" style={{ marginTop: 0 }}>{mode === 'all' ? tr('Сводка за загруженный период') : tr('Сводка за выбранный период')}</p>
+          {([null, 'present', 'absent', 'unmarked', ...(count('excused') ? ['excused'] as const : [])] as const).map(status => {
               const total = status ? count(status) : rows.length;
               return (
                 <button key={status ?? 'all'} type="button" className="attendance-filter"
                   aria-pressed={filter === status} disabled={!total}
-                  onClick={() => setFilter(filter === status ? null : status)}>
+                  onClick={() => setFilter(status)}>
                   <span>{status ? STATUS_LABEL[status] : tr('Все тренировки')}</span>
                   <b>{total}</b>
                 </button>
               );
             })}
-          </section>
-          <ul className="ks-list" aria-label={tr('Тренировки')} style={{ listStyle: 'none', padding: 0, margin: '10px 0 0' }}>
+        </section>
+      )}
+      {rows && (rows.length > 0 || (canMore && !error)) && (
+        <section className="ks-card attendance-history" aria-label={tr('История тренировок')}>
+          {rows.length > 0 && <ul className="ks-list attendance-history-list" aria-label={tr('Тренировки')}>
             {(filter ? rows.filter(r => r.status === filter) : rows).map((r, i) => (
               <li key={`${r.day}|${r.starts_at ?? ''}|${r.kind}|${i}`} className="ks-slot">
                 <span className="ks-slot-main">
@@ -131,10 +196,14 @@ function Attendance({ playerId }: { playerId: string }) {
                 <Pill tone={TONE[r.status]}>{STATUS_LABEL[r.status]}</Pill>
               </li>
             ))}
-          </ul>
-        </>
+          </ul>}
+          {canMore && !error && (
+            <div className="attendance-history-more">
+              <button type="button" className="ks-btn secondary sm" disabled={busy} onClick={more}>{tr('Показать еще')}</button>
+            </div>
+          )}
+        </section>
       )}
-      {rows && canMore && !error && <button type="button" className="ks-btn secondary" style={{ marginTop: 10 }} disabled={busy} onClick={more}>{tr('Показать еще')}</button>}
     </>
   );
 }

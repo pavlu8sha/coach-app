@@ -1,5 +1,5 @@
 import { FALLBACK_PAYMENT_INFO } from '../lib/paymentInfo';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import Payments from './Payments';
@@ -171,12 +171,48 @@ describe('Оплата родителя: задолженности и исто�
       { player_id: 'p1', kind: 'event', title: 'Чемпионат: смешанная оплата', on_date: null, due: 40, paid: 40, debt: 0, confirmed_paid: 15, historical_paid: 25 },
     ];
     render(<Payments />);
-    expect(await screen.findByText('Исторически отмечено оплаченным: 30 ₾')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Исторические отметки' })).toBeInTheDocument();
-    expect(screen.getByText('Исторически отмечено оплаченным: 25 ₾')).toBeInTheDocument();
-    expect(screen.getByText('15 ₾')).toBeInTheDocument();
-    expect(screen.queryByText('30 ₾', { exact: true })).toBeNull();
+    const marks = (await screen.findByText('Исторические отметки')).closest('details')!;
+    const summary = screen.getByText('Сводка начислений и оплат').closest('details')!;
+    expect(within(marks).getByText('30 ₾')).toBeInTheDocument();
+    expect(within(marks).getByText('25 ₾')).toBeInTheDocument();
+    expect(within(marks).queryByText('15 ₾')).toBeNull();
+    expect(within(summary).getByText('15 ₾')).toBeInTheDocument();
+    expect(within(summary).queryByText('30 ₾')).toBeNull();
+    expect(within(summary).queryByText('25 ₾')).toBeNull();
     expect(screen.queryByText(/К оплате:/)).toBeNull();
+  });
+
+  it('#1205: категории отметок независимы, одинаковые строки сохранены, визиты остаются по месяцам', async () => {
+    const extra = { player_id: 'p1', kind: 'extra', title: 'Festival', due: 15.5, paid: 15.5, debt: 0, confirmed_paid: 0, historical_paid: 15.5 };
+    fake.rpc.parent_dues_with_payment_status = () => [
+      { ...extra, on_date: '2026-11-03' }, { ...extra, on_date: '2026-11-05' },
+      { ...extra, player_id: 'p2', title: 'Чужая запись' },
+      { ...extra, kind: 'match', historical_paid: 0, confirmed_paid: 15.5 },
+      ...['2026-11-06', '2026-11-11'].map(date => ({ ...extra, kind: 'own_visit', title: 'Визит', on_date: date, paid: 20, due: 20, historical_paid: 20 })),
+    ];
+    render(<Payments />);
+    const heading = await screen.findByText('Исторические отметки');
+    const marks = heading.closest('details')!;
+    expect(marks.open).toBe(false);
+    fireEvent.click(heading);
+    const group = within(marks);
+    expect(group.getAllByText(/Эти суммы не входят/)).toHaveLength(1);
+    expect(group.queryByText(/Исторически отмечено оплаченным/)).toBeNull();
+    expect(group.queryByText('Чужая запись')).toBeNull();
+    expect(group.queryByText('Взносы матчей')).toBeNull();
+    const trainings = group.getByText('Дополнительные тренировки');
+    const visits = group.getByText('Оплата за визит');
+    expect(trainings.closest('details')!.open).toBe(false);
+    expect(visits.closest('details')!.open).toBe(false);
+    fireEvent.click(trainings);
+    expect(group.getAllByText('Festival')).toHaveLength(2);
+    expect(group.getAllByText('15.50 ₾')).toHaveLength(2);
+    fireEvent.click(visits);
+    expect(trainings.closest('details')!.open).toBe(true);
+    expect(group.getByText('Визиты · Ноябрь 2026 г.')).toBeInTheDocument();
+    expect(group.getByText('40 ₾')).toBeInTheDocument();
+    fireEvent.click(trainings);
+    expect(visits.closest('details')!.open).toBe(true);
   });
 
   it('показывает долг и историю оплат одновременно, не дублируя историю', async () => {

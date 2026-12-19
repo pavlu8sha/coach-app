@@ -1,4 +1,6 @@
 // Вкладка «Посещаемость» служебной карточки игрока (#924): условия Т2.1–Т2.11 из docs/PLAYER_CARD_ADMIN_925_924_ACCEPTANCE.md.
+// @ts-expect-error node:fs в тестах без типов node
+import { readFileSync } from 'node:fs';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { describe, expect, it } from 'vitest';
@@ -35,6 +37,15 @@ describe('вкладка «Посещаемость» (#924)', () => {
     expect(within(sum).getByText('Нет отметки').nextSibling).toHaveTextContent('3');
   });
 
+  it('сводка не занимает строку нулевой исторической категорией, отсутствие отметки отдельно', async () => {
+    fake.rpc.player_training_history = () => [tr(today, 'absent'), tr(today, 'unmarked')];
+    render(<PlayerAttendanceTab playerId="p1" />);
+    const sum = within(await screen.findByLabelText('Сводка периода'));
+    expect(sum.queryByText('Уважительная причина')).toBeNull();
+    expect(sum.getByText('Не был').nextSibling).toHaveTextContent('1');
+    expect(sum.getByText('Нет отметки').nextSibling).toHaveTextContent('1');
+  });
+
   it('Т2.3: «Прошлый месяц» просит ровно прошлый месяц', async () => {
     fake.rpc.player_training_history = () => [];
     render(<PlayerAttendanceTab playerId="p1" />);
@@ -46,12 +57,39 @@ describe('вкладка «Посещаемость» (#924)', () => {
 
   it('Т2.3: «Другой месяц» берет выбранный месяц целиком и не длиннее 400 дней', async () => {
     fake.rpc.player_training_history = () => [];
+    fake.rpc.player_training_history_start = () => '2025-03-15';
     render(<PlayerAttendanceTab playerId="p1" />);
     await screen.findByText('Отмеченных тренировок за этот период нет');
     fireEvent.click(screen.getByRole('tab', { name: 'Другой месяц' }));
-    fireEvent.change(screen.getByLabelText('Месяц'), { target: { value: '2025-03' } });
+    const year = await screen.findByLabelText('Год');
+    expect(within(year).queryByRole('option', { name: '2019' })).toBeNull();
+    const beforeChange = calls().length;
+    fireEvent.change(screen.getByLabelText('Год'), { target: { value: '2025' } });
+    expect(within(screen.getByLabelText('Месяц')).queryByRole('option', { name: 'февраль' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Месяц'), { target: { value: '3' } });
+    expect(calls()).toHaveLength(beforeChange);
+    fireEvent.click(screen.getByRole('button', { name: 'Показать' }));
+    expect(calls().some(c => c.p_from.startsWith('2019'))).toBe(false);
     await waitFor(() => expect(calls().at(-1)).toEqual({ p: 'p1', p_from: '2025-03-01', p_to: '2025-03-31' }));
     for (const c of calls()) expect((Date.parse(c.p_to) - Date.parse(c.p_from)) / 86400000).toBeLessThanOrEqual(400);
+  });
+
+  it('выбор месяца не предполагает дату при ошибке или пустой истории, пресеты доступны', async () => {
+    fake.rpc.player_training_history = () => [];
+    fake.rpc.player_training_history_start = () => ({ data: null, error: { message: 'offline' } });
+    render(<PlayerAttendanceTab playerId="p1" />);
+    await screen.findByText('Отмеченных тренировок за этот период нет');
+    fireEvent.click(screen.getByRole('tab', { name: 'Другой месяц' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось определить первый месяц истории.');
+    expect(screen.queryByLabelText('Год')).toBeNull();
+    expect(calls()).toHaveLength(1);
+    fake.rpc.player_training_history_start = () => null;
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    await screen.findByText('Отмеченных тренировок за этот период нет');
+    expect(screen.queryByLabelText('Год')).toBeNull();
+    expect(calls()).toHaveLength(1);
+    fireEvent.click(screen.getByRole('tab', { name: 'Прошлый месяц' }));
+    await waitFor(() => expect(calls()[1]?.p_from).toBe(prevMonthStart));
   });
 
   it('Т2.4: «Вся история» идет порциями по 400 дней назад до нижней границы, без лимита 360 дней', async () => {
@@ -61,7 +99,9 @@ describe('вкладка «Посещаемость» (#924)', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Вся история' }));
     await waitFor(() => expect(calls().at(-1)?.p_to).toBe(today));
     expect(calls().at(-1)?.p_from).toBe(shift(today, -399));
-    fireEvent.click(await screen.findByRole('button', { name: 'Показать еще' }));
+    const history = within(await screen.findByRole('region', { name: 'История тренировок' }));
+    expect(history.getByRole('list', { name: 'Тренировки' })).toBeInTheDocument();
+    fireEvent.click(history.getByRole('button', { name: 'Показать еще' }));
     await waitFor(() => expect(calls().at(-1)?.p_to).toBe(shift(today, -400)));
     expect(calls().at(-1)?.p_from).toBe(shift(today, -799));
     for (const c of calls()) expect((Date.parse(c.p_to) - Date.parse(c.p_from)) / 86400000).toBeLessThanOrEqual(400);
@@ -149,4 +189,30 @@ it('историческая причина отдельна от пропуск
   fireEvent.click(screen.getByRole('button', { name: /Все тренировки/ }));
   expect(screen.getByText('Пропуск')).toBeInTheDocument();
   expect(calls()).toHaveLength(1);
+});
+
+it('повторное нажатие на выбранную категорию сводки оставляет ее выбранной, выбор не переходит на «Все тренировки»', async () => {
+  fake.rpc.player_training_history = () => [tr(today, 'present', { title: 'Пришел' }), tr(today, 'absent', { title: 'Пропуск' })];
+  render(<PlayerAttendanceTab playerId="p1" />);
+  const present = await screen.findByRole('button', { name: /^Был/ });
+  const all = screen.getByRole('button', { name: /Все тренировки/ });
+  fireEvent.click(present);
+  fireEvent.click(present);
+  expect(present).toHaveAttribute('aria-pressed', 'true');
+  expect(all).toHaveAttribute('aria-pressed', 'false');
+  expect(screen.queryByText('Пропуск')).not.toBeInTheDocument();
+  fireEvent.click(all);
+  fireEvent.click(all);
+  expect(all).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByText('Пропуск')).toBeInTheDocument();
+});
+
+it('обводка при наведении на строку сводки только на устройствах с мышью: на iPhone она не залипает на прошлой строке', () => {
+  const css: string = readFileSync('src/styles.css', 'utf8');
+  const hover = css.indexOf('.attendance-filter:enabled:hover');
+  expect(hover).toBeGreaterThan(-1);
+  const before = css.slice(0, hover);
+  const media = before.lastIndexOf('@media (hover: hover)');
+  expect(media).toBeGreaterThan(-1);
+  expect(before.slice(media).split('{').length - before.slice(media).split('}').length).toBe(1);
 });

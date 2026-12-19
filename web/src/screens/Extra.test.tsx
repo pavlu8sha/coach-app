@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { fake } from '../test/fakeSupabase';
+import { fake, supabase } from '../test/fakeSupabase';
 import Extra from './Extra';
+import { setLangForTests } from '../i18n';
 
 const future = '2099-01-10';
 function seed() {
@@ -13,6 +14,106 @@ function seed() {
   ];
   fake.db.extra_sessions[0].extra_bookings = fake.db.extra_bookings.filter(b => b.session_id === 'e1');
 }
+
+const noWaiverEmbed = {
+  code: 'PGRST200',
+  message: "Could not find a relationship between 'extra_bookings' and 'users' in the schema cache",
+  details: "Searched for a foreign key relationship between 'extra_bookings' and 'users' using the hint 'extra_bookings_waived_by_fkey' in the schema 'public', but no matches were found.",
+  hint: null,
+};
+const noWaiverColumn = { code: '42703', message: 'column extra_bookings.waived_reason does not exist' };
+
+// Fake the gateway error per requested projection, rather than making the entire table fail.
+function gateway(reject: (table: string, cols: string) => { code: string; message: string } | null) {
+  const original = supabase.from;
+  const reads: string[] = [];
+  vi.spyOn(supabase, 'from').mockImplementation((arg: unknown) => {
+    const table = String(arg);
+    const q = original(table);
+    const select = q.select;
+    q.select = (cols: string) => {
+      reads.push(`${table}:${cols}`);
+      const error = reject(table, cols);
+      if (error) {
+        const response = Promise.resolve({ data: null, error });
+        q.then = response.then.bind(response);
+      }
+      return select(cols);
+    };
+    return q;
+  });
+  return reads;
+}
+
+describe('«Дополнительные»: совместимость чтения до миграции освобождений', () => {
+  it('PGRST200 на необязательный FK: открывает список, карточку и долги без 0035 или недоступных действий', async () => {
+    seed();
+    const reads = gateway((_table, cols) => cols.includes('extra_bookings_waived_by_fkey') ? noWaiverEmbed : cols.includes('waived_reason') ? noWaiverColumn : null);
+    render(<Extra />);
+    expect(await screen.findByText('Записано: 2, оплатили: 1')).toBeInTheDocument();
+    const listRead = reads.filter(c => c.startsWith('extra_sessions:'));
+    expect(listRead).toHaveLength(3);
+    expect(listRead[0]).toContain('extra_bookings_waived_by_fkey');
+    expect(listRead[1]).toContain('waived_reason');
+    expect(listRead[1]).not.toContain('waiver:');
+    expect(listRead[2]).not.toContain('waived_reason');
+    fireEvent.click(screen.getByText('10.01.2099 · 20 ₾'));
+    expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Закрыть без оплаты' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Отметить оплату' })).toBeInTheDocument();
+    fake.rpc.extra_set_attended = ({ p, was }) => { fake.db.extra_bookings.find(b => b.player_id === p && b.session_id === 'e1')!.attended = was; return null; };
+    fireEvent.click(screen.getByRole('tab', { name: 'Был(а)', selected: false }));
+    await waitFor(() => expect(reads.filter(c => c.startsWith('extra_bookings:'))).toHaveLength(3));
+    await waitFor(() => expect(screen.getAllByRole('tab', { name: 'Был(а)', selected: true })).toHaveLength(2));
+    fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Долги' }));
+    expect(await screen.findByRole('button', { name: /Наличные: Иванов Петр/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Без оплаты: Иванов Петр/ })).toBeNull();
+    expect(screen.queryByText(/0035/)).toBeNull();
+  });
+
+  it('при недоступном FK не теряет уже закрытые без оплаты записи; подсказку может вернуть и hint', async () => {
+    seed();
+    Object.assign(fake.db.extra_bookings[1], { waived_reason: 'club_free', paid_amount: 0 });
+    const reads = gateway((_table, cols) => cols.includes('extra_bookings_waived_by_fkey')
+      ? { ...noWaiverEmbed, details: null, hint: "Unknown relationship hint: 'extra_bookings_waived_by_fkey'" } : null);
+    render(<Extra />);
+    expect(await screen.findByText('Записано: 2, оплатили: 0, без оплаты: 1')).toBeInTheDocument();
+    expect(reads.filter(c => c.startsWith('extra_sessions:'))).toHaveLength(2);
+    fireEvent.click(screen.getByText('10.01.2099 · 20 ₾'));
+    expect(await screen.findByRole('button', { name: 'Снять закрытие' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Закрыть без оплаты' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['отказ в правах', { code: '42501', message: 'forbidden: permission denied for extra_bookings.waived_reason' }],
+    ['ошибка обязательной связи', { code: 'PGRST200', message: "Could not find a relationship between 'extra_bookings' and 'players' in the schema cache", details: 'players required' }],
+  ])('обычная ошибка чтения (%s) без подмены на 0035: повтор восстанавливает список', async (_name, error) => {
+    seed();
+    let failing = true;
+    const reads = gateway((table) => failing && table === 'extra_sessions' ? error : null);
+    render(<Extra />);
+    expect(await screen.findByText('Не удалось загрузить тренировки')).toBeInTheDocument();
+    expect(reads.filter(c => c.startsWith('extra_sessions:'))).toHaveLength(1);
+    expect(screen.queryByText(/0035/)).toBeNull();
+    expect(screen.queryByText('Тренировок нет')).toBeNull();
+    failing = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByText('Записано: 2, оплатили: 1')).toBeInTheDocument();
+    expect(reads.filter(c => c.startsWith('extra_sessions:'))).toHaveLength(2);
+  });
+
+  it('ошибка запасного чтения тоже остается ошибкой: 0035/пустой список не показываются', async () => {
+    seed();
+    const reads = gateway((_table, cols) => cols.includes('waived_reason') ? noWaiverColumn : { code: '42501', message: 'forbidden: extra_sessions' });
+    render(<Extra />);
+    expect(await screen.findByText('Не удалось загрузить тренировки')).toBeInTheDocument();
+    expect(screen.getByText('Нет прав на это действие для выбранной группы.')).toBeInTheDocument();
+    expect(screen.queryByText(/0035/)).toBeNull();
+    expect(screen.queryByText('Тренировок нет')).toBeNull();
+    expect(reads.filter(c => c.startsWith('extra_sessions:'))).toHaveLength(2);
+  });
+});
 
 describe('«Дополнительные»', () => {
   it('предстоящие: дата, сумма, место и счетчики', async () => {
@@ -74,6 +175,39 @@ describe('«Дополнительные»', () => {
     fireEvent.click(btns[btns.length - 1]);
     await waitFor(() => expect(fake.rpcCalls('extra_target_group')).toEqual([{ s: 'e1', g: 'g1', on_: false }]));
     expect(await screen.findByText(/Записанных без допуска: 1/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['ru', 'Личное приглашение', 'Записать игрока', 'Игрок для приглашения', 'Игрок для записи', 'Пригласить', 'Записать'],
+    ['en', 'Personal invitation', 'Book a player', 'Player to invite', 'Player to book', 'Invite', 'Book'],
+  ] as const)('существующая тренировка: личное приглашение и прямая запись не смешиваются (%s)', async (lang, invite, book, inviteInput, bookInput, inviteAction, bookAction) => {
+    setLangForTests(lang);
+    try {
+      seed();
+      fake.db.groups = [{ id: 'g1', name: 'U9' }];
+      fake.db.extra_session_groups = [{ session_id: 'e1', group_id: 'g1' }];
+      fake.db.players = [{ id: 'p9', full_name: 'Кузнецов Лев', status: 'active' }];
+      fake.rpc.extra_target_player = () => 0;
+      fake.rpc.extra_add_player = () => null;
+      render(<Extra />);
+      fireEvent.click(await screen.findByText('10.01.2099 · 20 ₾'));
+
+      const inviteSection = within(await screen.findByRole('region', { name: invite }));
+      const bookSection = within(screen.getByRole('region', { name: book }));
+      const inviteField = inviteSection.getByRole('combobox', { name: inviteInput });
+      const bookField = bookSection.getByRole('combobox', { name: bookInput });
+      expect(inviteField.getAttribute('placeholder')).not.toBe(bookField.getAttribute('placeholder'));
+      fireEvent.change(inviteField, { target: { value: 'Кузн' } });
+      expect(bookField).toHaveValue('');
+      fireEvent.click(await inviteSection.findByRole('button', { name: inviteAction }));
+      await waitFor(() => expect(fake.rpcCalls('extra_target_player')).toEqual([{ s: 'e1', p: 'p9', on_: true }]));
+      expect(fake.rpcCalls('extra_add_player')).toEqual([]);
+
+      fireEvent.change(bookField, { target: { value: 'Кузн' } });
+      fireEvent.click(await bookSection.findByRole('button', { name: bookAction }));
+      await waitFor(() => expect(fake.rpcCalls('extra_add_player')).toEqual([{ s: 'e1', p: 'p9' }]));
+      expect(fake.rpcCalls('extra_target_player')).toHaveLength(1);
+    } finally { setLangForTests('ru'); }
   });
 
   it('оплата со способом, посещение; у тренировки с оплатой удаление закрыто', async () => {
@@ -155,11 +289,25 @@ describe('«Дополнительные»', () => {
     fake.db.extra_sessions[0].cancelled_at = '2099-01-01T00:00:00Z';
     fake.db.extra_sessions[0].cancel_reason = 'Дождь';
     render(<Extra />);
-    expect(await screen.findByText(/Отменена/)).toBeInTheDocument();
+    expect(await screen.findByText('Отменена')).toHaveClass('ks-pill', 'danger');
     fireEvent.click(screen.getByText('10.01.2099 · 20 ₾'));
     expect(await screen.findByText(/Тренировка отменена: Дождь/)).toBeInTheDocument();
     expect(screen.queryByText('Записать игрока')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Отметить оплату' })).toBeNull();
+  });
+
+  it('shows a danger badge only for cancelled sessions in English', async () => {
+    seed();
+    fake.db.extra_sessions.push({ ...fake.db.extra_sessions[0], id: 'e2', place: 'Cancelled fixture', cancelled_at: '2099-01-01T00:00:00Z' });
+    setLangForTests('en');
+    try {
+      render(<Extra />);
+      expect(await screen.findByRole('button', { name: /Cancelled fixture.*Cancelled/ })).toBeEnabled();
+      expect(screen.getByText('Cancelled')).toHaveClass('ks-pill', 'danger');
+      expect(within(screen.getByRole('button', { name: /Зал/ })).queryByText('Cancelled')).not.toBeInTheDocument();
+    } finally {
+      setLangForTests(null);
+    }
   });
 
   it('очередь ожидания видна администратору в карточке тренировки', async () => {
