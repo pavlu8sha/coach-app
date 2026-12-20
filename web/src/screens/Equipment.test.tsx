@@ -532,18 +532,7 @@ describe('Экипировка: выгрузка в CSV (docs/acceptance/eq-expo
     expect(await screen.findByText('Список скопирован.')).toBeInTheDocument();
   });
 
-  it('условие 2: выгрузка берет все заказы клуба, а не только 500 с экрана, и следует фильтру «Товар»', async () => {
-    fake.db.equipment_orders = Array.from({ length: 1100 }, (_, n) =>
-      ord(`o${n}`, `Игрок ${String(n).padStart(4, '0')}`, `2026-09-${String(1 + (n % 28)).padStart(2, '0')}`, [{ kit: 'Дождевик', size: '140' }]));
-    mockClipboard();
-    render(<Equipment />);
-    await screen.findAllByText(/Игрок 0/);
-    fireEvent.change(screen.getByLabelText('Товар'), { target: { value: 'Дождевик' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Скопировать' }));
-    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1), { timeout: 5000 });
-    expect(copied().split('\r\n')).toHaveLength(1101); // заголовок + 1100 вещей
-    expect(new Set(copied().split('\r\n').slice(1).map(l => l.split(';')[8])).size).toBe(1100);
-  }, 20000); // 500 строк с кнопкой шага и галочкой (04.12) в jsdom рисуются дольше: прежний предел 5 с стал тесен
+  // условие 2 (все заказы клуба, а не 500 с экрана, 1100+ строк): useEquipmentExport.test.tsx (#1283), без отрисовки сотен карточек в jsdom.
 
   it('#471 Ф9: отмененный заказ в выгрузку не попадает', async () => {
     seedExport(); mockClipboard();

@@ -61,6 +61,22 @@ describe('«Игроки»', () => {
     expect(screen.getAllByText('Не платил')).toHaveLength(1);
   });
 
+  it('#1008: признак группы сильнее названия: обычное название без абонемента, индивидуальные с абонементом', async () => {
+    seed();
+    fake.db.groups = [
+      { id: 'g1', name: 'U10-B', club_id: 'c1', has_subscription: false },
+      { id: 'g2', name: 'U7-A', club_id: 'c1', has_subscription: null },
+      { id: 'g3', name: 'Индивидуальные / вратарские', club_id: 'c1', has_subscription: true },
+    ];
+    fake.db.players.push({ id: 'p4', full_name: 'Только Индивидуальные', group_id: 'g3', birth_date: null, status: 'active', external_id: 'KS-0100' });
+    render(<Players />);
+    await screen.findByText('Только Индивидуальные');
+    // Amodeo (g1, признак false) — без абонемента; Andreev (g2, по названию) и p4 (g3, признак true) — не платили
+    expect(screen.getAllByText('Без абонемента')).toHaveLength(1);
+    expect(screen.getAllByText('Не платил')).toHaveLength(2);
+    expect(screen.queryByText('Оплачено')).toBeNull();
+  });
+
   it('ищет по ID и фильтрует по году рождения', async () => {
     seed();
     render(<Players />);
@@ -91,7 +107,49 @@ describe('«Игроки»', () => {
     openFilters();
     fireEvent.change(within(screen.getByRole('dialog')).getByLabelText('Статус'), { target: { value: 'inactive' } });
     const row = screen.getByText('Старый Игрок').closest('button')!;
-    expect(within(row).getByText('Ушел')).toBeInTheDocument();
+    expect(within(row).getByText('Бывший')).toBeInTheDocument();
+  });
+
+  it('#707 С1: варианты статуса — Активные, Пауза, Бывшие, Пробные, Все', async () => {
+    seed();
+    render(<Players />);
+    await screen.findByText('Amodeo Nolan');
+    openFilters();
+    const opts = within(within(screen.getByRole('dialog')).getByLabelText('Статус')).getAllByRole('option').map(o => o.textContent);
+    expect(opts).toEqual(['Активные', 'Пауза', 'Бывшие', 'Пробные', 'Все']);
+  });
+
+  it('#707 С7: «Пробные» — открытые заявки на пробную, только для чтения, со ссылкой на «Заявки»', async () => {
+    seed();
+    fake.db.trials = [
+      { id: 't1', full_name: 'Пробный Петя', birth_year: 2018, status: 'trial', stage: 'confirmed', starts_at: '2026-11-20T10:00:00Z', groups: { name: 'U9' }, created_at: '2026-11-10T10:00:00Z' },
+      { id: 't2', full_name: 'Новый Ваня', birth_year: 2019, status: 'new', stage: 'initial', starts_at: null, groups: null, created_at: '2026-11-12T10:00:00Z' },
+      { id: 't3', full_name: 'Уже В Клубе', birth_year: 2017, status: 'joined', stage: 'enrolled', starts_at: null, groups: null, created_at: '2026-11-01T10:00:00Z' },
+      { id: 't4', full_name: 'Отказался', birth_year: 2017, status: 'declined', stage: 'closed', starts_at: null, groups: null, created_at: '2026-11-01T10:00:00Z' },
+    ];
+    render(<Players />);
+    await screen.findByText('Amodeo Nolan');
+    openFilters();
+    fireEvent.change(within(screen.getByRole('dialog')).getByLabelText('Статус'), { target: { value: 'trial' } });
+    expect(await screen.findByText('Пробный Петя')).toBeInTheDocument();
+    expect(screen.getByText('Новый Ваня')).toBeInTheDocument();
+    expect(screen.queryByText('Уже В Клубе')).not.toBeInTheDocument();
+    expect(screen.queryByText('Отказался')).not.toBeInTheDocument();
+    expect(screen.queryByText('Amodeo Nolan')).not.toBeInTheDocument();
+    expect(screen.getByText('Пробный — это заявка до зачисления. Вести ее: Еще → Заявки.')).toBeInTheDocument();
+    expect(fake.writes('trials')).toEqual([]);
+  });
+
+  it('#707 С7: ошибка загрузки заявок не выдается за «пробных нет»', async () => {
+    seed();
+    fake.db.trials = [];
+    fake.errors.trials = 'boom';
+    render(<Players />);
+    await screen.findByText('Amodeo Nolan');
+    openFilters();
+    fireEvent.change(within(screen.getByRole('dialog')).getByLabelText('Статус'), { target: { value: 'trial' } });
+    expect(await screen.findByText('Не удалось загрузить заявки на пробную.')).toBeInTheDocument();
+    expect(screen.queryByText('Пробных сейчас нет.')).not.toBeInTheDocument();
   });
 
   it('нажатие на игрока открывает карточку с абонементом по месяцам', async () => {
@@ -153,7 +211,7 @@ describe('«Игроки»', () => {
       await screen.findByText('Amodeo Nolan');
       openFilters();
       fireEvent.change(within(screen.getByRole('dialog')).getByLabelText('Статус'), { target: { value: 'inactive' } });
-      expect(screen.getByRole('button', { name: 'Убрать Ушли' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Убрать Бывшие' })).toBeInTheDocument();
       fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Сбросить' }));
       expect(screen.queryByRole('button', { name: /^Убрать/ })).not.toBeInTheDocument();
       expect(screen.getByText('Amodeo Nolan')).toBeInTheDocument();

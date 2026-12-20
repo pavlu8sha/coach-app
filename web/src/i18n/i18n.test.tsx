@@ -180,7 +180,7 @@ describe('экран на английском', () => {
     expect(tr('Отмены и возвраты')).toBe('Cancellations and refunds');
   });
   it('Я18: сборы, мероприятия, экипировка у админа и «К пошиву» без русского текста вне tr(); значения из базы не переводятся', () => {
-    const files = ['Camps', 'CampSelfSignup', 'ClubEvents', 'Equipment', 'EquipmentCatalog', 'EquipmentNewOrder', 'EquipmentSewing'].map(n => `../screens/${n}.tsx`).concat('../screens/equipmentOrder.ts');
+    const files = ['Camps', 'CampSelfSignup', 'ClubEvents', 'Equipment', 'EquipmentCatalog', 'EquipmentNewOrder', 'EquipmentSewing'].map(n => `../screens/${n}.tsx`).concat(['../screens/equipmentOrder.ts', '../screens/EquipmentOrderView.tsx', '../screens/useEquipmentExport.ts', '../screens/useEquipmentPayments.tsx']);
     for (const f of files) {
       const src = SOURCES[f];
       expect(src, f).toBeTruthy();
@@ -267,7 +267,7 @@ describe('экран на английском', () => {
     expect(SOURCES['../screens/PaymentInfo.tsx']).toContain('<h3>{tr(r.title)}</h3>');
     expect(SOURCES['../screens/PaymentInfo.tsx']).toContain('<RuleText text={tr(t)} />');
     expect(SOURCES['../screens/PlayerCardTabs.tsx']).toContain("requirement.split('\\n').map(line => tr(line)).join('\\n')");
-    for (const f of ['../screens/Equipment.tsx', '../screens/CashReport.tsx', '../screens/Camps.tsx', '../screens/Extra.tsx', '../screens/AdminPayments.tsx']) {
+    for (const f of ['../screens/Equipment.tsx', '../screens/useEquipmentPayments.tsx', '../screens/CashReport.tsx', '../screens/Camps.tsx', '../screens/Extra.tsx', '../screens/AdminPayments.tsx']) {
       expect(SOURCES[f], f).not.toMatch(/\$\{[a-z]\.method\}|<b>\{m\.method\}<\/b>/);
     }
     expect(SOURCES['../screens/TrainerLog.tsx']).toContain('{tr(it.kind)}');
@@ -279,12 +279,16 @@ describe('экран на английском', () => {
     for (const line of EQUIPMENT_REQUIRED_TEXT.split('\n')) expect(tr(line), line).not.toMatch(/[\u0400-\u04FF]/);
     for (const v of ['Наличные', 'Перевод', 'Групповая', 'Групповая тренировка', 'Индивидуальная тренировка', 'Вратарская тренировка', 'Дополнительная тренировка', 'Матч']) expect(tr(v), v).not.toMatch(/[\u0400-\u04FF]/);
   });
-  it('Я23: вход, ошибки ролей, пересечение записи, статус игрока, документы сбора, фильтры, очередь и выгрузка экипировки на выбранном языке', async () => {
+  it('Я23: вход, ошибки ролей, пересечение записи, статус игрока, документы сбора, фильтры, очередь на выбранном языке; колонки CSV неизменны', async () => {
     const files = ['../screens/WaitlistList.tsx', '../screens/BrowserLogin.tsx', '../ui/FilterSheet.tsx', '../ui/MoreMenu.tsx', '../screens/bookingClash.ts', '../lib/campDocs.ts', '../lib/playerStatus.ts', '../lib/auth.ts', '../lib/equipmentExport.ts'];
     for (const f of files) {
       const src = SOURCES[f];
       expect(src, f).toBeTruthy();
-      const rest = src
+      // Формат выгрузки — внешний контракт, а не переведенная строка интерфейса.
+      const displaySource = f === '../lib/equipmentExport.ts'
+        ? src.replace(/^const CSV_COLUMNS = \[[^\n]*\]\.join\(';'\);$/gm, '')
+        : src;
+      const rest = displaySource
         .replace(/\/\*[\s\S]*?\*\//g, '')
         .replace(/\/\/.*$/gm, '')
         .replace(/console\.\w+\([^\n]*/g, '') // журнал для разработчика, не текст экрана
@@ -303,7 +307,7 @@ describe('экран на английском', () => {
     expect(checkPdfFile({ name: 'a.txt', type: 'text/plain', size: 5 })).toBe('A PDF file is required.');
     for (const s of ['active', 'paused', 'inactive']) expect(statusLabel(s), s).not.toMatch(/[\u0400-\u04FF]/);
     const csv = equipmentCsv([{ id: '1', ordered_on: '2026-12-01', number: null, location: null, players: { full_name: 'A B' }, equipment_order_lines: [{ kit: 'x', size: null, quantity: 1 }] }], '');
-    expect(csv.split('\r\n')[0]).not.toMatch(/[\u0400-\u04FF]/);
+    expect(csv.split('\r\n')[0]).toBe('\ufeffдата заказа;номер;игрок;группа;локация;вещь;размер;количество;id заказа');
   });
   it('Я11: у тренера переключатель языка стоит на вкладке «Группа»', async () => {
     const { default: GroupSrc } = await import('../screens/Group?raw');

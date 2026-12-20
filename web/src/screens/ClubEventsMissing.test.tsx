@@ -56,7 +56,7 @@ describe('Н: кто не записался', () => {
     expect(fake.rpcCalls('club_event_participants_list')).toEqual([]);
   });
 
-  it('Н3/Н4/Н5/Н6: два мероприятия на весь клуб — не записан ни на одно; отмененная запись = не записан; только «Занимается»', async () => {
+  it('Н3/Н4/Н5/Н6: два мероприятия на весь клуб — не записан ни на одно; отмененная запись = не записан; только «Активный»', async () => {
     seed({
       e1: [part({}), part({ id: 'x3', player_id: 'p3', full_name: 'Сидоров Ян', status: 'cancelled' })],
       e2: [part({ id: 'pt2', player_id: 'p2', full_name: 'Петров Сергей', group_id: 'g2', group_name: 'U11' })],

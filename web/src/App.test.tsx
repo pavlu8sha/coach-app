@@ -1,8 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
+import { mockShellAuth } from './test/shellAuth';
 import { fake } from './test/fakeSupabase';
-import { supabase } from './lib/supabase';
 import { resetStartParam } from './lib/startParam';
 import { saveSnapshot } from './nav/storage';
 
@@ -78,14 +78,69 @@ describe('детский календарь в расписании', () => {
   });
 });
 
+describe('тренер: переходы из «Сегодня» в журнал', () => {
+  const other = { id: 'g2', name: 'U10' };
+  const previousDay = '2026-03-04';
+  const lessonDay = '2026-03-11';
+  const open = () => screen.findByRole('button', { name: 'Все отметки' });
+  const date = () => screen.findByLabelText('Дата');
+  const group = () => screen.findByRole('combobox', { name: 'Группа' });
+  const back = () => fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
+
+  beforeEach(() => {
+    fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'coach' }];
+    fake.db.coach_groups = CG;
+    fake.db.groups = [...GROUPS, other];
+    fake.db.weekly_schedule = [GROUPS[0], other].map(g => ({
+      id: 'schedule-' + g.id, group_id: g.id, weekday: 3, starts_at: '16:00', ends_at: '17:30', kind: 'Групповая',
+    }));
+    fake.rpc.coach_today = ({ p_block }) => ({ day: lessonDay, assigned: true, items: p_block === 'day' ? [{
+      day: lessonDay, time: '16:00', original: '16:00', name: 'U9', gid: 'g1',
+      mine: true, ambiguous: false, cancelled: false, missing: 1, total: 4,
+    }] : [] });
+  });
+
+  async function chooseJournalState() {
+    const opener = await open();
+    opener.focus();
+    fireEvent.click(opener);
+    fireEvent.change(await date(), { target: { value: previousDay } });
+    fireEvent.change(await group(), { target: { value: other.id } });
+    fireEvent.click(screen.getByRole('tab', { name: 'Индивидуальные' }));
+    expect(await date()).toHaveValue(previousDay);
+    back();
+    return await open();
+  }
+
+  it('обычный вход сохраняет выбранные дату, вкладку и группу, возвращая фокус на «Все отметки»', async () => {
+    render(<App />);
+    const opener = await chooseJournalState();
+    await waitFor(() => expect(opener).toHaveFocus());
+    fireEvent.click(opener);
+    expect(await date()).toHaveValue(previousDay);
+    expect(screen.getByRole('tab', { name: 'Индивидуальные' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('tab', { name: 'Группы' }));
+    expect(await group()).toHaveValue(other.id);
+  });
+
+  it('переход с занятия намеренно меняет все три поля на его дату, группу и вкладку', async () => {
+    render(<App />);
+    await chooseJournalState();
+    fireEvent.click(await screen.findByRole('button', { name: /16:00.*U9/ }));
+    expect(await date()).toHaveValue(lessonDay);
+    expect(screen.getByRole('tab', { name: 'Группы' })).toHaveAttribute('aria-selected', 'true');
+    expect(await group()).toHaveValue('g1');
+  });
+});
+
 describe('нижняя панель по ролям', () => {
   it('тренер видит «Посещаемость» и «Учет», активный пункт подсвечен', async () => {
     fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'coach' }];
     fake.db.coach_groups = CG;
     fake.db.groups = GROUPS;
     render(<App />);
-    expect(await labels()).toEqual(['Отметки', 'Матчи', 'Посещаемость', 'Учет', 'Группа']);
-    expect(await current()).toEqual(['Отметки']);
+    expect(await labels()).toEqual(['Сегодня', 'Матчи', 'Посещаемость', 'Учет', 'Группа']);
+    expect(await current()).toEqual(['Сегодня']);
     fireEvent.click((await bar()).getByRole('button', { name: 'Посещаемость' }));
     expect(await current()).toEqual(['Посещаемость']);
   });
@@ -111,7 +166,7 @@ describe('нижняя панель по ролям', () => {
     fake.db.groups = GROUPS;
     fake.db.player_guardians = [{ user_id: 'u', player_id: 'p1', consent_revoked_at: null, players: { id: 'p1', full_name: 'Аня' } }];
     render(<App />);
-    expect(await labels()).toEqual(['Отметки', 'Матчи', 'Посещаемость', 'Учет', 'Группа']);
+    expect(await labels()).toEqual(['Сегодня', 'Матчи', 'Посещаемость', 'Учет', 'Группа']);
     expect(screen.getByText('Режим: тренер')).toBeInTheDocument();
   });
 
@@ -129,8 +184,8 @@ describe('нижняя панель по ролям', () => {
     render(<App />);
     expect(await labels()).toEqual(['Ребенок', 'Расписание', 'Матчи', 'Оплата', 'Профиль']);
     fireEvent.click(await screen.findByRole('button', { name: 'Вернуться к тренеру' }));
-    expect(await labels()).toEqual(['Отметки', 'Матчи', 'Посещаемость', 'Учет', 'Группа']);
-    expect(await current()).toEqual(['Отметки']);
+    expect(await labels()).toEqual(['Сегодня', 'Матчи', 'Посещаемость', 'Учет', 'Группа']);
+    expect(await current()).toEqual(['Сегодня']);
     try { localStorage.removeItem('ks.parentMode'); } catch { /* нет хранилища */ }
   });
 
@@ -140,7 +195,7 @@ describe('нижняя панель по ролям', () => {
     fake.db.coach_groups = CG;
     fake.db.groups = GROUPS;
     const a = render(<App />);
-    expect(await labels()).toEqual(['Отметки', 'Матчи', 'Посещаемость', 'Учет', 'Группа']);
+    expect(await labels()).toEqual(['Сегодня', 'Матчи', 'Посещаемость', 'Учет', 'Группа']);
     expect(screen.queryByText(/Режим:/)).not.toBeInTheDocument();
     a.unmount();
     fake.db.coach_groups = [];
@@ -163,7 +218,7 @@ describe('нижняя панель по ролям', () => {
     fake.db.groups = GROUPS;
     fake.rpc.my_locations = () => ['Исани', 'Отрачала'];
     render(<App />);
-    expect(await labels()).toEqual(['Отметки', 'Матчи', 'Посещаемость', 'Учет', 'Группа', 'Касса']);
+    expect(await labels()).toEqual(['Сегодня', 'Матчи', 'Посещаемость', 'Учет', 'Группа', 'Касса']);
     fireEvent.click((await bar()).getByRole('button', { name: 'Касса' }));
     expect(await screen.findByText('Касса: Исани, Отрачала')).toBeInTheDocument();
   });
@@ -294,7 +349,7 @@ describe('кнопка из бота открывает «Запись на за
     fake.db.groups = GROUPS;
     open();
     const a = render(<App />);
-    expect(await current()).toEqual(['Отметки']);
+    expect(await current()).toEqual(['Сегодня']);
     expect(screen.queryByRole('heading', { name: 'Запись на занятия' })).toBeNull();
     a.unmount();
     fake.db.coach_groups = [];
@@ -453,10 +508,35 @@ describe('первый вход: выбор роли и переход в гос
   });
 });
 
+describe('вкладка «Профиль» ребенка (ПР-1, ПР-2, ПР-8)', () => {
+  it('привязанный ребенок: пять вкладок, «Профиль» открывает свой экран, «Сменить роль» остается в «О клубе»', async () => {
+    fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'child' }];
+    fake.db.child_links = [{ user_id: 'u', player_id: 'own', players: { id: 'own', full_name: 'Саша', groups: { name: 'U9' } } }];
+    fake.db.match_players = [];
+    render(<App />);
+    expect(await labels()).toEqual(['Главная', 'Матчи', 'Расписание', 'О клубе', 'Профиль']);
+    fireEvent.click((await bar()).getByRole('button', { name: 'Профиль' }));
+    expect(await screen.findByRole('heading', { name: 'Профиль' })).toBeInTheDocument();
+    expect(await current()).toEqual(['Профиль']);
+    expect(screen.getByText('Мой профиль игрока')).toBeInTheDocument();
+    fireEvent.click((await bar()).getByRole('button', { name: 'О клубе' }));
+    expect(await screen.findByRole('button', { name: 'Сменить роль' })).toBeInTheDocument();
+  });
+
+  it('ребенок без привязки: «Профиль» есть, строк про игрока нет', async () => {
+    fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'child' }];
+    fake.db.child_links = [];
+    render(<App />);
+    expect(await labels()).toEqual(['Главная', 'Расписание', 'О клубе', 'Профиль']);
+    fireEvent.click((await bar()).getByRole('button', { name: 'Профиль' }));
+    expect(await screen.findByRole('button', { name: 'Выйти' })).toBeInTheDocument();
+    expect(screen.queryByText('Мой профиль игрока')).toBeNull();
+  });
+});
 
 describe('#1277: список доптренировки при переключении вкладок и аккаунтов', () => {
   const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
-  const authEvents = Object.getOwnPropertyDescriptor(supabase.auth, 'onAuthStateChange');
+  let auth: ReturnType<typeof mockShellAuth> | undefined;
   const copyName = 'Скопировать список записавшихся';
   const child = (player_id: string, full_name: string) => ({ session_id: 'e1', player_id, paid: false, attended: null, players: { full_name } });
   const seed = (...rows: ReturnType<typeof child>[]) => {
@@ -467,6 +547,7 @@ describe('#1277: список доптренировки при переключ
     fireEvent.click((await bar()).getByRole('button', { name: 'Еще' }));
     fireEvent.click(await screen.findByRole('button', { name: /Дополнительные.*Доп\. тренировки/ }));
     fireEvent.click(await screen.findByText('10.01.2099 · 20 ₾'));
+    await waitFor(() => expect(screen.getByRole('button', { name: copyName })).toBeEnabled());
   };
   const startRemoval = (name: string) => {
     let finish!: () => void;
@@ -489,8 +570,8 @@ describe('#1277: список доптренировки при переключ
   afterEach(() => {
     if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard);
     else Reflect.deleteProperty(navigator, 'clipboard');
-    if (authEvents) Object.defineProperty(supabase.auth, 'onAuthStateChange', authEvents);
-    else Reflect.deleteProperty(supabase.auth, 'onAuthStateChange');
+    auth?.restore();
+    auth = undefined;
   });
 
   it.each([false, true])('возврат с нижней вкладки не копирует удаляемого игрока (ответ уже пришел: %s)', async finishedBeforeReturn => {
@@ -524,12 +605,7 @@ describe('#1277: список доптренировки при переключ
   });
 
   it('после выхода другой аккаунт не ждет операцию прежнего аккаунта с тем же ID занятия', async () => {
-    type OnAuthEvent = (event: string, session: { user: { id: string } } | null) => void;
-    let emit!: OnAuthEvent;
-    Object.defineProperty(supabase.auth, 'onAuthStateChange', { configurable: true, value: (cb: OnAuthEvent) => {
-      emit = cb;
-      return { data: { subscription: { unsubscribe() {} } } };
-    } });
+    auth = mockShellAuth();
     fake.db.users = [{ id: 'u', is_admin: true, chosen_role: null }, { id: 'u2', is_admin: true, chosen_role: null }];
     seed(child('old', 'Исходная Запись'));
     const writeText = stubClipboard();
@@ -537,10 +613,7 @@ describe('#1277: список доптренировки при переключ
     await open();
     const finish = startRemoval('Исходная Запись');
     await waitFor(() => expect(fake.rpcCalls('extra_remove_player')).toHaveLength(1));
-    await act(async () => {
-      fake.user = null;
-      emit('SIGNED_OUT', null);
-    });
+    await auth.change('SIGNED_OUT', null);
     first.unmount();
     fake.user = { id: 'u2' };
     seed(child('new', 'Новая Запись'));

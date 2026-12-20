@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fake } from '../test/fakeSupabase';
+import { fake, supabase } from '../test/fakeSupabase';
 import Extra from './Extra';
 import { setLangForTests } from '../i18n';
 
@@ -14,6 +14,147 @@ function seed() {
   ];
   fake.db.extra_sessions[0].extra_bookings = fake.db.extra_bookings.filter(b => b.session_id === 'e1');
 }
+
+const moneyRows = [
+  { session_id: 'e1', player_id: 'p1', paid: false, paid_amount: null, method: null },
+  { session_id: 'e1', player_id: 'p2', paid: true, paid_amount: 0, method: null },
+];
+const waiverFact = { session_id: 'e1', player_id: 'p2' };
+describe('«Дополнительные»: совместимость чтения до миграции освобождений', () => {
+  it('до миграции нет RPC: читает старые колонки, список/карточка/долги доступны, снять и закрыть без оплаты нельзя', async () => {
+    seed();
+    const reads = vi.spyOn(supabase, 'from');
+    render(<Extra />);
+    expect(await screen.findByText('Записано: 2, оплатили: 1')).toBeInTheDocument();
+    expect(fake.rpcCalls('service_waive_state')).toEqual([{ p_kind: 'extra', p_session_ids: ['e1'], p_include_details: false, p_include_payments: true }]);
+    fireEvent.click(screen.getByText('10.01.2099 · 20 ₾'));
+    expect(await screen.findByRole('button', { name: 'Отметить оплату' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Закрыть без оплаты' })).toBeNull();
+    fake.rpc.extra_set_attended = ({ p, was }) => { fake.db.extra_bookings.find(b => b.player_id === p && b.session_id === 'e1')!.attended = was; return null; };
+    fireEvent.click(screen.getByRole('tab', { name: 'Был(а)', selected: false }));
+    await waitFor(() => expect(screen.getAllByRole('tab', { name: 'Был(а)', selected: true })).toHaveLength(2));
+    expect(reads.mock.calls.filter(c => c[0] === 'extra_bookings')).toHaveLength(2);
+    expect(fake.rpcCalls('service_waive_state').filter(a => a.p_include_details)).toEqual([
+      { p_kind: 'extra', p_session_ids: ['e1'], p_include_details: true, p_include_payments: true },
+      { p_kind: 'extra', p_session_ids: ['e1'], p_include_details: true, p_include_payments: true },
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Долги' }));
+    expect(await screen.findByRole('button', { name: /Наличные: Иванов Петр/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Без оплаты: Иванов Петр/ })).toBeNull();
+    expect(screen.queryByText(/0035/)).toBeNull();
+  });
+
+  it.each([
+    { code: '42501', message: 'permission denied for service_waive_state' },
+    { code: 'PGRST202', message: 'Could not find the function public.something_else() in the schema cache' },
+  ])('обычная ошибка метаданных ($code) не превращается в оплаченные записи или отсутствие миграции', async error => {
+    seed();
+    fake.rpc.service_waive_state = () => ({ error });
+    render(<Extra />);
+    expect(await screen.findByText('Не удалось загрузить тренировки')).toBeInTheDocument();
+    expect(screen.queryByText(/0035|Записано:|Тренировок нет/)).toBeNull();
+    fake.rpc.service_waive_state = () => ({ readable: ['e1'], manageable: [], rows: [waiverFact], payments: moneyRows });
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByText('Записано: 2, оплатили: 0, без оплаты: 1')).toBeInTheDocument();
+  });
+
+  it('ошибка карточки скрывает неизвестные платежи, повтор восстанавливает статус из RPC без раскрытия лишнего', async () => {
+    seed();
+    fake.rpc.service_waive_state = ({ p_include_details }) => p_include_details
+      ? ({ error: { code: '42501', message: 'forbidden' } })
+      : ({ readable: ['e1'], manageable: ['e1'], rows: [{ ...waiverFact, waived_reason: 'individual', waived_comment: 'Проверка приватности' }], payments: moneyRows });
+    render(<Extra />);
+    fireEvent.click(await screen.findByText('10.01.2099 · 20 ₾'));
+    expect(await screen.findByRole('button', { name: 'Повторить' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Отменить оплату' })).toBeNull();
+    expect(screen.queryByText('Проверка приватности')).toBeNull();
+    fake.rpc.service_waive_state = () => ({ readable: ['e1'], manageable: [], rows: [waiverFact], payments: moneyRows });
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByText('Без оплаты')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Снять закрытие' })).toBeNull();
+  });
+
+  it('неразрешенная сессия не отображает состав, суммы или действия', async () => {
+    seed();
+    fake.rpc.service_waive_state = () => ({ readable: [], manageable: [], rows: [], payments: [] });
+    render(<Extra />);
+    expect(await screen.findByText('Записано: 2')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('10.01.2099 · 20 ₾'));
+    expect(await screen.findByText('Нет доступа к списку участников')).toBeInTheDocument();
+    expect(screen.queryByText('Иванов Петр')).toBeNull();
+    expect(screen.queryByRole('button', { name: /оплат[уы]/i })).toBeNull();
+    expect(fake.rpcCalls('service_waive_state')).toHaveLength(1);
+  });
+});
+
+describe('#723 согласованный снимок денег и освобождений', () => {
+  it.each(['ru', 'en'] as const)('снято снаружи перед входом (%s): старая строка paid=true/0 не становится оплатой', async lang => {
+    setLangForTests(lang);
+    seed();
+    // Both list and table can still contain a stale row. The RPC is the payment source.
+    Object.assign(fake.db.extra_bookings[1], { paid: true, paid_amount: 0, method: null });
+    let active = true;
+    fake.rpc.service_waive_state = ({ p_include_details }) => ({
+      readable: ['e1'], manageable: ['e1'], rows: active ? [waiverFact] : [],
+      payments: active ? moneyRows : [moneyRows[0], { ...moneyRows[1], paid: false, paid_amount: null }],
+    });
+    const reads = vi.spyOn(supabase, 'from');
+    render(<Extra />);
+    const ru = lang === 'ru';
+    expect(await screen.findByText(ru ? 'Записано: 2, оплатили: 0, без оплаты: 1' : /Booked: 2, paid: 0/)).toBeInTheDocument();
+    active = false;
+    fireEvent.click(screen.getByText('10.01.2099 · 20 ₾'));
+    const card = (await screen.findByText('Сидоров Ян')).closest('.ks-card') as HTMLElement;
+    expect(await within(card).findByText(ru ? 'Не оплачено' : 'Not paid')).toBeInTheDocument();
+    expect(within(card).queryByText('0 ₾')).toBeNull();
+    expect(within(card).queryByRole('button', { name: ru ? 'Отменить оплату' : 'Cancel payment' })).toBeNull();
+    expect(await screen.findByRole('button', { name: ru ? 'Удалить тренировку' : 'Delete session' })).toBeEnabled();
+    expect(reads.mock.calls.filter(c => c[0] === 'extra_bookings')).toHaveLength(1);
+    expect(fake.rpcCalls('extra_set_paid')).toEqual([]);
+    setLangForTests('ru');
+  });
+
+  it.each(['ru', 'en'] as const)('при неполном снимке (%s) статус и действия ждут повтора', async lang => {
+    setLangForTests(lang);
+    seed();
+    let complete = false;
+    fake.rpc.service_waive_state = ({ p_include_details }) => ({
+      readable: ['e1'], manageable: ['e1'], rows: [],
+      payments: !p_include_details || complete ? moneyRows.map(p => ({ ...p, paid: false, paid_amount: null })) : moneyRows.slice(0, 1),
+    });
+    render(<Extra />);
+    fireEvent.click(await screen.findByText('10.01.2099 · 20 ₾'));
+    const ru = lang === 'ru';
+    const retry = await screen.findByRole('button', { name: ru ? 'Повторить' : 'Retry' });
+    expect(screen.queryByRole('button', { name: ru ? 'Отметить оплату' : 'Mark payment' })).toBeNull();
+    expect(screen.getByRole('button', { name: ru ? 'Удалить тренировку' : 'Delete session' })).toBeDisabled();
+    complete = true;
+    fireEvent.click(retry);
+    expect((await screen.findAllByRole('button', { name: ru ? 'Отметить оплату' : 'Mark payment' })).length).toBe(2);
+    expect(screen.getByRole('button', { name: ru ? 'Удалить тренировку' : 'Delete session' })).toBeEnabled();
+    setLangForTests('ru');
+  });
+
+  it('снятие закрытия публикует новый факт и не восстанавливает старый денежный флаг из SELECT', async () => {
+    seed();
+    Object.assign(fake.db.extra_bookings[1], { paid: true, paid_amount: 0, method: null });
+    let active = true;
+    fake.rpc.service_waive_state = () => ({
+      readable: ['e1'], manageable: ['e1'], rows: active ? [waiverFact] : [],
+      payments: active ? moneyRows : [moneyRows[0], { ...moneyRows[1], paid: false, paid_amount: null }],
+    });
+    fake.rpc.extra_set_paid = () => { active = false; return null; };
+    render(<Extra />);
+    fireEvent.click(await screen.findByText('10.01.2099 · 20 ₾'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Снять закрытие' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Снять закрытие' }));
+    const card = screen.getByText('Сидоров Ян').closest('.ks-card') as HTMLElement;
+    expect(await within(card).findByText('Не оплачено')).toBeInTheDocument();
+    expect(within(card).queryByText('0 ₾')).toBeNull();
+    expect(fake.rpcCalls('extra_set_paid')).toEqual([{ s: 'e1', p: 'p2', is_paid: false }]);
+  });
+});
 
 describe('«Дополнительные»', () => {
   it('предстоящие: дата, сумма, место и счетчики', async () => {
@@ -220,6 +361,89 @@ describe('«Дополнительные»', () => {
   });
 });
 
+// Часовой пояс «телефона» в тестах: переменная TZ процесса Node (типов node в проекте нет).
+const env = (globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process.env;
+// #1303: сегодняшнее занятие не уходит в «Прошедшие» до окончания; граница по времени Тбилиси.
+describe('«Дополнительные»: сегодняшнее занятие по времени окончания (#1303)', () => {
+  const tz = env.TZ;
+  afterEach(() => { vi.useRealTimers(); env.TZ = tz; });
+  const clock = (tbilisi: string) => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(`${tbilisi}+04:00`)); };
+  const session = (id: string, starts_on: string, starts_time: string | null, ends_time: string | null, place: string) =>
+    ({ id, starts_on, starts_time, ends_time, amount: 20, place, extra_bookings: [] });
+  function seedDay() {
+    fake.db.extra_sessions = [
+      session('m', '2026-12-19', '10:00:00', '11:00:00', 'Утро'),
+      session('e', '2026-12-19', '18:00:00', '19:30:00', 'Вечер'),
+      session('n', '2026-12-19', '20:00:00', null, 'Без окончания'),
+      session('y', '2026-12-18', '18:00:00', '19:00:00', 'Вчера'),
+      session('t', '2026-12-20', '09:00:00', '10:00:00', 'Завтра'),
+    ];
+    fake.db.extra_bookings = [];
+  }
+  // Места в порядке показа на экране
+  const places = () => {
+    const text = document.body.textContent ?? '';
+    return ['Утро', 'Вечер', 'Без окончания', 'Вчера', 'Завтра'].filter(p => text.includes(p)).sort((a, b) => text.indexOf(a) - text.indexOf(b));
+  };
+  async function show(tab: 'Предстоящие' | 'Прошедшие') {
+    if (tab === 'Прошедшие') fireEvent.click(await screen.findByRole('tab', { name: 'Прошедшие' }));
+    await waitFor(() => expect(screen.queryByText(/Загрузка|Loading/)).toBeNull());
+    await screen.findAllByText(/Записано: 0/);
+    document.querySelectorAll('details').forEach(d => { d.open = true; });
+  }
+
+  it('до начала (12:00): вечернее и без окончания в «Предстоящих», утреннее уже в «Прошедших»', async () => {
+    seedDay();
+    clock('2026-12-19T12:00:00');
+    render(<Extra />);
+    await show('Предстоящие');
+    expect(places()).toEqual(['Вечер', 'Без окончания', 'Завтра']);
+    expect(screen.queryByText('Идет')).toBeNull();
+    await show('Прошедшие');
+    expect(places()).toEqual(['Утро', 'Вчера']);
+  });
+
+  it('во время занятия (18:30): вечернее в «Предстоящих» с пометкой «Идет»', async () => {
+    seedDay();
+    clock('2026-12-19T18:30:00');
+    render(<Extra />);
+    await show('Предстоящие');
+    expect(places()).toEqual(['Вечер', 'Без окончания', 'Завтра']);
+    expect(screen.getAllByText('Идет')).toHaveLength(1);
+    expect(screen.getByText('Идет').closest('.ks-row, button, li, div')?.textContent).toContain('Вечер');
+  });
+
+  it('после окончания (19:30): вечернее в «Прошедших»; без окончания до конца дня в «Предстоящих»', async () => {
+    seedDay();
+    clock('2026-12-19T19:30:00');
+    render(<Extra />);
+    await show('Предстоящие');
+    expect(places()).toEqual(['Без окончания', 'Завтра']);
+    await show('Прошедшие');
+    expect(places()).toEqual(['Вечер', 'Утро', 'Вчера']);
+  });
+
+  it('телефон в другом часовом поясе: граница дня по Тбилиси, а не по телефону', async () => {
+    seedDay();
+    env.TZ = 'America/New_York';
+    clock('2026-12-20T01:00:00'); // в Нью-Йорке еще 19.12, 16:00
+    render(<Extra />);
+    await show('Предстоящие');
+    expect(places()).toEqual(['Завтра']);
+    await show('Прошедшие');
+    expect(places()).toEqual(['Без окончания', 'Вечер', 'Утро', 'Вчера']); // в «Прошедших» поздние выше
+  });
+
+  it('«Долги» не меняются: неоплаченная запись на сегодня видна как раньше (логика оплаты не тронута)', async () => {
+    seedDay();
+    fake.db.extra_bookings = [{ session_id: 'e', player_id: 'p1', paid: false, extra_sessions: { starts_on: '2026-12-19', amount: 20, place: 'Вечер' }, players: { full_name: 'Иванов Петр' } }];
+    clock('2026-12-19T12:00:00');
+    render(<Extra />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Долги' }));
+    expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
+  });
+});
+
 describe('#1277: список записавшихся', () => {
   const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
   const copyRu = 'Скопировать список записавшихся';
@@ -228,6 +452,7 @@ describe('#1277: список записавшихся', () => {
   const openSession = async () => {
     render(<Extra />);
     fireEvent.click(await screen.findByText('10.01.2099 · 20 ₾'));
+    await waitFor(() => expect(screen.queryByText(/Загружаем список участников|Loading participant|Проверяем статусы оплаты|Checking payment/i)).toBeNull());
   };
 
   afterEach(() => {
@@ -260,7 +485,7 @@ describe('#1277: список записавшихся', () => {
     fireEvent.click(button);
     expect(writeText).toHaveBeenCalledExactlyOnceWith('1 — Иванов Петр\n2 — Сидоров Ян');
     expect(button).toBeDisabled();
-    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    expect(screen.queryByRole('status')).toBeNull();
     resolve();
     expect(await screen.findByRole('button', { name: copied })).toBeEnabled();
     expect(screen.getByRole('status')).toHaveTextContent(copied);
@@ -270,7 +495,7 @@ describe('#1277: список записавшихся', () => {
   it.each(['пустая', 'отмененная'])('не показывает копирование: %s тренировка', async state => {
     seed();
     const session = fake.db.extra_sessions[0];
-    if (state === 'пустая') session.extra_bookings = [];
+    if (state === 'пустая') { session.extra_bookings = []; fake.db.extra_bookings = []; }
     else session.cancelled_at = '2099-01-01T00:00:00Z';
     clipboard({ writeText: vi.fn() });
     await openSession();
@@ -288,7 +513,7 @@ describe('#1277: список записавшихся', () => {
     await openSession();
     fireEvent.click(screen.getByRole('button', { name: copy }));
     expect(await screen.findByRole('alert')).toHaveTextContent(error);
-    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    expect(screen.queryByRole('status')).toBeNull();
     expect(screen.getByRole('button', { name: copy })).toBeEnabled();
   });
 
@@ -301,7 +526,7 @@ describe('#1277: список записавшихся', () => {
     await openSession();
     fireEvent.click(screen.getByRole('button', { name: copyRu }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось скопировать список.');
-    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    expect(screen.queryByRole('status')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: copyRu }));
     expect(await screen.findByRole('button', { name: 'Скопировано' })).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -341,7 +566,7 @@ describe('#1277: список записавшихся', () => {
     await waitFor(() => expect(copy).toBeEnabled());
     expect(screen.queryByText('Иванов Петр')).not.toBeInTheDocument();
     await act(async () => { finishOldCopy(); });
-    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    expect(screen.queryByRole('status')).toBeNull();
     fireEvent.click(copy);
     expect(await screen.findByRole('button', { name: 'Скопировано' })).toBeInTheDocument();
     expect(writeText).toHaveBeenLastCalledWith('1 — Сидоров Ян');
@@ -382,13 +607,12 @@ describe('#1277: список записавшихся', () => {
     if (failure === 'error') fake.errorsNext.extra_bookings = 'technical error';
     else fake.rejectsNext.extra_bookings = 'network failure';
     removeFirst();
-    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось загрузить список');
-    const copy = screen.getByRole('button', { name: copyRu });
-    expect(copy).toBeDisabled();
-    fireEvent.click(copy);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось обновить список участников');
+    expect(screen.queryByRole('button', { name: copyRu })).toBeNull();
     expect(writeText).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Повторить загрузку' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    const copy = await screen.findByRole('button', { name: copyRu });
     await waitFor(() => expect(copy).toBeEnabled());
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     fireEvent.click(copy);
@@ -397,9 +621,8 @@ describe('#1277: список записавшихся', () => {
     expect(writeText).toHaveBeenCalledExactlyOnceWith('1 — Сидоров Ян');
   });
 
-  it('запрос посещения не блокирует копирование и его поздний ответ не возвращает удаленного игрока', async () => {
+  it('ожидание снимка после отметки не позволяет скопировать устаревший состав', async () => {
     seed();
-    const before = [...fake.db.extra_bookings];
     const writeText = vi.fn().mockResolvedValue(undefined);
     clipboard({ writeText });
     await openSession();
@@ -407,17 +630,14 @@ describe('#1277: список записавшихся', () => {
     const row = screen.getByText('Иванов Петр').closest('.ks-card') as HTMLElement;
     fireEvent.click(within(row).getByRole('tab', { name: 'Нет' }));
     await waitFor(() => expect(fake.holds.extra_bookings).toHaveLength(0));
-    expect(screen.getByRole('button', { name: copyRu })).toBeEnabled();
-    removeFirst();
-    await waitFor(() => expect(screen.queryByText('Иванов Петр')).not.toBeInTheDocument());
-
-    const after = fake.db.extra_bookings;
-    fake.db.extra_bookings = before;
+    const copy = screen.getByRole('button', { name: copyRu });
+    expect(copy).toBeDisabled();
+    fireEvent.click(copy);
+    expect(writeText).not.toHaveBeenCalled();
+    fake.db.extra_bookings = fake.db.extra_bookings.filter(b => b.player_id !== 'p1');
     await act(async () => { oldRead.release(); });
-    fake.db.extra_bookings = after;
-    expect(screen.queryByText('Иванов Петр')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: copyRu }));
-    expect(await screen.findByRole('button', { name: 'Скопировано' })).toBeInTheDocument();
+    await waitFor(() => expect(copy).toBeEnabled());
+    fireEvent.click(copy);
     expect(writeText).toHaveBeenCalledExactlyOnceWith('1 — Сидоров Ян');
   });
 
@@ -477,36 +697,61 @@ describe('#1277: список записавшихся', () => {
     expect(writeText).toHaveBeenCalledExactlyOnceWith('1 — Сидоров Ян');
   });
 
-  it('перечитывает список, если отметка посещения сохранилась во время его обновления', async () => {
+  it('во время удаления нельзя нажать вторую операцию изменения состава', async () => {
     seed();
+    fake.db.extra_bookings[1].paid = false;
+    fake.db.extra_sessions[0].extra_bookings = fake.db.extra_bookings.filter(b => b.session_id === 'e1');
+    let finish!: () => void;
+    fake.rpc.extra_remove_player = () => new Promise<void>(done => { finish = done; });
+    await openSession();
+    const remove = screen.getAllByRole('button', { name: 'Убрать' });
+    expect(remove).toHaveLength(2);
+    fireEvent.click(remove[0]);
+    await waitFor(() => expect(fake.rpcCalls('extra_remove_player')).toHaveLength(1));
+    expect(remove[1]).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Отменить тренировку' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Удалить тренировку' })).toBeDisabled();
+    fireEvent.click(remove[1]);
+    await act(async () => { finish(); });
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Убрать' })[1]).toBeEnabled());
+    expect(fake.rpcCalls('extra_remove_player')).toHaveLength(1);
+  });
+
+  it('если после отмены пропал ответ, перечитывает статус и не копирует список отмененной тренировки', async () => {
+    seed();
+    fake.rpc.extra_cancel_session = () => {
+      fake.db.extra_sessions[0].cancelled_at = '2099-01-01';
+      return { error: { message: 'network failure' } };
+    };
     const writeText = vi.fn().mockResolvedValue(undefined);
     clipboard({ writeText });
     await openSession();
+    fireEvent.click(screen.getByRole('button', { name: 'Отменить тренировку' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Отменить тренировку' }));
+    await waitFor(() => expect(fake.rpcCalls('extra_cancel_session')).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByRole('button', { name: copyRu })).toBeNull());
+    expect(writeText).not.toHaveBeenCalled();
+  });
 
-    const old = fake.hold('extra_bookings');
-    removeFirst();
-    await waitFor(() => expect(fake.holds.extra_bookings).toHaveLength(0));
-    const oldRows = fake.db.extra_bookings;
-    const withAttendance = oldRows.map(b => b.player_id === 'p2' ? { ...b, attended: false } : b);
-    fake.rpc.extra_set_attended = () => {
-      fake.db.extra_bookings = withAttendance;
-      return null;
-    };
-    const row = screen.getByText('Сидоров Ян').closest('.ks-card') as HTMLElement;
-    const no = within(row).getByRole('tab', { name: 'Нет' });
-    const reconciliation = fake.hold('extra_bookings');
-    fireEvent.click(no);
-    await waitFor(() => expect(fake.rpcCalls('extra_set_attended')).toEqual([{ s: 'e1', p: 'p2', was: false }]));
-
-    // Первая выборка несет снимок до подтвержденной отметки.
-    fake.db.extra_bookings = oldRows;
-    await act(async () => { old.release(); });
-    await waitFor(() => expect(fake.holds.extra_bookings).toHaveLength(0));
+  it('быстрый показ имен не разрешает экспорт до ответа о доступе, 403 скрывает имена', async () => {
+    seed();
+    let finish!: (v: unknown) => void;
+    fake.rpc.service_waive_state = ({ p_include_details }) => p_include_details
+      ? new Promise(done => { finish = done; })
+      : ({ readable: ['e1'], manageable: ['e1'], rows: [], payments: moneyRows });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    clipboard({ writeText });
+    render(<Extra />);
+    fireEvent.click(await screen.findByText('10.01.2099 · 20 ₾'));
+    expect(await screen.findByText('Иванов Петр')).toBeVisible();
     const copy = screen.getByRole('button', { name: copyRu });
     expect(copy).toBeDisabled();
-    fake.db.extra_bookings = withAttendance;
-    reconciliation.release();
-    await waitFor(() => expect(no).toHaveAttribute('aria-selected', 'true'));
-    expect(copy).toBeEnabled();
+    fireEvent.click(copy);
+    await act(async () => { finish({ error: { code: '42501', message: 'forbidden' } }); });
+    expect(await screen.findByText('Нет доступа к списку участников')).toBeVisible();
+    expect(screen.queryByText('Иванов Петр')).toBeNull();
+    expect(screen.queryByRole('button', { name: copyRu })).toBeNull();
+    expect(writeText).not.toHaveBeenCalled();
   });
 });
