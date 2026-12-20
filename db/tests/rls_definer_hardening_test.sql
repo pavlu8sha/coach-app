@@ -168,6 +168,8 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         -- 0217: свои запросы на привязку с именем ребёнка и дети, ожидающие принятия согласия (только чтение, без пользователя forbidden)
         'my_link_requests',
         'my_pending_consents',
+        -- 0355 (#1331): связи с действующим доступом для экрана «Родители» (только чтение, предикат parent_access_ok; только администратор, is_admin() внутри)
+        'parents_roster_links',
         -- 0218: ники родителей группы для тренера (набор из group_parents, проверка внутри); запись ника только Edge Function tg-auth
         'group_parent_usernames',
         -- 0219: перенос начала группы задним числом и пересчёт баллов; только администратор (is_admin() внутри), без пользователя forbidden
