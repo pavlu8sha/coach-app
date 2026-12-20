@@ -4,9 +4,11 @@ export type ShellSession = { user?: { id?: string } } | null;
 export function createShellActor() {
   let expected: string | null | undefined;
   let version = 0;
+  let controller = new AbortController();
   const listeners = new Set<() => void>();
   return {
     version: () => version,
+    signal: () => controller.signal,
     subscribe: (fn: () => void) => {
       listeners.add(fn);
       return () => { listeners.delete(fn); };
@@ -27,6 +29,8 @@ export function createShellActor() {
       expected = next;
       if (firstIdentity) return false;
       version += 1;
+      controller.abort();
+      controller = new AbortController();
       listeners.forEach(fn => fn());
       return true;
     },

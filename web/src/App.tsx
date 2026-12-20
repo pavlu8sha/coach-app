@@ -1,4 +1,5 @@
 import { settingsClub } from './lib/settingWrite';
+import CoachToday from './screens/CoachToday';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { supabase } from './lib/supabase';
 import { loadMyChildren } from './lib/myChildren';
@@ -326,10 +327,14 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
     : coach ? [...coachBar(false).map(i => i.value as string), ...(locAdmin ? ['cash'] : [])]
     : locAdmin ? ['cash', 'profile']
     : ['home', 'schedule', 'matches', 'payments', 'profile'];
-  const navReady = useNavScope(uid && loaded ? `${uid}:${preview ?? (asParent ? 'parent' : 'real')}` : null, { allowRoot: r => allowedRoots.includes(r) });
+  const navScope = uid && loaded ? `${uid}:${preview ?? (asParent ? 'parent' : 'real')}` : null;
+  const navReady = useNavScope(navScope, { allowRoot: r => allowedRoots.includes(r) });
   // Ссылка t.me/kicksapp?startapp=camp_<имя> (условие 62): раз за запуск открываем «Профиль → О клубе → Winter Camp».
   // Обрабатывается здесь, а не на вкладке «Ребенок»: после перезапуска открыта последняя вкладка, и ссылка иначе молча терялась (04.12.2026)
   const navStore = useNavStore();
+  const isTodayActorCurrent = useCallback(() =>
+    actor.isCurrent(epoch) && navScope !== null && navStore.getScope() === navScope,
+  [actor, epoch, navScope, navStore]);
   // navReady истинно и пока область не задана (scope === null): ждем пользователя и профиль, иначе стек сбросится при смене области
   const canCampLink = Boolean(uid && loaded) && navReady && hasKids && allowedRoots.includes('profile');
   useEffect(() => {
@@ -433,7 +438,8 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
     locAdmin && tab === 'cash' ? <LocationCash locations={locations} />
     : admin && tab === 'more' ? <More groups={allGroups} bar={bar} onMenuChanged={() => setMenuKey(k => k + 1)} onPreview={startPreview} />
     : admin && isSection(tab) ? <AdminSection key={tab} id={tab} groups={allGroups} onMenuChanged={() => setMenuKey(k => k + 1)} />
-    : (admin || coach) && tab === 'sessions' ? <Sessions groups={allGroups.length ? allGroups : coachGroups} admin={admin} />
+    : coach && tab === 'sessions' ? <CoachToday groups={coachGroups} journalGroups={allGroups.length ? allGroups : coachGroups} isActorCurrent={isTodayActorCurrent} actorId={uid} actorSignal={actor.signal()} />
+    : admin && tab === 'sessions' ? <Sessions groups={allGroups.length ? allGroups : coachGroups} admin={admin} />
     : (admin || coach) && tab === 'cmatches' ? <CoachMatches groups={allGroups.length ? allGroups : coachGroups} admin={admin} allTeams={!admin} />
     : coach && tab === 'group' ? <Group groups={coachGroups} notify />
     : coach && tab === 'attendance' ? <Stats own />
