@@ -3,15 +3,15 @@ import { coachError, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { tr } from '../i18n';
-import { useWaive, waivedLine, waiveError, type Waived } from '../ui/WaiveSheet';
+import { useWaive, waivedLine, waiveError } from '../ui/WaiveSheet';
+import { completePaymentSnapshot, paymentKnown, paymentOf, readServiceWaives, waiverManageable, waiverOf, type WaivePayment, type WaiveState } from '../lib/serviceWaiveState';
 
 // Оплата за визит (миграция 0200): игрок без абонемента платит за каждое посещение своей группы (20 ₾).
 // Визит создается автоматически при отметке «Был»; оплату можно принять сразу или позже (долг остается).
 // Не абонемент и не доп. посещение чужой группы (то в блоке GuestVisits).
-interface Visit extends Waived { player_id: string; amount: number; paid: boolean; paid_amount: number | null; method: string | null; players: { full_name: string } | null }
-// Поля закрытия без оплаты (#723, 0351). До применения миграции колонок нет: читаем без них.
+interface Visit extends WaivePayment { player_id: string; amount: number; players: { full_name: string } | null }
+// Приватные причины #723 читаются только через scoped RPC и только для администратора.
 const COLS = 'player_id, amount, paid, paid_amount, method, players(full_name)';
-const COLS_WAIVED = `${COLS}, waived_reason, waived_comment, waived_at, waiver:users!own_visits_waived_by_fkey(display_name)`;
 
 const METHODS = ['Наличные', 'Перевод']; // значения для базы, на экране через tr()
 const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
@@ -25,6 +25,7 @@ export const ATTENDANCE_SAVED = 'ks-attendance-saved';
 
 export default function OwnVisits({ gid, date, admin = false }: { gid: string; date: string; admin?: boolean }) {
   const [visits, setVisits] = useState<Visit[] | null>(null);
+  const [waivers, setWaivers] = useState<WaiveState | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -40,18 +41,30 @@ export default function OwnVisits({ gid, date, admin = false }: { gid: string; d
   }, []);
 
   useEffect(() => {
+    let active = true;
+    setError(null);
+    setVisits(null);
+    setWaivers(null);
+    setSessionId(null);
     void (async () => {
       const s = await supabase.from('sessions').select('id').eq('group_id', gid).eq('source_key', 'ATT|' + date).maybeSingle();
+      if (!active) return;
       if (s.error) return setError(errMsg(s.error));
       const id = (s.data as { id: string } | null)?.id ?? null;
-      setSessionId(id);
       if (!id) return setVisits([]);
-      const w = await supabase.from('own_visits').select(COLS_WAIVED).eq('session_id', id);
-      const v = w.error && w.error.message.includes('waive') ? await supabase.from('own_visits').select(COLS).eq('session_id', id) : w;
+      const v = await supabase.from('own_visits').select(COLS).eq('session_id', id);
+      if (!active) return;
       if (v.error) return setError(errMsg(v.error));
-      setVisits(((v.data ?? []) as unknown as Visit[]).sort((a, b) => (a.players?.full_name ?? '').localeCompare(b.players?.full_name ?? '', 'ru')));
-    })();
-  }, [gid, date, reload]);
+      const rows = ((v.data ?? []) as unknown as Visit[]).sort((a, b) => (a.players?.full_name ?? '').localeCompare(b.players?.full_name ?? '', 'ru'));
+      const state = rows.length && completePaymentSnapshot(await readServiceWaives('own_visit', [id], admin), id, rows.map(row => row.player_id));
+      if (!active) return;
+      if (state && state.mode === 'error') return setError(errMsg(state.error));
+      setSessionId(id);
+      setWaivers(state || null);
+      setVisits(rows);
+    })().catch(() => { if (active) setError(coachError('')); });
+    return () => { active = false; };
+  }, [gid, date, admin, reload]);
 
   const run = async (key: string, call: () => PromiseLike<{ error: { message: string } | null }>) => {
     setBusy(key);
@@ -65,8 +78,8 @@ export default function OwnVisits({ gid, date, admin = false }: { gid: string; d
     if (!(await ask({ title: tr('Принять оплату за визит?'), lines: [[tr('Игрок'), v.players?.full_name ?? tr('Игрок')], [tr('Сумма'), gel(Number(v.amount))], [tr('Способ'), mth]], confirmLabel: tr('Принять оплату') }))) return;
     await run(v.player_id + mth, () => supabase.rpc('own_visit_set_paid', { s: sessionId, p: v.player_id, is_paid: true, mth }));
   };
-  const unpay = async (v: Visit) => {
-    if (!(await ask({ title: tr('Отменить оплату?'), lines: [[tr('Игрок'), v.players?.full_name ?? tr('Игрок')], [tr('Сумма'), gel(Number(v.paid_amount ?? v.amount))]], note: tr('Визит снова станет неоплаченным, в кассе появится строка с минусом.'), confirmLabel: tr('Отменить оплату'), danger: true }))) return;
+  const unpay = async (v: Visit, payment: WaivePayment) => {
+    if (!(await ask({ title: tr('Отменить оплату?'), lines: [[tr('Игрок'), v.players?.full_name ?? tr('Игрок')], [tr('Сумма'), gel(Number(payment.paid_amount ?? v.amount))]], note: tr('Визит снова станет неоплаченным, в кассе появится строка с минусом.'), confirmLabel: tr('Отменить оплату'), danger: true }))) return;
     await run(v.player_id + 'unpay', () => supabase.rpc('own_visit_set_paid', { s: sessionId, p: v.player_id, is_paid: false }));
   };
 
@@ -80,28 +93,33 @@ export default function OwnVisits({ gid, date, admin = false }: { gid: string; d
     await run(v.player_id + 'unwaive', () => supabase.rpc('own_visit_set_paid', { s: sessionId, p: v.player_id, is_paid: false }));
   };
 
-  if (error) return <p className="error">{tr('Не удалось загрузить оплату за визит: {error}', { error })}</p>;
+  if (error !== null) return <div role="alert" className="ks-callout">{tr('Не удалось загрузить оплату за визит: {error}', { error: coachError(error) })} <button type="button" className="ks-link" onClick={() => setReload(n => n + 1)}>{tr('Повторить')}</button></div>;
   if (visits === null || visits.length === 0) return null; // у группы нет игроков «за визит» с отметкой «Был»: блок не нужен
+  const known = !!sessionId && paymentKnown(waivers, sessionId);
+  const canWaive = admin && !!sessionId && waiverManageable(waivers, sessionId);
   return (
     <section aria-label={tr('Оплата за визит')} style={{ marginTop: 20 }}>
       <h2>{tr('Оплата за визит')}</h2>
       <p className="muted">{tr('Игроки без абонемента платят за каждое посещение. Если не оплатили сейчас, визит остается в долге и виден в «Кассе».')}</p>
-      {visits.map(v => (
-        <div className="ks-mark" key={v.player_id} role="group" aria-label={tr('Визит: {x}', { x: v.players?.full_name ?? '' })} style={{ flexWrap: 'wrap' }}>
+      {!known && <p className="muted">{tr('Статус оплаты недоступен')}</p>}
+      {visits.map(v => {
+        const waived = sessionId ? waiverOf(waivers, sessionId, v.player_id) : undefined;
+        const payment = sessionId ? paymentOf(waivers, sessionId, v) : undefined;
+        return <div className="ks-mark" key={v.player_id} role="group" aria-label={tr('Визит: {x}', { x: v.players?.full_name ?? '' })} style={{ flexWrap: 'wrap' }}>
           <b>{v.players?.full_name ?? tr('Игрок')}</b>
           <span className="muted">{gel(Number(v.amount))}</span>
-          {v.waived_reason ? <span className="ks-ok">{tr('Закрыто без оплаты')}</span> : v.paid ? <span className="ks-ok">{tr('Оплачено')}{v.method ? ` (${tr(v.method)})` : ''}</span> : <span className="error">{tr('Не оплачено')}</span>}
+          {payment && (waived ? <span className="ks-ok">{tr('Закрыто без оплаты')}</span> : payment.paid ? <span className="ks-ok">{tr('Оплачено')}{payment.method ? ` (${tr(payment.method)})` : ''}</span> : <span className="error">{tr('Не оплачено')}</span>)}
           <span className="ks-actions" style={{ flexWrap: 'wrap', minWidth: 0 }}>
-            {!v.paid && METHODS.map(m => (
+            {payment && !waived && !payment.paid && METHODS.map(m => (
               <button key={m} type="button" className="ks-btn secondary sm" disabled={busy !== null} onClick={() => void pay(v, m)}>{tr(m)}</button>
             ))}
-            {!v.paid && admin && Number(v.amount) > 0 && <button type="button" className="ks-btn secondary sm" disabled={busy !== null} onClick={() => void waive(v)}>{tr('Закрыть без оплаты')}</button>}
-            {v.paid && !v.waived_reason && admin && <button type="button" className="ks-btn secondary sm" disabled={busy !== null} onClick={() => void unpay(v)}>{tr('Отменить оплату')}</button>}
-            {v.waived_reason && admin && <button type="button" className="ks-btn secondary sm" disabled={busy !== null} onClick={() => void unwaive(v)}>{tr('Снять закрытие')}</button>}
+            {canWaive && payment && !payment.paid && !waived && Number(v.amount) > 0 && <button type="button" className="ks-btn secondary sm" disabled={busy !== null} onClick={() => void waive(v)}>{tr('Закрыть без оплаты')}</button>}
+            {payment && payment.paid && !waived && admin && <button type="button" className="ks-btn secondary sm" disabled={busy !== null} onClick={() => void unpay(v, payment)}>{tr('Отменить оплату')}</button>}
+            {canWaive && waived && <button type="button" className="ks-btn secondary sm" disabled={busy !== null} onClick={() => void unwaive(v)}>{tr('Снять закрытие')}</button>}
           </span>
-          {v.waived_reason && <span className="muted" style={{ flexBasis: '100%', minWidth: 0, overflowWrap: 'anywhere', fontSize: 13 }}>{waivedLine(v)}</span>}
-        </div>
-      ))}
+          {admin && waived?.waived_reason && <span className="muted" style={{ flexBasis: '100%', minWidth: 0, overflowWrap: 'anywhere', fontSize: 13 }}>{waivedLine(waived)}</span>}
+        </div>;
+      })}
       {msg && <p className={msg.ok ? 'ks-ok' : 'error'} role={msg.ok ? 'status' : 'alert'}>{msg.text}</p>}
       {dialog}
       {waiveDialog}
