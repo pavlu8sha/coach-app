@@ -260,6 +260,21 @@ describe('#1258 гостевая «О клубе» V3', () => {
       expect(open).toHaveBeenCalledWith(expect.stringContaining('https://t.me/share/url?url='), '_blank', 'noopener');
     });
 
+    it('Р-7: обычный браузер с загруженным SDK Telegram открывает ссылку в новом окне (#1293)', async () => {
+      fake.db.camps = [camp({ full_payment_deadline: day(-1) })];
+      const openTelegramLink = vi.fn();
+      const open = vi.fn();
+      vi.stubGlobal('open', open);
+      (window as any).Telegram = { WebApp: { initData: '', openTelegramLink } };
+      try {
+        renderParent();
+        fireEvent.click(await screen.findByRole('button', { name: 'Пригласить на пробную' }));
+        expect(openTelegramLink).not.toHaveBeenCalled();
+        expect(open).toHaveBeenCalledTimes(1);
+        expect(open).toHaveBeenCalledWith(expect.stringContaining('https://t.me/share/url?url='), '_blank', 'noopener');
+      } finally { delete (window as any).Telegram; }
+    });
+
     it('Р-8: заглушка на время загрузки, ошибка дает приглашение; у гостя и ребенка блока нет', async () => {
       fake.db.camps = [camp()];
       fake.errors.camps = 'boom';
