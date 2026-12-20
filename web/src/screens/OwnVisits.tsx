@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { coachError, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
+import { useTodayMutations } from '../lib/todayMutationScope';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { tr } from '../i18n';
 import { useWaive, waivedLine, waiveError } from '../ui/WaiveSheet';
@@ -24,6 +25,7 @@ const errBase = (m: string) =>
 export const ATTENDANCE_SAVED = 'ks-attendance-saved';
 
 export default function OwnVisits({ gid, date, admin = false }: { gid: string; date: string; admin?: boolean }) {
+  const { isCurrent, mutate } = useTodayMutations();
   const [visits, setVisits] = useState<Visit[] | null>(null);
   const [waivers, setWaivers] = useState<WaiveState | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -47,50 +49,53 @@ export default function OwnVisits({ gid, date, admin = false }: { gid: string; d
     setWaivers(null);
     setSessionId(null);
     void (async () => {
+      if (!isCurrent()) return;
       const s = await supabase.from('sessions').select('id').eq('group_id', gid).eq('source_key', 'ATT|' + date).maybeSingle();
-      if (!active) return;
+      if (!active || !isCurrent()) return;
       if (s.error) return setError(errMsg(s.error));
       const id = (s.data as { id: string } | null)?.id ?? null;
       if (!id) return setVisits([]);
       const v = await supabase.from('own_visits').select(COLS).eq('session_id', id);
-      if (!active) return;
+      if (!active || !isCurrent()) return;
       if (v.error) return setError(errMsg(v.error));
       const rows = ((v.data ?? []) as unknown as Visit[]).sort((a, b) => (a.players?.full_name ?? '').localeCompare(b.players?.full_name ?? '', 'ru'));
       const state = rows.length && completePaymentSnapshot(await readServiceWaives('own_visit', [id], admin), id, rows.map(row => row.player_id));
-      if (!active) return;
+      if (!active || !isCurrent()) return;
       if (state && state.mode === 'error') return setError(errMsg(state.error));
       setSessionId(id);
       setWaivers(state || null);
       setVisits(rows);
-    })().catch(() => { if (active) setError(coachError('')); });
+    })().catch(() => { if (active && isCurrent()) setError(coachError('')); });
     return () => { active = false; };
-  }, [gid, date, admin, reload]);
+  }, [gid, date, admin, reload, isCurrent]);
 
   const run = async (key: string, call: () => PromiseLike<{ error: { message: string } | null }>) => {
+    if (!isCurrent()) return;
     setBusy(key);
     setMsg(null);
     const r = await call();
+    if (!isCurrent()) return;
     setBusy(null);
     if (r.error) return setMsg({ ok: false, text: errText(r.error.message) });
     setReload(n => n + 1);
   };
   const pay = async (v: Visit, mth: string) => {
     if (!(await ask({ title: tr('Принять оплату за визит?'), lines: [[tr('Игрок'), v.players?.full_name ?? tr('Игрок')], [tr('Сумма'), gel(Number(v.amount))], [tr('Способ'), mth]], confirmLabel: tr('Принять оплату') }))) return;
-    await run(v.player_id + mth, () => supabase.rpc('own_visit_set_paid', { s: sessionId, p: v.player_id, is_paid: true, mth }));
+    await run(v.player_id + mth, () => mutate('own_visit_set_paid', { s: sessionId, p: v.player_id, is_paid: true, mth }));
   };
   const unpay = async (v: Visit, payment: WaivePayment) => {
     if (!(await ask({ title: tr('Отменить оплату?'), lines: [[tr('Игрок'), v.players?.full_name ?? tr('Игрок')], [tr('Сумма'), gel(Number(payment.paid_amount ?? v.amount))]], note: tr('Визит снова станет неоплаченным, в кассе появится строка с минусом.'), confirmLabel: tr('Отменить оплату'), danger: true }))) return;
-    await run(v.player_id + 'unpay', () => supabase.rpc('own_visit_set_paid', { s: sessionId, p: v.player_id, is_paid: false }));
+    await run(v.player_id + 'unpay', () => mutate('own_visit_set_paid', { s: sessionId, p: v.player_id, is_paid: false }));
   };
 
   const waive = async (v: Visit) => {
     const a = await askWaive({ title: tr('Закрыть визит без оплаты?'), lines: [[tr('Игрок'), v.players?.full_name ?? tr('Игрок')], [tr('Сумма'), gel(Number(v.amount))]] });
     if (!a) return;
-    await run(v.player_id + 'waive', () => supabase.rpc('own_visit_waive', { s: sessionId, p: v.player_id, reason: a.reason, cmt: a.comment || null }));
+    await run(v.player_id + 'waive', () => mutate('own_visit_waive', { s: sessionId, p: v.player_id, reason: a.reason, cmt: a.comment || null }));
   };
   const unwaive = async (v: Visit) => {
     if (!(await ask({ title: tr('Снять закрытие без оплаты?'), lines: [[tr('Игрок'), v.players?.full_name ?? tr('Игрок')], [tr('Сумма'), gel(Number(v.amount))]], note: tr('Визит снова станет неоплаченным и попадет в долг. Касса не меняется.'), confirmLabel: tr('Снять закрытие') }))) return;
-    await run(v.player_id + 'unwaive', () => supabase.rpc('own_visit_set_paid', { s: sessionId, p: v.player_id, is_paid: false }));
+    await run(v.player_id + 'unwaive', () => mutate('own_visit_set_paid', { s: sessionId, p: v.player_id, is_paid: false }));
   };
 
   if (error !== null) return <div role="alert" className="ks-callout">{tr('Не удалось загрузить оплату за визит: {error}', { error: coachError(error) })} <button type="button" className="ks-link" onClick={() => setReload(n => n + 1)}>{tr('Повторить')}</button></div>;
