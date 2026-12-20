@@ -265,7 +265,7 @@ export const EN: Record<string, string> = {
   'Матчи появятся, когда администратор подтвердит связь с ребенком.': 'Matches will appear when the administrator confirms the link to your child.',
   'играл': 'played',
   ', голов: {goals}': ', goals: {goals}',
-  'Группа еще не назначена: {nameList}. Матчи появятся после назначения группы.': 'No group assigned yet: {nameList}. Matches will appear after a group is assigned.',
+  'Группа еще не назначена: {nameList}. Матчи команды появятся после назначения группы.': 'No group assigned yet: {nameList}. Team matches will appear after a group is assigned.',
   'Не удалось загрузить подтверждения участия': 'Could not load participation requests',
   'Матчи ниже показаны без запросов на подтверждение. Это не значит, что отвечать не нужно: повторите загрузку.': 'The matches below are shown without confirmation requests. This does not mean you do not need to answer: reload the page.',
   'Не удалось проверить результаты матчей': 'Could not check match results',
