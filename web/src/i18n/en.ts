@@ -2179,7 +2179,7 @@ export const EN: Record<string, string> = {
   'Вместимость: число от 1 до 100.': 'Capacity: a number from 1 to 100.',
   'Модуль еще не установлен в базе (миграция 0035).': 'The module isn\'t installed in the database yet (migration 0035).',
   'Новая тренировка': 'New session',
-  'Все записанные на прошедшие тренировки оплатили.': 'Everyone booked for past sessions has paid.',
+  'По прошедшим тренировкам нет открытых долгов.': 'No open debts for past sessions.',
   'Создайте тренировку кнопкой выше.': 'Create a session with the button above.',
   'Прошедших тренировок пока нет.': 'No past sessions yet.',
   '{itemsN} тр.': '{itemsN} sess.',

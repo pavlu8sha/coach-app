@@ -129,7 +129,7 @@ export default function Extra() {
       {tab !== 'debt' && <button type="button" className="ks-btn" onClick={() => nav.push('new')}>{tr('Новая тренировка')}</button>}
       {tab === 'debt' ? (
         !debts ? <Loading /> : byPlayer.size === 0 ? (
-          <EmptyState icon="users" title={tr('Долгов нет')} text={tr('Все записанные на прошедшие тренировки оплатили.')} />
+          <EmptyState icon="users" title={tr('Долгов нет')} text={tr('По прошедшим тренировкам нет открытых долгов.')} />
         ) : (
           [...byPlayer.entries()].sort((x, y) => x[1].name.localeCompare(y[1].name, 'ru')).filter(([, v]) => v.sum > 0).map(([id, v]) => (
             <div className="ks-card" key={id}>
