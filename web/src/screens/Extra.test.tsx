@@ -75,14 +75,16 @@ describe('«Дополнительные»: совместимость чтен�
     expect(screen.queryByRole('button', { name: 'Снять закрытие' })).toBeNull();
   });
 
-  it('неразрешенная сессия не отображает неверные суммы или действия', async () => {
+  it('неразрешенная сессия не отображает состав, суммы или действия', async () => {
     seed();
     fake.rpc.service_waive_state = () => ({ readable: [], manageable: [], rows: [], payments: [] });
     render(<Extra />);
     expect(await screen.findByText('Записано: 2')).toBeInTheDocument();
     fireEvent.click(screen.getByText('10.01.2099 · 20 ₾'));
-    expect(await screen.findByText('Статус оплаты недоступен')).toBeInTheDocument();
+    expect(await screen.findByText('Нет доступа к списку участников')).toBeInTheDocument();
+    expect(screen.queryByText('Иванов Петр')).toBeNull();
     expect(screen.queryByRole('button', { name: /оплат[уы]/i })).toBeNull();
+    expect(fake.rpcCalls('service_waive_state')).toHaveLength(1);
   });
 });
 
