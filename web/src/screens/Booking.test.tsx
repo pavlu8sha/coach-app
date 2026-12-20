@@ -638,3 +638,17 @@ it('после отмены можно заново записать того ж
   expect(fake.rpcCalls('booking_signup')).toHaveLength(2);
   expect(fake.rpcCalls('booking_cancel')).toHaveLength(1);
 });
+
+it('при исчезновении последнего занятия после отказа сохраняет сообщение о неудачной записи', async () => {
+  fake.rpc.my_children = () => [{ player_id: 'p1', full_name: 'Анна' }];
+  fake.rpc.booking_board = () => board();
+  fake.rpc.booking_signup = () => {
+    fake.rpc.booking_board = () => [];
+    return { error: { message: 'session full' } };
+  };
+  render(<Booking />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Записать: Анна' }));
+  await screen.findByText('Занятий для записи пока нет');
+  expect(screen.getByRole('alert')).toHaveTextContent('Запись не состоялась');
+  expect(fake.rpcCalls('waitlist_join')).toHaveLength(0);
+});

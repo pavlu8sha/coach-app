@@ -205,7 +205,12 @@ export default function Booking() {
 
   if (error) return <Failure title={tr('Не удалось загрузить занятия')} text={error} onRetry={() => { setError(null); setRows(null); void load(); }} />;
   if (!boardRows) return <Loading />;
-  if (!kidsError && !waitsError && boardRows.length === 0) return <EmptyState icon="box" title={tr('Занятий для записи пока нет')} text={tr('Когда клуб объявит индивидуальные, вратарские или дополнительные тренировки, они появятся здесь.')} />;
+  if (!kidsError && !waitsError && boardRows.length === 0) return (
+    <>
+      {msg && <p className="error" role="alert">{msg}</p>}
+      <EmptyState icon="box" title={tr('Занятий для записи пока нет')} text={tr('Когда клуб объявит индивидуальные, вратарские или дополнительные тренировки, они появятся здесь.')} />
+    </>
+  );
   const visibleKids = (kids ?? []).filter(k => !child || k.id === child);
   const rows = boardRows.filter(r => !kids || !child || !r.eligible || r.eligible.includes(child)
     || r.mine.some(m => m.player_id === child));
