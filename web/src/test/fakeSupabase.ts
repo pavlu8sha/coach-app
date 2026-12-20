@@ -190,8 +190,9 @@ export const supabase: any = {
         : name === 'group_roster_on_date'
         ? () => ({ error: { code: 'PGRST202', message: 'Could not find the function public.group_roster_on_date(d, g) in the schema cache' } }) // по умолчанию «0253 не применена»: экран берет прежний выбор по текущей группе; тест подставляет fake.rpc.group_roster_on_date
         : name === 'parents_roster_links'
-        // экран «Родители» (0355, #1331): по умолчанию как прежние правила сервера: связи без отзыва; тест подставляет fake.rpc.parents_roster_links (новая модель, ошибка)
-        ? () => (fake.db.player_guardians ?? []).filter(g => !g.consent_revoked_at).map(g => ({ user_id: g.user_id, player_id: g.player_id }))
+        // экран «Родители» (0355, #1331): по умолчанию все связи fake.db.player_guardians (доступ решает сервер, фильтра тут нет);
+        // тест подставляет fake.rpc.parents_roster_links, чтобы проверить ответ сервера без отозванных связей или ошибку
+        ? () => (fake.db.player_guardians ?? []).map(g => ({ user_id: g.user_id, player_id: g.player_id }))
         : name === 'my_pending_consents'
         ? () => [] // как сервер (0217): нечего принимать — пустой список, не null
         : name === 'cash_find_players'

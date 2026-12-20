@@ -58,6 +58,8 @@ describe('Запросы → Родители', () => {
       { user_id: 'u1', player_id: 'p2', consent_revoked_at: '2026-12-01T10:00:00Z' },
       { user_id: 'u2', player_id: 'p2', consent_revoked_at: '2026-12-01T10:00:00Z' },
     ];
+    // сервер (parent_access_ok) отдает только действующую связь
+    fake.rpc.parents_roster_links = () => [{ user_id: 'u1', player_id: 'p1' }];
     await open();
     expect(await screen.findByText('Привязали ребенка (1)')).toBeInTheDocument();
     expect(screen.getAllByText('Привязан')).toHaveLength(1);
