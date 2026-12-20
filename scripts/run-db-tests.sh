@@ -48,6 +48,8 @@ else
   echo "$pf" | grep -qxF '0176_consent_claim_check|t|APPLIED|applied' || { echo "$pf" | grep '^0176'; echo "not ok - preflight.sql: 0176 не в состоянии APPLIED/applied"; fail=1; }
 fi
 [ "$fail" = 0 ] && echo "ok - preflight.sql выполняется, статусы APPLIED/SUPERSEDED ($(printf '%s\n' "$pf" | grep -cE '\|APPLIED\|'))"
+echo "== db/tests/migration_0317_coach_workspace.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0317_coach_workspace.sh || fail=1
 # preflight.sql на базе БЕЗ новых миграций не должен падать: строка неприменённой миграции даёт NOT_APPLIED (урок 2026-11-16: ::regclass падал на отсутствующей таблице).
 # Случай 1: нет миграций мероприятий (0202, 0204); случай 2: нет только 0204 (0202 применена).
 preflight_partial() {  # $1 метка, $2 шаблон пропускаемых файлов (egrep), остальные аргументы: ожидаемые NOT_APPLIED строки
@@ -72,6 +74,18 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
     done
     [ "$bad" = 0 ] && echo "ok - preflight.sql на базе без новых миграций ($label) выполняется, неприменённые строки NOT_APPLIED"
   fi
+  if [ "$label" = "без 0202, 0204, 0210 и 0211" ]; then
+    local reject317 unchanged317
+    if reject317=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$pdb" -f db/migrations/0317_coach_workspace.sql 2>&1); then
+      echo "not ok - 0317 без клубной идентификации ошибочно применилась"; fail=1
+    elif [[ "$reject317" != *'0317 requires the existing club identity functions'* ]]; then
+      echo "$reject317"; echo "not ok - 0317 без 0202: неожиданная причина отказа"; fail=1
+    elif unchanged317=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$pdb" -f db/ops/preflight.sql 2>&1) && [ "$out" = "$unchanged317" ]; then
+      echo "ok - 0317 без 0202: ожидаемый отказ без изменений"
+    else
+      echo "not ok - 0317 без 0202: preflight изменился после отказа"; fail=1
+    fi
+  fi
   if [ "$label" = "без 0270" ]; then
     local reject unchanged
     if reject=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$pdb" -f db/migrations/0340_player_lifecycle.sql 2>&1); then
@@ -87,7 +101,8 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
   $PSQL -q -d postgres -c "drop database if exists $pdb"
 }
 # 0210 (платежи мероприятий) зависит от 0204 и 0202, 0211 (скрытие черновика) от 0210: при пропуске зависимости пропускается и зависимая миграция.
-preflight_partial "без 0202, 0204, 0210 и 0211" '0202_club_events|0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft' 0202_club_events 0204_club_event_participants 0210_club_event_payments 0211_club_event_delete_draft
+# 0317 использует клубную идентификацию из 0202 и проверяет ее наличие до создания RPC.
+preflight_partial "без 0202, 0204, 0210 и 0211" '0202_club_events|0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft|0317_coach_workspace' 0202_club_events 0204_club_event_participants 0210_club_event_payments 0211_club_event_delete_draft 0317_coach_workspace
 preflight_partial "без 0204, 0210 и 0211" '0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft' 0204_club_event_participants 0210_club_event_payments 0211_club_event_delete_draft
 preflight_partial "без 0210 и 0211" '0210_club_event_payments|0211_club_event_delete_draft' 0210_club_event_payments 0211_club_event_delete_draft
 preflight_partial "без 0211" '0211_club_event_delete_draft' 0211_club_event_delete_draft

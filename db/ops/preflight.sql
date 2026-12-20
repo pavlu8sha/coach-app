@@ -708,6 +708,75 @@ with m(migration, applied) as (values
       and not exists (select 1 from aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
                       where a.privilege_type='EXECUTE' and a.grantee not in (p.proowner,(select oid from pg_roles where rolname = 'authenticated'))))
   ), false)),
+  ('0317_coach_workspace', exists (
+    select from pg_proc p where p.oid=to_regprocedure('public.coach_workspace(boolean)')
+      and (select count(*) from pg_proc where pronamespace='public'::regnamespace and proname='coach_workspace') = 1
+      and p.prokind='f' and p.prolang=(select oid from pg_language where lanname='plpgsql')
+      and p.prosecdef and p.provolatile='s' and not p.proisstrict and not p.proretset
+      and p.proconfig=array['search_path=""']
+      and p.proowner=(select proowner from pg_proc where oid=to_regprocedure('public.trainer_list(boolean)'))
+      and p.prorettype='pg_catalog.jsonb'::regtype and p.pronargdefaults=1
+      and p.proargnames=array['p_audit']
+      and pg_get_expr(p.proargdefaults,0)='false'
+      and encode(sha256(convert_to(replace(p.prosrc,chr(13),''),'UTF8')),'hex') =
+          '3f33cc14811721f6339a15094a3e5c2276edb444dd663cee4639bd61ab0bd5df'
+      and has_function_privilege('authenticated',p.oid,'execute')
+      and not has_function_privilege('anon',p.oid,'execute')
+      and not has_function_privilege('service_role',p.oid,'execute')
+      and not exists (
+        select from aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+        where a.privilege_type='EXECUTE' and
+          (a.grantor<>p.proowner or (a.grantee<>p.proowner and
+            (a.grantee is distinct from (select oid from pg_roles where rolname='authenticated') or a.is_grantable))))
+      and (
+      (select count(*) = 2 from pg_class c
+        where c.oid in (to_regclass('public.trainers'), to_regclass('public.trainer_groups'))
+          and c.relkind = 'r' and c.relrowsecurity
+          and c.relowner = (select proowner from pg_proc where oid = to_regprocedure('public.trainer_list(boolean)'))
+          and not has_table_privilege('authenticated', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+          and not has_table_privilege('anon', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+          and not has_table_privilege('service_role', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'))
+      and not exists (
+        select from (values
+          ('public.trainers', 'id',            'uuid'::regtype, true),
+          ('public.trainers', 'club_id',       'uuid'::regtype, true),
+          ('public.trainers', 'user_id',       'uuid'::regtype, false),
+          ('public.trainers', 'display_name',  'text'::regtype, true),
+          ('public.trainers', 'status',        'text'::regtype, true),
+          ('public.trainer_groups', 'id',         'uuid'::regtype, true),
+          ('public.trainer_groups', 'club_id',    'uuid'::regtype, true),
+          ('public.trainer_groups', 'trainer_id', 'uuid'::regtype, true),
+          ('public.trainer_groups', 'group_id',   'uuid'::regtype, true),
+          ('public.trainer_groups', 'valid_from', 'date'::regtype, true),
+          ('public.trainer_groups', 'valid_to',   'date'::regtype, false)
+        ) expected(rel, col, typ, required)
+        where not exists (select from pg_attribute a where a.attrelid = to_regclass(expected.rel)
+          and a.attname = expected.col and a.attnum > 0 and not a.attisdropped
+          and a.atttypid = expected.typ and a.attnotnull = expected.required))
+      and not exists (
+        select from (values
+          ('public.trainers', 'public.users', array['user_id']::name[], array['id']::name[]),
+          ('public.trainer_groups', 'public.trainers', array['club_id','trainer_id']::name[], array['club_id','id']::name[]),
+          ('public.trainer_groups', 'public.groups', array['club_id','group_id']::name[], array['club_id','id']::name[])
+        ) expected(source, target, own_cols, target_cols)
+        where not exists (
+          select from pg_constraint fk
+          where fk.conrelid = to_regclass(expected.source) and fk.confrelid = to_regclass(expected.target)
+            and fk.contype='f' and fk.convalidated and not fk.condeferrable
+            and array(select a.attname from unnest(fk.conkey) with ordinality k(num,ord)
+              join pg_attribute a on a.attrelid=fk.conrelid and a.attnum=k.num order by k.ord) = expected.own_cols
+            and array(select a.attname from unnest(fk.confkey) with ordinality k(num,ord)
+              join pg_attribute a on a.attrelid=fk.confrelid and a.attnum=k.num order by k.ord) = expected.target_cols))
+      and exists (
+        select from pg_index i where i.indrelid=to_regclass('public.trainers')
+          and i.indisunique and i.indisvalid and i.indisready and i.indislive
+          and i.indnatts=2 and i.indnkeyatts=2
+          and pg_get_expr(i.indpred,i.indrelid)='(user_id IS NOT NULL)'
+          and array(select a.attname from unnest(i.indkey) with ordinality k(num,ord)
+            join pg_attribute a on a.attrelid=i.indrelid and a.attnum=k.num order by k.ord)
+            = array['club_id','user_id']::name[])
+    )
+  )),
   ('0296_attendance_preserve_history', coalesce((
     exists (select 1 from pg_trigger t where t.tgrelid = to_regclass('public.attendance')
       and t.tgname = 'attendance_no_new_excused' and t.tgenabled in ('O', 'A') and not t.tgisinternal
@@ -960,6 +1029,11 @@ overrides(migration, status) as (
      and to_regprocedure('public.event_roster(uuid)') is not null
      and coalesce(pg_get_functiondef(to_regprocedure('public.event_roster(uuid)')) not like '%match_players%', false) then 'SUPERSEDED'
     when coalesce((select applied from m where migration = '0091_event_list_players_count'), false) then 'APPLIED'
+    else 'NOT_APPLIED'
+  end
+  union all select '0317_coach_workspace', case
+    when coalesce((select applied from m where migration='0317_coach_workspace'), false) then 'APPLIED'
+    when (select count(*) from pg_proc where pronamespace='public'::regnamespace and proname='coach_workspace') <> 0 then 'UNKNOWN'
     else 'NOT_APPLIED'
   end
   union all select '0173_consent_access', case
