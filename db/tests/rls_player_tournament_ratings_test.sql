@@ -1,11 +1,13 @@
 -- pgTAP: рейтинг игрока за турнир (0333). Условия Т1-Т6 из docs/MATCH_GRADES_PROGRESS_ACCEPTANCE.md. Фикстуры вымышленные.
 begin;
 create extension if not exists pgtap;
-select plan(18);
+select plan(23);
 
 insert into clubs (id, name) values ('00000000-0000-0000-0000-00000000c001', 'Клуб'), ('00000000-0000-0000-0000-00000000c002', 'Другой клуб');
 insert into users (id, telegram_id, display_name, is_admin, club_id) values
   ('00000000-0000-0000-0000-0000000000a1', 9501, 'Админ', true, '00000000-0000-0000-0000-00000000c001'),
+  ('00000000-0000-0000-0000-0000000000a2', 9507, 'Админ другого клуба', true, '00000000-0000-0000-0000-00000000c002'),
+  ('00000000-0000-0000-0000-0000000000a3', 9508, 'Админ без клуба', true, null),
   ('00000000-0000-0000-0000-0000000000c1', 9502, 'Тренер', false, '00000000-0000-0000-0000-00000000c001'),
   ('00000000-0000-0000-0000-0000000000c2', 9503, 'Тренер чужого клуба', false, '00000000-0000-0000-0000-00000000c002'),
   ('00000000-0000-0000-0000-0000000000b1', 9504, 'Родитель Ани', false, '00000000-0000-0000-0000-00000000c001'),
@@ -71,6 +73,14 @@ end $$;
 select ok(has_function_privilege('authenticated', 'player_tournament_ratings(uuid)', 'execute'), 'authenticated может вызвать (проверка прав внутри)');
 select ok(not has_function_privilege('anon', 'player_tournament_ratings(uuid)', 'execute'), 'anon не может вызвать функцию');
 
+select ok(not has_function_privilege('service_role', 'player_tournament_ratings(uuid)', 'execute'), 'service_role не вызывает пользовательский рейтинг');
+select is((select proconfig from pg_proc where oid = 'player_tournament_ratings(uuid)'::regprocedure), array['search_path=""'], 'путь поиска закрыт для агрегата');
+select as_user('00000000-0000-0000-0000-0000000000a2');
+select throws_ok($$select * from player_tournament_ratings('00000000-0000-0000-0000-00000000d001')$$, '42501', 'forbidden', 'обычный администратор другого клуба не читает рейтинги');
+select as_user('00000000-0000-0000-0000-0000000000a3');
+select throws_ok($$select * from player_tournament_ratings('00000000-0000-0000-0000-00000000d001')$$, '42501', 'forbidden', 'при двух клубах администратор без определённого клуба не читает рейтинги');
+reset role;
+
 -- Т1, Т5: администратор
 select as_user('00000000-0000-0000-0000-0000000000a1');
 select is((select count(*)::int from player_tournament_ratings('00000000-0000-0000-0000-00000000d001')), 2, 'только турниры с оценками: фестиваль и кубок (без оценок, отмененный, без турнира и чужой клуб не выводятся)');
@@ -98,6 +108,11 @@ select anon_user();
 select throws_ok($$select * from player_tournament_ratings('00000000-0000-0000-0000-00000000d001')$$, '42501', null, 'anon отказ');
 select as_user('00000000-0000-0000-0000-0000000000a1');
 select throws_ok($$select * from player_tournament_ratings('00000000-0000-0000-0000-0000000000ff')$$, '42501', 'forbidden', 'неизвестный игрок: отказ, а не пустой ответ');
+
+reset role;
+update player_guardians set consent_revoked_at = now() where player_id = '00000000-0000-0000-0000-00000000d001';
+select as_user('00000000-0000-0000-0000-0000000000b1');
+select throws_ok($$select * from player_tournament_ratings('00000000-0000-0000-0000-00000000d001')$$, '42501', 'forbidden', 'отозванное согласие не возвращает рейтинг');
 
 select * from finish();
 rollback;

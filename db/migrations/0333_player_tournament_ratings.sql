@@ -7,15 +7,21 @@
 --    получают отказ. Наружу не уходят id матчей, имена других игроков и суммы.
 -- Откат: db/ops/rollback-0333-player-tournament-ratings.sql.
 
-create or replace function player_tournament_ratings(p uuid)
+create or replace function public.player_tournament_ratings(p uuid)
 returns table (tournament_id uuid, name text, team text, kind text, starts_on date, rated_matches integer, played_matches integer, avg_rating numeric, last_rated_on date)
-language plpgsql stable security definer set search_path = public as $$
+language plpgsql stable security definer set search_path = '' as $$
 declare
-  pl players;
+  uid uuid := public.current_user_id();
+  pl public.players%rowtype;
 begin
-  if current_user_id() is null then raise exception 'not authenticated' using errcode = '42501'; end if;
-  select * into pl from players where id = p;
-  if pl.id is null or not (is_admin() or is_coach_of_player(p) or is_self_player(p) or parent_access_ok(current_user_id(), p)) then
+  if uid is null then raise exception 'not authenticated' using errcode = '42501'; end if;
+  select * into pl from public.players where id = p;
+  if not found or (
+    (public.is_admin() and pl.club_id = public.club_event_current_club())
+    or public.is_coach_of_player(p)
+    or public.is_self_player(p)
+    or public.parent_access_ok(uid, p)
+  ) is not true then
     raise exception 'forbidden' using errcode = '42501';
   end if;
   return query
@@ -24,14 +30,14 @@ begin
          count(*)::integer,
          round(avg(mp.performance_rating)::numeric, 2),
          max(m.played_on) filter (where mp.performance_rating is not null)
-  from match_players mp
-  join matches m on m.id = mp.match_id
-  join tournaments t on t.id = m.tournament_id
+  from public.match_players mp
+  join public.matches m on m.id = mp.match_id
+  join public.tournaments t on t.id = m.tournament_id
   where mp.player_id = p and mp.played
-    and t.club_id = pl.club_id and t.status <> 'cancelled'
+    and m.club_id = pl.club_id and t.club_id = pl.club_id and t.status <> 'cancelled'
   group by t.id, t.name, t.team, t.kind, t.starts_on
   having count(*) filter (where mp.performance_rating is not null) > 0
   order by coalesce(max(m.played_on) filter (where mp.performance_rating is not null), t.starts_on) desc nulls last, t.id;
 end $$;
-revoke execute on function player_tournament_ratings(uuid) from public, anon;
-grant execute on function player_tournament_ratings(uuid) to authenticated;
+revoke execute on function public.player_tournament_ratings(uuid) from public, anon, service_role;
+grant execute on function public.player_tournament_ratings(uuid) to authenticated;
