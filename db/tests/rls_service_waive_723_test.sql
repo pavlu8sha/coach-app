@@ -2,7 +2,7 @@
 -- Номера «З…» — номера условий приёмки. Фикстуры вымышленные. Тесты написаны до миграции: на master без 0351 они красные.
 begin;
 create extension if not exists pgtap;
-select plan(87);
+select plan(104);
 
 insert into clubs (id, name) values ('00000000-0000-0000-0000-00007230c001', 'Клуб'), ('00000000-0000-0000-0000-00007230c002', 'Другой клуб');
 insert into users (id, telegram_id, display_name, is_admin, club_id) values
@@ -111,7 +111,7 @@ select as_user('00000000-0000-0000-0000-00007230a001');
 select throws_ok($$select extra_waive(pg_temp.i('X2'), pg_temp.i('d9'), 'club_free')$$, '42501', 'forbidden', 'З4: запись чужого клуба: forbidden');
 select throws_ok($$select own_visit_waive(pg_temp.i('S1'), pg_temp.i('d9'), 'club_free')$$, '42501', 'forbidden', 'З4: визит игрока чужого клуба: forbidden');
 reset role;
-select is((select count(*)::int from extra_bookings where waived_reason is not null) + (select count(*)::int from own_visits where waived_reason is not null), 0, 'З4: после отказов закрытых записей нет');
+select is((select count(*)::int from owner_private.extra_waivers) + (select count(*)::int from owner_private.own_visit_waivers), 0, 'З4: после отказов закрытых записей нет');
 
 -- З3: основание и причина
 select as_user('00000000-0000-0000-0000-00007230a001');
@@ -143,21 +143,54 @@ select lives_ok($$select extra_waive(pg_temp.i('X1'), pg_temp.i('d1'), 'club_fre
 select as_user('00000000-0000-0000-0000-00007230a001');
 select lives_ok($$select extra_waive(pg_temp.i('X1'), pg_temp.i('d2'), 'individual', '  Многодетная семья  ')$$, 'З1: админ закрывает индивидуальным освобождением');
 reset role;
-select is((select row(paid, paid_amount, method, waived_reason, waived_comment, waived_by)::text from extra_bookings where session_id = pg_temp.i('X1') and player_id = pg_temp.i('d1')),
+select is((select row(paid, paid_amount, method, w.reason, w.note, w.actor_id)::text from extra_bookings b left join owner_private.extra_waivers w using(session_id, player_id) where session_id = pg_temp.i('X1') and player_id = pg_temp.i('d1')),
           row(true, 0::numeric(10,2), null::text, 'club_free', null::text, '00000000-0000-0000-0000-00007230a003'::uuid)::text, 'З1: закрыто: paid, 0, без способа, основание, автор');
-select ok((select waived_at is not null from extra_bookings where session_id = pg_temp.i('X1') and player_id = pg_temp.i('d1')), 'З1: время закрытия записано');
-select is((select waived_reason || '|' || waived_comment from extra_bookings where session_id = pg_temp.i('X1') and player_id = pg_temp.i('d2')), 'individual|Многодетная семья', 'З3: причина сохранена без пробелов по краям');
+select ok((select w.waived_at is not null from extra_bookings b left join owner_private.extra_waivers w using(session_id, player_id) where session_id = pg_temp.i('X1') and player_id = pg_temp.i('d1')), 'З1: время закрытия записано');
+select is((select w.reason || '|' || w.note from extra_bookings b left join owner_private.extra_waivers w using(session_id, player_id) where session_id = pg_temp.i('X1') and player_id = pg_temp.i('d2')), 'individual|Многодетная семья', 'З3: причина сохранена без пробелов по краям');
 
 -- З2: закрытие визита
 select as_user('00000000-0000-0000-0000-00007230a001');
 select lives_ok($$select own_visit_waive(pg_temp.i('S1'), pg_temp.i('d1'), 'club_free')$$, 'З2: визит закрыт по решению клуба');
 select lives_ok($$select own_visit_waive(pg_temp.i('S1'), pg_temp.i('d2'), 'individual', 'Травма')$$, 'З2: визит закрыт индивидуальным освобождением');
 reset role;
-select is((select row(paid, paid_amount, method, waived_reason, waived_comment, waived_by)::text from own_visits where session_id = pg_temp.i('S1') and player_id = pg_temp.i('d2')),
+select is((select row(paid, paid_amount, method, w.reason, w.note, w.actor_id)::text from own_visits b left join owner_private.own_visit_waivers w using(session_id, player_id) where session_id = pg_temp.i('S1') and player_id = pg_temp.i('d2')),
           row(true, 0::numeric(10,2), null::text, 'individual', 'Травма', '00000000-0000-0000-0000-00007230a001'::uuid)::text, 'З2: визит закрыт: paid, 0, основание, причина, автор');
 select is((select count(*)::int from audit_log where action = 'service_waive'), 4, 'З1/З2: четыре закрытия в журнале действий');
-select is((select after ->> 'reason' from audit_log where action = 'service_waive' and entity = 'own_visits' and after ->> 'player_id' = '00000000-0000-0000-0000-00007230d002'), 'individual', 'З1/З2: в журнале основание');
+select is((select v.detail ->> 'reason' from audit_log l join owner_private.service_waiver_audit v on v.event_id = l.id where action = 'service_waive' and entity = 'own_visits' and after ->> 'player_id' = '00000000-0000-0000-0000-00007230d002'), 'individual', 'З1/З2: в журнале основание');
 
+
+select is((select count(*)::int from extra_bookings where waived_reason is not null or waived_comment is not null or waived_at is not null or waived_by is not null),0,'no raw waiver details on booking table');
+select is((select count(*)::int from own_visits where waived_reason is not null or waived_comment is not null or waived_at is not null or waived_by is not null),0,'no raw waiver details on visit table');
+select is((select count(*)::int from audit_log where action in ('service_waive','service_waive_undo') and (coalesce(after,before) ?| array['reason','comment'])),0,'no personal text in public audit fields');
+select ok(not has_table_privilege('authenticated','owner_private.extra_waivers','SELECT') and not has_table_privilege('anon','owner_private.extra_waivers','SELECT'),'no implicit direct grants on waiver store');
+select as_user('00000000-0000-0000-0000-00007230a001');
+select is((select r->>'waived_comment' from jsonb_array_elements(service_waive_state('own_visit',array[pg_temp.i('S1')],true)->'rows') r where r->>'player_id'=pg_temp.i('d2')::text),'Травма','same-club admin has individual reason');
+select as_user('00000000-0000-0000-0000-00007230a005');
+select is((select count(*)::int from jsonb_array_elements(service_waive_state('own_visit',array[pg_temp.i('S1')],true)->'rows') r),2,'coach sees both applicable statuses');
+select is((select count(*)::int from jsonb_array_elements(service_waive_state('own_visit',array[pg_temp.i('S1')],true)->'rows') r where r ?| array['waived_comment','waived_reason','waiver','waived_at']),0,'coach sees status without admin note/actor');
+select as_user('00000000-0000-0000-0000-00007230a003');
+select is((select r->>'waived_comment' from jsonb_array_elements(service_waive_state('extra',array[pg_temp.i('X1')],true)->'rows') r where r->>'player_id'=pg_temp.i('d2')::text),'Многодетная семья','own-location manager sees extra details');
+select as_user('00000000-0000-0000-0000-00007230a002');
+create function pg_temp.private_month_visible(p uuid) returns boolean language plpgsql as $$
+declare v jsonb;
+begin
+  v:=public.player_visit_month(p, '2026-11-01'::date);
+  return coalesce((v->>'waived')::numeric > 0,false);
+exception when insufficient_privilege then return false;
+end
+$$;
+select ok(not pg_temp.private_month_visible(pg_temp.i('d1')),'foreign club admin does not learn waived amount from month aggregate');
+select is((service_waive_state('extra',array[pg_temp.i('X1')],true)->'rows'),'[]'::jsonb,'out-of-club admin has no extra waiver rows');
+select is((service_waive_state('own_visit',array[pg_temp.i('S1')],true)->'rows'),'[]'::jsonb,'out-of-club admin has no visit waiver rows');
+select is((select count(*)::int from audit_log where action in ('service_waive','service_waive_undo')),0,'out-of-club admin cannot see waiver audit');
+select throws_ok($$select extra_set_paid(pg_temp.i('X1'),pg_temp.i('d1'),false)$$,'42501','forbidden','out-of-club cannot reopen extra waiver');
+select throws_ok($$select own_visit_set_paid(pg_temp.i('S1'),pg_temp.i('d1'),false)$$,'42501','forbidden','out-of-club cannot reopen own visit waiver');
+select as_user('00000000-0000-0000-0000-00007230a006');
+select throws_ok($$select service_waive_state('own_visit',array[pg_temp.i('S1')],true)$$,'42501','forbidden','family uses only its own aggregate and not staff details');
+select ok(pg_temp.private_month_visible(pg_temp.i('d1')),'authorized family month keeps waiver amount');
+select as_user('00000000-0000-0000-0000-00007230a005');
+select ok(pg_temp.private_month_visible(pg_temp.i('d1')),'same-club coach month keeps allowed waiver status');
+reset role;
 -- З5: денег нет
 select is((select count(*)::int from service_payments where ref_id in (pg_temp.i('X1'), pg_temp.i('S1')) and player_id in (pg_temp.i('d1'), pg_temp.i('d2'))), 0, 'З5: в журнале платежей нет строк по закрытым записям');
 select is(to_jsonb((select count(*) from service_payments)), (select v from snap where k = 'sp'), 'З5: журнал платежей не изменился');
@@ -173,7 +206,7 @@ select lives_ok($$select extra_waive(pg_temp.i('X1'), pg_temp.i('d1'), 'individu
 select lives_ok($$select own_visit_waive(pg_temp.i('S1'), pg_temp.i('d1'), 'club_free')$$, 'З6: повтор закрытия визита без ошибки');
 select lives_ok($$select extra_set_paid(pg_temp.i('X1'), pg_temp.i('d1'), true, 'Наличные', 30)$$, 'З6: оплата закрытой записи ничего не делает');
 reset role;
-select is((select waived_reason || '|' || coalesce(waived_comment, '-') || '|' || waived_by::text || '|' || paid_amount::text from extra_bookings where session_id = pg_temp.i('X1') and player_id = pg_temp.i('d1')),
+select is((select w.reason || '|' || coalesce(w.note, '-') || '|' || w.actor_id::text || '|' || paid_amount::text from extra_bookings b left join owner_private.extra_waivers w using(session_id, player_id) where session_id = pg_temp.i('X1') and player_id = pg_temp.i('d1')),
           'club_free|-|00000000-0000-0000-0000-00007230a003|0.00', 'З6: основание, автор и сумма прежние');
 select is((select count(*)::int from audit_log where action = 'service_waive'), 4, 'З6: дубля в журнале нет');
 select is((select count(*)::int from service_payments where ref_id = pg_temp.i('X1') and player_id = pg_temp.i('d1')), 0, 'З6: платежа не появилось');
@@ -216,7 +249,7 @@ select throws_ok($$select own_visit_set_paid(pg_temp.i('S1'), pg_temp.i('d2'), f
 select as_user('00000000-0000-0000-0000-00007230a001');
 select lives_ok($$select own_visit_set_paid(pg_temp.i('S1'), pg_temp.i('d2'), false)$$, 'З9: администратор снимает закрытие визита');
 reset role;
-select is((select row(paid, paid_amount, waived_reason, waived_comment, waived_by, waived_at)::text from extra_bookings where session_id = pg_temp.i('X1') and player_id = pg_temp.i('d2')),
+select is((select row(paid, paid_amount, w.reason, w.note, w.actor_id, w.waived_at)::text from extra_bookings b left join owner_private.extra_waivers w using(session_id, player_id) where session_id = pg_temp.i('X1') and player_id = pg_temp.i('d2')),
           row(false, null::numeric, null::text, null::text, null::uuid, null::timestamptz)::text, 'З9: запись снова неоплачена, поля закрытия пусты');
 select is((select count(*)::int from service_payments where ref_id in (pg_temp.i('X1'), pg_temp.i('S1')) and player_id = pg_temp.i('d2')), 0, 'З9: сторно не пишется');
 select is((select count(*)::int from audit_log where action = 'service_waive_undo'), 2, 'З9: снятие записано в журнал действий');
@@ -249,7 +282,7 @@ select throws_ok($$update own_visits set paid_amount = 20, method = 'Налич�
 
 -- З16: прежние записи «оплачено 0» без основания допустимы и миграцией не трогаются
 select lives_ok($$insert into extra_bookings (session_id, player_id, paid, paid_amount, method) values (pg_temp.i('X1'), pg_temp.i('d6'), true, 0, 'Наличные')$$, 'З16: старая запись «оплачено 0» без основания допустима');
-select is((select waived_reason from extra_bookings where session_id = pg_temp.i('X1') and player_id = pg_temp.i('d6')), null, 'З16: у старой записи основания нет');
+select is((select w.reason from extra_bookings b left join owner_private.extra_waivers w using(session_id, player_id) where session_id = pg_temp.i('X1') and player_id = pg_temp.i('d6')), null, 'З16: у старой записи основания нет');
 
 -- Прямой доступ: визит за плату нельзя менять в обход функций
 select as_user('00000000-0000-0000-0000-00007230a001');
