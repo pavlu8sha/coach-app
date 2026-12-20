@@ -5,7 +5,7 @@ import { ParentEquipmentCatalog } from './ParentEquipmentCatalog';
 describe('ParentEquipmentCatalog product photos', () => {
   it.each([
     ['Термобелье', '/img/kit-thermal.jpg'],
-    ['Термобельё', '/img/kit-thermal.jpg'],
+    ['Термобель\u0451', '/img/kit-thermal.jpg'],
     ['Шапка', '/img/kit-beanie.jpg'],
     ['Спортивный костюм', '/img/suit.jpg'],
   ])('shows the photo and preserves the actual order key for %s', (kit, path) => {

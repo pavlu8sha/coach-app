@@ -9,7 +9,7 @@ const PHOTO_BY_KIT = new Map([
   ['игровая форма', 'kit-game'], ['игровой комплект', 'kit-game'],
   ['вратарская форма', 'kit-gk'], ['вратарский комплект', 'kit-gk'],
   ['спортивный костюм', 'suit'], ['дождевик', 'rain-front'],
-  ['термобелье', 'kit-thermal'], ['термобельё', 'kit-thermal'], ['шапка', 'kit-beanie'],
+  ['термобелье', 'kit-thermal'], ['термобель\u0451', 'kit-thermal'], ['шапка', 'kit-beanie'],
 ]);
 
 function ProductPhoto({ kit }: { kit: string }) {
