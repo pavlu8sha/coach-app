@@ -2361,6 +2361,7 @@ export const EN: Record<string, string> = {
   'Подключиться к школе': 'Connect to the school',
   'Уже есть аккаунт?': 'Already have an account?',
   'Войти': 'Sign in',
+  'Войти снова': 'Sign in again',
   'Что внутри': 'What\'s inside',
   'Пример профиля': 'Sample profile',
   'Пример · вымышленные данные': 'Sample · made-up data',
