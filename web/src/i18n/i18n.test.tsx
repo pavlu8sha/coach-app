@@ -180,7 +180,7 @@ describe('экран на английском', () => {
     expect(tr('Отмены и возвраты')).toBe('Cancellations and refunds');
   });
   it('Я18: сборы, мероприятия, экипировка у админа и «К пошиву» без русского текста вне tr(); значения из базы не переводятся', () => {
-    const files = ['Camps', 'CampSelfSignup', 'ClubEvents', 'Equipment', 'EquipmentCatalog', 'EquipmentNewOrder', 'EquipmentSewing'].map(n => `../screens/${n}.tsx`).concat('../screens/equipmentOrder.ts');
+    const files = ['Camps', 'CampSelfSignup', 'ClubEvents', 'Equipment', 'EquipmentCatalog', 'EquipmentNewOrder', 'EquipmentSewing'].map(n => `../screens/${n}.tsx`).concat(['../screens/equipmentOrder.ts', '../screens/EquipmentOrderView.tsx', '../screens/useEquipmentExport.ts', '../screens/useEquipmentPayments.tsx']);
     for (const f of files) {
       const src = SOURCES[f];
       expect(src, f).toBeTruthy();
@@ -267,7 +267,7 @@ describe('экран на английском', () => {
     expect(SOURCES['../screens/PaymentInfo.tsx']).toContain('<h3>{tr(r.title)}</h3>');
     expect(SOURCES['../screens/PaymentInfo.tsx']).toContain('<RuleText text={tr(t)} />');
     expect(SOURCES['../screens/PlayerCardTabs.tsx']).toContain("requirement.split('\\n').map(line => tr(line)).join('\\n')");
-    for (const f of ['../screens/Equipment.tsx', '../screens/CashReport.tsx', '../screens/Camps.tsx', '../screens/Extra.tsx', '../screens/AdminPayments.tsx']) {
+    for (const f of ['../screens/Equipment.tsx', '../screens/useEquipmentPayments.tsx', '../screens/CashReport.tsx', '../screens/Camps.tsx', '../screens/Extra.tsx', '../screens/AdminPayments.tsx']) {
       expect(SOURCES[f], f).not.toMatch(/\$\{[a-z]\.method\}|<b>\{m\.method\}<\/b>/);
     }
     expect(SOURCES['../screens/TrainerLog.tsx']).toContain('{tr(it.kind)}');

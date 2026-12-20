@@ -2,6 +2,25 @@
 -- Строки service_payments вида own_visit НЕ удаляются (журнал только добавляется; удаление запрещено 0179), вид в ограничении остаётся; столбцы players.pay_mode остаются.
 -- Откатывать вместе с веб-приложением. Сначала db/ops/preflight.sql. Данные own_visits (начисленные визиты) пропадут: перед откатом сохранить их выгрузкой.
 begin;
+-- Guard the same tables as 0351: no waiver layer can be installed while this rollback checks/drops.
+do $waiver_guard$
+begin
+  if to_regclass('public.extra_bookings') is not null then
+    lock table public.extra_bookings in access share mode nowait;
+  end if;
+  if to_regclass('public.own_visits') is not null then
+    lock table public.own_visits in access share mode nowait;
+  end if;
+  if to_regclass('owner_private.extra_waivers') is not null
+     or to_regclass('owner_private.own_visit_waivers') is not null
+     or to_regclass('owner_private.service_waiver_audit') is not null
+     or to_regprocedure('public.extra_waive(uuid,uuid,text,text)') is not null
+     or to_regprocedure('public.own_visit_waive(uuid,uuid,text,text)') is not null
+     or to_regprocedure('public.service_waive_state(text,uuid[],boolean,boolean)') is not null
+     or to_regprocedure('public.service_waive_state(text,uuid[],boolean)') is not null then
+    raise exception 'rollback 0200 refused: 0351 objects exist; resolve 0351 before continuing' using errcode = '55000';
+  end if;
+end $waiver_guard$;
 drop trigger if exists attendance_own_visit_sync on attendance;
 create or replace function debtors(m date)
 returns table (group_name text, player_id uuid, full_name text, tariff numeric, paid numeric, debt numeric, discount boolean)
