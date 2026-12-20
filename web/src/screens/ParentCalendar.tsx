@@ -2,6 +2,7 @@ import './ParentCalendar.css';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavState } from '../nav';
 import { canonicalLocation } from '../lib/branches';
+import { tbilisiNow } from '../lib/extraSessionPhase';
 import { loadMyChildren } from '../lib/myChildren';
 import { supabase } from '../lib/supabase';
 import { ChevronSvg, EmptyState } from '../ui/components';
@@ -21,7 +22,7 @@ interface CalendarEvent {
   title: string;
   location: string | null;
   event_status: 'past' | 'completed' | 'upcoming' | 'cancelled';
-  attendance_status: 'present' | 'absent' | 'played' | 'not_played' | null;
+  attendance_status: 'present' | 'absent' | 'excused' | 'played' | 'not_played' | null;
 }
 
 // Маркеры событий (#734): цвет из токенов (контраст ≥ 3:1 на выбранном и обычном дне в обеих темах), тип еще и формой: матч ромб, тренировка круг
@@ -68,7 +69,7 @@ function statusLabel(event: CalendarEvent) {
   if (event.event_status === 'past') {
     if (event.attendance_status === 'present') return tr('Был');
     if (event.attendance_status === 'absent') return tr('Не был');
-
+    if (event.attendance_status === 'excused') return tr('Уважительная причина');
     return tr('Прошло');
   }
   if (event.event_type === 'match') return tr('Матч');
@@ -83,7 +84,7 @@ export default function ParentCalendar({ heading = true }: { heading?: boolean }
   const [children, setChildren] = useState<Child[]>([]);
   // выбор ребенка, месяц и день живут в записи стека: уход на другую вкладку и возврат ничего не сбрасывают
   const [playerId, setPlayerId] = useNavState('pc.child', '', { persist: { kind: 'uuid' } });
-  const todayKey = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tbilisi' });
+  const todayKey = tbilisiNow().day;
   const [monthKey, setMonthKey] = useNavState('pc.month', todayKey.slice(0, 7) + '-01');
   const month = useMemo(() => dateFromKey(monthKey), [monthKey]);
   const setMonth = (d: Date) => setMonthKey(keyOf(d));
@@ -252,9 +253,9 @@ export default function ParentCalendar({ heading = true }: { heading?: boolean }
     setSelectedDate(keyOf(next));
   };
   const goToday = () => {
-    const today = dateFromKey(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tbilisi' }));
-    setMonth(new Date(today.getFullYear(), today.getMonth(), 1));
-    setSelectedDate(keyOf(today));
+    const today = tbilisiNow().day;
+    setMonthKey(today.slice(0, 7) + '-01');
+    setSelectedDate(today);
   };
 
   if (childrenLoading) return <Loading />;
