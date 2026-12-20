@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0354 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0355 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1064,6 +1064,12 @@ with m(migration, applied) as (values
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.camp_broadcast_recipients(uuid)')
       and p.prosecdef and p.proconfig = array['search_path=""'] and 'children' = any(p.proargnames)
       and p.prosrc like '%public.player_guardians%'
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+  ), false)),
+  ('0355_parents_roster_links', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.parents_roster_links()')
+      and p.prosecdef and p.proconfig = array['search_path=""']
+      and p.prosrc like '%public.parent_access_ok%' and p.prosrc like '%public.is_admin()%'
       and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
   ), false))
 ),

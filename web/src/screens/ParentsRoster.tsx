@@ -11,6 +11,7 @@ interface Pl { id: string; full_name: string; group_id: string | null }
 interface Rq { user_id: string; player_id: string }
 
 // Кто из родителей уже вошел в приложение и привязал ребенка, а кто еще нет; и дети без привязанного родителя. Только для администратора.
+// «Привязан» = есть доступ к ребенку по тому же правилу, что на сервере (parent_access_ok), а не просто строка связи.
 export default function ParentsRoster() {
   const [data, setData] = useState<{ users: U[]; guards: G[]; players: Pl[]; reqs: Rq[]; groups: Record<string, string> } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -20,7 +21,9 @@ export default function ParentsRoster() {
     void (async () => {
       const [u, g, p, r, gr] = await Promise.all([
         supabase.from('users').select('id, display_name, telegram_id, chosen_role, is_admin').eq('is_admin', false).limit(1000),
-        supabase.from('player_guardians').select('user_id, player_id').limit(3000),
+        // #1331: только связи с действующим доступом родителя (parent_access_ok на сервере, 0355), а не любые строки player_guardians:
+        // отозванная связь не показывается как «Привязан». Ошибка (в том числе до 0355) показывается экраном ошибки, а не пустым списком.
+        supabase.rpc('parents_roster_links'),
         supabase.from('players').select('id, full_name, group_id').eq('status', 'active').limit(2000),
         supabase.from('link_requests').select('user_id, player_id').eq('status', 'pending').limit(1000),
         supabase.from('groups').select('id, name').limit(200),
