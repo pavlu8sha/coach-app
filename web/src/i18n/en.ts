@@ -490,6 +490,7 @@ export const EN: Record<string, string> = {
   'Прошлый запрос был отклонен. Можно найти ребенка снова или написать администратору клуба.': 'Your previous request was declined. You can search for your child again or message the club administrator.',
   'Нет ребенка в клубе?': 'Child not in the club?',
   'Просто посмотреть клуб': 'Just look around the club',
+  'Выбрали роль по ошибке?': 'Picked the wrong role?',
   'Ждет подтверждения': 'Waiting for confirmation',
   'Администратор клуба проверит запрос. Пока ждете, приложением можно пользоваться: ребенок появится на вкладке «Ребенок» после подтверждения.': 'The club administrator will check the request. While you wait, you can use the app: your child will appear in the «Child» tab after confirmation.',
   'Подтверждено': 'Confirmed',
