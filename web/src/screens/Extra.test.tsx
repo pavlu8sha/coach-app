@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fake, supabase } from '../test/fakeSupabase';
 import Extra from './Extra';
@@ -441,5 +441,317 @@ describe('«Дополнительные»: сегодняшнее заняти�
     render(<Extra />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Долги' }));
     expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
+  });
+});
+
+describe('#1277: список записавшихся', () => {
+  const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  const copyRu = 'Скопировать список записавшихся';
+  const clipboard = (value: { writeText?: (text: string) => Promise<void> } | undefined) =>
+    Object.defineProperty(navigator, 'clipboard', { value, configurable: true });
+  const openSession = async () => {
+    render(<Extra />);
+    fireEvent.click(await screen.findByText('10.01.2099 · 20 ₾'));
+    await waitFor(() => expect(screen.queryByText(/Загружаем список участников|Loading participant|Проверяем статусы оплаты|Checking payment/i)).toBeNull());
+  };
+
+  afterEach(() => {
+    setLangForTests(null);
+    if (original) Object.defineProperty(navigator, 'clipboard', original);
+    else Reflect.deleteProperty(navigator, 'clipboard');
+  });
+
+  it.each([
+    ['ru', 'Записанные', copyRu, 'Скопировано'],
+    ['en', 'Booked', 'Copy the list of booked players', 'Copied'],
+  ] as const)('копирует только имена записанных детей в порядке экрана (%s)', async (lang, heading, copy, copied) => {
+    setLangForTests(lang);
+    seed();
+    fake.db.extra_sessions[0].extra_bookings.reverse();
+    fake.db.extra_sessions[0].extra_bookings.push({ player_id: 'missing', paid: false, players: null });
+    fake.db.extra_session_players = [{ session_id: 'e1', player_id: 'invited', players: { full_name: 'Приглашенный Игрок' } }];
+    fake.rpc.waitlist_session = () => [{ pos: 1, player_id: 'wait', name: 'Игрок В Очереди' }];
+    let resolve!: () => void;
+    const writeText = vi.fn(() => new Promise<void>(done => { resolve = done; }));
+    clipboard({ writeText });
+
+    await openSession();
+    expect(await screen.findByText('Приглашенный Игрок')).toBeInTheDocument();
+    expect(await screen.findByText('Игрок В Очереди')).toBeInTheDocument();
+    const button = screen.getByRole('button', { name: copy });
+    expect(screen.getByRole('heading', { name: heading }).nextElementSibling).toBe(button);
+    expect(button).toHaveClass('ks-btn', 'secondary');
+    const calls = [...fake.calls];
+    fireEvent.click(button);
+    expect(writeText).toHaveBeenCalledExactlyOnceWith('1 — Иванов Петр\n2 — Сидоров Ян');
+    expect(button).toBeDisabled();
+    expect(screen.queryByRole('status')).toBeNull();
+    resolve();
+    expect(await screen.findByRole('button', { name: copied })).toBeEnabled();
+    expect(screen.getByRole('status')).toHaveTextContent(copied);
+    expect(fake.calls).toEqual(calls);
+  });
+
+  it.each(['пустая', 'отмененная'])('не показывает копирование: %s тренировка', async state => {
+    seed();
+    const session = fake.db.extra_sessions[0];
+    if (state === 'пустая') { session.extra_bookings = []; fake.db.extra_bookings = []; }
+    else session.cancelled_at = '2099-01-01T00:00:00Z';
+    clipboard({ writeText: vi.fn() });
+    await openSession();
+    expect(screen.getByRole('heading', { name: 'Записанные' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: copyRu })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [undefined, 'ru', copyRu, 'Не удалось скопировать список.'],
+    [{}, 'en', 'Copy the list of booked players', "Couldn't copy the list."],
+  ] as const)('показывает ошибку, если буфер недоступен (%j, %s)', async (value, lang, copy, error) => {
+    setLangForTests(lang);
+    seed();
+    clipboard(value);
+    await openSession();
+    fireEvent.click(screen.getByRole('button', { name: copy }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(error);
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getByRole('button', { name: copy })).toBeEnabled();
+  });
+
+  it('отклоненная запись в буфер показывает ошибку, успешный повтор ее убирает', async () => {
+    seed();
+    const writeText = vi.fn<(text: string) => Promise<void>>()
+      .mockRejectedValueOnce(new DOMException('denied', 'NotAllowedError'))
+      .mockResolvedValueOnce(undefined);
+    clipboard({ writeText });
+    await openSession();
+    fireEvent.click(screen.getByRole('button', { name: copyRu }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось скопировать список.');
+    expect(screen.queryByRole('status')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: copyRu }));
+    expect(await screen.findByRole('button', { name: 'Скопировано' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledTimes(2);
+  });
+
+  const removeFirst = () => {
+    fake.rpc.extra_remove_player = () => {
+      fake.db.extra_bookings = fake.db.extra_bookings.filter(b => b.player_id !== 'p1');
+      return null;
+    };
+    const row = screen.getByText('Иванов Петр').closest('.ks-card') as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { name: 'Убрать' }));
+  };
+
+  it('после удаления ждет свежий список и не подтверждает старое копирование', async () => {
+    seed();
+    let finishOldCopy!: () => void;
+    const writeText = vi.fn<(text: string) => Promise<void>>()
+      .mockImplementationOnce(() => new Promise<void>(done => { finishOldCopy = done; }))
+      .mockResolvedValueOnce(undefined);
+    clipboard({ writeText });
+    await openSession();
+    fireEvent.click(screen.getByRole('button', { name: copyRu }));
+    expect(writeText).toHaveBeenCalledExactlyOnceWith('1 — Иванов Петр\n2 — Сидоров Ян');
+
+    const fresh = fake.hold('extra_bookings');
+    removeFirst();
+    await waitFor(() => expect(fake.holds.extra_bookings).toHaveLength(0));
+    const copy = screen.getByRole('button', { name: copyRu });
+    expect(copy).toBeDisabled();
+    expect(screen.getByText('Иванов Петр')).toBeInTheDocument();
+    fireEvent.click(copy);
+    expect(writeText).toHaveBeenCalledTimes(1);
+
+    fresh.release();
+    await waitFor(() => expect(copy).toBeEnabled());
+    expect(screen.queryByText('Иванов Петр')).not.toBeInTheDocument();
+    await act(async () => { finishOldCopy(); });
+    expect(screen.queryByRole('status')).toBeNull();
+    fireEvent.click(copy);
+    expect(await screen.findByRole('button', { name: 'Скопировано' })).toBeInTheDocument();
+    expect(writeText).toHaveBeenLastCalledWith('1 — Сидоров Ян');
+  });
+
+  it('после записи не дает копировать до загрузки списка с новым игроком', async () => {
+    seed();
+    fake.db.players = [{ id: 'p3', full_name: 'Кузнецов Лев', status: 'active' }];
+    fake.rpc.extra_add_player = () => {
+      fake.db.extra_bookings.push({ session_id: 'e1', player_id: 'p3', paid: false, players: { full_name: 'Кузнецов Лев' } });
+      return null;
+    };
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    clipboard({ writeText });
+    await openSession();
+    fireEvent.change(screen.getByLabelText('Игрок для записи'), { target: { value: 'Кузн' } });
+    const add = await within(screen.getByRole('region', { name: 'Записать игрока' })).findByRole('button', { name: 'Записать' });
+    const fresh = fake.hold('extra_bookings');
+    fireEvent.click(add);
+    await waitFor(() => expect(fake.holds.extra_bookings).toHaveLength(0));
+    const copy = screen.getByRole('button', { name: copyRu });
+    expect(copy).toBeDisabled();
+    fireEvent.click(copy);
+    expect(writeText).not.toHaveBeenCalled();
+
+    fresh.release();
+    await waitFor(() => expect(copy).toBeEnabled());
+    fireEvent.click(copy);
+    expect(await screen.findByRole('button', { name: 'Скопировано' })).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledExactlyOnceWith('1 — Иванов Петр\n2 — Кузнецов Лев\n3 — Сидоров Ян');
+  });
+
+  it.each(['error', 'reject'])('сбой обновления (%s): копирование закрыто до успешного повтора чтения', async failure => {
+    seed();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    clipboard({ writeText });
+    await openSession();
+    if (failure === 'error') fake.errorsNext.extra_bookings = 'technical error';
+    else fake.rejectsNext.extra_bookings = 'network failure';
+    removeFirst();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось обновить список участников');
+    expect(screen.queryByRole('button', { name: copyRu })).toBeNull();
+    expect(writeText).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    const copy = await screen.findByRole('button', { name: copyRu });
+    await waitFor(() => expect(copy).toBeEnabled());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.click(copy);
+    expect(await screen.findByRole('button', { name: 'Скопировано' })).toBeInTheDocument();
+    expect(fake.rpcCalls('extra_remove_player')).toEqual([{ s: 'e1', p: 'p1' }]);
+    expect(writeText).toHaveBeenCalledExactlyOnceWith('1 — Сидоров Ян');
+  });
+
+  it('ожидание снимка после отметки не позволяет скопировать устаревший состав', async () => {
+    seed();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    clipboard({ writeText });
+    await openSession();
+    const oldRead = fake.hold('extra_bookings');
+    const row = screen.getByText('Иванов Петр').closest('.ks-card') as HTMLElement;
+    fireEvent.click(within(row).getByRole('tab', { name: 'Нет' }));
+    await waitFor(() => expect(fake.holds.extra_bookings).toHaveLength(0));
+    const copy = screen.getByRole('button', { name: copyRu });
+    expect(copy).toBeDisabled();
+    fireEvent.click(copy);
+    expect(writeText).not.toHaveBeenCalled();
+    fake.db.extra_bookings = fake.db.extra_bookings.filter(b => b.player_id !== 'p1');
+    await act(async () => { oldRead.release(); });
+    await waitFor(() => expect(copy).toBeEnabled());
+    fireEvent.click(copy);
+    expect(writeText).toHaveBeenCalledExactlyOnceWith('1 — Сидоров Ян');
+  });
+
+  it('поздний ответ первой тренировки не меняет копирование во второй', async () => {
+    seed();
+    const other = { session_id: 'e2', player_id: 'p4', paid: false, players: { full_name: 'Другой Игрок' } };
+    fake.db.extra_sessions.push({ ...fake.db.extra_sessions[0], id: 'e2', starts_on: '2099-01-11', extra_bookings: [other] });
+    fake.db.extra_bookings.push(other);
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    clipboard({ writeText });
+    await openSession();
+    const old = fake.hold('extra_bookings');
+    removeFirst();
+    await waitFor(() => expect(fake.holds.extra_bookings).toHaveLength(0));
+    fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
+    fireEvent.click(await screen.findByText('11.01.2099 · 20 ₾'));
+    expect(await screen.findByText('Другой Игрок')).toBeInTheDocument();
+    await act(async () => { old.release({ error: { message: 'late failure in first session' } }); });
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: copyRu }));
+    expect(await screen.findByRole('button', { name: 'Скопировано' })).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledExactlyOnceWith('1 — Другой Игрок');
+  });
+
+  it.each([false, true])('при повторном открытии сверяет список после начатого ранее удаления (ответ уже пришел: %s)', async finishedBeforeOpen => {
+    seed();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    clipboard({ writeText });
+    let finishRemove!: () => void;
+    fake.rpc.extra_remove_player = () => new Promise<void>(done => {
+      finishRemove = () => {
+        fake.db.extra_bookings = fake.db.extra_bookings.filter(b => b.player_id !== 'p1');
+        done();
+      };
+    });
+    await openSession();
+    const row = screen.getByText('Иванов Петр').closest('.ks-card') as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { name: 'Убрать' }));
+    await waitFor(() => expect(fake.rpcCalls('extra_remove_player')).toHaveLength(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
+    const open = await screen.findByText('10.01.2099 · 20 ₾');
+    if (finishedBeforeOpen) await act(async () => { finishRemove(); });
+    const fresh = fake.hold('extra_bookings');
+    fireEvent.click(open);
+    const copy = screen.getByRole('button', { name: copyRu });
+    expect(copy).toBeDisabled();
+    fireEvent.click(copy);
+    expect(writeText).not.toHaveBeenCalled();
+
+    if (!finishedBeforeOpen) await act(async () => { finishRemove(); });
+    await waitFor(() => expect(fake.holds.extra_bookings).toHaveLength(0));
+    fresh.release();
+    await waitFor(() => expect(copy).toBeEnabled());
+    fireEvent.click(copy);
+    expect(await screen.findByRole('button', { name: 'Скопировано' })).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledExactlyOnceWith('1 — Сидоров Ян');
+  });
+
+  it('во время удаления нельзя нажать вторую операцию изменения состава', async () => {
+    seed();
+    fake.db.extra_bookings[1].paid = false;
+    fake.db.extra_sessions[0].extra_bookings = fake.db.extra_bookings.filter(b => b.session_id === 'e1');
+    let finish!: () => void;
+    fake.rpc.extra_remove_player = () => new Promise<void>(done => { finish = done; });
+    await openSession();
+    const remove = screen.getAllByRole('button', { name: 'Убрать' });
+    expect(remove).toHaveLength(2);
+    fireEvent.click(remove[0]);
+    await waitFor(() => expect(fake.rpcCalls('extra_remove_player')).toHaveLength(1));
+    expect(remove[1]).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Отменить тренировку' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Удалить тренировку' })).toBeDisabled();
+    fireEvent.click(remove[1]);
+    await act(async () => { finish(); });
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Убрать' })[1]).toBeEnabled());
+    expect(fake.rpcCalls('extra_remove_player')).toHaveLength(1);
+  });
+
+  it('если после отмены пропал ответ, перечитывает статус и не копирует список отмененной тренировки', async () => {
+    seed();
+    fake.rpc.extra_cancel_session = () => {
+      fake.db.extra_sessions[0].cancelled_at = '2099-01-01';
+      return { error: { message: 'network failure' } };
+    };
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    clipboard({ writeText });
+    await openSession();
+    fireEvent.click(screen.getByRole('button', { name: 'Отменить тренировку' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Отменить тренировку' }));
+    await waitFor(() => expect(fake.rpcCalls('extra_cancel_session')).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByRole('button', { name: copyRu })).toBeNull());
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it('быстрый показ имен не разрешает экспорт до ответа о доступе, 403 скрывает имена', async () => {
+    seed();
+    let finish!: (v: unknown) => void;
+    fake.rpc.service_waive_state = ({ p_include_details }) => p_include_details
+      ? new Promise(done => { finish = done; })
+      : ({ readable: ['e1'], manageable: ['e1'], rows: [], payments: moneyRows });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    clipboard({ writeText });
+    render(<Extra />);
+    fireEvent.click(await screen.findByText('10.01.2099 · 20 ₾'));
+    expect(await screen.findByText('Иванов Петр')).toBeVisible();
+    const copy = screen.getByRole('button', { name: copyRu });
+    expect(copy).toBeDisabled();
+    fireEvent.click(copy);
+    await act(async () => { finish({ error: { code: '42501', message: 'forbidden' } }); });
+    expect(await screen.findByText('Нет доступа к списку участников')).toBeVisible();
+    expect(screen.queryByText('Иванов Петр')).toBeNull();
+    expect(screen.queryByRole('button', { name: copyRu })).toBeNull();
+    expect(writeText).not.toHaveBeenCalled();
   });
 });
