@@ -9,6 +9,7 @@ import { ListRow } from '../ui/components';
 import { Art, COVER_COLORS, CoverTile, type CoverId } from '../ui/Cover';
 import type { ArticleSection } from '../lib/articles';
 import { tr } from '../i18n';
+import { loadMyChildren } from '../lib/myChildren';
 
 export type GuestSection = 'branches' | 'champ' | 'individual' | 'gk' | 'camp' | 'equipment';
 export type HomeVariant = 'guest' | 'parent' | 'child';
@@ -126,9 +127,11 @@ function inviteFriend() {
 type CampRow = { active: boolean; starts_on: string; full_payment_deadline: string | null };
 function ParentHero({ onCamp }: { onCamp: () => void }) {
   const [campOpen, setCampOpen] = useState<boolean | null>(null);
+  // Есть ли кого записать на сбор (#1295): только активный ребенок (как в «Сборах»). Ошибка загрузки не прячет кнопку.
+  const [canRegister, setCanRegister] = useState<boolean | null>(null);
   const campPhoto = usePhoto('camp-hero');
   const teamPhoto = usePhoto('camp-team');
-  const camp = campOpen === true;
+  const camp = campOpen === true && canRegister === true;
   const photo = camp ? campPhoto : teamPhoto;
   const ok = useImageOk(photo);
   useEffect(() => {
@@ -140,7 +143,14 @@ function ParentHero({ onCamp }: { onCamp: () => void }) {
     })().catch(() => { if (live) setCampOpen(false); });
     return () => { live = false; };
   }, []);
-  if (campOpen === null) return <div className="gv-hero gv-skel" aria-hidden="true" />;
+  useEffect(() => {
+    let live = true;
+    void loadMyChildren().then(r => {
+      if (live) setCanRegister(r.error ? true : (r.kids ?? []).some(k => !k.status || k.status === 'active'));
+    });
+    return () => { live = false; };
+  }, []);
+  if (campOpen === null || (campOpen && canRegister === null)) return <div className="gv-hero gv-skel" aria-hidden="true" />;
   return (
     <section className="gv-hero" style={coverStyle('camp', photo, ok, 'linear-gradient(90deg,#142546ed,#13294d88 52%,transparent 92%), linear-gradient(0deg,#11203ac2,transparent 80%)', 'center 38%')}>
       <strong>{camp ? tr('Зимние сборы') : tr('Приведите друга')}</strong>

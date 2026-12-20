@@ -227,6 +227,7 @@ describe('#1258 гостевая «О клубе» V3', () => {
 
     it('Р-6: запись на сбор открыта: «Зимние сборы» и «Записать ребенка» ведет в сборы', async () => {
       fake.db.camps = [camp()];
+      fake.db.player_guardians = [{ user_id: 'u', players: { id: 'p1', full_name: 'Аня Первая' } }];
       renderParent();
       const btn = await screen.findByRole('button', { name: 'Записать ребенка' });
       expect(screen.getByText('Зимние сборы')).toBeInTheDocument();
@@ -290,6 +291,27 @@ describe('#1258 гостевая «О клубе» V3', () => {
       g.unmount();
       render(<About role="child" onChangeRole={() => undefined} />);
       expect(document.querySelector('.gv-hero')).toBeNull();
+    });
+
+    // #1295: «Записать ребенка» только если есть активный ребенок; ошибка списка детей кнопку не прячет
+    const kid = (id: string, status: string) => ({ player_id: id, full_name: id, group_id: null, group_name: null, status });
+    it.each([
+      ['только бывший игрок', () => [kid('p1', 'inactive')], false],
+      ['детей нет', () => [], false],
+      ['активный и бывший', () => [kid('p1', 'inactive'), kid('p2', 'active')], true],
+      ['ошибка загрузки детей', () => ({ error: { message: 'boom' } }), true],
+    ] as const)('Р-9: сбор открыт, %s', async (_name, children, shown) => {
+      fake.db.camps = [camp()];
+      fake.rpc.my_children = children;
+      renderParent();
+      if (shown) {
+        expect(await screen.findByRole('button', { name: 'Записать ребенка' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Пригласить на пробную' })).toBeNull();
+      } else {
+        expect(await screen.findByRole('button', { name: 'Пригласить на пробную' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Записать ребенка' })).toBeNull();
+        expect(screen.queryByText('Зимние сборы')).toBeNull();
+      }
     });
   });
 });
