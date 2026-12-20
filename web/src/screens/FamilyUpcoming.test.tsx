@@ -1,3 +1,4 @@
+import { setLangForTests } from '../i18n';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { fake } from '../test/fakeSupabase';
@@ -58,4 +59,30 @@ it('для бывшего игрока сохраняет календарь и 
   expect(screen.queryByText('Запись')).toBeNull();
   expect(screen.getByText('Календарь')).toBeVisible();
   expect(screen.getByText('Оплата')).toBeVisible();
+});
+
+it.each([
+  ['ru', 'День соревнования'],
+  ['en', 'Competition day'],
+] as const)('показывает приглашение #1188 по дням и не теряет площадку (%s)', async (lang, label) => {
+  setLangForTests(lang);
+  try {
+    fake.rpc.parent_calendar_additions = ({ p_player, p_from, p_to }) => {
+      if (p_player !== 'a') return [];
+      return [p_from, p_to].map((day, index) => ({
+        event_id: 'competition:cup:' + day, event_type: 'competition', event_date: day,
+        event_time: index ? null : '13:00:00', title: 'Winter Cup',
+        event_status: 'upcoming', location: index ? null : 'Isani',
+      }));
+    };
+    render(<FamilyUpcoming kids={kids} />);
+    expect(await screen.findAllByText('Winter Cup')).toHaveLength(2);
+    expect(screen.getByText('13:00 · ' + label + ' · Isani')).toBeVisible();
+    expect(screen.getByText(new RegExp(' · ' + label + '$'))).toBeVisible();
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'b' } });
+    expect(screen.queryByText('Winter Cup')).toBeNull();
+    await waitFor(() => expect(fake.rpcCalls('parent_calendar_additions')).toHaveLength(2));
+  } finally {
+    setLangForTests(null);
+  }
 });

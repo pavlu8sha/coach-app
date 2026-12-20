@@ -8,7 +8,7 @@ import './FamilyUpcoming.css';
 
 interface Entry {
   event_id: string;
-  event_type: 'training' | 'match' | 'club_event' | 'camp';
+  event_type: 'training' | 'match' | 'club_event' | 'camp' | 'competition';
   event_date: string;
   event_time: string | null;
   event_status: string;
@@ -65,7 +65,8 @@ function Agenda({ player, today }: { player: string; today: string }) {
     <button className="ks-btn secondary" type="button" onClick={() => { setFailed(false); retry(n => n + 1); }}>{tr('Повторить')}</button>
   </div>;
   if (!events) return <Loading rows={1} />;
-  const labels = { training: tr('Тренировка'), match: tr('Матч'), camp: tr('Сбор'), club_event: tr('Мероприятие') };
+  const labels = { training: tr('Тренировка'), match: tr('Матч'), camp: tr('Сбор'), club_event: tr('Мероприятие'),
+    competition: tr('День соревнования') };
   return <>
     {[true, false].map(isToday => {
       const rows = events.filter(e => (e.event_date === today) === isToday);
@@ -74,7 +75,12 @@ function Agenda({ player, today }: { player: string; today: string }) {
         {!rows.length && <p>{tr('Нет запланированных событий')}</p>}
         {rows.map(e => <div key={e.event_date + e.event_id}>
           <strong>{e.title}</strong>
-          <p>{[!isToday && eventDate(e.event_date), e.time, e.location ? canonicalLocation(e.location) : labels[e.event_type]].filter(Boolean).join(' · ')}</p>
+          <p>{[
+            !isToday && eventDate(e.event_date),
+            e.time,
+            (e.event_type === 'competition' || !e.location) && labels[e.event_type],
+            e.location && canonicalLocation(e.location),
+          ].filter(Boolean).join(' · ')}</p>
         </div>)}
       </div>;
     })}
