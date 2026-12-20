@@ -100,6 +100,41 @@ describe('взнос матча сохраняется одной операци
     expect(fake.rpcCalls('match_fee_save')).toHaveLength(1);
   });
 
+  it('В6 (#1294): после неизвестного исхода и сбоя сверки «Сохранить» заблокирована до успешной загрузки', async () => {
+    fake.rpc.match_fee_save = () => {
+      fake.rpc.match_fees_list = () => { throw new Error('network'); };
+      throw new Error('network');
+    };
+    await open();
+    save();
+    await screen.findByText('Не удалось проверить сохранение. Обновите экран, прежде чем сохранять снова.');
+    const btn = screen.getByRole('button', { name: 'Сохранить' }) as HTMLButtonElement;
+    await waitFor(() => expect(btn.disabled).toBe(true));
+    fireEvent.click(btn);
+    expect(fake.rpcCalls('match_fee_save')).toHaveLength(1);
+    // повтор только чтения: запись при этом не отправляется
+    fake.rpc.match_fees_list = () => server;
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить загрузку' }));
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Сохранить' }) as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.queryByText('Не удалось проверить сохранение. Обновите экран, прежде чем сохранять снова.')).toBeNull();
+    expect(fake.rpcCalls('match_fee_save')).toHaveLength(1);
+  });
+
+  it('В6 (#1294): если загрузка снова не удалась, «Сохранить» остается заблокированной', async () => {
+    fake.rpc.match_fee_save = () => {
+      fake.rpc.match_fees_list = () => { throw new Error('network'); };
+      throw new Error('network');
+    };
+    await open();
+    save();
+    await screen.findByText('Не удалось проверить сохранение. Обновите экран, прежде чем сохранять снова.');
+    const reads = fake.rpcCalls('match_fees_list').length;
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить загрузку' }));
+    await waitFor(() => expect(fake.rpcCalls('match_fees_list').length).toBeGreaterThan(reads));
+    expect((screen.getByRole('button', { name: 'Сохранить' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(fake.rpcCalls('match_fee_save')).toHaveLength(1);
+  });
+
   it('В7: повторное нажатие во время запроса ничего не отправляет', async () => {
     let answer!: (v: unknown) => void;
     fake.rpc.match_fee_save = () => new Promise(ok => { answer = ok; });

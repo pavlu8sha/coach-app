@@ -6,6 +6,7 @@ import OwnVisits from './OwnVisits';
 import Extra from './Extra';
 import Payments from './Payments';
 import Booking from './Booking';
+import { setLangForTests } from '../i18n';
 
 // #723: закрытие без оплаты (docs/SERVICE_WAIVE_723_ACCEPTANCE.md, З8, З13–З15)
 const visit = (over: Record<string, unknown> = {}) => ({ session_id: 'sid-1', player_id: 'p1', amount: 20, paid: false, paid_amount: null, method: null, players: { full_name: 'Иванов Петр' }, ...over });
@@ -140,6 +141,32 @@ describe('#723 «Дополнительные»: закрыть без опла�
     fireEvent.change(within(dlg).getByLabelText('Комментарий (необязательно)'), { target: { value: 'Акция клуба' } });
     fireEvent.click(within(dlg).getByRole('button', { name: 'Закрыть без оплаты' }));
     await waitFor(() => expect(fake.rpcCalls('extra_waive')).toEqual([{ s: 'old', p: 'p1', reason: 'club_free', cmt: 'Акция клуба' }]));
+  });
+
+  it('#1296: после закрытия последнего долга без оплаты пустое состояние не говорит, что все оплатили', async () => {
+    seedExtra([]);
+    // сервер закрывает долг без оплаты: запись больше не в выборке неоплаченных, денег нет
+    fake.rpc.extra_waive = ({ s, p }) => { fake.db.extra_bookings = fake.db.extra_bookings.filter(b => !(b.session_id === s && b.player_id === p)); return null; };
+    render(<Extra />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Долги' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Без оплаты: Иванов Петр/ }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Закрыть без оплаты' }));
+    expect(await screen.findByText('По прошедшим тренировкам нет открытых долгов.')).toBeInTheDocument();
+    expect(screen.getByText('Долгов нет')).toBeInTheDocument();
+    expect(screen.queryByText(/оплатили/)).toBeNull();
+    expect(fake.rpcCalls('extra_set_paid')).toEqual([]);
+  });
+
+  it('#1296: то же пустое состояние на английском', async () => {
+    setLangForTests('en');
+    try {
+      seedExtra([]);
+      fake.db.extra_bookings = fake.db.extra_bookings.filter(b => b.session_id !== 'old');
+      render(<Extra />);
+      fireEvent.click(await screen.findByRole('tab', { name: 'Debts' }));
+      expect(await screen.findByText('No open debts for past sessions.')).toBeInTheDocument();
+      expect(screen.queryByText(/has paid/)).toBeNull();
+    } finally { setLangForTests(null); }
   });
 
   it('З14: в тренировке: закрытая запись с историей и «Снять закрытие», в «оплатили» не считается', async () => {

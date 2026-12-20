@@ -22,7 +22,7 @@ describe('вкладка «Профиль» ребенка', () => {
     render(<ChildProfile player={null} onChangeRole={() => {}} />);
     expect(screen.queryByText('Мой профиль игрока')).toBeNull();
     expect(screen.queryByText('Привязка к игроку')).toBeNull();
-    expect(screen.getByRole('tab', { name: 'Темная' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Темная' })).toBeInTheDocument();
     expect(screen.getByText('Сменить роль')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Выйти' })).toBeInTheDocument();
   });
@@ -41,10 +41,10 @@ describe('вкладка «Профиль» ребенка', () => {
 
   it('ПР-5: тема сохраняется и применяется сразу', () => {
     render(<ChildProfile player={P} onChangeRole={() => {}} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Темная' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Темная' }));
     expect(localStorage.getItem('ks-theme')).toBe('dark');
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
-    fireEvent.click(screen.getByRole('tab', { name: 'Авто' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Авто' }));
     expect(localStorage.getItem('ks-theme')).toBeNull();
   });
 

@@ -84,7 +84,8 @@ export default function Matches() {
       setMulti(names.length > 1);
       setNoGroups(!names.length);
       setUngrouped(ps.filter(p => !p.groups?.name).map(p => (p.full_name ?? '') as string).filter(Boolean));
-      if (!names.length) return setMatches([]);
+      // нет привязанных детей: запросы не нужны. Ребенок без группы (#1285) идет дальше: личные приглашения от группы не зависят
+      if (!ids.length) return setMatches([]);
       // участие своих детей: база отдает родителю только записи его ребенка (без чужих голов)
       const mp = await supabase.from('match_players').select('match_id, player_id, played, goals, best, performance_rating').in('player_id', myKids.map(k => k.id));
       if (cancelled) return;
@@ -124,6 +125,12 @@ export default function Matches() {
       const scoreBad = Boolean(sc && (sc.error || !Array.isArray(sc.data)));
       setRsvpScored(new Set(scoreBad ? [] : ((sc?.data ?? []) as { id: string; goals_for: number | null; goals_against: number | null }[]).filter(x => x.goals_for !== null && x.goals_against !== null).map(x => x.id)));
       setScoreCheck(scoreBad ? 'error' : 'success');
+      // без группы командных матчей и турниров нет: остаются только личные приглашения выше (#1285)
+      if (!names.length) {
+        setTours(new Map());
+        setMyTours([]);
+        return setMatches([]);
+      }
       const m = await supabase.from('matches').select('id, team, played_on, opponent, goals_for, goals_against').in('team', teamNames(names)).order('played_on', { ascending: false }).limit(100);
       if (cancelled) return;
       if (m.error) return setError(errMsg(m.error));
@@ -157,11 +164,12 @@ export default function Matches() {
   if (!matches0) return <Loading title={tr('Матчи')} card rows={3} />;
   let matches = matches0;
   const nameList = ungrouped.join(', ');
-  if (noGroups && ungrouped.length) {
-    // ребенок привязан, но группу ему еще не назначили: это не «связь не подтверждена»
+  if (noGroups && ungrouped.length && !rsvp.length && !rsvpFailed) {
+    // ребенок привязан, но группу ему еще не назначили: это не «связь не подтверждена».
+    // Если есть личное приглашение или его загрузка не удалась, показываем экран целиком (#1285)
     return <main className="page"><h1>{tr('Матчи')}</h1><EmptyState icon="trophy" title={tr('Группа еще не назначена')} text={tr('Матчи появятся, когда администратор клуба назначит группу: {nameList}.', { nameList })} /></main>;
   }
-  if (noGroups) return <main className="page"><h1>{tr('Матчи')}</h1><EmptyState icon="box" title={tr('Пока пусто')} text={tr('Матчи появятся, когда администратор подтвердит связь с ребенком.')} /></main>;
+  if (noGroups && !ungrouped.length) return <main className="page"><h1>{tr('Матчи')}</h1><EmptyState icon="box" title={tr('Пока пусто')} text={tr('Матчи появятся, когда администратор подтвердит связь с ребенком.')} /></main>;
 
   const t = today();
   // матчи с подтверждением показываются карточками ниже и в общем списке не дублируются
@@ -204,7 +212,7 @@ export default function Matches() {
       <h1>{tr('Матчи')}</h1>
       {ungrouped.length > 0 && (
         <p className="ks-card note" role="status">
-          {tr('Группа еще не назначена: {nameList}. Матчи появятся после назначения группы.', { nameList })}
+          {tr('Группа еще не назначена: {nameList}. Матчи команды появятся после назначения группы.', { nameList })}
         </p>
       )}
       {rsvpFailed && (

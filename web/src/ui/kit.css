@@ -82,6 +82,15 @@ button.ks-row.selected { border-color: var(--ks-primary); box-shadow: 0 0 0 1px 
 .ks-switch[aria-checked='true'] span { transform: translateX(20px); }
 .ks-switch:focus-visible { outline: 3px solid var(--ks-primary); outline-offset: 2px; }
 
+/* Выбор одного режима как .ks-seg, но нативная радиогруппа (тема, #1291): кружок скрыт, фокус и выбор — на подписи */
+.ks-seg-radio label { display: flex; min-width: 0; position: relative; cursor: pointer; }
+.ks-seg-radio input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.ks-seg-radio span { flex: 1; display: flex; align-items: center; justify-content: center; min-height: var(--ks-tap); border-radius: 10px; color: var(--ks-text-muted); font: 700 14px var(--ks-font); padding: 6px 8px; white-space: nowrap; transition: background-color 0.2s ease; }
+.ks-seg-radio input:checked + span { background: var(--ks-primary); color: var(--ks-on-primary); }
+.ks-seg-radio input:focus-visible + span { outline: 2px solid var(--ks-primary); outline-offset: -3px; }
+.ks-seg-radio input:checked:focus-visible + span { outline-color: var(--ks-on-primary); }
+@media (prefers-reduced-motion: reduce) { .ks-seg-radio span { transition: none; } }
+
 /* Скелетон загрузки и пустое состояние */
 .ks-skel { display: flex; gap: 12px; align-items: center; padding: 10px 12px; min-height: var(--ks-tap); background: var(--ks-surface); border: 1px solid var(--ks-border); border-radius: var(--ks-radius-card); box-shadow: var(--ks-shadow); margin-bottom: 8px; }
 .ks-skel i { display: block; height: 16px; border-radius: 6px; background: var(--ks-border); margin: 0; animation: ks-pulse 1.2s ease-in-out infinite; }
@@ -616,9 +625,12 @@ main.page.ks-still { animation: none; }
 .ks-mres.d { border-left-color: var(--ks-warning); }
 .ks-mres.l { border-left-color: var(--ks-danger); }
 .ks-mres .ks-row-end { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
-.ks-mres-kid { overflow-wrap: anywhere; }
+/* #1218: имя и участие слева, оценка с баллами отдельным неразрывным блоком справа; на телефоне оценка у всех детей под именем, без отступа */
+.ks-row-sub.ks-mres-kid { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; }
+.ks-mres-who { min-width: 0; overflow-wrap: anywhere; }
 .ks-mres-star { color: var(--ks-warning); font-weight: 800; }
-.ks-mres-rate { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; white-space: nowrap; }
+.ks-mres-rate { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+@media (max-width: 430px) { .ks-row-sub.ks-mres-kid { grid-template-columns: minmax(0, 1fr); } .ks-mres-rate { justify-self: start; } }
 .ks-rate { display: inline-flex; gap: 3px; align-items: center; }
 .ks-rate i { width: 8px; height: 8px; border-radius: 50%; background: var(--ks-border-strong); }
 .ks-rate i.f { background: var(--ks-primary); }
