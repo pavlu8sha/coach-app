@@ -13,7 +13,15 @@ const waivedVisit = visit({ paid: true, paid_amount: 0, waived_reason: 'individu
 
 function seedOwn(rows: Record<string, unknown>[]) {
   fake.db.sessions = [{ id: 'sid-1', group_id: 'g1', source_key: `ATT|${today()}` }];
-  fake.db.own_visits = rows;
+  fake.db.own_visits = rows.map(({ waived_reason, waived_comment, waived_at, waiver, ...row }) => row);
+  fake.rpc.service_waive_state = ({ p_kind, p_session_ids, p_include_details, p_include_payments }) => {
+    expect(p_kind).toBe('own_visit');
+    expect(p_session_ids).toEqual(['sid-1']);
+    return { readable: ['sid-1'], manageable: p_include_details ? ['sid-1'] : [],
+      payments: p_include_payments ? rows.map(({ session_id, player_id, paid, paid_amount, method }) => ({ session_id, player_id, paid, paid_amount, method })) : [],
+      rows: rows.filter(r => r.waived_reason).map(({ session_id, player_id, waived_reason, waived_comment, waived_at, waiver }) =>
+        p_include_details ? { session_id, player_id, waived_reason, waived_comment, waived_at, waiver } : { session_id, player_id }) };
+  };
   fake.rpc.own_visit_set_paid = () => null;
   fake.rpc.own_visit_waive = () => null;
 }
@@ -72,21 +80,52 @@ describe('#723 «Оплата за визит»: закрыть без опла�
     expect(await screen.findByText('Для индивидуального освобождения укажите причину.')).toBeInTheDocument();
   });
 
-  it('до применения 0351 (нет колонок закрытия) визиты все равно видны', async () => {
+  it('до применения 0351 (нет RPC) визиты и оплата доступны, освобождение недоступно', async () => {
     seedOwn([visit()]);
-    fake.errorsNext.own_visits = 'column own_visits.waived_reason does not exist';
+    delete fake.rpc.service_waive_state;
     render(<OwnVisits gid="g1" date={today()} admin />);
     expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
     expect(screen.getByText('Не оплачено')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Наличные' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Закрыть без оплаты' })).toBeNull();
+  });
+
+  it('тренер видит факт закрытия, не запрашивает и не выводит причину и автора', async () => {
+    seedOwn([waivedVisit]);
+    render(<OwnVisits gid="g1" date={today()} />);
+    expect(await screen.findByText('Закрыто без оплаты')).toBeInTheDocument();
+    expect(fake.rpcCalls('service_waive_state')).toEqual([{ p_kind: 'own_visit', p_session_ids: ['sid-1'], p_include_details: false, p_include_payments: true }]);
+    expect(screen.queryByText(/Травма|Павел|12.11.2026/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Снять закрытие|Отменить оплату/ })).toBeNull();
+  });
+
+  it('ошибка приватного чтения не выводит оплачено и допускает повтор', async () => {
+    seedOwn([waivedVisit]);
+    const restore = fake.rpc.service_waive_state;
+    fake.rpc.service_waive_state = () => ({ error: { code: '42501', message: 'forbidden' } });
+    render(<OwnVisits gid="g1" date={today()} admin />);
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByText('Оплачено')).toBeNull();
+    fake.rpc.service_waive_state = restore;
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByText(/Индивидуальное освобождение от оплаты · Травма/)).toBeInTheDocument();
   });
 });
 
 function seedExtra(e1Bookings: Record<string, unknown>[]) {
   fake.db.extra_bookings = [
-    ...e1Bookings.map(b => ({ session_id: 'e1', attended: null, paid_amount: null, method: null, ...b })),
+    ...e1Bookings.map(({ waived_reason, waived_comment, waived_at, waiver, ...b }) => ({ session_id: 'e1', attended: null, paid_amount: null, method: null, ...b })),
     { session_id: 'old', player_id: 'p1', paid: false, extra_sessions: { starts_on: '2020-01-01', amount: 30 }, players: { full_name: 'Иванов Петр' } },
   ];
   fake.db.extra_sessions = [{ id: 'e1', starts_on: '2099-01-10', amount: 30, place: 'Зал', extra_bookings: fake.db.extra_bookings.filter(b => b.session_id === 'e1') }];
+  fake.rpc.service_waive_state = ({ p_kind, p_session_ids, p_include_details, p_include_payments }) => {
+    expect(p_kind).toBe('extra');
+    const rows = p_session_ids.includes('e1') ? e1Bookings.filter(b => !!b.waived_reason).map(({ player_id, waived_reason, waived_comment, waived_at, waiver }) =>
+      p_include_details ? { session_id: 'e1', player_id, waived_reason, waived_comment, waived_at, waiver } : { session_id: 'e1', player_id }) : [];
+    const payments = p_include_payments && p_session_ids.includes('e1') ? e1Bookings.map(({ player_id, paid, paid_amount, method }) =>
+      ({ session_id: 'e1', player_id, paid, paid_amount: paid_amount ?? null, method: method ?? null })) : [];
+    return { readable: p_session_ids, manageable: p_session_ids, rows, payments };
+  };
   fake.rpc.extra_waive = () => null;
   fake.rpc.extra_set_paid = () => null;
 }
@@ -112,14 +151,14 @@ describe('#723 «Дополнительные»: закрыть без опла�
     expect(await screen.findByText('Записано: 2, оплатили: 0, без оплаты: 1')).toBeInTheDocument();
     fireEvent.click(screen.getByText('10.01.2099 · 30 ₾'));
     const yan = (await screen.findByText('Сидоров Ян')).closest('.ks-card') as HTMLElement;
-    expect(within(yan).getByText('Без оплаты')).toBeInTheDocument();
-    expect(within(yan).getByText('Закрыто без оплаты: Бесплатное посещение по решению клуба · Павел · 12.11.2026')).toBeInTheDocument();
+    expect(await within(yan).findByText('Без оплаты')).toBeInTheDocument();
+    expect(await within(yan).findByText('Закрыто без оплаты: Бесплатное посещение по решению клуба · Павел · 12.11.2026')).toBeInTheDocument();
     expect(within(yan).queryByRole('button', { name: 'Отменить оплату' })).toBeNull();
     fireEvent.click(within(yan).getByRole('button', { name: 'Снять закрытие' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Снять закрытие' }));
     await waitFor(() => expect(fake.rpcCalls('extra_set_paid')).toEqual([{ s: 'e1', p: 'p2', is_paid: false }]));
     const ivan = screen.getByText('Иванов Петр').closest('.ks-card') as HTMLElement;
-    fireEvent.click(within(ivan).getByRole('button', { name: 'Закрыть без оплаты' }));
+    fireEvent.click(await within(ivan).findByRole('button', { name: 'Закрыть без оплаты' }));
     const dlg = await screen.findByRole('dialog');
     fireEvent.click(within(dlg).getByLabelText('Индивидуальное освобождение от оплаты'));
     fireEvent.change(within(dlg).getByLabelText('Причина (обязательно)'), { target: { value: 'Многодетная семья' } });

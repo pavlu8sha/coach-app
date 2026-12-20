@@ -14,7 +14,7 @@ export const WAIVE_LABELS: Record<WaiveReason, string> = {
 export interface WaiveAnswer { reason: WaiveReason; comment: string }
 export interface WaiveRequest { title: string; lines?: [string, string | null | undefined][] }
 
-/** Поля закрытия записи (extra_bookings, own_visits). */
+/** Детали закрытия: возвращаются только разрешенному сотруднику, не из открытых таблиц. */
 export interface Waived { waived_reason?: WaiveReason | null; waived_comment?: string | null; waived_at?: string | null; waiver?: { display_name: string | null } | null }
 
 /** Строка истории: «Закрыто без оплаты: основание · причина · кто · дата». */

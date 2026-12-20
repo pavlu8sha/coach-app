@@ -48,6 +48,8 @@ else
   echo "$pf" | grep -qxF '0176_consent_claim_check|t|APPLIED|applied' || { echo "$pf" | grep '^0176'; echo "not ok - preflight.sql: 0176 не в состоянии APPLIED/applied"; fail=1; }
 fi
 [ "$fail" = 0 ] && echo "ok - preflight.sql выполняется, статусы APPLIED/SUPERSEDED ($(printf '%s\n' "$pf" | grep -cE '\|APPLIED\|'))"
+echo "== db/tests/migration_0317_coach_workspace.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0317_coach_workspace.sh || fail=1
 # preflight.sql на базе БЕЗ новых миграций не должен падать: строка неприменённой миграции даёт NOT_APPLIED (урок 2026-11-16: ::regclass падал на отсутствующей таблице).
 # Случай 1: нет миграций мероприятий (0202, 0204); случай 2: нет только 0204 (0202 применена).
 preflight_partial() {  # $1 метка, $2 шаблон пропускаемых файлов (egrep), остальные аргументы: ожидаемые NOT_APPLIED строки
@@ -56,6 +58,8 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
   $PSQL -q -d postgres -c "drop database if exists $pdb" -c "create database $pdb"
   $PSQL -q -v ON_ERROR_STOP=1 -d "$pdb" -f db/tests/setup_local.sql
   for f in db/migrations/*.sql; do
+    # 0351 validates its exact full predecessor; deliberately incomplete fixtures stop before it.
+    [ "$f" = db/migrations/0351_service_waive.sql ] && continue
     if echo "$f" | grep -Eq "$skip"; then continue; fi
     $PSQL -q -v ON_ERROR_STOP=1 -d "$pdb" -f "$f" >/dev/null 2>&1 || { echo "not ok - preflight ($label): миграция $f не применилась"; fail=1; }
   done
@@ -69,6 +73,18 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
       [ "$st" = "NOT_APPLIED" ] || { echo "not ok - preflight ($label): $m ожидался NOT_APPLIED, получено '$st'"; bad=1; fail=1; }
     done
     [ "$bad" = 0 ] && echo "ok - preflight.sql на базе без новых миграций ($label) выполняется, неприменённые строки NOT_APPLIED"
+  fi
+  if [ "$label" = "без 0202, 0204, 0210 и 0211" ]; then
+    local reject317 unchanged317
+    if reject317=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$pdb" -f db/migrations/0317_coach_workspace.sql 2>&1); then
+      echo "not ok - 0317 без клубной идентификации ошибочно применилась"; fail=1
+    elif [[ "$reject317" != *'0317 requires the existing club identity functions'* ]]; then
+      echo "$reject317"; echo "not ok - 0317 без 0202: неожиданная причина отказа"; fail=1
+    elif unchanged317=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$pdb" -f db/ops/preflight.sql 2>&1) && [ "$out" = "$unchanged317" ]; then
+      echo "ok - 0317 без 0202: ожидаемый отказ без изменений"
+    else
+      echo "not ok - 0317 без 0202: preflight изменился после отказа"; fail=1
+    fi
   fi
   if [ "$label" = "без 0270" ]; then
     local reject unchanged
@@ -85,7 +101,8 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
   $PSQL -q -d postgres -c "drop database if exists $pdb"
 }
 # 0210 (платежи мероприятий) зависит от 0204 и 0202, 0211 (скрытие черновика) от 0210: при пропуске зависимости пропускается и зависимая миграция.
-preflight_partial "без 0202, 0204, 0210 и 0211" '0202_club_events|0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft' 0202_club_events 0204_club_event_participants 0210_club_event_payments 0211_club_event_delete_draft
+# 0317 использует клубную идентификацию из 0202 и проверяет ее наличие до создания RPC.
+preflight_partial "без 0202, 0204, 0210 и 0211" '0202_club_events|0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft|0317_coach_workspace' 0202_club_events 0204_club_event_participants 0210_club_event_payments 0211_club_event_delete_draft 0317_coach_workspace
 preflight_partial "без 0204, 0210 и 0211" '0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft' 0204_club_event_participants 0210_club_event_payments 0211_club_event_delete_draft
 preflight_partial "без 0210 и 0211" '0210_club_event_payments|0211_club_event_delete_draft' 0210_club_event_payments 0211_club_event_delete_draft
 preflight_partial "без 0211" '0211_club_event_delete_draft' 0211_club_event_delete_draft
@@ -419,8 +436,8 @@ for d in "$rb91" "$ref91"; do
   $PSQL -q -v ON_ERROR_STOP=1 -d "$d" -f db/tests/setup_local.sql
 done
 for f in db/migrations/*.sql; do
-  # 0349 (#1008) пересоздает debt_reminder_plan поверх 0291; откат 0291 проверяется на базе до нее.
-  [ "$f" = db/migrations/0349_group_has_subscription.sql ] && continue
+  # 0349 пересоздаёт debt_reminder_plan, а 0351 требует 0349; откат 0291 проверяем до обеих.
+  case "$f" in db/migrations/0349_group_has_subscription.sql|db/migrations/0351_service_waive.sql) continue;; esac
   $PSQL -q -v ON_ERROR_STOP=1 -d "$rb91" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0291: миграция $f не применилась"; fail=1; }
   [ "$f" = db/migrations/0291_debt_reminder_no_access.sql ] && continue
   $PSQL -q -v ON_ERROR_STOP=1 -d "$ref91" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0291 (эталон без 0291): миграция $f не применилась"; fail=1; }
@@ -721,6 +738,17 @@ rbdb="${DB}_rb"
 $PSQL -q -d postgres -c "drop database if exists $rbdb" -c "create database $rbdb"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/tests/setup_local.sql
 for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0240: миграция $f не применилась"; fail=1; }; done
+# 0351 владеет отдельной историей внутри owner_private. Сначала безопасный откат 0351 на пустой истории.
+if out240=$($PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0240-owner-foundation.sql 2>&1); then
+  echo "not ok - rollback 0240 не отказал при установленной 0351"; fail=1
+elif [ "${out240#*rollback 0240 refused: 0351 objects exist}" = "$out240" ]; then
+  echo "not ok - rollback 0240 отказал не из-за 0351: $out240"; fail=1
+elif [ "$($PSQL -q -At -d "$rbdb" -c "select to_regclass('owner_private.service_waiver_audit') is not null and to_regprocedure('public.owner_me()') is not null")" = "t" ]; then
+  echo "ok - rollback 0240 при 0351 отказал, контур владельца и аудит закрытий на месте"
+else
+  echo "not ok - rollback 0240 потерял объекты до отката 0351"; fail=1
+fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0351-service-waive.sql >/dev/null 2>&1 || { echo "not ok - rollback 0351 перед rollback 0240 не отработал"; fail=1; }
 # Порядок отката (ревью #949): пока есть объекты 0242, rollback 0240 отказывает и ничего не удаляет; сначала rollback 0242.
 if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0240-owner-foundation.sql >/dev/null 2>&1; then echo "not ok - rollback 0240 не отказал при наличии объектов 0242"; fail=1
 elif [ "$($PSQL -q -At -d "$rbdb" -c "select to_regprocedure('public.owner_income_summary(date,date)') is not null and to_regprocedure('public.owner_income_list(date,date,text,integer,integer)') is not null and to_regprocedure('public.owner_me()') is not null and to_regclass('owner_private.grants') is not null")" = "t" ]; then echo "ok - rollback 0240 при наличии 0242 отказал, функции 0242 и контур 0240 на месте"
