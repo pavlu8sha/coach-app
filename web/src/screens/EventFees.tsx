@@ -39,6 +39,10 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
   const [busy, setBusy] = useState(false);
   const payKey = useRef(new RequestKey());
   const saving = useRef(false); // одна операция «Сохранить взнос» за раз: повторное нажатие во время запроса ничего не отправляет
+  // результат сохранения неизвестен и сверка не удалась (#1294): снимок на экране не подтвержден сервером,
+  // повторная запись с ним запрещена до успешной загрузки взносов
+  const [unverified, setUnverified] = useState(false);
+  const unverifiedRef = useRef(false);
   const { ask, dialog: confirmDialog } = useConfirm();
   const { askClosure, closureDialog } = useClosure();
   const [discs, setDiscs] = useState<Record<string, DiscRow>>({});
@@ -81,13 +85,17 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
         setStarted(Boolean(row && !mf.error && row.lifecycle_status === 'published' && row.starts_at && new Date(row.starts_at).getTime() <= Date.now()));
       }
       setFees(((f.data ?? []) as FeeRow[]).map(x => ({ ...x, due: Number(x.due), paid: Number(x.paid) })));
+      if (unverifiedRef.current) { unverifiedRef.current = false; setUnverified(false); setMsg(null); }
       setPays(p.error ? [] : ((p.data ?? []) as PayRow[]).map(x => ({ ...x, amount: Number(x.amount) })));
       // причина и автор последней скидки (#422): только администратору; сбой не мешает экрану взносов
       if (!coach) {
         const d = await supabase.rpc('fee_discounts', { k: mode, ref: eventId });
         setDiscs(d.error ? {} : Object.fromEntries(((d.data ?? []) as DiscRow[]).map(x => [x.player_id, { ...x, old_amount: Number(x.old_amount), new_amount: Number(x.new_amount) }])));
       }
-    })();
+    })().catch(e => {
+      // повтор загрузки после неподтвержденного сохранения (#1294): обрыв оставляет экран и блокировку «Сохранить» как есть
+      if (!unverifiedRef.current) throw e;
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventId, reloadKey, n, mode]);
 
@@ -149,7 +157,7 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
     if (!api.add) return void run(supabase.rpc(api.setFee, { [api.key]: eventId, amt: amount }), tr('Взнос обновлен (у тех, кому не делали скидку и кто не платил).'));
     // у матча взнос хранится у каждого игрока: добавление новых и новая сумма остальным идут одной транзакцией (#700, 0337)
     if (fees.length === 0 && missing.length === 0) return setMsg({ ok: false, text: tr('В составе матча нет игроков: взнос назначается игрокам состава.') });
-    if (saving.current) return;
+    if (saving.current || unverifiedRef.current) return;
     saving.current = true;
     const ids = missing.map(a => a.id);
     // снимок экрана: сервер сверяет его под блокировкой и не перезаписывает чужие свежие изменения (скидку, удаление)
@@ -176,7 +184,13 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
         setFees(rows);
         setN(x => x + 1);
       } catch {
-        setMsg({ ok: false, text: outcome === 'ok' ? tr('Взнос сохранен, но список не обновился. Обновите экран.') : tr('Не удалось проверить сохранение. Обновите экран, прежде чем сохранять снова.') });
+        if (outcome === 'ok') setMsg({ ok: false, text: tr('Взнос сохранен, но список не обновился. Обновите экран.') });
+        else {
+          // состояние сервера не подтверждено: «Сохранить» недоступна, пока взносы не загрузятся заново (запись сама не повторяется)
+          unverifiedRef.current = true;
+          setUnverified(true);
+          setMsg({ ok: false, top: true, text: tr('Не удалось проверить сохранение. Обновите экран, прежде чем сохранять снова.') });
+        }
       } finally {
         saving.current = false;
         setBusy(false);
@@ -301,7 +315,7 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
           <label className="ks-label" htmlFor="ef-fee">{tr('Взнос с игрока, ₾')}</label>
           <div className="ks-line">
             <input id="ef-fee" className="ks-input" inputMode="decimal" value={feeInput} onChange={e => setFeeInput(e.target.value.replace(/[^\d.]/g, '').slice(0, 7))} placeholder={tr('Сумма')} />
-            <button type="button" className="ks-btn secondary" style={{ width: 'auto' }} disabled={busy || feeInput === ''} onClick={saveFee}>{tr('Сохранить')}</button>
+            <button type="button" className="ks-btn secondary" style={{ width: 'auto' }} disabled={busy || unverified || feeInput === ''} onClick={saveFee}>{tr('Сохранить')}</button>
           </div>
         </>
       )}
@@ -311,7 +325,12 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
           <button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 36 }} disabled={busy} onClick={() => setN(x => x + 1)}>{tr('Повторить загрузку')}</button>
         </p>
       )}
-      {msg?.top && <p className={msg.ok ? 'ks-ok' : 'error'}>{msg.text}</p>}
+      {msg?.top && (
+        <p className={msg.ok ? 'ks-ok' : 'error'} role={unverified ? 'alert' : undefined}>
+          {msg.text}
+          {unverified && <>{' '}<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 36 }} disabled={busy} onClick={() => setN(x => x + 1)}>{tr('Повторить загрузку')}</button></>}
+        </p>
+      )}
       {!guest && api.add && missing.length > 0 && (
         <button type="button" className="ks-btn secondary" style={{ marginBottom: 8 }} disabled={busy} onClick={() => void addAll()}>{tr('Добавить игроков состава во взнос, в том числе до игры ({n})', { n: missing.length })}</button>
       )}
