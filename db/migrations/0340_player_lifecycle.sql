@@ -7,6 +7,70 @@
 -- Без begin/commit, как 0226 и 0266: тест применяет миграцию повторно внутри своей транзакции (умолчания Supabase).
 -- 4) player_exit_preview: что у игрока осталось в будущем (для формы ухода). 5) my_children отдаёт статус.
 
+-- my_children: тот же список (0215, стандарт 0334: пустой search_path) плюс статус игрока, чтобы экраны родителя скрывали действия у бывшего.
+-- Не заменять неожиданную версию my_children. Сохраняем владельца, каноническую проверку
+-- согласия и защиту 0334; при повторном применении не удаляем пятиколоночную функцию.
+do $$
+declare
+  target regprocedure := to_regprocedure('public.my_children()');
+  v4 constant text := 'TABLE(player_id uuid, full_name text, group_id uuid, group_name text)';
+  v5 constant text := 'TABLE(player_id uuid, full_name text, group_id uuid, group_name text, status text)';
+  result text;
+begin
+  if target is null then
+    raise exception '0340 requires my_children from 0334' using errcode = '55000';
+  end if;
+  select pg_get_function_result(p.oid) into result
+    from pg_proc p
+   where p.oid = target
+     and p.proowner = (select oid from pg_roles where rolname = current_user)
+     and p.prosecdef and p.proconfig = array['search_path=""']
+     and btrim(regexp_replace(p.prosrc, '\s+', ' ', 'g')) =
+          'begin if public.current_user_id() is null then raise exception ''forbidden'' using errcode = ''42501''; end if; return query select p.id, p.full_name, p.group_id, gr.name'
+          || case pg_get_function_result(p.oid) when v5 then ', p.status' else '' end
+          || ' from public.player_guardians g join public.players p on p.id = g.player_id left join public.groups gr on gr.id = p.group_id where g.user_id = public.current_user_id() and public.parent_access_ok(g.user_id, g.player_id) order by p.full_name, p.id; end'
+     and has_function_privilege('authenticated', p.oid, 'execute')
+     and not has_function_privilege('anon', p.oid, 'execute')
+     and (
+       not has_function_privilege('service_role', p.oid, 'execute')
+       or (pg_get_function_result(p.oid) = v4 and exists (
+         -- The Supabase default direct grant can survive 0215 + 0334. This
+         -- predecessor variant is accepted only if ordinary and revoked on upgrade.
+         select from aclexplode(p.proacl) a
+          where a.grantee = 'service_role'::regrole and a.grantor = p.proowner
+            and a.privilege_type = 'EXECUTE' and not a.is_grantable
+       ))
+     )
+     and not exists (
+       select from aclexplode(p.proacl) a
+        where a.grantee <> p.proowner and
+          (a.grantor <> p.proowner or a.is_grantable or a.privilege_type <> 'EXECUTE'
+            or (a.grantee <> 'authenticated'::regrole
+                and (a.grantee <> 'service_role'::regrole or pg_get_function_result(p.oid) <> v4)))
+     );
+  case result
+    when v4 then
+      -- RESTRICT is intentional: a database dependent on the old row type must be reviewed.
+      drop function public.my_children() restrict;
+    when v5 then null;
+    else raise exception '0340 requires the canonical hardened my_children' using errcode = '55000';
+  end case;
+end $$;
+create or replace function public.my_children() returns table (player_id uuid, full_name text, group_id uuid, group_name text, status text)
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if public.current_user_id() is null then raise exception 'forbidden' using errcode = '42501'; end if;
+  return query
+  select p.id, p.full_name, p.group_id, gr.name, p.status
+    from public.player_guardians g
+    join public.players p on p.id = g.player_id
+    left join public.groups gr on gr.id = p.group_id
+   where g.user_id = public.current_user_id() and public.parent_access_ok(g.user_id, g.player_id)
+   order by p.full_name, p.id;
+end $$;
+revoke execute on function public.my_children() from public, anon, service_role;
+grant execute on function public.my_children() to authenticated;
+
 create or replace function public.player_set_status(p uuid, s text, d date, until date, note text) returns void
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
@@ -177,20 +241,3 @@ begin
 end $$;
 revoke execute on function public.player_exit_preview(uuid) from public, anon, service_role;
 grant execute on function public.player_exit_preview(uuid) to authenticated;
-
--- my_children: тот же список (0215, стандарт 0334: пустой search_path) плюс статус игрока, чтобы экраны родителя скрывали действия у бывшего.
-drop function if exists public.my_children();
-create function public.my_children() returns table (player_id uuid, full_name text, group_id uuid, group_name text, status text)
-language plpgsql stable security definer set search_path = '' as $$
-begin
-  if public.current_user_id() is null then raise exception 'forbidden' using errcode = '42501'; end if;
-  return query
-  select p.id, p.full_name, p.group_id, gr.name, p.status
-    from public.player_guardians g
-    join public.players p on p.id = g.player_id
-    left join public.groups gr on gr.id = p.group_id
-   where g.user_id = public.current_user_id() and public.parent_access_ok(g.user_id, g.player_id)
-   order by p.full_name, p.id;
-end $$;
-revoke execute on function public.my_children() from public, anon, service_role;
-grant execute on function public.my_children() to authenticated;
