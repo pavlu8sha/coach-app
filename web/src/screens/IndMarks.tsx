@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { coachError, DAYS, fmtShort, hm, isoDow } from '../lib/coach';
 import { supabase } from '../lib/supabase';
+import { useTodayMutations } from '../lib/todayMutationScope';
 import { EmptyState } from '../ui/components';
 import { BackNav, useMainButton } from '../ui/nav';
 import { tr } from '../i18n';
@@ -24,6 +25,7 @@ export const indTitle = (s: IndSession) =>
 
 // Отметка посещения индивидуального или вратарского занятия: только записавшиеся на это занятие (не вся «группа»).
 export default function IndMarks({ session, onBack, managed }: { session: IndSession; onBack: () => void; managed?: boolean }) {
+  const { isCurrent, mutate } = useTodayMutations();
   const kind = session.kind ?? 'ind';
   const sessionId = session.id;
   const [players, setPlayers] = useState<SnapshotRow[] | null>(null);
@@ -37,8 +39,9 @@ export default function IndMarks({ session, onBack, managed }: { session: IndSes
 
   const requestArgs = { p_kind: kind, p_session: sessionId };
   const observe = async () => {
+    if (!isCurrent()) throw new Error('attendance scope changed');
     const r = await supabase.rpc('training_attendance_snapshot', requestArgs);
-    if (r.error || !Array.isArray(r.data)) throw new Error('attendance snapshot unavailable');
+    if (!isCurrent() || r.error || !Array.isArray(r.data)) throw new Error('attendance snapshot unavailable');
     return r.data as SnapshotRow[];
   };
 
@@ -55,8 +58,8 @@ export default function IndMarks({ session, onBack, managed }: { session: IndSes
     setBusy(false);
     setMsg(null);
     inFlight.current = false;
-    void observe().then(rows => { if (token.current === run) show(rows); }).catch(() => {
-      if (token.current === run) setMsg({ ok: false, text: tr('Не удалось загрузить отметки.') });
+    void observe().then(rows => { if (isCurrent() && token.current === run) show(rows); }).catch(() => {
+      if (isCurrent() && token.current === run) setMsg({ ok: false, text: tr('Не удалось загрузить отметки.') });
     });
     return () => { token.current++; };
     // The snapshot scope changes only with the selected session or an explicit retry.
@@ -70,7 +73,7 @@ export default function IndMarks({ session, onBack, managed }: { session: IndSes
   const reconcile = async (op: Pending, run: number) => {
     try {
       const rows = await observe();
-      if (token.current !== run) return;
+      if (!isCurrent() || token.current !== run) return;
       const byId = new Map(rows.map(r => [r.player_id, r]));
       setPending(null);
       if (op.changes.every(c => byId.get(c.player_id)?.attended === c.was)) {
@@ -84,20 +87,20 @@ export default function IndMarks({ session, onBack, managed }: { session: IndSes
         setMsg({ ok: false, text: op.reason ?? tr('Сохранение не подтверждено. Проверены текущие отметки; можно повторить сохранение.') });
       }
     } catch {
-      if (token.current !== run) return;
+      if (!isCurrent() || token.current !== run) return;
       setPending(op);
       setMsg({ ok: false, text: tr('Не удалось проверить сохранение. Сначала обновите отметки с сервера.') });
     }
   };
 
   const withLock = async (op: (run: number) => Promise<void>) => {
-    if (inFlight.current) return;
+    if (!isCurrent() || inFlight.current) return;
     const run = token.current;
     inFlight.current = true;
     setBusy(true);
     setMsg(null);
     try { await op(run); } finally {
-      if (token.current === run) { inFlight.current = false; setBusy(false); }
+      if (isCurrent() && token.current === run) { inFlight.current = false; setBusy(false); }
     }
   };
   const save = async () => {
@@ -106,8 +109,8 @@ export default function IndMarks({ session, onBack, managed }: { session: IndSes
       let conflict = false;
       let reason: string | undefined;
       try {
-        const r = await supabase.rpc('training_attendance_save_batch', { ...requestArgs, p_updates: changes });
-        if (token.current !== run) return;
+        const r = await mutate('training_attendance_save_batch', { ...requestArgs, p_updates: changes });
+        if (!isCurrent() || token.current !== run) return;
         if (!r.error && Array.isArray(r.data)) {
           show(r.data as SnapshotRow[]);
           setMsg({ ok: true, text: tr('Отметки сохранены.') });
@@ -119,7 +122,7 @@ export default function IndMarks({ session, onBack, managed }: { session: IndSes
           if (/^(date in the future|forbidden)$/.test(m)) reason = coachError(m);
         }
       } catch { /* The server may have committed. A read follows, never a blind retry. */ }
-      if (token.current === run) await reconcile({ changes, conflict, reason }, run);
+      if (isCurrent() && token.current === run) await reconcile({ changes, conflict, reason }, run);
     });
   };
   const count = (m: Mark) => (players ?? []).filter(p => marks[p.player_id] === m).length;
