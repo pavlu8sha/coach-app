@@ -76,16 +76,8 @@ describe('ошибки загрузки баллов (#504, D2, D3)', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  // Короткая ошибка при перечитывании истории после начисления.
-  const failBriefly = () => { fake.errors.points_ledger = 'сбой связи'; setTimeout(() => { delete fake.errors.points_ledger; }, 0); };
-
-  it('D2: ошибка чтения ручных начислений не выдается за «начислений нет»; повтор показывает историю и отмену', async () => {
-    seed();
-    fake.db.points_ledger = [
-      { id: 'l1', player_id: 'p1', source_type: 'manual', points: 1, event_date: '2026-12-02', status: 'active', cancel_reason: null, created_at: '2026-12-02T10:00:00Z', components: { note: 'Старание' } },
-    ];
-    // Ошибки двух чтений независимы: общий журнал продолжает показывать свой «Повторить».
-    let manualBroken = true;
+  // Сбой привязан к самому запросу журнала, а не к паузе: история баллов выбирает reason_code, ручные начисления cancel_reason.
+  function failLedgerReads(shouldFail: (columns: string) => boolean) {
     const from = supabase.from.bind(supabase);
     vi.spyOn(supabase, 'from').mockImplementation(((table: string) => {
       const request = from(table);
@@ -95,15 +87,23 @@ describe('ошибки загрузки баллов (#504, D2, D3)', () => {
         const query = select(columns);
         const then = query.then.bind(query);
         query.then = (resolve, reject) => {
-          if (columns.includes('reason_code') || (manualBroken && columns.includes('cancel_reason'))) {
-            fake.hold(table).release({ error: { message: 'сбой связи' } });
-          }
+          if (shouldFail(columns)) fake.hold(table).release({ error: { message: 'сбой связи' } });
           return then(resolve, reject);
         };
         return query;
       }) as never);
       return request;
     }) as never);
+  }
+
+  it('D2: ошибка чтения ручных начислений не выдается за «начислений нет»; повтор показывает историю и отмену', async () => {
+    seed();
+    fake.db.points_ledger = [
+      { id: 'l1', player_id: 'p1', source_type: 'manual', points: 1, event_date: '2026-12-02', status: 'active', cancel_reason: null, created_at: '2026-12-02T10:00:00Z', components: { note: 'Старание' } },
+    ];
+    // Ошибки двух чтений независимы: общий журнал продолжает показывать свой «Повторить».
+    let manualBroken = true;
+    failLedgerReads(columns => columns.includes('reason_code') || (manualBroken && columns.includes('cancel_reason')));
 
     render(<Group groups={groups} />);
     fireEvent.click(await screen.findByText('Иванов Петр'));
@@ -111,6 +111,7 @@ describe('ошибки загрузки баллов (#504, D2, D3)', () => {
     const manualWarning = await screen.findByText(/^Не удалось загрузить ручные начисления:/, { selector: '[role="alert"]' });
     expect(screen.getByRole('heading', { name: 'Ручные начисления' })).toBeInTheDocument();
     expect(screen.queryByText('Старание')).not.toBeInTheDocument();
+    expect(screen.queryByText('Начислений пока нет.')).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /^Повторить$/ })).toHaveLength(2);
     manualBroken = false;
     fireEvent.click(within(manualWarning).getByRole('button', { name: /^Повторить$/ }));
@@ -126,11 +127,8 @@ describe('ошибки загрузки баллов (#504, D2, D3)', () => {
       { id: 'l1', player_id: 'p1', source_type: 'manual', points: 1, event_date: '2026-12-02', status: 'active', cancel_reason: null, created_at: '2026-12-02T10:00:00Z', components: { note: 'Старание' } },
     ];
     let failNow = false;
-    fake.rpc.points_manual_status = async () => {
-      await new Promise(r => setTimeout(r, 30)); // чтение суммы и истории журнала карточкой уже завершилось
-      if (failNow) { failNow = false; failBriefly(); } // перечитывание после начисления падает
-      return { active: true, remaining: { '1': 3, '2': 2, '3': 1 }, month_total: 0, month_cap: 10 };
-    };
+    // перечитывание ручных начислений после начисления падает
+    failLedgerReads(columns => failNow && columns.includes('cancel_reason'));
     render(<Group groups={groups} />);
     fireEvent.click(await screen.findByText('Иванов Петр'));
     expect(await screen.findByText('Старание')).toBeInTheDocument();
