@@ -27,6 +27,8 @@ fi
 
 pgtool() { if [ -n "${PG_BIN:-}" ]; then echo "$PG_BIN/$1"; else echo "$1"; fi; }
 PG_DUMP="$(pgtool pg_dump)"; PSQL="$(pgtool psql)"; PG_RESTORE="$(pgtool pg_restore)"
+# shellcheck source=backup-waiver-common.sh
+. "$SCRIPT_DIR/backup-waiver-common.sh"
 
 hash_file() {  # hash_file <путь>: печатает «<sha256>  <имя файла>»
   local d b; d="$(dirname "$1")"; b="$(basename "$1")"
@@ -75,26 +77,104 @@ dest_dir="$BACKUP_DIR/$sub"
 mkdir -p "$dest_dir"
 base="$dest_dir/kickstart-$ts"
 name="kickstart-$ts"
-[ ! -e "$base.dump.age" ] || die "файл уже существует: $base.dump.age (подождите минуту и запустите снова)"
-
 umask 077
-work="$(mktemp -d "${TMPDIR:-/tmp}/kickstart-dump.XXXXXX")"
-chmod 700 "$work"
+lock="$dest_dir/.$name.lock"
+mkdir "$lock" 2>/dev/null || die "копия $name уже создается"
+work=""
+snapshot_pid=""
+publishing=0
+committed=0
+weekly_lock=""
+weekly_base=""
+weekly_publishing=0
+weekly_committed=0
+parts=(waiver0351.age manifest.age dump.age)
 cleanup() {
-  rm -rf -- "$work"
-  rm -f -- "$base.dump.age.partial" "$base.manifest.age.partial"
+  if [ -n "$snapshot_pid" ]; then exec 3>&-; wait "$snapshot_pid" 2>/dev/null || true; fi
+  if [ -n "$work" ]; then rm -rf -- "$work"; fi
+  for part in "${parts[@]}"; do
+    if [ "$publishing" = 1 ]; then
+      rm -f -- "$base.$part.partial"
+      if [ "$committed" = 0 ]; then rm -f -- "$base.$part"; fi
+    fi
+    if [ "$weekly_publishing" = 1 ]; then
+      rm -f -- "$weekly_base.$part.partial"
+      if [ "$weekly_committed" = 0 ]; then rm -f -- "$weekly_base.$part"; fi
+    fi
+  done
+  rmdir "$lock"
+  if [ -n "$weekly_lock" ]; then rmdir "$weekly_lock"; fi
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+for part in "${parts[@]}"; do
+  for file in "$base.$part" "$base.$part.partial"; do
+    [ ! -e "$file" ] && [ ! -L "$file" ] || die "файл уже существует: $file (подождите минуту и запустите снова)"
+  done
+done
+work="$(mktemp -d "${TMPDIR:-/tmp}/kickstart-dump.XXXXXX")"
+chmod 700 "$work"
 plain="$work/$name.dump"
+waiver_dump="$work/$name.waiver0351"
+
+# Один read-only снимок для публичных флагов оплаты, приватных записей и manifest.
+# Экспортирующее соединение живет до конца всех читающих транзакций.
+mkfifo "$work/snapshot.in" "$work/snapshot.out"
+PGCONNECT_TIMEOUT="${PGCONNECT_TIMEOUT:-10}" "$PSQL" "$SUPABASE_DB_URL" -X -Atqw -v ON_ERROR_STOP=1 \
+  <"$work/snapshot.in" >"$work/snapshot.out" &
+snapshot_pid=$!
+exec 3>"$work/snapshot.in"
+exec 4<"$work/snapshot.out"
+printf 'begin isolation level repeatable read read only;\nselect pg_export_snapshot();\n' >&3
+IFS= read -r snapshot <&4 || die "не удалось получить единый снимок базы"
+exec 4<&-
+[[ "$snapshot" =~ ^[0-9a-fA-F]+-[0-9a-fA-F]+-[0-9]+$ ]] || die "неожиданный идентификатор снимка базы"
+cat >"$work/import-snapshot.sql" <<'SQL'
+begin isolation level repeatable read read only;
+set transaction snapshot :'backup_snapshot';
+SQL
+snapshot_sql() {
+  "$PSQL" "$SUPABASE_DB_URL" -X -Atqw -v ON_ERROR_STOP=1 -v backup_snapshot="$snapshot" \
+    -f "$work/import-snapshot.sql" -f "$1" -c commit
+}
+
+waiver_state="$(snapshot_sql "$SCRIPT_DIR/backup-waiver-state.sql")" \
+  || die "не удалось проверить безопасный контур 0351; копия не записана"
+waiver_status=absent
+case "$waiver_state" in
+  ABSENT) ;;
+  PRESENT\|*)
+    waiver_rows="${waiver_state#PRESENT|}"
+    valid_waiver_rows "$waiver_rows" || die "неверный формат счетчиков контура 0351; копия не записана"
+    waiver_status=present
+    "$PG_DUMP" "$SUPABASE_DB_URL" --snapshot="$snapshot" --format=custom --no-owner --compress=6 --lock-wait-timeout=15000 \
+      --strict-names --table=owner_private.extra_waivers --table=owner_private.own_visit_waivers \
+      --table=owner_private.service_waiver_audit -f "$waiver_dump" \
+      || die "не удалось снять разрешенные приватные записи 0351; копия не записана"
+    waiver_toc_ok "$waiver_dump" || die "оглавление компонента 0351 не совпало с разрешенным составом"
+    waiver_sha_line="$(hash_file "$waiver_dump")"
+    waiver_sha="${waiver_sha_line%% *}"
+    helper_sha_line="$(hash_file "$SCRIPT_DIR/backup-waiver-helpers.sql")"
+    helper_sha="${helper_sha_line%% *}"
+    ;;
+  *) die "контур 0351 неполон, не согласован с публичным состоянием или его права изменены; копия не записана" ;;
+esac
 
 echo "pg_dump: схемы public, auth, storage, cron, snap_* → $base.dump.age"
-"$PG_DUMP" "$SUPABASE_DB_URL" --format=custom --no-owner --compress=6 --lock-wait-timeout=15000 \
+"$PG_DUMP" "$SUPABASE_DB_URL" --snapshot="$snapshot" --format=custom --no-owner --compress=6 --lock-wait-timeout=15000 \
   -n public -n auth -n storage -n cron -n 'snap_*' -f "$plain" \
   || die "pg_dump завершился с ошибкой; копия не записана"
-"$PG_RESTORE" -l "$plain" >/dev/null || die "pg_restore -l не читает дамп; копия не записана"
+"$PG_RESTORE" -l "$plain" >"$work/main.toc" || die "pg_restore -l не читает дамп; копия не записана"
 [ -s "$plain" ] || die "дамп пустой"
+if waiver_main_private_schema "$work/main.toc"; then die "публичный дамп неожиданно содержит закрытую схему"; fi
+if waiver_main_markers "$work/main.toc"; then
+  [ "$waiver_status" = present ] || die "в публичном дампе есть 0351, но закрытая часть отсутствует"
+else
+  [ "$waiver_status" = absent ] || die "публичный дамп не содержит обязательный контур 0351"
+fi
 
-# ---- 4. Контрольная сумма и manifest (число строк по таблицам public) ----
+# ---- 4. Сверяемый manifest из того же снимка ----
 sha_line="$(hash_file "$plain")"
 sha="${sha_line%% *}"
 {
@@ -104,28 +184,76 @@ sha="${sha_line%% *}"
   echo "# server_major: $server_major"
   echo "# dump: $name.dump"
   echo "# sha256: $sha"
-  "$PSQL" "$SUPABASE_DB_URL" -X -Atq -f "$SCRIPT_DIR/backup-manifest-counts.sql" \
-    || die "не сняты счётчики строк для manifest"
+  echo "# waiver0351: $waiver_status"
+  if [ "$waiver_status" = present ]; then
+    echo "# waiver0351_sha256: $waiver_sha"
+    echo "# waiver0351_rows: $waiver_rows"
+    echo "# waiver0351_helpers_sha256: $helper_sha"
+  fi
+  snapshot_sql "$SCRIPT_DIR/backup-manifest-counts.sql" \
+    || die "не сняты счетчики строк для manifest"
 } > "$work/$name.manifest"
+printf 'rollback;\n' >&3
+exec 3>&-
+wait "$snapshot_pid" || die "ошибка экспортированного снимка; копия не записана"
+snapshot_pid=""
 
 # ---- 5. Шифрование (age): в BACKUP_DIR попадают только зашифрованные файлы ----
 is_age() { [ -s "$1" ] && [ "$(head -c 21 "$1")" = "age-encryption.org/v1" ]; }
+publishing=1
 age -r "$AGE_RECIPIENT" -o "$base.dump.age.partial" "$plain" || die "age не зашифровал дамп; копия не записана"
 age -r "$AGE_RECIPIENT" -o "$base.manifest.age.partial" "$work/$name.manifest" || die "age не зашифровал manifest; копия не записана"
 is_age "$base.dump.age.partial" || die "зашифрованный дамп не в формате age; копия не записана"
 is_age "$base.manifest.age.partial" || die "зашифрованный manifest не в формате age; копия не записана"
+if [ "$waiver_status" = present ]; then
+  age -r "$AGE_RECIPIENT" -o "$base.waiver0351.age.partial" "$waiver_dump" \
+    || die "age не зашифровал разрешенные записи 0351; копия не записана"
+  is_age "$base.waiver0351.age.partial" || die "компонент 0351 не в формате age; копия не записана"
+  mv "$base.waiver0351.age.partial" "$base.waiver0351.age"
+fi
 mv "$base.manifest.age.partial" "$base.manifest.age"
 mv "$base.dump.age.partial" "$base.dump.age"
+committed=1
 final="$base.dump.age"
 
-# ---- 6. Ротация ----
+# ---- 6. Дневные/недельные части удаляются как один комплект по возрасту .dump.age ----
+rotate() {
+  local dir="$1" days="$2" marker snap_base
+  while IFS= read -r -d '' marker; do
+    snap_base="${marker%.dump.age}"
+    echo "$marker"
+    rm -f -- "$marker" "$snap_base.manifest.age" "$snap_base.waiver0351.age"
+  done < <(find "$dir" -maxdepth 1 -type f -name 'kickstart-*.dump.age' -mtime +"$days" -print0)
+}
 if [ "$BACKUP_KIND" = daily ]; then
-  find "$dest_dir" -maxdepth 1 -type f -name 'kickstart-*' -mtime +"$KEEP_DAILY" -print -delete
+  rotate "$dest_dir" "$KEEP_DAILY"
   if [ "$(date +%u)" = 7 ]; then
     mkdir -p "$BACKUP_DIR/weekly"
-    for f in "$base".*; do cp -p "$f" "$BACKUP_DIR/weekly/"; done
-    echo "воскресная копия: $BACKUP_DIR/weekly/"
-    find "$BACKUP_DIR/weekly" -maxdepth 1 -type f -name 'kickstart-*' -mtime +$((KEEP_WEEKLY * 7)) -print -delete
+    weekly_base="$BACKUP_DIR/weekly/$name"
+    lock_candidate="$BACKUP_DIR/weekly/.$name.lock"
+    mkdir "$lock_candidate" 2>/dev/null || die "воскресный комплект уже создается"
+    weekly_lock="$lock_candidate"
+    for part in "${parts[@]}"; do
+      for file in "$weekly_base.$part" "$weekly_base.$part.partial"; do
+        [ ! -e "$file" ] && [ ! -L "$file" ] || die "воскресный комплект уже существует: $file"
+      done
+    done
+    for part in manifest.age dump.age; do
+      [ -s "$base.$part" ] || die "дневной компонент отсутствует, воскресный комплект не записан"
+    done
+    if [ "$waiver_status" = present ]; then
+      [ -s "$base.waiver0351.age" ] || die "дневной компонент 0351 отсутствует, воскресный комплект не записан"
+    fi
+    weekly_publishing=1
+    for part in "${parts[@]}"; do
+      if [ -f "$base.$part" ]; then cp -p "$base.$part" "$weekly_base.$part.partial"; fi
+    done
+    for part in "${parts[@]}"; do
+      if [ -f "$weekly_base.$part.partial" ]; then mv "$weekly_base.$part.partial" "$weekly_base.$part"; fi
+    done
+    weekly_committed=1
+    echo "воскресная копия: $BACKUP_DIR/weekly"
+    rotate "$BACKUP_DIR/weekly" $((KEEP_WEEKLY * 7))
   fi
 fi
 
