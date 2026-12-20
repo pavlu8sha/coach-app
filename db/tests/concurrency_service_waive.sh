@@ -35,14 +35,14 @@ errs=$(cat "$T"/a*.out | grep -c "ERROR" || true)
 logs=$(q -c "select count(*) from audit_log where action = 'service_waive' and entity_id in ('$X1', '$S1')")
 [ "$errs" = 0 ] && ok "шесть одновременных закрытий: ошибок нет" || { cat "$T"/a*.out; bad "одновременные закрытия: ошибок $errs"; }
 [ "$logs" = 2 ] && ok "шесть одновременных закрытий: по одной записи журнала на доп. тренировку и визит" || bad "одновременные закрытия: записей журнала $logs"
-cm=$(q -c "select count(distinct waived_comment) from own_visits where session_id = '$S1' and player_id = '$P1'")
+cm=$(q -c "select count(distinct note) from owner_private.own_visit_waivers where session_id = '$S1' and player_id = '$P1'")
 [ "$cm" = 1 ] && ok "одновременные закрытия визита: сохранена одна причина" || bad "закрытие визита: причин $cm"
 
 # 2. Закрытие и оплата деньгами одной записи одновременно
 { as; echo "select pg_sleep(0.2); select extra_waive('$X1', '$P2', 'club_free');"; } > "$T/b1.sql"
 { as; echo "select pg_sleep(0.2); select extra_set_paid('$X1', '$P2', true, 'Наличные', 30);"; } > "$T/b2.sql"
 for i in 1 2; do $PSQL -q -t -A -d "$DB" -f "$T/b$i.sql" > "$T/b$i.out" 2>&1 & done; wait
-st=$(q -c "select (waived_reason is not null)::text || '|' || paid_amount::text || '|' || (select count(*) from service_payments where kind = 'extra' and ref_id = '$X1' and player_id = '$P2')::text from extra_bookings where session_id = '$X1' and player_id = '$P2'")
+st=$(q -c "select (exists (select from owner_private.extra_waivers w where w.player_id = '$P2' and w.session_id = '$X1'))::text || '|' || paid_amount::text || '|' || (select count(*) from service_payments where kind = 'extra' and ref_id = '$X1' and player_id = '$P2')::text from extra_bookings where session_id = '$X1' and player_id = '$P2'")
 case "$st" in
   "true|0.00|0") ok "закрытие выиграло: денег нет, оплата ничего не записала" ;;
   "false|30.00|1") grep -q "already paid" "$T/b1.out" && ok "оплата выиграла: одна оплата 30, закрытие отклонено (already paid)" || { cat "$T"/b*.out; bad "оплата выиграла, но закрытие не отклонено"; } ;;
