@@ -370,12 +370,12 @@ export function NavSvg(props: { icon: NavIcon; size?: number; className?: string
   );
 }
 
-export function BottomNav<T extends string>(props: { value: T; items: { value: T; label: string; icon: NavIcon; ariaLabel?: string }[]; onChange: (v: T) => void; label: string }) {
+export function BottomNav<T extends string>(props: { value: T; items: { value: T; label: string; icon: NavIcon; ariaLabel?: string }[]; onChange: (v: T) => void; onReselect?: () => void; label: string }) {
   return (
     <nav className="ks-bottomnav" aria-label={props.label}>
       <div>
         {props.items.map(it => (
-          <button key={it.value} type="button" aria-label={it.ariaLabel} aria-current={it.value === props.value ? 'page' : undefined} onClick={() => (it.value === props.value ? props.onChange(it.value) : dirtyGuard.leave(() => props.onChange(it.value)))}>
+          <button key={it.value} type="button" aria-label={it.ariaLabel} aria-current={it.value === props.value ? 'page' : undefined} onClick={() => (it.value === props.value ? (props.onReselect ? props.onReselect() : props.onChange(it.value)) : dirtyGuard.leave(() => props.onChange(it.value)))}>
             <NavSvg icon={it.icon} />
             <span>{it.label}</span>
           </button>

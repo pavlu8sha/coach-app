@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { retryTicket } from '../lib/paymentRetry';
+import { useEffect, useRef, useState } from 'react';
 import { coachError } from '../lib/coach';
 import { userError } from '../lib/userError';
 import { ADMIN_CHAT, BRANCHES } from '../lib/clubInfo';
@@ -7,7 +8,8 @@ import { useDirtyGuard, useNav, useSubEntry } from '../nav';
 import Privacy from './Privacy';
 import { tr } from '../i18n';
 
-const YEAR = new Date().getFullYear();
+type Step = 'child' | 'contact' | 'review';
+const steps: Step[] = ['child', 'contact', 'review'];
 const known = (m: string): string | null =>
   m.includes('consent') ? tr('Нужно согласие. Отметьте его ниже.')
   : m.includes('bad year') ? tr('Проверьте год рождения ребенка.')
@@ -21,7 +23,7 @@ const known = (m: string): string | null =>
 const err = (e: unknown) => userError(e, known);
 
 // Заявка на пробную тренировку из приложения (миграция 0044): попадает администратору в «Еще → Заявки».
-export default function TrialForm({ startOpen = false }: { startOpen?: boolean }) {
+export default function TrialForm({ startOpen = false, journey = false, restartFrom }: { startOpen?: boolean; journey?: boolean; restartFrom?: string }) {
   const [open, setOpen] = useState(startOpen);
   const [parent, setParent] = useState('');
   const [child, setChild] = useState('');
@@ -34,6 +36,16 @@ export default function TrialForm({ startOpen = false }: { startOpen?: boolean }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  const [step, setStep] = useState<Step>('child');
+  const heading = useRef<HTMLHeadingElement>(null);
+  const go = (next: Step) => {
+    setError(null);
+    setAgreed(false);
+    setStep(next);
+  };
+  useEffect(() => {
+    if (open && !policy) heading.current?.focus();
+  }, [open, policy, step, sent]);
 
   // пока открыта политика, форма остается в памяти (введенное не теряется), поэтому предупреждать об уходе незачем
   useDirtyGuard(!policy && !sent && [parent, child, year, phone, branch].some(v => v.trim() !== ''));
@@ -42,8 +54,19 @@ export default function TrialForm({ startOpen = false }: { startOpen?: boolean }
   if (sent) {
     return (
       <section className="ks-card">
-        <H>{tr('Заявка отправлена')}</H>
+        <H className="trial-heading" ref={heading} tabIndex={-1}>{tr('Заявка отправлена')}</H>
+        <p style={{ overflowWrap: 'anywhere' }}><b>{child.trim()}</b> · {year}</p>
         <p className="muted">{tr('Администратор клуба свяжется с вами и предложит время пробной тренировки.')}</p>
+        <p className="ks-hint">{tr('Если вы уже подавали заявку на этого ребенка за последние 24 часа, уточните изменения у администратора.')}</p>
+        <div className="ks-btns">
+          <a className="ks-btn secondary" href={ADMIN_CHAT} target="_blank" rel="noreferrer">{tr('Написать администратору')}</a>
+          <button type="button" className="ks-btn" onClick={() => {
+            setChild('');
+            setYear('');
+            setSent(false);
+            go('child');
+          }}>{tr('Заявка на другого ребенка')}</button>
+        </div>
       </section>
     );
   }
@@ -57,22 +80,38 @@ export default function TrialForm({ startOpen = false }: { startOpen?: boolean }
       </section>
     );
   }
+  const currentYear = new Date().getFullYear();
   const y = Number(year);
-  const valid = parent.trim().length > 1 && child.trim().length > 2 && y >= YEAR - 18 && y <= YEAR - 2 && /^\+?[0-9 ()-]{7,20}$/.test(phone.trim()) && agreed;
-  // чего не хватает для отправки: кнопка серая без причины сбивала с толку (год рождения вне диапазона)
-  const missing = [
-    ...(parent.trim().length > 1 ? [] : [tr('имя родителя')]),
-    ...(child.trim().length > 2 ? [] : [tr('имя и фамилию ребенка')]),
-    ...(y >= YEAR - 18 && y <= YEAR - 2 ? [] : [tr('год рождения ребенка от {x} до {x2}', { x: YEAR - 18, x2: YEAR - 2 })]),
-    ...(/^\+?[0-9 ()-]{7,20}$/.test(phone.trim()) ? [] : [tr('телефон: цифры, можно с «+»')]),
-    ...(agreed ? [] : [tr('согласие на обработку данных')]),
-  ];
+  const yearOK = year.length === 4 && y >= currentYear - 18 && y <= currentYear - 2;
+  const childOK = child.trim().length >= 3 && /\p{L}/u.test(child);
+  const parentOK = parent.trim().length >= 2 && /\p{L}/u.test(parent);
+  const digits = phone.replace(/\D/g, '').length;
+  const phoneOK = /^\+?[0-9 ()-]{7,20}$/.test(phone.trim()) && digits >= 7 && digits <= 15;
+  const canProceed = step === 'child' ? childOK && yearOK
+    : step === 'contact' ? parentOK && phoneOK : childOK && yearOK && parentOK && phoneOK && agreed;
+  const labels = { child: tr('Ребенок'), contact: tr('Контакты'), review: tr('Проверка') };
+  const advance = () => {
+    if (busy || !canProceed) return;
+    if (step === 'review') void submit();
+    else go(step === 'child' ? 'contact' : 'review');
+  };
   const submit = async () => {
     setBusy(true);
     setError(null);
     try {
-      const r = await supabase.rpc('lead_submit_app', { parent: parent.trim(), child: child.trim(), byear: y, phone: phone.trim(), wish: branch ? tr('Филиал: {branch}', { branch }) : null, consent: agreed });
+      const payload = { parent: parent.trim(), child: child.trim(), byear: y, phone: phone.trim(), wish: branch ? tr('Филиал: {branch}', { branch }) : null, consent: agreed };
+      const ticket = journey ? await retryTicket('lead_submit_trial', [payload, restartFrom ?? null]) : null;
+      if (journey && !ticket) throw new Error('trial submit unavailable');
+      const r = ticket
+        ? await supabase.rpc('lead_submit_trial', { req: ticket.key, ...payload })
+        : await supabase.rpc('lead_submit_app', payload);
       if (r.error) return setError(err(r.error));
+      if (ticket && r.data?.closed) {
+        ticket.settle();
+        setError(tr('Эта заявка уже закрыта. Откройте «Мои заявки» и подайте новую заявку.'));
+        return;
+      }
+      ticket?.settle();
       setSent(true);
     } catch (e) {
       setError(err(e));
@@ -82,23 +121,78 @@ export default function TrialForm({ startOpen = false }: { startOpen?: boolean }
   };
   return (
     <section className="ks-card">
-      <H>{tr('Запись на пробную тренировку')}</H>
-      <form onSubmit={e => { e.preventDefault(); if (valid && !busy) void submit(); }}>
-        <input className="ks-input" value={parent} onChange={e => setParent(e.target.value)} placeholder={tr('Ваше имя')} aria-label={tr('Ваше имя')} autoComplete="name" />
-        <input className="ks-input" style={{ marginTop: 8 }} value={child} onChange={e => setChild(e.target.value)} placeholder={tr('Имя и фамилия ребенка')} aria-label={tr('Имя и фамилия ребенка')} autoComplete="off" />
-        <input className="ks-input" style={{ marginTop: 8 }} value={year} onChange={e => setYear(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder={tr('Год рождения ребенка')} aria-label={tr('Год рождения ребенка')} inputMode="numeric" />
-        <input className="ks-input" style={{ marginTop: 8 }} value={phone} onChange={e => setPhone(e.target.value)} placeholder={tr('Телефон')} aria-label={tr('Телефон')} inputMode="tel" autoComplete="tel" />
-        <select className="ks-select" style={{ marginTop: 8 }} value={branch} onChange={e => setBranch(e.target.value)} aria-label={tr('Удобный филиал')}>
-          <option value="">{tr('Удобный филиал (необязательно)')}</option>
-          {BRANCHES.map(b => <option key={b.name}>{b.name}</option>)}
-        </select>
-        <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginTop: 12 }}>
-          <input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} style={{ marginTop: 4 }} />
-          <span className="muted note">{tr('Я согласен(на) на обработку моих данных и данных ребенка для записи в клуб, как описано в')} <button type="button" className="link-btn" onClick={() => nav.push('policy')}>{tr('Политике конфиденциальности')}</button>.</span>
-        </label>
-        {error && <p className="error" role="alert">{error}</p>}
-        {missing.length > 0 && <p className="muted note" style={{ marginTop: 12 }}>{tr('Чтобы отправить заявку, укажите: {x}.', { x: missing.join('; ') })}</p>}
-        <button className="ks-btn" style={{ marginTop: 12 }} disabled={!valid || busy}>{tr('Отправить заявку')}</button>
+      <H className="trial-heading" ref={heading} tabIndex={-1}>{tr('Запись на пробную тренировку')}</H>
+      <ol className="trial-steps" aria-label={tr('Этапы заявки')}>
+        {steps.map((s, i) => (
+          <li key={s} aria-current={step === s ? 'step' : undefined} className={i < steps.indexOf(step) ? 'done' : ''}>
+            {labels[s]}
+          </li>
+        ))}
+      </ol>
+      <form onSubmit={e => { e.preventDefault(); advance(); }}>
+        {step === 'child' && <>
+          <p className="muted">{tr('Администратор подберет группу и предложит время. Отправка заявки не бронирует место.')}</p>
+          <label className="field">{tr('Имя и фамилия ребенка')}
+            <input value={child} onChange={e => setChild(e.target.value)} maxLength={80} autoComplete="off"
+              aria-invalid={!!child && !childOK} />
+          </label>
+          {child && !childOK && <small className="error">{tr('Укажите имя и фамилию ребенка.')}</small>}
+          <label className="field">{tr('Год рождения ребенка')}
+            <input value={year} onChange={e => setYear(e.target.value.replace(/\D/g, '').slice(0, 4))}
+              inputMode="numeric" autoComplete="off"
+              aria-invalid={!!year && !yearOK} aria-describedby="trial-year-range" />
+          </label>
+          <small id="trial-year-range" className={year && !yearOK ? 'error' : 'muted'}>
+            {tr('Допустимый год рождения ребенка от {x} до {x2}', { x: currentYear - 18, x2: currentYear - 2 })}
+          </small>
+          <label className="field">{tr('Удобный филиал')}
+            <select value={branch} onChange={e => setBranch(e.target.value)} aria-label={tr('Удобный филиал')}>
+              <option value="">{tr('Без предпочтений')}</option>
+              {BRANCHES.map(b => <option key={b.name}>{b.name}</option>)}
+            </select>
+          </label>
+        </>}
+        {step === 'contact' && <>
+          <p className="muted">{tr('Как с вами связаться, чтобы договориться о пробной тренировке?')}</p>
+          <label className="field">{tr('Ваше имя')}
+            <input value={parent} onChange={e => setParent(e.target.value)} maxLength={80}
+              autoComplete="name" aria-invalid={!!parent && !parentOK} />
+          </label>
+          {parent && !parentOK && <small className="error">{tr('Укажите имя родителя.')}</small>}
+          <label className="field">{tr('Телефон')}
+            <input type="tel" value={phone} onChange={e => setPhone(e.target.value)} autoComplete="tel"
+              aria-invalid={!!phone && !phoneOK} aria-describedby="trial-phone-hint" />
+          </label>
+          <small className={phone && !phoneOK ? 'error' : 'muted'} id="trial-phone-hint">
+            {tr('От 7 до 15 цифр, например +995 555 12 34 56')}
+          </small>
+        </>}
+        {step === 'review' && <>
+          <p className="muted">{tr('Проверьте данные перед отправкой.')}</p>
+          <div className="trial-summary">
+            <div>
+              <b>{child.trim()} · {year}</b>
+              <div className="muted">{branch ? tr('Филиал: {branch}', { branch }) : tr('Без предпочтений')}</div>
+            </div>
+            <button type="button" className="link-btn" disabled={busy} onClick={() => go('child')}>{tr('Изменить данные ребенка')}</button>
+            <div><b>{parent.trim()}</b><div>{phone.trim()}</div></div>
+            <button type="button" className="link-btn" disabled={busy} onClick={() => go('contact')}>{tr('Изменить контакты')}</button>
+          </div>
+          <label className="check agree">
+            <input type="checkbox" checked={agreed} disabled={busy} onChange={e => setAgreed(e.target.checked)} />
+            <span className="muted note">{tr('Я согласен(на) на обработку моих данных и данных ребенка для записи в клуб, как описано в')} <button type="button" className="link-btn" disabled={busy} onClick={() => nav.push('policy')}>{tr('Политике конфиденциальности')}</button>.</span>
+          </label>
+        </>}
+        {error && <div role="alert" className="error">
+          <p>{error}</p>
+          <a href={ADMIN_CHAT} target="_blank" rel="noreferrer">{tr('Написать администратору')}</a>
+        </div>}
+        <div className="ks-btns">
+          {step === 'contact' && <button type="button" className="ks-btn secondary" onClick={() => go('child')}>{tr('К данным ребенка')}</button>}
+          <button type="submit" className="ks-btn" disabled={!canProceed || busy}>
+            {step === 'child' ? tr('К контактам') : step === 'contact' ? tr('Проверить заявку') : busy ? tr('Отправляем заявку…') : tr('Отправить заявку')}
+          </button>
+        </div>
       </form>
     </section>
   );
