@@ -37,6 +37,9 @@ ok() { printf 'ok - 0318 %s\n' "$1"; }
 maintenance -c "create database \"$db\" template \"$src\""
 trap 'maintenance -c "drop database \"$db\""' EXIT
 
+# The dependent summary in the fully migrated synthetic template must be removed first.
+refuse "$rollback" 'Rollback 0356 before 0318'
+q -f db/ops/rollback-0356-coach-today-club-match.sql
 expect_st APPLIED
 q -f "$rollback"; expect_st NOT_APPLIED
 q -f "$rollback"; expect_st NOT_APPLIED

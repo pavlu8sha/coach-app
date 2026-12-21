@@ -31,7 +31,15 @@ describe('«Матчи» родителя: итоги и турнир', () => {
     expect(await screen.findByText('Кубок отмена')).toBeInTheDocument();
     expect(screen.getByText('Отменен')).toBeInTheDocument();
     expect(screen.getByText('Турнир отменен: Не набрали команды')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Предстоящие' }));
+    const filter = within(screen.getByRole('group', { name: 'Фильтр матчей' }));
+    const all = filter.getByRole('button', { name: 'Все', pressed: true });
+    const upcoming = filter.getByRole('button', { name: 'Предстоящие', pressed: false });
+    expect(filter.queryByRole('tab')).not.toBeInTheDocument();
+    upcoming.focus();
+    fireEvent.click(upcoming);
+    expect(upcoming).toHaveFocus();
+    expect(upcoming).toHaveAttribute('aria-pressed', 'true');
+    expect(all).toHaveAttribute('aria-pressed', 'false');
     await waitFor(() => expect(screen.queryByText('Кубок отмена')).not.toBeInTheDocument());
     expect(screen.getByText('Кубок идет')).toBeInTheDocument();
   });
@@ -302,7 +310,7 @@ describe('«Матчи» родителя: «Ближайшие» только �
     render(<Matches />);
     await screen.findByLabelText('Итоги команды');
     expect(screen.queryByText('FC Tbilisi 2025')).toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: 'Предстоящие' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Фильтр матчей' })).getByRole('button', { name: 'Предстоящие', pressed: false }));
     expect(await screen.findByText('Нет ближайших матчей')).toBeInTheDocument();
     expect(screen.getByText('Когда ребенка пригласят на матч, он появится здесь.')).toBeInTheDocument();
     expect(screen.queryByText('FC Tbilisi 2025')).toBeNull();

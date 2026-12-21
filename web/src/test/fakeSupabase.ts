@@ -185,6 +185,8 @@ export const supabase: any = {
             return (fake.db.link_requests ?? []).filter(r => r.user_id === fake.user?.id)
               .map(r => ({ id: r.id, status: r.status, player_id: r.player_id ?? null, full_name: r.players?.full_name ?? null, group_name: r.players?.groups?.name ?? null }));
           }
+        : name === 'player_save_group_checked'
+        ? () => ({ error: { code: 'PGRST202', message: 'Could not find the function public.player_save_group_checked(p_id, p_club, p_row, p_profile, p_expected_group) in the schema cache' } })
         : name === 'service_waive_state'
         ? () => ({ error: { code: 'PGRST202', message: 'Could not find the function public.service_waive_state(p_include_details, p_kind, p_session_ids) in the schema cache' } })
         : name === 'group_roster_on_date'

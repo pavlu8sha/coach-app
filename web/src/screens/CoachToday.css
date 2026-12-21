@@ -10,7 +10,7 @@
 .coach-today header span, .coach-today small { font-size: 13px; font-weight: 500; color: var(--ks-text-muted); }
 .coach-today section { margin-top: 20px; }
 .coach-today section h2 { font-size: 18px; margin: 0 0 10px; }
-.coach-today .ks-seg { margin-bottom: 10px; }
+.coach-today > .ks-seg { margin-top: 20px; }
 .coach-today .ks-btn { min-height: 44px; }
 .coach-today .ks-row-title { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .coach-return { padding: 8px 16px 0; }

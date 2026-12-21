@@ -9,6 +9,7 @@ import { AuthError, hasSession, signInWithTelegram, signInWithWidget } from './l
 import { syncTelegramUsername } from './lib/tgUsername';
 import { configured } from './lib/supabase';
 import { closeApp, initData, inTelegram, prepareTelegram } from './lib/telegram';
+import { createExtraRosterWork, ExtraRosterContext } from './screens/Extra';
 import AdminSection from './screens/AdminSection';
 import { DEFAULT_BAR, MENU_KEY, adminBarItems, isSection, parseBar, type SectionId } from './lib/adminMenu';
 import Home from './screens/Home';
@@ -98,6 +99,7 @@ export function Shell({ onReenter = closeApp }: { onReenter?: () => void } = {})
 }
 
 function AccountShell({ actor, epoch }: { actor: ShellActor; epoch: number }) {
+  const [rosterWork] = useState(createExtraRosterWork); // AccountShell is keyed by the authenticated actor epoch.
   const [preview, setPreview] = useState<Role | null>(null);
   return (
     <NavProvider initial="home">
@@ -107,7 +109,9 @@ function AccountShell({ actor, epoch }: { actor: ShellActor; epoch: number }) {
           <button type="button" className="ks-btn sm" style={{ width: 'auto' }} onClick={() => setPreview(null)}>{tr('Выйти')}</button>
         </div>
       )}
-      <ShellInner preview={preview} setPreview={setPreview} actor={actor} epoch={epoch} />
+      <ExtraRosterContext.Provider value={rosterWork}>
+        <ShellInner preview={preview} setPreview={setPreview} actor={actor} epoch={epoch} />
+      </ExtraRosterContext.Provider>
       <DirtyGuardHost />
     </NavProvider>
   );

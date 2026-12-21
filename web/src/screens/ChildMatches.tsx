@@ -57,7 +57,7 @@ export default function ChildMatches({ player }: { player: ChildPlayer }) {
   return (
     <main className="page">
       <h1>{tr('Матчи')}</h1>
-      <Segmented label={tr('Фильтр матчей')} value={filter} onChange={setFilter} items={[{ value: 'upcoming', label: tr('Предстоящие') }, { value: 'past', label: tr('Результаты') }]} />
+      <Segmented mode="filter" label={tr('Фильтр матчей')} value={filter} onChange={setFilter} items={[{ value: 'upcoming', label: tr('Предстоящие') }, { value: 'past', label: tr('Результаты') }]} />
       {filter === 'upcoming' &&
         (invites.length ? (
           invites.map(e => <ListRow key={e.event_id} title={e.title ?? tr('Соперник уточняется')} sub={[[fmtDate(e.event_date), e.event_time?.slice(0, 5)].filter(Boolean).join(' · ')]} end={<Pill tone={e.event_status === 'confirmed' ? 'success' : 'primary'}>{e.event_status === 'confirmed' ? tr('Подтвержден') : tr('Предстоит')}</Pill>} />)
