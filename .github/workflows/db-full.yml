@@ -1,8 +1,6 @@
 name: Полный прогон БД
 
 on:
-  schedule:
-    - cron: '37 23 * * *'
   workflow_dispatch:
     inputs:
       expected_sha:
