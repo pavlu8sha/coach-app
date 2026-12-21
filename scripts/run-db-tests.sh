@@ -1270,7 +1270,7 @@ if [ "$(st354)" = APPLIED ] \
    && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb354" -f db/migrations/0354_camp_broadcast_recipient_children.sql >/dev/null 2>&1 \
    && [ "$(st354)" = APPLIED ] \
    && out354=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$rb354" -f db/tests/rls_camp_broadcasts_test.sql 2>&1) \
-   && ! printf '%s\n' "$out354" | grep -q '^not ok' && printf '%s\n' "$out354" | grep -q '^ok'; then
+   && ! printf '%s\n' "$out354" | grep '^not ok' >/dev/null && printf '%s\n' "$out354" | grep '^ok' >/dev/null; then
   echo "ok - rollback 0354 вернул результат рассылки из 0172, preflight NOT_APPLIED; повторное применение дает APPLIED и тест рассылок проходит"
 else echo "${out354:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0354 не отработал (0354=$(st354))"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb354"
