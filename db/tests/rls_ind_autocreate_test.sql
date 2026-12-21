@@ -62,7 +62,7 @@ select is((select count(*)::int from individual_bookings where player_id = '0000
 select ind_set_paid((select id from individual_sessions where external_id = 'IND-2099-11-07-1900'), '00000000-0000-0000-0000-00000000d002', true, 'Наличные');
 select ind_slot_member_set('00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-00000000d002', '2099-11-20', false);
 select is((select count(*)::int from individual_bookings where player_id = '00000000-0000-0000-0000-00000000d002' and paid), 1, 'оплаченная запись при снятии с постоянных остаётся');
-select throws_ok($$select ind_slot_member_set('00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-00000000d009', '2099-11-20', true)$$, '22023', 'player not in club', 'игрок чужого клуба отклоняется');
+select throws_ok($$select ind_slot_member_set('00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-00000000d009', '2099-11-20', true)$$, '42501', 'forbidden', 'игрок чужого клуба отклоняется (0371: клуб игрока сверяется до прежней проверки)');
 
 -- запуск в воскресенье: слот сегодняшнего дня недели создаётся и сегодня, и через неделю (0092)
 reset role;

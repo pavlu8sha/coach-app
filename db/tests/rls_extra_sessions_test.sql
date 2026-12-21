@@ -30,7 +30,7 @@ select lives_ok($$select extra_create_session('2026-11-10', 30, null)$$, 'в о�
 select throws_ok($$select extra_create_session('2026-11-11', -5, null)$$, '22023', 'bad amount', 'отрицательная сумма отклоняется');
 select extra_add_player((select id from sid), '00000000-0000-0000-0000-00000000d001');
 select throws_ok($$select extra_add_player((select id from sid), '00000000-0000-0000-0000-00000000d001')$$, '23505', 'already booked', 'дважды записать нельзя');
-select throws_ok($$select extra_add_player((select id from sid), '00000000-0000-0000-0000-00000000d009')$$, '22023', 'player not in club', 'игрок чужого клуба отклоняется');
+select throws_ok($$select extra_add_player((select id from sid), '00000000-0000-0000-0000-00000000d009')$$, '42501', 'forbidden', 'игрок чужого клуба отклоняется (0371: клуб игрока сверяется до прежней проверки)');
 
 select extra_set_attended((select id from sid), '00000000-0000-0000-0000-00000000d001', true);
 select is((select attended from extra_bookings where session_id = (select id from sid)), true, 'посещение отмечается');

@@ -36,7 +36,7 @@ select lives_ok($$select ind_create_session('2026-11-07', '12:00', true, null)$$
 
 select ind_add_player((select id from sid), '00000000-0000-0000-0000-00000000d002');
 select throws_ok($$select ind_add_player((select id from sid), '00000000-0000-0000-0000-00000000d002')$$, '23505', 'already booked', 'дважды записать нельзя');
-select throws_ok($$select ind_add_player((select id from sid), '00000000-0000-0000-0000-00000000d009')$$, '22023', 'player not in club', 'игрок чужого клуба отклоняется');
+select throws_ok($$select ind_add_player((select id from sid), '00000000-0000-0000-0000-00000000d009')$$, '42501', 'forbidden', 'игрок чужого клуба отклоняется (0371: клуб игрока сверяется до прежней проверки)');
 
 reset role;
 insert into club_settings (club_id, key, value) values ('00000000-0000-0000-0000-00000000c001', 'ind.capIndividual', '2');
