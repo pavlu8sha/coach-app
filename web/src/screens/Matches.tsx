@@ -234,6 +234,7 @@ export default function Matches() {
         </div>
       )}
       <Segmented
+        mode="filter"
         label={tr('Фильтр матчей')}
         value={filter}
         onChange={setFilter}
