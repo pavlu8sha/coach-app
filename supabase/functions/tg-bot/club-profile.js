@@ -1,11 +1,11 @@
-// Паспорт клуба для бота (#1236, 1в): читается из базы (rpc/club_profile, миграция 0359) и хранится в памяти функции.
+// Паспорт клуба для бота (#1236, 1в): читается из базы (rpc/club_profile_by_bot, миграция 0361) и хранится в памяти функции.
 // Чистая логика кэша: сеть передаётся функцией fetchRows (index.ts), время — now (тесты).
 import { clubFromRow } from './bot-logic.js';
 
 const RETRY_MS = 60_000; // после ошибки база не опрашивается чаще раза в минуту
 
 /**
- * @param {() => Promise<unknown>} fetchRows  ответ rpc/club_profile (массив строк)
+ * @param {() => Promise<unknown>} fetchRows  ответ rpc/club_profile_by_bot (массив строк)
  * @returns {{ get: () => Promise<ReturnType<typeof clubFromRow>> }}
  */
 export function createClubCache(fetchRows, { ttlMs = 300_000, now = Date.now } = {}) {

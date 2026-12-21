@@ -17,13 +17,15 @@ const SB_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const sb = (path: string, init: RequestInit = {}) =>
   fetch(`${SB_URL}/rest/v1/${path}`, { ...init, headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, 'Content-Type': 'application/json', ...(init.headers ?? {}) } });
 
-// Паспорт клуба (#1236, 1в, миграция 0359): название и канал в текстах бота. Без ключа службы или при ошибке — нейтральные тексты.
+// Паспорт клуба (#1236, 1в/1д, миграция 0361): название и канал в текстах бота — паспорт клуба, к которому привязан этот бот
+// (club_profile.bot_username = TELEGRAM_BOT_USERNAME). Без имени бота, ключа службы или при ошибке — нейтральные тексты.
+const BOT_NAME = (Deno.env.get('TELEGRAM_BOT_USERNAME') ?? '').trim().replace(/^@/, '');
 const clubCache = createClubCache(async () => {
-  const r = await sb('rpc/club_profile', { method: 'POST', body: '{}', signal: AbortSignal.timeout(2000) });
-  if (!r.ok) throw new Error(`club_profile ${r.status} ${(await r.text()).slice(0, 200)}`);
+  const r = await sb('rpc/club_profile_by_bot', { method: 'POST', body: JSON.stringify({ p_bot: BOT_NAME }), signal: AbortSignal.timeout(2000) });
+  if (!r.ok) throw new Error(`club_profile_by_bot ${r.status} ${(await r.text()).slice(0, 200)}`);
   return await r.json();
 });
-const loadClub = () => (SB_URL && SB_KEY ? clubCache.get() : Promise.resolve(null));
+const loadClub = () => (SB_URL && SB_KEY && BOT_NAME ? clubCache.get() : Promise.resolve(null));
 
 // Сравнение за время, не зависящее от места первого расхождения
 const same = (a: string, b: string) => {

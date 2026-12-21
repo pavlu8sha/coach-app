@@ -7,7 +7,7 @@ import { bookMenuButton } from './booking-logic.js';
 const httpsUrl = v => (typeof v === 'string' && /^https:\/\/[^\s"'<>]+$/.test(v.trim()) ? v.trim() : null);
 const text = v => (typeof v === 'string' && v.trim() ? v.trim() : null);
 
-/** Паспорт клуба из строки rpc/club_profile (0359/0360): название, короткое название, канал. null — паспорта нет. */
+/** Паспорт клуба из строки rpc/club_profile_by_bot (0361): название, короткое название, канал. null — паспорта нет. */
 export function clubFromRow(row) {
   if (!row || typeof row.club_id !== 'string' || !text(row.title)) return null;
   return { title: text(row.title), shortTitle: text(row.short_title), channelUrl: httpsUrl(row.channel_url) };

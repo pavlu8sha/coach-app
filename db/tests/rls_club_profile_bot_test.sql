@@ -104,6 +104,22 @@ select is(public.camp_public('sbor-a-0361') -> 'camp' ->> 'bot', 'club_a_bot', '
 select is(public.camp_public('sbor-b-0361') -> 'camp' ->> 'bot', null, 'Д4: у клуба без паспорта бота нет (не чужой бот)');
 select is((select array_agg(k order by k) from jsonb_object_keys(public.camp_public('sbor-a-0361')) k), array['camp', 'seats_available', 'tariffs', 'terms'], 'Д4: состав публичных данных прежний');
 reset role;
+-- Д11: бот (служебная роль без пользователя) читает паспорт своего клуба по имени бота
+set local role service_role;
+select is((select count(*)::int from public.club_profile()), 0, 'Д11: без пользователя club_profile() пуст (поэтому нужен club_profile_by_bot)');
+select is((select title from public.club_profile_by_bot('club_a_bot')), 'Клуб A', 'Д11: паспорт по имени бота');
+select is((select title from public.club_profile_by_bot('@CLUB_A_BOT')), 'Клуб A', 'Д11: имя с @ и в другом регистре');
+select is((select count(*)::int from public.club_profile_by_bot('other_bot')), 0, 'Д11: чужой бот — пусто');
+select is((select count(*)::int from public.club_profile_by_bot(null)), 0, 'Д11: null — пусто');
+reset role;
+insert into club_profile(club_id, title, bot_username) values (pg_temp.uid(2), 'Клуб B', 'club_a_bot');
+set local role service_role;
+select is((select count(*)::int from public.club_profile_by_bot('club_a_bot')), 0, 'Д11: общий бот нескольких клубов — паспорт не выбирается наугад');
+reset role;
+delete from club_profile where club_id = pg_temp.uid(2);
+select ok(not has_function_privilege('authenticated','public.club_profile_by_bot(text)','execute'), 'Д11: вошедшие не вызывают');
+select ok(not has_function_privilege('anon','public.club_profile_by_bot(text)','execute'), 'Д11: anon не вызывает');
+select ok((select prosecdef and proconfig @> array['search_path=""'] from pg_proc where oid=to_regprocedure('public.club_profile_by_bot(text)')), 'Д11: definer, search_path пуст');
 -- прямая запись в таблицу в обход функции закрыта
 select pg_temp.login(11);
 select throws_ok($$update public.club_profile set bot_username = 'evil_bot'$$, '42501', null, 'Д3: прямой UPDATE от authenticated запрещён');

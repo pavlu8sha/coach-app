@@ -1,6 +1,7 @@
 -- Откат 0361 (#1236 1д): убрать имя бота из паспорта, вернуть функции 0360.
 begin;
 drop function if exists public.club_profile();
+drop function if exists public.club_profile_by_bot(text);
 drop function if exists public.club_profile_save(uuid, jsonb);
 alter table public.club_profile drop column if exists bot_username;
 alter table public.club_profile drop column if exists time_zone;

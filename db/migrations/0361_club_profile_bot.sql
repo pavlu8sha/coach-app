@@ -132,6 +132,19 @@ end $$;
 revoke all on function public.club_profile_save(uuid, jsonb) from public, anon;
 grant execute on function public.club_profile_save(uuid, jsonb) to authenticated;
 
+-- Паспорт по имени бота (Д11): бот (служебная роль, без входа) не может читать club_profile() — у него нет пользователя
+-- и club_event_current_club() даёт null. Бот узнаёт своё имя (getMe) и читает паспорт клуба, к которому привязан.
+create or replace function public.club_profile_by_bot(p_bot text)
+returns table (club_id uuid, title text, short_title text, logo_url text, channel_url text, admin_chat_url text, installment_chat_url text, branches jsonb, bot_username text, time_zone text, updated_at timestamptz)
+language sql stable security definer set search_path = '' as $$
+  select p.club_id, p.title, p.short_title, p.logo_url, p.channel_url, p.admin_chat_url, p.installment_chat_url, p.branches, p.bot_username, p.time_zone, p.updated_at
+  from public.club_profile p
+  where p_bot is not null and lower(p.bot_username) = lower(regexp_replace(btrim(p_bot), '^@', ''))
+    and (select count(*) from public.club_profile q where lower(q.bot_username) = lower(regexp_replace(btrim(p_bot), '^@', ''))) = 1;
+$$;
+revoke all on function public.club_profile_by_bot(text) from public, anon, authenticated;
+grant execute on function public.club_profile_by_bot(text) to service_role;
+
 -- Публичная страница сбора без входа (/camp/<имя>) ведёт в бота клуба, которому принадлежит сбор (Д4).
 -- Тело из последнего определения (0247_definer_batch1); добавлено только camp.bot (имя бота из паспорта клуба сбора или null).
 create or replace function public.camp_public(sl text) returns jsonb

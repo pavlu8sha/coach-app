@@ -53,7 +53,7 @@ export interface SupabaseState {
   storageSignStatus: number;
   docStatus: string | null;
   docStatusError: string | null;
-  // tg-bot читает паспорт клуба (rpc/club_profile, 0359): строки ответа или ошибка
+  // tg-bot читает паспорт клуба своего бота (rpc/club_profile_by_bot, 0361): строки ответа или ошибка
   clubProfile: Json[];
   clubProfileError: string | null;
 }
@@ -178,7 +178,7 @@ export function createSupabaseFake() {
       return json(req.method === "POST" ? { Key: url.pathname, Id: "x" } : []);
     }
 
-    if (url.pathname === "/rest/v1/rpc/club_profile") {
+    if (url.pathname === "/rest/v1/rpc/club_profile_by_bot") {
       if (state.clubProfileError) return postgrestError(state.clubProfileError);
       return json(state.clubProfile);
     }
@@ -443,6 +443,7 @@ export function envFor(
     SUPABASE_SERVICE_ROLE_KEY: "test-service-role-key",
     ALLOWED_ORIGIN: "https://app.test",
     MINI_APP_URL: APP_URL,
+    TELEGRAM_BOT_USERNAME: "kicksapp",
     TELEGRAM_API_BASE: telegramUrl,
   };
 }

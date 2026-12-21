@@ -1099,6 +1099,10 @@ with m(migration, applied) as (values
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_profile_save(uuid,jsonb)')
       and p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%v_bot%'
       and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_profile_by_bot(text)')
+      and p.prosecdef and p.proconfig = array['search_path=""']
+      and has_function_privilege('service_role', p.oid, 'execute')
+      and not has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.camp_public(text)')
       and p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%bot_username%'
       and has_function_privilege('anon', p.oid, 'execute'))

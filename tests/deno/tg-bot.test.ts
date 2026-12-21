@@ -102,10 +102,11 @@ Deno.test("tg-bot: HTTP → Telegram", async (t) => {
     );
 
     await t.step("1в: паспорт читается ключом службы и хранится между сообщениями", async () => {
-      const reads = supa.state.requests.filter((q) => q.path === "/rest/v1/rpc/club_profile");
+      const reads = supa.state.requests.filter((q) => q.path === "/rest/v1/rpc/club_profile_by_bot");
       assert.equal(reads.length, 1, "один запрос паспорта на несколько сообщений");
       assert.equal(reads[0].method, "POST");
       assert.equal(reads[0].auth, "Bearer test-service-role-key");
+      assert.deepEqual(reads[0].body, { p_bot: "kicksapp" }, "паспорт по имени своего бота");
     });
 
     await t.step("unknown callback only acknowledges", async () => {
@@ -169,13 +170,15 @@ Deno.test("tg-bot: HTTP → Telegram", async (t) => {
 });
 
 Deno.test("tg-bot 1в: без паспорта и при ошибке базы тексты нейтральные, webhook работает", async (t) => {
-  for (const mode of ["empty", "error"] as const) {
+  for (const mode of ["empty", "error", "no-bot-name"] as const) {
     await t.step(mode, async () => {
       const supa = createSupabaseFake();
       const telegram = createTelegramFake();
       if (mode === "empty") supa.state.clubProfile = [];
-      else supa.state.clubProfileError = "boom";
-      const fn = await startFunction("tg-bot", envFor(supa.url, telegram.url));
+      else if (mode === "error") supa.state.clubProfileError = "boom";
+      const env = envFor(supa.url, telegram.url);
+      if (mode === "no-bot-name") delete env.TELEGRAM_BOT_USERNAME;
+      const fn = await startFunction("tg-bot", env);
       try {
         const r = await postJson(fn.url, update("/start"), { "x-telegram-bot-api-secret-token": WEBHOOK_SECRET });
         assert.equal(r.res.status, 200);
@@ -187,6 +190,9 @@ Deno.test("tg-bot 1в: без паспорта и при ошибке базы �
         const second = telegram.state.calls[1].body;
         assert.equal(second?.text, beforeStartText(null));
         assert.ok(!JSON.stringify(second).includes("t.me/"), "без ссылки на канал");
+        if (mode === "no-bot-name") {
+          assert.equal(supa.state.requests.filter((q) => q.path.includes("club_profile")).length, 0, "без имени бота паспорт не читается");
+        }
       } finally {
         await fn.close();
         await telegram.close();
