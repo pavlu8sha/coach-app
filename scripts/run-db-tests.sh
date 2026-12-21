@@ -1000,8 +1000,9 @@ else echo "not ok - rollback 0281 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb81"
 preflight_partial "без 0282" '0282_fee_pay_request_id' 0282_fee_pay_request_id
 preflight_partial "без 0340" '0340_player_lifecycle' 0340_player_lifecycle
-preflight_partial "без 0359, 0360 и 0361" '0359_club_profile|0360_club_profile_short_logo|0361_club_profile_bot' 0359_club_profile 0360_club_profile_short_logo 0361_club_profile_bot
-preflight_partial "без 0360 и 0361" '0360_club_profile_short_logo|0361_club_profile_bot' 0360_club_profile_short_logo 0361_club_profile_bot
+# 0362 строится на паспорте 0359–0361 (bot_username, club_profile_save), поэтому на базе без них пропускается вместе с ними.
+preflight_partial "без 0359, 0360, 0361 и 0362" '0359_club_profile|0360_club_profile_short_logo|0361_club_profile_bot|0362_club_invite_login' 0359_club_profile 0360_club_profile_short_logo 0361_club_profile_bot 0362_club_invite_login
+preflight_partial "без 0360, 0361 и 0362" '0360_club_profile_short_logo|0361_club_profile_bot|0362_club_invite_login' 0360_club_profile_short_logo 0361_club_profile_bot 0362_club_invite_login
 preflight_partial "без 0361 и 0362" '0361_club_profile_bot|0362_club_invite_login' 0361_club_profile_bot 0362_club_invite_login
 preflight_partial "без 0362" '0362_club_invite_login' 0362_club_invite_login
 preflight_partial "без 0362 и 0363" '0362_club_invite_login|0363_club_isolation_base' 0362_club_invite_login 0363_club_isolation_base
