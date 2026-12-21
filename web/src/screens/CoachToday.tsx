@@ -45,7 +45,7 @@ function useBlock<T>(block: Block, revision: number, isActorCurrent: IsCurrent) 
         res = await supabase.rpc('coach_today', args);
       } else {
         res = await supabase.rpc('coach_today_schedule', args);
-        // Old DB before 0363: only an absent endpoint allows the old report.
+        // Old DB before 0366: only an absent endpoint allows the old report.
         if (valid() && res.error?.code === 'PGRST202') res = await supabase.rpc('coach_today', args);
       }
       if (!valid()) return;

@@ -1,4 +1,4 @@
--- pgTAP: перенесённое и внеплановое занятие (#1020, 0363). Условия: docs/acceptance/session-moved-unscheduled-1020.md. Фикстуры вымышленные.
+-- pgTAP: перенесённое и внеплановое занятие (#1020, 0366). Условия: docs/acceptance/session-moved-unscheduled-1020.md. Фикстуры вымышленные.
 -- Даты от сегодняшнего дня по Тбилиси (T). У G1 один групповой слот в день недели W = день недели T-9 (то же у T-2, T-16, T+5, T+12).
 begin;
 create extension if not exists pgtap;

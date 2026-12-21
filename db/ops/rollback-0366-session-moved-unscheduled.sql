@@ -1,4 +1,4 @@
--- Rollback 0363 (#1020): restore the released 0353 parent calendar and previous session/history RPCs.
+-- Rollback 0366 (#1020): restore the released 0353 parent calendar and previous session/history RPCs.
 -- Revert web first. Once moves or their audit entries exist, retain the schema and fix forward.
 begin;
 lock table public.sessions, public.session_move_log in access exclusive mode;
@@ -11,11 +11,11 @@ begin
       and p.proconfig = array['search_path=public, pg_temp']
       and pg_catalog.md5(p.prosrc) = '9bd428a0acf1cee4b4036352f7acbcbf'
   ) then
-    raise exception 'parent_calendar does not match migration 0363';
+    raise exception 'parent_calendar does not match migration 0366';
   end if;
   if exists (select 1 from public.sessions where moved_from is not null)
      or exists (select 1 from public.session_move_log) then
-    raise exception '0363 rollback would discard session move history; fix forward';
+    raise exception '0366 rollback would discard session move history; fix forward';
   end if;
 end
 $calendar_rollback$;

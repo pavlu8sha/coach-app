@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0363 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0366 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -970,7 +970,7 @@ with m(migration, applied) as (values
       where not exists (select from pg_catalog.pg_attribute a join pg_catalog.pg_class c on c.oid=a.attrelid
         where a.attrelid=pg_catalog.to_regclass(expected.rel) and c.relkind='r'
           and a.attname=col.name and a.attnum>0 and not a.attisdropped and a.atttypid=expected.typ))),
-  ('0363_session_moved_unscheduled', coalesce((
+  ('0366_session_moved_unscheduled', coalesce((
     exists (select from pg_proc p where p.oid = to_regprocedure('public.coach_today_schedule(text)')
       and p.prosecdef and p.provolatile = 's' and p.prorettype = 'jsonb'::regtype
       and p.proconfig = array['search_path=""'] and p.proargnames = array['p_block']

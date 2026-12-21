@@ -1,7 +1,7 @@
--- 0363: перенесённое и внеплановое занятие группы из «Отметки → Другая группа» (#1020).
+-- 0366: перенесённое и внеплановое занятие группы из «Отметки → Другая группа» (#1020).
 -- Решение владельца 15.12.2026: перенос заменяет явно связанную исходную тренировку; за одно посещение списываем не более одного раза;
 -- внеплановая тренировка остаётся отдельным занятием. Условия: docs/acceptance/session-moved-unscheduled-1020.md.
--- Тесты: db/tests/rls_session_special_1020_test.sql. Откат: db/ops/rollback-0363-session-moved-unscheduled.sql.
+-- Тесты: db/tests/rls_session_special_1020_test.sql. Откат: db/ops/rollback-0366-session-moved-unscheduled.sql.
 --  * sessions.moved_from: исходный день перенесённого занятия; один исходный день заменяется не больше одного раза (уникальный индекс).
 --  * session_special_open(g, d, t, cls, from_day): особое занятие с проверкой клуба (roster_access_ok); перенос только для дня без отметок,
 --    пустая сессия исходного дня удаляется; повтор возвращает то же занятие. open_session_special (0120) вызывает её же.
@@ -12,7 +12,7 @@
 --  * session_move_candidates(g, d): дни для выбора исходного (±14 дней) с состоянием free / cancelled / marked / moved.
 --  * parent_calendar (0353 + переносы) и player_training_history (0200): названия перенесённой и внеплановой тренировки,
 --    будущий перенесённый день показывается отменённым «перенесена на ДД.ММ». Остальные тела без изменений.
--- Данные не меняются: колонка добавляется пустой. Применять в SQL Editor целиком, сначала db/ops/preflight.sql (строка 0363).
+-- Данные не меняются: колонка добавляется пустой. Применять в SQL Editor целиком, сначала db/ops/preflight.sql (строка 0366).
 begin;
 
 -- 0353 is already in production and runs first on a fresh installation.
@@ -26,14 +26,14 @@ begin
       and p.proconfig = array['search_path=public']
       and pg_catalog.md5(p.prosrc) = 'd4685bdd34f6d53c1dcd7ff9f6aa7d9b'
   ) then
-    raise exception '0363 requires the unmodified 0353 parent_calendar';
+    raise exception '0366 requires the unmodified 0353 parent_calendar';
   end if;
   if pg_catalog.to_regclass('public.session_move_log') is not null
     or exists (
       select 1 from pg_catalog.pg_attribute
       where attrelid = 'public.sessions'::regclass and attname = 'moved_from' and not attisdropped
     ) then
-    raise exception '0363 found an existing special-session installation; stop and reconcile';
+    raise exception '0366 found an existing special-session installation; stop and reconcile';
   end if;
 end
 $calendar_prerequisite$;
@@ -685,7 +685,7 @@ for each row execute function public.attendance_special_not_future();
 
 
 -- 0318 and 0356 remain byte-for-byte unchanged. Only the schedule uses this
--- 0363 RPC; the two existing nearest-match endpoints keep their contract.
+-- 0366 RPC; the two existing nearest-match endpoints keep their contract.
 create function public.coach_today_schedule(p_block text) returns jsonb
 language plpgsql stable security definer set search_path = '' as $today$
 declare
