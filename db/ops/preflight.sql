@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0382 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0383 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1222,6 +1222,11 @@ with m(migration, applied) as (values
       and p.prosrc like '%my_club()%' and p.prosrc not like '%from clubs order by id%')
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.points_rules_save(date,jsonb,text)')
       and p.prosrc like '%my_club()%' and p.prosrc not like '%from clubs order by id%')
+  ), false)),
+  ('0383_club_isolation_points_check', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.points_consistency(boolean)') and p.prosrc like '%my_club()%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.points_consistency_run(boolean)') and p.prosrc like '%(c is null or%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.extra_set_paid(uuid,uuid,boolean,text,numeric,date)') and p.prosrc like '%assert_my_club%')
   ), false))
 ),
 overrides(migration, status) as (
