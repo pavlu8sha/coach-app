@@ -1,13 +1,16 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fake, supabase } from '../test/fakeSupabase';
 import Payments from './Payments';
+import App from '../App';
+import { mockShellAuth } from '../test/shellAuth';
 
 describe('Ошибка загрузки задолженности родителя', () => {
   beforeEach(() => {
     fake.reset();
     fake.db.player_guardians = [{ user_id: 'u', consent_revoked_at: null, players: { id: 'p1', full_name: 'Аня' } }];
     fake.db.payments = [];
+    fake.db.payment_info = [];
   });
 
   it('не выдает ошибку RPC за отсутствие долга и позволяет повторить загрузку', async () => {
@@ -130,4 +133,83 @@ describe('Ошибка загрузки задолженности родите�
     else expect(screen.getByRole('alert')).toHaveTextContent('Не удалось загрузить задолженность');
   });
 
+  it('сохраняет подтвержденную историю отдельно и не записывает 0351 в оплаты или долги', async () => {
+    fake.rpc.parent_debts = () => ({ error: { message: 'Synthetic debt outage' } });
+    fake.rpc.parent_dues_with_payment_status = () => [
+      { player_id: 'p1', kind: 'extra', title: 'Тестовая тренировка', on_date: '2026-12-05', due: '40', paid: '0', confirmed_paid: '0', debt: '0', waived: '40' },
+      { player_id: 'p1', kind: 'own_visit', title: 'Тестовый визит', on_date: '2026-12-05', due: '20', paid: '0', confirmed_paid: '0', debt: '0', waived: '20' },
+    ];
+    fake.rpc.parent_payment_history = () => ({ snapshot: 'synthetic-v1', changed: false, rows: [
+      { kind: 'equipment', purpose: 'Тестовая форма', subscription_month: null, paid_on: '2026-12-01', amount: 55, method: 'cash' },
+    ] });
+    render(<Payments />);
+    fireEvent.click(await screen.findByRole('button', { name: 'История платежей: Аня' }));
+    expect(await screen.findByText(/Тестовая форма/)).toBeInTheDocument();
+    expect(screen.getByText('Закрыто без оплаты: 40 ₾')).toBeInTheDocument();
+    expect(screen.getByText(/закрыто без оплаты 20 ₾/)).toBeInTheDocument();
+    expect(screen.queryByText(/К оплате:/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Оплаты по другим видам')).not.toBeInTheDocument();
+
+    fake.rpc.parent_debts = () => [];
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить загрузку' }));
+    await waitFor(() => expect(screen.queryByText('Не удалось загрузить задолженность')).not.toBeInTheDocument());
+    expect(screen.getByText(/Тестовая форма/)).toBeInTheDocument();
+    expect(screen.getByText('Закрыто без оплаты: 40 ₾')).toBeInTheDocument();
+    expect(fake.rpcCalls('parent_payment_history')).toHaveLength(1);
+  });
+
+  it('скрывает старую карточку сразу после подтверждения другого аккаунта, до ответа my_children', async () => {
+    fake.db.payments = [{ player_id: 'p1', amount: 165, paid_on: '2026-09-05' }];
+    fake.rpc.parent_dues_with_payment_status = () => ({ error: { message: 'Synthetic debt outage' } });
+    render(<Payments />);
+    expect(await screen.findByText('165 ₾')).toBeInTheDocument();
+    fake.user = { id: 'u2' };
+    let links!: (rows: unknown) => void;
+    fake.rpc.my_children = () => new Promise(resolve => { links = resolve; });
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить загрузку' }));
+    expect(await screen.findByRole('status', { name: 'Загрузка' })).toBeInTheDocument();
+    expect(screen.queryByText('165 ₾')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /История платежей/ })).not.toBeInTheDocument();
+    await act(async () => links([]));
+    expect(await screen.findByText(/Оплаты появятся, когда администратор подтвердит связь/)).toBeInTheDocument();
+  });
+
+  it('через App: смена аккаунта убирает открытую историю до завершения старого запроса', async () => {
+    fake.db.users = [
+      { id: 'u', chosen_role: 'parent', is_admin: false },
+      { id: 'u2', chosen_role: 'parent', is_admin: false },
+    ];
+    fake.db.player_guardians.push({ user_id: 'u2', players: { id: 'p2', full_name: 'Борис' } });
+    fake.db.payments = [{ player_id: 'p1', amount: 165, paid_on: '2026-09-05' }];
+    fake.rpc.parent_debts = () => [];
+    fake.rpc.parent_dues_with_payment_status = () => ({ error: { message: 'Synthetic outage' } });
+    fake.rpc.parent_payment_history = () => ({ snapshot: 'synthetic-v1', changed: false, rows: [
+      { kind: 'equipment', purpose: 'Старая тестовая форма', subscription_month: null, paid_on: '2026-12-01', amount: 55, method: 'cash' },
+    ] });
+    const auth = mockShellAuth();
+    try {
+      render(<App />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Оплата' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'История платежей: Аня' }));
+      expect(await screen.findByText(/Старая тестовая форма/)).toBeInTheDocument();
+
+      let oldDues!: (rows: unknown) => void;
+      fake.rpc.parent_dues_with_payment_status = () => new Promise(resolve => { oldDues = resolve; });
+      fireEvent.click(screen.getByRole('button', { name: 'Повторить загрузку' }));
+      await waitFor(() => expect(oldDues).toBeTypeOf('function'));
+      expect(screen.getByText(/Старая тестовая форма/)).toBeInTheDocument();
+      await auth.change('SIGNED_IN', 'u2');
+      expect(screen.queryByText(/Старая тестовая форма/)).not.toBeInTheDocument();
+      fake.rpc.parent_dues_with_payment_status = () => [];
+      fireEvent.click(await screen.findByRole('button', { name: 'Оплата' }));
+      expect(await screen.findByRole('button', { name: 'История платежей: Борис' })).toBeInTheDocument();
+
+      await act(async () => oldDues([{ player_id: 'p1', kind: 'extra', title: 'Запоздалый старый долг', due: 90, paid: 0, debt: 90 }]));
+      expect(screen.queryByText('Запоздалый старый долг')).not.toBeInTheDocument();
+      expect(screen.queryByText(/Старая тестовая форма/)).not.toBeInTheDocument();
+      expect(screen.queryByText('165 ₾')).not.toBeInTheDocument();
+    } finally {
+      auth.restore();
+    }
+  });
 });

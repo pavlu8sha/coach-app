@@ -101,3 +101,18 @@ describe('«Цены» (администратор)', () => {
     await waitFor(() => expect(fake.calls.some(c => c.kind === 'delete' && c.name === 'prices')).toBe(true));
   });
 });
+
+it('#727: реестр включает выбранный филиал в подтверждение и RPC', async () => {
+  seedPay();
+  fake.rpc.payment_intake_branches = () => ['Isani', 'Ortachala'];
+  fake.rpc.payment_add_at_branch = () => ({ id: 'pmt', duplicate: false });
+  await openPlayer();
+  fireEvent.change(screen.getByLabelText(/Сумма/), { target: { value: '25' } });
+  fireEvent.change(screen.getByLabelText(/^Способ/), { target: { value: 'Наличные' } });
+  fireEvent.change(await screen.findByLabelText('Филиал приема'), { target: { value: 'Ortachala' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Внести платеж' }));
+  const dlg = await screen.findByRole('dialog');
+  expect(dlg).toHaveTextContent('Ortachala');
+  fireEvent.click(within(dlg).getByRole('button', { name: 'Записать платеж' }));
+  await waitFor(() => expect(fake.rpcCalls('payment_add_at_branch')[0]).toMatchObject({ pid: 'p1', amt: 25, branch: 'Ortachala' }));
+});

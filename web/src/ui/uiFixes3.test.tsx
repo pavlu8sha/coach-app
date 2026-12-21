@@ -17,6 +17,8 @@ describe('Правки верстки по скриншотам (часть 3)',
   it('переключатель из трех пунктов остается прежним', () => {
     render(<Segmented label="Три" value="a" onChange={() => {}} items={[{ value: 'a', label: 'А' }, { value: 'b', label: 'Б' }, { value: 'c', label: 'В' }]} />);
     expect(screen.getByRole('tablist', { name: 'Три' }).className).toBe('ks-seg');
+    const selected = screen.getByRole('tab', { name: 'А', selected: true });
+    expect(selected).not.toHaveAttribute('aria-pressed');
   });
   it('строка с меню «⋯» поднимается над соседями, включая обертку прямого ребенка .page', () => {
     expect(css).toMatch(/\.ks-row:has\(\.ks-more-menu\)[^{]*\.page > :has\(\.ks-more-menu\) \{[^}]*position: relative[^}]*z-index: 50/);
