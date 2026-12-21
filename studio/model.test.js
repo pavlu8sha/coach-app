@@ -55,3 +55,44 @@ test("each exercise has two translations and the illustrated player count", () =
     );
   }
 });
+import { actualPlan, readWorkspace, validDay } from "./model.js";
+test("history is independent, skipped blocks excluded, actual durations retained", () => {
+  const result = actualPlan(p, [13, 0, 10]);
+  assert.deepEqual(
+    result.blocks.map((b) => b.min),
+    [13, 10],
+  );
+  result.blocks[0].note = "New";
+  assert.equal(p.blocks[0].note, "");
+  for (const bad of [[0, 0, 0], [2], [-2, 0, 1]])
+    assert.throws(() => actualPlan(p, bad));
+});
+test("history rejects invalid dates and unknown drill references", () => {
+  assert.equal(validDay("2024-02-29"), true);
+  assert.equal(validDay("2025-02-29"), false);
+  const raw = JSON.stringify({
+    own: [],
+    log: [{ plan: p, day: "2026-01-01", review: "", team: "Test" }],
+  });
+  assert.equal(readWorkspace(raw, drills).log.length, 1);
+  assert.throws(() => readWorkspace(raw, []));
+});
+test("saved diagrams accept coordinates only", () => {
+  const drill = {
+    ...drills[0],
+    id: "mine-1",
+    markers: "",
+    nets: "",
+    ball: "",
+    goals: 0,
+    level: 1,
+  };
+  for (const k of ["name", "rules", "goal", "cue", "easy", "hard"])
+    drill[k] = drill[k].split("|")[0];
+  const encode = () => JSON.stringify({ own: [drill], log: [] });
+  assert.equal(readWorkspace(encode(), drills).own.length, 1);
+  for (const invalid of ["302,45", '"', "1,1;2,2", "1,1 2,3 html"]) {
+    drill.pass = invalid;
+    assert.throws(() => readWorkspace(encode(), drills));
+  }
+});

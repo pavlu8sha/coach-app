@@ -84,14 +84,23 @@ function pitch(d) {
             return `<polyline points="${p}" stroke="white" stroke-width="2.3" fill="none" stroke-dasharray="${dash ? "6 4" : "none"}"/><path transform="translate(${x} ${y}) rotate(${(Math.atan2(y - b, x - a) * 180) / Math.PI})" d="M0 0L-9 -5V5Z" fill="white"/>`;
           })
           .join("");
-  return `<svg class="pitch" viewBox="0 0 300 150" role="img" aria-label="${t(d.name)}"><rect width="300" height="150" fill="#288369"/>${[0, 60, 120, 180, 240].map((x) => `<rect x="${x}" width="30" height="150" fill="#20785e"/>`).join("")}<g stroke="#ffffff66" stroke-width="1.4" fill="none"><rect x="13" y="11" width="274" height="128"/><circle cx="150" cy="75" r="24"/><path d="M150 11V139M13 41H48V109H13M287 41H252V109H287"/></g>${paths(d.pass, false)}${paths(d.run, true)}${dots(d.markers, "#ffd14d", 4)}${dots(d.team, "#163259", 9)}${dots(d.opponents, "#ff613c", 9)}</svg>`;
+  return `<svg class="pitch" viewBox="0 0 300 150" role="img" aria-label="${esc(t(d.name))}"><rect width="300" height="150" fill="#288369"/>${[0, 60, 120, 180, 240].map((x) => `<rect x="${x}" width="30" height="150" fill="#20785e"/>`).join("")}<g stroke="#ffffff66" stroke-width="1.4" fill="none"><rect x="13" y="11" width="274" height="128"/><circle cx="150" cy="75" r="24"/><path d="M150 11V139M13 41H48V109H13M287 41H252V109H287"/></g>${paths(d.pass, false)}${paths(d.run, true)}${dots(d.markers, "#ffd14d", 4)}${dots(d.team, "#163259", 9)}${dots(d.opponents, "#ff613c", 9)}${dots(d.ball, "#111", 4)}${(
+    d.nets || ""
+  )
+    .split(" ")
+    .filter(Boolean)
+    .map((p) => {
+      const [x, y] = p.split(",");
+      return `<rect x="${x - 6}" y="${y - 9}" width="12" height="18" stroke="white" stroke-width="2" fill="#ffffff40"/>`;
+    })
+    .join("")}</svg>`;
 }
 const meta = (d) =>
   `U${d.age}+　·　${d.size} ${t("игр.|players")}　·　${mins(d.min)}`;
 const gear = (d) =>
-  `${d.field} ${t("м|m")} · ${t("Мячи|Balls")} × ${d.balls} · ${t("Фишки|Cones")} × ${d.cones} · ${t("Манишки|Bibs")} × ${d.bibs}${d.id === "match" ? t(" · Ворота × 2| · Goals × 2") : ""}`;
+  `${esc(d.field)} ${t("м|m")} · ${t("Мячи|Balls")} × ${d.balls} · ${t("Фишки|Cones")} × ${d.cones} · ${t("Манишки|Bibs")} × ${d.bibs}${d.goals ? t(" · Ворота × | · Goals × ") + d.goals : d.id === "match" ? t(" · Ворота × 2| · Goals × 2") : ""}`;
 const detail = (d) =>
-  `<b>${t(d.goal)}</b><p>${t(d.rules)}</p><p>${t("Вопрос|Question")} · ${t(d.cue)}</p><p>− ${t(d.easy)}<br>+ ${t(d.hard)}</p>`;
+  `<b>${esc(t(d.goal))}</b><p>${esc(t(d.rules))}</p><p>${t("Вопрос|Question")} · ${esc(t(d.cue))}</p><p>− ${esc(t(d.easy))}<br>+ ${esc(t(d.hard))}</p>`;
 const legend =
   "Сплошная линия — пас или удар, пунктир — движение. Размеры и инвентарь на одну площадку.|Solid line for pass or shot, dashed for movement. Dimensions and gear per grid.";
 function modal(html) {
@@ -104,12 +113,19 @@ function browse() {
     "Упражнения|Exercises",
     "Мои планы|My plans",
     "База знаний|Guides",
+    "Журнал|History",
   ]
     .map((s, i) => btn("tab:" + i, s, i === page ? "on" : ""))
     .join("");
   $("#lang").textContent = en ? "RU" : "EN";
   const root = $("#browse");
-  root.innerHTML = `<h1>${t(["Библиотека упражнений|Exercise library", "Мои планы|My plans", "База знаний|Guides"][page])}</h1>`;
+  root.innerHTML = `<h1>${t(["Библиотека упражнений|Exercise library", "Мои планы|My plans", "База знаний|Guides", "Журнал|History"][page])}</h1>`;
+  if (workspaceError)
+    root.innerHTML += `<div class="warn">${t("Личные данные не загружены|Personal library unavailable")} ${btn("retry", "Повторить|Retry")}</div>`;
+  if (page === 3) {
+    if (!workspaceError) root.innerHTML += journal();
+    return;
+  }
   if (page === 1) {
     root.innerHTML += failed
       ? btn("retry", "Повторить|Retry")
@@ -131,6 +147,8 @@ function browse() {
       .join("");
     return;
   }
+  if (!workspaceError)
+    root.innerHTML += `<div class="creation">${btn("create", "＋ Нарисовать упражнение|＋ Draw exercise", "primary")}${btn("mine", "Мои|Mine", mineOnly ? "dark" : "")}</div>`;
   root.innerHTML += `<div class="row"><input id="search" type="search" value="${esc(query)}" placeholder="${t("Поиск|Search")}" aria-label="${t("Поиск|Search")}">${btn("fit", "По составу и возрасту|Match squad", fits ? "dark" : "")}</div><div class="filters">${topics.map((s, i) => btn("topic:" + i, s, i === topic ? "dark" : "")).join("")}</div><div class="options"><select id="level" aria-label="${t("Уровень|Level")}">${levels.map((l, i) => `<option value="${i}" ${level === i ? "selected" : ""}>${t(l)}</option>`).join("")}</select><select id="duration" aria-label="${t("Время|Time")}">${[0, 10, 15, 20].map((n) => `<option value="${n}" ${maxTime === n ? "selected" : ""}>${n ? t("До |Up to ") + mins(n) : t("Любое время|Any duration")}</option>`).join("")}</select></div><div class="grid"></div>`;
   cards();
 }
@@ -140,6 +158,7 @@ function cards() {
     drills
       .filter(
         (d) =>
+          (!mineOnly || d.id.startsWith("mine-")) &&
           (!level || difficulty[d.id] === level) &&
           (!maxTime || d.min <= maxTime) &&
           (!topic || d.topic === topic) &&
@@ -158,7 +177,7 @@ function cards() {
       )
       .map(
         (d) =>
-          `<article class="card"><button class="view" data-a="view:${d.id}">${pitch(d)}<small>${t(topics[d.topic])}</small><strong>${t(d.name)}</strong><span>${meta(d)}</span></button>${btn("add:" + d.id, "+", "add", "Добавить|Add")}</article>`,
+          `<article class="card"><button class="view" data-a="view:${d.id}">${pitch(d)}<small>${t(topics[d.topic])}</small><strong>${esc(t(d.name))}</strong><span>${meta(d)}</span></button>${btn("add:" + d.id, "+", "add", "Добавить|Add")}</article>`,
       )
       .join("") ||
     `<article>${t("Нет совпадений|No matches")}<p>${btn("reset", "Сбросить фильтры|Clear filters")}</p></article>`;
@@ -204,20 +223,20 @@ function panel() {
    stats()
      .rows.map(
        (r, i) => `<div class="block">
- <div class="row"><b>${i + 1}. ${r.d ? t(r.d.name) : t("Свой блок|Custom block")}</b>${btn("remove:" + i, "×", "", "Убрать|Remove")}</div>
+ <div class="row"><b>${i + 1}. ${r.d ? esc(t(r.d.name)) : t("Свой блок|Custom block")}</b>${btn("remove:" + i, "×", "", "Убрать|Remove")}</div>
  <div class="row"><span class="stamp"></span><input type="number" value="${r.min}" min="1" max="180" required aria-label="${t("Минуты|Minutes")}" data-min="${i}"> ${t("мин|min")} ${i ? btn("up:" + i, "↑", "", "Выше|Move up") : ""}${i < plan.blocks.length - 1 ? btn("down:" + i, "↓", "", "Ниже|Move down") : ""}</div>
- <div class="warn"></div><textarea rows="1" data-note="${i}" aria-label="${t("Заметки|Notes")}" placeholder="${t("Заметки, роли, переходы|Notes, roles, transitions")}">${esc(r.note)}</textarea></div>`,
+ ${r.d ? btn("redraw:" + i, "Схема и описание|Diagram and description", "diagramLink") : ""}<div class="warn"></div><textarea rows="1" data-note="${i}" aria-label="${t("Заметки|Notes")}" placeholder="${t("Заметки, роли, переходы|Notes, roles, transitions")}">${esc(r.note)}</textarea></div>`,
      )
      .join("") ||
    `<div class="empty"><b>${t("Начните с упражнения|Start with an exercise")}</b><p>${t("Нажмите + на карточке или загрузите пример на 60 минут.|Tap + on a card or load a 60-minute example.")}</p>${btn("demo", "Попробовать пример →|Try an example →")}</div>`
  }</div>
  ${btn("custom", "+ Свой блок или пауза|+ Custom block or break", "wide")}
- <div class="row actions">${btn("save", active < 0 ? "Сохранить|Save" : "Обновить|Update", "dark") + btn("print", "Конспект / PDF|Plan / PDF", "primary")}</div><small id="state"></small>`;
+ <div class="row actions">${btn("save", active < 0 ? "Сохранить|Save" : "Обновить|Update", "dark") + btn("print", "Конспект / PDF|Plan / PDF", "primary")}</div>${btn("record", "Записать в журнал|Log session", "wide")}<small id="state"></small>`;
   refresh();
 }
 function kit(rows) {
   const { balls, cones, bibs, goals } = equipment(rows);
-  if (!balls) return "";
+  if (!balls && !cones && !bibs && !goals) return "";
   return `<p class="kit">${t("Для полных групп без своих блоков|Full grids, excluding custom blocks")}<br>${t("Мячи|Balls")} × ${balls} · ${t("Фишки|Cones")} × ${cones} · ${t("Манишки|Bibs")} × ${bibs}${goals ? t(" · Ворота| · Goals") + " × " + goals : ""}</p>`;
 }
 function refresh() {
@@ -258,17 +277,45 @@ function printPlan() {
   $("#paper").innerHTML =
     `<b>TOUCHLINE　 /　 U${plan.age} · ${plan.players} ${t("игроков|players")} · ${total} / ${mins(plan.time)}</b>
  <h1>${esc(plan.title) || t("План занятия|Session plan")}</h1><p>${esc(plan.goal)}</p><p>${t(legend)}</p>${kit(rows)}
- ${rows.map((r) => `<article><h2>${r.start}–${r.end}　${r.d ? t(r.d.name) : t("Свой блок|Custom block")}</h2>${r.d ? pitch(r.d) + "<p>" + r.groups + " × " + r.d.size + " · " + gear(r.d) + "</p>" + detail(r.d) : ""}<b>${warning(r)}</b><p class="note">${esc(r.note)}</p></article>`).join("")}`;
+ ${rows.map((r) => `<article><h2>${r.start}–${r.end}　${r.d ? esc(t(r.d.name)) : t("Свой блок|Custom block")}</h2>${r.d ? pitch(r.d) + "<p>" + r.groups + " × " + r.d.size + " · " + gear(r.d) + "</p>" + detail(r.d) : ""}<b>${warning(r)}</b><p class="note">${esc(r.note)}</p></article>`).join("")}`;
   window.print();
 }
 function action(cmd) {
   const [a, id] = cmd.split(":"),
     i = Number(id),
     d = byId(id);
+  if (a === "mine") {
+    mineOnly = !mineOnly;
+    browse();
+    return;
+  }
+  if (["create", "variant", "redraw"].includes(a)) {
+    const bad = $("aside :invalid");
+    if (bad) return bad.reportValidity();
+    return a === "redraw" ? editor(byId(plan.blocks[i].id), i) : editor(d);
+  }
+  if (a === "record") {
+    const bad = $("aside :invalid");
+    if (bad) return bad.reportValidity();
+    return record();
+  }
+  if (a === "repeat") return replace(workspace.log[i].plan);
+  if (a === "forget") {
+    if (confirm(t("Удалить запись журнала?|Delete history entry?"))) {
+      modal('<div role="alert"></div>');
+      if (
+        persist({ ...workspace, log: workspace.log.filter((_, j) => j !== i) })
+      ) {
+        dialog.close();
+        browse();
+      }
+    }
+    return;
+  }
   if (a === "close") return dialog.close();
   if (a === "view")
     return modal(
-      `<small>${meta(d)} · ${t(levels[difficulty[d.id]])}</small><h2>${t(d.name)}</h2>${pitch(d)}<p>${t(legend)}</p><p>${gear(d)}</p>${detail(d)}${btn("add:" + id, "+ Добавить в план|+ Add to plan", "primary wide")}`,
+      `<small>${meta(d)} · ${t(levels[difficulty[d.id]])}</small><h2>${esc(t(d.name))}</h2>${pitch(d)}<p>${t(legend)}</p><p>${gear(d)}</p>${detail(d)}${btn("variant:" + id, "Изменить на доске · копия|Edit on board · copy", "wide")}${btn("add:" + id, "+ Добавить в план|+ Add to plan", "primary wide")}`,
     );
   if (a === "tab") {
     page = i;
@@ -277,6 +324,7 @@ function action(cmd) {
     return;
   }
   if (a === "retry") {
+    initWorkspace();
     load();
     browse();
     return;
@@ -285,6 +333,7 @@ function action(cmd) {
     if (a === "topic") topic = i;
     else if (a === "fit") fits = !fits;
     else {
+      mineOnly = false;
       topic = 0;
       level = 0;
       maxTime = 0;
@@ -416,6 +465,17 @@ document.addEventListener("input", (e) => {
     cards();
     return;
   }
+  if (el.id === "findLog") {
+    document
+      .querySelectorAll(".entry")
+      .forEach(
+        (node) =>
+          (node.hidden = !node.textContent
+            .toLowerCase()
+            .includes(el.value.trim().toLowerCase())),
+      );
+    return;
+  }
   if (!el.closest("aside")) return;
   dirty = true;
   notice("");
@@ -428,11 +488,12 @@ document.addEventListener("input", (e) => {
   refresh();
 });
 window.addEventListener("beforeunload", (e) => {
-  if (dirty) {
+  if (dirty || (dialog.querySelector("form") && dialog.open)) {
     e.preventDefault();
     e.returnValue = true;
   }
 });
+initWorkspace();
 load();
 browse();
 panel();

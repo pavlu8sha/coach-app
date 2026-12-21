@@ -499,3 +499,138 @@ select {
     print-color-adjust: exact;
   }
 }
+.creation {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 15px;
+}
+dialog:has(#draw) {
+  width: min(96vw, 1040px);
+}
+dialog form label {
+  display: block;
+  font-size: 14px;
+  color: #49586a;
+  margin: 8px 0;
+}
+dialog form input,
+dialog form select {
+  width: 100%;
+  max-width: 100%;
+  display: block;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font-size: 16px;
+  padding: 10px;
+  margin-top: 4px;
+  color: #192637;
+}
+#logForm label.row {
+  display: flex;
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+#logForm label.row input {
+  width: 80px;
+  flex: none;
+}
+#draw {
+  display: grid;
+  grid-template-columns: 1.7fr 1fr;
+  gap: 20px;
+}
+#tools,
+.pair,
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+#tools button {
+  padding: 9px;
+}
+#field {
+  touch-action: none;
+  cursor: crosshair;
+  user-select: none;
+  overflow: hidden;
+  border-radius: 12px;
+  margin: 12px 0;
+}
+#field svg {
+  pointer-events: none;
+}
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.pair label {
+  margin: 0;
+  min-width: 0;
+}
+footer {
+  grid-column: 1/-1;
+  justify-content: flex-end;
+  align-items: center;
+}
+[role="alert"] {
+  color: #ad3519;
+}
+.canvas,
+.description {
+  min-width: 0;
+}
+summary {
+  cursor: pointer;
+  padding: 7px 0;
+}
+.entry .pitch {
+  max-width: 420px;
+}
+dialog .wide {
+  margin-top: 8px;
+}
+@media (max-width: 950px) {
+  nav {
+    gap: 7px;
+  }
+  .bar {
+    gap: 2%;
+  }
+}
+@media (max-width: 780px) {
+  nav {
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+  #draw {
+    display: block;
+  }
+  footer {
+    margin-top: 12px;
+  }
+  #tools button {
+    padding: 8px;
+    font-size: 13px;
+  }
+  dialog:has(#draw) {
+    padding: 13px;
+  }
+  .creation button {
+    font-size: 13px;
+  }
+  nav button {
+    font-size: 12px;
+  }
+}
+.diagramLink {
+  border: 0;
+  padding: 5px 0;
+  color: #127255;
+  font-weight: bold;
+}
+#draw textarea,
+#draw input {
+  font-size: 16px;
+}

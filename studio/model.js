@@ -53,9 +53,81 @@ export function equipment(rows) {
   for (const { d, groups } of rows) {
     if (!d) continue;
     for (const k of Object.keys(counts)) {
-      const perGrid = k === "goals" ? (d.id === "match" ? 2 : 0) : d[k];
+      const perGrid =
+        k === "goals" ? (d.goals ?? (d.id === "match" ? 2 : 0)) : d[k];
       counts[k] = Math.max(counts[k], groups * perGrid);
     }
   }
   return counts;
+}
+export function validDay(s) {
+  if (typeof s !== "string" || !/^\d{4}-\d\d-\d\d$/.test(s)) return false;
+  const date = new Date(s + "T00:00:00Z");
+  return Number.isFinite(+date) && date.toISOString().slice(0, 10) === s;
+}
+export function readWorkspace(raw, base) {
+  if (raw === null) return { own: [], log: [] };
+  const { own, log } = JSON.parse(raw);
+  const ids = new Set();
+  const coords = (s, line) =>
+    typeof s === "string" &&
+    (!s ||
+      s.split(line ? ";" : " ").every((group) => {
+        const pairs = group.split(" ");
+        return (
+          (!line || pairs.length >= 2) &&
+          pairs.every((p) => {
+            if (!/^\d{1,3},\d{1,3}$/.test(p)) return false;
+            const [x, y] = p.split(",").map(Number);
+            return x <= 300 && y <= 150;
+          })
+        );
+      }));
+  if (!Array.isArray(own) || !Array.isArray(log))
+    throw Error("Invalid workspace");
+  for (const d of own) {
+    if (
+      typeof d.id !== "string" ||
+      !/^mine-\d+$/.test(d.id) ||
+      ids.has(d.id) ||
+      !["name", "rules", "goal", "field", "cue", "easy", "hard"].every(
+        (k) => typeof d[k] === "string" && !d[k].includes("|"),
+      ) ||
+      !["team", "opponents", "markers", "ball", "nets"].every((k) =>
+        coords(d[k], false),
+      ) ||
+      !["pass", "run"].every((k) => coords(d[k], true)) ||
+      !numberIn(d.min, 180) ||
+      !numberIn(d.age, 99) ||
+      !numberIn(d.size, 100) ||
+      !numberIn(d.topic, 5) ||
+      !numberIn(d.level, 3) ||
+      !["balls", "cones", "bibs", "goals"].every((k) => numberIn(d[k] + 1, 101))
+    )
+      throw Error("Invalid exercise");
+    ids.add(d.id);
+  }
+  for (const entry of log) {
+    if (
+      !validDay(entry.day) ||
+      typeof entry.team !== "string" ||
+      typeof entry.review !== "string"
+    )
+      throw Error("Invalid session");
+  }
+  decode(JSON.stringify(log.map((e) => e.plan)), [...base, ...own]);
+  return { own, log };
+}
+export function actualPlan(p, minutes) {
+  if (
+    minutes.length !== p.blocks.length ||
+    !minutes.some(Boolean) ||
+    !minutes.every((n) => n === 0 || numberIn(n, 180))
+  )
+    throw Error("Invalid durations");
+  const result = structuredClone(p);
+  result.blocks = result.blocks
+    .map((b, i) => ({ ...b, min: minutes[i] }))
+    .filter((b) => b.min);
+  return result;
 }
