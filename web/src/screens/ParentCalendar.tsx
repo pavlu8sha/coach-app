@@ -80,10 +80,11 @@ function statusLabel(event: CalendarEvent) {
 }
 
 // heading=false: заголовок рисует экран-обертка («Расписание» родителя, #1044)
-export default function ParentCalendar({ heading = true }: { heading?: boolean } = {}) {
+export default function ParentCalendar({ heading = true, onOpenCamp }: { heading?: boolean; onOpenCamp?: (id: string, player: string, day: string) => void } = {}) {
   const [children, setChildren] = useState<Child[]>([]);
   // выбор ребенка, месяц и день живут в записи стека: уход на другую вкладку и возврат ничего не сбрасывают
-  const [playerId, setPlayerId] = useNavState('pc.child', '', { persist: { kind: 'uuid' } });
+  const [selectedChild, setPlayerId] = useNavState('pc.child', '', { persist: { kind: 'uuid' } });
+  const playerId = children.some(child => child.id === selectedChild) ? selectedChild : '';
   const todayKey = tbilisiNow().day;
   const [monthKey, setMonthKey] = useNavState('pc.month', todayKey.slice(0, 7) + '-01');
   const month = useMemo(() => dateFromKey(monthKey), [monthKey]);
@@ -246,6 +247,7 @@ export default function ParentCalendar({ heading = true }: { heading?: boolean }
   }, [month]);
 
   const selectedEvents = eventDays.get(selectedDate) ?? [];
+  const dayAdditions = additions?.scope === scope ? additions.rows : [];
   const shiftMonth = (delta: number) => {
     const next = new Date(month.getFullYear(), month.getMonth() + delta, 1);
     if (next < minMonth) return;
@@ -329,21 +331,32 @@ export default function ParentCalendar({ heading = true }: { heading?: boolean }
           <EmptyState icon="alert" title={tr('События не загрузились')} text={tr('Данные не удалось получить. Повтори попытку.')} action={{ label: tr('Повторить'), run: () => setRetry(n => n + 1) }} />
         ) : selectedEvents.length ? (
           <div style={{ display: 'grid', gap: 8 }}>
-            {selectedEvents.map(event => (
-              <article key={event.event_id} style={{ border: '1px solid var(--ks-border, #dadfec)', borderRadius: 12, background: 'var(--ks-surface, #fff)', padding: 12 }}>
-                <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
-                  <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                    <div style={{ fontWeight: 650 }}>{event.title}</div>
-                    <div style={{ color: 'var(--ks-text-muted, #5a6584)', fontSize: 13, marginTop: 4 }}>
-                      {[event.event_type === 'camp' ? tr('Сбор') : event.event_type === 'club_event' ? tr('Мероприятие') : null,
-                        eventTime(event), event.location ? canonicalLocation(event.location) : null].filter(Boolean).join(' · ') ||
-                        (event.event_type === 'match' ? matchLabel(event.event_id) : tr('Тренировка'))}
-                    </div>
-                  </div>
-                  <span style={{ maxWidth: '45%', flexShrink: 0, overflowWrap: 'anywhere', fontSize: 12, borderRadius: 999, padding: '4px 8px', background: 'var(--ks-primary-subtle, #dde4f6)', color: 'var(--ks-primary, #25335a)' }}>{statusLabel(event)}</span>
-                </div>
-              </article>
-            ))}
+            {selectedEvents.map(event => {
+              // Only the current child's server-confirmed addition can provide a route.
+              const camp = event.event_type === 'camp' && playerId && dayAdditions.includes(event) &&
+                (event.event_status === 'past' || event.event_status === 'upcoming')
+                ? /^camp:([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}):(\d{4}-\d{2}-\d{2})$/i.exec(event.event_id) : null;
+              const id = camp?.[2] === selectedDate ? camp[1] : null;
+              const open = id && onOpenCamp ? () => onOpenCamp(id, playerId, selectedDate) : undefined;
+              const Card = open ? 'button' : 'article';
+              return (
+                <Card key={event.event_id} {...(open ? { type: 'button' as const, onClick: open, 'aria-label': event.title } : {})}
+                  className={open ? 'family-calendar-event family-calendar-open' : 'family-calendar-event'}>
+                  <span className="family-calendar-row">
+                    <span className="family-calendar-copy">
+                      <span className="family-calendar-name">{event.title}</span>
+                      <span className="family-calendar-meta">
+                        {[event.event_type === 'camp' ? tr('Сбор') : event.event_type === 'club_event' ? tr('Мероприятие') : null,
+                          eventTime(event), event.location ? canonicalLocation(event.location) : null].filter(Boolean).join(' · ') ||
+                          (event.event_type === 'match' ? matchLabel(event.event_id) : tr('Тренировка'))}
+                      </span>
+                    </span>
+                    <span className="family-calendar-status">{statusLabel(event)}</span>
+                    {open && <span className="ks-chev family-calendar-arrow" aria-hidden="true" />}
+                  </span>
+                </Card>
+              );
+            })}
           </div>
         ) : additions?.scope !== scope ? <Loading rows={1} /> : additions.error ? null : (
           <EmptyState icon="calendar" title={tr('На этот день событий нет')} text={tr('Выбери другую дату или перейди к следующему месяцу.')} />
