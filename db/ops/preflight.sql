@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0356 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0364 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1060,6 +1060,11 @@ with m(migration, applied) as (values
       and p.prosrc like '%public.club_dues()%'
       and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
   ), false)),
+  ('0364_player_transfer_group', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.player_transfer_group(uuid,uuid,date,boolean)')
+      and not p.prosecdef and p.proconfig = array['search_path=public']
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+  ), false)),
   ('0356_coach_today_club_match', exists (
     select from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.coach_today_club_match()')
       and (select pg_catalog.count(*) from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='coach_today_club_match')=1
@@ -1112,6 +1117,10 @@ overrides(migration, status) as (
     when (select count(*) from pg_proc where pronamespace='public'::regnamespace and proname='coach_workspace') <> 0 then 'UNKNOWN'
     else 'NOT_APPLIED'
   end
+  union all select '0364_player_transfer_group', case
+    when coalesce((select applied from m where migration='0364_player_transfer_group'),false) then 'APPLIED'
+    when to_regprocedure('public.player_transfer_group(uuid,uuid,date,boolean)') is not null then 'UNKNOWN'
+    else 'NOT_APPLIED' end
   union all select '0356_coach_today_club_match', case
     when coalesce((select applied from m where migration='0356_coach_today_club_match'),false)
       and coalesce((select applied from m where migration='0318_coach_today'),false)

@@ -8,6 +8,7 @@ import { supabase } from '../lib/supabase';
 import { statusLabel, statusTone, type PlayerStatus } from '../lib/playerStatus';
 import { Pill } from '../ui/components';
 import PlayerGroupSince from './PlayerGroupSince';
+import PlayerTransferGroup from './PlayerTransferGroup';
 import { tr } from '../i18n';
 import { loadSexField, type Sex } from '../lib/playerSex';
 
@@ -63,6 +64,8 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
   // уже сохраненной записи, а не создание игрока или смену группы.
   const [sexRetry, setSexRetry] = useState<{ id: string | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // 0364: перевод в другую группу идет отдельным экраном; если функции в базе нет, поле «Группа» работает по-старому
+  const [transferMissing, setTransferMissing] = useState(false);
   const [dup, setDup] = useState<string | null>(null); // найден игрок с таким же именем: нужно подтверждение
   const [history, setHistory] = useState<{ fields: ProfileChange[]; jerseys: JerseyChange[] } | null>(null);
   // #864: пол для подписей «Играла / Не играла». null — поле еще не загружено или колонки нет (миграция 0335 не применена): поле скрыто
@@ -304,7 +307,7 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
       )}
       <label className="field">
         {tr('Группа')}
-        <select disabled={lockSavedFields} value={f.group_id ?? ''} onChange={e => setGroup(e.target.value)}>
+        <select disabled={lockSavedFields || (!isNew && !transferMissing)} value={f.group_id ?? ''} onChange={e => setGroup(e.target.value)}>
           <option value="">{tr('Без группы')}</option>
           {groups.map(g => (
             <option key={g.id} value={g.id}>
@@ -341,6 +344,9 @@ export default function PlayerEdit({ initial, groups, clubId, onDone, onCancel }
           {sexRetry ? tr('Закрыть') : tr('Отмена')}
         </button>
       </div>
+      {playerId && !sexRetry && !transferMissing && (
+        <PlayerTransferGroup playerId={playerId} playerName={f.full_name} groups={groups} currentGroupId={initial.group_id} locked={lockSavedFields || JSON.stringify(f) !== JSON.stringify(startForm) || jersey !== initialJerseyText || (sexStart !== null && sex !== sexStart)} onDone={finishIfMounted} onMissing={() => setTransferMissing(true)} />
+      )}
       {playerId && !sexRetry && <PlayerGroupSince playerId={playerId} groups={groups} />}
       {historyLines.length > 0 && (
         <details style={{ marginTop: 12 }}>
