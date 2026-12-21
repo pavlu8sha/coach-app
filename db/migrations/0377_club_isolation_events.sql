@@ -1,7 +1,7 @@
--- 0370 #1236 этап 3д: функции турниров сверяют клуб турнира (#772; docs/CLUB_ISOLATION_EVENTS_ACCEPTANCE.md, Т1–Т7).
--- Тела взяты из текущих определений (pg_get_functiondef на базе со всеми миграциями до 0369) и дополнены только
--- проверкой клуба (строка «0370:» через assert_my_club из 0369), фильтром списка и клубом нового турнира (event_create).
--- Откат: db/ops/rollback-0370-club-isolation-events.sql. Требует 0369 (assert_my_club).
+-- 0377 #1236 этап 3д: функции турниров сверяют клуб турнира (#772; docs/CLUB_ISOLATION_EVENTS_ACCEPTANCE.md, Т1–Т7).
+-- Тела взяты из текущих определений (pg_get_functiondef на базе со всеми миграциями до 0376) и дополнены только
+-- проверкой клуба (строка «0377:» через assert_my_club из 0376), фильтром списка и клубом нового турнира (event_create).
+-- Откат: db/ops/rollback-0377-club-isolation-events.sql. Требует 0376 (assert_my_club).
 
 CREATE OR REPLACE FUNCTION public.event_roster_add(t uuid, ids uuid[])
  RETURNS void
@@ -11,7 +11,7 @@ CREATE OR REPLACE FUNCTION public.event_roster_add(t uuid, ids uuid[])
 AS $function$
 declare ev tournaments;
 begin
-  perform public.assert_my_club(public.club_of_tournament(t));  -- 0370: строка своего клуба
+  perform public.assert_my_club(public.club_of_tournament(t));  -- 0377: строка своего клуба
   perform event_assert_staff();
   select * into ev from tournaments where id = t;
   if ev.id is null then raise exception 'event not found'; end if;
@@ -27,7 +27,7 @@ CREATE OR REPLACE FUNCTION public.event_roster_remove(t uuid, pid uuid)
  SET search_path TO 'public', 'pg_temp'
 AS $function$
 begin
-  perform public.assert_my_club(public.club_of_tournament(t));  -- 0370: строка своего клуба
+  perform public.assert_my_club(public.club_of_tournament(t));  -- 0377: строка своего клуба
   perform public.event_assert_staff();
   -- 0281: оплата отменяется строкой с минусом, поэтому смотрим на итог, а не на наличие строк; флаг paid (импорт) тоже запрещает.
   perform 1 from public.tournament_fees f where f.tournament_id = t and f.player_id = pid for update;
@@ -46,7 +46,7 @@ CREATE OR REPLACE FUNCTION public.event_add_game(t uuid, d date, opp text)
 AS $function$
 declare ev tournaments; mid uuid;
 begin
-  perform public.assert_my_club(public.club_of_tournament(t));  -- 0370: строка своего клуба
+  perform public.assert_my_club(public.club_of_tournament(t));  -- 0377: строка своего клуба
   perform event_assert_staff();
   select * into ev from tournaments where id = t;
   if ev.id is null then raise exception 'event not found'; end if;
@@ -63,7 +63,7 @@ CREATE OR REPLACE FUNCTION public.event_set_fee(t uuid, amt numeric)
 AS $function$
 declare old numeric;
 begin
-  perform public.assert_my_club(public.club_of_tournament(t));  -- 0370: строка своего клуба
+  perform public.assert_my_club(public.club_of_tournament(t));  -- 0377: строка своего клуба
   perform public.event_assert_admin();
   if amt is null or amt < 0 then raise exception 'invalid fee'; end if;
   select t0.fee into old from public.tournaments t0 where t0.id = t for no key update;
@@ -82,7 +82,7 @@ CREATE OR REPLACE FUNCTION public.event_fees(t uuid)
  SET search_path TO 'public'
 AS $function$
 begin
-  perform public.assert_my_club(public.club_of_tournament(t));  -- 0370: строка своего клуба
+  perform public.assert_my_club(public.club_of_tournament(t));  -- 0377: строка своего клуба
   perform event_assert_admin();
   return query
     select f.player_id, p.full_name, g.name, f.amount, tp_paid(t, f.player_id)
@@ -98,7 +98,7 @@ CREATE OR REPLACE FUNCTION public.event_payments(t uuid)
  SET search_path TO 'public'
 AS $function$
 begin
-  perform public.assert_my_club(public.club_of_tournament(t));  -- 0370: строка своего клуба
+  perform public.assert_my_club(public.club_of_tournament(t));  -- 0377: строка своего клуба
   perform event_assert_admin();
   return query
     select x.id, x.player_id, p.full_name, x.amount, x.paid_on, x.method, x.comment,
@@ -116,7 +116,7 @@ CREATE OR REPLACE FUNCTION public.event_pay(t uuid, ids uuid[], amt numeric, d d
 AS $function$
 declare uids uuid[]; pid uuid; f public.tournament_fees; a numeric; n int := 0;
 begin
-  perform public.assert_my_club(public.club_of_tournament(t));  -- 0370: строка своего клуба
+  perform public.assert_my_club(public.club_of_tournament(t));  -- 0377: строка своего клуба
   perform public.event_assert_admin();
   if ids is null or cardinality(ids) = 0 or cardinality(ids) > 60 then raise exception 'bad selection' using errcode = '22023'; end if;
   if amt is not null and amt <= 0 then raise exception 'bad amount' using errcode = '22023'; end if;
@@ -146,7 +146,7 @@ CREATE OR REPLACE FUNCTION public.event_pay_req(req uuid, t uuid, ids uuid[], am
  SET search_path TO 'public', 'pg_temp'
 AS $function$
 begin
-  perform public.assert_my_club(public.club_of_tournament(t));  -- 0370: строка своего клуба
+  perform public.assert_my_club(public.club_of_tournament(t));  -- 0377: строка своего клуба
   perform public.event_assert_admin();
   return public.fee_pay_request_run(req, 'event', t, ids, amt, d, mth, cmt);
 end $function$;
@@ -159,7 +159,7 @@ CREATE OR REPLACE FUNCTION public.event_cancel_payment(payid uuid)
 AS $function$
 declare p public.tournament_payments;
 begin
-  perform public.assert_my_club(public.club_of_tournament((select tournament_id from public.tournament_payments where id = payid)));  -- 0370: строка своего клуба
+  perform public.assert_my_club(public.club_of_tournament((select tournament_id from public.tournament_payments where id = payid)));  -- 0377: строка своего клуба
   perform public.event_assert_admin();
   select * into p from public.tournament_payments where id = payid;
   if not found then raise exception 'payment not found' using errcode = 'P0002'; end if;
@@ -180,7 +180,7 @@ CREATE OR REPLACE FUNCTION public.event_roster(t uuid)
  SET search_path TO 'public'
 AS $function$
 begin
-  perform public.assert_my_club(public.club_of_tournament(t));  -- 0370: строка своего клуба
+  perform public.assert_my_club(public.club_of_tournament(t));  -- 0377: строка своего клуба
   perform event_assert_staff();
   return query
     select p.id, p.full_name, g.name
@@ -197,7 +197,7 @@ CREATE OR REPLACE FUNCTION public.event_set_status(t uuid, s text)
 AS $function$
 declare cur text;
 begin
-  perform public.assert_my_club(public.club_of_tournament(t));  -- 0370: строка своего клуба
+  perform public.assert_my_club(public.club_of_tournament(t));  -- 0377: строка своего клуба
   if not public.is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
   if s not in ('active', 'finished') then raise exception 'invalid status'; end if;
   select status into cur from public.tournaments where id = t for update;
@@ -214,7 +214,7 @@ CREATE OR REPLACE FUNCTION public.event_discount(t uuid, pid uuid, due numeric, 
 AS $function$
 declare old_due numeric;
 begin
-  perform public.assert_my_club(public.club_of_tournament(t));  -- 0370: строка своего клуба
+  perform public.assert_my_club(public.club_of_tournament(t));  -- 0377: строка своего клуба
   perform public.event_assert_admin();
   if due is null or due < 0 then raise exception 'bad amount' using errcode = '22023'; end if;
   if length(trim(coalesce(why, ''))) < 3 then raise exception 'discount needs reason' using errcode = '22023'; end if;
@@ -235,7 +235,7 @@ CREATE OR REPLACE FUNCTION public.event_cancel(t uuid, reason text)
 AS $function$
 declare cur text; r text := nullif(trim(coalesce(reason, '')), '');
 begin
-  perform public.assert_my_club(public.club_of_tournament(t));  -- 0370: строка своего клуба
+  perform public.assert_my_club(public.club_of_tournament(t));  -- 0377: строка своего клуба
   if public.current_user_id() is null then raise exception 'not authenticated' using errcode = '42501'; end if;
   if not public.is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
   if r is null then raise exception 'reason required'; end if;
@@ -254,7 +254,7 @@ CREATE OR REPLACE FUNCTION public.event_restore(t uuid)
 AS $function$
 declare cur text;
 begin
-  perform public.assert_my_club(public.club_of_tournament(t));  -- 0370: строка своего клуба
+  perform public.assert_my_club(public.club_of_tournament(t));  -- 0377: строка своего клуба
   if public.current_user_id() is null then raise exception 'not authenticated' using errcode = '42501'; end if;
   if not public.is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
   select status into cur from public.tournaments where id = t for update;
@@ -270,7 +270,7 @@ CREATE OR REPLACE FUNCTION public.event_delete(t uuid)
  SET search_path TO 'public', 'pg_temp'
 AS $function$
 begin
-  perform public.assert_my_club(public.club_of_tournament(t));  -- 0370: строка своего клуба
+  perform public.assert_my_club(public.club_of_tournament(t));  -- 0377: строка своего клуба
   if public.current_user_id() is null then raise exception 'not authenticated' using errcode = '42501'; end if;
   if not public.is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
   perform 1 from public.tournaments where id = t for update;
@@ -292,7 +292,7 @@ AS $function$
 declare mt matches; grp groups;
 begin
   perform public.assert_my_club(public.club_of_match(m));
-  perform public.assert_my_club(public.club_of_group(g));  -- 0370: строка своего клуба
+  perform public.assert_my_club(public.club_of_group(g));  -- 0377: строка своего клуба
   if current_user_id() is null then raise exception 'not authenticated' using errcode = '42501'; end if;
   if not (is_admin() or is_any_coach()) then raise exception 'forbidden' using errcode = '42501'; end if;
   select * into mt from matches where id = m for update;
@@ -315,12 +315,12 @@ CREATE OR REPLACE FUNCTION public.event_create(k text, tm text, nm text, d date,
 AS $function$
 declare club uuid; tid uuid; amount numeric(10,2) := 0;
 begin
-  perform public.assert_my_club(public.club_of_tournament(copy_from));  -- 0370: строка своего клуба
+  perform public.assert_my_club(public.club_of_tournament(copy_from));  -- 0377: строка своего клуба
   if current_user_id() is null then raise exception 'not authenticated' using errcode = '42501'; end if;
   if not is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
   if k not in ('championship', 'festival', 'cup') then raise exception 'invalid kind'; end if;
   if nullif(trim(tm), '') is null then raise exception 'team required'; end if;
-  club := public.my_club();  -- 0370: турнир в клубе администратора, не по имени группы и не в первом клубе базы
+  club := public.my_club();  -- 0377: турнир в клубе администратора, не по имени группы и не в первом клубе базы
   if club is null then raise exception 'forbidden' using errcode = '42501'; end if;
   if fee is not null then
     if fee < 0 then raise exception 'invalid fee'; end if;
@@ -350,6 +350,6 @@ begin
            (select count(*)::int from matches m where m.tournament_id = t.id),
            t.status, t.cancel_reason
       from tournaments t
-     where t.club_id = public.my_club()  -- 0370: только турниры своего клуба
+     where t.club_id = public.my_club()  -- 0377: только турниры своего клуба
      order by t.starts_on desc nulls last, t.name;
 end $function$;
