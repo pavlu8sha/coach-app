@@ -24,7 +24,8 @@ begin
           and not exists (
             select 1 from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
             where a.privilege_type='EXECUTE' and (a.grantor<>p.proowner
-              or (a.grantee<>p.proowner and (a.grantee<>'authenticated'::pg_catalog.regrole or a.is_grantable)))
+              or (a.grantee<>p.proowner and (a.grantee is distinct from (select r.oid from pg_catalog.pg_roles r where r.rolname='authenticated')
+                or a.is_grantable)))
           )
       )
     )

@@ -7,10 +7,14 @@ PSQL=${PSQL:-psql}
 [[ "$src" =~ ^[A-Za-z_][A-Za-z0-9_]{0,42}$ ]] || exit 2
 . scripts/lib/local-db-guard.sh
 local_db_guard "$PSQL" || exit 2
+# GitHub passes a psql command and arguments, not a one-word executable.
+# Keep the local-DB guard above and do not interpret shell syntax.
+read -r -a psql_args <<< "$PSQL"
+(( ${#psql_args[@]} > 0 )) || exit 2
 d="${src}_pt_${BASHPID}"; tmp=$(mktemp -d)
 worker=
-q() { "$PSQL" -XqAt -v ON_ERROR_STOP=1 -d "$d" "$@"; }
-maint() { "$PSQL" -XqAt -v ON_ERROR_STOP=1 -d postgres "$@"; }
+q() { "${psql_args[@]}" -XqAt -v ON_ERROR_STOP=1 -d "$d" "$@"; }
+maint() { "${psql_args[@]}" -XqAt -v ON_ERROR_STOP=1 -d postgres "$@"; }
 cleanup() {
   if [[ -n "$worker" ]]; then kill "$worker" 2>/dev/null || true; wait "$worker" 2>/dev/null || true; fi
   maint -c "drop database if exists \"$d\" with (force)" >/dev/null
@@ -54,7 +58,7 @@ writer_ready() {
 stale_wait() {
   local app=$1 code=$2 reader seen=false
   shift 2
-  PGAPPNAME="$app" "$PSQL" -XqAt -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -d "$d" "$@" > "$tmp/reader.log" 2>&1 &
+  PGAPPNAME="$app" "${psql_args[@]}" -XqAt -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -d "$d" "$@" > "$tmp/reader.log" 2>&1 &
   reader=$!
   for ((i=0; i<60; i++)); do
     if [[ "$(q -c "select exists(select 1 from pg_stat_activity where datname=current_database() and application_name='$app' and cardinality(pg_blocking_pids(pid))>0)")" == t ]]; then

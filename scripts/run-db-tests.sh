@@ -102,6 +102,20 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
       echo "not ok - 0340 без 0334: preflight изменился после отказа"; fail=1
     fi
   fi
+  if [ "$label" = "без 0209" ]; then
+    local reject364 unchanged364 absent364
+    if reject364=$($PSQL -q -At -v VERBOSITY=verbose -v ON_ERROR_STOP=1 -d "$pdb" -f db/migrations/0364_player_transfer_group.sql 2>&1); then
+      echo "not ok - 0364 без таблицы профилей ошибочно применилась"; fail=1
+    elif [[ "$reject364" != *'55000: 0364 requires immediate payment, subscription and profile player constraints'* ]]; then
+      echo "$reject364"; echo "not ok - 0364 без 0209: неожиданная причина отказа"; fail=1
+    elif unchanged364=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$pdb" -f db/ops/preflight.sql 2>&1) && [ "$out" = "$unchanged364" ] \
+      && absent364=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$pdb" -c "select not exists (select 1 from pg_catalog.pg_proc p where p.pronamespace = 'public'::pg_catalog.regnamespace and p.proname in ('player_transfer_group', 'player_save_group_checked'))") \
+      && [ "$absent364" = t ]; then
+      echo "ok - 0364 без 0209: ожидаемый отказ, preflight не изменился, обе функции отсутствуют"
+    else
+      echo "not ok - 0364 без 0209: после отказа изменилась схема или preflight"; fail=1
+    fi
+  fi
   $PSQL -q -d postgres -c "drop database if exists $pdb"
 }
 # 0210 (платежи мероприятий) зависит от 0204 и 0202, 0211 (скрытие черновика) от 0210: при пропуске зависимости пропускается и зависимая миграция.
@@ -118,7 +132,8 @@ preflight_partial "без 0207 и 0208" '0207_eq_freeze_2c|0208_eq_auto_recalc' 
 preflight_partial "без 0205, 0207 и 0208" '0205_eq_bundle_model|0207_eq_freeze_2c|0208_eq_auto_recalc' 0205_eq_bundle_model 0207_eq_freeze_2c 0208_eq_auto_recalc
 preflight_partial "без 0208" '0208_eq_auto_recalc' 0208_eq_auto_recalc
 # 0209 (профиль игрока, #654) самостоятельна: на базе без неё preflight не должен падать (to_regclass), строка 0209 даёт NOT_APPLIED.
-preflight_partial "без 0209" '0209_player_profile_attributes|0273_player_card_link|0279_player_jersey_duplicates|0283_player_card_link_theme' 0209_player_profile_attributes 0273_player_card_link 0279_player_jersey_duplicates 0283_player_card_link_theme
+# 0364 требует player_profiles и FK из 0209; отказ в установке дополнительно проверяется в preflight_partial.
+preflight_partial "без 0209" '0209_player_profile_attributes|0273_player_card_link|0279_player_jersey_duplicates|0283_player_card_link_theme|0364_player_transfer_group' 0209_player_profile_attributes 0273_player_card_link 0279_player_jersey_duplicates 0283_player_card_link_theme 0364_player_transfer_group
 # 0237 (каталог размеров, #652) самостоятельна: на базе без неё preflight не падает (to_regclass/to_regprocedure), строка 0237 даёт NOT_APPLIED.
 preflight_partial "без 0237" '0237_eq_sizes_location' 0237_eq_sizes_location
 # 0238 (заказ родителем, #652) зависит от 0237 (размеры и локация): при пропуске 0237 пропускается и 0238; на базе без обеих preflight не падает.

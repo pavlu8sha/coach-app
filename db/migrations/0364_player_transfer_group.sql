@@ -13,13 +13,13 @@ begin
   -- The per-player lock must serialize the FK checks of all new ledger,
   -- subscription and profile rows, not just callers of these two RPCs.
   if exists (
-    select 1 from (values ('public.payments'::pg_catalog.regclass), ('public.subscriptions'::pg_catalog.regclass),
-      ('public.player_profiles'::pg_catalog.regclass)) as dependencies(rel)
+    select 1 from (values (pg_catalog.to_regclass('public.payments')), (pg_catalog.to_regclass('public.subscriptions')),
+      (pg_catalog.to_regclass('public.player_profiles'))) as dependencies(rel)
     where not exists (
       select 1 from pg_catalog.pg_constraint c
       join pg_catalog.pg_attribute a on a.attrelid = c.conrelid and a.attname = 'player_id' and not a.attisdropped
       join pg_catalog.pg_attribute k on k.attrelid = c.confrelid and k.attname = 'id' and not k.attisdropped
-      where c.conrelid = dependencies.rel and c.confrelid = 'public.players'::pg_catalog.regclass
+      where c.conrelid = dependencies.rel and c.confrelid = pg_catalog.to_regclass('public.players')
         and c.contype = 'f' and c.convalidated and not c.condeferrable
         and c.conkey = array[a.attnum] and c.confkey = array[k.attnum]
     )
