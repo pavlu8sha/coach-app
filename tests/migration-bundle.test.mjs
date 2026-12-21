@@ -156,3 +156,13 @@ test('генератор отказывает при отсутствующем 
     assert.match(garbage.stderr, /нет строк/);
   });
 });
+
+test('#914: BOM в начале файла миграции не попадает в середину пакета', { skip: !hasBash }, () => withStatusDir(dir => {
+  const withBom = migrations.filter(f => fs.readFileSync(path.join(ROOT, 'db/migrations', f)).subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf])));
+  assert.ok(withBom.length > 0, 'ожидалась хотя бы одна миграция с BOM (0119)');
+  const start = withBom[0].slice(0, 4);
+  const r = runBundle([start, writeStatusFile(dir, statusesFor(start))]);
+  assert.equal(r.status, 0, r.stderr);
+  const lines = r.stdout.split('\n');
+  assert.equal(lines.filter(l => l.startsWith('\ufeff')).length, 0, 'строка пакета начинается с BOM: PostgreSQL даст syntax error');
+}));
