@@ -559,6 +559,7 @@ export const EN: Record<string, string> = {
   'Не отменять': 'Keep the order',
   'Пустой ответ сервера': 'Empty server response',
   'Не удалось загрузить экипировку': 'Could not load equipment',
+  'Не удалось загрузить список детей, поэтому оформить заказ сейчас нельзя.': 'Could not load the list of children, so you cannot place an order right now.',
   'Заказать экипировку': 'Order equipment',
   'Прием заказов сейчас закрыт. Историю уже оформленных заказов можно смотреть здесь.': 'Orders are closed now. You can still see the history of placed orders here.',
   'Заказов пока нет': 'No orders yet',
