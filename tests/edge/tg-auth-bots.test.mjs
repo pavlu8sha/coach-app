@@ -14,17 +14,17 @@ test('Л1: боты из секретов: Kickstart, затем общий; о�
   assert.deepEqual(botsFromEnv(env({ TELEGRAM_BOT_TOKEN: KS, TELEGRAM_BOT_USERNAME: '@kicksapp' })), [{ name: 'kicksapp', token: KS }]);
   assert.deepEqual(botsFromEnv(env({ TELEGRAM_BOT_TOKEN: KS })), [{ name: null, token: KS }]);
   assert.deepEqual(botsFromEnv(env({ TELEGRAM_BOT_TOKEN: KS, TELEGRAM_BOT_USERNAME: 'kicksapp', TELEGRAM_SHARED_BOT_TOKEN: SHARED, TELEGRAM_SHARED_BOT_USERNAME: 'shared_bot' })),
-    [{ name: 'kicksapp', token: KS }, { name: 'shared_bot', token: SHARED }]);
+    [{ name: 'kicksapp', token: KS }, { name: 'shared_bot', token: SHARED, shared: true }]);
   assert.deepEqual(botsFromEnv(env({ TELEGRAM_BOT_TOKEN: KS, TELEGRAM_SHARED_BOT_TOKEN: SHARED })), [{ name: null, token: KS }]);
   assert.deepEqual(botsFromEnv(env({})), []);
 });
 
 test('Л1: подпись Kickstart — бот Kickstart; подпись общего бота — общий бот', async () => {
-  const bots = [{ name: 'kicksapp', token: KS }, { name: 'shared_bot', token: SHARED }];
+  const bots = [{ name: 'kicksapp', token: KS }, { name: 'shared_bot', token: SHARED, shared: true }];
   const a = await validateWithBots(await sign(KS), bots, { now });
   assert.equal(a.ok, true); assert.equal(a.bot, 'kicksapp'); assert.equal(a.user.id, 7);
   const b = await validateWithBots(await sign(SHARED, { start_param: 'club_club-b' }), bots, { now });
-  assert.equal(b.ok, true); assert.equal(b.bot, 'shared_bot'); assert.equal(b.startParam, 'club_club-b');
+  assert.equal(b.ok, true); assert.equal(b.bot, 'shared_bot'); assert.equal(b.shared, true); assert.equal(b.startParam, 'club_club-b');
 });
 
 test('Л1: чужая подпись — отказ bad_hash; без ботов — empty', async () => {
@@ -34,7 +34,7 @@ test('Л1: чужая подпись — отказ bad_hash; без ботов 
 });
 
 test('Л1: просроченная подпись Kickstart не проверяется токеном общего бота как «другая»', async () => {
-  const bots = [{ name: 'kicksapp', token: KS }, { name: 'shared_bot', token: SHARED }];
+  const bots = [{ name: 'kicksapp', token: KS }, { name: 'shared_bot', token: SHARED, shared: true }];
   assert.deepEqual(await validateWithBots(await sign(KS), bots, { now: now + 7200 }), { ok: false, reason: 'expired' });
 });
 

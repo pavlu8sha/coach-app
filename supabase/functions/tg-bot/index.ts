@@ -29,17 +29,17 @@ const loadClub = () => (SB_URL && SB_KEY && BOT_NAME ? clubCache.get() : Promise
 
 // #1236 этап 2 (Н2–Н3): общий бот остальных клубов — тот же код, свой webhook. Бот определяется секретом webhook,
 // ответы уходят от него же. Секреты: TELEGRAM_SHARED_WEBHOOK_SECRET, TELEGRAM_SHARED_BOT_TOKEN, TELEGRAM_SHARED_BOT_USERNAME
-// (только все три вместе). Паспорт для текстов — клуб человека или клуб из приглашения (bot_club_profile, 0362).
+// (только все три вместе). Паспорт для текстов — клуб человека или клуб из приглашения (shared_bot_club_profile, 0385).
 const SHARED_NAME = (Deno.env.get('TELEGRAM_SHARED_BOT_USERNAME') ?? '').trim().replace(/^@/, '');
 const sharedClub = async (tg: number | undefined, start: string | null) => {
   if (!SB_URL || !SB_KEY || !SHARED_NAME) return null;
   try {
-    const r = await sb('rpc/bot_club_profile', { method: 'POST', body: JSON.stringify({ p_bot: SHARED_NAME, p_tg: tg ?? null, p_start: start }), signal: AbortSignal.timeout(2000) });
-    if (!r.ok) { console.error('bot_club_profile', r.status, (await r.text()).slice(0, 200)); return null; }
+    const r = await sb('rpc/shared_bot_club_profile', { method: 'POST', body: JSON.stringify({ p_bot: SHARED_NAME, p_tg: tg ?? null, p_start: start }), signal: AbortSignal.timeout(2000) });
+    if (!r.ok) { console.error('shared_bot_club_profile', r.status, (await r.text()).slice(0, 200)); return null; }
     const rows = await r.json();
     return Array.isArray(rows) ? clubFromRow(rows[0] ?? null) : null;
   } catch (e) {
-    console.error('bot_club_profile', e instanceof Error ? e.message : String(e));
+    console.error('shared_bot_club_profile', e instanceof Error ? e.message : String(e));
     return null;
   }
 };

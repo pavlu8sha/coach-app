@@ -37,7 +37,8 @@ Deno.test("tg-auth 1236 этап 2: клуб при входе через два
     TELEGRAM_SHARED_BOT_USERNAME: "shared_bot",
   });
   const send = (body: unknown) => postJson(fn.url, body);
-  const rpcBody = () => supa.state.requests.find((q) => q.path === "/rest/v1/rpc/auth_login_club")?.body;
+  // Б1 (0385): бот Kickstart — auth_login_club, общий бот — auth_shared_login_club
+  const rpcBody = (fnName = "auth_login_club") => supa.state.requests.find((q) => q.path === `/rest/v1/rpc/${fnName}`)?.body;
   try {
     await t.step("Л2: новый человек в боте Kickstart получает клуб от базы", async () => {
       supa.reset();
@@ -51,7 +52,7 @@ Deno.test("tg-auth 1236 этап 2: клуб при входе через два
       supa.state.loginClub = { club: "club-b" };
       const r = await send(await payload({ start_param: "club_club-b" }, SHARED));
       assert.equal(r.res.status, 200);
-      assert.deepEqual(rpcBody(), { p_bot: "shared_bot", p_start: "club_club-b", p_user_club: null });
+      assert.deepEqual(rpcBody("auth_shared_login_club"), { p_bot: "shared_bot", p_start: "club_club-b", p_user_club: null });
       assert.equal(supa.state.users[0].club_id, "club-b");
     });
     await t.step("Л3: без приглашения — 403 no_club_invite, аккаунт не создаётся", async () => {
@@ -70,7 +71,7 @@ Deno.test("tg-auth 1236 этап 2: клуб при входе через два
       const r = await send(await payload({ start_param: "club_club-b" }, SHARED));
       assert.equal(r.res.status, 403);
       assert.deepEqual(r.data, { error: "other_club" });
-      assert.deepEqual(rpcBody(), { p_bot: "shared_bot", p_start: "club_club-b", p_user_club: "club-k" });
+      assert.deepEqual(rpcBody("auth_shared_login_club"), { p_bot: "shared_bot", p_start: "club_club-b", p_user_club: "club-k" });
       assert.equal(supa.state.users[0].club_id, "club-k");
     });
     await t.step("С1: известный человек без клуба получает клуб", async () => {

@@ -1045,6 +1045,8 @@ preflight_partial "без 0382" '0382_club_isolation_points' 0382_club_isolation
 preflight_partial "без 0383 и 0384" '0383_club_isolation_points_check|0384_club_isolation_notify' 0383_club_isolation_points_check 0384_club_isolation_notify
 preflight_partial "без 0383" '0383_club_isolation_points_check' 0383_club_isolation_points_check
 preflight_partial "без 0384" '0384_club_isolation_notify' 0384_club_isolation_notify
+preflight_partial "без 0384 и 0385" '0384_club_isolation_notify|0385_second_club_launch' 0384_club_isolation_notify 0385_second_club_launch
+preflight_partial "без 0385" '0385_second_club_launch' 0385_second_club_launch
 # Откат 0282 (#877): убирает новые функции и таблицу ключей, старые match_pay/event_pay на месте; повторное применение проходит.
 echo "== rollback 0282 (db/ops/rollback-0282-fee-pay-request-id.sql)"
 if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0282_fee_pay_request_id.sql >/dev/null 2>&1 \
@@ -1324,6 +1326,21 @@ echo "== rollback 0359 (db/ops/rollback-0359-club-profile.sql)"
 st359() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0359_club_profile" {print $3}'; }
 st360() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0360_club_profile_short_logo" {print $3}'; }
 st362() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0362_club_invite_login" {print $3}'; }
+# Откат 0385 (#1236 этап 4): без создания клуба и правил общего бота; 0384 остается APPLIED, 0385 NOT_APPLIED;
+# повторное применение снова APPLIED, тест проходит. Затем 0385 снимается перед откатом 0384.
+st385() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0385_second_club_launch" {print $3}'; }
+echo "== rollback 0385 (db/ops/rollback-0385-second-club-launch.sql)"
+if [ "$(st385)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0385-second-club-launch.sql >/dev/null 2>&1 \
+   && [ "$(st385)" = NOT_APPLIED ] \
+   && [ "$($PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0384_club_isolation_notify" {print $3}')" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0385_second_club_launch.sql >/dev/null 2>&1 \
+   && [ "$(st385)" = APPLIED ] \
+   && out385=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/tests/rls_second_club_launch_test.sql 2>&1) \
+   && ! printf '%s\n' "$out385" | grep -q '^not ok' && printf '%s\n' "$out385" | grep -q '^ok'; then
+  echo "ok - rollback 0385 вернул прежние функции, preflight NOT_APPLIED; повторное применение дает APPLIED и тест проходит"
+else echo "${out385:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0385 не отработал (0385=$(st385))"; fail=1; fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0385-second-club-launch.sql >/dev/null 2>&1 || { echo "not ok - rollback 0385 перед откатом 0384"; fail=1; }
 # Откат 0384 (#1236 этап 3м): сообщения снова всем админам базы; 0383 остается APPLIED, 0384 NOT_APPLIED;
 # повторное применение снова APPLIED, тест проходит. Затем 0384 снимается перед откатом 0383.
 st384() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0384_club_isolation_notify" {print $3}'; }

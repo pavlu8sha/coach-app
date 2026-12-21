@@ -297,7 +297,7 @@ Deno.test("tg-bot 1236 этап 2: общий бот — свой webhook, от�
       supa.reset(); telegram.reset();
       supa.state.botClub = [B_ROW];
       await shared({ message: { chat: { id: 5, type: "private" }, from: { id: 5 }, text: "/start club_club-b" } });
-      const q = supa.state.requests.find((x) => x.path === "/rest/v1/rpc/bot_club_profile");
+      const q = supa.state.requests.find((x) => x.path === "/rest/v1/rpc/shared_bot_club_profile");
       assert.deepEqual(q?.body, { p_bot: "shared_bot", p_tg: 5, p_start: "club_club-b" });
       assert.ok(String(telegram.state.calls[0].body?.text).startsWith("Добро пожаловать в Академия Б ⚽"));
       assert.deepEqual((telegram.state.calls[0].body?.reply_markup as { inline_keyboard: unknown }).inline_keyboard, [[{ text: "Далее ➡️", callback_data: "next:club-b" }]]);

@@ -12,7 +12,7 @@ const name = v => {
  * (TELEGRAM_SHARED_BOT_TOKEN и TELEGRAM_SHARED_BOT_USERNAME, только вместе). Без имени бота Kickstart клуб при входе
  * не выбирается (как до этапа 2).
  * @param {(k: string) => string | undefined} get
- * @returns {{name: string | null, token: string}[]}
+ * @returns {{name: string | null, token: string, shared?: boolean}[]}
  */
 export function botsFromEnv(get) {
   const out = [];
@@ -20,7 +20,7 @@ export function botsFromEnv(get) {
   if (main) out.push({ name: name(get('TELEGRAM_BOT_USERNAME')), token: main });
   const shared = String(get('TELEGRAM_SHARED_BOT_TOKEN') ?? '');
   const sharedName = name(get('TELEGRAM_SHARED_BOT_USERNAME'));
-  if (shared && sharedName) out.push({ name: sharedName, token: shared });
+  if (shared && sharedName) out.push({ name: sharedName, token: shared, shared: true });
   return out;
 }
 
@@ -33,7 +33,7 @@ export async function validateWithBots(initData, bots, opts) {
   let last = { ok: false, reason: 'bad_hash' };
   for (const b of bots) {
     const v = await validateInitData(initData, b.token, opts);
-    if (v.ok) return { ...v, bot: b.name };
+    if (v.ok) return { ...v, bot: b.name, shared: b.shared === true };
     if (v.reason !== 'bad_hash') return v;
     last = v;
   }

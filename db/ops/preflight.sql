@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0384 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0385 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1268,6 +1268,16 @@ with m(migration, applied) as (values
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.points_consistency(boolean)') and p.prosrc like '%my_club()%')
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.points_consistency_run(boolean)') and p.prosrc like '%(c is null or%')
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.extra_set_paid(uuid,uuid,boolean,text,numeric,date)') and p.prosrc like '%assert_my_club%')
+  ), false)),
+  ('0385_second_club_launch', coalesce((
+    (select count(*) from unnest(array['public.club_create(text,text,text,text)', 'public.club_admin_grant(text,bigint)', 'public.club_group_add(text,text,text)',
+        'public.auth_shared_login_club(text,text,uuid)', 'public.shared_bot_club_profile(text,bigint,text)']) f
+      join pg_proc p on p.oid = to_regprocedure(f)
+     where p.prosecdef and has_function_privilege('service_role', p.oid, 'execute')
+       and not has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 5
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_create(text,text,text,text)') and p.prosrc like '%attendance_present%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_profile_save(uuid,jsonb)') and p.prosrc like '%bot_username locked%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.equipment_requirement()') and p.prosrc like '%my_club()%')
   ), false)),
   ('0384_club_isolation_notify', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.enqueue_to_club_admins(uuid,text,text,uuid,boolean)')
