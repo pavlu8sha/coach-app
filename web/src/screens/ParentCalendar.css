@@ -1,0 +1,32 @@
+.page.family-month {
+  max-width: 592px;
+  margin-inline: auto;
+}
+.family-month-bar {
+  display: grid;
+  grid-template-columns: 50px minmax(0, 1fr) auto 50px;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.family-month-bar h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.family-month-bar .ks-btn {
+  width: auto;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 11px;
+}
+.family-month [aria-pressed] { font: inherit; }
+.family-month article { min-width: 0; }
+@media (max-width: 365px) {
+  .family-month-bar { grid-template-columns: 44px minmax(0, 1fr) auto 44px; gap: 4px; }
+  .family-month-bar .ks-btn { padding-inline: 6px; }
+  .family-month-bar h2 { font-size: 16px; }
+}

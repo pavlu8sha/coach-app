@@ -43,3 +43,14 @@ it('явно показывает отсутствие мест и выключ�
   expect(screen.getByText('Уведомления о записи выключены в клубе.')).toBeVisible();
   expect(screen.queryByText(/Родителей без сохраненного выбора/)).toBeNull();
 });
+
+it('на прежней базе не показывает выдуманную сводку и не мешает открыть список', async () => {
+  fake.rpc.booking_weekend_preview = () => ({ error: { code: 'PGRST202', message: 'missing RPC' } });
+  render(<Individual />);
+  const btn=await open(); fireEvent.click(btn);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Предпросмотр мест пока недоступен. Попробуйте позже.');
+  expect(screen.queryByText(/Родителей с включенной настройкой/)).not.toBeInTheDocument();
+  expect(fake.rpcCalls('first_wave_friday')).toHaveLength(0);
+  fireEvent.click(screen.getByRole('tab', {name:'Предстоящие'}));
+  expect(await screen.findByText('Занятий нет')).toBeVisible();
+});

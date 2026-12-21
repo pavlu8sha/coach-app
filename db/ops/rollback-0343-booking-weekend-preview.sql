@@ -1,4 +1,29 @@
--- #556: only removes the read-only preview; no operational data is changed.
+-- #556: only removes the canonical read-only preview; no operational data is changed.
 begin;
-drop function if exists public.booking_weekend_preview();
+do $rollback$
+begin
+  if not exists (select from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace
+      and proname='booking_weekend_preview') then
+    return;
+  end if;
+  if not exists (
+    select from pg_catalog.pg_proc p
+    where p.oid=pg_catalog.to_regprocedure('public.booking_weekend_preview()')
+      and p.prosecdef and p.provolatile='s' and p.proconfig=array['search_path=""']
+      and p.prokind='f' and p.prolang=(select oid from pg_catalog.pg_language where lanname='plpgsql')
+      and not p.proisstrict and not p.proretset and p.prorettype='pg_catalog.jsonb'::pg_catalog.regtype
+      and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13),''),'UTF8')),'hex')='204ac7c46a51766214c9286d6d1eb90c56e9c9aa695157df465918bd3994635d'
+      and (select count(*) from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='booking_weekend_preview')=1
+      and pg_catalog.has_function_privilege('authenticated',p.oid,'execute')
+      and not pg_catalog.has_function_privilege('anon',p.oid,'execute')
+      and not pg_catalog.has_function_privilege('service_role',p.oid,'execute')
+      and not exists (
+        select from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+        where a.privilege_type='EXECUTE' and (a.grantor<>p.proowner or (a.grantee<>p.proowner and
+          (a.grantee is distinct from (select oid from pg_catalog.pg_roles where rolname='authenticated') or a.is_grantable))))
+  ) then
+    raise exception '0343 rollback refuses unrecognized booking_weekend_preview' using errcode='55000';
+  end if;
+  drop function public.booking_weekend_preview();
+end $rollback$;
 commit;

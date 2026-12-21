@@ -19,6 +19,10 @@ export default function WeekendPlacesPreview() {
     active.current = true; setBusy(true); setError(null); setData(null);
     try {
       const r = await supabase.rpc('booking_weekend_preview');
+      if (r.error?.code === 'PGRST202') {
+        setError(tr('Предпросмотр мест пока недоступен. Попробуйте позже.'));
+        return;
+      }
       if (r.error) throw new Error(r.error.message);
       if (!r.data || !Array.isArray(r.data.slots)) throw new Error('invalid response');
       setData(r.data as Preview);

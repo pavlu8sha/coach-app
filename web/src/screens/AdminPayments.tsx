@@ -135,7 +135,7 @@ function PlayerPayments({ player, onBack }: { player: Player; onBack: () => void
         pays.map(p => (
           <div className="ks-card" key={p.id}>
             <div className="ks-line">
-              <span>{fmt(p.paid_on)}{p.method ? ` · ${p.method}` : ''}</span>
+              <span>{fmt(p.paid_on)}{p.method ? ` · ${tr(p.method)}` : ''}</span>
               <Pill tone={p.amount < 0 ? 'danger' : 'success'}>{gel(p.amount)}</Pill>
             </div>
             {undo?.id === p.id ? (
