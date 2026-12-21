@@ -1,0 +1,501 @@
+* {
+  box-sizing: border-box;
+}
+:root {
+  font:
+    15px/1.45 Arial,
+    sans-serif;
+  color: #192637;
+  background: #f5f6f8;
+  --orange: #ff613c;
+  --line: #dfe4e9;
+}
+body,
+h1,
+h2,
+h3 {
+  margin: 0;
+}
+.wrap {
+  max-width: 1440px;
+  margin: auto;
+  padding: 0 4%;
+}
+header {
+  background: white;
+  border-bottom: 1px solid var(--line);
+}
+.bar,
+.row,
+.filters,
+nav,
+header strong {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.bar {
+  height: 78px;
+  gap: 6%;
+}
+header strong {
+  font-size: 23px;
+  letter-spacing: -1px;
+}
+nav {
+  height: 100%;
+  gap: 22px;
+}
+button,
+input,
+textarea {
+  background: white;
+  font: inherit;
+  color: inherit;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 11px 13px;
+  min-width: 0;
+}
+button {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+}
+button:hover {
+  border-color: #8796a4;
+  filter: brightness(0.96);
+}
+button:focus-visible,
+input:focus,
+textarea:focus {
+  outline: 3px solid #488ef5;
+}
+nav button {
+  border: 0;
+  border-radius: 0;
+  padding: 0 3px;
+  height: 100%;
+  color: #627183;
+  border-bottom: 3px solid transparent;
+}
+nav button.on {
+  border-color: var(--orange);
+  color: #192637;
+}
+#lang {
+  margin-left: auto;
+  padding: 7px 12px;
+}
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 365px;
+  gap: 32px;
+  align-items: start;
+  margin-top: 34px !important;
+  margin-bottom: 80px !important;
+}
+h1 {
+  font-size: clamp(27px, 2.55vw, 38px);
+  letter-spacing: -1.3px;
+  margin-bottom: 19px;
+  line-height: 1.14;
+}
+h2 {
+  letter-spacing: -0.6px;
+  font-size: 22px;
+}
+#search {
+  flex: 1;
+  background: white
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' fill='none' stroke='%23627183' stroke-width='2'%3E%3Ccircle cx='8' cy='8' r='6'/%3E%3Cpath d='m13 13 5 5'/%3E%3C/svg%3E")
+    no-repeat 13px center;
+  padding-left: 42px;
+}
+.filters {
+  margin: 17px 0 22px;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.filters button {
+  border-radius: 30px;
+  padding: 8px 14px;
+}
+.dark {
+  color: white;
+  background: #192637;
+  border-color: #192637;
+}
+.primary {
+  color: white;
+  background: #d8401c;
+  border-color: #d8401c;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 232px), 1fr));
+  gap: 17px;
+}
+article,
+aside,
+dialog {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 22px;
+  background: white;
+  box-shadow: 0 3px 8px #14223904;
+  overflow-wrap: anywhere;
+}
+article + article:not(.card) {
+  margin-top: 14px;
+}
+.card {
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+}
+.view {
+  border: 0;
+  width: 100%;
+  padding: 0;
+  text-align: left;
+  display: block;
+}
+.pitch {
+  width: 100%;
+  display: block;
+}
+.view .pitch {
+  max-height: 205px;
+  background: #20785e;
+}
+.view small,
+.view strong,
+.view span {
+  display: block;
+  margin: 0 14px;
+}
+.view small {
+  font-size: 11px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: #127255;
+  margin-top: 15px;
+}
+.view strong {
+  font-size: 17px;
+  letter-spacing: -0.4px;
+  margin-top: 4px;
+}
+.view span {
+  padding: 13px 32px 17px 0;
+  color: #667487;
+  font-size: 13px;
+  font-weight: 400;
+}
+.add {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
+  width: 35px;
+  height: 35px;
+  border: 0;
+  border-radius: 50%;
+  font-size: 24px;
+  background: #ffede8;
+  color: #c03917;
+  padding: 0;
+}
+.add:hover {
+  background: var(--orange);
+  color: white;
+}
+aside {
+  position: sticky;
+  top: 15px;
+  max-height: calc(100vh - 30px);
+  overflow: auto;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+aside .row {
+  justify-content: space-between;
+}
+aside .row button:not(.actions button) {
+  padding: 7px 9px;
+  font-size: 13px;
+}
+aside > input,
+textarea,
+.wide {
+  width: 100%;
+}
+.numbers label,
+aside small,
+.stamp,
+dialog small {
+  font-size: 13px;
+  color: #637184;
+}
+.numbers input {
+  width: 100%;
+  margin-top: 4px;
+  padding: 9px;
+  font-size: 16px;
+  color: #192637;
+}
+#progress {
+  font-size: 14px;
+  margin-top: 5px;
+}
+progress {
+  width: 100%;
+  height: 8px;
+  accent-color: #238064;
+}
+.empty {
+  background: #f6f8f9;
+  padding: 28px 16px;
+  text-align: center;
+  border-radius: 12px;
+}
+.empty p {
+  font-size: 14px;
+  color: #627183;
+}
+.actions button {
+  flex: 1;
+  padding: 12px 5px;
+}
+.block {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.block input {
+  width: 68px;
+  padding: 7px;
+}
+.block .row {
+  justify-content: start;
+  gap: 6px;
+}
+.block b,
+.stamp {
+  margin-right: auto;
+}
+textarea {
+  resize: vertical;
+  display: block;
+  margin-top: 7px;
+  padding: 8px;
+  font-size: 14px;
+}
+.warn {
+  color: #af3609;
+  font-size: 14px;
+}
+dialog {
+  width: min(94vw, 515px);
+  color: inherit;
+}
+dialog::backdrop {
+  background: #0c203780;
+}
+dialog h2 {
+  margin: 9px 0 16px;
+}
+dialog .pitch {
+  border-radius: 12px;
+}
+.close {
+  float: right;
+  font-size: 21px;
+  padding: 4px 13px;
+}
+#notice:not(:empty) {
+  position: fixed;
+  bottom: 20px;
+  left: 4%;
+  background: #172736;
+  color: white;
+  padding: 12px 20px;
+  border-radius: 12px;
+  z-index: 4;
+  max-width: 90%;
+  pointer-events: none;
+}
+#mobile,
+#paper {
+  display: none;
+}
+@media (max-width: 960px) {
+  main {
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 16px;
+  }
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .view strong {
+    font-size: 15px;
+  }
+  .view span {
+    font-size: 12px;
+  }
+  aside {
+    padding: 15px;
+  }
+}
+@media (max-width: 780px) {
+  .bar {
+    flex-wrap: wrap;
+    height: auto;
+    padding-top: 13px;
+    gap: 0;
+  }
+  nav {
+    order: 3;
+    width: 100%;
+    height: 53px;
+    gap: 0;
+    justify-content: space-between;
+  }
+  nav button {
+    font-size: 13px;
+  }
+  main {
+    display: block;
+    margin-top: 22px !important;
+  }
+  aside {
+    position: static;
+    max-height: none;
+    margin-top: 20px;
+    scroll-margin-top: 10px;
+  }
+  #mobile {
+    display: block;
+    position: fixed;
+    bottom: 14px;
+    right: 4%;
+    background: #192637;
+    color: white;
+    box-shadow: 0 5px 16px #14223930;
+  }
+  #notice:not(:empty) {
+    bottom: 73px;
+  }
+  .filters button {
+    font-size: 13px;
+    padding: 6px 10px;
+  }
+  #search {
+    font-size: 16px;
+  }
+  .view small,
+  .view strong,
+  .view span {
+    margin-left: 10px;
+    margin-right: 8px;
+  }
+  .view span {
+    padding-right: 0;
+    padding-bottom: 48px;
+  }
+  .add {
+    width: calc(100% - 18px);
+    border-radius: 9px;
+    right: 9px;
+    bottom: 8px;
+  }
+}
+@media (max-width: 354px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+  nav button {
+    font-size: 12px;
+  }
+  #browse > .row {
+    flex-wrap: wrap;
+  }
+  #search {
+    flex-basis: 100%;
+  }
+}
+@media print {
+  body > * {
+    display: none !important;
+  }
+  body {
+    background: white;
+    font-size: 11pt;
+  }
+  #paper {
+    display: block !important;
+    overflow-wrap: anywhere;
+  }
+  #paper article {
+    break-inside: avoid;
+    box-shadow: none;
+    padding: 10px;
+  }
+  #paper .pitch {
+    float: right;
+    width: 36%;
+    margin: 8px;
+  }
+  #paper p {
+    margin: 6px 0;
+  }
+  .note {
+    white-space: pre-wrap;
+  }
+  #paper h2 {
+    font-size: 15pt;
+  }
+  #paper article:after {
+    content: "";
+    display: block;
+    clear: both;
+  }
+}
+.kit {
+  font-size: 13px;
+  color: #445668;
+  margin: 5px 0;
+}
+.options {
+  display: flex;
+  gap: 12px;
+  margin: -6px 0 16px;
+}
+select {
+  font: inherit;
+  color: #435369;
+  background: transparent;
+  border: 0;
+  font-size: 14px;
+  cursor: pointer;
+  max-width: 49%;
+}
+@media (max-width: 780px) {
+  #mobile {
+    width: 92%;
+    bottom: 8px;
+    opacity: 0.98;
+  }
+  html {
+    scroll-padding-bottom: 75px;
+  }
+  .filters {
+    margin-bottom: 16px;
+  }
+}
+@media print {
+  #paper .pitch {
+    print-color-adjust: exact;
+  }
+}
