@@ -1060,6 +1060,21 @@ with m(migration, applied) as (values
       and p.prosrc like '%public.club_dues()%'
       and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
   ), false)),
+  ('0356_coach_today_club_match', exists (
+    select from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.coach_today_club_match()')
+      and (select pg_catalog.count(*) from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='coach_today_club_match')=1
+      and p.prokind='f' and p.prolang=(select oid from pg_catalog.pg_language where lanname='plpgsql')
+      and not p.prosecdef and p.provolatile='s' and not p.proretset and not p.proisstrict
+      and p.proconfig=array['search_path=""'] and p.prorettype='pg_catalog.jsonb'::pg_catalog.regtype
+      and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13),''),'UTF8')),'hex')='a0ae7083f4976ff28ad6e146c7ff38164117c936adfc001a0f545e982f4055b1'
+      and pg_catalog.has_function_privilege('authenticated',p.oid,'execute')
+      and not pg_catalog.has_function_privilege('anon',p.oid,'execute')
+      and not pg_catalog.has_function_privilege('service_role',p.oid,'execute')
+      and not exists (
+        select from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+        where a.privilege_type='EXECUTE' and (a.grantor<>p.proowner or (a.grantee<>p.proowner and
+          (a.grantee is distinct from (select oid from pg_catalog.pg_roles where rolname='authenticated') or a.is_grantable))))
+  )),
   ('0354_camp_broadcast_recipient_children', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.camp_broadcast_recipients(uuid)')
       and p.prosecdef and p.proconfig = array['search_path=""'] and 'children' = any(p.proargnames)
@@ -1103,6 +1118,13 @@ overrides(migration, status) as (
     when (select count(*) from pg_proc where pronamespace='public'::regnamespace and proname='coach_workspace') <> 0 then 'UNKNOWN'
     else 'NOT_APPLIED'
   end
+  union all select '0356_coach_today_club_match', case
+    when coalesce((select applied from m where migration='0356_coach_today_club_match'),false)
+      and coalesce((select applied from m where migration='0318_coach_today'),false)
+      and coalesce((select applied from m where migration='0317_coach_workspace'),false)
+      and exists (select from pg_catalog.pg_class where oid=pg_catalog.to_regclass('public.matches') and relrowsecurity) then 'APPLIED'
+    when exists (select from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='coach_today_club_match') then 'UNKNOWN'
+    else 'NOT_APPLIED' end
   union all select '0318_coach_today', case
     when coalesce((select applied from m where migration='0318_coach_today'), false)
       and coalesce((select applied from m where migration='0317_coach_workspace'), false) then 'APPLIED'
