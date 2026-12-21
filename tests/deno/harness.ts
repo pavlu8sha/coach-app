@@ -11,7 +11,7 @@ export interface SupabaseState {
   rates: Record<string, boolean | boolean[]>;
   rateError: string | null;
   users: Array<
-    { id: string; telegram_id: number; display_name?: string | null }
+    { id: string; telegram_id: number; display_name?: string | null; club_id?: string | null }
   >;
   authId: string;
   authCreateError: string | null;
@@ -56,6 +56,9 @@ export interface SupabaseState {
   // tg-bot читает паспорт клуба своего бота (rpc/club_profile_by_bot, 0361): строки ответа или ошибка
   clubProfile: Json[];
   clubProfileError: string | null;
+  // tg-auth выбирает клуб при входе (rpc/auth_login_club, 0362): ответ базы или ошибка
+  loginClub: Json;
+  loginClubError: string | null;
 }
 
 function freshState(): SupabaseState {
@@ -104,6 +107,8 @@ function freshState(): SupabaseState {
       branches: [],
     }],
     clubProfileError: null,
+    loginClub: { club: "club-k" },
+    loginClubError: null,
   };
 }
 
@@ -246,6 +251,20 @@ export function createSupabaseFake() {
         String(url.searchParams.get("telegram_id") ?? "").replace(/^eq\./, ""),
       );
       return json(state.users.filter((u) => u.telegram_id === telegramId));
+    }
+
+    if (url.pathname === "/rest/v1/rpc/auth_login_club") {
+      if (state.loginClubError) return postgrestError(state.loginClubError);
+      return json(state.loginClub);
+    }
+
+    if (url.pathname === "/rest/v1/users" && req.method === "PATCH") {
+      // обновление строк по telegram_id (ник 0218, клуб 0362); club_id=is.null — только строки без клуба
+      const telegramId = Number(String(url.searchParams.get("telegram_id") ?? "").replace(/^eq\./, ""));
+      const onlyNull = url.searchParams.get("club_id") === "is.null";
+      const hits = state.users.filter((u) => u.telegram_id === telegramId && (!onlyNull || !u.club_id));
+      for (const u of hits) Object.assign(u, body ?? {});
+      return json(hits.map((u) => ({ id: u.id })));
     }
 
     if (url.pathname === "/rest/v1/users" && req.method === "POST") {

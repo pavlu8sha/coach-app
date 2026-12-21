@@ -27,6 +27,98 @@ const payload = async (
   ),
 });
 
+Deno.test("tg-auth 1236 этап 2: клуб при входе через два бота", async (t) => {
+  const SHARED = "654321:SHARED_TOKEN_NOT_REAL";
+  const supa = createSupabaseFake();
+  const telegram = createTelegramFake();
+  const fn = await startFunction("tg-auth", {
+    ...envFor(supa.url, telegram.url),
+    TELEGRAM_SHARED_BOT_TOKEN: SHARED,
+    TELEGRAM_SHARED_BOT_USERNAME: "shared_bot",
+  });
+  const send = (body: unknown) => postJson(fn.url, body);
+  const rpcBody = () => supa.state.requests.find((q) => q.path === "/rest/v1/rpc/auth_login_club")?.body;
+  try {
+    await t.step("Л2: новый человек в боте Kickstart получает клуб от базы", async () => {
+      supa.reset();
+      const r = await send(await payload());
+      assert.equal(r.res.status, 200);
+      assert.deepEqual(rpcBody(), { p_bot: "kicksapp", p_start: null, p_user_club: null });
+      assert.equal(supa.state.users[0].club_id, "club-k");
+    });
+    await t.step("Л3: общий бот: параметр запуска из подписи уходит в базу", async () => {
+      supa.reset();
+      supa.state.loginClub = { club: "club-b" };
+      const r = await send(await payload({ start_param: "club_club-b" }, SHARED));
+      assert.equal(r.res.status, 200);
+      assert.deepEqual(rpcBody(), { p_bot: "shared_bot", p_start: "club_club-b", p_user_club: null });
+      assert.equal(supa.state.users[0].club_id, "club-b");
+    });
+    await t.step("Л3: без приглашения — 403 no_club_invite, аккаунт не создаётся", async () => {
+      supa.reset();
+      supa.state.loginClub = { error: "no_club_invite" };
+      const r = await send(await payload({}, SHARED));
+      assert.equal(r.res.status, 403);
+      assert.deepEqual(r.data, { error: "no_club_invite" });
+      assert.equal(supa.state.users.length, 0);
+      assert.equal(supa.state.requests.filter((q) => q.path.startsWith("/auth/v1/")).length, 0);
+    });
+    await t.step("Л4/Р1: человек другого клуба — 403 other_club, клуб не меняется", async () => {
+      supa.reset();
+      supa.state.users = [{ id: AUTH_ID, telegram_id: 42, club_id: "club-k" }];
+      supa.state.loginClub = { error: "other_club" };
+      const r = await send(await payload({ start_param: "club_club-b" }, SHARED));
+      assert.equal(r.res.status, 403);
+      assert.deepEqual(r.data, { error: "other_club" });
+      assert.deepEqual(rpcBody(), { p_bot: "shared_bot", p_start: "club_club-b", p_user_club: "club-k" });
+      assert.equal(supa.state.users[0].club_id, "club-k");
+    });
+    await t.step("С1: известный человек без клуба получает клуб", async () => {
+      supa.reset();
+      supa.state.users = [{ id: AUTH_ID, telegram_id: 42, club_id: null }];
+      const r = await send(await payload());
+      assert.equal(r.res.status, 200);
+      assert.equal(supa.state.users[0].club_id, "club-k");
+    });
+    await t.step("ошибка базы при выборе клуба — 500, аккаунт не создаётся", async () => {
+      supa.reset();
+      supa.state.loginClubError = "boom";
+      const r = await send(await payload());
+      assert.equal(r.res.status, 500);
+      assert.equal((r.data as { error: string }).error, "login_club");
+      assert.equal(supa.state.users.length, 0);
+    });
+    await t.step("Л1: подпись неизвестного бота — 401 bad_hash", async () => {
+      supa.reset();
+      const r = await send(await payload({}, "999:OTHER"));
+      assert.equal(r.res.status, 401);
+      assert.deepEqual(r.data, { error: "unauthorized", reason: "bad_hash" });
+    });
+  } finally {
+    await fn.close();
+    await telegram.close();
+    await supa.close();
+  }
+});
+
+Deno.test("tg-auth 1236: без имени бота вход как до этапа 2 (клуб не выбирается)", async () => {
+  const supa = createSupabaseFake();
+  const telegram = createTelegramFake();
+  const env = envFor(supa.url, telegram.url);
+  delete env.TELEGRAM_BOT_USERNAME;
+  const fn = await startFunction("tg-auth", env);
+  try {
+    const r = await postJson(fn.url, await payload());
+    assert.equal(r.res.status, 200);
+    assert.equal(supa.state.requests.filter((q) => q.path === "/rest/v1/rpc/auth_login_club").length, 0);
+    assert.equal(supa.state.users[0].club_id, undefined);
+  } finally {
+    await fn.close();
+    await telegram.close();
+    await supa.close();
+  }
+});
+
 Deno.test("tg-auth: HTTP → Supabase Auth/PostgREST", async (t) => {
   const supa = createSupabaseFake();
   const telegram = createTelegramFake();
@@ -95,6 +187,8 @@ Deno.test("tg-auth: HTTP → Supabase Auth/PostgREST", async (t) => {
           id: AUTH_ID,
           telegram_id: 42,
           display_name: "Ivan Petrov",
+          club_id: "club-k", // #1236 этап 2: клуб от базы (auth_login_club)
+          telegram_username: null, // ник 0218: в initData его нет
         }]);
         const paths = supa.state.requests.map((x) => `${x.method} ${x.path}`);
         assert.ok(paths.includes("POST /auth/v1/admin/users"));
@@ -119,6 +213,7 @@ Deno.test("tg-auth: HTTP → Supabase Auth/PostgREST", async (t) => {
           id: AUTH_ID,
           telegram_id: 42,
           display_name: "Concurrent Winner",
+          telegram_username: null,
         }]);
         const paths = supa.state.requests.map((x) => `${x.method} ${x.path}`);
         const insert = paths.indexOf("POST /rest/v1/users");
