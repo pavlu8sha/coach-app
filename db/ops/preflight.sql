@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0373 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0374 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1204,6 +1204,14 @@ with m(migration, applied) as (values
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.first_wave_list()') and p.prosrc like '%my_club()%')
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_article_save(uuid,text,text,text,text,integer,text,text,text,text)')
       and p.prosrc like '%my_club()%' and p.prosrc not like '%from clubs order by id%')
+  ), false)),
+  ('0374_club_isolation_single', coalesce((
+    to_regprocedure('public.users_fill_single_club()') is not null
+    and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'club_photos' and column_name = 'club_id')
+    and exists (select 1 from pg_policy where polrelid = to_regclass('public.club_photos') and polname = 'club_isolation')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_photo_set(text,text)') and p.prosrc like '%my_club()%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.search_players_for_link(text)')
+      and p.prosrc like '%my_club()%' and p.prosrc not like '%from clubs c order by c.id%')
   ), false))
 ),
 overrides(migration, status) as (
