@@ -1013,6 +1013,9 @@ preflight_partial "без 0363, 0367 и 0368" '0363_club_isolation_base|0367_clu
 preflight_partial "без 0368" '0368_club_isolation_camps' 0368_club_isolation_camps
 preflight_partial "без 0368 и 0369" '0368_club_isolation_camps|0369_club_isolation_equipment' 0368_club_isolation_camps 0369_club_isolation_equipment
 preflight_partial "без 0369" '0369_club_isolation_equipment' 0369_club_isolation_equipment
+# 0370 использует assert_my_club из 0369, поэтому на базе без 0369 пропускается вместе с ней.
+preflight_partial "без 0369 и 0370" '0369_club_isolation_equipment|0370_club_isolation_events' 0369_club_isolation_equipment 0370_club_isolation_events
+preflight_partial "без 0370" '0370_club_isolation_events' 0370_club_isolation_events
 # Откат 0282 (#877): убирает новые функции и таблицу ключей, старые match_pay/event_pay на месте; повторное применение проходит.
 echo "== rollback 0282 (db/ops/rollback-0282-fee-pay-request-id.sql)"
 if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0282_fee_pay_request_id.sql >/dev/null 2>&1 \
@@ -1290,6 +1293,21 @@ echo "== rollback 0359 (db/ops/rollback-0359-club-profile.sql)"
 st359() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0359_club_profile" {print $3}'; }
 st360() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0360_club_profile_short_logo" {print $3}'; }
 st362() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0362_club_invite_login" {print $3}'; }
+# Откат 0370 (#1236 этап 3д): прежние тела функций турниров, 0369 остается APPLIED, 0370 NOT_APPLIED;
+# повторное применение снова APPLIED, тест функций турниров проходит. Затем 0370 снимается перед откатом 0369.
+st370() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0370_club_isolation_events" {print $3}'; }
+echo "== rollback 0370 (db/ops/rollback-0370-club-isolation-events.sql)"
+if [ "$(st370)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0370-club-isolation-events.sql >/dev/null 2>&1 \
+   && [ "$(st370)" = NOT_APPLIED ] \
+   && [ "$($PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0369_club_isolation_equipment" {print $3}')" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0370_club_isolation_events.sql >/dev/null 2>&1 \
+   && [ "$(st370)" = APPLIED ] \
+   && out370=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/tests/rls_club_isolation_events_test.sql 2>&1) \
+   && ! printf '%s\n' "$out370" | grep -q '^not ok' && printf '%s\n' "$out370" | grep -q '^ok'; then
+  echo "ok - rollback 0370 вернул прежние функции турниров, preflight NOT_APPLIED; повторное применение дает APPLIED и тест проходит"
+else echo "${out370:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0370 не отработал (0370=$(st370))"; fail=1; fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0370-club-isolation-events.sql >/dev/null 2>&1 || { echo "not ok - rollback 0370 перед откатом 0369"; fail=1; }
 # Откат 0369 (#1236 этап 3г): прежние тела функций экипировки, 0368 остается APPLIED, 0369 NOT_APPLIED;
 # повторное применение снова APPLIED, тест функций экипировки проходит. Затем 0369 снимается перед откатом 0368.
 st369() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0369_club_isolation_equipment" {print $3}'; }

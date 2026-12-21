@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0369 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0370 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1165,6 +1165,15 @@ with m(migration, applied) as (values
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.eq_create_order(uuid,jsonb,text,text,boolean,text,numeric,uuid)') and p.prosrc like '%assert_my_club%')
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.eq_catalog_save(text,numeric,date)')
       and p.prosrc like '%my_club()%' and p.prosrc not like '%from clubs order by id%')
+  ), false)),
+  ('0370_club_isolation_events', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.event_roster_add(uuid,uuid[])') and p.prosrc like '%assert_my_club%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.event_pay(uuid,uuid[],numeric,date,text,text)') and p.prosrc like '%assert_my_club%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.event_cancel_payment(uuid)') and p.prosrc like '%assert_my_club%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.set_match_team_group(uuid,uuid,boolean)') and p.prosrc like '%assert_my_club%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.event_list()') and p.prosrc like '%my_club()%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.event_create(text,text,text,date,numeric,uuid)')
+      and p.prosrc like '%my_club()%' and p.prosrc not like '%from clubs c order by c.id%')
   ), false))
 ),
 overrides(migration, status) as (
