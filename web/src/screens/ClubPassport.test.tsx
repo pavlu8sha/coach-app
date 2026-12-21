@@ -15,7 +15,7 @@ const kickstartLinks = () => Array.from(document.querySelectorAll('a')).filter(a
 const guest = () => render(<About role="guest" onChangeRole={() => undefined} />);
 
 const CLUB_B = {
-  clubId: 'club-b', title: 'Академия Б', channelUrl: 'https://t.me/academy_b', adminChatUrl: 'https://t.me/academy_b_admin',
+  clubId: 'club-b', title: 'Академия Б', shortTitle: null, logoUrl: null, channelUrl: 'https://t.me/academy_b', adminChatUrl: 'https://t.me/academy_b_admin',
   installmentChatUrl: 'https://t.me/academy_b_pay', branches: [{ name: 'Центр', map: 'https://maps.example/center' }, { name: 'Парк', map: null }],
 };
 
@@ -113,5 +113,46 @@ describe('#1236 Э6: страж', () => {
       .map((line, i) => (/https:\/\/t\.me\/(fc_kickstart_tbs|coach_siordia)|maps\.app\.goo\.gl|google\.com\/maps/.test(line) ? `${file}:${i + 1}` : null))
       .filter((x): x is string => x !== null));
     expect(hits).toEqual([]);
+  });
+});
+
+describe('#1236 1б: приветствие и эмблема', () => {
+  it('Б9: приветствие выбора роли из паспорта', async () => {
+    const { default: RoleSelect } = await import('./RoleSelect');
+    const v = render(<RoleSelect onDone={() => undefined} />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Добро пожаловать в FC KickStart' })).toBeInTheDocument();
+    v.unmount();
+    seedClubProfile({ ...CLUB_B, shortTitle: null });
+    const w = render(<RoleSelect onDone={() => undefined} />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Добро пожаловать в Академия Б' })).toBeInTheDocument();
+    w.unmount();
+    seedClubProfile(null);
+    render(<RoleSelect onDone={() => undefined} />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Добро пожаловать' })).toBeInTheDocument();
+  });
+
+  it('Б10: эмблема Kickstart, своя эмблема, замена из «Фото клуба», без эмблемы — первая буква', async () => {
+    const v = guest();
+    expect(document.querySelector('.gv-brand img')).toHaveAttribute('src', '/img/club-logo.jpg');
+    v.unmount();
+    seedClubProfile({ ...CLUB_B, logoUrl: 'https://cdn.example/b.png' });
+    const w = guest();
+    expect(document.querySelector('.gv-brand img')).toHaveAttribute('src', 'https://cdn.example/b.png');
+    w.unmount();
+    seedClubProfile(CLUB_B);
+    const x = guest();
+    expect(document.querySelector('.gv-brand img')).toBeNull();
+    expect(document.querySelector('.gv-logo-ph')).toHaveTextContent('А');
+    x.unmount();
+    seedClubProfile(null);
+    const y = guest();
+    expect(document.querySelector('.gv-brand img')).toBeNull();
+    expect(document.querySelector('.gv-logo-ph')).toHaveTextContent('');
+    y.unmount();
+    fake.db.club_photos = [{ key: 'club-logo', data: 'data:image/jpeg;base64,AAAA' }];
+    (await import('../lib/photos')).resetPhotoCache();
+    seedClubProfile(CLUB_B);
+    guest();
+    await waitFor(() => expect(document.querySelector('.gv-brand img')).toHaveAttribute('src', 'data:image/jpeg;base64,AAAA'));
   });
 });

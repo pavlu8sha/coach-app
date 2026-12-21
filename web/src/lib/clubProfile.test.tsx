@@ -107,3 +107,15 @@ describe('#1236 паспорт клуба: общий источник', () => {
     expect(tmeHandle(null)).toBeNull();
   });
 });
+
+describe('#1236 тихое перечитывание (1б)', () => {
+  it('сбой перечитывания не стирает показанный паспорт', async () => {
+    const { reloadClubProfile } = await import('./clubProfile');
+    fake.rpc.club_profile = () => ({ error: { message: 'boom' } });
+    render(<Probe />);
+    expect(screen.getByTestId('title')).toHaveTextContent('FC KickStart Tbilisi');
+    await act(async () => { await reloadClubProfile(); });
+    expect(screen.getByTestId('st')).toHaveTextContent('ready');
+    expect(fake.rpcCalls('club_profile')).toHaveLength(1);
+  });
+});

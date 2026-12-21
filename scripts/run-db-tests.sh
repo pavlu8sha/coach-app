@@ -1000,7 +1000,8 @@ else echo "not ok - rollback 0281 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb81"
 preflight_partial "без 0282" '0282_fee_pay_request_id' 0282_fee_pay_request_id
 preflight_partial "без 0340" '0340_player_lifecycle' 0340_player_lifecycle
-preflight_partial "без 0359" '0359_club_profile' 0359_club_profile
+preflight_partial "без 0359 и 0360" '0359_club_profile|0360_club_profile_short_logo' 0359_club_profile 0360_club_profile_short_logo
+preflight_partial "без 0360" '0360_club_profile_short_logo' 0360_club_profile_short_logo
 # Откат 0282 (#877): убирает новые функции и таблицу ключей, старые match_pay/event_pay на месте; повторное применение проходит.
 echo "== rollback 0282 (db/ops/rollback-0282-fee-pay-request-id.sql)"
 if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0282_fee_pay_request_id.sql >/dev/null 2>&1 \
@@ -1276,6 +1277,20 @@ $PSQL -q -d postgres -c "drop database if exists $rb354"
 # Откат 0359 (#1236, паспорт клуба) на полной базе: preflight NOT_APPLIED, повторное применение APPLIED, тест паспорта проходит.
 echo "== rollback 0359 (db/ops/rollback-0359-club-profile.sql)"
 st359() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0359_club_profile" {print $3}'; }
+st360() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0360_club_profile_short_logo" {print $3}'; }
+# Откат 0360 (#1236 1б): функции 0359 возвращаются (0359 APPLIED), 0360 NOT_APPLIED; повторное применение снова APPLIED, тест 1б проходит.
+echo "== rollback 0360 (db/ops/rollback-0360-club-profile-short-logo.sql)"
+if [ "$(st360)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0360-club-profile-short-logo.sql >/dev/null 2>&1 \
+   && [ "$(st360)" = NOT_APPLIED ] && [ "$(st359)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0360_club_profile_short_logo.sql >/dev/null 2>&1 \
+   && [ "$(st360)" = APPLIED ] \
+   && out360=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/tests/rls_club_profile_short_logo_test.sql 2>&1) \
+   && ! printf '%s\n' "$out360" | grep -q '^not ok' && printf '%s\n' "$out360" | grep -q '^ok'; then
+  echo "ok - rollback 0360 вернул паспорт 0359, preflight NOT_APPLIED; повторное применение дает APPLIED и тест 1б проходит"
+else echo "${out360:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0360 не отработал (0360=$(st360))"; fail=1; fi
+# Откат 0359 после отката 0360 (порядок отката обратный применению).
+$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0360-club-profile-short-logo.sql >/dev/null 2>&1 || { echo "not ok - rollback 0360 перед откатом 0359"; fail=1; }
 if [ "$(st359)" = APPLIED ] \
    && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0359-club-profile.sql >/dev/null 2>&1 \
    && [ "$(st359)" = NOT_APPLIED ] \

@@ -5,6 +5,8 @@ import type { ClubProfile } from '../lib/clubProfile';
 export const KICKSTART_PROFILE: ClubProfile = {
   clubId: 'club-kickstart',
   title: 'FC KickStart Tbilisi',
+  shortTitle: 'FC KickStart',
+  logoUrl: '/img/club-logo.jpg',
   channelUrl: 'https://t.me/fc_kickstart_tbs',
   adminChatUrl: 'https://t.me/fc_kickstart_tbs_admin',
   installmentChatUrl: 'https://t.me/coach_siordia',
@@ -19,6 +21,8 @@ export const KICKSTART_PROFILE: ClubProfile = {
 export const KICKSTART_ROW = {
   club_id: KICKSTART_PROFILE.clubId,
   title: KICKSTART_PROFILE.title,
+  short_title: KICKSTART_PROFILE.shortTitle,
+  logo_url: KICKSTART_PROFILE.logoUrl,
   channel_url: KICKSTART_PROFILE.channelUrl,
   admin_chat_url: KICKSTART_PROFILE.adminChatUrl,
   installment_chat_url: KICKSTART_PROFILE.installmentChatUrl,

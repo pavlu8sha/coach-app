@@ -9,6 +9,10 @@ export interface ClubBranch { name: string; map: string | null }
 export interface ClubProfile {
   clubId: string;
   title: string;
+  /** Короткое название для приветствия (0360); без него — полное. */
+  shortTitle: string | null;
+  /** Эмблема: https-ссылка или файл приложения /img/… (0360). */
+  logoUrl: string | null;
   channelUrl: string | null;
   adminChatUrl: string | null;
   installmentChatUrl: string | null;
@@ -26,6 +30,12 @@ const safeUrl = (v: unknown): string | null => {
   return /^https:\/\/\S+$/.test(s) ? s : null;
 };
 
+const safeLogo = (v: unknown): string | null => {
+  if (typeof v !== 'string') return null;
+  const s = v.trim();
+  return /^\/img\/[a-z0-9][a-z0-9-]{0,60}\.(jpg|png|svg)$/.test(s) ? s : safeUrl(s);
+};
+
 /** Строка ответа club_profile() → паспорт; без названия строка считается неверной (null). */
 export function parseClubProfile(row: Record<string, unknown> | null | undefined): ClubProfile | null {
   if (!row || typeof row.title !== 'string' || !row.title.trim() || typeof row.club_id !== 'string') return null;
@@ -38,6 +48,8 @@ export function parseClubProfile(row: Record<string, unknown> | null | undefined
   return {
     clubId: row.club_id,
     title: row.title.trim(),
+    shortTitle: typeof row.short_title === 'string' && row.short_title.trim() ? row.short_title.trim() : null,
+    logoUrl: safeLogo(row.logo_url),
     channelUrl: safeUrl(row.channel_url),
     adminChatUrl: safeUrl(row.admin_chat_url),
     installmentChatUrl: safeUrl(row.installment_chat_url),
@@ -77,13 +89,17 @@ async function load(): Promise<void> {
     next = { status: 'error' };
   }
   // Поздний ответ прежнего пользователя не принимается (урок 2026-12-05).
-  if (gen === generation) publish(next);
+  if (gen !== generation) return;
+  // Сбой тихого перечитывания не стирает уже показанный паспорт.
+  if (next.status === 'error' && cache?.status === 'ready') return;
+  publish(next);
 }
 
 function ensureLoaded(force = false) {
   if (!force && cache && cache.status !== 'error') return;
   if (inflight) return;
-  publish({ status: 'loading' });
+  // Перечитывание готового паспорта тихое: экраны не мигают заглушкой.
+  if (cache?.status !== 'ready') publish({ status: 'loading' });
   inflight = load().finally(() => { inflight = undefined; });
 }
 
@@ -97,6 +113,12 @@ export function useClubProfile(): ClubProfileState & { retry: () => void } {
   }, []);
   const retry = useCallback(() => ensureLoaded(true), []);
   return { ...state, retry };
+}
+
+/** Перечитать паспорт (после сохранения в «Настройках клуба»): экраны сразу видят новое. */
+export function reloadClubProfile(): Promise<void> {
+  ensureLoaded(true);
+  return inflight ?? Promise.resolve();
 }
 
 /** Паспорт, если он загружен; иначе null (загрузка, пусто, ошибка). */

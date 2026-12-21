@@ -4,7 +4,7 @@ import { useClub, useClubProfile } from '../lib/clubProfile';
 import { ClubLink } from '../ui/ClubLinks';
 import { supabase } from '../lib/supabase';
 import { allowedAudiences, articleDate, articleExcerpt, safeHttpUrl } from '../lib/articles';
-import { usePhoto } from '../lib/photos';
+import { usePhoto, usePhotoOverride } from '../lib/photos';
 import { tbilisiToday } from '../lib/campAttention';
 import { inTelegram, tgApp } from '../lib/telegram';
 import { ListRow } from '../ui/components';
@@ -220,6 +220,9 @@ export default function GuestHome({ variant = 'guest', cabinet = false, trials, 
   // Паспорт клуба (#1236, Э3–Э5): название, чат администратора, канал и филиалы. Пока грузится, место заголовка занято.
   const profile = useClubProfile();
   const club = profile.status === 'ready' ? profile.profile : null;
+  // Эмблема (Б10): замена из «Фото клуба», иначе из паспорта, иначе первая буква названия; без паспорта ничего от Kickstart.
+  const logoOverride = usePhotoOverride('club-logo');
+  const logo = logoOverride ?? club?.logoUrl ?? null;
   const withMaterials = !cabinet;
   const coaches = [
     { id: 'individual' as const, name: tr('Индивидуальные') },
@@ -228,7 +231,9 @@ export default function GuestHome({ variant = 'guest', cabinet = false, trials, 
   return (
     <div className="gv">
       <div className="gv-brand">
-        <img src="/img/club-logo.jpg" alt="" width={54} height={54} />
+        {logo
+          ? <img src={logo} alt="" width={54} height={54} />
+          : <span className="gv-logo-ph" aria-hidden="true">{club?.title.charAt(0) ?? ''}</span>}
         <div>
           <h1 aria-hidden={club ? undefined : true}>{club?.title ?? '\u00a0'}</h1>
           <small>{tr('Детская футбольная школа')}</small>

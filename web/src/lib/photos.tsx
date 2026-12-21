@@ -5,6 +5,7 @@ import { tr } from '../i18n';
 
 // Фото клуба: по умолчанию файл из /img/<ключ>.jpg, администратор может заменить его в приложении (таблица club_photos, миграция 0046).
 export const PHOTO_SLOTS: { key: string; label: string; group: string }[] = [
+  { key: 'club-logo', label: tr('Эмблема клуба'), group: tr('Клуб') },
   { key: 'camp-hero', label: tr('Сборы: обложка'), group: tr('Сборы') },
   { key: 'camp-snow', label: tr('Сборы: зимняя атмосфера'), group: tr('Сборы') },
   { key: 'camp-field', label: tr('Сборы: тренировка'), group: tr('Сборы') },
@@ -69,6 +70,18 @@ export function usePhoto(key?: string): string | undefined {
     return () => void subs.delete(f);
   }, [key]);
   return key ? urls.get(key) ?? defaultPhoto(key) : undefined;
+}
+
+/** Только замена, загруженная администратором (без файла приложения): эмблема клуба (#1236 Б10). */
+export function usePhotoOverride(key: string): string | undefined {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const f = () => tick(n => n + 1);
+    subs.add(f);
+    void loadKnown().then(s => (s.has(key) ? fetchOne(key) : undefined));
+    return () => void subs.delete(f);
+  }, [key]);
+  return urls.get(key);
 }
 
 export function Photo({ name, alt, className }: { name: string; alt: string; className?: string }) {
