@@ -191,7 +191,7 @@ export const supabase: any = {
         ? () => ({ error: { code: 'PGRST202', message: 'Could not find the function public.service_waive_state(p_include_details, p_kind, p_session_ids) in the schema cache' } })
         : name === 'group_roster_on_date'
         ? () => ({ error: { code: 'PGRST202', message: 'Could not find the function public.group_roster_on_date(d, g) in the schema cache' } }) // по умолчанию «0253 не применена»: экран берет прежний выбор по текущей группе; тест подставляет fake.rpc.group_roster_on_date
-        : name === 'training_absence_days' || name === 'group_absences_on_date'
+        : name === 'training_absence_days' || name === 'group_absences_on_date' || name === 'missed_trainings_list'
         ? () => [] // как сервер (0390): предупреждений нет, строк нет
         : name === 'my_pending_consents'
         ? () => [] // как сервер (0217): нечего принимать — пустой список, не null

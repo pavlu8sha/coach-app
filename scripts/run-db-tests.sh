@@ -1294,7 +1294,7 @@ if [ "$(st354)" = APPLIED ] \
 else echo "${out354:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0354 не отработал (0354=$(st354))"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb354"
 # 0390 («Не придем»): на базе без неё строка NOT_APPLIED; откат убирает функции, но оставляет предупреждения; повторное применение дает APPLIED.
-preflight_partial "без 0390" '0390_training_absences' 0390_training_absences
+preflight_partial "без 0390 и 0391" '0390_training_absences|0391_missed_trainings' 0390_training_absences 0391_missed_trainings
 echo "== rollback 0390 (db/ops/rollback-0390-training-absences.sql)"
 rb390="${DB}_rb390"
 $PSQL -q -d postgres -c "drop database if exists $rb390" -c "create database $rb390"
@@ -1312,6 +1312,15 @@ if [ "$(st390)" = APPLIED ] \
    && [ "$(st390)" = APPLIED ] && [ "$($PSQL -q -At -d "$rb390" -c "select count(*) from training_absences")" = 1 ]; then
   echo "ok - rollback 0390 убрал функции и сохранил предупреждения, повторное применение дает APPLIED"
 else echo "not ok - rollback 0390 не отработал ($(st390))"; fail=1; fi
+# 0391 («Давно не были»): откат убирает функцию, повторное применение возвращает APPLIED.
+st391() { $PSQL -q -At -d "$rb390" -f db/ops/preflight.sql | awk -F'|' '$1 == "0391_missed_trainings" {print $3}'; }
+if [ "$(st391)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb390" -f db/ops/rollback-0391-missed-trainings.sql >/dev/null 2>&1 \
+   && [ "$(st391)" = NOT_APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb390" -f db/migrations/0391_missed_trainings.sql >/dev/null 2>&1 \
+   && [ "$(st391)" = APPLIED ]; then
+  echo "ok - rollback 0391 убрал функцию, повторное применение дает APPLIED"
+else echo "not ok - rollback 0391 не отработал ($(st391))"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb390"
 $PSQL -q -d postgres -c "drop database if exists $DB"
 [ "$fail" = 0 ] && echo "Все тесты доступа прошли" || { echo "ЕСТЬ ПАДЕНИЯ"; exit 1; }
