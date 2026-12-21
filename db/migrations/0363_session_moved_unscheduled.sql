@@ -1,7 +1,7 @@
--- 0352: перенесённое и внеплановое занятие группы из «Отметки → Другая группа» (#1020).
+-- 0363: перенесённое и внеплановое занятие группы из «Отметки → Другая группа» (#1020).
 -- Решение владельца 15.12.2026: перенос заменяет явно связанную исходную тренировку; за одно посещение списываем не более одного раза;
 -- внеплановая тренировка остаётся отдельным занятием. Условия: docs/acceptance/session-moved-unscheduled-1020.md.
--- Тесты: db/tests/rls_session_special_1020_test.sql. Откат: db/ops/rollback-0352-session-moved-unscheduled.sql.
+-- Тесты: db/tests/rls_session_special_1020_test.sql. Откат: db/ops/rollback-0363-session-moved-unscheduled.sql.
 --  * sessions.moved_from: исходный день перенесённого занятия; один исходный день заменяется не больше одного раза (уникальный индекс).
 --  * session_special_open(g, d, t, cls, from_day): особое занятие с проверкой клуба (roster_access_ok); перенос только для дня без отметок,
 --    пустая сессия исходного дня удаляется; повтор возвращает то же занятие. open_session_special (0120) вызывает её же.
@@ -10,10 +10,33 @@
 --    (удалить пустой перенос/внеплановое), session_move_relink (другой исходный день), журнал session_move_log, запрет отметок
 --    на будущее особое занятие (триггер attendance_special_not_future).
 --  * session_move_candidates(g, d): дни для выбора исходного (±14 дней) с состоянием free / cancelled / marked / moved.
---  * parent_calendar (последнее определение 0310) и player_training_history (0200): названия перенесённой и внеплановой тренировки,
+--  * parent_calendar (0353 + переносы) и player_training_history (0200): названия перенесённой и внеплановой тренировки,
 --    будущий перенесённый день показывается отменённым «перенесена на ДД.ММ». Остальные тела без изменений.
--- Данные не меняются: колонка добавляется пустой. Применять в SQL Editor целиком, сначала db/ops/preflight.sql (строка 0352).
+-- Данные не меняются: колонка добавляется пустой. Применять в SQL Editor целиком, сначала db/ops/preflight.sql (строка 0363).
 begin;
+
+-- 0353 is already in production and runs first on a fresh installation.
+-- Refuse to overwrite an unknown calendar or to re-run the retired 0352 draft.
+do $calendar_prerequisite$
+begin
+  if not exists (
+    select 1 from pg_catalog.pg_proc p
+    where p.oid = pg_catalog.to_regprocedure('public.parent_calendar(uuid,date,date)')
+      and p.prosecdef and p.provolatile = 's'
+      and p.proconfig = array['search_path=public']
+      and pg_catalog.md5(p.prosrc) = 'd4685bdd34f6d53c1dcd7ff9f6aa7d9b'
+  ) then
+    raise exception '0363 requires the unmodified 0353 parent_calendar';
+  end if;
+  if pg_catalog.to_regclass('public.session_move_log') is not null
+    or exists (
+      select 1 from pg_catalog.pg_attribute
+      where attrelid = 'public.sessions'::regclass and attname = 'moved_from' and not attisdropped
+    ) then
+    raise exception '0363 found an existing special-session installation; stop and reconcile';
+  end if;
+end
+$calendar_prerequisite$;
 
 alter table public.sessions add column if not exists moved_from date;
 alter table public.sessions drop constraint if exists sessions_moved_from_class;
@@ -237,7 +260,7 @@ end $$;
 revoke execute on function public.open_session(uuid, date) from public, anon;
 grant execute on function public.open_session(uuid, date) to authenticated;
 
--- parent_calendar (последнее определение 0310)
+-- parent_calendar (0353 + переносы)
 CREATE OR REPLACE FUNCTION public.parent_calendar(p_player uuid, p_from date, p_to date)
  RETURNS TABLE(event_id text, event_date date, event_time time without time zone, event_type text, title text, location text, event_status text, attendance_status text)
  LANGUAGE plpgsql
@@ -275,15 +298,12 @@ begin
       case when mp.played then 'played' when mp.match_id is not null then 'not_played' else null end::text as attendance_status
     from matches m
     left join match_players mp on mp.match_id = m.id and mp.player_id = p_player
+    -- #parent-calendar-invited: действующее приглашение именно этого ребёнка, а не совпадение команды с группой
+    left join match_invitations inv on inv.match_id = m.id and inv.player_id = p_player and inv.club_id = m.club_id and inv.status = 'invited'
     where m.played_on between p_from and p_to
+      and m.club_id = player_club
       and m.lifecycle_status in ('legacy', 'published')
-      and (
-        (player_group is not null and (
-          m.team = player_group_name
-          or (right(player_group_name, 2) in ('-A', '-B', '-C') and left(player_group_name, length(player_group_name) - 2) = m.team)
-        ))
-        or mp.player_id is not null
-      )
+      and (inv.id is not null or mp.played)
 
     union all
 
@@ -424,11 +444,11 @@ begin
       and cal.day::date >= (now() at time zone 'Asia/Tbilisi')::date
       and (mv.id is not null or c.cancelled or not exists (
         select 1 from sessions s
-        where s.group_id = ws.group_id
+        where s.group_id = ws.group_id and s.class = 'regular'
           and (s.starts_at at time zone 'Asia/Tbilisi')::date = cal.day::date
           and (s.starts_at at time zone 'Asia/Tbilisi')::time = case when c.id is not null and not c.cancelled and c.new_starts is not null then c.new_starts else ws.starts_at end
       ))
-      and not exists (
+      and (mv.id is not null or not exists (
         select 1 from training_log tl where tl.club_id = gr.club_id
           and tl.group_label = player_group_name and tl.held and tl.held_on = cal.day::date
           -- #1019: подтверждённый отдельный негрупповой слот не скрывает отмену группового.
@@ -442,7 +462,7 @@ begin
                 and other.id <> ws.id and other.kind = tl.kind and other.starts_at = tl.starts_at
             )
           )
-      )
+      ))
   ) e
   order by e.event_date, e.event_time nulls last, e.event_type, e.event_id;
 end;

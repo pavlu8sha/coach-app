@@ -514,18 +514,20 @@ describe('«Отметки»: управление переносом (#1020)', 
     seedMove();
     fake.rpc.session_move_plan = () => ({ id: 'sp-1', created: true, queued: 2, notify_enabled: true });
     await openOther(shift(4));
+    const notify = await screen.findByRole('checkbox', { name: 'Оповестить родителей' });
+    expect(notify).not.toBeChecked();
+    fireEvent.click(notify);
     fireEvent.click(await screen.findByRole('button', { name: 'Запланировать перенос' }));
     await waitFor(() => expect(fake.rpcCalls('session_move_plan')).toEqual([{ g: 'g1', d: shift(4), t: '17:00', from_day: shift(-2), notify: true }]));
     expect(await screen.findByText(/Перенос сохранен\. Сообщение получат семей: 2\./)).toBeInTheDocument();
     expect(screen.queryByText('Сохранить отметки')).not.toBeInTheDocument();
   });
 
-  it('галочку можно снять; выключенная рассылка сказана прямо', async () => {
+  it('выбранное уведомление не отправляется при выключенной рассылке клуба', async () => {
     seedMove();
     fake.rpc.session_move_plan = () => ({ id: 'sp-1', created: true, queued: 0, notify_enabled: false });
     await openOther(shift(4));
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Оповестить родителей' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Оповестить родителей' }));
     fireEvent.click(screen.getByRole('button', { name: 'Запланировать перенос' }));
     expect(await screen.findByText(/Рассылка о расписании выключена/)).toBeInTheDocument();
   });
@@ -541,7 +543,7 @@ describe('«Отметки»: управление переносом (#1020)', 
     fireEvent.click(within(card).getByRole('button', { name: 'Удалить' }));
     expect(await screen.findByRole('dialog', { name: 'Удалить занятие?' })).toBeInTheDocument();
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Удалить' }));
-    await waitFor(() => expect(fake.rpcCalls('session_special_delete')).toEqual([{ s: 'sp-7', notify: true }]));
+    await waitFor(() => expect(fake.rpcCalls('session_special_delete')).toEqual([{ s: 'sp-7', notify: false }]));
     expect(await screen.findByText(/Занятие удалено/)).toBeInTheDocument();
   });
 
@@ -569,7 +571,7 @@ describe('«Отметки»: управление переносом (#1020)', 
     fireEvent.click(within(await screen.findByRole('group', { name: 'Выбранное занятие' })).getByRole('button', { name: 'Другой день' }));
     fireEvent.change(screen.getByRole('combobox', { name: 'Другой исходный день' }), { target: { value: shift(5) } });
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
-    await waitFor(() => expect(fake.rpcCalls('session_move_relink')).toEqual([{ s: 'sp-7', from_day: shift(5), notify: true }]));
+    await waitFor(() => expect(fake.rpcCalls('session_move_relink')).toEqual([{ s: 'sp-7', from_day: shift(5), notify: false }]));
     expect(await screen.findByText(/Перенос привязан к другой тренировке/)).toBeInTheDocument();
   });
 

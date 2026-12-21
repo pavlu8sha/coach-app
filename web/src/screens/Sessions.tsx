@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { coachError, DAYS, fmtShort, isoDow, today, type CoachGroup, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
+import { useTodayMutations } from '../lib/todayMutationScope';
 import { EmptyState, ListRow, Segmented } from '../ui/components';
 import { GroupPicker } from '../ui/coach';
 import { useMainButton } from '../ui/nav';
@@ -59,6 +60,7 @@ const isIndGroup = (name: string) => /^(Индивидуальные|Врата�
 export default function Sessions({ groups, admin = false }: { groups: CoachGroup[]; admin?: boolean }) {
   // Выбор вкладки, даты и группы живет в записи списка (entry: 0): возвращается при «Назад» из индивидуальной отметки и при смене вкладок.
   // После перезагрузки возвращаются вкладка, группа и «Все группы»; дата — только в тот же день (kind: 'day')
+  const { isCurrent, mutate } = useTodayMutations();
   const nav = useNav();
   const [tab, setTab] = useNavState<'grp' | 'ind'>('tab', 'grp', { entry: 0, persist: { kind: 'enum', values: ['grp', 'ind'] } });
   const [date, setDate] = useNavState('date', today(), { entry: 0, persist: { kind: 'day' } });
@@ -74,11 +76,13 @@ export default function Sessions({ groups, admin = false }: { groups: CoachGroup
 
   useEffect(() => {
     void (async () => {
+      if (!isCurrent()) return;
       const r = await supabase.from('weekly_schedule').select('id, group_id, weekday, starts_at, ends_at, location, kind');
+      if (!isCurrent()) return;
       if (r.error) return setError(errMsg(r.error));
       setSlots((r.data ?? []) as Slot[]);
     })();
-  }, [reload]);
+  }, [reload, isCurrent]);
 
   // Индивидуальные, вратарские и дополнительные занятия выбранной даты. Тренер читает их через функции базы (без сумм и оплаты).
   useEffect(() => {
@@ -86,18 +90,21 @@ export default function Sessions({ groups, admin = false }: { groups: CoachGroup
     setIndList(null);
     setIndError(null);
     void (async () => {
+      if (!isCurrent()) return;
       const ind = await supabase.rpc('ind_roster_list', { d_from: date, d_to: date });
+      if (!isCurrent()) return;
       const ext = await supabase.rpc('extra_roster_list', { d_from: date, d_to: date });
+      if (!isCurrent()) return;
       // сбой загрузки не равен «занятий нет»: показываем ошибку и повтор (#244)
       const failed = ind.error ?? ext.error;
       if (failed) return setIndError(coachError(failed.message));
       const list = [...groupRoster((ind.data ?? []) as RosterRow[]), ...groupExtraRoster((ext.data ?? []) as ExtraRosterRow[])];
       setIndList(list.sort((a, b) => a.starts_at.localeCompare(b.starts_at)));
     })();
-  }, [tab, date, reload]);
+  }, [tab, date, reload, isCurrent]);
 
   // несохраненные отметки не теряем молча: смена вкладки, группы, даты и режима сначала спрашивает подтверждение
-  const guarded = <T,>(set: (v: T) => void) => (v: T) => dirtyGuard.leave(() => set(v));
+  const guarded = <T,>(set: (v: T) => void) => (v: T) => dirtyGuard.leave(() => { if (isCurrent()) set(v); });
   const changeTab = guarded(setTab);
   const changeGroup = guarded(setGidPick);
   const changeDate = guarded(setDate);
@@ -147,7 +154,7 @@ export default function Sessions({ groups, admin = false }: { groups: CoachGroup
                     <>
                       <Roster key={`${gid}|${date}|special|${t.rev ?? 0}`} gid={gid} date={date} target={t} />
                       {sessionKey(date, t) && <OwnVisits key={`own|${gid}|${sessionKey(date, t)}`} gid={gid} date={date} admin={admin} sourceKey={sessionKey(date, t)!} />}
-                      {sessionKey(date, t) && <GuestVisits key={`guest|${gid}|${sessionKey(date, t)}`} gid={gid} date={date} admin={admin} sourceKey={sessionKey(date, t)!} open={() => openSpecial(gid, date, t)} />}
+                      {sessionKey(date, t) && <GuestVisits key={`guest|${gid}|${sessionKey(date, t)}`} gid={gid} date={date} admin={admin} sourceKey={sessionKey(date, t)!} open={() => openSpecial(mutate, gid, date, t)} />}
                     </>
                   )}
                 </SessionPick>
@@ -171,13 +178,14 @@ export default function Sessions({ groups, admin = false }: { groups: CoachGroup
 }
 
 // особое занятие (#1020): создается или находится тем же вызовом при сохранении отметок и при добавлении гостя
-const openSpecial = (gid: string, date: string, t: SessionTarget) =>
-  supabase.rpc('session_special_open', { g: gid, d: date, t: t.time, cls: t.cls, from_day: t.cls === 'moved' ? t.from : null });
+const openSpecial = (mutate: ReturnType<typeof useTodayMutations>['mutate'], gid: string, date: string, t: SessionTarget) =>
+  mutate('session_special_open', { g: gid, d: date, t: t.time, cls: t.cls, from_day: t.cls === 'moved' ? t.from : null });
 
 const REGULAR: SessionTarget = { cls: 'regular', time: '', from: null };
 
 function Roster({ gid, date, target = REGULAR }: { gid: string; date: string; target?: SessionTarget }) {
   const key = sessionKey(date, target); // ключ занятия на сервере; пусто, пока особое занятие не описано
+  const { isCurrent, mutate } = useTodayMutations();
   const [players, setPlayers] = useState<Player[] | null>(null);
   const [marks, setMarks] = useState<Record<string, Status>>({});
   const [error, setError] = useState<string | null>(null);
@@ -195,25 +203,32 @@ function Roster({ gid, date, target = REGULAR }: { gid: string; date: string; ta
       // 0253: кандидаты по истории групп и дате добавления (группа на день занятия, не текущая); пока функции нет в базе, прежний выбор по текущей группе
       type Cand = Player & { status: string; created_at?: string | null; external_id?: string | null; joined_on?: string | null };
       let all: Cand[];
+      if (!isCurrent()) return;
       const rr = await supabase.rpc('group_roster_on_date', { g: gid, d: date });
+      if (!isCurrent()) return;
       if (!rr.error) {
         all = (rr.data ?? []) as Cand[];
       } else if (isMissingRpc(rr.error)) {
         const selectRoster = (cols: string) => supabase.from('players').select(cols).eq('group_id', gid).order('full_name');
         let p = await selectRoster('id, full_name, status, created_at, external_id, joined_on');
+        if (!isCurrent()) return;
         if (p.error && isMissingColumn(p.error)) p = await selectRoster('id, full_name, status, created_at, external_id'); // 0251 еще не применена
+        if (!isCurrent()) return;
         if (p.error) return setError(errMsg(p.error));
         all = (p.data ?? []) as unknown as Cand[];
       } else return setError(errMsg(rr.error));
       const lg = await supabase.from('player_status_log').select('player_id, status, on_date, created_at').in('player_id', all.map(x => x.id)).limit(5000);
+      if (!isCurrent()) return;
       if (lg.error) return setError(errMsg(lg.error));
       const logBy = new Map<string, StatusLogPoint[]>();
       for (const r of (lg.data ?? []) as (StatusLogPoint & { player_id: string })[]) logBy.set(r.player_id, [...(logBy.get(r.player_id) ?? []), r]);
       const s = key ? await supabase.from('sessions').select('id').eq('group_id', gid).eq('source_key', key).maybeSingle() : { data: null, error: null };
+      if (!isCurrent()) return;
       if (s.error) return setError(errMsg(s.error));
       const existing: Record<string, Status> = {};
       if (s.data) {
         const a = await supabase.from('attendance').select('player_id, status').eq('session_id', (s.data as { id: string }).id);
+        if (!isCurrent()) return;
         if (a.error) return setError(errMsg(a.error));
         for (const r of (a.data ?? []) as { player_id: string; status: Status }[]) existing[r.player_id] = r.status;
       }
@@ -222,7 +237,7 @@ function Roster({ gid, date, target = REGULAR }: { gid: string; date: string; ta
       // в списке: кто занимался в этот день (ушедшие, вернувшиеся и добавленные позже не попадают; 0248), плюс те, у кого отметка уже есть
       setPlayers(all.filter(x => existing[x.id] || onRosterOn(x.status, logBy.get(x.id) ?? [], date, x.created_at, x.external_id, x.joined_on)).map(x => ({ id: x.id, full_name: x.full_name })));
     })();
-  }, [gid, date, key, reload]);
+  }, [gid, date, key, reload, isCurrent]);
 
   const set = (id: string, st: Exclude<Status, 'excused'>) => {
     setMarks(m => ({ ...m, [id]: st }));
@@ -230,15 +245,18 @@ function Roster({ gid, date, target = REGULAR }: { gid: string; date: string; ta
     setMsg(null);
   };
   const save = async () => {
+    if (!isCurrent()) return;
     setBusy(true);
     setMsg(null);
-    const o = target.cls === 'regular' ? await supabase.rpc('open_session', { g: gid, d: date }) : await openSpecial(gid, date, target);
+    const o = target.cls === 'regular' ? await mutate('open_session', { g: gid, d: date }) : await openSpecial(mutate, gid, date, target);
+    if (!isCurrent()) return;
     if (o.error) {
       setBusy(false);
       return setMsg({ ok: false, text: coachError(o.error.message) });
     }
     const list = Object.entries(marks).filter(([, status]) => status !== 'excused').map(([player_id, status]) => ({ player_id, status }));
-    const m = await supabase.rpc('mark_attendance', { s: o.data as string, marks: list });
+    const m = await mutate('mark_attendance', { s: o.data as string, marks: list });
+    if (!isCurrent()) return;
     setBusy(false);
     if (m.error) return setMsg({ ok: false, text: coachError(m.error.message) });
     setDirty(false);

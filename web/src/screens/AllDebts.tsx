@@ -145,7 +145,7 @@ export default function AllDebts() {
               </div>
               <div className="ks-muted" style={{ fontSize: 13 }}>
                 {[p.group ?? tr('Без группы'), tr('позиций: {n}', { n: p.items.length })].join(' · ')}
-                {p.status !== 'active' && <> <Pill tone={statusTone(p.status)}>{tr(statusLabel(p.status))}</Pill></>}
+                {p.status !== 'active' && <> <Pill tone={statusTone(p.status)}>{statusLabel(p.status)}</Pill></>}
               </div>
               <button type="button" className="ks-btn secondary sm" style={{ marginTop: 8 }} aria-expanded={open === p.id} onClick={() => setOpen(open === p.id ? null : p.id)}>
                 {open === p.id ? tr('Свернуть') : tr('Подробнее')}

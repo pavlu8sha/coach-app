@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { coachError, DAYS, fmtShort, isoDow, today } from '../lib/coach';
+import { useTodayMutations } from '../lib/todayMutationScope';
 import { supabase } from '../lib/supabase';
 import { Segmented } from '../ui/components';
 import { dirtyGuard } from '../nav';
@@ -14,7 +15,7 @@ export type SessionClass = 'regular' | 'moved' | 'unscheduled';
 export interface SessionTarget { cls: SessionClass; time: string; from: string | null; rev?: number }
 
 const hhmm = (t: string) => t.slice(0, 5).replace(':', '');
-/** Ключ занятия на сервере (0352): тот же, что строят open_session и session_special_open. Пусто, пока особое занятие не описано полностью. */
+/** Ключ занятия на сервере (0363): тот же, что строят open_session и session_special_open. Пусто, пока особое занятие не описано полностью. */
 export function sessionKey(date: string, t: SessionTarget): string | null {
   if (t.cls === 'regular') return `ATT|${date}`;
   if (!/^\d\d:\d\d/.test(t.time)) return null;
@@ -46,12 +47,13 @@ export function defaultFrom(list: MoveCandidate[], date: string): MoveCandidate 
 }
 
 export default function SessionPick({ gid, date, scheduled, children }: { gid: string; date: string; scheduled: boolean; children: (t: SessionTarget) => ReactNode }) {
+  const { isCurrent, mutate } = useTodayMutations();
   const [t, setT] = useState<SessionTarget>({ cls: scheduled ? 'regular' : 'moved', time: '', from: null, rev: 0 });
   const [cands, setCands] = useState<MoveCandidate[] | null>(null);
   const [specials, setSpecials] = useState<Special[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
-  const [notify, setNotify] = useState(true);
+  const [notify, setNotify] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [relinkTo, setRelinkTo] = useState<string | null>(null); // выбор другого исходного дня для уже созданного переноса
@@ -61,9 +63,11 @@ export default function SessionPick({ gid, date, scheduled, children }: { gid: s
     let off = false;
     setError(null);
     void (async () => {
+      if (!isCurrent()) return;
       const c = await supabase.rpc('session_move_candidates', { g: gid, d: date });
+      if (off || !isCurrent()) return;
       const s = await supabase.from('sessions').select('id, class, starts_at, moved_from, source_key').eq('group_id', gid).neq('class', 'regular').order('starts_at', { ascending: false }).limit(200);
-      if (off) return;
+      if (off || !isCurrent()) return;
       // сбой загрузки не равен «переносить нечего»: показываем ошибку и повтор
       const failed = c.error ?? s.error;
       if (failed) return setError(coachError(failed.message));
@@ -72,12 +76,12 @@ export default function SessionPick({ gid, date, scheduled, children }: { gid: s
       setSpecials(((s.data ?? []) as Special[]).filter(x => x.source_key?.startsWith(`ATT|${date}|`)));
       // исходный день по умолчанию: ближайший свободный, время — время его слота
       setT(p => (p.cls === 'moved' && !p.from ? (d => (d ? { ...p, from: d.day, time: p.time || hm(d.starts) } : p))(defaultFrom(list, date)) : p));
-    })();
+    })().catch(() => { if (!off && isCurrent()) setError(coachError('')); });
     return () => { off = true; };
-  }, [gid, date, reload]);
+  }, [gid, date, reload, isCurrent]);
 
   // смена типа или выбор созданного занятия при несохраненных отметках спрашивает подтверждение, как смена группы и даты
-  const change = (next: SessionTarget) => dirtyGuard.leave(() => setT(p => ({ ...next, rev: (p.rev ?? 0) + 1 })));
+  const change = (next: SessionTarget) => dirtyGuard.leave(() => { if (isCurrent()) setT(p => ({ ...next, rev: (p.rev ?? 0) + 1 })); });
   const edit = (next: SessionTarget) => setT(p => ({ ...next, rev: p.rev }));
   const setCls = (cls: SessionClass) => {
     if (cls === 'moved') {
@@ -107,9 +111,11 @@ export default function SessionPick({ gid, date, scheduled, children }: { gid: s
       : r.notify_enabled === false ? `${base} ${tr('Рассылка о расписании выключена в настройках клуба: сообщения не ушли.')}`
       : r.queued ? `${base} ${tr('Сообщение получат семей: {n}.', { n: r.queued })}` : base;
   const act = async (call: () => PromiseLike<{ data: unknown; error: { message: string } | null }>, ok: (d: Record<string, unknown>) => string, after?: () => void) => {
+    if (busy || !isCurrent()) return;
     setBusy(true);
     setNote(null);
-    const r = await call();
+    const r = await Promise.resolve().then(call).catch(() => ({ data: null, error: { message: '' } }));
+    if (!isCurrent()) return;
     setBusy(false);
     if (r.error) return setNote({ ok: false, text: coachError(r.error.message) });
     setNote({ ok: true, text: ok((r.data ?? {}) as Record<string, unknown>) });
@@ -117,7 +123,7 @@ export default function SessionPick({ gid, date, scheduled, children }: { gid: s
     setReload(n => n + 1);
   };
   const plan = () => act(
-    () => supabase.rpc('session_move_plan', { g: gid, d: date, t: t.time, from_day: t.from, notify: ahead && notify }),
+    () => mutate('session_move_plan', { g: gid, d: date, t: t.time, from_day: t.from, notify: ahead && notify }),
     d => sentText(d, tr('Перенос сохранен.')),
   );
   const remove = async () => {
@@ -126,13 +132,13 @@ export default function SessionPick({ gid, date, scheduled, children }: { gid: s
       ? tr('Перенос вместо {day} · {time}', { day: current.moved_from ? fmtShort(current.moved_from) : '?', time: keyTime(current.source_key) })
       : tr('Внеплановая · {time}', { time: keyTime(current.source_key) });
     if (!(await ask({ title: tr('Удалить занятие?'), lines: [[tr('Занятие'), what], [tr('Дата'), dayLabel(date)]], note: current.class === 'moved' ? tr('Исходная тренировка снова будет по расписанию.') : undefined, confirmLabel: tr('Удалить'), danger: true }))) return;
-    await act(() => supabase.rpc('session_special_delete', { s: current.id, notify: ahead && notify }), d => sentText(d, tr('Занятие удалено.')),
+    await act(() => mutate('session_special_delete', { s: current.id, notify: ahead && notify }), d => sentText(d, tr('Занятие удалено.')),
       () => setT(p => ({ cls: scheduled ? 'regular' : p.cls, time: '', from: null, rev: (p.rev ?? 0) + 1 })));
   };
   const relink = () => {
     if (!current || !relinkTo) return;
     const to = relinkTo;
-    return act(() => supabase.rpc('session_move_relink', { s: current.id, from_day: to, notify: ahead && notify }), d => sentText(d, tr('Перенос привязан к другой тренировке.')),
+    return act(() => mutate('session_move_relink', { s: current.id, from_day: to, notify: ahead && notify }), d => sentText(d, tr('Перенос привязан к другой тренировке.')),
       () => { setRelinkTo(null); setT(p => ({ ...p, from: to })); });
   };
   const hint = t.cls === 'moved' && !t.from ? tr('Выберите, вместо какой тренировки перенос.') : t.cls !== 'regular' && !key ? tr('Укажите время начала занятия.') : null;

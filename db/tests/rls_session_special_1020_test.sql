@@ -1,8 +1,8 @@
--- pgTAP: перенесённое и внеплановое занятие (#1020, 0352). Условия: docs/acceptance/session-moved-unscheduled-1020.md. Фикстуры вымышленные.
+-- pgTAP: перенесённое и внеплановое занятие (#1020, 0363). Условия: docs/acceptance/session-moved-unscheduled-1020.md. Фикстуры вымышленные.
 -- Даты от сегодняшнего дня по Тбилиси (T). У G1 один групповой слот в день недели W = день недели T-9 (то же у T-2, T-16, T+5, T+12).
 begin;
 create extension if not exists pgtap;
-select plan(53);
+select plan(56);
 
 create temp table dd as select tbilisi_day(now()) as t;
 grant select on dd to public;
@@ -141,6 +141,8 @@ select throws_ok($$select open_session_special('00000000-0000-0000-0000-00000000
 
 -- Перенос будущего дня T+5 на сегодня (для календаря родителя)
 select lives_ok($$select session_special_open('00000000-0000-0000-0000-0000000000e1', pg_temp.t(0), '09:00', 'moved', pg_temp.t(5))$$, 'перенос будущего дня на сегодня');
+-- Перенос на время отдельного обычного слота его не заменяет.
+select lives_ok($$select session_move_plan('00000000-0000-0000-0000-0000000000e1', pg_temp.t(19), '17:00', pg_temp.t(12), false)$$, 'перенос на время обычного слота календаря');
 -- П13. Прямая запись в sessions от тренера запрещена; дубль переноса запрещён индексом
 select throws_ok($$insert into sessions (group_id, starts_at, source_key, class, moved_from) values ('00000000-0000-0000-0000-0000000000e1', now(), 'x', 'moved', pg_temp.t(-30))$$, '42501', null, 'тренер не пишет в sessions напрямую');
 reset role;
@@ -153,6 +155,8 @@ select is((select title from parent_calendar('00000000-0000-0000-0000-00000000d0
 select is((select title from parent_calendar('00000000-0000-0000-0000-00000000d001', pg_temp.t(-20), pg_temp.t(14)) where event_id = 'session:' || (select id from un)), 'Внеплановая тренировка', 'календарь: внеплановая');
 select is((select title || '|' || event_status from parent_calendar('00000000-0000-0000-0000-00000000d001', pg_temp.t(-20), pg_temp.t(14)) where event_date = pg_temp.t(5) and event_id like 'schedule:%'),
   'Тренировка перенесена на ' || to_char(pg_temp.t(0), 'DD.MM') || '|cancelled', 'календарь: будущий перенесённый день отменён с датой переноса');
+select is((select count(*)::int from parent_calendar('00000000-0000-0000-0000-00000000d001', pg_temp.t(19), pg_temp.t(19)) where event_type = 'training' and event_time = '17:00'), 2, 'перенос и обычный слот в одно время видны отдельно');
+select is((select count(*)::int from parent_calendar('00000000-0000-0000-0000-00000000d001', pg_temp.t(12), pg_temp.t(12)) where title = 'Тренировка перенесена на ' || to_char(pg_temp.t(19), 'DD.MM')), 1, 'показан перенос второго исходного дня, а не отдельная отмена');
 -- П15. История игрока
 select is((select string_agg(distinct title, ',' order by title) from player_training_history('00000000-0000-0000-0000-00000000d001', pg_temp.t(-20), pg_temp.t(0)) where kind = 'group'),
   'Внеплановая тренировка,Групповая тренировка,Перенесенная тренировка (вместо ' || to_char(pg_temp.t(-9), 'DD.MM') || ')', 'история: названия по классу');

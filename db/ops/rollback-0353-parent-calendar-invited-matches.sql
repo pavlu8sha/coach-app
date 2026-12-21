@@ -1,76 +1,21 @@
--- Откат 0352 (#1020): возвращает open_session (0280), open_session_special (0120), parent_calendar (0310), player_training_history (0200),
--- удаляет session_special_open, session_move_candidates, session_class_title, индекс и колонку sessions.moved_from.
--- Журнал переносов session_move_log удаляется (перед откатом выгрузить: select * from session_move_log).
--- Запланированные заранее переносы без отметок остаются занятиями в будущем: перед откатом удалить их функцией session_special_delete.
--- Перенесённые и внеплановые занятия с отметками остаются (класс moved / unscheduled), теряется только связь с исходным днём:
--- после отката исходный день снова можно отметить обычным занятием. Перед откатом выгрузить связи:
---   select id, group_id, moved_from, starts_at from sessions where moved_from is not null;
--- Тела взяты pg_get_functiondef с базы без 0352. Применять в SQL Editor целиком.
+-- Откат 0353: возвращает parent_calendar из 0310 (матчи по названию команды). Данные и права не меняются.
+-- Не перезаписывает отличающееся определение, если функция изменилась после 0353.
 begin;
-drop function if exists public.session_special_open(uuid, date, time, text, date);
-drop function if exists public.session_move_candidates(uuid, date);
-drop function if exists public.session_move_plan(uuid, date, time, date, boolean);
-drop function if exists public.session_special_delete(uuid, boolean);
-drop function if exists public.session_move_relink(uuid, date, boolean);
-drop trigger if exists attendance_special_not_future on public.attendance;
-drop function if exists public.attendance_special_not_future();
-CREATE OR REPLACE FUNCTION public.open_session(g uuid, d date)
- RETURNS uuid
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $rbfn$
-declare slot time; sl_id uuid; sid uuid; ov schedule_day_changes;
-begin
-  if current_user_id() is null then raise exception 'not authenticated' using errcode = '42501'; end if;
-  if not (is_admin() or is_any_coach()) then raise exception 'forbidden' using errcode = '42501'; end if;
-  if d > tbilisi_day(now()) then raise exception 'date in the future'; end if;
-  select id, starts_at into sl_id, slot from weekly_schedule
-   where group_id = g and weekday = extract(isodow from d)::int and kind = 'Групповая'
-   order by starts_at, id limit 1;
-  if slot is null then raise exception 'no training scheduled'; end if;
-  -- тот же ключ и порядок, что в schedule_day_change_set/clear: открытие сессии и изменение дня идут друг за другом
-  perform pg_advisory_xact_lock(hashtextextended('sdc|' || g || '|' || d || '|' || sl_id, 0));
-  select * into ov from schedule_day_changes where group_id = g and day = d and slot_id = sl_id;
-  if ov.id is not null and ov.cancelled then raise exception 'training_cancelled'; end if;
-  if ov.id is not null and ov.new_starts is not null then slot := ov.new_starts; end if;
-  insert into sessions (group_id, starts_at, kind, source_key)
-    values (g, (d + slot) at time zone 'Asia/Tbilisi', 'training', 'ATT|' || d)
-    on conflict (group_id, source_key) do nothing;
-  select id into sid from sessions where group_id = g and source_key = 'ATT|' || d;
-  return sid;
-end $rbfn$
 
-;
-CREATE OR REPLACE FUNCTION public.open_session_special(g uuid, d date, t time without time zone, cls text)
- RETURNS uuid
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $rbfn$
-declare sid uuid; key text;
+do $$
 begin
-  if current_user_id() is null then raise exception 'not authenticated' using errcode = '42501'; end if;
-  if not (is_admin() or is_any_coach()) then raise exception 'forbidden' using errcode = '42501'; end if;
-  if cls not in ('moved', 'unscheduled') then raise exception 'invalid class' using errcode = '22023'; end if;
-  if d is null or t is null then raise exception 'date and time required' using errcode = '22023'; end if;
-  if d > tbilisi_day(now()) then raise exception 'date in the future'; end if;
-  if not exists (select 1 from groups where id = g) then raise exception 'group not found' using errcode = 'P0002'; end if;
-  key := 'ATT|' || d || '|' || cls || '|' || to_char(t, 'HH24MI');
-  insert into sessions (group_id, starts_at, kind, source_key, class)
-    values (g, (d + t) at time zone 'Asia/Tbilisi', 'training', key, cls)
-    on conflict (group_id, source_key) do nothing;
-  select id into sid from sessions where group_id = g and source_key = key;
-  return sid;
-end $rbfn$
+  if coalesce((select md5(prosrc) from pg_proc where oid = to_regprocedure('public.parent_calendar(uuid,date,date)')), '')
+       <> 'd4685bdd34f6d53c1dcd7ff9f6aa7d9b' then
+    raise exception 'parent_calendar does not match migration 0353';
+  end if;
+end $$;
 
-;
 CREATE OR REPLACE FUNCTION public.parent_calendar(p_player uuid, p_from date, p_to date)
  RETURNS TABLE(event_id text, event_date date, event_time time without time zone, event_type text, title text, location text, event_status text, attendance_status text)
  LANGUAGE plpgsql
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
-AS $rbfn$
+AS $pcfn$
 declare
   me uuid := current_user_id();
   player_group uuid;
@@ -265,115 +210,6 @@ begin
   ) e
   order by e.event_date, e.event_time nulls last, e.event_type, e.event_id;
 end;
-$rbfn$
+$pcfn$;
 
-;
-CREATE OR REPLACE FUNCTION public.player_training_history(p uuid, p_from date, p_to date)
- RETURNS TABLE(day date, starts_at time without time zone, kind text, title text, group_name text, status text)
- LANGUAGE plpgsql
- STABLE SECURITY DEFINER
- SET search_path TO 'public'
-AS $rbfn$
-declare
-  pl players;
-  t_to date;
-  first_mark date;
-begin
-  if current_user_id() is null then raise exception 'not authenticated' using errcode = '42501'; end if;
-  select * into pl from players where id = p;
-  if pl.id is null or not (is_admin() or is_coach_of_player(p) or is_guardian_of(p) or is_self_player(p)) then
-    raise exception 'forbidden' using errcode = '42501';
-  end if;
-  if p_from is null or p_to is null or p_from > p_to then raise exception 'bad period' using errcode = '22023'; end if;
-  if p_to - p_from > 400 then raise exception 'period too large' using errcode = '22023'; end if;
-  t_to := least(p_to, tbilisi_day(now()));
-
-  -- Первая отметка игрока: на групповом занятии или разовом посещении
-  select min(d) into first_mark from (
-    select min(tbilisi_day(s.starts_at)) d from attendance a join sessions s on s.id = a.session_id where a.player_id = p
-    union all
-    select min(tbilisi_day(s.starts_at)) from session_guests g join sessions s on s.id = g.session_id where g.player_id = p
-  ) x;
-
-  return query
-  select e.day, e.starts_at, e.kind, e.title, e.group_name, e.status
-  from (
-    -- групповые занятия с отметкой игрока (любая группа)
-    select tbilisi_day(s.starts_at) as day, (s.starts_at at time zone 'Asia/Tbilisi')::time as starts_at, 'group'::text as kind,
-           'Групповая тренировка'::text as title, gr.name::text as group_name, a.status::text as status
-    from attendance a
-    join sessions s on s.id = a.session_id
-    join groups gr on gr.id = s.group_id
-    where a.player_id = p and tbilisi_day(s.starts_at) between p_from and t_to
-
-    union all
-
-    -- проведённые занятия группы игрока на дату, где его не отметили
-    select tbilisi_day(s.starts_at), (s.starts_at at time zone 'Asia/Tbilisi')::time, 'group', 'Групповая тренировка', gr.name::text, 'unmarked'
-    from sessions s
-    join groups gr on gr.id = s.group_id
-    where first_mark is not null
-      and tbilisi_day(s.starts_at) between greatest(p_from, first_mark) and t_to
-      and (pl.ends_on is null or tbilisi_day(s.starts_at) <= pl.ends_on)
-      and s.group_id = points_group_at(p, tbilisi_day(s.starts_at))
-      and exists (select 1 from attendance x where x.session_id = s.id and x.status = 'present')
-      and not exists (select 1 from attendance x where x.session_id = s.id and x.player_id = p)
-      and not exists (select 1 from session_guests x where x.session_id = s.id and x.player_id = p)
-      and coalesce((select l.status from player_status_log l
-                     where l.player_id = p and l.on_date <= tbilisi_day(s.starts_at)
-                     order by l.on_date desc, l.created_at desc limit 1), 'active') = 'active'
-
-    union all
-
-    -- разовое посещение тренировки другой группы (0178)
-    select tbilisi_day(s.starts_at), (s.starts_at at time zone 'Asia/Tbilisi')::time, 'guest', ('Доп. посещение: ' || gr.name)::text, gr.name::text, 'present'
-    from session_guests g
-    join sessions s on s.id = g.session_id
-    join groups gr on gr.id = s.group_id
-    where g.player_id = p and tbilisi_day(s.starts_at) between p_from and t_to
-
-    union all
-
-    -- индивидуальные и вратарские: только записи этого игрока (starts_at — местное время клуба)
-    select i.starts_at::date, i.starts_at::time,
-           case when i.goalkeepers then 'goalkeeper' else 'individual' end,
-           (case when i.goalkeepers then 'Вратарская тренировка' else 'Индивидуальная тренировка' end
-             || case when nullif(btrim(i.topic), '') is not null then ': ' || btrim(i.topic) else '' end)::text,
-           null::text,
-           case when b.attended then 'present' when b.attended is false then 'absent' else 'unmarked' end
-    from individual_bookings b
-    join individual_sessions i on i.id = b.session_id
-    where b.player_id = p and i.club_id = pl.club_id and i.starts_at::date between p_from and t_to
-
-    union all
-
-    -- дополнительные: только записи этого игрока, без отменённых занятий
-    select x.starts_on, x.starts_time, 'extra', 'Дополнительная тренировка', null::text,
-           case when b.attended then 'present' when b.attended is false then 'absent' else 'unmarked' end
-    from extra_bookings b
-    join extra_sessions x on x.id = b.session_id
-    where b.player_id = p and x.club_id = pl.club_id and x.cancelled_at is null and x.starts_on between p_from and t_to
-  ) e
-  order by e.day desc, e.starts_at desc nulls last, e.kind;
-end $rbfn$
-
-;
-drop function if exists public.session_class_title(text, date);
-drop function if exists public.smv_notify(uuid, date, text);
-drop function if exists public.smv_text(text, text, date, time, date, time, date, time);
-drop function if exists public.smv_create(uuid, date, time, date);
-drop function if exists public.smv_take_original(uuid, date, date, uuid);
-drop function if exists public.smv_slot(uuid, date);
-drop table if exists public.session_move_log;
-revoke execute on function public.open_session(uuid, date) from public, anon;
-grant execute on function public.open_session(uuid, date) to authenticated;
-revoke execute on function public.open_session_special(uuid, date, time, text) from public, anon;
-grant execute on function public.open_session_special(uuid, date, time, text) to authenticated;
-revoke execute on function public.parent_calendar(uuid, date, date) from public, anon;
-grant execute on function public.parent_calendar(uuid, date, date) to authenticated;
-revoke execute on function public.player_training_history(uuid, date, date) from public, anon;
-grant execute on function public.player_training_history(uuid, date, date) to authenticated;
-drop index if exists public.sessions_moved_from_unique;
-alter table public.sessions drop constraint if exists sessions_moved_from_class;
-alter table public.sessions drop column if exists moved_from;
 commit;
