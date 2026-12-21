@@ -417,6 +417,8 @@ preflight_partial "без 0337" '0337_match_fee_save' 0337_match_fee_save
 preflight_partial "без 0349" '0349_group_has_subscription' 0349_group_has_subscription
 # 0354 (#969, дети родителя в результате рассылки): на базе без нее строка 0354 дает NOT_APPLIED, preflight не падает.
 preflight_partial "без 0354" '0354_camp_broadcast_recipient_children' 0354_camp_broadcast_recipient_children
+# 0357 (#1329, фото товара в каталоге экипировки): на базе без нее строка 0357 дает NOT_APPLIED, preflight не падает.
+preflight_partial "без 0357" '0357_equipment_product_photo' 0357_equipment_product_photo
 # Откат 0289 (ревью #1101, P2): тела пяти функций и триггер очереди совпадают с базой без 0289, колонки и функций нет;
 # повторное применение возвращает APPLIED и тесты 0289 проходят.
 echo "== rollback 0289 (db/ops/rollback-0289-ind-session-capacity.sql)"
@@ -1293,5 +1295,21 @@ if [ "$(st354)" = APPLIED ] \
   echo "ok - rollback 0354 вернул результат рассылки из 0172, preflight NOT_APPLIED; повторное применение дает APPLIED и тест рассылок проходит"
 else echo "${out354:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0354 не отработал (0354=$(st354))"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb354"
+# Откат 0357 (#1329): таблица и функции убираются, preflight NOT_APPLIED; повторное применение возвращает APPLIED и тест проходит.
+echo "== rollback 0357 (db/ops/rollback-0357-equipment-product-photos.sql)"
+rb357="${DB}_rb357"
+$PSQL -q -d postgres -c "drop database if exists $rb357" -c "create database $rb357"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb357" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rb357" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0357: миграция $f не применилась"; fail=1; }; done
+st357() { $PSQL -q -At -d "$rb357" -f db/ops/preflight.sql | awk -F'|' '$1 == "0357_equipment_product_photo" {print $3}'; }
+if [ "$(st357)" = "APPLIED" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb357" -f db/ops/rollback-0357-equipment-product-photos.sql >/dev/null 2>&1 \
+   && [ "$(st357)" = "NOT_APPLIED" ] \
+   && [ "$($PSQL -q -At -d "$rb357" -c "select to_regclass('public.equipment_product_photos') is null and to_regprocedure('public.eq_photo_set(text,text)') is null and to_regprocedure('public.eq_photo_remove(text)') is null and to_regprocedure('public.eq_photo_list()') is null and to_regprocedure('public.eq_photo_get(text)') is null")" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb357" -f db/migrations/0357_equipment_product_photo.sql >/dev/null 2>&1 \
+   && [ "$(st357)" = "APPLIED" ]; then
+  echo "ok - rollback 0357 убрал таблицу и функции, повторное применение возвращает их, preflight 0357 APPLIED/NOT_APPLIED"
+else echo "not ok - rollback 0357 не отработал (0357=$(st357))"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb357"
 $PSQL -q -d postgres -c "drop database if exists $DB"
 [ "$fail" = 0 ] && echo "Все тесты доступа прошли" || { echo "ЕСТЬ ПАДЕНИЯ"; exit 1; }
