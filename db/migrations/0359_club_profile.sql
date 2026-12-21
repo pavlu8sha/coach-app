@@ -25,7 +25,10 @@ select c.id, 'FC KickStart Tbilisi', 'https://t.me/fc_kickstart_tbs', 'https://t
     {"name":"Ortachala","map":"https://maps.app.goo.gl/o1VdhsCw8cdAWUq4A"},
     {"name":"Isani","map":"https://maps.app.goo.gl/cSQRGNk3Ug1UBedx8"}]'::jsonb
 from public.clubs c
+-- Только явно опознанный Kickstart: единственный клуб, в названии которого есть «KickStart» (регистр, пробелы, дефисы не важны).
+-- Единственный клуб с другим названием паспорт не получает: значения Kickstart не копируются чужому клубу (ревью #1344).
 where (select count(*) from public.clubs) = 1
+  and regexp_replace(lower(c.name), '[^a-z]', '', 'g') like '%kickstart%'
 on conflict (club_id) do nothing;
 
 -- #club-profile-read: паспорт клуба вошедшего пользователя (users.club_id, иначе единственный клуб; иначе пусто).
