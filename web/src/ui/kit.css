@@ -413,7 +413,8 @@ a.ks-cover { text-decoration: none; display: block; }
 .ks-mark .mk.on.absent { background: var(--ks-danger-subtle); border-color: var(--ks-danger); color: var(--ks-danger); }
 .ks-mark .mk.on.excused { background: var(--ks-warning-subtle); border-color: var(--ks-warning); color: var(--ks-warning); }
 @media (max-width: 380px) { .ks-mark { flex-wrap: wrap; } .ks-mark b { flex-basis: 100%; } .ks-mark .mk { flex: 1; } }
-/* Group roster only: wrap before name and actions become cramped at larger text sizes. */
+/* Attendance rows: group marks (Sessions), ind./extra/goalkeeper marks (IndMarks) and the admin extra card (Extra, #1309).
+   Wrap before name and actions become cramped at larger text sizes. */
 .ks-coach-attendance-mark { flex-wrap: wrap; }
 .ks-coach-attendance-mark > b { flex: 1 1 7em; }
 .ks-coach-attendance-actions, .ks-coach-attendance-mark > span {
@@ -423,6 +424,9 @@ a.ks-cover { text-decoration: none; display: block; }
 .ks-coach-attendance-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .ks-coach-attendance-actions .mk { min-width: 0; padding: 4px 6px; overflow-wrap: anywhere; }
 .ks-coach-attendance-mark > span { overflow-wrap: anywhere; }
+/* Admin extra card: same buttons inside the booking card, without a second card frame (#1309). */
+.ks-mark.ks-mark-inline { margin: 8px 0 0; padding: 0; background: none; border: 0; border-radius: 0; }
+.ks-mark.ks-mark-inline .ks-link { min-height: 44px; }
 @media (max-width: 600px) {
   .ks-coach-attendance-summary { display: grid; grid-template-columns: minmax(0, 1fr); }
   .ks-coach-attendance-summary .ks-sumbtns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
