@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0371 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0372 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1183,6 +1183,16 @@ with m(migration, applied) as (values
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.ind_create_session(date,time without time zone,boolean,text,time without time zone)')
       and p.prosrc like '%my_club()%' and p.prosrc not like '%from clubs order by id%')
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.extra_create_session(date,numeric,text,uuid[],uuid[])')
+      and p.prosrc like '%my_club()%' and p.prosrc not like '%from clubs order by id%')
+  ), false)),
+  ('0372_club_isolation_payments', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.payment_set_method(uuid,text,text)') and p.prosrc like '%assert_my_club%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.session_guest_set_paid(uuid,uuid,boolean,text,numeric,date)') and p.prosrc like '%assert_my_club%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.booking_cancellation_assert(uuid)') and p.prosrc like '%assert_my_club%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.debtors(date)') and p.prosrc like '%my_club()%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.create_subscription_month(date)') and p.prosrc like '%my_club()%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.cash_report(date,date,text,uuid,text)') and p.prosrc like '%my_club()%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.payment_info_save(jsonb,jsonb)')
       and p.prosrc like '%my_club()%' and p.prosrc not like '%from clubs order by id%')
   ), false))
 ),
