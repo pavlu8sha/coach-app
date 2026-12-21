@@ -434,6 +434,11 @@ a.ks-cover { text-decoration: none; display: block; }
 }
 @media (max-width: 380px) {
   .ks-coach-attendance-mark > b, .ks-coach-attendance-actions, .ks-coach-attendance-mark > span { flex-basis: 100%; }
+  /* #1345: the booking card has 14px side padding, the reference row 10px. */
+  .ks-mark.ks-mark-inline > .ks-coach-attendance-actions {
+    flex-basis: calc(100% + 8px);
+    margin-inline: -4px;
+  }
 }
 .ks-savebar { position: fixed; left: 0; right: 0; bottom: calc(58px + var(--ks-safe-b)); z-index: 5; display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--ks-surface); border-top: 1px solid var(--ks-border); }
 .ks-savebar span { flex: 1; color: var(--ks-text-muted); }
