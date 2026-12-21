@@ -8,10 +8,11 @@ import { tr } from '../i18n';
 
 // Перевод игрока в другую группу (миграция 0364, docs/PLAYER_GROUP_TRANSFER_ACCEPTANCE.md, П1-П7).
 // Дата от дня после начала текущей группы до сегодня (Тбилиси); все до даты остается в старой группе.
-interface Preview { from_group_id: string | null; to_group_id: string; date: string; month_row: 'moves' | 'stays' | 'none'; paid: number; jersey_reset: boolean }
+interface Preview { from_group_id: string | null; to_group_id: string; date: string; month_row: 'moves' | 'stays' | 'none'; paid: number; ops: number; state: string; jersey_reset: boolean }
 
 const addDay = (iso: string, n: number) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 // «Функции в базе нет» (0364 не применена): только PGRST202 или точное сообщение про эту функцию
+const errText = (e: unknown): string => { try { return JSON.stringify(e) ?? ''; } catch { return ''; } };
 const missing = (e: unknown): boolean => {
   if (e && typeof e === 'object' && (e as { code?: unknown }).code === 'PGRST202') return true;
   let m = '';
@@ -51,16 +52,22 @@ export default function PlayerTransferGroup({ playerId, playerName, groups, curr
 
   const min = since && since > '1970-01-02' ? addDay(since, 1) : '2020-01-01';
   const inRange = day >= min && day <= todayIso;
-  const fresh = preview && preview.target === target && preview.day === day;
+  const fresh = preview && preview.target === target && preview.day === day ? preview : null;
   const close = () => { setOpenPanel(false); setPreview(null); setError(null); setTarget(''); setDay(todayIso); };
 
   const call = async (apply: boolean) => {
     setBusy(true);
     setError(null);
     try {
-      const r = await supabase.rpc('player_transfer_group', { p: playerId, new_group: target, d: day, apply });
+      // применение привязано к предпросмотру: сервер сравнивает токен состояния (группа, месяц, операции оплаты) с текущим
+      const r = await supabase.rpc('player_transfer_group', { p: playerId, new_group: target, d: day, apply, ...(apply && fresh ? { expect: fresh.p.state } : {}) });
       if (r.error) {
         if (missing(r.error)) { onMissing(); return; }
+        if (/state changed|preview required/i.test(errText(r.error))) {
+          setPreview(null);
+          setError(tr('Данные изменились. Нажмите «Показать, что изменится» и проверьте перевод заново.'));
+          return;
+        }
         console.error('player_transfer_group', r.error);
         setError(errMsg(r.error));
         return;
@@ -98,7 +105,7 @@ export default function PlayerTransferGroup({ playerId, playerName, groups, curr
     );
   }
 
-  const p = fresh ? preview.p : null;
+  const p = fresh ? fresh.p : null;
   return (
     <section className="ks-card" aria-label={tr('Перевод в другую группу')} style={{ marginTop: 12 }}>
       <BackNav onBack={close} />
@@ -119,8 +126,8 @@ export default function PlayerTransferGroup({ playerId, playerName, groups, curr
       {p && (
         <div role="status">
           <p style={{ margin: '4px 0' }}>{tr('Из {x} в {x2} с {x3}.', { x: name(p.from_group_id), x2: name(p.to_group_id), x3: fmtDate(p.date) })}</p>
-          {p.month_row === 'moves' && <p style={{ margin: '4px 0' }}>{tr('Абонемент за текущий месяц перейдет в {x}, платежей по нему нет.', { x: name(p.to_group_id) })}</p>}
-          {p.month_row === 'stays' && <p style={{ margin: '4px 0' }}>{tr('За текущий месяц уже внесено {x} ₾: месяц остается в {x2}, доплачивать его нужно там.', { x: p.paid, x2: name(p.from_group_id) })}</p>}
+          {p.month_row === 'moves' && <p style={{ margin: '4px 0' }}>{tr('Абонемент за текущий месяц перейдет в {x}, операций оплаты по нему нет.', { x: name(p.to_group_id) })}</p>}
+          {p.month_row === 'stays' && <p style={{ margin: '4px 0' }}>{tr('По абонементу за текущий месяц есть операции оплаты ({x}, итого {x2} ₾): месяц остается в {x3}, доплачивать его нужно там.', { x: p.ops, x2: p.paid, x3: name(p.from_group_id) })}</p>}
           {p.month_row === 'none' && <p style={{ margin: '4px 0' }}>{tr('Абонемента за текущий месяц нет.')}</p>}
           {p.jersey_reset && <p className="error" style={{ margin: '4px 0' }}>{tr('Игровой номер будет снят: у новой группы другая команда.')}</p>}
         </div>

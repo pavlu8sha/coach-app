@@ -1061,7 +1061,7 @@ with m(migration, applied) as (values
       and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
   ), false)),
   ('0364_player_transfer_group', coalesce((
-    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.player_transfer_group(uuid,uuid,date,boolean)')
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.player_transfer_group(uuid,uuid,date,boolean,text)')
       and not p.prosecdef and p.proconfig = array['search_path=public']
       and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
   ), false)),
@@ -1119,7 +1119,7 @@ overrides(migration, status) as (
   end
   union all select '0364_player_transfer_group', case
     when coalesce((select applied from m where migration='0364_player_transfer_group'),false) then 'APPLIED'
-    when to_regprocedure('public.player_transfer_group(uuid,uuid,date,boolean)') is not null then 'UNKNOWN'
+    when to_regprocedure('public.player_transfer_group(uuid,uuid,date,boolean,text)') is not null then 'UNKNOWN'
     else 'NOT_APPLIED' end
   union all select '0356_coach_today_club_match', case
     when coalesce((select applied from m where migration='0356_coach_today_club_match'),false)

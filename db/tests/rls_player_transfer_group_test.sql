@@ -2,7 +2,7 @@
 -- Условия приёмки: docs/PLAYER_GROUP_TRANSFER_ACCEPTANCE.md (T1-T14). Даты считаются от текущего дня.
 begin;
 create extension if not exists pgtap;
-select plan(48);
+select plan(59);
 
 create function tx(n int) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-' || lpad(to_hex(n), 12, '0'))::uuid $$;
 create function dd(n int) returns date language sql stable as $$ select tbilisi_day(now()) + n $$;
@@ -12,6 +12,7 @@ begin
   perform set_config('role', 'authenticated', true);
   perform set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true);
 end $$;
+create function tf(p uuid, g uuid, d date default null) returns text language sql as $$ select player_transfer_group(p, g, d, false) ->> 'state' $$;
 create function as_nobody() returns void language plpgsql as $$
 begin
   perform set_config('role', 'authenticated', true);
@@ -75,7 +76,7 @@ select is((select count(*)::int from player_group_history where player_id = tx(3
 
 -- T2, T4, T5 перевод с сегодняшнего дня: игрок 31 (платежей за месяц нет)
 select as_user(tx(10));
-select is((select player_transfer_group(tx(31), tx(3), null, true) ->> 'month_row'), 'moves', 'T2: применение вернуло month_row = moves');
+select is((select player_transfer_group(tx(31), tx(3), null, true, tf(tx(31), tx(3))) ->> 'month_row'), 'moves', 'T2: применение вернуло month_row = moves');
 reset role;
 select is((select group_id from players where id = tx(31)), tx(3), 'T2: players.group_id = новая группа');
 select is((select valid_to from player_group_history where player_id = tx(31) and group_id = tx(2)), dd(0), 'T2: прежний интервал закрыт сегодняшним днём');
@@ -88,7 +89,7 @@ select is((select group_id from subscriptions where id = tx(131)), tx(2), 'T4: �
 
 -- T4 игрок 32: платёж есть, месяц остаётся в старой группе
 select as_user(tx(10));
-select is((select player_transfer_group(tx(32), tx(3), null, true) ->> 'month_row'), 'stays', 'T4: применение: месяц остаётся');
+select is((select player_transfer_group(tx(32), tx(3), null, true, tf(tx(32), tx(3))) ->> 'month_row'), 'stays', 'T4: применение: месяц остаётся');
 reset role;
 select is((select group_id from players where id = tx(32)), tx(3), 'T4: игрок переведён');
 select is((select group_id from subscriptions where id = tx(142)), tx(2), 'T4: месяц с платежом остался в старой группе');
@@ -99,7 +100,7 @@ select is((select subscription_id from payments where id = tx(241)), null, 'T5: 
 
 -- T3 перевод задним числом: игрок 33 с датой «сегодня - 10»
 select as_user(tx(10));
-select lives_ok(format($$select player_transfer_group(%L, %L, %L, true)$$, tx(33), tx(3), dd(-10)), 'T3: перевод задним числом выполняется');
+select lives_ok(format($$select player_transfer_group(%L, %L, %L, true, tf(%L, %L, %L))$$, tx(33), tx(3), dd(-10), tx(33), tx(3), dd(-10)), 'T3: перевод задним числом выполняется');
 reset role;
 select is((select valid_from from player_group_history where player_id = tx(33) and valid_to is null), dd(-10), 'T3: граница равна выбранной дате');
 select is((select valid_to from player_group_history where player_id = tx(33) and group_id = tx(2)), dd(-10), 'T3: интервалы без дыр');
@@ -108,9 +109,45 @@ select is(points_group_at(tx(33), dd(-9)), tx(3), 'T3: день после да�
 
 -- T7 номер футболки: смена команды сбрасывает, внутри команды сохраняет
 select as_user(tx(10));
-select lives_ok(format($$select player_transfer_group(%L, %L, null, true)$$, tx(34), tx(4)), 'T7: перевод в другую команду');
+select lives_ok(format($$select player_transfer_group(%L, %L, null, true, tf(%L, %L))$$, tx(34), tx(4), tx(34), tx(4)), 'T7: перевод в другую команду');
 reset role;
 select is((select jersey_number from player_profiles where player_id = tx(34)), null, 'T7: номер сброшен при смене команды');
+
+-- новые сценарии (блокер ревью): факт операций, а не сумма; привязка применения к предпросмотру
+-- игрок 35: платёж и отмена в ноль за текущий месяц
+reset role;
+insert into players (id, club_id, group_id, full_name, status) values (tx(35), tx(1), tx(2), 'Синтетик Д', 'active'), (tx(36), tx(1), tx(2), 'Синтетик Е', 'active');
+delete from player_group_history where player_id in (tx(35), tx(36));
+insert into player_group_history (player_id, group_id, valid_from) select p, tx(2), dd(-30) from unnest(array[tx(35), tx(36)]) p;
+insert into subscriptions (id, player_id, group_id, month, amount_due) values (tx(151), tx(35), tx(2), mon(), 165), (tx(161), tx(36), tx(2), mon(), 165);
+insert into payments (id, player_id, amount, paid_on, for_month, method) values (tx(251), tx(35), 165, dd(-1), mon(), 'Наличные');
+insert into payments (id, player_id, amount, paid_on, for_month, method, cancels) values (tx(252), tx(35), -165, dd(0), mon(), 'Наличные', tx(251));
+select as_user(tx(10));
+select is((select player_transfer_group(tx(35), tx(3), null, false) ->> 'month_row'), 'stays', 'Н1: платёж и отмена в ноль считаются операциями: месяц остаётся в старой группе');
+select is((select (player_transfer_group(tx(35), tx(3), null, false) ->> 'ops')::int), 2, 'Н1: предпросмотр показывает число операций');
+select lives_ok(format($$select player_transfer_group(%L, %L, null, true, tf(%L, %L))$$, tx(35), tx(3), tx(35), tx(3)), 'Н1: перевод выполняется');
+reset role;
+select is((select group_id from subscriptions where id = tx(151)), tx(2), 'Н1: строка месяца с операциями осталась в старой группе');
+-- без токена предпросмотра применение запрещено
+select as_user(tx(10));
+select throws_ok(format($$select player_transfer_group(%L, %L, null, true)$$, tx(36), tx(3)), '22023', 'preview required', 'Н2: применение без токена предпросмотра отклонено');
+select throws_ok(format($$select player_transfer_group(%L, %L, null, true, %L)$$, tx(36), tx(3), 'чужой-токен'), '40001', 'state changed', 'Н2: применение с чужим токеном отклонено');
+-- токен снят, затем другой администратор вносит платёж: старое подтверждение не срабатывает
+create temp table tok as select tf(tx(36), tx(3)) as t;
+grant select on tok to public;
+reset role;
+insert into payments (id, player_id, amount, paid_on, for_month, method) values (tx(261), tx(36), 50, dd(0), mon(), 'Наличные');
+select as_user(tx(10));
+select throws_ok(format($$select player_transfer_group(%L, %L, null, true, %L)$$, tx(36), tx(3), (select t from tok)), '40001', 'state changed', 'Н3: платёж после предпросмотра: старое подтверждение отклонено');
+reset role;
+select is((select group_id from players where id = tx(36)), tx(2), 'Н3: после отказа игрок не переведён');
+select is((select group_id from subscriptions where id = tx(161)), tx(2), 'Н3: после отказа строка месяца не изменилась');
+-- токен после изменения группы другим администратором
+update players set group_id = tx(4) where id = tx(36);
+select as_user(tx(10));
+select throws_ok(format($$select player_transfer_group(%L, %L, null, true, %L)$$, tx(36), tx(3), (select t from tok)), '40001', 'state changed', 'Н3: игрок уже в другой группе: старое подтверждение отклонено');
+select is((select player_transfer_group(tx(36), tx(3), null, false) ->> 'month_row'), 'stays', 'Н3: новый предпросмотр видит платёж');
+reset role;
 
 -- T9 повтор
 select as_user(tx(10));
@@ -119,9 +156,9 @@ reset role;
 select is((select count(*)::int from player_group_history where player_id = tx(31)), 3, 'T9: повтор ничего не дублирует');
 
 -- T11/T12 права и тип функции
-select ok(has_function_privilege('authenticated', 'player_transfer_group(uuid,uuid,date,boolean)', 'execute'), 'T11: authenticated вызывает');
-select ok(not has_function_privilege('anon', 'player_transfer_group(uuid,uuid,date,boolean)', 'execute') and not has_function_privilege('public', 'player_transfer_group(uuid,uuid,date,boolean)', 'execute'), 'T11: anon и public не вызывают');
-select ok(not (select prosecdef from pg_proc where oid = to_regprocedure('player_transfer_group(uuid,uuid,date,boolean)')), 'T12: функция выполняется с правами вызывающего (не definer)');
+select ok(has_function_privilege('authenticated', 'player_transfer_group(uuid,uuid,date,boolean,text)', 'execute'), 'T11: authenticated вызывает');
+select ok(not has_function_privilege('anon', 'player_transfer_group(uuid,uuid,date,boolean,text)', 'execute') and not has_function_privilege('public', 'player_transfer_group(uuid,uuid,date,boolean,text)', 'execute'), 'T11: anon и public не вызывают');
+select ok(not (select prosecdef from pg_proc where oid = to_regprocedure('player_transfer_group(uuid,uuid,date,boolean,text)')), 'T12: функция выполняется с правами вызывающего (не definer)');
 
 select * from finish();
 rollback;

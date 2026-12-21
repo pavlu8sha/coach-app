@@ -7,7 +7,7 @@ import PlayerEdit, { type PlayerForm } from './PlayerEdit';
 // Условия: docs/PLAYER_GROUP_TRANSFER_ACCEPTANCE.md, П1-П7 (миграция 0364).
 const groups = [{ id: 'g1', name: 'U9-A' }, { id: 'g2', name: 'Isani' }];
 const initial: PlayerForm = { id: 'p1', full_name: 'Gongadze Sergey', first_name: null, last_name: null, primary_position: null, jersey_number: null, jersey_team: null, jersey_season_start: null, birth_date: null, group_id: 'g1', status: 'active' };
-const preview = { from_group_id: 'g1', to_group_id: 'g2', date: '2026-12-21', current_since: '2026-11-01', month_row: 'moves', paid: 0, amount_due: 165, jersey_reset: false };
+const preview = { from_group_id: 'g1', to_group_id: 'g2', date: '2026-12-21', current_since: '2026-11-01', month_row: 'moves', paid: 0, amount_due: 165, jersey_reset: false, ops: 0, state: 'tok1' };
 const open = (init = initial, onDone = vi.fn()) => render(<PlayerEdit initial={init} groups={groups} clubId="c1" onDone={onDone} onCancel={() => {}} />);
 const start = async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Перевести в другую группу' }));
@@ -55,11 +55,11 @@ describe('Перевод игрока в другую группу (0364)', () =
     expect(screen.queryByRole('button', { name: 'Перевести' })).toBeNull();
   });
   it('П3: платеж за месяц и сброс номера показываются в предпросмотре', async () => {
-    fake.rpc.player_transfer_group = () => ({ ...preview, month_row: 'stays', paid: 100, jersey_reset: true });
+    fake.rpc.player_transfer_group = () => ({ ...preview, month_row: 'stays', paid: 0, ops: 2, jersey_reset: true });
     open();
     await start();
     fireEvent.click(screen.getByRole('button', { name: 'Показать, что изменится' }));
-    expect(await screen.findByText(/уже внесено 100 ₾: месяц остается в U9-A/)).toBeInTheDocument();
+    expect(await screen.findByText(/есть операции оплаты \(2, итого 0 ₾\): месяц остается в U9-A/)).toBeInTheDocument();
     expect(screen.getByText(/Игровой номер будет снят/)).toBeInTheDocument();
   });
   it('П4: подтверждение с датой, затем apply = true и закрытие формы', async () => {
@@ -73,7 +73,7 @@ describe('Перевод игрока в другую группу (0364)', () =
     const dialog = screen.getByRole('dialog');
     fireEvent.click(Array.from(dialog.querySelectorAll('button')).find(b => b.textContent === 'Перевести')!);
     await waitFor(() => expect(onDone).toHaveBeenCalled());
-    expect(fake.rpcCalls('player_transfer_group')[1]).toEqual({ p: 'p1', new_group: 'g2', d: '2026-12-21', apply: true });
+    expect(fake.rpcCalls('player_transfer_group')[1]).toEqual({ p: 'p1', new_group: 'g2', d: '2026-12-21', apply: true, expect: 'tok1' });
   });
   it('П4: отмена подтверждения ничего не применяет', async () => {
     open();
@@ -96,6 +96,18 @@ describe('Перевод игрока в другую группу (0364)', () =
     await waitFor(() => expect(document.querySelector('p.error, [role="alert"]')).not.toBeNull());
     expect(screen.queryByText(/boom secret/)).toBeNull();
     expect((screen.getByRole('button', { name: 'Показать, что изменится' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+  it('П8: сервер отклонил применение (данные изменились): предпросмотр сбрасывается, показано понятное сообщение, повторное применение невозможно', async () => {
+    fake.rpc.player_transfer_group = (a: { apply: boolean }) => (a.apply ? { error: { message: 'state changed', code: '40001' } } : preview);
+    open();
+    await start();
+    fireEvent.click(screen.getByRole('button', { name: 'Показать, что изменится' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Перевести' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(Array.from(dialog.querySelectorAll('button')).find(b => b.textContent === 'Перевести')!);
+    expect(await screen.findByText(/Данные изменились/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Перевести' })).toBeNull();
+    expect(screen.queryByText(/Из U9-A в Isani/)).toBeNull();
   });
   it('П6: если функции в базе нет, остается прежнее поле «Группа»', async () => {
     fake.rpc.player_transfer_group = () => ({ error: { message: 'Could not find the function public.player_transfer_group(p, new_group, d, apply) in the schema cache', code: 'PGRST202' } });
