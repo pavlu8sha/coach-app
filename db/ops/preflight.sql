@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0364 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0385 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1059,6 +1059,20 @@ with m(migration, applied) as (values
       and not p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
       and p.prosrc like '%public.club_dues()%'
       and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+  ), false)),
+  ('0385_trainer_log_names', coalesce((
+    exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'trainers' and column_name = 'log_name')
+    and (select count(*) = 3 from pg_proc p where p.oid in (to_regprocedure('public.trainer_names()'), to_regprocedure('public.trainer_options()'),
+      to_regprocedure('public.trainer_set_log_name(uuid,integer,text)'))
+      and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute')
+      and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute'))
+    and (select count(*) = 2 from pg_trigger t where t.tgenabled in ('O', 'A') and not t.tgisinternal
+      and ((t.tgrelid = to_regclass('public.training_log') and t.tgfoid = to_regprocedure('public.training_log_guard_duplicate()'))
+        or (t.tgrelid = to_regclass('public.trainers') and t.tgfoid = to_regprocedure('public.trainers_log_name_default()'))))
+    and (select count(*) = 2 from pg_proc p where p.oid in (to_regprocedure('public.tl_add(date,text,text,text,time,time,text,boolean)'),
+      to_regprocedure('public.tl_confirm(date,text,text,time,time,text,text[])'))
+      and p.prosecdef and p.prosrc like '%public.tl_event_lock%' and p.prosrc like '%public.tl_legacy_admin_club%'
+      and not has_function_privilege('anon', p.oid, 'execute'))
   ), false)),
   ('0364_player_transfer_group', (
     (select count(*) from pg_catalog.pg_proc z where z.pronamespace='public'::pg_catalog.regnamespace
