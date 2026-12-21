@@ -3,6 +3,10 @@
 -- club_isolation: она складывается по И со всеми прежними разрешающими политиками. security definer-функции RLS
 -- обходят и исправляются следующими пакетами (3б+). Kickstart (один клуб) поведения не замечает.
 
+-- Тела помощников club_of_* не проверяются при создании: на неполной проверочной базе (preflight_partial) части
+-- таблиц нет; в проде все таблицы есть, функции те же. Настройка действует до конца сеанса и сбрасывается в конце файла.
+set check_function_bodies = off;
+
 -- И1. Клуб вошедшего пользователя (тот же смысл, что club_event_current_club(): свой клуб, пока клуб один — он).
 create or replace function public.my_club()
 returns uuid language sql stable security definer set search_path = ''
@@ -107,287 +111,202 @@ drop trigger if exists users_default_club on public.users;
 create trigger users_default_club before insert on public.users for each row execute function public.users_default_club();
 
 -- И3. Ограничивающие политики: строка видна и пишется, только если её клуб = my_club().
-drop policy if exists club_isolation on public.attendance;
-create policy club_isolation on public.attendance as restrictive for all to authenticated
-  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club());
-drop policy if exists club_isolation on public.audit_log;
-create policy club_isolation on public.audit_log as restrictive for all to authenticated
-  using (public.club_of_audit(entity_id, actor_id) = public.my_club()) with check (public.club_of_audit(entity_id, actor_id) = public.my_club());
-drop policy if exists club_isolation on public.booking_cancellations;
-create policy club_isolation on public.booking_cancellations as restrictive for all to authenticated
-  using (club_id = public.my_club()) with check (club_id = public.my_club());
-drop policy if exists club_isolation on public.booking_waitlist;
-create policy club_isolation on public.booking_waitlist as restrictive for all to authenticated
-  using (club_id = public.my_club()) with check (club_id = public.my_club());
-drop policy if exists club_isolation on public.camp_applications;
-create policy club_isolation on public.camp_applications as restrictive for all to authenticated
-  using (public.club_of_camp(camp_id) = public.my_club()) with check (public.club_of_camp(camp_id) = public.my_club());
-drop policy if exists club_isolation on public.camp_cancel_terms;
-create policy club_isolation on public.camp_cancel_terms as restrictive for all to authenticated
-  using (public.club_of_camp(camp_id) = public.my_club()) with check (public.club_of_camp(camp_id) = public.my_club());
-drop policy if exists club_isolation on public.camp_change_log;
-create policy club_isolation on public.camp_change_log as restrictive for all to authenticated
-  using (public.club_of_camp(camp_id) = public.my_club()) with check (public.club_of_camp(camp_id) = public.my_club());
-drop policy if exists club_isolation on public.camp_participant_events;
-create policy club_isolation on public.camp_participant_events as restrictive for all to authenticated
-  using (public.club_of_camp(camp_id) = public.my_club()) with check (public.club_of_camp(camp_id) = public.my_club());
-drop policy if exists club_isolation on public.camp_participant_replacements;
-create policy club_isolation on public.camp_participant_replacements as restrictive for all to authenticated
-  using (public.club_of_camp(camp_id) = public.my_club()) with check (public.club_of_camp(camp_id) = public.my_club());
-drop policy if exists club_isolation on public.camp_participants;
-create policy club_isolation on public.camp_participants as restrictive for all to authenticated
-  using (public.club_of_camp(camp_id) = public.my_club()) with check (public.club_of_camp(camp_id) = public.my_club());
-drop policy if exists club_isolation on public.camp_payments;
-create policy club_isolation on public.camp_payments as restrictive for all to authenticated
-  using (public.club_of_camp(camp_id) = public.my_club()) with check (public.club_of_camp(camp_id) = public.my_club());
-drop policy if exists club_isolation on public.camp_tariffs;
-create policy club_isolation on public.camp_tariffs as restrictive for all to authenticated
-  using (public.club_of_camp(camp_id) = public.my_club()) with check (public.club_of_camp(camp_id) = public.my_club());
-drop policy if exists club_isolation on public.camps;
-create policy club_isolation on public.camps as restrictive for all to authenticated
-  using (club_id = public.my_club()) with check (club_id = public.my_club());
-drop policy if exists club_isolation on public.child_links;
-create policy club_isolation on public.child_links as restrictive for all to authenticated
-  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club());
-drop policy if exists club_isolation on public.club_articles;
-create policy club_isolation on public.club_articles as restrictive for all to authenticated
-  using (club_id = public.my_club()) with check (club_id = public.my_club());
-drop policy if exists club_isolation on public.club_event_groups;
-create policy club_isolation on public.club_event_groups as restrictive for all to authenticated
-  using (public.club_of_event(event_id) = public.my_club()) with check (public.club_of_event(event_id) = public.my_club());
-drop policy if exists club_isolation on public.club_event_log;
-create policy club_isolation on public.club_event_log as restrictive for all to authenticated
-  using (public.club_of_event(event_id) = public.my_club()) with check (public.club_of_event(event_id) = public.my_club());
-drop policy if exists club_isolation on public.club_event_participant_log;
-create policy club_isolation on public.club_event_participant_log as restrictive for all to authenticated
-  using (public.club_of_event(event_id) = public.my_club()) with check (public.club_of_event(event_id) = public.my_club());
-drop policy if exists club_isolation on public.club_event_participants;
-create policy club_isolation on public.club_event_participants as restrictive for all to authenticated
-  using (public.club_of_event(event_id) = public.my_club()) with check (public.club_of_event(event_id) = public.my_club());
-drop policy if exists club_isolation on public.club_event_price_log;
-create policy club_isolation on public.club_event_price_log as restrictive for all to authenticated
-  using (public.club_of_event(event_id) = public.my_club()) with check (public.club_of_event(event_id) = public.my_club());
-drop policy if exists club_isolation on public.club_events;
-create policy club_isolation on public.club_events as restrictive for all to authenticated
-  using (club_id = public.my_club()) with check (club_id = public.my_club());
-drop policy if exists club_isolation on public.club_settings;
-create policy club_isolation on public.club_settings as restrictive for all to authenticated
-  using (club_id = public.my_club()) with check (club_id = public.my_club());
-drop policy if exists club_isolation on public.clubs;
-create policy club_isolation on public.clubs as restrictive for all to authenticated
-  using (id = public.my_club()) with check (id = public.my_club());
-drop policy if exists club_isolation on public.coach_groups;
-create policy club_isolation on public.coach_groups as restrictive for all to authenticated
-  using (public.club_of_group(group_id) = public.my_club()) with check (public.club_of_group(group_id) = public.my_club());
-drop policy if exists club_isolation on public.data_requests;
-create policy club_isolation on public.data_requests as restrictive for all to authenticated
-  using (public.club_of_user(user_id) = public.my_club()) with check (public.club_of_user(user_id) = public.my_club());
-drop policy if exists club_isolation on public.equipment_bundle_runs;
-create policy club_isolation on public.equipment_bundle_runs as restrictive for all to authenticated
-  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club());
-drop policy if exists club_isolation on public.equipment_bundle_status;
-create policy club_isolation on public.equipment_bundle_status as restrictive for all to authenticated
-  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club());
-drop policy if exists club_isolation on public.equipment_bundles;
-create policy club_isolation on public.equipment_bundles as restrictive for all to authenticated
-  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club());
-drop policy if exists club_isolation on public.equipment_catalog;
-create policy club_isolation on public.equipment_catalog as restrictive for all to authenticated
-  using (club_id = public.my_club()) with check (club_id = public.my_club());
-drop policy if exists club_isolation on public.equipment_issues;
-create policy club_isolation on public.equipment_issues as restrictive for all to authenticated
-  using (public.club_of_order(order_id) = public.my_club()) with check (public.club_of_order(order_id) = public.my_club());
-drop policy if exists club_isolation on public.equipment_legacy_bundles;
-create policy club_isolation on public.equipment_legacy_bundles as restrictive for all to authenticated
-  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club());
-drop policy if exists club_isolation on public.equipment_order_events;
-create policy club_isolation on public.equipment_order_events as restrictive for all to authenticated
-  using (public.club_of_order(order_id) = public.my_club()) with check (public.club_of_order(order_id) = public.my_club());
-drop policy if exists club_isolation on public.equipment_order_lines;
-create policy club_isolation on public.equipment_order_lines as restrictive for all to authenticated
-  using (public.club_of_order(order_id) = public.my_club()) with check (public.club_of_order(order_id) = public.my_club());
-drop policy if exists club_isolation on public.equipment_order_status_history;
-create policy club_isolation on public.equipment_order_status_history as restrictive for all to authenticated
-  using (public.club_of_order(order_id) = public.my_club()) with check (public.club_of_order(order_id) = public.my_club());
-drop policy if exists club_isolation on public.equipment_orders;
-create policy club_isolation on public.equipment_orders as restrictive for all to authenticated
-  using (club_id = public.my_club()) with check (club_id = public.my_club());
-drop policy if exists club_isolation on public.extra_activity;
-create policy club_isolation on public.extra_activity as restrictive for all to authenticated
-  using (public.club_of_extra_session(session_id) = public.my_club()) with check (public.club_of_extra_session(session_id) = public.my_club());
-drop policy if exists club_isolation on public.extra_bookings;
-create policy club_isolation on public.extra_bookings as restrictive for all to authenticated
-  using (public.club_of_extra_session(session_id) = public.my_club()) with check (public.club_of_extra_session(session_id) = public.my_club());
-drop policy if exists club_isolation on public.extra_session_groups;
-create policy club_isolation on public.extra_session_groups as restrictive for all to authenticated
-  using (public.club_of_extra_session(session_id) = public.my_club()) with check (public.club_of_extra_session(session_id) = public.my_club());
-drop policy if exists club_isolation on public.extra_session_players;
-create policy club_isolation on public.extra_session_players as restrictive for all to authenticated
-  using (public.club_of_extra_session(session_id) = public.my_club()) with check (public.club_of_extra_session(session_id) = public.my_club());
-drop policy if exists club_isolation on public.extra_sessions;
-create policy club_isolation on public.extra_sessions as restrictive for all to authenticated
-  using (club_id = public.my_club()) with check (club_id = public.my_club());
-drop policy if exists club_isolation on public.fee_discount_log;
-create policy club_isolation on public.fee_discount_log as restrictive for all to authenticated
-  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club());
-drop policy if exists club_isolation on public.first_wave_children;
-create policy club_isolation on public.first_wave_children as restrictive for all to authenticated
-  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club());
-drop policy if exists club_isolation on public.groups;
-create policy club_isolation on public.groups as restrictive for all to authenticated
-  using (club_id = public.my_club()) with check (club_id = public.my_club());
-drop policy if exists club_isolation on public.individual_bookings;
-create policy club_isolation on public.individual_bookings as restrictive for all to authenticated
-  using (public.club_of_ind_session(session_id) = public.my_club()) with check (public.club_of_ind_session(session_id) = public.my_club());
-drop policy if exists club_isolation on public.individual_regulars;
-create policy club_isolation on public.individual_regulars as restrictive for all to authenticated
-  using (club_id = public.my_club()) with check (club_id = public.my_club());
-drop policy if exists club_isolation on public.individual_sessions;
-create policy club_isolation on public.individual_sessions as restrictive for all to authenticated
-  using (club_id = public.my_club()) with check (club_id = public.my_club());
-drop policy if exists club_isolation on public.individual_skips;
-create policy club_isolation on public.individual_skips as restrictive for all to authenticated
-  using (club_id = public.my_club()) with check (club_id = public.my_club());
-drop policy if exists club_isolation on public.individual_slot_members;
-create policy club_isolation on public.individual_slot_members as restrictive for all to authenticated
-  using (public.club_of_ind_template(template_id) = public.my_club()) with check (public.club_of_ind_template(template_id) = public.my_club());
-drop policy if exists club_isolation on public.individual_templates;
-create policy club_isolation on public.individual_templates as restrictive for all to authenticated
-  using (club_id = public.my_club()) with check (club_id = public.my_club());
-drop policy if exists club_isolation on public.link_requests;
-create policy club_isolation on public.link_requests as restrictive for all to authenticated
-  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club());
-drop policy if exists club_isolation on public.location_admins;
-create policy club_isolation on public.location_admins as restrictive for all to authenticated
-  using (public.club_of_user(user_id) = public.my_club()) with check (public.club_of_user(user_id) = public.my_club());
-drop policy if exists club_isolation on public.match_activity;
-create policy club_isolation on public.match_activity as restrictive for all to authenticated
-  using (club_id = public.my_club()) with check (club_id = public.my_club());
-drop policy if exists club_isolation on public.match_fees;
-create policy club_isolation on public.match_fees as restrictive for all to authenticated
-  using (public.club_of_match(match_id) = public.my_club()) with check (public.club_of_match(match_id) = public.my_club());
-drop policy if exists club_isolation on public.match_invitations;
-create policy club_isolation on public.match_invitations as restrictive for all to authenticated
-  using (club_id = public.my_club()) with check (club_id = public.my_club());
-drop policy if exists club_isolation on public.match_mark_snapshots;
-create policy club_isolation on public.match_mark_snapshots as restrictive for all to authenticated
-  using (club_id = public.my_club()) with check (club_id = public.my_club());
-drop policy if exists club_isolation on public.match_payments;
-create policy club_isolation on public.match_payments as restrictive for all to authenticated
-  using (public.club_of_match(match_id) = public.my_club()) with check (public.club_of_match(match_id) = public.my_club());
-drop policy if exists club_isolation on public.match_players;
-create policy club_isolation on public.match_players as restrictive for all to authenticated
-  using (public.club_of_match(match_id) = public.my_club()) with check (public.club_of_match(match_id) = public.my_club());
-drop policy if exists club_isolation on public.match_reminder_log;
-create policy club_isolation on public.match_reminder_log as restrictive for all to authenticated
-  using (club_id = public.my_club()) with check (club_id = public.my_club());
-drop policy if exists club_isolation on public.match_revisions;
-create policy club_isolation on public.match_revisions as restrictive for all to authenticated
-  using (public.club_of_match(match_id) = public.my_club()) with check (public.club_of_match(match_id) = public.my_club());
-drop policy if exists club_isolation on public.match_staff;
-create policy club_isolation on public.match_staff as restrictive for all to authenticated
-  using (public.club_of_match(match_id) = public.my_club()) with check (public.club_of_match(match_id) = public.my_club());
-drop policy if exists club_isolation on public.matches;
-create policy club_isolation on public.matches as restrictive for all to authenticated
-  using (club_id = public.my_club()) with check (club_id = public.my_club());
-drop policy if exists club_isolation on public.own_visits;
-create policy club_isolation on public.own_visits as restrictive for all to authenticated
-  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club());
-drop policy if exists club_isolation on public.parental_consent_events;
-create policy club_isolation on public.parental_consent_events as restrictive for all to authenticated
-  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club());
-drop policy if exists club_isolation on public.parental_consents;
-create policy club_isolation on public.parental_consents as restrictive for all to authenticated
-  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club());
-drop policy if exists club_isolation on public.payment_info;
-create policy club_isolation on public.payment_info as restrictive for all to authenticated
-  using (club_id = public.my_club()) with check (club_id = public.my_club());
-drop policy if exists club_isolation on public.payments;
-create policy club_isolation on public.payments as restrictive for all to authenticated
-  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club());
-drop policy if exists club_isolation on public.player_group_history;
-create policy club_isolation on public.player_group_history as restrictive for all to authenticated
-  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club());
-drop policy if exists club_isolation on public.player_guardians;
-create policy club_isolation on public.player_guardians as restrictive for all to authenticated
-  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club());
-drop policy if exists club_isolation on public.player_jersey_history;
-create policy club_isolation on public.player_jersey_history as restrictive for all to authenticated
-  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club());
-drop policy if exists club_isolation on public.player_profile_history;
-create policy club_isolation on public.player_profile_history as restrictive for all to authenticated
-  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club());
-drop policy if exists club_isolation on public.player_profiles;
-create policy club_isolation on public.player_profiles as restrictive for all to authenticated
-  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club());
-drop policy if exists club_isolation on public.player_skills;
-create policy club_isolation on public.player_skills as restrictive for all to authenticated
-  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club());
-drop policy if exists club_isolation on public.player_status_log;
-create policy club_isolation on public.player_status_log as restrictive for all to authenticated
-  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club());
-drop policy if exists club_isolation on public.players;
-create policy club_isolation on public.players as restrictive for all to authenticated
-  using (club_id = public.my_club()) with check (club_id = public.my_club());
-drop policy if exists club_isolation on public.point_events;
-create policy club_isolation on public.point_events as restrictive for all to authenticated
-  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club());
-drop policy if exists club_isolation on public.points_ledger;
-create policy club_isolation on public.points_ledger as restrictive for all to authenticated
-  using (club_id = public.my_club()) with check (club_id = public.my_club());
-drop policy if exists club_isolation on public.points_ledger_audit;
-create policy club_isolation on public.points_ledger_audit as restrictive for all to authenticated
-  using (public.club_of_points_ledger(ledger_id) = public.my_club()) with check (public.club_of_points_ledger(ledger_id) = public.my_club());
-drop policy if exists club_isolation on public.points_rule_versions;
-create policy club_isolation on public.points_rule_versions as restrictive for all to authenticated
-  using (club_id = public.my_club()) with check (club_id = public.my_club());
-drop policy if exists club_isolation on public.prices;
-create policy club_isolation on public.prices as restrictive for all to authenticated
-  using (club_id = public.my_club()) with check (club_id = public.my_club());
-drop policy if exists club_isolation on public.records;
-create policy club_isolation on public.records as restrictive for all to authenticated
-  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club());
-drop policy if exists club_isolation on public.rules;
-create policy club_isolation on public.rules as restrictive for all to authenticated
-  using (club_id = public.my_club()) with check (club_id = public.my_club());
-drop policy if exists club_isolation on public.seasons;
-create policy club_isolation on public.seasons as restrictive for all to authenticated
-  using (club_id = public.my_club()) with check (club_id = public.my_club());
-drop policy if exists club_isolation on public.service_payments;
-create policy club_isolation on public.service_payments as restrictive for all to authenticated
-  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club());
-drop policy if exists club_isolation on public.session_guests;
-create policy club_isolation on public.session_guests as restrictive for all to authenticated
-  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club());
-drop policy if exists club_isolation on public.sessions;
-create policy club_isolation on public.sessions as restrictive for all to authenticated
-  using (public.club_of_group(group_id) = public.my_club()) with check (public.club_of_group(group_id) = public.my_club());
-drop policy if exists club_isolation on public.skills;
-create policy club_isolation on public.skills as restrictive for all to authenticated
-  using (club_id = public.my_club()) with check (club_id = public.my_club());
-drop policy if exists club_isolation on public.subscriptions;
-create policy club_isolation on public.subscriptions as restrictive for all to authenticated
-  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club());
-drop policy if exists club_isolation on public.tournament_fees;
-create policy club_isolation on public.tournament_fees as restrictive for all to authenticated
-  using (public.club_of_tournament(tournament_id) = public.my_club()) with check (public.club_of_tournament(tournament_id) = public.my_club());
-drop policy if exists club_isolation on public.tournament_payments;
-create policy club_isolation on public.tournament_payments as restrictive for all to authenticated
-  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club());
-drop policy if exists club_isolation on public.tournaments;
-create policy club_isolation on public.tournaments as restrictive for all to authenticated
-  using (club_id = public.my_club()) with check (club_id = public.my_club());
-drop policy if exists club_isolation on public.training_log;
-create policy club_isolation on public.training_log as restrictive for all to authenticated
-  using (club_id = public.my_club()) with check (club_id = public.my_club());
-drop policy if exists club_isolation on public.trials;
-create policy club_isolation on public.trials as restrictive for all to authenticated
-  using (club_id = public.my_club()) with check (club_id = public.my_club());
-drop policy if exists club_isolation on public.users;
+-- Политика ставится только на существующую таблицу: в проде есть все 94, а проверка preflight на неполной базе
+-- (run-db-tests.sh, preflight_partial) собирает базу без части разделов.
+create or replace function pg_temp.m0363_policy(t text, stmt text) returns void language plpgsql as $h$
+begin
+  if to_regclass('public.' || t) is null then return; end if;
+  execute format('drop policy if exists club_isolation on public.%I', t);
+  execute stmt;
+end $h$;
+select pg_temp.m0363_policy('attendance', $s$create policy club_isolation on public.attendance as restrictive for all to authenticated
+  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('audit_log', $s$create policy club_isolation on public.audit_log as restrictive for all to authenticated
+  using (public.club_of_audit(entity_id, actor_id) = public.my_club()) with check (public.club_of_audit(entity_id, actor_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('booking_cancellations', $s$create policy club_isolation on public.booking_cancellations as restrictive for all to authenticated
+  using (club_id = public.my_club()) with check (club_id = public.my_club())$s$);
+select pg_temp.m0363_policy('booking_waitlist', $s$create policy club_isolation on public.booking_waitlist as restrictive for all to authenticated
+  using (club_id = public.my_club()) with check (club_id = public.my_club())$s$);
+select pg_temp.m0363_policy('camp_applications', $s$create policy club_isolation on public.camp_applications as restrictive for all to authenticated
+  using (public.club_of_camp(camp_id) = public.my_club()) with check (public.club_of_camp(camp_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('camp_cancel_terms', $s$create policy club_isolation on public.camp_cancel_terms as restrictive for all to authenticated
+  using (public.club_of_camp(camp_id) = public.my_club()) with check (public.club_of_camp(camp_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('camp_change_log', $s$create policy club_isolation on public.camp_change_log as restrictive for all to authenticated
+  using (public.club_of_camp(camp_id) = public.my_club()) with check (public.club_of_camp(camp_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('camp_participant_events', $s$create policy club_isolation on public.camp_participant_events as restrictive for all to authenticated
+  using (public.club_of_camp(camp_id) = public.my_club()) with check (public.club_of_camp(camp_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('camp_participant_replacements', $s$create policy club_isolation on public.camp_participant_replacements as restrictive for all to authenticated
+  using (public.club_of_camp(camp_id) = public.my_club()) with check (public.club_of_camp(camp_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('camp_participants', $s$create policy club_isolation on public.camp_participants as restrictive for all to authenticated
+  using (public.club_of_camp(camp_id) = public.my_club()) with check (public.club_of_camp(camp_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('camp_payments', $s$create policy club_isolation on public.camp_payments as restrictive for all to authenticated
+  using (public.club_of_camp(camp_id) = public.my_club()) with check (public.club_of_camp(camp_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('camp_tariffs', $s$create policy club_isolation on public.camp_tariffs as restrictive for all to authenticated
+  using (public.club_of_camp(camp_id) = public.my_club()) with check (public.club_of_camp(camp_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('camps', $s$create policy club_isolation on public.camps as restrictive for all to authenticated
+  using (club_id = public.my_club()) with check (club_id = public.my_club())$s$);
+select pg_temp.m0363_policy('child_links', $s$create policy club_isolation on public.child_links as restrictive for all to authenticated
+  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('club_articles', $s$create policy club_isolation on public.club_articles as restrictive for all to authenticated
+  using (club_id = public.my_club()) with check (club_id = public.my_club())$s$);
+select pg_temp.m0363_policy('club_event_groups', $s$create policy club_isolation on public.club_event_groups as restrictive for all to authenticated
+  using (public.club_of_event(event_id) = public.my_club()) with check (public.club_of_event(event_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('club_event_log', $s$create policy club_isolation on public.club_event_log as restrictive for all to authenticated
+  using (public.club_of_event(event_id) = public.my_club()) with check (public.club_of_event(event_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('club_event_participant_log', $s$create policy club_isolation on public.club_event_participant_log as restrictive for all to authenticated
+  using (public.club_of_event(event_id) = public.my_club()) with check (public.club_of_event(event_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('club_event_participants', $s$create policy club_isolation on public.club_event_participants as restrictive for all to authenticated
+  using (public.club_of_event(event_id) = public.my_club()) with check (public.club_of_event(event_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('club_event_price_log', $s$create policy club_isolation on public.club_event_price_log as restrictive for all to authenticated
+  using (public.club_of_event(event_id) = public.my_club()) with check (public.club_of_event(event_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('club_events', $s$create policy club_isolation on public.club_events as restrictive for all to authenticated
+  using (club_id = public.my_club()) with check (club_id = public.my_club())$s$);
+select pg_temp.m0363_policy('club_settings', $s$create policy club_isolation on public.club_settings as restrictive for all to authenticated
+  using (club_id = public.my_club()) with check (club_id = public.my_club())$s$);
+select pg_temp.m0363_policy('clubs', $s$create policy club_isolation on public.clubs as restrictive for all to authenticated
+  using (id = public.my_club()) with check (id = public.my_club())$s$);
+select pg_temp.m0363_policy('coach_groups', $s$create policy club_isolation on public.coach_groups as restrictive for all to authenticated
+  using (public.club_of_group(group_id) = public.my_club()) with check (public.club_of_group(group_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('data_requests', $s$create policy club_isolation on public.data_requests as restrictive for all to authenticated
+  using (public.club_of_user(user_id) = public.my_club()) with check (public.club_of_user(user_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('equipment_bundle_runs', $s$create policy club_isolation on public.equipment_bundle_runs as restrictive for all to authenticated
+  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('equipment_bundle_status', $s$create policy club_isolation on public.equipment_bundle_status as restrictive for all to authenticated
+  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('equipment_bundles', $s$create policy club_isolation on public.equipment_bundles as restrictive for all to authenticated
+  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('equipment_catalog', $s$create policy club_isolation on public.equipment_catalog as restrictive for all to authenticated
+  using (club_id = public.my_club()) with check (club_id = public.my_club())$s$);
+select pg_temp.m0363_policy('equipment_issues', $s$create policy club_isolation on public.equipment_issues as restrictive for all to authenticated
+  using (public.club_of_order(order_id) = public.my_club()) with check (public.club_of_order(order_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('equipment_legacy_bundles', $s$create policy club_isolation on public.equipment_legacy_bundles as restrictive for all to authenticated
+  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('equipment_order_events', $s$create policy club_isolation on public.equipment_order_events as restrictive for all to authenticated
+  using (public.club_of_order(order_id) = public.my_club()) with check (public.club_of_order(order_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('equipment_order_lines', $s$create policy club_isolation on public.equipment_order_lines as restrictive for all to authenticated
+  using (public.club_of_order(order_id) = public.my_club()) with check (public.club_of_order(order_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('equipment_order_status_history', $s$create policy club_isolation on public.equipment_order_status_history as restrictive for all to authenticated
+  using (public.club_of_order(order_id) = public.my_club()) with check (public.club_of_order(order_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('equipment_orders', $s$create policy club_isolation on public.equipment_orders as restrictive for all to authenticated
+  using (club_id = public.my_club()) with check (club_id = public.my_club())$s$);
+select pg_temp.m0363_policy('extra_activity', $s$create policy club_isolation on public.extra_activity as restrictive for all to authenticated
+  using (public.club_of_extra_session(session_id) = public.my_club()) with check (public.club_of_extra_session(session_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('extra_bookings', $s$create policy club_isolation on public.extra_bookings as restrictive for all to authenticated
+  using (public.club_of_extra_session(session_id) = public.my_club()) with check (public.club_of_extra_session(session_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('extra_session_groups', $s$create policy club_isolation on public.extra_session_groups as restrictive for all to authenticated
+  using (public.club_of_extra_session(session_id) = public.my_club()) with check (public.club_of_extra_session(session_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('extra_session_players', $s$create policy club_isolation on public.extra_session_players as restrictive for all to authenticated
+  using (public.club_of_extra_session(session_id) = public.my_club()) with check (public.club_of_extra_session(session_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('extra_sessions', $s$create policy club_isolation on public.extra_sessions as restrictive for all to authenticated
+  using (club_id = public.my_club()) with check (club_id = public.my_club())$s$);
+select pg_temp.m0363_policy('fee_discount_log', $s$create policy club_isolation on public.fee_discount_log as restrictive for all to authenticated
+  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('first_wave_children', $s$create policy club_isolation on public.first_wave_children as restrictive for all to authenticated
+  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('groups', $s$create policy club_isolation on public.groups as restrictive for all to authenticated
+  using (club_id = public.my_club()) with check (club_id = public.my_club())$s$);
+select pg_temp.m0363_policy('individual_bookings', $s$create policy club_isolation on public.individual_bookings as restrictive for all to authenticated
+  using (public.club_of_ind_session(session_id) = public.my_club()) with check (public.club_of_ind_session(session_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('individual_regulars', $s$create policy club_isolation on public.individual_regulars as restrictive for all to authenticated
+  using (club_id = public.my_club()) with check (club_id = public.my_club())$s$);
+select pg_temp.m0363_policy('individual_sessions', $s$create policy club_isolation on public.individual_sessions as restrictive for all to authenticated
+  using (club_id = public.my_club()) with check (club_id = public.my_club())$s$);
+select pg_temp.m0363_policy('individual_skips', $s$create policy club_isolation on public.individual_skips as restrictive for all to authenticated
+  using (club_id = public.my_club()) with check (club_id = public.my_club())$s$);
+select pg_temp.m0363_policy('individual_slot_members', $s$create policy club_isolation on public.individual_slot_members as restrictive for all to authenticated
+  using (public.club_of_ind_template(template_id) = public.my_club()) with check (public.club_of_ind_template(template_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('individual_templates', $s$create policy club_isolation on public.individual_templates as restrictive for all to authenticated
+  using (club_id = public.my_club()) with check (club_id = public.my_club())$s$);
+select pg_temp.m0363_policy('link_requests', $s$create policy club_isolation on public.link_requests as restrictive for all to authenticated
+  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('location_admins', $s$create policy club_isolation on public.location_admins as restrictive for all to authenticated
+  using (public.club_of_user(user_id) = public.my_club()) with check (public.club_of_user(user_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('match_activity', $s$create policy club_isolation on public.match_activity as restrictive for all to authenticated
+  using (club_id = public.my_club()) with check (club_id = public.my_club())$s$);
+select pg_temp.m0363_policy('match_fees', $s$create policy club_isolation on public.match_fees as restrictive for all to authenticated
+  using (public.club_of_match(match_id) = public.my_club()) with check (public.club_of_match(match_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('match_invitations', $s$create policy club_isolation on public.match_invitations as restrictive for all to authenticated
+  using (club_id = public.my_club()) with check (club_id = public.my_club())$s$);
+select pg_temp.m0363_policy('match_mark_snapshots', $s$create policy club_isolation on public.match_mark_snapshots as restrictive for all to authenticated
+  using (club_id = public.my_club()) with check (club_id = public.my_club())$s$);
+select pg_temp.m0363_policy('match_payments', $s$create policy club_isolation on public.match_payments as restrictive for all to authenticated
+  using (public.club_of_match(match_id) = public.my_club()) with check (public.club_of_match(match_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('match_players', $s$create policy club_isolation on public.match_players as restrictive for all to authenticated
+  using (public.club_of_match(match_id) = public.my_club()) with check (public.club_of_match(match_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('match_reminder_log', $s$create policy club_isolation on public.match_reminder_log as restrictive for all to authenticated
+  using (club_id = public.my_club()) with check (club_id = public.my_club())$s$);
+select pg_temp.m0363_policy('match_revisions', $s$create policy club_isolation on public.match_revisions as restrictive for all to authenticated
+  using (public.club_of_match(match_id) = public.my_club()) with check (public.club_of_match(match_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('match_staff', $s$create policy club_isolation on public.match_staff as restrictive for all to authenticated
+  using (public.club_of_match(match_id) = public.my_club()) with check (public.club_of_match(match_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('matches', $s$create policy club_isolation on public.matches as restrictive for all to authenticated
+  using (club_id = public.my_club()) with check (club_id = public.my_club())$s$);
+select pg_temp.m0363_policy('own_visits', $s$create policy club_isolation on public.own_visits as restrictive for all to authenticated
+  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('parental_consent_events', $s$create policy club_isolation on public.parental_consent_events as restrictive for all to authenticated
+  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('parental_consents', $s$create policy club_isolation on public.parental_consents as restrictive for all to authenticated
+  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('payment_info', $s$create policy club_isolation on public.payment_info as restrictive for all to authenticated
+  using (club_id = public.my_club()) with check (club_id = public.my_club())$s$);
+select pg_temp.m0363_policy('payments', $s$create policy club_isolation on public.payments as restrictive for all to authenticated
+  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('player_group_history', $s$create policy club_isolation on public.player_group_history as restrictive for all to authenticated
+  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('player_guardians', $s$create policy club_isolation on public.player_guardians as restrictive for all to authenticated
+  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('player_jersey_history', $s$create policy club_isolation on public.player_jersey_history as restrictive for all to authenticated
+  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('player_profile_history', $s$create policy club_isolation on public.player_profile_history as restrictive for all to authenticated
+  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('player_profiles', $s$create policy club_isolation on public.player_profiles as restrictive for all to authenticated
+  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('player_skills', $s$create policy club_isolation on public.player_skills as restrictive for all to authenticated
+  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('player_status_log', $s$create policy club_isolation on public.player_status_log as restrictive for all to authenticated
+  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('players', $s$create policy club_isolation on public.players as restrictive for all to authenticated
+  using (club_id = public.my_club()) with check (club_id = public.my_club())$s$);
+select pg_temp.m0363_policy('point_events', $s$create policy club_isolation on public.point_events as restrictive for all to authenticated
+  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('points_ledger', $s$create policy club_isolation on public.points_ledger as restrictive for all to authenticated
+  using (club_id = public.my_club()) with check (club_id = public.my_club())$s$);
+select pg_temp.m0363_policy('points_ledger_audit', $s$create policy club_isolation on public.points_ledger_audit as restrictive for all to authenticated
+  using (public.club_of_points_ledger(ledger_id) = public.my_club()) with check (public.club_of_points_ledger(ledger_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('points_rule_versions', $s$create policy club_isolation on public.points_rule_versions as restrictive for all to authenticated
+  using (club_id = public.my_club()) with check (club_id = public.my_club())$s$);
+select pg_temp.m0363_policy('prices', $s$create policy club_isolation on public.prices as restrictive for all to authenticated
+  using (club_id = public.my_club()) with check (club_id = public.my_club())$s$);
+select pg_temp.m0363_policy('records', $s$create policy club_isolation on public.records as restrictive for all to authenticated
+  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('rules', $s$create policy club_isolation on public.rules as restrictive for all to authenticated
+  using (club_id = public.my_club()) with check (club_id = public.my_club())$s$);
+select pg_temp.m0363_policy('seasons', $s$create policy club_isolation on public.seasons as restrictive for all to authenticated
+  using (club_id = public.my_club()) with check (club_id = public.my_club())$s$);
+select pg_temp.m0363_policy('service_payments', $s$create policy club_isolation on public.service_payments as restrictive for all to authenticated
+  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('session_guests', $s$create policy club_isolation on public.session_guests as restrictive for all to authenticated
+  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('sessions', $s$create policy club_isolation on public.sessions as restrictive for all to authenticated
+  using (public.club_of_group(group_id) = public.my_club()) with check (public.club_of_group(group_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('skills', $s$create policy club_isolation on public.skills as restrictive for all to authenticated
+  using (club_id = public.my_club()) with check (club_id = public.my_club())$s$);
+select pg_temp.m0363_policy('subscriptions', $s$create policy club_isolation on public.subscriptions as restrictive for all to authenticated
+  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('tournament_fees', $s$create policy club_isolation on public.tournament_fees as restrictive for all to authenticated
+  using (public.club_of_tournament(tournament_id) = public.my_club()) with check (public.club_of_tournament(tournament_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('tournament_payments', $s$create policy club_isolation on public.tournament_payments as restrictive for all to authenticated
+  using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club())$s$);
+select pg_temp.m0363_policy('tournaments', $s$create policy club_isolation on public.tournaments as restrictive for all to authenticated
+  using (club_id = public.my_club()) with check (club_id = public.my_club())$s$);
+select pg_temp.m0363_policy('training_log', $s$create policy club_isolation on public.training_log as restrictive for all to authenticated
+  using (club_id = public.my_club()) with check (club_id = public.my_club())$s$);
+select pg_temp.m0363_policy('trials', $s$create policy club_isolation on public.trials as restrictive for all to authenticated
+  using (club_id = public.my_club()) with check (club_id = public.my_club())$s$);
 -- Свою строку пользователь видит всегда (выбор роли, ник), даже без клуба; чужие — только своего клуба. Сменить себе клуб нельзя.
-create policy club_isolation on public.users as restrictive for all to authenticated
+select pg_temp.m0363_policy('users', $s$create policy club_isolation on public.users as restrictive for all to authenticated
   using (id = public.current_user_id() or club_id = public.my_club())
-  with check (club_id is not distinct from public.club_of_user(id) or club_id = public.my_club());
-drop policy if exists club_isolation on public.weekly_schedule;
-create policy club_isolation on public.weekly_schedule as restrictive for all to authenticated
-  using (public.club_of_group(group_id) = public.my_club()) with check (public.club_of_group(group_id) = public.my_club());
+  with check (club_id is not distinct from public.club_of_user(id) or club_id = public.my_club())$s$);
+select pg_temp.m0363_policy('weekly_schedule', $s$create policy club_isolation on public.weekly_schedule as restrictive for all to authenticated
+  using (public.club_of_group(group_id) = public.my_club()) with check (public.club_of_group(group_id) = public.my_club())$s$);
+reset check_function_bodies;
