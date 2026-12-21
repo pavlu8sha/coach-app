@@ -35,6 +35,7 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
       and not exists (select 1 from (values
         ('public.coach_workspace(boolean)'),
         ('public.coach_today(text)'),
+        ('public.coach_today_schedule(text)'),
         ('public.trainer_list(boolean)'), ('public.trainer_save(uuid,integer,text,uuid[])'),
         ('public.trainer_set_status(uuid,integer,text)'), ('public.trainer_account(text)'),
         ('public.trainer_link_user(uuid,integer,uuid)'),
@@ -73,6 +74,10 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'points_consistency',
         -- 0120: занятие вне расписания (обычная и внеплановая); админ или тренер, проверка внутри
         'open_session_special',
+        -- 0352 (#1020): перенесённое и внеплановое занятие, кандидаты исходного дня; админ или тренер клуба группы, проверка внутри
+        'session_special_open', 'session_move_candidates',
+        -- 0352 доработка: перенос заранее, удаление и перепривязка; админ или тренер клуба группы, проверка внутри
+        'session_move_plan', 'session_special_delete', 'session_move_relink',
         -- 0041: название и тип турнира (без взносов); вызывается из match_tournaments() с правами пользователя
         'tournament_label',
         -- 0042: тренеры видят все группы; журнал тренировок без часов
