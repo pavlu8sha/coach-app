@@ -16,33 +16,42 @@ type Slot = {
   gid: string | null; mine: boolean; ambiguous: boolean; cancelled: boolean;
   missing: number | null; total: number | null;
 };
-type Match = { id: string; team: string; opponent: string | null; day: string; time: string; venue: string | null };
+type Match = { id?: string; team: string; opponent: string | null; day: string; time: string; venue: string | null };
 type Report<T> = { day: string; assigned: boolean; items: T[] };
 
 type IsCurrent = () => boolean;
 const detachedActor = () => true;
 
-function useBlock<T>(block: 'pending' | 'day' | 'match', revision: number, isActorCurrent: IsCurrent) {
-  const [data, setData] = useState<Report<T>>();
-  const [error, setError] = useState(false);
+type Block = 'pending' | 'day' | 'match' | 'club-match';
+function useBlock<T>(block: Block, revision: number, isActorCurrent: IsCurrent) {
   const [attempt, setAttempt] = useState(0);
+  // Even the render before effect cleanup must not show a response for the previous scope.
+  const request = useMemo(() => ({ block, revision, attempt, isActorCurrent }), [block, revision, attempt, isActorCurrent]);
+  const [result, setResult] = useState<{ request: typeof request; data?: Report<T>; error?: 'missing-api' | 'failed' }>();
+  const data = result?.request === request ? result.data : undefined;
+  const error = result?.request === request ? result.error : undefined;
   useEffect(() => {
     let active = true;
-    setError(false);
-    setData(undefined);
     async function load() {
-      if (!isActorCurrent()) return;
-      const res = await supabase.rpc('coach_today', { p_block: block });
-      if (res.error || !res.data?.day || !Array.isArray(res.data.items)) throw new Error();
-      if (active && isActorCurrent()) setData(res.data);
+      if (!request.isActorCurrent()) return;
+      const res = request.block === 'club-match'
+        ? await supabase.rpc('coach_today_club_match')
+        : await supabase.rpc('coach_today', { p_block: request.block });
+      if (!active || !request.isActorCurrent()) return;
+      if (res.error || !res.data?.day || !Array.isArray(res.data.items)) {
+        setResult({ request, error: request.block === 'club-match' && res.error?.code === 'PGRST202' ? 'missing-api' : 'failed' });
+      } else {
+        setResult({ request, data: res.data });
+      }
     }
-    void load().catch(() => { if (active && isActorCurrent()) setError(true); });
+    void load().catch(() => { if (active && request.isActorCurrent()) setResult({ request, error: 'failed' }); });
     return () => { active = false; };
-  }, [block, revision, attempt, isActorCurrent]);
-  const status = error ? <div role="alert" className="ks-card">{tr('Не удалось загрузить этот раздел')}
+  }, [request]);
+  const status = error ? <div role="alert" className="ks-card">
+    {error === 'missing-api' ? tr('Просмотр матчей всего клуба пока недоступен') : tr('Не удалось загрузить этот раздел')}
     <button className="ks-btn secondary" onClick={() => { if (isActorCurrent()) setAttempt(n => n + 1); }}>{tr('Повторить')}</button>
   </div> : !data ? <p role="status">{tr('Загрузка…')}</p> : null;
-  return { data, status, settled: error || !!data };
+  return { data, status, settled: !!error || !!data };
 }
 
 function FocusFrame({ children }: { children: ReactNode }) {
@@ -77,8 +86,9 @@ function Dashboard({ groups, anchor, isActorCurrent }: { groups: CoachGroup[]; a
   const [revision, refresh] = useState(0);
   const pending = useBlock<Slot>('pending', revision, isActorCurrent);
   const schedule = useBlock<Slot>('day', revision, isActorCurrent);
-  const match = useBlock<Match>('match', revision, isActorCurrent);
+  const match = useBlock<Match>(filter === 'club' ? 'club-match' : 'match', revision, isActorCurrent);
   const next = match.data?.items[0];
+  const matchId = next?.id; // Club summaries for other teams deliberately omit the personal drilldown ID.
   const main = useRef<HTMLElement>(null);
   const ready = [pending, schedule, match].every(block => block.settled);
   useEffect(() => {
@@ -153,19 +163,19 @@ function Dashboard({ groups, anchor, isActorCurrent }: { groups: CoachGroup[]; a
         : <p className="muted">{pending.data?.assigned ? tr('Нет незакрытых занятий') : tr('Нет назначений для проверки')}</p>)}
       <button type="button" data-today-anchor="journal" className="ks-btn secondary" onClick={() => journal('journal')}>{tr('Все отметки')}</button>
     </section>
+    <Segmented label={tr('Тренировки и ближайший матч')} value={filter} onChange={value => { if (isActorCurrent()) setFilter(value); }}
+      items={[{ value: 'mine', label: tr('Мои') }, { value: 'club', label: tr('Весь клуб') }]} />
     <section>
       <h2>{tr('Расписание дня')}</h2>
-      <Segmented label={tr('Расписание дня')} value={filter} onChange={value => { if (isActorCurrent()) setFilter(value); }}
-        items={[{ value: 'mine', label: tr('Мои') }, { value: 'club', label: tr('Весь клуб') }]} />
       {schedule.status ?? (slots.length ? slots.map((s, i) => lesson(s, i, false))
         : <p className="muted">{tr('Сегодня нет групповых занятий')}</p>)}
     </section>
     <section>
       <h2>{tr('Ближайший матч')}</h2>
-      {match.status ?? (next ? <div data-today-anchor={'match:' + next.id}><ListRow title={[next.team, next.opponent].filter(Boolean).join(' — ')}
+      {match.status ?? (next ? <div data-today-anchor={matchId ? 'match:' + matchId : undefined}><ListRow title={[next.team, next.opponent].filter(Boolean).join(' — ')}
         sub={[fmtDate(next.day) + ' · ' + next.time, ...(next.venue ? [next.venue] : [])]}
-        onClick={() => { if (!isActorCurrent()) return; anchor.current = 'match:' + next.id; nav.push('today.match', { id: next.id }); }} /></div> :
-        <p className="muted">{tr('Нет опубликованных матчей ваших групп')}</p>)}
+        onClick={matchId ? () => { if (!isActorCurrent()) return; anchor.current = 'match:' + matchId; nav.push('today.match', { id: matchId }); } : undefined} /></div> :
+        <p className="muted">{filter === 'club' ? tr('Нет предстоящих опубликованных матчей клуба') : tr('Нет опубликованных матчей ваших групп')}</p>)}
     </section>
   </main>;
 }
