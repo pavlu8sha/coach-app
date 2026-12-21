@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0356 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0364 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1076,6 +1076,32 @@ with m(migration, applied) as (values
         where a.privilege_type='EXECUTE' and (a.grantor<>p.proowner or (a.grantee<>p.proowner and
           (a.grantee is distinct from (select oid from pg_catalog.pg_roles where rolname='authenticated') or a.is_grantable))))
   )),
+  ('0364_player_transfer_group', (
+    (select count(*) from pg_catalog.pg_proc z where z.pronamespace='public'::pg_catalog.regnamespace
+      and z.proname in ('player_transfer_group','player_save_group_checked')) = 2
+    and not exists (
+      select 1 from (values
+        ('public.player_transfer_group(uuid,uuid,date,boolean,jsonb)', array['p','new_group','d','apply','p_expected'], 'jsonb'::pg_catalog.regtype, '661ec3200f97937d71cf3d0c4f8a6900e5869362f3f0c556673eff8a7cd5f817'),
+        ('public.player_save_group_checked(uuid,uuid,jsonb,jsonb,uuid,boolean)', array['p_id','p_club','p_row','p_profile','p_expected_group','p_keep_jersey'], 'uuid'::pg_catalog.regtype, 'f5aa36d3488066adf7fd3a3a892d2a3c7c9fbd1dd0d01f559d615f691589297a')
+      ) spec(signature,args,result,digest)
+      where not exists (
+        select 1 from pg_catalog.pg_proc p where p.oid = pg_catalog.to_regprocedure(spec.signature)
+          and p.prokind='f' and p.prolang=(select oid from pg_catalog.pg_language where lanname='plpgsql')
+          and not p.prosecdef and not p.proretset and not p.proisstrict and p.provolatile='v'
+          and p.proretType=spec.result and p.proargnames=spec.args and p.proconfig=array['search_path=""']
+          and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13),''),'UTF8')),'hex')=spec.digest
+          and pg_catalog.has_function_privilege('authenticated',p.oid,'execute')
+          and not pg_catalog.has_function_privilege('anon',p.oid,'execute')
+          and not pg_catalog.has_function_privilege('service_role',p.oid,'execute')
+          and not exists (
+            select 1 from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+            where a.privilege_type='EXECUTE' and (a.grantor<>p.proowner
+              or (a.grantee<>p.proowner and (a.grantee is distinct from (select r.oid from pg_catalog.pg_roles r where r.rolname='authenticated')
+                or a.is_grantable)))
+          )
+      )
+    )
+  )),
   ('0356_coach_today_club_match', exists (
     select from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.coach_today_club_match()')
       and (select pg_catalog.count(*) from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='coach_today_club_match')=1
@@ -1132,6 +1158,11 @@ overrides(migration, status) as (
     when coalesce((select applied from m where migration='0343_booking_weekend_preview'),false) then 'APPLIED'
     when exists (select from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace
       and proname='booking_weekend_preview') then 'UNKNOWN'
+    else 'NOT_APPLIED' end
+  union all select '0364_player_transfer_group', case
+    when coalesce((select applied from m where migration='0364_player_transfer_group'),false) then 'APPLIED'
+    when exists (select 1 from pg_catalog.pg_proc p where p.pronamespace='public'::pg_catalog.regnamespace
+      and p.proname in ('player_transfer_group','player_save_group_checked')) then 'UNKNOWN'
     else 'NOT_APPLIED' end
   union all select '0356_coach_today_club_match', case
     when coalesce((select applied from m where migration='0356_coach_today_club_match'),false)

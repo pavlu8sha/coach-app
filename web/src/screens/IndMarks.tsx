@@ -5,6 +5,7 @@ import { useTodayMutations } from '../lib/todayMutationScope';
 import { EmptyState } from '../ui/components';
 import { BackNav, useMainButton } from '../ui/nav';
 import { tr } from '../i18n';
+import AttendanceMarkButtons from '../ui/AttendanceMarkButtons';
 
 export interface IndSession { id: string; kind?: 'ind' | 'extra'; starts_at: string; topic: string | null; goalkeepers: boolean; individual_bookings: { player_id: string; attended: boolean | null; players: { full_name: string } | null }[] }
 type Mark = 'present' | 'absent' | null;
@@ -144,11 +145,9 @@ export default function IndMarks({ session, onBack, managed }: { session: IndSes
           <div className="ks-progress" aria-hidden="true">{players.map(p => <span key={p.player_id} className={marks[p.player_id] ?? ''} />)}</div>
           <p className="ks-counts"><span><b>{was}</b> {tr('были')}</span><span><b>{absent}</b> {tr('не были')}</span><span><b>{left}</b> {tr('осталось')}</span></p>
           {players.map(p => (
-            <div className="ks-mark" key={p.player_id} role="group" aria-label={tr('Посещаемость: {x}', { x: p.full_name })}>
+            <div className="ks-mark ks-coach-attendance-mark" key={p.player_id} role="group" aria-label={tr('Посещаемость: {x}', { x: p.full_name })}>
               <b>{p.full_name || tr('Игрок')}</b>
-              {([['present', tr('Был')], ['absent', tr('Не был')]] as [Mark, string][]).map(([m, label]) => (
-                <button key={m} type="button" className={`mk ${m}${marks[p.player_id] === m ? ' on' : ''}`} aria-pressed={marks[p.player_id] === m} disabled={busy || Boolean(pending)} onClick={() => set(p.player_id, marks[p.player_id] === m ? null : m)}>{label}</button>
-              ))}
+              <AttendanceMarkButtons value={marks[p.player_id] ?? null} disabled={busy || Boolean(pending)} onSelect={m => set(p.player_id, marks[p.player_id] === m ? null : m)} />
             </div>
           ))}
           {msg && <p role={msg.ok ? 'status' : 'alert'} className={msg.ok ? 'ks-ok' : 'error'}>{msg.text}</p>}
