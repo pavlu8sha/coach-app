@@ -169,3 +169,15 @@ begin
 end $$;
 revoke all on function public.auth_login_club(text, text, uuid) from public, anon, authenticated;
 grant execute on function public.auth_login_club(text, text, uuid) to service_role;
+
+-- Н1: бот клуба получателя для рассылки (tg-notify отправляет от этого бота; Telegram пишет человеку только из бота,
+-- который он запустил). null — у клуба получателя бот не задан: сообщение не уходит от чужого бота.
+create or replace function public.notify_bots(p_tg bigint[])
+returns table (telegram_id bigint, bot_username text)
+language sql stable security definer set search_path = '' as $$
+  select u.telegram_id, p.bot_username
+  from public.users u left join public.club_profile p on p.club_id = u.club_id
+  where u.telegram_id = any(p_tg);
+$$;
+revoke all on function public.notify_bots(bigint[]) from public, anon, authenticated;
+grant execute on function public.notify_bots(bigint[]) to service_role;

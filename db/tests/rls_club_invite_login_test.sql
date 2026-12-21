@@ -91,6 +91,18 @@ select pg_temp.login(14);
 select throws_ok($$select club_profile_save(pg_temp.uid(2), '{"title":"x","invite_code":"evil"}')$$, '42501', null, 'С2: родитель не меняет код');
 reset role;
 
+-- Н1: бот клуба получателя
+insert into users(id,telegram_id,club_id,display_name) values (pg_temp.uid(15),136215,pg_temp.uid(1),'Родитель K'), (pg_temp.uid(16),136216,pg_temp.uid(3),'Родитель В');
+update club_profile set bot_username = null where club_id = pg_temp.uid(3);
+set local role service_role;
+select is((select bot_username from notify_bots(array[136215]::bigint[])), 'kicksapp', 'Н1: человек Kickstart — бот Kickstart');
+select is((select bot_username from notify_bots(array[136214]::bigint[])), 'shared_bot', 'Н1: человек клуба Б — общий бот');
+select is((select bot_username from notify_bots(array[136216]::bigint[])), null, 'Н1: у клуба нет бота — null (не чужой бот)');
+select is((select count(*)::int from notify_bots(array[136215, 136214, 999]::bigint[])), 2, 'Н1: только известные получатели');
+reset role;
+select ok(not has_function_privilege('authenticated','public.notify_bots(bigint[])','execute'), 'Н1: вошедшие не вызывают notify_bots');
+select ok(not has_function_privilege('anon','public.notify_bots(bigint[])','execute'), 'Н1: anon не вызывает notify_bots');
+
 -- Права
 select ok(not has_function_privilege('authenticated','public.auth_login_club(text,text,uuid)','execute'), 'Л: вошедшие не вызывают auth_login_club');
 select ok(not has_function_privilege('anon','public.auth_login_club(text,text,uuid)','execute'), 'Л: anon не вызывает auth_login_club');

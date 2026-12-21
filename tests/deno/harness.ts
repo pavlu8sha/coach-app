@@ -59,6 +59,9 @@ export interface SupabaseState {
   // tg-auth выбирает клуб при входе (rpc/auth_login_club, 0362): ответ базы или ошибка
   loginClub: Json;
   loginClubError: string | null;
+  // tg-notify: бот клуба получателя (rpc/notify_bots, 0362); null — всем «kicksapp»
+  notifyBots: Record<string, string | null> | null;
+  notifyBotsError: string | null;
 }
 
 function freshState(): SupabaseState {
@@ -109,6 +112,8 @@ function freshState(): SupabaseState {
     clubProfileError: null,
     loginClub: { club: "club-k" },
     loginClubError: null,
+    notifyBots: null,
+    notifyBotsError: null,
   };
 }
 
@@ -253,6 +258,15 @@ export function createSupabaseFake() {
       return json(state.users.filter((u) => u.telegram_id === telegramId));
     }
 
+    if (url.pathname === "/rest/v1/rpc/notify_bots") {
+      if (state.notifyBotsError) return postgrestError(state.notifyBotsError);
+      const ids = Array.isArray(body?.p_tg) ? (body?.p_tg as number[]) : [];
+      return json(ids.map((id) => ({
+        telegram_id: id,
+        bot_username: state.notifyBots ? (state.notifyBots[String(id)] ?? null) : "kicksapp",
+      })));
+    }
+
     if (url.pathname === "/rest/v1/rpc/auth_login_club") {
       if (state.loginClubError) return postgrestError(state.loginClubError);
       return json(state.loginClub);
@@ -328,11 +342,13 @@ export interface TelegramState {
 }
 
 export function createTelegramFake() {
-  const state: TelegramState = { status: 200, text: "{}", delayMs: 0, calls: [] };
+  const state: TelegramState & { tokens: string[] } = { status: 200, text: "{}", delayMs: 0, calls: [], tokens: [] };
   const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
     const url = new URL(req.url);
     const method = url.pathname.split("/").pop() ?? "";
     state.calls.push({ method, body: await bodyOf(req) });
+    // токен бота из адреса /bot<токен>/<метод> (#1236: от какого бота ушло сообщение)
+    state.tokens.push(url.pathname.split("/").find((p) => p.startsWith("bot"))?.slice(3) ?? "");
     if (state.delayMs > 0) await new Promise((resolve) => setTimeout(resolve, state.delayMs));
     return new Response(state.text, {
       status: state.status,
@@ -348,6 +364,7 @@ export function createTelegramFake() {
       state.text = "{}";
       state.delayMs = 0;
       state.calls = [];
+      state.tokens = [];
     },
     close() {
       return server.shutdown();
