@@ -31,8 +31,16 @@ select pg_temp.reapply();
 \i db/migrations/0359_club_profile.sql
 select case when :'empty'::boolean then is((select count(*)::int from club_profile), 0, 'П2: пустая установка: паспорт не создаётся') else skip('в базе уже есть клубы', 1) end;
 
+-- П2 (ревью #1344): единственный клуб, который не Kickstart, паспорт Kickstart не получает.
+insert into clubs(id,name) values (pg_temp.uid(1),'Академия Б');
+select pg_temp.reapply();
+\i db/migrations/0359_club_profile.sql
+select case when :'empty'::boolean then is((select count(*)::int from club_profile), 0, 'П2: единственный клуб не Kickstart: паспорт не заполняется') else skip('в базе уже есть клубы', 1) end;
+select case when :'empty'::boolean then is((select count(*)::int from club_profile where title ilike '%kickstart%' or channel_url like '%kickstart%' or branches::text like '%Red Garden%'), 0, 'П2: контакты и филиалы Kickstart не скопированы') else skip('в базе уже есть клубы', 1) end;
+delete from clubs where id = pg_temp.uid(1);
+
 -- П2: один клуб (Kickstart) — паспорт заполнен ровно текущими значениями из кода.
-insert into clubs(id,name) values (pg_temp.uid(1),'Kickstart');
+insert into clubs(id,name) values (pg_temp.uid(1),'FC Kick-Start Tbilisi');
 select pg_temp.reapply();
 \i db/migrations/0359_club_profile.sql
 select case when :'empty'::boolean then is((select count(*)::int from club_profile), 1, 'П2: один клуб: паспорт создан') else skip('в базе уже есть клубы', 1) end;
