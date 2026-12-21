@@ -3,6 +3,9 @@ import { applyTelegramTheme } from '../ui/telegram-theme';
 interface TgWebApp {
   initData: string;
   initDataUnsafe?: { user?: { language_code?: string; first_name?: string; last_name?: string; username?: string }; start_param?: string };
+  isVerticalSwipesEnabled?: boolean;
+  disableVerticalSwipes?(): void;
+  enableVerticalSwipes?(): void;
   ready(): void;
   expand(): void;
   themeParams: Record<string, string | undefined>;
@@ -10,6 +13,8 @@ interface TgWebApp {
   // Bot API 6.2+: стандартное подтверждение при закрытии приложения; на старых клиентах методов нет
   enableClosingConfirmation?(): void;
   disableClosingConfirmation?(): void;
+  isVersionAtLeast?(version: string): boolean;
+  HapticFeedback?: { selectionChanged?(): void; notificationOccurred?(type: 'success' | 'error'): void };
   BackButton?: TgButton;
   MainButton?: TgMainButton;
   // Bot API 8.0+: ярлык на экран «Домой»; на старых клиентах методов нет
@@ -62,6 +67,16 @@ export function prepareTelegram(): void {
 
 /** Открыто ли приложение внутри Telegram: только тогда доступны нативные кнопки. */
 export const inTelegram = (): boolean => Boolean(initData());
+
+/** Bot API 6.1+: нативный короткий отклик. Не является частью успеха действия. */
+export function telegramHaptic(kind: 'selection' | 'success' | 'error'): void {
+  try {
+    const app = tgApp();
+    if (!app?.initData || app.isVersionAtLeast?.('6.1') === false) return;
+    if (kind === 'selection') app.HapticFeedback?.selectionChanged?.();
+    else app.HapticFeedback?.notificationOccurred?.(kind);
+  } catch { /* Старые клиенты не должны прерывать действие. */ }
+}
 
 /** Имя пользователя из Telegram (видно только ему самому); null вне Telegram. */
 export const telegramName = (): string | null => {

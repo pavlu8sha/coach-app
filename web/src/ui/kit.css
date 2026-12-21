@@ -72,7 +72,10 @@ button.ks-row.selected { border-color: var(--ks-primary); box-shadow: 0 0 0 1px 
 .ks-row:has(.ks-more-menu), .ks-card:has(.ks-more-menu), .page > :has(.ks-more-menu) { position: relative; z-index: 50; }
 .ks-seg button:disabled { opacity: 0.5; cursor: not-allowed; }
 .ks-seg button:disabled:active { transform: none; filter: none; }
-.ks-seg button[aria-selected='true'] { background: var(--ks-primary); color: var(--ks-on-primary); }
+.ks-seg button[aria-selected='true'], .ks-seg button[aria-pressed='true'] { background: var(--ks-primary); color: var(--ks-on-primary); }
+
+.ks-seg button[aria-pressed]:focus-visible { outline: 2px solid var(--ks-primary); outline-offset: -3px; }
+.ks-seg button[aria-pressed='true']:focus-visible { outline-color: var(--ks-on-primary); }
 
 /* Тумблер (role=switch) в строке с подписью */
 .ks-switch-row { cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: var(--ks-tap); padding: 0 14px; border: 1px solid var(--ks-border-strong); border-radius: var(--ks-radius); background: var(--ks-surface); font-weight: 700; font-size: 14px; }
@@ -81,6 +84,15 @@ button.ks-row.selected { border-color: var(--ks-primary); box-shadow: 0 0 0 1px 
 .ks-switch[aria-checked='true'] { background: var(--ks-primary); }
 .ks-switch[aria-checked='true'] span { transform: translateX(20px); }
 .ks-switch:focus-visible { outline: 3px solid var(--ks-primary); outline-offset: 2px; }
+
+/* Выбор одного режима как .ks-seg, но нативная радиогруппа (тема, #1291): кружок скрыт, фокус и выбор — на подписи */
+.ks-seg-radio label { display: flex; min-width: 0; position: relative; cursor: pointer; }
+.ks-seg-radio input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.ks-seg-radio span { flex: 1; display: flex; align-items: center; justify-content: center; min-height: var(--ks-tap); border-radius: 10px; color: var(--ks-text-muted); font: 700 14px var(--ks-font); padding: 6px 8px; white-space: nowrap; transition: background-color 0.2s ease; }
+.ks-seg-radio input:checked + span { background: var(--ks-primary); color: var(--ks-on-primary); }
+.ks-seg-radio input:focus-visible + span { outline: 2px solid var(--ks-primary); outline-offset: -3px; }
+.ks-seg-radio input:checked:focus-visible + span { outline-color: var(--ks-on-primary); }
+@media (prefers-reduced-motion: reduce) { .ks-seg-radio span { transition: none; } }
 
 /* Скелетон загрузки и пустое состояние */
 .ks-skel { display: flex; gap: 12px; align-items: center; padding: 10px 12px; min-height: var(--ks-tap); background: var(--ks-surface); border: 1px solid var(--ks-border); border-radius: var(--ks-radius-card); box-shadow: var(--ks-shadow); margin-bottom: 8px; }
@@ -261,6 +273,10 @@ a.ks-btn { text-decoration: none; }
 /* Заголовок содержательного подраздела (#718, C2), opt-in; уровень h2/h3 выбирает экран. Отступы как у глобального h3, чтобы верстка не сдвигалась. */
 .ks-section-title { margin: 16px 0 8px; font-size: 16px; font-weight: 600; line-height: 1.3; letter-spacing: 0; text-transform: none; color: var(--ks-text); }
 .ks-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ks-card.ks-income-basis { margin-top: 12px; overflow-wrap: anywhere; }
+.ks-income-basis h2 { font-size: 1rem; line-height: 1.3; }
+.ks-income-basis p { color: var(--ks-text-muted); font-size: 0.85rem; margin: 0; }
+.ks-income-basis .ks-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 10px; }
 .ks-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .ks-tile { padding: 10px 12px; border-radius: var(--ks-radius); background: var(--ks-primary-subtle); color: var(--ks-text); font-size: 0.92rem; line-height: 1.3; }
 .ks-tile b { display: block; color: var(--ks-primary); font-size: 0.8rem; margin-bottom: 2px; }
@@ -397,6 +413,24 @@ a.ks-cover { text-decoration: none; display: block; }
 .ks-mark .mk.on.absent { background: var(--ks-danger-subtle); border-color: var(--ks-danger); color: var(--ks-danger); }
 .ks-mark .mk.on.excused { background: var(--ks-warning-subtle); border-color: var(--ks-warning); color: var(--ks-warning); }
 @media (max-width: 380px) { .ks-mark { flex-wrap: wrap; } .ks-mark b { flex-basis: 100%; } .ks-mark .mk { flex: 1; } }
+/* Group roster only: wrap before name and actions become cramped at larger text sizes. */
+.ks-coach-attendance-mark { flex-wrap: wrap; }
+.ks-coach-attendance-mark > b { flex: 1 1 7em; }
+.ks-coach-attendance-actions, .ks-coach-attendance-mark > span {
+  flex: 0 0 min(100%, clamp(186px, 10em, 240px));
+  min-width: 0;
+}
+.ks-coach-attendance-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.ks-coach-attendance-actions .mk { min-width: 0; padding: 4px 6px; overflow-wrap: anywhere; }
+.ks-coach-attendance-mark > span { overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .ks-coach-attendance-summary { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .ks-coach-attendance-summary .ks-sumbtns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+  .ks-coach-attendance-summary .ks-link { min-height: 44px; overflow-wrap: anywhere; }
+}
+@media (max-width: 380px) {
+  .ks-coach-attendance-mark > b, .ks-coach-attendance-actions, .ks-coach-attendance-mark > span { flex-basis: 100%; }
+}
 .ks-savebar { position: fixed; left: 0; right: 0; bottom: calc(58px + var(--ks-safe-b)); z-index: 5; display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--ks-surface); border-top: 1px solid var(--ks-border); }
 .ks-savebar span { flex: 1; color: var(--ks-text-muted); }
 .ks-savebar .ks-btn { width: auto; flex: none; }
@@ -594,9 +628,12 @@ main.page.ks-still { animation: none; }
 .ks-mres.d { border-left-color: var(--ks-warning); }
 .ks-mres.l { border-left-color: var(--ks-danger); }
 .ks-mres .ks-row-end { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
-.ks-mres-kid { overflow-wrap: anywhere; }
+/* #1218: имя и участие слева, оценка с баллами отдельным неразрывным блоком справа; на телефоне оценка у всех детей под именем, без отступа */
+.ks-row-sub.ks-mres-kid { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; }
+.ks-mres-who { min-width: 0; overflow-wrap: anywhere; }
 .ks-mres-star { color: var(--ks-warning); font-weight: 800; }
-.ks-mres-rate { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; white-space: nowrap; }
+.ks-mres-rate { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+@media (max-width: 430px) { .ks-row-sub.ks-mres-kid { grid-template-columns: minmax(0, 1fr); } .ks-mres-rate { justify-self: start; } }
 .ks-rate { display: inline-flex; gap: 3px; align-items: center; }
 .ks-rate i { width: 8px; height: 8px; border-radius: 50%; background: var(--ks-border-strong); }
 .ks-rate i.f { background: var(--ks-primary); }
@@ -629,6 +666,8 @@ main.page.ks-still { animation: none; }
 .ks-camp-terms summary { font-weight: 700; cursor: pointer; min-height: var(--ks-tap); display: flex; align-items: center; }
 /* форма правки игрока: только вход экрана, без повторного проявления содержимого (мигание при открытии, 05.12.2026) */
 main.page.ks-edit > *:not(h1) { animation: none; }
+/* карточка игрока и форма «Изменить данные»: без входа экрана и проявления содержимого, иначе при открытии формы и возврате на карточку экран моргает (запись 18.12.2026) */
+main.page.ks-calm, main.page.ks-calm > *:not(h1) { animation: none; }
 
 /* Личная карточка игрока (К1): картинка 5:7 (рисует renderCardPng), поля и кнопки. Узкие экраны от 320 px. */
 .ks-pcard { display: block; width: 100%; max-width: 340px; aspect-ratio: 5 / 7; margin: 0 auto 16px; border-radius: 24px; box-shadow: 0 8px 24px rgba(10, 29, 70, 0.35); }
@@ -638,9 +677,86 @@ main.page.ks-edit > *:not(h1) { animation: none; }
 .ks-pcard-actions { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
 .ks-avatar-photo { object-fit: cover; padding: 0; }
 
+.ks-match-team-heading { margin: 20px 0 10px; font-size: 19px; overflow-wrap: anywhere; padding-inline-start: 10px; border-inline-start: 4px solid var(--ks-primary); }
 .ks-competition-heading { margin: 8px 0; font-size: 16px; }
 .ks-btn.ks-competition-card, .ks-btn.ks-competition-disclosure { display: flex; justify-content: space-between; gap: 8px; min-height: var(--ks-tap); text-align: start; }
 .ks-btn.ks-competition-card { padding: 10px 14px; }
 .ks-btn.ks-competition-disclosure { margin: 8px 0; }
 .ks-competition-copy { min-width: 0; overflow-wrap: anywhere; }
 .ks-competition-meta { display: block; margin-top: 3px; color: var(--ks-text-muted); font-weight: 400; }
+
+/* Parent order: photo catalog uses the existing product rows and visual tokens. */
+.ks-shop-catalog { min-width: 0; }
+.ks-shop-catalog summary { font-weight: 650; padding: 8px 0; min-height: var(--ks-tap); cursor: pointer; }
+.ks-shop-grid, .ks-shop-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ks-shop-product {
+  display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 0;
+  min-height: var(--ks-tap); padding: 6px; text-align: start; font: inherit; color: var(--ks-text); cursor: pointer;
+  background: var(--ks-surface); border: 1px solid var(--ks-border); border-radius: var(--ks-radius-card);
+}
+.ks-shop-product:not(:disabled):is(:hover,[aria-pressed="true"]) { border-color: var(--ks-primary); }
+.ks-shop-product[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--ks-primary); }
+.ks-shop-product:focus-visible, .ks-shop-catalog summary:focus-visible { outline: 2px solid var(--ks-primary); outline-offset: 2px; }
+.ks-shop-product:disabled { cursor: not-allowed; }
+.ks-shop-photo { position: relative; aspect-ratio: 1; display: grid; place-items: center; text-align: center; overflow: hidden; border-radius: 8px; color: var(--ks-text-muted); background: var(--ks-bg); }
+.ks-shop-photo img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; background: #fff; }
+.ks-shop-product-name { overflow-wrap: anywhere; font-size: clamp(.8rem, 4vw, .88rem); font-weight: 650; flex: 1; }
+.ks-shop-actions .ks-btn { min-width: 0; width: 100%; white-space: normal; overflow-wrap: anywhere; }
+
+/* Гостевая главная «О клубе» V3 (#1258): префикс gv-, на кнопках и ссылках только токены --ks-* */
+.gv { padding-top: 4px; }
+.gv, .gv * { box-sizing: border-box; }
+.gv-brand { display: flex; align-items: center; gap: 10px; margin: 3px 0 4px; }
+.gv-brand img { width: 54px; height: 54px; border-radius: 15px; flex: none; }
+.gv-brand h1 { font-size: clamp(19px, 5vw, 25px); letter-spacing: -0.55px; margin: 0 0 3px; overflow-wrap: anywhere; }
+.gv-brand small, .gv-topic small, .gv-entry small { display: block; color: var(--ks-text-muted); font-size: 13px; line-height: 1.35; }
+.gv-layout > div { min-width: 0; }
+.gv-hero { margin: 16px 0 0; color: #fff; border-radius: 20px; min-height: 205px; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; padding: 18px; position: relative; overflow: hidden; }
+.gv-hero strong { font-size: 25px; line-height: 1.08; letter-spacing: -0.7px; overflow-wrap: anywhere; }
+.gv-hero .ks-btn { width: auto; max-width: 100%; background: #fff; color: #25335a; margin-top: 18px; padding: 0 16px; border: 0; font-size: 14px; }
+.gv-lineup { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; padding: 4px 0 0; }
+.gv-lineup a, .gv-lineup button, .gv-head > button { display: inline-flex; align-items: center; background: none; border: 0; color: var(--ks-primary); font: 600 13px var(--ks-font); padding: 0; min-height: 44px; text-decoration: none; cursor: pointer; }
+.gv-note { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--ks-text-muted); font-size: 13px; }
+.gv-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 15px 0 10px; min-height: 32px; }
+.gv-head h2 { font-size: 19px; letter-spacing: -0.4px; margin: 0; }
+.gv-step { min-height: 34px; min-width: 36px; font: 21px var(--ks-font); color: var(--ks-primary); background: var(--ks-surface); border: 1px solid var(--ks-border); border-radius: 10px; cursor: pointer; }
+.gv-places { display: flex; flex-wrap: wrap; gap: 6px; }
+.gv-places a { flex: auto; text-align: center; padding: 12px 9px; font-size: 13px; font-weight: 600; color: var(--ks-primary); text-decoration: none; background: var(--ks-surface); border: 1px solid var(--ks-border); border-radius: 12px; }
+.gv-pair { display: flex; gap: 10px; align-items: stretch; }
+.gv-pair > .ks-cover { flex: 1; min-width: 0; min-height: 122px; overflow-wrap: anywhere; }
+.gv-pair .art { top: -9px; right: -5px; opacity: 0.27; }
+.gv-pair b { font-size: clamp(12px, 3.65vw, 16px); letter-spacing: -0.4px; }
+.gv-pair small { font-size: 12px; opacity: 1; }
+.gv-rail { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.gv-rail::-webkit-scrollbar { display: none; }
+.gv-rail > * { scroll-snap-align: start; flex: none; }
+.gv-rail:focus-visible, .gv a:focus-visible, .gv button:focus-visible { outline: 3px solid var(--ks-primary); outline-offset: 2px; }
+.gv-entry { display: flex; align-items: center; gap: 10px; width: 72%; padding: 12px; font-size: 14px; color: var(--ks-primary); text-decoration: none; background: var(--ks-surface); border: 1px solid var(--ks-border); border-radius: 16px; }
+.gv-entry b { color: var(--ks-text); display: block; overflow-wrap: anywhere; }
+.gv-entry svg { flex: none; }
+.gv-spot { position: relative; width: 87%; min-height: 142px; display: flex; align-items: flex-end; padding: 16px; color: #fff; font: inherit; text-align: left; border: 0; border-radius: 16px; overflow: hidden; cursor: pointer; }
+.gv-spot b { font-size: 19px; display: block; overflow-wrap: anywhere; }
+.gv-spot small { display: block; margin-top: 3px; font-size: 13px; }
+.gv-spot-txt { position: relative; min-width: 0; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.35); }
+.gv-art { position: absolute; right: -8px; top: -8px; opacity: 0.28; display: flex; transform: rotate(-8deg); }
+.gv-topic { text-decoration: none; display: flex; align-items: center; gap: 10px; width: 100%; margin-bottom: 8px; padding: 0 10px 0 0; font: inherit; font-size: 15px; text-align: left; color: var(--ks-text); background: var(--ks-surface); border: 1px solid var(--ks-border); border-radius: 16px; overflow: hidden; cursor: pointer; }
+.gv-topic img, .gv-topic-ph { flex: none; width: 31%; height: 84px; object-fit: cover; display: flex; align-items: center; justify-content: center; color: #fff; }
+.gv-topic-txt { min-width: 0; overflow-wrap: anywhere; }
+.gv-topic small { margin-top: 4px; }
+.gv-layout .ks-row { font-size: 14px; }
+.gv button:active { transform: scale(0.985); }
+@media (max-width: 355px) { .gv-pair .txt { padding: 8px 5px; } .gv-lineup a, .gv-lineup button, .gv-places a { font-size: 12px; } .gv-places a { padding: 12px 5px; } }
+@media (min-width: 800px) {
+  .gv-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+  .gv-hero { min-height: 245px; }
+  .gv-hero strong { font-size: 32px; }
+  .gv-pair b { font-size: 14px; }
+  .gv-spot { min-height: 188px; }
+}
+.gv-lineup button > span, .gv-head > button > span { margin-left: 4px; }
+.gv-hero-sub { font-size: 14px; opacity: .9; margin-top: 6px; }
+.gv-hero.gv-skel { height: auto; }
+.gv-lineup + .gv-head { margin-top: 2px; }
+.gv-skel { height: 84px; background: var(--ks-neutral-fill); border-color: transparent; cursor: default; }
+.gv-one > .ks-cover { width: 100%; min-height: 96px; }
+.gv-topic-txt b { display: block; }

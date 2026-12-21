@@ -1,7 +1,7 @@
 import { settingsClub, writeSetting } from '../lib/settingWrite';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
-import { hasSubscription, today, errMsg } from '../lib/coach';
+import { groupHasSubscription, today, errMsg } from '../lib/coach';
 import { DEBT_START } from '../lib/debtSeason';
 import { supabase } from '../lib/supabase';
 import { usePaymentIntakeBranch } from '../ui/PaymentIntakeBranch';
@@ -75,7 +75,9 @@ function DebtorsView({ withNext, switcher }: { withNext: boolean; switcher: Reac
   const [busy, setBusy] = useState<string | null>(null);
   const { ask, dialog } = useConfirm();
   const { askClosure, closureDialog } = useClosure();
-  const [msg, setMsg] = useState<string | null>(null);
+  // ok: сообщение об успехе (серым), иначе ошибка; текст хранится по-русски и переводится при показе
+  const [msg, setMsgState] = useState<{ text: string; ok: boolean } | null>(null);
+  const setMsg = (text: string | null, ok = false) => setMsgState(text === null ? null : { text, ok });
   const [gname, setGname] = useNavState('db.group', ''); // фильтр по группе (название, на диск не пишем)
   const [payKey, setPayKey] = useState<string | null>(null); // строка с открытой формой оплаты
   const [tpl, setTpl] = useState(() => { try { return localStorage.getItem('debtTpl') || DEFAULT_TPL; } catch { return DEFAULT_TPL; } });
@@ -102,11 +104,11 @@ function DebtorsView({ withNext, switcher }: { withNext: boolean; switcher: Reac
       // как в «Оплатах за месяц»: в текущем и будущих месяцах группа берется из карточки игрока; переведенный в индивидуальные абонементом не должен
       let moved = new Set<string>();
       if (month >= monthIso(new Date())) {
-        const g = await supabase.from('groups').select('id, name');
+        const g = await supabase.from('groups').select('id, name, has_subscription');
         const pl = await supabase.from('players').select('id, group_id').eq('status', 'active').limit(1000);
         if (g.error) return setError(errMsg(g.error));
         if (pl.error) return setError(errMsg(pl.error));
-        const ind = new Set(((g.data ?? []) as { id: string; name: string }[]).filter(x => !hasSubscription(x.name)).map(x => x.id));
+        const ind = new Set(((g.data ?? []) as { id: string; name: string; has_subscription?: boolean | null }[]).filter(x => !groupHasSubscription(x)).map(x => x.id));
         moved = new Set(((pl.data ?? []) as { id: string; group_id: string | null }[]).filter(x => x.group_id && ind.has(x.group_id)).map(x => x.id));
       }
       setRows(((d.data ?? []) as Row[]).filter(r => !moved.has(r.player_id)).map(r => ({ ...r, tariff: Number(r.tariff), paid: Number(r.paid), debt: Number(r.debt) })));
@@ -140,7 +142,7 @@ function DebtorsView({ withNext, switcher }: { withNext: boolean; switcher: Reac
   const copy = async (text: string, what: string) => {
     try {
       await navigator.clipboard.writeText(text);
-      setMsg(tr('Скопировано: {what}.', { what }));
+      setMsg(tr('Скопировано: {what}.', { what }), true);
     } catch {
       setMsg(tr('Не удалось скопировать: выделите текст вручную.'));
     }
@@ -152,7 +154,7 @@ function DebtorsView({ withNext, switcher }: { withNext: boolean; switcher: Reac
     const r = await supabase.rpc('create_subscription_month', { m: month });
     setBusy(null);
     if (r.error) return setMsg(r.error.message.includes('Could not find the function') ? tr('Функция еще не установлена в базе (миграция 0032).') : r.error.message.includes('out of range') ? tr('Для этого месяца абонементы создать нельзя.') : errMsg(r.error));
-    setMsg(tr('Создано абонементов: {x}. Уже существующие не менялись.', { x: r.data ?? 0 }));
+    setMsg(tr('Создано абонементов: {x}. Уже существующие не менялись.', { x: r.data ?? 0 }), true);
     setReload(n => n + 1);
   };
   const toggleEnabled = async () => {
@@ -204,7 +206,7 @@ function DebtorsView({ withNext, switcher }: { withNext: boolean; switcher: Reac
         )}
         <button type="button" className="ks-btn secondary" disabled={busy === 'month'} onClick={() => void createMonth()}>{tr('Создать абонементы на месяц')}</button>
       </div>
-      {msg && <p className={/^(Создано|Скопировано|Платеж записан|Этот платеж уже был записан)/.test(msg) ? 'muted' : 'error'}>{msg}</p>}
+      {msg && <p className={msg.ok ? 'muted' : 'error'}>{tr(msg.text)}</p>}
       <div className="ks-card">
         <b>{tr('Текст сообщения родителям')}</b>
         <p className="ks-muted" style={{ margin: '6px 0' }}>{'{месяц}'} {tr('и')} {'{имя}'} {tr('подставятся сами. Шаблон запоминается на этом устройстве.')}</p>
@@ -237,7 +239,7 @@ function DebtorsView({ withNext, switcher }: { withNext: boolean; switcher: Reac
                 </div>
                 <div className="ks-muted" style={{ fontSize: 13 }}>{tr('Внесено {x} из {x2}', { x: gel(r.paid), x2: gel(r.tariff) })}</div>
                 <button type="button" className="ks-btn" style={{ marginTop: 8 }} onClick={() => setPayKey(payKey === r.player_id ? null : r.player_id)}>{payKey === r.player_id ? tr('Свернуть') : tr('Принять оплату')}</button>
-                {payKey === r.player_id && <PayInline playerId={r.player_id} month={month} debt={r.debt} onSaved={(dup, warning) => { setPayKey(null); setMsg(warning ?? (dup ? DUPLICATE_PAYMENT_NOTE : tr('Платеж записан.'))); setRows(null); setReload(n => n + 1); }} />}
+                {payKey === r.player_id && <PayInline playerId={r.player_id} month={month} debt={r.debt} onSaved={(dup, warning) => { setPayKey(null); setMsg(warning ?? (dup ? DUPLICATE_PAYMENT_NOTE : tr('Платеж записан.')), !warning); setRows(null); setReload(n => n + 1); }} />}
                 <div className="ks-actions" style={{ flexWrap: 'wrap', marginTop: 8, marginBottom: 0 }}>
                 <button type="button" className="ks-btn secondary sm" onClick={() => void copy(textFor(r.full_name), tr('сообщение для {full_name}', { full_name: r.full_name }))}>{tr('Скопировать сообщение')}</button>
                 <button type="button" className="ks-btn secondary sm" disabled={busy === r.player_id} onClick={() => void closeDebt(r, 'discount')}>
