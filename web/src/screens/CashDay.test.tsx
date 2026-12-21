@@ -4,7 +4,7 @@ import { today } from '../lib/coach';
 import { fake } from '../test/fakeSupabase';
 import CashDesk from './CashDesk';
 
-// #1012. Контракт дневной кассы до разделения загрузчика и расчёта.
+// #1012. Контракт дневной кассы до разделения загрузчика и расчета.
 function payment(id: string, amount: number, name: string) {
   return { id, amount, method: 'Наличные', paid_on: today(), player_id: 'p', players: { full_name: name } };
 }
@@ -23,7 +23,7 @@ it('в общей сумме остаются возврат, дробные с�
   expect(screen.getByText('Всего', { selector: '.ks-tile b' }).parentElement).toHaveTextContent('150.75 ₾');
 });
 
-it('ссылочная отмена другого дня и старый минус блокируют ровно две из трёх одинаковых оплат', async () => {
+it('ссылочная отмена другого дня и старый минус блокируют ровно две из трех одинаковых оплат', async () => {
   fake.db.payments = [
     payment('a', 80, 'Первая'), payment('b', 80, 'Вторая'), payment('c', 80, 'Третья'),
     payment('d', -80, 'Коррекция'), { ...payment('e', -80, 'Позже'), cancels: 'a', paid_on: '2001-01-01' },

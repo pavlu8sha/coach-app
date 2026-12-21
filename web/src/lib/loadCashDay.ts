@@ -4,8 +4,8 @@ import { supabase } from './supabase';
 
 type Response = { data: unknown; error: unknown };
 
-// Платёжные источники определяют полноту отчёта (#691). Остальные запросы
-// дают только подписи. Пустой успешный ответ платёжного источника — массив.
+// Платежные источники определяют полноту отчета (#691). Остальные запросы
+// дают только подписи. Пустой успешный ответ платежного источника — массив.
 export async function loadCashDay(day: string): Promise<CashDay> {
   const failed: string[] = [];
   function rows<K extends keyof CashDayData>(key: K, response: Response, required?: string): CashDayData[K] {

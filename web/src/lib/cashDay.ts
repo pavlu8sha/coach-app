@@ -61,8 +61,8 @@ export interface CashDay {
   totals: Totals | null;
 }
 
-// До 0097 исправления могли не иметь ссылки на исходный платёж.
-// Сопоставляем их по одному, в порядке строк, исключая уже отменённые по ссылке.
+// До 0097 исправления могли не иметь ссылки на исходный платеж.
+// Сопоставляем их по одному, в порядке строк, исключая уже отмененные по ссылке.
 function legacyCancellations(rows: TodayRow[]) {
   const remaining = new Map<string, number>();
   const key = (row: TodayRow) => JSON.stringify([row.player_id, Math.abs(Number(row.amount))]);
