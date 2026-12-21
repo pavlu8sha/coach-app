@@ -9,7 +9,7 @@ begin
     where p.oid = pg_catalog.to_regprocedure('public.parent_calendar(uuid,date,date)')
       and p.prosecdef and p.provolatile = 's'
       and p.proconfig = array['search_path=public, pg_temp']
-      and pg_catalog.md5(p.prosrc) = '4d4becea21172aaf920476439c08ec12'
+      and pg_catalog.md5(p.prosrc) = '9bd428a0acf1cee4b4036352f7acbcbf'
   ) then
     raise exception 'parent_calendar does not match migration 0363';
   end if;
@@ -19,6 +19,7 @@ begin
   end if;
 end
 $calendar_rollback$;
+drop function if exists public.coach_today_schedule(text);
 drop function if exists public.session_special_open(uuid, date, time, text, date);
 drop function if exists public.session_move_candidates(uuid, date);
 drop function if exists public.session_move_plan(uuid, date, time, date, boolean);

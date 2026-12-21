@@ -321,6 +321,10 @@ begin
         select 1 from sessions s
         where s.group_id = points_group_at(p_player, tl.held_on)
           and (s.starts_at at time zone 'Asia/Tbilisi')::date = tl.held_on
+          -- Keep the original regular-session deduplication. A special session only represents
+          -- a log row at the same time and kind; a different session of the day remains visible.
+          and (s.class = 'regular' or (tl.kind = 'Групповая'
+            and (s.starts_at at time zone 'Asia/Tbilisi')::time = tl.starts_at))
       )
     order by tl.held_on, tl.starts_at, tl.kind, tl.id
     ) tlr
@@ -343,14 +347,16 @@ begin
       a.status::text
     from sessions s
     join groups gr on gr.id = s.group_id
-    -- новое место из исключения дня (сессия дня одна на группу и относится к первому групповому слоту)
-    left join schedule_day_changes c3 on c3.group_id = s.group_id and c3.day = tbilisi_day(s.starts_at) and not c3.cancelled
-    -- место слота расписания (первый групповой слот этого дня недели) как запасное перед местом группы, как в ветке расписания
+    -- Для фактической обычной сессии берём исключение только её первого слота.
+    -- Особые сессии не наследуют исключения ни одного слота и не дублируются ими.
     left join lateral (
-      select w.location, w.starts_at from weekly_schedule w
-      where w.group_id = s.group_id and w.kind = 'Групповая' and w.weekday = extract(isodow from (s.starts_at at time zone 'Asia/Tbilisi'))::int
+      select w.id, w.location, w.starts_at from weekly_schedule w
+      where s.class = 'regular' and w.group_id = s.group_id and w.kind = 'Групповая'
+        and w.weekday = extract(isodow from (s.starts_at at time zone 'Asia/Tbilisi'))::int
       order by w.starts_at, w.id limit 1
     ) w3 on true
+    left join schedule_day_changes c3 on c3.slot_id = w3.id
+      and c3.group_id = s.group_id and c3.day = tbilisi_day(s.starts_at) and not c3.cancelled
     left join attendance a on a.session_id = s.id and a.player_id = p_player
     where (s.group_id = points_group_at(p_player, tbilisi_day(s.starts_at)) or a.player_id is not null)
       and (s.starts_at at time zone 'Asia/Tbilisi')::date between p_from and p_to
@@ -677,5 +683,115 @@ drop trigger if exists attendance_special_not_future on public.attendance;
 create trigger attendance_special_not_future before insert or update on public.attendance
 for each row execute function public.attendance_special_not_future();
 
+
+-- 0318 and 0356 remain byte-for-byte unchanged. Only the schedule uses this
+-- 0363 RPC; the two existing nearest-match endpoints keep their contract.
+create function public.coach_today_schedule(p_block text) returns jsonb
+language plpgsql stable security definer set search_path = '' as $today$
+declare
+  me uuid := public.current_user_id();
+  club uuid := public.club_event_current_club();
+  local_now timestamp := now() at time zone 'Asia/Tbilisi';
+  d date := local_now::date;
+  first_day date;
+  mine uuid[];
+  items jsonb;
+begin
+  if club is null or not exists(select from public.users where id=me and chosen_role is distinct from 'child')
+     or exists(select from public.child_links where user_id=me)
+     or not exists(select from public.coach_groups cg join public.groups g on g.id=cg.group_id
+                   where cg.user_id=me and g.club_id=club) then
+    raise exception 'forbidden' using errcode='42501';
+  end if;
+  if p_block is null or p_block not in ('day','pending') then
+    raise exception 'invalid block' using errcode='22023';
+  end if;
+
+  first_day := case when p_block='pending' then d-6 else d end;
+  select array_agg(distinct a.group_id) into mine
+  from public.trainers t join public.trainer_groups a on a.trainer_id=t.id and a.club_id=t.club_id
+  join public.coach_groups cg on cg.user_id=t.user_id and cg.group_id=a.group_id
+  where t.club_id=club and t.user_id=me and t.status='active'
+    and a.valid_from<=d and (a.valid_to is null or a.valid_to>=d);
+
+  with club_groups as (
+    select g.id,g.name,g.location
+    from public.groups g where g.club_id=club and g.name !~ '^(Индивидуальные|Вратар|Дополнительные)'
+  ), assignments as (
+    select a.group_id, a.valid_from, a.valid_to
+    from public.trainer_groups a join public.trainers t on t.id=a.trainer_id and t.club_id=a.club_id
+    where t.club_id=club and t.user_id=me and t.status='active' and a.group_id=any(mine)
+  ), weekly as (
+    select g.id,g.name,first_day+n as day,w.starts_at as original,coalesce(c.new_starts,w.starts_at) as at_time,
+      coalesce(c.new_location,w.location,g.location) as location,coalesce(c.cancelled,false) as cancelled,
+      count(*) over(partition by g.id,n)>1 as ambiguous,
+      row_number() over(partition by g.id,n order by w.starts_at,w.id) as slot_nr,
+      (mv.starts_at at time zone 'Asia/Tbilisi') as moved_to
+    from generate_series(0,d-first_day) n
+    join public.weekly_schedule w on w.weekday=extract(isodow from first_day+n)
+    join club_groups g on g.id=w.group_id
+    left join public.schedule_day_changes c on c.slot_id=w.id and c.group_id=g.id and c.day=first_day+n
+    left join public.sessions mv on mv.group_id=g.id and mv.moved_from=first_day+n
+    where w.kind='Групповая'
+  ), slots as (
+    select w.id,w.name,w.day,w.original,w.at_time,w.location,
+      case when w.moved_to is not null and w.slot_nr=1 then false else w.cancelled end as cancelled,
+      case when w.moved_to is not null and w.slot_nr=1 then false else w.ambiguous end as ambiguous,
+      'ATT|'||to_char(w.day,'YYYY-MM-DD') as source_key,
+      case when w.moved_to is not null and w.slot_nr=1 then 'moved-source' else 'regular' end as slot_kind,
+      null::date as moved_from,
+      case when w.slot_nr=1 then w.moved_to end as moved_to,
+      -- open_session cannot open any regular journal on the replaced date;
+      -- an ambiguous second weekly slot remains a summary without an action.
+      w.moved_to is not null as replaced
+    from weekly w
+    union all
+    select g.id,g.name,t.local_start::date,t.local_start::time,t.local_start::time,null::text,
+      false,false,s.source_key,s.class,s.moved_from,null::timestamp,false
+    from club_groups g join public.sessions s on s.group_id=g.id
+    cross join lateral (select s.starts_at at time zone 'Asia/Tbilisi' as local_start) t
+    where s.starts_at >= (first_day::timestamp at time zone 'Asia/Tbilisi')
+      and s.starts_at < ((d+1)::timestamp at time zone 'Asia/Tbilisi')
+      and s.kind='training' and s.class in ('moved','unscheduled')
+      -- Use only canonical #1020 session identities; no guessing for odd legacy keys.
+      and s.source_key='ATT|'||to_char(t.local_start,'YYYY-MM-DD')||'|'||s.class||'|'||to_char(t.local_start,'HH24MI')
+         ||case when s.class='moved' then '|'||to_char(s.moved_from,'YYYY-MM-DD') else '' end
+  ), visible as (
+    select s.*,exists(select from assignments a where a.group_id=s.id
+      and a.valid_from<=s.day and (a.valid_to is null or a.valid_to>=s.day)) as own
+    from slots s
+  )
+  select jsonb_agg(
+    jsonb_build_object('name',s.name,'mine',s.own,'day',s.day,
+      'time',to_char(s.at_time,'HH24:MI'),'original',to_char(s.original,'HH24:MI'),
+      'location',s.location,'cancelled',s.cancelled,'ambiguous',s.ambiguous,
+      'gid',case when s.own and not s.replaced and not s.ambiguous and not s.cancelled
+                  and s.day+s.at_time<=local_now and marks.total>0 then s.id end,
+      'missing',marks.missing,'total',marks.total)
+    || case s.slot_kind
+      when 'regular' then '{}'::jsonb
+      when 'moved-source' then jsonb_build_object('slot_kind',s.slot_kind,'to_day',s.moved_to::date,'to_time',to_char(s.moved_to,'HH24:MI'))
+      else jsonb_build_object('slot_kind',s.slot_kind,'from_day',s.moved_from)
+        || case when s.own and s.day+s.at_time<=local_now and marks.total>0
+                then jsonb_build_object('source_key',s.source_key) else '{}'::jsonb end
+    end
+    order by s.day,s.at_time,s.name,s.slot_kind,s.source_key)
+  into items from visible s
+  left join lateral (
+    select count(*) as total,count(*) filter(where att.player_id is null) as missing
+    from public.player_group_history h join public.players p on p.id=h.player_id and p.club_id=club
+    left join public.sessions se on se.group_id=s.id and se.source_key=s.source_key
+    left join public.attendance att on att.session_id=se.id and att.player_id=p.id and att.status in ('present','absent')
+    where s.own and not s.replaced and not s.cancelled and not s.ambiguous and s.day+s.at_time<=local_now
+      and h.group_id=s.id and h.valid_from<=s.day and (h.valid_to is null or h.valid_to>s.day)
+      and public.points_player_on_roster(p.id,s.day)
+  ) marks on s.own and not s.replaced and not s.cancelled and s.day+s.at_time<=local_now
+  where p_block='day' or (s.own and not s.replaced and not s.cancelled and s.day+s.at_time<=local_now
+    and (s.ambiguous or marks.total=0 or marks.missing>0));
+
+  return jsonb_build_object('day',d,'assigned',mine is not null,'items',coalesce(items,'[]'::jsonb));
+end $today$;
+revoke all on function public.coach_today_schedule(text) from public,anon,authenticated,service_role;
+grant execute on function public.coach_today_schedule(text) to authenticated;
 
 commit;

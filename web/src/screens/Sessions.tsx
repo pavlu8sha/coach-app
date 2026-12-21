@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { coachError, DAYS, fmtShort, isoDow, today, type CoachGroup, errMsg } from '../lib/coach';
+import { coachError, DAYS, fmtDate, fmtShort, isoDow, today, type CoachGroup, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { useTodayMutations } from '../lib/todayMutationScope';
 import { EmptyState, ListRow, Segmented } from '../ui/components';
@@ -57,7 +57,72 @@ export function groupExtraRoster(rows: ExtraRosterRow[]): IndSession[] {
 const isIndGroup = (name: string) => /^(Индивидуальные|Вратар|Дополнительные)/.test(name);
 
 // «Отметки»: вкладки «Группы» и «Индивидуальные», выбор группы и даты, ниже сразу список детей — как в старом приложении.
-export default function Sessions({ groups, admin = false }: { groups: CoachGroup[]; admin?: boolean }) {
+type SpecialLink = { gid: string; day: string; key: string };
+type ResolveExisting = () => Promise<{ data: string | null; error: { message: string; reason: 'changed' | 'offline' } | null }>;
+
+export default function Sessions({ groups, admin = false, existing }: { groups: CoachGroup[]; admin?: boolean; existing?: SpecialLink }) {
+  if (existing) {
+    const group = groups.find(g => g.id === existing.gid);
+    return group
+      ? <LinkedSpecial key={existing.gid + '|' + existing.key} group={group} link={existing} />
+      : <main className="page"><p role="alert">{tr('Занятие изменилось или больше недоступно')}</p></main>;
+  }
+  return <SessionsJournal groups={groups} admin={admin} />;
+}
+
+function LinkedSpecial({ group, link }: { group: CoachGroup; link: SpecialLink }) {
+  const { isCurrent } = useTodayMutations();
+  const [attempt, retry] = useState(0);
+  const [result, setResult] = useState<{ id?: string; error?: 'changed' | 'offline' }>({});
+  const { gid, day, key } = link;
+  const parsed = /^ATT\|(\d{4}-\d{2}-\d{2})\|(moved|unscheduled)\|([01]\d|2[0-3])([0-5]\d)(?:\|(\d{4}-\d{2}-\d{2}))?$/.exec(key);
+  const valid = parsed?.[1] === day && (parsed[2] === 'moved') === !!parsed[5];
+  const read = () => supabase.from('sessions').select('id').eq('group_id', gid).eq('source_key', key).maybeSingle();
+
+  useEffect(() => {
+    if (!valid || !isCurrent()) return;
+    let live = true;
+    setResult({});
+    void (async () => {
+      try {
+        const r = await supabase.from('sessions').select('id').eq('group_id', gid).eq('source_key', key).maybeSingle();
+        if (live && isCurrent()) setResult(r.error ? { error: 'offline' } : r.data ? { id: r.data.id as string } : { error: 'changed' });
+      } catch {
+        if (live && isCurrent()) setResult({ error: 'offline' });
+      }
+    })();
+    return () => { live = false; };
+  }, [valid, gid, key, attempt, isCurrent]);
+
+  // Deep links open an existing identity. Do not use session_special_open here:
+  // a move removed or reattached since opening must not be recreated.
+  const resolveExisting: ResolveExisting = async () => {
+    try {
+      const r = isCurrent() ? await read() : null;
+      if (r && !r.error && isCurrent() && r.data?.id === result.id && result.id) return { data: result.id, error: null };
+      if (r?.error) return { data: null, error: { message: '', reason: 'offline' } };
+    } catch { return { data: null, error: { message: '', reason: 'offline' } }; }
+    return { data: null, error: { message: '', reason: 'changed' } };
+  };
+
+  if (!valid || result.error) return <main className="page">
+    <p role="alert">{result.error === 'offline' ? tr('Не удалось загрузить занятие') : tr('Занятие изменилось или больше недоступно')}</p>
+    {valid && <button type="button" className="ks-btn secondary" onClick={() => retry(n => n + 1)}>{tr('Повторить')}</button>}
+  </main>;
+  const label = parsed[2] === 'moved' ? tr('Перенос вместо {day}', { day: fmtDate(parsed[5]) }) : tr('Внеплановая тренировка');
+  return <main className="page">
+    <h1>{tr('Отметки')}</h1>
+    <h2>{label}</h2>
+    <p>{group.name} · {fmtDate(day)} · {parsed[3]}:{parsed[4]}</p>
+    {result.id ? <>
+      <Roster gid={gid} date={day} existing={{ key, resolve: resolveExisting }} />
+      <OwnVisits gid={gid} date={day} sourceKey={key} />
+      <GuestVisits gid={gid} date={day} sourceKey={key} open={resolveExisting} />
+    </> : <Loading />}
+  </main>;
+}
+
+function SessionsJournal({ groups, admin }: { groups: CoachGroup[]; admin: boolean }) {
   // Выбор вкладки, даты и группы живет в записи списка (entry: 0): возвращается при «Назад» из индивидуальной отметки и при смене вкладок.
   // После перезагрузки возвращаются вкладка, группа и «Все группы»; дата — только в тот же день (kind: 'day')
   const { isCurrent, mutate } = useTodayMutations();
@@ -183,8 +248,10 @@ const openSpecial = (mutate: ReturnType<typeof useTodayMutations>['mutate'], gid
 
 const REGULAR: SessionTarget = { cls: 'regular', time: '', from: null };
 
-function Roster({ gid, date, target = REGULAR }: { gid: string; date: string; target?: SessionTarget }) {
-  const key = sessionKey(date, target); // ключ занятия на сервере; пусто, пока особое занятие не описано
+function Roster({ gid, date, target = REGULAR, existing }: {
+  gid: string; date: string; target?: SessionTarget; existing?: { key: string; resolve: ResolveExisting };
+}) {
+  const key = existing?.key ?? sessionKey(date, target); // ключ занятия на сервере; пусто, пока особое занятие не описано
   const { isCurrent, mutate } = useTodayMutations();
   const [players, setPlayers] = useState<Player[] | null>(null);
   const [marks, setMarks] = useState<Record<string, Status>>({});
@@ -248,14 +315,27 @@ function Roster({ gid, date, target = REGULAR }: { gid: string; date: string; ta
     if (!isCurrent()) return;
     setBusy(true);
     setMsg(null);
-    const o = target.cls === 'regular' ? await mutate('open_session', { g: gid, d: date }) : await openSpecial(mutate, gid, date, target);
-    if (!isCurrent()) return;
-    if (o.error) {
-      setBusy(false);
-      return setMsg({ ok: false, text: coachError(o.error.message) });
+    let sid: string;
+    if (existing) {
+      const o = await existing.resolve();
+      if (!isCurrent()) return;
+      if (o.error || !o.data) {
+        setBusy(false);
+        return setMsg({ ok: false, text: o.error?.reason === 'offline'
+          ? tr('Не удалось загрузить занятие') : tr('Занятие изменилось или больше недоступно') });
+      }
+      sid = o.data;
+    } else {
+      const o = target.cls === 'regular' ? await mutate('open_session', { g: gid, d: date }) : await openSpecial(mutate, gid, date, target);
+      if (!isCurrent()) return;
+      if (o.error) {
+        setBusy(false);
+        return setMsg({ ok: false, text: coachError(o.error.message) });
+      }
+      sid = o.data as string;
     }
     const list = Object.entries(marks).filter(([, status]) => status !== 'excused').map(([player_id, status]) => ({ player_id, status }));
-    const m = await mutate('mark_attendance', { s: o.data as string, marks: list });
+    const m = await mutate('mark_attendance', { s: sid, marks: list });
     if (!isCurrent()) return;
     setBusy(false);
     if (m.error) return setMsg({ ok: false, text: coachError(m.error.message) });

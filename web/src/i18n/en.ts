@@ -3,6 +3,10 @@
  * Страж i18n.test.ts проверяет, что у каждой строки переведенных экранов есть перевод.
  */
 export const EN: Record<string, string> = {
+  'Занятие изменилось или больше недоступно': 'The session has changed or is no longer available',
+  'Перенос вместо {day}': 'Rescheduled from {day}',
+  'Перенесено на {day} в {time}': 'Moved to {day} at {time}',
+  'Внеплановая тренировка': 'Unscheduled training',
   'Тренировочная форма': 'Training kit',
   'Игровая форма': 'Match kit',
   'Вратарская форма': 'Goalkeeper kit',
@@ -203,6 +207,9 @@ export const EN: Record<string, string> = {
   'Нет незакрытых занятий': 'No pending sessions',
   'Нет назначений для проверки': 'No assignments to check',
   'Все отметки': 'All attendance',
+  'Тренировки и ближайший матч': 'Training sessions and next match',
+  'Просмотр матчей всего клуба пока недоступен': 'Club-wide matches are not available yet',
+  'Нет предстоящих опубликованных матчей клуба': 'No upcoming published matches for the club',
   'Расписание дня': 'Today’s schedule',
   'Мои': 'Mine',
   'Сегодня нет групповых занятий': 'No group sessions today',

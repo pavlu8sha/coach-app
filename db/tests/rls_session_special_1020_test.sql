@@ -2,7 +2,7 @@
 -- Даты от сегодняшнего дня по Тбилиси (T). У G1 один групповой слот в день недели W = день недели T-9 (то же у T-2, T-16, T+5, T+12).
 begin;
 create extension if not exists pgtap;
-select plan(56);
+select plan(60);
 
 create temp table dd as select tbilisi_day(now()) as t;
 grant select on dd to public;
@@ -148,15 +148,32 @@ select throws_ok($$insert into sessions (group_id, starts_at, source_key, class,
 reset role;
 select throws_ok($$insert into sessions (group_id, starts_at, source_key, class, moved_from) values ('00000000-0000-0000-0000-0000000000e1', now(), 'dup', 'moved', pg_temp.t(-9))$$, '23505', null, 'один исходный день — один перенос (уникальный индекс)');
 
+-- Два изменения расписания в день с фактическим обычным и внеплановым занятиями.
+insert into weekly_schedule (group_id, weekday, starts_at, kind)
+values ('00000000-0000-0000-0000-0000000000e1', extract(isodow from pg_temp.t(-2))::int, '21:00', 'Групповая');
+insert into schedule_day_changes (group_id, day, slot_id, cancelled, new_starts, new_location)
+select group_id, pg_temp.t(-2), id, false, starts_at, case when starts_at = time '17:00' then 'Первое поле' else 'Второе поле' end
+from weekly_schedule where group_id = '00000000-0000-0000-0000-0000000000e1' and weekday = extract(isodow from pg_temp.t(-2));
+
+-- An unrelated conducted log item survives a special session on the same day, while its matching group log does not duplicate it.
+insert into training_log (id, club_id, external_id, held_on, coach, group_label, kind, starts_at)
+values
+  ('00000000-0000-0000-0000-000000000ab1','00000000-0000-0000-0000-00000000c001','1020-distinct-log',pg_temp.t(-3),'Тренер','G1','Групповая','14:00'),
+  ('00000000-0000-0000-0000-000000000ab2','00000000-0000-0000-0000-00000000c001','1020-matching-log',pg_temp.t(-3),'Тренер','G1','Групповая','12:00');
+
 -- П14. Календарь родителя
 select as_user('00000000-0000-0000-0000-0000000000b1');
 select is((select title from parent_calendar('00000000-0000-0000-0000-00000000d001', pg_temp.t(-20), pg_temp.t(14)) where event_id = 'session:' || (select id from mv)),
   'Перенесенная тренировка (вместо ' || to_char(pg_temp.t(-9), 'DD.MM') || ')', 'календарь: перенесённая с исходной датой');
 select is((select title from parent_calendar('00000000-0000-0000-0000-00000000d001', pg_temp.t(-20), pg_temp.t(14)) where event_id = 'session:' || (select id from un)), 'Внеплановая тренировка', 'календарь: внеплановая');
-select is((select title || '|' || event_status from parent_calendar('00000000-0000-0000-0000-00000000d001', pg_temp.t(-20), pg_temp.t(14)) where event_date = pg_temp.t(5) and event_id like 'schedule:%'),
+select is((select title || '|' || event_status from parent_calendar('00000000-0000-0000-0000-00000000d001', pg_temp.t(-20), pg_temp.t(14)) where event_date = pg_temp.t(5) and event_time = time '17:00' and event_id like 'schedule:%'),
   'Тренировка перенесена на ' || to_char(pg_temp.t(0), 'DD.MM') || '|cancelled', 'календарь: будущий перенесённый день отменён с датой переноса');
 select is((select count(*)::int from parent_calendar('00000000-0000-0000-0000-00000000d001', pg_temp.t(19), pg_temp.t(19)) where event_type = 'training' and event_time = '17:00'), 2, 'перенос и обычный слот в одно время видны отдельно');
 select is((select count(*)::int from parent_calendar('00000000-0000-0000-0000-00000000d001', pg_temp.t(12), pg_temp.t(12)) where title = 'Тренировка перенесена на ' || to_char(pg_temp.t(19), 'DD.MM')), 1, 'показан перенос второго исходного дня, а не отдельная отмена');
+select is((select count(*)::int from parent_calendar('00000000-0000-0000-0000-00000000d001', pg_temp.t(-2), pg_temp.t(-2)) where event_id = 'session:' || (select id from un)), 1, 'два исключения расписания не дублируют внеплановое занятие');
+select is((select location from parent_calendar('00000000-0000-0000-0000-00000000d001', pg_temp.t(-2), pg_temp.t(-2)) where event_id = 'session:00000000-0000-0000-0000-0000000005b2'), 'Первое поле', 'обычная сессия берёт место только своего слота');
+select is((select count(*)::int from parent_calendar('00000000-0000-0000-0000-00000000d001', pg_temp.t(-3), pg_temp.t(-3)) where event_id = 'training-log:00000000-0000-0000-0000-000000000ab1'), 1, 'внеплановая не скрывает отдельную проведенную тренировку журнала');
+select is((select count(*)::int from parent_calendar('00000000-0000-0000-0000-00000000d001', pg_temp.t(-3), pg_temp.t(-3)) where event_time = time '12:00'), 1, 'совпадающая строка журнала не дублирует внеплановую тренировку');
 -- П15. История игрока
 select is((select string_agg(distinct title, ',' order by title) from player_training_history('00000000-0000-0000-0000-00000000d001', pg_temp.t(-20), pg_temp.t(0)) where kind = 'group'),
   'Внеплановая тренировка,Групповая тренировка,Перенесенная тренировка (вместо ' || to_char(pg_temp.t(-9), 'DD.MM') || ')', 'история: названия по классу');

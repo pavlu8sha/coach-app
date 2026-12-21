@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { coachError, DAYS, fmtShort, isoDow, today } from '../lib/coach';
+import { coachError, DAYS, fmtShort, isoDow } from '../lib/coach';
+import { tbilisiToday } from '../lib/campAttention';
 import { useTodayMutations } from '../lib/todayMutationScope';
 import { supabase } from '../lib/supabase';
 import { Segmented } from '../ui/components';
@@ -66,7 +67,7 @@ export default function SessionPick({ gid, date, scheduled, children }: { gid: s
       if (!isCurrent()) return;
       const c = await supabase.rpc('session_move_candidates', { g: gid, d: date });
       if (off || !isCurrent()) return;
-      const s = await supabase.from('sessions').select('id, class, starts_at, moved_from, source_key').eq('group_id', gid).neq('class', 'regular').order('starts_at', { ascending: false }).limit(200);
+      const s = await supabase.from('sessions').select('id, class, starts_at, moved_from, source_key').eq('group_id', gid).neq('class', 'regular').ilike('source_key', `ATT|${date}|%`).order('starts_at', { ascending: false }).limit(200);
       if (off || !isCurrent()) return;
       // сбой загрузки не равен «переносить нечего»: показываем ошибку и повтор
       const failed = c.error ?? s.error;
@@ -81,7 +82,7 @@ export default function SessionPick({ gid, date, scheduled, children }: { gid: s
   }, [gid, date, reload, isCurrent]);
 
   // смена типа или выбор созданного занятия при несохраненных отметках спрашивает подтверждение, как смена группы и даты
-  const change = (next: SessionTarget) => dirtyGuard.leave(() => { if (isCurrent()) setT(p => ({ ...next, rev: (p.rev ?? 0) + 1 })); });
+  const change = (next: SessionTarget) => dirtyGuard.leave(() => { if (isCurrent()) { setNotify(false); setT(p => ({ ...next, rev: (p.rev ?? 0) + 1 })); } });
   const edit = (next: SessionTarget) => setT(p => ({ ...next, rev: p.rev }));
   const setCls = (cls: SessionClass) => {
     if (cls === 'moved') {
@@ -102,8 +103,9 @@ export default function SessionPick({ gid, date, scheduled, children }: { gid: s
     { value: 'unscheduled' as const, label: tr('Внеплановая') },
   ];
   const key = sessionKey(date, t);
-  const ahead = date >= today(); // сегодня и позже: перенос можно запланировать с сообщением родителям
-  const future = date > today(); // в будущем отметок нет: только план
+  const clubDay = tbilisiToday();
+  const ahead = date >= clubDay; // сегодня и позже: перенос можно запланировать с сообщением родителям
+  const future = date > clubDay; // в будущем отметок нет: только план
   const current = specials?.find(x => x.source_key === key) ?? null; // уже созданное занятие с этим ключом
   // ответ сервера о рассылке: сколько семей получат сообщение или почему не получат
   const sentText = (r: { queued?: number; notify_enabled?: boolean }, base: string) =>
@@ -120,6 +122,7 @@ export default function SessionPick({ gid, date, scheduled, children }: { gid: s
     if (r.error) return setNote({ ok: false, text: coachError(r.error.message) });
     setNote({ ok: true, text: ok((r.data ?? {}) as Record<string, unknown>) });
     after?.();
+    setNotify(false);
     setReload(n => n + 1);
   };
   const plan = () => act(
