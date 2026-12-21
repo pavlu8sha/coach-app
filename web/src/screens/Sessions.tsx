@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { coachError, DAYS, fmtShort, isoDow, today, type CoachGroup, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
+import { useTodayMutations } from '../lib/todayMutationScope';
 import { EmptyState, ListRow, Segmented } from '../ui/components';
 import { GroupPicker } from '../ui/coach';
 import { useMainButton } from '../ui/nav';
@@ -58,6 +59,7 @@ const isIndGroup = (name: string) => /^(Индивидуальные|Врата�
 export default function Sessions({ groups, admin = false }: { groups: CoachGroup[]; admin?: boolean }) {
   // Выбор вкладки, даты и группы живет в записи списка (entry: 0): возвращается при «Назад» из индивидуальной отметки и при смене вкладок.
   // После перезагрузки возвращаются вкладка, группа и «Все группы»; дата — только в тот же день (kind: 'day')
+  const { isCurrent } = useTodayMutations();
   const nav = useNav();
   const [tab, setTab] = useNavState<'grp' | 'ind'>('tab', 'grp', { entry: 0, persist: { kind: 'enum', values: ['grp', 'ind'] } });
   const [date, setDate] = useNavState('date', today(), { entry: 0, persist: { kind: 'day' } });
@@ -73,11 +75,13 @@ export default function Sessions({ groups, admin = false }: { groups: CoachGroup
 
   useEffect(() => {
     void (async () => {
+      if (!isCurrent()) return;
       const r = await supabase.from('weekly_schedule').select('id, group_id, weekday, starts_at, ends_at, location, kind');
+      if (!isCurrent()) return;
       if (r.error) return setError(errMsg(r.error));
       setSlots((r.data ?? []) as Slot[]);
     })();
-  }, [reload]);
+  }, [reload, isCurrent]);
 
   // Индивидуальные, вратарские и дополнительные занятия выбранной даты. Тренер читает их через функции базы (без сумм и оплаты).
   useEffect(() => {
@@ -85,18 +89,21 @@ export default function Sessions({ groups, admin = false }: { groups: CoachGroup
     setIndList(null);
     setIndError(null);
     void (async () => {
+      if (!isCurrent()) return;
       const ind = await supabase.rpc('ind_roster_list', { d_from: date, d_to: date });
+      if (!isCurrent()) return;
       const ext = await supabase.rpc('extra_roster_list', { d_from: date, d_to: date });
+      if (!isCurrent()) return;
       // сбой загрузки не равен «занятий нет»: показываем ошибку и повтор (#244)
       const failed = ind.error ?? ext.error;
       if (failed) return setIndError(coachError(failed.message));
       const list = [...groupRoster((ind.data ?? []) as RosterRow[]), ...groupExtraRoster((ext.data ?? []) as ExtraRosterRow[])];
       setIndList(list.sort((a, b) => a.starts_at.localeCompare(b.starts_at)));
     })();
-  }, [tab, date, reload]);
+  }, [tab, date, reload, isCurrent]);
 
   // несохраненные отметки не теряем молча: смена вкладки, группы, даты и режима сначала спрашивает подтверждение
-  const guarded = <T,>(set: (v: T) => void) => (v: T) => dirtyGuard.leave(() => set(v));
+  const guarded = <T,>(set: (v: T) => void) => (v: T) => dirtyGuard.leave(() => { if (isCurrent()) set(v); });
   const changeTab = guarded(setTab);
   const changeGroup = guarded(setGidPick);
   const changeDate = guarded(setDate);
@@ -154,6 +161,7 @@ export default function Sessions({ groups, admin = false }: { groups: CoachGroup
 }
 
 function Roster({ gid, date }: { gid: string; date: string }) {
+  const { isCurrent, mutate } = useTodayMutations();
   const [players, setPlayers] = useState<Player[] | null>(null);
   const [marks, setMarks] = useState<Record<string, Status>>({});
   const [error, setError] = useState<string | null>(null);
@@ -168,25 +176,32 @@ function Roster({ gid, date }: { gid: string; date: string }) {
       // 0253: кандидаты по истории групп и дате добавления (группа на день занятия, не текущая); пока функции нет в базе, прежний выбор по текущей группе
       type Cand = Player & { status: string; created_at?: string | null; external_id?: string | null; joined_on?: string | null };
       let all: Cand[];
+      if (!isCurrent()) return;
       const rr = await supabase.rpc('group_roster_on_date', { g: gid, d: date });
+      if (!isCurrent()) return;
       if (!rr.error) {
         all = (rr.data ?? []) as Cand[];
       } else if (isMissingRpc(rr.error)) {
         const selectRoster = (cols: string) => supabase.from('players').select(cols).eq('group_id', gid).order('full_name');
         let p = await selectRoster('id, full_name, status, created_at, external_id, joined_on');
+        if (!isCurrent()) return;
         if (p.error && isMissingColumn(p.error)) p = await selectRoster('id, full_name, status, created_at, external_id'); // 0251 еще не применена
+        if (!isCurrent()) return;
         if (p.error) return setError(errMsg(p.error));
         all = (p.data ?? []) as unknown as Cand[];
       } else return setError(errMsg(rr.error));
       const lg = await supabase.from('player_status_log').select('player_id, status, on_date, created_at').in('player_id', all.map(x => x.id)).limit(5000);
+      if (!isCurrent()) return;
       if (lg.error) return setError(errMsg(lg.error));
       const logBy = new Map<string, StatusLogPoint[]>();
       for (const r of (lg.data ?? []) as (StatusLogPoint & { player_id: string })[]) logBy.set(r.player_id, [...(logBy.get(r.player_id) ?? []), r]);
       const s = await supabase.from('sessions').select('id').eq('group_id', gid).eq('source_key', 'ATT|' + date).maybeSingle();
+      if (!isCurrent()) return;
       if (s.error) return setError(errMsg(s.error));
       const existing: Record<string, Status> = {};
       if (s.data) {
         const a = await supabase.from('attendance').select('player_id, status').eq('session_id', (s.data as { id: string }).id);
+        if (!isCurrent()) return;
         if (a.error) return setError(errMsg(a.error));
         for (const r of (a.data ?? []) as { player_id: string; status: Status }[]) existing[r.player_id] = r.status;
       }
@@ -194,23 +209,26 @@ function Roster({ gid, date }: { gid: string; date: string }) {
       // в списке: кто занимался в этот день (ушедшие, вернувшиеся и добавленные позже не попадают; 0248), плюс те, у кого отметка уже есть
       setPlayers(all.filter(x => existing[x.id] || onRosterOn(x.status, logBy.get(x.id) ?? [], date, x.created_at, x.external_id, x.joined_on)).map(x => ({ id: x.id, full_name: x.full_name })));
     })();
-  }, [gid, date, reload]);
+  }, [gid, date, reload, isCurrent]);
 
-  const set = (id: string, st: Status) => {
+  const set = (id: string, st: Exclude<Status, 'excused'>) => {
     setMarks(m => ({ ...m, [id]: st }));
     setDirty(true);
     setMsg(null);
   };
   const save = async () => {
+    if (!isCurrent()) return;
     setBusy(true);
     setMsg(null);
-    const o = await supabase.rpc('open_session', { g: gid, d: date });
+    const o = await mutate('open_session', { g: gid, d: date });
+    if (!isCurrent()) return;
     if (o.error) {
       setBusy(false);
       return setMsg({ ok: false, text: coachError(o.error.message) });
     }
-    const list = Object.entries(marks).map(([player_id, status]) => ({ player_id, status }));
-    const m = await supabase.rpc('mark_attendance', { s: o.data as string, marks: list });
+    const list = Object.entries(marks).filter(([, status]) => status !== 'excused').map(([player_id, status]) => ({ player_id, status }));
+    const m = await mutate('mark_attendance', { s: o.data as string, marks: list });
+    if (!isCurrent()) return;
     setBusy(false);
     if (m.error) return setMsg({ ok: false, text: coachError(m.error.message) });
     setDirty(false);
@@ -226,10 +244,15 @@ function Roster({ gid, date }: { gid: string; date: string }) {
 
   const count = (st: Status) => players.filter(p => marks[p.id] === st).length;
   const was = count('present'), absent = count('absent'), excused = count('excused');
-  const setAll = (st: Status | null) => {
-    const all: Record<string, Status> = {};
-    if (st) players.forEach(p => (all[p.id] = st));
-    setMarks(all);
+  const setAll = (st: Exclude<Status, 'excused'> | null) => {
+    setMarks(previous => {
+      const all: Record<string, Status> = {};
+      for (const p of players) {
+        if (previous[p.id] === 'excused') all[p.id] = 'excused';
+        else if (st) all[p.id] = st;
+      }
+      return all;
+    });
     setDirty(true);
     setMsg(null);
   };
@@ -243,7 +266,7 @@ function Roster({ gid, date }: { gid: string; date: string }) {
             <div className="ks-progress" aria-hidden="true">
               {players.map(p => <span key={p.id} className={marks[p.id] ?? ''} />)}
             </div>
-            <div className="ks-sumrow">
+            <div className="ks-sumrow ks-coach-attendance-summary">
               <p className="ks-counts">
                 <span><b>{was}</b> {tr('были')}</span>
                 <span><b>{absent}</b> {tr('не были')}</span>
@@ -251,19 +274,23 @@ function Roster({ gid, date }: { gid: string; date: string }) {
                 <span><b>{left}</b> {tr('осталось')}</span>
               </p>
               <span className="ks-sumbtns">
-                <button type="button" className="ks-link" onClick={() => setAll('present')}>{tr('Все были')}</button>
-                <button type="button" className="ks-link" disabled={Object.keys(marks).length === 0} onClick={() => setAll(null)}>{tr('Сбросить')}</button>
+                <button type="button" className="ks-link" disabled={excused === players.length} onClick={() => setAll('present')}>{tr('Все были')}</button>
+                <button type="button" className="ks-link" disabled={!was && !absent} onClick={() => setAll(null)}>{tr('Сбросить')}</button>
               </span>
             </div>
           </div>
           {players.map(p => (
-            <div className="ks-mark" key={p.id} role="group" aria-label={tr('Посещаемость: {full_name}', { full_name: p.full_name })}>
+            <div className="ks-mark ks-coach-attendance-mark" key={p.id} role="group" aria-label={tr('Посещаемость: {full_name}', { full_name: p.full_name })}>
               <b>{p.full_name}</b>
-              {([['present', tr('Был')], ['absent', tr('Не был')]] as [Status, string][]).map(([st, label]) => (
-                <button key={st} type="button" className={`mk ${st}${marks[p.id] === st ? ' on' : ''}`} aria-pressed={marks[p.id] === st} onClick={() => set(p.id, st)}>
-                  {label}
-                </button>
-              ))}
+              {marks[p.id] === 'excused' ? <span>{tr('Уважительная причина')}</span> : (
+                <div className="ks-coach-attendance-actions">
+                  {([['present', tr('Был')], ['absent', tr('Не был')]] as const).map(([st, label]) => (
+                    <button key={st} type="button" className={`mk ${st}${marks[p.id] === st ? ' on' : ''}`} aria-pressed={marks[p.id] === st} onClick={() => set(p.id, st)}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           ))}
           {msg && <p className={msg.ok ? 'ks-ok' : 'error'}>{msg.text}</p>}

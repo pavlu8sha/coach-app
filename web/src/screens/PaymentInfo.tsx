@@ -1,3 +1,4 @@
+import { Loading } from './Message';
 import { useState } from 'react';
 import { INSTALLMENT_CHAT } from '../lib/clubInfo';
 import { COPY_LABELS, updatedLabel, usePaymentInfo } from '../lib/paymentInfo';
@@ -37,12 +38,29 @@ function CopyButton({ value, label }: { value: string; label: string }) {
   );
 }
 
-// Реквизиты и утвержденные правила оплаты для родителя. Значения из таблицы payment_info (правит администратор); запасной вариант в lib/clubInfo.
+export function PaymentInfoNotice({ status, retry }: {
+  status: 'loading' | 'error' | 'invalid' | 'empty';
+  retry: () => void;
+}) {
+  if (status === 'loading') return <Loading rows={2} />;
+  const message = status === 'empty' ? tr('Клуб пока не опубликовал реквизиты.')
+    : status === 'invalid' ? tr('Не удалось проверить реквизиты. Обратитесь к администратору клуба.')
+    : tr('Не удалось загрузить актуальные реквизиты.');
+  return (
+    <section className="ks-card">
+      <p role={status === 'empty' ? 'status' : 'alert'}>{message}</p>
+      <button type="button" className="ks-btn secondary" onClick={retry}>{tr('Повторить загрузку реквизитов')}</button>
+    </section>
+  );
+}
+
 export default function PaymentInfo() {
-  const info = usePaymentInfo();
+  const state = usePaymentInfo();
+  if (state.status !== 'ready') return <PaymentInfoNotice {...state} />;
+  const { info } = state;
   return (
     <>
-      <section className="ks-card" aria-labelledby="payment-details">
+      <section className="ks-card ks-payment-info-panel" aria-labelledby="payment-details">
         <h2 id="payment-details">{tr('Реквизиты для оплаты')}</h2>
         <p className="muted" style={{ marginTop: 0 }}>{tr('Перевод по реквизитам ниже. IBAN и имя получателя можно скопировать одним нажатием.')}</p>
         {info.details.map(d => (
@@ -56,13 +74,13 @@ export default function PaymentInfo() {
           </div>
         ))}
       </section>
-      <details className="ks-details ks-card" aria-labelledby="payment-rules">
+      <details className="ks-details ks-card ks-payment-info-panel" aria-labelledby="payment-rules">
         <summary><h2 id="payment-rules" style={{ margin: 0 }}>{tr('Правила оплаты')}</h2></summary>
         {info.rules.map(r => (
           <div key={r.title}>
-            <h3>{r.title}</h3>
+            <h3>{tr(r.title)}</h3>
             <ul className="ks-checks plain">
-              {r.items.map(t => <li key={t}><RuleText text={t} /></li>)}
+              {r.items.map(t => <li key={t}><RuleText text={tr(t)} /></li>)}
             </ul>
           </div>
         ))}

@@ -275,7 +275,7 @@ describe('С14: «О клубе»', () => {
   it('роль «Ребенок»: кнопки «Написать администратору» нет', () => {
     render(<About role="child" onChangeRole={() => undefined} />);
     expect(screen.queryByRole('link', { name: 'Написать администратору' })).toBeNull();
-    expect(screen.getByRole('button', { name: /^Филиалы/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Все филиалы/ })).toBeInTheDocument();
   });
   it('гость остается с кнопкой', () => {
     render(<About role="guest" onChangeRole={() => undefined} />);
@@ -284,21 +284,22 @@ describe('С14: «О клубе»', () => {
 });
 
 describe('С15: заявка на пробную тренировку', () => {
-  const t = (p: string, v: string) => fireEvent.change(screen.getByPlaceholderText(p), { target: { value: v } });
-  it('год 2003: сказано, какой год нужен, кнопка неактивна; с верным годом подсказка исчезает и кнопка активна', () => {
+  const t = (p: string, v: string) => fireEvent.change(screen.getByLabelText(p), { target: { value: v } });
+  it('год 2003: сказано, какой год нужен, кнопка неактивна; с верным годом ошибка исчезает и кнопка активна', () => {
     render(<TrialForm startOpen />);
-    t('Ваше имя', 'Павел'); t('Имя и фамилия ребенка', 'Ivan Petrov'); t('Год рождения ребенка', '2003'); t('Телефон', '+79779518241');
-    fireEvent.click(screen.getByRole('checkbox'));
-    const btn = screen.getByRole('button', { name: 'Отправить заявку' });
+    t('Имя и фамилия ребенка', 'Ivan Petrov');
+    t('Год рождения ребенка', '2003');
+    const btn = screen.getByRole('button', { name: 'К контактам' });
     expect(btn).toBeDisabled();
     expect(screen.getByText(new RegExp(`год рождения ребенка от ${YEAR - 18} до ${YEAR - 2}`))).toBeInTheDocument();
     t('Год рождения ребенка', String(YEAR - 8));
     expect(btn).toBeEnabled();
-    expect(screen.queryByText(/год рождения ребенка от/)).toBeNull();
+    expect(screen.getByLabelText('Год рождения ребенка')).toHaveAttribute('aria-invalid', 'false');
   });
-  it('пустая форма: перечислено, чего не хватает, в том числе согласие', () => {
+  it('пустая форма не отправляется, сначала запрашиваются только данные ребенка и филиал', () => {
     render(<TrialForm startOpen />);
-    expect(screen.getByText(/Чтобы отправить заявку/)).toHaveTextContent(/имя родителя/);
-    expect(screen.getByText(/Чтобы отправить заявку/)).toHaveTextContent(/согласие/);
+    expect(screen.getByRole('button', { name: 'К контактам' })).toBeDisabled();
+    expect(screen.queryByLabelText('Телефон')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Отправить заявку' })).toBeNull();
   });
 });

@@ -24,6 +24,11 @@ export const playsMatches = (groupName: string) => !/индивидуальн|в
 /** Есть ли у группы абонемент. У «Индивидуальные / Вратарские» его нет: платят за занятия. Регистр, пробелы и опечатка во второй половине названия не важны. */
 export const hasSubscription = (groupName: string | null | undefined) => !/^индивидуальн/i.test((groupName ?? '').trim());
 
+/** Есть ли абонемент у группы по признаку groups.has_subscription (#1008, 0349). Признак сильнее названия в обе стороны;
+ *  пока он не задан (null, или колонку не прочитали), действует прежнее правило по названию, как в функциях базы. */
+export const groupHasSubscription = (g: { name?: string | null; has_subscription?: boolean | null } | null | undefined) =>
+  typeof g?.has_subscription === 'boolean' ? g.has_subscription : hasSubscription(g?.name);
+
 export const DAYS = ['', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 export const fmtDate = (iso: string) => iso.split('-').reverse().join('.');
 export const fmtShort = (iso: string) => iso.split('-').reverse().slice(0, 2).join('.');
@@ -61,6 +66,7 @@ export function coachError(m: string): string {
     ['player not in group', tr('Игрок не из этой группы.')],
     ['roster incomplete', tr('Отметьте всех игроков группы, затем сохраните.')],
     ['player not in match', tr('Игрока уже нет в составе этого матча.')],
+    ['fee is managed in match details', tr('Укажите взнос в разделе «Состав и ответы» → «Изменить данные матча».')],
     ['match not found', tr('Матч не найден.')],
     ['player not in club', tr('Игрок не из этого клуба.')],
     ['only one best player', tr('Лучший игрок может быть только один.')],
@@ -69,6 +75,9 @@ export function coachError(m: string): string {
     ['ratings incomplete', tr('Выставьте оценку каждому, кто играл.')],
     ['best player required', tr('Выберите лучшего игрока матча.')],
     ['best player must have played', tr('Лучшим может быть только тот, кто играл.')],
+    ['only draft can be deleted', tr('Удалить можно только черновик')],
+    ['draft has related data', tr('У черновика уже есть связанные данные: удалить его нельзя.')],
+    ['published match cannot be deleted', tr('Опубликованный или отмененный матч удалить нельзя.')],
     ['match has fees', tr('У матча есть взносы: удалить его нельзя.')],
     ['group required', tr('Выберите группу для нового матча.')],
     ['match is not of this group', tr('Этот матч принадлежит другой группе.')],

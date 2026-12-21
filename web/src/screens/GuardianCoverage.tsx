@@ -58,7 +58,9 @@ function TeamBlock({ team, visible, expanded }: { team: Team; visible: Player[];
   );
 }
 
-export default function GuardianCoverage({ back }: { back: () => void }) {
+const standaloneScope = () => true;
+
+export default function GuardianCoverage({ back, isScopeActive = standaloneScope }: { back: () => void; isScopeActive?: () => boolean }) {
   const [teams, setTeams] = useState<Team[] | null>(null);
   const [error, setError] = useState(false);
   const [version, setVersion] = useState(0);
@@ -69,17 +71,19 @@ export default function GuardianCoverage({ back }: { back: () => void }) {
   useEffect(() => {
     let active = true;
     async function load() {
+      if (!isScopeActive()) return;
       const result = await supabase.rpc('guardian_coverage');
+      if (!active || !isScopeActive()) return;
       if (result.error) throw result.error;
       const rows = teamsFrom(result.data);
-      if (active) {
+      if (active && isScopeActive()) {
         setGroup(id => rows.some(t => t.id === id) ? id : '');
         setTeams(rows);
       }
     }
-    void load().catch(() => { if (active) setError(true); });
+    void load().catch(() => { if (active && isScopeActive()) setError(true); });
     return () => { active = false; };
-  }, [version]);
+  }, [version, isScopeActive]);
 
   const reload = () => {
     setTeams(null);

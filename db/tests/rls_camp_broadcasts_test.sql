@@ -2,7 +2,7 @@
 -- две ручные рассылки (информационная и напоминание об оплате), предпросмотр, подтверждение числом получателей, журнал.
 begin;
 create extension if not exists pgtap;
-select plan(81);
+select plan(86);
 
 insert into clubs (id, name) values ('00000000-0000-0000-0000-00000000c001', 'Клуб'), ('00000000-0000-0000-0000-00000000c002', 'Чужой клуб');
 insert into users (id, telegram_id, display_name, is_admin) values
@@ -164,6 +164,9 @@ select throws_ok($$select bsend('00000000-0000-0000-0000-0000000000ca', 'reminde
 select is(nall('camp_broadcast_reminder'), 0, 'предпросмотр напоминания сообщений не ставит');
 select bsend('00000000-0000-0000-0000-0000000000ca', 'reminder', 'Просим оплатить до срока.', 3);
 select is(nall('camp_broadcast_reminder'), 3, 'напоминание ушло трём получателям');
+-- 0354 (#969): в результате напоминания у каждого родителя его дети, у владельца гостевой записи гость этого сбора
+select is((select string_agg(r.name || ': ' || coalesce(r.children, '-'), '; ' order by r.name) from camp_broadcast_recipients((select l.id from camp_broadcast_list('00000000-0000-0000-0000-0000000000ca') l where l.kind = 'reminder')) r),
+          'Второй родитель Ани: Аня; Гость подтверждённый (долг): Гость Петров; Родитель двоих (долг): Аня, Боря', 'результат напоминания: рядом с родителем его дети, у владельца гостевой записи гость');
 select is(nq('00000000-0000-0000-0000-0000000000b1', 'camp_broadcast_reminder'), 1, 'родитель двоих должников получает одно сообщение');
 select ok(ntext('00000000-0000-0000-0000-0000000000b1', 'camp_broadcast_reminder') like '%Зимний сбор%' and ntext('00000000-0000-0000-0000-0000000000b1', 'camp_broadcast_reminder') like '%Аня: 600.00 ₾%' and ntext('00000000-0000-0000-0000-0000000000b1', 'camp_broadcast_reminder') like '%Боря: 1000.00 ₾%', 'в сообщении сбор, имена детей и остаток (частичная оплата учтена)');
 select ok(ntext('00000000-0000-0000-0000-0000000000b1', 'camp_broadcast_reminder') like '%20.12.2098%' and ntext('00000000-0000-0000-0000-0000000000b1', 'camp_broadcast_reminder') like '%Просим оплатить до срока.%', 'в сообщении срок полной оплаты и текст администратора');
@@ -261,6 +264,18 @@ select ok((camp_broadcast_preview('00000000-0000-0000-0000-0000000000cb', 'info'
 select is((select count(*)::int from camp_broadcast_recipients((select id from ids where k = 'b1'))), 5, 'результат рассылки: строка на каждого получателя');
 select is((select error from camp_broadcast_recipients((select id from ids where k = 'b1')) where state = 'failed'), 'blocked', 'результат: не доставлено с причиной');
 select is((select name from camp_broadcast_recipients((select id from ids where k = 'b1')) where state = 'cleared'), 'Родитель оплатившего', 'результат: сообщение, очищенное очередью, помечено как очищенное');
+-- 0354 (#969): дети родителя в результате (активные игроки клуба с действующей привязкой), чтобы различать одноименных родителей
+select is((select children from camp_broadcast_recipients((select id from ids where k = 'b1')) where name = 'Родитель двоих (долг)'), 'Аня, Боря', 'результат: у родителя двоих оба ребенка по алфавиту');
+select is((select children from camp_broadcast_recipients((select id from ids where k = 'b1')) where name = 'Второй родитель Ани'), 'Аня', 'результат: второй родитель видит только своего ребенка');
+select is((select children from camp_broadcast_recipients((select id from ids where k = 'b1')) where state = 'failed'), 'Гена', 'результат: у недоставленного сообщения видно, по какому ребенку оно не дошло');
+reset role;
+insert into player_guardians (player_id, user_id, consent_version, consent_given_at) values
+  ('00000000-0000-0000-0000-00000000d009', '00000000-0000-0000-0000-0000000000b1', 'test', now()),
+  ('00000000-0000-0000-0000-00000000d008', '00000000-0000-0000-0000-0000000000b1', 'test', now()),
+  ('00000000-0000-0000-0000-00000000d006', '00000000-0000-0000-0000-0000000000b1', 'test', now());
+update player_guardians set consent_revoked_at = now() where player_id = '00000000-0000-0000-0000-00000000d006' and user_id = '00000000-0000-0000-0000-0000000000b1';
+select as_user('00000000-0000-0000-0000-0000000000a1');
+select is((select children from camp_broadcast_recipients((select id from ids where k = 'b1')) where name = 'Родитель двоих (долг)'), 'Аня, Боря', 'результат: неактивный игрок, игрок чужого клуба и отозванная привязка в детях не показаны');
 select as_user('00000000-0000-0000-0000-0000000000b1');
 select throws_ok($$select * from camp_broadcast_recipients('00000000-0000-0000-0000-000000000000')$$, '42501', 'forbidden', 'родитель результат рассылки не читает');
 reset role;

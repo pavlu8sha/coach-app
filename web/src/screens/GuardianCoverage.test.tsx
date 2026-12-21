@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import { NavProvider, NavRoot } from '../nav';
 import GuardianCoverage from './GuardianCoverage';
-import Players from './Players';
+import { VerifiedPlayers } from './Players';
 
 const groups = [{ id: 'a', name: 'U9' }, { id: 'b', name: 'U12' }];
 const players = [
@@ -19,7 +19,8 @@ const open = () => {
 describe('Привязки родителей', () => {
   it('открывается из игроков по запросу, назад сохраняет поиск', async () => {
     fake.rpc.guardian_coverage = () => ({ groups, players });
-    render(<NavProvider initial="players"><NavRoot root="players"><Players /></NavRoot></NavProvider>);
+    fake.db.users = [{ id: 'u', is_admin: true, chosen_role: null, club_id: 'club-a' }];
+    render(<NavProvider initial="players"><NavRoot root="players"><VerifiedPlayers /></NavRoot></NavProvider>);
     const button = await screen.findByRole('button', { name: 'Привязки родителей' });
     fireEvent.change(screen.getByLabelText('Поиск игроков'), { target: { value: 'Test' } });
     expect(fake.rpcCalls('guardian_coverage')).toHaveLength(0);

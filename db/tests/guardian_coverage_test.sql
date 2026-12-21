@@ -13,7 +13,8 @@ insert into clubs(id,name) values(pg_temp.k(1),'A'),(pg_temp.k(2),'B');
 insert into groups(id,name,club_id) select pg_temp.k(n),'Group '||n,pg_temp.k(case when n=13 then 2 else 1 end)
  from generate_series(10,13) n;
 insert into users(id,telegram_id,is_admin,club_id) select pg_temp.k(n),90000+n,n in (20,25,26),
- case when n=25 then null when n=26 then pg_temp.k(2) else pg_temp.k(1) end from generate_series(20,26) n;
+ case when n=25 then null when n=26 then pg_temp.k(2) else pg_temp.k(1) end from generate_series(20,27) n;
+update users set chosen_role = 'child' where id = pg_temp.k(27);
 insert into coach_groups(user_id,group_id) values(pg_temp.k(23),pg_temp.k(10));
 insert into players(id,full_name,club_id,group_id,status) select pg_temp.k(n),'Player '||n,
  pg_temp.k(case when n=38 then 2 else 1 end),case when n=35 then null when n=38 then pg_temp.k(13) else pg_temp.k(10) end,
@@ -25,6 +26,9 @@ insert into link_requests(player_id,user_id,status) select pg_temp.k(p),pg_temp.
 delete from link_requests where player_id=pg_temp.k(34);
 
 select ok(not has_function_privilege('anon','guardian_coverage()','execute'),'anon denied');
+select ok(not has_function_privilege('service_role','guardian_coverage()','execute'),'service role has no execute grant');
+select pg_temp.login(27);
+select throws_ok('select guardian_coverage()','42501',null,'child denied');
 select pg_temp.login(21);
 select throws_ok('select guardian_coverage()','42501',null,'parent denied');
 select pg_temp.login(23);
@@ -35,7 +39,9 @@ select pg_temp.login(25);
 select throws_ok('select guardian_coverage()','42501',null,'ambiguous club denied');
 select pg_temp.login(20);
 select is(jsonb_array_length(guardian_coverage()->'groups'),3,'includes empty groups, excludes other club');
-select is(jsonb_array_length(guardian_coverage()->'players'),6,'only active players in this club');
+select is(jsonb_array_length(guardian_coverage()->'players'),6,'only active players in this club; unlinked accounts do not create players');
+select is((select string_agg(k,',' order by k) from jsonb_object_keys(guardian_coverage()) k),
+ 'groups,players','only count inputs; no account inventory or child activation');
 select is((select string_agg(p->>'name',',' order by p->>'name') from jsonb_array_elements(guardian_coverage()->'players') p
  where (p->>'linked')::boolean),'Player 30,Player 35','two parents count once, revoked, pending, rejected and cancelled do not count');
 select is(guardian_coverage()->'players'->5->'group_id','null'::jsonb,'ungrouped retained');
