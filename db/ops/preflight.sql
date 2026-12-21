@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0369 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0376 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1157,7 +1157,7 @@ with m(migration, applied) as (values
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.camp_save(uuid,text,text,date,date,numeric,date,date,boolean)')
       and p.prosrc like '%camp_assert_club%' and p.prosrc like '%my_club()%' and p.prosrc not like '%from clubs order by id%')
   ), false)),
-  ('0369_club_isolation_equipment', coalesce((
+  ('0376_club_isolation_equipment', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.assert_my_club(uuid)')
       and p.prosecdef and p.proconfig = array['search_path=""'] and not has_function_privilege('anon', p.oid, 'execute'))
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.eq_add_payment(uuid,numeric,date,text,uuid)') and p.prosrc like '%assert_my_club%')

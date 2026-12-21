@@ -1,7 +1,7 @@
--- 0369 #1236 этап 3г: функции экипировки сверяют клуб заказа или игрока (docs/CLUB_ISOLATION_EQUIPMENT_ACCEPTANCE.md, Э1–Э7).
+-- 0376 #1236 этап 3г: функции экипировки сверяют клуб заказа или игрока (docs/CLUB_ISOLATION_EQUIPMENT_ACCEPTANCE.md, Э1–Э7).
 -- Тела взяты из текущих определений (pg_get_functiondef на базе со всеми миграциями до 0368) и дополнены только
--- проверкой клуба (строка «0369:») и записью цены в каталог клуба администратора (eq_catalog_save).
--- Откат: db/ops/rollback-0369-club-isolation-equipment.sql.
+-- проверкой клуба (строка «0376:») и записью цены в каталог клуба администратора (eq_catalog_save).
+-- Откат: db/ops/rollback-0376-club-isolation-equipment.sql.
 
 -- Э1. Строка чужого клуба: 42501. Клуб неизвестен (строки нет) — без ответа здесь (функции отвечают своим «not found»).
 -- Общий помощник для следующих пакетов изоляции.
@@ -25,7 +25,7 @@ CREATE OR REPLACE FUNCTION public.eq_edit_order(o uuid, insc text, num text, ins
 AS $function$
 declare pid uuid; b jsonb;
 begin
-  perform public.assert_my_club(public.club_of_order(o));  -- 0369: строка своего клуба
+  perform public.assert_my_club(public.club_of_order(o));  -- 0376: строка своего клуба
   perform public.eq_assert_admin();
   pid := public.eq_lock_player_of_order(o);
   perform 1 from public.equipment_orders where id = o for update;
@@ -47,7 +47,7 @@ CREATE OR REPLACE FUNCTION public.eq_set_issued(o uuid, k text, on_ boolean, who
 AS $function$
 declare eo equipment_orders; issuer text;
 begin
-  perform public.assert_my_club(public.club_of_order(o));  -- 0369: строка своего клуба
+  perform public.assert_my_club(public.club_of_order(o));  -- 0376: строка своего клуба
   if not (is_admin() or has_location_admin()) then raise exception 'forbidden' using errcode = '42501'; end if;
   select * into eo from equipment_orders where id = o;
   if not found then raise exception 'order not found' using errcode = 'P0002'; end if;
@@ -76,7 +76,7 @@ CREATE OR REPLACE FUNCTION public.eq_delete_order(o uuid)
 AS $function$
 declare pid uuid;
 begin
-  perform public.assert_my_club(public.club_of_order(o));  -- 0369: строка своего клуба
+  perform public.assert_my_club(public.club_of_order(o));  -- 0376: строка своего клуба
   perform eq_assert_admin();
   pid := eq_lock_player_of_order(o);
   -- Порядок блокировок «игрок, затем заказ». Заказ блокируем до проверок: параллельная оплата (eq_add_payment) держит блокировку заказа,
@@ -106,7 +106,7 @@ declare
   cur int;
   nxt int;
 begin
-  perform public.assert_my_club(public.club_of_order(o));  -- 0369: строка своего клуба
+  perform public.assert_my_club(public.club_of_order(o));  -- 0376: строка своего клуба
   select * into eo from equipment_orders where id = o for update;
   if not found then raise exception 'order not found' using errcode = 'P0002'; end if;
   if not (is_admin() or is_location_admin(eo.location)) then raise exception 'forbidden' using errcode = '42501'; end if;
@@ -130,7 +130,7 @@ CREATE OR REPLACE FUNCTION public.eq_edit_line(l uuid, sz text, qty integer)
 AS $function$
 declare ln public.equipment_order_lines; eo public.equipment_orders; delta numeric; pid uuid; oid uuid; b jsonb;
 begin
-  perform public.assert_my_club(public.club_of_order((select order_id from public.equipment_order_lines where id = l)));  -- 0369: строка своего клуба
+  perform public.assert_my_club(public.club_of_order((select order_id from public.equipment_order_lines where id = l)));  -- 0376: строка своего клуба
   perform public.eq_assert_admin();
   select order_id into oid from public.equipment_order_lines where id = l;
   if oid is null then raise exception 'line not found' using errcode = 'P0002'; end if;
@@ -160,7 +160,7 @@ CREATE OR REPLACE FUNCTION public.eq_delete_line(l uuid)
 AS $function$
 declare ln public.equipment_order_lines; eo public.equipment_orders; amt numeric; pid uuid; oid uuid; b jsonb;
 begin
-  perform public.assert_my_club(public.club_of_order((select order_id from public.equipment_order_lines where id = l)));  -- 0369: строка своего клуба
+  perform public.assert_my_club(public.club_of_order((select order_id from public.equipment_order_lines where id = l)));  -- 0376: строка своего клуба
   perform public.eq_assert_admin();
   select order_id into oid from public.equipment_order_lines where id = l;
   if oid is null then raise exception 'line not found' using errcode = 'P0002'; end if;
@@ -187,7 +187,7 @@ CREATE OR REPLACE FUNCTION public.eq_set_order_date(o uuid, d date)
 AS $function$
 declare pid uuid;
 begin
-  perform public.assert_my_club(public.club_of_order(o));  -- 0369: строка своего клуба
+  perform public.assert_my_club(public.club_of_order(o));  -- 0376: строка своего клуба
   perform eq_assert_admin();
   if d is null or d > current_date then raise exception 'bad date' using errcode = '22023'; end if;
   pid := eq_lock_player_of_order(o);
@@ -208,7 +208,7 @@ declare
   uid uuid := current_user_id();
   who text := (select display_name from users where id = current_user_id());
 begin
-  perform public.assert_my_club(public.club_of_order(o));  -- 0369: строка своего клуба
+  perform public.assert_my_club(public.club_of_order(o));  -- 0376: строка своего клуба
   perform eq_assert_admin();
   pid := eq_lock_player_of_order(o);
   select * into eo from equipment_orders where id = o for update;
@@ -235,7 +235,7 @@ CREATE OR REPLACE FUNCTION public.eq_add_payment(o uuid, amt numeric, d date DEF
 AS $function$
 declare eo equipment_orders; ex service_payments; uid uuid := current_user_id();
 begin
-  perform public.assert_my_club(public.club_of_order(o));  -- 0369: строка своего клуба
+  perform public.assert_my_club(public.club_of_order(o));  -- 0376: строка своего клуба
   if not (is_admin() or has_location_admin()) then raise exception 'forbidden' using errcode = '42501'; end if;
   perform eq_lock_player_of_order(o);  -- порядок блокировок «игрок, затем заказ», как у остальных операций над заказом (0208)
   select * into eo from equipment_orders where id = o for update;
@@ -267,7 +267,7 @@ CREATE OR REPLACE FUNCTION public.eq_reverse_payment(pid uuid, note text, req uu
 AS $function$
 declare orig service_payments; eo equipment_orders; ex service_payments; uid uuid := current_user_id();
 begin
-  perform public.assert_my_club(public.club_of_order((select ref_id from public.service_payments where id = pid and kind = 'equipment')));  -- 0369: строка своего клуба
+  perform public.assert_my_club(public.club_of_order((select ref_id from public.service_payments where id = pid and kind = 'equipment')));  -- 0376: строка своего клуба
   perform eq_assert_admin();
   select * into orig from service_payments where id = pid;
   if not found then raise exception 'payment not found' using errcode = 'P0002'; end if;
@@ -298,7 +298,7 @@ CREATE OR REPLACE FUNCTION public.eq_refund(o uuid, amt numeric, d date DEFAULT 
 AS $function$
 declare eo equipment_orders; ex service_payments; uid uuid := current_user_id();
 begin
-  perform public.assert_my_club(public.club_of_order(o));  -- 0369: строка своего клуба
+  perform public.assert_my_club(public.club_of_order(o));  -- 0376: строка своего клуба
   perform eq_assert_admin();
   perform eq_lock_player_of_order(o);
   select * into eo from equipment_orders where id = o for update;
@@ -327,7 +327,7 @@ CREATE OR REPLACE FUNCTION public.eq_bundle_preview(p uuid)
  SET search_path TO 'public'
 AS $function$
 begin
-  perform public.assert_my_club(public.club_of_player(p));  -- 0369: строка своего клуба
+  perform public.assert_my_club(public.club_of_player(p));  -- 0376: строка своего клуба
   perform eq_assert_admin();
   perform eq_bundle_assert_ready();
   return eq_bundle_run(p, 'manual', false, 'manual');
@@ -343,7 +343,7 @@ declare
   eo equipment_orders; uid uuid := current_user_id();
   who text := (select display_name from users where id = current_user_id());
 begin
-  perform public.assert_my_club(public.club_of_order(o));  -- 0369: строка своего клуба
+  perform public.assert_my_club(public.club_of_order(o));  -- 0376: строка своего клуба
   perform eq_assert_admin();
   if nullif(trim(reason), '') is null then raise exception 'reason required' using errcode = '22023'; end if;
   select * into eo from equipment_orders where id = o for update;
@@ -364,7 +364,7 @@ CREATE OR REPLACE FUNCTION public.eq_bundle_recalc(p uuid, mode text, expect tex
 AS $function$
 declare pv jsonb;
 begin
-  perform public.assert_my_club(public.club_of_player(p));  -- 0369: строка своего клуба
+  perform public.assert_my_club(public.club_of_player(p));  -- 0376: строка своего клуба
   perform eq_assert_admin();
   if mode is distinct from 'manual' then raise exception 'bad mode' using errcode = '22023'; end if;
   perform eq_bundle_assert_ready();
@@ -383,7 +383,7 @@ CREATE OR REPLACE FUNCTION public.eq_restore_preview(o uuid)
 AS $function$
 declare pid uuid; st text;
 begin
-  perform public.assert_my_club(public.club_of_order(o));  -- 0369: строка своего клуба
+  perform public.assert_my_club(public.club_of_order(o));  -- 0376: строка своего клуба
   perform eq_assert_admin();
   select player_id, status into pid, st from equipment_orders where id = o;
   if not found then raise exception 'order not found' using errcode = 'P0002'; end if;
@@ -404,7 +404,7 @@ declare
   uid uuid := current_user_id();
   who text := (select display_name from users where id = current_user_id());
 begin
-  perform public.assert_my_club(public.club_of_order(o));  -- 0369: строка своего клуба
+  perform public.assert_my_club(public.club_of_order(o));  -- 0376: строка своего клуба
   perform eq_assert_admin();
   if expect is null then
     pv := eq_restore_preview(o);
@@ -444,7 +444,7 @@ CREATE OR REPLACE FUNCTION public.eq_add_line(o uuid, k text, sz text, qty integ
 AS $function$
 declare eo public.equipment_orders; pr numeric; lid uuid; pid uuid; b jsonb;
 begin
-  perform public.assert_my_club(public.club_of_order(o));  -- 0369: строка своего клуба
+  perform public.assert_my_club(public.club_of_order(o));  -- 0376: строка своего клуба
   perform public.eq_assert_admin();
   pid := public.eq_lock_player_of_order(o);
   select * into eo from public.equipment_orders where id = o for update;
@@ -473,7 +473,7 @@ declare
   norm jsonb := '[]'::jsonb;
   ex equipment_orders;
 begin
-  perform public.assert_my_club(public.club_of_player(p));  -- 0369: строка своего клуба
+  perform public.assert_my_club(public.club_of_player(p));  -- 0376: строка своего клуба
   perform eq_assert_admin();
   select club_id into c from players where id = p for update;
   if c is null then raise exception 'player not found' using errcode = 'P0002'; end if;
@@ -534,7 +534,7 @@ declare c uuid;
 begin
   perform eq_assert_admin();
   if nullif(trim(k), '') is null or pr is null or pr < 0 then raise exception 'bad amount' using errcode = '22023'; end if;
-  c := public.my_club();  -- 0369: цена в каталоге клуба администратора, не первого клуба базы
+  c := public.my_club();  -- 0376: цена в каталоге клуба администратора, не первого клуба базы
   if c is null then raise exception 'forbidden' using errcode = '42501'; end if;
   insert into equipment_catalog (club_id, kit, price, valid_from) values (c, trim(k), pr, coalesce(d, current_date))
   on conflict (club_id, kit, valid_from) do update set price = excluded.price;
