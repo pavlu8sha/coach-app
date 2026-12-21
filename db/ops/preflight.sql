@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0374 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0375 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1212,6 +1212,16 @@ with m(migration, applied) as (values
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_photo_set(text,text)') and p.prosrc like '%my_club()%')
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.search_players_for_link(text)')
       and p.prosrc like '%my_club()%' and p.prosrc not like '%from clubs c order by c.id%')
+  ), false)),
+  ('0375_club_isolation_points', coalesce((
+    to_regprocedure('public.points_start_of(uuid)') is not null
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.points_start()') and p.prosrc like '%points_start_of%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.points_rules_for(uuid,date)') and p.prosrc like '%points_start_of(c)%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.points_rules_list()') and p.prosrc like '%my_club()%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.set_points_start(date)')
+      and p.prosrc like '%my_club()%' and p.prosrc not like '%from clubs order by id%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.points_rules_save(date,jsonb,text)')
+      and p.prosrc like '%my_club()%' and p.prosrc not like '%from clubs order by id%')
   ), false))
 ),
 overrides(migration, status) as (
