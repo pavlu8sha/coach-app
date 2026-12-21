@@ -1086,6 +1086,15 @@ with m(migration, applied) as (values
       )
     )
   )),
+  ('0374_club_photos_guest_read', (
+    to_regclass('public.club_photos') is not null
+    and exists (select from pg_catalog.pg_policies where schemaname='public' and tablename='club_photos'
+      and policyname='club_photos_guest_read' and cmd='SELECT' and roles=array['anon']::name[] and qual='true')
+    and pg_catalog.has_table_privilege('anon','public.club_photos','select')
+    and not pg_catalog.has_table_privilege('anon','public.club_photos','insert')
+    and not pg_catalog.has_table_privilege('anon','public.club_photos','update')
+    and not pg_catalog.has_table_privilege('anon','public.club_photos','delete')
+  )),
   ('0356_coach_today_club_match', exists (
     select from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.coach_today_club_match()')
       and (select pg_catalog.count(*) from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='coach_today_club_match')=1
@@ -1142,6 +1151,12 @@ overrides(migration, status) as (
     when coalesce((select applied from m where migration='0364_player_transfer_group'),false) then 'APPLIED'
     when exists (select 1 from pg_catalog.pg_proc p where p.pronamespace='public'::pg_catalog.regnamespace
       and p.proname in ('player_transfer_group','player_save_group_checked')) then 'UNKNOWN'
+    else 'NOT_APPLIED' end
+  union all select '0374_club_photos_guest_read', case
+    when coalesce((select applied from m where migration='0374_club_photos_guest_read'),false) then 'APPLIED'
+    when to_regclass('public.club_photos') is not null and (
+      exists (select from pg_catalog.pg_policies where schemaname='public' and tablename='club_photos' and policyname='club_photos_guest_read')
+      or pg_catalog.has_table_privilege('anon','public.club_photos','select')) then 'UNKNOWN'
     else 'NOT_APPLIED' end
   union all select '0356_coach_today_club_match', case
     when coalesce((select applied from m where migration='0356_coach_today_club_match'),false)
