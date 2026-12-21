@@ -1,3 +1,4 @@
+import { watchLandscapePaymentSwipes } from '../lib/paymentLandscape';
 import { useEffect, useState } from 'react';
 import { loadMyChildren } from '../lib/myChildren';
 import { loadPayMode, type PayMode } from '../lib/payMode';
@@ -44,6 +45,7 @@ const monthName = (iso: string) => {
 
 // Оплаты ребенка по месяцам (внесенные суммы) и долг по абонементу (docs/DEBT_RULES.md), если администратор включил его показ.
 export default function Payments() {
+  useEffect(watchLandscapePaymentSwipes, []);
   const [kids, setKids] = useState<Kid[] | null>(null);
   const [debts, setDebts] = useState<Debt[]>([]);
   const [dues, setDues] = useState<Due[]>([]);
@@ -94,7 +96,7 @@ export default function Payments() {
   }, [reload]);
 
   return (
-    <main className="page">
+    <main className="page ks-parent-payments">
       <h1>{tr('Оплата')}</h1>
       <PaymentInfo />
       {error ? (
