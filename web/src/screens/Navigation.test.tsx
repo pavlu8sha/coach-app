@@ -419,10 +419,10 @@ describe('Родитель, ребенок, гость', () => {
         </TwoTabs>
       </NavProvider>,
     );
-    fireEvent.click(await screen.findByRole('tab', { name: 'Результаты' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Результаты', pressed: false }));
     fireEvent.click(screen.getByText('to-other'));
     fireEvent.click(screen.getByText('to-money'));
-    expect(await screen.findByRole('tab', { name: 'Результаты', selected: true })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Результаты', pressed: true })).toBeInTheDocument();
   });
 });
 
