@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavState } from '../nav';
 import { fmtDate, playerTeam, plural, errMsg } from '../lib/coach';
 import { seasonStart } from '../lib/seasonStats';
@@ -12,16 +12,17 @@ import { BackNav } from '../ui/nav';
 import { Avatar, EmptyState, Pill, Segmented, type Tone } from '../ui/components';
 import { Failure, Loading } from './Message';
 import PointsLedger, { prefetchPoints } from './PointsLedger';
+import PlayerProgress from './PlayerProgress';
 import PlayerCardImage from './PlayerCardImage';
 import { tr } from '../i18n';
 import { loadPlayerSex, playedLabel, playedWord, type Sex } from '../lib/playerSex';
 
 // Профиль игрока для родителя и ребенка (#266, этапы 1–2; условия П1.*, П2.11–П2.14 в docs/PLAYER_PROFILE_ACCEPTANCE.md).
 // Только данные этого ребенка: строку игрока, его матчи и посещения отдает сервер по правам (RLS и player_training_history).
-// Фото, номера, позиции, «Прогресса» и «Достижений» пока нет: не показываем их как работающие.
+// «Прогресс» (этап 3) — вкладка PlayerProgress. Фото, номера, позиции и «Достижений» пока нет: не показываем их как работающие.
 
 type PartFilter = 'all' | 'played' | 'not';
-type Section = 'overview' | 'matches' | 'trainings' | 'points';
+type Section = 'overview' | 'matches' | 'trainings' | 'points' | 'progress';
 
 interface Profile { first_name: string | null; last_name: string | null; primary_position: string | null; jersey_number: number | null; jersey_team: string | null; jersey_season_start: string | null }
 interface Player { id: string; full_name: string; birth_date: string | null; groups: { name: string } | null; player_profiles: Profile | null }
@@ -45,11 +46,16 @@ const shiftDay = (iso: string, d: number) => {
 export const STATUS_LABEL: Record<TrainingRow['status'], string> = { present: tr('Был'), absent: tr('Не был'), excused: tr('Уважительная причина'), unmarked: tr('Нет отметки') };
 const STATUS_TONE: Record<TrainingRow['status'], Tone> = { present: 'success', absent: 'danger', excused: 'warning', unmarked: 'neutral' };
 
-function Line({ label, value }: { label: string; value: string }) {
+function Line({ label, value, action }: { label: string; value: string; action?: ReactNode }) {
   return (
     <div className="ks-slot">
       <span className="ks-slot-main">{label}</span>
-      <b style={{ textAlign: 'right' }}>{value}</b>
+      {action ? (
+        <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4, textAlign: 'right' }}>
+          <b role="status">{value}</b>
+          {action}
+        </div>
+      ) : <b style={{ textAlign: 'right' }}>{value}</b>}
     </div>
   );
 }
@@ -196,19 +202,34 @@ export default function PlayerProfile({ playerId, onBack }: { playerId: string; 
   // лента тренировок: загружено от from до сегодня; догружается порциями назад
   const [train, setTrain] = useState<TrainingRow[] | null>(null);
   const [trainFrom, setTrainFrom] = useState<string | null>(null);
-  const [trainErr, setTrainErr] = useState<string | null>(null);
+  const [trainErr, setTrainErr] = useState<{ text: string; to: string } | null>(null);
   const [trainBusy, setTrainBusy] = useState(false);
 
+  const trainRequest = useRef<object | null>(null);
   const loadTrain = useCallback(async (to: string) => {
+    if (trainRequest.current) return;
+    const request = {};
+    trainRequest.current = request;
     const from = shiftDay(to, -(WINDOW - 1));
     setTrainBusy(true);
     setTrainErr(null);
-    const r = await supabase.rpc('player_training_history', { p: playerId, p_from: from, p_to: to });
-    setTrainBusy(false);
-    if (r.error) return setTrainErr(errMsg(r.error));
-    setTrain(prev => [...(prev ?? []), ...((r.data ?? []) as TrainingRow[])]);
-    setTrainFrom(from);
+    try {
+      const r = await supabase.rpc('player_training_history', { p: playerId, p_from: from, p_to: to });
+      if (trainRequest.current !== request) return;
+      if (r.error) return setTrainErr({ text: errMsg(r.error), to });
+      setTrain(prev => [...(prev ?? []), ...((r.data ?? []) as TrainingRow[])]);
+      setTrainFrom(from);
+    } catch (e) {
+      if (trainRequest.current === request) setTrainErr({ text: errMsg(e), to });
+    } finally {
+      if (trainRequest.current === request) {
+        trainRequest.current = null;
+        setTrainBusy(false);
+      }
+    }
   }, [playerId]);
+
+  const retryTrain = () => { if (trainErr) void loadTrain(trainErr.to); };
 
   useEffect(() => {
     let live = true;
@@ -216,6 +237,8 @@ export default function PlayerProfile({ playerId, onBack }: { playerId: string; 
     setError(null);
     setTrain(null);
     setTrainFrom(null);
+    setTrainErr(null);
+    setTrainBusy(false);
     void (async () => {
       const pl = await supabase.from('players').select('id, full_name, birth_date, groups(name), player_profiles(first_name, last_name, primary_position, jersey_number, jersey_team, jersey_season_start)').eq('id', playerId).maybeSingle();
       if (!live) return;
@@ -253,6 +276,7 @@ export default function PlayerProfile({ playerId, onBack }: { playerId: string; 
     })();
     return () => {
       live = false;
+      trainRequest.current = null;
     };
   }, [playerId, reload, loadTrain]);
 
@@ -321,6 +345,7 @@ export default function PlayerProfile({ playerId, onBack }: { playerId: string; 
           { value: 'matches', label: tr('Матчи') },
           { value: 'trainings', label: tr('Тренировки') },
           { value: 'points', label: tr('Баллы') },
+          { value: 'progress', label: tr('Прогресс') },
         ]}
       />
 
@@ -331,7 +356,8 @@ export default function PlayerProfile({ playerId, onBack }: { playerId: string; 
           <Line label={tr('Баллы')} value={`${points} ${plural(points)}`} />
           <Line
             label={tr('Последняя тренировка')}
-            value={trainErr ? tr('Не удалось загрузить') : !train ? '…' : lastPresent ? fmtDate(lastPresent.day) : tr('За {WINDOW} дней посещений не отмечено', { WINDOW })}
+            value={trainErr ? tr('Не удалось загрузить') : trainBusy || !train ? '…' : lastPresent ? fmtDate(lastPresent.day) : tr('За {WINDOW} дней посещений не отмечено', { WINDOW })}
+            action={trainErr && <button type="button" className="ks-btn secondary sm" onClick={retryTrain}>{tr('Повторить')}</button>}
           />
         </section>
       )}
@@ -341,15 +367,17 @@ export default function PlayerProfile({ playerId, onBack }: { playerId: string; 
       {section === 'trainings' && (
         <Trainings
           rows={train}
-          error={trainErr}
+          error={trainErr?.text ?? null}
           busy={trainBusy}
           canMore={canMore}
           onMore={() => trainFrom && void loadTrain(shiftDay(trainFrom, -1))}
-          onRetry={() => void loadTrain(trainFrom ? shiftDay(trainFrom, -1) : tbilisiToday())}
+          onRetry={retryTrain}
         />
       )}
 
       {section === 'points' && <PointsLedger playerId={player.id} showEmpty />}
+
+      {section === 'progress' && <PlayerProgress playerId={player.id} />}
       </div>
     </main>
   );

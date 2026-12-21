@@ -82,6 +82,23 @@ describe('«Должники» (администратор)', () => {
     expect(screen.queryByText('Сидоров Ян')).toBeNull();
   });
 
+  it('#1008: группа с признаком «без абонемента» исключает переведенного, даже если название обычное', async () => {
+    seed();
+    fake.db.groups = [{ id: 'gx', name: 'Weekend Fun', has_subscription: false }, { id: 'g9', name: 'U9-A', has_subscription: null }];
+    fake.db.players = [{ id: 'p1', status: 'active', group_id: 'g9' }, { id: 'p2', status: 'active', group_id: 'gx' }, { id: 'p3', status: 'active', group_id: 'g9' }];
+    render(<Debtors />);
+    expect(await screen.findByText('Должны: 2, всего 195 ₾')).toBeInTheDocument();
+    expect(screen.queryByText('Сидоров Ян')).toBeNull();
+  });
+
+  it('#1008: признак «есть абонемент» у группы с названием индивидуальных оставляет должника в списке', async () => {
+    seed();
+    fake.db.groups = [{ id: 'gi', name: 'Индивидуальные / Вратарские', has_subscription: true }, { id: 'g9', name: 'U9-A' }];
+    fake.db.players = [{ id: 'p1', status: 'active', group_id: 'g9' }, { id: 'p2', status: 'active', group_id: 'gi' }, { id: 'p3', status: 'active', group_id: 'g9' }];
+    render(<Debtors />);
+    expect(await screen.findByText('Сидоров Ян')).toBeInTheDocument();
+  });
+
   it('пустой список — «Должников нет»', async () => {
     seed();
     fake.rpc.debtors = () => [];

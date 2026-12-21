@@ -53,7 +53,7 @@ export interface RosterPlayer { id: string; full_name: string; group_id: string 
 export interface MissingResult { clubWide: boolean; groupIds: string[]; inScope: RosterPlayer[]; missing: RosterPlayer[] }
 /**
  * Кто не записался (Н3–Н5): охват — весь клуб, если хоть одно выбранное мероприятие на весь клуб, иначе объединение групп выбранных;
- * «не записан» — нет активной записи ни в одном выбранном мероприятии. players — игроки «Занимается»; registered — игроки с активной записью.
+ * «не записан» — нет активной записи ни в одном выбранном мероприятии. players — игроки «Активный»; registered — игроки с активной записью.
  */
 export function missingPlayers(events: Pick<ClubEvent, 'club_wide' | 'group_ids'>[], players: RosterPlayer[], registered: Set<string>): MissingResult {
   const clubWide = events.some(e => e.club_wide ?? (e.group_ids ?? []).length === 0);
@@ -79,7 +79,7 @@ export const seatsText = (e: Pick<ClubEvent, 'capacity' | 'free_places'>) => (e.
 export function clubEventErr(m: string): string {
   if (m.includes('event full')) return tr('Нет свободных мест.');
   if (m.includes('already participating')) return tr('Игрок уже участвует (возможно, запись отменена: восстановите ее).');
-  if (m.includes('player not active')) return tr('Игрок не в статусе «Занимается».');
+  if (m.includes('player not active')) return tr('Игрок не в статусе «Активный».');
   if (m.includes('event not active')) return tr('Запись возможна только в активном мероприятии.');
   if (m.includes('deadline passed')) return tr('Срок записи уже прошел.');
   if (m.includes('event not open for payments')) return tr('Оплаты принимаются только в активном или завершенном мероприятии.');

@@ -1,17 +1,21 @@
 import { settingsClub } from './lib/settingWrite';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import CoachToday from './screens/CoachToday';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { supabase } from './lib/supabase';
 import { loadMyChildren } from './lib/myChildren';
+import { createShellActor, type ShellActor, type ShellSession } from './lib/shellActor';
 import { saveMyRole } from './lib/role';
 import { AuthError, hasSession, signInWithTelegram, signInWithWidget } from './lib/auth';
 import { syncTelegramUsername } from './lib/tgUsername';
 import { configured } from './lib/supabase';
-import { initData, prepareTelegram } from './lib/telegram';
+import { closeApp, initData, inTelegram, prepareTelegram } from './lib/telegram';
+import { createExtraRosterWork, ExtraRosterContext } from './screens/Extra';
 import AdminSection from './screens/AdminSection';
 import { DEFAULT_BAR, MENU_KEY, adminBarItems, isSection, parseBar, type SectionId } from './lib/adminMenu';
 import Home from './screens/Home';
 import { pointsAuthEvent } from './screens/PointsLedger';
 import { myKidsAuthEvent } from './screens/MyKids';
+import { progressAuthEvent } from './screens/PlayerProgress';
 import { parentEquipmentAuthEvent } from './screens/ParentEquipment';
 import { attentionAuthEvent } from './screens/Attention';
 import { ownerRequestKeysAuthEvent } from './lib/ownerRequestKey';
@@ -34,12 +38,13 @@ import Group from './screens/Group';
 import Sessions from './screens/Sessions';
 import ChildHome, { ChildCode, type ChildPlayer } from './screens/ChildHome';
 import ChildMatches from './screens/ChildMatches';
+import ChildProfile from './screens/ChildProfile';
 import { compareGroups, errMsg, setGroupOrder, type CoachGroup } from './lib/coach';
 import { MobileTabs } from './ui/MobileTabs';
 import { coachBar } from './lib/coachMenu';
 import Stats from './screens/Stats';
 import TrainerLog from './screens/TrainerLog';
-import { DirtyGuardHost, NavProvider, clearNavStorage, useActiveRoot, useNavScope, useNavStore, useResetNav } from './nav';
+import { DirtyGuardHost, NavProvider, clearNavStorage, useActiveRoot, useNavScope, useNavStore } from './nav';
 import { peekCampSlug, peekOpenTarget, takeCampSlug, takeOpenTarget } from './lib/startParam';
 import { tr } from './i18n';
 
@@ -68,7 +73,33 @@ const PROFILE_ERR_AUTH = tr('Не удалось подтвердить вход
 const PROFILE_ERR_MISSING = tr('Профиль не найден. Попробуйте войти еще раз.');
 
 // Администратор может посмотреть экраны гостя, родителя и ребенка: это только предпросмотр, права остаются администраторскими (проверяет база).
-export function Shell() {
+export function Shell({ onReenter = closeApp }: { onReenter?: () => void } = {}) {
+  const [actor] = useState(createShellActor);
+  const epoch = useSyncExternalStore(actor.subscribe, actor.version, actor.version);
+  useEffect(() => {
+    const sub = supabase.auth.onAuthStateChange?.((ev: string, session: ShellSession) => {
+      if (actor.observe(ev, session)) clearNavStorage();
+      pointsAuthEvent(ev, session);
+      myKidsAuthEvent(ev, session);
+      progressAuthEvent(ev, session);
+      parentEquipmentAuthEvent(ev, session);
+      attentionAuthEvent(ev, session);
+      ownerRequestKeysAuthEvent(ev, session);
+    });
+    return () => sub?.data?.subscription?.unsubscribe();
+  }, [actor]);
+  // Explicit re-entry only: this is not a profile-read retry and does not exchange a token here.
+  if (actor.expected() === null) {
+    return <Message title={tr('Профиль недоступен')}
+      text={tr('Сессия закончилась. Закройте приложение и откройте снова.')}
+      action={{ label: tr('Войти снова'), run: onReenter }} />;
+  }
+  // Never reuse a profile, navigation stack, or mounted journal from another actor.
+  return <AccountShell key={epoch} actor={actor} epoch={epoch} />;
+}
+
+function AccountShell({ actor, epoch }: { actor: ShellActor; epoch: number }) {
+  const [rosterWork] = useState(createExtraRosterWork); // AccountShell is keyed by the authenticated actor epoch.
   const [preview, setPreview] = useState<Role | null>(null);
   return (
     <NavProvider initial="home">
@@ -78,13 +109,17 @@ export function Shell() {
           <button type="button" className="ks-btn sm" style={{ width: 'auto' }} onClick={() => setPreview(null)}>{tr('Выйти')}</button>
         </div>
       )}
-      <ShellInner preview={preview} setPreview={setPreview} />
+      <ExtraRosterContext.Provider value={rosterWork}>
+        <ShellInner preview={preview} setPreview={setPreview} actor={actor} epoch={epoch} />
+      </ExtraRosterContext.Provider>
       <DirtyGuardHost />
     </NavProvider>
   );
 }
 
-function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview: (r: Role | null) => void }) {
+function ShellInner({ preview, setPreview, actor, epoch }: {
+  preview: Role | null; setPreview: (r: Role | null) => void; actor: ShellActor; epoch: number;
+}) {
   const [adminReal, setAdmin] = useState(false);
   const [coachGroups, setCoachGroups] = useState<CoachGroup[]>([]);
   const [allGroups, setAllGroups] = useState<CoachGroup[]>([]); // все группы: администратору и тренеру (тренеры ведут все группы, миграция 0042)
@@ -104,7 +139,6 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
   const [childKey, setChildKey] = useState(0);
   const [tabRaw, setTab] = useActiveRoot<Tab>('home'); // раздел и его стек живут в слое навигации (src/nav)
   const [uid, setUid] = useState<string | null>(null);
-  const resetNav = useResetNav();
   const [parentMode, setParentModeState] = useState<boolean>(() => readParentMode());
   // локальный администратор (#321): свои локации, только касса
   const [locations, setLocations] = useState<string[]>([]);
@@ -138,20 +172,21 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
   };
   // Штатный полный вход по подписанным initData: он же безопасно досоздает отсутствующую строку users (#816).
   const recoverProfile = useCallback(async (): Promise<string | null> => {
-    if (recoverTried.current) return null;
+    if (recoverTried.current || !actor.isCurrent(epoch) || actor.expected() === null) return null;
     recoverTried.current = true;
     const data = initData();
     if (!data) return null;
     try {
       await signInWithTelegram(data);
+      if (!actor.isCurrent(epoch)) return null;
       const again = await supabase.auth.getUser();
       if (again.error) console.error('профиль: getUser после входа', again.error);
-      return again.data.user?.id ?? null;
+      return again.error ? null : (again.data.user?.id ?? null);
     } catch (e) {
       console.error('профиль: повторный вход', e);
       return null;
     }
-  }, []);
+  }, [actor, epoch]);
   const retryProfile = () => {
     recoverTried.current = false;
     setProfileError(null);
@@ -160,36 +195,40 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
   };
   useEffect(() => {
     let active = true;
+    const current = () => active && actor.isCurrent(epoch);
+    const authUnavailable = () => {
+      if (!current()) return;
+      setProfileError(PROFILE_ERR_AUTH);
+      setLoaded(true);
+    };
     void (async () => {
       setProfileError(null);
+      if (actor.expected() === null) return authUnavailable();
       const auth = await supabase.auth.getUser();
+      if (!current()) return;
       if (auth.error) console.error('профиль: getUser', auth.error);
-      let userId = auth.data.user?.id ?? null;
-      if (!userId) {
-        userId = await recoverProfile();
-        if (!active) return;
-        if (!userId) {
-          setProfileError(PROFILE_ERR_AUTH);
-          setLoaded(true);
-          return;
-        }
-      }
+      let userId = auth.error ? null : (auth.data.user?.id ?? null);
+      // Recovery is only the existing boot path, not a response to a known account change.
+      if (!userId && epoch === 0 && (!auth.error || auth.error.name === 'AuthSessionMissingError')) userId = await recoverProfile();
+      if (!current()) return;
+      if (!userId || !actor.confirm(userId, epoch)) return authUnavailable();
       setUid(userId);
       clearNavStorage(userId); // состояние другого пользователя на этом устройстве удаляем
       const read = (id: string) => supabase.from('users').select('is_admin, chosen_role').eq('id', id).maybeSingle();
       // RLS: пользователь читает только свою строку; флаг и роль — только подсказка для меню, права проверяет база
       let r = await read(userId);
-      if (!active) return;
+      if (!current()) return;
       // Сессия жива, а строки нет: один раз проходим полный вход и перечитываем профиль. Это не выбор роли.
-      if (!r.error && !r.data && !recoverTried.current) {
+      if (epoch === 0 && !r.error && !r.data && !recoverTried.current) {
         const recoveredId = await recoverProfile();
-        if (!active) return;
+        if (!current()) return;
         if (recoveredId) {
+          if (!actor.confirm(recoveredId, epoch)) return authUnavailable();
           userId = recoveredId;
           setUid(userId);
           clearNavStorage(userId);
           r = await read(userId);
-          if (!active) return;
+          if (!current()) return;
         }
       }
       if (r.error) {
@@ -208,18 +247,18 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
       // у администратора вкладка «Ребенок» нужна, только если он сам родитель
       // дети по серверному списку (my_children, 0215): тот же предикат доступа, что в RLS; ошибка не открывает вкладку «Ребенок»
       const mine = await loadMyChildren();
-      if (!active) return;
+      if (!current()) return;
       const kidsCount = mine.kids?.length ?? 0;
       setHasKids(kidsCount > 0);
       // тренер — тот, кому администратор назначил группы (coach_groups); каждый видит только свои строки
       const cg = await supabase.from('coach_groups').select('groups(id, name)').eq('user_id', userId);
-      if (!active) return;
+      if (!current()) return;
       const mineGroups = ((cg.data ?? []) as unknown as { groups: CoachGroup | null }[]).map(x => x.groups).filter((g): g is CoachGroup => Boolean(g)).sort((x, y) => compareGroups(x.name, y.name));
       setCoachGroups(mineGroups);
       if (isAdm || mineGroups.length) {
         // тренеры видят и ведут все группы (миграция 0042): свои идут первыми
         const ag = await supabase.from('groups').select('id, name').order('name');
-        if (!active) return;
+        if (!current()) return;
         const all = ((ag.data ?? []) as CoachGroup[]).sort((x, y) => compareGroups(x.name, y.name));
         const mineIds = new Set(mineGroups.map(g => g.id));
         setAllGroups(isAdm ? all : [...all.filter(g => mineIds.has(g.id)), ...all.filter(g => !mineIds.has(g.id))]);
@@ -228,7 +267,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
       let locs: string[] = [];
       if (!isAdm) {
         const lr = await supabase.rpc('my_locations');
-        if (!active) return;
+        if (!current()) return;
         locs = lr.error ? [] : ((lr.data ?? []) as string[]);
         setLocations(locs);
       }
@@ -238,46 +277,38 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
       else if (kidsCount === 0 && r.data.chosen_role === 'child') setTab('home');
       else if (kidsCount === 0 && r.data.chosen_role && r.data.chosen_role !== 'parent') setTab('about');
       setLoaded(true);
-    })();
-    return () => { active = false; };
-  }, [reloadKey, recoverProfile]);
-  // Выход из аккаунта: состояние навигации очищается
-  useEffect(() => {
-    const sub = supabase.auth.onAuthStateChange?.((ev: string, session: { user?: { id?: string } } | null) => {
-      pointsAuthEvent(ev, session);
-      myKidsAuthEvent(ev, session);
-      parentEquipmentAuthEvent(ev, session);
-      attentionAuthEvent(ev, session);
-      ownerRequestKeysAuthEvent(ev, session);
-      if (ev === 'SIGNED_OUT') {
-        resetNav();
-        clearNavStorage();
-      }
+    })().catch(e => {
+      if (!current()) return;
+      console.error('профиль: загрузка', e);
+      setProfileError(errMsg(e));
+      setLoaded(true);
     });
-    return () => sub?.data?.subscription?.unsubscribe();
-  }, [resetNav]);
+    return () => { active = false; };
+  }, [reloadKey, recoverProfile, actor, epoch]);
   useEffect(() => {
     if (!adminReal) return;
     void (async () => {
       const { id: cid, error: clubError } = await settingsClub();
-      if (clubError) return;
-      if (!cid) return;
+      if (clubError || !cid || !actor.isCurrent(epoch)) return;
       const st = await supabase.from('club_settings').select('value').eq('club_id', cid).eq('key', MENU_KEY).maybeSingle();
+      if (!actor.isCurrent(epoch)) return;
       if (!st.error) setBar(parseBar((st.data as { value: string } | null)?.value));
       const ord = await supabase.from('club_settings').select('value').eq('club_id', cid).eq('key', 'groups.order').eq('scope', '').maybeSingle();
-      if (!ord.error) setGroupOrder((ord.data as { value: string | null } | null)?.value ?? ''); // свой порядок групп из настроек клуба
+      if (actor.isCurrent(epoch) && !ord.error) setGroupOrder((ord.data as { value: string | null } | null)?.value ?? ''); // свой порядок групп из настроек клуба
     })();
-  }, [adminReal, menuKey]);
+  }, [adminReal, menuKey, actor, epoch]);
   useEffect(() => {
     if (role !== 'child') return;
     void (async () => {
       const me = (await supabase.auth.getUser()).data.user?.id;
+      if (!actor.isCurrent(epoch)) return;
       const l = me ? await supabase.from('child_links').select('players(id, full_name, groups(name))').eq('user_id', me).maybeSingle() : null;
+      if (!actor.isCurrent(epoch)) return;
       const pl = (l?.data as { players: { id: string; full_name: string | null; groups: { name: string } | null } | null } | null)?.players;
       setChildPlayer(pl ? { id: pl.id, name: pl.full_name ?? '', group: pl.groups?.name ?? null } : null);
       setChildLoaded(true);
     })();
-  }, [role, childKey]);
+  }, [role, childKey, actor, epoch]);
   // Переключатель «Тренер / Родитель» нужен только тому, у кого есть и группы тренера, и привязанный ребенок
   const canSwitch = !admin && !preview && coachGroups.length > 0 && hasKids;
   const asParent = canSwitch && parentMode;
@@ -294,16 +325,20 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
   // Разделы, доступные роли сейчас: после перезагрузки сохраненный раздел поднимается, только если он в этом списке (права проверяются заново)
   const guestOnly = !admin && !coach && !locAdmin && !hasKids;
   const allowedRoots: string[] =
-    guestOnly && role === 'child' ? ['home', 'matches', 'schedule', 'about']
+    guestOnly && role === 'child' ? ['home', 'matches', 'schedule', 'about', 'profile']
     : guestOnly && role !== 'parent' ? ['about', 'schedule']
     : admin ? [...bar, 'more']
     : coach ? [...coachBar(false).map(i => i.value as string), ...(locAdmin ? ['cash'] : [])]
     : locAdmin ? ['cash', 'profile']
     : ['home', 'schedule', 'matches', 'payments', 'profile'];
-  const navReady = useNavScope(uid && loaded ? `${uid}:${preview ?? (asParent ? 'parent' : 'real')}` : null, { allowRoot: r => allowedRoots.includes(r) });
+  const navScope = uid && loaded ? `${uid}:${preview ?? (asParent ? 'parent' : 'real')}` : null;
+  const navReady = useNavScope(navScope, { allowRoot: r => allowedRoots.includes(r) });
   // Ссылка t.me/kicksapp?startapp=camp_<имя> (условие 62): раз за запуск открываем «Профиль → О клубе → Winter Camp».
   // Обрабатывается здесь, а не на вкладке «Ребенок»: после перезапуска открыта последняя вкладка, и ссылка иначе молча терялась (04.12.2026)
   const navStore = useNavStore();
+  const isTodayActorCurrent = useCallback(() =>
+    actor.isCurrent(epoch) && navScope !== null && navStore.getScope() === navScope,
+  [actor, epoch, navScope, navStore]);
   // navReady истинно и пока область не задана (scope === null): ждем пользователя и профиль, иначе стек сбросится при смене области
   const canCampLink = Boolean(uid && loaded) && navReady && hasKids && allowedRoots.includes('profile');
   useEffect(() => {
@@ -332,7 +367,10 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
   }, [canBookingLink, canSwitch, parentMode, coach, scheduleAllowed, navStore]);
   const cashItem = { value: 'cash' as Tab, label: tr('Касса'), icon: 'wallet' as const };
   if (!loaded) return <Splash />;
-  if (profileError) return <Failure title={tr('Профиль недоступен')} text={profileError} onRetry={retryProfile} />;
+  if (profileError) return epoch > 0
+    ? <Message title={tr('Профиль недоступен')} text={profileError}
+        action={{ label: tr('Повторить'), run: retryProfile }} />
+    : <Failure title={tr('Профиль недоступен')} text={profileError} onRetry={retryProfile} />;
   if (!navReady) return <Splash />;
   // Роль спрашиваем при первом входе. Администратора, тренера с группами и тех, у кого уже есть дети, не трогаем.
   if (!admin && !coach && !locAdmin && !hasKids && (role === null || changingRole)) {
@@ -350,7 +388,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
   // Ребенок: свои баллы и матчи после ввода кода от родителя, плюс расписание клуба
   if (!admin && !coach && !locAdmin && !hasKids && role === 'child') {
     if (!childLoaded) return <Splash />;
-    const ct: 'home' | 'matches' | 'schedule' | 'about' = tab === 'matches' || tab === 'schedule' || tab === 'about' ? tab : 'home';
+    const ct: 'home' | 'matches' | 'schedule' | 'about' | 'profile' = tab === 'matches' || tab === 'schedule' || tab === 'about' || tab === 'profile' ? tab : 'home';
     const linked = childPlayer !== null;
     const cur = !linked && ct === 'matches' ? 'home' : ct;
     return (
@@ -364,6 +402,7 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
             ...(linked ? [{ value: 'matches' as const, label: tr('Матчи'), icon: 'trophy' as const }] : []),
             { value: 'schedule', label: tr('Расписание'), icon: 'calendar' },
             { value: 'about', label: tr('О клубе'), icon: 'info' },
+            { value: 'profile', label: tr('Профиль'), icon: 'user' },
           ]}
         >
           {cur === 'home' ? (
@@ -372,6 +411,8 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
             <ChildMatches player={childPlayer} />
           ) : cur === 'schedule' ? (
             linked ? <ChildSchedule key={childPlayer?.id} /> : <Schedule all editable={false} />
+          ) : cur === 'profile' ? (
+            <ChildProfile player={childPlayer} onChangeRole={() => (preview ? exitPreview() : setChangingRole(true))} />
           ) : (
             <About role={role} onChangeRole={() => (preview ? exitPreview() : setChangingRole(true))} />
           )}
@@ -401,7 +442,8 @@ function ShellInner({ preview, setPreview }: { preview: Role | null; setPreview:
     locAdmin && tab === 'cash' ? <LocationCash locations={locations} />
     : admin && tab === 'more' ? <More groups={allGroups} bar={bar} onMenuChanged={() => setMenuKey(k => k + 1)} onPreview={startPreview} />
     : admin && isSection(tab) ? <AdminSection key={tab} id={tab} groups={allGroups} onMenuChanged={() => setMenuKey(k => k + 1)} />
-    : (admin || coach) && tab === 'sessions' ? <Sessions groups={allGroups.length ? allGroups : coachGroups} admin={admin} />
+    : coach && tab === 'sessions' ? <CoachToday groups={coachGroups} journalGroups={allGroups.length ? allGroups : coachGroups} isActorCurrent={isTodayActorCurrent} actorId={uid} actorSignal={actor.signal()} />
+    : admin && tab === 'sessions' ? <Sessions groups={allGroups.length ? allGroups : coachGroups} admin={admin} />
     : (admin || coach) && tab === 'cmatches' ? <CoachMatches groups={allGroups.length ? allGroups : coachGroups} admin={admin} allTeams={!admin} />
     : coach && tab === 'group' ? <Group groups={coachGroups} notify />
     : coach && tab === 'attendance' ? <Stats own />
@@ -518,6 +560,10 @@ export default function App() {
     case 'error':
       return <Message title={tr('Не получилось войти')} text={state.text} action={{ label: tr('Повторить'), run: () => void start() }} />;
     case 'ready':
-      return <Shell />;
+      return <Shell onReenter={() => {
+        // A fresh Telegram opening uses the normal signed-entry path, not the old shell.
+        if (inTelegram()) closeApp();
+        else setState({ kind: 'outside' });
+      }} />;
   }
 }

@@ -1,7 +1,8 @@
 // #864: пол игрока и подписи «Играла / Не играла» у девочек. Условия П1-П8 в docs/PARENT_MATCHES_VISUAL_ACCEPTANCE.md.
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
+import { dirtyGuard } from '../nav';
 import MatchResultRow from '../ui/MatchResultRow';
 import ChildMatches from '../screens/ChildMatches';
 import Matches from '../screens/Matches';
@@ -113,6 +114,7 @@ const initial: PlayerForm = {
   jersey_number: null, jersey_team: null, jersey_season_start: null, birth_date: null, group_id: 'g1', status: 'active',
 };
 const edit = (init: PlayerForm = initial) => {
+  if (init.id) fake.rpc.player_save_group_checked = () => init.id;
   const onDone = vi.fn();
   render(<PlayerEdit initial={init} groups={groups} clubId="c1" onDone={onDone} onCancel={() => {}} />);
   return onDone;
@@ -160,4 +162,91 @@ describe('П2: поле «Пол» в форме ребенка', () => {
     expect(await screen.findByText('Данные сохранены, но пол не сохранился. Попробуйте еще раз.')).toBeInTheDocument();
     expect(onDone).not.toHaveBeenCalled();
   });
+  it.each(['error', 'throw', 'zero rows'])('после создания сбой записи пола (%s): повтор обновляет только нового игрока', async failure => {
+    fake.db.players = [];
+    const player = { id: 'new-player', sex: null };
+    const other = { id: 'other-player', sex: null };
+    const createPlayer = vi.fn(() => {
+      fake.db.players = failure === 'zero rows' ? [other] : [player, other];
+      if (failure === 'error') fake.errors.players = 'temporary failure';
+      if (failure === 'throw') fake.rejects.players = 'network';
+      return player.id;
+    });
+    fake.rpc.player_save = createPlayer;
+    const onDone = edit({ ...initial, id: undefined, first_name: 'Анна', last_name: 'Пример' });
+    fireEvent.change(await screen.findByLabelText('Пол'), { target: { value: 'f' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Данные сохранены, но пол не сохранился.');
+    expect(screen.getByLabelText('Фамилия')).toBeDisabled();
+    expect(screen.getByLabelText('Пол')).not.toBeDisabled();
+    expect(dirtyGuard.isDirty()).toBe(true);
+    expect(onDone).not.toHaveBeenCalled();
+    expect(createPlayer).toHaveBeenCalledOnce();
+
+    delete fake.errors.players;
+    delete fake.rejects.players;
+    fake.db.players = [player, other];
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить сохранение пола' }));
+
+    await waitFor(() => expect(onDone).toHaveBeenCalledOnce());
+    expect(createPlayer).toHaveBeenCalledOnce();
+    expect(fake.db.players).toEqual([{ id: player.id, sex: 'f' }, other]);
+  });
+
+  it('если создание подтверждено без ID, не предлагает повторить создание', async () => {
+    fake.db.players = [];
+    const createPlayer = vi.fn(() => null);
+    fake.rpc.player_save = createPlayer;
+    const onDone = edit({ ...initial, id: undefined, first_name: 'Анна', last_name: 'Пример' });
+    fireEvent.change(await screen.findByLabelText('Пол'), { target: { value: 'f' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Игрок сохранен, но пол не сохранился.');
+    expect(screen.queryByRole('button', { name: /Сохранить|Повторить сохранение/ })).not.toBeInTheDocument();
+    expect(fake.writes('players')).toEqual([]);
+    expect(createPlayer).toHaveBeenCalledOnce();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it('сбой поля после изменения игрока: отказ от оставшейся правки запрашивает подтверждение', async () => {
+    fake.db.players = [{ id: 'p1', sex: null }];
+    const onDone = edit();
+    fireEvent.change(await screen.findByLabelText('Пол'), { target: { value: 'f' } });
+    fake.errors.players = 'temporary failure';
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    const close = await screen.findByRole('button', { name: 'Закрыть' });
+    const ask = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    dirtyGuard.setAsker(ask);
+    await act(async () => { fireEvent.click(close); });
+    expect(ask).toHaveBeenCalledOnce();
+    expect(onDone).not.toHaveBeenCalled();
+
+    fireEvent.click(close);
+    await waitFor(() => expect(onDone).toHaveBeenCalledOnce());
+    dirtyGuard.setAsker(null);
+  });
+
+  it.each([false, true])('после ухода с формы завершение записи не меняет новый экран (повтор: %s)', async retry => {
+    fake.db.players = [{ id: 'p1', sex: null }];
+    const onDone = vi.fn();
+    let finishSave!: (value: string) => void;
+    fake.rpc.player_save_group_checked = () => retry ? 'p1' : new Promise<string>(resolve => { finishSave = resolve; });
+    const view = render(<PlayerEdit initial={initial} groups={groups} clubId="c1" onDone={onDone} onCancel={() => {}} />);
+    fireEvent.change(await screen.findByLabelText('Пол'), { target: { value: 'f' } });
+    if (retry) fake.errors.players = 'temporary failure';
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+
+    if (retry) {
+      const retryButton = await screen.findByRole('button', { name: 'Повторить сохранение пола' });
+      delete fake.errors.players;
+      await act(async () => { fireEvent.click(retryButton); view.unmount(); });
+    } else {
+      await waitFor(() => expect(fake.rpcCalls('player_save_group_checked')).toHaveLength(1));
+      view.unmount();
+      await act(async () => { finishSave('p1'); });
+    }
+    expect(fake.db.players[0].sex).toBe(retry ? 'f' : null);
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
 });

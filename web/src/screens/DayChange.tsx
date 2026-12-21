@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { coachError, fmtShort, hm, isoDow } from '../lib/coach';
 import { canonicalLocation } from '../lib/branches';
 import { supabase } from '../lib/supabase';
+import { useTodayMutations } from '../lib/todayMutationScope';
 import { BackNav } from '../ui/nav';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { Failure, Loading } from './Message';
@@ -21,6 +22,7 @@ const rpcError = (e: { message: string }) => coachError(e.message);
 export default function DayChange({ groupId, groupName, date: initialDate, slots, onBack, onSaved }: {
   groupId: string; groupName: string; date: string; slots: DayChangeSlot[]; onBack: () => void; onSaved: () => void;
 }) {
+  const { isCurrent, mutate } = useTodayMutations();
   const { ask, dialog: confirmDialog } = useConfirm();
   const [date, setDate] = useState(initialDate);
   const [stage, setStage] = useState<'form' | 'preview'>('form');
@@ -51,8 +53,9 @@ export default function DayChange({ groupId, groupName, date: initialDate, slots
     setExisting(undefined);
     setLoadError(null);
     void (async () => {
+      if (!isCurrent()) return;
       const r = await supabase.rpc('schedule_day_changes_list', { g: groupId, d_from: date, d_to: date });
-      if (off) return;
+      if (off || !isCurrent()) return;
       if (r.error) return setLoadError(rpcError(r.error));
       const c = ((r.data ?? []) as Change[]).find(x => !slot || x.slot_id === slot.id) ?? null;
       setCancelled(c?.cancelled ?? false);
@@ -67,7 +70,7 @@ export default function DayChange({ groupId, groupName, date: initialDate, slots
     })();
     return () => { off = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groupId, date, slot?.id, reload]);
+  }, [groupId, date, slot?.id, reload, isCurrent]);
 
   const args = () => ({
     g: groupId, d: date, slot: slot?.id, starts: cancelled ? null : starts || null, ends: cancelled ? null : ends || null,
@@ -75,6 +78,7 @@ export default function DayChange({ groupId, groupName, date: initialDate, slots
   });
 
   const check = () => {
+    if (!isCurrent()) return;
     if (!slot) return setError(tr('В этот день недели у группы нет групповой тренировки по расписанию.'));
     if (!cancelled && !starts) return setError(tr('Укажите новое время начала или отмените тренировку.'));
     if (!cancelled && ends && ends <= starts) return setError(tr('Окончание должно быть позже начала.'));
@@ -82,6 +86,7 @@ export default function DayChange({ groupId, groupName, date: initialDate, slots
     setError(null);
     void (async () => {
       const r = await supabase.rpc('schedule_day_change_preview', args());
+      if (!isCurrent()) return;
       setBusy(false);
       if (r.error) return setError(rpcError(r.error));
       setPreview(r.data as Preview);
@@ -90,10 +95,12 @@ export default function DayChange({ groupId, groupName, date: initialDate, slots
   };
 
   const save = (withNotify: boolean) => {
+    if (!isCurrent()) return;
     setBusy(true);
     setError(null);
     void (async () => {
-      const r = await supabase.rpc('schedule_day_change_set', { ...args(), notify: withNotify });
+      const r = await mutate('schedule_day_change_set', { ...args(), notify: withNotify });
+      if (!isCurrent()) return;
       setBusy(false);
       if (r.error) return setError(rpcError(r.error));
       const s = r.data as Saved;
@@ -109,9 +116,11 @@ export default function DayChange({ groupId, groupName, date: initialDate, slots
       title: tr('Вернуть обычное время?'), lines: [[tr('Группа'), groupName], [tr('День'), `${DAYS[dow]} ${fmtShort(date)}`], [tr('Обычное время'), hm(slot.starts_at)]],
       note: told ? tr('Родителям, которых уже оповестили, уйдет сообщение «снова в обычное время» (если рассылка включена).') : tr('Родителям сообщение не отправлялось, поэтому и теперь не уйдет.'), confirmLabel: tr('Вернуть'),
     }))) return;
+    if (!isCurrent()) return;
     setBusy(true);
     setError(null);
-    const r = await supabase.rpc('schedule_day_change_clear', { g: groupId, d: date, slot: slot.id, notify: told });
+    const r = await mutate('schedule_day_change_clear', { g: groupId, d: date, slot: slot.id, notify: told });
+    if (!isCurrent()) return;
     setBusy(false);
     if (r.error) return setError(rpcError(r.error));
     setDone(tr('Обычное время возвращено.'));
@@ -225,15 +234,17 @@ export default function DayChange({ groupId, groupName, date: initialDate, slots
 // Полоса над «Отметками»: время дня изменено или тренировка отменена; кнопка «Изменить время на этот день».
 // Пока тренировка отменена, отметки (children) не показываются: база их все равно не откроет. Сбой загрузки отметкам не мешает.
 export function DayChangeGate({ gid, date, canChange, onOpen, children }: { gid: string; date: string; canChange: boolean; onOpen: () => void; children: ReactNode }) {
+  const { isCurrent } = useTodayMutations();
   const [changes, setChanges] = useState<Pick<Change, 'orig_starts' | 'new_starts' | 'new_ends' | 'cancelled'>[] | null>(null);
   useEffect(() => {
     let off = false;
     void (async () => {
+      if (!isCurrent()) return;
       const r = await supabase.rpc('schedule_day_changes_list', { g: gid, d_from: date, d_to: date });
-      if (!off) setChanges(r.error || !Array.isArray(r.data) ? [] : (r.data as Change[]));
+      if (!off && isCurrent()) setChanges(r.error || !Array.isArray(r.data) ? [] : (r.data as Change[]));
     })();
     return () => { off = true; };
-  }, [gid, date]);
+  }, [gid, date, isCurrent]);
   const c = changes?.[0];
   return (
     <>
