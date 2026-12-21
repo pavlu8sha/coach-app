@@ -22,36 +22,39 @@ begin
   drop table if exists public.club_profile;
 end $$;
 
+-- П2 и последняя проверка (один клуб) требуют базы без клубов. Тест запускается и на полной базе после прогона
+-- других тестов (откат 0359 в run-db-tests.sh), где клубы уже есть: там эти проверки пропускаются, остальные идут.
+select not exists (select 1 from clubs) as empty \gset
+
 -- П2: пустая база (новая установка) — паспорт не создаётся.
 select pg_temp.reapply();
 \i db/migrations/0359_club_profile.sql
-select is((select count(*)::int from clubs), 0, 'в тестовой базе клубов нет');
-select is((select count(*)::int from club_profile), 0, 'П2: пустая установка: паспорт не создаётся');
+select case when :'empty'::boolean then is((select count(*)::int from club_profile), 0, 'П2: пустая установка: паспорт не создаётся') else skip('в базе уже есть клубы', 1) end;
 
 -- П2: один клуб (Kickstart) — паспорт заполнен ровно текущими значениями из кода.
 insert into clubs(id,name) values (pg_temp.uid(1),'Kickstart');
 select pg_temp.reapply();
 \i db/migrations/0359_club_profile.sql
-select is((select count(*)::int from club_profile), 1, 'П2: один клуб: паспорт создан');
-select is((select title from club_profile where club_id=pg_temp.uid(1)), 'FC KickStart Tbilisi', 'П2: название как на экранах');
-select is((select channel_url from club_profile), 'https://t.me/fc_kickstart_tbs', 'П2: канал');
-select is((select admin_chat_url from club_profile), 'https://t.me/fc_kickstart_tbs_admin', 'П2: чат администратора');
-select is((select installment_chat_url from club_profile), 'https://t.me/coach_siordia', 'П2: контакт рассрочки');
-select is((select branches from club_profile), '[
+select case when :'empty'::boolean then is((select count(*)::int from club_profile), 1, 'П2: один клуб: паспорт создан') else skip('в базе уже есть клубы', 1) end;
+select case when :'empty'::boolean then is((select title from club_profile where club_id=pg_temp.uid(1)), 'FC KickStart Tbilisi', 'П2: название как на экранах') else skip('в базе уже есть клубы', 1) end;
+select case when :'empty'::boolean then is((select channel_url from club_profile), 'https://t.me/fc_kickstart_tbs', 'П2: канал') else skip('в базе уже есть клубы', 1) end;
+select case when :'empty'::boolean then is((select admin_chat_url from club_profile), 'https://t.me/fc_kickstart_tbs_admin', 'П2: чат администратора') else skip('в базе уже есть клубы', 1) end;
+select case when :'empty'::boolean then is((select installment_chat_url from club_profile), 'https://t.me/coach_siordia', 'П2: контакт рассрочки') else skip('в базе уже есть клубы', 1) end;
+select case when :'empty'::boolean then is((select branches from club_profile), '[
   {"name":"Red Garden","map":"https://www.google.com/maps?q=41.724328,44.755409"},
   {"name":"Ortachala","map":"https://maps.app.goo.gl/o1VdhsCw8cdAWUq4A"},
-  {"name":"Isani","map":"https://maps.app.goo.gl/cSQRGNk3Ug1UBedx8"}]'::jsonb, 'П2: три филиала с картами в прежнем порядке');
+  {"name":"Isani","map":"https://maps.app.goo.gl/cSQRGNk3Ug1UBedx8"}]'::jsonb, 'П2: три филиала с картами в прежнем порядке') else skip('в базе уже есть клубы', 1) end;
 
 -- Повторное применение миграции не меняет существующий паспорт.
 update club_profile set title='Изменено владельцем';
 \i db/migrations/0359_club_profile.sql
-select is((select title from club_profile), 'Изменено владельцем', 'повторный запуск миграции не перезаписывает паспорт');
+select case when :'empty'::boolean then is((select title from club_profile), 'Изменено владельцем', 'повторный запуск миграции не перезаписывает паспорт') else skip('в базе уже есть клубы', 1) end;
 
 -- П2: два клуба — значения Kickstart никому не подставляются.
 insert into clubs(id,name) values (pg_temp.uid(2),'Второй клуб');
 select pg_temp.reapply();
 \i db/migrations/0359_club_profile.sql
-select is((select count(*)::int from club_profile), 0, 'П2: два клуба: паспорт не заполняется');
+select case when :'empty'::boolean then is((select count(*)::int from club_profile), 0, 'П2: два клуба: паспорт не заполняется') else skip('в базе уже есть клубы', 1) end;
 
 -- П4: права на базе с привилегиями по умолчанию Supabase.
 select ok(not has_function_privilege('anon','public.club_profile()','execute'), 'П4: anon не читает паспорт');
@@ -164,7 +167,7 @@ delete from public.club_profile where club_id=pg_temp.uid(2);
 delete from users where club_id=pg_temp.uid(2);
 delete from clubs where id=pg_temp.uid(2);
 select pg_temp.login(15);
-select is((select title from public.club_profile()), 'Клуб A', 'П3: один клуб: гость без клуба видит его паспорт');
+select case when :'empty'::boolean then is((select title from public.club_profile()), 'Клуб A', 'П3: один клуб: гость без клуба видит его паспорт') else skip('в базе уже есть клубы', 1) end;
 reset role;
 
 select * from finish();
