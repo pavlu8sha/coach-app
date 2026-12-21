@@ -122,14 +122,18 @@ export default function ClubPassportEditor({ clubId }: { clubId: string }) {
       <h3 className="ks-section-title">{tr('Филиалы')}</h3>
       {form.branches.map((b, i) => (
         <div key={i} className="ks-card" style={{ marginBottom: 8 }}>
-          <input type="text" aria-label={tr('Филиал {n}: название', { n: i + 1 })} placeholder={tr('Название филиала')} maxLength={60}
-            value={b.name} onChange={e => setBranch(i, { name: e.target.value })} />
-          <input type="text" inputMode="url" aria-label={tr('Филиал {n}: ссылка на карту', { n: i + 1 })} placeholder={tr('Ссылка на карту (https://…)')} maxLength={300}
-            value={b.map} onChange={e => setBranch(i, { map: e.target.value })} style={{ marginTop: 6 }} />
-          <div className="ks-btns" style={{ marginTop: 6 }}>
-            <button type="button" className="ks-btn secondary sm" disabled={i === 0} aria-label={tr('{b}: выше', { b: label(i) })} onClick={() => move(i, -1)}>↑</button>
-            <button type="button" className="ks-btn secondary sm" disabled={i === form.branches.length - 1} aria-label={tr('{b}: ниже', { b: label(i) })} onClick={() => move(i, 1)}>↓</button>
-            <button type="button" className="ks-btn secondary sm" aria-label={tr('{b}: удалить', { b: label(i) })} onClick={() => set({ branches: form.branches.filter((_, j) => j !== i) })}>{tr('Удалить')}</button>
+          <label className="field">{tr('Название филиала')}
+            <input type="text" aria-label={tr('Филиал {n}: название', { n: i + 1 })} maxLength={60}
+              value={b.name} onChange={e => setBranch(i, { name: e.target.value })} />
+          </label>
+          <label className="field">{tr('Ссылка на карту (https://…)')}
+            <input type="text" inputMode="url" aria-label={tr('Филиал {n}: ссылка на карту', { n: i + 1 })} maxLength={300}
+              value={b.map} onChange={e => setBranch(i, { map: e.target.value })} />
+          </label>
+          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+            <button type="button" className="ks-btn secondary sm" style={{ flex: 1 }} disabled={i === 0} aria-label={tr('{b}: выше', { b: label(i) })} onClick={() => move(i, -1)}>↑</button>
+            <button type="button" className="ks-btn secondary sm" style={{ flex: 1 }} disabled={i === form.branches.length - 1} aria-label={tr('{b}: ниже', { b: label(i) })} onClick={() => move(i, 1)}>↓</button>
+            <button type="button" className="ks-btn secondary sm" style={{ flex: 2 }} aria-label={tr('{b}: удалить', { b: label(i) })} onClick={() => set({ branches: form.branches.filter((_, j) => j !== i) })}>{tr('Удалить')}</button>
           </div>
         </div>
       ))}
