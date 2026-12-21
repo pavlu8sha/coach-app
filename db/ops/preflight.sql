@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0373 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0380 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1157,7 +1157,7 @@ with m(migration, applied) as (values
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.camp_save(uuid,text,text,date,date,numeric,date,date,boolean)')
       and p.prosrc like '%camp_assert_club%' and p.prosrc like '%my_club()%' and p.prosrc not like '%from clubs order by id%')
   ), false)),
-  ('0369_club_isolation_equipment', coalesce((
+  ('0376_club_isolation_equipment', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.assert_my_club(uuid)')
       and p.prosecdef and p.proconfig = array['search_path=""'] and not has_function_privilege('anon', p.oid, 'execute'))
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.eq_add_payment(uuid,numeric,date,text,uuid)') and p.prosrc like '%assert_my_club%')
@@ -1166,7 +1166,7 @@ with m(migration, applied) as (values
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.eq_catalog_save(text,numeric,date)')
       and p.prosrc like '%my_club()%' and p.prosrc not like '%from clubs order by id%')
   ), false)),
-  ('0370_club_isolation_events', coalesce((
+  ('0377_club_isolation_events', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.event_roster_add(uuid,uuid[])') and p.prosrc like '%assert_my_club%')
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.event_pay(uuid,uuid[],numeric,date,text,text)') and p.prosrc like '%assert_my_club%')
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.event_cancel_payment(uuid)') and p.prosrc like '%assert_my_club%')
@@ -1175,7 +1175,7 @@ with m(migration, applied) as (values
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.event_create(text,text,text,date,numeric,uuid)')
       and p.prosrc like '%my_club()%' and p.prosrc not like '%from clubs c order by c.id%')
   ), false)),
-  ('0371_club_isolation_sessions', coalesce((
+  ('0378_club_isolation_sessions', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.ind_set_paid(uuid,uuid,boolean,text,date)') and p.prosrc like '%assert_my_club%')
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.extra_set_attended(uuid,uuid,boolean)') and p.prosrc like '%assert_my_club%')
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.ind_slot_member_set(uuid,uuid,date,boolean)') and p.prosrc like '%assert_my_club%')
@@ -1185,7 +1185,7 @@ with m(migration, applied) as (values
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.extra_create_session(date,numeric,text,uuid[],uuid[])')
       and p.prosrc like '%my_club()%' and p.prosrc not like '%from clubs order by id%')
   ), false)),
-  ('0372_club_isolation_payments', coalesce((
+  ('0379_club_isolation_payments', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.payment_set_method(uuid,text,text)') and p.prosrc like '%assert_my_club%')
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.session_guest_set_paid(uuid,uuid,boolean,text,numeric,date)') and p.prosrc like '%assert_my_club%')
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.booking_cancellation_assert(uuid)') and p.prosrc like '%assert_my_club%')
@@ -1195,7 +1195,7 @@ with m(migration, applied) as (values
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.payment_info_save(jsonb,jsonb)')
       and p.prosrc like '%my_club()%' and p.prosrc not like '%from clubs order by id%')
   ), false)),
-  ('0373_club_isolation_players', coalesce((
+  ('0380_club_isolation_players', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.player_training_history(uuid,date,date)') and p.prosrc like '%assert_my_club%')
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.mark_attendance(uuid,jsonb)') and p.prosrc like '%assert_my_club%')
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.decide_link(uuid,boolean)') and p.prosrc like '%assert_my_club%')
