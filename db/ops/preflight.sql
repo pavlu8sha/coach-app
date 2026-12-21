@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0383 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0384 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1227,6 +1227,16 @@ with m(migration, applied) as (values
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.points_consistency(boolean)') and p.prosrc like '%my_club()%')
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.points_consistency_run(boolean)') and p.prosrc like '%(c is null or%')
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.extra_set_paid(uuid,uuid,boolean,text,numeric,date)') and p.prosrc like '%assert_my_club%')
+  ), false)),
+  ('0384_club_isolation_notify', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.enqueue_to_club_admins(uuid,text,text,uuid,boolean)')
+      and p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%u.club_id = c%'
+      and not has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')
+      and not has_function_privilege('service_role', p.oid, 'execute'))
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.notify_link_request()'), to_regprocedure('public.notify_data_request()'),
+           to_regprocedure('public.booking_cancel(text,uuid,uuid)'), to_regprocedure('public.booking_signup(text,uuid,uuid)'),
+           to_regprocedure('public.camp_notify_application()'), to_regprocedure('public.camp_notify_event()'))
+      and p.prosrc like '%enqueue_to_club_admins(%') = 6
   ), false))
 ),
 overrides(migration, status) as (
