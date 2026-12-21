@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0364 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0369 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1105,6 +1105,12 @@ with m(migration, applied) as (values
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.camp_broadcast_recipients(uuid)')
       and p.prosecdef and p.proconfig = array['search_path=""'] and 'children' = any(p.proargnames)
       and p.prosrc like '%public.player_guardians%'
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+  ), false)),
+  ('0369_match_stats_not_cancelled', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_stats(date,date,text)')
+      and not p.prosecdef and p.proconfig = array['search_path=public']
+      and p.prosrc like '%tournament_label%' and p.prosrc like '%lifecycle_status <> ''cancelled''%'
       and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
   ), false))
 ),

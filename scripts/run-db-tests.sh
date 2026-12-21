@@ -417,6 +417,8 @@ preflight_partial "без 0337" '0337_match_fee_save' 0337_match_fee_save
 preflight_partial "без 0349" '0349_group_has_subscription' 0349_group_has_subscription
 # 0354 (#969, дети родителя в результате рассылки): на базе без нее строка 0354 дает NOT_APPLIED, preflight не падает.
 preflight_partial "без 0354" '0354_camp_broadcast_recipient_children' 0354_camp_broadcast_recipient_children
+# 0369 (#893, отмененные матчи вне сводки): на базе без нее строка 0369 дает NOT_APPLIED, preflight не падает.
+preflight_partial "без 0369" '0369_match_stats_not_cancelled' 0369_match_stats_not_cancelled
 # Откат 0289 (ревью #1101, P2): тела пяти функций и триггер очереди совпадают с базой без 0289, колонки и функций нет;
 # повторное применение возвращает APPLIED и тесты 0289 проходят.
 echo "== rollback 0289 (db/ops/rollback-0289-ind-session-capacity.sql)"
@@ -1293,5 +1295,26 @@ if [ "$(st354)" = APPLIED ] \
   echo "ok - rollback 0354 вернул результат рассылки из 0172, preflight NOT_APPLIED; повторное применение дает APPLIED и тест рассылок проходит"
 else echo "${out354:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0354 не отработал (0354=$(st354))"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb354"
+# Откат 0369 (#893): match_stats снова как в 0082 (без условия lifecycle_status), preflight NOT_APPLIED;
+# повторное применение возвращает APPLIED и тест 0369 проходит.
+echo "== rollback 0369 (db/ops/rollback-0369-match-stats-not-cancelled.sql)"
+rb369="${DB}_rb369"
+$PSQL -q -d postgres -c "drop database if exists $rb369" -c "create database $rb369"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb369" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$rb369" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0369: миграция $f не применилась"; fail=1; }
+done
+st369() { $PSQL -q -At -d "$rb369" -f db/ops/preflight.sql | awk -F'|' '$1 == "0369_match_stats_not_cancelled" {print $3}'; }
+if [ "$(st369)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb369" -f db/ops/rollback-0369-match-stats-not-cancelled.sql >/dev/null 2>&1 \
+   && [ "$(st369)" = NOT_APPLIED ] \
+   && [ "$($PSQL -q -At -d "$rb369" -c "select prosrc not like '%lifecycle_status%' from pg_proc where oid = to_regprocedure('public.match_stats(date,date,text)')")" = t ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb369" -f db/migrations/0369_match_stats_not_cancelled.sql >/dev/null 2>&1 \
+   && [ "$(st369)" = APPLIED ] \
+   && out369=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$rb369" -f db/tests/rls_match_stats_not_cancelled_test.sql 2>&1) \
+   && ! printf '%s\n' "$out369" | grep -q '^not ok' && printf '%s\n' "$out369" | grep -q '^ok'; then
+  echo "ok - rollback 0369 вернул match_stats из 0082, preflight NOT_APPLIED; повторное применение дает APPLIED и тест 0369 проходит"
+else echo "${out369:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0369 не отработал (0369=$(st369))"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb369"
 $PSQL -q -d postgres -c "drop database if exists $DB"
 [ "$fail" = 0 ] && echo "Все тесты доступа прошли" || { echo "ЕСТЬ ПАДЕНИЯ"; exit 1; }
