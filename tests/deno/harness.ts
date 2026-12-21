@@ -53,6 +53,9 @@ export interface SupabaseState {
   storageSignStatus: number;
   docStatus: string | null;
   docStatusError: string | null;
+  // tg-bot читает паспорт клуба (rpc/club_profile, 0359): строки ответа или ошибка
+  clubProfile: Json[];
+  clubProfileError: string | null;
 }
 
 function freshState(): SupabaseState {
@@ -91,6 +94,16 @@ function freshState(): SupabaseState {
     storageSignStatus: 200,
     docStatus: null,
     docStatusError: null,
+    clubProfile: [{
+      club_id: "00000000-0000-0000-0000-000000000001",
+      title: "FC KickStart Tbilisi",
+      short_title: "FC KickStart",
+      channel_url: "https://t.me/fc_kickstart_tbs",
+      admin_chat_url: "https://t.me/fc_kickstart_tbs_admin",
+      installment_chat_url: "https://t.me/coach_siordia",
+      branches: [],
+    }],
+    clubProfileError: null,
   };
 }
 
@@ -163,6 +176,11 @@ export function createSupabaseFake() {
     if (url.pathname.startsWith("/storage/v1/object/camp-docs") && (req.method === "POST" || req.method === "DELETE")) {
       if (req.method === "POST" && state.storageUploadStatus !== 200) return json({ message: "upload failed" }, state.storageUploadStatus);
       return json(req.method === "POST" ? { Key: url.pathname, Id: "x" } : []);
+    }
+
+    if (url.pathname === "/rest/v1/rpc/club_profile") {
+      if (state.clubProfileError) return postgrestError(state.clubProfileError);
+      return json(state.clubProfile);
     }
 
     if (url.pathname === "/rest/v1/rpc/rate_limit_hit") {

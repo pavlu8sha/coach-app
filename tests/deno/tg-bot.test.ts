@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import {
-  BEFORE_START,
-  WELCOME,
+  beforeStartText,
+  clubFromRow,
+  welcomeText,
 } from "../../supabase/functions/tg-bot/bot-logic.js";
 import {
   APP_URL,
@@ -12,6 +13,15 @@ import {
   startFunction,
   WEBHOOK_SECRET,
 } from "./harness.ts";
+
+const KS = clubFromRow({
+  club_id: "00000000-0000-0000-0000-000000000001",
+  title: "FC KickStart Tbilisi",
+  short_title: "FC KickStart",
+  channel_url: "https://t.me/fc_kickstart_tbs",
+});
+const WELCOME = welcomeText(KS);
+const BEFORE_START = beforeStartText(KS);
 
 const update = (text: string) => ({
   update_id: 1,
@@ -91,6 +101,13 @@ Deno.test("tg-bot: HTTP → Telegram", async (t) => {
       },
     );
 
+    await t.step("1в: паспорт читается ключом службы и хранится между сообщениями", async () => {
+      const reads = supa.state.requests.filter((q) => q.path === "/rest/v1/rpc/club_profile");
+      assert.equal(reads.length, 1, "один запрос паспорта на несколько сообщений");
+      assert.equal(reads[0].method, "POST");
+      assert.equal(reads[0].auth, "Bearer test-service-role-key");
+    });
+
     await t.step("unknown callback only acknowledges", async () => {
       telegram.reset();
       await send({
@@ -148,6 +165,34 @@ Deno.test("tg-bot: HTTP → Telegram", async (t) => {
     await fn.close();
     await telegram.close();
     await supa.close();
+  }
+});
+
+Deno.test("tg-bot 1в: без паспорта и при ошибке базы тексты нейтральные, webhook работает", async (t) => {
+  for (const mode of ["empty", "error"] as const) {
+    await t.step(mode, async () => {
+      const supa = createSupabaseFake();
+      const telegram = createTelegramFake();
+      if (mode === "empty") supa.state.clubProfile = [];
+      else supa.state.clubProfileError = "boom";
+      const fn = await startFunction("tg-bot", envFor(supa.url, telegram.url));
+      try {
+        const r = await postJson(fn.url, update("/start"), { "x-telegram-bot-api-secret-token": WEBHOOK_SECRET });
+        assert.equal(r.res.status, 200);
+        assert.equal(telegram.state.calls[0].body?.text, welcomeText(null));
+        telegram.reset();
+        await postJson(fn.url, {
+          callback_query: { id: "q1", data: "next", message: { chat: { id: 42, type: "private" } } },
+        }, { "x-telegram-bot-api-secret-token": WEBHOOK_SECRET });
+        const second = telegram.state.calls[1].body;
+        assert.equal(second?.text, beforeStartText(null));
+        assert.ok(!JSON.stringify(second).includes("t.me/"), "без ссылки на канал");
+      } finally {
+        await fn.close();
+        await telegram.close();
+        await supa.close();
+      }
+    });
   }
 });
 

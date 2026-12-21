@@ -1,8 +1,17 @@
-// Диалог «Хочу в KickStart»: согласие → имя ребёнка → год рождения → телефон родителя → подтверждение → заявка.
+// Диалог «Хочу в клуб» (подпись кнопки из паспорта клуба): согласие → имя ребёнка → год рождения → телефон родителя → подтверждение → заявка.
 // Чистая функция: принимает update Telegram и сохранённый черновик, возвращает вызовы Bot API и новое состояние черновика.
 // Сеть и база — в index.ts. Включается переменной LEADS_ENABLED=1 (по умолчанию выключено: см. README.md).
 
-export const WANT_BUTTON = { text: 'Хочу в KickStart ⚽', callback_data: 'want' };
+/** Название клуба на кнопке: короткое, иначе полное, без паспорта «клуб». Telegram режет текст кнопки длиннее 64 знаков. */
+export function wantLabel(club) {
+  const name = club?.shortTitle || club?.title || 'клуб';
+  const label = `Хочу в ${name}`;
+  return label.length > 60 ? label.slice(0, 59) + '…' : label;
+}
+
+export function wantButton(club) {
+  return { text: `${wantLabel(club)} ⚽`, callback_data: 'want' };
+}
 
 export const CONSENT = [
   'Чтобы записать ребёнка в клуб, нам нужны: имя ребёнка, год его рождения и ваш телефон.',
@@ -23,10 +32,10 @@ export function buildDraft(from) {
   return { parent_name: [from?.first_name, from?.last_name].filter(Boolean).join(' ') || null, username: from?.username ?? null };
 }
 
-/** Добавляет кнопку «Хочу в KickStart» к сообщению «Перед началом» (когда диалог включён). */
-export function withLeadButton(calls, beforeStartText) {
+/** Добавляет кнопку заявок к сообщению «Перед началом» (когда диалог включён). */
+export function withLeadButton(calls, beforeStartText, club = null) {
   return calls.map(c => (c.method === 'sendMessage' && c.body.text === beforeStartText && c.body.reply_markup?.inline_keyboard
-    ? { ...c, body: { ...c.body, reply_markup: { inline_keyboard: [...c.body.reply_markup.inline_keyboard, [WANT_BUTTON]] } } }
+    ? { ...c, body: { ...c.body, reply_markup: { inline_keyboard: [...c.body.reply_markup.inline_keyboard, [wantButton(club)]] } } }
     : c));
 }
 
@@ -34,9 +43,10 @@ export function withLeadButton(calls, beforeStartText) {
  * @param {object} update  update от Telegram
  * @param {object|null} draft  сохранённый черновик ({step, child_name, birth_year, phone, parent_name, username}) или null
  * @param {number} [year]  текущий год (для проверки года рождения)
+ * @param {object|null} [club]  паспорт клуба (подпись кнопки заявок в подсказках)
  * @returns {null | {calls: object[], draft: object|null, submit?: object}}  null — обновление не относится к диалогу
  */
-export function leadStep(update, draft, year = new Date().getFullYear()) {
+export function leadStep(update, draft, year = new Date().getFullYear(), club = null) {
   const cb = update?.callback_query;
   if (cb && cb.message?.chat?.type === 'private') {
     const chat = cb.message.chat.id;
@@ -44,7 +54,7 @@ export function leadStep(update, draft, year = new Date().getFullYear()) {
       return { calls: [answer(cb.id), send(chat, CONSENT, kb([[{ text: 'Согласен(на)', callback_data: 'lead_yes' }], cancelRow]))], draft: { ...buildDraft(cb.from), step: 'consent' } };
     }
     if (cb.data === 'lead_cancel') {
-      return { calls: [answer(cb.id), send(chat, 'Хорошо, ничего не сохранили. Если захотите записаться, нажмите «Хочу в KickStart» снова.')], draft: null };
+      return { calls: [answer(cb.id), send(chat, `Хорошо, ничего не сохранили. Если захотите записаться, нажмите «${wantLabel(club)}» снова.`)], draft: null };
     }
     if (cb.data === 'lead_yes' && draft?.step === 'consent') {
       return { calls: [answer(cb.id), send(chat, 'Как зовут ребёнка? Напишите имя и фамилию.', kb([cancelRow]))], draft: { ...draft, step: 'child' } };
@@ -56,7 +66,7 @@ export function leadStep(update, draft, year = new Date().getFullYear()) {
         submit: { tg: cb.from?.id ?? chat, parent: draft.parent_name, uname: draft.username, child: draft.child_name, byear: draft.birth_year, phone: draft.phone },
       };
     }
-    if (cb.data === 'lead_yes' || cb.data === 'lead_send') return { calls: [answer(cb.id), send(chat, 'Эта кнопка уже не действует. Нажмите «Хочу в KickStart» и начните заново.')], draft: null };
+    if (cb.data === 'lead_yes' || cb.data === 'lead_send') return { calls: [answer(cb.id), send(chat, `Эта кнопка уже не действует. Нажмите «${wantLabel(club)}» и начните заново.`)], draft: null };
     return null;
   }
 

@@ -1,7 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { leadStep, withLeadButton, CONSENT, WANT_BUTTON } from '../../supabase/functions/tg-bot/lead-logic.js';
-import { BEFORE_START } from '../../supabase/functions/tg-bot/bot-logic.js';
+import { leadStep, withLeadButton, wantButton, CONSENT } from '../../supabase/functions/tg-bot/lead-logic.js';
+import { beforeStartText, clubFromRow } from '../../supabase/functions/tg-bot/bot-logic.js';
+
+const KS = clubFromRow({ club_id: 'k', title: 'FC KickStart Tbilisi', short_title: 'FC KickStart', channel_url: 'https://t.me/fc_kickstart_tbs' });
+const KS_NO_SHORT = clubFromRow({ club_id: 'k', title: 'FC KickStart Tbilisi', channel_url: 'https://t.me/fc_kickstart_tbs' });
+const B = clubFromRow({ club_id: 'b', title: 'Академия Б' });
+const BEFORE_START = beforeStartText(KS);
+const WANT_BUTTON = wantButton(KS);
 
 const priv = { id: 7, type: 'private' };
 const from = { id: 7, first_name: 'Анна', last_name: 'Петрова', username: 'anna' };
@@ -11,9 +17,23 @@ const cb = (data) => ({ callback_query: { id: 'q', data, from, message: { chat: 
 
 test('кнопка «Хочу в KickStart» добавляется только к сообщению «Перед началом»', () => {
   const calls = [{ method: 'sendMessage', body: { chat_id: 7, text: BEFORE_START, reply_markup: { inline_keyboard: [[{ text: 'Наш канал', url: 'x' }]] } } }, { method: 'sendMessage', body: { chat_id: 7, text: 'другое', reply_markup: { inline_keyboard: [[]] } } }];
-  const out = withLeadButton(calls, BEFORE_START);
+  const out = withLeadButton(calls, BEFORE_START, KS);
   assert.deepEqual(out[0].body.reply_markup.inline_keyboard.at(-1), [WANT_BUTTON]);
   assert.equal(out[1].body.reply_markup.inline_keyboard.length, 1);
+});
+
+test('В4/В6: подпись кнопки заявок из паспорта; у Kickstart прежняя', () => {
+  assert.deepEqual(wantButton(KS), { text: 'Хочу в FC KickStart ⚽', callback_data: 'want' });
+  assert.deepEqual(wantButton(KS_NO_SHORT), { text: 'Хочу в FC KickStart Tbilisi ⚽', callback_data: 'want' });
+  assert.deepEqual(wantButton(B), { text: 'Хочу в Академия Б ⚽', callback_data: 'want' });
+  assert.deepEqual(wantButton(null), { text: 'Хочу в клуб ⚽', callback_data: 'want' });
+  assert.ok(wantButton(clubFromRow({ club_id: 'l', title: 'Я'.repeat(80) })).text.length <= 64, 'лимит текста кнопки');
+});
+
+test('В4: тексты отмены и устаревшей кнопки называют ту же кнопку', () => {
+  assert.match(leadStep(cb('lead_cancel'), { step: 'child' }, Y, B).calls[1].body.text, /«Хочу в Академия Б»/);
+  assert.match(leadStep(cb('lead_send'), { step: 'child' }, Y, null).calls[1].body.text, /«Хочу в клуб»/);
+  assert.match(leadStep(cb('lead_cancel'), { step: 'child' }, Y, KS).calls[1].body.text, /«Хочу в FC KickStart»/);
 });
 
 test('«Хочу»: сначала согласие, черновик на шаге consent с именем родителя', () => {

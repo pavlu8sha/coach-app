@@ -2,19 +2,28 @@
 // Секреты функции: TELEGRAM_BOT_TOKEN (уже задан для tg-auth), TELEGRAM_WEBHOOK_SECRET (случайная строка; та же передаётся
 // в setWebhook как secret_token — Telegram шлёт её в заголовке X-Telegram-Bot-Api-Secret-Token). Необязательно: MINI_APP_URL.
 // Деплой с --no-verify-jwt: Telegram не присылает ключ Supabase. См. README.md.
-import { route, BEFORE_START } from './bot-logic.js';
+import { route, beforeStartText } from './bot-logic.js';
+import { createClubCache } from './club-profile.js';
 import { leadStep, withLeadButton } from './lead-logic.js';
 import { parseRsvp, rsvpCalls } from './rsvp-logic.js';
 import { parseWaitlist, waitlistCalls } from './waitlist-logic.js';
 import { parseBookingData, bookingFlow } from './booking-logic.js';
 
 const APP_URL = Deno.env.get('MINI_APP_URL') ?? 'https://coach-app-84b.pages.dev/';
-// Заявки «Хочу в KickStart» (lead-logic.js): включаются LEADS_ENABLED=1 и требуют миграцию 0039 и ключ службы Supabase
+// Заявки «Хочу в клуб» (lead-logic.js): включаются LEADS_ENABLED=1 и требуют миграцию 0039 и ключ службы Supabase
 const LEADS = Deno.env.get('LEADS_ENABLED') === '1';
 const SB_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const SB_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const sb = (path: string, init: RequestInit = {}) =>
   fetch(`${SB_URL}/rest/v1/${path}`, { ...init, headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, 'Content-Type': 'application/json', ...(init.headers ?? {}) } });
+
+// Паспорт клуба (#1236, 1в, миграция 0359): название и канал в текстах бота. Без ключа службы или при ошибке — нейтральные тексты.
+const clubCache = createClubCache(async () => {
+  const r = await sb('rpc/club_profile', { method: 'POST', body: '{}', signal: AbortSignal.timeout(2000) });
+  if (!r.ok) throw new Error(`club_profile ${r.status} ${(await r.text()).slice(0, 200)}`);
+  return await r.json();
+});
+const loadClub = () => (SB_URL && SB_KEY ? clubCache.get() : Promise.resolve(null));
 
 // Сравнение за время, не зависящее от места первого расхождения
 const same = (a: string, b: string) => {
@@ -33,7 +42,8 @@ Deno.serve(async (req: Request) => {
   }
   try {
     const update = await req.json();
-    let calls = route(update, APP_URL);
+    const club = await loadClub();
+    let calls = route(update, APP_URL, club);
     // Нажатие «Будет» / «Не будет» в уведомлении о матче: ответ записывает база (rsvp_answer_by_telegram), включено при ключе службы
     const rsvp = parseRsvp(update?.callback_query?.data);
     const rsvpFrom = update?.callback_query?.from?.id;
@@ -72,7 +82,7 @@ Deno.serve(async (req: Request) => {
       if (typeof tg === 'number') {
         const got = await sb(`lead_drafts?telegram_id=eq.${tg}&select=*`);
         const draft = got.ok ? ((await got.json())[0] ?? null) : null;
-        const step = leadStep(update, draft);
+        const step = leadStep(update, draft, undefined, club);
         if (step) {
           calls = step.calls;
           if (step.submit) {
@@ -87,7 +97,7 @@ Deno.serve(async (req: Request) => {
             await sb(`lead_drafts?telegram_id=eq.${tg}`, { method: 'DELETE' });
           }
         } else {
-          calls = withLeadButton(calls, BEFORE_START);
+          calls = withLeadButton(calls, beforeStartText(club), club);
         }
       }
     }
