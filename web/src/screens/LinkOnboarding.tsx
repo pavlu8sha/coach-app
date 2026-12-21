@@ -2,7 +2,7 @@ import { TrialInbox } from './TrialJourney';
 import { useState, type ReactNode } from 'react';
 import { useNav, useSubEntry } from '../nav';
 import { BackNav } from '../ui/nav';
-import { ADMIN_CHAT } from '../lib/clubInfo';
+import { ClubLink } from '../ui/ClubLinks';
 import { ListRow, Pill } from '../ui/components';
 import Link, { HideWhen, useLinkPolicyOpen } from './Link';
 import { STATUS, type Req } from './LinkStatus';
@@ -36,7 +36,7 @@ const I_CLOCK = <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>;
 const I_ALERT = <><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16.5h.01" /></>;
 
 const AdminLink = ({ children }: { children: string }) => (
-  <a href={ADMIN_CHAT} target="_blank" rel="noreferrer">{children}</a>
+  <ClubLink kind="adminChat">{children}</ClubLink>
 );
 
 // Родитель вошел, но ребенок не привязан: один понятный путь вместо пустых блоков.

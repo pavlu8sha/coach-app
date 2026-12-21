@@ -6,7 +6,8 @@ import { openCampDoc } from '../lib/campDocs';
 import { supabase } from '../lib/supabase';
 import { currentUserId } from '../lib/auth';
 import { useNav, useSubEntry } from '../nav';
-import { CAMP, INSTALLMENT_CHAT } from '../lib/clubInfo';
+import { CAMP } from '../lib/clubInfo';
+import { ClubLink } from '../ui/ClubLinks';
 import { CoverBanner } from '../ui/Cover';
 import { EmptyState, ListRow, Pill } from '../ui/components';
 import { useConfirm } from '../ui/ConfirmSheet';
@@ -220,7 +221,7 @@ function CampCard({ camp, onBack }: { camp: Camp; onBack: () => void }) {
             {CAMP.installment.steps.map(x => <li key={x.amount}><b>{x.amount} · {x.due}</b>{x.text}</li>)}
           </ul>
           <p className="ks-callout"><b>{CAMP.installment.total}</b></p>
-          <a className="ks-btn secondary" href={INSTALLMENT_CHAT} target="_blank" rel="noreferrer">{CAMP.installment.contact}</a>
+          <ClubLink kind="installment" className="ks-btn secondary">{CAMP.installment.contact}</ClubLink>
         </section>
       )}
       {termsFailed && (

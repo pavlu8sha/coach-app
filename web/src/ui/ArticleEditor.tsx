@@ -118,7 +118,7 @@ export default function ArticleEditor(props: {
       {orderInvalid && <p className="error">{tr('Порядок должен быть целым числом от −1000 до 10000.')}</p>}
       <label className="field">
         {tr('Ссылка (необязательно)')}
-        <input type="text" inputMode="url" maxLength={1000} placeholder="https://t.me/fc_kickstart_tbs" value={linkUrl} onChange={e => setLinkUrl(e.target.value)} />
+        <input type="text" inputMode="url" maxLength={1000} placeholder="https://t.me/…" value={linkUrl} onChange={e => setLinkUrl(e.target.value)} />
       </label>
       {linkInvalid && <p className="error">{tr('Ссылка должна начинаться с http:// или https:// и не содержать пробелов.')}</p>}
       <label className="field">

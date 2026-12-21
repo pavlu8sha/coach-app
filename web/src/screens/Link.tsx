@@ -6,7 +6,7 @@ import { supabase } from '../lib/supabase';
 import { userError } from '../lib/userError';
 import { EmptyState, ListRow, Pill, searchFocusProps } from '../ui/components';
 import { useMainButton } from '../ui/nav';
-import { ADMIN_CHAT } from '../lib/clubInfo';
+import { ClubLink } from '../ui/ClubLinks';
 import { STATUS, type Req } from './LinkStatus';
 import { loadMyLinkRequests } from '../lib/linkRequests';
 import { lang, tr } from '../i18n';
@@ -172,7 +172,7 @@ export default function Link({ onApproved, onOpenStatus }: { onApproved?: () => 
       )}
       {found && found.length === 0 && (
         <p className="note">
-          <a href={ADMIN_CHAT} target="_blank" rel="noreferrer">{tr('Написать администратору клуба')}</a>
+          <ClubLink kind="adminChat">{tr('Написать администратору клуба')}</ClubLink>
         </p>
       )}
       {found && found.length > 0 && (

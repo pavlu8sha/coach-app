@@ -2,7 +2,9 @@ import { TrialInbox } from './TrialJourney';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNav, useNavState, useSubEntry } from '../nav';
 import ParentCamps from './ParentCamps';
-import { ADMIN_CHAT, BRANCHES, CAMP, CHAMPIONSHIPS, CLUB_CHANNEL, EQUIPMENT, GOALKEEPERS, INDIVIDUAL, INSTALLMENT_CHAT, PRODUCTS, SUIT_SIZES, type Product } from '../lib/clubInfo';
+import { CAMP, CHAMPIONSHIPS, EQUIPMENT, GOALKEEPERS, INDIVIDUAL, PRODUCTS, SUIT_SIZES, type Product } from '../lib/clubInfo';
+import { useClub } from '../lib/clubProfile';
+import { ClubLink, useClubUrl } from '../ui/ClubLinks';
 import { Photo } from '../lib/photos';
 import { Gallery, ZoomPhoto } from '../ui/Lightbox';
 import { Art, CoverBanner, CoverTile, type CoverId } from '../ui/Cover';
@@ -16,8 +18,6 @@ import GuestHome from './GuestHome';
 import { tr } from '../i18n';
 import { supabase } from '../lib/supabase';
 
-export { CLUB_CHANNEL };
-
 type Id = Exclude<CoverId, 'channel'> | 'trial';
 
 const Checks = ({ items, plain = false }: { items: string[]; plain?: boolean }) => (
@@ -30,13 +30,13 @@ const Price = ({ name, note, price }: { name: string; note?: string; price: stri
   </div>
 );
 const Sign = ({ text = tr('Записаться') }: { text?: string }) => (
-  <a className="ks-btn" href={ADMIN_CHAT} target="_blank" rel="noreferrer">{text}</a>
+  <ClubLink kind="adminChat" className="ks-btn">{text}</ClubLink>
 );
 // Заказ экипировки: родителю в кабинете две кнопки (заказ в приложении и вопрос админу), остальным прежняя ссылка в чат (#652, этап 7в).
 const OrderButtons = ({ onOrder }: { onOrder?: () => void }) => onOrder ? (
   <>
     <button type="button" className="ks-btn" onClick={onOrder}>{tr('Заказать в приложении')}</button>
-    <a className="ks-btn secondary" href={ADMIN_CHAT} target="_blank" rel="noreferrer">{tr('Спросить админа')}</a>
+    <ClubLink kind="adminChat" className="ks-btn secondary">{tr('Спросить админа')}</ClubLink>
   </>
 ) : <Sign text={tr('Заказать')} />;
 // Родителю с привязанным ребенком запись доступна в приложении, чат админа не нужен.
@@ -50,12 +50,13 @@ const Card = ({ title, children }: { title?: string; children: ReactNode }) => (
 
 // Каждый раздел — отдельный экран с обложкой; заголовки карточек остаются теми же, что и раньше.
 function Branches() {
+  const branches = useClub()?.branches ?? [];
   return (
     <>
       <CoverBanner id="branches" title={tr('Филиалы')} sub={tr('Три филиала в Тбилиси')} />
       <section className="ks-card">
         <p className="ks-lead">{tr('Время тренировок смотрите во вкладке «Расписание».')}</p>
-        {BRANCHES.map(b => (
+        {branches.map(b => b.map ? (
           <a key={b.name} className="ks-row" href={b.map} target="_blank" rel="noreferrer" aria-label={tr('Открыть на карте')}>
             <span className="ks-row-main">
               <span className="ks-row-title">{b.name}</span>
@@ -63,6 +64,8 @@ function Branches() {
             </span>
             <span className="ks-row-end"><span className="ks-chev" aria-hidden="true" /></span>
           </a>
+        ) : (
+          <div key={b.name} className="ks-row"><span className="ks-row-main"><span className="ks-row-title">{b.name}</span></span></div>
         ))}
       </section>
     </>
@@ -199,7 +202,7 @@ function Equipment({ product, setProduct, onOrder }: { product: Product['id'] | 
           {E.order.steps.map(x => <li key={x.title}><b>{x.title}</b>{x.text}</li>)}
         </ol>
         <OrderButtons onOrder={onOrder} />
-        <a className="ks-btn secondary" href={INSTALLMENT_CHAT} target="_blank" rel="noreferrer">{tr('Вопросы по рассрочке')}</a>
+        <ClubLink kind="installment" className="ks-btn secondary">{tr('Вопросы по рассрочке')}</ClubLink>
       </Card>
     </>
   );
@@ -289,14 +292,14 @@ function Camp({ cabinet }: { cabinet?: boolean }) {
         </ul>
         <p className="ks-callout"><b>{C.installment.total}</b></p>
         <p className="ks-hint">{C.installment.note}</p>
-        <a className="ks-btn secondary" href={INSTALLMENT_CHAT} target="_blank" rel="noreferrer">{C.installment.contact}</a>
+        <ClubLink kind="installment" className="ks-btn secondary">{C.installment.contact}</ClubLink>
       </Card>
       <Card>
         {photo('camp-team', tr('Участники Winter Camp'))}
         <h2 className="ks-h">{C.cta.title}</h2>
         <p className="ks-lead">{C.short}</p>
         <p className="ks-hint">{C.cta.note}</p>
-        <a className="ks-btn secondary" href={ADMIN_CHAT} target="_blank" rel="noreferrer">{tr('Остались вопросы? Написать администратору')}</a>
+        <ClubLink kind="adminChat" className="ks-btn secondary">{tr('Остались вопросы? Написать администратору')}</ClubLink>
       </Card>
     </>
   );
@@ -328,6 +331,8 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
   const inbox = useSubEntry('trial.inbox');
   // #1220: «Мои заявки» только при подтвержденной сервером своей заявке; ошибка не равна ни «есть», ни «нет».
   // Проверка повторяется при возврате на главный экран (после отправки формы) и по кнопке «Повторить».
+  const clubTitle = useClub()?.title ?? null;
+  const channelUrl = useClubUrl('channel');
   const [trials, setTrials] = useState<'unknown' | 'none' | 'some' | 'error'>('unknown');
   const [trialCheck, setTrialCheck] = useState(0);
   const checkTrials = role !== 'child' && role !== null;
@@ -382,10 +387,10 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
     <main className="page">
       {onBack && <BackNav onBack={onBack} managed />}
       <div className="ks-intro">
-        <h1>FC KickStart Tbilisi</h1>
+        <h1 aria-hidden={clubTitle ? undefined : true}>{clubTitle ?? '\u00a0'}</h1>
         <p className="muted">{tr('Футбольная школа в Тбилиси.')} {!showTrial ? tr('Выберите раздел.') : tr('Запишитесь на пробную тренировку или выберите раздел.')}</p>
         {showTrial && <button type="button" className="ks-btn" onClick={() => setOpen('trial')}>{tr('Записаться на пробную')}</button>}
-        <a className="ks-btn secondary" href={ADMIN_CHAT} target="_blank" rel="noreferrer">{tr('Написать администратору')}</a>
+        <ClubLink kind="adminChat" className="ks-btn secondary">{tr('Написать администратору')}</ClubLink>
         {checkTrials && trials === 'some' && <button type="button" className="ks-btn secondary" onClick={() => nav.push('trial.inbox')}>{tr('Мои заявки')}</button>}
         {checkTrials && trials === 'error' && <p className="muted">{tr('Не удалось проверить ваши заявки')} <button type="button" className="link-btn" onClick={() => setTrialCheck(n => n + 1)}>{tr('Повторить')}</button></p>}
       </div>
@@ -402,7 +407,7 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
       </section>
       <div className="ks-hub">
         {tiles.map(t => <CoverTile key={t.id} {...t} onClick={() => setOpen(t.id)} />)}
-        <CoverTile id="channel" title={tr('Наш канал')} sub={tr('Новости и фото клуба')} href={CLUB_CHANNEL} />
+        {channelUrl && <CoverTile id="channel" title={tr('Наш канал')} sub={tr('Новости и фото клуба')} href={channelUrl} />}
       </div>
       {!onBack && (
         <button type="button" className="ks-btn secondary" onClick={onChangeRole}>

@@ -4225,5 +4225,7 @@ export const EN: Record<string, string> = {
   'Приведите друга': 'Bring a friend',
   'Записать ребенка': 'Sign up your child',
   'Запись на пробную в приложении клуба': 'Trial sign-up in the club app',
-  'Детская футбольная школа FC KickStart Tbilisi: запишитесь на пробную тренировку в приложении клуба': "FC KickStart Tbilisi kids' football school: sign up for a trial session in the club app",
+  'Детская футбольная школа {club}: запишитесь на пробную тренировку в приложении клуба': "{club} kids' football school: sign up for a trial session in the club app",
+  'Детская футбольная школа: запишитесь на пробную тренировку в приложении клуба': "Kids' football school: sign up for a trial session in the club app",
+  'Не удалось загрузить контакты клуба': 'Could not load the club contacts',
 };

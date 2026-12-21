@@ -1000,6 +1000,7 @@ else echo "not ok - rollback 0281 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb81"
 preflight_partial "без 0282" '0282_fee_pay_request_id' 0282_fee_pay_request_id
 preflight_partial "без 0340" '0340_player_lifecycle' 0340_player_lifecycle
+preflight_partial "без 0359" '0359_club_profile' 0359_club_profile
 # Откат 0282 (#877): убирает новые функции и таблицу ключей, старые match_pay/event_pay на месте; повторное применение проходит.
 echo "== rollback 0282 (db/ops/rollback-0282-fee-pay-request-id.sql)"
 if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0282_fee_pay_request_id.sql >/dev/null 2>&1 \
@@ -1272,5 +1273,18 @@ if [ "$(st354)" = APPLIED ] \
   echo "ok - rollback 0354 вернул результат рассылки из 0172, preflight NOT_APPLIED; повторное применение дает APPLIED и тест рассылок проходит"
 else echo "${out354:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0354 не отработал (0354=$(st354))"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb354"
+# Откат 0359 (#1236, паспорт клуба) на полной базе: preflight NOT_APPLIED, повторное применение APPLIED, тест паспорта проходит.
+echo "== rollback 0359 (db/ops/rollback-0359-club-profile.sql)"
+st359() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0359_club_profile" {print $3}'; }
+if [ "$(st359)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0359-club-profile.sql >/dev/null 2>&1 \
+   && [ "$(st359)" = NOT_APPLIED ] \
+   && [ "$($PSQL -q -At -d "$DB" -c "select to_regclass('public.club_profile') is null and to_regprocedure('public.club_profile()') is null")" = t ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0359_club_profile.sql >/dev/null 2>&1 \
+   && [ "$(st359)" = APPLIED ] \
+   && out359=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/tests/rls_club_profile_test.sql 2>&1) \
+   && ! printf '%s\n' "$out359" | grep -q '^not ok' && printf '%s\n' "$out359" | grep -q '^ok'; then
+  echo "ok - rollback 0359 убрал паспорт клуба, preflight NOT_APPLIED; повторное применение дает APPLIED и тест паспорта проходит"
+else echo "${out359:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0359 не отработал (0359=$(st359))"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $DB"
 [ "$fail" = 0 ] && echo "Все тесты доступа прошли" || { echo "ЕСТЬ ПАДЕНИЯ"; exit 1; }

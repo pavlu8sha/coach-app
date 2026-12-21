@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0354 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0359 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1064,6 +1064,17 @@ with m(migration, applied) as (values
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.camp_broadcast_recipients(uuid)')
       and p.prosecdef and p.proconfig = array['search_path=""'] and 'children' = any(p.proargnames)
       and p.prosrc like '%public.player_guardians%'
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+  ), false)),
+  ('0359_club_profile', coalesce((
+    to_regclass('public.club_profile') is not null
+    and not has_table_privilege('authenticated', to_regclass('public.club_profile'), 'select')
+    and not has_table_privilege('anon', to_regclass('public.club_profile'), 'select')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_profile()')
+      and p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%public.club_event_current_club()%'
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_profile_save(uuid,jsonb)')
+      and p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%public.audit_log%'
       and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
   ), false))
 ),

@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { lang, tr } from '../i18n';
-import { ADMIN_CHAT } from '../lib/clubInfo';
+import { ClubLink } from '../ui/ClubLinks';
 import { CONSENT } from '../lib/consent';
 import { supabase } from '../lib/supabase';
 import { genericKnown, userError } from '../lib/userError';
@@ -232,7 +232,7 @@ export function TrialInbox({ allowNewTrial = true }: { allowNewTrial?: boolean }
         {allowNewTrial && row.stage === 'closed' && <button type="button" className="ks-btn secondary" onClick={() => nav.push('trial.new', { restartFrom: row.id })}>{tr('Подать новую заявку')}</button>}
       </section>)}
       {allowNewTrial && !!rows?.length && <button type="button" className="ks-btn secondary" onClick={() => nav.push('trial.new')}>{tr('Записать еще одного ребенка')}</button>}
-      <a className="ks-btn secondary" href={ADMIN_CHAT} target="_blank" rel="noreferrer">{tr('Написать администратору')}</a>
+      <ClubLink kind="adminChat" className="ks-btn secondary">{tr('Написать администратору')}</ClubLink>
     </>}
   </main>;
 }

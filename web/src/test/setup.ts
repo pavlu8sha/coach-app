@@ -15,6 +15,8 @@ import { resetClubEventsCache } from '../screens/ClubEvents';
 import { resetOwnerAccess } from '../lib/ownerAccess';
 import { resetOwnerRequestKeys } from '../lib/ownerRequestKey';
 import { resetThemeSession } from '../lib/theme';
+import { seedClubProfile } from '../lib/clubProfile';
+import { KICKSTART_PROFILE } from './clubProfileFixture';
 
 beforeEach(() => {
   fake.reset();
@@ -32,6 +34,7 @@ beforeEach(() => {
   resetOwnerAccess();
   resetOwnerRequestKeys();
   resetThemeSession();
+  seedClubProfile(KICKSTART_PROFILE);
   document.documentElement.removeAttribute('data-theme');
 });
 afterEach(() => {
