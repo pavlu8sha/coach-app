@@ -1,7 +1,7 @@
--- 0371 #1236 этап 3е: индивидуальные и дополнительные тренировки сверяют клуб (docs/CLUB_ISOLATION_SESSIONS_ACCEPTANCE.md, Д1–Д7).
--- Тела взяты из текущих определений (pg_get_functiondef на базе со всеми миграциями до 0370) и дополнены только
--- проверкой клуба (строки «0371:» через assert_my_club из 0369), фильтром списков и клубом новых занятий.
--- Откат: db/ops/rollback-0371-club-isolation-sessions.sql. Требует 0369 (assert_my_club).
+-- 0378 #1236 этап 3е: индивидуальные и дополнительные тренировки сверяют клуб (docs/CLUB_ISOLATION_SESSIONS_ACCEPTANCE.md, Д1–Д7).
+-- Тела взяты из текущих определений (pg_get_functiondef на базе со всеми миграциями до 0377) и дополнены только
+-- проверкой клуба (строки «0378:» через assert_my_club из 0376), фильтром списков и клубом новых занятий.
+-- Откат: db/ops/rollback-0378-club-isolation-sessions.sql. Требует 0376 (assert_my_club).
 
 CREATE OR REPLACE FUNCTION public.ind_add_player(s uuid, p uuid)
  RETURNS void
@@ -11,7 +11,7 @@ CREATE OR REPLACE FUNCTION public.ind_add_player(s uuid, p uuid)
 AS $function$
 begin
   perform public.assert_my_club(public.club_of_ind_session(s));
-  perform public.assert_my_club(public.club_of_player(p));  -- 0371: строка своего клуба
+  perform public.assert_my_club(public.club_of_player(p));  -- 0378: строка своего клуба
   perform ind_assert_admin();
   perform ind_book(s, p);
   perform booking_family_notice((select club_id from players where id = p), null, 'booking_confirm', null, array[p], 'Запись подтверждена: ', ' — ' || booking_session_label('individual', s) || '.');
@@ -24,7 +24,7 @@ CREATE OR REPLACE FUNCTION public.ind_remove_player(s uuid, p uuid)
  SET search_path TO 'public'
 AS $function$
 begin
-  perform public.assert_my_club(public.club_of_ind_session(s));  -- 0371: строка своего клуба
+  perform public.assert_my_club(public.club_of_ind_session(s));  -- 0378: строка своего клуба
   perform ind_assert_admin();
   if exists (select 1 from individual_bookings where session_id = s and player_id = p and paid) then raise exception 'booking is paid' using errcode = '22023'; end if;
   delete from individual_bookings where session_id = s and player_id = p;
@@ -39,7 +39,7 @@ CREATE OR REPLACE FUNCTION public.ind_delete_session(s uuid)
 AS $function$
 declare ses individual_sessions; lbl text; pls uuid[];
 begin
-  perform public.assert_my_club(public.club_of_ind_session(s));  -- 0371: строка своего клуба
+  perform public.assert_my_club(public.club_of_ind_session(s));  -- 0378: строка своего клуба
   perform ind_assert_admin();
   select * into ses from individual_sessions where id = s;
   if not found then raise exception 'session not found' using errcode = 'P0002'; end if;
@@ -59,7 +59,7 @@ CREATE OR REPLACE FUNCTION public.ind_set_attended(s uuid, p uuid, was boolean)
 AS $function$
 declare st timestamp;
 begin
-  perform public.assert_my_club(public.club_of_ind_session(s));  -- 0371: строка своего клуба
+  perform public.assert_my_club(public.club_of_ind_session(s));  -- 0378: строка своего клуба
   if not (is_admin() or is_any_coach()) then raise exception 'forbidden' using errcode = '42501'; end if;
   select starts_at into st from individual_sessions where id = s;
   if st is null then raise exception 'session not found' using errcode = 'P0002'; end if;
@@ -76,7 +76,7 @@ CREATE OR REPLACE FUNCTION public.ind_set_paid(s uuid, p uuid, is_paid boolean, 
 AS $function$
 declare b individual_bookings; orig service_payments;
 begin
-  perform public.assert_my_club(public.club_of_ind_session(s));  -- 0371: строка своего клуба
+  perform public.assert_my_club(public.club_of_ind_session(s));  -- 0378: строка своего клуба
   perform ind_assert_admin();
   select * into b from individual_bookings where session_id = s and player_id = p for update;
   if not found then raise exception 'booking not found' using errcode = 'P0002'; end if;
@@ -103,7 +103,7 @@ CREATE OR REPLACE FUNCTION public.ind_edit_session(s uuid, d date, t time withou
 AS $function$
 declare ses individual_sessions; ext text; new_gk boolean; cap int; n int; old_label text; pls uuid[];
 begin
-  perform public.assert_my_club(public.club_of_ind_session(s));  -- 0371: строка своего клуба
+  perform public.assert_my_club(public.club_of_ind_session(s));  -- 0378: строка своего клуба
   perform ind_assert_admin();
   if t_end is not null and t_end <= t then raise exception 'end before start' using errcode = '22023'; end if;
   select * into ses from individual_sessions where id = s;
@@ -134,7 +134,7 @@ CREATE OR REPLACE FUNCTION public.ind_set_regular(p uuid, gk boolean, on_ boolea
 AS $function$
 declare c uuid;
 begin
-  perform public.assert_my_club(public.club_of_player(p));  -- 0371: строка своего клуба
+  perform public.assert_my_club(public.club_of_player(p));  -- 0378: строка своего клуба
   perform ind_assert_admin();
   select club_id into c from players where id = p;
   if c is null then raise exception 'player not found' using errcode = 'P0002'; end if;
@@ -151,7 +151,7 @@ AS $function$
 declare t individual_templates; m date := date_trunc('month', mth)::date; local_now timestamp := now() at time zone 'Asia/Tbilisi'; s record; labels text[] := '{}';
 begin
   perform public.assert_my_club(public.club_of_ind_template(tpl));
-  perform public.assert_my_club(public.club_of_player(p));  -- 0371: строка своего клуба
+  perform public.assert_my_club(public.club_of_player(p));  -- 0378: строка своего клуба
   perform ind_assert_admin();
   select * into t from individual_templates where id = tpl;
   if not found then raise exception 'template not found' using errcode = 'P0002'; end if;
@@ -184,7 +184,7 @@ CREATE OR REPLACE FUNCTION public.extra_edit_session(s uuid, d date, amt numeric
 AS $function$
 declare ses extra_sessions; old_label text;
 begin
-  perform public.assert_my_club(public.club_of_extra_session(s));  -- 0371: строка своего клуба
+  perform public.assert_my_club(public.club_of_extra_session(s));  -- 0378: строка своего клуба
   if not is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
   select * into ses from extra_sessions where id = s for update;
   if not found then raise exception 'session not found' using errcode = 'P0002'; end if;
@@ -211,7 +211,7 @@ CREATE OR REPLACE FUNCTION public.extra_delete_session(s uuid)
  SET search_path TO 'public'
 AS $function$
 begin
-  perform public.assert_my_club(public.club_of_extra_session(s));  -- 0371: строка своего клуба
+  perform public.assert_my_club(public.club_of_extra_session(s));  -- 0378: строка своего клуба
   if not is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
   if exists (select 1 from extra_bookings where session_id = s and paid) then raise exception 'session has payments' using errcode = '22023'; end if;
   delete from extra_sessions where id = s;
@@ -227,7 +227,7 @@ AS $function$
 declare c uuid; pc uuid; cap int; canc timestamptz;
 begin
   perform public.assert_my_club(public.club_of_extra_session(s));
-  perform public.assert_my_club(public.club_of_player(p));  -- 0371: строка своего клуба
+  perform public.assert_my_club(public.club_of_player(p));  -- 0378: строка своего клуба
   if not is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
   select club_id, cancelled_at into c, canc from extra_sessions where id = s for update;
   if c is null then raise exception 'session not found' using errcode = 'P0002'; end if;
@@ -248,7 +248,7 @@ CREATE OR REPLACE FUNCTION public.extra_remove_player(s uuid, p uuid)
  SET search_path TO 'public'
 AS $function$
 begin
-  perform public.assert_my_club(public.club_of_extra_session(s));  -- 0371: строка своего клуба
+  perform public.assert_my_club(public.club_of_extra_session(s));  -- 0378: строка своего клуба
   if not is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
   if exists (select 1 from extra_bookings where session_id = s and player_id = p and paid) then raise exception 'booking is paid' using errcode = '22023'; end if;
   delete from extra_bookings where session_id = s and player_id = p;
@@ -263,7 +263,7 @@ CREATE OR REPLACE FUNCTION public.extra_set_attended(s uuid, p uuid, was boolean
 AS $function$
 declare d date; canc timestamptz;
 begin
-  perform public.assert_my_club(public.club_of_extra_session(s));  -- 0371: строка своего клуба
+  perform public.assert_my_club(public.club_of_extra_session(s));  -- 0378: строка своего клуба
   if not (is_admin() or is_any_coach()) then raise exception 'forbidden' using errcode = '42501'; end if;
   select starts_on, cancelled_at into d, canc from extra_sessions where id = s;
   if d is null then raise exception 'session not found' using errcode = 'P0002'; end if;
@@ -281,7 +281,7 @@ CREATE OR REPLACE FUNCTION public.extra_set_time(s uuid, t_start time without ti
 AS $function$
 declare ses extra_sessions; old_label text;
 begin
-  perform public.assert_my_club(public.club_of_extra_session(s));  -- 0371: строка своего клуба
+  perform public.assert_my_club(public.club_of_extra_session(s));  -- 0378: строка своего клуба
   if not is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
   select * into ses from extra_sessions where id = s for update;
   if not found then raise exception 'session not found' using errcode = 'P0002'; end if;
@@ -306,7 +306,7 @@ CREATE OR REPLACE FUNCTION public.extra_set_capacity(s uuid, cap integer)
 AS $function$
 declare ses extra_sessions; n int; eff int;
 begin
-  perform public.assert_my_club(public.club_of_extra_session(s));  -- 0371: строка своего клуба
+  perform public.assert_my_club(public.club_of_extra_session(s));  -- 0378: строка своего клуба
   if not is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
   select * into ses from extra_sessions where id = s for update;
   if not found then raise exception 'session not found' using errcode = 'P0002'; end if;
@@ -328,7 +328,7 @@ AS $function$
 declare ses extra_sessions; n int := 0; newp uuid[];
 begin
   perform public.assert_my_club(public.club_of_extra_session(s));
-  perform public.assert_my_club(public.club_of_group(g));  -- 0371: строка своего клуба
+  perform public.assert_my_club(public.club_of_group(g));  -- 0378: строка своего клуба
   if not is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
   select * into ses from extra_sessions where id = s for update;
   if not found then raise exception 'session not found' using errcode = 'P0002'; end if;
@@ -360,7 +360,7 @@ AS $function$
 declare ses extra_sessions; n int := 0; was_target boolean;
 begin
   perform public.assert_my_club(public.club_of_extra_session(s));
-  perform public.assert_my_club(public.club_of_player(p));  -- 0371: строка своего клуба
+  perform public.assert_my_club(public.club_of_player(p));  -- 0378: строка своего клуба
   if not is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
   select * into ses from extra_sessions where id = s for update;
   if not found then raise exception 'session not found' using errcode = 'P0002'; end if;
@@ -390,7 +390,7 @@ CREATE OR REPLACE FUNCTION public.extra_ineligible(s uuid)
  SET search_path TO 'public'
 AS $function$
 begin
-  perform public.assert_my_club(public.club_of_extra_session(s));  -- 0371: строка своего клуба
+  perform public.assert_my_club(public.club_of_extra_session(s));  -- 0378: строка своего клуба
   if not (is_admin() or is_any_coach()) then raise exception 'forbidden' using errcode = '42501'; end if;
   return query select b.player_id from extra_bookings b where b.session_id = s and not extra_eligible(s, b.player_id);
 end $function$;
@@ -406,7 +406,7 @@ begin
   perform ind_assert_admin();
   if d is null or t is null then raise exception 'date required' using errcode = '22023'; end if;
   if t_end is not null and t_end <= t then raise exception 'end before start' using errcode = '22023'; end if;
-  c := public.my_club();  -- 0371: занятие в клубе администратора, не в первом клубе базы
+  c := public.my_club();  -- 0378: занятие в клубе администратора, не в первом клубе базы
   if c is null then raise exception 'forbidden' using errcode = '42501'; end if;
   ext := 'IND-' || to_char(d, 'YYYY-MM-DD') || '-' || to_char(t, 'HH24MI') || case when gk then '-GK' else '' end;
   if exists (select 1 from individual_sessions where club_id = c and external_id = ext) then raise exception 'session exists' using errcode = '23505'; end if;
@@ -426,7 +426,7 @@ begin
   if not is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
   if d is null then raise exception 'date required' using errcode = '22023'; end if;
   if amt is null or amt < 0 then raise exception 'bad amount' using errcode = '22023'; end if;
-  c := public.my_club();  -- 0371: занятие в клубе администратора, не в первом клубе базы
+  c := public.my_club();  -- 0378: занятие в клубе администратора, не в первом клубе базы
   if c is null then raise exception 'forbidden' using errcode = '42501'; end if;
   insert into extra_sessions (club_id, starts_on, amount, place, targeted)
     values (c, d, amt, nullif(trim(plc), ''), coalesce(cardinality(grps), 0) + coalesce(cardinality(pls), 0) > 0) returning id into sid;
@@ -458,7 +458,7 @@ begin
   from individual_sessions s
   left join individual_bookings b on b.session_id = s.id
   left join players p on p.id = b.player_id
-  where s.club_id = public.my_club()  -- 0371: только свой клуб
+  where s.club_id = public.my_club()  -- 0378: только свой клуб
     and s.starts_at >= d_from::timestamp and s.starts_at < (d_to + 1)::timestamp
   order by s.starts_at desc, p.full_name;
 end $function$;
@@ -478,7 +478,7 @@ begin
   from extra_sessions s
   left join extra_bookings b on b.session_id = s.id
   left join players p on p.id = b.player_id
-  where s.club_id = public.my_club()  -- 0371: только свой клуб
+  where s.club_id = public.my_club()  -- 0378: только свой клуб
     and s.starts_on between d_from and d_to and s.cancelled_at is null
   order by s.starts_on desc, p.full_name;
 end $function$;
@@ -497,7 +497,7 @@ begin
       from individual_templates t
       join individual_slot_members sm on sm.template_id = t.id and sm.month = m
       join players p on p.id = sm.player_id and p.status = 'active'
-     where t.active and t.club_id = public.my_club()  -- 0371: только свой клуб
+     where t.active and t.club_id = public.my_club()  -- 0378: только свой клуб
      group by t.id, t.club_id, t.goalkeepers
     having ind_cap(t.club_id, t.goalkeepers) is not null and count(sm.player_id) > ind_cap(t.club_id, t.goalkeepers);
 end $function$;

@@ -1,9 +1,9 @@
--- 0372 #1236 этап 3ж: оплаты, абонементы, касса и гостевые посещения сверяют клуб (docs/CLUB_ISOLATION_PAYMENTS_ACCEPTANCE.md, О1–О8).
--- Тела взяты из текущих определений (pg_get_functiondef на базе со всеми миграциями до 0371) и дополнены только
--- проверкой клуба (строки «0372:» через assert_my_club из 0369), фильтром списков и отчётов по клубу и клубом реквизитов.
--- Откат: db/ops/rollback-0372-club-isolation-payments.sql. Требует 0369 (assert_my_club).
+-- 0379 #1236 этап 3ж: оплаты, абонементы, касса и гостевые посещения сверяют клуб (docs/CLUB_ISOLATION_PAYMENTS_ACCEPTANCE.md, О1–О8).
+-- Тела взяты из текущих определений (pg_get_functiondef на базе со всеми миграциями до 0378) и дополнены только
+-- проверкой клуба (строки «0379:» через assert_my_club из 0376), фильтром списков и отчётов по клубу и клубом реквизитов.
+-- Откат: db/ops/rollback-0379-club-isolation-payments.sql. Требует 0376 (assert_my_club).
 -- Тела не проверяются при создании: own_visit_set_paid объявляет тип из 0351, а проверка preflight на неполной базе
--- применяет 0372 без 0351. На полной базе поведение то же.
+-- применяет 0379 без 0351. На полной базе поведение то же.
 set check_function_bodies = off;
 
 CREATE OR REPLACE FUNCTION public.payment_set_method(pid uuid, new_method text, old_method text)
@@ -14,7 +14,7 @@ CREATE OR REPLACE FUNCTION public.payment_set_method(pid uuid, new_method text, 
 AS $function$
 declare p payments;
 begin
-  perform public.assert_my_club((select pl.club_id from public.payments x join public.players pl on pl.id = x.player_id where x.id = pid));  -- 0372: строка своего клуба
+  perform public.assert_my_club((select pl.club_id from public.payments x join public.players pl on pl.id = x.player_id where x.id = pid));  -- 0379: строка своего клуба
   if not is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
   if new_method is null or new_method not in ('Наличные', 'Перевод') or old_method is null or old_method not in ('Наличные', 'Перевод') then
     raise exception 'bad method' using errcode = '22023';
@@ -41,7 +41,7 @@ AS $function$
 declare ses sessions; pl players; club uuid;
 begin
   perform public.assert_my_club((select gx.club_id from public.sessions sx join public.groups gx on gx.id = sx.group_id where sx.id = s));
-  perform public.assert_my_club(public.club_of_player(p));  -- 0372: строка своего клуба
+  perform public.assert_my_club(public.club_of_player(p));  -- 0379: строка своего клуба
   if current_user_id() is null then raise exception 'not authenticated' using errcode = '42501'; end if;
   if not (is_admin() or is_any_coach()) then raise exception 'forbidden' using errcode = '42501'; end if;
   select * into ses from sessions where id = s;
@@ -70,7 +70,7 @@ CREATE OR REPLACE FUNCTION public.session_guest_discount(s uuid, p uuid, due num
 AS $function$
 declare g session_guests;
 begin
-  perform public.assert_my_club((select gx.club_id from public.sessions sx join public.groups gx on gx.id = sx.group_id where sx.id = s));  -- 0372: строка своего клуба
+  perform public.assert_my_club((select gx.club_id from public.sessions sx join public.groups gx on gx.id = sx.group_id where sx.id = s));  -- 0379: строка своего клуба
   if current_user_id() is null or not is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
   if due is null or due < 0 or due > 100000 then raise exception 'bad amount' using errcode = '22023'; end if;
   if length(trim(coalesce(why, ''))) < 3 then raise exception 'discount needs reason' using errcode = '22023'; end if;
@@ -96,7 +96,7 @@ CREATE OR REPLACE FUNCTION public.session_guest_remove(s uuid, p uuid)
 AS $function$
 declare g session_guests;
 begin
-  perform public.assert_my_club((select gx.club_id from public.sessions sx join public.groups gx on gx.id = sx.group_id where sx.id = s));  -- 0372: строка своего клуба
+  perform public.assert_my_club((select gx.club_id from public.sessions sx join public.groups gx on gx.id = sx.group_id where sx.id = s));  -- 0379: строка своего клуба
   if current_user_id() is null then raise exception 'not authenticated' using errcode = '42501'; end if;
   if not (is_admin() or is_any_coach()) then raise exception 'forbidden' using errcode = '42501'; end if;
   select * into g from session_guests where session_id = s and player_id = p for update;
@@ -113,7 +113,7 @@ CREATE OR REPLACE FUNCTION public.session_guest_set_paid(s uuid, p uuid, is_paid
 AS $function$
 declare g session_guests; orig service_payments; got numeric;
 begin
-  perform public.assert_my_club((select gx.club_id from public.sessions sx join public.groups gx on gx.id = sx.group_id where sx.id = s));  -- 0372: строка своего клуба
+  perform public.assert_my_club((select gx.club_id from public.sessions sx join public.groups gx on gx.id = sx.group_id where sx.id = s));  -- 0379: строка своего клуба
   if current_user_id() is null then raise exception 'not authenticated' using errcode = '42501'; end if;
   if coalesce(is_paid, false) then
     if not (is_admin() or is_any_coach()) then raise exception 'forbidden' using errcode = '42501'; end if;
@@ -147,7 +147,7 @@ CREATE OR REPLACE FUNCTION public.own_visit_set_paid(s uuid, p uuid, is_paid boo
 AS $function$
 declare g own_visits; orig service_payments; got numeric; w owner_private.own_visit_waivers;
 begin
-  perform public.assert_my_club((select gx.club_id from public.sessions sx join public.groups gx on gx.id = sx.group_id where sx.id = s));  -- 0372: строка своего клуба
+  perform public.assert_my_club((select gx.club_id from public.sessions sx join public.groups gx on gx.id = sx.group_id where sx.id = s));  -- 0379: строка своего клуба
   if current_user_id() is null then raise exception 'not authenticated' using errcode = '42501'; end if;
   if coalesce(is_paid, false) then
     if not (is_admin() or is_any_coach()) then raise exception 'forbidden' using errcode = '42501'; end if;
@@ -199,7 +199,7 @@ CREATE OR REPLACE FUNCTION public.open_session(g uuid, d date)
 AS $function$
 declare slot time; sl_id uuid; sid uuid; ov schedule_day_changes;
 begin
-  perform public.assert_my_club(public.club_of_group(g));  -- 0372: строка своего клуба
+  perform public.assert_my_club(public.club_of_group(g));  -- 0379: строка своего клуба
   if current_user_id() is null then raise exception 'not authenticated' using errcode = '42501'; end if;
   if not (is_admin() or is_any_coach()) then raise exception 'forbidden' using errcode = '42501'; end if;
   if d > tbilisi_day(now()) then raise exception 'date in the future'; end if;
@@ -227,7 +227,7 @@ CREATE OR REPLACE FUNCTION public.open_session_special(g uuid, d date, t time wi
 AS $function$
 declare sid uuid; key text;
 begin
-  perform public.assert_my_club(public.club_of_group(g));  -- 0372: строка своего клуба
+  perform public.assert_my_club(public.club_of_group(g));  -- 0379: строка своего клуба
   if current_user_id() is null then raise exception 'not authenticated' using errcode = '42501'; end if;
   if not (is_admin() or is_any_coach()) then raise exception 'forbidden' using errcode = '42501'; end if;
   if cls not in ('moved', 'unscheduled') then raise exception 'invalid class' using errcode = '22023'; end if;
@@ -250,7 +250,7 @@ CREATE OR REPLACE FUNCTION public.booking_cancellation_assert(c uuid)
 AS $function$
 declare r booking_cancellations;
 begin
-  perform public.assert_my_club((select x.club_id from public.booking_cancellations x where x.id = c));  -- 0372: строка своего клуба
+  perform public.assert_my_club((select x.club_id from public.booking_cancellations x where x.id = c));  -- 0379: строка своего клуба
   if not is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
   select * into r from booking_cancellations where id = c for update;
   if not found then raise exception 'cancellation not found' using errcode = 'P0002'; end if;
@@ -265,7 +265,7 @@ CREATE OR REPLACE FUNCTION public.fee_discounts(k text, ref uuid)
  SET search_path TO 'public'
 AS $function$
 begin
-  perform public.assert_my_club(case k when 'match' then public.club_of_match(ref) when 'event' then public.club_of_tournament(ref) end);  -- 0372: строка своего клуба
+  perform public.assert_my_club(case k when 'match' then public.club_of_match(ref) when 'event' then public.club_of_tournament(ref) end);  -- 0379: строка своего клуба
   perform event_assert_admin();
   if k not in ('event', 'match') then raise exception 'bad kind' using errcode = '22023'; end if;
   return query
@@ -284,7 +284,7 @@ AS $function$
 declare cur date := date_trunc('month', tbilisi_day(now()))::date; mm date := date_trunc('month', m)::date; lim date;
 begin
   if not is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
-  if public.my_club() is null then raise exception 'forbidden' using errcode = '42501'; end if;  -- 0372: клуб администратора обязателен
+  if public.my_club() is null then raise exception 'forbidden' using errcode = '42501'; end if;  -- 0379: клуб администратора обязателен
   lim := debt_month_limit(club_event_current_club(), true);
   if mm < debt_start() or mm > lim then raise exception 'month out of range'; end if;
   return query
@@ -295,7 +295,7 @@ begin
   cross join lateral (select tariff_for(pl.club_id, gr.id, mm) as tariff) t
   left join lateral (select sum(p.amount) amt from payments p where p.player_id = pl.id and p.pay_month = mm) pm on true
   where pl.status = 'active' and t.tariff is not null
-    and pl.club_id = public.my_club()  -- 0372: только свой клуб
+    and pl.club_id = public.my_club()  -- 0379: только свой клуб
     and coalesce(gr.has_subscription, lower(gr.name) <> 'индивидуальные / вратарские')
     and (mm >= cur or s.id is not null)
     and (coalesce(pm.amt, 0) > 0 or player_added_month(pl.id) is null or player_added_month(pl.id) <= mm)
@@ -317,11 +317,11 @@ declare mm date := date_trunc('month', m)::date; cur date := date_trunc('month',
 begin
   if not is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
   if mm < debt_start() or mm > (cur + interval '1 month')::date then raise exception 'month out of range' using errcode = '22023'; end if;
-  if public.my_club() is null then raise exception 'forbidden' using errcode = '42501'; end if;  -- 0372: клуб администратора обязателен
+  if public.my_club() is null then raise exception 'forbidden' using errcode = '42501'; end if;  -- 0379: клуб администратора обязателен
   insert into subscriptions (player_id, group_id, month, amount_due)
   select pl.id, pl.group_id, mm, coalesce(tariff_for(pl.club_id, pl.group_id, mm), 0)
   from players pl join groups gr on gr.id = pl.group_id
-  where pl.club_id = public.my_club()  -- 0372: только свой клуб
+  where pl.club_id = public.my_club()  -- 0379: только свой клуб
     and pl.status = 'active' and coalesce(gr.has_subscription, lower(gr.name) <> 'индивидуальные / вратарские')
     and (player_added_month(pl.id) is null or player_added_month(pl.id) <= mm)
   on conflict (player_id, month) do nothing;
@@ -339,10 +339,10 @@ declare mm date := date_trunc('month', m)::date; cur date := date_trunc('month',
 begin
   if not is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
   if mm < debt_start() or mm > (cur + interval '1 month')::date then raise exception 'month out of range' using errcode = '22023'; end if;
-  if public.my_club() is null then raise exception 'forbidden' using errcode = '42501'; end if;  -- 0372: клуб администратора обязателен
+  if public.my_club() is null then raise exception 'forbidden' using errcode = '42501'; end if;  -- 0379: клуб администратора обязателен
   select count(*)::int into n
   from players pl join groups gr on gr.id = pl.group_id
-  where pl.club_id = public.my_club()  -- 0372: только свой клуб
+  where pl.club_id = public.my_club()  -- 0379: только свой клуб
     and pl.status = 'active' and coalesce(gr.has_subscription, lower(gr.name) <> 'индивидуальные / вратарские')
     and not player_per_visit_month(pl.id, mm)
     and not exists (select 1 from subscriptions s where s.player_id = pl.id and s.month = mm);
@@ -381,7 +381,7 @@ begin
       if jsonb_typeof(y) is distinct from 'string' or btrim(y #>> '{}') = '' or length(y #>> '{}') > 1000 then raise exception 'bad rules' using errcode = '22023'; end if;
     end loop;
   end loop;
-  cid := public.my_club();  -- 0372: реквизиты клуба администратора, не первого клуба базы
+  cid := public.my_club();  -- 0379: реквизиты клуба администратора, не первого клуба базы
   if cid is null then raise exception 'forbidden' using errcode = '42501'; end if;
   insert into payment_info (club_id, details, rules, updated_at, updated_by)
   values (cid, d, r, now(), current_user_id())
@@ -401,7 +401,7 @@ begin
   return query
   select p.id, p.full_name, p.group_id, p.external_id, p.birth_date, p.status, g.name
     from players p left join groups g on g.id = p.group_id
-   where p.club_id = public.my_club()  -- 0372: только свой клуб
+   where p.club_id = public.my_club()  -- 0379: только свой клуб
      and position(needle in lower(p.full_name)) > 0
      and (is_admin() or is_location_admin(g.location))
    order by p.full_name
@@ -422,20 +422,20 @@ begin
   with src as (
     select 'Абонемент' as kind, p.id, p.player_id, p.amount, p.paid_on, p.method, p.recorded_by, p.recorded_at, p.intake_branch as location
       from payments p join players pl on pl.id = p.player_id
-     where pl.club_id = club_event_current_club()  -- 0372: и администратору только свой клуб
+     where pl.club_id = club_event_current_club()  -- 0379: и администратору только свой клуб
     union all
     select 'Сбор', c.id, c.player_id, c.amount, c.paid_on, c.method, c.recorded_by, c.recorded_at, cm.location
       from camp_payments c left join camps cm on cm.id = c.camp_id
-     where cm.club_id = public.my_club()  -- 0372: только свой клуб (гость сбора без игрока тоже)
+     where cm.club_id = public.my_club()  -- 0379: только свой клуб (гость сбора без игрока тоже)
     union all
     select 'Взнос матча', m.id, m.player_id, m.amount, m.paid_on, m.method, m.recorded_by, m.recorded_at, null
       from match_payments m
-     where exists (select 1 from matches mx where mx.id = m.match_id and mx.club_id = public.my_club())  -- 0372: только свой клуб
+     where exists (select 1 from matches mx where mx.id = m.match_id and mx.club_id = public.my_club())  -- 0379: только свой клуб
        and m.method is distinct from 'import' -- 0276 (#1025): техническая строка 0071 не деньги
     union all
     select 'Взнос события', t.id, t.player_id, t.amount, t.paid_on, t.method, t.recorded_by, t.recorded_at, null
       from tournament_payments t
-     where exists (select 1 from tournaments tx where tx.id = t.tournament_id and tx.club_id = public.my_club())  -- 0372: только свой клуб
+     where exists (select 1 from tournaments tx where tx.id = t.tournament_id and tx.club_id = public.my_club())  -- 0379: только свой клуб
        and t.method is distinct from 'import' -- 0276 (#1025)
     union all
     select case sp.kind when 'equipment' then 'Экипировка' when 'individual' then 'Индивидуальное' when 'visit' then 'Доп. посещение' when 'own_visit' then 'Оплата за визит' when 'event' then 'Мероприятие' else 'Доп. занятие' end,
@@ -445,7 +445,7 @@ begin
                         when 'visit' then (select vg.location from sessions vs join groups vg on vg.id = vs.group_id where vs.id = sp.ref_id)
                         when 'own_visit' then (select vg.location from sessions vs join groups vg on vg.id = vs.group_id where vs.id = sp.ref_id) end
       from service_payments sp
-     where exists (select 1 from players px where px.id = sp.player_id and px.club_id = public.my_club())  -- 0372: только свой клуб
+     where exists (select 1 from players px where px.id = sp.player_id and px.club_id = public.my_club())  -- 0379: только свой клуб
        and sp.op <> 'opening_balance' and (sp.kind <> 'event' or exists (select 1 from club_events ce where ce.id = sp.ref_id and ce.club_id = club_event_current_club())) -- 0188: остатки до начала учёта не деньги периода; 0210: платежи мероприятий только своего клуба
   ), rows_f as (
     select s.*, case when s.method in ('Наличные', 'Перевод') then s.method else 'не указан' end as method_key
@@ -511,7 +511,7 @@ begin
           from tournament_payments tp join players pl on pl.id = tp.player_id join tournaments t on t.id = tp.tournament_id
          where tp.paid_on = p_day and tp.method is distinct from 'import' -- 0276 (#1025)
       ) x
-     where exists (select 1 from players px where px.id = x.player_id and px.club_id = public.my_club())  -- 0372: только свой клуб
+     where exists (select 1 from players px where px.id = x.player_id and px.club_id = public.my_club())  -- 0379: только свой клуб
        and (is_admin() or x.loc in (select la.location from location_admins la where la.user_id = current_user_id()))
   ), '[]'::jsonb);
 end $function$;
@@ -528,7 +528,7 @@ begin
   select p.* into ex from public.payments p
     join public.players pl on pl.id = p.player_id
     where p.recorded_by = me and p.request_id = req and p.player_id = pid
-      and pl.club_id = public.my_club()  -- 0372: только свой клуб
+      and pl.club_id = public.my_club()  -- 0379: только свой клуб
       and (public.is_admin() or (
         p.intake_branch is not null and public.is_location_admin(p.intake_branch)
         and pl.club_id = public.club_event_current_club()
