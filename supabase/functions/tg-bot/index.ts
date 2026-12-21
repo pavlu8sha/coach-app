@@ -104,7 +104,7 @@ Deno.serve(async (req: Request) => {
       }
       calls = waitlistCalls(update.callback_query, wl, result);
     } else if (LEADS && !isShared && SB_URL && SB_KEY) {
-      // заявки «Хочу в клуб» пока только у бота Kickstart: lead_submit не знает клуба общего бота
+      // заявки «Хочу в клуб» пока только у основного бота: lead_submit не знает клуба общего бота
       const from = update?.message?.from ?? update?.callback_query?.from;
       const tg = from?.id;
       if (typeof tg === 'number') {
