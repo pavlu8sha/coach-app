@@ -9,7 +9,7 @@ export interface TrainerOption { name: string; display_name: string; card: boole
 export async function loadTrainerOptions(): Promise<TrainerOption[] | null> {
   const r = await supabase.rpc('trainer_options');
   if (r.error) {
-    if (r.error.code === 'PGRST202' || /Could not find the function/.test(r.error.message)) return null;
+    if (r.error.code === 'PGRST202' || r.error.message.includes('Could not find the function')) return null;
     throw r.error;
   }
   if (!Array.isArray(r.data)) throw new Error('trainer options unavailable');

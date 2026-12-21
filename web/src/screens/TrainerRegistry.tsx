@@ -62,7 +62,7 @@ export default function TrainerRegistry() {
       try {
         const [r, n] = await Promise.all([supabase.rpc('trainer_list', { p_include_inactive: true }), supabase.rpc('trainer_names')]);
         if (r.error) throw r.error;
-        const missing = n.error && (n.error.code === 'PGRST202' || /Could not find the function/.test(n.error.message));
+        const missing = n.error && (n.error.code === 'PGRST202' || n.error.message.includes('Could not find the function'));
         if (n.error && !missing) throw n.error;
         if (!missing && (!Array.isArray(n.data?.cards) || !Array.isArray(n.data?.unbound))) throw new Error('registry unavailable');
         const result = r.data as Registry;
