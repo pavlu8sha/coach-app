@@ -22,25 +22,28 @@ begin
   drop table if exists public.club_profile;
 end $$;
 
+-- Б2 требует базы без клубов (новая установка); на полной базе после других тестов (откат 0360) эти проверки пропускаются.
+select not exists (select 1 from clubs) as empty \gset
+
 -- Б2: один клуб — Kickstart получает короткое название и эмблему.
 insert into clubs(id,name) values (pg_temp.uid(1),'Kickstart');
 select pg_temp.reapply();
 \i db/migrations/0359_club_profile.sql
 \i db/migrations/0360_club_profile_short_logo.sql
-select is((select short_title from club_profile), 'FC KickStart', 'Б2: короткое название Kickstart');
-select is((select logo_url from club_profile), '/img/club-logo.jpg', 'Б2: эмблема Kickstart');
+select case when :'empty'::boolean then is((select short_title from club_profile), 'FC KickStart', 'Б2: короткое название Kickstart') else skip('в базе уже есть клубы', 1) end;
+select case when :'empty'::boolean then is((select logo_url from club_profile), '/img/club-logo.jpg', 'Б2: эмблема Kickstart') else skip('в базе уже есть клубы', 1) end;
 -- повторный запуск не перезаписывает правки владельца
 update club_profile set short_title='Своё', logo_url=null;
 \i db/migrations/0360_club_profile_short_logo.sql
-select is((select short_title from club_profile), 'Своё', 'Б2: повторный запуск не трогает короткое название');
-select is((select logo_url from club_profile), null, 'Б2: повторный запуск не возвращает эмблему');
+select case when :'empty'::boolean then is((select short_title from club_profile), 'Своё', 'Б2: повторный запуск не трогает короткое название') else skip('в базе уже есть клубы', 1) end;
+select case when :'empty'::boolean then is((select logo_url from club_profile), null, 'Б2: повторный запуск не возвращает эмблему') else skip('в базе уже есть клубы', 1) end;
 
 -- Б2: два клуба — значений Kickstart нет.
 insert into clubs(id,name) values (pg_temp.uid(2),'Второй');
 select pg_temp.reapply();
 \i db/migrations/0359_club_profile.sql
 \i db/migrations/0360_club_profile_short_logo.sql
-select is((select count(*)::int from club_profile), 0, 'Б2: два клуба: паспорт не заполняется');
+select case when :'empty'::boolean then is((select count(*)::int from club_profile), 0, 'Б2: два клуба: паспорт не заполняется') else skip('в базе уже есть клубы', 1) end;
 
 -- Б3: права после пересоздания функций.
 select ok(not has_function_privilege('anon','public.club_profile()','execute'), 'Б3: anon не читает');
