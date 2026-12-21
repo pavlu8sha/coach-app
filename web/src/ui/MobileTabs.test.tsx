@@ -235,3 +235,58 @@ it.each([false, true])('M7: переход и настройка reduced motion 
     expect(animate).toHaveBeenCalledTimes(reduced ? 0 : 2);
   } finally { Reflect.deleteProperty(HTMLElement.prototype, 'animate'); }
 });
+
+describe('#1328: поле с клавиатурой на телефоне', () => {
+  it('меню снизу помечается is-typing только пока фокус в текстовом поле экрана', async () => {
+    setup();
+    const nav = screen.getByRole('navigation');
+    const input = screen.getByRole('textbox');
+    expect(nav).not.toHaveClass('is-typing');
+    act(() => { input.focus(); });
+    expect(nav).toHaveClass('is-typing');
+    await act(async () => { input.blur(); await Promise.resolve(); });
+    expect(nav).not.toHaveClass('is-typing');
+    // Флажок клавиатуру не открывает: меню остается.
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    screen.getByText('Список').appendChild(box);
+    act(() => { box.focus(); });
+    expect(nav).not.toHaveClass('is-typing');
+    // Поле вне экрана вкладок (например, в отдельном окне) меню не прячет.
+    const outside = document.createElement('input');
+    document.body.appendChild(outside);
+    try {
+      act(() => { outside.focus(); });
+      expect(nav).not.toHaveClass('is-typing');
+    } finally { outside.remove(); }
+  });
+
+  it('касание рядом с полем (ручки выделения, лупа) не снимает фокус и не меняет текст, дальний жест снимает', () => {
+    setup();
+    const input = screen.getByRole('textbox') as HTMLInputElement;
+    const list = screen.getByText('Список');
+    const rect = vi.spyOn(input, 'getBoundingClientRect').mockReturnValue({ left: 20, right: 370, top: 300, bottom: 344, width: 350, height: 44, x: 20, y: 300, toJSON: () => ({}) } as DOMRect);
+    const gesture = (startY: number) => {
+      act(() => { input.focus(); });
+      Object.defineProperty(document.documentElement, 'scrollTop', { configurable: true, value: 0 });
+      const start = { identifier: 3, clientX: 100, clientY: startY };
+      const end = { ...start, clientY: startY - 150 };
+      fireEvent.touchStart(list, { touches: [start] });
+      fireEvent.touchMove(list, { touches: [end] });
+      Object.defineProperty(document.documentElement, 'scrollTop', { configurable: true, value: 90 });
+      fireEvent.touchEnd(list, { changedTouches: [end], touches: [] });
+    };
+    try {
+      gesture(360);
+      expect(input).toHaveFocus();
+      gesture(290);
+      expect(input).toHaveFocus();
+      gesture(500);
+      expect(input).not.toHaveFocus();
+      expect(input).toHaveValue('текст');
+    } finally {
+      rect.mockRestore();
+      Reflect.deleteProperty(document.documentElement, 'scrollTop');
+    }
+  });
+});
