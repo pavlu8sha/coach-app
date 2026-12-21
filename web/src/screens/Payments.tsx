@@ -1,5 +1,5 @@
 import { watchLandscapePaymentSwipes } from '../lib/paymentLandscape';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { loadMyChildren } from '../lib/myChildren';
 import { loadPayMode, type PayMode } from '../lib/payMode';
 import { supabase } from '../lib/supabase';
@@ -16,6 +16,7 @@ interface Kid { id: string; name: string; months: { month: string; sum: number }
 interface Debt { player_id: string; month: string; tariff: number; paid: number; debt: number }
 // match, event, club_event: с 0292 (взносы матчей и событий, мероприятия клуба), подписи как в «Все долги»
 interface Due { player_id: string; kind: 'eq' | 'ind' | 'extra' | 'visit' | 'own_visit' | 'camp' | 'match' | 'event' | 'club_event'; title: string; on_date: string | null; due: number; paid: number; debt: number; confirmed_paid?: number | null; historical_paid?: number | null; waived?: number | null }
+interface PaymentSnapshot { userId: string; kids: Kid[]; debts: Debt[]; dues: Due[]; debtError: boolean }
 const KIND_NAME: Record<Due['kind'], string> = { eq: tr('Экипировка'), ind: tr('Индивидуальные и вратарские'), extra: tr('Дополнительные тренировки'), visit: tr('Доп. посещения'), own_visit: tr('Оплата за визит'), camp: tr('Сборы'), match: tr('Взносы матчей'), event: tr('Взносы событий'), club_event: tr('Мероприятия') };
 const TYPES_WITH_PAYMENT_STATUS = new Set<Due['kind']>(['ind', 'extra', 'visit', 'own_visit', 'match', 'event']);
 const confirmedPaid = (d: Due) => TYPES_WITH_PAYMENT_STATUS.has(d.kind) ? Number(d.confirmed_paid ?? 0) : d.paid;
@@ -46,53 +47,107 @@ const monthName = (iso: string) => {
 // Оплаты ребенка по месяцам (внесенные суммы) и долг по абонементу (docs/DEBT_RULES.md), если администратор включил его показ.
 export default function Payments() {
   useEffect(watchLandscapePaymentSwipes, []);
-  const [kids, setKids] = useState<Kid[] | null>(null);
-  const [debts, setDebts] = useState<Debt[]>([]);
-  const [dues, setDues] = useState<Due[]>([]);
+  const [snapshot, setSnapshot] = useState<PaymentSnapshot | null>(null);
+  const { kids, debts, dues, debtError } = snapshot ?? { kids: null, debts: [], dues: [], debtError: false };
   const [error, setError] = useState<string | null>(null);
-  const [debtError, setDebtError] = useState(false);
+  const [debtRetrying, setDebtRetrying] = useState(false);
+  const debtRetryInFlight = useRef(false);
+  const history = useRef<{ userId: string; monthsByChild: Map<string, Kid['months']> } | null>(null);
   const [reload, setReload] = useState(0);
   const navStore = useNavStore();
   // долг по экипировке: переход в «Профиль → Экипировка» (запись стека профиля, «Назад» возвращает в профиль)
   const openOrder = () => { navStore.push('profile', { screen: 'p.view', params: { v: 'equipment' } }); navStore.selectRoot('profile'); };
 
+  const retryDebt = () => {
+    if (debtRetryInFlight.current) return;
+    debtRetryInFlight.current = true;
+    setDebtRetrying(true);
+    setReload(n => n + 1);
+  };
+
   useEffect(() => {
-    setDebtError(false);
-    setDebts([]);
-    setDues([]);
-    void (async () => {
+    let live = true;
+    const clearHistory = () => {
+      history.current = null;
+      setSnapshot(null);
+    };
+    const fail = (message: string) => {
+      clearHistory();
+      setError(message);
+    };
+    const load = async () => {
       const who = await currentUserId();
-      if (who.error !== undefined) return setError(who.error);
+      if (!live) return;
+      if (who.error !== undefined) return fail(who.error);
       const me = who.id;
+      // An account change invalidates even an overlapping child ID; do not wait for link lookup.
+      if (history.current && history.current.userId !== me) clearHistory();
       const links = await loadMyChildren();
-      if (links.error) return setError(errMsg(links.error));
+      if (!live) return;
+      if (links.error) return fail(errMsg(links.error));
       const list: Kid[] = (links.kids ?? []).map(k => ({ id: k.player_id, name: k.full_name, months: [] }));
-      if (list.length) {
-        const pay = await supabase.from('payments').select('player_id, amount, paid_on, pay_month').in('player_id', list.map(k => k.id)).order('paid_on', { ascending: false }).limit(1000);
-        if (pay.error) return setError(errMsg(pay.error));
-        for (const k of list) {
+      if (!list.length) {
+        clearHistory();
+        setSnapshot({ userId: me, kids: [], debts: [], dues: [], debtError: false });
+        return;
+      }
+
+      const previous = history.current;
+      const ids = new Set(list.map(k => k.id));
+      // Повтор долга сохраняет видимую историю только для того же проверенного аккаунта и набора детей.
+      const reused = debtRetryInFlight.current && previous?.userId === me && previous.monthsByChild.size === ids.size &&
+        [...ids].every(id => previous.monthsByChild.has(id)) ? previous.monthsByChild : null;
+      if (!reused) clearHistory();
+
+      const [paymentResult, modeResult, debtResult, duesResult] = await Promise.allSettled([
+        reused ? null : supabase.from('payments').select('player_id, amount, paid_on, pay_month').in('player_id', [...ids]).order('paid_on', { ascending: false }).limit(1000),
+        Promise.allSettled(list.map(k => loadPayMode(k.id))),
+        supabase.rpc('parent_debts'),
+        supabase.rpc('parent_dues_with_payment_status'),
+      ] as const);
+      if (!live) return;
+
+      if (paymentResult.status === 'rejected') return fail(errMsg(paymentResult.reason));
+      const payment = paymentResult.value;
+      if (payment?.error) return fail(errMsg(payment.error));
+      const rows = (payment?.data ?? []) as { player_id: string; amount: number | string; paid_on: string; pay_month?: string | null }[];
+      let payFailed = false;
+      for (const [index, k] of list.entries()) {
+        if (reused) {
+          k.months = reused.get(k.id)!;
+        } else {
           const byMonth = new Map<string, number>();
-          for (const p of (pay.data ?? []) as { player_id: string; amount: number | string; paid_on: string; pay_month?: string | null }[]) {
+          for (const p of rows) {
             if (p.player_id !== k.id) continue;
             const month = p.pay_month ?? p.paid_on.slice(0, 7) + '-01';
             byMonth.set(month, (byMonth.get(month) ?? 0) + Number(p.amount));
           }
           k.months = [...byMonth.entries()].map(([month, sum]) => ({ month, sum })).sort((a, b) => (a.month < b.month ? 1 : -1));
         }
+        const mode = modeResult.status === 'fulfilled' ? modeResult.value[index] : undefined;
+        // Сбой чтения типа оплаты не означает, что оплаты за визит нет.
+        if (mode?.status === 'fulfilled') k.pay = mode.value; else payFailed = true;
       }
-      // Тип оплаты ребенка: сбой чтения не должен выглядеть как «оплаты за визит нет»
-      let payFailed = false;
-      for (const k of list) {
-        try { k.pay = await loadPayMode(k.id); } catch { payFailed = true; }
+
+      const d = debtResult.status === 'fulfilled' ? debtResult.value : null;
+      const o = duesResult.status === 'fulfilled' ? duesResult.value : null;
+      history.current = { userId: me, monthsByChild: new Map(list.map(k => [k.id, k.months])) };
+      // Первый показ и повтор обновляют экран одним снимком, без промежуточных пустых сумм.
+      setSnapshot({
+        userId: me,
+        kids: list,
+        debts: d && !d.error ? ((d.data ?? []) as Debt[]).map(r => ({ ...r, tariff: Number(r.tariff), paid: Number(r.paid), debt: Number(r.debt) })).filter(r => r.debt > 0) : [],
+        dues: o && !o.error ? ((o.data ?? []) as Due[]).map(x => ({ ...x, due: Number(x.due), paid: Number(x.paid), debt: Number(x.debt), waived: Number(x.waived ?? 0) })) : [],
+        debtError: !d || !o || Boolean(d.error || o.error || payFailed),
+      });
+    };
+    void load().catch(e => { if (live) fail(errMsg(e)); }).finally(() => {
+      if (live && debtRetryInFlight.current) {
+        debtRetryInFlight.current = false;
+        setDebtRetrying(false);
       }
-      setKids(list);
-      // Долги загружаются отдельно от истории платежей. Ошибка не должна выглядеть как отсутствие задолженности.
-      const d = await supabase.rpc('parent_debts');
-      const o = await supabase.rpc('parent_dues_with_payment_status');
-      if (!o.error) setDues(((o.data ?? []) as Due[]).map(x => ({ ...x, due: Number(x.due), paid: Number(x.paid), debt: Number(x.debt), waived: Number(x.waived ?? 0) })));
-      if (!d.error) setDebts(((d.data ?? []) as Debt[]).map(r => ({ ...r, tariff: Number(r.tariff), paid: Number(r.paid), debt: Number(r.debt) })).filter(r => r.debt > 0));
-      if (d.error || o.error || payFailed) setDebtError(true);
-    })();
+    });
+    return () => { live = false; };
   }, [reload]);
 
   return (
@@ -111,7 +166,9 @@ export default function Payments() {
         <section className="ks-card" role="alert" aria-live="polite">
           <h2>{tr('Не удалось загрузить задолженность')}</h2>
           <p className="muted">{tr('История внесенных платежей показана ниже, но сведения о долгах могут быть неполными. Проверьте соединение и повторите загрузку.')}</p>
-          <button type="button" onClick={() => { setError(null); setReload(n => n + 1); }}>{tr('Повторить загрузку')}</button>
+          <button type="button" className="ks-btn secondary" disabled={debtRetrying} aria-busy={debtRetrying} onClick={retryDebt}>
+            {debtRetrying ? tr('Загрузка…') : tr('Повторить загрузку')}
+          </button>
         </section>
       )}
       {kids.map(k => {
@@ -139,7 +196,7 @@ export default function Payments() {
         for (const [m, v] of visitMonths) addMark('own_visit', tr('Визиты · {x}', { x: monthName(m) }), v.historical);
         const waivedDues = otherDues.filter(d => waivedSum(d) > 0);
         return (
-        <section className="ks-card" key={k.id}>
+        <section className="ks-card" key={JSON.stringify([snapshot?.userId, k.id])}>
           <h2>{k.name}</h2>
           {modeLine && <p className="muted">{modeLine}</p>}
           {(debts.some(d => d.player_id === k.id) || dues.some(d => d.player_id === k.id && d.debt > 0)) && (
