@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { fake } from '../test/fakeSupabase';
+import { fake, supabase } from '../test/fakeSupabase';
 import CoachMatches from './CoachMatches';
 import { NavProvider, NavRoot, resetDetachedNav, useNav } from '../nav';
 
@@ -2256,6 +2256,24 @@ describe('«Матчи»: архив по страницам (#847)', () => {
     expect(screen.queryByRole('button', { name: 'Показать еще' })).toBeNull();
   });
 
+  it.each([
+    { from: 'администратор', initiallyAdmin: true },
+    { from: 'назначение на команду', initiallyAdmin: false },
+  ])('закрывает карточку после изменения области команд ($from)', async ({ initiallyAdmin }) => {
+    const oldGroups = [{ id: 'a', name: 'U7' }];
+    const newGroups = [{ id: 'b', name: 'U9' }];
+    fake.db.matches = [row(1, 'U7'), row(2, 'U9')];
+    const view = render(<CoachMatches groups={oldGroups} admin={initiallyAdmin} />);
+    fireEvent.click(await screen.findByText('Архив 1'));
+    expect(await screen.findByLabelText('Соперник')).toHaveValue('Архив 1');
+
+    view.rerender(<CoachMatches groups={newGroups} />);
+    expect(screen.queryByDisplayValue('Архив 1')).toBeNull();
+    expect(await screen.findByText('Архив 2')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Соперник')).toBeNull();
+    expect(archive(1)).toBeNull();
+  });
+
   it('не смешивает ответ старой страницы с новой группой', async () => {
     fake.db.matches = [...Array.from({ length: 62 }, (_, i) => row(i + 1)), row(100, 'U11')];
     const view = render(<CoachMatches groups={groups} />);
@@ -2268,6 +2286,51 @@ describe('«Матчи»: архив по страницам (#847)', () => {
     await act(async () => { pending.release(); });
     expect(archive(1)).toBeNull();
     expect(archive(62)).toBeNull();
+  });
+
+  it('медленный или недоступный список команд не блокирует матчи и возврат на все команды', async () => {
+    fake.db.matches = [row(1, 'U7'), row(2, 'U9')];
+    const pending = fake.hold('matches');
+    render(<CoachMatches groups={groups} admin />);
+    try {
+      expect(await screen.findByText('Архив 1')).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText('Команда'), { target: { value: 'U7' } });
+      expect(await screen.findByText('Архив 1')).toBeInTheDocument();
+      expect(archive(2)).toBeNull();
+      await act(async () => { pending.release({ error: { message: 'offline' } }); });
+      expect(await screen.findByRole('button', { name: 'Повторить загрузку' })).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText('Команда'), { target: { value: '' } });
+      expect(await screen.findByText('Архив 2')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Повторить загрузку' }));
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Повторить загрузку' })).toBeNull());
+    } finally { await act(async () => { pending.release(); }); }
+  });
+
+  it('не читает весь каталог при переключении команды и в ограниченном тренерском списке', async () => {
+    fake.db.matches = [row(1, 'U7'), row(2, 'U9')];
+    const from = supabase.from.bind(supabase);
+    let catalogs = 0;
+    const spy = vi.spyOn(supabase, 'from').mockImplementation((...args: unknown[]) => {
+      const q = from(...args);
+      const select = q.select.bind(q);
+      q.select = (...cols: unknown[]) => {
+        if (args[0] === 'matches' && cols[0] === 'team') catalogs++;
+        return select(...cols);
+      };
+      return q;
+    });
+    try {
+      const view = render(<CoachMatches groups={groups} admin />);
+      await screen.findByText('Архив 2');
+      expect(catalogs).toBe(1);
+      fireEvent.change(screen.getByLabelText('Команда'), { target: { value: 'U7' } });
+      await screen.findByText('Архив 1');
+      expect(catalogs).toBe(1);
+      view.rerender(<CoachMatches groups={groups} />);
+      await screen.findByText('Архив 2');
+      expect(catalogs).toBe(1);
+      expect(screen.queryByLabelText('Команда')).toBeNull();
+    } finally { spy.mockRestore(); }
   });
 
   it('архивная команда с матчами остается доступной в фильтре', async () => {

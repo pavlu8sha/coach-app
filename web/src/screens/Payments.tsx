@@ -1,3 +1,4 @@
+import { watchLandscapePaymentSwipes } from '../lib/paymentLandscape';
 import { useEffect, useState } from 'react';
 import { loadMyChildren } from '../lib/myChildren';
 import { loadPayMode, type PayMode } from '../lib/payMode';
@@ -14,11 +15,13 @@ import ParentPaymentHistory from './ParentPaymentHistory';
 interface Kid { id: string; name: string; months: { month: string; sum: number }[]; pay?: PayMode | null }
 interface Debt { player_id: string; month: string; tariff: number; paid: number; debt: number }
 // match, event, club_event: с 0292 (взносы матчей и событий, мероприятия клуба), подписи как в «Все долги»
-interface Due { player_id: string; kind: 'eq' | 'ind' | 'extra' | 'visit' | 'own_visit' | 'camp' | 'match' | 'event' | 'club_event'; title: string; on_date: string | null; due: number; paid: number; debt: number; confirmed_paid?: number | null; historical_paid?: number | null }
+interface Due { player_id: string; kind: 'eq' | 'ind' | 'extra' | 'visit' | 'own_visit' | 'camp' | 'match' | 'event' | 'club_event'; title: string; on_date: string | null; due: number; paid: number; debt: number; confirmed_paid?: number | null; historical_paid?: number | null; waived?: number | null }
 const KIND_NAME: Record<Due['kind'], string> = { eq: tr('Экипировка'), ind: tr('Индивидуальные и вратарские'), extra: tr('Дополнительные тренировки'), visit: tr('Доп. посещения'), own_visit: tr('Оплата за визит'), camp: tr('Сборы'), match: tr('Взносы матчей'), event: tr('Взносы событий'), club_event: tr('Мероприятия') };
 const TYPES_WITH_PAYMENT_STATUS = new Set<Due['kind']>(['ind', 'extra', 'visit', 'own_visit', 'match', 'event']);
 const confirmedPaid = (d: Due) => TYPES_WITH_PAYMENT_STATUS.has(d.kind) ? Number(d.confirmed_paid ?? 0) : d.paid;
 const historicalPaid = (d: Due) => Number(d.historical_paid ?? 0);
+/** Закрыто без оплаты (#723, 0351): не деньги и не долг; до миграции колонки нет. */
+const waivedSum = (d: Due) => Number(d.waived ?? 0);
 const fmt = (iso: string | null) => (iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(0, 4) : '');
 
 /** 1 визит, 2–4 визита, 5+ визитов. */
@@ -42,6 +45,7 @@ const monthName = (iso: string) => {
 
 // Оплаты ребенка по месяцам (внесенные суммы) и долг по абонементу (docs/DEBT_RULES.md), если администратор включил его показ.
 export default function Payments() {
+  useEffect(watchLandscapePaymentSwipes, []);
   const [kids, setKids] = useState<Kid[] | null>(null);
   const [debts, setDebts] = useState<Debt[]>([]);
   const [dues, setDues] = useState<Due[]>([]);
@@ -85,14 +89,14 @@ export default function Payments() {
       // Долги загружаются отдельно от истории платежей. Ошибка не должна выглядеть как отсутствие задолженности.
       const d = await supabase.rpc('parent_debts');
       const o = await supabase.rpc('parent_dues_with_payment_status');
-      if (!o.error) setDues(((o.data ?? []) as Due[]).map(x => ({ ...x, due: Number(x.due), paid: Number(x.paid), debt: Number(x.debt) })));
+      if (!o.error) setDues(((o.data ?? []) as Due[]).map(x => ({ ...x, due: Number(x.due), paid: Number(x.paid), debt: Number(x.debt), waived: Number(x.waived ?? 0) })));
       if (!d.error) setDebts(((d.data ?? []) as Debt[]).map(r => ({ ...r, tariff: Number(r.tariff), paid: Number(r.paid), debt: Number(r.debt) })).filter(r => r.debt > 0));
       if (d.error || o.error || payFailed) setDebtError(true);
     })();
   }, [reload]);
 
   return (
-    <main className="page">
+    <main className="page ks-parent-payments">
       <h1>{tr('Оплата')}</h1>
       <PaymentInfo />
       {error ? (
@@ -113,12 +117,12 @@ export default function Payments() {
       {kids.map(k => {
         const modeLine = payModeLine(k.pay, new Date().toLocaleDateString('en-CA'));
         // визиты за плату по месяцам занятия: число, начислено, внесено (parent_dues вида own_visit)
-        const byMonth = new Map<string, { n: number; due: number; confirmed: number; historical: number; debt: number }>();
+        const byMonth = new Map<string, { n: number; due: number; confirmed: number; historical: number; debt: number; waived: number }>();
         for (const d of dues) {
           if (d.player_id !== k.id || d.kind !== 'own_visit' || !d.on_date) continue;
           const m = d.on_date.slice(0, 7) + '-01';
-          const cur = byMonth.get(m) ?? { n: 0, due: 0, confirmed: 0, historical: 0, debt: 0 };
-          byMonth.set(m, { n: cur.n + 1, due: cur.due + d.due, confirmed: cur.confirmed + confirmedPaid(d), historical: cur.historical + historicalPaid(d), debt: cur.debt + d.debt });
+          const cur = byMonth.get(m) ?? { n: 0, due: 0, confirmed: 0, historical: 0, debt: 0, waived: 0 };
+          byMonth.set(m, { n: cur.n + 1, due: cur.due + d.due, confirmed: cur.confirmed + confirmedPaid(d), historical: cur.historical + historicalPaid(d), debt: cur.debt + d.debt, waived: cur.waived + waivedSum(d) });
         }
         const visitMonths = [...byMonth.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1));
         const otherDues = dues.filter(d => d.player_id === k.id && d.kind !== 'own_visit');
@@ -133,6 +137,7 @@ export default function Payments() {
         };
         for (const d of otherDues) addMark(d.kind, d.title, historicalPaid(d));
         for (const [m, v] of visitMonths) addMark('own_visit', tr('Визиты · {x}', { x: monthName(m) }), v.historical);
+        const waivedDues = otherDues.filter(d => waivedSum(d) > 0);
         return (
         <section className="ks-card" key={k.id}>
           <h2>{k.name}</h2>
@@ -164,13 +169,13 @@ export default function Payments() {
             </div>
           )}
           <ParentPaymentHistory player={k.id} name={k.name} />
-          {(visitMonths.length > 0 || confirmed.length > 0 || k.months.length > 0) && <details>
+          {(visitMonths.length > 0 || confirmed.length > 0 || waivedDues.length > 0 || k.months.length > 0) && <details>
             <summary className="ks-slot ks-disclosure"><b className="ks-slot-main">{tr('Сводка начислений и оплат')}</b></summary>
             <p className="muted">{tr('Итоги по начислениям, не отдельные платежи.')}</p>
           {visitMonths.map(([m, v]) => (
             <div className="ks-slot" key={`v${m}`}>
-              <span className="ks-slot-main">{tr('Визиты · {x}', { x: monthName(m) })}<br /><span className="muted">{tr('{x}, начислено {x2}', { x: visitsWord(v.n), x2: gel(v.due) })}</span></span>
-              {(v.debt > 0 || v.historical === 0 || v.confirmed > 0) && <Pill tone={v.debt > 0 ? 'warning' : 'success'} dot>{v.debt === 0 ? gel(v.confirmed) : tr('{x} из {x2}', { x: Number.isInteger(v.confirmed) ? v.confirmed : v.confirmed.toFixed(2), x2: gel(v.due) })}</Pill>}
+              <span className="ks-slot-main">{tr('Визиты · {x}', { x: monthName(m) })}<br /><span className="muted">{tr('{x}, начислено {x2}', { x: visitsWord(v.n), x2: gel(v.due) })}{v.waived > 0 ? tr(', закрыто без оплаты {x}', { x: gel(v.waived) }) : ''}</span></span>
+              {(v.debt > 0 || (v.historical === 0 && v.waived === 0) || v.confirmed > 0) && <Pill tone={v.debt > 0 ? 'warning' : 'success'} dot>{v.debt === 0 ? gel(v.confirmed) : tr('{x} из {x2}', { x: Number.isInteger(v.confirmed) ? v.confirmed : v.confirmed.toFixed(2), x2: gel(v.due) })}</Pill>}
             </div>
           ))}
           {confirmed.length > 0 && (
@@ -180,6 +185,17 @@ export default function Payments() {
                 <div className="ks-slot" key={d.kind + i}>
                   <span>{d.title}{d.on_date ? ` · ${fmt(d.on_date)}` : ''}</span>
                   <Pill tone="success" dot>{gel(confirmedPaid(d))}</Pill>
+                </div>
+              ))}
+            </div>
+          )}
+          {waivedDues.length > 0 && (
+            <div>
+              <h3>{tr('Закрыто без оплаты')}</h3>
+              {waivedDues.map((d, i) => (
+                <div className="ks-slot" key={d.kind + i}>
+                  <span className="ks-slot-main">{d.title}{d.on_date ? ` · ${fmt(d.on_date)}` : ''}</span>
+                  <Pill tone="success" dot>{tr('Закрыто без оплаты: {x}', { x: gel(waivedSum(d)) })}</Pill>
                 </div>
               ))}
             </div>

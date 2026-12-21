@@ -22,13 +22,15 @@ const due = (player_id: string, full_name: string, debt: number, kind = 'sub') =
   player_id, full_name, player_status: 'active', group_name: 'U9-A', kind, ref_id: kind + player_id + debt, detail: null, extra: null,
   on_date: '2026-11-01', location: null, due: debt, paid: 0, debt,
 });
+const summary = (count: number, total: number) => [{ debtor_count: count, debt_total: total }];
 const DUES = [due('p1', 'Аня', 100), due('p1', 'Аня', 50.5, 'eq'), due('p2', 'Боря', 30), due('p3', 'Вера', 0)];
 
 beforeEach(() => {
   resetAttentionCache();
   fake.db.trials = [{ id: 't1', status: 'new' }, { id: 't2', status: 'new' }, { id: 't3', status: 'contacted' }];
   fake.db.booking_cancellations = [{ id: 'c1', status: 'awaiting' }, { id: 'c2', status: 'refunded' }];
-  fake.rpc.club_dues = () => DUES;
+  fake.rpc.club_dues = () => DUES; // список по клику, не источник для итогового числа
+  fake.rpc.attention_debt_summary = () => summary(2, 180.5);
   fake.rpc.notifications_failed_recent = () => 3;
 });
 
@@ -39,9 +41,30 @@ describe('loadSignals: счет из уже хранимых данных', () =
     expect(s[2].sum).toBe(180.5);
   });
 
+  it('итог свыше 1000 строк приходит одним агрегатом, а не из обрезанного списка', async () => {
+    fake.rpc.club_dues = () => Array.from({ length: 1000 }, (_, i) => due(String(i), 'Игрок', 1.25));
+    fake.rpc.attention_debt_summary = () => [{ debtor_count: '1001', debt_total: '1253.60' }];
+    expect((await loadSignals())[2]).toMatchObject({ id: 'debts', count: 1001, sum: 1253.6, error: null });
+    expect(fake.rpcCalls('club_dues')).toHaveLength(0);
+  });
+
+  it('до миграции 0350 явно показывает недоступную сводку без неполного HTTP-списка и нуля', async () => {
+    fake.rpc.attention_debt_summary = () => ({ error: { code: 'PGRST202', message: 'missing RPC' } });
+    more();
+    const b = await block();
+    expect(await within(b).findByText(/сводка долгов еще не установлена в базе \(миграция 0350\)/)).toBeInTheDocument();
+    expect(within(b).getByText('Новые заявки')).toBeInTheDocument();
+    expect(fake.rpcCalls('club_dues')).toHaveLength(0);
+  });
+
+  it.each([null, [], [{ debtor_count: 2, debt_total: null }], summary(0, 2)].map(response => [response] as const))('неверный ответ сводки %j не превращается в нулевой итог', async (response) => {
+    fake.rpc.attention_debt_summary = () => response;
+    expect((await loadSignals())[2]).toMatchObject({ count: null, error: 'Нет данных' });
+  });
+
   it('сбой одного источника — ошибка этой строки, а не ноль; остальные считаются', async () => {
     fake.errors.trials = 'permission denied for table trials';
-    fake.rpc.club_dues = () => ({ error: { message: 'boom' } });
+    fake.rpc.attention_debt_summary = () => ({ error: { message: 'boom' } });
     const s = await loadSignals();
     expect(s[0]).toMatchObject({ id: 'leads', count: null });
     expect(s[0].error).toBeTruthy();
@@ -64,43 +87,43 @@ describe('loadSignals: счет из уже хранимых данных', () =
     expect(s[1].error).toBeTruthy();
   });
 
-  it('сводка долгов держится 5 минут: повторное открытие не пересчитывает club_dues, «повторить» пересчитывает', async () => {
+  it('сводка долгов держится 5 минут: повторное открытие не пересчитывает сводку, «повторить» пересчитывает', async () => {
     await loadSignals();
     await loadSignals();
-    expect(fake.rpcCalls('club_dues')).toHaveLength(1);
+    expect(fake.rpcCalls('attention_debt_summary')).toHaveLength(1);
     await loadSignals(true);
-    expect(fake.rpcCalls('club_dues')).toHaveLength(2);
+    expect(fake.rpcCalls('attention_debt_summary')).toHaveLength(2);
   });
 
   it('выход и смена пользователя забывают сводку долгов: новый администратор не видит чужие числа', async () => {
     attentionAuthEvent('SIGNED_IN', { user: { id: 'admin-a' } });
     expect((await loadSignals())[2]).toMatchObject({ count: 2 });
     attentionAuthEvent('SIGNED_OUT', null);
-    fake.rpc.club_dues = () => [due('p9', 'Гоша', 10)];
+    fake.rpc.attention_debt_summary = () => summary(1, 10);
     attentionAuthEvent('SIGNED_IN', { user: { id: 'admin-b' } });
     expect((await loadSignals())[2]).toMatchObject({ count: 1, sum: 10 });
-    expect(fake.rpcCalls('club_dues')).toHaveLength(2);
+    expect(fake.rpcCalls('attention_debt_summary')).toHaveLength(2);
     // смена пользователя без события выхода тоже сбрасывает кэш
-    fake.rpc.club_dues = () => DUES;
+    fake.rpc.attention_debt_summary = () => summary(2, 180.5);
     attentionAuthEvent('SIGNED_IN', { user: { id: 'admin-a' } });
     expect((await loadSignals())[2]).toMatchObject({ count: 2 });
-    expect(fake.rpcCalls('club_dues')).toHaveLength(3);
+    expect(fake.rpcCalls('attention_debt_summary')).toHaveLength(3);
   });
 
   it('ответ, пришедший после выхода, не попадает в кэш следующего пользователя', async () => {
     attentionAuthEvent('SIGNED_IN', { user: { id: 'admin-a' } });
-    fake.rpc.club_dues = () => { attentionAuthEvent('SIGNED_OUT', null); return DUES; };
+    fake.rpc.attention_debt_summary = () => { attentionAuthEvent('SIGNED_OUT', null); return summary(2, 180.5); };
     await loadSignals();
-    fake.rpc.club_dues = () => [];
+    fake.rpc.attention_debt_summary = () => summary(0, 0);
     attentionAuthEvent('SIGNED_IN', { user: { id: 'admin-b' } });
     expect((await loadSignals())[2]).toMatchObject({ count: 0 });
-    expect(fake.rpcCalls('club_dues')).toHaveLength(2);
+    expect(fake.rpcCalls('attention_debt_summary')).toHaveLength(2);
   });
 
   it('ошибка сводки долгов не кэшируется', async () => {
-    fake.rpc.club_dues = () => ({ error: { message: 'boom' } });
+    fake.rpc.attention_debt_summary = () => ({ error: { message: 'boom' } });
     await loadSignals();
-    fake.rpc.club_dues = () => DUES;
+    fake.rpc.attention_debt_summary = () => summary(2, 180.5);
     expect((await loadSignals())[2]).toMatchObject({ count: 2, error: null });
   });
 });
@@ -119,7 +142,7 @@ describe('блок в «Еще»', () => {
   it('дел нет — короткая строка, а не пустота', async () => {
     fake.db.trials = [];
     fake.db.booking_cancellations = [];
-    fake.rpc.club_dues = () => [];
+    fake.rpc.attention_debt_summary = () => summary(0, 0);
     fake.rpc.notifications_failed_recent = () => 0;
     more();
     const b = await block();
@@ -172,5 +195,59 @@ describe('блок в «Еще»', () => {
     expect(notifyTarget(() => false)).toBeUndefined();
     expect(notifyTarget(id => id === 'journal')).toEqual({ section: 'journal', ui: [] });
     expect(TARGETS.notify).toEqual(notifyTarget());
+  });
+});
+
+describe('без прыжка при загрузке (18.12.2026)', () => {
+  const status = () => screen.getByRole('status', { name: 'Проверяю заявки, отмены, долги и уведомления…' });
+
+  it('первое открытие: заглушка из двух строк геометрии ListRow, а не строка текста; потом сами строки', async () => {
+    more();
+    const s = status();
+    expect(s.querySelectorAll('.ks-skel')).toHaveLength(2);
+    expect(s.closest('.ks-attention')).not.toBeNull();
+    const b = await block();
+    expect(await within(b).findByText('Долги игроков')).toBeInTheDocument();
+    expect(within(b).queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('повторное открытие «Еще»: строки видны в первом кадре и тихо обновляются', async () => {
+    const first = more();
+    expect(await screen.findByText('Долги игроков')).toBeInTheDocument();
+    first.unmount();
+    fake.rpc.notifications_failed_recent = () => 5;
+    more();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByText('Долги игроков')).toBeInTheDocument();
+    expect(screen.getByText('3')).toBeInTheDocument();
+    expect(await screen.findByText('5')).toBeInTheDocument();
+  });
+
+  it('выход и вход другим администратором: строк прежнего нет ни в одном кадре', async () => {
+    attentionAuthEvent('SIGNED_IN', { user: { id: 'admin-a' } });
+    const first = more();
+    expect(await screen.findByText('Новые заявки')).toBeInTheDocument();
+    first.unmount();
+    attentionAuthEvent('SIGNED_OUT', null);
+    fake.db.trials = [];
+    attentionAuthEvent('SIGNED_IN', { user: { id: 'admin-b' } });
+    more();
+    expect(status()).toBeInTheDocument();
+    expect(screen.queryByText('Новые заявки')).not.toBeInTheDocument();
+    expect(await screen.findByText('Долги игроков')).toBeInTheDocument();
+    expect(screen.queryByText('Новые заявки')).not.toBeInTheDocument();
+  });
+
+  it('ответ, пришедший после выхода, не запоминается для следующего пользователя', async () => {
+    attentionAuthEvent('SIGNED_IN', { user: { id: 'admin-a' } });
+    fake.rpc.notifications_failed_recent = () => { attentionAuthEvent('SIGNED_OUT', null); return 3; };
+    const first = more();
+    expect(await screen.findByText('Новые заявки')).toBeInTheDocument();
+    first.unmount();
+    fake.rpc.notifications_failed_recent = () => 3;
+    attentionAuthEvent('SIGNED_IN', { user: { id: 'admin-b' } });
+    more();
+    expect(status()).toBeInTheDocument();
+    expect(screen.queryByText('Новые заявки')).not.toBeInTheDocument();
   });
 });

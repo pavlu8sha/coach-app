@@ -155,13 +155,13 @@ describe('Запись на занятия', () => {
     expect(await screen.findByText('Занятий для записи пока нет')).toBeInTheDocument();
   });
 
-  it('ребенок не в статусе «Занимается»: понятное сообщение', async () => {
+  it('ребенок не в статусе «Активный»: понятное сообщение', async () => {
     fake.db.player_guardians = [{ user_id: 'u', consent_revoked_at: null, players: { id: 'p1', full_name: 'Аня Первая' } }];
     fake.rpc.booking_board = () => board([], []);
     fake.rpc.booking_signup = () => ({ error: { message: 'player not active' } });
     render(<Booking />);
     fireEvent.click(await screen.findByRole('button', { name: 'Записать: Аня Первая' }));
-    expect(await screen.findByText(/ребенок сейчас не в статусе «Занимается»/)).toBeInTheDocument();
+    expect(await screen.findByText(/ребенок сейчас не в статусе «Активный»/)).toBeInTheDocument();
   });
 
   it('дополнительная для целевых групп: кнопка записи только у допущенных детей', async () => {
@@ -351,6 +351,40 @@ describe('#765: загрузка связанных детей', () => {
     render(<Booking />);
     expect(await screen.findByRole('button', { name: signupBtn })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Записать: Боря Второй' })).toBeNull();
+  });
+});
+
+describe('#1295: семья с бывшим игроком', () => {
+  const kid = (id: string, name: string, status: string) => ({ player_id: id, full_name: name, group_id: null, group_name: null, status });
+
+  it('Б1: привязан только бывший игрок: «нет активных детей», а не «не привязан ни один»; записать некого', async () => {
+    fake.rpc.my_children = () => [kid('p1', 'Аня Первая', 'inactive')];
+    fake.rpc.booking_board = () => board();
+    render(<Booking />);
+    expect(await screen.findByText(/Нет активных детей для записи/)).toBeInTheDocument();
+    expect(screen.queryByText(/не привязан ни один ребенок/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Записать:/ })).toBeNull();
+  });
+
+  it('Б2: активный и бывший: активного можно записать, бывшего нет, пустой подсказки нет', async () => {
+    fake.rpc.my_children = () => [kid('p1', 'Аня Первая', 'active'), kid('p2', 'Боря Второй', 'inactive')];
+    fake.rpc.booking_board = () => board();
+    render(<Booking />);
+    expect(await screen.findByRole('button', { name: 'Записать: Аня Первая' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Записать: Боря Второй' })).toBeNull();
+    expect(screen.queryByText(/Нет активных детей для записи/)).toBeNull();
+    expect(screen.queryByText(/не привязан ни один ребенок/)).toBeNull();
+  });
+
+  it('Б3: EN: подсказка про бывших переведена', async () => {
+    const { setLangForTests } = await import('../i18n');
+    setLangForTests('en');
+    try {
+      fake.rpc.my_children = () => [kid('p1', 'Аня Первая', 'inactive')];
+      fake.rpc.booking_board = () => board();
+      render(<Booking />);
+      expect(await screen.findByText(/No active children to book/)).toBeInTheDocument();
+    } finally { setLangForTests(null); }
   });
 });
 

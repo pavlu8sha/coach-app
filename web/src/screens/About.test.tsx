@@ -9,7 +9,7 @@ describe('«О клубе» для гостя', () => {
   it('действующая семья переходит к выбору роли без заявки', () => {
     let choosing = false;
     render(<About role="guest" onChangeRole={() => { choosing = true; }} />);
-    open('Уже занимаемся — выбрать роль');
+    open(/^Выбрать роль/);
     expect(choosing).toBe(true);
     expect(fake.rpcCalls('lead_submit_trial')).toHaveLength(0);
   });
@@ -17,7 +17,7 @@ describe('«О клубе» для гостя', () => {
   it('главный экран: плитки разделов, запись на пробную и канал', () => {
     render(<About role="guest" onChangeRole={() => undefined} />);
     expect(screen.getByText('2–9 января · Hotel Surami')).toBeInTheDocument();
-    for (const t of [/Winter Camp 2027/, /^Филиалы/, /^Чемпионаты/, /^Индивидуальные/, /^Вратарские/]) {
+    for (const t of [/Winter Camp 2027/, /^Все филиалы/, /^Чемпионаты/, /^Индивидуальные/, /^Вратарские/]) {
       expect(screen.getByRole('button', { name: t })).toBeInTheDocument();
     }
     expect(screen.getByRole('button', { name: 'Записаться на пробную' })).toBeInTheDocument();
@@ -32,8 +32,8 @@ describe('«О клубе» для гостя', () => {
     unmount();
     render(<About role="parent" onChangeRole={() => undefined} onBack={() => undefined} />);
     expect(screen.getByRole('button', { name: /^Экипировка/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Филиалы/ })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Сменить роль' })).toBeNull();
+    expect(screen.getByRole('button', { name: /^Все филиалы/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Сменить роль/ })).toBeNull();
   });
 
   it('гостю открываются материалы клуба и возвращаются назад', async () => {
@@ -48,14 +48,14 @@ describe('«О клубе» для гостя', () => {
 
   it('раздел «Филиалы» и возврат назад', () => {
     render(<About role="guest" onChangeRole={() => undefined} />);
-    open(/^Филиалы/);
+    open(/^Все филиалы/);
     expect(screen.getByRole('heading', { name: 'Филиалы' })).toBeInTheDocument();
     expect(screen.getByText('Red Garden')).toBeInTheDocument();
     const maps = screen.getAllByRole('link', { name: 'Открыть на карте' });
     expect(maps).toHaveLength(3);
     expect(maps[0]).toHaveAttribute('href', 'https://www.google.com/maps?q=41.724328,44.755409');
     fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
-    expect(screen.getByRole('button', { name: /^Филиалы/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Все филиалы/ })).toBeInTheDocument();
   });
 
   it('чемпионаты, индивидуальные, вратарские, экипировка и сборы открываются отдельно', () => {
@@ -163,7 +163,7 @@ describe('«О клубе» для гостя', () => {
   it('ребенок кнопки записи на пробную не видит (#235)', () => {
     render(<About role="child" onChangeRole={() => undefined} />);
     expect(screen.queryByRole('button', { name: 'Записаться на пробную' })).toBeNull();
-    expect(screen.getByRole('button', { name: /^Филиалы/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Все филиалы/ })).toBeInTheDocument();
   });
 
   it('лимит заявок: понятное сообщение', async () => {
@@ -208,7 +208,7 @@ describe('#1220 одна кнопка записи и «Мои заявки»', 
     expect(screen.queryByRole('button', { name: 'Мои заявки' })).toBeNull();
     expect(screen.queryByText('Не удалось проверить ваши заявки')).toBeNull();
     expect(screen.getByRole('link', { name: 'Написать администратору' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Уже занимаемся — выбрать роль' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Выбрать роль/ })).toBeInTheDocument();
   });
 
   it('с заявкой появляется «Мои заявки», список без второй основной кнопки', async () => {

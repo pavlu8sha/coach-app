@@ -39,10 +39,12 @@ export default function MatchResultRow({ title, meta, gf, ga, kids = [] }: Resul
         <span className="ks-row-sub">{meta}</span>
         {kids.filter(k => k.status).map((k, i) => (
           <span className="ks-row-sub ks-mres-kid" key={i}>
-            {k.name ? `${k.name}: ` : ''}
-            <b>{playedLabel(k.status === 'played', k.sex)}</b>
-            {k.status === 'played' && (k.goals ?? 0) > 0 && tr(' · голы: {goals}', { goals: k.goals ?? 0 })}
-            {k.status === 'played' && k.best && <span className="ks-mres-star"> {bestMark(k.sex)}</span>}
+            <span className="ks-mres-who">
+              {k.name ? `${k.name}: ` : ''}
+              <b>{playedLabel(k.status === 'played', k.sex)}</b>
+              {k.status === 'played' && (k.goals ?? 0) > 0 && tr(' · голы: {goals}', { goals: k.goals ?? 0 })}
+              {k.status === 'played' && k.best && <span className="ks-mres-star"> {bestMark(k.sex)}</span>}
+            </span>
             {k.status === 'played' && k.rating != null && (
               <span className="ks-mres-rate">
                 <RatingDots rating={k.rating} />
