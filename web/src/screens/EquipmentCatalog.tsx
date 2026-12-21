@@ -10,6 +10,8 @@ import { EQUIPMENT_REQUIRED_KEY, EQUIPMENT_REQUIRED_TEXT } from '../lib/equipmen
 import { tr } from '../i18n';
 import { ONE_SIZE } from './ParentOrderForm';
 import { gel, num, errText } from './equipmentOrder';
+import { useEquipmentPhotos } from '../lib/equipmentPhoto';
+import { EquipmentProductPhotoEditor } from './EquipmentProductPhotoEditor';
 
 interface Kit { kit: string; price: number }
 
@@ -51,6 +53,8 @@ export function Catalog({ onBack }: { onBack: () => void }) {
     }).catch(() => { if (live) setSizesState('error'); });
     return () => { live = false; };
   }, [sizesReload]);
+  const [photoReload, setPhotoReload] = useState(0);
+  const photos = useEquipmentPhotos(true, photoReload);
   const sizesReady = sizesState === 'ok';
   const pickKit = (k: Kit) => { if (!sizesReady) { setKit(k.kit); setPrice(String(k.price)); return; } setKit(k.kit); setPrice(String(k.price)); setSizesText((sizesBy[k.kit] ?? []).join(', ')); setSizesMsg(null); };
   const parsedSizes = sizesText.split(/[,;/\n]+/).map(x => x.trim()).filter(Boolean).filter((x, i, a) => a.findIndex(y => y.toLowerCase() === x.toLowerCase()) === i);
@@ -92,6 +96,7 @@ export function Catalog({ onBack }: { onBack: () => void }) {
       {sizesReady && kit.trim() && !kits?.some(k => k.kit === kit.trim()) && <p className="muted">{tr('Сначала сохраните позицию с ценой, потом задайте размеры.')}</p>}
       {sizesMsg && <p className={sizesMsg.ok ? 'muted' : 'error'}>{sizesMsg.text}</p>}
       <button type="button" className="ks-btn secondary" disabled={busy || !inCatalog} onClick={() => void saveSizes()}>{tr('Сохранить размеры')}</button>
+      <EquipmentProductPhotoEditor kit={kit} inCatalog={!!kits?.some(k => k.kit === kit.trim())} uploaded={photos[kit.trim()]} onChanged={() => setPhotoReload(n => n + 1)} />
     </main>
   );
 }

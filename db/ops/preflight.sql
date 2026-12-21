@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0354 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0357 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1065,6 +1065,15 @@ with m(migration, applied) as (values
       and p.prosecdef and p.proconfig = array['search_path=""'] and 'children' = any(p.proargnames)
       and p.prosrc like '%public.player_guardians%'
       and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+  ), false)),
+  ('0357_equipment_product_photo', coalesce((
+    to_regclass('public.equipment_product_photos') is not null
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.eq_photo_set(text,text)')
+      and p.prosecdef and p.proconfig = array['search_path=""']
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+    and to_regprocedure('public.eq_photo_remove(text)') is not null
+    and to_regprocedure('public.eq_photo_list()') is not null
+    and to_regprocedure('public.eq_photo_get(text)') is not null
   ), false))
 ),
 overrides(migration, status) as (

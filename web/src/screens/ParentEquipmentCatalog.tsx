@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { tr } from '../i18n';
 import { defaultPhoto } from '../lib/photos';
+import { useEquipmentPhotos } from '../lib/equipmentPhoto';
 
 // The size catalog (0237) uses «форма», while the club showcase also uses «комплект».
 // Match only these documented aliases. Never change the actual order or size lookup key.
@@ -12,13 +13,20 @@ const PHOTO_BY_KIT = new Map([
   ['термобелье', 'kit-thermal'], ['термобель\u0451', 'kit-thermal'], ['шапка', 'kit-beanie'],
 ]);
 
-function ProductPhoto({ kit }: { kit: string }) {
-  const [failed, setFailed] = useState(false);
-  // Only bundled product photos: legacy club_photos has a global key, not a club-scoped override.
+/** Встроенное фото позиции (путь в приложении) или undefined. */
+export const bundledProductPhoto = (kit: string): string | undefined => {
   const key = PHOTO_BY_KIT.get(kit.trim().replace(/\s+/g, ' ').toLowerCase());
+  return key ? defaultPhoto(key) : undefined;
+};
+
+export function ProductPhoto({ kit, uploaded }: { kit: string; uploaded?: string }) {
+  const [failed, setFailed] = useState<string[]>([]);
+  // Фото, загруженное администратором для этой позиции своего клуба (0357), иначе встроенное; legacy club_photos тут не участвует (ключ глобальный).
+  const bundled = bundledProductPhoto(kit);
+  const src = [uploaded, bundled].find(x => x && !failed.includes(x));
   return <span className="ks-shop-photo">
-    {key && !failed
-      ? <img src={defaultPhoto(key)} alt="" loading="lazy" onError={() => setFailed(true)} />
+    {src
+      ? <img src={src} alt="" loading="lazy" onError={() => setFailed(f => [...f, src])} />
       : <small>{tr('Нет фото товара')}</small>}
   </span>;
 }
@@ -32,6 +40,7 @@ export function ParentEquipmentCatalog({ kits, sizes, value, onPick, label, init
   initiallyOpen: boolean;
 }) {
   const [open, setOpen] = useState(initiallyOpen);
+  const uploaded = useEquipmentPhotos(open && kits.length > 0);
   if (kits.length === 0) return null;
   return <details className="ks-shop-catalog" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
     <summary>{tr('Каталог с фото')}</summary>
@@ -40,7 +49,7 @@ export function ParentEquipmentCatalog({ kits, sizes, value, onPick, label, init
         const unavailable = !sizes[kit]?.length && kit !== value;
         return (
           <button key={kit} type="button" className="ks-shop-product" aria-pressed={kit === value} disabled={unavailable} onClick={() => onPick(kit)}>
-            <ProductPhoto kit={kit} />
+            <ProductPhoto kit={kit} uploaded={uploaded[kit]} />
             <span className="ks-shop-product-name">{tr(kit)}</span>
             <b>{priceText}</b>
             {unavailable && <small className="ks-muted">{tr('Размеры не заданы')}</small>}
