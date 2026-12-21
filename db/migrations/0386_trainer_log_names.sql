@@ -1,5 +1,5 @@
--- 0385 (#910 этап 2, #916): имя карточки тренера в учете, единый список выбора, журнал тренировок без дублей.
--- Условия: docs/acceptance/trainer-registry-910-stage2.md. Откат: db/ops/rollback-0385-trainer-log-names.sql.
+-- 0386 (#910 этап 2, #916): имя карточки тренера в учете, единый список выбора, журнал тренировок без дублей.
+-- Условия: docs/acceptance/trainer-registry-910-stage2.md. Откат: db/ops/rollback-0386-trainer-log-names.sql.
 -- Строки журнала, матчей, расписания, ставок и начислений не меняются. Заполняется только новая колонка trainers.log_name
 -- у карточек, чье имя в учете еще не встречалось.
 -- Нужны 0202 (club_event_assert_admin), 0295 (trainers), 0300 (tl_legacy_admin_club), 0309 (неизменный external_id).

@@ -967,20 +967,20 @@ preflight_partial "без 0280" '0280_schedule_day_change|0310_parent_calendar_c
 preflight_partial "без 0310" '0310_parent_calendar_cancelled_slot|0353_parent_calendar_invited_matches' 0310_parent_calendar_cancelled_slot
 # 0364 (перевод игрока в другую группу): на базе без неё строка 0364 даёт NOT_APPLIED, preflight не падает.
 preflight_partial "без 0364" '0364_player_transfer_group' 0364_player_transfer_group
-# 0385 (#910, имена тренеров в учете): на базе без неё строка NOT_APPLIED, preflight не падает; откат возвращает tl_add/tl_confirm из 0300 и не трогает журнал.
-preflight_partial "без 0385" '0385_trainer_log_names' 0385_trainer_log_names
-echo "== rollback 0385 (db/ops/rollback-0385-trainer-log-names.sql)"
-rb385="${DB}_rb385"
-$PSQL -q -d postgres -c "drop database if exists $rb385" -c "create database $rb385"
-$PSQL -q -v ON_ERROR_STOP=1 -d "$rb385" -f db/tests/setup_local.sql
+# 0386 (#910, имена тренеров в учете): на базе без неё строка NOT_APPLIED, preflight не падает; откат возвращает tl_add/tl_confirm из 0300 и не трогает журнал.
+preflight_partial "без 0386" '0386_trainer_log_names' 0386_trainer_log_names
+echo "== rollback 0386 (db/ops/rollback-0386-trainer-log-names.sql)"
+rb386="${DB}_rb386"
+$PSQL -q -d postgres -c "drop database if exists $rb386" -c "create database $rb386"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb386" -f db/tests/setup_local.sql
 for f in db/migrations/*.sql; do
-  [ "$f" = db/migrations/0385_trainer_log_names.sql ] && continue
-  $PSQL -q -v ON_ERROR_STOP=1 -d "$rb385" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0385: миграция $f не применилась"; fail=1; }
+  [ "$f" = db/migrations/0386_trainer_log_names.sql ] && continue
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$rb386" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0386: миграция $f не применилась"; fail=1; }
 done
 q385="select md5(string_agg(p.oid::regprocedure::text || pg_get_functiondef(p.oid) || coalesce(p.proacl::text, ''), '' order by p.oid::regprocedure::text)) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind = 'f'"
-before385=$($PSQL -q -At -d "$rb385" -c "$q385")
+before385=$($PSQL -q -At -d "$rb386" -c "$q385")
 # в журнале уже есть дубль и имя, совпадающее с карточкой: миграция обязана примениться и ничего в журнале не менять (Р20, Р2)
-if $PSQL -q -v ON_ERROR_STOP=1 -d "$rb385" >/dev/null 2>&1 <<'SQL385'
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rb386" >/dev/null 2>&1 <<'SQL385'
 insert into clubs(id,name) values ('38500000-0000-0000-0000-0000000000f1','К');
 insert into training_log(club_id,external_id,held_on,coach,group_label,kind,starts_at,held) values
  ('38500000-0000-0000-0000-0000000000f1','a','2026-10-01','Дима','U9','Групповая','17:00',true),
@@ -988,16 +988,16 @@ insert into training_log(club_id,external_id,held_on,coach,group_label,kind,star
 insert into trainers(club_id,display_name) values ('38500000-0000-0000-0000-0000000000f1','Дима'),('38500000-0000-0000-0000-0000000000f1','Новый');
 create table t385 as select * from training_log;
 SQL385
-then :; else echo "not ok - rollback 0385: данные для проверки не созданы"; fail=1; fi
-if $PSQL -q -v ON_ERROR_STOP=1 -d "$rb385" -f db/migrations/0385_trainer_log_names.sql >/dev/null 2>&1 \
-   && [ "$($PSQL -q -At -d "$rb385" -c "select (select string_agg(display_name || '=' || coalesce(log_name, '-'), ',' order by display_name) from trainers) || (select count(*) from (table training_log except table t385) x)")" = "Дима=-,Новый=Новый0" ] \
-   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb385" -f db/ops/rollback-0385-trainer-log-names.sql >/dev/null 2>&1 \
-   && [ "$($PSQL -q -At -d "$rb385" -c "$q385")" = "$before385" ] \
-   && [ "$($PSQL -q -At -d "$rb385" -c "select (select count(*) from training_log) || (select count(*) from (table training_log except table t385) x)::text || (select count(*) from trainers)")" = "202" ] \
-   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb385" -f db/migrations/0385_trainer_log_names.sql >/dev/null 2>&1; then
-  echo "ok - 0385 применяется при дублях в журнале; откат вернул все функции байт в байт, журнал и карточки целы; повторное применение проходит"
-else echo "not ok - rollback 0385 не отработал"; fail=1; fi
-$PSQL -q -d postgres -c "drop database if exists $rb385"
+then :; else echo "not ok - rollback 0386: данные для проверки не созданы"; fail=1; fi
+if $PSQL -q -v ON_ERROR_STOP=1 -d "$rb386" -f db/migrations/0386_trainer_log_names.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -q -At -d "$rb386" -c "select (select string_agg(display_name || '=' || coalesce(log_name, '-'), ',' order by display_name) from trainers) || (select count(*) from (table training_log except table t385) x)")" = "Дима=-,Новый=Новый0" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb386" -f db/ops/rollback-0386-trainer-log-names.sql >/dev/null 2>&1 \
+   && [ "$($PSQL -q -At -d "$rb386" -c "$q385")" = "$before385" ] \
+   && [ "$($PSQL -q -At -d "$rb386" -c "select (select count(*) from training_log) || (select count(*) from (table training_log except table t385) x)::text || (select count(*) from trainers)")" = "202" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb386" -f db/migrations/0386_trainer_log_names.sql >/dev/null 2>&1; then
+  echo "ok - 0386 применяется при дублях в журнале; откат вернул все функции байт в байт, журнал и карточки целы; повторное применение проходит"
+else echo "not ok - rollback 0386 не отработал"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb386"
 # 0353 (календарь родителя: только приглашённые матчи): без неё строка 0353 даёт NOT_APPLIED, preflight не падает.
 preflight_partial "без 0353" '0353_parent_calendar_invited_matches' 0353_parent_calendar_invited_matches
 # Откат 0353: возвращает parent_calendar из 0310 (матчи по команде); повторное применение проходит.

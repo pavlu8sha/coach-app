@@ -1,4 +1,4 @@
--- pgTAP (0385, #910 этап 2, #916). Условия: docs/acceptance/trainer-registry-910-stage2.md.
+-- pgTAP (0386, #910 этап 2, #916). Условия: docs/acceptance/trainer-registry-910-stage2.md.
 begin;
 create extension if not exists pgtap;
 select plan(53);
