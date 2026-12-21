@@ -162,3 +162,14 @@ it('preserves club mode and keyboard focus when the club match is also the actio
   expect(screen.getByRole('tab',{name:'Весь клуб'})).toHaveAttribute('aria-selected','true');
   await waitFor(() => expect(screen.getByRole('button',{name:/Test FC/})).toHaveFocus());
 });
+it('limits Touchline to active assigned slots with a known roster', async () => {
+  fake.rpc.coach_today_club_match = () => data([]);
+  fake.rpc.coach_today = ({ p_block }) => data(p_block === 'day' ? [
+    row, { ...row, original:'10:00', total:null }, { ...row, original:'11:00', cancelled:true },
+    { ...row, original:'12:00', ambiguous:true }, { ...row, original:'13:00', gid:'b', mine:false },
+  ] : []);
+  render(<CoachToday groups={groups} />);
+  await screen.findByText('Touchline');
+  fireEvent.click(screen.getByText('Весь клуб'));
+  expect(screen.getAllByText('Touchline')).toHaveLength(1);
+});
