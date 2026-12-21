@@ -769,3 +769,18 @@ main.page.ks-calm, main.page.ks-calm > *:not(h1) { animation: none; }
 .gv-skel { height: 84px; background: var(--ks-neutral-fill); border-color: transparent; cursor: default; }
 .gv-one > .ks-cover { width: 100%; min-height: 96px; }
 .gv-topic-txt b { display: block; }
+
+/* «Цвет клуба» в «Настройках клуба»: кружки (нативная радиогруппа), свой код и предпросмотр. Переменные темы предпросмотра заданы на самом блоке */
+.ks-colors { display: grid; grid-template-columns: repeat(6, minmax(44px, 1fr)); gap: 4px; justify-items: center; margin: 12px 0 0; padding: 0; border: 0; min-width: 0; }
+.ks-colors label { position: relative; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; cursor: pointer; }
+.ks-colors input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.ks-colors span { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--ks-border-strong); }
+.ks-colors input:checked + span { box-shadow: 0 0 0 2px var(--ks-surface), 0 0 0 5px var(--ks-text); }
+.ks-colors input:focus-visible + span { outline: 3px solid var(--ks-primary); outline-offset: 6px; }
+.ks-color-own { display: flex; align-items: flex-end; gap: 8px; }
+.ks-color-own .field { flex: 1; min-width: 0; }
+.ks-color-own input[type='color'] { flex: none; width: 56px; height: 46px; padding: 4px; border: 1px solid var(--ks-border-strong); border-radius: var(--ks-radius); background: var(--ks-surface); cursor: pointer; }
+.ks-color-preview { margin-top: 12px; padding: 12px; border: 1px solid var(--ks-border); border-radius: var(--ks-radius); background: var(--ks-bg); color: var(--ks-text); }
+.ks-color-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 3px; border: 1px solid var(--ks-border); border-radius: var(--ks-radius-card); background: var(--ks-surface); text-align: center; font: 700 14px/40px var(--ks-font); color: var(--ks-text-muted); }
+.ks-color-tabs b { border-radius: 10px; background: var(--ks-fill); color: var(--ks-on-fill); }
+.ks-color-pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }

@@ -1,7 +1,7 @@
 // @ts-expect-error node:fs в тестах без типов node
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clubTheme, clubColorError, contrast, type ClubTokens } from './clubTheme';
+import { clubTheme, clubColorError, contrast, standardTheme, type ClubTokens } from './clubTheme';
 import { applyTelegramTheme, setClubColor } from './telegram-theme';
 
 // Условия: docs/CLUB_THEME_ACCEPTANCE.md
@@ -140,6 +140,19 @@ describe('Стили (Ц1, Ц2, Ц6)', () => {
     expect(t).toContain('--ks-on-fill: var(--ks-on-primary);');
     expect(t).toContain('--ks-fill-2: color-mix(in srgb, var(--ks-primary) 62%, #000);');
     expect(t).toContain('--ks-knob: #fff;');
+  });
+
+  it('стандартная тема предпросмотра совпадает с tokens.css', () => {
+    const t = css('ui/tokens.css').replace(/\/\*[\s\S]*?\*\//g, '');
+    const light = t.slice(0, t.indexOf('@media'));
+    const dark = t.slice(t.indexOf(":root[data-theme='dark']"));
+    for (const [mode, block] of [['light', light], ['dark', dark]] as const) {
+      const s = standardTheme(mode);
+      for (const n of ['bg', 'surface', 'text', 'text-muted', 'border', 'border-strong', 'primary-subtle', 'neutral-fill', 'neutral-strong', 'primary', 'on-primary'] as const) {
+        const hex = block.match(new RegExp(`--ks-${n}:\\s*(#[0-9a-f]+)`, 'i'))?.[1].toLowerCase();
+        expect(hex?.replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3'), `${mode} ${n}`).toBe(s[n]);
+      }
+    }
   });
 
   it('Ц2: надпись на заливке клуба всегда --ks-on-fill, и наоборот', () => {

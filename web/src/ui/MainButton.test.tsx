@@ -1,6 +1,7 @@
-import { render } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useMainButton } from './nav';
+import { setClubColor } from './telegram-theme';
 
 function Btn() {
   useMainButton({ text: 'Сохранить', visible: true, enabled: true, onClick: () => {} });
@@ -41,6 +42,17 @@ describe('useMainButton: цвет клуба', () => {
     render(<Btn />);
     vi.advanceTimersByTime(700);
     expect(app.MainButton.setParams).not.toHaveBeenCalledWith({ color: '#2481cc', text_color: '#ffffff' });
+  });
+
+  it('цвет клуба пришел, когда кнопка уже на экране: кнопка перекрашивается', () => {
+    const app = mk(true);
+    (window as unknown as W).Telegram = { WebApp: app };
+    render(<Btn />);
+    act(() => setClubColor('#ffd100'));
+    const last = app.MainButton.setParams!.mock.lastCall![0] as { color: string; text_color: string };
+    expect(last.color).toBe('#ffd100');
+    expect(last.text_color).not.toBe('#ffffff');
+    act(() => setClubColor(null));
   });
 
   it('старый клиент без setParams не ломает кнопку', () => {

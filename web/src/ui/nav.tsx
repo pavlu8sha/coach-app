@@ -22,6 +22,7 @@ function paintMainButton(b: { setParams?: (p: { color?: string; text_color?: str
 import { backStack } from '../nav/backStack';
 import { dirtyGuard } from '../nav/dirtyGuard';
 import { BackButton } from './components';
+import { useThemeVersion } from './telegram-theme';
 
 /** «Назад»: оболочка над общим стеком (nav/backStack). Обработчик попадает в единый стек: его вызывают нативная кнопка Telegram,
  *  системная «Назад» браузера/PWA и кнопка на экране. В Telegram своей кнопки на экране нет, в браузере она рисуется здесь. */
@@ -66,6 +67,15 @@ export function useMainButton(o: { text: string; visible: boolean; enabled: bool
       restoreTimer = setTimeout(() => { if (mainActive === 0) paintMainButton(b, false); }, RESTORE_DELAY_MS);
     };
   }, [native, o.visible, o.text]);
+  // Цвет клуба или тема сменились, пока кнопка на экране (цвет приходит с сервера после первого кадра)
+  const theme = useThemeVersion();
+  const paintedTheme = useRef(theme);
+  useEffect(() => {
+    const b = tgApp()?.MainButton;
+    if (paintedTheme.current === theme) return;
+    paintedTheme.current = theme;
+    if (native && b && o.visible) paintMainButton(b, true);
+  }, [theme, native, o.visible]);
   useEffect(() => {
     const b = tgApp()?.MainButton;
     if (!native || !b || !o.visible) return;

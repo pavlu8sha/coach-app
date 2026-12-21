@@ -6,6 +6,8 @@ const BASE = {
   light: { bg: '#f3f5fa', surface: '#ffffff', text: '#141c33', 'text-muted': '#5a6584', border: '#dadfec', 'border-strong': '#7a86a6', 'primary-subtle': '#dde4f6', 'neutral-fill': '#d2d8e6', 'neutral-strong': '#4a5575' },
   dark: { bg: '#0d1324', surface: '#161f38', text: '#e8ecf7', 'text-muted': '#97a3c2', border: '#27325a', 'border-strong': '#6474a6', 'primary-subtle': '#1f2d54', 'neutral-fill': '#2f3b63', 'neutral-strong': '#a8b3d0' },
 };
+/** Основной цвет стандартной темы (Kickstart). */
+export const STANDARD_COLOR = '#25335a';
 type BaseToken = keyof typeof BASE.light;
 export type ClubToken = BaseToken | 'primary' | 'on-primary' | 'fill' | 'on-fill' | 'fill-2' | 'knob';
 export type ClubTokens = Record<ClubToken, string>;
@@ -66,6 +68,12 @@ function fromLch(l: number, c: number, h: number): string {
   let chroma = c;
   for (let i = 0; i < 60 && lchToLinear(l, chroma, h).some(v => v < -0.0005 || v > 1.0005); i += 1) chroma *= 0.95;
   return `#${lchToLinear(l, chroma, h).map(v => Math.round(toSrgb(Math.min(1, Math.max(0, v))) * 255).toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** Стандартная тема теми же переменными: для предпросмотра, когда приложение уже в цвете клуба. Значения сверяет с tokens.css тест. */
+export function standardTheme(mode: ThemeMode): ClubTokens {
+  const [primary, onPrimary] = mode === 'dark' ? ['#7f9deb', '#0b1020'] : [STANDARD_COLOR, '#ffffff'];
+  return { ...BASE[mode], primary, 'on-primary': onPrimary, fill: primary, 'on-fill': onPrimary, 'fill-2': `color-mix(in srgb, ${primary} 62%, #000)`, knob: '#fff' };
 }
 
 /** Все переменные темы для цвета клуба. Цвет заранее проверен clubColorError. */

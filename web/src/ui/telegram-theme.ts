@@ -2,13 +2,14 @@
 // Рекомендуемый вариант «гибрид»: светлая/темная — как в Telegram, фон и поверхности — из темы Telegram,
 // основной цвет (кнопки, выбранные вкладки) — синий клуба, чтобы приложение узнавалось.
 
+import { useSyncExternalStore } from 'react';
 import { getThemePref } from '../lib/theme';
 import { CLUB_TOKENS, clubColorError, clubTheme, type ClubTokens } from './clubTheme';
 
 interface TgThemeApp {
   initData?: string;
   colorScheme?: 'light' | 'dark';
-  themeParams: Record<string, string | undefined>;
+  themeParams?: Record<string, string | undefined>;
   setHeaderColor?: (c: string) => void;
   setBackgroundColor?: (c: string) => void;
   onEvent?: (e: 'themeChanged', cb: () => void) => void;
@@ -32,7 +33,25 @@ export function setClubColor(color: string | null): void {
   applyTelegramTheme(currentMode);
 }
 
-function paintClub(scheme: 'light' | 'dark'): ClubTokens | null {
+// Кому важно, что тема или цвет сменились: главная кнопка Telegram и предпросмотр цвета
+let version = 0;
+let scheme: 'light' | 'dark' = 'light';
+const listeners = new Set<() => void>();
+const subscribe = (fn: () => void) => {
+  listeners.add(fn);
+  return () => { listeners.delete(fn); };
+};
+/** Номер последней перекраски; меняется при смене темы и цвета клуба. */
+export const useThemeVersion = (): number => useSyncExternalStore(subscribe, () => version, () => version);
+/** Действующая тема экрана: светлая или темная. */
+export const themeScheme = (): 'light' | 'dark' => scheme;
+function painted(): void {
+  version += 1;
+  listeners.forEach(fn => fn());
+}
+
+function paintClub(next: 'light' | 'dark'): ClubTokens | null {
+  scheme = next;
   const t = clubColor ? clubTheme(clubColor, scheme) : null;
   const { style } = document.documentElement;
   for (const n of CLUB_TOKENS) {
@@ -65,16 +84,17 @@ export function applyTelegramTheme(mode: ThemeMode = 'hybrid'): void {
     if (pref === 'auto') root.removeAttribute('data-theme');
     else root.setAttribute('data-theme', pref);
     paintClub(pref === 'auto' ? deviceScheme() : pref);
+    painted();
     return;
   }
   const run = () => {
     const pref = getThemePref();
-    const scheme = tg.colorScheme === 'dark' ? 'dark' : 'light';
+    const tgScheme = tg.colorScheme === 'dark' ? 'dark' : 'light';
     // свой выбор, отличный от схемы Telegram: цвета фона Telegram не подмешиваем, иначе темный фон под светлой темой
-    const forced = pref !== 'auto' && pref !== scheme;
-    root.setAttribute('data-theme', pref === 'auto' ? scheme : pref);
-    const club = paintClub(pref === 'auto' ? scheme : pref);
-    const p = tg.themeParams;
+    const forced = pref !== 'auto' && pref !== tgScheme;
+    root.setAttribute('data-theme', pref === 'auto' ? tgScheme : pref);
+    const club = paintClub(pref === 'auto' ? tgScheme : pref);
+    const p = tg.themeParams ?? {}; // старые клиенты могут не передать цвета
     const set = (v: string, val?: string) => (val ? root.style.setProperty(v, val) : root.style.removeProperty(v));
     const bg = mode === 'club' || forced ? undefined : p.secondary_bg_color || p.bg_color;
     const surface = mode === 'club' || forced ? undefined : p.bg_color;
@@ -96,6 +116,7 @@ export function applyTelegramTheme(mode: ThemeMode = 'hybrid'): void {
         /* старые клиенты Telegram не поддерживают произвольный цвет — оставляем их цвет */
       }
     }
+    painted();
   };
   run();
   if (!applied) {
