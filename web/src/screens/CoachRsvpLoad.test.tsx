@@ -355,3 +355,36 @@ it.each(['confirm', 'cancel', 'blocked'] as const)('удаление откры�
   else expect(fake.rpcCalls('match_rsvp_delete_draft')).toHaveLength(0);
   if (action === 'blocked') expect(await screen.findByText('У черновика уже есть связанные данные: удалить его нельзя.')).toBeInTheDocument();
 });
+
+// #887: «Матч начался» в «Состав и ответы» по часам сервера (docs/acceptance/match-887-server-start-time.md, п. 4, 5)
+describe('Карточка матча тренера: начало матча по времени сервера (#887)', () => {
+  const realNow = Date.now.bind(Date);
+  const STARTED = /Матч начался: приглашения больше не меняются/;
+
+  it('часы устройства спешат: по серверу матч не начался, ответы «Будет/Не будет» доступны', async () => {
+    seed({ match: { starts_at: new Date(realNow() + 3 * 3600_000).toISOString() } });
+    vi.spyOn(Date, 'now').mockImplementation(() => realNow() + 5 * 3600_000);
+    fake.rpc.server_now = () => new Date(realNow()).toISOString();
+    await open();
+    expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
+    expect(screen.queryByText(STARTED)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Сидоров Иван: Будет' })).toBeInTheDocument();
+  });
+
+  it('часы устройства отстают: по серверу матч начался, приглашения закрыты', async () => {
+    seed({ match: { starts_at: new Date(realNow() - 3 * 3600_000).toISOString() } });
+    vi.spyOn(Date, 'now').mockImplementation(() => realNow() - 5 * 3600_000);
+    fake.rpc.server_now = () => new Date(realNow()).toISOString();
+    await open();
+    expect(await screen.findByText(STARTED)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Сидоров Иван: Будет' })).toBeNull();
+  });
+
+  it('функции server_now нет: как раньше, по часам устройства', async () => {
+    seed({ match: { starts_at: new Date(realNow() - 3 * 3600_000).toISOString() } });
+    fake.rpc.server_now = () => ({ error: { code: 'PGRST202', message: 'Could not find the function public.server_now without parameters in the schema cache' } });
+    await open();
+    expect(await screen.findByText(STARTED)).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent('schema cache');
+  });
+});

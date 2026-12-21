@@ -400,6 +400,8 @@ preflight_partial "без 0337" '0337_match_fee_save' 0337_match_fee_save
 preflight_partial "без 0349" '0349_group_has_subscription' 0349_group_has_subscription
 # 0354 (#969, дети родителя в результате рассылки): на базе без нее строка 0354 дает NOT_APPLIED, preflight не падает.
 preflight_partial "без 0354" '0354_camp_broadcast_recipient_children' 0354_camp_broadcast_recipient_children
+# 0358 (#887, время сервера для «матч начался»): на базе без нее строка 0358 дает NOT_APPLIED, preflight не падает.
+preflight_partial "без 0358" '0358_server_now' 0358_server_now
 # Откат 0289 (ревью #1101, P2): тела пяти функций и триггер очереди совпадают с базой без 0289, колонки и функций нет;
 # повторное применение возвращает APPLIED и тесты 0289 проходят.
 echo "== rollback 0289 (db/ops/rollback-0289-ind-session-capacity.sql)"
@@ -1272,5 +1274,26 @@ if [ "$(st354)" = APPLIED ] \
   echo "ok - rollback 0354 вернул результат рассылки из 0172, preflight NOT_APPLIED; повторное применение дает APPLIED и тест рассылок проходит"
 else echo "${out354:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0354 не отработал (0354=$(st354))"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb354"
+# Откат 0358 (#887): функции server_now() нет, preflight NOT_APPLIED;
+# повторное применение возвращает APPLIED и тест 0358 проходит.
+echo "== rollback 0358 (db/ops/rollback-0358-server-now.sql)"
+rb358="${DB}_rb358"
+$PSQL -q -d postgres -c "drop database if exists $rb358" -c "create database $rb358"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb358" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$rb358" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0358: миграция $f не применилась"; fail=1; }
+done
+st358() { $PSQL -q -At -d "$rb358" -f db/ops/preflight.sql | awk -F'|' '$1 == "0358_server_now" {print $3}'; }
+if [ "$(st358)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb358" -f db/ops/rollback-0358-server-now.sql >/dev/null 2>&1 \
+   && [ "$(st358)" = NOT_APPLIED ] \
+   && [ "$($PSQL -q -At -d "$rb358" -c "select to_regprocedure('public.server_now()') is null")" = t ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb358" -f db/migrations/0358_server_now.sql >/dev/null 2>&1 \
+   && [ "$(st358)" = APPLIED ] \
+   && out358=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$rb358" -f db/tests/rls_server_now_test.sql 2>&1) \
+   && ! printf '%s\n' "$out358" | grep -q '^not ok' && printf '%s\n' "$out358" | grep -q '^ok'; then
+  echo "ok - rollback 0358 убрал server_now(), preflight NOT_APPLIED; повторное применение дает APPLIED и тест 0358 проходит"
+else echo "${out358:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0358 не отработал (0358=$(st358))"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb358"
 $PSQL -q -d postgres -c "drop database if exists $DB"
 [ "$fail" = 0 ] && echo "Все тесты доступа прошли" || { echo "ЕСТЬ ПАДЕНИЯ"; exit 1; }

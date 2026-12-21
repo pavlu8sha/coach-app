@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { feeText, parseFee, rsvpError } from '../lib/matchRsvp';
 import { coachError, fmtDate, today, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
+import { serverNow } from '../lib/serverClock';
 import { useTodayMutations } from '../lib/todayMutationScope';
 import { RequestKey, duplicateFeePayNote, feePayError, feePaySig, payFee, type FeePayInput } from '../lib/feePay';
 import { ListRow, Pill } from '../ui/components';
@@ -80,11 +81,12 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
       if (f.error) return setError(errMsg(f.error));
       // сумма матча читается до публикации взносов: иначе короткое время виден ручной ввод суммы (второй путь задания)
       if (rsvp && mode === 'match') {
-        const mf = await supabase.from('matches').select('fee, starts_at, lifecycle_status').eq('id', eventId).maybeSingle();
+        // «матч начался» по часам сервера, как в match_fee_set_started (#887, 0358), а не по часам устройства
+        const [mf, now] = await Promise.all([supabase.from('matches').select('fee, starts_at, lifecycle_status').eq('id', eventId).maybeSingle(), serverNow()]);
         const row = mf.data as { fee?: number | string | null; starts_at?: string | null; lifecycle_status?: string | null } | null;
         setMatchFee(mf.error || !row ? undefined : row.fee == null ? null : Number(row.fee));
         setReadFailed(Boolean(mf.error || !row));
-        setStarted(Boolean(row && !mf.error && row.lifecycle_status === 'published' && row.starts_at && new Date(row.starts_at).getTime() <= Date.now()));
+        setStarted(Boolean(row && !mf.error && row.lifecycle_status === 'published' && row.starts_at && new Date(row.starts_at).getTime() <= now));
       }
       setFees(((f.data ?? []) as FeeRow[]).map(x => ({ ...x, due: Number(x.due), paid: Number(x.paid) })));
       if (unverifiedRef.current) { unverifiedRef.current = false; setUnverified(false); setMsg(null); }
