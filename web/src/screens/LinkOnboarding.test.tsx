@@ -121,3 +121,11 @@ describe('родитель без привязанного ребенка', () =
     });
   });
 });
+
+describe('#1220 переход к своим заявкам', () => {
+  it('кнопка называется так же, как экран: «Мои заявки»', () => {
+    show([req('pending')]);
+    expect(screen.getByRole('button', { name: 'Мои заявки' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Пробные тренировки' })).toBeNull();
+  });
+});

@@ -38,6 +38,16 @@ const ERR: [string, string][] = [
   ['bad holder', tr('Ответственным может быть администратор клуба.')],
   ['not found', tr('Запись не найдена: обновите экран.')],
   ['owner cannot hand over', tr('Владелец не создает передачи.')],
+  ['forbidden', tr('Недостаточно прав для этого действия.')],
+  ['amount exceeds unfunded', tr('Сумма больше невыданной части возврата: обновите экран.')],
+  ['insufficient free balance', tr('Недостаточно свободных наличных для этой выдачи.')],
+  ['return not supported', tr('Этот возврат нельзя выдать из наличных.')],
+  ['already voided', tr('Выдача уже отменена: обновите экран.')],
+  ['obligation settled', tr('Обязательство перед клубом уже погашено: отмена невозможна.')],
+  ['bad amount', tr('Сумма: больше нуля, не больше свободного остатка.')],
+  ['amount exceeds open', tr('Сумма больше текущего обязательства: обновите экран.')],
+  ['nothing to repay', tr('Обязательство уже погашено.')],
+  ['not a repayment', tr('Отменить можно только погашение.')],
   ['network', tr('Нет связи. Попробуйте еще раз.')],
 ];
 const errText = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? tr('Не получилось. Попробуйте еще раз.');
@@ -51,6 +61,11 @@ export function byPaidOn<T extends { paid_on: string | null; player_name: string
 }
 const KEY_SCOPE = 'cash_handover';
 const DECIDE_SCOPE = 'cash_handover_decide';
+const CANCEL_SCOPE = 'cash_handover_cancel';
+const ISSUE_SCOPE = 'cash_refund_issue';
+const VOID_SCOPE = 'cash_refund_void';
+const REPAY_SCOPE = 'cash_settlement_repay';
+const UNREPAY_SCOPE = 'cash_settlement_void';
 
 class Denied extends Error { constructor(readonly denied: boolean) { super('cash'); } }
 
@@ -58,6 +73,207 @@ async function call<T>(p: PromiseLike<{ data: unknown; error: { message: string;
   const r = await p;
   if (r.error) throw new Denied(forbidden(r.error));
   return r.data as T;
+}
+
+interface RReturn { type: string; id: string; player_name: string | null; amount: number; funded: number; unfunded: number; class: string; reason: string | null; paid_on: string | null }
+interface RFunding { id: string; refund_type: string; refund_id: string; holder_kind: 'admin' | 'receiver'; holder_name: string | null; amount: number; status: 'issued' | 'voided'; comment: string | null; issued_at: string | null; void_reason: string | null }
+interface Registry { free: number; open_obligation: number | null; returns: RReturn[]; fundings: RFunding[] }
+
+interface SEntry { id: string; kind: 'obligation' | 'void' | 'repayment' | 'repayment_void'; amount: number; comment: string | null; created_at: string | null; by: string | null; player_name: string | null; voided: boolean }
+interface Settlement { open: number; obligations: number; repaid: number; entries: SEntry[] }
+const SKIND: Record<SEntry['kind'], string> = { obligation: tr('Обязательство'), void: tr('Обязательство отменено'), repayment: tr('Погашение'), repayment_void: tr('Погашение отменено') };
+
+// Расчеты Димы и клуба (этап 2б): только получатель. Погашение фиксирует только Дима; записи не правятся, ошибка исправляется отменой с причиной.
+function SettlementBlock({ bump, onChanged }: { bump: number; onChanged: () => void }) {
+  const [st, setSt] = useState<Settlement | null>(null);
+  const [err, setErr] = useState(false);
+  const [mode, setMode] = useState<'repay' | 'void' | null>(null);
+  const [amount, setAmount] = useState('');
+  const [com, setCom] = useState('');
+  const [target, setTarget] = useState<SEntry | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const lock = useRef(false);
+  const token = useRef(0);
+  const [local, setLocal] = useState(0);
+  useEffect(() => {
+    const my = ++token.current;
+    setErr(false);
+    void (async () => {
+      try { const r = await call<Settlement>(supabase.rpc('cash_settlement_overview')); if (my === token.current) setSt(r); }
+      catch { if (my === token.current) setErr(true); }
+    })();
+  }, [bump, local]);
+  const act = async (fn: () => PromiseLike<{ error: { message: string } | null }>, done: () => void) => {
+    if (lock.current) return;
+    lock.current = true; setBusy(true); setMsg(null);
+    try {
+      const r = await fn();
+      if (r.error) setMsg(errText(r.error.message)); else { done(); setLocal(x => x + 1); onChanged(); }
+    } catch { setMsg(errText('network')); } finally { lock.current = false; setBusy(false); }
+  };
+  if (err) return <><p role="alert" className="ks-muted">{tr('Не удалось загрузить расчеты с клубом.')}</p><div className="ks-btns"><button type="button" className="ks-btn secondary" onClick={() => setLocal(x => x + 1)}>{tr('Повторить')}</button></div></>;
+  if (!st) return null;
+  const amt = num(amount);
+  const badAmt = !(amt > 0) || amt > st.open + 1e-9;
+  const repay = () => {
+    const a = { p_amount: Math.round(amt * 100) / 100, p_comment: com.trim() || null };
+    void act(() => supabase.rpc('cash_settlement_repay', { ...a, p_request: ownerRequestKey(REPAY_SCOPE, a) }), () => { clearOwnerRequestKey(REPAY_SCOPE); setMode(null); setAmount(''); setCom(''); });
+  };
+  const unrepay = () => {
+    if (!target) return;
+    const a = { p_entry_id: target.id, p_reason: com.trim() };
+    void act(() => supabase.rpc('cash_settlement_void', { ...a, p_request: ownerRequestKey(UNREPAY_SCOPE, a) }), () => { clearOwnerRequestKey(UNREPAY_SCOPE); setMode(null); setTarget(null); setCom(''); });
+  };
+  return (
+    <>
+      <h2>{tr('Расчеты с клубом')}</h2>
+      <p className="ks-muted" role="note">{tr('Возвраты, выданные из ваших наличных, клуб вам компенсирует. Погашение записываете только вы.')}</p>
+      <ListRow title={tr('Выдано из ваших наличных')} end={<Pill tone="neutral">{gel(st.obligations)}</Pill>} />
+      <ListRow title={tr('Погашено клубом')} end={<Pill tone="neutral">{gel(st.repaid)}</Pill>} />
+      <ListRow title={tr('Осталось погасить')} end={<Pill tone="neutral">{gel(st.open)}</Pill>} />
+      {st.open > 0 && mode === null && <div className="ks-btns"><button type="button" className="ks-btn secondary" disabled={busy} onClick={() => { setMode('repay'); setAmount(String(st.open)); setCom(''); setMsg(null); }}>{tr('Записать погашение')}</button></div>}
+      {mode === 'repay' && (
+        <div style={{ marginTop: 8 }}>
+          <label className="field">{tr('Погашено, ₾')}
+            <input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} />
+            {badAmt && <span className="ks-muted" role="alert">{tr('Сумма: больше нуля и не больше {x}', { x: gel(st.open) })}</span>}
+          </label>
+          <label className="field">{tr('Комментарий')}<input value={com} maxLength={500} onChange={e => setCom(e.target.value)} /></label>
+          {msg && <p role="alert" className="ks-muted">{msg}</p>}
+          <div className="ks-btns">
+            <button type="button" className="ks-btn" disabled={busy || badAmt} onClick={repay}>{tr('Подтвердить погашение')}</button>
+            <button type="button" className="ks-btn secondary" onClick={() => setMode(null)}>{tr('Отмена')}</button>
+          </div>
+        </div>
+      )}
+      {st.entries.length === 0 && <p className="ks-muted">{tr('Записей пока нет.')}</p>}
+      {st.entries.map(e => (
+        <ListRow key={e.id} title={`${day(e.created_at)} · ${SKIND[e.kind]}`}
+          sub={[e.player_name, e.comment, e.voided ? tr('Отменено') : null].filter((x): x is string => !!x)}
+          end={<span className="ks-btns"><Pill tone="neutral">{gel(e.amount)}</Pill>{e.kind === 'repayment' && !e.voided && <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => { setMode('void'); setTarget(e); setCom(''); setMsg(null); }}>{tr('Отменить погашение')}</button>}</span>} />
+      ))}
+      {mode === 'void' && target && (
+        <div style={{ marginTop: 8 }}>
+          <label className="field">{tr('Основание отмены')}<input value={com} maxLength={500} onChange={e => setCom(e.target.value)} /></label>
+          {msg && <p role="alert" className="ks-muted">{msg}</p>}
+          <div className="ks-btns">
+            <button type="button" className="ks-btn" disabled={busy || !com.trim()} onClick={unrepay}>{tr('Отменить погашение')}</button>
+            <button type="button" className="ks-btn secondary" onClick={() => { setMode(null); setTarget(null); }}>{tr('Закрыть')}</button>
+          </div>
+        </div>
+      )}
+      {mode === null && msg && <p role="alert" className="ks-muted">{msg}</p>}
+    </>
+  );
+}
+
+// Возвраты без выдачи (этап 2а): держатель наличных выдает часть возврата одним действием; сервер сам распределяет сумму по платежам.
+function Refunds({ bump, onChanged }: { bump: number; onChanged: () => void }) {
+  const [reg, setReg] = useState<Registry | null>(null);
+  const [err, setErr] = useState(false);
+  const [open, setOpen] = useState<RReturn | null>(null);
+  const [amount, setAmount] = useState('');
+  const [com, setCom] = useState('');
+  const [voiding, setVoiding] = useState<RFunding | null>(null);
+  const [why, setWhy] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const lock = useRef(false);
+  const token = useRef(0);
+  const [local, setLocal] = useState(0);
+
+  useEffect(() => {
+    const my = ++token.current;
+    setErr(false);
+    void (async () => {
+      try { const r = await call<Registry>(supabase.rpc('cash_refund_registry')); if (my === token.current) setReg(r); }
+      catch { if (my === token.current) setErr(true); }
+    })();
+  }, [bump, local]);
+
+  const act = async (fn: () => PromiseLike<{ error: { message: string } | null }>, done: () => void) => {
+    if (lock.current) return;
+    lock.current = true; setBusy(true); setMsg(null);
+    try {
+      const r = await fn();
+      if (r.error) setMsg(errText(r.error.message)); else { done(); setLocal(x => x + 1); onChanged(); }
+    } catch { setMsg(errText('network')); } finally { lock.current = false; setBusy(false); }
+  };
+
+  if (err) return (
+    <>
+      <h2>{tr('Возвраты')}</h2>
+      <p role="alert" className="ks-muted">{tr('Не удалось загрузить возвраты.')}</p>
+      <div className="ks-btns"><button type="button" className="ks-btn secondary" onClick={() => setLocal(x => x + 1)}>{tr('Повторить')}</button></div>
+    </>
+  );
+  if (!reg) return <><h2>{tr('Возвраты')}</h2><p className="ks-muted">{tr('Загрузка…')}</p></>;
+
+  const amt = num(amount);
+  const max = open ? Math.min(open.unfunded, reg.free) : 0;
+  const badAmt = !(amt > 0) || amt > max + 1e-9;
+  const issued = reg.fundings.filter(f => f.status === 'issued');
+  const issue = () => {
+    if (!open) return;
+    const a = { p_type: open.type, p_id: open.id, p_amount: Math.round(amt * 100) / 100, p_comment: com.trim() || null };
+    void act(() => supabase.rpc('cash_refund_issue', { ...a, p_request: ownerRequestKey(ISSUE_SCOPE, a) }), () => { clearOwnerRequestKey(ISSUE_SCOPE); setOpen(null); setAmount(''); setCom(''); });
+  };
+  const doVoid = () => {
+    if (!voiding) return;
+    const a = { p_funding_id: voiding.id, p_reason: why.trim() };
+    void act(() => supabase.rpc('cash_refund_void', { ...a, p_request: ownerRequestKey(VOID_SCOPE, a) }), () => { clearOwnerRequestKey(VOID_SCOPE); setVoiding(null); setWhy(''); });
+  };
+  return (
+    <>
+      <h2>{tr('Возвраты')}</h2>
+      <p className="ks-muted" role="note">{tr('Возврат наличными выдается из наличных на руках. Платеж и возврат в учете остаются, доходом выдача не считается.')}</p>
+      <ListRow title={tr('Свободно для выдачи возвратов')} end={<Pill tone="neutral">{gel(reg.free)}</Pill>} />
+      {reg.open_obligation !== null && <ListRow title={tr('Обязательство перед клубом')} sub={[tr('Выдано из ваших наличных сверх переданного клубу')]} end={<Pill tone="neutral">{gel(reg.open_obligation)}</Pill>} />}
+      {reg.returns.length === 0 && <p className="ks-muted">{tr('Возвратов, ждущих выдачи, нет.')}</p>}
+      {reg.returns.map(r => {
+        const name = r.player_name ?? tr('Игрок');
+        const fundable = r.class === 'A' && r.unfunded > 0;
+        const sub = [tr('{d} · возврат {x}', { d: day(r.paid_on), x: gel(r.amount) }), r.funded > 0 ? tr('Выдано {x}', { x: gel(r.funded) }) : null, fundable ? tr('Осталось выдать {x}', { x: gel(r.unfunded) }) : tr('Нельзя выдать из наличных: решает владелец')].filter((x): x is string => !!x);
+        return (
+          <ListRow key={`${r.type}:${r.id}`} title={name} sub={sub}
+            end={fundable ? <button type="button" className="ks-btn secondary" disabled={busy || reg.free <= 0} onClick={() => { setOpen(r); setAmount(String(Math.min(r.unfunded, reg.free))); setCom(''); setMsg(null); setVoiding(null); }}>{tr('Выдать')}</button> : undefined} />
+        );
+      })}
+      {open && (
+        <div style={{ marginTop: 8 }}>
+          <label className="field">{tr('Выдано, ₾: {name}', { name: open.player_name ?? tr('Игрок') })}
+            <input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} />
+            {badAmt && <span className="ks-muted" role="alert">{tr('Сумма: больше нуля и не больше {x}', { x: gel(max) })}</span>}
+          </label>
+          <label className="field">{tr('Комментарий')}<input value={com} maxLength={500} onChange={e => setCom(e.target.value)} /></label>
+          {msg && <p role="alert" className="ks-muted">{msg}</p>}
+          <div className="ks-btns">
+            <button type="button" className="ks-btn" disabled={busy || badAmt} onClick={issue}>{tr('Подтвердить выдачу')}</button>
+            <button type="button" className="ks-btn secondary" onClick={() => setOpen(null)}>{tr('Отмена')}</button>
+          </div>
+        </div>
+      )}
+      <h2>{tr('Выданные возвраты')}</h2>
+      {issued.length === 0 && <p className="ks-muted">{tr('Выдач пока нет.')}</p>}
+      {issued.map(f => (
+        <ListRow key={f.id} title={`${day(f.issued_at)} · ${gel(f.amount)}`} sub={[f.holder_kind === 'receiver' ? (f.holder_name ? tr('Из наличных владельца: {x}', { x: f.holder_name }) : tr('Из наличных владельца')) : tr('Из наличных администратора'), f.comment]}
+          end={<button type="button" className="ks-btn secondary" disabled={busy} onClick={() => { setVoiding(f); setWhy(''); setMsg(null); setOpen(null); }}>{tr('Отменить выдачу')}</button>} />
+      ))}
+      {voiding && (
+        <div style={{ marginTop: 8 }}>
+          <label className="field">{tr('Основание отмены')}<input value={why} maxLength={500} onChange={e => setWhy(e.target.value)} /></label>
+          {msg && <p role="alert" className="ks-muted">{msg}</p>}
+          <div className="ks-btns">
+            <button type="button" className="ks-btn" disabled={busy || !why.trim()} onClick={doVoid}>{tr('Отменить выдачу')}</button>
+            <button type="button" className="ks-btn secondary" onClick={() => setVoiding(null)}>{tr('Закрыть')}</button>
+          </div>
+        </div>
+      )}
+      {!open && !voiding && msg && <p role="alert" className="ks-muted">{msg}</p>}
+      {reg.open_obligation !== null && <SettlementBlock bump={bump + local} onChanged={onChanged} />}
+    </>
+  );
 }
 
 export default function CashHandover() {
@@ -78,6 +294,14 @@ export default function CashHandover() {
   const [actuals, setActuals] = useState<Record<string, string>>({});
   const [decisionComment, setDecisionComment] = useState('');
   const [assign, setAssign] = useState<{ type: string; id: string } | null>(null);
+  const assignSelect = useRef<HTMLSelectElement>(null);
+  const assignPanel = useRef<HTMLElement>(null);
+  const assignTrigger = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (!assign) return;
+    assignPanel.current?.scrollIntoView?.({ block: 'nearest' });
+    (assignSelect.current ?? assignPanel.current)?.focus({ preventScroll: true });
+  }, [assign]);
   const [holder, setHolder] = useState('');
   const [reason, setReason] = useState('');
 
@@ -182,8 +406,9 @@ export default function CashHandover() {
         {list.map(h => (
           <ListRow key={h.id} title={`${day(h.created_at)} · ${gel(h.declared_total)}`}
             sub={[STATUS[h.status], h.status === 'confirmed' ? tr('Подтверждено {x}', { x: gel(h.confirmed_total) }) : null, h.decision_comment ? tr('Комментарий Димы: {decision_comment}', { decision_comment: h.decision_comment }) : null].filter((x): x is string => !!x)}
-            end={h.status === 'pending' ? <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => void run(() => supabase.rpc('cash_handover_cancel', { p_id: h.id }), () => undefined)}>{tr('Отменить передачу')}</button> : undefined} />
+            end={h.status === 'pending' ? <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => { const a = { p_id: h.id }; void run(() => supabase.rpc('cash_handover_cancel', { ...a, p_request: ownerRequestKey(CANCEL_SCOPE, a) }), () => clearOwnerRequestKey(CANCEL_SCOPE)); }}>{tr('Отменить передачу')}</button> : undefined} />
         ))}
+        <Refunds bump={bump} onChanged={() => setBump(b => b + 1)} />
       </main>
     );
   }
@@ -247,33 +472,46 @@ export default function CashHandover() {
       ))}
       <h2>{tr('Ответственный не определен')}</h2>
       {overview.unattributed.length === 0 && <p className="ks-muted">{tr('Таких платежей нет.')}</p>}
-      {byPaidOn(overview.unattributed).map(u => (
-        <ListRow key={`${u.type}:${u.id}`} title={u.player_name ?? tr('Игрок')} sub={[`${day(u.paid_on)} · ${KIND[u.type] ?? ''}${u.location ? ` · ${u.location}` : ''}`]}
-          end={<span className="ks-btns"><Pill tone="neutral">{gel(u.amount)}</Pill><button type="button" className="ks-btn secondary" disabled={busy} onClick={() => { setAssign({ type: u.type, id: u.id }); setHolder(''); setReason(''); setFormErr(null); }}>{tr('Назначить')}</button></span>} />
-      ))}
-      {assign && (
-        <div style={{ marginTop: 8 }}>
-          <label className="field">{tr('Ответственный')}
-            <select value={holder} onChange={e => setHolder(e.target.value)}>
-              <option value="">{tr('Выберите')}</option>
-              {overview.admins.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
-            </select>
-          </label>
-          <label className="field">{tr('Основание')}<input value={reason} maxLength={500} onChange={e => setReason(e.target.value)} /></label>
-          {formErr && <p role="alert" className="ks-muted">{formErr}</p>}
-          <div className="ks-btns">
-            <button type="button" className="ks-btn" disabled={busy || !holder || !reason.trim()}
-              onClick={() => void run(() => supabase.rpc('cash_handover_assign', { p_type: assign.type, p_id: assign.id, p_holder: holder, p_reason: reason.trim() }), () => setAssign(null))}>{tr('Назначить ответственного')}</button>
-            <button type="button" className="ks-btn secondary" onClick={() => setAssign(null)}>{tr('Отмена')}</button>
+      {byPaidOn(overview.unattributed).map(u => {
+        const active = assign?.type === u.type && assign.id === u.id;
+        return (
+          <div key={`${u.type}:${u.id}`}>
+            <ListRow title={u.player_name ?? tr('Игрок')} sub={[`${day(u.paid_on)} · ${KIND[u.type] ?? ''}${u.location ? ` · ${u.location}` : ''}`]}
+              end={<span className="ks-btns"><Pill tone="neutral">{gel(u.amount)}</Pill><button type="button" className="ks-btn secondary" disabled={busy} aria-expanded={active} onClick={e => {
+                assignTrigger.current = e.currentTarget;
+                setAssign(active ? null : { type: u.type, id: u.id }); setHolder(''); setReason(''); setFormErr(null);
+              }}>{tr('Назначить')}</button></span>} />
+            {active && (
+              <section ref={assignPanel} tabIndex={-1} className="ks-card" style={{ marginBottom: 10, padding: 14 }} aria-label={tr('Назначить ответственного')}>
+                {overview.admins.length ? (
+                  <>
+                    <label className="field">{tr('Ответственный')}
+                      <select ref={assignSelect} value={holder} onChange={e => setHolder(e.target.value)}>
+                        <option value="">{tr('Выберите')}</option>
+                        {overview.admins.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+                      </select>
+                    </label>
+                    <label className="field">{tr('Основание')}<input value={reason} maxLength={500} onChange={e => setReason(e.target.value)} /></label>
+                  </>
+                ) : <p className="ks-muted" role="status">{tr('Нет администраторов, которым можно назначить платеж.')}</p>}
+                {formErr && <p role="alert" className="ks-muted">{formErr}</p>}
+                <div className="ks-btns">
+                  {!!overview.admins.length && <button type="button" className="ks-btn" disabled={busy || !holder || !reason.trim()}
+                    onClick={() => void run(() => supabase.rpc('cash_handover_assign', { p_type: u.type, p_id: u.id, p_holder: holder, p_reason: reason.trim() }), () => setAssign(null))}>{tr('Назначить ответственного')}</button>}
+                  <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => { setAssign(null); assignTrigger.current?.focus(); }}>{tr('Отмена')}</button>
+                </div>
+              </section>
+            )}
           </div>
-        </div>
-      )}
+        );
+      })}
       <h2>{tr('История передач')}</h2>
       {history.length === 0 && <p className="ks-muted">{tr('Решенных передач пока нет.')}</p>}
       {history.map(h => (
         <ListRow key={h.id} title={tr('{x} · {x2}', { x: h.sender_name ?? tr('Администратор'), x2: gel(h.declared_total) })}
           sub={[`${day(h.created_at)} · ${STATUS[h.status]}`, h.status === 'confirmed' ? tr('Подтверждено {x}', { x: gel(h.confirmed_total) }) : null, h.decision_comment].filter((x): x is string => !!x)} onClick={() => { setOpenId(h.id); setActuals({}); }} />
       ))}
+      <Refunds bump={bump} onChanged={() => setBump(b => b + 1)} />
     </main>
   );
 }

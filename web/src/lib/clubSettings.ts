@@ -1,3 +1,4 @@
+import { settingsClub } from './settingWrite';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from './supabase';
 import { tr } from '../i18n';
@@ -146,15 +147,13 @@ export function useClubSettings(targetClubId?: string, requireCurrentClub = fals
       try {
         cid = targetClubId ?? null;
         if (!cid && requireCurrentClub) {
-          const auth = await supabase.auth.getUser();
-          if (auth.error || !auth.data.user) throw new Error('club context');
-          const me = await supabase.from('users').select('club_id').eq('id', auth.data.user.id).maybeSingle();
-          if (me.error) throw new Error('club context');
-          cid = (me.data as { club_id: string | null } | null)?.club_id ?? null;
+          const club = await settingsClub();
+          if (club.error || !club.id) throw new Error('club context');
+          cid = club.id;
         }
         if (!cid) {
-          const c = await supabase.from('clubs').select('id').limit(requireCurrentClub ? 2 : 1);
-          if (c.error || (requireCurrentClub && (c.data ?? []).length > 1)) throw new Error('club context');
+          const c = await supabase.from('clubs').select('id').limit(1);
+          if (c.error) throw new Error('club context');
           cid = ((c.data ?? []) as { id: string }[])[0]?.id ?? null;
         }
         if (cid) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, coachError, fmtDate, hm, isoDow, plural, playerTeam } from './coach';
+import { addDays, coachError, fmtDate, groupHasSubscription, hm, isoDow, plural, playerTeam } from './coach';
 
 describe('coachError', () => {
   it('переводит ошибки функций базы в понятный текст', () => {
@@ -56,5 +56,28 @@ describe('playerTeam: команда для игрового номера (0279)
     expect(playerTeam('')).toBeNull();
     expect(playerTeam(null)).toBeNull();
     expect(playerTeam(undefined)).toBeNull();
+  });
+});
+
+describe('groupHasSubscription: признак абонемента у группы (#1008, этап 2)', () => {
+  it('признак не задан (null или колонку не прочитали): правило по названию, как раньше', () => {
+    expect(groupHasSubscription({ name: 'U9-A', has_subscription: null })).toBe(true);
+    expect(groupHasSubscription({ name: 'Индивидуальные / вратарские', has_subscription: null })).toBe(false);
+    expect(groupHasSubscription({ name: 'U9-A' })).toBe(true);
+    expect(groupHasSubscription({ name: ' индивидуальные' })).toBe(false);
+  });
+  it('признак сильнее названия в обе стороны', () => {
+    expect(groupHasSubscription({ name: 'U9-A', has_subscription: false })).toBe(false);
+    expect(groupHasSubscription({ name: 'Индивидуальные / вратарские', has_subscription: true })).toBe(true);
+  });
+  it('переименование группы с заданным признаком не меняет результат', () => {
+    for (const name of ['U9-A', 'Индивидуальные / вратарские', 'индивидуальные новые', '']) {
+      expect(groupHasSubscription({ name, has_subscription: true })).toBe(true);
+      expect(groupHasSubscription({ name, has_subscription: false })).toBe(false);
+    }
+  });
+  it('без группы: абонемент есть, как раньше у hasSubscription без названия', () => {
+    expect(groupHasSubscription(null)).toBe(true);
+    expect(groupHasSubscription(undefined)).toBe(true);
   });
 });

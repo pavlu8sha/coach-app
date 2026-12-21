@@ -78,9 +78,9 @@ export default function PaymentInfo() {
         <summary><h2 id="payment-rules" style={{ margin: 0 }}>{tr('Правила оплаты')}</h2></summary>
         {info.rules.map(r => (
           <div key={r.title}>
-            <h3>{r.title}</h3>
+            <h3>{tr(r.title)}</h3>
             <ul className="ks-checks plain">
-              {r.items.map(t => <li key={t}><RuleText text={t} /></li>)}
+              {r.items.map(t => <li key={t}><RuleText text={tr(t)} /></li>)}
             </ul>
           </div>
         ))}

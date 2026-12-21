@@ -26,14 +26,15 @@ pid() { printf '00000000-0000-0000-0000-0000dd00d%03d' "$1"; }
 for i in $(seq 1 $N); do
   a=$(pid $((i * 2 - 1))); b=$(pid $((i * 2)))
   echo "begin; select player_save('$a', null, '{\"full_name\":\"Победитель $i\",\"group_id\":\"$GR\",\"status\":\"active\"}'::jsonb, '{\"first_name\":\"П\",\"last_name\":\"$i\",\"jersey_number\":$i}'::jsonb); select pg_sleep(0.5); commit;" >> "$T/a.sql"
-  echo "select pg_sleep(0.15); select player_save('$b', null, '{\"full_name\":\"Проигравший $i\",\"group_id\":\"$GR\",\"status\":\"inactive\"}'::jsonb, '{\"first_name\":\"Х\",\"last_name\":\"$i\",\"jersey_number\":$i}'::jsonb);" >> "$T/b.sql"
+  echo "select pg_sleep(0.15); select player_save('$b', null, '{\"full_name\":\"Проигравший $i\",\"birth_date\":\"2017-01-01\",\"group_id\":\"$GR\",\"status\":\"active\"}'::jsonb, '{\"first_name\":\"Х\",\"last_name\":\"$i\",\"jersey_number\":$i}'::jsonb);" >> "$T/b.sql"
 done
 $PSQL -q -d "$DB" -f "$T/a.sql" >"$T/a.out" 2>&1 & A=$!
 $PSQL -q -d "$DB" -f "$T/b.sql" >"$T/b.out" 2>&1 & B=$!
 wait $A || true; wait $B || true
 withnum=$(q -c "select count(*) from player_profiles p join players pl on pl.id = p.player_id where pl.club_id = '$CL' and p.jersey_number is not null")
 same=$(q -c "select count(*) from (select jersey_number from player_profiles p join players pl on pl.id = p.player_id where pl.club_id = '$CL' and jersey_number is not null group by jersey_number having count(*) = 2) d")
-second=$(q -c "select count(*) from players where club_id = '$CL' and status = 'inactive'")
+# #707 (0340): статус меняется только через player_set_status, поэтому вторая операция метит игрока датой рождения.
+second=$(q -c "select count(*) from players where club_id = '$CL' and birth_date = date '2017-01-01'")
 secprof=$(q -c "select count(*) from player_profiles p join players pl on pl.id = p.player_id where pl.club_id = '$CL' and p.first_name = 'Х'")
 errs=$( (grep -ci "error" "$T/a.out" "$T/b.out" || true) | awk -F: '{s+=$2} END {print s+0}')
 [ "$withnum" = "$((N * 2))" ] && ok "player_save: оба одновременных сохранения прошли, у всех есть номер ($withnum из $((N * 2)))" || bad "player_save: номер у $withnum из $((N * 2))"
