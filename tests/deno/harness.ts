@@ -62,6 +62,8 @@ export interface SupabaseState {
   // tg-notify: бот клуба получателя (rpc/notify_bots, 0362); null — всем «kicksapp»
   notifyBots: Record<string, string | null> | null;
   notifyBotsError: string | null;
+  // tg-bot, общий бот: паспорт для текстов (rpc/bot_club_profile, 0362)
+  botClub: Json[];
 }
 
 function freshState(): SupabaseState {
@@ -114,6 +116,7 @@ function freshState(): SupabaseState {
     loginClubError: null,
     notifyBots: null,
     notifyBotsError: null,
+    botClub: [],
   };
 }
 
@@ -256,6 +259,10 @@ export function createSupabaseFake() {
         String(url.searchParams.get("telegram_id") ?? "").replace(/^eq\./, ""),
       );
       return json(state.users.filter((u) => u.telegram_id === telegramId));
+    }
+
+    if (url.pathname === "/rest/v1/rpc/bot_club_profile") {
+      return json(state.botClub);
     }
 
     if (url.pathname === "/rest/v1/rpc/notify_bots") {

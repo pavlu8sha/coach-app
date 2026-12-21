@@ -56,21 +56,43 @@ export function beforeStartText(club) {
 
 export const HINT = 'Всё находится в приложении. Нажмите кнопку ниже, чтобы открыть его.';
 
+const INVITE_RE = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
+
+/**
+ * Приглашение клуба в общий бот (#1236 этап 2, Н3): «/start club_<код>» или кнопка «Далее» с кодом (next:<код>).
+ * @returns {string | null}  параметр запуска «club_<код>» или null
+ */
+export function startPayload(update) {
+  const text = update?.message?.text;
+  if (typeof text === 'string') {
+    const m = /^\/start(?:@\w+)?\s+club_(\S+)\s*$/.exec(text);
+    return m && INVITE_RE.test(m[1]) ? `club_${m[1]}` : null;
+  }
+  const data = update?.callback_query?.data;
+  const m = typeof data === 'string' ? /^next:(.+)$/.exec(data) : null;
+  return m && INVITE_RE.test(m[1]) ? `club_${m[1]}` : null;
+}
+
 /**
  * @param {object} update  update от Telegram  @param {string} appUrl  адрес Mini App (https)
  * @param {ReturnType<typeof clubFromRow>} [club]  паспорт клуба (null — нейтральные тексты)
+ * @param {{invite?: {bot: string, code: string} | null}} [opts]  приглашение в общий бот: «Открыть приложение» ведёт
+ *   по ссылке t.me/<бот>?startapp=club_<код> (подписанный параметр запуска — по нему вход выбирает клуб), «Далее» несёт код
  */
-export function route(update, appUrl, club = null) {
-  const openApp = { text: 'Открыть приложение', web_app: { url: appUrl } };
+export function route(update, appUrl, club = null, opts = {}) {
+  const inv = opts.invite && INVITE_RE.test(opts.invite.code) ? opts.invite : null;
+  const openApp = inv
+    ? { text: 'Открыть приложение', url: `https://t.me/${inv.bot}?startapp=club_${inv.code}` }
+    : { text: 'Открыть приложение', web_app: { url: appUrl } };
   const msg = update?.message;
   if (msg && msg.chat?.type === 'private' && typeof msg.text === 'string') {
     if (/^\/start(@\w+)?(\s|$)/.test(msg.text)) {
-      return [{ method: 'sendMessage', body: { chat_id: msg.chat.id, text: welcomeText(club), reply_markup: { inline_keyboard: [[{ text: 'Далее ➡️', callback_data: 'next' }]] } } }];
+      return [{ method: 'sendMessage', body: { chat_id: msg.chat.id, text: welcomeText(club), reply_markup: { inline_keyboard: [[{ text: 'Далее ➡️', callback_data: inv ? `next:${inv.code}` : 'next' }]] } } }];
     }
     return [{ method: 'sendMessage', body: { chat_id: msg.chat.id, text: HINT, reply_markup: { inline_keyboard: [[openApp], [bookMenuButton()]] } } }];
   }
   const cb = update?.callback_query;
-  if (cb && cb.data === 'next' && cb.message?.chat?.type === 'private') {
+  if (cb && (cb.data === 'next' || /^next:/.test(cb.data ?? '')) && cb.message?.chat?.type === 'private') {
     return [
       { method: 'answerCallbackQuery', body: { callback_query_id: cb.id } },
       { method: 'sendMessage', body: { chat_id: cb.message.chat.id, text: beforeStartText(club), reply_markup: { inline_keyboard: [...(club?.channelUrl ? [[{ text: 'Наш канал', url: club.channelUrl }]] : []), [openApp], [bookMenuButton()]] } } },

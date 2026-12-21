@@ -11,6 +11,7 @@ import {
   envFor,
   postJson,
   startFunction,
+  TOKEN,
   WEBHOOK_SECRET,
 } from "./harness.ts";
 
@@ -261,6 +262,75 @@ Deno.test("tg-bot: кнопки «Будет» / «Не будет» в увед
       assert.equal(supa.state.requests.filter((q) => q.path.includes("rsvp_answer_by_telegram")).length, 0);
       assert.deepEqual(telegram.state.calls.map((c) => c.method), ["answerCallbackQuery"]);
     });
+  } finally {
+    await fn.close();
+    await telegram.close();
+    await supa.close();
+  }
+});
+
+Deno.test("tg-bot 1236 этап 2: общий бот — свой webhook, ответы от него, клуб по приглашению", async (t) => {
+  const SHARED = "654321:SHARED_TOKEN_NOT_REAL";
+  const SHARED_SECRET = "shared-webhook-secret";
+  const supa = createSupabaseFake();
+  const telegram = createTelegramFake();
+  const fn = await startFunction("tg-bot", {
+    ...envFor(supa.url, telegram.url),
+    TELEGRAM_SHARED_WEBHOOK_SECRET: SHARED_SECRET,
+    TELEGRAM_SHARED_BOT_TOKEN: SHARED,
+    TELEGRAM_SHARED_BOT_USERNAME: "shared_bot",
+  });
+  const shared = (body: unknown) => postJson(fn.url, body, { "x-telegram-bot-api-secret-token": SHARED_SECRET });
+  const B_ROW = { club_id: "b", title: "Академия Б", short_title: null, channel_url: "https://t.me/academy_b" };
+  try {
+    await t.step("Н2: секрет общего бота — ответ от токена общего бота; Kickstart — от своего", async () => {
+      supa.reset(); telegram.reset();
+      await shared({ message: { chat: { id: 5, type: "private" }, from: { id: 5 }, text: "/start" } });
+      assert.deepEqual(telegram.state.tokens, [SHARED]);
+      assert.equal(telegram.state.calls[0].body?.text, welcomeText(null), "без приглашения — нейтральные тексты");
+      telegram.reset();
+      await postJson(fn.url, update("/start"), { "x-telegram-bot-api-secret-token": WEBHOOK_SECRET });
+      assert.deepEqual(telegram.state.tokens, [TOKEN]);
+      assert.equal(telegram.state.calls[0].body?.text, WELCOME);
+    });
+    await t.step("Н3: /start club_<код> — паспорт клуба по коду, «Далее» и «Открыть приложение» несут код", async () => {
+      supa.reset(); telegram.reset();
+      supa.state.botClub = [B_ROW];
+      await shared({ message: { chat: { id: 5, type: "private" }, from: { id: 5 }, text: "/start club_club-b" } });
+      const q = supa.state.requests.find((x) => x.path === "/rest/v1/rpc/bot_club_profile");
+      assert.deepEqual(q?.body, { p_bot: "shared_bot", p_tg: 5, p_start: "club_club-b" });
+      assert.ok(String(telegram.state.calls[0].body?.text).startsWith("Добро пожаловать в Академия Б ⚽"));
+      assert.deepEqual((telegram.state.calls[0].body?.reply_markup as { inline_keyboard: unknown }).inline_keyboard, [[{ text: "Далее ➡️", callback_data: "next:club-b" }]]);
+      telegram.reset();
+      await shared({ callback_query: { id: "q", data: "next:club-b", from: { id: 5 }, message: { chat: { id: 5, type: "private" } } } });
+      const rows = (telegram.state.calls[1].body?.reply_markup as { inline_keyboard: Array<Array<{ url?: string }>> }).inline_keyboard;
+      assert.equal(rows[0][0].url, "https://t.me/academy_b");
+      assert.equal(rows[1][0].url, "https://t.me/shared_bot?startapp=club_club-b");
+    });
+    await t.step("Н3: код не нашёлся — нейтральные тексты, обычная кнопка приложения", async () => {
+      supa.reset(); telegram.reset();
+      await shared({ message: { chat: { id: 5, type: "private" }, from: { id: 5 }, text: "/start club_nope" } });
+      assert.deepEqual((telegram.state.calls[0].body?.reply_markup as { inline_keyboard: unknown }).inline_keyboard, [[{ text: "Далее ➡️", callback_data: "next" }]]);
+    });
+    await t.step("неверный секрет — 403, общий бот без всех трёх секретов не принимается", async () => {
+      const r = await postJson(fn.url, update("/start"), { "x-telegram-bot-api-secret-token": "nope" });
+      assert.equal(r.res.status, 403);
+    });
+  } finally {
+    await fn.close();
+    await telegram.close();
+    await supa.close();
+  }
+});
+
+Deno.test("tg-bot 1236: общий бот без токена — его секрет не принимается", async () => {
+  const supa = createSupabaseFake();
+  const telegram = createTelegramFake();
+  const fn = await startFunction("tg-bot", { ...envFor(supa.url, telegram.url), TELEGRAM_SHARED_WEBHOOK_SECRET: "s2", TELEGRAM_SHARED_BOT_USERNAME: "shared_bot" });
+  try {
+    const r = await postJson(fn.url, update("/start"), { "x-telegram-bot-api-secret-token": "s2" });
+    assert.equal(r.res.status, 403);
+    assert.equal(telegram.state.calls.length, 0);
   } finally {
     await fn.close();
     await telegram.close();

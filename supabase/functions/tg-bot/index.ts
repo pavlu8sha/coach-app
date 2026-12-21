@@ -2,7 +2,7 @@
 // Секреты функции: TELEGRAM_BOT_TOKEN (уже задан для tg-auth), TELEGRAM_WEBHOOK_SECRET (случайная строка; та же передаётся
 // в setWebhook как secret_token — Telegram шлёт её в заголовке X-Telegram-Bot-Api-Secret-Token). Необязательно: MINI_APP_URL.
 // Деплой с --no-verify-jwt: Telegram не присылает ключ Supabase. См. README.md.
-import { route, beforeStartText } from './bot-logic.js';
+import { route, beforeStartText, clubFromRow, startPayload } from './bot-logic.js';
 import { createClubCache } from './club-profile.js';
 import { leadStep, withLeadButton } from './lead-logic.js';
 import { parseRsvp, rsvpCalls } from './rsvp-logic.js';
@@ -27,6 +27,23 @@ const clubCache = createClubCache(async () => {
 });
 const loadClub = () => (SB_URL && SB_KEY && BOT_NAME ? clubCache.get() : Promise.resolve(null));
 
+// #1236 этап 2 (Н2–Н3): общий бот остальных клубов — тот же код, свой webhook. Бот определяется секретом webhook,
+// ответы уходят от него же. Секреты: TELEGRAM_SHARED_WEBHOOK_SECRET, TELEGRAM_SHARED_BOT_TOKEN, TELEGRAM_SHARED_BOT_USERNAME
+// (только все три вместе). Паспорт для текстов — клуб человека или клуб из приглашения (bot_club_profile, 0362).
+const SHARED_NAME = (Deno.env.get('TELEGRAM_SHARED_BOT_USERNAME') ?? '').trim().replace(/^@/, '');
+const sharedClub = async (tg: number | undefined, start: string | null) => {
+  if (!SB_URL || !SB_KEY || !SHARED_NAME) return null;
+  try {
+    const r = await sb('rpc/bot_club_profile', { method: 'POST', body: JSON.stringify({ p_bot: SHARED_NAME, p_tg: tg ?? null, p_start: start }), signal: AbortSignal.timeout(2000) });
+    if (!r.ok) { console.error('bot_club_profile', r.status, (await r.text()).slice(0, 200)); return null; }
+    const rows = await r.json();
+    return Array.isArray(rows) ? clubFromRow(rows[0] ?? null) : null;
+  } catch (e) {
+    console.error('bot_club_profile', e instanceof Error ? e.message : String(e));
+    return null;
+  }
+};
+
 // Сравнение за время, не зависящее от места первого расхождения
 const same = (a: string, b: string) => {
   if (a.length !== b.length) return false;
@@ -37,15 +54,23 @@ const same = (a: string, b: string) => {
 
 Deno.serve(async (req: Request) => {
   const secret = Deno.env.get('TELEGRAM_WEBHOOK_SECRET') ?? '';
-  const token = Deno.env.get('TELEGRAM_BOT_TOKEN') ?? '';
+  const mainToken = Deno.env.get('TELEGRAM_BOT_TOKEN') ?? '';
+  const sharedSecret = Deno.env.get('TELEGRAM_SHARED_WEBHOOK_SECRET') ?? '';
+  const sharedToken = Deno.env.get('TELEGRAM_SHARED_BOT_TOKEN') ?? '';
+  const got = req.headers.get('x-telegram-bot-api-secret-token') ?? '';
   // без секрета функция закрыта: иначе любой мог бы слать ей «обновления»
-  if (req.method !== 'POST' || !secret || !token || !same(req.headers.get('x-telegram-bot-api-secret-token') ?? '', secret)) {
-    return new Response('forbidden', { status: 403 });
-  }
+  const isMain = req.method === 'POST' && !!secret && !!mainToken && same(got, secret);
+  const isShared = req.method === 'POST' && !isMain && !!sharedSecret && !!sharedToken && !!SHARED_NAME && same(got, sharedSecret);
+  if (!isMain && !isShared) return new Response('forbidden', { status: 403 });
+  const token = isShared ? sharedToken : mainToken;
   try {
     const update = await req.json();
-    const club = await loadClub();
-    let calls = route(update, APP_URL, club);
+    const start = isShared ? startPayload(update) : null;
+    const from = update?.message?.from?.id ?? update?.callback_query?.from?.id;
+    const club = isShared ? await sharedClub(typeof from === 'number' ? from : undefined, start) : await loadClub();
+    // приглашение работает, только если по нему нашёлся клуб (код этого бота)
+    const invite = isShared && club && start ? { bot: SHARED_NAME, code: start.slice('club_'.length) } : null;
+    let calls = route(update, APP_URL, club, { invite });
     // Нажатие «Будет» / «Не будет» в уведомлении о матче: ответ записывает база (rsvp_answer_by_telegram), включено при ключе службы
     const rsvp = parseRsvp(update?.callback_query?.data);
     const rsvpFrom = update?.callback_query?.from?.id;
@@ -78,7 +103,8 @@ Deno.serve(async (req: Request) => {
         console.error('waitlist_claim_by_telegram', e instanceof Error ? e.message : String(e));
       }
       calls = waitlistCalls(update.callback_query, wl, result);
-    } else if (LEADS && SB_URL && SB_KEY) {
+    } else if (LEADS && !isShared && SB_URL && SB_KEY) {
+      // заявки «Хочу в клуб» пока только у бота Kickstart: lead_submit не знает клуба общего бота
       const from = update?.message?.from ?? update?.callback_query?.from;
       const tg = from?.id;
       if (typeof tg === 'number') {

@@ -125,3 +125,31 @@ test('правки редактора: «статус», «Тренера гру
   assert.ok(t.includes('или в наш канал'));
   for (const c of [KS, null]) assert.ok(!/ро(ль|ли|лью)\b/i.test(welcomeText(c) + beforeStartText(c)));
 });
+
+// #1236 этап 2, Н3: общий бот, приглашение клуба /start club_<код>
+import { startPayload } from '../../supabase/functions/tg-bot/bot-logic.js';
+test('Н3: код приглашения из /start и из кнопки «Далее»', () => {
+  assert.equal(startPayload({ message: { chat: priv, text: '/start club_club-b' } }), 'club_club-b');
+  assert.equal(startPayload({ message: { chat: priv, text: '/start@shared_bot club_club-b' } }), 'club_club-b');
+  assert.equal(startPayload({ message: { chat: priv, text: '/start' } }), null);
+  assert.equal(startPayload({ message: { chat: priv, text: '/start camp_zima' } }), null);
+  assert.equal(startPayload({ message: { chat: priv, text: 'club_club-b' } }), null);
+  assert.equal(startPayload({ callback_query: { data: 'next:club-b' } }), 'club_club-b');
+  assert.equal(startPayload({ callback_query: { data: 'next' } }), null);
+  assert.equal(startPayload({ callback_query: { data: 'next:Bad Code' } }), null);
+});
+test('Н3: с приглашением «Открыть приложение» ведет по ссылке с кодом (вход получает клуб из подписи), «Далее» несет код', () => {
+  const inv = { bot: 'shared_bot', code: 'club-b' };
+  const [s] = route({ message: { chat: priv, text: '/start club_club-b' } }, APP, B, { invite: inv });
+  assert.deepEqual(s.body.reply_markup.inline_keyboard, [[{ text: 'Далее ➡️', callback_data: 'next:club-b' }]]);
+  const calls = route({ callback_query: { id: 'q', data: 'next:club-b', message: { chat: priv } } }, APP, B, { invite: inv });
+  const rows = calls[1].body.reply_markup.inline_keyboard;
+  assert.deepEqual(rows[1], [{ text: 'Открыть приложение', url: 'https://t.me/shared_bot?startapp=club_club-b' }]);
+  const [h] = route({ message: { chat: priv, text: 'привет' } }, APP, B, { invite: inv });
+  assert.deepEqual(h.body.reply_markup.inline_keyboard[0], [{ text: 'Открыть приложение', url: 'https://t.me/shared_bot?startapp=club_club-b' }]);
+});
+test('Н3: без приглашения кнопки прежние (Kickstart не меняется)', () => {
+  const calls = route({ callback_query: { id: 'q', data: 'next', message: { chat: priv } } }, APP, KS);
+  assert.deepEqual(calls[1].body.reply_markup.inline_keyboard[1][0].web_app, { url: APP });
+  assert.deepEqual(route({ message: { chat: priv, text: '/start' } }, APP, KS)[0].body.reply_markup.inline_keyboard, [[{ text: 'Далее ➡️', callback_data: 'next' }]]);
+});

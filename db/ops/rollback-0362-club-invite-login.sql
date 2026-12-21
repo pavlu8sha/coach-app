@@ -3,6 +3,7 @@
 begin;
 drop function if exists public.auth_login_club(text, text, uuid);
 drop function if exists public.notify_bots(bigint[]);
+drop function if exists public.bot_club_profile(text, bigint, text);
 drop function if exists public.club_profile();
 drop function if exists public.club_profile_save(uuid, jsonb);
 drop index if exists public.club_profile_invite_code_key;

@@ -181,3 +181,37 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function public.notify_bots(bigint[]) from public, anon, authenticated;
 grant execute on function public.notify_bots(bigint[]) to service_role;
+
+-- Н3: паспорт для текстов бота. Бот одного клуба — его клуб; общий бот — клуб человека (если этот бот обслуживает его клуб),
+-- иначе клуб по коду из /start club_<код> среди клубов этого бота; иначе пусто (нейтральные тексты).
+create or replace function public.bot_club_profile(p_bot text, p_tg bigint, p_start text)
+returns table (club_id uuid, title text, short_title text, logo_url text, channel_url text, admin_chat_url text, installment_chat_url text, branches jsonb, bot_username text, time_zone text, invite_code text, updated_at timestamptz)
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  b text := lower(regexp_replace(btrim(coalesce(p_bot, '')), '^@', ''));
+  n int;
+  c uuid;
+  code text;
+begin
+  select count(*) into n from public.club_profile p where lower(p.bot_username) = b;
+  if b = '' or n = 0 then return; end if;
+  if n = 1 then
+    select p.club_id into c from public.club_profile p where lower(p.bot_username) = b;
+  else
+    select u.club_id into c from public.users u
+      join public.club_profile p on p.club_id = u.club_id and lower(p.bot_username) = b
+     where u.telegram_id = p_tg;
+    if c is null then
+      code := substring(coalesce(p_start, '') from '^club_([a-z0-9][a-z0-9-]{1,38}[a-z0-9])$');
+      if code is not null then
+        select p.club_id into c from public.club_profile p where p.invite_code = code and lower(p.bot_username) = b;
+      end if;
+    end if;
+  end if;
+  if c is null then return; end if;
+  return query select p.club_id, p.title, p.short_title, p.logo_url, p.channel_url, p.admin_chat_url, p.installment_chat_url,
+    p.branches, p.bot_username, p.time_zone, p.invite_code, p.updated_at
+    from public.club_profile p where p.club_id = c;
+end $$;
+revoke all on function public.bot_club_profile(text, bigint, text) from public, anon, authenticated;
+grant execute on function public.bot_club_profile(text, bigint, text) to service_role;

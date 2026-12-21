@@ -99,7 +99,18 @@ select is((select bot_username from notify_bots(array[136215]::bigint[])), 'kick
 select is((select bot_username from notify_bots(array[136214]::bigint[])), 'shared_bot', 'Н1: человек клуба Б — общий бот');
 select is((select bot_username from notify_bots(array[136216]::bigint[])), null, 'Н1: у клуба нет бота — null (не чужой бот)');
 select is((select count(*)::int from notify_bots(array[136215, 136214, 999]::bigint[])), 2, 'Н1: только известные получатели');
+-- Н3: паспорт для текстов бота
+update club_profile set invite_code = 'club-b' where club_id = pg_temp.uid(2);
+update club_profile set bot_username = 'shared_bot' where club_id = pg_temp.uid(3);
+select is((select title from bot_club_profile('kicksapp', 999, null)), 'Kickstart', 'Н3: бот Kickstart — паспорт Kickstart');
+select is((select title from bot_club_profile('shared_bot', 136214, null)), 'Б', 'Н3: общий бот, человек клуба Б — паспорт Б');
+select is((select title from bot_club_profile('shared_bot', 136215, null)), null, 'Н3: общий бот, человек Kickstart — пусто');
+select is((select title from bot_club_profile('shared_bot', 999, 'club_club-b')), 'Б', 'Н3: общий бот, новый человек с кодом Б — паспорт Б');
+select is((select title from bot_club_profile('shared_bot', 999, 'club_kscode')), null, 'Н3: код клуба другого бота — пусто');
+select is((select title from bot_club_profile('shared_bot', 999, null)), null, 'Н3: общий бот без кода — пусто (нейтральные тексты)');
+select is((select title from bot_club_profile('nobody_bot', 136214, 'club_club-b')), null, 'Н3: неизвестный бот — пусто');
 reset role;
+select ok(not has_function_privilege('authenticated','public.bot_club_profile(text,bigint,text)','execute'), 'Н3: вошедшие не вызывают bot_club_profile');
 select ok(not has_function_privilege('authenticated','public.notify_bots(bigint[])','execute'), 'Н1: вошедшие не вызывают notify_bots');
 select ok(not has_function_privilege('anon','public.notify_bots(bigint[])','execute'), 'Н1: anon не вызывает notify_bots');
 
