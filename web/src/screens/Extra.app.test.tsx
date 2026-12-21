@@ -34,7 +34,7 @@ async function expectReadOnly() {
   expect(screen.queryByText('Не оплачено')).not.toBeInTheDocument();
   expect(screen.queryByText('20 ₾ · Наличные')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /Отметить оплату|Отменить оплату|Закрыть без оплаты|Снять закрытие|Убрать/ })).not.toBeInTheDocument();
-  expect(screen.queryByRole('tab', { name: 'Был(а)' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Был' })).not.toBeInTheDocument();
   expect(await screen.findByRole('button', { name: 'Удалить тренировку' })).toBeDisabled();
 }
 
@@ -58,7 +58,7 @@ describe('#1312: Еще → Дополнительные → Прошедшие'
     await expectReadOnly();
     await act(async () => payment.release(state(['a'])));
     expect(await screen.findByText('Не оплачено')).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Был(а)', selected: true })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Был', pressed: true })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Закрыть без оплаты' })).toBeEnabled();
   });
 
