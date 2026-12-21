@@ -147,6 +147,10 @@ grant execute on function public.club_profile_by_bot(text) to service_role;
 
 -- Публичная страница сбора без входа (/camp/<имя>) ведёт в бота клуба, которому принадлежит сбор (Д4).
 -- Тело из последнего определения (0247_definer_batch1); добавлено только camp.bot (имя бота из паспорта клуба сбора или null).
+-- search_path функции не меняется: 0361 сохраняет ту конфигурацию, что была до неё (в проде пустой путь из 0247;
+-- на базе без 0247 прежний путь public), иначе проверка отката 0247 видит чужое изменение.
+create temp table m0361_camp_public_cfg as
+  select proconfig from pg_catalog.pg_proc where oid = to_regprocedure('public.camp_public(text)');
 create or replace function public.camp_public(sl text) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare c public.camps;
@@ -162,3 +166,14 @@ begin
     'terms', coalesce((select periods from public.camp_cancel_terms where camp_id = c.id order by version desc limit 1), '[]'::jsonb),
     'seats_available', c.capacity is null or (select count(*) from public.camp_participants where camp_id = c.id and status = 'registered') < c.capacity);
 end $$;
+do $cfg$
+declare c text[] := (select proconfig from m0361_camp_public_cfg); i int;
+begin
+  if c is not null and c is distinct from array['search_path=""'] then
+    execute 'alter function public.camp_public(text) reset all';
+    for i in 1 .. coalesce(array_length(c, 1), 0) loop
+      execute format('alter function public.camp_public(text) set %s = %s', split_part(c[i], '=', 1), substr(c[i], position('=' in c[i]) + 1));
+    end loop;
+  end if;
+end $cfg$;
+drop table m0361_camp_public_cfg;
