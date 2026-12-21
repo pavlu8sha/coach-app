@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0362 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0363 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1126,6 +1126,18 @@ with m(migration, applied) as (values
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.auth_login_club(text,text,uuid)')
       and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('service_role', p.oid, 'execute')
       and not has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+  ), false)),
+  ('0363_club_isolation_base', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.my_club()')
+      and p.prosecdef and p.proconfig = array['search_path=""']
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+    and to_regprocedure('public.is_admin_of(uuid)') is not null
+    and to_regprocedure('public.club_of_player(uuid)') is not null
+    and to_regprocedure('public.club_of_user(uuid)') is not null
+    and exists (select 1 from pg_trigger t where t.tgname = 'users_default_club' and t.tgrelid = to_regclass('public.users'))
+    and (select count(*) from pg_policies where schemaname = 'public' and policyname = 'club_isolation' and permissive = 'RESTRICTIVE') >= 94
+    and exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'players' and policyname = 'club_isolation')
+    and exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'attendance' and policyname = 'club_isolation')
   ), false))
 ),
 overrides(migration, status) as (

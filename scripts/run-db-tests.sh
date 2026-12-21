@@ -1004,6 +1004,8 @@ preflight_partial "без 0359, 0360 и 0361" '0359_club_profile|0360_club_profi
 preflight_partial "без 0360 и 0361" '0360_club_profile_short_logo|0361_club_profile_bot' 0360_club_profile_short_logo 0361_club_profile_bot
 preflight_partial "без 0361 и 0362" '0361_club_profile_bot|0362_club_invite_login' 0361_club_profile_bot 0362_club_invite_login
 preflight_partial "без 0362" '0362_club_invite_login' 0362_club_invite_login
+preflight_partial "без 0362 и 0363" '0362_club_invite_login|0363_club_isolation_base' 0362_club_invite_login 0363_club_isolation_base
+preflight_partial "без 0363" '0363_club_isolation_base' 0363_club_isolation_base
 # Откат 0282 (#877): убирает новые функции и таблицу ключей, старые match_pay/event_pay на месте; повторное применение проходит.
 echo "== rollback 0282 (db/ops/rollback-0282-fee-pay-request-id.sql)"
 if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0282_fee_pay_request_id.sql >/dev/null 2>&1 \
@@ -1281,6 +1283,20 @@ echo "== rollback 0359 (db/ops/rollback-0359-club-profile.sql)"
 st359() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0359_club_profile" {print $3}'; }
 st360() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0360_club_profile_short_logo" {print $3}'; }
 st362() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0362_club_invite_login" {print $3}'; }
+# Откат 0363 (#1236 этап 3а): политики club_isolation и помощники сняты, 0362 остается APPLIED, 0363 NOT_APPLIED;
+# повторное применение снова APPLIED, тест основы изоляции проходит.
+st363() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0363_club_isolation_base" {print $3}'; }
+echo "== rollback 0363 (db/ops/rollback-0363-club-isolation-base.sql)"
+if [ "$(st363)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0363-club-isolation-base.sql >/dev/null 2>&1 \
+   && [ "$(st363)" = NOT_APPLIED ] && [ "$(st362)" = APPLIED ] \
+   && [ "$($PSQL -q -At -d "$DB" -c "select count(*) from pg_policies where policyname = 'club_isolation'")" = 0 ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0363_club_isolation_base.sql >/dev/null 2>&1 \
+   && [ "$(st363)" = APPLIED ] \
+   && out363=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/tests/rls_club_isolation_base_test.sql 2>&1) \
+   && ! printf '%s\n' "$out363" | grep -q '^not ok' && printf '%s\n' "$out363" | grep -q '^ok'; then
+  echo "ok - rollback 0363 снял политики club_isolation, preflight NOT_APPLIED; повторное применение дает APPLIED и тест основы проходит"
+else echo "${out363:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0363 не отработал (0363=$(st363))"; fail=1; fi
 # Откат 0362 (#1236 этап 2): функции 0361 возвращаются (0361 APPLIED), 0362 NOT_APPLIED; повторное применение снова APPLIED, тест этапа 2 проходит.
 echo "== rollback 0362 (db/ops/rollback-0362-club-invite-login.sql)"
 if [ "$(st362)" = APPLIED ] \
