@@ -21,5 +21,6 @@ drop function if exists public.club_of_match(uuid);
 drop function if exists public.club_of_order(uuid);
 drop function if exists public.club_of_tournament(uuid);
 drop function if exists public.club_of_points_ledger(uuid);
+drop function if exists public.club_of_audit(uuid, uuid);
 drop function if exists public.club_of_user(uuid);
 drop function if exists public.my_club();

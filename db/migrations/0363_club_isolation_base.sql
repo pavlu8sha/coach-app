@@ -79,6 +79,19 @@ as $$ select t.club_id from public.users t where t.id = x $$;
 revoke all on function public.club_of_user(uuid) from public, anon;
 grant execute on function public.club_of_user(uuid) to authenticated, service_role;
 
+-- Клуб записи журнала: объект записи (клуб, игрок, матч, группа, сбор, мероприятие, пользователь), иначе клуб автора.
+-- Записи настроек клуба хранятся без автора (entity_id = клуб), поэтому одного автора недостаточно.
+create or replace function public.club_of_audit(e uuid, actor uuid)
+returns uuid language sql stable security definer set search_path = ''
+as $$
+  select coalesce(
+    (select c.id from public.clubs c where c.id = e),
+    public.club_of_player(e), public.club_of_match(e), public.club_of_group(e), public.club_of_camp(e),
+    public.club_of_event(e), public.club_of_user(e), public.club_of_user(actor))
+$$;
+revoke all on function public.club_of_audit(uuid, uuid) from public, anon;
+grant execute on function public.club_of_audit(uuid, uuid) to authenticated, service_role;
+
 -- И5. Новый пользователь без клуба получает единственный клуб базы; при нескольких клубах остаётся без клуба (И4).
 create or replace function public.users_default_club()
 returns trigger language plpgsql security definer set search_path = ''
@@ -99,7 +112,7 @@ create policy club_isolation on public.attendance as restrictive for all to auth
   using (public.club_of_player(player_id) = public.my_club()) with check (public.club_of_player(player_id) = public.my_club());
 drop policy if exists club_isolation on public.audit_log;
 create policy club_isolation on public.audit_log as restrictive for all to authenticated
-  using (public.club_of_user(actor_id) = public.my_club()) with check (public.club_of_user(actor_id) = public.my_club());
+  using (public.club_of_audit(entity_id, actor_id) = public.my_club()) with check (public.club_of_audit(entity_id, actor_id) = public.my_club());
 drop policy if exists club_isolation on public.booking_cancellations;
 create policy club_isolation on public.booking_cancellations as restrictive for all to authenticated
   using (club_id = public.my_club()) with check (club_id = public.my_club());
@@ -371,8 +384,10 @@ drop policy if exists club_isolation on public.trials;
 create policy club_isolation on public.trials as restrictive for all to authenticated
   using (club_id = public.my_club()) with check (club_id = public.my_club());
 drop policy if exists club_isolation on public.users;
+-- Свою строку пользователь видит всегда (выбор роли, ник), даже без клуба; чужие — только своего клуба. Сменить себе клуб нельзя.
 create policy club_isolation on public.users as restrictive for all to authenticated
-  using (club_id = public.my_club()) with check (club_id = public.my_club());
+  using (id = public.current_user_id() or club_id = public.my_club())
+  with check (club_id is not distinct from public.club_of_user(id) or club_id = public.my_club());
 drop policy if exists club_isolation on public.weekly_schedule;
 create policy club_isolation on public.weekly_schedule as restrictive for all to authenticated
   using (public.club_of_group(group_id) = public.my_club()) with check (public.club_of_group(group_id) = public.my_club());

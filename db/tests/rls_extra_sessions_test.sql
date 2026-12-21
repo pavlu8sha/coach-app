@@ -7,6 +7,8 @@ insert into clubs (id, name) values ('00000000-0000-0000-0000-00000000c001', 'К
 insert into users (id, telegram_id, display_name, is_admin) values
   ('00000000-0000-0000-0000-0000000000a1', 8401, 'Админ', true),
   ('00000000-0000-0000-0000-0000000000c1', 8402, 'Тренер', false);
+-- 0363: один аккаунт = один клуб (users.club_id); пользователи фикстуры в клубе c001.
+update users set club_id = '00000000-0000-0000-0000-00000000c001' where club_id is null;
 insert into players (id, club_id, full_name, status) values
   ('00000000-0000-0000-0000-00000000d001', '00000000-0000-0000-0000-00000000c001', 'Аня', 'active'),
   ('00000000-0000-0000-0000-00000000d009', '00000000-0000-0000-0000-00000000c002', 'Чужой', 'active');
