@@ -36,13 +36,13 @@ insert into players(id,club_id,full_name,group_id,status) values
 -- первая волна (игрок А), статья А (56), индивидуальное занятие А (57) с листом ожидания, матч А (58).
 insert into sessions(id,group_id,starts_at,source_key) values (pg_temp.uid(51),pg_temp.uid(21),date_trunc('day', now()) + interval '9 hours','ISO373|A');
 insert into training_log(id,club_id,external_id,held_on,coach,group_label,kind,held) values
-  (pg_temp.uid(52),pg_temp.uid(1),'iso373-a',current_date,'Тренер А','U10','Групповая',false);
+  (pg_temp.uid(52),pg_temp.uid(1),'iso380-a',current_date,'Тренер А','U10','Групповая',false);
 insert into link_requests(id,user_id,player_id,status) values (pg_temp.uid(53),pg_temp.uid(15),pg_temp.uid(31),'pending');
 insert into data_requests(id,user_id,kind,status) values (pg_temp.uid(54),pg_temp.uid(15),'delete','open');
 insert into points_ledger(id,club_id,player_id,event_date,source_type,source_id,reason_code,points,status) values
   (pg_temp.uid(55),pg_temp.uid(1),pg_temp.uid(31),current_date,'manual',gen_random_uuid(),'manual',2,'active');
 insert into first_wave_children(player_id,direction) values (pg_temp.uid(31),'ind_sat');
-insert into individual_sessions(id,club_id,external_id,starts_at,topic) values (pg_temp.uid(57),pg_temp.uid(1),'iso373-ind','2099-03-02 18:00','Удар');
+insert into individual_sessions(id,club_id,external_id,starts_at,topic) values (pg_temp.uid(57),pg_temp.uid(1),'iso380-ind','2099-03-02 18:00','Удар');
 insert into booking_waitlist(club_id,kind,session_id,player_id,user_id) values (pg_temp.uid(1),'individual',pg_temp.uid(57),pg_temp.uid(31),pg_temp.uid(15));
 insert into matches(id,club_id,played_on,team,lifecycle_status,starts_at) values (pg_temp.uid(58),pg_temp.uid(1),current_date + 7,'U10','draft',now() + interval '7 days');
 

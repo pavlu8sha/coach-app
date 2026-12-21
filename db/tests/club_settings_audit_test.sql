@@ -54,8 +54,8 @@ select throws_ok($$select club_setting_write(pg_temp.uid(1),'points_start','','2
 select pg_temp.login(12);
 select set_points_start('2026-11-01');
 select is(points_start(),'2026-11-01'::date,'reader and setter agree for an administrator from the second club');
-select isnt_empty($$select from club_settings where club_id=pg_temp.uid(2) and key='points_start'$$,'points date is written to the administrator club (0375, #1236)');
-select is_empty($$select from club_settings where club_id=pg_temp.uid(1) and key='points_start'$$,'points date of another club is not touched (0375, #1236)');
+select isnt_empty($$select from club_settings where club_id=pg_temp.uid(2) and key='points_start'$$,'points date is written to the administrator club (0382, #1236)');
+select is_empty($$select from club_settings where club_id=pg_temp.uid(1) and key='points_start'$$,'points date of another club is not touched (0382, #1236)');
 select ok(exists(select from audit_log where entity_id=pg_temp.uid(2) and after->>'key'='points_start' and actor_id is null),'points date event journal contains no actor ID');
 select pg_temp.login(11);
 select ok(not exists(select from club_setting_history(pg_temp.uid(1)) where after->>'key'='points_start'),'another club write is absent from this club history');

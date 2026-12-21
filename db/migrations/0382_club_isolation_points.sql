@@ -1,5 +1,17 @@
--- Откат 0375 (#1236 этап 3к): дата начала и правила баллов снова без клуба (определения до 0375).
--- Выполнять только по решению Павла.
+-- 0382 #1236 этап 3к: дата начала и правила баллов по клубам (docs/CLUB_ISOLATION_POINTS_ACCEPTANCE.md, Б1–Б6).
+-- Тела функций взяты из текущих определений (pg_get_functiondef на базе со всеми миграциями до 0381), правки помечены «0382».
+-- Откат: db/ops/rollback-0382-club-isolation-points.sql. Требует 0363 (my_club).
+set check_function_bodies = off;
+
+-- Б1. Дата начала баллов клуба c (настройка points_start этого клуба). Только для функций базы.
+create or replace function public.points_start_of(c uuid)
+returns date language sql stable security definer set search_path = ''
+as $$
+  select case when s.value ~ '^\d{4}-\d{2}-\d{2}$' then s.value::date end
+    from public.club_settings s where s.club_id = c and s.key = 'points_start' and s.scope = '' limit 1
+$$;
+revoke all on function public.points_start_of(uuid) from public, anon, authenticated;
+grant execute on function public.points_start_of(uuid) to service_role;
 
 CREATE OR REPLACE FUNCTION public.points_start()
  RETURNS date
@@ -7,7 +19,8 @@ CREATE OR REPLACE FUNCTION public.points_start()
  STABLE SECURITY DEFINER
  SET search_path TO ''
 AS $function$
-  select case when value ~ '^\d{4}-\d{2}-\d{2}$' then value::date end from public.club_settings where key = 'points_start' and scope = '' limit 1
+  -- 0382: дата клуба пользователя; без пользователя (ежедневные задачи) — единственного клуба базы, как раньше
+  select public.points_start_of(coalesce(public.my_club(), (select c.id from public.clubs c where (select count(*) from public.clubs) = 1)))
 $function$;
 
 CREATE OR REPLACE FUNCTION public.points_rules_for(c uuid, d date)
@@ -17,7 +30,7 @@ CREATE OR REPLACE FUNCTION public.points_rules_for(c uuid, d date)
  SET search_path TO 'public'
 AS $function$
   select * from points_rule_versions
-   where club_id = c and effective_from <= d and (points_start() is null or d >= points_start())
+   where club_id = c and effective_from <= d and (points_start_of(c) is null or d >= points_start_of(c))  -- 0382: дата клуба c
    order by effective_from desc limit 1
 $function$;
 
@@ -33,7 +46,7 @@ begin
   if club is null then return; end if;
   select min(v.effective_from) into first_eff from points_rule_versions v where v.club_id = club;
   if first_eff is null then return; end if;
-  first_eff := greatest(first_eff, coalesce(points_start(), first_eff));
+  first_eff := greatest(first_eff, coalesce(points_start_of(club), first_eff));  -- 0382: дата клуба игрока
   for r in
     select a.session_id as sid, s.group_id as gid, tbilisi_day(s.starts_at) as d, a.status as st
       from attendance a join sessions s on s.id = a.session_id
@@ -66,7 +79,7 @@ AS $function$
          count(distinct pl.id)::bigint
   from public.groups g
   join public.players pl on pl.group_id = g.id and pl.status = 'active'
-  left join public.point_events e on e.player_id = pl.id and e.occurred_on >= coalesce(public.points_start(), '-infinity'::date)
+  left join public.point_events e on e.player_id = pl.id and e.occurred_on >= coalesce(public.points_start_of(g.club_id), '-infinity'::date)  /* 0382: дата клуба группы */
   where g.id = p_group
     and (auth.uid() is not null)
   group by g.id
@@ -80,7 +93,7 @@ CREATE OR REPLACE FUNCTION public.notify_bonus()
 AS $function$
 declare child text;
 begin
-  if new.source_type = 'coach' and new.points > 0 and new.occurred_on >= coalesce(points_start(), '-infinity'::date) then
+  if new.source_type = 'coach' and new.points > 0 and new.occurred_on >= coalesce(points_start_of(club_of_player(new.player_id)), '-infinity'::date)  /* 0382: дата клуба игрока */ then
     select full_name into child from players where id = new.player_id;
     perform enqueue_to_guardians(new.player_id, 'bonus', coalesce(child, 'Ребёнок') || ': +' || new.points || ' — ' || coalesce(new.explanation, 'баллы от тренера'));
   end if;
@@ -108,7 +121,7 @@ begin
     union select 'series', id from players
     union select 'series', source_id from points_ledger where source_type = 'series_bonus'
     -- 0186: ручные баллы раньше даты старта (тестовый период) закрываются
-    union select 'manual', source_id from points_ledger where source_type = 'manual' and status = 'active' and event_date < points_start()
+    union select 'manual', source_id from points_ledger where source_type = 'manual' and status = 'active' and event_date < points_start_of(club_id)  -- 0382: дата клуба начисления
   loop
     checked := checked + 1;
     select coalesce(max(id), 0) into before_id from points_ledger_audit;
@@ -172,7 +185,8 @@ AS $function$
 declare c uuid;
 begin
   if not is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
-  select id into c from clubs order by id limit 1;
+  c := public.my_club();  -- 0382: клуб администратора, не первый клуб базы
+  if c is null then raise exception 'forbidden' using errcode = '42501'; end if;
   if d is null then
     delete from club_settings where club_id = c and key = 'points_start' and scope = '';
   else
@@ -194,7 +208,8 @@ begin
   if eff is null then raise exception 'effective date required' using errcode = '22023'; end if;
   if eff < tbilisi_day(now()) then raise exception 'effective date in the past' using errcode = '22023'; end if;
   perform points_rules_validate(p);
-  select id into c from clubs order by id limit 1;
+  c := public.my_club();  -- 0382: клуб администратора, не первый клуб базы
+  if c is null then raise exception 'forbidden' using errcode = '42501'; end if;
   perform pg_advisory_xact_lock(hashtext('points_rules:' || c::text));
   select * into ex from points_rule_versions where club_id = c and effective_from = eff;
   if ex.id is not null then
@@ -219,7 +234,8 @@ CREATE OR REPLACE FUNCTION public.points_rules_list()
 AS $function$
 begin
   if not is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
-  return query select v.* from points_rule_versions v order by v.effective_from desc;
+  return query select v.* from points_rule_versions v where v.club_id = public.my_club()  -- 0382: только свой клуб
+    order by v.effective_from desc;
 end $function$;
 
-drop function if exists public.points_start_of(uuid);
+reset check_function_bodies;

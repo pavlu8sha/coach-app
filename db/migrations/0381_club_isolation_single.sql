@@ -1,7 +1,7 @@
--- 0374 #1236 этап 3и: клуб у существующих пользователей, поиск ребёнка для привязки, фото клуба по клубам
+-- 0381 #1236 этап 3и: клуб у существующих пользователей, поиск ребёнка для привязки, фото клуба по клубам
 -- (docs/CLUB_ISOLATION_SINGLE_CLUB_ACCEPTANCE.md, Е1–Е4).
--- Тела функций взяты из текущих определений (pg_get_functiondef на базе со всеми миграциями до 0373), правки помечены «0374:».
--- Откат: db/ops/rollback-0374-club-isolation-single.sql. Требует 0363 (my_club, ограничивающие политики club_isolation).
+-- Тела функций взяты из текущих определений (pg_get_functiondef на базе со всеми миграциями до 0380), правки помечены «0381:».
+-- Откат: db/ops/rollback-0381-club-isolation-single.sql. Требует 0363 (my_club, ограничивающие политики club_isolation).
 set check_function_bodies = off;
 
 -- Е1. Пока клуб в базе один, существующим пользователям без клуба ставится этот клуб (триггер 0363 ставит его только новым).
@@ -29,13 +29,13 @@ alter table public.club_photos drop constraint if exists club_photos_pkey;
 alter table public.club_photos add constraint club_photos_pkey primary key (club_id, key);
 drop policy if exists club_isolation on public.club_photos;
 -- Политика как в 0363; на неполной базе без my_club() (проверка preflight без 0363) пропускается.
-do $m0374$
+do $m0381$
 begin
   if to_regprocedure('public.my_club()') is not null then
     execute $p$create policy club_isolation on public.club_photos as restrictive for all to authenticated
       using (club_id = public.my_club()) with check (club_id = public.my_club())$p$;
   end if;
-end $m0374$;
+end $m0381$;
 
 CREATE OR REPLACE FUNCTION public.club_photo_set(k text, d text)
  RETURNS void
@@ -49,7 +49,7 @@ begin
   if k is null or k !~ '^[a-z0-9-]{2,40}$' then raise exception 'bad key' using errcode = '22023'; end if;
   if d is null or d not like 'data:image/jpeg;base64,%' then raise exception 'bad image' using errcode = '22023'; end if;
   if length(d) > 900000 then raise exception 'image too large' using errcode = '22023'; end if;
-  c := public.my_club();  -- 0374: фото клуба администратора
+  c := public.my_club();  -- 0381: фото клуба администратора
   if c is null then raise exception 'forbidden' using errcode = '42501'; end if;
   insert into club_photos (club_id, key, data, updated_by) values (c, k, d, current_user_id())
     on conflict (club_id, key) do update set data = excluded.data, updated_at = now(), updated_by = excluded.updated_by;
@@ -65,7 +65,7 @@ CREATE OR REPLACE FUNCTION public.club_photo_clear(k text)
 AS $function$
 begin
   if not is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
-  delete from club_photos where club_id = public.my_club() and key = k;  -- 0374: только фото своего клуба
+  delete from club_photos where club_id = public.my_club() and key = k;  -- 0381: только фото своего клуба
 end $function$
 
 ;
@@ -100,7 +100,7 @@ begin
   if not rate_limit_hit('link_search:' || current_user_id()::text, 30, 600) then
     raise exception 'search limit reached' using errcode = '54000';
   end if;
-  my_club := public.my_club();  -- 0374: клуб пользователя, не первый клуб базы
+  my_club := public.my_club();  -- 0381: клуб пользователя, не первый клуб базы
   if my_club is null then return; end if;
   return query
     select p.id, p.full_name, g.name

@@ -1,6 +1,6 @@
 # Изоляция клубов, этап 3е: индивидуальные и дополнительные тренировки (#1236)
 
-Основа — `docs/CLUB_ISOLATION_BASE_ACCEPTANCE.md` (0363) и `assert_my_club(c)` (0369). Функции `ind_*` и `extra_*` проверяли только роль (`ind_assert_admin`, `is_admin()`, `is_any_coach()`), но не клуб занятия; новые занятия создавались в «первом клубе базы». Миграция 0371.
+Основа — `docs/CLUB_ISOLATION_BASE_ACCEPTANCE.md` (0363) и `assert_my_club(c)` (0376). Функции `ind_*` и `extra_*` проверяли только роль (`ind_assert_admin`, `is_admin()`, `is_any_coach()`), но не клуб занятия; новые занятия создавались в «первом клубе базы». Миграция 0378.
 
 ## Условия
 - Д1. Функции по индивидуальному занятию (`ind_add_player`, `ind_remove_player`, `ind_delete_session`, `ind_set_attended`, `ind_set_paid`, `ind_edit_session`) сверяют клуб занятия; добавление игрока — и клуб игрока.

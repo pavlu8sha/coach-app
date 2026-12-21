@@ -4,7 +4,7 @@ create extension if not exists pgtap;
 select plan(16);
 
 insert into clubs (id, name) values ('00000000-0000-0000-0000-00000000c001', 'Клуб');
--- клуб у администратора обязателен при нескольких клубах: правила пишутся в его клуб (0375, #1236)
+-- клуб у администратора обязателен при нескольких клубах: правила пишутся в его клуб (0382, #1236)
 insert into users (id, telegram_id, display_name, is_admin, club_id) values
   ('00000000-0000-0000-0000-0000000000a1', 7101, 'Админ', true, '00000000-0000-0000-0000-00000000c001');
 insert into users (id, telegram_id, display_name, is_admin) values
