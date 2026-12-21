@@ -218,7 +218,13 @@ export default function Players({ memoScope }: { memoScope?: PlayerCardMemoScope
     const initial: PlayerForm = found
       ? { ...profileOf(found), id: found.id, full_name: found.full_name, birth_date: found.birth_date, group_id: found.group_id, status: found.status, external_id: found.external_id, joined_on: found.joined_on }
       : { full_name: '', first_name: null, last_name: null, primary_position: null, jersey_number: null, jersey_team: null, jersey_season_start: null, birth_date: null, group_id: null, status: 'active', external_id: null, joined_on: hasJoinedColumn ? null : undefined };
-    return <main className="page ks-edit ks-calm"><PlayerEdit initial={initial} groups={groups} clubId={groups[0]?.club_id ?? null} onDone={done} onCancel={() => nav.back()} /></main>;
+    return <main className="page ks-edit ks-calm"><PlayerEdit key={topId ?? 'new'} initial={initial} groups={groups}
+      clubId={groups[0]?.club_id ?? null} actorId={memoScope?.uid} isActorCurrent={scopeActive} onDone={done} onCancel={() => nav.back()}
+      onTransferred={() => {
+        if (!topId || !scopeActive()) return;
+        memoScope?.forget(topId);
+        setReload(n => n + 1);
+      }} /></main>;
   }
   if (nav.top.screen === 'card' && found) {
     return <PlayerCard managed player={asCard(found)} memoScope={memoScope} playerClubId={found.club_id} onBack={() => nav.back()} onStatus={() => setReload(n => n + 1)} onEdit={() => nav.push('edit', { id: found.id })} />;
