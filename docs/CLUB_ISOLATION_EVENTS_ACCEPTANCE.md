@@ -1,6 +1,6 @@
 # Изоляция клубов, этап 3д: функции турниров и событий (#1236, #772)
 
-Основа — `docs/CLUB_ISOLATION_BASE_ACCEPTANCE.md` (0363) и общий помощник `assert_my_club(c)` (0369). Функции `event_*` (чемпионаты, фестивали, кубки — таблица `tournaments`) проверяли только роль (`event_assert_staff`: любой администратор или тренер любой группы; `event_assert_admin`), но не клуб турнира (#772). Мероприятия клуба (`club_event_*`) уже сверяют клуб и не меняются. Миграция 0370.
+Основа — `docs/CLUB_ISOLATION_BASE_ACCEPTANCE.md` (0363) и общий помощник `assert_my_club(c)` (0376). Функции `event_*` (чемпионаты, фестивали, кубки — таблица `tournaments`) проверяли только роль (`event_assert_staff`: любой администратор или тренер любой группы; `event_assert_admin`), но не клуб турнира (#772). Мероприятия клуба (`club_event_*`) уже сверяют клуб и не меняются. Миграция 0377.
 
 ## Условия
 - Т1. Функции по турниру (`event_roster`, `event_roster_add`, `event_roster_remove`, `event_add_game`, `event_set_fee`, `event_fees`, `event_payments`, `event_pay`, `event_pay_req`, `event_set_status`, `event_discount`, `event_cancel`, `event_restore`, `event_delete`) первым делом сверяют клуб турнира: и администратор, и тренер другого клуба получают `42501`.

@@ -1,10 +1,10 @@
--- 0373 #1236 этап 3з: игроки, группы, отметки, журнал тренировок, запросы родителей и приглашения на матч сверяют клуб
+-- 0380 #1236 этап 3з: игроки, группы, отметки, журнал тренировок, запросы родителей и приглашения на матч сверяют клуб
 -- (docs/CLUB_ISOLATION_PLAYERS_ACCEPTANCE.md, И1–И10).
--- Тела взяты из текущих определений (pg_get_functiondef на базе со всеми миграциями до 0372) и дополнены только
--- проверкой клуба (строки «0373:» через assert_my_club из 0369, после прежней проверки роли), фильтром списков по клубу
+-- Тела взяты из текущих определений (pg_get_functiondef на базе со всеми миграциями до 0379) и дополнены только
+-- проверкой клуба (строки «0380:» через assert_my_club из 0376, после прежней проверки роли), фильтром списков по клубу
 -- и клубом новых статей; is_match_staff: администратор только своего клуба (is_admin_of из 0363).
--- Откат: db/ops/rollback-0373-club-isolation-players.sql. Требует 0363 (is_admin_of, club_of_*) и 0369 (assert_my_club).
--- Тела не проверяются при создании: проверка preflight на неполной базе применяет 0373 без части предыдущих миграций.
+-- Откат: db/ops/rollback-0380-club-isolation-players.sql. Требует 0363 (is_admin_of, club_of_*) и 0376 (assert_my_club).
+-- Тела не проверяются при создании: проверка preflight на неполной базе применяет 0380 без части предыдущих миграций.
 set check_function_bodies = off;
 
 CREATE OR REPLACE FUNCTION public.player_photo_get(p uuid)
@@ -17,7 +17,7 @@ declare u uuid := current_user_id(); parent boolean; b bytea;
 begin
   parent := u is not null and is_guardian_of(p) and parent_access_ok(u, p);
   if u is null or not (parent or is_self_player(p) or is_admin() or is_coach_of_player(p)) then raise exception 'forbidden' using errcode = '42501'; end if;
-  if not (public.is_guardian_of(p) or public.is_self_player(p)) then  -- 0373: родитель и сам игрок — по ребёнку, остальные — только свой клуб
+  if not (public.is_guardian_of(p) or public.is_self_player(p)) then  -- 0380: родитель и сам игрок — по ребёнку, остальные — только свой клуб
     perform public.assert_my_club(public.club_of_player(p));
   end if;
   select image into b from player_photos where player_id = p;
@@ -33,7 +33,7 @@ AS $function$
 declare a_s timestamp; a_e timestamp; gid uuid;
 begin
   if current_user_id() is null or not (is_admin() or is_guardian_of(p)) then raise exception 'forbidden' using errcode = '42501'; end if;
-  if not (public.is_guardian_of(p) or public.is_self_player(p)) then  -- 0373: родитель и сам игрок — по ребёнку, остальные — только свой клуб
+  if not (public.is_guardian_of(p) or public.is_self_player(p)) then  -- 0380: родитель и сам игрок — по ребёнку, остальные — только свой клуб
     perform public.assert_my_club(public.club_of_player(p));
   end if;
   if k = 'extra' then
@@ -77,7 +77,7 @@ begin
   select * into pl from players where id = p;
   if pl.id is null then raise exception 'player not found' using errcode = 'P0002'; end if;
   if not (is_admin() or is_coach_of_player(p)) then raise exception 'forbidden' using errcode = '42501'; end if;
-  perform public.assert_my_club(public.club_of_player(p));  -- 0373: строка своего клуба
+  perform public.assert_my_club(public.club_of_player(p));  -- 0380: строка своего клуба
   rv := points_rules_for(pl.club_id, day);
   if rv.id is null or not coalesce((rv.params #>> '{enabled,manual}')::boolean, false) then
     return jsonb_build_object('active', false);
@@ -109,7 +109,7 @@ begin
   select * into pl from players where id = p;
   if pl.id is null then raise exception 'player not found' using errcode = 'P0002'; end if;
   if not (is_admin() or is_coach_of_player(p)) then raise exception 'forbidden' using errcode = '42501'; end if;
-  perform public.assert_my_club(public.club_of_player(p));  -- 0373: строка своего клуба
+  perform public.assert_my_club(public.club_of_player(p));  -- 0380: строка своего клуба
   if req is null then raise exception 'request id required' using errcode = '22023'; end if;
   if txt = '' then raise exception 'note required' using errcode = '22023'; end if;
   if char_length(txt) > 200 then raise exception 'note too long' using errcode = '22023'; end if;
@@ -161,7 +161,7 @@ begin
   select * into pl from players where id = p;
   if pl.id is null then raise exception 'player not found' using errcode = 'P0002'; end if;
   if not (is_admin() or is_coach_of_player(p) or is_guardian_of(p) or is_self_player(p)) then raise exception 'forbidden' using errcode = '42501'; end if;
-  if not (public.is_guardian_of(p) or public.is_self_player(p)) then  -- 0373: родитель и сам игрок — по ребёнку, остальные — только свой клуб
+  if not (public.is_guardian_of(p) or public.is_self_player(p)) then  -- 0380: родитель и сам игрок — по ребёнку, остальные — только свой клуб
     perform public.assert_my_club(public.club_of_player(p));
   end if;
   for r in select * from points_series_scan(p) loop
@@ -213,7 +213,7 @@ begin
   select * into pl from players where id = p;
   if pl.id is null then raise exception 'player not found' using errcode = 'P0002'; end if;
   if not (is_admin() or is_coach_of_player(p) or is_guardian_of(p) or is_self_player(p)) then raise exception 'forbidden' using errcode = '42501'; end if;
-  if not (public.is_guardian_of(p) or public.is_self_player(p)) then  -- 0373: родитель и сам игрок — по ребёнку, остальные — только свой клуб
+  if not (public.is_guardian_of(p) or public.is_self_player(p)) then  -- 0380: родитель и сам игрок — по ребёнку, остальные — только свой клуб
     perform public.assert_my_club(public.club_of_player(p));
   end if;
   if ym is null then raise exception 'month required' using errcode = '22023'; end if;
@@ -278,7 +278,7 @@ begin
   if pl.id is null or not (is_admin() or is_coach_of_player(p) or is_guardian_of(p) or is_self_player(p)) then
     raise exception 'forbidden' using errcode = '42501';
   end if;
-  if not (public.is_guardian_of(p) or public.is_self_player(p)) then  -- 0373: родитель и сам игрок — по ребёнку, остальные — только свой клуб
+  if not (public.is_guardian_of(p) or public.is_self_player(p)) then  -- 0380: родитель и сам игрок — по ребёнку, остальные — только свой клуб
     perform public.assert_my_club(public.club_of_player(p));
   end if;
   if p_from is null or p_to is null or p_from > p_to then raise exception 'bad period' using errcode = '22023'; end if;
@@ -363,7 +363,7 @@ AS $function$
 begin
   if current_user_id() is null then raise exception 'not authenticated' using errcode = '42501'; end if;
   if not (is_admin() or is_coach_of_group(g)) then raise exception 'forbidden' using errcode = '42501'; end if;
-  perform public.assert_my_club(public.club_of_group(g));  -- 0373: строка своего клуба
+  perform public.assert_my_club(public.club_of_group(g));  -- 0380: строка своего клуба
   return query
     select pl.id, pl.full_name, u.display_name, u.telegram_id
     from players pl
@@ -388,7 +388,7 @@ AS $function$
 begin
   if public.current_user_id() is null then raise exception 'not authenticated' using errcode = '42501'; end if;
   if not (public.is_admin() or public.is_any_coach()) then raise exception 'forbidden' using errcode = '42501'; end if;
-  perform public.assert_my_club(public.club_of_group(g));  -- 0373: строка своего клуба
+  perform public.assert_my_club(public.club_of_group(g));  -- 0380: строка своего клуба
   if g is null or d is null then raise exception 'group and date required' using errcode = '22023'; end if;
   if not public.roster_access_ok(g) then raise exception 'forbidden' using errcode = '42501'; end if;
   return query
@@ -416,7 +416,7 @@ begin
   select * into sess from public.sessions where id = s;
   if sess.id is null then raise exception 'session not found'; end if;
   if not (public.is_admin() or public.is_any_coach()) then raise exception 'forbidden' using errcode = '42501'; end if;
-  perform public.assert_my_club((select gx.club_id from public.sessions sx join public.groups gx on gx.id = sx.group_id where sx.id = s));  -- 0373: строка своего клуба
+  perform public.assert_my_club((select gx.club_id from public.sessions sx join public.groups gx on gx.id = sx.group_id where sx.id = s));  -- 0380: строка своего клуба
   if not public.roster_access_ok(sess.group_id) then raise exception 'forbidden' using errcode = '42501'; end if; -- группа своего клуба (0253)
   if jsonb_typeof(marks) <> 'array' then raise exception 'marks must be an array'; end if;
   day := public.tbilisi_day(sess.starts_at);
@@ -470,7 +470,7 @@ CREATE OR REPLACE FUNCTION public.waitlist_session(s uuid)
 AS $function$
 begin
   if not (is_admin() or is_any_coach()) then raise exception 'forbidden' using errcode = '42501'; end if;
-  perform public.assert_my_club(coalesce(public.club_of_ind_session(s), public.club_of_extra_session(s)));  -- 0373: строка своего клуба
+  perform public.assert_my_club(coalesce(public.club_of_ind_session(s), public.club_of_extra_session(s)));  -- 0380: строка своего клуба
   return query select (row_number() over (order by w.created_at, w.id))::int, w.player_id, pl.full_name, w.created_at
     from booking_waitlist w join players pl on pl.id = w.player_id where w.session_id = s order by 1;
 end $function$;
@@ -482,7 +482,7 @@ CREATE OR REPLACE FUNCTION public.tl_set_held(i uuid, is_held boolean)
  SET search_path TO 'public'
 AS $function$
 begin
-  perform public.assert_my_club((select x.club_id from public.training_log x where x.id = i));  -- 0373: строка своего клуба
+  perform public.assert_my_club((select x.club_id from public.training_log x where x.id = i));  -- 0380: строка своего клуба
   perform tl_assert_admin();
   update training_log set held = coalesce(is_held, false) where id = i;
   if not found then raise exception 'not found' using errcode = 'P0002'; end if;
@@ -496,7 +496,7 @@ CREATE OR REPLACE FUNCTION public.tl_replace_coach(i uuid, new_coach text)
 AS $function$
 declare r public.training_log;
 begin
-  perform public.assert_my_club((select x.club_id from public.training_log x where x.id = i));  -- 0373: строка своего клуба
+  perform public.assert_my_club((select x.club_id from public.training_log x where x.id = i));  -- 0380: строка своего клуба
   perform public.tl_assert_admin();
   if nullif(trim(new_coach), '') is null then raise exception 'fields required' using errcode = '22023'; end if;
   select * into r from public.training_log where id = i;
@@ -519,7 +519,7 @@ begin
   select * into e from points_ledger where id = entry and source_type = 'manual';
   if e.id is null then raise exception 'entry not found' using errcode = 'P0002'; end if;
   if not (is_admin() or is_coach_of_player(e.player_id)) then raise exception 'forbidden' using errcode = '42501'; end if;
-  perform public.assert_my_club(public.club_of_points_ledger(entry));  -- 0373: строка своего клуба
+  perform public.assert_my_club(public.club_of_points_ledger(entry));  -- 0380: строка своего клуба
   if txt = '' then raise exception 'reason required' using errcode = '22023'; end if;
   if char_length(txt) > 200 then raise exception 'reason too long' using errcode = '22023'; end if;
   perform pg_advisory_xact_lock(hashtext('points_manual:' || e.player_id::text || ':' || e.month::text));
@@ -535,7 +535,7 @@ CREATE OR REPLACE FUNCTION public.reject_data_request(r uuid, why text)
 AS $function$
 begin
   if not is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
-  perform public.assert_my_club((select public.club_of_user(x.user_id) from public.data_requests x where x.id = r));  -- 0373: строка своего клуба
+  perform public.assert_my_club((select public.club_of_user(x.user_id) from public.data_requests x where x.id = r));  -- 0380: строка своего клуба
   update data_requests set status = 'rejected', handled_by = current_user_id(), handled_at = now(), note = nullif(trim(coalesce(why, '')), '')
    where id = r and status = 'open';
   if not found then raise exception 'request not found or already handled'; end if;
@@ -550,7 +550,7 @@ AS $function$
 declare req data_requests; links int; reqs int;
 begin
   if not is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
-  perform public.assert_my_club((select public.club_of_user(x.user_id) from public.data_requests x where x.id = r));  -- 0373: строка своего клуба
+  perform public.assert_my_club((select public.club_of_user(x.user_id) from public.data_requests x where x.id = r));  -- 0380: строка своего клуба
   select * into req from data_requests where id = r and status = 'open';
   if req.id is null then raise exception 'request not found or already handled'; end if;
   if exists (select 1 from users where id = req.user_id and is_admin) or exists (select 1 from coach_groups where user_id = req.user_id) then
@@ -573,7 +573,7 @@ AS $function$
 declare req link_requests; created boolean; c record; pclub uuid; uclub uuid;
 begin
   if not is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
-  perform public.assert_my_club((select public.club_of_player(x.player_id) from public.link_requests x where x.id = r));  -- 0373: строка своего клуба
+  perform public.assert_my_club((select public.club_of_player(x.player_id) from public.link_requests x where x.id = r));  -- 0380: строка своего клуба
   perform pg_advisory_xact_lock_shared(hashtext('parental_consent_model'));
   if approve then
     select * into req from link_requests where id = r and status = 'pending';
@@ -618,7 +618,7 @@ CREATE OR REPLACE FUNCTION public.first_wave_remove(d text, p uuid)
 AS $function$
 begin
   if not is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
-  perform public.assert_my_club(public.club_of_player(p));  -- 0373: строка своего клуба
+  perform public.assert_my_club(public.club_of_player(p));  -- 0380: строка своего клуба
   delete from first_wave_children where direction = d and player_id = p;
   delete from notification_prefs np
    where np.direction = d and np.source = 'admin'
@@ -636,7 +636,7 @@ AS $function$
 declare d text; n int := 0; k int;
 begin
   if not is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
-  perform public.assert_my_club(px.club_id) from public.players px where px.id = any(pls);  -- 0373: только игроки своего клуба
+  perform public.assert_my_club(px.club_id) from public.players px where px.id = any(pls);  -- 0380: только игроки своего клуба
   if coalesce(cardinality(dirs), 0) = 0 or coalesce(cardinality(pls), 0) = 0 then return 0; end if;
   foreach d in array dirs loop
     if d not in ('ind_sat', 'ind_sun', 'goalkeeper') then raise exception 'bad direction' using errcode = '22023'; end if;
@@ -669,7 +669,7 @@ begin
     coalesce((select jsonb_agg(jsonb_build_object('player_id', b.player_id, 'name', pl.full_name, 'paid', b.paid, 'amount', b.amount) order by pl.full_name)
               from individual_bookings b join players pl on pl.id = b.player_id where b.session_id = s.id and is_guardian_of(b.player_id)), '[]'::jsonb),
     null::jsonb
-  from individual_sessions s where (public.is_admin_of(s.club_id) or exists (select 1 from public.player_guardians gg join public.players gp on gp.id = gg.player_id where gg.user_id = public.current_user_id() and gp.club_id = s.club_id))  -- 0373: клуб администратора или клуб детей родителя
+  from individual_sessions s where (public.is_admin_of(s.club_id) or exists (select 1 from public.player_guardians gg join public.players gp on gp.id = gg.player_id where gg.user_id = public.current_user_id() and gp.club_id = s.club_id))  -- 0380: клуб администратора или клуб детей родителя
     and s.starts_at >= now_local and s.starts_at < now_local + interval '60 days'
   union all
   select 'extra', e.id, e.starts_on::timestamp + coalesce(e.starts_time, time '00:00'),
@@ -679,7 +679,7 @@ begin
               from extra_bookings b join players pl on pl.id = b.player_id left join owner_private.extra_waivers waived on waived.session_id = b.session_id and waived.player_id = b.player_id where b.session_id = e.id and is_guardian_of(b.player_id)), '[]'::jsonb),
     case when not e.targeted then null::jsonb
          else coalesce((select jsonb_agg(g.player_id) from player_guardians g where g.user_id = current_user_id() and parent_access_ok(g.user_id, g.player_id) and extra_eligible(e.id, g.player_id)), '[]'::jsonb) end
-  from extra_sessions e where (public.is_admin_of(e.club_id) or exists (select 1 from public.player_guardians gg join public.players gp on gp.id = gg.player_id where gg.user_id = public.current_user_id() and gp.club_id = e.club_id))  -- 0373: клуб администратора или клуб детей родителя
+  from extra_sessions e where (public.is_admin_of(e.club_id) or exists (select 1 from public.player_guardians gg join public.players gp on gp.id = gg.player_id where gg.user_id = public.current_user_id() and gp.club_id = e.club_id))  -- 0380: клуб администратора или клуб детей родителя
     and e.cancelled_at is null and e.starts_on >= now_local::date and e.starts_on < now_local::date + 60
     and (is_admin() or not e.targeted
          or exists (select 1 from extra_bookings b where b.session_id = e.id and is_guardian_of(b.player_id))
@@ -699,7 +699,7 @@ begin
   if p_to - p_from > 400 then raise exception 'period too large' using errcode = '22023'; end if;
   return query
   select l.held_on, l.coach, l.group_label, l.kind, l.starts_at, l.ends_at, l.location, l.held
-  from training_log l where l.club_id = public.my_club()  -- 0373: только свой клуб
+  from training_log l where l.club_id = public.my_club()  -- 0380: только свой клуб
     and l.held_on between p_from and p_to
   order by l.held_on desc, l.starts_at nulls last, l.coach;
 end $function$;
@@ -719,7 +719,7 @@ begin
   return query
   with t as (
     select l.coach as n, count(*)::int as c, sum(coalesce(l.hours, 0)) as h
-    from training_log l where l.club_id = public.my_club() and l.held and l.held_on between  -- 0373: только свой клуб
+    from training_log l where l.club_id = public.my_club() and l.held and l.held_on between  -- 0380: только свой клуб
       p_from and p_to group by l.coach
   ), g as (
     select s.coach as n,
@@ -728,7 +728,7 @@ begin
       count(*)::int as p,
       count(*) filter (where s.reg)::int as r
     from match_staff s join matches mt on mt.id = s.match_id
-    where mt.club_id = public.my_club()  -- 0373: только свой клуб
+    where mt.club_id = public.my_club()  -- 0380: только свой клуб
       and mt.played_on between p_from and p_to group by s.coach
   )
   select coalesce(t.n, g.n), coalesce(t.c, 0), case when adm then round(coalesce(t.h, 0), 1) end,
@@ -752,7 +752,7 @@ begin
          (select count(distinct g.user_id)::int from player_guardians g where g.player_id = f.player_id and parent_access_ok(g.user_id, g.player_id) and notify_direction_enabled(g.user_id, f.direction)),
          not exists (select 1 from player_guardians g where g.player_id = f.player_id and parent_access_ok(g.user_id, g.player_id))
     from first_wave_children f join players pl on pl.id = f.player_id
-   where pl.club_id = public.my_club()  -- 0373: только свой клуб
+   where pl.club_id = public.my_club()  -- 0380: только свой клуб
    order by f.direction, pl.full_name;
 end $function$;
 
@@ -770,7 +770,7 @@ begin
     lbl := case d when 'ind_sat' then 'индивидуальные тренировки в субботу' when 'ind_sun' then 'индивидуальные тренировки в воскресенье' else 'вратарские тренировки' end;
     sent := false;
     recipients := 0;
-    for c in select distinct pl.club_id from first_wave_children f join players pl on pl.id = f.player_id where f.direction = d and pl.club_id = public.my_club() loop  -- 0373: только свой клуб
+    for c in select distinct pl.club_id from first_wave_children f join players pl on pl.id = f.player_id where f.direction = d and pl.club_id = public.my_club() loop  -- 0380: только свой клуб
       pls := array(select f.player_id from first_wave_children f join players pl on pl.id = f.player_id
                     where f.direction = d and pl.club_id = c and pl.status = 'active' and not first_wave_has_booking(f.player_id, d));
       select count(distinct g.user_id)::int into n from player_guardians g
@@ -831,12 +831,12 @@ begin
   if v_slug is not null and v_slug !~ '^[a-z0-9][a-z0-9-]{2,59}$' then raise exception 'bad slug' using errcode = '22023'; end if;
 
   if p_id is null then
-    v_club := public.my_club();  -- 0373: статья в клубе администратора, не в первом клубе базы
+    v_club := public.my_club();  -- 0380: статья в клубе администратора, не в первом клубе базы
     if v_club is null then raise exception 'forbidden' using errcode = '42501'; end if;
   else
     select * into a from club_articles where id = p_id for update;
     if a.id is null then raise exception 'article not found' using errcode = 'P0002'; end if;
-    perform public.assert_my_club(a.club_id);  -- 0373: правка только статьи своего клуба
+    perform public.assert_my_club(a.club_id);  -- 0380: правка только статьи своего клуба
     v_club := a.club_id;
   end if;
 
