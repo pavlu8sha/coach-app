@@ -335,7 +335,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
     : ['home', 'schedule', 'matches', 'payments', 'profile'];
   const navScope = uid && loaded ? `${uid}:${preview ?? (asParent ? 'parent' : 'real')}` : null;
   const navReady = useNavScope(navScope, { allowRoot: r => allowedRoots.includes(r) });
-  // Ссылка t.me/kicksapp?startapp=camp_<имя> (условие 62): раз за запуск открываем «Профиль → О клубе → Winter Camp».
+  // Ссылка t.me/<бот клуба>?startapp=camp_<имя> (условие 62): раз за запуск открываем «Профиль → О клубе → Winter Camp».
   // Обрабатывается здесь, а не на вкладке «Ребенок»: после перезапуска открыта последняя вкладка, и ссылка иначе молча терялась (04.12.2026)
   const navStore = useNavStore();
   const isTodayActorCurrent = useCallback(() =>

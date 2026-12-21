@@ -72,7 +72,7 @@ export default function Home({ isAdmin = false, onGuest }: { isAdmin?: boolean; 
     wasStatus.current = statusOpen;
   }, [statusOpen]);
   const refresh = useCallback(() => setReload(n => n + 1), []);
-  // Ссылка t.me/kicksapp?startapp=camp_<имя> (условие 62): родителю с детьми один раз за запуск открываем сборы с этим именем
+  // Ссылка t.me/<бот клуба>?startapp=camp_<имя> (условие 62): родителю с детьми один раз за запуск открываем сборы с этим именем
   const hasKids = Boolean(children && children.length > 0);
   // закрыть запись поиска вместе со всем, что открыто поверх нее (политика): снимается именно hm.link, а не верхний экран
   const closeSearch = useCallback(() => {

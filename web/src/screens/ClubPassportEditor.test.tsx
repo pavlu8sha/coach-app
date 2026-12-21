@@ -22,6 +22,8 @@ describe('#1236 редактор паспорта клуба', () => {
     expect(box('Канал клуба')).toHaveValue('https://t.me/fc_kickstart_tbs');
     expect(box('Чат администратора')).toHaveValue('https://t.me/fc_kickstart_tbs_admin');
     expect(box('Контакт по рассрочке')).toHaveValue('https://t.me/coach_siordia');
+    expect(box('Бот Telegram')).toHaveValue('kicksapp');
+    expect(screen.getByText('Часовой пояс: Тбилиси (UTC+4)')).toBeInTheDocument();
     expect(branchNames()).toEqual(['Red Garden', 'Ortachala', 'Isani']);
     type('Название', 'FC KickStart Georgia');
     expect(dirtyGuard.isDirty()).toBe(true);
@@ -32,7 +34,7 @@ describe('#1236 редактор паспорта клуба', () => {
       p: {
         title: 'FC KickStart Georgia', short_title: 'FC KickStart', logo_url: '/img/club-logo.jpg',
         channel_url: 'https://t.me/fc_kickstart_tbs', admin_chat_url: 'https://t.me/fc_kickstart_tbs_admin', installment_chat_url: 'https://t.me/coach_siordia',
-        branches: KICKSTART_PROFILE.branches,
+        bot_username: 'kicksapp', branches: KICKSTART_PROFILE.branches,
       },
     }]);
     await waitFor(() => expect(fake.rpcCalls('club_profile')).toHaveLength(1));
@@ -53,8 +55,24 @@ describe('#1236 редактор паспорта клуба', () => {
     await screen.findByText('Сохранено.');
     expect(fake.rpcCalls('club_profile_save')[0]).toEqual({
       expected_club: 'club-b',
-      p: { title: 'Академия Б', short_title: null, logo_url: null, channel_url: null, admin_chat_url: null, installment_chat_url: null, branches: [{ name: 'Центр', map: null }] },
+      p: { title: 'Академия Б', short_title: null, logo_url: null, channel_url: null, admin_chat_url: null, installment_chat_url: null, bot_username: null, branches: [{ name: 'Центр', map: null }] },
     });
+  });
+
+  it('Д8: имя бота: «@» убирается, неверное имя не отправляется', async () => {
+    seedClubProfile({ ...KICKSTART_PROFILE, botUsername: null });
+    fake.rpc.club_profile_save = () => null;
+    fake.rpc.club_profile = () => [{ ...KICKSTART_ROW, bot_username: 'club_b_bot' }];
+    render(<ClubPassportEditor clubId="club-kickstart" />);
+    expect(box('Бот Telegram')).toHaveValue('');
+    type('Бот Telegram', 'https://t.me/club_b_bot');
+    save();
+    expect(await screen.findByText('Имя бота: латиница, цифры и «_», от 4 до 32 знаков, без ссылки.')).toBeInTheDocument();
+    expect(fake.rpcCalls('club_profile_save')).toHaveLength(0);
+    type('Бот Telegram', ' @club_b_bot ');
+    save();
+    await screen.findByText('Сохранено.');
+    expect((fake.rpcCalls('club_profile_save')[0] as { p: { bot_username: string } }).p.bot_username).toBe('club_b_bot');
   });
 
   it('Б6: без названия, со ссылкой не https и с безымянным филиалом запрос не уходит', () => {

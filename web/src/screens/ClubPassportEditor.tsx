@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useDirtyGuard } from '../nav';
-import { reloadClubProfile, useClubProfile, type ClubBranch, type ClubProfile } from '../lib/clubProfile';
+import { reloadClubProfile, safeBot, useClubProfile, type ClubBranch, type ClubProfile } from '../lib/clubProfile';
 import { supabase } from '../lib/supabase';
 import { tr } from '../i18n';
 
 // Редактор паспорта клуба (#1236 этап 1б, Б5–Б8): название, короткое название, ссылки и филиалы.
 // Пишет только club_profile_save (0359/0360): права и форму данных проверяет сервер, здесь та же проверка до отправки.
 const MAX_BRANCHES = 20;
-interface Form { title: string; shortTitle: string; channel: string; admin: string; installment: string; branches: { name: string; map: string }[] }
+interface Form { title: string; shortTitle: string; channel: string; admin: string; installment: string; bot: string; branches: { name: string; map: string }[] }
 
 const toForm = (p: ClubProfile | null): Form => ({
   title: p?.title ?? '',
@@ -15,11 +15,13 @@ const toForm = (p: ClubProfile | null): Form => ({
   channel: p?.channelUrl ?? '',
   admin: p?.adminChatUrl ?? '',
   installment: p?.installmentChatUrl ?? '',
+  bot: p?.botUsername ?? '',
   branches: (p?.branches ?? []).map(b => ({ name: b.name, map: b.map ?? '' })),
 });
 const sig = (f: Form) => JSON.stringify(f);
 const urlOk = (v: string) => v.trim() === '' || /^https:\/\/\S+$/.test(v.trim());
 const orNull = (v: string) => (v.trim() === '' ? null : v.trim());
+const botOrNull = (v: string) => orNull(v.trim().replace(/^@/, ''));
 
 function validate(f: Form): string | null {
   if (!f.title.trim()) return tr('Укажите название клуба.');
@@ -27,6 +29,7 @@ function validate(f: Form): string | null {
   if (f.shortTitle.trim().length > 40) return tr('Короткое название не длиннее 40 символов.');
   if (![f.channel, f.admin, f.installment, ...f.branches.map(b => b.map)].every(urlOk)) return tr('Ссылка должна начинаться с https://');
   if ([f.channel, f.admin, f.installment, ...f.branches.map(b => b.map)].some(v => v.trim().length > 300)) return tr('Ссылка не длиннее 300 символов.');
+  if (botOrNull(f.bot) !== null && !safeBot(f.bot)) return tr('Имя бота: латиница, цифры и «_», от 4 до 32 знаков, без ссылки.');
   if (f.branches.length > MAX_BRANCHES) return tr('Не больше 20 филиалов.');
   if (f.branches.some(b => !b.name.trim())) return tr('У филиала нужно название.');
   if (f.branches.some(b => b.name.trim().length > 60)) return tr('Название филиала не длиннее 60 символов.');
@@ -78,7 +81,7 @@ export default function ClubPassportEditor({ clubId }: { clubId: string }) {
     const branches: ClubBranch[] = form.branches.map(b => ({ name: b.name.trim(), map: orNull(b.map) }));
     const p = {
       title: form.title.trim(), short_title: orNull(form.shortTitle), logo_url: profile?.logoUrl ?? null,
-      channel_url: orNull(form.channel), admin_chat_url: orNull(form.admin), installment_chat_url: orNull(form.installment), branches,
+      channel_url: orNull(form.channel), admin_chat_url: orNull(form.admin), installment_chat_url: orNull(form.installment), bot_username: botOrNull(form.bot), branches,
     };
     let error: { code?: string } | null = null;
     try {
@@ -91,7 +94,7 @@ export default function ClubPassportEditor({ clubId }: { clubId: string }) {
       return setMsg({ ok: false, text: error.code === '22023' ? tr('Сервер не принял данные: проверьте поля.')
         : error.code === '42501' ? tr('Нет прав менять паспорт этого клуба.') : tr('Не удалось сохранить. Проверьте связь и повторите.') });
     }
-    const saved = toForm({ clubId, title: p.title, shortTitle: p.short_title, logoUrl: p.logo_url, channelUrl: p.channel_url, adminChatUrl: p.admin_chat_url, installmentChatUrl: p.installment_chat_url, branches });
+    const saved = toForm({ clubId, title: p.title, shortTitle: p.short_title, logoUrl: p.logo_url, channelUrl: p.channel_url, adminChatUrl: p.admin_chat_url, installmentChatUrl: p.installment_chat_url, botUsername: p.bot_username, branches });
     setBase(saved);
     setForm(saved);
     setBusy(false);
@@ -99,12 +102,12 @@ export default function ClubPassportEditor({ clubId }: { clubId: string }) {
     void reloadClubProfile();
   };
 
-  const field = (name: string, key: 'title' | 'shortTitle' | 'channel' | 'admin' | 'installment', hint?: string, url = false) => (
+  const field = (name: string, key: 'title' | 'shortTitle' | 'channel' | 'admin' | 'installment' | 'bot', hint?: string, url = false) => (
     <>
       <label className="field">{name}
         <input type="text" inputMode={url ? 'url' : undefined} value={form[key]} placeholder={url ? 'https://t.me/…' : undefined}
           aria-describedby={hint ? `cp-${key}-hint` : undefined}
-          maxLength={url ? 300 : key === 'shortTitle' ? 40 : 80} onChange={e => set({ [key]: e.target.value } as Partial<Form>)} />
+          maxLength={url ? 300 : key === 'shortTitle' ? 40 : key === 'bot' ? 33 : 80} onChange={e => set({ [key]: e.target.value } as Partial<Form>)} />
       </label>
       {hint && <small id={`cp-${key}-hint`} className="muted">{hint}</small>}
     </>
@@ -119,6 +122,8 @@ export default function ClubPassportEditor({ clubId }: { clubId: string }) {
       {field(tr('Канал клуба'), 'channel', undefined, true)}
       {field(tr('Чат администратора'), 'admin', undefined, true)}
       {field(tr('Контакт по рассрочке'), 'installment', undefined, true)}
+      {field(tr('Бот Telegram'), 'bot', tr('Имя бота клуба без @: ссылки на приглашение и на сбор ведут в него. Пусто — ссылок нет.'))}
+      <p className="muted">{tr('Часовой пояс: Тбилиси (UTC+4)')}</p>
       <h3 className="ks-section-title">{tr('Филиалы')}</h3>
       {form.branches.map((b, i) => (
         <div key={i} className="ks-card" style={{ marginBottom: 8 }}>

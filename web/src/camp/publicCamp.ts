@@ -3,11 +3,12 @@
 
 import { CAMP } from '../lib/clubInfo';
 import { tr } from '../i18n';
+import { botLink } from '../lib/clubProfile';
 
 interface Tariff { name: string; price: number }
 interface Period { from: string | null; to: string | null; text: string }
 interface PublicCamp {
-  camp: { name: string; location: string | null; starts_on: string; ends_on: string; booking_fee: number | null; booking_deadline: string | null; full_payment_deadline: string | null };
+  camp: { name: string; location: string | null; starts_on: string; ends_on: string; booking_fee: number | null; booking_deadline: string | null; full_payment_deadline: string | null; bot?: string | null };
   tariffs: Tariff[];
   terms: Period[];
   seats_available: boolean;
@@ -23,7 +24,8 @@ export function campSlugFromPath(pathname: string): string | null {
   return s.length >= 3 && s.length <= 60 && SLUG.test(s) ? s : null;
 }
 
-export const telegramLink = (slug: string) => `https://t.me/kicksapp?startapp=camp_${slug}`;
+/** Ссылка на сбор в боте клуба (0361: бот из паспорта клуба сбора); без бота null. */
+export const telegramLink = (slug: string, bot: string | null | undefined) => botLink(bot, `camp_${slug}`);
 
 const fmtDate = (iso: string) => iso.split('-').reverse().join('.');
 const money = (n: number) => `${Math.round(Number(n) * 100) / 100} ₾`;
@@ -87,9 +89,12 @@ function renderCamp(root: HTMLElement, slug: string, d: PublicCamp) {
   if (c.full_payment_deadline) dates.push(tr('Полная оплата до {x}', { x: fmtDate(c.full_payment_deadline) }));
   if (dates.length) main.append(card(tr('Сроки'), dates));
   if (d.terms.length) main.append(card(tr('Условия отмены'), d.terms.map(periodText)));
-  const a = el('a', tr('Открыть в Telegram'), 'btn');
-  a.href = telegramLink(slug);
-  main.append(a);
+  const link = telegramLink(slug, c.bot);
+  if (link) {
+    const a = el('a', tr('Открыть в Telegram'), 'btn');
+    a.href = link;
+    main.append(a);
+  }
   main.append(el('p', tr('Запись на сбор оформляется в приложении клуба.'), 'muted'));
   root.replaceChildren(main);
 }

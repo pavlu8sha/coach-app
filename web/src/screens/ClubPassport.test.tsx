@@ -16,7 +16,7 @@ const guest = () => render(<About role="guest" onChangeRole={() => undefined} />
 
 const CLUB_B = {
   clubId: 'club-b', title: 'Академия Б', shortTitle: null, logoUrl: null, channelUrl: 'https://t.me/academy_b', adminChatUrl: 'https://t.me/academy_b_admin',
-  installmentChatUrl: 'https://t.me/academy_b_pay', branches: [{ name: 'Центр', map: 'https://maps.example/center' }, { name: 'Парк', map: null }],
+  installmentChatUrl: 'https://t.me/academy_b_pay', botUsername: 'academy_b_bot', branches: [{ name: 'Центр', map: 'https://maps.example/center' }, { name: 'Парк', map: null }],
 };
 
 describe('#1236 паспорт клуба на экранах', () => {
@@ -98,9 +98,15 @@ describe('#1236 паспорт клуба на экранах', () => {
   });
 
   it('Э3: приглашение друга называет клуб из паспорта; без паспорта без названия', () => {
-    expect(decodeURIComponent(inviteUrl('Академия Б'))).toContain('Детская футбольная школа Академия Б: запишитесь');
-    expect(decodeURIComponent(inviteUrl(null))).toContain('Детская футбольная школа: запишитесь');
-    expect(decodeURIComponent(inviteUrl(null))).not.toContain('KickStart');
+    expect(decodeURIComponent(inviteUrl('academy_b_bot', 'Академия Б')!)).toContain('Детская футбольная школа Академия Б: запишитесь');
+    expect(decodeURIComponent(inviteUrl('academy_b_bot', null)!)).toContain('Детская футбольная школа: запишитесь');
+    expect(decodeURIComponent(inviteUrl('academy_b_bot', null)!)).not.toContain('KickStart');
+  });
+
+  it('Д7: приглашение ведет в бота клуба из паспорта; без бота ссылки нет', () => {
+    expect(new URL(inviteUrl('academy_b_bot', 'Академия Б')!).searchParams.get('url')).toBe('https://t.me/academy_b_bot');
+    expect(inviteUrl(null, 'Академия Б')).toBeNull();
+    expect(inviteUrl('', 'Академия Б')).toBeNull();
   });
 });
 
@@ -154,5 +160,14 @@ describe('#1236 1б: приветствие и эмблема', () => {
     seedClubProfile(CLUB_B);
     guest();
     await waitFor(() => expect(document.querySelector('.gv-brand img')).toHaveAttribute('src', 'data:image/jpeg;base64,AAAA'));
+  });
+});
+
+// Д7, Д9: бот клуба и подписи без Kickstart (#1236 1д)
+const SRC = import.meta.glob(['../**/*.ts', '../**/*.tsx', '!../**/*.test.ts', '!../**/*.test.tsx', '!../test/**', '!../i18n/**'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+describe('#1236 1д: страж ссылок на бота', () => {
+  it('в коде экранов нет ссылки на бота Kickstart и подписи «Хочу в KickStart»', () => {
+    const bad = Object.entries(SRC).filter(([, src]) => /t\.me\/kicksapp|Хочу в KickStart|kickstart-moi/i.test(src)).map(([f]) => f);
+    expect(bad).toEqual([]);
   });
 });

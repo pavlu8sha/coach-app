@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { CAMP } from '../lib/clubInfo';
-import { useClub, useClubProfile } from '../lib/clubProfile';
+import { botLink, useClub, useClubProfile } from '../lib/clubProfile';
 import { ClubLink } from '../ui/ClubLinks';
 import { supabase } from '../lib/supabase';
 import { allowedAudiences, articleDate, articleExcerpt, safeHttpUrl } from '../lib/articles';
@@ -118,16 +118,18 @@ function Hero({ onTrial }: { onTrial: () => void }) {
 
 // Главный блок родителя (Р-5–Р-8): пока запись на сбор открыта, «Зимние сборы»; потом «Приведите друга».
 // Запись открыта: есть действующий сбор, срок полной оплаты (без него дата начала) не прошел по Тбилиси.
-export const APP_LINK = 'https://t.me/kicksapp';
-// Название клуба из паспорта (#1236); без паспорта текст без названия.
-export const inviteUrl = (title?: string | null) => `https://t.me/share/url?url=${encodeURIComponent(APP_LINK)}&text=${encodeURIComponent(title
-  ? tr('Детская футбольная школа {club}: запишитесь на пробную тренировку в приложении клуба', { club: title })
-  : tr('Детская футбольная школа: запишитесь на пробную тренировку в приложении клуба'))}`;
-function inviteFriend(title?: string | null) {
+// Бот и название клуба из паспорта (#1236, Д7); без бота приглашения нет: чужой бот не подставляется.
+export const inviteUrl = (bot: string | null | undefined, title?: string | null): string | null => {
+  const app = botLink(bot);
+  return app ? `https://t.me/share/url?url=${encodeURIComponent(app)}&text=${encodeURIComponent(title
+    ? tr('Детская футбольная школа {club}: запишитесь на пробную тренировку в приложении клуба', { club: title })
+    : tr('Детская футбольная школа: запишитесь на пробную тренировку в приложении клуба'))}` : null;
+};
+function inviteFriend(url: string) {
   // SDK только внутри Mini App: в обычном браузере скрипт тоже загружен, но initData пустой (R-7, #1293)
   const app = inTelegram() ? tgApp() : null;
-  if (typeof app?.openTelegramLink === 'function') app.openTelegramLink(inviteUrl(title));
-  else window.open(inviteUrl(title), '_blank', 'noopener');
+  if (typeof app?.openTelegramLink === 'function') app.openTelegramLink(url);
+  else window.open(url, '_blank', 'noopener');
 }
 type CampRow = { active: boolean; starts_on: string; full_payment_deadline: string | null };
 function ParentHero({ onCamp }: { onCamp: () => void }) {
@@ -156,6 +158,7 @@ function ParentHero({ onCamp }: { onCamp: () => void }) {
     });
     return () => { live = false; };
   }, []);
+  const invite = inviteUrl(club?.botUsername, club?.title);
   if (campOpen === null || (campOpen && canRegister === null)) return <div className="gv-hero gv-skel" aria-hidden="true" />;
   return (
     <section className="gv-hero" style={coverStyle('camp', photo, ok, 'linear-gradient(90deg,#142546ed,#13294d88 52%,transparent 92%), linear-gradient(0deg,#11203ac2,transparent 80%)', 'center 38%')}>
@@ -163,7 +166,7 @@ function ParentHero({ onCamp }: { onCamp: () => void }) {
       <small className="gv-hero-sub">{camp ? CAMP.short : tr('Запись на пробную в приложении клуба')}</small>
       {camp
         ? <button type="button" className="ks-btn" onClick={onCamp}>{tr('Записать ребенка')}</button>
-        : <button type="button" className="ks-btn" onClick={() => inviteFriend(club?.title)}>{tr('Пригласить на пробную')}</button>}
+        : invite && <button type="button" className="ks-btn" onClick={() => inviteFriend(invite)}>{tr('Пригласить на пробную')}</button>}
     </section>
   );
 }

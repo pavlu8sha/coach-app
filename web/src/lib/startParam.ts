@@ -1,6 +1,6 @@
 import { tgApp } from './telegram';
 
-// Параметр запуска Mini App: ссылка t.me/kicksapp?startapp=camp_<имя> (Issue #470, условие 62).
+// Параметр запуска Mini App: ссылка t.me/<бот клуба>?startapp=camp_<имя> (Issue #470, условие 62).
 // Имя проверяется так же, как при сохранении в настройках сбора: 3-60 латинских букв и цифр, дефисы только между ними.
 const CAMP = /^camp_([a-z0-9]+(?:-[a-z0-9]+)*)$/i;
 
@@ -24,7 +24,7 @@ function readRaw(): string | null {
 }
 
 // Кнопка «Открыть приложение» под сообщением о записи открывает адрес с ?open=booking (docs/BOT_BOOKING_BUTTON_ACCEPTANCE.md, О1).
-// Тот же экран открывает и ссылка t.me/kicksapp?startapp=booking. Другие значения игнорируются.
+// Тот же экран открывает и ссылка t.me/<бот клуба>?startapp=booking. Другие значения игнорируются.
 // Адрес не меняем: историей браузера управляет только src/nav (страж nav/guard.test.ts); как и ссылка на сбор,
 // значение применяется один раз за запуск.
 export type OpenTarget = 'booking';

@@ -16,6 +16,8 @@ export interface ClubProfile {
   channelUrl: string | null;
   adminChatUrl: string | null;
   installmentChatUrl: string | null;
+  /** Бот Telegram клуба без «@» (0361): ссылки t.me/<бот>. У каждого клуба свой бот. */
+  botUsername: string | null;
   branches: ClubBranch[];
 }
 export type ClubProfileState =
@@ -36,6 +38,20 @@ const safeLogo = (v: unknown): string | null => {
   return /^\/img\/[a-z0-9][a-z0-9-]{0,60}\.(jpg|png|svg)$/.test(s) ? s : safeUrl(s);
 };
 
+const BOT_RE = /^[A-Za-z][A-Za-z0-9_]{3,31}$/;
+/** Имя бота без «@»; неверное — null. */
+export const safeBot = (v: unknown): string | null => {
+  if (typeof v !== 'string') return null;
+  const s = v.trim().replace(/^@/, '');
+  return BOT_RE.test(s) ? s : null;
+};
+/** Ссылка в бота клуба (с параметром запуска Mini App); без бота null — чужой бот не подставляется (#1236 Д7). */
+export function botLink(bot: string | null | undefined, startapp?: string): string | null {
+  const b = safeBot(bot);
+  if (!b) return null;
+  return startapp ? `https://t.me/${b}?startapp=${encodeURIComponent(startapp)}` : `https://t.me/${b}`;
+}
+
 /** Строка ответа club_profile() → паспорт; без названия строка считается неверной (null). */
 export function parseClubProfile(row: Record<string, unknown> | null | undefined): ClubProfile | null {
   if (!row || typeof row.title !== 'string' || !row.title.trim() || typeof row.club_id !== 'string') return null;
@@ -53,6 +69,7 @@ export function parseClubProfile(row: Record<string, unknown> | null | undefined
     channelUrl: safeUrl(row.channel_url),
     adminChatUrl: safeUrl(row.admin_chat_url),
     installmentChatUrl: safeUrl(row.installment_chat_url),
+    botUsername: safeBot(row.bot_username),
     branches,
   };
 }

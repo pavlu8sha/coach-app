@@ -1000,8 +1000,9 @@ else echo "not ok - rollback 0281 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb81"
 preflight_partial "без 0282" '0282_fee_pay_request_id' 0282_fee_pay_request_id
 preflight_partial "без 0340" '0340_player_lifecycle' 0340_player_lifecycle
-preflight_partial "без 0359 и 0360" '0359_club_profile|0360_club_profile_short_logo' 0359_club_profile 0360_club_profile_short_logo
-preflight_partial "без 0360" '0360_club_profile_short_logo' 0360_club_profile_short_logo
+preflight_partial "без 0359, 0360 и 0361" '0359_club_profile|0360_club_profile_short_logo|0361_club_profile_bot' 0359_club_profile 0360_club_profile_short_logo 0361_club_profile_bot
+preflight_partial "без 0360 и 0361" '0360_club_profile_short_logo|0361_club_profile_bot' 0360_club_profile_short_logo 0361_club_profile_bot
+preflight_partial "без 0361" '0361_club_profile_bot' 0361_club_profile_bot
 # Откат 0282 (#877): убирает новые функции и таблицу ключей, старые match_pay/event_pay на месте; повторное применение проходит.
 echo "== rollback 0282 (db/ops/rollback-0282-fee-pay-request-id.sql)"
 if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0282_fee_pay_request_id.sql >/dev/null 2>&1 \
@@ -1278,6 +1279,20 @@ $PSQL -q -d postgres -c "drop database if exists $rb354"
 echo "== rollback 0359 (db/ops/rollback-0359-club-profile.sql)"
 st359() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0359_club_profile" {print $3}'; }
 st360() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0360_club_profile_short_logo" {print $3}'; }
+st361() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0361_club_profile_bot" {print $3}'; }
+# Откат 0361 (#1236 1д): функции 0360 возвращаются (0360 APPLIED), 0361 NOT_APPLIED; повторное применение снова APPLIED, тест 1д проходит.
+echo "== rollback 0361 (db/ops/rollback-0361-club-profile-bot.sql)"
+if [ "$(st361)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0361-club-profile-bot.sql >/dev/null 2>&1 \
+   && [ "$(st361)" = NOT_APPLIED ] && [ "$(st360)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0361_club_profile_bot.sql >/dev/null 2>&1 \
+   && [ "$(st361)" = APPLIED ] \
+   && out361=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/tests/rls_club_profile_bot_test.sql 2>&1) \
+   && ! printf '%s\n' "$out361" | grep -q '^not ok' && printf '%s\n' "$out361" | grep -q '^ok'; then
+  echo "ok - rollback 0361 вернул паспорт 0360, preflight NOT_APPLIED; повторное применение дает APPLIED и тест 1д проходит"
+else echo "${out361:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0361 не отработал (0361=$(st361))"; fail=1; fi
+# Откат 0360 идёт после отката 0361 (порядок отката обратный применению).
+$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0361-club-profile-bot.sql >/dev/null 2>&1 || { echo "not ok - rollback 0361 перед откатом 0360"; fail=1; }
 # Откат 0360 (#1236 1б): функции 0359 возвращаются (0359 APPLIED), 0360 NOT_APPLIED; повторное применение снова APPLIED, тест 1б проходит.
 echo "== rollback 0360 (db/ops/rollback-0360-club-profile-short-logo.sql)"
 if [ "$(st360)" = APPLIED ] \

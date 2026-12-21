@@ -1,6 +1,6 @@
 import type { ClubProfile } from '../lib/clubProfile';
 
-// Паспорт Kickstart, как его заполняет миграция 0359 (db/tests/rls_club_profile_test.sql, П2).
+// Паспорт Kickstart, как его заполняют миграции 0359–0361 (db/tests/rls_club_profile_test.sql, П2).
 // setup.ts кладет его в общий кэш перед каждым тестом: экраны Kickstart видят прежние ссылки (Э7).
 export const KICKSTART_PROFILE: ClubProfile = {
   clubId: 'club-kickstart',
@@ -10,6 +10,7 @@ export const KICKSTART_PROFILE: ClubProfile = {
   channelUrl: 'https://t.me/fc_kickstart_tbs',
   adminChatUrl: 'https://t.me/fc_kickstart_tbs_admin',
   installmentChatUrl: 'https://t.me/coach_siordia',
+  botUsername: 'kicksapp',
   branches: [
     { name: 'Red Garden', map: 'https://www.google.com/maps?q=41.724328,44.755409' },
     { name: 'Ortachala', map: 'https://maps.app.goo.gl/o1VdhsCw8cdAWUq4A' },
@@ -27,5 +28,7 @@ export const KICKSTART_ROW = {
   admin_chat_url: KICKSTART_PROFILE.adminChatUrl,
   installment_chat_url: KICKSTART_PROFILE.installmentChatUrl,
   branches: KICKSTART_PROFILE.branches,
+  bot_username: KICKSTART_PROFILE.botUsername,
+  time_zone: 'Asia/Tbilisi',
   updated_at: '2026-12-21T09:00:00Z',
 };
