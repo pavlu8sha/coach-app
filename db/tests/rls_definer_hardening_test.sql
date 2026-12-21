@@ -224,9 +224,7 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'my_club', 'is_admin_of', 'club_of_player', 'club_of_group', 'club_of_camp', 'club_of_event', 'club_of_extra_session',
         'club_of_ind_session', 'club_of_ind_template', 'club_of_match', 'club_of_order', 'club_of_tournament', 'club_of_points_ledger', 'club_of_user', 'club_of_audit',
         -- 0367 (#1236 этап 3б): проверка «матч своего клуба» внутри функций матчей; только отказ 42501, данных не возвращает
-        'match_assert_club',
-        -- 0368 (#1236 этап 3в): проверка «сбор своего клуба» внутри функций сборов; только отказ 42501, данных не возвращает
-        'camp_assert_club');
+        'match_assert_club');
 
 select is(
   (select coalesce(string_agg(proname, ', ' order by proname), '') from pg_temp.unexpected_authenticated_definers),
