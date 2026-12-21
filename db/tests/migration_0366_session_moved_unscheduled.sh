@@ -7,9 +7,13 @@ PSQL=${PSQL:-psql}
 [[ "$src" =~ ^[A-Za-z_][A-Za-z0-9_]{0,42}$ ]] || exit 2
 . scripts/lib/local-db-guard.sh
 local_db_guard "$PSQL" || exit 2
+# Match the runner: executable plus whitespace-separated arguments, with no shell evaluation.
+[[ "$PSQL" != *$'\n'* && "$PSQL" != *$'\r'* ]] || exit 2
+IFS=$' \t' read -r -a psql_argv <<< "$PSQL"
+((${#psql_argv[@]} > 0)) || exit 2
 db="${src}_m366_${BASHPID}"
-q() { "$PSQL" -XqAt -v ON_ERROR_STOP=1 -d "$db" "$@"; }
-maintenance() { "$PSQL" -XqAt -v ON_ERROR_STOP=1 -d postgres "$@"; }
+q() { "${psql_argv[@]}" -XqAt -v ON_ERROR_STOP=1 -d "$db" "$@"; }
+maintenance() { "${psql_argv[@]}" -XqAt -v ON_ERROR_STOP=1 -d postgres "$@"; }
 maintenance -c "create database \"$db\" template \"$src\""
 trap 'maintenance -c "drop database \"$db\""' EXIT
 m=db/migrations/0366_session_moved_unscheduled.sql
