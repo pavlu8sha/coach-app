@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0361 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0365 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1060,7 +1060,7 @@ with m(migration, applied) as (values
       and p.prosrc like '%public.club_dues()%'
       and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
   ), false)),
-  ('0361_guardian_coverage', exists (
+  ('0365_guardian_coverage', exists (
     select from pg_catalog.pg_proc p where p.oid = pg_catalog.to_regprocedure('public.guardian_coverage()')
       and (select pg_catalog.count(*) from pg_catalog.pg_proc
         where pronamespace = 'public'::pg_catalog.regnamespace and proname = 'guardian_coverage') = 1
@@ -1129,8 +1129,8 @@ overrides(migration, status) as (
     when (select count(*) from pg_proc where pronamespace='public'::regnamespace and proname='coach_workspace') <> 0 then 'UNKNOWN'
     else 'NOT_APPLIED'
   end
-  union all select '0361_guardian_coverage', case
-    when coalesce((select applied from m where migration = '0361_guardian_coverage'), false) then 'APPLIED'
+  union all select '0365_guardian_coverage', case
+    when coalesce((select applied from m where migration = '0365_guardian_coverage'), false) then 'APPLIED'
     when exists (select from pg_catalog.pg_proc where pronamespace = 'public'::pg_catalog.regnamespace and proname = 'guardian_coverage') then 'UNKNOWN'
     else 'NOT_APPLIED' end
   union all select '0356_coach_today_club_match', case
