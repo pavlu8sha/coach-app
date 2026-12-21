@@ -1,0 +1,78 @@
+name: DB smoke comparison (temporary)
+on:
+  push:
+    branches: ['ci/db-smoke-comparison-20261221']
+permissions:
+  contents: read
+jobs:
+  db-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PGHOST: /var/run/postgresql
+      PGUSER: runner
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify exact checkout
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          printf 'tested_sha=%s\n' "$GITHUB_SHA"
+      - name: PostgreSQL and pgTAP
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-contrib postgresql-*-pgtap
+          sudo systemctl start postgresql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create role runner superuser login"
+      - name: Smoke (all migrations and selected pgTAP)
+        run: time scripts/run-db-smoke.sh
+      - name: Smoke must reject invalid SQL
+        run: |
+          set -euo pipefail
+          fixture=db/migrations/9999_db_smoke_negative_probe.sql
+          test ! -e "$fixture"
+          trap 'rm -f "$fixture"' EXIT
+          printf 'select ( ;\n' >"$fixture"
+          if scripts/run-db-smoke.sh >"$RUNNER_TEMP/db-smoke-negative.log" 2>&1; then
+            echo "Smoke did not fail on invalid SQL"
+            exit 1
+          fi
+          grep -F "Failed migration: $fixture" "$RUNNER_TEMP/db-smoke-negative.log"
+          grep -F 'syntax error' "$RUNNER_TEMP/db-smoke-negative.log"
+  db-full:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: SHA полного прогона
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          tested="$(git rev-parse HEAD)"
+          test "$tested" = "$GITHUB_SHA"
+          if [[ -n "${EXPECTED_SHA:-}" && "${EXPECTED_SHA:-}" != "$tested" ]]; then
+            echo "Выбранная ветка/тег не совпадает с ожидаемым SHA." >&2
+            exit 1
+          fi
+          printf 'event=%s tested_sha=%s\n' "$GITHUB_EVENT_NAME" "$tested"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: PostgreSQL и pgTAP
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-contrib postgresql-*-pgtap
+          sudo systemctl start postgresql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create role runner superuser login"
+      - name: Миграции и pgTAP-тесты доступа (RLS)
+        run: PSQL="psql -h /var/run/postgresql -U runner" scripts/run-db-tests.sh
+      - name: Резервные копии (REL-01) на локальном PostgreSQL
+        run: |
+          sudo apt-get install -y age
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "alter role runner password 'ci-only'"
+          BACKUP_IT_PG_URL=postgresql://runner@localhost:5432 PGPASSWORD=ci-only node --test tests/ops/backup-integration.test.mjs
