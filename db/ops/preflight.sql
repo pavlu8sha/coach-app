@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0361 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0362 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1106,6 +1106,20 @@ with m(migration, applied) as (values
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.camp_public(text)')
       and p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%bot_username%'
       and has_function_privilege('anon', p.oid, 'execute'))
+  ), false)),
+  ('0362_club_invite_login', coalesce((
+    to_regclass('public.club_profile') is not null
+    and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'club_profile' and column_name = 'invite_code')
+    and to_regclass('public.club_profile_invite_code_key') is not null
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_profile()')
+      and p.prosecdef and p.proconfig = array['search_path=""'] and 'invite_code' = any(p.proargnames)
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_profile_save(uuid,jsonb)')
+      and p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%v_invite%' and p.prosrc like '%v_bot%'
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.auth_login_club(text,text,uuid)')
+      and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('service_role', p.oid, 'execute')
+      and not has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
   ), false))
 ),
 overrides(migration, status) as (
