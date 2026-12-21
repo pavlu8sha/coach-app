@@ -34,7 +34,7 @@ describe('#1236 редактор паспорта клуба', () => {
       p: {
         title: 'FC KickStart Georgia', short_title: 'FC KickStart', logo_url: '/img/club-logo.jpg',
         channel_url: 'https://t.me/fc_kickstart_tbs', admin_chat_url: 'https://t.me/fc_kickstart_tbs_admin', installment_chat_url: 'https://t.me/coach_siordia',
-        bot_username: 'kicksapp', branches: KICKSTART_PROFILE.branches,
+        bot_username: 'kicksapp', invite_code: null, branches: KICKSTART_PROFILE.branches,
       },
     }]);
     await waitFor(() => expect(fake.rpcCalls('club_profile')).toHaveLength(1));
@@ -55,7 +55,7 @@ describe('#1236 редактор паспорта клуба', () => {
     await screen.findByText('Сохранено.');
     expect(fake.rpcCalls('club_profile_save')[0]).toEqual({
       expected_club: 'club-b',
-      p: { title: 'Академия Б', short_title: null, logo_url: null, channel_url: null, admin_chat_url: null, installment_chat_url: null, bot_username: null, branches: [{ name: 'Центр', map: null }] },
+      p: { title: 'Академия Б', short_title: null, logo_url: null, channel_url: null, admin_chat_url: null, installment_chat_url: null, bot_username: null, invite_code: null, branches: [{ name: 'Центр', map: null }] },
     });
   });
 
@@ -73,6 +73,42 @@ describe('#1236 редактор паспорта клуба', () => {
     save();
     await screen.findByText('Сохранено.');
     expect((fake.rpcCalls('club_profile_save')[0] as { p: { bot_username: string } }).p.bot_username).toBe('club_b_bot');
+  });
+
+  it('Э3: код приглашения: строчные буквы, неверный не отправляется, ссылка t.me/<бот>?startapp=club_<код> для копирования', async () => {
+    seedClubProfile({ ...KICKSTART_PROFILE, botUsername: 'clubs_bot', inviteCode: null });
+    fake.rpc.club_profile_save = () => null;
+    fake.rpc.club_profile = () => [{ ...KICKSTART_ROW, bot_username: 'clubs_bot', invite_code: 'academy-b' }];
+    render(<ClubPassportEditor clubId="club-kickstart" />);
+    expect(box('Код приглашения')).toHaveValue('');
+    expect(screen.queryByText(/startapp=club_/)).toBeNull();
+    type('Код приглашения', 'Академия!');
+    save();
+    expect(await screen.findByText('Код приглашения: латинские буквы, цифры и «-», от 3 до 40 знаков.')).toBeInTheDocument();
+    expect(fake.rpcCalls('club_profile_save')).toHaveLength(0);
+    type('Код приглашения', ' Academy-B ');
+    save();
+    await screen.findByText('Сохранено.');
+    expect((fake.rpcCalls('club_profile_save')[0] as { p: { invite_code: string } }).p.invite_code).toBe('academy-b');
+    expect(await screen.findByText('https://t.me/clubs_bot?startapp=club_academy-b')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Скопировать ссылку-приглашение' })).toBeInTheDocument();
+  });
+
+  it('Э3: код занят другим клубом (23505): понятное сообщение, введенное остается', async () => {
+    seedClubProfile({ ...KICKSTART_PROFILE, botUsername: 'clubs_bot', inviteCode: null });
+    fake.rpc.club_profile_save = () => ({ error: { code: '23505', message: 'duplicate key' } });
+    render(<ClubPassportEditor clubId="club-kickstart" />);
+    type('Код приглашения', 'taken');
+    save();
+    expect(await screen.findByText('Этот код приглашения уже занят другим клубом.')).toBeInTheDocument();
+    expect(box('Код приглашения')).toHaveValue('taken');
+  });
+
+  it('Э3: без бота ссылки-приглашения нет, даже при сохраненном коде', () => {
+    seedClubProfile({ ...KICKSTART_PROFILE, botUsername: null, inviteCode: 'academy-b' });
+    render(<ClubPassportEditor clubId="club-kickstart" />);
+    expect(box('Код приглашения')).toHaveValue('academy-b');
+    expect(screen.queryByText(/startapp=club_/)).toBeNull();
   });
 
   it('Б6: без названия, со ссылкой не https и с безымянным филиалом запрос не уходит', () => {

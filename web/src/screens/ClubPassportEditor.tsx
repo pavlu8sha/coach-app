@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useDirtyGuard } from '../nav';
-import { reloadClubProfile, safeBot, useClubProfile, type ClubBranch, type ClubProfile } from '../lib/clubProfile';
+import { inviteLink, reloadClubProfile, safeBot, safeInviteCode, useClubProfile, type ClubBranch, type ClubProfile } from '../lib/clubProfile';
 import { supabase } from '../lib/supabase';
 import { tr } from '../i18n';
 
 // Редактор паспорта клуба (#1236 этап 1б, Б5–Б8): название, короткое название, ссылки и филиалы.
 // Пишет только club_profile_save (0359/0360): права и форму данных проверяет сервер, здесь та же проверка до отправки.
 const MAX_BRANCHES = 20;
-interface Form { title: string; shortTitle: string; channel: string; admin: string; installment: string; bot: string; branches: { name: string; map: string }[] }
+interface Form { title: string; shortTitle: string; channel: string; admin: string; installment: string; bot: string; invite: string; branches: { name: string; map: string }[] }
 
 const toForm = (p: ClubProfile | null): Form => ({
   title: p?.title ?? '',
@@ -16,12 +16,14 @@ const toForm = (p: ClubProfile | null): Form => ({
   admin: p?.adminChatUrl ?? '',
   installment: p?.installmentChatUrl ?? '',
   bot: p?.botUsername ?? '',
+  invite: p?.inviteCode ?? '',
   branches: (p?.branches ?? []).map(b => ({ name: b.name, map: b.map ?? '' })),
 });
 const sig = (f: Form) => JSON.stringify(f);
 const urlOk = (v: string) => v.trim() === '' || /^https:\/\/\S+$/.test(v.trim());
 const orNull = (v: string) => (v.trim() === '' ? null : v.trim());
 const botOrNull = (v: string) => orNull(v.trim().replace(/^@/, ''));
+const inviteOrNull = (v: string) => orNull(v.trim().toLowerCase());
 
 function validate(f: Form): string | null {
   if (!f.title.trim()) return tr('Укажите название клуба.');
@@ -30,6 +32,7 @@ function validate(f: Form): string | null {
   if (![f.channel, f.admin, f.installment, ...f.branches.map(b => b.map)].every(urlOk)) return tr('Ссылка должна начинаться с https://');
   if ([f.channel, f.admin, f.installment, ...f.branches.map(b => b.map)].some(v => v.trim().length > 300)) return tr('Ссылка не длиннее 300 символов.');
   if (botOrNull(f.bot) !== null && !safeBot(f.bot)) return tr('Имя бота: латиница, цифры и «_», от 4 до 32 знаков, без ссылки.');
+  if (inviteOrNull(f.invite) !== null && !safeInviteCode(f.invite)) return tr('Код приглашения: латинские буквы, цифры и «-», от 3 до 40 знаков.');
   if (f.branches.length > MAX_BRANCHES) return tr('Не больше 20 филиалов.');
   if (f.branches.some(b => !b.name.trim())) return tr('У филиала нужно название.');
   if (f.branches.some(b => b.name.trim().length > 60)) return tr('Название филиала не длиннее 60 символов.');
@@ -44,6 +47,7 @@ export default function ClubPassportEditor({ clubId }: { clubId: string }) {
   const [form, setForm] = useState<Form | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [copied, setCopied] = useState(false);
 
   // Форма заполняется, когда паспорт известен; после сохранения берет перечитанный паспорт как новую основу.
   useEffect(() => {
@@ -62,6 +66,7 @@ export default function ClubPassportEditor({ clubId }: { clubId: string }) {
   );
   if (!form) return <section className="ks-card ks-skel" aria-busy="true" style={{ minHeight: 120 }} />;
 
+  const link = base ? inviteLink(base.bot, base.invite) : null; // только сохраненные бот и код: ссылка уже работает
   const set = (patch: Partial<Form>) => { setForm({ ...form, ...patch }); setMsg(null); };
   const setBranch = (i: number, patch: Partial<Form['branches'][number]>) =>
     set({ branches: form.branches.map((b, j) => (j === i ? { ...b, ...patch } : b)) });
@@ -81,7 +86,7 @@ export default function ClubPassportEditor({ clubId }: { clubId: string }) {
     const branches: ClubBranch[] = form.branches.map(b => ({ name: b.name.trim(), map: orNull(b.map) }));
     const p = {
       title: form.title.trim(), short_title: orNull(form.shortTitle), logo_url: profile?.logoUrl ?? null,
-      channel_url: orNull(form.channel), admin_chat_url: orNull(form.admin), installment_chat_url: orNull(form.installment), bot_username: botOrNull(form.bot), branches,
+      channel_url: orNull(form.channel), admin_chat_url: orNull(form.admin), installment_chat_url: orNull(form.installment), bot_username: botOrNull(form.bot), invite_code: inviteOrNull(form.invite), branches,
     };
     let error: { code?: string } | null = null;
     try {
@@ -92,9 +97,10 @@ export default function ClubPassportEditor({ clubId }: { clubId: string }) {
     if (error) {
       setBusy(false);
       return setMsg({ ok: false, text: error.code === '22023' ? tr('Сервер не принял данные: проверьте поля.')
+        : error.code === '23505' ? tr('Этот код приглашения уже занят другим клубом.')
         : error.code === '42501' ? tr('Нет прав менять паспорт этого клуба.') : tr('Не удалось сохранить. Проверьте связь и повторите.') });
     }
-    const saved = toForm({ clubId, title: p.title, shortTitle: p.short_title, logoUrl: p.logo_url, channelUrl: p.channel_url, adminChatUrl: p.admin_chat_url, installmentChatUrl: p.installment_chat_url, botUsername: p.bot_username, branches });
+    const saved = toForm({ clubId, title: p.title, shortTitle: p.short_title, logoUrl: p.logo_url, channelUrl: p.channel_url, adminChatUrl: p.admin_chat_url, installmentChatUrl: p.installment_chat_url, botUsername: p.bot_username, inviteCode: p.invite_code, branches });
     setBase(saved);
     setForm(saved);
     setBusy(false);
@@ -102,12 +108,12 @@ export default function ClubPassportEditor({ clubId }: { clubId: string }) {
     void reloadClubProfile();
   };
 
-  const field = (name: string, key: 'title' | 'shortTitle' | 'channel' | 'admin' | 'installment' | 'bot', hint?: string, url = false) => (
+  const field = (name: string, key: 'title' | 'shortTitle' | 'channel' | 'admin' | 'installment' | 'bot' | 'invite', hint?: string, url = false) => (
     <>
       <label className="field">{name}
         <input type="text" inputMode={url ? 'url' : undefined} value={form[key]} placeholder={url ? 'https://t.me/…' : undefined}
           aria-describedby={hint ? `cp-${key}-hint` : undefined}
-          maxLength={url ? 300 : key === 'shortTitle' ? 40 : key === 'bot' ? 33 : 80} onChange={e => set({ [key]: e.target.value } as Partial<Form>)} />
+          maxLength={url ? 300 : key === 'shortTitle' ? 40 : key === 'bot' ? 33 : key === 'invite' ? 40 : 80} onChange={e => set({ [key]: e.target.value } as Partial<Form>)} />
       </label>
       {hint && <small id={`cp-${key}-hint`} className="muted">{hint}</small>}
     </>
@@ -123,6 +129,14 @@ export default function ClubPassportEditor({ clubId }: { clubId: string }) {
       {field(tr('Чат администратора'), 'admin', undefined, true)}
       {field(tr('Контакт по рассрочке'), 'installment', undefined, true)}
       {field(tr('Бот Telegram'), 'bot', tr('Имя бота клуба без @: ссылки на приглашение и на сбор ведут в него. Пусто — ссылок нет.'))}
+      {field(tr('Код приглашения'), 'invite', tr('Для клубов общего бота: по ссылке с этим кодом новый человек попадает в ваш клуб.'))}
+      {link && (
+        <div style={{ margin: '6px 0' }}>
+          <p className="muted" style={{ margin: '0 0 6px', overflowWrap: 'anywhere' }}>{link}</p>
+          <button type="button" className="ks-btn secondary sm" aria-label={tr('Скопировать ссылку-приглашение')}
+            onClick={() => void navigator.clipboard?.writeText(link).then(() => setCopied(true))}>{copied ? tr('Скопировано') : tr('Скопировать')}</button>
+        </div>
+      )}
       <p className="muted">{tr('Часовой пояс: Тбилиси (UTC+4)')}</p>
       <h3 className="ks-section-title">{tr('Филиалы')}</h3>
       {form.branches.map((b, i) => (

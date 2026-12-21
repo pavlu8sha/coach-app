@@ -16,7 +16,7 @@ const guest = () => render(<About role="guest" onChangeRole={() => undefined} />
 
 const CLUB_B = {
   clubId: 'club-b', title: 'Академия Б', shortTitle: null, logoUrl: null, channelUrl: 'https://t.me/academy_b', adminChatUrl: 'https://t.me/academy_b_admin',
-  installmentChatUrl: 'https://t.me/academy_b_pay', botUsername: 'academy_b_bot', branches: [{ name: 'Центр', map: 'https://maps.example/center' }, { name: 'Парк', map: null }],
+  installmentChatUrl: 'https://t.me/academy_b_pay', botUsername: 'academy_b_bot', inviteCode: null, branches: [{ name: 'Центр', map: 'https://maps.example/center' }, { name: 'Парк', map: null }],
 };
 
 describe('#1236 паспорт клуба на экранах', () => {

@@ -65,7 +65,7 @@ function writeParentMode(on: boolean) {
   }
 }
 
-type State = { kind: 'loading' } | { kind: 'ready' } | { kind: 'outside' } | { kind: 'config' } | { kind: 'error'; text: string };
+type State = { kind: 'loading' } | { kind: 'ready' } | { kind: 'outside' } | { kind: 'config' } | { kind: 'error'; text: string; title?: string };
 
 type Tab = 'about' | 'home' | 'schedule' | 'matches' | 'payments' | 'profile' | 'more' | 'group' | 'attendance' | 'ledger' | 'cash' | SectionId;
 
@@ -509,12 +509,12 @@ function OutsideGate({ onUser }: { onUser: (u: Record<string, unknown>) => void 
 }
 
 /** Текст ошибки входа: AuthError уже написан для пользователя (коды в detail идут в журнал), все остальное — по общим правилам. */
-const loginError = (e: unknown): string => {
+const loginError = (e: unknown): { kind: 'error'; text: string; title?: string } => {
   if (e instanceof AuthError) {
     console.error('вход', e.code, e.detail);
-    return e.text;
+    return { kind: 'error', text: e.text, title: e.title };
   }
-  return errMsg(e);
+  return { kind: 'error', text: errMsg(e) };
 };
 
 export default function App() {
@@ -534,7 +534,7 @@ export default function App() {
       await signInWithTelegram(data); // ник при входе сохраняет сама tg-auth
       setState({ kind: 'ready' });
     } catch (e) {
-      setState({ kind: 'error', text: loginError(e) });
+      setState(loginError(e));
     }
   }, []);
 
@@ -554,13 +554,13 @@ export default function App() {
             setState({ kind: 'loading' });
             signInWithWidget(u).then(
               () => setState({ kind: 'ready' }),
-              e => setState({ kind: 'error', text: loginError(e) }),
+              e => setState(loginError(e)),
             );
           }}
         />
       );
     case 'error':
-      return <Message title={tr('Не получилось войти')} text={state.text} action={{ label: tr('Повторить'), run: () => void start() }} />;
+      return <Message title={state.title ?? tr('Не получилось войти')} text={state.text} action={{ label: tr('Повторить'), run: () => void start() }} />;
     case 'ready':
       return <Shell onReenter={() => {
         // A fresh Telegram opening uses the normal signed-entry path, not the old shell.

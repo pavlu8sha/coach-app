@@ -11,6 +11,7 @@ export const KICKSTART_PROFILE: ClubProfile = {
   adminChatUrl: 'https://t.me/fc_kickstart_tbs_admin',
   installmentChatUrl: 'https://t.me/coach_siordia',
   botUsername: 'kicksapp',
+  inviteCode: null,
   branches: [
     { name: 'Red Garden', map: 'https://www.google.com/maps?q=41.724328,44.755409' },
     { name: 'Ortachala', map: 'https://maps.app.goo.gl/o1VdhsCw8cdAWUq4A' },
@@ -29,6 +30,7 @@ export const KICKSTART_ROW = {
   installment_chat_url: KICKSTART_PROFILE.installmentChatUrl,
   branches: KICKSTART_PROFILE.branches,
   bot_username: KICKSTART_PROFILE.botUsername,
+  invite_code: KICKSTART_PROFILE.inviteCode,
   time_zone: 'Asia/Tbilisi',
   updated_at: '2026-12-21T09:00:00Z',
 };

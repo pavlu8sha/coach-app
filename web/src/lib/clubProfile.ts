@@ -18,6 +18,8 @@ export interface ClubProfile {
   installmentChatUrl: string | null;
   /** Бот Telegram клуба без «@» (0361): ссылки t.me/<бот>. У каждого клуба свой бот. */
   botUsername: string | null;
+  /** Код приглашения клуба в общем боте (0362): ссылка t.me/<бот>?startapp=club_<код>. */
+  inviteCode: string | null;
   branches: ClubBranch[];
 }
 export type ClubProfileState =
@@ -45,6 +47,18 @@ export const safeBot = (v: unknown): string | null => {
   const s = v.trim().replace(/^@/, '');
   return BOT_RE.test(s) ? s : null;
 };
+const INVITE_RE = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
+/** Код приглашения (строчные латинские буквы, цифры, «-», 3–40 знаков); неверный — null. */
+export const safeInviteCode = (v: unknown): string | null => {
+  if (typeof v !== 'string') return null;
+  const s = v.trim().toLowerCase();
+  return INVITE_RE.test(s) ? s : null;
+};
+/** Ссылка-приглашение клуба в бота: без бота или кода null. */
+export const inviteLink = (bot: string | null | undefined, code: string | null | undefined): string | null => {
+  const c = safeInviteCode(code);
+  return c ? botLink(bot, `club_${c}`) : null;
+};
 /** Ссылка в бота клуба (с параметром запуска Mini App); без бота null — чужой бот не подставляется (#1236 Д7). */
 export function botLink(bot: string | null | undefined, startapp?: string): string | null {
   const b = safeBot(bot);
@@ -70,6 +84,7 @@ export function parseClubProfile(row: Record<string, unknown> | null | undefined
     adminChatUrl: safeUrl(row.admin_chat_url),
     installmentChatUrl: safeUrl(row.installment_chat_url),
     botUsername: safeBot(row.bot_username),
+    inviteCode: safeInviteCode(row.invite_code),
     branches,
   };
 }
