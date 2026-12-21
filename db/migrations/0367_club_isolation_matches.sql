@@ -1,4 +1,4 @@
--- 0364 #1236 этап 3б: функции матчей сверяют клуб матча (#843; docs/CLUB_ISOLATION_MATCHES_ACCEPTANCE.md, М1–М8).
+-- 0367 #1236 этап 3б: функции матчей сверяют клуб матча (#843; docs/CLUB_ISOLATION_MATCHES_ACCEPTANCE.md, М1–М8).
 -- Тела взяты из текущих определений (pg_get_functiondef на базе со всеми миграциями до 0363) и дополнены только проверкой клуба.
 
 -- М1. Матч чужого клуба: 42501. Несуществующий матч — без ответа здесь (функции отвечают своим «not found»).
@@ -23,7 +23,7 @@ CREATE OR REPLACE FUNCTION public.match_assert_fees(m uuid)
 AS $function$
 begin
   if current_user_id() is null then raise exception 'not authenticated' using errcode = '42501'; end if;
-  perform public.match_assert_club(m); -- 0364: клуб матча для администратора и тренера (#843)
+  perform public.match_assert_club(m); -- 0367: клуб матча для администратора и тренера (#843)
   if is_admin() then return; end if;
   if not is_any_coach() then raise exception 'forbidden' using errcode = '42501'; end if;
   if not exists (
@@ -42,7 +42,7 @@ AS $function$
 declare old_due numeric;
 begin
   perform public.event_assert_admin();
-  perform public.match_assert_club(m); -- 0364
+  perform public.match_assert_club(m); -- 0367
   if due is null or due < 0 then raise exception 'bad amount' using errcode = '22023'; end if;
   if length(trim(coalesce(why, ''))) < 3 then raise exception 'discount needs reason' using errcode = '22023'; end if;
   select amount into old_due from public.match_fees where match_id = m and player_id = pid for update;
@@ -62,7 +62,7 @@ CREATE OR REPLACE FUNCTION public.match_fee_remove(m uuid, pid uuid)
 AS $function$
 begin
   perform public.event_assert_admin();
-  perform public.match_assert_club(m); -- 0364
+  perform public.match_assert_club(m); -- 0367
   perform 1 from public.match_fees f where f.match_id = m and f.player_id = pid for update;
   if public.mp_paid(m, pid) > 0 or exists (select 1 from public.match_payments where match_id = m and player_id = pid) then
     raise exception 'fee already paid';
@@ -81,7 +81,7 @@ begin
   perform public.event_assert_admin();
   select * into p from public.match_payments where id = payid;
   if not found then raise exception 'payment not found' using errcode = 'P0002'; end if;
-  perform public.match_assert_club(p.match_id); -- 0364: клуб матча платежа
+  perform public.match_assert_club(p.match_id); -- 0367: клуб матча платежа
   perform 1 from public.match_fees f where f.match_id = p.match_id and f.player_id = p.player_id for update;
   if not found then raise exception 'not cancellable' using errcode = '22023'; end if;
   if p.amount <= 0 or p.cancels is not null or exists (select 1 from public.match_payments where cancels = payid) then
@@ -101,7 +101,7 @@ CREATE OR REPLACE FUNCTION public.match_rsvp_cancel(m uuid, p_reason text DEFAUL
 AS $function$
 declare mt matches;
 begin
-  perform match_assert_club(m); -- 0364: чужой клуб — отказ до любых сведений о матче
+  perform match_assert_club(m); -- 0367: чужой клуб — отказ до любых сведений о матче
   mt := rsvp_lock_match(m);
   -- 0227: отмену матча выполняет администратор (тренер клуба отменить не может)
   if not is_admin_of(club_of_match(m)) then raise exception 'only admin can cancel or reschedule' using errcode = '42501'; end if;
@@ -123,7 +123,7 @@ AS $function$
 declare el jsonb; c text; r text;
 begin
   if not is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
-  perform match_assert_club(m); -- 0364
+  perform match_assert_club(m); -- 0367
   if not exists (select 1 from matches where id = m) then raise exception 'not found' using errcode = 'P0002'; end if;
   if staff is null or jsonb_typeof(staff) <> 'array' then raise exception 'bad staff' using errcode = '22023'; end if;
   delete from match_staff where match_id = m;
@@ -148,7 +148,7 @@ declare mt matches;
 begin
   if current_user_id() is null then raise exception 'not authenticated' using errcode = '42501'; end if;
   if not (is_admin() or is_any_coach()) then raise exception 'forbidden' using errcode = '42501'; end if;
-  perform match_assert_club(m); -- 0364
+  perform match_assert_club(m); -- 0367
   select * into mt from matches where id = m for update;
   if mt.id is null then raise exception 'match not found'; end if;
   return match_fees_apply_played(mt.id);
@@ -171,6 +171,6 @@ begin
               from match_staff s where s.match_id = mt.id), '[]'::jsonb)
   from matches mt
   where mt.played_on between p_from and p_to and mt.goals_for is not null
-    and mt.club_id = my_club() -- 0364: только матчи своего клуба
+    and mt.club_id = my_club() -- 0367: только матчи своего клуба
   order by mt.played_on, mt.team;
 end $function$;

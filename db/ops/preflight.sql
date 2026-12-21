@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0364 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0367 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1139,7 +1139,7 @@ with m(migration, applied) as (values
     and exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'players' and policyname = 'club_isolation')
     and exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'attendance' and policyname = 'club_isolation')
   ), false)),
-  ('0364_club_isolation_matches', coalesce((
+  ('0367_club_isolation_matches', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_assert_club(uuid)')
       and p.prosecdef and p.proconfig = array['search_path=""'] and not has_function_privilege('anon', p.oid, 'execute'))
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_assert_fees(uuid)')
