@@ -14,8 +14,8 @@ type W = { Telegram?: { WebApp?: unknown } };
 
 beforeEach(() => {
   vi.useFakeTimers();
-  document.documentElement.style.setProperty('--ks-primary', '#25335a');
-  document.documentElement.style.setProperty('--ks-on-primary', '#ffffff');
+  document.documentElement.style.setProperty('--ks-fill', '#25335a');
+  document.documentElement.style.setProperty('--ks-on-fill', '#ffffff');
 });
 afterEach(() => { vi.useRealTimers(); delete (window as unknown as W).Telegram; document.documentElement.removeAttribute('style'); });
 

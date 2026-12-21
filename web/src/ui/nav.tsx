@@ -2,14 +2,14 @@
 import { useEffect, useRef } from 'react';
 import { inTelegram, tgApp } from '../lib/telegram';
 
-/** Цвета главной кнопки: клубные (--ks-primary), чтобы кнопка Telegram не выбивалась из приложения. На старом клиенте или при сбое молча остается как есть. */
+/** Цвета главной кнопки: клубные (--ks-fill), чтобы кнопка Telegram не выбивалась из приложения. На старом клиенте или при сбое молча остается как есть. */
 function paintMainButton(b: { setParams?: (p: { color?: string; text_color?: string }) => void }, club: boolean): void {
   try {
     if (!b.setParams) return;
     if (club) {
       const cs = getComputedStyle(document.documentElement);
-      const color = cs.getPropertyValue('--ks-primary').trim();
-      const text_color = cs.getPropertyValue('--ks-on-primary').trim();
+      const color = cs.getPropertyValue('--ks-fill').trim();
+      const text_color = cs.getPropertyValue('--ks-on-fill').trim();
       if (color && text_color) b.setParams({ color, text_color });
       return;
     }
