@@ -120,5 +120,22 @@ describe('взнос матча с подтверждением после на�
     expect(screen.getByRole('button', { name: 'Назначить игравшим' })).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent('schema cache');
   });
+
+  // замечания проверки PR #1342: часы сервера не задерживают экран, начало матча без перезагрузки
+  it('запрос часов сервера завис: взносы показываются сразу, по часам устройства', async () => {
+    seed({ fee: null, starts_at: past, lifecycle_status: 'published' }, [{ player_id: 'p1', full_name: 'Иванов Петр', group_name: 'U9', due: 20, paid: 0 }]);
+    fake.rpc.server_now = () => new Promise(() => {});
+    await open();
+    expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Назначить игравшим' })).toBeInTheDocument();
+  });
+
+  it('матч начинается, пока экран открыт: форма появляется без перезагрузки', async () => {
+    seed({ fee: null, starts_at: new Date(realNow() + 400).toISOString(), lifecycle_status: 'published' });
+    fake.rpc.server_now = () => new Date(realNow()).toISOString();
+    await open();
+    expect(screen.queryByRole('button', { name: 'Назначить игравшим' })).toBeNull();
+    expect(await screen.findByRole('button', { name: 'Назначить игравшим' }, { timeout: 2500 })).toBeInTheDocument();
+  });
 });
 

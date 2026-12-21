@@ -387,4 +387,32 @@ describe('Карточка матча тренера: начало матча п
     expect(await screen.findByText(STARTED)).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent('schema cache');
   });
+
+  it('запрос часов сервера завис: состав показывается сразу', async () => {
+    seed();
+    fake.rpc.server_now = () => new Promise(() => {});
+    await open();
+    expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Сидоров Иван: Будет' })).toBeInTheDocument();
+  });
+
+  it('матч начинается, пока карточка открыта: приглашения закрываются без перезагрузки', async () => {
+    seed({ match: { starts_at: new Date(realNow() + 500).toISOString() } });
+    fake.rpc.server_now = () => new Date(realNow()).toISOString();
+    await open();
+    expect(await screen.findByRole('button', { name: 'Сидоров Иван: Будет' })).toBeInTheDocument();
+    expect(await screen.findByText(STARTED, {}, { timeout: 2500 })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Сидоров Иван: Будет' })).toBeNull();
+  });
+
+  it('возврат в приложение после начала матча: карточка пересчитывается', async () => {
+    seed({ match: { starts_at: new Date(realNow() + 3 * 3600_000).toISOString() } });
+    fake.rpc.server_now = () => new Date(realNow()).toISOString();
+    await open();
+    expect(await screen.findByRole('button', { name: 'Сидоров Иван: Будет' })).toBeInTheDocument();
+    vi.spyOn(Date, 'now').mockImplementation(() => realNow() + 4 * 3600_000);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(await screen.findByText(STARTED)).toBeInTheDocument();
+  });
 });
+
