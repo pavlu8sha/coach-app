@@ -1293,5 +1293,25 @@ if [ "$(st354)" = APPLIED ] \
   echo "ok - rollback 0354 вернул результат рассылки из 0172, preflight NOT_APPLIED; повторное применение дает APPLIED и тест рассылок проходит"
 else echo "${out354:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0354 не отработал (0354=$(st354))"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb354"
+# 0390 («Не придем»): на базе без неё строка NOT_APPLIED; откат убирает функции, но оставляет предупреждения; повторное применение дает APPLIED.
+preflight_partial "без 0390" '0390_training_absences' 0390_training_absences
+echo "== rollback 0390 (db/ops/rollback-0390-training-absences.sql)"
+rb390="${DB}_rb390"
+$PSQL -q -d postgres -c "drop database if exists $rb390" -c "create database $rb390"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb390" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$rb390" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0390: миграция $f не применилась"; fail=1; }
+done
+st390() { $PSQL -q -At -d "$rb390" -f db/ops/preflight.sql | awk -F'|' '$1 == "0390_training_absences" {print $3}'; }
+if [ "$(st390)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb390" -c "insert into clubs (id, name) values ('00000000-0000-0000-0000-00000000c390', 'К'); insert into players (id, club_id, full_name, status) values ('00000000-0000-0000-0000-00000000d390', '00000000-0000-0000-0000-00000000c390', 'Т', 'active'); insert into training_absences (player_id, day) values ('00000000-0000-0000-0000-00000000d390', date '2027-01-01')" \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb390" -f db/ops/rollback-0390-training-absences.sql >/dev/null 2>&1 \
+   && [ "$(st390)" = NOT_APPLIED ] \
+   && [ "$($PSQL -q -At -d "$rb390" -c "select count(*) from training_absences")" = 1 ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb390" -f db/migrations/0390_training_absences.sql >/dev/null 2>&1 \
+   && [ "$(st390)" = APPLIED ] && [ "$($PSQL -q -At -d "$rb390" -c "select count(*) from training_absences")" = 1 ]; then
+  echo "ok - rollback 0390 убрал функции и сохранил предупреждения, повторное применение дает APPLIED"
+else echo "not ok - rollback 0390 не отработал ($(st390))"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb390"
 $PSQL -q -d postgres -c "drop database if exists $DB"
 [ "$fail" = 0 ] && echo "Все тесты доступа прошли" || { echo "ЕСТЬ ПАДЕНИЯ"; exit 1; }

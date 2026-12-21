@@ -412,6 +412,10 @@ a.ks-cover { text-decoration: none; display: block; }
 .ks-mark .mk.on.present { background: var(--ks-success-subtle); border-color: var(--ks-success); color: var(--ks-success); }
 .ks-mark .mk.on.absent { background: var(--ks-danger-subtle); border-color: var(--ks-danger); color: var(--ks-danger); }
 .ks-mark .mk.on.excused { background: var(--ks-warning-subtle); border-color: var(--ks-warning); color: var(--ks-warning); }
+/* «Не придем» (0390): подсказка тренеру под именем и кнопка родителя под тренировкой */
+.ks-absence { display: block; margin-top: 2px; font-weight: 600; font-size: 13px; color: var(--ks-warning); }
+.ks-absence-sum { margin: 0 0 8px; padding: 8px 12px; border-radius: var(--ks-radius); background: var(--ks-warning-subtle); color: var(--ks-warning); font-size: 14px; font-weight: 600; }
+.ks-absence-btn { margin-top: 10px; }
 @media (max-width: 380px) { .ks-mark { flex-wrap: wrap; } .ks-mark b { flex-basis: 100%; } .ks-mark .mk { flex: 1; } }
 /* Attendance rows: group marks (Sessions), ind./extra/goalkeeper marks (IndMarks) and the admin extra card (Extra, #1309).
    Wrap before name and actions become cramped at larger text sizes. */

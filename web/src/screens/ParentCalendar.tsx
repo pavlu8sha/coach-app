@@ -7,6 +7,7 @@ import { loadMyChildren } from '../lib/myChildren';
 import { supabase } from '../lib/supabase';
 import { ChevronSvg, EmptyState } from '../ui/components';
 import { Failure, Loading } from './Message';
+import { AbsenceControl, absenceDate, useAbsenceDays } from './TrainingAbsence';
 import NoChildEmpty, { loadNoChildLink, type NoChildLink } from './NoChildEmpty';
 import { locale, tr } from '../i18n';
 
@@ -228,6 +229,14 @@ export default function ParentCalendar({ heading = true }: { heading?: boolean }
     return () => { cancelled = true; };
   }, [events]);
 
+  // «Не придем» (0390): только предстоящая групповая тренировка; дни и право менять считает сервер
+  const absence = useAbsenceDays(playerId, monthKey, keyOf(new Date(month.getFullYear(), month.getMonth() + 1, 0)));
+  const absenceOf = (event: CalendarEvent) => {
+    if (event.event_type !== 'training' || event.event_status !== 'upcoming' || !/^(schedule|session):/.test(event.event_id)) return null;
+    const day = absence.days.get(event.event_date);
+    return day && formatTime(day.starts_at) === formatTime(event.event_time) ? day : null;
+  };
+
   const eventTime = (event: CalendarEvent) => formatTime(event.event_time) ?? matchTimes.get(event.event_id.replace(/^match:/, '')) ?? null;
 
   const matchLabel = (eventId: string) => matchLabels.get(eventId.replace(/^match:/, '')) ?? tr('Матч');
@@ -329,7 +338,7 @@ export default function ParentCalendar({ heading = true }: { heading?: boolean }
           <EmptyState icon="alert" title={tr('События не загрузились')} text={tr('Данные не удалось получить. Повтори попытку.')} action={{ label: tr('Повторить'), run: () => setRetry(n => n + 1) }} />
         ) : selectedEvents.length ? (
           <div style={{ display: 'grid', gap: 8 }}>
-            {selectedEvents.map(event => (
+            {selectedEvents.map(event => { const away = absenceOf(event); return (
               <article key={event.event_id} style={{ border: '1px solid var(--ks-border, #dadfec)', borderRadius: 12, background: 'var(--ks-surface, #fff)', padding: 12 }}>
                 <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
                   <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
@@ -340,10 +349,17 @@ export default function ParentCalendar({ heading = true }: { heading?: boolean }
                         (event.event_type === 'match' ? matchLabel(event.event_id) : tr('Тренировка'))}
                     </div>
                   </div>
-                  <span style={{ maxWidth: '45%', flexShrink: 0, overflowWrap: 'anywhere', fontSize: 12, borderRadius: 999, padding: '4px 8px', background: 'var(--ks-primary-subtle, #dde4f6)', color: 'var(--ks-primary, #25335a)' }}>{statusLabel(event)}</span>
+                  <span style={{ maxWidth: '45%', flexShrink: 0, overflowWrap: 'anywhere', fontSize: 12, borderRadius: 999, padding: '4px 8px', background: 'var(--ks-primary-subtle, #dde4f6)', color: 'var(--ks-primary, #25335a)' }}>{away?.absent ? tr('Не придем') : statusLabel(event)}</span>
                 </div>
+                {away?.absent && away.until && away.until > away.day && <p className="muted" style={{ margin: '8px 0 0' }}>{tr('Не придем до {x} включительно', { x: absenceDate(away.until) })}</p>}
+                {away && <AbsenceControl key={`${playerId}|${away.day}`} playerId={playerId} childName={children.find(c => c.id === playerId)?.name ?? tr('Ребенок')} day={away} onChanged={absence.reload} />}
               </article>
-            ))}
+            ); })}
+            {absence.failed && selectedEvents.some(e => e.event_type === 'training' && e.event_status === 'upcoming') && (
+              <p className="error" role="alert" style={{ margin: 0 }}>
+                {tr('Не удалось проверить предупреждения о пропуске.')} <button type="button" className="ks-link" onClick={absence.reload}>{tr('Повторить')}</button>
+              </p>
+            )}
           </div>
         ) : additions?.scope !== scope ? <Loading rows={1} /> : additions.error ? null : (
           <EmptyState icon="calendar" title={tr('На этот день событий нет')} text={tr('Выбери другую дату или перейди к следующему месяцу.')} />
