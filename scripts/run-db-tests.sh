@@ -56,6 +56,10 @@ echo "== db/tests/migration_0356_coach_today_club_match.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0356_coach_today_club_match.sh || fail=1
 # preflight.sql на базе БЕЗ новых миграций не должен падать: строка неприменённой миграции даёт NOT_APPLIED (урок 2026-11-16: ::regclass падал на отсутствующей таблице).
 # Случай 1: нет миграций мероприятий (0202, 0204); случай 2: нет только 0204 (0202 применена).
+# Пакет второго клуба (#1236: 0359-0363, 0367, 0368, 0376-0384, 0387) пересоздаёт функции многих старых миграций.
+# Откат идёт от новых миграций к старым, поэтому откат старой миграции проверяется на базе без этого пакета;
+# откаты самого пакета проверяются ниже своими блоками.
+club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387)_ ]]; }
 preflight_partial() {  # $1 метка, $2 шаблон пропускаемых файлов (egrep), остальные аргументы: ожидаемые NOT_APPLIED строки
   local label=$1 skip=$2; shift 2
   local pdb="${DB}_pre"
@@ -416,7 +420,8 @@ preflight_partial "без 0321" '0321_club_settings_audit' 0321_club_settings_au
 preflight_partial "без 0337" '0337_match_fee_save' 0337_match_fee_save
 preflight_partial "без 0349" '0349_group_has_subscription' 0349_group_has_subscription
 # 0354 (#969, дети родителя в результате рассылки): на базе без нее строка 0354 дает NOT_APPLIED, preflight не падает.
-preflight_partial "без 0354" '0354_camp_broadcast_recipient_children' 0354_camp_broadcast_recipient_children
+# 0368 добавляет проверку клуба в camp_broadcast_recipients из 0354, поэтому без 0354 пропускается вместе с ней.
+preflight_partial "без 0354" '0354_camp_broadcast_recipient_children|0368_club_isolation_camps' 0354_camp_broadcast_recipient_children
 # Откат 0289 (ревью #1101, P2): тела пяти функций и триггер очереди совпадают с базой без 0289, колонки и функций нет;
 # повторное применение возвращает APPLIED и тесты 0289 проходят.
 echo "== rollback 0289 (db/ops/rollback-0289-ind-session-capacity.sql)"
@@ -429,6 +434,7 @@ done
 # 0351 (#723) пересоздаёт booking_board поверх 0289: откат 0289 проверяется на базе без 0351 (откат идёт от новых к старым, сначала rollback-0351).
 for f in db/migrations/*.sql; do
   [ "$f" = db/migrations/0351_service_waive.sql ] && continue
+  club_stack "$f" && continue
   $PSQL -q -v ON_ERROR_STOP=1 -d "$rb89" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0289: миграция $f не применилась"; fail=1; }
   [ "$f" = db/migrations/0289_ind_session_capacity.sql ] && continue
   $PSQL -q -v ON_ERROR_STOP=1 -d "$ref89" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0289 (эталон без 0289): миграция $f не применилась"; fail=1; }
@@ -459,6 +465,7 @@ done
 for f in db/migrations/*.sql; do
   # 0349 пересоздаёт debt_reminder_plan, а 0351 требует 0349; откат 0291 проверяем до обеих.
   case "$f" in db/migrations/0349_group_has_subscription.sql|db/migrations/0351_service_waive.sql) continue;; esac
+  club_stack "$f" && continue
   $PSQL -q -v ON_ERROR_STOP=1 -d "$rb91" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0291: миграция $f не применилась"; fail=1; }
   [ "$f" = db/migrations/0291_debt_reminder_no_access.sql ] && continue
   $PSQL -q -v ON_ERROR_STOP=1 -d "$ref91" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0291 (эталон без 0291): миграция $f не применилась"; fail=1; }
@@ -528,6 +535,7 @@ for d in "$rb94" "$ref94"; do
   $PSQL -q -v ON_ERROR_STOP=1 -d "$d" -f db/tests/setup_local.sql
 done
 for f in db/migrations/*.sql; do
+  club_stack "$f" && continue
   $PSQL -q -v ON_ERROR_STOP=1 -d "$rb94" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0294: миграция $f не применилась"; fail=1; }
   [ "$f" = db/migrations/0294_camp_signup_notify_toggle.sql ] && continue
   $PSQL -q -v ON_ERROR_STOP=1 -d "$ref94" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0294 (эталон без 0294): миграция $f не применилась"; fail=1; }
@@ -597,7 +605,8 @@ $PSQL -q -d postgres -c "drop database if exists $mu77"
 # 0270 (отмена и удаление события): на базе без неё строка 0270 даёт NOT_APPLIED и preflight не падает.
 # 0334 (#951) требует my_tournaments из 0270; 0340 требует my_children из 0334.
 # Без зависимости используем старую схему для preflight и отдельно проверяем безопасный отказ 0340.
-preflight_partial "без 0270" '0270_event_cancel_delete|0334_definer_search_path_helpers|0340_player_lifecycle' 0270_event_cancel_delete 0334_definer_search_path_helpers 0340_player_lifecycle
+# 0377 добавляет проверку клуба в функции турниров из 0270, поэтому без 0270 пропускается вместе с ней.
+preflight_partial "без 0270" '0270_event_cancel_delete|0377_club_isolation_events|0334_definer_search_path_helpers|0340_player_lifecycle' 0270_event_cancel_delete 0334_definer_search_path_helpers 0340_player_lifecycle
 # Откат 0270: убирает функции, триггеры, статус cancelled; прежние event_list/event_set_status/my_tournaments возвращены; повторное применение проходит (ревью #1041 P2).
 echo "== rollback 0270 (db/ops/rollback-0270-event-cancel-delete.sql)"
 rb70="${DB}_rb70"
@@ -758,7 +767,7 @@ echo "== rollback 0240 (db/ops/rollback-0240-owner-foundation.sql)"
 rbdb="${DB}_rb"
 $PSQL -q -d postgres -c "drop database if exists $rbdb" -c "create database $rbdb"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/tests/setup_local.sql
-for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0240: миграция $f не применилась"; fail=1; }; done
+for f in db/migrations/*.sql; do club_stack "$f" && continue; $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0240: миграция $f не применилась"; fail=1; }; done
 # 0351 владеет отдельной историей внутри owner_private. Сначала безопасный откат 0351 на пустой истории.
 if out240=$($PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0240-owner-foundation.sql 2>&1); then
   echo "not ok - rollback 0240 не отказал при установленной 0351"; fail=1
@@ -1098,6 +1107,7 @@ $PSQL -q -d postgres -c "drop database if exists $rb47" -c "create database $rb4
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rb47" -f db/tests/setup_local.sql
 for f in db/migrations/*.sql; do
   case "$f" in *0247_definer_batch1.sql) continue;; esac
+  club_stack "$f" && continue
   $PSQL -q -v ON_ERROR_STOP=1 -d "$rb47" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0247: миграция $f не применилась"; fail=1; }
 done
 before47=$($PSQL -q -At -d "$rb47" -c "$q47")
