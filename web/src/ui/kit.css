@@ -74,7 +74,7 @@ button.ks-row.selected { border-color: var(--ks-primary); box-shadow: 0 0 0 1px 
 .ks-seg button:disabled:active { transform: none; filter: none; }
 .ks-seg button[aria-selected='true'], .ks-seg button[aria-pressed='true'] { background: var(--ks-fill); color: var(--ks-on-fill); }
 
-.ks-seg button[aria-pressed]:focus-visible { outline: 2px solid var(--ks-primary); outline-offset: -3px; }
+.ks-seg[role="group"] button:focus-visible { outline: 2px solid var(--ks-primary); outline-offset: -3px; }
 .ks-seg button[aria-pressed='true']:focus-visible { outline-color: var(--ks-on-fill); }
 
 /* Тумблер (role=switch) в строке с подписью */

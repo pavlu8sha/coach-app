@@ -177,7 +177,7 @@ export default function OwnerBudget({ kind, id }: { kind: Kind; id: string }) {
           <label className="field">{tr('Название строки')}
             <input value={lineName} maxLength={80} onChange={e => setLineName(e.target.value)} />
           </label>
-          {lineId === null && <Segmented label={tr('Тип строки')} value={lineType} onChange={setLineType} items={[{ value: 'expense', label: tr('Расход') }, { value: 'income', label: tr('Доход') }]} />}
+          {lineId === null && <Segmented mode="filter" label={tr('Тип строки')} value={lineType} onChange={setLineType} items={[{ value: 'expense', label: tr('Расход') }, { value: 'income', label: tr('Доход') }]} />}
           <label className="field">{tr('Плановая сумма, ₾')}
             <input inputMode="decimal" value={linePlan} onChange={e => setLinePlan(e.target.value)} />
           </label>
