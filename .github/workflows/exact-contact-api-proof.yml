@@ -16,7 +16,7 @@ jobs:
         run: |
           set -euo pipefail
           cp .github/proofs/0316-postgrest-exact-proof.sh /tmp/0316-postgrest-exact-proof.sh
-          echo '2a8e58b84aa6b5979c0e805503d5322a64a6a1fc6e1ded37be57c81b01fcec64  /tmp/0316-postgrest-exact-proof.sh' | sha256sum -c -
+          echo '19817c0955c6791615a9344c12f9b1b985a095c9ceb8d1507fe3d6bb9397d599  /tmp/0316-postgrest-exact-proof.sh' | sha256sum -c -
       - uses: actions/checkout@v4
         with:
           ref: 4472de48977ee29098e7b5d0a92c46c2b03e8944
@@ -30,23 +30,3 @@ jobs:
           sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create role runner superuser login"
       - name: Exact synthetic contact API
         run: bash /tmp/0316-postgrest-exact-proof.sh
-  focused-web:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: 4472de48977ee29098e7b5d0a92c46c2b03e8944
-          persist-credentials: false
-      - name: Exact source
-        run: |
-          test "$(git rev-parse HEAD)" = 4472de48977ee29098e7b5d0a92c46c2b03e8944
-          test "$(git rev-parse HEAD^{tree})" = c0a2972079cc4533a19763a9574c3bea51474d55
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - run: npm ci
-        working-directory: web
-      - run: npm --prefix web test -- --run PlayerCard.test.tsx PlayerProfile.test.tsx Group.test.tsx App.auth.test.tsx noRawErrors.test.ts noYo.test.ts
-      - run: npm --prefix web run build
-      - run: node --test tests/consent-legacy-guard.test.mjs

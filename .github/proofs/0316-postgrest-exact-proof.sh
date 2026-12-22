@@ -138,9 +138,12 @@ assert 'username' not in ok(contact('open'))
 ok(confirm(),'ready')
 done('unlink and rebind')
 # Real legacy consent withdrawal blocks even known handle.
+previous=ticket()
 sql(f"update public.player_guardians set consent_revoked_at=now() where player_id='{uid(20)}' and user_id='{uid(13)}'")
 assert noaddress(contact('open'))['state']=='blocked'
-ok(confirm(),'blocked'); forbidden(contact('revoke',who=11))
+blocked=noaddress(contact())
+assert blocked['state']=='blocked' and 'source_version' not in blocked,blocked
+ok(confirm(previous),'blocked'); forbidden(contact('revoke',who=11))
 ok(contact('revoke'),'revoked')
 assert sql(f"select username is null and revoked_at is not null from public.player_manual_telegram where player_id='{uid(20)}'")=='t'
 assert sql("select count(*) from public.audit_log where action like 'parent_telegram.%' and (before::text ilike '%Synthetic699Proof%' or after::text ilike '%Synthetic699Proof%')")=='0'
