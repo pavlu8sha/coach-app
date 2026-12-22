@@ -1,20 +1,23 @@
 import { Loading } from './Message';
 import { useState } from 'react';
-import { INSTALLMENT_CHAT } from '../lib/clubInfo';
+import { tmeHandle } from '../lib/clubProfile';
 import { COPY_LABELS, updatedLabel, usePaymentInfo } from '../lib/paymentInfo';
+import { useClubUrl } from '../ui/ClubLinks';
 import { tr } from '../i18n';
 
-const MENTION = '@coach_siordia';
 const IBAN_RE = /^[A-Z]{2}\d{2}[A-Z0-9]{10,}$/;
 
+// Упоминание контакта рассрочки (@имя из паспорта клуба, #1236) в тексте правил становится ссылкой.
 function RuleText({ text }: { text: string }) {
-  const i = text.indexOf(MENTION);
-  if (i < 0) return <>{text}</>;
+  const url = useClubUrl('installment');
+  const mention = tmeHandle(url);
+  const i = mention ? text.indexOf(mention) : -1;
+  if (!url || !mention || i < 0) return <>{text}</>;
   return (
     <>
       {text.slice(0, i)}
-      <a href={INSTALLMENT_CHAT} target="_blank" rel="noreferrer">{MENTION}</a>
-      {text.slice(i + MENTION.length)}
+      <a href={url} target="_blank" rel="noreferrer">{mention}</a>
+      {text.slice(i + mention.length)}
     </>
   );
 }

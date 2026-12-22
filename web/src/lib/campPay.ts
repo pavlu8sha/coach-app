@@ -1,6 +1,7 @@
 import { tr } from '../i18n';
 import { newFeeKey } from './feePay';
 import { supabase } from './supabase';
+import { assertCashCurrent, bindCash, type CashAuthorization } from './cashMutationScope';
 
 type CampPayInput = { pid: string; amt: number; k: 'payment' | 'booking'; d: string; mth: string | null; cmt: string | null };
 const ttl = 30 * 60 * 1000;
@@ -14,13 +15,15 @@ export function campPaymentError(message: string, fallback: (m: string) => strin
   return fallback(message);
 }
 
-export async function campPay(p: CampPayInput): Promise<{ error: { message: string } | null; duplicate: boolean }> {
-  let session;
-  try {
+export async function campPay(p: CampPayInput, auth?: CashAuthorization): Promise<{ error: { message: string } | null; duplicate: boolean }> {
+  assertCashCurrent(auth);
+  let session = auth ? { user: { id: auth.actor }, access_token: auth.token } : undefined;
+  if (!auth) try {
     const { data, error } = await supabase.auth.getSession();
-    if (!error) session = data.session;
+    if (!error && data.session) session = data.session;
   } catch { /* Не отправляем платеж без известной сессии. */ }
   if (!session?.user?.id || !session.access_token) return { error: { message: 'not authenticated' }, duplicate: false };
+  assertCashCurrent(auth);
   const args = { ...p, mth: p.mth?.trim() || null, cmt: p.cmt?.trim() || null };
   const slot = JSON.stringify([session.user.id, args.pid, args.amt, args.k, args.d, args.mth, args.cmt]);
   const now = Date.now();
@@ -36,7 +39,9 @@ export async function campPay(p: CampPayInput): Promise<{ error: { message: stri
   // Не подменяем автора ключа, если учетная запись успела измениться между получением сессии и отправкой.
   let reply: { id?: string; duplicate?: boolean } | null;
   try {
-    const result = await supabase.rpc('camp_pay', { ...args, req: ticket.req }).setHeader('Authorization', `Bearer ${session.access_token}`);
+    const builder = supabase.rpc('camp_pay', { ...args, req: ticket.req });
+    const result = await (auth ? bindCash(auth, builder) : builder.setHeader('Authorization', `Bearer ${session.access_token}`));
+    assertCashCurrent(auth);
     if (result.error) return { error: result.error, duplicate: false };
     reply = result.data;
   } catch { return { error: { message: 'camp payment confirmation missing' }, duplicate: false }; }

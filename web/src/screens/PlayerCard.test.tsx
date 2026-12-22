@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEBT_START } from '../lib/debtSeason';
 import { fake } from '../test/fakeSupabase';
+import { CashTestScope } from '../test/cashScope';
 import { createPlayerCardMemoScope } from '../lib/playerCardMemo';
 import PlayerCard from './PlayerCard';
 
@@ -103,7 +104,9 @@ describe('карточка игрока: вкладки', () => {
 
   it('«К оплате» встроен в карточку: долг по абонементу и экипировке', async () => {
     seed();
-    render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+    Object.assign(fake.db.players[0], { pay_mode: 'subscription', pay_mode_from: null, pay_mode_until: null, status: 'active' });
+    fake.db.groups = [{ id: 'g1', name: 'U9-A', has_subscription: null }];
+    render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />, { wrapper: CashTestScope });
     open('К оплате');
     expect(await screen.findByText(/к оплате:/)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Экипировка' })).toBeInTheDocument();
@@ -112,7 +115,9 @@ describe('карточка игрока: вкладки', () => {
 
   it('«К оплате»: форма оплаты вратарской занимает всю ширину, способ не прижат к краю', async () => {
     seed();
-    render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+    Object.assign(fake.db.players[0], { pay_mode: 'subscription', pay_mode_from: null, pay_mode_until: null, status: 'active' });
+    fake.db.groups = [{ id: 'g1', name: 'U9-A', has_subscription: null }];
+    render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />, { wrapper: CashTestScope });
     open('К оплате');
     const card = (await screen.findByText(/Вратари/)).closest('.ks-card') as HTMLElement;
     fireEvent.click(within(card).getByRole('button', { name: 'Принять оплату' }));
@@ -303,6 +308,43 @@ describe('карточка гостя с датой вступления (0255)'
     fake.db.players = [{ id: 'p1', created_at: '2026-10-26T12:00:00Z', ends_on: null, external_id: 'GUEST-RAK-DORIAN', joined_on: null }];
     render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
     expect(await screen.findByText(/Сентябрь 2026/)).toBeInTheDocument();
+  });
+});
+
+describe('импортный игрок с датой начала из старого приложения (starts_on)', () => {
+  const card = (row: object, subs: string[] = [], pays: object[] = []) => {
+    seed();
+    fake.db.players = [{ id: 'p1', created_at: '2026-09-20T12:00:00Z', ends_on: null, external_id: 'KS-0001', joined_on: null, ...row }];
+    fake.db.subscriptions = subs.map(month => ({ player_id: 'p1', month, group_id: 'g1', discount: false, written_off: false }));
+    fake.db.payments = pays;
+    render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+  };
+  it('занимался с 07.10: сентябрь без строки и платежа долгом не рисуется, октябрь остается', async () => {
+    card({ starts_on: '2026-10-07' }, ['2026-10-01', '2026-11-01']);
+    expect(await screen.findByText(/Октябрь 2026/)).toBeInTheDocument();
+    expect(screen.queryByText(/Сентябрь 2026/)).toBeNull();
+  });
+  it('строка абонемента за более ранний месяц остается видна', async () => {
+    card({ starts_on: '2026-10-07' }, ['2026-09-01', '2026-10-01']);
+    expect(await screen.findByText(/Сентябрь 2026/)).toBeInTheDocument();
+  });
+  it('платеж за более ранний месяц остается виден', async () => {
+    card({ starts_on: '2026-10-07' }, ['2026-10-01'], [{ player_id: 'p1', amount: 100, paid_on: '2026-09-10', pay_month: '2026-09-01' }]);
+    expect(await screen.findByText(/Сентябрь 2026/)).toBeInTheDocument();
+  });
+  it('дата вступления из формы важнее starts_on', async () => {
+    card({ starts_on: '2026-10-07', joined_on: '2026-11-02' });
+    expect(await screen.findByText(/Ноябрь 2026/)).toBeInTheDocument();
+    expect(screen.queryByText(/Октябрь 2026/)).toBeNull();
+  });
+  it('дата по умолчанию 01.09 и начало позже ухода не ограничивают историю', async () => {
+    card({ starts_on: '2026-09-01' });
+    expect(await screen.findByText(/Сентябрь 2026/)).toBeInTheDocument();
+    const { importedStartDay } = await import('../lib/playerStatus');
+    expect(importedStartDay('2026-09-01')).toBeNull();
+    expect(importedStartDay('2026-11-01', '2026-10-01')).toBeNull();
+    expect(importedStartDay('2026-10-07', '2026-12-01')).toBe('2026-10-07');
+    expect(importedStartDay(null)).toBeNull();
   });
 });
 

@@ -66,7 +66,8 @@ create table if not exists public.remote_members (
   request_id uuid not null,
   created_at timestamptz not null default now(),
   closed_at timestamptz,
-  unique (parent_id, request_id)
+  unique (parent_id, request_id),
+  foreign key (player_id, club_id) references public.players (id, club_id)
 );
 create index if not exists remote_members_club on public.remote_members (club_id) where closed_at is null;
 create index if not exists remote_members_coach on public.remote_members (coach_id) where closed_at is null;
@@ -100,24 +101,24 @@ revoke all on public.remote_settings, public.remote_members, public.remote_perio
 
 -- ===== Внутренние проверки (приложению недоступны) =====
 create or replace function public.remote_parent_of(p uuid) returns uuid
-language sql stable security definer set search_path = public, pg_temp as $$
+language sql stable security definer set search_path = '' as $$
   select m.parent_id from public.remote_members m where m.player_id = p and m.closed_at is null
 $$;
 
 create or replace function public.remote_is_parent(p uuid) returns boolean
-language sql stable security definer set search_path = public, pg_temp as $$
+language sql stable security definer set search_path = '' as $$
   select coalesce(public.remote_parent_of(p) = public.current_user_id(), false)
 $$;
 
 -- Назначенный тренер, пока он остаётся тренером клуба
 create or replace function public.remote_is_coach(p uuid) returns boolean
-language sql stable security definer set search_path = public, pg_temp as $$
+language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.remote_members m where m.player_id = p and m.closed_at is null
                    and m.coach_id = public.current_user_id() and public.is_coach_of_club(m.club_id))
 $$;
 
 create or replace function public.remote_admin_club() returns uuid
-language plpgsql stable security definer set search_path = public, pg_temp as $$
+language plpgsql stable security definer set search_path = '' as $$
 declare c uuid := public.club_event_current_club();
 begin
   if c is null or not public.is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
@@ -126,27 +127,27 @@ end $$;
 
 -- Оплаченный период, в который попадает момент t
 create or replace function public.remote_period_at(p uuid, t timestamptz) returns public.remote_periods
-language sql stable security definer set search_path = public, pg_temp as $$
+language sql stable security definer set search_path = '' as $$
   select r.* from public.remote_periods r join public.remote_members m on m.id = r.member_id
    where m.player_id = p and r.voided_at is null and r.starts_at <= t and r.ends_at > t
    order by r.starts_at desc limit 1
 $$;
 
 create or replace function public.remote_was_paid(p uuid) returns boolean
-language sql stable security definer set search_path = public, pg_temp as $$
+language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.remote_periods r join public.remote_members m on m.id = r.member_id where m.player_id = p and r.voided_at is null)
 $$;
 
 -- Сколько видео периода израсходовано. Загрузка того же задания не считается: новая её заменит.
 create or replace function public.remote_videos_used(p uuid, r public.remote_periods, p_task uuid default null) returns int
-language sql stable security definer set search_path = public, pg_temp as $$
+language sql stable security definer set search_path = '' as $$
   select count(*)::int from public.homework_submissions s
    where s.player_id = p and s.created_at >= r.starts_at and s.created_at < r.ends_at
      and (s.status in ('pending', 'accepted', 'retry') or (s.status = 'uploading' and s.task_id is distinct from p_task and p_task is not null))
 $$;
 
 create or replace function public.remote_assert_can_send(p uuid, p_task uuid) returns void
-language plpgsql stable security definer set search_path = public, pg_temp as $$
+language plpgsql stable security definer set search_path = '' as $$
 declare r public.remote_periods := public.remote_period_at(p, now());
 begin
   if r.id is null then raise exception 'subscription ended' using errcode = '22023'; end if;
@@ -154,13 +155,13 @@ begin
 end $$;
 
 create or replace function public.remote_due_at(p uuid, p_created timestamptz, p_submitted timestamptz) returns timestamptz
-language sql stable security definer set search_path = public, pg_temp as $$
+language sql stable security definer set search_path = '' as $$
   select p_submitted + make_interval(hours => (public.remote_period_at(p, p_created)).reply_hours)
 $$;
 
 -- Подписка глазами семьи и тренера; у игрока клуба null
 create or replace function public.remote_view(p uuid) returns jsonb
-language sql stable security definer set search_path = public, pg_temp as $$
+language sql stable security definer set search_path = '' as $$
   select jsonb_build_object('member_id', m.id, 'player_id', m.player_id, 'name', pl.full_name, 'requested_at', m.created_at,
       'state', case when r.id is not null then 'active' when public.remote_was_paid(p) then 'ended' else 'waiting' end,
       'videos_used', case when r.id is not null then public.remote_videos_used(p, r) end, 'video_limit', r.video_limit, 'reply_hours', r.reply_hours,
@@ -173,7 +174,7 @@ $$;
 
 -- ===== Сообщения. player_ids пустой: согласие внешнего родителя хранится в remote_members, а не в связях клуба. =====
 create or replace function public.remote_enqueue_family(p uuid, k text, t text) returns void
-language plpgsql security definer set search_path = public, pg_temp as $$
+language plpgsql security definer set search_path = '' as $$
 declare u uuid := public.remote_parent_of(p);
 begin
   if u is not null then perform public.enqueue_notification(u, k, t, null::uuid[]);
@@ -182,7 +183,7 @@ begin
 end $$;
 
 create or replace function public.remote_notify_admins(c uuid, k text, t text) returns void
-language plpgsql security definer set search_path = public, pg_temp as $$
+language plpgsql security definer set search_path = '' as $$
 declare u uuid;
 begin
   for u in select x.id from public.users x where x.is_admin and x.club_id = c loop
@@ -191,7 +192,7 @@ begin
 end $$;
 
 create or replace function public.remote_notify_video(p uuid, p_child text, p_title text) returns void
-language plpgsql security definer set search_path = public, pg_temp as $$
+language plpgsql security definer set search_path = '' as $$
 declare m public.remote_members; u uuid; txt text;
 begin
   select * into m from public.remote_members where player_id = p and closed_at is null;
@@ -207,7 +208,7 @@ end $$;
 
 -- Снять видео с проверки и поставить файлы на удаление (как при отзыве согласия в 0398)
 create or replace function public.remote_drop_videos(p uuid) returns void
-language plpgsql security definer set search_path = public, pg_temp as $$
+language plpgsql security definer set search_path = '' as $$
 begin
   perform pg_advisory_xact_lock(hashtext('homework_player:' || p::text));
   update public.homework_submissions
@@ -218,7 +219,7 @@ begin
 end $$;
 
 create or replace function public.remote_erase_parent(u uuid) returns void
-language plpgsql security definer set search_path = public, pg_temp as $$
+language plpgsql security definer set search_path = '' as $$
 declare m public.remote_members;
 begin
   for m in select * from public.remote_members where parent_id = u order by id for update loop
@@ -231,7 +232,7 @@ end $$;
 
 -- ===== Семья =====
 create or replace function public.remote_state() returns jsonb
-language plpgsql stable security definer set search_path = public, pg_temp as $$
+language plpgsql stable security definer set search_path = '' as $$
 declare u uuid := public.current_user_id(); c uuid := public.club_event_current_club(); child boolean;
 begin
   if u is null then raise exception 'not authenticated' using errcode = '42501'; end if;
@@ -244,7 +245,7 @@ begin
 end $$;
 
 create or replace function public.remote_apply(p_req uuid, p_name text, p_year int, p_about text, p_consent text) returns uuid
-language plpgsql security definer set search_path = public, pg_temp as $$
+language plpgsql security definer set search_path = '' as $$
 declare u uuid := public.current_user_id(); c uuid := public.club_event_current_club(); nm text := regexp_replace(btrim(coalesce(p_name, '')), '\s+', ' ', 'g');
         ab text := btrim(coalesce(p_about, '')); y int := extract(year from public.tbilisi_day(now()))::int; pid uuid;
 begin
@@ -269,7 +270,7 @@ end $$;
 
 -- Убрать ученика: неоплаченная заявка удаляется целиком; после оплат связь закрывается, а платежи и оценки остаются
 create or replace function public.remote_leave(p_member uuid) returns void
-language plpgsql security definer set search_path = public, pg_temp as $$
+language plpgsql security definer set search_path = '' as $$
 declare u uuid := public.current_user_id(); m public.remote_members; adm boolean; nm text;
 begin
   select * into m from public.remote_members where id = p_member for update;
@@ -295,7 +296,7 @@ end $$;
 
 -- ===== Администратор =====
 create or replace function public.remote_admin() returns jsonb
-language plpgsql stable security definer set search_path = public, pg_temp as $$
+language plpgsql stable security definer set search_path = '' as $$
 declare c uuid := public.remote_admin_club();
 begin
   return jsonb_build_object(
@@ -320,7 +321,7 @@ begin
 end $$;
 
 create or replace function public.remote_settings_save(p_enabled boolean, p_price numeric, p_videos int, p_reply_hours int) returns void
-language plpgsql security definer set search_path = public, pg_temp as $$
+language plpgsql security definer set search_path = '' as $$
 declare c uuid := public.remote_admin_club(); o public.remote_settings; n public.remote_settings;
 begin
   perform pg_advisory_xact_lock(hashtextextended('remote_settings:' || c::text, 0));
@@ -339,7 +340,7 @@ begin
 end $$;
 
 create or replace function public.remote_set_coach(p_member uuid, p_coach uuid) returns void
-language plpgsql security definer set search_path = public, pg_temp as $$
+language plpgsql security definer set search_path = '' as $$
 declare c uuid := public.remote_admin_club(); m public.remote_members;
 begin
   select * into m from public.remote_members where id = p_member and club_id = c and closed_at is null for update;
@@ -357,7 +358,7 @@ end $$;
 
 -- Деньги получены: месяц подписки и платёж одной операцией. p_price и p_renew_from — то, что администратор видел на экране.
 create or replace function public.remote_confirm_payment(p_member uuid, p_price numeric, p_renew_from timestamptz, p_method text, p_paid_on date, p_req uuid) returns jsonb
-language plpgsql security definer set search_path = public, pg_temp as $$
+language plpgsql security definer set search_path = '' as $$
 declare c uuid := public.remote_admin_club(); m public.remote_members; s public.remote_settings; ex public.remote_periods; pay uuid; rid uuid := gen_random_uuid();
         d date := public.tbilisi_day(now()); last_end timestamptz; a timestamptz; b timestamptz;
 begin
@@ -390,7 +391,7 @@ end $$;
 
 -- Отмена ошибочной оплаты или полный возврат: сторно в журнале, период закрыт
 create or replace function public.remote_void_payment(p_period uuid, p_reason text) returns void
-language plpgsql security definer set search_path = public, pg_temp as $$
+language plpgsql security definer set search_path = '' as $$
 declare c uuid := public.remote_admin_club(); m public.remote_members; r public.remote_periods; sp public.service_payments; why text := btrim(coalesce(p_reason, ''));
 begin
   select x.* into m from public.remote_members x join public.remote_periods y on y.member_id = x.id where y.id = p_period and x.club_id = c for update of x;
@@ -411,7 +412,7 @@ end $$;
 
 -- Дистанционные ученики, которым сотрудник может назначить задание лично
 create or replace function public.remote_students() returns jsonb
-language plpgsql stable security definer set search_path = public, pg_temp as $$
+language plpgsql stable security definer set search_path = '' as $$
 declare c uuid := public.homework_staff_club();
 begin
   return coalesce((select jsonb_agg(jsonb_build_object('player_id', m.player_id, 'name', pl.full_name) order by pl.full_name, m.id)
@@ -422,7 +423,7 @@ end $$;
 
 -- Напоминание за 3 дня до конца последнего оплаченного периода: только расписание (db/ops/remote_remind_cron.sql)
 create or replace function public.remote_remind_ending() returns int
-language plpgsql security definer set search_path = public, pg_temp as $$
+language plpgsql security definer set search_path = '' as $$
 declare r record; n int := 0;
 begin
   for r in select p.id, p.ends_at, m.parent_id, pl.full_name from public.remote_periods p join public.remote_members m on m.id = p.member_id join public.players pl on pl.id = m.player_id
@@ -442,7 +443,10 @@ end $$;
 select pg_temp.swap_text('public.homework_is_family(uuid)', $a$select public.is_guardian_of(p) or$a$, $b$select public.remote_is_parent(p) or public.is_guardian_of(p) or$b$);
 select pg_temp.swap_text('public.homework_can_review(uuid)', $a$or public.is_coach_of_player(p))$a$, $b$or public.is_coach_of_player(p) or public.remote_is_coach(p))$b$);
 select pg_temp.swap_text('public.homework_consent_ok(uuid)', $a$and public.parent_access_ok(c.parent_id, c.player_id))$a$, $b$and (public.parent_access_ok(c.parent_id, c.player_id) or public.remote_parent_of(c.player_id) = c.parent_id))$b$);
-select pg_temp.swap_text('public.homework_consent_set(uuid,boolean)', $a$or not public.is_guardian_of(p) then$a$, $b$or not (public.is_guardian_of(p) or public.remote_is_parent(p)) then$b$);
+select pg_temp.swap_text('public.homework_consent_set(uuid,boolean,text)', $a$or not public.is_guardian_of(p) then$a$, $b$or not (public.is_guardian_of(p) or public.remote_is_parent(p)) then$b$);
+select pg_temp.swap_text('public.homework_consent_set(uuid,boolean,text)', $a$p_version is distinct from 'v1' then$a$, $b$p_version is distinct from (case when public.remote_is_parent(p) then 'remote-v1' else 'v1' end) then$b$);
+select pg_temp.swap_text('public.homework_consent_set(uuid,boolean,text)', $a$values (p, u, p_on, 'v1')$a$, $b$values (p, u, p_on, case when public.remote_is_parent(p) then 'remote-v1' else 'v1' end)$b$);
+select pg_temp.swap_text('public.homework_purge_list(integer)', $a$where c.granted and not public.parent_access_ok(c.parent_id, c.player_id);$a$, $b$where c.granted and not public.parent_access_ok(c.parent_id, c.player_id) and public.remote_parent_of(c.player_id) is distinct from c.parent_id;$b$);
 select pg_temp.swap_text('public.homework_player(uuid)', $a$parent boolean := public.is_guardian_of(p);$a$, $b$parent boolean := public.is_guardian_of(p) or public.remote_is_parent(p);$b$);
 select pg_temp.swap_text('public.homework_player(uuid)', $a$jsonb_build_object('enabled', public.homework_enabled(pl.club_id), 'name', pl.full_name, 'active', pl.status = 'active',$a$, $b$jsonb_build_object('enabled', pl.status = 'remote' or public.homework_enabled(pl.club_id), 'name', pl.full_name, 'active', pl.status in ('active', 'remote'), 'remote', public.remote_view(p),$b$);
 select pg_temp.swap_text('public.homework_player(uuid)', $a$if fam and not public.homework_can_review(p) and not public.homework_enabled(pl.club_id) then$a$, $b$if fam and not public.homework_can_review(p) and not (case when pl.status = 'remote' then public.remote_was_paid(p) else public.homework_enabled(pl.club_id) end) then$b$);

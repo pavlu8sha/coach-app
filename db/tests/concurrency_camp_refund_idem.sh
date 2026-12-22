@@ -20,6 +20,8 @@ N=6
 q <<SQL
 insert into clubs (id, name) values ('$CL', 'Конкурентность возврата 721');
 insert into users (id, telegram_id, display_name, is_admin) values ('$AD', 990721, 'Админ', true);
+-- 0363: пользователи этого клуба (в общей проверочной базе клубов много, клуб по умолчанию не определяется).
+update users set club_id = '$CL' where id in ('$AD');
 insert into camps (club_id, name, starts_on, ends_on) select '$CL', 'Сбор-' || g, date '2099-01-01', date '2099-02-01' from generate_series(1, $N) g;
 insert into camp_tariffs (camp_id, name, price) select id, 'Тариф', 1000 from camps where club_id = '$CL';
 SQL

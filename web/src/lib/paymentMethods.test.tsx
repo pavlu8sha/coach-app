@@ -9,17 +9,25 @@ import { isPaymentMethod, PAYMENT_METHODS, PAYMENT_CORRECTION } from './paymentM
 
 afterEach(() => setLangForTests(null));
 
-const sources = import.meta.glob('../screens/*.tsx', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
+const sources = import.meta.glob(['../screens/*.tsx', '../screens/cash/*.tsx'], { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
 
 describe('Закрытый справочник способов оплаты #1016', () => {
   it('все формы используют единый справочник, без локальных списков', () => {
-    const selects = ['AdminPayments','BookingCancellations','Camps','CashDesk','ClubEvents','Debtors','EventFees','Extra','Individual','MonthPayments','OwnerBudget','OwnerExpenses','OwnerOtherIncome','OwnerSalaries','useEquipmentPayments'];
+    const selects = ['AdminPayments','BookingCancellations','Camps','cash/paymentFields','ClubEvents','Debtors','EventFees','Extra','Individual','MonthPayments','OwnerBudget','OwnerExpenses','OwnerOtherIncome','OwnerSalaries','useEquipmentPayments'];
     for (const name of selects) {
       const source=sources[`../screens/${name}.tsx`];
       expect(source,name).toContain('<PaymentMethodOptions />');
       expect(source,name).not.toMatch(/const (?:PAY_)?METHODS\b|<option value="(?:Наличные|Перевод)"/);
     }
-    for (const name of ['GuestVisits','OwnVisits','Extra','CashDesk','CashReport']) {
+    // CashDesk delegates the payment select through the extracted components.
+    expect(sources['../screens/CashDesk.tsx']).toContain('<PlayerDues ');
+    expect(sources['../screens/cash/PlayerDues.tsx']).toContain('<DueCard ');
+    expect(sources['../screens/cash/DueCard.tsx']).toContain('<CashPaymentForm ');
+    expect(sources['../screens/cash/CashPaymentForm.tsx']).toContain('<PaymentFields ');
+    for (const name of ['CashDesk', 'cash/PlayerDues', 'cash/DueCard', 'cash/CashPaymentForm', 'cash/CashDayList']) {
+      expect(sources[`../screens/${name}.tsx`],name).not.toMatch(/const (?:PAY_)?METHODS\b|<option value="(?:Наличные|Перевод)"/);
+    }
+    for (const name of ['GuestVisits','OwnVisits','Extra','CashDesk','cash/CashDayList','CashReport']) {
       expect(sources[`../screens/${name}.tsx`],name).toContain('PAYMENT_METHODS.map');
     }
   });

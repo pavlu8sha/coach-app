@@ -1,7 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { leadStep, withLeadButton, CONSENT, WANT_BUTTON } from '../../supabase/functions/tg-bot/lead-logic.js';
-import { BEFORE_START } from '../../supabase/functions/tg-bot/bot-logic.js';
+import { leadStep, withLeadButton, WANT_BUTTON, CONSENT } from '../../supabase/functions/tg-bot/lead-logic.js';
+import { beforeStartText, clubFromRow } from '../../supabase/functions/tg-bot/bot-logic.js';
+
+const KS = clubFromRow({ club_id: 'k', title: 'FC KickStart Tbilisi', short_title: 'FC KickStart', channel_url: 'https://t.me/fc_kickstart_tbs' });
+const BEFORE_START = beforeStartText(KS);
 
 const priv = { id: 7, type: 'private' };
 const from = { id: 7, first_name: 'Анна', last_name: 'Петрова', username: 'anna' };
@@ -9,11 +12,17 @@ const Y = 2026;
 const msg = (text, extra = {}) => ({ message: { chat: priv, from, text, ...extra } });
 const cb = (data) => ({ callback_query: { id: 'q', data, from, message: { chat: priv } } });
 
-test('кнопка «Хочу в KickStart» добавляется только к сообщению «Перед началом»', () => {
+test('кнопка «Заявка на пробную тренировку» добавляется только к сообщению «Перед началом»', () => {
   const calls = [{ method: 'sendMessage', body: { chat_id: 7, text: BEFORE_START, reply_markup: { inline_keyboard: [[{ text: 'Наш канал', url: 'x' }]] } } }, { method: 'sendMessage', body: { chat_id: 7, text: 'другое', reply_markup: { inline_keyboard: [[]] } } }];
   const out = withLeadButton(calls, BEFORE_START);
   assert.deepEqual(out[0].body.reply_markup.inline_keyboard.at(-1), [WANT_BUTTON]);
   assert.equal(out[1].body.reply_markup.inline_keyboard.length, 1);
+});
+
+test('В4: подпись кнопки заявок одна для всех клубов, тексты отмены и устаревшей кнопки называют ее же', () => {
+  assert.deepEqual(WANT_BUTTON, { text: 'Заявка на пробную тренировку', callback_data: 'want' });
+  assert.match(leadStep(cb('lead_cancel'), { step: 'child' }, Y).calls[1].body.text, /«Заявка на пробную тренировку»/);
+  assert.match(leadStep(cb('lead_send'), { step: 'child' }, Y).calls[1].body.text, /«Заявка на пробную тренировку»/);
 });
 
 test('«Хочу»: сначала согласие, черновик на шаге consent с именем родителя', () => {

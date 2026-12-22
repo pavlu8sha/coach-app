@@ -60,8 +60,8 @@ select is((select count(*)::int from pg_proc where pronamespace = 'public'::regn
 select is((select string_agg(proname, ',' order by proname) from pg_proc where pronamespace = 'public'::regnamespace and proname like 'homework\_%' and has_function_privilege('service_role', oid, 'execute')),
   'homework_purge_done,homework_purge_list,homework_submit_finish', 'Д1: серверу доступны только три функции');
 select is((select string_agg(proname, ',' order by proname) from pg_proc where pronamespace = 'public'::regnamespace and proname like 'homework\_%' and not has_function_privilege('authenticated', oid, 'execute')),
-  'homework_assignment_due,homework_can_review,homework_consent_ok,homework_enabled,homework_is_family,homework_is_open,homework_purge_done,homework_purge_list,homework_staff_club,homework_submit_finish', 'Д1: внутренние и серверные функции приложению закрыты');
-select is((select count(*)::int from pg_proc where pronamespace = 'public'::regnamespace and proname like 'homework\_%' and not (prosecdef and proconfig = array['search_path=public, pg_temp'])), 0, 'Д1: безопасный search_path у всех');
+  'homework_assignment_due,homework_assignment_guard,homework_can_review,homework_consent_ok,homework_enabled,homework_file_due,homework_is_family,homework_is_open,homework_purge_done,homework_purge_list,homework_staff_club,homework_submit_finish', 'Д1: внутренние и серверные функции приложению закрыты');
+select is((select count(*)::int from pg_proc where pronamespace = 'public'::regnamespace and proname like 'homework\_%' and not (prosecdef and proconfig = array['search_path=""'])), 0, 'Д1: безопасный search_path у всех');
 
 -- Д2: библиотека
 select pg_temp.act('d1');
@@ -116,11 +116,11 @@ select throws_ok($$select homework_player(pg_temp.id('f2'))$$, '42501', 'forbidd
 -- Д5: согласие
 select throws_ok($$select homework_submit_begin(pg_temp.id('f1'), pg_temp.v('l1'), 10, 'video/mp4')$$, '22023', 'consent required', 'без согласия видео не принимаем');
 select pg_temp.act('e1');
-select throws_ok($$select homework_consent_set(pg_temp.id('f1'), true)$$, '42501', 'forbidden', 'ребёнок согласие не даёт');
+select throws_ok($$select homework_consent_set(pg_temp.id('f1'), true, 'v1')$$, '42501', 'forbidden', 'ребёнок согласие не даёт');
 select pg_temp.act('b1');
-select throws_ok($$select homework_consent_set(pg_temp.id('f1'), true)$$, '42501', 'forbidden', 'тренер согласие не даёт');
+select throws_ok($$select homework_consent_set(pg_temp.id('f1'), true, 'v1')$$, '42501', 'forbidden', 'тренер согласие не даёт');
 select pg_temp.act('d1');
-select homework_consent_set(pg_temp.id('f1'), true);
+select homework_consent_set(pg_temp.id('f1'), true, 'v1');
 
 -- В1: отправка
 select throws_ok($$select homework_submit_begin(pg_temp.id('f1'), pg_temp.v('l3'), 10, 'video/mp4')$$, '22023', 'task is locked', 'закрытое задание не сдать');
@@ -222,7 +222,7 @@ select throws_ok($$select homework_assign(pg_temp.v('far'), array[pg_temp.id('93
 
 -- Отзыв согласия вторым родителем
 select pg_temp.send('d1', 'far', 'sf');
-select pg_temp.act('d2'); select homework_consent_set(pg_temp.id('f1'), false);
+select pg_temp.act('d2'); select homework_consent_set(pg_temp.id('f1'), false, 'v1');
 select pg_temp.act('b1');
 select throws_ok($$select homework_video_path(pg_temp.v('sf'))$$, '42501', 'forbidden', 'Д5: после отзыва тренер не смотрит');
 select throws_ok($$select homework_video_path(pg_temp.v('s1'))$$, '42501', 'forbidden', 'в том числе проверенное');
@@ -242,7 +242,7 @@ select is(homework_purge_done(array(select id from pl)), 0, 'повтор нич
 select is((select count(*)::int from homework_purge_list(100)), 0, 'список пуст');
 
 -- Сроки, отзыв и пределы
-select pg_temp.act('d2'); select homework_consent_set(pg_temp.id('f1'), true);
+select pg_temp.act('d2'); select homework_consent_set(pg_temp.id('f1'), true, 'v1');
 select pg_temp.send('e1', 'near', 'w1');
 select pg_temp.act('d3'); select throws_ok($$select homework_withdraw(pg_temp.v('w1'))$$, '42501', 'forbidden', 'чужой родитель не отзывает');
 select pg_temp.act('d1'); select lives_ok($$select homework_withdraw(pg_temp.v('w1'))$$, 'семья отзывает видео');
@@ -266,6 +266,61 @@ delete from homework_submissions where storage_path like 'x%';
 update players set status = 'inactive' where id = pg_temp.id('f1');
 select pg_temp.act('d1');
 select throws_ok($$select homework_submit_begin(pg_temp.id('f1'), pg_temp.v('near'), 10, 'video/mp4')$$, '22023', 'homework is off', 'бывший игрок не отправляет');
+
+-- Д6: раздел выключен, но отозвать разрешение и видео можно
+reset role;
+update players set status = 'active' where id = pg_temp.id('f1');
+delete from homework_submissions where player_id = pg_temp.id('f1') and status in ('withdrawn', 'expired', 'failed');
+select pg_temp.send('d1', 'near', 'off');
+select pg_temp.act('a1'); select homework_set_enabled(false);
+select pg_temp.act('d1');
+select is(homework_state() ->> 'keep', 'true', 'Д6: выключено, но вход у семьи есть, пока хранится видео или разрешение');
+select is(homework_player(pg_temp.id('f1')) #>> '{history,0,id}', pg_temp.v('off')::text, 'Д6: семья видит своё видео в выключенном разделе');
+select is(jsonb_array_length(homework_player(pg_temp.id('f1')) -> 'tasks'), 0, 'Д6: а заданий нет');
+select lives_ok($$select homework_withdraw(pg_temp.v('off'))$$, 'Д6: и отзывает его');
+select pg_temp.act('d3'); select is(homework_state() ->> 'keep', 'false', 'чужому родителю отзывать нечего');
+select pg_temp.act('a1'); select homework_set_enabled(true);
+
+-- Версия текста разрешения
+select pg_temp.act('d1');
+select throws_ok($$select homework_consent_set(pg_temp.id('f1'), true, 'v0')$$, '22023', 'consent text changed', 'Д5: устаревший текст разрешения не принимается');
+select throws_ok($$select homework_consent_set(pg_temp.id('f1'), true, null)$$, '22023', 'consent text changed', 'и без версии');
+reset role;
+select is((select string_agg(distinct text_version, ',') from homework_video_consents where player_id = pg_temp.id('f1')), 'v1', 'версия текста сохранена');
+
+-- Повторная уборка: файл, удалённый раньше срока ссылки на загрузку, удаляется ещё раз
+set local role service_role; select homework_purge_done(array(select id from homework_purge_list(100))); reset role;
+select is((select count(*)::int from homework_purge_list(100)), 0, 'после уборки список пуст');
+update homework_submissions set created_at = created_at - interval '4 hours', file_deleted_at = file_deleted_at - interval '3 hours' where id = pg_temp.v('off');
+select is((select array_agg(id) from homework_purge_list(100)), array[pg_temp.v('off')], 'файл по старой ссылке удаляется второй раз');
+select is(homework_purge_done(array[pg_temp.v('off')]), 1, 'вторая уборка записана');
+select is((select count(*)::int from homework_purge_list(100)), 0, 'третьей не будет');
+
+-- Отозвано общее согласие: видео уходят на удаление, прежнее разрешение не возвращается вместе с доступом
+select pg_temp.send('d1', 'near', 'lost');
+reset role;
+update player_guardians set consent_revoked_at = now() where player_id = pg_temp.id('f1');
+select is((select count(*)::int from homework_purge_list(100) where id = pg_temp.v('lost')), 1, 'Д5: без общего согласия видео в списке на удаление');
+select is((select status from homework_submissions where id = pg_temp.v('lost')), 'withdrawn', 'и снято с проверки');
+update player_guardians set consent_revoked_at = null where player_id = pg_temp.id('f1');
+select is(homework_consent_ok(pg_temp.id('f1')), false, 'после возврата доступа нужно новое разрешение на видео');
+select pg_temp.act('b1');
+select throws_ok($$select homework_video_path(pg_temp.v('lost'))$$, '42501', 'forbidden', 'тренер прежнее видео не видит');
+-- отказ второго родителя переживает потерю доступа
+select pg_temp.act('d1'); select homework_consent_set(pg_temp.id('f1'), true, 'v1');
+select pg_temp.act('d2'); select homework_consent_set(pg_temp.id('f1'), false, null);
+reset role;
+update player_guardians set consent_revoked_at = now() where user_id = pg_temp.id('d2');
+select count(*) from homework_purge_list(100);
+update player_guardians set consent_revoked_at = null where user_id = pg_temp.id('d2');
+select is(homework_consent_ok(pg_temp.id('f1')), false, 'отказ родителя сохраняется после возврата доступа');
+select pg_temp.act('d2'); select homework_consent_set(pg_temp.id('f1'), true, 'v1');
+select pg_temp.send('d1', 'near', 'gone');
+reset role;
+-- связь удалена (erase_parent удаляет её так же)
+delete from player_guardians where player_id = pg_temp.id('f1');
+select is((select count(*)::int from homework_purge_list(100) where id = pg_temp.v('gone')), 1, 'Д5: связь с родителем удалена, видео тоже');
+insert into player_guardians (player_id, user_id, consent_version, consent_given_at) values (pg_temp.id('f1'), pg_temp.id('d1'), 'hw', now());
 
 -- отозван доступ родителя (общее согласие)
 reset role;

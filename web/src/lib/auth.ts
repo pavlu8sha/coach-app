@@ -6,7 +6,7 @@ import { tr } from '../i18n';
 export class AuthError extends Error {
   /** message — понятный текст для пользователя; detail (коды сервера) только для журнала. */
   readonly text: string; // то же, что message: явно «можно показать пользователю»
-  constructor(message: string, public code: string, public detail = '') {
+  constructor(message: string, public code: string, public detail = '', public title?: string) {
     super(message);
     this.text = message;
   }
@@ -22,6 +22,13 @@ async function signInVia(fn: 'tg-auth' | 'tg-login', body: object): Promise<void
   });
   const out = (await res.json().catch(() => ({}))) as { token_hash?: string; error?: string; reason?: string };
   if (res.status === 429) throw new AuthError(tr('Слишком много попыток входа. Подождите несколько минут и откройте приложение снова.'), 'rate_limited');
+  // Общий бот клубов: отказ из-за клуба объясняется отдельным экраном (Э1/Э2, docs/SECOND_CLUB_BOTS_ACCEPTANCE.md).
+  if (res.status === 403 && out.error === 'no_club_invite') {
+    throw new AuthError(tr('Этот бот работает для нескольких клубов. Откройте ссылку-приглашение своего клуба: ее дает администратор клуба.'), 'no_club_invite', 'no_club_invite', tr('Откройте приглашение клуба'));
+  }
+  if (res.status === 403 && out.error === 'other_club') {
+    throw new AuthError(tr('Этот аккаунт Telegram уже подключен к другому клубу. Напишите администратору своего клуба.'), 'other_club', 'other_club', tr('Аккаунт уже в другом клубе'));
+  }
   if (!res.ok || !out.token_hash) {
     throw new AuthError(tr('Не удалось войти. Закройте приложение и откройте его заново.'), out.error ?? 'http', `${out.error ?? res.status}${out.reason ? ': ' + out.reason : ''}`);
   }

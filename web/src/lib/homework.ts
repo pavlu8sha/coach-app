@@ -15,7 +15,10 @@ const SKILL_LABEL: Record<Skill, string> = {
 };
 export const skillLabel = (s: string) => SKILL_LABEL[s as Skill] ?? s;
 
-export interface HomeworkState { enabled: boolean; staff: boolean; admin: boolean; pending: number | null }
+/** Версия текста разрешения на экране семьи. Меняется вместе с текстом, homework_consent_set и docs/HOMEWORK_ACCEPTANCE.md. */
+export const CONSENT_VERSION = 'v1';
+
+export interface HomeworkState { enabled: boolean; keep?: boolean; staff: boolean; admin: boolean; pending: number | null }
 export interface FamilyTask {
   id: string; skill: string; level: number; title: string; difficulty: number; points: number; assigned: boolean; due_on: string | null;
   open: boolean; archived: boolean; description?: string | null; criteria?: string | null; video_url?: string | null;
@@ -26,7 +29,7 @@ export interface Submission {
   stars: number | null; comment: string | null; points: number | null; has_video: boolean;
 }
 export interface FamilyView {
-  enabled: boolean; name: string; active: boolean; consent: boolean; can_consent: boolean; can_submit: boolean; my_consent: boolean;
+  enabled: boolean; name: string; active: boolean; consent: boolean; can_consent: boolean; can_submit: boolean; my_consent: boolean | null;
   tasks: FamilyTask[]; history: Submission[];
   remote?: RemoteView | null; // подписка дистанционного ученика (0423); у игрока клуба null
 }
@@ -44,6 +47,7 @@ export interface QueueItem {
 const known = (m: string): string | null => {
   const map: [string, string][] = [
     ['homework is off', tr('Домашние задания сейчас недоступны.')],
+    ['consent text changed', tr('Условия обновились. Закройте приложение, откройте снова и прочитайте их.')],
     ['consent required', tr('Сначала родитель должен разрешить отправку видео.')],
     ['bad video', tr('Подходит видео в формате MP4, MOV, WebM или 3GP.')],
     ['video too large', tr('Видео больше 50 МБ. Снимите ролик короче или в качестве 720p.')],

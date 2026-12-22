@@ -94,7 +94,12 @@ select is(jsonb_array_length(remote_state() -> 'members'), 1, 'заявка од
 select is(remote_state() #>> '{members,0,state}', 'waiting', 'ждёт оплаты');
 select is(remote_state() #>> '{members,0,name}', 'Внешний Ученик', 'лишние пробелы убраны');
 select is(homework_player(pg_temp.v('p')) -> 'tasks', '[]'::jsonb, 'З3: до оплаты заданий не видно');
-select lives_ok($$select homework_consent_set(pg_temp.v('p'), true)$$, 'внешний родитель разрешает видео');
+select throws_ok($$select homework_consent_set(pg_temp.v('p'), true, 'v1')$$, '22023', 'consent text changed', 'текст разрешения для группы внешнему родителю не подходит');
+select lives_ok($$select homework_consent_set(pg_temp.v('p'), true, 'remote-v1')$$, 'внешний родитель разрешает видео');
+reset role;
+select is((select text_version from homework_video_consents where player_id = pg_temp.v('p')), 'remote-v1', 'сохранена версия показанного внешнему родителю текста');
+select count(*) from homework_purge_list(100);
+select is((select granted from homework_video_consents where player_id = pg_temp.v('p')), true, 'часовая уборка не снимает разрешение внешнего родителя');
 select throws_ok($$select homework_submit_begin(pg_temp.v('p'), pg_temp.id('71'), 10, 'video/mp4')$$, '22023', 'subscription ended', 'З3: до оплаты видео не отправить');
 insert into t select 'x' || g, remote_apply(pg_temp.id('2' || g), 'Лишний ' || g, extract(year from now())::int - 8, '', 'rc') from generate_series(1, 2) g;
 select throws_ok($$select remote_apply(pg_temp.id('29'), 'Четвёртый', extract(year from now())::int - 8, '', 'rc')$$, '22023', 'too many requests', 'З1: не больше трёх неоплаченных');
@@ -120,7 +125,7 @@ select throws_ok($$insert into players (club_id, full_name, status) values (pg_t
 select pg_temp.act('d2');
 select throws_ok($$select homework_player(pg_temp.v('p'))$$, '42501', 'forbidden', 'П3: другой родитель');
 select is(jsonb_array_length(remote_state() -> 'members'), 0, 'П3: чужой ученик не в списке');
-select throws_ok($$select homework_consent_set(pg_temp.v('p'), false)$$, '42501', 'forbidden', 'П3: чужое согласие не отозвать');
+select throws_ok($$select homework_consent_set(pg_temp.v('p'), false, 'remote-v1')$$, '42501', 'forbidden', 'П3: чужое согласие не отозвать');
 select pg_temp.act('b1');
 select throws_ok($$select homework_player(pg_temp.v('p'))$$, '42501', 'forbidden', 'П3: не назначенный тренер');
 select pg_temp.act('a1');
