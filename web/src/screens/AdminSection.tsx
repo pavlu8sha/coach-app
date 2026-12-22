@@ -35,12 +35,12 @@ import Stats from './Stats';
 import TrainerLog from './TrainerLog';
 
 // Экран раздела администратора: одинаков, лежит ли раздел на нижней панели или в «Еще»
-export default function AdminSection({ id, groups, onMenuChanged }: { id: SectionId | 'owner' | 'owner-expenses' | 'owner-salaries' | 'owner-pay-rates' | 'owner-report' | 'owner-directions' | 'owner-other-income' | 'cash-handover'; groups: CoachGroup[]; onMenuChanged: () => void }) {
+export default function AdminSection({ id, groups, mine, onMenuChanged }: { id: SectionId | 'owner' | 'owner-expenses' | 'owner-salaries' | 'owner-pay-rates' | 'owner-report' | 'owner-directions' | 'owner-other-income' | 'cash-handover'; groups: CoachGroup[]; mine?: CoachGroup[]; onMenuChanged: () => void }) {
   switch (id) {
     case 'sessions': return <Sessions groups={groups} admin />;
     case 'players': return <VerifiedPlayers />;
     case 'money': return <Money />;
-    case 'cmatches': return <CoachMatches groups={groups} admin />;
+    case 'cmatches': return <CoachMatches groups={groups} mine={mine} admin />;
     case 'clubevents': return <ClubEvents />;
     case 'requests': return <Admin />;
     case 'ind': return <Individual />;
