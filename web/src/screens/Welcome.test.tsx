@@ -1,13 +1,21 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import Welcome from './Welcome';
 
 describe('страница без входа', () => {
-  it('предложение, главная кнопка и пример с пометкой; без голов и рейтингов', () => {
+  it('сохраняет приветствие и преимущества без вымышленного профиля и командных баллов', () => {
     vi.stubEnv('VITE_TG_BOT_USERNAME', '@kicksapp_bot');
     render(<Welcome />);
     expect(screen.getByRole('link', { name: 'Подключиться к школе' })).toHaveAttribute('href', 'https://t.me/kicksapp_bot');
-    expect(screen.getByText('Пример · вымышленные данные')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'KicksApp', level: 1 })).toBeInTheDocument();
+    const benefits = within(screen.getByRole('region', { name: 'Что внутри' }));
+    for (const title of ['Расписание', 'Прогресс ребенка', 'Все для семьи']) {
+      expect(benefits.getByText(title)).toBeInTheDocument();
+    }
+    expect(screen.queryByRole('region', { name: 'Пример профиля' })).toBeNull();
+    expect(screen.queryByText('Пример Игрок')).toBeNull();
+    expect(screen.queryByText('Победа команды')).toBeNull();
+    expect(screen.queryByText('+2', { exact: true })).toBeNull();
     expect(screen.queryByText(/гол|рейтинг/i)).toBeNull();
     expect(screen.queryByText(/Уже есть аккаунт/)).toBeNull();
   });
@@ -16,7 +24,7 @@ describe('страница без входа', () => {
     const onLogin = vi.fn();
     render(<Welcome onLogin={onLogin} />);
     fireEvent.click(screen.getByRole('button', { name: 'Войти' }));
-    expect(onLogin).toHaveBeenCalled();
+    expect(onLogin).toHaveBeenCalledTimes(1);
   });
 
   it('#1236 Э4: без имени бота кнопки нет, чат администратора Kickstart не подставляется', () => {

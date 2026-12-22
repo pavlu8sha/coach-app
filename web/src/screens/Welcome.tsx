@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { Avatar, Pill } from '../ui/components';
 import { tr } from '../i18n';
 
 // Подключение происходит в боте клуба. Страница без входа и без данных из базы: без имени бота кнопки нет
@@ -22,9 +21,6 @@ const BENEFITS = [
   { title: tr('Прогресс ребенка'), text: tr('Баллы за занятия и достижения.'), icon: (<><path d="M3 17l6-6 4 4 8-8" /><path d="M15 7h6v6" /></>) },
   { title: tr('Все для семьи'), text: tr('Оплата и сообщения клуба в одном месте.'), icon: (<><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></>) },
 ];
-
-// Вымышленный пример: статичный, не связан с базой и не похож на реального воспитанника.
-const DEMO = { name: tr('Пример Игрок'), group: 'U10', points: 12, events: [[tr('Тренировка'), '+1'], [tr('Победа команды'), '+2'], [tr('Тренировка'), '+1']] };
 
 // Страница для тех, кто открыл приложение без входа. Данных из базы здесь нет.
 export default function Welcome({ onLogin }: { onLogin?: () => void }) {
@@ -57,26 +53,6 @@ export default function Welcome({ onLogin }: { onLogin?: () => void }) {
               <b>{b.title}</b>
               <span className="t">{b.text}</span>
             </div>
-          </div>
-        ))}
-      </section>
-      <section className="ks-card ks-demo" aria-label={tr('Пример профиля')}>
-        <Pill tone="neutral">{tr('Пример · вымышленные данные')}</Pill>
-        <div className="ks-demo-head">
-          <Avatar name={DEMO.name} />
-          <span className="name">
-            {DEMO.name}
-            <small>{DEMO.group}</small>
-          </span>
-          <span className="ks-demo-pts">
-            {DEMO.points}
-            <small>{tr('баллов')}</small>
-          </span>
-        </div>
-        {DEMO.events.map(([t, p], i) => (
-          <div className="ks-demo-ev" key={i}>
-            <span>{t}</span>
-            <b>{p}</b>
           </div>
         ))}
       </section>
