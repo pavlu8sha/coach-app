@@ -141,7 +141,7 @@ export default function IndTemplates() {
           <fieldset disabled={busy === 'save'}>
             <div>
               <div className="ks-template-label">{tr('Тип тренировки')}</div>
-              <Segmented label={tr('Тип тренировки')} value={form.gk ? 'gk' : 'ind'} onChange={v => setForm(f => ({ ...f, gk: v === 'gk' }))} items={[{ value: 'ind', label: tr('Индивидуальные') }, { value: 'gk', label: tr('Вратари') }]} />
+              <Segmented mode="filter" label={tr('Тип тренировки')} value={form.gk ? 'gk' : 'ind'} onChange={v => setForm(f => ({ ...f, gk: v === 'gk' }))} items={[{ value: 'ind', label: tr('Индивидуальные') }, { value: 'gk', label: tr('Вратари') }]} />
             </div>
             <label className="field">{tr('День недели')}<select value={form.isodow} onChange={e => setForm(f => ({ ...f, isodow: e.target.value }))}>{DAYS.slice(1).map((d, i) => <option key={d} value={i + 1}>{d}</option>)}</select></label>
             <div className="ks-template-times">

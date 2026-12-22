@@ -17,7 +17,7 @@ const docs = read('db/ops/BACKUP.md');
 const scripts = [dump, restore];
 
 test('скрипты проходят bash -n', () => {
-  for (const f of ['db/ops/backup-pg-dump.sh', 'db/ops/backup-restore-check.sh']) {
+  for (const f of ['db/ops/backup-pg-dump.sh', 'db/ops/backup-restore-check.sh', 'db/ops/backup-waiver-common.sh']) {
     const r = spawnSync('bash', ['-n', path.join(ROOT, f)], { encoding: 'utf8' });
     assert.equal(r.status, 0, `${f}: ${r.stderr}`);
   }
@@ -71,9 +71,9 @@ test('ротация: daily 14 дней, weekly 8 недель, premigration н�
   assert.match(dump, /KEEP_DAILY:-14/);
   assert.match(dump, /KEEP_WEEKLY:-8/);
   assert.match(dump, /if \[ "\$BACKUP_KIND" = daily \]/);
-  // Удаление только в daily и weekly
-  const deletes = dump.match(/-delete/g) || [];
-  assert.equal(deletes.length, 2);
+  assert.match(dump, /rotate "\$dest_dir" "\$KEEP_DAILY"/);
+  assert.match(dump, /rotate "\$BACKUP_DIR\/weekly" \$\(\(KEEP_WEEKLY \* 7\)\)/);
+  assert.match(dump, /rm -f -- "\$marker" "\$snap_base\.manifest\.age" "\$snap_base\.waiver0351\.age"/);
 });
 
 test('pg_restore -l проверяет дамп до шифрования, готовые файлы появляются через переименование', () => {
@@ -89,7 +89,7 @@ test('проверка восстановления не работает с Sup
 });
 
 test('проверка восстановления сверяет sha256, счётчики и запускает preflight', () => {
-  assert.match(restore, /sha256:/);
+  assert.match(restore, /manifest_field sha256/);
   assert.match(restore, /diff "\$work\/expected.counts" "\$work\/restored.counts"/);
   assert.match(restore, /db\/ops\/preflight\.sql/);
   assert.match(restore, /grep -c 'error:'/);
@@ -188,4 +188,16 @@ test('проверка восстановления отклоняет откр�
   fs.rmSync(tmp, { recursive: true, force: true });
   assert.equal(r.status, 2, r.stderr);
   assert.match(r.stderr, /нужен зашифрованный дамп/);
+});
+
+test('закрытый снимок 0351 использует строго три таблицы, тот же snapshot и шифрованный manifest', () => {
+  assert.doesNotMatch(dump, /-n owner_private|--schema=owner_private/);
+  assert.deepEqual([...dump.matchAll(/--table=owner_private\.([a-z_]+)/g)].map(x => x[1]),
+    ['extra_waivers', 'own_visit_waivers', 'service_waiver_audit']);
+  assert.equal([...dump.matchAll(/--snapshot="\$snapshot"/g)].length, 2);
+  assert.match(dump, /begin isolation level repeatable read read only/);
+  assert.match(dump, /waiver0351_sha256/);
+  assert.match(restore, /waiver_main_markers/);
+  assert.match(restore, /закрытая часть не подтверждена/);
+  assert.ok(restore.indexOf('restore_section post-data "$dump"') < restore.indexOf('restore_section post-data "$waiver_dump"'));
 });

@@ -357,7 +357,8 @@ export function CampDocuments({ camp }: { camp: CampLite }) {
 type Kind = 'participants' | 'info' | 'reminder' | 'unregistered';
 interface Preview { recipients: number; messages: number; list: { name: string }[]; blocked: { name: string; reason: string }[]; sample: string | null; token: string; unreachable: number | null; enabled: boolean }
 interface Entry { id: string; kind: Kind; body: string | null; recipients: number; author_name: string | null; created_at: string; pending: number; sent: number; failed: number; skipped?: number; cleared: number }
-interface Result { name: string; state: 'pending' | 'sent' | 'failed' | 'skipped' | 'cleared'; error: string | null }
+// children: дети родителя (0354, #969); до применения 0354 поля нет, строка показывает только имя
+interface Result { name: string; state: 'pending' | 'sent' | 'failed' | 'skipped' | 'cleared'; error: string | null; children?: string | null }
 // participants (0187) по умолчанию: сообщение по сбору не уходит всему клубу случайно (условия 69-71)
 const KIND: Record<Kind, string> = { participants: tr('Записанным на сбор'), unregistered: tr('Не записанным на сбор'), info: tr('Всем родителям клуба'), reminder: tr('Напоминание об оплате') };
 const BLOCKED: Record<string, string> = { notifications_off: tr('выключены уведомления бота'), daily_limit: tr('уже три сообщения рассылок за сутки') };
@@ -387,36 +388,61 @@ function CampBroadcastForm({ camp }: { camp: CampLite }) {
   }, [camp.id, reload]);
 
   const version = useRef(0);
+  const alive = useRef(true);
+  const sendLock = useRef(false);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; version.current++; };
+  }, []);
   const body = text.trim() || null;
   const edit = (f: () => void) => { version.current++; f(); setPreview(null); setMsg(null); };
 
   const doPreview = async () => {
+    if (sendLock.current) return;
     const request = ++version.current;
     setBusy(true);
+    setPreview(null);
     setMsg(null);
-    const r = await supabase.rpc('camp_broadcast_preview', { cid: camp.id, k: kind, b: body });
-    setBusy(false);
-    if (request !== version.current) return;
-    if (r.error) return setMsg({ ok: false, text: campErr(r.error.message) });
-    setPreview(r.data as Preview);
+    try {
+      const r = await supabase.rpc('camp_broadcast_preview', { cid: camp.id, k: kind, b: body });
+      if (!alive.current || request !== version.current) return;
+      if (r.error) return setMsg({ ok: false, text: campErr(r.error.message) });
+      setPreview(r.data as Preview);
+    } catch (e) {
+      if (alive.current && request === version.current) setMsg({ ok: false, text: e instanceof Error ? campErr(e.message) : campErr(String(e)) });
+    } finally {
+      if (alive.current) setBusy(false);
+    }
   };
   const send = async () => {
-    if (!preview) return;
-    const ok = await ask({
-      title: tr('Отправить рассылку?'),
-      lines: [[tr('Сбор'), camp.name], [tr('Вид'), KIND[kind]], [tr('Сообщений'), String(preview.recipients)]],
-      note: tr('Сообщения уйдут сразу. Отменить рассылку после отправки нельзя.'),
-      confirmLabel: tr('Отправить'),
-    });
-    if (!ok) return;
-    setBusy(true);
-    const r = await supabase.rpc('camp_broadcast_send', { cid: camp.id, k: kind, b: body, expected: preview.recipients, tok: preview.token });
-    setBusy(false);
-    setPreview(null);
-    if (r.error) return setMsg({ ok: false, text: campErr(r.error.message) });
-    setMsg({ ok: true, text: tr('Рассылка поставлена в очередь: {x}.', { x: (r.data as { recipients: number }).recipients }) });
-    setJournal(null);
-    setReload(n => n + 1);
+    if (!preview || sendLock.current || busy) return;
+    const request = version.current;
+    sendLock.current = true;
+    try {
+      const ok = await ask({
+        title: tr('Отправить рассылку?'),
+        lines: [[tr('Сбор'), camp.name], [tr('Вид'), KIND[kind]], [tr('Сообщений'), String(preview.recipients)]],
+        note: tr('Сообщения уйдут сразу. Отменить рассылку после отправки нельзя.'),
+        confirmLabel: tr('Отправить'),
+      });
+      if (!ok || !alive.current || request !== version.current) return;
+      setBusy(true);
+      const r = await supabase.rpc('camp_broadcast_send', { cid: camp.id, k: kind, b: body, expected: preview.recipients, tok: preview.token });
+      if (!alive.current) return;
+      if (request === version.current) setPreview(null);
+      if (r.error) {
+        if (request === version.current) setMsg({ ok: false, text: campErr(r.error.message) });
+        return;
+      }
+      if (request === version.current) setMsg({ ok: true, text: tr('Рассылка поставлена в очередь: {x}.', { x: (r.data as { recipients: number }).recipients }) });
+      setJournal(null);
+      setReload(n => n + 1);
+    } catch (e) {
+      if (alive.current && request === version.current) setMsg({ ok: false, text: e instanceof Error ? campErr(e.message) : campErr(String(e)) });
+    } finally {
+      sendLock.current = false;
+      if (alive.current) setBusy(false);
+    }
   };
   const showResult = async (id: string) => {
     if (results[id]) return setResults(({ [id]: _, ...rest }) => rest);
@@ -429,7 +455,7 @@ function CampBroadcastForm({ camp }: { camp: CampLite }) {
     <>
       {dialog}
       <p className="muted" style={{ margin: '10px 0' }}>{tr('Рассылка уходит только после предпросмотра и вашего подтверждения. Каждый родитель получает свое сообщение, недоступного родителя другим членом семьи не заменяют.')}</p>
-      <Segmented wrap label={tr('Вид рассылки')} value={kind} onChange={v => edit(() => setKind(v))} items={[{ value: 'participants', label: KIND.participants }, { value: 'unregistered', label: KIND.unregistered }, { value: 'info', label: KIND.info }, { value: 'reminder', label: KIND.reminder }]} />
+      <Segmented mode="filter" wrap label={tr('Вид рассылки')} value={kind} onChange={v => edit(() => setKind(v))} items={[{ value: 'participants', label: KIND.participants }, { value: 'unregistered', label: KIND.unregistered }, { value: 'info', label: KIND.info }, { value: 'reminder', label: KIND.reminder }]} />
       <ExpandableTextarea label={tr('Текст рассылки')} rows={4} maxLength={1000} value={text} placeholder={kind === 'reminder' ? tr('Необязательно: добавится к напоминанию') : kind === 'participants' ? tr('Сообщение семьям записанных участников') : kind === 'unregistered' ? tr('Сообщение родителям, чьи дети еще не записаны') : tr('Сообщение родителям клуба')} onChange={v => edit(() => setText(v))} />
       {kind === 'reminder' && <p className="ks-muted ks-reminder-note">{tr('Имя ребенка и его долг добавляются автоматически для каждой семьи. Ваш текст будет ниже, одинаковым для всех.')}</p>}
       {msg && <p className={msg.ok ? 'muted' : 'error'}>{msg.text}</p>}
@@ -471,7 +497,7 @@ function CampBroadcastForm({ camp }: { camp: CampLite }) {
           {e.body && <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: '6px 0' }}>{e.body}</p>}
           <p className="muted" style={{ margin: '4px 0' }}>{tr('Получателей {recipients}: ждет {pending}, отправлено {sent}, не доставлено {failed}{x}, очищено {cleared}', { recipients: e.recipients, pending: e.pending, sent: e.sent, failed: e.failed, x: e.skipped ? tr(', не отправлено из-за согласия {skipped}', { skipped: e.skipped }) : '', cleared: e.cleared })}</p>
           <button type="button" className="ks-btn secondary" onClick={() => void showResult(e.id)}>{tr('Результат')}</button>
-          {results[e.id] && <ul aria-label={tr('Результат по получателям')} style={{ margin: '8px 0 0', paddingLeft: 18, overflowWrap: 'anywhere' }}>{results[e.id].map((r, i) => <li key={i}>{`${r.name}: ${resultText(r)}`}</li>)}</ul>}
+          {results[e.id] && <ul aria-label={tr('Результат по получателям')} style={{ margin: '8px 0 0', paddingLeft: 18, overflowWrap: 'anywhere' }}>{results[e.id].map((r, i) => <li key={i}>{`${r.name}${r.children ? ` (${r.children})` : ''}: ${resultText(r)}`}</li>)}</ul>}
         </div>
       ))}
     </>

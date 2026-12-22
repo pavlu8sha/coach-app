@@ -10,9 +10,12 @@ import { resetPointsCache } from '../screens/PointsLedger';
 import { resetParentEquipmentCache } from '../screens/ParentEquipment';
 import { resetAttentionCache } from '../screens/Attention';
 import { resetMyKidsCache } from '../screens/MyKids';
+import { resetProgressCache } from '../screens/PlayerProgress';
 import { resetClubEventsCache } from '../screens/ClubEvents';
 import { resetOwnerAccess } from '../lib/ownerAccess';
 import { resetOwnerRequestKeys } from '../lib/ownerRequestKey';
+import { resetThemeSession } from '../lib/theme';
+import { resetClubColor } from '../lib/clubColor';
 
 beforeEach(() => {
   fake.reset();
@@ -25,9 +28,12 @@ beforeEach(() => {
   resetParentEquipmentCache();
   resetAttentionCache();
   resetMyKidsCache();
+  resetProgressCache();
   resetClubEventsCache();
   resetOwnerAccess();
   resetOwnerRequestKeys();
+  resetThemeSession();
+  resetClubColor();
   document.documentElement.removeAttribute('data-theme');
 });
 afterEach(() => {

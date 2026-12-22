@@ -75,7 +75,7 @@ export default function IndSignupList() {
 
   return (
     <>
-      <Segmented label={tr('Вид текста')} value={mode} onChange={v => { setCopied(false); setCopyErr(false); setMode(v); }} items={[{ value: 'list', label: tr('Список записавшихся') }, { value: 'reminder', label: tr('Напоминание на сегодня') }]} />
+      <Segmented mode="filter" label={tr('Вид текста')} value={mode} onChange={v => { setCopied(false); setCopyErr(false); setMode(v); }} items={[{ value: 'list', label: tr('Список записавшихся') }, { value: 'reminder', label: tr('Напоминание на сегодня') }]} />
       <p className="muted" style={{ margin: '10px 0' }}>{mode === 'list' ? tr('Текст собирается из записей. Отметьте дни, скопируйте и отправьте в чат.') : tr('Приветствие и занятия сегодняшнего дня. Скопируйте и отправьте в чат.')}</p>
       {mode === 'list' && days.length > 0 && (
         <fieldset style={{ border: 0, padding: 0, margin: '0 0 10px' }}>
