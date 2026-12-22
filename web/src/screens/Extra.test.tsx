@@ -389,6 +389,46 @@ describe('«Дополнительные»', () => {
     }
   });
 
+  it('#1302: в английском интерфейсе подписи Cash / Transfer, а в запрос уходит способ из справочника', async () => {
+    seed();
+    fake.rpc.extra_set_paid = () => null;
+    setLangForTests('en');
+    try {
+      render(<Extra />);
+      fireEvent.click(await screen.findByText('10.01.2099 · 20 ₾'));
+      const select = await screen.findByLabelText('Payment method');
+      expect(within(select).getByRole('option', { name: 'Cash' })).toHaveValue('Наличные');
+      expect(within(select).getByRole('option', { name: 'Transfer' })).toHaveValue('Перевод');
+      fireEvent.change(select, { target: { value: 'Перевод' } });
+      const ivan = (await screen.findByText('Иванов Петр')).closest('.ks-card') as HTMLElement;
+      fireEvent.click(within(ivan).getByRole('button', { name: 'Mark payment' }));
+      await waitFor(() => expect(fake.rpcCalls('extra_set_paid')).toEqual([{ s: 'e1', p: 'p1', is_paid: true, mth: 'Перевод' }]));
+    } finally {
+      setLangForTests(null);
+    }
+  });
+
+  it('#1302: долг в английском интерфейсе гасится кнопкой Cash со способом из справочника', async () => {
+    seed();
+    fake.rpc.extra_set_paid = () => null;
+    setLangForTests('en');
+    try {
+      render(<Extra />);
+      fireEvent.click(await screen.findByRole('tab', { name: 'Debts' }));
+      const cash = await screen.findByRole('button', { name: /^Cash: Иванов Петр/ });
+      expect(cash).toHaveTextContent('Cash');
+      expect(screen.getByRole('button', { name: /^Transfer: Иванов Петр/ })).toHaveTextContent('Transfer');
+      fireEvent.click(cash);
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByText('Cash')).toBeInTheDocument();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Accept payment' }));
+      await waitFor(() => expect(fake.rpcCalls('extra_set_paid')).toHaveLength(1));
+      expect(fake.rpcCalls('extra_set_paid')[0]).toMatchObject({ p: 'p1', is_paid: true, mth: 'Наличные' });
+    } finally {
+      setLangForTests(null);
+    }
+  });
+
   it('очередь ожидания видна администратору в карточке тренировки', async () => {
     seed();
     fake.rpc.waitlist_session = () => [{ pos: 1, player_id: 'p9', name: 'Кузнецов Лев' }];
