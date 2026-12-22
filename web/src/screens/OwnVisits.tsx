@@ -1,5 +1,5 @@
 import { PAYMENT_METHODS } from '../lib/paymentMethods';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { coachError, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { useTodayMutations } from '../lib/todayMutationScope';
@@ -24,8 +24,13 @@ const errBase = (m: string) =>
 /** Событие, которое отправляет экран отметок после сохранения: визиты появляются на сервере по триггеру. */
 export const ATTENDANCE_SAVED = 'ks-attendance-saved';
 
-export default function OwnVisits({ gid, date, admin = false }: { gid: string; date: string; admin?: boolean }) {
+// sourceKey: ключ занятия (#1020: перенесенное или внеплановое); по умолчанию обычное занятие дня
+export default function OwnVisits({ gid, date, admin = false, sourceKey, expectedSessionId, verify }: { gid: string; date: string; admin?: boolean; sourceKey?: string; expectedSessionId?: string; verify?: () => PromiseLike<{ data: string | null; error: { message: string } | null }> }) {
   const { isCurrent, mutate } = useTodayMutations();
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const current = () => mounted.current && isCurrent();
+  const saving = useRef(false);
   const [visits, setVisits] = useState<Visit[] | null>(null);
   const [waivers, setWaivers] = useState<WaiveState | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -50,10 +55,11 @@ export default function OwnVisits({ gid, date, admin = false }: { gid: string; d
     setSessionId(null);
     void (async () => {
       if (!isCurrent()) return;
-      const s = await supabase.from('sessions').select('id').eq('group_id', gid).eq('source_key', 'ATT|' + date).maybeSingle();
+      const s = await supabase.from('sessions').select('id').eq('group_id', gid).eq('source_key', sourceKey ?? 'ATT|' + date).maybeSingle();
       if (!active || !isCurrent()) return;
       if (s.error) return setError(errMsg(s.error));
       const id = (s.data as { id: string } | null)?.id ?? null;
+      if (expectedSessionId && id !== expectedSessionId) return setError(tr('Занятие изменилось или больше недоступно'));
       if (!id) return setVisits([]);
       const v = await supabase.from('own_visits').select(COLS).eq('session_id', id);
       if (!active || !isCurrent()) return;
@@ -67,17 +73,25 @@ export default function OwnVisits({ gid, date, admin = false }: { gid: string; d
       setVisits(rows);
     })().catch(() => { if (active && isCurrent()) setError(coachError('')); });
     return () => { active = false; };
-  }, [gid, date, admin, reload, isCurrent]);
+  }, [gid, date, sourceKey, expectedSessionId, admin, reload, isCurrent]);
 
   const run = async (key: string, call: () => PromiseLike<{ error: { message: string } | null }>) => {
-    if (!isCurrent()) return;
+    if (!current() || saving.current) return;
+    saving.current = true;
     setBusy(key);
     setMsg(null);
-    const r = await call();
-    if (!isCurrent()) return;
-    setBusy(null);
-    if (r.error) return setMsg({ ok: false, text: errText(r.error.message) });
-    setReload(n => n + 1);
+    try {
+      if (sourceKey) {
+        const r = verify ? await verify() : await supabase.from('sessions').select('id').eq('group_id', gid).eq('source_key', sourceKey).maybeSingle().then(x => ({ data: x.data?.id ?? null, error: x.error }));
+        if (!current()) return;
+        if (r.error || !sessionId || r.data !== sessionId || (expectedSessionId && r.data !== expectedSessionId)) return setMsg({ ok: false, text: tr('Занятие изменилось или больше недоступно') });
+      }
+      const r = await call();
+      if (!current()) return;
+      if (r.error) return setMsg({ ok: false, text: errText(r.error.message) });
+      setReload(n => n + 1);
+    } catch (e) { if (current()) setMsg({ ok: false, text: errMsg(e) }); }
+    finally { saving.current = false; if (current()) setBusy(null); }
   };
   const pay = async (v: Visit, mth: string) => {
     if (!(await ask({ title: tr('Принять оплату за визит?'), lines: [[tr('Игрок'), v.players?.full_name ?? tr('Игрок')], [tr('Сумма'), gel(Number(v.amount))], [tr('Способ'), tr(mth)]], confirmLabel: tr('Принять оплату') }))) return;

@@ -1,5 +1,5 @@
 import type { CoachGroup } from '../lib/coach';
-import type { TodayMutationActor } from '../lib/todayMutationScope';
+import { TodayMutationScope, type TodayMutationActor } from '../lib/todayMutationScope';
 import type { SectionId } from '../lib/adminMenu';
 import AdminPhotos from './AdminPhotos';
 import AdminArticles from './AdminArticles';
@@ -38,7 +38,7 @@ import TrainerLog from './TrainerLog';
 // Экран раздела администратора: одинаков, лежит ли раздел на нижней панели или в «Еще»
 export default function AdminSection({ id, groups, mine, onMenuChanged, canOpenGuardianCoverage = false, clubEventActor }: { id: SectionId | 'owner' | 'owner-expenses' | 'owner-salaries' | 'owner-pay-rates' | 'owner-report' | 'owner-directions' | 'owner-other-income' | 'cash-handover'; groups: CoachGroup[]; mine?: CoachGroup[]; onMenuChanged: () => void; canOpenGuardianCoverage?: boolean; clubEventActor?: TodayMutationActor }) {
   switch (id) {
-    case 'sessions': return <Sessions groups={groups} admin />;
+    case 'sessions': return <TodayMutationScope.Provider value={clubEventActor}><Sessions groups={groups} admin /></TodayMutationScope.Provider>;
     case 'players': return <VerifiedPlayers />;
     case 'money': return <Money />;
     case 'cmatches': return <CoachMatches groups={groups} mine={mine} admin />;
