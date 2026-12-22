@@ -217,7 +217,11 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         -- 0280: время и отмена тренировки группы на один день; администратор и тренер клуба группы (sdc_check_access, roster_access_ok внутри), родителю отказ 42501; прямая запись в таблицу закрыта
         'schedule_day_change_preview', 'schedule_day_change_set', 'schedule_day_change_clear', 'schedule_day_changes_list',
         -- 0340 (#707): будущие записи игрока для формы ухода; только администратор (is_admin() внутри), без пользователя отказ 42501
-        'player_exit_preview');
+        'player_exit_preview',
+        -- 0390 (#265): домашние видеозадания. Библиотека, назначение и проверка: администратор или тренер (homework_staff_club, homework_can_review внутри), включение раздела: только is_admin()
+        'homework_set_enabled', 'homework_library', 'homework_task_save', 'homework_task_status', 'homework_assign', 'homework_unassign', 'homework_queue', 'homework_review', 'homework_review_cancel',
+        -- 0390: семья видит и отправляет только за своего игрока (homework_is_family), согласие дает только родитель (is_guardian_of), путь к видео после homework_can_review или homework_is_family; чужим и без пользователя отказ 42501
+        'homework_state', 'homework_player', 'homework_consent_set', 'homework_submit_begin', 'homework_upload_path', 'homework_withdraw', 'homework_video_path');
 
 select is(
   (select coalesce(string_agg(proname, ', ' order by proname), '') from pg_temp.unexpected_authenticated_definers),
