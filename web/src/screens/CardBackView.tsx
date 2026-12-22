@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { BackNav } from '../ui/nav';
 import { renderCardBackPng, type CardTheme } from '../lib/playerCard';
+import { useCardBrand } from '../lib/cardBrand';
 import { inTelegram } from '../lib/telegram';
 import { tr } from '../i18n';
 
@@ -20,9 +21,11 @@ export default function CardBackView({ url, theme, season, onClose }: { url: str
   const blobRef = useRef<Blob | null>(null);
   const urlRef = useRef<string | null>(null);
 
+  const brand = useCardBrand();
   useEffect(() => {
+    if (!brand) return; // паспорт клуба еще грузится
     let alive = true;
-    void renderCardBackPng(url, theme, season).then(b => {
+    void renderCardBackPng(url, theme, season, brand).then(b => {
       if (!alive) return;
       blobRef.current = b;
       const u = URL.createObjectURL(b);
@@ -34,7 +37,7 @@ export default function CardBackView({ url, theme, season, onClose }: { url: str
       if (urlRef.current) URL.revokeObjectURL(urlRef.current);
       urlRef.current = null;
     };
-  }, [url, theme, season]);
+  }, [url, theme, season, brand]);
 
   const download = () => {
     if (!img) return;

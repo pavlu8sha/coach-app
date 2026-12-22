@@ -32,6 +32,27 @@ describe('вход через Edge Functions', () => {
     await expect(signInWithTelegram('x')).rejects.toMatchObject({ code: 'rate_limited', message: expect.stringContaining('Слишком много попыток') });
   });
 
+  it('Э1/Э2: нет приглашения клуба — свой заголовок и текст, а не «Не удалось войти»', async () => {
+    vi.stubGlobal('fetch', reply(403, { error: 'no_club_invite' }));
+    const err = await signInWithTelegram('x').catch(e => e);
+    expect(err).toMatchObject({ code: 'no_club_invite', title: 'Откройте приглашение клуба' });
+    expect(err.message).toContain('ссылку-приглашение');
+    expect(fake.calls.some(c => c.name === 'auth.verifyOtp')).toBe(false);
+  });
+
+  it('Э2: аккаунт уже в другом клубе — свой заголовок и текст', async () => {
+    vi.stubGlobal('fetch', reply(403, { error: 'other_club' }));
+    const err = await signInWithTelegram('x').catch(e => e);
+    expect(err).toMatchObject({ code: 'other_club', title: 'Аккаунт уже в другом клубе' });
+    expect(err.message).toContain('администратору');
+  });
+
+  it('прочие отказы без заголовка: экран покажет общий «Не получилось войти»', async () => {
+    vi.stubGlobal('fetch', reply(401, { error: 'unauthorized' }));
+    const err = await signInWithTelegram('x').catch(e => e);
+    expect(err.title).toBeUndefined();
+  });
+
   it('отказ сервера: ошибка с причиной, сессия не открывается', async () => {
     vi.stubGlobal('fetch', reply(401, { error: 'unauthorized', reason: 'bad_hash' }));
     const err = await signInWithWidget({ id: 1 }).catch(e => e);

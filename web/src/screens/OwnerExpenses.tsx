@@ -1,5 +1,6 @@
+import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { useEffect, useRef, useState } from 'react';
-import { locationOptions } from '../lib/branches';
+import { locationOptions, useBranchNames } from '../lib/branches';
 import { fmtDate } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { useNavState } from '../nav';
@@ -27,7 +28,6 @@ interface Form { template: string; id: string | null; category: string; spent_on
 /** Календарный день Asia/Tbilisi: по нему сервер проверяет дату расхода (0250), а не по часовому поясу устройства. */
 export const tbilisiToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tbilisi' });
 const PAGE = 50;
-const METHODS = ['Наличные', 'Перевод']; // значения из базы, подпись через tr()
 const ERR: [string, string][] = [
   ['bad amount', tr('Сумма должна быть больше нуля и не больше 10 000 000.')],
   ['bad date', tr('Дата не может быть в будущем или старше пяти лет.')],
@@ -62,6 +62,7 @@ const blankTpl = (cat: string): TplForm => ({ id: null, name: '', category: cat,
 const num = (s: string) => Number(s.replace(/\s/g, '').replace(',', '.'));
 
 export default function OwnerExpenses() {
+  const branchNames = useBranchNames();
   const [month, setMonth] = useNavState('oe.month', tbilisiToday().slice(0, 8) + '01');
   const [catFilter, setCatFilter] = useNavState('oe.cat', '');
   const [showVoided, setShowVoided] = useNavState('oe.voided', false);
@@ -255,13 +256,13 @@ export default function OwnerExpenses() {
                       <label className="field">{tr('Филиал шаблона')}
                         <select value={tplForm.location} onChange={e => setTplForm({ ...tplForm, location: e.target.value })}>
                           <option value="">{tr('Не указан')}</option>
-                          {locationOptions(tplForm.location).map(l => <option key={l} value={l}>{l}</option>)}
+                          {locationOptions(tplForm.location, branchNames).map(l => <option key={l} value={l}>{l}</option>)}
                         </select>
                       </label>
                       <label className="field">{tr('Способ шаблона')}
                         <select value={tplForm.method} onChange={e => setTplForm({ ...tplForm, method: e.target.value })}>
                           <option value="">{tr('Не указан')}</option>
-                          {METHODS.map(m => <option key={m} value={m}>{tr(m)}</option>)}
+                          <PaymentMethodOptions />
                         </select>
                       </label>
                       <label className="field">{tr('Комментарий шаблона')}
@@ -344,13 +345,13 @@ export default function OwnerExpenses() {
                   <label className="field">{tr('Филиал')}
                     <select value={form.location} onChange={e => setForm({ ...form, location: e.target.value })}>
                       <option value="">{tr('Не указан')}</option>
-                      {locationOptions(form.location).map(l => <option key={l} value={l}>{l}</option>)}
+                      {locationOptions(form.location, branchNames).map(l => <option key={l} value={l}>{l}</option>)}
                     </select>
                   </label>
                   <label className="field">{tr('Способ оплаты')}
                     <select value={form.method} onChange={e => setForm({ ...form, method: e.target.value })}>
                       <option value="">{tr('Не указан')}</option>
-                      {METHODS.map(m => <option key={m} value={m}>{tr(m)}</option>)}
+                      <PaymentMethodOptions />
                     </select>
                   </label>
                   <label className="field">{tr('Комментарий')}

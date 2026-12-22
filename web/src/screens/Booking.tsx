@@ -7,6 +7,9 @@ import { EmptyState, Pill } from '../ui/components';
 import { Failure, Loading } from './Message';
 import { locale, tr } from '../i18n';
 
+import { useNavState } from '../nav';
+import './Booking.css';
+
 type Kind = 'individual' | 'goalkeeper' | 'extra';
 // waived: закрыто без оплаты (#723, 0351); до миграции ключа нет
 interface Mine { player_id: string; name: string; paid: boolean; amount: number | string; waived?: boolean }
@@ -31,19 +34,25 @@ const err = (m: string) =>
 const KIND_LABEL: Record<Kind, string> = { individual: tr('Индивидуальная'), goalkeeper: tr('Вратарская'), extra: tr('Дополнительная') };
 const clockOf = (iso: string) => iso.slice(11, 16);
 const gel = (n: number | string | null) => (n === null ? '' : `${Number(n)} ₾`);
-const when = (iso: string, kind: Kind, endIso?: string | null) => {
-  const d = new Date(iso);
-  const day = d.toLocaleDateString(locale(), { weekday: 'short', day: '2-digit', month: '2-digit' });
-  // у дополнительной тренировки время бывает не указано: тогда приходит полночь дня
-  const timed = kind !== 'extra' || d.getHours() !== 0 || d.getMinutes() !== 0;
-  const hm = (x: Date) => x.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
-  if (!timed) return day;
-  return endIso ? `${day}, ${hm(d)}–${hm(new Date(endIso))}` : `${day}, ${hm(d)}`;
-};
+const rowKey = (r: Row) => r.kind + ':' + r.session_id;
+const actionKey = (r: Row, k: Kid) => rowKey(r) + ':' + k.id;
+
+// booking_board возвращает местное время Тбилиси без часового пояса.
+function sessionDate(r: Row) {
+  const day = new Date(r.starts_at.slice(0, 10) + 'T12:00:00+04:00');
+  const label = (options: Intl.DateTimeFormatOptions) =>
+    day.toLocaleDateString(locale(), { ...options, timeZone: 'Asia/Tbilisi' });
+  const start = clockOf(r.starts_at);
+  const timed = start && (r.kind !== 'extra' || start !== '00:00');
+  const time = timed ? start + (r.ends_at ? '–' + clockOf(r.ends_at) : '') : '';
+  return { date: label({ day: 'numeric', month: 'short' }), weekday: label({ weekday: 'long' }), time };
+}
 
 // Запись детей на индивидуальные, вратарские и дополнительные тренировки (миграция 0045). Оплату вносит администратор.
 export default function Booking() {
-  const [rows, setRows] = useState<Row[] | null>(null);
+  const [child, setChild] = useNavState('booking.child', '', { entry: 0 });
+  const [selected, setSelected] = useState('');
+  const [boardRows, setRows] = useState<Row[] | null>(null);
   // null = состояние неизвестно (идет загрузка или она не удалась); [] = успешно пусто (#765, #766)
   const [kids, setKids] = useState<Kid[] | null>(null);
   const [kidsError, setKidsError] = useState<string | null>(null);
@@ -59,7 +68,13 @@ export default function Booking() {
   const [clash, setClash] = useState<{ key: string; list: Clash[] | null } | null>(null); // list === null: проверка не удалась
   const seq = useRef(0); // номер последней загрузки: ответы более ранних не применяются
   const user = useRef<string | null | undefined>(undefined); // пользователь, для которого загружен экран
-  const lock = useRef(false); // запись/проверка идет: повторное нажатие не запускает вторую
+  const lock = useRef<object | null>(null); // отдельный токен операции: старый ответ не снимает блокировку новой сессии
+
+  const select = (key: string) => {
+    setSelected(key);
+    setMsg(null);
+    setClash(null);
+  };
 
   const load = useCallback(async () => {
     const mine = ++seq.current;
@@ -112,10 +127,15 @@ export default function Booking() {
       setWaits(waitsNext); setWaitsError(waitsErr);
       setInfo(infoNext);
       setRows(board);
+      if (kidsNext) {
+        const ids = kidsNext.map(k => k.id);
+        setChild(id => ids.includes(id) ? id : '');
+      }
+      setSelected(key => board.some(row => rowKey(row) === key) ? key : '');
     } finally {
       if (live()) setLoading(false);
     }
-  }, []);
+  }, [setChild]);
   useEffect(() => {
     void load();
     // смена пользователя: прежнее состояние сбрасывается, ответы прежних загрузок отбрасываются; обновление токена того же пользователя не перезагружает
@@ -123,19 +143,23 @@ export default function Booking() {
       const id = session?.user?.id ?? null;
       if (user.current === undefined || id === user.current) return;
       user.current = id;
+      lock.current = null;
+      setChild(''); setSelected(''); setBusy(null);
       setRows(null); setKids(null); setKidsError(null); setWaits(null); setWaitsError(null); setClash(null); setMsg(null); setError(null);
       void load();
     });
     return () => { seq.current++; sub?.data?.subscription?.unsubscribe(); };
-  }, [load]);
+  }, [load, setChild]);
 
   // Перед записью проверяем пересечения ребенка с другими занятиями: только предупреждение, запись не блокируется.
   // Если проверка не удалась, запись сама не начинается: родитель выбирает, повторить, продолжить без проверки или отказаться.
   const trySignup = async (r: Row, kid: Kid) => {
-    if (lock.current) return;
-    lock.current = true;
-    const key = r.session_id + kid.id;
-    setMsg(null);
+    if (lock.current || loading) return;
+    const token = {};
+    lock.current = token;
+    select(rowKey(r));
+    const current = seq.current;
+    const key = actionKey(r, kid);
     setBusy(key);
     try {
       let list: Clash[] | null;
@@ -143,21 +167,24 @@ export default function Booking() {
         const c = await supabase.rpc('booking_conflicts', { k: r.kind, s: r.session_id, p: kid.id });
         list = c.error ? null : ((c.data ?? []) as Clash[]);
       } catch { list = null; }
+      if (current !== seq.current) return;
       if (list === null) { setBusy(null); return setClash({ key, list: null }); }
       if (list.length === 0) return await run('booking_signup', r, kid);
       setBusy(null);
       setClash({ key, list });
-    } finally { lock.current = false; }
+    } finally { if (lock.current === token) lock.current = null; }
   };
 
   const act = async (fn: 'booking_signup' | 'booking_cancel' | 'waitlist_join' | 'waitlist_leave' | 'waitlist_claim', r: Row, kid: Kid) => {
-    if (lock.current) return;
-    lock.current = true;
-    try { await run(fn, r, kid); } finally { lock.current = false; }
+    if (lock.current || loading) return;
+    const token = {};
+    lock.current = token;
+    setSelected(rowKey(r));
+    try { await run(fn, r, kid); } finally { if (lock.current === token) lock.current = null; }
   };
 
   const run = async (fn: 'booking_signup' | 'booking_cancel' | 'waitlist_join' | 'waitlist_leave' | 'waitlist_claim', r: Row, kid: Kid) => {
-    setBusy(r.session_id + kid.id);
+    setBusy(actionKey(r, kid));
     setMsg(null);
     const current = seq.current;
     const booking = (fn === 'booking_signup' || fn === 'waitlist_claim') && r.kind !== 'extra';
@@ -166,17 +193,39 @@ export default function Booking() {
     };
     let res: { error: { message: string } | null };
     try { res = await supabase.rpc(fn, { k: r.kind, s: r.session_id, p: kid.id }); }
-    catch (e) { feedback('error'); setBusy(null); return setMsg(errMsg(e)); }
+    catch (e) { if (current !== seq.current) return; feedback('error'); setBusy(null); return setMsg(errMsg(e)); }
+    if (current !== seq.current) return;
     setBusy(null);
-    if (res.error) { feedback('error'); return setMsg(err(res.error.message)); }
+    if (res.error) {
+      feedback('error');
+      const m = res.error.message;
+      setMsg(m.includes('session full') && fn === 'booking_signup'
+        ? tr('Мест уже нет: последнее место заняли. Запись не состоялась.')
+        : err(m));
+      if (/session full|seat available|already booked|not in waitlist/.test(m)) {
+        setClash(null);
+        await load();
+      }
+      return;
+    }
     feedback('success');
     setClash(null);
     await load();
   };
 
   if (error) return <Failure title={tr('Не удалось загрузить занятия')} text={error} onRetry={() => { setError(null); setRows(null); void load(); }} />;
-  if (!rows) return <Loading />;
-  if (rows.length === 0) return <EmptyState icon="box" title={tr('Занятий для записи пока нет')} text={tr('Когда клуб объявит индивидуальные, вратарские или дополнительные тренировки, они появятся здесь.')} />;
+  if (!boardRows) return <Loading />;
+  if (!kidsError && !waitsError && boardRows.length === 0) return (
+    <>
+      {msg && <p className="error" role="alert">{msg}</p>}
+      <EmptyState icon="box" title={tr('Занятий для записи пока нет')} text={tr('Когда клуб объявит индивидуальные, вратарские или дополнительные тренировки, они появятся здесь.')} />
+    </>
+  );
+  const visibleKids = (kids ?? []).filter(k => !child || k.id === child);
+  const rows = boardRows.filter(r => !kids || !child || !r.eligible || r.eligible.includes(child)
+    || r.mine.some(m => m.player_id === child)
+    || waits?.some(w => w.kind === r.kind && w.session_id === r.session_id && w.player_id === child));
+  const picked = rows.find(r => rowKey(r) === selected) ?? rows[0];
   return (
     <>
       {info && (
@@ -187,31 +236,63 @@ export default function Booking() {
         </section>
       )}
       <p className="muted">{tr('Запишите ребенка на свободное место. Оплату вносит администратор клуба, статус виден здесь.')}</p>
-      {msg && <p className="error" role="alert">{msg}</p>}
+      {kids && kids.length > 1 && (
+        <div className="booking-kids" role="group" aria-label={tr('Выбор ребенка')}>
+          {[{ id: '', name: tr('Все дети') }, ...kids].map(k =>
+            <button key={k.id} type="button" disabled={busy !== null || loading} aria-pressed={child === k.id}
+              onClick={() => { if (child !== k.id) { setChild(k.id); select(''); } }}>{k.name}</button>
+          )}
+        </div>
+      )}
+      {msg && !rows.some(r => rowKey(r) === selected) && <p className="error" role="alert">{msg}</p>}
+      {child && kids && !rows.length && <p className="muted">{tr('Для этого ребенка пока нет доступных занятий.')}</p>}
+      {picked && (
+        <>
+          <div className="ks-card booking-quote" aria-live="polite">
+            <strong>{picked.amount === null ? tr('Цена не указана') : gel(picked.amount)}</strong>
+            <span>{picked.title || KIND_LABEL[picked.kind]}</span>
+          </div>
+          <h2 className="booking-heading">{tr('Выберите занятие')}</h2>
+        </>
+      )}
+      <div className="booking-list">
       {kidsError && (
         <section className="ks-card" role="alert">
           <b>{tr('Не удалось загрузить список детей')}</b>
           <p style={{ margin: '6px 0' }}>{tr('{kidsError} Пока список не загружен, записывать детей нельзя.', { kidsError })}</p>
-          <button type="button" className="ks-btn secondary" disabled={loading} onClick={() => void load()}>{loading ? tr('Загружаю…') : tr('Повторить')}</button>
+          <button type="button" className="ks-btn secondary" disabled={loading || busy !== null} onClick={() => void load()}>{loading ? tr('Загружаю…') : tr('Повторить')}</button>
         </section>
       )}
       {waitsError && (
         <section className="ks-card" role="alert">
           <b>{tr('Не удалось загрузить очередь ожидания')}</b>
           <p style={{ margin: '6px 0' }}>{tr('{waitsError} Пока неизвестно, стоит ли ребенок в очереди, записаться или встать в очередь нельзя.', { waitsError })}</p>
-          <button type="button" className="ks-btn secondary" disabled={loading} onClick={() => void load()}>{loading ? tr('Загружаю…') : tr('Повторить')}</button>
+          <button type="button" className="ks-btn secondary" disabled={loading || busy !== null} onClick={() => void load()}>{loading ? tr('Загружаю…') : tr('Повторить')}</button>
         </section>
       )}
       {kids && kids.length === 0 && <p className="muted">{formerOnly
         ? tr('Нет активных детей для записи: бывших игроков записать нельзя, их история сохраняется в «Мои дети».')
         : tr('К профилю не привязан ни один ребенок, записывать некого.')}</p>}
       {rows.map(r => {
+        const key = rowKey(r);
+        const active = picked === r;
+        const stamp = sessionDate(r);
         const left = r.capacity === null ? null : Math.max(0, r.capacity - r.booked.length);
         return (
-          <section className="ks-card" key={r.kind + r.session_id}>
-            <b>{KIND_LABEL[r.kind]}: {when(r.starts_at, r.kind, r.ends_at)}</b>
-            {left !== null && <div style={{ margin: '6px 0 0' }}><Pill tone={left > 0 ? 'success' : 'neutral'}>{left > 0 ? tr('Мест: {left}', { left }) : tr('Мест нет')}</Pill></div>}
-            <div className="ks-muted" style={{ fontSize: 13 }}>{[r.title, r.place, r.amount !== null && Number(r.amount) > 0 ? gel(r.amount) : null].filter(Boolean).join(' · ')}</div>
+          <section className="booking-slot" data-selected={active} key={key}>
+            <button className="booking-pick" type="button" aria-pressed={active}
+              disabled={busy !== null || loading} onClick={() => { if (!active) select(key); }}>
+              <span className="booking-check" aria-hidden="true" />
+              <span className="booking-main">
+                <strong>{stamp.weekday} · {stamp.date}</strong>
+                <b>{stamp.time ? KIND_LABEL[r.kind] + ': ' + stamp.time : KIND_LABEL[r.kind]}</b>
+                {r.place && <span>{r.place}</span>}
+                {!active && <span>{r.title}{r.amount !== null && ' · ' + gel(r.amount)}</span>}
+              </span>
+              {left !== null && <Pill tone={left > 0 ? 'success' : 'neutral'}>{left > 0 ? tr('Мест: {left}', { left }) : tr('Мест нет')}</Pill>}
+            </button>
+            {active && <div className="booking-actions">
+            {msg && selected === key && <p className="error" role="alert">{msg}</p>}
             {r.booked.length ? (
               <div style={{ margin: '8px 0' }}>
                 <div>{tr('Записаны:')}</div>
@@ -220,52 +301,57 @@ export default function Booking() {
             ) : (
               <p style={{ margin: '8px 0' }}>{tr('Записаны: пока никого')}</p>
             )}
-            {(kids ?? []).map(k => {
+            {visibleKids.map(k => {
               const mine = r.mine.find(m => m.player_id === k.id);
+              const eligible = !r.eligible || r.eligible.includes(k.id);
               return mine ? (
                 <div key={k.id} style={{ marginTop: 8 }}>
                   <div className="ks-line"><span>{k.name}</span>{mine.waived ? <Pill tone="success">{tr('Без оплаты')}</Pill> : mine.paid ? <Pill tone="success">{tr('Оплачено')}</Pill> : <Pill tone="warning">{tr('Не оплачено {x}', { x: gel(mine.amount) })}</Pill>}</div>
-                  <button type="button" className="ks-btn secondary" style={{ marginTop: 6 }} disabled={busy !== null} onClick={() => void act('booking_cancel', r, k)}>{tr('Отменить запись: {name}', { name: k.name })}</button>
+                  <button type="button" className="ks-btn secondary" style={{ marginTop: 6 }} disabled={busy !== null || loading} onClick={() => void act('booking_cancel', r, k)}>{tr('Отменить запись: {name}', { name: k.name })}</button>
                   {mine.paid && !mine.waived && <p className="ks-muted" style={{ fontSize: 13, margin: '4px 0 0' }}>{tr('Оплата сохранится: администратор решит, оставить ее клубу, перенести на другое занятие или вернуть.')}</p>}
                 </div>
-              ) : r.eligible && !r.eligible.includes(k.id) ? null : (() => {
+              ) : (() => {
                 if (waits === null) return null; // очередь неизвестна: не предполагаем, что ребенка в ней нет
-                const w = waits.find(x => x.session_id === r.session_id && x.player_id === k.id);
+                const w = waits.find(x => x.kind === r.kind && x.session_id === r.session_id && x.player_id === k.id);
                 if (w) {
                   return (
                     <div key={k.id} style={{ marginTop: 8 }}>
-                      <div className="ks-line"><span>{k.name}</span><Pill tone={w.offer ? 'success' : 'neutral'}>{w.offer ? tr('Есть место') : tr('В очереди: {pos} из {total}', { pos: w.pos, total: w.total })}</Pill></div>
-                      {w.offer && <button type="button" className="ks-btn" style={{ marginTop: 6 }} disabled={busy !== null} onClick={() => void act('waitlist_claim', r, k)}>{tr('Занять место: {name}', { name: k.name })}</button>}
-                      <button type="button" className="ks-btn secondary" style={{ marginTop: 6 }} disabled={busy !== null} onClick={() => void act('waitlist_leave', r, k)}>{tr('Выйти из очереди: {name}', { name: k.name })}</button>
-                      {!w.offer && <p className="ks-muted" style={{ fontSize: 13, margin: '4px 0 0' }}>{tr('Когда место освободится, уведомление получат все из очереди. Место достанется тому, кто подтвердит первым, до начала занятия.')}</p>}
+                      <div className="ks-line"><span>{k.name}</span><Pill tone={w.offer && eligible ? 'success' : 'neutral'}>{w.offer && eligible ? tr('Есть место') : tr('В очереди: {pos} из {total}', { pos: w.pos, total: w.total })}</Pill></div>
+                      {w.offer && eligible && <button type="button" className="ks-btn" style={{ marginTop: 6 }} disabled={busy !== null || loading} onClick={() => void act('waitlist_claim', r, k)}>{tr('Занять место: {name}', { name: k.name })}</button>}
+                      <button type="button" className="ks-btn secondary" style={{ marginTop: 6 }} disabled={busy !== null || loading} onClick={() => void act('waitlist_leave', r, k)}>{tr('Выйти из очереди: {name}', { name: k.name })}</button>
+                      {!eligible && <p className="ks-muted" style={{ fontSize: 13, margin: '4px 0 0' }}>{tr('Эта тренировка не для группы ребенка. Если нужно записаться, напишите администратору.')}</p>}
+                      {eligible && !w.offer && <p className="ks-muted" style={{ fontSize: 13, margin: '4px 0 0' }}>{tr('Когда место освободится, уведомление получат все из очереди. Место достанется тому, кто подтвердит первым, до начала занятия.')}</p>}
                     </div>
                   );
                 }
+                if (!eligible) return null;
                 return left === 0
-                  ? <button key={k.id} type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy !== null} onClick={() => void act('waitlist_join', r, k)}>{tr('Встать в очередь: {name}', { name: k.name })}</button>
-                  : clash?.key === r.session_id + k.id ? (
+                  ? <button key={k.id} type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy !== null || loading} onClick={() => void act('waitlist_join', r, k)}>{tr('Встать в очередь: {name}', { name: k.name })}</button>
+                  : clash?.key === actionKey(r, k) ? (
                     <div key={k.id} style={{ marginTop: 8 }} role="alert">
                       {clash.list === null ? (
                         <>
                           <p className="error" style={{ margin: '0 0 6px' }}>{tr('Не удалось проверить, есть ли у {name} другие занятия в это время.', { name: k.name })}</p>
-                          <button type="button" className="ks-btn secondary" disabled={busy !== null} onClick={() => void trySignup(r, k)}>{tr('Повторить проверку: {name}', { name: k.name })}</button>
-                          <button type="button" className="ks-btn" style={{ marginTop: 6 }} disabled={busy !== null} onClick={() => void act('booking_signup', r, k)}>{tr('Продолжить без проверки: {name}', { name: k.name })}</button>
+                          <button type="button" className="ks-btn secondary" disabled={busy !== null || loading} onClick={() => void trySignup(r, k)}>{tr('Повторить проверку: {name}', { name: k.name })}</button>
+                          <button type="button" className="ks-btn" style={{ marginTop: 6 }} disabled={busy !== null || loading} onClick={() => void act('booking_signup', r, k)}>{tr('Продолжить без проверки: {name}', { name: k.name })}</button>
                         </>
                       ) : (
                         <>
                           <p className="error" style={{ margin: '0 0 6px' }}>{tr('В это время у {name} уже есть: {list}.', { name: k.name, list: clash.list.map(c => `${c.label} (${clockOf(c.starts_at)}${c.ends_at ? `–${clockOf(c.ends_at)}` : ''})`).join(', ') })}</p>
-                          <button type="button" className="ks-btn" disabled={busy !== null} onClick={() => void act('booking_signup', r, k)}>{tr('Все равно записать: {name}', { name: k.name })}</button>
+                          <button type="button" className="ks-btn" disabled={busy !== null || loading} onClick={() => void act('booking_signup', r, k)}>{tr('Все равно записать: {name}', { name: k.name })}</button>
                         </>
                       )}
-                      <button type="button" className="ks-btn secondary" style={{ marginTop: 6 }} onClick={() => setClash(null)}>{tr('Не записывать')}</button>
+                      <button type="button" className="ks-btn secondary" style={{ marginTop: 6 }} disabled={busy !== null || loading} onClick={() => setClash(null)}>{tr('Не записывать')}</button>
                     </div>
                   )
-                  : <button key={k.id} type="button" className="ks-btn" style={{ marginTop: 8 }} disabled={busy !== null} onClick={() => void trySignup(r, k)}>{tr('Записать: {name}', { name: k.name })}</button>;
+                  : <button key={k.id} type="button" className="ks-btn" style={{ marginTop: 8 }} disabled={busy !== null || loading} onClick={() => void trySignup(r, k)}>{tr('Записать: {name}', { name: k.name })}</button>;
               })();
             })}
+            </div>}
           </section>
         );
       })}
+      </div>
     </>
   );
 }
