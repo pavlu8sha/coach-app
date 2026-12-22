@@ -1,0 +1,45 @@
+name: Контрольный полный DB #1390 (0386)
+
+on:
+  push:
+    branches: [ci/1390-full-check-0386-20261222]
+
+permissions:
+  contents: read
+
+jobs:
+  db-full:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 2caa5982869faa04a4a99c66d665c04f0c1cb033
+          persist-credentials: false
+      - name: SHA полного прогона
+        env:
+          EXPECTED_SHA: 2caa5982869faa04a4a99c66d665c04f0c1cb033
+        run: |
+          set -euo pipefail
+          tested="$(git rev-parse HEAD)"
+          test "$tested" = "$EXPECTED_SHA"
+          if [[ -n "${EXPECTED_SHA:-}" && "${EXPECTED_SHA:-}" != "$tested" ]]; then
+            echo "Выбранная ветка/тег не совпадает с ожидаемым SHA." >&2
+            exit 1
+          fi
+          printf 'event=%s tested_sha=%s\n' "$GITHUB_EVENT_NAME" "$tested"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: PostgreSQL и pgTAP
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-contrib postgresql-*-pgtap
+          sudo systemctl start postgresql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create role runner superuser login"
+      - name: Миграции и pgTAP-тесты доступа (RLS)
+        run: PSQL="psql -h /var/run/postgresql -U runner" scripts/run-db-tests.sh
+      - name: Резервные копии (REL-01) на локальном PostgreSQL
+        run: |
+          sudo apt-get install -y age
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "alter role runner password 'ci-only'"
+          BACKUP_IT_PG_URL=postgresql://runner@localhost:5432 PGPASSWORD=ci-only node --test tests/ops/backup-integration.test.mjs
