@@ -385,3 +385,22 @@ Deno.test("tg-notify: booking notice opens the booking screen, kind read failure
     await supa.close();
   }
 });
+
+Deno.test("tg-notify: diary renew v2 uses captured chat, denied diary still processes ordinary row even if kind lookup fails", async () => {
+  const supa = createSupabaseFake();
+  const telegram = createTelegramFake();
+  const fn = await startFunction("tg-notify", envFor(supa.url, telegram.url));
+  try {
+    supa.state.notifications = rows;
+    supa.state.notificationKinds = { [rows[0].id]: "camp_diary", [rows[1].id]: "booking_family_notice" };
+    supa.state.kindsError = "synthetic kind lookup unavailable";
+    supa.state.renewResults = [false, true];
+    const r = await postJson(fn.url, {}, { "x-notify-secret": NOTIFY_SECRET });
+    assert.equal(r.res.status, 200);
+    assert.deepEqual(r.data, { claimed: 2, sent: 1, failed: 0, released: 0 });
+    assert.deepEqual(supa.state.renewChats, rows.map(n => ({ id: n.id, chat: n.telegram_id })));
+    assert.deepEqual(telegram.state.calls.map(c => c.body?.chat_id), [rows[1].telegram_id]);
+    assert.deepEqual(supa.state.finish.map(f => f.id), [rows[1].id]);
+    assert.deepEqual(supa.state.released, []);
+  } finally { await fn.close(); await supa.close(); await telegram.close(); }
+});

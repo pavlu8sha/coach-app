@@ -24,12 +24,16 @@ const rnd = Math.random().toString(16).slice(2, 8);
 const SRC = `kickstart_it_src_${rnd}`;
 const PRE = `kickstart_it_pre_${rnd}`;
 const OWNER = `kickstart_it_owner_${rnd}`;
+const DIARY = `kickstart_it_diary_${rnd}`;
+const DIARY_CONCUR = `kickstart_it_diary_concur_${rnd}`;
+const DIARY_MIGRATION = 'db/migrations/0324_camp_diary.sql';
+const diarySkip = skip || (!fs.existsSync(path.join(ROOT, DIARY_MIGRATION)) && '0324 candidate not present');
 const MIGRATION = 'db/migrations/0351_service_waive.sql';
 const canonical = /create function public\.service_waive_state\(/.test(fs.readFileSync(path.join(ROOT, MIGRATION), 'utf8'));
 const waiverSkip = skip || (!canonical && '0351 canonical migration pending; legacy refusal tested separately');
 const BYSTANDERS = ['kickstart_restore_check', `kickstart_restore_check_bystander_${rnd}`];
 let tmp, key, recipient;
-let ownerCreated = false;
+let ownerCreated = false, diaryCreated = false, diaryConcurCreated = false;
 const player = '35000000-0000-0000-0000-000000000031';
 const extra = '35000000-0000-0000-0000-000000000041';
 const own = '35000000-0000-0000-0000-000000000042';
@@ -75,7 +79,7 @@ before(() => {
   };
   // Deployed database still has no 0351. Exercise the historical migration separately
   // and prove it is refused, never treat a publicly stored waiver as canonical.
-  for (const f of files.filter(f => f !== MIGRATION)) apply(PRE, f);
+  for (const f of files.filter(f => f !== MIGRATION && f !== DIARY_MIGRATION)) apply(PRE, f);
   psql(PRE, 'create table public.t(id int); insert into public.t select generate_series(1, 3);');
   apply(PRE, 'db/tests/backup_owner_grants_fixture.sql');
   psql('postgres', `create database ${OWNER} template ${PRE}`);
@@ -93,6 +97,12 @@ before(() => {
       select public.extra_waive('${extra}','${player}','individual','Synthetic Extra reason');
       select public.own_visit_waive('${own}','${player}','individual','Synthetic Own reason');`);
   }
+  if (!diarySkip) {
+    psql('postgres', `create database ${DIARY} template ${PRE}`);
+    diaryCreated = true;
+    apply(DIARY, DIARY_MIGRATION);
+    apply(DIARY, 'db/tests/backup_diary_fixture.sql');
+  }
   for (const d of BYSTANDERS) {
     if (dbs().includes(d)) throw new Error(`база ${d} уже существует, тест её не трогает: удалите вручную или смените сервер`);
     psql('postgres', `create database ${d}`);
@@ -102,7 +112,7 @@ before(() => {
 
 after(() => {
   if (skip) return;
-  for (const d of [SRC, PRE, ...(ownerCreated ? [OWNER] : []), ...BYSTANDERS, ...ownLeftovers()]) psql('postgres', `drop database if exists "${d}"`);
+  for (const d of [SRC, PRE, ...(ownerCreated ? [OWNER] : []), ...(diaryCreated ? [DIARY] : []), ...(diaryConcurCreated ? [DIARY_CONCUR] : []), ...BYSTANDERS, ...ownLeftovers()]) psql('postgres', `drop database if exists "${d}"`);
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
@@ -533,4 +543,164 @@ exec "${age}" "$@"
   assert.match(r.stderr,/age не зашифровал реестр прав 0240/);
   assert.deepEqual(listFiles(dir),[]);
   assert.deepEqual(r.tmpLeft,[]);
+});
+
+const diaryMetadata = f => {
+  const plain = clearCopy(part(f, 'manifest'));
+  try {
+    return fs.readFileSync(plain, 'utf8').split('\n').filter(l => l.startsWith('# diary0324')).map(l =>
+      l.replace(/^# diary0324: /, '').replace(/^# diary0324_row: /, '').replace(/^# diary0324_sequence: OK$/, 'SEQUENCE_OK')).join('\n');
+  } finally { fs.rmSync(plain); }
+};
+const diaryState = database => {
+  const r = spawnSync('psql', [`${BASE}/${database}`, '-X', '-Atq', '-v', 'ON_ERROR_STOP=1', '-f', path.join(ROOT, 'db/ops/backup-diary-state.sql')], {encoding:'utf8'});
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout.trim();
+};
+
+const diaryActor = id => `set role authenticated; select set_config('request.jwt.claims','{"sub":"90510000-0000-0000-0000-0000000000${id}","role":"authenticated"}',false); select set_config('request.jwt.claim.sub','90510000-0000-0000-0000-0000000000${id}',false);`;
+const diaryClub='90510000-0000-0000-0000-000000000001';
+const diaryCamp='90510000-0000-0000-0000-000000000020';
+const diaryPlayer='90510000-0000-0000-0000-000000000040';
+
+test('0324 + 0240: encrypted archive restores actual owner registry, two immutable diary versions, audit, outbox and ACL', { skip: diarySkip }, () => {
+  const f=freshDump('diary-history',DIARY);
+  const expected=diaryMetadata(f);
+  const ownerExpected=registryState(DIARY);
+  assert.match(expected,/^PRESENT\|[0-9a-f]{64}\n/);
+  assert.match(expected,/^publications\|2\|[0-9a-f]{64}$/m);
+  assert.match(expected,/^snapshots\|2\|[0-9a-f]{64}$/m);
+  assert.match(expected,/^audit\|7\|[0-9a-f]{64}$/m);
+  assert.match(expected,/^outbox\|2\|[0-9a-f]{64}$/m);
+  assert.equal(diaryState(DIARY),expected);
+  assert.match(ownerExpected,/^PRESENT\|5\|[0-9a-f]{64}\|6\|[0-9a-f]{64}$/);
+  const clear=clearCopy(f);
+  try {
+    const toc=spawnSync('pg_restore',['-l',clear],{encoding:'utf8'});
+    assert.equal(toc.status,0,toc.stderr);
+    assert.equal((toc.stdout.match(/ TABLE DATA diary /g)??[]).length,14);
+    assert.doesNotMatch(toc.stdout,/ TABLE(?: DATA)? owner_private /);
+  } finally {fs.rmSync(clear,{force:true});}
+  const result=restore(f,{KEEP_RESTORE_DB:'1'});
+  assert.equal(result.status,0,result.stdout+result.stderr);
+  assert.match(result.stdout,/реестр прав владельца 0240, исходный аудит и закрытые права восстановлены/);
+  assert.match(result.stdout,/история и закрытые права дневника 0324 восстановлены/);
+  const [db]=ownLeftovers(); assert.ok(db);
+  const scalar=sql=>psql(db,sql).split('\n').at(-1);
+  try {
+    assert.equal(registryState(db),ownerExpected,'owner grant registry and original public owner audit preserved exactly');
+    assert.equal(diaryState(db),expected,'all diary rows and contract preserved exactly');
+    assert.deepEqual(JSON.parse(scalar(`${diaryActor('11')} select public.owner_me()`)),{is_owner:true,club_ids:[diaryClub]});
+    assert.equal(scalar(`${diaryActor('11')} select public.camp_diary_read('${diaryCamp}')->>'role'`),'owner');
+    assert.equal(scalar(`${diaryActor('11')} select public.camp_diary_read('${diaryCamp}')->>'version'`),'2');
+    assert.throws(()=>scalar(`${registryActor('11')} select public.camp_diary_read('${diaryCamp}')`),/forbidden/);
+    assert.throws(()=>scalar(`${diaryActor('17')} select public.camp_diary_read('${diaryCamp}')`),/forbidden/);
+    assert.equal(scalar(`${diaryActor('14')} select (public.camp_diary_family('${diaryCamp}')#>>'{children,0,results,0,value}')::numeric::int`),'4');
+    assert.equal(scalar(`${diaryActor('14')} select jsonb_array_length(public.camp_diary_family('${diaryCamp}')->'children')`),'1');
+    assert.equal(scalar(`${diaryActor('14')} select coalesce((public.camp_diary_family('${diaryCamp}')#>'{children,0,results,0}') ? 'average',false) or coalesce((public.camp_diary_family('${diaryCamp}')#>'{children,0,results,0}') ? 'best',false)`),'f');
+    assert.throws(()=>scalar(`${diaryActor('14')} select public.camp_diary_read('${diaryCamp}')`),/forbidden/);
+    assert.equal(scalar("select string_agg((results#>>'{0,value}')::numeric::int::text,',' order by version) from diary.snapshots"),'3,4');
+    assert.throws(()=>scalar("update diary.snapshots set results='[]'"),/immutable diary history/);
+    assert.equal(scalar("select has_schema_privilege('authenticated','diary','usage') or has_table_privilege('authenticated','diary.snapshots','select')"),'f');
+    assert.equal(scalar("select (select case when is_called then last_value+1 else last_value end from diary.categories_seq_seq) > (select max(seq) from diary.categories)"),'t');
+    assert.equal(scalar("select count(*) from diary.outbox"),'2');
+    assert.equal(scalar("select count(*) from public.notifications where kind='camp_diary'"),'2');
+    const pf=spawnSync('psql',[`${BASE}/${db}`,'-X','-Atq','-v','ON_ERROR_STOP=1','-f',path.join(ROOT,'db/ops/preflight.sql')],{encoding:'utf8'});
+    assert.equal(pf.status,0,pf.stderr);
+    assert.deepEqual(pf.stdout.split(/\r?\n/).filter(line=>line.startsWith('0324_camp_diary|')),['0324_camp_diary|t|APPLIED|']);
+  } finally {psql('postgres',`drop database "${db}"`);}
+});
+
+test('0324: registry, public audit, and diary publication from one snapshot even with concurrent v3 publication', { skip: diarySkip }, () => {
+  psql('postgres',`create database ${DIARY_CONCUR} template ${DIARY}`);diaryConcurCreated=true;
+  const before=diaryState(DIARY_CONCUR),ownerBefore=registryState(DIARY_CONCUR);
+  const shim=path.join(tmp,'diary-snapshot-shim');fs.mkdirSync(shim);
+  const pgDump=spawnSync('bash',['-c','command -v pg_dump'],{encoding:'utf8'}).stdout.trim();
+  fs.writeFileSync(path.join(shim,'pg_dump'),`#!/bin/bash
+set -euo pipefail
+for arg in "$@"; do
+  if [[ "$arg" == --table=owner_private.grants ]]; then
+    psql '${BASE}/${DIARY_CONCUR}' -Xq -v ON_ERROR_STOP=1 >&2 <<'SQL'
+${diaryActor('11')}
+select public.camp_diary_write('${diaryCamp}',(public.camp_diary_read('${diaryCamp}')->>'revision')::int,gen_random_uuid(),'correct','{"reason":"Synthetic concurrent correction"}');
+select public.camp_diary_write('${diaryCamp}',(public.camp_diary_read('${diaryCamp}')->>'revision')::int,gen_random_uuid(),'publish','{"acknowledge_warnings":true}');
+reset role;
+update owner_private.grants set revoked_at=clock_timestamp(),revoked_by='Synthetic concurrent registry revoke' where id='02400000-0000-0000-0000-000000000021';
+SQL
+  fi
+done
+exec "${pgDump}" "$@"
+`,{mode:0o755});
+  try {
+    const f=freshDump('diary-concurrent',DIARY_CONCUR,shim);
+    assert.equal(diaryMetadata(f),before);
+    assert.equal(psql(DIARY_CONCUR,"select count(*) from diary.publications"),'3');
+    assert.match(registryState(DIARY_CONCUR),/^PRESENT\|5\|[0-9a-f]{64}\|7\|[0-9a-f]{64}$/);
+    assert.notEqual(registryState(DIARY_CONCUR),ownerBefore);
+    const r=restore(f,{KEEP_RESTORE_DB:'1'});assert.equal(r.status,0,r.stdout+r.stderr);
+    const [db]=ownLeftovers();assert.ok(db);
+    try {
+      assert.equal(diaryState(db),before);
+      assert.equal(registryState(db),ownerBefore);
+      assert.equal(psql(db,"select count(*) from diary.publications"),'2');
+      assert.equal(psql(db,"select count(*) from public.notifications where kind='camp_diary'"),'2');
+      assert.equal(psql(db,"select count(*) from public.audit_log where entity='owner_grant' or action in ('owner_grant.insert','owner_grant.revoke')"),'6');
+      assert.equal(psql(db,`${registryActor('11')} select public.owner_me()->>'is_owner'`).split('\n').at(-1),'true');
+    } finally {psql('postgres',`drop database "${db}"`);}
+  } finally {
+    if(diaryConcurCreated){psql('postgres',`drop database "${DIARY_CONCUR}"`);diaryConcurCreated=false;}
+  }
+});
+
+test('0324: missing/corrupt registry, or tampered diary hash, cannot report restore success', { skip: diarySkip }, () => {
+  for(const kind of ['missing','corrupt','diary-wrong-hash']) {
+    const f=freshDump('diary-dependency-'+kind,DIARY);
+    if(kind==='missing') fs.rmSync(part(f,'ownergrants0240'));
+    if(kind==='corrupt') fs.writeFileSync(part(f,'ownergrants0240'),'synthetic corrupt archive');
+    if(kind==='diary-wrong-hash') replaceManifest(f,m=>m.replace(/^# diary0324_row: snapshots\|2\|[0-9a-f]{64}$/m,'# diary0324_row: snapshots|2|'+'0'.repeat(64)));
+    const r=restore(f,{KEEP_RESTORE_DB:'1'});
+    assert.equal(r.status,1,r.stdout+r.stderr);
+    assert.doesNotMatch(r.stdout,/ПРОЙДЕНО/);
+    assert.deepEqual(ownLeftovers(),[]);
+  }
+});
+test('0324: partial ACL and missing diary manifest refuse backup/restore before success', { skip: diarySkip }, () => {
+  psql(DIARY, 'grant select on diary.books to authenticated');
+  try {
+    const dir = path.join(tmp, 'diary-drift');
+    const r = dump(dir, {}, undefined, DIARY);
+    assert.equal(r.status,2,r.stdout+r.stderr);
+    assert.match(r.stderr,/контур 0324 неполон/);
+    assert.deepEqual(listFiles(dir),[]);
+  } finally { psql(DIARY, 'revoke select on diary.books from authenticated'); }
+  const f = freshDump('diary-undeclared', DIARY);
+  replaceManifest(f, m => m.replace(/^# diary0324.*\n/gm,''));
+  const r = restore(f);
+  assert.equal(r.status,1,r.stdout+r.stderr);
+  assert.match(r.stderr,/0324 без подтвержденного контура/);
+  assert.deepEqual(ownLeftovers(),[]);
+});
+
+test('0324: soft disabled archive retains immutable history but cannot resume old outbox', { skip: diarySkip }, () => {
+  const p = spawnSync('psql', [`${BASE}/${DIARY}`, '-X','-Atq','-v','ON_ERROR_STOP=1','-f',path.join(ROOT,'db/ops/rollback-0324-camp-diary.sql')],{encoding:'utf8'});
+  assert.equal(p.status,0,p.stderr);
+  const f = freshDump('diary-disabled', DIARY);
+  const m = diaryMetadata(f);
+  const r = restore(f,{KEEP_RESTORE_DB:'1'});assert.equal(r.status,0,r.stdout+r.stderr);
+  const [db] = ownLeftovers();assert.ok(db);
+  try {
+    assert.equal(diaryState(db),m);
+    assert.deepEqual(JSON.parse(psql(db,`${diaryActor('11')} select public.owner_me()`).split('\n').at(-1)),{is_owner:true,club_ids:[diaryClub]});
+    assert.throws(()=>psql(db,`${diaryActor('11')} select public.camp_diary_read('${diaryCamp}')`),/permission denied/);
+    assert.equal(psql(db,"select count(*) from diary.publications"),'2');
+  } finally {psql('postgres',`drop database "${db}"`);}
+  assert.match(m,/^DISABLED\|[0-9a-f]{64}/);
+  assert.match(m,/^publications\|2\|/m);
+  assert.match(m,/^outbox\|2\|/m);
+  assert.equal(psql(DIARY,"select count(*) from public.notifications where kind='camp_diary' and state='pending'"),'0');
+  const re = spawnSync('psql', [`${BASE}/${DIARY}`, '-X','-Atq','-v','ON_ERROR_STOP=1','-f',path.join(ROOT,'db/ops/resume-0324-camp-diary.sql')],{encoding:'utf8'});
+  assert.equal(re.status,0,re.stderr);
+  assert.match(diaryState(DIARY),/^PRESENT\|/);
+  assert.equal(psql(DIARY,"select count(*) from public.notifications where kind='camp_diary' and state='pending'"),'0');
+  assert.equal(psql(DIARY,"select count(*) from diary.publications"),'2');
 });

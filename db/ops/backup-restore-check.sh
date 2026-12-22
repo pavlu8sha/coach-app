@@ -30,6 +30,8 @@ PSQL="$(pgtool psql)"; PG_RESTORE="$(pgtool pg_restore)"
 . "$SCRIPT_DIR/backup-waiver-common.sh"
 # shellcheck source=backup-owner-grants-common.sh
 . "$SCRIPT_DIR/backup-owner-grants-common.sh"
+# shellcheck source=backup-diary-common.sh
+. "$SCRIPT_DIR/backup-diary-common.sh"
 
 hash_file() {
   local d b; d="$(dirname "$1")"; b="$(basename "$1")"
@@ -167,6 +169,16 @@ case "$owner_status" in
   *) fail "неизвестный формат реестра 0240" ;;
 esac
 
+# A legacy archive without diary metadata must not contain any part of diary.
+diary_expected="$(diary_manifest_read "$mf")" || fail "неверные метаданные контура 0324"
+diary_state_valid "$diary_expected" || fail "неполные метаданные контура 0324"
+if [ "$diary_expected" = ABSENT ]; then
+  if diary_toc_marker "$work/main.toc"; then fail "архив содержит 0324 без подтвержденного контура"; fi
+else
+  diary_toc_ok "$work/main.toc" || fail "архив не содержит полного контура 0324"
+  [ "$owner_status" = present ] || fail "дневник 0324 требует полного реестра прав 0240"
+fi
+
 # ---- 3. Восстановление в локальную базу ----
 "$PSQL" "$TEST_PG_URL/postgres" -X -q -v ON_ERROR_STOP=1 \
   -c "create database \"$DB\"" || die "не удалось создать новую базу $DB (существующие базы не трогаются)"
@@ -256,6 +268,12 @@ if [ "$owner_status" = present ]; then
 else
   [ "$owner_restored" = ABSENT ] || fail "в восстановленном архиве есть признаки реестра 0240 без закрытого компонента"
 fi
+
+diary_restored="$("$PSQL" "$localdb" -X -Atq -v ON_ERROR_STOP=1 -f "$SCRIPT_DIR/backup-diary-state.sql" 2>"$work/restore-diary-state.log")" \
+  || fail "не удалось проверить восстановленный контур 0324"
+diary_state_valid "$diary_restored" || fail "восстановленный контур 0324 неполон или его права изменены"
+[ "$diary_restored" = "$diary_expected" ] || fail "контрольные суммы, состав или права дневника 0324 не совпадают"
+if [ "$diary_expected" != ABSENT ]; then echo "ok - история и закрытые права дневника 0324 восстановлены"; fi
 
 # ---- 4. Сверка счётчиков строк с manifest ----
 "$PSQL" "$TEST_PG_URL/$DB" -X -Atq -f "$SCRIPT_DIR/backup-manifest-counts.sql" | sort > "$work/restored.counts"
