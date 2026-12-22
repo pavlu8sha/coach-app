@@ -24,6 +24,8 @@ const rnd = Math.random().toString(16).slice(2, 8);
 const SRC = `kickstart_it_src_${rnd}`;
 const PRE = `kickstart_it_pre_${rnd}`;
 const MIGRATION = 'db/migrations/0351_service_waive.sql';
+// Пакет второго клуба (#1236) пересоздаёт функции, тела которых 0351 сверяет дословно: в проде он применяется после 0351.
+const CLUB_STACK = /\/(0359|036[01237]|0368|037[6-9]|038[0-4]|0387)_/;
 const canonical = /create function public\.service_waive_state\(/.test(fs.readFileSync(path.join(ROOT, MIGRATION), 'utf8'));
 const waiverSkip = skip || (!canonical && '0351 canonical migration pending; legacy refusal tested separately');
 const BYSTANDERS = ['kickstart_restore_check', `kickstart_restore_check_bystander_${rnd}`];
@@ -73,11 +75,12 @@ before(() => {
   };
   // Deployed database still has no 0351. Exercise the historical migration separately
   // and prove it is refused, never treat a publicly stored waiver as canonical.
-  for (const f of files.filter(f => f !== MIGRATION)) apply(PRE, f);
+  for (const f of files.filter(f => f !== MIGRATION && !CLUB_STACK.test(f))) apply(PRE, f);
   psql(PRE, 'create table public.t(id int); insert into public.t select generate_series(1, 3);');
   psql('postgres', `create database ${SRC} template ${PRE}`);
   if (canonical) {
     apply(SRC, MIGRATION);
+    for (const f of files.filter(f => CLUB_STACK.test(f))) apply(SRC, f); // копия и восстановление проверяются вместе с пакетом
     const fixture = fs.readFileSync(path.join(ROOT, 'db/tests/rls_service_waive_privacy_test.sql'), 'utf8');
     psql(SRC, fixture.slice(fixture.indexOf('insert into public.clubs'), fixture.indexOf('create function pg_temp.as_actor')));
     psql(SRC, `
