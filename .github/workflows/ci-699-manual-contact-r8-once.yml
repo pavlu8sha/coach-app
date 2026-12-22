@@ -1,0 +1,47 @@
+name: Isolated exact manual contact contract proof (#699)
+on:
+  push:
+    branches: [ci/699-manual-contact-r8-contract-20261222]
+permissions:
+  contents: read
+jobs:
+  exact-contract-full-backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 35f85be60df688adcd0ea5de12a49c25c4686ee2
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact candidate and reviewed base
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "35f85be60df688adcd0ea5de12a49c25c4686ee2"
+          git merge-base --is-ancestor "85dd51e7f794a15149be06ac4a3d07eb537db195" HEAD
+          echo "candidate=35f85be60df688adcd0ea5de12a49c25c4686ee2 base=85dd51e7f794a15149be06ac4a3d07eb537db195"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Parser regression tests
+        run: |
+          node --test tests/db-contracts.test.mjs
+          bash -n scripts/check-db-contracts.sh
+      - name: Local PostgreSQL and pgTAP
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-contrib postgresql-*-pgtap
+          sudo systemctl start postgresql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create role runner superuser login"
+      - name: Compare exact public schema contracts
+        env:
+          DB_CONTRACT_BASE_SHA: 85dd51e7f794a15149be06ac4a3d07eb537db195
+          PGHOST: /var/run/postgresql
+          PGUSER: runner
+        run: scripts/check-db-contracts.sh
+      - name: Full migrations and pgTAP
+        run: PSQL="psql -h /var/run/postgresql -U runner" scripts/run-db-tests.sh
+      - name: Local encrypted backup
+        run: |
+          sudo apt-get install -y age
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "alter role runner password 'ci-only'"
+          BACKUP_IT_PG_URL=postgresql://runner@localhost:5432 PGPASSWORD=ci-only node --test tests/ops/backup-integration.test.mjs
