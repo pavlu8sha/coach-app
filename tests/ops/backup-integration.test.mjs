@@ -23,11 +23,13 @@ const skip = !BASE ? 'BACKUP_IT_PG_URL не задан'
 const rnd = Math.random().toString(16).slice(2, 8);
 const SRC = `kickstart_it_src_${rnd}`;
 const PRE = `kickstart_it_pre_${rnd}`;
+const OWNER = `kickstart_it_owner_${rnd}`;
 const MIGRATION = 'db/migrations/0351_service_waive.sql';
 const canonical = /create function public\.service_waive_state\(/.test(fs.readFileSync(path.join(ROOT, MIGRATION), 'utf8'));
 const waiverSkip = skip || (!canonical && '0351 canonical migration pending; legacy refusal tested separately');
 const BYSTANDERS = ['kickstart_restore_check', `kickstart_restore_check_bystander_${rnd}`];
 let tmp, key, recipient;
+let ownerCreated = false;
 const player = '35000000-0000-0000-0000-000000000031';
 const extra = '35000000-0000-0000-0000-000000000041';
 const own = '35000000-0000-0000-0000-000000000042';
@@ -75,6 +77,10 @@ before(() => {
   // and prove it is refused, never treat a publicly stored waiver as canonical.
   for (const f of files.filter(f => f !== MIGRATION)) apply(PRE, f);
   psql(PRE, 'create table public.t(id int); insert into public.t select generate_series(1, 3);');
+  apply(PRE, 'db/tests/backup_owner_grants_fixture.sql');
+  psql('postgres', `create database ${OWNER} template ${PRE}`);
+  ownerCreated = true;
+  psql(OWNER, "create table owner_private.unapproved_registry_witness(v text);insert into owner_private.unapproved_registry_witness values ('MUST_NOT_ENTER_OWNER_ARCHIVE')");
   psql('postgres', `create database ${SRC} template ${PRE}`);
   if (canonical) {
     apply(SRC, MIGRATION);
@@ -96,7 +102,7 @@ before(() => {
 
 after(() => {
   if (skip) return;
-  for (const d of [SRC, PRE, ...BYSTANDERS, ...ownLeftovers()]) psql('postgres', `drop database if exists "${d}"`);
+  for (const d of [SRC, PRE, ...(ownerCreated ? [OWNER] : []), ...BYSTANDERS, ...ownLeftovers()]) psql('postgres', `drop database if exists "${d}"`);
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
@@ -108,12 +114,12 @@ test('дамп: в каталоге копий только файлы age, от
   const all = listFiles(dir);
   const files = all.filter(f => !f.startsWith('weekly' + path.sep) && !f.startsWith('weekly/'));
   const weekly = all.filter(f => !files.includes(f));
-  const size = canonical ? 3 : 2;
+  const size = canonical ? 4 : 3;
   assert.equal(files.length, size, all.join(','));
   assert.ok(weekly.length === 0 || weekly.length === size, 'weekly: ' + weekly.join(','));
   if (new Date().getDay() === 0) assert.equal(weekly.length, size, 'воскресенье: весь комплект должен дублироваться в weekly/');
   for (const f of all) {
-    assert.match(f, /\.(dump|manifest|waiver0351)\.age$/);
+    assert.match(f, /\.(dump|manifest|waiver0351|ownergrants0240)\.age$/);
     assert.equal(fs.readFileSync(path.join(dir, f)).subarray(0, 21).toString(), 'age-encryption.org/v1');
   }
   assert.deepEqual(r.tmpLeft, [], 'временная папка с открытым дампом удалена');
@@ -299,7 +305,7 @@ exec "${pgDump}" "$@"
       assert.equal(scalar(`${actor('14')} select sum(waived)||'|'||sum(debt)||'|'||sum(confirmed_paid) from public.parent_dues_with_payment_status() where kind in ('extra','own_visit');`), '50.00|0|0');
       assert.equal(scalar("select count(*) from owner_private.service_waiver_audit"), '2');
       assert.equal(scalar("select count(*) from public.audit_log where action='service_waive' and after ? 'comment'"), '0');
-      assert.equal(scalar("select to_regclass('owner_private.unapproved_finance_witness') is null and to_regclass('owner_private.grants') is null and to_regclass('owner_private.expenses') is null"), 't');
+      assert.equal(scalar("select to_regclass('owner_private.unapproved_finance_witness') is null and to_regclass('owner_private.grants') is not null and to_regclass('owner_private.expenses') is null"), 't');
       assert.throws(() => scalar(`update public.extra_bookings set paid=false where session_id='${extra}';`), /active waiver must be reopened/);
       scalar(`${admin} select public.own_visit_set_paid('${own}','${player}',false);`);
       assert.equal(scalar('select count(*) from owner_private.service_waiver_audit'), '3');
@@ -339,7 +345,7 @@ test('ротация удаляет старый комплект целиком
   const dir = path.join(tmp, 'rotation');
   fs.mkdirSync(path.join(dir, 'daily'), { recursive: true });
   const base = path.join(dir, 'daily', 'kickstart-2000-01-01_0000');
-  for (const ext of ['dump.age','manifest.age','waiver0351.age']) fs.writeFileSync(base + '.' + ext, 'synthetic fixture');
+  for (const ext of ['dump.age','manifest.age','waiver0351.age','ownergrants0240.age']) fs.writeFileSync(base + '.' + ext, 'synthetic fixture');
   fs.utimesSync(base + '.dump.age', new Date(2000,0,1), new Date(2000,0,1));
   const r = dump(dir);
   assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -411,4 +417,120 @@ test('частичный 0351 в старом архиве без TOC-марке
   assert.doesNotMatch(r.stdout, /ПРОЙДЕНО/);
   bystandersIntact();
   assert.deepEqual(ownLeftovers(), []);
+});
+
+const registryActor = id => `set role authenticated; select set_config('request.jwt.claims','{"sub":"02400000-0000-0000-0000-0000000000${id}","role":"authenticated"}',false); select set_config('request.jwt.claim.sub','02400000-0000-0000-0000-0000000000${id}',false);`;
+const registryState = database => {
+  const r = spawnSync('psql',[ `${BASE}/${database}`,'-X','-Atq','-v','ON_ERROR_STOP=1','-f',path.join(ROOT,'db/ops/backup-owner-grants-state.sql') ],{encoding:'utf8'});
+  assert.equal(r.status,0,r.stderr); return r.stdout.trim();
+};
+
+test('0240: same snapshot, encrypted registry-only companion, exact audit and restored owner scope', { skip }, () => {
+  const shim = path.join(tmp,'owner-snapshot-shim');
+  fs.mkdirSync(shim);
+  const pgDump = spawnSync('bash',['-c','command -v pg_dump'],{encoding:'utf8'}).stdout.trim();
+  const before = registryState(OWNER);
+  assert.match(before,/^PRESENT\|4\|[0-9a-f]{64}\|5\|[0-9a-f]{64}$/);
+  // Revoke after exported snapshot starts but before the private and public pg_dump.
+  fs.writeFileSync(path.join(shim,'pg_dump'), `#!/bin/bash
+set -euo pipefail
+for arg in "$@"; do
+  if [[ "$arg" == --table=owner_private.grants ]]; then
+    psql '${BASE}/${OWNER}' -Xq -v ON_ERROR_STOP=1 >&2 -c "update owner_private.grants set revoked_at=clock_timestamp(),revoked_by='Synthetic concurrent revoke' where id='02400000-0000-0000-0000-000000000021'"
+  fi
+done
+exec "${pgDump}" "$@"
+`,{mode:0o755});
+  const f = freshDump('owner-snapshot',OWNER,shim);
+  assert.match(registryState(OWNER),/^PRESENT\|4\|[0-9a-f]{64}\|6\|[0-9a-f]{64}$/);
+  assert.equal(psql(OWNER,`${registryActor('11')} select public.owner_me()->>'is_owner'`).split('\n').at(-1),'false');
+  const clear=clearCopy(part(f,'ownergrants0240'));
+  try {
+    const toc=spawnSync('pg_restore',['-l',clear],{encoding:'utf8'});
+    assert.equal(toc.status,0,toc.stderr);
+    assert.deepEqual(toc.stdout.split('\n').filter(l=>l.includes(' TABLE DATA ')).map(l=>l.trim().split(/\s+/)[6]),['grants']);
+    assert.doesNotMatch(toc.stdout,/expenses|salary|cash|waivers|unapproved_registry_witness/);
+  } finally { fs.rmSync(clear); }
+  const result=restore(f,{KEEP_RESTORE_DB:'1'});
+  assert.equal(result.status,0,result.stdout+result.stderr);
+  assert.match(result.stdout,/реестр прав владельца 0240, исходный аудит и закрытые права восстановлены/);
+  assert.doesNotMatch(result.stdout+result.stderr,/Synthetic private registry note/);
+  const [db]=ownLeftovers(); assert.ok(db);
+  try {
+    assert.equal(registryState(db),before);
+    const scalar=sql=>psql(db,sql).split('\n').at(-1);
+    assert.deepEqual(JSON.parse(scalar(`${registryActor('11')} select public.owner_me()`)),{is_owner:true,club_ids:['02400000-0000-0000-0000-000000000001']});
+    assert.deepEqual(JSON.parse(scalar(`${registryActor('12')} select public.owner_me()`)),{is_owner:true,club_ids:['02400000-0000-0000-0000-000000000002']});
+    for(const id of ['13','14','15']) assert.deepEqual(JSON.parse(scalar(`${registryActor(id)} select public.owner_me()`)),{is_owner:false,club_ids:[]});
+    assert.throws(()=>scalar(`${registryActor('11')} select * from owner_private.grants`),/permission denied/);
+    assert.throws(()=>scalar(`${registryActor('11')} select owner_private.is_owner('02400000-0000-0000-0000-000000000001')`),/permission denied/);
+    assert.throws(()=>scalar('set role anon; select public.owner_me()'),/permission denied/);
+    assert.throws(()=>scalar('set role service_role; select public.owner_me()'),/permission denied/);
+    // Internal helper tested as the isolated DB owner with the same JWT actor, no financial RPC/read.
+    assert.equal(scalar(`select set_config('request.jwt.claim.sub','02400000-0000-0000-0000-000000000011',false); select owner_private.is_owner('02400000-0000-0000-0000-000000000001') and not owner_private.is_owner('02400000-0000-0000-0000-000000000002')`),'t');
+    assert.throws(()=>scalar(`select set_config('request.jwt.claim.sub','02400000-0000-0000-0000-000000000011',false); select owner_private.require_owner('02400000-0000-0000-0000-000000000002')`),/forbidden/);
+    assert.throws(()=>scalar("delete from owner_private.grants"),/append-only/);
+    assert.throws(()=>scalar("truncate owner_private.grants"),/append-only/);
+    assert.throws(()=>scalar("update owner_private.grants set note='synthetic rewrite'"),/only revocation/);
+    assert.equal(scalar("select count(*) from public.audit_log where entity='owner_grant' or action in ('owner_grant.insert','owner_grant.revoke')"),'5');
+    assert.equal(scalar("select to_regclass('owner_private.unapproved_registry_witness') is null and to_regclass('owner_private.expenses') is null"),'t');
+  } finally { psql('postgres',`drop database "${db}"`); }
+});
+
+test('0240: direct client grant and extra source column abort all encrypted parts', { skip }, () => {
+  for (const [name,add,undo] of [
+    ['grant','grant select on owner_private.grants to authenticated','revoke select on owner_private.grants from authenticated'],
+    ['column','alter table owner_private.grants add column unrelated text','alter table owner_private.grants drop column unrelated'],
+  ]) {
+    psql(PRE,add);
+    try {
+      const dir=path.join(tmp,'owner-drift-'+name);
+      const r=dump(dir,{},undefined,PRE);
+      assert.equal(r.status,2,r.stdout+r.stderr);
+      assert.match(r.stderr,/реестр прав 0240 неполон/);
+      assert.deepEqual(listFiles(dir),[]);
+      assert.deepEqual(r.tmpLeft,[]);
+    } finally {psql(PRE,undo);}
+  }
+});
+
+test('0240: missing/undeclared/corrupt or wrong-checksum registry archive is refused', { skip }, () => {
+  for(const kind of ['missing','undeclared','wrong-sha','wrong-rows','rogue']) {
+    const f=freshDump('owner-bad-'+kind,PRE);
+    const side=part(f,'ownergrants0240');
+    if(kind==='missing')fs.rmSync(side);
+    if(kind==='undeclared'){fs.rmSync(side);replaceManifest(f,m=>m.replace(/^# ownergrants0240.*\n/gm,''));}
+    if(kind==='wrong-sha')replaceManifest(f,m=>m.replace(/^# ownergrants0240_sha256: .+$/m,'# ownergrants0240_sha256: '+'0'.repeat(64)));
+    if(kind==='wrong-rows')replaceManifest(f,m=>m.replace(/^# ownergrants0240_rows: .+$/m,'# ownergrants0240_rows: 9|'+'0'.repeat(64)+'|9|'+'0'.repeat(64)));
+    if(kind==='rogue'){
+      const raw=path.join(tmp,'owner-rogue.dump');
+      try {
+        const d=spawnSync('pg_dump',[`${BASE}/${OWNER}`,'-Fc','--table=owner_private.unapproved_registry_witness','-f',raw],{encoding:'utf8'});
+        assert.equal(d.status,0,d.stderr);
+        const sha=createHash('sha256').update(fs.readFileSync(raw)).digest('hex');
+        encryptCopy(raw,side);
+        replaceManifest(f,m=>m.replace(/^# ownergrants0240_sha256: .+$/m,'# ownergrants0240_sha256: '+sha));
+      } finally {fs.rmSync(raw,{force:true});}
+    }
+    const r=restore(f,{KEEP_RESTORE_DB:'1'});
+    assert.equal(r.status,1,r.stdout+r.stderr);
+    assert.doesNotMatch(r.stdout,/ПРОЙДЕНО/);
+    assert.deepEqual(ownLeftovers(),[]);
+  }
+});
+
+test('0240: encryption failure publishes no part and clears temp files', { skip }, () => {
+  const shim=path.join(tmp,'owner-age-failure');
+  fs.mkdirSync(shim);
+  const age=spawnSync('bash',['-c','command -v age'],{encoding:'utf8'}).stdout.trim();
+  fs.writeFileSync(path.join(shim,'age'),`#!/bin/sh
+for arg in "$@"; do case "$arg" in *.ownergrants0240.age.partial) : > "$arg"; exit 1;; esac; done
+exec "${age}" "$@"
+`,{mode:0o755});
+  const dir=path.join(tmp,'owner-age-failure-out');
+  const r=dump(dir,{},shim,PRE);
+  assert.equal(r.status,2,r.stdout+r.stderr);
+  assert.match(r.stderr,/age не зашифровал реестр прав 0240/);
+  assert.deepEqual(listFiles(dir),[]);
+  assert.deepEqual(r.tmpLeft,[]);
 });
