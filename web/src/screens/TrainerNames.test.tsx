@@ -113,7 +113,7 @@ describe('Имя в учете в реестре (Р2, Р6, Р12, Р13)', () => 
     render(<TrainerRegistry />);
     expect(await screen.findByText(/В учете: Паша/)).toBeInTheDocument();
     expect(screen.getByText(/Нет имени в учете: в списках выбора не появится/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Архив' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Архив' }));
     expect(screen.getByText(/Имя осталось в расписании: 2/)).toBeInTheDocument();
   });
 

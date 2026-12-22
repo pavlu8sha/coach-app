@@ -167,10 +167,10 @@ describe('«Учет тренеров»', () => {
     render(<TrainerLog />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Месяц' }));
     await waitFor(() => {
-      const select = screen.getByLabelText('Месяц') as HTMLSelectElement;
+      const select = screen.getByRole('combobox', { name: 'Месяц' }) as HTMLSelectElement;
       expect(select.options).toHaveLength(3);
     });
-    const select = screen.getByLabelText('Месяц') as HTMLSelectElement;
+    const select = screen.getByRole('combobox', { name: 'Месяц' }) as HTMLSelectElement;
     expect(select.options[select.options.length - 1].value).toBe(iso.slice(0, 7));
   });
 });

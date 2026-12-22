@@ -120,7 +120,7 @@ export default function IndTemplates() {
             <label className="field">{tr('Начало')}<input type="time" value={form.start} onChange={e => setForm(f => ({ ...f, start: e.target.value }))} /></label>
             <label className="field">{tr('Окончание (необязательно)')}<input type="time" value={form.end} onChange={e => setForm(f => ({ ...f, end: e.target.value }))} /></label>
           </div>
-          <Segmented label={tr('Тип тренировки')} value={form.gk ? 'gk' : 'ind'} onChange={v => setForm(f => ({ ...f, gk: v === 'gk' }))} items={[{ value: 'ind', label: tr('Индивидуальные') }, { value: 'gk', label: tr('Вратари') }]} />
+          <Segmented mode="filter" label={tr('Тип тренировки')} value={form.gk ? 'gk' : 'ind'} onChange={v => setForm(f => ({ ...f, gk: v === 'gk' }))} items={[{ value: 'ind', label: tr('Индивидуальные') }, { value: 'gk', label: tr('Вратари') }]} />
           <SwitchRow id="tpl-active" label={tr('Шаблон активен')} checked={form.active} onChange={v => setForm(f => ({ ...f, active: v }))} />
           <div className="ks-actions ks-form-actions">
             <button type="submit" className="ks-btn" disabled={busy === 'save'}>{editing ? tr('Сохранить') : tr('Создать')}</button>

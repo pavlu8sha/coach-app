@@ -417,6 +417,8 @@ preflight_partial "без 0337" '0337_match_fee_save' 0337_match_fee_save
 preflight_partial "без 0349" '0349_group_has_subscription' 0349_group_has_subscription
 # 0354 (#969, дети родителя в результате рассылки): на базе без нее строка 0354 дает NOT_APPLIED, preflight не падает.
 preflight_partial "без 0354" '0354_camp_broadcast_recipient_children' 0354_camp_broadcast_recipient_children
+# 0385 (цвет клуба): на базе без нее строка 0385 дает NOT_APPLIED, preflight не падает.
+preflight_partial "без 0385" '0385_club_brand_color' 0385_club_brand_color
 # Откат 0289 (ревью #1101, P2): тела пяти функций и триггер очереди совпадают с базой без 0289, колонки и функций нет;
 # повторное применение возвращает APPLIED и тесты 0289 проходят.
 echo "== rollback 0289 (db/ops/rollback-0289-ind-session-capacity.sql)"
@@ -1338,5 +1340,27 @@ if [ "$(st354)" = APPLIED ] \
   echo "ok - rollback 0354 вернул результат рассылки из 0172, preflight NOT_APPLIED; повторное применение дает APPLIED и тест рассылок проходит"
 else echo "${out354:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0354 не отработал (0354=$(st354))"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb354"
+# Откат 0385 (цвет клуба): сохраненный цвет удален, 0321 остается APPLIED; повторное применение возвращает APPLIED и тест проходит.
+echo "== rollback 0385 (db/ops/rollback-0385-club-brand-color.sql)"
+rb385="${DB}_rb385"
+$PSQL -q -d postgres -c "drop database if exists $rb385" -c "create database $rb385"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb385" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$rb385" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0385: миграция $f не применилась"; fail=1; }
+done
+st385() { $PSQL -q -At -d "$rb385" -f db/ops/preflight.sql | awk -F'|' -v m="$1" '$1 == m {print $3}'; }
+if [ "$(st385 0385_club_brand_color)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb385" -c "with c as (insert into clubs(name) values ('rb385') returning id) insert into club_settings(club_id,key,scope,value) select id,'brand.color','','#c8102e' from c" >/dev/null \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb385" -f db/ops/rollback-0385-club-brand-color.sql >/dev/null 2>&1 \
+   && [ "$(st385 0385_club_brand_color)" = NOT_APPLIED ] && [ "$(st385 0321_club_settings_audit)" = APPLIED ] \
+   && [ "$($PSQL -q -At -d "$rb385" -c "select count(*) from club_settings where key='brand.color'")" = 0 ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb385" -f db/migrations/0385_club_brand_color.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb385" -f db/migrations/0385_club_brand_color.sql >/dev/null 2>&1 \
+   && [ "$(st385 0385_club_brand_color)" = APPLIED ] \
+   && out385=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$rb385" -f db/tests/club_brand_color_test.sql 2>&1) \
+   && ! printf '%s\n' "$out385" | grep '^not ok' >/dev/null && printf '%s\n' "$out385" | grep '^ok' >/dev/null; then
+  echo "ok - rollback 0385 убрал цвет и функцию, повторное применение дает APPLIED и тест проходит"
+else echo "${out385:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0385 не отработал"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb385"
 $PSQL -q -d postgres -c "drop database if exists $DB"
 [ "$fail" = 0 ] && echo "Все тесты доступа прошли" || { echo "ЕСТЬ ПАДЕНИЯ"; exit 1; }

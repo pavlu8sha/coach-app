@@ -40,7 +40,7 @@ describe('«Моя история» тренера', () => {
   it('И5, И11: месяцы от первого факта до текущего, на сервер уходит только месяц', async () => {
     fake.rpc.coach_history = () => history();
     render(<TrainerLog readOnly />);
-    const select = await screen.findByLabelText('Месяц') as HTMLSelectElement;
+    const select = await screen.findByRole('combobox', { name: 'Месяц' }) as HTMLSelectElement;
     expect([...select.options].map(o => o.value)).toEqual(['2026-12-01', '2026-11-01', '2026-10-01']);
     expect(select.value).toBe('2026-12-01');
     fireEvent.change(select, { target: { value: '2026-11-01' } });
@@ -53,10 +53,10 @@ describe('«Моя история» тренера', () => {
       : a.p_month === '2026-11-01' ? new Promise(r => { late = r; })
         : history({ month: '2026-10-01', matches: [], trainings: [{ day: '2026-10-05', time: '19:00', group: 'НОВЫЙ', kind: 'Групповая', location: null }] });
     render(<TrainerLog readOnly />);
-    fireEvent.change(await screen.findByLabelText('Месяц'), { target: { value: '2026-11-01' } });
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Месяц' }), { target: { value: '2026-11-01' } });
     await waitFor(() => expect(fake.rpcCalls('coach_history')).toHaveLength(2));
     expect(screen.queryByText('21.12 · 17:00 · U10')).toBeNull();
-    fireEvent.change(screen.getByLabelText('Месяц'), { target: { value: '2026-10-01' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Месяц' }), { target: { value: '2026-10-01' } });
     expect(await screen.findByText('05.10 · 19:00 · НОВЫЙ')).toBeInTheDocument();
     late(history({ month: '2026-11-01', trainings: [{ day: '2026-11-05', time: '19:00', group: 'СТАРЫЙ', kind: 'Групповая', location: null }] }));
     await new Promise(r => setTimeout(r, 20));

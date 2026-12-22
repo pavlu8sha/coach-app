@@ -669,7 +669,7 @@ describe('L1–L7: копирование списка записавшихся'
   it('L1–L4: вкладка «Список», группы объединены, отмененные и суммы не выводятся', async () => {
     clip();
     await openList(LIST);
-    const text = (screen.getByLabelText('Список') as HTMLTextAreaElement).value;
+    const text = (screen.getByRole('textbox', { name: 'Список' }) as HTMLTextAreaElement).value;
     expect(text).toBe('Без группы\n1 — Без Группы Игорь\n\nU9\n1 — Абрамов Иван\n2 — Петров Сергей\n3 — Яковлев Артем');
     expect(text).not.toMatch(/Отмененный|₾/);
     expect(screen.getByRole('tab', { name: 'Участники' })).toBeInTheDocument();
@@ -680,7 +680,7 @@ describe('L1–L7: копирование списка записавшихся'
     await openList(LIST);
     fireEvent.click(screen.getByRole('button', { name: 'Скопировать' }));
     expect(await screen.findByRole('button', { name: 'Скопировано' })).toBeInTheDocument();
-    expect(writes).toEqual([(screen.getByLabelText('Список') as HTMLTextAreaElement).value]);
+    expect(writes).toEqual([(screen.getByRole('textbox', { name: 'Список' }) as HTMLTextAreaElement).value]);
   });
   it('L6: буфер отклонил запись — надпись прежняя и сообщение', async () => {
     clip(() => Promise.reject(new Error('denied')));
@@ -698,7 +698,7 @@ describe('L1–L7: копирование списка записавшихся'
   it('L5: нет активных записей — «Пока никого», кнопка неактивна', async () => {
     clip();
     await openList([LIST[4]]);
-    expect((screen.getByLabelText('Список') as HTMLTextAreaElement).value).toBe('Пока никого');
+    expect((screen.getByRole('textbox', { name: 'Список' }) as HTMLTextAreaElement).value).toBe('Пока никого');
     expect(screen.getByRole('button', { name: 'Скопировать' })).toBeDisabled();
   });
   it('L7: «Участники» по-прежнему показывает подписи оплаты', async () => {

@@ -1,6 +1,7 @@
+import { useGroupOrder } from '../lib/groupOrder';
 import { useEffect, useState } from 'react';
 import { tr } from '../i18n';
-import { fmtDate, sortGroups } from '../lib/coach';
+import { fmtDate } from '../lib/coach';
 import { tbilisiToday } from '../lib/campAttention';
 import { supabase } from '../lib/supabase';
 import { genericKnown, userError } from '../lib/userError';
@@ -39,6 +40,7 @@ const errorText = (e: unknown) => userError(e, m => {
 });
 
 export default function TrainerRegistry() {
+  const { sortGroups } = useGroupOrder();
   const [data, setData] = useState<Registry | null>(null);
   const [error, setError] = useState('');
   const [version, setVersion] = useState(0);
@@ -69,7 +71,7 @@ export default function TrainerRegistry() {
         if (!Array.isArray(result?.trainers) || !Array.isArray(result?.groups)) throw new Error('registry unavailable');
         if (live) {
           setNames(missing ? null : n.data as Names);
-          setData({ ...result, groups: sortGroups(result.groups) });
+          setData(result);
         }
       } catch (e) { if (live) setError(errorText(e)); }
     })();
@@ -78,7 +80,8 @@ export default function TrainerRegistry() {
 
   if (error) return <Failure embedded title={tr('Не удалось загрузить тренеров')} text={error} onRetry={() => refresh()} />;
   if (!data) return <Loading rows={3} />;
-  if (edit) return <TrainerForm trainer={edit} groups={data.groups} names={names} bind={bind} close={() => setEdit(null)} refresh={refresh} />;
+  const groups = sortGroups(data.groups);
+  if (edit) return <TrainerForm trainer={edit} groups={groups} names={names} bind={bind} close={() => setEdit(null)} refresh={refresh} />;
   const create = (from: string | null) => {
     setBind(from);
     setEdit({ id: crypto.randomUUID(), display_name: from ?? '', revision: 0, status: 'active', assignments: [], user_id: null, account: null });
@@ -104,12 +107,12 @@ export default function TrainerRegistry() {
         {names.unbound.map(u => <ListRow key={u.name} title={u.name} sub={[usage(u)]} onClick={() => create(u.name)} />)}
       </details>}
       <SearchInput label={tr('Найти тренера')} placeholder={tr('Имя тренера')} value={query} onChange={setQuery} />
-      <Segmented label={tr('Статус')} value={status} onChange={setStatus}
+      <Segmented mode="filter" label={tr('Статус')} value={status} onChange={setStatus}
         items={[{ value: 'active', label: tr('Активные') }, { value: 'inactive', label: tr('Архив') }]} />
       {rows.length === 0 && <p className="muted">{tr('Нет подходящих карточек.')}</p>}
       {rows.map(t => (
         <ListRow key={t.id} title={t.display_name} avatar={t.display_name} onClick={() => { setBind(null); setEdit(t); }}
-          sub={[data.groups.filter(g => current(t).includes(g.id)).map(g => g.name).join(', ') || tr('Без групп'),
+          sub={[groups.filter(g => current(t).includes(g.id)).map(g => g.name).join(', ') || tr('Без групп'),
             (t.user_id ? tr('Аккаунт связан') : tr('Без аккаунта')) + ' · #' + t.id.slice(0, 8), ...nameNote(t)]} />
       ))}
     </>

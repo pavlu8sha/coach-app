@@ -1,7 +1,8 @@
+import { SectionTabs } from '../ui/SectionTabs';
 import { useEffect, useMemo, useState } from 'react';
 import { coachError, fmtShort, hm, isoDow, today } from '../lib/coach';
 import { supabase } from '../lib/supabase';
-import { EmptyState, Pill, Segmented } from '../ui/components';
+import { EmptyState, Pill } from '../ui/components';
 import CoachHistory from './CoachHistory';
 import { Failure, Loading } from './Message';
 import { monthPeriod, StaffGames, StaffStats } from './TrainerStaff';
@@ -43,8 +44,9 @@ function AdminLog() {
   return (
     <main className="page">
       <h1>{tr('Учет тренеров')}</h1>
-      <Segmented label={tr('Раздел')} value={tab} onChange={setTab} items={TABS()} />
-      <LogTab tab={tab} readOnly={false} />
+      <SectionTabs label={tr('Раздел')} value={tab} onChange={setTab} items={TABS()}>
+        <LogTab tab={tab} readOnly={false} />
+      </SectionTabs>
     </main>
   );
 }
@@ -55,8 +57,9 @@ function CoachLog() {
   return (
     <main className="page">
       <h1>{tr('Учет')}</h1>
-      <Segmented label={tr('Раздел')} value={tab} onChange={setTab} items={[{ value: 'mine', label: tr('Мои') }, ...TABS()]} />
-      {tab === 'mine' ? <CoachHistory /> : <LogTab tab={tab} readOnly />}
+      <SectionTabs label={tr('Раздел')} value={tab} onChange={setTab} items={[{ value: 'mine', label: tr('Мои') }, ...TABS()]}>
+        {tab === 'mine' ? <CoachHistory /> : <LogTab tab={tab} readOnly />}
+      </SectionTabs>
     </main>
   );
 }
