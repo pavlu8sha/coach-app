@@ -13,6 +13,7 @@ async function openCalendar(day = tomorrow, beforeRender?: () => void) {
   fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'parent' }];
   fake.rpc.my_children = () => [{ player_id: 'p1', full_name: 'Аня' }, { player_id: 'p2', full_name: 'Ника' }];
   fake.db.player_guardians = ['p1','p2'].map(id => ({ user_id:'u', player_id:id, players:{id, full_name:id==='p2'?'Ника':'Аня', status:'active', club_id:'our'} }));
+  fake.db.players = fake.db.player_guardians.map(g => g.players);
   fake.db.camp_participants = ['p1','p2'].map(id => ({id:'part-'+id, player_id:id, camp_id:camp, status:'registered', amount:10, camp_payments:[]}));
   fake.db.camp_tariffs = [{ id:'tariff', camp_id:camp, active:true, name:'На день', price:10 }];
   fake.db.camps = [{ id: camp, name: 'Карточка сбора', club_id: 'our', active: true, starts_on: day, ends_on: day }];
@@ -203,10 +204,11 @@ it.each([
 ] as const)('подтвержденная потеря регистрации/прав (%s %s) безопасно перечитывает карточку', async (code, message, errorText, edit) => {
   fireEvent.click(await openCalendar());
   const child = await screen.findByRole('region', { name: 'Ника' });
-  const table = code === '42501' ? 'player_guardians' : 'camp_participants';
+  const table = code === '42501' ? 'players' : 'camp_participants';
   const held = fake.hold(table);
   fake.rpc[edit ? 'camp_parent_update' : 'camp_parent_cancel'] = () => {
-    if (code === '42501') fake.db.player_guardians = fake.db.player_guardians.filter(g => g.player_id !== 'p2');
+    // Состав семьи мог быть получен до отзыва; RLS уже скрывает метаданные.
+    if (code === '42501') fake.db.players = fake.db.players.filter(p => p.id !== 'p2');
     else fake.db.camp_participants.find(p => p.player_id === 'p2')!.status = 'cancelled';
     return { error: { code, message, details:null, hint:null } };
   };
@@ -242,4 +244,31 @@ it.each([
   expect(screen.queryByText('Сбор не найден')).toBeNull();
   expect(fake.holds.camp_participants).toHaveLength(1);
   await act(async () => held.release());
+});
+
+
+it('после потери ребенка в my_children не подменяет его другим ребенком и не запрашивает тарифы или документы', async () => {
+  const open = await openCalendar();
+  fake.rpc.my_children = () => [{player_id:'p1', full_name:'Аня'}];
+  // Старая связь остается только в фикстуре. Календарь может успеть
+  // подтвердить запись до того, как новый состав семьи станет виден карточке.
+  fireEvent.click(open);
+  await screen.findByRole('heading',{name:'Сбор не найден'});
+  expect(screen.queryByText('Карточка сбора')).toBeNull();
+  expect(screen.queryByText('Аня')).toBeNull();
+  expect(screen.queryByText('Ника')).toBeNull();
+  expect(fake.rpcCalls('camp_seats')).toHaveLength(0);
+  expect(fake.rpcCalls('camp_documents_list')).toHaveLength(0);
+});
+
+it('карточка из календаря берет имя выбранного ребенка из RPC, игнорируя старое чтение связей и гостевую запись', async () => {
+  const open = await openCalendar();
+  fake.errors.player_guardians = 'устаревшее чтение связей не используется';
+  fake.db.camp_participants.push({id:'guest-own',player_id:null,owner_user_id:'u',guest_name:'Гость семьи',camp_id:camp,status:'registered',amount:10,camp_payments:[]});
+  fake.rpc.my_children = () => [{player_id:'p1', full_name:'Аня'}, {player_id:'p2', full_name:'Имя из RPC'}];
+  fireEvent.click(open);
+  expect(await screen.findByRole('region',{name:'Имя из RPC'})).toBeVisible();
+  expect(screen.queryByText('Ника')).toBeNull();
+  expect(screen.queryByText('Аня')).toBeNull();
+  expect(screen.queryByText('Гость семьи')).toBeNull();
 });

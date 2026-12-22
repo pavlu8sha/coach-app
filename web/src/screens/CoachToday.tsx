@@ -45,7 +45,7 @@ function useBlock<T>(block: Block, revision: number, isActorCurrent: IsCurrent) 
         res = await supabase.rpc('coach_today', args);
       } else {
         res = await supabase.rpc('coach_today_schedule', args);
-        // Old DB before 0366: only an absent endpoint allows the old report.
+        // Old DB before 0422: only an absent endpoint allows the old report.
         if (valid() && res.error?.code === 'PGRST202') res = await supabase.rpc('coach_today', args);
       }
       if (!valid()) return;
@@ -184,7 +184,7 @@ function Dashboard({ groups, anchor, isActorCurrent }: { groups: CoachGroup[]; a
         : <p className="muted">{pending.data?.assigned ? tr('Нет незакрытых занятий') : tr('Нет назначений для проверки')}</p>)}
       <button type="button" data-today-anchor="journal" className="ks-btn secondary" onClick={() => journal('journal')}>{tr('Все отметки')}</button>
     </section>
-    <Segmented label={tr('Тренировки и ближайший матч')} value={filter} onChange={value => { if (isActorCurrent()) setFilter(value); }}
+    <Segmented mode="filter" label={tr('Тренировки и ближайший матч')} value={filter} onChange={value => { if (isActorCurrent()) setFilter(value); }}
       items={[{ value: 'mine', label: tr('Мои') }, { value: 'club', label: tr('Весь клуб') }]} />
     <section>
       <h2>{tr('Расписание дня')}</h2>

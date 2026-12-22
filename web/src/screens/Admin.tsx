@@ -1,11 +1,13 @@
+import { SectionTabs } from '../ui/SectionTabs';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useNavState } from '../nav';
+import { useNav, useNavState, useNavStore } from '../nav';
 import { supabase } from '../lib/supabase';
-import { EmptyState, Segmented } from '../ui/components';
+import { EmptyState, ListRow } from '../ui/components';
 import { ConfirmSheet, useConfirm } from '../ui/ConfirmSheet';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { Failure, Loading } from './Message';
 import ParentsRoster from './ParentsRoster';
+import { VerifiedPlayers } from './Players';
 import { errMsg } from '../lib/coach';
 import { tr } from '../i18n';
 
@@ -25,7 +27,11 @@ interface GuardianRow { player_id: string; user_id: string; users: { display_nam
 interface Del { id: string; created_at: string; users: { display_name: string | null; telegram_id: number } | null }
 
 // Подтверждение связей «родитель — ребенок». Видно только администратору (проверяет и база).
-export default function Admin() {
+export default function Admin({ canOpenGuardianCoverage = false }: { canOpenGuardianCoverage?: boolean } = {}) {
+  const nav = useNav();
+  const store = useNavStore();
+  const coverageOpen = nav.top.screen === 'requests.guardian.coverage';
+  const sectionEntry = Math.max(0, nav.entries.findIndex(e => e.screen === 'section' && e.params.id === 'requests'));
   const [rows, setRows] = useState<Pending[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -47,7 +53,7 @@ export default function Admin() {
     if (!rejectInFlight.current) setReject(null);
   }, []);
   const [hints, setHints] = useState<Record<string, Hint>>({});
-  const [tab, setTab] = useNavState<'requests' | 'parents'>('ad.tab', 'requests', { persist: { kind: 'enum', values: ['requests', 'parents'] } });
+  const [tab, setTab] = useNavState<'requests' | 'parents'>('ad.tab', 'requests', { entry: sectionEntry, persist: { kind: 'enum', values: ['requests', 'parents'] } });
 
   const load = useCallback(async () => {
     const r = await supabase
@@ -148,79 +154,82 @@ export default function Admin() {
     }
   };
 
+  if (coverageOpen) return <VerifiedPlayers coverageBack={nav.back} />;
   if (error) return <Failure title={tr('Не удалось загрузить запросы')} text={error} onRetry={() => { setError(null); void load(); }} />;
   if (!rows) return <Loading title={tr('Запросы родителей')} />;
   return (
     <main className="page">
       <h1>{tr('Запросы родителей')}</h1>
-      <Segmented label={tr('Раздел')} value={tab} onChange={setTab} items={[{ value: 'requests', label: `${tr('Запросы')}${rows.length ? ` (${rows.length})` : ''}` }, { value: 'parents', label: tr('Родители') }]} />
-      {tab === 'parents' && <ParentsRoster />}
-      {dialog}
-      {reject && (
-        <ConfirmSheet
-          title={tr('Отклонить запрос?')}
-          note={tr('Родитель увидит причину отказа, если ее указать.')}
-          confirmLabel={rejecting ? tr('Отклоняем…') : tr('Отклонить запрос')}
-          danger
-          busy={rejecting}
-          onConfirm={() => void rejectDel()}
-          onCancel={cancelReject}
-        >
-          <ExpandableTextarea label={tr('Причина отказа (необязательно)')} rows={3} expandable={false}
-            readOnly={rejecting} value={reason} onChange={setReason} />
-          {rejectError && <p role="alert">{tr('Не удалось отклонить запрос. Попробуйте еще раз.')}</p>}
-        </ConfirmSheet>
-      )}
-      {tab === 'requests' && rows.length === 0 && <EmptyState icon="box" title={tr('Новых запросов нет')} text={tr('Когда родитель попросит связать его с ребенком, запрос появится здесь.')} />}
-      {tab === 'requests' && rows.map(r => (
-        <section className="ks-card" key={r.id}>
-          <h2>{r.players?.full_name}</h2>
-          <p className="muted">{r.players?.groups?.name ?? tr('без группы')}</p>
-          <p>
-            {tr('Запрашивает:')} <strong>{r.users?.display_name ?? tr('без имени')}</strong> <span className="muted">(Telegram ID {r.users?.telegram_id})</span>
-          </p>
-          {hints[r.id] && (
-            <p className="muted">
-              {hints[r.id].guardians.length ? tr('У ребенка уже привязаны: {x}.', { x: hints[r.id].guardians.join(', ') }) : tr('У ребенка пока нет привязанных родителей.')}{' '}
-              {hints[r.id].childCount ? tr('У этого родителя уже привязано детей: {childCount}.', { childCount: hints[r.id].childCount }) : tr('Это первая привязка родителя.')}
+      {canOpenGuardianCoverage && <div className="ks-card"><ListRow icon="users" title={tr('Дети без привязки')} sub={[tr('Игроки · Привязки родителей')]} onClick={() => { if (store.top(nav.root).screen !== 'requests.guardian.coverage') nav.push('requests.guardian.coverage'); }} /></div>}
+      <SectionTabs label={tr('Раздел')} value={tab} onChange={setTab} items={[{ value: 'requests', label: `${tr('Запросы')}${rows.length ? ` (${rows.length})` : ''}` }, { value: 'parents', label: tr('Родители') }]}>
+        {tab === 'parents' && <ParentsRoster />}
+        {dialog}
+        {reject && (
+          <ConfirmSheet
+            title={tr('Отклонить запрос?')}
+            note={tr('Родитель увидит причину отказа, если ее указать.')}
+            confirmLabel={rejecting ? tr('Отклоняем…') : tr('Отклонить запрос')}
+            danger
+            busy={rejecting}
+            onConfirm={() => void rejectDel()}
+            onCancel={cancelReject}
+          >
+            <ExpandableTextarea label={tr('Причина отказа (необязательно)')} rows={3} expandable={false}
+              readOnly={rejecting} value={reason} onChange={setReason} />
+            {rejectError && <p role="alert">{tr('Не удалось отклонить запрос. Попробуйте еще раз.')}</p>}
+          </ConfirmSheet>
+        )}
+        {tab === 'requests' && rows.length === 0 && <EmptyState icon="box" title={tr('Новых запросов нет')} text={tr('Когда родитель попросит связать его с ребенком, запрос появится здесь.')} />}
+        {tab === 'requests' && rows.map(r => (
+          <section className="ks-card" key={r.id}>
+            <h2>{r.players?.full_name}</h2>
+            <p className="muted">{r.players?.groups?.name ?? tr('без группы')}</p>
+            <p>
+              {tr('Запрашивает:')} <strong>{r.users?.display_name ?? tr('без имени')}</strong> <span className="muted">(Telegram ID {r.users?.telegram_id})</span>
             </p>
-          )}
-          <div className="ks-btns">
-            <button className="ks-btn" disabled={busy === r.id} onClick={() => void decide(r, true)}>
-              {tr('Подтвердить')}
-            </button>
-            <button className="ks-btn secondary" disabled={busy === r.id} onClick={() => void decide(r, false)}>
-              {tr('Отклонить')}
-            </button>
-          </div>
-        </section>
-      ))}
-      {tab === 'requests' && (
-        <>
-          <h2 ref={deletionsHeading} tabIndex={-1} style={{ marginTop: 28 }}>{tr('Запросы на удаление данных')}</h2>
-          {deletions.status === 'loading' && <Loading rows={2} />}
-          {deletions.status === 'error' && (
-            <Failure title={tr('Не удалось загрузить запросы на удаление данных')}
-              text={tr('Повторите загрузку, чтобы проверить список.')} onRetry={() => void loadDeletions()} embedded />
-          )}
-          {deletions.status === 'ready' && deletions.rows.length === 0 && (
-            <EmptyState icon="box" title={tr('Запросов на удаление данных нет')} />
-          )}
-          {deletions.status === 'ready' && deletions.rows.length > 0 && <p className="muted" style={{ marginBottom: 10 }}>
-            {tr('«Удалить» убирает связи родителя с детьми, его запросы, отметки о согласии и имя в профиле. Данные игроков остаются у клуба. Учетную запись Telegram в Supabase (Authentication) при необходимости удалите вручную.')}
-          </p>}
-          {deletions.status === 'ready' && deletions.rows.map(d => (
-            <article className="ks-card" key={d.id}>
-              <h2>{d.users?.display_name ?? tr('без имени')}</h2>
-              <p className="muted">Telegram ID {d.users?.telegram_id} · {d.created_at.slice(0, 10).split('-').reverse().join('.')}</p>
-              <div className="ks-btns">
-                <button className="ks-btn" disabled={busy === d.id} onClick={() => void erase(d)}>{tr('Удалить данные')}</button>
-                <button className="ks-btn secondary" disabled={busy === d.id} onClick={e => openReject(d, e.currentTarget)}>{tr('Отклонить')}</button>
-              </div>
-            </article>
-          ))}
-        </>
-      )}
+            {hints[r.id] && (
+              <p className="muted">
+                {hints[r.id].guardians.length ? tr('У ребенка уже привязаны: {x}.', { x: hints[r.id].guardians.join(', ') }) : tr('У ребенка пока нет привязанных родителей.')}{' '}
+                {hints[r.id].childCount ? tr('У этого родителя уже привязано детей: {childCount}.', { childCount: hints[r.id].childCount }) : tr('Это первая привязка родителя.')}
+              </p>
+            )}
+            <div className="ks-btns">
+              <button className="ks-btn" disabled={busy === r.id} onClick={() => void decide(r, true)}>
+                {tr('Подтвердить')}
+              </button>
+              <button className="ks-btn secondary" disabled={busy === r.id} onClick={() => void decide(r, false)}>
+                {tr('Отклонить')}
+              </button>
+            </div>
+          </section>
+        ))}
+        {tab === 'requests' && (
+          <>
+            <h2 ref={deletionsHeading} tabIndex={-1} style={{ marginTop: 28 }}>{tr('Запросы на удаление данных')}</h2>
+            {deletions.status === 'loading' && <Loading rows={2} />}
+            {deletions.status === 'error' && (
+              <Failure title={tr('Не удалось загрузить запросы на удаление данных')}
+                text={tr('Повторите загрузку, чтобы проверить список.')} onRetry={() => void loadDeletions()} embedded />
+            )}
+            {deletions.status === 'ready' && deletions.rows.length === 0 && (
+              <EmptyState icon="box" title={tr('Запросов на удаление данных нет')} />
+            )}
+            {deletions.status === 'ready' && deletions.rows.length > 0 && <p className="muted" style={{ marginBottom: 10 }}>
+              {tr('«Удалить» убирает связи родителя с детьми, его запросы, отметки о согласии и имя в профиле. Данные игроков остаются у клуба. Учетную запись Telegram в Supabase (Authentication) при необходимости удалите вручную.')}
+            </p>}
+            {deletions.status === 'ready' && deletions.rows.map(d => (
+              <article className="ks-card" key={d.id}>
+                <h2>{d.users?.display_name ?? tr('без имени')}</h2>
+                <p className="muted">Telegram ID {d.users?.telegram_id} · {d.created_at.slice(0, 10).split('-').reverse().join('.')}</p>
+                <div className="ks-btns">
+                  <button className="ks-btn" disabled={busy === d.id} onClick={() => void erase(d)}>{tr('Удалить данные')}</button>
+                  <button className="ks-btn secondary" disabled={busy === d.id} onClick={e => openReject(d, e.currentTarget)}>{tr('Отклонить')}</button>
+                </div>
+              </article>
+            ))}
+          </>
+        )}
+      </SectionTabs>
     </main>
   );
 }

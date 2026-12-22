@@ -16,15 +16,15 @@ q() { "${psql_argv[@]}" -XqAt -v ON_ERROR_STOP=1 -d "$db" "$@"; }
 maintenance() { "${psql_argv[@]}" -XqAt -v ON_ERROR_STOP=1 -d postgres "$@"; }
 maintenance -c "create database \"$db\" template \"$src\""
 trap 'maintenance -c "drop database \"$db\""' EXIT
-m=db/migrations/0366_session_moved_unscheduled.sql
-rb=db/ops/rollback-0366-session-moved-unscheduled.sql
+m=db/migrations/0422_session_moved_unscheduled.sql
+rb=db/ops/rollback-0422-session-moved-unscheduled.sql
 m353=db/migrations/0353_parent_calendar_invited_matches.sql
 rb353=db/ops/rollback-0353-parent-calendar-invited-matches.sql
 
 status() { q -f db/ops/preflight.sql | awk -F'|' -v name="$1" '$1==name {print $3}'; }
 expect() {
   [[ "$(status 0353_parent_calendar_invited_matches)" == "$1" ]]
-  [[ "$(status 0366_session_moved_unscheduled)" == "$2" ]]
+  [[ "$(status 0422_session_moved_unscheduled)" == "$2" ]]
 }
 refuse() {
   local result
@@ -51,4 +51,4 @@ q -f "$m353"
 expect APPLIED NOT_APPLIED
 q -f "$m"
 expect APPLIED APPLIED
-echo 'ok - 0366 coexists with 0353, protects existing history, rolls back and reapplies'
+echo 'ok - 0422 coexists with 0353, protects existing history, rolls back and reapplies'

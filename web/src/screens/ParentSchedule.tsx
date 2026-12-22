@@ -1,5 +1,5 @@
+import { SectionTabs } from '../ui/SectionTabs';
 import { useNav, useNavState } from '../nav';
-import { Segmented } from '../ui/components';
 import Booking from './Booking';
 import ParentCalendar from './ParentCalendar';
 import ParentCamps from './ParentCamps';
@@ -12,8 +12,9 @@ import { tr } from '../i18n';
 export default function ParentSchedule() {
   const [tab, setTab] = useNavState<'calendar' | 'groups' | 'booking'>('ps.tab', 'calendar', { entry: 0, persist: { kind: 'enum', values: ['calendar', 'groups', 'booking'] } });
   const nav = useNav();
-  const camp = nav.top.screen === 'ps.calendar-camp' ? nav.top.params : null;
-  if (camp?.id && camp.player && camp.day) return <ParentCamps key={nav.top.id}
+  const campEntry = nav.top.screen === 'ps.calendar-camp' ? nav.top : nav.top.screen === 'diary.family' && nav.entries.at(-2)?.screen === 'ps.calendar-camp' && nav.entries.at(-2)?.params.id === nav.top.params.id ? nav.entries.at(-2) : undefined;
+  const camp = campEntry?.params;
+  if (campEntry && camp?.id && camp.player && camp.day) return <ParentCamps key={campEntry.id}
     calendarTarget={{ camp: camp.id, player: camp.player, day: camp.day }} onBack={() => nav.back()} />;
   const items = [
     { value: 'calendar' as const, label: tr('Календарь') },
@@ -23,11 +24,16 @@ export default function ParentSchedule() {
   const title = items.find(i => i.value === tab)?.label ?? tr('Расписание');
   return (
     <>
-      <header className="ks-ps-head">
-        <h1>{title}</h1>
-        <Segmented label={tr('Раздел расписания')} value={tab} onChange={setTab} items={items} />
-      </header>
+      <SectionTabs label={tr('Раздел расписания')} value={tab} onChange={setTab} items={items}
+        header={tabs => (
+          <header className="ks-ps-head">
+            <h1>{title}</h1>
+            {tabs}
+          </header>
+        )}
+      >
       {tab === 'calendar' ? <ParentCalendar heading={false} onOpenCamp={(id, player, day) => nav.push('ps.calendar-camp', { id, player, day })} /> : tab === 'groups' ? <Schedule heading={false} /> : <main className="page"><Booking /></main>}
+      </SectionTabs>
     </>
   );
 }

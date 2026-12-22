@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { SectionTabs } from '../ui/SectionTabs';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { coachError, DAYS, fmtDate, fmtShort, isoDow, today, type CoachGroup, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { useTodayMutations } from '../lib/todayMutationScope';
-import { EmptyState, ListRow, Segmented } from '../ui/components';
+import { EmptyState, ListRow } from '../ui/components';
 import { GroupPicker } from '../ui/coach';
 import { useMainButton } from '../ui/nav';
 import { dirtyGuard, useDirtyGuard, useNav, useNavState } from '../nav';
@@ -11,6 +12,7 @@ import { Failure, Loading } from './Message';
 import GuestVisits from './GuestVisits';
 import OwnVisits, { ATTENDANCE_SAVED } from './OwnVisits';
 import { isMissingColumn } from '../lib/payMode';
+import { absenceDate, isAbsenceMissing } from './TrainingAbsence';
 import DayChange, { DayChangeGate } from './DayChange';
 import SessionPick, { sessionKey, type SessionTarget } from './SessionPick';
 
@@ -201,7 +203,7 @@ function SessionsJournal({ groups, admin }: { groups: CoachGroup[]; admin: boole
   return (
     <main className="page">
       <h1>{tr('Отметки')}</h1>
-      <Segmented label={tr('Тип занятий')} value={tab} onChange={changeTab} items={[{ value: 'grp', label: tr('Группы') }, { value: 'ind', label: tr('Индивидуальные') }]} />
+      <SectionTabs label={tr('Тип занятий')} value={tab} onChange={changeTab} items={[{ value: 'grp', label: tr('Группы') }, { value: 'ind', label: tr('Индивидуальные') }]}>
       <div className={tab === 'grp' && shown.length > 0 ? 'ks-pair' : undefined} style={{ marginBottom: 12 }}>
         {tab === 'grp' && shown.length > 0 && <GroupPicker groups={shown} value={gid} onChange={changeGroup} />}
         <input className="ks-input" type="date" aria-label={tr('Дата')} value={date} onChange={e => e.target.value && changeDate(e.target.value)} />
@@ -238,9 +240,13 @@ function SessionsJournal({ groups, admin }: { groups: CoachGroup[]; admin: boole
           <ListRow key={x.id} title={indTitle(x)} sub={[x.topic ?? tr('без темы'), tr('Записано: {individual_bookingsN}', { individual_bookingsN: x.individual_bookings.length })]} onClick={() => nav.push('ind', { id: x.id })} />
         ))
       )}
+      </SectionTabs>
     </main>
   );
 }
+
+type RosterMarks = Record<string, Status>;
+type RosterDraft = { marks: RosterMarks; confirmed: RosterMarks };
 
 // особое занятие (#1020): создается или находится тем же вызовом при сохранении отметок и при добавлении гостя
 const openSpecial = (mutate: ReturnType<typeof useTodayMutations>['mutate'], gid: string, date: string, t: SessionTarget) =>
@@ -254,14 +260,22 @@ function Roster({ gid, date, target = REGULAR, existing }: {
   const key = existing?.key ?? sessionKey(date, target); // ключ занятия на сервере; пусто, пока особое занятие не описано
   const { isCurrent, mutate } = useTodayMutations();
   const [players, setPlayers] = useState<Player[] | null>(null);
-  const [marks, setMarks] = useState<Record<string, Status>>({});
+  const [draft, setDraft] = useState<RosterDraft>(() => {
+    const marks = {};
+    return { marks, confirmed: marks };
+  });
+  const currentDraft = useRef(draft);
+  const updateDraft = useCallback((next: RosterDraft) => {
+    currentDraft.current = next;
+    setDraft(next);
+  }, []);
+  const { marks, confirmed } = draft;
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [dirty, setDirty] = useState(false);
+  const saving = useRef(false);
+  const dirty = marks !== confirmed;
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const dirtyRef = useRef(false);
-  dirtyRef.current = dirty;
   useDirtyGuard(dirty); // несохраненные отметки: уход спрашивает подтверждение, на диск ничего не пишется
 
   useEffect(() => {
@@ -292,56 +306,81 @@ function Roster({ gid, date, target = REGULAR, existing }: {
       const s = key ? await supabase.from('sessions').select('id').eq('group_id', gid).eq('source_key', key).maybeSingle() : { data: null, error: null };
       if (!isCurrent()) return;
       if (s.error) return setError(errMsg(s.error));
-      const existing: Record<string, Status> = {};
+      const saved: RosterMarks = {};
       if (s.data) {
         const a = await supabase.from('attendance').select('player_id, status').eq('session_id', (s.data as { id: string }).id);
         if (!isCurrent()) return;
         if (a.error) return setError(errMsg(a.error));
-        for (const r of (a.data ?? []) as { player_id: string; status: Status }[]) existing[r.player_id] = r.status;
+        for (const r of (a.data ?? []) as { player_id: string; status: Status }[]) saved[r.player_id] = r.status;
       }
       // #1020: правка времени или исходного дня особого занятия не стирает несохраненные отметки, пока такого занятия на сервере нет
-      if (s.data || !dirtyRef.current) { setMarks(existing); setDirty(false); }
+      if (s.data || currentDraft.current.marks === currentDraft.current.confirmed) updateDraft({ marks: saved, confirmed: saved });
       // в списке: кто занимался в этот день (ушедшие, вернувшиеся и добавленные позже не попадают; 0248), плюс те, у кого отметка уже есть
-      setPlayers(all.filter(x => existing[x.id] || onRosterOn(x.status, logBy.get(x.id) ?? [], date, x.created_at, x.external_id, x.joined_on)).map(x => ({ id: x.id, full_name: x.full_name })));
+      setPlayers(all.filter(x => saved[x.id] || onRosterOn(x.status, logBy.get(x.id) ?? [], date, x.created_at, x.external_id, x.joined_on)).map(x => ({ id: x.id, full_name: x.full_name })));
     })();
-  }, [gid, date, key, reload, isCurrent]);
+  }, [gid, date, key, reload, isCurrent, updateDraft]);
+
+  // предупреждения родителей «Не придем» (0390): только подсказка, отметки они не ставят; сбой не мешает отмечать
+  const [away, setAway] = useState<Map<string, string>>(new Map());
+  const [awayFailed, setAwayFailed] = useState(false);
+  const [awayReload, setAwayReload] = useState(0);
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      let rows: { player_id: string; until: string }[] = [];
+      let failed = false;
+      try {
+        const r = await supabase.rpc('group_absences_on_date', { g: gid, d: date });
+        if (r.error) failed = !isAbsenceMissing(r.error);
+        else rows = (r.data ?? []) as typeof rows;
+      } catch { failed = true; }
+      if (!live || !isCurrent()) return;
+      setAway(new Map(rows.map(x => [x.player_id, x.until])));
+      setAwayFailed(failed);
+    })();
+    return () => { live = false; };
+  }, [gid, date, awayReload, isCurrent]);
 
   const set = (id: string, st: Exclude<Status, 'excused'>) => {
-    setMarks(m => ({ ...m, [id]: st }));
-    setDirty(true);
+    if (!isCurrent() || saving.current) return;
+    const previous = currentDraft.current;
+    updateDraft({ ...previous, marks: { ...previous.marks, [id]: st } });
     setMsg(null);
   };
   const save = async () => {
-    if (!isCurrent()) return;
+    const { marks: snapshot, confirmed } = currentDraft.current;
+    if (!isCurrent() || saving.current || !key || snapshot === confirmed || !players?.length || players.some(p => !snapshot[p.id])) return;
+    // Block repeated native callbacks and stale click handlers before React commits disabled states.
+    saving.current = true;
     setBusy(true);
     setMsg(null);
-    let sid: string;
-    if (existing) {
-      const o = await existing.resolve();
-      if (!isCurrent()) return;
-      if (o.error || !o.data) {
-        setBusy(false);
-        return setMsg({ ok: false, text: o.error?.reason === 'offline'
-          ? tr('Не удалось загрузить занятие') : tr('Занятие изменилось или больше недоступно') });
+    try {
+      let sid: string;
+      if (existing) {
+        const o = await existing.resolve();
+        if (!isCurrent()) return;
+        if (o.error || !o.data) return setMsg({ ok: false, text: o.error?.reason === 'offline' ? tr('Не удалось загрузить занятие') : tr('Занятие изменилось или больше недоступно') });
+        sid = o.data;
+      } else {
+        const o = target.cls === 'regular' ? await mutate('open_session', { g: gid, d: date }) : await openSpecial(mutate, gid, date, target);
+        if (!isCurrent()) return;
+        if (o.error) return setMsg({ ok: false, text: coachError(o.error.message) });
+        sid = o.data as string;
       }
-      sid = o.data;
-    } else {
-      const o = target.cls === 'regular' ? await mutate('open_session', { g: gid, d: date }) : await openSpecial(mutate, gid, date, target);
+      const list = Object.entries(snapshot).filter(([, status]) => status !== 'excused').map(([player_id, status]) => ({ player_id, status }));
+      const m = await mutate('mark_attendance', { s: sid, marks: list });
       if (!isCurrent()) return;
-      if (o.error) {
-        setBusy(false);
-        return setMsg({ ok: false, text: coachError(o.error.message) });
-      }
-      sid = o.data as string;
+      if (m.error) return setMsg({ ok: false, text: coachError(m.error.message) });
+      const latest = currentDraft.current;
+      updateDraft({ ...latest, confirmed: snapshot });
+      window.dispatchEvent(new Event(ATTENDANCE_SAVED));
+      if (latest.marks === snapshot) setMsg({ ok: true, text: tr('Отметки сохранены. Баллы за посещаемость начислены автоматически.') });
+    } catch (e) {
+      if (isCurrent()) setMsg({ ok: false, text: e instanceof Error ? coachError(e.message) : errMsg(e) });
+    } finally {
+      saving.current = false;
+      if (isCurrent()) setBusy(false);
     }
-    const list = Object.entries(marks).filter(([, status]) => status !== 'excused').map(([player_id, status]) => ({ player_id, status }));
-    const m = await mutate('mark_attendance', { s: sid, marks: list });
-    if (!isCurrent()) return;
-    setBusy(false);
-    if (m.error) return setMsg({ ok: false, text: coachError(m.error.message) });
-    setDirty(false);
-    window.dispatchEvent(new Event(ATTENDANCE_SAVED));
-    setMsg({ ok: true, text: tr('Отметки сохранены. Баллы за посещаемость начислены автоматически.') });
   };
   const left = players ? players.filter(p => !marks[p.id]).length : 1; // сохранить можно, когда отмечены все (как в старом приложении)
   const canSave = dirty && !busy && !!key && !!players && players.length > 0 && left === 0;
@@ -350,18 +389,18 @@ function Roster({ gid, date, target = REGULAR, existing }: {
   if (error) return <Failure title={tr('Не удалось загрузить занятие')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   if (!players) return <Loading />;
 
+  const awayCount = players.filter(p => away.has(p.id)).length;
   const count = (st: Status) => players.filter(p => marks[p.id] === st).length;
   const was = count('present'), absent = count('absent'), excused = count('excused');
   const setAll = (st: Exclude<Status, 'excused'> | null) => {
-    setMarks(previous => {
-      const all: Record<string, Status> = {};
-      for (const p of players) {
-        if (previous[p.id] === 'excused') all[p.id] = 'excused';
-        else if (st) all[p.id] = st;
-      }
-      return all;
-    });
-    setDirty(true);
+    if (!isCurrent() || saving.current) return;
+    const previous = currentDraft.current;
+    const all: RosterMarks = {};
+    for (const p of players) {
+      if (previous.marks[p.id] === 'excused') all[p.id] = 'excused';
+      else if (st) all[p.id] = st;
+    }
+    updateDraft({ ...previous, marks: all });
     setMsg(null);
   };
   return (
@@ -382,18 +421,20 @@ function Roster({ gid, date, target = REGULAR, existing }: {
                 <span><b>{left}</b> {tr('осталось')}</span>
               </p>
               <span className="ks-sumbtns">
-                <button type="button" className="ks-link" disabled={excused === players.length} onClick={() => setAll('present')}>{tr('Все были')}</button>
-                <button type="button" className="ks-link" disabled={!was && !absent} onClick={() => setAll(null)}>{tr('Сбросить')}</button>
+                <button type="button" className="ks-link" disabled={busy || excused === players.length} onClick={() => setAll('present')}>{tr('Все были')}</button>
+                <button type="button" className="ks-link" disabled={busy || (!was && !absent)} onClick={() => setAll(null)}>{tr('Сбросить')}</button>
               </span>
             </div>
           </div>
+          {awayCount > 0 && <p className="ks-absence-sum">{tr('Ожидаем {n} из {total}. Предупредили о пропуске: {away}.', { n: String(players.length - awayCount), total: String(players.length), away: String(awayCount) })}</p>}
+          {awayFailed && <p className="error" role="alert">{tr('Не удалось проверить предупреждения о пропуске.')} <button type="button" className="ks-link" onClick={() => setAwayReload(n => n + 1)}>{tr('Повторить')}</button></p>}
           {players.map(p => (
             <div className="ks-mark ks-coach-attendance-mark" key={p.id} role="group" aria-label={tr('Посещаемость: {full_name}', { full_name: p.full_name })}>
-              <b>{p.full_name}</b>
+              <b>{p.full_name}{away.has(p.id) && <small className="ks-absence">{away.get(p.id)! > date ? tr('Не придет до {x}', { x: absenceDate(away.get(p.id)!) }) : tr('Не придет')}</small>}</b>
               {marks[p.id] === 'excused' ? <span>{tr('Уважительная причина')}</span> : (
                 <div className="ks-coach-attendance-actions">
                   {([['present', tr('Был')], ['absent', tr('Не был')]] as const).map(([st, label]) => (
-                    <button key={st} type="button" className={`mk ${st}${marks[p.id] === st ? ' on' : ''}`} aria-pressed={marks[p.id] === st} onClick={() => set(p.id, st)}>
+                    <button key={st} type="button" className={`mk ${st}${marks[p.id] === st ? ' on' : ''}`} aria-pressed={marks[p.id] === st} disabled={busy} onClick={() => set(p.id, st)}>
                       {label}
                     </button>
                   ))}

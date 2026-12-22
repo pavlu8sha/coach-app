@@ -90,7 +90,7 @@ export default function ArticleEditor(props: {
       </label>
       <ExpandableTextarea label={tr('Текст')} rows={10} maxLength={20000} value={body} onChange={setBody} />
       <p className="ks-label">{tr('Аудитория')}</p>
-      <Segmented
+      <Segmented mode="filter"
         label={tr('Аудитория материала')}
         value={audience}
         onChange={setAudience}
@@ -101,7 +101,7 @@ export default function ArticleEditor(props: {
         ]}
       />
       <p className="ks-label">{tr('Статус')}</p>
-      <Segmented
+      <Segmented mode="filter"
         label={tr('Статус публикации')}
         value={status}
         onChange={setStatus}
@@ -118,7 +118,7 @@ export default function ArticleEditor(props: {
       {orderInvalid && <p className="error">{tr('Порядок должен быть целым числом от −1000 до 10000.')}</p>}
       <label className="field">
         {tr('Ссылка (необязательно)')}
-        <input type="text" inputMode="url" maxLength={1000} placeholder="https://t.me/fc_kickstart_tbs" value={linkUrl} onChange={e => setLinkUrl(e.target.value)} />
+        <input type="text" inputMode="url" maxLength={1000} placeholder="https://t.me/…" value={linkUrl} onChange={e => setLinkUrl(e.target.value)} />
       </label>
       {linkInvalid && <p className="error">{tr('Ссылка должна начинаться с http:// или https:// и не содержать пробелов.')}</p>}
       <label className="field">

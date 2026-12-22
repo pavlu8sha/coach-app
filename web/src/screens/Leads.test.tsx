@@ -13,7 +13,7 @@ describe('«Заявки»', () => {
     render(<Leads />);
     expect(await screen.findByText('Иван Петров, 2017 г.р.')).toBeInTheDocument();
     expect(screen.queryByText(/Вступил/)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Все' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Все' }));
     expect(screen.getByText(/Вступил Ребенок/)).toBeInTheDocument();
     expect(screen.getByText(/Отказ Ребенок/)).toBeInTheDocument();
   });
@@ -120,7 +120,7 @@ describe('«Заявки»', () => {
     fireEvent.click(screen.getByText('Другие действия'));
     expect(screen.getByText(/Попросите взрослого войти в KicksApp/)).toBeVisible();
     expect(screen.queryByText('Пригласить на пробную')).toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: 'Все' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Все' }));
     const archived = within(screen.getByText('Archived, 2017 г.р.').closest('article')!);
     expect(archived.getByText('В клубе')).toBeVisible();
     expect(archived.getByText('@anna')).toBeVisible();

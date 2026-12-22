@@ -1,7 +1,7 @@
 -- pgTAP: отметка посещаемости тренером и автобаллы.
 begin;
 create extension if not exists pgtap;
-select plan(27);
+select plan(28);
 
 -- 0186 отключила старую систему баллов (point_events заморожен, старые функции и уведомление сняты). Этот тест проверяет
 -- старые функции и архив так, как они работают при откате 0186 (db/ops/rollback-0186-points-legacy-off.sql); всё откатывается в конце.
@@ -79,6 +79,12 @@ select mark_attendance((select id from sessions where source_key = 'ATT|2026-10-
     {"player_id":"00000000-0000-0000-0000-00000000d003","status":"present"}]'::jsonb);
 select is((select count(*)::int from point_events), 2, 'после правки баллов по-прежнему два начисления, без дублей');
 select is((select string_agg(player_id::text, ',' order by player_id::text) from point_events), '00000000-0000-0000-0000-00000000d002,00000000-0000-0000-0000-00000000d003', 'баллы у тех, кто пришёл после правки');
+
+-- Старый клиент прислал только игроков 1 и 3. Запись 2 не входит в его набор.
+select is((select status::text from attendance
+           where player_id='00000000-0000-0000-0000-00000000d002'
+             and session_id=(select id from sessions where source_key='ATT|2026-10-19')),
+          'present', 'частичная запись сохраняет отметку игрока вне запроса (#919)');
 
 -- Ограничения функции
 select throws_ok($$select mark_attendance((select id from sessions limit 1), '[{"player_id":"00000000-0000-0000-0000-00000000d009","status":"present"}]'::jsonb)$$, null, 'player not in group', 'игрока чужой группы отметить нельзя');

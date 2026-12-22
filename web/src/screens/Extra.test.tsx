@@ -157,6 +157,53 @@ describe('#723 согласованный снимок денег и освоб�
 });
 
 describe('«Дополнительные»', () => {
+  it('предстоящие: одна дата в заголовке, отдельная кнопка доступна по дате и цене', async () => {
+    seed();
+    render(<Extra />);
+    const day = await screen.findByText('10.01.2099', { selector: 'summary b' });
+    (day.closest('details') as HTMLDetailsElement).open = true;
+    const row = await screen.findByRole('button', { name: /10\.01\.2099.*20 ₾.*Зал.*Записано: 2, оплатили: 1/ });
+    expect(within(row).getByText('10.01.2099 · 20 ₾')).toHaveClass('visually-hidden');
+    expect(within(row).queryByText('Отменена')).not.toBeInTheDocument();
+  });
+  it('прошедшие: два времени на общую дату, выбор открывает нужную тренировку', async () => {
+    fake.db.extra_sessions = [
+      { id: 'old1', starts_on: '2020-12-12', starts_time: '15:00:00', ends_time: '16:30:00', amount: 15, place: 'Isani', extra_bookings: [], cancelled_at: '2020-12-12' },
+      { id: 'old2', starts_on: '2020-12-12', starts_time: '17:00:00', ends_time: null, amount: 12.5, place: null, extra_bookings: [] },
+    ];
+    render(<Extra />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Прошедшие' }));
+    const day = await screen.findByText('12.12.2020', { selector: 'summary b' });
+    (day.closest('details') as HTMLDetailsElement).open = true;
+    const first = screen.getByRole('button', { name: /12\.12\.2020.*15:00–16:30.*15 ₾.*Isani.*Отменена/ });
+    const next = screen.getByRole('button', { name: /12\.12\.2020.*17:00.*12.50 ₾.*место не указано/ });
+    expect(within(first).getByText('Отменена')).toHaveClass('danger');
+    fireEvent.click(next);
+    expect(await screen.findByRole('heading', { name: '12.12.2020 17:00 · 12.50 ₾' })).toBeInTheDocument();
+  });
+  it.each([['ru', 'Не оплачено', 'Не из целевой группы', 'Перевод'], ['en', 'Not paid', 'Not from the target group', 'Transfer']] as const)('детали: статус оплаты перед предупреждением (%s)', async (lang, unpaid, ineligible, method) => {
+    setLangForTests(lang);
+    try {
+      seed();
+      fake.db.extra_bookings[1].paid_amount = 125.75;
+      fake.db.extra_bookings[1].method = 'Перевод';
+      fake.rpc.extra_ineligible = () => [{ player_id: 'p1' }, { player_id: 'p2' }];
+      render(<Extra />);
+      fireEvent.click(await screen.findByText('10.01.2099 · 20 ₾'));
+      for (const [name, paid] of [['Иванов Петр', false], ['Сидоров Ян', true]] as const) {
+        const card = (await screen.findByText(name, { exact: true })).closest('.ks-card') as HTMLElement;
+        const status = (await within(card).findByText(paid ? '125.75 ₾' : unpaid)).closest('.ks-pill')!;
+        const note = await within(card).findByText(ineligible);
+        expect(status).toHaveClass(paid ? 'success' : 'danger', 'dot');
+        if (paid) expect(status).toHaveTextContent(method);
+        expect(note).toHaveClass('warning');
+        expect(status.parentElement).toHaveClass('extra-booking-payment');
+        expect(note.parentElement).toHaveClass('extra-booking-note');
+        expect(status.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      }
+    } finally { setLangForTests(null); }
+  });
+
   it('предстоящие: дата, сумма, место и счетчики', async () => {
     seed();
     render(<Extra />);
@@ -384,6 +431,46 @@ describe('«Дополнительные»', () => {
       expect(await screen.findByRole('button', { name: /Cancelled fixture.*Cancelled/ })).toBeEnabled();
       expect(screen.getByText('Cancelled')).toHaveClass('ks-pill', 'danger');
       expect(within(screen.getByRole('button', { name: /Зал/ })).queryByText('Cancelled')).not.toBeInTheDocument();
+    } finally {
+      setLangForTests(null);
+    }
+  });
+
+  it('#1302: в английском интерфейсе подписи Cash / Transfer, а в запрос уходит способ из справочника', async () => {
+    seed();
+    fake.rpc.extra_set_paid = () => null;
+    setLangForTests('en');
+    try {
+      render(<Extra />);
+      fireEvent.click(await screen.findByText('10.01.2099 · 20 ₾'));
+      const select = await screen.findByLabelText('Payment method');
+      expect(within(select).getByRole('option', { name: 'Cash' })).toHaveValue('Наличные');
+      expect(within(select).getByRole('option', { name: 'Transfer' })).toHaveValue('Перевод');
+      fireEvent.change(select, { target: { value: 'Перевод' } });
+      const ivan = (await screen.findByText('Иванов Петр')).closest('.ks-card') as HTMLElement;
+      fireEvent.click(within(ivan).getByRole('button', { name: 'Mark payment' }));
+      await waitFor(() => expect(fake.rpcCalls('extra_set_paid')).toEqual([{ s: 'e1', p: 'p1', is_paid: true, mth: 'Перевод' }]));
+    } finally {
+      setLangForTests(null);
+    }
+  });
+
+  it('#1302: долг в английском интерфейсе гасится кнопкой Cash со способом из справочника', async () => {
+    seed();
+    fake.rpc.extra_set_paid = () => null;
+    setLangForTests('en');
+    try {
+      render(<Extra />);
+      fireEvent.click(await screen.findByRole('tab', { name: 'Debts' }));
+      const cash = await screen.findByRole('button', { name: /^Cash: Иванов Петр/ });
+      expect(cash).toHaveTextContent('Cash');
+      expect(screen.getByRole('button', { name: /^Transfer: Иванов Петр/ })).toHaveTextContent('Transfer');
+      fireEvent.click(cash);
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByText('Cash')).toBeInTheDocument();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Accept payment' }));
+      await waitFor(() => expect(fake.rpcCalls('extra_set_paid')).toHaveLength(1));
+      expect(fake.rpcCalls('extra_set_paid')[0]).toMatchObject({ p: 'p1', is_paid: true, mth: 'Наличные' });
     } finally {
       setLangForTests(null);
     }

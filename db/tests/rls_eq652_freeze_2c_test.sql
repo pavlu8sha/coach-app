@@ -27,9 +27,10 @@ grant execute on function rc(uuid) to authenticated;
 
 insert into clubs (id, name) values ('00000000-0000-0000-0000-0000006621c1', 'Клуб'), ('00000000-0000-0000-0000-0000006621c2', 'Другой клуб'), ('00000000-0000-0000-0000-0000006621c3', 'Клуб с процентом 0');
 insert into club_settings (club_id, key, value) values ('00000000-0000-0000-0000-0000006621c3', 'equip.discPct', '0');
-insert into users (id, telegram_id, display_name, is_admin) values
-  ('00000000-0000-0000-0000-0000006621a1', 966211, 'Админ', true),
-  ('00000000-0000-0000-0000-0000006621b2', 966213, 'Родитель', false);
+-- Администратор клуба 1 (0376: функции экипировки сверяют клуб заказа; заказы других клубов он не меняет).
+insert into users (id, telegram_id, display_name, is_admin, club_id) values
+  ('00000000-0000-0000-0000-0000006621a1', 966211, 'Админ', true, '00000000-0000-0000-0000-0000006621c1'),
+  ('00000000-0000-0000-0000-0000006621b2', 966213, 'Родитель', false, '00000000-0000-0000-0000-0000006621c1');
 insert into players (id, club_id, full_name, status)
   select pu(n), case when n = 9 then '00000000-0000-0000-0000-0000006621c2'::uuid when n in (10, 11) then '00000000-0000-0000-0000-0000006621c3'::uuid else '00000000-0000-0000-0000-0000006621c1'::uuid end, 'Игрок ' || n, 'active' from generate_series(1, 12) n;
 
