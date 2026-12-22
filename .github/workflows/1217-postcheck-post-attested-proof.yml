@@ -1,0 +1,80 @@
+name: Полный DB и два режима postcheck Owner (изолированная проверка)
+
+on:
+  push:
+    branches: [ci/1217-postcheck-post-attested-20261222]
+
+permissions:
+  contents: read
+
+jobs:
+  db-full-1217:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: c004b8f927bafaa73e59659343ccfd67f901f3f8
+          fetch-depth: 0
+          persist-credentials: false
+      - name: SHA полного прогона
+        env:
+          EXPECTED_SHA: c004b8f927bafaa73e59659343ccfd67f901f3f8
+        run: |
+          set -euo pipefail
+          tested="$(git rev-parse HEAD)"
+          test "$tested" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD^{tree})" = e6d0568d60b5c21f3376963449992e5cd633630b
+          bash -n db/tests/postcheck_acl.sh
+          if [[ -n "${EXPECTED_SHA:-}" && "${EXPECTED_SHA:-}" != "$tested" ]]; then
+            echo "Выбранная ветка/тег не совпадает с ожидаемым SHA." >&2
+            exit 1
+          fi
+          printf 'event=%s tested_sha=%s\n' "$GITHUB_EVENT_NAME" "$tested"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: PostgreSQL и pgTAP
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-contrib postgresql-*-pgtap
+          sudo systemctl start postgresql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create role runner superuser login"
+      - name: Exact public schema contract comparison (empty delta)
+        env:
+          DB_CONTRACT_BASE_SHA: d005c5c9cce56feeec1e658752f3d476894bc040
+          PGHOST: /var/run/postgresql
+          PGUSER: runner
+        run: scripts/check-db-contracts.sh
+      - name: Миграции и pgTAP-тесты доступа (RLS)
+        run: PSQL="psql -h /var/run/postgresql -U runner" scripts/run-db-tests.sh
+      - name: Резервные копии (REL-01) на локальном PostgreSQL
+        run: |
+          sudo apt-get install -y age
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "alter role runner password 'ci-only'"
+          BACKUP_IT_PG_URL=postgresql://runner@localhost:5432 PGPASSWORD=ci-only node --test tests/ops/backup-integration.test.mjs
+  postcheck-supabase-default:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: c004b8f927bafaa73e59659343ccfd67f901f3f8
+          persist-credentials: false
+      - name: Isolated synthetic Supabase-default fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = c004b8f927bafaa73e59659343ccfd67f901f3f8
+          test "$(git rev-parse HEAD^{tree})" = e6d0568d60b5c21f3376963449992e5cd633630b
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-contrib postgresql-*-pgtap
+          sudo systemctl start postgresql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create role runner superuser login"
+          unset PGHOST PGHOSTADDR PGDATABASE PGSERVICE PGUSER PGPASSWORD
+          export PSQL="psql -h /var/run/postgresql -U runner"
+          export DB_NAME=diagnostic_1217_broad
+          $PSQL -X -v ON_ERROR_STOP=1 -d postgres -c "create database $DB_NAME"
+          trap '$PSQL -X -d postgres -c "drop database $DB_NAME"' EXIT
+          $PSQL -X -q -v ON_ERROR_STOP=1 -d "$DB_NAME" -f db/tests/setup_local.sql
+          $PSQL -X -v ON_ERROR_STOP=1 -d "$DB_NAME" -c "alter default privileges in schema public grant execute on functions to anon, authenticated, service_role" -c "alter default privileges in schema public grant all on tables to anon, authenticated, service_role"
+          for f in db/migrations/*.sql; do $PSQL -X -q -v ON_ERROR_STOP=1 -d "$DB_NAME" -f "$f" >/dev/null; done
+          POSTCHECK_ACL_MODE=supabase-default db/tests/postcheck_acl.sh
