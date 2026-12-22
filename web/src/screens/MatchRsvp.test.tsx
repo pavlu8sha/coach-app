@@ -82,9 +82,9 @@ describe('«Матчи» родителя: ошибка загрузки под�
     expect(alert).not.toHaveTextContent('boom');
     expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
     expect(screen.queryByText('Матчей пока нет')).toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: 'Предстоящие' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Предстоящие' }));
     expect(screen.queryByText('Нет ближайших матчей')).toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: 'Прошедшие' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Прошедшие' }));
     expect(screen.queryByText('Нет результатов')).toBeNull();
   });
 
@@ -160,14 +160,15 @@ describe('«Матчи» родителя: ошибка загрузки под�
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('ребенок без группы: RPC не вызывается, блока ошибки нет', async () => {
+  it('ребенок без группы: личные приглашения загружаются, сбой показан блоком с повтором (#1285)', async () => {
     seedParent([]);
     fake.db.player_guardians = [{ user_id: 'u1', consent_revoked_at: null, players: { id: 'p1', full_name: 'Иванов Петр', groups: null } }];
     fake.rpc.match_rsvp_my_matches = failing;
     render(<Matches />);
-    expect(await screen.findByText('Группа еще не назначена')).toBeInTheDocument();
-    expect(fake.rpcCalls('match_rsvp_my_matches')).toHaveLength(0);
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(await screen.findByText('Не удалось загрузить подтверждения участия')).toBeInTheDocument();
+    expect(fake.rpcCalls('match_rsvp_my_matches')).toHaveLength(1);
+    expect(screen.getByRole('status')).toHaveTextContent('Группа еще не назначена');
+    expect(screen.queryByText('boom: secret technical text', { exact: false })).toBeNull();
   });
 });
 

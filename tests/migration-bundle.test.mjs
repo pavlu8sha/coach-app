@@ -208,3 +208,67 @@ for (const [format, prefix] of [['psql', '  '], ['Markdown', '  | ']]) {
     });
   });
 }
+
+test('#1207: поврежденная строка статуса блокирует пакет даже при корректном дубликате', { skip: !hasBash }, () => {
+  withStatusDir(dir => {
+    const name = migrations.at(-1);
+    const file = writeStatusFile(dir, statusesFor(from));
+    const good = fs.readFileSync(file, 'utf8');
+    for (const bad of [
+      `| ${name} | f | NOT_APPLIED_EXTRA | APPLIED |`,
+      `| ${name} | NOT_APPLIED | APPLIED | note |`,
+      `| ${name} | NOT_APPLIED |`,
+      `${name}|f||NOT_APPLIED`,
+      `${name}\tfalse\t\tNOT_APPLIED`,
+      `${name},false,,NOT_APPLIED`,
+    ]) {
+      fs.writeFileSync(file, good + bad); // без финального перевода строки
+      const rejected = runBundle([from, file]);
+      assert.equal(rejected.status, 2, bad);
+      assert.equal(rejected.stdout, '', bad);
+      assert.match(rejected.stderr, /Некорректная строка/);
+    }
+  });
+});
+
+test('#1207: разделитель определяется первой ячейкой, а не содержимым note', { skip: !hasBash }, () => {
+  withStatusDir(dir => {
+    const rows = statusesFor(from);
+    const file = writeStatusFile(dir, rows);
+    const reference = runBundle([from, file]);
+    assert.equal(reference.status, 0, reference.stderr);
+    for (const separator of [',', '\t', '|']) {
+      fs.writeFileSync(file, rows.map(([name, status]) => [
+        name, 'f', status, 'note | UNKNOWN, APPLIED\tSUPERSEDED'
+      ].join(separator)).join('\r\n'));
+      const result = runBundle([from, file]);
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.stdout, reference.stdout);
+    }
+  });
+});
+
+test('#1207: полный preflight частичной схемы с SUPERSEDED до FROM и обрезанный последний статус', { skip: !hasBash }, () => {
+  withStatusDir(dir => {
+    const first = migrations[0].slice(0, 4);
+    const rows = statusesFor(from, { [first]: 'SUPERSEDED' });
+    assert.ok(first < from);
+    const file = writeStatusFile(dir, rows);
+    const reference = runBundle([from, file]);
+    assert.equal(reference.status, 0, reference.stderr);
+    const name = migrations.at(-1);
+    for (const format of ['tsv', 'aligned', 'markdown', 'csv']) {
+      const separator = format === 'tsv' ? '\t' : format === 'csv' ? ',' : format === 'aligned' ? ' | ' : '|';
+      const tableRow = (cells) => format === 'markdown' ? '| ' + cells.join(' | ') + ' |' : cells.join(separator);
+      const full = [tableRow(['migration', 'applied', 'status', 'note']), ...rows.map(([m, status]) => tableRow([m, status === 'APPLIED' ? 't' : 'f', status, '']))];
+      fs.writeFileSync(file, full.join('\n'));
+      const actual = runBundle([from, file]);
+      assert.equal(actual.status, 0, actual.stderr);
+      assert.equal(actual.stdout, reference.stdout);
+      fs.writeFileSync(file, full.join('\n') + '\n' + tableRow([name, 'NOT_APPLIED']));
+      const malformed = runBundle([from, file]);
+      assert.equal(malformed.status, 2, format);
+      assert.equal(malformed.stdout, '');
+    }
+  });
+});

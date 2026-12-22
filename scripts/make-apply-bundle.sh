@@ -35,19 +35,44 @@ latest=$(LC_ALL=C ls db/migrations/[0-9][0-9][0-9][0-9]_*.sql | tail -1 | sed 's
 normalized=$(mktemp)
 trap 'rm -f "$normalized"' EXIT
 
-# В таблицах с | читаем ячейки строго по порядку. Пустой status
-# не должен сдвинуть текст из note в колонку статуса (#1207).
-sed -nE \
-  -e '/^[[:blank:]]*[|]?[[:blank:]]*[0-9]{4}(_[A-Za-z0-9_.]+)?[[:blank:]]*[|]/ {
-    s/^[[:blank:]]*[|]?[[:blank:]]*//
-    s/[[:blank:]]*[|][[:blank:]]*/|/g
-    s/^([0-9]{4})(_[A-Za-z0-9_.]+)?[|]((true|false|t|f)?[|])?(APPLIED|SUPERSEDED|NOT_APPLIED|UNKNOWN)([|]|[[:space:]]*$).*/\1 \5/p
-    d
-  }' \
-  -e 's/^([0-9]{4})_[A-Za-z0-9_.]+[[:space:],|]+(true|false|t|f)[[:space:],|]+(APPLIED|SUPERSEDED|NOT_APPLIED|UNKNOWN)([[:space:],|]|$).*/\1 \3/p' -e 't' \
-  -e 's/^([0-9]{4})_[A-Za-z0-9_.]+[[:space:],|]+(APPLIED|SUPERSEDED|NOT_APPLIED|UNKNOWN)([[:space:],|]|$).*/\1 \2/p' -e 't' \
-  -e 's/^([0-9]{4})[[:space:],|]+(APPLIED|SUPERSEDED|NOT_APPLIED|UNKNOWN)([[:space:],|]|$).*/\1 \2/p' \
-  "$STATUS_FILE" > "$normalized"
+# Разделители ячеек не сжимаем: пустой status не заменяется текстом note.
+# Строка похожая на строку миграции, но с неверными ячейками — ошибка,
+# даже если другая строка уже содержит корректный статус этого номера.
+awk '
+  function trim(s) { sub(/^[[:space:]]+/, "", s); sub(/[[:space:]]+$/, "", s); return s }
+  function valid(s) { return s ~ /^(APPLIED|SUPERSEDED|NOT_APPLIED|UNKNOWN)$/ }
+  function invalid() { printf "Некорректная строка статуса миграции (строка %d): нужен полный результат preflight.sql.\n", NR > "/dev/stderr"; exit 2 }
+  {
+    line = $0
+    sub(/\r$/, "", line)
+    sub(/^[[:blank:]]+/, "", line)
+    markdown = substr(line, 1, 1) == "|"
+    if (markdown) { sub(/^[|][[:blank:]]*/, "", line); sub(/[|][[:blank:]]*$/, "", line) }
+    # Заголовок с applied/status и Markdown требуют полных колонок.
+    if (line ~ /^migration[[:blank:],|]+applied[[:blank:],|]+status([[:blank:],|]|$)/) { fullTable = 1; next }
+    # Не разбираем заголовки, разделители и строку количества результатов.
+    if (line !~ /^[0-9][0-9][0-9][0-9](_|[[:space:],|]|$)/) next
+    # Формат определяется первым разделителем, а не произвольным текстом note.
+    match(line, /^[0-9][0-9][0-9][0-9](_[A-Za-z0-9_.]+)?/)
+    tail = substr(line, RLENGTH + 1)
+    if (tail ~ /^[[:blank:]]*[|]/) count = split(line, cells, /[|]/)
+    else if (tail ~ /^ *\t/) count = split(line, cells, /\t/)
+    else if (tail ~ /^ *,/) count = split(line, cells, /,/)
+    else count = split(trim(line), cells, /[[:space:]]+/)
+    name = trim(cells[1])
+    if (name !~ /^[0-9][0-9][0-9][0-9](_[A-Za-z0-9_.]+)?$/) invalid()
+    applied = trim(cells[2])
+    if (count == 2) {
+      if (markdown || fullTable) invalid()
+      status = applied # однозначная краткая строка migration/status без заголовка
+    } else {
+      if (applied !~ /^(true|false|t|f)$/) invalid()
+      status = trim(cells[3])
+    }
+    if (!valid(status)) invalid()
+    print substr(name, 1, 4), status
+  }
+' "$STATUS_FILE" > "$normalized"
 
 if [[ ! -s "$normalized" ]]; then
   echo "В файле статусов нет строк вида 'migration ... status' из preflight.sql" >&2
