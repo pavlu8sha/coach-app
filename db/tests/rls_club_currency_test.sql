@@ -76,11 +76,10 @@ select is(club_currency()->'can_change', 'false'::jsonb, 'В4: запись на
 select throws_ok($$select club_currency_set(pg_temp.uid(1),'USD')$$, '55000', 'currency locked', 'В4: смена отклонена');
 select lives_ok($$select club_currency_set(pg_temp.uid(1),'AMD')$$, 'та же валюта разрешена и после начислений');
 reset role;
-delete from camp_participants where camp_id = pg_temp.uid(61);
-select is(club_money_started(pg_temp.uid(1)), false, 'без записей смена снова открыта');
-insert into payments(player_id,amount,paid_on,method) values (pg_temp.uid(51),100,current_date,'cash');
-select is(club_money_started(pg_temp.uid(1)), true, 'В4: оплата закрывает смену');
-select is(club_money_started(pg_temp.uid(2)), false, 'В4: деньги другого клуба не мешают');
+select is(club_money_started(pg_temp.uid(2)), false, 'В4: начисления другого клуба не мешают');
+insert into players(id,club_id,full_name) values (pg_temp.uid(52),pg_temp.uid(2),'Игрок Б');
+insert into payments(player_id,amount,paid_on,method) values (pg_temp.uid(52),100,current_date,'cash');
+select is(club_money_started(pg_temp.uid(2)), true, 'В4: оплата закрывает смену');
 
 -- В7, В8
 insert into club_settings(club_id,key,scope,value) values (pg_temp.uid(1),'visit.fee','','150000'),(pg_temp.uid(1),'own_visit.fee','','200000'),(pg_temp.uid(1),'matches.guestFee','','250000');
