@@ -1,3 +1,4 @@
+import { CampDiary, DiaryLinks } from './CampDiary';
 import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { SectionTabs } from '../ui/SectionTabs';
 import { useGroupOrder } from '../lib/groupOrder';
@@ -77,6 +78,7 @@ export default function Camps() {
   }, [reload]);
 
   const done = () => { setCamps(null); setReload(n => n + 1); };
+  if (nav.top.screen === 'diary.staff' && nav.top.params.id) return <CampDiary key={nav.top.params.id} cid={nav.top.params.id} />;
   if (error) return <Failure title={tr('Не удалось загрузить сборы')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   if (nav.top.screen === 'camp.form') {
     const editing = camps?.find(c => c.id === nav.top.params.id);
@@ -88,6 +90,7 @@ export default function Camps() {
   return (
     <main className="page">
       <h1>{tr('Сборы')}</h1>
+      <DiaryLinks />
       <button type="button" className="ks-btn" onClick={() => nav.push('camp.form')}>{tr('Новый сбор')}</button>
       {!camps ? <Loading /> : camps.length === 0 ? <EmptyState icon="users" title={tr('Сборов нет')} text={tr('Создайте сбор кнопкой выше.')} /> : camps.map(c => (
         <ListRow key={c.id} avatar={tr('Сбор')} title={c.name} sub={[`${fmtDate(c.starts_on)} — ${fmtDate(c.ends_on)}`, c.location ?? tr('место не указано')]} end={c.active ? undefined : <Pill>{tr('Архив')}</Pill>} onClick={() => nav.push('camp', { id: c.id })} />
