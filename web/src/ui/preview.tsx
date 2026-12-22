@@ -16,8 +16,8 @@ function Preview() {
   return (
     <main className="ks-page">
       <h1 className="ks-h1">UI-kit Mini App</h1>
-      <Segmented label={tr('Тема превью')} value={theme} onChange={setTheme} items={[{ value: 'light', label: tr('Светлая') }, { value: 'dark', label: tr('Темная') }]} />
-      <Segmented label={tr('Разделы')} value={tab} onChange={setTab} items={[{ value: 'child', label: tr('Ребенок') }, { value: 'schedule', label: tr('Расписание') }]} />
+      <Segmented mode="filter" label={tr('Тема превью')} value={theme} onChange={setTheme} items={[{ value: 'light', label: tr('Светлая') }, { value: 'dark', label: tr('Темная') }]} />
+      <Segmented mode="filter" label={tr('Разделы')} value={tab} onChange={setTab} items={[{ value: 'child', label: tr('Ребенок') }, { value: 'schedule', label: tr('Расписание') }]} />
       <SearchInput label={tr('Поиск ребенка')} placeholder={tr('Поиск: ФИ')} value={q} onChange={setQ} />
       <div style={{ height: 8 }} />
       <SwitchRow id="only" label={tr('Только не оплатившие')} checked={only} onChange={setOnly} />

@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useGroupOrder } from '../lib/groupOrder';
+import { useMemo, useEffect, useState } from 'react';
 import { useDirtyGuard } from '../nav';
-import { sortGroups, errMsg } from '../lib/coach';
+import { errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { Pill } from '../ui/components';
 import { Failure, Loading } from './Message';
@@ -22,9 +23,11 @@ const thisMonth = () => new Date().toLocaleDateString('en-CA').slice(0, 7);
 // Для администратора: цены абонемента и индивидуального занятия по месяцам. Новая цена действует с выбранного месяца, прошлые
 // месяцы остаются по своей цене (как в старом приложении): добавлять можно с текущего месяца, удалять только будущие.
 export default function AdminPrices() {
+  const { sortGroups } = useGroupOrder();
   const { ask, dialog: confirmDialog } = useConfirm();
   const [prices, setPrices] = useState<Price[] | null>(null);
-  const [groups, setGroups] = useState<Group[]>([]);
+  const [rawGroups, setGroups] = useState<Group[]>([]);
+  const groups = useMemo(() => sortGroups(rawGroups), [rawGroups, sortGroups]);
   const [clubId, setClubId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
@@ -45,7 +48,7 @@ export default function AdminPrices() {
       const err = p.error ?? g.error ?? c.error;
       if (err) return setError(errMsg(err));
       setPrices(((p.data ?? []) as Price[]).map(x => ({ ...x, amount: Number(x.amount) })));
-      setGroups(sortGroups((g.data ?? []) as Group[]));
+      setGroups((g.data ?? []) as Group[]);
       setClubId(((c.data ?? []) as { id: string }[])[0]?.id ?? null);
     })();
   }, [reload]);

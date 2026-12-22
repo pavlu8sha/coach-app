@@ -2,6 +2,7 @@ import { PAYMENT_METHODS } from '../lib/paymentMethods';
 import { useEffect, useState } from 'react';
 import { coachError, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
+import { useTodayMutations } from '../lib/todayMutationScope';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { useClosure } from '../ui/ClosureSheet';
 import { SearchInput } from '../ui/components';
@@ -24,6 +25,7 @@ const errText = (m: string) =>
   coachError(m);
 
 export default function GuestVisits({ gid, date, admin = false }: { gid: string; date: string; admin?: boolean }) {
+  const { isCurrent, mutate } = useTodayMutations();
   const [guests, setGuests] = useState<Guest[] | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -37,7 +39,9 @@ export default function GuestVisits({ gid, date, admin = false }: { gid: string;
 
   useEffect(() => {
     void (async () => {
+      if (!isCurrent()) return;
       const s = await supabase.from('sessions').select('id').eq('group_id', gid).eq('source_key', 'ATT|' + date).maybeSingle();
+      if (!isCurrent()) return;
       if (s.error) return setError(errMsg(s.error));
       const id = (s.data as { id: string } | null)?.id ?? null;
       setSessionId(id);
@@ -45,10 +49,11 @@ export default function GuestVisits({ gid, date, admin = false }: { gid: string;
       const g = await supabase.from('session_guests')
         .select('player_id, amount, paid, paid_amount, method, players(full_name, groups(name))')
         .eq('session_id', id);
+      if (!isCurrent()) return;
       if (g.error) return setError(errMsg(g.error));
       setGuests(((g.data ?? []) as unknown as Guest[]).sort((a, b) => (a.players?.full_name ?? '').localeCompare(b.players?.full_name ?? '', 'ru')));
     })();
-  }, [gid, date, reload]);
+  }, [gid, date, reload, isCurrent]);
 
   // Поиск игрока другой группы (тренер видит всех игроков клуба)
   useEffect(() => {
@@ -56,16 +61,19 @@ export default function GuestVisits({ gid, date, admin = false }: { gid: string;
     if (needle.length < 2) return setFound([]);
     let live = true;
     void (async () => {
+      if (!isCurrent()) return;
       const r = await supabase.from('players').select('id, full_name, groups(name)').eq('status', 'active').neq('group_id', gid).ilike('full_name', `%${needle}%`).order('full_name').limit(8);
-      if (live && !r.error) setFound((r.data ?? []) as unknown as Found[]);
+      if (live && isCurrent() && !r.error) setFound((r.data ?? []) as unknown as Found[]);
     })();
     return () => { live = false; };
-  }, [q, gid]);
+  }, [q, gid, isCurrent]);
 
   const run = async (key: string, call: () => PromiseLike<{ error: { message: string } | null }>, ok?: string) => {
+    if (!isCurrent()) return false;
     setBusy(key);
     setMsg(null);
     const r = await call();
+    if (!isCurrent()) return false;
     setBusy(null);
     if (r.error) { setMsg({ ok: false, text: errText(r.error.message) }); return false; }
     if (ok) setMsg({ ok: true, text: ok });
@@ -74,27 +82,29 @@ export default function GuestVisits({ gid, date, admin = false }: { gid: string;
   };
 
   const add = async (p: Found) => {
+    if (!isCurrent()) return;
     setBusy('add-' + p.id);
     setMsg(null);
     // занятие группы за день открывается так же, как при сохранении отметок
     let sid = sessionId;
     if (!sid) {
-      const o = await supabase.rpc('open_session', { g: gid, d: date });
+      const o = await mutate('open_session', { g: gid, d: date });
+      if (!isCurrent()) return;
       if (o.error) { setBusy(null); return setMsg({ ok: false, text: coachError(o.error.message) }); }
       sid = o.data as string;
       setSessionId(sid);
     }
     setBusy(null);
-    if (await run('add-' + p.id, () => supabase.rpc('session_guest_add', { s: sid, p: p.id }), tr('{full_name} добавлен как гость. Баллы начислены автоматически.', { full_name: p.full_name }))) { setQ(''); setFound([]); }
+    if (await run('add-' + p.id, () => mutate('session_guest_add', { s: sid, p: p.id }), tr('{full_name} добавлен как гость. Баллы начислены автоматически.', { full_name: p.full_name }))) { setQ(''); setFound([]); }
   };
   const pay = async (g: Guest, mth: string) => {
     const name = g.players?.full_name ?? tr('Игрок');
     if (!(await ask({ title: tr('Принять оплату?'), lines: [[tr('Игрок'), name], [tr('Сумма'), gel(Number(g.amount))], [tr('Способ'), tr(mth)]], confirmLabel: tr('Принять оплату') }))) return;
-    await run(g.player_id + mth, () => supabase.rpc('session_guest_set_paid', { s: sessionId, p: g.player_id, is_paid: true, mth }));
+    await run(g.player_id + mth, () => mutate('session_guest_set_paid', { s: sessionId, p: g.player_id, is_paid: true, mth }));
   };
   const unpay = async (g: Guest) => {
     if (!(await ask({ title: tr('Отменить оплату?'), lines: [[tr('Игрок'), g.players?.full_name ?? tr('Игрок')], [tr('Сумма'), gel(Number(g.paid_amount ?? g.amount))]], note: tr('Посещение снова станет неоплаченным, в кассе появится строка с минусом.'), confirmLabel: tr('Отменить оплату'), danger: true }))) return;
-    await run(g.player_id + 'unpay', () => supabase.rpc('session_guest_set_paid', { s: sessionId, p: g.player_id, is_paid: false }));
+    await run(g.player_id + 'unpay', () => mutate('session_guest_set_paid', { s: sessionId, p: g.player_id, is_paid: false }));
   };
   // Закрытие без оплаты (0221): только администратор, причина обязательна; платежа нет, paid_amount = 0
   const closeFree = async (g: Guest) => {
@@ -105,15 +115,15 @@ export default function GuestVisits({ gid, date, admin = false }: { gid: string;
       confirmLabel: tr('Закрыть без оплаты'),
     });
     if (!a) return;
-    await run(g.player_id + 'free', () => supabase.rpc('session_guest_discount', { s: sessionId, p: g.player_id, due: 0, why: a.reason }), tr('Посещение закрыто без оплаты.'));
+    await run(g.player_id + 'free', () => mutate('session_guest_discount', { s: sessionId, p: g.player_id, due: 0, why: a.reason }), tr('Посещение закрыто без оплаты.'));
   };
   const reopen = async (g: Guest) => {
     if (!(await ask({ title: tr('Вернуть в долг?'), lines: [[tr('Игрок'), g.players?.full_name ?? tr('Игрок')], [tr('Сумма'), gel(Number(g.amount))]], note: tr('Посещение снова станет неоплаченным. Платежа не было, в кассе ничего не изменится.'), confirmLabel: tr('Вернуть в долг'), danger: true }))) return;
-    await run(g.player_id + 'reopen', () => supabase.rpc('session_guest_set_paid', { s: sessionId, p: g.player_id, is_paid: false }));
+    await run(g.player_id + 'reopen', () => mutate('session_guest_set_paid', { s: sessionId, p: g.player_id, is_paid: false }));
   };
   const remove = async (g: Guest) => {
     if (!(await ask({ title: tr('Убрать гостя?'), lines: [[tr('Игрок'), g.players?.full_name ?? tr('Игрок')]], note: tr('Начисленные за это посещение баллы будут сняты.'), confirmLabel: tr('Убрать'), danger: true }))) return;
-    await run(g.player_id + 'rm', () => supabase.rpc('session_guest_remove', { s: sessionId, p: g.player_id }));
+    await run(g.player_id + 'rm', () => mutate('session_guest_remove', { s: sessionId, p: g.player_id }));
   };
 
   if (error) return <p className="error">{tr('Не удалось загрузить доп. посещения: {error}', { error })}</p>;

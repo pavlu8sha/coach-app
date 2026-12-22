@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import { today } from '../lib/coach';
+import { setLangForTests } from '../i18n';
 import Sessions, { groupExtraRoster, groupRoster } from './Sessions';
 import { DirtyGuardHost, dirtyGuard } from '../nav';
 
@@ -32,6 +33,29 @@ describe('«Занятия»', () => {
       marks: [{ player_id: 'p1', status: 'present' }, { player_id: 'p2', status: 'present' }],
     });
     expect(await screen.findByText(/Отметки сохранены/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['ru', 'Был', 'Не был', 'Все были', 'Сбросить'],
+    ['en', 'Present', 'Absent', 'All present', 'Reset'],
+  ] as const)('group roster keeps text actions and order in %s', async (lang, present, absent, markAll, reset) => {
+    setLangForTests(lang);
+    try {
+      seed();
+      render(<Sessions groups={groups} />);
+      const row = await screen.findByRole('group', { name: /Иванов Петр/ });
+      expect(row).toHaveClass('ks-coach-attendance-mark');
+      const actions = within(row).getAllByRole('button');
+      expect(actions.map(b => b.textContent)).toEqual([present, absent]);
+      expect(actions[0].closest('.ks-coach-attendance-actions')).toContainElement(actions[1]);
+      expect(screen.getByRole('button', { name: markAll }).closest('.ks-coach-attendance-summary'))
+        .toContainElement(screen.getByRole('button', { name: reset }));
+      fireEvent.click(actions[1]);
+      expect(actions[1]).toHaveAttribute('aria-pressed', 'true');
+      expect(actions[0]).toHaveAttribute('aria-pressed', 'false');
+    } finally {
+      setLangForTests('ru');
+    }
   });
 
   it('прежние отметки подгружаются, сохранять без изменений нельзя', async () => {
@@ -149,17 +173,31 @@ describe('«Отметки»: компактная сводка (UI-016)', () =>
 describe('«Отметки»: несохраненные отметки (UI-016)', () => {
   beforeEach(() => { vi.spyOn(window, 'scrollTo').mockImplementation(() => {}); }); // окно подтверждения возвращает прокрутку; в jsdom метода нет
 
-  it('после отметки включен guard, после сохранения снят', async () => {
+  it('после отметки guard остается включен до подтверждения сохранения', async () => {
     seed();
+    let acknowledge!: (result: null) => void;
+    const saved = new Promise<null>(resolve => { acknowledge = resolve; });
+    fake.rpc.mark_attendance = () => saved;
+
     render(<Sessions groups={groups} />);
     await screen.findByText('Иванов Петр');
     expect(dirtyGuard.isDirty()).toBe(false);
     markOf('Иванов Петр', 'Был');
     expect(dirtyGuard.isDirty()).toBe(true);
     markOf('Сидоров Ян', 'Был');
-    fireEvent.click(screen.getByText('Сохранить отметки'));
-    await screen.findByText(/Отметки сохранены/);
-    expect(dirtyGuard.isDirty()).toBe(false);
+
+    const save = screen.getByRole('button', { name: 'Сохранить отметки' });
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    await waitFor(() => expect(fake.rpcCalls('mark_attendance')).toHaveLength(1));
+    expect(save).toBeDisabled();
+    expect(dirtyGuard.isDirty()).toBe(true);
+    expect(screen.queryByText(/Отметки сохранены/)).not.toBeInTheDocument();
+
+    acknowledge(null);
+    expect(await screen.findByText(/Отметки сохранены/)).toBeInTheDocument();
+    // Success text commits to the DOM before useDirtyGuard's passive effect is guaranteed to run.
+    await waitFor(() => expect(dirtyGuard.isDirty()).toBe(false));
   });
 
   it('смена вкладки при несохраненных отметках: «Отмена» оставляет все, «Уйти» меняет', async () => {

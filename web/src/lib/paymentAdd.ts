@@ -1,4 +1,4 @@
-import { retryTicket, RetryPurposeMismatch, retryUnavailable, discountPending, plainPending, settledStorageWarning, type RetryTicket } from './paymentRetry';
+import { retryTicket, RetryPurposeMismatch, RetryLegacyMethodPending, legacyMethodPending, retryUnavailable, discountPending, plainPending, settledStorageWarning, type RetryTicket } from './paymentRetry';
 import { tr } from '../i18n';
 import { supabase } from './supabase';
 import { userError, genericKnown } from './userError';
@@ -15,17 +15,20 @@ const ticketFor = (p: PaymentInput, discount = false, existingOnly = false) =>
 export async function paymentKey(p: PaymentInput) { return (await ticketFor(p))!.key; }
 
 /** При оплате со скидкой касса вызывает settle только после успешного завершения обеих частей. */
-export async function addPayment(p: PaymentInput, opts: { keep?: boolean; discount?: boolean } = {}): Promise<PaymentResult> {
+export async function addPayment(p: PaymentInput, opts: { keep?: boolean; discount?: boolean; branch?: string | null } = {}): Promise<PaymentResult> {
   let ticket: RetryTicket;
   try { ticket = (await ticketFor(p, opts.discount))!; }
   catch (e) {
-    const message = e instanceof RetryPurposeMismatch
+    const message = e instanceof RetryLegacyMethodPending ? legacyMethodPending()
+      : e instanceof RetryPurposeMismatch
       ? (e.pending === 'discount' ? discountPending : plainPending())
       : retryUnavailable;
     return { error: { message }, duplicate: false };
   }
   const amount = Math.round(p.amount * 100) / 100;
-  const r = await supabase.rpc('payment_add', { req: ticket.key, pid: p.player_id, amt: amount, d: p.paid_on, mth: p.method, fm: p.for_month ?? null });
+  const args = { req: ticket.key, pid: p.player_id, amt: amount, d: p.paid_on, mth: p.method, fm: p.for_month ?? null };
+  const r = opts.branch ? await supabase.rpc('payment_add_at_branch', { ...args, branch: opts.branch })
+    : await supabase.rpc('payment_add', args);
   if (r.error) return { error: r.error, duplicate: false };
   if (opts.discount && r.data?.duplicate) return verifyDiscountPayment(p, ticket);
   const warning = !opts.keep && !ticket.settle() ? settledStorageWarning : undefined;
@@ -42,7 +45,7 @@ const noDiscountPayment = () => tr('Не найден подтвержденны
 export async function recoverDiscountPayment(p: PaymentInput): Promise<PaymentResult> {
   let ticket;
   try { ticket = await ticketFor(p, true, true); }
-  catch { return { error: { message: retryUnavailable }, duplicate: false }; }
+  catch (e) { return { error: { message: e instanceof RetryLegacyMethodPending ? legacyMethodPending() : retryUnavailable }, duplicate: false }; }
   if (!ticket) return { error: { message: noDiscountPayment() }, duplicate: false };
   return verifyDiscountPayment(p, ticket);
 }
@@ -63,4 +66,4 @@ export const DUPLICATE_PAYMENT_NOTE = 'Этот платеж уже был за�
 
 /** Текст ошибки записи платежа: общие случаи и ключ, использованный с другими данными. */
 export const paymentError = (e: unknown): string =>
-  userError(e, m => [retryUnavailable, discountPending, plainPending(), noDiscountPayment()].includes(m) ? m : /request id reused/.test(m) ? 'Платеж с такими данными уже записан с другими параметрами. Проверьте список платежей игрока.' : genericKnown(m));
+  userError(e, m => [retryUnavailable, discountPending, plainPending(), noDiscountPayment(), legacyMethodPending()].includes(m) ? m : /request id reused/.test(m) ? tr('Платеж с такими данными уже записан с другими параметрами. Проверьте список платежей игрока.') : genericKnown(m));

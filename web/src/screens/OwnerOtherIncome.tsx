@@ -1,5 +1,5 @@
-import { TRANSFER } from '../lib/paymentMethods';
 import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
+import { TRANSFER } from '../lib/paymentMethods';
 import { useEffect, useRef, useState } from 'react';
 import { fmtDate } from '../lib/coach';
 import { supabase } from '../lib/supabase';

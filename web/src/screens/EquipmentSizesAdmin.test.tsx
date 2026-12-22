@@ -10,7 +10,7 @@ function seed(sizes: { kit: string; size: string; sort: number }[] = []) {
   fake.db.equipment_catalog = [{ kit: 'Гетры', price: 15, valid_from: '2026-08-01' }, { kit: 'Шапка', price: 20, valid_from: '2026-08-01' }];
   fake.rpc.eq_kit_sizes = () => sizes;
 }
-const openCatalog = async () => { render(<Equipment />); fireEvent.click(await screen.findByRole('tab', { name: 'Каталог' })); await screen.findByRole('heading', { name: 'Каталог' }); };
+const openCatalog = async () => { render(<Equipment />); fireEvent.click(await screen.findByRole('button', { name: 'Каталог' })); await screen.findByRole('heading', { name: 'Каталог' }); };
 
 describe('Размеры позиций в каталоге', () => {
   it('О9: у позиций видно, какие размеры заданы и у каких не заданы', async () => {

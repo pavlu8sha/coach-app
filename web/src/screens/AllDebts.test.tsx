@@ -33,7 +33,7 @@ describe('«Все долги» (администратор)', () => {
     expect(fake.rpcCalls('club_dues')).toHaveLength(1);
     const names = screen.getAllByText(/Иванов Петр|Сидоров Ян|Ушедший Игрок/).map(e => e.textContent);
     expect(names).toEqual(['Иванов Петр', 'Сидоров Ян', 'Ушедший Игрок']);
-    expect(screen.getByText('Ушел')).toBeInTheDocument();
+    expect(screen.getByText('Бывший')).toBeInTheDocument();
   });
 
   it('раскрывает обязательства игрока: что, сколько внесено и остаток', async () => {
@@ -138,7 +138,7 @@ describe('«Все долги» (администратор)', () => {
     fake.db.clubs = [{ id: 'c1' }];
     fake.db.club_settings = [];
     render(<Debtors />);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Все долги' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Все долги' }));
     expect(await screen.findByText('Всего к получению')).toBeInTheDocument();
   });
 

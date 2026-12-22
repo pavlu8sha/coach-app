@@ -1,0 +1,5 @@
+.ks-seg [role="tab"]:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+}
+.ks-ps-head ~ [role="tabpanel"] > .page { padding-top: 12px; }

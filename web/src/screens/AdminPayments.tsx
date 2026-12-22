@@ -1,7 +1,9 @@
+import { PAYMENT_CORRECTION } from '../lib/paymentMethods';
 import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { useEffect, useState } from 'react';
 import { today, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
+import { usePaymentIntakeBranch } from '../ui/PaymentIntakeBranch';
 import { addPayment, paymentError, DUPLICATE_PAYMENT_NOTE } from '../lib/paymentAdd';
 import { EmptyState, ListRow, Pill, SearchInput } from '../ui/components';
 import { Failure, Loading } from './Message';
@@ -13,8 +15,6 @@ interface Pay { id: string; amount: number; paid_on: string; method: string | nu
 
 const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
 const fmt = (iso: string) => iso.split('-').reverse().join('.');
-
-// Для администратора: платежи игрока. Журнал платежей только добавляется (даже администратору нельзя менять и удалять записи):
 // ошибку исправляют записью с минусом («Исправление»). Расчет долга берет платежи по месяцу даты платежа.
 export default function AdminPayments() {
   const [q, setQ] = useState('');
@@ -47,6 +47,7 @@ export default function AdminPayments() {
 }
 
 function PlayerPayments({ player, onBack }: { player: Player; onBack: () => void }) {
+  const intake = usePaymentIntakeBranch(player.id);
   const { ask, dialog: confirmDialog } = useConfirm();
   const [pays, setPays] = useState<Pay[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -77,13 +78,15 @@ function PlayerPayments({ player, onBack }: { player: Player; onBack: () => void
   const askAdd = async () => {
     const p = problem();
     if (p) return setMsg({ ok: false, text: p });
-    if (!(await ask({ title: tr('Записать платеж?'), lines: [[tr('Игрок'), player.full_name], [tr('Сумма'), gel(num)], [tr('Дата'), fmt(date)], [tr('Способ'), tr(method)]], note: tr('Запись нельзя изменить или удалить, ошибку исправляют записью с минусом.'), confirmLabel: tr('Записать платеж') }))) return;
-    await add({ amount: num, paid_on: date, method });
+    const selected = await intake.resolve();
+    if (!selected) return setMsg({ ok: false, text: intake.problem });
+    if (!(await ask({ title: tr('Записать платеж?'), lines: [[tr('Игрок'), player.full_name], [tr('Сумма'), gel(num)], [tr('Дата'), fmt(date)], [tr('Способ'), tr(method)], selected.detail], note: tr('Запись нельзя изменить или удалить, ошибку исправляют записью с минусом.'), confirmLabel: tr('Записать платеж') }))) return;
+    await add({ amount: num, paid_on: date, method }, selected.branch);
   };
-  const add = async (row: { amount: number; paid_on: string; method: string }) => {
+  const add = async (row: { amount: number; paid_on: string; method: string }, branch?: string | null) => {
     setBusy(true);
     setMsg(null);
-    const r = await addPayment({ player_id: player.id, amount: row.amount, paid_on: row.paid_on, method: row.method });
+    const r = await addPayment({ player_id: player.id, amount: row.amount, paid_on: row.paid_on, method: row.method }, { branch });
     setBusy(false);
    
     setUndo(null);
@@ -117,6 +120,7 @@ function PlayerPayments({ player, onBack }: { player: Player; onBack: () => void
           <option value="">{tr('Выберите способ')}</option>
           <PaymentMethodOptions />
         </select>
+        {intake.field}
         {msg && <p className={msg.ok ? 'ks-ok' : 'error'}>{msg.text}</p>}
         <button type="button" className="ks-btn" onClick={() => void askAdd()}>{tr('Внести платеж')}</button>
       </div>
@@ -128,13 +132,13 @@ function PlayerPayments({ player, onBack }: { player: Player; onBack: () => void
         pays.map(p => (
           <div className="ks-card" key={p.id}>
             <div className="ks-line">
-              <span>{fmt(p.paid_on)}{p.method ? ` · ${p.method}` : ''}</span>
+              <span>{fmt(p.paid_on)}{p.method ? ` · ${tr(p.method)}` : ''}</span>
               <Pill tone={p.amount < 0 ? 'danger' : 'success'}>{gel(p.amount)}</Pill>
             </div>
             {undo?.id === p.id ? (
               <div style={{ marginTop: 8 }}>
                 <p style={{ marginBottom: 8 }}>{tr('Записать исправление {x} (отменить этот платеж)?', { x: gel(-p.amount) })}</p>
-                <button type="button" className="ks-btn" disabled={busy} onClick={() => void add({ amount: -p.amount, paid_on: p.paid_on, method: tr('Исправление') })}>{tr('Записать исправление')}</button>
+                <button type="button" className="ks-btn" disabled={busy} onClick={() => void add({ amount: -p.amount, paid_on: p.paid_on, method: PAYMENT_CORRECTION })}>{tr('Записать исправление')}</button>
                 <div style={{ height: 8 }} />
                 <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => setUndo(null)}>{tr('Не нужно')}</button>
               </div>

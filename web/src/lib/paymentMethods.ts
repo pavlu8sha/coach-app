@@ -10,3 +10,6 @@ export function isPaymentMethod(value: unknown): value is PaymentMethod {
 
 // Только ключ фильтра cash_report. Не является вариантом для новой оплаты.
 export const UNSPECIFIED_METHOD = 'не указан';
+
+// Служебная отметка встречной записи, не способ новой оплаты.
+export const PAYMENT_CORRECTION = 'Исправление';
