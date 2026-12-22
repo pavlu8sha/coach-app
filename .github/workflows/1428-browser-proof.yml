@@ -12,12 +12,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 3
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - run: |
-          test "$(git rev-parse HEAD^)" = "f5dbb41707f4c2a5586d645cc4fa7f3ab77fe5f4"
+          test "$(git rev-parse HEAD^^)" = "f5dbb41707f4c2a5586d645cc4fa7f3ab77fe5f4"
           npm ci --prefix web
           npm install --prefix "$RUNNER_TEMP/1428-pw" playwright@1.57.0 --no-audit --no-fund
           "$RUNNER_TEMP/1428-pw/node_modules/.bin/playwright" install --with-deps chromium webkit
