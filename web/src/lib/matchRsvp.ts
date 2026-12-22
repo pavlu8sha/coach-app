@@ -17,7 +17,7 @@ export interface MyRsvp {
 export const RESPONSE_LABEL: Record<RsvpResponse, string> = { yes: tr('Будет'), no: tr('Не будет') };
 /** Нет ответа — это не вариант ответа родителя, а отдельное состояние «Не ответил». */
 export const responseText = (r: RsvpResponse | null) => (r ? RESPONSE_LABEL[r] : tr('Не ответил'));
-export const LIFECYCLE_LABEL: Record<Lifecycle, string> = { legacy: 'Без подтверждения', draft: 'Черновик', published: 'Опубликован', cancelled: 'Отменен' };
+export const LIFECYCLE_LABEL: Record<Lifecycle, string> = { legacy: tr('Без подтверждения'), draft: tr('Черновик'), published: tr('Опубликован'), cancelled: tr('Отменен') };
 
 const TZ = 'Asia/Tbilisi';
 const parts = (iso: string) => {
@@ -44,8 +44,11 @@ export function fromTbilisiLocal(local: string): string {
 export function parseFee(input: string): { value: number | null } | { error: string } {
   const t = input.trim().replace(',', '.');
   if (!t) return { value: null };
-  if (!/^\d+(\.\d{1,2})?$/.test(t)) return { error: 'Взнос за матч: укажите сумму числом, например 30 или 30,5.' };
-  return { value: Number(t) };
+  const value = Number(t);
+  if (!/^\d+(\.\d{1,2})?$/.test(t) || !Number.isFinite(value) || value >= 100_000_000) {
+    return { error: tr('Взнос за матч: укажите сумму числом, например 30 или 30,5.') };
+  }
+  return { value };
 }
 /** «30 ₾» с неразрывным пробелом (кошелек не переносится на следующую строку) */
 export const feeText = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)}\u00a0₾`;
@@ -53,7 +56,8 @@ export const feeText = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)}
 export const feeAllowed = (kind: 'friendly' | 'game', eventKind: string | undefined) => kind === 'friendly' || !eventKind || eventKind === 'cup';
 
 const ERRORS: [string, string][] = [
-  ['bad fee', tr('Сумма взноса не может быть отрицательной')],
+  ['invalid guest fee', tr('Укажите взнос с игрока больше нуля.')],
+  ['guest fee unavailable', tr('Гостевой взнос недоступен для этого матча.')],
   ['fee not allowed', tr('У матча чемпионата или фестиваля взноса нет: он на событие')],
   ['answers are closed', tr('Прием ответов закрыт')],
   ['only admin can cancel or reschedule', tr('Отменять и переносить матч может только администратор')],
@@ -69,6 +73,8 @@ const ERRORS: [string, string][] = [
   ['team required', tr('Укажите команду')],
   ['match is not published', tr('Матч не опубликован')],
   ['only draft can be deleted', tr('Удалить можно только черновик')],
+  ['draft has related data', tr('У черновика уже есть связанные данные: удалить его нельзя.')],
+  ['published match cannot be deleted', tr('Опубликованный или отмененный матч удалить нельзя.')],
   ['only draft can be published', tr('Опубликовать можно только черновик')],
   ['match already has marks', tr('На матче уже есть новые отметки')],
   ['snapshot already restored', tr('Отметки уже возвращены')],
@@ -78,6 +84,8 @@ const ERRORS: [string, string][] = [
   ['forbidden', tr('Нет доступа')],
 ];
 export function rsvpError(message: string): string {
+  if (message.includes('bad fee amount')) return tr('Укажите корректную сумму взноса.');
+  if (message.includes('bad fee')) return tr('Сумма взноса не может быть отрицательной');
   const hit = ERRORS.find(([k]) => message.includes(k));
   return hit ? hit[1] : fallbackError(message);
 }
@@ -111,14 +119,14 @@ export function linkLabel(href: string): string {
 }
 
 export type SummaryFilter = 'all' | 'yes' | 'no' | 'none';
-export const FILTER_LABEL: Record<SummaryFilter, string> = { all: 'Все', yes: 'Будут', no: 'Не будут', none: 'Не ответили' };
+export const FILTER_LABEL: Record<SummaryFilter, string> = { all: tr('Все'), yes: tr('Будут'), no: tr('Не будут'), none: tr('Не ответили') };
 /** Фильтр списка приглашенных: none — еще нет ответа. */
 export const matchesFilter = (response: RsvpResponse | null, f: SummaryFilter) => f === 'all' || (f === 'none' ? response === null : response === f);
 
 const ACTION_LABEL: Record<string, string> = {
-  created: 'Черновик создан', published: 'Матч опубликован', details_changed: 'Изменены данные матча', rescheduled: 'Матч перенесен',
-  cancelled: 'Матч отменен', players_invited: 'Игроки приглашены', players_removed: 'Игроки убраны из состава',
-  coach_response: 'Тренер отметил ответ', manual_reminder: 'Напоминание родителям', marks_restored: 'Отметки возвращены из снимка',
+  created: tr('Черновик создан'), published: tr('Матч опубликован'), details_changed: tr('Изменены данные матча'), rescheduled: tr('Матч перенесен'),
+  cancelled: tr('Матч отменен'), players_invited: tr('Игроки приглашены'), players_removed: tr('Игроки убраны из состава'),
+  coach_response: tr('Тренер отметил ответ'), manual_reminder: tr('Напоминание родителям'), marks_restored: tr('Отметки возвращены из снимка'),
 };
 /** Строка журнала действий по матчу: «06.11.2026 12:00 · Матч перенесен · Иван Т.». */
 export function activityLine(a: { action: string; created_at: string; actor_name?: string | null }): string {

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { errMsg, fmtDate } from '../lib/coach';
-import { canonicalLocation } from '../lib/branches';
+import { BRANCHES, branchOf } from '../lib/branches';
 import { statusLabel, statusTone } from '../lib/playerStatus';
 import { supabase } from '../lib/supabase';
 import { EmptyState, Pill } from '../ui/components';
@@ -44,7 +44,11 @@ export function dueTitle(r: DueRow): string {
   }
 }
 
-const branchOfRow = (r: DueRow) => (r.location?.trim() ? canonicalLocation(r.location) : NO_BRANCH);
+// 0286 возвращает в location как филиалы, так и места занятий, сборов и мероприятий.
+const branchOfRow = (r: DueRow) =>
+  (r.kind === 'sub' || r.kind === 'eq' || r.kind === 'extra' || r.kind === 'visit' || r.kind === 'own_visit')
+    ? branchOf(r.location) ?? NO_BRANCH
+    : NO_BRANCH;
 const groupOfRow = (r: DueRow) => r.group_name ?? NO_GROUP;
 
 /** Итоги по направлениям: сумма остатка и число игроков. */
@@ -63,7 +67,9 @@ export default function AllDebts() {
   const [reload, setReload] = useState(0);
   const [kind, setKind] = useNavState('ad.kind', '');
   const [group, setGroup] = useNavState('ad.group', '');
-  const [branch, setBranch] = useNavState('ad.branch', '');
+  const [storedBranch, setBranch] = useNavState('ad.branch', '');
+  // Старые названия филиалов распознаем; сохраненная площадка больше не фильтр.
+  const branch = storedBranch === NO_BRANCH ? NO_BRANCH : branchOf(storedBranch) ?? '';
   const [open, setOpen] = useState<string | null>(null);
 
   useEffect(() => {
@@ -94,7 +100,6 @@ export default function AllDebts() {
   if (!rows) return <Loading title={tr('Все долги')} bar />;
 
   const groups = [...new Set(rows.map(groupOfRow))].sort((a, b) => (a === NO_GROUP ? 1 : b === NO_GROUP ? -1 : a.localeCompare(b)));
-  const branches = [...new Set(rows.map(branchOfRow))].sort((a, b) => (a === NO_BRANCH ? 1 : b === NO_BRANCH ? -1 : a.localeCompare(b)));
   const total = shown.reduce((s, r) => s + r.debt, 0);
   const byKind = totalsByKind(shown);
 
@@ -110,12 +115,11 @@ export default function AllDebts() {
           {groups.map(g => <option key={g} value={g}>{g === NO_GROUP ? tr('Без группы') : g}</option>)}
         </select>
       </div>
-      {branches.length > 1 && (
-        <select className="ks-select" aria-label={tr('Филиал')} value={branch} onChange={e => setBranch(e.target.value)}>
-          <option value="">{tr('Все филиалы')}</option>
-          {branches.map(b => <option key={b} value={b}>{b === NO_BRANCH ? tr('Не определен') : b}</option>)}
-        </select>
-      )}
+      <select className="ks-select" aria-label={tr('Филиал')} value={branch} onChange={e => setBranch(e.target.value)}>
+        <option value="">{tr('Все филиалы')}</option>
+        {BRANCHES.map(b => <option key={b} value={b}>{b}</option>)}
+        <option value={NO_BRANCH}>{tr('Не определен')}</option>
+      </select>
       {players.length === 0 ? (
         <EmptyState icon="users" title={tr('Долгов нет')} text={tr('По выбранным условиям открытых долгов нет.')} />
       ) : (
@@ -141,7 +145,7 @@ export default function AllDebts() {
               </div>
               <div className="ks-muted" style={{ fontSize: 13 }}>
                 {[p.group ?? tr('Без группы'), tr('позиций: {n}', { n: p.items.length })].join(' · ')}
-                {p.status !== 'active' && <> <Pill tone={statusTone(p.status)}>{tr(statusLabel(p.status))}</Pill></>}
+                {p.status !== 'active' && <> <Pill tone={statusTone(p.status)}>{statusLabel(p.status)}</Pill></>}
               </div>
               <button type="button" className="ks-btn secondary sm" style={{ marginTop: 8 }} aria-expanded={open === p.id} onClick={() => setOpen(open === p.id ? null : p.id)}>
                 {open === p.id ? tr('Свернуть') : tr('Подробнее')}
