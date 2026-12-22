@@ -4,10 +4,10 @@
 // Сезон на карточке: оформление макета, считается в браузере по дате, сервер его не отдает.
 // Любой текст из базы выводится через textContent. Неизвестная, отключенная и устаревшая ссылка выглядят одинаково.
 
-import { CARD_THEMES, cardAlt, drawCard, seasonLabel, type CardModel, type CardTheme } from '../lib/playerCard';
+import { CARD_THEMES, KICKSTART_BRAND, cardAlt, clubBrand, drawCard, seasonLabel, type CardModel, type CardTheme } from '../lib/playerCard';
 import { tbilisiToday } from '../lib/campAttention';
 
-interface PublicCard { first_name?: string; last_name?: string; theme?: string; position?: string; number?: number; group?: string; birth_year?: number }
+interface PublicCard { first_name?: string; last_name?: string; theme?: string; position?: string; number?: number; group?: string; birth_year?: number; club?: string }
 
 const TOKEN = /^[A-Za-z0-9_-]{24,200}$/;
 
@@ -41,7 +41,7 @@ const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInt
 function isCard(v: unknown): v is PublicCard {
   const c = v as PublicCard | null;
   return Boolean(c && typeof c === 'object' && (c.first_name === undefined || isStr(c.first_name)) && (c.last_name === undefined || isStr(c.last_name)) && (c.theme === undefined || typeof c.theme === 'string') && (c.position === undefined || isStr(c.position))
-    && (c.group === undefined || isStr(c.group)) && (c.number === undefined || isInt(c.number)) && (c.birth_year === undefined || isInt(c.birth_year)));
+    && (c.group === undefined || isStr(c.group)) && (c.club === undefined || isStr(c.club)) && (c.number === undefined || isInt(c.number)) && (c.birth_year === undefined || isInt(c.birth_year)));
 }
 
 /** Стиль с сервера; неизвестный или отсутствующий дает «Классику». */
@@ -82,10 +82,11 @@ function message(root: HTMLElement, title: string, text: string, retry?: () => v
 
 async function render(root: HTMLElement, c: PublicCard) {
   const m = model(c);
+  if (c.club) document.title = `Карточка игрока · ${c.club}`;
   const main = el('main');
   const alt = cardAlt(m, false);
   try {
-    const canvas = await drawCard(m, null);
+    const canvas = await drawCard(m, null, c.club ? clubBrand(c.club) : KICKSTART_BRAND); // club сервер отдает только у других клубов (0387)
     canvas.className = 'pcard';
     canvas.setAttribute('role', 'img');
     canvas.setAttribute('aria-label', alt);

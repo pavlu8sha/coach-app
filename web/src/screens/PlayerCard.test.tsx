@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEBT_START } from '../lib/debtSeason';
 import { fake } from '../test/fakeSupabase';
+import { CashTestScope } from '../test/cashScope';
 import { createPlayerCardMemoScope } from '../lib/playerCardMemo';
 import PlayerCard from './PlayerCard';
 
@@ -103,7 +104,9 @@ describe('карточка игрока: вкладки', () => {
 
   it('«К оплате» встроен в карточку: долг по абонементу и экипировке', async () => {
     seed();
-    render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+    Object.assign(fake.db.players[0], { pay_mode: 'subscription', pay_mode_from: null, pay_mode_until: null, status: 'active' });
+    fake.db.groups = [{ id: 'g1', name: 'U9-A', has_subscription: null }];
+    render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />, { wrapper: CashTestScope });
     open('К оплате');
     expect(await screen.findByText(/к оплате:/)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Экипировка' })).toBeInTheDocument();
@@ -112,7 +115,9 @@ describe('карточка игрока: вкладки', () => {
 
   it('«К оплате»: форма оплаты вратарской занимает всю ширину, способ не прижат к краю', async () => {
     seed();
-    render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+    Object.assign(fake.db.players[0], { pay_mode: 'subscription', pay_mode_from: null, pay_mode_until: null, status: 'active' });
+    fake.db.groups = [{ id: 'g1', name: 'U9-A', has_subscription: null }];
+    render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />, { wrapper: CashTestScope });
     open('К оплате');
     const card = (await screen.findByText(/Вратари/)).closest('.ks-card') as HTMLElement;
     fireEvent.click(within(card).getByRole('button', { name: 'Принять оплату' }));

@@ -201,3 +201,71 @@ h3 { font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; color
   .extra-booking-head { grid-template-columns: minmax(0, 1fr); }
   .extra-booking-payment { justify-self: start; }
 }
+
+.ks-reminder-note { font-size: .875rem; margin: 6px 0 12px; }
+.ks-reminder-example { border-block: 1px solid var(--ks-border); margin: 10px 0; }
+.ks-reminder-example summary { cursor: pointer; padding: 12px 0; min-height: 44px; font-weight: 650; }
+.ks-reminder-example pre { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 12px; }
+
+.ks-template-form { margin-block: 8px 16px; }
+.ks-template-form h3 { margin: 2px 0 18px; font-size: 1.2rem; }
+.ks-template-form fieldset { min-inline-size: 0; padding: 0; margin: 0; border: 0; display: grid; gap: 14px; }
+.ks-template-form .field, .ks-template-form .ks-seg { margin: 0; }
+.ks-template-label { font-size: .85rem; color: var(--muted); margin-bottom: 5px; }
+.ks-template-times, .ks-template-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: end; }
+.ks-template-form .field input, .ks-template-form .field select { box-sizing: border-box; }
+.ks-template-link { background: transparent; color: var(--ks-primary); min-height: 46px; padding: 4px; font: inherit; font-size: .875rem; font-weight: 650; border: 0; border-radius: var(--ks-radius); cursor: pointer; }
+.ks-template-clear { justify-self: end; margin-top: -12px; }
+.ks-template-link:focus-visible { outline: 3px solid var(--ks-primary); }
+.ks-template-actions { border-top: 1px solid var(--ks-border); padding-top: 14px; }
+
+.ks-points-placeholder { display: grid; gap: 8px; }
+.ks-points-line, .ks-points-placeholder i, .ks-held-line { display: inline-block; border-radius: 6px; background: var(--ks-border); animation: ks-pulse 1.2s ease-in-out infinite; }
+.ks-points-line { width: 55%; height: .8em; }
+.ks-points-placeholder .choice { height: calc(var(--ks-tap) + 8px); }
+.ks-points-placeholder .allowance { width: 85%; height: 2em; }
+.ks-points-placeholder .caption { width: 45%; height: .8em; }
+.ks-points-placeholder .input { height: 46px; }
+.ks-points-placeholder .save { height: 48px; margin-top: 12px; }
+@media (prefers-reduced-motion: reduce) {
+  .ks-points-line, .ks-points-placeholder i, .ks-held-line { animation: none; }
+}
+
+.ks-held-list { margin: 10px 0 0; padding: 4px 0 0; border-top: 1px solid var(--ks-border); }
+.ks-held-list ul { list-style: none; margin: 0; padding: 0; }
+.ks-held-row { display: flex; align-items: baseline; gap: 10px; padding: 5px 0; line-height: 1.4; }
+.ks-held-row > span { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.ks-held-row > b { flex: none; white-space: nowrap; }
+.ks-held-line { height: .74em; }
+.ks-held-line.date { width: min(9em, 75%); }
+.ks-held-line.hrs { width: 2.4em; }
+
+/* Keep the existing responsive parent grid for the list outside editing. */
+.ks-template-list:not([hidden]) { display: contents; }
+@media (min-width: 768px) {
+  .ks-template-list > .ks-card { grid-column: auto; }
+  .ks-template-list > :not(.ks-card) { grid-column: 1 / -1; }
+  .page > .ks-template-form { grid-column: 1 / -1; width: min(100%, 38rem); }
+}
+
+@media (min-width: 768px) {
+  .ks-roster-loading > div { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); column-gap: 12px; }
+}
+
+/* Ranked rows have an avatar and two text lines. Reserve the same footprint
+   while loading; long player names remain free to wrap and grow. */
+.ks-group-roster > .ks-row, .ks-roster-loading .ks-skel, .ks-roster-note .ks-row { min-height: max(64px, 4rem); }
+.ks-group-roster > .ks-row { align-self: start; }
+/* The note reserves its actual translated text layout; never a clickable placeholder. */
+.ks-roster-note-loading .ks-row-title, .ks-roster-note-loading .ks-row-sub { color: transparent; position: relative; }
+.ks-roster-note-loading .ks-row-title::after, .ks-roster-note-loading .ks-row-sub::after {
+  content: ''; position: absolute; top: .2em; left: 0; width: 60%; height: .8em; border-radius: 6px; background: var(--ks-border);
+}
+.ks-roster-note-loading .ks-row-sub::after { width: 42%; }
+.ks-roster-note-loading .ks-chev { visibility: hidden; }
+
+.guardian-coverage .ks-line { min-height: var(--ks-tap); }
+.guardian-coverage .ks-select { width: 100%; margin-bottom: 12px; }
+.guardian-coverage .ks-seg { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.guardian-coverage .ks-seg button { white-space: normal; overflow-wrap: anywhere; padding-inline: 2px; }
+.guardian-coverage .ks-row-title { overflow-wrap: anywhere; white-space: normal; }

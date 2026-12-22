@@ -16,6 +16,8 @@ T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 q <<SQL
 insert into clubs (id, name) values ('$CL', 'Конкурентность возвратов');
 insert into users (id, telegram_id, display_name, is_admin) values ('$AD', 990501, 'Админ', true), ('$PA', 990502, 'Родитель', false);
+-- 0363: пользователи этого клуба (в общей проверочной базе клубов много, клуб по умолчанию не определяется).
+update users set club_id = '$CL' where id in ('$AD', '$PA');
 insert into players (id, club_id, full_name, status) select ('00000000-0000-0000-0000-0000cc00d' || lpad(g::text, 3, '0'))::uuid, '$CL', 'Ребёнок ' || g, 'active' from generate_series(1, $N) g;
 insert into player_guardians (player_id, user_id, consent_version, consent_given_at) select id, '$PA', 't', now() from players where club_id = '$CL';
 insert into camps (club_id, name, starts_on, ends_on) select '$CL', k || '-' || g, date '2099-01-01', date '2099-02-01' from generate_series(1, $N) g, (values ('Возврат'), ('Блокировка'), ('Замена')) v(k);

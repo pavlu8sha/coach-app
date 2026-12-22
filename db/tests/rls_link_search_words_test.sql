@@ -4,8 +4,9 @@ create extension if not exists pgtap;
 select plan(21);
 
 insert into clubs (id, name) values ('00000000-0000-0000-0000-00000000c001', 'Клуб'), ('00000000-0000-0000-0000-00000000c002', 'Другой клуб');
-insert into users (id, telegram_id, display_name, is_admin) values
-  ('00000000-0000-0000-0000-0000000000b1', 9301, 'Родитель А', false);
+-- клуб у пользователя обязателен для поиска при нескольких клубах (0381, #1236)
+insert into users (id, telegram_id, display_name, is_admin, club_id) values
+  ('00000000-0000-0000-0000-0000000000b1', 9301, 'Родитель А', false, '00000000-0000-0000-0000-00000000c001');
 insert into groups (id, club_id, name) values ('00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-00000000c001', 'U9');
 insert into players (id, club_id, group_id, full_name, status) values
   ('00000000-0000-0000-0000-00000000d001', '00000000-0000-0000-0000-00000000c001', '00000000-0000-0000-0000-0000000000e1', 'Ivanov Max', 'active'),

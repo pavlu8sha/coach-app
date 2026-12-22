@@ -1,7 +1,7 @@
 -- pgTAP: время индивидуальных и пересечения (0150, #274, PR 7). Даты в 2099 году.
 begin;
 create extension if not exists pgtap;
-select plan(13);
+select plan(16);
 
 insert into clubs (id, name) values ('00000000-0000-0000-0000-00000000c001', 'Клуб');
 insert into users (id, telegram_id, display_name, is_admin) values
@@ -85,6 +85,20 @@ insert into individual_templates (id, club_id, isodow, start_time, end_time, goa
   ('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-00000000c001', 6, '17:00', '18:15', false);
 select ind_autocreate('2099-11-20');
 select is((select ends_at::time::text from individual_sessions where auto and starts_at::time = '17:00' limit 1), '18:15:00', 'автосозданное занятие получило окончание шаблона');
+
+-- Убрать окончание у уже существующего шаблона: прошлые/уже созданные слоты не меняются,
+-- следующий период генерирует для этой же тренировки слот с NULL.
+update individual_templates set end_time = null where id = '00000000-0000-0000-0000-0000000000f1';
+select ind_autocreate('2099-12-11');
+select ok(exists(select 1 from individual_sessions where club_id = '00000000-0000-0000-0000-00000000c001'
+  and auto and starts_at::date >= '2099-12-11' and starts_at::time = '17:00' and ends_at is null), 'новые занятия без окончания после очистки');
+select ok(exists(select 1 from individual_sessions where club_id = '00000000-0000-0000-0000-00000000c001'
+  and auto and starts_at::date < '2099-12-11' and starts_at::time = '17:00' and ends_at::time = '18:15'), 'у созданного раньше занятия остается прежнее окончание');
+insert into individual_templates (club_id, isodow, start_time, end_time, goalkeepers) values
+  ('00000000-0000-0000-0000-00000000c001', 7, '16:10', null, true);
+select ind_autocreate('2099-12-18');
+select ok(exists(select 1 from individual_sessions where club_id = '00000000-0000-0000-0000-00000000c001'
+  and auto and goalkeepers and starts_at::time = '16:10' and ends_at is null), 'вратарский шаблон создается без окончания');
 
 select * from finish();
 rollback;

@@ -4,8 +4,9 @@ import Welcome from './Welcome';
 
 describe('страница без входа', () => {
   it('сохраняет приветствие и преимущества без вымышленного профиля и командных баллов', () => {
+    vi.stubEnv('VITE_TG_BOT_USERNAME', '@kicksapp_bot');
     render(<Welcome />);
-    expect(screen.getByRole('link', { name: 'Подключиться к школе' })).toHaveAttribute('href', expect.stringContaining('t.me/'));
+    expect(screen.getByRole('link', { name: 'Подключиться к школе' })).toHaveAttribute('href', 'https://t.me/kicksapp_bot');
     expect(screen.getByRole('heading', { name: 'KicksApp', level: 1 })).toBeInTheDocument();
     const benefits = within(screen.getByRole('region', { name: 'Что внутри' }));
     for (const title of ['Расписание', 'Прогресс ребенка', 'Все для семьи']) {
@@ -24,5 +25,12 @@ describe('страница без входа', () => {
     render(<Welcome onLogin={onLogin} />);
     fireEvent.click(screen.getByRole('button', { name: 'Войти' }));
     expect(onLogin).toHaveBeenCalledTimes(1);
+  });
+
+  it('#1236 Э4: без имени бота кнопки нет, чат администратора Kickstart не подставляется', () => {
+    vi.stubEnv('VITE_TG_BOT_USERNAME', '');
+    render(<Welcome />);
+    expect(screen.queryByRole('link', { name: 'Подключиться к школе' })).toBeNull();
+    expect(document.querySelector('a[href*="fc_kickstart"]')).toBeNull();
   });
 });
