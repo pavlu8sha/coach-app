@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setLangForTests } from '../i18n';
 import { csvFileName, equipmentCsv, type ExportOrder } from './equipmentExport';
 
 const BOM = '﻿';
@@ -15,6 +16,16 @@ describe('equipmentCsv', () => {
     const csv = equipmentCsv([order()], '');
     expect(csv.startsWith(BOM)).toBe(true);
     expect(lines(csv)[0]).toBe('дата заказа;номер;игрок;группа;локация;вещь;размер;количество;id заказа');
+  });
+
+  afterEach(() => setLangForTests(null));
+
+  it('выгрузка совпадает с эталоном независимо от языка интерфейса', () => {
+    setLangForTests('ru');
+    const ru = equipmentCsv([order()], '');
+    setLangForTests('en');
+    expect(equipmentCsv([order()], '')).toBe(ru);
+    expect(lines(ru)[0]).toBe('дата заказа;номер;игрок;группа;локация;вещь;размер;количество;id заказа');
   });
 
   it('условие 3: одна строка на вещь заказа', () => {

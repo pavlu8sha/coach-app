@@ -22,15 +22,29 @@ function seed() {
 }
 
 describe('«Экипировка»', () => {
+  it('различает фильтры и команды перехода в одной группе (#1018)', async () => {
+    seed();
+    render(<Equipment />);
+    const group = within(await screen.findByRole('group', { name: 'Раздел' }));
+    expect(group.queryByRole('tab')).toBeNull();
+    expect(group.getByRole('button', { pressed: true })).toHaveTextContent('Все');
+    expect(group.getAllByRole('button', { pressed: false })).toHaveLength(3);
+    for (const name of ['Каталог', 'Текст']) {
+      expect(group.getByRole('button', { name })).not.toHaveAttribute('aria-pressed');
+    }
+    fireEvent.click(group.getByRole('button', { name: 'Не выданы' }));
+    expect(group.getByRole('button', { pressed: true })).toHaveTextContent('Не выданы');
+  });
+
   it('список: оплата и выдача; фильтры «Не оплачены» и «Не выданы»', async () => {
     seed();
     render(<Equipment />);
     expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
     expect(screen.getByText('60 из 160 ₾')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Не оплачены' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Не оплачены' }));
     expect(screen.queryByText('Иванов Петр')).not.toBeInTheDocument();
     expect(screen.getByText('Сидоров Ян')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Не выданы' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Не выданы' }));
     expect(screen.queryByText('Иванов Петр')).not.toBeInTheDocument(); // выдан полностью
     expect(screen.getByText('Петров Иван')).toBeInTheDocument(); // выдана часть
     expect(screen.getByText('Сидоров Ян')).toBeInTheDocument();
@@ -44,7 +58,7 @@ describe('«Экипировка»', () => {
     o.push({ ...order('o4', 'Носков Олег', 35, 35), number: '', equipment_order_lines: [{ id: 'o4-g', kit: 'Гетры', size: '30', quantity: 1 }] });
     render(<Equipment />);
     await screen.findByText('Иванов Петр');
-    fireEvent.click(screen.getByRole('tab', { name: 'Неполные' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Неполные' }));
     expect(screen.queryByText('Иванов Петр')).not.toBeInTheDocument();
     expect(screen.queryByText('Носков Олег')).not.toBeInTheDocument();
     expect(screen.getByText(/не заполнено: размер/)).toBeInTheDocument();
@@ -58,7 +72,7 @@ describe('«Экипировка»', () => {
     o.push({ ...order('o5', 'Иванов Петр', 100, 100), number: '', player_id: 'p1' });
     render(<Equipment />);
     await screen.findAllByText('Иванов Петр');
-    fireEvent.click(screen.getByRole('tab', { name: 'Неполные' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Неполные' }));
     expect(await screen.findByText(/номер 7 есть в другом заказе/)).toBeInTheDocument();
     fireEvent.click(screen.getByText('Иванов Петр'));
     fireEvent.click(await screen.findByRole('button', { name: /Подставить номер 7/ }));
@@ -421,7 +435,7 @@ describe('Экипировка: «Выдача» считается по вещ�
     render(<Equipment />);
     expect(await screen.findByText('Петров Иван')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Товар'), { target: { value: 'Форма' } });
-    fireEvent.click(screen.getByRole('tab', { name: /Не выданы/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Не выданы/ }));
     expect(screen.getByText('Сидоров Ян')).toBeInTheDocument();
     expect(screen.queryByText('Петров Иван')).toBeNull();
   });
@@ -532,18 +546,7 @@ describe('Экипировка: выгрузка в CSV (docs/acceptance/eq-expo
     expect(await screen.findByText('Список скопирован.')).toBeInTheDocument();
   });
 
-  it('условие 2: выгрузка берет все заказы клуба, а не только 500 с экрана, и следует фильтру «Товар»', async () => {
-    fake.db.equipment_orders = Array.from({ length: 1100 }, (_, n) =>
-      ord(`o${n}`, `Игрок ${String(n).padStart(4, '0')}`, `2026-09-${String(1 + (n % 28)).padStart(2, '0')}`, [{ kit: 'Дождевик', size: '140' }]));
-    mockClipboard();
-    render(<Equipment />);
-    await screen.findAllByText(/Игрок 0/);
-    fireEvent.change(screen.getByLabelText('Товар'), { target: { value: 'Дождевик' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Скопировать' }));
-    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1), { timeout: 5000 });
-    expect(copied().split('\r\n')).toHaveLength(1101); // заголовок + 1100 вещей
-    expect(new Set(copied().split('\r\n').slice(1).map(l => l.split(';')[8])).size).toBe(1100);
-  }, 20000); // 500 строк с кнопкой шага и галочкой (04.12) в jsdom рисуются дольше: прежний предел 5 с стал тесен
+  // условие 2 (все заказы клуба, а не 500 с экрана, 1100+ строк): useEquipmentExport.test.tsx (#1283), без отрисовки сотен карточек в jsdom.
 
   it('#471 Ф9: отмененный заказ в выгрузку не попадает', async () => {
     seedExport(); mockClipboard();
@@ -681,9 +684,9 @@ describe('Экипировка: отмена и восстановление з�
     expect(screen.getByText(/Отменен · выдано/)).toBeInTheDocument();
     expect(screen.getByText('480 ₾').closest('.ks-tile')).toHaveTextContent('заказано'); // 160 × 3, отмененные 300 не входят
     expect(screen.getByText('100 ₾').closest('.ks-tile')).toHaveTextContent('долг');
-    fireEvent.click(screen.getByRole('tab', { name: 'Не оплачены' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Не оплачены' }));
     expect(screen.queryByText('Отменов Лев')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Не выданы' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Не выданы' }));
     expect(screen.queryByText('Отменов Лев')).not.toBeInTheDocument();
   });
 
@@ -818,7 +821,7 @@ describe('«Экипировка»: быстрая смена статуса и�
     seedStatus();
     render(<Equipment />);
     await screen.findByText('Иванов Петр');
-    fireEvent.click(screen.getByRole('tab', { name: 'Все' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Все' }));
     fireEvent.change(screen.getByLabelText('Статус'), { target: { value: 'ready' } });
     expect(screen.getByText('Козлов Лев')).toBeInTheDocument();
     expect(screen.getByText('Петров Иван')).toBeInTheDocument();
@@ -850,7 +853,7 @@ describe('«Экипировка»: быстрая смена статуса и�
     seedStatus();
     render(<Equipment />);
     await screen.findByText('Иванов Петр');
-    fireEvent.click(screen.getByRole('tab', { name: 'Все' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Все' }));
     expect(actionsOf('Орлов Глеб')).toBeNull();
     expect(actionsOf('Волков Марк')).toBeNull();
     expect(within(actionsOf('Петров Иван')!).queryByRole('button')).not.toBeInTheDocument();

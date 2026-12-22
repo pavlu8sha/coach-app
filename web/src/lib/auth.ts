@@ -21,12 +21,12 @@ async function signInVia(fn: 'tg-auth' | 'tg-login', body: object): Promise<void
     body: JSON.stringify(body),
   });
   const out = (await res.json().catch(() => ({}))) as { token_hash?: string; error?: string; reason?: string };
-  if (res.status === 429) throw new AuthError('Слишком много попыток входа. Подождите несколько минут и откройте приложение снова.', 'rate_limited');
+  if (res.status === 429) throw new AuthError(tr('Слишком много попыток входа. Подождите несколько минут и откройте приложение снова.'), 'rate_limited');
   if (!res.ok || !out.token_hash) {
-    throw new AuthError('Не удалось войти. Закройте приложение и откройте его заново.', out.error ?? 'http', `${out.error ?? res.status}${out.reason ? ': ' + out.reason : ''}`);
+    throw new AuthError(tr('Не удалось войти. Закройте приложение и откройте его заново.'), out.error ?? 'http', `${out.error ?? res.status}${out.reason ? ': ' + out.reason : ''}`);
   }
   const { error } = await supabase.auth.verifyOtp({ token_hash: out.token_hash, type: 'email' });
-  if (error) throw new AuthError('Не удалось открыть сессию. Закройте приложение и откройте его заново.', 'verify', String(error));
+  if (error) throw new AuthError(tr('Не удалось открыть сессию. Закройте приложение и откройте его заново.'), 'verify', String(error));
 }
 
 /** Вход через Telegram Mini App: initData → Edge Function tg-auth → token_hash → сессия Supabase. */

@@ -65,4 +65,4 @@ export const DUPLICATE_PAYMENT_NOTE = 'Этот платеж уже был за�
 
 /** Текст ошибки записи платежа: общие случаи и ключ, использованный с другими данными. */
 export const paymentError = (e: unknown): string =>
-  userError(e, m => [retryUnavailable, discountPending, plainPending(), noDiscountPayment()].includes(m) ? m : /request id reused/.test(m) ? 'Платеж с такими данными уже записан с другими параметрами. Проверьте список платежей игрока.' : genericKnown(m));
+  userError(e, m => [retryUnavailable, discountPending, plainPending(), noDiscountPayment()].includes(m) ? m : /request id reused/.test(m) ? tr('Платеж с такими данными уже записан с другими параметрами. Проверьте список платежей игрока.') : genericKnown(m));

@@ -15,6 +15,7 @@ import Group from './Group';
 import Individual from './Individual';
 import Leads from './Leads';
 import MenuSettings from './MenuSettings';
+import MissedTrainings from './MissedTrainings';
 import Money from './Money';
 import OwnerExpenses from './OwnerExpenses';
 import OwnerPayRates from './OwnerPayRates';
@@ -25,7 +26,7 @@ import OwnerReport from './OwnerReport';
 import OwnerSalaries from './OwnerSalaries';
 import OwnerIncome from './OwnerIncome';
 import PaymentInfoEditor from './PaymentInfoEditor';
-import Players from './Players';
+import { VerifiedPlayers } from './Players';
 import PointsCheck from './PointsCheck';
 import PointsStart from './PointsStart';
 import Schedule from './Schedule';
@@ -37,7 +38,7 @@ import TrainerLog from './TrainerLog';
 export default function AdminSection({ id, groups, onMenuChanged }: { id: SectionId | 'owner' | 'owner-expenses' | 'owner-salaries' | 'owner-pay-rates' | 'owner-report' | 'owner-directions' | 'owner-other-income' | 'cash-handover'; groups: CoachGroup[]; onMenuChanged: () => void }) {
   switch (id) {
     case 'sessions': return <Sessions groups={groups} admin />;
-    case 'players': return <Players />;
+    case 'players': return <VerifiedPlayers />;
     case 'money': return <Money />;
     case 'cmatches': return <CoachMatches groups={groups} admin />;
     case 'clubevents': return <ClubEvents />;
@@ -53,6 +54,7 @@ export default function AdminSection({ id, groups, onMenuChanged }: { id: Sectio
     case 'stats': return <Stats />;
     case 'tlog': return <TrainerLog />;
     case 'points': return <Group groups={groups} />;
+    case 'missed': return <MissedTrainings />; // право проверяет сервер (0391)
     case 'coaches': return <Coaches />;
     case 'prices': return <AdminPrices />;
     case 'payinfo': return <PaymentInfoEditor />;

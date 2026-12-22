@@ -30,7 +30,7 @@ p { margin: 0; line-height: 1.45; }
 .events { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 10px; }
 .events li { display: flex; justify-content: space-between; gap: 12px; font-size: 0.92rem; }
 .events li span:last-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.btn { margin-top: 12px; min-height: var(--ks-tap); background: var(--accent); color: var(--accent-fg); border: 0; border-radius: var(--ks-radius-card); padding: 12px 20px; font-size: 1rem; font-weight: 700; }
+.btn { margin-top: 12px; min-height: var(--ks-tap); background: var(--ks-fill); color: var(--ks-on-fill); border: 0; border-radius: var(--ks-radius-card); padding: 12px 20px; font-size: 1rem; font-weight: 700; }
 .search { display: flex; gap: 8px; margin-top: 12px; }
 .search input { flex: 1; min-width: 0; font-size: 1rem; padding: 12px; border-radius: var(--ks-radius); border: 1px solid var(--ks-border-strong); background: var(--bg-2); color: var(--fg); }
 .search .btn { margin-top: 0; }
@@ -120,6 +120,20 @@ h3 { font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; color
 .trial-summary > div { border-top: 1px solid var(--ks-border); padding-top: 12px; }
 .trial-summary button { min-height: var(--ks-tap); text-decoration: underline; }
 .trial-heading:focus { outline: none; }
+
+.lead-card { overflow-wrap: anywhere; }
+.lead-card .ks-line { align-items: flex-start; }
+.lead-card .ks-line > b { min-width: 0; }
+.lead-card .ks-disclosure { display: flex; align-items: center; min-height: 44px; }
+.lead-meta { margin: 4px 0; font-size: 13px; }
+.lead-contacts-values { display: flex; align-items: center; flex-wrap: wrap; gap: 0 8px; font-size: 13px; }
+.lead-contacts-values span { min-width: 0; max-width: 100%; user-select: text; -webkit-user-select: text; }
+.lead-contacts-values .link-btn { min-height: 44px; }
+.lead-contacts-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.lead-contacts-actions .ks-btn { min-width: 0; min-height: 44px; }
+.trial-flow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 12px 0; overflow-wrap: anywhere; }
+.trial-flow :is(input:not([type=checkbox]), select, textarea) { display: block; width: 100%; min-width: 0; margin-top: 4px; }
+.trial-flow .link-btn { min-height: var(--ks-tap); }
 .attendance-filter {
   display: flex;
   align-items: center;
@@ -136,9 +150,54 @@ h3 { font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; color
   cursor: pointer;
 }
 .attendance-filter:disabled { opacity: .55; cursor: default; }
-.attendance-filter:enabled:hover { box-shadow: inset 0 0 0 1px var(--accent); }
+/* На телефоне :hover залипает на последней нажатой строке: обводка только для мыши */
+@media (hover: hover) { .attendance-filter:enabled:hover { box-shadow: inset 0 0 0 1px var(--accent); } }
 .attendance-filter[aria-pressed="true"] {
-  background: var(--accent);
-  color: var(--accent-fg);
+  background: var(--ks-fill);
+  color: var(--ks-on-fill);
   font-weight: 600;
+}
+
+/* Строка в группе дополнительных тренировок: дата общая; цена и счетчики не делят ширину с плашкой. */
+.ks-row.extra-session-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .2rem .5rem;
+  margin: .5rem 0 0;
+}
+.extra-session-row > .extra-session-line {
+  grid-column: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .15rem .35rem;
+}
+.extra-session-title { font-weight: 700; }
+.extra-session-title > span { white-space: nowrap; }
+.extra-session-counts > span { min-width: 0; white-space: normal; }
+.extra-session-meta, .extra-session-counts { color: var(--ks-text-muted); font-size: .8125rem; }
+.extra-session-place { min-width: 0; overflow-wrap: anywhere; }
+.extra-session-meta > .ks-pill { margin-inline-start: auto; }
+.extra-session-row > .ks-chev { grid-column: 2; grid-row: 1 / 4; align-self: center; }
+
+/* Детали дополнительной тренировки: предупреждение не занимает колонку оплаты. */
+.extra-booking-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(min(75%, 11.5rem));
+  align-items: start;
+  gap: .4rem .5rem;
+}
+.extra-booking-name, .extra-booking-head .ks-pill { overflow-wrap: anywhere; }
+.extra-booking-payment { display: flex; justify-self: end; min-width: 0; max-width: 100%; }
+.extra-booking-head .ks-pill { max-width: 100%; font-size: .8125rem; white-space: normal; }
+.extra-booking-payment .ks-pill.dot::before { flex: none; }
+.extra-booking-payment .ks-pill > span { min-width: 0; }
+.extra-booking-amount { display: inline-block; max-width: 100%; }
+.extra-booking-note { grid-column: 1 / -1; }
+
+/* На телефоне имя и статус оплаты не конкурируют за ширину. */
+@media (max-width: 430px) {
+  .extra-booking-head { grid-template-columns: minmax(0, 1fr); }
+  .extra-booking-payment { justify-self: start; }
 }

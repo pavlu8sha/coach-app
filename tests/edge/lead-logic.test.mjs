@@ -19,7 +19,7 @@ test('кнопка «Хочу в KickStart» добавляется только
 test('«Хочу»: сначала согласие, черновик на шаге consent с именем родителя', () => {
   const r = leadStep(cb('want'), null, Y);
   assert.equal(r.calls[1].body.text, CONSENT);
-  assert.match(CONSENT, /^Чтобы подать заявку на пробную тренировку/);
+  assert.match(CONSENT, /^Чтобы записать ребёнка в клуб, нам нужны: имя ребёнка, год его рождения и ваш телефон\./);
   assert.deepEqual(r.calls[1].body.reply_markup.inline_keyboard.flat().map(x => x.callback_data), ['lead_yes', 'lead_cancel']);
   assert.equal(r.draft.step, 'consent');
   assert.equal(r.draft.parent_name, 'Анна Петрова');

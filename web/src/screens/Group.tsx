@@ -1,3 +1,4 @@
+import CoachWorkspace from './CoachWorkspace';
 import { useEffect, useState } from 'react';
 import { coachError, fmtDate, plural, type CoachGroup, errMsg } from '../lib/coach';
 import { fetchLedgerTotals } from '../lib/pointsLedger';
@@ -9,8 +10,10 @@ import { GroupPicker } from '../ui/coach';
 import NotifyToggle from '../ui/NotifyToggle';
 import { BackNav } from '../ui/nav';
 import { Failure, Loading } from './Message';
+import MonthNotes from './MonthNotes';
 import PointsLedger from './PointsLedger';
 import LangSwitch from '../ui/LangSwitch';
+import ThemePreference from '../ui/ThemePreference';
 import { tr } from '../i18n';
 
 interface Player { id: string; full_name: string }
@@ -19,7 +22,17 @@ interface ManualStatus { active: boolean; remaining?: Record<string, number>; mo
 interface Parent { player_id: string; parent_name: string | null; telegram_id: number }
 
 // «Группа»: игроки группы; карточка игрока с ручными баллами и контактами родителей.
-export default function Group({ groups, notify = false }: { groups: CoachGroup[]; notify?: boolean }) {
+type GroupProps = { groups: CoachGroup[]; notify?: boolean };
+
+export default function Group(props: GroupProps) {
+  const nav = useNav();
+  if (props.notify && nav.top.screen === 'myGroups') return <CoachWorkspace back={() => nav.back()} />;
+  const noted = nav.top.screen === 'monthNotes' ? props.groups.find(g => g.id === nav.top.params.gid) : undefined;
+  if (noted) return <MonthNotes gid={noted.id} groupName={noted.name} onBack={() => nav.back()} />;
+  return <GroupRoster {...props} />;
+}
+
+function GroupRoster({ groups, notify = false }: GroupProps) {
   // Выбранная группа возвращается при «Назад» из карточки игрока; карточка — запись стека раздела
   const nav = useNav();
   const [gidPick, setGid] = useNavState('gid', groups[0]?.id ?? '', { entry: 0, persist: { kind: 'uuid' } });
@@ -50,7 +63,9 @@ export default function Group({ groups, notify = false }: { groups: CoachGroup[]
     })();
   }, [gid, reload, nav.top.screen]);
 
-  if (error) return <Failure title={tr('Не удалось загрузить группу')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
+  const assignments = notify && <button type="button" className="ks-btn secondary" style={{ marginBottom: 12 }}
+    onClick={() => nav.push('myGroups')}>{tr('Мои группы')}</button>;
+  if (error) return <Failure back={assignments} title={tr('Не удалось загрузить группу')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   const open = nav.top.screen === 'player' ? (players ?? []).find(p => p.id === nav.top.params.id) : undefined;
   if (open) return <PlayerCard gid={gid} player={open} onBack={() => nav.back()} />;
   if (!players || !ranked) return <Loading title={tr('Группа')} />;
@@ -58,7 +73,10 @@ export default function Group({ groups, notify = false }: { groups: CoachGroup[]
   return (
     <main className="page">
       <h1>{tr('Группа')}</h1>
+      {notify && <ThemePreference />}
+      {assignments}
       <GroupPicker groups={groups} value={gid} onChange={setGid} />
+      {players.length > 0 && <ListRow title={tr('Слово о месяце')} sub={[tr('Пара фраз родителю о каждом ребенке')]} onClick={() => nav.push('monthNotes', { gid })} />}
       {totalsError && (
         <p className="muted" role="alert">
           {tr('Не удалось загрузить баллы, поэтому баллов и мест нет. Список показан по алфавиту.')}{' '}
@@ -207,7 +225,7 @@ function PlayerCard({ gid, player, onBack }: { gid: string; player: Player; onBa
         )
       ) : (
       <div className="ks-card">
-        <Segmented
+        <Segmented mode="filter"
           label={tr('Сколько баллов')}
           value={pts}
           onChange={setPts}
