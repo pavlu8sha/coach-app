@@ -2,6 +2,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hasMonthData, monthAlt, monthFacts, renderMonthPng, wrapText, type MonthSummary } from '../lib/monthCard';
+import { clubBrand } from '../lib/playerCard';
 import { backStack } from '../nav';
 import { fake } from '../test/fakeSupabase';
 import ChildMonth, { lastFullMonth } from './ChildMonth';
@@ -44,6 +45,18 @@ describe('данные месяца', () => {
     await renderMonthPng(sum(), '2026-12', '#c8102e');
     expect(stops).toHaveLength(3);
     for (const c of stops) expect(parseInt(c.slice(1, 3), 16)).toBeGreaterThan(parseInt(c.slice(5, 7), 16)); // красный, не синий
+  });
+  it.each([[undefined, ['KICKSTART', 'FC KICKSTART'], true], [clubBrand('Академия Б'), ['АКАДЕМИЯ Б'], false]] as const)('Ц23: название и знак своего клуба %#', async (brand, names, mark) => {
+    const texts: string[] = [];
+    const images: string[] = [];
+    vi.stubGlobal('Image', class { onerror: (() => void) | null = null; set src(v: string) { images.push(v); queueMicrotask(() => this.onerror?.()); } });
+    const rec = new Proxy({}, { get: (_t, k) => (k === 'measureText' ? () => ({ width: 20 }) : k === 'fillText' ? (t: string) => texts.push(t) : k === 'createLinearGradient' ? () => ({ addColorStop: () => {} }) : () => {}), set: () => true });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => rec) as never);
+    await renderMonthPng(sum(), '2026-12', null, brand);
+    const all = `${texts.join('|')}|${texts.join('')}`; // нижняя подпись рисуется по буквам
+    for (const n of names) expect(all).toContain(n);
+    expect(all.includes('KICKSTART')).toBe(mark);
+    expect(images.includes('/card-mark-white.png')).toBe(mark);
   });
   it('МР-11: перенос строк, длинное слово делится', () => {
     const w = (t: string) => t.length;

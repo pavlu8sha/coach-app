@@ -141,7 +141,7 @@ export function stripes(ctx: CanvasRenderingContext2D, bright: number, paint: (c
 export interface CardBrand { own: boolean; name: string; footer: string }
 export const KICKSTART_BRAND: CardBrand = { own: true, name: 'KICKSTART', footer: 'FC KICKSTART' };
 export const clubBrand = (title: string): CardBrand => ({ own: false, name: title.trim().toUpperCase(), footer: title.trim().toUpperCase() });
-function drawBrand(ctx: CanvasRenderingContext2D, brand: CardBrand, x: number) {
+export function drawBrand(ctx: CanvasRenderingContext2D, brand: CardBrand, x: number) {
   // длинное название ужимается: справа стоит сезон
   let size = 60;
   if (!brand.own) while (size > 24 && ctx.measureText(brand.name).width > W - x - 340) { size -= 2; ctx.font = `italic 800 ${size}px ${FONT}`; }
