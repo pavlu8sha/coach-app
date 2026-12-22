@@ -60,8 +60,8 @@ select is((select count(*)::int from pg_proc where pronamespace = 'public'::regn
 select is((select string_agg(proname, ',' order by proname) from pg_proc where pronamespace = 'public'::regnamespace and proname like 'homework\_%' and has_function_privilege('service_role', oid, 'execute')),
   'homework_purge_done,homework_purge_list,homework_submit_finish', 'Д1: серверу доступны только три функции');
 select is((select string_agg(proname, ',' order by proname) from pg_proc where pronamespace = 'public'::regnamespace and proname like 'homework\_%' and not has_function_privilege('authenticated', oid, 'execute')),
-  'homework_assignment_due,homework_can_review,homework_consent_ok,homework_enabled,homework_is_family,homework_is_open,homework_purge_done,homework_purge_list,homework_staff_club,homework_submit_finish', 'Д1: внутренние и серверные функции приложению закрыты');
-select is((select count(*)::int from pg_proc where pronamespace = 'public'::regnamespace and proname like 'homework\_%' and not (prosecdef and proconfig = array['search_path=public, pg_temp'])), 0, 'Д1: безопасный search_path у всех');
+  'homework_assignment_due,homework_assignment_guard,homework_can_review,homework_consent_ok,homework_enabled,homework_is_family,homework_is_open,homework_purge_done,homework_purge_list,homework_staff_club,homework_submit_finish', 'Д1: внутренние и серверные функции приложению закрыты');
+select is((select count(*)::int from pg_proc where pronamespace = 'public'::regnamespace and proname like 'homework\_%' and not (prosecdef and proconfig = array['search_path=""'])), 0, 'Д1: безопасный search_path у всех');
 
 -- Д2: библиотека
 select pg_temp.act('d1');

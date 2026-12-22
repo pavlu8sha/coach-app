@@ -2,6 +2,7 @@
 -- Сначала удалить файлы хранилища homework (Supabase → Storage → homework → Empty bucket): после отката пути к ним неизвестны.
 -- Начисленные баллы остаются в журнале. Поэтому источник 'homework' в ограничении остаётся, если такие строки есть.
 begin;
+drop table if exists public.homework_submissions, public.homework_video_consents, public.homework_assignments, public.homework_tasks;
 do $$
 declare f regprocedure;
 begin
@@ -14,6 +15,5 @@ begin
       check (source_type in ('group_session', 'individual', 'goalkeeper', 'extra', 'match', 'series_bonus', 'manual'));
   end if;
 end $$;
-drop table if exists public.homework_submissions, public.homework_video_consents, public.homework_assignments, public.homework_tasks;
 delete from public.club_settings where key = 'homework.enabled';
 commit;

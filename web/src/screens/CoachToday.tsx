@@ -175,7 +175,7 @@ function Dashboard({ groups, anchor, isActorCurrent }: { groups: CoachGroup[]; a
     </section>
     {homework !== null && <div data-today-anchor="homework" style={{ marginTop: 12 }}><ListRow title={tr('Домашние задания')} sub={[homework ? tr('Видео на проверке: {n}', { n: homework }) : tr('Задания и проверка видео')]}
       end={homework ? <Pill tone="warning">{homework}</Pill> : undefined} onClick={() => { if (!isActorCurrent()) return; anchor.current = 'homework'; nav.push('today.homework'); }} /></div>}
-    <Segmented label={tr('Тренировки и ближайший матч')} value={filter} onChange={value => { if (isActorCurrent()) setFilter(value); }}
+    <Segmented mode="filter" label={tr('Тренировки и ближайший матч')} value={filter} onChange={value => { if (isActorCurrent()) setFilter(value); }}
       items={[{ value: 'mine', label: tr('Мои') }, { value: 'club', label: tr('Весь клуб') }]} />
     <section>
       <h2>{tr('Расписание дня')}</h2>

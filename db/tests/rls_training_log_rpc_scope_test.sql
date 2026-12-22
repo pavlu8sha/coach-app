@@ -15,6 +15,8 @@ select lives_ok($$select public.tl_add('2026-10-01', 'Coach fixture', 'Legacy so
 reset role;
 
 insert into public.clubs (id, name) values ('10000000-0000-0000-0000-000000000002', 'Fixture B');
+-- 0363: the users_default_club trigger gave the legacy administrator the sole club; keep the unassigned fixture explicit.
+update public.users set club_id = null where id = '10000000-0000-0000-0000-000000000012';
 insert into public.training_log (club_id, external_id, held_on, coach, group_label, kind, starts_at, ends_at, held) values
   ('10000000-0000-0000-0000-000000000001', 'fixture-a-edit-id', '2026-10-01', 'Coach fixture', 'Shared legacy label', 'Групповая', null, null, true),
   ('10000000-0000-0000-0000-000000000002', 'fixture-b-edit-id', '2026-10-01', 'Coach fixture', 'Shared legacy label', 'Групповая', null, null, true),

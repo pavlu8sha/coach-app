@@ -23,7 +23,8 @@ create table if not exists public.homework_tasks (
   status text not null default 'draft' check (status in ('draft', 'published', 'archived')),
   created_by uuid references public.users(id) on delete set null,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  unique (id, club_id)
 );
 create index if not exists homework_tasks_club on public.homework_tasks (club_id, skill, level);
 
@@ -53,8 +54,8 @@ create table if not exists public.homework_video_consents (
 create table if not exists public.homework_submissions (
   id uuid primary key default gen_random_uuid(),
   club_id uuid not null references public.clubs(id),
-  task_id uuid not null references public.homework_tasks(id),
-  player_id uuid not null references public.players(id), -- без каскада: удаление игрока не должно оставить файл без строки
+  task_id uuid not null,
+  player_id uuid not null, -- без каскада: удаление игрока не должно оставить файл без строки
   status text not null default 'uploading' check (status in ('uploading', 'pending', 'accepted', 'retry', 'withdrawn', 'failed', 'expired')),
   storage_path text not null unique,
   mime text not null check (mime in ('video/mp4', 'video/quicktime', 'video/webm', 'video/3gpp')),
@@ -69,7 +70,10 @@ create table if not exists public.homework_submissions (
   points int not null default 0,
   purge_after timestamptz,       -- когда файл пора удалить
   file_deleted_at timestamptz,
-  check ((status = 'accepted') = (stars is not null))
+  check ((status = 'accepted') = (stars is not null)),
+  -- задание, игрок и отправка всегда одного клуба
+  foreign key (task_id, club_id) references public.homework_tasks (id, club_id),
+  foreign key (player_id, club_id) references public.players (id, club_id)
 );
 -- не больше одной незавершённой отправки и одного принятого решения на задание
 create unique index if not exists homework_submissions_open on public.homework_submissions (player_id, task_id) where status in ('uploading', 'pending');
@@ -77,6 +81,20 @@ create unique index if not exists homework_submissions_accepted on public.homewo
 create index if not exists homework_submissions_queue on public.homework_submissions (submitted_at) where status = 'pending';
 create index if not exists homework_submissions_player on public.homework_submissions (player_id, created_at);
 create index if not exists homework_submissions_purge on public.homework_submissions (purge_after) where file_deleted_at is null;
+
+-- Назначить можно только группе или игроку клуба, которому принадлежит задание
+create or replace function public.homework_assignment_guard() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if (select k.club_id from public.homework_tasks k where k.id = new.task_id) is distinct from
+     coalesce((select g.club_id from public.groups g where g.id = new.group_id), (select pl.club_id from public.players pl where pl.id = new.player_id)) then
+    raise exception 'assignment club mismatch' using errcode = '23514';
+  end if;
+  return new;
+end $$;
+drop trigger if exists homework_assignment_guard on public.homework_assignments;
+create trigger homework_assignment_guard before insert or update of task_id, group_id, player_id on public.homework_assignments
+  for each row execute function public.homework_assignment_guard();
 
 alter table public.homework_tasks enable row level security;
 alter table public.homework_assignments enable row level security;
@@ -104,13 +122,13 @@ alter table public.points_ledger add constraint points_ledger_source_type_check
 
 -- ===== Внутренние проверки (приложению недоступны) =====
 create or replace function public.homework_enabled(c uuid) returns boolean
-language sql stable security definer set search_path = public, pg_temp as $$
+language sql stable security definer set search_path = '' as $$
   select coalesce((select s.value = 'on' from public.club_settings s where s.club_id = c and s.key = 'homework.enabled' and s.scope = ''), false)
 $$;
 
 -- Клуб сотрудника (администратор или тренер своего клуба), иначе отказ
 create or replace function public.homework_staff_club() returns uuid
-language plpgsql stable security definer set search_path = public, pg_temp as $$
+language plpgsql stable security definer set search_path = '' as $$
 declare c uuid := public.club_event_current_club();
 begin
   if c is null or not (public.is_admin() or public.is_coach_of_club(c)) then raise exception 'forbidden' using errcode = '42501'; end if;
@@ -119,25 +137,25 @@ end $$;
 
 -- Смотреть и проверять видео игрока: администратор его клуба или тренер его группы
 create or replace function public.homework_can_review(p uuid) returns boolean
-language sql stable security definer set search_path = public, pg_temp as $$
+language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.players pl where pl.id = p and pl.club_id = public.club_event_current_club())
      and (public.is_admin() or public.is_coach_of_player(p))
 $$;
 
 create or replace function public.homework_is_family(p uuid) returns boolean
-language sql stable security definer set search_path = public, pg_temp as $$
+language sql stable security definer set search_path = '' as $$
   select public.is_guardian_of(p) or public.is_self_player(p)
 $$;
 
 -- Есть согласие хотя бы одного родителя с действующим доступом, и ни один такой родитель его не отозвал
 create or replace function public.homework_consent_ok(p uuid) returns boolean
-language sql stable security definer set search_path = public, pg_temp as $$
+language sql stable security definer set search_path = '' as $$
   select coalesce((select bool_and(c.granted) from public.homework_video_consents c
                     where c.player_id = p and public.parent_access_ok(c.parent_id, c.player_id)), false)
 $$;
 
 create or replace function public.homework_assignment_due(t uuid, p uuid) returns table (assigned boolean, due_on date)
-language sql stable security definer set search_path = public, pg_temp as $$
+language sql stable security definer set search_path = '' as $$
   select count(*) > 0, min(a.due_on)
     from public.homework_assignments a join public.players pl on pl.id = p
    where a.task_id = t and a.cancelled_at is null and (a.player_id = p or a.group_id = pl.group_id)
@@ -145,7 +163,7 @@ $$;
 
 -- Открыто ли задание: назначено, либо уровень не выше следующего после самого высокого принятого
 create or replace function public.homework_is_open(t uuid, p uuid) returns boolean
-language sql stable security definer set search_path = public, pg_temp as $$
+language sql stable security definer set search_path = '' as $$
   select k.status = 'published' and (
       (select d.assigned from public.homework_assignment_due(t, p) d)
       or k.level <= coalesce(
@@ -160,7 +178,7 @@ $$;
 
 -- ===== Общее состояние: какие входы показывать =====
 create or replace function public.homework_state() returns jsonb
-language plpgsql stable security definer set search_path = public, pg_temp as $$
+language plpgsql stable security definer set search_path = '' as $$
 declare c uuid := public.club_event_current_club(); staff boolean;
 begin
   if public.current_user_id() is null then raise exception 'not authenticated' using errcode = '42501'; end if;
@@ -171,7 +189,7 @@ begin
 end $$;
 
 create or replace function public.homework_set_enabled(p_on boolean) returns void
-language plpgsql security definer set search_path = public, pg_temp as $$
+language plpgsql security definer set search_path = '' as $$
 declare c uuid := public.homework_staff_club();
 begin
   if not public.is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
@@ -183,7 +201,7 @@ end $$;
 
 -- ===== Библиотека (администратор и тренеры клуба) =====
 create or replace function public.homework_library() returns jsonb
-language plpgsql stable security definer set search_path = public, pg_temp as $$
+language plpgsql stable security definer set search_path = '' as $$
 declare c uuid := public.homework_staff_club(); u uuid := public.current_user_id(); adm boolean := public.is_admin();
 begin
   return coalesce((
@@ -204,7 +222,7 @@ end $$;
 
 -- Создание (p_id null) и правка. Менять может администратор или автор.
 create or replace function public.homework_task_save(p_id uuid, p jsonb) returns uuid
-language plpgsql security definer set search_path = public, pg_temp as $$
+language plpgsql security definer set search_path = '' as $$
 declare c uuid := public.homework_staff_club(); u uuid := public.current_user_id(); k public.homework_tasks; nid uuid;
 begin
   if jsonb_typeof(p) is distinct from 'object' or btrim(coalesce(p ->> 'title', '')) = '' then raise exception 'title required' using errcode = '22023'; end if;
@@ -232,7 +250,7 @@ begin
 end $$;
 
 create or replace function public.homework_task_status(p_id uuid, p_status text) returns void
-language plpgsql security definer set search_path = public, pg_temp as $$
+language plpgsql security definer set search_path = '' as $$
 declare c uuid := public.homework_staff_club(); k public.homework_tasks;
 begin
   if p_status is null or p_status not in ('published', 'archived') then raise exception 'bad status' using errcode = '22023'; end if;
@@ -246,7 +264,7 @@ end $$;
 
 -- ===== Назначение группе или игроку. Возвращает число новых назначений. =====
 create or replace function public.homework_assign(p_task uuid, p_groups uuid[], p_player uuid, p_due date) returns int
-language plpgsql security definer set search_path = public, pg_temp as $$
+language plpgsql security definer set search_path = '' as $$
 declare c uuid := public.homework_staff_club(); k public.homework_tasks; g uuid; n int := 0; fresh_groups uuid[] := '{}'; fresh_player uuid; r record;
 begin
   -- блокировка задания: снятие с публикации и второе такое же назначение ждут
@@ -289,7 +307,7 @@ begin
 end $$;
 
 create or replace function public.homework_unassign(p_id uuid) returns void
-language plpgsql security definer set search_path = public, pg_temp as $$
+language plpgsql security definer set search_path = '' as $$
 declare c uuid := public.homework_staff_club(); a public.homework_assignments;
 begin
   select x.* into a from public.homework_assignments x join public.homework_tasks k on k.id = x.task_id where x.id = p_id and k.club_id = c;
@@ -301,7 +319,7 @@ end $$;
 
 -- ===== Очередь проверки: сначала старые =====
 create or replace function public.homework_queue(p_limit int default 50) returns jsonb
-language plpgsql stable security definer set search_path = public, pg_temp as $$
+language plpgsql stable security definer set search_path = '' as $$
 begin
   perform public.homework_staff_club();
   return (
@@ -319,7 +337,7 @@ end $$;
 
 -- ===== Решение тренера =====
 create or replace function public.homework_review(p_id uuid, p_accept boolean, p_stars int, p_comment text) returns jsonb
-language plpgsql security definer set search_path = public, pg_temp as $$
+language plpgsql security definer set search_path = '' as $$
 declare s public.homework_submissions; k public.homework_tasks; d date := public.tbilisi_day(now()); rv public.points_rule_versions;
         txt text := nullif(btrim(coalesce(p_comment, '')), ''); used int; pts int := 0; child text;
 begin
@@ -363,7 +381,7 @@ end $$;
 
 -- Отмена решения: пока файл на месте и семья не отправила новое видео
 create or replace function public.homework_review_cancel(p_id uuid) returns void
-language plpgsql security definer set search_path = public, pg_temp as $$
+language plpgsql security definer set search_path = '' as $$
 declare s public.homework_submissions; pid uuid;
 begin
   select player_id into pid from public.homework_submissions where id = p_id;
@@ -383,7 +401,7 @@ end $$;
 
 -- ===== Экран игрока: семья и проверяющие =====
 create or replace function public.homework_player(p uuid) returns jsonb
-language plpgsql stable security definer set search_path = public, pg_temp as $$
+language plpgsql stable security definer set search_path = '' as $$
 declare u uuid := public.current_user_id(); fam boolean := public.homework_is_family(p); parent boolean := public.is_guardian_of(p);
         pl public.players; res jsonb;
 begin
@@ -416,7 +434,7 @@ end $$;
 
 -- Согласие родителя. Отзыв снимает видео с проверки и ставит все файлы игрока в очередь на удаление.
 create or replace function public.homework_consent_set(p uuid, p_on boolean) returns void
-language plpgsql security definer set search_path = public, pg_temp as $$
+language plpgsql security definer set search_path = '' as $$
 declare u uuid := public.current_user_id();
 begin
   if u is null or p_on is null or not public.is_guardian_of(p) then raise exception 'forbidden' using errcode = '42501'; end if;
@@ -434,7 +452,7 @@ end $$;
 
 -- ===== Отправка видео =====
 create or replace function public.homework_submit_begin(p_player uuid, p_task uuid, p_size bigint, p_mime text) returns jsonb
-language plpgsql security definer set search_path = public, pg_temp as $$
+language plpgsql security definer set search_path = '' as $$
 declare u uuid := public.current_user_id(); pl public.players; nid uuid := gen_random_uuid(); path text; ext text;
 begin
   if u is null or not public.homework_is_family(p_player) then raise exception 'forbidden' using errcode = '42501'; end if;
@@ -469,7 +487,7 @@ end $$;
 
 -- Путь незавершённой загрузки: только семье игрока
 create or replace function public.homework_upload_path(p_id uuid) returns text
-language plpgsql stable security definer set search_path = public, pg_temp as $$
+language plpgsql stable security definer set search_path = '' as $$
 declare s public.homework_submissions;
 begin
   select * into s from public.homework_submissions where id = p_id;
@@ -480,7 +498,7 @@ end $$;
 
 -- Итог загрузки: вызывает только сервер после проверки файла
 create or replace function public.homework_submit_finish(p_id uuid, p_ok boolean, p_size bigint) returns text
-language plpgsql security definer set search_path = public, pg_temp as $$
+language plpgsql security definer set search_path = '' as $$
 declare s public.homework_submissions; k public.homework_tasks; coach uuid; child text; pid uuid;
 begin
   select player_id into pid from public.homework_submissions where id = p_id;
@@ -506,7 +524,7 @@ end $$;
 
 -- Семья забирает своё видео, пока его не проверили
 create or replace function public.homework_withdraw(p_id uuid) returns void
-language plpgsql security definer set search_path = public, pg_temp as $$
+language plpgsql security definer set search_path = '' as $$
 declare s public.homework_submissions;
 begin
   select * into s from public.homework_submissions where id = p_id for update;
@@ -519,7 +537,7 @@ end $$;
 
 -- Путь к видео для ссылки на просмотр. Отказ одинаков для чужого, удалённого и несуществующего видео.
 create or replace function public.homework_video_path(p_id uuid) returns text
-language plpgsql stable security definer set search_path = public, pg_temp as $$
+language plpgsql stable security definer set search_path = '' as $$
 declare s public.homework_submissions;
 begin
   select * into s from public.homework_submissions where id = p_id;
@@ -532,7 +550,7 @@ end $$;
 
 -- ===== Удаление файлов по сроку: только сервер =====
 create or replace function public.homework_purge_list(p_limit int default 100) returns table (id uuid, path text)
-language plpgsql security definer set search_path = public, pg_temp as $$
+language plpgsql security definer set search_path = '' as $$
 begin
   update public.homework_submissions s set status = case s.status when 'pending' then 'expired' else 'failed' end
    where s.status in ('pending', 'uploading') and s.purge_after <= now();
@@ -541,7 +559,7 @@ begin
 end $$;
 
 create or replace function public.homework_purge_done(p_ids uuid[]) returns int
-language plpgsql security definer set search_path = public, pg_temp as $$
+language plpgsql security definer set search_path = '' as $$
 declare n int;
 begin
   update public.homework_submissions set file_deleted_at = now()

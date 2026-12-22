@@ -25,6 +25,8 @@ drop_step() { q -c "alter table equipment_bundle_steps disable trigger equipment
 q <<SQL
 insert into clubs (id, name) values ('$CL', 'Заморозка 2c: цикл');
 insert into users (id, telegram_id, display_name, is_admin) values ('$AD', 990663, 'Админ', true);
+-- 0363: пользователи этого клуба (в общей проверочной базе клубов много, клуб по умолчанию не определяется).
+update users set club_id = '$CL' where id in ('$AD');
 insert into players (id, club_id, full_name, status) values ('$P1', '$CL', 'Игрок 1', 'active'), ('$P2', '$CL', 'Игрок 2', 'active');
 insert into equipment_orders (id, club_id, player_id, ordered_on, installment, total, paid, created_at) values
   ('$O1', '$CL', '$P1', '2026-10-01', false, 0, 0, '2026-10-01 00:00+04'), ('$O2', '$CL', '$P1', '2026-10-05', false, 0, 0, '2026-10-05 00:00+04'),

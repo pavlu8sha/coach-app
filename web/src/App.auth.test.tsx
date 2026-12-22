@@ -142,3 +142,76 @@ it('discards a pending monthly payment report when the admin changes account', a
   expect(screen.queryByText('Synthetic old payer')).toBeNull();
   expect(fake.rpcCalls('payment_add')).toHaveLength(0);
 });
+
+it('discards the pending coach squad result when the account becomes a parent', async () => {
+  fake.db.players = [{ id: 'old-player', full_name: 'Synthetic roster player', group_id: 'a-group', status: 'active' }];
+  let release!: (value: unknown) => void;
+  fake.rpc.coach_squad = () => new Promise(ok => { release = ok; });
+  render(<App />);
+  fireEvent.click(await coachTab());
+  fireEvent.click(await screen.findByRole('button', { name: /Состав и посещаемость/ }));
+  await waitFor(() => expect(fake.rpcCalls('coach_squad')).toEqual([{ g: 'a-group', p: null }]));
+  await auth.change('SIGNED_IN', b);
+  await expectParent();
+  await act(async () => release([{ id: 'old-player', full_name: 'Synthetic roster player', number: 7, present: 3, absent: 1, history: null }]));
+  expect(screen.queryByRole('heading', { name: /Состав и посещаемость/ })).toBeNull();
+  expect(screen.queryByText('№7 · Synthetic roster player')).toBeNull();
+  expect(fake.calls.filter(c => c.kind !== 'rpc')).toHaveLength(0);
+});
+
+it('returns from the unavailable squad RPC to the existing coach group', async () => {
+  fake.db.players = [{ id: 'old-player', full_name: 'Synthetic roster player', group_id: 'a-group', status: 'active' }];
+  fake.rpc.coach_squad = () => ({ error: { code: 'PGRST202', message: 'hidden SQL' } });
+  render(<App />);
+  fireEvent.click(await coachTab());
+  fireEvent.click(await screen.findByRole('button', { name: /Состав и посещаемость/ }));
+  expect(await screen.findByText('Состав пока недоступен')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /Назад/ }));
+  expect(await screen.findByText('Synthetic roster player')).toBeInTheDocument();
+  expect(fake.rpcCalls('coach_squad')).toEqual([{ g: 'a-group', p: null }]);
+});
+
+it('does not show an old admin debt report after changing account', async () => {
+  fake.db.users[0].is_admin = true;
+  fake.rpc.debtors = () => [];
+  let release!: (value: unknown) => void;
+  fake.rpc.club_dues_home_branch = () => new Promise(ok => { release = ok; });
+  render(<App />);
+  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Разделы' })).getByRole('button', { name: 'Оплаты' }));
+  fireEvent.click(await screen.findByRole('tab', { name: 'Должники' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Все долги' }));
+  await waitFor(() => expect(fake.rpcCalls('club_dues_home_branch')).toHaveLength(1));
+  await auth.change('SIGNED_IN', b);
+  await expectParent();
+  await act(async () => release({ count: 1, rows: [{ player_id: 'old-player', full_name: 'Synthetic debtor', player_status: 'active', group_name: 'U9', kind: 'camp', ref_id: 'old', detail: 'Synthetic camp', extra: null, on_date: '2026-12-20', location: 'Surami', due: 200, paid: 0, debt: 200, home_location: 'Isani' }] }));
+  expect(screen.queryByText('Synthetic debtor')).toBeNull();
+  expect(screen.queryByLabelText('Итого')).toBeNull();
+  expect(fake.calls.filter(c => c.kind !== 'rpc')).toHaveLength(0);
+});
+
+it('real admin More → club events pins identity and never displays the previous club cache', async () => {
+  fake.db.users = [{ id: a, is_admin: true, chosen_role: 'admin' }, { id: b, is_admin: true, chosen_role: 'admin' }];
+  fake.db.coach_groups = [];
+  fake.db.player_guardians = [];
+  const row = (name: string) => ({ id:name, name, starts_on:'2026-12-20', starts_time:null, place:null, base_price:100, signup_deadline:null, capacity:10, status:'active', active_count:0, free_places:10 });
+  let release!: (v: unknown)=>void;
+  fake.rpc.club_event_list = () => fake.user?.id===a ? [row('Old private club event')] : new Promise(r=>{release=r;});
+  render(<App />);
+  const openEvents=async()=>{
+    fireEvent.click(within(await screen.findByRole('navigation',{name:'Разделы'})).getByRole('button',{name:'Еще'}));
+    fireEvent.click(await screen.findByText('Мероприятия'));
+  };
+  await screen.findByRole('navigation',{name:'Разделы'});
+  const sessionRead=vi.spyOn(supabase.auth,'getSession');
+  await openEvents();
+  await screen.findByText('Old private club event');
+  expect(sessionRead).toHaveBeenCalled();
+  await auth.change('SIGNED_IN',b);
+  await openEvents();
+  await waitFor(()=>expect(release).toBeDefined());
+  expect(screen.queryByText('Old private club event')).toBeNull();
+  await act(async()=>release([row('New public club event')]));
+  expect(await screen.findByText('New public club event')).toBeVisible();
+  expect(screen.queryByText('Old private club event')).toBeNull();
+  sessionRead.mockRestore();
+});
