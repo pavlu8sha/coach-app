@@ -4,7 +4,7 @@ import { coachError, fmtDate, matchTeam, playsMatches, today, type CoachGroup, e
 import { supabase } from '../lib/supabase';
 import { useTodayMutations } from '../lib/todayMutationScope';
 import { useDirtySignature, useNav, useNavState } from '../nav';
-import { EmptyState, ListRow, Pill } from '../ui/components';
+import { EmptyState, ListRow, Pill, Segmented } from '../ui/components';
 import { PlayerSearch } from '../ui/PlayerSearch';
 import { Stepper } from '../ui/coach';
 import { BackNav, useMainButton } from '../ui/nav';
@@ -202,7 +202,8 @@ export function CoachTodayMatch({ matchId, groups, back, isActorCurrent }: {
 
 // «Матчи»: матчи групп тренера (у администратора — всех команд), добавление матча, ввод результата, состава, голов и лучшего игрока.
 // Тренеры видят матчи всех команд (allTeams), как и администратор; взносы и поиск чужих игроков остаются у администратора.
-export default function CoachMatches({ groups, admin = false, allTeams = false }: { groups: CoachGroup[]; admin?: boolean; allTeams?: boolean }) {
+// mine: группы, назначенные самому пользователю; по ним список делится на «Мои команды» и «Все матчи клуба» (docs/acceptance/matches-mine-club.md).
+export default function CoachMatches({ groups, admin = false, allTeams = false, mine = [] }: { groups: CoachGroup[]; admin?: boolean; allTeams?: boolean; mine?: CoachGroup[] }) {
   const { compareGroups } = useGroupOrder();
   const showAll = admin || allTeams;
   const [matches, setMatches] = useState<Match[] | null>(null);
@@ -221,9 +222,12 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
   // Вложенные экраны (матч, событие, создание матча с подтверждением) — записи стека раздела; список остается под ними
   const nav = useNav();
   const [team, setTeam] = useNavState('cm.team', '', { entry: 0 });
-  const selectedTeam = showAll ? team : '';
-  const scope = JSON.stringify([accessScope, selectedTeam]);
-  const pageTeams = selectedTeam ? [selectedTeam] : JSON.parse(teamFilter) as string[] | null;
+  const [view, setView] = useNavState<'mine' | 'club'>('cm.view', admin ? 'club' : 'mine', { entry: 0, persist: { kind: 'enum', values: ['mine', 'club'] } });
+  const mineTeams = showAll ? [...new Set(mine.filter(g => playsMatches(g.name)).flatMap(g => [g.name, matchTeam(g.name)]))].sort() : [];
+  const viewTeams = mineTeams.length > 0 && view === 'mine' ? mineTeams : null; // null: раздел не сужает список
+  const selectedTeam = showAll && (!viewTeams || viewTeams.includes(team)) ? team : '';
+  const scope = JSON.stringify([accessScope, selectedTeam, viewTeams]);
+  const pageTeams = selectedTeam ? [selectedTeam] : viewTeams ?? JSON.parse(teamFilter) as string[] | null;
   const [catalog, setCatalog] = useState<{ scope: string; teams: string[]; failed: boolean }>();
   const [catalogRetry, setCatalogRetry] = useState(0);
   useEffect(() => {
@@ -283,7 +287,7 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
           if (!er.error) eventRows = (er.data ?? []) as Match[];
         }
         if (history.current !== state) return;
-        const preloaded = eventRows.filter(m => !selectedTeam || m.team === selectedTeam);
+        const preloaded = eventRows.filter(m => selectedTeam ? m.team === selectedTeam : !viewTeams || viewTeams.includes(m.team));
         const created = openAfter?.rev === reload ? openAfter.id : undefined;
         const detailId = nav.top.screen === 'form' ? nav.top.params.id : undefined;
         const directId = created ?? detailId;
@@ -331,7 +335,7 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
       }
     })();
     return () => { if (history.current === state) history.current = null; };
-  }, [scope, teamFilter, pageSize, reload]); // scope includes selected team and authorized team names
+  }, [scope, teamFilter, pageSize, reload]); // scope includes selected team, «Мои команды» and authorized team names
 
   const loadMore = async () => {
     const state = history.current;
@@ -398,6 +402,7 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
   const scopedCatalog = catalog?.scope === accessScope ? catalog : undefined;
   const teams = [...new Set([...(scopedCatalog?.teams ?? []), ...eventMatchRows.map(m => m.team),
     ...matches.map(m => m.team), ...(selectedTeam ? [selectedTeam] : [])])].sort(compareGroups);
+  const teamOptions = viewTeams ? teams.filter(t => viewTeams.includes(t)) : teams;
   const shown = selectedTeam ? matches.filter(m => m.team === selectedTeam) : matches;
   // Соревнования привязаны к ID события; товарищеские и игры без соревнования идут отдельно.
   const evById = new Map(events.map(e => [e.id, e]));
@@ -420,7 +425,7 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
   // события без игр тоже показываем (для своих команд), чтобы вести состав до первого матча
   for (const e of events) {
     const key = tourKey(e.team, e.id);
-    if (blocks.has(key) || (selectedTeam && e.team !== selectedTeam) || !(showAll || groups.some(g => g.name === e.team || matchTeam(g.name) === e.team))) continue;
+    if (blocks.has(key) || (selectedTeam && e.team !== selectedTeam) || (viewTeams && !viewTeams.includes(e.team)) || !(showAll || groups.some(g => g.name === e.team || matchTeam(g.name) === e.team))) continue;
     blocks.set(key, { key, team: e.team, title: `${eventTitle(e)}${multi ? ' · ' + e.team : ''}`, items: [], event: e });
   }
   const byTeam = new Map<string, MatchBlock[]>();
@@ -493,20 +498,22 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
         </div>
       )}
       <div style={{ height: 12 }} />
+      {mineTeams.length > 0 && <Segmented mode="filter" label={tr('Чьи матчи')} value={view} onChange={setView}
+        items={[{ value: 'mine', label: tr('Мои команды') }, { value: 'club', label: tr('Все матчи клуба') }]} />}
       {showAll && scopedCatalog?.failed && <div className="ks-line" role="status">
         <span>{tr('Все команды')}: {tr('Не удалось загрузить список')}</span>
         <button type="button" className="ks-btn secondary sm" onClick={() => { setCatalog(undefined); setCatalogRetry(n => n + 1); }}>{tr('Повторить загрузку')}</button>
       </div>}
-      {showAll && (teams.length > 1 || Boolean(selectedTeam)) && (
-        <select className="ks-select" aria-label={tr('Команда')} value={team} onChange={e => setTeam(e.target.value)}>
+      {showAll && (teamOptions.length > 1 || Boolean(selectedTeam)) && (
+        <select className="ks-select" aria-label={tr('Команда')} value={selectedTeam} onChange={e => setTeam(e.target.value)}>
           <option value="">{tr('Все команды')}</option>
-          {teams.map(t => (
+          {teamOptions.map(t => (
             <option key={t} value={t}>{t}</option>
           ))}
         </select>
       )}
       {!byTeam.size ? (
-        <EmptyState icon="trophy" title={tr('Матчей пока нет')} text={tr('Добавьте матч, чтобы внести состав, счет и голы.')} />
+        <EmptyState icon="trophy" title={tr('Матчей пока нет')} text={viewTeams ? tr('У ваших команд матчей пока нет. Матчи остальных команд в разделе «Все матчи клуба».') : tr('Добавьте матч, чтобы внести состав, счет и голы.')} />
       ) : (
         [...byTeam.keys()].sort(compareGroups).map(name => (
           <section key={name} aria-label={name}>
