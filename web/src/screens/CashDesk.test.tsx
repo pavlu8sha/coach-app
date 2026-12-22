@@ -628,6 +628,18 @@ describe('«Прием оплат»: платежи дня', () => {
       await confirmChange();
       expect(await screen.findByRole('alert')).toHaveTextContent(/правка способа еще не установлена в базе \(нужны миграции 0179 и 0216\)/);
     });
+    it.each(['payment cash handover','payment cash refund allocation','payment cash holder assigned'])('кассовая связь %s не меняет способ', async message => {
+      seed(); fake.db.payments = [pay()];
+      fake.rpc.payment_set_method = () => ({ error: { message, code: '55000' } });
+      render(<CashDesk />);
+      await screen.findByRole('heading', { name: /Внесено сегодня.*50 ₾/ });
+      changeViaMenu();
+      await confirmChange();
+      expect(await screen.findByRole('alert')).toHaveTextContent('эта оплата связана с кассовыми операциями. Способ оплаты менять нельзя.');
+      expect(fake.db.payments[0].method).toBe('Перевод');
+      expect(fake.writes('payments','update')).toHaveLength(0);
+      expect(fake.writes('payments','insert')).toHaveLength(0);
+    });
     it('нет прав: сообщение «нет прав»', async () => {
       seed(); fake.db.payments = [pay()];
       fake.rpc.payment_set_method = () => ({ error: { message: 'forbidden' } });
@@ -652,6 +664,17 @@ describe('«Прием оплат»: платежи дня', () => {
       await waitFor(() => expect(fake.rpcCalls('payment_set_method')).toHaveLength(2));
       await waitFor(() => expect(fake.db.payments[0].method).toBe('Наличные'));
     });
+  });
+  it('0402: отказ устаревшей отмены показывает понятную ошибку без ложного минуса', async () => {
+    seed();
+    fake.db.payments = [{ id: 'x1', player_id: 'p1', amount: 50, paid_on: today(), method: 'Наличные', players: { full_name: 'Иванов Петр' } }];
+    render(<CashDesk />);
+    await screen.findByRole('heading', { name: /Внесено сегодня.*50 ₾/ });
+    fake.errors.payments = 'payment changed';
+    cancelViaMenu();
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Отменить оплату' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Отмена не записана: оплата уже изменена или отменена. Список обновлен.');
+    expect(fake.db.payments).toHaveLength(1);
   });
   it('сбой связи при отмене (rejected promise): ошибка, блокировка снята, список перечитан', async () => {
     seed();

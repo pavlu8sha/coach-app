@@ -173,7 +173,9 @@ export default function CashDesk() {
       if (error) {
         // запись не сохранилась: не показываем отмену, которой нет в базе. Если платеж уже отменен (повтор или параллельный клик), обновляем список
         const already = (error as { code?: string }).code === '23505' || /cancels/.test(error.message);
-        setCancelErr(already ? tr('Этот платеж уже отменен.') : tr('Отмена не записана: {x}', { x: errText(error.message) }));
+        setCancelErr(already ? tr('Этот платеж уже отменен.')
+          : /payment changed/.test(error.message) ? tr('Отмена не записана: {x}', { x: tr('оплата уже изменена или отменена. Список обновлен.') })
+          : tr('Отмена не записана: {x}', { x: errText(error.message) }));
       }
     } catch (e) {
       // сбой связи: запись могла дойти до сервера, а ответ потеряться, поэтому список перечитываем для сверки
@@ -186,6 +188,7 @@ export default function CashDesk() {
   // Исправление способа оплаты абонемента через payment_set_method (0216): у authenticated нет права UPDATE на payments (0004), запись идет функцией и попадает в audit_log
   const methodError = (m: string) =>
     /payment changed|payment cancelled|not a payment|payment not found/.test(m) ? tr('оплата уже изменена или отменена. Список обновлен.')
+      : /payment cash handover|payment cash refund allocation|payment cash holder assigned/.test(m) ? tr('эта оплата связана с кассовыми операциями. Способ оплаты менять нельзя.')
       : /forbidden/.test(m) ? tr('нет прав на это действие.')
       : /audit not installed|PGRST202|Could not find the function|does not exist/.test(m) ? tr('правка способа еще не установлена в базе (нужны миграции 0179 и 0216).')
       : errText(m);
