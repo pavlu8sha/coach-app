@@ -1080,6 +1080,33 @@ with m(migration, applied) as (values
       where not exists (select from pg_catalog.pg_attribute a join pg_catalog.pg_class c on c.oid=a.attrelid
         where a.attrelid=pg_catalog.to_regclass(expected.rel) and c.relkind='r'
           and a.attname=col.name and a.attnum>0 and not a.attisdropped and a.atttypid=expected.typ))),
+  ('0366_session_moved_unscheduled', coalesce((
+    exists (select from pg_proc p where p.oid = to_regprocedure('public.coach_today_schedule(text)')
+      and p.prosecdef and p.provolatile = 's' and p.prorettype = 'jsonb'::regtype
+      and p.proconfig = array['search_path=""'] and p.proargnames = array['p_block']
+      and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)),'UTF8')),'hex')='8cbbfb0f0763a9abb273da03e95c8e9dfac68f589f3cb0d04869e1124e58d824'
+      and p.proowner = (select proowner from pg_proc where oid = to_regprocedure('public.coach_today(text)'))
+      and has_function_privilege('authenticated', p.oid, 'execute')
+      and not has_function_privilege('anon', p.oid, 'execute')
+      and not has_function_privilege('service_role', p.oid, 'execute')
+      and not exists (select from aclexplode(coalesce(p.proacl, acldefault('f',p.proowner))) a
+        where a.grantee <> p.proowner and (a.grantee is distinct from (select oid from pg_catalog.pg_roles where rolname = 'authenticated') or a.is_grantable)))
+    and
+    exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'sessions' and column_name = 'moved_from')
+    and to_regclass('public.sessions_moved_from_unique') is not null
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.session_special_open(uuid,date,time without time zone,text,date)') and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.session_move_candidates(uuid,date)') and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.open_session(uuid,date)') and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.open_session(uuid,date)') and p.prosrc like '%training_moved%' and p.prosrc like '%roster_access_ok%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.open_session_special(uuid,date,time without time zone,text)') and p.prosrc like '%session_special_open%' and p.prosrc like '%s.moved_from is null%' and p.prosrc like '%roster_access_ok%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.parent_calendar(uuid,date,date)') and p.prosecdef and p.provolatile='s' and p.proconfig=array['search_path=""'] and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='9d4c65937747bf053827866afb2f51f4' and p.prosrc like '%mv.moved_from = cal.day%' and p.prosrc like '%#parent-calendar-invited%' and p.prosrc not like '%m.team = player_group_name%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.player_training_history(uuid,date,date)') and p.prosecdef and p.provolatile='s' and p.proconfig=array['search_path=""'] and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='4dff6b9aee96d5f6880e1abaabd48d8c' and p.prosrc like '%session_class_title%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.session_move_plan(uuid,date,time without time zone,date,boolean)') and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.session_special_delete(uuid,boolean)') and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.session_move_relink(uuid,date,boolean)') and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0))
+    and to_regclass('public.session_move_log') is not null and not has_table_privilege('authenticated', to_regclass('public.session_move_log'), 'select')
+    and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.attendance') and tgname = 'attendance_special_not_future' and not tgisinternal)
+  ), false)),
   ('0353_parent_calendar_invited_matches', coalesce((select p.prosecdef and p.prosrc like '%#parent-calendar-invited%'
       and p.prosrc like '%match_invitations inv%' and p.prosrc not like '%m.team = player_group_name%' and p.prosrc like '%parent_access_ok%'
     from pg_proc p where p.oid = to_regprocedure('public.parent_calendar(uuid,date,date)')), false)),
@@ -1608,6 +1635,13 @@ overrides(migration, status) as (
     when coalesce((select applied from m where migration='0364_player_transfer_group'),false) then 'APPLIED'
     when exists (select 1 from pg_catalog.pg_proc p where p.pronamespace='public'::pg_catalog.regnamespace
       and p.proname in ('player_transfer_group','player_save_group_checked')) then 'UNKNOWN'
+    else 'NOT_APPLIED' end
+  union all select '0366_session_moved_unscheduled', case
+    when coalesce((select applied from m where migration='0366_session_moved_unscheduled'),false) then 'APPLIED'
+    when pg_catalog.to_regclass('public.session_move_log') is not null
+      or exists (select from pg_catalog.pg_attribute where attrelid=pg_catalog.to_regclass('public.sessions') and attname='moved_from' and not attisdropped)
+      or exists (select from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname in ('session_class_title','smv_slot','smv_take_original','smv_create','smv_text','smv_notify','session_special_open','session_move_candidates','session_move_plan','session_special_delete','session_move_relink','attendance_special_not_future','coach_today_schedule'))
+      then 'UNKNOWN'
     else 'NOT_APPLIED' end
   union all select '0356_coach_today_club_match', case
     when coalesce((select applied from m where migration='0356_coach_today_club_match'),false)

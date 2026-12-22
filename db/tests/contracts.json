@@ -1,4 +1,86 @@
 {
-  "contracts": {},
+  "contracts": {
+    "public.sessions": {
+      "test": "rls_session_special_1020_test.sql"
+    },
+    "public.attendance": {
+      "test": "rls_session_move_manage_1020_test.sql"
+    },
+    "public.session_move_log": {
+      "test": "rls_session_special_1020_test.sql"
+    },
+    "public.session_class_title(text,date)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_session_special_1020_test.sql"
+    },
+    "public.session_special_open(uuid,date,time without time zone,text,date)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_session_special_1020_test.sql",
+      "concurrency": "concurrency_session_move_1020.sh"
+    },
+    "public.open_session_special(uuid,date,time without time zone,text)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_session_special_1020_test.sql",
+      "concurrency": "concurrency_session_move_1020.sh"
+    },
+    "public.session_move_candidates(uuid,date)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_session_special_1020_test.sql"
+    },
+    "public.open_session(uuid,date)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_session_special_1020_test.sql",
+      "concurrency": "concurrency_session_move_1020.sh"
+    },
+    "public.parent_calendar(uuid,date,date)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_session_special_1020_test.sql"
+    },
+    "public.player_training_history(uuid,date,date)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_session_special_1020_test.sql"
+    },
+    "public.session_move_plan(uuid,date,time without time zone,date,boolean)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_session_move_manage_1020_test.sql",
+      "concurrency": "concurrency_session_move_1020.sh"
+    },
+    "public.session_special_delete(uuid,boolean)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_session_move_manage_1020_test.sql",
+      "concurrency": "concurrency_session_move_1020.sh"
+    },
+    "public.session_move_relink(uuid,date,boolean)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_session_move_manage_1020_test.sql",
+      "concurrency": "concurrency_session_move_1020.sh"
+    },
+    "public.coach_today_schedule(text)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "coach_today_special_1020_test.sql"
+    }
+  },
   "exceptions": []
 }
