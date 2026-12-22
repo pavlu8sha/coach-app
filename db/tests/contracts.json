@@ -1,0 +1,30 @@
+{
+  "contracts": {
+    "public.child_quarter_summary(uuid,date)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_child_quarter_test.sql"
+    },
+    "public.quarter_notes_list(uuid,date)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_child_quarter_test.sql"
+    },
+    "public.quarter_note_set(uuid,date,text)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_child_quarter_test.sql",
+      "concurrency": "concurrency_quarter_note.sh"
+    },
+    "public.group_absences_on_date(uuid,date)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_training_absences_test.sql"
+    }
+  },
+  "exceptions": []
+}

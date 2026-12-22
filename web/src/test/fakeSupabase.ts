@@ -122,6 +122,8 @@ function query(table: string): any {
       return (held ? held.promise.then(r => { heldError = r?.error; return go(); }) : go()).then(res, rej);
     },
   };
+  q.setHeader = () => q;
+  q.abortSignal = () => q;
   q.select = (_columns?: string, options?: { count?: string }) => { exactCount = options?.count === 'exact'; if (op === 'insert' || op === 'update' || op === 'upsert') returning = true; return q; };
   q.insert = (p: any) => ((op = 'insert'), (payload = p), q);
   q.upsert = (p: any) => ((op = 'upsert'), (payload = p), q);
@@ -160,7 +162,7 @@ export const supabase: any = {
       // поиск игрока в кассе (0154): по умолчанию ищет по данным fake.db.players, как админ; тест может подставить свой ответ
       // список детей родителя (0215): по умолчанию строится из fake.db.player_guardians (вложенный players, как в прежних данных; решение о доступе принимает сервер, фильтра тут нет);
       // тест подставляет fake.rpc.my_children, чтобы проверить ответ сервера, ошибку или сбой сети
-      const h = fake.rpc[name] ?? (name === 'payment_intake_branches' || name === 'parent_calendar' || name === 'parent_calendar_additions' ? () => []
+      const h = fake.rpc[name] ?? (name === 'payment_intake_branches' || name === 'cash_day_service' || name === 'parent_calendar' || name === 'parent_calendar_additions' ? () => []
         : name === 'club_event_current_club'
         ? () => fake.db.users?.find(u => u.id === fake.user?.id)?.club_id ?? (fake.db.clubs?.length === 1 ? fake.db.clubs[0].id : null)
         : name === 'my_children'

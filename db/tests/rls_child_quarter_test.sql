@@ -124,6 +124,23 @@ select throws_ok($$select * from child_quarter_summary('00000000-0000-0000-0000-
 reset role;
 select ok(to_regprocedure(f) is null, 'ИТ-01: функции месяца нет: ' || f) from unnest(array['public.child_month_summary(uuid,date)', 'public.month_notes_list(uuid,date)', 'public.month_note_set(uuid,date,text)']) f;
 
+-- Контракты #919: прямой вызов под ролью, чужой клуб.
+update clock set today = date '2027-04-02';
+insert into groups (id, club_id, name) values ('00000000-0000-0000-0000-0000000000e9', '00000000-0000-0000-0000-00000000c002', 'X1');
+insert into players (id, club_id, group_id, full_name, status) values ('00000000-0000-0000-0000-00000000d009', '00000000-0000-0000-0000-00000000c002', '00000000-0000-0000-0000-0000000000e9', 'Чужой клуб', 'active');
+insert into player_month_notes (player_id, month, note) values ('00000000-0000-0000-0000-00000000d009', date '2027-01-01', 'Слово другого клуба');
+select as_user('00000000-0000-0000-0000-0000000000c1');
+select lives_ok($$select quarter_note_set('00000000-0000-0000-0000-00000000d002', date '2027-01-01', 'Контракт')$$, '[public.quarter_note_set(uuid,date,text)] direct');
+select is((select note from quarter_notes_list('00000000-0000-0000-0000-0000000000e1', date '2027-01-01') where player_id = '00000000-0000-0000-0000-00000000d002'), 'Контракт', '[public.quarter_notes_list(uuid,date)] direct');
+select as_user('00000000-0000-0000-0000-0000000000b2');
+select is((select note from child_quarter_summary('00000000-0000-0000-0000-00000000d002', date '2027-01-01')), 'Контракт', '[public.child_quarter_summary(uuid,date)] direct');
+select throws_ok($$select * from child_quarter_summary('00000000-0000-0000-0000-00000000d009', date '2027-01-01')$$, '42501', 'forbidden', '[public.child_quarter_summary(uuid,date)] cross-club');
+select as_user('00000000-0000-0000-0000-0000000000a1');
+select throws_ok($$select * from quarter_notes_list('00000000-0000-0000-0000-0000000000e9', date '2027-01-01')$$, '42501', 'forbidden', '[public.quarter_notes_list(uuid,date)] cross-club');
+select throws_ok($$select quarter_note_set('00000000-0000-0000-0000-00000000d009', date '2027-01-01', 'x')$$, '42501', 'forbidden', '[public.quarter_note_set(uuid,date,text)] cross-club');
+reset role;
+select is((select note from player_month_notes where player_id = '00000000-0000-0000-0000-00000000d009'), 'Слово другого клуба', 'слово другого клуба не изменилось');
+
 reset role;
 select set_config('request.jwt.claims', '{}', true);
 select throws_ok($$select * from child_quarter_summary('00000000-0000-0000-0000-00000000d001', (select prev from t))$$, '42501', 'not authenticated', 'без входа');

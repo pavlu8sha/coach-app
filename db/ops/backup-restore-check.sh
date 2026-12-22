@@ -28,6 +28,10 @@ pgtool() { if [ -n "${PG_BIN:-}" ]; then echo "$PG_BIN/$1"; else echo "$1"; fi; 
 PSQL="$(pgtool psql)"; PG_RESTORE="$(pgtool pg_restore)"
 # shellcheck source=backup-waiver-common.sh
 . "$SCRIPT_DIR/backup-waiver-common.sh"
+# shellcheck source=backup-owner-grants-common.sh
+. "$SCRIPT_DIR/backup-owner-grants-common.sh"
+# shellcheck source=backup-diary-common.sh
+. "$SCRIPT_DIR/backup-diary-common.sh"
 
 hash_file() {
   local d b; d="$(dirname "$1")"; b="$(basename "$1")"
@@ -132,6 +136,49 @@ case "$waiver_status" in
   *) fail "неизвестный формат компонента 0351" ;;
 esac
 
+# The public owner_me marker proves that a legacy archive after 0240 is incomplete without the registry.
+owner_status="$(manifest_field ownergrants0240 "$mf")" || fail "повтор поля ownergrants0240 в manifest"
+owner_meta="$(grep -Ec '^# ownergrants0240([_:[:space:]]|$)' "$mf" || true)"
+owner_sidecar="$dir/$stem.ownergrants0240.age"
+owner_dump="$work/$stem.ownergrants0240"
+owner_helpers="$SCRIPT_DIR/backup-owner-grants-helpers.sql"
+case "$owner_status" in
+  present)
+    [ "$owner_meta" = 4 ] || fail "неполные метаданные реестра 0240"
+    owner_main_markers "$work/main.toc" || fail "реестр 0240 объявлен, но в публичном архиве нет 0240"
+    owner_sha="$(manifest_field ownergrants0240_sha256 "$mf")" || fail "повтор sha256 реестра 0240"
+    owner_rows="$(manifest_field ownergrants0240_rows "$mf")" || fail "повтор контрольных сумм реестра 0240"
+    owner_helper_sha="$(manifest_field ownergrants0240_helpers_sha256 "$mf")" || fail "повтор sha256 помощников 0240"
+    [[ "$owner_sha" =~ ^[0-9a-f]{64}$ && "$owner_helper_sha" =~ ^[0-9a-f]{64}$ ]] \
+      && valid_owner_rows "$owner_rows" || fail "неверные метаданные реестра 0240"
+    [ -f "$owner_sidecar" ] && [ ! -L "$owner_sidecar" ] || fail "нет зашифрованного реестра 0240 рядом с дампом"
+    [ "$(hash_file "$owner_helpers" | awk '{print $1}')" = "$owner_helper_sha" ] \
+      || fail "не совпадает утвержденная версия помощников 0240"
+    age -d -i "$AGE_IDENTITY" -o "$owner_dump" "$owner_sidecar" 2>/dev/null \
+      || fail "реестр 0240 поврежден или не расшифровывается"
+    [ "$(hash_file "$owner_dump" | awk '{print $1}')" = "$owner_sha" ] \
+      || fail "контрольная сумма реестра 0240 не совпадает с manifest"
+    owner_toc_ok "$owner_dump" || fail "оглавление реестра 0240 выходит за разрешенный состав"
+    ;;
+  ""|absent)
+    if owner_main_markers "$work/main.toc"; then fail "публичный архив содержит 0240, но реестр прав не подтвержден"; fi
+    if [ -z "$owner_status" ]; then expected_owner_meta=0; else expected_owner_meta=1; fi
+    [ "$owner_meta" = "$expected_owner_meta" ] && [ ! -e "$owner_sidecar" ] && [ ! -L "$owner_sidecar" ] \
+      || fail "manifest и состав реестра 0240 не совпадают"
+    ;;
+  *) fail "неизвестный формат реестра 0240" ;;
+esac
+
+# A legacy archive without diary metadata must not contain any part of diary.
+diary_expected="$(diary_manifest_read "$mf")" || fail "неверные метаданные контура 0324"
+diary_state_valid "$diary_expected" || fail "неполные метаданные контура 0324"
+if [ "$diary_expected" = ABSENT ]; then
+  if diary_toc_marker "$work/main.toc"; then fail "архив содержит 0324 без подтвержденного контура"; fi
+else
+  diary_toc_ok "$work/main.toc" || fail "архив не содержит полного контура 0324"
+  [ "$owner_status" = present ] || fail "дневник 0324 требует полного реестра прав 0240"
+fi
+
 # ---- 3. Восстановление в локальную базу ----
 "$PSQL" "$TEST_PG_URL/postgres" -X -q -v ON_ERROR_STOP=1 \
   -c "create database \"$DB\"" || die "не удалось создать новую базу $DB (существующие базы не трогаются)"
@@ -149,36 +196,44 @@ drop schema public cascade;
 SQL
 
 localdb="$TEST_PG_URL/$DB"
-if [ "$waiver_status" = present ]; then
-  # Сначала определения таблиц, затем функции, затем данные. Публичные PK и
-  # триггеры нужны до установки приватных FK; рабочий триггер уже требует helper.
+if [ "$waiver_status" = present ] || [ "$owner_status" = present ]; then
+  # Both private companions use the same fresh owner_private schema. Data loads
+  # before installing post-data triggers, preserving original public audit rows.
   restore_section() {
     "$PG_RESTORE" --no-owner --single-transaction --exit-on-error --section="$1" \
       --dbname="$localdb" "$2" >"$work/restore-section.log" 2>&1 \
-      || fail "восстановление компонента 0351 остановлено на стадии $1"
+      || fail "восстановление закрытого компонента остановлено на стадии $1"
   }
   restore_section pre-data "$dump"
   "$PSQL" "$localdb" -X -q -1 -v ON_ERROR_STOP=1 \
     -c 'create schema owner_private; revoke all on schema owner_private from public, anon, authenticated, service_role' \
-    >"$work/restore-schema.log" 2>&1 || fail "не удалось создать закрытую схему 0351"
-  restore_section pre-data "$waiver_dump"
-  "$PSQL" "$localdb" -X -q -1 -v ON_ERROR_STOP=1 -f "$helpers" >"$work/restore-helpers.log" 2>&1 \
-    || fail "не установились точные помощники 0351"
+    >"$work/restore-schema.log" 2>&1 || fail "не удалось создать закрытую схему"
+  if [ "$owner_status" = present ]; then
+    restore_section pre-data "$owner_dump"
+    "$PSQL" "$localdb" -X -q -1 -v ON_ERROR_STOP=1 -f "$owner_helpers" >"$work/restore-owner-helpers.log" 2>&1 \
+      || fail "не установились точные помощники реестра 0240"
+  fi
+  if [ "$waiver_status" = present ]; then
+    restore_section pre-data "$waiver_dump"
+    "$PSQL" "$localdb" -X -q -1 -v ON_ERROR_STOP=1 -f "$helpers" >"$work/restore-helpers.log" 2>&1 \
+      || fail "не установились точные помощники 0351"
+  fi
   restore_section data "$dump"
-  restore_section data "$waiver_dump"
+  if [ "$owner_status" = present ]; then restore_section data "$owner_dump"; fi
+  if [ "$waiver_status" = present ]; then restore_section data "$waiver_dump"; fi
   restore_section post-data "$dump"
-  restore_section post-data "$waiver_dump"
-  waiver_restored="$("$PSQL" "$localdb" -X -Atq -v ON_ERROR_STOP=1 -f "$SCRIPT_DIR/backup-waiver-state.sql" 2>"$work/restore-waiver-state.log")" \
-    || fail "не удалось проверить восстановленный контур 0351"
-  [ "$waiver_restored" = "PRESENT|$waiver_rows" ] \
-    || fail "восстановленные счетчики, согласованность или права контура 0351 не совпали"
+  if [ "$owner_status" = present ]; then restore_section post-data "$owner_dump"; fi
+  if [ "$waiver_status" = present ]; then restore_section post-data "$waiver_dump"; fi
+  expected_tables=0
+  expected_helpers=0
+  if [ "$owner_status" = present ]; then expected_tables=$((expected_tables+1)); expected_helpers=$((expected_helpers+5)); fi
+  if [ "$waiver_status" = present ]; then expected_tables=$((expected_tables+3)); expected_helpers=$((expected_helpers+2)); fi
   private_scope="$("$PSQL" "$localdb" -X -Atq -v ON_ERROR_STOP=1 -c "select
-    (select count(*) from pg_class where relnamespace='owner_private'::regnamespace and relkind not in ('i','I'))=3
-    and (select count(*) from pg_proc where pronamespace='owner_private'::regnamespace)=2
+    (select count(*) from pg_class where relnamespace='owner_private'::regnamespace and relkind not in ('i','I'))=$expected_tables
+    and (select count(*) from pg_proc where pronamespace='owner_private'::regnamespace)=$expected_helpers
     and not exists(select 1 from pg_type where typnamespace='owner_private'::regnamespace
-       and (typrelid=0 and typelem=0))")" || fail "не удалось проверить область восстановленной схемы 0351"
-  [ "$private_scope" = t ] || fail "восстановленный контур 0351 содержит непредусмотренные объекты"
-  echo "ok - приватные записи, аудит, согласованность и закрытые права 0351 восстановлены"
+       and (typrelid=0 and typelem=0))")" || fail "не удалось проверить область восстановленной закрытой схемы"
+  [ "$private_scope" = t ] || fail "восстановленная закрытая схема содержит непредусмотренные объекты"
 else
   log="$work/restore.log"
   set +e
@@ -191,14 +246,34 @@ else
     grep 'error:' "$log" | head -20 >&2 || true
     fail "pg_restore: код $rc, ошибок $errors"
   fi
-  # Older manifests and archive lists cannot name a partial column-only 0351.
-  # Inspect the actual restored catalog before success or KEEP_RESTORE_DB.
-  legacy_waiver_state="$("$PSQL" "$localdb" -X -Atq -v ON_ERROR_STOP=1 -f "$SCRIPT_DIR/backup-waiver-state.sql" 2>"$work/legacy-waiver-state.log")" \
-    || fail "не удалось проверить отсутствие 0351 в восстановленном архиве"
-  [ "$legacy_waiver_state" = ABSENT ] \
-    || fail "в восстановленном архиве есть признаки 0351 без закрытого компонента"
   echo "ok - pg_restore без ошибок"
 fi
+
+# Verify both components even if absent. Partial legacy markers are refused.
+waiver_restored="$("$PSQL" "$localdb" -X -Atq -v ON_ERROR_STOP=1 -f "$SCRIPT_DIR/backup-waiver-state.sql" 2>"$work/restore-waiver-state.log")" \
+  || fail "не удалось проверить восстановленный контур 0351"
+if [ "$waiver_status" = present ]; then
+  [ "$waiver_restored" = "PRESENT|$waiver_rows" ] \
+    || fail "восстановленные счетчики, согласованность или права контура 0351 не совпали"
+  echo "ok - приватные записи, аудит, согласованность и закрытые права 0351 восстановлены"
+else
+  [ "$waiver_restored" = ABSENT ] || fail "в восстановленном архиве есть признаки 0351 без закрытого компонента"
+fi
+owner_restored="$("$PSQL" "$localdb" -X -Atq -v ON_ERROR_STOP=1 -f "$SCRIPT_DIR/backup-owner-grants-state.sql" 2>"$work/restore-owner-state.log")" \
+  || fail "не удалось проверить восстановленный реестр 0240"
+if [ "$owner_status" = present ]; then
+  [ "$owner_restored" = "PRESENT|$owner_rows" ] \
+    || fail "контрольные суммы реестра прав, аудита или закрытые права 0240 не совпали"
+  echo "ok - реестр прав владельца 0240, исходный аудит и закрытые права восстановлены"
+else
+  [ "$owner_restored" = ABSENT ] || fail "в восстановленном архиве есть признаки реестра 0240 без закрытого компонента"
+fi
+
+diary_restored="$("$PSQL" "$localdb" -X -Atq -v ON_ERROR_STOP=1 -f "$SCRIPT_DIR/backup-diary-state.sql" 2>"$work/restore-diary-state.log")" \
+  || fail "не удалось проверить восстановленный контур 0324"
+diary_state_valid "$diary_restored" || fail "восстановленный контур 0324 неполон или его права изменены"
+[ "$diary_restored" = "$diary_expected" ] || fail "контрольные суммы, состав или права дневника 0324 не совпадают"
+if [ "$diary_expected" != ABSENT ]; then echo "ok - история и закрытые права дневника 0324 восстановлены"; fi
 
 # ---- 4. Сверка счётчиков строк с manifest ----
 "$PSQL" "$TEST_PG_URL/$DB" -X -Atq -f "$SCRIPT_DIR/backup-manifest-counts.sql" | sort > "$work/restored.counts"
