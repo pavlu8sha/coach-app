@@ -1,0 +1,25 @@
+name: Exact standalone weekly matches web proof
+on:
+  push:
+    branches: [ci/1365-weekly-r6-attested-web-proof]
+permissions:
+  contents: read
+jobs:
+  focused:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 093a8e1873e9ab004f40f8a4838f67eb9320af0f
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          test "$(git rev-parse HEAD)" = 093a8e1873e9ab004f40f8a4838f67eb9320af0f
+          test "$(git rev-parse HEAD^{tree})" = 60b84d34a677023e730d0ceca838afe9d2f530a0
+          cd web
+          npm ci
+          npm test -- src/screens/CoachToday.test.tsx src/screens/CoachToday.auth.test.tsx src/screens/CoachToday.week.app.test.tsx src/screens/CoachMatches.test.tsx src/screens/Navigation.test.tsx src/i18n/i18n.test.tsx src/noRawErrors.test.ts src/noYo.test.ts
+          npm run build
