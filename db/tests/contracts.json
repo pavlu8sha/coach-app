@@ -57,6 +57,39 @@
       ],
       "test": "camp_diary_test.sql",
       "concurrency": "concurrency_camp_diary_contract.sh"
+    },
+    "public.group_save(uuid,text,text,boolean)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_club_owner_setup_test.sql",
+      "concurrency": "concurrency_club_owner_setup.sh"
+    },
+    "public.group_delete(uuid)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_club_owner_setup_test.sql",
+      "concurrency": "concurrency_club_owner_setup.sh"
+    },
+    "public.club_access_set(uuid,boolean,text[])": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_club_owner_setup_test.sql",
+      "concurrency": "concurrency_club_owner_setup.sh"
+    },
+    "public.group_admin_list()": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_club_owner_setup_test.sql"
+    },
+    "public.club_access_list(text)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_club_owner_setup_test.sql"
     }
   },
   "exceptions": [
