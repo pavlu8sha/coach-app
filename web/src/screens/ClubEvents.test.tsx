@@ -741,6 +741,24 @@ describe('отмена обычного мероприятия: старый и 
 });
 
 describe('финансовый снимок и смена аккаунта', () => {
+  it('финансовые итоги используют один полный список, не смешивая разные снимки get/participants', async () => {
+    // get отражал предыдущее состояние, но список уже содержит фактические платежи,
+    // в том числе взнос отменённого участника и историческую переплату.
+    seed(ev({ status: 'active', finance: { counted: 0, debt: 400, overpay: 0 } }), PARTS);
+    await open();
+    fireEvent.click(screen.getByRole('tab', { name: 'Финансы' }));
+    expect(await screen.findByText('Принято: 290 ₾')).toBeVisible();
+    expect(screen.getByText('Долг: 100 ₾')).toBeVisible();
+    expect(screen.getByText('Переплата: 50 ₾')).toBeVisible();
+  });
+  it.each([{payload:[part({}), part({})]}, {payload:[part({}), part({id:'pt2'})]}])('duplicate participant identity is not an aggregate', async ({payload}) => {
+    seed(ev({}), payload);
+    render(<ClubEvents />);
+    fireEvent.click(await screen.findByText('Турнир Осень'));
+    expect(await screen.findByText('Не удалось загрузить мероприятие')).toBeVisible();
+    expect(screen.queryByText('Долг: 0 ₾')).toBeNull();
+    expect(screen.queryByText('Принято: 290 ₾')).toBeNull();
+  });
   it('новый RPC: исторический paid не превращает отмененную запись в оплаченную', async () => {
     seed(ev({ status: 'cancelled', finance: { counted: 30, debt: 0, overpay: 0 } }),
       [part({ counted: 30, debt: 0, pay_state: 'paid', obligation_cancelled: true })]);

@@ -1,7 +1,7 @@
 import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { isPaymentMethod } from '../lib/paymentMethods';
 import { SectionTabs } from '../ui/SectionTabs';
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { TodayMutationActor } from '../lib/todayMutationScope';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { useDirtySignature, useNav, useNavState } from '../nav';
@@ -45,7 +45,7 @@ function useEventAccess() {
   const scope = useContext(EventActor);
   const generation = useRef(cacheGeneration);
   const live = useRef(true);
-  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+  useLayoutEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   const current = useCallback(() => live.current && generation.current === cacheGeneration &&
     (!scope || (!!scope.id && !scope.signal.aborted && scope.current())), [scope]);
   const read = useCallback(async (build: () => EventQuery): Promise<EventResult> => {
@@ -308,7 +308,7 @@ function EventView({ id, index, ver, onBack }: { id: string; index: number; ver:
     void Promise.all([rpc('club_event_get', { p_id: id }), rpc('club_event_participants_list', { p_event: id })]).then(([e, p]: { data: unknown; error: { message: string } | null }[]) => {
       if (!active || !current() || seq !== readSequence.current) return;
       const event = e.data;
-      if (e.error || p.error || !validEvent(event) || event.id !== id || !Array.isArray(p.data) || !p.data.every(validParticipant) || p.data.some(x => x.obligation_cancelled !== undefined && x.obligation_cancelled !== (event.status === 'cancelled' || x.status === 'cancelled'))) {
+      if (e.error || p.error || !validEvent(event) || event.id !== id || !Array.isArray(p.data) || !p.data.every(validParticipant) || new Set(p.data.map(x => x.id)).size !== p.data.length || new Set(p.data.map(x => x.player_id)).size !== p.data.length || p.data.some(x => x.obligation_cancelled !== undefined && x.obligation_cancelled !== (event.status === 'cancelled' || x.status === 'cancelled'))) {
         cache.ev.delete(id); return setError(eventError(e.error ?? p.error));
       }
       const entry = { ev: event, parts: p.data as Participant[] };
@@ -370,7 +370,8 @@ function EventView({ id, index, ver, onBack }: { id: string; index: number; ver:
   const debtors = parts.filter(p => !obligationCancelled(ev, p) && num(p.debt) > 0);
   const exemptCount = parts.filter(p => p.status === 'active' && isExempt(p)).length;
   // В старой версии RPC общий долг включал отмененные записи. Суммируем только действующие остатки из полного списка.
-  const fin = ev.finance ? { ...ev.finance, debt: Math.round(debtors.reduce((sum, p) => sum + num(p.debt), 0) * 100) / 100 } : undefined;
+  const total = (rows: Participant[], field: 'counted' | 'debt' | 'overpay') => Math.round(rows.reduce((sum, p) => sum + num(p[field]), 0) * 100) / 100;
+  const fin = ev.finance ? { counted: total(parts, 'counted'), debt: total(debtors, 'debt'), overpay: total(parts, 'overpay') } : undefined;
   return (
     <main className="page ks-still">
       <BackNav onBack={onBack} managed />

@@ -1,4 +1,6 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { CashTestScope } from '../test/cashScope';
+import { act, cleanup, fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { resetDetachedNav } from '../nav';
 import { today } from '../lib/coach';
@@ -8,6 +10,8 @@ import { fake, supabase } from '../test/fakeSupabase';
 import { failNth } from '../test/failNth';
 import CashDesk, { PlayerDues } from './CashDesk';
 import { monthIso, nextMonth } from './MonthPayments';
+
+const render = (ui: ReactNode) => rtlRender(ui, { wrapper: CashTestScope });
 
 // Дата зафиксирована в середине месяца: в первый день месяца платеж «за месяц» совпадал с сегодняшним, и тесты падали (1 ноября).
 vi.useFakeTimers({ toFake: ['Date'] });
@@ -160,7 +164,7 @@ describe('«Прием оплат»', () => {
     expect(await screen.findByText('Этот платеж уже был записан ранее, второй не создан.')).toBeInTheDocument();
   });
 
-  it('абонемент: «Оплатить со скидкой», платеж записан, скидка упала, повтор: тот же ключ (duplicate), второй платеж не создается; повторяется только скидка (#724)', async () => {
+  it.each(['ошибка', 'обрыв связи'])('абонемент: %s при записи скидки, повтор с тем же ключом без второго платежа (#724)', async failure => {
     seed();
     let n = 0;
     fake.rpc.payment_add = ({req, amt, d, fm, mth}) => {
@@ -174,9 +178,10 @@ describe('«Прием оплат»', () => {
     fireEvent.change(within(sub).getByLabelText(/Сумма/), { target: { value: '60' } });
     fireEvent.click(screen.getByRole('button', { name: 'Перевод' }));
     fireEvent.click(within(sub).getByRole('button', { name: 'Оплатить со скидкой' }));
-    fake.errors.subscriptions = 'boom'; // платеж пройдет, скидка не запишется
+    if (failure === 'обрыв связи') fake.rejectsNext.subscriptions = 'Failed to fetch';
+    else fake.errors.subscriptions = 'boom';
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Оплатить' }));
-    expect(await screen.findByText(/Платеж записан, но скидку не применили/)).toBeInTheDocument();
+    expect(await screen.findByText(failure === 'обрыв связи' ? /Платеж записан. Ответ по скидке не получен/ : /Платеж записан, но скидку не применили/)).toBeInTheDocument();
     delete fake.errors.subscriptions;
     fireEvent.click(within(sub).getByRole('button', { name: 'Оплатить со скидкой' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Оплатить' }));
@@ -228,9 +233,13 @@ describe('«Прием оплат»', () => {
     const c = card(title);
     await waitFor(() => expect(within(c).getByRole('button', { name: 'Принять оплату' })).toBeEnabled());
     fireEvent.click(within(c).getByRole('button', { name: 'Принять оплату' }));
-    fireEvent.click(within(c).getByRole('button', { name: 'Записать платеж' }));
+    expect(within(c).queryByLabelText(/Сумма, ₾ \(меньше остатка/)).toBeNull();
+    expect(fake.rpcCalls('session_guest_set_paid')).toHaveLength(0);
+    fireEvent.click(within(c).getByRole('button', { name: 'Отметить оплаченным (15 ₾)' }));
+    expect(fake.rpcCalls('session_guest_set_paid')).toHaveLength(0);
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Записать' }));
     await waitFor(() => expect(fake.rpcCalls('session_guest_set_paid')[0]).toMatchObject({ s: 's9', p: 'p1', is_paid: true, mth: 'Наличные', amt: 15 }));
+    expect(fake.rpcCalls('session_guest_set_paid')).toHaveLength(1);
   });
 
   it('доп. посещение: «Закрыть без оплаты» требует причину и вызывает session_guest_discount (0221)', async () => {
@@ -302,9 +311,13 @@ describe('«Прием оплат»', () => {
     const c = card(title);
     await waitFor(() => expect(within(c).getByRole('button', { name: 'Принять оплату' })).toBeEnabled());
     fireEvent.click(within(c).getByRole('button', { name: 'Принять оплату' }));
-    fireEvent.click(within(c).getByRole('button', { name: 'Записать платеж' }));
+    expect(within(c).queryByLabelText(/Сумма, ₾ \(меньше остатка/)).toBeNull();
+    expect(fake.rpcCalls('own_visit_set_paid')).toHaveLength(0);
+    fireEvent.click(within(c).getByRole('button', { name: 'Отметить оплаченным (20 ₾)' }));
+    expect(fake.rpcCalls('own_visit_set_paid')).toHaveLength(0);
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Записать' }));
     await waitFor(() => expect(fake.rpcCalls('own_visit_set_paid')[0]).toMatchObject({ s: 's9', p: 'p1', is_paid: true, mth: 'Наличные', amt: 20 }));
+    expect(fake.rpcCalls('own_visit_set_paid')).toHaveLength(1);
   });
 
   it('#471 Ф9: отмененный заказ экипировки к оплате не предлагается', async () => {
@@ -315,10 +328,14 @@ describe('«Прием оплат»', () => {
     expect(screen.queryByText('Дождевик')).not.toBeInTheDocument();
   });
 
-  it('экипировка: платеж уходит с ключом запроса; повтор после ошибки с теми же данными шлет тот же ключ (#471, 0188)', async () => {
+  it.each(['ответ с ошибкой', 'обрыв связи'])('экипировка: %s — повтор с теми же данными шлет тот же ключ (#471, 0188)', async failure => {
     seed();
     let n = 0;
-    fake.rpc.eq_add_payment = () => (++n === 1 ? { error: { message: 'network' } } : 160);
+    fake.rpc.eq_add_payment = () => {
+      if (++n > 1) return 160;
+      if (failure === 'обрыв связи') return Promise.reject(new Error('Failed to fetch'));
+      return { error: { message: 'network' } };
+    };
     await openPlayer();
     await screen.findByText(/к оплате:/);
     const c = card('Форма + Куртка');
@@ -346,23 +363,78 @@ describe('«Прием оплат»', () => {
     fake.rpc.camp_pay = () => ({ id: 'fixture-paid', duplicate: false });
     await openPlayer();
     await screen.findByText(/к оплате:/);
-    const pay = async (title: string | RegExp, btn: string) => {
+    const pay = async (title: string | RegExp, btn: string, amount?: string) => {
       await screen.findByText(title);
       const c = card(title);
       // после предыдущей оплаты карточки заблокированы на время обновления списка
       await waitFor(() => expect(within(c).getByRole('button', { name: 'Принять оплату' })).toBeEnabled());
       fireEvent.click(within(c).getByRole('button', { name: 'Принять оплату' }));
+      if (amount !== undefined) fireEvent.change(within(c).getByLabelText(/Сумма/), { target: { value: amount } });
+      if (btn.startsWith('Отметить оплаченным')) expect(within(c).queryByLabelText(/Сумма, ₾ \(меньше остатка/)).toBeNull();
       fireEvent.click(within(c).getByRole('button', { name: btn }));
       fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Записать' }));
     };
-    await pay('Форма + Куртка', 'Записать платеж');
-    await waitFor(() => expect(fake.rpcCalls('eq_add_payment')[0]).toMatchObject({ o: 'o1', amt: 100, mth: 'Наличные' }));
+    await pay('Форма + Куртка', 'Записать платеж', '25,50');
+    await waitFor(() => expect(fake.rpcCalls('eq_add_payment')[0]).toMatchObject({ o: 'o1', amt: 25.5, mth: 'Наличные' }));
     await pay(/Вратари 10.01.2020/, 'Отметить оплаченным (50 ₾)');
     await waitFor(() => expect(fake.rpcCalls('ind_set_paid')[0]).toMatchObject({ s: 'i1', p: 'p1', is_paid: true, mth: 'Наличные' }));
-    await pay(/Доп. тренировка 01.02.2020/, 'Записать платеж');
+    expect(fake.rpcCalls('extra_set_paid')).toHaveLength(0);
+    await pay(/Доп. тренировка 01.02.2020/, 'Отметить оплаченным (20 ₾)');
     await waitFor(() => expect(fake.rpcCalls('extra_set_paid')[0]).toMatchObject({ s: 'e1', p: 'p1', is_paid: true, amt: 20 }));
-    await pay('Зимний лагерь', 'Записать платеж');
-    await waitFor(() => expect(fake.rpcCalls('camp_pay')[0]).toMatchObject({ pid: 'cp1', amt: 750, k: 'payment', req: expect.stringMatching(/^[0-9a-f-]{36}$/i) }));
+    expect(fake.rpcCalls('extra_set_paid')).toHaveLength(1);
+    await pay('Зимний лагерь', 'Записать платеж', '100');
+    await waitFor(() => expect(fake.rpcCalls('camp_pay')[0]).toMatchObject({ pid: 'cp1', amt: 100, k: 'payment', req: expect.stringMatching(/^[0-9a-f-]{36}$/i) }));
+  });
+
+  it.each(['0.001', 'oops'])('касса: недопустимая редактируемая сумма %s не отправляется', async (amount) => {
+    seed();
+    await openPlayer();
+    await screen.findByText('Форма + Куртка');
+    const c = card('Форма + Куртка');
+    fireEvent.click(within(c).getByRole('button', { name: 'Принять оплату' }));
+    fireEvent.change(within(c).getByLabelText(/Сумма/), { target: { value: amount } });
+    fireEvent.click(within(c).getByRole('button', { name: 'Записать платеж' }));
+    expect(await within(c).findByText('Введите сумму больше нуля.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(fake.rpcCalls('eq_add_payment')).toHaveLength(0);
+  });
+
+  it('разовая тренировка с суммой, округляющейся в ноль, не записывает оплату', async () => {
+    seed();
+    fake.db.extra_bookings = [{ session_id: 'e1', player_id: 'p1', paid: false, extra_sessions: { starts_on: '2020-02-01', amount: 0.001 } }];
+    await openPlayer();
+    const title = /Доп. тренировка 01.02.2020/;
+    await screen.findByText(title);
+    const c = card(title);
+    fireEvent.click(within(c).getByRole('button', { name: 'Принять оплату' }));
+    expect(within(c).queryByLabelText(/Сумма/)).toBeNull();
+    fireEvent.click(within(c).getByRole('button', { name: 'Отметить оплаченным (0 ₾)' }));
+    expect(await within(c).findByText('Введите сумму больше нуля.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(fake.rpcCalls('extra_set_paid')).toHaveLength(0);
+  });
+
+  it('extra session in English uses full amount, without an editable partial-payment field', async () => {
+    seed();
+    fake.rpc.extra_set_paid = () => null;
+    setLangForTests('en');
+    try {
+      render(<PlayerDues player={{ id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', groups: { name: 'U9-A' } }} sharedMethod="Наличные" embedded />);
+      const title = /Extra session 01.02.2020/;
+      await screen.findByText(title);
+      const c = card(title);
+      fireEvent.click(within(c).getByRole('button', { name: 'Accept payment' }));
+      expect(within(c).queryByLabelText(/Amount, ₾/)).toBeNull();
+      fireEvent.click(within(c).getByRole('button', { name: 'Mark as paid (20 ₾)' }));
+      const dlg = await screen.findByRole('dialog');
+      expect(within(dlg).getByText('Mark the session as paid?')).toBeInTheDocument();
+      expect(fake.rpcCalls('extra_set_paid')).toHaveLength(0);
+      fireEvent.click(within(dlg).getByRole('button', { name: 'Book' }));
+      await waitFor(() => expect(fake.rpcCalls('extra_set_paid')).toHaveLength(1));
+      expect(fake.rpcCalls('extra_set_paid')[0]).toMatchObject({ s: 'e1', p: 'p1', amt: 20, is_paid: true });
+    } finally {
+      setLangForTests(null);
+    }
   });
 
   it('списанный месяц и месяц со скидкой и оплатой в долги не попадают; ошибка базы показывается', async () => {
@@ -628,6 +700,18 @@ describe('«Прием оплат»: платежи дня', () => {
       await confirmChange();
       expect(await screen.findByRole('alert')).toHaveTextContent(/правка способа еще не установлена в базе \(нужны миграции 0179 и 0216\)/);
     });
+    it.each(['payment cash handover','payment cash refund allocation','payment cash holder assigned'])('кассовая связь %s не меняет способ', async message => {
+      seed(); fake.db.payments = [pay()];
+      fake.rpc.payment_set_method = () => ({ error: { message, code: '55000' } });
+      render(<CashDesk />);
+      await screen.findByRole('heading', { name: /Внесено сегодня.*50 ₾/ });
+      changeViaMenu();
+      await confirmChange();
+      expect(await screen.findByRole('alert')).toHaveTextContent('эта оплата связана с кассовыми операциями. Способ оплаты менять нельзя.');
+      expect(fake.db.payments[0].method).toBe('Перевод');
+      expect(fake.writes('payments','update')).toHaveLength(0);
+      expect(fake.writes('payments','insert')).toHaveLength(0);
+    });
     it('нет прав: сообщение «нет прав»', async () => {
       seed(); fake.db.payments = [pay()];
       fake.rpc.payment_set_method = () => ({ error: { message: 'forbidden' } });
@@ -652,6 +736,17 @@ describe('«Прием оплат»: платежи дня', () => {
       await waitFor(() => expect(fake.rpcCalls('payment_set_method')).toHaveLength(2));
       await waitFor(() => expect(fake.db.payments[0].method).toBe('Наличные'));
     });
+  });
+  it('0410: отказ устаревшей отмены показывает понятную ошибку без ложного минуса', async () => {
+    seed();
+    fake.db.payments = [{ id: 'x1', player_id: 'p1', amount: 50, paid_on: today(), method: 'Наличные', players: { full_name: 'Иванов Петр' } }];
+    render(<CashDesk />);
+    await screen.findByRole('heading', { name: /Внесено сегодня.*50 ₾/ });
+    fake.errors.payments = 'payment changed';
+    cancelViaMenu();
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Отменить оплату' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Отмена не записана: оплата уже изменена или отменена. Список обновлен.');
+    expect(fake.db.payments).toHaveLength(1);
   });
   it('сбой связи при отмене (rejected promise): ошибка, блокировка снята, список перечитан', async () => {
     seed();
@@ -739,7 +834,7 @@ describe('«Прием оплат»: платежи дня', () => {
     await screen.findByRole('heading', { name: /Внесено сегодня.*165 ₾/ });
     cancelViaMenu();
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Отменить оплату' }));
-    await waitFor(() => expect(fake.writes('payments', 'insert')).toEqual([expect.objectContaining({ amount: -165, for_month: '2099-11-01', method: 'Перевод' })]));
+    await waitFor(() => expect(fake.writes('payments', 'insert')).toEqual([{ player_id: 'p1', cancels: 'a1', paid_on: today(), amount: -165, for_month: '2099-11-01', method: 'Перевод' }]));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Действия: Иванов Петр' })).toBeNull());
   });
   it('два одинаковых платежа за день: отмена уходит со ссылкой на выбранный платеж и гасит только его', async () => {
@@ -1298,12 +1393,15 @@ describe('«Внесено за день»: сбой источников (#691)
       const q = real(t);
       if (t !== 'payments') return q;
       const sel = q.select.bind(q);
-      q.select = (cols: string) => (cols === 'cancels' ? { in: () => ({ limit: () => Promise.resolve({ data: null, error: { message: 'boom' } }) }) } : sel(cols));
+      q.select = (cols: string, options?: { count?: string }) => (cols === 'id, cancels'
+        ? { in: () => ({ order: () => ({ range: () => Promise.resolve({ data: null, error: { message: 'boom' } }) }) }) }
+        : sel(cols, options));
       return q;
     }) as any);
     render(<CashDesk />);
     expect((await regAlert()).textContent).toMatch(/Не удалось загрузить: отметки об отменах оплат\./);
     noTotals();
+    expect(screen.queryByRole('button', { name: /^Действия:/ })).toBeNull();
     spy.mockRestore();
   });
 

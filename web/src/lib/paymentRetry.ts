@@ -1,4 +1,5 @@
 import { supabase, SUPABASE_URL } from './supabase';
+import { assertCashCurrent, type CashAuthorization } from './cashMutationScope';
 import { tr } from '../i18n';
 import { CASH, TRANSFER, PAYMENT_CORRECTION } from './paymentMethods';
 
@@ -103,14 +104,25 @@ const assertNoLegacyPending = (aliases: string[]) => {
     if (value !== null && !settledMarker(value)) throw new RetryLegacyMethodPending();
   }
 };
-export const retryTicket = async (kind: RetryKind, fields: unknown[], purpose: Purpose = 'plain', existingOnly = false) => {
-  const { data, error } = await supabase.auth.getSession();
-  const actor = data.session?.user.id;
-  if (error || !actor) throw new Error('no session');
+export const retryTicket = async (kind: RetryKind, fields: unknown[], purpose: Purpose = 'plain', existingOnly = false, auth?: CashAuthorization) => {
+  assertCashCurrent(auth);
+  const sessionActor = async () => {
+    const { data, error } = await supabase.auth.getSession();
+    const id = data.session?.user.id;
+    if (error || !id) throw new Error('no session');
+    return id;
+  };
+  const actor = auth?.actor ?? await sessionActor();
   const slot = await slotFor(actor, kind, fields);
   const oldMethod = kind === 'payment_add' && typeof fields[3] === 'string' ? legacyMethods.get(fields[3]) : undefined;
   const aliases = oldMethod ? [await slotFor(actor, kind, fields.map((field, i) => i === 3 ? oldMethod : field))] : [];
-  const reserveChecked = () => { assertNoLegacyPending(aliases); return reserve(slot, actor, purpose, existingOnly); };
+  const reserveChecked = () => {
+    assertCashCurrent(auth);
+    assertNoLegacyPending(aliases);
+    const ticket = reserve(slot, actor, purpose, existingOnly);
+    if (!auth || !ticket) return ticket;
+    return { ...ticket, settle: () => auth.current() && !auth.signal.aborted && ticket.settle() };
+  };
   if (!navigator.locks) return reserveChecked();
   const lockSlots = [...new Set([slot, ...aliases])].sort();
   const locks = navigator.locks;
