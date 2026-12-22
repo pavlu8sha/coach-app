@@ -1,3 +1,5 @@
+import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
+import { PAYMENT_METHODS, isPaymentMethod, CASH, TRANSFER } from '../lib/paymentMethods';
 import { useEffect, useRef, useState } from 'react';
 import { addDays, coachError, fmtDate, today, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
@@ -20,8 +22,6 @@ import { gel } from './MonthPayments';
 import { useNavState } from '../nav';
 import { tr } from '../i18n';
 
-const METHODS = ['Наличные', 'Перевод'];
-const PAY_METHODS = ['Наличные', 'Перевод'];
 const JUMPS = [
   { label: 'Абонемент', section: 'Абонемент' }, { label: 'Экипировка', section: 'Экипировка' },
   { label: 'Индивидуальные', section: 'Индивидуальные и вратари' }, { label: 'Дополнительные', section: 'Дополнительные тренировки' },
@@ -191,12 +191,12 @@ export default function CashDesk() {
       : errText(m);
   const changeMethod = async (x: { id: string; amount: number; method?: string | null; players?: { full_name: string } | null }) => {
     if (cancelling) return;
-    if (x.method !== 'Наличные' && x.method !== 'Перевод') return; // неизвестный способ не подменяем
+    if (!isPaymentMethod(x.method)) return; // неизвестный способ не подменяем
     const from = x.method;
-    const to = from === 'Перевод' ? 'Наличные' : 'Перевод';
+    const to = from === TRANSFER ? CASH : TRANSFER;
     const ok = await ask({
       title: tr('Изменить способ оплаты?'),
-      lines: [[tr('Игрок'), x.players?.full_name], [tr('Сумма'), gel(Number(x.amount))], [tr('Был способ'), from], [tr('Станет'), to]],
+      lines: [[tr('Игрок'), x.players?.full_name], [tr('Сумма'), gel(Number(x.amount))], [tr('Был способ'), tr(from)], [tr('Станет'), tr(to)]],
       note: tr('Сумма и дата не меняются. Правка запишется в журнал.'),
       confirmLabel: tr('Изменить способ'),
     });
@@ -236,7 +236,7 @@ export default function CashDesk() {
           </div>
           <p className="ks-label">{tr('Способ оплаты')}</p>
           <div className="two" role="group" aria-label={tr('Способ оплаты')}>
-            {PAY_METHODS.map(m => (
+            {PAYMENT_METHODS.map(m => (
               <button type="button" key={m} className={payMethod === m ? 'ks-btn' : 'ks-btn secondary'} aria-pressed={payMethod === m} onClick={() => setPayMethod(m)}>{tr(m)}</button>
             ))}
           </div>
@@ -268,8 +268,9 @@ export default function CashDesk() {
       )}
       {todayRows && todayFailed.length === 0 && todayRows.length > 0 && (
         <div className="ks-tiles" style={{ marginBottom: 12, gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
-          <div className="ks-tile"><b>{tr('Наличные')}</b>{gel(todayRows.filter(x => x.method === 'Наличные').reduce((s, x) => s + Number(x.amount), 0))}</div>
-          <div className="ks-tile"><b>{tr('Перевод')}</b>{gel(todayRows.filter(x => x.method === 'Перевод').reduce((s, x) => s + Number(x.amount), 0))}</div>
+          {PAYMENT_METHODS.map(method => (
+            <div key={method} className="ks-tile"><b>{tr(method)}</b>{gel(todayRows.filter(x => x.method === method).reduce((s, x) => s + Number(x.amount), 0))}</div>
+          ))}
           <div className="ks-tile"><b>{tr('Всего')}</b>{gel(total)}</div>
         </div>
       )}
@@ -281,7 +282,7 @@ export default function CashDesk() {
         const end = can ? (
           <>
             {pill}
-            <MoreMenu label={tr('Действия: {name}', { name })} items={[...(x.method === 'Наличные' || x.method === 'Перевод' ? [{ label: tr('Изменить способ оплаты'), onSelect: () => void changeMethod(x) }] : []), { label: tr('Отменить оплату'), onSelect: () => void cancelPay(x) }]} />
+            <MoreMenu label={tr('Действия: {name}', { name })} items={[...(isPaymentMethod(x.method) ? [{ label: tr('Изменить способ оплаты'), onSelect: () => void changeMethod(x) }] : []), { label: tr('Отменить оплату'), onSelect: () => void cancelPay(x) }]} />
           </>
         ) : pill;
         return <div key={x.what + x.id}><ListRow title={name} sub={[x.sub ?? [x.what, x.method].filter(Boolean).join(' · ')]} end={end} /></div>;
@@ -422,7 +423,7 @@ function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, playe
     const sum = fixedAmount ? left : num;
     const ok = await ask({
       title: fixedAmount ? tr('Отметить занятие оплаченным?') : tr('Записать платеж?'),
-      lines: [[tr('Игрок'), who], [tr('За что'), due.title], [tr('Сумма'), gel(sum)], [tr('Способ'), method], [tr('Дата'), fmtDate(date)], ...(selected ? [selected.detail] : [])],
+      lines: [[tr('Игрок'), who], [tr('За что'), due.title], [tr('Сумма'), gel(sum)], [tr('Способ'), tr(method)], [tr('Дата'), fmtDate(date)], ...(selected ? [selected.detail] : [])],
       note: tr('Запись нельзя изменить или удалить, ошибку исправляют записью с минусом.'),
       confirmLabel: tr('Записать'),
     });
@@ -446,7 +447,7 @@ function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, playe
     if (!recovering && !selected) return setErr(intake.problem);
     const ok = await ask({
       title: recovering ? tr('Завершить скидку без нового платежа?') : tr('Оплатить со скидкой?'),
-      lines: [[tr('Игрок'), who], [tr('За что'), due.title], [recovering ? tr('Предыдущий платеж') : tr('Внесем'), gel(num)], [tr('Скидка'), tr('месяц закрывается, остаток не считается долгом')], [tr('Способ'), method], [tr('Дата'), fmtDate(date)], ...(selected ? [selected.detail] : [])],
+      lines: [[tr('Игрок'), who], [tr('За что'), due.title], [recovering ? tr('Предыдущий платеж') : tr('Внесем'), gel(num)], [tr('Скидка'), tr('месяц закрывается, остаток не считается долгом')], [tr('Способ'), tr(method)], [tr('Дата'), fmtDate(date)], ...(selected ? [selected.detail] : [])],
       note: tr('Запись нельзя изменить или удалить, ошибку исправляют записью с минусом.'),
       confirmLabel: recovering ? tr('Завершить скидку') : tr('Оплатить'),
     });
@@ -474,7 +475,7 @@ function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, playe
           {!fixedAmount && <label className="field">{tr('Сумма, ₾ (меньше остатка — частичный платеж, останется долг)')}<input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} /></label>}
           {(() => {
             const dateField = due.kind === 'sub' || due.kind === 'eq' || due.kind === 'camp' || due.kind === 'ind' || due.kind === 'extra' || due.kind === 'visit' || due.kind === 'own_visit' || due.kind === 'match' || due.kind === 'event' || due.kind === 'club_event' ? <label className="field">{tr('Дата')}<input type="date" value={date} max={today()} onChange={e => setDate(e.target.value)} /></label> : null;
-            const methodField = sharedMethod !== undefined ? null : <label className="field">{tr('Способ')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option>{METHODS.map(m => <option key={m} value={m}>{tr(m)}</option>)}</select></label>;
+            const methodField = sharedMethod !== undefined ? null : <label className="field">{tr('Способ')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option><PaymentMethodOptions /></select></label>;
             return dateField && methodField ? <div className="two pay-fields">{dateField}{methodField}</div> : dateField ?? methodField;
           })()}
           {intake.field}

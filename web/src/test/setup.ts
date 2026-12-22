@@ -16,6 +16,7 @@ import { resetOwnerAccess } from '../lib/ownerAccess';
 import { resetOwnerRequestKeys } from '../lib/ownerRequestKey';
 import { resetThemeSession } from '../lib/theme';
 import { resetServerClock } from '../lib/serverClock';
+import { resetClubColor } from '../lib/clubColor';
 
 beforeEach(() => {
   fake.reset();
@@ -34,6 +35,7 @@ beforeEach(() => {
   resetOwnerRequestKeys();
   resetThemeSession();
   resetServerClock();
+  resetClubColor();
   document.documentElement.removeAttribute('data-theme');
 });
 afterEach(() => {
