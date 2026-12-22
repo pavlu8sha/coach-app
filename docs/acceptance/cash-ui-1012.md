@@ -1,20 +1,9 @@
-# Приём оплат · проверка интерфейса #1012
+# Cash desk UI decomposition (#1012)
 
-## Порядок интеграции
+This final stage moves the existing CashDesk code into focused modules under screens/cash, without changing the visual layout, navigation state, data contract or RPC payloads.
 
-1. #1249 — загрузка и итоги дня.
-2. #1256 — операции, отмена и смена способа.
-3. #1261 — источники и расчёт долгов.
-4. Ветка `refactor/1012-cash-ui` — список за день, обязательства игрока, карточка и форма.
+CashDesk retains the player search and navigation. useCashDayReport owns the same date/actor/reload report, confirmation, correction handlers and retry state; CashDayList is presentation only. PlayerDues retains the strict source completeness, actor/player/report generation checks and shared per-obligation request key map. DueCard owns one useCashPayment instance; CashPaymentForm and paymentFields render the controlled values without owning payment state. Confirm/closure portals remain owned by the same mounted card, and report revision remount closes a stale portal. cashError is the existing mapper, not an expanded contract.
 
-После каждого слияния проверить базу следующего PR и состав diff. Если предыдущий PR объединён через squash, перенести только собственные коммиты следующего этапа на обновлённую базу. Перед выпуском сверить изменения способов оплаты с #1197, мероприятий с #1237 и признака абонемента с #1245.
+The #1411 method/cancellation guards, #1420 fixed full service amounts, #1421 pinned actor and stale ticket behavior, #1249 counted day report, #1256 required-auth operations and #1261 count/freshness/waiver protections are unchanged. Collapsing/reopening a card preserves amount and request key for the same payload. Same-player report retry preserves the pending last matching request key via PlayerDues; different payload or actor lifetime receives a different key, and route departure still has no general persistence guarantee. No real payments or DB migrations.
 
-## Проверка на тестовом игроке
-
-- Открыть кассу, выбрать вчерашний день, затем сегодняшний. При недоступном источнике видны предупреждение и повтор загрузки. После повтора итог совпадает с суммой строк.
-- Выбрать игрока, проверить разделы долгов и общий способ оплаты. Открыть форму в карточке игрока отдельно и проверить собственный выбор способа.
-- Ввести частичную сумму, свернуть и открыть карточку. Сумма сохранена. Отказ в диалоге не записывает платёж. После потери ответа по экипировке при тех же данных сохраняется ключ повтора.
-- Проверить отмену и исправление способа из меню строки. При выходе из диалога без подтверждения сумма и метод не меняются.
-- Вернуться к поиску и выбрать другого игрока. Ввод предыдущей семьи не переносится.
-
-Черновик и ключ формы живут, пока смонтирована карточка. После ухода с экрана перед повтором сверить журнал. Серверные правила и схема данных в этом этапе не меняются.
+Synthetic regression plan: run existing CashDesk, CashDesk.auth, CashDay, cashDay, cashDues, cashDuesSources, cashOperations, paymentRetry, paymentAdd, feePay, campPay, cashMutationScope, Navigation, PaymentLifecycle, LocationCash, i18n/noYo/noRawErrors and the full web suite/build. Confirm correction confirmation, date and retry, shared vs own method, full terminal vs partial supported payments, held actor/revision response, duplicate keys, discount/waiver reason, menu and focus. Compare before/after RU/EN 320/390 light/dark on synthetic data; no new UI interactions.

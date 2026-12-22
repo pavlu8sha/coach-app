@@ -1,25 +1,25 @@
+import { PAYMENT_METHODS } from '../lib/paymentMethods';
 import { useEffect, useState } from 'react';
+import { today } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { EmptyState, ListRow, SearchInput } from '../ui/components';
-import { type Pl } from '../lib/cashDues';
+import type { Pl } from '../lib/cashDues';
 import { useNavState } from '../nav';
 import { tr } from '../i18n';
+import { PlayerDues } from './cash/PlayerDues';
 import { CashDayList } from './cash/CashDayList';
 import { useCashDayReport } from './cash/useCashDayReport';
-import { PlayerDues } from './cash/PlayerDues';
 
-export { PlayerDues };
+export { PlayerDues } from './cash/PlayerDues';
 
-const PAY_METHODS = ['Наличные', 'Перевод'];
 // «Прием оплат»: найти игрока, увидеть все, что к оплате, и принять платеж одним шагом (миграции 0023, 0034–0037).
 export default function CashDesk() {
   // Выбранный игрок, поиск, день и способ оплаты возвращаются при смене вкладок. Введенные суммы (черновики) не сохраняются.
   const [q, setQ] = useNavState('cd.q', '');
   const [found, setFound] = useState<Pl[]>([]);
   const [player, setPlayer] = useNavState<Pl | null>('cd.player', null);
+  const [day, setDay] = useNavState('cd.day', today());
   const [payMethod, setPayMethod] = useNavState('cd.method', '');
-  const dayReport = useCashDayReport(player);
-
   useEffect(() => {
     if (q.trim().length < 2) return setFound([]);
     const t = setTimeout(() => {
@@ -32,21 +32,23 @@ export default function CashDesk() {
     }, 250);
     return () => clearTimeout(t);
   }, [q]);
+
+  const { cashDay, cancelErr, dialog, refresh, retry, cancelPay, changeMethod } = useCashDayReport(day, player);
   return (
     <main className="page">
       <h1>{tr('Прием оплат')}</h1>
-      {dayReport.cancelErr && <p className="error" role="alert">{dayReport.cancelErr}</p>}
+      {cancelErr && <p className="error" role="alert">{cancelErr}</p>}
       {player ? (
         <>
           <div className="ks-card">
             <div className="ks-line">
               <span style={{ minWidth: 0 }}><b style={{ overflowWrap: 'anywhere' }}>{player.full_name}</b><br /><span className="muted">{[player.external_id, player.groups?.name ?? tr('без группы'), player.birth_date ? tr('{x} г.', { x: player.birth_date.slice(0, 4) }) : null].filter(Boolean).join(' · ')}</span></span>
-              <button type="button" className="ks-btn secondary sm" onClick={() => setPlayer(null)}>{tr('Сменить')}</button>
+              <button type="button" className="ks-btn secondary sm" onClick={() => { setPlayer(null); refresh(); }}>{tr('Сменить')}</button>
             </div>
           </div>
           <p className="ks-label">{tr('Способ оплаты')}</p>
           <div className="two" role="group" aria-label={tr('Способ оплаты')}>
-            {PAY_METHODS.map(m => (
+            {PAYMENT_METHODS.map(m => (
               <button type="button" key={m} className={payMethod === m ? 'ks-btn' : 'ks-btn secondary'} aria-pressed={payMethod === m} onClick={() => setPayMethod(m)}>{tr(m)}</button>
             ))}
           </div>
@@ -62,7 +64,9 @@ export default function CashDesk() {
           )}
         </>
       )}
-      <CashDayList report={dayReport} />
+      <CashDayList day={day} onDayChange={setDay} cashDay={cashDay} retry={retry} cancelPay={cancelPay} changeMethod={changeMethod} />
+      {dialog}
+      <p className="ks-muted" style={{ fontSize: 13 }}>{tr('В списке оплаты за день: абонементы, сборы, экипировка и занятия. У оплаты абонемента через «⋯» можно изменить способ или отменить ее; остальные оплаты отменяются в своих разделах.')}</p>
     </main>
   );
 }

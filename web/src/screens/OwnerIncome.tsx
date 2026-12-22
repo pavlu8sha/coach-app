@@ -351,7 +351,7 @@ export default function OwnerIncome() {
   return (
     <main style={{ maxWidth: 560, margin: '0 auto', padding: '12px 16px calc(88px + var(--ks-safe-b))' }}>
       <h1>{tr('Поступления')}</h1>
-      <Segmented label={tr('Период')} value={preset} onChange={choose} items={[{ value: 'month', label: tr('Месяц') }, { value: 'custom', label: tr('Период') }]} />
+      <Segmented mode="filter" label={tr('Период')} value={preset} onChange={choose} items={[{ value: 'month', label: tr('Месяц') }, { value: 'custom', label: tr('Период') }]} />
       {preset === 'month' && (
         <div style={{ marginTop: 8 }}>
           <label className="field">{tr('Месяц')}
@@ -368,7 +368,7 @@ export default function OwnerIncome() {
         </div>
       )}
       <div style={{ marginTop: 8 }}>
-        <Segmented label={tr('Что показывать')} value={dir} onChange={setDir} wrap items={[{ value: '', label: tr('Все') }, { value: 'receipt', label: tr('Поступления') }, { value: 'reversal', label: tr('Отмены и возвраты') }]} />
+        <Segmented mode="filter" label={tr('Что показывать')} value={dir} onChange={setDir} wrap items={[{ value: '', label: tr('Все') }, { value: 'receipt', label: tr('Поступления') }, { value: 'reversal', label: tr('Отмены и возвраты') }]} />
       </div>
 
       {to < from && <p role="alert" className="ks-muted">{tr('Конец периода раньше начала.')}</p>}

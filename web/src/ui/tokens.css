@@ -13,6 +13,12 @@
   --ks-border-strong: #7a86a6; /* рамки полей: контраст ≥ 3:1 (DS-014) */
   --ks-primary: #25335a;
   --ks-on-primary: #ffffff;
+  /* Заливка кнопок и выбранных вкладок. Равна основному цвету; отличается только у клуба со своим цветом (ui/clubTheme.ts):
+     желтая кнопка читается, а желтая ссылка на белом нет, поэтому текст и заливка разведены */
+  --ks-fill: var(--ks-primary);
+  --ks-on-fill: var(--ks-on-primary);
+  --ks-fill-2: color-mix(in srgb, var(--ks-primary) 62%, #000);
+  --ks-knob: #fff; /* кружок включенного тумблера */
   --ks-primary-subtle: #dde4f6;
   --ks-neutral-fill: #d2d8e6;
   /* Семантика статусов (DS-013): у каждого — подложка и цвет текста */

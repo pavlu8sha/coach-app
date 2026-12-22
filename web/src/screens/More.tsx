@@ -8,13 +8,14 @@ import { ListRow } from '../ui/components';
 import HomeScreenPrompt from '../ui/HomeScreenPrompt';
 import NotifyToggle from '../ui/NotifyToggle';
 import LangSwitch from '../ui/LangSwitch';
+import ThemePreference from '../ui/ThemePreference';
 import AdminSection from './AdminSection';
 import Attention, { type SignalTarget } from './Attention';
 import { tr } from '../i18n';
 
 // «Еще» у администратора: разделы, которых нет на нижней панели. Открытый подраздел хранится в стеке раздела «Еще» (src/nav):
 // «Назад» и системная кнопка возвращают в каталог на прежнее место, повторное нажатие «Еще» ничего не сбрасывает.
-export default function More({ groups, bar, onMenuChanged, onPreview }: { groups: CoachGroup[]; bar: SectionId[]; onMenuChanged: () => void; onPreview?: (r: 'guest' | 'parent' | 'child') => void }) {
+export default function More({ groups, mine = [], bar, onMenuChanged, onPreview, canOpenGuardianCoverage = false }: { groups: CoachGroup[]; mine?: CoachGroup[]; bar: SectionId[]; onMenuChanged: () => void; onPreview?: (r: 'guest' | 'parent' | 'child') => void; canOpenGuardianCoverage?: boolean }) {
   const nav = useNav();
   const store = useNavStore();
   // «Требует внимания» (#1004): раздел открывается в стеке «Еще», как из каталога, сразу на нужной вкладке
@@ -46,7 +47,7 @@ export default function More({ groups, bar, onMenuChanged, onPreview }: { groups
             </button>
           </div>
         )}
-        <AdminSection id={sub} groups={groups} onMenuChanged={onMenuChanged} />
+        <AdminSection id={sub} groups={groups} mine={mine} onMenuChanged={onMenuChanged} canOpenGuardianCoverage={canOpenGuardianCoverage} />
       </NavEntry>
     );
   }
@@ -56,6 +57,9 @@ export default function More({ groups, bar, onMenuChanged, onPreview }: { groups
     <main className="page ks-menu">
       <h1>{tr('Еще')}</h1>
       <Attention onOpen={openTarget} />
+      <section aria-label={tr('Тема')}>
+        <ThemePreference />
+      </section>
       {groupsOrder.map(g => (
         <div key={g}>
           <p className="ks-label">{g}</p>

@@ -15,7 +15,6 @@ const { reads, from, rpc } = vi.hoisted(() => {
   return { reads, from, rpc: vi.fn() };
 });
 vi.mock('../lib/supabase', () => ({ supabase: { from, rpc } }));
-vi.mock('../nav', () => ({ useNavState: () => ['requests', vi.fn()] }));
 
 const del = { id: 'deletion', created_at: '2026-12-01', users: { display_name: 'Запрос удаления', telegram_id: 1 } };
 const link = { id: 'link', player_id: 'child', user_id: 'parent', players: { full_name: 'Игрок для привязки' } };
