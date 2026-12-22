@@ -7,6 +7,46 @@
 -- Статус описывает текущее состояние объектов, а не историю выполнения миграции.
 -- Не применяйте все NOT_APPLIED подряд: сначала проверьте зависимости и порядок миграций.
 with m(migration, applied) as (values
+  ('0324_camp_diary', coalesce((
+    exists(select from pg_namespace n where n.oid=to_regnamespace('diary')
+      and not has_schema_privilege('anon',n.oid,'usage,create')
+      and not has_schema_privilege('authenticated',n.oid,'usage,create')
+      and not has_schema_privilege('service_role',n.oid,'usage,create'))
+    and (select count(*)=14 from pg_class c where c.relnamespace=to_regnamespace('diary') and c.relkind='r')
+    and not exists(select from pg_proc p where p.pronamespace=to_regnamespace('diary') and
+      (has_function_privilege('anon',p.oid,'execute') or has_function_privilege('authenticated',p.oid,'execute') or has_function_privilege('service_role',p.oid,'execute')))
+    and (select count(*)=14 from pg_class c where c.relnamespace=to_regnamespace('diary') and c.relkind='r' and c.relrowsecurity
+      and not has_table_privilege('anon',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      and not has_table_privilege('authenticated',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      and not has_table_privilege('service_role',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'))
+    and (select count(*)=3 from pg_trigger t where t.tgrelid in (to_regclass('diary.audit'),to_regclass('diary.snapshots'),to_regclass('diary.publications'))
+      and t.tgname='immutable' and t.tgenabled='O' and t.tgfoid=to_regprocedure('diary.immutable()'))
+    and (select count(*)=6 from pg_proc p where p.oid in (to_regprocedure('public.camp_diary_list()'),
+      to_regprocedure('public.camp_diary_write(uuid,integer,uuid,text,jsonb)'),to_regprocedure('public.camp_diary_read(uuid)'),
+      to_regprocedure('public.camp_diary_family(uuid)'),to_regprocedure('public.camp_diary_consent(uuid,boolean)'),to_regprocedure('public.camp_diary_pending(uuid)'))
+      and p.prosecdef and p.proconfig=array['search_path=""'] and has_function_privilege('authenticated',p.oid,'execute')
+      and not has_function_privilege('anon',p.oid,'execute') and not has_function_privilege('service_role',p.oid,'execute'))
+    and exists(select from pg_proc p where p.oid=to_regprocedure('public.camp_diary_apply(uuid,text,date,text,text,uuid,boolean)')
+      and p.prosecdef and p.proconfig=array['search_path=""']
+      and not has_function_privilege('authenticated',p.oid,'execute') and not has_function_privilege('anon',p.oid,'execute')
+      and not has_function_privilege('service_role',p.oid,'execute'))
+    and exists(select from pg_proc where oid=to_regprocedure('public.camp_diary_list()')
+      and md5(replace(prosrc,chr(13)||chr(10),chr(10)))='816c164ab520feb26153f4c0bb1d3e48')
+    and exists(select from pg_proc where oid=to_regprocedure('public.camp_diary_family(uuid)')
+      and md5(replace(prosrc,chr(13)||chr(10),chr(10)))='35dd812497f3f6d71c53c9b3ac4bf40a')
+    and exists(select from pg_proc where oid=to_regprocedure('diary.eligible(uuid,uuid)') and proconfig=array['search_path=""'])
+    and exists(select from pg_proc where oid=to_regprocedure('diary.warning_summary(uuid)') and proconfig=array['search_path=""'])
+    and exists(select from pg_proc p where p.oid=to_regprocedure('public.renew_notifications(uuid,uuid)')
+      and p.prosecdef and p.proconfig=array['search_path=public']
+      and md5(replace(p.prosrc,chr(13)||chr(10),chr(10)))='735ac9600c10862d82cbe6fc4dac52af'
+      and has_function_privilege('service_role',p.oid,'execute') and not has_function_privilege('anon',p.oid,'execute')
+      and not has_function_privilege('authenticated',p.oid,'execute'))
+    and exists(select from pg_proc p where p.oid=to_regprocedure('public.renew_notifications_v2(uuid,uuid,bigint)')
+      and p.prosecdef and p.proconfig=array['search_path=""']
+      and md5(replace(p.prosrc,chr(13)||chr(10),chr(10)))='df3dd5e39bca5ad85d26636060582995'
+      and has_function_privilege('service_role',p.oid,'execute') and not has_function_privilege('anon',p.oid,'execute')
+      and not has_function_privilege('authenticated',p.oid,'execute'))
+  ),false)),
   ('0001_init',                    coalesce((to_regclass('public.clubs') is not null and to_regclass('public.players') is not null and to_regclass('public.groups') is not null), false)),
   ('0002_rls',                     coalesce((to_regprocedure('public.is_admin()') is not null), false)),
   ('0003_legacy_domains',          coalesce((to_regclass('public.equipment_orders') is not null and to_regclass('public.payments') is not null), false)),
@@ -1368,6 +1408,13 @@ overrides(migration, status) as (
       and (pg_catalog.to_regprocedure('public.payments_check_cancel()') is null or exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.payments_check_cancel()') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='0053caa5ac45202b237f888661b31d2a'))
       then 'NOT_APPLIED'
     else 'UNKNOWN' end
+  union all select '0324_camp_diary', case
+    when coalesce((select applied from m where migration='0324_camp_diary'), false) then 'APPLIED'
+    when to_regnamespace('diary') is not null
+      or to_regprocedure('public.camp_diary_read(uuid)') is not null
+      or to_regprocedure('public.camp_diary_write(uuid,integer,uuid,text,jsonb)') is not null
+      or to_regprocedure('public.renew_notifications_v2(uuid,uuid,bigint)') is not null then 'UNKNOWN'
+    else 'NOT_APPLIED' end
   union all select '0364_player_transfer_group', case
     when coalesce((select applied from m where migration='0364_player_transfer_group'),false) then 'APPLIED'
     when exists (select 1 from pg_catalog.pg_proc p where p.pronamespace='public'::pg_catalog.regnamespace

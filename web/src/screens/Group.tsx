@@ -1,3 +1,4 @@
+import { CampDiary, DiaryLinks } from './CampDiary';
 import CoachWorkspace from './CoachWorkspace';
 import CoachSquadRead from './CoachSquadRead';
 import { useEffect, useRef, useState } from 'react';
@@ -27,6 +28,7 @@ type GroupProps = { groups: CoachGroup[]; notify?: boolean };
 
 export default function Group(props: GroupProps) {
   const nav = useNav();
+  if (props.notify && nav.top.screen === 'diary.staff' && nav.top.params.id) return <CampDiary key={nav.top.params.id} cid={nav.top.params.id} />;
   if (props.notify && nav.top.screen === 'myGroups') return <CoachWorkspace back={() => nav.back()} />;
   const squad = props.notify && nav.top.screen === 'coachSquad' ? props.groups.find(g => g.id === nav.top.params.gid) : undefined;
   if (squad) return <CoachSquadRead key={squad.id} gid={squad.id} groupName={squad.name} back={() => nav.back()} />;
@@ -85,6 +87,7 @@ function GroupRoster({ groups, notify = false }: GroupProps) {
       <h1>{tr('Группа')}</h1>
       {notify && <ThemePreference />}
       {assignments}
+      {notify && <DiaryLinks />}
       <GroupPicker groups={groups} value={gid} onChange={setGid} />
       {notify && gid && <div><ListRow title={tr('Состав и посещаемость')} sub={[tr('Посещаемость за 30 дней')]} onClick={() => nav.push('coachSquad', { gid })} /></div>}
       {(!players || players.length > 0) && <div className="ks-roster-note">

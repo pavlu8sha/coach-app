@@ -75,10 +75,10 @@ Deno.serve(async (req: Request) => {
       // Продлеваем закрепление перед каждым запросом: даже долгая отправка не отдаёт строку другому запуску.
       // Ограничиваем сам renew: если RPC завис, старый worker не должен отправить сообщение уже после истечения lease.
       const renewStartedAt = Date.now();
-      const ren = await admin.rpc('renew_notifications', { i: n.id, token: claimToken })
+      const ren = await admin.rpc('renew_notifications_v2', { i: n.id, token: claimToken, expected_chat: n.telegram_id })
         .abortSignal(AbortSignal.timeout(RENEW_TIMEOUT_MS));
       if (ren.error) {
-        console.error('renew_notifications', ren.error.message);
+        console.error('renew_notifications_v2', ren.error.message);
         released = await releaseFrom(idx, claimToken);
         break;
       }

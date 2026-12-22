@@ -31,6 +31,8 @@ PG_DUMP="$(pgtool pg_dump)"; PSQL="$(pgtool psql)"; PG_RESTORE="$(pgtool pg_rest
 . "$SCRIPT_DIR/backup-waiver-common.sh"
 # shellcheck source=backup-owner-grants-common.sh
 . "$SCRIPT_DIR/backup-owner-grants-common.sh"
+# shellcheck source=backup-diary-common.sh
+. "$SCRIPT_DIR/backup-diary-common.sh"
 
 hash_file() {  # hash_file <путь>: печатает «<sha256>  <имя файла>»
   local d b; d="$(dirname "$1")"; b="$(basename "$1")"
@@ -183,12 +185,25 @@ case "$waiver_state" in
   *) die "контур 0351 неполон, не согласован с публичным состоянием или его права изменены; копия не записана" ;;
 esac
 
-echo "pg_dump: схемы public, auth, storage, cron, snap_* → $base.dump.age"
+diary_state="$(snapshot_sql "$SCRIPT_DIR/backup-diary-state.sql" 2>"$work/diary-state.log")" \
+  || die "не удалось проверить контур 0324; копия не записана"
+diary_state_valid "$diary_state" || die "контур 0324 неполон или его права/состав изменены; копия не записана"
+diary_args=()
+if [ "$diary_state" != ABSENT ]; then
+  [ "$owner_status" = present ] || die "дневник 0324 требует полного реестра прав 0240"
+  diary_args=(-n diary)
+fi
+echo "pg_dump: схемы public, auth, storage, cron, snap_* и разрешенный контур 0324 при наличии → $base.dump.age"
 "$PG_DUMP" "$SUPABASE_DB_URL" --snapshot="$snapshot" --format=custom --no-owner --compress=6 --lock-wait-timeout=15000 \
-  -n public -n auth -n storage -n cron -n 'snap_*' -f "$plain" \
+  -n public -n auth -n storage -n cron -n 'snap_*' "${diary_args[@]}" -f "$plain" \
   || die "pg_dump завершился с ошибкой; копия не записана"
 "$PG_RESTORE" -l "$plain" >"$work/main.toc" || die "pg_restore -l не читает дамп; копия не записана"
 [ -s "$plain" ] || die "дамп пустой"
+if [ "$diary_state" = ABSENT ]; then
+  if diary_toc_marker "$work/main.toc"; then die "архив содержит 0324 без подтвержденного контура"; fi
+else
+  diary_toc_ok "$work/main.toc" || die "архив не содержит полного контура 0324"
+fi
 if waiver_main_private_schema "$work/main.toc"; then die "публичный дамп неожиданно содержит закрытую схему"; fi
 if owner_main_markers "$work/main.toc"; then
   [ "$owner_status" = present ] || die "публичный дамп содержит 0240, но реестр прав отсутствует"
@@ -211,6 +226,7 @@ sha="${sha_line%% *}"
   echo "# server_major: $server_major"
   echo "# dump: $name.dump"
   echo "# sha256: $sha"
+  diary_manifest_write "$diary_state"
   echo "# ownergrants0240: $owner_status"
   if [ "$owner_status" = present ]; then
     echo "# ownergrants0240_sha256: $owner_sha"
