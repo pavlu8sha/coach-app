@@ -236,7 +236,7 @@ preflight_partial "без 0236" '0236_revoke_consent_idempotent' 0236_revoke_con
 # 0239 (права service_role на сборы, #602) самостоятельна: на базе без неё preflight не падает (to_regclass, has_table_privilege), строка 0239 даёт NOT_APPLIED.
 preflight_partial "без 0239" '0239_camp_service_role_privileges' 0239_camp_service_role_privileges
 # 0240 (основа Owner, #269 PR-A) самостоятельна: на базе без неё схемы и функций нет (to_regnamespace/to_regclass/to_regprocedure), строка 0240 даёт NOT_APPLIED.
-preflight_partial "без 0240, 0242, 0243, 0250, 0256, 0257, 0258 и 0259" '0240_owner_foundation|0242_owner_income|0243_owner_income_breakdown|0250_owner_expenses|0256_owner_expense_templates|0257_owner_salaries|0258_pay_rates|0259_salary_calc|0265_salary_period_close|0267_owner_report|0269_owner_event_budget|0272_owner_directions|0275_owner_other_income|0276_owner_income_import_not_money|0278_owner_request_id|0284_cash_handover|0290_rates_by_role|0325_cash_refund_issue|0326_cash_settlement' 0240_owner_foundation 0242_owner_income 0243_owner_income_breakdown 0250_owner_expenses 0256_owner_expense_templates 0257_owner_salaries 0258_pay_rates 0259_salary_calc 0265_salary_period_close 0267_owner_report 0269_owner_event_budget 0272_owner_directions 0275_owner_other_income 0276_owner_income_import_not_money 0278_owner_request_id 0284_cash_handover 0290_rates_by_role 0325_cash_refund_issue 0326_cash_settlement
+preflight_partial "без 0240, 0242, 0243, 0250, 0256, 0257, 0258 и 0259" '0240_owner_foundation|0242_owner_income|0243_owner_income_breakdown|0250_owner_expenses|0256_owner_expense_templates|0257_owner_salaries|0258_pay_rates|0259_salary_calc|0265_salary_period_close|0267_owner_report|0269_owner_event_budget|0272_owner_directions|0275_owner_other_income|0276_owner_income_import_not_money|0278_owner_request_id|0284_cash_handover|0290_rates_by_role|0325_cash_refund_issue|0326_cash_settlement|0395_cash_handover_notify' 0240_owner_foundation 0242_owner_income 0243_owner_income_breakdown 0250_owner_expenses 0256_owner_expense_templates 0257_owner_salaries 0258_pay_rates 0259_salary_calc 0265_salary_period_close 0267_owner_report 0269_owner_event_budget 0272_owner_directions 0275_owner_other_income 0276_owner_income_import_not_money 0278_owner_request_id 0284_cash_handover 0290_rates_by_role 0325_cash_refund_issue 0326_cash_settlement 0395_cash_handover_notify
 # 0246 (сводка считает и заказы админа): на базе без неё строка 0246 даёт NOT_APPLIED и preflight не падает.
 preflight_partial "без 0246" '0246_eq_digest_admin_orders' 0246_eq_digest_admin_orders
 # Откат 0246: сводка снова считает только заказы родителей; повторное применение проходит без ошибок.
@@ -360,9 +360,9 @@ $PSQL -q -d postgres -c "drop database if exists $mu76"
 # 0278 (#1023, идемпотентность ручных операций Owner): на базе без неё строка 0278 даёт NOT_APPLIED и preflight не падает (строки 0250, 0256, 0257, 0265, 0275 принимают и прежние сигнатуры).
 preflight_partial "без 0278" '0278_owner_request_id' 0278_owner_request_id
 # 0284 (#719, передача наличных): на базе без неё preflight не падает (to_regclass/to_regprocedure), строка 0284 даёт NOT_APPLIED.
-preflight_partial "без 0284, 0325 и 0326" '0284_cash_handover|0325_cash_refund_issue|0326_cash_settlement' 0284_cash_handover 0325_cash_refund_issue 0326_cash_settlement
+preflight_partial "без 0284, 0325, 0326 и 0395" '0284_cash_handover|0325_cash_refund_issue|0326_cash_settlement|0395_cash_handover_notify' 0284_cash_handover 0325_cash_refund_issue 0326_cash_settlement 0395_cash_handover_notify
 # 0325 (#719, этап 2а, возвраты из остатков): на базе без неё строка 0286 даёт NOT_APPLIED, 0284 остаётся APPLIED.
-preflight_partial "без 0325 и 0326" '0325_cash_refund_issue|0326_cash_settlement' 0325_cash_refund_issue 0326_cash_settlement
+preflight_partial "без 0325, 0326 и 0395" '0325_cash_refund_issue|0326_cash_settlement|0395_cash_handover_notify' 0325_cash_refund_issue 0326_cash_settlement 0395_cash_handover_notify
 # Откат 0325: функции и таблицы возвратов убраны, тела этапа 1 и cancel(uuid) возвращены; повторное применение даёт APPLIED.
 echo "== rollback 0325 (db/ops/rollback-0325-cash-refund-issue.sql)"
 rb86="${DB}_rb86"
@@ -398,6 +398,24 @@ if [ "$(st87 0326_cash_settlement)" = "APPLIED" ] && [ "$(st87 0325_cash_refund_
   echo "ok - rollback 0326 убрал погашения и вернул тела 2a, повторное применение даёт APPLIED"
 else echo "not ok - rollback 0326 не отработал (0326=$(st87 0326_cash_settlement), 0325=$(st87 0325_cash_refund_issue))"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb87"
+# 0395 (#719, уведомления о передаче наличных): на базе без неё строка 0395 даёт NOT_APPLIED и preflight не падает.
+preflight_partial "без 0395" '0395_cash_handover_notify' 0395_cash_handover_notify
+# Откат 0395: триггеры и функции уведомлений убраны, повторное применение возвращает APPLIED.
+echo "== rollback 0395 (db/ops/rollback-0395-cash-handover-notify.sql)"
+rb95="${DB}_rb95"
+$PSQL -q -d postgres -c "drop database if exists $rb95" -c "create database $rb95"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb95" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rb95" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0395: миграция $f не применилась"; fail=1; }; done
+st95() { $PSQL -q -At -d "$rb95" -f db/ops/preflight.sql | awk -F'|' -v k="$1" '$1 == k {print $3}'; }
+if [ "$(st95 0395_cash_handover_notify)" = "APPLIED" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb95" -f db/ops/rollback-0395-cash-handover-notify.sql >/dev/null 2>&1 \
+   && [ "$(st95 0395_cash_handover_notify)" = "NOT_APPLIED" ] && [ "$(st95 0284_cash_handover)" = "APPLIED" ] \
+   && [ "$($PSQL -q -At -d "$rb95" -c "select not exists (select 1 from pg_trigger where tgname like 'cash_handover_notify%') and to_regprocedure('owner_private.cash_notify_event()') is null")" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb95" -f db/migrations/0395_cash_handover_notify.sql >/dev/null 2>&1 \
+   && [ "$(st95 0395_cash_handover_notify)" = "APPLIED" ]; then
+  echo "ok - rollback 0395 убрал триггеры и функции уведомлений, повторное применение даёт APPLIED"
+else echo "not ok - rollback 0395 не отработал (0395=$(st95 0395_cash_handover_notify))"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb95"
 # 0286 (#269, «Все долги»): на базе без нее preflight не падает (to_regprocedure), строка 0286 дает NOT_APPLIED.
 preflight_partial "без 0286" '0286_club_dues' 0286_club_dues
 # 0288 (#988, напоминания должникам): на базе без нее (и без зависящей от нее 0291) preflight не падает (to_regclass/to_regprocedure), строки дают NOT_APPLIED.
