@@ -17,7 +17,7 @@ beforeEach(() => {
   fake.db.users = [adminA, adminB].map(id => ({ id, club_id: club, is_admin: true, chosen_role: 'parent' }));
   fake.db.clubs = [{ id: club }];
   fake.db.groups = [{ id: 'cash-actor-group', name: 'U9-A', has_subscription: true }];
-  fake.db.players = [{ id: player, full_name: 'Synthetic Cash Player', group_id: 'cash-actor-group', groups: { name: 'U9-A', has_subscription: true }, status: 'active' }];
+  fake.db.players = [{ id: player, full_name: 'Synthetic Cash Player', group_id: 'cash-actor-group', groups: { name: 'U9-A', has_subscription: true }, status: 'active', pay_mode: 'subscription', pay_mode_from: null, pay_mode_until: null }];
   fake.db.prices = [{ group_id: null, kind: 'subscription', amount: 165, valid_from: '2020-01-01', valid_to: null }];
   fake.db.payments = [{ id: 'cash-actor-old', player_id: player, amount: 50, paid_on: month, method: 'Наличные' }];
   fake.db.subscriptions = [];
@@ -188,4 +188,40 @@ it.each(['B', 'B→A', 'route', 'day'])('keeps the payment ticket and reports a 
   if (mode === 'day') expect(screen.getByText(/Ответ по скидке не получен/)).toBeVisible();
   else expect(screen.queryByText(/Ответ по скидке не получен/)).toBeNull();
   expect(Array.from({ length: localStorage.length }, (_, i) => localStorage.getItem(localStorage.key(i)!)).some(v => v?.includes(key))).toBe(true);
+});
+
+it.each(['B', 'B→A'])('equipment retry key belongs to verified actor lifetime, not prior account (%s)', async mode => {
+  fake.db.equipment_orders = [{ id: 'synthetic-order', player_id: player, ordered_on: '2020-01-01', total: 100, paid: 0, status: 'new', equipment_order_lines: [{kit:'Synthetic Kit'}] }];
+  let release!: (value: unknown) => void;
+  const held = new Promise<unknown>(resolve => { release = resolve; });
+  const actors: string[] = [];
+  fake.rpc.eq_add_payment = () => {
+    actors.push(fake.user!.id);
+    return actors.length === 1 ? held : 100;
+  };
+  async function submit() {
+    const nav = await screen.findByRole('navigation', { name: 'Разделы' });
+    fireEvent.click(within(nav).getByRole('button', { name: 'Оплаты' }));
+    fireEvent.change(await screen.findByLabelText(/^Игрок/), { target: { value: 'Synthetic Cash' } });
+    fireEvent.click(await screen.findByRole('button', { name: /^Synthetic Cash Player.*U9-A/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Перевод' }));
+    const c = (await screen.findByText('Synthetic Kit')).closest('.ks-card') as HTMLElement;
+    fireEvent.click(within(c).getByRole('button', { name: 'Принять оплату' }));
+    fireEvent.change(within(c).getByLabelText(/Сумма/), { target: { value: '25' } });
+    fireEvent.click(within(c).getByRole('button', { name: 'Записать платеж' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Записать' }));
+    return c;
+  }
+  render(<App />);
+  const old = await submit();
+  await waitFor(() => expect(fake.rpcCalls('eq_add_payment')).toHaveLength(1));
+  await auth.change('SIGNED_IN', adminB);
+  await waitFor(() => expect(old.isConnected).toBe(false));
+  if (mode === 'B→A') await auth.change('SIGNED_IN', adminA);
+  await submit();
+  await waitFor(() => expect(fake.rpcCalls('eq_add_payment')).toHaveLength(2));
+  expect(actors).toEqual([adminA, mode === 'B→A' ? adminA : adminB]);
+  expect(fake.rpcCalls('eq_add_payment')[0].req).not.toBe(fake.rpcCalls('eq_add_payment')[1].req);
+  await act(async () => release({ error: { message: 'network' } }));
+  expect(fake.rpcCalls('eq_add_payment')).toHaveLength(2);
 });
