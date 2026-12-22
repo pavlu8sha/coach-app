@@ -18,7 +18,8 @@ vi.setSystemTime(new Date(2026, 9, 15, 12, 0, 0));
 const PL = { id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', groups: { name: 'U9-A' }, status: 'active' };
 
 function seed() {
-  fake.db.players = [{ id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', groups: { name: 'U9-A' } }];
+  fake.db.players = [{ id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', groups: { name: 'U9-A' }, pay_mode: 'subscription', pay_mode_from: null, pay_mode_until: null }];
+  fake.db.groups = [{ id: 'g1', name: 'U9-A', has_subscription: null }];
   fake.db.prices = [{ group_id: null, kind: 'subscription', amount: 165, valid_from: '2026-09-01', valid_to: null }];
   fake.db.payments = [];
   fake.db.subscriptions = [];
