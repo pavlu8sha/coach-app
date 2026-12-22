@@ -37,6 +37,7 @@ const errText = (m: string) =>
   m.includes('bad dates') ? tr('Дата конца раньше даты начала.') : m.includes('bad amount') ? tr('Сумма указана неверно.') : m.includes('amount below paid') ? tr('Сумма участника не может быть меньше уже оплаченного.') : m.includes('name required') ? tr('Введите название.') : m.includes('tariff not found') ? tr('Выберите действующий тариф.') :
   m.includes('not registered') ? tr('Запись не активна: платеж не принимается.') : m.includes('duplicate payment') ? tr('Такой платеж только что внесен.') : m.includes('cancelled by parent') ? tr('Участник отменил запись. Откройте список заново.') :
   m === retryUnavailable ? retryUnavailable :
+  m.includes('bad method') ? tr('Выберите способ возврата: наличные или перевод.') :
   m.includes('request id reused') ? REUSED_REFUND_NOTE :
   m.includes('Could not find the function') || m.includes('camp_') ? tr('Модуль еще не установлен в базе (миграция 0037).') : campErr(m);
 // Действующий номер: команда текущей группы и текущий сезон (как в карточке игрока); иначе номера нет.
@@ -382,6 +383,7 @@ function PartView({ part, camp, tariffs, others, onBack }: { part: Part; camp: C
   const [refundAmount, setRefundAmount] = useState('');
   const [refundDate, setRefundDate] = useState(today());
   const [refundNote, setRefundNote] = useState('');
+  const [refundMethod, setRefundMethod] = useState('');
   const [newPid, setNewPid] = useState('');
   const [replaceNote, setReplaceNote] = useState('');
 
@@ -404,14 +406,14 @@ function PartView({ part, camp, tariffs, others, onBack }: { part: Part; camp: C
     if (!validRefundAmount(amt)) return setMsg({ ok: false, text: refundAmountError() });
     const ok = await ask({
       title: tr('Оформить возврат?'),
-      lines: [[p.player_id ? tr('Игрок') : tr('Гость'), nameOf(p)], [tr('Сбор'), camp.name], [tr('Сумма'), gel(amt)], [tr('Дата'), fmtDate(refundDate)]],
+      lines: [[p.player_id ? tr('Игрок') : tr('Гость'), nameOf(p)], [tr('Сбор'), camp.name], [tr('Сумма'), gel(amt)], [tr('Способ'), tr(refundMethod)], [tr('Дата'), fmtDate(refundDate)]],
       note: tr('Возврат записывается суммой с минусом и не удаляется. Деньги возвращаются вручную.'),
       confirmLabel: tr('Вернуть деньги'),
       danger: true,
     });
     if (!ok) return;
-    const saved = await run('refund', () => refundCamp({ pid: p.id, amt, d: refundDate, cmt: refundNote.trim() || null }), tr('Возврат записан.'));
-    if (saved) { setRefundAmount(''); setRefundNote(''); }
+    const saved = await run('refund', () => refundCamp({ pid: p.id, amt, d: refundDate, cmt: refundNote.trim() || null, mth: refundMethod }), tr('Возврат записан.'));
+    if (saved) { setRefundAmount(''); setRefundNote(''); setRefundMethod(''); }
   };
   const replace = async () => {
     const who = others.find(o => o.id === newPid);
@@ -468,7 +470,7 @@ function PartView({ part, camp, tariffs, others, onBack }: { part: Part; camp: C
       <h3>{tr('Платежи')}</h3>
       {pays.length === 0 ? <p className="muted">{tr('Платежей нет.')}</p> : pays.map(x => (
         <div className="ks-card" key={x.id}>
-          <div className="ks-line"><span>{KIND[x.kind]} · {fmtDate(x.paid_on)}{x.method ? ` · ${x.method}` : ''}</span><b>{gel(Number(x.amount))}</b></div>
+          <div className="ks-line"><span>{KIND[x.kind]} · {fmtDate(x.paid_on)}{x.method ? ` · ${tr(x.method)}` : ''}</span><b>{gel(Number(x.amount))}</b></div>
           {cancelled.has(x.id) && <div className="ks-muted" style={{ fontSize: 13 }}>{tr('Отменен')}</div>}
           {x.kind !== 'refund' && Number(x.amount) > 0 && !cancelled.has(x.id) && (
             <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy === x.id} onClick={() => void cancelPay(x)}>{tr('Отменить платеж')}</button>
@@ -483,8 +485,9 @@ function PartView({ part, camp, tariffs, others, onBack }: { part: Part; camp: C
             <label className="field">{tr('Сумма возврата, ₾')}<input inputMode="decimal" value={refundAmount} onChange={e => setRefundAmount(e.target.value)} /></label>
             <label className="field">{tr('Дата возврата')}<input type="date" value={refundDate} max={today()} onChange={e => setRefundDate(e.target.value)} /></label>
           </div>
+          <label className="field">{tr('Способ возврата')}<select value={refundMethod} onChange={e => setRefundMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option>{METHODS.map(m => <option key={m} value={m}>{tr(m)}</option>)}</select></label>
           <label className="field">{tr('Комментарий к возврату')}<input value={refundNote} maxLength={120} onChange={e => setRefundNote(e.target.value)} /></label>
-          <button type="button" className="ks-btn secondary" disabled={busy === 'refund' || refundAmount.trim() === '' || Number.isNaN(num(refundAmount)) || num(refundAmount) <= 0 || !refundDate} onClick={() => void refund()}>{tr('Оформить возврат')}</button>
+          <button type="button" className="ks-btn secondary" disabled={busy === 'refund' || !refundMethod || refundAmount.trim() === '' || Number.isNaN(num(refundAmount)) || num(refundAmount) <= 0 || !refundDate} onClick={() => void refund()}>{tr('Оформить возврат')}</button>
         </>
       )}
       {p.status !== 'registered' && others.length > 0 && (

@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fake } from '../test/fakeSupabase';
+import { setLangForTests } from '../i18n';
 import LocationEquipment from './LocationEquipment';
 
 const order = (id: string, name: string, group: string, issued: string[] = []) => ({
@@ -16,11 +17,31 @@ describe('Выдача формы локальным админом', () => {
     fake.db.equipment_orders = [order('o1', 'Иванов Петр', 'Isani'), order('o2', 'Сидоров Ян', 'Ortachala U9', ['Игровая форма', 'Куртка'])];
   });
 
+  it.each([
+    ['ru', 'Показать', 'Не выданы', 'Все заказы'],
+    ['en', 'Show', 'Not handed out', 'All orders'],
+  ] as const)('доступные имена фильтра выдачи: %s', async (lang, name, pending, all) => {
+    setLangForTests(lang);
+    try {
+      render(<LocationEquipment />);
+      const filter = within(await screen.findByRole('group', { name }));
+      expect(filter.getByRole('button', { name: pending, pressed: true })).toBeInTheDocument();
+      const button = filter.getByRole('button', { name: all, pressed: false });
+      button.focus();
+      expect(button).toHaveFocus();
+      fireEvent.click(button);
+      expect(button).toHaveAttribute('aria-pressed', 'true');
+      expect(button).toHaveFocus();
+    } finally {
+      setLangForTests('ru');
+    }
+  });
+
   it('по умолчанию показывает только невыданные заказы, «Все заказы» — все', async () => {
     render(<LocationEquipment />);
     expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
     expect(screen.queryByText('Сидоров Ян')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Все заказы' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Все заказы' }));
     expect(screen.getByText('Сидоров Ян')).toBeInTheDocument();
   });
 
@@ -28,7 +49,7 @@ describe('Выдача формы локальным админом', () => {
     (fake.db.equipment_orders as Record<string, unknown>[]).push({ ...order('o9', 'Отменов Лев', 'Isani'), status: 'cancelled' });
     render(<LocationEquipment />);
     expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Все заказы' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Все заказы' }));
     expect(screen.queryByText('Отменов Лев')).not.toBeInTheDocument();
   });
 

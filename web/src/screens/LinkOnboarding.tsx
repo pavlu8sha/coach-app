@@ -41,7 +41,7 @@ const AdminLink = ({ children }: { children: string }) => (
 
 // Родитель вошел, но ребенок не привязан: один понятный путь вместо пустых блоков.
 // Новые данные не запрашиваются: запросы родителя уже загружены главной.
-export default function LinkOnboarding({ reqs, onApproved, onOpenStatus, onGuest, onRetry, checking = false, checks = 0 }: { reqs: Req[]; onApproved: () => void; onOpenStatus: () => void; onGuest?: () => void; onRetry?: () => void; checking?: boolean; checks?: number }) {
+export default function LinkOnboarding({ reqs, onApproved, onOpenStatus, onGuest, onChangeRole, onRetry, checking = false, checks = 0 }: { reqs: Req[]; onApproved: () => void; onOpenStatus: () => void; onGuest?: () => void; onChangeRole?: () => void; onRetry?: () => void; checking?: boolean; checks?: number }) {
   const policyOpen = useLinkPolicyOpen();
   // «Проверить снова» (#761): после нажатия и завершения очередной проверки (счетчик checks вырос) сообщаем, что ребенок пока не виден
   const [clickedAt, setClickedAt] = useState<number | null>(null);
@@ -64,7 +64,17 @@ export default function LinkOnboarding({ reqs, onApproved, onOpenStatus, onGuest
 
   const inbox = useSubEntry('trial.inbox');
   if (inbox) return <TrialInbox />;
-  const trials = <button type="button" className="ks-btn secondary" onClick={() => nav.push('trial.inbox')}>{tr('Пробные тренировки')}</button>;
+  const trials = <button type="button" className="ks-btn secondary" onClick={() => nav.push('trial.inbox')}>{tr('Мои заявки')}</button>;
+  // Экраны ожидания возвращаются раньше обычного, где есть путь в гостя: без этой кнопки ошибочно выбравший «Родителя» застревает (#1332).
+  // Только открывает штатный выбор роли: заявки, согласия и привязки не трогает.
+  const roleSwitch = onChangeRole && (
+    <p className="muted note" style={{ textAlign: 'center', marginTop: 16 }}>
+      {tr('Выбрали роль по ошибке?')}{' '}
+      <button type="button" className="link-btn" onClick={onChangeRole}>
+        {tr('Сменить роль')}
+      </button>
+    </p>
+  );
 
   if (waiting > 0 && !searching) {
     return (
@@ -76,6 +86,7 @@ export default function LinkOnboarding({ reqs, onApproved, onOpenStatus, onGuest
           {tr('Добавить другого ребенка')}
         </button>
         {trials}
+        {roleSwitch}
       </main>
     );
   }
@@ -99,6 +110,7 @@ export default function LinkOnboarding({ reqs, onApproved, onOpenStatus, onGuest
           {tr('Найти другого ребенка')}
         </button>
         {trials}
+        {roleSwitch}
       </main>
     );
   }
