@@ -2,6 +2,8 @@
 -- Требует 0240 (owner_private), 0363 (my_club), 0387 (club_admin_grant). Откат: db/ops/rollback-0421-club-owner-setup.sql.
 -- Тело club_admin_grant взято из 0387, правка помечена «0421».
 
+set check_function_bodies = off; -- неполная база: части таблиц может не быть
+
 -- Г4: команда матча, журнал тренировок, настройки команды и номера игроков хранят группу текстом.
 create or replace function public.group_name_used(g uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
@@ -195,3 +197,5 @@ grant execute on function public.group_admin_list(), public.group_save(uuid, tex
   public.club_access_list(text), public.club_access_set(uuid, boolean, text[]) to authenticated;
 revoke all on function public.club_admin_grant(text, bigint) from public, anon, authenticated;
 grant execute on function public.club_admin_grant(text, bigint) to service_role;
+
+reset check_function_bodies;

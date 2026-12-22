@@ -56,7 +56,7 @@ function AccessForm({ person, locations, onSaved, onCancel }: { person: AccessPe
         <div role="group" aria-label={tr('Касса филиала')} style={{ margin: '10px 0' }}>
           <p className="ks-label">{tr('Касса филиала')}</p>
           <p className="muted">{tr('Человек принимает оплаты только по выбранным филиалам. Администратору выбирать филиалы не нужно.')}</p>
-          <div className="ks-actions" style={{ flexWrap: 'wrap' }}>
+          <div className="ks-actions" style={{ flexWrap: 'wrap', marginTop: 8 }}>
             {all.map(l => {
               const on = locs.includes(l);
               return <button type="button" key={l} className={on ? 'ks-btn sm' : 'ks-btn secondary sm'} aria-pressed={on} disabled={busy} onClick={() => setLocs(on ? locs.filter(x => x !== l) : [...locs, l])}>{l}</button>;

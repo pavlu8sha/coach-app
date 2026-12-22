@@ -44,8 +44,17 @@ select ok(not has_function_privilege(r, f, 'execute'), r||' закрыта '||f)
 select ok(has_function_privilege('service_role','public.club_admin_grant(text,bigint)','execute') and not has_function_privilege('authenticated','public.club_admin_grant(text,bigint)','execute'), 'Д8: club_admin_grant только ключу службы');
 
 -- Г6: отказы
-select pg_temp.login(n) , throws_ok(q, '42501', 'forbidden', 'Г6: '||n||' '||q)
-  from unnest(array[13,14,15]) n, unnest(array['select * from group_admin_list()','select group_save(null,''X'',null,true)',
+select pg_temp.login(13);
+select throws_ok(q, '42501', 'forbidden', 'Г6: 13 '||q)
+  from unnest(array['select * from group_admin_list()','select group_save(null,''X'',null,true)',
+    'select group_delete(pg_temp.uid(33))','select club_access_list()','select club_access_set(pg_temp.uid(14),true,''{}'')']) q;
+select pg_temp.login(14);
+select throws_ok(q, '42501', 'forbidden', 'Г6: 14 '||q)
+  from unnest(array['select * from group_admin_list()','select group_save(null,''X'',null,true)',
+    'select group_delete(pg_temp.uid(33))','select club_access_list()','select club_access_set(pg_temp.uid(14),true,''{}'')']) q;
+select pg_temp.login(15);
+select throws_ok(q, '42501', 'forbidden', 'Г6: 15 '||q)
+  from unnest(array['select * from group_admin_list()','select group_save(null,''X'',null,true)',
     'select group_delete(pg_temp.uid(33))','select club_access_list()','select club_access_set(pg_temp.uid(14),true,''{}'')']) q;
 select pg_temp.login(21);
 select throws_ok($$select group_save(pg_temp.uid(33),'Чужая',null,true)$$,'42501','forbidden','[public.group_save(uuid,text,text,boolean)] cross-club');

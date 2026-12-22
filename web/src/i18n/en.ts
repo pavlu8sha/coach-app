@@ -4587,4 +4587,5 @@ export const EN: Record<string, string> = {
   'Это аккаунт ребенка: права ему не выдаются.': 'This is a child account: it cannot be given access.',
   'без абонемента': 'no subscription',
   'игроков: {n}': 'players: {n}',
+  'После сохранения отчеты и касса филиала считают эту группу по новой площадке.': 'After saving, reports and the branch cash desk count this group under the new venue.',
 };

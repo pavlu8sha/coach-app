@@ -46,6 +46,7 @@ describe('«Группы»', () => {
     expect(screen.getByText(/название не меняется/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Удалить' })).toBeNull();
     venue('Зал');
+    expect(screen.getByText(/по новой площадке/)).toBeInTheDocument();
     save();
     await waitFor(() => expect(fake.rpcCalls('group_save')).toEqual([{ p_group: 'g1', p_name: 'U10-A', p_location: 'Зал', p_subscription: null }]));
   });

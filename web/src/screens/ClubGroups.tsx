@@ -90,8 +90,9 @@ function GroupForm({ group, branches, onSaved, onCancel }: { group: GroupRow | n
         </label>
       )}
       {branches.length === 0 && <p className="muted">{tr('Филиалы для выбора задаются в «Настройки клуба → Паспорт клуба».')}</p>}
-      <SwitchRow id={`grp-sub-${id}`} label={tr('Есть абонемент')} checked={sub} disabled={busy} onChange={setSub} />
-      <p className="muted">{tr('Выключите, если за эту группу платят по занятиям, а не за месяц.')}</p>
+      {!!group?.players && location !== init.location && <p className="muted">{tr('После сохранения отчеты и касса филиала считают эту группу по новой площадке.')}</p>}
+      <div style={{ marginTop: 12 }}><SwitchRow id={`grp-sub-${id}`} label={tr('Есть абонемент')} checked={sub} disabled={busy} onChange={setSub} /></div>
+      <p className="muted" style={{ marginTop: 6 }}>{tr('Выключите, если за эту группу платят по занятиям, а не за месяц.')}</p>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="ks-btns">
         <button type="button" className="ks-btn" disabled={busy} onClick={save}>{tr('Сохранить')}</button>
