@@ -37,6 +37,25 @@ const errBase = (m: string) =>
 // Время занятия «ЧЧ:ММ–ЧЧ:ММ» (миграция 0070); пусто, если время не указано
 const timeSpan = (s: { starts_time: string | null; ends_time: string | null }) => (s.starts_time ? ` ${s.starts_time.slice(0, 5)}${s.ends_time ? `–${s.ends_time.slice(0, 5)}` : ''}` : '');
 
+function SessionRow({ session, breakdown, running, onOpen }: { session: Session; breakdown: string; running: boolean; onOpen: () => void }) {
+  const time = timeSpan(session).trim();
+  return (
+    <button type="button" className="ks-row extra-session-row" onClick={onOpen}>
+      <span className="visually-hidden">{`${fmtDate(session.starts_on)}${timeSpan(session)} · ${gel(Number(session.amount))}`}</span>
+      <span className="extra-session-line extra-session-title" aria-hidden="true">
+        {time && <span>{time}</span>}
+        <span>{time && <span>· </span>}{gel(Number(session.amount))}</span>
+      </span>
+      <span className="extra-session-line extra-session-meta">
+        <span className="extra-session-place">{session.place ?? tr('место не указано')}</span>
+        {session.cancelled_at ? <Pill tone="danger">{tr('Отменена')}</Pill> : running ? <Pill tone="success">{tr('Идет')}</Pill> : null}
+      </span>
+      <span className="extra-session-line extra-session-counts"><span>{breakdown}</span></span>
+      <span className="ks-chev" aria-hidden="true" />
+    </button>
+  );
+}
+
 type Tab = 'next' | 'past' | 'debt';
 
 // In-flight writes survive tab navigation, but never outlive the authenticated account shell.
@@ -210,7 +229,7 @@ function ExtraBody() {
           <details className="ks-group" key={day}>
             <summary><div className="ks-line"><b>{fmtDate(day)}</b><span className="muted">{tr('{itemsN} тр.', { itemsN: items.length })}</span></div></summary>
             {items.map(s => (
-              <ListRow key={s.id} avatar="Д" title={`${fmtDate(s.starts_on)}${timeSpan(s)} · ${gel(Number(s.amount))}`} sub={[s.place ?? tr('место не указано'), paymentBreakdown(s)]} end={s.cancelled_at ? <Pill tone="danger">{tr('Отменена')}</Pill> : tab === 'next' && extraPhase(s) === 'running' ? <Pill tone="success">{tr('Идет')}</Pill> : undefined} onClick={() => nav.push('session', { id: s.id })} />
+              <SessionRow key={s.id} session={s} breakdown={paymentBreakdown(s)} running={tab === 'next' && extraPhase(s) === 'running'} onOpen={() => nav.push('session', { id: s.id })} />
             ))}
           </details>
         ))
@@ -513,10 +532,16 @@ function View({ session, work, onBack }: { session: Session; work: RosterWork; o
         const waived = waiverOf(waivers, session.id, b.player_id);
         const payment = paymentOf(waivers, session.id, b);
         return <div className="ks-card" key={b.player_id}>
-          <div className="ks-line">
-            <b style={{ overflowWrap: 'anywhere' }}>{b.players?.full_name ?? tr('Игрок')}</b>
-            {known && ineligible.includes(b.player_id) && <Pill tone="warning">{tr('Не из целевой группы')}</Pill>}
-            {payment && <Pill tone={payment.paid || waived ? 'success' : 'danger'} dot>{waived ? tr('Без оплаты') : payment.paid ? `${gel(Number(payment.paid_amount ?? session.amount))}${payment.method ? ` · ${tr(payment.method)}` : ''}` : tr('Не оплачено')}</Pill>}
+          <div className="extra-booking-head">
+            <b className="extra-booking-name">{b.players?.full_name ?? tr('Игрок')}</b>
+            {payment && <div className="extra-booking-payment">
+              <Pill tone={payment.paid || waived ? 'success' : 'danger'} dot>
+                {waived ? tr('Без оплаты') : payment.paid ? (
+                  <span><span className="extra-booking-amount">{gel(Number(payment.paid_amount ?? session.amount))}</span>{payment.method ? ` ·\u00a0${tr(payment.method)}` : ''}</span>
+                ) : tr('Не оплачено')}
+              </Pill>
+            </div>}
+            {known && ineligible.includes(b.player_id) && <div className="extra-booking-note"><Pill tone="warning">{tr('Не из целевой группы')}</Pill></div>}
           </div>
           {waived?.waived_reason && <p className="ks-muted" style={{ fontSize: 13, margin: '4px 0 0', overflowWrap: 'anywhere' }}>{waivedLine(waived)}</p>}
           {known && !cancelled && <div className="ks-mark ks-coach-attendance-mark ks-mark-inline" role="group" aria-label={tr('Посещение: {x}', { x: b.players?.full_name ?? '' })}>
