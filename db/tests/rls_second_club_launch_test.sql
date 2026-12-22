@@ -1,4 +1,4 @@
--- pgTAP: создание второго клуба и сквозная работа его администратора (#1236 этап 4, миграция 0385,
+-- pgTAP: создание второго клуба и сквозная работа его администратора (#1236 этап 4, миграция 0387,
 -- docs/SECOND_CLUB_LAUNCH_ACCEPTANCE.md). Права на базе с привилегиями по умолчанию Supabase.
 begin;
 create extension if not exists pgtap;
@@ -19,7 +19,7 @@ create temp table ids (k text primary key, v uuid);
 grant all on ids to authenticated;
 
 -- Клуб 1 = Kickstart; у прочих клубов базы (проверочная база) паспорт с посторонним ботом.
-insert into clubs(id,name) values (pg_temp.uid(1),'Kickstart 0385');
+insert into clubs(id,name) values (pg_temp.uid(1),'Kickstart 0387');
 update club_profile set bot_username = 'other_bot_385', invite_code = 'old-'||left(replace(club_id::text,'-',''),24);
 insert into club_profile(club_id,title,bot_username,invite_code)
   select id, name, 'other_bot_385', 'old-'||left(replace(id::text,'-',''),24) from clubs c
@@ -97,6 +97,18 @@ select throws_ok($$select club_group_add('nope-385','U7',null)$$, 'P0002', 'club
 select pg_temp.login(41);
 select throws_ok($$select club_profile_save((select v from ids where k='b'), '{"title":"Клуб Б","bot_username":"kicksapp"}')$$, '42501', 'bot_username locked', 'Б3: чужой бот');
 select lives_ok($$select club_profile_save((select v from ids where k='b'), '{"title":"Клуб Б плюс","bot_username":"shared_385","invite_code":"club-b-385"}')$$, 'Б3: прочие поля сохраняются');
+
+-- Т4: публичная карточка называет только другой клуб
+reset role;
+insert into player_guardians(player_id,user_id,consent_version,consent_given_at) values (pg_temp.uid(31),pg_temp.uid(12),'lawyer-2026-11-v2',now());
+insert into player_profiles(player_id,first_name) values (pg_temp.uid(31),'К') on conflict (player_id) do nothing;
+insert into player_card_links(player_id,token_hash,show_first_name) values (pg_temp.uid(31), sha256(convert_to(repeat('k',40),'UTF8')), true);
+select is(public_player_card(repeat('k',40)) ? 'club', false, 'Т4: у Kickstart ответ прежний, без club');
+select is(public_player_card(repeat('k',40)) ->> 'theme', 'classic', 'Т4: карточка Kickstart отдается');
+update club_profile set bot_username = 'other_385' where club_id = pg_temp.uid(1);
+select is(public_player_card(repeat('k',40)) ->> 'club', 'FC KICKSTART', 'Т4: клуб другого бота назван');
+update club_profile set bot_username = 'kicksapp' where club_id = pg_temp.uid(1);
+select pg_temp.login(41);
 
 -- Т5
 select is(equipment_requirement(), null, 'Т5: у клуба Б текста Kickstart нет');

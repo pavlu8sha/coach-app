@@ -3,7 +3,7 @@
 
 import { CAMP } from '../lib/clubInfo';
 import { tr } from '../i18n';
-import { botLink } from '../lib/clubProfile';
+import { botLink, isOwnContentBot } from '../lib/clubProfile';
 
 interface Tariff { name: string; price: number }
 interface Period { from: string | null; to: string | null; text: string }
@@ -78,11 +78,12 @@ function about(): HTMLElement[] {
 
 function renderCamp(root: HTMLElement, slug: string, d: PublicCamp) {
   const c = d.camp;
+  if (!isOwnContentBot(c.bot)) document.title = c.name;
   const main = el('main');
   main.append(el('h1', c.name));
   main.append(el('p', `${fmtDate(c.starts_on)} — ${fmtDate(c.ends_on)}${c.location ? ` · ${c.location}` : ''}`, 'muted'));
   main.append(el('p', d.seats_available ? tr('Есть места') : tr('Мест нет'), d.seats_available ? 'pill ok' : 'pill no'));
-  main.append(...about());
+  if (isOwnContentBot(c.bot)) main.append(...about()); // описание Winter Camp только у сборов Kickstart (#1236 Т6)
   if (d.tariffs.length) main.append(card(tr('Тарифы'), d.tariffs.map(t => `${t.name}: ${money(t.price)}`)));
   const dates: string[] = [];
   if (c.booking_deadline) dates.push(c.booking_fee ? tr('Бронь {x} до {x2}', { x: money(c.booking_fee), x2: fmtDate(c.booking_deadline) }) : tr('Бронь до {x}', { x: fmtDate(c.booking_deadline) }));

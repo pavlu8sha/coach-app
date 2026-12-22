@@ -136,7 +136,18 @@ function stripes(ctx: CanvasRenderingContext2D, bright: number) {
 
 /** PNG лицевой стороны: то же, что в предпросмотре. Бросает ошибку, если браузер не смог создать файл или фото. */
 /** Рисует карточку на canvas. Публичная страница показывает сам canvas (без blob и картинки: на iPhone в Safari картинка из blob оставалась пустой). */
-export async function drawCard(m: CardModel, photoUrl: string | null = null): Promise<HTMLCanvasElement> {
+/** Подпись клуба на карточке: Kickstart — знак и прежний текст, другой клуб — его название (#1236 Т4). */
+export interface CardBrand { own: boolean; name: string; footer: string }
+export const KICKSTART_BRAND: CardBrand = { own: true, name: 'KICKSTART', footer: 'FC KICKSTART' };
+export const clubBrand = (title: string): CardBrand => ({ own: false, name: title.trim().toUpperCase(), footer: title.trim().toUpperCase() });
+function drawBrand(ctx: CanvasRenderingContext2D, brand: CardBrand, x: number) {
+  // длинное название ужимается: справа стоит сезон
+  let size = 60;
+  if (!brand.own) while (size > 24 && ctx.measureText(brand.name).width > W - x - 340) { size -= 2; ctx.font = `italic 800 ${size}px ${FONT}`; }
+  ctx.fillText(brand.name, x, 148);
+}
+
+export async function drawCard(m: CardModel, photoUrl: string | null = null, brand: CardBrand = KICKSTART_BRAND): Promise<HTMLCanvasElement> {
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -144,7 +155,7 @@ export async function drawCard(m: CardModel, photoUrl: string | null = null): Pr
   if (!ctx) throw new Error('canvas');
   const photo = photoUrl ? await loadImage(photoUrl) : null;
   if (photoUrl && !photo) throw new Error('photo');
-  const mark = await loadImage('/card-mark-white.png');
+  const mark = brand.own ? await loadImage('/card-mark-white.png') : null; // знак Kickstart другим клубам не ставим (#1236 Т4)
   const premium = m.theme === 'premium';
   const dynamic = m.theme === 'dynamic';
 
@@ -224,7 +235,7 @@ export async function drawCard(m: CardModel, photoUrl: string | null = null): Pr
   if (mark) ctx.drawImage(mark, 84, 76, mw, (mark.height / mark.width) * mw);
   ctx.textAlign = 'left';
   ctx.font = `italic 800 60px ${FONT}`;
-  ctx.fillText('KICKSTART', mark ? 84 + mw + 24 : 84, 148);
+  drawBrand(ctx, brand, mark ? 84 + mw + 24 : 84);
   ctx.textAlign = 'right';
   ctx.font = `600 46px ${FONT}`;
   ctx.fillStyle = premium ? '#e9cf94' : 'rgba(255,255,255,0.88)';
@@ -270,12 +281,13 @@ export async function drawCard(m: CardModel, photoUrl: string | null = null): Pr
   ctx.stroke();
   ctx.fillStyle = premium ? '#e9cf94' : 'rgba(190,210,255,0.85)';
   ctx.font = `600 32px ${FONT}`;
-  spaced(ctx, 'FC KICKSTART', W / 2, 1385, 14, 'center');
+  if (!brand.own) fitFont(ctx, brand.footer, 32, 14, W - 168 - 6 * brand.footer.length, 600);
+  spaced(ctx, brand.footer, W / 2, 1385, brand.own ? 14 : 6, 'center');
   return canvas;
 }
 
-export async function renderCardPng(m: CardModel, photoUrl: string | null = null): Promise<Blob> {
-  const canvas = await drawCard(m, photoUrl);
+export async function renderCardPng(m: CardModel, photoUrl: string | null = null, brand: CardBrand = KICKSTART_BRAND): Promise<Blob> {
+  const canvas = await drawCard(m, photoUrl, brand);
   return new Promise((resolve, reject) => canvas.toBlob(b => (b ? resolve(b) : reject(new Error('blob'))), 'image/png'));
 }
 
@@ -289,13 +301,13 @@ export function qrMatrix(text: string): boolean[][] {
 }
 
 /** Оборот карточки: знак клуба, сезон, QR на адрес ссылки, подпись. Данных игрока на обороте нет (его отдают посторонним). */
-export async function drawCardBack(url: string, theme: CardTheme, season: string): Promise<HTMLCanvasElement> {
+export async function drawCardBack(url: string, theme: CardTheme, season: string, brand: CardBrand = KICKSTART_BRAND): Promise<HTMLCanvasElement> {
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('canvas');
-  const mark = await loadImage('/card-mark-white.png');
+  const mark = brand.own ? await loadImage('/card-mark-white.png') : null; // знак Kickstart другим клубам не ставим (#1236 Т4)
   const premium = theme === 'premium';
   const dynamic = theme === 'dynamic';
 
@@ -333,7 +345,7 @@ export async function drawCardBack(url: string, theme: CardTheme, season: string
   if (mark) ctx.drawImage(mark, 84, 76, mw, (mark.height / mark.width) * mw);
   ctx.textAlign = 'left';
   ctx.font = `italic 800 60px ${FONT}`;
-  ctx.fillText('KICKSTART', mark ? 84 + mw + 24 : 84, 148);
+  drawBrand(ctx, brand, mark ? 84 + mw + 24 : 84);
   ctx.textAlign = 'right';
   ctx.font = `600 46px ${FONT}`;
   ctx.fillStyle = premium ? '#e9cf94' : 'rgba(255,255,255,0.88)';
@@ -363,11 +375,12 @@ export async function drawCardBack(url: string, theme: CardTheme, season: string
 
   ctx.fillStyle = premium ? '#e9cf94' : 'rgba(190,210,255,0.85)';
   ctx.font = `600 32px ${FONT}`;
-  spaced(ctx, 'FC KICKSTART', W / 2, 1385, 14, 'center');
+  if (!brand.own) fitFont(ctx, brand.footer, 32, 14, W - 168 - 6 * brand.footer.length, 600);
+  spaced(ctx, brand.footer, W / 2, 1385, brand.own ? 14 : 6, 'center');
   return canvas;
 }
 
-export async function renderCardBackPng(url: string, theme: CardTheme, season: string): Promise<Blob> {
-  const canvas = await drawCardBack(url, theme, season);
+export async function renderCardBackPng(url: string, theme: CardTheme, season: string, brand: CardBrand = KICKSTART_BRAND): Promise<Blob> {
+  const canvas = await drawCardBack(url, theme, season, brand);
   return new Promise((resolve, reject) => canvas.toBlob(b => (b ? resolve(b) : reject(new Error('blob'))), 'image/png'));
 }

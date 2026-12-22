@@ -37,7 +37,7 @@ Deno.test("tg-auth 1236 этап 2: клуб при входе через два
     TELEGRAM_SHARED_BOT_USERNAME: "shared_bot",
   });
   const send = (body: unknown) => postJson(fn.url, body);
-  // Б1 (0385): бот Kickstart — auth_login_club, общий бот — auth_shared_login_club
+  // Б1 (0387): бот Kickstart — auth_login_club, общий бот — auth_shared_login_club
   const rpcBody = (fnName = "auth_login_club") => supa.state.requests.find((q) => q.path === `/rest/v1/rpc/${fnName}`)?.body;
   try {
     await t.step("Л2: новый человек в боте Kickstart получает клуб от базы", async () => {

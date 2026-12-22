@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { coachError, fmtDate, today } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { EmptyState, ListRow, Pill, Segmented } from '../ui/components';
-import { canonicalLocation, locationOptions } from '../lib/branches';
+import { canonicalLocation, locationOptions, useBranchNames } from '../lib/branches';
 import { Loading } from './Message';
 import { gel, monthIso, monthName } from './MonthPayments';
 import { DEBT_START } from '../lib/debtSeason';
@@ -58,6 +58,7 @@ const reportMonths = () => {
 // Кассовый отчет (#264): поступления за день, месяц или период. Суммы считает сервер (0078): по сотрудникам и способам они сходятся с итогом.
 // Отмена — строка с минусом. Способ вне «Наличные»/«Перевод» показан как «не указан».
 export default function CashReport() {
+  const branchNames = useBranchNames();
   const [preset, setPreset] = useNavState<Preset>('cr.preset', 'today');
   const [from, setFrom] = useNavState('cr.from', today());
   const [to, setTo] = useNavState('cr.to', today());
@@ -123,7 +124,7 @@ export default function CashReport() {
         <label className="field">{tr('Локация')}
           <select value={canonicalLocation(location)} onChange={e => setLocation(e.target.value)}>
             <option value="">{tr('Все локации')}</option>
-            {locationOptions(location).map(l => <option key={l} value={l}>{l}</option>)}
+            {locationOptions(location, branchNames).map(l => <option key={l} value={l}>{l}</option>)}
           </select>
         </label>
         <label className="field">{tr('Вид оплаты')}

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { errMsg, fmtDate } from '../lib/coach';
-import { BRANCHES, branchOf } from '../lib/branches';
+import { canonicalLocation, useBranchNames } from '../lib/branches';
 import { statusLabel, statusTone } from '../lib/playerStatus';
 import { supabase } from '../lib/supabase';
 import { EmptyState, Pill } from '../ui/components';
@@ -45,9 +45,9 @@ export function dueTitle(r: DueRow): string {
 }
 
 // 0286 возвращает в location как филиалы, так и места занятий, сборов и мероприятий.
-const branchOfRow = (r: DueRow) =>
+const branchOfRow = (r: DueRow, names: readonly string[]) =>
   (r.kind === 'sub' || r.kind === 'eq' || r.kind === 'extra' || r.kind === 'visit' || r.kind === 'own_visit')
-    ? branchOf(r.location) ?? NO_BRANCH
+    ? names.find(b => b === canonicalLocation(r.location ?? '')) ?? NO_BRANCH
     : NO_BRANCH;
 const groupOfRow = (r: DueRow) => r.group_name ?? NO_GROUP;
 
@@ -67,9 +67,10 @@ export default function AllDebts() {
   const [reload, setReload] = useState(0);
   const [kind, setKind] = useNavState('ad.kind', '');
   const [group, setGroup] = useNavState('ad.group', '');
+  const branchNames = useBranchNames();
   const [storedBranch, setBranch] = useNavState('ad.branch', '');
   // Старые названия филиалов распознаем; сохраненная площадка больше не фильтр.
-  const branch = storedBranch === NO_BRANCH ? NO_BRANCH : branchOf(storedBranch) ?? '';
+  const branch = storedBranch === NO_BRANCH ? NO_BRANCH : branchNames.find(b => b === canonicalLocation(storedBranch)) ?? '';
   const [open, setOpen] = useState<string | null>(null);
 
   useEffect(() => {
@@ -84,7 +85,7 @@ export default function AllDebts() {
     return () => { live = false; };
   }, [reload]);
 
-  const shown = useMemo(() => (rows ?? []).filter(r => (!kind || r.kind === kind) && (!group || groupOfRow(r) === group) && (!branch || branchOfRow(r) === branch)), [rows, kind, group, branch]);
+  const shown = useMemo(() => (rows ?? []).filter(r => (!kind || r.kind === kind) && (!group || groupOfRow(r) === group) && (!branch || branchOfRow(r, branchNames) === branch)), [rows, kind, group, branch, branchNames]);
   const players = useMemo(() => {
     const m = new Map<string, { id: string; name: string; status: string; group: string | null; debt: number; items: DueRow[] }>();
     shown.forEach(r => {
@@ -117,7 +118,7 @@ export default function AllDebts() {
       </div>
       <select className="ks-select" aria-label={tr('Филиал')} value={branch} onChange={e => setBranch(e.target.value)}>
         <option value="">{tr('Все филиалы')}</option>
-        {BRANCHES.map(b => <option key={b} value={b}>{b}</option>)}
+        {branchNames.map(b => <option key={b} value={b}>{b}</option>)}
         <option value={NO_BRANCH}>{tr('Не определен')}</option>
       </select>
       {players.length === 0 ? (

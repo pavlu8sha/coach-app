@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useNav, useNavState, useSubEntry } from '../nav';
 import ParentCamps from './ParentCamps';
 import { CAMP, CHAMPIONSHIPS, EQUIPMENT, GOALKEEPERS, INDIVIDUAL, PRODUCTS, SUIT_SIZES, type Product } from '../lib/clubInfo';
-import { useClub } from '../lib/clubProfile';
+import { useClub, useClubContent } from '../lib/clubProfile';
 import { ClubLink, useClubUrl } from '../ui/ClubLinks';
 import { Photo } from '../lib/photos';
 import { Gallery, ZoomPhoto } from '../ui/Lightbox';
@@ -51,9 +51,10 @@ const Card = ({ title, children }: { title?: string; children: ReactNode }) => (
 // Каждый раздел — отдельный экран с обложкой; заголовки карточек остаются теми же, что и раньше.
 function Branches() {
   const branches = useClub()?.branches ?? [];
+  const own = useClubContent() === 'own';
   return (
     <>
-      <CoverBanner id="branches" title={tr('Филиалы')} sub={tr('Три филиала в Тбилиси')} />
+      <CoverBanner id="branches" title={tr('Филиалы')} sub={own ? tr('Три филиала в Тбилиси') : tr('Адреса и карты')} />
       <section className="ks-card">
         <p className="ks-lead">{tr('Время тренировок смотрите во вкладке «Расписание».')}</p>
         {branches.map(b => b.map ? (
@@ -332,6 +333,7 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
   // #1220: «Мои заявки» только при подтвержденной сервером своей заявке; ошибка не равна ни «есть», ни «нет».
   // Проверка повторяется при возврате на главный экран (после отправки формы) и по кнопке «Повторить».
   const clubTitle = useClub()?.title ?? null;
+  const content = useClubContent();
   const channelUrl = useClubUrl('channel');
   const [trials, setTrials] = useState<'unknown' | 'none' | 'some' | 'error'>('unknown');
   const [trialCheck, setTrialCheck] = useState(0);
@@ -351,9 +353,12 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
   if (materials) return <ClubArticles role={role === 'parent' ? 'parent' : 'guest'} section={materials} onBack={() => nav.back()} />;
 
   // «Экипировка» не для гостя (#234): плитки нет, а прямое открытие раздела закрыто. Родителю раздел остается.
-  const tiles = role === 'guest' ? TILES.filter(t => t.id !== 'equipment') : TILES;
+  // Сбор, чемпионаты, цены и описания тренировок в коде принадлежат Kickstart: другому клубу остаются только филиалы (#1236 Т3).
+  const own = content === 'own';
+  const tiles = !own ? TILES.filter(t => t.id === 'branches').map(t => ({ ...t, sub: tr('Адреса и карты') }))
+    : role === 'guest' ? TILES.filter(t => t.id !== 'equipment') : TILES;
   const showTrial = role !== 'child' && !cabinet;
-  if (open && (open !== 'trial' || showTrial) && (open !== 'equipment' || role !== 'guest')) {
+  if (open && (own || open === 'trial' || open === 'branches') && (open !== 'trial' || showTrial) && (open !== 'equipment' || role !== 'guest')) {
     const Screen = open === 'trial' ? null : SCREENS[open];
     return (
       <main className="page">

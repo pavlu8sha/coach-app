@@ -4,7 +4,7 @@
 // Секреты функции: TELEGRAM_BOT_TOKEN. SUPABASE_URL и ключ службы функция получает от платформы.
 // #1236 этап 2 (одна база, бот Kickstart и общий бот остальных клубов): TELEGRAM_BOT_USERNAME — имя бота Kickstart;
 // TELEGRAM_SHARED_BOT_TOKEN и TELEGRAM_SHARED_BOT_USERNAME — общий бот. С именем бота клуб нового человека выбирает база
-// (auth_login_club, 0362; общий бот — auth_shared_login_club, 0385) и записывает в users.club_id; без имени вход как до этапа 2.
+// (auth_login_club, 0362; общий бот — auth_shared_login_club, 0387) и записывает в users.club_id; без имени вход как до этапа 2.
 // ВАЖНО: файл не проверялся на живом проекте — первая проверка на staging (см. README.md).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { botsFromEnv, validateWithBots } from './bots.js';
@@ -69,7 +69,7 @@ async function handle(req: Request): Promise<Response> {
   // Клуб (Л2–Л4): решает база по боту, параметру запуска (club_<код>) и текущему клубу человека. Отказ — до создания аккаунта.
   let club: string | null = null;
   if (v.bot) {
-    // Общий бот: новому человеку нужен код приглашения, даже если клуб в боте один (0385, Б1)
+    // Общий бот: новому человеку нужен код приглашения, даже если клуб в боте один (0387, Б1)
     const pick = await admin.rpc(v.shared ? 'auth_shared_login_club' : 'auth_login_club', { p_bot: v.bot, p_start: v.startParam, p_user_club: known.data?.club_id ?? null });
     if (pick.error) return json({ error: 'login_club', detail: pick.error.message }, 500);
     const got = (pick.data ?? {}) as { club?: string; error?: string };

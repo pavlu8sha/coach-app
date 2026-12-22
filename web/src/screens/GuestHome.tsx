@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { CAMP } from '../lib/clubInfo';
-import { botLink, useClub, useClubProfile } from '../lib/clubProfile';
+import { botLink, useClub, useClubContent, useClubProfile } from '../lib/clubProfile';
 import { ClubLink } from '../ui/ClubLinks';
 import { supabase } from '../lib/supabase';
 import { allowedAudiences, articleDate, articleExcerpt, safeHttpUrl } from '../lib/articles';
@@ -134,6 +134,7 @@ function inviteFriend(url: string) {
 type CampRow = { active: boolean; starts_on: string; full_payment_deadline: string | null };
 function ParentHero({ onCamp }: { onCamp: () => void }) {
   const club = useClub();
+  const own = useClubContent() === 'own';
   const [campOpen, setCampOpen] = useState<boolean | null>(null);
   // Есть ли кого записать на сбор (#1295): только активный ребенок (как в «Сборах»). Ошибка загрузки не прячет кнопку.
   const [canRegister, setCanRegister] = useState<boolean | null>(null);
@@ -162,8 +163,8 @@ function ParentHero({ onCamp }: { onCamp: () => void }) {
   if (campOpen === null || (campOpen && canRegister === null)) return <div className="gv-hero gv-skel" aria-hidden="true" />;
   return (
     <section className="gv-hero" style={coverStyle('camp', photo, ok, 'linear-gradient(90deg,#142546ed,#13294d88 52%,transparent 92%), linear-gradient(0deg,#11203ac2,transparent 80%)', 'center 38%')}>
-      <strong>{camp ? tr('Зимние сборы') : tr('Приведите друга')}</strong>
-      <small className="gv-hero-sub">{camp ? CAMP.short : tr('Запись на пробную в приложении клуба')}</small>
+      <strong>{camp ? own ? tr('Зимние сборы') : tr('Сборы') : tr('Приведите друга')}</strong>
+      <small className="gv-hero-sub">{camp ? own ? CAMP.short : tr('Запись открыта') : tr('Запись на пробную в приложении клуба')}</small>
       {camp
         ? <button type="button" className="ks-btn" onClick={onCamp}>{tr('Записать ребенка')}</button>
         : invite && <button type="button" className="ks-btn" onClick={() => inviteFriend(invite)}>{tr('Пригласить на пробную')}</button>}
@@ -227,6 +228,11 @@ export default function GuestHome({ variant = 'guest', cabinet = false, trials, 
   const logoOverride = usePhotoOverride('club-logo');
   const logo = logoOverride ?? club?.logoUrl ?? null;
   const withMaterials = !cabinet;
+  // Тренировки, экипировка, сбор и чемпионаты описаны в коде для Kickstart (#1236 Т3): у другого клуба этих блоков нет;
+  // пока паспорт грузится, их место занято заглушкой.
+  const content = useClubContent();
+  const own = content === 'own';
+  const pending = profile.status === 'loading';
   const coaches = [
     { id: 'individual' as const, name: tr('Индивидуальные') },
     { id: 'gk' as const, name: tr('Вратарские') },
@@ -267,12 +273,13 @@ export default function GuestHome({ variant = 'guest', cabinet = false, trials, 
               </div>
             </>
           )}
-          <div className="gv-head"><h2>{tr('Дополнительные тренировки')}</h2></div>
-          <div className="gv-pair">
+          {pending && <div className="gv-topic gv-skel" aria-hidden="true" />}
+          {own && <div className="gv-head"><h2>{tr('Дополнительные тренировки')}</h2></div>}
+          {own && <div className="gv-pair">
             <CoverTile id="individual" title={tr('Индивидуальные')} sub={tr('До 3 игроков на тренера')} onClick={() => onOpen('individual')} />
             <CoverTile id="gk" title={tr('Вратарские')} sub={tr('Техника и реакция')} onClick={() => onOpen('gk')} />
-          </div>
-          {withAdmin && club?.adminChatUrl && (
+          </div>}
+          {own && withAdmin && club?.adminChatUrl && (
             <Rail
               title={tr('Тренеры')}
               items={coaches.map(c => (
@@ -283,7 +290,7 @@ export default function GuestHome({ variant = 'guest', cabinet = false, trials, 
               ))}
             />
           )}
-          {!guest && (
+          {own && !guest && (
             <>
               <div className="gv-head"><h2>{tr('Экипировка')}</h2></div>
               <div className="gv-one"><CoverTile id="equipment" title={tr('Экипировка')} sub={tr('Комплекты от 100 GEL')} onClick={() => onOpen('equipment')} /></div>
@@ -291,13 +298,14 @@ export default function GuestHome({ variant = 'guest', cabinet = false, trials, 
           )}
         </div>
         <div>
-          <Rail
+          {pending && <div className="gv-topic gv-skel" aria-hidden="true" />}
+          {own && <Rail
             title={tr('Сейчас в клубе')}
             items={[
               <Spot key="camp" id="camp" photoKey="camp-hero" title={CAMP.title} sub={CAMP.short} onClick={() => onOpen('camp')} />,
               <Spot key="champ" id="champ" photoKey="camp-field" title={tr('Чемпионаты')} sub={tr('Сезон 2026/27')} onClick={() => onOpen('champ')} />,
             ]}
-          />
+          />}
           <div className="gv-head">
             <h2>{tr('Жизнь клуба')}</h2>
             {withMaterials && <button type="button" onClick={() => onMaterials('news')}>{tr('Все новости')}<span aria-hidden="true"> ›</span></button>}

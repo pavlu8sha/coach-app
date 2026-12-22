@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CONSENT } from '../lib/consent';
+import { consentFor } from '../lib/consent';
+import { useClub } from '../lib/clubProfile';
+import ClubTextPending from '../ui/ClubTextPending';
 import { useNav, useNavState, useSubEntry } from '../nav';
 import Privacy from './Privacy';
 import { supabase } from '../lib/supabase';
@@ -52,7 +54,7 @@ export default function Link({ onApproved, onOpenStatus }: { onApproved?: () => 
   const policy = Boolean(useSubEntry('policy')); // политика — запись стека: список и согласие остаются
   const [selected, setSelected] = useState<string | null>(null);
   const notified = useRef(false); // «подтверждено» сообщаем родителю экрана один раз, иначе обновление зацикливается
-  const c = CONSENT[lang()];
+  const c = consentFor(useClub(), lang()); // null, пока паспорт клуба не загружен: согласие взять нельзя
 
   // true: список запросов обновлен. report=false: после отправки сбой не выдается за ошибку самой отправки (#761), его показывает вызывающий
   const loadReqs = useCallback(async (report = true): Promise<boolean> => {
@@ -100,6 +102,7 @@ export default function Link({ onApproved, onOpenStatus }: { onApproved?: () => 
   };
 
   const request = async (id: string) => {
+    if (!c) return;
     setError(null);
     setStaleSent(false);
     setBusy(true);
@@ -132,7 +135,7 @@ export default function Link({ onApproved, onOpenStatus }: { onApproved?: () => 
 
   const chosen = found?.find(f => f.player_id === selected) ?? null;
   // В Telegram запрос отправляет главная кнопка Telegram для выбранного ребенка; в браузере — кнопка под списком
-  const native = useMainButton({ text: tr('Отправить запрос'), visible: Boolean(chosen) && agreed, enabled: !busy, loading: busy, onClick: () => selected && void request(selected) });
+  const native = useMainButton({ text: tr('Отправить запрос'), visible: Boolean(chosen) && agreed && Boolean(c), enabled: !busy, loading: busy, onClick: () => selected && void request(selected) });
 
   if (policy) return <Privacy onBack={() => nav.back()} />;
 
@@ -194,7 +197,7 @@ export default function Link({ onApproved, onOpenStatus }: { onApproved?: () => 
       {chosen && (
         <div className="ks-consent">
           <p className="note">{tr('Запрос на привязку:')} <b>{chosen.full_name}</b></p>
-          <label className="check agree">
+          {!c ? <ClubTextPending /> : <label className="check agree">
             <input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} />
             <span>
               {c.agree[0]}
@@ -203,10 +206,10 @@ export default function Link({ onApproved, onOpenStatus }: { onApproved?: () => 
               </button>
               {c.agree[2]}
             </span>
-          </label>
+          </label>}
           {!agreed && <p className="muted note">{tr('Отметьте согласие, чтобы отправить запрос.')}</p>}
           {!native && (
-            <button type="button" className="ks-btn" style={{ marginTop: 12 }} disabled={busy || !agreed} onClick={() => void request(chosen.player_id)}>
+            <button type="button" className="ks-btn" style={{ marginTop: 12 }} disabled={busy || !agreed || !c} onClick={() => void request(chosen.player_id)}>
               {busy ? tr('Отправляю…') : tr('Отправить запрос')}
             </button>
           )}

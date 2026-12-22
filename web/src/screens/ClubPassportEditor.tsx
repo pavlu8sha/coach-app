@@ -96,8 +96,10 @@ export default function ClubPassportEditor({ clubId }: { clubId: string }) {
     }
     if (error) {
       setBusy(false);
+      const botLocked = error.code === '42501' && botOrNull(form.bot) !== botOrNull(base?.bot ?? ''); // 0387: клубов несколько, бот из приложения не меняется
       return setMsg({ ok: false, text: error.code === '22023' ? tr('Сервер не принял данные: проверьте поля.')
         : error.code === '23505' ? tr('Этот код приглашения уже занят другим клубом.')
+        : botLocked ? tr('Бот клуба меняет только владелец приложения. Верните прежнее имя бота и сохраните остальное.')
         : error.code === '42501' ? tr('Нет прав менять паспорт этого клуба.') : tr('Не удалось сохранить. Проверьте связь и повторите.') });
     }
     const saved = toForm({ clubId, title: p.title, shortTitle: p.short_title, logoUrl: p.logo_url, channelUrl: p.channel_url, adminChatUrl: p.admin_chat_url, installmentChatUrl: p.installment_chat_url, botUsername: p.bot_username, inviteCode: p.invite_code, branches });

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { locationOptions } from '../lib/branches';
+import { locationOptions, useBranchNames } from '../lib/branches';
 import { fmtDate } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { useNavState } from '../nav';
@@ -62,6 +62,7 @@ const blankTpl = (cat: string): TplForm => ({ id: null, name: '', category: cat,
 const num = (s: string) => Number(s.replace(/\s/g, '').replace(',', '.'));
 
 export default function OwnerExpenses() {
+  const branchNames = useBranchNames();
   const [month, setMonth] = useNavState('oe.month', tbilisiToday().slice(0, 8) + '01');
   const [catFilter, setCatFilter] = useNavState('oe.cat', '');
   const [showVoided, setShowVoided] = useNavState('oe.voided', false);
@@ -255,7 +256,7 @@ export default function OwnerExpenses() {
                       <label className="field">{tr('Филиал шаблона')}
                         <select value={tplForm.location} onChange={e => setTplForm({ ...tplForm, location: e.target.value })}>
                           <option value="">{tr('Не указан')}</option>
-                          {locationOptions(tplForm.location).map(l => <option key={l} value={l}>{l}</option>)}
+                          {locationOptions(tplForm.location, branchNames).map(l => <option key={l} value={l}>{l}</option>)}
                         </select>
                       </label>
                       <label className="field">{tr('Способ шаблона')}
@@ -344,7 +345,7 @@ export default function OwnerExpenses() {
                   <label className="field">{tr('Филиал')}
                     <select value={form.location} onChange={e => setForm({ ...form, location: e.target.value })}>
                       <option value="">{tr('Не указан')}</option>
-                      {locationOptions(form.location).map(l => <option key={l} value={l}>{l}</option>)}
+                      {locationOptions(form.location, branchNames).map(l => <option key={l} value={l}>{l}</option>)}
                     </select>
                   </label>
                   <label className="field">{tr('Способ оплаты')}

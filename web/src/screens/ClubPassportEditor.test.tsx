@@ -153,6 +153,14 @@ describe('#1236 редактор паспорта клуба', () => {
     expect(dirtyGuard.isDirty()).toBe(true);
   });
 
+  it('этап 4, Б3: клубов несколько, имя бота менять нельзя: понятное сообщение', async () => {
+    fake.rpc.club_profile_save = () => ({ error: { code: '42501', message: 'bot_username locked' } });
+    render(<ClubPassportEditor clubId="club-kickstart" />);
+    type('Бот Telegram', 'other_bot');
+    save();
+    expect(await screen.findByText(/^Бот клуба меняет только владелец приложения/)).toBeInTheDocument();
+  });
+
   it('Б7: пока идет сохранение, кнопка недоступна (одна отправка)', async () => {
     let release!: (v: unknown) => void;
     fake.rpc.club_profile_save = () => new Promise(ok => { release = ok; });

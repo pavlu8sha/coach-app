@@ -1,8 +1,8 @@
--- 0385 #1236 этап 4: создание второго клуба и первого администратора, общий бот только по приглашению,
+-- 0387 #1236 этап 4: создание второго клуба и первого администратора, общий бот только по приглашению,
 -- бот клуба не меняется из приложения при нескольких клубах, требование к форме и версии согласия по клубам
 -- (docs/SECOND_CLUB_LAUNCH_ACCEPTANCE.md: К1–К4, К6–К7, Б1–Б3, Т2, Т5).
--- Тела club_profile_save и equipment_requirement взяты из текущих определений, правки помечены «0385».
--- Откат: db/ops/rollback-0385-second-club-launch.sql. Требует 0362, 0363, 0381.
+-- Тела club_profile_save, equipment_requirement и public_player_card взяты из текущих определений, правки помечены «0387».
+-- Откат: db/ops/rollback-0387-second-club-launch.sql. Требует 0362, 0363, 0381.
 set check_function_bodies = off;
 
 -- К1–К3. Новый клуб с паспортом. Только владелец базы (SQL Editor) и ключ службы.
@@ -228,7 +228,7 @@ begin
   select * into old_row from public.club_profile where club_id = c for update;
   -- Приложение без поля бота (версия до 0361) не стирает его: ключа нет — значение прежнее; null — очистить.
   if not (p ? 'bot_username') then v_bot := old_row.bot_username; end if;
-  -- 0385 (Б3): когда клубов несколько, бот клуба меняет только владелец базы: чужое имя бота закрыло бы вход новым людям другого клуба.
+  -- 0387 (Б3): когда клубов несколько, бот клуба меняет только владелец базы: чужое имя бота закрыло бы вход новым людям другого клуба.
   if v_bot is distinct from old_row.bot_username and (select count(*) from public.clubs) > 1 then
     raise exception 'bot_username locked' using errcode = '42501';
   end if;
@@ -263,11 +263,43 @@ CREATE OR REPLACE FUNCTION public.equipment_requirement()
 AS $function$
   select coalesce(
     (select nullif(trim(value), '') from club_settings where club_id = public.my_club() and key = 'equipment.required_text' and scope = '' limit 1),
--- 0385 (Т5): утверждённый текст Kickstart только его клубу; у другого клуба без своего текста — null (строки на экране нет)
+-- 0387 (Т5): утверждённый текст Kickstart только его клубу; у другого клуба без своего текста — null (строки на экране нет)
     case when (select count(*) from clubs) = 1
            or exists (select 1 from club_profile p where p.club_id = public.my_club() and lower(p.bot_username) = 'kicksapp')
          then E'Тренировочный комплект FC Kickstart обязателен для всех воспитанников: клуб переходит на единую тренировочную экипировку.\nЕсли у ребёнка уже есть старая форма клуба, её можно использовать.' end
   )
 $function$;
+
+-- Т4
+CREATE OR REPLACE FUNCTION public.public_player_card(tok text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare l player_card_links; pl players; pr player_profiles; gname text; d date; res jsonb;
+begin
+  if tok is null or length(tok) < 24 or length(tok) > 200 then return null; end if;
+  select * into l from player_card_links where token_hash = sha256(convert_to(tok, 'UTF8')) and revoked_at is null;
+  if not found then return null; end if;
+  select * into pl from players where id = l.player_id and status = 'active';
+  if not found then return null; end if;
+  if not exists (select 1 from player_guardians g where g.player_id = pl.id and parent_access_ok(g.user_id, pl.id)) then return null; end if;
+  select * into pr from player_profiles where player_id = pl.id;
+  select g.name into gname from groups g where g.id = pl.group_id;
+  d := tbilisi_day(now());
+  res := jsonb_build_object('theme', l.theme);
+  if l.show_first_name and pr.first_name is not null then res := res || jsonb_build_object('first_name', pr.first_name); end if;
+  if l.show_last_name and pr.last_name is not null then res := res || jsonb_build_object('last_name', pr.last_name); end if;
+  if l.show_position and pr.primary_position is not null then res := res || jsonb_build_object('position', pr.primary_position); end if;
+  if l.show_number and pr.jersey_number is not null and pr.jersey_team is not distinct from player_team_of(pl.id)
+     and pr.jersey_season_start = current_season_start(d) then res := res || jsonb_build_object('number', pr.jersey_number); end if;
+  if l.show_group and gname is not null then res := res || jsonb_build_object('group', gname); end if;
+  if l.show_birth_year and pl.birth_date is not null then res := res || jsonb_build_object('birth_year', extract(year from pl.birth_date)::int); end if;
+  -- 0387 (Т4): название клуба нужно странице только у других клубов (у Kickstart ответ прежний)
+  select coalesce(p.short_title, p.title) into gname from club_profile p where p.club_id = pl.club_id and lower(coalesce(p.bot_username, '')) <> 'kicksapp';
+  if gname is not null then res := res || jsonb_build_object('club', gname); end if;
+  return res;
+end $function$;
 
 reset check_function_bodies;

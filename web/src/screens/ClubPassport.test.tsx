@@ -37,7 +37,8 @@ describe('#1236 паспорт клуба на экранах', () => {
     expect(screen.getByRole('link', { name: 'Наш канал' })).toHaveAttribute('href', 'https://t.me/academy_b');
     expect(screen.getByRole('link', { name: 'Центр: Открыть на карте' })).toHaveAttribute('href', 'https://maps.example/center');
     expect(screen.getByText('Парк')).toBeInTheDocument();
-    within(screen.getByRole('group', { name: 'Тренеры' })).getAllByRole('link').forEach(a => expect(a).toHaveAttribute('href', 'https://t.me/academy_b_admin'));
+    // этап 4 (Т3): индивидуальные и вратарские тренировки описаны только для Kickstart, блока «Тренеры» у другого клуба нет
+    expect(screen.queryByRole('group', { name: 'Тренеры' })).toBeNull();
     expect(kickstartLinks()).toEqual([]);
   });
 

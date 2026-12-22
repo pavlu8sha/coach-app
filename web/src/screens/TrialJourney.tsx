@@ -1,7 +1,9 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { lang, tr } from '../i18n';
 import { ClubLink } from '../ui/ClubLinks';
-import { CONSENT } from '../lib/consent';
+import { consentFor } from '../lib/consent';
+import { useClub } from '../lib/clubProfile';
+import ClubTextPending from '../ui/ClubTextPending';
 import { supabase } from '../lib/supabase';
 import { genericKnown, userError } from '../lib/userError';
 import { useNav, useNavStore, useSubEntry } from '../nav';
@@ -57,7 +59,7 @@ export function TrialJourney({ row, admin = false, compact = false, contactActio
   const [joined, setJoined] = useState(day(new Date()));
   const [agreed, setAgreed] = useState(false);
   const [closing, setClosing] = useState(false);
-  const c = CONSENT[lang()];
+  const c = consentFor(useClub(), lang()); // null, пока паспорт клуба не загружен
   const s = row.stage;
   const start = row.starts_at && new Date(row.starts_at);
   const future = !!start && start.getTime() > Date.now();
@@ -167,7 +169,7 @@ export function TrialJourney({ row, admin = false, compact = false, contactActio
 
       {!compact && correctAction}
     </>}
-    {!admin && s === 'enrolled' && (!row.link_state ? <>
+    {!admin && s === 'enrolled' && (!row.link_state ? !c ? <ClubTextPending /> : <>
       <label className="check agree"><input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} />
         <span>{c.agree[0]}<button type="button" className="link-btn" onClick={() => nav.push('policy')}>{c.agree[1]}</button>{c.agree[2]}</span>
       </label>

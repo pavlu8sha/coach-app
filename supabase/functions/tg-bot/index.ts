@@ -29,7 +29,7 @@ const loadClub = () => (SB_URL && SB_KEY && BOT_NAME ? clubCache.get() : Promise
 
 // #1236 этап 2 (Н2–Н3): общий бот остальных клубов — тот же код, свой webhook. Бот определяется секретом webhook,
 // ответы уходят от него же. Секреты: TELEGRAM_SHARED_WEBHOOK_SECRET, TELEGRAM_SHARED_BOT_TOKEN, TELEGRAM_SHARED_BOT_USERNAME
-// (только все три вместе). Паспорт для текстов — клуб человека или клуб из приглашения (shared_bot_club_profile, 0385).
+// (только все три вместе). Паспорт для текстов — клуб человека или клуб из приглашения (shared_bot_club_profile, 0387).
 const SHARED_NAME = (Deno.env.get('TELEGRAM_SHARED_BOT_USERNAME') ?? '').trim().replace(/^@/, '');
 const sharedClub = async (tg: number | undefined, start: string | null) => {
   if (!SB_URL || !SB_KEY || !SHARED_NAME) return null;

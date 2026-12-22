@@ -159,6 +159,17 @@ export function useClub(): ClubProfile | null {
   return s.status === 'ready' ? s.profile : null;
 }
 
+/** Клуб, чьи утвержденные тексты, цены, реквизиты и согласие записаны в коде приложения (Kickstart): клуб этого бота (#1236 этап 4, Т). */
+export const OWN_CONTENT_BOT = 'kicksapp';
+export const isOwnContentBot = (bot: string | null | undefined): boolean => safeBot(bot)?.toLowerCase() === OWN_CONTENT_BOT;
+/** own — тексты Kickstart показываем; other — другой клуб (или паспорта нет); unknown — паспорт еще не загружен, решать рано. */
+export type ClubContent = 'own' | 'other' | 'unknown';
+const contentOf = (s: ClubProfileState | undefined): ClubContent =>
+  s?.status === 'ready' ? (isOwnContentBot(s.profile.botUsername) ? 'own' : 'other') : s?.status === 'empty' ? 'other' : 'unknown';
+export function useClubContent(): ClubContent {
+  return contentOf(useClubProfile());
+}
+
 /** Сброс запомненного паспорта: выход, смена пользователя, тесты. */
 export function resetClubProfileCache(): void {
   generation += 1;

@@ -109,6 +109,17 @@ describe('данные сбора (условия 58, 61)', () => {
     mount('/camp/zima');
     expect(await screen.findByRole('link', { name: 'Открыть в Telegram' })).toHaveAttribute('href', 'https://t.me/club_b_bot?startapp=camp_zima');
   });
+  it('этап 4, Т6: описание Winter Camp только у сбора Kickstart', async () => {
+    api({ ...camp, camp: { ...camp.camp, bot: 'club_b_bot' } });
+    mount('/camp/zima');
+    await screen.findByRole('link', { name: 'Открыть в Telegram' });
+    expect(document.querySelector('img.hero')).toBeNull();
+    document.body.replaceChildren();
+    api(camp);
+    mount('/camp/zima');
+    await screen.findByRole('link', { name: 'Открыть в Telegram' });
+    expect(document.querySelector('img.hero')).not.toBeNull();
+  });
   it('Д7: у клуба без бота кнопки «Открыть в Telegram» нет, текст о записи остается', async () => {
     api({ ...camp, camp: { ...camp.camp, bot: null } });
     mount('/camp/zima');
