@@ -965,7 +965,7 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0277-owner-income-s
   echo "ok - rollback 0277 убрал функцию, абонементы на месте, повторное применение проходит"
 else echo "not ok - rollback 0277 не отработал"; fail=1; fi
 # 0280 (изменение времени тренировки на день): на базе без неё строка 0280 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0280" '0280_schedule_day_change|0310_parent_calendar_cancelled_slot|0356_coach_today_club_match|0318_coach_today|0353_parent_calendar_invited_matches' 0280_schedule_day_change 0318_coach_today 0356_coach_today_club_match
+preflight_partial "без 0280" '0280_schedule_day_change|0310_parent_calendar_cancelled_slot|0356_coach_today_club_match|0318_coach_today|0353_parent_calendar_invited_matches|0390_training_absences' 0280_schedule_day_change 0318_coach_today 0356_coach_today_club_match
 preflight_partial "без 0310" '0310_parent_calendar_cancelled_slot|0353_parent_calendar_invited_matches' 0310_parent_calendar_cancelled_slot
 # 0364 (перевод игрока в другую группу): на базе без неё строка 0364 даёт NOT_APPLIED, preflight не падает.
 preflight_partial "без 0364" '0364_player_transfer_group' 0364_player_transfer_group
@@ -1162,22 +1162,22 @@ revoke execute on function public.owner_me() from authenticated|grant execute on
 ACLCASES
 [ "$(acl_status)" = "APPLIED" ] && [ "$(acl_post)" = "t" ] && echo "ok - 0240: после отката всех выдач снова APPLIED / ok" || { echo "not ok - 0240: после отката выдач не APPLIED ($(acl_status)/$(acl_post))"; fail=1; }
 $PSQL -q -d postgres -c "drop database if exists $acldb"
-# 0390 (домашние видеозадания, #265): без неё строка NOT_APPLIED; откат сохраняет начисленные баллы; повторное применение проходит.
-preflight_partial "без 0390" '0390_homework' 0390_homework
-echo "== rollback 0390 (db/ops/rollback-0390-homework.sql)"
-rb390="${DB}_rb390"
-$PSQL -q -d postgres -c "drop database if exists $rb390" -c "create database $rb390 template $DB"
-st390() { $PSQL -q -At -d "$rb390" -f db/ops/preflight.sql | awk -F'|' '$1 == "0390_homework" {print $3}'; }
-if [ "$(st390)" = "APPLIED" ] \
-   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb390" -f db/ops/rollback-0390-homework.sql >/dev/null 2>&1 \
-   && [ "$(st390)" = "NOT_APPLIED" ] \
-   && [ "$($PSQL -q -At -d "$rb390" -c "select not exists (select 1 from pg_proc where proname like 'homework\_%') and not exists (select 1 from pg_class where relname like 'homework\_%') and exists (select 1 from pg_constraint where conname = 'points_ledger_source_type_check' and pg_get_constraintdef(oid) not like '%homework%')")" = "t" ] \
-   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb390" -f db/migrations/0390_homework.sql >/dev/null 2>&1 \
-   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb390" -f db/migrations/0390_homework.sql >/dev/null 2>&1 \
-   && [ "$(st390)" = "APPLIED" ]; then
-  echo "ok - rollback 0390 убрал таблицы и функции, повторное применение проходит, preflight APPLIED/NOT_APPLIED/APPLIED"
-else echo "not ok - rollback 0390 не отработал"; fail=1; fi
-$PSQL -q -d postgres -c "drop database if exists $rb390"
+# 0396 (домашние видеозадания, #265): без неё строка NOT_APPLIED; откат сохраняет начисленные баллы; повторное применение проходит.
+preflight_partial "без 0396" '0396_homework' 0396_homework
+echo "== rollback 0396 (db/ops/rollback-0396-homework.sql)"
+rb396="${DB}_rb396"
+$PSQL -q -d postgres -c "drop database if exists $rb396" -c "create database $rb396 template $DB"
+st396() { $PSQL -q -At -d "$rb396" -f db/ops/preflight.sql | awk -F'|' '$1 == "0396_homework" {print $3}'; }
+if [ "$(st396)" = "APPLIED" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb396" -f db/ops/rollback-0396-homework.sql >/dev/null 2>&1 \
+   && [ "$(st396)" = "NOT_APPLIED" ] \
+   && [ "$($PSQL -q -At -d "$rb396" -c "select not exists (select 1 from pg_proc where proname like 'homework\_%') and not exists (select 1 from pg_class where relname like 'homework\_%') and exists (select 1 from pg_constraint where conname = 'points_ledger_source_type_check' and pg_get_constraintdef(oid) not like '%homework%')")" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb396" -f db/migrations/0396_homework.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb396" -f db/migrations/0396_homework.sql >/dev/null 2>&1 \
+   && [ "$(st396)" = "APPLIED" ]; then
+  echo "ok - rollback 0396 убрал таблицы и функции, повторное применение проходит, preflight APPLIED/NOT_APPLIED/APPLIED"
+else echo "not ok - rollback 0396 не отработал"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb396"
 for t in db/tests/*_test.sql; do
   echo "== $t"
   out=$($PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f "$t" 2>&1) || { echo "$out"; fail=1; continue; }
@@ -1368,5 +1368,44 @@ if [ "$(st385 0385_club_brand_color)" = APPLIED ] \
   echo "ok - rollback 0385 убрал цвет и функцию, повторное применение дает APPLIED и тест проходит"
 else echo "${out385:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0385 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb385"
+# 0390 («Не придем»): на базе без неё строка NOT_APPLIED; откат убирает функции, но оставляет предупреждения; повторное применение дает APPLIED.
+preflight_partial "без 0390, 0391 и 0392" '0390_training_absences|0391_missed_trainings|0392_child_month' 0390_training_absences 0391_missed_trainings 0392_child_month
+echo "== rollback 0390 (db/ops/rollback-0390-training-absences.sql)"
+rb390="${DB}_rb390"
+$PSQL -q -d postgres -c "drop database if exists $rb390" -c "create database $rb390"
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb390" -f db/tests/setup_local.sql
+for f in db/migrations/*.sql; do
+  $PSQL -q -v ON_ERROR_STOP=1 -d "$rb390" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0390: миграция $f не применилась"; fail=1; }
+done
+st390() { $PSQL -q -At -d "$rb390" -f db/ops/preflight.sql | awk -F'|' '$1 == "0390_training_absences" {print $3}'; }
+if [ "$(st390)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb390" -c "insert into clubs (id, name) values ('00000000-0000-0000-0000-00000000c390', 'К'); insert into players (id, club_id, full_name, status) values ('00000000-0000-0000-0000-00000000d390', '00000000-0000-0000-0000-00000000c390', 'Т', 'active'); insert into training_absences (player_id, day) values ('00000000-0000-0000-0000-00000000d390', date '2027-01-01')" \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb390" -f db/ops/rollback-0390-training-absences.sql >/dev/null 2>&1 \
+   && [ "$(st390)" = NOT_APPLIED ] \
+   && [ "$($PSQL -q -At -d "$rb390" -c "select count(*) from training_absences")" = 1 ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb390" -f db/migrations/0390_training_absences.sql >/dev/null 2>&1 \
+   && [ "$(st390)" = APPLIED ] && [ "$($PSQL -q -At -d "$rb390" -c "select count(*) from training_absences")" = 1 ]; then
+  echo "ok - rollback 0390 убрал функции и сохранил предупреждения, повторное применение дает APPLIED"
+else echo "not ok - rollback 0390 не отработал ($(st390))"; fail=1; fi
+# 0391 («Давно не были»): откат убирает функцию, повторное применение возвращает APPLIED.
+st391() { $PSQL -q -At -d "$rb390" -f db/ops/preflight.sql | awk -F'|' '$1 == "0391_missed_trainings" {print $3}'; }
+if [ "$(st391)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb390" -f db/ops/rollback-0391-missed-trainings.sql >/dev/null 2>&1 \
+   && [ "$(st391)" = NOT_APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb390" -f db/migrations/0391_missed_trainings.sql >/dev/null 2>&1 \
+   && [ "$(st391)" = APPLIED ]; then
+  echo "ok - rollback 0391 убрал функцию, повторное применение дает APPLIED"
+else echo "not ok - rollback 0391 не отработал ($(st391))"; fail=1; fi
+# 0392 («Месяц ребенка»): откат убирает функции и сохраняет слова тренеров.
+st392() { $PSQL -q -At -d "$rb390" -f db/ops/preflight.sql | awk -F'|' '$1 == "0392_child_month" {print $3}'; }
+if [ "$(st392)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb390" -c "insert into player_month_notes (player_id, month, note) values ('00000000-0000-0000-0000-00000000d390', date '2027-01-01', 'Слово')" \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb390" -f db/ops/rollback-0392-child-month.sql >/dev/null 2>&1 \
+   && [ "$(st392)" = NOT_APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb390" -f db/migrations/0392_child_month.sql >/dev/null 2>&1 \
+   && [ "$(st392)" = APPLIED ] && [ "$($PSQL -q -At -d "$rb390" -c "select count(*) from player_month_notes")" = 1 ]; then
+  echo "ok - rollback 0392 убрал функции и сохранил слова тренеров, повторное применение дает APPLIED"
+else echo "not ok - rollback 0392 не отработал ($(st392))"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb390"
 $PSQL -q -d postgres -c "drop database if exists $DB"
 [ "$fail" = 0 ] && echo "Все тесты доступа прошли" || { echo "ЕСТЬ ПАДЕНИЯ"; exit 1; }

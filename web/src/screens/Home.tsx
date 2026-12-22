@@ -11,6 +11,9 @@ import Link, { HideWhen, useLinkPolicyOpen } from './Link';
 import LinkOnboarding from './LinkOnboarding';
 import LinkStatus, { STATUS, type Req } from './LinkStatus';
 import { Failure, Loading } from './Message';
+import ChildMonth, { lastFullMonth, loadChildMonth } from './ChildMonth';
+import { hasMonthData } from '../lib/monthCard';
+import { monthLabel } from '../lib/pointsLedger';
 import ParentCamps from './ParentCamps';
 import PlayerProfile from './PlayerProfile';
 import HomeworkFamily, { useHomeworkForFamily } from './HomeworkFamily';
@@ -23,10 +26,11 @@ interface Child {
   group: string | null;
   played: number;
   goals: number;
+  month: string | null; // последний закончившийся месяц, если за него есть что показать (0392)
 }
 
 // Карточка ребенка: имя, группа, сыгранные матчи и вход в профиль (баллы — во вкладке «Баллы» профиля). Других детей здесь нет.
-function ChildCard({ c, onProfile, onHomework }: { c: Child; onProfile: () => void; onHomework?: () => void }) {
+function ChildCard({ c, onProfile, onMonth, onHomework }: { c: Child; onProfile: () => void; onMonth: () => void; onHomework?: () => void }) {
   const groupId = useId();
   return (
     <section className="ks-card ks-kid" aria-label={c.name}>
@@ -44,8 +48,13 @@ function ChildCard({ c, onProfile, onHomework }: { c: Child; onProfile: () => vo
         <div><dt>{tr('Сыгранные матчи')}</dt><dd>{c.played}</dd></div>
         <div><dt>{tr('Голы')}</dt><dd>{c.goals}</dd></div>
       </dl>
+      {c.month && (
+        <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} onClick={onMonth} aria-label={tr('Итоги: {month}, {name}', { month: monthLabel(c.month), name: c.name })}>
+          {tr('Итоги: {month}', { month: monthLabel(c.month) })}
+        </button>
+      )}
       {onHomework && (
-        <button type="button" className="ks-btn secondary" style={{ marginTop: 12 }} onClick={onHomework} aria-label={tr('Домашние задания: {name}', { name: c.name })}>
+        <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} onClick={onHomework} aria-label={tr('Домашние задания: {name}', { name: c.name })}>
           {tr('Домашние задания')}
         </button>
       )}
@@ -70,6 +79,7 @@ export default function Home({ isAdmin = false, onGuest, onChangeRole }: { isAdm
   const campsEntry = useSubEntry('hm.camps'); // сборы родителя (#470, условие 49)
   const campsOpen = Boolean(campsEntry);
   const profileEntry = useSubEntry('hm.profile'); // профиль выбранного ребенка (#266, П1.1)
+  const monthEntry = useSubEntry('hm.month'); // итоги месяца ребенка (0392)
   const homeworkEntry = useSubEntry('hm.homework'); // домашние видеозадания выбранного ребенка (#265)
   const homework = useHomeworkForFamily();
   const wasStatus = useRef(false);
@@ -128,7 +138,9 @@ export default function Home({ isAdmin = false, onGuest, onChangeRole }: { isAdm
         if (rq.error && !kids.length) return setError(errMsg(rq.error));
         // Серверный агрегат по каждому ребенку: не зависит от лимита PostgREST и не читает все строки на клиенте.
         // Доступ к match_players остается под RLS: чужие карточки родитель не получает.
-        const totals = await supabase.rpc('parent_match_totals');
+        // Итоги месяца (0392) грузятся вместе со статистикой, чтобы кнопка не появлялась рывком; сбой оставляет главную как раньше, без кнопки
+        const month = lastFullMonth();
+        const [totals, months] = await Promise.all([supabase.rpc('parent_match_totals'), Promise.all(kids.map(k => loadChildMonth(k.id, month)))]);
         if (cancelled) return;
         if (totals.error) return setError(errMsg(totals.error));
         const byPlayer = new Map(
@@ -142,9 +154,9 @@ export default function Home({ isAdmin = false, onGuest, onChangeRole }: { isAdm
         setReqsError(Boolean(rq.error));
         setPendingConsents(pc.items);
         setChildren(
-          kids.map(k => {
+          kids.map((k, i) => {
             const t = byPlayer.get(k.id);
-            return { ...k, played: t?.played ?? 0, goals: t?.goals ?? 0 };
+            return { ...k, played: t?.played ?? 0, goals: t?.goals ?? 0, month: hasMonthData(months[i].data) ? month : null };
           }),
         );
       } finally {
@@ -158,6 +170,7 @@ export default function Home({ isAdmin = false, onGuest, onChangeRole }: { isAdm
   if (!children) return <Loading />;
   if (statusOpen) return <LinkStatus onBack={() => nav.back()} />;
   if (profileEntry?.params.pid) return <PlayerProfile key={profileEntry.params.pid} playerId={profileEntry.params.pid} onBack={() => nav.back()} />;
+  if (monthEntry?.params.pid) return <ChildMonth key={monthEntry.params.pid} playerId={monthEntry.params.pid} onBack={() => nav.back()} />;
   if (homeworkEntry?.params.pid) return <HomeworkFamily key={homeworkEntry.params.pid} playerId={homeworkEntry.params.pid} onBack={() => nav.back()} />;
   if (campsOpen) return <ParentCamps onBack={() => nav.back()} openSlug={campsEntry?.params.open ?? null} />;
 
@@ -196,7 +209,8 @@ export default function Home({ isAdmin = false, onGuest, onChangeRole }: { isAdm
       <HideWhen hide={policyOpen}>
         <h1>{children.length > 1 ? tr('Мои дети') : tr('Мой ребенок')}</h1>
         {children.map(c => (
-          <ChildCard c={c} key={c.id} onProfile={() => nav.push('hm.profile', { pid: c.id })} onHomework={homework ? () => nav.push('hm.homework', { pid: c.id }) : undefined} />
+          <ChildCard c={c} key={c.id} onProfile={() => nav.push('hm.profile', { pid: c.id })} onMonth={() => nav.push('hm.month', { pid: c.id })}
+            onHomework={homework ? () => nav.push('hm.homework', { pid: c.id }) : undefined} />
         ))}
       </HideWhen>
       {addMore ? (

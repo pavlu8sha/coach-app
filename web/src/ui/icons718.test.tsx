@@ -10,15 +10,15 @@ import { BottomNav, ListRow } from './components';
 const DICT: Record<string, string> = {
   sessions: 'clipboard-check', players: 'users', money: 'wallet', cmatches: 'trophy', clubevents: 'ticket', requests: 'inbox',
   ind: 'user', extra: 'dumbbell', schedule: 'calendar', equip: 'package', camps: 'tent', photos: 'image', content: 'book-open',
-  leads: 'user-plus', stats: 'chart', tlog: 'clock', points: 'star', coaches: 'user-round-cog', prices: 'tag', payinfo: 'wallet-cards',
+  leads: 'user-plus', stats: 'chart', tlog: 'clock', points: 'star', missed: 'user-minus', coaches: 'user-round-cog', prices: 'tag', payinfo: 'wallet-cards',
   club: 'settings', pstart: 'calendar-clock', pcheck: 'list-check', homework: 'video', menu: 'sliders-horizontal',
 };
 
 describe('словарь иконок разделов администратора (#718, I1)', () => {
-  it('все 25 разделов получают назначенную иконку, все различны', () => {
-    expect(SECTIONS).toHaveLength(25);
+  it('все 26 разделов получают назначенную иконку, все различны', () => {
+    expect(SECTIONS).toHaveLength(26);
     for (const s of SECTIONS) expect(s.icon, s.id).toBe(DICT[s.id]);
-    expect(new Set(SECTIONS.map(s => s.icon)).size).toBe(25);
+    expect(new Set(SECTIONS.map(s => s.icon)).size).toBe(26);
   });
 
   it('«Настройки клуба» и «Меню», «Фото клуба» и «Индивидуальные» различаются', () => {

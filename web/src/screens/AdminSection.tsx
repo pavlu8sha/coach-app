@@ -16,6 +16,7 @@ import HomeworkStaff from './HomeworkStaff';
 import Individual from './Individual';
 import Leads from './Leads';
 import MenuSettings from './MenuSettings';
+import MissedTrainings from './MissedTrainings';
 import Money from './Money';
 import OwnerExpenses from './OwnerExpenses';
 import OwnerPayRates from './OwnerPayRates';
@@ -54,6 +55,7 @@ export default function AdminSection({ id, groups, onMenuChanged }: { id: Sectio
     case 'stats': return <Stats />;
     case 'tlog': return <TrainerLog />;
     case 'points': return <Group groups={groups} />;
+    case 'missed': return <MissedTrainings />; // право проверяет сервер (0391)
     case 'homework': return <HomeworkStaff groups={groups} />;
     case 'coaches': return <Coaches />;
     case 'prices': return <AdminPrices />;
