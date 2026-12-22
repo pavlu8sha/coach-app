@@ -1086,6 +1086,14 @@ with m(migration, applied) as (values
       )
     )
   )),
+  ('0387_player_card_link_photo', (
+    exists (select from pg_catalog.pg_attribute where attrelid = to_regclass('public.player_card_links') and attname = 'show_photo' and not attisdropped)
+    and exists (select from pg_catalog.pg_proc where oid = to_regprocedure('public.public_player_card(text)') and prosrc like '%l.show_photo%' and prosrc like '%player_photos%')
+    and exists (select from pg_catalog.pg_proc where oid = to_regprocedure('public.pcl_fields_ok(jsonb)') and prosrc like '%''photo''%')
+    and exists (select from pg_catalog.pg_proc where oid = to_regprocedure('public.player_card_link_set(uuid,jsonb)') and prosrc like '%show_photo%')
+    and exists (select from pg_catalog.pg_proc where oid = to_regprocedure('public.player_card_link_create(uuid,jsonb)') and prosrc like '%show_photo%')
+    and exists (select from pg_catalog.pg_proc where oid = to_regprocedure('public.player_card_link_get(uuid)') and prosrc like '%show_photo%')
+  )),
   ('0356_coach_today_club_match', exists (
     select from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.coach_today_club_match()')
       and (select pg_catalog.count(*) from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='coach_today_club_match')=1
@@ -1142,6 +1150,10 @@ overrides(migration, status) as (
     when coalesce((select applied from m where migration='0364_player_transfer_group'),false) then 'APPLIED'
     when exists (select 1 from pg_catalog.pg_proc p where p.pronamespace='public'::pg_catalog.regnamespace
       and p.proname in ('player_transfer_group','player_save_group_checked')) then 'UNKNOWN'
+    else 'NOT_APPLIED' end
+  union all select '0387_player_card_link_photo', case
+    when coalesce((select applied from m where migration='0387_player_card_link_photo'),false) then 'APPLIED'
+    when exists (select from pg_catalog.pg_attribute where attrelid = to_regclass('public.player_card_links') and attname = 'show_photo' and not attisdropped) then 'UNKNOWN'
     else 'NOT_APPLIED' end
   union all select '0356_coach_today_club_match', case
     when coalesce((select applied from m where migration='0356_coach_today_club_match'),false)

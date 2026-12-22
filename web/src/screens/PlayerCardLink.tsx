@@ -6,12 +6,13 @@ import type { CardTheme } from '../lib/playerCard';
 import { tr } from '../i18n';
 
 // Публичная ссылка на карточку (К3, docs/PLAYER_CARD_PUBLIC_ACCEPTANCE.md П2.3–П2.4). Видит только родитель.
-// Публично только выбранные поля: имя (без фамилии), позиция, номер, группа, год рождения. Токен показывается один раз.
-type Fields = { first_name: boolean; last_name: boolean; position: boolean; number: boolean; group: boolean; birth_year: boolean };
-const NONE: Fields = { first_name: false, last_name: false, position: false, number: false, group: false, birth_year: false };
+// Публично только выбранные поля: имя (без фамилии), позиция, номер, группа, год рождения, фото (0387, по умолчанию выключено). Токен показывается один раз.
+type Fields = { first_name: boolean; last_name: boolean; position: boolean; number: boolean; group: boolean; birth_year: boolean; photo: boolean };
+const NONE: Fields = { first_name: false, last_name: false, position: false, number: false, group: false, birth_year: false, photo: false };
 const LABELS: { k: keyof Fields; label: string }[] = [
   { k: 'first_name', label: tr('Имя') }, { k: 'last_name', label: tr('Фамилия') }, { k: 'position', label: tr('Позиция') }, { k: 'number', label: tr('Номер') },
   { k: 'group', label: tr('Группа') }, { k: 'birth_year', label: tr('Год рождения') },
+  { k: 'photo', label: tr('Фото') },
 ];
 type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; active: boolean; fields: Fields; theme: string };
 
@@ -20,7 +21,7 @@ const anyOn = (f: Fields) => Object.values(f).some(Boolean);
 
 const EMPTY_NOTE: Record<keyof Fields, string> = {
   first_name: tr('— не заполнено в профиле'), last_name: tr('— не заполнена в профиле'), position: tr('— не заполнена в профиле'), number: tr('— нет номера на этот сезон'),
-  group: tr('— не указана'), birth_year: tr('— не указан'),
+  group: tr('— не указана'), birth_year: tr('— не указан'), photo: tr('— фото не загружено'),
 };
 
 /** filled: есть ли у игрока данные для поля (из профиля). Без него пометок нет. Пустое поле выбрать можно, на странице его просто не будет. */
