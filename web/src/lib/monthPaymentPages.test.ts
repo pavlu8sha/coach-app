@@ -12,12 +12,17 @@ describe('Полнота отчета за месяц', () => {
     expect(read.mock.calls.map(([from]) => from)).toEqual([0, 2]);
   });
 
-  it.each([page(null), page(3), page(3, '2'), page(4, '3'), page(3, '3', '4')])(
+  it.each([page(null), page(3), page(3, '2'), page(4, '3'), page(3, '3', '4'), page(3, ''), page(3, '2', '3')])(
     'не выдает частичный итог при нестабильной выборке %j', async last => {
       const read = async (from: number) => from ? last : page(3, '1', '2');
       await expect(monthPaymentPages(read, () => true)).rejects.toThrow();
     },
   );
+
+  it('проверяет уникальность и ID даже на единственной странице', async () => {
+    await expect(monthPaymentPages(async () => page(2, 'a', 'a'), () => true)).rejects.toThrow();
+    await expect(monthPaymentPages(async () => page(1, ''), () => true)).rejects.toThrow();
+  });
 
   it('при смене месяца останавливает дальнейшую загрузку', async () => {
     const read = vi.fn(async () => page(3, '1'));

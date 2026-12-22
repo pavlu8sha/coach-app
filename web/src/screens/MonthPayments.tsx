@@ -1,12 +1,14 @@
 import { monthPaymentPages } from '../lib/monthPaymentPages';
-import { tbilisiToday as today } from '../lib/campAttention';
+import { tbilisiToday } from '../lib/campAttention';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { hasSubscription, sortGroups, errMsg } from '../lib/coach';
+import { useGroupOrder } from '../lib/groupOrder';
+import { groupHasSubscription, today, errMsg } from '../lib/coach';
 import { settingNumber, settingNumberError, useClubSettings } from '../lib/clubSettings';
 import { BAR_COLOR, payBarTone } from '../lib/seasonStats';
 import { isMissingColumn, perVisitMonth, type PayMode } from '../lib/payMode';
 import { DEBT_START } from '../lib/debtSeason';
 import { supabase } from '../lib/supabase';
+import { usePaymentIntakeBranch } from '../ui/PaymentIntakeBranch';
 import { addPayment, paymentError, DUPLICATE_PAYMENT_NOTE } from '../lib/paymentAdd';
 import { EmptyState, Pill, SearchInput, SwitchRow } from '../ui/components';
 import { CLOSURE_LABELS, closureFlags, useClosure, type ClosureKind } from '../ui/ClosureSheet';
@@ -14,7 +16,7 @@ import { Failure, Loading } from './Message';
 import { useNavState } from '../nav';
 import { tr } from '../i18n';
 
-interface Group { id: string; name: string }
+interface Group { id: string; name: string; has_subscription?: boolean | null }
 export interface Player { id: string; full_name: string }
 interface Price { group_id: string | null; amount: number; valid_from: string; valid_to: string | null }
 // Заглушка миграции 0100 для закрытий, сделанных до появления причины: настоящей причины нет, не показываем
@@ -54,7 +56,8 @@ export function inMonth<T extends { id: string }>(all: T[], month: string, curre
 
 // «Оплаты»: весь клуб за месяц — итоги плиткой, группы раскрываются списком игроков (как в старом приложении). Журнал платежей только добавляется.
 export default function MonthPayments() {
-  const localDate = today();
+  const { sortGroups } = useGroupOrder();
+  const localDate = tbilisiToday();
   const currentMonth = localDate.slice(0, 7) + '-01';
   const months = useMemo(() => {
     const out: string[] = [];
@@ -80,9 +83,11 @@ export default function MonthPayments() {
   const [players, setPlayers] = useState<Pl[] | null>(null);
   const [paid, setPaid] = useState<Map<string, number>>(new Map());
   const [subs, setSubs] = useState<Map<string, Sub>>(new Map());
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ key: string; text: string } | null>(null);
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [noMode, setNoMode] = useState(false); // режим оплаты («за визит») не загрузился: суммы долга не рассчитываются (#701)
   const [reload, setReload] = useState(0);
+  const requestKey = `${month}|${currentMonth}|${reload}`;
   const [note, setNote] = useState<string | null>(null);
   const [openId, setOpenId] = useNavState<string | null>('mp.open', null);
   const [q, setQ] = useNavState('mp.q', ''); // поиск на диск не пишем: в нем могут быть имена детей
@@ -92,11 +97,12 @@ export default function MonthPayments() {
     if (!settings.loaded) return;
     let alive = true;
     setPlayers(null);
+    setError(null);
     const activeRequest = () => alive;
     const exact = { count: 'exact' } as const;
     void (async () => {
       const [g, prices, pl, pay, sb] = await Promise.all([
-        monthPaymentPages((a, b) => supabase.from('groups').select('id, name', exact)
+        monthPaymentPages((a, b) => supabase.from('groups').select('id, name, has_subscription', exact)
           .order('name').order('id').range(a, b), activeRequest),
         monthPaymentPages((a, b) => supabase.from('prices').select('id, group_id, amount, valid_from, valid_to', exact)
           .eq('kind', 'subscription').order('id').range(a, b), activeRequest),
@@ -108,7 +114,7 @@ export default function MonthPayments() {
           .eq('month', month).order('id').range(a, b), activeRequest),
       ]);
       if (!alive) return;
-      const groups = (g as Group[]).filter(x => hasSubscription(x.name));
+      const groups = (g as Group[]).filter(groupHasSubscription);
       const ok = new Set(groups.map(x => x.id));
       const m = new Map<string, number>();
       pay.forEach(x => m.set(x.player_id, (m.get(x.player_id) ?? 0) + Number(x.amount)));
@@ -122,14 +128,13 @@ export default function MonthPayments() {
       // 0200: игрок «Платит за визит» в этом месяце не в списке абонементов (оплата по визитам), если за месяц у него нет платежей; ошибка чтения колонок (нет миграции) = как раньше
       // 0229: после возврата на абонемент период «за визит» тоже учитывается (pay_mode_until); без миграции колонки нет — читаем только per_visit
       let modeFailed = false;
-      const modeError = (e: unknown) => {
-        if (!isMissingColumn(e as { message?: string })) modeFailed = true;
-        return [];
-      };
-      const pmA = await monthPaymentPages((a, b) => supabase.from('players').select('id, pay_mode, pay_mode_from', exact)
-        .eq('pay_mode', 'per_visit').order('id').range(a, b), activeRequest).catch(modeError);
-      const pmB = await monthPaymentPages((a, b) => supabase.from('players').select('id, pay_mode, pay_mode_from, pay_mode_until', exact)
-        .gt('pay_mode_until', '1900-01-01').order('id').range(a, b), activeRequest).catch(modeError);
+      const modeError = () => { modeFailed = true; return []; };
+      const legacyMode = <T extends { id: string }>(a: number, page: { data: T[] | null; error: { message?: string; code?: string } | null; count: number | null }) =>
+        a === 0 && isMissingColumn(page.error) ? { data: [] as T[], error: null, count: 0 } : page;
+      const pmA = await monthPaymentPages(async (a, b) => legacyMode(a, await supabase.from('players').select('id, pay_mode, pay_mode_from', exact)
+        .eq('pay_mode', 'per_visit').order('id').range(a, b)), activeRequest).catch(modeError);
+      const pmB = await monthPaymentPages(async (a, b) => legacyMode(a, await supabase.from('players').select('id, pay_mode, pay_mode_from, pay_mode_until', exact)
+        .gt('pay_mode_until', '1900-01-01').order('id').range(a, b)), activeRequest).catch(modeError);
       const pmRows = [...pmA, ...pmB] as (PayMode & { id: string })[];
       const perVisit = new Set(pmRows.filter(x => perVisitMonth(x, month) && (m.get(x.id) ?? 0) <= 0).map(x => x.id));
       const active = pl.map(inGroup).filter(x => ok.has(x.group_id) && !perVisit.has(x.id));
@@ -141,24 +146,26 @@ export default function MonthPayments() {
         const ids = gone.slice(i, i + 80);
         const ex = await monthPaymentPages((a, b) => supabase.from('players').select('id, full_name, group_id', exact)
           .in('id', ids).order('id').range(a, b), activeRequest);
+        if (ex.length !== ids.length || ex.some(x => !ids.includes(x.id))) throw new Error('incomplete report');
         extra.push(...ex.map(inGroup).filter(x => ok.has(x.group_id)));
       }
       if (!alive) return;
-      setGroups(sortGroups(groups));
+      setGroups(groups);
       setPrices(prices.map(x => ({ ...x, amount: Number(x.amount) })));
       setPaid(m);
       setSubs(new Map(sb.map(x => [x.player_id, x])));
       setNoMode(modeFailed);
+      setLoadedKey(requestKey);
       setPlayers(inMonth([...active, ...extra].sort((a, b) => a.full_name.localeCompare(b.full_name)), month, currentMonth, withSub, withPay));
     })().catch(e => {
       if (!alive) return;
       alive = false;
-      setError(errMsg(e));
+      setError({ key: requestKey, text: errMsg(e) });
     });
     return () => { alive = false; };
-  }, [month, currentMonth, reload, settings.loaded]);
+  }, [month, currentMonth, reload, settings.loaded, requestKey]);
 
-  if (error) return <Failure title={tr('Не удалось загрузить оплаты')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
+  if (error?.key === requestKey) return <Failure title={tr('Не удалось загрузить оплаты')} text={error.text} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   const tariffOf = (p: Pl) => tariffFor(prices, p.group_id, month);
   const gotOf = (p: Pl) => paid.get(p.id) ?? 0;
   const done = (p: Pl) => {
@@ -187,8 +194,8 @@ export default function MonthPayments() {
         <SwitchRow id="md" label={tr('Только должники')} checked={onlyDebt} onChange={setOnlyDebt} />
       </div>
       <SearchInput value={q} onChange={setQ} placeholder={tr('Поиск по ФИ')} label={tr('Поиск по ФИ')} />
-      {note && <p className="ks-muted" role="status">{note}</p>}
-      {!players ? <Loading /> : (
+      {note && <p className="ks-muted" role="status">{tr(note)}</p>}
+      {!players || loadedKey !== requestKey || !settings.loaded ? <Loading /> : (
         <>
           {noMode && (
             <div className="ks-card" role="alert" style={{ marginBottom: 12 }}>
@@ -203,7 +210,7 @@ export default function MonthPayments() {
             <div className="ks-tile"><b>{tr('Оплатили')}</b>{noMode ? tr('Не рассчитано') : tr('{nPaid} из {allN}', { nPaid, allN: all.length })}</div>
             <div className="ks-tile"><b>{tr('Должников')}</b>{noMode ? tr('Не рассчитано') : all.length - nPaid}</div>
           </div>
-          {groups.map(g => {
+          {sortGroups(groups).map(g => {
             const gp = all.filter(x => x.group_id === g.id);
             const shown = gp.filter(x => (!onlyDebtNow || !done(x)) && (!needle || x.full_name.toLowerCase().includes(needle)));
             if (!shown.length) return null;
@@ -235,6 +242,7 @@ export default function MonthPayments() {
 }
 
 export function Row({ player, title, month, tariff, got, sub, paidUp, uncalc = false, advance = false, open, onOpen, onSaved }: { player: Player; title?: string; month: string; tariff: number | null; got: number; sub?: Sub; paidUp: boolean; uncalc?: boolean; advance?: boolean; open: boolean; onOpen: () => void; onSaved: (note?: string) => void }) {
+  const intake = usePaymentIntakeBranch(open && !uncalc ? player.id : null);
   const [amount, setAmount] = useState(String(Math.max((tariff ?? 0) - got, 0) || ''));
   const [date, setDate] = useState(today());
   const [method, setMethod] = useState('');
@@ -256,9 +264,11 @@ export function Row({ player, title, month, tariff, got, sub, paidUp, uncalc = f
     if (!method) return setErr(tr('Выберите способ оплаты.'));
     if (!amount.trim() || !Number.isFinite(num) || num === 0 || Math.abs(num) > 100000) return setErr(tr('Введите сумму (не ноль).'));
     if (date > today()) return setErr(tr('Дата платежа не может быть в будущем.'));
+    const selected = await intake.resolve();
+    if (!selected) return setErr(intake.problem);
     setBusy(true);
     setErr(null);
-    const r = await addPayment({ player_id: player.id, amount: num, paid_on: date, for_month: month, method });
+    const r = await addPayment({ player_id: player.id, amount: num, paid_on: date, for_month: month, method }, { branch: selected.branch });
     setBusy(false);
     if (r.error) return setErr(paymentError(r.error));
     onSaved(r.warning ?? (r.duplicate ? DUPLICATE_PAYMENT_NOTE : undefined));
@@ -283,6 +293,7 @@ export function Row({ player, title, month, tariff, got, sub, paidUp, uncalc = f
             <label className="field">{tr('Дата')}<input type="date" value={date} max={today()} onChange={e => setDate(e.target.value)} /></label>
             <label className="field">{tr('Способ')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option>{METHODS.map(m => <option key={m}>{m}</option>)}</select></label>
           </div>
+          {intake.field}
           {err && <p className="error">{err}</p>}
           <button type="button" className="ks-btn" disabled={busy} onClick={() => void save()}>{tr('Записать платеж')}</button>
           <p className="ks-muted" style={{ fontSize: 13, marginTop: 6 }}>{tr('Запись нельзя изменить или удалить: ошибку исправляют записью с минусом.')}</p>

@@ -16,12 +16,13 @@ export async function monthPaymentPages<T extends { id: string }>(
   do {
     if (!active()) throw new Error('cancelled');
     const { data, error, count } = await read(rows.length, rows.length + 499);
+    if (!active()) throw new Error('cancelled');
     if (error) throw error;
-    if (!data || count == null || !Number.isSafeInteger(count) || count < 0 ||
+    if (!Array.isArray(data) || data.length > 500 || count == null || !Number.isSafeInteger(count) || count < 0 ||
         (total !== undefined && total !== count) || rows.length + data.length > count ||
         (!data.length && rows.length < count)) throw new Error('incomplete report');
     total = count;
-    if (count > data.length) {
+    {
       for (const row of data) {
         if (!row.id || seen.has(row.id)) throw new Error('inconsistent pages');
         seen.add(row.id);

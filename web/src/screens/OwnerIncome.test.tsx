@@ -57,7 +57,7 @@ describe('Экран «Поступления» владельца', () => {
     await screen.findByText('По источникам');
     expect(screen.getByText('Поступления 200 ₾ · возвраты -100 ₾')).toBeInTheDocument();
     expect(screen.getByText('Оплатил январь в декабре')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Период' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Период' }));
     await waitFor(() => expect(screen.queryByText('Поступления 200 ₾ · возвраты -100 ₾')).toBeNull());
     expect(await screen.findByText('Поступления 250 ₾ · возвраты -50 ₾')).toBeInTheDocument();
     expect(screen.getByText('Оплатил январь в декабре')).toBeInTheDocument();
@@ -159,7 +159,7 @@ describe('Экран «Поступления» владельца', () => {
     setup();
     open();
     await screen.findByText('По источникам');
-    fireEvent.click(screen.getByRole('tab', { name: 'Период' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Период' }));
     const n0 = fake.rpcCalls('owner_income_summary').length;
     fireEvent.change(screen.getByLabelText('С'), { target: { value: '2026-12-20' } });
     fireEvent.change(screen.getByLabelText('По'), { target: { value: '2026-12-10' } });
@@ -176,7 +176,7 @@ describe('Экран «Поступления» владельца', () => {
     setup();
     open();
     await screen.findByText('По источникам');
-    fireEvent.click(screen.getByRole('tab', { name: 'Период' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Период' }));
     fireEvent.change(screen.getByLabelText('С'), { target: { value: '2026-12-20' } });
     fireEvent.change(screen.getByLabelText('По'), { target: { value: '2026-12-10' } });
     expect(await screen.findByText('Конец периода раньше начала.')).toBeInTheDocument();
@@ -197,7 +197,7 @@ describe('Экран «Поступления» владельца', () => {
     fake.rpc.owner_income_month_summary = async () => { await gate; return summary; };
     fake.rpc.owner_income_list = async () => { await gate; return listOf([row(1)]); };
     open();
-    fireEvent.click(await screen.findByRole('tab', { name: 'Период' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Период' }));
     fireEvent.change(screen.getByLabelText('С'), { target: { value: '2026-12-20' } });
     fireEvent.change(screen.getByLabelText('По'), { target: { value: '2026-12-10' } });
     expect(await screen.findByText('Конец периода раньше начала.')).toBeInTheDocument();
@@ -219,7 +219,7 @@ describe('Экран «Поступления» владельца', () => {
     open();
     await screen.findByText('Игрок 50');
     fireEvent.click(screen.getByRole('button', { name: 'Показать еще' }));
-    fireEvent.click(screen.getByRole('tab', { name: 'Период' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Период' }));
     fireEvent.change(screen.getByLabelText('С'), { target: { value: '2026-12-20' } });
     fireEvent.change(screen.getByLabelText('По'), { target: { value: '2026-12-10' } });
     await screen.findByText('Конец периода раньше начала.');
@@ -232,7 +232,7 @@ describe('Экран «Поступления» владельца', () => {
     setup();
     open();
     await screen.findByText('По источникам');
-    fireEvent.click(screen.getByRole('tab', { name: 'Отмены и возвраты' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Отмены и возвраты' }));
     await waitFor(() => expect(fake.rpcCalls('owner_income_list').at(-1)).toMatchObject({ p_direction: 'reversal', p_offset: 0 }));
   });
 
@@ -258,7 +258,7 @@ describe('Экран «Поступления» владельца', () => {
       return listOf([row(7, { direction: 'reversal', amount: -5, player_name: 'Свежий' })]);
     };
     open();
-    fireEvent.click(await screen.findByRole('tab', { name: 'Отмены и возвраты' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Отмены и возвраты' }));
     await screen.findByText('Свежий');
     await act(async () => { slow(listOf([row(8, { player_name: 'Устаревший' })])); await new Promise(r => setTimeout(r, 20)); });
     expect(screen.queryByText('Устаревший')).toBeNull();
@@ -418,6 +418,7 @@ describe('Экран «Поступления»: разрезы (PR-D)', () => {
     expect(screen.getByText('Isani')).toBeInTheDocument();      // два написания слились в одну строку
     expect(screen.getAllByText('Isani')).toHaveLength(1);
     expect(screen.getByText('Филиал не определен')).toBeInTheDocument();
+    expect(screen.getByText(/по текущей группе игрока/)).toHaveTextContent('на момент приема платежа');
     expect(screen.getByText(/индивидуальные занятия и мероприятия филиала не имеют/)).toBeInTheDocument();
   });
   it('Р11: если во всех строках филиала нет, экран пишет, что филиалов в данных нет', async () => {
@@ -480,6 +481,12 @@ describe('Экран «Поступления»: разрезы (PR-D)', () => {
     fake.rpc.owner_income_subscriptions = () => ({ month: today().slice(0, 8) + '01', count: 3, due_sum: 450, paid_sum: 230, paid_count: 1, partial_count: 1, unpaid_count: 1, closed_count: 1, other_paid_sum: 40, paid_in_month_for_other_sum: 150, paid_for_month_outside_sum: 150 });
     render(<NavProvider initial="x"><NavRoot root="x"><OwnerIncome /></NavRoot></NavProvider>);
     await screen.findByText(/^Абонементы за /);
+    const subscription = screen.getByRole('region', { name: 'За месяц абонемента' });
+    expect(within(subscription).getByText('230 ₾')).toBeInTheDocument();
+    const payments = await screen.findByRole('region', { name: 'По дате оплаты' });
+    expect(within(payments).getByRole('heading', { level: 2 })).toHaveTextContent('По дате оплаты');
+    expect(within(payments).queryByText('230 ₾')).toBeNull();
+    expect(within(payments).getByText(/учитывается дата платежа/)).toBeInTheDocument();
     expect(fake.rpcCalls('owner_income_subscriptions')[0]).toEqual({ p_month: today().slice(0, 8) + '01' });
     expect(screen.getByText('Оплачено полностью')).toBeTruthy();
     expect(screen.getByText('Не оплачено')).toBeTruthy();

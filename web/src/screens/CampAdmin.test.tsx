@@ -159,6 +159,7 @@ describe('Админ: настройки и условия отмены (усл�
     fake.db.club_settings = [{ club_id: 'club1', key: 'camps.notifySignup', scope: '', value: 'off' }];
     await openCamp('Настройки');
     const status = await screen.findByTestId('camp-notify-status');
+    expect(status).toHaveTextContent('«Настройки клуба» → «Уведомления» → «Кэмпы»');
     expect(status).toHaveTextContent(/выключены/);
     expect(status).toHaveAttribute('role', 'alert');
   });
@@ -325,7 +326,7 @@ describe('Админ: рассылки (условие 47)', () => {
     expect(screen.queryByRole('button', { name: /Отправить/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Предпросмотр' }));
     await screen.findByText('Получателей: 12');
-    fireEvent.click(screen.getByRole('tab', { name: 'Напоминание об оплате' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Напоминание об оплате' }));
     expect(screen.queryByText('Получателей: 12')).toBeNull();
   });
   it('отправка: подтверждение с числом, метка состава и число уходят в camp_broadcast_send', async () => {
@@ -351,7 +352,7 @@ describe('Админ: рассылки (условие 47)', () => {
     fake.rpc.camp_broadcast_list = () => [];
     fake.rpc.camp_broadcast_preview = () => ({ ...preview, recipients: 3, unreachable: 2 });
     await openCamp('Рассылки');
-    fireEvent.click(await screen.findByRole('tab', { name: 'Напоминание об оплате' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Напоминание об оплате' }));
     fireEvent.click(screen.getByRole('button', { name: 'Предпросмотр' }));
     expect(await screen.findByText('Получателей: 3')).toBeInTheDocument();
     expect(screen.getByText('Должников, до которых рассылка не дойдет: 2')).toBeInTheDocument();
@@ -418,6 +419,23 @@ describe('Админ: рассылки (условие 47)', () => {
     ]);
     expect(list.style.overflowWrap).toBe('anywhere'); // длинный текст ошибки не выходит за край экрана (113)
   });
+  it('результат рассылки: рядом с родителем его дети, одноименные родители различимы (#969)', async () => {
+    seed();
+    fake.rpc.camp_broadcast_list = () => [{ id: 'b2', kind: 'info', body: 'Выезд', recipients: 3, author_name: 'Админ', created_at: '2026-11-10T08:00:00Z', pending: 0, sent: 2, failed: 1, cleared: 0 }];
+    fake.rpc.camp_broadcast_recipients = () => [
+      { name: 'Мама Анна', state: 'sent', error: null, children: 'Аня, Боря' },
+      { name: 'Мама Анна', state: 'failed', error: 'Bad Request: chat not found', children: 'Вася' },
+      { name: 'Папа Глеб', state: 'sent', error: null, children: null },
+    ];
+    await openCamp('Рассылки');
+    fireEvent.click(await screen.findByRole('button', { name: 'Результат' }));
+    const list = await screen.findByRole('list', { name: 'Результат по получателям' });
+    expect(within(list).getAllByRole('listitem').map(e => e.textContent)).toEqual([
+      'Мама Анна (Аня, Боря): отправлено',
+      'Мама Анна (Вася): не доставлено (Bad Request: chat not found)',
+      'Папа Глеб: отправлено',
+    ]);
+  });
   it('подавленные по согласию (skipped): отдельный счетчик журнала и строка результата', async () => {
     seed();
     fake.rpc.camp_broadcast_list = () => [{ id: 'b3', kind: 'reminder', body: 'Напоминание', recipients: 3, author_name: 'Админ', created_at: '2026-11-10T08:00:00Z', pending: 0, sent: 1, failed: 0, skipped: 1, cleared: 1 }];
@@ -475,17 +493,24 @@ describe('Админ: возврат и замена (условие 48)', () =>
     await openPart('Сидоров Ян');
     fireEvent.change(await screen.findByLabelText('Сумма возврата, ₾'), { target: { value: '150' } });
     fireEvent.change(screen.getByLabelText('Комментарий к возврату'), { target: { value: 'По условиям отмены' } });
+    // #719: без способа возврата кнопка недоступна
+    expect(screen.getByRole('button', { name: 'Оформить возврат' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Способ возврата'), { target: { value: 'Наличные' } });
     fireEvent.click(screen.getByRole('button', { name: 'Оформить возврат' }));
     expect(fake.rpcCalls('camp_refund')).toHaveLength(0);
-    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Вернуть деньги' }));
+    const dlg = await screen.findByRole('dialog');
+    expect(within(dlg).getByText('Способ')).toBeInTheDocument();
+    expect(within(dlg).getByText('Наличные')).toBeInTheDocument();
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Вернуть деньги' }));
     await waitFor(() => expect(fake.rpcCalls('camp_refund')).toHaveLength(1));
     const a = fake.rpcCalls('camp_refund')[0];
-    expect(a).toMatchObject({ pid: 'cp2', amt: 150, cmt: 'По условиям отмены' });
+    expect(a).toMatchObject({ pid: 'cp2', amt: 150, cmt: 'По условиям отмены', mth: 'Наличные' });
     expect(a.d).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(a.req).toMatch(/^[0-9a-f-]{36}$/);
   });
-  const doRefund = async (amount: string) => {
+  const doRefund = async (amount: string, method = 'Наличные') => {
     fireEvent.change(await screen.findByLabelText('Сумма возврата, ₾'), { target: { value: amount } });
+    fireEvent.change(screen.getByLabelText('Способ возврата'), { target: { value: method } });
     fireEvent.click(screen.getByRole('button', { name: 'Оформить возврат' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Вернуть деньги' }));
   };
@@ -504,6 +529,26 @@ describe('Админ: возврат и замена (условие 48)', () =>
     await doRefund('100');
     await waitFor(() => expect(fake.rpcCalls('camp_refund')).toHaveLength(3));
     expect(fake.rpcCalls('camp_refund')[2].req).not.toBe(first.req);
+  });
+  it('возврат #719: перевод уходит как mth, смена только способа дает новый ключ', async () => {
+    seed();
+    fake.rpc.camp_refund = () => ({ error: { message: 'Failed to fetch' } });
+    await openPart('Сидоров Ян');
+    await doRefund('150', 'Наличные');
+    await waitFor(() => expect(fake.rpcCalls('camp_refund')).toHaveLength(1));
+    await doRefund('150', 'Перевод');
+    await waitFor(() => expect(fake.rpcCalls('camp_refund')).toHaveLength(2));
+    const [a, b] = fake.rpcCalls('camp_refund');
+    expect(a.mth).toBe('Наличные');
+    expect(b.mth).toBe('Перевод');
+    expect(b.req).not.toBe(a.req);
+  });
+  it('возврат #719: ответ bad method показывается понятным текстом', async () => {
+    seed();
+    fake.rpc.camp_refund = () => ({ error: { message: 'bad method' } });
+    await openPart('Сидоров Ян');
+    await doRefund('150');
+    expect(await screen.findByText('Выберите способ возврата: наличные или перевод.')).toBeInTheDocument();
   });
   it('возврат #721: успешный возврат сбрасывает ключ, следующий самостоятельный возврат с теми же данными получает новый', async () => {
     seed();
@@ -540,6 +585,7 @@ describe('Админ: возврат и замена (условие 48)', () =>
     fireEvent.change(screen.getByLabelText('Сумма возврата, ₾'), { target: { value: '-5' } });
     expect(btn).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Сумма возврата, ₾'), { target: { value: '999' } });
+    fireEvent.change(screen.getByLabelText('Способ возврата'), { target: { value: 'Наличные' } });
     fireEvent.click(btn);
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Вернуть деньги' }));
     expect(await screen.findByText('Возврат больше внесенной суммы.')).toBeInTheDocument();
@@ -578,14 +624,14 @@ describe('Админ: рассылка записанным на сбор (ус�
     fake.rpc.camp_broadcast_list = () => [];
     fake.rpc.camp_broadcast_preview = () => preview;
     await openCamp('Рассылки');
-    expect(await screen.findByRole('tab', { name: 'Записанным на сбор', selected: true })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Всем родителям клуба' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Напоминание об оплате' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Записанным на сбор', pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Всем родителям клуба' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Напоминание об оплате' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Предпросмотр' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Текст рассылки'), { target: { value: 'Выезд' } });
     fireEvent.click(screen.getByRole('button', { name: 'Предпросмотр' }));
     expect(await screen.findByText('Записанных участников, до семьи которых рассылка не дойдет: 2')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Всем родителям клуба' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Всем родителям клуба' }));
     fireEvent.click(screen.getByRole('button', { name: 'Предпросмотр' }));
     await waitFor(() => expect(fake.rpcCalls('camp_broadcast_preview')).toHaveLength(2));
     expect(fake.rpcCalls('camp_broadcast_preview').map(c => (c as { k: string }).k)).toEqual(['participants', 'info']);
@@ -595,9 +641,9 @@ describe('Админ: рассылка записанным на сбор (ус�
     fake.rpc.camp_broadcast_list = () => [{ id: 'b2', kind: 'unregistered', body: 'Бронь', recipients: 4, author_name: 'Админ', created_at: '2026-12-04T10:00:00Z', pending: 0, sent: 4, failed: 0, skipped: 0, cleared: 0 }];
     fake.rpc.camp_broadcast_preview = () => ({ ...preview, unreachable: null });
     await openCamp('Рассылки');
-    expect(await screen.findByRole('tab', { name: 'Записанным на сбор', selected: true })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Записанным на сбор', pressed: true })).toBeInTheDocument();
     expect(await screen.findByText('Не записанным на сбор', { selector: 'b' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Не записанным на сбор' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Не записанным на сбор' }));
     fireEvent.change(screen.getByPlaceholderText('Сообщение родителям, чьи дети еще не записаны'), { target: { value: 'Бронь до 5 декабря' } });
     fireEvent.click(screen.getByRole('button', { name: 'Предпросмотр' }));
     await waitFor(() => expect(fake.rpcCalls('camp_broadcast_preview')).toHaveLength(1));
