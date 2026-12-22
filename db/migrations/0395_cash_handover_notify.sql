@@ -1,5 +1,6 @@
 -- 0395: #719, уведомления о передаче наличных. Диме: «вам передали, подтвердите»; отправителю: «получение подтверждено/отклонено».
 -- Условия: docs/acceptance/cash-handover-719-notify-2026-12-22.md (У1-У9). Выключатель club_settings 'cash.notify' (по умолчанию выключен).
+-- Выключатель включается в приложении (Еще → Настройки клуба → Уведомления) через club_setting_write: ключ добавлен в список разрешённых.
 -- Откат: db/ops/rollback-0395-cash-handover-notify.sql. Функции этапов 1-2б не меняются: сообщения ставит отложенный триггер на закрытых таблицах.
 
 create or replace function owner_private.cash_notify_enabled(c uuid) returns boolean
@@ -56,3 +57,16 @@ create constraint trigger cash_handover_notify_upd after update of status on own
 
 revoke all on function owner_private.cash_notify_enabled(uuid), owner_private.cash_notify_amt(numeric), owner_private.cash_notify_event()
   from public, anon, authenticated, service_role;
+
+-- Разрешённые ключи настроек клуба (тело из 0385, добавлен cash.notify): club_setting_write принимает только их.
+create or replace function public.club_setting_history_key(p_key text) returns boolean
+language sql immutable set search_path = '' as $$
+  select coalesce(p_key in (
+    'stats.lowPct','stats.highPct','groups.order','payments.nextMonthDay','ind.capIndividual',
+    'ind.capGoalkeepers','extra.cap','equip.fullPrice','equip.discNeedOwn','equip.discNeedAll',
+    'equip.discPct','equip.discRound','matches.champFee','matches.guestFee','matches.durationMin',
+    'camps.notifySignup','admin_menu','equipment.required_text','parent_debt_enabled','points_start',
+    'brand.color','cash.notify'
+  ), false);
+$$;
+revoke all on function public.club_setting_history_key(text) from public, anon, authenticated, service_role;

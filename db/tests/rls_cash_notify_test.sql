@@ -1,7 +1,7 @@
 -- pgTAP: #719, уведомления о передаче наличных (0395). Условия: docs/acceptance/cash-handover-719-notify-2026-12-22.md (У1-У9).
 begin;
 create extension if not exists pgtap;
-select plan(22);
+select plan(26);
 
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
@@ -56,7 +56,15 @@ set constraints all immediate;
 select is(pg_temp.cnt('owner'), 0, 'У6: выключатель не задан: сообщений нет');
 
 -- У1: включено: получателю приходит сообщение о новой передаче
-insert into club_settings (club_id, key, value, scope) values (pg_temp.id('clubA'), 'cash.notify', 'on', ''), (pg_temp.id('clubB'), 'cash.notify', 'on', '');
+-- У10: включает переключатель приложения (club_setting_write); тренер и чужой клуб отклонены
+select as_user(pg_temp.id('coach'));
+select throws_ok(format($$select public.club_setting_write(%L, 'cash.notify', '', 'on')$$, pg_temp.id('clubA')), '42501', null, 'У10: тренер не включает уведомления');
+select as_user(pg_temp.id('a1'));
+select throws_ok(format($$select public.club_setting_write(%L, 'cash.notify', '', 'on')$$, pg_temp.id('clubB')), '42501', null, 'У10: чужой клуб отклонён');
+select lives_ok(format($$select public.club_setting_write(%L, 'cash.notify', '', 'on')$$, pg_temp.id('clubA')), 'У10: администратор включает уведомления своего клуба');
+reset role;
+select is((select value from public.club_settings where club_id = pg_temp.id('clubA') and key = 'cash.notify' and scope = ''), 'on', 'У10: значение on сохранено');
+insert into club_settings (club_id, key, value, scope) values (pg_temp.id('clubB'), 'cash.notify', 'on', '');
 set constraints all deferred;
 select as_user(pg_temp.id('a1'));
 create temp table h2 on commit drop as select public.cash_handover_create(
