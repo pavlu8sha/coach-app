@@ -389,9 +389,9 @@ describe('«Отметки»: перенос и внеплановое заня�
   it('группа без слота: по умолчанию «Перенос» вместо ближайшей свободной тренировки, сохранение через session_special_open', async () => {
     seedNoSlot();
     await openOther();
-    const tabs = screen.getByRole('tablist', { name: 'Занятие' });
-    expect(within(tabs).queryByRole('tab', { name: 'По расписанию' })).not.toBeInTheDocument();
-    expect(within(tabs).getByRole('tab', { name: 'Перенос' })).toHaveAttribute('aria-selected', 'true');
+    const tabs = screen.getByRole('group', { name: 'Занятие' });
+    expect(within(tabs).queryByRole('button', { name: 'По расписанию' })).not.toBeInTheDocument();
+    expect(within(tabs).getByRole('button', { name: 'Перенос' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('combobox', { name: 'Вместо тренировки' })).toHaveValue(shift(-2));
     expect(screen.getByLabelText('Время начала')).toHaveValue('17:00');
     fireEvent.click(screen.getByText('Все были'));
@@ -417,7 +417,7 @@ describe('«Отметки»: перенос и внеплановое заня�
   it('внеплановая: без времени сохранить нельзя, с временем уходит без исходного дня', async () => {
     seedNoSlot();
     await openOther();
-    fireEvent.click(screen.getByRole('tab', { name: 'Внеплановая' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Внеплановая' }));
     expect(await screen.findByText('Укажите время начала занятия.')).toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Вместо тренировки' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByText('Все были'));
@@ -433,7 +433,7 @@ describe('«Отметки»: перенос и внеплановое заня�
     seed();
     fake.rpc.session_move_candidates = () => [];
     await openOther();
-    expect(screen.getByRole('tab', { name: 'По расписанию' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('button', { name: 'По расписанию' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(screen.getByText('Все были'));
     fireEvent.click(screen.getByText('Сохранить отметки'));
     await waitFor(() => expect(fake.rpcCalls('mark_attendance')).toHaveLength(1));
@@ -580,7 +580,7 @@ describe('«Отметки»: управление переносом (#1020)', 
     fake.rpc.session_special_open = () => 'sp-9';
     fake.db.players.push({ id: 'p9', full_name: 'Гостев Олег', group_id: 'g2', status: 'active', groups: { name: 'U11' } });
     await openOther();
-    fireEvent.click(await screen.findByRole('tab', { name: 'Внеплановая' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Внеплановая' }));
     fireEvent.change(screen.getByLabelText('Время начала'), { target: { value: '19:30' } });
     fireEvent.change(await screen.findByPlaceholderText('Имя игрока другой группы'), { target: { value: 'Гостев' } });
     await screen.findByText(/Гостев Олег/);

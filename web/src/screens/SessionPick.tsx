@@ -148,7 +148,7 @@ export default function SessionPick({ gid, date, scheduled, children }: { gid: s
 
   return (
     <>
-      <Segmented label={tr('Занятие')} value={t.cls} onChange={setCls} items={items} />
+      <Segmented mode="filter" label={tr('Занятие')} value={t.cls} onChange={setCls} items={items} />
       {error ? (
         <Failure title={tr('Не удалось загрузить занятия группы')} text={error} onRetry={() => setReload(n => n + 1)} />
       ) : !cands || !specials ? (t.cls !== 'regular' && <Loading />) : (
