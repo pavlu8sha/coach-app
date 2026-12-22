@@ -1,0 +1,237 @@
+name: Полный DB и PostgREST #1162 (изолированная проверка)
+
+on:
+  push:
+    branches: [ci/1162-full-api-proof-20261222]
+
+permissions:
+  contents: read
+
+jobs:
+  db-full-1162:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 614d65f784c9cc734ae269e03c4e6a0814633892
+          persist-credentials: false
+      - name: SHA полного прогона
+        env:
+          EXPECTED_SHA: 614d65f784c9cc734ae269e03c4e6a0814633892
+        run: |
+          set -euo pipefail
+          tested="$(git rev-parse HEAD)"
+          test "$tested" = "$EXPECTED_SHA"
+          if [[ -n "${EXPECTED_SHA:-}" && "${EXPECTED_SHA:-}" != "$tested" ]]; then
+            echo "Выбранная ветка/тег не совпадает с ожидаемым SHA." >&2
+            exit 1
+          fi
+          printf 'event=%s tested_sha=%s\n' "$GITHUB_EVENT_NAME" "$tested"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: PostgreSQL и pgTAP
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-contrib postgresql-*-pgtap
+          sudo systemctl start postgresql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create role runner superuser login"
+      - name: Миграции и pgTAP-тесты доступа (RLS)
+        run: PSQL="psql -h /var/run/postgresql -U runner" scripts/run-db-tests.sh
+      - name: Резервные копии (REL-01) на локальном PostgreSQL
+        run: |
+          sudo apt-get install -y age
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "alter role runner password 'ci-only'"
+          BACKUP_IT_PG_URL=postgresql://runner@localhost:5432 PGPASSWORD=ci-only node --test tests/ops/backup-integration.test.mjs
+  api-proof:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 614d65f784c9cc734ae269e03c4e6a0814633892
+          persist-credentials: false
+      - name: PostgreSQL tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-contrib
+      - name: Synthetic guardian coverage
+        env:
+          EXPECTED_SHA: 614d65f784c9cc734ae269e03c4e6a0814633892
+        shell: bash
+        run: |
+          #!/usr/bin/env bash
+          # Standalone, synthetic, disposable. Execute from exact checked-out candidate on
+          # free standard Ubuntu runner after postgresql, postgresql-contrib, python3, Docker.
+          # No project keys, no Supabase connection. Never run as root.
+          set -euo pipefail
+          umask 077
+          [ "$(id -u)" != 0 ] || { echo "refuse root"; exit 2; }
+          expected="${EXPECTED_SHA:?pin exact detached candidate SHA}"
+          [[ "$expected" =~ ^[0-9a-f]{40}$ ]] || exit 2
+          test "$(git rev-parse HEAD)" = "$expected"
+          git diff --quiet && git diff --cached --quiet
+          test "$(git hash-object db/migrations/0365_guardian_coverage.sql)" = 35751f85a751041fabb21ec921b44932f21467ad
+          test "$(git hash-object db/tests/guardian_coverage_test.sql)" = 577e8dff4b3a120185eafe0bdd64f80510863817
+          for c in docker python3 pg_config; do command -v "$c" >/dev/null; done
+          bindir="$(pg_config --bindir)"
+          for exe in initdb pg_ctl psql; do test -x "$bindir/$exe"; done
+          # Pin the official Linux/amd64 image, not the mutable latest tag.
+          image='ghcr.io/postgrest/postgrest:v16.8-linux-amd64@sha256:5098cf05ce4a0fbbccff855f8d3c05238187db1698267e5d8af0281e24533337'
+          test "$(uname -m)" = x86_64
+          work="$(mktemp -d /tmp/coverage-0365-api.XXXXXXXX)"
+          name="coverage-0365-api-${work##*.}"
+          cleanup() {
+            docker rm -f "$name" >/dev/null 2>&1 || true
+            "$bindir/pg_ctl" -D "$work/db" -m immediate -w stop >/dev/null 2>&1 || true
+            rm -rf -- "$work"
+          }
+          trap cleanup EXIT
+          mkdir "$work/socket"
+          read -r pgport apiport < <(python3 - <<'PY'
+          import socket
+          with socket.socket() as a, socket.socket() as b:
+              a.bind(('127.0.0.1',0)); b.bind(('127.0.0.1',0))
+              print(a.getsockname()[1],b.getsockname()[1])
+          PY
+          )
+          python3 -c 'import secrets; print(secrets.token_hex(32))' > "$work/pw"
+          "$bindir/initdb" -D "$work/db" -U postgres --pwfile="$work/pw" --auth-host=scram-sha-256 --auth-local=trust --no-locale --encoding=UTF8 >/dev/null
+          "$bindir/pg_ctl" -D "$work/db" -l "$work/db.log" -o "-h 127.0.0.1 -k $work/socket -p $pgport" -w start >/dev/null
+          # Explicit socket/port/account, no ambient service URL or project credentials.
+          unset PGHOST PGHOSTADDR PGPORT PGDATABASE PGUSER PGPASSWORD PGSERVICE PGSERVICEFILE
+          psql=("$bindir/psql" -X -q -v ON_ERROR_STOP=1 -h "$work/socket" -p "$pgport" -U postgres -d postgres)
+          "${psql[@]}" -c "create database coverage_proof"
+          psql=("$bindir/psql" -X -q -v ON_ERROR_STOP=1 -h "$work/socket" -p "$pgport" -U postgres -d coverage_proof)
+          run() { "${psql[@]}" -f "$1" >"$work/migration.log" 2>&1 || { echo "FAIL loading $1"; tail -30 "$work/migration.log"; exit 1; }; }
+          run db/tests/setup_local.sql
+          while IFS= read -r f; do run "$f"; done < <(git ls-files "db/migrations/*.sql")
+          # Synthetic fixture extends the same cases as native TAP. No production identifiers.
+          cat > "$work/fixture.sql" <<'SQL'
+          create function tx(n int) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-' || lpad(to_hex(n),12,'0'))::uuid $$;
+          insert into clubs(id,name) values(tx(1),'Synthetic 0365'),(tx(2),'Second synthetic club');
+          insert into groups(id,club_id,name) values(tx(10),tx(1),'Group A'),(tx(11),tx(1),'Empty group'),(tx(12),tx(2),'Group B');
+          insert into users(id,telegram_id,is_admin,club_id,chosen_role) values
+           (tx(20),365020,true,tx(1),null),(tx(21),365021,false,tx(1),'parent'),
+           (tx(22),365022,false,tx(1),'parent'),(tx(23),365023,false,null,'parent'),
+           (tx(24),365024,false,tx(2),'parent'),(tx(25),365025,true,null,null),
+           (tx(26),365026,true,tx(2),null),(tx(27),365027,false,tx(1),'coach'),
+           (tx(28),365028,false,tx(1),'child'),(tx(29),365029,false,tx(1),'guest');
+          insert into players(id,club_id,group_id,full_name,status) values
+           (tx(30),tx(1),tx(10),'Linked','active'),(tx(31),tx(1),tx(10),'Revoked','active'),
+           (tx(32),tx(1),null,'Null club link','active'),(tx(33),tx(1),tx(10),'Foreign link','active'),
+           (tx(34),tx(1),tx(10),'Inactive','inactive'),(tx(35),tx(2),tx(12),'Second club player','active');
+          insert into players(id,club_id,group_id,full_name) select tx(n),tx(1),tx(10),'Bulk '||n from generate_series(1000,2100) n;
+          insert into player_guardians(player_id,user_id,consent_version,consent_given_at,consent_revoked_at) values
+           (tx(30),tx(21),'v1',now(),null),(tx(30),tx(22),'v1',now(),null),(tx(31),tx(21),'v1',now(),now()),
+           (tx(32),tx(23),'v1',now(),null),(tx(33),tx(24),'v1',now(),null),(tx(34),tx(21),'v1',now(),null),
+           (tx(35),tx(24),'v1',now(),null);
+          SQL
+          run "$work/fixture.sql"
+          test "$("${psql[@]}" -At -c 'select count(*) from clubs')" = 2
+          # Authenticator has no privileges beyond switching to test roles; database
+          # password and JWT secret are newly generated for this private cluster only.
+          authpw="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+          secret="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+          "${psql[@]}" <<SQL
+          create role coverage_api_authenticator login noinherit nosuperuser nocreatedb nocreaterole nobypassrls password '$authpw';
+          grant anon, authenticated, service_role to coverage_api_authenticator;
+          grant connect on database coverage_proof to coverage_api_authenticator;
+          SQL
+          cat > "$work/env" <<ENV
+          PGRST_DB_URI=postgresql://coverage_api_authenticator:$authpw@127.0.0.1:$pgport/coverage_proof
+          PGRST_DB_SCHEMAS=public
+          PGRST_DB_ANON_ROLE=anon
+          PGRST_DB_MAX_ROWS=1000
+          PGRST_JWT_SECRET=$secret
+          PGRST_SERVER_HOST=127.0.0.1
+          PGRST_SERVER_PORT=$apiport
+          PGRST_LOG_LEVEL=warn
+          ENV
+          docker pull "$image" >/dev/null
+          docker run --rm -d --name "$name" --network host --env-file "$work/env" "$image" >/dev/null
+          # Use stdin for test script with synthetic secret from file, never print it.
+          cat > "$work/check.py" <<'PY'
+          import base64, hashlib, hmac, json, os, subprocess, sys, time, urllib.request, urllib.error, uuid
+          from pathlib import Path
+          work, port, phase = Path(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
+          secret = dict(line.split('=',1) for line in (work/'env').read_text().splitlines())['PGRST_JWT_SECRET'].encode()
+          url=f'http://127.0.0.1:{port}/rpc/guardian_coverage'
+          # No proxy, redirect, or remote destination.
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          opener=urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+          def enc(b): return base64.urlsafe_b64encode(b).rstrip(b'=').decode()
+          def uid(n): return str(uuid.UUID(int=n))
+          def token(role, actor=None):
+              jwt={'role':role,'iat':int(time.time())-5,'exp':int(time.time())+300}
+              if actor is not None: jwt['sub']=uid(actor)
+              a=enc(b'{"alg":"HS256","typ":"JWT"}')+'.'+enc(json.dumps(jwt,separators=(',',':')).encode())
+              return a+'.'+enc(hmac.new(secret,a.encode(),hashlib.sha256).digest())
+          def req(jwt=None, body=b'{}', range=False):
+              h={'Content-Type':'application/json','Accept':'application/json'}
+              if jwt is not None: h['Authorization']='Bearer '+jwt
+              if range: h['Range-Unit']='items'; h['Range']='0-999'
+              try:
+                  with opener.open(urllib.request.Request(url, data=body, headers=h, method='POST'),timeout=20) as r:
+                      return r.status,json.loads(r.read())
+              except urllib.error.HTTPError as e:
+                  try: payload=json.loads(e.read())
+                  except (ValueError, UnicodeError): payload={}
+                  return e.code,payload
+          def denial(label,jwt=None,body=b'{}',codes=(401,403,404)):
+              status,p=req(jwt,body)
+              assert status in codes, (label,status)
+              assert not isinstance(p,list) and not any(k in p for k in ('groups','players')),label
+              print('PASS',label,status)
+          def snapshot(label,actor,ng,np,linked):
+              status,p=req(token('authenticated',actor),range=True)
+              assert status in (200,206) and isinstance(p,dict),(label,status,type(p).__name__)
+              assert set(p)=={'groups','players'} and len(p['groups'])==ng and len(p['players'])==np,label
+              assert len({x['id'] for x in p['players']})==np
+              assert all(set(x)=={'id','name','group_id','linked'} and type(x['linked']) is bool for x in p['players'])
+              assert all(set(g)=={'id','name'} for g in p['groups'])
+              assert {x['id'] for x in p['players'] if x['linked']}=={uid(n) for n in linked}
+              if actor==20:
+                  assert {x['id'] for x in p['groups']}=={uid(10),uid(11)}
+                  assert uid(34) not in {x['id'] for x in p['players']} and uid(35) not in {x['id'] for x in p['players']}
+                  assert next(x for x in p['players'] if x['id']==uid(32))['group_id'] is None
+              print('PASS',label,'scalar JSON; groups=',ng,'players=',np,'linked=',len(linked))
+          if phase=='before':
+              for _ in range(40):
+                  try:
+                      code,_=req(token('authenticated',20))
+                      if code in (200,206): break
+                  except (OSError, ValueError): pass
+                  time.sleep(.5)
+              else: raise RuntimeError('PostgREST startup/exact RPC failed')
+              snapshot('bulk beyond REST max-rows=1000',20,2,1105,[30,32])
+              snapshot('second club isolation',26,1,1,[35])
+              denial('anonymous')
+              denial('parent',token('authenticated',21))
+              denial('unconfirmed global admin',token('authenticated',25))
+              denial('coach',token('authenticated',27))
+              denial('child',token('authenticated',28))
+              denial('guest',token('authenticated',29))
+              denial('service role',token('service_role',20))
+              denial('JWT missing actor',token('authenticated'))
+              denial('tampered JWT',token('authenticated',20)+'bogus',codes=(401,))
+              denial('malformed JSON',token('authenticated',20),b'{',codes=(400,))
+              denial('cannot inject actor',token('authenticated',21),json.dumps({'actor_id':uid(20)}).encode(),codes=(400,404))
+          elif phase=='revoked':
+              snapshot('one remaining valid guardian still counted',20,2,1105,[30,32])
+          elif phase=='both_revoked':
+              snapshot('revoked guardians no longer count',20,2,1105,[32])
+          elif phase=='consent_mode_all':
+              snapshot('current consent mode ignores legacy links without current consent',20,2,1105,[])
+          else: raise RuntimeError('unknown phase')
+          PY
+          python3 "$work/check.py" "$work" "$apiport" before
+          # All mutations affect only synthetic fixture rows in this private cluster.
+          "${psql[@]}" -c "update player_guardians set consent_revoked_at=now() where user_id=tx(21) and player_id=tx(30)"
+          python3 "$work/check.py" "$work" "$apiport" revoked
+          "${psql[@]}" -c "update player_guardians set consent_revoked_at=now() where user_id=tx(22) and player_id=tx(30)"
+          python3 "$work/check.py" "$work" "$apiport" both_revoked
+          "${psql[@]}" -c "insert into club_settings(club_id,key,scope,value) values(tx(1),'consent.mode','','all')"
+          python3 "$work/check.py" "$work" "$apiport" consent_mode_all
+          test "$("${psql[@]}" -At -c 'select count(*) from player_guardians')" = 7
+          printf 'PASS exact SHA=%s; isolated PostgREST v16.8; no real data or service calls.\n' "$expected"
