@@ -1,7 +1,7 @@
 -- 0400: synthetic current assignment intersection and roster history. No real data.
 begin;
 create extension if not exists pgtap;
-select plan(27);
+select plan(29);
 create function tx(n int) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-'||lpad(to_hex(n),12,'0'))::uuid $$;
 insert into clubs(id,name) values(tx(1),'Synthetic A'),(tx(2),'Synthetic B');
 insert into groups(id,club_id,name) values(tx(11),tx(1),'Own'),(tx(12),tx(1),'Permission only'),(tx(13),tx(1),'Assignment only'),(tx(14),tx(2),'Foreign');
@@ -17,18 +17,43 @@ insert into players(id,club_id,group_id,full_name,status,joined_on) values
   (tx(41),tx(1),tx(11),'Active', 'active',public.tbilisi_day(now())-31),
   (tx(42),tx(1),tx(11),'Inactive','inactive',public.tbilisi_day(now())-31),
   (tx(43),tx(1),tx(12),'Other','active',public.tbilisi_day(now())-31);
-update player_profiles set jersey_number=7 where player_id=tx(41);
+insert into player_profiles(player_id,jersey_number) values(tx(41),7) on conflict(player_id) do update set jersey_number=excluded.jersey_number;
 insert into sessions(id,group_id,starts_at,source_key) select tx(n),tx(g),((public.tbilisi_day(now())-days)+time '12:00') at time zone 'Asia/Tbilisi','ATT|'||(public.tbilisi_day(now())-days)
 from (values(51,11,29),(52,11,0),(53,11,30),(54,11,1),(55,12,0)) v(n,g,days);
 insert into attendance(session_id,player_id,status) values
-  (tx(51),tx(41),'present'),(tx(52),tx(41),'absent'),(tx(53),tx(41),'present'),(tx(54),tx(41),'excused'),
-  (tx(55),tx(41),'present');
+  (tx(51),tx(41),'present'),(tx(52),tx(41),'absent'),(tx(53),tx(41),'present'),(tx(55),tx(41),'present');
+-- Only the disposable legacy fixture bypasses the new-excused guard.
+set constraints all immediate;
+alter table attendance disable trigger attendance_no_new_excused;
+insert into attendance(session_id,player_id,status) values(tx(54),tx(41),'excused');
+set constraints all immediate;
+alter table attendance enable trigger attendance_no_new_excused;
 set local role authenticated;
 select set_config('request.jwt.claim.sub',tx(21)::text,true);
 set local time zone 'America/Los_Angeles';
 select is(jsonb_array_length(public.coach_squad(tx(11))),1,'only active current own player');
 select is(public.coach_squad(tx(11))#>>'{0,id}',tx(41)::text,'own player');
 select is(public.coach_squad(tx(11))#>>'{0,number}','7','jersey number');
+-- Simulate a historical season and stale team without weakening live writes.
+reset role;
+set constraints all immediate;
+alter table player_profiles disable trigger player_profiles_jersey_guard;
+update player_profiles set jersey_season_start=(public.current_season_start(public.tbilisi_day(now()))-interval '1 year')::date where player_id=tx(41);
+set constraints all immediate;
+alter table player_profiles enable trigger player_profiles_jersey_guard;
+set local role authenticated;
+select is(public.coach_squad(tx(11))#>'{0,number}','null'::jsonb,'number from old season hidden');
+reset role;
+set constraints all immediate;
+alter table player_profiles disable trigger player_profiles_jersey_guard;
+update player_profiles set jersey_team='STALE TEAM',jersey_season_start=public.current_season_start(public.tbilisi_day(now())) where player_id=tx(41);
+set constraints all immediate;
+alter table player_profiles enable trigger player_profiles_jersey_guard;
+set local role authenticated;
+select is(public.coach_squad(tx(11))#>'{0,number}','null'::jsonb,'number from other team hidden');
+reset role;
+update player_profiles set jersey_number=7 where player_id=tx(41);
+set local role authenticated;
 select is(public.coach_squad(tx(11))#>>'{0,present}','1','only own present within 30 Tbilisi days');
 select is(public.coach_squad(tx(11))#>>'{0,absent}','1','only own absent; excused ignored');
 select is(public.coach_squad(tx(11))#>'{0,history}','null'::jsonb,'summary only');

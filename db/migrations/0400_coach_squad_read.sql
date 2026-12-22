@@ -20,10 +20,11 @@ begin
        where t.club_id=club and t.user_id=me and t.status='active' and a.group_id=g
          and a.valid_from<=d and (a.valid_to is null or a.valid_to>=d)
      ) then raise exception 'forbidden' using errcode='42501'; end if;
-  select jsonb_agg(jsonb_build_object('id',pl.id,'full_name',pl.full_name,'number',pr.jersey_number,
+  select jsonb_agg(jsonb_build_object('id',pl.id,'full_name',pl.full_name,'number',case when pr.jersey_team=public.player_team(gr.name) and pr.jersey_season_start=public.current_season_start(d) then pr.jersey_number end,
     'present',a.present,'absent',a.absent,'history',a.history) order by pl.full_name,pl.id)
     into result
-  from public.players pl left join public.player_profiles pr on pr.player_id=pl.id
+  from public.players pl join public.groups gr on gr.id=pl.group_id and gr.club_id=pl.club_id
+  left join public.player_profiles pr on pr.player_id=pl.id
   cross join lateral (
     select count(*) filter(where att.status='present') as present,
       count(*) filter(where att.status='absent') as absent,

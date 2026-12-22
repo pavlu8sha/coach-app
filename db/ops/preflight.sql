@@ -1175,7 +1175,7 @@ with m(migration, applied) as (values
       and p.prosecdef and p.provolatile='s' and not p.proretset and not p.proisstrict
       and p.proconfig=array['search_path=""'] and p.prorettype='pg_catalog.jsonb'::pg_catalog.regtype
       and p.proargnames=array['g','p'] and p.pronargdefaults=1
-      and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13),''),'UTF8')),'hex')='e0ba9e70a76d6250d6f341d85b1a8f1bdb346c27191d217bbe0a3c06e9aea784'
+      and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13),''),'UTF8')),'hex')='a70038efefd80a5dff11e2589323b01edaf7090fd4534b429a8cc9f6bdb132be'
       and pg_catalog.has_function_privilege('authenticated',p.oid,'execute')
       and not pg_catalog.has_function_privilege('anon',p.oid,'execute')
       and not pg_catalog.has_function_privilege('service_role',p.oid,'execute')
