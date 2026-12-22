@@ -164,8 +164,7 @@ preflight_partial "без 0217" '0217_link_screens' 0217_link_screens
 # 0342 (блокировка лимита ожидающих запросов, #762) пересоздаёт request_link и retry_link: на базе без неё тела старые, строка 0342 NOT_APPLIED, preflight не падает.
 preflight_partial "без 0342" '0342_link_pending_limit_lock' 0342_link_pending_limit_lock
 # 0218 (ник родителя: колонка и group_parent_usernames) самостоятельна: на базе без неё preflight не падает, строка 0218 даёт NOT_APPLIED.
-preflight_partial "без 0218" '0218_parent_tg_username|0316_manual_parent_telegram' 0218_parent_tg_username 0316_manual_parent_telegram
-preflight_partial "без 0316" '0316_manual_parent_telegram' 0316_manual_parent_telegram
+preflight_partial "без 0218" '0218_parent_tg_username' 0218_parent_tg_username
 # 0219 (player_group_since) самостоятельна: на базе без неё preflight не падает (to_regprocedure), строка 0219 даёт NOT_APPLIED.
 preflight_partial "без 0219" '0219_player_group_since' 0219_player_group_since
 # 0220 (finish/renew lease) проверяет отсутствие старой сигнатуры finish_notification: на базе без неё строка NOT_APPLIED, preflight не падает.
@@ -1203,8 +1202,6 @@ echo "== db/tests/concurrency_consent_claim.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_consent_claim.sh || fail=1
 echo "== db/tests/concurrency_revoke_consent_889.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_revoke_consent_889.sh || fail=1
-echo "== db/tests/concurrency_manual_parent_telegram.sh"
-DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_manual_parent_telegram.sh || fail=1
 echo "== db/tests/concurrency_link_pending_limit_762.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_link_pending_limit_762.sh || fail=1
 # Цикл 2c проверяет откат 0207 «до пересчётов»: идёт до скриптов, создающих заказы (с 0208 их создание оставляет запуски расчёта).

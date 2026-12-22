@@ -10,7 +10,6 @@ import { useNavState } from '../nav';
 import { PlayerDues } from './CashDesk';
 import PlayerStatusPanel from './PlayerStatusPanel';
 import PlayerPayMode from './PlayerPayMode';
-import PlayerParentTelegram from './PlayerParentTelegram';
 import { playerMemoSlot, usePlayerMemoViewActive, type PlayerCardMemoScope } from '../lib/playerCardMemo';
 import { Failure, Loading } from './Message';
 import { EquipmentTab, MatchesTab, PointsTab, SessionsTab } from './PlayerCardTabs';
@@ -187,7 +186,6 @@ function PlayerCardInner({ player, onBack, onEdit, onStatus, managed, memoScope,
       </div>
       <PlayerStatusPanel playerId={player.id} status={status} externalId={player.external_id} onChanged={st => { if (activeView()) { setStatus(st); onStatus?.(st); } }} />
       <PlayerPayMode playerId={player.id} memoScope={memoScope} playerClubId={playerClubId} />
-      <PlayerParentTelegram key={`${player.id}:${player.group_id ?? ''}:${status}`} playerId={player.id} withdrawOnly={!player.group_id || status !== 'active'} expectedActor={memoScope?.uid} activeView={activeView} />
       <button type="button" className="ks-btn secondary" onClick={onEdit}>{tr('Изменить данные')}</button>
 
       <SectionTabs label={tr('Раздел карточки')} value={tab} onChange={setTab} items={[
