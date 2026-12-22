@@ -190,9 +190,10 @@ export default function Matches() {
   matches = matches.filter(m => !rsvpIds.has(m.id));
   const hasRsvpUpcoming = rsvpShown.some(isUpcomingRsvp);
   const hasRsvpPast = rsvpShown.some(r => !isUpcomingRsvp(r) && (r.lifecycle_status === 'cancelled' || !rsvpScored.has(r.match_id)));
-  // ближайшие: только матчи, где ребенок в составе (старый вид без приглашений); приглашения показывает блок подтверждения выше.
+  // ближайшие: приглашенные матчи показывает блок подтверждения выше, здесь только матчи, где ребенок отмечен как игравший.
+  // Та же проверка, что в календаре (0353): приглашение или played; строка состава с played = false матч не открывает (#1284).
   // Матч команды, на который ребенка не пригласили, сюда не попадает (правило Павла 18.12); «Результаты» команды остаются.
-  const upcoming = matches.filter(m => m.played_on >= t && m.goals_for === null && kids.some(k => parts.has(`${m.id}|${k.id}`))).reverse();
+  const upcoming = matches.filter(m => m.played_on >= t && m.goals_for === null && kids.some(k => parts.get(`${m.id}|${k.id}`)?.played === true)).reverse();
   // сыгранные: со счетом, а также прошедшие без счета (например, товарищеские без результата): их тоже показываем, но в итоги команды они не входят
   const finished = (m: Match) => isResult(m) || m.played_on < t;
   const tourNames = [...new Set(matches.filter(finished).map(m => tours.get(m.id)).filter((n): n is string => Boolean(n)))].sort();

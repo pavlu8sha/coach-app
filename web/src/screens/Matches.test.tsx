@@ -316,14 +316,57 @@ describe('«Матчи» родителя: «Ближайшие» только �
     expect(screen.queryByText('FC Tbilisi 2025')).toBeNull();
   });
 
-  it('будущий матч старого вида, где ребенок в составе, остается в «Ближайших»', async () => {
+  // #1284: одна проверка с календарем (0353): действующее приглашение или отметка «играл»
+  it('#1284: будущий матч, где ребенок отмечен как игравший, остается в «Ближайших»', async () => {
     seed();
     fake.db.matches = [{ id: 'f2', team: 'U9', played_on: '2999-12-20', opponent: 'Старый вид', goals_for: null, goals_against: null }];
-    fake.db.match_players = [{ match_id: 'f2', player_id: 'p1', played: false, goals: 0 }];
+    fake.db.match_players = [{ match_id: 'f2', player_id: 'p1', played: true, goals: 0 }];
     fake.rpc.match_tournaments = () => [];
     render(<Matches />);
     expect(await screen.findByText('Старый вид')).toBeInTheDocument();
     expect(screen.getByText('Предстоит')).toBeInTheDocument();
+  });
+
+  it('#1284: строка состава с played = false без приглашения не выводит матч в «Ближайшие»', async () => {
+    seed();
+    fake.db.matches = [
+      { id: 'r1', team: 'U9', played_on: '2026-10-01', opponent: 'Олимп', goals_for: 3, goals_against: 1 },
+      { id: 'f3', team: 'U9', played_on: '2999-12-21', opponent: 'Только состав', goals_for: null, goals_against: null },
+    ];
+    fake.db.match_players = [{ match_id: 'f3', player_id: 'p1', played: false, goals: 0 }];
+    fake.rpc.match_tournaments = () => [];
+    fake.rpc.match_rsvp_my_matches = () => [];
+    render(<Matches />);
+    await screen.findByLabelText('Итоги команды');
+    expect(screen.queryByText('Только состав')).toBeNull();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Фильтр матчей' })).getByRole('button', { name: 'Предстоящие', pressed: false }));
+    expect(await screen.findByText('Нет ближайших матчей')).toBeInTheDocument();
+    expect(screen.queryByText('Только состав')).toBeNull();
+  });
+
+  const soon = new Date(Date.now() + 5 * 86400000).toISOString();
+  const invitation = {
+    match_id: 'f4', lifecycle_status: 'published', kind: 'friendly', team: 'U9', opponent: 'По приглашению', starts_at: soon, venue: 'Стадион', address: null, notes: null,
+    rescheduled: false, player_id: 'p1', player_name: 'Иванов Петр', response: null, responded_by_name: null, responded_at: null, answer_until: soon, can_answer: true,
+  };
+
+  it('#1284: при действующем приглашении матч виден в «Предстоящих» один раз, при снятом приглашении и played = false скрыт', async () => {
+    seed();
+    fake.db.matches = [{ id: 'f4', team: 'U9', played_on: soon.slice(0, 10), opponent: 'По приглашению', goals_for: null, goals_against: null }];
+    fake.db.match_players = [{ match_id: 'f4', player_id: 'p1', played: false, goals: 0 }];
+    fake.rpc.match_tournaments = () => [];
+    fake.rpc.match_rsvp_my_matches = () => [invitation];
+    const first = render(<Matches />);
+    expect(await screen.findByRole('button', { name: 'Иванов Петр: Будет' })).toBeInTheDocument();
+    expect(screen.getAllByText('По приглашению', { exact: false })).toHaveLength(1);
+    first.unmount();
+
+    // приглашение сняли: функция его больше не отдает, строка состава осталась с played = false
+    fake.rpc.match_rsvp_my_matches = () => [];
+    render(<Matches />);
+    fireEvent.click(within(await screen.findByRole('group', { name: 'Фильтр матчей' })).getByRole('button', { name: 'Предстоящие', pressed: false }));
+    expect(await screen.findByText('Нет ближайших матчей')).toBeInTheDocument();
+    expect(screen.queryByText('По приглашению', { exact: false })).toBeNull();
   });
 });
 
