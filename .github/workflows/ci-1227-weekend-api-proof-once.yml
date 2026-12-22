@@ -139,7 +139,7 @@ jobs:
           start_api() { docker run --rm -d --name "$name" --network host --env-file "$work/env" "$image" >/dev/null; }
           snapshot() {
             for table in notifications booking_notice_log booking_waitlist individual_bookings individual_sessions club_settings notification_prefs player_guardians users players; do
-              "${psql[@]}" -At -c "select '$table:' || encode(sha256(convert_to(coalesce(jsonb_agg(to_jsonb(t) order by to_jsonb(t)::text)::text,'[]'),'UTF8')),'hex') from public.$table"
+              "${psql[@]}" -At -c "select '$table:' || encode(sha256(convert_to(coalesce(jsonb_agg(to_jsonb(t) order by to_jsonb(t)::text)::text,'[]'),'UTF8')),'hex') from public.$table as t"
             done
           }
           snapshot > "$work/before"
