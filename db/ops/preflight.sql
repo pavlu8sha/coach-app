@@ -1535,6 +1535,13 @@ with m(migration, applied) as (values
         'select not exists (select 1 from public.equipment_catalog c where not exists (select 1 from public.equipment_products p where p.club_id = c.club_id and p.catalog_key = c.kit)) as v',
         false, true, '')))[1]::text = 'true', false)
       else false end
+  ), false)),
+  ('0394_public_card_color', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.public_card_color(text)')
+      and p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
+      and p.prosrc like '%public.public_player_card(tok) is not null%' and p.prosrc like '%brand.color%'
+      and has_function_privilege('anon', p.oid, 'execute') and has_function_privilege('authenticated', p.oid, 'execute')
+      and not has_function_privilege('service_role', p.oid, 'execute'))
   ), false))
 ),
 overrides(migration, status) as (
