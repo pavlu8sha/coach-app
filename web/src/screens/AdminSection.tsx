@@ -35,14 +35,14 @@ import Stats from './Stats';
 import TrainerLog from './TrainerLog';
 
 // Экран раздела администратора: одинаков, лежит ли раздел на нижней панели или в «Еще»
-export default function AdminSection({ id, groups, mine, onMenuChanged }: { id: SectionId | 'owner' | 'owner-expenses' | 'owner-salaries' | 'owner-pay-rates' | 'owner-report' | 'owner-directions' | 'owner-other-income' | 'cash-handover'; groups: CoachGroup[]; mine?: CoachGroup[]; onMenuChanged: () => void }) {
+export default function AdminSection({ id, groups, mine, onMenuChanged, canOpenGuardianCoverage = false }: { id: SectionId | 'owner' | 'owner-expenses' | 'owner-salaries' | 'owner-pay-rates' | 'owner-report' | 'owner-directions' | 'owner-other-income' | 'cash-handover'; groups: CoachGroup[]; mine?: CoachGroup[]; onMenuChanged: () => void; canOpenGuardianCoverage?: boolean }) {
   switch (id) {
     case 'sessions': return <Sessions groups={groups} admin />;
     case 'players': return <VerifiedPlayers />;
     case 'money': return <Money />;
     case 'cmatches': return <CoachMatches groups={groups} mine={mine} admin />;
     case 'clubevents': return <ClubEvents />;
-    case 'requests': return <Admin />;
+    case 'requests': return <Admin canOpenGuardianCoverage={canOpenGuardianCoverage} />;
     case 'ind': return <Individual />;
     case 'extra': return <Extra />;
     case 'schedule': return <Schedule all />;
