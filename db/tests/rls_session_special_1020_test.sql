@@ -1,8 +1,8 @@
--- pgTAP: перенесённое и внеплановое занятие (#1020, 0366). Условия: docs/acceptance/session-moved-unscheduled-1020.md. Фикстуры вымышленные.
+-- pgTAP: перенесённое и внеплановое занятие (#1020, 0422). Условия: docs/acceptance/session-moved-unscheduled-1020.md. Фикстуры вымышленные.
 -- Даты от сегодняшнего дня по Тбилиси (T). У G1 один групповой слот в день недели W = день недели T-9 (то же у T-2, T-16, T+5, T+12).
 begin;
 create extension if not exists pgtap;
-select plan(60);
+select plan(69);
 
 create temp table dd as select tbilisi_day(now()) as t;
 grant select on dd to public;
@@ -11,9 +11,11 @@ create or replace function pg_temp.t(n int) returns date language sql stable as 
 insert into clubs (id, name) values ('00000000-0000-0000-0000-00000000c001', 'Клуб'), ('00000000-0000-0000-0000-00000000c002', 'Другой клуб');
 insert into users (id, telegram_id, display_name, is_admin, club_id) values
   ('00000000-0000-0000-0000-0000000000a1', 10201, 'Админ', true, '00000000-0000-0000-0000-00000000c001'),
-  ('00000000-0000-0000-0000-0000000000c1', 10202, 'Тренер', false, null),
-  ('00000000-0000-0000-0000-0000000000b1', 10203, 'Родитель', false, null),
-  ('00000000-0000-0000-0000-0000000000c2', 10204, 'Тренер другого клуба', false, null);
+  ('00000000-0000-0000-0000-0000000000c1', 10202, 'Тренер', false, '00000000-0000-0000-0000-00000000c001'),
+  ('00000000-0000-0000-0000-0000000000b1', 10203, 'Родитель', false, '00000000-0000-0000-0000-00000000c001'),
+  ('00000000-0000-0000-0000-0000000000c2', 10204, 'Тренер другого клуба', false, '00000000-0000-0000-0000-00000000c002'),
+  ('00000000-0000-0000-0000-0000000000a2', 10205, 'Админ другого клуба', true, '00000000-0000-0000-0000-00000000c002'),
+  ('00000000-0000-0000-0000-0000000000a3', 10206, 'Админ без клуба', true, null);
 insert into groups (id, club_id, name, location) values
   ('00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-00000000c001', 'G1', 'Поле 1'),
   ('00000000-0000-0000-0000-0000000000e3', '00000000-0000-0000-0000-00000000c002', 'X1', null);
@@ -177,6 +179,22 @@ select is((select count(*)::int from parent_calendar('00000000-0000-0000-0000-00
 -- П15. История игрока
 select is((select string_agg(distinct title, ',' order by title) from player_training_history('00000000-0000-0000-0000-00000000d001', pg_temp.t(-20), pg_temp.t(0)) where kind = 'group'),
   'Внеплановая тренировка,Групповая тренировка,Перенесенная тренировка (вместо ' || to_char(pg_temp.t(-9), 'DD.MM') || ')', 'история: названия по классу');
+reset role;
+
+-- Клубная изоляция (0422 поверх 0379 и 0380): админ другого клуба и админ без клуба
+reset role;
+select as_user('00000000-0000-0000-0000-0000000000a2');
+select throws_ok($$select session_special_open('00000000-0000-0000-0000-0000000000e1', pg_temp.t(-8), '18:00', 'moved', pg_temp.t(-9))$$, '42501', 'forbidden', 'админ другого клуба: перенос закрыт');
+select throws_ok($$select open_session_special('00000000-0000-0000-0000-0000000000e1', pg_temp.t(-8), '18:00', 'unscheduled')$$, '42501', 'forbidden', 'админ другого клуба: старая функция закрыта');
+select throws_ok($$select * from session_move_candidates('00000000-0000-0000-0000-0000000000e1', pg_temp.t(-8))$$, '42501', 'forbidden', 'админ другого клуба: кандидаты закрыты');
+select throws_ok($$select open_session('00000000-0000-0000-0000-0000000000e1', pg_temp.t(-2))$$, '42501', 'forbidden', 'админ другого клуба: обычное занятие закрыто');
+select as_user('00000000-0000-0000-0000-0000000000a3');
+select throws_ok($$select session_special_open('00000000-0000-0000-0000-0000000000e1', pg_temp.t(-8), '18:00', 'moved', pg_temp.t(-9))$$, '42501', 'forbidden', 'админ без клуба: перенос закрыт');
+select throws_ok($$select open_session_special('00000000-0000-0000-0000-0000000000e1', pg_temp.t(-8), '18:00', 'unscheduled')$$, '42501', 'forbidden', 'админ без клуба: старая функция закрыта');
+select throws_ok($$select * from session_move_candidates('00000000-0000-0000-0000-0000000000e1', pg_temp.t(-8))$$, '42501', 'forbidden', 'админ без клуба: кандидаты закрыты');
+select throws_ok($$select open_session('00000000-0000-0000-0000-0000000000e1', pg_temp.t(-2))$$, '42501', 'forbidden', 'админ без клуба: обычное занятие закрыто');
+select as_user('00000000-0000-0000-0000-0000000000a2');
+select throws_ok($$select * from player_training_history('00000000-0000-0000-0000-00000000d001', pg_temp.t(-30), pg_temp.t(0))$$, '42501', 'forbidden', 'админ другого клуба: история игрока закрыта (0380)');
 reset role;
 
 select * from finish();

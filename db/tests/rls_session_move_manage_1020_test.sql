@@ -1,9 +1,9 @@
--- pgTAP: перенос заранее с рассылкой, удаление и перепривязка переноса (#1020, доработка 17.12, 0366).
+-- pgTAP: перенос заранее с рассылкой, удаление и перепривязка переноса (#1020, доработка 17.12, 0422).
 -- Условия: docs/acceptance/session-moved-unscheduled-1020.md, П22-П33. Фикстуры вымышленные.
 -- Даты от сегодняшнего дня по Тбилиси (T). У G1 групповой слот в день недели T-9 (то же у T-2, T-16, T+5, T+12, T+19).
 begin;
 create extension if not exists pgtap;
-select plan(48);
+select plan(58);
 
 create temp table dd as select tbilisi_day(now()) as t;
 grant select on dd to public;
@@ -13,9 +13,11 @@ grant execute on function pg_temp.t(int) to public;
 insert into clubs (id, name) values ('00000000-0000-0000-0000-00000000c001', 'Клуб'), ('00000000-0000-0000-0000-00000000c002', 'Другой клуб');
 insert into users (id, telegram_id, display_name, is_admin, club_id) values
   ('00000000-0000-0000-0000-0000000000a1', 10301, 'Админ', true, '00000000-0000-0000-0000-00000000c001'),
-  ('00000000-0000-0000-0000-0000000000c1', 10302, 'Тренер', false, null),
-  ('00000000-0000-0000-0000-0000000000b1', 10303, 'Родитель', false, null),
-  ('00000000-0000-0000-0000-0000000000c2', 10304, 'Тренер другого клуба', false, null);
+  ('00000000-0000-0000-0000-0000000000c1', 10302, 'Тренер', false, '00000000-0000-0000-0000-00000000c001'),
+  ('00000000-0000-0000-0000-0000000000b1', 10303, 'Родитель', false, '00000000-0000-0000-0000-00000000c001'),
+  ('00000000-0000-0000-0000-0000000000c2', 10304, 'Тренер другого клуба', false, '00000000-0000-0000-0000-00000000c002'),
+  ('00000000-0000-0000-0000-0000000000a2', 10305, 'Админ другого клуба', true, '00000000-0000-0000-0000-00000000c002'),
+  ('00000000-0000-0000-0000-0000000000a3', 10306, 'Админ без клуба', true, null);
 insert into groups (id, club_id, name) values
   ('00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-00000000c001', 'G1'),
   ('00000000-0000-0000-0000-0000000000e3', '00000000-0000-0000-0000-00000000c002', 'X1');
@@ -143,6 +145,26 @@ select lives_ok($$select session_guest_add((select id from mv), '00000000-0000-0
 select lives_ok($$select session_move_relink((select id from mv), pg_temp.t(-9), false)$$, 'перепривязка к дню с пустой открытой сессией');
 reset role;
 select is((select count(*)::int from session_guests where session_id = (select id from mv)), 1, 'гость перенесенного занятия сохранен после перепривязки');
+
+-- Клубная изоляция (0422 поверх 0379 и 0380): админ другого клуба и админ без клуба
+reset role;
+insert into sessions (id, group_id, starts_at, kind, source_key, class, moved_from) values
+  ('00000000-0000-0000-0000-0000000005b9', '00000000-0000-0000-0000-0000000000e1', (pg_temp.t(-22) + time '10:00') at time zone 'Asia/Tbilisi', 'training', 'ATT|' || pg_temp.t(-22) || '|moved|1000|' || pg_temp.t(-23), 'moved', pg_temp.t(-23));
+select as_user('00000000-0000-0000-0000-0000000000a2');
+select throws_ok($$select session_move_plan('00000000-0000-0000-0000-0000000000e1', pg_temp.t(20), '18:00', pg_temp.t(19), true)$$, '42501', 'forbidden', 'админ другого клуба: чужой перенос не планирует');
+select throws_ok($$select session_special_delete('00000000-0000-0000-0000-0000000005b9', false)$$, '42501', 'forbidden', 'админ другого клуба: чужое занятие не удаляет');
+select throws_ok($$select session_move_relink('00000000-0000-0000-0000-0000000005b9', pg_temp.t(-16), false)$$, '42501', 'forbidden', 'админ другого клуба: чужой перенос не перепривязывает');
+select as_user('00000000-0000-0000-0000-0000000000a3');
+select throws_ok($$select session_move_plan('00000000-0000-0000-0000-0000000000e1', pg_temp.t(20), '18:00', pg_temp.t(19), true)$$, '42501', 'forbidden', 'админ без клуба: чужой перенос не планирует');
+select throws_ok($$select session_special_delete('00000000-0000-0000-0000-0000000005b9', false)$$, '42501', 'forbidden', 'админ без клуба: чужое занятие не удаляет');
+select throws_ok($$select session_move_relink('00000000-0000-0000-0000-0000000005b9', pg_temp.t(-16), false)$$, '42501', 'forbidden', 'админ без клуба: чужой перенос не перепривязывает');
+reset role;
+select is((select count(*)::int from sessions where id = '00000000-0000-0000-0000-0000000005b9' and moved_from = pg_temp.t(-23)), 1, 'отказы ничего не изменили');
+select is((select count(*)::int from session_move_log where session_id = '00000000-0000-0000-0000-0000000005b9'), 0, 'отказы не попали в журнал');
+-- Исходный день мог быть отменён (0280, каникулы): после снятия переноса он не называется «по расписанию»
+select is(smv_restored('00000000-0000-0000-0000-0000000000e1', pg_temp.t(26), (select id from weekly_schedule where group_id = '00000000-0000-0000-0000-0000000000e1')), 'по расписанию', 'обычный исходный день: по расписанию');
+insert into schedule_day_changes (group_id, day, slot_id, cancelled) values ('00000000-0000-0000-0000-0000000000e1', pg_temp.t(26), (select id from weekly_schedule where group_id = '00000000-0000-0000-0000-0000000000e1'), true);
+select matches(smv_text('cancel', 'G1', pg_temp.t(26), '17:00', pg_temp.t(27), '18:00', null, null, smv_restored('00000000-0000-0000-0000-0000000000e1', pg_temp.t(26), (select id from weekly_schedule where group_id = '00000000-0000-0000-0000-0000000000e1'))), 'в 17:00 отменена$', 'отменённый исходный день в сообщении: отменена');
 
 select * from finish();
 rollback;

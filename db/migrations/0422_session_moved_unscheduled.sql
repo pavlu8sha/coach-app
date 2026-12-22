@@ -1,18 +1,19 @@
--- 0366: перенесённое и внеплановое занятие группы из «Отметки → Другая группа» (#1020).
+-- 0422: перенесённое и внеплановое занятие группы из «Отметки → Другая группа» (#1020).
 -- Решение владельца 15.12.2026: перенос заменяет явно связанную исходную тренировку; за одно посещение списываем не более одного раза;
 -- внеплановая тренировка остаётся отдельным занятием. Условия: docs/acceptance/session-moved-unscheduled-1020.md.
--- Тесты: db/tests/rls_session_special_1020_test.sql. Откат: db/ops/rollback-0366-session-moved-unscheduled.sql.
+-- Тесты: db/tests/rls_session_special_1020_test.sql. Откат: db/ops/rollback-0422-session-moved-unscheduled.sql.
 --  * sessions.moved_from: исходный день перенесённого занятия; один исходный день заменяется не больше одного раза (уникальный индекс).
---  * session_special_open(g, d, t, cls, from_day): особое занятие с проверкой клуба (roster_access_ok); перенос только для дня без отметок,
+--  * session_special_open(g, d, t, cls, from_day): особое занятие с проверкой клуба (assert_my_club, roster_access_ok); перенос только для дня без отметок,
 --    пустая сессия исходного дня удаляется; повтор возвращает то же занятие. open_session_special (0120) вызывает её же.
 --  * open_session: перенесённый день отвечает training_moved; добавлена проверка клуба группы.
 --  * Доработка 17.12 (слово Павла): session_move_plan (перенос заранее с рассылкой по schedule.notify), session_special_delete
 --    (удалить пустой перенос/внеплановое), session_move_relink (другой исходный день), журнал session_move_log, запрет отметок
 --    на будущее особое занятие (триггер attendance_special_not_future).
 --  * session_move_candidates(g, d): дни для выбора исходного (±14 дней) с состоянием free / cancelled / marked / moved.
---  * parent_calendar (0353 + переносы) и player_training_history (0200): названия перенесённой и внеплановой тренировки,
+--  * parent_calendar (0353 + переносы) и player_training_history (0380): названия перенесённой и внеплановой тренировки,
 --    будущий перенесённый день показывается отменённым «перенесена на ДД.ММ». Остальные тела без изменений.
--- Данные не меняются: колонка добавляется пустой. Применять в SQL Editor целиком, сначала db/ops/preflight.sql (строка 0366).
+-- Номер 0422, а не 0366 (как в ранних версиях PR): миграция пересоздаёт функции из 0379 и 0380 и должна идти после них.
+-- Данные не меняются: колонка добавляется пустой. Применять в SQL Editor целиком, сначала db/ops/preflight.sql (строка 0422).
 begin;
 
 -- 0353 is already in production and runs first on a fresh installation.
@@ -24,16 +25,28 @@ begin
     where p.oid = pg_catalog.to_regprocedure('public.parent_calendar(uuid,date,date)')
       and p.prosecdef and p.provolatile = 's'
       and p.proconfig = array['search_path=public']
-      and pg_catalog.md5(p.prosrc) = 'd4685bdd34f6d53c1dcd7ff9f6aa7d9b'
+      and pg_catalog.md5(pg_catalog.replace(p.prosrc, pg_catalog.chr(13), '')) = 'd4685bdd34f6d53c1dcd7ff9f6aa7d9b'
   ) then
-    raise exception '0366 requires the unmodified 0353 parent_calendar';
+    raise exception '0422 requires the unmodified 0353 parent_calendar';
+  end if;
+  -- Тела 0379 и 0380 (проверка клуба): миграция их пересоздаёт, поэтому неизвестное или старое тело не перезаписываем.
+  if exists (
+    select 1 from (values
+      ('public.open_session(uuid,date)', 'f1bf60fdd3aafa2aa13e07649748c3a9'),
+      ('public.open_session_special(uuid,date,time without time zone,text)', '5f1fbe7fdb4dbe7476542593ba141204'),
+      ('public.player_training_history(uuid,date,date)', 'c8b2d2afe5a1f099d87044ac55a1ccfe')
+    ) e(sig, body)
+    where not exists (select 1 from pg_catalog.pg_proc p where p.oid = pg_catalog.to_regprocedure(e.sig)
+      and pg_catalog.md5(pg_catalog.replace(p.prosrc, pg_catalog.chr(13), '')) = e.body)
+  ) then
+    raise exception '0422 requires the unmodified club-scoped functions from 0379 and 0380';
   end if;
   if pg_catalog.to_regclass('public.session_move_log') is not null
     or exists (
       select 1 from pg_catalog.pg_attribute
       where attrelid = 'public.sessions'::regclass and attname = 'moved_from' and not attisdropped
     ) then
-    raise exception '0366 found an existing special-session installation; stop and reconcile';
+    raise exception '0422 found an existing special-session installation; stop and reconcile';
   end if;
 end
 $calendar_prerequisite$;
@@ -130,17 +143,24 @@ begin
   return mv;
 end $$;
 
--- Текст сообщения родителям. kind: move | cancel | relink
-create or replace function public.smv_text(kind text, grp text, from_day date, from_t time, d date, t time, old_from date, old_from_t time) returns text
+-- Что станет с исходным днём, когда перенос снят: он мог быть отменён (0280, каникулы), тогда занятия по расписанию нет
+create or replace function public.smv_restored(g uuid, d date, slot uuid) returns text
+language sql stable security definer set search_path = '' as $$
+  select case when exists (select 1 from public.schedule_day_changes c where c.group_id = g and c.day = d and c.slot_id = slot and c.cancelled)
+              then 'отменена' else 'по расписанию' end
+$$;
+
+-- Текст сообщения родителям. kind: move | cancel | relink; restored — ответ smv_restored для освобождённого дня
+create or replace function public.smv_text(kind text, grp text, from_day date, from_t time, d date, t time, old_from date, old_from_t time, restored text) returns text
 language sql immutable set search_path = '' as $$
   select case kind
     when 'move' then grp || ': тренировка ' || public.sdc_when(from_day) || ' в ' || to_char(from_t, 'HH24:MI')
                      || ' перенесена на ' || public.sdc_when(d) || ' в ' || to_char(t, 'HH24:MI')
     when 'cancel' then grp || ': перенос отменен. Тренировки ' || public.sdc_when(d) || ' в ' || to_char(t, 'HH24:MI')
-                     || ' не будет, тренировка ' || public.sdc_when(from_day) || ' в ' || to_char(from_t, 'HH24:MI') || ' по расписанию'
+                     || ' не будет, тренировка ' || public.sdc_when(from_day) || ' в ' || to_char(from_t, 'HH24:MI') || ' ' || restored
     else grp || ': тренировка ' || public.sdc_when(d) || ' в ' || to_char(t, 'HH24:MI') || ' проводится вместо тренировки '
                      || public.sdc_when(from_day) || ' в ' || to_char(from_t, 'HH24:MI') || '. Тренировка ' || public.sdc_when(old_from)
-                     || ' в ' || to_char(old_from_t, 'HH24:MI') || ' по расписанию'
+                     || ' в ' || to_char(old_from_t, 'HH24:MI') || ' ' || restored
   end
 $$;
 
@@ -159,7 +179,7 @@ begin
 end $$;
 
 revoke execute on function public.smv_slot(uuid, date), public.smv_take_original(uuid, date, date, uuid), public.smv_create(uuid, date, time, date),
-  public.smv_text(text, text, date, time, date, time, date, time), public.smv_notify(uuid, date, text) from public, anon, authenticated;
+  public.smv_text(text, text, date, time, date, time, date, time, text), public.smv_restored(uuid, date, uuid), public.smv_notify(uuid, date, text) from public, anon, authenticated;
 
 -- Особое занятие группы: перенесённое (вместо занятия исходного дня) или внеплановое
 create or replace function public.session_special_open(g uuid, d date, t time, cls text, from_day date default null) returns uuid
@@ -167,6 +187,7 @@ language plpgsql security definer set search_path = '' as $$
 declare sl_id uuid; orig public.sessions; mv public.sessions; key text; sid uuid;
 begin
   if public.current_user_id() is null then raise exception 'not authenticated' using errcode = '42501'; end if;
+  perform public.assert_my_club(public.club_of_group(g));  -- 0422: только группа своего клуба (как 0379)
   if not (public.is_admin() or public.is_any_coach()) then raise exception 'forbidden' using errcode = '42501'; end if;
   if cls is null or cls not in ('moved', 'unscheduled') then raise exception 'invalid class' using errcode = '22023'; end if;
   if d is null or t is null then raise exception 'date and time required' using errcode = '22023'; end if;
@@ -203,6 +224,7 @@ returns table (day date, starts time, state text, moved_to date, session_id uuid
 language plpgsql stable security definer set search_path = '' as $$
 begin
   if public.current_user_id() is null then raise exception 'not authenticated' using errcode = '42501'; end if;
+  perform public.assert_my_club(public.club_of_group(g));  -- 0422: только группа своего клуба (как 0379)
   if not (public.is_admin() or public.is_any_coach()) then raise exception 'forbidden' using errcode = '42501'; end if;
   if d is null then raise exception 'date required' using errcode = '22023'; end if;
   if not public.roster_access_ok(g) then raise exception 'forbidden' using errcode = '42501'; end if;
@@ -232,11 +254,12 @@ end $$;
 revoke execute on function public.session_move_candidates(uuid, date) from public, anon;
 grant execute on function public.session_move_candidates(uuid, date) to authenticated;
 
--- open_session (последнее определение 0280): перенесённый день не открывается; проверка клуба группы
+-- open_session (последнее определение 0379): перенесённый день не открывается; проверка клуба группы
 create or replace function public.open_session(g uuid, d date) returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare slot time; sl_id uuid; sid uuid; ov public.schedule_day_changes;
 begin
+  perform public.assert_my_club(public.club_of_group(g));  -- 0379: строка своего клуба
   if public.current_user_id() is null then raise exception 'not authenticated' using errcode = '42501'; end if;
   if not (public.is_admin() or public.is_any_coach()) then raise exception 'forbidden' using errcode = '42501'; end if;
   if not public.roster_access_ok(g) then raise exception 'forbidden' using errcode = '42501'; end if;
@@ -476,7 +499,7 @@ $pcfn$;
 revoke execute on function public.parent_calendar(uuid, date, date) from public, anon;
 grant execute on function public.parent_calendar(uuid, date, date) to authenticated;
 
--- player_training_history (последнее определение 0200)
+-- player_training_history (последнее определение 0380, с проверкой клуба)
 CREATE OR REPLACE FUNCTION public.player_training_history(p uuid, p_from date, p_to date)
  RETURNS TABLE(day date, starts_at time without time zone, kind text, title text, group_name text, status text)
  LANGUAGE plpgsql
@@ -492,6 +515,9 @@ begin
   select * into pl from players where id = p;
   if pl.id is null or not (is_admin() or is_coach_of_player(p) or is_guardian_of(p) or is_self_player(p)) then
     raise exception 'forbidden' using errcode = '42501';
+  end if;
+  if not (public.is_guardian_of(p) or public.is_self_player(p)) then  -- 0380: родитель и сам игрок — по ребёнку, остальные — только свой клуб
+    perform public.assert_my_club(public.club_of_player(p));
   end if;
   if p_from is null or p_to is null or p_from > p_to then raise exception 'bad period' using errcode = '22023'; end if;
   if p_to - p_from > 400 then raise exception 'period too large' using errcode = '22023'; end if;
@@ -574,6 +600,7 @@ language plpgsql security definer set search_path = '' as $$
 declare existed boolean; mv public.sessions; sl public.weekly_schedule; grp public.groups; q int := 0;
 begin
   if public.current_user_id() is null then raise exception 'not authenticated' using errcode = '42501'; end if;
+  perform public.assert_my_club(public.club_of_group(g));  -- 0422: только группа своего клуба (как 0379)
   if not (public.is_admin() or public.is_any_coach()) then raise exception 'forbidden' using errcode = '42501'; end if;
   if d is null or t is null then raise exception 'date and time required' using errcode = '22023'; end if;
   if d < public.tbilisi_day(now()) then raise exception 'date in the past' using errcode = '22023'; end if;
@@ -586,7 +613,7 @@ begin
   mv := public.smv_create(g, d, t, from_day);
   select * into grp from public.groups where id = g;
   if not existed and coalesce(notify, false) then
-    q := public.smv_notify(g, d, public.smv_text('move', grp.name, from_day, sl.starts_at, d, t, null, null));
+    q := public.smv_notify(g, d, public.smv_text('move', grp.name, from_day, sl.starts_at, d, t, null, null, null));
     if q > 0 then update public.session_move_log set notified = q where session_id = mv.id and action = 'create'; end if;
   end if;
   return jsonb_build_object('id', mv.id, 'created', not existed, 'queued', q,
@@ -604,6 +631,7 @@ begin
   if not (public.is_admin() or public.is_any_coach()) then raise exception 'forbidden' using errcode = '42501'; end if;
   select * into ses from public.sessions x where x.id = s;
   if ses.id is null then raise exception 'session not found' using errcode = 'P0002'; end if;
+  perform public.assert_my_club(public.club_of_group(ses.group_id));  -- 0422: только занятие своего клуба (как 0379)
   if not public.roster_access_ok(ses.group_id) then raise exception 'forbidden' using errcode = '42501'; end if;
   if ses.class = 'regular' then raise exception 'only special sessions' using errcode = '22023'; end if;
   if ses.moved_from is not null then
@@ -621,7 +649,7 @@ begin
   delete from public.sessions where id = s;
   select * into grp from public.groups where id = ses.group_id;
   if coalesce(notify, false) and ses.class = 'moved' and sl.id is not null then
-    q := public.smv_notify(ses.group_id, d, public.smv_text('cancel', grp.name, ses.moved_from, sl.starts_at, d, (ses.starts_at at time zone 'Asia/Tbilisi')::time, null, null));
+    q := public.smv_notify(ses.group_id, d, public.smv_text('cancel', grp.name, ses.moved_from, sl.starts_at, d, (ses.starts_at at time zone 'Asia/Tbilisi')::time, null, null, public.smv_restored(ses.group_id, ses.moved_from, sl.id)));
   end if;
   insert into public.session_move_log (session_id, group_id, action, old_value, notified, actor)
     values (s, ses.group_id, 'delete', jsonb_build_object('day', d, 'time', to_char(ses.starts_at at time zone 'Asia/Tbilisi', 'HH24:MI'), 'moved_from', ses.moved_from, 'class', ses.class), q, public.current_user_id());
@@ -639,6 +667,7 @@ begin
   if not (public.is_admin() or public.is_any_coach()) then raise exception 'forbidden' using errcode = '42501'; end if;
   select * into ses from public.sessions x where x.id = s;
   if ses.id is null then raise exception 'session not found' using errcode = 'P0002'; end if;
+  perform public.assert_my_club(public.club_of_group(ses.group_id));  -- 0422: только занятие своего клуба (как 0379)
   if not public.roster_access_ok(ses.group_id) then raise exception 'forbidden' using errcode = '42501'; end if;
   if ses.class <> 'moved' or ses.moved_from is null then raise exception 'only moved sessions' using errcode = '22023'; end if;
   if from_day is null then raise exception 'original day required' using errcode = '22023'; end if;
@@ -659,7 +688,7 @@ begin
   select * into grp from public.groups where id = ses.group_id;
   new_sl := public.smv_slot(ses.group_id, from_day);
   if coalesce(notify, false) then
-    q := public.smv_notify(ses.group_id, d, public.smv_text('relink', grp.name, from_day, new_sl.starts_at, d, t, ses.moved_from, old_sl.starts_at));
+    q := public.smv_notify(ses.group_id, d, public.smv_text('relink', grp.name, from_day, new_sl.starts_at, d, t, ses.moved_from, old_sl.starts_at, public.smv_restored(ses.group_id, ses.moved_from, old_sl.id)));
   end if;
   insert into public.session_move_log (session_id, group_id, action, old_value, new_value, notified, actor)
     values (s, ses.group_id, 'relink', jsonb_build_object('moved_from', ses.moved_from), jsonb_build_object('moved_from', from_day), q, public.current_user_id());
@@ -685,7 +714,7 @@ for each row execute function public.attendance_special_not_future();
 
 
 -- 0318 and 0356 remain byte-for-byte unchanged. Only the schedule uses this
--- 0366 RPC; the two existing nearest-match endpoints keep their contract.
+-- 0422 RPC; the two existing nearest-match endpoints keep their contract.
 create function public.coach_today_schedule(p_block text) returns jsonb
 language plpgsql stable security definer set search_path = '' as $today$
 declare

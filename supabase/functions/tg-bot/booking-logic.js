@@ -3,6 +3,8 @@
 // здесь только показ. callback_data не содержит ни пользователя, ни клуба; ребёнок задан первыми 8 знаками id и проверяется на сервере.
 // Условия: docs/TELEGRAM_BOOKING_ACCEPTANCE.md.
 
+import { shortcut } from './shortcuts.js';
+
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const SESSION = new RegExp(`^bs:(${UUID})$`);
 const BOOK = new RegExp(`^bc:(${UUID}):([0-9a-f]{8})$`);
@@ -23,7 +25,7 @@ export function parseBookingData(data) {
   return null;
 }
 
-export const bookMenuButton = () => ({ text: 'Записаться на тренировку', callback_data: 'bk' });
+export const bookMenuButton = () => ({ text: 'Индивидуальные и вратарские', callback_data: 'bk' });
 
 /** @param {{id: string, label: string, free: boolean, price?: number|null}[]} sessions */
 export function sessionsMenu(sessions) {
@@ -89,6 +91,22 @@ export function bookCalls(cb, kind, result) {
   return [answer(BOOK_FAIL[result?.code] ?? BOOK_FAIL.error, true)];
 }
 
+async function bookingRead(rpc, fn, args) {
+  try { return (await rpc(fn, args)) ?? { ok: false, code: 'error' }; }
+  catch { return { ok: false, code: 'error' }; }
+}
+
+export async function bookingCommand(message, rpc) {
+  if (shortcut(message) !== 'booking') return [];
+  const tg = message.from.id;
+  const opts = await bookingRead(rpc, 'booking_options_by_telegram', { p_telegram_id: tg });
+  const menu = opts.ok ? sessionsMenu(Array.isArray(opts.sessions) ? opts.sessions : []) : null;
+  return [{ method: 'sendMessage', body: {
+    chat_id: tg, text: menu ? menu.text : BOOK_FAIL[opts.code] ?? BOOK_FAIL.error,
+    ...(menu ? { reply_markup: { inline_keyboard: menu.inline_keyboard } } : {}),
+  } }];
+}
+
 /**
  * Одно нажатие кнопки записи → вызовы Bot API. Telegram ID берётся только из callback_query.from (проверенный update),
  * ничего о пользователе, ребёнке и клубе из callback_data не доверяется: ребёнка и занятие проверяет база.
@@ -102,9 +120,7 @@ export async function bookingFlow(cb, bk, rpc) {
   const chat = cb?.message?.chat;
   // имена детей показываем только в личном чате с самим родителем
   if (!bk || typeof tg !== 'number' || chat?.type !== 'private' || chat?.id !== tg || cb.message?.message_id == null) return fail('forbidden');
-  const call = async (fn, extra = {}) => {
-    try { return (await rpc(fn, { p_telegram_id: tg, ...extra })) ?? { ok: false, code: 'error' }; } catch { return { ok: false, code: 'error' }; }
-  };
+  const call = (fn, extra = {}) => bookingRead(rpc, fn, { p_telegram_id: tg, ...extra });
   const show = (menu, back) => [
     { method: 'answerCallbackQuery', body: { callback_query_id: cb.id } },
     { method: 'editMessageText', body: { chat_id: chat.id, message_id: cb.message.message_id, text: menu.text, reply_markup: { inline_keyboard: back ? [...menu.inline_keyboard, [{ text: '← К занятиям', callback_data: 'bk' }]] : menu.inline_keyboard } } },

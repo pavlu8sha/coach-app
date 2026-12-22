@@ -47,7 +47,7 @@ function LeadContacts({ username, phone }: Pick<Lead, 'username' | 'phone'>) {
   </div>;
 }
 
-// Заявки новых родителей из бота «Хочу в KickStart» (миграция 0039). Видит только администратор.
+// Заявки новых родителей из бота (кнопка «Хочу в <клуб>») (миграция 0039). Видит только администратор.
 export default function Leads() {
   const [filter, setFilter] = useNavState<'open' | 'all'>('ld.filter', 'open', { persist: { kind: 'enum', values: ['open', 'all'] } });
   const [rows, setRows] = useState<Lead[] | null>(null);
@@ -90,10 +90,10 @@ export default function Leads() {
     <main className="page">
       <h1>{tr('Заявки')}</h1>
       <button type="button" className="link-btn" disabled={!!busy || !rows} onClick={() => { setRows(null); setReload(n => n + 1); }}>{tr('Обновить')}</button>
-      <Segmented label={tr('Фильтр')} value={filter} onChange={setFilter} items={[{ value: 'open', label: tr('В работе') }, { value: 'all', label: tr('Все') }]} />
+      <Segmented mode="filter" label={tr('Фильтр')} value={filter} onChange={setFilter} items={[{ value: 'open', label: tr('В работе') }, { value: 'all', label: tr('Все') }]} />
       {msg && <p role="alert" className="error">{msg}</p>}
       {!rows ? <Loading /> : shown.length === 0 ? (
-        <EmptyState icon="users" title={tr('Заявок нет')} text={tr('Здесь появятся родители, которые нажали «Хочу в KickStart» в боте.')} />
+        <EmptyState icon="users" title={tr('Заявок нет')} text={tr('Здесь появятся родители, которые оставили заявку в боте клуба.')} />
       ) : shown.map(l => {
         const note = notes[l.id] ?? l.note ?? '';
         const changed = note !== (l.note ?? '');

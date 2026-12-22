@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useNav, useSubEntry } from '../nav';
-import { loadMyChildren } from '../lib/myChildren';
+import { isFormerChild, loadMyChildren } from '../lib/myChildren';
 import { loadMyLinkRequests, loadPendingConsents, type PendingConsent } from '../lib/linkRequests';
+import FamilyUpcoming from './FamilyUpcoming';
 import ConsentAccept from './ConsentAccept';
 import { supabase } from '../lib/supabase';
 import { currentUserId } from '../lib/auth';
@@ -11,6 +12,9 @@ import Link, { HideWhen, useLinkPolicyOpen } from './Link';
 import LinkOnboarding from './LinkOnboarding';
 import LinkStatus, { STATUS, type Req } from './LinkStatus';
 import { Failure, Loading } from './Message';
+import ChildMonth, { lastFullMonth, loadChildMonth } from './ChildMonth';
+import { hasMonthData } from '../lib/monthCard';
+import { monthLabel } from '../lib/pointsLedger';
 import ParentCamps from './ParentCamps';
 import PlayerProfile from './PlayerProfile';
 import { errMsg } from '../lib/coach';
@@ -20,30 +24,41 @@ interface Child {
   id: string;
   name: string;
   group: string | null;
+  former: boolean;
   played: number;
   goals: number;
+  month: string | null; // последний закончившийся месяц, если за него есть что показать (0392)
 }
 
 // Карточка ребенка: имя, группа, сыгранные матчи и вход в профиль (баллы — во вкладке «Баллы» профиля). Других детей здесь нет.
-function ChildCard({ c, onProfile }: { c: Child; onProfile: () => void }) {
+function ChildCard({ c, onProfile, onMonth }: { c: Child; onProfile: () => void; onMonth: () => void }) {
+  const groupId = useId();
   return (
     <section className="ks-card ks-kid" aria-label={c.name}>
-      <div className="ks-kid-head">
-        <Avatar name={c.name} />
-        <div className="ks-kid-who">
-          <h2>{c.name}</h2>
-          {c.group && <p className="muted">{c.group}</p>}
-        </div>
-      </div>
-      <p className="muted ks-kid-stats">{tr('Матчей сыграно: {played} · голов: {goals}', { played: c.played, goals: c.goals })}</p>
-      <button type="button" className="ks-btn secondary" onClick={onProfile} aria-label={tr('Профиль игрока: {name}', { name: c.name })}>
-        {tr('Профиль игрока')}
-      </button>
+      <h2 className="ks-home-kid-heading">
+        <button type="button" className="ks-row ks-row-end-inline ks-home-kid-entry" onClick={onProfile} aria-label={tr('Профиль игрока: {name}', { name: c.name })} aria-describedby={c.group ? groupId : undefined}>
+          <Avatar name={c.name} />
+          <span className="ks-row-main">
+            <span className="ks-row-title">{c.name}</span>
+            {c.group && <span id={groupId} className="ks-row-sub">{c.group}</span>}
+          </span>
+          <span className="ks-chev" aria-hidden="true" />
+        </button>
+      </h2>
+      <dl className="ks-home-kid-stats">
+        <div><dt>{tr('Сыгранные матчи')}</dt><dd>{c.played}</dd></div>
+        <div><dt>{tr('Голы')}</dt><dd>{c.goals}</dd></div>
+      </dl>
+      {c.month && (
+        <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} onClick={onMonth} aria-label={tr('Итоги: {month}, {name}', { month: monthLabel(c.month), name: c.name })}>
+          {tr('Итоги: {month}', { month: monthLabel(c.month) })}
+        </button>
+      )}
     </section>
   );
 }
 
-export default function Home({ isAdmin = false, onGuest }: { isAdmin?: boolean; onGuest?: () => void }) {
+export default function Home({ isAdmin = false, onGuest, onChangeRole }: { isAdmin?: boolean; onGuest?: () => void; onChangeRole?: () => void }) {
   const [children, setChildren] = useState<Child[] | null>(null);
   const [reqs, setReqs] = useState<Req[]>([]);
   const [pendingConsents, setPendingConsents] = useState<PendingConsent[]>([]); // подтверждено, но не принято согласие (0217)
@@ -60,6 +75,7 @@ export default function Home({ isAdmin = false, onGuest }: { isAdmin?: boolean; 
   const campsEntry = useSubEntry('hm.camps'); // сборы родителя (#470, условие 49)
   const campsOpen = Boolean(campsEntry);
   const profileEntry = useSubEntry('hm.profile'); // профиль выбранного ребенка (#266, П1.1)
+  const monthEntry = useSubEntry('hm.month'); // итоги месяца ребенка (0392)
   const wasStatus = useRef(false);
   const retry = () => {
     setError(null);
@@ -72,7 +88,7 @@ export default function Home({ isAdmin = false, onGuest }: { isAdmin?: boolean; 
     wasStatus.current = statusOpen;
   }, [statusOpen]);
   const refresh = useCallback(() => setReload(n => n + 1), []);
-  // Ссылка t.me/kicksapp?startapp=camp_<имя> (условие 62): родителю с детьми один раз за запуск открываем сборы с этим именем
+  // Ссылка t.me/<бот клуба>?startapp=camp_<имя> (условие 62): родителю с детьми один раз за запуск открываем сборы с этим именем
   const hasKids = Boolean(children && children.length > 0);
   // закрыть запись поиска вместе со всем, что открыто поверх нее (политика): снимается именно hm.link, а не верхний экран
   const closeSearch = useCallback(() => {
@@ -111,12 +127,14 @@ export default function Home({ isAdmin = false, onGuest }: { isAdmin?: boolean; 
         if (!cancelled && !links.error && !links.kids?.length && rq.reqs?.some(r => r.status === 'approved')) links = await loadMyChildren();
         if (cancelled) return;
         if (links.error) return setError(errMsg(links.error));
-        const kids = (links.kids ?? []).map(k => ({ id: k.player_id, name: k.full_name ?? '', group: k.group_name })).filter(k => k.id);
+        const kids = (links.kids ?? []).map(k => ({ id: k.player_id, name: k.full_name ?? '', group: k.group_name, former: isFormerChild(k) })).filter(k => k.id);
         // сбой запросов без детей не выдаем за онбординг «запросов нет»: ошибка с повтором; с детьми — предупреждение рядом с ними
         if (rq.error && !kids.length) return setError(errMsg(rq.error));
         // Серверный агрегат по каждому ребенку: не зависит от лимита PostgREST и не читает все строки на клиенте.
         // Доступ к match_players остается под RLS: чужие карточки родитель не получает.
-        const totals = await supabase.rpc('parent_match_totals');
+        // Итоги месяца (0392) грузятся вместе со статистикой, чтобы кнопка не появлялась рывком; сбой оставляет главную как раньше, без кнопки
+        const month = lastFullMonth();
+        const [totals, months] = await Promise.all([supabase.rpc('parent_match_totals'), Promise.all(kids.map(k => loadChildMonth(k.id, month)))]);
         if (cancelled) return;
         if (totals.error) return setError(errMsg(totals.error));
         const byPlayer = new Map(
@@ -130,9 +148,9 @@ export default function Home({ isAdmin = false, onGuest }: { isAdmin?: boolean; 
         setReqsError(Boolean(rq.error));
         setPendingConsents(pc.items);
         setChildren(
-          kids.map(k => {
+          kids.map((k, i) => {
             const t = byPlayer.get(k.id);
-            return { ...k, played: t?.played ?? 0, goals: t?.goals ?? 0 };
+            return { ...k, played: t?.played ?? 0, goals: t?.goals ?? 0, month: hasMonthData(months[i].data) ? month : null };
           }),
         );
       } finally {
@@ -146,6 +164,7 @@ export default function Home({ isAdmin = false, onGuest }: { isAdmin?: boolean; 
   if (!children) return <Loading />;
   if (statusOpen) return <LinkStatus onBack={() => nav.back()} />;
   if (profileEntry?.params.pid) return <PlayerProfile key={profileEntry.params.pid} playerId={profileEntry.params.pid} onBack={() => nav.back()} />;
+  if (monthEntry?.params.pid) return <ChildMonth key={monthEntry.params.pid} playerId={monthEntry.params.pid} onBack={() => nav.back()} />;
   if (campsOpen) return <ParentCamps onBack={() => nav.back()} openSlug={campsEntry?.params.open ?? null} />;
 
   const waiting = reqs.filter(r => r.status === 'pending').length;
@@ -175,16 +194,17 @@ export default function Home({ isAdmin = false, onGuest }: { isAdmin?: boolean; 
       );
     }
     if (pendingConsents.length && !showLink) return <ConsentAccept items={pendingConsents} onDone={refresh} />;
-    return <LinkOnboarding reqs={reqs} onApproved={refresh} onOpenStatus={openStatus} onGuest={onGuest} onRetry={refresh} checking={syncing} checks={checks} />;
+    return <LinkOnboarding reqs={reqs} onApproved={refresh} onOpenStatus={openStatus} onGuest={onGuest} onChangeRole={onChangeRole} onRetry={refresh} checking={syncing} checks={checks} />;
   }
   return (
     <main className="page">
       {pendingConsents.length > 0 && !addMore && <ConsentAccept embedded items={pendingConsents} onDone={refresh} />}
       <HideWhen hide={policyOpen}>
-        <h1>{children.length > 1 ? tr('Мои дети') : tr('Мой ребенок')}</h1>
+        <h1 className="family-home-heading">{children.length > 1 ? tr('Мои дети') : tr('Мой ребенок')}</h1>
         {children.map(c => (
-          <ChildCard c={c} key={c.id} onProfile={() => nav.push('hm.profile', { pid: c.id })} />
+          <ChildCard c={c} key={c.id} onProfile={() => nav.push('hm.profile', { pid: c.id })} onMonth={() => nav.push('hm.month', { pid: c.id })} />
         ))}
+        {!isAdmin && !addMore && <FamilyUpcoming kids={children} />}
       </HideWhen>
       {addMore ? (
         <>

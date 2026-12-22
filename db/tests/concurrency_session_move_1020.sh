@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Конкурентность переноса занятия (#1020, 0352, П5-П8): перенос исходного дня и обычное открытие того же дня сериализуются
+# Конкурентность переноса занятия (#1020, 0422, П5-П8): перенос исходного дня и обычное открытие того же дня сериализуются
 # одной advisory-блокировкой; два одновременных переноса одного дня дают одно занятие.
 # Запуск из scripts/run-db-tests.sh после миграций: DB_NAME и PSQL берутся оттуда.
 set -euo pipefail
@@ -18,7 +18,7 @@ O1=$(day -9); O2=$(day -2); D1=$(day -7); D2=$(day -6); D3=$(day -1)
 
 q <<SQL
 insert into clubs (id, name) values ('$CL', 'Конкурентность переноса');
-insert into users (id, telegram_id, display_name, is_admin, club_id) values ('$CO', 9910201, 'Тренер', false, null);
+insert into users (id, telegram_id, display_name, is_admin, club_id) values ('$CO', 9910201, 'Тренер', false, '$CL');
 insert into groups (id, club_id, name) values ('$G', '$CL', 'CG1');
 insert into coach_groups (user_id, group_id) values ('$CO', '$G');
 insert into weekly_schedule (group_id, weekday, starts_at, kind) values ('$G', extract(isodow from date '$O1')::int, '17:00', 'Групповая');

@@ -1,0 +1,71 @@
+{
+  "contracts": {
+    "public.camp_applications": {
+      "test": "camp_diary_test.sql"
+    },
+    "public.camp_diary_list()": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "camp_diary_test.sql"
+    },
+    "public.camp_diary_read(uuid)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "camp_diary_test.sql"
+    },
+    "public.camp_diary_family(uuid)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "camp_diary_test.sql"
+    },
+    "public.camp_diary_pending(uuid)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "camp_diary_test.sql"
+    },
+    "public.camp_diary_consent(uuid,boolean)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "camp_diary_test.sql",
+      "concurrency": "concurrency_camp_diary_contract.sh"
+    },
+    "public.camp_diary_write(uuid,integer,uuid,text,jsonb)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "camp_diary_test.sql",
+      "concurrency": "concurrency_camp_diary_contract.sh"
+    },
+    "public.camp_diary_apply(uuid,text,date,text,text,uuid,boolean)": {
+      "roles": []
+    },
+    "public.renew_notifications(uuid,uuid)": {
+      "roles": [
+        "service_role"
+      ],
+      "test": "camp_diary_test.sql",
+      "concurrency": "concurrency_camp_diary_contract.sh"
+    },
+    "public.renew_notifications_v2(uuid,uuid,bigint)": {
+      "roles": [
+        "service_role"
+      ],
+      "test": "camp_diary_test.sql",
+      "concurrency": "concurrency_camp_diary_contract.sh"
+    }
+  },
+  "exceptions": [
+    {
+      "id": "public.renew_notifications(uuid,uuid)",
+      "rule": "search-path",
+      "sha256": "01648e46b6def246f26d4a97712577cf66de9a038d002d7575ab3d51c6bd4c80",
+      "issue": "#905",
+      "reason": "Legacy 0220 service-only lease API retains its exact public search_path for compatibility and guarded rollback; all relations are schema-qualified, executable only by service_role, diary rows fail closed, and the v2 API uses an empty search_path. This fingerprint expires on metadata/body drift."
+    }
+  ]
+}

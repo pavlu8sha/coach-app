@@ -1,4 +1,4 @@
--- Rollback 0366 (#1020): restore the released 0353 parent calendar and previous session/history RPCs.
+-- Rollback 0422 (#1020): restore the released 0353 parent calendar and previous session/history RPCs.
 -- Revert web first. Once moves or their audit entries exist, retain the schema and fix forward.
 begin;
 lock table public.sessions, public.session_move_log in access exclusive mode;
@@ -11,11 +11,11 @@ begin
       and p.proconfig = array['search_path=public, pg_temp']
       and pg_catalog.md5(p.prosrc) = '9bd428a0acf1cee4b4036352f7acbcbf'
   ) then
-    raise exception 'parent_calendar does not match migration 0366';
+    raise exception 'parent_calendar does not match migration 0422';
   end if;
   if exists (select 1 from public.sessions where moved_from is not null)
      or exists (select 1 from public.session_move_log) then
-    raise exception '0366 rollback would discard session move history; fix forward';
+    raise exception '0422 rollback would discard session move history; fix forward';
   end if;
 end
 $calendar_rollback$;
@@ -32,9 +32,10 @@ CREATE OR REPLACE FUNCTION public.open_session(g uuid, d date)
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO 'public'
-AS $rbfn$
+AS $function$
 declare slot time; sl_id uuid; sid uuid; ov schedule_day_changes;
 begin
+  perform public.assert_my_club(public.club_of_group(g));  -- 0379: строка своего клуба
   if current_user_id() is null then raise exception 'not authenticated' using errcode = '42501'; end if;
   if not (is_admin() or is_any_coach()) then raise exception 'forbidden' using errcode = '42501'; end if;
   if d > tbilisi_day(now()) then raise exception 'date in the future'; end if;
@@ -52,7 +53,7 @@ begin
     on conflict (group_id, source_key) do nothing;
   select id into sid from sessions where group_id = g and source_key = 'ATT|' || d;
   return sid;
-end $rbfn$
+end $function$;
 
 ;
 CREATE OR REPLACE FUNCTION public.open_session_special(g uuid, d date, t time without time zone, cls text)
@@ -60,9 +61,10 @@ CREATE OR REPLACE FUNCTION public.open_session_special(g uuid, d date, t time wi
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO 'public'
-AS $rbfn$
+AS $function$
 declare sid uuid; key text;
 begin
+  perform public.assert_my_club(public.club_of_group(g));  -- 0379: строка своего клуба
   if current_user_id() is null then raise exception 'not authenticated' using errcode = '42501'; end if;
   if not (is_admin() or is_any_coach()) then raise exception 'forbidden' using errcode = '42501'; end if;
   if cls not in ('moved', 'unscheduled') then raise exception 'invalid class' using errcode = '22023'; end if;
@@ -75,7 +77,7 @@ begin
     on conflict (group_id, source_key) do nothing;
   select id into sid from sessions where group_id = g and source_key = key;
   return sid;
-end $rbfn$
+end $function$;
 
 ;
 CREATE OR REPLACE FUNCTION public.parent_calendar(p_player uuid, p_from date, p_to date)
@@ -281,7 +283,7 @@ CREATE OR REPLACE FUNCTION public.player_training_history(p uuid, p_from date, p
  LANGUAGE plpgsql
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
-AS $rbfn$
+AS $function$
 declare
   pl players;
   t_to date;
@@ -291,6 +293,9 @@ begin
   select * into pl from players where id = p;
   if pl.id is null or not (is_admin() or is_coach_of_player(p) or is_guardian_of(p) or is_self_player(p)) then
     raise exception 'forbidden' using errcode = '42501';
+  end if;
+  if not (public.is_guardian_of(p) or public.is_self_player(p)) then  -- 0380: родитель и сам игрок — по ребёнку, остальные — только свой клуб
+    perform public.assert_my_club(public.club_of_player(p));
   end if;
   if p_from is null or p_to is null or p_from > p_to then raise exception 'bad period' using errcode = '22023'; end if;
   if p_to - p_from > 400 then raise exception 'period too large' using errcode = '22023'; end if;
@@ -363,12 +368,13 @@ begin
     where b.player_id = p and x.club_id = pl.club_id and x.cancelled_at is null and x.starts_on between p_from and t_to
   ) e
   order by e.day desc, e.starts_at desc nulls last, e.kind;
-end $rbfn$
+end $function$;
 
 ;
 drop function if exists public.session_class_title(text, date);
 drop function if exists public.smv_notify(uuid, date, text);
-drop function if exists public.smv_text(text, text, date, time, date, time, date, time);
+drop function if exists public.smv_text(text, text, date, time, date, time, date, time, text);
+drop function if exists public.smv_restored(uuid, date, uuid);
 drop function if exists public.smv_create(uuid, date, time, date);
 drop function if exists public.smv_take_original(uuid, date, date, uuid);
 drop function if exists public.smv_slot(uuid, date);

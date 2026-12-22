@@ -1,3 +1,4 @@
+import { SectionTabs } from '../ui/SectionTabs';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavState } from '../nav';
 import { fmtDate, playerTeam, plural, errMsg } from '../lib/coach';
@@ -126,7 +127,7 @@ function ChildMatchesList({ list, tours, sex = null }: { list: ChildMatch[]; tou
   const word = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? tr('матч') : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? tr('матча') : tr('матчей'));
   return (
     <section aria-label={tr('Матчи')}>
-      <Segmented<PartFilter> label={tr('Участие')} value={partF} onChange={setPartF} items={[{ value: 'all', label: tr('Все') }, { value: 'played', label: playedLabel(true, sex) }, { value: 'not', label: playedLabel(false, sex) }]} />
+      <Segmented<PartFilter> mode="filter" label={tr('Участие')} value={partF} onChange={setPartF} items={[{ value: 'all', label: tr('Все') }, { value: 'played', label: playedLabel(true, sex) }, { value: 'not', label: playedLabel(false, sex) }]} />
       {tourNames.length > 0 && (
         <select aria-label={tr('Турнир')} className="ks-select" value={tourEff} onChange={e => setTourF(e.target.value)}>
           <option value="">{tr('Все турниры')}</option>
@@ -336,7 +337,7 @@ export default function PlayerProfile({ playerId, onBack }: { playerId: string; 
         <button type="button" className="ks-btn secondary" style={{ marginTop: 12 }} onClick={() => setShowCard(true)}>{tr('Карточка игрока')}</button>
       </section>
 
-      <Segmented<Section>
+      <SectionTabs<Section>
         label={tr('Разделы профиля')}
         value={section}
         onChange={pick}
@@ -347,9 +348,8 @@ export default function PlayerProfile({ playerId, onBack }: { playerId: string; 
           { value: 'points', label: tr('Баллы') },
           { value: 'progress', label: tr('Прогресс') },
         ]}
-      />
-
-      <div ref={bodyRef} className="ks-prof-body" style={hold !== null ? { minHeight: hold } : undefined}>
+        panelProps={{ ref: bodyRef, className: 'ks-prof-body', style: hold !== null ? { minHeight: hold } : undefined }}
+      >
       {section === 'overview' && (
         <section className="ks-card" aria-label={tr('Обзор')}>
           {matches.length ? <Line label={tr('Сыграно матчей')} value={tr('{matchesN} · голов: {goals}', { matchesN: matches.length, goals })} /> : <Line label={tr('Матчи')} value={tr('Пока нет отмеченных матчей')} />}
@@ -378,7 +378,7 @@ export default function PlayerProfile({ playerId, onBack }: { playerId: string; 
       {section === 'points' && <PointsLedger playerId={player.id} showEmpty />}
 
       {section === 'progress' && <PlayerProgress playerId={player.id} />}
-      </div>
+      </SectionTabs>
     </main>
   );
 }
