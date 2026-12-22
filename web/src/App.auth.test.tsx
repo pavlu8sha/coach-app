@@ -142,3 +142,31 @@ it('discards a pending monthly payment report when the admin changes account', a
   expect(screen.queryByText('Synthetic old payer')).toBeNull();
   expect(fake.rpcCalls('payment_add')).toHaveLength(0);
 });
+
+it('discards the pending coach squad result when the account becomes a parent', async () => {
+  fake.db.players = [{ id: 'old-player', full_name: 'Synthetic roster player', group_id: 'a-group', status: 'active' }];
+  let release!: (value: unknown) => void;
+  fake.rpc.coach_squad = () => new Promise(ok => { release = ok; });
+  render(<App />);
+  fireEvent.click(await coachTab());
+  fireEvent.click(await screen.findByRole('button', { name: /Состав и посещаемость/ }));
+  await waitFor(() => expect(fake.rpcCalls('coach_squad')).toEqual([{ g: 'a-group', p: null }]));
+  await auth.change('SIGNED_IN', b);
+  await expectParent();
+  await act(async () => release([{ id: 'old-player', full_name: 'Synthetic roster player', number: 7, present: 3, absent: 1, history: null }]));
+  expect(screen.queryByRole('heading', { name: /Состав и посещаемость/ })).toBeNull();
+  expect(screen.queryByText('№7 · Synthetic roster player')).toBeNull();
+  expect(fake.calls.filter(c => c.kind !== 'rpc')).toHaveLength(0);
+});
+
+it('returns from the unavailable squad RPC to the existing coach group', async () => {
+  fake.db.players = [{ id: 'old-player', full_name: 'Synthetic roster player', group_id: 'a-group', status: 'active' }];
+  fake.rpc.coach_squad = () => ({ error: { code: 'PGRST202', message: 'hidden SQL' } });
+  render(<App />);
+  fireEvent.click(await coachTab());
+  fireEvent.click(await screen.findByRole('button', { name: /Состав и посещаемость/ }));
+  expect(await screen.findByText('Состав пока недоступен')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /Назад/ }));
+  expect(await screen.findByText('Synthetic roster player')).toBeInTheDocument();
+  expect(fake.rpcCalls('coach_squad')).toEqual([{ g: 'a-group', p: null }]);
+});
