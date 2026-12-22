@@ -415,8 +415,8 @@ preflight_partial "без 0319" '0319_trial_journey' 0319_trial_journey
 preflight_partial "без 0321" '0321_club_settings_audit' 0321_club_settings_audit
 preflight_partial "без 0337" '0337_match_fee_save' 0337_match_fee_save
 preflight_partial "без 0349" '0349_group_has_subscription' 0349_group_has_subscription
-# 0398 (#1368) дополняет действующие тела create_subscription_month и subscription_month_auto: на базе без нее функции есть без блокировки, строка 0398 даёт NOT_APPLIED.
-preflight_partial "без 0398" '0398_subscription_month_player_lock' 0398_subscription_month_player_lock
+# 0400 (#1368) дополняет действующие тела create_subscription_month и subscription_month_auto: на базе без нее функции есть без блокировки, строка 0400 даёт NOT_APPLIED.
+preflight_partial "без 0400" '0400_subscription_month_player_lock' 0400_subscription_month_player_lock
 # 0354 (#969, дети родителя в результате рассылки): на базе без нее строка 0354 дает NOT_APPLIED, preflight не падает.
 preflight_partial "без 0354" '0354_camp_broadcast_recipient_children' 0354_camp_broadcast_recipient_children
 # 0385 (цвет клуба): на базе без нее строка 0385 дает NOT_APPLIED, preflight не падает.

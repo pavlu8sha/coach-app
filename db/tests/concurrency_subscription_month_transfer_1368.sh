@@ -115,11 +115,11 @@ def() { q -c "select md5(string_agg(pg_get_functiondef(o), '' order by o)) from 
 acl() { q -c "select string_agg(p.proname||coalesce(p.proacl::text,'-')||p.prosecdef, ',' order by p.proname) from pg_proc p where p.proname in ('create_subscription_month','subscription_month_auto')"; }
 data() { q -c "select md5(coalesce(string_agg(s::text, '' order by s.id), '')) from subscriptions s"; }
 d1=$(def); a1=$(acl); s1=$(data)
-q -f db/ops/rollback-0398-subscription-month-player-lock.sql; d2=$(def)
+q -f db/ops/rollback-0400-subscription-month-player-lock.sql; d2=$(def)
 locked=$(q -c "select count(*) from pg_proc where proname in ('create_subscription_month','subscription_month_auto') and prosrc like '%v_locked%'")
-q -f db/migrations/0398_subscription_month_player_lock.sql; d3=$(def)
-q -f db/migrations/0398_subscription_month_player_lock.sql; d4=$(def)
+q -f db/migrations/0400_subscription_month_player_lock.sql; d3=$(def)
+q -f db/migrations/0400_subscription_month_player_lock.sql; d4=$(def)
 if [[ "$d1" != "$d2" && "$locked" == 0 && "$d1" == "$d3" && "$d3" == "$d4" && "$a1" == "$(acl)" && "$s1" == "$(data)" ]]; then
-  ok 'откат, применение и повторное применение 0398: тела, права и строки месяца ожидаемые'
-else bad 'откат или повторное применение 0398'; fi
+  ok 'откат, применение и повторное применение 0400: тела, права и строки месяца ожидаемые'
+else bad 'откат или повторное применение 0400'; fi
 exit "$fail"
