@@ -1,0 +1,143 @@
+name: Exact 0366 0404 0403 focused native contracts
+on:
+  push:
+    branches: [ci/1020-1365-hardened-stage-proof-20261222]
+permissions:
+  contents: read
+jobs:
+  stage-0366:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a5a51c95d3b2106afbdbf3b890b8a432940ca8a6
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact candidate and immediate predecessor
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = a5a51c95d3b2106afbdbf3b890b8a432940ca8a6
+          test "$(git rev-parse HEAD^{tree})" = 475eb0460d7f84da85a429244ceb07b11524789f
+          git merge-base --is-ancestor 59f75d907fed69e9c162b08d311a0eb2515560ed HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Local PostgreSQL and pgTAP
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-contrib postgresql-*-pgtap
+          sudo systemctl start postgresql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create role runner superuser login"
+      - name: Exact public contracts
+        env:
+          DB_CONTRACT_BASE_SHA: 59f75d907fed69e9c162b08d311a0eb2515560ed
+          PGHOST: /var/run/postgresql
+          PGUSER: runner
+        run: scripts/check-db-contracts.sh
+      - name: Focused synthetic native tests
+        env:
+          PGHOST: /var/run/postgresql
+          PGUSER: runner
+        run: |
+          set -euo pipefail
+          DB=stage_0366_test
+          createdb "$DB"
+          trap 'dropdb --if-exists "$DB"' EXIT
+          q() { psql -XqAt -v ON_ERROR_STOP=1 -d "$DB" "$@"; }
+          q -f db/tests/setup_local.sql >/dev/null
+          for f in db/migrations/*.sql; do q -f "$f" >/tmp/move-migration.log 2>&1 || { echo "Migration failed: $f"; cat /tmp/move-migration.log; exit 1; }; done
+          q -f db/ops/preflight.sql | grep -E '^0366_.+\|t\|APPLIED\|'
+          pg_prove -d "$DB" db/tests/rls_session_special_1020_test.sql db/tests/rls_session_move_manage_1020_test.sql db/tests/coach_today_special_1020_test.sql
+          DB_NAME="$DB" PSQL=psql bash db/tests/migration_0366_session_moved_unscheduled.sh
+          DB_NAME="$DB" PSQL=psql bash db/tests/concurrency_session_move_1020.sh
+  stage-0404:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a86881c9aa4cfd96ed7df8d444523b31789c6668
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact candidate and immediate predecessor
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = a86881c9aa4cfd96ed7df8d444523b31789c6668
+          test "$(git rev-parse HEAD^{tree})" = cf0003363c3a78e78f1bdeaa660a0f26cd9eb368
+          git merge-base --is-ancestor a5a51c95d3b2106afbdbf3b890b8a432940ca8a6 HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Local PostgreSQL and pgTAP
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-contrib postgresql-*-pgtap
+          sudo systemctl start postgresql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create role runner superuser login"
+      - name: Exact public contracts
+        env:
+          DB_CONTRACT_BASE_SHA: a5a51c95d3b2106afbdbf3b890b8a432940ca8a6
+          PGHOST: /var/run/postgresql
+          PGUSER: runner
+        run: scripts/check-db-contracts.sh
+      - name: Focused synthetic native tests
+        env:
+          PGHOST: /var/run/postgresql
+          PGUSER: runner
+        run: |
+          set -euo pipefail
+          DB=stage_0404_test
+          createdb "$DB"
+          trap 'dropdb --if-exists "$DB"' EXIT
+          q() { psql -XqAt -v ON_ERROR_STOP=1 -d "$DB" "$@"; }
+          q -f db/tests/setup_local.sql >/dev/null
+          for f in db/migrations/*.sql; do q -f "$f" >/tmp/move-migration.log 2>&1 || { echo "Migration failed: $f"; cat /tmp/move-migration.log; exit 1; }; done
+          q -f db/ops/preflight.sql | grep -E '^0404_.+\|t\|APPLIED\|'
+          pg_prove -d "$DB" db/tests/rls_training_absence_special_sessions_test.sql db/tests/rls_session_special_1020_test.sql
+          DB_NAME="$DB" PSQL=psql bash db/tests/migration_0366_session_moved_unscheduled.sh
+  stage-0403:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0a10d2a21425d49f6de59986effff3c97669eeec
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact candidate and immediate predecessor
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 0a10d2a21425d49f6de59986effff3c97669eeec
+          test "$(git rev-parse HEAD^{tree})" = 905d76edaad3bb71cf62cc5ab82eb341dd1d4130
+          git merge-base --is-ancestor a86881c9aa4cfd96ed7df8d444523b31789c6668 HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Local PostgreSQL and pgTAP
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-contrib postgresql-*-pgtap
+          sudo systemctl start postgresql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create role runner superuser login"
+      - name: Exact public contracts
+        env:
+          DB_CONTRACT_BASE_SHA: a86881c9aa4cfd96ed7df8d444523b31789c6668
+          PGHOST: /var/run/postgresql
+          PGUSER: runner
+        run: scripts/check-db-contracts.sh
+      - name: Focused synthetic native tests
+        env:
+          PGHOST: /var/run/postgresql
+          PGUSER: runner
+        run: |
+          set -euo pipefail
+          DB=stage_0403_test
+          createdb "$DB"
+          trap 'dropdb --if-exists "$DB"' EXIT
+          q() { psql -XqAt -v ON_ERROR_STOP=1 -d "$DB" "$@"; }
+          q -f db/tests/setup_local.sql >/dev/null
+          for f in db/migrations/*.sql; do q -f "$f" >/tmp/move-migration.log 2>&1 || { echo "Migration failed: $f"; cat /tmp/move-migration.log; exit 1; }; done
+          q -f db/ops/preflight.sql | grep -E '^0403_.+\|t\|APPLIED\|'
+          pg_prove -d "$DB" db/tests/coach_today_week_matches_test.sql db/tests/coach_today_special_1020_test.sql
+          true
