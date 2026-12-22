@@ -214,11 +214,11 @@ describe('Матчи, группа, статистика, учет', () => {
       </NavProvider>,
     );
     fireEvent.click(await screen.findByRole('tab', { name: 'Матчи' }));
-    fireEvent.click(await screen.findByRole('tab', { name: 'Прошлый' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Прошлый' }));
     fireEvent.click(screen.getByText('to-other'));
     fireEvent.click(screen.getByText('to-money'));
     expect(await screen.findByRole('tab', { name: 'Матчи', selected: true })).toBeInTheDocument();
-    expect(screen.getAllByRole('tab', { name: 'Прошлый', selected: true }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: 'Прошлый', pressed: true }).length).toBeGreaterThan(0);
   });
 });
 
@@ -234,14 +234,14 @@ describe('Экипировка, сборы, дополнительные', () =>
     fake.db.equipment_catalog = [{ kit: 'Форма', price: 100, valid_from: '2026-08-01' }];
     fake.db.players = [];
     render(inApp('equip', <Equipment />));
-    fireEvent.click(await screen.findByRole('tab', { name: 'Не оплачены' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Не оплачены' }));
     fireEvent.click(await screen.findByText('Сидоров Ян'));
     fireEvent.click(await screen.findByRole('button', { name: 'Назад' }));
-    expect(await screen.findByRole('tab', { name: 'Не оплачены', selected: true })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Не оплачены', pressed: true })).toBeInTheDocument();
     expect(screen.queryByText('Иванов Петр')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Каталог' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Каталог' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Назад' }));
-    expect(await screen.findByRole('tab', { name: 'Не оплачены', selected: true })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Не оплачены', pressed: true })).toBeInTheDocument();
   });
 
   it('«Сборы»: «Назад» из участника возвращает к сбору, затем к списку', async () => {
@@ -281,10 +281,10 @@ describe('Разделы внутри «Еще»', () => {
     fake.db.players = [];
     render(inApp('more', <More groups={[]} bar={[]} onMenuChanged={() => {}} />));
     fireEvent.click(await screen.findByText('Экипировка'));
-    fireEvent.click(await screen.findByRole('tab', { name: 'Каталог' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Каталог' }));
     expect(screen.queryByRole('heading', { name: 'Еще' })).not.toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: 'Назад' }));
-    expect(await screen.findByRole('tab', { name: 'Все' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Все' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Еще' }));
     expect(await screen.findByRole('heading', { name: 'Еще' })).toBeInTheDocument();
   });
@@ -300,7 +300,7 @@ describe('«Еще»: прокрутка каталога', () => {
     Object.defineProperty(window, 'scrollY', { value: 640, configurable: true });
     render(inApp('more', <More groups={[]} bar={[]} onMenuChanged={() => {}} />));
     fireEvent.click(await screen.findByText('Экипировка'));
-    await screen.findByRole('tab', { name: 'Все' });
+    await screen.findByRole('button', { name: 'Все' });
     Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
     scrollTo.mockClear();
     fireEvent.click(screen.getByRole('button', { name: 'Еще' }));
@@ -339,11 +339,11 @@ describe('Разделы администратора: тренеры, заяв�
       </NavProvider>,
     );
     expect(screen.queryByText(/Старая Заявка/)).not.toBeInTheDocument();
-    fireEvent.click(await screen.findByRole('tab', { name: 'Все' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Все' }));
     expect(await screen.findByText(/Старая Заявка/)).toBeInTheDocument();
     fireEvent.click(screen.getByText('to-other'));
     fireEvent.click(screen.getByText('to-money'));
-    expect(await screen.findByRole('tab', { name: 'Все', selected: true })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Все', pressed: true })).toBeInTheDocument();
     expect(await screen.findByText(/Старая Заявка/)).toBeInTheDocument();
   });
 

@@ -158,7 +158,7 @@ export const supabase: any = {
       // поиск игрока в кассе (0154): по умолчанию ищет по данным fake.db.players, как админ; тест может подставить свой ответ
       // список детей родителя (0215): по умолчанию строится из fake.db.player_guardians (вложенный players, как в прежних данных; решение о доступе принимает сервер, фильтра тут нет);
       // тест подставляет fake.rpc.my_children, чтобы проверить ответ сервера, ошибку или сбой сети
-      const h = fake.rpc[name] ?? (name === 'payment_intake_branches' ? () => []
+      const h = fake.rpc[name] ?? (name === 'payment_intake_branches' || name === 'parent_calendar' || name === 'parent_calendar_additions' ? () => []
         : name === 'club_event_current_club'
         ? () => fake.db.users?.find(u => u.id === fake.user?.id)?.club_id ?? (fake.db.clubs?.length === 1 ? fake.db.clubs[0].id : null)
         : name === 'my_children'
@@ -189,12 +189,12 @@ export const supabase: any = {
         ? () => ({ error: { code: 'PGRST202', message: 'Could not find the function public.player_save_group_checked(p_id, p_club, p_row, p_profile, p_expected_group) in the schema cache' } })
         : name === 'service_waive_state'
         ? () => ({ error: { code: 'PGRST202', message: 'Could not find the function public.service_waive_state(p_include_details, p_kind, p_session_ids) in the schema cache' } })
+        : name === 'trainer_options' || name === 'trainer_names'
+        ? () => ({ error: { code: 'PGRST202', message: `Could not find the function public.${name} in the schema cache` } }) // по умолчанию «0386 не применена»
         : name === 'group_roster_on_date'
         ? () => ({ error: { code: 'PGRST202', message: 'Could not find the function public.group_roster_on_date(d, g) in the schema cache' } }) // по умолчанию «0253 не применена»: экран берет прежний выбор по текущей группе; тест подставляет fake.rpc.group_roster_on_date
-        : name === 'parents_roster_links'
-        // экран «Родители» (0355, #1331): по умолчанию все связи fake.db.player_guardians (доступ решает сервер, фильтра тут нет);
-        // тест подставляет fake.rpc.parents_roster_links, чтобы проверить ответ сервера без отозванных связей или ошибку
-        ? () => (fake.db.player_guardians ?? []).map(g => ({ user_id: g.user_id, player_id: g.player_id }))
+        : name === 'training_absence_days' || name === 'group_absences_on_date' || name === 'missed_trainings_list' || name === 'child_month_summary' || name === 'month_notes_list'
+        ? () => [] // как сервер (0390): предупреждений нет, строк нет
         : name === 'my_pending_consents'
         ? () => [] // как сервер (0217): нечего принимать — пустой список, не null
         : name === 'cash_find_players'

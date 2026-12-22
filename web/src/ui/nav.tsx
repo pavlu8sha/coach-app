@@ -2,14 +2,14 @@
 import { useEffect, useRef } from 'react';
 import { inTelegram, tgApp } from '../lib/telegram';
 
-/** Цвета главной кнопки: клубные (--ks-primary), чтобы кнопка Telegram не выбивалась из приложения. На старом клиенте или при сбое молча остается как есть. */
+/** Цвета главной кнопки: клубные (--ks-fill), чтобы кнопка Telegram не выбивалась из приложения. На старом клиенте или при сбое молча остается как есть. */
 function paintMainButton(b: { setParams?: (p: { color?: string; text_color?: string }) => void }, club: boolean): void {
   try {
     if (!b.setParams) return;
     if (club) {
       const cs = getComputedStyle(document.documentElement);
-      const color = cs.getPropertyValue('--ks-primary').trim();
-      const text_color = cs.getPropertyValue('--ks-on-primary').trim();
+      const color = cs.getPropertyValue('--ks-fill').trim();
+      const text_color = cs.getPropertyValue('--ks-on-fill').trim();
       if (color && text_color) b.setParams({ color, text_color });
       return;
     }
@@ -22,6 +22,7 @@ function paintMainButton(b: { setParams?: (p: { color?: string; text_color?: str
 import { backStack } from '../nav/backStack';
 import { dirtyGuard } from '../nav/dirtyGuard';
 import { BackButton } from './components';
+import { useThemeVersion } from './telegram-theme';
 
 /** «Назад»: оболочка над общим стеком (nav/backStack). Обработчик попадает в единый стек: его вызывают нативная кнопка Telegram,
  *  системная «Назад» браузера/PWA и кнопка на экране. В Telegram своей кнопки на экране нет, в браузере она рисуется здесь. */
@@ -66,6 +67,15 @@ export function useMainButton(o: { text: string; visible: boolean; enabled: bool
       restoreTimer = setTimeout(() => { if (mainActive === 0) paintMainButton(b, false); }, RESTORE_DELAY_MS);
     };
   }, [native, o.visible, o.text]);
+  // Цвет клуба или тема сменились, пока кнопка на экране (цвет приходит с сервера после первого кадра)
+  const theme = useThemeVersion();
+  const paintedTheme = useRef(theme);
+  useEffect(() => {
+    const b = tgApp()?.MainButton;
+    if (paintedTheme.current === theme) return;
+    paintedTheme.current = theme;
+    if (native && b && o.visible) paintMainButton(b, true);
+  }, [theme, native, o.visible]);
   useEffect(() => {
     const b = tgApp()?.MainButton;
     if (!native || !b || !o.visible) return;
