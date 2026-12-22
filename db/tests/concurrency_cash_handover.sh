@@ -42,7 +42,7 @@ HID=$(q -c "select id from owner_private.cash_handovers where status = 'pending'
 { as "$OW"; echo "begin;"; echo "select public.cash_handover_decide('$HID', true, null, null, gen_random_uuid());"; echo "select pg_sleep(4);"; echo "commit;"; } | $PSQL -q -d "$DB" >/dev/null 2>&1 & B=$!
 sleep 1
 t0=$(date +%s)
-out=$( { as "$AD"; echo "select public.cash_handover_cancel('$HID');"; } | timeout 40 $PSQL -q -d "$DB" 2>&1 || true )
+out=$( { as "$AD"; echo "select public.cash_handover_cancel('$HID', gen_random_uuid());"; } | timeout 40 $PSQL -q -d "$DB" 2>&1 || true )
 t1=$(date +%s)
 wait $B
 echo "$out" | grep -q "not pending" && ok "отмена после подтверждения отклонена (not pending)" || bad "отмена не отклонена: $out"

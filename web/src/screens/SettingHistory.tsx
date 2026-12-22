@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { lang, tr } from '../i18n';
 import { CHAMP_FEE_KEY, MATCH_DURATION_KEY, settingDef } from '../lib/clubSettings';
+import { BRAND_COLOR_KEY } from '../lib/clubColor';
 import { supabase } from '../lib/supabase';
 
 interface Snapshot { key: string; scope: string; value: string | null }
@@ -18,6 +19,7 @@ function titleOf({ key, scope }: Snapshot) {
   if (scope && key === MATCH_DURATION_KEY) return tr('Длительность матча команды, мин');
   if (key === 'equipment.required_text') return tr('Требование к форме');
   if (key === 'points_start') return tr('Дата начала начисления баллов');
+  if (key === BRAND_COLOR_KEY) return tr('Цвет клуба');
   if (key === 'admin_menu') return tr('Меню администратора');
   if (key === 'parent_debt_enabled') return tr('Показ долга родителям');
   if (key === '__restricted__') return tr('Служебная настройка');

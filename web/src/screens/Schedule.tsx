@@ -1,5 +1,6 @@
+import { useGroupOrder } from '../lib/groupOrder';
 import { useEffect, useState } from 'react';
-import { sortGroups, errMsg } from '../lib/coach';
+import { errMsg } from '../lib/coach';
 import { canonicalLocation } from '../lib/branches';
 import { loadMyChildren } from '../lib/myChildren';
 import { supabase } from '../lib/supabase';
@@ -8,6 +9,7 @@ import { EmptyState } from '../ui/components';
 import { Failure, Loading } from './Message';
 import SlotEdit, { type SlotForm } from './SlotEdit';
 import DayChange from './DayChange';
+import NoChildEmpty, { loadNoChildLink, type NoChildLink } from './NoChildEmpty';
 import { tr } from '../i18n';
 
 interface Slot { id: string; weekday: number; starts_at: string; ends_at: string | null; location: string | null; kind: string; coaches: string | null }
@@ -29,13 +31,16 @@ const nextDay = (weekday: number) => {
 
 // Расписание и матчи групп, в которых играют дети текущего пользователя.
 // heading=false: заголовок рисует экран-обертка («Расписание» родителя с переключателем вкладок, #1044)
-export default function Schedule({ all = false, editable = all, results = true, heading = true }: { all?: boolean; editable?: boolean; results?: boolean; heading?: boolean }) {
+// linkCta: оболочка родителя без привязанного ребенка (#730): пустое расписание ведет в поиск ребенка или показывает статус запроса
+export default function Schedule({ all = false, editable = all, results = true, heading = true, linkCta = false }: { all?: boolean; editable?: boolean; results?: boolean; heading?: boolean; linkCta?: boolean }) {
+  const { sortGroups } = useGroupOrder();
   const [groups, setGroups] = useState<GroupView[] | null>(null);
   const [ungrouped, setUngrouped] = useState<string[]>([]); // привязанные дети без группы (#733): не прячем и не выдаем за «связь не подтверждена»
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [editing, setEditing] = useState<{ group: string; slot: SlotForm; key: string } | null>(null);
   const [dayChange, setDayChange] = useState<{ group: GroupView; date: string } | null>(null);
+  const [link, setLink] = useState<NoChildLink>('unknown');
 
   useEffect(() => {
     void (async () => {
@@ -45,7 +50,7 @@ export default function Schedule({ all = false, editable = all, results = true, 
         // администратор: расписание всех групп
         const gr = await supabase.from('groups').select('id, name').order('name');
         if (gr.error) return setError(errMsg(gr.error));
-        for (const x of sortGroups((gr.data ?? []) as { id: string; name: string }[])) byGroup.set(x.id, { id: x.id, name: x.name, kids: [], slots: [], upcoming: [], results: [] });
+        for (const x of (gr.data ?? []) as { id: string; name: string }[]) byGroup.set(x.id, { id: x.id, name: x.name, kids: [], slots: [], upcoming: [], results: [] });
       } else {
         const who = await currentUserId();
         if (who.error !== undefined) return setError(who.error);
@@ -76,11 +81,13 @@ export default function Schedule({ all = false, editable = all, results = true, 
           g.results = rows.filter(r => r.goals_for !== null && r.goals_against !== null).slice(0, 3);
         }
       }
+      // нет ни групп, ни детей без группы: состояние запросов на привязку грузим до показа, чтобы пустой экран не мигал (#730)
+      if (!all && linkCta && !list.length && !noGroup.length) setLink(await loadNoChildLink());
       // у администратора не показываем группы, о которых ничего нет (архивные, пустые)
       setUngrouped(noGroup);
       setGroups(all ? list.filter(g => g.slots.length || g.upcoming.length || g.results.length || editable) : list);
     })();
-  }, [all, reload]);
+  }, [all, reload, linkCta]);
 
   if (error) return <Failure title={tr('Не удалось загрузить расписание')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   if (!groups) return <Loading title={heading ? tr('Расписание') : undefined} />;
@@ -94,6 +101,7 @@ export default function Schedule({ all = false, editable = all, results = true, 
       </main>
     );
   }
+  if (!groups.length && !all && linkCta) return <main className="page">{heading && <h1>{tr('Расписание')}</h1>}<NoChildEmpty state={link} scope="schedule" /></main>;
   if (!groups.length) return <main className="page">{heading && <h1>{tr('Расписание')}</h1>}<EmptyState icon="box" title={tr('Пока пусто')} text={all ? tr('Расписание групп пока не опубликовано. Загляните позже.') : tr('Расписание появится, когда администратор подтвердит связь с ребенком.')} /></main>;
 
   const done = () => {
@@ -106,7 +114,7 @@ export default function Schedule({ all = false, editable = all, results = true, 
   return (
     <main className="page">
       {heading && <h1>{tr('Расписание')}</h1>}
-      {groups.map(g => (
+      {(all ? sortGroups(groups) : groups).map(g => (
         <section className="ks-card" key={g.id}>
           <h2>{g.name}</h2>
           {g.kids.length > 0 && <p className="muted">{g.kids.join(', ')}</p>}
