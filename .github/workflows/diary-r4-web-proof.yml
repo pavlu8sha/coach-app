@@ -1,0 +1,37 @@
+name: Exact diary R4 web proof
+on:
+  push:
+    branches: [ci/905-diary-r4-web-proof-20261222]
+permissions:
+  contents: read
+jobs:
+  exact-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 2dd8fa3c64ad2edb120cdbce285f1d68581eaeb9
+          persist-credentials: false
+      - name: Exact R4 candidate
+        run: |
+          test "$(git rev-parse HEAD)" = 2dd8fa3c64ad2edb120cdbce285f1d68581eaeb9
+          test "$(git rev-parse HEAD^{tree})" = 1a956c7f200f2942f27b8598fcdb664b51353d4a
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Clean dependencies
+        working-directory: web
+        run: npm ci
+      - name: Diary and SDK actor regressions
+        working-directory: web
+        run: npm test -- --run src/lib/diaryAuthorization.test.ts src/screens/CampDiary.test.tsx
+      - name: Build
+        working-directory: web
+        env:
+          VITE_SUPABASE_URL: https://example.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_placeholder
+        run: npm run build
+      - name: Full web synthetic tests
+        working-directory: web
+        run: npm test
