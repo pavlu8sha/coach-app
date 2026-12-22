@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } 
 import { tr } from '../i18n';
 import { fmtDate, type CoachGroup } from '../lib/coach';
 import { tbilisiToday } from '../lib/campAttention';
+import { readCoachTodayMatches } from '../lib/coachTodayMatchFeed';
 import { supabase } from '../lib/supabase';
 import { TodayMutationScope } from '../lib/todayMutationScope';
 import { useNav, useNavState, useNavStore } from '../nav';
@@ -29,9 +30,10 @@ function useBlock<T>(block: Block, revision: number, isActorCurrent: IsCurrent) 
   const [attempt, setAttempt] = useState(0);
   // Even the render before effect cleanup must not show a response for the previous scope.
   const request = useMemo(() => ({ block, revision, attempt, isActorCurrent }), [block, revision, attempt, isActorCurrent]);
-  const [result, setResult] = useState<{ request: typeof request; data?: Report<T>; error?: 'missing-api' | 'failed' }>();
+  const [result, setResult] = useState<{ request: typeof request; data?: Report<T>; error?: 'missing-api' | 'failed'; legacy?: boolean }>();
   const data = result?.request === request ? result.data : undefined;
   const error = result?.request === request ? result.error : undefined;
+  const legacy = result?.request === request && result.legacy === true;
   useEffect(() => {
     let active = true;
     async function load() {
@@ -39,10 +41,8 @@ function useBlock<T>(block: Block, revision: number, isActorCurrent: IsCurrent) 
       const valid = () => active && request.isActorCurrent();
       const args = { p_block: request.block };
       let res;
-      if (request.block === 'club-match') {
-        res = await supabase.rpc('coach_today_club_match');
-      } else if (request.block === 'match') {
-        res = await supabase.rpc('coach_today', args);
+      if (request.block === 'club-match' || request.block === 'match') {
+        res = await readCoachTodayMatches(request.block === 'club-match' ? 'club' : 'mine', valid);
       } else {
         res = await supabase.rpc('coach_today_schedule', args);
         // Old DB before 0366: only an absent endpoint allows the old report.
@@ -52,7 +52,7 @@ function useBlock<T>(block: Block, revision: number, isActorCurrent: IsCurrent) 
       if (res.error || !res.data?.day || !Array.isArray(res.data.items)) {
         setResult({ request, error: request.block === 'club-match' && res.error?.code === 'PGRST202' ? 'missing-api' : 'failed' });
       } else {
-        setResult({ request, data: res.data });
+        setResult({ request, data: res.data, legacy: 'legacy' in res && res.legacy === true });
       }
     }
     void load().catch(() => { if (active && request.isActorCurrent()) setResult({ request, error: 'failed' }); });
@@ -62,7 +62,7 @@ function useBlock<T>(block: Block, revision: number, isActorCurrent: IsCurrent) 
     {error === 'missing-api' ? tr('Просмотр матчей всего клуба пока недоступен') : tr('Не удалось загрузить этот раздел')}
     <button className="ks-btn secondary" onClick={() => { if (isActorCurrent()) setAttempt(n => n + 1); }}>{tr('Повторить')}</button>
   </div> : !data ? <p role="status">{tr('Загрузка…')}</p> : null;
-  return { data, status, settled: !!error || !!data };
+  return { data, status, legacy, settled: !!error || !!data };
 }
 
 function FocusFrame({ children }: { children: ReactNode }) {
@@ -100,8 +100,7 @@ function Dashboard({ groups, anchor, isActorCurrent }: { groups: CoachGroup[]; a
   const pending = useBlock<Slot>('pending', revision, isActorCurrent);
   const schedule = useBlock<Slot>('day', revision, isActorCurrent);
   const match = useBlock<Match>(filter === 'club' ? 'club-match' : 'match', revision, isActorCurrent);
-  const next = match.data?.items[0];
-  const matchId = next?.id; // Club summaries for other teams deliberately omit the personal drilldown ID.
+  const matches = match.data?.items ?? [];
   const main = useRef<HTMLElement>(null);
   const ready = [pending, schedule, match].every(block => block.settled);
   useEffect(() => {
@@ -184,7 +183,7 @@ function Dashboard({ groups, anchor, isActorCurrent }: { groups: CoachGroup[]; a
         : <p className="muted">{pending.data?.assigned ? tr('Нет незакрытых занятий') : tr('Нет назначений для проверки')}</p>)}
       <button type="button" data-today-anchor="journal" className="ks-btn secondary" onClick={() => journal('journal')}>{tr('Все отметки')}</button>
     </section>
-    <Segmented label={tr('Тренировки и ближайший матч')} value={filter} onChange={value => { if (isActorCurrent()) setFilter(value); }}
+    <Segmented label={tr('Тренировки и матчи недели')} value={filter} onChange={value => { if (isActorCurrent()) setFilter(value); }}
       items={[{ value: 'mine', label: tr('Мои') }, { value: 'club', label: tr('Весь клуб') }]} />
     <section>
       <h2>{tr('Расписание дня')}</h2>
@@ -192,11 +191,25 @@ function Dashboard({ groups, anchor, isActorCurrent }: { groups: CoachGroup[]; a
         : <p className="muted">{tr('Сегодня нет групповых занятий')}</p>)}
     </section>
     <section>
-      <h2>{tr('Ближайший матч')}</h2>
-      {match.status ?? (next ? <div data-today-anchor={matchId ? 'match:' + matchId : undefined}><ListRow title={[next.team, next.opponent].filter(Boolean).join(' — ')}
-        sub={[fmtDate(next.day) + ' · ' + next.time, ...(next.venue ? [next.venue] : [])]}
-        onClick={matchId ? () => { if (!isActorCurrent()) return; anchor.current = 'match:' + matchId; nav.push('today.match', { id: matchId }); } : undefined} /></div> :
-        <p className="muted">{filter === 'club' ? tr('Нет предстоящих опубликованных матчей клуба') : tr('Нет опубликованных матчей ваших групп')}</p>)}
+      <h2>{tr('Ближайшие матчи недели')}</h2>
+      {match.status ?? <>
+        {match.legacy && <p className="muted">{tr('Список на неделю пока недоступен. Ниже только ближайший матч.')}</p>}
+        {matches.length ? matches.map((m, i) => {
+          const id = m.id; // Other teams in the club receive summary fields only.
+          const opener = id ? 'match:' + id : undefined;
+          return <div key={opener ?? [m.day, m.time, m.team, i].join(':')} data-today-anchor={opener}>
+            <ListRow title={[m.team, m.opponent].filter(Boolean).join(' — ')}
+              sub={[fmtDate(m.day) + ' · ' + m.time, ...(m.venue ? [m.venue] : [])]}
+              onClick={id ? () => {
+                if (!isActorCurrent() || !opener) return;
+                anchor.current = opener;
+                nav.push('today.match', { id });
+              } : undefined} />
+          </div>;
+        }) : <p className="muted">{match.legacy
+          ? (filter === 'club' ? tr('Нет предстоящих опубликованных матчей клуба') : tr('Нет опубликованных матчей ваших групп'))
+          : tr('До конца недели матчей нет')}</p>}
+      </>}
     </section>
   </main>;
 }

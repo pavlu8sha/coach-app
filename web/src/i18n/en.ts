@@ -1,6 +1,10 @@
 /**
  * Английский словарь интерфейса: ключ — русский текст из tr('…'), значение — перевод.
  * Страж i18n.test.ts проверяет, что у каждой строки переведенных экранов есть перевод.
+  'Тренировки и матчи недели': 'Sessions and matches this week',
+  'Ближайшие матчи недели': 'Upcoming matches this week',
+  'Список на неделю пока недоступен. Ниже только ближайший матч.': 'The weekly list is not available yet. Only the next match is shown below.',
+  'До конца недели матчей нет': 'No matches for the rest of this week',
  */
 export const EN: Record<string, string> = {
   "Telegram родителя": "Parent’s Telegram",

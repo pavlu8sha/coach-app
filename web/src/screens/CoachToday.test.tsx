@@ -1,11 +1,13 @@
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import CoachToday from './CoachToday';
 
 const groups = [{ id: 'a', name: 'U10' }];
 const row = { gid: 'a', mine: true, day: '2026-03-03', name: 'U10', time: '15:00', original: '14:00', location: 'Park', missing: 1, total: 3 };
 const data = (items: unknown[]) => ({ day: row.day, assigned: true, items });
+// Existing rollout-compatibility scenarios pin the old server contract.
+beforeEach(() => { fake.rpc.coach_today_week_matches = () => ({ error: { code: 'PGRST202' } }); });
 it('preserves the club filter through the journal without giving other groups actions', async () => {
   fake.rpc.coach_today_club_match = () => data([]);
   fake.rpc.coach_today = ({ p_block }) => data(p_block === 'day' ? [row, { ...row, name: 'U11', mine: false, gid: null }] : []);
@@ -14,12 +16,13 @@ it('preserves the club filter through the journal without giving other groups ac
   expect(screen.queryByText(/U11/)).toBeNull();
   fireEvent.click(screen.getByText('Весь клуб'));
   expect(screen.getByText(/U11/).closest('button')).toBeNull();
+  await screen.findByText('Нет предстоящих опубликованных матчей клуба');
   fireEvent.click(screen.getByText(/U10/));
   await screen.findByText('Назад');
   fireEvent.click(screen.getByText('Назад'));
   await screen.findByText(/U11/);
   expect(fake.rpcCalls('coach_today')).toHaveLength(5);
-  expect(fake.rpcCalls('coach_today_club_match')).toHaveLength(2);
+  await waitFor(() => expect(fake.rpcCalls('coach_today_club_match')).toHaveLength(2));
 });
 it('retries only the failed block without hiding the match or inventing attendance', async () => {
   let fail = true;

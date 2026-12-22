@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useGroupOrder } from '../lib/groupOrder';
 import { coachError, fmtDate, matchTeam, playsMatches, today, type CoachGroup, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
+import { readCoachTodayMatches } from '../lib/coachTodayMatchFeed';
 import { useTodayMutations } from '../lib/todayMutationScope';
 import { useDirtySignature, useNav, useNavState } from '../nav';
 import { EmptyState, ListRow, Pill, Segmented } from '../ui/components';
@@ -168,14 +169,15 @@ export function CoachTodayMatch({ matchId, groups, back, isActorCurrent }: {
     let active = true;
     void (async () => {
       try {
-        const allowed = await supabase.rpc('coach_today', { p_block: 'match' });
+        const allowed = await readCoachTodayMatches('mine', () => active && isActorCurrent());
         if (!active || !isActorCurrent()) return;
         if (allowed.error || !Array.isArray(allowed.data?.items)) { setResult('error'); return; }
-        if (allowed.data.items[0]?.id !== matchId) { setResult('missing'); return; }
+        const listed = allowed.data.items.find((item: { id?: string }) => item?.id === matchId);
+        if (!listed) { setResult('missing'); return; }
         const result = await supabase.from('matches').select(MATCH_COLS).eq('id', matchId).eq('lifecycle_status', 'published').maybeSingle();
         if (!active || !isActorCurrent()) return;
         if (result.error) { setResult('error'); return; }
-        if (!result.data || result.data.id !== matchId || result.data.team !== allowed.data.items[0]?.team) { setResult('missing'); return; }
+        if (!result.data || result.data.id !== matchId || result.data.team !== listed.team) { setResult('missing'); return; }
         const labels = await supabase.rpc('match_tournaments', { p_match_ids: [matchId] });
         if (!active || !isActorCurrent()) return;
         if (labels.error) { setResult('error'); return; }
