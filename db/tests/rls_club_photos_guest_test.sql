@@ -1,5 +1,6 @@
 -- #828 (0374): гость (anon) читает фото клуба, но не меняет их.
 begin;
+create extension if not exists pgtap;
 select plan(6);
 
 insert into club_photos (key, data) values ('camp-hero', 'data:image/jpeg;base64,AAAA')

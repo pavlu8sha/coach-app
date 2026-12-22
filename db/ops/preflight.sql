@@ -1155,8 +1155,7 @@ overrides(migration, status) as (
   union all select '0374_club_photos_guest_read', case
     when coalesce((select applied from m where migration='0374_club_photos_guest_read'),false) then 'APPLIED'
     when to_regclass('public.club_photos') is not null and (
-      exists (select from pg_catalog.pg_policies where schemaname='public' and tablename='club_photos' and policyname='club_photos_guest_read')
-      or pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'select')) then 'UNKNOWN'
+      exists (select from pg_catalog.pg_policies where schemaname='public' and tablename='club_photos' and policyname='club_photos_guest_read')) then 'UNKNOWN'
     else 'NOT_APPLIED' end
   union all select '0356_coach_today_club_match', case
     when coalesce((select applied from m where migration='0356_coach_today_club_match'),false)

@@ -12,5 +12,7 @@ end $guard$;
 
 drop policy if exists club_photos_guest_read on public.club_photos;
 create policy club_photos_guest_read on public.club_photos for select to anon using (true);
+-- На Supabase у anon по умолчанию есть все права на таблицы; оставляем только чтение.
+revoke all on public.club_photos from anon;
 grant select on public.club_photos to anon;
 commit;
