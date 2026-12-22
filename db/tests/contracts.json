@@ -1,20 +1,52 @@
 {
   "contracts": {
-    "public.public_card_color(text)": {
+    "public.child_quarter_summary(uuid,date)": {
       "roles": [
-        "anon",
         "authenticated"
       ],
-      "test": "public_card_color_test.sql"
+      "test": "rls_child_quarter_test.sql"
+    },
+    "public.quarter_notes_list(uuid,date)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_child_quarter_test.sql"
+    },
+    "public.quarter_note_set(uuid,date,text)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_child_quarter_test.sql",
+      "concurrency": "concurrency_quarter_note.sh"
+    },
+    "public.group_absences_on_date(uuid,date)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_training_absences_test.sql"
     }
   },
   "exceptions": [
     {
-      "id": "public.public_card_color(text)",
-      "rule": "public-execute",
-      "sha256": "55aae586122ec12a7d72843e88a576e820e5f9c6dff70c385b999a03395a8a31",
-      "issue": "#1236",
-      "reason": "Страницу карточки по ссылке открывают без входа, как и public_player_card (0273, 0283), поэтому anon нужен. PUBLIC и service_role права не имеют. Функция только читает и отдаёт один код цвета клуба по действующему секретному токену; неизвестная, отключённая ссылка и клуб без цвета дают одинаковый null (public_card_color_test.sql). Срок: пока существует публичная карточка; любое изменение функции сбрасывает отпечаток и требует нового ревью."
+      "id": "public.month_note_set(uuid,date,text)",
+      "rule": "removed",
+      "sha256": "e4ace4039f7e43bdcaf49b8346d5d7692ec5f061220eb0913b72ac92880ab633",
+      "issue": "#1404",
+      "reason": "Функция 0392 заменена функцией 0397 «Итоги за 3 месяца» (решение владельца 22.12.2026), веб ее больше не вызывает. Компенсирующая проверка: откат 0397 и возврат 0392 в run-db-tests.sh. Срок: запись убрать после слияния PR #1404."
+    },
+    {
+      "id": "public.month_notes_list(uuid,date)",
+      "rule": "removed",
+      "sha256": "e09a3277a254645e341916b31924b7bd5422bc8477858d71a52703f61bebaf68",
+      "issue": "#1404",
+      "reason": "Функция 0392 заменена функцией 0397 «Итоги за 3 месяца» (решение владельца 22.12.2026), веб ее больше не вызывает. Компенсирующая проверка: откат 0397 и возврат 0392 в run-db-tests.sh. Срок: запись убрать после слияния PR #1404."
+    },
+    {
+      "id": "public.child_month_summary(uuid,date)",
+      "rule": "removed",
+      "sha256": "367655c2cfcb7f785422b3f57529c56eb26cea81e6c196fcc89e20371abc9b2e",
+      "issue": "#1404",
+      "reason": "Функция 0392 заменена функцией 0397 «Итоги за 3 месяца» (решение владельца 22.12.2026), веб ее больше не вызывает. Компенсирующая проверка: откат 0397 и возврат 0392 в run-db-tests.sh. Срок: запись убрать после слияния PR #1404."
     }
   ]
 }

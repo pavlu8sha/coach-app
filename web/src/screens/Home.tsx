@@ -12,9 +12,9 @@ import Link, { HideWhen, useLinkPolicyOpen } from './Link';
 import LinkOnboarding from './LinkOnboarding';
 import LinkStatus, { STATUS, type Req } from './LinkStatus';
 import { Failure, Loading } from './Message';
-import ChildMonth, { lastFullMonth, loadChildMonth } from './ChildMonth';
-import { hasMonthData } from '../lib/monthCard';
-import { monthLabel } from '../lib/pointsLedger';
+import ChildQuarter, { loadChildQuarter } from './ChildQuarter';
+import { endedQuarters, quarterLabel, todayTbilisi } from '../lib/quarter';
+import { hasQuarterData } from '../lib/quarterCard';
 import ParentCamps from './ParentCamps';
 import PlayerProfile from './PlayerProfile';
 import { errMsg } from '../lib/coach';
@@ -27,11 +27,11 @@ interface Child {
   former: boolean;
   played: number;
   goals: number;
-  month: string | null; // последний закончившийся месяц, если за него есть что показать (0392)
+  quarter: string | null; // последние закончившиеся 3 месяца, если за них есть что показать (0397)
 }
 
 // Карточка ребенка: имя, группа, сыгранные матчи и вход в профиль (баллы — во вкладке «Баллы» профиля). Других детей здесь нет.
-function ChildCard({ c, onProfile, onMonth }: { c: Child; onProfile: () => void; onMonth: () => void }) {
+function ChildCard({ c, onProfile, onQuarter }: { c: Child; onProfile: () => void; onQuarter: () => void }) {
   const groupId = useId();
   return (
     <section className="ks-card ks-kid" aria-label={c.name}>
@@ -49,9 +49,9 @@ function ChildCard({ c, onProfile, onMonth }: { c: Child; onProfile: () => void;
         <div><dt>{tr('Сыгранные матчи')}</dt><dd>{c.played}</dd></div>
         <div><dt>{tr('Голы')}</dt><dd>{c.goals}</dd></div>
       </dl>
-      {c.month && (
-        <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} onClick={onMonth} aria-label={tr('Итоги: {month}, {name}', { month: monthLabel(c.month), name: c.name })}>
-          {tr('Итоги: {month}', { month: monthLabel(c.month) })}
+      {c.quarter && (
+        <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} onClick={onQuarter} aria-label={tr('Итоги: {period}, {name}', { period: quarterLabel(c.quarter), name: c.name })}>
+          {tr('Итоги: {period}', { period: quarterLabel(c.quarter) })}
         </button>
       )}
     </section>
@@ -75,7 +75,7 @@ export default function Home({ isAdmin = false, onGuest, onChangeRole }: { isAdm
   const campsEntry = useSubEntry('hm.camps'); // сборы родителя (#470, условие 49)
   const campsOpen = Boolean(campsEntry);
   const profileEntry = useSubEntry('hm.profile'); // профиль выбранного ребенка (#266, П1.1)
-  const monthEntry = useSubEntry('hm.month'); // итоги месяца ребенка (0392)
+  const quarterEntry = useSubEntry('hm.quarter'); // итоги ребенка за 3 месяца (0397)
   const wasStatus = useRef(false);
   const retry = () => {
     setError(null);
@@ -132,9 +132,9 @@ export default function Home({ isAdmin = false, onGuest, onChangeRole }: { isAdm
         if (rq.error && !kids.length) return setError(errMsg(rq.error));
         // Серверный агрегат по каждому ребенку: не зависит от лимита PostgREST и не читает все строки на клиенте.
         // Доступ к match_players остается под RLS: чужие карточки родитель не получает.
-        // Итоги месяца (0392) грузятся вместе со статистикой, чтобы кнопка не появлялась рывком; сбой оставляет главную как раньше, без кнопки
-        const month = lastFullMonth();
-        const [totals, months] = await Promise.all([supabase.rpc('parent_match_totals'), Promise.all(kids.map(k => loadChildMonth(k.id, month)))]);
+        // Итоги за 3 месяца (0397) грузятся вместе со статистикой, чтобы кнопка не появлялась рывком; сбой оставляет главную как раньше, без кнопки
+        const quarter = endedQuarters(todayTbilisi())[0] ?? null; // до 1 апреля 2027 итогов нет
+        const [totals, sums] = await Promise.all([supabase.rpc('parent_match_totals'), quarter ? Promise.all(kids.map(k => loadChildQuarter(k.id, quarter))) : []]);
         if (cancelled) return;
         if (totals.error) return setError(errMsg(totals.error));
         const byPlayer = new Map(
@@ -150,7 +150,7 @@ export default function Home({ isAdmin = false, onGuest, onChangeRole }: { isAdm
         setChildren(
           kids.map((k, i) => {
             const t = byPlayer.get(k.id);
-            return { ...k, played: t?.played ?? 0, goals: t?.goals ?? 0, month: hasMonthData(months[i].data) ? month : null };
+            return { ...k, played: t?.played ?? 0, goals: t?.goals ?? 0, quarter: hasQuarterData(sums[i]?.data) ? quarter : null };
           }),
         );
       } finally {
@@ -164,7 +164,7 @@ export default function Home({ isAdmin = false, onGuest, onChangeRole }: { isAdm
   if (!children) return <Loading />;
   if (statusOpen) return <LinkStatus onBack={() => nav.back()} />;
   if (profileEntry?.params.pid) return <PlayerProfile key={profileEntry.params.pid} playerId={profileEntry.params.pid} onBack={() => nav.back()} />;
-  if (monthEntry?.params.pid) return <ChildMonth key={monthEntry.params.pid} playerId={monthEntry.params.pid} onBack={() => nav.back()} />;
+  if (quarterEntry?.params.pid) return <ChildQuarter key={quarterEntry.params.pid} playerId={quarterEntry.params.pid} onBack={() => nav.back()} />;
   if (campsOpen) return <ParentCamps onBack={() => nav.back()} openSlug={campsEntry?.params.open ?? null} />;
 
   const waiting = reqs.filter(r => r.status === 'pending').length;
@@ -202,7 +202,7 @@ export default function Home({ isAdmin = false, onGuest, onChangeRole }: { isAdm
       <HideWhen hide={policyOpen}>
         <h1 className="family-home-heading">{children.length > 1 ? tr('Мои дети') : tr('Мой ребенок')}</h1>
         {children.map(c => (
-          <ChildCard c={c} key={c.id} onProfile={() => nav.push('hm.profile', { pid: c.id })} onMonth={() => nav.push('hm.month', { pid: c.id })} />
+          <ChildCard c={c} key={c.id} onProfile={() => nav.push('hm.profile', { pid: c.id })} onQuarter={() => nav.push('hm.quarter', { pid: c.id })} />
         ))}
         {!isAdmin && !addMore && <FamilyUpcoming kids={children} />}
       </HideWhen>

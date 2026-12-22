@@ -1573,6 +1573,16 @@ with m(migration, applied) as (values
     exists (select 1 from pg_catalog.pg_proc p where p.oid = pg_catalog.to_regprocedure('public.player_transfer_group(uuid,uuid,date,boolean,jsonb)')
       and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13),''),'UTF8')),'hex') = '25b2a9a93a29be6c75a30b242906357df563db22633df62cfeb2a2777b13d779')
   ), false)),
+  ('0397_quarter_summary', coalesce((
+    (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.quarter_notes_list(uuid,date)'),
+          to_regprocedure('public.quarter_note_set(uuid,date,text)'), to_regprocedure('public.child_quarter_summary(uuid,date)'), to_regprocedure('public.group_absences_on_date(uuid,date)'))
+        and p.prosecdef and p.proconfig = array['search_path=""']
+        and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 4
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.group_absences_on_date(uuid,date)') and 'marked_by' = any(p.proargnames))
+    and to_regprocedure('public.month_note_access(uuid)') is not null
+    and to_regprocedure('public.child_month_summary(uuid,date)') is null
+    and to_regprocedure('public.month_note_set(uuid,date,text)') is null and to_regprocedure('public.month_notes_list(uuid,date)') is null
+  ), false)),
   ('0394_public_card_color', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.public_card_color(text)')
       and p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
@@ -1683,6 +1693,11 @@ overrides(migration, status) as (
     when coalesce((select applied from m where migration='0318_coach_today'), false)
       and coalesce((select applied from m where migration='0317_coach_workspace'), false) then 'APPLIED'
     when (select pg_catalog.count(*) from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='coach_today')<>0 then 'UNKNOWN'
+    else 'NOT_APPLIED'
+  end
+  union all select '0392_child_month', case
+    when coalesce((select applied from m where migration = '0392_child_month'), false) then 'APPLIED'
+    when coalesce((select applied from m where migration = '0397_quarter_summary'), false) then 'SUPERSEDED'
     else 'NOT_APPLIED'
   end
   union all select '0173_consent_access', case
