@@ -470,6 +470,8 @@ preflight_partial "без 0319" '0319_trial_journey' 0319_trial_journey
 preflight_partial "без 0321" '0321_club_settings_audit' 0321_club_settings_audit
 preflight_partial "без 0337" '0337_match_fee_save' 0337_match_fee_save
 preflight_partial "без 0349" '0349_group_has_subscription' 0349_group_has_subscription
+# 0400 (#1368) дополняет действующие тела create_subscription_month и subscription_month_auto: на базе без нее функции есть без блокировки, строка 0400 даёт NOT_APPLIED.
+preflight_partial "без 0400" '0400_subscription_month_player_lock' 0400_subscription_month_player_lock
 # 0354 (#969, дети родителя в результате рассылки): на базе без нее строка 0354 дает NOT_APPLIED, preflight не падает.
 # 0368 добавляет проверку клуба в camp_broadcast_recipients из 0354, поэтому без 0354 пропускается вместе с ней.
 preflight_partial "без 0354" '0354_camp_broadcast_recipient_children|0368_club_isolation_camps' 0354_camp_broadcast_recipient_children
@@ -1298,6 +1300,8 @@ echo "== db/tests/concurrency_schedule_holiday.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_schedule_holiday.sh || fail=1
 echo "== db/tests/concurrency_player_transfer_group_1367.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_player_transfer_group_1367.sh || fail=1
+echo "== db/tests/concurrency_subscription_month_transfer_1368.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_subscription_month_transfer_1368.sh || fail=1
 echo "== db/tests/concurrency_own_visit_backfill.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_own_visit_backfill.sh || fail=1
 echo "== db/tests/concurrency_pay_mode_return.sh"

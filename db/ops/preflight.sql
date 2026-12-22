@@ -1564,6 +1564,11 @@ with m(migration, applied) as (values
     and not has_function_privilege('authenticated', to_regprocedure('public.club_setting_history_key(text)'), 'execute')
   ), false))
 ,
+  ('0400_subscription_month_player_lock', coalesce((
+    (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.create_subscription_month(date)'), to_regprocedure('public.subscription_month_auto(date)'))
+        and p.prosecdef and p.prosrc ~ 'into v_locked from \(select p\.id from public\.players p where p\.status = ''active'' order by p\.id for share\)'
+        and p.prosrc like '%pl.id = any(v_locked)%') = 2
+  ), false)),
   ('0394_public_card_color', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.public_card_color(text)')
       and p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
