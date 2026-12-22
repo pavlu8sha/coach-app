@@ -1,3 +1,4 @@
+import { PAYMENT_METHODS } from '../lib/paymentMethods';
 import { useEffect, useState } from 'react';
 import { coachError, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
@@ -12,7 +13,6 @@ import { tr } from '../i18n';
 interface Guest { player_id: string; amount: number; paid: boolean; paid_amount: number | null; method: string | null; players: { full_name: string; groups: { name: string } | null } | null }
 interface Found { id: string; full_name: string; groups: { name: string } | null }
 
-const METHODS = ['Наличные', 'Перевод']; // значения для базы, на экране через tr()
 const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
 const errText = (m: string) =>
   m.includes('same group') ? tr('Игрок из этой же группы: его отмечают в списке группы.') :
@@ -99,7 +99,7 @@ export default function GuestVisits({ gid, date, admin = false }: { gid: string;
   };
   const pay = async (g: Guest, mth: string) => {
     const name = g.players?.full_name ?? tr('Игрок');
-    if (!(await ask({ title: tr('Принять оплату?'), lines: [[tr('Игрок'), name], [tr('Сумма'), gel(Number(g.amount))], [tr('Способ'), mth]], confirmLabel: tr('Принять оплату') }))) return;
+    if (!(await ask({ title: tr('Принять оплату?'), lines: [[tr('Игрок'), name], [tr('Сумма'), gel(Number(g.amount))], [tr('Способ'), tr(mth)]], confirmLabel: tr('Принять оплату') }))) return;
     await run(g.player_id + mth, () => mutate('session_guest_set_paid', { s: sessionId, p: g.player_id, is_paid: true, mth }));
   };
   const unpay = async (g: Guest) => {
@@ -140,7 +140,7 @@ export default function GuestVisits({ gid, date, admin = false }: { gid: string;
           <span className="muted">{g.players?.groups?.name ?? tr('без группы')}{free ? '' : ` · ${gel(Number(g.amount))}`}</span>
           {free ? <span className="muted">{tr('Закрыто без оплаты')}</span> : g.paid ? <span className="ks-ok">{tr('Оплачено')}{g.method ? ` (${tr(g.method)})` : ''}</span> : <span className="error">{tr('Не оплачено')}</span>}
           <span className="ks-actions">
-            {!g.paid && METHODS.map(m => (
+            {!g.paid && PAYMENT_METHODS.map(m => (
               <button key={m} type="button" className="ks-btn secondary sm" disabled={busy !== null} onClick={() => void pay(g, m)}>{tr(m)}</button>
             ))}
             {!g.paid && admin && <button type="button" className="ks-btn secondary sm" disabled={busy !== null} onClick={() => void closeFree(g)}>{tr('Без оплаты')}</button>}
