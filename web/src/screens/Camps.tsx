@@ -1,3 +1,4 @@
+import { SectionTabs } from '../ui/SectionTabs';
 import { useGroupOrder } from '../lib/groupOrder';
 import { retryUnavailable } from '../lib/paymentRetry';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
@@ -179,7 +180,7 @@ function CampView({ camp, campIndex, onBack, onEdit, onPatched }: { camp: Camp; 
       <p className="muted">{fmtDate(camp.starts_on)} — {fmtDate(camp.ends_on)}{camp.location ? ` · ${camp.location}` : ''}{camp.booking_fee ? tr(' · бронь {x}', { x: gel(camp.booking_fee) }) : ''}</p>
       <button type="button" className="ks-btn secondary" onClick={onEdit}>{tr('Данные сбора')}</button>
       <div style={{ height: 10 }} />
-      <Segmented label={tr('Раздел')} value={tab} onChange={setTab} items={[{ value: 'people', label: tr('Участники') }, { value: 'apps', label: tr('Заявки') }, { value: 'tariffs', label: tr('Тарифы') }, { value: 'settings', label: tr('Настройки') }, { value: 'docs', label: tr('Документы') }, { value: 'broadcasts', label: tr('Рассылки') }, { value: 'list', label: tr('Список') }, ...(owner ? [{ value: 'budget' as Tab, label: tr('Бюджет') }] : [])]} />
+      <SectionTabs label={tr('Раздел')} value={tab} onChange={setTab} items={[{ value: 'people', label: tr('Участники') }, { value: 'apps', label: tr('Заявки') }, { value: 'tariffs', label: tr('Тарифы') }, { value: 'settings', label: tr('Настройки') }, { value: 'docs', label: tr('Документы') }, { value: 'broadcasts', label: tr('Рассылки') }, { value: 'list', label: tr('Список') }, ...(owner ? [{ value: 'budget' as Tab, label: tr('Бюджет') }] : [])]}>
       {tab === 'budget' && owner ? <OwnerBudget kind="camp" id={camp.id} /> : tab === 'apps' ? <CampApplications camp={camp} /> : tab === 'settings' ? <CampSettings camp={camp} onPatched={onPatched} /> : tab === 'docs' ? <CampDocuments camp={camp} /> : tab === 'broadcasts' ? <CampBroadcasts camp={camp} /> : tab === 'tariffs' ? <Tariffs camp={camp} tariffs={tariffs} onChanged={refresh} /> : !parts ? <Loading /> : tab === 'list' ? <ListText parts={reg} /> : (
         <>
           <p className="muted" style={{ margin: '10px 0' }}>{tr('Записано: {regN} · оплачено {x} из {x2}', { regN: reg.length, x: gel(paid), x2: gel(owed) })}</p>
@@ -204,6 +205,7 @@ function CampView({ camp, campIndex, onBack, onEdit, onPatched }: { camp: Camp; 
           ))}
         </>
       )}
+      </SectionTabs>
     </main>
   );
 }

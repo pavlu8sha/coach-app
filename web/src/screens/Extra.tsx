@@ -1,7 +1,8 @@
+import { SectionTabs } from '../ui/SectionTabs';
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { coachError, fmtDate, groupInOrder, today } from '../lib/coach';
 import { supabase } from '../lib/supabase';
-import { EmptyState, ListRow, Pill, SearchInput, Segmented, SkeletonRows } from '../ui/components';
+import { EmptyState, ListRow, Pill, SearchInput, SkeletonRows } from '../ui/components';
 import { BackNav } from '../ui/nav';
 import { useDirtyGuard, useNav, useNavState, useNavStore } from '../nav';
 import Message, { Failure, Loading } from './Message';
@@ -196,7 +197,7 @@ function ExtraBody() {
   return (
     <main className="page">
       <h1>{tr('Дополнительные')}</h1>
-      <Segmented label={tr('Раздел')} value={tab} onChange={v => { setListing(null); setDebts(null); setTab(v); }} items={[{ value: 'next', label: tr('Предстоящие') }, { value: 'past', label: tr('Прошедшие') }, { value: 'debt', label: tr('Долги') }]} />
+      <SectionTabs label={tr('Раздел')} value={tab} onChange={v => { setListing(null); setDebts(null); setTab(v); }} items={[{ value: 'next', label: tr('Предстоящие') }, { value: 'past', label: tr('Прошедшие') }, { value: 'debt', label: tr('Долги') }]}>
       <div style={{ height: 10 }} />
       {tab !== 'debt' && <button type="button" className="ks-btn" onClick={() => nav.push('new')}>{tr('Новая тренировка')}</button>}
       {tab === 'debt' ? (
@@ -236,6 +237,7 @@ function ExtraBody() {
       )}
       {confirmDialog}
       {waiveDialog}
+      </SectionTabs>
     </main>
   );
 }
