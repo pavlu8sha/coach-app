@@ -1,0 +1,34 @@
+name: Web proof #1230 isolated
+on:
+  push:
+    branches: [ci/1230-web-proof-20261222]
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 1714074068ea722f92c80d468d379f176dc30778
+          persist-credentials: false
+      - name: Exact candidate
+        working-directory: .
+        run: |
+          test "$(git rev-parse HEAD)" = "1714074068ea722f92c80d468d379f176dc30778"
+          test "$(git rev-parse HEAD^{tree})" = "f07267ca2f2dd650d3d7d732ecd22c5ac59ca2bc"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install and build
+        run: npm install && npm run build
+        env:
+          VITE_SUPABASE_URL: https://example.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_placeholder
+      - name: Exact focused screens
+        run: npx vitest run src/screens/Sessions.test.tsx src/screens/Sessions.saveLock.test.tsx src/screens/SessionPick.test.tsx src/screens/CoachToday.auth.test.tsx src/screens/CoachToday.test.tsx src/screens/GuestVisits.test.tsx src/screens/OwnVisits.test.tsx src/screens/Navigation.test.tsx src/screens/TrainingAbsence.test.tsx
+      - name: Full web regression
+        run: npm test
