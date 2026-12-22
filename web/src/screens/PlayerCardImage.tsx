@@ -1,3 +1,4 @@
+import { useCardBrand } from '../lib/cardBrand';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { BackNav } from '../ui/nav';
@@ -75,13 +76,14 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
     return () => { live = false; };
   }, [playerId]);
   const photoUrl = ph.status === 'ready' && ph.photo && opts.photo ? `data:image/jpeg;base64,${ph.photo}` : null;
-  const cardKey = JSON.stringify([m, photoUrl]);
+  const brand = useCardBrand(); // null, пока паспорт клуба грузится: чужое название на карточку не ставим (#1236 Т4)
+  const cardKey = JSON.stringify([m, photoUrl, brand]);
   useEffect(() => {
-    if (ph.status === 'loading') return; // пока неизвестно, есть ли фото, не рисуем «без фото»: нет кадра, который потом изменится
+    if (ph.status === 'loading' || !brand) return; // пока неизвестно, есть ли фото, не рисуем «без фото»: нет кадра, который потом изменится
     let live = true;
     void (async () => {
       try {
-        const blob = await renderCardPng(m, photoUrl);
+        const blob = await renderCardPng(m, photoUrl, brand);
         if (!live) return;
         const url = URL.createObjectURL(blob);
         if (urlRef.current) URL.revokeObjectURL(urlRef.current);
@@ -134,7 +136,8 @@ export default function PlayerCardImage({ playerId, input, onBack }: { playerId:
     setBusy(true);
     setError(false);
     try {
-      return await renderCardPng(m, photoUrl);
+      if (!brand) throw new Error('club profile is loading');
+      return await renderCardPng(m, photoUrl, brand);
     } catch {
       setError(true);
       return null;

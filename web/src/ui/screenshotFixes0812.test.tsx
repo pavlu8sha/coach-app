@@ -62,20 +62,21 @@ describe('п.6: форма шаблона занятия', () => {
     fake.db.clubs = [{ id: 'c1' }];
     render(<IndTemplates />);
     fireEvent.click(await screen.findByRole('button', { name: 'Новый шаблон' }));
-    const end = screen.getByLabelText('Окончание (необязательно)');
-    expect(end.closest('.two')).toHaveClass('ks-time-pair');
-    expect(screen.getByLabelText('Начало').closest('.two')).toBe(end.closest('.two'));
-    expect(screen.getByRole('button', { name: 'Создать' }).parentElement).toHaveClass('ks-form-actions');
-    expect(rule('.two.ks-time-pair')).toMatch(/align-items: end/);
-    expect(rule('.ks-form-actions')).toMatch(/margin-top: 16px/);
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить окончание' }));
+    const end = screen.getByLabelText('Окончание');
+    expect(end.closest('.ks-template-times')).not.toBeNull();
+    expect(screen.getByLabelText('Начало').closest('.ks-template-times')).toBe(end.closest('.ks-template-times'));
+    expect(screen.getByRole('button', { name: 'Создать' }).parentElement).toHaveClass('ks-template-actions');
+    expect(rule('.ks-template-times, .ks-template-actions')).toMatch(/align-items: end/);
+    expect(rule('.ks-template-actions')).toMatch(/padding-top: 14px/);
   });
 });
 
 const seedPayments = (paid: Record<string, number>) => {
   fake.db.groups = [{ id: 'g1', name: 'U9' }];
-  fake.db.prices = [{ group_id: null, kind: 'subscription', amount: 100, valid_from: '2026-09-01', valid_to: null }];
+  fake.db.prices = [{ id: 'price1', group_id: null, kind: 'subscription', amount: 100, valid_from: '2026-09-01', valid_to: null }];
   fake.db.players = ['p1', 'p2', 'p3', 'p4'].map(id => ({ id, full_name: `Игрок ${id}`, group_id: 'g1', status: 'active' }));
-  fake.db.payments = Object.entries(paid).map(([player_id, amount]) => ({ player_id, amount, paid_on: month }));
+  fake.db.payments = Object.entries(paid).map(([player_id, amount]) => ({ id: 'payment-' + player_id, player_id, amount, paid_on: month }));
   fake.db.subscriptions = [];
 };
 const groupBar = async () => {
@@ -119,7 +120,7 @@ describe('#706: имя и фамилия игрока в одну строку �
   it('строка игрока помечена ks-pay-head: имя без переноса, бейдж справа переносится внутри себя', async () => {
     seedPayments({ p1: 60 });
     fake.db.players = [{ id: 'p1', full_name: 'Shemiakin Konstantin', group_id: 'g1', status: 'active' }];
-    fake.db.subscriptions = [{ player_id: 'p1', month, discount: true, written_off: false }];
+    fake.db.subscriptions = [{ id: 'sub1', player_id: 'p1', month, discount: true, written_off: false }];
     render(<MonthPayments />);
     fireEvent.click(await screen.findByText('U9'));
     const pill = await screen.findByText(/^Скидка · внесено 60 ₾$/);

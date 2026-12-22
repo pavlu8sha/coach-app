@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import About from './About';
 import { Rail, telegramPostUrl } from './GuestHome';
+import { seedClubProfile } from '../lib/clubProfile';
+import { KICKSTART_PROFILE } from '../test/clubProfileFixture';
 
 // Условия приемки: docs/GUEST_ABOUT_V3_ACCEPTANCE.md (#1258)
 const renderGuest = (role: 'guest' | null = 'guest', onChangeRole = () => undefined) => render(<About role={role} onChangeRole={onChangeRole} />);
@@ -267,6 +269,14 @@ describe('#1258 гостевая «О клубе» V3', () => {
         expect(url.origin + url.pathname).toBe('https://t.me/share/url');
         expect(url.searchParams.get('url')).toBe('https://t.me/kicksapp');
       } finally { delete (window as any).Telegram; }
+    });
+
+    it('Д7: без бота в паспорте кнопки «Пригласить на пробную» нет', async () => {
+      seedClubProfile({ ...KICKSTART_PROFILE, botUsername: null });
+      fake.db.camps = [camp({ full_payment_deadline: day(-1) })];
+      renderParent();
+      expect(await screen.findByText('Приведите друга')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Пригласить на пробную' })).toBeNull();
     });
 
     it('Р-7: вне Telegram ссылка открывается в новом окне; без срока оплаты считается дата начала', async () => {

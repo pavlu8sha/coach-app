@@ -41,10 +41,10 @@ beforeEach(() => {
 afterEach(() => auth.restore());
 
 async function parentScreen() {
-  await screen.findByRole('button', { name: 'Оплата' });
+  await waitFor(() => expect(within(navigation()).getByRole('button', { name: 'Оплата' })).toBeInTheDocument());
   expect(within(navigation()).queryByRole('button', { name: 'Сегодня' })).toBeNull();
   expect(within(navigation()).queryByRole('button', { name: 'Группа' })).toBeNull();
-  expect(screen.queryByRole('heading', { name: 'Сегодня' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Сегодня', level: 1 })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Все отметки' })).toBeNull();
   expect(screen.queryByText(/Соперник А|Учебная А/)).toBeNull();
   expect(calls).not.toContain(parent);

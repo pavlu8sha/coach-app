@@ -208,7 +208,7 @@ h2.ks-sub, h2.ks-list-head { font-size: 0.8rem; letter-spacing: 0.06em; text-tra
 /* Главная родителя: карточка ребенка с суммой баллов, согласие при привязке. Узкие экраны от 320 px. */
 .ks-kid-head { display: flex; align-items: center; gap: 12px; }
 .ks-kid-who { flex: 1; min-width: 0; }
-.ks-kid-who h2 { overflow-wrap: anywhere; }
+.ks-kid-who h1, .ks-kid-who h2 { overflow-wrap: anywhere; }
 .ks-kid h3 { margin-top: 14px; }
 .ks-kid .ks-empty { padding: 16px 8px 8px; }
 .ks-slot-main { overflow-wrap: anywhere; }
@@ -763,6 +763,7 @@ main.page.ks-calm > :not(h1):not(.ks-group):not([aria-hidden]) { animation: none
 .gv, .gv * { box-sizing: border-box; }
 .gv-brand { display: flex; align-items: center; gap: 10px; margin: 3px 0 4px; }
 .gv-brand img { width: 54px; height: 54px; border-radius: 15px; flex: none; }
+.gv-brand .gv-logo-ph { width: 54px; height: 54px; border-radius: 15px; flex: none; display: grid; place-items: center; background: var(--ks-primary-subtle); color: var(--ks-primary); font-size: 24px; font-weight: 700; }
 .gv-brand h1 { font-size: clamp(19px, 5vw, 25px); letter-spacing: -0.55px; margin: 0 0 3px; overflow-wrap: anywhere; }
 .gv-brand small, .gv-topic small, .gv-entry small { display: block; color: var(--ks-text-muted); font-size: 13px; line-height: 1.35; }
 .gv-layout > div { min-width: 0; }

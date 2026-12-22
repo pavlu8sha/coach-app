@@ -67,6 +67,22 @@ describe('публичная карточка: рисуется canvas без bl
     expect(root.querySelector('img')).toBeNull();
     expect(createUrl).not.toHaveBeenCalled();
   });
+  it('этап 4, Т4: у другого клуба его название вместо KICKSTART; у Kickstart подпись прежняя', async () => {
+    const texts: string[] = [];
+    const ctx = new Proxy({}, { get: (_t, k) => k === 'fillText' ? (s: string) => { texts.push(s); } : k === 'measureText' ? () => ({ width: 10 }) : () => ({ addColorStop: () => {} }), set: () => true });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as never);
+    vi.stubGlobal('Image', class { onload: () => void = () => {}; onerror: () => void = () => {}; set src(_v: string) { queueMicrotask(() => this.onerror()); } });
+    api({ first_name: 'Аня', club: 'Академия Б' });
+    const root = mount('/card', `#${TOK}`);
+    await waitFor(() => expect(root.querySelector('canvas.pcard')).not.toBeNull());
+    expect(texts).toContain('АКАДЕМИЯ Б');
+    expect(texts.join('')).not.toContain('KICKSTART');
+    texts.length = 0;
+    api({ first_name: 'Аня' });
+    const k = mount('/card', `#${TOK}`);
+    await waitFor(() => expect(k.querySelector('canvas.pcard')).not.toBeNull());
+    expect(texts).toContain('KICKSTART');
+  });
 });
 
 describe('публичная карточка', () => {

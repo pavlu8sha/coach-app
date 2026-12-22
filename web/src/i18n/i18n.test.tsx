@@ -172,7 +172,7 @@ describe('экран на английском', () => {
         .replace(/'(Наличные|Перевод)'|"(Наличные|Перевод)"/g, '');
       expect(rest.match(/[А-Яа-я][^\n]*/g) ?? [], f).toEqual([]);
     }
-    expect(SOURCES['../screens/OwnerBudget.tsx']).toContain('<option value="Наличные">{tr(\'Наличные\')}</option>');
+    expect(SOURCES['../screens/OwnerBudget.tsx']).toContain('<PaymentMethodOptions />');
     setLangForTests('en');
     expect(tr('Наличные')).toBe('Cash');
     expect(tr('Закрыть {month}', { month: 'December' })).toBe('Close December');
@@ -194,8 +194,9 @@ describe('экран на английском', () => {
         .replace(/\/гетр\|носк\/i/g, '');
       expect(rest.match(/[А-Яа-я][^\n]*/g) ?? [], f).toEqual([]);
     }
-    expect(SOURCES['../screens/Camps.tsx']).toContain("const METHODS = ['Наличные', 'Перевод'];");
-    expect(SOURCES['../screens/ClubEvents.tsx']).toContain("const METHODS = ['Наличные', 'Перевод'];");
+    expect(SOURCES['../screens/Camps.tsx']).toContain('<PaymentMethodOptions />');
+    expect(SOURCES['../screens/ClubEvents.tsx']).toContain('<PaymentMethodOptions />');
+    expect(SOURCES['../screens/useEquipmentPayments.tsx']).toContain('<PaymentMethodOptions />');
     expect(SOURCES['../screens/EquipmentCatalog.tsx']).toContain('{ oneSize: ONE_SIZE }');
     setLangForTests('en');
     expect(tr('Отправить {recipients} {x}', { recipients: 5, x: tr('получателям') })).toBe('Send to 5 recipients');
@@ -219,7 +220,7 @@ describe('экран на английском', () => {
       expect(rest.match(/[А-Яа-я][^\n]*/g) ?? [], f).toEqual([]);
     }
     expect(SOURCES['../lib/clubInfo.ts']).toContain("title: '1. Абонементы'");
-    expect(SOURCES['../screens/CashDesk.tsx']).toContain('{METHODS.map(m => <option key={m} value={m}>{tr(m)}</option>)}');
+    expect(SOURCES['../screens/cash/paymentFields.tsx']).toContain('<PaymentMethodOptions />');
     setLangForTests('en');
     expect(tr('Записаться на пробную тренировку')).toBe('Sign up for a trial session');
     expect(tr('Не меньше {n}.', { n: 5 })).toBe('At least 5.');
