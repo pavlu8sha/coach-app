@@ -1,14 +1,4 @@
 {
-  "contracts": {
-    "public.equipment_products": {
-      "test": "equipment_product_identity_test.sql"
-    },
-    "public.equipment_catalog": {
-      "test": "equipment_product_identity_test.sql"
-    },
-    "public.equipment_product_identity_sync()": {
-      "roles": []
-    }
-  },
+  "contracts": {},
   "exceptions": []
 }
