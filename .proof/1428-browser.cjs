@@ -1,0 +1,30 @@
+const fs=require('node:fs'),assert=require('node:assert/strict'),path=require('node:path');
+const { chromium,webkit }=require(path.join(process.env.RUNNER_TEMP,'1428-pw/node_modules/playwright'));
+const React=require('../web/node_modules/react'),{renderToStaticMarkup}=require('../web/node_modules/react-dom/server'),ts=require('../web/node_modules/typescript');
+const src=fs.readFileSync('web/src/screens/CampDiary.tsx','utf8');
+const ast=ts.createSourceFile('CampDiary.tsx',src,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
+const node=ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='DiaryCheckbox');
+assert(node);
+const code=ts.transpileModule(node.getText(ast)+'\nmodule.exports=DiaryCheckbox;', {compilerOptions:{jsx:ts.JsxEmit.React,module:ts.ModuleKind.CommonJS}}).outputText;
+const mod={exports:{}};new Function('React','module',code)(React,mod);const Switch=mod.exports;
+const h=React.createElement, row=(label,props={})=>h(Switch,{label,...props,onChange:()=>{}});
+const markup=renderToStaticMarkup(h('main',{className:'page diary'},h('fieldset',null,h('h2',null,'Тренеры'),row('Тренер с очень длинным синтетическим именем без реальных данных',{checked:true}),row('Синтетический тренер')),h('section',null,h('h2',null,'Номинации'),row('Дисциплина',{checked:true}),h('form',{id:'winner'},row('Победитель дня вместо оценки',{name:'winner'}))),h('fieldset',{disabled:true},row('Недоступный тренер',{checked:true})),row('Получать итоги сборов в Telegram',{checked:false,disabled:true})));
+const css=['web/src/ui/tokens.css','web/src/ui/kit.css','web/src/styles.css','web/src/ui/responsive.css','web/src/screens/CampDiary.css'].map(p=>fs.readFileSync(p,'utf8')).join('\n');
+(async()=>{for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){const browser=await engine.launch({headless:true});for(const width of [320,390])for(const theme of ['light','dark']){
+const context=await browser.newContext({viewport:{width,height:844},deviceScaleFactor:1,hasTouch:true,colorScheme:theme,reducedMotion:'reduce'});
+const page=await context.newPage();await page.setContent('<!DOCTYPE html><html data-theme="'+theme+'"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+css+'</style></head><body>'+markup+'</body></html>');
+const checkboxes=page.getByRole('checkbox');assert.equal(await checkboxes.count(),6);
+const geometry=await page.locator('.diary-check').evaluateAll(rows=>rows.map(l=>{const b=l.getBoundingClientRect(),i=l.querySelector('input'),r=i.getBoundingClientRect(),t=l.querySelector('.ks-switch').getBoundingClientRect();return{height:b.height,width:b.width,left:b.left,right:b.right,inputHeight:r.height,inputWidth:r.width,trackWidth:t.width,trackHeight:t.height,overflow:l.scrollWidth>l.clientWidth+2,background:getComputedStyle(l.querySelector('.ks-switch')).backgroundColor};}));
+for(const g of geometry){assert(g.height>=44&&g.inputHeight>=g.height-2&&g.inputWidth>=g.width-2&&g.left>=0&&g.right<=width&&g.trackWidth===46&&g.trackHeight===26&&!g.overflow,JSON.stringify(g));}
+assert.notEqual(geometry[0].background,geometry[1].background);
+await page.evaluate(()=>{window.changes=0;document.querySelectorAll('input[type=checkbox]').forEach(x=>x.addEventListener('change',()=>window.changes++));});
+await page.keyboard.press('Tab');assert.equal(await checkboxes.nth(0).evaluate(e=>document.activeElement===e),true);
+assert.equal(await page.locator('.diary-check').nth(0).locator('.ks-switch').evaluate(e=>getComputedStyle(e).outlineStyle),'solid');
+await page.keyboard.press('Space');assert.equal(await checkboxes.nth(0).isChecked(),false);
+await page.locator('.diary-check').nth(1).tap({position:{x:14,y:22}});assert.equal(await checkboxes.nth(1).isChecked(),true);
+await page.locator('.diary-check').nth(2).tap({position:{x:14,y:22}});assert.equal(await checkboxes.nth(2).isChecked(),false);
+await page.locator('.diary-check').nth(3).tap({position:{x:14,y:22}});assert.equal(await page.locator('#winner').evaluate(form=>new FormData(form).has('winner')),true);
+assert.equal(await page.evaluate(()=>window.changes),4);
+assert(await checkboxes.nth(4).isDisabled());assert(await checkboxes.nth(5).isDisabled());
+await page.screenshot({path:'proof/'+name+'-'+width+'-'+theme+'.png',fullPage:true});
+console.log('PASS',name,width,theme,JSON.stringify(geometry));await context.close();}await browser.close();}})().catch(e=>{console.error(e);process.exit(1)});

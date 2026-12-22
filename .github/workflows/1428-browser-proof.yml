@@ -1,0 +1,31 @@
+name: Isolated diary switch browser proof #1428
+on:
+  push:
+    branches: ['ci/1428-diary-switch-browser-20261222']
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          test "$(git rev-parse HEAD^)" = "f5dbb41707f4c2a5586d645cc4fa7f3ab77fe5f4"
+          npm ci --prefix web
+          npm install --prefix "$RUNNER_TEMP/1428-pw" playwright@1.57.0 --no-audit --no-fund
+          "$RUNNER_TEMP/1428-pw/node_modules/.bin/playwright" install --with-deps chromium webkit
+          mkdir -p proof
+          node .proof/1428-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: synthetic-diary-switches
+          path: proof/*.png
+          retention-days: 3
