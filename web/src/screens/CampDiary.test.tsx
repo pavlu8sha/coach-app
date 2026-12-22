@@ -219,9 +219,9 @@ function held<T>() {
 function captureDiaryBuilders() {
   const rpc = supabase.rpc.bind(supabase);
   const requests: { name: string; headers: string[][]; signal?: AbortSignal }[] = [];
-  vi.spyOn(supabase, 'rpc').mockImplementation((name: string, args: unknown) => {
+  vi.spyOn(supabase, 'rpc').mockImplementation((name: unknown, args: unknown) => {
     const builder = rpc(name, args);
-    if (name !== 'owner_me' && !name.startsWith('camp_diary_')) return builder;
+    if (typeof name !== 'string' || (name !== 'owner_me' && !name.startsWith('camp_diary_'))) return builder;
     const entry: { name: string; headers: string[][]; signal?: AbortSignal } = { name, headers: [] };
     requests.push(entry);
     const header = builder.setHeader.bind(builder), signal = builder.abortSignal.bind(builder);
@@ -291,7 +291,7 @@ it('guest parent consent uses the verified exact token and its own abort signal'
 
 it('rejects mismatching exact token before any new diary RPC', async () => {
   const original = supabase.auth.getUser.bind(supabase);
-  vi.spyOn(supabase.auth, 'getUser').mockImplementation((token?: string) => token
+  vi.spyOn(supabase.auth, 'getUser').mockImplementation((token?: unknown) => typeof token === 'string' && token
     ? Promise.resolve({ data: { user: { id: 'other' } }, error: null })
     : original());
   fake.rpc.camp_diary_read = () => book;
@@ -320,8 +320,8 @@ it('actual App owner route retires a held publish before dispatch across same-ro
     const pending = held<{ data: { user: { id: string } }; error: null }>();
     const original = supabase.auth.getUser.bind(supabase);
     let started = false;
-    vi.spyOn(supabase.auth, 'getUser').mockImplementation((token?: string) => {
-      if (token && !started) { started = true; return pending.promise; }
+    vi.spyOn(supabase.auth, 'getUser').mockImplementation((token?: unknown) => {
+      if (typeof token === 'string' && token && !started) { started = true; return pending.promise; }
       return original(token);
     });
     fireEvent.click(screen.getAllByText('Опубликовать').at(-1)!);
@@ -364,8 +364,8 @@ it('a held guest consent cannot cross parent actor A → B → A even when both 
   const pending = held<{ data: { user: { id: string } }; error: null }>();
   const original = supabase.auth.getUser.bind(supabase);
   let started = false;
-  vi.spyOn(supabase.auth, 'getUser').mockImplementation((token?: string) => {
-    if (token && !started) { started = true; return pending.promise; }
+  vi.spyOn(supabase.auth, 'getUser').mockImplementation((token?: unknown) => {
+    if (typeof token === 'string' && token && !started) { started = true; return pending.promise; }
     return original(token);
   });
   fireEvent.click(checkbox);
