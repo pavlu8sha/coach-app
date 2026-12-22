@@ -186,7 +186,7 @@ function CampView({ camp, campIndex, onBack, onEdit, onPatched }: { camp: Camp; 
           <p className="muted" style={{ margin: '10px 0' }}>{tr('Записано: {regN} · оплачено {x} из {x2}', { regN: reg.length, x: gel(paid), x2: gel(owed) })}</p>
           <button type="button" className="ks-btn" onClick={() => nav.push('camp.add')} disabled={tariffs.filter(t => t.active).length === 0}>{tariffs.some(t => t.active) ? tr('Записать игрока') : tr('Сначала добавьте тариф')}</button>
           <Attention camp={camp} parts={parts} onOpen={id => nav.push('camp.part', { id })} />
-          {parts.length > 1 && <Segmented mode="filter" label={tr('Порядок')} value={order} onChange={setOrder} items={[{ value: 'group', label: tr('По группам') }, { value: 'new', label: tr('Сначала новые') }, { value: 'old', label: tr('Сначала старые') }]} />}
+          {parts.length > 1 && <Segmented mode="filter" label={tr('Порядок')} value={order} wrap onChange={setOrder} items={[{ value: 'group', label: tr('По группам') }, { value: 'new', label: tr('Сначала новые') }, { value: 'old', label: tr('Сначала старые') }]} />}
           {parts.length === 0 ? <EmptyState icon="users" title={tr('Пока никого')} /> : order !== 'group' ? (
             <div className="ks-group ks-group-spaced">
               {sortByRegistered(parts, order, regMs, nameOf).map(p => (
