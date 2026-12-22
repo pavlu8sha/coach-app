@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Дистанционный тренер (0423), О2/В1/З1: одновременные подтверждения оплаты, отправки на последнее место и повтор заявки.
+# Настоящие параллельные сеансы. Данные создаются со своими id и удаляются в конце; журнал платежей неизменен, его триггеры на время уборки отключаются.
+set -uo pipefail
+DB="${DB_NAME:-kickstart_test}"; PSQL="${PSQL:-psql}"; fail=0
+q() { $PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" "$@"; }
+P=00000000-0000-0000-0424-0000000000
+ids() { echo "begin; select set_config('role','authenticated',true), set_config('request.jwt.claims','{\"sub\":\"${P}$1\",\"role\":\"authenticated\"}',true);"; }
+clean() {
+  q >/dev/null <<SQL
+begin;
+alter table service_payments disable trigger user;
+create temp table gone on commit drop as select id from players where club_id = '${P}c1';
+delete from homework_submissions where player_id in (select id from gone); delete from homework_tasks where club_id = '${P}c1';
+delete from remote_periods where member_id in (select id from remote_members where club_id = '${P}c1');
+delete from remote_members where club_id = '${P}c1'; delete from remote_settings where club_id = '${P}c1';
+delete from service_payments where player_id in (select id from gone);
+delete from homework_video_consents where player_id in (select id from gone);
+delete from players where id in (select id from gone);
+alter table service_payments enable trigger user;
+delete from notifications where user_id in ('${P}a1', '${P}a2', '${P}d1');
+delete from audit_log where actor_id in ('${P}a1', '${P}a2', '${P}d1') or entity_id in (select id from gone) or entity_id = '${P}c1';
+delete from users where id in ('${P}a1', '${P}a2', '${P}d1'); delete from clubs where id = '${P}c1'; delete from consent_versions where version = 'rc-conc';
+commit;
+SQL
+}
+clean
+q >/dev/null <<SQL || { echo "not ok - remote: подготовка"; exit 1; }
+begin;
+insert into clubs (id, name) values ('${P}c1', 'Клуб');
+insert into users (id, telegram_id, display_name, is_admin, club_id) values ('${P}a1', 424001, 'Админ', true, '${P}c1'), ('${P}a2', 424002, 'Админ 2', true, '${P}c1'), ('${P}d1', 424003, 'Мама', false, '${P}c1');
+insert into consent_versions (version, coach_contacts) values ('rc-conc', true);
+insert into remote_settings (club_id, enabled, price, video_limit, reply_hours) values ('${P}c1', true, 90, 1, 48);
+insert into homework_tasks (id, club_id, skill, level, title, points, status)
+  select ('${P}1' || g)::uuid, '${P}c1', 'passing', 1, 'Задание ' || g, 5, 'published' from generate_series(1, 2) g;
+commit;
+SQL
+out=$(mktemp -d)
+# З1: один ключ заявки из двух сеансов
+for n in 1 2; do (ids d1; echo "select remote_apply('${P}21', 'Ученик Внешний', extract(year from now())::int - 9, '', 'rc-conc'); select pg_sleep(0.6); commit;") | $PSQL -At -d "$DB" >"$out/a$n" 2>&1 & done; wait
+[ "$(q -c "select count(*) from remote_members where club_id = '${P}c1'")" = 1 ] && [ "$(q -c "select count(*) from players where club_id = '${P}c1'")" = 1 ] \
+  && echo "ok - remote: повтор заявки в двух сеансах даёт одного ученика" || { echo "not ok - remote: повтор заявки"; cat "$out"/a*; fail=1; }
+M=$(q -c "select id from remote_members where club_id = '${P}c1'"); PL=$(q -c "select player_id from remote_members where club_id = '${P}c1'")
+# О2: два администратора подтверждают один перевод
+for n in 1 2; do (ids a$n; echo "select remote_confirm_payment('$M', 90, null, 'Перевод', tbilisi_day(now()), '${P}3$n'); select pg_sleep(0.6); commit;") | $PSQL -At -d "$DB" >"$out/p$n" 2>&1 & done; wait
+if [ "$(grep -l 'subscription changed' "$out"/p* | wc -l)" = 1 ] && [ "$(q -c "select count(*) || '/' || sum(amount) from service_payments where player_id = '$PL'")" = "1/90.00" ]; then
+  echo "ok - remote: из двух одновременных подтверждений записано одно"
+else echo "not ok - remote: одновременные подтверждения"; cat "$out"/p*; fail=1; fi
+# В1: два разных задания на одно оставшееся место
+q -c "insert into homework_video_consents (player_id, parent_id, granted) values ('$PL', '${P}d1', true)"
+for n in 1 2; do (ids d1; echo "select homework_submit_begin('$PL', '${P}1$n', 10, 'video/mp4'); select pg_sleep(0.6); commit;") | $PSQL -At -d "$DB" >"$out/v$n" 2>&1 & done; wait
+if [ "$(grep -l 'video limit reached' "$out"/v* | wc -l)" = 1 ] && [ "$(q -c "select count(*) from homework_submissions where player_id = '$PL'")" = 1 ]; then
+  echo "ok - remote: две одновременные отправки не превышают лимит видео"
+else echo "not ok - remote: лимит при одновременных отправках"; cat "$out"/v*; fail=1; fi
+rm -rf "$out"; clean
+exit $fail

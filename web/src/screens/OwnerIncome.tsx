@@ -39,7 +39,7 @@ const PAGE = 50;
 const MAX_DAYS = 400;
 const SOURCE_ORDER: [string, string][] = [['subscription', tr('Абонементы')], ['camp', tr('Сборы')], ['match', tr('Взносы за матчи')], ['tournament', tr('Взносы за турниры')], ['service', tr('Услуги')]];
 const CAMP_KIND: Record<string, string> = { booking: tr('бронь'), payment: tr('платеж'), refund: tr('возврат') };
-const SERVICE_KIND: Record<string, string> = { equipment: tr('Экипировка'), individual: tr('Индивидуальное'), extra: tr('Доп. занятие'), visit: tr('Доп. посещение'), own_visit: tr('Оплата за визит'), event: tr('Мероприятие') };
+const SERVICE_KIND: Record<string, string> = { equipment: tr('Экипировка'), individual: tr('Индивидуальное'), extra: tr('Доп. занятие'), visit: tr('Доп. посещение'), own_visit: tr('Оплата за визит'), event: tr('Мероприятие'), remote: tr('Дистанционный тренер') };
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export const lastDay = (monthStart: string) => {

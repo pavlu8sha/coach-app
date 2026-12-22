@@ -205,9 +205,9 @@ function LifeNews({ audience, onOpen }: { audience: 'guest' | 'parent'; onOpen: 
 // Главная «О клубе» в стиле V3 (#1258). Гость: запись на пробную и выбор роли. Родитель и ребенок: тот же вид без записи на пробную;
 // у родителя нет материалов клуба (они в профиле), у ребенка нет чата администратора. Материалы только ссылки на разделы:
 // ошибка их загрузки не блокирует запись, контакты и карты.
-export default function GuestHome({ variant = 'guest', cabinet = false, trials, onTrial, onChangeRole, onInbox, onRetry, onOpen, onMaterials, onArticle }: {
+export default function GuestHome({ variant = 'guest', cabinet = false, trials, onTrial, onChangeRole, onInbox, onRetry, onOpen, onRemote, onMaterials, onArticle }: {
   variant?: HomeVariant; cabinet?: boolean; trials: TrialsState; onTrial: () => void; onChangeRole?: () => void; onInbox: () => void; onRetry: () => void;
-  onOpen: (id: GuestSection) => void; onMaterials: (s: ArticleSection) => void; onArticle: (id: string) => void;
+  onOpen: (id: GuestSection) => void; onRemote?: () => void; onMaterials: (s: ArticleSection) => void; onArticle: (id: string) => void;
 }) {
   const guest = variant === 'guest';
   const withAdmin = variant !== 'child';
@@ -247,6 +247,7 @@ export default function GuestHome({ variant = 'guest', cabinet = false, trials, 
             <CoverTile id="individual" title={tr('Индивидуальные')} sub={tr('До 3 игроков на тренера')} onClick={() => onOpen('individual')} />
             <CoverTile id="gk" title={tr('Вратарские')} sub={tr('Техника и реакция')} onClick={() => onOpen('gk')} />
           </div>
+          {onRemote && <ListRow title={tr('Тренер онлайн')} sub={[tr('Задания на дом и ответ тренера на видео')]} onClick={onRemote} />}
           {withAdmin && (
             <Rail
               title={tr('Тренеры')}

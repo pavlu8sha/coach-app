@@ -24,7 +24,7 @@ interface Report {
   expenses_by_location: { location: string | null; total: number }[];
 }
 
-const SERVICE: Record<string, string> = { equipment: tr('Экипировка'), individual: tr('Индивидуальные занятия'), extra: tr('Доп. занятия'), visit: tr('Доп. посещения'), own_visit: tr('Оплата за визит'), event: tr('Мероприятия') };
+const SERVICE: Record<string, string> = { equipment: tr('Экипировка'), individual: tr('Индивидуальные занятия'), extra: tr('Доп. занятия'), visit: tr('Доп. посещения'), own_visit: tr('Оплата за визит'), event: tr('Мероприятия'), remote: tr('Дистанционный тренер') };
 const SOURCE: Record<string, string> = { subscription: tr('Абонементы'), camp: tr('Сборы'), match: tr('Взносы за матчи'), tournament: tr('Взносы за турниры') };
 const dirLabel = (d: Dir) => (d.source === 'service' ? SERVICE[d.kind ?? ''] ?? tr('Услуги') : SOURCE[d.source] ?? tr('Прочее'));
 const ERR: [string, string][] = [

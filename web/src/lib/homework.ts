@@ -1,6 +1,7 @@
 import { SUPABASE_URL, supabase } from './supabase';
 import { genericKnown, userError } from './userError';
 import { tr } from '../i18n';
+import type { RemoteView } from './remoteCoach';
 
 // Домашние видеозадания (Issue #265, миграция 0398; условия: docs/HOMEWORK_ACCEPTANCE.md).
 // Права, уровни, лимиты и баллы решает база; файл идет напрямую в закрытое хранилище по ссылке от функции homework-video.
@@ -27,6 +28,7 @@ export interface Submission {
 export interface FamilyView {
   enabled: boolean; name: string; active: boolean; consent: boolean; can_consent: boolean; can_submit: boolean; my_consent: boolean;
   tasks: FamilyTask[]; history: Submission[];
+  remote?: RemoteView | null; // подписка дистанционного ученика (0423); у игрока клуба null
 }
 export interface Assignment { id: string; group_id: string | null; player_id: string | null; due_on: string | null; name: string | null }
 export interface LibraryTask {
@@ -36,6 +38,7 @@ export interface LibraryTask {
 export interface QueueItem {
   id: string; player_id: string; full_name: string; group_name: string | null; title: string; skill: string; level: number;
   criteria: string | null; points: number; submitted_at: string; attempt: number;
+  remote?: boolean; due_at?: string | null; // 0423: дистанционный ученик и срок ответа
 }
 
 const known = (m: string): string | null => {
@@ -50,6 +53,8 @@ const known = (m: string): string | null => {
     ['already pending', tr('Видео по этому заданию уже на проверке.')],
     ['task is locked', tr('Это задание пока закрыто.')],
     ['too many videos', tr('Слишком много видео на проверке или попыток за сутки. Подождите ответа тренера.')],
+    ['subscription ended', tr('Подписка закончилась. Чтобы отправлять видео, оплатите следующий месяц.')],
+    ['video limit reached', tr('Лимит видео за этот месяц исчерпан.')],
     ['not uploading', tr('Загрузка устарела. Отправьте видео еще раз.')],
     ['already reviewed', tr('Это видео уже проверено.')],
     ['not pending', tr('Видео больше не ждет проверки.')],

@@ -13,6 +13,7 @@ import ClubArticles from './ClubArticles';
 import { SECTION_HINT, type ArticleSection } from '../lib/articles';
 import TrialForm from './TrialForm';
 import GuestHome from './GuestHome';
+import RemoteCoach, { useRemoteEntry } from './RemoteCoach';
 import { tr } from '../i18n';
 import { supabase } from '../lib/supabase';
 
@@ -331,7 +332,9 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
   const [trials, setTrials] = useState<'unknown' | 'none' | 'some' | 'error'>('unknown');
   const [trialCheck, setTrialCheck] = useState(0);
   const checkTrials = role !== 'child' && role !== null;
-  const onMain = !open && !inbox && !campsOpen && !materials;
+  const remoteOpen = Boolean(useSubEntry('ab.remote')) && role !== 'child'; // подписка «Тренер онлайн» (#265)
+  const onMain = !open && !inbox && !campsOpen && !materials && !remoteOpen;
+  const remote = useRemoteEntry(onMain && (role === 'guest' || role === 'parent'));
   useEffect(() => {
     if (!checkTrials || !onMain) return;
     let active = true;
@@ -342,6 +345,7 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
     return () => { active = false; };
   }, [checkTrials, onMain, trialCheck]);
   if (inbox && role !== 'child') return <TrialInbox allowNewTrial={!cabinet} />;
+  if (remoteOpen) return <RemoteCoach onBack={() => nav.back()} />;
   if (campsOpen) return <ParentCamps onBack={() => nav.back()} />;
   if (materials) return <ClubArticles role={role === 'parent' ? 'parent' : 'guest'} section={materials} onBack={() => nav.back()} />;
 
@@ -372,6 +376,7 @@ export default function About({ role, onChangeRole, onBack, cabinet, onOrder }: 
           onInbox={() => nav.push('trial.inbox')}
           onRetry={() => setTrialCheck(n => n + 1)}
           onOpen={setOpen}
+          onRemote={remote ? () => nav.push('ab.remote') : undefined}
           onMaterials={setMaterials}
           onArticle={id => { setMaterials('news'); nav.push('ca.article', { id }); }}
         />

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { fmtDate, groupInOrder, plural, type CoachGroup } from '../lib/coach';
 import { useGroupOrder } from '../lib/groupOrder';
 import { SKILLS, homeworkError, hwRpc, reviewIsStale, skillLabel, youtubeId, type HomeworkState, type LibraryTask, type QueueItem } from '../lib/homework';
+import { isOverdue, remoteError, remoteMissing, tbilisiDateTime, type RemoteAdminData, type RemoteStudent } from '../lib/remoteCoach';
 import { useDirtyGuard, useNav, useNavState, useSubEntry } from '../nav';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
@@ -12,13 +13,25 @@ import { PlayerSearch } from '../ui/PlayerSearch';
 import { BackNav } from '../ui/nav';
 import { dayOf } from './HomeworkFamily';
 import { Failure, Loading } from './Message';
+import { RemoteAdminList, RemoteStudentCard } from './RemoteAdmin';
 import { tr } from '../i18n';
 import './Homework.css';
 
 // Домашние задания для тренера и администратора (Issue #265): проверка видео и библиотека заданий.
 // Вложенные экраны (проверка, задание, форма) — записи стека, «Назад» регистрирует NavRoot.
 
-interface Data { state: HomeworkState; queue: { total: number; items: QueueItem[] }; library: LibraryTask[] }
+interface Data { state: HomeworkState; queue: { total: number; items: QueueItem[] }; library: LibraryTask[]; remote: { data: RemoteAdminData | null; error: string | null } | null }
+// Подписка — отдельный раздел: ее сбой не закрывает проверку видео. До миграции 0423 вкладки нет.
+const loadRemote = async (s: HomeworkState): Promise<Data['remote']> => {
+  if (!s.admin) return null;
+  try {
+    const data = await hwRpc<RemoteAdminData | null>('remote_admin');
+    return data ? { data, error: null } : null;
+  } catch (e) {
+    return remoteMissing(e) ? null : { data: null, error: remoteError(e) };
+  }
+};
+const dueLabel = (q: QueueItem) => (q.due_at ? tr('Ответить до {when}', { when: tbilisiDateTime(q.due_at) }) : null);
 const STATUS: Record<LibraryTask['status'], { label: string; tone: Tone }> = {
   draft: { label: tr('Черновик'), tone: 'warning' }, published: { label: tr('Опубликовано'), tone: 'success' }, archived: { label: tr('В архиве'), tone: 'neutral' },
 };
@@ -28,7 +41,8 @@ export default function HomeworkStaff({ groups, onBack }: { groups: CoachGroup[]
   const reviewId = useSubEntry('hw.review')?.params.id;
   const editEntry = useSubEntry('hw.edit');
   const taskId = useSubEntry('hw.item')?.params.id;
-  const [tab, setTab] = useNavState<'queue' | 'tasks'>('hw.tab', 'queue', { entry: onBack ? 1 : undefined });
+  const studentId = useSubEntry('hw.student')?.params.id;
+  const [tab, setTab] = useNavState<'queue' | 'tasks' | 'remote'>('hw.tab', 'queue', { entry: onBack ? 1 : undefined });
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reviewed, setReviewed] = useState<{ id: string; text: string } | null>(null);
@@ -36,17 +50,18 @@ export default function HomeworkStaff({ groups, onBack }: { groups: CoachGroup[]
   const load = useCallback(async () => {
     const mine = ++seq.current;
     try {
-      const [state, queue, library] = await Promise.all([
-        hwRpc<HomeworkState>('homework_state'), hwRpc<Data['queue']>('homework_queue', { p_limit: 100 }), hwRpc<LibraryTask[]>('homework_library'),
+      const state$ = hwRpc<HomeworkState>('homework_state');
+      const [state, remote, queue, library] = await Promise.all([
+        state$, state$.then(loadRemote), hwRpc<Data['queue']>('homework_queue', { p_limit: 100 }), hwRpc<LibraryTask[]>('homework_library'),
       ]);
-      if (mine === seq.current) { setData({ state, queue, library }); setError(null); }
+      if (mine === seq.current) { setData({ state, remote, queue, library }); setError(null); }
     } catch (e) {
       if (mine === seq.current) setError(homeworkError(e));
     }
   }, []);
   useEffect(() => { void load(); return () => { seq.current++; }; }, [load]);
 
-  const nested = Boolean(reviewId || editEntry || taskId);
+  const nested = Boolean(reviewId || editEntry || taskId || studentId);
   const back = nested ? <BackNav onBack={() => nav.back()} managed /> : onBack ? <BackNav onBack={onBack} managed /> : null;
   if (error && !data) return <Failure title={tr('Не удалось загрузить задания')} text={error} back={back} onRetry={() => { setError(null); void load(); }} />;
   if (!data) return <>{back}<Loading title={tr('Домашние задания')} /></>;
@@ -58,6 +73,17 @@ export default function HomeworkStaff({ groups, onBack }: { groups: CoachGroup[]
   if (taskId) {
     const task = data.library.find(t => t.id === taskId);
     return <main className="page hw-page">{back}{task ? <Item key={task.id} task={task} groups={groups} reload={load} /> : <EmptyState icon="alert" title={tr('Задание не найдено')} />}</main>;
+  }
+  if (studentId) {
+    const remote = data.remote?.data;
+    const m = remote?.members.find(x => x.member_id === studentId);
+    return (
+      <main className="page hw-page">
+        {back}
+        {error && <p className="error" role="alert">{error}</p>}
+        {remote && m ? <RemoteStudentCard key={m.member_id} m={m} data={remote} reload={load} onRemoved={() => nav.back()} /> : <EmptyState icon="alert" title={tr('Ученик не найден')} />}
+      </main>
+    );
   }
   if (reviewId) {
     const item = data.queue.items.find(q => q.id === reviewId);
@@ -77,14 +103,18 @@ export default function HomeworkStaff({ groups, onBack }: { groups: CoachGroup[]
       {data.state.admin && <Enable on={data.state.enabled} reload={load} />}
       {!data.state.enabled && <p className="muted">{tr('Семьи раздел пока не видят. Задания можно готовить заранее.')}</p>}
       <SectionTabs label={tr('Домашние задания')} value={tab} onChange={setTab}
-        items={[{ value: 'queue', label: data.queue.total ? tr('Проверка ({n})', { n: data.queue.total }) : tr('Проверка') }, { value: 'tasks', label: tr('Задания') }]}>
-      {tab === 'queue' ? (
+        items={[{ value: 'queue', label: data.queue.total ? tr('Проверка ({n})', { n: data.queue.total }) : tr('Проверка') }, { value: 'tasks', label: tr('Задания') }, ...(data.remote ? [{ value: 'remote' as const, label: tr('Подписка') }] : [])]}>
+      {tab === 'remote' && data.remote ? (
+        data.remote.data ? <RemoteAdminList data={data.remote.data} hasTasks={data.library.some(t => t.status === 'published')} reload={load} />
+          : <div className="ks-card" role="alert"><p>{tr('Не удалось загрузить подписку')}. {data.remote.error}</p><button type="button" className="ks-btn secondary" onClick={() => void load()}>{tr('Повторить')}</button></div>
+      ) : tab !== 'tasks' ? (
         <>
           {reviewed && <Undo key={reviewed.id} {...reviewed} onUndone={async () => { setReviewed(null); await load(); }} />}
           {!data.queue.items.length && <EmptyState icon="calendar" title={tr('Все проверено')} text={tr('Новые видео появятся здесь.')} />}
           <div className="hw-list">
             {data.queue.items.map(q => (
-              <ListRow key={q.id} title={q.full_name} avatar={q.full_name} sub={[q.title, [q.group_name, dayOf(q.submitted_at), q.attempt > 1 ? tr('Попытка {n}', { n: q.attempt }) : null].filter(Boolean).join(' · ')]}
+              <ListRow key={q.id} title={q.full_name} avatar={q.full_name} sub={[q.title, [q.remote ? tr('Дистанционно') : q.group_name, dayOf(q.submitted_at), q.attempt > 1 ? tr('Попытка {n}', { n: q.attempt }) : null].filter(Boolean).join(' · '), ...(dueLabel(q) ? [dueLabel(q)!] : [])]}
+                end={isOverdue(q.due_at) ? <Pill tone="danger">{tr('Просрочено')}</Pill> : undefined}
                 onClick={() => nav.push('hw.review', { id: q.id })} />
             ))}
           </div>
@@ -184,7 +214,7 @@ function Review({ item, reload, onDone }: { item: QueueItem; reload: () => Promi
   return (
     <>
       <h1>{item.full_name}</h1>
-      <p className="muted">{[item.group_name, dayOf(item.submitted_at), item.attempt > 1 ? tr('Попытка {n}', { n: item.attempt }) : null].filter(Boolean).join(' · ')}</p>
+      <p className="muted">{[item.remote ? tr('Дистанционно') : item.group_name, dayOf(item.submitted_at), item.attempt > 1 ? tr('Попытка {n}', { n: item.attempt }) : null, dueLabel(item)].filter(Boolean).join(' · ')}</p>
       <p><b>{item.title}</b> · {tr('{skill}, уровень {level}', { skill: skillLabel(item.skill), level: item.level })}</p>
       <SubmissionVideo id={item.id} />
       {item.criteria && <><h2>{tr('На что смотреть')}</h2><p className="hw-text">{item.criteria}</p></>}
@@ -265,6 +295,13 @@ function Item({ task, groups, reload }: { task: LibraryTask; groups: CoachGroup[
   const [note, setNote] = useState<string | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
   const [due, setDue] = useState('');
+  const [students, setStudents] = useState<RemoteStudent[]>([]);
+  useEffect(() => { // дистанционных учеников нет в общем поиске игроков; без 0423 или при сбое блока просто нет
+    let live = true;
+    void hwRpc<RemoteStudent[] | null>('remote_students').then(r => { if (live && Array.isArray(r)) setStudents(r); }, () => {});
+    return () => { live = false; };
+  }, []);
+  const freeStudents = students.filter(s => !task.assignments.some(a => a.player_id === s.player_id));
   const act = async (run: () => Promise<string | null>) => {
     setBusy(true);
     setError(null);
@@ -316,6 +353,14 @@ function Item({ task, groups, reload }: { task: LibraryTask; groups: CoachGroup[
           <button type="button" className="ks-btn" disabled={busy || !picked.length} onClick={() => void assign(picked, null)}>{tr('Назначить группам')}</button>
           <PlayerSearch id="hw-player" label={tr('Или одному игроку')} placeholder={tr('Имя игрока')} busy={busy} actionLabel={tr('Назначить')}
             exclude={id => task.assignments.some(a => a.player_id === id)} onPick={p => assign([], p.id)} />
+          {freeStudents.length > 0 && (
+            <>
+              <span className="ks-field-label" id="hw-remote-l">{tr('Или дистанционному ученику')}</span>
+              <div className="ks-chips" role="group" aria-labelledby="hw-remote-l">
+                {freeStudents.map(s => <button key={s.player_id} type="button" className="ks-chip" disabled={busy} onClick={() => void assign([], s.player_id)}>{s.name}</button>)}
+              </div>
+            </>
+          )}
         </section>
       )}
       {task.assignments.length > 0 && (

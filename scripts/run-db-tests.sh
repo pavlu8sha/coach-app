@@ -1163,12 +1163,14 @@ ACLCASES
 [ "$(acl_status)" = "APPLIED" ] && [ "$(acl_post)" = "t" ] && echo "ok - 0240: после отката всех выдач снова APPLIED / ok" || { echo "not ok - 0240: после отката выдач не APPLIED ($(acl_status)/$(acl_post))"; fail=1; }
 $PSQL -q -d postgres -c "drop database if exists $acldb"
 # 0398 (домашние видеозадания, #265): без неё строка NOT_APPLIED; откат сохраняет начисленные баллы; повторное применение проходит.
-preflight_partial "без 0398" '0398_homework' 0398_homework
+preflight_partial "без 0398" '0398_homework|0423_remote_coach' 0398_homework 0423_remote_coach
 echo "== rollback 0398 (db/ops/rollback-0398-homework.sql)"
 rb398="${DB}_rb398"
 $PSQL -q -d postgres -c "drop database if exists $rb398" -c "create database $rb398 template $DB"
 st398() { $PSQL -q -At -d "$rb398" -f db/ops/preflight.sql | awk -F'|' '$1 == "0398_homework" {print $3}'; }
+# 0423 стоит на 0398: сначала откатывается она
 if [ "$(st398)" = "APPLIED" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb398" -f db/ops/rollback-0423-remote-coach.sql >/dev/null 2>&1 \
    && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb398" -f db/ops/rollback-0398-homework.sql >/dev/null 2>&1 \
    && [ "$(st398)" = "NOT_APPLIED" ] \
    && [ "$($PSQL -q -At -d "$rb398" -c "select not exists (select 1 from pg_proc where proname like 'homework\_%') and not exists (select 1 from pg_class where relname like 'homework\_%') and exists (select 1 from pg_constraint where conname = 'points_ledger_source_type_check' and pg_get_constraintdef(oid) not like '%homework%')")" = "t" ] \
@@ -1178,6 +1180,30 @@ if [ "$(st398)" = "APPLIED" ] \
   echo "ok - rollback 0398 убрал таблицы и функции, повторное применение проходит, preflight APPLIED/NOT_APPLIED/APPLIED"
 else echo "not ok - rollback 0398 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb398"
+# 0423 (дистанционный тренер, #265): без неё строка NOT_APPLIED; откат возвращает схему и отказывает при оплатах.
+preflight_partial "без 0423" '0423_remote_coach' 0423_remote_coach
+echo "== rollback 0423 (db/ops/rollback-0423-remote-coach.sql)"
+rb423="${DB}_rb423"
+$PSQL -q -d postgres -c "drop database if exists $rb423" -c "create database $rb423 template $DB"
+st423() { $PSQL -q -At -d "$rb423" -f db/ops/preflight.sql | awk -F'|' '$1 == "0423_remote_coach" {print $3}'; }
+if [ "$(st423)" = "APPLIED" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb423" -f db/ops/rollback-0423-remote-coach.sql >/dev/null 2>&1 \
+   && [ "$(st423)" = "NOT_APPLIED" ] \
+   && [ "$($PSQL -q -At -d "$rb423" -c "select not exists (select 1 from pg_proc where prosrc ~ 'remote_|''remote''' and pronamespace = 'public'::regnamespace) and not exists (select 1 from pg_class where relname like 'remote\_%') and not exists (select 1 from pg_constraint where conname in ('players_status_check', 'service_payments_kind_check') and pg_get_constraintdef(oid) like '%remote%')")" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb423" -f db/migrations/0423_remote_coach.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb423" -f db/migrations/0423_remote_coach.sql >/dev/null 2>&1 \
+   && [ "$(st423)" = "APPLIED" ]; then
+  echo "ok - rollback 0423 убрал таблицы, функции и правки, повторное применение проходит, preflight APPLIED/NOT_APPLIED/APPLIED"
+else echo "not ok - rollback 0423 не отработал"; fail=1; fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rb423" >/dev/null <<'SQL' || fail=1
+insert into clubs (id, name) values ('00000000-0000-0000-0423-000000000ff1', 'Откат');
+insert into players (id, club_id, full_name, status) values ('00000000-0000-0000-0423-000000000ff2', '00000000-0000-0000-0423-000000000ff1', 'Ученик', 'remote');
+insert into service_payments (kind, ref_id, player_id, amount, paid_on, method, op) values ('remote', gen_random_uuid(), '00000000-0000-0000-0423-000000000ff2', 1, current_date, 'Перевод', 'payment');
+SQL
+if ! $PSQL -q -v ON_ERROR_STOP=1 -d "$rb423" -f db/ops/rollback-0423-remote-coach.sql >/dev/null 2>&1 && [ "$(st423)" = "APPLIED" ]; then
+  echo "ok - rollback 0423 отказывает, если были оплаты"
+else echo "not ok - rollback 0423 прошёл при наличии оплат"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb423"
 for t in db/tests/*_test.sql; do
   echo "== $t"
   out=$($PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f "$t" 2>&1) || { echo "$out"; fail=1; continue; }
@@ -1186,6 +1212,8 @@ for t in db/tests/*_test.sql; do
 done
 echo "== db/tests/concurrency_homework.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_homework.sh || fail=1
+echo "== db/tests/concurrency_remote_coach.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_remote_coach.sh || fail=1
 echo "== db/tests/concurrency_match_rsvp.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_match_rsvp.sh || fail=1
 echo "== db/tests/concurrency_match_lifecycle_delete_846.sh"
