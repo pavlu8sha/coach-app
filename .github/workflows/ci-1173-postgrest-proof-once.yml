@@ -1,0 +1,226 @@
+name: PostgREST #1173 read-only (изолированная проверка)
+on:
+  push:
+    branches: [ci/1173-postgrest-proof-20261222]
+permissions:
+  contents: read
+jobs:
+  postgrest-proof:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 3207fe8c93b2a35b8476be97c17450482fe066d4
+          persist-credentials: false
+      - name: PostgreSQL local tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-contrib
+      - name: Isolated synthetic coach squad read-only proof
+        env:
+          EXPECTED_SHA: 3207fe8c93b2a35b8476be97c17450482fe066d4
+        shell: bash
+        run: |
+          #!/usr/bin/env bash
+          # Standalone, synthetic, disposable. Execute from exact checked-out candidate on
+          # free standard Ubuntu runner after postgresql, postgresql-contrib, python3, Docker.
+          # No project keys, no Supabase connection. Never run as root.
+          set -euo pipefail
+          umask 077
+          [ "$(id -u)" != 0 ] || { echo "refuse root"; exit 2; }
+          expected="${EXPECTED_SHA:-3207fe8c93b2a35b8476be97c17450482fe066d4}"
+          [[ "$expected" =~ ^[0-9a-f]{40}$ ]] || exit 2
+          test "$(git rev-parse HEAD)" = "$expected"
+          git diff --quiet && git diff --cached --quiet
+          test "$(git hash-object db/migrations/0400_coach_squad_read.sql)" = 1498b000d0a743f68a55a3733ada0f3b2e5d4cdb
+          test "$(git hash-object db/tests/rls_coach_squad_read_test.sql)" = 8dee0ea0f11d26ab008ed14bc7b2de70e4672448
+          for c in docker python3 pg_config; do command -v "$c" >/dev/null; done
+          bindir="$(pg_config --bindir)"
+          for exe in initdb pg_ctl psql; do test -x "$bindir/$exe"; done
+          # Pin the official Linux/amd64 image, not the mutable latest tag.
+          image='ghcr.io/postgrest/postgrest:v16.8-linux-amd64@sha256:5098cf05ce4a0fbbccff855f8d3c05238187db1698267e5d8af0281e24533337'
+          test "$(uname -m)" = x86_64
+          work="$(mktemp -d /tmp/squad-0400-api.XXXXXXXX)"
+          name="squad-0400-api-${work##*.}"
+          cleanup() {
+            docker rm -f "$name" >/dev/null 2>&1 || true
+            "$bindir/pg_ctl" -D "$work/db" -m immediate -w stop >/dev/null 2>&1 || true
+            rm -rf -- "$work"
+          }
+          trap cleanup EXIT
+          mkdir "$work/socket"
+          read -r pgport apiport < <(python3 - <<'PY'
+          import socket
+          with socket.socket() as a, socket.socket() as b:
+              a.bind(('127.0.0.1',0)); b.bind(('127.0.0.1',0))
+              print(a.getsockname()[1],b.getsockname()[1])
+          PY
+          )
+          python3 -c 'import secrets; print(secrets.token_hex(32))' > "$work/pw"
+          "$bindir/initdb" -D "$work/db" -U postgres --pwfile="$work/pw" --auth-host=scram-sha-256 --auth-local=trust --no-locale --encoding=UTF8 >/dev/null
+          "$bindir/pg_ctl" -D "$work/db" -l "$work/db.log" -o "-h 127.0.0.1 -k $work/socket -p $pgport" -w start >/dev/null
+          # Explicit socket/port/account, no ambient service URL or project credentials.
+          unset PGHOST PGHOSTADDR PGPORT PGDATABASE PGUSER PGPASSWORD PGSERVICE PGSERVICEFILE
+          psql=("$bindir/psql" -X -q -v ON_ERROR_STOP=1 -h "$work/socket" -p "$pgport" -U postgres -d postgres)
+          "${psql[@]}" -c "create database squad_proof"
+          psql=("$bindir/psql" -X -q -v ON_ERROR_STOP=1 -h "$work/socket" -p "$pgport" -U postgres -d squad_proof)
+          run() { "${psql[@]}" -f "$1" >"$work/migration.log" 2>&1 || { echo "FAIL loading $1"; tail -30 "$work/migration.log"; exit 1; }; }
+          run db/tests/setup_local.sql
+          while IFS= read -r f; do run "$f"; done < <(git ls-files "db/migrations/*.sql")
+          
+          # Reuse the exact fixture in a local transaction (restore legacy-only guard).
+          python3 - "$work/fixture.sql" <<'PY'
+          from pathlib import Path
+          import sys
+          s=Path('db/tests/rls_coach_squad_read_test.sql').read_text()
+          a='create function tx(n int)'
+          b='set local role authenticated;'
+          assert s.count(a)==1 and b in s
+          data=s[s.index(a):s.index(b)]
+          assert 'alter table attendance enable trigger attendance_no_new_excused;' in data
+          Path(sys.argv[1]).write_text('begin;\n'+data+'\ncommit;\n')
+          PY
+          run "$work/fixture.sql"
+          test "$("${psql[@]}" -At -c 'select count(*) from clubs')" = 2
+          test "$("${psql[@]}" -At -c 'select count(*) from attendance')" = 5
+          "${psql[@]}" -At -c 'select public.tbilisi_day(now())' > "$work/today"
+          # Authenticator has no privileges beyond switching to test roles; database
+          # password and JWT secret are newly generated for this private cluster only.
+          authpw="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+          secret="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+          "${psql[@]}" <<SQL
+          create role squad_api_authenticator login noinherit nosuperuser nocreatedb nocreaterole nobypassrls password '$authpw';
+          grant anon, authenticated, service_role to squad_api_authenticator;
+          grant connect on database squad_proof to squad_api_authenticator;
+          SQL
+          cat > "$work/env" <<ENV
+          PGRST_DB_URI=postgresql://squad_api_authenticator:$authpw@127.0.0.1:$pgport/squad_proof
+          PGRST_DB_SCHEMAS=public
+          PGRST_DB_ANON_ROLE=anon
+          PGRST_DB_MAX_ROWS=1000
+          PGRST_JWT_SECRET=$secret
+          PGRST_SERVER_HOST=127.0.0.1
+          PGRST_SERVER_PORT=$apiport
+          PGRST_LOG_LEVEL=warn
+          ENV
+          docker pull "$image" >/dev/null
+          docker run --rm -d --name "$name" --network host --env-file "$work/env" "$image" >/dev/null
+          
+          cat > "$work/check.py" <<'PY'
+          import base64,hashlib,hmac,json,sys,time,urllib.request,urllib.error,uuid
+          from pathlib import Path
+          from datetime import date,timedelta
+          work,port,phase=Path(sys.argv[1]),int(sys.argv[2]),sys.argv[3]
+          secret=dict(line.split('=',1) for line in (work/'env').read_text().splitlines())['PGRST_JWT_SECRET'].encode()
+          url=f'http://127.0.0.1:{port}/rpc/coach_squad'
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+          def enc(b): return base64.urlsafe_b64encode(b).rstrip(b'=').decode()
+          def uid(n): return str(uuid.UUID(int=n))
+          def token(role,actor=None):
+              jwt={'role':role,'iat':int(time.time())-5,'exp':int(time.time())+300}
+              if actor is not None: jwt['sub']=uid(actor)
+              a=enc(b'{"alg":"HS256","typ":"JWT"}')+'.'+enc(json.dumps(jwt,separators=(',',':')).encode())
+              return a+'.'+enc(hmac.new(secret,a.encode(),hashlib.sha256).digest())
+          def req(jwt=None,body=None,raw=None):
+              h={'Content-Type':'application/json','Accept':'application/json'}
+              if jwt is not None: h['Authorization']='Bearer '+jwt
+              data=raw if raw is not None else json.dumps(body if body is not None else {'g':uid(11),'p':None}).encode()
+              try:
+                  with opener.open(urllib.request.Request(url,data=data,headers=h,method='POST'),timeout=20) as r:
+                      return r.status,json.loads(r.read())
+              except urllib.error.HTTPError as e:
+                  try: p=json.loads(e.read())
+                  except (ValueError,UnicodeError): p={}
+                  return e.code,p
+          def deny(label,jwt=None,body=None,raw=None,codes=(401,403,404)):
+              status,p=req(jwt,body,raw)
+              assert status in codes and isinstance(p,dict) and not {'id','full_name','number','present','absent','history'}.intersection(p),(label,status,p)
+              print('PASS',label,status)
+          def summary(n):
+              status,p=req(token('authenticated',21))
+              assert status==200 and p==[{'id':uid(41),'full_name':'Active','number':n,'present':1,'absent':1,'history':None}],(status,p)
+              print('PASS summary number=',n)
+          def detail(n):
+              status,p=req(token('authenticated',21),{'g':uid(11),'p':uid(41)})
+              assert status==200 and isinstance(p,list) and len(p)==1
+              r=p[0]
+              assert set(r)=={'id','full_name','number','present','absent','history'} and r['id']==uid(41) and r['full_name']=='Active' and r['number']==n and r['present']==r['absent']==1
+              d=(work/'today').read_text().strip()
+              assert r['history']==[{'day':d,'status':'absent'},{'day':(date.fromisoformat(d)-timedelta(days=29)).isoformat(),'status':'present'}],r
+              print('PASS detail exact allowed fields, bounded Tbilisi history')
+          if phase=='before':
+              for _ in range(40):
+                  try:
+                      code,_=req(token('authenticated',21))
+                      if code==200: break
+                  except (OSError,ValueError): pass
+                  time.sleep(.5)
+              else: raise RuntimeError('API startup/exact RPC failed')
+              summary(7); detail(7)
+              assert req(token('authenticated',21),{'g':uid(11)})==req(token('authenticated',21))
+              deny('anonymous')
+              deny('parent',token('authenticated',22))
+              deny('admin',token('authenticated',23))
+              deny('service',token('service_role',21))
+              deny('missing actor',token('authenticated'))
+              deny('tampered JWT',token('authenticated',21)+'bogus',codes=(401,))
+              deny('malformed JSON',token('authenticated',21),raw=b'{',codes=(400,))
+              deny('extra actor argument',token('authenticated',21),{'g':uid(11),'p':None,'user_id':uid(21)},codes=(400,404))
+              for g in (12,13,14): deny('other group '+str(g),token('authenticated',21),{'g':uid(g),'p':None})
+              for p in (42,43): deny('inactive or other-group player '+str(p),token('authenticated',21),{'g':uid(11),'p':uid(p)})
+              deny('null group',token('authenticated',21),{'g':None,'p':None})
+          elif phase in ('old-season','old-team'): summary(None); detail(None)
+          elif phase in ('child-role','child-link','inactive-trainer','expired-assignment','unlinked-trainer','revoked-permission'): deny(phase,token('authenticated',21))
+          elif phase=='restored': summary(7); detail(7)
+          else: raise RuntimeError('unknown phase')
+          PY
+          state_fingerprint(){
+            local table
+            for table in users clubs groups players player_profiles attendance sessions trainers trainer_groups coach_groups child_links player_profile_history player_jersey_history; do
+              "${psql[@]}" -At -c "select md5(coalesce(string_agg(to_jsonb(t)::text,'|' order by to_jsonb(t)::text),'')) from public.$table t"
+            done
+          }
+          check(){ local digest; digest=$(state_fingerprint); python3 "$work/check.py" "$work" "$apiport" "$1"; test "$digest" = "$(state_fingerprint)"; }
+          check before
+          "${psql[@]}" <<'SQL'
+          begin;
+          set constraints all immediate;
+          alter table player_profiles disable trigger player_profiles_jersey_guard;
+          update player_profiles set jersey_season_start=(public.current_season_start(public.tbilisi_day(now()))-interval '1 year')::date where player_id=tx(41);
+          set constraints all immediate;
+          alter table player_profiles enable trigger player_profiles_jersey_guard;
+          commit;
+          SQL
+          check old-season
+          "${psql[@]}" <<'SQL'
+          begin;
+          set constraints all immediate;
+          alter table player_profiles disable trigger player_profiles_jersey_guard;
+          update player_profiles set jersey_team='STALE TEAM',jersey_season_start=public.current_season_start(public.tbilisi_day(now())) where player_id=tx(41);
+          set constraints all immediate;
+          alter table player_profiles enable trigger player_profiles_jersey_guard;
+          commit;
+          SQL
+          check old-team
+          "${psql[@]}" -c "update player_profiles set jersey_number=7 where player_id=tx(41)"
+          "${psql[@]}" -c "update users set chosen_role='child' where id=tx(21)"
+          check child-role
+          "${psql[@]}" -c "update users set chosen_role='coach' where id=tx(21); insert into child_links(user_id,player_id) values(tx(21),tx(41))"
+          check child-link
+          "${psql[@]}" -c "delete from child_links where user_id=tx(21); update trainers set status='inactive' where id=tx(31)"
+          check inactive-trainer
+          "${psql[@]}" -c "update trainers set status='active' where id=tx(31); update trainer_groups set valid_from=tbilisi_day(now())-2,valid_to=tbilisi_day(now())-1,ended_at=now() where trainer_id=tx(31) and group_id=tx(11)"
+          check expired-assignment
+          "${psql[@]}" -c "update trainer_groups set valid_to=null,ended_at=null where trainer_id=tx(31) and group_id=tx(11); update trainers set user_id=null where id=tx(31)"
+          check unlinked-trainer
+          "${psql[@]}" -c "update trainers set user_id=tx(21) where id=tx(31); delete from coach_groups where user_id=tx(21) and group_id=tx(11)"
+          check revoked-permission
+          "${psql[@]}" -c "insert into coach_groups(user_id,group_id) values(tx(21),tx(11))"
+          check restored
+          test "$("${psql[@]}" -At -c 'select count(*) from attendance')" = 5
+          test "$("${psql[@]}" -At -c "select count(*) from pg_trigger where tgname in ('attendance_no_new_excused','player_profiles_jersey_guard') and tgenabled='O'")" = 2
+          test "$(cat "$work/today")" = "$("${psql[@]}" -At -c 'select public.tbilisi_day(now())')"
+          printf 'PASS exact SHA=%s; isolated PostgREST v16.8; no real data or service calls.\n' "$expected"
+          
