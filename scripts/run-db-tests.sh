@@ -141,7 +141,7 @@ preflight_partial "без 0204, 0210 и 0211" '0204_club_event_participants|0210
 preflight_partial "без 0210 и 0211" '0210_club_event_payments|0211_club_event_delete_draft|0347_club_event_cancelled_debt' 0210_club_event_payments 0211_club_event_delete_draft 0347_club_event_cancelled_debt
 preflight_partial "без 0211" '0211_club_event_delete_draft|0347_club_event_cancelled_debt' 0211_club_event_delete_draft 0347_club_event_cancelled_debt
 # 0212 (set_my_role подтверждает сохранение) заменяет функцию из 0022: на базе без неё preflight не падает, строка NOT_APPLIED.
-preflight_partial "без 0366" '0366_session_moved_unscheduled' 0366_session_moved_unscheduled
+preflight_partial "без 0366" '0366_session_moved_unscheduled|0404_training_absence_special_sessions' 0366_session_moved_unscheduled 0404_training_absence_special_sessions
 preflight_partial "без 0212" '0212_set_my_role_confirm' 0212_set_my_role_confirm
 # 0207 (шаг 2c) проверяет отметку freeze_2c в таблице equipment_bundle_steps: на базе без 0205 таблицы нет, preflight не должен падать.
 # 0208 требует 0205 и 0207 (отметка freeze_2c), поэтому в «без 0207» и «без 0205 и 0207» её тоже пропускаем.
@@ -1015,8 +1015,8 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0277-owner-income-s
   echo "ok - rollback 0277 убрал функцию, абонементы на месте, повторное применение проходит"
 else echo "not ok - rollback 0277 не отработал"; fail=1; fi
 # 0280 (изменение времени тренировки на день): на базе без неё строка 0280 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0280" '0280_schedule_day_change|0310_parent_calendar_cancelled_slot|0356_coach_today_club_match|0318_coach_today|0353_parent_calendar_invited_matches|0390_training_absences|0366_session_moved_unscheduled' 0280_schedule_day_change 0318_coach_today 0356_coach_today_club_match 0366_session_moved_unscheduled
-preflight_partial "без 0310" '0310_parent_calendar_cancelled_slot|0353_parent_calendar_invited_matches|0366_session_moved_unscheduled' 0310_parent_calendar_cancelled_slot 0366_session_moved_unscheduled
+preflight_partial "без 0280" '0280_schedule_day_change|0310_parent_calendar_cancelled_slot|0356_coach_today_club_match|0318_coach_today|0353_parent_calendar_invited_matches|0390_training_absences|0366_session_moved_unscheduled|0404_training_absence_special_sessions' 0280_schedule_day_change 0318_coach_today 0356_coach_today_club_match 0366_session_moved_unscheduled 0404_training_absence_special_sessions
+preflight_partial "без 0310" '0310_parent_calendar_cancelled_slot|0353_parent_calendar_invited_matches|0366_session_moved_unscheduled|0404_training_absence_special_sessions' 0310_parent_calendar_cancelled_slot 0366_session_moved_unscheduled 0404_training_absence_special_sessions
 # 0364 (перевод игрока в другую группу): на базе без неё строка 0364 даёт NOT_APPLIED, preflight не падает.
 preflight_partial "без 0364" '0364_player_transfer_group' 0364_player_transfer_group
 # 0386 (#910, имена тренеров в учете): на базе без неё строка NOT_APPLIED, preflight не падает; откат возвращает tl_add/tl_confirm из 0300 и не трогает журнал.
@@ -1051,13 +1051,13 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rb386" -f db/migrations/0386_trainer_log_nam
 else echo "not ok - rollback 0386 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb386"
 # 0353 (календарь родителя: только приглашённые матчи): без неё строка 0353 даёт NOT_APPLIED, preflight не падает.
-preflight_partial "без 0353" '0353_parent_calendar_invited_matches|0366_session_moved_unscheduled' 0353_parent_calendar_invited_matches 0366_session_moved_unscheduled
+preflight_partial "без 0353" '0353_parent_calendar_invited_matches|0366_session_moved_unscheduled|0404_training_absence_special_sessions' 0353_parent_calendar_invited_matches 0366_session_moved_unscheduled 0404_training_absence_special_sessions
 # Откат 0353: возвращает parent_calendar из 0310 (матчи по команде); повторное применение проходит.
 echo "== rollback 0353 (db/ops/rollback-0353-parent-calendar-invited-matches.sql)"
 rb353="${DB}_rb353"
 $PSQL -q -d postgres -c "drop database if exists $rb353" -c "create database $rb353"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rb353" -f db/tests/setup_local.sql
-for f in db/migrations/*.sql; do [[ "$f" != *0366_session_moved_unscheduled.sql ]] || continue; $PSQL -q -v ON_ERROR_STOP=1 -d "$rb353" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0353: миграция $f не применилась"; fail=1; }; done
+for f in db/migrations/*.sql; do [[ "$f" != *0366_session_moved_unscheduled.sql && "$f" != *0404_training_absence_special_sessions.sql ]] || continue; $PSQL -q -v ON_ERROR_STOP=1 -d "$rb353" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0353: миграция $f не применилась"; fail=1; }; done
 st353() { $PSQL -q -At -d "$rb353" -f db/ops/preflight.sql | awk -F'|' '$1 == "0353_parent_calendar_invited_matches" {print $3}'; }
 if [ "$(st353)" = "APPLIED" ] \
    && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb353" -f db/ops/rollback-0353-parent-calendar-invited-matches.sql >/dev/null 2>&1 \
@@ -1074,7 +1074,7 @@ echo "== rollback 0280 (db/ops/rollback-0280-schedule-day-change.sql)"
 rb80="${DB}_rb80"
 $PSQL -q -d postgres -c "drop database if exists $rb80" -c "create database $rb80"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rb80" -f db/tests/setup_local.sql
-for f in db/migrations/*.sql; do [[ "$f" != *0366_session_moved_unscheduled.sql ]] || continue; $PSQL -q -v ON_ERROR_STOP=1 -d "$rb80" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0280: миграция $f не применилась"; fail=1; }; done
+for f in db/migrations/*.sql; do [[ "$f" != *0366_session_moved_unscheduled.sql && "$f" != *0404_training_absence_special_sessions.sql ]] || continue; $PSQL -q -v ON_ERROR_STOP=1 -d "$rb80" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0280: миграция $f не применилась"; fail=1; }; done
 if $PSQL -q -v ON_ERROR_STOP=1 -d "$rb80" -f db/ops/rollback-0280-schedule-day-change.sql >/dev/null 2>&1 \
    && [ "$($PSQL -At -d "$rb80" -c "select to_regclass('public.schedule_day_changes') is null and to_regprocedure('public.schedule_day_change_set(uuid,date,uuid,time,time,text,boolean,text,boolean)') is null and pg_get_functiondef(to_regprocedure('public.open_session(uuid,date)')) not like '%schedule_day_changes%' and pg_get_functiondef(to_regprocedure('public.parent_calendar(uuid,date,date)')) not like '%schedule_day_changes%' and pg_get_functiondef(to_regprocedure('public.parent_calendar(uuid,date,date)')) like '%parent_access_ok%'")" = "t" ] \
    && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb80" -f db/migrations/0280_schedule_day_change.sql >/dev/null 2>&1 \
@@ -1449,12 +1449,13 @@ if [ "$(st385 0385_club_brand_color)" = APPLIED ] \
 else echo "${out385:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0385 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb385"
 # 0390 («Не придем»): на базе без неё строка NOT_APPLIED; откат убирает функции, но оставляет предупреждения; повторное применение дает APPLIED.
-preflight_partial "без 0390, 0391 и 0392" '0390_training_absences|0391_missed_trainings|0392_child_month' 0390_training_absences 0391_missed_trainings 0392_child_month
+preflight_partial "без 0390, 0391 и 0392" '0390_training_absences|0391_missed_trainings|0392_child_month|0404_training_absence_special_sessions' 0390_training_absences 0391_missed_trainings 0392_child_month 0404_training_absence_special_sessions
 echo "== rollback 0390 (db/ops/rollback-0390-training-absences.sql)"
 rb390="${DB}_rb390"
 $PSQL -q -d postgres -c "drop database if exists $rb390" -c "create database $rb390"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rb390" -f db/tests/setup_local.sql
 for f in db/migrations/*.sql; do
+  [ "$f" = db/migrations/0404_training_absence_special_sessions.sql ] && continue
   $PSQL -q -v ON_ERROR_STOP=1 -d "$rb390" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0390: миграция $f не применилась"; fail=1; }
 done
 st390() { $PSQL -q -At -d "$rb390" -f db/ops/preflight.sql | awk -F'|' '$1 == "0390_training_absences" {print $3}'; }

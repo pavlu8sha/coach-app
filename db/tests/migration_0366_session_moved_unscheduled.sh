@@ -20,6 +20,8 @@ m=db/migrations/0366_session_moved_unscheduled.sql
 rb=db/ops/rollback-0366-session-moved-unscheduled.sql
 m353=db/migrations/0353_parent_calendar_invited_matches.sql
 rb353=db/ops/rollback-0353-parent-calendar-invited-matches.sql
+m404=db/migrations/0404_training_absence_special_sessions.sql
+rb404=db/ops/rollback-0404-training-absence-special-sessions.sql
 
 status() { q -f db/ops/preflight.sql | awk -F'|' -v name="$1" '$1==name {print $3}'; }
 expect() {
@@ -34,6 +36,8 @@ refuse() {
   fi
 }
 
+expect APPLIED APPLIED
+[[ "$(status 0404_training_absence_special_sessions)" == APPLIED ]]
 expect APPLIED APPLIED
 q -c "grant execute on function public.parent_calendar(uuid,date,date) to pg_read_all_stats"
 [[ "$(status 0366_session_moved_unscheduled)" == UNKNOWN ]]
@@ -58,9 +62,14 @@ expect APPLIED APPLIED
 refuse "$rb353" 'parent_calendar does not match migration 0353'
 q -c "insert into public.session_move_log (session_id, group_id, action) values (gen_random_uuid(), gen_random_uuid(), 'create')"
 refuse "$rb" 'rollback would discard session move history'
+refuse "$rb404" 'rollback would break moved training absence compatibility'
 [[ "$(q -c 'select count(*) from public.session_move_log')" == 1 ]]
 expect APPLIED APPLIED
 q -c 'delete from public.session_move_log'
+refuse "$rb" 'rollback 0404 before 0366'
+q -f "$rb404"
+[[ "$(status 0404_training_absence_special_sessions)" == NOT_APPLIED ]]
+[[ "$(status 0390_training_absences)" == APPLIED ]]
 q -f "$rb"
 expect APPLIED NOT_APPLIED
 q -c "grant execute on function public.parent_calendar(uuid,date,date) to pg_read_all_stats"
@@ -76,4 +85,7 @@ q -f "$m353"
 expect APPLIED NOT_APPLIED
 q -f "$m"
 expect APPLIED APPLIED
+q -f "$m404"
+[[ "$(status 0404_training_absence_special_sessions)" == APPLIED ]]
+[[ "$(status 0390_training_absences)" == APPLIED ]]
 echo 'ok - 0366 coexists with 0353, protects existing history, rolls back and reapplies'
