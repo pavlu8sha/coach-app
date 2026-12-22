@@ -9,7 +9,7 @@ const b = 'parent-b';
 const nav = () => screen.getByRole('navigation', { name: 'Разделы' });
 const coachTab = async () => within(await screen.findByRole('navigation', { name: 'Разделы' })).getByRole('button', { name: 'Группа' });
 const expectParent = async () => {
-  await screen.findByRole('button', { name: 'Оплата' });
+  await waitFor(() => expect(within(nav()).getByRole('button', { name: 'Оплата' })).toBeInTheDocument());
   expect(within(nav()).queryByRole('button', { name: 'Группа' })).toBeNull();
 };
 
@@ -119,4 +119,26 @@ it('explicit re-entry in Telegram uses the existing close-for-fresh-opening acti
   fireEvent.click(await screen.findByRole('button', { name: 'Войти снова' }));
   expect(close).toHaveBeenCalledTimes(1);
   expect(fake.rpcCalls('auth.verifyOtp')).toHaveLength(0);
+});
+
+it('discards a pending monthly payment report when the admin changes account', async () => {
+  fake.db.users[0].is_admin = true;
+  fake.db.players = [{ id: 'old-player', full_name: 'Synthetic old payer', group_id: 'a-group', status: 'active' }];
+  fake.db.prices = [{ id: 'price1', group_id: null, kind: 'subscription', amount: 165, valid_from: '2026-09-01', valid_to: null }];
+  fake.db.payments = [{ id: 'payment1', player_id: 'old-player', amount: 150, paid_on: '2026-10-01' }];
+  fake.db.subscriptions = [];
+  render(<App />);
+  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Разделы' })).getByRole('button', { name: 'Оплаты' }));
+  await screen.findByRole('heading', { name: 'Прием оплат' });
+  await act(async () => {});
+  const held = fake.hold('payments');
+  fireEvent.click(screen.getByRole('tab', { name: 'По месяцам' }));
+  await screen.findByRole('heading', { name: 'Оплаты за месяц' });
+  await waitFor(() => expect(fake.holds.payments).toHaveLength(0));
+  await auth.change('SIGNED_IN', b);
+  await expectParent();
+  await act(async () => held.release());
+  expect(screen.queryByRole('heading', { name: 'Оплаты за месяц' })).toBeNull();
+  expect(screen.queryByText('Synthetic old payer')).toBeNull();
+  expect(fake.rpcCalls('payment_add')).toHaveLength(0);
 });

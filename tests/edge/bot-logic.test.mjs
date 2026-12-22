@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { route, welcomeText, beforeStartText, clubFromRow } from '../../supabase/functions/tg-bot/bot-logic.js';
 
+import { withLeadButton } from '../../supabase/functions/tg-bot/lead-logic.js';
+
 const APP = 'https://example.pages.dev/';
 const priv = { id: 7, type: 'private' };
 
@@ -99,10 +101,22 @@ test('«Далее»: ответ на нажатие', () => {
   const calls = next(KS);
   assert.equal(calls[0].method, 'answerCallbackQuery');
   assert.equal(calls[0].body.callback_query_id, 'q1');
+  assert.equal(calls[1].body.text, beforeStartText(KS));
+  const rows = calls[1].body.reply_markup.inline_keyboard;
+  assert.equal(rows[0][0].url, 'https://t.me/fc_kickstart_tbs');
+  assert.deepEqual(rows[1][0].web_app, { url: APP });
+  const menu = withLeadButton(calls, beforeStartText(KS))[1].body.reply_markup.inline_keyboard.flat();
+  assert.deepEqual(menu, [
+    { text: 'Наш канал', url: 'https://t.me/fc_kickstart_tbs' },
+    { text: 'Открыть приложение', web_app: { url: APP } },
+    { text: 'Индивидуальные и вратарские', callback_data: 'bk' },
+    { text: 'Заявка на пробную тренировку', callback_data: 'want' },
+  ]);
 });
 test('другой текст: подсказка с кнопкой приложения', () => {
   const [c] = route({ message: { chat: priv, text: 'привет' } }, APP, KS);
   assert.deepEqual(c.body.reply_markup.inline_keyboard[0][0].web_app, { url: APP });
+  assert.deepEqual(c.body.reply_markup.inline_keyboard[1][0], { text: 'Индивидуальные и вратарские', callback_data: 'bk' });
 });
 test('группы и прочие обновления игнорируются', () => {
   assert.deepEqual(route({ message: { chat: { id: 1, type: 'group' }, text: '/start' } }, APP, KS), []);

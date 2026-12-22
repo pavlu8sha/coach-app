@@ -7,10 +7,11 @@ import { createClubCache } from './club-profile.js';
 import { leadStep, withLeadButton } from './lead-logic.js';
 import { parseRsvp, rsvpCalls } from './rsvp-logic.js';
 import { parseWaitlist, waitlistCalls } from './waitlist-logic.js';
-import { parseBookingData, bookingFlow } from './booking-logic.js';
+import { parseBookingData, bookingFlow, bookingCommand } from './booking-logic.js';
+import { shortcut } from './shortcuts.js';
 
 const APP_URL = Deno.env.get('MINI_APP_URL') ?? 'https://coach-app-84b.pages.dev/';
-// Заявки «Хочу в клуб» (lead-logic.js): включаются LEADS_ENABLED=1 и требуют миграцию 0039 и ключ службы Supabase
+// Заявки на пробную тренировку (lead-logic.js): включаются LEADS_ENABLED=1 и требуют миграцию 0039 и ключ службы Supabase
 const LEADS = Deno.env.get('LEADS_ENABLED') === '1';
 const SB_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const SB_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
@@ -42,6 +43,12 @@ const sharedClub = async (tg: number | undefined, start: string | null) => {
     console.error('shared_bot_club_profile', e instanceof Error ? e.message : String(e));
     return null;
   }
+};
+
+const bookingRpc = async (fn: string, args: object) => {
+  const r = await sb(`rpc/${fn}`, { method: 'POST', body: JSON.stringify(args) });
+  if (!r.ok) { console.error(fn, r.status, (await r.text()).slice(0, 200)); return null; }
+  return await r.json();
 };
 
 // Сравнение за время, не зависящее от места первого расхождения
@@ -84,13 +91,11 @@ Deno.serve(async (req: Request) => {
         console.error('rsvp_answer_by_telegram', e instanceof Error ? e.message : String(e));
       }
       calls = rsvpCalls(update.callback_query, rsvp, result);
+    } else if (shortcut(update?.message) === 'booking' && SB_URL && SB_KEY) {
+      calls = await bookingCommand(update.message, bookingRpc);
     } else if (parseBookingData(update?.callback_query?.data) && SB_URL && SB_KEY) {
       // «Записаться на тренировку» (Issue #274, миграция 0158): списки и запись выполняет база тем же кодом, что и приложение
-      calls = await bookingFlow(update.callback_query, parseBookingData(update.callback_query.data), async (fn: string, args: object) => {
-        const r = await sb(`rpc/${fn}`, { method: 'POST', body: JSON.stringify(args) });
-        if (!r.ok) { console.error(fn, r.status, (await r.text()).slice(0, 200)); return null; }
-        return await r.json();
-      });
+      calls = await bookingFlow(update.callback_query, parseBookingData(update.callback_query.data), bookingRpc);
     } else if (parseWaitlist(update?.callback_query?.data) && typeof update?.callback_query?.from?.id === 'number' && SB_URL && SB_KEY) {
       // «Занять место» в сообщении об освободившемся месте: место занимает база (waitlist_claim_by_telegram), первому нажавшему
       const wl = parseWaitlist(update.callback_query.data)!;
@@ -104,13 +109,17 @@ Deno.serve(async (req: Request) => {
       }
       calls = waitlistCalls(update.callback_query, wl, result);
     } else if (LEADS && !isShared && SB_URL && SB_KEY) {
-      // заявки «Хочу в клуб» пока только у основного бота: lead_submit не знает клуба общего бота
+      // заявки на пробную пока только у основного бота: lead_submit не знает клуба общего бота
       const from = update?.message?.from ?? update?.callback_query?.from;
       const tg = from?.id;
       if (typeof tg === 'number') {
         const got = await sb(`lead_drafts?telegram_id=eq.${tg}&select=*`);
         const draft = got.ok ? ((await got.json())[0] ?? null) : null;
-        const step = leadStep(update, draft, undefined, club);
+        const trialReadFailed = !got.ok && shortcut(update?.message) === 'trial';
+        const step = trialReadFailed ? null : leadStep(update, draft);
+        if (trialReadFailed) {
+          calls = [{ method: 'sendMessage', body: { chat_id: tg, text: 'Не получилось открыть заявку. Попробуйте позже.' } }];
+        }
         if (step) {
           calls = step.calls;
           if (step.submit) {
@@ -119,13 +128,15 @@ Deno.serve(async (req: Request) => {
               console.error('lead_submit', r.status, (await r.text()).slice(0, 200));
               calls = [{ method: 'sendMessage', body: { chat_id: update.callback_query.message.chat.id, text: 'Не получилось отправить заявку. Попробуйте ещё раз позже или напишите администратору клуба.' } }];
             }
+          } else if (step.keepDraft) {
+            // Повтор /trial не меняет уже начатую заявку.
           } else if (step.draft) {
             await sb('lead_drafts?on_conflict=telegram_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ ...step.draft, telegram_id: tg, updated_at: new Date().toISOString() }) });
           } else {
             await sb(`lead_drafts?telegram_id=eq.${tg}`, { method: 'DELETE' });
           }
         } else {
-          calls = withLeadButton(calls, beforeStartText(club), club);
+          calls = withLeadButton(calls, beforeStartText(club));
         }
       }
     }
