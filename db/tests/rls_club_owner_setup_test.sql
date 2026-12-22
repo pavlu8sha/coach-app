@@ -149,8 +149,10 @@ select is((select display_name from club_admin_grant('v-421',421051)),'Перв�
 select lives_ok($$select * from club_admin_grant('v-421',421051)$$,'Д8: повтор');
 select lives_ok($$select * from club_admin_grant('v-421',421052)$$,'Д8: второй администратор');
 select is((select array_agg(user_id) from owner_private.grants where club_id = pg_temp.uid(3)),array[pg_temp.uid(51)],'Д8: владелец один, первый');
+select is((select array_agg(user_id) from owner_private.cash_receivers where club_id = pg_temp.uid(3)),array[pg_temp.uid(51)],'Д9: получатель наличных новый владелец');
 select pg_temp.login(51);
 select is(owner_me() ->> 'is_owner','true','Д8: разделы владельца открыты');
+select is(cash_handover_role()::text,'owner','Д9: прием наличных открыт');
 select lives_ok($$select group_save(null,'U7','Поле',true)$$,'владелец нового клуба создает группу');
 reset role;
 select * from finish();
