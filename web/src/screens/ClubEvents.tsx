@@ -1,3 +1,5 @@
+import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
+import { isPaymentMethod } from '../lib/paymentMethods';
 import { SectionTabs } from '../ui/SectionTabs';
 import { useEffect, useRef, useState } from 'react';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
@@ -15,7 +17,6 @@ import { useIsOwner } from '../lib/ownerAccess';
 import { Failure, Loading } from './Message';
 import OwnerBudget from './OwnerBudget';
 
-const METHODS = ['Наличные', 'Перевод']; // значения из базы, подпись через tr()
 const newKey = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
 type Group = { id: string; name: string };
 
@@ -550,7 +551,7 @@ function PersonCard({ ev, p, onBack, onChanged }: { ev: ClubEvent; p: Participan
 
   // Оплата в два шага: форма, затем окно подтверждения. Один request_id на одно действие: повтор после сбоя с теми же данными его не меняет.
   const amt = parseMoney(amount);
-  const payOk = payable && amount.trim() !== '' && Number.isFinite(amt) && amt > 0 && moneyOk(amt) && METHODS.includes(method) && Boolean(date) && date <= tbilisiToday();
+  const payOk = payable && amount.trim() !== '' && Number.isFinite(amt) && amt > 0 && moneyOk(amt) && isPaymentMethod(method) && Boolean(date) && date <= tbilisiToday();
   const pay = async () => {
     if (busyRef.current || !payOk) return;
     const ok = await ask({
@@ -618,7 +619,7 @@ function PersonCard({ ev, p, onBack, onChanged }: { ev: ClubEvent; p: Participan
         <label className="field">{tr('Способ')}
           <select value={method} onChange={e => setMethod(e.target.value)}>
             <option value="">{tr('— выберите —')}</option>
-            {METHODS.map(m => <option key={m} value={m}>{tr(m)}</option>)}
+            <PaymentMethodOptions />
           </select>
         </label>
         <label className="field">{tr('Дата платежа')}<input type="date" value={date} max={tbilisiToday()} onChange={e => setDate(e.target.value)} /></label>

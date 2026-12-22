@@ -227,9 +227,9 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'missed_trainings_list',
         -- 0392: «Месяц ребенка»; итоги только родителю (is_guardian_of внутри), слово пишут тренер этой группы и администратор клуба (month_note_access внутри)
         'child_month_summary', 'month_notes_list', 'month_note_set',
-        -- 0396 (#265): домашние видеозадания. Библиотека, назначение и проверка: администратор или тренер (homework_staff_club, homework_can_review внутри), включение раздела: только is_admin()
+        -- 0398 (#265): домашние видеозадания. Библиотека, назначение и проверка: администратор или тренер (homework_staff_club, homework_can_review внутри), включение раздела: только is_admin()
         'homework_set_enabled', 'homework_library', 'homework_task_save', 'homework_task_status', 'homework_assign', 'homework_unassign', 'homework_queue', 'homework_review', 'homework_review_cancel',
-        -- 0396: семья видит и отправляет только за своего игрока (homework_is_family), согласие дает только родитель (is_guardian_of), путь к видео после homework_can_review или homework_is_family; чужим и без пользователя отказ 42501
+        -- 0398: семья видит и отправляет только за своего игрока (homework_is_family), согласие дает только родитель (is_guardian_of), путь к видео после homework_can_review или homework_is_family; чужим и без пользователя отказ 42501
         'homework_state', 'homework_player', 'homework_consent_set', 'homework_submit_begin', 'homework_upload_path', 'homework_withdraw', 'homework_video_path');
 
 select is(

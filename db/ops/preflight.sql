@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0396 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0398 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1152,7 +1152,7 @@ with m(migration, applied) as (values
         and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 3
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.month_note_access(uuid)') and p.prosecdef and not has_function_privilege('authenticated', p.oid, 'execute'))
   ), false)),
-  ('0396_homework', coalesce((
+  ('0398_homework', coalesce((
     (select count(*) from pg_class c where c.relnamespace = 'public'::regnamespace and c.relrowsecurity
        and c.relname in ('homework_tasks', 'homework_assignments', 'homework_video_consents', 'homework_submissions')
        and not has_table_privilege('anon', c.oid, 'select,insert,update,delete') and not has_table_privilege('authenticated', c.oid, 'select,insert,update,delete')) = 4

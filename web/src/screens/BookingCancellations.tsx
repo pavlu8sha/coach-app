@@ -1,3 +1,4 @@
+import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { useCallback, useEffect, useState } from 'react';
 import { coachError, fmtDate, hm } from '../lib/coach';
 import { supabase } from '../lib/supabase';
@@ -13,7 +14,6 @@ interface Row {
 }
 interface Target { kind: string; session_id: string; starts_at: string; label: string | null; amount: number | string }
 
-const METHODS = [tr('Наличные'), tr('Перевод')];
 const KIND: Record<Row['kind'], string> = { individual: tr('Индивидуальная'), goalkeeper: tr('Вратарская'), extra: tr('Дополнительная') };
 const STATUS: Record<Row['status'], string> = { cancelled: tr('Отменена'), awaiting: tr('Ждет решения'), kept: tr('Оплата у клуба'), transferred: tr('Оплата перенесена'), refunded: tr('Возврат') };
 const gel = (n: number | string) => `${Number(n)} ₾`;
@@ -72,7 +72,7 @@ export default function BookingCancellations() {
     await run(r, () => supabase.rpc('booking_cancel_keep', { c: r.id }), tr('Оплата оставлена клубу.'));
   };
   const refund = async (r: Row) => {
-    if (!(await ask({ title: tr('Оформить возврат?'), lines: [[tr('Игрок'), r.players?.full_name ?? tr('Игрок')], [tr('Занятие'), when(r)], [tr('Сумма'), gel(r.amount)], [tr('Способ'), method]], note: tr('В кассовом отчете появится строка возврата со знаком минус. Исходная оплата не меняется.'), confirmLabel: tr('Оформить возврат'), danger: true }))) return;
+    if (!(await ask({ title: tr('Оформить возврат?'), lines: [[tr('Игрок'), r.players?.full_name ?? tr('Игрок')], [tr('Занятие'), when(r)], [tr('Сумма'), gel(r.amount)], [tr('Способ'), tr(method)]], note: tr('В кассовом отчете появится строка возврата со знаком минус. Исходная оплата не меняется.'), confirmLabel: tr('Оформить возврат'), danger: true }))) return;
     await run(r, () => supabase.rpc('booking_cancel_refund', { c: r.id, mth: method }), tr('Возврат оформлен.'));
   };
   const transfer = async (r: Row) => {
@@ -96,7 +96,7 @@ export default function BookingCancellations() {
           {open === r.id && (
             <div style={{ marginTop: 8 }}>
               <button type="button" className="ks-btn secondary" disabled={busy === r.id} onClick={() => void keep(r)}>{tr('Оставить клубу')}</button>
-              <label className="field" style={{ marginTop: 8 }}>{tr('Способ возврата')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option>{METHODS.map(m => <option key={m}>{m}</option>)}</select></label>
+              <label className="field" style={{ marginTop: 8 }}>{tr('Способ возврата')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option><PaymentMethodOptions /></select></label>
               <button type="button" className="ks-btn secondary" disabled={busy === r.id || !method} onClick={() => void refund(r)}>{tr('Вернуть')}</button>
               <label className="field" style={{ marginTop: 8 }}>{tr('Перенести на занятие')}
                 <select value={target} onChange={e => setTarget(e.target.value)} disabled={!targets || targets.length === 0}>

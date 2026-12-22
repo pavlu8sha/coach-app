@@ -60,9 +60,9 @@
 
 ## Включение (владелец)
 
-1. Применить `db/migrations/0396_homework.sql` (сначала `db/ops/preflight.sql`).
+1. Применить `db/migrations/0398_homework.sql` (сначала `db/ops/preflight.sql`).
 2. Развернуть функцию: `supabase/functions/homework-video/README.md`.
 3. Включить удаление по сроку (раз в час): `db/ops/homework_purge_cron.sql`.
 4. В приложении: «Ещё» → «Домашние задания» → «Показывать семьям».
 
-Откат: `db/ops/rollback-0396-homework.sql`.
+Откат: `db/ops/rollback-0398-homework.sql`.

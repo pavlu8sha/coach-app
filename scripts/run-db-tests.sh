@@ -1162,22 +1162,22 @@ revoke execute on function public.owner_me() from authenticated|grant execute on
 ACLCASES
 [ "$(acl_status)" = "APPLIED" ] && [ "$(acl_post)" = "t" ] && echo "ok - 0240: после отката всех выдач снова APPLIED / ok" || { echo "not ok - 0240: после отката выдач не APPLIED ($(acl_status)/$(acl_post))"; fail=1; }
 $PSQL -q -d postgres -c "drop database if exists $acldb"
-# 0396 (домашние видеозадания, #265): без неё строка NOT_APPLIED; откат сохраняет начисленные баллы; повторное применение проходит.
-preflight_partial "без 0396" '0396_homework' 0396_homework
-echo "== rollback 0396 (db/ops/rollback-0396-homework.sql)"
-rb396="${DB}_rb396"
-$PSQL -q -d postgres -c "drop database if exists $rb396" -c "create database $rb396 template $DB"
-st396() { $PSQL -q -At -d "$rb396" -f db/ops/preflight.sql | awk -F'|' '$1 == "0396_homework" {print $3}'; }
-if [ "$(st396)" = "APPLIED" ] \
-   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb396" -f db/ops/rollback-0396-homework.sql >/dev/null 2>&1 \
-   && [ "$(st396)" = "NOT_APPLIED" ] \
-   && [ "$($PSQL -q -At -d "$rb396" -c "select not exists (select 1 from pg_proc where proname like 'homework\_%') and not exists (select 1 from pg_class where relname like 'homework\_%') and exists (select 1 from pg_constraint where conname = 'points_ledger_source_type_check' and pg_get_constraintdef(oid) not like '%homework%')")" = "t" ] \
-   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb396" -f db/migrations/0396_homework.sql >/dev/null 2>&1 \
-   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb396" -f db/migrations/0396_homework.sql >/dev/null 2>&1 \
-   && [ "$(st396)" = "APPLIED" ]; then
-  echo "ok - rollback 0396 убрал таблицы и функции, повторное применение проходит, preflight APPLIED/NOT_APPLIED/APPLIED"
-else echo "not ok - rollback 0396 не отработал"; fail=1; fi
-$PSQL -q -d postgres -c "drop database if exists $rb396"
+# 0398 (домашние видеозадания, #265): без неё строка NOT_APPLIED; откат сохраняет начисленные баллы; повторное применение проходит.
+preflight_partial "без 0398" '0398_homework' 0398_homework
+echo "== rollback 0398 (db/ops/rollback-0398-homework.sql)"
+rb398="${DB}_rb398"
+$PSQL -q -d postgres -c "drop database if exists $rb398" -c "create database $rb398 template $DB"
+st398() { $PSQL -q -At -d "$rb398" -f db/ops/preflight.sql | awk -F'|' '$1 == "0398_homework" {print $3}'; }
+if [ "$(st398)" = "APPLIED" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb398" -f db/ops/rollback-0398-homework.sql >/dev/null 2>&1 \
+   && [ "$(st398)" = "NOT_APPLIED" ] \
+   && [ "$($PSQL -q -At -d "$rb398" -c "select not exists (select 1 from pg_proc where proname like 'homework\_%') and not exists (select 1 from pg_class where relname like 'homework\_%') and exists (select 1 from pg_constraint where conname = 'points_ledger_source_type_check' and pg_get_constraintdef(oid) not like '%homework%')")" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb398" -f db/migrations/0398_homework.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb398" -f db/migrations/0398_homework.sql >/dev/null 2>&1 \
+   && [ "$(st398)" = "APPLIED" ]; then
+  echo "ok - rollback 0398 убрал таблицы и функции, повторное применение проходит, preflight APPLIED/NOT_APPLIED/APPLIED"
+else echo "not ok - rollback 0398 не отработал"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb398"
 for t in db/tests/*_test.sql; do
   echo "== $t"
   out=$($PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f "$t" 2>&1) || { echo "$out"; fail=1; continue; }
@@ -1279,6 +1279,8 @@ echo "== db/tests/concurrency_match_fee_save.sh"
 DB_NAME="$DB" PSQL="$PSQL" bash db/tests/concurrency_match_fee_save.sh || fail=1
 echo "== db/tests/concurrency_match_fee_set_started.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_match_fee_set_started.sh || fail=1
+echo "== db/tests/concurrency_match_fee_sync_pay_1352.sh"
+DB_NAME="$DB" PSQL="$PSQL" bash db/tests/concurrency_match_fee_sync_pay_1352.sh || fail=1
 echo "== db/tests/concurrency_payment_add.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_payment_add.sh || fail=1
 echo "== db/tests/concurrency_player_save.sh"
