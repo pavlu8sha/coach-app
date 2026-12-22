@@ -9,6 +9,7 @@ import { setLangForTests } from '../i18n';
 import { fake, supabase } from '../test/fakeSupabase';
 import { failNth } from '../test/failNth';
 import CashDesk, { PlayerDues } from './CashDesk';
+import LocationCash from './LocationCash';
 import { monthIso, nextMonth } from './MonthPayments';
 
 const render = (ui: ReactNode) => rtlRender(ui, { wrapper: CashTestScope });
@@ -101,6 +102,25 @@ describe('«Прием оплат»', () => {
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Записать' }));
     await waitFor(() => expect(fake.paymentAdds()).toHaveLength(1));
     expect(fake.paymentAdds()[0]).toMatchObject({ player_id: 'p1', amount: 60, method: 'Перевод', paid_on: today() });
+  });
+
+  it('локальный администратор: «Оплатить со скидкой» нет, частичный платеж записывается как обычный', async () => {
+    seed();
+    render(<LocationCash locations={['Isani', 'Ortachala']} />);
+    fireEvent.change(await screen.findByLabelText(/^Игрок/), { target: { value: 'Иванов' } });
+    fireEvent.click(await screen.findByRole('button', { name: /^Иванов Петр/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Наличные' }));
+    await screen.findByText(/Внесено 50 ₾ из 165 ₾/);
+    const sub = card(/Внесено 50 ₾ из 165 ₾/);
+    fireEvent.click(within(sub).getByRole('button', { name: 'Принять оплату' }));
+    fireEvent.change(within(sub).getByLabelText(/Сумма/), { target: { value: '60' } });
+    expect(within(sub).getByRole('button', { name: 'Записать платеж' })).toBeInTheDocument();
+    expect(within(sub).queryByRole('button', { name: /скидк/i })).toBeNull();
+    fireEvent.click(within(sub).getByRole('button', { name: 'Записать платеж' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Записать' }));
+    await waitFor(() => expect(fake.paymentAdds()).toHaveLength(1));
+    expect(fake.paymentAdds()[0]).toMatchObject({ player_id: 'p1', amount: 60 });
+    expect(fake.writes('subscriptions', 'upsert')).toHaveLength(0);
   });
 
   it('абонемент: «Оплатить со скидкой» записывает меньшую сумму и сразу ставит скидку месяца', async () => {
