@@ -1,3 +1,4 @@
+import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { SectionTabs } from '../ui/SectionTabs';
 import { useEffect, useRef, useState } from 'react';
 import { useDirtyGuard } from '../nav';
@@ -25,7 +26,6 @@ const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
 const dayOf = (ts: string) => ts.slice(0, 10);
 const timeOf = (ts: string) => hm(ts.slice(11, 16));
 const title = (s: { starts_at: string; ends_at?: string | null; goalkeepers: boolean }) => `${fmtDate(dayOf(s.starts_at))} ${timeOf(s.starts_at)}${s.ends_at ? `–${timeOf(s.ends_at)}` : ''} · ${s.goalkeepers ? tr('Вратари') : tr('Индивидуальные')}`;
-const METHODS = [tr('Наличные'), tr('Перевод')];
 const nowLocal = () => `${today()}T${new Date().toTimeString().slice(0, 5)}`;
 
 type Tab = 'next' | 'past' | 'debt' | 'lists' | 'regular' | 'templates' | 'cancel' | 'wave';
@@ -107,7 +107,7 @@ export default function Individual() {
       return;
     }
     if (payDate > today()) return setPayErr(tr('Дата платежа не может быть в будущем.'));
-    if (!(await ask({ title: tr('Принять оплату?'), lines: [[tr('Игрок'), d.players?.full_name ?? tr('Игрок')], [tr('Сумма'), gel(Number(d.amount))], [tr('Занятие'), title(d.individual_sessions)], [tr('Дата платежа'), fmtDate(payDate)], [tr('Способ'), method]], confirmLabel: tr('Принять оплату') }))) return;
+    if (!(await ask({ title: tr('Принять оплату?'), lines: [[tr('Игрок'), d.players?.full_name ?? tr('Игрок')], [tr('Сумма'), gel(Number(d.amount))], [tr('Занятие'), title(d.individual_sessions)], [tr('Дата платежа'), fmtDate(payDate)], [tr('Способ'), tr(method)]], confirmLabel: tr('Принять оплату') }))) return;
     setPaying(d.session_id + d.player_id);
     const r = await supabase.rpc('ind_set_paid', { s: d.session_id, p: d.player_id, is_paid: true, mth: method, d: payDate });
     setPaying(null);
@@ -129,7 +129,7 @@ export default function Individual() {
         {tab === 'debt' && (
           <>
             <div className="two">
-              <label className="field">{tr('Способ оплаты')}<select ref={methodRef} value={method} aria-invalid={payErr !== null && !method} aria-describedby={payErr && !method ? 'pay-method-err' : undefined} onChange={e => { setMethod(e.target.value); if (e.target.value) setPayErr(null); }}><option value="">{tr('Выберите способ')}</option>{METHODS.map(m => <option key={m}>{m}</option>)}</select></label>
+              <label className="field">{tr('Способ оплаты')}<select ref={methodRef} value={method} aria-invalid={payErr !== null && !method} aria-describedby={payErr && !method ? 'pay-method-err' : undefined} onChange={e => { setMethod(e.target.value); if (e.target.value) setPayErr(null); }}><option value="">{tr('Выберите способ')}</option><PaymentMethodOptions /></select></label>
               <label className="field">{tr('Дата платежа')}<input type="date" value={payDate} max={today()} onChange={e => e.target.value && setPayDate(e.target.value)} /></label>
             </div>
             {payErr && <p id="pay-method-err" className="error" role="alert">{payErr}</p>}
@@ -294,7 +294,7 @@ function SessionView({ session, onBack }: { session: Session; onBack: () => void
       <p className="muted">{saved.topic ?? tr('Тема не указана')}</p>
       {msg && <p className={msg.ok ? 'muted' : 'error'}>{msg.text}</p>}
 
-      <div className="two"><label className="field">{tr('Способ оплаты')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option>{METHODS.map(m => <option key={m}>{m}</option>)}</select></label><label className="field">{tr('Дата платежа')}<input type="date" value={payDate} max={today()} onChange={e => e.target.value && setPayDate(e.target.value)} /></label></div>
+      <div className="two"><label className="field">{tr('Способ оплаты')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option><PaymentMethodOptions /></select></label><label className="field">{tr('Дата платежа')}<input type="date" value={payDate} max={today()} onChange={e => e.target.value && setPayDate(e.target.value)} /></label></div>
       <h3 className="ks-section-title">{tr('Записанные')}</h3>
       {sorted.length > 0 && (
         <button type="button" className="ks-btn secondary" style={{ marginBottom: 8 }} onClick={() => {

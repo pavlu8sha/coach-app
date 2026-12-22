@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useNav, useSubEntry } from '../nav';
-import { loadMyChildren } from '../lib/myChildren';
+import { isFormerChild, loadMyChildren } from '../lib/myChildren';
 import { loadMyLinkRequests, loadPendingConsents, type PendingConsent } from '../lib/linkRequests';
+import FamilyUpcoming from './FamilyUpcoming';
 import ConsentAccept from './ConsentAccept';
 import { supabase } from '../lib/supabase';
 import { currentUserId } from '../lib/auth';
@@ -23,6 +24,7 @@ interface Child {
   id: string;
   name: string;
   group: string | null;
+  former: boolean;
   played: number;
   goals: number;
   quarter: string | null; // последние закончившиеся 3 месяца, если за них есть что показать (0397)
@@ -125,7 +127,7 @@ export default function Home({ isAdmin = false, onGuest, onChangeRole }: { isAdm
         if (!cancelled && !links.error && !links.kids?.length && rq.reqs?.some(r => r.status === 'approved')) links = await loadMyChildren();
         if (cancelled) return;
         if (links.error) return setError(errMsg(links.error));
-        const kids = (links.kids ?? []).map(k => ({ id: k.player_id, name: k.full_name ?? '', group: k.group_name })).filter(k => k.id);
+        const kids = (links.kids ?? []).map(k => ({ id: k.player_id, name: k.full_name ?? '', group: k.group_name, former: isFormerChild(k) })).filter(k => k.id);
         // сбой запросов без детей не выдаем за онбординг «запросов нет»: ошибка с повтором; с детьми — предупреждение рядом с ними
         if (rq.error && !kids.length) return setError(errMsg(rq.error));
         // Серверный агрегат по каждому ребенку: не зависит от лимита PostgREST и не читает все строки на клиенте.
@@ -198,10 +200,11 @@ export default function Home({ isAdmin = false, onGuest, onChangeRole }: { isAdm
     <main className="page">
       {pendingConsents.length > 0 && !addMore && <ConsentAccept embedded items={pendingConsents} onDone={refresh} />}
       <HideWhen hide={policyOpen}>
-        <h1>{children.length > 1 ? tr('Мои дети') : tr('Мой ребенок')}</h1>
+        <h1 className="family-home-heading">{children.length > 1 ? tr('Мои дети') : tr('Мой ребенок')}</h1>
         {children.map(c => (
           <ChildCard c={c} key={c.id} onProfile={() => nav.push('hm.profile', { pid: c.id })} onQuarter={() => nav.push('hm.quarter', { pid: c.id })} />
         ))}
+        {!isAdmin && !addMore && <FamilyUpcoming kids={children} />}
       </HideWhen>
       {addMore ? (
         <>
