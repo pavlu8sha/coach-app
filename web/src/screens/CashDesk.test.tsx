@@ -1939,3 +1939,29 @@ it('missing count for the actual player payment query does not mean zero debt', 
   expect(screen.getByText(/к оплате: не рассчитано/)).toBeVisible();
   expect(screen.queryByText('Долгов нет')).toBeNull();
 });
+
+it('сворачивание карточки сохраняет сумму и ключ повтора исходного обязательства', async () => {
+  seed();
+  fake.rpc.eq_add_payment = () => ({ error: { message: 'network' } });
+  await openPlayer();
+  await screen.findByText('Форма + Куртка');
+  const kit = within(card('Форма + Куртка'));
+  const click = (name: string) => fireEvent.click(kit.getByRole('button', { name }));
+  const submit = async () => {
+    click('Записать платеж');
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Записать' }));
+    await waitFor(() => expect(kit.getByRole('button', { name: 'Записать платеж' })).toBeEnabled());
+  };
+  click('Принять оплату');
+  fireEvent.change(kit.getByLabelText(/Сумма/), { target: { value: '37' } });
+  await submit();
+  click('Свернуть');
+  expect(kit.queryByLabelText(/Сумма/)).toBeNull();
+  click('Принять оплату');
+  expect((kit.getByLabelText(/Сумма/) as HTMLInputElement).value).toBe('37');
+  await submit();
+  const calls = fake.rpcCalls('eq_add_payment') as { amt: number; req: string }[];
+  expect(calls).toHaveLength(2);
+  expect(calls[0]).toMatchObject({ amt: 37, req: expect.any(String) });
+  expect(calls[1]).toEqual(calls[0]);
+});
