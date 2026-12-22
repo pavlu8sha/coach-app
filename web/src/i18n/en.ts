@@ -3659,6 +3659,7 @@ export const EN: Record<string, string> = {
   'позиций: {n}': 'items: {n}',
   'По выбранным условиям открытых долгов нет.': 'No open debts for the selected filters.',
   'Принять оплату можно в «Прием оплат»: там у игрока те же долги.': 'Take a payment in «Taking payments»: the player has the same debts there.',
+  'Филиалы в сводке долгов еще не настроены (миграция 0327).': 'Branch assignment for the debt report is not installed yet (migration 0327).',
   'Сводка долгов еще не установлена в базе (миграция 0286).': 'The debt summary is not installed in the database yet (migration 0286).',
   'Абонемент за месяц': 'Monthly subscription',
   'Вид должников': 'Debtors view',
