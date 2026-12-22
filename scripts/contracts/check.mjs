@@ -17,10 +17,11 @@ export function firstClub(body) {
 
 export function passed(output) {
   const lines = output.split(/\r?\n/);
-  const plan = lines.filter(line => /^1\.\.\d+$/.test(line));
-  const checks = lines.filter(line => /^ok \d+ - /.test(line));
-  if (plan.length !== 1 || !checks.length || checks.length !== Number(plan[0].slice(3))
-      || lines.some(line => /^not ok|^# Looks like/.test(line))) throw Error('Failed or incomplete pgTAP plan');
+  const plan = lines.filter(line => /^1\.\.\d+/.test(line));
+  const checks = lines.filter(line => /^ok(?:\s|$)/.test(line));
+  if (plan.length !== 1 || !/^1\.\.\d+$/.test(plan[0]) || !checks.length || checks.length !== Number(plan[0].slice(3))
+      || checks.some((line, i) => !line.startsWith('ok ' + (i + 1) + ' - '))
+      || lines.some(line => /^(not ok|Bail out!|# Looks like)/.test(line))) throw Error('Failed or incomplete pgTAP plan');
   return new Set(checks.filter(line => !/#\s*(?:TODO|SKIP)\b/i.test(line)).map(line => line.replace(/^ok \d+ - /, '')));
 }
 

@@ -2,7 +2,7 @@
 -- Условия У1–У8, У12, У13 проверяются здесь; У9–У11 проверяют preflight, откат и полный прогон.
 begin;
 create extension if not exists pgtap;
-select plan(50);
+select plan(51);
 
 insert into clubs (id, name) values ('00000000-0000-0000-0000-00000000c001', 'Клуб');
 insert into users (id, telegram_id, display_name, is_admin) values
@@ -117,7 +117,9 @@ select is((select count(*)::int from match_fees where player_id = '00000000-0000
 select is(has_table_privilege('authenticated', 'players', 'delete'), false, 'У13: у authenticated нет DELETE на players');
 select as_user('00000000-0000-0000-0000-0000000000a1');
 select throws_ok($$delete from players where id = '00000000-0000-0000-0000-0000000000f8'$$, '42501', null, 'У13: администратор не удаляет игрока через API');
-select lives_ok($$update players set status = 'inactive' where id = '00000000-0000-0000-0000-0000000000f8'$$, 'У13: администратор переводит игрока в архив (inactive)');
+-- #707 (0340): статус меняется только через player_set_status (журнал, дата, причина); прямой update отклоняется.
+select throws_ok($$update players set status = 'inactive' where id = '00000000-0000-0000-0000-0000000000f8'$$, '42501', null, 'У13: прямой update статуса через API отклонён (0340)');
+select lives_ok($$select player_set_status('00000000-0000-0000-0000-0000000000f8', 'inactive', current_date, null, 'Ушёл из клуба')$$, 'У13: администратор переводит игрока в архив (inactive)');
 reset role;
 select is((select status from players where id = '00000000-0000-0000-0000-0000000000f8'), 'inactive', 'У13: статус inactive сохранён');
 

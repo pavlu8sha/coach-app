@@ -61,7 +61,7 @@ test('exceptions are issue-linked, scoped to one rule and expire with object cha
 
 test('pgTAP requires a complete passing plan and excludes TODO or SKIP', () => {
   assert.deepEqual([...passed('1..2\nok 1 - direct\nok 2 - other # SKIP')], ['direct']);
-  for (const text of ['1..2\nok 1 - direct', 'not ok 1 - broken', '1..0', 'ok 1 - missing plan']) {
+  for (const text of ['1..2\nok 1 - direct', 'not ok 1 - broken', '1..0', 'ok 1 - missing plan', '1..2\nok 1 - direct\nok 1 - duplicate', '1..2\nok 2 - direct\nok 1 - reversed', '1..1\nok 1 - direct\nBail out! connection lost', '1..1\nok 1 - direct\nok 2', '1..1\nok 1 - direct\n1..0 # SKIP']) {
     assert.throws(() => passed(text));
   }
 });

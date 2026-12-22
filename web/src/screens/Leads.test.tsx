@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import Leads from './Leads';
 
@@ -13,7 +13,7 @@ describe('«Заявки»', () => {
     render(<Leads />);
     expect(await screen.findByText('Иван Петров, 2017 г.р.')).toBeInTheDocument();
     expect(screen.queryByText(/Вступил/)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Все' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Все' }));
     expect(screen.getByText(/Вступил Ребенок/)).toBeInTheDocument();
     expect(screen.getByText(/Отказ Ребенок/)).toBeInTheDocument();
   });
@@ -22,9 +22,11 @@ describe('«Заявки»', () => {
     fake.db.trials = [lead('a', 'Иван Петров', 'new', { username: 'a b"><x', phone: '+995 (555) 12-34-56' })];
     render(<Leads />);
     await screen.findByText('Иван Петров, 2017 г.р.');
-    const tg = screen.getByText(/@a b/).closest('a') as HTMLAnchorElement;
+    expect(screen.getByText('@a b"><x')).toBeVisible();
+    expect(screen.getByText('+995 (555) 12-34-56')).toBeVisible();
+    const tg = screen.getByRole('link', { name: 'Telegram' });
     expect(tg.getAttribute('href')).toBe('https://t.me/a%20b%22%3E%3Cx');
-    expect((screen.getByText('+995 (555) 12-34-56') as HTMLAnchorElement).getAttribute('href')).toBe('tel:+995555123456');
+    expect(screen.getByRole('link', { name: 'Позвонить' }).getAttribute('href')).toBe('tel:+995555123456');
     expect(document.querySelector('x')).toBeNull();
   });
 
@@ -33,7 +35,13 @@ describe('«Заявки»', () => {
     fake.rpc.lead_set_status = () => null;
     render(<Leads />);
     const card = (await screen.findByText('Иван Петров, 2017 г.р.')).closest('.ks-card') as HTMLElement;
+    const summary = within(card).getByText('Заметка');
+    expect(summary.closest('details')).not.toHaveAttribute('open');
+    fireEvent.click(summary);
     fireEvent.change(within(card).getByLabelText('Заметка'), { target: { value: 'Позвонили' } });
+    fireEvent.click(within(card).getByText('Заметка · черновик'));
+    expect(summary.closest('details')).not.toHaveAttribute('open');
+    expect(fake.rpcCalls('lead_set_status')).toEqual([]);
     fireEvent.click(within(card).getByRole('button', { name: 'Отметить контакт' }));
     await waitFor(() => expect(fake.rpcCalls('lead_set_status')).toEqual([{ i: 'a', st: 'contacted', nt: 'Позвонили' }]));
   });
@@ -65,6 +73,72 @@ describe('«Заявки»', () => {
     expect(trial.getByText('Уточните, состоялась ли пробная и что решили дальше.')).toBeInTheDocument();
     expect(trial.queryByRole('button', { name: 'Отметить «Пробное»' })).not.toBeInTheDocument();
     expect(fake.rpcCalls('lead_set_status')).toEqual([]);
+  });
+
+  it('копирует именно видимые контакты, сбой не скрывает их и не меняет заявку', async () => {
+    fake.db.trials = [lead('a', 'Test Player', 'new', { username: 'long_fixture_contact', phone: '+00 (555) 00-11' })];
+    const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('denied'));
+    const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      render(<Leads />);
+      const button = await screen.findByRole('button', { name: 'Скопировать контакты' });
+      fireEvent.click(button);
+      expect(await screen.findByText('Скопировано.')).toBeVisible();
+      expect(writeText).toHaveBeenCalledWith('@long_fixture_contact\n+00 (555) 00-11');
+      fireEvent.click(button);
+      expect(await screen.findByText(/выделите текст вручную/)).toBeVisible();
+      expect(screen.getByText('@long_fixture_contact')).toBeVisible();
+      expect(fake.rpcCalls('lead_set_status')).toEqual([]);
+      expect(fake.rpcCalls('trial_move')).toEqual([]);
+    } finally {
+      if (descriptor) Object.defineProperty(navigator, 'clipboard', descriptor);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
+  it('у новой заявки основной шаг – отметить контакт, в других действиях остается настоящее приглашение', async () => {
+    fake.db.trials = [lead('a', 'Test Player', 'new')];
+    render(<Leads />);
+    await screen.findByText('Test Player, 2017 г.р.');
+    expect(screen.getByRole('button', { name: 'Отметить контакт' }).closest('details')).toBeNull();
+    const more = screen.getByText('Другие действия');
+    expect(more.closest('details')).not.toHaveAttribute('open');
+    fireEvent.click(more);
+    const options = within(more.closest('details')!);
+    fireEvent.click(options.getByRole('button', { name: 'Пригласить на пробную' }));
+    expect(options.getByRole('button', { name: 'Отправить приглашение' })).toBeDisabled();
+    expect(options.getByRole('button', { name: 'Отклонить заявку' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Отметить «В клубе»' })).toBeNull();
+    expect(fake.rpcCalls('trial_move')).toEqual([]);
+  });
+
+  it('раскрытие не дает приглашать без согласия, закрытую старую заявку нельзя повторно зачислить', async () => {
+    fake.db.trials = [lead('a', 'Legacy', 'new', { consent_at: null }), lead('b', 'Archived', 'joined')];
+    render(<Leads />);
+    await screen.findByText('Legacy, 2017 г.р.');
+    fireEvent.click(screen.getByText('Другие действия'));
+    expect(screen.getByText(/Попросите взрослого войти в KicksApp/)).toBeVisible();
+    expect(screen.queryByText('Пригласить на пробную')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Все' }));
+    const archived = within(screen.getByText('Archived, 2017 г.р.').closest('article')!);
+    expect(archived.getByText('В клубе')).toBeVisible();
+    expect(archived.getByText('@anna')).toBeVisible();
+    expect(archived.queryByText('Другие действия')).toBeNull();
+    expect(archived.queryByText('Оформить в группу')).toBeNull();
+  });
+
+  it('на этапе анкеты сохраняет проверку игрока и исправление без прямого перевода в клуб', async () => {
+    fake.db.trials = [lead('a', 'Staged', 'trial', { stage: 'ready', club_id: 'c', applicant_name: 'Staged', applicant_birth: '2017-01-01', trial_group: 'g' })];
+    fake.db.players = [];
+    render(<Leads />);
+    await screen.findByText('Staged, 2017 г.р.');
+    expect(screen.getByRole('button', { name: 'Оформить в группу' })).toBeDisabled();
+    const more = screen.getByText('Другие действия');
+    fireEvent.click(more);
+    expect(within(more.closest('details')!).getByRole('button', { name: 'Вернуть анкету на исправление' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Отметить «В клубе»' })).toBeNull();
+    expect(fake.rpcCalls('trial_move')).toEqual([]);
   });
 
   it('пока миграция не применена, экран объясняет причину', async () => {

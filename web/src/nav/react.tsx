@@ -205,6 +205,14 @@ export function useNavState<T>(key: string, initial: T, opts?: { persist?: Persi
 /** Реестр объявленных полей для сериализации. */
 export const useNavSpecs = (): ReadonlyMap<string, PersistSpec> => useCtx().specs;
 
+export const prefersReducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
+/** Повторный выбор текущего раздела не меняет стек и отменяет отложенное восстановление позиции. */
+export function scrollActiveTop(): void {
+  window.dispatchEvent(new Event('ks:scroll-to-top'));
+  window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'instant' : 'smooth' });
+}
+
 /**
  * Вернуть прокрутку экрана, на которой пользователь ушел. Ждет ready (данные загружены), чтобы экран не открывался сверху.
  * Если пользователь начал прокручивать сам, восстановление прекращается. Новый экран (позиция 0) открывается сверху.
@@ -219,7 +227,7 @@ export function useRestoreScroll(ready = true) {
     let raf = 0;
     let tries = 0;
     let stopped = false;
-    const events = ['wheel', 'touchstart', 'keydown', 'mousedown'] as const;
+    const events = ['wheel', 'touchstart', 'keydown', 'mousedown', 'ks:scroll-to-top'] as const;
     const stop = () => {
       stopped = true;
       cancelAnimationFrame(raf);
