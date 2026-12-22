@@ -144,9 +144,12 @@ select is(has_consent('00000000-0000-0000-0000-0000000000b1', '00000000-0000-000
 select as_user('00000000-0000-0000-0000-0000000000b1');
 select lives_ok($$select accept_consent('00000000-0000-0000-0000-00000000d001', 'data_processing', '00000000-0000-0000-0000-0000000f0004')$$, 'родитель снова принимает согласие');
 reset role;
+-- The synthetic bypass uses DDL, so deliver pending 0316 events first.
+set constraints public.player_manual_telegram_legacy_revoked, public.player_manual_telegram_link_changed immediate;
 alter table player_guardians disable trigger user;
 delete from player_guardians where user_id = '00000000-0000-0000-0000-0000000000b1' and player_id = '00000000-0000-0000-0000-00000000d001';
 alter table player_guardians enable trigger user;
+set constraints public.player_manual_telegram_legacy_revoked, public.player_manual_telegram_link_changed deferred;
 select is((select status from parental_consents where parent_user_id = '00000000-0000-0000-0000-0000000000b1' and consent_type = 'data_processing'), 'granted', 'связь убрана в обход триггера: состояние granted осталось без связи');
 insert into link_requests (user_id, player_id, status) values ('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-00000000d001', 'pending')
   on conflict (user_id, player_id) do update set status = 'pending';
