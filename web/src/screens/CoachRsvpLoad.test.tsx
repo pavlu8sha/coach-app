@@ -367,8 +367,12 @@ describe('Карточка матча тренера: начало матча п
     fake.rpc.server_now = () => new Date(realNow()).toISOString();
     await open();
     expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
-    expect(screen.queryByText(STARTED)).toBeNull();
-    expect(screen.getByRole('button', { name: 'Сидоров Иван: Будет' })).toBeInTheDocument();
+    // Roster and the clock sample load independently. Wait for the server-time
+    // result rather than asserting against the intentional device-time fallback.
+    await waitFor(() => {
+      expect(screen.queryByText(STARTED)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Сидоров Иван: Будет' })).toBeInTheDocument();
+    });
   });
 
   it('часы устройства отстают: по серверу матч начался, приглашения закрыты', async () => {
