@@ -1,0 +1,87 @@
+name: Полный DB #0401 equipment product identity (изолированная проверка)
+
+on:
+  push:
+    branches: [ci/0401-product-identity-db-proof-20261222]
+
+permissions:
+  contents: read
+
+jobs:
+  native-focused:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d3e2aab8ec50610be8091a6ac3fc3058a19d6bbe
+          persist-credentials: false
+      - name: Exact synthetic local PostgreSQL
+        env:
+          EXPECTED_SHA: d3e2aab8ec50610be8091a6ac3fc3058a19d6bbe
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-contrib postgresql-*-pgtap
+          sudo systemctl start postgresql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create role runner superuser login"
+          unset PGHOST PGHOSTADDR PGPORT PGDATABASE PGUSER PGPASSWORD PGSERVICE PGSERVICEFILE
+          ps=(psql -X -h /var/run/postgresql -U runner -qAt -v ON_ERROR_STOP=1)
+          db=product_identity_proof
+          trap '"${ps[@]}" -d postgres -c "drop database if exists $db" >/dev/null' EXIT
+          "${ps[@]}" -d postgres -c "create database $db"
+          q() { "${ps[@]}" -d "$db" "$@"; }
+          q -f db/tests/setup_local.sql >/tmp/product-identity-apply.log 2>&1
+          for file in db/migrations/*.sql; do
+            q -f "$file" >/tmp/product-identity-apply.log 2>&1 || { echo "Failed $file"; tail -40 /tmp/product-identity-apply.log; exit 1; }
+          done
+          state() { q -f db/ops/preflight.sql | awk -F'|' '$1=="0401_equipment_product_identity"{print $3}'; }
+          tap() {
+            local file="$1" out
+            out="$(q -f "$file")"
+            printf '%s\n' "$out"
+            printf '%s\n' "$out" | awk '/^1\.\.[0-9]+$/{n=substr($0,4);plans++} /^ok [0-9]+/{steps++;if($2!=steps)bad=1} /^not ok /{bad=1} /# (SKIP|TODO)/{bad=1} END{exit !(plans==1&&n>0&&steps==n&&!bad)}'
+          }
+          test "$(state)" = APPLIED
+          tap db/tests/equipment_product_identity_test.sql
+          tap db/tests/rls_definer_hardening_test.sql
+          DB_NAME="$db" PSQL="psql -h /var/run/postgresql -U runner" bash db/tests/migration_0401_equipment_product_identity.sh
+          test "$(state)" = APPLIED
+          echo "PASS exact 0401 native proof, isolated clone rollback/concurrent catalog writes: $EXPECTED_SHA"
+  db-full:
+    needs: native-focused
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d3e2aab8ec50610be8091a6ac3fc3058a19d6bbe
+          persist-credentials: false
+      - name: SHA полного прогона
+        env:
+          EXPECTED_SHA: d3e2aab8ec50610be8091a6ac3fc3058a19d6bbe
+        run: |
+          set -euo pipefail
+          tested="$(git rev-parse HEAD)"
+          test "$tested" = "$EXPECTED_SHA"
+          if [[ -n "${EXPECTED_SHA:-}" && "${EXPECTED_SHA:-}" != "$tested" ]]; then
+            echo "Выбранная ветка/тег не совпадает с ожидаемым SHA." >&2
+            exit 1
+          fi
+          printf 'event=%s tested_sha=%s\n' "$GITHUB_EVENT_NAME" "$tested"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: PostgreSQL и pgTAP
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-contrib postgresql-*-pgtap
+          sudo systemctl start postgresql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create role runner superuser login"
+      - name: Миграции и pgTAP-тесты доступа (RLS)
+        run: PSQL="psql -h /var/run/postgresql -U runner" scripts/run-db-tests.sh
+      - name: Резервные копии (REL-01) на локальном PostgreSQL
+        run: |
+          sudo apt-get install -y age
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "alter role runner password 'ci-only'"
+          BACKUP_IT_PG_URL=postgresql://runner@localhost:5432 PGPASSWORD=ci-only node --test tests/ops/backup-integration.test.mjs
