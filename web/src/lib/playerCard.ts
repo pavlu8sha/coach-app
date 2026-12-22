@@ -84,9 +84,9 @@ export function cardFileName(first: string, last: string | null): string {
 
 const W = 1080;
 const H = 1512;
-const FONT = '-apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+export const FONT = '-apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 
-function loadImage(src: string): Promise<HTMLImageElement | null> {
+export function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise(resolve => {
     const img = new Image();
     img.onload = () => resolve(img);
@@ -95,7 +95,7 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-function roundPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+export function roundPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
   ctx.arcTo(x + w, y, x + w, y + h, r);
@@ -106,7 +106,7 @@ function roundPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
 }
 
 /** Текст с разрядкой (letterSpacing есть не везде). */
-function spaced(ctx: CanvasRenderingContext2D, t: string, x: number, y: number, gap: number, align: 'left' | 'center') {
+export function spaced(ctx: CanvasRenderingContext2D, t: string, x: number, y: number, gap: number, align: 'left' | 'center') {
   const widths = [...t].map(ch => ctx.measureText(ch).width + gap);
   const total = widths.reduce((a, b) => a + b, 0) - gap;
   let cx = align === 'center' ? x - total / 2 : x;
@@ -114,22 +114,22 @@ function spaced(ctx: CanvasRenderingContext2D, t: string, x: number, y: number, 
   [...t].forEach((ch, n) => { ctx.fillText(ch, cx, y); cx += widths[n]; });
 }
 
-function fitFont(ctx: CanvasRenderingContext2D, t: string, size: number, min: number, max: number, weight = 800) {
+export function fitFont(ctx: CanvasRenderingContext2D, t: string, size: number, min: number, max: number, weight = 800) {
   let px = size;
   ctx.font = `${weight} ${px}px ${FONT}`;
   while (px > min && ctx.measureText(t).width > max) { px -= 4; ctx.font = `${weight} ${px}px ${FONT}`; }
 }
 
 /** Блики по диагонали: на «Динамике» ярче и шире. */
-function stripes(ctx: CanvasRenderingContext2D, bright: number, paint: (c: string) => string) {
+export function stripes(ctx: CanvasRenderingContext2D, bright: number, paint: (c: string) => string, height = H) {
   const bands: [number, number, number][] = [[-100, 420, 0.07], [180, 330, 0.05], [560, 260, 0.06], [820, 520, 0.04]];
   for (const [x, w, a] of bands) {
     ctx.fillStyle = paint(`rgba(120,170,255,${a * bright})`);
     ctx.beginPath();
     ctx.moveTo(x + 420, 0);
     ctx.lineTo(x + 420 + w, 0);
-    ctx.lineTo(x - 700 + w, H);
-    ctx.lineTo(x - 700, H);
+    ctx.lineTo(x - 700 + w, height);
+    ctx.lineTo(x - 700, height);
     ctx.closePath();
     ctx.fill();
   }
