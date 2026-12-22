@@ -72,6 +72,8 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
   for f in db/migrations/*.sql; do
     # 0351 validates its exact full predecessor; deliberately incomplete fixtures stop before it.
     [ "$f" = db/migrations/0351_service_waive.sql ] && continue
+    # 0324 requires the exact complete diary prerequisites and canonical lease; unrelated partial fixtures omit it.
+    [ "$f" = db/migrations/0324_camp_diary.sql ] && continue
     # 0410 intentionally refuses an incomplete cash/ACL predecessor.
     if [ "$f" = db/migrations/0410_payment_method_cash_guard.sql ] &&
        [[ "$skip" =~ (0202_club_events|0216_payment_set_method|0240_owner_foundation|0247_definer_batch1|0284_cash_handover|0313_payment_intake_snapshot|0325_cash_refund_issue|0326_cash_settlement) ]]; then continue; fi
@@ -1233,6 +1235,8 @@ echo "== db/tests/concurrency_camp_seats.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_camp_seats.sh || fail=1
 echo "== db/tests/concurrency_camp_applications.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_camp_applications.sh || fail=1
+echo "== db/tests/concurrency_camp_diary_contract.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_camp_diary_contract.sh || fail=1
 echo "== db/tests/concurrency_player_transfer_group_1367.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_player_transfer_group_1367.sh || fail=1
 echo "== db/tests/concurrency_own_visit_backfill.sh"

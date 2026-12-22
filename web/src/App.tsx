@@ -5,6 +5,7 @@ import { supabase } from './lib/supabase';
 import { loadMyChildren } from './lib/myChildren';
 import { createShellActor, type ShellActor, type ShellSession } from './lib/shellActor';
 import { CashMutationScope } from './lib/cashMutationScope';
+import { DiaryActorScope } from './lib/diaryAuthorization';
 import { saveMyRole } from './lib/role';
 import { AuthError, hasSession, signInWithTelegram, signInWithWidget } from './lib/auth';
 import { syncTelegramUsername } from './lib/tgUsername';
@@ -29,6 +30,7 @@ import Schedule from './screens/Schedule';
 import Matches from './screens/Matches';
 import LocationCash from './screens/LocationCash';
 import Profile from './screens/Profile';
+import { CampDiary, OwnerDiaryEntry, OwnerDiaryWorkspace } from './screens/CampDiary';
 import Message, { Failure, Splash } from './screens/Message';
 import BrowserLogin, { browserLoginEnabled } from './screens/BrowserLogin';
 import About from './screens/About';
@@ -109,6 +111,7 @@ export function Shell({ onReenter = closeApp }: { onReenter?: () => void } = {})
 function AccountShell({ actor, epoch }: { actor: ShellActor; epoch: number }) {
   const [rosterWork] = useState(createExtraRosterWork); // AccountShell is keyed by the authenticated actor epoch.
   const [preview, setPreview] = useState<Role | null>(null);
+  const diaryActor = useMemo(() => ({ actor, epoch, enabled: preview === null }), [actor, epoch, preview]);
   return (
     <NavProvider initial="home">
       {preview && (
@@ -118,7 +121,9 @@ function AccountShell({ actor, epoch }: { actor: ShellActor; epoch: number }) {
         </div>
       )}
       <ExtraRosterContext.Provider value={rosterWork}>
-        <ShellInner preview={preview} setPreview={setPreview} actor={actor} epoch={epoch} />
+        <DiaryActorScope.Provider value={diaryActor}>
+          <ShellInner preview={preview} setPreview={setPreview} actor={actor} epoch={epoch} />
+        </DiaryActorScope.Provider>
       </ExtraRosterContext.Provider>
       <DirtyGuardHost />
     </NavProvider>
@@ -399,17 +404,29 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
         action={{ label: tr('Повторить'), run: retryProfile }} />
     : <Failure title={tr('Профиль недоступен')} text={profileError} onRetry={retryProfile} />;
   if (!navReady) return <Splash />;
+  // Separate owner-only entry. Never grant the existing admin role or tabs.
+  const diaryTop = navStore.top(tabRaw);
+  const ownerDiaryMode = !preview && !asParent && role !== 'child';
+  const openOwnerDiary = () => navStore.push(tabRaw, { screen: 'diary.owner' });
+  const ownerEntry = ownerDiaryMode && <OwnerDiaryEntry onOpen={openOwnerDiary} />;
+  if (ownerDiaryMode && diaryTop.screen === 'diary.owner') {
+    return <OwnerDiaryWorkspace key={navScope ?? ''} onBack={() => navStore.back(tabRaw)}
+      onOpen={cid => navStore.push(tabRaw, { screen: 'diary.owner.camp', params: { id: cid } })} />;
+  }
+  if (ownerDiaryMode && diaryTop.screen === 'diary.owner.camp' && diaryTop.params.id) {
+    return <CampDiary ownerOnly cid={diaryTop.params.id} key={(navScope ?? '') + ':' + diaryTop.params.id} />;
+  }
   // Роль спрашиваем при первом входе. Администратора, тренера с группами и тех, у кого уже есть дети, не трогаем.
   if (!admin && !coach && !locAdmin && !hasKids && (role === null || changingRole)) {
     return (
-      <RoleSelect
+      <>{ownerEntry}<RoleSelect
         onDone={r => {
           setRole(r);
           setChangingRole(false);
           setTab(r === 'parent' || r === 'child' ? 'home' : 'about');
         }}
         onCancel={role ? () => setChangingRole(false) : undefined}
-      />
+      /></>
     );
   }
   // Ребенок: свои баллы и матчи после ввода кода от родителя, плюс расписание клуба
@@ -420,6 +437,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
     const cur = !linked && ct === 'matches' ? 'home' : ct;
     return (
       <>
+        {ownerEntry}
         <MobileTabs
           label={tr('Разделы')}
           value={cur}
@@ -451,6 +469,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
   if (!admin && !coach && !locAdmin && !hasKids && role !== 'parent') {
     return (
       <>
+        {ownerEntry}
         <MobileTabs
           label={tr('Разделы')}
           value={tab === 'schedule' ? 'schedule' : 'about'}
@@ -490,6 +509,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
           </button>
         </div>
       )}
+      {((admin && tab === 'more') || (coach && tab === 'group') || (!admin && !coach && tab === 'profile')) && ownerEntry}
       {guestError && <p className="error" role="alert" style={{ margin: '8px 16px' }}>{guestError}</p>}
       <MobileTabs
         label={tr('Разделы')}

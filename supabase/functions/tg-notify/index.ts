@@ -11,6 +11,8 @@ const APP_URL = Deno.env.get('MINI_APP_URL') ?? 'https://coach-app-84b.pages.dev
 const TELEGRAM_TIMEOUT_MS = Number(Deno.env.get('TELEGRAM_TIMEOUT_MS') ?? '15000');
 const RENEW_TIMEOUT_MS = Number(Deno.env.get('NOTIFY_RENEW_TIMEOUT_MS') ?? '10000');
 const BATCH_BUDGET_MS = Number(Deno.env.get('NOTIFY_BATCH_BUDGET_MS') ?? '90000');
+// Separate release decision: never activate the unshipped sweep with diary.
+const TRIAL_REMINDER_SWEEP_RELEASED: boolean = false;
 // claim_notifications закрепляет строку на 2 минуты. Отсчёт ведём от начала renew: ответ мог задержаться,
 // а база обновила claimed_at раньше, поэтому это консервативная оценка остатка lease.
 const LEASE_TTL_MS = 120000;
@@ -31,11 +33,16 @@ Deno.serve(async (req: Request) => {
   if (req.method !== 'POST' || !secret || !token || !same(req.headers.get('x-notify-secret') ?? '', secret)) return new Response('forbidden', { status: 403 });
   try {
     const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
-    // A failed reminder sweep must not stop delivery of other notifications.
-    try {
-      const sweep = await admin.rpc('trial_reminders');
-      if (sweep.error) console.warn('trial_reminders unavailable');
-    } catch { console.warn('trial_reminders unavailable'); }
+    // Trial reminder sweep has not been activated in production. Keep the
+    // existing implementation available. Both a separately reviewed code
+    // release and an explicit exact true opt-in will be needed to activate it.
+    if (TRIAL_REMINDER_SWEEP_RELEASED && Deno.env.get('TRIAL_REMINDER_SWEEP_ENABLED') === 'true') {
+      // A failed reminder sweep must not stop delivery of other notifications.
+      try {
+        const sweep = await admin.rpc('trial_reminders');
+        if (sweep.error) console.warn('trial_reminders unavailable');
+      } catch { console.warn('trial_reminders unavailable'); }
+    }
     const claimed = await admin.rpc('claim_notifications', { n: 20 });
     if (claimed.error) throw new Error(`claim: ${claimed.error.message}`);
     const rows = (claimed.data ?? []) as { id: string; telegram_id: number; text: string; buttons?: { text: string; data: string }[][] | null; claim_token?: string | null; kind?: string | null }[];
@@ -96,10 +103,10 @@ Deno.serve(async (req: Request) => {
       // Продлеваем закрепление перед каждым запросом: даже долгая отправка не отдаёт строку другому запуску.
       // Ограничиваем сам renew: если RPC завис, старый worker не должен отправить сообщение уже после истечения lease.
       const renewStartedAt = Date.now();
-      const ren = await admin.rpc('renew_notifications', { i: n.id, token: claimToken })
+      const ren = await admin.rpc('renew_notifications_v2', { i: n.id, token: claimToken, expected_chat: n.telegram_id })
         .abortSignal(AbortSignal.timeout(RENEW_TIMEOUT_MS));
       if (ren.error) {
-        console.error('renew_notifications', ren.error.message);
+        console.error('renew_notifications_v2', ren.error.message);
         released = await releaseFrom(idx, claimToken);
         break;
       }
