@@ -3,6 +3,7 @@ import { PAYMENT_METHODS, isPaymentMethod, CASH, TRANSFER } from '../lib/payment
 import { useEffect, useRef, useState } from 'react';
 import { addDays, coachError, fmtDate, today, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
+import { CashActorChanged, cashActorChangedText, cashRequest, useCashAuthorization } from '../lib/cashMutationScope';
 import { settledStorageWarning } from '../lib/paymentRetry';
 import { usePaymentIntakeBranch } from '../ui/PaymentIntakeBranch';
 import { paymentError, DUPLICATE_PAYMENT_NOTE } from '../lib/paymentAdd';
@@ -54,9 +55,12 @@ export default function CashDesk() {
   const [found, setFound] = useState<Pl[]>([]);
   const [player, setPlayer] = useNavState<Pl | null>('cd.player', null);
   const [day, setDay] = useNavState('cd.day', today());
+  const { current: cashCurrent, start: cashStart, capture: cashCapture } = useCashAuthorization(day);
   const [payMethod, setPayMethod] = useNavState('cd.method', '');
-  const [todayRows, setTodayRows] = useState<TodayRow[] | null>(null);
-  const [todayFailed, setTodayFailed] = useState<string[]>([]); // источники дневного списка, которые не загрузились (#691)
+  const [dayReport, setDayReport] = useState<{ day: string; rows: TodayRow[]; failed: string[] } | null>(null);
+  // Until the new read completes, the previous day's rows cannot be actionable.
+  const todayRows = dayReport?.day === day ? dayReport.rows : null;
+  const todayFailed = dayReport?.day === day ? dayReport.failed : []; // #691
   const [cancelling, setCancelling] = useState<string | null>(null);
   const [cancelErr, setCancelErr] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
@@ -79,8 +83,7 @@ export default function CashDesk() {
   // Платежи за выбранный день: абонемент (payments), сборы (camp_payments) и журнал экипировки и занятий (cash_day_service, 0086).
   // Подпись как в старом приложении: что именно, месяц абонемента, группа, вид оплаты, способ. Только чтение, без миграций.
   useEffect(() => {
-    setTodayRows(null);
-    setTodayFailed([]);
+    setDayReport(null);
     // ответ устаревшей загрузки (дату сменили или нажали «Повторить») не применяется
     let alive = true;
     dayLoading.current = true;
@@ -134,22 +137,20 @@ export default function CashDesk() {
       } catch { /* без подписи автора */ }
       if (!alive) return;
       dayLoading.current = false;
-      setTodayFailed(failed);
-      setTodayRows(all.map(x => {
+      setDayReport({ day, failed, rows: all.map(x => {
         const pid = x.player_id;
         const group = pid ? (x.what === 'Абонемент' && x.pay_month ? gBySub.get(`${pid}|${x.pay_month}`) : undefined) ?? gById.get(pid) : undefined;
         const detail = x.what === 'Абонемент' ? (x.pay_month ? monthShort(x.pay_month) : undefined) : x.what === 'Экипировка' && pid && kits.has(pid) ? (kits.get(pid) as string[]).join(' + ') : x.detail;
         const line = payLine(x, group, detail);
         const staff = staffById.get(String(x.id));
         return { ...x, staff, cancelled: x.what === 'Абонемент' && cancelledIds.has(x.id), sub: [x.recorded_at ? whenOf(x.recorded_at, day) : null, line, staff ? tr('внес {name}', { name: staff }) : null].filter(Boolean).join(' · ') };
-      }));
+      }) });
     })().catch(e => {
       // непредвиденный сбой (например, обрыв связи): список не показываем как полный
       if (!alive) return;
       dayLoading.current = false;
       console.error('касса за день', errMsg(e));
-      setTodayFailed([tr('данные дня')]);
-      setTodayRows([]);
+      setDayReport({ day, failed: [tr('данные дня')], rows: [] });
     });
     return () => { alive = false; };
   }, [reload, player, day]);
@@ -157,7 +158,9 @@ export default function CashDesk() {
   // Отмена оплаты абонемента — записью с минусом (журнал платежей только добавляется)
   // запись с минусом берет способ отменяемого платежа, чтобы итоги «Наличные» и «Перевод» за день сходились
   const cancelPay = async (x: { id: string; amount: number; player_id?: string; pay_month?: string | null; method?: string | null; players?: { full_name: string } | null }) => {
-    if (!x.player_id || cancelling) return;
+    if (!x.player_id || cancelling || dayReport?.day !== day) return;
+    const actionCurrent = cashCapture();
+    if (!actionCurrent()) return setCancelErr(cashActorChangedText());
     const ok = await ask({
       title: tr('Отменить оплату?'),
       lines: [[tr('Игрок'), x.players?.full_name], [tr('Сумма'), gel(Number(x.amount))], [tr('Способ'), tr(x.method ?? 'Исправление')], [tr('Дата'), fmtDate(day)]],
@@ -165,11 +168,13 @@ export default function CashDesk() {
       confirmLabel: tr('Отменить оплату'),
       danger: true,
     });
-    if (!ok) return;
+    if (!ok || !actionCurrent()) return;
     setCancelling(x.id);
     setCancelErr(null);
     try {
-      const { error } = await supabase.from('payments').insert({ player_id: x.player_id, amount: -Number(x.amount), paid_on: day, cancels: x.id, ...(x.pay_month ? { for_month: x.pay_month } : {}), method: x.method ?? 'Исправление' });
+      const auth = await cashStart();
+      const { error } = await cashRequest(auth, () => supabase.from('payments').insert({ player_id: x.player_id, amount: -Number(x.amount), paid_on: day, cancels: x.id, ...(x.pay_month ? { for_month: x.pay_month } : {}), method: x.method ?? 'Исправление' }));
+      if (!actionCurrent()) return;
       if (error) {
         // запись не сохранилась: не показываем отмену, которой нет в базе. Если платеж уже отменен (повтор или параллельный клик), обновляем список
         const already = (error as { code?: string }).code === '23505' || /cancels/.test(error.message);
@@ -178,11 +183,12 @@ export default function CashDesk() {
           : tr('Отмена не записана: {x}', { x: errText(error.message) }));
       }
     } catch (e) {
+      if (!actionCurrent()) return;
+      if (e instanceof CashActorChanged) { setCancelErr(cashActorChangedText()); return; }
       // сбой связи: запись могла дойти до сервера, а ответ потеряться, поэтому список перечитываем для сверки
       setCancelErr(tr('Отмена не записана: {x} Проверьте список: отмена могла примениться.', { x: errText(errMsg(e)) }));
     } finally {
-      setCancelling(null);
-      setReload(n => n + 1);
+      if (cashCurrent()) { setCancelling(null); setReload(n => n + 1); }
     }
   };
   // Исправление способа оплаты абонемента через payment_set_method (0216): у authenticated нет права UPDATE на payments (0004), запись идет функцией и попадает в audit_log
@@ -193,7 +199,9 @@ export default function CashDesk() {
       : /audit not installed|PGRST202|Could not find the function|does not exist/.test(m) ? tr('правка способа еще не установлена в базе (нужны миграции 0179 и 0216).')
       : errText(m);
   const changeMethod = async (x: { id: string; amount: number; method?: string | null; players?: { full_name: string } | null }) => {
-    if (cancelling) return;
+    if (cancelling || dayReport?.day !== day) return;
+    const actionCurrent = cashCapture();
+    if (!actionCurrent()) return setCancelErr(cashActorChangedText());
     if (!isPaymentMethod(x.method)) return; // неизвестный способ не подменяем
     const from = x.method;
     const to = from === TRANSFER ? CASH : TRANSFER;
@@ -203,18 +211,21 @@ export default function CashDesk() {
       note: tr('Сумма и дата не меняются. Правка запишется в журнал.'),
       confirmLabel: tr('Изменить способ'),
     });
-    if (!ok) return;
+    if (!ok || !actionCurrent()) return;
     setCancelling(x.id);
     setCancelErr(null);
     try {
-      const { error } = await supabase.rpc('payment_set_method', { pid: x.id, new_method: to, old_method: from });
+      const auth = await cashStart();
+      const { error } = await cashRequest(auth, () => supabase.rpc('payment_set_method', { pid: x.id, new_method: to, old_method: from }));
+      if (!actionCurrent()) return;
       if (error) setCancelErr(tr('Способ не изменен: {x}', { x: methodError(error.message) }));
     } catch (e) {
+      if (!actionCurrent()) return;
+      if (e instanceof CashActorChanged) { setCancelErr(cashActorChangedText()); return; }
       // сбой связи: запрос мог дойти до сервера, а ответ потеряться, поэтому список перечитываем для сверки
       setCancelErr(tr('Способ не изменен: {x} Проверьте список: правка могла примениться.', { x: errText(errMsg(e)) }));
     } finally {
-      setCancelling(null);
-      setReload(n => n + 1);
+      if (cashCurrent()) { setCancelling(null); setReload(n => n + 1); }
     }
   };
   const total = (todayRows ?? []).reduce((s, x) => s + Number(x.amount), 0);
@@ -367,6 +378,7 @@ export function PlayerDues({ player, onBack, embedded = false, sharedMethod, jum
 }
 
 function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, playerId, locked = false }: { due: Due; open: boolean; onOpen: () => void; onPaid: (duplicate?: boolean) => void; onClosed?: (text: string) => void; sharedMethod?: string; who: string; playerId: string; locked?: boolean }) {
+  const { current: cashCurrent, start: cashStart, capture: cashCapture } = useCashAuthorization(`${playerId}|${due.key}|${open}`);
   const left = r2(due.due - due.paid);
   const intake = usePaymentIntakeBranch(open && due.kind === 'sub' ? playerId : null);
   const [amount, setAmount] = useState(String(left));
@@ -374,6 +386,18 @@ function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, playe
   const method = sharedMethod !== undefined ? sharedMethod : ownMethod;
   const [date, setDate] = useState(today());
   const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  const run = async (submit: (actionCurrent: () => boolean) => Promise<void>) => {
+    if (pending.current) return;
+    const actionCurrent = cashCapture();
+    if (!actionCurrent()) return setErr(cashActorChangedText());
+    pending.current = true;
+    try { await submit(actionCurrent); }
+    catch (e) { if (actionCurrent()) setErr(e instanceof CashActorChanged ? cashActorChangedText() : errText(errMsg(e))); }
+    // Same mounted card may become current again after collapse/reopen; release
+    // busy only after the old request is over, without applying its result.
+    finally { pending.current = false; if (cashCurrent()) setBusy(false); }
+  };
   const [err, setErr] = useState<string | null>(null);
   const { ask, dialog } = useConfirm();
   const { askClosure, closureDialog } = useClosure();
@@ -386,10 +410,11 @@ function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, playe
     setRecoverableDiscount(false);
     if (!open || !due.hasDiscountPayment || !method || !date || date > today() || !Number.isFinite(num) || r2(num) < left || r2(num) > r2(due.paid)) return;
     let active = true;
-    void due.hasDiscountPayment({ player_id: playerId, amount: num, paid_on: date, for_month: due.month, method })
-      .then(found => { if (active) setRecoverableDiscount(found); });
+    const actionCurrent = cashCapture();
+    void cashStart().then(auth => due.hasDiscountPayment!(auth, { player_id: playerId, amount: num, paid_on: date, for_month: due.month, method }))
+      .then(found => { if (active && actionCurrent()) setRecoverableDiscount(found); }, () => undefined);
     return () => { active = false; };
-  }, [open, due.hasDiscountPayment, method, date, num, left, due.paid, due.month, playerId]);
+  }, [open, due.hasDiscountPayment, method, date, num, left, due.paid, due.month, playerId, cashStart, cashCapture]);
   // Ключ запроса (#471, 0188): одно действие кассира = один ключ. Повтор после обрыва связи с теми же данными не создает вторую оплату;
   // другие данные получают новый ключ. После успешной записи ключ сбрасывается.
   const reqRef = useRef<{ sig: string; key: string } | null>(null);
@@ -398,7 +423,7 @@ function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, playe
     return reqRef.current.key;
   };
   // Скидка на доп. посещение: новая сумма к оплате, 0 закрывает посещение без оплаты; причина обязательна, автор и прежняя сумма пишутся в журнал (0221)
-  const applyDiscount = async () => {
+  const applyDiscount = async (actionCurrent: () => boolean) => {
     if (!due.closeFree) return;
     const d = Number(discAmount.replace(',', '.'));
     if (discAmount.trim() === '' || !Number.isFinite(d) || d < 0 || d >= left) return setErr(tr('Введите сумму к оплате от 0 и меньше текущей.'));
@@ -409,20 +434,22 @@ function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, playe
       reasonOnly: true,
       confirmLabel: free ? tr('Закрыть без оплаты') : tr('Применить скидку'),
     });
-    if (!a) return;
+    if (!a || !actionCurrent()) return;
     setBusy(true);
     setErr(null);
-    const r = await due.closeFree(d, a.reason);
-    setBusy(false);
+    const auth = await cashStart();
+    const r = await due.closeFree(auth, d, a.reason);
+    if (!actionCurrent()) return;
     if (r.error) return setErr(errText(r.error.message));
     onClosed?.(free ? tr('Посещение закрыто без оплаты.') : tr('Скидка применена.'));
   };
-  const save = async () => {
+  const save = async (actionCurrent: () => boolean) => {
     if (!method) return setErr(sharedMethod !== undefined ? tr('Выберите способ оплаты вверху экрана: «Наличные» или «Перевод».') : tr('Выберите способ оплаты.'));
     const sum = fixedAmount ? left : num;
     if (!Number.isFinite(sum) || r2(sum) <= 0 || sum > 100000) return setErr(tr('Введите сумму больше нуля.'));
     if (date > today()) return setErr(tr('Дата платежа не может быть в будущем.'));
     const selected = due.kind === 'sub' ? await intake.resolve() : null;
+    if (!actionCurrent()) return;
     if (due.kind === 'sub' && !selected) return setErr(intake.problem);
     const ok = await ask({
       title: fixedAmount ? tr('Отметить занятие оплаченным?') : tr('Записать платеж?'),
@@ -430,23 +457,25 @@ function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, playe
       note: tr('Запись нельзя изменить или удалить, ошибку исправляют записью с минусом.'),
       confirmLabel: tr('Записать'),
     });
-    if (!ok) return;
+    if (!ok || !actionCurrent()) return;
     setBusy(true);
     setErr(null);
-    const r = await due.pay(sum, method, date, reqFor(`${sum}|${method}|${date}`), undefined, selected?.branch);
-    setBusy(false);
+    const auth = await cashStart();
+    const r = await due.pay(auth, sum, method, date, reqFor(`${sum}|${method}|${date}`), undefined, selected?.branch);
+    if (!actionCurrent()) return;
     if (r.error) return setErr(due.kind === 'sub' ? paymentError(r.error) : due.kind === 'camp' ? campPaymentError(r.error.message, errText) : due.kind === 'club_event' ? tr(clubEventErr(r.error.message)) : errText(r.error.message));
     reqRef.current = null;
     if (r.warning && onClosed) return onClosed(r.warning);
     onPaid(r.duplicate);
   };
   // «Оплатить со скидкой»: то же, что внести меньшую сумму и затем применить скидку месяца, одним действием
-  const payWithDiscount = async () => {
+  const payWithDiscount = async (actionCurrent: () => boolean) => {
     if (!method) return setErr(sharedMethod !== undefined ? tr('Выберите способ оплаты вверху экрана: «Наличные» или «Перевод».') : tr('Выберите способ оплаты.'));
     const recovering = r2(num) >= left;
     if (!due.discount || !Number.isFinite(num) || r2(num) <= 0 || (recovering && !due.recoverDiscountPayment)) return setErr(tr('Введите сумму больше нуля и меньше остатка.'));
     if (date > today()) return setErr(tr('Дата платежа не может быть в будущем.'));
     const selected = recovering ? null : await intake.resolve();
+    if (!actionCurrent()) return;
     if (!recovering && !selected) return setErr(intake.problem);
     const ok = await ask({
       title: recovering ? tr('Завершить скидку без нового платежа?') : tr('Оплатить со скидкой?'),
@@ -454,14 +483,16 @@ function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, playe
       note: tr('Запись нельзя изменить или удалить, ошибку исправляют записью с минусом.'),
       confirmLabel: recovering ? tr('Завершить скидку') : tr('Оплатить'),
     });
-    if (!ok) return;
+    if (!ok || !actionCurrent()) return;
     setBusy(true);
     setErr(null);
-    const p = recovering ? await due.recoverDiscountPayment!(num, method, date)
-      : await due.pay(num, method, date, undefined, true, selected?.branch);
-    if (p.error) { setBusy(false); return setErr(due.kind === 'sub' ? paymentError(p.error) : errText(p.error.message)); }
-    const d = await due.discount!();
-    setBusy(false);
+    const auth = await cashStart();
+    const p = recovering ? await due.recoverDiscountPayment!(auth, num, method, date)
+      : await due.pay(auth, num, method, date, undefined, true, selected?.branch);
+    if (!actionCurrent()) return; // A confirmed payment remains in A's recovery ticket.
+    if (p.error) return setErr(due.kind === 'sub' ? paymentError(p.error) : errText(p.error.message));
+    const d = await due.discount!(auth);
+    if (!actionCurrent()) return;
     // платеж уже записан: повторно его не отправляем, только сообщаем об ошибке скидки
     if (d.error) return setErr(tr('{x}, но скидку не применили ({x2}). Примените скидку в «Оплатах за месяц», платеж повторять не нужно.', { x: p.duplicate ? tr('Платеж уже был записан ранее, второй не создан') : tr('Платеж записан'), x2: errMsg(d.error) }));
     reqRef.current = null;
@@ -483,15 +514,15 @@ function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, playe
           })()}
           {intake.field}
           {err && <p className="error">{err}</p>}
-          <button type="button" className="ks-btn" disabled={busy} onClick={() => void save()}>{fixedAmount ? tr('Отметить оплаченным ({x})', { x: gel(left) }) : tr('Записать платеж')}</button>
-          {!fixedAmount && due.discount && Number.isFinite(num) && r2(num) > 0 && (r2(num) < left || recoverableDiscount) && <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy} onClick={() => void payWithDiscount()}>{r2(num) < left ? tr('Оплатить со скидкой') : tr('Завершить скидку')}</button>}
+          <button type="button" className="ks-btn" disabled={busy} onClick={() => void run(save)}>{fixedAmount ? tr('Отметить оплаченным ({x})', { x: gel(left) }) : tr('Записать платеж')}</button>
+          {!fixedAmount && due.discount && Number.isFinite(num) && r2(num) > 0 && (r2(num) < left || recoverableDiscount) && <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy} onClick={() => void run(payWithDiscount)}>{r2(num) < left ? tr('Оплатить со скидкой') : tr('Завершить скидку')}</button>}
           {due.closeFree && (
             <>
               <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy} aria-expanded={discOpen} onClick={() => { setDiscOpen(v => !v); setErr(null); }}>{tr('Скидка или закрыть без оплаты')}</button>
               {discOpen && (
                 <div style={{ marginTop: 8 }}>
                   <label className="field">{tr('Сумма к оплате после скидки, ₾ (0 — закрыть без оплаты)')}<input inputMode="decimal" value={discAmount} onChange={e => setDiscAmount(e.target.value.replace(/[^\d.,]/g, '').slice(0, 7))} /></label>
-                  <button type="button" className="ks-btn" disabled={busy} onClick={() => void applyDiscount()}>{tr('Применить')}</button>
+                  <button type="button" className="ks-btn" disabled={busy} onClick={() => void run(applyDiscount)}>{tr('Применить')}</button>
                 </div>
               )}
             </>
