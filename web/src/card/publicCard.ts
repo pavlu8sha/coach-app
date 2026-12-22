@@ -8,7 +8,7 @@ import { CARD_THEMES, KICKSTART_BRAND, cardAlt, clubBrand, drawCard, seasonLabel
 import { clubColorError } from '../ui/clubTheme';
 import { tbilisiToday } from '../lib/campAttention';
 
-interface PublicCard { first_name?: string; last_name?: string; theme?: string; position?: string; number?: number; group?: string; birth_year?: number; club?: string; photo?: string }
+interface PublicCard { first_name?: string; last_name?: string; theme?: string; position?: string; number?: number; group?: string; birth_year?: number; club?: string }
 
 const TOKEN = /^[A-Za-z0-9_-]{24,200}$/;
 
@@ -44,7 +44,7 @@ const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInt
 function isCard(v: unknown): v is PublicCard {
   const c = v as PublicCard | null;
   return Boolean(c && typeof c === 'object' && (c.first_name === undefined || isStr(c.first_name)) && (c.last_name === undefined || isStr(c.last_name)) && (c.theme === undefined || typeof c.theme === 'string') && (c.position === undefined || isStr(c.position))
-    && (c.group === undefined || isStr(c.group)) && (c.club === undefined || isStr(c.club)) && (c.number === undefined || isInt(c.number)) && (c.birth_year === undefined || isInt(c.birth_year)) && (c.photo === undefined || isPhoto(c.photo)));
+    && (c.group === undefined || isStr(c.group)) && (c.club === undefined || isStr(c.club)) && (c.number === undefined || isInt(c.number)) && (c.birth_year === undefined || isInt(c.birth_year)));
 }
 
 /** Стиль с сервера; неизвестный или отсутствующий дает «Классику». */
@@ -71,14 +71,25 @@ async function fetchCard(tok: string, fn = 'public_player_card', signal?: AbortS
   }
 }
 
-/** Цвет клуба (0394). Карточка важнее цвета: при ошибке, долгом ответе или без миграции остается стандартный синий. */
-async function fetchColor(tok: string): Promise<string | null> {
+/** Дополнение к карточке. Карточка важнее: при ошибке, долгом ответе или без миграции его просто нет. */
+async function fetchExtra(tok: string, fn: string, ms: number): Promise<unknown> {
   const stop = new AbortController();
-  const timer = setTimeout(() => stop.abort(), 2500);
-  const r = await fetchCard(tok, 'public_card_color', stop.signal);
+  const timer = setTimeout(() => stop.abort(), ms);
+  const r = await fetchCard(tok, fn, stop.signal);
   clearTimeout(timer);
-  const c = typeof r === 'object' ? r.data : null;
+  return typeof r === 'object' ? r.data : null;
+}
+
+/** Цвет клуба (0394); без него остается стандартный синий. */
+async function fetchColor(tok: string): Promise<string | null> {
+  const c = await fetchExtra(tok, 'public_card_color', 2500);
   return typeof c === 'string' && !clubColorError(c) ? c : null;
+}
+
+/** Фото ребенка (0389): сервер отдает его только если родитель включил фото. */
+async function fetchPhoto(tok: string): Promise<string | null> {
+  const p = await fetchExtra(tok, 'public_card_photo', 6000);
+  return isPhoto(p) ? `data:image/jpeg;base64,${p}` : null;
 }
 
 function message(root: HTMLElement, title: string, text: string, retry?: () => void) {
@@ -93,12 +104,11 @@ function message(root: HTMLElement, title: string, text: string, retry?: () => v
   root.replaceChildren(m);
 }
 
-async function render(root: HTMLElement, c: PublicCard, color: string | null) {
+async function render(root: HTMLElement, c: PublicCard, color: string | null, photoUrl: string | null) {
   const m = { ...model(c), color };
   if (c.club) document.title = `Карточка игрока · ${c.club}`;
   const main = el('main');
   const alt = cardAlt(m, false);
-  const photoUrl = c.photo ? `data:image/jpeg;base64,${c.photo}` : null;
   try {
     const brand = c.club ? clubBrand(c.club) : KICKSTART_BRAND; // club сервер отдает только у других клубов (0387)
     // Фото не открылось: та же карточка без фото, а не текстовая замена
@@ -135,7 +145,8 @@ export function mountPublicCard(root: HTMLElement, pathname: string, hash = ''):
       if (r === 'error') return message(root, 'Не удалось загрузить карточку', 'Нет связи с сервером. Попробуйте еще раз.', load);
       if (r.data === null || r.data === undefined) return dead('S');
       if (!isCard(r.data)) return message(root, 'Не удалось загрузить карточку', 'Ответ сервера не распознан. Попробуйте позже.', load);
-      await render(root, r.data, await fetchColor(tok));
+      const [color, photo] = await Promise.all([fetchColor(tok), fetchPhoto(tok)]);
+      await render(root, r.data, color, photo);
     } catch {
       message(root, 'Не удалось загрузить карточку', 'Нет связи с сервером. Попробуйте еще раз.', load);
     } finally {

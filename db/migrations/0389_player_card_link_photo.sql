@@ -2,7 +2,8 @@
 -- фото своего ребенка гостям показывается только по настройке родителя, по умолчанию выключено.
 --  * player_card_links.show_photo: false по умолчанию; у уже выпущенных ссылок фото не появляется само.
 --  * pcl_fields_ok принимает ключ photo; create/set/get пишут и отдают его, как остальные поля.
---  * public_player_card отдает photo (base64 JPEG из player_photos) только если родитель включил фото и фото загружено.
+--  * public_card_photo отдает base64 JPEG из player_photos только если ссылка действует, родитель включил фото и фото загружено.
+--    Отдельная функция: public_player_card (0387) не пересоздается, действует ли ссылка, решает сама public_player_card.
 --  * Сама таблица player_photos по-прежнему закрыта; anon получает фото только через эту ссылку.
 -- Откат: db/ops/rollback-0389-player-card-link-photo.sql.
 begin;
@@ -72,31 +73,15 @@ begin
     'first_name', l.show_first_name, 'last_name', l.show_last_name, 'position', l.show_position, 'number', l.show_number, 'group', l.show_group, 'birth_year', l.show_birth_year, 'photo', l.show_photo));
 end $$;
 
-create or replace function public_player_card(tok text) returns jsonb
-language plpgsql stable security definer set search_path = public, pg_temp as $$
-declare l player_card_links; pl players; pr player_profiles; gname text; d date; res jsonb; img bytea;
-begin
-  if tok is null or length(tok) < 24 or length(tok) > 200 then return null; end if;
-  select * into l from player_card_links where token_hash = sha256(convert_to(tok, 'UTF8')) and revoked_at is null;
-  if not found then return null; end if;
-  select * into pl from players where id = l.player_id and status = 'active';
-  if not found then return null; end if;
-  if not exists (select 1 from player_guardians g where g.player_id = pl.id and parent_access_ok(g.user_id, pl.id)) then return null; end if;
-  select * into pr from player_profiles where player_id = pl.id;
-  select g.name into gname from groups g where g.id = pl.group_id;
-  d := tbilisi_day(now());
-  res := jsonb_build_object('theme', l.theme);
-  if l.show_first_name and pr.first_name is not null then res := res || jsonb_build_object('first_name', pr.first_name); end if;
-  if l.show_last_name and pr.last_name is not null then res := res || jsonb_build_object('last_name', pr.last_name); end if;
-  if l.show_position and pr.primary_position is not null then res := res || jsonb_build_object('position', pr.primary_position); end if;
-  if l.show_number and pr.jersey_number is not null and pr.jersey_team is not distinct from player_team_of(pl.id)
-     and pr.jersey_season_start = current_season_start(d) then res := res || jsonb_build_object('number', pr.jersey_number); end if;
-  if l.show_group and gname is not null then res := res || jsonb_build_object('group', gname); end if;
-  if l.show_birth_year and pl.birth_date is not null then res := res || jsonb_build_object('birth_year', extract(year from pl.birth_date)::int); end if;
-  if l.show_photo then
-    select image into img from player_photos where player_id = pl.id;
-    if img is not null then res := res || jsonb_build_object('photo', translate(encode(img, 'base64'), E'\n', '')); end if;
-  end if;
-  return res;
-end $$;
+create or replace function public.public_card_photo(tok text) returns text
+language sql stable security definer set search_path = '' as $$
+  select translate(encode(f.image, 'base64'), E'\n', '')
+  from public.player_card_links l
+  join public.player_photos f on f.player_id = l.player_id
+  where length(tok) between 24 and 200
+    and l.token_hash = sha256(convert_to(tok, 'UTF8')) and l.revoked_at is null and l.show_photo
+    and public.public_player_card(tok) is not null;
+$$;
+revoke all on function public.public_card_photo(text) from public, anon, authenticated, service_role;
+grant execute on function public.public_card_photo(text) to anon, authenticated;
 commit;

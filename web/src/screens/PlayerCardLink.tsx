@@ -17,6 +17,8 @@ const LABELS: { k: keyof Fields; label: string }[] = [
 type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; active: boolean; fields: Fields; theme: string };
 
 export const cardLinkUrl = (tok: string) => `${window.location.origin}/card#${tok}`;
+// Пока 0389 не применена, сервер отклоняет ключ photo: выключенное фото не отправляем (для сервера это то же, что false).
+const wire = ({ photo, ...rest }: Fields) => (photo ? { ...rest, photo } : rest);
 const anyOn = (f: Fields) => Object.values(f).some(Boolean);
 
 const EMPTY_NOTE: Record<keyof Fields, string> = {
@@ -75,7 +77,7 @@ export default function PlayerCardLink({ playerId, filled, theme, onShowBack }: 
   const fail = (e: { message?: string }) => { throw e; };
 
   const create = () => run(async () => {
-    const r = await supabase.rpc('player_card_link_create', { p: playerId, fields: draft });
+    const r = await supabase.rpc('player_card_link_create', { p: playerId, fields: wire(draft) });
     if (r.error) return fail(r.error);
     if (!alive.current) return;
     setConfirming(false);
@@ -83,7 +85,7 @@ export default function PlayerCardLink({ playerId, filled, theme, onShowBack }: 
     await load();
   });
   const save = () => run(async () => {
-    const r = await supabase.rpc('player_card_link_set', { p: playerId, fields: draft });
+    const r = await supabase.rpc('player_card_link_set', { p: playerId, fields: wire(draft) });
     if (r.error) return fail(r.error);
     if (alive.current) setNote(tr('Поля сохранены. Адрес ссылки не изменился.'));
     await load();

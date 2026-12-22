@@ -21,6 +21,8 @@ select is(
       'public_player_card',
       -- 0394: только код цвета клуба по действующей ссылке на карточку
       'public_card_color',
+      -- 0389: фото ребенка по действующей ссылке, только если родитель включил его
+      'public_card_photo',
       -- 0388: да/нет, показывать ли гостю фото этого клуба (нужна политике club_photos_guest_read)
       'club_photos_guest_ok')),
   '', 'гостю (anon) доступны только проверочные функции без данных');
@@ -49,6 +51,8 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         ('public.club_brand_color()'),
         -- 0394: код цвета клуба по действующему токену публичной карточки.
         ('public.public_card_color(text)'),
+        -- 0389: фото по действующему токену публичной карточки, только с согласия родителя в настройке ссылки.
+        ('public.public_card_photo(text)'),
         ('public.trainer_list(boolean)'), ('public.trainer_save(uuid,integer,text,uuid[])'),
         ('public.trainer_set_status(uuid,integer,text)'), ('public.trainer_account(text)'),
         ('public.trainer_link_user(uuid,integer,uuid)'),
