@@ -50,7 +50,7 @@ describe('вкладка «Посещаемость» (#924)', () => {
     fake.rpc.player_training_history = () => [];
     render(<PlayerAttendanceTab playerId="p1" />);
     await screen.findByText('Отмеченных тренировок за этот период нет');
-    fireEvent.click(screen.getByRole('tab', { name: 'Прошлый месяц' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Прошлый месяц' }));
     await waitFor(() => expect(calls()).toHaveLength(2));
     expect(calls()[1]).toEqual({ p: 'p1', p_from: prevMonthStart, p_to: prevMonthEnd });
   });
@@ -60,7 +60,7 @@ describe('вкладка «Посещаемость» (#924)', () => {
     fake.rpc.player_training_history_start = () => '2025-03-15';
     render(<PlayerAttendanceTab playerId="p1" />);
     await screen.findByText('Отмеченных тренировок за этот период нет');
-    fireEvent.click(screen.getByRole('tab', { name: 'Другой месяц' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Другой месяц' }));
     const year = await screen.findByLabelText('Год');
     expect(within(year).queryByRole('option', { name: '2019' })).toBeNull();
     fireEvent.change(screen.getByLabelText('Год'), { target: { value: '2025' } });
@@ -77,7 +77,7 @@ describe('вкладка «Посещаемость» (#924)', () => {
     fake.rpc.player_training_history_start = () => ({ data: null, error: { message: 'offline' } });
     render(<PlayerAttendanceTab playerId="p1" />);
     await screen.findByText('Отмеченных тренировок за этот период нет');
-    fireEvent.click(screen.getByRole('tab', { name: 'Другой месяц' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Другой месяц' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось определить первый месяц истории.');
     expect(screen.queryByLabelText('Год')).toBeNull();
     expect(calls()).toHaveLength(1);
@@ -86,7 +86,7 @@ describe('вкладка «Посещаемость» (#924)', () => {
     await screen.findByText('Отмеченных тренировок за этот период нет');
     expect(screen.queryByLabelText('Год')).toBeNull();
     expect(calls()).toHaveLength(1);
-    fireEvent.click(screen.getByRole('tab', { name: 'Прошлый месяц' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Прошлый месяц' }));
     await waitFor(() => expect(calls()[1]?.p_from).toBe(prevMonthStart));
   });
 
@@ -95,7 +95,7 @@ describe('вкладка «Посещаемость» (#924)', () => {
     fake.rpc.player_training_history = () => [tr(today, 'present')];
     render(<PlayerAttendanceTab playerId="p1" />);
     await screen.findByText('Отмеченных тренировок за этот период нет', {}, { timeout: 50 }).catch(() => null);
-    fireEvent.click(screen.getByRole('tab', { name: 'Вся история' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Вся история' }));
     await waitFor(() => expect(calls().at(-1)?.p_to).toBe(today));
     expect(calls().at(-1)?.p_from).toBe(shift(today, -399));
     const history = within(await screen.findByRole('region', { name: 'История тренировок' }));
@@ -111,7 +111,7 @@ describe('вкладка «Посещаемость» (#924)', () => {
     fake.rpc.player_training_history_start = () => ATTENDANCE_FLOOR;
     fake.rpc.player_training_history = () => [];
     render(<PlayerAttendanceTab playerId="p1" />);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Вся история' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Вся история' }));
     for (let i = 0; i < 12; i++) {
       const more = await screen.findByRole('button', { name: /Показать еще|Загружаю/ }).catch(() => null);
       if (!more || (more as HTMLButtonElement).disabled) { await new Promise(r => setTimeout(r, 20)); if (!screen.queryByRole('button', { name: 'Показать еще' })) break; continue; }
@@ -134,7 +134,7 @@ describe('вкладка «Посещаемость» (#924)', () => {
       return [tr(today, 'absent', { title: 'Свежий пропуск' })];
     };
     render(<PlayerAttendanceTab playerId="p1" />);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Вся история' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Вся история' }));
     fireEvent.click(await screen.findByRole('button', { name: /Не был/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Показать еще' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось загрузить посещаемость');
@@ -153,7 +153,7 @@ describe('вкладка «Посещаемость» (#924)', () => {
     fake.rpc.player_training_history = ({ p_to }: { p_to: string }) =>
       p_to === today ? [tr(today, 'absent')] : [];
     render(<PlayerAttendanceTab playerId="p1" />);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Вся история' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Вся история' }));
     const button = await screen.findByRole('button', { name: 'Показать еще' });
     const before = calls().length;
     fireEvent.click(button);
@@ -177,7 +177,7 @@ describe('вкладка «Посещаемость» (#924)', () => {
         return [tr(p_from, 'present', { title: p_from })];
       };
       render(<PlayerAttendanceTab playerId="p1" />);
-      fireEvent.click(await screen.findByRole('tab', { name: 'Другой месяц' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Другой месяц' }));
       await screen.findByText('2026-04-01');
       fireEvent.change(screen.getByLabelText('Год'), { target: { value: '2024' } });
       expect(screen.getByLabelText('Месяц')).toHaveValue('9');
@@ -195,7 +195,7 @@ describe('вкладка «Посещаемость» (#924)', () => {
       expect(screen.getByLabelText('Месяц')).toHaveValue('6');
       await screen.findByText('2026-06-01');
       expect(calls().at(-1)?.p_to).toBe('2026-06-20');
-      fireEvent.click(screen.getByRole('tab', { name: 'Прошлый месяц' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Прошлый месяц' }));
       await screen.findByText('2026-05-01');
     } finally { vi.useRealTimers(); }
   });
@@ -204,13 +204,13 @@ describe('вкладка «Посещаемость» (#924)', () => {
     fake.rpc.player_training_history_start = () => shift(today, -20);
     fake.rpc.player_training_history = () => [tr(today, 'present')];
     const { rerender } = render(<PlayerAttendanceTab playerId="p1" />);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Вся история' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Вся история' }));
     await screen.findByText('Вся история загружена');
     expect(screen.queryByRole('button', { name: 'Показать еще' })).toBeNull();
     fake.rpc.player_training_history_start = () => null;
     fake.rpc.player_training_history = () => [];
     rerender(<PlayerAttendanceTab playerId="p2" />);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Вся история' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Вся история' }));
     await screen.findByText('Отмеченных тренировок за этот период нет');
     expect(screen.queryByRole('button', { name: 'Показать еще' })).toBeNull();
   });
@@ -222,7 +222,7 @@ describe('вкладка «Посещаемость» (#924)', () => {
     fake.rpc.player_training_history = ({ p_to }: { p_to: string }) => p_to === today ? [tr(today, 'present')] :
       new Promise(r => { release = () => r([tr(first, 'absent', { title: 'Первое занятие' })]); });
     render(<PlayerAttendanceTab playerId="p1" />);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Вся история' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Вся история' }));
     const more = await screen.findByRole('button', { name: 'Показать еще' });
     fireEvent.click(more); fireEvent.click(more);
     expect(more).toHaveTextContent('Загружаю');
@@ -283,7 +283,7 @@ describe('переключатель периода (14.12)', () => {
   it('П9: четыре периода — две строки по две на телефоне (quad), а не три и одна (many)', async () => {
     fake.rpc.player_training_history = () => [];
     render(<PlayerAttendanceTab playerId="p1" />);
-    const tabs = await screen.findByRole('tablist', { name: 'Период' });
+    const tabs = await screen.findByRole('group', { name: 'Период' });
     expect(tabs.className).toContain('quad');
     expect(tabs.className).not.toContain('many');
   });

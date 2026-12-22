@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import { backStack } from '../nav/backStack';
@@ -109,11 +109,17 @@ describe('Перевод игрока в другую группу (0364)', () =
   });
   it('П7: системная «Назад» закрывает панель перевода, обработчик снимается', async () => {
     open();
+    const baseline = backStack().size();
     fireEvent.click(await screen.findByRole('button', { name: 'Перевести в другую группу' }));
-    const before = backStack().size();
-    expect(backStack().invoke()).toBe(true);
-    await waitFor(() => expect(screen.queryByLabelText('Новая группа')).toBeNull());
-    expect(backStack().size()).toBe(before - 1);
+    await waitFor(() => {
+      expect(screen.getByLabelText('Новая группа')).toBeInTheDocument();
+      expect(backStack().size()).toBe(baseline + 1);
+    });
+    act(() => { expect(backStack().invoke()).toBe(true); });
+    await waitFor(() => {
+      expect(screen.queryByLabelText('Новая группа')).toBeNull();
+      expect(backStack().size()).toBe(baseline);
+    });
   });
   it('П3: при несохраненных правках формы перевод недоступен', async () => {
     open();

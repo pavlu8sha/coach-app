@@ -1,0 +1,11 @@
+{
+  "contracts": {
+    "public.booking_weekend_preview()": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_booking_weekend_preview_test.sql"
+    }
+  },
+  "exceptions": []
+}

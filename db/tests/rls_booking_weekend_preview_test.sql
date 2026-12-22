@@ -1,17 +1,20 @@
 begin;
 create extension if not exists pgtap;
-select plan(18);
+select plan(31);
 create function pg_temp.id(s text) returns uuid language sql immutable as $$ select md5(s)::uuid $$;
 create function pg_temp.sw(s text) returns void language plpgsql as $$begin
   perform set_config('request.jwt.claims', json_build_object('sub', pg_temp.id(s), 'role', 'authenticated')::text, true);
 end$$;
 insert into clubs(id,name) select pg_temp.id(s),s from unnest(array['A','B']) s;
 insert into users(id,club_id,telegram_id,display_name,is_admin,notifications_enabled)
-select pg_temp.id(s), pg_temp.id(case when s in ('foreign','otheradmin') then 'B' else 'A' end),
-9800+row_number() over(),s,s in ('admin','otheradmin'),s<>'disabled'
-from unnest(array['admin','otheradmin','owner','normal','undecided','unsubscribed','disabled','revoked','foreign','booked','former']) s;
-insert into owner_private.grants(user_id,club_id,role) values(pg_temp.id('owner'),pg_temp.id('A'),'owner');
+select pg_temp.id(s), case when s='nulladmin' then null else pg_temp.id(case when s in ('foreign','otheradmin','wrongowner') then 'B' else 'A' end) end,
+9800+row_number() over(),s,s in ('admin','otheradmin','nulladmin'),s<>'disabled'
+from unnest(array['admin','otheradmin','owner','normal','undecided','unsubscribed','disabled','revoked','foreign','booked','former','nulladmin','coach','wrongowner','child']) s;
+insert into owner_private.grants(user_id,club_id,role) values(pg_temp.id('owner'),pg_temp.id('A'),'owner'),(pg_temp.id('wrongowner'),pg_temp.id('A'),'owner');
 insert into groups(id,club_id,name) values(pg_temp.id('team'),pg_temp.id('A'),'U10');
+update users set chosen_role='coach' where id=pg_temp.id('coach');
+update users set chosen_role='child' where id=pg_temp.id('child');
+insert into coach_groups(user_id,group_id) values(pg_temp.id('coach'),pg_temp.id('team'));
 insert into players(id,club_id,group_id,full_name,status)
 select pg_temp.id('p'||s),pg_temp.id('A'),pg_temp.id('team'),'Demo '||s,case when s='former' then 'inactive' else 'active' end
 from unnest(array['normal','sibling','undecided','unsubscribed','disabled','revoked','foreign','booked','former']) s;
@@ -43,11 +46,21 @@ select is((select provolatile::text from pg_proc where oid='public.booking_weeke
 set local role authenticated;
 select pg_temp.sw('undecided');
 select throws_ok($$select public.booking_weekend_preview()$$,'42501','forbidden','a parent cannot preview');
+select pg_temp.sw('nulladmin');
+select throws_ok($$select public.booking_weekend_preview()$$,'42501','forbidden','admin without explicit club denied');
+select pg_temp.sw('coach');
+select throws_ok($$select public.booking_weekend_preview()$$,'42501','forbidden','ordinary coach denied');
+select pg_temp.sw('child');
+select throws_ok($$select public.booking_weekend_preview()$$,'42501','forbidden','child denied');
+select pg_temp.sw('wrongowner');
+select throws_ok($$select public.booking_weekend_preview()$$,'42501','forbidden','owner of different club denied');
+select pg_temp.sw('missing');
+select throws_ok($$select public.booking_weekend_preview()$$,'42501','forbidden','nonexistent profile denied');
 select pg_temp.sw('admin');
 select is(public.booking_weekend_preview()->>'weekend_start',
  (date_trunc('week', statement_timestamp() at time zone 'Asia/Tbilisi')::date+5)::text,
  'cutoff follows Saturday in Asia/Tbilisi');
-select is((public.booking_weekend_preview()->>'enabled_count')::int,1,'only eligible parent with enabled preference; booked sibling does not hide eligible sibling');
+select is((public.booking_weekend_preview()->>'enabled_count')::int,1,'[public.booking_weekend_preview()] direct');
 select is((public.booking_weekend_preview()->>'unset_only_count')::int,1,'missing settings counted separately; one parent in two directions counted once');
 select is(jsonb_array_length(public.booking_weekend_preview()->'slots'),2,'no full, queued, past, next week or foreign slots');
 select is((select (item->>'free')::int from jsonb_array_elements(public.booking_weekend_preview()->'slots') item where item->>'direction'='ind_sun'),4,'session override minus current bookings');
@@ -57,7 +70,34 @@ select pg_temp.sw('owner');
 select is((public.booking_weekend_preview()->>'enabled_count')::int,1,'owner of current club sees same summary');
 select pg_temp.sw('otheradmin');
 select is(jsonb_array_length(public.booking_weekend_preview()->'slots'),1,'other club sees its own slot only');
+-- B's sole slot has five places; both available A slots have four. The exact
+-- shape and count distinguish the authorized club's rows, not just a count.
+select is((public.booking_weekend_preview()->'slots'->0) - 'starts_at',
+  '{"direction":"ind_sun","free":5}'::jsonb,'[public.booking_weekend_preview()] cross-club');
 select is(public.booking_weekend_preview()->>'notify_enabled','false','different club has its own switch');
+-- Each held temporary shadow fails closed even for the authorized actor.
+select pg_temp.sw('admin');
+create temporary table club_settings (fake int);
+select throws_ok($$select public.booking_weekend_preview()$$,'55000','booking preview temporary shadow','temporary club settings cannot falsify the club switch or capacity');
+select pg_temp.sw('undecided');
+select throws_ok($$select public.booking_weekend_preview()$$,'42501','forbidden','temporary shadow does not change actor authorization');
+drop table pg_temp.club_settings;
+select pg_temp.sw('admin');
+create temporary table individual_sessions (fake int);
+select throws_ok($$select public.booking_weekend_preview()$$,'55000','booking preview temporary shadow','temporary sessions cannot falsify availability');
+drop table pg_temp.individual_sessions;
+create temporary table individual_bookings (fake int);
+select throws_ok($$select public.booking_weekend_preview()$$,'55000','booking preview temporary shadow','temporary bookings cannot falsify free places');
+drop table pg_temp.individual_bookings;
+create temporary table extra_sessions (fake int);
+select throws_ok($$select public.booking_weekend_preview()$$,'55000','booking preview temporary shadow','temporary extra rowtype cannot alter nested helper');
+drop table pg_temp.extra_sessions;
+create temporary table extra_bookings (fake int);
+select throws_ok($$select public.booking_weekend_preview()$$,'55000','booking preview temporary shadow','other nested helper relation rejected');
+drop table pg_temp.extra_bookings;
+create temporary table preview_unrelated (fake int);
+select is((public.booking_weekend_preview()->>'enabled_count')::int,1,'unrelated temporary relation does not block preview');
+drop table pg_temp.preview_unrelated;
 reset role;
 update club_settings set value='off' where club_id=pg_temp.id('A') and key='booking.notify';
 set local role authenticated;select pg_temp.sw('admin');

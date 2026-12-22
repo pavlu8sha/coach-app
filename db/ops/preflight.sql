@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0364 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0411 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -7,6 +7,46 @@
 -- Статус описывает текущее состояние объектов, а не историю выполнения миграции.
 -- Не применяйте все NOT_APPLIED подряд: сначала проверьте зависимости и порядок миграций.
 with m(migration, applied) as (values
+  ('0324_camp_diary', coalesce((
+    exists(select from pg_namespace n where n.oid=to_regnamespace('diary')
+      and not has_schema_privilege('anon',n.oid,'usage,create')
+      and not has_schema_privilege('authenticated',n.oid,'usage,create')
+      and not has_schema_privilege('service_role',n.oid,'usage,create'))
+    and (select count(*)=14 from pg_class c where c.relnamespace=to_regnamespace('diary') and c.relkind='r')
+    and not exists(select from pg_proc p where p.pronamespace=to_regnamespace('diary') and
+      (has_function_privilege('anon',p.oid,'execute') or has_function_privilege('authenticated',p.oid,'execute') or has_function_privilege('service_role',p.oid,'execute')))
+    and (select count(*)=14 from pg_class c where c.relnamespace=to_regnamespace('diary') and c.relkind='r' and c.relrowsecurity
+      and not has_table_privilege('anon',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      and not has_table_privilege('authenticated',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      and not has_table_privilege('service_role',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'))
+    and (select count(*)=3 from pg_trigger t where t.tgrelid in (to_regclass('diary.audit'),to_regclass('diary.snapshots'),to_regclass('diary.publications'))
+      and t.tgname='immutable' and t.tgenabled='O' and t.tgfoid=to_regprocedure('diary.immutable()'))
+    and (select count(*)=6 from pg_proc p where p.oid in (to_regprocedure('public.camp_diary_list()'),
+      to_regprocedure('public.camp_diary_write(uuid,integer,uuid,text,jsonb)'),to_regprocedure('public.camp_diary_read(uuid)'),
+      to_regprocedure('public.camp_diary_family(uuid)'),to_regprocedure('public.camp_diary_consent(uuid,boolean)'),to_regprocedure('public.camp_diary_pending(uuid)'))
+      and p.prosecdef and p.proconfig=array['search_path=""'] and has_function_privilege('authenticated',p.oid,'execute')
+      and not has_function_privilege('anon',p.oid,'execute') and not has_function_privilege('service_role',p.oid,'execute'))
+    and exists(select from pg_proc p where p.oid=to_regprocedure('public.camp_diary_apply(uuid,text,date,text,text,uuid,boolean)')
+      and p.prosecdef and p.proconfig=array['search_path=""']
+      and not has_function_privilege('authenticated',p.oid,'execute') and not has_function_privilege('anon',p.oid,'execute')
+      and not has_function_privilege('service_role',p.oid,'execute'))
+    and exists(select from pg_proc where oid=to_regprocedure('public.camp_diary_list()')
+      and md5(replace(prosrc,chr(13)||chr(10),chr(10)))='816c164ab520feb26153f4c0bb1d3e48')
+    and exists(select from pg_proc where oid=to_regprocedure('public.camp_diary_family(uuid)')
+      and md5(replace(prosrc,chr(13)||chr(10),chr(10)))='35dd812497f3f6d71c53c9b3ac4bf40a')
+    and exists(select from pg_proc where oid=to_regprocedure('diary.eligible(uuid,uuid)') and proconfig=array['search_path=""'])
+    and exists(select from pg_proc where oid=to_regprocedure('diary.warning_summary(uuid)') and proconfig=array['search_path=""'])
+    and exists(select from pg_proc p where p.oid=to_regprocedure('public.renew_notifications(uuid,uuid)')
+      and p.prosecdef and p.proconfig=array['search_path=public']
+      and md5(replace(p.prosrc,chr(13)||chr(10),chr(10)))='735ac9600c10862d82cbe6fc4dac52af'
+      and has_function_privilege('service_role',p.oid,'execute') and not has_function_privilege('anon',p.oid,'execute')
+      and not has_function_privilege('authenticated',p.oid,'execute'))
+    and exists(select from pg_proc p where p.oid=to_regprocedure('public.renew_notifications_v2(uuid,uuid,bigint)')
+      and p.prosecdef and p.proconfig=array['search_path=""']
+      and md5(replace(p.prosrc,chr(13)||chr(10),chr(10)))='df3dd5e39bca5ad85d26636060582995'
+      and has_function_privilege('service_role',p.oid,'execute') and not has_function_privilege('anon',p.oid,'execute')
+      and not has_function_privilege('authenticated',p.oid,'execute'))
+  ),false)),
   ('0001_init',                    coalesce((to_regclass('public.clubs') is not null and to_regclass('public.players') is not null and to_regclass('public.groups') is not null), false)),
   ('0002_rls',                     coalesce((to_regprocedure('public.is_admin()') is not null), false)),
   ('0003_legacy_domains',          coalesce((to_regclass('public.equipment_orders') is not null and to_regclass('public.payments') is not null), false)),
@@ -198,6 +238,10 @@ with m(migration, applied) as (values
     and to_regprocedure('public.fee_player_cascade_guard()') is not null
     and coalesce((select not has_table_privilege('authenticated', c.oid, 'delete') from pg_class c where c.oid = to_regclass('public.players')), false)
   ), false)),
+  -- #1209: 0180 содержит только REVOKE. Без стандартных выдач Supabase
+  -- все 30 запретов могут выполняться уже на 0149. APPLIED означает, что
+  -- целевые права выполнены; по ACL нельзя установить историю запуска файла.
+  -- Не подменяем проверку прав номером соседней миграции.
   ('0180_function_acl', coalesce((
     select bool_and(case when to_regprocedure('public.' || s) is null then false
                          else not has_function_privilege('anon', to_regprocedure('public.' || s), 'execute') end)
@@ -553,6 +597,18 @@ with m(migration, applied) as (values
     and not has_function_privilege('authenticated', to_regprocedure('public.fee_pay_request_run(uuid,text,uuid,uuid[],numeric,date,text,text)'), 'execute')
   ), false)),
   ('0285_consent_lawyer_v2_en', coalesce(case when exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'consent_versions' and column_name = 'coach_contacts') then (xpath('/row/v/text()', query_to_xml('select (select count(*) = 2 from public.consent_versions where version in (''lawyer-2026-11-v2'', ''lawyer-2026-11-v2-en'') and active and coach_contacts) as v', false, true, '')))[1]::text = 'true' end, false)),
+  ('0327_club_dues_home_branch', exists (
+    select 1 from pg_catalog.pg_proc p where p.oid = pg_catalog.to_regprocedure('public.club_dues_home_branch()')
+     and (select pg_catalog.count(*) from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='club_dues_home_branch')=1
+     and p.prokind='f' and p.prolang=(select oid from pg_catalog.pg_language where lanname='sql')
+     and not p.prosecdef and p.provolatile='s' and not p.proretset and not p.proisstrict
+     and p.proconfig=array['search_path=""'] and p.prorettype='pg_catalog.jsonb'::pg_catalog.regtype
+     and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13),''),'UTF8')),'hex')='74c6fa3e1666b9ba2c3dabe1108917b290a6f0b550c500da8777503654fa80e7'
+     and pg_catalog.has_function_privilege('authenticated',p.oid,'execute')
+     and not pg_catalog.has_function_privilege('anon',p.oid,'execute') and not pg_catalog.has_function_privilege('service_role',p.oid,'execute')
+     and not exists (select from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+       where a.privilege_type='EXECUTE' and (a.grantor<>p.proowner or (a.grantee<>p.proowner and
+         (a.grantee is distinct from (select oid from pg_catalog.pg_roles where rolname='authenticated') or a.is_grantable)))))),
   ('0286_club_dues', coalesce((
     to_regprocedure('public.club_dues()') is not null
     and has_function_privilege('authenticated', to_regprocedure('public.club_dues()'), 'execute')
@@ -1060,13 +1116,69 @@ with m(migration, applied) as (values
       and p.prosrc like '%public.club_dues()%'
       and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
   ), false)),
-  ('0343_booking_weekend_preview', exists (
+  ('0386_trainer_log_names', coalesce((
+    exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'trainers' and column_name = 'log_name')
+    and (select count(*) = 3 from pg_proc p where p.oid in (to_regprocedure('public.trainer_names()'), to_regprocedure('public.trainer_options()'),
+      to_regprocedure('public.trainer_set_log_name(uuid,integer,text)'))
+      and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute')
+      and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute'))
+    and (select count(*) = 2 from pg_trigger t where t.tgenabled in ('O', 'A') and not t.tgisinternal
+      and ((t.tgrelid = to_regclass('public.training_log') and t.tgfoid = to_regprocedure('public.training_log_guard_duplicate()'))
+        or (t.tgrelid = to_regclass('public.trainers') and t.tgfoid = to_regprocedure('public.trainers_log_name_default()'))))
+    and (select count(*) = 2 from pg_proc p where p.oid in (to_regprocedure('public.tl_add(date,text,text,text,time,time,text,boolean)'),
+      to_regprocedure('public.tl_confirm(date,text,text,time,time,text,text[])'))
+      and p.prosecdef and p.prosrc like '%public.tl_event_lock%' and p.prosrc like '%public.tl_legacy_admin_club%'
+      and not has_function_privilege('anon', p.oid, 'execute'))
+  ), false)),
+  ('0365_guardian_coverage', exists (
+    select from pg_catalog.pg_proc p where p.oid = pg_catalog.to_regprocedure('public.guardian_coverage()')
+      and (select pg_catalog.count(*) from pg_catalog.pg_proc
+        where pronamespace = 'public'::pg_catalog.regnamespace and proname = 'guardian_coverage') = 1
+      and p.prokind = 'f' and p.prosecdef and p.provolatile = 's' and not p.proretset and not p.proisstrict
+      and p.prolang = (select oid from pg_catalog.pg_language where lanname = 'plpgsql')
+      and p.proconfig = array['search_path=""'] and p.prorettype = 'pg_catalog.jsonb'::pg_catalog.regtype
+      and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc, pg_catalog.chr(13), ''), 'UTF8')), 'hex') = '63a9193c5995c977ed47b96b4e3505c9c564ac033817b5fa6e0d05ff50f20bbc'
+      and pg_catalog.has_function_privilege('authenticated', p.oid, 'execute')
+      and not pg_catalog.has_function_privilege('anon', p.oid, 'execute')
+      and not pg_catalog.has_function_privilege('service_role', p.oid, 'execute')
+      and not exists (
+        select from pg_catalog.aclexplode(coalesce(p.proacl, pg_catalog.acldefault('f', p.proowner))) a
+        where a.privilege_type = 'EXECUTE' and (a.grantor <> p.proowner or
+          (a.grantee <> p.proowner and (a.grantee is distinct from
+            (select oid from pg_catalog.pg_roles where rolname = 'authenticated') or a.is_grantable))))
+  )),
+  ('0343_booking_weekend_preview', (pg_catalog.to_regprocedure('public.current_user_id()') is not null
+      and pg_catalog.to_regprocedure('owner_private.is_owner(uuid)') is not null
+      and pg_catalog.to_regprocedure('public.booking_notify_enabled(uuid)') is not null
+      and pg_catalog.to_regprocedure('public.parent_access_ok(uuid,uuid)') is not null
+      and pg_catalog.to_regprocedure('public.consent_new_model_for(uuid,uuid)') is not null
+      and pg_catalog.to_regprocedure('public.has_consent(uuid,uuid,text)') is not null
+      and pg_catalog.to_regprocedure('public.consent_current_version(text)') is not null
+      and pg_catalog.to_regprocedure('public.ind_cap(uuid,boolean)') is not null
+      and pg_catalog.to_regprocedure('public.ind_session_cap(uuid)') is not null
+      and pg_catalog.to_regprocedure('public.waitlist_state(text,uuid)') is not null
+      and pg_catalog.to_regclass('public.notification_prefs') is not null
+      and pg_catalog.to_regclass('public.users') is not null
+      and pg_catalog.to_regclass('public.clubs') is not null
+      and pg_catalog.to_regclass('public.club_settings') is not null
+      and pg_catalog.to_regclass('public.individual_sessions') is not null
+      and pg_catalog.to_regclass('public.individual_bookings') is not null
+      and pg_catalog.to_regclass('public.extra_sessions') is not null
+      and pg_catalog.to_regclass('public.extra_bookings') is not null
+      and pg_catalog.to_regclass('public.players') is not null
+      and pg_catalog.to_regclass('public.player_guardians') is not null
+      and pg_catalog.to_regclass('public.parental_consents') is not null
+      and pg_catalog.to_regclass('public.parental_consent_events') is not null
+      and pg_catalog.to_regclass('public.consent_test_parents') is not null
+      and pg_catalog.to_regclass('public.consent_doc_versions') is not null
+      and pg_catalog.to_regclass('owner_private.grants') is not null
+      and pg_catalog.to_regclass('public.booking_waitlist') is not null and exists (
     select from pg_catalog.pg_proc p
     where p.oid=pg_catalog.to_regprocedure('public.booking_weekend_preview()')
       and p.prosecdef and p.provolatile='s' and p.proconfig=array['search_path=""']
       and p.prokind='f' and p.prolang=(select oid from pg_catalog.pg_language where lanname='plpgsql')
       and not p.proisstrict and not p.proretset and p.prorettype='pg_catalog.jsonb'::pg_catalog.regtype
-      and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13),''),'UTF8')),'hex')='204ac7c46a51766214c9286d6d1eb90c56e9c9aa695157df465918bd3994635d'
+      and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)),'UTF8')),'hex')='5ef661e63298fce016eab56c41259b1e44e2aa79035d06f3c83185818365fb60'
       and (select count(*) from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='booking_weekend_preview')=1
       and pg_catalog.has_function_privilege('authenticated',p.oid,'execute')
       and not pg_catalog.has_function_privilege('anon',p.oid,'execute')
@@ -1075,7 +1187,7 @@ with m(migration, applied) as (values
         select from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
         where a.privilege_type='EXECUTE' and (a.grantor<>p.proowner or (a.grantee<>p.proowner and
           (a.grantee is distinct from (select oid from pg_catalog.pg_roles where rolname='authenticated') or a.is_grantable))))
-  )),
+  ))),
   ('0364_player_transfer_group', (
     (select count(*) from pg_catalog.pg_proc z where z.pronamespace='public'::pg_catalog.regnamespace
       and z.proname in ('player_transfer_group','player_save_group_checked')) = 2
@@ -1102,6 +1214,22 @@ with m(migration, applied) as (values
       )
     )
   )),
+  ('0355_parents_roster_links', exists (
+    select from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.parents_roster_snapshot()')
+      and (select pg_catalog.count(*) from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='parents_roster_snapshot')=1
+      and pg_catalog.to_regprocedure('public.parents_roster_links()') is null
+      and p.prokind='f' and p.prolang=(select oid from pg_catalog.pg_language where lanname='plpgsql')
+      and p.prosecdef and p.provolatile='s' and not p.proretset and not p.proisstrict
+      and p.proconfig=array['search_path=""'] and p.prorettype='pg_catalog.jsonb'::pg_catalog.regtype
+      and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13),''),'UTF8')),'hex')='5910d9eedd880163329dabafe0b9900a913f8c7028e30b77809a6b320bb2b886'
+      and pg_catalog.has_function_privilege('authenticated',p.oid,'execute')
+      and not pg_catalog.has_function_privilege('anon',p.oid,'execute')
+      and not pg_catalog.has_function_privilege('service_role',p.oid,'execute')
+      and not exists (
+        select from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+        where a.privilege_type='EXECUTE' and (a.grantor<>p.proowner or (a.grantee<>p.proowner and
+          (a.grantee is distinct from (select oid from pg_catalog.pg_roles where rolname='authenticated') or a.is_grantable))))
+  )),
   ('0356_coach_today_club_match', exists (
     select from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.coach_today_club_match()')
       and (select pg_catalog.count(*) from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='coach_today_club_match')=1
@@ -1122,6 +1250,124 @@ with m(migration, applied) as (values
       and p.prosecdef and p.proconfig = array['search_path=""'] and 'children' = any(p.proargnames)
       and p.prosrc like '%public.player_guardians%'
       and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+  ), false)),
+  ('0385_club_brand_color', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_brand_color()')
+      and p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%brand.color%'
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_setting_history_key(text)') and p.prosrc like '%brand.color%')
+    and exists (select 1 from pg_constraint c where c.conrelid = to_regclass('public.club_settings') and c.conname = 'club_settings_brand_color')
+  ), false)),
+  ('0390_training_absences', coalesce((
+    to_regclass('public.training_absences') is not null
+    and exists (select 1 from pg_class c where c.oid = to_regclass('public.training_absences') and c.relrowsecurity
+      and not has_table_privilege('authenticated', c.oid, 'select') and not has_table_privilege('authenticated', c.oid, 'insert') and not has_table_privilege('anon', c.oid, 'select'))
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.training_absence_set(uuid,date,date,boolean)'),
+          to_regprocedure('public.training_absence_days(uuid,date,date)'), to_regprocedure('public.group_absences_on_date(uuid,date)'))
+        and p.prosecdef and p.proconfig = array['search_path=""']
+        and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 3
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.training_day_start(uuid,date)'), to_regprocedure('public.training_absence_until(uuid,date)'))
+        and p.prosecdef and p.proconfig = array['search_path=""'] and not has_function_privilege('authenticated', p.oid, 'execute')) = 2
+  ), false)),
+  ('0391_missed_trainings', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.missed_trainings_list()') and p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+  ), false)),
+  ('0410_payment_method_cash_guard', coalesce((
+      exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.payment_set_method(uuid,text,text)') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='2df96570f62785f4ce3f4ac959301536' and p.prosecdef and p.proconfig=array['search_path=""'] and p.provolatile='v' and p.prorettype='pg_catalog.jsonb'::pg_catalog.regtype)
+      and exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.payments_check_cancel()') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='9efa6eba6b485fa0396aee9e350a7c87' and not p.prosecdef and p.proconfig=array['search_path=""'] and p.provolatile='v' and p.prorettype='pg_catalog.trigger'::pg_catalog.regtype) and
+      coalesce(pg_catalog.has_function_privilege('authenticated',pg_catalog.to_regprocedure('public.payment_set_method(uuid,text,text)'),'execute'),false)
+      and not coalesce(pg_catalog.has_function_privilege('anon',pg_catalog.to_regprocedure('public.payment_set_method(uuid,text,text)'),'execute'),true)
+      and not coalesce(pg_catalog.has_function_privilege('service_role',pg_catalog.to_regprocedure('public.payment_set_method(uuid,text,text)'),'execute'),true)
+      and not coalesce(pg_catalog.has_table_privilege('authenticated',pg_catalog.to_regclass('public.payments'),'update'),true)
+      and not exists (select 1 from pg_catalog.pg_proc p, pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) acl
+          where p.oid=pg_catalog.to_regprocedure('public.payment_set_method(uuid,text,text)') and acl.privilege_type='EXECUTE' and
+          (acl.grantor<>p.proowner or (acl.grantee<>p.proowner and (acl.grantee is distinct from (select oid from pg_catalog.pg_roles where rolname='authenticated') or acl.is_grantable)))) and
+      exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.cash_refund_issue(text,uuid,numeric,text,uuid)') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='fde17186afcd086f1bda9b7ccbb03796' and p.prosecdef and p.proconfig=array['search_path=""']) and
+      exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.cash_handover_create(jsonb,text,uuid)') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='fbd16f6c864058841d64d49b9547f81a' and p.prosecdef and p.proconfig=array['search_path=""']) and
+      exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.cash_handover_cancel(uuid,uuid)') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='eaa00c0314b8372e701094f400a793c0' and p.prosecdef and p.proconfig=array['search_path=""']) and
+      exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.cash_handover_decide(uuid,boolean,jsonb,text,uuid)') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='e1cd29558f5acf906a5912e6fc5096e3' and p.prosecdef and p.proconfig=array['search_path=""']) and
+      exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.cash_handover_assign(text,uuid,uuid,text)') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='726dab396c29e6f526757eb45a1c344e' and p.prosecdef and p.proconfig=array['search_path=""']) and
+      exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.cash_refund_void(uuid,text,uuid)') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='f16c43d1030f8c33b34e5685fe3eac29' and p.prosecdef and p.proconfig=array['search_path=""']) and
+      exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.cash_settlement_overview()') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='3662c38aa69176c65017d0703b4557e3' and p.prosecdef and p.proconfig=array['search_path=""']) and
+      exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.club_event_current_club()') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='498ec5ee8bd2fdee12e40f8adf20946b' and p.prosecdef and p.proconfig=array['search_path=""']) and
+      pg_catalog.to_regclass('owner_private.cash_handover_items') is not null and
+      pg_catalog.to_regclass('owner_private.cash_holder_assignments') is not null and
+      pg_catalog.to_regclass('owner_private.cash_refund_allocations') is not null and
+      pg_catalog.to_regclass('owner_private.cash_settlement_entries') is not null and
+      exists (select 1 from pg_catalog.pg_trigger t where t.tgrelid=pg_catalog.to_regclass('public.payments') and t.tgname='payments_check_cancel' and t.tgfoid=pg_catalog.to_regprocedure('public.payments_check_cancel()') and t.tgenabled in ('O','A') and not t.tgisinternal and t.tgtype=7 and t.tgqual is null and t.tgnargs=0) and
+      exists (select 1 from pg_catalog.pg_trigger t where t.tgrelid=pg_catalog.to_regclass('public.payments') and t.tgname='payments_intake_branch' and t.tgfoid=pg_catalog.to_regprocedure('public.payments_set_intake_branch()') and t.tgenabled in ('O','A') and not t.tgisinternal and t.tgtype=7 and t.tgqual is null and t.tgnargs=0) and
+      exists (select 1 from pg_catalog.pg_trigger t where t.tgrelid=pg_catalog.to_regclass('public.payments') and t.tgname='payments_history_audit' and t.tgfoid=pg_catalog.to_regprocedure('public.payment_history_audit()') and t.tgenabled in ('O','A') and not t.tgisinternal and t.tgtype=17 and t.tgqual is null and t.tgnargs=0) and
+      exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.payment_history_audit()') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='b1529c2450a503cd990778cb8ce65d31' and p.prosecdef and p.proconfig=array['search_path=public'] and p.provolatile='v' and p.prorettype='pg_catalog.trigger'::pg_catalog.regtype)
+  ),false)),
+  ('0392_child_month', coalesce((
+    exists (select 1 from pg_class c where c.oid = to_regclass('public.player_month_notes') and c.relrowsecurity
+      and not has_table_privilege('authenticated', c.oid, 'select') and not has_table_privilege('authenticated', c.oid, 'insert') and not has_table_privilege('anon', c.oid, 'select'))
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.month_notes_list(uuid,date)'),
+          to_regprocedure('public.month_note_set(uuid,date,text)'), to_regprocedure('public.child_month_summary(uuid,date)'))
+        and p.prosecdef and p.proconfig = array['search_path=""']
+        and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 3
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.month_note_access(uuid)') and p.prosecdef and not has_function_privilege('authenticated', p.oid, 'execute'))
+  ), false)),
+  ('0411_coach_squad_read', coalesce((
+    exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.coach_squad(uuid,uuid)')
+      and (select pg_catalog.count(*) from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='coach_squad')=1
+      and p.prokind='f' and p.prolang=(select oid from pg_catalog.pg_language where lanname='plpgsql')
+      and p.prosecdef and p.provolatile='s' and not p.proretset and not p.proisstrict
+      and p.proconfig=array['search_path=""'] and p.prorettype='pg_catalog.jsonb'::pg_catalog.regtype
+      and p.proargnames=array['g','p'] and p.pronargdefaults=1
+      and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13),''),'UTF8')),'hex')='a70038efefd80a5dff11e2589323b01edaf7090fd4534b429a8cc9f6bdb132be'
+      and pg_catalog.has_function_privilege('authenticated',p.oid,'execute')
+      and not pg_catalog.has_function_privilege('anon',p.oid,'execute')
+      and not pg_catalog.has_function_privilege('service_role',p.oid,'execute')
+      and not exists (
+        select from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+        where a.privilege_type='EXECUTE' and (a.grantor<>p.proowner or (a.grantee<>p.proowner and
+          (a.grantee is distinct from (select oid from pg_catalog.pg_roles where rolname='authenticated') or a.is_grantable)))))
+  ), false)),
+  ('0405_equipment_product_identity', coalesce((
+    exists (select 1 from pg_class c where c.oid = to_regclass('public.equipment_products')
+      and c.relkind = 'r' and c.relrowsecurity and not c.relforcerowsecurity
+      and not has_table_privilege('anon', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      and not has_table_privilege('authenticated', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      and not has_table_privilege('service_role', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      and not exists (select 1 from aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a where a.grantee = 0)
+      and not exists (select 1 from pg_policy p where p.polrelid = c.oid)
+      and not exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attnum > 0
+        and not a.attisdropped and coalesce(cardinality(a.attacl), 0) > 0))
+    and (select count(*) from pg_constraint c where c.conrelid = to_regclass('public.equipment_products') and c.convalidated
+      and ((c.contype = 'p' and pg_get_constraintdef(c.oid) = 'PRIMARY KEY (id)')
+        or (c.contype = 'u' and c.conname = 'equipment_products_club_key_unique' and pg_get_constraintdef(c.oid) = 'UNIQUE (club_id, catalog_key)')
+        or (c.contype = 'u' and c.conname = 'equipment_products_club_id_unique' and pg_get_constraintdef(c.oid) = 'UNIQUE (club_id, id)')
+        or (c.contype = 'f' and c.confrelid = to_regclass('public.clubs') and c.confdeltype = 'c'
+          and c.conkey = array[(select a.attnum from pg_attribute a where a.attrelid=c.conrelid and a.attname='club_id' and not a.attisdropped)]::smallint[]
+          and c.confkey = array[(select a.attnum from pg_attribute a where a.attrelid=c.confrelid and a.attname='id' and not a.attisdropped)]::smallint[]))) = 4
+    and exists (select 1 from pg_attrdef d join pg_attribute a on a.attrelid = d.adrelid and a.attnum = d.adnum
+      where d.adrelid = to_regclass('public.equipment_products') and a.attname = 'id' and not a.attisdropped
+      and pg_get_expr(d.adbin, d.adrelid) in ('gen_random_uuid()', 'pg_catalog.gen_random_uuid()'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.equipment_product_identity_sync()')
+      and p.proowner = (select c.relowner from pg_class c where c.oid = to_regclass('public.equipment_products'))
+      and p.prosecdef and p.prorettype = 'trigger'::regtype and p.proconfig = array['search_path=""']
+      and md5(p.prosrc) = 'e0b28f52d476a5842806ec6e0b224dda'
+      and not has_function_privilege('anon', p.oid, 'execute')
+      and not has_function_privilege('authenticated', p.oid, 'execute')
+      and not has_function_privilege('service_role', p.oid, 'execute')
+      and not exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0))
+    and exists (select 1 from pg_trigger t where t.tgrelid = to_regclass('public.equipment_catalog')
+      and t.tgname = 'equipment_product_identity_sync' and t.tgfoid = to_regprocedure('public.equipment_product_identity_sync()')
+      and not t.tgisinternal and t.tgenabled = 'O' and t.tgtype = 21
+      and t.tgqual is null and t.tgnargs = 0 and t.tgconstraint = 0
+      and t.tgattr::text = (select string_agg(a.attnum::text, ' ' order by case a.attname when 'club_id' then 0 else 1 end)
+        from pg_attribute a where a.attrelid = t.tgrelid and a.attname in ('club_id', 'kit') and not a.attisdropped))
+    and case when
+       (select count(*) from pg_attribute a where a.attrelid = to_regclass('public.equipment_products') and a.attnotnull and not a.attisdropped
+        and ((a.attname in ('id','club_id') and a.atttypid = 'uuid'::regtype) or (a.attname = 'catalog_key' and a.atttypid = 'text'::regtype))) = 3
+       and (select count(*) from pg_attribute a where a.attrelid = to_regclass('public.equipment_catalog') and not a.attisdropped
+        and ((a.attname = 'club_id' and a.atttypid = 'uuid'::regtype) or (a.attname = 'kit' and a.atttypid = 'text'::regtype))) = 2
+      then coalesce((xpath('/row/v/text()', query_to_xml(
+        'select not exists (select 1 from public.equipment_catalog c where not exists (select 1 from public.equipment_products p where p.club_id = c.club_id and p.catalog_key = c.kit)) as v',
+        false, true, '')))[1]::text = 'true', false)
+      else false end
   ), false))
 ),
 overrides(migration, status) as (
@@ -1154,6 +1400,62 @@ overrides(migration, status) as (
     when (select count(*) from pg_proc where pronamespace='public'::regnamespace and proname='coach_workspace') <> 0 then 'UNKNOWN'
     else 'NOT_APPLIED'
   end
+  union all select '0365_guardian_coverage', case
+    when coalesce((select applied from m where migration = '0365_guardian_coverage'), false) then 'APPLIED'
+    when exists (select from pg_catalog.pg_proc where pronamespace = 'public'::pg_catalog.regnamespace and proname = 'guardian_coverage') then 'UNKNOWN'
+    else 'NOT_APPLIED' end
+  union all select '0405_equipment_product_identity', case
+    when coalesce((select applied from m where migration='0405_equipment_product_identity'), false) then 'APPLIED'
+    when to_regclass('public.equipment_products') is not null
+      or to_regprocedure('public.equipment_product_identity_sync()') is not null
+      or exists (select 1 from pg_trigger t where t.tgrelid = to_regclass('public.equipment_catalog') and t.tgname = 'equipment_product_identity_sync') then 'UNKNOWN'
+    else 'NOT_APPLIED' end
+  union all select '0410_payment_method_cash_guard', case
+    when coalesce((select applied from m where migration='0410_payment_method_cash_guard'),false) then 'APPLIED'
+    when pg_catalog.to_regprocedure('public.payment_set_method(uuid,text,text)') is not null
+      and pg_catalog.to_regprocedure('public.payments_check_cancel()') is not null
+      and pg_catalog.to_regprocedure('public.cash_settlement_overview()') is not null
+      and pg_catalog.to_regprocedure('public.payments_set_intake_branch()') is not null
+      and not coalesce((
+      ((exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.payment_set_method(uuid,text,text)') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='ff4c5f375fe8d417e2f06db6008c4d74' and p.prosecdef and p.proconfig=array['search_path=public'] and p.provolatile='v' and p.prorettype='pg_catalog.jsonb'::pg_catalog.regtype)
+      and exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.payments_check_cancel()') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='0053caa5ac45202b237f888661b31d2a' and not p.prosecdef and p.proconfig=array['search_path=public'] and p.provolatile='v' and p.prorettype='pg_catalog.trigger'::pg_catalog.regtype)) or (exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.payment_set_method(uuid,text,text)') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='2df96570f62785f4ce3f4ac959301536' and p.prosecdef and p.proconfig=array['search_path=""'] and p.provolatile='v' and p.prorettype='pg_catalog.jsonb'::pg_catalog.regtype)
+      and exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.payments_check_cancel()') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='9efa6eba6b485fa0396aee9e350a7c87' and not p.prosecdef and p.proconfig=array['search_path=""'] and p.provolatile='v' and p.prorettype='pg_catalog.trigger'::pg_catalog.regtype)))
+      and coalesce(pg_catalog.has_function_privilege('authenticated',pg_catalog.to_regprocedure('public.payment_set_method(uuid,text,text)'),'execute'),false)
+      and not coalesce(pg_catalog.has_function_privilege('anon',pg_catalog.to_regprocedure('public.payment_set_method(uuid,text,text)'),'execute'),true)
+      and (not coalesce(pg_catalog.has_function_privilege('service_role',pg_catalog.to_regprocedure('public.payment_set_method(uuid,text,text)'),'execute'),true)
+        or exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.payment_set_method(uuid,text,text)') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='ff4c5f375fe8d417e2f06db6008c4d74'))
+      and not coalesce(pg_catalog.has_table_privilege('authenticated',pg_catalog.to_regclass('public.payments'),'update'),true)
+      and not exists (select 1 from pg_catalog.pg_proc p, pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) acl
+          where p.oid=pg_catalog.to_regprocedure('public.payment_set_method(uuid,text,text)') and acl.privilege_type='EXECUTE' and
+          (acl.grantor<>p.proowner or (acl.grantee<>p.proowner and (acl.grantee not in (select oid from pg_catalog.pg_roles where rolname in ('authenticated','service_role')) or acl.is_grantable)))) and
+      exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.cash_refund_issue(text,uuid,numeric,text,uuid)') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='fde17186afcd086f1bda9b7ccbb03796' and p.prosecdef and p.proconfig=array['search_path=""']) and
+      exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.cash_handover_create(jsonb,text,uuid)') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='fbd16f6c864058841d64d49b9547f81a' and p.prosecdef and p.proconfig=array['search_path=""']) and
+      exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.cash_handover_cancel(uuid,uuid)') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='eaa00c0314b8372e701094f400a793c0' and p.prosecdef and p.proconfig=array['search_path=""']) and
+      exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.cash_handover_decide(uuid,boolean,jsonb,text,uuid)') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='e1cd29558f5acf906a5912e6fc5096e3' and p.prosecdef and p.proconfig=array['search_path=""']) and
+      exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.cash_handover_assign(text,uuid,uuid,text)') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='726dab396c29e6f526757eb45a1c344e' and p.prosecdef and p.proconfig=array['search_path=""']) and
+      exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.cash_refund_void(uuid,text,uuid)') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='f16c43d1030f8c33b34e5685fe3eac29' and p.prosecdef and p.proconfig=array['search_path=""']) and
+      exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.cash_settlement_overview()') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='3662c38aa69176c65017d0703b4557e3' and p.prosecdef and p.proconfig=array['search_path=""']) and
+      exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.club_event_current_club()') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='498ec5ee8bd2fdee12e40f8adf20946b' and p.prosecdef and p.proconfig=array['search_path=""']) and
+      pg_catalog.to_regclass('owner_private.cash_handover_items') is not null and
+      pg_catalog.to_regclass('owner_private.cash_holder_assignments') is not null and
+      pg_catalog.to_regclass('owner_private.cash_refund_allocations') is not null and
+      pg_catalog.to_regclass('owner_private.cash_settlement_entries') is not null and
+      exists (select 1 from pg_catalog.pg_trigger t where t.tgrelid=pg_catalog.to_regclass('public.payments') and t.tgname='payments_check_cancel' and t.tgfoid=pg_catalog.to_regprocedure('public.payments_check_cancel()') and t.tgenabled in ('O','A') and not t.tgisinternal and t.tgtype=7 and t.tgqual is null and t.tgnargs=0) and
+      exists (select 1 from pg_catalog.pg_trigger t where t.tgrelid=pg_catalog.to_regclass('public.payments') and t.tgname='payments_intake_branch' and t.tgfoid=pg_catalog.to_regprocedure('public.payments_set_intake_branch()') and t.tgenabled in ('O','A') and not t.tgisinternal and t.tgtype=7 and t.tgqual is null and t.tgnargs=0) and
+      exists (select 1 from pg_catalog.pg_trigger t where t.tgrelid=pg_catalog.to_regclass('public.payments') and t.tgname='payments_history_audit' and t.tgfoid=pg_catalog.to_regprocedure('public.payment_history_audit()') and t.tgenabled in ('O','A') and not t.tgisinternal and t.tgtype=17 and t.tgqual is null and t.tgnargs=0) and
+      exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.payment_history_audit()') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='b1529c2450a503cd990778cb8ce65d31' and p.prosecdef and p.proconfig=array['search_path=public'] and p.provolatile='v' and p.prorettype='pg_catalog.trigger'::pg_catalog.regtype)
+      ),false) then 'UNKNOWN'
+    when (pg_catalog.to_regprocedure('public.payment_set_method(uuid,text,text)') is null or exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.payment_set_method(uuid,text,text)') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='ff4c5f375fe8d417e2f06db6008c4d74'))
+      and (pg_catalog.to_regprocedure('public.payments_check_cancel()') is null or exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.payments_check_cancel()') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='0053caa5ac45202b237f888661b31d2a'))
+      then 'NOT_APPLIED'
+    else 'UNKNOWN' end
+  union all select '0324_camp_diary', case
+    when coalesce((select applied from m where migration='0324_camp_diary'), false) then 'APPLIED'
+    when to_regnamespace('diary') is not null
+      or to_regprocedure('public.camp_diary_read(uuid)') is not null
+      or to_regprocedure('public.camp_diary_write(uuid,integer,uuid,text,jsonb)') is not null
+      or to_regprocedure('public.renew_notifications_v2(uuid,uuid,bigint)') is not null then 'UNKNOWN'
+    else 'NOT_APPLIED' end
   union all select '0343_booking_weekend_preview', case
     when coalesce((select applied from m where migration='0343_booking_weekend_preview'),false) then 'APPLIED'
     when exists (select from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace

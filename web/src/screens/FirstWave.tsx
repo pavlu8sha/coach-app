@@ -106,7 +106,7 @@ export default function FirstWave() {
   return (
     <>
       <p className="muted">{tr('Дети, чьим родителям включаются уведомления о записи по направлению. Выбор самого родителя в профиле не перезаписывается.')}</p>
-      <Segmented label={tr('Направление')} value={dir} onChange={v => { setDir(v); setMsg(null); }} items={DIRS} />
+      <Segmented mode="filter" label={tr('Направление')} value={dir} onChange={v => { setDir(v); setMsg(null); }} items={DIRS} />
       {msg && <p className={msg.ok ? 'muted' : 'error'} role="status">{msg.text}</p>}
       <h3>{tr('В списке ({n})', { n: mine.length })}</h3>
       {mine.length === 0 ? <p className="muted">{tr('Пока никого.')}</p> : mine.map(r => (

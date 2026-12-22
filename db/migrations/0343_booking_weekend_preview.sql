@@ -3,6 +3,34 @@
 begin;
 do $guard$
 begin
+  if not (pg_catalog.to_regprocedure('public.current_user_id()') is not null
+      and pg_catalog.to_regprocedure('owner_private.is_owner(uuid)') is not null
+      and pg_catalog.to_regprocedure('public.booking_notify_enabled(uuid)') is not null
+      and pg_catalog.to_regprocedure('public.parent_access_ok(uuid,uuid)') is not null
+      and pg_catalog.to_regprocedure('public.consent_new_model_for(uuid,uuid)') is not null
+      and pg_catalog.to_regprocedure('public.has_consent(uuid,uuid,text)') is not null
+      and pg_catalog.to_regprocedure('public.consent_current_version(text)') is not null
+      and pg_catalog.to_regprocedure('public.ind_cap(uuid,boolean)') is not null
+      and pg_catalog.to_regprocedure('public.ind_session_cap(uuid)') is not null
+      and pg_catalog.to_regprocedure('public.waitlist_state(text,uuid)') is not null
+      and pg_catalog.to_regclass('public.notification_prefs') is not null
+      and pg_catalog.to_regclass('public.users') is not null
+      and pg_catalog.to_regclass('public.clubs') is not null
+      and pg_catalog.to_regclass('public.club_settings') is not null
+      and pg_catalog.to_regclass('public.individual_sessions') is not null
+      and pg_catalog.to_regclass('public.individual_bookings') is not null
+      and pg_catalog.to_regclass('public.extra_sessions') is not null
+      and pg_catalog.to_regclass('public.extra_bookings') is not null
+      and pg_catalog.to_regclass('public.players') is not null
+      and pg_catalog.to_regclass('public.player_guardians') is not null
+      and pg_catalog.to_regclass('public.parental_consents') is not null
+      and pg_catalog.to_regclass('public.parental_consent_events') is not null
+      and pg_catalog.to_regclass('public.consent_test_parents') is not null
+      and pg_catalog.to_regclass('public.consent_doc_versions') is not null
+      and pg_catalog.to_regclass('owner_private.grants') is not null
+      and pg_catalog.to_regclass('public.booking_waitlist') is not null) then
+    raise exception '0343 requires booking, consent, owner and capacity dependencies' using errcode='55000';
+  end if;
   if exists (select from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace
       and proname='booking_weekend_preview') then
     raise exception '0343 refuses a preexisting booking_weekend_preview' using errcode='55000';
@@ -11,14 +39,54 @@ end $guard$;
 create function public.booking_weekend_preview() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare
-  c uuid := public.club_event_current_club();
+  actor uuid := public.current_user_id();
+  c uuid;
+  actor_admin boolean;
   local_now timestamp := statement_timestamp() at time zone 'Asia/Tbilisi';
   saturday date := date_trunc('week', local_now)::date + 5;
   club_notify_on boolean;
   result jsonb;
 begin
-  if c is null or public.current_user_id() is null or not (public.is_admin() or owner_private.is_owner(c)) then
+  if not (pg_catalog.to_regprocedure('public.current_user_id()') is not null
+      and pg_catalog.to_regprocedure('owner_private.is_owner(uuid)') is not null
+      and pg_catalog.to_regprocedure('public.booking_notify_enabled(uuid)') is not null
+      and pg_catalog.to_regprocedure('public.parent_access_ok(uuid,uuid)') is not null
+      and pg_catalog.to_regprocedure('public.consent_new_model_for(uuid,uuid)') is not null
+      and pg_catalog.to_regprocedure('public.has_consent(uuid,uuid,text)') is not null
+      and pg_catalog.to_regprocedure('public.consent_current_version(text)') is not null
+      and pg_catalog.to_regprocedure('public.ind_cap(uuid,boolean)') is not null
+      and pg_catalog.to_regprocedure('public.ind_session_cap(uuid)') is not null
+      and pg_catalog.to_regprocedure('public.waitlist_state(text,uuid)') is not null
+      and pg_catalog.to_regclass('public.notification_prefs') is not null
+      and pg_catalog.to_regclass('public.users') is not null
+      and pg_catalog.to_regclass('public.clubs') is not null
+      and pg_catalog.to_regclass('public.club_settings') is not null
+      and pg_catalog.to_regclass('public.individual_sessions') is not null
+      and pg_catalog.to_regclass('public.individual_bookings') is not null
+      and pg_catalog.to_regclass('public.extra_sessions') is not null
+      and pg_catalog.to_regclass('public.extra_bookings') is not null
+      and pg_catalog.to_regclass('public.players') is not null
+      and pg_catalog.to_regclass('public.player_guardians') is not null
+      and pg_catalog.to_regclass('public.parental_consents') is not null
+      and pg_catalog.to_regclass('public.parental_consent_events') is not null
+      and pg_catalog.to_regclass('public.consent_test_parents') is not null
+      and pg_catalog.to_regclass('public.consent_doc_versions') is not null
+      and pg_catalog.to_regclass('owner_private.grants') is not null
+      and pg_catalog.to_regclass('public.booking_waitlist') is not null) then
+    raise exception 'booking preview dependencies unavailable' using errcode='55000';
+  end if;
+  select u.club_id,u.is_admin into c,actor_admin from public.users u where u.id=actor;
+  if c is null or actor is null or not (coalesce(actor_admin,false) or coalesce(owner_private.is_owner(c),false)) then
     raise exception 'forbidden' using errcode = '42501';
+  end if;
+  -- Legacy capacity/notification helpers have search_path=public. In a session
+  -- with pg_temp, unqualified relation/type names can resolve to a shadow.
+  -- Reject only the names used by the nested helper chain, not other temp objects.
+  if exists (select from pg_catalog.pg_class x where x.relnamespace=pg_catalog.pg_my_temp_schema()
+        and x.relname in ('club_settings','individual_sessions','individual_bookings','extra_sessions','extra_bookings'))
+     or exists (select from pg_catalog.pg_type x where x.typnamespace=pg_catalog.pg_my_temp_schema()
+        and x.typname in ('club_settings','individual_sessions','individual_bookings','extra_sessions','extra_bookings')) then
+    raise exception 'booking preview temporary shadow' using errcode='55000';
   end if;
   club_notify_on := public.booking_notify_enabled(c);
   with weekend as materialized (
@@ -64,7 +132,7 @@ begin
       and p.prosecdef and p.provolatile='s' and p.proconfig=array['search_path=""']
       and p.prokind='f' and p.prolang=(select oid from pg_catalog.pg_language where lanname='plpgsql')
       and not p.proisstrict and not p.proretset and p.prorettype='pg_catalog.jsonb'::pg_catalog.regtype
-      and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13),''),'UTF8')),'hex')='204ac7c46a51766214c9286d6d1eb90c56e9c9aa695157df465918bd3994635d'
+      and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)),'UTF8')),'hex')='5ef661e63298fce016eab56c41259b1e44e2aa79035d06f3c83185818365fb60'
       and (select count(*) from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='booking_weekend_preview')=1
       and pg_catalog.has_function_privilege('authenticated',p.oid,'execute')
       and not pg_catalog.has_function_privilege('anon',p.oid,'execute')
