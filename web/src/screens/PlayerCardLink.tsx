@@ -6,7 +6,7 @@ import type { CardTheme } from '../lib/playerCard';
 import { tr } from '../i18n';
 
 // Публичная ссылка на карточку (К3, docs/PLAYER_CARD_PUBLIC_ACCEPTANCE.md П2.3–П2.4). Видит только родитель.
-// Публично только выбранные поля: имя (без фамилии), позиция, номер, группа, год рождения, фото (0387, по умолчанию выключено). Токен показывается один раз.
+// Публично только выбранные поля: имя (без фамилии), позиция, номер, группа, год рождения, фото (0389, по умолчанию выключено). Токен показывается один раз.
 type Fields = { first_name: boolean; last_name: boolean; position: boolean; number: boolean; group: boolean; birth_year: boolean; photo: boolean };
 const NONE: Fields = { first_name: false, last_name: false, position: false, number: false, group: false, birth_year: false, photo: false };
 const LABELS: { k: keyof Fields; label: string }[] = [

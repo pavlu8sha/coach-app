@@ -72,7 +72,7 @@ describe('публичная ссылка: пометки пустых поле�
 });
 
 describe('публичная ссылка: выпуск', () => {
-  it('П2.3: по умолчанию все поля выключены, создать нельзя; фамилия и фото (0387) по выбору родителя', async () => {
+  it('П2.3: по умолчанию все поля выключены, создать нельзя; фамилия и фото (0389) по выбору родителя', async () => {
     open();
     await ready();
     expect(screen.getAllByRole('checkbox').map(c => (c as HTMLInputElement).checked)).toEqual([false, false, false, false, false, false, false]);
@@ -173,7 +173,7 @@ describe('публичная ссылка: управление', () => {
     expect(screen.getByText(/Адрес не хранится/)).toBeInTheDocument();
   });
 
-  it('фото ребенка (0387): по умолчанию выключено, родитель включает его отдельно', async () => {
+  it('фото ребенка (0389): по умолчанию выключено, родитель включает его отдельно', async () => {
     open();
     const photo = await screen.findByRole('checkbox', { name: 'В ссылке: Фото' });
     expect(photo).not.toBeChecked();

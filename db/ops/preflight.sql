@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0387 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0389 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1060,6 +1060,20 @@ with m(migration, applied) as (values
       and p.prosrc like '%public.club_dues()%'
       and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
   ), false)),
+  ('0386_trainer_log_names', coalesce((
+    exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'trainers' and column_name = 'log_name')
+    and (select count(*) = 3 from pg_proc p where p.oid in (to_regprocedure('public.trainer_names()'), to_regprocedure('public.trainer_options()'),
+      to_regprocedure('public.trainer_set_log_name(uuid,integer,text)'))
+      and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute')
+      and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute'))
+    and (select count(*) = 2 from pg_trigger t where t.tgenabled in ('O', 'A') and not t.tgisinternal
+      and ((t.tgrelid = to_regclass('public.training_log') and t.tgfoid = to_regprocedure('public.training_log_guard_duplicate()'))
+        or (t.tgrelid = to_regclass('public.trainers') and t.tgfoid = to_regprocedure('public.trainers_log_name_default()'))))
+    and (select count(*) = 2 from pg_proc p where p.oid in (to_regprocedure('public.tl_add(date,text,text,text,time,time,text,boolean)'),
+      to_regprocedure('public.tl_confirm(date,text,text,time,time,text,text[])'))
+      and p.prosecdef and p.prosrc like '%public.tl_event_lock%' and p.prosrc like '%public.tl_legacy_admin_club%'
+      and not has_function_privilege('anon', p.oid, 'execute'))
+  ), false)),
   ('0364_player_transfer_group', (
     (select count(*) from pg_catalog.pg_proc z where z.pronamespace='public'::pg_catalog.regnamespace
       and z.proname in ('player_transfer_group','player_save_group_checked')) = 2
@@ -1086,7 +1100,7 @@ with m(migration, applied) as (values
       )
     )
   )),
-  ('0387_player_card_link_photo', (
+  ('0389_player_card_link_photo', (
     exists (select from pg_catalog.pg_attribute where attrelid = to_regclass('public.player_card_links') and attname = 'show_photo' and not attisdropped)
     and exists (select from pg_catalog.pg_proc where oid = to_regprocedure('public.public_player_card(text)') and prosrc like '%l.show_photo%' and prosrc like '%player_photos%')
     and exists (select from pg_catalog.pg_proc where oid = to_regprocedure('public.pcl_fields_ok(jsonb)') and prosrc like '%''photo''%')
@@ -1151,8 +1165,8 @@ overrides(migration, status) as (
     when exists (select 1 from pg_catalog.pg_proc p where p.pronamespace='public'::pg_catalog.regnamespace
       and p.proname in ('player_transfer_group','player_save_group_checked')) then 'UNKNOWN'
     else 'NOT_APPLIED' end
-  union all select '0387_player_card_link_photo', case
-    when coalesce((select applied from m where migration='0387_player_card_link_photo'),false) then 'APPLIED'
+  union all select '0389_player_card_link_photo', case
+    when coalesce((select applied from m where migration='0389_player_card_link_photo'),false) then 'APPLIED'
     when exists (select from pg_catalog.pg_attribute where attrelid = to_regclass('public.player_card_links') and attname = 'show_photo' and not attisdropped) then 'UNKNOWN'
     else 'NOT_APPLIED' end
   union all select '0356_coach_today_club_match', case

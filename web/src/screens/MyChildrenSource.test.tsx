@@ -162,12 +162,13 @@ describe('К3: отклоненный запрос (сбой сети) не ос
     expect(screen.queryByText('Пока пусто')).toBeNull();
   });
 
-  it('App: загрузка завершается, оболочка показана, вкладка «Ребенок» не открывается по ошибке', async () => {
+  it('App: загрузка завершается ошибкой с повтором (#1360), вкладка «Ребенок» не открывается по ошибке', async () => {
     fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'child' }];
     fake.rpc.my_children = down;
     render(<App />);
-    const nav = await screen.findByRole('navigation', { name: 'Разделы' });
-    expect(within(nav).queryByRole('button', { name: 'Ребенок' })).toBeNull();
+    expect(await screen.findByText('Профиль недоступен')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ребенок' })).toBeNull();
   });
 });
 
