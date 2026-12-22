@@ -102,8 +102,8 @@ describe('П3: экраны родителя у девочки', () => {
     expect(await screen.findByRole('heading', { name: 'Аня Петрова' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Матчи' }));
     const list = screen.getByRole('region', { name: 'Матчи' });
-    expect(await within(list).findByRole('tab', { name: 'Играла' })).toBeInTheDocument();
-    expect(within(list).getByRole('tab', { name: 'Не играла' })).toBeInTheDocument();
+    expect(await within(list).findByRole('button', { name: 'Играла' })).toBeInTheDocument();
+    expect(within(list).getByRole('button', { name: 'Не играла' })).toBeInTheDocument();
     expect(within(within(list).getByLabelText('Итоги ребенка')).getByText('играла')).toBeInTheDocument();
   });
 });
@@ -114,6 +114,7 @@ const initial: PlayerForm = {
   jersey_number: null, jersey_team: null, jersey_season_start: null, birth_date: null, group_id: 'g1', status: 'active',
 };
 const edit = (init: PlayerForm = initial) => {
+  if (init.id) fake.rpc.player_save_group_checked = () => init.id;
   const onDone = vi.fn();
   render(<PlayerEdit initial={init} groups={groups} clubId="c1" onDone={onDone} onCancel={() => {}} />);
   return onDone;
@@ -229,7 +230,7 @@ describe('П2: поле «Пол» в форме ребенка', () => {
     fake.db.players = [{ id: 'p1', sex: null }];
     const onDone = vi.fn();
     let finishSave!: (value: string) => void;
-    if (!retry) fake.rpc.player_save = () => new Promise<string>(resolve => { finishSave = resolve; });
+    fake.rpc.player_save_group_checked = () => retry ? 'p1' : new Promise<string>(resolve => { finishSave = resolve; });
     const view = render(<PlayerEdit initial={initial} groups={groups} clubId="c1" onDone={onDone} onCancel={() => {}} />);
     fireEvent.change(await screen.findByLabelText('Пол'), { target: { value: 'f' } });
     if (retry) fake.errors.players = 'temporary failure';
@@ -240,11 +241,11 @@ describe('П2: поле «Пол» в форме ребенка', () => {
       delete fake.errors.players;
       await act(async () => { fireEvent.click(retryButton); view.unmount(); });
     } else {
-      await waitFor(() => expect(fake.rpcCalls('player_save')).toHaveLength(1));
+      await waitFor(() => expect(fake.rpcCalls('player_save_group_checked')).toHaveLength(1));
       view.unmount();
       await act(async () => { finishSave('p1'); });
     }
-    expect(fake.db.players[0].sex).toBe('f');
+    expect(fake.db.players[0].sex).toBe(retry ? 'f' : null);
     expect(onDone).not.toHaveBeenCalled();
   });
 

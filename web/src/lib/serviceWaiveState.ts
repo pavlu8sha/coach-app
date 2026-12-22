@@ -3,7 +3,13 @@ import { supabase } from './supabase';
 import type { Waived } from '../ui/WaiveSheet';
 
 type Kind = 'extra' | 'own_visit';
-type ReadError = { message: string; code?: string };
+type ReadError = { message: string; code?: string; status?: number };
+
+// PostgreSQL insufficient privilege and PostgREST authentication/JWT failures.
+// Don't turn timeouts, malformed responses, or a missing RPC into access denials.
+export const isServiceReadAuthDenied = (error?: { code?: string } | null, status?: number) =>
+  status === 401 || status === 403 || error?.code === '42501'
+  || error?.code === 'PGRST301' || error?.code === 'PGRST302' || error?.code === 'PGRST303';
 export type WaivePayment = { paid: boolean; paid_amount: number | null; method: string | null };
 type ActivePayment = WaivePayment & { player_id: string };
 type Known =
@@ -21,9 +27,12 @@ export async function readServiceWaives(kind: Kind, ids: string[], details: bool
   if (!sessionIds.length) return { mode: 'active', readable: new Set(), manageable: new Set(), rows: new Map(), payments: new Map() };
   const requested = new Set(sessionIds);
   try {
-    const { data, error } = await supabase.rpc('service_waive_state', {
+    const { data, error, status } = await supabase.rpc('service_waive_state', {
       p_kind: kind, p_session_ids: sessionIds, p_include_details: details, p_include_payments: includePayments,
     });
+    if (isServiceReadAuthDenied(error, status)) {
+      return { mode: 'error', error: { message: '', code: error?.code, status } };
+    }
     if (error) {
       // Only the exact missing RPC on pre-0351 servers permits falling back to old payment data.
       if (error.code === 'PGRST202' && /could not find the function (?:public\.)?service_waive_state\s*\(/i.test(error.message)) return { mode: 'legacy' };

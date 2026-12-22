@@ -1,5 +1,6 @@
 import { settingsClub } from './settingWrite';
 import { useCallback, useEffect, useState } from 'react';
+import { BRAND_COLOR_KEY } from './clubColor';
 import { supabase } from './supabase';
 import { tr } from '../i18n';
 
@@ -157,7 +158,7 @@ export function useClubSettings(targetClubId?: string, requireCurrentClub = fals
           cid = ((c.data ?? []) as { id: string }[])[0]?.id ?? null;
         }
         if (cid) {
-          const r = await supabase.from('club_settings').select('key, scope, value').eq('club_id', cid).in('key', [...SETTINGS.map(s => s.key), CAMPS_NOTIFY_KEY]);
+          const r = await supabase.from('club_settings').select('key, scope, value').eq('club_id', cid).in('key', [...SETTINGS.map(s => s.key), CAMPS_NOTIFY_KEY, BRAND_COLOR_KEY]);
           if (r.error) error = true;
           else {
             for (const x of (r.data ?? []) as { key: string; scope: string | null; value: string | null }[]) {

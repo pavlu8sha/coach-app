@@ -1,6 +1,6 @@
 import { setLangForTests } from '../i18n';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import { useNavStore } from '../nav';
 import FamilyUpcoming from './FamilyUpcoming';
@@ -10,7 +10,7 @@ const event = (title: string, event_date: string) => ({
   event_id: title, title, event_date, event_type: 'training', event_time: '18:00', event_status: 'upcoming',
 });
 
-it('после смены ребёнка запоздалый ответ не заменяет его события', async () => {
+it('после смены ребенка запоздалый ответ не заменяет его события', async () => {
   let finish!: () => void;
   fake.rpc.parent_calendar = ({ p_player, p_from }) => p_player === 'a'
     ? new Promise(resolve => { finish = () => resolve([event('Занятие Ани', p_from)]); })
@@ -24,7 +24,7 @@ it('после смены ребёнка запоздалый ответ не з
   expect(screen.getByText('Занятие Бори')).toBeVisible();
 });
 
-it('отказ дополнений не выдаётся за пустой день, повтор возвращает только предстоящие события', async () => {
+it('отказ дополнений не выдается за пустой день, повтор возвращает только предстоящие события', async () => {
   fake.rpc.parent_calendar_additions = () => Promise.reject(new Error('offline'));
   render(<FamilyUpcoming kids={kids} />);
   await screen.findByRole('alert');
@@ -38,7 +38,7 @@ it('отказ дополнений не выдаётся за пустой де
   expect(screen.getByText('Нет запланированных событий')).toBeVisible();
 });
 
-it.each([['Календарь', 'calendar'], ['Запись', 'booking'], ['Оплата', 'payments']])('переход %s учитывает выбранного ребёнка и раздел', async (name, tab) => {
+it.each([['Календарь', 'calendar'], ['Запись', 'booking'], ['Оплата', 'payments']])('переход %s учитывает выбранного ребенка и раздел', async (name, tab) => {
   let store!: ReturnType<typeof useNavStore>;
   function Probe() { store = useNavStore(); return null; }
   render(<><Probe /><FamilyUpcoming kids={kids} /></>);
@@ -85,4 +85,35 @@ it.each([
   } finally {
     setLangForTests(null);
   }
+});
+
+
+it('ошибка времени матча оставляет разрешенные события, а чужие матчи не добавляются', async () => {
+  fake.rpc.parent_calendar = ({ p_from }) => [
+    { ...event('Личный матч', p_from), event_type: 'match', event_id: 'match:mine', event_time: null },
+    event('Тренировка', p_from),
+  ];
+  fake.db.matches = [{ id: 'foreign', starts_at: '2026-12-30T12:00:00Z', title: 'Чужой матч' }];
+  fake.errors.matches = 'offline';
+  render(<FamilyUpcoming kids={kids} />);
+  expect(await screen.findByText('Личный матч')).toBeVisible();
+  expect(screen.getByText('Тренировка', { selector: 'strong' })).toBeVisible();
+  expect(screen.queryByText('Чужой матч')).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('границы сегодня плюс семь дней определяются по Тбилиси, а не по локальной зоне', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    vi.setSystemTime(new Date('2026-12-31T20:01:00Z'));
+    fake.rpc.parent_calendar = ({ p_from, p_to }) => [
+      event('Сегодняшнее', p_from), event('Последний день', p_to),
+      event('Вне периода', '2027-01-09'),
+    ];
+    render(<FamilyUpcoming kids={kids} />);
+    expect(await screen.findByText('Сегодняшнее')).toBeVisible();
+    expect(screen.getByText('Последний день')).toBeVisible();
+    expect(screen.queryByText('Вне периода')).toBeNull();
+    expect(fake.rpcCalls('parent_calendar')).toEqual([{ p_player: 'a', p_from: '2027-01-01', p_to: '2027-01-08' }]);
+  } finally { vi.useRealTimers(); }
 });

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { dirtyGuard, useNavState, useNavStore } from '../nav';
 import { supabase } from '../lib/supabase';
 import { canonicalLocation } from '../lib/branches';
+import { tbilisiNow } from '../lib/extraSessionPhase';
 import { locale, tr } from '../i18n';
 import { Loading } from './Message';
 import './FamilyUpcoming.css';
@@ -16,13 +17,14 @@ interface Entry {
   location: string | null;
 }
 const zone = 'Asia/Tbilisi';
-const dayKey = (date: Date) => date.toLocaleDateString('en-CA', { timeZone: zone });
+const dayKey = (date: Date) => tbilisiNow(date).day;
+const endDay = (today: string) => new Date(Date.parse(today + 'T00:00:00Z') + 7 * 86400000).toISOString().slice(0, 10);
 const eventDate = (key: string) => new Date(key + 'T12:00:00+04:00').toLocaleDateString(locale(), {
   timeZone: zone, day: 'numeric', month: 'short',
 });
 
 async function upcoming(player: string, today: string) {
-  const end = dayKey(new Date(Date.parse(today + 'T12:00:00+04:00') + 7 * 86400000));
+  const end = endDay(today);
   const args = { p_player: player, p_from: today, p_to: end };
   const sources = await Promise.all([
     supabase.rpc('parent_calendar', args),
@@ -33,19 +35,22 @@ async function upcoming(player: string, today: string) {
     return result.data as Entry[];
   }).filter(e => e.event_status === 'upcoming' && e.event_date >= today && e.event_date <= end);
   // В календаре время матча приходит отдельно в starts_at.
-  const ids = events.filter(e => e.event_type === 'match' && !e.event_time).map(e => e.event_id.replace(/^match:/, ''));
+  const ids = [...new Set(events.filter(e => e.event_type === 'match' && !e.event_time && e.event_id.startsWith('match:')).map(e => e.event_id.slice(6)))];
   const times = new Map<string, string>();
   if (ids.length) {
-    const result = await supabase.from('matches').select('id, starts_at').in('id', ids);
-    if (result.error) throw result.error;
-    for (const row of result.data ?? []) {
-      if (row.starts_at) times.set(row.id, new Date(row.starts_at).toLocaleTimeString('en-GB', {
-        timeZone: zone, hour: '2-digit', minute: '2-digit',
-      }));
-    }
+    try {
+      const result = await supabase.from('matches').select('id, starts_at').in('id', ids);
+      if (!result.error) for (const row of result.data ?? []) {
+        if (ids.includes(row.id) && row.starts_at && Number.isFinite(Date.parse(row.starts_at))) {
+          times.set(row.id, new Date(row.starts_at).toLocaleTimeString('en-GB', {
+            timeZone: zone, hour: '2-digit', minute: '2-digit', hour12: false,
+          }));
+        }
+      }
+    } catch { /* Время необязательно: уже полученные разрешенные события остаются. */ }
   }
   return events.map(e => ({
-    ...e, time: e.event_time?.slice(0, 5) || times.get(e.event_id.replace(/^match:/, '')),
+    ...e, time: e.event_time?.slice(0, 5) || (e.event_type === 'match' ? times.get(e.event_id.slice(6)) : undefined),
   })).sort((a, b) => a.event_date.localeCompare(b.event_date) || (a.time ?? '99').localeCompare(b.time ?? '99'));
 }
 
@@ -89,10 +94,16 @@ function Agenda({ player, today }: { player: string; today: string }) {
 
 export default function FamilyUpcoming({ kids }: { kids: { id: string; name: string; former?: boolean }[] }) {
   const store = useNavStore();
-  const [choice, choose] = useNavState('home.upcoming', '');
+  const [choice, choose] = useNavState('home.upcoming', '', { entry: 0 });
   const selected = kids.find(k => k.id === choice) ?? kids[0];
   const player = selected?.id;
-  const today = dayKey(new Date());
+  const [today, setToday] = useState(() => dayKey(new Date()));
+  useEffect(() => {
+    const update = () => setToday(dayKey(new Date()));
+    const timer = setInterval(update, 60_000);
+    document.addEventListener('visibilitychange', update);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', update); };
+  }, []);
   if (!player) return null;
   const open = (tab: 'calendar' | 'booking' | 'payments') => dirtyGuard.leave(() => {
     const root = tab === 'payments' ? 'payments' : 'schedule';

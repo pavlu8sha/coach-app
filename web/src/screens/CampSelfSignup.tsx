@@ -357,7 +357,8 @@ export function CampDocuments({ camp }: { camp: CampLite }) {
 type Kind = 'participants' | 'info' | 'reminder' | 'unregistered';
 interface Preview { recipients: number; messages: number; list: { name: string }[]; blocked: { name: string; reason: string }[]; sample: string | null; token: string; unreachable: number | null; enabled: boolean }
 interface Entry { id: string; kind: Kind; body: string | null; recipients: number; author_name: string | null; created_at: string; pending: number; sent: number; failed: number; skipped?: number; cleared: number }
-interface Result { name: string; state: 'pending' | 'sent' | 'failed' | 'skipped' | 'cleared'; error: string | null }
+// children: дети родителя (0354, #969); до применения 0354 поля нет, строка показывает только имя
+interface Result { name: string; state: 'pending' | 'sent' | 'failed' | 'skipped' | 'cleared'; error: string | null; children?: string | null }
 // participants (0187) по умолчанию: сообщение по сбору не уходит всему клубу случайно (условия 69-71)
 const KIND: Record<Kind, string> = { participants: tr('Записанным на сбор'), unregistered: tr('Не записанным на сбор'), info: tr('Всем родителям клуба'), reminder: tr('Напоминание об оплате') };
 const BLOCKED: Record<string, string> = { notifications_off: tr('выключены уведомления бота'), daily_limit: tr('уже три сообщения рассылок за сутки') };
@@ -422,7 +423,7 @@ export function CampBroadcasts({ camp }: { camp: CampLite }) {
     <>
       {dialog}
       <p className="muted" style={{ margin: '10px 0' }}>{tr('Рассылка уходит только после предпросмотра и вашего подтверждения. Каждый родитель получает свое сообщение, недоступного родителя другим членом семьи не заменяют.')}</p>
-      <Segmented wrap label={tr('Вид рассылки')} value={kind} onChange={v => edit(() => setKind(v))} items={[{ value: 'participants', label: KIND.participants }, { value: 'unregistered', label: KIND.unregistered }, { value: 'info', label: KIND.info }, { value: 'reminder', label: KIND.reminder }]} />
+      <Segmented mode="filter" wrap label={tr('Вид рассылки')} value={kind} onChange={v => edit(() => setKind(v))} items={[{ value: 'participants', label: KIND.participants }, { value: 'unregistered', label: KIND.unregistered }, { value: 'info', label: KIND.info }, { value: 'reminder', label: KIND.reminder }]} />
       <ExpandableTextarea label={tr('Текст рассылки')} rows={4} maxLength={1000} value={text} placeholder={kind === 'reminder' ? tr('Необязательно: добавится к напоминанию') : kind === 'participants' ? tr('Сообщение семьям записанных участников') : kind === 'unregistered' ? tr('Сообщение родителям, чьи дети еще не записаны') : tr('Сообщение родителям клуба')} onChange={v => edit(() => setText(v))} />
       {msg && <p className={msg.ok ? 'muted' : 'error'}>{msg.text}</p>}
       <button type="button" className="ks-btn secondary" disabled={busy || (kind !== 'reminder' && !text.trim())} onClick={() => void doPreview()}>{tr('Предпросмотр')}</button>
@@ -458,7 +459,7 @@ export function CampBroadcasts({ camp }: { camp: CampLite }) {
           {e.body && <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: '6px 0' }}>{e.body}</p>}
           <p className="muted" style={{ margin: '4px 0' }}>{tr('Получателей {recipients}: ждет {pending}, отправлено {sent}, не доставлено {failed}{x}, очищено {cleared}', { recipients: e.recipients, pending: e.pending, sent: e.sent, failed: e.failed, x: e.skipped ? tr(', не отправлено из-за согласия {skipped}', { skipped: e.skipped }) : '', cleared: e.cleared })}</p>
           <button type="button" className="ks-btn secondary" onClick={() => void showResult(e.id)}>{tr('Результат')}</button>
-          {results[e.id] && <ul aria-label={tr('Результат по получателям')} style={{ margin: '8px 0 0', paddingLeft: 18, overflowWrap: 'anywhere' }}>{results[e.id].map((r, i) => <li key={i}>{`${r.name}: ${resultText(r)}`}</li>)}</ul>}
+          {results[e.id] && <ul aria-label={tr('Результат по получателям')} style={{ margin: '8px 0 0', paddingLeft: 18, overflowWrap: 'anywhere' }}>{results[e.id].map((r, i) => <li key={i}>{`${r.name}${r.children ? ` (${r.children})` : ''}: ${resultText(r)}`}</li>)}</ul>}
         </div>
       ))}
     </>

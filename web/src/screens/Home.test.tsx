@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useNavStore } from '../nav';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { supabase } from '../lib/supabase';
@@ -7,6 +7,8 @@ import Home from './Home';
 
 const kid = (id: string, name: string, group: string | null) => ({ player_id: id, user_id: 'u', consent_revoked_at: null, players: { id, full_name: name, groups: group ? { name: group } : null } });
 const led = (player_id: string, points: number, day: number, status = 'active') => ({ id: `l${player_id}${day}${points}${status}`, player_id, points, event_date: `2026-11-${String(day).padStart(2, '0')}`, source_type: 'group_session', reason_code: 'attended', components: { class: 'regular', base: points }, status });
+
+const metric = (card: HTMLElement, label: string) => within(card).getByText(label, { selector: 'dt' }).nextElementSibling;
 
 describe('главная родителя', () => {
   it('карточка ребенка: имя, группа, свои матчи и голы; баллов и истории нет, журнал не читается', async () => {
@@ -17,7 +19,9 @@ describe('главная родителя', () => {
     render(<Home />);
     expect(await screen.findByText('Алексей Петров', { selector: '.ks-kid *' })).toBeInTheDocument();
     expect(screen.getByText('U10-A')).toBeInTheDocument();
-    expect(screen.getByText('Матчей сыграно: 2 · голов: 3')).toBeInTheDocument();
+    const card = screen.getByRole('region', { name: 'Алексей Петров' });
+    expect(metric(card, 'Сыгранные матчи')).toHaveTextContent(/^2$/);
+    expect(metric(card, 'Голы')).toHaveTextContent(/^3$/);
     expect(screen.queryByLabelText(/балл/)).toBeNull();
     expect(screen.queryByText(/Всего накоплено/)).toBeNull();
     expect(screen.queryByText('Баллов пока нет')).toBeNull();
@@ -28,7 +32,9 @@ describe('главная родителя', () => {
     fake.errors.match_players = 'клиент не должен читать match_players';
     fake.rpc.parent_match_totals = () => [{ player_id: 'p1', played: 801, goals: 1501 }];
     render(<Home />);
-    expect(await screen.findByText('Матчей сыграно: 801 · голов: 1501')).toBeInTheDocument();
+    const card = await screen.findByRole('region', { name: 'Алексей Петров' });
+    expect(metric(card, 'Сыгранные матчи')).toHaveTextContent(/^801$/);
+    expect(metric(card, 'Голы')).toHaveTextContent(/^1501$/);
     expect(screen.queryByText('клиент не должен читать match_players')).toBeNull();
     expect(fake.rpcCalls('parent_match_totals')).toHaveLength(1);
   });
@@ -38,15 +44,28 @@ describe('главная родителя', () => {
     fake.rpc.parent_match_totals = () => ({ error: { message: 'stats failed' } });
     render(<Home />);
     expect(await screen.findByText('Не удалось загрузить данные')).toBeInTheDocument();
-    expect(screen.queryByText(/Матчей сыграно/)).toBeNull();
+    expect(screen.queryByText('Сыгранные матчи')).toBeNull();
+    expect(screen.queryByText('Голы')).toBeNull();
   });
 
-  it('несколько детей: заголовок во множественном числе, баллов нет', async () => {
-    fake.db.player_guardians = [kid('p1', 'Алексей Петров', null), kid('p2', 'Мария Петрова', null)];
+  it('несколько детей: показатели не смешиваются, нули видны, строка открывает профиль своего ребенка', async () => {
+    fake.db.player_guardians = [kid('p1', 'Алексей Петров', 'U10-A'), kid('p2', 'Мария Петрова', null)];
+    fake.db.players = [{ id: 'p1', full_name: 'Алексей Петров' }, { id: 'p2', full_name: 'Мария Петрова' }];
     fake.db.points_ledger = [led('p1', 2, 3), led('p2', 1, 2)];
+    fake.rpc.parent_match_totals = () => [{ player_id: 'p1', played: 2, goals: 1 }, { player_id: 'p2', played: 0, goals: 0 }];
     render(<Home />);
     expect(await screen.findByRole('heading', { name: 'Мои дети' })).toBeInTheDocument();
+    const alex = screen.getByRole('region', { name: 'Алексей Петров' });
+    const maria = screen.getByRole('region', { name: 'Мария Петрова' });
+    expect(within(alex).getByRole('button', { name: 'Профиль игрока: Алексей Петров' })).toHaveAccessibleDescription('U10-A');
+    expect(within(maria).getByRole('button', { name: 'Профиль игрока: Мария Петрова' })).not.toHaveAccessibleDescription();
+    expect(metric(alex, 'Сыгранные матчи')).toHaveTextContent(/^2$/);
+    expect(metric(maria, 'Сыгранные матчи')).toHaveTextContent(/^0$/);
+    expect(metric(maria, 'Голы')).toHaveTextContent(/^0$/);
     expect(screen.queryByLabelText(/балл/)).toBeNull();
+    fireEvent.click(within(maria).getByRole('button', { name: 'Профиль игрока: Мария Петрова' }));
+    expect(await screen.findByRole('heading', { name: 'Мария Петрова' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Алексей Петров' })).toBeNull();
   });
 
   it('на главной родителя есть строка «Сборы» (решение владельца 05.12, #652 этап 9; заменяет решение 11.11): вход в сборы не только из «О клубе»', async () => {
@@ -304,4 +323,23 @@ describe('главная родителя: сессия пропала', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
     expect(await screen.findByText('Алексей Петров', { selector: '.ks-kid *' })).toBeInTheDocument();
   });
+});
+
+it('события загружаются только для детей из my_children, не из чужих строк связей (#1262)', async () => {
+  fake.db.player_guardians = [kid('foreign', 'Другой ребенок', 'U11')];
+  fake.rpc.my_children = () => [{ player_id: 'p1', full_name: 'Мой ребенок', group_id: 'g1', group_name: 'U10-A' }];
+  fake.rpc.parent_calendar = ({ p_player, p_from }) => [{ event_id: 'schedule:' + p_player, event_type: 'training', event_date: p_from, event_time: '15:00', event_status: 'upcoming', title: 'Личное событие', location: null }];
+  render(<Home />);
+  expect(await screen.findByText('Личное событие')).toBeVisible();
+  expect(screen.queryByText('Другой ребенок')).toBeNull();
+  expect(fake.rpcCalls('parent_calendar')).toEqual([expect.objectContaining({ p_player: 'p1' })]);
+  expect(fake.rpcCalls('parent_calendar_additions')).toEqual([expect.objectContaining({ p_player: 'p1' })]);
+});
+
+it('администратор на домашнем экране не открывает родительский блок событий (#1262)', async () => {
+  fake.rpc.my_children = () => [{ player_id: 'p1', full_name: 'Демо ребенок', group_id: 'g1', group_name: 'U10-A' }];
+  render(<Home isAdmin />);
+  await screen.findByRole('region', { name: 'Демо ребенок' });
+  expect(screen.queryByRole('region', { name: 'Ближайшие события' })).toBeNull();
+  expect(fake.rpcCalls('parent_calendar')).toEqual([]);
 });
