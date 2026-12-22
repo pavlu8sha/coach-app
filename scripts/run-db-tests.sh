@@ -399,7 +399,8 @@ if [ "$(st87 0326_cash_settlement)" = "APPLIED" ] && [ "$(st87 0325_cash_refund_
 else echo "not ok - rollback 0326 не отработал (0326=$(st87 0326_cash_settlement), 0325=$(st87 0325_cash_refund_issue))"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb87"
 # 0286 (#269, «Все долги»): на базе без нее preflight не падает (to_regprocedure), строка 0286 дает NOT_APPLIED.
-preflight_partial "без 0286" '0286_club_dues' 0286_club_dues
+preflight_partial "без 0286 и 0327" '0286_club_dues|0327_club_dues_home_branch' 0286_club_dues 0327_club_dues_home_branch
+preflight_partial "без 0327" '0327_club_dues_home_branch' 0327_club_dues_home_branch
 # 0288 (#988, напоминания должникам): на базе без нее (и без зависящей от нее 0291) preflight не падает (to_regclass/to_regprocedure), строки дают NOT_APPLIED.
 # 0349 (#1008) пересоздает debt_reminder_plan из 0291, поэтому без 0288 и 0291 ее тоже нет.
 preflight_partial "без 0288, 0291 и 0349" '0288_debt_reminders|0291_debt_reminder_no_access|0349_group_has_subscription' 0288_debt_reminders 0291_debt_reminder_no_access 0349_group_has_subscription
