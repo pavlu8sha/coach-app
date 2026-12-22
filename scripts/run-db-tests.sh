@@ -56,6 +56,8 @@ echo "== db/tests/migration_0318_coach_today.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0318_coach_today.sh || fail=1
 echo "== db/tests/migration_0410_payment_method_cash_guard.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0410_payment_method_cash_guard.sh || fail=1
+echo "== db/tests/migration_0347_club_event_cancelled_debt.sh"
+DB_NAME="$DB" PSQL="$PSQL" bash db/tests/migration_0347_club_event_cancelled_debt.sh || fail=1
 echo "== db/tests/migration_0356_coach_today_club_match.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0356_coach_today_club_match.sh || fail=1
 # preflight.sql на базе БЕЗ новых миграций не должен падать: строка неприменённой миграции даёт NOT_APPLIED (урок 2026-11-16: ::regclass падал на отсутствующей таблице).
@@ -68,6 +70,9 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
   for f in db/migrations/*.sql; do
     # 0351 validates its exact full predecessor; deliberately incomplete fixtures stop before it.
     [ "$f" = db/migrations/0351_service_waive.sql ] && continue
+    # 0347 requires the hardened 0247 helpers as well as 0202/0204/0210/0211.
+    if [ "$f" = db/migrations/0347_club_event_cancelled_debt.sql ] &&
+       [[ "$skip" =~ (0202_club_events|0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft|0247_definer_batch1) ]]; then continue; fi
     # 0410 intentionally refuses an incomplete cash/ACL predecessor.
     if [ "$f" = db/migrations/0410_payment_method_cash_guard.sql ] &&
        [[ "$skip" =~ (0202_club_events|0216_payment_set_method|0240_owner_foundation|0247_definer_batch1|0284_cash_handover|0313_payment_intake_snapshot|0325_cash_refund_issue|0326_cash_settlement) ]]; then continue; fi
@@ -127,10 +132,10 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
 }
 # 0210 (платежи мероприятий) зависит от 0204 и 0202, 0211 (скрытие черновика) от 0210: при пропуске зависимости пропускается и зависимая миграция.
 # 0317 использует клубную идентификацию из 0202 и проверяет ее наличие до создания RPC.
-preflight_partial "без 0202, 0204, 0210 и 0211" '0202_club_events|0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft|0317_coach_workspace|0356_coach_today_club_match|0318_coach_today' 0202_club_events 0204_club_event_participants 0210_club_event_payments 0211_club_event_delete_draft 0317_coach_workspace 0318_coach_today 0356_coach_today_club_match
-preflight_partial "без 0204, 0210 и 0211" '0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft' 0204_club_event_participants 0210_club_event_payments 0211_club_event_delete_draft
-preflight_partial "без 0210 и 0211" '0210_club_event_payments|0211_club_event_delete_draft' 0210_club_event_payments 0211_club_event_delete_draft
-preflight_partial "без 0211" '0211_club_event_delete_draft' 0211_club_event_delete_draft
+preflight_partial "без 0202, 0204, 0210 и 0211" '0202_club_events|0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft|0317_coach_workspace|0356_coach_today_club_match|0318_coach_today|0347_club_event_cancelled_debt' 0202_club_events 0204_club_event_participants 0210_club_event_payments 0211_club_event_delete_draft 0317_coach_workspace 0318_coach_today 0356_coach_today_club_match 0347_club_event_cancelled_debt
+preflight_partial "без 0204, 0210 и 0211" '0204_club_event_participants|0210_club_event_payments|0211_club_event_delete_draft|0347_club_event_cancelled_debt' 0204_club_event_participants 0210_club_event_payments 0211_club_event_delete_draft 0347_club_event_cancelled_debt
+preflight_partial "без 0210 и 0211" '0210_club_event_payments|0211_club_event_delete_draft|0347_club_event_cancelled_debt' 0210_club_event_payments 0211_club_event_delete_draft 0347_club_event_cancelled_debt
+preflight_partial "без 0211" '0211_club_event_delete_draft|0347_club_event_cancelled_debt' 0211_club_event_delete_draft 0347_club_event_cancelled_debt
 # 0212 (set_my_role подтверждает сохранение) заменяет функцию из 0022: на базе без неё preflight не падает, строка NOT_APPLIED.
 preflight_partial "без 0212" '0212_set_my_role_confirm' 0212_set_my_role_confirm
 # 0207 (шаг 2c) проверяет отметку freeze_2c в таблице equipment_bundle_steps: на базе без 0205 таблицы нет, preflight не должен падать.
@@ -1113,7 +1118,7 @@ n47="select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespac
 $PSQL -q -d postgres -c "drop database if exists $rb47" -c "create database $rb47"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rb47" -f db/tests/setup_local.sql
 for f in db/migrations/*.sql; do
-  case "$f" in *0247_definer_batch1.sql|*0410_payment_method_cash_guard.sql) continue;; esac
+  case "$f" in *0247_definer_batch1.sql|*0410_payment_method_cash_guard.sql|*0347_club_event_cancelled_debt.sql) continue;; esac
   $PSQL -q -v ON_ERROR_STOP=1 -d "$rb47" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0247: миграция $f не применилась"; fail=1; }
 done
 before47=$($PSQL -q -At -d "$rb47" -c "$q47")

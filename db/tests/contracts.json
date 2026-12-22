@@ -1,1 +1,31 @@
-{"contracts": {}, "exceptions": []}
+{
+  "contracts": {
+    "public.club_event_get(uuid)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_club_event_cancelled_debt_test.sql",
+      "legacy": true
+    },
+    "public.club_event_participants_list(uuid,text)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_club_event_cancelled_debt_test.sql",
+      "legacy": true
+    },
+    "public.club_event_pay(uuid,uuid,numeric,text,date,uuid)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_club_event_cancelled_debt_test.sql",
+      "concurrency": "concurrency_club_event_pay.sh",
+      "idempotent": true,
+      "legacy": true
+    },
+    "public.service_payments_event_guard()": {
+      "roles": []
+    }
+  },
+  "exceptions": []
+}

@@ -1107,6 +1107,34 @@ with m(migration, applied) as (values
           (a.grantee <> p.proowner and (a.grantee is distinct from
             (select oid from pg_catalog.pg_roles where rolname = 'authenticated') or a.is_grantable))))
   )),
+  ('0347_club_event_cancelled_debt', coalesce((exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.is_admin()') and p.prosecdef and p.proconfig=array['search_path=""'] and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)),'UTF8')),'hex')='99c54b610a11d7e1faf72cedcfa80f3e702d64191240fa24c7133f7548f52e00')
+  and exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.club_event_current_club()') and p.prosecdef and p.proconfig=array['search_path=""'] and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)),'UTF8')),'hex')='a513431d3a6ba68dad03bb4223ff563031791bbd706e531cfbc5afc60f575a14')
+  and exists (select 1 from pg_catalog.pg_trigger t where t.tgrelid=pg_catalog.to_regclass('public.service_payments')
+    and t.tgname='service_payments_event_guard' and t.tgfoid=pg_catalog.to_regprocedure('public.service_payments_event_guard()')
+    and t.tgenabled in ('O','A') and not t.tgisinternal and t.tgtype=7 and t.tgqual is null and t.tgnargs=0)
+  and not exists (
+    select from (values
+    ('public.club_event_participants_list(uuid,text)','s','pg_catalog.jsonb',array['p_event','p_status'],1,'NULL::text',true,'6fc1564616d2ec4781ed37b9b7edb67707347f1154fc83b3014351d77a17b6d6','e3be259d0438e68e690a6a43f495cc571f53e6a05ce8737a2a276bd5fd9fb2f8'),
+    ('public.club_event_get(uuid)','s','pg_catalog.jsonb',array['p_id'],0,null::text,true,'bb877df94d43f937e596a11e60946686c1fa8716d601d701066ccf49008f47d5','800eb226bcbc38da72040d8f84bc3f4b5182839bf0686a79f22441e51f5e781a'),
+    ('public.club_event_pay(uuid,uuid,numeric,text,date,uuid)','v','pg_catalog.jsonb',array['p_event','p_player','p_amount','p_method','p_paid_on','p_request'],0,null::text,true,'54abdd622dad6c9f94dd42ac74081848667ad9f22a00316286348e5dd09c08cf','8d4a327ade817e5f27a0c556c035418ec75b6486ae11413ff9d1e7899ba1efcb'),
+    ('public.service_payments_event_guard()','v','pg_catalog.trigger',null::text[],0,null::text,false,'13ea5d3c908e886a04838448b2dd3c8364dd68006ca704355498e6ad899f25d3','ea57f53d57e3a85531dd3a1e5ff71621c7e73ecd7c476e0f851e1e9966c4b9fc')
+    ) as spec(signature,volatility,result,args,defaults,default_sql,client,before_sha,after_sha)
+    where not exists (select from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure(spec.signature)
+      and p.prokind='f' and p.prolang=(select oid from pg_catalog.pg_language where lanname='plpgsql')
+       and p.prosecdef and p.provolatile=spec.volatility::"char" and not p.proisstrict and not p.proretset
+       and p.prorettype=spec.result::pg_catalog.regtype and p.proconfig=array['search_path=""']
+       and p.proargnames is not distinct from spec.args and p.pronargdefaults=spec.defaults
+       and pg_catalog.pg_get_expr(p.proargdefaults,0) is not distinct from spec.default_sql
+       and pg_catalog.has_function_privilege('authenticated',p.oid,'execute')=spec.client
+       and not pg_catalog.has_function_privilege('anon',p.oid,'execute')
+       and (not spec.client or exists (select from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+           where a.grantee=(select oid from pg_catalog.pg_roles where rolname='authenticated') and a.privilege_type='EXECUTE' and not a.is_grantable))
+       and not exists (select from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+           where a.privilege_type='EXECUTE' and (a.grantor<>p.proowner or (a.grantee<>p.proowner and
+             (a.is_grantable or a.grantee not in (select oid from pg_catalog.pg_roles where rolname='service_role' or (spec.client and rolname='authenticated'))))))
+       and (select count(*) from pg_catalog.pg_proc z where z.pronamespace=p.pronamespace and z.proname=p.proname)=1
+      and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)),'UTF8')),'hex')=spec.after_sha)
+  )),false)),
   ('0364_player_transfer_group', (
     (select count(*) from pg_catalog.pg_proc z where z.pronamespace='public'::pg_catalog.regnamespace
       and z.proname in ('player_transfer_group','player_save_group_checked')) = 2
@@ -1318,6 +1346,38 @@ overrides(migration, status) as (
       and (pg_catalog.to_regprocedure('public.payments_check_cancel()') is null or exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.payments_check_cancel()') and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='0053caa5ac45202b237f888661b31d2a'))
       then 'NOT_APPLIED'
     else 'UNKNOWN' end
+  union all select '0347_club_event_cancelled_debt', case
+    when coalesce((select applied from m where migration='0347_club_event_cancelled_debt'),false) then 'APPLIED'
+    when exists (select from pg_catalog.pg_proc p where p.pronamespace='public'::pg_catalog.regnamespace
+      and p.proname in ('club_event_participants_list','club_event_get','club_event_pay','service_payments_event_guard')
+      and not exists (select from (values
+    ('public.club_event_participants_list(uuid,text)','s','pg_catalog.jsonb',array['p_event','p_status'],1,'NULL::text',true,array['6fc1564616d2ec4781ed37b9b7edb67707347f1154fc83b3014351d77a17b6d6','da0471d1eed2793dcd783ee40bfe7b20c5a4d52940de5281912a8a20d9d406a9'],'e3be259d0438e68e690a6a43f495cc571f53e6a05ce8737a2a276bd5fd9fb2f8'),
+    ('public.club_event_get(uuid)','s','pg_catalog.jsonb',array['p_id'],0,null::text,true,array['bb877df94d43f937e596a11e60946686c1fa8716d601d701066ccf49008f47d5','3acd6fe8b807dad8d4608a157d0afc59e4e7109d719a5ca0c928f2e19ac7ca75','09c07bd16c14279929742e8f0077e4a177cc6c85dfa20ff70b5bf00b76b93563','143b90d5c336f06976d1edc694e1de5dd1f1d206ead13367103509d70f60bffe'],'800eb226bcbc38da72040d8f84bc3f4b5182839bf0686a79f22441e51f5e781a'),
+    ('public.club_event_pay(uuid,uuid,numeric,text,date,uuid)','v','pg_catalog.jsonb',array['p_event','p_player','p_amount','p_method','p_paid_on','p_request'],0,null::text,true,array['54abdd622dad6c9f94dd42ac74081848667ad9f22a00316286348e5dd09c08cf'],'8d4a327ade817e5f27a0c556c035418ec75b6486ae11413ff9d1e7899ba1efcb'),
+    ('public.service_payments_event_guard()','v','pg_catalog.trigger',null::text[],0,null::text,false,array['13ea5d3c908e886a04838448b2dd3c8364dd68006ca704355498e6ad899f25d3'],'ea57f53d57e3a85531dd3a1e5ff71621c7e73ecd7c476e0f851e1e9966c4b9fc')
+      ) spec(signature,volatility,result,args,defaults,default_sql,client,before_sha,after_sha)
+        where p.oid=pg_catalog.to_regprocedure(spec.signature) and p.prokind='f' and p.prolang=(select oid from pg_catalog.pg_language where lanname='plpgsql')
+       and p.prosecdef and p.provolatile=spec.volatility::"char" and not p.proisstrict and not p.proretset
+       and p.prorettype=spec.result::pg_catalog.regtype and p.proconfig=array['search_path=public']
+       and p.proargnames is not distinct from spec.args and p.pronargdefaults=spec.defaults
+       and pg_catalog.pg_get_expr(p.proargdefaults,0) is not distinct from spec.default_sql
+       and pg_catalog.has_function_privilege('authenticated',p.oid,'execute')=spec.client
+       and not pg_catalog.has_function_privilege('anon',p.oid,'execute')
+       and (not spec.client or exists (select from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+           where a.grantee=(select oid from pg_catalog.pg_roles where rolname='authenticated') and a.privilege_type='EXECUTE' and not a.is_grantable))
+       and not exists (select from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+           where a.privilege_type='EXECUTE' and (a.grantor<>p.proowner or (a.grantee<>p.proowner and
+             (a.is_grantable or a.grantee not in (select oid from pg_catalog.pg_roles where rolname='service_role' or (spec.client and rolname='authenticated'))))))
+       and (select count(*) from pg_catalog.pg_proc z where z.pronamespace=p.pronamespace and z.proname=p.proname)=1
+        and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)),'UTF8')),'hex')=any(spec.before_sha))) then 'UNKNOWN'
+    when pg_catalog.to_regprocedure('public.club_event_pay(uuid,uuid,numeric,text,date,uuid)') is not null
+      and pg_catalog.to_regprocedure('public.club_event_participants_list(uuid,text)') is not null
+      and pg_catalog.to_regprocedure('public.club_event_get(uuid)') is not null
+      and pg_catalog.to_regprocedure('public.service_payments_event_guard()') is not null
+      and not (exists (select 1 from pg_catalog.pg_trigger t where t.tgrelid=pg_catalog.to_regclass('public.service_payments')
+    and t.tgname='service_payments_event_guard' and t.tgfoid=pg_catalog.to_regprocedure('public.service_payments_event_guard()')
+    and t.tgenabled in ('O','A') and not t.tgisinternal and t.tgtype=7 and t.tgqual is null and t.tgnargs=0)) then 'UNKNOWN'
+    else 'NOT_APPLIED' end
   union all select '0364_player_transfer_group', case
     when coalesce((select applied from m where migration='0364_player_transfer_group'),false) then 'APPLIED'
     when exists (select 1 from pg_catalog.pg_proc p where p.pronamespace='public'::pg_catalog.regnamespace
