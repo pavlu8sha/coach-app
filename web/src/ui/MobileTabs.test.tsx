@@ -261,6 +261,16 @@ describe('#1328: поле с клавиатурой на телефоне', () =
     } finally { outside.remove(); }
   });
 
+  it.each(['date', 'time', 'datetime-local', 'month', 'week', 'radio', 'file', 'range'])('поле %s не открывает текстовую клавиатуру: меню остается', type => {
+    setup();
+    const field = document.createElement('input');
+    field.type = type;
+    screen.getByText('Список').appendChild(field);
+    act(() => { field.focus(); });
+    expect(field).toHaveFocus();
+    expect(screen.getByRole('navigation')).not.toHaveClass('is-typing');
+  });
+
   it('касание рядом с полем (ручки выделения, лупа) не снимает фокус и не меняет текст, дальний жест снимает', () => {
     setup();
     const input = screen.getByRole('textbox') as HTMLInputElement;

@@ -11,8 +11,8 @@ function selectedText() {
     && focused.selectionStart !== null && focused.selectionEnd !== null && focused.selectionEnd > focused.selectionStart;
 }
 const pageScroll = () => document.scrollingElement ?? document.documentElement;
-// Поля, у которых на телефоне открывается клавиатура (флажки, кнопки и списки ее не открывают).
-const NO_KEYBOARD = new Set(['checkbox', 'radio', 'button', 'submit', 'reset', 'image', 'file', 'range', 'color', 'hidden']);
+// Поля, у которых на телефоне открывается клавиатура (флажки, кнопки и списки ее не открывают; дата и время открывают барабан).
+const NO_KEYBOARD = new Set(['checkbox', 'radio', 'button', 'submit', 'reset', 'image', 'file', 'range', 'color', 'hidden', 'date', 'time', 'datetime-local', 'month', 'week']);
 export function typingField(el: Element | null): el is HTMLElement {
   if (el instanceof HTMLInputElement) return !NO_KEYBOARD.has(el.type) && !el.readOnly && !el.disabled;
   if (el instanceof HTMLTextAreaElement) return !el.readOnly && !el.disabled;
