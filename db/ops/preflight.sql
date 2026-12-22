@@ -1655,7 +1655,9 @@ with m(migration, applied) as (values
   ('0388_club_photos_guest_read', (
     to_regclass('public.club_photos') is not null
     and exists (select from pg_catalog.pg_policies where schemaname='public' and tablename='club_photos'
-      and policyname='club_photos_guest_read' and cmd='SELECT' and roles=array['anon']::name[] and qual='true')
+      and policyname='club_photos_guest_read' and cmd='SELECT' and roles=array['anon']::name[] and qual like '%club_photos_guest_ok(club_id)%')
+    and exists (select from pg_catalog.pg_proc where oid = to_regprocedure('public.club_photos_guest_ok(uuid)') and prosecdef
+      and proconfig = array['search_path=""'] and prosrc like '%kicksapp%' and has_function_privilege('anon', oid, 'execute'))
     and pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'select')
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'insert')
     and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'update')
