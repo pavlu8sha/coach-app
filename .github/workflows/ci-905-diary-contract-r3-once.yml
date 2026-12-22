@@ -1,0 +1,36 @@
+name: Prospective 0405 and diary hardened contract proofs
+on:
+  push:
+    branches: [ci/905-diary-contract-r3-20261222]
+permissions:
+  contents: read
+jobs:
+  diary-contract-diagnostic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 36bb6a9ccf8937ab767ced743c340a00c66cee79
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact prospective inputs
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "36bb6a9ccf8937ab767ced743c340a00c66cee79"
+          git merge-base --is-ancestor "915a5eafb14cdd3bb62455977648abf804413307" HEAD
+          echo "candidate=36bb6a9ccf8937ab767ced743c340a00c66cee79 base=915a5eafb14cdd3bb62455977648abf804413307"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Local PostgreSQL and pgTAP
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-contrib postgresql-*-pgtap
+          sudo systemctl start postgresql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create role runner superuser login"
+      - name: Exact public contract comparison
+        env:
+          DB_CONTRACT_BASE_SHA: 915a5eafb14cdd3bb62455977648abf804413307
+          PGHOST: /var/run/postgresql
+          PGUSER: runner
+        run: scripts/check-db-contracts.sh
