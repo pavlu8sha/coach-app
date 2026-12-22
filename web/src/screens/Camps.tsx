@@ -1,8 +1,9 @@
+import { useGroupOrder } from '../lib/groupOrder';
 import { retryUnavailable } from '../lib/paymentRetry';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { useEffect, useState } from 'react';
 import { useDirtyGuard, useDirtySignature } from '../nav';
-import { coachError, fmtDate, groupByGroupName, playerTeam, today } from '../lib/coach';
+import { coachError, fmtDate, playerTeam, today } from '../lib/coach';
 import { seasonStart } from '../lib/seasonStats';
 import { campAttention, netPaid } from '../lib/campAttention';
 import { firstRegistered, registeredLabel, registeredMs, sortByRegistered, type RegEvent, type RegOrder } from '../lib/campRegistered';
@@ -132,6 +133,7 @@ function CampForm({ camp, onBack, onDone }: { camp: Camp | null; onBack: () => v
 type Tab = 'people' | 'apps' | 'tariffs' | 'settings' | 'docs' | 'broadcasts' | 'list' | 'budget';
 
 function CampView({ camp, campIndex, onBack, onEdit, onPatched }: { camp: Camp; campIndex: number; onBack: () => void; onEdit: () => void; onPatched: (p: Partial<Camp>) => void }) {
+  const { groupByGroupName } = useGroupOrder();
   const nav = useNav();
   const owner = useIsOwner(); // вкладка «Бюджет» (#269, шаг 4а): только если сервер подтвердил роль владельца
   const [tab, setTab] = useNavState<Tab>('camp.tab', 'people', { entry: campIndex, persist: { kind: 'enum', values: ['people', 'apps', 'tariffs', 'settings', 'docs', 'broadcasts', 'list', 'budget'] } });

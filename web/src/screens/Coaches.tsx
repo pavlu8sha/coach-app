@@ -1,6 +1,7 @@
 import CoachWorkspace from './CoachWorkspace';
+import { useGroupOrder } from '../lib/groupOrder';
 import { useEffect, useMemo, useState } from 'react';
-import { sortGroups, errMsg } from '../lib/coach';
+import { errMsg } from '../lib/coach';
 import TrainerRegistry from './TrainerRegistry';
 import { dirtyGuard, useNav, useNavState } from '../nav';
 import { supabase } from '../lib/supabase';
@@ -31,8 +32,10 @@ export default function Coaches() {
 // Для администратора: назначение групп тренерам. Тренером становится любой вошедший пользователь, которому назначена группа.
 // Права проверяет база (политика coach_groups_admin_write).
 function CoachAccess() {
+  const { sortGroups } = useGroupOrder();
   const [users, setUsers] = useState<User[] | null>(null);
-  const [groups, setGroups] = useState<Group[]>([]);
+  const [rawGroups, setGroups] = useState<Group[]>([]);
+  const groups = useMemo(() => sortGroups(rawGroups), [rawGroups, sortGroups]);
   const [links, setLinks] = useState<Set<string>>(new Set()); // "userId|groupId"
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
@@ -53,7 +56,7 @@ function CoachAccess() {
       const c = await supabase.from('coach_groups').select('user_id, group_id');
       if (c.error) return setError(errMsg(c.error));
       setUsers((u.data ?? []) as User[]);
-      setGroups(sortGroups((g.data ?? []) as Group[]));
+      setGroups((g.data ?? []) as Group[]);
       setLinks(new Set(((c.data ?? []) as { user_id: string; group_id: string }[]).map(r => `${r.user_id}|${r.group_id}`)));
     })();
   }, [reload]);

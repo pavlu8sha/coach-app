@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
-import { compareGroups, fmtDate, groupByGroupName } from '../lib/coach';
+import { useGroupOrder } from '../lib/groupOrder';
+import { fmtDate } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { EmptyState, ListRow, Pill, SearchInput, Segmented } from '../ui/components';
 import { useNav, useNavState } from '../nav';
@@ -29,6 +30,7 @@ type Tab = 'all' | 'unpaid' | 'noissue' | 'incomplete' | 'catalog' | 'text';
 
 // Экипировка для администратора (миграция 0036): заказы, оплата, выдача, каталог.
 export default function Equipment() {
+  const { compareGroups, groupByGroupName } = useGroupOrder();
   // Каталог, требование к форме, новый заказ и заказ — записи стека; фильтры списка живут в записи списка (entry: 0)
   const nav = useNav();
   const [tab, setTab] = useNavState<Tab>('eq.tab', 'all', { entry: 0, persist: { kind: 'enum', values: ['all', 'unpaid', 'noissue', 'incomplete'] } });
@@ -80,7 +82,7 @@ export default function Equipment() {
       kits: uniq([...(orders ?? []).flatMap(o => o.equipment_order_lines.map(l => l.kit)), ...(catalogKits ?? []).map(k => k.kit)]),
       locs: uniq((orders ?? []).map(o => o.location)),
     };
-  }, [orders, catalogKits]);
+  }, [orders, catalogKits, compareGroups]);
   const numbers = useMemo(() => knownNumbers(orders ?? []), [orders]);
   const sums = useMemo(() => {
     const live = shown.filter(o => !isCancelled(o)); // отмененные не входят ни в заказано, ни в долг
@@ -138,7 +140,7 @@ export default function Equipment() {
   };
 
   const { exporting, exportCsv, exportMsg, notMode, notOrdered } = useEquipmentExport({
-    reload, fOrd, fKit, q, fGroup, setError, matches, lineOk,
+    reload, fOrd, fKit, q, fGroup, setError, matches, lineOk, compareGroups,
   });
 
   // после создания или удаления заказа закрываем только вложенные экраны раздела и остаемся на списке экипировки; прежний backToRoot уводил на «Еще» (24.11.2026)
