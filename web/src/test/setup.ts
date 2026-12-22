@@ -14,6 +14,8 @@ import { resetProgressCache } from '../screens/PlayerProgress';
 import { resetClubEventsCache } from '../screens/ClubEvents';
 import { resetOwnerAccess } from '../lib/ownerAccess';
 import { resetOwnerRequestKeys } from '../lib/ownerRequestKey';
+import { resetThemeSession } from '../lib/theme';
+import { resetClubColor } from '../lib/clubColor';
 
 beforeEach(() => {
   fake.reset();
@@ -30,6 +32,8 @@ beforeEach(() => {
   resetClubEventsCache();
   resetOwnerAccess();
   resetOwnerRequestKeys();
+  resetThemeSession();
+  resetClubColor();
   document.documentElement.removeAttribute('data-theme');
 });
 afterEach(() => {

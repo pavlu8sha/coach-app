@@ -1,5 +1,6 @@
+import { useGroupOrder } from '../lib/groupOrder';
 import { useEffect, useMemo, useState } from 'react';
-import { coachError, compareGroups, fmtDate, groupByGroupName } from '../lib/coach';
+import { coachError, fmtDate } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { EmptyState, ListRow, Pill, SearchInput, Segmented } from '../ui/components';
 import { BackNav } from '../ui/nav';
@@ -24,6 +25,7 @@ const errText = (m: string) => (m.includes('forbidden') ? tr('Нет прав о
 // Выдача экипировки локальным администратором (0108): только заказы своих локаций, только отметка «выдано».
 // Снять выдачу, оплату и состав заказа здесь нельзя: это у администратора. Права проверяет база.
 export default function LocationEquipment() {
+  const { compareGroups, groupByGroupName } = useGroupOrder();
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
@@ -42,7 +44,7 @@ export default function LocationEquipment() {
     })();
   }, [reload]);
 
-  const groups = useMemo(() => [...new Set((orders ?? []).map(o => o.players?.groups?.name).filter((x): x is string => !!x))].sort(compareGroups), [orders]);
+  const groups = useMemo(() => [...new Set((orders ?? []).map(o => o.players?.groups?.name).filter((x): x is string => !!x))].sort(compareGroups), [orders, compareGroups]);
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase();
     return (orders ?? []).filter(o => (!t || (o.players?.full_name ?? '').toLowerCase().includes(t))
@@ -57,7 +59,7 @@ export default function LocationEquipment() {
   return (
     <main className="page">
       <h1>{tr('Выдача формы')}</h1>
-      <Segmented label={tr('Показать')} value={only} onChange={setOnly} items={[{ value: 'no', label: tr('Не выданы') }, { value: 'all', label: tr('Все заказы') }]} />
+      <Segmented mode="filter" label={tr('Показать')} value={only} onChange={setOnly} items={[{ value: 'no', label: tr('Не выданы') }, { value: 'all', label: tr('Все заказы') }]} />
       <div style={{ height: 10 }} />
       <SearchInput label={tr('Найти игрока')} placeholder={tr('Фамилия или имя')} value={q} onChange={setQ} suggestions={q.trim().length >= 2 ? shown.slice(0, 8).map(o => o.players?.full_name ?? '').filter(Boolean) : []} />
       <select className="ks-select" aria-label={tr('Группа')} value={fGroup} onChange={e => setFGroup(e.target.value)}><option value="">{tr('Все группы')}</option>{groups.map(g => <option key={g}>{g}</option>)}</select>

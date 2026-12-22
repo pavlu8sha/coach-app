@@ -2,5 +2,5 @@
 .attendance-history-list { list-style: none; padding: 0; margin: 0; }
 .attendance-history-list > .ks-slot { gap: 8px; }
 .attendance-history-list > .ks-slot > .ks-pill:last-child { flex-shrink: 0; max-width: 47%; text-align: center; white-space: normal; overflow-wrap: anywhere; }
-.attendance-history-more { display: flex; justify-content: flex-end; }
+.attendance-history-more { display: grid; }
 .attendance-history-list + .attendance-history-more { border-top: 1px solid var(--ks-border); padding-top: 8px; }

@@ -35,6 +35,7 @@ const KIND_LABEL: Record<Kind, string> = { individual: tr('Индивидуал�
 const clockOf = (iso: string) => iso.slice(11, 16);
 const gel = (n: number | string | null) => (n === null ? '' : `${Number(n)} ₾`);
 const rowKey = (r: Row) => r.kind + ':' + r.session_id;
+const actionKey = (r: Row, k: Kid) => rowKey(r) + ':' + k.id;
 
 // booking_board возвращает местное время Тбилиси без часового пояса.
 function sessionDate(r: Row) {
@@ -49,12 +50,13 @@ function sessionDate(r: Row) {
 
 // Запись детей на индивидуальные, вратарские и дополнительные тренировки (миграция 0045). Оплату вносит администратор.
 export default function Booking() {
-  const [child, setChild] = useNavState('booking.child', '');
+  const [child, setChild] = useNavState('booking.child', '', { entry: 0 });
   const [selected, setSelected] = useState('');
   const [boardRows, setRows] = useState<Row[] | null>(null);
   // null = состояние неизвестно (идет загрузка или она не удалась); [] = успешно пусто (#765, #766)
   const [kids, setKids] = useState<Kid[] | null>(null);
   const [kidsError, setKidsError] = useState<string | null>(null);
+  const [formerOnly, setFormerOnly] = useState(false); // дети привязаны, но все бывшие: записывать некого, но «не привязан» неверно (#1295)
   const [error, setError] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -66,7 +68,7 @@ export default function Booking() {
   const [clash, setClash] = useState<{ key: string; list: Clash[] | null } | null>(null); // list === null: проверка не удалась
   const seq = useRef(0); // номер последней загрузки: ответы более ранних не применяются
   const user = useRef<string | null | undefined>(undefined); // пользователь, для которого загружен экран
-  const lock = useRef(false); // запись/проверка идет: повторное нажатие не запускает вторую
+  const lock = useRef<object | null>(null); // отдельный токен операции: старый ответ не снимает блокировку новой сессии
 
   const select = (key: string) => {
     setSelected(key);
@@ -86,11 +88,16 @@ export default function Booking() {
       if (!me) return setError(errMsg({ message: 'not authenticated' })); // как сервер: без пользователя booking_board отвечает forbidden
       let kidsNext: Kid[] | null = null;
       let kidsErr: string | null = null;
+      let formerNext = false;
       {
         try {
           const g = await loadMyChildren();
           if (g.error) kidsErr = errMsg(g.error);
-          else kidsNext = (g.kids ?? []).filter(x => !isFormerChild(x)).map(x => ({ id: x.player_id, name: x.full_name })); // бывшего не записывают (#707)
+          else {
+            const all = g.kids ?? [];
+            kidsNext = all.filter(x => !isFormerChild(x)).map(x => ({ id: x.player_id, name: x.full_name })); // бывшего не записывают (#707)
+            formerNext = all.length > 0 && kidsNext.length === 0;
+          }
         } catch (e) { kidsErr = errMsg(e); }
       }
       if (!live()) return;
@@ -116,7 +123,7 @@ export default function Booking() {
       } catch (e) { waitsErr = errMsg(e); }
       if (!live()) return;
       // все применяется разом: экран не показывает промежуточное «очереди нет»
-      setKids(kidsNext); setKidsError(kidsErr);
+      setKids(kidsNext); setKidsError(kidsErr); setFormerOnly(formerNext);
       setWaits(waitsNext); setWaitsError(waitsErr);
       setInfo(infoNext);
       setRows(board);
@@ -128,7 +135,7 @@ export default function Booking() {
     } finally {
       if (live()) setLoading(false);
     }
-  }, []);
+  }, [setChild]);
   useEffect(() => {
     void load();
     // смена пользователя: прежнее состояние сбрасывается, ответы прежних загрузок отбрасываются; обновление токена того же пользователя не перезагружает
@@ -136,21 +143,23 @@ export default function Booking() {
       const id = session?.user?.id ?? null;
       if (user.current === undefined || id === user.current) return;
       user.current = id;
+      lock.current = null;
       setChild(''); setSelected(''); setBusy(null);
       setRows(null); setKids(null); setKidsError(null); setWaits(null); setWaitsError(null); setClash(null); setMsg(null); setError(null);
       void load();
     });
     return () => { seq.current++; sub?.data?.subscription?.unsubscribe(); };
-  }, [load]);
+  }, [load, setChild]);
 
   // Перед записью проверяем пересечения ребенка с другими занятиями: только предупреждение, запись не блокируется.
   // Если проверка не удалась, запись сама не начинается: родитель выбирает, повторить, продолжить без проверки или отказаться.
   const trySignup = async (r: Row, kid: Kid) => {
-    if (lock.current) return;
-    lock.current = true;
+    if (lock.current || loading) return;
+    const token = {};
+    lock.current = token;
     select(rowKey(r));
     const current = seq.current;
-    const key = r.session_id + kid.id;
+    const key = actionKey(r, kid);
     setBusy(key);
     try {
       let list: Clash[] | null;
@@ -163,18 +172,19 @@ export default function Booking() {
       if (list.length === 0) return await run('booking_signup', r, kid);
       setBusy(null);
       setClash({ key, list });
-    } finally { lock.current = false; }
+    } finally { if (lock.current === token) lock.current = null; }
   };
 
   const act = async (fn: 'booking_signup' | 'booking_cancel' | 'waitlist_join' | 'waitlist_leave' | 'waitlist_claim', r: Row, kid: Kid) => {
-    if (lock.current) return;
-    lock.current = true;
+    if (lock.current || loading) return;
+    const token = {};
+    lock.current = token;
     setSelected(rowKey(r));
-    try { await run(fn, r, kid); } finally { lock.current = false; }
+    try { await run(fn, r, kid); } finally { if (lock.current === token) lock.current = null; }
   };
 
   const run = async (fn: 'booking_signup' | 'booking_cancel' | 'waitlist_join' | 'waitlist_leave' | 'waitlist_claim', r: Row, kid: Kid) => {
-    setBusy(r.session_id + kid.id);
+    setBusy(actionKey(r, kid));
     setMsg(null);
     const current = seq.current;
     const booking = (fn === 'booking_signup' || fn === 'waitlist_claim') && r.kind !== 'extra';
@@ -259,7 +269,9 @@ export default function Booking() {
           <button type="button" className="ks-btn secondary" disabled={loading || busy !== null} onClick={() => void load()}>{loading ? tr('Загружаю…') : tr('Повторить')}</button>
         </section>
       )}
-      {kids && kids.length === 0 && <p className="muted">{tr('К профилю не привязан ни один ребенок, записывать некого.')}</p>}
+      {kids && kids.length === 0 && <p className="muted">{formerOnly
+        ? tr('Нет активных детей для записи: бывших игроков записать нельзя, их история сохраняется в «Мои дети».')
+        : tr('К профилю не привязан ни один ребенок, записывать некого.')}</p>}
       {rows.map(r => {
         const key = rowKey(r);
         const active = picked === r;
@@ -298,7 +310,7 @@ export default function Booking() {
                 </div>
               ) : r.eligible && !r.eligible.includes(k.id) ? null : (() => {
                 if (waits === null) return null; // очередь неизвестна: не предполагаем, что ребенка в ней нет
-                const w = waits.find(x => x.session_id === r.session_id && x.player_id === k.id);
+                const w = waits.find(x => x.kind === r.kind && x.session_id === r.session_id && x.player_id === k.id);
                 if (w) {
                   return (
                     <div key={k.id} style={{ marginTop: 8 }}>
@@ -311,7 +323,7 @@ export default function Booking() {
                 }
                 return left === 0
                   ? <button key={k.id} type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy !== null || loading} onClick={() => void act('waitlist_join', r, k)}>{tr('Встать в очередь: {name}', { name: k.name })}</button>
-                  : clash?.key === r.session_id + k.id ? (
+                  : clash?.key === actionKey(r, k) ? (
                     <div key={k.id} style={{ marginTop: 8 }} role="alert">
                       {clash.list === null ? (
                         <>
@@ -325,7 +337,7 @@ export default function Booking() {
                           <button type="button" className="ks-btn" disabled={busy !== null || loading} onClick={() => void act('booking_signup', r, k)}>{tr('Все равно записать: {name}', { name: k.name })}</button>
                         </>
                       )}
-                      <button type="button" className="ks-btn secondary" style={{ marginTop: 6 }} onClick={() => setClash(null)}>{tr('Не записывать')}</button>
+                      <button type="button" className="ks-btn secondary" style={{ marginTop: 6 }} disabled={busy !== null || loading} onClick={() => setClash(null)}>{tr('Не записывать')}</button>
                     </div>
                   )
                   : <button key={k.id} type="button" className="ks-btn" style={{ marginTop: 8 }} disabled={busy !== null || loading} onClick={() => void trySignup(r, k)}>{tr('Записать: {name}', { name: k.name })}</button>;

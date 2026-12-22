@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { errMsg, fmtDate, groupByGroupName, groupHasSubscription, sortGroups, today } from '../lib/coach';
+import { useGroupOrder } from '../lib/groupOrder';
+import { errMsg, fmtDate, groupHasSubscription, today } from '../lib/coach';
 import { useClubSettings } from '../lib/clubSettings';
 import { nextMonthDueFor } from '../lib/nextMonth';
 import { isMissingColumn, perVisitMonth, type PayMode } from '../lib/payMode';
@@ -100,7 +101,9 @@ export default function Players({ memoScope }: { memoScope?: PlayerCardMemoScope
   const scopeActive = usePlayerMemoViewActive(memoScope);
   const [players, setPlayers] = useState<Row[] | null>(null);
   const [hasJoinedColumn, setHasJoinedColumn] = useState(false); // 0251 применена: колонка players.joined_on читается
-  const [groups, setGroups] = useState<GroupRow[]>([]);
+  const { sortGroups, groupByGroupName } = useGroupOrder();
+  const [rawGroups, setGroups] = useState<GroupRow[]>([]);
+  const groups = useMemo(() => sortGroups(rawGroups), [rawGroups, sortGroups]);
   const [paid, setPaid] = useState<Map<string, number>>(new Map());
   const [subs, setSubs] = useState<Map<string, Sub>>(new Map());
   const [prices, setPrices] = useState<Price[]>([]);
@@ -149,7 +152,7 @@ export default function Players({ memoScope }: { memoScope?: PlayerCardMemoScope
       if (bad) return setError(errMsg(bad));
       const m = new Map<string, number>();
       ((pay.data ?? []) as { player_id: string; amount: number }[]).forEach(x => m.set(x.player_id, (m.get(x.player_id) ?? 0) + Number(x.amount)));
-      setGroups(sortGroups((g.data ?? []) as GroupRow[]));
+      setGroups((g.data ?? []) as GroupRow[]);
       setHasJoinedColumn(joinedLoaded);
       setPlayers((p.data ?? []) as Row[]);
       setPrices(((pr.data ?? []) as Price[]).map(x => ({ ...x, amount: Number(x.amount) })));
@@ -214,7 +217,13 @@ export default function Players({ memoScope }: { memoScope?: PlayerCardMemoScope
     const initial: PlayerForm = found
       ? { ...profileOf(found), id: found.id, full_name: found.full_name, birth_date: found.birth_date, group_id: found.group_id, status: found.status, external_id: found.external_id, joined_on: found.joined_on }
       : { full_name: '', first_name: null, last_name: null, primary_position: null, jersey_number: null, jersey_team: null, jersey_season_start: null, birth_date: null, group_id: null, status: 'active', external_id: null, joined_on: hasJoinedColumn ? null : undefined };
-    return <main className="page ks-edit ks-calm"><PlayerEdit initial={initial} groups={groups} clubId={groups[0]?.club_id ?? null} onDone={done} onCancel={() => nav.back()} /></main>;
+    return <main className="page ks-edit ks-calm"><PlayerEdit key={topId ?? 'new'} initial={initial} groups={groups}
+      clubId={groups[0]?.club_id ?? null} actorId={memoScope?.uid} isActorCurrent={scopeActive} onDone={done} onCancel={() => nav.back()}
+      onTransferred={() => {
+        if (!topId || !scopeActive()) return;
+        memoScope?.forget(topId);
+        setReload(n => n + 1);
+      }} /></main>;
   }
   if (nav.top.screen === 'card' && found) {
     return <PlayerCard managed player={asCard(found)} memoScope={memoScope} playerClubId={found.club_id} onBack={() => nav.back()} onStatus={() => setReload(n => n + 1)} onEdit={() => nav.push('edit', { id: found.id })} />;
