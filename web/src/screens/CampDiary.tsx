@@ -155,8 +155,8 @@ export function CampDiary(props: { cid: string; ownerOnly?: boolean }) {
   return <CampDiaryPage key={JSON.stringify([scope, props.cid, !!props.ownerOnly])} {...props} />;
 }
 function CampDiaryPage({ cid, ownerOnly = false }: { cid: string; ownerOnly?: boolean }) {
-  const { data: owner, status: ownerStatus } = useDiary<{ is_owner: boolean }>('owner_me', undefined, ownerOnly);
-  const { data, status, reload, refreshing, isCurrent, actor } = useDiary<Book>('camp_diary_read', cid, !ownerOnly || owner?.is_owner === true);
+  const { data: ownerCapability, status: ownerStatus } = useDiary<{ is_owner: boolean }>('owner_me', undefined, ownerOnly);
+  const { data, status, reload, refreshing, isCurrent, actor } = useDiary<Book>('camp_diary_read', cid, !ownerOnly || ownerCapability?.is_owner === true);
   const b = data?.me === actor && (!ownerOnly || data.role === 'owner') ? data : undefined;
   const [tab, page] = useState(0),
     [date, pick] = useState(''),
@@ -171,7 +171,7 @@ function CampDiaryPage({ cid, ownerOnly = false }: { cid: string; ownerOnly?: bo
     return (
       <main className="page">
         <Back />
-        {(ownerOnly && owner?.is_owner === false) || data && !b ? <p>{tr('Нет доступа к дневнику')}</p> : ownerOnly && !owner ? ownerStatus : status}
+        {(ownerOnly && ownerCapability?.is_owner === false) || data && !b ? <p>{tr('Нет доступа к дневнику')}</p> : ownerOnly && !ownerCapability ? ownerStatus : status}
       </main>
     );
   const send = async (action: Action) => {
@@ -184,9 +184,12 @@ function CampDiaryPage({ cid, ownerOnly = false }: { cid: string; ownerOnly?: bo
       const r = await supabase.rpc('camp_diary_write', { cid, ...action });
       if (!isCurrent()) return;
       if (r.error?.code === '42501') { error(null); stale(false); reload(); return; }
-      if (r.error?.message === 'diary changed') {
-        stale(true);
-        return;
+      if (r.error) {
+        const m = r.error.message;
+        if (m === 'diary changed') {
+          stale(true);
+          return;
+        }
       }
       if (r.error || r.data == null) throw Error();
       error(null);

@@ -18,7 +18,7 @@ with m(migration, applied) as (values
     and (select count(*)=14 from pg_class c where c.relnamespace=to_regnamespace('diary') and c.relkind='r' and c.relrowsecurity
       and not has_table_privilege('anon',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
       and not has_table_privilege('authenticated',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
-      and not has_table_privilege('service_role',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')) 
+      and not has_table_privilege('service_role',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'))
     and (select count(*)=3 from pg_trigger t where t.tgrelid in (to_regclass('diary.audit'),to_regclass('diary.snapshots'),to_regclass('diary.publications'))
       and t.tgname='immutable' and t.tgenabled='O' and t.tgfoid=to_regprocedure('diary.immutable()'))
     and (select count(*)=6 from pg_proc p where p.oid in (to_regprocedure('public.camp_diary_list()'),
