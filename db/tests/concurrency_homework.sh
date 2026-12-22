@@ -38,7 +38,7 @@ insert into coach_groups (user_id, group_id) values ('${P}b1', '${P}91');
 insert into players (id, club_id, group_id, full_name) values ('${P}f1', '${P}c1', '${P}91', 'Игрок');
 insert into consent_versions (version, coach_contacts) values ('hw-conc', true);
 insert into player_guardians (player_id, user_id, consent_version, consent_given_at) values ('${P}f1', '${P}d1', 'hw-conc', now());
-insert into homework_video_consents (player_id, parent_id, granted) values ('${P}f1', '${P}d1', true);
+insert into homework_video_consents (player_id, parent_id, granted, text_version) values ('${P}f1', '${P}d1', true, 'v1');
 insert into club_settings (club_id, key, scope, value, updated_at) values ('${P}c1', 'homework.enabled', '', 'on', current_date);
 insert into points_rule_versions (club_id, effective_from, params) values ('${P}c1', '2020-01-01', '{}');
 insert into homework_tasks (id, club_id, skill, level, title, points, status)
@@ -92,7 +92,7 @@ twice a1 "homework_task_status('${P}15', 'archived')"; none "двойная ар
 check "двойная архивация" archived "select status from homework_tasks where id='${P}15'"
 twice a1 "homework_set_enabled(false)"; none "двойное выключение раздела"
 check "двойное выключение раздела" "1 off" "select count(*) || ' ' || min(value) from club_settings where club_id='${P}c1' and key='homework.enabled'"
-twice d1 "homework_consent_set('${P}f1', false)"; none "двойной отзыв согласия"
+twice d1 "homework_consent_set('${P}f1', false, 'v1')"; none "двойной отзыв согласия"
 check "двойной отзыв согласия: одна строка, видео забрано" "1 false 0" "select (select count(*) || ' ' || bool_or(granted) from homework_video_consents where player_id='${P}f1') || ' ' || (select count(*) from homework_submissions where player_id='${P}f1' and status in ('pending','uploading'))"
 rm -rf "$out"; clean
 exit $fail

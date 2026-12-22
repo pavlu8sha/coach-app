@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fmtDate, groupInOrder, plural } from '../lib/coach';
 import {
-  SKILLS, checkVideoFile, homeworkError, hwRpc, loadHomeworkState, sendVideo, skillLabel,
+  CONSENT_VERSION, SKILLS, checkVideoFile, homeworkError, hwRpc, loadHomeworkState, sendVideo, skillLabel,
   type FamilyTask, type FamilyView, type Submission, type SubmissionStatus, type UploadProgress,
 } from '../lib/homework';
 import { useDirtyGuard, useNav, useSubEntry } from '../nav';
@@ -25,12 +25,12 @@ const stars = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n);
 /** Дата по Тбилиси из времени сервера. */
 export const dayOf = (ts: string) => fmtDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tbilisi' }).format(new Date(ts)));
 
-/** Показывать ли семье вход в раздел: включен клубом и база отвечает (условие Э1). */
+/** Показывать ли семье вход: раздел включен клубом (Э1) или выключен, но есть что отозвать (Д6). */
 export function useHomeworkForFamily(): boolean {
   const [on, setOn] = useState(false);
   useEffect(() => {
     let live = true;
-    void loadHomeworkState().then(s => { if (live) setOn(s?.enabled === true); });
+    void loadHomeworkState().then(s => { if (live) setOn(s?.enabled === true || s?.keep === true); });
     return () => { live = false; };
   }, []);
   return on;
@@ -60,7 +60,11 @@ export default function HomeworkFamily({ playerId, onBack }: { playerId: string;
   const back = <BackNav onBack={taskId ? () => nav.back() : onBack} managed />;
   if (error && !view) return <Failure title={tr('Не удалось загрузить задания')} text={error} back={back} onRetry={() => { setError(null); void load(); }} />;
   if (!view) return <>{back}<Loading title={tr('Домашние задания')} /></>;
-  if (!view.enabled) return <main className="page hw-page">{back}<h1>{tr('Домашние задания')}</h1><EmptyState icon="calendar" title={tr('Раздел сейчас выключен')} text={tr('Клуб временно не выдает домашние задания.')} /></main>;
+  if (!view.enabled) return <main className="page hw-page">{back}<h1>{tr('Домашние задания')}</h1><EmptyState icon="calendar" title={tr('Раздел сейчас выключен')} text={tr('Клуб временно не выдает домашние задания.')} />
+    {error && <p className="error" role="alert">{error}</p>}
+    {view.my_consent && <Consent view={view} playerId={playerId} reload={load} />}
+    {view.history.length > 0 && <><h2>{tr('Мои видео')}</h2><div className="hw-list">{view.history.map(h => <Sent key={h.id} item={h} mayWithdraw={view.can_submit} reload={load} />)}</div></>}
+  </main>;
 
   const lastOf = (id: string) => view.history.find(h => h.task_id === id); // сервер отдает новые первыми
   const task = taskId ? view.tasks.find(t => t.id === taskId) : undefined;
@@ -122,7 +126,7 @@ function Consent({ view, playerId, reload }: { view: FamilyView; playerId: strin
     setBusy(true);
     setError(null);
     try {
-      await hwRpc('homework_consent_set', { p: playerId, p_on: on });
+      await hwRpc('homework_consent_set', { p: playerId, p_on: on, p_version: CONSENT_VERSION });
       await reload();
     } catch (e) {
       setError(homeworkError(e));
@@ -139,6 +143,17 @@ function Consent({ view, playerId, reload }: { view: FamilyView; playerId: strin
         {error && <p className="error" role="alert">{error}</p>}
         {dialog}
       </details>
+    );
+  }
+  if (view.my_consent) { // свое разрешение есть, значит, отозвал другой родитель
+    return (
+      <section className="ks-card" style={{ marginBottom: 12 }}>
+        <h2>{tr('Разрешение на видео')}</h2>
+        <p>{tr('Вы разрешили видео, но другой родитель отозвал разрешение. Отправить видео можно, когда он снова разрешит.')}</p>
+        <button type="button" className="ks-btn sm danger" disabled={busy} onClick={() => void set(false)}>{tr('Отозвать разрешение')}</button>
+        {error && <p className="error" role="alert">{error}</p>}
+        {dialog}
+      </section>
     );
   }
   return (

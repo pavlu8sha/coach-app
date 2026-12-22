@@ -85,7 +85,7 @@ describe('семья: согласие (Д5)', () => {
     expect(screen.queryByLabelText('Снять или выбрать видео')).toBeNull();
     fireEvent.click(screen.getByText('Разрешаю отправлять видео тренеру'));
     expect(await screen.findByLabelText('Снять или выбрать видео')).toBeInTheDocument();
-    expect(fake.rpcCalls('homework_consent_set')).toEqual([{ p: 'p1', p_on: true }]);
+    expect(fake.rpcCalls('homework_consent_set')).toEqual([{ p: 'p1', p_on: true, p_version: 'v1' }]);
   });
   it('ребенок разрешить не может: ему показано, что нужен родитель', async () => {
     fake.rpc.homework_player = () => family({ consent: false, can_consent: false });
@@ -102,7 +102,31 @@ describe('семья: согласие (Д5)', () => {
     expect(fake.rpcCalls('homework_consent_set')).toEqual([]);
     fireEvent.click(screen.getByText('Отозвать разрешение'));
     fireEvent.click(await screen.findByText('Отозвать и удалить видео'));
-    await waitFor(() => expect(fake.rpcCalls('homework_consent_set')).toEqual([{ p: 'p1', p_on: false }]));
+    await waitFor(() => expect(fake.rpcCalls('homework_consent_set')).toEqual([{ p: 'p1', p_on: false, p_version: 'v1' }]));
+  });
+  it('другой родитель отозвал: причина названа, повторного «Разрешаю» нет', async () => {
+    fake.rpc.homework_player = () => family({ consent: false, my_consent: true });
+    openFamily();
+    expect(await screen.findByText(/другой родитель отозвал/)).toBeInTheDocument();
+    expect(screen.queryByText('Разрешаю отправлять видео тренеру')).toBeNull();
+    expect(screen.getByText('Отозвать разрешение')).toBeInTheDocument();
+  });
+  it('раздел выключен: разрешение и видео можно отозвать, заданий и нового разрешения нет (Д6)', async () => {
+    const history = [{ id: 's9', task_id: 'x', status: 'pending' as const, submitted_at: '2026-12-20T10:00:00Z', reviewed_at: null, stars: null, comment: null, points: null, has_video: true }];
+    fake.rpc.homework_player = () => family({ enabled: false, tasks: [], history });
+    fake.rpc.homework_withdraw = () => null;
+    openFamily();
+    expect(await screen.findByText('Раздел сейчас выключен')).toBeInTheDocument();
+    expect(screen.getByText('Отозвать разрешение')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Отозвать видео'));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByText('Отозвать видео'));
+    await waitFor(() => expect(fake.rpcCalls('homework_withdraw')).toEqual([{ p_id: 's9' }]));
+  });
+  it('раздел выключен и отзывать нечего: разрешение не предлагается', async () => {
+    fake.rpc.homework_player = () => family({ enabled: false, consent: false, my_consent: null, tasks: [], history: [] });
+    openFamily();
+    expect(await screen.findByText('Раздел сейчас выключен')).toBeInTheDocument();
+    expect(screen.queryByText('Разрешаю отправлять видео тренеру')).toBeNull();
   });
 });
 
@@ -176,6 +200,11 @@ describe('входы в раздел', () => {
     expect(await screen.findByLabelText('Профиль игрока: Иван')).toBeInTheDocument();
     await waitFor(() => expect(fake.rpcCalls('homework_state')).toHaveLength(2));
     expect(screen.queryByText('Домашние задания')).toBeNull();
+  });
+  it('выключен, но есть что отозвать: вход остается (Д6)', async () => {
+    fake.rpc.homework_state = () => ({ enabled: false, keep: true, staff: false, admin: false, pending: null });
+    render(<ChildHome player={kid} />);
+    expect(await screen.findByText('Домашние задания')).toBeInTheDocument();
   });
   it('включен: родитель открывает задания именно этого ребенка', async () => {
     fake.rpc.homework_state = () => ({ enabled: true, staff: false, admin: false, pending: null });

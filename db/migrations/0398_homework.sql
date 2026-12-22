@@ -47,6 +47,7 @@ create table if not exists public.homework_video_consents (
   player_id uuid not null references public.players(id) on delete cascade,
   parent_id uuid not null references public.users(id) on delete cascade,
   granted boolean not null,
+  text_version text not null, -- какой текст разрешения показан родителю, см. docs/HOMEWORK_ACCEPTANCE.md
   changed_at timestamptz not null default now(),
   primary key (player_id, parent_id)
 );
@@ -179,11 +180,16 @@ $$;
 -- ===== Общее состояние: какие входы показывать =====
 create or replace function public.homework_state() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
-declare c uuid := public.club_event_current_club(); staff boolean;
+declare c uuid := public.club_event_current_club(); u uuid := public.current_user_id(); staff boolean;
 begin
-  if public.current_user_id() is null then raise exception 'not authenticated' using errcode = '42501'; end if;
+  if u is null then raise exception 'not authenticated' using errcode = '42501'; end if;
   staff := c is not null and (public.is_admin() or public.is_coach_of_club(c));
   return jsonb_build_object('enabled', public.homework_enabled(c), 'staff', staff, 'admin', c is not null and public.is_admin(),
+    -- вход нужен семье и при выключенном разделе, пока есть что отозвать (Д6)
+    'keep', exists (select 1 from public.homework_video_consents v where v.parent_id = u and v.granted and public.is_guardian_of(v.player_id))
+         or exists (select 1 from public.homework_submissions s
+                     where s.player_id in (select g.player_id from public.player_guardians g where g.user_id = u union select l.player_id from public.child_links l where l.user_id = u)
+                       and s.status in ('pending', 'accepted', 'retry') and s.file_deleted_at is null and s.purge_after > now() and public.homework_is_family(s.player_id)),
     'pending', case when staff then (select count(*) from public.homework_submissions s
         where s.status = 'pending' and s.purge_after > now() and public.homework_can_review(s.player_id) and public.homework_consent_ok(s.player_id)) end);
 end $$;
@@ -411,7 +417,12 @@ begin
     'consent', public.homework_consent_ok(p), 'can_consent', parent, 'can_submit', fam,
     'my_consent', (select c.granted from public.homework_video_consents c where c.player_id = p and c.parent_id = u));
   if fam and not public.homework_can_review(p) and not public.homework_enabled(pl.club_id) then
-    return res || jsonb_build_object('tasks', '[]'::jsonb, 'history', '[]'::jsonb);
+    -- заданий нет, но свои видео семья видит и может отозвать, пока они хранятся
+    return res || jsonb_build_object('tasks', '[]'::jsonb, 'history', coalesce((
+      select jsonb_agg(jsonb_build_object('id', s.id, 'task_id', s.task_id, 'status', s.status, 'submitted_at', s.submitted_at, 'reviewed_at', s.reviewed_at,
+               'stars', s.stars, 'comment', s.comment, 'points', s.points, 'has_video', true) order by s.created_at desc, s.id)
+        from public.homework_submissions s
+       where s.player_id = p and s.status in ('pending', 'accepted', 'retry') and s.file_deleted_at is null and s.purge_after > now()), '[]'::jsonb));
   end if;
   return res || jsonb_build_object(
     'tasks', coalesce((
@@ -433,14 +444,17 @@ begin
 end $$;
 
 -- Согласие родителя. Отзыв снимает видео с проверки и ставит все файлы игрока в очередь на удаление.
-create or replace function public.homework_consent_set(p uuid, p_on boolean) returns void
+create or replace function public.homework_consent_set(p uuid, p_on boolean, p_version text) returns void
 language plpgsql security definer set search_path = '' as $$
 declare u uuid := public.current_user_id();
 begin
   if u is null or p_on is null or not public.is_guardian_of(p) then raise exception 'forbidden' using errcode = '42501'; end if;
+  -- разрешить можно только действующий текст; отозвать можно с любой версии приложения
+  if p_on and p_version is distinct from 'v1' then raise exception 'consent text changed' using errcode = '22023'; end if;
   perform pg_advisory_xact_lock(hashtext('homework_player:' || p::text));
-  insert into public.homework_video_consents as c (player_id, parent_id, granted) values (p, u, p_on)
-  on conflict (player_id, parent_id) do update set granted = excluded.granted, changed_at = now() where c.granted <> excluded.granted;
+  insert into public.homework_video_consents as c (player_id, parent_id, granted, text_version) values (p, u, p_on, 'v1')
+  on conflict (player_id, parent_id) do update set granted = excluded.granted, text_version = case when p_on then excluded.text_version else c.text_version end, changed_at = now()
+    where c.granted <> excluded.granted or (p_on and c.text_version <> excluded.text_version);
   insert into public.audit_log (actor_id, action, entity, entity_id) values (u, case when p_on then 'homework_consent_grant' else 'homework_consent_revoke' end, 'player', p);
   if not p_on then
     update public.homework_submissions
@@ -549,13 +563,27 @@ begin
 end $$;
 
 -- ===== Удаление файлов по сроку: только сервер =====
+-- Ссылка на загрузку живёт 2 часа: файл, удалённый раньше, по ней можно положить снова. Поэтому такой файл удаляем ещё раз через 3 часа.
+create or replace function public.homework_file_due(p_created timestamptz, p_deleted timestamptz) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select p_deleted is null or (p_deleted < p_created + interval '3 hours' and now() >= p_created + interval '3 hours')
+$$;
 create or replace function public.homework_purge_list(p_limit int default 100) returns table (id uuid, path text)
 language plpgsql security definer set search_path = '' as $$
 begin
+  -- Общее согласие родителя отозвано или связь удалена: разрешение на видео больше не действует и не вернётся вместе с доступом.
+  -- Отказ сохраняем. Без действующего разрешения видео игрока удаляем так же, как при отзыве.
+  delete from public.homework_video_consents c where c.granted and not public.parent_access_ok(c.parent_id, c.player_id);
+  update public.homework_submissions s
+     set purge_after = case when s.status in ('uploading', 'failed') then least(s.purge_after, greatest(now(), s.created_at + interval '3 hours')) else now() end,
+         status = case when s.status in ('uploading', 'pending') then 'withdrawn' else s.status end
+   where s.file_deleted_at is null and (s.purge_after > now() or s.status = 'pending')
+     and s.player_id in (select x.player_id from (select distinct o.player_id from public.homework_submissions o where o.file_deleted_at is null) x
+                          where not public.homework_consent_ok(x.player_id));
   update public.homework_submissions s set status = case s.status when 'pending' then 'expired' else 'failed' end
    where s.status in ('pending', 'uploading') and s.purge_after <= now();
   return query select s.id, s.storage_path from public.homework_submissions s
-    where s.file_deleted_at is null and s.purge_after <= now() order by s.purge_after, s.id limit least(greatest(coalesce(p_limit, 100), 1), 500);
+    where s.purge_after <= now() and public.homework_file_due(s.created_at, s.file_deleted_at) order by s.purge_after, s.id limit least(greatest(coalesce(p_limit, 100), 1), 500);
 end $$;
 
 create or replace function public.homework_purge_done(p_ids uuid[]) returns int
@@ -563,7 +591,7 @@ language plpgsql security definer set search_path = '' as $$
 declare n int;
 begin
   update public.homework_submissions set file_deleted_at = now()
-   where id = any (p_ids) and file_deleted_at is null and purge_after <= now() and status not in ('uploading', 'pending');
+   where id = any (p_ids) and public.homework_file_due(created_at, file_deleted_at) and purge_after <= now() and status not in ('uploading', 'pending');
   get diagnostics n = row_count;
   return n;
 end $$;
@@ -578,7 +606,7 @@ begin
 end $$;
 grant execute on function public.homework_state(), public.homework_set_enabled(boolean), public.homework_library(), public.homework_task_save(uuid, jsonb),
   public.homework_task_status(uuid, text), public.homework_assign(uuid, uuid[], uuid, date), public.homework_unassign(uuid), public.homework_queue(int),
-  public.homework_review(uuid, boolean, int, text), public.homework_review_cancel(uuid), public.homework_player(uuid), public.homework_consent_set(uuid, boolean),
+  public.homework_review(uuid, boolean, int, text), public.homework_review_cancel(uuid), public.homework_player(uuid), public.homework_consent_set(uuid, boolean, text),
   public.homework_submit_begin(uuid, uuid, bigint, text), public.homework_upload_path(uuid), public.homework_withdraw(uuid), public.homework_video_path(uuid)
   to authenticated;
 grant execute on function public.homework_submit_finish(uuid, boolean, bigint), public.homework_purge_list(int), public.homework_purge_done(uuid[]) to service_role;

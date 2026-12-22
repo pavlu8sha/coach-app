@@ -100,7 +100,7 @@
       "test": "homework_contracts_test.sql",
       "concurrency": "concurrency_homework.sh"
     },
-    "public.homework_consent_set(uuid,boolean)": {
+    "public.homework_consent_set(uuid,boolean,text)": {
       "roles": [
         "authenticated"
       ],
