@@ -221,3 +221,16 @@ test('0240 registry backup has exactly one approved private table and encrypted 
   assert.doesNotMatch(helpers,/create table|create function public\./);
   assert.ok(restore.indexOf('restore_section data "$owner_dump"') < restore.indexOf('restore_section post-data "$owner_dump"'));
 });
+
+test('0324 diary archive is conditional and shares the existing encrypted snapshot', () => {
+  assert.match(dump, /diary_state="\$\(snapshot_sql "\$SCRIPT_DIR\/backup-diary-state\.sql"/);
+  assert.match(dump, /diary_args=\(-n diary\)/);
+  assert.match(dump, /-n 'snap_\*' "\$\{diary_args\[@\]\}"/);
+  assert.match(dump, /diary_manifest_write "\$diary_state"/);
+  assert.match(restore, /diary_manifest_read "\$mf"/);
+  assert.match(restore, /diary_toc_ok/);
+  assert.match(restore, /дневник 0324 требует полного реестра прав 0240/);
+  assert.match(restore, /"\$diary_restored" = "\$diary_expected"/);
+  assert.ok(restore.indexOf('owner_restored=') < restore.indexOf('diary_restored='));
+  assert.doesNotMatch(dump, /-n owner_private|--schema=owner_private/);
+});
