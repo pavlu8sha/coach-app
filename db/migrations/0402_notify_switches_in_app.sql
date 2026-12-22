@@ -1,8 +1,8 @@
--- 0397: все уведомления клуба включаются переключателем в приложении (Еще → Настройки клуба → Уведомления), без SQL-скриптов.
+-- 0402: все уведомления клуба включаются переключателем в приложении (Еще → Настройки клуба → Уведомления), без SQL-скриптов.
 -- Правило Павла 22.12.2026. Условия: docs/acceptance/notify-switches-2026-12-22.md (Н1-Н7).
 -- Меняется только список ключей, которые принимает club_setting_write: добавлены camps.notify, booking.notify, schedule.notify,
 -- equipment.digest, equipment.notify_each, equipment.notify_parent. Значения в club_settings миграция не трогает: что включено, остаётся включённым.
--- Тело из 0395 (там уже есть brand.color и cash.notify). Применять после 0395. Откат: db/ops/rollback-0397-notify-switches-in-app.sql.
+-- Тело из 0395 (там уже есть brand.color и cash.notify). Применять после 0395. Откат: db/ops/rollback-0402-notify-switches-in-app.sql.
 create or replace function public.club_setting_history_key(p_key text) returns boolean
 language sql immutable set search_path = '' as $$
   select coalesce(p_key in (

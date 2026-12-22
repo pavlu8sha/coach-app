@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0397 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0402 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -466,7 +466,7 @@ with m(migration, applied) as (values
     and exists (select 1 from pg_trigger where tgrelid = to_regclass('owner_private.cash_handovers') and tgname = 'cash_handover_notify_upd' and tgdeferrable and tginitdeferred)
   ), false))
 ,
-  ('0397_notify_switches_in_app', coalesce((
+  ('0402_notify_switches_in_app', coalesce((
     to_regprocedure('public.club_setting_history_key(text)') is not null
     and (select position('equipment.notify_parent' in prosrc) > 0 and position('booking.notify' in prosrc) > 0 and position('schedule.notify' in prosrc) > 0
                 and position('equipment.digest' in prosrc) > 0 and position('equipment.notify_each' in prosrc) > 0 and position('camps.notify''' in prosrc) > 0

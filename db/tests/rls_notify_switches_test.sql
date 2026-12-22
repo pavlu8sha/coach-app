@@ -1,11 +1,11 @@
--- pgTAP: все уведомления включаются переключателем в приложении (0397). Условия: docs/acceptance/notify-switches-2026-12-22.md (Н1-Н7).
+-- pgTAP: все уведомления включаются переключателем в приложении (0402). Условия: docs/acceptance/notify-switches-2026-12-22.md (Н1-Н7).
 begin;
 create extension if not exists pgtap;
 select plan(23);
 
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
-\i db/migrations/0397_notify_switches_in_app.sql
+\i db/migrations/0402_notify_switches_in_app.sql
 
 create function pg_temp.id(k text) returns uuid language sql immutable as $$ select md5('n397:' || k)::uuid $$;
 set local session_replication_role = replica;

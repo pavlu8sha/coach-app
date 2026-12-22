@@ -1,4 +1,4 @@
--- Откат 0397: список разрешённых ключей возвращается к телу 0395. Значения в club_settings остаются (уведомления продолжают работать).
+-- Откат 0402: список разрешённых ключей возвращается к телу 0395. Значения в club_settings остаются (уведомления продолжают работать).
 create or replace function public.club_setting_history_key(p_key text) returns boolean
 language sql immutable set search_path = '' as $$
   select coalesce(p_key in (
