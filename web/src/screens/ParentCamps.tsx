@@ -1,10 +1,11 @@
-import { DiaryFamily, GuestDiarySignup } from './CampDiary';
+import { DiaryFamily } from './CampDiary';
 import { BackNav } from '../ui/nav';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fmtDate, errMsg } from '../lib/coach';
 import { openCampDoc } from '../lib/campDocs';
 import { supabase } from '../lib/supabase';
+import { loadMyChildren } from '../lib/myChildren';
 import { currentUserId } from '../lib/auth';
 import { useNav, useSubEntry } from '../nav';
 import { CAMP, INSTALLMENT_CHAT } from '../lib/clubInfo';
@@ -18,6 +19,30 @@ import { tr } from '../i18n';
 // Сборы родителя (Issue #470, docs/CAMP_SELF_SIGNUP_ACCEPTANCE.md, условия 49-56).
 // Экран только вызывает функции базы и показывает их ответ: права, сроки, места и суммы решает база.
 
+type CalendarTarget = Readonly<{ camp: string; player: string; day: string }>;
+type CampAction = { kind: 'registered' | 'updated' } | { kind: 'cancelled'; currentTerms: string | null };
+type CampActionFailure = { ok: false; text: string; recheck?: boolean };
+type CampActionResult = CampActionFailure | { ok: true; action: CampAction };
+function actionFailure(error: { code?: string; message: string }, status: number | undefined, calendar: boolean): CampActionFailure {
+  if (!calendar) return { ok: false, text: campErr(error.message) };
+  if (status === 0 || (status !== undefined && status >= 500) || /^PGRST00[0-3]$/.test(error.code ?? '')) {
+    return { ok: false, text: tr('Не удалось выполнить действие. Проверьте соединение и повторите.') };
+  }
+  // Exact SQLSTATEs and domain reasons from 0166; 23505 and 22023 alone
+  // can also mean unrelated errors. Do not infer lost access from arbitrary text.
+  if (error.code === '42501') return { ok: false, text: tr('Недостаточно прав.'), recheck: true };
+  const recheck = (error.code === '23505' && /^already cancelled$/.test(error.message)) ||
+    (error.code === '22023' && /^not registered$/.test(error.message));
+  return { ok: false, text: campErr(error.message), recheck };
+}
+function actionLabel(action: CampAction) {
+  if (action.kind === 'cancelled') return [
+    tr('Запись отменена.'),
+    action.currentTerms ? tr('Условия на сегодня: {terms}.', { terms: action.currentTerms }) : null,
+    tr('Сумму возврата определяет администратор.'),
+  ].filter(Boolean).join(' ');
+  return action.kind === 'updated' ? tr('Запись изменена.') : tr('Ребенок записан на сбор.');
+}
 interface Kid { id: string; name: string; club: string | null; active: boolean }
 interface Camp { id: string; club_id: string; slug: string | null; name: string; location: string | null; starts_on: string; ends_on: string; booking_fee: number | null; booking_deadline: string | null; full_payment_deadline: string | null; active: boolean }
 interface Pay { id: string; amount: number; paid_on: string | null; kind: string | null }
@@ -44,27 +69,44 @@ const periodText = (p: Period) => {
   return `${range}: ${p.text}`;
 };
 
-// Свои дети и свои записи. Администратору база отдает больше, поэтому фильтруем по себе.
-// Доступ к ребенку решает база (#238, parent_access_ok в политике players): ребенок без доступа приходит без players и не показывается.
-async function loadMine(campId?: string): Promise<{ me: string; kids: Kid[]; parts: Part[] } | { error: string }> {
-  const who = await currentUserId();
-  if (who.error !== undefined) return { error: who.error };
-  const me = who.id;
-  const g = await supabase.from('player_guardians').select('player_id, players(id, full_name, club_id, status)').eq('user_id', me);
-  if (g.error) return { error: errMsg(g.error) };
-  const kids: Kid[] = (g.data ?? []).filter((l: any) => l.players?.id).map((l: any) => ({ id: l.players.id, name: l.players.full_name ?? '', club: l.players.club_id ?? null, active: l.players.status === 'active' }));
-  const ids = kids.map(k => k.id);
-  const byKid = ids.length ? supabase.from('camp_participants').select(PART_COLS).in('player_id', ids) : null;
-  const byOwner = supabase.from('camp_participants').select(PART_COLS).eq('owner_user_id', me);
-  const [a, b] = await Promise.all([campId && byKid ? byKid.eq('camp_id', campId) : byKid ?? Promise.resolve({ data: [], error: null }), campId ? byOwner.eq('camp_id', campId) : byOwner]);
-  if (a.error) return { error: errMsg(a.error) };
-  if (b.error) return { error: errMsg(b.error) };
-  const seen = new Set<string>();
-  const parts = ([...(a.data ?? []), ...(b.data ?? [])] as unknown as Part[]).filter(p => (seen.has(p.id) ? false : (seen.add(p.id), true)));
-  return { me, kids, parts };
+// Состав семьи определяет только my_children(). Поля клуба и статуса читаем
+// под прежней RLS только для этих ID: в текущем контракте RPC нет club_id.
+// Если запись перестала быть доступна после RPC, не восстанавливаем ее из связей.
+async function loadMine(campId?: string, onlyPlayer?: string): Promise<{ me: string; kids: Kid[]; parts: Part[] } | { error: string }> {
+  try {
+    const who = await currentUserId();
+    if (who.error !== undefined) return { error: who.error };
+    const me = who.id;
+    const links = await loadMyChildren();
+    if (links.error) return { error: errMsg(links.error) };
+    const linked = (links.kids ?? []).filter(k => !onlyPlayer || k.player_id === onlyPlayer);
+    const playerIds = [...new Set(linked.map(k => k.player_id))];
+    const meta = playerIds.length
+      ? await supabase.from('players').select('id, club_id, status').in('id', playerIds)
+      : { data: [], error: null };
+    if (meta.error) return { error: errMsg(meta.error) };
+    const byId = new Map(((meta.data ?? []) as { id: string; club_id: string | null; status: string | null }[]).map(row => [row.id, row]));
+    const kids: Kid[] = linked.flatMap(k => {
+      const row = byId.get(k.player_id);
+      return row ? [{ id: k.player_id, name: k.full_name ?? '', club: row.club_id ?? null, active: row.status === 'active' }] : [];
+    });
+    const ids = kids.map(k => k.id);
+    const byKid = ids.length ? supabase.from('camp_participants').select(PART_COLS).in('player_id', ids) : null;
+    const byOwner = onlyPlayer ? null : supabase.from('camp_participants').select(PART_COLS).eq('owner_user_id', me);
+    const empty = { data: [], error: null };
+    const [a, b] = await Promise.all([campId && byKid ? byKid.eq('camp_id', campId) : byKid ?? empty,
+      campId && byOwner ? byOwner.eq('camp_id', campId) : byOwner ?? empty]);
+    if (a.error) return { error: errMsg(a.error) };
+    if (b.error) return { error: errMsg(b.error) };
+    const seen = new Set<string>();
+    const parts = ([...(a.data ?? []), ...(b.data ?? [])] as unknown as Part[]).filter(p => (seen.has(p.id) ? false : (seen.add(p.id), true)));
+    return { me, kids, parts };
+  } catch {
+    return { error: tr('Нет связи с сервером. Попробуйте еще раз.') };
+  }
 }
 
-export default function ParentCamps({ onBack, openSlug }: { onBack?: () => void; openSlug?: string | null } = {}) {
+export default function ParentCamps({ onBack, openSlug, calendarTarget }: { onBack?: () => void; openSlug?: string | null; calendarTarget?: CalendarTarget } = {}) {
   const nav = useNav();
   const open = useSubEntry('pc.camp');
   const [data, setData] = useState<{ camps: Camp[]; kids: Kid[] } | null>(null);
@@ -72,9 +114,29 @@ export default function ParentCamps({ onBack, openSlug }: { onBack?: () => void;
   const [reload, setReload] = useState(0);
   const deepLinkDone = useRef(false);
 
+  const targetCamp = calendarTarget?.camp, targetPlayer = calendarTarget?.player, targetDay = calendarTarget?.day;
   useEffect(() => {
     let live = true;
     void (async () => {
+      if (targetCamp && targetPlayer && targetDay) {
+        // A link from the personal calendar must still be valid for this child, not just their club/sibling.
+        try {
+          const { data: events, error: eventError } = await supabase.rpc('parent_calendar_additions', { p_player: targetPlayer, p_from: targetDay, p_to: targetDay });
+          if (!live) return;
+          if (eventError?.code === '42501') return setData({ camps: [], kids: [] });
+          if (eventError) return setError(tr('Нет связи с сервером. Попробуйте еще раз.'));
+          if (!(events ?? []).some((e: {event_id: string; event_type: string; event_date: string}) => e.event_type === 'camp' && e.event_date === targetDay && e.event_id === 'camp:' + targetCamp + ':' + targetDay)) {
+            return setData({ camps: [], kids: [] });
+          }
+          const exact = await supabase.from('camps').select(CAMP_COLS).eq('id', targetCamp).maybeSingle();
+          if (!live) return;
+          if (exact.error) return setError(tr('Нет связи с сервером. Попробуйте еще раз.'));
+          setData({ camps: exact.data?.id === targetCamp ? [exact.data as Camp] : [], kids: [] });
+        } catch {
+          if (live) setError(tr('Нет связи с сервером. Попробуйте еще раз.'));
+        }
+        return;
+      }
       const mine = await loadMine();
       if (!live) return;
       if ('error' in mine) return setError(mine.error);
@@ -87,20 +149,26 @@ export default function ParentCamps({ onBack, openSlug }: { onBack?: () => void;
       setData({ camps, kids: mine.kids });
     })();
     return () => { live = false; };
-  }, [reload]);
+  }, [reload, targetCamp, targetPlayer, targetDay]);
 
   // Вход по ссылке (условие 62): один раз открываем карточку сбора с этим именем среди видимых родителю; иначе остается список
   useEffect(() => {
-    if (!data || !openSlug || deepLinkDone.current) return;
+    if (calendarTarget || !data || !openSlug || deepLinkDone.current) return;
     deepLinkDone.current = true;
     if (data.camps.length === 1 && data.camps[0].active) return; // единственный действующий сбор и так открыт сразу (условие 109)
     const c = data.camps.find(x => x.slug === openSlug);
     if (c) nav.push('pc.camp', { id: c.id });
-  }, [data, openSlug, nav]);
+  }, [data, openSlug, nav, calendarTarget]);
 
-  if (nav.top.screen === 'diary.family') return <DiaryFamily cid={String(nav.top.params.id)} />;
+  const calendarBack = calendarTarget && onBack ? <BackNav managed onBack={onBack} /> : undefined;
+  if (error && calendarTarget) return <Failure title={tr('Не удалось загрузить сборы')} text={error} back={calendarBack} onRetry={() => { setError(null); setData(null); setReload(n => n + 1); }} />;
   if (error) return <Failure title={tr('Не удалось загрузить сборы')} text={error} onRetry={() => { setError(null); setData(null); setReload(n => n + 1); }} />;
-  if (!data) return <Loading card rows={2} />;
+  if (!data) return <>{calendarBack}<Loading card rows={2} /></>;
+  if (calendarTarget) {
+    const exact = data.camps[0];
+    if (!exact) return <main className="page">{calendarBack}<h1>{tr('Сбор не найден')}</h1></main>;
+    return <CampCard camp={exact} calendarTarget={calendarTarget} onBack={onBack ?? nav.back} />;
+  }
   // Единственный сбор открывается сразу, без промежуточного списка (условие 109); «Назад» ведет туда, откуда пришли
   const single = !open && data.camps.length === 1 && data.camps[0].active ? data.camps[0] : undefined;
   const camp = open ? data.camps.find(c => c.id === open.params.id) : single;
@@ -120,8 +188,14 @@ export default function ParentCamps({ onBack, openSlug }: { onBack?: () => void;
   );
 }
 
-function CampCard({ camp, onBack }: { camp: Camp; onBack: () => void }) {
+function CampCard({ camp: sourceCamp, onBack, calendarTarget }: { camp: Camp; onBack: () => void; calendarTarget?: CalendarTarget }) {
   const nav = useNav();
+  const [verifiedCamp, setVerifiedCamp] = useState<Camp | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
+  const [calendarNotice, setCalendarNotice] = useState<CampAction | null>(null);
+  const [calendarActionError, setCalendarActionError] = useState<string | null>(null);
+  const targetPlayer = calendarTarget?.player, targetDay = calendarTarget?.day;
+  const camp = verifiedCamp ?? sourceCamp;
   const [mine, setMine] = useState<{ kids: Kid[]; parts: Part[] } | null>(null);
   const [tariffs, setTariffs] = useState<Tariff[]>([]);
   const [periods, setPeriods] = useState<Period[]>([]);
@@ -133,20 +207,43 @@ function CampCard({ camp, onBack }: { camp: Camp; onBack: () => void }) {
   const [seatsFailed, setSeatsFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
-  const refresh = useCallback(() => setReload(n => n + 1), []);
+  const refresh = useCallback(() => {
+    if (targetPlayer) { setMine(null); setUnavailable(false); setDocs(null); setDocsFailed(false); }
+    setReload(n => n + 1);
+  }, [targetPlayer]);
 
   useEffect(() => {
     let live = true;
     void (async () => {
       try {
-        const [m, t, k, s] = await Promise.all([
-          loadMine(camp.id),
-          supabase.from('camp_tariffs').select('id, name, price, active').eq('camp_id', camp.id).order('price'),
-          supabase.from('camp_cancel_terms').select('version, periods').eq('camp_id', camp.id).order('version', { ascending: false }).limit(1),
-          supabase.rpc('camp_seats', { cid: camp.id }),
+        const details = () => Promise.all([
+          supabase.from('camp_tariffs').select('id, name, price, active').eq('camp_id', sourceCamp.id).order('price'),
+          supabase.from('camp_cancel_terms').select('version, periods').eq('camp_id', sourceCamp.id).order('version', { ascending: false }).limit(1),
+          supabase.rpc('camp_seats', { cid: sourceCamp.id }),
         ]);
+        // Ordinary parent cards load as before. For a calendar route, first confirm the
+        // exact child's current registration, then fetch the additional camp details.
+        const personal = loadMine(sourceCamp.id, targetPlayer);
+        const [m, general] = targetPlayer ? [await personal, null] as const : await Promise.all([personal, details()]);
         if (!live) return;
-        if ('error' in m) return setError(m.error);
+        if ('error' in m) return setError(targetPlayer ? tr('Нет связи с сервером. Попробуйте еще раз.') : m.error);
+        if (targetPlayer && targetDay) {
+          if (!m.kids.some(k => k.id === targetPlayer && k.club === sourceCamp.club_id) ||
+              !m.parts.some(p => p.player_id === targetPlayer && p.camp_id === sourceCamp.id && p.status === 'registered')) {
+            return setUnavailable(true);
+          }
+          const latest = await supabase.from('camps').select(CAMP_COLS).eq('id', sourceCamp.id).maybeSingle();
+          if (!live) return;
+          if (latest.error) return setError(tr('Нет связи с сервером. Попробуйте еще раз.'));
+          const row = latest.data as Camp | null;
+          // Mirror 0297 after the fresh registration read, in case the camp moved or closed.
+          if (!row || row.id !== sourceCamp.id || row.club_id !== sourceCamp.club_id ||
+              !row.starts_on || !row.ends_on || targetDay < row.starts_on || targetDay > row.ends_on ||
+              (!row.active && row.ends_on >= tbilisiToday())) return setUnavailable(true);
+          setVerifiedCamp(row);
+        }
+        const [t, k, s] = general ?? await details();
+        if (!live) return;
         if (t.error) return setError(errMsg(t.error));
         setTariffs((t.data ?? []) as Tariff[]);
         setTermsFailed(Boolean(k.error));
@@ -168,10 +265,20 @@ function CampCard({ camp, onBack }: { camp: Camp; onBack: () => void }) {
       }
     })();
     return () => { live = false; };
-  }, [camp.id, reload]);
+  }, [sourceCamp.id, sourceCamp.club_id, reload, targetPlayer, targetDay]);
 
-  if (error) return <Failure title={tr('Не удалось загрузить сбор')} text={error} onRetry={() => { setError(null); refresh(); }} back={<button type="button" className="ks-btn secondary" onClick={onBack}>{tr('Назад')}</button>} />;
-  if (!mine) return <Loading title={camp.name} />;
+  // Retain only the action result, including the current cancellation period returned
+  // by the server; no child, payment, document or previously loaded terms survive here.
+  const notice = calendarTarget && <>
+    <div role="status" className={calendarNotice ? 'page muted' : undefined}>{calendarNotice && actionLabel(calendarNotice)}</div>
+    <div role="alert" className={calendarActionError ? 'page error' : undefined}>{calendarActionError}</div>
+  </>;
+  const back = <BackNav managed onBack={onBack} />;
+  if (error) return <>{notice}<Failure title={tr('Не удалось загрузить сбор')} text={error}
+    onRetry={() => { setError(null); refresh(); }}
+    back={calendarTarget ? back : <button type="button" className="ks-btn secondary" onClick={onBack}>{tr('Назад')}</button>} /></>;
+  if (unavailable) return <>{notice}<main className="page">{back}<h1>{calendarNotice?.kind === 'cancelled' ? tr('Сбор') : tr('Сбор не найден')}</h1></main></>;
+  if (!mine) return <>{notice}{calendarTarget && back}<Loading title={calendarTarget ? undefined : camp.name} /></>;
   const open = camp.active && camp.ends_on >= tbilisiToday();
   const isSurami = camp.slug === SURAMI;
   const activeTariffs = tariffs.filter(t => t.active);
@@ -180,13 +287,19 @@ function CampCard({ camp, onBack }: { camp: Camp; onBack: () => void }) {
     .filter(k => (k.active && k.club === camp.club_id) || mine.parts.some(p => p.player_id === k.id))
     .map(k => ({ key: k.id, name: k.name, kid: k, part: mine.parts.find(p => p.player_id === k.id) ?? null }));
   const guestRows = mine.parts.filter(p => !p.player_id).map(p => ({ key: p.id, name: p.guest_name ?? tr('Гость'), kid: null, part: p }));
+  const registered = mine.parts.filter(p => p.status === 'registered' && (!targetPlayer || p.player_id === targetPlayer));
+  const diaryParticipant = targetPlayer ? registered[0]?.id : undefined;
+  const canDiary = registered.length > 0 && (!targetPlayer || registered.length === 1);
+  if (canDiary && nav.top.screen === 'diary.family' && nav.top.params.id === camp.id &&
+      (!targetPlayer || nav.top.params.participant === diaryParticipant)) {
+    return <DiaryFamily key={camp.id + ':' + (diaryParticipant ?? '')} cid={camp.id} participant={diaryParticipant} />;
+  }
 
   return (
-    <main className="page">
-      <BackNav onBack={onBack} managed />
+    <>{notice}<main className="page">
+      {back}
+      {canDiary && <button type="button" className="ks-btn secondary" onClick={() => nav.push('diary.family', { id: camp.id, ...(diaryParticipant ? { participant: diaryParticipant } : {}) })}>{tr('Дневник сборов')}</button>}
       <CoverBanner id="camp" title={camp.name} sub={`${fmtDate(camp.starts_on)} — ${fmtDate(camp.ends_on)}${camp.location ? ` · ${camp.location}` : ''}`} photo={isSurami ? 'camp-hero' : undefined} />
-      {mine.parts.some(p => p.status === 'registered') && <button className="ks-btn secondary" onClick={() => nav.push('diary.family', { id: camp.id })}>{tr('Дневник сборов')}</button>}
-      <GuestDiarySignup cid={camp.id} tariffs={open ? activeTariffs : []} />
       <div className="ks-camp-facts">
         {seats !== null && <span className="ks-camp-fact">{tr('Свободно мест: {seats}', { seats })}</span>}
         {seatsFailed && <span className="ks-camp-fact muted">{tr('Не удалось загрузить количество мест')}</span>}
@@ -215,7 +328,10 @@ function CampCard({ camp, onBack }: { camp: Camp; onBack: () => void }) {
         </section>
       )}
       {[...kidRows, ...guestRows].map(r => (
-        <PartRow key={r.key} name={r.name} kid={r.kid} part={r.part} camp={camp} open={open} tariffs={tariffs} periods={periods} termsFailed={termsFailed} onChanged={refresh} />
+        <PartRow key={r.key} name={r.name} kid={r.kid} part={r.part} camp={camp} open={open} tariffs={tariffs} periods={periods} termsFailed={termsFailed} statusOutside={!!calendarTarget}
+          onStart={calendarTarget ? () => { setCalendarNotice(null); setCalendarActionError(null); } : undefined}
+          onRecheck={calendarTarget ? text => { setCalendarActionError(text); refresh(); } : undefined}
+          onChanged={action => { if (calendarTarget) setCalendarNotice(action); refresh(); }} />
       ))}
       {isSurami && (
         <section className="ks-card" aria-label={tr('Рассрочка')}>
@@ -251,11 +367,11 @@ function CampCard({ camp, onBack }: { camp: Camp; onBack: () => void }) {
         </section>
       )}
       {!docsFailed && docs && docs.length > 0 && <Docs docs={docs} />}
-    </main>
+    </main></>
   );
 }
 
-function PartRow(props: { name: string; kid: Kid | null; part: Part | null; camp: Camp; open: boolean; tariffs: Tariff[]; periods: Period[]; termsFailed: boolean; onChanged: () => void }) {
+function PartRow(props: { name: string; kid: Kid | null; part: Part | null; camp: Camp; open: boolean; tariffs: Tariff[]; periods: Period[]; termsFailed: boolean; statusOutside: boolean; onStart?: () => void; onRecheck?: (text: string) => void; onChanged: (action: CampAction) => void }) {
   const { name, kid, part, camp, open, tariffs, periods, termsFailed, onChanged } = props;
   const { ask, dialog } = useConfirm();
   const [mode, setMode] = useState<'none' | 'register' | 'edit'>('none');
@@ -272,17 +388,22 @@ function PartRow(props: { name: string; kid: Kid | null; part: Part | null; camp
   const canRegister = open && kid !== null && kid.active && kid.club === camp.club_id && (status === 'none' || status === 'cancelled') && active.length > 0;
   const canChange = open && status === 'registered';
 
-  const run = async (fn: () => Promise<{ ok: boolean; text: string } | null>) => {
+  const run = async (fn: () => Promise<CampActionResult | null>) => {
     if (busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
+    props.onStart?.();
     try {
       const r = await fn();
       if (r) {
-        setMsg(r);
+        if (!r.ok && r.recheck && props.onRecheck) {
+          props.onRecheck(r.text);
+          return;
+        }
+        setMsg(r.ok ? (props.statusOutside ? null : { ok: true, text: actionLabel(r.action) }) : r);
         if (r.ok) {
           setMode('none');
-          onChanged();
+          onChanged(r.action);
         }
       }
     } catch {
@@ -303,13 +424,13 @@ function PartRow(props: { name: string; kid: Kid | null; part: Part | null; camp
     const ok = await ask({ title: tr('Записать на сбор?'), lines: [[tr('Ребенок'), name], [tr('Сбор'), camp.name], [tr('Тариф'), t.name], [tr('Сумма'), money(Number(t.price))]], note: tr('Сумма берется из тарифа.'), confirmLabel: tr('Записать') });
     if (!ok) return null;
     const r = await supabase.rpc('camp_parent_register', { cid: camp.id, p: kid.id, tid: t.id, cmt: cmt.trim() || null });
-    return r.error ? { ok: false, text: campErr(r.error.message) } : { ok: true, text: tr('Ребенок записан на сбор.') };
+    return r.error ? { ok: false, text: campErr(r.error.message) } : { ok: true, action: { kind: 'registered' } };
   });
 
   const save = () => run(async () => {
     if (!part) return null;
     const r = await supabase.rpc('camp_parent_update', { pid: part.id, tid: tid || null, cmt: cmt.trim() || null });
-    return r.error ? { ok: false, text: campErr(r.error.message) } : { ok: true, text: tr('Запись изменена.') };
+    return r.error ? actionFailure(r.error, r.status, props.statusOutside) : { ok: true, action: { kind: 'updated' } };
   });
 
   const cancel = () => run(async () => {
@@ -323,9 +444,9 @@ function PartRow(props: { name: string; kid: Kid | null; part: Part | null; camp
     });
     if (!ok) return null;
     const r = await supabase.rpc('camp_parent_cancel', { pid: part.id });
-    if (r.error) return { ok: false, text: campErr(r.error.message) };
-    const terms = (r.data as { terms?: { text?: string } | null } | null)?.terms?.text;
-    return { ok: true, text: `${tr('Запись отменена.')}${terms ? ` ${tr('Условия на сегодня: {terms}.', { terms })}` : ''} ${tr('Сумму возврата определяет администратор.')}` };
+    if (r.error) return actionFailure(r.error, r.status, props.statusOutside);
+    const terms = (r.data as { terms?: { text?: unknown } | null } | null)?.terms?.text;
+    return { ok: true, action: { kind: 'cancelled', currentTerms: typeof terms === 'string' ? terms.trim() || null : null } };
   });
 
   const form = (submitLabel: string, onSubmit: () => void) => (

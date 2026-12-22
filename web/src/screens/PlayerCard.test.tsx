@@ -1,7 +1,9 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEBT_START } from '../lib/debtSeason';
 import { fake } from '../test/fakeSupabase';
+import { CashTestScope } from '../test/cashScope';
+import { createPlayerCardMemoScope } from '../lib/playerCardMemo';
 import PlayerCard from './PlayerCard';
 
 const player = { id: 'p1', full_name: 'Иванов Петр', first_name: null, last_name: null, primary_position: null, jersey_number: null, jersey_team: null, jersey_season_start: null, birth_date: '2017-03-10', group_id: 'g1', status: 'active' as const, external_id: 'KS-001', group_name: 'U9-A' };
@@ -102,7 +104,9 @@ describe('карточка игрока: вкладки', () => {
 
   it('«К оплате» встроен в карточку: долг по абонементу и экипировке', async () => {
     seed();
-    render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+    Object.assign(fake.db.players[0], { pay_mode: 'subscription', pay_mode_from: null, pay_mode_until: null, status: 'active' });
+    fake.db.groups = [{ id: 'g1', name: 'U9-A', has_subscription: null }];
+    render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />, { wrapper: CashTestScope });
     open('К оплате');
     expect(await screen.findByText(/к оплате:/)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Экипировка' })).toBeInTheDocument();
@@ -111,7 +115,9 @@ describe('карточка игрока: вкладки', () => {
 
   it('«К оплате»: форма оплаты вратарской занимает всю ширину, способ не прижат к краю', async () => {
     seed();
-    render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+    Object.assign(fake.db.players[0], { pay_mode: 'subscription', pay_mode_from: null, pay_mode_until: null, status: 'active' });
+    fake.db.groups = [{ id: 'g1', name: 'U9-A', has_subscription: null }];
+    render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />, { wrapper: CashTestScope });
     open('К оплате');
     const card = (await screen.findByText(/Вратари/)).closest('.ks-card') as HTMLElement;
     fireEvent.click(within(card).getByRole('button', { name: 'Принять оплату' }));
@@ -323,4 +329,75 @@ describe('следующий месяц на карточке: красный т
     render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
     expect((await pillOf(/Январь 2027/)).className).toContain('danger');
   });
+});
+
+// docs/UI_PLAYER_CARD_BLINK_2026-12-18_ACCEPTANCE.md, п. 3-5
+describe('карточка игрока: повторное открытие без заглушки', () => {
+  it('первое открытие с заглушкой; возврат к тому же игроку показывает месяцы, тип оплаты и номер в первом кадре', async () => {
+    seed();
+    const scope = createPlayerCardMemoScope('u', 'fixture-club');
+    fake.db.players = [{ id: 'p1', created_at: '2026-09-01T00:00:00Z', ends_on: null, external_id: 'KS-0001', pay_mode: 'subscription', pay_mode_from: null }];
+    const first = render(<PlayerCard memoScope={scope} playerClubId="fixture-club" player={player} onBack={() => {}} onEdit={() => {}} />);
+    expect(screen.getByRole('status', { name: 'Загрузка' })).toBeInTheDocument();
+    expect(await screen.findByText(/Сентябрь 2026/)).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Сменить на «Платит за визит»' })).toBeInTheDocument();
+    expect(await screen.findByText('Номер: 7')).toBeInTheDocument();
+    first.unmount();
+
+    render(<PlayerCard memoScope={scope} playerClubId="fixture-club" player={player} onBack={() => {}} onEdit={() => {}} />);
+    // первый кадр, до ответа базы: заглушки нет, страница уже полной высоты
+    expect(screen.queryByRole('status', { name: 'Загрузка' })).toBeNull();
+    expect(screen.getByText(/Сентябрь 2026/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Сменить на «Платит за визит»' })).toBeInTheDocument();
+    expect(screen.getByText('Номер: 7')).toBeInTheDocument();
+    expect(document.querySelector('main.page')).toHaveClass('ks-calm');
+  });
+
+  it('свежие данные заменяют запомненные тихо', async () => {
+    seed();
+    const scope = createPlayerCardMemoScope('u', 'fixture-club');
+    const first = render(<PlayerCard memoScope={scope} playerClubId="fixture-club" player={player} onBack={() => {}} onEdit={() => {}} />);
+    expect(await screen.findByText(/Сентябрь 2026/)).toBeInTheDocument();
+    first.unmount();
+    fake.db.equipment_orders = [{ id: 'o2', player_id: 'p1', ordered_on: '2026-11-10', total: 160, paid: 160, installment: false, number: '9', equipment_order_lines: [], equipment_issues: [] }];
+    render(<PlayerCard memoScope={scope} playerClubId="fixture-club" player={player} onBack={() => {}} onEdit={() => {}} />);
+    expect(screen.getByText('Номер: 7')).toBeInTheDocument();
+    expect(await screen.findByText('Номер: 9')).toBeInTheDocument();
+  });
+
+  it('другой игрок не берет запомненное чужой карточки: заглушка', async () => {
+    seed();
+    const scope = createPlayerCardMemoScope('u', 'fixture-club');
+    const first = render(<PlayerCard memoScope={scope} playerClubId="fixture-club" player={player} onBack={() => {}} onEdit={() => {}} />);
+    expect(await screen.findByText(/Сентябрь 2026/)).toBeInTheDocument();
+    first.unmount();
+    render(<PlayerCard memoScope={scope} playerClubId="fixture-club" player={{ ...player, id: 'p2', full_name: 'Другой Игрок' }} onBack={() => {}} onEdit={() => {}} />);
+    expect(screen.getByRole('status', { name: 'Загрузка' })).toBeInTheDocument();
+    expect(screen.queryByText('Номер: 7')).toBeNull();
+  });
+
+  it('ошибка обновления при запомненных данных показывает экран ошибки с повтором, как раньше', async () => {
+    seed();
+    const scope = createPlayerCardMemoScope('u', 'fixture-club');
+    const first = render(<PlayerCard memoScope={scope} playerClubId="fixture-club" player={player} onBack={() => {}} onEdit={() => {}} />);
+    expect(await screen.findByText(/Сентябрь 2026/)).toBeInTheDocument();
+    first.unmount();
+    fake.db.players = [];
+    render(<PlayerCard memoScope={scope} playerClubId="fixture-club" player={player} onBack={() => {}} onEdit={() => {}} />);
+    expect(await screen.findByText('Не удалось загрузить игрока')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
+  });
+});
+
+it('не публикует карточку, если отложенная загрузка завершилась после ухода с экрана', async () => {
+  seed();
+  const scope = createPlayerCardMemoScope('u', 'fixture-club');
+  const write = vi.spyOn(scope, 'write');
+  const held = fake.hold('prices');
+  const first = render(<PlayerCard player={player} memoScope={scope} playerClubId="fixture-club" onBack={() => {}} onEdit={() => {}} />);
+  await waitFor(() => expect(fake.holds.prices).toHaveLength(0));
+  write.mockClear();
+  first.unmount();
+  await act(async () => { held.release(); });
+  expect(write).not.toHaveBeenCalled();
 });

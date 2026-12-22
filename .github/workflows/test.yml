@@ -16,7 +16,7 @@ jobs:
         with:
           node-version: 24
       - name: node --test (приложение, импорт, вход через Telegram)
-        run: node --test tests/preflight-coverage.test.mjs tests/migration-bundle.test.mjs tests/consent-legacy-guard.test.mjs tests/eq471-pr0.test.mjs tests/eq-bundle-settings-parity.test.mjs tests/import/*.test.mjs tests/edge/*.test.mjs tests/ops/backup-scripts.test.mjs
+        run: node --test tests/db-contracts.test.mjs tests/preflight-coverage.test.mjs tests/migration-bundle.test.mjs tests/consent-legacy-guard.test.mjs tests/eq471-pr0.test.mjs tests/eq-bundle-settings-parity.test.mjs tests/import/*.test.mjs tests/edge/*.test.mjs tests/ops/backup-scripts.test.mjs
 
   edge:
     runs-on: ubuntu-latest
@@ -32,19 +32,29 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: SHA проверки БД
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          tested="$(git rev-parse HEAD)"
+          test "$tested" = "$GITHUB_SHA"
+          printf 'event=%s tested_sha=%s pr_head_sha=%s pr_base_sha=%s\n' "$GITHUB_EVENT_NAME" "$tested" "${PR_HEAD_SHA:-}" "${PR_BASE_SHA:-}"
       - name: PostgreSQL и pgTAP
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql postgresql-contrib postgresql-*-pgtap
           sudo systemctl start postgresql
-          sudo -u postgres psql -c "create role runner superuser login"
-      - name: Миграции и pgTAP-тесты доступа (RLS)
-        run: PSQL="psql -h /var/run/postgresql -U runner" scripts/run-db-tests.sh
-      - name: Резервные копии (REL-01) на локальном PostgreSQL
-        run: |
-          sudo apt-get install -y age
-          sudo -u postgres psql -c "alter role runner password 'ci-only'"
-          BACKUP_IT_PG_URL=postgresql://runner@localhost:5432 PGPASSWORD=ci-only node --test tests/ops/backup-integration.test.mjs
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create role runner superuser login"
+      - name: PostgreSQL smoke (все миграции, preflight и основные проверки pgTAP)
+        env:
+          PGHOST: /var/run/postgresql
+          PGUSER: runner
+        run: scripts/run-db-smoke.sh
 
   web:
     runs-on: ubuntu-latest

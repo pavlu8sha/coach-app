@@ -1,9 +1,13 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { CashTestScope } from '../test/cashScope';
+import { fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import { PlayerDues } from './CashDesk';
 import { gel } from './MonthPayments';
 import Payments from './Payments';
+
+const render = (ui: ReactNode) => rtlRender(ui, { wrapper: CashTestScope });
 
 // Регрессионные сценарии жизненного цикла платежа (задача #245). Только фиктивные данные и заглушка Supabase в памяти.
 // Что уже проверено в CashDesk / MonthPayments / AdminPayments / DebtorsActions / ParentDues, здесь не повторяется.
@@ -14,7 +18,8 @@ vi.setSystemTime(new Date(2026, 9, 15, 12, 0, 0));
 const PL = { id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', groups: { name: 'U9-A' }, status: 'active' };
 
 function seed() {
-  fake.db.players = [{ id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', groups: { name: 'U9-A' } }];
+  fake.db.players = [{ id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', groups: { name: 'U9-A' }, pay_mode: 'subscription', pay_mode_from: null, pay_mode_until: null }];
+  fake.db.groups = [{ id: 'g1', name: 'U9-A', has_subscription: null }];
   fake.db.prices = [{ group_id: null, kind: 'subscription', amount: 165, valid_from: '2026-09-01', valid_to: null }];
   fake.db.payments = [];
   fake.db.subscriptions = [];
@@ -102,7 +107,7 @@ describe('Суммы: округление и формат', () => {
 });
 
 describe('Родитель: история оплат', () => {
-  const guardian = () => { fake.db.player_guardians = [{ user_id: 'u', consent_revoked_at: null, players: { id: 'p1', full_name: 'Аня' } }]; fake.rpc.parent_debts = () => []; fake.rpc.parent_dues = () => []; };
+  const guardian = () => { fake.db.player_guardians = [{ user_id: 'u', consent_revoked_at: null, players: { id: 'p1', full_name: 'Аня' } }]; fake.rpc.parent_debts = () => []; fake.rpc.parent_dues_with_payment_status = () => []; };
   const slot = (month: RegExp) => screen.getByText(month).closest('.ks-slot') as HTMLElement;
 
   it('оплата вперед попадает в месяц назначения, а не в месяц, когда внесены деньги', async () => {

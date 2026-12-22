@@ -1,11 +1,9 @@
-import { CampDiary, DiaryLinks } from './CampDiary';
 import { useState } from 'react';
 import { useNav } from '../nav';
 import { closeApp, telegramName } from '../lib/telegram';
 import { supabase } from '../lib/supabase';
-import { getThemePref, saveThemePref, type ThemePref } from '../lib/theme';
-import { applyTelegramTheme } from '../ui/telegram-theme';
-import { Avatar, ListRow, Segmented } from '../ui/components';
+import { Avatar, ListRow } from '../ui/components';
+import ThemePreference from '../ui/ThemePreference';
 import LangSwitch from '../ui/LangSwitch';
 import HomeScreenPrompt from '../ui/HomeScreenPrompt';
 import NotifyToggle from '../ui/NotifyToggle';
@@ -28,10 +26,8 @@ export default function Profile() {
   // последняя запись стека: из раздела «О клубе» можно перейти к заказу экипировки (следом идет вторая запись p.view), «Назад» возвращает в раздел
   const view = ((nav.entries.filter(e => e.screen === 'p.view').at(-1)?.params?.v as View | undefined) ?? 'main') as View;
   const setView = (v: View) => (v === 'main' ? nav.back() : nav.push('p.view', { v }));
-  const [pref, setPref] = useState<ThemePref>(getThemePref());
   const [busy, setBusy] = useState(false);
   const name = telegramName();
-  if (nav.top.screen === 'diary.staff') return <CampDiary cid={String(nav.top.params.id)} />;
   if (view === 'kids') return <MyKids onBack={() => setView('main')} />;
   if (view === 'equipment') return <ParentEquipment onBack={() => setView('main')} />;
   if (view === 'camps') return <ParentCamps onBack={() => setView('main')} />;
@@ -40,11 +36,6 @@ export default function Profile() {
   if (view === 'news' || view === 'tournaments') return <ClubArticles role="parent" section={view} onBack={() => setView('main')} />;
   if (view === 'articles') return <ClubArticles role="parent" onBack={() => setView('main')} />;
 
-  const choose = (p: ThemePref) => {
-    saveThemePref(p);
-    setPref(p);
-    applyTelegramTheme('hybrid');
-  };
   const askLogout = async () => {
     if (!(await ask({ title: tr('Выйти из аккаунта?'), note: tr('Приложение закроется. При следующем открытии из Telegram вход произойдет снова.'), confirmLabel: tr('Выйти'), danger: true }))) return;
     await logout();
@@ -58,7 +49,6 @@ export default function Profile() {
   return (
     <main className="page">
       <h1>{tr('Профиль')}</h1>
-      <DiaryLinks />
       <div className="ks-card" style={{ display: 'flex', alignItems: 'center', gap: 14, padding: 14 }}>
         <Avatar name={name ?? tr('Родитель')} large />
         <div style={{ minWidth: 0 }}>
@@ -80,17 +70,7 @@ export default function Profile() {
       <ListRow title={tr('Турниры и матчи')} sub={[SECTION_HINT.tournaments]} onClick={() => setView('tournaments')} />
       <ListRow title={tr('Материалы клуба')} sub={[tr('Цели, правила и полезная информация')]} onClick={() => setView('articles')} />
 
-      <p className="ks-label">{tr('Тема')}</p>
-      <Segmented
-        label={tr('Тема оформления')}
-        value={pref}
-        onChange={choose}
-        items={[
-          { value: 'auto', label: tr('Авто') },
-          { value: 'light', label: tr('Светлая') },
-          { value: 'dark', label: tr('Темная') },
-        ]}
-      />
+      <ThemePreference />
 
       <LangSwitch />
 

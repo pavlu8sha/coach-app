@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { route, CHANNEL_URL, WELCOME, BEFORE_START } from '../../supabase/functions/tg-bot/bot-logic.js';
 
+import { withLeadButton } from '../../supabase/functions/tg-bot/lead-logic.js';
+
 const APP = 'https://example.pages.dev/';
 const priv = { id: 7, type: 'private' };
 
@@ -24,10 +26,18 @@ test('«Далее»: ответ на нажатие и второе сообщ�
   const rows = calls[1].body.reply_markup.inline_keyboard;
   assert.equal(rows[0][0].url, CHANNEL_URL);
   assert.deepEqual(rows[1][0].web_app, { url: APP });
+  const menu = withLeadButton(calls, BEFORE_START)[1].body.reply_markup.inline_keyboard.flat();
+  assert.deepEqual(menu, [
+    { text: 'Наш канал', url: CHANNEL_URL },
+    { text: 'Открыть приложение', web_app: { url: APP } },
+    { text: 'Индивидуальные и вратарские', callback_data: 'bk' },
+    { text: 'Заявка на пробную тренировку', callback_data: 'want' },
+  ]);
 });
 test('другой текст: подсказка с кнопкой приложения', () => {
   const [c] = route({ message: { chat: priv, text: 'привет' } }, APP);
   assert.deepEqual(c.body.reply_markup.inline_keyboard[0][0].web_app, { url: APP });
+  assert.deepEqual(c.body.reply_markup.inline_keyboard[1][0], { text: 'Индивидуальные и вратарские', callback_data: 'bk' });
 });
 test('группы и прочие обновления игнорируются', () => {
   assert.deepEqual(route({ message: { chat: { id: 1, type: 'group' }, text: '/start' } }, APP), []);

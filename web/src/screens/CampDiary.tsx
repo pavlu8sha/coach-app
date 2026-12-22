@@ -1,13 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { supabase } from '../lib/supabase';
+import { diaryRequest, useDiaryAuthorization } from '../lib/diaryAuthorization';
 import { tbilisiToday } from '../lib/campAttention';
-import { useNav } from '../nav';
+import { useNav, useNavStore } from '../nav';
 import { BackNav } from '../ui/nav';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { lang, tr } from '../i18n';
 import './CampDiary.css';
 
 type Named = { id: string; name: string };
+type StaffCamp = Named & { role: Book['role'] };
+type Warnings = { missing_scores: number; below_threshold: number; unmarked_attendance: number };
 type Choice = Named & { notify: boolean };
 type Body = Record<string, unknown>;
 type Category = Named & { enabled: boolean; winner: boolean; room: boolean; team: string | null };
@@ -19,6 +22,7 @@ type Book = {
   end: string;
   revision: number;
   version: number;
+  warnings: Warnings | null;
   phase: 'new' | 'draft' | 'ready' | 'published' | 'correction';
   people: (Named & { last: string | null; guest: boolean })[];
   staff: (Named & { enabled: boolean })[];
@@ -59,65 +63,92 @@ function shortDate(day: string) {
     : '';
 }
 const btn = 'ks-btn secondary';
-function useDiary<T>(rpc: string, cid?: string) {
-  const [data, set] = useState<T>();
-  const [failed, fail] = useState(false);
-  const [refreshing, refresh] = useState(false);
+// Never retain data across actor, navigation scope, camp, mode, or failed revalidation.
+function useDiary<T>(rpc: string, cid?: string, enabled = true) {
+  const store = useNavStore();
+  useSyncExternalStore(store.subscribe, store.getVersion, store.getVersion);
+  const scope = store.getScope();
+  const actor = scope.split(':')[0];
   const [tick, bump] = useState(0);
-  const reload = () => {
-    fail(false);
-    if (rpc !== 'camp_diary_read') set(undefined);
-    refresh(true);
-    bump((n) => n + 1);
+  const key = JSON.stringify([scope, rpc, cid, enabled, tick]);
+  const currentKey = useRef(key);
+  currentKey.current = key;
+  const generation = useMemo(() => ({}), [key]);
+  const currentGeneration = useRef(generation);
+  currentGeneration.current = generation;
+  const mounted = useRef(false);
+  useLayoutEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const [result, setResult] = useState<{ key: string; generation: object; data?: T; failed?: boolean }>();
+  const viewCurrent = () => mounted.current && enabled && !!actor && store.getScope() === scope &&
+    currentKey.current === key && currentGeneration.current === generation;
+  const authorization = useDiaryAuthorization(actor, generation, viewCurrent);
+  const isCurrent = authorization.current;
+  const request = async (name: string, args: Body) => {
+    const pinned = await authorization.start();
+    return await diaryRequest(pinned, () => supabase.rpc(name, args));
   };
+  const reload = useCallback(() => {
+    currentKey.current = '';
+    bump(n => n + 1);
+  }, []);
   useEffect(() => {
+    const resume = () => { if (document.visibilityState === 'visible') reload(); };
+    window.addEventListener('focus', reload);
+    document.addEventListener('visibilitychange', resume);
+    return () => { window.removeEventListener('focus', reload); document.removeEventListener('visibilitychange', resume); };
+  }, [reload]);
+  useEffect(() => {
+    if (!enabled || !actor) return;
     let live = true;
-    if (rpc !== 'camp_diary_read') set(undefined);
-    fail(false);
     void (async () => {
       try {
-        const r = await supabase.rpc(rpc, cid ? { cid } : {});
-        if (r.error || r.data == null) throw Error();
-        if (live) set(r.data as T);
+        if (!live || !isCurrent()) throw Error();
+        const r = await request(rpc, cid ? { cid } : {});
+        if (!live || !isCurrent()) return;
+        const after = await supabase.auth.getUser();
+        if (after.error || after.data.user?.id !== actor || r.error || r.data == null) throw Error();
+        if (live && isCurrent()) setResult({ key, generation, data: r.data as T });
       } catch {
-        if (live) {
-          set(undefined);
-          fail(true);
-        }
-      } finally {
-        if (live) refresh(false);
+        if (live && isCurrent()) setResult({ key, generation, failed: true });
       }
     })();
-    return () => {
-      live = false;
-    };
-  }, [rpc, cid, tick]);
+    return () => { live = false; };
+  }, [store, scope, actor, key, rpc, cid, enabled]);
+  const data = result?.key === key && result.generation === generation && isCurrent() ? result.data : undefined;
+  const failed = result?.key === key && result.generation === generation && isCurrent() && result.failed;
   const status = failed ? (
     <div role="alert">
       {tr('Не удалось загрузить дневник')}
-      <button className={btn} onClick={reload}>
-        {tr('Повторить')}
-      </button>
+      <button className={btn} onClick={reload}>{tr('Повторить')}</button>
     </div>
-  ) : (
-    <p role="status">{tr('Загрузка…')}</p>
-  );
-  return { data, status, reload, refreshing };
+  ) : <p role="status">{tr('Загрузка…')}</p>;
+  return { data, status, reload, refreshing: !data && !failed, isCurrent, actor, request };
 }
-export function DiaryLinks() {
+
+export function DiaryLinks({ ownerOnly = false, onOpen }: { ownerOnly?: boolean; onOpen?: (cid: string) => void }) {
   const nav = useNav();
-  const { data, status } = useDiary<Named[]>('camp_diary_list');
-  return data ? (
-    <>
-      {data.map((c) => (
-        <button key={c.id} className={btn} onClick={() => nav.push('diary.staff', { id: c.id })}>
-          {tr('Дневник сборов')} · {c.name}
-        </button>
-      ))}
-    </>
-  ) : (
-    status
-  );
+  const { data: owner } = useDiary<{ is_owner: boolean }>('owner_me', undefined, ownerOnly);
+  const { data, status } = useDiary<StaffCamp[]>('camp_diary_list', undefined, !ownerOnly || owner?.is_owner === true);
+  const camps = data?.filter(c => !ownerOnly || c.role === 'owner');
+  if (ownerOnly && owner?.is_owner !== true) return null;
+  return camps ? (
+    <>{camps.map(c => <button key={c.id} className={btn} onClick={() => onOpen ? onOpen(c.id) : nav.push('diary.staff', { id: c.id })}>
+      {tr('Дневник сборов')} · {c.name}
+    </button>)}</>
+  ) : ownerOnly ? status : null;
+}
+
+export function OwnerDiaryEntry({ onOpen }: { onOpen: () => void }) {
+  const { data: owner } = useDiary<{ is_owner: boolean }>('owner_me');
+  const { data: list, isCurrent } = useDiary<StaffCamp[]>('camp_diary_list', undefined, owner?.is_owner === true);
+  if (owner?.is_owner !== true || !list?.some(c => c.role === 'owner')) return null;
+  return <button type="button" className={btn} onClick={() => { if (isCurrent()) onOpen(); }}>{tr('Дневник сборов')}</button>;
+}
+export function OwnerDiaryWorkspace({ onBack, onOpen }: { onBack: () => void; onOpen: (cid: string) => void }) {
+  const { data: owner, status } = useDiary<{ is_owner: boolean }>('owner_me');
+  return <main className="page diary"><BackNav managed onBack={onBack} /><h1>{tr('Дневник сборов')}</h1>
+    {!owner ? status : owner.is_owner !== true ? <p>{tr('Нет доступа к дневнику')}</p> : <DiaryLinks ownerOnly onOpen={onOpen} />}
+  </main>;
 }
 function Back() {
   const nav = useNav();
@@ -125,8 +156,19 @@ function Back() {
 }
 type Action = { op: string; payload: Body; expected: number; request_id: string };
 type Write = (op: string, payload?: Body) => void;
-export function CampDiary({ cid }: { cid: string }) {
-  const { data: b, status, reload, refreshing } = useDiary<Book>('camp_diary_read', cid);
+function useDiaryScope() {
+  const store = useNavStore();
+  useSyncExternalStore(store.subscribe, store.getVersion, store.getVersion);
+  return store.getScope();
+}
+export function CampDiary(props: { cid: string; ownerOnly?: boolean }) {
+  const scope = useDiaryScope();
+  return <CampDiaryPage key={JSON.stringify([scope, props.cid, !!props.ownerOnly])} {...props} />;
+}
+function CampDiaryPage({ cid, ownerOnly = false }: { cid: string; ownerOnly?: boolean }) {
+  const { data: ownerCapability, status: ownerStatus } = useDiary<{ is_owner: boolean }>('owner_me', undefined, ownerOnly);
+  const { data, status, reload, refreshing, isCurrent, actor, request } = useDiary<Book>('camp_diary_read', cid, !ownerOnly || ownerCapability?.is_owner === true);
+  const b = data?.me === actor && (!ownerOnly || data.role === 'owner') ? data : undefined;
   const [tab, page] = useState(0),
     [date, pick] = useState(''),
     [cat, choose] = useState(''),
@@ -140,25 +182,30 @@ export function CampDiary({ cid }: { cid: string }) {
     return (
       <main className="page">
         <Back />
-        {status}
+        {(ownerOnly && ownerCapability?.is_owner === false) || data && !b ? <p>{tr('Нет доступа к дневнику')}</p> : ownerOnly && !ownerCapability ? ownerStatus : status}
       </main>
     );
   const send = async (action: Action) => {
-    if (lock.current) return;
+    if (lock.current || !isCurrent() || refreshing) return;
     lock.current = true;
     wait(true);
     try {
-      const r = await supabase.rpc('camp_diary_write', { cid, ...action });
-      if (r.error?.message === 'diary changed') {
-        stale(true);
-        return;
+      const r = await request('camp_diary_write', { cid, ...action });
+      if (!isCurrent()) return;
+      if (r.error?.code === '42501') { error(null); stale(false); reload(); return; }
+      if (r.error) {
+        const m = r.error.message;
+        if (m === 'diary changed') {
+          stale(true);
+          return;
+        }
       }
       if (r.error || r.data == null) throw Error();
       error(null);
       explain('');
       reload();
     } catch {
-      error(action);
+      if (isCurrent()) error(action);
     } finally {
       wait(false);
       lock.current = false;
@@ -440,21 +487,33 @@ export function CampDiary({ cid }: { cid: string }) {
                 )}
                 {owner &&
                   (edit ? (
-                    <button
-                      className="ks-btn"
-                      onClick={async () => {
-                        if (
-                          await ask({
+                    <>
+                      {b.warnings && (
+                        <section className="ks-card" aria-label={tr('Проверка перед публикацией')}>
+                          <h3>{tr('Проверка перед публикацией')}</h3>
+                          <p>{tr('Нет оценок')}: {b.warnings.missing_scores}</p>
+                          <p>{tr('Недостаточно оценок для зачета')}: {b.warnings.below_threshold}</p>
+                          <p>{tr('Не отмечено присутствие')}: {b.warnings.unmarked_attendance}</p>
+                        </section>
+                      )}
+                      <button className="ks-btn" disabled={!b.warnings}
+                        onClick={async () => {
+                          const w = b.warnings;
+                          if (!w || !isCurrent()) return;
+                          const warned = w.missing_scores + w.below_threshold + w.unmarked_attendance > 0;
+                          const ok = await ask({
                             title: tr('Опубликовать итоги всего сбора?'),
-                            note: b.name,
+                            lines: [[tr('Нет оценок'), String(w.missing_scores)],
+                              [tr('Недостаточно оценок для зачета'), String(w.below_threshold)],
+                              [tr('Не отмечено присутствие'), String(w.unmarked_attendance)]],
+                            note: warned ? tr('Итоги неполные. Можно опубликовать после подтверждения.') : b.name,
                             confirmLabel: tr('Опубликовать'),
-                          })
-                        )
-                          save('publish');
-                      }}
-                    >
-                      {tr('Опубликовать')}
-                    </button>
+                          });
+                          if (ok && isCurrent()) save('publish', { acknowledge_warnings: warned });
+                        }}>
+                        {tr('Опубликовать')}
+                      </button>
+                    </>
                   ) : (
                     <>
                       <input
@@ -617,9 +676,12 @@ function Settings({ book: b, save, edit }: { book: Book; save: Write; edit: bool
     </>
   );
 }
-function Consent({ item, reload }: { item: Choice; reload: () => void }) {
+function Consent({ item, reload, isCurrent, actor }: { item: Choice; reload: () => void; isCurrent: () => boolean; actor: string }) {
   const [busy, wait] = useState(false),
     [failed, fail] = useState(false);
+  const lock = useRef(false);
+  const generation = useMemo(() => ({}), [item.id]);
+  const authorization = useDiaryAuthorization(actor, generation, isCurrent);
   return (
     <label>
       <input
@@ -627,14 +689,20 @@ function Consent({ item, reload }: { item: Choice; reload: () => void }) {
         checked={item.notify}
         disabled={busy}
         onChange={async () => {
+          if (lock.current || !authorization.current()) return;
+          lock.current = true;
           wait(true);
           try {
-            const r = await supabase.rpc('camp_diary_consent', { pid: item.id, enabled: !item.notify });
+            const pinned = await authorization.start();
+            const r = await diaryRequest(pinned, () => supabase.rpc('camp_diary_consent', { pid: item.id, enabled: !item.notify }));
+            if (!authorization.current()) return;
+            if (r.error?.code === '42501') { reload(); return; }
             if (r.error) throw Error();
             reload();
           } catch {
-            fail(true);
+            if (authorization.current()) fail(true);
           } finally {
+            lock.current = false;
             wait(false);
           }
         }}
@@ -644,10 +712,15 @@ function Consent({ item, reload }: { item: Choice; reload: () => void }) {
     </label>
   );
 }
-export function DiaryFamily({ cid }: { cid: string }) {
-  const { data: b, status, reload } = useDiary<Family>('camp_diary_family', cid);
+export function DiaryFamily(props: { cid: string; participant?: string }) {
+  const scope = useDiaryScope();
+  return <DiaryFamilyPage key={JSON.stringify([scope, props.cid, props.participant])} {...props} />;
+}
+function DiaryFamilyPage({ cid, participant }: { cid: string; participant?: string }) {
+  const { data: b, status, reload, isCurrent, actor } = useDiary<Family>('camp_diary_family', cid);
   const [id, pick] = useState('');
-  const child = b?.children.find((x) => x.id === id) ?? b?.children[0];
+  const children = b?.children.filter(x => !participant || x.id === participant) ?? [];
+  const child = children.find((x) => x.id === id) ?? children[0];
   return (
     <main className="page diary">
       <Back />
@@ -659,12 +732,12 @@ export function DiaryFamily({ cid }: { cid: string }) {
       ) : (
         <>
           <div className="diary-hero">
-            <small>{b.version ? tr('Утвержденные итоги') + ' · ' + b.version : tr('Предварительные итоги')}</small>
-            {b.children.length === 1 ? (
+            <small>{b.version ? tr('Утвержденные итоги') + ' · ' + b.version : tr('Итоги еще не опубликованы')}</small>
+            {children.length === 1 ? (
               <h2>{child.name}</h2>
             ) : (
               <div className="choices">
-                {b.children.map((x) => (
+                {children.map((x) => (
                   <button key={x.id} className={child.id === x.id ? 'ks-btn' : btn} onClick={() => pick(x.id)}>
                     {x.name}
                   </button>
@@ -672,9 +745,9 @@ export function DiaryFamily({ cid }: { cid: string }) {
               </div>
             )}
           </div>
-          {child.guest && <Consent key={child.id} item={child} reload={reload} />}
-          {!b.started || !child.results?.length ? (
-            <p>{tr('Пока нет отметок')}</p>
+          {child.guest && <Consent key={child.id} item={child} reload={reload} isCurrent={isCurrent} actor={actor} />}
+          {!b.version || !child.results?.length ? (
+            <p>{!b.version ? tr('Итоги еще не опубликованы') : tr('Пока нет отметок')}</p>
           ) : (
             child.results.map((x, i) => (
               <section className="diary-result" key={child.id + i}>
@@ -700,11 +773,6 @@ export function DiaryFamily({ cid }: { cid: string }) {
                   {shortDate(x.start)} — {shortDate(x.end)}
                 </p>
                 {!x.winner && x.value != null && !x.qualified && <p>{tr('Недостаточно оценок для зачета')}</p>}
-                {x.average != null && (
-                  <p>
-                    {tr('Среднее')} {x.average.toFixed(1)} · {tr('Лучшее')} {x.best?.toFixed(1)}
-                  </p>
-                )}
                 <details>
                   <summary>
                     {tr('По дням')} · {x.days?.filter((d) => d.value != null).length}/{x.days?.length}
@@ -722,92 +790,5 @@ export function DiaryFamily({ cid }: { cid: string }) {
         </>
       )}
     </main>
-  );
-}
-export function GuestDiarySignup({ cid, tariffs }: { cid: string; tariffs: (Named & { price: number })[] }) {
-  const { data, status, reload } = useDiary<Choice[]>('camp_diary_pending', cid);
-  const [busy, wait] = useState(false),
-    [failed, fail] = useState(false);
-  return (
-    <div className="diary">
-      {!data ? (
-        status
-      ) : (
-        <>
-          {data.map((x) => (
-            <section key={x.id}>
-              {x.name} · {tr('Заявка на рассмотрении')}
-              <Consent item={x} reload={reload} />
-            </section>
-          ))}
-          {tariffs.length > 0 && (
-            <details>
-              <summary>{tr('Заявка для гостя клуба')}</summary>
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  const form = e.currentTarget,
-                    f = new FormData(form);
-                  wait(true);
-                  fail(false);
-                  try {
-                    const r = await supabase.rpc('camp_diary_apply', {
-                      cid,
-                      child: f.get('child'),
-                      birth: f.get('birth'),
-                      parent: f.get('parent'),
-                      phone: f.get('phone'),
-                      tid: f.get('tid'),
-                      notify_me: f.has('notify'),
-                    });
-                    if (r.error || !r.data) throw Error();
-                    form.reset();
-                    reload();
-                  } catch {
-                    fail(true);
-                  } finally {
-                    wait(false);
-                  }
-                }}
-              >
-                <label>
-                  {tr('Имя ребенка')}
-                  <input name="child" required minLength={2} maxLength={80} />
-                </label>
-                <label>
-                  {tr('Дата рождения')}
-                  <input name="birth" type="date" required min="2000-01-01" max={tbilisiToday()} />
-                </label>
-                <label>
-                  {tr('Имя родителя')}
-                  <input name="parent" required minLength={2} maxLength={80} />
-                </label>
-                <label>
-                  {tr('Телефон')}
-                  <input type="tel" name="phone" required minLength={5} maxLength={30} />
-                </label>
-                <label>
-                  {tr('Тариф')}
-                  <select required name="tid">
-                    {tariffs.map((x) => (
-                      <option key={x.id} value={x.id}>
-                        {x.name} · {x.price} ₾
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  <input type="checkbox" name="notify" /> {tr('Получать итоги сборов в Telegram')}
-                </label>
-                {failed && <p role="alert">{tr('Проверьте данные и список заявок перед повтором.')}</p>}
-                <button className={btn} disabled={busy}>
-                  {tr('Отправить заявку')}
-                </button>
-              </form>
-            </details>
-          )}
-        </>
-      )}
-    </div>
   );
 }
