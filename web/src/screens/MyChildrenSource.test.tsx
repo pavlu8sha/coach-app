@@ -177,8 +177,9 @@ describe('К7: Мой ребенок, Расписание, Календарь �
   it('Мой ребенок: ребенок сервера с группой виден, ребенок только из таблицы нет', async () => {
     fake.rpc.my_children = () => [KID];
     render(<Home />);
-    expect(await screen.findByText('Аня Серверная')).toBeInTheDocument();
-    expect(screen.getByText('U9')).toBeInTheDocument();
+    const card = await screen.findByRole('region', { name: 'Аня Серверная' });
+    expect(within(card).getByRole('button', { name: 'Профиль игрока: Аня Серверная' })).toBeInTheDocument();
+    expect(within(card).getByText('U9')).toBeInTheDocument();
     expect(screen.queryByText('Только в таблице')).toBeNull();
     noTableReads();
   });
@@ -229,7 +230,7 @@ describe('К10: ошибка и сбой сети в Мой ребенок, Ра
     expect(container.textContent).not.toContain('Failed to fetch');
     fake.rpc.my_children = () => [KID];
     fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
-    expect(await screen.findByText('Аня Серверная')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Профиль игрока: Аня Серверная' })).toBeInTheDocument();
   });
 
   it('Мой ребенок: ответ с ошибкой без сырого текста', async () => {
