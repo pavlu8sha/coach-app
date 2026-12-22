@@ -32,7 +32,7 @@ describe('Кассовый отчет', () => {
     fake.rpc.cash_report = () => ({ data: report, error: null });
     render(<CashReport />);
     await screen.findByText('По сотрудникам');
-    fireEvent.click(screen.getByRole('tab', { name: 'День' }));
+    fireEvent.click(screen.getByRole('button', { name: 'День' }));
     fireEvent.change(screen.getByLabelText('Дата'), { target: { value: '2026-10-15' } });
     await waitFor(() => expect(fake.rpcCalls('cash_report').at(-1)).toMatchObject({ p_from: '2026-10-15', p_to: '2026-10-15' }));
   });
@@ -42,7 +42,7 @@ describe('Кассовый отчет', () => {
     render(<CashReport />);
     await screen.findByText('По сотрудникам');
     fireEvent.change(screen.getByLabelText('Локация'), { target: { value: 'Isani' } });
-    fireEvent.click(screen.getByRole('tab', { name: 'Перевод' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Перевод' }));
     await waitFor(() => expect(fake.rpcCalls('cash_report').at(-1)).toMatchObject({ p_location: 'Isani', p_method: 'Перевод' }));
   });
 
@@ -74,7 +74,7 @@ describe('Кассовый отчет', () => {
     fake.rpc.cash_report = () => ({ data: report, error: null });
     render(<CashReport />);
     await screen.findByText('По сотрудникам');
-    fireEvent.click(screen.getByRole('tab', { name: 'Период' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Период' }));
     expect(screen.getByLabelText('С').closest('.ks-pair')).toBe(screen.getByLabelText('По').closest('.ks-pair'));
   });
 
@@ -156,8 +156,8 @@ describe('Кассовый отчет: вид оплаты (#920)', () => {
     expect(sel.closest('.ks-pair')).toBe(screen.getByLabelText('Локация').closest('.ks-pair'));
     expect(sel.value).toBe('');
     expect(options().map(t => t?.replace(/\s/g, ' '))).toEqual(['Все виды', 'Без сборов', 'Абонемент · 100 ₾', 'Индивидуальное · 30 ₾', 'Сбор · 300 ₾']);
-    expect(screen.queryByRole('tablist', { name: 'Что показывать' })).toBeNull();
-    expect(screen.queryByRole('tablist', { name: 'Вид оплаты' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Что показывать' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Вид оплаты' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'По видам' })).toBeNull();
     expect(screen.getByRole('heading', { level: 2, name: /430/ })).toBeInTheDocument();
   });
@@ -201,7 +201,7 @@ describe('Кассовый отчет: вид оплаты (#920)', () => {
     render(<CashReport />);
     await screen.findByText('По сотрудникам');
     pick('Сбор');
-    fireEvent.click(screen.getByRole('tab', { name: 'Месяц' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Месяц' }));
     fireEvent.change(screen.getByLabelText('Месяц'), { target: { value: '2026-10-01' } });
     await waitFor(() => expect(screen.queryByText('Глеб')).toBeNull());
     expect((screen.getByLabelText('Вид оплаты') as HTMLSelectElement).value).toBe('');
@@ -248,7 +248,7 @@ describe('Кассовый отчет: календарный месяц (#921)'
     fake.rpc.cash_report = () => ({ data: report, error: null });
     render(<CashReport />);
     await screen.findByText('По сотрудникам');
-    fireEvent.click(screen.getByRole('tab', { name: 'Месяц' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Месяц' }));
     const sel = screen.getByLabelText('Месяц') as HTMLSelectElement;
     expect(sel.value).toBe(today().slice(0, 8) + '01');
     fireEvent.change(sel, { target: { value: '2026-10-01' } });
@@ -261,7 +261,7 @@ describe('Кассовый отчет: календарный месяц (#921)'
     fake.rpc.cash_report = (a: { p_from: string }) => ({ data: a.p_from === '2026-10-01' ? kindsReport() : { total: 0, by_method: [], by_staff: [], rows: [] }, error: null });
     render(<CashReport />);
     await screen.findByText('По сотрудникам');
-    fireEvent.click(screen.getByRole('tab', { name: 'Месяц' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Месяц' }));
     fireEvent.change(screen.getByLabelText('Месяц'), { target: { value: '2026-10-01' } });
     await screen.findByText('Боря');
     expect(Array.from((screen.getByLabelText('Вид оплаты') as HTMLSelectElement).options).map(o => o.textContent?.replace(/\s/g, ' '))).toContain('Индивидуальное · 30 ₾');
@@ -274,8 +274,8 @@ describe('Кассовый отчет: календарный месяц (#921)'
     fake.rpc.cash_report = () => ({ data: report, error: null });
     render(<CashReport />);
     await screen.findByText('По сотрудникам');
-    fireEvent.click(screen.getByRole('tab', { name: 'Месяц' }));
-    fireEvent.click(screen.getByRole('tab', { name: 'Сегодня' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Месяц' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Сегодня' }));
     await waitFor(() => expect(fake.rpcCalls('cash_report').at(-1)).toMatchObject({ p_from: today(), p_to: today() }));
     expect(screen.queryByLabelText('Месяц')).toBeNull();
   });
@@ -309,7 +309,7 @@ describe('Кассовый отчет: порядок внесения (14.12)',
     const rows = [row('a', 'Аня', '2026-10-03T06:40:00Z', '2026-10-01'), row('b', 'Боря', '2026-10-02T10:00:00Z', '2026-10-02')];
     fake.rpc.cash_report = () => ({ data: { total: 20, by_method: [], by_staff: [], rows }, error: null });
     render(<CashReport />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Период' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Период' }));
     fireEvent.change(screen.getByLabelText('С'), { target: { value: '2026-10-01' } });
     fireEvent.change(screen.getByLabelText('По'), { target: { value: '2026-10-05' } });
     expect(await screen.findByText('01.10.2026 · внесено 03.10.2026 10:40 · Абонемент · Наличные · Павел')).toBeInTheDocument();

@@ -1,9 +1,10 @@
+import { SectionTabs } from '../ui/SectionTabs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { errMsg, fmtDate, hasSubscription, playerTeam, today } from '../lib/coach';
 import { seasonStart } from '../lib/seasonStats';
 import { afterLeftMonthTest, pausedMonthTest, playerAddedDay, type PlayerStatus, type StatusLogPoint } from '../lib/playerStatus';
 import { supabase } from '../lib/supabase';
-import { Avatar, Segmented } from '../ui/components';
+import { Avatar } from '../ui/components';
 import { BackNav } from '../ui/nav';
 import { useNavState } from '../nav';
 import { PlayerDues } from './CashDesk';
@@ -187,10 +188,10 @@ function PlayerCardInner({ player, onBack, onEdit, onStatus, managed, memoScope,
       <PlayerPayMode playerId={player.id} memoScope={memoScope} playerClubId={playerClubId} />
       <button type="button" className="ks-btn secondary" onClick={onEdit}>{tr('Изменить данные')}</button>
 
-      <Segmented label={tr('Раздел карточки')} value={tab} onChange={setTab} items={[
+      <SectionTabs label={tr('Раздел карточки')} value={tab} onChange={setTab} items={[
         { value: 'sub', label: tr('Абонемент') }, { value: 'dues', label: tr('К оплате') }, { value: 'sessions', label: tr('Занятия') }, { value: 'attend', label: tr('Посещаемость') },
         { value: 'equip', label: tr('Экипировка') }, { value: 'matches', label: tr('Матчи') }, { value: 'points', label: tr('Баллы') },
-      ]} />
+      ]}>
       <div style={{ height: 12 }} />
       {tab === 'dues' && <PlayerDues embedded player={{ id: player.id, full_name: player.full_name, group_id: player.group_id, groups: player.group_name ? { name: player.group_name } : null, status }} />}
       {tab === 'sessions' && <SessionsTab playerId={player.id} />}
@@ -220,6 +221,7 @@ function PlayerCardInner({ player, onBack, onEdit, onStatus, managed, memoScope,
           <Row key={`${m}|${got}`} player={{ id: player.id, full_name: player.full_name }} title={monthName(m)} month={m} tariff={tariff} got={got} sub={sub} paidUp={paidUp} advance={m > monthIso(new Date()) && !nextDue} open={openMonth === m} onOpen={() => setOpenMonth(openMonth === m ? null : m)} onSaved={() => { if (activeView()) { setOpenMonth(null); setReload(n => n + 1); } }} />
         );
       }))}
+      </SectionTabs>
     </main>
   );
 }

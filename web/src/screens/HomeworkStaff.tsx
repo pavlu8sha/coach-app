@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { fmtDate, groupInOrder, plural, sortGroups, type CoachGroup } from '../lib/coach';
+import { fmtDate, groupInOrder, plural, type CoachGroup } from '../lib/coach';
+import { useGroupOrder } from '../lib/groupOrder';
 import { SKILLS, homeworkError, hwRpc, reviewIsStale, skillLabel, youtubeId, type HomeworkState, type LibraryTask, type QueueItem } from '../lib/homework';
 import { useDirtyGuard, useNav, useNavState, useSubEntry } from '../nav';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
-import { EmptyState, ListRow, Pill, Segmented, SwitchRow, type Tone } from '../ui/components';
+import { EmptyState, ListRow, Pill, SwitchRow, type Tone } from '../ui/components';
 import { LessonVideo, SubmissionVideo } from '../ui/HomeworkVideo';
+import { SectionTabs } from '../ui/SectionTabs';
 import { PlayerSearch } from '../ui/PlayerSearch';
 import { BackNav } from '../ui/nav';
 import { dayOf } from './HomeworkFamily';
@@ -74,8 +76,8 @@ export default function HomeworkStaff({ groups, onBack }: { groups: CoachGroup[]
       {error && <p className="error" role="alert">{error}</p>}
       {data.state.admin && <Enable on={data.state.enabled} reload={load} />}
       {!data.state.enabled && <p className="muted">{tr('Семьи раздел пока не видят. Задания можно готовить заранее.')}</p>}
-      <Segmented label={tr('Домашние задания')} value={tab} onChange={setTab}
-        items={[{ value: 'queue', label: data.queue.total ? tr('Проверка ({n})', { n: data.queue.total }) : tr('Проверка') }, { value: 'tasks', label: tr('Задания') }]} />
+      <SectionTabs label={tr('Домашние задания')} value={tab} onChange={setTab}
+        items={[{ value: 'queue', label: data.queue.total ? tr('Проверка ({n})', { n: data.queue.total }) : tr('Проверка') }, { value: 'tasks', label: tr('Задания') }]}>
       {tab === 'queue' ? (
         <>
           {reviewed && <Undo key={reviewed.id} {...reviewed} onUndone={async () => { setReviewed(null); await load(); }} />}
@@ -105,6 +107,7 @@ export default function HomeworkStaff({ groups, onBack }: { groups: CoachGroup[]
           ))}
         </>
       )}
+      </SectionTabs>
     </main>
   );
 }
@@ -255,6 +258,7 @@ function Editor({ task, onSaved }: { task?: LibraryTask; onSaved: () => Promise<
 
 function Item({ task, groups, reload }: { task: LibraryTask; groups: CoachGroup[]; reload: () => Promise<void> }) {
   const nav = useNav();
+  const { sortGroups } = useGroupOrder(); // порядок из настроек клуба
   const { ask, dialog } = useConfirm();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

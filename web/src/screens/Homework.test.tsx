@@ -173,7 +173,7 @@ describe('входы в раздел', () => {
     a.unmount();
     fake.rpc.homework_state = () => ({ error: { code: 'PGRST202', message: 'no function' } });
     render(<Home />);
-    expect(await screen.findByText('Профиль игрока')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Профиль игрока: Иван')).toBeInTheDocument();
     await waitFor(() => expect(fake.rpcCalls('homework_state')).toHaveLength(2));
     expect(screen.queryByText('Домашние задания')).toBeNull();
   });
