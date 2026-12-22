@@ -33,7 +33,17 @@ export function SectionTabs<T extends string>({ value, items, label, onChange, w
       default: return;
     }
     e.preventDefault();
-    e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
+    const list = e.currentTarget.parentElement;
+    const target = list?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next];
+    if (!list || !target) return;
+    target.focus();
+    // При узкой горизонтальной полосе фокус сам не всегда прокручивает вкладку.
+    if (list.scrollWidth > list.clientWidth) {
+      const viewport = list.getBoundingClientRect();
+      const rect = target.getBoundingClientRect();
+      if (rect.right > viewport.right - 4) list.scrollLeft += rect.right - viewport.right + 4;
+      else if (rect.left < viewport.left + 4) list.scrollLeft += rect.left - viewport.left - 4;
+    }
   }
 
   const tabs = (

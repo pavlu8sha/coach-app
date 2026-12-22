@@ -49,6 +49,26 @@ describe('SectionTabs #1018', () => {
     expect(tabs[1].tabIndex).toBe(0);
   });
 
+  it('прокручивает узкую горизонтальную полосу к вкладке в фокусе, но не выбирает её', () => {
+    const change = vi.fn();
+    render(<SectionTabs label="Sections" items={items} value="Two" onChange={change}>Current</SectionTabs>);
+    const list = screen.getByRole('tablist');
+    const tabs = screen.getAllByRole('tab');
+    Object.defineProperties(list, { scrollWidth: { value: 334 }, clientWidth: { value: 200 } });
+    vi.spyOn(list, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, 200, 48));
+    vi.spyOn(tabs[0], 'getBoundingClientRect').mockImplementation(() => new DOMRect(4 - list.scrollLeft, 4, 80, 40));
+    vi.spyOn(tabs[3], 'getBoundingClientRect').mockImplementation(() => new DOMRect(240 - list.scrollLeft, 4, 90, 40));
+    act(() => tabs[1].focus());
+    fireEvent.keyDown(tabs[1], { key: 'End' });
+    expect(tabs[3]).toHaveFocus();
+    expect(list.scrollLeft).toBe(134);
+    expect(tabs[1]).toHaveAttribute('aria-selected', 'true');
+    fireEvent.keyDown(tabs[3], { key: 'Home' });
+    expect(tabs[0]).toHaveFocus();
+    expect(list.scrollLeft).toBe(0);
+    expect(change).not.toHaveBeenCalled();
+  });
+
   it('если выход требует подтверждения, вкладка не меняется до согласия', () => {
     const change = vi.fn();
     const view = (value: string) => <SectionTabs items={items} value={value} label="Guard" onChange={change}>{value}</SectionTabs>;
