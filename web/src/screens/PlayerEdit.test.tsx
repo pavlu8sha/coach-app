@@ -13,6 +13,7 @@ const initial: PlayerForm = {
 };
 const blank: PlayerForm = { full_name: '', first_name: null, last_name: null, primary_position: null, jersey_number: null, jersey_team: null, jersey_season_start: null, birth_date: null, group_id: 'g1', status: 'active' };
 const open = (onDone = vi.fn(), init = initial) => {
+  if (init.id && !(fake.db.players ?? []).some(r => r.id === init.id)) (fake.db.players ??= []).push({ id: init.id, group_id: init.group_id });
   render(<PlayerEdit initial={init} groups={groups} clubId="c1" onDone={onDone} onCancel={() => {}} />);
   return onDone;
 };
