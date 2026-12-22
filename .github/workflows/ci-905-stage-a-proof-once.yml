@@ -1,0 +1,49 @@
+name: Полный DB #905 Stage A camp diary (изолированная проверка)
+
+on:
+  push:
+    branches: [ci/905-stage-a-db-proof-20261222]
+
+permissions:
+  contents: read
+
+jobs:
+  native-focused:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4631fa43c6ee639d452a1f146a97a9f34042d839
+          persist-credentials: false
+      - name: Exact synthetic local PostgreSQL
+        env:
+          EXPECTED_SHA: 4631fa43c6ee639d452a1f146a97a9f34042d839
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-contrib postgresql-*-pgtap
+          sudo systemctl start postgresql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create role runner superuser login"
+          unset PGHOST PGHOSTADDR PGPORT PGDATABASE PGUSER PGPASSWORD PGSERVICE PGSERVICEFILE
+          ps=(psql -X -h /var/run/postgresql -U runner -qAt -v ON_ERROR_STOP=1)
+          db=camp_diary_stage_a
+          trap '"${ps[@]}" -d postgres -c "drop database if exists $db" >/dev/null' EXIT
+          "${ps[@]}" -d postgres -c "create database $db"
+          q() { "${ps[@]}" -d "$db" "$@"; }
+          q -f db/tests/setup_local.sql >/tmp/camp-diary-apply.log 2>&1
+          for file in db/migrations/*.sql; do
+            q -f "$file" >/tmp/camp-diary-apply.log 2>&1 || { echo "Failed $file"; tail -40 /tmp/camp-diary-apply.log; exit 1; }
+          done
+          state() { q -f db/ops/preflight.sql | awk -F'|' '$1=="0324_camp_diary"{print $3}'; }
+          tap() {
+            local file="$1" out
+            out="$(q -f "$file")"
+            printf '%s\n' "$out"
+            printf '%s\n' "$out" | awk '/^1\.\.[0-9]+$/{n=substr($0,4);plans++} /^ok [0-9]+/{steps++;if($2!=steps)bad=1} /^not ok /{bad=1} /# (SKIP|TODO)/{bad=1} END{exit !(plans==1&&n>0&&steps==n&&!bad)}'
+          }
+          test "$(state)" = APPLIED
+          tap db/tests/camp_diary_test.sql
+          tap db/tests/rls_definer_hardening_test.sql
+          echo "PASS exact 0324 stage A synthetic DB proof only: $EXPECTED_SHA"
