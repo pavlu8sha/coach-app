@@ -1,4 +1,6 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
+import { NavProvider, NavRoot, useNavStore } from '../nav';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import { supabase } from '../lib/supabase';
@@ -155,13 +157,13 @@ describe('Запись на занятия', () => {
     expect(await screen.findByText('Занятий для записи пока нет')).toBeInTheDocument();
   });
 
-  it('ребенок не в статусе «Занимается»: понятное сообщение', async () => {
+  it('ребенок не в статусе «Активный»: понятное сообщение', async () => {
     fake.db.player_guardians = [{ user_id: 'u', consent_revoked_at: null, players: { id: 'p1', full_name: 'Аня Первая' } }];
     fake.rpc.booking_board = () => board([], []);
     fake.rpc.booking_signup = () => ({ error: { message: 'player not active' } });
     render(<Booking />);
     fireEvent.click(await screen.findByRole('button', { name: 'Записать: Аня Первая' }));
-    expect(await screen.findByText(/ребенок сейчас не в статусе «Занимается»/)).toBeInTheDocument();
+    expect(await screen.findByText(/ребенок сейчас не в статусе «Активный»/)).toBeInTheDocument();
   });
 
   it('дополнительная для целевых групп: кнопка записи только у допущенных детей', async () => {
@@ -351,6 +353,40 @@ describe('#765: загрузка связанных детей', () => {
     render(<Booking />);
     expect(await screen.findByRole('button', { name: signupBtn })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Записать: Боря Второй' })).toBeNull();
+  });
+});
+
+describe('#1295: семья с бывшим игроком', () => {
+  const kid = (id: string, name: string, status: string) => ({ player_id: id, full_name: name, group_id: null, group_name: null, status });
+
+  it('Б1: привязан только бывший игрок: «нет активных детей», а не «не привязан ни один»; записать некого', async () => {
+    fake.rpc.my_children = () => [kid('p1', 'Аня Первая', 'inactive')];
+    fake.rpc.booking_board = () => board();
+    render(<Booking />);
+    expect(await screen.findByText(/Нет активных детей для записи/)).toBeInTheDocument();
+    expect(screen.queryByText(/не привязан ни один ребенок/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Записать:/ })).toBeNull();
+  });
+
+  it('Б2: активный и бывший: активного можно записать, бывшего нет, пустой подсказки нет', async () => {
+    fake.rpc.my_children = () => [kid('p1', 'Аня Первая', 'active'), kid('p2', 'Боря Второй', 'inactive')];
+    fake.rpc.booking_board = () => board();
+    render(<Booking />);
+    expect(await screen.findByRole('button', { name: 'Записать: Аня Первая' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Записать: Боря Второй' })).toBeNull();
+    expect(screen.queryByText(/Нет активных детей для записи/)).toBeNull();
+    expect(screen.queryByText(/не привязан ни один ребенок/)).toBeNull();
+  });
+
+  it('Б3: EN: подсказка про бывших переведена', async () => {
+    const { setLangForTests } = await import('../i18n');
+    setLangForTests('en');
+    try {
+      fake.rpc.my_children = () => [kid('p1', 'Аня Первая', 'inactive')];
+      fake.rpc.booking_board = () => board();
+      render(<Booking />);
+      expect(await screen.findByText(/No active children to book/)).toBeInTheDocument();
+    } finally { setLangForTests(null); }
   });
 });
 
@@ -582,4 +618,152 @@ describe('#767: проверка пересечений', () => {
     expect(await screen.findByText('Занятие уже прошло.')).toBeInTheDocument();
     expect(fake.rpcCalls('booking_signup')).toHaveLength(1);
   });
+});
+
+describe('Выбор занятия #1264', () => {
+  beforeEach(() => {
+    fake.rpc.my_children = () => [{ player_id: 'p1', full_name: 'Аня' }, { player_id: 'p2', full_name: 'Боря' }];
+    fake.rpc.booking_board = () => board();
+  });
+
+  it('сохраняет ребенка и занятие при потере последнего места и предлагает очередь без автоматической записи', async () => {
+    fake.rpc.booking_signup = () => {
+      fake.rpc.booking_board = () => board([], ['А', 'Б', 'В']);
+      return { error: { message: 'session full' } };
+    };
+    render(<Booking />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Боря' }));
+    expect(screen.queryByRole('button', { name: 'Записать: Аня' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Записать: Боря' }));
+    expect(await screen.findByRole('button', { name: 'Встать в очередь: Боря' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Боря', pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Индивидуальная:/, pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Мест уже нет');
+    expect(fake.rpcCalls('booking_signup')).toEqual([{ k: 'individual', s: 's1', p: 'p2' }]);
+    expect(fake.rpcCalls('waitlist_join')).toEqual([]);
+  });
+
+  it('выбор карточки не записывает ребенка, смена выбора не переносит предупреждение', async () => {
+    fake.rpc.booking_board = () => [...board(), { ...board()[0], session_id: 's2', title: 'Другая группа' }];
+    fake.rpc.booking_conflicts = () => [{ kind: 'training', label: 'Группа', starts_at: start }];
+    render(<Booking />);
+    const cards = await screen.findAllByRole('button', { name: /Индивидуальная:/ });
+    fireEvent.click(cards[0]);
+    expect(cards[0]).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getAllByText('Записать: Аня')[0]);
+    await screen.findByRole('alert');
+    fireEvent.click(cards[1]);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(cards[0]).toHaveAttribute('aria-pressed', 'false');
+    expect(fake.rpcCalls('booking_signup')).toEqual([]);
+  });
+});
+
+it('после отмены можно заново записать того же ребенка на выбранное занятие (#1264)', async () => {
+  fake.rpc.my_children = () => [{ player_id: 'p1', full_name: 'Анна' }];
+  let booked = false;
+  fake.rpc.booking_board = () => booked
+    ? board([{ player_id: 'p1', name: 'Анна', paid: false, amount: 50 }], ['Анна']) : board();
+  fake.rpc.booking_signup = () => { booked = true; return null; };
+  fake.rpc.booking_cancel = () => { booked = false; return null; };
+  render(<Booking />);
+  for (const name of ['Записать: Анна', 'Отменить запись: Анна', 'Записать: Анна']) {
+    fireEvent.click(await screen.findByRole('button', { name }));
+  }
+  expect(await screen.findByText('Не оплачено 50 ₾')).toBeInTheDocument();
+  expect(fake.rpcCalls('booking_signup')).toHaveLength(2);
+  expect(fake.rpcCalls('booking_cancel')).toHaveLength(1);
+});
+
+it('при исчезновении последнего занятия после отказа сохраняет сообщение о неудачной записи', async () => {
+  fake.rpc.my_children = () => [{ player_id: 'p1', full_name: 'Анна' }];
+  fake.rpc.booking_board = () => board();
+  fake.rpc.booking_signup = () => {
+    fake.rpc.booking_board = () => [];
+    return { error: { message: 'session full' } };
+  };
+  render(<Booking />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Записать: Анна' }));
+  await screen.findByText('Занятий для записи пока нет');
+  expect(screen.getByRole('alert')).toHaveTextContent('Запись не состоялась');
+  expect(fake.rpcCalls('waitlist_join')).toHaveLength(0);
+});
+
+it('переход из главной использует выбранного ребенка, только если его вернул my_children (#1264)', async () => {
+  fake.rpc.my_children = () => [{ player_id: 'p1', full_name: 'Аня' }, { player_id: 'p2', full_name: 'Боря' }];
+  fake.rpc.booking_board = () => board();
+  function Entry() {
+    const [open, setOpen] = useState(false);
+    const store = useNavStore();
+    return open ? <NavRoot root="schedule"><Booking /></NavRoot> : <button onClick={() => {
+      store.setUi('schedule', 0, 'booking.child', 'p2');
+      setOpen(true);
+    }}>Открыть запись Бори</button>;
+  }
+  render(<NavProvider initial="schedule"><Entry /></NavProvider>);
+  fireEvent.click(screen.getByRole('button', { name: 'Открыть запись Бори' }));
+  expect(await screen.findByRole('button', { name: 'Записать: Боря' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: 'Записать: Аня' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Боря', pressed: true })).toBeInTheDocument();
+  expect(fake.rpcCalls('booking_signup')).toEqual([]);
+});
+
+it('устаревший выбор не создает действие для ребенка без текущего доступа (#1264)', async () => {
+  fake.rpc.my_children = () => [{ player_id: 'p1', full_name: 'Аня' }];
+  fake.rpc.booking_board = () => board();
+  function Entry() {
+    const [open, setOpen] = useState(false);
+    const store = useNavStore();
+    return open ? <NavRoot root="schedule"><Booking /></NavRoot> : <button onClick={() => {
+      store.setUi('schedule', 0, 'booking.child', 'foreign');
+      setOpen(true);
+    }}>Открыть запись</button>;
+  }
+  render(<NavProvider initial="schedule"><Entry /></NavProvider>);
+  fireEvent.click(screen.getByRole('button', { name: 'Открыть запись' }));
+  expect(await screen.findByRole('button', { name: 'Записать: Аня' })).toBeEnabled();
+  expect(screen.getAllByRole('button', { name: /Записать:/ })).toHaveLength(1);
+  expect(fake.rpcCalls('booking_signup')).toEqual([]);
+});
+
+it('после смены аккаунта запоздалый ответ проверки не делает запись от старого ребенка (#1264)', async () => {
+  const old = deferred<unknown[]>();
+  fake.rpc.my_children = () => [{ player_id: 'p1', full_name: 'Аня' }];
+  fake.rpc.booking_board = () => board();
+  fake.rpc.booking_conflicts = () => old.promise;
+  render(<Booking />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Записать: Аня' }));
+  await waitFor(() => expect(fake.rpcCalls('booking_conflicts')).toHaveLength(1));
+  fake.user = { id: 'new' };
+  fake.rpc.my_children = () => [{ player_id: 'p2', full_name: 'Боря' }];
+  fake.rpc.booking_conflicts = () => [];
+  fake.rpc.booking_signup = () => null;
+  act(() => captured.cb?.('SIGNED_IN', { user: { id: 'new' } }));
+  expect(await screen.findByRole('button', { name: 'Записать: Боря' })).toBeEnabled();
+  await act(async () => old.ok([]));
+  expect(fake.rpcCalls('booking_signup')).toEqual([]);
+  fireEvent.click(screen.getByRole('button', { name: 'Записать: Боря' }));
+  await waitFor(() => expect(fake.rpcCalls('booking_signup')).toEqual([{ k: 'individual', s: 's1', p: 'p2' }]));
+});
+
+
+it('сохраняет очередь после смены группы выбранного ребенка, разрешает только выход (#1264)', async () => {
+  fake.rpc.my_children = () => [{ player_id: 'p1', full_name: 'Аня' }, { player_id: 'p2', full_name: 'Боря' }];
+  const target = { ...board()[0], kind: 'extra', eligible: ['p1'] };
+  fake.rpc.booking_board = () => [target];
+  let waiting = true;
+  fake.rpc.waitlist_board = () => waiting ? [{ kind: 'extra', session_id: 's1', player_id: 'p2', pos: 1, total: 1, offer: true }] : [];
+  fake.rpc.waitlist_leave = () => { waiting = false; return null; };
+  render(<Booking />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Боря' }));
+  expect(screen.getByText('В очереди: 1 из 1')).toBeInTheDocument();
+  expect(screen.queryByText('Есть место')).toBeNull();
+  expect(screen.queryByRole('button', { name: /Занять место|Записать:|Встать в очередь/ })).toBeNull();
+  expect(screen.getByText(/Эта тренировка не для группы ребенка/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Выйти из очереди: Боря' }));
+  expect(await screen.findByText('Для этого ребенка пока нет доступных занятий.')).toBeInTheDocument();
+  expect(fake.rpcCalls('waitlist_leave')).toEqual([{ k: 'extra', s: 's1', p: 'p2' }]);
+  expect(fake.rpcCalls('waitlist_claim')).toEqual([]);
+  expect(fake.rpcCalls('booking_signup')).toEqual([]);
+  expect(fake.rpcCalls('waitlist_join')).toEqual([]);
 });

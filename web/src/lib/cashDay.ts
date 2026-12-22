@@ -1,6 +1,7 @@
 import { tr } from '../i18n';
 import { fmtDate } from './coach';
 import { dayOf } from './cashDues';
+import { CASH, TRANSFER } from './paymentMethods';
 
 // время записи платежа по Тбилиси, ЧЧ:ММ
 const timeOf = (iso: string) => new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tbilisi' }).format(new Date(iso));
@@ -38,7 +39,7 @@ function payLine(x: TodayRow, group: string | undefined, detail: string | undefi
   return [head, group, kind, method].filter(Boolean).join(', ');
 }
 
-type Payment = Pick<TodayRow, 'id' | 'amount' | 'method' | 'recorded_at' | 'player_id'>;
+type Payment = Pick<TodayRow, 'id' | 'method' | 'recorded_at' | 'player_id'> & { amount: number | string };
 type Group = { groups: { name: string } | null };
 export interface CashDayData {
   payments: (Payment & Pick<TodayRow, 'pay_month' | 'cancels' | 'players'>)[];
@@ -46,12 +47,14 @@ export interface CashDayData {
     camps?: { name: string } | null;
     camp_participants?: { guest_name: string | null } | null;
   })[];
-  services: (Payment & { what: string; full_name: string; detail?: string | null })[];
+  services: (Payment & { what: string; full_name: string; detail?: string | null; kind?: string | null })[];
   cancellations: { cancels: string | null }[];
   players: (Group & { id: string })[];
   subscriptions: (Group & { player_id: string; month: string })[];
   orders: { player_id: string; equipment_order_lines: { kit: string }[] | null }[];
-  staff: { id: string; staff: string | null }[];
+  staff: { id: string; kind?: string | null; staff: string | null }[];
+  paymentActionsReady: boolean;
+  missingHistoricalPlayers: string[];
 }
 
 type Totals = { total: number; cash: number; transfer: number };
@@ -61,8 +64,8 @@ export interface CashDay {
   totals: Totals | null;
 }
 
-// До 0097 исправления могли не иметь ссылки на исходный платёж.
-// Сопоставляем их по одному, в порядке строк, исключая уже отменённые по ссылке.
+// До 0097 исправления могли не иметь ссылки на исходный платеж.
+// Сопоставляем их по одному, в порядке строк, исключая уже отмененные по ссылке.
 function legacyCancellations(rows: TodayRow[]) {
   const remaining = new Map<string, number>();
   const key = (row: TodayRow) => JSON.stringify([row.player_id, Math.abs(Number(row.amount))]);
@@ -91,37 +94,49 @@ export function buildCashDay(day: string, data: CashDayData, failed: string[]): 
     const id = order.player_id;
     kits.set(id, kits.has(id) ? undefined : order.equipment_order_lines?.map(l => l.kit).join(' + '));
   }
-  const staff = new Map<string, string>();
-  for (const r of data.staff) if (r.staff && r.staff !== 'не указан') staff.set(String(r.id), r.staff);
+  // cash_report has a different scope for location admins and omits guests from its row join.
+  // It is optional author metadata only, never the monetary source. Typed keys prevent collisions.
+  const staff = new Map<string, string | null>();
+  const legacyStaff = new Map<string, string | null>();
+  const put = (m: Map<string, string | null>, key: string, value: string) => m.set(key, m.has(key) ? null : value);
+  const sourceKey = (kind: string, id: string) => JSON.stringify([kind, id]);
+  for (const r of data.staff) if (r.staff && r.staff !== 'не указан') {
+    if (r.kind) put(staff, sourceKey(r.kind, String(r.id)), r.staff);
+    else put(legacyStaff, String(r.id), r.staff);
+  }
   const cancelled = new Set(data.cancellations.map(x => x.cancels).filter(Boolean));
   const all: TodayRow[] = [
-    ...data.payments.map(x => ({ ...x, what: 'Абонемент', cancelled: cancelled.has(x.id) })),
+    ...data.payments.map(x => ({ ...x, amount: Number(x.amount), what: 'Абонемент', cancelled: cancelled.has(x.id) })),
     ...data.camps.map(x => ({
-      ...x, what: 'Сбор', detail: x.camps?.name,
+      ...x, amount: Number(x.amount), what: 'Сбор', detail: x.camps?.name,
       players: x.players ?? (x.camp_participants?.guest_name
         ? { full_name: tr('{guest_name} (гость)', { guest_name: x.camp_participants.guest_name }) } : null),
     })),
     ...data.services.map(x => ({
-      id: x.id, amount: x.amount, method: x.method, what: x.what, recorded_at: x.recorded_at ?? null,
+      id: x.id, amount: Number(x.amount), method: x.method, what: x.what, kind: x.kind ?? undefined, recorded_at: x.recorded_at ?? null,
       player_id: x.player_id, players: { full_name: x.full_name }, detail: x.detail || undefined,
     })),
   ];
   all.sort((a, b) => (b.recorded_at ?? '').localeCompare(a.recorded_at ?? '') || String(a.id ?? '').localeCompare(String(b.id ?? '')));
   const consumeCancellation = legacyCancellations(all);
+  const missingHistorical = new Set(data.missingHistoricalPlayers);
+  const idCounts = new Map<string, number>();
+  for (const x of all) idCounts.set(x.id, (idCounts.get(x.id) ?? 0) + 1);
   const totals = failed.length ? null : { total: 0, cash: 0, transfer: 0 };
   const rows = all.map(x => {
     const amount = Number(x.amount);
     if (totals) {
       totals.total += amount;
-      if (x.method === 'Наличные') totals.cash += amount;
-      if (x.method === 'Перевод') totals.transfer += amount;
+      if (x.method === CASH) totals.cash += amount;
+      if (x.method === TRANSFER) totals.transfer += amount;
     }
     const pid = x.player_id;
     const sub = x.what === 'Абонемент' && x.pay_month;
-    const group = pid ? (sub ? historical.get(`${pid}|${sub}`) : undefined) ?? groups.get(pid) : undefined;
-    const detail = sub ? monthShort(sub) : x.what === 'Экипировка' && pid ? kits.get(pid) : x.detail;
-    const author = staff.get(String(x.id));
-    const canCorrect = x.what === 'Абонемент' && amount > 0 && !x.cancelled && !consumeCancellation(x);
+    const group = pid && !(sub && missingHistorical.has(pid)) ? (sub ? historical.get(`${pid}|${sub}`) : undefined) ?? groups.get(pid) : undefined;
+    const detail = sub ? monthShort(sub) : x.what === 'Экипировка' && pid ? kits.get(pid) || x.detail : x.detail;
+    const sk = sourceKey(x.what, String(x.id));
+    const author = (staff.has(sk) ? staff.get(sk) : idCounts.get(x.id) === 1 ? legacyStaff.get(String(x.id)) : undefined) ?? undefined;
+    const canCorrect = data.paymentActionsReady && x.what === 'Абонемент' && amount > 0 && !x.cancelled && !consumeCancellation(x);
     return { ...x, canCorrect, staff: author, sub: [
       x.recorded_at ? whenOf(x.recorded_at, day) : null, payLine(x, group, detail),
       author ? tr('внес {name}', { name: author }) : null,

@@ -1,19 +1,7 @@
-# Касса · операции оплаты (#1012)
+# Cash desk: payment operation extraction (#1012)
 
-Проверять на тестовом игроке. Перед каждым сценарием записать остаток и число строк в журнале. Проверять одновременно сумму, дату, способ, получателя и число записей после обновления.
+The existing, required CashAuthorization capability is passed individually to all ten payment adapters, subscription discount and recovery, guest discount/waiver, subscription cancellation and method correction. Each operation uses the same RPC or table payload as master; authorization is pinned to the captured actor and abort signal. Server-side journal, audit, constraints, and cash-history protections (0410) remain authoritative. No migration or permission change.
 
-| Действие администратора | Ожидаемый результат |
-| --- | --- |
-| Внести часть абонемента за будущий месяц, затем отменить | В истории остаётся исходная строка. Новая строка за выбранный день содержит противоположную сумму, тот же месяц, игрока, способ и ссылку на оригинал. |
-| Изменить способ, пока другой администратор отменяет или меняет платёж | В payment_set_method передаются оба способа. При конфликте касса перечитывает журнал. |
-| Внести платёж со скидкой и потерять ответ при записи скидки | Касса подтверждает платёж и просит проверить скидку. Ключ остаётся доступен для восстановления. После подтверждения скидки попытка завершена. |
-| Прервать связь при оплате экипировки и повторить в открытой карточке с теми же данными | Кнопка снова доступна. В обоих запросах одинаковый ключ. |
-| Повторить оплату матча, турнира или клубного мероприятия с тем же ключом | Серверный признак повтора отображается как ранее записанная оплата. |
-| Принять платёж за сбор | Используется campPay с идентификатором участника и видом payment. |
-| Оплатить индивидуальное занятие, дополнительную тренировку, гостевое посещение и визит своей группы | Индивидуальное занятие отмечено целиком. Для остальных передана введённая сумма. Скидка на гостевое посещение сохраняет причину. |
+When the payment is confirmed but the subsequent discount response is lost, the UI tells the operator not to repeat payment and to verify the discount. The current UI generation owns recovery-key settlement; an old actor/route cannot settle it. The two writes are still not atomic. Equipment, match, tournament and club-event retries preserve the same in-card request key only; no new persistence guarantee is introduced. Camp and subscription retain their existing retry mechanisms.
 
-## Границы защиты
-
-При потере ответа перед повтором сверить журнал. Для экипировки, матчей, турниров и клубных мероприятий ключ хранится внутри карточки для последнего сочетания суммы, способа и даты. После ухода с экрана или изменения данных прежний ключ не гарантирован. Для сборов ключ хранится в памяти до 30 минут. У абонементов действует отдельный механизм paymentRetry. Оплата и скидка абонемента остаются двумя запросами.
-
-Тесты интерфейса используют имитацию ответов сервера. Ограничения БД, конкурентные транзакции и аудит на сервере этими тестами не проверяются.
+Test with synthetic data only: ten existing payment categories and exact RPC arguments; fixed full amounts for individual/goalkeeper/extra/guest/own visit; partial amounts for supported categories; guest discount reason/waiver; subscription branch receipt; repeated keys after rejected response; confirmed payment with failed/unknown discount; actor switch before/after first write, route departure, stale correction, 0410 protected source errors, true SDK pinned header/abort. No real payments or server permission changes.

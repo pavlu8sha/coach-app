@@ -1,15 +1,15 @@
-import { r2 } from './cashRounding';
-import { fmtDate, hasSubscription } from './coach';
+import { r2 } from './cashOperations';
+import { fmtDate } from './coach';
 import { afterLeftMonthTest, pausedMonthTest, type StatusLogPoint } from './playerStatus';
 import { DEBT_START } from './debtSeason';
 import { perVisitMonth, type PayMode } from './payMode';
 import { monthIso, monthName, nextMonth, tariffFor } from '../screens/MonthPayments';
 import { tr } from '../i18n';
 
-export interface Pl { id: string; full_name: string; group_id: string | null; groups: { name: string } | null; external_id?: string | null; birth_date?: string | null; status?: string }
+export interface Pl { id: string; full_name: string; group_id: string | null; groups: { name: string; has_subscription?: boolean | null } | null; external_id?: string | null; birth_date?: string | null; status?: string }
 export interface CalculatedDue { target: string; key: string; kind: 'sub' | 'eq' | 'ind' | 'extra' | 'visit' | 'own_visit' | 'camp' | 'match' | 'event' | 'club_event'; section: string; title: string; sub?: string; due: number; paid: number; month?: string; advance?: boolean; }
 
-export { r2 } from './cashRounding';
+export { r2 } from './cashOperations';
 export const SECTIONS = ['Абонемент', 'Экипировка', 'Индивидуальные и вратари', 'Дополнительные тренировки', 'Сборы', 'Взносы матчей', 'Взносы событий', 'Доп. посещения', 'Оплата за визит', 'Мероприятия'];
 export const EVENT_KIND: Record<string, string> = { championship: tr('Чемпионат'), festival: tr('Фестиваль'), cup: tr('Кубок') };
 export const dayOf = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tbilisi' }).format(new Date(iso)); // YYYY-MM-DD по Тбилиси
@@ -60,6 +60,7 @@ export interface DuesData {
   endsOn: string | null;
   payMode: PayMode | null;
   uncalc: boolean;
+  noSub: boolean;
   prices: PriceRow[];
   pays: PayRow[];
   subs: SubRow[];
@@ -69,7 +70,7 @@ export interface DuesData {
   ind: { session_id: string; amount: number; individual_sessions: { starts_at: string; goalkeepers: boolean } | null }[];
   extra: { session_id: string; extra_sessions: { starts_on: string; amount: number } | null }[];
   camps: { id: string; amount: number; camps: { name: string } | null; camp_payments: { amount: number }[] }[];
-  mFees: { match_id: string; amount: number; paid: boolean; matches: { played_on: string; team: string; opponent: string | null; kind: string | null } | null }[] | null;
+  mFees: { match_id: string; amount: number; paid: boolean; matches: { played_on: string; team: string; opponent: string | null; kind: string | null; lifecycle_status: string } | null }[] | null;
   tFees: { tournament_id: string; amount: number; paid: boolean; tournaments: { name: string | null; kind: string; team: string; status?: string } | null }[] | null;
   vis: { session_id: string; amount: number; sessions: { starts_at: string; groups: { name: string } | null } | null }[] | null;
   own: { session_id: string; amount: number; sessions: { starts_at: string; groups: { name: string } | null } | null }[] | null;
@@ -82,7 +83,7 @@ export function calculateDues(p: Pl, data: DuesData, nowLocal: string, nextDue =
   const { logRows, endsOn, payMode, uncalc } = data;
   const { prices, subs, mPays, tPays, orders, ind, extra, camps, mFees, tFees, vis, own, cevPays, cev } = data;
   const out: CalculatedDue[] = [];
-  const noSub = !hasSubscription(p.groups?.name);
+  const noSub = data.noSub;
   const isPausedMonth = pausedMonthTest(logRows);
   const afterLeft = afterLeftMonthTest(p.status, logRows, endsOn);
   if (!noSub && !uncalc) {
@@ -122,6 +123,7 @@ export function calculateDues(p: Pl, data: DuesData, nowLocal: string, nextDue =
   else {
     const pays = sumBy(mPays, 'match_id');
     mFees.forEach(f => {
+      if (!f.matches || !['legacy','published'].includes(f.matches.lifecycle_status)) return;
       const fee = Number(f.amount);
       const got = paidOf(pays, f.match_id, fee, f.paid);
       if (fee <= 0 || got >= fee) return;
@@ -180,7 +182,7 @@ export function calculateDues(p: Pl, data: DuesData, nowLocal: string, nextDue =
 
 // При неполных данных можно показать известную часть суммы, но нельзя подтвердить нулевой долг.
 export function dueSubtotal(rows: Pick<CalculatedDue, 'due' | 'paid' | 'advance'>[], uncalc: boolean, missing: string[]) {
-  if (uncalc) return null;
+  if (uncalc || missing.length) return null;
   const sum = rows.filter(d => !d.advance).reduce((s, d) => s + (d.due - d.paid), 0);
-  return missing.length && sum === 0 ? null : sum;
+  return sum;
 }

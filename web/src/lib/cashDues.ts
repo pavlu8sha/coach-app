@@ -1,5 +1,6 @@
 import { operations, type CashOperations } from './cashOperations';
 import { calculateDues, dayOf, type CalculatedDue, type Pl } from './cashDuesCalculation';
+import type { CashAuthorization } from './cashMutationScope';
 import { readDuesData } from './cashDuesData';
 
 export * from './cashDuesCalculation';
@@ -23,9 +24,8 @@ function bindPayment({ target, ...row }: CalculatedDue, player: string): Due {
   return { ...row, ...actions() };
 }
 
-export async function loadDues(p: Pl, nextDue = false) {
-  const data = await readDuesData(p);
-  const now = new Date();
+export async function loadDues(p: Pl, nextDue: boolean, auth: CashAuthorization, now = new Date()) {
+  const data = await readDuesData(p, auth);
   const time = now.toLocaleTimeString('en-GB', { timeZone: 'Asia/Tbilisi', hour: '2-digit', minute: '2-digit' });
   const result = calculateDues(p, data, dayOf(now.toISOString()) + 'T' + time, nextDue);
   return { ...result, dues: result.dues.map(row => bindPayment(row, p.id)) };
