@@ -1,6 +1,6 @@
 import { settingsClub } from './lib/settingWrite';
 import CoachToday from './screens/CoachToday';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { supabase } from './lib/supabase';
 import { loadMyChildren } from './lib/myChildren';
 import { createShellActor, type ShellActor, type ShellSession } from './lib/shellActor';
@@ -18,6 +18,7 @@ import { myKidsAuthEvent } from './screens/MyKids';
 import { progressAuthEvent } from './screens/PlayerProgress';
 import { parentEquipmentAuthEvent } from './screens/ParentEquipment';
 import { attentionAuthEvent } from './screens/Attention';
+import { clubColorAuthEvent, restoreClubColor, restoreTelegramColor } from './lib/clubColor';
 import { ownerRequestKeysAuthEvent } from './lib/ownerRequestKey';
 import { clubProfileAuthEvent } from './lib/clubProfile';
 import { photosAuthEvent } from './lib/photos';
@@ -41,7 +42,8 @@ import Sessions from './screens/Sessions';
 import ChildHome, { ChildCode, type ChildPlayer } from './screens/ChildHome';
 import ChildMatches from './screens/ChildMatches';
 import ChildProfile from './screens/ChildProfile';
-import { compareGroups, errMsg, setGroupOrder, type CoachGroup } from './lib/coach';
+import { errMsg, type CoachGroup } from './lib/coach';
+import { GroupOrderContext, useGroupOrderSource } from './lib/groupOrder';
 import { MobileTabs } from './ui/MobileTabs';
 import { coachBar } from './lib/coachMenu';
 import Stats from './screens/Stats';
@@ -89,6 +91,7 @@ export function Shell({ onReenter = closeApp }: { onReenter?: () => void } = {})
       parentEquipmentAuthEvent(ev, session);
       attentionAuthEvent(ev, session);
       ownerRequestKeysAuthEvent(ev, session);
+      clubColorAuthEvent(ev, session);
     });
     return () => sub?.data?.subscription?.unsubscribe();
   }, [actor]);
@@ -125,8 +128,8 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
   preview: Role | null; setPreview: (r: Role | null) => void; actor: ShellActor; epoch: number;
 }) {
   const [adminReal, setAdmin] = useState(false);
-  const [coachGroups, setCoachGroups] = useState<CoachGroup[]>([]);
-  const [allGroups, setAllGroups] = useState<CoachGroup[]>([]); // все группы: администратору и тренеру (тренеры ведут все группы, миграция 0042)
+  const [assigned, setCoachGroups] = useState<CoachGroup[]>([]);
+  const [available, setAllGroups] = useState<CoachGroup[]>([]); // все группы: администратору и тренеру (тренеры ведут все группы, миграция 0042)
   const [bar, setBar] = useState<SectionId[]>(DEFAULT_BAR); // разделы администратора на нижней панели (настройка «Меню»)
   const [menuKey, setMenuKey] = useState(0);
   const [hasKidsReal, setHasKids] = useState(true); // пока не знаем — не прячем вкладку
@@ -146,6 +149,18 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
   const [parentMode, setParentModeState] = useState<boolean>(() => readParentMode());
   // локальный администратор (#321): свои локации, только касса
   const [locations, setLocations] = useState<string[]>([]);
+  const [clubId, setClubId] = useState<string | null>(null);
+  const orderActorCurrent = useCallback(() => actor.isCurrent(epoch), [actor, epoch]);
+  const source = useGroupOrderSource(loaded && !profileError && (adminReal || assigned.length || locations.length) ? uid : null, clubId, orderActorCurrent);
+  const { sortGroups } = source.order;
+  const coachGroups = useMemo(() => sortGroups(assigned), [assigned, sortGroups]);
+  const allGroups = useMemo(() => {
+    const all = sortGroups(available);
+    if (adminReal) return all;
+    const mine = new Set(assigned.map(g => g.id));
+    return [...all.filter(g => mine.has(g.id)), ...all.filter(g => !mine.has(g.id))];
+  }, [available, assigned, adminReal, sortGroups]);
+
   // в предпросмотре администратор «становится» выбранной ролью без детей и без групп
   const admin = adminReal && !preview;
   const hasKids = hasKidsReal && !preview;
@@ -223,7 +238,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
       if (!userId || !actor.confirm(userId, epoch)) return authUnavailable();
       setUid(userId);
       clearNavStorage(userId); // состояние другого пользователя на этом устройстве удаляем
-      const read = (id: string) => supabase.from('users').select('is_admin, chosen_role').eq('id', id).maybeSingle();
+      const read = (id: string) => supabase.from('users').select('is_admin, chosen_role, club_id').eq('id', id).maybeSingle();
       // RLS: пользователь читает только свою строку; флаг и роль — только подсказка для меню, права проверяет база
       let r = await read(userId);
       if (!current()) return;
@@ -251,6 +266,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
         setLoaded(true);
         return;
       }
+      setClubId(r.data.club_id ?? null);
       setRole((r.data.chosen_role as Role | null) ?? null);
       const isAdm = Boolean(r.data.is_admin);
       // у администратора вкладка «Ребенок» нужна, только если он сам родитель
@@ -265,16 +281,14 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
       const cg = await supabase.from('coach_groups').select('groups(id, name)').eq('user_id', userId);
       if (!current()) return;
       if (cg.error) return failSections('группы тренера', cg.error);
-      const mineGroups = ((cg.data ?? []) as unknown as { groups: CoachGroup | null }[]).map(x => x.groups).filter((g): g is CoachGroup => Boolean(g)).sort((x, y) => compareGroups(x.name, y.name));
+      const mineGroups = ((cg.data ?? []) as unknown as { groups: CoachGroup | null }[]).map(x => x.groups).filter((g): g is CoachGroup => Boolean(g));
       setCoachGroups(mineGroups);
       if (isAdm || mineGroups.length) {
         // тренеры видят и ведут все группы (миграция 0042): свои идут первыми
         const ag = await supabase.from('groups').select('id, name').order('name');
         if (!current()) return;
-        const all = ((ag.data ?? []) as CoachGroup[]).sort((x, y) => compareGroups(x.name, y.name));
-        const mineIds = new Set(mineGroups.map(g => g.id));
-        setAllGroups(isAdm ? all : [...all.filter(g => mineIds.has(g.id)), ...all.filter(g => !mineIds.has(g.id))]);
-      }
+        setAllGroups((ag.data ?? []) as CoachGroup[]);
+      } else setAllGroups([]);
       setAdmin(isAdm);
       let locs: string[] = [];
       if (!isAdm) {
@@ -306,8 +320,6 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
       const st = await supabase.from('club_settings').select('value').eq('club_id', cid).eq('key', MENU_KEY).maybeSingle();
       if (!actor.isCurrent(epoch)) return;
       if (!st.error) setBar(parseBar((st.data as { value: string } | null)?.value));
-      const ord = await supabase.from('club_settings').select('value').eq('club_id', cid).eq('key', 'groups.order').eq('scope', '').maybeSingle();
-      if (actor.isCurrent(epoch) && !ord.error) setGroupOrder((ord.data as { value: string | null } | null)?.value ?? ''); // свой порядок групп из настроек клуба
     })();
   }, [adminReal, menuKey, actor, epoch]);
   useEffect(() => {
@@ -496,7 +508,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
                   { value: 'profile', label: tr('Профиль'), icon: 'user' },
                 ]
         }
-      >{screen}</MobileTabs>
+      ><GroupOrderContext.Provider value={source}>{screen}</GroupOrderContext.Provider></MobileTabs>
     </>
   );
 }
@@ -534,15 +546,18 @@ export default function App() {
   const start = useCallback(async () => {
     setState({ kind: 'loading' });
     prepareTelegram();
+    restoreTelegramColor(); // цвет клуба виден уже на заставке
     if (!configured) return setState({ kind: 'config' });
     try {
       if (await hasSession()) {
         void syncTelegramUsername(); // ник для связи тренера с родителем; сбой не мешает входу
+        await restoreClubColor();
         return setState({ kind: 'ready' });
       }
       const data = initData();
       if (!data) return setState({ kind: 'outside' });
       await signInWithTelegram(data); // ник при входе сохраняет сама tg-auth
+      await restoreClubColor();
       setState({ kind: 'ready' });
     } catch (e) {
       setState(loginError(e));

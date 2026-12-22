@@ -212,17 +212,17 @@ describe('профиль игрока: обзор и матчи', () => {
     ];
     await open('Матчи');
     const list = screen.getByRole('region', { name: 'Матчи' });
-    fireEvent.click(within(list).getByRole('tab', { name: 'Не играл' }));
+    fireEvent.click(within(list).getByRole('button', { name: 'Не играл' }));
     expect(within(list).queryByText('А')).toBeNull();
     expect(within(list).getByText('Б')).toBeInTheDocument();
     const sum = within(list).getByLabelText('Итоги ребенка');
     expect(within(sum).getByText('матчей').parentElement).toHaveTextContent('1');
     expect(within(sum).getByText('поражений').parentElement).toHaveTextContent('1');
     expect(within(sum).getByText('побед').parentElement).toHaveTextContent('0');
-    fireEvent.click(within(list).getByRole('tab', { name: 'Играл' }));
+    fireEvent.click(within(list).getByRole('button', { name: 'Играл' }));
     expect(within(list).getByText('А')).toBeInTheDocument();
     expect(within(list).queryByText('Б')).toBeNull();
-    fireEvent.click(within(list).getByRole('tab', { name: 'Все' }));
+    fireEvent.click(within(list).getByRole('button', { name: 'Все' }));
     expect(within(list).getByText('А')).toBeInTheDocument();
     expect(within(list).getByText('Б')).toBeInTheDocument();
   });
@@ -251,7 +251,7 @@ describe('профиль игрока: обзор и матчи', () => {
     expect(within(list).queryByText('В', { selector: '.ks-row-title' })).toBeNull(); // без известного турнира: только «Все турниры»
     fireEvent.change(sel, { target: { value: 'Товарищеские' } });
     expect(within(list).getByText('Б')).toBeInTheDocument();
-    fireEvent.click(within(list).getByRole('tab', { name: 'Не играл' }));
+    fireEvent.click(within(list).getByRole('button', { name: 'Не играл' }));
     expect(within(list).getByText('По выбранным условиям матчей нет')).toBeInTheDocument();
   });
 
@@ -291,10 +291,10 @@ describe('профиль игрока: обзор и матчи', () => {
     const list = screen.getByRole('region', { name: 'Матчи' });
     const sum = () => within(list).getByLabelText('Итоги ребенка');
     expect(['матчей', 'играл', 'голов'].map(t => within(sum()).queryByText(t) !== null)).toEqual([true, true, true]);
-    fireEvent.click(within(list).getByRole('tab', { name: 'Играл' }));
+    fireEvent.click(within(list).getByRole('button', { name: 'Играл' }));
     expect(['матчей', 'играл', 'голов'].map(t => within(sum()).queryByText(t) !== null)).toEqual([true, false, true]);
     expect(within(sum()).getByText('голов').parentElement).toHaveTextContent('2');
-    fireEvent.click(within(list).getByRole('tab', { name: 'Не играл' }));
+    fireEvent.click(within(list).getByRole('button', { name: 'Не играл' }));
     expect(['матчей', 'играл', 'голов'].map(t => within(sum()).queryByText(t) !== null)).toEqual([true, false, false]);
   });
 
@@ -422,11 +422,11 @@ describe('профиль игрока: смена вкладки без мига
   it('В1–В2: разделы в одной обертке, она не пересоздается и держит высоту', async () => {
     fake.db.players = [anya];
     await open();
-    const wrap = screen.getByLabelText('Обзор').parentElement as HTMLElement;
+    const wrap = screen.getByRole('region', { name: 'Обзор' }).parentElement as HTMLElement;
     expect(wrap.classList.contains('ks-prof-body')).toBe(true);
     expect(wrap.parentElement?.classList.contains('page')).toBe(true);
     fireEvent.click(screen.getByRole('tab', { name: 'Матчи' }));
-    const wrap2 = screen.getByLabelText('Матчи').parentElement as HTMLElement;
+    const wrap2 = screen.getByRole('region', { name: 'Матчи' }).parentElement as HTMLElement;
     expect(wrap2).toBe(wrap);
     expect(wrap2.style.minHeight).not.toBe('');
   });

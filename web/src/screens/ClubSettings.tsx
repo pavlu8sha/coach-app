@@ -1,9 +1,11 @@
 import ClubPassportEditor from './ClubPassportEditor';
+import ClubColor from './ClubColor';
+import { BRAND_COLOR_KEY } from '../lib/clubColor';
 import { SettingHistory } from './SettingHistory';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { useDirtyGuard } from '../nav';
 import { useEffect, useRef, useState } from 'react';
-import { setGroupOrder } from '../lib/coach';
+import { useApplyGroupOrder, useRefreshGroupOrder } from '../lib/groupOrder';
 import { CAMPS_SIGNUP_NOTIFY_KEY, CHAMP_FEE_KEY, MATCH_DURATION_KEY, SETTINGS, campSignupNotifyOn, settingError, settingText, useClubSettings, type SettingDef, type SettingValues } from '../lib/clubSettings';
 import { writeSetting } from '../lib/settingWrite';
 import { Pill, SwitchRow } from '../ui/components';
@@ -16,6 +18,7 @@ import { tr } from '../i18n';
 function Row({ def, scope = '', title, saved, clubId, resetLabel = tr('По умолчанию'), resetText = tr('Команда снова берет общее значение.'), showDefault = true, onSaved }: {
   def: SettingDef; scope?: string; title?: string; saved: string | undefined; clubId: string; resetLabel?: string; resetText?: string; showDefault?: boolean; onSaved: () => void;
 }) {
+  const applyOrder = useApplyGroupOrder();
   const custom = saved !== undefined && saved.trim() !== '';
   const effective = custom ? saved!.trim() : def.def;
   const [value, setValue] = useState(effective);
@@ -40,6 +43,7 @@ function Row({ def, scope = '', title, saved, clubId, resetLabel = tr('По ум
     const r = await writeSetting(clubId, def.key, scope, null);
     setBusy(false);
     if (r.error) return setMsg({ ok: false, text: tr('Не удалось вернуть значение по умолчанию.') });
+    if (def.key === 'groups.order' && !scope) applyOrder(clubId, '');
     setValue(def.def);
     setMsg({ ok: true, text: okText });
     onSaved();
@@ -54,6 +58,7 @@ function Row({ def, scope = '', title, saved, clubId, resetLabel = tr('По ум
     const r = await writeSetting(clubId, def.key, scope, text);
     setBusy(false);
     if (r.error) return setMsg({ ok: false, text: tr('Не удалось сохранить. Проверьте, что вы вошли как администратор.') });
+    if (def.key === 'groups.order' && !scope) applyOrder(clubId, text);
     setValue(text);
     setMsg({ ok: true, text: tr('Сохранено.') });
     onSaved();
@@ -178,13 +183,13 @@ export default function ClubSettings() {
     setHistoryVersion(v => v + 1);
     s.reload();
   };
-  const order = s.values['groups.order'];
-  useEffect(() => { if (s.loaded) setGroupOrder(order ?? ''); }, [s.loaded, order]);
+  const refreshOrder = useRefreshGroupOrder();
+  useEffect(() => { refreshOrder(); }, [refreshOrder]);
   if (!s.loaded) return <Loading title={tr('Настройки клуба')} />;
   if (s.error) return (
     <main className="page">
       <p role="alert" className="error">{tr('Не удалось прочитать настройки клуба.')}</p>
-      <button type="button" className="ks-btn" onClick={s.reload}>{tr('Повторить')}</button>
+      <button type="button" className="ks-btn" onClick={() => { s.reload(); refreshOrder(); }}>{tr('Повторить')}</button>
     </main>
   );
   if (!s.clubId) return <main className="page"><p className="error">{tr('Клуб не найден.')}</p></main>;
@@ -198,6 +203,7 @@ export default function ClubSettings() {
       <p className="muted" style={{ marginBottom: 12 }}>{tr('Общие значения для всего приложения. Цены, расписание и реквизиты оплаты правятся в своих разделах.')}</p>
       <SettingHistory club={s.clubId} version={historyVersion} />
       <ClubPassportEditor clubId={s.clubId} />
+      <ClubColor clubId={s.clubId} saved={values[BRAND_COLOR_KEY]} onSaved={saved} />
       <section aria-labelledby="club-notifications-title">
         <h2 id="club-notifications-title" className="ks-section-title">{tr('Уведомления')}</h2>
         <h3 className="muted">{tr('Кэмпы')}</h3>

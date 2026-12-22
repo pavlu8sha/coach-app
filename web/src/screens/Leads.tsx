@@ -90,7 +90,7 @@ export default function Leads() {
     <main className="page">
       <h1>{tr('Заявки')}</h1>
       <button type="button" className="link-btn" disabled={!!busy || !rows} onClick={() => { setRows(null); setReload(n => n + 1); }}>{tr('Обновить')}</button>
-      <Segmented label={tr('Фильтр')} value={filter} onChange={setFilter} items={[{ value: 'open', label: tr('В работе') }, { value: 'all', label: tr('Все') }]} />
+      <Segmented mode="filter" label={tr('Фильтр')} value={filter} onChange={setFilter} items={[{ value: 'open', label: tr('В работе') }, { value: 'all', label: tr('Все') }]} />
       {msg && <p role="alert" className="error">{msg}</p>}
       {!rows ? <Loading /> : shown.length === 0 ? (
         <EmptyState icon="users" title={tr('Заявок нет')} text={tr('Здесь появятся родители, которые оставили заявку в боте клуба.')} />
