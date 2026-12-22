@@ -1,8 +1,14 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { expect, it } from 'vitest';
+import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { act, fireEvent, render as rtlRender, screen } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
+import { CashTestScope } from '../test/cashScope';
+import { CashMutationScope } from '../lib/cashMutationScope';
 import { today } from '../lib/coach';
-import { fake } from '../test/fakeSupabase';
+import { fake, supabase } from '../test/fakeSupabase';
 import CashDesk from './CashDesk';
+
+const render = (ui: ReactNode) => rtlRender(ui, { wrapper: CashTestScope });
 
 // #1012. Контракт дневной кассы до разделения загрузчика и расчета.
 function payment(id: string, amount: number, name: string) {
@@ -57,5 +63,43 @@ it('при пустом ответе RPC скрывает итог и восст
   fake.rpc.cash_day_service = () => [{ id: 'b', amount: 5, method: 'Перевод', what: 'Экипировка', full_name: 'Игрок Б' }];
   fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
   await screen.findByRole('heading', { name: /Внесено сегодня.*25 ₾/ });
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+
+it.each(['missing', 'invalid', 'aborted', 'stale-before-passive'])('does not start a report from %s actor scope', async kind => {
+  const from = vi.spyOn(supabase, 'from');
+  const rpc = vi.spyOn(supabase, 'rpc');
+  const controller = new AbortController();
+  if (kind === 'aborted') controller.abort();
+  function Scope({ children }: { children: ReactNode }) {
+    const current = useRef(kind !== 'invalid');
+    const [value] = useState(() => ({ id: fake.user?.id ?? null, current: () => current.current, signal: controller.signal }));
+    // Parent layout effect runs before the child's passive report load.
+    useLayoutEffect(() => { if (kind === 'stale-before-passive') current.current = false; }, []);
+    return <CashMutationScope.Provider value={value}>{children}</CashMutationScope.Provider>;
+  }
+  if (kind === 'missing') rtlRender(<CashDesk />);
+  else rtlRender(<Scope><CashDesk /></Scope>);
+  await act(async () => {});
+  expect(from.mock.calls.filter(([table]) => ['payments', 'camp_payments', 'players', 'subscriptions', 'equipment_orders'].includes(String(table)))).toEqual([]);
+  expect(rpc.mock.calls.filter(([name]) => ['cash_day_service', 'cash_report'].includes(String(name)))).toEqual([]);
+  expect(screen.queryByText('Всего')).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Действия:/ })).toBeNull();
+});
+
+it('same-day retry hides the prior known correction until the new report returns', async () => {
+  fake.db.payments = [payment('cash-retry', 20, 'Игрок А')];
+  fake.rpc.cash_day_service = () => null;
+  render(<CashDesk />);
+  await screen.findByRole('alert');
+  const old = screen.getByRole('button', { name: 'Действия: Игрок А' });
+  fake.rpc.cash_day_service = () => [];
+  const held = fake.hold('payments');
+  fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+  expect(old.isConnected).toBe(false);
+  expect(screen.queryByRole('button', { name: 'Действия: Игрок А' })).toBeNull();
+  await act(async () => held.release());
+  expect(await screen.findByRole('button', { name: 'Действия: Игрок А' })).toBeVisible();
   expect(screen.queryByRole('alert')).toBeNull();
 });

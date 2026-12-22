@@ -42,14 +42,15 @@ export default function CashDesk() {
   const [day, setDay] = useNavState('cd.day', today());
   const { current: cashCurrent, start: cashStart, capture: cashCapture } = useCashAuthorization(day);
   const [payMethod, setPayMethod] = useNavState('cd.method', '');
-  const [dayReport, setDayReport] = useState<{ day: string; report: CashDay } | null>(null);
-  // Until the new read completes, the previous day's rows cannot be actionable.
-  const cashDay = dayReport?.day === day ? dayReport.report : null;
+  const [reload, setReload] = useState(0);
+  const [dayReport, setDayReport] = useState<{ day: string; reload: number; player: Pl | null; owner: typeof cashCapture; report: CashDay } | null>(null);
+  // A report belongs to this actor, date, and read revision, even before passive cleanup.
+  const reportCurrent = dayReport?.day === day && dayReport.reload === reload && dayReport.player === player && dayReport.owner === cashCapture;
+  const cashDay = reportCurrent ? dayReport.report : null;
   const todayRows = cashDay?.rows ?? null;
   const todayFailed = cashDay?.failed ?? []; // #691
   const [cancelling, setCancelling] = useState<string | null>(null);
   const [cancelErr, setCancelErr] = useState<string | null>(null);
-  const [reload, setReload] = useState(0);
   const dayLoading = useRef(false); // загрузка дня идет: «Повторить» не запускает вторую (#691)
   const { ask, dialog } = useConfirm();
 
@@ -71,20 +72,18 @@ export default function CashDesk() {
     setDayReport(null);
     let alive = true;
     const actorCurrent = cashCapture();
-    // A mounted read-only standalone screen preserves its previous behavior;
-    // actual App scopes stop the paginated request when the actor/day changes.
-    const actorBound = actorCurrent();
-    const current = () => alive && (!actorBound || actorCurrent());
+    const current = () => alive && actorCurrent();
+    if (!current()) { dayLoading.current = false; return; }
     dayLoading.current = true;
     void loadCashDay(day, current).then(result => {
       if (!current()) return;
       dayLoading.current = false;
-      setDayReport({ day, report: result });
+      setDayReport({ day, reload, player, owner: cashCapture, report: result });
     }).catch(e => {
       if (!current()) return;
       dayLoading.current = false;
       console.error('касса за день', errMsg(e));
-      setDayReport({ day, report: { rows: [], failed: [tr('данные дня')], totals: null } });
+      setDayReport({ day, reload, player, owner: cashCapture, report: { rows: [], failed: [tr('данные дня')], totals: null } });
     });
     return () => { alive = false; };
   }, [reload, player, day, cashCapture]);
@@ -92,7 +91,7 @@ export default function CashDesk() {
   // Отмена оплаты абонемента — записью с минусом (журнал платежей только добавляется)
   // запись с минусом берет способ отменяемого платежа, чтобы итоги «Наличные» и «Перевод» за день сходились
   const cancelPay = async (x: { id: string; amount: number; player_id?: string; pay_month?: string | null; method?: string | null; players?: { full_name: string } | null }) => {
-    if (!x.player_id || cancelling || dayReport?.day !== day) return;
+    if (!x.player_id || cancelling || !reportCurrent) return;
     const actionCurrent = cashCapture();
     if (!actionCurrent()) return setCancelErr(cashActorChangedText());
     const ok = await ask({
@@ -133,7 +132,7 @@ export default function CashDesk() {
       : /audit not installed|PGRST202|Could not find the function|does not exist/.test(m) ? tr('правка способа еще не установлена в базе (нужны миграции 0179 и 0216).')
       : errText(m);
   const changeMethod = async (x: { id: string; amount: number; method?: string | null; players?: { full_name: string } | null }) => {
-    if (cancelling || dayReport?.day !== day) return;
+    if (cancelling || !reportCurrent) return;
     const actionCurrent = cashCapture();
     if (!actionCurrent()) return setCancelErr(cashActorChangedText());
     if (!isPaymentMethod(x.method)) return; // неизвестный способ не подменяем
