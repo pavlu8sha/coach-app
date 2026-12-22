@@ -30,7 +30,7 @@ describe('Сборы: гости (#337)', () => {
     render(<Camps />);
     fireEvent.click(await screen.findByText('Зимний лагерь'));
     fireEvent.click(await screen.findByRole('tab', { name: 'Список' }));
-    expect((screen.getByLabelText('Список') as HTMLTextAreaElement).value).toBe('Гости\n1 — Гость Иван — № —\n\nU9\n1 — Иванов Петр — № —');
+    expect((screen.getByRole('textbox', { name: 'Список' }) as HTMLTextAreaElement).value).toBe('Гости\n1 — Гость Иван — № —\n\nU9\n1 — Иванов Петр — № —');
   });
 
   it('запись гостя: имя и контакт уходят в camp_register_guest; без имени кнопка недоступна', async () => {
@@ -38,7 +38,7 @@ describe('Сборы: гости (#337)', () => {
     render(<Camps />);
     fireEvent.click(await screen.findByText('Зимний лагерь'));
     fireEvent.click(await screen.findByRole('button', { name: 'Записать игрока' }));
-    fireEvent.click(await screen.findByRole('tab', { name: 'Гость' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Гость' }));
     const save = screen.getByRole('button', { name: 'Записать' });
     expect(save).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Имя гостя'), { target: { value: 'Гость Петр' } });
@@ -54,7 +54,7 @@ describe('Сборы: гости (#337)', () => {
     render(<Camps />);
     fireEvent.click(await screen.findByText('Зимний лагерь'));
     fireEvent.click(await screen.findByRole('button', { name: 'Записать игрока' }));
-    fireEvent.click(await screen.findByRole('tab', { name: 'Гость' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Гость' }));
     fireEvent.change(screen.getByLabelText('Имя гостя'), { target: { value: 'Гость Иван' } });
     fireEvent.click(screen.getByRole('button', { name: 'Записать' }));
     expect(await screen.findByText('Уже записан на этот сбор.')).toBeInTheDocument();

@@ -326,7 +326,7 @@ describe('Админ: рассылки (условие 47)', () => {
     expect(screen.queryByRole('button', { name: /Отправить/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Предпросмотр' }));
     await screen.findByText('Получателей: 12');
-    fireEvent.click(screen.getByRole('tab', { name: 'Напоминание об оплате' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Напоминание об оплате' }));
     expect(screen.queryByText('Получателей: 12')).toBeNull();
   });
   it('отправка: подтверждение с числом, метка состава и число уходят в camp_broadcast_send', async () => {
@@ -352,7 +352,7 @@ describe('Админ: рассылки (условие 47)', () => {
     fake.rpc.camp_broadcast_list = () => [];
     fake.rpc.camp_broadcast_preview = () => ({ ...preview, recipients: 3, unreachable: 2 });
     await openCamp('Рассылки');
-    fireEvent.click(await screen.findByRole('tab', { name: 'Напоминание об оплате' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Напоминание об оплате' }));
     fireEvent.click(screen.getByRole('button', { name: 'Предпросмотр' }));
     expect(await screen.findByText('Получателей: 3')).toBeInTheDocument();
     expect(screen.getByText('Должников, до которых рассылка не дойдет: 2')).toBeInTheDocument();
@@ -624,14 +624,14 @@ describe('Админ: рассылка записанным на сбор (ус�
     fake.rpc.camp_broadcast_list = () => [];
     fake.rpc.camp_broadcast_preview = () => preview;
     await openCamp('Рассылки');
-    expect(await screen.findByRole('tab', { name: 'Записанным на сбор', selected: true })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Всем родителям клуба' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Напоминание об оплате' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Записанным на сбор', pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Всем родителям клуба' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Напоминание об оплате' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Предпросмотр' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Текст рассылки'), { target: { value: 'Выезд' } });
     fireEvent.click(screen.getByRole('button', { name: 'Предпросмотр' }));
     expect(await screen.findByText('Записанных участников, до семьи которых рассылка не дойдет: 2')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Всем родителям клуба' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Всем родителям клуба' }));
     fireEvent.click(screen.getByRole('button', { name: 'Предпросмотр' }));
     await waitFor(() => expect(fake.rpcCalls('camp_broadcast_preview')).toHaveLength(2));
     expect(fake.rpcCalls('camp_broadcast_preview').map(c => (c as { k: string }).k)).toEqual(['participants', 'info']);
@@ -641,9 +641,9 @@ describe('Админ: рассылка записанным на сбор (ус�
     fake.rpc.camp_broadcast_list = () => [{ id: 'b2', kind: 'unregistered', body: 'Бронь', recipients: 4, author_name: 'Админ', created_at: '2026-12-04T10:00:00Z', pending: 0, sent: 4, failed: 0, skipped: 0, cleared: 0 }];
     fake.rpc.camp_broadcast_preview = () => ({ ...preview, unreachable: null });
     await openCamp('Рассылки');
-    expect(await screen.findByRole('tab', { name: 'Записанным на сбор', selected: true })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Записанным на сбор', pressed: true })).toBeInTheDocument();
     expect(await screen.findByText('Не записанным на сбор', { selector: 'b' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Не записанным на сбор' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Не записанным на сбор' }));
     fireEvent.change(screen.getByPlaceholderText('Сообщение родителям, чьи дети еще не записаны'), { target: { value: 'Бронь до 5 декабря' } });
     fireEvent.click(screen.getByRole('button', { name: 'Предпросмотр' }));
     await waitFor(() => expect(fake.rpcCalls('camp_broadcast_preview')).toHaveLength(1));

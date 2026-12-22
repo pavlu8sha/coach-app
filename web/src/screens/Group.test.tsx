@@ -211,7 +211,7 @@ describe('карточка игрока', () => {
     seed();
     await open();
     expect(screen.getByRole('button', { name: 'Начислить' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('tab', { name: '+3' }));
+    fireEvent.click(screen.getByRole('button', { name: '+3' }));
     fireEvent.change(screen.getByLabelText(/За что/), { target: { value: ' Отлично в защите ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Начислить' }));
     await waitFor(() => expect(fake.rpcCalls('points_manual_award')).toHaveLength(1));
@@ -253,8 +253,8 @@ describe('ручные баллы по новым правилам', () => {
     fake.rpc.points_manual_award = () => 'l9';
     await open();
     expect(await screen.findByText(/Осталось в этом месяце: \+1 — 3, \+2 — 2, \+3 — 1/)).toBeInTheDocument();
-    expect(screen.queryByRole('tab', { name: '+5' })).toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: '+2' }));
+    expect(screen.queryByRole('button', { name: '+5' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '+2' }));
     fireEvent.change(screen.getByLabelText(/За что/), { target: { value: 'Лидер' } });
     fireEvent.click(screen.getByRole('button', { name: 'Начислить' }));
     await waitFor(() => expect(fake.rpcCalls('points_manual_award')).toHaveLength(1));
