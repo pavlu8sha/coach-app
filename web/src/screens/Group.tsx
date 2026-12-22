@@ -225,7 +225,7 @@ function PlayerCard({ gid, player, onBack }: { gid: string; player: Player; onBa
         )
       ) : (
       <div className="ks-card">
-        <Segmented
+        <Segmented mode="filter"
           label={tr('Сколько баллов')}
           value={pts}
           onChange={setPts}

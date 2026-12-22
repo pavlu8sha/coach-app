@@ -55,7 +55,7 @@ describe('Кадровый реестр #910', () => {
     await confirm('В архив');
     await screen.findByText('Тренер перенесен в архив.');
     expect(fake.rpcCalls('trainer_set_status')).toEqual([{ p_trainer_id: coach.id, p_revision: 2, p_status: 'inactive' }]);
-    fireEvent.click(screen.getByRole('tab', { name: 'Архив' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Архив' }));
     fireEvent.click(screen.getByText('Алекс'));
     expect(screen.queryByLabelText('Имя тренера')).toBeNull();
     expect(screen.getByText('История назначений')).toBeInTheDocument();

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { groupHasSubscription, sortGroups, today, errMsg } from '../lib/coach';
+import { useGroupOrder } from '../lib/groupOrder';
+import { groupHasSubscription, today, errMsg } from '../lib/coach';
 import { settingNumber, settingNumberError, useClubSettings } from '../lib/clubSettings';
 import { BAR_COLOR, payBarTone } from '../lib/seasonStats';
 import { isMissingColumn, perVisitMonth, type PayMode } from '../lib/payMode';
@@ -53,6 +54,7 @@ export function inMonth<T extends { id: string }>(all: T[], month: string, curre
 
 // «Оплаты»: весь клуб за месяц — итоги плиткой, группы раскрываются списком игроков (как в старом приложении). Журнал платежей только добавляется.
 export default function MonthPayments() {
+  const { sortGroups } = useGroupOrder();
   const months = useMemo(() => {
     const out: string[] = [];
     const now = new Date();
@@ -92,7 +94,7 @@ export default function MonthPayments() {
       if (g.error || p.error) return setError(errMsg((g.error ?? p.error)!));
       // группы без абонемента (признак has_subscription, а пока его нет — индивидуальные и вратарские по названию) платят за занятия
       const gs = ((g.data ?? []) as Group[]).filter(groupHasSubscription);
-      setGroups(sortGroups(gs));
+      setGroups(gs);
       setPrices(((p.data ?? []) as Price[]).map(x => ({ ...x, amount: Number(x.amount) })));
     })();
   }, []);
@@ -190,7 +192,7 @@ export default function MonthPayments() {
             <div className="ks-tile"><b>{tr('Оплатили')}</b>{noMode ? tr('Не рассчитано') : tr('{nPaid} из {allN}', { nPaid, allN: all.length })}</div>
             <div className="ks-tile"><b>{tr('Должников')}</b>{noMode ? tr('Не рассчитано') : all.length - nPaid}</div>
           </div>
-          {groups.map(g => {
+          {sortGroups(groups).map(g => {
             const gp = all.filter(x => x.group_id === g.id);
             const shown = gp.filter(x => (!onlyDebtNow || !done(x)) && (!needle || x.full_name.toLowerCase().includes(needle)));
             if (!shown.length) return null;
