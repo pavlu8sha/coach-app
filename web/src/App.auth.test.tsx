@@ -9,7 +9,7 @@ const b = 'parent-b';
 const nav = () => screen.getByRole('navigation', { name: 'Разделы' });
 const coachTab = async () => within(await screen.findByRole('navigation', { name: 'Разделы' })).getByRole('button', { name: 'Группа' });
 const expectParent = async () => {
-  await screen.findByRole('button', { name: 'Оплата' });
+  await waitFor(() => expect(within(nav()).getByRole('button', { name: 'Оплата' })).toBeInTheDocument());
   expect(within(nav()).queryByRole('button', { name: 'Группа' })).toBeNull();
 };
 
