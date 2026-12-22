@@ -1,3 +1,4 @@
+import { DiaryFamily } from './CampDiary';
 import { BackNav } from '../ui/nav';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -188,6 +189,7 @@ export default function ParentCamps({ onBack, openSlug, calendarTarget }: { onBa
 }
 
 function CampCard({ camp: sourceCamp, onBack, calendarTarget }: { camp: Camp; onBack: () => void; calendarTarget?: CalendarTarget }) {
+  const nav = useNav();
   const [verifiedCamp, setVerifiedCamp] = useState<Camp | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const [calendarNotice, setCalendarNotice] = useState<CampAction | null>(null);
@@ -285,10 +287,18 @@ function CampCard({ camp: sourceCamp, onBack, calendarTarget }: { camp: Camp; on
     .filter(k => (k.active && k.club === camp.club_id) || mine.parts.some(p => p.player_id === k.id))
     .map(k => ({ key: k.id, name: k.name, kid: k, part: mine.parts.find(p => p.player_id === k.id) ?? null }));
   const guestRows = mine.parts.filter(p => !p.player_id).map(p => ({ key: p.id, name: p.guest_name ?? tr('Гость'), kid: null, part: p }));
+  const registered = mine.parts.filter(p => p.status === 'registered' && (!targetPlayer || p.player_id === targetPlayer));
+  const diaryParticipant = targetPlayer ? registered[0]?.id : undefined;
+  const canDiary = registered.length > 0 && (!targetPlayer || registered.length === 1);
+  if (canDiary && nav.top.screen === 'diary.family' && nav.top.params.id === camp.id &&
+      (!targetPlayer || nav.top.params.participant === diaryParticipant)) {
+    return <DiaryFamily key={camp.id + ':' + (diaryParticipant ?? '')} cid={camp.id} participant={diaryParticipant} />;
+  }
 
   return (
     <>{notice}<main className="page">
       {back}
+      {canDiary && <button type="button" className="ks-btn secondary" onClick={() => nav.push('diary.family', { id: camp.id, ...(diaryParticipant ? { participant: diaryParticipant } : {}) })}>{tr('Дневник сборов')}</button>}
       <CoverBanner id="camp" title={camp.name} sub={`${fmtDate(camp.starts_on)} — ${fmtDate(camp.ends_on)}${camp.location ? ` · ${camp.location}` : ''}`} photo={isSurami ? 'camp-hero' : undefined} />
       <div className="ks-camp-facts">
         {seats !== null && <span className="ks-camp-fact">{tr('Свободно мест: {seats}', { seats })}</span>}

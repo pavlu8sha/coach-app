@@ -1,4 +1,63 @@
 {
-  "contracts": {},
+  "contracts": {
+    "public.camp_applications": {
+      "test": "camp_diary_test.sql"
+    },
+    "public.camp_diary_list()": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "camp_diary_test.sql"
+    },
+    "public.camp_diary_read(uuid)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "camp_diary_test.sql"
+    },
+    "public.camp_diary_family(uuid)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "camp_diary_test.sql"
+    },
+    "public.camp_diary_pending(uuid)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "camp_diary_test.sql"
+    },
+    "public.camp_diary_consent(uuid,boolean)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "camp_diary_test.sql",
+      "concurrency": "concurrency_camp_diary_contract.sh"
+    },
+    "public.camp_diary_write(uuid,integer,uuid,text,jsonb)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "camp_diary_test.sql",
+      "concurrency": "concurrency_camp_diary_contract.sh"
+    },
+    "public.camp_diary_apply(uuid,text,date,text,text,uuid,boolean)": {
+      "roles": []
+    },
+    "public.renew_notifications(uuid,uuid)": {
+      "roles": [
+        "service_role"
+      ],
+      "test": "camp_diary_test.sql",
+      "concurrency": "concurrency_camp_diary_contract.sh"
+    },
+    "public.renew_notifications_v2(uuid,uuid,bigint)": {
+      "roles": [
+        "service_role"
+      ],
+      "test": "camp_diary_test.sql",
+      "concurrency": "concurrency_camp_diary_contract.sh"
+    }
+  },
   "exceptions": []
 }
