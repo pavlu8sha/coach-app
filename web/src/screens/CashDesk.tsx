@@ -376,7 +376,7 @@ function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, playe
   const { askClosure, closureDialog } = useClosure();
   const [discOpen, setDiscOpen] = useState(false);
   const [discAmount, setDiscAmount] = useState('0');
-  const fixedAmount = due.kind === 'ind'; // индивидуальное занятие отмечается оплаченным целиком
+  const fixedAmount = due.kind === 'ind' || due.kind === 'extra' || due.kind === 'visit' || due.kind === 'own_visit'; // Эти RPC закрывают запись целиком, не принимают частичный платёж.
   const num = Number(amount.replace(',', '.'));
   const [recoverableDiscount, setRecoverableDiscount] = useState(false);
   useEffect(() => {
@@ -416,11 +416,11 @@ function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, playe
   };
   const save = async () => {
     if (!method) return setErr(sharedMethod !== undefined ? tr('Выберите способ оплаты вверху экрана: «Наличные» или «Перевод».') : tr('Выберите способ оплаты.'));
-    if (!fixedAmount && (!Number.isFinite(num) || num <= 0 || num > 100000)) return setErr(tr('Введите сумму больше нуля.'));
+    const sum = fixedAmount ? left : num;
+    if (!Number.isFinite(sum) || r2(sum) <= 0 || sum > 100000) return setErr(tr('Введите сумму больше нуля.'));
     if (date > today()) return setErr(tr('Дата платежа не может быть в будущем.'));
     const selected = due.kind === 'sub' ? await intake.resolve() : null;
     if (due.kind === 'sub' && !selected) return setErr(intake.problem);
-    const sum = fixedAmount ? left : num;
     const ok = await ask({
       title: fixedAmount ? tr('Отметить занятие оплаченным?') : tr('Записать платеж?'),
       lines: [[tr('Игрок'), who], [tr('За что'), due.title], [tr('Сумма'), gel(sum)], [tr('Способ'), tr(method)], [tr('Дата'), fmtDate(date)], ...(selected ? [selected.detail] : [])],
@@ -430,7 +430,7 @@ function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, playe
     if (!ok) return;
     setBusy(true);
     setErr(null);
-    const r = await due.pay(fixedAmount ? left : num, method, date, reqFor(`${fixedAmount ? left : num}|${method}|${date}`), undefined, selected?.branch);
+    const r = await due.pay(sum, method, date, reqFor(`${sum}|${method}|${date}`), undefined, selected?.branch);
     setBusy(false);
     if (r.error) return setErr(due.kind === 'sub' ? paymentError(r.error) : due.kind === 'camp' ? campPaymentError(r.error.message, errText) : due.kind === 'club_event' ? tr(clubEventErr(r.error.message)) : errText(r.error.message));
     reqRef.current = null;
