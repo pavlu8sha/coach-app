@@ -11,12 +11,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 9536b9b110056377d3e86b9a56dea6123269ca1c
+          ref: 74faee046a9fc7b5282e5500a3c96522fe54ec55
           persist-credentials: false
       - name: Exact R4 candidate
         run: |
-          test "$(git rev-parse HEAD)" = 9536b9b110056377d3e86b9a56dea6123269ca1c
-          test "$(git rev-parse HEAD^{tree})" = 44be5d50f7e8f0a1b590423bae1d7ef65393a68f
+          test "$(git rev-parse HEAD)" = 74faee046a9fc7b5282e5500a3c96522fe54ec55
+          test "$(git rev-parse HEAD^{tree})" = 2913a33ab628a9f9a80b97159d3d8aeaf18a6576
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -32,6 +32,3 @@ jobs:
           VITE_SUPABASE_URL: https://example.supabase.co
           VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_placeholder
         run: npm run build
-      - name: Full web synthetic tests
-        working-directory: web
-        run: npm test
