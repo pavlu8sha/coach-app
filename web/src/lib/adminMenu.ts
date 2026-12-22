@@ -3,7 +3,7 @@ import { tr } from '../i18n';
 
 export type SectionId =
   | 'sessions' | 'players' | 'money' | 'cmatches' | 'clubevents' | 'requests' | 'ind' | 'extra' | 'schedule'
-  | 'equip' | 'camps' | 'photos' | 'content' | 'leads' | 'stats' | 'tlog' | 'points' | 'coaches'
+  | 'equip' | 'camps' | 'photos' | 'content' | 'leads' | 'stats' | 'tlog' | 'points' | 'missed' | 'coaches'
   | 'prices' | 'payinfo' | 'club' | 'pstart' | 'pcheck' | 'menu';
 
 /** shortLabel — подпись только для нижней панели (#718, N1); в «Еще», настройках меню и заголовках остается полный title. */
@@ -28,6 +28,7 @@ export const SECTIONS: Section[] = [
   { id: 'stats', title: tr('Статистика'), sub: tr('Посещаемость и матчи за период'), icon: 'chart', group: tr('Тренеры и игроки') },
   { id: 'tlog', title: tr('Учет тренеров'), shortLabel: tr('Учет трен.'), sub: tr('Проведенные тренировки и часы по месяцам'), icon: 'clock', group: tr('Тренеры и игроки') },
   { id: 'points', title: tr('Баллы игроков'), shortLabel: tr('Баллы'), sub: tr('Ручные баллы, история, контакты родителей'), icon: 'star', group: tr('Тренеры и игроки') },
+  { id: 'missed', title: tr('Давно не были'), shortLabel: tr('Не были'), sub: tr('Три пропуска подряд и больше, контакт родителя'), icon: 'user-minus', group: tr('Тренеры и игроки') },
   { id: 'coaches', title: tr('Тренеры'), sub: tr('Назначение групп тренерам'), icon: 'user-round-cog', group: tr('Тренеры и игроки') },
   { id: 'prices', title: tr('Цены'), sub: tr('Абонемент и индивидуальные занятия по месяцам'), icon: 'tag', group: tr('Настройки') },
   { id: 'payinfo', title: tr('Реквизиты и правила оплаты'), shortLabel: tr('Реквизиты'), sub: tr('Что видит родитель на экране «Оплата»'), icon: 'wallet-cards', group: tr('Настройки') },
