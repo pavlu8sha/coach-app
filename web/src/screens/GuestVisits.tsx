@@ -1,5 +1,5 @@
 import { PAYMENT_METHODS } from '../lib/paymentMethods';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { coachError, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { useTodayMutations } from '../lib/todayMutationScope';
@@ -24,8 +24,14 @@ const errText = (m: string) =>
   m.includes('forbidden') ? tr('Нет прав на это действие. Оплату снимает администратор.') :
   coachError(m);
 
-export default function GuestVisits({ gid, date, admin = false }: { gid: string; date: string; admin?: boolean }) {
+type Opened = { data: unknown; error: { message: string } | null };
+// sourceKey и open (#1020): гости перенесенного или внепланового занятия; по умолчанию обычное занятие дня
+export default function GuestVisits({ gid, date, admin = false, sourceKey, expectedSessionId, open }: { gid: string; date: string; admin?: boolean; sourceKey?: string; expectedSessionId?: string; open?: () => PromiseLike<Opened> }) {
   const { isCurrent, mutate } = useTodayMutations();
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const active = () => mounted.current && isCurrent();
+  const saving = useRef(false);
   const [guests, setGuests] = useState<Guest[] | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -38,22 +44,29 @@ export default function GuestVisits({ gid, date, admin = false }: { gid: string;
   const { askClosure, closureDialog } = useClosure();
 
   useEffect(() => {
+    let live = true;
+    const current = () => live && active();
+    setError(null);
+    setGuests(null);
+    setSessionId(null);
     void (async () => {
-      if (!isCurrent()) return;
-      const s = await supabase.from('sessions').select('id').eq('group_id', gid).eq('source_key', 'ATT|' + date).maybeSingle();
-      if (!isCurrent()) return;
+      if (!current()) return;
+      const s = await supabase.from('sessions').select('id').eq('group_id', gid).eq('source_key', sourceKey ?? 'ATT|' + date).maybeSingle();
+      if (!current()) return;
       if (s.error) return setError(errMsg(s.error));
       const id = (s.data as { id: string } | null)?.id ?? null;
+      if (expectedSessionId && id !== expectedSessionId) return setError(tr('Занятие изменилось или больше недоступно'));
       setSessionId(id);
       if (!id) return setGuests([]);
       const g = await supabase.from('session_guests')
         .select('player_id, amount, paid, paid_amount, method, players(full_name, groups(name))')
         .eq('session_id', id);
-      if (!isCurrent()) return;
+      if (!current()) return;
       if (g.error) return setError(errMsg(g.error));
       setGuests(((g.data ?? []) as unknown as Guest[]).sort((a, b) => (a.players?.full_name ?? '').localeCompare(b.players?.full_name ?? '', 'ru')));
-    })();
-  }, [gid, date, reload, isCurrent]);
+    })().catch(() => { if (current()) setError(coachError('')); });
+    return () => { live = false; };
+  }, [gid, date, sourceKey, expectedSessionId, reload, isCurrent]);
 
   // Поиск игрока другой группы (тренер видит всех игроков клуба)
   useEffect(() => {
@@ -68,34 +81,46 @@ export default function GuestVisits({ gid, date, admin = false }: { gid: string;
     return () => { live = false; };
   }, [q, gid, isCurrent]);
 
-  const run = async (key: string, call: () => PromiseLike<{ error: { message: string } | null }>, ok?: string) => {
-    if (!isCurrent()) return false;
+  const verify = async (id: string | null) => {
+    if (!sourceKey) return active();
+    if (!id || (expectedSessionId && id !== expectedSessionId) || !active()) return false;
+    const s = await supabase.from('sessions').select('id').eq('group_id', gid).eq('source_key', sourceKey).maybeSingle();
+    return active() && !s.error && s.data?.id === id;
+  };
+  const run = async (key: string, call: () => PromiseLike<{ error: { message: string } | null }>, ok?: string, sid = sessionId, ownedLock = false) => {
+    if (!active() || (!ownedLock && saving.current)) return false;
+    if (!ownedLock) saving.current = true;
     setBusy(key);
     setMsg(null);
-    const r = await call();
-    if (!isCurrent()) return false;
-    setBusy(null);
-    if (r.error) { setMsg({ ok: false, text: errText(r.error.message) }); return false; }
-    if (ok) setMsg({ ok: true, text: ok });
-    setReload(n => n + 1);
-    return true;
+    try {
+      if (!(await verify(sid))) { if (active()) setMsg({ ok: false, text: tr('Занятие изменилось или больше недоступно') }); return false; }
+      const r = await call();
+      if (!active()) return false;
+      if (r.error) { setMsg({ ok: false, text: errText(r.error.message) }); return false; }
+      if (ok) setMsg({ ok: true, text: ok });
+      setReload(n => n + 1);
+      return true;
+    } catch (e) { if (active()) setMsg({ ok: false, text: errMsg(e) }); return false; }
+    finally { if (!ownedLock) saving.current = false; if (active()) setBusy(null); }
   };
 
   const add = async (p: Found) => {
-    if (!isCurrent()) return;
+    if (!active() || saving.current) return;
+    saving.current = true;
     setBusy('add-' + p.id);
     setMsg(null);
-    // занятие группы за день открывается так же, как при сохранении отметок
-    let sid = sessionId;
-    if (!sid) {
-      const o = await mutate('open_session', { g: gid, d: date });
-      if (!isCurrent()) return;
-      if (o.error) { setBusy(null); return setMsg({ ok: false, text: coachError(o.error.message) }); }
-      sid = o.data as string;
-      setSessionId(sid);
-    }
-    setBusy(null);
-    if (await run('add-' + p.id, () => mutate('session_guest_add', { s: sid, p: p.id }), tr('{full_name} добавлен как гость. Баллы начислены автоматически.', { full_name: p.full_name }))) { setQ(''); setFound([]); }
+    try {
+      let sid = sessionId;
+      if (!sid) {
+        const o = open ? await open() : await mutate('open_session', { g: gid, d: date });
+        if (!active()) return;
+        if (o.error || typeof o.data !== 'string') return setMsg({ ok: false, text: o.error?.message === tr('Занятие изменилось или больше недоступно') ? o.error.message : coachError(o.error?.message ?? '') });
+        sid = o.data;
+        setSessionId(sid);
+      }
+      if (await run('add-' + p.id, () => mutate('session_guest_add', { s: sid, p: p.id }), tr('{full_name} добавлен как гость. Баллы начислены автоматически.', { full_name: p.full_name }), sid, true)) { setQ(''); setFound([]); }
+    } catch (e) { if (active()) setMsg({ ok: false, text: errMsg(e) }); }
+    finally { saving.current = false; if (active()) setBusy(null); }
   };
   const pay = async (g: Guest, mth: string) => {
     const name = g.players?.full_name ?? tr('Игрок');

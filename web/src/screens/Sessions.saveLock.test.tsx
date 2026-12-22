@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { today } from '../lib/coach';
+import { tbilisiToday as today } from '../lib/campAttention';
 import { dirtyGuard } from '../nav';
 import { fake } from '../test/fakeSupabase';
 import Sessions from './Sessions';
