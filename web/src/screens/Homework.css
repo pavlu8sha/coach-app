@@ -1,0 +1,15 @@
+.hw-video { display: block; width: 100%; max-height: 70vh; margin: 12px 0; border: 0; border-radius: var(--ks-radius-card); background: #000; }
+iframe.hw-video { aspect-ratio: 16 / 9; }
+.hw-video-stub { display: flex; align-items: center; justify-content: center; aspect-ratio: 16 / 9; margin: 12px 0; border-radius: var(--ks-radius-card); background: var(--ks-surface-2, var(--ks-border)); }
+.hw-text { margin: 0 0 12px; white-space: pre-line; overflow-wrap: anywhere; }
+.hw-file { position: relative; overflow: hidden; }
+.hw-file input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+.hw-file:focus-within { outline: 3px solid var(--ks-primary); outline-offset: 1px; }
+.hw-progress { display: block; width: 100%; height: 8px; margin: 12px 0 6px; accent-color: var(--ks-primary); }
+.hw-list { display: grid; }
+.hw-page h2 { margin: 16px 0 8px; }
+.hw-page .ks-card h2 { margin-top: 0; }
+.hw-page > .muted { margin: 4px 0 12px; }
+.hw-list > .ks-card { margin-bottom: 8px; }
+.hw-stars { display: flex; gap: 8px; margin: 4px 0 12px; }
+.hw-stars .ks-chip { flex: 1 1 0; min-width: 0; padding: 0 8px; }

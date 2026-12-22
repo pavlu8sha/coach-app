@@ -216,6 +216,12 @@ export function EmptyState(props: { icon: keyof typeof ICONS; title: string; tex
 }
 
 const NAV_ICONS = {
+  video: (
+    <>
+      <rect x="3" y="6" width="12" height="12" rx="2" />
+      <path d="M15 10.5l6-3v9l-6-3z" />
+    </>
+  ),
   child: (
     <>
       <circle cx="12" cy="12" r="9" />

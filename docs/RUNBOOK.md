@@ -71,6 +71,7 @@ order by 1;
 | `tg-auth` | `npx.cmd supabase@latest functions deploy tg-auth --no-verify-jwt --project-ref ypxbwhjsqkrciozdhajf` |
 | `tg-login` | `npx.cmd supabase@latest functions deploy tg-login --no-verify-jwt --project-ref ypxbwhjsqkrciozdhajf` |
 | `tg-notify` | `npx.cmd supabase@latest functions deploy tg-notify --no-verify-jwt --project-ref ypxbwhjsqkrciozdhajf` |
+| `homework-video` | `npx.cmd supabase@latest functions deploy homework-video --no-verify-jwt --project-ref ypxbwhjsqkrciozdhajf` |
 | `tg-bot` | `npx.cmd supabase@latest functions deploy tg-bot --no-verify-jwt --project-ref ypxbwhjsqkrciozdhajf` |
 
 **Проверка входа после любого развёртывания `tg-auth` или `tg-login`, смены токена бота или секретов (обязательно, 2 минуты):** откройте приложение из бота аккаунтом, которого нет в базе (или попросите знакомого, который ещё не заходил), либо удалите сессию в Telegram (закрыть мини-приложение и открыть заново). Должен открыться экран выбора роли, а не «Не получилось войти». В Supabase → Edge Functions → `tg-auth` → Logs должен быть ответ 200. Входящие с живой сессией (вы, тренеры) этот сбой не покажут: они не вызывают `tg-auth`. Функции входа разворачиваются только командой из таблицы выше из ветки `master`, не через панель Supabase и не вставкой текста: 30.11.2026 так получилась версия с `join('\\n')` вместо перевода строки (урок в CLAUDE.md).

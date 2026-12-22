@@ -51,6 +51,8 @@ export function ledgerLabel(r: LedgerRow): Label {
       return { title: tr('Серия: {n} тренировок подряд', { n: num(c.threshold) }) };
     case 'manual':
       return { title: tr('От тренера: {note}', { note: typeof c.note === 'string' && c.note ? c.note : tr('без комментария') }) };
+    case 'homework':
+      return { title: typeof c.title === 'string' && c.title ? tr('Домашнее задание: {title}', { title: c.title }) : tr('Домашнее задание') };
     default:
       return { title: tr('Начисление') };
   }

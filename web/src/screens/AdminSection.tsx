@@ -12,6 +12,7 @@ import CoachMatches from './CoachMatches';
 import Equipment from './Equipment';
 import Extra from './Extra';
 import Group from './Group';
+import HomeworkStaff from './HomeworkStaff';
 import Individual from './Individual';
 import Leads from './Leads';
 import MenuSettings from './MenuSettings';
@@ -53,6 +54,7 @@ export default function AdminSection({ id, groups, onMenuChanged }: { id: Sectio
     case 'stats': return <Stats />;
     case 'tlog': return <TrainerLog />;
     case 'points': return <Group groups={groups} />;
+    case 'homework': return <HomeworkStaff groups={groups} />;
     case 'coaches': return <Coaches />;
     case 'prices': return <AdminPrices />;
     case 'payinfo': return <PaymentInfoEditor />;

@@ -13,6 +13,7 @@ import LinkStatus, { STATUS, type Req } from './LinkStatus';
 import { Failure, Loading } from './Message';
 import ParentCamps from './ParentCamps';
 import PlayerProfile from './PlayerProfile';
+import HomeworkFamily, { useHomeworkForFamily } from './HomeworkFamily';
 import { errMsg } from '../lib/coach';
 import { tr } from '../i18n';
 
@@ -25,7 +26,7 @@ interface Child {
 }
 
 // Карточка ребенка: имя, группа, сыгранные матчи и вход в профиль (баллы — во вкладке «Баллы» профиля). Других детей здесь нет.
-function ChildCard({ c, onProfile }: { c: Child; onProfile: () => void }) {
+function ChildCard({ c, onProfile, onHomework }: { c: Child; onProfile: () => void; onHomework?: () => void }) {
   return (
     <section className="ks-card ks-kid" aria-label={c.name}>
       <div className="ks-kid-head">
@@ -39,6 +40,11 @@ function ChildCard({ c, onProfile }: { c: Child; onProfile: () => void }) {
       <button type="button" className="ks-btn secondary" onClick={onProfile} aria-label={tr('Профиль игрока: {name}', { name: c.name })}>
         {tr('Профиль игрока')}
       </button>
+      {onHomework && (
+        <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} onClick={onHomework} aria-label={tr('Домашние задания: {name}', { name: c.name })}>
+          {tr('Домашние задания')}
+        </button>
+      )}
     </section>
   );
 }
@@ -60,6 +66,8 @@ export default function Home({ isAdmin = false, onGuest }: { isAdmin?: boolean; 
   const campsEntry = useSubEntry('hm.camps'); // сборы родителя (#470, условие 49)
   const campsOpen = Boolean(campsEntry);
   const profileEntry = useSubEntry('hm.profile'); // профиль выбранного ребенка (#266, П1.1)
+  const homeworkEntry = useSubEntry('hm.homework'); // домашние видеозадания выбранного ребенка (#265)
+  const homework = useHomeworkForFamily();
   const wasStatus = useRef(false);
   const retry = () => {
     setError(null);
@@ -146,6 +154,7 @@ export default function Home({ isAdmin = false, onGuest }: { isAdmin?: boolean; 
   if (!children) return <Loading />;
   if (statusOpen) return <LinkStatus onBack={() => nav.back()} />;
   if (profileEntry?.params.pid) return <PlayerProfile key={profileEntry.params.pid} playerId={profileEntry.params.pid} onBack={() => nav.back()} />;
+  if (homeworkEntry?.params.pid) return <HomeworkFamily key={homeworkEntry.params.pid} playerId={homeworkEntry.params.pid} onBack={() => nav.back()} />;
   if (campsOpen) return <ParentCamps onBack={() => nav.back()} openSlug={campsEntry?.params.open ?? null} />;
 
   const waiting = reqs.filter(r => r.status === 'pending').length;
@@ -183,7 +192,7 @@ export default function Home({ isAdmin = false, onGuest }: { isAdmin?: boolean; 
       <HideWhen hide={policyOpen}>
         <h1>{children.length > 1 ? tr('Мои дети') : tr('Мой ребенок')}</h1>
         {children.map(c => (
-          <ChildCard c={c} key={c.id} onProfile={() => nav.push('hm.profile', { pid: c.id })} />
+          <ChildCard c={c} key={c.id} onProfile={() => nav.push('hm.profile', { pid: c.id })} onHomework={homework ? () => nav.push('hm.homework', { pid: c.id }) : undefined} />
         ))}
       </HideWhen>
       {addMore ? (

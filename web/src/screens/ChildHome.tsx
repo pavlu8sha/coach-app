@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { Failure, Loading } from './Message';
 import { errMsg } from '../lib/coach';
+import { useNav, useSubEntry } from '../nav';
+import HomeworkFamily, { useHomeworkForFamily } from './HomeworkFamily';
 import { tr } from '../i18n';
 
 export interface ChildPlayer { id: string; name: string; group: string | null }
@@ -53,6 +55,9 @@ export default function ChildHome({ player }: { player: ChildPlayer }) {
   const [t, setT] = useState<Totals | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  const nav = useNav();
+  const homeworkOpen = Boolean(useSubEntry('hm.homework')); // домашние видеозадания (#265)
+  const homework = useHomeworkForFamily();
 
   useEffect(() => {
     void (async () => {
@@ -63,6 +68,7 @@ export default function ChildHome({ player }: { player: ChildPlayer }) {
     })();
   }, [player.id, reload]);
 
+  if (homeworkOpen) return <HomeworkFamily playerId={player.id} onBack={() => nav.back()} />;
   if (error) return <Failure title={tr('Не удалось загрузить данные')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   if (!t) return <Loading />;
   return (
@@ -76,6 +82,7 @@ export default function ChildHome({ player }: { player: ChildPlayer }) {
           </div>
         </div>
         <p className="muted">{tr('Матчей сыграно: {played} · голов: {goals}', { played: t.played, goals: t.goals })}</p>
+        {homework && <button type="button" className="ks-btn secondary" onClick={() => nav.push('hm.homework')}>{tr('Домашние задания')}</button>}
       </section>
     </main>
   );

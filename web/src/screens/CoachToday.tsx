@@ -2,11 +2,13 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } 
 import { tr } from '../i18n';
 import { fmtDate, type CoachGroup } from '../lib/coach';
 import { tbilisiToday } from '../lib/campAttention';
+import { loadHomeworkState } from '../lib/homework';
 import { supabase } from '../lib/supabase';
 import { TodayMutationScope } from '../lib/todayMutationScope';
 import { useNav, useNavState, useNavStore } from '../nav';
 import { ListRow, Pill, Segmented } from '../ui/components';
 import { BackNav } from '../ui/nav';
+import HomeworkStaff from './HomeworkStaff';
 import Sessions from './Sessions';
 import { CoachTodayMatch } from './CoachMatches';
 import './CoachToday.css';
@@ -76,6 +78,7 @@ export default function CoachToday({ groups, journalGroups = groups, isActorCurr
     {nav.depth === 2 && <div className="coach-return"><BackNav managed onBack={back} /></div>}
     <Sessions groups={journalGroups} />
   </FocusFrame></TodayMutationScope.Provider>;
+  if (next?.screen === 'today.homework') return <FocusFrame><HomeworkStaff groups={groups} onBack={back} /></FocusFrame>;
   return <Dashboard groups={groups} anchor={anchor} isActorCurrent={isActorCurrent} />;
 }
 
@@ -87,6 +90,13 @@ function Dashboard({ groups, anchor, isActorCurrent }: { groups: CoachGroup[]; a
   const pending = useBlock<Slot>('pending', revision, isActorCurrent);
   const schedule = useBlock<Slot>('day', revision, isActorCurrent);
   const match = useBlock<Match>(filter === 'club' ? 'club-match' : 'match', revision, isActorCurrent);
+  // Домашние видеозадания (#265): строка есть, только если раздел доступен тренеру; сбой проверки ее просто не показывает
+  const [homework, setHomework] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    void loadHomeworkState().then(s => { if (live && isActorCurrent()) setHomework(s?.staff ? s.pending ?? 0 : null); });
+    return () => { live = false; };
+  }, [revision, isActorCurrent]);
   const next = match.data?.items[0];
   const matchId = next?.id; // Club summaries for other teams deliberately omit the personal drilldown ID.
   const main = useRef<HTMLElement>(null);
@@ -163,6 +173,8 @@ function Dashboard({ groups, anchor, isActorCurrent }: { groups: CoachGroup[]; a
         : <p className="muted">{pending.data?.assigned ? tr('Нет незакрытых занятий') : tr('Нет назначений для проверки')}</p>)}
       <button type="button" data-today-anchor="journal" className="ks-btn secondary" onClick={() => journal('journal')}>{tr('Все отметки')}</button>
     </section>
+    {homework !== null && <div data-today-anchor="homework" style={{ marginTop: 12 }}><ListRow title={tr('Домашние задания')} sub={[homework ? tr('Видео на проверке: {n}', { n: homework }) : tr('Задания и проверка видео')]}
+      end={homework ? <Pill tone="warning">{homework}</Pill> : undefined} onClick={() => { if (!isActorCurrent()) return; anchor.current = 'homework'; nav.push('today.homework'); }} /></div>}
     <Segmented label={tr('Тренировки и ближайший матч')} value={filter} onChange={value => { if (isActorCurrent()) setFilter(value); }}
       items={[{ value: 'mine', label: tr('Мои') }, { value: 'club', label: tr('Весь клуб') }]} />
     <section>
