@@ -1,0 +1,70 @@
+name: Полный DB #905 Stage A camp diary (изолированная проверка)
+
+on:
+  push:
+    branches: [ci/905-stage-a-r2-db-proof-20261222]
+
+permissions:
+  contents: read
+
+jobs:
+  native-focused:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0beb1ebeaa6d9a1d9ed0a960913fa774cee33468
+          persist-credentials: false
+      - name: Exact synthetic local PostgreSQL
+        env:
+          EXPECTED_SHA: 0beb1ebeaa6d9a1d9ed0a960913fa774cee33468
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-contrib postgresql-*-pgtap
+          sudo systemctl start postgresql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create role runner superuser login"
+          unset PGHOST PGHOSTADDR PGPORT PGDATABASE PGUSER PGPASSWORD PGSERVICE PGSERVICEFILE
+          ps=(psql -X -h /var/run/postgresql -U runner -qAt -v ON_ERROR_STOP=1)
+          db=camp_diary_stage_a
+          trap '"${ps[@]}" -d postgres -c "drop database if exists $db" >/dev/null' EXIT
+          "${ps[@]}" -d postgres -c "create database $db"
+          q() { "${ps[@]}" -d "$db" "$@"; }
+          q -f db/tests/setup_local.sql >/tmp/camp-diary-apply.log 2>&1
+          for file in db/migrations/*.sql; do
+            if [[ "$file" == db/migrations/0324_* ]]; then
+              q -c "select pg_get_functiondef('public.renew_notifications(uuid,uuid)'::regprocedure)" > /tmp/diary-renew-exact.sql
+              python3 - <<'PY'
+          from pathlib import Path
+          p=Path('/tmp/diary-renew-exact.sql').read_text()
+          assert p.count('claim_token = token') == 1
+          Path('/tmp/diary-renew-drift.sql').write_text(p.replace('claim_token = token','claim_token is not null'))
+          PY
+              q -f /tmp/diary-renew-drift.sql
+              if q -f "$file" > /tmp/diary-guard-drift.log 2>&1; then echo 'Guard accepted semantic drift'; exit 1; fi
+              grep -q '0324 requires canonical prerequisites' /tmp/diary-guard-drift.log
+              test "$(q -c "select to_regnamespace('diary') is null")" = t
+              q -f /tmp/diary-renew-exact.sql
+              q <<'SQL'
+          do $x$ begin
+           execute replace(pg_get_functiondef('public.renew_notifications(uuid,uuid)'::regprocedure),chr(10),chr(13)||chr(10));
+          end $x$;
+          SQL
+              test "$(q -c "select position(chr(13) in prosrc)>0 and md5(replace(prosrc,chr(13)||chr(10),chr(10)))='358e41251c349023ef5d8bab3dc32499' from pg_proc where oid='public.renew_notifications(uuid,uuid)'::regprocedure")" = t
+              echo 'PASS exact 0220 CRLF accepted / semantic drift rejected'
+            fi
+            q -f "$file" >/tmp/camp-diary-apply.log 2>&1 || { echo "Failed $file"; tail -40 /tmp/camp-diary-apply.log; exit 1; }
+          done
+          state() { q -f db/ops/preflight.sql | awk -F'|' '$1=="0324_camp_diary"{print $3}'; }
+          tap() {
+            local file="$1" out
+            out="$(q -f "$file")"
+            printf '%s\n' "$out"
+            printf '%s\n' "$out" | awk '/^1\.\.[0-9]+$/{n=substr($0,4);plans++} /^ok [0-9]+/{steps++;if($2!=steps)bad=1} /^not ok /{bad=1} /# (SKIP|TODO)/{bad=1} END{exit !(plans==1&&n>0&&steps==n&&!bad)}'
+          }
+          test "$(state)" = APPLIED
+          tap db/tests/camp_diary_test.sql
+          tap db/tests/rls_definer_hardening_test.sql
+          echo "PASS exact 0324 stage A synthetic DB proof only: $EXPECTED_SHA"
