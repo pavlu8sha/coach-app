@@ -13,11 +13,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 36bfaa8b5603a10042b6660e366ef23088a9ec58
+          ref: 30cd1b05790a163b217c0a25acad353f77f07c78
           persist-credentials: false
       - name: SHA полного прогона
         env:
-          EXPECTED_SHA: 36bfaa8b5603a10042b6660e366ef23088a9ec58
+          EXPECTED_SHA: 30cd1b05790a163b217c0a25acad353f77f07c78
         run: |
           set -euo pipefail
           tested="$(git rev-parse HEAD)"

@@ -1,3 +1,4 @@
+import { SectionTabs } from '../ui/SectionTabs';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { addDays, coachError, today } from '../lib/coach';
 import { BAR_COLOR, attendanceTone, matchHighlights, prevWeek, seasonStart, thisWeek, type ScoredMatch } from '../lib/seasonStats';
@@ -33,10 +34,15 @@ export default function Stats({ own = false }: { own?: boolean }) {
   const [kind, setKind] = useNavState<Kind>('st.kind', 'att', { entry: 0, persist: { kind: 'enum', values: ['att', 'matches'] } });
   return (
     <>
-      <header style={{ maxWidth: 560, margin: '0 auto', padding: '8px 16px 0' }}>
-        <Segmented label={tr('Статистика')} value={kind} onChange={setKind} items={[{ value: 'att', label: tr('Посещаемость') }, { value: 'matches', label: tr('Матчи') }]} />
-      </header>
-      {kind === 'att' ? <Attendance own={own} /> : <Matches own={own} />}
+      <SectionTabs label={tr('Статистика')} value={kind} onChange={setKind} items={[{ value: 'att', label: tr('Посещаемость') }, { value: 'matches', label: tr('Матчи') }]}
+        header={tabs => (
+          <header style={{ maxWidth: 560, margin: '0 auto', padding: '8px 16px 0' }}>
+            {tabs}
+          </header>
+        )}
+      >
+        {kind === 'att' ? <Attendance own={own} /> : <Matches own={own} />}
+      </SectionTabs>
     </>
   );
 }
@@ -56,7 +62,7 @@ function usePeriod(scope: string) {
   }, [range, from, to]);
   const picker = (onChange: () => void) => (
     <>
-      <Segmented label={tr('Период')} value={range} onChange={v => { onChange(); setRange(v); }} items={[{ value: 'thisweek', label: tr('Эта неделя') }, { value: 'week', label: tr('Прошлая неделя') }, { value: 'month', label: tr('Месяц') }, { value: 'prev', label: tr('Прошлый') }, { value: 'season', label: tr('Сезон') }, { value: 'custom', label: tr('Период') }]} />
+      <Segmented mode="filter" label={tr('Период')} value={range} onChange={v => { onChange(); setRange(v); }} items={[{ value: 'thisweek', label: tr('Эта неделя') }, { value: 'week', label: tr('Прошлая неделя') }, { value: 'month', label: tr('Месяц') }, { value: 'prev', label: tr('Прошлый') }, { value: 'season', label: tr('Сезон') }, { value: 'custom', label: tr('Период') }]} />
       {range === 'custom' && (
         <div className="two" style={{ margin: '10px 0' }}>
           <input type="date" aria-label={tr('С даты')} value={from} max={to} onChange={e => { onChange(); setFrom(e.target.value); }} />
@@ -270,7 +276,7 @@ function Attendance({ own }: { own: boolean }) {
       <h1>{tr('Статистика')}</h1>
       {lowPctError && <p className="error">{tr('Порог низкой посещаемости недопустим: {lowPctError} Подсветка отключена.', { lowPctError })}</p>}
       {!lowPctError && highPctError && <p className="error">{tr('Порог хорошей посещаемости недопустим: {highPctError} Подсветка отключена.', { highPctError })}</p>}
-      <Segmented
+      <Segmented mode="filter"
         label={tr('Период')}
         value={range}
         onChange={v => { setRows(null); setRange(v); }}
