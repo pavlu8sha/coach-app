@@ -1129,12 +1129,30 @@ revoke execute on function public.owner_me() from authenticated|grant execute on
 ACLCASES
 [ "$(acl_status)" = "APPLIED" ] && [ "$(acl_post)" = "t" ] && echo "ok - 0240: после отката всех выдач снова APPLIED / ok" || { echo "not ok - 0240: после отката выдач не APPLIED ($(acl_status)/$(acl_post))"; fail=1; }
 $PSQL -q -d postgres -c "drop database if exists $acldb"
+# 0390 (домашние видеозадания, #265): без неё строка NOT_APPLIED; откат сохраняет начисленные баллы; повторное применение проходит.
+preflight_partial "без 0390" '0390_homework' 0390_homework
+echo "== rollback 0390 (db/ops/rollback-0390-homework.sql)"
+rb390="${DB}_rb390"
+$PSQL -q -d postgres -c "drop database if exists $rb390" -c "create database $rb390 template $DB"
+st390() { $PSQL -q -At -d "$rb390" -f db/ops/preflight.sql | awk -F'|' '$1 == "0390_homework" {print $3}'; }
+if [ "$(st390)" = "APPLIED" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb390" -f db/ops/rollback-0390-homework.sql >/dev/null 2>&1 \
+   && [ "$(st390)" = "NOT_APPLIED" ] \
+   && [ "$($PSQL -q -At -d "$rb390" -c "select not exists (select 1 from pg_proc where proname like 'homework\_%') and not exists (select 1 from pg_class where relname like 'homework\_%') and exists (select 1 from pg_constraint where conname = 'points_ledger_source_type_check' and pg_get_constraintdef(oid) not like '%homework%')")" = "t" ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb390" -f db/migrations/0390_homework.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb390" -f db/migrations/0390_homework.sql >/dev/null 2>&1 \
+   && [ "$(st390)" = "APPLIED" ]; then
+  echo "ok - rollback 0390 убрал таблицы и функции, повторное применение проходит, preflight APPLIED/NOT_APPLIED/APPLIED"
+else echo "not ok - rollback 0390 не отработал"; fail=1; fi
+$PSQL -q -d postgres -c "drop database if exists $rb390"
 for t in db/tests/*_test.sql; do
   echo "== $t"
   out=$($PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f "$t" 2>&1) || { echo "$out"; fail=1; continue; }
   echo "$out" | grep -E '^ *(ok|not ok) ' || true
   if echo "$out" | grep -qE 'not ok|Looks like you (failed|planned)'; then echo "$out"; fail=1; fi
 done
+echo "== db/tests/concurrency_homework.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_homework.sh || fail=1
 echo "== db/tests/concurrency_match_rsvp.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_match_rsvp.sh || fail=1
 echo "== db/tests/concurrency_match_lifecycle_delete_846.sh"
