@@ -186,6 +186,8 @@ begin
   -- 0421: первый администратор клуба без владельца становится владельцем
   if not exists (select 1 from owner_private.grants g where g.club_id = c and g.role = 'owner' and g.revoked_at is null) then
     insert into owner_private.grants (user_id, role, club_id, note) values (u.id, 'owner', c, 'club_admin_grant: первый администратор клуба');
+    -- Д9: он же принимает наличные от администраторов (#719), если получатель ещё не назначен; у Kickstart получателя задаёт Павел
+    insert into owner_private.cash_receivers (club_id, user_id, note) values (c, u.id, 'club_admin_grant: первый администратор клуба') on conflict do nothing;
   end if;
   return query select u.id, u.display_name, t;
 end $$;
