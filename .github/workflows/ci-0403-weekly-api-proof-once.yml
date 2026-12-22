@@ -68,7 +68,6 @@ jobs:
           grant anon, authenticated, service_role to :"login";
           SQLGRANT
           docker pull "$image" >/dev/null
-          docker run --rm "$image" --version
           q <<'SQLFIXTURE'
           -- Synthetic fixture; no production or persistent data.
           insert into clubs(id,name) values
