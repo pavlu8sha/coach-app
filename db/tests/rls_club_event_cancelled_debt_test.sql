@@ -91,7 +91,9 @@ select is((public.club_event_pay(pg_temp.id('event'),pg_temp.id('partial'),30,'Ð
   0::numeric,'payment replay respects cancellation of entire event');
 select to_regprocedure('public.club_dues_home_branch()') is not null as with_branch \gset
 \if :with_branch
-select is((select count(*)::int from public.club_dues_home_branch() where kind='club_event'),0,'branch report also excludes the cancelled event');
+with snapshot as (select public.club_dues_home_branch() as v)
+select is((v->>'count')::int,jsonb_array_length(v->'rows'),'branch snapshot contains every counted row') from snapshot;
+select is((select count(*)::int from jsonb_array_elements(public.club_dues_home_branch()->'rows') x where x->>'kind'='club_event'),0,'branch report also excludes the cancelled event');
 \endif
 select pg_temp.actor('parent');
 select is((select count(*)::int from public.parent_dues() where kind='club_event'),0,'whole event excluded from parent dues');
