@@ -2,7 +2,7 @@
 -- Права проверяются на базе с привилегиями по умолчанию Supabase. Даты 2099: 2099-11-07 суббота (isodow 6), 2099-11-09 понедельник (1).
 begin;
 create extension if not exists pgtap;
-select plan(43);
+select plan(53);
 
 alter default privileges in schema public grant select, insert, update, delete on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
@@ -121,6 +121,36 @@ insert into pv2 select schedule_holiday_preview(array['00000000-0000-0000-0000-0
 select is((select (j->>'families')::int from pv2), 0, 'К-03: отменять нечего: получателей 0');
 select ok((select j->>'text' from pv2) is null, 'К-03: отменять нечего: текста нет');
 reset role;
+-- Контракты БД (docs/DB_CONTRACTS.md): вызов в обход экрана, чужой клуб, таблица
+select as_user('00000000-0000-0000-0000-0000000fc101');
+select throws_ok($$select schedule_holiday_set(array['00000000-0000-0000-0000-0000000fe001'::uuid], '2099-11-07', '2099-11-14', null, false)$$, '42501', null, '[public.schedule_holiday_set(uuid[],date,date,text,boolean)] direct');
+select throws_ok($$select schedule_holiday_preview(array['00000000-0000-0000-0000-0000000fe001'::uuid], '2099-11-07', '2099-11-14', null)$$, '42501', null, '[public.schedule_holiday_preview(uuid[],date,date,text)] direct');
+select throws_ok($$select schedule_holiday_clear(array['00000000-0000-0000-0000-0000000fe001'::uuid], '2099-11-07', '2099-11-15', false)$$, '42501', null, '[public.schedule_holiday_clear(uuid[],date,date,boolean)] direct');
+select throws_ok($$select 1 from public.schedule_day_changes$$, '42501', null, '[public.schedule_day_changes] rls');
+reset role;
+select throws_ok($$insert into public.schedule_day_changes (group_id, day, slot_id, cancelled, holiday) values ('00000000-0000-0000-0000-0000000fe001', '2099-11-07', '00000000-0000-0000-0000-0000000fffff', true, true)$$, '23503', null, '[public.schedule_day_changes] constraint');
+create temp table foreign_try (k text, state text);
+grant all on foreign_try to authenticated;
+create temp table before_foreign as select to_jsonb(c) j from public.schedule_day_changes c;
+create function pg_temp.try(k text, q text) returns void language plpgsql as $$ begin execute q; insert into foreign_try values (k, 'ok'); exception when others then insert into foreign_try values (k, sqlstate); end $$;
+select as_user('00000000-0000-0000-0000-0000000fa002');
+select pg_temp.try('set', $$select schedule_holiday_set(array['00000000-0000-0000-0000-0000000fe001'::uuid], '2099-11-07', '2099-11-15', null, true)$$);
+select pg_temp.try('preview', $$select schedule_holiday_preview(array['00000000-0000-0000-0000-0000000fe001'::uuid], '2099-11-07', '2099-11-15', null)$$);
+select pg_temp.try('clear', $$select schedule_holiday_clear(array['00000000-0000-0000-0000-0000000fe001'::uuid], '2099-11-07', '2099-11-15', true)$$);
+reset role;
+create temp view foreign_same as select not exists ((select j from before_foreign except select to_jsonb(c) from public.schedule_day_changes c) union all (select to_jsonb(c) from public.schedule_day_changes c except select j from before_foreign))
+  and (select count(*) from before_foreign) > 0 as ok;
+select ok((select state from foreign_try where k = 'set') = '42501' and (select ok from foreign_same), '[public.schedule_holiday_set(uuid[],date,date,text,boolean)] cross-club');
+select ok((select state from foreign_try where k = 'preview') = '42501' and (select ok from foreign_same), '[public.schedule_holiday_preview(uuid[],date,date,text)] cross-club');
+select ok((select state from foreign_try where k = 'clear') = '42501' and (select ok from foreign_same), '[public.schedule_holiday_clear(uuid[],date,date,boolean)] cross-club');
+-- администратор без клуба не может смешать группы двух клубов в одном запуске
+update users set club_id = null where id = '00000000-0000-0000-0000-0000000fa002';
+select as_user('00000000-0000-0000-0000-0000000fa002');
+select ok((select count(*) from pg_temp.foreign_try) = 3, 'контракты: три попытки чужого клуба записаны');
+select pg_temp.try('mixed', $$select schedule_holiday_set(array['00000000-0000-0000-0000-0000000fe001'::uuid, '00000000-0000-0000-0000-0000000fe009'::uuid], '2099-11-07', '2099-11-15', null, true)$$);
+reset role;
+select ok((select state from foreign_try where k = 'mixed') in ('22023', '42501') and (select ok from foreign_same), 'К-02: группы двух клубов в одном запуске отклонены');
+
 -- К-05 (рассылка включена): одно сообщение на семью на весь период
 insert into club_settings (club_id, key, value, scope) values ('00000000-0000-0000-0000-0000000fc001', 'schedule.notify', 'on', '');
 select as_user('00000000-0000-0000-0000-0000000fa001');
