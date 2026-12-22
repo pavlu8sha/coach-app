@@ -64,6 +64,8 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
   for f in db/migrations/*.sql; do
     # 0351 validates its exact full predecessor; deliberately incomplete fixtures stop before it.
     [ "$f" = db/migrations/0351_service_waive.sql ] && continue
+    # 0324 requires the exact complete diary prerequisites and canonical lease; unrelated partial fixtures omit it.
+    [ "$f" = db/migrations/0324_camp_diary.sql ] && continue
     if echo "$f" | grep -Eq "$skip"; then continue; fi
     $PSQL -q -v ON_ERROR_STOP=1 -d "$pdb" -f "$f" >/dev/null 2>&1 || { echo "not ok - preflight ($label): миграция $f не применилась"; fail=1; }
   done
