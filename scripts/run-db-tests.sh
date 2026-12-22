@@ -48,6 +48,8 @@ else
   echo "$pf" | grep -qxF '0176_consent_claim_check|t|APPLIED|applied' || { echo "$pf" | grep '^0176'; echo "not ok - preflight.sql: 0176 не в состоянии APPLIED/applied"; fail=1; }
 fi
 [ "$fail" = 0 ] && echo "ok - preflight.sql выполняется, статусы APPLIED/SUPERSEDED ($(printf '%s\n' "$pf" | grep -cE '\|APPLIED\|'))"
+echo "== db/tests/preflight_0180.sh"
+PSQL="$PSQL" db/tests/preflight_0180.sh || fail=1
 echo "== db/tests/migration_0317_coach_workspace.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0317_coach_workspace.sh || fail=1
 echo "== db/tests/migration_0318_coach_today.sh"
