@@ -1,3 +1,4 @@
+import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { useEffect, useRef, useState } from 'react';
 import { locationOptions, useBranchNames } from '../lib/branches';
 import { fmtDate } from '../lib/coach';
@@ -27,7 +28,6 @@ interface Form { template: string; id: string | null; category: string; spent_on
 /** Календарный день Asia/Tbilisi: по нему сервер проверяет дату расхода (0250), а не по часовому поясу устройства. */
 export const tbilisiToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tbilisi' });
 const PAGE = 50;
-const METHODS = ['Наличные', 'Перевод']; // значения из базы, подпись через tr()
 const ERR: [string, string][] = [
   ['bad amount', tr('Сумма должна быть больше нуля и не больше 10 000 000.')],
   ['bad date', tr('Дата не может быть в будущем или старше пяти лет.')],
@@ -262,7 +262,7 @@ export default function OwnerExpenses() {
                       <label className="field">{tr('Способ шаблона')}
                         <select value={tplForm.method} onChange={e => setTplForm({ ...tplForm, method: e.target.value })}>
                           <option value="">{tr('Не указан')}</option>
-                          {METHODS.map(m => <option key={m} value={m}>{tr(m)}</option>)}
+                          <PaymentMethodOptions />
                         </select>
                       </label>
                       <label className="field">{tr('Комментарий шаблона')}
@@ -351,7 +351,7 @@ export default function OwnerExpenses() {
                   <label className="field">{tr('Способ оплаты')}
                     <select value={form.method} onChange={e => setForm({ ...form, method: e.target.value })}>
                       <option value="">{tr('Не указан')}</option>
-                      {METHODS.map(m => <option key={m} value={m}>{tr(m)}</option>)}
+                      <PaymentMethodOptions />
                     </select>
                   </label>
                   <label className="field">{tr('Комментарий')}
