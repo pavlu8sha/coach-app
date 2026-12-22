@@ -52,3 +52,24 @@
 @media (hover: hover) and (min-width: 1100px) {
   .ks-bottomnav button:hover { background: var(--ks-primary-subtle, rgba(30, 80, 200, 0.06)); }
 }
+
+/* Only the parent payment screen: equal card tops without stretching closed Rules. */
+@media (min-width: 768px) {
+  .ks-parent-payments > .ks-payment-info-panel { align-self: start; margin-top: 0; }
+  .ks-parent-payments > details.ks-payment-info-panel { padding-top: 12px; }
+  .ks-parent-payments > details.ks-payment-info-panel > summary { padding-top: 0; }
+}
+
+/* Keep in sync with PAYMENT_TOUCH_LANDSCAPE. Preserve the normal document scroll
+   and the shell's bottom-nav/safe-area padding instead of adding a nested scroller. */
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  .page.ks-parent-payments {
+    display: block;
+    max-width: 560px;
+    padding-left: max(16px, env(safe-area-inset-left));
+    padding-right: max(16px, env(safe-area-inset-right));
+  }
+  .page.ks-parent-payments > section { display: block; }
+  .ks-parent-payments > details.ks-payment-info-panel { margin-top: 12px; padding-top: 4px; }
+  .ks-parent-payments > details.ks-payment-info-panel > summary { padding-top: 12px; }
+}

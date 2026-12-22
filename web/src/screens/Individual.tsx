@@ -1,3 +1,4 @@
+import { SectionTabs } from '../ui/SectionTabs';
 import { useEffect, useRef, useState } from 'react';
 import { useDirtyGuard } from '../nav';
 import { coachError, fmtDate, groupInOrder, hm, today } from '../lib/coach';
@@ -118,61 +119,62 @@ export default function Individual() {
   return (
     <main className="page">
       <h1>{tr('Индивидуальные')}</h1>
-      <Segmented wrap label={tr('Раздел')} value={tab} onChange={v => { setList(null); setDebts(null); setPayErr(null); setLimit(PAGE); setHasMore(false); setTab(v); }} items={[{ value: 'next', label: tr('Предстоящие') }, { value: 'past', label: tr('Прошедшие') }, { value: 'debt', label: tr('Долги') }, { value: 'lists', label: tr('Списки') }, { value: 'regular', label: tr('Постоянные') }, { value: 'templates', label: tr('Шаблоны') }, { value: 'cancel', label: tr('Отмены') }, { value: 'wave', label: tr('Первая волна') }]} />
-      <div style={{ height: 10 }} />
-      {tab === 'lists' && <IndSignupList />}
-      {tab === 'regular' && <IndRegulars />}
-      {tab === 'templates' && <IndTemplates />}
-      {tab === 'cancel' && <BookingCancellations />}
-      {tab === 'wave' && <FirstWave />}
-      {tab === 'debt' && (
-        <>
-          <div className="two">
-            <label className="field">{tr('Способ оплаты')}<select ref={methodRef} value={method} aria-invalid={payErr !== null && !method} aria-describedby={payErr && !method ? 'pay-method-err' : undefined} onChange={e => { setMethod(e.target.value); if (e.target.value) setPayErr(null); }}><option value="">{tr('Выберите способ')}</option>{METHODS.map(m => <option key={m}>{m}</option>)}</select></label>
-            <label className="field">{tr('Дата платежа')}<input type="date" value={payDate} max={today()} onChange={e => e.target.value && setPayDate(e.target.value)} /></label>
-          </div>
-          {payErr && <p id="pay-method-err" className="error" role="alert">{payErr}</p>}
-        </>
-      )}
-      {(tab === 'next' || tab === 'past') && debtTotal && debtTotal.n > 0 && (
-        <ListRow title={tr('Должники')} sub={[tr('Игроков: {n}', { n: debtTotal.n })]} end={<Pill tone="danger" dot>{gel(debtTotal.sum)}</Pill>} onClick={() => { setList(null); setDebts(null); setLimit(PAGE); setHasMore(false); setTab('debt'); }} />
-      )}
-      {(tab === 'next' || tab === 'past') && <button type="button" className="ks-btn" onClick={() => nav.push('new')}>{tr('Новое занятие')}</button>}
-      {tab === 'lists' || tab === 'regular' || tab === 'templates' || tab === 'cancel' || tab === 'wave' ? null : tab === 'debt' ? (
-        !debts ? <Loading /> : byPlayer.size === 0 ? (
-          <EmptyState icon="users" title={tr('Долгов нет')} text={tr('Все записанные на прошедшие занятия оплатили.')} />
+      <SectionTabs wrap label={tr('Раздел')} value={tab} onChange={v => { setList(null); setDebts(null); setPayErr(null); setLimit(PAGE); setHasMore(false); setTab(v); }} items={[{ value: 'next', label: tr('Предстоящие') }, { value: 'past', label: tr('Прошедшие') }, { value: 'debt', label: tr('Долги') }, { value: 'lists', label: tr('Списки') }, { value: 'regular', label: tr('Постоянные') }, { value: 'templates', label: tr('Шаблоны') }, { value: 'cancel', label: tr('Отмены') }, { value: 'wave', label: tr('Первая волна') }]}>
+        <div style={{ height: 10 }} />
+        {tab === 'lists' && <IndSignupList />}
+        {tab === 'regular' && <IndRegulars />}
+        {tab === 'templates' && <IndTemplates />}
+        {tab === 'cancel' && <BookingCancellations />}
+        {tab === 'wave' && <FirstWave />}
+        {tab === 'debt' && (
+          <>
+            <div className="two">
+              <label className="field">{tr('Способ оплаты')}<select ref={methodRef} value={method} aria-invalid={payErr !== null && !method} aria-describedby={payErr && !method ? 'pay-method-err' : undefined} onChange={e => { setMethod(e.target.value); if (e.target.value) setPayErr(null); }}><option value="">{tr('Выберите способ')}</option>{METHODS.map(m => <option key={m}>{m}</option>)}</select></label>
+              <label className="field">{tr('Дата платежа')}<input type="date" value={payDate} max={today()} onChange={e => e.target.value && setPayDate(e.target.value)} /></label>
+            </div>
+            {payErr && <p id="pay-method-err" className="error" role="alert">{payErr}</p>}
+          </>
+        )}
+        {(tab === 'next' || tab === 'past') && debtTotal && debtTotal.n > 0 && (
+          <ListRow title={tr('Должники')} sub={[tr('Игроков: {n}', { n: debtTotal.n })]} end={<Pill tone="danger" dot>{gel(debtTotal.sum)}</Pill>} onClick={() => { setList(null); setDebts(null); setLimit(PAGE); setHasMore(false); setTab('debt'); }} />
+        )}
+        {(tab === 'next' || tab === 'past') && <button type="button" className="ks-btn" onClick={() => nav.push('new')}>{tr('Новое занятие')}</button>}
+        {tab === 'lists' || tab === 'regular' || tab === 'templates' || tab === 'cancel' || tab === 'wave' ? null : tab === 'debt' ? (
+          !debts ? <Loading /> : byPlayer.size === 0 ? (
+            <EmptyState icon="users" title={tr('Долгов нет')} text={tr('Все записанные на прошедшие занятия оплатили.')} />
+          ) : (
+            [...byPlayer.entries()].sort((a, b) => a[1].name.localeCompare(b[1].name, 'ru')).map(([id, v]) => (
+              <details className="ks-group" key={id}>
+                <summary><div className="ks-line"><b style={{ overflowWrap: 'anywhere' }}>{v.name}</b><Pill tone="danger" dot>{gel(v.sum)}</Pill></div></summary>
+                {[...v.rows].sort((a, b) => a.individual_sessions.starts_at.localeCompare(b.individual_sessions.starts_at)).map(d => (
+                  <div className="ks-line" key={d.session_id} style={{ marginTop: 8 }}>
+                    <span style={{ flex: 1, minWidth: 0 }}>{title(d.individual_sessions)}{d.individual_sessions.topic ? ` · ${d.individual_sessions.topic}` : ''}<br /><span className="muted">{gel(Number(d.amount))}</span></span>
+                    <button type="button" className="ks-btn secondary sm" disabled={paying === d.session_id + d.player_id} aria-label={tr('Принять оплату: {name}, {x}', { name: v.name, x: title(d.individual_sessions) })} onClick={() => void payDebt(d)}>{tr('Оплачено')}</button>
+                  </div>
+                ))}
+              </details>
+            ))
+          )
+        ) : !list ? (
+          <Loading />
+        ) : list.length === 0 ? (
+          <EmptyState icon="users" title={tr('Занятий нет')} text={tab === 'next' ? tr('Создайте занятие кнопкой выше.') : tr('Прошедших занятий пока нет.')} />
         ) : (
-          [...byPlayer.entries()].sort((a, b) => a[1].name.localeCompare(b[1].name, 'ru')).map(([id, v]) => (
-            <details className="ks-group" key={id}>
-              <summary><div className="ks-line"><b style={{ overflowWrap: 'anywhere' }}>{v.name}</b><Pill tone="danger" dot>{gel(v.sum)}</Pill></div></summary>
-              {[...v.rows].sort((a, b) => a.individual_sessions.starts_at.localeCompare(b.individual_sessions.starts_at)).map(d => (
-                <div className="ks-line" key={d.session_id} style={{ marginTop: 8 }}>
-                  <span style={{ flex: 1, minWidth: 0 }}>{title(d.individual_sessions)}{d.individual_sessions.topic ? ` · ${d.individual_sessions.topic}` : ''}<br /><span className="muted">{gel(Number(d.amount))}</span></span>
-                  <button type="button" className="ks-btn secondary sm" disabled={paying === d.session_id + d.player_id} aria-label={tr('Принять оплату: {name}, {x}', { name: v.name, x: title(d.individual_sessions) })} onClick={() => void payDebt(d)}>{tr('Оплачено')}</button>
-                </div>
-              ))}
-            </details>
-          ))
-        )
-      ) : !list ? (
-        <Loading />
-      ) : list.length === 0 ? (
-        <EmptyState icon="users" title={tr('Занятий нет')} text={tab === 'next' ? tr('Создайте занятие кнопкой выше.') : tr('Прошедших занятий пока нет.')} />
-      ) : (
-        <>
-          {groupInOrder(list, s => dayOf(s.starts_at)).map(([day, items]) => (
-            <details className="ks-group" key={day}>
-              <summary><div className="ks-line"><b>{fmtDate(day)}</b><span className="muted">{tr('{itemsN} зан.', { itemsN: items.length })}</span></div></summary>
-              {items.map(s => {
-                const paid = s.individual_bookings.filter(b => b.paid).length;
-                return <ListRow key={s.id} avatar={s.goalkeepers ? tr('В') : tr('И')} title={title(s)} sub={[s.topic ?? tr('без темы'), tr('Записано: {individual_bookingsN}, оплатили: {paid}', { individual_bookingsN: s.individual_bookings.length, paid })]} end={paid > 0 ? <Pill tone="success">{gel(s.individual_bookings.filter(b => b.paid).reduce((a, b) => a + Number(b.amount), 0))}</Pill> : undefined} onClick={() => nav.push('session', { id: s.id })} />;
-              })}
-            </details>
-          ))}
-          {hasMore && <button type="button" className="ks-btn secondary" onClick={() => setLimit(n => n + PAGE)}>{tr('Показать еще')}</button>}
-        </>
-      )}
-      {confirmDialog}
+          <>
+            {groupInOrder(list, s => dayOf(s.starts_at)).map(([day, items]) => (
+              <details className="ks-group" key={day}>
+                <summary><div className="ks-line"><b>{fmtDate(day)}</b><span className="muted">{tr('{itemsN} зан.', { itemsN: items.length })}</span></div></summary>
+                {items.map(s => {
+                  const paid = s.individual_bookings.filter(b => b.paid).length;
+                  return <ListRow key={s.id} avatar={s.goalkeepers ? tr('В') : tr('И')} title={title(s)} sub={[s.topic ?? tr('без темы'), tr('Записано: {individual_bookingsN}, оплатили: {paid}', { individual_bookingsN: s.individual_bookings.length, paid })]} end={paid > 0 ? <Pill tone="success">{gel(s.individual_bookings.filter(b => b.paid).reduce((a, b) => a + Number(b.amount), 0))}</Pill> : undefined} onClick={() => nav.push('session', { id: s.id })} />;
+                })}
+              </details>
+            ))}
+            {hasMore && <button type="button" className="ks-btn secondary" onClick={() => setLimit(n => n + PAGE)}>{tr('Показать еще')}</button>}
+          </>
+        )}
+        {confirmDialog}
+      </SectionTabs>
     </main>
   );
 }

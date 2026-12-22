@@ -1,13 +1,16 @@
+import { SectionTabs } from '../ui/SectionTabs';
 import { useEffect, useMemo, useState } from 'react';
 import { coachError, fmtShort, hm, isoDow, today } from '../lib/coach';
 import { supabase } from '../lib/supabase';
-import { EmptyState, Pill, Segmented } from '../ui/components';
+import { EmptyState, Pill } from '../ui/components';
 import { Failure, Loading } from './Message';
 import { monthPeriod, StaffGames, StaffStats } from './TrainerStaff';
 import { useNavState } from '../nav';
 import { tr } from '../i18n';
+import { splitCoaches as planCoaches, trainerLabel, useTrainerOptions } from '../lib/trainerOptions';
+import TrainerNamesError from '../ui/TrainerNamesError';
 
-interface Slot { weekday: number; starts_at: string; ends_at: string | null; location: string | null; coaches: string | null; kind: string; source_key: string }
+interface Slot { weekday: number; starts_at: string; ends_at: string | null; location: string | null; coaches: string | null; kind: string; source_key: string | null; groups?: { name: string } | null }
 interface Log { id: string; held_on: string; coach: string; location: string | null; group_label: string; kind: string; starts_at: string | null; ends_at: string | null; hours: number | null; held: boolean }
 interface Item { label: string; kind: string; start: string | null; end: string | null; loc: string | null; plan: string[]; rows: Log[] }
 
@@ -22,7 +25,8 @@ const monthName = (ym: string) => {
 };
 // До применения миграции 0079 база отдает тренеру пустой журнал без ошибки, поэтому пустой экран объясняем.
 const EMPTY_HINT = tr(' Если тренировки были, а журнал пуст, доступ тренерам еще не открыт в базе (миграция 0079): сообщите администратору.');
-const planCoaches = (s: string | null) => (s ?? '').split(/[,;]/).map(x => x.trim()).filter(Boolean);
+// Ключ импорта «день|время|группа»; у тренировки, добавленной в приложении, ключа нет: берем название группы.
+const slotLabel = (x: Slot) => x.source_key?.split('|')[2] || x.groups?.name || '';
 
 type Tab = 'day' | 'month' | 'games' | 'stats';
 
@@ -32,8 +36,9 @@ export default function TrainerLog({ readOnly = false }: { readOnly?: boolean })
   return (
     <main className="page">
       <h1>{readOnly ? tr('Учет') : tr('Учет тренеров')}</h1>
-      <Segmented label={tr('Раздел')} value={tab} onChange={setTab} items={[{ value: 'day', label: tr('День') }, { value: 'month', label: tr('Месяц') }, { value: 'games', label: tr('Игры') }, { value: 'stats', label: tr('Статистика') }]} />
-      {tab === 'day' ? <Day readOnly={readOnly} /> : tab === 'month' ? <Month readOnly={readOnly} /> : <StaffMonth tab={tab} readOnly={readOnly} />}
+      <SectionTabs label={tr('Раздел')} value={tab} onChange={setTab} items={[{ value: 'day', label: tr('День') }, { value: 'month', label: tr('Месяц') }, { value: 'games', label: tr('Игры') }, { value: 'stats', label: tr('Статистика') }]}>
+        {tab === 'day' ? <Day readOnly={readOnly} /> : tab === 'month' ? <Month readOnly={readOnly} /> : <StaffMonth tab={tab} readOnly={readOnly} />}
+      </SectionTabs>
     </main>
   );
 }
@@ -42,7 +47,9 @@ function Day({ readOnly }: { readOnly: boolean }) {
   const [date, setDate] = useNavState('tl.date', today());
   const [slots, setSlots] = useState<Slot[] | null>(null);
   const [logs, setLogs] = useState<Log[] | null>(null);
-  const [known, setKnown] = useState<string[]>([]);
+  const [logged, setLogged] = useState<string[]>([]);
+  const names = useTrainerOptions(!readOnly);
+  const known = names.options ? names.options.map(o => o.name) : logged;
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
@@ -54,14 +61,14 @@ function Day({ readOnly }: { readOnly: boolean }) {
 
   useEffect(() => {
     void (async () => {
-      const s = await supabase.from('weekly_schedule').select('weekday, starts_at, ends_at, location, coaches, kind, source_key').eq('weekday', isoDow(date));
+      const s = await supabase.from('weekly_schedule').select('weekday, starts_at, ends_at, location, coaches, kind, source_key, groups(name)').eq('weekday', isoDow(date));
       if (s.error) return setError(errText(s.error.message));
       const l = await supabase.from('training_log').select('id, held_on, coach, location, group_label, kind, starts_at, ends_at, hours, held').eq('held_on', date).order('starts_at');
       if (l.error) return setError(errText(l.error.message));
       const k = await supabase.from('training_log').select('coach').order('held_on', { ascending: false }).limit(1000);
-      setSlots((s.data ?? []) as Slot[]);
+      setSlots((s.data ?? []) as unknown as Slot[]);
       setLogs(((l.data ?? []) as Log[]).map(x => ({ ...x, hours: x.hours === null ? null : Number(x.hours) })));
-      setKnown([...new Set([...((k.data ?? []) as { coach: string }[]).map(x => x.coach), ...((s.data ?? []) as Slot[]).flatMap(x => planCoaches(x.coaches))])].sort((a, b) => a.localeCompare(b, 'ru')));
+      setLogged([...new Set([...((k.data ?? []) as { coach: string }[]).map(x => x.coach), ...((s.data ?? []) as unknown as Slot[]).flatMap(x => planCoaches(x.coaches))])].sort((a, b) => a.localeCompare(b, 'ru')));
     })();
   }, [date, reload]);
 
@@ -72,7 +79,7 @@ function Day({ readOnly }: { readOnly: boolean }) {
     // а все записи журнала этого названия подтягиваются к ней, чтобы проведенная тренировка не осталась рядом с «Не отмечена».
     const byLabel = new Map<string, Slot[]>();
     slots.forEach(x => {
-      const label = x.source_key.split('|')[2] ?? '';
+      const label = slotLabel(x);
       if (label) byLabel.set(label, [...(byLabel.get(label) ?? []), x]);
     });
     byLabel.forEach((list, label) => {
@@ -111,6 +118,7 @@ function Day({ readOnly }: { readOnly: boolean }) {
     <>
       <label className="field" style={{ marginBottom: 12 }}>{tr('Дата')}<input type="date" value={date} onChange={e => { setSlots(null); setLogs(null); setDate(e.target.value); }} /></label>
       {msg && <p className="error">{msg}</p>}
+      {names.error && <TrainerNamesError text={names.error} onRetry={names.retry} />}
       {!slots || !logs ? <Loading /> : items.length === 0 ? (
         <EmptyState icon="users" title={tr('Тренировок нет')} text={tr('В этот день нет занятий по расписанию и записей в журнале.') + (readOnly ? EMPTY_HINT : '')} />
       ) : items.map(orig => {
@@ -136,7 +144,7 @@ function Day({ readOnly }: { readOnly: boolean }) {
         return (
           <div className="ks-card" key={k}>
             <div className="ks-line ks-head-badge"><b>{it.label}<span style={{ display: 'block', fontWeight: 600, fontSize: '0.92em', whiteSpace: 'nowrap' }}>{it.start}{it.end ? `–${it.end}` : ''}</span></b><span><Pill tone={held.length ? 'success' : 'neutral'} dot>{held.length ? tr('Проведена') : tr('Не отмечена')}</Pill></span></div>
-            <div className="ks-muted" style={{ fontSize: 13 }}>{it.kind}{it.loc ? ` · ${it.loc}` : ''}{!held.length && it.plan.length ? tr(' · по плану: {x}', { x: it.plan.join(', ') }) : ''}</div>
+            <div className="ks-muted" style={{ fontSize: 13 }}>{tr(it.kind)}{it.loc ? ` · ${it.loc}` : ''}{!held.length && it.plan.length ? tr(' · по плану: {x}', { x: it.plan.join(', ') }) : ''}</div>
             {!readOnly && <button type="button" className="ks-btn secondary sm" style={{ marginTop: 8 }} onClick={() => (editKey === k ? setEditKey(null) : startEdit())}>{editKey === k ? tr('Свернуть') : tr('Изменить время, место') + (held.length ? '' : tr(', тренеров'))}</button>}
             {!readOnly && editKey === k && (
               <div style={{ marginTop: 8 }}>
@@ -150,7 +158,7 @@ function Day({ readOnly }: { readOnly: boolean }) {
                     <p className="ks-label">{tr('Кто проводит')}</p>
                     <div className="ks-actions" style={{ flexWrap: 'wrap' }}>
                       {[...new Set([...known, ...form.coaches])].sort((a, b) => a.localeCompare(b, 'ru')).map(n => (
-                        <button type="button" key={n} className={form.coaches.includes(n) ? 'ks-btn sm' : 'ks-btn secondary sm'} aria-pressed={form.coaches.includes(n)} onClick={() => setForm({ ...form, coaches: form.coaches.includes(n) ? form.coaches.filter(c => c !== n) : [...form.coaches, n] })}>{n}</button>
+                        <button type="button" key={n} className={form.coaches.includes(n) ? 'ks-btn sm' : 'ks-btn secondary sm'} aria-pressed={form.coaches.includes(n)} onClick={() => setForm({ ...form, coaches: form.coaches.includes(n) ? form.coaches.filter(c => c !== n) : [...form.coaches, n] })}>{trainerLabel(n, names.options)}</button>
                       ))}
                     </div>
                   </>
@@ -173,7 +181,7 @@ function Day({ readOnly }: { readOnly: boolean }) {
                     <span style={{ display: 'flex', gap: 6, marginTop: 4 }}>
                       <select className="ks-select" style={{ minHeight: 40, flex: 1, minWidth: 0, marginBottom: 0 }} aria-label={tr('Заменить тренера {coach}', { coach: r.coach })} value="" disabled={busy === r.id} onChange={e => e.target.value && void run(r.id, () => supabase.rpc('tl_replace_coach', { i: r.id, new_coach: e.target.value }))}>
                         <option value="">{tr('Заменить…')}</option>
-                        {known.filter(n => n !== r.coach).map(n => <option key={n}>{n}</option>)}
+                        {known.filter(n => n !== r.coach).map(n => <option key={n} value={n}>{trainerLabel(n, names.options)}</option>)}
                       </select>
                       <button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} disabled={busy === r.id} onClick={() => void run(r.id, () => supabase.rpc('tl_set_held', { i: r.id, is_held: false }))}>{tr('Снять')}</button>
                     </span>
@@ -181,7 +189,7 @@ function Day({ readOnly }: { readOnly: boolean }) {
                 ))}
                 <select className="ks-select" aria-label={tr('Добавить тренера')} style={{ marginTop: 8, marginBottom: 0 }} value="" disabled={busy === k} onChange={e => e.target.value && void run(k, () => supabase.rpc('tl_add', { d: date, coach: e.target.value, label: it.label, kind: it.kind, st: it.start, en: it.end, loc: it.loc, is_held: true }))}>
                   <option value="">{tr('Добавить тренера…')}</option>
-                  {known.filter(n => !held.some(r => r.coach === n)).map(n => <option key={n}>{n}</option>)}
+                  {known.filter(n => !held.some(r => r.coach === n)).map(n => <option key={n} value={n}>{trainerLabel(n, names.options)}</option>)}
                 </select>
               </>
             )}

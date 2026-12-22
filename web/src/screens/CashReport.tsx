@@ -147,7 +147,7 @@ export default function CashReport() {
         <>
           <h2 className="ks-list-head"><span>{from === to ? fmtDate(from) : `${fmtDate(from)} — ${fmtDate(to)}`}</span><span>{gel(shown.total)}</span></h2>
           <div className="ks-tiles">
-            {shown.by_method.map(m => <div key={m.method} className="ks-tile"><b>{m.method}</b>{gel(m.sum)}</div>)}
+            {shown.by_method.map(m => <div key={m.method} className="ks-tile"><b>{m.method ? tr(m.method) : tr('Способ не указан')}</b>{gel(m.sum)}</div>)}
           </div>
 
           <h2 className="ks-list-head"><span>{tr('По сотрудникам')}</span></h2>

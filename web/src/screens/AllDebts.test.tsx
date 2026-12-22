@@ -33,7 +33,7 @@ describe('«Все долги» (администратор)', () => {
     expect(fake.rpcCalls('club_dues')).toHaveLength(1);
     const names = screen.getAllByText(/Иванов Петр|Сидоров Ян|Ушедший Игрок/).map(e => e.textContent);
     expect(names).toEqual(['Иванов Петр', 'Сидоров Ян', 'Ушедший Игрок']);
-    expect(screen.getByText('Ушел')).toBeInTheDocument();
+    expect(screen.getByText('Бывший')).toBeInTheDocument();
   });
 
   it('раскрывает обязательства игрока: что, сколько внесено и остаток', async () => {

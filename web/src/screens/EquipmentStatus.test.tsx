@@ -78,8 +78,8 @@ describe('Экипировка: статусы заказов (#240)', () => {
     await waitFor(() => expect(ta).toHaveValue('Старый текст'));
     fireEvent.change(ta, { target: { value: 'Новый текст' } });
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
-    await waitFor(() => expect(fake.writes('club_settings', 'upsert')).toEqual([
-      { club_id: 'c1', key: 'equipment.required_text', scope: '', value: 'Новый текст', updated_at: expect.any(String) },
+    await waitFor(() => expect(fake.rpcCalls('club_setting_write')).toEqual([
+      { expected_club: 'c1', setting_key: 'equipment.required_text', setting_scope: '', setting_value: 'Новый текст' },
     ]));
   });
 

@@ -35,8 +35,11 @@ export class RequestKey {
   clear(): void { this.cur = null; }
 }
 
-export async function payFee(p: FeePayInput, req: string): Promise<FeePayResult> {
-  const r = await supabase.rpc(p.kind === 'match' ? 'match_pay_req' : 'event_pay_req', {
+type FeeRpc = (name: string, args: Record<string, unknown>) => PromiseLike<{ error: { message: string } | null; data: unknown }>;
+const defaultFeeRpc: FeeRpc = (name, args) => supabase.rpc(name, args);
+
+export async function payFee(p: FeePayInput, req: string, rpc: FeeRpc = defaultFeeRpc): Promise<FeePayResult> {
+  const r = await rpc(p.kind === 'match' ? 'match_pay_req' : 'event_pay_req', {
     req, [p.kind === 'match' ? 'm' : 't']: p.target, ids: p.ids, amt: p.amt, d: p.d, mth: p.mth, cmt: p.cmt,
   });
   if (r.error) return { error: r.error, duplicate: false, paid: 0 };
