@@ -1,13 +1,35 @@
--- Откат 0394: вернуть тела parent_dues и parent_dues_with_payment_status из 0351 (гость, закрытый без оплаты, снова считается долгом на полную сумму).
--- Откат нужен только вместе с откатом 0351 (rollback-0351 ждёт тела 0351): сначала этот файл, затем rollback-0351-service-waive.sql. Данные не меняются.
+-- 0406: гостевое доп. посещение («Доп. посещение: U11»), закрытое без оплаты, не долг у родителя. Условия приёмки: docs/GUEST_VISIT_WAIVED_DEBT_ACCEPTANCE.md.
+-- Находка Павла 22.12.2026 (Starostenko Timofey): у админа «Закрыто без оплаты» (session_guest_discount(..., 0, причина), 0221: paid = true, paid_amount = 0,
+-- amount остаётся ценой визита), а родитель видел «К оплате: 15 ₾». Ветка visit в parent_dues и parent_dues_with_payment_status считала долг как amount - paid_amount.
+--  * parent_dues, parent_dues_with_payment_status: у гостя с paid и paid_amount = 0 при amount > 0 долг 0; во втором ещё waived = amount
+--    (родитель видит «Закрыто без оплаты: N ₾», как у доп. тренировок и визитов за плату из 0351). Остальные ветки, колонки и права без изменений.
+--  * Данные не меняются: у уже закрытых гостей долг уходит сам. Список затронутых: db/ops/readonly-guest-visit-closed-free.sql.
+-- Тела взяты из текущих определений (pg_get_functiondef на базе со всеми миграциями до 0386; оба тела последний раз менялись в 0351, grep -lEi "function +(public\.)?parent_dues(_with_payment_status)? *\(" db/migrations/*.sql)
+-- и изменены только перечисленным выше. Откат: db/ops/rollback-0406-guest-visit-waived-debt.sql. Применять в SQL Editor целиком, сначала db/ops/preflight.sql.
 begin;
-do $rb0394$
+set local lock_timeout = '4s';
+set local statement_timeout = '45s';
+set local search_path = public, pg_temp;
+
+do $guard0406$
+declare bad text;
 begin
-  if (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.parent_dues()'), to_regprocedure('public.parent_dues_with_payment_status()'))
-        and position('g.paid_amount = 0 and g.amount > 0' in p.prosrc) > 0) <> 2 then
-    raise exception 'rollback 0394 refused: 0394 is not installed (bodies differ)' using errcode = '55000';
+  select string_agg(w.sig, ', ' order by w.sig) into bad
+  from (values
+    ('public.parent_dues()', '6d01945ee043382d652fd6167c8fdbb343c39192ffce16ce9272688524b7af40'),
+    ('public.parent_dues_with_payment_status()', 'd64f191d6b9308a00f48a177bb1dd1cd9cdcda40e64239112380c18b61d00039')
+  ) as w(sig, old_sha)
+  left join pg_proc p on p.oid = to_regprocedure(w.sig)
+  where p.oid is null
+     or encode(sha256(convert_to(replace(p.prosrc, chr(13), ''), 'UTF8')), 'hex') is distinct from w.old_sha
+     or not p.prosecdef
+     or p.proconfig is distinct from array['search_path=public, pg_temp']
+     or not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+     or has_function_privilege('anon', p.oid, 'EXECUTE');
+  if bad is not null then
+    raise exception '0406: required function bodies differ from 0351 (apply 0351 first, or the functions were changed later): %', bad using errcode = '55000';
   end if;
-end $rb0394$;
+end $guard0406$;
 
 CREATE OR REPLACE FUNCTION public.parent_dues()
  RETURNS TABLE(player_id uuid, kind text, title text, on_date date, due numeric, paid numeric, debt numeric)
@@ -50,7 +72,7 @@ begin
   union all
   select g.player_id, 'visit'::text, 'Доп. посещение: ' || gr.name, tbilisi_day(s.starts_at), g.amount,
          case when g.paid then coalesce(g.paid_amount, g.amount) else 0 end,
-         case when g.paid then greatest(g.amount - coalesce(g.paid_amount, g.amount), 0) else g.amount end
+         case when g.paid and g.paid_amount = 0 and g.amount > 0 then 0 when g.paid then greatest(g.amount - coalesce(g.paid_amount, g.amount), 0) else g.amount end
   from session_guests g join sessions s on s.id = g.session_id join groups gr on gr.id = s.group_id join kids k on k.pid = g.player_id
   where tbilisi_day(s.starts_at) <= today
   union all
@@ -145,8 +167,9 @@ begin
   union all
   select g.player_id, 'visit'::text, 'Доп. посещение: ' || gr.name, tbilisi_day(s.starts_at), g.amount,
          case when g.paid then coalesce(g.paid_amount, g.amount) else 0 end,
-         case when g.paid then greatest(g.amount - coalesce(g.paid_amount, g.amount), 0) else g.amount end,
-         pm.confirmed, case when pm.n = 0 and g.paid then greatest(coalesce(g.paid_amount, g.amount), 0) else 0 end, 0::numeric
+         case when g.paid and g.paid_amount = 0 and g.amount > 0 then 0 when g.paid then greatest(g.amount - coalesce(g.paid_amount, g.amount), 0) else g.amount end,
+         pm.confirmed, case when pm.n = 0 and g.paid then greatest(coalesce(g.paid_amount, g.amount), 0) else 0 end,
+         case when g.paid and g.paid_amount = 0 and g.amount > 0 then g.amount else 0 end
   from session_guests g join sessions s on s.id = g.session_id join groups gr on gr.id = s.group_id join kids k on k.pid = g.player_id
   left join lateral (
     select count(*) n, greatest(coalesce(sum(x.amount), 0), 0) confirmed from service_payments x
@@ -210,5 +233,15 @@ begin
     and (coalesce(pt.individual_price, e.base_price) > 0 or coalesce(pm.amt, 0) > 0)
   order by 4 desc;
 end $function$;
+
+do $check0406$
+begin
+  if (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.parent_dues()'), to_regprocedure('public.parent_dues_with_payment_status()'))
+        and p.prosecdef and p.proconfig = array['search_path=public, pg_temp']
+        and position('g.paid_amount = 0 and g.amount > 0' in p.prosrc) > 0
+        and has_function_privilege('authenticated', p.oid, 'EXECUTE') and not has_function_privilege('anon', p.oid, 'EXECUTE')) <> 2 then
+    raise exception '0406: result check failed' using errcode = '55000';
+  end if;
+end $check0406$;
 
 commit;

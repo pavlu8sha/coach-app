@@ -1,4 +1,4 @@
-# Гостевой визит, закрытый без оплаты, не должен быть долгом у родителя (миграция 0394)
+# Гостевой визит, закрытый без оплаты, не должен быть долгом у родителя (миграция 0406)
 
 Находка Павла 22.12.2026: у Starostenko Timofey (U10-A) админ в «Отметки → Доп. посещения» (тренировка U11, 21.12) закрыл визит кнопкой «Без оплаты» (`session_guest_discount(..., 0, причина)`, 0221), а родитель в «Оплата» видит «К оплате: 15 ₾».
 
@@ -18,5 +18,5 @@
 
 ## Проверки
 
-`db/tests/rls_guest_visit_waived_debt_test.sql` (красный на master до 0394), строка preflight 0394, полный `scripts/run-db-tests.sh`.
+`db/tests/rls_guest_visit_waived_debt_test.sql` (красный на master до 0406), строка preflight 0406, полный `scripts/run-db-tests.sh`.
 Предпросмотр на проде: `db/ops/readonly-guest-visit-closed-free.sql`.
