@@ -16,7 +16,7 @@ jobs:
         run: |
           set -euo pipefail
           cp .github/proofs/0316-postgrest-exact-proof.sh /tmp/0316-postgrest-exact-proof.sh
-          echo '19817c0955c6791615a9344c12f9b1b985a095c9ceb8d1507fe3d6bb9397d599  /tmp/0316-postgrest-exact-proof.sh' | sha256sum -c -
+          echo '1f8eebb5b59ae4cd86b9be729dc797fa87ab6671b019483b0f48e893a9eb3c3e  /tmp/0316-postgrest-exact-proof.sh' | sha256sum -c -
       - uses: actions/checkout@v4
         with:
           ref: 4472de48977ee29098e7b5d0a92c46c2b03e8944

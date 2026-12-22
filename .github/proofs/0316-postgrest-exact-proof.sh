@@ -73,8 +73,15 @@ def call(path,body=None,actor=None,role='authenticated'):
         with urllib.request.urlopen(req,timeout=10) as res:
             return res.status,json.load(res)
     except urllib.error.HTTPError as exc: return exc.code,json.load(exc)
+def notification_snapshot():
+    # Entire disposable queue, including state, body, lease and all other columns.
+    # Do not print any notification contents: compare only a count and digest.
+    return sql("select count(*)::text || '|' || md5(coalesce(jsonb_agg(to_jsonb(n) order by n.id)::text,'[]')) from public.notifications n")
 def contact(action='status',p=20,who=10,role='authenticated',**kwargs):
-    return call('/rpc/player_manual_telegram_contact',{'p_player':uid(p),'p_action':action,**kwargs},who,role)
+    before=notification_snapshot()
+    result=call('/rpc/player_manual_telegram_contact',{'p_player':uid(p),'p_action':action,**kwargs},who,role)
+    assert notification_snapshot()==before, f'manual contact {action} changed notification queue'
+    return result
 def ok(r,state=None):
     assert r[0]==200,r
     if state is not None: assert r[1].get('state')==state,r
@@ -92,6 +99,9 @@ def noaddress(r):
     value=ok(r); assert 'username' not in value,value
     return value
 def done(label): print('ok - '+label,flush=True)
+# 0031 coach_groups_notify legitimately enqueues one coach_assigned fixture notice.
+assert sql(f"select count(*) from public.notifications where user_id='{uid(12)}' and kind='coach_assigned'")=='1'
+assert sql("select count(*) from public.notifications where state='sent' or sent_at is not null")=='0'
 # No permission for no auth, service role, other club/admin, coach, parent or ungrouped.
 denied(contact(who=None)); denied(contact(who=10,role='service_role'))
 for who in (11,12,13): forbidden(contact('open',who=who))
@@ -147,6 +157,6 @@ ok(confirm(previous),'blocked'); forbidden(contact('revoke',who=11))
 ok(contact('revoke'),'revoked')
 assert sql(f"select username is null and revoked_at is not null from public.player_manual_telegram where player_id='{uid(20)}'")=='t'
 assert sql("select count(*) from public.audit_log where action like 'parent_telegram.%' and (before::text ilike '%Synthetic699Proof%' or after::text ilike '%Synthetic699Proof%')")=='0'
-assert sql("select count(*) from public.notifications")=='0'
-done('consent withdrawal, revoke, audit privacy, no notification')
+assert sql("select count(*) from public.notifications where state='sent' or sent_at is not null")=='0'
+done('consent withdrawal, revoke, audit privacy, entire notification queue unchanged for every manual RPC; no sends')
 PY
