@@ -8,18 +8,32 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const BASE = process.env.BACKUP_IT_PG_URL;
+if (BASE && !/^postgres(ql)?:\/\/([^@/]*@)?(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?$/.test(BASE)) {
+  throw new Error('Backup integration requires its own local synthetic PostgreSQL connection');
+}
 const has = cmd => spawnSync('bash', ['-c', `command -v ${cmd}`]).status === 0;
 const skip = !BASE ? 'BACKUP_IT_PG_URL не задан'
   : !['pg_dump', 'psql', 'pg_restore', 'age', 'age-keygen'].every(has) ? 'нет pg_dump/psql/pg_restore/age' : false;
 
 const rnd = Math.random().toString(16).slice(2, 8);
 const SRC = `kickstart_it_src_${rnd}`;
+const PRE = `kickstart_it_pre_${rnd}`;
+const MIGRATION = 'db/migrations/0351_service_waive.sql';
+const canonical = /create function public\.service_waive_state\(/.test(fs.readFileSync(path.join(ROOT, MIGRATION), 'utf8'));
+const waiverSkip = skip || (!canonical && '0351 canonical migration pending; legacy refusal tested separately');
 const BYSTANDERS = ['kickstart_restore_check', `kickstart_restore_check_bystander_${rnd}`];
 let tmp, key, recipient;
+const player = '35000000-0000-0000-0000-000000000031';
+const extra = '35000000-0000-0000-0000-000000000041';
+const own = '35000000-0000-0000-0000-000000000042';
+const actor = (id) => `set role authenticated; select set_config('request.jwt.claims','{"sub":"35000000-0000-0000-0000-0000000000${id}","role":"authenticated"}',false);`;
+const admin = actor('11');
+
 
 function psql(db, sql) {
   const r = spawnSync('psql', [`${BASE}/${db}`, '-X', '-Atq', '-v', 'ON_ERROR_STOP=1', '-c', sql], { encoding: 'utf8' });
@@ -36,9 +50,9 @@ function run(script, args, env, extraPath) {
            BACKUP_ENV_FILE: path.join(tmp, 'none.env'), ...env },
   });
 }
-function dump(dir, env = {}, extraPath) {
+function dump(dir, env = {}, extraPath, source = SRC) {
   const t = fs.mkdtempSync(path.join(tmp, 'tmpdir-'));
-  const r = run('backup-pg-dump.sh', [], { SUPABASE_DB_URL: `${BASE}/${SRC}`, AGE_RECIPIENT: recipient,
+  const r = run('backup-pg-dump.sh', [], { SUPABASE_DB_URL: `${BASE}/${source}`, AGE_RECIPIENT: recipient,
     BACKUP_DIR: dir, TMPDIR: t, ...env }, extraPath);
   return { ...r, tmpLeft: fs.readdirSync(t) };
 }
@@ -50,15 +64,29 @@ before(() => {
   key = path.join(tmp, 'age-key.txt');
   const g = spawnSync('age-keygen', ['-o', key], { encoding: 'utf8' });
   recipient = (g.stderr + g.stdout).match(/age1[0-9a-z]+/)[0];
-  psql('postgres', `create database ${SRC}`);
-  // Источник со схемой приложения, как в scripts/run-db-tests.sh: иначе preflight.sql на восстановленной базе не выполнится.
+  psql('postgres', `create database ${PRE}`);
   const files = ['db/tests/setup_local.sql',
     ...fs.readdirSync(path.join(ROOT, 'db/migrations')).filter(f => f.endsWith('.sql')).sort().map(f => `db/migrations/${f}`)];
-  for (const f of files) {
-    const r = spawnSync('psql', [`${BASE}/${SRC}`, '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-f', path.join(ROOT, f)], { encoding: 'utf8' });
-    if (r.status !== 0) throw new Error(`${f}: ${r.stderr}`);
+  const apply = (database, file) => {
+    const r = spawnSync('psql', [`${BASE}/${database}`, '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-f', path.join(ROOT, file)], { encoding: 'utf8' });
+    assert.equal(r.status, 0, `${file}: ${r.stderr}`);
+  };
+  // Deployed database still has no 0351. Exercise the historical migration separately
+  // and prove it is refused, never treat a publicly stored waiver as canonical.
+  for (const f of files.filter(f => f !== MIGRATION)) apply(PRE, f);
+  psql(PRE, 'create table public.t(id int); insert into public.t select generate_series(1, 3);');
+  psql('postgres', `create database ${SRC} template ${PRE}`);
+  if (canonical) {
+    apply(SRC, MIGRATION);
+    const fixture = fs.readFileSync(path.join(ROOT, 'db/tests/rls_service_waive_privacy_test.sql'), 'utf8');
+    psql(SRC, fixture.slice(fixture.indexOf('insert into public.clubs'), fixture.indexOf('create function pg_temp.as_actor')));
+    psql(SRC, `
+      create table owner_private.unapproved_finance_witness(v text);
+      insert into owner_private.unapproved_finance_witness(v) values ('MUST_NOT_ENTER_ARCHIVE');
+      ${admin}
+      select public.extra_waive('${extra}','${player}','individual','Synthetic Extra reason');
+      select public.own_visit_waive('${own}','${player}','individual','Synthetic Own reason');`);
   }
-  psql(SRC, 'create table public.t(id int); insert into public.t select generate_series(1, 3);');
   for (const d of BYSTANDERS) {
     if (dbs().includes(d)) throw new Error(`база ${d} уже существует, тест её не трогает: удалите вручную или смените сервер`);
     psql('postgres', `create database ${d}`);
@@ -68,7 +96,7 @@ before(() => {
 
 after(() => {
   if (skip) return;
-  for (const d of [SRC, ...BYSTANDERS, ...ownLeftovers()]) psql('postgres', `drop database if exists "${d}"`);
+  for (const d of [SRC, PRE, ...BYSTANDERS, ...ownLeftovers()]) psql('postgres', `drop database if exists "${d}"`);
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
@@ -80,11 +108,12 @@ test('дамп: в каталоге копий только файлы age, от
   const all = listFiles(dir);
   const files = all.filter(f => !f.startsWith('weekly' + path.sep) && !f.startsWith('weekly/'));
   const weekly = all.filter(f => !files.includes(f));
-  assert.equal(files.length, 2, all.join(','));
-  assert.ok(weekly.length === 0 || weekly.length === 2, 'weekly: ' + weekly.join(','));
-  if (new Date().getDay() === 0) assert.equal(weekly.length, 2, 'воскресенье: копия должна дублироваться в weekly/');
+  const size = canonical ? 3 : 2;
+  assert.equal(files.length, size, all.join(','));
+  assert.ok(weekly.length === 0 || weekly.length === size, 'weekly: ' + weekly.join(','));
+  if (new Date().getDay() === 0) assert.equal(weekly.length, size, 'воскресенье: весь комплект должен дублироваться в weekly/');
   for (const f of all) {
-    assert.match(f, /\.(dump|manifest)\.age$/);
+    assert.match(f, /\.(dump|manifest|waiver0351)\.age$/);
     assert.equal(fs.readFileSync(path.join(dir, f)).subarray(0, 21).toString(), 'age-encryption.org/v1');
   }
   assert.deepEqual(r.tmpLeft, [], 'временная папка с открытым дампом удалена');
@@ -109,9 +138,9 @@ test('ALLOW_PLAIN=1 не даёт записать открытую копию �
   assert.deepEqual(listFiles(dir), []);
 });
 
-function freshDump(name) {
+function freshDump(name, source = SRC, extraPath) {
   const dir = path.join(tmp, name);
-  const r = dump(dir);
+  const r = dump(dir, { BACKUP_KIND: 'premigration' }, extraPath, source);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const f = listFiles(dir).find(x => x.endsWith('.dump.age'));
   return path.join(dir, f);
@@ -158,4 +187,228 @@ test('KEEP_RESTORE_DB=1 оставляет только свою базу это
   assert.equal(psql(left[0], 'select count(*) from public.t'), '3');
   bystandersIntact();
   psql('postgres', `drop database "${left[0]}"`);
+});
+
+const part = (file, type) => file.replace(/\.dump\.age$/, `.${type}.age`);
+function clearCopy(file) {
+  const plain = path.join(fs.mkdtempSync(path.join(tmp, 'private-stage-')), 'clear');
+  const d = spawnSync('age', ['-d', '-i', key, '-o', plain, file], { encoding: 'utf8' });
+  assert.equal(d.status, 0, d.stderr);
+  return plain;
+}
+function encryptCopy(plain, file) {
+  fs.rmSync(file, { force: true });
+  const r = spawnSync('age', ['-r', recipient, '-o', file, plain], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+}
+function replaceManifest(file, fn) {
+  const name = part(file, 'manifest');
+  const plain = clearCopy(name);
+  try { fs.writeFileSync(plain, fn(fs.readFileSync(plain, 'utf8'))); encryptCopy(plain, name); }
+  finally { fs.rmSync(plain); }
+}
+
+test('архив до 0351 восстанавливается и со старым manifest без поля waiver0351', { skip }, () => {
+  const f = freshDump('legacy', PRE);
+  assert.equal(fs.existsSync(part(f, 'waiver0351')), false);
+  replaceManifest(f, text => text.replace(/^# waiver0351: absent\n/m, ''));
+  const r = restore(f);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /ПРОЙДЕНО/);
+  assert.deepEqual(ownLeftovers(), []);
+});
+
+test('неполная 0351 не публикует ни одну часть комплекта', { skip }, () => {
+  psql(PRE, 'alter table public.extra_bookings add column waived_at timestamptz');
+  try {
+    const dir = path.join(tmp, 'partial');
+    const r = dump(dir, {}, undefined, PRE);
+    assert.equal(r.status, 2, r.stdout + r.stderr);
+    assert.match(r.stderr, /контур 0351 неполон/);
+    assert.deepEqual(listFiles(dir), []);
+    assert.deepEqual(r.tmpLeft, []);
+  } finally { psql(PRE, 'alter table public.extra_bookings drop column waived_at'); }
+});
+
+test('исторический публичный 0351 отказан явно, не замещает новый архив', { skip: skip || canonical }, () => {
+  const historical = `kickstart_it_old_${rnd}`;
+  psql('postgres', `create database ${historical} template ${PRE}`);
+  try {
+    const sql = spawnSync('psql', [`${BASE}/${historical}`, '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-f', path.join(ROOT, MIGRATION)], { encoding: 'utf8' });
+    assert.equal(sql.status, 0, sql.stderr);
+    const dir = path.join(tmp, 'historical-refused');
+    const r = dump(dir, {}, undefined, historical);
+    assert.equal(r.status, 2, r.stdout + r.stderr);
+    assert.match(r.stderr, /контур 0351 неполон/);
+    assert.deepEqual(listFiles(dir), []);
+  } finally { psql('postgres', `drop database "${historical}"`); }
+});
+
+test('на работающей 0351 прямой grant закрытых данных прерывает копирование', { skip: waiverSkip }, () => {
+  psql(SRC, 'grant select on owner_private.extra_waivers to authenticated');
+  try {
+    const dir = path.join(tmp, 'private-grant');
+    const r = dump(dir);
+    assert.equal(r.status, 2, r.stdout + r.stderr);
+    assert.match(r.stderr, /контур 0351 неполон/);
+    assert.deepEqual(listFiles(dir), []);
+  } finally { psql(SRC, 'revoke select on owner_private.extra_waivers from authenticated'); }
+});
+
+test('0351: три таблицы, snapshot при конкурентном undo, ACL и фактические RPC после восстановления', { skip: waiverSkip }, () => {
+  const shim = path.join(tmp, 'snapshot-shim');
+  fs.mkdirSync(shim);
+  const pgDump = spawnSync('bash', ['-c', 'command -v pg_dump'], { encoding: 'utf8' }).stdout.trim();
+  // pg_dump вызван после захвата общего снимка. На источнике undo должен произойти ДО обоих дампов.
+  fs.writeFileSync(path.join(shim, 'pg_dump'), `#!/bin/bash
+set -euo pipefail
+for arg in "$@"; do
+  if [[ "$arg" == --table=owner_private.extra_waivers ]]; then
+    psql '${BASE}/${SRC}' -Xq -v ON_ERROR_STOP=1 >&2 <<'SQL'
+${admin}
+select public.own_visit_set_paid('${own}','${player}',false);
+SQL
+  fi
+done
+exec "${pgDump}" "$@"
+`, { mode: 0o755 });
+  try {
+    const f = freshDump('waiver-snapshot', SRC, shim);
+    assert.equal(psql(SRC, 'select count(*) from owner_private.own_visit_waivers'), '0');
+    const privateArchive = clearCopy(part(f, 'waiver0351'));
+    try {
+      const toc = spawnSync('pg_restore', ['-l', privateArchive], { encoding: 'utf8' });
+      assert.equal(toc.status, 0, toc.stderr);
+      assert.deepEqual(toc.stdout.split('\n').filter(l => l.includes(' TABLE DATA ')).map(l=>l.trim().split(/\s+/)[6]).sort(),
+        ['extra_waivers', 'own_visit_waivers', 'service_waiver_audit']);
+      assert.doesNotMatch(toc.stdout, /cash|salary|expense|unapproved_finance_witness|owner_private grants/);
+    } finally { fs.rmSync(privateArchive); }
+    const r = restore(f, { KEEP_RESTORE_DB: '1' });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /согласованность и закрытые права 0351 восстановлены/);
+    assert.doesNotMatch(r.stdout + r.stderr, /Synthetic (Extra|Own) reason/);
+    const [db] = ownLeftovers();
+    assert.ok(db);
+    const scalar = s => psql(db,s).split('\n').at(-1);
+    try {
+      assert.equal(scalar(`${admin} select public.service_waive_state('extra',array['${extra}']::uuid[],true)#>>'{rows,0,waived_comment}';`), 'Synthetic Extra reason');
+      assert.equal(scalar(`${admin} select public.service_waive_state('own_visit',array['${own}']::uuid[],true)#>>'{rows,0,waived_comment}';`), 'Synthetic Own reason');
+      assert.deepEqual(JSON.parse(scalar(`${actor('13')} select public.service_waive_state('own_visit',array['${own}']::uuid[],true)#>'{rows,0}';`)),
+        { player_id: player, session_id: own });
+      assert.equal(scalar(`${actor('12')} select public.service_waive_state('extra',array['${extra}']::uuid[],true)->'readable';`), '[]');
+      assert.equal(scalar(`${actor('14')} select sum(waived)||'|'||sum(debt)||'|'||sum(confirmed_paid) from public.parent_dues_with_payment_status() where kind in ('extra','own_visit');`), '50.00|0|0');
+      assert.equal(scalar("select count(*) from owner_private.service_waiver_audit"), '2');
+      assert.equal(scalar("select count(*) from public.audit_log where action='service_waive' and after ? 'comment'"), '0');
+      assert.equal(scalar("select to_regclass('owner_private.unapproved_finance_witness') is null and to_regclass('owner_private.grants') is null and to_regclass('owner_private.expenses') is null"), 't');
+      assert.throws(() => scalar(`update public.extra_bookings set paid=false where session_id='${extra}';`), /active waiver must be reopened/);
+      scalar(`${admin} select public.own_visit_set_paid('${own}','${player}',false);`);
+      assert.equal(scalar('select count(*) from owner_private.service_waiver_audit'), '3');
+    } finally { psql('postgres', `drop database "${db}"`); }
+  } finally {
+    // Keep the source functional for the rest of the suite; historic audit is append-only.
+    psql(SRC, `${admin} select public.own_visit_waive('${own}','${player}','individual','Synthetic Own reason');`);
+  }
+});
+
+test('0351: отсутствующая, поврежденная или не объявленная закрытая часть не допускает restore', { skip: waiverSkip }, () => {
+  for (const kind of ['missing','corrupt','undeclared','wrong-sha','wrong-rows','wrong-archive']) {
+    const f = freshDump('broken-' + kind);
+    const side = part(f, 'waiver0351');
+    if (kind === 'missing') fs.rmSync(side);
+    if (kind === 'corrupt') fs.writeFileSync(side, 'bad encrypted component');
+    if (kind === 'undeclared') { fs.rmSync(side); replaceManifest(f, text => text.replace(/^# waiver0351.*\n/gm, '')); }
+    if (kind === 'wrong-sha') replaceManifest(f, text => text.replace(/^# waiver0351_sha256: .+$/m, '# waiver0351_sha256: ' + '0'.repeat(64)));
+    if (kind === 'wrong-rows') replaceManifest(f, text => text.replace(/^# waiver0351_rows: .+$/m, '# waiver0351_rows: 99|99|99'));
+    if (kind === 'wrong-archive') {
+      const rogue = path.join(tmp, 'private-wrong.dump');
+      const d = spawnSync('pg_dump', [`${BASE}/${SRC}`, '-Fc', '--table=owner_private.unapproved_finance_witness', '-f', rogue], { encoding: 'utf8' });
+      assert.equal(d.status, 0, d.stderr);
+      const sha = createHash('sha256').update(fs.readFileSync(rogue)).digest('hex');
+      encryptCopy(rogue, side);
+      fs.rmSync(rogue);
+      replaceManifest(f, text => text.replace(/^# waiver0351_sha256: .+$/m, '# waiver0351_sha256: ' + sha));
+    }
+    const r = restore(f, { KEEP_RESTORE_DB: '1' });
+    assert.equal(r.status, 1, kind + ': ' + r.stdout + r.stderr);
+    assert.doesNotMatch(r.stdout, /ПРОЙДЕНО/);
+    assert.deepEqual(ownLeftovers(), []);
+  }
+});
+
+test('ротация удаляет старый комплект целиком по основному файлу', { skip }, () => {
+  const dir = path.join(tmp, 'rotation');
+  fs.mkdirSync(path.join(dir, 'daily'), { recursive: true });
+  const base = path.join(dir, 'daily', 'kickstart-2000-01-01_0000');
+  for (const ext of ['dump.age','manifest.age','waiver0351.age']) fs.writeFileSync(base + '.' + ext, 'synthetic fixture');
+  fs.utimesSync(base + '.dump.age', new Date(2000,0,1), new Date(2000,0,1));
+  const r = dump(dir);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(listFiles(dir).some(f=>f.includes('2000-01-01')), false);
+});
+
+test('0351: незаявленная колонка или история с посторонним полем не копируются', { skip: waiverSkip }, () => {
+  const variants = [
+    ['column', 'alter table owner_private.extra_waivers add column unrelated text',
+      'alter table owner_private.extra_waivers drop column unrelated'],
+    ['audit-key', "update owner_private.service_waiver_audit set detail=detail||'{\"unrelated\":\"synthetic\"}'",
+      "update owner_private.service_waiver_audit set detail=detail-'unrelated'"],
+  ];
+  for (const [kind, setup, cleanup] of variants) {
+    psql(SRC, setup);
+    try {
+      const dir = path.join(tmp, 'drift-' + kind);
+      const r = dump(dir);
+      assert.equal(r.status, 2, r.stdout + r.stderr);
+      assert.match(r.stderr, /контур 0351 неполон/);
+      assert.doesNotMatch(r.stderr + r.stdout, /unrelated|Synthetic (Extra|Own) reason/);
+      assert.deepEqual(listFiles(dir), []);
+    } finally { psql(SRC, cleanup); }
+  }
+});
+
+test('0351: сбой шифрования третьей части не публикует остальные и очищает временные файлы', { skip: waiverSkip }, () => {
+  const shim = path.join(tmp, 'side-age-failure');
+  const dir = path.join(tmp, 'side-age-failure-out');
+  fs.mkdirSync(shim);
+  const age = spawnSync('bash', ['-c', 'command -v age'], { encoding: 'utf8' }).stdout.trim();
+  fs.writeFileSync(path.join(shim, 'age'), `#!/bin/sh
+for arg in "$@"; do case "$arg" in *.waiver0351.age.partial) : > "$arg"; exit 1;; esac; done
+exec "${age}" "$@"
+`, { mode: 0o755 });
+  const r = dump(dir, {}, shim);
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /age не зашифровал разрешенные записи 0351/);
+  assert.deepEqual(listFiles(dir), []);
+  assert.deepEqual(r.tmpLeft, []);
+});
+
+test('частичный 0351 в старом архиве без TOC-маркеров и без изменения счетчиков отвергается', { skip }, () => {
+  // Produce a genuine two-file legacy-shaped archive: pg_dump from a database with
+  // only the compatibility column, no waiver RPC, public triggers, notes or sidecar.
+  // Replace only the public dump and its checksum, retaining the original row counts.
+  const f = freshDump('legacy-partial-column', PRE);
+  const raw = path.join(tmp, 'legacy-column.dump');
+  psql(PRE, 'alter table public.extra_bookings add column waived_at timestamptz');
+  try {
+    const dump = spawnSync('pg_dump', [`${BASE}/${PRE}`,'--format=custom','--no-owner','--compress=6',
+      '-n','public','-n','auth','-n','storage','-n','cron','-n','snap_*','-f',raw], { encoding:'utf8' });
+    assert.equal(dump.status, 0, dump.stderr);
+    const toc = spawnSync('pg_restore', ['-l',raw], { encoding:'utf8' });
+    assert.equal(toc.status, 0, toc.stderr);
+    assert.doesNotMatch(toc.stdout, /service_waive_state|extra_keep_active_waiver|own_visit_keep_active_waiver|audit_service_waiver_club/);
+    assert.equal(fs.existsSync(part(f, 'waiver0351')), false);
+    const sha = createHash('sha256').update(fs.readFileSync(raw)).digest('hex');
+    encryptCopy(raw,f);
+    replaceManifest(f, text => text.replace(/^# waiver0351: absent\n/m,'')
+      .replace(/^# sha256: .+$/m, '# sha256: ' + sha));
+  } finally {
+    fs.rmSync(raw, { force:true });
+    psql(PRE,'alter table public.extra_bookings drop column waived_at');
+  }
+  const r = restore(f, { KEEP_RESTORE_DB:'1' });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /в восстановленном архиве есть признаки 0351 без закрытого компонента/);
+  assert.doesNotMatch(r.stdout, /ПРОЙДЕНО/);
+  bystandersIntact();
+  assert.deepEqual(ownLeftovers(), []);
 });

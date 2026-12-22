@@ -4,7 +4,7 @@ import { ADMIN_CHAT } from '../lib/clubInfo';
 import { CONSENT } from '../lib/consent';
 import { supabase } from '../lib/supabase';
 import { genericKnown, userError } from '../lib/userError';
-import { useNav, useSubEntry } from '../nav';
+import { useNav, useNavStore, useSubEntry } from '../nav';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { BackNav } from '../ui/nav';
 import Privacy from './Privacy';
@@ -187,14 +187,24 @@ export function TrialJourney({ row, admin = false, compact = false, contactActio
   </div>;
 }
 
-export function TrialInbox() {
+export function TrialInbox({ allowNewTrial = true }: { allowNewTrial?: boolean } = {}) {
   const nav = useNav();
+  const store = useNavStore();
   const policy = Boolean(useSubEntry('policy'));
-  const form = useSubEntry('trial.new');
+  const formEntry = useSubEntry('trial.new');
+  // Режим задает экран, открывший список, а не параметры стека. Старый маршрут не может открыть форму.
+  const form = allowNewTrial ? formEntry : null;
   const [rows, setRows] = useState<Trial[] | null>(null);
   const [error, setError] = useState('');
   const [version, setVersion] = useState(0);
   const reload = () => setVersion(v => v + 1);
+  useEffect(() => {
+    if (allowNewTrial || !formEntry) return;
+    // StrictMode может запустить эффект повторно: удаляем только существующую запись и ее потомков.
+    const entries = store.entries(nav.root);
+    const index = entries.findIndex(entry => entry.id === formEntry.id);
+    for (let i = entries.length - 1; index > 0 && i >= index; i--) store.back(nav.root);
+  }, [allowNewTrial, formEntry, nav.root, store]);
   useEffect(() => {
     if (form) return;
     let active = true;
@@ -208,19 +218,20 @@ export function TrialInbox() {
     void load().catch(e => { if (active) setError(errorText(e)); });
     return () => { active = false; };
   }, [version, form]);
-  if (policy && !form) return <Privacy onBack={() => nav.back()} />;
+  if (policy && !formEntry) return <Privacy onBack={() => nav.back()} />;
   return <main className="page">
     <BackNav managed onBack={() => nav.back()} />
     {form ? <TrialForm startOpen journey restartFrom={form.params.restartFrom} /> : <>
-      <h1>{tr('Пробные тренировки')}</h1>
-      <button type="button" className="ks-btn" onClick={() => nav.push('trial.new')}>{tr('Записаться на пробную')}</button>
+      <h1>{tr('Мои заявки')}</h1>
+      {allowNewTrial && rows && !rows.length && <button type="button" className="ks-btn" onClick={() => nav.push('trial.new')}>{tr('Записаться на пробную')}</button>}
       <button type="button" className="link-btn" onClick={reload}>{tr('Обновить')}</button>
       {error ? <p role="alert">{error}</p> : !rows ? <p>{tr('Загрузка…')}</p> : !rows.length && <p>{tr('Заявок нет')}</p>}
       {rows?.map(row => <section key={row.id} className="ks-card">
         <h2>{row.full_name} · {row.birth_year}</h2>
         <TrialJourney row={row} reload={reload} />
-        {row.stage === 'closed' && <button type="button" className="ks-btn secondary" onClick={() => nav.push('trial.new', { restartFrom: row.id })}>{tr('Подать новую заявку')}</button>}
+        {allowNewTrial && row.stage === 'closed' && <button type="button" className="ks-btn secondary" onClick={() => nav.push('trial.new', { restartFrom: row.id })}>{tr('Подать новую заявку')}</button>}
       </section>)}
+      {allowNewTrial && !!rows?.length && <button type="button" className="ks-btn secondary" onClick={() => nav.push('trial.new')}>{tr('Записать еще одного ребенка')}</button>}
       <a className="ks-btn secondary" href={ADMIN_CHAT} target="_blank" rel="noreferrer">{tr('Написать администратору')}</a>
     </>}
   </main>;
