@@ -379,3 +379,52 @@ it('a held guest consent cannot cross parent actor A → B → A even when both 
   await act(async () => pending.release({ data: { user: { id: 'parent-a' } }, error: null }));
   expect(fake.rpcCalls('camp_diary_consent')).toHaveLength(0);
 });
+
+it('actual App parent camp route retires held guest consent on switching to another parent of the same camp', async () => {
+  const auth = mockShellAuth();
+  try {
+    fake.user = { id: 'parent-a' };
+    fake.db.clubs = [{ id: 'club', name: 'Synthetic club' }];
+    fake.db.users = ['parent-a', 'parent-b'].map(id => ({ id, club_id: 'club', is_admin: false, chosen_role: 'parent' }));
+    fake.db.player_guardians = ['a', 'b'].map(x => ({ user_id: 'parent-' + x, player_id: 'child-' + x, consent_revoked_at: null,
+      players: { id: 'child-' + x, full_name: 'Linked child ' + x, club_id: 'club', status: 'active' } }));
+    fake.db.players = fake.db.player_guardians.map(g => g.players);
+    fake.db.camps = [{ id: 'camp', club_id: 'club', name: 'Synthetic shared camp', starts_on: '2030-01-01', ends_on: '2030-01-05', active: true }];
+    fake.db.camp_tariffs = [{ id: 'tariff', camp_id: 'camp', name: 'Synthetic tariff', price: 10, active: true }];
+    fake.db.camp_participants = ['a', 'b'].map(x => ({ id: 'guest-' + x, camp_id: 'camp', player_id: null, owner_user_id: 'parent-' + x,
+      guest_name: 'Registered guest ' + x, tariff_id: 'tariff', amount: 10, status: 'registered', camp_payments: [] }));
+    fake.rpc.camp_seats = () => 5;
+    fake.rpc.camp_documents_list = () => [];
+    fake.rpc.camp_diary_family = () => {
+      const x = fake.user?.id === 'parent-a' ? 'a' : 'b';
+      return { started: true, version: 0, children: [{ id: 'guest-' + x, name: 'Diary guest ' + x, guest: true, notify: false, results: null }] };
+    };
+    fake.rpc.camp_diary_consent = () => true;
+    const open = async () => {
+      fireEvent.click(within(await screen.findByRole('navigation', { name: 'Разделы' })).getByRole('button', { name: 'Профиль' }));
+      fireEvent.click(await screen.findByText('Сборы', { exact: true }));
+      await click('Дневник сборов');
+      return screen.findByRole('checkbox', { name: 'Получать итоги сборов в Telegram' });
+    };
+    render(<App />);
+    const checkbox = await open();
+    expect(screen.getByText('Diary guest a')).toBeVisible();
+    const pending = held<{ data: { user: { id: string } }; error: null }>();
+    const original = supabase.auth.getUser.bind(supabase);
+    let started = false;
+    vi.spyOn(supabase.auth, 'getUser').mockImplementation((token?: unknown) => {
+      if (typeof token === 'string' && token && !started) { started = true; return pending.promise; }
+      return original(token);
+    });
+    fireEvent.click(checkbox);
+    await waitFor(() => expect(started).toBe(true));
+    await auth.change('SIGNED_IN', 'parent-b');
+    expect(screen.queryByText('Diary guest a')).toBeNull();
+    await open();
+    expect(screen.getByText('Diary guest b')).toBeVisible();
+    await act(async () => pending.release({ data: { user: { id: 'parent-a' } }, error: null }));
+    expect(fake.rpcCalls('camp_diary_consent')).toHaveLength(0);
+    expect(screen.getByText('Diary guest b')).toBeVisible();
+    expect(screen.queryByText('Diary guest a')).toBeNull();
+  } finally { auth.restore(); }
+});
