@@ -1,0 +1,248 @@
+name: PostgREST camp diary stage C isolated proof
+on:
+  push:
+    branches: [ci/905-stage-c-api-proof-20261222]
+permissions:
+  contents: read
+jobs:
+  api-proof:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 24849de23d18164a239a7cec007547b9c0f00fa1
+          persist-credentials: false
+      - name: PostgreSQL tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-contrib
+      - name: Synthetic camp diary and recipient checks
+        env:
+          EXPECTED_SHA: 24849de23d18164a239a7cec007547b9c0f00fa1
+        shell: bash
+        run: |
+          #!/usr/bin/env bash
+          # Standalone, synthetic, disposable. Execute from exact checked-out candidate on
+          # free standard Ubuntu runner after postgresql, postgresql-contrib, python3, Docker.
+          # No project keys, no Supabase connection. Never run as root.
+          set -euo pipefail
+          unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
+          umask 077
+          [ "$(id -u)" != 0 ] || { echo "refuse root"; exit 2; }
+          expected="${EXPECTED_SHA:?pin exact detached candidate SHA}"
+          [[ "$expected" =~ ^[0-9a-f]{40}$ ]] || exit 2
+          test "$(git rev-parse HEAD)" = "$expected"
+          test "$(git rev-parse HEAD^{tree})" = f7dc16572a264f9d729cd9bd7a8f9d0d133bfbd1
+          git diff --quiet && git diff --cached --quiet
+          test "$(git hash-object db/migrations/0324_camp_diary.sql)" = 46667da671158e04a745fc14ee9fb5db80963e16
+          test "$(git hash-object db/tests/camp_diary_test.sql)" = 8686dd9adea371456d73a8f43e95fc4db2521350
+          for c in docker python3 pg_config; do command -v "$c" >/dev/null; done
+          bindir="$(pg_config --bindir)"
+          for exe in initdb pg_ctl psql; do test -x "$bindir/$exe"; done
+          # Pin the official Linux/amd64 image, not the mutable latest tag.
+          image='ghcr.io/postgrest/postgrest:v16.8-linux-amd64@sha256:5098cf05ce4a0fbbccff855f8d3c05238187db1698267e5d8af0281e24533337'
+          test "$(uname -m)" = x86_64
+          work="$(mktemp -d /tmp/diary-905-api.XXXXXXXX)"
+          name="diary-905-api-${work##*.}"
+          cleanup() {
+            docker rm -f "$name" >/dev/null 2>&1 || true
+            "$bindir/pg_ctl" -D "$work/db" -m immediate -w stop >/dev/null 2>&1 || true
+            rm -rf -- "$work"
+          }
+          trap cleanup EXIT
+          mkdir "$work/socket"
+          read -r pgport apiport < <(python3 - <<'PY'
+          import socket
+          with socket.socket() as a, socket.socket() as b:
+              a.bind(('127.0.0.1',0)); b.bind(('127.0.0.1',0))
+              print(a.getsockname()[1],b.getsockname()[1])
+          PY
+          )
+          python3 -c 'import secrets; print(secrets.token_hex(32))' > "$work/pw"
+          "$bindir/initdb" -D "$work/db" -U postgres --pwfile="$work/pw" --auth-host=scram-sha-256 --auth-local=trust --no-locale --encoding=UTF8 >/dev/null
+          "$bindir/pg_ctl" -D "$work/db" -l "$work/db.log" -o "-h 127.0.0.1 -k $work/socket -p $pgport" -w start >/dev/null
+          # Explicit socket/port/account, no ambient service URL or project credentials.
+          unset PGHOST PGHOSTADDR PGPORT PGDATABASE PGUSER PGPASSWORD PGSERVICE PGSERVICEFILE
+          psql=("$bindir/psql" -X -q -v ON_ERROR_STOP=1 -h "$work/socket" -p "$pgport" -U postgres -d postgres)
+          "${psql[@]}" -c "create database diary_proof"
+          psql=("$bindir/psql" -X -q -v ON_ERROR_STOP=1 -h "$work/socket" -p "$pgport" -U postgres -d diary_proof)
+          run() { "${psql[@]}" -f "$1" >"$work/migration.log" 2>&1 || { echo "FAIL loading $1"; tail -30 "$work/migration.log"; exit 1; }; }
+          run db/tests/setup_local.sql
+          while IFS= read -r f; do run "$f"; done < <(git ls-files "db/migrations/*.sql")
+          # Disposable synthetic fixture. No real data.
+          cat > "$work/fixture.sql" <<'SQL'
+          create function public.synthetic_diary_k(i int) returns uuid language sql immutable as $$
+           select ('90500000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid
+          $$;
+          insert into clubs(id,name) values(public.synthetic_diary_k(1),'Test'),(public.synthetic_diary_k(2),'Other');
+          insert into users(id,telegram_id,club_id,is_admin,display_name)
+          select public.synthetic_diary_k(i),905000+i,public.synthetic_diary_k(case when i=17 then 2 else 1 end),i in(10,17),'User '||i from generate_series(10,17)i;
+          insert into club_settings(club_id,key,scope,value) values(public.synthetic_diary_k(1),'camps.notify','','on');
+          insert into owner_private.grants(user_id,role,club_id) values(public.synthetic_diary_k(11),'owner',public.synthetic_diary_k(1));
+          insert into trainers(id,user_id,club_id,display_name) select public.synthetic_diary_k(i+20),public.synthetic_diary_k(i),public.synthetic_diary_k(1),'Coach '||i from generate_series(12,13)i;
+          insert into camps(id,club_id,name,starts_on,ends_on) select public.synthetic_diary_k(i),public.synthetic_diary_k(1),'Camp '||i,'2025-01-02','2025-01-04' from generate_series(20,21)i;
+          insert into players(id,club_id,full_name) values(public.synthetic_diary_k(40),public.synthetic_diary_k(1),'Child');
+          insert into player_guardians(player_id,user_id,consent_version,consent_given_at) values(public.synthetic_diary_k(40),public.synthetic_diary_k(14),'lawyer-2026-11-v1',now());
+          insert into camp_participants(id,camp_id,player_id) values(public.synthetic_diary_k(50),public.synthetic_diary_k(20),public.synthetic_diary_k(40));
+          -- Deliberately inconsistent historical foreign-club participant; must never enter diary.
+          insert into players(id,club_id,full_name) values(public.synthetic_diary_k(41),public.synthetic_diary_k(2),'Foreign synthetic child');
+          insert into camp_participants(id,camp_id,player_id) values(public.synthetic_diary_k(52),public.synthetic_diary_k(20),public.synthetic_diary_k(41));
+          insert into camp_participants(id,camp_id,guest_name,owner_user_id) values(public.synthetic_diary_k(51),public.synthetic_diary_k(20),'Secret guest',public.synthetic_diary_k(15));
+          insert into camps(id,club_id,name,starts_on,ends_on,active) values(public.synthetic_diary_k(22),public.synthetic_diary_k(1),'Future',current_date+2,current_date+5,true);
+          insert into camp_tariffs(id,camp_id,name,price) values(public.synthetic_diary_k(23),public.synthetic_diary_k(22),'Base',100);
+          insert into public.notifications(id,user_id,kind,text,claimed_at,claim_token) values(public.synthetic_diary_k(88),public.synthetic_diary_k(14),'synthetic_other','Test only',now(),public.synthetic_diary_k(89));
+          SQL
+          run "$work/fixture.sql"
+          # Authenticator has no privileges beyond switching to test roles; database
+          # password and JWT secret are newly generated for this private cluster only.
+          authpw="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+          secret="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+          "${psql[@]}" <<SQL
+          create role diary_authenticator login noinherit nosuperuser nocreatedb nocreaterole nobypassrls password '$authpw';
+          grant anon, authenticated, service_role to diary_authenticator;
+          grant connect on database diary_proof to diary_authenticator;
+          SQL
+          cat > "$work/env" <<ENV
+          PGRST_DB_URI=postgresql://diary_authenticator:$authpw@127.0.0.1:$pgport/diary_proof
+          PGRST_DB_SCHEMAS=public
+          PGRST_DB_ANON_ROLE=anon
+          PGRST_DB_MAX_ROWS=1000
+          PGRST_JWT_SECRET=$secret
+          PGRST_SERVER_HOST=127.0.0.1
+          PGRST_SERVER_PORT=$apiport
+          PGRST_LOG_LEVEL=warn
+          ENV
+          docker pull "$image" >/dev/null
+          docker run --rm -d --name "$name" --network host --env-file "$work/env" "$image" >/dev/null
+          # Use stdin for test script with synthetic secret from file, never print it.
+          cat > "$work/check.py" <<'PY'
+          import base64, hashlib, hmac, json, sys, time, urllib.request, urllib.error, uuid
+          from pathlib import Path
+          work, port = Path(sys.argv[1]), int(sys.argv[2])
+          secret = dict(line.split('=',1) for line in (work/'env').read_text().splitlines())['PGRST_JWT_SECRET'].encode()
+          url=f'http://127.0.0.1:{port}'
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          opener=urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+          def enc(b): return base64.urlsafe_b64encode(b).rstrip(b'=').decode()
+          def uid(n): return "90500000-0000-0000-0000-"+str(n).zfill(12)
+          def token(role, actor=None):
+              jwt={'role':role,'iat':int(time.time())-5,'exp':int(time.time())+300}
+              if actor is not None: jwt['sub']=uid(actor)
+              a=enc(b'{"alg":"HS256","typ":"JWT"}')+'.'+enc(json.dumps(jwt,separators=(',',':')).encode())
+              return a+'.'+enc(hmac.new(secret,a.encode(),hashlib.sha256).digest())
+          def req(path,actor,body,method='POST',jwt=None):
+              h={'Content-Type':'application/json','Accept':'application/json'}
+              if not path.startswith('/rpc/'):h['Prefer']='return=minimal'
+              if actor is not None:h['Authorization']='Bearer '+token('authenticated',actor)
+              if jwt is not None:h['Authorization']='Bearer '+jwt
+              try:
+                  with opener.open(urllib.request.Request(url+path,data=json.dumps(body).encode(),headers=h,method=method),timeout=20) as r:
+                      raw=r.read();return r.status,json.loads(raw) if raw else None
+              except urllib.error.HTTPError as e:
+                  try:p=json.loads(e.read())
+                  except (ValueError,UnicodeError):p={}
+                  return e.code,p
+          def good(path,actor,body,label):
+              status,p=req(path,actor,body)
+              assert 200<=status<300,(label,status,p)
+              print('PASS',label,status)
+              return p
+          def denied(path,actor,body,code,label,jwt=None,method='POST'):
+              status,p=req(path,actor,body,jwt=jwt,method=method)
+              assert not 200<=status<300 and isinstance(p,dict),(label,status,p)
+              if code is not None:assert p.get('code')==code,(label,status,p.get('code'))
+              print('PASS',label,status,p.get('code'))
+          camp={'cid':uid(20)}
+          read='/rpc/camp_diary_read';listing='/rpc/camp_diary_list';write='/rpc/camp_diary_write';family='/rpc/camp_diary_family'
+          service=token('service_role')
+          def staff(actor):return good(read,actor,camp,'staff snapshot')
+          def action(actor,op,payload=None):
+              return dict(camp,expected=staff(actor)['revision'],request_id=str(uuid.uuid4()),op=op,payload=payload or {})
+          def act(actor,op,payload=None):
+              return good(write,actor,action(actor,op,payload),op)
+          def fam(actor):return good(family,actor,camp,'family snapshot')
+          def renew(path,i,t,chat=None):
+              r={'i':i,'token':uid(t)}
+              if path.endswith('_v2'):r['expected_chat']=chat
+              status,p=req(path,None,r,jwt=service)
+              assert status==200,(path,status,p)
+              return p
+          def privacy(p):
+              assert 'Secret guest' not in json.dumps(p) and 'Foreign synthetic child' not in json.dumps(p),p
+              for c in p['children']:
+                  for row in c.get('results') or []:assert not ({'average','best','place','author'} & row.keys()),row
+          if sys.argv[3]=='renew':
+              one,two=sys.argv[4:6]
+              path='/rpc/renew_notifications_v2'
+              denied(path,14,{'i':one,'token':uid(87),'expected_chat':905014},None,'family cannot renew')
+              denied(path,None,{'i':one,'token':uid(87),'expected_chat':905014},None,'anon cannot renew')
+              assert renew('/rpc/renew_notifications',one,87) is False
+              assert renew(path,one,89,905014) is False
+              assert renew(path,one,87,905014) is True
+              assert renew('/rpc/renew_notifications',uid(88),89) is True
+              assert renew(path,uid(88),89,None) is True
+              print('PASS exact diary renew and ordinary v2 lease')
+          elif sys.argv[3]=='changed':
+              two=sys.argv[4]; path='/rpc/renew_notifications_v2'
+              assert renew(path,two,87,905014) is False # claimed old chat is now stale
+              assert renew(path,two,87,905114) is False # no automatic retarget
+              print('PASS changed chat terminally skipped')
+          elif sys.argv[3]=='revoked':
+              assert fam(14)['children']==[]
+              print('PASS revoked guardian no archive')
+          else:
+              for _ in range(40):
+                  try:
+                      st,p=req(listing,11,{})
+                      if st==200 and isinstance(p,list):break
+                  except (OSError,ValueError):pass
+                  time.sleep(.5)
+              else:raise RuntimeError('PostgREST not ready')
+              assert any(x['id']==uid(20) and x['role']=='owner' for x in good(listing,11,{},'owner-only list'))
+              assert any(x['id']==uid(20) and x['role']=='admin' for x in good(listing,10,{},'ordinary admin list'))
+              assert not any(x['id']==uid(20) for x in good(listing,17,{},'foreign admin list'))
+              denied(read,17,camp,'42501','foreign admin')
+              denied(read,14,camp,'42501','parent cannot read staff')
+              denied(read,None,camp,None,'anon')
+              denied(read,None,camp,None,'service role',jwt=service)
+              denied('/rpc/camp_diary_apply',16,{'cid':uid(22),'child':'Synthetic','birth':'2016-01-01','parent':'Synthetic Parent','phone':'000000','tid':uid(23),'notify_me':False},None,'guest admission dormant')
+              assert act(10,'create')==1
+              denied(write,10,action(10,'publish',{'acknowledge_warnings':True}),'42501','admin cannot publish')
+              assert staff(11)['role']=='owner' and staff(10)['role']=='admin'
+              assert 'Foreign synthetic child' not in json.dumps(staff(10))
+              act(10,'staff',{'id':uid(32),'enabled':True})
+              assert staff(12)['role']=='coach'
+              denied(read,12,{'cid':uid(21)},'42501','coach cannot read other camp')
+              for day in ['2025-01-02','2025-01-03','2025-01-04']:
+                  act(12,'presence',{'participant':uid(50),'day':day,'present':True})
+              book=staff(12); nomination=book['categories'][0]['id']
+              act(12,'score',{'subject':uid(50),'nomination':nomination,'day':'2025-01-02','value':5})
+              p=fam(14);privacy(p)
+              assert p['version']==0 and len(p['children'])==1 and p['children'][0]['id']==uid(50) and p['children'][0]['results'] is None,p
+              assert fam(16)['children']==[]
+              denied(write,11,action(11,'publish'),'22023','owner must acknowledge warnings')
+              act(11,'publish',{'acknowledge_warnings':True})
+              p=fam(14);privacy(p)
+              assert p['version']==1 and p['children'][0]['results'][0]['value']==5,p
+              act(11,'correct',{'reason':'Synthetic correction'})
+              p=fam(14);privacy(p);assert p['version']==1 and p['children'][0]['results'][0]['value']==5
+              act(11,'score',{'subject':uid(50),'nomination':nomination,'day':'2025-01-02','author':uid(12),'value':3})
+              p=fam(14);privacy(p);assert p['version']==1 and p['children'][0]['results'][0]['value']==5
+              act(11,'publish',{'acknowledge_warnings':True})
+              p=fam(14);privacy(p);assert p['version']==2 and p['children'][0]['results'][0]['value']==3
+              print('PASS isolated owner authorization, draft privacy, correction and published snapshots')
+          PY
+          python3 "$work/check.py" "$work" "$apiport" initial
+          test "$("${psql[@]}" -At -c 'select count(*) from diary.outbox')" = 2
+          test "$("${psql[@]}" -At -c 'select count(*) from diary.snapshots where participant=public.synthetic_diary_k(52)')" = 0
+          "${psql[@]}" -c "update notifications set claimed_at=now(),claim_token=public.synthetic_diary_k(87) where kind='camp_diary'"
+          one="$("${psql[@]}" -At -c 'select notification from diary.outbox where version=1')"
+          two="$("${psql[@]}" -At -c 'select notification from diary.outbox where version=2')"
+          python3 "$work/check.py" "$work" "$apiport" renew "$one" "$two"
+          "${psql[@]}" -c "update users set telegram_id=905114 where id=public.synthetic_diary_k(14)"
+          python3 "$work/check.py" "$work" "$apiport" changed "$two"
+          test "$("${psql[@]}" -At -c "select state from notifications where id='$two'")" = skipped
+          "${psql[@]}" -c "update player_guardians set consent_revoked_at=now() where user_id=public.synthetic_diary_k(14)"
+          python3 "$work/check.py" "$work" "$apiport" revoked
+          printf 'PASS exact SHA=%s, synthetic PostgREST diary only; no Telegram calls.\n' "$expected"
