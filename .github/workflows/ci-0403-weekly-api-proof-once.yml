@@ -249,7 +249,9 @@ jobs:
           status, legacy = rpc("coach_today", {"p_block": "match"}, A)
           assert status == 200 and [x["id"] for x in legacy["items"]] == [OWN_FIRST], legacy
           status, legacy = rpc("coach_today_club_match", {}, A)
-          assert status == 200 and len(legacy["items"]) == 1 and legacy["items"][0]["opponent"] == "Club first" and "id" not in legacy["items"][0], legacy
+          # The relative fixture may put tomorrow midnight before the fraction-of-week fixture.
+          # The independently checked/sorted club list establishes the nearest same-club row.
+          assert status == 200 and legacy["items"] == [club["items"][0]] and "id" not in legacy["items"][0] and legacy["day"] == club["day"] and legacy["assigned"] == club["assigned"], legacy
           print("PASS: old 0318/0356 RPC contracts still visible and unchanged")
           
           # Only the explicitly named disposable local proof database is altered.
