@@ -1,4 +1,5 @@
 import CoachWorkspace from './CoachWorkspace';
+import CoachSquadRead from './CoachSquadRead';
 import { useEffect, useRef, useState } from 'react';
 import { coachError, fmtDate, plural, type CoachGroup, errMsg } from '../lib/coach';
 import { fetchLedgerTotals } from '../lib/pointsLedger';
@@ -27,6 +28,8 @@ type GroupProps = { groups: CoachGroup[]; notify?: boolean };
 export default function Group(props: GroupProps) {
   const nav = useNav();
   if (props.notify && nav.top.screen === 'myGroups') return <CoachWorkspace back={() => nav.back()} />;
+  const squad = props.notify && nav.top.screen === 'coachSquad' ? props.groups.find(g => g.id === nav.top.params.gid) : undefined;
+  if (squad) return <CoachSquadRead key={squad.id} gid={squad.id} groupName={squad.name} back={() => nav.back()} />;
   const noted = nav.top.screen === 'monthNotes' ? props.groups.find(g => g.id === nav.top.params.gid) : undefined;
   if (noted) return <MonthNotes gid={noted.id} groupName={noted.name} onBack={() => nav.back()} />;
   return <GroupRoster {...props} />;
@@ -83,6 +86,7 @@ function GroupRoster({ groups, notify = false }: GroupProps) {
       {notify && <ThemePreference />}
       {assignments}
       <GroupPicker groups={groups} value={gid} onChange={setGid} />
+      {notify && gid && <div><ListRow title={tr('Состав и посещаемость')} sub={[tr('Посещаемость за 30 дней')]} onClick={() => nav.push('coachSquad', { gid })} /></div>}
       {(!players || players.length > 0) && <div className="ks-roster-note">
         {!players ? <div className="ks-roster-note-loading" aria-hidden="true">
           <ListRow title={tr('Слово о месяце')} sub={[tr('Пара фраз родителю о каждом ребенке')]} end={<span className="ks-chev" aria-hidden="true" />} />
