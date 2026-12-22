@@ -28,8 +28,10 @@ export function validCashPayMode(value: unknown, legacy = false): value is PayMo
     p.pay_mode === 'subscription' && ((p.pay_mode_from === null && p.pay_mode_until === null) ||
       (day(p.pay_mode_from) && day(p.pay_mode_until) && p.pay_mode_until > p.pay_mode_from));
 }
+const namedPayColumnError = (message: string | undefined, names: string[]) =>
+  names.some(name => new RegExp('\\b' + name + '\\b').test(message ?? ''));
 const missingPayColumn = (error: { code?: string; message?: string } | null, names: string[]) =>
-  isMissingColumn(error) && names.some(name => new RegExp('\\b' + name + '\\b').test(error?.message ?? ''));
+  isMissingColumn(error) && error !== null && namedPayColumnError(error.message, names);
 const row = (x: unknown): x is Record<string, any> => !!x && typeof x === 'object' && !Array.isArray(x);
 const unique = (rows: Record<string, any>[], key: (r: Record<string, any>) => string) => new Set(rows.map(key)).size === rows.length;
 
