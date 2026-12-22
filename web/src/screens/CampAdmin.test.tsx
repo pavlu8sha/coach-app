@@ -2,6 +2,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import Camps from './Camps';
+import { seedClubProfile } from '../lib/clubProfile';
+import { KICKSTART_PROFILE } from '../test/clubProfileFixture';
 
 // Админский экран сборов, самозапись (Issue #470, docs/CAMP_SELF_SIGNUP_ACCEPTANCE.md, условия 43-48)
 function seed(extra: Record<string, unknown> = {}) {
@@ -77,6 +79,21 @@ describe('Админ: настройки и условия отмены (усл�
     expect(screen.getByText('https://t.me/kicksapp?startapp=camp_zima')).toBeInTheDocument();
     expect(await screen.findByText('Свободно мест: 18')).toBeInTheDocument();
     expect(fake.rpcCalls('camp_seats')[0]).toEqual({ cid: 'c1' });
+  });
+  it('Д7: ссылка ведет в бота клуба из паспорта; без бота ссылки нет, есть подсказка', async () => {
+    seedClubProfile({ ...KICKSTART_PROFILE, botUsername: 'club_b_bot' });
+    seed();
+    const view = render(<Camps />);
+    fireEvent.click(await screen.findByText('Зимний лагерь'));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Настройки' }));
+    expect(await screen.findByText('https://t.me/club_b_bot?startapp=camp_zima')).toBeInTheDocument();
+    view.unmount();
+    seedClubProfile({ ...KICKSTART_PROFILE, botUsername: null });
+    await openCamp('Настройки');
+    await screen.findByLabelText('Лимит мест');
+    expect(screen.queryByText(/t\.me\//)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Скопировать ссылку' })).toBeNull();
+    expect(screen.getByText('Ссылка появится, когда в «Настройки клуба» → «Паспорт клуба» указан бот Telegram.')).toBeInTheDocument();
   });
   it('кнопка «Скопировать» копирует показанную ссылку; подсказка без чужого примера (условия 99-100)', async () => {
     seed();

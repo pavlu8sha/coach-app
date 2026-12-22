@@ -22,6 +22,8 @@ import { parentEquipmentAuthEvent } from './screens/ParentEquipment';
 import { attentionAuthEvent } from './screens/Attention';
 import { clubColorAuthEvent, restoreClubColor, restoreTelegramColor } from './lib/clubColor';
 import { ownerRequestKeysAuthEvent } from './lib/ownerRequestKey';
+import { clubProfileAuthEvent } from './lib/clubProfile';
+import { photosAuthEvent } from './lib/photos';
 import Payments from './screens/Payments';
 import Players from './screens/Players';
 import Schedule from './screens/Schedule';
@@ -69,7 +71,7 @@ function writeParentMode(on: boolean) {
   }
 }
 
-type State = { kind: 'loading' } | { kind: 'ready' } | { kind: 'outside' } | { kind: 'config' } | { kind: 'error'; text: string };
+type State = { kind: 'loading' } | { kind: 'ready' } | { kind: 'outside' } | { kind: 'config' } | { kind: 'error'; text: string; title?: string };
 
 type Tab = 'about' | 'home' | 'schedule' | 'matches' | 'payments' | 'profile' | 'more' | 'group' | 'attendance' | 'ledger' | 'cash' | SectionId;
 
@@ -85,6 +87,8 @@ export function Shell({ onReenter = closeApp }: { onReenter?: () => void } = {})
     const sub = supabase.auth.onAuthStateChange?.((ev: string, session: ShellSession) => {
       if (actor.observe(ev, session)) clearNavStorage();
       pointsAuthEvent(ev, session);
+      clubProfileAuthEvent(ev, session);
+      photosAuthEvent(ev, session);
       myKidsAuthEvent(ev, session);
       progressAuthEvent(ev, session);
       parentEquipmentAuthEvent(ev, session);
@@ -361,7 +365,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
     : ['home', 'schedule', 'matches', 'payments', 'profile'];
   const navScope = uid && loaded ? `${uid}:${preview ?? (asParent ? 'parent' : 'real')}` : null;
   const navReady = useNavScope(navScope, { allowRoot: r => allowedRoots.includes(r) });
-  // Ссылка t.me/kicksapp?startapp=camp_<имя> (условие 62): раз за запуск открываем «Профиль → О клубе → Winter Camp».
+  // Ссылка t.me/<бот клуба>?startapp=camp_<имя> (условие 62): раз за запуск открываем «Профиль → О клубе → Winter Camp».
   // Обрабатывается здесь, а не на вкладке «Ребенок»: после перезапуска открыта последняя вкладка, и ссылка иначе молча терялась (04.12.2026)
   const navStore = useNavStore();
   const isTodayActorCurrent = useCallback(() =>
@@ -550,12 +554,12 @@ function OutsideGate({ onUser }: { onUser: (u: Record<string, unknown>) => void 
 }
 
 /** Текст ошибки входа: AuthError уже написан для пользователя (коды в detail идут в журнал), все остальное — по общим правилам. */
-const loginError = (e: unknown): string => {
+const loginError = (e: unknown): { kind: 'error'; text: string; title?: string } => {
   if (e instanceof AuthError) {
     console.error('вход', e.code, e.detail);
-    return e.text;
+    return { kind: 'error', text: e.text, title: e.title };
   }
-  return errMsg(e);
+  return { kind: 'error', text: errMsg(e) };
 };
 
 export default function App() {
@@ -578,7 +582,7 @@ export default function App() {
       await restoreClubColor();
       setState({ kind: 'ready' });
     } catch (e) {
-      setState({ kind: 'error', text: loginError(e) });
+      setState(loginError(e));
     }
   }, []);
 
@@ -598,13 +602,13 @@ export default function App() {
             setState({ kind: 'loading' });
             signInWithWidget(u).then(
               () => setState({ kind: 'ready' }),
-              e => setState({ kind: 'error', text: loginError(e) }),
+              e => setState(loginError(e)),
             );
           }}
         />
       );
     case 'error':
-      return <Message title={tr('Не получилось войти')} text={state.text} action={{ label: tr('Повторить'), run: () => void start() }} />;
+      return <Message title={state.title ?? tr('Не получилось войти')} text={state.text} action={{ label: tr('Повторить'), run: () => void start() }} />;
     case 'ready':
       return <Shell onReenter={() => {
         // A fresh Telegram opening uses the normal signed-entry path, not the old shell.

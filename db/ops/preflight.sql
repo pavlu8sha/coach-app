@@ -1180,7 +1180,8 @@ with m(migration, applied) as (values
       and p.prokind='f' and p.prolang=(select oid from pg_catalog.pg_language where lanname='plpgsql')
       and p.prosecdef and p.provolatile='s' and not p.proretset and not p.proisstrict
       and p.proconfig=array['search_path=""'] and p.prorettype='pg_catalog.jsonb'::pg_catalog.regtype
-      and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13),''),'UTF8')),'hex')='5910d9eedd880163329dabafe0b9900a913f8c7028e30b77809a6b320bb2b886'
+      and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13),''),'UTF8')),'hex') in ('5910d9eedd880163329dabafe0b9900a913f8c7028e30b77809a6b320bb2b886', -- 0355
+        '352679d667e1e7a82c2261f472a2de434e93c8df0eef04d4b1a78b77d31cd91b') -- тело из 0387 (несколько клубов)
       and pg_catalog.has_function_privilege('authenticated',p.oid,'execute')
       and not pg_catalog.has_function_privilege('anon',p.oid,'execute')
       and not pg_catalog.has_function_privilege('service_role',p.oid,'execute')
@@ -1209,6 +1210,191 @@ with m(migration, applied) as (values
       and p.prosecdef and p.proconfig = array['search_path=""'] and 'children' = any(p.proargnames)
       and p.prosrc like '%public.player_guardians%'
       and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+  ), false)),
+  ('0359_club_profile', coalesce((
+    to_regclass('public.club_profile') is not null
+    and not has_table_privilege('authenticated', to_regclass('public.club_profile'), 'select')
+    and not has_table_privilege('anon', to_regclass('public.club_profile'), 'select')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_profile()')
+      and p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%public.club_event_current_club()%'
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_profile_save(uuid,jsonb)')
+      and p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%public.audit_log%'
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+  ), false)),
+  ('0360_club_profile_short_logo', coalesce((
+    to_regclass('public.club_profile') is not null
+    and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'club_profile' and column_name = 'logo_url')
+    and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'club_profile' and column_name = 'short_title')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_profile()')
+      and p.prosecdef and p.proconfig = array['search_path=""'] and 'logo_url' = any(p.proargnames)
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_profile_save(uuid,jsonb)')
+      and p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%v_logo%'
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+  ), false)),
+  ('0361_club_profile_bot', coalesce((
+    to_regclass('public.club_profile') is not null
+    and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'club_profile' and column_name = 'bot_username')
+    and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'club_profile' and column_name = 'time_zone')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_profile()')
+      and p.prosecdef and p.proconfig = array['search_path=""'] and 'bot_username' = any(p.proargnames)
+      and has_function_privilege('authenticated', p.oid, 'execute') and has_function_privilege('service_role', p.oid, 'execute')
+      and not has_function_privilege('anon', p.oid, 'execute'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_profile_save(uuid,jsonb)')
+      and p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%v_bot%'
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_profile_by_bot(text)')
+      and p.prosecdef and p.proconfig = array['search_path=""']
+      and has_function_privilege('service_role', p.oid, 'execute')
+      and not has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.camp_public(text)')
+      and p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%bot_username%'
+      and has_function_privilege('anon', p.oid, 'execute'))
+  ), false)),
+  ('0362_club_invite_login', coalesce((
+    to_regclass('public.club_profile') is not null
+    and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'club_profile' and column_name = 'invite_code')
+    and to_regclass('public.club_profile_invite_code_key') is not null
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_profile()')
+      and p.prosecdef and p.proconfig = array['search_path=""'] and 'invite_code' = any(p.proargnames)
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_profile_save(uuid,jsonb)')
+      and p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%v_invite%' and p.prosrc like '%v_bot%'
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.bot_club_profile(text,bigint,text)')
+      and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('service_role', p.oid, 'execute')
+      and not has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.notify_bots(bigint[])')
+      and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('service_role', p.oid, 'execute')
+      and not has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.auth_login_club(text,text,uuid)')
+      and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('service_role', p.oid, 'execute')
+      and not has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+  ), false)),
+  ('0363_club_isolation_base', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.my_club()')
+      and p.prosecdef and p.proconfig = array['search_path=""']
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+    and to_regprocedure('public.is_admin_of(uuid)') is not null
+    and to_regprocedure('public.club_of_player(uuid)') is not null
+    and to_regprocedure('public.club_of_user(uuid)') is not null
+    and exists (select 1 from pg_trigger t where t.tgname = 'users_default_club' and t.tgrelid = to_regclass('public.users'))
+    and (select count(*) from pg_policies where schemaname = 'public' and policyname = 'club_isolation' and permissive = 'RESTRICTIVE') >= 94
+    and exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'players' and policyname = 'club_isolation')
+    and exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'attendance' and policyname = 'club_isolation')
+  ), false)),
+  ('0367_club_isolation_matches', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_assert_club(uuid)')
+      and p.prosecdef and p.proconfig = array['search_path=""'] and not has_function_privilege('anon', p.oid, 'execute'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_assert_fees(uuid)')
+      and p.prosrc like '%match_assert_club%' and p.proconfig = array['search_path=public, pg_temp'])
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_cancel_payment(uuid)') and p.prosrc like '%match_assert_club%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_rsvp_cancel(uuid,text)') and p.prosrc like '%is_admin_of%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.match_staff_list(date,date)') and p.prosrc like '%my_club()%')
+  ), false)),
+  ('0368_club_isolation_camps', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.camp_assert_club(uuid)')
+      and p.prosecdef and p.proconfig = array['search_path=""'] and not has_function_privilege('anon', p.oid, 'execute'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.camp_pay(uuid,numeric,text,date,text,text,uuid)') and p.prosrc like '%camp_assert_club%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.camp_refund(uuid,numeric,date,text,uuid,text)') and p.prosrc like '%camp_assert_club%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.camp_broadcast_recipients(uuid)') and p.prosrc like '%camp_assert_club%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.camp_save(uuid,text,text,date,date,numeric,date,date,boolean)')
+      and p.prosrc like '%camp_assert_club%' and p.prosrc like '%my_club()%' and p.prosrc not like '%from clubs order by id%')
+  ), false)),
+  ('0376_club_isolation_equipment', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.assert_my_club(uuid)')
+      and p.prosecdef and p.proconfig = array['search_path=""'] and not has_function_privilege('anon', p.oid, 'execute'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.eq_add_payment(uuid,numeric,date,text,uuid)') and p.prosrc like '%assert_my_club%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.eq_reverse_payment(uuid,text,uuid)') and p.prosrc like '%assert_my_club%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.eq_create_order(uuid,jsonb,text,text,boolean,text,numeric,uuid)') and p.prosrc like '%assert_my_club%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.eq_catalog_save(text,numeric,date)')
+      and p.prosrc like '%my_club()%' and p.prosrc not like '%from clubs order by id%')
+  ), false)),
+  ('0377_club_isolation_events', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.event_roster_add(uuid,uuid[])') and p.prosrc like '%assert_my_club%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.event_pay(uuid,uuid[],numeric,date,text,text)') and p.prosrc like '%assert_my_club%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.event_cancel_payment(uuid)') and p.prosrc like '%assert_my_club%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.set_match_team_group(uuid,uuid,boolean)') and p.prosrc like '%assert_my_club%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.event_list()') and p.prosrc like '%my_club()%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.event_create(text,text,text,date,numeric,uuid)')
+      and p.prosrc like '%my_club()%' and p.prosrc not like '%from clubs c order by c.id%')
+  ), false)),
+  ('0378_club_isolation_sessions', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.ind_set_paid(uuid,uuid,boolean,text,date)') and p.prosrc like '%assert_my_club%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.extra_set_attended(uuid,uuid,boolean)') and p.prosrc like '%assert_my_club%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.ind_slot_member_set(uuid,uuid,date,boolean)') and p.prosrc like '%assert_my_club%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.extra_roster_list(date,date)') and p.prosrc like '%my_club()%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.ind_create_session(date,time without time zone,boolean,text,time without time zone)')
+      and p.prosrc like '%my_club()%' and p.prosrc not like '%from clubs order by id%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.extra_create_session(date,numeric,text,uuid[],uuid[])')
+      and p.prosrc like '%my_club()%' and p.prosrc not like '%from clubs order by id%')
+  ), false)),
+  ('0379_club_isolation_payments', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.open_session(uuid,date)') and p.prosrc like '%assert_my_club%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.session_guest_set_paid(uuid,uuid,boolean,text,numeric,date)') and p.prosrc like '%assert_my_club%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.booking_cancellation_assert(uuid)') and p.prosrc like '%assert_my_club%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.debtors(date)') and p.prosrc like '%my_club()%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.create_subscription_month(date)') and p.prosrc like '%my_club()%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.cash_report(date,date,text,uuid,text)') and p.prosrc like '%my_club()%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.payment_info_save(jsonb,jsonb)')
+      and p.prosrc like '%my_club()%' and p.prosrc not like '%from clubs order by id%')
+  ), false)),
+  ('0380_club_isolation_players', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.player_training_history(uuid,date,date)') and p.prosrc like '%assert_my_club%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.mark_attendance(uuid,jsonb)') and p.prosrc like '%assert_my_club%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.decide_link(uuid,boolean)') and p.prosrc like '%assert_my_club%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.trainer_stats(date,date)') and p.prosrc like '%my_club()%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.is_match_staff(uuid)') and p.prosrc like '%is_admin_of(c)%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.first_wave_list()') and p.prosrc like '%my_club()%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_article_save(uuid,text,text,text,text,integer,text,text,text,text)')
+      and p.prosrc like '%my_club()%' and p.prosrc not like '%from clubs order by id%')
+  ), false)),
+  ('0381_club_isolation_single', coalesce((
+    to_regprocedure('public.users_fill_single_club()') is not null
+    and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'club_photos' and column_name = 'club_id')
+    and exists (select 1 from pg_policy where polrelid = to_regclass('public.club_photos') and polname = 'club_isolation')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_photo_set(text,text)') and p.prosrc like '%my_club()%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.search_players_for_link(text)')
+      and p.prosrc like '%my_club()%' and p.prosrc not like '%from clubs c order by c.id%')
+  ), false)),
+  ('0382_club_isolation_points', coalesce((
+    to_regprocedure('public.points_start_of(uuid)') is not null
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.points_start()') and p.prosrc like '%points_start_of%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.points_rules_for(uuid,date)') and p.prosrc like '%points_start_of(c)%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.points_rules_list()') and p.prosrc like '%my_club()%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.set_points_start(date)')
+      and p.prosrc like '%my_club()%' and p.prosrc not like '%from clubs order by id%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.points_rules_save(date,jsonb,text)')
+      and p.prosrc like '%my_club()%' and p.prosrc not like '%from clubs order by id%')
+  ), false)),
+  ('0383_club_isolation_points_check', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.points_consistency(boolean)') and p.prosrc like '%my_club()%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.points_consistency_run(boolean)') and p.prosrc like '%(c is null or%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.extra_set_paid(uuid,uuid,boolean,text,numeric,date)') and p.prosrc like '%assert_my_club%')
+  ), false)),
+  ('0387_second_club_launch', coalesce((
+    (select count(*) from unnest(array['public.club_create(text,text,text,text)', 'public.club_admin_grant(text,bigint)', 'public.club_group_add(text,text,text)',
+        'public.auth_shared_login_club(text,text,uuid)', 'public.shared_bot_club_profile(text,bigint,text)']) f
+      join pg_proc p on p.oid = to_regprocedure(f)
+     where p.prosecdef and has_function_privilege('service_role', p.oid, 'execute')
+       and not has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 5
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_create(text,text,text,text)') and p.prosrc like '%attendance_present%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_profile_save(uuid,jsonb)') and p.prosrc like '%bot_username locked%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.public_player_card(text)') and p.prosrc like '%kicksapp%')
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.equipment_requirement()') and p.prosrc like '%my_club()%')
+    -- без 0355 функции нет; если 0355 применена после 0387, повторите 0387
+    and not exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.parents_roster_snapshot()') and p.prosrc like '%from public.clubs) <> 1%')
+  ), false)),
+  ('0384_club_isolation_notify', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.enqueue_to_club_admins(uuid,text,text,uuid,boolean)')
+      and p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%u.club_id = c%'
+      and not has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')
+      and not has_function_privilege('service_role', p.oid, 'execute'))
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.notify_link_request()'), to_regprocedure('public.notify_data_request()'),
+           to_regprocedure('public.booking_cancel(text,uuid,uuid)'), to_regprocedure('public.booking_signup(text,uuid,uuid)'),
+           to_regprocedure('public.camp_notify_application()'), to_regprocedure('public.camp_notify_event()'))
+      and p.prosrc like '%enqueue_to_club_admins(%') = 6
   ), false)),
   ('0385_club_brand_color', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_brand_color()')

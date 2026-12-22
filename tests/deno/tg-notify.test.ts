@@ -7,6 +7,7 @@ import {
   NOTIFY_SECRET,
   postJson,
   startFunction,
+  TOKEN,
 } from "./harness.ts";
 
 const CLAIM_TOKEN = "99999999-9999-9999-9999-999999999999";
@@ -379,6 +380,79 @@ Deno.test("tg-notify: booking notice opens the booking screen, kind read failure
         [{ text: "Открыть приложение", web_app: { url: APP_URL } }],
       ]);
     });
+  } finally {
+    await fn.close();
+    await telegram.close();
+    await supa.close();
+  }
+});
+
+Deno.test("tg-notify 1236 этап 2: сообщение уходит от бота клуба получателя", async (t) => {
+  const SHARED = "654321:SHARED_TOKEN_NOT_REAL";
+  const supa = createSupabaseFake();
+  const telegram = createTelegramFake();
+  const fn = await startFunction("tg-notify", {
+    ...envFor(supa.url, telegram.url),
+    TELEGRAM_SHARED_BOT_TOKEN: SHARED,
+    TELEGRAM_SHARED_BOT_USERNAME: "shared_bot",
+  });
+  const send = () => postJson(fn.url, {}, { "x-notify-secret": NOTIFY_SECRET });
+  try {
+    await t.step("Н1: получатель Kickstart — бот Kickstart, получатель клуба Б — общий бот", async () => {
+      supa.reset();
+      telegram.reset();
+      supa.state.notifications = rows;
+      supa.state.notifyBots = { "42": "kicksapp", "43": "shared_bot" };
+      const r = await send();
+      assert.equal(r.res.status, 200);
+      assert.deepEqual(r.data, { claimed: 2, sent: 2, failed: 0, released: 0 });
+      assert.deepEqual(telegram.state.tokens, [TOKEN, SHARED]);
+      const q = supa.state.requests.find((x) => x.path === "/rest/v1/rpc/notify_bots");
+      assert.deepEqual(q?.body, { p_tg: [42, 43] });
+    });
+    await t.step("Н1: у клуба получателя нет бота — не отправляется, строка закрыта с причиной", async () => {
+      supa.reset();
+      telegram.reset();
+      supa.state.notifications = rows;
+      supa.state.notifyBots = { "42": "kicksapp", "43": null };
+      const r = await send();
+      assert.deepEqual(r.data, { claimed: 2, sent: 1, failed: 1, released: 0 });
+      assert.deepEqual(telegram.state.tokens, [TOKEN]);
+      const fin = supa.state.finish.find((f) => f.id === rows[1].id);
+      assert.equal(fin?.ok, false);
+      assert.equal(fin?.err, "no_bot_for_club");
+      assert.equal(fin?.give_up, true);
+    });
+    await t.step("Н1: сбой чтения ботов — ничего не отправляется, строки возвращаются в очередь", async () => {
+      supa.reset();
+      telegram.reset();
+      supa.state.notifications = rows;
+      supa.state.notifyBotsError = "boom";
+      const r = await send();
+      assert.equal(r.res.status, 200);
+      assert.equal(telegram.state.calls.length, 0);
+      assert.equal(supa.state.finish.length, 0);
+      assert.deepEqual(supa.state.released, [{ ids: rows.map((x) => x.id), token: CLAIM_TOKEN }]);
+    });
+  } finally {
+    await fn.close();
+    await telegram.close();
+    await supa.close();
+  }
+});
+
+Deno.test("tg-notify 1236: без имени бота всё уходит от бота Kickstart (как до этапа 2)", async () => {
+  const supa = createSupabaseFake();
+  const telegram = createTelegramFake();
+  const env = envFor(supa.url, telegram.url);
+  delete env.TELEGRAM_BOT_USERNAME;
+  const fn = await startFunction("tg-notify", env);
+  try {
+    supa.state.notifications = rows;
+    const r = await postJson(fn.url, {}, { "x-notify-secret": NOTIFY_SECRET });
+    assert.deepEqual(r.data, { claimed: 2, sent: 2, failed: 0, released: 0 });
+    assert.deepEqual(telegram.state.tokens, [TOKEN, TOKEN]);
+    assert.equal(supa.state.requests.filter((x) => x.path === "/rest/v1/rpc/notify_bots").length, 0);
   } finally {
     await fn.close();
     await telegram.close();

@@ -11,6 +11,7 @@ begin
 end $$;
 insert into clubs(id,name) values(pg_temp.k(1),'A');
 insert into users(id,telegram_id,is_admin,club_id) values(pg_temp.k(25),90025,true,null);
+update users set club_id=null where id=pg_temp.k(25); -- 0363: пока клуб один, триггер ставит его сам
 select pg_temp.login(25);
 select throws_ok('select guardian_coverage()','42501',null,'sole club does not authorize an unconfirmed admin');
 reset role;

@@ -1,7 +1,7 @@
 -- 0355: synthetic roster, scope/consent/cardinality/ACL. No real data.
 begin;
 create extension if not exists pgtap;
-select plan(25);
+select plan(30);
 
 create function tx(n int) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-' || lpad(to_hex(n),12,'0'))::uuid $$;
 create function as_user(uid uuid) returns void language plpgsql as $$
@@ -29,6 +29,8 @@ insert into users(id,telegram_id,display_name,is_admin,club_id,chosen_role) valu
   (tx(27),355027,'Unconfirmed pending',false,null,'parent'),
   (tx(28),355028,'Unconfirmed no link',false,null,'parent'),
   (tx(29),355029,'Unconfirmed revoked',false,null,'parent');
+-- 0363: пока клуб один, триггер записывает его новым людям; прежних пользователей без клуба воспроизводим явно.
+update users set club_id=null where id in (tx(11),tx(26),tx(27),tx(28),tx(29));
 insert into location_admins(user_id,location) values(tx(12),'Synthetic location');
 insert into players(id,club_id,group_id,full_name) select tx(n),tx(1),tx(2),'Synthetic child '||n from generate_series(31,38) n;
 insert into player_guardians(player_id,user_id,consent_version,consent_given_at,consent_revoked_at) values
@@ -95,9 +97,23 @@ select is(jsonb_array_length(public.parents_roster_snapshot()->'guards'),1,'mode
 select is(jsonb_array_length(public.parents_roster_snapshot()->'covered_players'),1,'mode all: missing consents not coverage');
 reset role;
 select set_mode(null);
+-- 0387: с двумя клубами каждый администратор видит только свой клуб.
+select set_config('request.jwt.claims','{}',true);
 insert into clubs(id,name) values(tx(40),'Second synthetic club');
+insert into groups(id,club_id,name) values(tx(41),tx(40),'Second group');
+insert into users(id,telegram_id,display_name,is_admin,club_id,chosen_role) values
+  (tx(42),355042,'Second admin',true,tx(40),null),(tx(43),355043,'Second parent',false,tx(40),'parent');
+insert into players(id,club_id,group_id,full_name) values(tx(44),tx(40),tx(41),'Second child');
+insert into player_guardians(player_id,user_id,consent_version,consent_given_at) values(tx(44),tx(43),'lawyer-2026-11-v1',now());
 select as_user(tx(10));
-select throws_ok($$select public.parents_roster_snapshot()$$,'42501',null,'two clubs fail closed even for explicit admin');
+select is(jsonb_array_length(public.parents_roster_snapshot()->'users'),1105,'two clubs: first club roster unchanged');
+select ok(public.parents_roster_snapshot()::text !~ 'Second','two clubs: no second club data for the first admin');
+reset role;
+select as_user(tx(42));
+select is(public.parents_roster_snapshot()->>'club_id',tx(40)::text,'second admin bound to own club');
+select is(public.parents_roster_snapshot()->'users',jsonb_build_array(jsonb_build_object('id',tx(43),'display_name','Second parent','telegram_id','355043','chosen_role','parent','is_admin',false)),'second admin sees only own parent');
+select is(public.parents_roster_snapshot()->'unknown_users','[]'::jsonb,'parents without a club are not shown to the second club');
+select is(jsonb_array_length(public.parents_roster_snapshot()->'players'),1,'second admin sees only own children');
 reset role;
 select is((select count(*)::int from player_guardians where player_id in(select id from players where club_id=tx(1))),1107,'read never changed guardian rows');
 select * from finish();

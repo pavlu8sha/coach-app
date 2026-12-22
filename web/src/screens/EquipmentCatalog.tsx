@@ -7,6 +7,7 @@ import { ListRow } from '../ui/components';
 import { BackNav } from '../ui/nav';
 import { Failure, Loading } from './Message';
 import { EQUIPMENT_REQUIRED_KEY, EQUIPMENT_REQUIRED_TEXT } from '../lib/equipment';
+import { useClubContent } from '../lib/clubProfile';
 import { tr } from '../i18n';
 import { ONE_SIZE } from './ParentOrderForm';
 import { gel, num, errText } from './equipmentOrder';
@@ -98,8 +99,12 @@ export function Catalog({ onBack }: { onBack: () => void }) {
 
 // Требование к тренировочной форме (#240): текст в club_settings, его видит родитель; правит администратор.
 export function RequirementEditor({ onBack }: { onBack: () => void }) {
+  const content = useClubContent();
+  const approved = content === 'own' ? EQUIPMENT_REQUIRED_TEXT : ''; // утвержденный текст есть только у Kickstart (#1236 Т5)
   const [clubId, setClubId] = useState<string | null>(null);
-  const [text, setText] = useState<string | null>(null);
+  const [stored, setStored] = useState<string | null>(null);
+  const [draft, setText] = useState<string | null>(null);
+  const text = draft ?? (stored === null || content === 'unknown' ? null : stored || approved);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -111,7 +116,7 @@ export function RequirementEditor({ onBack }: { onBack: () => void }) {
       setClubId(cid);
       const r = await supabase.from('club_settings').select('value').eq('club_id', cid).eq('key', EQUIPMENT_REQUIRED_KEY).eq('scope', '').maybeSingle();
       if (r.error) return setError(errMsg(r.error));
-      setText(((r.data as { value: string } | null)?.value ?? '').trim() || EQUIPMENT_REQUIRED_TEXT);
+      setStored(((r.data as { value: string } | null)?.value ?? '').trim());
     })();
   }, []);
   const save = async () => {
@@ -134,7 +139,7 @@ export function RequirementEditor({ onBack }: { onBack: () => void }) {
           {msg && <p className={msg.ok ? 'muted' : 'error'}>{msg.text}</p>}
           <button type="button" className="ks-btn" disabled={busy || !text.trim()} onClick={() => void save()}>{tr('Сохранить')}</button>
           <div style={{ height: 8 }} />
-          <button type="button" className="ks-btn secondary" disabled={busy || text === EQUIPMENT_REQUIRED_TEXT} onClick={() => setText(EQUIPMENT_REQUIRED_TEXT)}>{tr('Вернуть утвержденный текст')}</button>
+          <button type="button" className="ks-btn secondary" disabled={busy || text === approved} onClick={() => setText(approved)}>{tr('Вернуть утвержденный текст')}</button>
         </>
       )}
     </main>

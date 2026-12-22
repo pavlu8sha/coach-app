@@ -24,7 +24,7 @@ export const SECTIONS: Section[] = [
   { id: 'camps', title: tr('Сборы'), sub: tr('Лагеря и сборы: участники, тарифы, платежи'), icon: 'tent', group: tr('Клуб') },
   { id: 'photos', title: tr('Фото клуба'), sub: tr('Заменить фото в «О клубе» и экипировке'), icon: 'image', group: tr('Клуб') },
   { id: 'content', title: tr('Статьи клуба'), shortLabel: tr('Статьи'), sub: tr('Цели, правила и полезная информация'), icon: 'book-open', group: tr('Клуб') },
-  { id: 'leads', title: tr('Заявки'), sub: tr('Новые родители из бота «Хочу в KickStart»'), icon: 'user-plus', group: tr('Клуб') },
+  { id: 'leads', title: tr('Заявки'), sub: tr('Новые родители из заявок в боте клуба'), icon: 'user-plus', group: tr('Клуб') },
   { id: 'stats', title: tr('Статистика'), sub: tr('Посещаемость и матчи за период'), icon: 'chart', group: tr('Тренеры и игроки') },
   { id: 'tlog', title: tr('Учет тренеров'), shortLabel: tr('Учет трен.'), sub: tr('Проведенные тренировки и часы по месяцам'), icon: 'clock', group: tr('Тренеры и игроки') },
   { id: 'points', title: tr('Баллы игроков'), shortLabel: tr('Баллы'), sub: tr('Ручные баллы, история, контакты родителей'), icon: 'star', group: tr('Тренеры и игроки') },
