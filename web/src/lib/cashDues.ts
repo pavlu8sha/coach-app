@@ -1,16 +1,16 @@
 // Обязательства игрока для «Прием оплат» (#1012): типы, разделы и загрузка долгов по всем видам.
 // Вынесено из CashDesk.tsx без изменения поведения.
-import { fmtDate, hasSubscription, today } from './coach';
+import { fmtDate, groupHasSubscription, today } from './coach';
 import { supabase } from './supabase';
+import { operations, r2, type CashOperations } from './cashOperations';
 import { afterLeftMonthTest, pausedMonthTest, type StatusLogPoint } from './playerStatus';
 import { DEBT_START } from './debtSeason';
 import { loadPayMode, perVisitMonth, type PayMode } from './payMode';
 import { monthIso, monthName, nextMonth, tariffFor } from '../screens/MonthPayments';
-import { operations, r2, type CashOperations } from './cashOperations';
 import { tr } from '../i18n';
 
-export interface Pl { id: string; full_name: string; group_id: string | null; groups: { name: string } | null; external_id?: string | null; birth_date?: string | null; status?: string }
-export interface Due extends CashOperations { key: string; kind: 'sub' | 'eq' | 'ind' | 'extra' | 'visit' | 'own_visit' | 'camp' | 'match' | 'event' | 'club_event'; section: string; title: string; sub?: string; due: number; paid: number; month?: string; advance?: boolean; }
+export interface Pl { id: string; full_name: string; group_id: string | null; groups: { name: string; has_subscription?: boolean | null } | null; external_id?: string | null; birth_date?: string | null; status?: string }
+export interface Due extends CashOperations { key: string; kind: 'sub' | 'eq' | 'ind' | 'extra' | 'visit' | 'own_visit' | 'camp' | 'match' | 'event' | 'club_event'; section: string; title: string; sub?: string; due: number; paid: number; month?: string; advance?: boolean }
 
 export { r2 } from './cashOperations';
 export const SECTIONS = ['Абонемент', 'Экипировка', 'Индивидуальные и вратари', 'Дополнительные тренировки', 'Сборы', 'Взносы матчей', 'Взносы событий', 'Доп. посещения', 'Оплата за визит', 'Мероприятия'];
@@ -60,7 +60,6 @@ export const paidOf = (pays: Map<string, { sum: number; n: number }>, id: string
 /** Все, что игрок должен: абонемент по месяцам, заказы экипировки, занятия, сборы, взносы матчей и событий. Платеж по строке идет в нужный раздел. */
 export async function loadDues(p: Pl, nextDue = false): Promise<{ dues: Due[]; missing: string[]; uncalc: boolean }> {
   const out: Due[] = [];
-  const noSub = !hasSubscription(p.groups?.name);
   const [prices, pays, subs, orders, ind, extra, camps] = await Promise.all([
     supabase.from('prices').select('group_id, amount, valid_from, valid_to').eq('kind', 'subscription'),
     supabase.from('payments').select('amount, paid_on, pay_month').eq('player_id', p.id).limit(1000),
@@ -73,10 +72,22 @@ export async function loadDues(p: Pl, nextDue = false): Promise<{ dues: Due[]; m
   const bad = [prices, pays, subs, orders, ind, extra, camps].find(r => r.error);
   if (bad?.error) throw new Error(bad.error.message);
 
+  // есть ли у группы абонемент: признак has_subscription (#1008, 0349), пока он пустой — правило по названию.
+  // Поиск «Приема оплат» (cash_find_players) отдает только название группы, поэтому признак читаем по group_id.
+  // Сбой чтения признака не равен «правило по названию»: абонемент тогда не рассчитывается и помечается так (#701).
+  let flagFailed = false;
+  let group = p.groups;
+  if (p.group_id && group?.has_subscription === undefined) {
+    const gr = await supabase.from('groups').select('has_subscription').eq('id', p.group_id).maybeSingle();
+    if (gr.error) flagFailed = true;
+    else group = { name: group?.name ?? '', has_subscription: (gr.data as { has_subscription?: boolean | null } | null)?.has_subscription ?? null };
+  }
+  const noSub = flagFailed ? false : !groupHasSubscription(group);
+
   // месяцы, прожитые целиком на паузе, долгом не считаются (плату за паузу не берем), даже если игрок уже вернулся
   const lg = await supabase.from('player_status_log').select('status, on_date, created_at').eq('player_id', p.id).limit(200);
   // сбой чтения журнала или даты ухода не равен «пауз и ухода нет»: абонементный долг тогда не рассчитывается (#701)
-  let uncalc = !!lg.error;
+  let uncalc = !!lg.error || flagFailed;
   const logRows = lg.error ? [] : ((lg.data ?? []) as StatusLogPoint[]);
   const isPausedMonth = pausedMonthTest(logRows);
   // ушедшему месяцы после месяца ухода долгом не считаются (дата ухода: журнал, а без него players.ends_on)

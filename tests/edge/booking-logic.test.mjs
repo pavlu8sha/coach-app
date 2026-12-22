@@ -224,3 +224,23 @@ test('пересечение по времени: предупреждение �
   assert.match(calls[0].body.text, /⚠️.*Тренировка группы 07\.11 19:00.*Запись сохранена/s);
   assert.doesNotMatch(bookCalls(cb, 'book', { ok: true, code: 'ok', player: 'Аня', label: 'Пт', conflicts: [] })[0].body.text, /⚠️/);
 });
+
+test('/booking reuses the private menu without answering a fake callback or booking', async () => {
+  const { bookingCommand } = await import('../../supabase/functions/tg-bot/booking-logic.js');
+  const message = { text: '/booking', from: { id: 42 }, chat: { id: 42, type: 'private' } };
+  const calls = [];
+  const rpc = async (...args) => {
+    calls.push(args);
+    return { ok: true, sessions: [{ id: S, label: 'Вратарская', free: true }] };
+  };
+  const [result] = await bookingCommand(message, rpc);
+  const [, equivalent] = await bookingFlow({ ...cb, from: { id: 42 }, message: { ...cb.message, chat: message.chat } }, parseBookingData('bk'), rpc);
+  assert.equal(result.method, 'sendMessage');
+  assert.deepEqual(result.body.reply_markup, equivalent.body.reply_markup);
+  assert.equal(result.body.text, equivalent.body.text);
+  assert.deepEqual(calls, [['booking_options_by_telegram', { p_telegram_id: 42 }], ['booking_options_by_telegram', { p_telegram_id: 42 }]]);
+  for (const change of [{ chat: { id: 42, type: 'group' } }, { chat: { id: 43, type: 'private' } }, { text: '/booking extra' }, { text: '/booking@other_bot' }]) {
+    assert.deepEqual(await bookingCommand({ ...message, ...change }, rpc), []);
+  }
+  assert.equal(calls.length, 2);
+});

@@ -1,7 +1,8 @@
+import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { settingsClub, writeSetting } from '../lib/settingWrite';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
-import { hasSubscription, today, errMsg } from '../lib/coach';
+import { groupHasSubscription, today, errMsg } from '../lib/coach';
 import { DEBT_START } from '../lib/debtSeason';
 import { supabase } from '../lib/supabase';
 import { usePaymentIntakeBranch } from '../ui/PaymentIntakeBranch';
@@ -20,7 +21,6 @@ import { tr } from '../i18n';
 interface Row { group_name: string; player_id: string; full_name: string; tariff: number; paid: number; debt: number }
 interface Disc { id: string; player_id: string; players: { full_name: string } | null }
 
-const METHODS = [tr('Наличные'), tr('Перевод')];
 const DEFAULT_TPL = 'Добрый день\nУ вас не оплачен абонемент за {месяц}'; // текст родителям, остается русским
 const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
 const monthIso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
@@ -44,7 +44,7 @@ type View = 'month' | 'all';
 // «Должники»: по-прежнему абонемент за месяц и сводка «Все долги» по всем направлениям (#269, решение владельца 01.12.2026)
 export default function Debtors() {
   const [view, setView] = useNavState<View>('db.view', 'month', { persist: { kind: 'enum', values: ['month', 'all'] } });
-  const switcher = <Segmented label={tr('Вид должников')} value={view} onChange={setView} items={[{ value: 'month', label: tr('Абонемент за месяц') }, { value: 'all', label: tr('Все долги') }]} />;
+  const switcher = <Segmented mode="filter" label={tr('Вид должников')} value={view} onChange={setView} items={[{ value: 'month', label: tr('Абонемент за месяц') }, { value: 'all', label: tr('Все долги') }]} />;
   if (view === 'all') return (
     <main className="page">
       <h1>{tr('Должники')}</h1>
@@ -104,11 +104,11 @@ function DebtorsView({ withNext, switcher }: { withNext: boolean; switcher: Reac
       // как в «Оплатах за месяц»: в текущем и будущих месяцах группа берется из карточки игрока; переведенный в индивидуальные абонементом не должен
       let moved = new Set<string>();
       if (month >= monthIso(new Date())) {
-        const g = await supabase.from('groups').select('id, name');
+        const g = await supabase.from('groups').select('id, name, has_subscription');
         const pl = await supabase.from('players').select('id, group_id').eq('status', 'active').limit(1000);
         if (g.error) return setError(errMsg(g.error));
         if (pl.error) return setError(errMsg(pl.error));
-        const ind = new Set(((g.data ?? []) as { id: string; name: string }[]).filter(x => !hasSubscription(x.name)).map(x => x.id));
+        const ind = new Set(((g.data ?? []) as { id: string; name: string; has_subscription?: boolean | null }[]).filter(x => !groupHasSubscription(x)).map(x => x.id));
         moved = new Set(((pl.data ?? []) as { id: string; group_id: string | null }[]).filter(x => x.group_id && ind.has(x.group_id)).map(x => x.id));
       }
       setRows(((d.data ?? []) as Row[]).filter(r => !moved.has(r.player_id)).map(r => ({ ...r, tariff: Number(r.tariff), paid: Number(r.paid), debt: Number(r.debt) })));
@@ -304,7 +304,7 @@ function PayInline({ playerId, month, debt, onSaved }: { playerId: string; month
       <label className="field">{tr('Сумма, ₾ (меньше долга — частичный платеж, останется остаток)')}<input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} /></label>
       <div className="two">
         <label className="field">{tr('Дата')}<input type="date" value={date} max={today()} onChange={e => setDate(e.target.value)} /></label>
-        <label className="field">{tr('Способ')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option>{METHODS.map(m => <option key={m}>{m}</option>)}</select></label>
+        <label className="field">{tr('Способ')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option><PaymentMethodOptions /></select></label>
       </div>
       {intake.field}
       {err && <p className="error">{err}</p>}

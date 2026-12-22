@@ -1,8 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { fake } from '../test/fakeSupabase';
+import { fake, supabase } from '../test/fakeSupabase';
 import CoachMatches from './CoachMatches';
-import { resetDetachedNav } from '../nav';
+import { NavProvider, NavRoot, resetDetachedNav, useNav } from '../nav';
 
 const groups = [{ id: 'g1', name: 'U9' }];
 const allGroups = [{ id: 'g1', name: 'U9' }, { id: 'g2', name: 'U11' }];
@@ -440,8 +440,8 @@ describe('«Матчи» администратора', () => {
     expect(await screen.findByText('Олимп')).toBeInTheDocument();
     expect(screen.getByText('Спартак')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Команда'), { target: { value: 'U11' } });
+    expect(await screen.findByText('Спартак')).toBeInTheDocument();
     expect(screen.queryByText('Олимп')).not.toBeInTheDocument();
-    expect(screen.getByText('Спартак')).toBeInTheDocument();
   });
 
   it('список команд в фильтре идет в едином порядке групп', async () => {
@@ -644,8 +644,8 @@ describe('«Новое событие»', () => {
     expect(first.getByRole('button', { name: /Олимпи/ })).toBeVisible();
     expect(second.getByRole('button', { name: /История матчей/, expanded: false })).toBeVisible();
     fireEvent.change(screen.getByLabelText('Команда'), { target: { value: 'U11' } });
+    expect(await screen.findByRole('heading', { name: 'U11' })).toBeVisible();
     expect(screen.queryByRole('region', { name: 'U9' })).toBeNull();
-    expect(screen.getByRole('heading', { name: 'U11' })).toBeVisible();
   });
 
   it('между двумя играми кубка видна ближайшая товарищеская, а история доступна один раз', async () => {
@@ -1362,6 +1362,58 @@ describe('«Матчи»: «+ Матч» в шапке и меню «⋯»', () 
     expect(screen.getByRole('button', { name: '+ Матч' })).toBeInTheDocument();
   });
 
+  it('только что созданный матч не создает пустую страницу и открывается даже вне фильтра', async () => {
+    seed();
+    fake.db.clubs = [{ id: 'c1' }];
+    fake.db.groups.push({ id: 'g2', name: 'U11', club_id: 'c1' });
+    fake.db.matches = Array.from({ length: 150 }, (_, i) => ({
+      id: 'old-' + i, team: 'U9', played_on: '2099-02-01', opponent: 'Существующий матч ' + i,
+      goals_for: 1, goals_against: 0,
+    })).concat([{ id: 'other', team: 'U11', played_on: '2099-03-01', opponent: 'Другая команда', goals_for: 1, goals_against: 0 }]);
+    fake.rpc.match_rsvp_summary = () => [{ invited: 0, yes: 0, no: 0, unanswered: 0, reminders: 0, last_reminder_at: null }];
+    fake.rpc.match_rsvp_roster = () => [];
+    fake.rpc.match_rsvp_seed = () => 0;
+    let createdTeam = 'U9';
+    fake.rpc.match_rsvp_create_draft = () => {
+      const id = 'new-' + createdTeam;
+      fake.db.matches.push({ id, team: createdTeam, played_on: '2099-01-01', opponent: 'Создан ' + createdTeam,
+        goals_for: null, goals_against: null, lifecycle_status: createdTeam === 'U11' ? 'published' : 'draft', starts_at: createdTeam === 'U11' ? '2026-01-01T09:00:00Z' : future, kind: 'friendly' });
+      return id;
+    };
+    function StackBack() {
+      const nav = useNav();
+      return <button onClick={() => nav.back()}>Системный возврат</button>;
+    }
+    render(<NavProvider initial="cmatches"><NavRoot root="cmatches"><StackBack /><CoachMatches groups={allGroups} admin /></NavRoot></NavProvider>);
+    fireEvent.change(await screen.findByLabelText('Команда'), { target: { value: 'U9' } });
+    async function create(team: string) {
+      fireEvent.click(await screen.findByRole('button', { name: '+ Матч' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Создать матч' }));
+      fireEvent.change(await screen.findByLabelText('Соперник'), { target: { value: 'Создан ' + team } });
+      fireEvent.change(screen.getByLabelText('Дата и время (Тбилиси)'), { target: { value: '2099-01-01T11:00' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Создать черновик' }));
+      await screen.findByRole('tab', { name: 'Состав и ответы' });
+      if (team === 'U11') {
+        fireEvent.click(screen.getByRole('tab', { name: 'Результат' }));
+        const reloadsBeforeSave = fake.rpcCalls('event_list').length;
+        fireEvent.click(await screen.findByRole('button', { name: 'Сохранить матч' }));
+        await waitFor(() => expect(fake.rpcCalls('save_match')).toHaveLength(1));
+        await waitFor(() => expect(fake.rpcCalls('event_list')).toHaveLength(reloadsBeforeSave + 1));
+        await act(async () => {});
+        await screen.findByText(/Матч сохран/);
+        expect(screen.getByRole('heading', { name: 'U11 · Создан U11' })).toBeInTheDocument();
+      }
+      fireEvent.click(screen.getByRole('button', { name: 'Системный возврат' }));
+    }
+    await create('U9');
+    expect(await screen.findByText('Создан U9')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Показать еще' })).toBeNull();
+    createdTeam = 'U11';
+    await create('U11');
+    expect(screen.getByLabelText('Команда')).toHaveValue('U9');
+    expect(screen.queryByText('Создан U11')).toBeNull();
+  });
+
   it('#997: «Добавить матч» из события открывает ту же форму с выбранным событием, состав берется из заявки события', async () => {
     seed();
     fake.db.clubs = [{ id: 'c1' }];
@@ -1503,6 +1555,38 @@ describe('«Матчи»: «+ Матч» в шапке и меню «⋯»', () 
     fireEvent.click(within(blocks[0]).getByRole('button', { name: 'Опубликовать черновики серией' }));
     await waitFor(() => expect(fake.rpcCalls('match_rsvp_publish_series')).toEqual([{ p_ids: ['a2', 'a1'] }])); // только серия S1, по порядку начала
     expect(await screen.findByText(/Серия опубликована: матчей 2\. Родители получили одно сообщение/)).toBeInTheDocument();
+  });
+
+  it('публикация черновиков турнира остается доступной, когда в фильтре выбрана другая команда', async () => {
+    seed();
+    fake.db.clubs = [{ id: 'c1' }];
+    const d = (id: string, day: string, series: string | null) => ({
+      id, club_id: 'c1', team: 'U9', played_on: `2099-02-0${day}`, opponent: 'Соперник ' + id,
+      goals_for: null, goals_against: null, lifecycle_status: 'draft',
+      starts_at: `2099-02-0${day}T06:00:00Z`, series_id: series, tournament_id: 'e1',
+    });
+    fake.db.matches = [
+      d('a1', '2', 'S1'), d('a2', '1', 'S1'),
+      { id: 'u7', club_id: 'c1', team: 'U7', played_on: '2099-03-01', opponent: 'Другая команда', goals_for: 1, goals_against: 0, tournament_id: null },
+    ];
+    fake.rpc.match_tournaments = (a: { p_match_ids: string[] }) => a.p_match_ids.map(id => id.startsWith('a')
+      ? { match_id: id, tournament_id: 'e1', tournament_name: 'Зимний кубок', tournament_kind: 'cup', match_kind: 'game' }
+      : { match_id: id, tournament_id: null, tournament_name: null, tournament_kind: null, match_kind: 'friendly' });
+    fake.rpc.event_list = () => [{ id: 'e1', team: 'U9', kind: 'cup', name: 'Зимний кубок', starts_on: '2099-02-01', players: 2, games: 2, status: 'active' }];
+    fake.rpc.event_roster = () => [];
+    fake.rpc.match_rsvp_publish_series = () => null;
+    render(<CoachMatches groups={[{ id: 'g1', name: 'U7' }, { id: 'g2', name: 'U9' }]} admin />);
+    expect(await screen.findByText('Другая команда')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Команда'), { target: { value: 'U7' } });
+    expect(await screen.findByText('Другая команда')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '+ Матч' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Матч уже сыгран, ввести результат' }));
+    fireEvent.click(within(screen.getByLabelText('Добавить матч')).getByText('Зимний кубок'));
+    const blocks = await screen.findAllByLabelText('Черновики серии');
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]).toHaveTextContent('Матчей серии, еще не опубликованных: 2');
+    fireEvent.click(within(blocks[0]).getByRole('button', { name: 'Опубликовать черновики серией' }));
+    await waitFor(() => expect(fake.rpcCalls('match_rsvp_publish_series')).toEqual([{ p_ids: ['a2', 'a1'] }]));
   });
 
   it('#997 P1: после «Опубликовать позже» текст объясняет, что отдельная публикация даст отдельные сообщения', async () => {
@@ -2136,6 +2220,60 @@ describe('«Матчи»: архив по страницам (#847)', () => {
     expect(archive(2)).toBeInTheDocument();
   });
 
+  it('пагинация выбранной команды не показывает кнопку из-за чужих игр или уже подгруженного кубка', async () => {
+    const cup = { ...row(1, 'U7'), tournament_id: 't' };
+    fake.db.matches = [cup, ...Array.from({ length: 150 }, (_, n) => row(n + 2, 'U7')), ...Array.from({ length: 160 }, (_, n) => row(n + 500, 'U9'))];
+    fake.rpc.event_list = () => [{ id: 't', team: 'U7', kind: 'cup', name: 'Зимний кубок', players: 0, games: 1 }];
+    render(<CoachMatches groups={[{ id: 'a', name: 'U7' }, { id: 'b', name: 'U9' }]} admin />);
+    await screen.findByText('Архив 659');
+    expect(button()).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Команда'), { target: { value: 'U7' } });
+    await screen.findByText('Архив 151');
+    expect(screen.getAllByText('Архив 1', { exact: true })).toHaveLength(1);
+    expect(archive(659)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Показать еще' })).toBeNull();
+    expect(screen.getByRole('option', { name: 'U9' })).toBeInTheDocument();
+  });
+
+  it('дочитывает матчи выбранной команды и игнорирует запоздалую страницу после смены фильтра', async () => {
+    fake.db.matches = [...Array.from({ length: 155 }, (_, n) => row(n + 1, 'U7')), row(500, 'U9')];
+    render(<CoachMatches groups={[{ id: 'a', name: 'U7' }, { id: 'b', name: 'U9' }]} admin />);
+    await screen.findByText('Архив 155');
+    fireEvent.change(screen.getByLabelText('Команда'), { target: { value: 'U7' } });
+    await screen.findByText('Архив 155');
+    const pending = fake.hold('matches');
+    fireEvent.click(button());
+    fireEvent.change(screen.getByLabelText('Команда'), { target: { value: 'U9' } });
+    await screen.findByText('Архив 500');
+    await act(async () => { pending.release(); });
+    expect(archive(1)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Показать еще' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Команда'), { target: { value: 'U7' } });
+    await screen.findByText('Архив 155');
+    fireEvent.click(button());
+    await screen.findByText('Архив 1');
+    expect(screen.getAllByText(/^Архив \d+$/)).toHaveLength(155);
+    expect(screen.queryByRole('button', { name: 'Показать еще' })).toBeNull();
+  });
+
+  it.each([
+    { from: 'администратор', initiallyAdmin: true },
+    { from: 'назначение на команду', initiallyAdmin: false },
+  ])('закрывает карточку после изменения области команд ($from)', async ({ initiallyAdmin }) => {
+    const oldGroups = [{ id: 'a', name: 'U7' }];
+    const newGroups = [{ id: 'b', name: 'U9' }];
+    fake.db.matches = [row(1, 'U7'), row(2, 'U9')];
+    const view = render(<CoachMatches groups={oldGroups} admin={initiallyAdmin} />);
+    fireEvent.click(await screen.findByText('Архив 1'));
+    expect(await screen.findByLabelText('Соперник')).toHaveValue('Архив 1');
+
+    view.rerender(<CoachMatches groups={newGroups} />);
+    expect(screen.queryByDisplayValue('Архив 1')).toBeNull();
+    expect(await screen.findByText('Архив 2')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Соперник')).toBeNull();
+    expect(archive(1)).toBeNull();
+  });
+
   it('не смешивает ответ старой страницы с новой группой', async () => {
     fake.db.matches = [...Array.from({ length: 62 }, (_, i) => row(i + 1)), row(100, 'U11')];
     const view = render(<CoachMatches groups={groups} />);
@@ -2148,5 +2286,64 @@ describe('«Матчи»: архив по страницам (#847)', () => {
     await act(async () => { pending.release(); });
     expect(archive(1)).toBeNull();
     expect(archive(62)).toBeNull();
+  });
+
+  it('медленный или недоступный список команд не блокирует матчи и возврат на все команды', async () => {
+    fake.db.matches = [row(1, 'U7'), row(2, 'U9')];
+    const pending = fake.hold('matches');
+    render(<CoachMatches groups={groups} admin />);
+    try {
+      expect(await screen.findByText('Архив 1')).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText('Команда'), { target: { value: 'U7' } });
+      expect(await screen.findByText('Архив 1')).toBeInTheDocument();
+      expect(archive(2)).toBeNull();
+      await act(async () => { pending.release({ error: { message: 'offline' } }); });
+      expect(await screen.findByRole('button', { name: 'Повторить загрузку' })).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText('Команда'), { target: { value: '' } });
+      expect(await screen.findByText('Архив 2')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Повторить загрузку' }));
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Повторить загрузку' })).toBeNull());
+    } finally { await act(async () => { pending.release(); }); }
+  });
+
+  it('не читает весь каталог при переключении команды и в ограниченном тренерском списке', async () => {
+    fake.db.matches = [row(1, 'U7'), row(2, 'U9')];
+    const from = supabase.from.bind(supabase);
+    let catalogs = 0;
+    const spy = vi.spyOn(supabase, 'from').mockImplementation((...args: unknown[]) => {
+      const q = from(...args);
+      const select = q.select.bind(q);
+      q.select = (...cols: unknown[]) => {
+        if (args[0] === 'matches' && cols[0] === 'team') catalogs++;
+        return select(...cols);
+      };
+      return q;
+    });
+    try {
+      const view = render(<CoachMatches groups={groups} admin />);
+      await screen.findByText('Архив 2');
+      expect(catalogs).toBe(1);
+      fireEvent.change(screen.getByLabelText('Команда'), { target: { value: 'U7' } });
+      await screen.findByText('Архив 1');
+      expect(catalogs).toBe(1);
+      view.rerender(<CoachMatches groups={groups} />);
+      await screen.findByText('Архив 2');
+      expect(catalogs).toBe(1);
+      expect(screen.queryByLabelText('Команда')).toBeNull();
+    } finally { spy.mockRestore(); }
+  });
+
+  it('архивная команда с матчами остается доступной в фильтре', async () => {
+    fake.db.matches = [
+      ...Array.from({ length: 150 }, (_, n) => row(n + 500, 'U7')),
+      { ...row(1, 'U9'), played_on: '2026-10-01' },
+    ];
+    render(<CoachMatches groups={[{ id: 'a', name: 'U7' }, { id: 'b', name: 'U9' }]} admin />);
+    await screen.findByText('Архив 649');
+    expect(await screen.findByRole('option', { name: 'U9' })).toBeInTheDocument();
+    expect(archive(1)).toBeNull();
+    fireEvent.change(screen.getByLabelText('Команда'), { target: { value: 'U9' } });
+    expect(await screen.findByText('Архив 1')).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'U7' })).toBeInTheDocument();
   });
 });

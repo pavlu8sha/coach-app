@@ -44,7 +44,7 @@ select as_user('00000000-0000-0000-0000-0000000000a1');
 
 -- 1. Ошибка номера (индивидуальная группа) при редактировании: ни players, ни профиль, ни абонемент не меняются.
 select throws_ok($$select player_save('00000000-0000-0000-0000-00000000d002', null,
-  '{"full_name":"Новое Имя","birth_date":"2018-05-05","group_id":"00000000-0000-0000-0000-0000000000e3","status":"inactive"}'::jsonb,
+  '{"full_name":"Новое Имя","birth_date":"2018-05-05","group_id":"00000000-0000-0000-0000-0000000000e3","status":"active"}'::jsonb,
   '{"first_name":"Имя","last_name":"Новое","primary_position":"Защитник","jersey_number":7}'::jsonb)$$, '22023', null, 'PS1 номер у индивидуальной группы при редактировании отклонён');
 reset role;
 select is((select full_name from players where id = '00000000-0000-0000-0000-00000000d002'), 'Редактируемый Игрок', 'PS1 full_name не изменился');
