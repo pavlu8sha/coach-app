@@ -260,7 +260,7 @@ select is(
         -- 0316: authenticated RPC and private source version handlers
         'player_manual_telegram_contact', 'player_manual_telegram_source_changed', 'player_manual_telegram_advance', 'player_manual_telegram_policy_changed',
         -- 0334 (#951): RLS-помощники на пустом search_path
-        'has_location_admin', 'my_locations', 'my_children', 'my_tournaments', 'parents_roster_snapshot', 'coach_squad')
+        'has_location_admin', 'my_locations', 'my_children', 'my_tournaments', 'parents_roster_snapshot', 'coach_squad', 'club_event_get', 'club_event_participants_list', 'club_event_pay', 'service_payments_event_guard')
       and not (p.prosecdef and p.proconfig = array['search_path=""'])),
   '', 'функции нового стандарта (0237, 0238, 0242, 0243, 0245, 0247, 0249, 0250, 0253, 0254, 0256, 0257, 0258, 0259, 0260, 0264, 0265, 0266, 0267, 0269, 0272, 0275, 0277, 0284, 0287, 0289, 0312, 0316, 0334, 0336) объявлены SECURITY DEFINER с search_path = пусто');
 select is(
@@ -275,8 +275,8 @@ select is(
         -- 0316: authenticated RPC and private source version handlers
         'player_manual_telegram_contact', 'player_manual_telegram_source_changed', 'player_manual_telegram_advance', 'player_manual_telegram_policy_changed',
         -- 0334 (#951): RLS-помощники на пустом search_path
-        'has_location_admin', 'my_locations', 'my_children', 'my_tournaments', 'parents_roster_snapshot', 'coach_squad')),
-  130, 'функции нового стандарта (0237, 0238, 0242, 0243, 0245, 0247, 0249, 0250, 0253, 0254, 0256, 0257, 0258, 0259, 0260, 0264, 0265, 0266, 0267, 0269, 0272, 0275, 0277, 0284, 0287, 0289, 0312, 0316, 0323, 0325, 0326, 0334, 0336) на месте');
+        'has_location_admin', 'my_locations', 'my_children', 'my_tournaments', 'parents_roster_snapshot', 'coach_squad', 'club_event_get', 'club_event_participants_list', 'club_event_pay', 'service_payments_event_guard')),
+  134, 'функции нового стандарта (0237, 0238, 0242, 0243, 0245, 0247, 0249, 0250, 0253, 0254, 0256, 0257, 0258, 0259, 0260, 0264, 0265, 0266, 0267, 0269, 0272, 0275, 0277, 0284, 0287, 0289, 0312, 0316, 0323, 0325, 0326, 0334, 0336) на месте');
 
 -- Синтетическая функция не читает данные и исчезает при откате теста.
 create function public.service_waive_state(text) returns jsonb

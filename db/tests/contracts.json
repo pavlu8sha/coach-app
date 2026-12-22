@@ -1,56 +1,30 @@
 {
   "contracts": {
-    "public.player_manual_telegram": {
-      "test": "rls_player_manual_telegram_test.sql"
-    },
-    "public.player_manual_telegram_source": {
-      "test": "rls_player_manual_telegram_test.sql"
-    },
-    "public.users": {
-      "test": "rls_player_manual_telegram_test.sql"
-    },
-    "public.player_guardians": {
-      "test": "rls_player_manual_telegram_test.sql"
-    },
-    "public.parental_consents": {
-      "test": "rls_player_manual_telegram_test.sql"
-    },
-    "public.players": {
-      "test": "rls_player_manual_telegram_test.sql"
-    },
-    "public.club_settings": {
-      "test": "rls_player_manual_telegram_test.sql"
-    },
-    "public.consent_test_parents": {
-      "test": "rls_player_manual_telegram_test.sql"
-    },
-    "public.consent_versions": {
-      "test": "rls_player_manual_telegram_test.sql"
-    },
-    "public.consent_doc_versions": {
-      "test": "rls_player_manual_telegram_test.sql"
-    },
-    "public.player_manual_telegram_guardian_removed()": {
-      "roles": []
-    },
-    "public.player_manual_telegram_guardian_added()": {
-      "roles": []
-    },
-    "public.player_manual_telegram_advance(uuid,uuid,boolean,text)": {
-      "roles": []
-    },
-    "public.player_manual_telegram_source_changed()": {
-      "roles": []
-    },
-    "public.player_manual_telegram_policy_changed()": {
-      "roles": []
-    },
-    "public.player_manual_telegram_contact(uuid,text,text,boolean,text)": {
+    "public.club_event_get(uuid)": {
       "roles": [
         "authenticated"
       ],
-      "test": "rls_player_manual_telegram_test.sql",
-      "concurrency": "concurrency_manual_parent_telegram.sh"
+      "test": "rls_club_event_cancelled_debt_test.sql",
+      "legacy": true
+    },
+    "public.club_event_participants_list(uuid,text)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_club_event_cancelled_debt_test.sql",
+      "legacy": true
+    },
+    "public.club_event_pay(uuid,uuid,numeric,text,date,uuid)": {
+      "roles": [
+        "authenticated"
+      ],
+      "test": "rls_club_event_cancelled_debt_test.sql",
+      "concurrency": "concurrency_club_event_pay.sh",
+      "idempotent": true,
+      "legacy": true
+    },
+    "public.service_payments_event_guard()": {
+      "roles": []
     }
   },
   "exceptions": []
