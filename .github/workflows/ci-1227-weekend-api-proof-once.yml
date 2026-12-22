@@ -1,0 +1,243 @@
+name: Exact weekend preview synthetic PostgREST proof
+on:
+  push:
+    branches: [ci/1227-weekend-api-proof-20261222]
+permissions:
+  contents: read
+jobs:
+  api-proof:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 8104fe946fb14963286224266d172800d0afc4dc
+          persist-credentials: false
+      - name: PostgreSQL local tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-contrib
+      - name: Exact synthetic weekend preview API and older schema
+        env:
+          EXPECTED_SHA: 8104fe946fb14963286224266d172800d0afc4dc
+        shell: bash
+        run: |
+          #!/usr/bin/env bash
+          # Standalone, synthetic, disposable. Execute from exact checked-out candidate on
+          # free standard Ubuntu runner after postgresql, postgresql-contrib, python3, Docker.
+          # No project keys, no Supabase connection. Never run as root.
+          set -euo pipefail
+          unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
+          unset SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY SUPABASE_ANON_KEY TELEGRAM_BOT_TOKEN BOT_TOKEN TELEGRAM_API_BASE PYTHONOPTIMIZE
+          umask 077
+          [ "$(id -u)" != 0 ] || { echo "refuse root"; exit 2; }
+          expected="${EXPECTED_SHA:?pin exact detached candidate SHA}"
+          [[ "$expected" =~ ^[0-9a-f]{40}$ ]] || exit 2
+          test "$expected" = 8104fe946fb14963286224266d172800d0afc4dc
+          test "$(git rev-parse HEAD)" = "$expected"
+          test "$(git rev-parse HEAD^{tree})" = bdb0aed60c6f593979617d5bbda2d5a977ea9f7d
+          git diff --quiet
+          git diff --cached --quiet
+          test -z "$(git status --porcelain --untracked-files=all)"
+          test "$(git hash-object db/migrations/0343_booking_weekend_preview.sql)" = 9574abd82353247261ca6f124b0e9cce1d4a12d1
+          test "$(git hash-object db/tests/rls_booking_weekend_preview_test.sql)" = 35a7e44c499abd8b5d643b1a4ce1d1865a9e60a9
+          for c in docker python3 pg_config; do command -v "$c" >/dev/null; done
+          bindir="$(pg_config --bindir)"
+          for exe in initdb pg_ctl psql; do test -x "$bindir/$exe"; done
+          # Pin the official Linux/amd64 image, not the mutable latest tag.
+          image='ghcr.io/postgrest/postgrest:v16.8-linux-amd64@sha256:5098cf05ce4a0fbbccff855f8d3c05238187db1698267e5d8af0281e24533337'
+          test "$(uname -m)" = x86_64
+          work="$(mktemp -d /tmp/weekend-1227-api.XXXXXXXX)"
+          name="weekend-1227-api-${work##*.}"
+          cleanup() {
+            docker rm -f "$name" >/dev/null 2>&1 || true
+            "$bindir/pg_ctl" -D "$work/db" -m immediate -w stop >/dev/null 2>&1 || true
+            rm -rf -- "$work"
+          }
+          trap cleanup EXIT
+          mkdir "$work/socket"
+          read -r pgport apiport < <(python3 - <<'PY'
+          import socket
+          with socket.socket() as a, socket.socket() as b:
+              a.bind(('127.0.0.1',0)); b.bind(('127.0.0.1',0))
+              print(a.getsockname()[1],b.getsockname()[1])
+          PY
+          )
+          python3 -c 'import secrets; print(secrets.token_hex(32))' > "$work/pw"
+          "$bindir/initdb" -D "$work/db" -U postgres --pwfile="$work/pw" --auth-host=scram-sha-256 --auth-local=trust --no-locale --encoding=UTF8 >/dev/null
+          "$bindir/pg_ctl" -D "$work/db" -l "$work/db.log" -o "-h 127.0.0.1 -k $work/socket -p $pgport" -w start >/dev/null
+          # Explicit socket/port/account, no ambient service URL or project credentials.
+          unset PGHOST PGHOSTADDR PGPORT PGDATABASE PGUSER PGPASSWORD PGSERVICE PGSERVICEFILE
+          psql=("$bindir/psql" -X -q -v ON_ERROR_STOP=1 -h "$work/socket" -p "$pgport" -U postgres -d postgres)
+          "${psql[@]}" -c "create database weekend_proof"
+          psql=("$bindir/psql" -X -q -v ON_ERROR_STOP=1 -h "$work/socket" -p "$pgport" -U postgres -d weekend_proof)
+          run() { "${psql[@]}" -f "$1" >"$work/migration.log" 2>&1 || { echo "FAIL loading $1"; tail -30 "$work/migration.log"; exit 1; }; }
+          run db/tests/setup_local.sql
+          while IFS= read -r f; do run "$f"; done < <(git ls-files "db/migrations/*.sql")
+          
+          # Synthetic fixture reproduced from the exact dedicated TAP; no application rows.
+          cat > "$work/fixture.sql" <<'SQL'
+          begin;
+          create function pg_temp.id(s text) returns uuid language sql immutable as $$ select md5(s)::uuid $$;
+          create function pg_temp.sw(s text) returns void language plpgsql as $$begin
+            perform set_config('request.jwt.claims', json_build_object('sub', pg_temp.id(s), 'role', 'authenticated')::text, true);
+          end$$;
+          insert into clubs(id,name) select pg_temp.id(s),s from unnest(array['A','B']) s;
+          insert into users(id,club_id,telegram_id,display_name,is_admin,notifications_enabled)
+          select pg_temp.id(s), case when s='nulladmin' then null else pg_temp.id(case when s in ('foreign','otheradmin','wrongowner') then 'B' else 'A' end) end,
+          9800+row_number() over(),s,s in ('admin','otheradmin','nulladmin'),s<>'disabled'
+          from unnest(array['admin','otheradmin','owner','normal','undecided','unsubscribed','disabled','revoked','foreign','booked','former','nulladmin','coach','wrongowner','child']) s;
+          insert into owner_private.grants(user_id,club_id,role) values(pg_temp.id('owner'),pg_temp.id('A'),'owner'),(pg_temp.id('wrongowner'),pg_temp.id('A'),'owner');
+          insert into groups(id,club_id,name) values(pg_temp.id('team'),pg_temp.id('A'),'U10');
+          update users set chosen_role='coach' where id=pg_temp.id('coach');
+          update users set chosen_role='child' where id=pg_temp.id('child');
+          insert into coach_groups(user_id,group_id) values(pg_temp.id('coach'),pg_temp.id('team'));
+          insert into players(id,club_id,group_id,full_name,status)
+          select pg_temp.id('p'||s),pg_temp.id('A'),pg_temp.id('team'),'Demo '||s,case when s='former' then 'inactive' else 'active' end
+          from unnest(array['normal','sibling','undecided','unsubscribed','disabled','revoked','foreign','booked','former']) s;
+          insert into player_guardians(user_id,player_id,consent_version,consent_given_at,consent_revoked_at)
+          select pg_temp.id(case when s='sibling' then 'normal' else s end), pg_temp.id('p'||s), 'test',now(),case when s='revoked' then now() end
+          from unnest(array['normal','sibling','undecided','unsubscribed','disabled','revoked','foreign','booked','former']) s;
+          insert into notification_prefs(user_id,direction,enabled,source)
+          select pg_temp.id(s),d,s<>'unsubscribed','self' from unnest(array['normal','unsubscribed','disabled','revoked','foreign','booked','former']) s
+          cross join unnest(array['ind_sun','goalkeeper']) d;
+          delete from notification_prefs where user_id=pg_temp.id('normal') and direction='goalkeeper';
+          -- Active child but no eligible slot in either direction.
+          create temp table dt as select date_trunc('week', statement_timestamp() at time zone 'Asia/Tbilisi')::date+5 sat;
+          insert into individual_sessions(id,club_id,external_id,starts_at,goalkeepers,capacity)
+           select pg_temp.id(s),pg_temp.id(case when s='foreignslot' then 'B' else 'A' end),s,
+           sat+case s when 'nextweek' then 8 when 'past' then -6 else 1 end+time '23:59:59.999999',
+           s='goal',case when s='full' then 1 else 5 end
+           from dt cross join unnest(array['sun','goal','queued','full','past','nextweek','foreignslot']) s;
+          insert into individual_bookings(player_id,session_id)
+          select pg_temp.id('p'||p),pg_temp.id(s) from (values ('booked','full'),('booked','goal'),('normal','sun')) k(p,s);
+          insert into booking_waitlist(club_id,kind,session_id,user_id,player_id) values
+          (pg_temp.id('A'),'individual',pg_temp.id('queued'),pg_temp.id('normal'),pg_temp.id('psibling'));
+          insert into club_settings(club_id,key,value,scope) values(pg_temp.id('A'),'booking.notify','on','');
+          commit;
+          SQL
+          run "$work/fixture.sql"
+          # The authenticator only switches to fixture roles. All credentials are ephemeral.
+          authpw="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+          secret="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+          "${psql[@]}" <<SQL
+          create role weekend_authenticator login noinherit nosuperuser nocreatedb nocreaterole nobypassrls password '$authpw';
+          grant anon, authenticated, service_role to weekend_authenticator;
+          grant connect on database weekend_proof to weekend_authenticator;
+          SQL
+          test "$("${psql[@]}" -At -c "select has_function_privilege('authenticated','public.booking_weekend_preview()','execute') and not has_function_privilege('anon','public.booking_weekend_preview()','execute') and not has_function_privilege('service_role','public.booking_weekend_preview()','execute')")" = t
+          cat > "$work/env" <<ENV
+          PGRST_DB_URI=postgresql://weekend_authenticator:$authpw@127.0.0.1:$pgport/weekend_proof
+          PGRST_DB_SCHEMAS=public
+          PGRST_DB_ANON_ROLE=anon
+          PGRST_DB_MAX_ROWS=1000
+          PGRST_JWT_SECRET=$secret
+          PGRST_SERVER_HOST=127.0.0.1
+          PGRST_SERVER_PORT=$apiport
+          PGRST_LOG_LEVEL=warn
+          ENV
+          docker pull "$image" >/dev/null
+          start_api() { docker run --rm -d --name "$name" --network host --env-file "$work/env" "$image" >/dev/null; }
+          snapshot() {
+            for table in notifications booking_notice_log booking_waitlist individual_bookings individual_sessions club_settings notification_prefs player_guardians users players; do
+              "${psql[@]}" -At -c "select '$table:' || encode(sha256(convert_to(coalesce(jsonb_agg(to_jsonb(t) order by to_jsonb(t)::text)::text,'[]'),'UTF8')),'hex') from public.$table"
+            done
+          }
+          snapshot > "$work/before"
+          start_api
+          cat > "$work/check.py" <<'PY'
+          import base64, datetime, hashlib, hmac, json, sys, time, urllib.request, urllib.error, uuid
+          from pathlib import Path
+          work, port, phase = Path(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
+          secret = dict(line.split('=',1) for line in (work/'env').read_text().splitlines())['PGRST_JWT_SECRET'].encode()
+          url=f'http://127.0.0.1:{port}'
+          path='/rpc/booking_weekend_preview'
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          opener=urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+          def enc(b): return base64.urlsafe_b64encode(b).rstrip(b'=').decode()
+          def uid(name): return str(uuid.UUID(hashlib.md5(name.encode()).hexdigest()))
+          def token(role, actor=None):
+              claims={'role':role,'iat':int(time.time())-5,'exp':int(time.time())+300}
+              if actor is not None: claims['sub']=uid(actor)
+              a=enc(b'{"alg":"HS256","typ":"JWT"}')+'.'+enc(json.dumps(claims,separators=(',',':')).encode())
+              return a+'.'+enc(hmac.new(secret,a.encode(),hashlib.sha256).digest())
+          def req(actor=None, body=None, method='POST', role='authenticated', endpoint=path):
+              headers={'Content-Type':'application/json','Accept':'application/json'}
+              if role is not None:headers['Authorization']='Bearer '+token(role,actor)
+              payload=None if method=='GET' else json.dumps({} if body is None else body).encode()
+              request=urllib.request.Request(url+endpoint,data=payload,headers=headers,method=method)
+              try:
+                  with opener.open(request,timeout=20) as r:
+                      raw=r.read(); return r.status,json.loads(raw) if raw else None
+              except urllib.error.HTTPError as e:
+                  try:p=json.loads(e.read())
+                  except (ValueError,UnicodeError):p={}
+                  return e.code,p
+          def expect_ready():
+              for _ in range(60):
+                  try:
+                      st,p=req('admin')
+                      if phase=='current' and st==200 and isinstance(p,dict):return
+                      if phase=='old' and st==404 and isinstance(p,dict) and p.get('code')=='PGRST202':return
+                  except (OSError,ValueError):pass
+                  time.sleep(.5)
+              raise RuntimeError('PostgREST not ready')
+          def good(actor,method='POST'):
+              st,p=req(actor,method=method)
+              assert st==200 and isinstance(p,dict),(actor,method,st,p)
+              assert set(p)=={'weekend_start','weekend_end','notify_enabled','enabled_count','unset_only_count','slots'},p
+              sat=datetime.date.fromisoformat(p['weekend_start'])
+              sun=datetime.date.fromisoformat(p['weekend_end'])
+              assert sat.weekday()==5 and sun-sat==datetime.timedelta(days=1),p
+              assert type(p['notify_enabled']) is bool and type(p['enabled_count']) is int and type(p['unset_only_count']) is int,p
+              for slot in p['slots']:
+                  assert set(slot)=={'direction','free','starts_at'},slot
+                  stamp=datetime.datetime.fromisoformat(slot['starts_at'])
+                  assert stamp.tzinfo is None and stamp.date()==sun and stamp.time()==datetime.time(23,59,59,999999),slot
+                  assert type(slot['free']) is int and 1<=slot['free']<=100,slot
+              print('PASS preview',actor,method)
+              return p
+          def deny(label, actor=None, role='authenticated', method='POST', body=None, codes=('42501',)):
+              st,p=req(actor,role=role,method=method,body=body)
+              assert st in (400,401,403,404) and isinstance(p,dict) and p.get('code') in codes,(label,st,p)
+              assert not {'slots','enabled_count','unset_only_count'} & set(p),(label,p)
+              print('PASS denied',label,st,p.get('code'))
+          expect_ready()
+          if phase=='old':
+              deny('old schema unavailable',actor='admin',codes=('PGRST202',))
+              deny('old schema GET unavailable',actor='admin',method='GET',codes=('PGRST202',))
+          else:
+              a=good('admin')
+              assert a['notify_enabled'] is True and (a['enabled_count'],a['unset_only_count'])==(1,1),a
+              assert sorted((x['direction'],x['free']) for x in a['slots'])==[('goalkeeper',4),('ind_sun',4)],a
+              assert good('owner')==a
+              assert good('admin','GET')==a
+              assert good('admin')==a
+              b=good('otheradmin')
+              assert b['notify_enabled'] is False and (b['enabled_count'],b['unset_only_count'])==(0,0),b
+              assert [(x['direction'],x['free']) for x in b['slots']]==[('ind_sun',5)],b
+              for actor in ['nulladmin','wrongowner','undecided','foreign','coach','child','missing']:
+                  deny(actor,actor)
+              deny('authenticated token without actor',actor=None)
+              deny('parent cannot GET',actor='undecided',method='GET')
+              deny('anon without bearer',role=None,codes=('42501','PGRST202'))
+              deny('anon signed admin subject',actor='admin',role='anon',codes=('42501','PGRST202'))
+              deny('service without actor',role='service_role',codes=('42501','PGRST202'))
+              deny('service signed admin subject',actor='admin',role='service_role',codes=('42501','PGRST202'))
+              deny('client cannot select other club',actor='admin',body={'club_id':uid('B')},codes=('PGRST202',))
+              print('PASS strict club, explicit role, exact response schema and repeated read-only preview')
+          PY
+          python3 "$work/check.py" "$work" "$apiport" current
+          snapshot > "$work/current"
+          cmp -s "$work/before" "$work/current" || { echo "FAIL preview changed synthetic application rows"; exit 1; }
+          echo "PASS preview left all 10 synthetic table digests unchanged"
+          # Validate actual older schema absence; restart instead of trusting a stale API cache.
+          docker rm -f "$name" >/dev/null
+          test "$(git hash-object db/ops/rollback-0343-booking-weekend-preview.sql)" = 3eb47f150d2100cb307c29fdb4cb2f9476bfed5e
+          run db/ops/rollback-0343-booking-weekend-preview.sql
+          test "$("${psql[@]}" -At -c "select to_regprocedure('public.booking_weekend_preview()') is null")" = t
+          start_api
+          python3 "$work/check.py" "$work" "$apiport" old
+          snapshot > "$work/old"
+          cmp -s "$work/before" "$work/old" || { echo "FAIL rollback/old request changed synthetic application rows"; exit 1; }
+          printf 'PASS exact SHA=%s isolated synthetic preview/old schema only; no Telegram calls or production connection.\n' "$expected"
