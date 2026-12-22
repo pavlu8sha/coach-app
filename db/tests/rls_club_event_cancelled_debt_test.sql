@@ -101,8 +101,8 @@ select is((select count(*)::int from public.parent_dues_with_payment_status() wh
 select pg_temp.actor('otherstaff');
 select throws_ok($$select pg_temp.fin()$$,'42501','forbidden','another club cannot inspect event totals');
 select throws_ok($$select pg_temp.part('partial')$$,'42501','forbidden','another club cannot inspect a participant');
-select throws_ok($$select public.club_event_get(pg_temp.id('event'))$,'42501','forbidden','[public.club_event_get(uuid)] cross-club');
-select throws_ok($$select public.club_event_participants_list(pg_temp.id('event'))$,'42501','forbidden','[public.club_event_participants_list(uuid,text)] cross-club');
+select throws_ok($$select public.club_event_get(pg_temp.id('event'))$$,'42501','forbidden','[public.club_event_get(uuid)] cross-club');
+select throws_ok($$select public.club_event_participants_list(pg_temp.id('event'))$$,'42501','forbidden','[public.club_event_participants_list(uuid,text)] cross-club');
 select throws_ok($$select public.club_event_pay(pg_temp.id('event'),pg_temp.id('partial'),30,'Перевод',null,pg_temp.id('foreignpay'))$$,
   '42501','forbidden','[public.club_event_pay(uuid,uuid,numeric,text,date,uuid)] cross-club');
 select is((select count(*)::int from public.club_dues() where kind='club_event'),0,'another club cannot inspect consolidated dues');
