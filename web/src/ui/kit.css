@@ -216,6 +216,22 @@ h2.ks-sub, h2.ks-list-head { font-size: 0.8rem; letter-spacing: 0.06em; text-tra
 .search .ks-btn.sm { min-height: 46px; }
 @media (max-width: 360px) { .ks-kid-head { gap: 10px; } }
 .ks-kid-stats { margin-top: 8px; font-size: 14px; }
+.ks-card h2.ks-home-kid-heading { margin: 0; }
+.ks-row.ks-home-kid-entry { padding: 0; margin: 0; border: 0; background: transparent; box-shadow: none; }
+.ks-home-kid-entry .ks-row-title { color: var(--ks-text); font-size: 1.125rem; }
+.ks-home-kid-entry .ks-row-sub { margin-top: 2px; overflow-wrap: anywhere; }
+.ks-home-kid-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--ks-border);
+  text-align: center;
+}
+.ks-home-kid-stats > div { min-width: 0; display: grid; gap: 2px; align-content: start; overflow-wrap: anywhere; }
+.ks-home-kid-stats dt { grid-row: 2; color: var(--ks-text-muted); font-size: 0.875rem; }
+.ks-home-kid-stats dd { grid-row: 1; margin: 0; color: var(--ks-text); font-size: 1.25rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 
 /* Онбординг: страница без входа и подключение ребенка */
 .ks-hero { text-align: center; padding: 28px 20px 22px; border-radius: 20px; color: var(--ks-on-fill); background: linear-gradient(160deg, var(--ks-fill), var(--ks-fill-2)); margin-bottom: 16px; }
