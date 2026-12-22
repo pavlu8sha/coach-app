@@ -5,7 +5,7 @@
 .diary h3 { margin: 12px 0 6px; font-size: 14px; color: var(--ks-text-muted); }
 .diary p { margin: 8px 0; }
 .diary .cd-note { font-size: 14px; color: var(--ks-text-muted); }
-.diary > section, .diary fieldset > section, .cd-awards section { display: grid; gap: 8px; margin: 10px 0; padding: 12px 14px; background: var(--ks-surface); border: 1px solid var(--ks-border); border-radius: var(--ks-radius-card); }
+.diary > section, .cd-panel > section, .diary fieldset > section, .cd-awards section { display: grid; gap: 8px; margin: 10px 0; padding: 12px 14px; background: var(--ks-surface); border: 1px solid var(--ks-border); border-radius: var(--ks-radius-card); }
 .diary .cd-lost { border-color: var(--ks-danger); }
 .diary form { display: grid; gap: 8px; margin: 8px 0; }
 .diary form .ks-input { margin: 0; }
@@ -19,10 +19,10 @@
 .diary .cd-hero progress::-webkit-progress-bar { background: #415374; }
 .diary .cd-hero progress::-webkit-progress-value { background: #5ae5bd; }
 .diary .cd-hero progress::-moz-progress-bar { background: #5ae5bd; }
-.diary .ks-seg.row { display: flex; }
-.diary .ks-seg.row button { flex: 1 0 auto; }
-.diary > .ks-seg.row { background: var(--ks-primary-subtle); border-color: transparent; }
-.diary > .ks-seg.row button { font-size: 13px; }
+.diary > .ks-seg, .diary .ks-seg.row { display: flex; }
+.diary > .ks-seg button, .diary .ks-seg.row button { flex: 1 0 auto; }
+.diary > .ks-seg { background: var(--ks-primary-subtle); border-color: transparent; }
+.diary > .ks-seg button { font-size: 13px; }
 
 .cd-days, .cd-chips { display: flex; gap: 6px; margin: 10px 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
 .cd-days::-webkit-scrollbar, .cd-chips::-webkit-scrollbar { display: none; }
