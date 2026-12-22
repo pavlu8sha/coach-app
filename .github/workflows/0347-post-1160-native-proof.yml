@@ -1,0 +1,43 @@
+name: Exact cancelled debt post-1160 native proof
+on:
+  push:
+    branches: [ci/1234-0347-post-1160-native-20261222]
+permissions:
+  contents: read
+jobs:
+  exact-contract-full-backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: f783458ee065377086d12733ea83b067f528d334
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact reviewed inputs
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = f783458ee065377086d12733ea83b067f528d334
+          test "$(git rev-parse HEAD^{tree})" = b4344756b089a4852aeeaf26d5be4b31d020b34d
+          git merge-base --is-ancestor 86d27e890a39abc220d07fe26c0adef953c8c256 HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Local PostgreSQL and pgTAP
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-contrib postgresql-*-pgtap
+          sudo systemctl start postgresql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create role runner superuser login"
+      - name: Compare exact public contracts
+        env:
+          DB_CONTRACT_BASE_SHA: 86d27e890a39abc220d07fe26c0adef953c8c256
+          PGHOST: /var/run/postgresql
+          PGUSER: runner
+        run: scripts/check-db-contracts.sh
+      - name: Full migrations and pgTAP
+        run: PSQL="psql -h /var/run/postgresql -U runner" scripts/run-db-tests.sh
+      - name: Local encrypted backup
+        run: |
+          sudo apt-get install -y age
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "alter role runner password 'ci-only'"
+          BACKUP_IT_PG_URL=postgresql://runner@localhost:5432 PGPASSWORD=ci-only node --test tests/ops/backup-integration.test.mjs
