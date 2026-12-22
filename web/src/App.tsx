@@ -18,6 +18,7 @@ import { myKidsAuthEvent } from './screens/MyKids';
 import { progressAuthEvent } from './screens/PlayerProgress';
 import { parentEquipmentAuthEvent } from './screens/ParentEquipment';
 import { attentionAuthEvent } from './screens/Attention';
+import { clubColorAuthEvent, restoreClubColor, restoreTelegramColor } from './lib/clubColor';
 import { ownerRequestKeysAuthEvent } from './lib/ownerRequestKey';
 import Payments from './screens/Payments';
 import Players from './screens/Players';
@@ -85,6 +86,7 @@ export function Shell({ onReenter = closeApp }: { onReenter?: () => void } = {})
       parentEquipmentAuthEvent(ev, session);
       attentionAuthEvent(ev, session);
       ownerRequestKeysAuthEvent(ev, session);
+      clubColorAuthEvent(ev, session);
     });
     return () => sub?.data?.subscription?.unsubscribe();
   }, [actor]);
@@ -530,15 +532,18 @@ export default function App() {
   const start = useCallback(async () => {
     setState({ kind: 'loading' });
     prepareTelegram();
+    restoreTelegramColor(); // цвет клуба виден уже на заставке
     if (!configured) return setState({ kind: 'config' });
     try {
       if (await hasSession()) {
         void syncTelegramUsername(); // ник для связи тренера с родителем; сбой не мешает входу
+        await restoreClubColor();
         return setState({ kind: 'ready' });
       }
       const data = initData();
       if (!data) return setState({ kind: 'outside' });
       await signInWithTelegram(data); // ник при входе сохраняет сама tg-auth
+      await restoreClubColor();
       setState({ kind: 'ready' });
     } catch (e) {
       setState({ kind: 'error', text: loginError(e) });
