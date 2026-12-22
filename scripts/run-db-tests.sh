@@ -1237,6 +1237,8 @@ echo "== db/tests/concurrency_camp_applications.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_camp_applications.sh || fail=1
 echo "== db/tests/concurrency_camp_diary_contract.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_camp_diary_contract.sh || fail=1
+echo "== db/tests/concurrency_schedule_holiday.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_schedule_holiday.sh || fail=1
 echo "== db/tests/concurrency_player_transfer_group_1367.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_player_transfer_group_1367.sh || fail=1
 echo "== db/tests/concurrency_own_visit_backfill.sh"
