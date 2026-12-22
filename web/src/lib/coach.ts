@@ -41,7 +41,7 @@ export const addDays = (iso: string, n: number) => {
 /** День недели 1 (пн) … 7 (вс), как weekday в расписании. */
 export const isoDow = (iso: string) => ((new Date(iso + 'T12:00:00').getDay() + 6) % 7) + 1;
 export const hm = (t: string | null) => (t ? t.slice(0, 5) : '');
-export const plural = (n: number) => trn(n, ['балл', 'балла', 'баллов'], ['point', 'points']);
+export const plural = (n: number) => trn(n, ['балл', 'балла', 'баллов'], ['point', 'points'], 'ქულა');
 
 /** Понятный текст по ошибке функций базы (миграции 0018–0020); неизвестная ошибка — «Нет связи» или общий текст, сырое сообщение не показывается. */
 export function coachError(m: string): string {

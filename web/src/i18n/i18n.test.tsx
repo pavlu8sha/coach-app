@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EN } from './en';
+import { KA } from './ka';
 import { lang, locale, relaunch, setLangForTests, tr, trn } from './index';
 
 // Условия приемки: docs/I18N_ACCEPTANCE.md
-const SOURCES = import.meta.glob(['../**/*.ts', '../**/*.tsx', '!../**/*.test.ts', '!../**/*.test.tsx', '!./en.ts', '!./index.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+const SOURCES = import.meta.glob(['../**/*.ts', '../**/*.tsx', '!../**/*.test.ts', '!../**/*.test.tsx', '!./en.ts', '!./ka.ts', '!./index.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 
 /** Ключи tr() из исходников: русский текст как он записан в кавычках. */
 const keysIn = (src: string) => [...src.matchAll(/\btr\('((?:[^'\\]|\\.)*)'/g)].map(m => m[1].replace(/\\'/g, "'").replace(/\\u00a0/g, ' ').replace(/\\\\/g, '\\'));
@@ -32,6 +33,8 @@ describe('язык интерфейса', () => {
     expect(lang()).toBe('en');
     expect(tr('Расписание')).toBe('Schedule');
     setTelegramLang('ka');
+    expect(lang()).toBe('ka');
+    setTelegramLang('de');
     expect(lang()).toBe('en');
     setTelegramLang('ru');
     expect(lang()).toBe('ru');
@@ -65,6 +68,37 @@ describe('язык интерфейса', () => {
   });
 });
 
+describe('грузинский язык', () => {
+  it('Я24: ?lang=ka включает грузинский: перевод из ka.ts, без перевода — английский, без английского — русский', () => {
+    window.history.replaceState(null, '', '/?lang=ka');
+    expect(lang()).toBe('ka');
+    expect(tr('Расписание')).toBe(KA['Расписание']);
+    expect(tr('Расписание')).toMatch(/[\u10D0-\u10FF]/);
+    expect(tr('Мест: {left}', { left: 3 })).toBe(KA['Мест: {left}'].replace('{left}', '3'));
+    expect(tr('Строка без перевода {n}', { n: 1 })).toBe('Строка без перевода 1');
+    expect(locale()).toBe('ka-GE');
+    window.history.replaceState(null, '', '/');
+    expect(lang()).toBe('ka');
+  });
+
+  it('Я25: число со словом по-грузински всегда в единственном числе, без грузинского слова — английское', () => {
+    setLangForTests('ka');
+    expect([1, 2, 5].map(n => trn(n, ['игрок', 'игрока', 'игроков'], ['player', 'players'], 'მოთამაშე'))).toEqual(['მოთამაშე', 'მოთამაშე', 'მოთამაშე']);
+    expect([1, 2].map(n => trn(n, ['матч', 'матча', 'матчей'], ['match', 'matches']))).toEqual(['match', 'matches']);
+  });
+
+  it('Я26: переключатель предлагает три языка, выбор грузинского запоминается', async () => {
+    const { render, screen, fireEvent } = await import('@testing-library/react');
+    const { default: LangSwitch } = await import('../ui/LangSwitch');
+    const open = vi.fn();
+    render(<LangSwitch open={open} />);
+    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Русский', 'English', 'ქართული']);
+    fireEvent.click(screen.getByRole('tab', { name: 'ქართული' }));
+    expect(window.localStorage.getItem('ks.lang')).toBe('ka');
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('словарь: страж', () => {
   it('Я6: у каждой строки tr() в приложении есть английский перевод', () => {
     const missing = Object.entries(SOURCES).flatMap(([path, src]) => keysIn(src).filter(k => !(k in EN)).map(k => `${path}: ${k}`));
@@ -75,6 +109,17 @@ describe('словарь: страж', () => {
     const bad = Object.entries(EN).filter(([ru, en]) => {
       const ph = (s: string) => [...s.matchAll(/\{\w+\}/g)].map(m => m[0]).sort().join();
       return !en.trim() || /[\u0400-\u04FF]/.test(en) || ph(ru) !== ph(en) || /^\s/.test(ru) !== /^\s/.test(en) || /\s$/.test(ru) !== /\s$/.test(en);
+    });
+    expect(bad).toEqual([]);
+  });
+
+  it('Я27: у каждой строки английского словаря есть грузинская, с теми же подстановками и пробелами по краям', () => {
+    expect(Object.keys(EN).filter(k => !(k in KA))).toEqual([]);
+    expect(Object.keys(KA).filter(k => !(k in EN))).toEqual([]);
+    // «или» в подсказке скидки остается русским: так это слово набирается в поле (equipmentDiscount.ts)
+    const bad = Object.entries(KA).filter(([ru, ka]) => {
+      const ph = (s: string) => [...s.matchAll(/\{\w+\}/g)].map(m => m[0]).sort().join();
+      return !ka.trim() || /[\u0400-\u04FF]/.test(ka.replace(/«или»/g, '')) || ph(ru) !== ph(ka) || /^\s/.test(ru) !== /^\s/.test(ka) || /\s$/.test(ru) !== /\s$/.test(ka);
     });
     expect(bad).toEqual([]);
   });

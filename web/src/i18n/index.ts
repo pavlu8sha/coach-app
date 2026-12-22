@@ -2,26 +2,29 @@
  * Язык интерфейса и перевод строк.
  *
  * Ключ перевода — сам русский текст: tr('Расписание'). Русский остается
- * языком по умолчанию; английский берется из словаря en.ts. Если перевода
- * нет, показывается русский текст (страж i18n.test.ts ловит пропуски на
+ * языком по умолчанию; английский берется из словаря en.ts, грузинский — из
+ * ka.ts. Если грузинского перевода нет, показывается английский, если нет
+ * английского — русский текст (страж i18n.test.ts ловит пропуски на
  * переведенных экранах).
  *
- * Язык: английский, только если Telegram сообщил язык пользователя и он не
- * русский. В веб-версии и в тестах — русский. Для проверки можно открыть
- * приложение с ?lang=en или ?lang=ru или выбрать язык переключателем в
+ * Язык без выбора в приложении: по языку Telegram. Русский — русский,
+ * грузинский — грузинский, любой другой — английский. В веб-версии и в
+ * тестах — русский. Для проверки можно открыть приложение с ?lang=en,
+ * ?lang=ka или ?lang=ru или выбрать язык переключателем в
  * профиле (у тренера — в «Группе», у администратора — в «Еще»): выбор
  * запоминается на устройстве.
  */
 import { tgApp } from '../lib/telegram';
 import { EN } from './en';
+import { KA } from './ka';
 
-export type Lang = 'ru' | 'en';
+export type Lang = 'ru' | 'en' | 'ka';
 export type Vars = Record<string, string | number | null | undefined>;
 
 const KEY = 'ks.lang';
 let forced: Lang | null = null;
 
-const isLang = (x: unknown): x is Lang => x === 'ru' || x === 'en';
+const isLang = (x: unknown): x is Lang => x === 'ru' || x === 'en' || x === 'ka';
 
 function stored(): Lang | null {
   try {
@@ -43,11 +46,12 @@ export function lang(): Lang {
   const s = stored();
   if (s) return s;
   const code = tgApp()?.initDataUnsafe?.user?.language_code;
-  return code && !code.startsWith('ru') ? 'en' : 'ru';
+  if (!code || code.startsWith('ru')) return 'ru';
+  return code.startsWith('ka') ? 'ka' : 'en';
 }
 
 /**
- * Выбор языка в приложении (переключатель «Русский / English»): запоминается на
+ * Выбор языка в приложении (переключатель «Русский / English / ქართული»): запоминается на
  * устройстве и перезапускает экран, чтобы все тексты, включая посчитанные при
  * загрузке, сменились сразу.
  */
@@ -85,20 +89,24 @@ const fill = (s: string, vars?: Vars) =>
 
 /** Перевод строки. Ключ — русский текст, подстановки в фигурных скобках: tr('Осталось {n} мест', { n }). */
 export function tr(ru: string, vars?: Vars): string {
-  const text = lang() === 'en' ? EN[ru] ?? ru : ru;
+  const l = lang();
+  const text = l === 'en' ? EN[ru] ?? ru : l === 'ka' ? KA[ru] ?? EN[ru] ?? ru : ru;
   return fill(text, vars);
 }
 
 /**
- * Число со словом: trn(n, ['игрок', 'игрока', 'игроков'], ['player', 'players']).
- * Возвращает только слово, без числа.
+ * Число со словом: trn(n, ['игрок', 'игрока', 'игроков'], ['player', 'players'], 'მოთამაშე').
+ * Возвращает только слово, без числа. По-грузински после числа слово всегда в единственном числе
+ * (5 მოთამაშე); без грузинского слова показывается английское.
  */
-export function trn(n: number, ru: [string, string, string], en: [string, string]): string {
-  if (lang() === 'en') return Math.abs(n) === 1 ? en[0] : en[1];
+export function trn(n: number, ru: [string, string, string], en: [string, string], ka?: string): string {
+  const l = lang();
+  if (l === 'ka' && ka) return ka;
+  if (l !== 'ru') return Math.abs(n) === 1 ? en[0] : en[1];
   const a = Math.abs(n) % 100;
   const b = a % 10;
   return b === 1 && a !== 11 ? ru[0] : b >= 2 && b <= 4 && (a < 10 || a >= 20) ? ru[1] : ru[2];
 }
 
-/** Локаль для дат и чисел: ru-RU или en-GB (день перед месяцем, как привычно в клубе). */
-export const locale = (): string => (lang() === 'en' ? 'en-GB' : 'ru-RU');
+/** Локаль для дат и чисел: ru-RU, en-GB (день перед месяцем, как привычно в клубе) или ka-GE. */
+export const locale = (): string => ({ ru: 'ru-RU', en: 'en-GB', ka: 'ka-GE' } as const)[lang()];

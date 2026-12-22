@@ -11,14 +11,15 @@ export default function LangSwitch({ open }: { open?: (url: string) => void }) {
   const [cur, setCur] = useState<Lang>(lang);
   return (
     <>
-      <p className="ks-label">Язык / Language</p>
+      <p className="ks-label">Язык / Language / ენა</p>
       <Segmented
-        label="Язык / Language"
+        label="Язык / Language / ენა"
         value={cur}
         onChange={(v: Lang) => { if (v !== cur) { setCur(v); setLang(v, open); } }}
         items={[
           { value: 'ru', label: 'Русский' },
           { value: 'en', label: 'English' },
+          { value: 'ka', label: 'ქართული' },
         ]}
       />
     </>

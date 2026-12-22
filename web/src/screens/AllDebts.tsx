@@ -129,7 +129,7 @@ export default function AllDebts() {
               <b>{tr('Всего к получению')}</b>
               <Pill tone="danger" dot>{gel(total)}</Pill>
             </div>
-            <div className="ks-muted" style={{ fontSize: 13 }}>{tr('Должны: {n} {word}', { n: players.length, word: trn(players.length, ['игрок', 'игрока', 'игроков'], ['player', 'players']) })}</div>
+            <div className="ks-muted" style={{ fontSize: 13 }}>{tr('Должны: {n} {word}', { n: players.length, word: trn(players.length, ['игрок', 'игрока', 'игроков'], ['player', 'players'], 'მოთამაშე') })}</div>
             {byKind.map(k => (
               <div className="ks-line" key={k.kind} style={{ fontSize: 14, marginTop: 4 }}>
                 <span>{kindLabel(k.kind)} <span className="ks-muted">· {k.players}</span></span>

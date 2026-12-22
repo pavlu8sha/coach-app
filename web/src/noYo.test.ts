@@ -6,7 +6,7 @@ import { PAYMENT_RULES } from './lib/clubInfo';
 // - lib/clubInfo.ts, блок реквизитов и правил оплаты: дословно совпадает с миграцией 0099 (paymentInfo.test.ts);
 // - lib/firstWaveImport.ts: нормализация имен из таблицы «ё» → «е»; screens/PlayerEdit.tsx: «ё» в шаблоне поиска дублей;
 // - lib/firstWaveImport.test.ts: проверка этой нормализации;
-// - i18n/en.ts: ключи перевода правил оплаты (ключ должен дословно совпадать с текстом из базы, перевод без «ё»).
+// - i18n/en.ts и i18n/ka.ts: ключи перевода правил оплаты (ключ должен дословно совпадать с текстом из базы, перевод без «ё»).
 const SOURCES = import.meta.glob(['./**/*.ts', './**/*.tsx', './**/*.css', '!./noYo.test.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 const ALLOWED_FILES = new Set(['./lib/firstWaveImport.test.ts']);
 // блок реквизитов и правил оплаты в clubInfo: от PAYMENT_DETAILS до конца PAYMENT_RULES
@@ -27,7 +27,7 @@ const allowedLine = (file: string, line: string, i: number, inPayment: (i: numbe
   (file === './lib/firstWaveImport.ts' && line.includes('replace(/ё/g')) ||
   (file === './screens/PlayerEdit.tsx' && line.includes('replace(/ё/gi')) ||
   (file === './lib/clubInfo.ts' && inPayment(i)) ||
-  (file === './i18n/en.ts' && paymentKeyLine(line));
+  ((file === './i18n/en.ts' || file === './i18n/ka.ts') && paymentKeyLine(line));
 
 describe('#1044: без «ё» в текстах интерфейса', () => {
   it('ни в одном исходнике приложения нет «ё», кроме перечисленных исключений', () => {
