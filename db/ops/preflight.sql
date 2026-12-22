@@ -1147,6 +1147,47 @@ with m(migration, applied) as (values
           (a.grantee <> p.proowner and (a.grantee is distinct from
             (select oid from pg_catalog.pg_roles where rolname = 'authenticated') or a.is_grantable))))
   )),
+  ('0343_booking_weekend_preview', (pg_catalog.to_regprocedure('public.current_user_id()') is not null
+      and pg_catalog.to_regprocedure('owner_private.is_owner(uuid)') is not null
+      and pg_catalog.to_regprocedure('public.booking_notify_enabled(uuid)') is not null
+      and pg_catalog.to_regprocedure('public.parent_access_ok(uuid,uuid)') is not null
+      and pg_catalog.to_regprocedure('public.consent_new_model_for(uuid,uuid)') is not null
+      and pg_catalog.to_regprocedure('public.has_consent(uuid,uuid,text)') is not null
+      and pg_catalog.to_regprocedure('public.consent_current_version(text)') is not null
+      and pg_catalog.to_regprocedure('public.ind_cap(uuid,boolean)') is not null
+      and pg_catalog.to_regprocedure('public.ind_session_cap(uuid)') is not null
+      and pg_catalog.to_regprocedure('public.waitlist_state(text,uuid)') is not null
+      and pg_catalog.to_regclass('public.notification_prefs') is not null
+      and pg_catalog.to_regclass('public.users') is not null
+      and pg_catalog.to_regclass('public.clubs') is not null
+      and pg_catalog.to_regclass('public.club_settings') is not null
+      and pg_catalog.to_regclass('public.individual_sessions') is not null
+      and pg_catalog.to_regclass('public.individual_bookings') is not null
+      and pg_catalog.to_regclass('public.extra_sessions') is not null
+      and pg_catalog.to_regclass('public.extra_bookings') is not null
+      and pg_catalog.to_regclass('public.players') is not null
+      and pg_catalog.to_regclass('public.player_guardians') is not null
+      and pg_catalog.to_regclass('public.parental_consents') is not null
+      and pg_catalog.to_regclass('public.parental_consent_events') is not null
+      and pg_catalog.to_regclass('public.consent_test_parents') is not null
+      and pg_catalog.to_regclass('public.consent_doc_versions') is not null
+      and pg_catalog.to_regclass('owner_private.grants') is not null
+      and pg_catalog.to_regclass('public.booking_waitlist') is not null and exists (
+    select from pg_catalog.pg_proc p
+    where p.oid=pg_catalog.to_regprocedure('public.booking_weekend_preview()')
+      and p.prosecdef and p.provolatile='s' and p.proconfig=array['search_path=""']
+      and p.prokind='f' and p.prolang=(select oid from pg_catalog.pg_language where lanname='plpgsql')
+      and not p.proisstrict and not p.proretset and p.prorettype='pg_catalog.jsonb'::pg_catalog.regtype
+      and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)),'UTF8')),'hex')='5ef661e63298fce016eab56c41259b1e44e2aa79035d06f3c83185818365fb60'
+      and (select count(*) from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='booking_weekend_preview')=1
+      and pg_catalog.has_function_privilege('authenticated',p.oid,'execute')
+      and not pg_catalog.has_function_privilege('anon',p.oid,'execute')
+      and not pg_catalog.has_function_privilege('service_role',p.oid,'execute')
+      and not exists (
+        select from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+        where a.privilege_type='EXECUTE' and (a.grantor<>p.proowner or (a.grantee<>p.proowner and
+          (a.grantee is distinct from (select oid from pg_catalog.pg_roles where rolname='authenticated') or a.is_grantable))))
+  ))),
   ('0364_player_transfer_group', (
     (select count(*) from pg_catalog.pg_proc z where z.pronamespace='public'::pg_catalog.regnamespace
       and z.proname in ('player_transfer_group','player_save_group_checked')) = 2
@@ -1414,6 +1455,11 @@ overrides(migration, status) as (
       or to_regprocedure('public.camp_diary_read(uuid)') is not null
       or to_regprocedure('public.camp_diary_write(uuid,integer,uuid,text,jsonb)') is not null
       or to_regprocedure('public.renew_notifications_v2(uuid,uuid,bigint)') is not null then 'UNKNOWN'
+    else 'NOT_APPLIED' end
+  union all select '0343_booking_weekend_preview', case
+    when coalesce((select applied from m where migration='0343_booking_weekend_preview'),false) then 'APPLIED'
+    when exists (select from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace
+      and proname='booking_weekend_preview') then 'UNKNOWN'
     else 'NOT_APPLIED' end
   union all select '0364_player_transfer_group', case
     when coalesce((select applied from m where migration='0364_player_transfer_group'),false) then 'APPLIED'

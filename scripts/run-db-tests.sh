@@ -245,7 +245,7 @@ preflight_partial "без 0236" '0236_revoke_consent_idempotent' 0236_revoke_con
 # 0239 (права service_role на сборы, #602) самостоятельна: на базе без неё preflight не падает (to_regclass, has_table_privilege), строка 0239 даёт NOT_APPLIED.
 preflight_partial "без 0239" '0239_camp_service_role_privileges' 0239_camp_service_role_privileges
 # 0240 (основа Owner, #269 PR-A) самостоятельна: на базе без неё схемы и функций нет (to_regnamespace/to_regclass/to_regprocedure), строка 0240 даёт NOT_APPLIED.
-preflight_partial "без 0240, 0242, 0243, 0250, 0256, 0257, 0258 и 0259" '0240_owner_foundation|0242_owner_income|0243_owner_income_breakdown|0250_owner_expenses|0256_owner_expense_templates|0257_owner_salaries|0258_pay_rates|0259_salary_calc|0265_salary_period_close|0267_owner_report|0269_owner_event_budget|0272_owner_directions|0275_owner_other_income|0276_owner_income_import_not_money|0278_owner_request_id|0284_cash_handover|0290_rates_by_role|0325_cash_refund_issue|0326_cash_settlement' 0240_owner_foundation 0242_owner_income 0243_owner_income_breakdown 0250_owner_expenses 0256_owner_expense_templates 0257_owner_salaries 0258_pay_rates 0259_salary_calc 0265_salary_period_close 0267_owner_report 0269_owner_event_budget 0272_owner_directions 0275_owner_other_income 0276_owner_income_import_not_money 0278_owner_request_id 0284_cash_handover 0290_rates_by_role 0325_cash_refund_issue 0326_cash_settlement
+preflight_partial "без 0240, 0242, 0243, 0250, 0256, 0257, 0258 и 0259" '0240_owner_foundation|0242_owner_income|0243_owner_income_breakdown|0250_owner_expenses|0256_owner_expense_templates|0257_owner_salaries|0258_pay_rates|0259_salary_calc|0265_salary_period_close|0267_owner_report|0269_owner_event_budget|0272_owner_directions|0275_owner_other_income|0276_owner_income_import_not_money|0278_owner_request_id|0284_cash_handover|0290_rates_by_role|0325_cash_refund_issue|0326_cash_settlement|0343_booking_weekend_preview' 0240_owner_foundation 0242_owner_income 0243_owner_income_breakdown 0250_owner_expenses 0256_owner_expense_templates 0257_owner_salaries 0258_pay_rates 0259_salary_calc 0265_salary_period_close 0267_owner_report 0269_owner_event_budget 0272_owner_directions 0275_owner_other_income 0276_owner_income_import_not_money 0278_owner_request_id 0284_cash_handover 0290_rates_by_role 0325_cash_refund_issue 0326_cash_settlement 0343_booking_weekend_preview
 # 0246 (сводка считает и заказы админа): на базе без неё строка 0246 даёт NOT_APPLIED и preflight не падает.
 preflight_partial "без 0246" '0246_eq_digest_admin_orders' 0246_eq_digest_admin_orders
 # Откат 0246: сводка снова считает только заказы родителей; повторное применение проходит без ошибок.
@@ -419,7 +419,8 @@ preflight_partial "без 0291" '0291_debt_reminder_no_access' 0291_debt_reminde
 # 0336 (#1004, счетчик недошедших уведомлений): на базе без нее строка 0336 дает NOT_APPLIED, preflight не падает.
 preflight_partial "без 0336" '0336_attention_notify_failed' 0336_attention_notify_failed
 # 0289 (свое число мест на индивидуальном занятии): на базе без нее preflight не падает, строка 0289 дает NOT_APPLIED.
-preflight_partial "без 0289" '0289_ind_session_capacity' 0289_ind_session_capacity
+preflight_partial "без 0289" '0289_ind_session_capacity|0343_booking_weekend_preview' 0289_ind_session_capacity 0343_booking_weekend_preview
+preflight_partial "без 0343" '0343_booking_weekend_preview' 0343_booking_weekend_preview
 # 0294 (#644, отдельный выключатель записи на сбор): на базе без нее preflight не падает, строка 0294 дает NOT_APPLIED.
 preflight_partial "без 0294" '0294_camp_signup_notify_toggle' 0294_camp_signup_notify_toggle
 preflight_partial "без 0319" '0319_trial_journey' 0319_trial_journey
@@ -444,6 +445,7 @@ done
 # 0351 (#723) пересоздаёт booking_board поверх 0289: откат 0289 проверяется на базе без 0351 (откат идёт от новых к старым, сначала rollback-0351).
 for f in db/migrations/*.sql; do
   [ "$f" = db/migrations/0351_service_waive.sql ] && continue
+  [ "$f" = db/migrations/0343_booking_weekend_preview.sql ] && continue
   $PSQL -q -v ON_ERROR_STOP=1 -d "$rb89" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0289: миграция $f не применилась"; fail=1; }
   [ "$f" = db/migrations/0289_ind_session_capacity.sql ] && continue
   $PSQL -q -v ON_ERROR_STOP=1 -d "$ref89" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0289 (эталон без 0289): миграция $f не применилась"; fail=1; }
@@ -461,6 +463,28 @@ if [ "$(st89)" = "APPLIED" ] \
    && ! printf '%s\n' "$out89" | grep -q '^not ok' && printf '%s\n' "$out89" | grep -q '^ok'; then
   echo "ok - rollback 0289 вернул тела функций и триггер как без 0289, убрал колонку и функции; повторное применение дает APPLIED и тесты 0289 проходят"
 else echo "not ok - rollback 0289 не отработал"; fail=1; fi
+# 0343 lifecycle on the disposable 0289 clone after its exact restoration.
+st343() { $PSQL -q -At -v ON_ERROR_STOP=1 -d "$rb89" -f db/ops/preflight.sql | awk -F'|' '$1 == "0343_booking_weekend_preview" {print $3}'; }
+if [ "$(st343)" = NOT_APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb89" -f db/migrations/0343_booking_weekend_preview.sql >/dev/null 2>&1 \
+   && [ "$(st343)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb89" -c "grant execute on function public.booking_weekend_preview() to anon" >/dev/null \
+   && [ "$(st343)" = UNKNOWN ]; then
+  if $PSQL -q -v ON_ERROR_STOP=1 -d "$rb89" -f db/ops/rollback-0343-booking-weekend-preview.sql >/dev/null 2>&1; then
+    echo "not ok - rollback 0343 accepted drift"; fail=1
+  elif [ "$(st343)" != UNKNOWN ]; then echo "not ok - rollback 0343 changed drifted function"; fail=1; fi
+  if $PSQL -q -v ON_ERROR_STOP=1 -d "$rb89" -c "revoke execute on function public.booking_weekend_preview() from anon" >/dev/null \
+     && [ "$(st343)" = APPLIED ] \
+     && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb89" -f db/ops/rollback-0343-booking-weekend-preview.sql >/dev/null 2>&1 \
+     && [ "$(st343)" = NOT_APPLIED ] \
+     && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb89" -f db/migrations/0343_booking_weekend_preview.sql >/dev/null 2>&1 \
+     && [ "$(st343)" = APPLIED ]; then
+    if $PSQL -q -v ON_ERROR_STOP=1 -d "$rb89" -f db/migrations/0343_booking_weekend_preview.sql >/dev/null 2>&1; then
+      echo "not ok - migration 0343 accepted duplicate apply"; fail=1
+    elif [ "$(st343)" != APPLIED ]; then echo "not ok - duplicate 0343 changed canonical function"; fail=1
+    else echo "ok - 0343 exact apply/drift/refused rollback/rollback/reapply/duplicate guard"; fi
+  else echo "not ok - 0343 clean rollback/reapply"; fail=1; fi
+else echo "not ok - 0343 initial apply/drift"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb89" -c "drop database if exists $ref89"
 # Откат 0291 (замечание P3 к #1100): тело debt_reminder_plan и ограничение причины совпадают с базой без 0291;
 # повторное применение возвращает APPLIED и тест напоминаний проходит.
@@ -774,6 +798,8 @@ rbdb="${DB}_rb"
 $PSQL -q -d postgres -c "drop database if exists $rbdb" -c "create database $rbdb"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/tests/setup_local.sql
 for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0240: миграция $f не применилась"; fail=1; }; done
+# 0343 uses the owner registry; remove the read-only preview before testing owner rollback.
+$PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0343-booking-weekend-preview.sql >/dev/null 2>&1 || { echo "not ok - rollback 0343 before owner rollback"; fail=1; }
 # 0351 владеет отдельной историей внутри owner_private. Сначала безопасный откат 0351 на пустой истории.
 if out240=$($PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0240-owner-foundation.sql 2>&1); then
   echo "not ok - rollback 0240 не отказал при установленной 0351"; fail=1
