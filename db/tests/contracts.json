@@ -1,10 +1,9 @@
 {
   "contracts": {
-    "public.booking_weekend_preview()": {
-      "roles": [
-        "authenticated"
-      ],
-      "test": "rls_booking_weekend_preview_test.sql"
+    "public.server_now()": {
+      "roles": ["authenticated"],
+      "test": "rls_server_now_test.sql",
+      "concurrency": "concurrency_server_now.sh"
     }
   },
   "exceptions": []
