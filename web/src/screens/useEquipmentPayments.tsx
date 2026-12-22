@@ -1,3 +1,4 @@
+import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { useEffect, useRef, useState } from 'react';
 import { fmtDate, today } from '../lib/coach';
 import { supabase } from '../lib/supabase';
@@ -47,7 +48,7 @@ export function useEquipmentPayments({ orderId, o, busy, repriceUnresolved, ask,
   const payments = (
     <>
       <h3>{tr('Оплата')}</h3>
-      <label className="field">{tr('Способ оплаты')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option><option value="Наличные">{tr('Наличные')}</option><option value="Перевод">{tr('Перевод')}</option></select></label>
+      <label className="field">{tr('Способ оплаты')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option><PaymentMethodOptions /></select></label>
       <label className="field">{tr('Сумма платежа, ₾')}<input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} /></label>
       <label className="field">{tr('Дата платежа')}<input type="date" max={today()} value={payDate} onChange={e => { setPayDate(e.target.value); setPayDateErr(null); }} /></label>
       {payDateErr && <p className="ks-callout" role="alert">{payDateErr}</p>}

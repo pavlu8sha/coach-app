@@ -1,3 +1,4 @@
+import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { monthPaymentPages } from '../lib/monthPaymentPages';
 import { tbilisiToday } from '../lib/campAttention';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -28,7 +29,6 @@ export const gel = (n: number) => {
   const [whole, frac] = (Number.isInteger(n) ? String(n) : n.toFixed(2)).split('.');
   return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0')}${frac ? `.${frac}` : ''} ₾`;
 };
-const METHODS = [tr('Наличные'), tr('Перевод')];
 export const monthIso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
 export const monthName = (iso: string) => {
   const [y, m] = iso.split('-').map(Number);
@@ -291,7 +291,7 @@ export function Row({ player, title, month, tariff, got, sub, paidUp, uncalc = f
           <label className="field">{tr('Сумма, ₾ (минус — исправление)')}<input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} /></label>
           <div className="two">
             <label className="field">{tr('Дата')}<input type="date" value={date} max={today()} onChange={e => setDate(e.target.value)} /></label>
-            <label className="field">{tr('Способ')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option>{METHODS.map(m => <option key={m}>{m}</option>)}</select></label>
+            <label className="field">{tr('Способ')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option><PaymentMethodOptions /></select></label>
           </div>
           {intake.field}
           {err && <p className="error">{err}</p>}
