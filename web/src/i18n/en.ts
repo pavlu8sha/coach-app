@@ -1768,6 +1768,7 @@ export const EN: Record<string, string> = {
   'Завершить скидку без нового платежа?': 'Finish applying the discount without a new payment?',
   'Завершить скидку': 'Finish applying the discount',
   'Предыдущий платеж': 'Previous payment',
+  'Предыдущая попытка оплаты сохранена под другим названием способа. Новый платеж не отправлен. Сверьтесь с журналом; не повторяйте оплату до проверки.': 'A previous payment attempt used a different label for the same payment method. No new payment was sent. Check the transaction log; do not retry the payment before checking.',
   'Операция не отправлена. Проверьте доступ к хранилищу браузера и сверьте предыдущие попытки с журналом.': 'Operation not sent. Check browser storage access and review previous attempts in the transaction log.',
   'Проверьте дату вступления': 'Check the joining date',
   'С этой даты игрок может появиться в списках посещаемости за прошлые занятия.': 'The player may appear on attendance lists for past sessions from this date onward.',

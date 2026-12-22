@@ -74,9 +74,9 @@ describe('п.6: форма шаблона занятия', () => {
 
 const seedPayments = (paid: Record<string, number>) => {
   fake.db.groups = [{ id: 'g1', name: 'U9' }];
-  fake.db.prices = [{ group_id: null, kind: 'subscription', amount: 100, valid_from: '2026-09-01', valid_to: null }];
+  fake.db.prices = [{ id: 'price1', group_id: null, kind: 'subscription', amount: 100, valid_from: '2026-09-01', valid_to: null }];
   fake.db.players = ['p1', 'p2', 'p3', 'p4'].map(id => ({ id, full_name: `Игрок ${id}`, group_id: 'g1', status: 'active' }));
-  fake.db.payments = Object.entries(paid).map(([player_id, amount]) => ({ player_id, amount, paid_on: month }));
+  fake.db.payments = Object.entries(paid).map(([player_id, amount]) => ({ id: 'payment-' + player_id, player_id, amount, paid_on: month }));
   fake.db.subscriptions = [];
 };
 const groupBar = async () => {
@@ -120,7 +120,7 @@ describe('#706: имя и фамилия игрока в одну строку �
   it('строка игрока помечена ks-pay-head: имя без переноса, бейдж справа переносится внутри себя', async () => {
     seedPayments({ p1: 60 });
     fake.db.players = [{ id: 'p1', full_name: 'Shemiakin Konstantin', group_id: 'g1', status: 'active' }];
-    fake.db.subscriptions = [{ player_id: 'p1', month, discount: true, written_off: false }];
+    fake.db.subscriptions = [{ id: 'sub1', player_id: 'p1', month, discount: true, written_off: false }];
     render(<MonthPayments />);
     fireEvent.click(await screen.findByText('U9'));
     const pill = await screen.findByText(/^Скидка · внесено 60 ₾$/);
