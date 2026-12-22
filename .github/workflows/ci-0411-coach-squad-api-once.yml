@@ -1,0 +1,203 @@
+name: PostgREST 0411 coach squad (isolated proof)
+on:
+  push:
+    branches: [ci/0411-coach-squad-api-proof-20261222]
+permissions:
+  contents: read
+jobs:
+  api-proof:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 6b5b1b462411bd385915db8a1c066aaa8df1d6d4
+          persist-credentials: false
+      - name: PostgreSQL tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-contrib
+      - name: Isolated synthetic coach squad
+        env:
+          EXPECTED_SHA: 6b5b1b462411bd385915db8a1c066aaa8df1d6d4
+        shell: bash
+        run: |
+          #!/usr/bin/env bash
+          # Standalone, synthetic, disposable. Execute from exact checked-out candidate on
+          # free standard Ubuntu runner after postgresql, postgresql-contrib, python3, Docker.
+          # No project keys, no Supabase connection. Never run as root.
+          set -euo pipefail
+          umask 077
+          [ "$(id -u)" != 0 ] || { echo "refuse root"; exit 2; }
+          expected="${EXPECTED_SHA:?pin exact detached candidate SHA}"
+          [[ "$expected" =~ ^[0-9a-f]{40}$ ]] || exit 2
+          test "$(git rev-parse HEAD)" = "$expected"
+          test "$(git rev-parse HEAD^{tree})" = 833688a5caaada2643308ad15e2927a767e76546
+          git diff --quiet && git diff --cached --quiet
+          test "$(git hash-object db/migrations/0411_coach_squad_read.sql)" = 1498b000d0a743f68a55a3733ada0f3b2e5d4cdb
+          test "$(git hash-object db/tests/rls_coach_squad_read_test.sql)" = 530c43cb24406c4d3d3603e937e8b3bd5e967dc1
+          for c in docker python3 pg_config; do command -v "$c" >/dev/null; done
+          bindir="$(pg_config --bindir)"
+          for exe in initdb pg_ctl psql; do test -x "$bindir/$exe"; done
+          # Pin the official Linux/amd64 image, not the mutable latest tag.
+          image='ghcr.io/postgrest/postgrest:v16.8-linux-amd64@sha256:5098cf05ce4a0fbbccff855f8d3c05238187db1698267e5d8af0281e24533337'
+          test "$(uname -m)" = x86_64
+          work="$(mktemp -d /tmp/coach-0411-api.XXXXXXXX)"
+          name="coach-0411-api-${work##*.}"
+          cleanup() {
+            docker rm -f "$name" >/dev/null 2>&1 || true
+            "$bindir/pg_ctl" -D "$work/db" -m immediate -w stop >/dev/null 2>&1 || true
+            rm -rf -- "$work"
+          }
+          trap cleanup EXIT
+          mkdir "$work/socket"
+          read -r pgport apiport < <(python3 - <<'PY'
+          import socket
+          with socket.socket() as a, socket.socket() as b:
+              a.bind(('127.0.0.1',0)); b.bind(('127.0.0.1',0))
+              print(a.getsockname()[1],b.getsockname()[1])
+          PY
+          )
+          python3 -c 'import secrets; print(secrets.token_hex(32))' > "$work/pw"
+          "$bindir/initdb" -D "$work/db" -U postgres --pwfile="$work/pw" --auth-host=scram-sha-256 --auth-local=trust --no-locale --encoding=UTF8 >/dev/null
+          "$bindir/pg_ctl" -D "$work/db" -l "$work/db.log" -o "-h 127.0.0.1 -k $work/socket -p $pgport" -w start >/dev/null
+          # Explicit socket/port/account, no ambient service URL or project credentials.
+          unset PGHOST PGHOSTADDR PGPORT PGDATABASE PGUSER PGPASSWORD PGSERVICE PGSERVICEFILE
+          psql=("$bindir/psql" -X -q -v ON_ERROR_STOP=1 -h "$work/socket" -p "$pgport" -U postgres -d postgres)
+          "${psql[@]}" -c "create database coach_squad_proof"
+          psql=("$bindir/psql" -X -q -v ON_ERROR_STOP=1 -h "$work/socket" -p "$pgport" -U postgres -d coach_squad_proof)
+          run() { "${psql[@]}" -f "$1" >"$work/migration.log" 2>&1 || { echo "FAIL loading $1"; tail -30 "$work/migration.log"; exit 1; }; }
+          run db/tests/setup_local.sql
+          while IFS= read -r f; do run "$f"; done < <(git ls-files "db/migrations/*.sql")
+          # Disposable synthetic fixture. No real data.
+          cat > "$work/fixture.sql" <<'SQL'
+          create function tx(n int) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-'||lpad(to_hex(n),12,'0'))::uuid $$;
+          insert into clubs(id,name) values(tx(1),'Synthetic A'),(tx(2),'Synthetic B');
+          insert into groups(id,club_id,name) values(tx(11),tx(1),'Own'),(tx(12),tx(1),'Permission only'),(tx(13),tx(1),'Assignment only'),(tx(14),tx(2),'Foreign');
+          insert into users(id,telegram_id,display_name,is_admin,club_id,chosen_role) values
+            (tx(21),400021,'Coach',false,tx(1),'coach'),
+            (tx(22),400022,'Parent',false,tx(1),'parent'),
+            (tx(23),400023,'Admin',true,tx(1),null);
+          insert into coach_groups(user_id,group_id) values(tx(21),tx(11)),(tx(21),tx(12)),(tx(21),tx(14));
+          insert into trainers(id,club_id,user_id,display_name) values(tx(31),tx(1),tx(21),'Coach');
+          insert into trainer_groups(club_id,trainer_id,group_id,valid_from) values
+            (tx(1),tx(31),tx(11),public.tbilisi_day(now())),(tx(1),tx(31),tx(13),public.tbilisi_day(now()));
+          insert into players(id,club_id,group_id,full_name,status,joined_on) values
+            (tx(41),tx(1),tx(11),'Active', 'active',public.tbilisi_day(now())-31),
+            (tx(42),tx(1),tx(11),'Inactive','inactive',public.tbilisi_day(now())-31),
+            (tx(43),tx(1),tx(12),'Other','active',public.tbilisi_day(now())-31);
+          insert into player_profiles(player_id,jersey_number) values(tx(41),7) on conflict(player_id) do update set jersey_number=excluded.jersey_number;
+          insert into sessions(id,group_id,starts_at,source_key) select tx(n),tx(g),((public.tbilisi_day(now())-days)+time '12:00') at time zone 'Asia/Tbilisi','ATT|'||(public.tbilisi_day(now())-days)
+          from (values(51,11,29),(52,11,0),(53,11,30),(54,11,1),(55,12,0)) v(n,g,days);
+          insert into attendance(session_id,player_id,status) values
+            (tx(51),tx(41),'present'),(tx(52),tx(41),'absent'),(tx(53),tx(41),'present'),(tx(55),tx(41),'present');
+          -- Only the disposable legacy fixture bypasses the new-excused guard.
+          alter table attendance disable trigger attendance_no_new_excused;
+          insert into attendance(session_id,player_id,status) values(tx(54),tx(41),'excused');
+          alter table attendance enable trigger attendance_no_new_excused;
+          insert into players(id,club_id,group_id,full_name,status,joined_on)
+          select tx(n),tx(1),tx(11),'Synthetic player '||n,'active',public.tbilisi_day(now())-31
+          from generate_series(1001,2001) n;
+          SQL
+          run "$work/fixture.sql"
+          # Authenticator has no privileges beyond switching to test roles; database
+          # password and JWT secret are newly generated for this private cluster only.
+          authpw="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+          secret="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+          "${psql[@]}" <<SQL
+          create role coach_squad_authenticator login noinherit nosuperuser nocreatedb nocreaterole nobypassrls password '$authpw';
+          grant anon, authenticated, service_role to coach_squad_authenticator;
+          grant connect on database coach_squad_proof to coach_squad_authenticator;
+          SQL
+          cat > "$work/env" <<ENV
+          PGRST_DB_URI=postgresql://coach_squad_authenticator:$authpw@127.0.0.1:$pgport/coach_squad_proof
+          PGRST_DB_SCHEMAS=public
+          PGRST_DB_ANON_ROLE=anon
+          PGRST_DB_MAX_ROWS=1000
+          PGRST_JWT_SECRET=$secret
+          PGRST_SERVER_HOST=127.0.0.1
+          PGRST_SERVER_PORT=$apiport
+          PGRST_LOG_LEVEL=warn
+          ENV
+          docker pull "$image" >/dev/null
+          docker run --rm -d --name "$name" --network host --env-file "$work/env" "$image" >/dev/null
+          # Use stdin for test script with synthetic secret from file, never print it.
+          cat > "$work/check.py" <<'PY'
+          import base64, hashlib, hmac, json, sys, time, urllib.request, urllib.error, uuid
+          from pathlib import Path
+          work, port = Path(sys.argv[1]), int(sys.argv[2])
+          secret = dict(line.split('=',1) for line in (work/'env').read_text().splitlines())['PGRST_JWT_SECRET'].encode()
+          url=f'http://127.0.0.1:{port}'
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          opener=urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+          def enc(b): return base64.urlsafe_b64encode(b).rstrip(b'=').decode()
+          def uid(n): return str(uuid.UUID(int=n))
+          def token(role, actor=None):
+              jwt={'role':role,'iat':int(time.time())-5,'exp':int(time.time())+300}
+              if actor is not None: jwt['sub']=uid(actor)
+              a=enc(b'{"alg":"HS256","typ":"JWT"}')+'.'+enc(json.dumps(jwt,separators=(',',':')).encode())
+              return a+'.'+enc(hmac.new(secret,a.encode(),hashlib.sha256).digest())
+          def req(path,actor,body,method='POST',jwt=None):
+              h={'Content-Type':'application/json','Accept':'application/json'}
+              if not path.startswith('/rpc/'):h['Prefer']='return=minimal'
+              if actor is not None:h['Authorization']='Bearer '+token('authenticated',actor)
+              if jwt is not None:h['Authorization']='Bearer '+jwt
+              try:
+                  with opener.open(urllib.request.Request(url+path,data=json.dumps(body).encode(),headers=h,method=method),timeout=20) as r:
+                      raw=r.read();return r.status,json.loads(raw) if raw else None
+              except urllib.error.HTTPError as e:
+                  try:p=json.loads(e.read())
+                  except (ValueError,UnicodeError):p={}
+                  return e.code,p
+          def good(path,actor,body,label):
+              status,p=req(path,actor,body)
+              assert 200<=status<300,(label,status,p)
+              print('PASS',label,status)
+              return p
+          def denied(path,actor,body,code,label,jwt=None,method='POST'):
+              status,p=req(path,actor,body,jwt=jwt,method=method)
+              assert not 200<=status<300 and isinstance(p,dict),(label,status,p)
+              if code is not None:assert p.get('code')==code,(label,status,p.get('code'))
+              print('PASS',label,status,p.get('code'))
+          rpc='/rpc/coach_squad'
+          def get(g,p=None):
+              result={'g':uid(g)}
+              if p is not None: result['p']=uid(p)
+              return result
+          if sys.argv[3]=='after-revocation':
+              denied(rpc,21,get(11),'42501','assignment revoked on same actor token')
+              denied(rpc,21,get(11,41),'42501','selected child also denied after revocation')
+          else:
+              for _ in range(40):
+                  try:
+                      status,p=req(rpc,21,get(11))
+                      if status==200 and isinstance(p,list): break
+                  except (OSError,ValueError):pass
+                  time.sleep(.5)
+              else:raise RuntimeError('PostgREST startup or roster RPC failed')
+              rows=good(rpc,21,get(11),'full scalar roster above REST row limit')
+              assert len(rows)==1002 and len({r['id'] for r in rows})==1002,len(rows)
+              assert all(set(r)=={'id','full_name','number','present','absent','history'} and r['history'] is None for r in rows)
+              assert uid(42) not in {r['id'] for r in rows} and uid(43) not in {r['id'] for r in rows}
+              row=next(r for r in rows if r['id']==uid(41))
+              assert row['number']==7 and row['present']==row['absent']==1,row
+              detail=good(rpc,21,get(11,41),'one authorized player history')
+              assert len(detail)==1 and detail[0]['id']==uid(41) and len(detail[0]['history'])==2
+              assert [r['status'] for r in detail[0]['history']]==['absent','present']
+              for g,label in [(12,'permission only'),(13,'assignment only'),(14,'foreign club')]:
+                  denied(rpc,21,get(g),'42501',label)
+              for p,label in [(42,'inactive player'),(43,'other player')]:
+                  denied(rpc,21,get(11,p),'42501',label)
+              denied(rpc,22,get(11),'42501','parent')
+              denied(rpc,23,get(11),'42501','admin without coach assignment')
+              denied(rpc,None,get(11),None,'anonymous')
+              denied(rpc,None,get(11),None,'service role',jwt=token('service_role',21))
+          PY
+          python3 "$work/check.py" "$work" "$apiport" initial
+          test "$("${psql[@]}" -At -c 'select count(*) from players')" = 1004
+          test "$("${psql[@]}" -At -c 'select count(*) from attendance')" = 5
+          "${psql[@]}" -c "delete from coach_groups where user_id=tx(21) and group_id=tx(11)"
+          python3 "$work/check.py" "$work" "$apiport" after-revocation
+          test "$("${psql[@]}" -At -c 'select count(*) from players')" = 1004
+          test "$("${psql[@]}" -At -c 'select count(*) from attendance')" = 5
+          printf 'PASS exact SHA=%s; isolated PostgREST v16.8; 1002 own active players and read-only actor checks.\n' "$expected"
