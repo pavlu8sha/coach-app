@@ -2,20 +2,17 @@
 // Вынесено из CashDesk.tsx без изменения поведения.
 import { fmtDate, groupHasSubscription, today } from './coach';
 import { supabase } from './supabase';
-import { cashRequest, requireCashAuthorization, type CashAuthorization } from './cashMutationScope';
-import { addPayment, hasDiscountPayment, recoverDiscountPayment } from './paymentAdd';
-import { newFeeKey, payFee } from './feePay';
+import { operations, r2, type CashOperations } from './cashOperations';
 import { afterLeftMonthTest, pausedMonthTest, type StatusLogPoint } from './playerStatus';
 import { DEBT_START } from './debtSeason';
 import { loadPayMode, perVisitMonth, type PayMode } from './payMode';
-import { campPay } from './campPay';
 import { monthIso, monthName, nextMonth, tariffFor } from '../screens/MonthPayments';
 import { tr } from '../i18n';
 
 export interface Pl { id: string; full_name: string; group_id: string | null; groups: { name: string; has_subscription?: boolean | null } | null; external_id?: string | null; birth_date?: string | null; status?: string }
-export interface Due { key: string; kind: 'sub' | 'eq' | 'ind' | 'extra' | 'visit' | 'own_visit' | 'camp' | 'match' | 'event' | 'club_event'; section: string; title: string; sub?: string; due: number; paid: number; month?: string; advance?: boolean; pay: (auth: CashAuthorization, amount: number, method: string, date: string, req?: string, applyDiscount?: boolean, branch?: string | null) => PromiseLike<{ error: { message: string } | null; duplicate?: boolean; settle?: () => boolean; warning?: string }>; hasDiscountPayment?: (auth: CashAuthorization, p: Parameters<typeof hasDiscountPayment>[0]) => ReturnType<typeof hasDiscountPayment>; recoverDiscountPayment?: (auth: CashAuthorization, amount: number, method: string, date: string) => ReturnType<typeof recoverDiscountPayment>; discount?: (auth: CashAuthorization) => PromiseLike<{ error: { message: string } | null }>; closeFree?: (auth: CashAuthorization, due: number, why: string) => PromiseLike<{ error: { message: string } | null }> }
+export interface Due extends CashOperations { key: string; kind: 'sub' | 'eq' | 'ind' | 'extra' | 'visit' | 'own_visit' | 'camp' | 'match' | 'event' | 'club_event'; section: string; title: string; sub?: string; due: number; paid: number; month?: string; advance?: boolean }
 
-export const r2 = (n: number) => Math.round(n * 100) / 100;
+export { r2 } from './cashOperations';
 export const SECTIONS = ['Абонемент', 'Экипировка', 'Индивидуальные и вратари', 'Дополнительные тренировки', 'Сборы', 'Взносы матчей', 'Взносы событий', 'Доп. посещения', 'Оплата за визит', 'Мероприятия'];
 export const EVENT_KIND: Record<string, string> = { championship: tr('Чемпионат'), festival: tr('Фестиваль'), cup: tr('Кубок') };
 export const dayOf = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tbilisi' }).format(new Date(iso)); // YYYY-MM-DD по Тбилиси
@@ -114,30 +111,27 @@ export async function loadDues(p: Pl, nextDue = false): Promise<{ dues: Due[]; m
     for (const { month: m, sub: s, tariff, paid: got } of months) {
       out.push({
         key: 'sub' + m, kind: 'sub', section: SECTIONS[0], title: m > cur && !nextDue ? tr('{x} (вперед)', { x: monthName(m) }) : monthName(m), sub: s?.discount ? tr('скидка по договоренности: оплатите любую сумму') : m > cur && !nextDue ? tr('оплата вперед: дата — день, когда внесли деньги') : undefined, due: tariff, paid: got, month: m, advance: m > cur && !nextDue, // с N-го числа (0230) следующий месяц — обычный долг
-        pay: (auth, amount, method, date, _req, discount, branch) => addPayment({ player_id: p.id, amount: r2(amount), paid_on: date, for_month: m, method }, { keep: Boolean(discount), discount, branch, auth: requireCashAuthorization(auth) }),
-        hasDiscountPayment: (auth, input) => hasDiscountPayment(input, requireCashAuthorization(auth)),
-        recoverDiscountPayment: (auth, amount, method, date) => recoverDiscountPayment({ player_id: p.id, amount: r2(amount), paid_on: date, for_month: m, method }, requireCashAuthorization(auth)),
-        discount: auth => cashRequest(auth, () => supabase.from('subscriptions').upsert({ player_id: p.id, month: m, discount: true, closed_kind: 'discount', closed_reason: tr('скидка при приеме оплаты в кассе') }, { onConflict: 'player_id,month' })),
+        ...operations.subscription(p.id, m),
       });
     }
   }
   ((orders.data ?? []) as unknown as { id: string; ordered_on: string | null; total: number; paid: number; equipment_order_lines: { kit: string }[] }[]).forEach(o => {
     if (Number(o.paid) >= Number(o.total)) return;
-    out.push({ key: 'eq' + o.id, kind: 'eq', section: SECTIONS[1], title: [...new Set(o.equipment_order_lines.map(l => l.kit))].join(' + ') || tr('Заказ'), sub: o.ordered_on ? fmtDate(o.ordered_on) : undefined, due: Number(o.total), paid: Number(o.paid), pay: (auth, amount, method, date, req, _discount, _branch) => cashRequest(auth, () => supabase.rpc('eq_add_payment', { o: o.id, amt: r2(amount), d: date, mth: method, req: req ?? null })) });
+    out.push({ key: 'eq' + o.id, kind: 'eq', section: SECTIONS[1], title: [...new Set(o.equipment_order_lines.map(l => l.kit))].join(' + ') || tr('Заказ'), sub: o.ordered_on ? fmtDate(o.ordered_on) : undefined, due: Number(o.total), paid: Number(o.paid), ...operations.equipment(o.id) });
   });
   const nowLocal = `${today()}T${new Date().toTimeString().slice(0, 5)}`;
   ((ind.data ?? []) as unknown as { session_id: string; amount: number; individual_sessions: { starts_at: string; goalkeepers: boolean } | null }[]).forEach(b => {
     if (!b.individual_sessions || b.individual_sessions.starts_at > nowLocal) return;
-    out.push({ key: 'ind' + b.session_id, kind: 'ind', section: SECTIONS[2], title: tr('{x} {x2}', { x: b.individual_sessions.goalkeepers ? tr('Вратари') : tr('Индивидуальное'), x2: fmtDate(b.individual_sessions.starts_at.slice(0, 10)) }), due: Number(b.amount), paid: 0, pay: (auth, _amount, method, date, _req, _discount, _branch) => cashRequest(auth, () => supabase.rpc('ind_set_paid', { s: b.session_id, p: p.id, is_paid: true, mth: method, d: date })) });
+    out.push({ key: 'ind' + b.session_id, kind: 'ind', section: SECTIONS[2], title: tr('{x} {x2}', { x: b.individual_sessions.goalkeepers ? tr('Вратари') : tr('Индивидуальное'), x2: fmtDate(b.individual_sessions.starts_at.slice(0, 10)) }), due: Number(b.amount), paid: 0, ...operations.individual(b.session_id, p.id) });
   });
   ((extra.data ?? []) as unknown as { session_id: string; extra_sessions: { starts_on: string; amount: number } | null }[]).forEach(b => {
     if (!b.extra_sessions || b.extra_sessions.starts_on > today() || Number(b.extra_sessions.amount) <= 0) return;
-    out.push({ key: 'ex' + b.session_id, kind: 'extra', section: SECTIONS[3], title: tr('Доп. тренировка {x}', { x: fmtDate(b.extra_sessions.starts_on) }), due: Number(b.extra_sessions.amount), paid: 0, pay: (auth, amount, method, date, _req, _discount, _branch) => cashRequest(auth, () => supabase.rpc('extra_set_paid', { s: b.session_id, p: p.id, is_paid: true, mth: method, amt: r2(amount), d: date })) });
+    out.push({ key: 'ex' + b.session_id, kind: 'extra', section: SECTIONS[3], title: tr('Доп. тренировка {x}', { x: fmtDate(b.extra_sessions.starts_on) }), due: Number(b.extra_sessions.amount), paid: 0, ...operations.extra(b.session_id, p.id) });
   });
   ((camps.data ?? []) as unknown as { id: string; amount: number; camps: { name: string } | null; camp_payments: { amount: number }[] }[]).forEach(c => {
     const got = c.camp_payments.reduce((s, x) => s + Number(x.amount), 0);
     if (got >= Number(c.amount)) return;
-    out.push({ key: 'camp' + c.id, kind: 'camp', section: SECTIONS[4], title: c.camps?.name ?? tr('Сбор'), due: Number(c.amount), paid: got, pay: (auth, amount, method, date, _req, _discount, _branch) => campPay({ pid: c.id, amt: r2(amount), k: 'payment', d: date, mth: method, cmt: null }, requireCashAuthorization(auth)) });
+    out.push({ key: 'camp' + c.id, kind: 'camp', section: SECTIONS[4], title: c.camps?.name ?? tr('Сбор'), due: Number(c.amount), paid: got, ...operations.camp(c.id) });
   });
   // взносы матчей и событий (match_fees, tournament_fees): остаток = взнос минус платежи; флаг paid без платежей — оплата из импорта (как в match_pay и event_pay).
   // Сбой чтения не ломает остальные разделы, но и не выдается за «долга нет»: раздел попадает в missing, экран показывает предупреждение (#692).
@@ -156,7 +150,7 @@ export async function loadDues(p: Pl, nextDue = false): Promise<{ dues: Due[]; m
       const got = paidOf(pays, f.match_id, fee, f.paid);
       if (fee <= 0 || got >= fee) return;
       const m = f.matches;
-      out.push({ key: 'mf' + f.match_id, kind: 'match', section: SECTIONS[5], title: m ? `${fmtDate(m.played_on)} · ${m.team}${m.opponent ? ` — ${m.opponent}` : ''}` : tr('Матч'), sub: m?.kind === 'friendly' ? tr('товарищеская игра') : undefined, due: fee, paid: got, pay: (auth, amount, method, date, req, _discount, _branch) => payFee({ kind: 'match', target: f.match_id, ids: [p.id], amt: r2(amount), d: date, mth: method, cmt: null }, req ?? newFeeKey(), (name, args) => cashRequest(auth, () => supabase.rpc(name, args))) });
+      out.push({ key: 'mf' + f.match_id, kind: 'match', section: SECTIONS[5], title: m ? `${fmtDate(m.played_on)} · ${m.team}${m.opponent ? ` — ${m.opponent}` : ''}` : tr('Матч'), sub: m?.kind === 'friendly' ? tr('товарищеская игра') : undefined, due: fee, paid: got, ...operations.match(f.match_id, p.id) });
     });
   }
   if (tFees.error || tPays.error) missing.push(tr('взносы событий'));
@@ -168,7 +162,7 @@ export async function loadDues(p: Pl, nextDue = false): Promise<{ dues: Due[]; m
       const got = paidOf(pays, f.tournament_id, fee, f.paid);
       if (fee <= 0 || got >= fee) return;
       const t = f.tournaments;
-      out.push({ key: 'tf' + f.tournament_id, kind: 'event', section: SECTIONS[6], title: t ? (t.name?.trim() || `${EVENT_KIND[t.kind] ?? tr('Событие')} ${t.team}`) : tr('Событие'), sub: t?.name && t.kind ? `${EVENT_KIND[t.kind] ?? ''} ${t.team}`.trim() : undefined, due: fee, paid: got, pay: (auth, amount, method, date, req, _discount, _branch) => payFee({ kind: 'event', target: f.tournament_id, ids: [p.id], amt: r2(amount), d: date, mth: method, cmt: null }, req ?? newFeeKey(), (name, args) => cashRequest(auth, () => supabase.rpc(name, args))) });
+      out.push({ key: 'tf' + f.tournament_id, kind: 'event', section: SECTIONS[6], title: t ? (t.name?.trim() || `${EVENT_KIND[t.kind] ?? tr('Событие')} ${t.team}`) : tr('Событие'), sub: t?.name && t.kind ? `${EVENT_KIND[t.kind] ?? ''} ${t.team}`.trim() : undefined, due: fee, paid: got, ...operations.event(f.tournament_id, p.id) });
     });
   }
   // доп. посещения тренировок других групп (0178): остаток = сумма посещения; сбой чтения не ломает остальные разделы
@@ -177,7 +171,7 @@ export async function loadDues(p: Pl, nextDue = false): Promise<{ dues: Due[]; m
     ((vis.data ?? []) as unknown as { session_id: string; amount: number; sessions: { starts_at: string; groups: { name: string } | null } | null }[]).forEach(g => {
       if (Number(g.amount) <= 0) return;
       const day = g.sessions ? dayOf(g.sessions.starts_at) : null;
-      out.push({ key: 'vis' + g.session_id, kind: 'visit', section: SECTIONS[7], title: `${tr('Доп. посещение')}${day ? ` ${fmtDate(day)}` : ''}${g.sessions?.groups ? ` · ${g.sessions.groups.name}` : ''}`, due: Number(g.amount), paid: 0, pay: (auth, amount, method, date, _req, _discount, _branch) => cashRequest(auth, () => supabase.rpc('session_guest_set_paid', { s: g.session_id, p: p.id, is_paid: true, mth: method, amt: r2(amount), d: date })), closeFree: (auth, newDue, why) => cashRequest(auth, () => supabase.rpc('session_guest_discount', { s: g.session_id, p: p.id, due: r2(newDue), why })) });
+      out.push({ key: 'vis' + g.session_id, kind: 'visit', section: SECTIONS[7], title: `${tr('Доп. посещение')}${day ? ` ${fmtDate(day)}` : ''}${g.sessions?.groups ? ` · ${g.sessions.groups.name}` : ''}`, due: Number(g.amount), paid: 0, ...operations.guest(g.session_id, p.id) });
     });
   }
   // оплата за визит (0200): визиты игрока без абонемента, долг копится до оплаты; сбой чтения не ломает остальные разделы
@@ -186,7 +180,7 @@ export async function loadDues(p: Pl, nextDue = false): Promise<{ dues: Due[]; m
     ((own.data ?? []) as unknown as { session_id: string; amount: number; sessions: { starts_at: string; groups: { name: string } | null } | null }[]).forEach(g => {
       if (Number(g.amount) <= 0) return;
       const day = g.sessions ? dayOf(g.sessions.starts_at) : null;
-      out.push({ key: 'ov' + g.session_id, kind: 'own_visit', section: SECTIONS[8], title: `${tr('Оплата за визит')}${day ? ` ${fmtDate(day)}` : ''}${g.sessions?.groups ? ` · ${g.sessions.groups.name}` : ''}`, due: Number(g.amount), paid: 0, pay: (auth, amount, method, date, _req, _discount, _branch) => cashRequest(auth, () => supabase.rpc('own_visit_set_paid', { s: g.session_id, p: p.id, is_paid: true, mth: method, amt: r2(amount), d: date })) });
+      out.push({ key: 'ov' + g.session_id, kind: 'own_visit', section: SECTIONS[8], title: `${tr('Оплата за визит')}${day ? ` ${fmtDate(day)}` : ''}${g.sessions?.groups ? ` · ${g.sessions.groups.name}` : ''}`, due: Number(g.amount), paid: 0, ...operations.ownVisit(g.session_id, p.id) });
     });
   }
   // мероприятия клуба (0204, 0210): цена участника (индивидуальная или базовая) минус его платежи; платеж идет через club_event_pay, как в карточке мероприятия.
@@ -207,8 +201,7 @@ export async function loadDues(p: Pl, nextDue = false): Promise<{ dues: Due[]; m
       if (price <= 0 || paid >= price) return; // освобожден от оплаты (цена 0) или уже оплачено
       out.push({
         key: 'ce' + pt.event_id, kind: 'club_event', section: SECTIONS[9], title: e.name, sub: [fmtDate(e.starts_on), e.place].filter(Boolean).join(' · '), due: price, paid,
-        pay: (auth, amount, method, date, req, _discount, _branch) => cashRequest(auth, () => supabase.rpc('club_event_pay', { p_event: pt.event_id, p_player: p.id, p_amount: r2(amount), p_method: method, p_paid_on: date, p_request: req ?? newFeeKey() }))
-          .then(r => ({ error: r.error, duplicate: !r.error && (r.data as { applied?: boolean } | null)?.applied === false })),
+        ...operations.clubEvent(pt.event_id, p.id),
       });
     });
   }

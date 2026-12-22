@@ -3,7 +3,8 @@ import { PAYMENT_METHODS, isPaymentMethod, CASH, TRANSFER } from '../lib/payment
 import { useEffect, useRef, useState } from 'react';
 import { addDays, coachError, fmtDate, today, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
-import { CashActorChanged, cashActorChangedText, cashRequest, useCashAuthorization } from '../lib/cashMutationScope';
+import { CashActorChanged, cashActorChangedText, useCashAuthorization } from '../lib/cashMutationScope';
+import { reversePayment, changePaymentMethod, finishDiscount } from '../lib/cashOperations';
 import { settledStorageWarning } from '../lib/paymentRetry';
 import { usePaymentIntakeBranch } from '../ui/PaymentIntakeBranch';
 import { paymentError, DUPLICATE_PAYMENT_NOTE } from '../lib/paymentAdd';
@@ -106,7 +107,7 @@ export default function CashDesk() {
     setCancelErr(null);
     try {
       const auth = await cashStart();
-      const { error } = await cashRequest(auth, () => supabase.from('payments').insert({ player_id: x.player_id, amount: -Number(x.amount), paid_on: day, cancels: x.id, ...(x.pay_month ? { for_month: x.pay_month } : {}), method: x.method ?? 'Исправление' }));
+      const { error } = await reversePayment(auth, { ...x, player_id: x.player_id }, day);
       if (!actionCurrent()) return;
       if (error) {
         // запись не сохранилась: не показываем отмену, которой нет в базе. Если платеж уже отменен (повтор или параллельный клик), обновляем список
@@ -149,7 +150,7 @@ export default function CashDesk() {
     setCancelErr(null);
     try {
       const auth = await cashStart();
-      const { error } = await cashRequest(auth, () => supabase.rpc('payment_set_method', { pid: x.id, new_method: to, old_method: from }));
+      const { error } = await changePaymentMethod(auth, x.id, from, to);
       if (!actionCurrent()) return;
       if (error) setCancelErr(tr('Способ не изменен: {x}', { x: methodError(error.message) }));
     } catch (e) {
@@ -417,10 +418,11 @@ function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, playe
       : await due.pay(auth, num, method, date, undefined, true, selected?.branch);
     if (!actionCurrent()) return; // A confirmed payment remains in A's recovery ticket.
     if (p.error) return setErr(due.kind === 'sub' ? paymentError(p.error) : errText(p.error.message));
-    const d = await due.discount!(auth);
+    const d = await finishDiscount(auth, due.discount!);
     if (!actionCurrent()) return;
     // платеж уже записан: повторно его не отправляем, только сообщаем об ошибке скидки
-    if (d.error) return setErr(tr('{x}, но скидку не применили ({x2}). Примените скидку в «Оплатах за месяц», платеж повторять не нужно.', { x: p.duplicate ? tr('Платеж уже был записан ранее, второй не создан') : tr('Платеж записан'), x2: errMsg(d.error) }));
+    if (d.status === 'unknown') return setErr(tr('Платеж записан. Ответ по скидке не получен. Проверьте скидку в «Оплатах за месяц», платеж не повторяйте.'));
+    if (d.status === 'failed') return setErr(tr('{x}, но скидку не применили ({x2}). Примените скидку в «Оплатах за месяц», платеж повторять не нужно.', { x: p.duplicate ? tr('Платеж уже был записан ранее, второй не создан') : tr('Платеж записан'), x2: errMsg(d.error) }));
     reqRef.current = null;
     if (p.settle?.() === false && onClosed) return onClosed(settledStorageWarning);
     onPaid(p.duplicate);

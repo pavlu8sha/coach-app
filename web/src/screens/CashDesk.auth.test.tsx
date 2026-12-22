@@ -146,3 +146,46 @@ it('does not expose old-day correction while the newly selected day is loading',
   expect(await screen.findByRole('button', { name: 'Действия: Synthetic Yesterday Row' })).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Действия: Synthetic Today Row' })).toBeNull();
 });
+
+it.each(['B', 'B→A', 'route', 'day'])('keeps the payment ticket and reports a late unknown discount only on the same card (%s)', async mode => {
+  fake.rpc.payment_add = () => ({ data: { id: 'cash-discount-committed', duplicate: false } });
+  let reject!: (reason: Error) => void;
+  const held = new Promise<never>((_, fail) => { reject = fail; });
+  // The synthetic discount is dispatched once under A; delay only its response.
+  const original = supabase.from.bind(supabase);
+  vi.spyOn(supabase, 'from').mockImplementation((raw: unknown) => {
+    const table = String(raw);
+    const q = original(table);
+    if (table !== 'subscriptions') return q;
+    const upsert = q.upsert.bind(q);
+    q.upsert = (...args: any[]) => {
+      const result = upsert(...args);
+      const then = result.then.bind(result);
+      result.then = (resolve: any, fail: any) => then((value: unknown) => held.then(() => resolve(value), fail), fail);
+      return result;
+    };
+    return q;
+  });
+  render(<App />);
+  const { sub, confirm } = await openDiscount();
+  fireEvent.click(confirm);
+  await waitFor(() => expect(fake.writes('subscriptions', 'upsert')).toHaveLength(1));
+  const key = fake.rpcCalls('payment_add')[0].req;
+  if (mode === 'route') {
+    fireEvent.click(screen.getByRole('tab', { name: 'По месяцам' }));
+    await waitFor(() => expect(sub.isConnected).toBe(false));
+  } else if (mode === 'day') {
+    fireEvent.change(screen.getByLabelText('Дата платежей'), { target: { value: addDays(today(), -1) } });
+  } else {
+    await auth.change('SIGNED_IN', adminB);
+    await waitFor(() => expect(sub.isConnected).toBe(false));
+    if (mode === 'B→A') await auth.change('SIGNED_IN', adminA);
+  }
+  await act(async () => reject(new Error('synthetic lost discount response')));
+  expect(fake.rpcCalls('payment_add')).toHaveLength(1);
+  expect(fake.writes('subscriptions', 'upsert')).toHaveLength(1);
+  expect(fake.rpcCalls('payment_add')[0].d).toBe(today());
+  if (mode === 'day') expect(screen.getByText(/Ответ по скидке не получен/)).toBeVisible();
+  else expect(screen.queryByText(/Ответ по скидке не получен/)).toBeNull();
+  expect(Array.from({ length: localStorage.length }, (_, i) => localStorage.getItem(localStorage.key(i)!)).some(v => v?.includes(key))).toBe(true);
+});
