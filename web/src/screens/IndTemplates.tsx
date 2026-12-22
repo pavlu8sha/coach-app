@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { coachError } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { EmptyState, Pill, Segmented, SwitchRow } from '../ui/components';
@@ -35,6 +35,23 @@ export default function IndTemplates() {
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [reload, setReload] = useState(0);
+  const [hasEnd, setHasEnd] = useState(false);
+  const formHeading = useRef<HTMLHeadingElement>(null);
+  const endInput = useRef<HTMLInputElement>(null);
+  const endAction = useRef<HTMLButtonElement>(null);
+  const opener = useRef<HTMLButtonElement | null>(null);
+  const endFocus = useRef(false);
+  const wasOpen = useRef(false);
+  useLayoutEffect(() => {
+    if (open) formHeading.current?.focus();
+    else if (wasOpen.current) opener.current?.focus();
+    wasOpen.current = open;
+  }, [open]);
+  useLayoutEffect(() => {
+    if (!endFocus.current) return;
+    endFocus.current = false;
+    (hasEnd ? endInput.current : endAction.current)?.focus();
+  }, [hasEnd]);
   const { ask, dialog } = useConfirm();
 
   useEffect(() => {
@@ -49,14 +66,18 @@ export default function IndTemplates() {
     })();
   }, [reload]);
 
-  const startNew = () => {
+  const startNew = (button: HTMLButtonElement) => {
+    opener.current = button;
+    setHasEnd(false);
     setEditing(null);
     setForm(EMPTY);
     setOpen(true);
     setNotice(null);
   };
 
-  const startEdit = (t: Template) => {
+  const startEdit = (t: Template, button: HTMLButtonElement) => {
+    opener.current = button;
+    setHasEnd(Boolean(t.end_time));
     setEditing(t);
     setForm({ isodow: String(t.isodow), start: time5(t.start_time), end: t.end_time ? time5(t.end_time) : '', gk: t.goalkeepers, active: t.active });
     setOpen(true);
@@ -109,25 +130,36 @@ export default function IndTemplates() {
 
   return (
     <>
-      <p className="muted">{tr('Шаблоны задают дни, время и тип индивидуальных тренировок. Отключенный шаблон не создает новые занятия; история и постоянные игроки сохраняются.')}</p>
-      <button type="button" className="ks-btn" onClick={startNew}>{tr('Новый шаблон')}</button>
-      {notice && <p className={notice.ok ? 'muted' : 'error'} role={notice.ok ? 'status' : 'alert'}>{notice.text}</p>}
+      <div className="ks-template-list" hidden={open}>
+        <p className="muted">{tr('Шаблоны задают дни, время и тип индивидуальных тренировок. Отключенный шаблон не создает новые занятия; история и постоянные игроки сохраняются.')}</p>
+        <button type="button" className="ks-btn" onClick={e => startNew(e.currentTarget)}>{tr('Новый шаблон')}</button>
+      </div>
+      {!open && notice && <p className={notice.ok ? 'muted' : 'error'} role={notice.ok ? 'status' : 'alert'}>{notice.text}</p>}
       {open && (
-        <form className="ks-card" onSubmit={e => { e.preventDefault(); void save(); }}>
-          <h3 className="ks-section-title">{editing ? tr('Изменить шаблон') : tr('Новый шаблон')}</h3>
-          <label className="field">{tr('День недели')}<select value={form.isodow} onChange={e => setForm(f => ({ ...f, isodow: e.target.value }))}>{DAYS.slice(1).map((d, i) => <option key={d} value={i + 1}>{d}</option>)}</select></label>
-          <div className="two ks-time-pair">
-            <label className="field">{tr('Начало')}<input type="time" value={form.start} onChange={e => setForm(f => ({ ...f, start: e.target.value }))} /></label>
-            <label className="field">{tr('Окончание (необязательно)')}<input type="time" value={form.end} onChange={e => setForm(f => ({ ...f, end: e.target.value }))} /></label>
-          </div>
-          <Segmented mode="filter" label={tr('Тип тренировки')} value={form.gk ? 'gk' : 'ind'} onChange={v => setForm(f => ({ ...f, gk: v === 'gk' }))} items={[{ value: 'ind', label: tr('Индивидуальные') }, { value: 'gk', label: tr('Вратари') }]} />
-          <SwitchRow id="tpl-active" label={tr('Шаблон активен')} checked={form.active} onChange={v => setForm(f => ({ ...f, active: v }))} />
-          <div className="ks-actions ks-form-actions">
-            <button type="submit" className="ks-btn" disabled={busy === 'save'}>{editing ? tr('Сохранить') : tr('Создать')}</button>
-            <button type="button" className="ks-btn secondary" onClick={cancel}>{tr('Отмена')}</button>
-          </div>
+        <form className="ks-card ks-template-form" aria-labelledby="tpl-heading" onSubmit={e => { e.preventDefault(); if (!busy) void save(); }}>
+          <h3 className="ks-section-title" tabIndex={-1} ref={formHeading} id="tpl-heading">{editing ? tr('Изменить шаблон') : tr('Новый шаблон')}</h3>
+          <fieldset disabled={busy === 'save'}>
+            <div>
+              <div className="ks-template-label">{tr('Тип тренировки')}</div>
+              <Segmented mode="filter" label={tr('Тип тренировки')} value={form.gk ? 'gk' : 'ind'} onChange={v => setForm(f => ({ ...f, gk: v === 'gk' }))} items={[{ value: 'ind', label: tr('Индивидуальные') }, { value: 'gk', label: tr('Вратари') }]} />
+            </div>
+            <label className="field">{tr('День недели')}<select value={form.isodow} onChange={e => setForm(f => ({ ...f, isodow: e.target.value }))}>{DAYS.slice(1).map((d, i) => <option key={d} value={i + 1}>{d}</option>)}</select></label>
+            <div className="ks-template-times">
+              <label className="field">{tr('Начало')}<input type="time" value={form.start} onChange={e => setForm(f => ({ ...f, start: e.target.value }))} /></label>
+              {hasEnd ? <label className="field">{tr('Окончание')}<input ref={endInput} type="time" value={form.end} onChange={e => setForm(f => ({ ...f, end: e.target.value }))} /></label> :
+                <button ref={endAction} type="button" className="ks-template-link" onClick={() => { endFocus.current = true; setHasEnd(true); }}>{tr('Добавить окончание')}</button>}
+            </div>
+            {hasEnd && <button type="button" className="ks-template-link ks-template-clear" onClick={() => { endFocus.current = true; setForm(f => ({ ...f, end: '' })); setHasEnd(false); }}>{tr('Убрать окончание')}</button>}
+            <SwitchRow id="tpl-active" label={tr('Шаблон активен')} checked={form.active} onChange={v => setForm(f => ({ ...f, active: v }))} disabled={busy === 'save'} />
+            {notice && <p className={notice.ok ? 'muted' : 'error'} role={notice.ok ? 'status' : 'alert'}>{notice.text}</p>}
+            <div className="ks-template-actions">
+              <button type="submit" className="ks-btn">{editing ? tr('Сохранить') : tr('Создать')}</button>
+              <button type="button" className="ks-btn secondary" onClick={cancel}>{tr('Отмена')}</button>
+            </div>
+          </fieldset>
         </form>
       )}
+      <div className="ks-template-list" hidden={open}>
       <h3 className="ks-section-title">{tr('Все шаблоны')}</h3>
       {list.length === 0 ? (
         <EmptyState icon="calendar" title={tr('Шаблонов нет')} text={tr('Создайте первый шаблон кнопкой выше.')} />
@@ -138,11 +170,12 @@ export default function IndTemplates() {
             <Pill tone={t.active ? 'success' : 'neutral'} dot>{t.active ? tr('Активен') : tr('Отключен')}</Pill>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
-            <button type="button" className="ks-btn secondary" style={{ width: 'auto' }} onClick={() => startEdit(t)}>{tr('Изменить')}</button>
+            <button type="button" className="ks-btn secondary" style={{ width: 'auto' }} onClick={e => startEdit(t, e.currentTarget)}>{tr('Изменить')}</button>
             <button type="button" className="ks-btn secondary" style={{ width: 'auto' }} disabled={busy === 't' + t.id} onClick={() => void toggle(t)}>{t.active ? tr('Отключить') : tr('Включить')}</button>
           </div>
         </section>
       ))}
+      </div>
       {dialog}
     </>
   );
