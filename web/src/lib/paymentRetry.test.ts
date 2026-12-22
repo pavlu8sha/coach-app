@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 const payment = { player_id: 'private-player', amount: 142.37, method: 'private-method', paid_on: '2026-11-08' };
-const refund = { pid: payment.player_id, amt: payment.amount, d: payment.paid_on, cmt: 'private-note' };
+const refund = { pid: payment.player_id, amt: payment.amount, d: payment.paid_on, cmt: 'private-note', mth: 'Наличные' };
 
 describe.each(['payment_add', 'camp_refund'] as const)('%s после потери ответа', rpc => {
   const send = async (amount = payment.amount) => rpc === 'payment_add'

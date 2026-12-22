@@ -108,7 +108,7 @@ export default function TrialForm({ startOpen = false, journey = false, restartF
       if (r.error) return setError(err(r.error));
       if (ticket && r.data?.closed) {
         ticket.settle();
-        setError(tr('Эта заявка уже закрыта. Откройте «Пробные тренировки» и подайте новую заявку.'));
+        setError(tr('Эта заявка уже закрыта. Откройте «Мои заявки» и подайте новую заявку.'));
         return;
       }
       ticket?.settle();

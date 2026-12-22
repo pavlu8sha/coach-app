@@ -1,5 +1,6 @@
 import { SUPABASE_URL, supabase } from './supabase';
 import { tgApp } from './telegram';
+import { tr } from '../i18n';
 
 // Документы сбора: загрузка и короткоживущая ссылка идут через Edge Function camp-docs (Issue #470, этап 5).
 // Права проверяет база от имени пользователя; здесь только проверка файла до отправки и вызовы функции.
@@ -8,9 +9,9 @@ export const MAX_PDF_BYTES = 10 * 1024 * 1024;
 /** Проверка файла до отправки: только PDF до 10 МБ. Содержимое все равно проверяет сервер. */
 export function checkPdfFile(f: { name: string; type: string; size: number }): string | null {
   const isPdf = f.type === 'application/pdf' || (f.type === '' && /\.pdf$/i.test(f.name));
-  if (!isPdf) return 'Нужен файл PDF.';
-  if (f.size <= 0) return 'Файл пустой.';
-  if (f.size > MAX_PDF_BYTES) return 'Файл больше 10 МБ.';
+  if (!isPdf) return tr('Нужен файл PDF.');
+  if (f.size <= 0) return tr('Файл пустой.');
+  if (f.size > MAX_PDF_BYTES) return tr('Файл больше 10 МБ.');
   return null;
 }
 
