@@ -80,7 +80,7 @@ describe('«Сборы»', () => {
         expect(screen.getAllByText('100 ₾ из 850 ₾').length).toBeGreaterThan(0);
       }
       fireEvent.click(screen.getByRole('tab', { name: 'Список' }));
-      const text = (screen.getByLabelText('Список') as HTMLTextAreaElement).value;
+      const text = (screen.getByRole('textbox', { name: 'Список' }) as HTMLTextAreaElement).value;
       expect(text).toBe(`Гости\n1 — Гость Алекс — № —\n\nU9\n1 — ${longName} — №7\n2 — Сидоров Ян — № —`);
     });
 

@@ -49,7 +49,7 @@ describe('SectionTabs #1018', () => {
     expect(tabs[1].tabIndex).toBe(0);
   });
 
-  it('прокручивает узкую горизонтальную полосу к вкладке в фокусе, но не выбирает её', () => {
+  it('прокручивает узкую горизонтальную полосу к вкладке в фокусе, но не выбирает ее', () => {
     const change = vi.fn();
     render(<SectionTabs label="Sections" items={items} value="Two" onChange={change}>Current</SectionTabs>);
     const list = screen.getByRole('tablist');
