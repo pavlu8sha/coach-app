@@ -46,6 +46,7 @@ const book = {
   authors: {},
   history: [],
 };
+const openTab = async (name: string) => fireEvent.click(await screen.findByRole('tab', { name }));
 const click = async (name: string) => fireEvent.click(await screen.findByRole('button', { name }));
 
 it('shows load errors, retries and protects the same operation on lost response', async () => {
@@ -76,12 +77,13 @@ it('shows load errors, retries and protects the same operation on lost response'
   });
   expect(screen.queryByText('Настройки')).toBeNull();
 });
-it('requires refresh on concurrent writes and never retries automatically', async () => {
+it('Д3: отказ «diary changed» просит обновить и не повторяется сам', async () => {
   fake.rpc.camp_diary_read = () => book;
   const write = vi.fn(() => ({ error: { message: 'diary changed' } }));
   fake.rpc.camp_diary_write = write;
   renderScoped(<CampDiary cid="camp" />);
-  await click('Пропуск');
+  await click('Test Player');
+  await click('Не был');
   expect(await screen.findByRole('alert')).toHaveTextContent('Дневник изменился');
   await click('Обновить');
   expect(write).toHaveBeenCalledTimes(1);
@@ -91,7 +93,7 @@ it('owner confirms publication for the entire camp', async () => {
   const write = vi.fn(() => 8);
   fake.rpc.camp_diary_write = write;
   renderScoped(<CampDiary cid="camp" />);
-  await click('Итоги');
+  await openTab('Итоги');
   await click('Опубликовать');
   expect(write).not.toHaveBeenCalled();
   fireEvent.click(screen.getAllByText('Опубликовать').at(-1)!);
@@ -111,16 +113,16 @@ it('switches siblings without showing ranks or staff', async () => {
     ],
   });
   renderScoped(<DiaryFamily cid="camp" />);
-  expect(await screen.findByText(/Test · 4.0/)).toBeInTheDocument();
+  expect(await screen.findByText('4.0')).toBeInTheDocument();
   expect(screen.queryByText(/Private/)).toBeNull();
   await click('Second');
-  expect(screen.queryByText(/Test · 4.0/)).toBeNull();
+  expect(screen.queryByText('4.0')).toBeNull();
 });
 
 it('never renders provisional scores or comparison values even if a stale server supplies them', async () => {
   fake.rpc.camp_diary_family = () => ({ started: true, version: 0, children: [{ id: 'p', name: 'Own', results: [{ name: 'Secret draft score', value: 4, average: 2.1, best: 4.9 }] }] });
   renderScoped(<DiaryFamily cid="camp" />);
-  expect(await screen.findByText('Own')).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Own' })).toBeInTheDocument();
   expect(screen.getAllByText('Итоги еще не опубликованы').length).toBeGreaterThan(0);
   expect(screen.queryByText(/Secret draft score/)).toBeNull();
 });
@@ -130,7 +132,8 @@ it('calendar route only displays the selected participant and hides cohort value
     { id: '2', name: 'Second', results: [{ name: 'Second score', value: 3, qualified: true, days: [] }] },
   ] });
   renderScoped(<DiaryFamily cid="camp" participant="1" />);
-  expect(await screen.findByText(/First score · 4.0/)).toBeInTheDocument();
+  expect(await screen.findByText('First score')).toBeInTheDocument();
+  expect(screen.getByText('4.0')).toBeInTheDocument();
   expect(screen.queryByText('Second')).toBeNull();
   expect(screen.queryByText(/2.1|4.9/)).toBeNull();
 });
@@ -183,8 +186,8 @@ it('withdrawn owner capability clears the old camp and blocks writes', async () 
   expect(await screen.findByText('Test Player')).toBeInTheDocument();
   fake.rpc.owner_me = () => ({ is_owner: false });
   act(() => window.dispatchEvent(new Event('focus')));
-  expect(screen.queryByText('Test Player')).toBeNull();
   expect(await screen.findByText('Нет доступа к дневнику')).toBeInTheDocument();
+  expect(screen.queryByText('Test Player')).toBeNull();
   expect(write).not.toHaveBeenCalled();
 });
 
@@ -193,7 +196,7 @@ it('stale publish confirmation cannot write after a refresh changes revision', a
   const write = vi.fn();
   fake.rpc.camp_diary_write = write;
   renderScoped(<CampDiary cid="camp" />);
-  await click('Итоги');
+  await openTab('Итоги');
   await click('Опубликовать');
   fake.rpc.camp_diary_read = () => ({ ...book, role: 'owner', revision: 8, warnings: { missing_scores: 2, below_threshold: 1, unmarked_attendance: 0 } });
   act(() => window.dispatchEvent(new Event('focus')));
@@ -260,7 +263,7 @@ it('does not dispatch guest parent consent when exact token verification settles
   fake.rpc.camp_diary_consent = () => true;
   fake.user = { id: 'parent-a' };
   const view = render(withScope(<DiaryFamily cid="camp" />, 'parent-a'));
-  const checkbox = await screen.findByRole('checkbox', { name: 'Получать итоги сборов в Telegram' });
+  const checkbox = await screen.findByRole('switch', { name: 'Получать итоги сборов в Telegram' });
   const pending = held<{ data: { user: { id: string } }; error: null }>();
   const find = vi.spyOn(supabase.auth, 'getUser');
   find.mockReturnValueOnce(pending.promise);
@@ -278,7 +281,7 @@ it('guest parent consent uses the verified exact token and its own abort signal'
   const requests = captureDiaryBuilders();
   fake.user = { id: 'parent-a' };
   const view = render(withScope(<DiaryFamily cid="camp" />, 'parent-a'));
-  fireEvent.click(await screen.findByRole('checkbox', { name: 'Получать итоги сборов в Telegram' }));
+  fireEvent.click(await screen.findByRole('switch', { name: 'Получать итоги сборов в Telegram' }));
   await waitFor(() => expect(fake.rpcCalls('camp_diary_consent')).toHaveLength(1));
   const consent = requests.find(x => x.name === 'camp_diary_consent')!;
   expect(consent.headers).toEqual([['Authorization', 'Bearer test-token']]);
@@ -315,7 +318,7 @@ it('actual App owner route retires a held publish before dispatch across same-ro
     await click('Дневник сборов');
     await click('Дневник сборов · Synthetic camp');
     await screen.findByText('Test Player');
-    await click('Итоги');
+    await openTab('Итоги');
     await click('Опубликовать');
     const pending = held<{ data: { user: { id: string } }; error: null }>();
     const original = supabase.auth.getUser.bind(supabase);
@@ -360,7 +363,7 @@ it('a held guest consent cannot cross parent actor A → B → A even when both 
   fake.rpc.camp_diary_consent = () => true;
   fake.user = { id: 'parent-a' };
   const view = render(withScope(<DiaryFamily cid="camp" />, 'parent-a'));
-  const checkbox = await screen.findByRole('checkbox', { name: 'Получать итоги сборов в Telegram' });
+  const checkbox = await screen.findByRole('switch', { name: 'Получать итоги сборов в Telegram' });
   const pending = held<{ data: { user: { id: string } }; error: null }>();
   const original = supabase.auth.getUser.bind(supabase);
   let started = false;
@@ -372,10 +375,10 @@ it('a held guest consent cannot cross parent actor A → B → A even when both 
   await waitFor(() => expect(started).toBe(true));
   fake.user = { id: 'parent-b' };
   view.rerender(withScope(<DiaryFamily cid="camp" />, 'parent-b'));
-  await screen.findByRole('checkbox', { name: 'Получать итоги сборов в Telegram' });
+  await screen.findByRole('switch', { name: 'Получать итоги сборов в Telegram' });
   fake.user = { id: 'parent-a' };
   view.rerender(withScope(<DiaryFamily cid="camp" />, 'parent-a'));
-  await screen.findByRole('checkbox', { name: 'Получать итоги сборов в Telegram' });
+  await screen.findByRole('switch', { name: 'Получать итоги сборов в Telegram' });
   await act(async () => pending.release({ data: { user: { id: 'parent-a' } }, error: null }));
   expect(fake.rpcCalls('camp_diary_consent')).toHaveLength(0);
 });
@@ -404,7 +407,7 @@ it('actual App parent camp route retires held guest consent on switching to anot
       fireEvent.click(within(await screen.findByRole('navigation', { name: 'Разделы' })).getByRole('button', { name: 'Профиль' }));
       fireEvent.click(await screen.findByText('Сборы', { exact: true }));
       await click('Дневник сборов');
-      return screen.findByRole('checkbox', { name: 'Получать итоги сборов в Telegram' });
+      return screen.findByRole('switch', { name: 'Получать итоги сборов в Telegram' });
     };
     render(<App />);
     const checkbox = await open();
@@ -427,4 +430,135 @@ it('actual App parent camp route retires held guest consent on switching to anot
     expect(screen.getByText('Diary guest b')).toBeVisible();
     expect(screen.queryByText('Diary guest a')).toBeNull();
   } finally { auth.restore(); }
+});
+
+// Доработка 22.12, условия Э1-Э14 и Д1-Д8: docs/product/camps/diary-905/rework-v1.2-acceptance.md
+const two = { ...book, people: [{ id: 'p', name: 'Test Player' }, { id: 'q', name: 'Second Player' }], units: [{ id: 'g', kind: 'group', name: 'Старшая' }], categories: [{ id: 'c', name: 'Дисциплина', enabled: true }, { id: 'w', name: 'Лучший игрок дня', winner: true, enabled: true }] };
+const row = (name: string) => screen.getByRole('button', { name: new RegExp('^' + name) }).closest('li')!;
+const scoreOf = (name: string, v: string) => within(row(name)).getByRole('button', { name: v });
+
+it('Э1, Э2: оценка видна сразу, список не исчезает, записи идут по очереди, последняя заменяет ждущую', async () => {
+  let revision = 7;
+  fake.rpc.camp_diary_read = () => ({ ...two, revision });
+  const first = held<number>();
+  const write = vi.fn().mockReturnValueOnce(first.promise).mockImplementation(() => ++revision);
+  fake.rpc.camp_diary_write = write;
+  renderScoped(<CampDiary cid="camp" />);
+  await screen.findByText('Test Player');
+  const node = row('Test Player');
+  fireEvent.click(scoreOf('Test Player', '5'));
+  expect(scoreOf('Test Player', '5')).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(scoreOf('Test Player', '2'));
+  fireEvent.click(scoreOf('Test Player', '3'));
+  expect(scoreOf('Test Player', '3')).toHaveAttribute('aria-pressed', 'true');
+  await waitFor(() => expect(write).toHaveBeenCalledTimes(1));
+  revision = 8;
+  await act(async () => first.release(8));
+  await waitFor(() => expect(write).toHaveBeenCalledTimes(2));
+  expect(write.mock.calls.map(c => c[0].payload.value)).toEqual([5, 3]);
+  expect(write.mock.calls[1][0].expected).toBe(7);
+  await waitFor(() => expect(fake.rpcCalls('camp_diary_read').length).toBeGreaterThan(1));
+  expect(row('Test Player')).toBe(node);
+});
+
+it('Э3: несохраненная оценка не выглядит сохраненной, повтор идет с тем же ключом', async () => {
+  fake.rpc.camp_diary_read = () => two;
+  const write = vi.fn().mockReturnValueOnce({ error: { message: 'offline' } }).mockReturnValue(8);
+  fake.rpc.camp_diary_write = write;
+  renderScoped(<CampDiary cid="camp" />);
+  await screen.findByText('Test Player');
+  fireEvent.click(scoreOf('Test Player', '4'));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Не сохранено: Test Player');
+  expect(scoreOf('Test Player', '4')).toHaveAttribute('aria-pressed', 'false');
+  await click('Повторить');
+  await waitFor(() => expect(write).toHaveBeenCalledTimes(2));
+  expect(write.mock.calls[1][0]).toEqual(write.mock.calls[0][0]);
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+});
+
+it('Э5: оценка неотмеченному сначала ставит присутствие; «Все на месте» отправляет один запрос', async () => {
+  fake.rpc.camp_diary_read = () => two;
+  const write = vi.fn(() => 7);
+  fake.rpc.camp_diary_write = write;
+  renderScoped(<CampDiary cid="camp" />);
+  expect(await screen.findByText('Не отмечен')).toBeInTheDocument();
+  fireEvent.click(scoreOf('Second Player', '4'));
+  await waitFor(() => expect(write).toHaveBeenCalledTimes(2));
+  const ops = (write.mock.calls as unknown as { op: string }[][]).map(c => c[0].op);
+  expect(ops).toEqual(['presence', 'score']);
+  await click('Все на месте');
+  await waitFor(() => expect(write).toHaveBeenLastCalledWith(expect.objectContaining({ op: 'presence_all', payload: { day: '2025-01-03' } })));
+});
+
+it('Э6: отмена своей отметки требует причины, тренер не видит правку чужой', async () => {
+  fake.rpc.camp_diary_read = () => ({ ...two, authors: { other: 'Гио' }, marks: [
+    { subject: 'p', author: 'coach', day: '2025-01-03', nomination: 'c', value: 4 }, { subject: 'p', author: 'other', day: '2025-01-03', nomination: 'c', value: 5 }] });
+  const write = vi.fn(() => 8);
+  fake.rpc.camp_diary_write = write;
+  renderScoped(<CampDiary cid="camp" />);
+  expect(await screen.findByText('Гио: 5')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /^Test Player/ }));
+  expect(screen.getAllByRole('button', { name: 'Отменить отметку' })).toHaveLength(1);
+  expect(screen.getByLabelText('Причина')).toBeRequired();
+  fireEvent.change(screen.getByLabelText('Причина'), { target: { value: 'ошибка' } });
+  await click('Отменить отметку');
+  await waitFor(() => expect(write).toHaveBeenCalledWith(expect.objectContaining({ op: 'score', payload: expect.objectContaining({ value: null, author: 'coach', reason: 'ошибка' }) })));
+});
+
+it('Э7: будущий день без кнопок оценок', async () => {
+  fake.rpc.camp_diary_read = () => ({ ...two, start: '2099-01-02', end: '2099-01-03' });
+  renderScoped(<CampDiary cid="camp" />);
+  expect(await screen.findByText(/Отметки за этот день откроются/)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '5' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Все на месте' })).toBeNull();
+});
+
+it('Э8, Э10: перевод списком одним запросом, тренеры переключателями', async () => {
+  fake.rpc.camp_diary_read = () => ({ ...two, role: 'admin', staff: [{ id: 't', name: 'Гио', enabled: false }] });
+  const write = vi.fn(() => 8);
+  fake.rpc.camp_diary_write = write;
+  renderScoped(<CampDiary cid="camp" />);
+  await openTab('Состав');
+  fireEvent.click(screen.getByRole('checkbox', { name: /Test Player/ }));
+  fireEvent.click(screen.getByRole('checkbox', { name: /Second Player/ }));
+  await click('Старшая');
+  await waitFor(() => expect(write).toHaveBeenCalledWith(expect.objectContaining({ op: 'assign', payload: { participants: ['p', 'q'], unit: 'g', day: '2025-01-03', kind: 'group' } })));
+  await openTab('Настройки');
+  await waitFor(() => expect(screen.getByRole('switch', { name: 'Гио' })).toBeEnabled());
+  fireEvent.click(screen.getByRole('switch', { name: 'Гио' }));
+  await waitFor(() => expect(write).toHaveBeenLastCalledWith(expect.objectContaining({ op: 'staff', payload: { id: 't', enabled: true } })));
+});
+
+it('Э11: родитель видит награды, оценки и отметки выбранного дня', async () => {
+  const r = (o: object) => ({ unit: null, room: false, winner: false, start: '2025-01-02', end: '2025-01-03', qualified: true, value: null, days: [], ...o });
+  fake.rpc.camp_diary_family = () => ({ started: true, version: 1, children: [{ id: '1', name: 'First', results: [
+    r({ name: 'Дисциплина', value: 4.5, days: [{ day: '2025-01-02', value: 4 }, { day: '2025-01-03', value: 5 }] }),
+    r({ name: 'Лучший игрок дня', winner: true, value: 1, days: [{ day: '2025-01-02', value: 1 }, { day: '2025-01-03', value: null }] }),
+    r({ name: 'Самый активный участник дня', winner: true, value: 0, days: [{ day: '2025-01-02', value: null }] }),
+  ] }] });
+  renderScoped(<DiaryFamily cid="camp" />);
+  expect(await screen.findByRole('heading', { name: 'Награды' })).toBeInTheDocument();
+  expect(screen.queryByText('Самый активный участник дня')).toBeNull();
+  expect(screen.getByText('4.5')).toBeInTheDocument();
+  expect(screen.getByText('5')).toBeInTheDocument();
+  fireEvent.click(within(screen.getByRole('group', { name: 'Дата' })).getAllByRole('button')[0]);
+  expect(screen.getByText('Победа')).toBeInTheDocument();
+});
+
+it('Э13: обновление держит данные на экране, сбой связи тоже, отказ в доступе убирает', async () => {
+  fake.rpc.camp_diary_read = () => two;
+  renderScoped(<CampDiary cid="camp" />);
+  await screen.findByText('Test Player');
+  const again = held<unknown>();
+  fake.rpc.camp_diary_read = () => again.promise;
+  act(() => window.dispatchEvent(new Event('focus')));
+  expect(screen.getByText('Test Player')).toBeInTheDocument();
+  await waitFor(() => expect(fake.rpcCalls('camp_diary_read')).toHaveLength(2));
+  await act(async () => again.release({ error: { message: 'offline' } }));
+  expect(await screen.findByText('Нет связи. Показаны прежние данные.')).toBeInTheDocument();
+  expect(screen.getByText('Test Player')).toBeInTheDocument();
+  fake.rpc.camp_diary_read = () => ({ data: null, error: { code: '42501', message: 'forbidden' } });
+  act(() => window.dispatchEvent(new Event('focus')));
+  await waitFor(() => expect(screen.queryByText('Test Player')).toBeNull());
+  expect(screen.getByRole('alert')).toHaveTextContent('Не удалось загрузить дневник');
 });
