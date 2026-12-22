@@ -39,6 +39,16 @@ refuse() {
 expect APPLIED APPLIED
 [[ "$(status 0404_training_absence_special_sessions)" == APPLIED ]]
 expect APPLIED APPLIED
+q -c "grant execute on function public.parent_calendar(uuid,date,date) to pg_read_all_stats"
+[[ "$(status 0366_session_moved_unscheduled)" == UNKNOWN ]]
+refuse "$rb" 'requires exact legacy definitions, owner and ACL'
+q -c "revoke execute on function public.parent_calendar(uuid,date,date) from pg_read_all_stats"
+expect APPLIED APPLIED
+q -c "grant select,insert on public.session_move_log to service_role"
+[[ "$(status 0366_session_moved_unscheduled)" == UNKNOWN ]]
+refuse "$rb" 'audit table owner/ACL drift'
+q -c "revoke select,insert on public.session_move_log from service_role"
+expect APPLIED APPLIED
 q -c "alter function public.parent_calendar(uuid,date,date) set search_path to public"
 [[ "$(status 0366_session_moved_unscheduled)" == UNKNOWN ]]
 refuse "$rb" 'parent_calendar does not match migration 0366'
@@ -61,6 +71,11 @@ q -f "$rb404"
 [[ "$(status 0404_training_absence_special_sessions)" == NOT_APPLIED ]]
 [[ "$(status 0390_training_absences)" == APPLIED ]]
 q -f "$rb"
+expect APPLIED NOT_APPLIED
+q -c "grant execute on function public.parent_calendar(uuid,date,date) to pg_read_all_stats"
+[[ "$(status 0366_session_moved_unscheduled)" == UNKNOWN ]]
+refuse "$m" 'requires exact legacy definitions, owner and ACL'
+q -c "revoke execute on function public.parent_calendar(uuid,date,date) from pg_read_all_stats"
 expect APPLIED NOT_APPLIED
 q -f "$rb353"
 expect NOT_APPLIED NOT_APPLIED

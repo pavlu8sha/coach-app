@@ -62,6 +62,8 @@ echo "== db/tests/migration_0356_coach_today_club_match.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0356_coach_today_club_match.sh || fail=1
 echo "== db/tests/migration_0366_session_moved_unscheduled.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0366_session_moved_unscheduled.sh || fail=1
+echo "== db/tests/migration_0403_coach_today_week_matches.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0403_coach_today_week_matches.sh || fail=1
 # preflight.sql на базе БЕЗ новых миграций не должен падать: строка неприменённой миграции даёт NOT_APPLIED (урок 2026-11-16: ::regclass падал на отсутствующей таблице).
 # Случай 1: нет миграций мероприятий (0202, 0204); случай 2: нет только 0204 (0202 применена).
 preflight_partial() {  # $1 метка, $2 шаблон пропускаемых файлов (egrep), остальные аргументы: ожидаемые NOT_APPLIED строки

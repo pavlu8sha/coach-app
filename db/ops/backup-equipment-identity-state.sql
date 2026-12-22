@@ -68,7 +68,16 @@ contract as (
       where a.attrelid=to_regclass('public.equipment_products') and a.attnum>0 and not a.attisdropped)
       = array['id','club_id','catalog_key']
     and (select count(*) from pg_attrdef d where d.adrelid=to_regclass('public.equipment_products'))=1
-    and (select count(*) from pg_constraint c where c.conrelid=to_regclass('public.equipment_products'))=4
+    -- PostgreSQL 18 materializes NOT NULL as catalog constraints (contype=n).
+    -- attnotnull above remains mandatory for each exact column on every version.
+    and (select count(*) from pg_constraint c where c.conrelid=to_regclass('public.equipment_products') and c.contype<>'n')=4
+    and not exists (select 1 from pg_constraint c where c.conrelid=to_regclass('public.equipment_products') and c.contype='n'
+      and (not c.convalidated or c.condeferrable or c.condeferred or not c.conislocal
+        or coalesce(cardinality(c.conkey),0)<>1
+        or not exists (select 1 from pg_attribute a where a.attrelid=c.conrelid and a.attnum=c.conkey[1]
+          and a.attname in ('id','club_id','catalog_key') and a.attnotnull and not a.attisdropped)))
+    and not exists (select 1 from pg_constraint c where c.conrelid=to_regclass('public.equipment_products') and c.contype='n'
+      group by c.conkey having count(*)>1)
     and not exists (select 1 from pg_inherits i where i.inhrelid=to_regclass('public.equipment_products') or i.inhparent=to_regclass('public.equipment_products'))
     and exists (select 1 from pg_constraint c where c.conrelid=to_regclass('public.equipment_products')
       and c.conname='equipment_products_club_id_fkey' and c.contype='f'

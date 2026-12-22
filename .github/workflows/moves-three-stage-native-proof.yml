@@ -11,15 +11,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: a5a51c95d3b2106afbdbf3b890b8a432940ca8a6
+          ref: fab415b5e0577534a96b374642668a93f6bad7a4
           fetch-depth: 0
           persist-credentials: false
       - name: Exact candidate and immediate predecessor
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = a5a51c95d3b2106afbdbf3b890b8a432940ca8a6
-          test "$(git rev-parse HEAD^{tree})" = 475eb0460d7f84da85a429244ceb07b11524789f
-          git merge-base --is-ancestor 59f75d907fed69e9c162b08d311a0eb2515560ed HEAD
+          test "$(git rev-parse HEAD)" = fab415b5e0577534a96b374642668a93f6bad7a4
+          test "$(git rev-parse HEAD^{tree})" = ec5018f558a30df643929ba13bc09fc3a64863f3
+          git merge-base --is-ancestor 8af8716e48a7f2c1d092dfcc26905216a7efced3 HEAD
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -31,7 +31,7 @@ jobs:
           sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create role runner superuser login"
       - name: Exact public contracts
         env:
-          DB_CONTRACT_BASE_SHA: 59f75d907fed69e9c162b08d311a0eb2515560ed
+          DB_CONTRACT_BASE_SHA: 8af8716e48a7f2c1d092dfcc26905216a7efced3
           PGHOST: /var/run/postgresql
           PGUSER: runner
         run: scripts/check-db-contracts.sh
@@ -57,15 +57,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: a86881c9aa4cfd96ed7df8d444523b31789c6668
+          ref: 77c1bfde2b3eee665627ed28ee11c1f65b4d1133
           fetch-depth: 0
           persist-credentials: false
       - name: Exact candidate and immediate predecessor
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = a86881c9aa4cfd96ed7df8d444523b31789c6668
-          test "$(git rev-parse HEAD^{tree})" = cf0003363c3a78e78f1bdeaa660a0f26cd9eb368
-          git merge-base --is-ancestor a5a51c95d3b2106afbdbf3b890b8a432940ca8a6 HEAD
+          test "$(git rev-parse HEAD)" = 77c1bfde2b3eee665627ed28ee11c1f65b4d1133
+          test "$(git rev-parse HEAD^{tree})" = 8a54496ea3b6fc45221d05cffcac43c219c73a12
+          git merge-base --is-ancestor fab415b5e0577534a96b374642668a93f6bad7a4 HEAD
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -77,7 +77,7 @@ jobs:
           sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create role runner superuser login"
       - name: Exact public contracts
         env:
-          DB_CONTRACT_BASE_SHA: a5a51c95d3b2106afbdbf3b890b8a432940ca8a6
+          DB_CONTRACT_BASE_SHA: fab415b5e0577534a96b374642668a93f6bad7a4
           PGHOST: /var/run/postgresql
           PGUSER: runner
         run: scripts/check-db-contracts.sh
@@ -102,15 +102,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 0a10d2a21425d49f6de59986effff3c97669eeec
+          ref: b8567976ba85a1ee40dc170e5f35569fd02c38aa
           fetch-depth: 0
           persist-credentials: false
       - name: Exact candidate and immediate predecessor
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 0a10d2a21425d49f6de59986effff3c97669eeec
-          test "$(git rev-parse HEAD^{tree})" = 905d76edaad3bb71cf62cc5ab82eb341dd1d4130
-          git merge-base --is-ancestor a86881c9aa4cfd96ed7df8d444523b31789c6668 HEAD
+          test "$(git rev-parse HEAD)" = b8567976ba85a1ee40dc170e5f35569fd02c38aa
+          test "$(git rev-parse HEAD^{tree})" = 91ca3a020e33e8d414ae0eb40f826707a7b64584
+          git merge-base --is-ancestor 77c1bfde2b3eee665627ed28ee11c1f65b4d1133 HEAD
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -122,7 +122,7 @@ jobs:
           sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create role runner superuser login"
       - name: Exact public contracts
         env:
-          DB_CONTRACT_BASE_SHA: a86881c9aa4cfd96ed7df8d444523b31789c6668
+          DB_CONTRACT_BASE_SHA: 77c1bfde2b3eee665627ed28ee11c1f65b4d1133
           PGHOST: /var/run/postgresql
           PGUSER: runner
         run: scripts/check-db-contracts.sh
@@ -140,4 +140,4 @@ jobs:
           for f in db/migrations/*.sql; do q -f "$f" >/tmp/move-migration.log 2>&1 || { echo "Migration failed: $f"; cat /tmp/move-migration.log; exit 1; }; done
           q -f db/ops/preflight.sql | grep -E '^0403_.+\|t\|APPLIED\|'
           pg_prove -d "$DB" db/tests/coach_today_week_matches_test.sql db/tests/coach_today_special_1020_test.sql
-          true
+          DB_NAME="$DB" PSQL=psql bash db/tests/migration_0403_coach_today_week_matches.sh

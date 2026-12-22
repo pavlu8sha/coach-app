@@ -9,7 +9,7 @@ begin
         and p.prokind='f' and p.prolang=(select oid from pg_catalog.pg_language where lanname='sql')
         and not p.prosecdef and p.provolatile='i' and p.proisstrict and not p.proretset
         and p.proconfig=array['search_path=""'] and p.prorettype='pg_catalog.date'::pg_catalog.regtype
-        and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13),''),'UTF8')),'hex')='0f285870904ad159b2b46d92072a1a7de5cd5749159e4889775dfc6390f13a31'
+        and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)),'UTF8')),'hex')='0f285870904ad159b2b46d92072a1a7de5cd5749159e4889775dfc6390f13a31'
         and (select count(*) from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='coach_today_week_start')=1
         and not pg_catalog.has_function_privilege('authenticated',p.oid,'execute')
         and not pg_catalog.has_function_privilege('anon',p.oid,'execute')
@@ -23,7 +23,7 @@ begin
         and p.prokind='f' and p.prolang=(select oid from pg_catalog.pg_language where lanname='plpgsql')
         and p.prosecdef and p.provolatile='s' and not p.proisstrict and not p.proretset
         and p.proconfig=array['search_path=""'] and p.prorettype='pg_catalog.jsonb'::pg_catalog.regtype
-        and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13),''),'UTF8')),'hex')='8378fb116ad8f737f5e31e3e2ad7437daad6fb3fbbe039e0778810b7c986c9b2'
+        and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)),'UTF8')),'hex')='8378fb116ad8f737f5e31e3e2ad7437daad6fb3fbbe039e0778810b7c986c9b2'
         and (select count(*) from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='coach_today_week_matches')=1
         and pg_catalog.has_function_privilege('authenticated',p.oid,'execute')
         and not pg_catalog.has_function_privilege('anon',p.oid,'execute')

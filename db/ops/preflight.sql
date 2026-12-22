@@ -1102,9 +1102,60 @@ with m(migration, applied) as (values
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.parent_calendar(uuid,date,date)') and p.prosecdef and p.provolatile='s' and p.proconfig=array['search_path=""'] and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='9d4c65937747bf053827866afb2f51f4' and p.prosrc like '%mv.moved_from = cal.day%' and p.prosrc like '%#parent-calendar-invited%' and p.prosrc not like '%m.team = player_group_name%')
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.player_training_history(uuid,date,date)') and p.prosecdef and p.provolatile='s' and p.proconfig=array['search_path=""'] and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='4dff6b9aee96d5f6880e1abaabd48d8c' and p.prosrc like '%session_class_title%')
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.session_move_plan(uuid,date,time without time zone,date,boolean)') and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0))
-    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.session_special_delete(uuid,boolean)') and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0))
-    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.session_move_relink(uuid,date,boolean)') and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute') and not exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0))
-    and to_regclass('public.session_move_log') is not null and not has_table_privilege('authenticated', to_regclass('public.session_move_log'), 'select')
+    and exists (select from pg_catalog.pg_proc p where p.oid = pg_catalog.to_regprocedure('public.session_special_delete(uuid,uuid,text,boolean)') and p.prokind='f' and p.prolang=(select oid from pg_catalog.pg_language where lanname='plpgsql')
+      and p.prosecdef and p.provolatile='v' and not p.proretset and not p.proisstrict
+      and p.prorettype='pg_catalog.jsonb'::pg_catalog.regtype and p.pronargdefaults=0 and p.proargnames=array['s','g','expected_source_key','notify']
+      and p.proconfig=array['search_path=""'] and p.proowner=(select proowner from pg_catalog.pg_proc where oid=pg_catalog.to_regprocedure('public.coach_today_schedule(text)'))
+      and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='f3828a84a54c7ffc1d4c4949696bbbb2'
+      and (select count(*) from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='session_special_delete')=1
+      and pg_catalog.has_function_privilege('authenticated',p.oid,'execute') and not pg_catalog.has_function_privilege('anon',p.oid,'execute')
+      and not pg_catalog.has_function_privilege('service_role',p.oid,'execute')
+      and not exists (select from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+        where a.privilege_type='EXECUTE' and (a.grantor<>p.proowner or (a.grantee<>p.proowner and (a.grantee is distinct from (select oid from pg_catalog.pg_roles where rolname='authenticated') or a.is_grantable)))))
+    and exists (select from pg_catalog.pg_proc p where p.oid = pg_catalog.to_regprocedure('public.session_move_relink(uuid,uuid,text,date,boolean)') and p.prokind='f' and p.prolang=(select oid from pg_catalog.pg_language where lanname='plpgsql')
+      and p.prosecdef and p.provolatile='v' and not p.proretset and not p.proisstrict
+      and p.prorettype='pg_catalog.jsonb'::pg_catalog.regtype and p.pronargdefaults=0 and p.proargnames=array['s','g','expected_source_key','from_day','notify']
+      and p.proconfig=array['search_path=""'] and p.proowner=(select proowner from pg_catalog.pg_proc where oid=pg_catalog.to_regprocedure('public.coach_today_schedule(text)'))
+      and pg_catalog.md5(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)))='6227aacde6777c610ab9c070c9bcb39c'
+      and (select count(*) from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='session_move_relink')=1
+      and pg_catalog.has_function_privilege('authenticated',p.oid,'execute') and not pg_catalog.has_function_privilege('anon',p.oid,'execute')
+      and not pg_catalog.has_function_privilege('service_role',p.oid,'execute')
+      and not exists (select from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+        where a.privilege_type='EXECUTE' and (a.grantor<>p.proowner or (a.grantee<>p.proowner and (a.grantee is distinct from (select oid from pg_catalog.pg_roles where rolname='authenticated') or a.is_grantable)))))
+    and (exists (
+    select from pg_catalog.pg_class c where c.oid=pg_catalog.to_regclass('public.session_move_log')
+      and c.relrowsecurity and c.relowner=(select relowner from pg_catalog.pg_class where oid=pg_catalog.to_regclass('public.sessions'))
+      and not exists (select from pg_catalog.aclexplode(coalesce(c.relacl,pg_catalog.acldefault('r',c.relowner))) a where a.grantee<>c.relowner or a.grantor<>c.relowner)
+      and not exists (select from pg_catalog.pg_attribute x cross join lateral pg_catalog.aclexplode(x.attacl) a
+        where x.attrelid=c.oid and x.attnum>0 and not x.attisdropped and (a.grantee<>c.relowner or a.grantor<>c.relowner))
+      and not exists (select from unnest(array['anon','authenticated','service_role']) r
+        where pg_catalog.has_table_privilege(r,c.oid,'select,insert,update,delete,truncate,references,trigger')
+           or pg_catalog.has_any_column_privilege(r,c.oid,'select,insert,update,references'))
+  ))
+    and (not exists (
+    select from (values
+      ('public.open_session(uuid,date)','v','pg_catalog.uuid',false,array['g','d'],'2c8d4b33e57db64b7d884cdd4d0c522ff97e7ba97e69fbfdddb98ba4fc445b9c'),
+      ('public.open_session_special(uuid,date,time without time zone,text)','v','pg_catalog.uuid',false,array['g','d','t','cls'],'abd402a093a5e44802184c114129d123026f23e2eb36ffc39c308a608f7e173b'),
+      ('public.parent_calendar(uuid,date,date)','s','pg_catalog.record',true,array['p_player','p_from','p_to','event_id','event_date','event_time','event_type','title','location','event_status','attendance_status'],'df53c29c8b5de68b67c3e7324ddd11fc547d26484eb280f5168307aae295f179'),
+      ('public.player_training_history(uuid,date,date)','s','pg_catalog.record',true,array['p','p_from','p_to','day','starts_at','kind','title','group_name','status'],'84fe95c4b64bac2f29e77f9f3f904a612c5ce60b62afcd1b3df44893ebc3ea19')
+    ) spec(sig,vol,result,retset,args,digest)
+    where not exists (
+      select from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure(spec.sig)
+        and p.prokind='f' and p.prolang=(select oid from pg_catalog.pg_language where lanname='plpgsql')
+        and p.prosecdef and p.provolatile=spec.vol::"char" and not p.proisstrict and p.proretset=spec.retset
+        and p.prorettype=spec.result::pg_catalog.regtype and p.proargnames=spec.args and p.pronargdefaults=0
+        and p.proconfig=array['search_path=""']
+        and p.proowner=(select relowner from pg_catalog.pg_class where oid=pg_catalog.to_regclass('public.sessions'))
+        and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)),'UTF8')),'hex')=spec.digest
+        and pg_catalog.has_function_privilege('authenticated',p.oid,'execute')
+        and not pg_catalog.has_function_privilege('anon',p.oid,'execute')
+        and exists (select from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+          where a.privilege_type='EXECUTE' and a.grantee=(select oid from pg_catalog.pg_roles where rolname='authenticated') and a.grantor=p.proowner and not a.is_grantable)
+        and not exists (select from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+          where a.privilege_type='EXECUTE' and (a.grantor<>p.proowner or (a.grantee<>p.proowner and
+            (a.grantee not in (select oid from pg_catalog.pg_roles where rolname in ('authenticated','service_role')) or a.is_grantable))))
+    )
+  ))
     and exists (select 1 from pg_trigger where tgrelid = to_regclass('public.attendance') and tgname = 'attendance_special_not_future' and not tgisinternal)
   ), false)),
   ('0404_training_absence_special_sessions', exists (
@@ -1373,7 +1424,7 @@ with m(migration, applied) as (values
         and p.prokind='f' and p.prolang=(select oid from pg_catalog.pg_language where lanname='sql')
         and not p.prosecdef and p.provolatile='i' and p.proisstrict and not p.proretset
         and p.proconfig=array['search_path=""'] and p.prorettype='pg_catalog.date'::pg_catalog.regtype
-        and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13),''),'UTF8')),'hex')='0f285870904ad159b2b46d92072a1a7de5cd5749159e4889775dfc6390f13a31'
+        and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)),'UTF8')),'hex')='0f285870904ad159b2b46d92072a1a7de5cd5749159e4889775dfc6390f13a31'
         and (select count(*) from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='coach_today_week_start')=1
         and not pg_catalog.has_function_privilege('authenticated',p.oid,'execute')
         and not pg_catalog.has_function_privilege('anon',p.oid,'execute')
@@ -1387,7 +1438,7 @@ with m(migration, applied) as (values
         and p.prokind='f' and p.prolang=(select oid from pg_catalog.pg_language where lanname='plpgsql')
         and p.prosecdef and p.provolatile='s' and not p.proisstrict and not p.proretset
         and p.proconfig=array['search_path=""'] and p.prorettype='pg_catalog.jsonb'::pg_catalog.regtype
-        and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13),''),'UTF8')),'hex')='8378fb116ad8f737f5e31e3e2ad7437daad6fb3fbbe039e0778810b7c986c9b2'
+        and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)),'UTF8')),'hex')='8378fb116ad8f737f5e31e3e2ad7437daad6fb3fbbe039e0778810b7c986c9b2'
         and (select count(*) from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='coach_today_week_matches')=1
         and pg_catalog.has_function_privilege('authenticated',p.oid,'execute')
         and not pg_catalog.has_function_privilege('anon',p.oid,'execute')
@@ -1700,6 +1751,32 @@ overrides(migration, status) as (
       or exists (select from pg_catalog.pg_attribute where attrelid=pg_catalog.to_regclass('public.sessions') and attname='moved_from' and not attisdropped)
       or exists (select from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname in ('session_class_title','smv_slot','smv_take_original','smv_create','smv_text','smv_notify','session_special_open','session_move_candidates','session_move_plan','session_special_delete','session_move_relink','attendance_special_not_future','coach_today_schedule'))
       then 'UNKNOWN'
+    when coalesce((select applied from m where migration='0280_schedule_day_change'),false)
+      and coalesce((select applied from m where migration='0353_parent_calendar_invited_matches'),false)
+      and not (not exists (
+    select from (values
+      ('public.open_session(uuid,date)','v','pg_catalog.uuid',false,array['g','d'],'4fd99dfaed556932cd26873dc3950341dc556616c1bb0487cc34c62fb653ba34'),
+      ('public.open_session_special(uuid,date,time without time zone,text)','v','pg_catalog.uuid',false,array['g','d','t','cls'],'a75c93c1c272712a50414281d19cca69950d6154886931b1287a6dd0afc29bf9'),
+      ('public.parent_calendar(uuid,date,date)','s','pg_catalog.record',true,array['p_player','p_from','p_to','event_id','event_date','event_time','event_type','title','location','event_status','attendance_status'],'d2e52131fc5e9c432576a6ef86e3e5237f57414c50996fbac2b87ef2680ee219'),
+      ('public.player_training_history(uuid,date,date)','s','pg_catalog.record',true,array['p','p_from','p_to','day','starts_at','kind','title','group_name','status'],'9773c04fe2e07981662cfd5f1afdc093969b0aa814983bc9175e650217ac23f8')
+    ) spec(sig,vol,result,retset,args,digest)
+    where not exists (
+      select from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure(spec.sig)
+        and p.prokind='f' and p.prolang=(select oid from pg_catalog.pg_language where lanname='plpgsql')
+        and p.prosecdef and p.provolatile=spec.vol::"char" and not p.proisstrict and p.proretset=spec.retset
+        and p.prorettype=spec.result::pg_catalog.regtype and p.proargnames=spec.args and p.pronargdefaults=0
+        and p.proconfig=array['search_path=public']
+        and p.proowner=(select relowner from pg_catalog.pg_class where oid=pg_catalog.to_regclass('public.sessions'))
+        and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)),'UTF8')),'hex')=spec.digest
+        and pg_catalog.has_function_privilege('authenticated',p.oid,'execute')
+        and not pg_catalog.has_function_privilege('anon',p.oid,'execute')
+        and exists (select from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+          where a.privilege_type='EXECUTE' and a.grantee=(select oid from pg_catalog.pg_roles where rolname='authenticated') and a.grantor=p.proowner and not a.is_grantable)
+        and not exists (select from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+          where a.privilege_type='EXECUTE' and (a.grantor<>p.proowner or (a.grantee<>p.proowner and
+            (a.grantee not in (select oid from pg_catalog.pg_roles where rolname in ('authenticated','service_role')) or a.is_grantable))))
+    )
+  )) then 'UNKNOWN'
     else 'NOT_APPLIED' end
   union all select '0403_coach_today_week_matches', case
     when coalesce((select applied from m where migration='0403_coach_today_week_matches'),false)

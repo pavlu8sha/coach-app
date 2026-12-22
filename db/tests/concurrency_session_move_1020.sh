@@ -73,7 +73,7 @@ n=$(q -c "select count(*) from sessions where group_id = '$G' and moved_from = d
 # 5. Перепривязка и обычное открытие нового исходного дня: перепривязка держит блокировку, открытие получает training_moved.
 O4=$(day -23)
 MV=$(q -c "select id from sessions where group_id = '$G' and moved_from = date '$O3'")
-{ as "$CO"; echo "begin;"; echo "select public.session_move_relink('$MV', date '$O4', false);"; echo "select pg_sleep(4);"; echo "commit;"; } | $PSQL -q -d "$DB" >/dev/null 2>&1 & H=$!
+{ as "$CO"; echo "begin;"; echo "select public.session_move_relink('$MV','$G','ATT|$D1|moved|1800|$O3', date '$O4', false);"; echo "select pg_sleep(4);"; echo "commit;"; } | $PSQL -q -d "$DB" >/dev/null 2>&1 & H=$!
 sleep 1
 out=$( { as "$CO"; echo "select public.open_session('$G', date '$O4');"; } | timeout 40 $PSQL -q -d "$DB" 2>&1 || true )
 wait $H
@@ -91,12 +91,34 @@ sid=$(q -c "select id from public.sessions where group_id='$G' and source_key='A
 [ "$(q -c "select count(*) from public.sessions where group_id='$G' and source_key='ATT|$U|unscheduled|1615'")" = 1 ] && ok "one legacy unscheduled session" || bad "duplicate legacy unscheduled session"
 
 # 7. Delete an unmarked session concurrently; second call fails, exactly one delete log.
-{ as "$CO"; echo "begin;"; echo "select public.session_special_delete('$sid',false);"; echo "select pg_sleep(4);"; echo "commit;"; } | $PSQL -q -d "$DB" >/dev/null 2>&1 & K=$!
+{ as "$CO"; echo "begin;"; echo "select public.session_special_delete('$sid','$G','ATT|$U|unscheduled|1615',false);"; echo "select pg_sleep(4);"; echo "commit;"; } | $PSQL -q -d "$DB" >/dev/null 2>&1 & K=$!
 sleep 1
-out=$( { as "$CO"; echo "select public.session_special_delete('$sid',false);"; } | timeout 40 $PSQL -q -t -A -d "$DB" 2>&1 || true )
+out=$( { as "$CO"; echo "select public.session_special_delete('$sid','$G','ATT|$U|unscheduled|1615',false);"; } | timeout 40 $PSQL -q -t -A -d "$DB" 2>&1 || true )
 wait $K
 echo "$out" | grep -q "session not found" && ok "second concurrent deletion refuses missing session" || bad "unexpected second deletion: $out"
 [ "$(q -c "select count(*) from public.sessions where id='$sid'")" = 0 ] && [ "$(q -c "select count(*) from public.session_move_log where session_id='$sid' and action='delete'")" = 1 ] && ok "one delete audit and no session" || bad "delete audit mismatch"
+
+
+# 8. Relink holding the old source lock. A stale delete waiting on the old lock
+# must NOT delete the same ID after it becomes linked to another original day.
+O5=$(day -30)
+{ as "$CO"; echo "begin;"; echo "select public.session_move_relink('$MV','$G','ATT|$D1|moved|1800|$O4',date '$O5',false);"; echo "select pg_sleep(4);"; echo "commit;"; } | $PSQL -q -d "$DB" >/dev/null 2>&1 & L=$!
+sleep 1
+out=$( { as "$CO"; echo "select public.session_special_delete('$MV','$G','ATT|$D1|moved|1800|$O4',true);"; } | timeout 40 $PSQL -q -t -A -d "$DB" 2>&1 || true )
+wait $L
+echo "$out" | grep -q "session changed" && ok "stale concurrent delete refuses reattached occurrence" || bad "stale concurrent delete: $out"
+[ "$(q -c "select source_key from public.sessions where id='$MV'")" = "ATT|$D1|moved|1800|$O5" ] && [ "$(q -c "select count(*) from public.session_move_log where session_id='$MV' and action='delete'")" = 0 ] && ok "reattached session survives with no delete audit" || bad "stale deletion changed occurrence"
+
+# 9. Held relink followed by stale relink; no source deletion, second audit or notification.
+O6=$(day -37)
+before=$(q -c "select count(*) from public.session_move_log where session_id='$MV' and action='relink'")
+notices=$(q -c "select count(*) from public.notifications")
+{ as "$CO"; echo "begin;"; echo "select public.session_move_relink('$MV','$G','ATT|$D1|moved|1800|$O5',date '$O6',false);"; echo "select pg_sleep(4);"; echo "commit;"; } | $PSQL -q -d "$DB" >/dev/null 2>&1 & M=$!
+sleep 1
+out=$( { as "$CO"; echo "select public.session_move_relink('$MV','$G','ATT|$D1|moved|1800|$O5',date '$O3',true);"; } | timeout 40 $PSQL -q -t -A -d "$DB" 2>&1 || true )
+wait $M
+echo "$out" | grep -q "session changed" && ok "stale concurrent relink refuses reattached occurrence" || bad "stale concurrent relink: $out"
+[ "$(q -c "select source_key from public.sessions where id='$MV'")" = "ATT|$D1|moved|1800|$O6" ] && [ "$(q -c "select count(*) from public.session_move_log where session_id='$MV' and action='relink'")" = "$((before+1))" ] && [ "$(q -c "select count(*) from public.notifications")" = "$notices" ] && ok "one relink audit and no notification from stale action" || bad "stale relink changed audit or queue"
 
 q <<SQL
 delete from attendance where session_id in (select id from sessions where group_id = '$G');

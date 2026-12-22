@@ -37,6 +37,12 @@ begin
   ) then
     raise exception '0366 requires the unmodified 0200 player_training_history';
   end if;
+  if exists (
+    select from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace
+      and proname in ('session_special_delete','session_move_relink')
+  ) then
+    raise exception '0366 found unexpected special-session mutation RPCs; stop and reconcile';
+  end if;
   if pg_catalog.to_regclass('public.session_move_log') is not null
     or exists (
       select 1 from pg_catalog.pg_attribute
@@ -46,6 +52,34 @@ begin
   end if;
 end
 $calendar_prerequisite$;
+do $legacy0366_pre$
+begin
+  if not (not exists (
+    select from (values
+      ('public.open_session(uuid,date)','v','pg_catalog.uuid',false,array['g','d'],'4fd99dfaed556932cd26873dc3950341dc556616c1bb0487cc34c62fb653ba34'),
+      ('public.open_session_special(uuid,date,time without time zone,text)','v','pg_catalog.uuid',false,array['g','d','t','cls'],'a75c93c1c272712a50414281d19cca69950d6154886931b1287a6dd0afc29bf9'),
+      ('public.parent_calendar(uuid,date,date)','s','pg_catalog.record',true,array['p_player','p_from','p_to','event_id','event_date','event_time','event_type','title','location','event_status','attendance_status'],'d2e52131fc5e9c432576a6ef86e3e5237f57414c50996fbac2b87ef2680ee219'),
+      ('public.player_training_history(uuid,date,date)','s','pg_catalog.record',true,array['p','p_from','p_to','day','starts_at','kind','title','group_name','status'],'9773c04fe2e07981662cfd5f1afdc093969b0aa814983bc9175e650217ac23f8')
+    ) spec(sig,vol,result,retset,args,digest)
+    where not exists (
+      select from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure(spec.sig)
+        and p.prokind='f' and p.prolang=(select oid from pg_catalog.pg_language where lanname='plpgsql')
+        and p.prosecdef and p.provolatile=spec.vol::"char" and not p.proisstrict and p.proretset=spec.retset
+        and p.prorettype=spec.result::pg_catalog.regtype and p.proargnames=spec.args and p.pronargdefaults=0
+        and p.proconfig=array['search_path=public']
+        and p.proowner=(select relowner from pg_catalog.pg_class where oid=pg_catalog.to_regclass('public.sessions'))
+        and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)),'UTF8')),'hex')=spec.digest
+        and pg_catalog.has_function_privilege('authenticated',p.oid,'execute')
+        and not pg_catalog.has_function_privilege('anon',p.oid,'execute')
+        and exists (select from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+          where a.privilege_type='EXECUTE' and a.grantee=(select oid from pg_catalog.pg_roles where rolname='authenticated') and a.grantor=p.proowner and not a.is_grantable)
+        and not exists (select from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+          where a.privilege_type='EXECUTE' and (a.grantor<>p.proowner or (a.grantee<>p.proowner and
+            (a.grantee not in (select oid from pg_catalog.pg_roles where rolname in ('authenticated','service_role')) or a.is_grantable))))
+    )
+  )) then raise exception '0366 requires exact legacy definitions, owner and ACL' using errcode='55000'; end if;
+  perform pg_catalog.set_config('kicksapp.legacy0366_metadata',(select pg_catalog.jsonb_object_agg(p.oid::text,pg_catalog.jsonb_build_array(p.proowner,p.proacl::text))::text from pg_catalog.pg_proc p where p.oid in (pg_catalog.to_regprocedure('public.open_session(uuid,date)'),pg_catalog.to_regprocedure('public.open_session_special(uuid,date,time without time zone,text)'),pg_catalog.to_regprocedure('public.parent_calendar(uuid,date,date)'),pg_catalog.to_regprocedure('public.player_training_history(uuid,date,date)'))),true);
+end $legacy0366_pre$;
 
 alter table public.sessions add column if not exists moved_from date;
 alter table public.sessions drop constraint if exists sessions_moved_from_class;
@@ -78,7 +112,6 @@ create table if not exists public.session_move_log (
 create index if not exists session_move_log_group on public.session_move_log (group_id, at);
 alter table public.session_move_log enable row level security;
 revoke all on public.session_move_log from public, anon, authenticated, service_role;
-grant select, insert on public.session_move_log to service_role;
 
 -- Первый групповой слот дня недели (исходное занятие дня, как в open_session)
 create or replace function public.smv_slot(g uuid, d date) returns public.weekly_schedule
@@ -620,7 +653,7 @@ revoke execute on function public.session_move_plan(uuid, date, time, date, bool
 grant execute on function public.session_move_plan(uuid, date, time, date, boolean) to authenticated;
 
 -- Удалить ошибочный перенос или внеплановое занятие: только без отметок, гостей и визитов. Исходный день снова обычный.
-create or replace function public.session_special_delete(s uuid, notify boolean) returns jsonb
+create or replace function public.session_special_delete(s uuid, g uuid, expected_source_key text, notify boolean) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare ses public.sessions; sl public.weekly_schedule; grp public.groups; d date; q int := 0;
 begin
@@ -629,6 +662,9 @@ begin
   select * into ses from public.sessions x where x.id = s;
   if ses.id is null then raise exception 'session not found' using errcode = 'P0002'; end if;
   if not public.roster_access_ok(ses.group_id) then raise exception 'forbidden' using errcode = '42501'; end if;
+  if g is null or expected_source_key is null or expected_source_key = '' or ses.group_id is distinct from g or ses.source_key is distinct from expected_source_key then
+    raise exception 'session changed' using errcode = '22023';
+  end if;
   if ses.class = 'regular' then raise exception 'only special sessions' using errcode = '22023'; end if;
   if ses.moved_from is not null then
     sl := public.smv_slot(ses.group_id, ses.moved_from);
@@ -636,6 +672,11 @@ begin
   end if;
   select * into ses from public.sessions x where x.id = s for update;
   if ses.id is null then raise exception 'session not found' using errcode = 'P0002'; end if;
+  if not public.roster_access_ok(ses.group_id) then raise exception 'forbidden' using errcode = '42501'; end if;
+  if g is null or expected_source_key is null or expected_source_key = '' or ses.group_id is distinct from g or ses.source_key is distinct from expected_source_key then
+    raise exception 'session changed' using errcode = '22023';
+  end if;
+  if ses.class = 'regular' then raise exception 'only special sessions' using errcode = '22023'; end if;
   if exists (select 1 from public.attendance a where a.session_id = s)
      or exists (select 1 from public.session_guests x where x.session_id = s)
      or exists (select 1 from public.own_visits v where v.session_id = s) then
@@ -651,11 +692,11 @@ begin
     values (s, ses.group_id, 'delete', jsonb_build_object('day', d, 'time', to_char(ses.starts_at at time zone 'Asia/Tbilisi', 'HH24:MI'), 'moved_from', ses.moved_from, 'class', ses.class), q, public.current_user_id());
   return jsonb_build_object('deleted', true, 'queued', q, 'notify_enabled', public.sdc_notify_enabled(grp.club_id));
 end $$;
-revoke execute on function public.session_special_delete(uuid, boolean) from public, anon, authenticated, service_role;
-grant execute on function public.session_special_delete(uuid, boolean) to authenticated;
+revoke execute on function public.session_special_delete(uuid, uuid, text, boolean) from public, anon, authenticated, service_role;
+grant execute on function public.session_special_delete(uuid, uuid, text, boolean) to authenticated;
 
 -- Привязать перенос к другому исходному дню. Отметки, баллы и визиты занятия не меняются; прежний исходный день снова обычный.
-create or replace function public.session_move_relink(s uuid, from_day date, notify boolean) returns jsonb
+create or replace function public.session_move_relink(s uuid, g uuid, expected_source_key text, from_day date, notify boolean) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare ses public.sessions; d date; t time; old_sl public.weekly_schedule; new_sl public.weekly_schedule; grp public.groups; q int := 0; a date; b date;
 begin
@@ -664,21 +705,36 @@ begin
   select * into ses from public.sessions x where x.id = s;
   if ses.id is null then raise exception 'session not found' using errcode = 'P0002'; end if;
   if not public.roster_access_ok(ses.group_id) then raise exception 'forbidden' using errcode = '42501'; end if;
+  if g is null or expected_source_key is null or expected_source_key = '' or ses.group_id is distinct from g or ses.source_key is distinct from expected_source_key then
+    raise exception 'session changed' using errcode = '22023';
+  end if;
   if ses.class <> 'moved' or ses.moved_from is null then raise exception 'only moved sessions' using errcode = '22023'; end if;
   if from_day is null then raise exception 'original day required' using errcode = '22023'; end if;
-  if from_day = ses.moved_from then return jsonb_build_object('id', s, 'changed', false, 'queued', 0); end if;
-  d := public.tbilisi_day(ses.starts_at);
-  t := (ses.starts_at at time zone 'Asia/Tbilisi')::time;
-  -- прежний день блокируем раньше нового, если он раньше по дате: единый порядок, без взаимной блокировки
+  -- Lock both source-day keys in chronological order, before the row lock.
+  -- No source deletion, relink or notification before comparing the exact selected occurrence again.
   old_sl := public.smv_slot(ses.group_id, ses.moved_from);
+  new_sl := public.smv_slot(ses.group_id, from_day);
   a := least(ses.moved_from, from_day); b := greatest(ses.moved_from, from_day);
   if a = ses.moved_from and old_sl.id is not null then
     perform pg_advisory_xact_lock(hashtextextended('sdc|' || ses.group_id || '|' || ses.moved_from || '|' || old_sl.id, 0));
   end if;
-  perform public.smv_take_original(ses.group_id, d, from_day, s);
-  if b = ses.moved_from and old_sl.id is not null then
+  if new_sl.id is not null then
+    perform pg_advisory_xact_lock(hashtextextended('sdc|' || ses.group_id || '|' || from_day || '|' || new_sl.id, 0));
+  end if;
+  if b = ses.moved_from and a <> b and old_sl.id is not null then
     perform pg_advisory_xact_lock(hashtextextended('sdc|' || ses.group_id || '|' || ses.moved_from || '|' || old_sl.id, 0));
   end if;
+  select * into ses from public.sessions x where x.id = s for update;
+  if ses.id is null then raise exception 'session not found' using errcode = 'P0002'; end if;
+  if not public.roster_access_ok(ses.group_id) then raise exception 'forbidden' using errcode = '42501'; end if;
+  if g is null or expected_source_key is null or expected_source_key = '' or ses.group_id is distinct from g or ses.source_key is distinct from expected_source_key then
+    raise exception 'session changed' using errcode = '22023';
+  end if;
+  if ses.class <> 'moved' or ses.moved_from is null then raise exception 'only moved sessions' using errcode = '22023'; end if;
+  if from_day = ses.moved_from then return jsonb_build_object('id', s, 'changed', false, 'queued', 0); end if;
+  d := public.tbilisi_day(ses.starts_at);
+  t := (ses.starts_at at time zone 'Asia/Tbilisi')::time;
+  perform public.smv_take_original(ses.group_id, d, from_day, s);
   update public.sessions set moved_from = from_day, source_key = 'ATT|' || d || '|moved|' || to_char(t, 'HH24MI') || '|' || from_day where id = s;
   select * into grp from public.groups where id = ses.group_id;
   new_sl := public.smv_slot(ses.group_id, from_day);
@@ -689,8 +745,8 @@ begin
     values (s, ses.group_id, 'relink', jsonb_build_object('moved_from', ses.moved_from), jsonb_build_object('moved_from', from_day), q, public.current_user_id());
   return jsonb_build_object('id', s, 'changed', true, 'queued', q, 'notify_enabled', public.sdc_notify_enabled(grp.club_id));
 end $$;
-revoke execute on function public.session_move_relink(uuid, date, boolean) from public, anon, authenticated, service_role;
-grant execute on function public.session_move_relink(uuid, date, boolean) to authenticated;
+revoke execute on function public.session_move_relink(uuid, uuid, text, date, boolean) from public, anon, authenticated, service_role;
+grant execute on function public.session_move_relink(uuid, uuid, text, date, boolean) to authenticated;
 
 -- Запланированный заранее перенос нельзя отметить до его дня: отметки только на прошедшие и сегодняшние особые занятия
 create or replace function public.attendance_special_not_future() returns trigger
@@ -817,5 +873,49 @@ begin
 end $today$;
 revoke all on function public.coach_today_schedule(text) from public,anon,authenticated,service_role;
 grant execute on function public.coach_today_schedule(text) to authenticated;
+
+do $audit0366_acl$
+begin
+  if not (exists (
+    select from pg_catalog.pg_class c where c.oid=pg_catalog.to_regclass('public.session_move_log')
+      and c.relrowsecurity and c.relowner=(select relowner from pg_catalog.pg_class where oid=pg_catalog.to_regclass('public.sessions'))
+      and not exists (select from pg_catalog.aclexplode(coalesce(c.relacl,pg_catalog.acldefault('r',c.relowner))) a where a.grantee<>c.relowner or a.grantor<>c.relowner)
+      and not exists (select from pg_catalog.pg_attribute x cross join lateral pg_catalog.aclexplode(x.attacl) a
+        where x.attrelid=c.oid and x.attnum>0 and not x.attisdropped and (a.grantee<>c.relowner or a.grantor<>c.relowner))
+      and not exists (select from unnest(array['anon','authenticated','service_role']) r
+        where pg_catalog.has_table_privilege(r,c.oid,'select,insert,update,delete,truncate,references,trigger')
+           or pg_catalog.has_any_column_privilege(r,c.oid,'select,insert,update,references'))
+  )) then raise exception '0366 audit table owner/ACL drift' using errcode='55000'; end if;
+end $audit0366_acl$;
+
+do $legacy0366_post$
+begin
+  if not (not exists (
+    select from (values
+      ('public.open_session(uuid,date)','v','pg_catalog.uuid',false,array['g','d'],'2c8d4b33e57db64b7d884cdd4d0c522ff97e7ba97e69fbfdddb98ba4fc445b9c'),
+      ('public.open_session_special(uuid,date,time without time zone,text)','v','pg_catalog.uuid',false,array['g','d','t','cls'],'abd402a093a5e44802184c114129d123026f23e2eb36ffc39c308a608f7e173b'),
+      ('public.parent_calendar(uuid,date,date)','s','pg_catalog.record',true,array['p_player','p_from','p_to','event_id','event_date','event_time','event_type','title','location','event_status','attendance_status'],'df53c29c8b5de68b67c3e7324ddd11fc547d26484eb280f5168307aae295f179'),
+      ('public.player_training_history(uuid,date,date)','s','pg_catalog.record',true,array['p','p_from','p_to','day','starts_at','kind','title','group_name','status'],'84fe95c4b64bac2f29e77f9f3f904a612c5ce60b62afcd1b3df44893ebc3ea19')
+    ) spec(sig,vol,result,retset,args,digest)
+    where not exists (
+      select from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure(spec.sig)
+        and p.prokind='f' and p.prolang=(select oid from pg_catalog.pg_language where lanname='plpgsql')
+        and p.prosecdef and p.provolatile=spec.vol::"char" and not p.proisstrict and p.proretset=spec.retset
+        and p.prorettype=spec.result::pg_catalog.regtype and p.proargnames=spec.args and p.pronargdefaults=0
+        and p.proconfig=array['search_path=""']
+        and p.proowner=(select relowner from pg_catalog.pg_class where oid=pg_catalog.to_regclass('public.sessions'))
+        and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)),'UTF8')),'hex')=spec.digest
+        and pg_catalog.has_function_privilege('authenticated',p.oid,'execute')
+        and not pg_catalog.has_function_privilege('anon',p.oid,'execute')
+        and exists (select from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+          where a.privilege_type='EXECUTE' and a.grantee=(select oid from pg_catalog.pg_roles where rolname='authenticated') and a.grantor=p.proowner and not a.is_grantable)
+        and not exists (select from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+          where a.privilege_type='EXECUTE' and (a.grantor<>p.proowner or (a.grantee<>p.proowner and
+            (a.grantee not in (select oid from pg_catalog.pg_roles where rolname in ('authenticated','service_role')) or a.is_grantable))))
+    )
+  ))
+    or pg_catalog.current_setting('kicksapp.legacy0366_metadata',true) is distinct from (select pg_catalog.jsonb_object_agg(p.oid::text,pg_catalog.jsonb_build_array(p.proowner,p.proacl::text))::text from pg_catalog.pg_proc p where p.oid in (pg_catalog.to_regprocedure('public.open_session(uuid,date)'),pg_catalog.to_regprocedure('public.open_session_special(uuid,date,time without time zone,text)'),pg_catalog.to_regprocedure('public.parent_calendar(uuid,date,date)'),pg_catalog.to_regprocedure('public.player_training_history(uuid,date,date)')))
+  then raise exception '0366 legacy definitions or metadata drifted' using errcode='55000'; end if;
+end $legacy0366_post$;
 
 commit;

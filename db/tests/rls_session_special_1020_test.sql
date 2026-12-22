@@ -220,7 +220,9 @@ select ok(exists(select from public.player_training_history('00000000-0000-0000-
 drop table pg_temp.players,pg_temp.sessions,pg_temp.player_guardians;
 reset role;
 select throws_ok($$insert into public.session_move_log(session_id,group_id,action) values ('00000000-0000-0000-0000-0000000005b2','00000000-0000-0000-0000-0000000000e1','invalid')$$,'23514',null,'[public.session_move_log] constraint');
-select ok(not has_table_privilege('service_role','public.session_move_log','update') and not has_table_privilege('service_role','public.session_move_log','delete') and not has_any_column_privilege('authenticated','public.session_move_log','select,insert,update,references'),'journal ACL is least privilege');
+select ok(not has_table_privilege('service_role','public.session_move_log','select,insert,update,delete,truncate,references,trigger')
+  and not has_any_column_privilege('service_role','public.session_move_log','select,insert,update,references')
+  and not has_any_column_privilege('authenticated','public.session_move_log','select,insert,update,references'),'journal ACL is least privilege');
 select ok(not exists(select from pg_proc p where p.pronamespace='public'::regnamespace and p.proname in ('session_class_title','smv_slot','smv_take_original','smv_create','smv_text','smv_notify','session_special_open','session_move_candidates','session_move_plan','session_special_delete','session_move_relink','coach_today_schedule') and has_function_privilege('service_role',p.oid,'execute')),'new RPCs and helpers denied to service_role');
 
 select * from finish();

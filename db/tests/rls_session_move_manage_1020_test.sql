@@ -3,7 +3,7 @@
 -- Даты от сегодняшнего дня по Тбилиси (T). У G1 групповой слот в день недели T-9 (то же у T-2, T-16, T+5, T+12, T+19).
 begin;
 create extension if not exists pgtap;
-select plan(49);
+select plan(55);
 
 create temp table dd as select tbilisi_day(now()) as t;
 grant select on dd to public;
@@ -44,11 +44,11 @@ grant execute on function as_user(uuid) to authenticated;
 
 -- П33. Права и конфигурация
 select ok((select bool_and(p.prosecdef and p.proconfig = array['search_path=""']) from pg_proc p where p.oid in (
-  'public.session_move_plan(uuid,date,time,date,boolean)'::regprocedure, 'public.session_special_delete(uuid,boolean)'::regprocedure,
-  'public.session_move_relink(uuid,date,boolean)'::regprocedure)), 'новые функции: security definer, search_path пустой');
+  'public.session_move_plan(uuid,date,time,date,boolean)'::regprocedure, 'public.session_special_delete(uuid,uuid,text,boolean)'::regprocedure,
+  'public.session_move_relink(uuid,uuid,text,date,boolean)'::regprocedure)), 'новые функции: security definer, search_path пустой');
 select ok(not has_function_privilege('anon', 'public.session_move_plan(uuid,date,time,date,boolean)', 'execute')
-  and not has_function_privilege('anon', 'public.session_special_delete(uuid,boolean)', 'execute')
-  and not has_function_privilege('anon', 'public.session_move_relink(uuid,date,boolean)', 'execute'), 'anon не вызывает');
+  and not has_function_privilege('anon', 'public.session_special_delete(uuid,uuid,text,boolean)', 'execute')
+  and not has_function_privilege('anon', 'public.session_move_relink(uuid,uuid,text,date,boolean)', 'execute'), 'anon не вызывает');
 select ok(not has_function_privilege('authenticated', 'public.smv_create(uuid,date,time,date)', 'execute')
   and not has_function_privilege('authenticated', 'public.smv_notify(uuid,date,text)', 'execute')
   and not has_function_privilege('authenticated', 'public.smv_take_original(uuid,date,date,uuid)', 'execute'), 'внутренние функции закрыты от приложения');
@@ -97,12 +97,22 @@ select as_user('00000000-0000-0000-0000-0000000000c1');
 create temp table mv as select session_special_open('00000000-0000-0000-0000-0000000000e1', pg_temp.t(-7), '18:00', 'moved', pg_temp.t(-9)) as id;
 grant select on mv to public;
 select lives_ok($$select mark_attendance((select id from mv), '[{"player_id":"00000000-0000-0000-0000-00000000d001","status":"present"}]')$$, 'отметка на переносе T-9 → T-7');
-select throws_ok($$select session_move_relink((select id from mv), pg_temp.t(-2), false)$$, '22023', 'original already marked', 'к отмеченному дню привязать нельзя');
-select throws_ok($$select session_move_relink((select id from mv), pg_temp.t(5), false)$$, '22023', 'original already moved', 'к уже перенесенному дню привязать нельзя');
-select throws_ok($$select session_move_relink((select id from mv), pg_temp.t(-8), false)$$, '22023', 'no training scheduled on original day', 'к дню без слота привязать нельзя');
-select is((session_move_relink((select id from mv), pg_temp.t(-9), false)->>'changed')::boolean, false, 'тот же день: без изменений');
-select is((session_move_relink((select id from mv), pg_temp.t(-16), false)->>'changed')::boolean, true, '[public.session_move_relink(uuid,date,boolean)] direct');
+select throws_ok($$select session_move_relink((select id from mv), '00000000-0000-0000-0000-0000000000e1', (select source_key from public.sessions where id=(select id from mv)), pg_temp.t(-2), false)$$, '22023', 'original already marked', 'к отмеченному дню привязать нельзя');
+select throws_ok($$select session_move_relink((select id from mv), '00000000-0000-0000-0000-0000000000e1', (select source_key from public.sessions where id=(select id from mv)), pg_temp.t(5), false)$$, '22023', 'original already moved', 'к уже перенесенному дню привязать нельзя');
+select throws_ok($$select session_move_relink((select id from mv), '00000000-0000-0000-0000-0000000000e1', (select source_key from public.sessions where id=(select id from mv)), pg_temp.t(-8), false)$$, '22023', 'no training scheduled on original day', 'к дню без слота привязать нельзя');
+select is((session_move_relink((select id from mv), '00000000-0000-0000-0000-0000000000e1', (select source_key from public.sessions where id=(select id from mv)), pg_temp.t(-9), false)->>'changed')::boolean, false, 'тот же день: без изменений');
+select is((session_move_relink((select id from mv), '00000000-0000-0000-0000-0000000000e1', (select source_key from public.sessions where id=(select id from mv)), pg_temp.t(-16), false)->>'changed')::boolean, true, '[public.session_move_relink(uuid,uuid,text,date,boolean)] direct');
 reset role;
+-- Stale selected source-day is never authorized against the same stable target ID.
+create temp table cas_before as select to_jsonb(s) snapshot,(select count(*) from public.session_move_log) logs,(select count(*) from public.notifications) notices from public.sessions s where id=(select id from mv);
+select as_user('00000000-0000-0000-0000-0000000000c1');
+select throws_ok($$select session_special_delete((select id from mv),'00000000-0000-0000-0000-0000000000e1','ATT|'||pg_temp.t(-7)||'|moved|1800|'||pg_temp.t(-9),true)$$,'22023','session changed','stale selected source cannot delete the reattached occurrence');
+select throws_ok($$select session_move_relink((select id from mv),'00000000-0000-0000-0000-0000000000e1','ATT|'||pg_temp.t(-7)||'|moved|1800|'||pg_temp.t(-9),pg_temp.t(-23),true)$$,'22023','session changed','stale selected source cannot relink or notify');
+select throws_ok($$select session_move_relink((select id from mv),'00000000-0000-0000-0000-0000000000e3',(select source_key from public.sessions where id=(select id from mv)),pg_temp.t(-23),true)$$,'22023','session changed','wrong selected group cannot relink');
+select throws_ok($$select session_special_delete((select id from mv),'00000000-0000-0000-0000-0000000000e1',null,true)$$,'22023','session changed','missing expected source cannot delete');
+reset role;
+select ok((select to_jsonb(s) from public.sessions s where id=(select id from mv))=(select snapshot from cas_before) and (select count(*) from public.session_move_log)=(select logs from cas_before) and (select count(*) from public.notifications)=(select notices from cas_before),'stale actions leave exact row, audit and queue unchanged');
+select ok(to_regprocedure('public.session_special_delete(uuid,boolean)') is null and to_regprocedure('public.session_move_relink(uuid,date,boolean)') is null,'unsafe legacy overloads never created');
 select is((select moved_from::text || '|' || source_key from sessions where id = (select id from mv)), pg_temp.t(-16) || '|ATT|' || pg_temp.t(-7) || '|moved|1800|' || pg_temp.t(-16), 'исходный день и ключ обновлены');
 select is((select count(*)::int from attendance where session_id = (select id from mv)), 1, 'отметки занятия сохранены');
 select as_user('00000000-0000-0000-0000-0000000000c1');
@@ -110,17 +120,17 @@ select isnt(open_session('00000000-0000-0000-0000-0000000000e1', pg_temp.t(-9)),
 select throws_ok($$select open_session('00000000-0000-0000-0000-0000000000e1', pg_temp.t(-16))$$, 'P0001', 'training_moved', 'новый исходный день закрыт');
 create temp table un as select session_special_open('00000000-0000-0000-0000-0000000000e1', pg_temp.t(-3), '19:00', 'unscheduled', null) as id;
 grant select on un to public;
-select throws_ok($$select session_move_relink((select id from un), pg_temp.t(-9), false)$$, '22023', 'only moved sessions', 'внеплановую не привязывают');
+select throws_ok($$select session_move_relink((select id from un), '00000000-0000-0000-0000-0000000000e1', (select source_key from public.sessions where id=(select id from un)), pg_temp.t(-9), false)$$, '22023', 'only moved sessions', 'внеплановую не привязывают');
 select as_user('00000000-0000-0000-0000-0000000000c2');
-select throws_ok($$select session_move_relink((select id from mv), pg_temp.t(-9), false)$$, '42501', 'forbidden', '[public.session_move_relink(uuid,date,boolean)] cross-club');
+select throws_ok($$select session_move_relink((select id from mv), '00000000-0000-0000-0000-0000000000e1', (select source_key from public.sessions where id=(select id from mv)), pg_temp.t(-9), false)$$, '42501', 'forbidden', '[public.session_move_relink(uuid,uuid,text,date,boolean)] cross-club');
 
 -- П29-П31. Удаление
-select throws_ok($$select session_special_delete((select (r->>'id')::uuid from p1), false)$$, '42501', 'forbidden', '[public.session_special_delete(uuid,boolean)] cross-club');
+select throws_ok($$select session_special_delete((select (r->>'id')::uuid from p1), '00000000-0000-0000-0000-0000000000e1', (select source_key from public.sessions where id=(select (r->>'id')::uuid from p1)), false)$$, '42501', 'forbidden', '[public.session_special_delete(uuid,uuid,text,boolean)] cross-club');
 select as_user('00000000-0000-0000-0000-0000000000c1');
-select throws_ok($$select session_special_delete((select id from mv), false)$$, '22023', 'session has marks', 'занятие с отметками не удаляется');
-select throws_ok($$select session_special_delete('00000000-0000-0000-0000-0000000005b2', false)$$, '22023', 'only special sessions', 'обычное занятие этим не удаляется');
-select is((session_special_delete((select id from un), false)->>'deleted')::boolean, true, '[public.session_special_delete(uuid,boolean)] direct');
-select is((session_special_delete((select (r->>'id')::uuid from p2), true)->>'queued')::int, 1, 'отмена запланированного переноса: сообщение семье');
+select throws_ok($$select session_special_delete((select id from mv), '00000000-0000-0000-0000-0000000000e1', (select source_key from public.sessions where id=(select id from mv)), false)$$, '22023', 'session has marks', 'занятие с отметками не удаляется');
+select throws_ok($$select session_special_delete('00000000-0000-0000-0000-0000000005b2', '00000000-0000-0000-0000-0000000000e1', (select source_key from public.sessions where id='00000000-0000-0000-0000-0000000005b2'), false)$$, '22023', 'only special sessions', 'обычное занятие этим не удаляется');
+select is((session_special_delete((select id from un), '00000000-0000-0000-0000-0000000000e1', (select source_key from public.sessions where id=(select id from un)), false)->>'deleted')::boolean, true, '[public.session_special_delete(uuid,uuid,text,boolean)] direct');
+select is((session_special_delete((select (r->>'id')::uuid from p2), '00000000-0000-0000-0000-0000000000e1', (select source_key from public.sessions where id=(select (r->>'id')::uuid from p2)), true)->>'queued')::int, 1, 'отмена запланированного переноса: сообщение семье');
 reset role;
 select is((select count(*)::int from sessions where id in ((select id from un), (select (r->>'id')::uuid from p2))), 0, 'удаленных занятий нет в базе');
 select is((select count(*)::int from notifications where kind = 'schedule_change' and text like 'G1: перенос отменен. Тренировки % в 10:00 не будет, тренировка % в 17:00 по расписанию%Дети: Аня'), 1, 'текст отмены переноса');
@@ -134,14 +144,14 @@ select is((select count(*)::int from session_move_log where action = 'relink' an
 select as_user('00000000-0000-0000-0000-0000000000c1');
 create temp table mv2 as select session_special_open('00000000-0000-0000-0000-0000000000e1', pg_temp.t(-1), '18:00', 'moved', pg_temp.t(-9)) as id;
 grant select on mv2 to public;
-select is((session_special_delete((select id from mv2), true)->>'queued')::int, 0, 'прошедший перенос: сообщения нет');
+select is((session_special_delete((select id from mv2), '00000000-0000-0000-0000-0000000000e1', (select source_key from public.sessions where id=(select id from mv2)), true)->>'queued')::int, 0, 'прошедший перенос: сообщения нет');
 -- гость на особом занятии (П34)
 reset role;
 insert into players (id, club_id, group_id, full_name, status, external_id) values
   ('00000000-0000-0000-0000-00000000d002', '00000000-0000-0000-0000-00000000c001', null, 'Гость Боря', 'active', 'KS-1022');
 select as_user('00000000-0000-0000-0000-0000000000c1');
 select lives_ok($$select session_guest_add((select id from mv), '00000000-0000-0000-0000-00000000d002')$$, 'гостя можно добавить на перенесенное занятие');
-select lives_ok($$select session_move_relink((select id from mv), pg_temp.t(-9), false)$$, 'перепривязка к дню с пустой открытой сессией');
+select lives_ok($$select session_move_relink((select id from mv), '00000000-0000-0000-0000-0000000000e1', (select source_key from public.sessions where id=(select id from mv)), pg_temp.t(-9), false)$$, 'перепривязка к дню с пустой открытой сессией');
 reset role;
 select is((select count(*)::int from session_guests where session_id = (select id from mv)), 1, 'гость перенесенного занятия сохранен после перепривязки');
 
