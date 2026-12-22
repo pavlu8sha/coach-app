@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0411 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0420 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1478,6 +1478,13 @@ with m(migration, applied) as (values
         select from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
         where a.privilege_type='EXECUTE' and (a.grantor<>p.proowner or (a.grantee<>p.proowner and
           (a.grantee is distinct from (select oid from pg_catalog.pg_roles where rolname='authenticated') or a.is_grantable)))))
+  ), false)),
+  ('0420_camp_diary_parallel', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.camp_diary_write(uuid,integer,uuid,text,jsonb)')
+      and p.prosecdef and p.proconfig = array['search_path=""']
+      and md5(replace(p.prosrc, chr(13)||chr(10), chr(10))) = '528ca784d491c3ec48107d0b9f9b627f'
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')
+      and not has_function_privilege('service_role', p.oid, 'execute'))
   ), false)),
   ('0405_equipment_product_identity', coalesce((
     exists (select 1 from pg_class c where c.oid = to_regclass('public.equipment_products')
