@@ -1402,6 +1402,21 @@ with m(migration, applied) as (values
            to_regprocedure('public.camp_notify_application()'), to_regprocedure('public.camp_notify_event()'))
       and p.prosrc like '%enqueue_to_club_admins(%') = 6
   ), false)),
+  ('0358_server_now', coalesce((
+    (select count(*)=1 from pg_catalog.pg_proc p where p.pronamespace='public'::pg_catalog.regnamespace and p.proname='server_now')
+    and exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.server_now()')
+      and p.prokind='f' and p.prolang=(select oid from pg_catalog.pg_language where lanname='sql')
+      and not p.prosecdef and p.provolatile='v' and not p.proisstrict and not p.proretset
+      and p.prorettype='pg_catalog.timestamptz'::pg_catalog.regtype and p.pronargs=0
+      and p.proconfig=array['search_path=""']
+      and pg_catalog.btrim(p.prosrc, E' \t\r\n')='select pg_catalog.clock_timestamp();'
+      and pg_catalog.has_function_privilege('authenticated',p.oid,'execute')
+      and not pg_catalog.has_function_privilege('anon',p.oid,'execute')
+      and not pg_catalog.has_function_privilege('service_role',p.oid,'execute')
+      and not exists (select 1 from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+        where a.privilege_type='EXECUTE' and (a.grantor<>p.proowner or
+          (a.grantee<>p.proowner and (a.grantee is distinct from (select oid from pg_catalog.pg_roles where rolname='authenticated') or a.is_grantable)))))
+  ), false)),
   ('0385_club_brand_color', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_brand_color()')
       and p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%brand.color%'
@@ -1620,6 +1635,12 @@ with m(migration, applied) as (values
   ), false))
 ),
 overrides(migration, status) as (
+  select '0358_server_now', case
+    when coalesce((select applied from m where migration='0358_server_now'),false) then 'APPLIED'
+    when exists (select 1 from pg_catalog.pg_proc p where p.pronamespace='public'::pg_catalog.regnamespace and p.proname='server_now') then 'UNKNOWN'
+    else 'NOT_APPLIED'
+  end
+  union all
   select '0047_ind_no_autobook', case
     when not coalesce((select applied from m where migration = '0047_ind_no_autobook'), false) then 'NOT_APPLIED'
     when to_regprocedure('public.ind_create_session(date,time,boolean,text)') is not null then 'APPLIED'
