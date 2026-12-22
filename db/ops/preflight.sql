@@ -1606,6 +1606,11 @@ with m(migration, applied) as (values
       and p.prosrc like '%tournament_label%' and p.prosrc like '%lifecycle_status <> ''cancelled''%'
       and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
   ), false)),
+  ('0412_parent_history_opening_balance', coalesce((
+    select p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""'] and p.prosrc like '%sp.op = ''opening_balance'' and sp.kind = ''equipment''%'
+        and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')
+      from pg_proc p where p.oid = to_regprocedure('public.parent_payment_history(uuid,integer,integer,text)')
+  ), false)),
   ('0394_public_card_color', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.public_card_color(text)')
       and p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']

@@ -1,7 +1,7 @@
 -- #698: synthetic, granted parent and independent family; no production state.
 begin;
 create extension if not exists pgtap;
-select plan(30);
+select plan(33);
 insert into clubs (id, name) values ('00000000-0000-0000-0000-00000000c001', 'Клуб');
 insert into users (id, telegram_id, display_name, is_admin) values
   ('00000000-0000-0000-0000-0000000000b1', 9301, 'Родитель', false),
@@ -74,21 +74,24 @@ language sql as $$
 $$;
 select as_user('00000000-0000-0000-0000-0000000000b1');
 create temp table hist on commit drop as select * from pg_temp.history('00000000-0000-0000-0000-00000000d001',0,50);
-select is((select count(*)::int from hist),17,'Все отдельные проведенные строки из пяти журналов');
+select is((select count(*)::int from hist where kind <> 'opening_balance'),17,'Все отдельные проведенные строки из пяти журналов');
 select is((select array_agg(amount order by amount) from hist where kind='subscription' and amount in (25,50)),array[25,50]::numeric[],'Две частичные оплаты не объединены');
 select is((select subscription_month from hist where amount=50),'2026-12-01'::date,'Назначение: декабрьский абонемент');
 select is((select paid_on from hist where amount=50),'2026-11-27'::date,'Показывается фактическая дата, не время внесения');
 select is((select method from hist where amount=50),'Перевод','Показывается сохраненный способ');
 select ok((select method is null from hist where amount=25),'Неизвестный способ не угадывается');
 select is((select purpose from hist where kind='event'),'Экскурсия','Оплата отмененного мероприятия и участия остается');
-select is((select count(*)::int from hist where amount in (35,60,999)),0,'Импорт, технический остаток, чужой платеж исключены');
+select is((select count(*)::int from hist where amount in (35,999)),0,'Импорт и чужой платеж исключены');
+select is((select count(*)::int from hist where kind='opening_balance'),1,'#1364: входящий остаток экипировки показан одной отдельной записью');
+select ok((select amount=60 and paid_on is null and method is null from hist where kind='opening_balance'),'#1364: у входящего остатка нет условной даты и способа');
+select is((select count(*)::int from hist where kind='equipment' and amount=60),0,'#1364: входящий остаток не выдается за оплату экипировки');
 select is_empty($$select amount from hist where kind='match' and amount in (35,-35)$$,'Матч: техническая отметка и ее сторно не считаются оплатой');
 select is_empty($$select amount from hist where kind='tournament' and amount in (36,-36)$$,'Турнир: техническая отметка и ее сторно не считаются оплатой');
 select is((select array_agg(amount order by amount) from hist where kind='match'),array[-12,12]::numeric[],'Матч: проведенная оплата и ее сторно сохранены');
 select is((select array_agg(amount order by amount) from hist where kind='tournament'),array[-13,13]::numeric[],'Турнир: проведенная оплата и ее сторно сохранены');
 select is((select amount from hist where kind='equipment' and amount=-8),-8::numeric,'Фактический возврат показан один раз');
 select ok(not exists (select 1 from hist h where to_jsonb(h) ? 'comment' or to_jsonb(h) ? 'recorded_at'),'Только разрешенные поля');
-select is((select count(*)::int from pg_temp.history('00000000-0000-0000-0000-00000000d001',16,2)),1,'Постраничный просмотр');
+select is((select count(*)::int from pg_temp.history('00000000-0000-0000-0000-00000000d001',17,2)),1,'Постраничный просмотр');
 select is((select count(*)::int from pg_temp.history('00000000-0000-0000-0000-00000000d001',0,3)),3,'Сервер ограничивает выборку');
 reset role;
 set local session_replication_role = replica;
