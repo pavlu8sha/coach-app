@@ -1583,6 +1583,14 @@ with m(migration, applied) as (values
     and to_regprocedure('public.child_month_summary(uuid,date)') is null
     and to_regprocedure('public.month_note_set(uuid,date,text)') is null and to_regprocedure('public.month_notes_list(uuid,date)') is null
   ), false)),
+  ('0389_player_card_link_photo', (
+    exists (select from pg_catalog.pg_attribute where attrelid = to_regclass('public.player_card_links') and attname = 'show_photo' and not attisdropped)
+    and exists (select from pg_catalog.pg_proc where oid = to_regprocedure('public.public_player_card(text)') and prosrc like '%l.show_photo%' and prosrc like '%player_photos%')
+    and exists (select from pg_catalog.pg_proc where oid = to_regprocedure('public.pcl_fields_ok(jsonb)') and prosrc like '%''photo''%')
+    and exists (select from pg_catalog.pg_proc where oid = to_regprocedure('public.player_card_link_set(uuid,jsonb)') and prosrc like '%show_photo%')
+    and exists (select from pg_catalog.pg_proc where oid = to_regprocedure('public.player_card_link_create(uuid,jsonb)') and prosrc like '%show_photo%')
+    and exists (select from pg_catalog.pg_proc where oid = to_regprocedure('public.player_card_link_get(uuid)') and prosrc like '%show_photo%')
+  )),
   ('0394_public_card_color', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.public_card_color(text)')
       and p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
@@ -1700,6 +1708,10 @@ overrides(migration, status) as (
     when coalesce((select applied from m where migration = '0397_quarter_summary'), false) then 'SUPERSEDED'
     else 'NOT_APPLIED'
   end
+  union all select '0389_player_card_link_photo', case
+    when coalesce((select applied from m where migration='0389_player_card_link_photo'),false) then 'APPLIED'
+    when exists (select from pg_catalog.pg_attribute where attrelid = to_regclass('public.player_card_links') and attname = 'show_photo' and not attisdropped) then 'UNKNOWN'
+    else 'NOT_APPLIED' end
   union all select '0173_consent_access', case
     when not coalesce((select applied from m where migration = '0173_consent_access'), false) then 'NOT_APPLIED'
     when not (

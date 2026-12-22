@@ -150,7 +150,7 @@ preflight_partial "без 0205, 0207 и 0208" '0205_eq_bundle_model|0207_eq_free
 preflight_partial "без 0208" '0208_eq_auto_recalc' 0208_eq_auto_recalc
 # 0209 (профиль игрока, #654) самостоятельна: на базе без неё preflight не должен падать (to_regclass), строка 0209 даёт NOT_APPLIED.
 # 0364 требует player_profiles и FK из 0209; отказ в установке дополнительно проверяется в preflight_partial.
-preflight_partial "без 0209" '0209_player_profile_attributes|0273_player_card_link|0279_player_jersey_duplicates|0283_player_card_link_theme|0394_public_card_color|0364_player_transfer_group|0401_transfer_next_month_subscription' 0209_player_profile_attributes 0273_player_card_link 0279_player_jersey_duplicates 0283_player_card_link_theme 0364_player_transfer_group 0394_public_card_color
+preflight_partial "без 0209" '0209_player_profile_attributes|0273_player_card_link|0279_player_jersey_duplicates|0283_player_card_link_theme|0394_public_card_color|0364_player_transfer_group|0401_transfer_next_month_subscription|0389_player_card_link_photo' 0209_player_profile_attributes 0273_player_card_link 0279_player_jersey_duplicates 0283_player_card_link_theme 0364_player_transfer_group 0394_public_card_color 0389_player_card_link_photo
 # 0237 (каталог размеров, #652) самостоятельна: на базе без неё preflight не падает (to_regclass/to_regprocedure), строка 0237 даёт NOT_APPLIED.
 preflight_partial "без 0237" '0237_eq_sizes_location' 0237_eq_sizes_location
 # 0238 (заказ родителем, #652) зависит от 0237 (размеры и локация): при пропуске 0237 пропускается и 0238; на базе без обеих preflight не падает.
@@ -686,7 +686,7 @@ if [ "$(st70)" = "APPLIED" ] \
 else echo "not ok - rollback 0270 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb70"
 # 0271 (приватное фото игрока): на базе без неё строка 0271 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0271" '0271_player_photo' 0271_player_photo
+preflight_partial "без 0271" '0271_player_photo|0389_player_card_link_photo' 0271_player_photo 0389_player_card_link_photo
 # Откат 0271: убирает таблицу и функции; повторное применение проходит.
 echo "== rollback 0271 (db/ops/rollback-0271-player-photo.sql)"
 rb71="${DB}_rb71"
@@ -704,7 +704,7 @@ if [ "$(st71)" = "APPLIED" ] \
 else echo "not ok - rollback 0271 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb71"
 # 0273 (публичная ссылка на карточку): на базе без неё строка 0273 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0273" '0273_player_card_link|0283_player_card_link_theme|0394_public_card_color' 0273_player_card_link 0283_player_card_link_theme 0394_public_card_color
+preflight_partial "без 0273" '0273_player_card_link|0283_player_card_link_theme|0394_public_card_color|0389_player_card_link_photo' 0273_player_card_link 0283_player_card_link_theme 0394_public_card_color 0389_player_card_link_photo
 # Откат 0273: убирает таблицу и функции; повторное применение проходит.
 echo "== rollback 0273 (db/ops/rollback-0273-player-card-link.sql)"
 rb73="${DB}_rb73"
@@ -1101,7 +1101,7 @@ if [ "$(st353)" = "APPLIED" ] \
   echo "ok - rollback 0353 вернул parent_calendar из 0310, повторное применение проходит"
 else echo "not ok - rollback 0353 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb353"
-preflight_partial "без 0283" '0283_player_card_link_theme' 0283_player_card_link_theme
+preflight_partial "без 0283" '0283_player_card_link_theme|0389_player_card_link_photo' 0283_player_card_link_theme 0389_player_card_link_photo
 # Откат 0280: возвращает open_session и parent_calendar к прежним телам, убирает таблицы и функции; повторное применение проходит.
 echo "== rollback 0280 (db/ops/rollback-0280-schedule-day-change.sql)"
 rb80="${DB}_rb80"

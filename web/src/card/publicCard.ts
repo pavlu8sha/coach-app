@@ -1,6 +1,6 @@
 // Публичная страница карточки игрока /card/<токен> (К3, docs/PLAYER_CARD_PUBLIC_ACCEPTANCE.md П2.1–П2.2).
 // Без входа, Telegram, сервис-воркера и хранения данных: анонимные вызовы public_player_card и public_card_color обычным fetch.
-// Показываются только поля, которые родитель включил (имя, фамилия только если родитель включил, позиция, номер, группа, год); фото на странице нет.
+// Показываются только поля, которые родитель включил (имя, фамилия только если родитель включил, позиция, номер, группа, год, фото только если родитель включил, 0389).
 // Сезон на карточке: оформление макета, считается в браузере по дате, сервер его не отдает.
 // Любой текст из базы выводится через textContent. Неизвестная, отключенная и устаревшая ссылка выглядят одинаково.
 
@@ -8,7 +8,7 @@ import { CARD_THEMES, KICKSTART_BRAND, cardAlt, clubBrand, drawCard, seasonLabel
 import { clubColorError } from '../ui/clubTheme';
 import { tbilisiToday } from '../lib/campAttention';
 
-interface PublicCard { first_name?: string; last_name?: string; theme?: string; position?: string; number?: number; group?: string; birth_year?: number; club?: string }
+interface PublicCard { first_name?: string; last_name?: string; theme?: string; position?: string; number?: number; group?: string; birth_year?: number; club?: string; photo?: string }
 
 const TOKEN = /^[A-Za-z0-9_-]{24,200}$/;
 
@@ -37,12 +37,14 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cls?: 
 }
 
 const isStr = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 80;
+/** Фото с сервера: base64 JPEG (до 300 КБ в player_photos). */
+const isPhoto = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 420000 && /^[A-Za-z0-9+/]+={0,2}$/.test(v);
 const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 3000;
 
 function isCard(v: unknown): v is PublicCard {
   const c = v as PublicCard | null;
   return Boolean(c && typeof c === 'object' && (c.first_name === undefined || isStr(c.first_name)) && (c.last_name === undefined || isStr(c.last_name)) && (c.theme === undefined || typeof c.theme === 'string') && (c.position === undefined || isStr(c.position))
-    && (c.group === undefined || isStr(c.group)) && (c.club === undefined || isStr(c.club)) && (c.number === undefined || isInt(c.number)) && (c.birth_year === undefined || isInt(c.birth_year)));
+    && (c.group === undefined || isStr(c.group)) && (c.club === undefined || isStr(c.club)) && (c.number === undefined || isInt(c.number)) && (c.birth_year === undefined || isInt(c.birth_year)) && (c.photo === undefined || isPhoto(c.photo)));
 }
 
 /** Стиль с сервера; неизвестный или отсутствующий дает «Классику». */
@@ -96,8 +98,11 @@ async function render(root: HTMLElement, c: PublicCard, color: string | null) {
   if (c.club) document.title = `Карточка игрока · ${c.club}`;
   const main = el('main');
   const alt = cardAlt(m, false);
+  const photoUrl = c.photo ? `data:image/jpeg;base64,${c.photo}` : null;
   try {
-    const canvas = await drawCard(m, null, c.club ? clubBrand(c.club) : KICKSTART_BRAND); // club сервер отдает только у других клубов (0387)
+    const brand = c.club ? clubBrand(c.club) : KICKSTART_BRAND; // club сервер отдает только у других клубов (0387)
+    // Фото не открылось: та же карточка без фото, а не текстовая замена
+    const canvas = await drawCard(m, photoUrl, brand).catch(() => (photoUrl ? drawCard(m, null, brand) : Promise.reject(new Error('draw'))));
     canvas.className = 'pcard';
     canvas.setAttribute('role', 'img');
     canvas.setAttribute('aria-label', alt);

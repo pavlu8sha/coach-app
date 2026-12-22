@@ -203,3 +203,34 @@ describe('публичная карточка: цвет клуба (0394, Ц22)'
     expect(await colorOf(async () => new Response('"red"', { status: 200 }))).toEqual([null]);
   });
 });
+
+describe('публичная карточка: фото ребенка (0389)', () => {
+  const JPEG = '/9j/4AAQSkZJRg==';
+  it('фото с сервера рисуется на карточке', async () => {
+    const urls: (string | null)[] = [];
+    vi.spyOn(card, 'drawCard').mockImplementation(async (_m, u) => { urls.push(u ?? null); return document.createElement('canvas'); });
+    api({ first_name: 'Аня', photo: JPEG });
+    mount('/card', `#${TOK}`);
+    await waitFor(() => expect(urls).toEqual([`data:image/jpeg;base64,${JPEG}`]));
+  });
+  it('без фото в ответе карточка рисуется без фото', async () => {
+    const urls: (string | null)[] = [];
+    vi.spyOn(card, 'drawCard').mockImplementation(async (_m, u) => { urls.push(u ?? null); return document.createElement('canvas'); });
+    api({ first_name: 'Аня' });
+    mount('/card', `#${TOK}`);
+    await waitFor(() => expect(urls).toEqual([null]));
+  });
+  it('фото не открылось: карточка рисуется без фото', async () => {
+    const urls: (string | null)[] = [];
+    vi.spyOn(card, 'drawCard').mockImplementation(async (_m, u) => { urls.push(u ?? null); if (u) throw new Error('photo'); return document.createElement('canvas'); });
+    api({ first_name: 'Аня', photo: JPEG });
+    const root = mount('/card', `#${TOK}`);
+    await waitFor(() => expect(root.querySelector('canvas')).not.toBeNull());
+    expect(urls).toEqual([`data:image/jpeg;base64,${JPEG}`, null]);
+  });
+  it('фото не в виде base64 не принимается', async () => {
+    api({ first_name: 'Аня', photo: 'javascript:alert(1)' });
+    const root = mount('/card', `#${TOK}`);
+    await waitFor(() => expect(root.textContent).toContain('Ответ сервера не распознан'));
+  });
+});

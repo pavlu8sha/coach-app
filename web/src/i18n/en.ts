@@ -2692,6 +2692,7 @@ export const EN: Record<string, string> = {
   '— нет номера на этот сезон': '— no number this season',
   '— не указана': '— not set',
   '— не указан': '— not set',
+  '— фото не загружено': '— no photo uploaded',
   'Поля сохранены. Адрес ссылки не изменился.': 'Fields saved. The link address hasn\'t changed.',
   'Ссылка отключена. Старый адрес больше не открывается.': 'Link turned off. The old address no longer opens.',
   'Ссылка скопирована.': 'Link copied.',
