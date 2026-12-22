@@ -47,13 +47,13 @@ describe('Привязки родителей', () => {
 
   it('фильтры сочетаются, знаменатель группы остается полным', async () => {
     open();
-    fireEvent.click(await screen.findByRole('tab', { name: 'Без привязки' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Без привязки', pressed: false }));
     expect(screen.getByText('1 / 2')).toBeVisible();
     expect(screen.getByText('Niko Test')).toBeVisible();
     expect(screen.queryByText('Ana Test')).toBeNull();
     fireEvent.change(screen.getByLabelText('Группа'), { target: { value: 'none' } });
     expect(screen.getByText('Никого не нашли')).toBeVisible();
-    fireEvent.click(screen.getByRole('tab', { name: 'Привязаны' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Привязаны', pressed: false }));
     expect(screen.getByText('Ana Test')).toBeVisible();
     fireEvent.change(screen.getByLabelText('Поиск игроков'), { target: { value: ' Alex ' } });
     expect(screen.getByText('Найдено игроков: 0')).toBeVisible();

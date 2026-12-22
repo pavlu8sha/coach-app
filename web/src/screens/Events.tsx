@@ -52,7 +52,7 @@ export function EventForm({ teams, events, admin, onBack, onCreated }: { teams: 
     <main className="page">
       <BackNav onBack={onBack} managed />
       <h1>{tr('Новое событие')}</h1>
-      <Segmented label={tr('Тип события')} value={kind} onChange={setKind} items={[{ value: 'championship', label: tr('Чемпионат') }, { value: 'festival', label: tr('Фестиваль') }, { value: 'cup', label: tr('Кубок') }]} />
+      <Segmented mode="filter" label={tr('Тип события')} value={kind} onChange={setKind} items={[{ value: 'championship', label: tr('Чемпионат') }, { value: 'festival', label: tr('Фестиваль') }, { value: 'cup', label: tr('Кубок') }]} />
       <label className="ks-label" htmlFor="e-team">{tr('Команда')}</label>
       <select id="e-team" className="ks-select" value={team} onChange={e => { setTeam(e.target.value); setCopy(''); }}>
         {teams.map(t => <option key={t} value={t}>{t}</option>)}

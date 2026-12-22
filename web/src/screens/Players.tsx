@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { errMsg, fmtDate, groupByGroupName, groupHasSubscription, sortGroups, today } from '../lib/coach';
+import { useGroupOrder } from '../lib/groupOrder';
+import { errMsg, fmtDate, groupHasSubscription, today } from '../lib/coach';
 import { useClubSettings } from '../lib/clubSettings';
 import { nextMonthDueFor } from '../lib/nextMonth';
 import { isMissingColumn, perVisitMonth, type PayMode } from '../lib/payMode';
@@ -101,7 +102,9 @@ export default function Players({ memoScope }: { memoScope?: PlayerCardMemoScope
   const scopeActive = usePlayerMemoViewActive(memoScope);
   const [players, setPlayers] = useState<Row[] | null>(null);
   const [hasJoinedColumn, setHasJoinedColumn] = useState(false); // 0251 применена: колонка players.joined_on читается
-  const [groups, setGroups] = useState<GroupRow[]>([]);
+  const { sortGroups, groupByGroupName } = useGroupOrder();
+  const [rawGroups, setGroups] = useState<GroupRow[]>([]);
+  const groups = useMemo(() => sortGroups(rawGroups), [rawGroups, sortGroups]);
   const [paid, setPaid] = useState<Map<string, number>>(new Map());
   const [subs, setSubs] = useState<Map<string, Sub>>(new Map());
   const [prices, setPrices] = useState<Price[]>([]);
@@ -150,7 +153,7 @@ export default function Players({ memoScope }: { memoScope?: PlayerCardMemoScope
       if (bad) return setError(errMsg(bad));
       const m = new Map<string, number>();
       ((pay.data ?? []) as { player_id: string; amount: number }[]).forEach(x => m.set(x.player_id, (m.get(x.player_id) ?? 0) + Number(x.amount)));
-      setGroups(sortGroups((g.data ?? []) as GroupRow[]));
+      setGroups((g.data ?? []) as GroupRow[]);
       setHasJoinedColumn(joinedLoaded);
       setPlayers((p.data ?? []) as Row[]);
       setPrices(((pr.data ?? []) as Price[]).map(x => ({ ...x, amount: Number(x.amount) })));

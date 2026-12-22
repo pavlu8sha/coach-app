@@ -15,7 +15,7 @@ import { tr } from '../i18n';
 
 // «Еще» у администратора: разделы, которых нет на нижней панели. Открытый подраздел хранится в стеке раздела «Еще» (src/nav):
 // «Назад» и системная кнопка возвращают в каталог на прежнее место, повторное нажатие «Еще» ничего не сбрасывает.
-export default function More({ groups, bar, onMenuChanged, onPreview }: { groups: CoachGroup[]; bar: SectionId[]; onMenuChanged: () => void; onPreview?: (r: 'guest' | 'parent' | 'child') => void }) {
+export default function More({ groups, mine = [], bar, onMenuChanged, onPreview }: { groups: CoachGroup[]; mine?: CoachGroup[]; bar: SectionId[]; onMenuChanged: () => void; onPreview?: (r: 'guest' | 'parent' | 'child') => void }) {
   const nav = useNav();
   const store = useNavStore();
   // «Требует внимания» (#1004): раздел открывается в стеке «Еще», как из каталога, сразу на нужной вкладке
@@ -47,7 +47,7 @@ export default function More({ groups, bar, onMenuChanged, onPreview }: { groups
             </button>
           </div>
         )}
-        <AdminSection id={sub} groups={groups} onMenuChanged={onMenuChanged} />
+        <AdminSection id={sub} groups={groups} mine={mine} onMenuChanged={onMenuChanged} />
       </NavEntry>
     );
   }

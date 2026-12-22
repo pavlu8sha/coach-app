@@ -9,7 +9,13 @@ begin
  perform set_config('role','authenticated',true);
  perform set_config('request.jwt.claims',json_build_object('sub',pg_temp.k(n),'role','authenticated')::text,true);
 end $$;
-insert into clubs(id,name) values(pg_temp.k(1),'A'),(pg_temp.k(2),'B');
+insert into clubs(id,name) values(pg_temp.k(1),'A');
+insert into users(id,telegram_id,is_admin,club_id) values(pg_temp.k(25),90025,true,null);
+select pg_temp.login(25);
+select throws_ok('select guardian_coverage()','42501',null,'sole club does not authorize an unconfirmed admin');
+reset role;
+delete from users where id=pg_temp.k(25);
+insert into clubs(id,name) values(pg_temp.k(2),'B');
 insert into groups(id,name,club_id) select pg_temp.k(n),'Group '||n,pg_temp.k(case when n=13 then 2 else 1 end)
  from generate_series(10,13) n;
 insert into users(id,telegram_id,is_admin,club_id) select pg_temp.k(n),90000+n,n in (20,25,26),
@@ -25,6 +31,10 @@ insert into link_requests(player_id,user_id,status) select pg_temp.k(p),pg_temp.
  from (values(32,'pending'),(33,'rejected'),(34,'pending')) x(p,s);
 delete from link_requests where player_id=pg_temp.k(34);
 
+insert into users(id,telegram_id,is_admin,club_id) values(pg_temp.k(28),90028,false,null),(pg_temp.k(29),90029,false,pg_temp.k(2));
+insert into player_guardians(player_id,user_id,consent_version,consent_given_at) values
+  (pg_temp.k(34),pg_temp.k(28),'v1',now()),(pg_temp.k(33),pg_temp.k(29),'v1',now());
+
 select ok(not has_function_privilege('anon','guardian_coverage()','execute'),'anon denied');
 select ok(not has_function_privilege('service_role','guardian_coverage()','execute'),'service role has no execute grant');
 select pg_temp.login(27);
@@ -36,14 +46,14 @@ select throws_ok('select guardian_coverage()','42501',null,'coach denied');
 select pg_temp.login(24);
 select throws_ok('select guardian_coverage()','42501',null,'guest denied');
 select pg_temp.login(25);
-select throws_ok('select guardian_coverage()','42501',null,'ambiguous club denied');
+select throws_ok('select guardian_coverage()','42501',null,'unconfirmed admin denied');
 select pg_temp.login(20);
 select is(jsonb_array_length(guardian_coverage()->'groups'),3,'includes empty groups, excludes other club');
 select is(jsonb_array_length(guardian_coverage()->'players'),6,'only active players in this club; unlinked accounts do not create players');
 select is((select string_agg(k,',' order by k) from jsonb_object_keys(guardian_coverage()) k),
  'groups,players','only count inputs; no account inventory or child activation');
 select is((select string_agg(p->>'name',',' order by p->>'name') from jsonb_array_elements(guardian_coverage()->'players') p
- where (p->>'linked')::boolean),'Player 30,Player 35','two parents count once, revoked, pending, rejected and cancelled do not count');
+ where (p->>'linked')::boolean),'Player 30,Player 34,Player 35','two parents count once, null-club guardian counts, foreign, revoked, pending and rejected do not count');
 select is(guardian_coverage()->'players'->5->'group_id','null'::jsonb,'ungrouped retained');
 select is((select string_agg(k,',' order by k) from jsonb_object_keys(guardian_coverage()->'players'->0) k),
  'group_id,id,linked,name','no parent details');

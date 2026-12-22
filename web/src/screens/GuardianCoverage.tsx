@@ -121,7 +121,7 @@ export default function GuardianCoverage({ back, isScopeActive = standaloneScope
           {teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
         </select>
         <SearchInput label={tr('Поиск игроков')} value={search} onChange={setSearch} placeholder={tr('Имя или фамилия')} />
-        <Segmented value={filter} onChange={setFilter} label={tr('Статус привязки')} items={[
+        <Segmented mode="filter" value={filter} onChange={setFilter} label={tr('Статус привязки')} items={[
           { value: 'all', label: tr('Все') },
           { value: 'linked', label: tr('Привязаны') },
           { value: 'missing', label: tr('Без привязки') },

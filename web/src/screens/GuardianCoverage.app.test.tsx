@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import App from '../App';
 import { fake } from '../test/fakeSupabase';
+import { mockShellAuth } from '../test/shellAuth';
 
 describe('#901: admin Players route', () => {
   it('opens the read-only group snapshot, reuses the active roster and returns to Players', async () => {
@@ -39,4 +40,27 @@ describe('#901: admin Players route', () => {
     expect(screen.queryByRole('button', { name: 'Привязки родителей' })).not.toBeInTheDocument();
     expect(fake.rpcCalls('guardian_coverage')).toHaveLength(0);
   });
+  it('discards a pending coverage snapshot when the admin changes account', async () => {
+    fake.db.users = [{ id: 'u', is_admin: true, chosen_role: null, club_id: 'club-a' },
+      { id: 'parent-b', is_admin: false, chosen_role: 'parent' }];
+    fake.db.player_guardians = [{ user_id: 'parent-b', players: { id: 'child-b', full_name: 'Synthetic child B' } }];
+    const auth = mockShellAuth();
+    let release!: (value: unknown) => void;
+    fake.rpc.guardian_coverage = () => new Promise(resolve => { release = resolve; });
+    try {
+      render(<App />);
+      fireEvent.click(within(await screen.findByRole('navigation', { name: 'Разделы' })).getByRole('button', { name: 'Игроки' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Привязки родителей' }));
+      await waitFor(() => expect(fake.rpcCalls('guardian_coverage')).toHaveLength(1));
+      await auth.change('SIGNED_IN', 'parent-b');
+      await waitFor(() => expect(within(screen.getByRole('navigation', { name: 'Разделы' })).getByRole('button', { name: 'Оплата' })).toBeInTheDocument());
+      await act(async () => release({ groups: [{ id: 'a', name: 'Private old group' }],
+        players: [{ id: 'p1', name: 'Synthetic old player', group_id: 'a', linked: true }] }));
+      expect(screen.queryByText('Private old group')).toBeNull();
+      expect(screen.queryByText('Synthetic old player')).toBeNull();
+      expect(screen.queryByText('Привязано · 1 / 1')).toBeNull();
+      expect(fake.rpcCalls('guardian_coverage')).toHaveLength(1);
+    } finally { auth.restore(); }
+  });
+
 });

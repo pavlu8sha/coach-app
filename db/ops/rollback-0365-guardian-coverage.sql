@@ -12,7 +12,7 @@ begin
   if not exists (
     select from pg_catalog.pg_proc p where p.oid = f and p.prokind = 'f' and p.prosecdef
       and p.provolatile = 's' and p.proconfig = array['search_path=""'] and p.prorettype = 'jsonb'::pg_catalog.regtype
-      and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc, pg_catalog.chr(13), ''), 'UTF8')), 'hex') = '8b9756f128ca65b42fb36732b6c5fae35618926dffbc051c8e30f8d8af7a3073'
+      and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc, pg_catalog.chr(13), ''), 'UTF8')), 'hex') = '63a9193c5995c977ed47b96b4e3505c9c564ac033817b5fa6e0d05ff50f20bbc'
   ) then
     raise exception '0365 rollback: coverage definition differs from the migration';
   end if;

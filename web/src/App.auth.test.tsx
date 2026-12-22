@@ -9,7 +9,7 @@ const b = 'parent-b';
 const nav = () => screen.getByRole('navigation', { name: 'Разделы' });
 const coachTab = async () => within(await screen.findByRole('navigation', { name: 'Разделы' })).getByRole('button', { name: 'Группа' });
 const expectParent = async () => {
-  await screen.findByRole('button', { name: 'Оплата' });
+  await waitFor(() => expect(within(nav()).getByRole('button', { name: 'Оплата' })).toBeInTheDocument());
   expect(within(nav()).queryByRole('button', { name: 'Группа' })).toBeNull();
 };
 
@@ -119,4 +119,72 @@ it('explicit re-entry in Telegram uses the existing close-for-fresh-opening acti
   fireEvent.click(await screen.findByRole('button', { name: 'Войти снова' }));
   expect(close).toHaveBeenCalledTimes(1);
   expect(fake.rpcCalls('auth.verifyOtp')).toHaveLength(0);
+});
+
+it('discards a pending monthly payment report when the admin changes account', async () => {
+  fake.db.users[0].is_admin = true;
+  fake.db.players = [{ id: 'old-player', full_name: 'Synthetic old payer', group_id: 'a-group', status: 'active' }];
+  fake.db.prices = [{ id: 'price1', group_id: null, kind: 'subscription', amount: 165, valid_from: '2026-09-01', valid_to: null }];
+  fake.db.payments = [{ id: 'payment1', player_id: 'old-player', amount: 150, paid_on: '2026-10-01' }];
+  fake.db.subscriptions = [];
+  render(<App />);
+  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Разделы' })).getByRole('button', { name: 'Оплаты' }));
+  await screen.findByRole('heading', { name: 'Прием оплат' });
+  await act(async () => {});
+  const held = fake.hold('payments');
+  fireEvent.click(screen.getByRole('tab', { name: 'По месяцам' }));
+  await screen.findByRole('heading', { name: 'Оплаты за месяц' });
+  await waitFor(() => expect(fake.holds.payments).toHaveLength(0));
+  await auth.change('SIGNED_IN', b);
+  await expectParent();
+  await act(async () => held.release());
+  expect(screen.queryByRole('heading', { name: 'Оплаты за месяц' })).toBeNull();
+  expect(screen.queryByText('Synthetic old payer')).toBeNull();
+  expect(fake.rpcCalls('payment_add')).toHaveLength(0);
+});
+
+it('discards the pending coach squad result when the account becomes a parent', async () => {
+  fake.db.players = [{ id: 'old-player', full_name: 'Synthetic roster player', group_id: 'a-group', status: 'active' }];
+  let release!: (value: unknown) => void;
+  fake.rpc.coach_squad = () => new Promise(ok => { release = ok; });
+  render(<App />);
+  fireEvent.click(await coachTab());
+  fireEvent.click(await screen.findByRole('button', { name: /Состав и посещаемость/ }));
+  await waitFor(() => expect(fake.rpcCalls('coach_squad')).toEqual([{ g: 'a-group', p: null }]));
+  await auth.change('SIGNED_IN', b);
+  await expectParent();
+  await act(async () => release([{ id: 'old-player', full_name: 'Synthetic roster player', number: 7, present: 3, absent: 1, history: null }]));
+  expect(screen.queryByRole('heading', { name: /Состав и посещаемость/ })).toBeNull();
+  expect(screen.queryByText('№7 · Synthetic roster player')).toBeNull();
+  expect(fake.calls.filter(c => c.kind !== 'rpc')).toHaveLength(0);
+});
+
+it('returns from the unavailable squad RPC to the existing coach group', async () => {
+  fake.db.players = [{ id: 'old-player', full_name: 'Synthetic roster player', group_id: 'a-group', status: 'active' }];
+  fake.rpc.coach_squad = () => ({ error: { code: 'PGRST202', message: 'hidden SQL' } });
+  render(<App />);
+  fireEvent.click(await coachTab());
+  fireEvent.click(await screen.findByRole('button', { name: /Состав и посещаемость/ }));
+  expect(await screen.findByText('Состав пока недоступен')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /Назад/ }));
+  expect(await screen.findByText('Synthetic roster player')).toBeInTheDocument();
+  expect(fake.rpcCalls('coach_squad')).toEqual([{ g: 'a-group', p: null }]);
+});
+
+it('does not show an old admin debt report after changing account', async () => {
+  fake.db.users[0].is_admin = true;
+  fake.rpc.debtors = () => [];
+  let release!: (value: unknown) => void;
+  fake.rpc.club_dues_home_branch = () => new Promise(ok => { release = ok; });
+  render(<App />);
+  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Разделы' })).getByRole('button', { name: 'Оплаты' }));
+  fireEvent.click(await screen.findByRole('tab', { name: 'Должники' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Все долги' }));
+  await waitFor(() => expect(fake.rpcCalls('club_dues_home_branch')).toHaveLength(1));
+  await auth.change('SIGNED_IN', b);
+  await expectParent();
+  await act(async () => release({ count: 1, rows: [{ player_id: 'old-player', full_name: 'Synthetic debtor', player_status: 'active', group_name: 'U9', kind: 'camp', ref_id: 'old', detail: 'Synthetic camp', extra: null, on_date: '2026-12-20', location: 'Surami', due: 200, paid: 0, debt: 200, home_location: 'Isani' }] }));
+  expect(screen.queryByText('Synthetic debtor')).toBeNull();
+  expect(screen.queryByLabelText('Итого')).toBeNull();
+  expect(fake.calls.filter(c => c.kind !== 'rpc')).toHaveLength(0);
 });

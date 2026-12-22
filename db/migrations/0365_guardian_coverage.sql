@@ -9,8 +9,9 @@ begin
   if public.is_admin() is not true then
     raise exception 'forbidden' using errcode = '42501';
   end if;
-  c := public.club_event_current_club();
-  if c is null then
+  select u.club_id into c from public.users u
+  where u.id = public.current_user_id() and u.is_admin;
+  if c is null or not exists (select from public.clubs where id = c) then
     raise exception 'forbidden' using errcode = '42501';
   end if;
 
@@ -25,7 +26,9 @@ begin
         'id', p.id, 'name', p.full_name, 'group_id', g.id,
         'linked', exists (
           select from public.player_guardians pg
-          where pg.player_id = p.id and public.parent_access_ok(pg.user_id, p.id)
+          join public.users u on u.id = pg.user_id
+          where pg.player_id = p.id and (u.club_id = c or u.club_id is null)
+            and public.parent_access_ok(pg.user_id, p.id)
         )
       ) order by p.full_name, p.id)
       from public.players p
