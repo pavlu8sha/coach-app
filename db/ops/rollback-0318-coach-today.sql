@@ -22,6 +22,9 @@ begin
   )) then
     raise exception '0318 rollback refuses an unrecognized coach_today definition or ACL' using errcode='55000';
   end if;
+  if exists(select from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='coach_today_club_match') then
+    raise exception 'Rollback 0356 before 0318' using errcode='55000';
+  end if;
   drop function public.coach_today(text);
 end $rollback$;
 commit;
