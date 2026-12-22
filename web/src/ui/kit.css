@@ -208,7 +208,7 @@ h2.ks-sub, h2.ks-list-head { font-size: 0.8rem; letter-spacing: 0.06em; text-tra
 /* Главная родителя: карточка ребенка с суммой баллов, согласие при привязке. Узкие экраны от 320 px. */
 .ks-kid-head { display: flex; align-items: center; gap: 12px; }
 .ks-kid-who { flex: 1; min-width: 0; }
-.ks-kid-who h2 { overflow-wrap: anywhere; }
+.ks-kid-who h1, .ks-kid-who h2 { overflow-wrap: anywhere; }
 .ks-kid h3 { margin-top: 14px; }
 .ks-kid .ks-empty { padding: 16px 8px 8px; }
 .ks-slot-main { overflow-wrap: anywhere; }
