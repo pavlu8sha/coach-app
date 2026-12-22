@@ -12,7 +12,7 @@ import { tr, trn } from '../i18n';
 // Режим экрана «Расписание» администратора: закрывается через BackNav. Права, даты и состав получателей решает база.
 interface Group { id: string; name: string; location: string | null }
 interface PreviewGroup { group_id: string; name: string; cancel: number; already: number; marked: number; multi: number; first: string | null; last: string | null; resume: string | null }
-interface Preview { groups: PreviewGroup[]; families: number; children: number; notify_enabled: boolean }
+interface Preview { groups: PreviewGroup[]; families: number; children: number; notify_enabled: boolean; text: string | null }
 interface Saved { cancelled: number; skipped_marked: number; skipped_already: number; queued: number }
 interface Cleared { cleared: number; queued: number }
 
@@ -189,6 +189,13 @@ export default function ScheduleHoliday({ onBack, onSaved }: { onBack: () => voi
           <p className="muted">
             {preview.families > 0 ? tr('Получат: {families} {x}, детей: {children}.', { families: preview.families, x: fam(preview.families), children: preview.children }) : tr('Получателей нет: нет детей с подтвержденной связью и включенными уведомлениями.')}
           </p>
+          {preview.text && notify && (
+            <>
+              <h3>{tr('Сообщение родителям')}</h3>
+              <p style={{ whiteSpace: 'pre-wrap' }}>{preview.text}</p>
+              <p className="muted">{tr('Каждая семья увидит только строки групп своих детей и их имена.')}</p>
+            </>
+          )}
           {!preview.notify_enabled && <p className="muted" role="note">{tr('Рассылка по расписанию выключена в настройках клуба: отмена сохранится и будет видна в приложении, но сообщения не уйдут.')}</p>}
           {!notify && <p className="muted" role="note">{tr('Галочка «Оповестить родителей» снята: сообщение не отправится.')}</p>}
           {error && <p className="error" role="alert">{error}</p>}

@@ -2,7 +2,7 @@
 -- Права проверяются на базе с привилегиями по умолчанию Supabase. Даты 2099: 2099-11-07 суббота (isodow 6), 2099-11-09 понедельник (1).
 begin;
 create extension if not exists pgtap;
-select plan(40);
+select plan(43);
 
 alter default privileges in schema public grant select, insert, update, delete on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
@@ -87,6 +87,7 @@ select is((select (x->>'cancel')::int from pv, jsonb_array_elements(j->'groups')
 select is((select (x->>'multi')::int from pv, jsonb_array_elements(j->'groups') x where x->>'name' = 'U9К'), 2, 'К-03: предпросмотр помечает дни с двумя групповыми слотами (U9К)');
 select is((select x->>'resume' from pv, jsonb_array_elements(j->'groups') x where x->>'name' = 'U13К'), '2099-11-16', 'К-03: возобновление U13К в понедельник 16.11');
 select is((select (j->>'families')::int from pv), 2, 'К-03: получат 2 семьи (родитель с детьми из двух групп считается один раз, выключенные уведомления нет)');
+select is((select j->>'text' from pv), E'Каникулы. Новый год.\nU11К: каникулы, тренировок нет с сб 07.11 по вс 15.11. Тренировки возобновятся пн 16.11\nU13К: каникулы, тренировок нет с пн 09.11 по вс 15.11. Тренировки возобновятся пн 16.11\nU9К: каникулы, тренировок нет с сб 07.11 по вс 15.11. Тренировки возобновятся сб 21.11', 'К-03: предпросмотр отдает текст сообщения для родителей');
 select is((select count(*)::int from schedule_day_changes), 0, 'К-03: предпросмотр ничего не сохраняет');
 select is((select count(*)::int from notifications where kind = 'schedule_change'), 0, 'К-03: предпросмотр ничего не ставит в очередь');
 
@@ -113,6 +114,13 @@ select as_user('00000000-0000-0000-0000-0000000fa001');
 insert into r1 (j) select schedule_holiday_set(array['00000000-0000-0000-0000-0000000fe001'::uuid], '2099-11-07', '2099-11-15', 'Новый год', true);
 reset role;
 select is((select (j->>'cancelled')::int from r1 where n = 2), 0, 'К-04: повторный запуск ничего не меняет');
+-- К-03: все уже отменено: получателей и текста нет (отправлять нечего)
+select as_user('00000000-0000-0000-0000-0000000fa001');
+create temp table pv2 (j jsonb);
+insert into pv2 select schedule_holiday_preview(array['00000000-0000-0000-0000-0000000fe001'::uuid], '2099-11-07', '2099-11-15', null);
+select is((select (j->>'families')::int from pv2), 0, 'К-03: отменять нечего: получателей 0');
+select ok((select j->>'text' from pv2) is null, 'К-03: отменять нечего: текста нет');
+reset role;
 -- К-05 (рассылка включена): одно сообщение на семью на весь период
 insert into club_settings (club_id, key, value, scope) values ('00000000-0000-0000-0000-0000000fc001', 'schedule.notify', 'on', '');
 select as_user('00000000-0000-0000-0000-0000000fa001');

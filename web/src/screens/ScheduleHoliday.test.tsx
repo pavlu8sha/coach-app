@@ -10,7 +10,7 @@ const preview = {
     { group_id: 'g1', name: 'Isani U9', cancel: 3, already: 0, marked: 0, multi: 0, first: '2026-12-31', last: '2027-01-09', resume: '2027-01-11' },
     { group_id: 'g2', name: 'Ortachala U11', cancel: 2, already: 1, marked: 1, multi: 1, first: '2026-12-31', last: '2027-01-09', resume: '2027-01-12' },
   ],
-  families: 4, children: 5, notify_enabled: true,
+  families: 4, children: 5, notify_enabled: true, text: 'Каникулы. Новый год.\nIsani U9: каникулы, тренировок нет с чт 31.12 по вс 10.01',
 };
 let onBack = 0;
 let onSaved = 0;
@@ -46,6 +46,7 @@ describe('Каникулы', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Проверить' }));
     await screen.findByText('Проверьте отмену');
     expect(fake.rpcCalls('schedule_holiday_preview')).toEqual([{ gids: ['g1', 'g2'], d_from: '2026-12-31', d_to: '2027-01-11', note: 'Новый год' }]);
+    expect(screen.getByText(/Isani U9: каникулы, тренировок нет с чт 31.12 по вс 10.01/)).toBeInTheDocument();
     expect(screen.getByText(/Получат: 4 семьи, детей: 5/)).toBeInTheDocument();
     expect(screen.getByText(/Не отменятся дни с отметками: 1/)).toBeInTheDocument();
     expect(screen.getByText(/две групповые тренировки, отменяется первая/)).toBeInTheDocument();

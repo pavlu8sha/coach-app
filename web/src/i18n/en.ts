@@ -4402,4 +4402,6 @@ export const EN: Record<string, string> = {
   'Укажите даты каникул.': 'Enter the holiday dates.',
   'нечего отменять': 'nothing to cancel',
   'отменяется тренировок: {n}': 'sessions to cancel: {n}',
+  'Сообщение родителям': 'Message to parents',
+  'Каждая семья увидит только строки групп своих детей и их имена.': 'Each family sees only the lines for their own children\'s groups, with the names.',
 };

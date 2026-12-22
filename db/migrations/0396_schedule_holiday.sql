@@ -46,9 +46,19 @@ language sql stable security definer set search_path = public, pg_temp as $$
    where exists (select 1 from weekly_schedule w where w.group_id = g and w.kind = 'Групповая' and w.weekday = extract(isodow from d_to + n)::int)
 $$;
 
+-- Текст сообщения: одно определение для предпросмотра и отправки. Строка группы без имен детей, их добавляет отправка (у каждой семьи свои).
+create or replace function sdc_holiday_line(grp text, first_day date, d_to date, resume date) returns text
+language sql immutable set search_path = public, pg_temp as $$
+  select grp || ': каникулы, тренировок нет с ' || sdc_when(first_day) || ' по ' || sdc_when(d_to) || coalesce('. Тренировки возобновятся ' || sdc_when(resume), '')
+$$;
+create or replace function sdc_holiday_head(note text) returns text
+language sql immutable set search_path = public, pg_temp as $$
+  select 'Каникулы.' || coalesce(' ' || nullif(trim(note), '') || '.', '')
+$$;
+
 create or replace function schedule_holiday_preview(gids uuid[], d_from date, d_to date, note text) returns jsonb
 language plpgsql stable security definer set search_path = public, pg_temp as $$
-declare first_ date := greatest(d_from, tbilisi_day(now())); res jsonb; fam int; kids int; en boolean; club uuid;
+declare first_ date := greatest(d_from, tbilisi_day(now())); res jsonb; fam int; kids int; en boolean; club uuid; txt text;
 begin
   perform sdc_holiday_check(gids, d_from, d_to, false);
   select club_id into club from groups where id = gids[1];
@@ -68,10 +78,13 @@ begin
              max(s.day) filter (where not s.is_cancelled and not s.marked) last_day
         from sdc_holiday_slots(array[gr.id], first_, d_to) s) x on true
    where gr.id = any (gids);
+  -- получатели и текст только по группам, где есть что отменять, на первый отменяемый день: как в schedule_holiday_set
   select count(distinct r.user_id)::int, coalesce(sum(cardinality(r.pids)), 0)::int into fam, kids
-    from unnest(gids) g cross join lateral sdc_recipients(g, first_) r;
-  return jsonb_build_object('groups', res, 'families', coalesce(fam, 0), 'children', coalesce(kids, 0), 'notify_enabled', en,
-    'text', 'Каникулы. ' || coalesce(nullif(trim(note), ''), 'Тренировок нет') || ' (текст сообщения содержит строку по каждой группе: даты отмены и день возобновления)');
+    from (select distinct rc.user_id, rc.pids from jsonb_array_elements(res) x
+            cross join lateral sdc_recipients((x ->> 'group_id')::uuid, (x ->> 'first')::date) rc where x ->> 'first' is not null) r;
+  select sdc_holiday_head(note) || E'\n' || string_agg(sdc_holiday_line(x ->> 'name', (x ->> 'first')::date, d_to, (x ->> 'resume')::date), E'\n' order by x ->> 'name')
+    into txt from jsonb_array_elements(res) x where x ->> 'first' is not null;
+  return jsonb_build_object('groups', res, 'families', fam, 'children', kids, 'notify_enabled', en, 'text', txt);
 end $$;
 
 create or replace function schedule_holiday_set(gids uuid[], d_from date, d_to date, note text, notify boolean) returns jsonb
@@ -108,15 +121,13 @@ begin
   if coalesce(notify, false) and en and n > 0 then
     for u in
       select rc.user_id,
-             string_agg(gr.name || ': каникулы, тренировок нет с ' || sdc_when((gs.v ->> 'first')::date) || ' по ' || sdc_when(d_to)
-                        || coalesce('. Тренировки возобновятся ' || sdc_when(sdc_holiday_resume(gr.id, d_to)), '')
-                        || '. Дети: ' || rc.names, E'\n' order by gr.name) as body
+             string_agg(sdc_holiday_line(gr.name, (gs.v ->> 'first')::date, d_to, sdc_holiday_resume(gr.id, d_to)) || '. Дети: ' || rc.names, E'\n' order by gr.name) as body
         from jsonb_each(gstat) gs(k, v)
         join groups gr on gr.id = gs.k::uuid
         cross join lateral sdc_recipients(gr.id, (gs.v ->> 'first')::date) rc
        group by rc.user_id
     loop
-      perform enqueue_notification(u.user_id, 'schedule_change', 'Каникулы.' || coalesce(' ' || nt || '.', '') || E'\n' || u.body,
+      perform enqueue_notification(u.user_id, 'schedule_change', sdc_holiday_head(nt) || E'\n' || u.body,
         (select coalesce(array_agg(distinct p), '{}') from (select unnest(rc2.pids) p from jsonb_each(gstat) gs2(k, v)
            cross join lateral sdc_recipients(gs2.k::uuid, (gs2.v ->> 'first')::date) rc2 where rc2.user_id = u.user_id) z));
       q := q + 1;
@@ -132,7 +143,7 @@ end $$;
 create or replace function schedule_holiday_clear(gids uuid[], d_from date, d_to date, notify boolean) returns jsonb
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare first_ date := greatest(d_from, tbilisi_day(now())); r record; ws weekly_schedule; n int := 0; q int := 0; en boolean; club uuid; u record;
-        gstat jsonb := '{}'::jsonb; was_notified uuid[] := '{}';
+        gstat jsonb := '{}'::jsonb;
 begin
   perform sdc_holiday_check(gids, d_from, d_to, false);
   select club_id into club from groups where id = gids[1];
@@ -166,7 +177,8 @@ begin
   return jsonb_build_object('cleared', n, 'queued', q, 'notify_enabled', en);
 end $$;
 
-revoke execute on function sdc_holiday_slots(uuid[], date, date), sdc_holiday_check(uuid[], date, date, boolean), sdc_holiday_resume(uuid, date) from public, anon, authenticated;
+revoke execute on function sdc_holiday_slots(uuid[], date, date), sdc_holiday_check(uuid[], date, date, boolean), sdc_holiday_resume(uuid, date),
+  sdc_holiday_line(text, date, date, date), sdc_holiday_head(text) from public, anon, authenticated;
 revoke execute on function schedule_holiday_preview(uuid[], date, date, text), schedule_holiday_set(uuid[], date, date, text, boolean),
   schedule_holiday_clear(uuid[], date, date, boolean) from public, anon;
 grant execute on function schedule_holiday_preview(uuid[], date, date, text), schedule_holiday_set(uuid[], date, date, text, boolean),
