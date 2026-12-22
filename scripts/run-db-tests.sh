@@ -1396,5 +1396,7 @@ if [ "$(st392)" = APPLIED ] \
   echo "ok - rollback 0392 убрал функции и сохранил слова тренеров, повторное применение дает APPLIED"
 else echo "not ok - rollback 0392 не отработал ($(st392))"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb390"
+echo "== db/tests/migration_0401_equipment_product_identity.sh"
+DB_NAME="$DB" PSQL="$PSQL" bash db/tests/migration_0401_equipment_product_identity.sh || fail=1
 $PSQL -q -d postgres -c "drop database if exists $DB"
 [ "$fail" = 0 ] && echo "Все тесты доступа прошли" || { echo "ЕСТЬ ПАДЕНИЯ"; exit 1; }

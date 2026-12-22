@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0400 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0401 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1216,6 +1216,43 @@ with m(migration, applied) as (values
         select from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
         where a.privilege_type='EXECUTE' and (a.grantor<>p.proowner or (a.grantee<>p.proowner and
           (a.grantee is distinct from (select oid from pg_catalog.pg_roles where rolname='authenticated') or a.is_grantable)))))
+  ), false)),
+  ('0401_equipment_product_identity', coalesce((
+    exists (select 1 from pg_class c where c.oid = to_regclass('public.equipment_products')
+      and c.relkind = 'r' and c.relrowsecurity
+      and not has_table_privilege('anon', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      and not has_table_privilege('authenticated', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      and not has_table_privilege('service_role', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      and not exists (select 1 from aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a where a.grantee = 0)
+      and not exists (select 1 from pg_policy p where p.polrelid = c.oid))
+    and (select count(*) from pg_constraint c where c.conrelid = to_regclass('public.equipment_products')
+      and ((c.contype = 'p' and pg_get_constraintdef(c.oid) = 'PRIMARY KEY (id)')
+        or (c.contype = 'u' and c.conname = 'equipment_products_club_key_unique' and pg_get_constraintdef(c.oid) = 'UNIQUE (club_id, catalog_key)')
+        or (c.contype = 'u' and c.conname = 'equipment_products_club_id_unique' and pg_get_constraintdef(c.oid) = 'UNIQUE (club_id, id)')
+        or (c.contype = 'f' and c.confrelid = to_regclass('public.clubs') and c.confdeltype = 'c'
+          and c.conkey = array[(select a.attnum from pg_attribute a where a.attrelid=c.conrelid and a.attname='club_id' and not a.attisdropped)]::smallint[]
+          and c.confkey = array[(select a.attnum from pg_attribute a where a.attrelid=c.confrelid and a.attname='id' and not a.attisdropped)]::smallint[]))) = 4
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.equipment_product_identity_sync()')
+      and p.prosecdef and p.prorettype = 'trigger'::regtype and p.proconfig = array['search_path=""']
+      and md5(p.prosrc) = 'e0b28f52d476a5842806ec6e0b224dda'
+      and not has_function_privilege('anon', p.oid, 'execute')
+      and not has_function_privilege('authenticated', p.oid, 'execute')
+      and not has_function_privilege('service_role', p.oid, 'execute')
+      and not exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0))
+    and exists (select 1 from pg_trigger t where t.tgrelid = to_regclass('public.equipment_catalog')
+      and t.tgname = 'equipment_product_identity_sync' and t.tgfoid = to_regprocedure('public.equipment_product_identity_sync()')
+      and not t.tgisinternal and t.tgenabled = 'O' and t.tgtype = 21
+      and t.tgattr::text = (select string_agg(a.attnum::text, ' ' order by case a.attname when 'club_id' then 0 else 1 end)
+        from pg_attribute a where a.attrelid = t.tgrelid and a.attname in ('club_id', 'kit') and not a.attisdropped))
+    and case when
+       (select count(*) from pg_attribute a where a.attrelid = to_regclass('public.equipment_products') and a.attnotnull and not a.attisdropped
+        and ((a.attname in ('id','club_id') and a.atttypid = 'uuid'::regtype) or (a.attname = 'catalog_key' and a.atttypid = 'text'::regtype))) = 3
+       and (select count(*) from pg_attribute a where a.attrelid = to_regclass('public.equipment_catalog') and not a.attisdropped
+        and ((a.attname = 'club_id' and a.atttypid = 'uuid'::regtype) or (a.attname = 'kit' and a.atttypid = 'text'::regtype))) = 2
+      then coalesce((xpath('/row/v/text()', query_to_xml(
+        'select not exists (select 1 from public.equipment_catalog c where not exists (select 1 from public.equipment_products p where p.club_id = c.club_id and p.catalog_key = c.kit)) as v',
+        false, true, '')))[1]::text = 'true', false)
+      else false end
   ), false))
 ),
 overrides(migration, status) as (
@@ -1251,6 +1288,12 @@ overrides(migration, status) as (
   union all select '0365_guardian_coverage', case
     when coalesce((select applied from m where migration = '0365_guardian_coverage'), false) then 'APPLIED'
     when exists (select from pg_catalog.pg_proc where pronamespace = 'public'::pg_catalog.regnamespace and proname = 'guardian_coverage') then 'UNKNOWN'
+    else 'NOT_APPLIED' end
+  union all select '0401_equipment_product_identity', case
+    when coalesce((select applied from m where migration='0401_equipment_product_identity'), false) then 'APPLIED'
+    when to_regclass('public.equipment_products') is not null
+      or to_regprocedure('public.equipment_product_identity_sync()') is not null
+      or exists (select 1 from pg_trigger t where t.tgrelid = to_regclass('public.equipment_catalog') and t.tgname = 'equipment_product_identity_sync') then 'UNKNOWN'
     else 'NOT_APPLIED' end
   union all select '0364_player_transfer_group', case
     when coalesce((select applied from m where migration='0364_player_transfer_group'),false) then 'APPLIED'
