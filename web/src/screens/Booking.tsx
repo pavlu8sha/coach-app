@@ -198,11 +198,11 @@ export default function Booking() {
     setBusy(null);
     if (res.error) {
       feedback('error');
-      const message = res.error.message;
-      setMsg(message.includes('session full') && fn === 'booking_signup'
+      const m = res.error.message;
+      setMsg(m.includes('session full') && fn === 'booking_signup'
         ? tr('Мест уже нет: последнее место заняли. Запись не состоялась.')
-        : err(message));
-      if (/session full|seat available|already booked|not in waitlist/.test(message)) {
+        : err(m));
+      if (/session full|seat available|already booked|not in waitlist/.test(m)) {
         setClash(null);
         await load();
       }
