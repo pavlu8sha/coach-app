@@ -15,6 +15,7 @@ import { Failure, Loading } from './Message';
 import { tariffFor } from './MonthPayments';
 import PlayerCard, { type CardPlayer } from './PlayerCard';
 import PlayerEdit, { type PlayerForm } from './PlayerEdit';
+import GuardianCoverage from './GuardianCoverage';
 import { tr } from '../i18n';
 
 interface ProfileRow { first_name: string | null; last_name: string | null; primary_position: string | null; jersey_number: number | null; jersey_team: string | null; jersey_season_start: string | null }
@@ -200,6 +201,9 @@ export default function Players({ memoScope }: { memoScope?: PlayerCardMemoScope
   }, [players, q, gid, status, years, onlyUnpaid, paid, subs, prices, groupName, groupById, month]);
 
   if (memoScope && !memoScope.active()) return null;
+  if (memoScope && nav.top.screen === 'guardian.coverage') {
+    return <GuardianCoverage back={() => nav.back()} isScopeActive={scopeActive} />;
+  }
   if (error) return <Failure title={tr('Не удалось загрузить игроков')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   if (!players) return <Loading title={tr('Игроки')} />;
   const done = () => {
@@ -247,6 +251,7 @@ export default function Players({ memoScope }: { memoScope?: PlayerCardMemoScope
       </div>
       <SearchInput value={q} onChange={setQ} placeholder={tr('Поиск: ФИ, ID, группа')} label={tr('Поиск игроков')} suggestions={q.trim().length >= 2 ? list.slice(0, 8).map(p => p.full_name) : []} />
       <div className="ks-toolbar">
+        {memoScope && <button type="button" className="ks-chip" onClick={() => nav.push('guardian.coverage')}>{tr('Привязки родителей')}</button>}
         <button type="button" className="ks-chip" onClick={() => setSheet(true)}>{count ? tr('Фильтры · {count}', { count }) : tr('Фильтры')}</button>
         <button type="button" className="ks-chip" aria-pressed={onlyUnpaid} onClick={() => setOnlyUnpaid(v => !v)}>{tr('Не оплатили')}</button>
       </div>

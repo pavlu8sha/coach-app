@@ -198,6 +198,10 @@ with m(migration, applied) as (values
     and to_regprocedure('public.fee_player_cascade_guard()') is not null
     and coalesce((select not has_table_privilege('authenticated', c.oid, 'delete') from pg_class c where c.oid = to_regclass('public.players')), false)
   ), false)),
+  -- #1209: 0180 содержит только REVOKE. Без стандартных выдач Supabase
+  -- все 30 запретов могут выполняться уже на 0149. APPLIED означает, что
+  -- целевые права выполнены; по ACL нельзя установить историю запуска файла.
+  -- Не подменяем проверку прав номером соседней миграции.
   ('0180_function_acl', coalesce((
     select bool_and(case when to_regprocedure('public.' || s) is null then false
                          else not has_function_privilege('anon', to_regprocedure('public.' || s), 'execute') end)
@@ -553,6 +557,18 @@ with m(migration, applied) as (values
     and not has_function_privilege('authenticated', to_regprocedure('public.fee_pay_request_run(uuid,text,uuid,uuid[],numeric,date,text,text)'), 'execute')
   ), false)),
   ('0285_consent_lawyer_v2_en', coalesce(case when exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'consent_versions' and column_name = 'coach_contacts') then (xpath('/row/v/text()', query_to_xml('select (select count(*) = 2 from public.consent_versions where version in (''lawyer-2026-11-v2'', ''lawyer-2026-11-v2-en'') and active and coach_contacts) as v', false, true, '')))[1]::text = 'true' end, false)),
+  ('0327_club_dues_home_branch', exists (
+    select 1 from pg_catalog.pg_proc p where p.oid = pg_catalog.to_regprocedure('public.club_dues_home_branch()')
+     and (select pg_catalog.count(*) from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='club_dues_home_branch')=1
+     and p.prokind='f' and p.prolang=(select oid from pg_catalog.pg_language where lanname='sql')
+     and not p.prosecdef and p.provolatile='s' and not p.proretset and not p.proisstrict
+     and p.proconfig=array['search_path=""'] and p.prorettype='pg_catalog.jsonb'::pg_catalog.regtype
+     and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13),''),'UTF8')),'hex')='74c6fa3e1666b9ba2c3dabe1108917b290a6f0b550c500da8777503654fa80e7'
+     and pg_catalog.has_function_privilege('authenticated',p.oid,'execute')
+     and not pg_catalog.has_function_privilege('anon',p.oid,'execute') and not pg_catalog.has_function_privilege('service_role',p.oid,'execute')
+     and not exists (select from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+       where a.privilege_type='EXECUTE' and (a.grantor<>p.proowner or (a.grantee<>p.proowner and
+         (a.grantee is distinct from (select oid from pg_catalog.pg_roles where rolname='authenticated') or a.is_grantable)))))),
   ('0286_club_dues', coalesce((
     to_regprocedure('public.club_dues()') is not null
     and has_function_privilege('authenticated', to_regprocedure('public.club_dues()'), 'execute')
@@ -1074,6 +1090,23 @@ with m(migration, applied) as (values
       and p.prosecdef and p.prosrc like '%public.tl_event_lock%' and p.prosrc like '%public.tl_legacy_admin_club%'
       and not has_function_privilege('anon', p.oid, 'execute'))
   ), false)),
+  ('0365_guardian_coverage', exists (
+    select from pg_catalog.pg_proc p where p.oid = pg_catalog.to_regprocedure('public.guardian_coverage()')
+      and (select pg_catalog.count(*) from pg_catalog.pg_proc
+        where pronamespace = 'public'::pg_catalog.regnamespace and proname = 'guardian_coverage') = 1
+      and p.prokind = 'f' and p.prosecdef and p.provolatile = 's' and not p.proretset and not p.proisstrict
+      and p.prolang = (select oid from pg_catalog.pg_language where lanname = 'plpgsql')
+      and p.proconfig = array['search_path=""'] and p.prorettype = 'pg_catalog.jsonb'::pg_catalog.regtype
+      and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc, pg_catalog.chr(13), ''), 'UTF8')), 'hex') = '63a9193c5995c977ed47b96b4e3505c9c564ac033817b5fa6e0d05ff50f20bbc'
+      and pg_catalog.has_function_privilege('authenticated', p.oid, 'execute')
+      and not pg_catalog.has_function_privilege('anon', p.oid, 'execute')
+      and not pg_catalog.has_function_privilege('service_role', p.oid, 'execute')
+      and not exists (
+        select from pg_catalog.aclexplode(coalesce(p.proacl, pg_catalog.acldefault('f', p.proowner))) a
+        where a.privilege_type = 'EXECUTE' and (a.grantor <> p.proowner or
+          (a.grantee <> p.proowner and (a.grantee is distinct from
+            (select oid from pg_catalog.pg_roles where rolname = 'authenticated') or a.is_grantable))))
+  )),
   ('0364_player_transfer_group', (
     (select count(*) from pg_catalog.pg_proc z where z.pronamespace='public'::pg_catalog.regnamespace
       and z.proname in ('player_transfer_group','player_save_group_checked')) = 2
@@ -1210,6 +1243,50 @@ with m(migration, applied) as (values
         select from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
         where a.privilege_type='EXECUTE' and (a.grantor<>p.proowner or (a.grantee<>p.proowner and
           (a.grantee is distinct from (select oid from pg_catalog.pg_roles where rolname='authenticated') or a.is_grantable)))))
+  ), false)),
+  ('0405_equipment_product_identity', coalesce((
+    exists (select 1 from pg_class c where c.oid = to_regclass('public.equipment_products')
+      and c.relkind = 'r' and c.relrowsecurity and not c.relforcerowsecurity
+      and not has_table_privilege('anon', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      and not has_table_privilege('authenticated', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      and not has_table_privilege('service_role', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      and not exists (select 1 from aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a where a.grantee = 0)
+      and not exists (select 1 from pg_policy p where p.polrelid = c.oid)
+      and not exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attnum > 0
+        and not a.attisdropped and coalesce(cardinality(a.attacl), 0) > 0))
+    and (select count(*) from pg_constraint c where c.conrelid = to_regclass('public.equipment_products') and c.convalidated
+      and ((c.contype = 'p' and pg_get_constraintdef(c.oid) = 'PRIMARY KEY (id)')
+        or (c.contype = 'u' and c.conname = 'equipment_products_club_key_unique' and pg_get_constraintdef(c.oid) = 'UNIQUE (club_id, catalog_key)')
+        or (c.contype = 'u' and c.conname = 'equipment_products_club_id_unique' and pg_get_constraintdef(c.oid) = 'UNIQUE (club_id, id)')
+        or (c.contype = 'f' and c.confrelid = to_regclass('public.clubs') and c.confdeltype = 'c'
+          and c.conkey = array[(select a.attnum from pg_attribute a where a.attrelid=c.conrelid and a.attname='club_id' and not a.attisdropped)]::smallint[]
+          and c.confkey = array[(select a.attnum from pg_attribute a where a.attrelid=c.confrelid and a.attname='id' and not a.attisdropped)]::smallint[]))) = 4
+    and exists (select 1 from pg_attrdef d join pg_attribute a on a.attrelid = d.adrelid and a.attnum = d.adnum
+      where d.adrelid = to_regclass('public.equipment_products') and a.attname = 'id' and not a.attisdropped
+      and pg_get_expr(d.adbin, d.adrelid) in ('gen_random_uuid()', 'pg_catalog.gen_random_uuid()'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.equipment_product_identity_sync()')
+      and p.proowner = (select c.relowner from pg_class c where c.oid = to_regclass('public.equipment_products'))
+      and p.prosecdef and p.prorettype = 'trigger'::regtype and p.proconfig = array['search_path=""']
+      and md5(p.prosrc) = 'e0b28f52d476a5842806ec6e0b224dda'
+      and not has_function_privilege('anon', p.oid, 'execute')
+      and not has_function_privilege('authenticated', p.oid, 'execute')
+      and not has_function_privilege('service_role', p.oid, 'execute')
+      and not exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0))
+    and exists (select 1 from pg_trigger t where t.tgrelid = to_regclass('public.equipment_catalog')
+      and t.tgname = 'equipment_product_identity_sync' and t.tgfoid = to_regprocedure('public.equipment_product_identity_sync()')
+      and not t.tgisinternal and t.tgenabled = 'O' and t.tgtype = 21
+      and t.tgqual is null and t.tgnargs = 0 and t.tgconstraint = 0
+      and t.tgattr::text = (select string_agg(a.attnum::text, ' ' order by case a.attname when 'club_id' then 0 else 1 end)
+        from pg_attribute a where a.attrelid = t.tgrelid and a.attname in ('club_id', 'kit') and not a.attisdropped))
+    and case when
+       (select count(*) from pg_attribute a where a.attrelid = to_regclass('public.equipment_products') and a.attnotnull and not a.attisdropped
+        and ((a.attname in ('id','club_id') and a.atttypid = 'uuid'::regtype) or (a.attname = 'catalog_key' and a.atttypid = 'text'::regtype))) = 3
+       and (select count(*) from pg_attribute a where a.attrelid = to_regclass('public.equipment_catalog') and not a.attisdropped
+        and ((a.attname = 'club_id' and a.atttypid = 'uuid'::regtype) or (a.attname = 'kit' and a.atttypid = 'text'::regtype))) = 2
+      then coalesce((xpath('/row/v/text()', query_to_xml(
+        'select not exists (select 1 from public.equipment_catalog c where not exists (select 1 from public.equipment_products p where p.club_id = c.club_id and p.catalog_key = c.kit)) as v',
+        false, true, '')))[1]::text = 'true', false)
+      else false end
   ), false))
 ),
 overrides(migration, status) as (
@@ -1242,6 +1319,16 @@ overrides(migration, status) as (
     when (select count(*) from pg_proc where pronamespace='public'::regnamespace and proname='coach_workspace') <> 0 then 'UNKNOWN'
     else 'NOT_APPLIED'
   end
+  union all select '0365_guardian_coverage', case
+    when coalesce((select applied from m where migration = '0365_guardian_coverage'), false) then 'APPLIED'
+    when exists (select from pg_catalog.pg_proc where pronamespace = 'public'::pg_catalog.regnamespace and proname = 'guardian_coverage') then 'UNKNOWN'
+    else 'NOT_APPLIED' end
+  union all select '0405_equipment_product_identity', case
+    when coalesce((select applied from m where migration='0405_equipment_product_identity'), false) then 'APPLIED'
+    when to_regclass('public.equipment_products') is not null
+      or to_regprocedure('public.equipment_product_identity_sync()') is not null
+      or exists (select 1 from pg_trigger t where t.tgrelid = to_regclass('public.equipment_catalog') and t.tgname = 'equipment_product_identity_sync') then 'UNKNOWN'
+    else 'NOT_APPLIED' end
   union all select '0410_payment_method_cash_guard', case
     when coalesce((select applied from m where migration='0410_payment_method_cash_guard'),false) then 'APPLIED'
     when pg_catalog.to_regprocedure('public.payment_set_method(uuid,text,text)') is not null

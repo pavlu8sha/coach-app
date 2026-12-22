@@ -17,7 +17,7 @@ const docs = read('db/ops/BACKUP.md');
 const scripts = [dump, restore];
 
 test('скрипты проходят bash -n', () => {
-  for (const f of ['db/ops/backup-pg-dump.sh', 'db/ops/backup-restore-check.sh', 'db/ops/backup-waiver-common.sh']) {
+  for (const f of ['db/ops/backup-pg-dump.sh', 'db/ops/backup-restore-check.sh', 'db/ops/backup-waiver-common.sh', 'db/ops/backup-owner-grants-common.sh']) {
     const r = spawnSync('bash', ['-n', path.join(ROOT, f)], { encoding: 'utf8' });
     assert.equal(r.status, 0, `${f}: ${r.stderr}`);
   }
@@ -192,12 +192,32 @@ test('проверка восстановления отклоняет откр�
 
 test('закрытый снимок 0351 использует строго три таблицы, тот же snapshot и шифрованный manifest', () => {
   assert.doesNotMatch(dump, /-n owner_private|--schema=owner_private/);
-  assert.deepEqual([...dump.matchAll(/--table=owner_private\.([a-z_]+)/g)].map(x => x[1]),
-    ['extra_waivers', 'own_visit_waivers', 'service_waiver_audit']);
-  assert.equal([...dump.matchAll(/--snapshot="\$snapshot"/g)].length, 2);
+  const privateTables = command => [...command.matchAll(/--table=owner_private\.([^\s]+)/g)].map(x => x[1]);
+  assert.deepEqual(privateTables(dump), ['grants', 'extra_waivers', 'own_visit_waivers', 'service_waiver_audit']);
+  const commands = Object.fromEntries([...dump.matchAll(/"\$PG_DUMP" "\$SUPABASE_DB_URL"[\s\S]*? -f "\$(owner_dump|waiver_dump|plain)"/g)].map(m=>[m[1],m[0]]));
+  assert.deepEqual(Object.keys(commands).sort(), ['owner_dump','plain','waiver_dump']);
+  assert.deepEqual(privateTables(commands.waiver_dump), ['extra_waivers','own_visit_waivers','service_waiver_audit']);
+  assert.deepEqual(privateTables(commands.owner_dump), ['grants']);
+  assert.deepEqual(privateTables(commands.plain), []);
+  for (const command of Object.values(commands)) assert.equal([...command.matchAll(/--snapshot="\$snapshot"/g)].length,1);
+  assert.equal([...dump.matchAll(/--snapshot="\$snapshot"/g)].length, 3);
   assert.match(dump, /begin isolation level repeatable read read only/);
   assert.match(dump, /waiver0351_sha256/);
   assert.match(restore, /waiver_main_markers/);
   assert.match(restore, /закрытая часть не подтверждена/);
   assert.ok(restore.indexOf('restore_section post-data "$dump"') < restore.indexOf('restore_section post-data "$waiver_dump"'));
+});
+
+test('0240 registry backup has exactly one approved private table and encrypted snapshot metadata', () => {
+  assert.match(dump,/owner_state="\$\(snapshot_sql "\$SCRIPT_DIR\/backup-owner-grants-state\.sql"/);
+  assert.match(dump,/--strict-names --table=owner_private\.grants -f "\$owner_dump"/);
+  assert.doesNotMatch(dump,/-n owner_private|--schema=owner_private/);
+  assert.match(dump,/ownergrants0240\.age\.partial/);
+  assert.match(dump,/ownergrants0240_helpers_sha256/);
+  assert.match(restore,/owner_toc_ok/);
+  assert.match(restore,/"\$owner_restored" = "PRESENT\|\$owner_rows"/);
+  const helpers=read('db/ops/backup-owner-grants-helpers.sql');
+  assert.deepEqual([...helpers.matchAll(/create function owner_private\.([a-z_]+)\(/g)].map(m=>m[1]).sort(),['grants_audit','grants_guard','grants_truncate_guard','is_owner','require_owner']);
+  assert.doesNotMatch(helpers,/create table|create function public\./);
+  assert.ok(restore.indexOf('restore_section data "$owner_dump"') < restore.indexOf('restore_section post-data "$owner_dump"'));
 });
