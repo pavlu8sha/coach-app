@@ -3343,6 +3343,7 @@ export const EN: Record<string, string> = {
   'Журнал оплат': 'Payment log',
   'Отмена оплаты': 'Cancel payment',
   'Внесено до начала учета': 'Paid before tracking started',
+  'Точная дата и способ оплаты не сохранились.': 'The exact date and payment method were not recorded.',
   'Оплата отменена': 'Payment cancelled',
   'Причина (для отмены оплаты и возврата)': 'Reason (for cancelling a payment or a refund)',
   'Сумма возврата, ₾': 'Refund amount, ₾',
