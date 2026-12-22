@@ -49,7 +49,7 @@ function ChildCard({ c, onProfile, onHomework }: { c: Child; onProfile: () => vo
   );
 }
 
-export default function Home({ isAdmin = false, onGuest }: { isAdmin?: boolean; onGuest?: () => void }) {
+export default function Home({ isAdmin = false, onGuest, onChangeRole }: { isAdmin?: boolean; onGuest?: () => void; onChangeRole?: () => void }) {
   const [children, setChildren] = useState<Child[] | null>(null);
   const [reqs, setReqs] = useState<Req[]>([]);
   const [pendingConsents, setPendingConsents] = useState<PendingConsent[]>([]); // подтверждено, но не принято согласие (0217)
@@ -184,7 +184,7 @@ export default function Home({ isAdmin = false, onGuest }: { isAdmin?: boolean; 
       );
     }
     if (pendingConsents.length && !showLink) return <ConsentAccept items={pendingConsents} onDone={refresh} />;
-    return <LinkOnboarding reqs={reqs} onApproved={refresh} onOpenStatus={openStatus} onGuest={onGuest} onRetry={refresh} checking={syncing} checks={checks} />;
+    return <LinkOnboarding reqs={reqs} onApproved={refresh} onOpenStatus={openStatus} onGuest={onGuest} onChangeRole={onChangeRole} onRetry={refresh} checking={syncing} checks={checks} />;
   }
   return (
     <main className="page">
