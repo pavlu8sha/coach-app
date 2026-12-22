@@ -1,9 +1,10 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import EventFees from './EventFees';
 
 // Условия приемки: docs/MATCH_FEE_AFTER_START_ACCEPTANCE.md (п. 10)
+const realNow = Date.now.bind(Date);
 const past = new Date(Date.now() - 3 * 3600_000).toISOString();
 const future = new Date(Date.now() + 3 * 3600_000).toISOString();
 function seed(row: Record<string, unknown>, rows: unknown[] = []) {
@@ -92,4 +93,49 @@ describe('взнос матча с подтверждением после на�
     expect(await screen.findByText(/Не удалось проверить состояние матча/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Назначить игравшим' })).toBeNull();
   });
+
+  // #887: часы устройства не решают, начался ли матч (docs/acceptance/match-887-server-start-time.md, п. 3, 5)
+  it('часы устройства спешат: по серверу матч еще не начался, формы «Назначить игравшим» нет', async () => {
+    seed({ fee: null, starts_at: future, lifecycle_status: 'published' });
+    fake.rpc.server_now = () => new Date(Date.now() - 5 * 3600_000).toISOString(); // сервер на 5 часов позади телефона
+    vi.spyOn(Date, 'now').mockImplementation(() => realNow() + 5 * 3600_000);
+    await open();
+    expect(screen.queryByRole('button', { name: 'Назначить игравшим' })).toBeNull();
+    expect(screen.getByText(/Укажите взнос в разделе «Состав и ответы»/)).toBeInTheDocument();
+  });
+
+  it('часы устройства отстают: по серверу матч начался, форма есть', async () => {
+    seed({ fee: null, starts_at: past, lifecycle_status: 'published' });
+    vi.spyOn(Date, 'now').mockImplementation(() => realNow() - 5 * 3600_000);
+    fake.rpc.server_now = () => new Date(realNow()).toISOString();
+    await open();
+    expect(screen.getByRole('button', { name: 'Назначить игравшим' })).toBeInTheDocument();
+    expect(fake.rpcCalls('server_now')).toHaveLength(1);
+  });
+
+  it('функции server_now нет (0358 не применена): как раньше, по часам устройства', async () => {
+    seed({ fee: null, starts_at: past, lifecycle_status: 'published' });
+    fake.rpc.server_now = () => ({ error: { code: 'PGRST202', message: 'Could not find the function public.server_now without parameters in the schema cache' } });
+    await open();
+    expect(screen.getByRole('button', { name: 'Назначить игравшим' })).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent('schema cache');
+  });
+
+  // замечания проверки PR #1342: часы сервера не задерживают экран, начало матча без перезагрузки
+  it('запрос часов сервера завис: взносы показываются сразу, по часам устройства', async () => {
+    seed({ fee: null, starts_at: past, lifecycle_status: 'published' }, [{ player_id: 'p1', full_name: 'Иванов Петр', group_name: 'U9', due: 20, paid: 0 }]);
+    fake.rpc.server_now = () => new Promise(() => {});
+    await open();
+    expect(await screen.findByText('Иванов Петр')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Назначить игравшим' })).toBeInTheDocument();
+  });
+
+  it('матч начинается, пока экран открыт: форма появляется без перезагрузки', async () => {
+    seed({ fee: null, starts_at: new Date(realNow() + 400).toISOString(), lifecycle_status: 'published' });
+    fake.rpc.server_now = () => new Date(realNow()).toISOString();
+    await open();
+    expect(screen.queryByRole('button', { name: 'Назначить игравшим' })).toBeNull();
+    expect(await screen.findByRole('button', { name: 'Назначить игравшим' }, { timeout: 2500 })).toBeInTheDocument();
+  });
 });
+
