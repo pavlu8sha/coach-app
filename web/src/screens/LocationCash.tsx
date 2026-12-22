@@ -21,7 +21,7 @@ export default function LocationCash({ locations }: { locations: string[] }) {
           </header>
         )}
       >
-        {sub === 'cash' ? <CashDesk discounts={false} /> : sub === 'issue' ? <LocationEquipment /> : <CashReport />}
+        {sub === 'cash' ? <CashDesk mainAdmin={false} /> : sub === 'issue' ? <LocationEquipment /> : <CashReport />}
       </SectionTabs>
     </>
   );

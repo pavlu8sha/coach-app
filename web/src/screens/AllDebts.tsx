@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { errMsg, fmtDate } from '../lib/coach';
-import { BRANCHES, branchOf } from '../lib/branches';
+import { canonicalLocation, useBranchNames } from '../lib/branches';
 import { statusLabel, statusTone } from '../lib/playerStatus';
 import { supabase } from '../lib/supabase';
 import { EmptyState, Pill } from '../ui/components';
@@ -44,8 +44,8 @@ export function dueTitle(r: DueRow): string {
   }
 }
 
-// location остается местом услуги; филиал определяется только по текущей группе.
-const branchOfRow = (r: DueRow) => branchOf(r.home_location) ?? NO_BRANCH;
+// location остается местом услуги; филиал определяется только по текущей группе, названия филиалов — из паспорта клуба.
+const branchOfRow = (r: DueRow, names: readonly string[]) => names.find(b => b === canonicalLocation(r.home_location ?? '')) ?? NO_BRANCH;
 const groupOfRow = (r: DueRow) => r.group_name ?? NO_GROUP;
 
 /** Итоги по направлениям: сумма остатка и число игроков. */
@@ -87,9 +87,10 @@ export default function AllDebts() {
   const [reload, setReload] = useState(0);
   const [kind, setKind] = useNavState('ad.kind', '');
   const [group, setGroup] = useNavState('ad.group', '');
+  const branchNames = useBranchNames();
   const [storedBranch, setBranch] = useNavState('ad.branch', '');
   // Старые названия филиалов распознаем; сохраненная площадка больше не фильтр.
-  const branch = storedBranch === NO_BRANCH ? NO_BRANCH : branchOf(storedBranch) ?? '';
+  const branch = storedBranch === NO_BRANCH ? NO_BRANCH : branchNames.find(b => b === canonicalLocation(storedBranch)) ?? '';
   const [open, setOpen] = useState<string | null>(null);
 
   useEffect(() => {
@@ -109,17 +110,17 @@ export default function AllDebts() {
     return () => { live = false; };
   }, [reload]);
 
-  const shown = useMemo(() => (rows ?? []).filter(r => (!kind || r.kind === kind) && (!group || groupOfRow(r) === group) && (!branch || branchOfRow(r) === branch)), [rows, kind, group, branch]);
+  const shown = useMemo(() => (rows ?? []).filter(r => (!kind || r.kind === kind) && (!group || groupOfRow(r) === group) && (!branch || branchOfRow(r, branchNames) === branch)), [rows, kind, group, branch, branchNames]);
   const players = useMemo(() => {
     const m = new Map<string, { id: string; name: string; status: string; group: string | null; branch: string; debt: number; items: DueRow[] }>();
     shown.forEach(r => {
-      const p = m.get(r.player_id) ?? { id: r.player_id, name: r.full_name, status: r.player_status, group: r.group_name, branch: branchOfRow(r), debt: 0, items: [] };
+      const p = m.get(r.player_id) ?? { id: r.player_id, name: r.full_name, status: r.player_status, group: r.group_name, branch: branchOfRow(r, branchNames), debt: 0, items: [] };
       p.debt += r.debt;
       p.items.push(r);
       m.set(r.player_id, p);
     });
     return [...m.values()].sort((a, b) => b.debt - a.debt || a.name.localeCompare(b.name));
-  }, [shown]);
+  }, [shown, branchNames]);
 
   if (error) return <Failure embedded title={tr('Все долги')} text={error} onRetry={() => { setError(null); setRows(null); setReload(n => n + 1); }} />;
   if (!rows) return <Loading title={tr('Все долги')} bar />;
@@ -142,7 +143,7 @@ export default function AllDebts() {
       </div>
       <select className="ks-select" aria-label={tr('Филиал')} value={branch} onChange={e => setBranch(e.target.value)}>
         <option value="">{tr('Все филиалы')}</option>
-        {BRANCHES.map(b => <option key={b} value={b}>{b}</option>)}
+        {branchNames.map(b => <option key={b} value={b}>{b}</option>)}
         <option value={NO_BRANCH}>{tr('Не определен')}</option>
       </select>
       {players.length === 0 ? (

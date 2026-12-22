@@ -34,6 +34,9 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
       -- Для этих функций допускаются только точные сигнатуры, не любые перегрузки.
       and not exists (select 1 from (values
         ('public.parents_roster_snapshot()'),
+        -- 0324 (#905): exact diary API signatures; guest admission wrapper stays dormant in stage A.
+        ('public.camp_diary_list()'), ('public.camp_diary_read(uuid)'), ('public.camp_diary_write(uuid,integer,uuid,text,jsonb)'),
+        ('public.camp_diary_family(uuid)'), ('public.camp_diary_consent(uuid,boolean)'), ('public.camp_diary_pending(uuid)'),
         ('public.coach_workspace(boolean)'),
         ('public.coach_today(text)'),
         ('public.coach_squad(uuid,uuid)'),
@@ -224,6 +227,17 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'schedule_day_change_preview', 'schedule_day_change_set', 'schedule_day_change_clear', 'schedule_day_changes_list',
         -- 0340 (#707): будущие записи игрока для формы ухода; только администратор (is_admin() внутри), без пользователя отказ 42501
         'player_exit_preview',
+        -- 0359 (#1236): паспорт клуба; чтение только своего клуба (club_event_current_club), запись только администратор своего клуба (is_admin(), expected_club), anon закрыт
+        'club_profile', 'club_profile_save',
+        -- 0363 (#1236 этап 3а): клуб пользователя и клуб родительской строки для политик club_isolation (политика вызывает их от имени authenticated); только чтение одного uuid, anon закрыт
+        'my_club', 'is_admin_of', 'club_of_player', 'club_of_group', 'club_of_camp', 'club_of_event', 'club_of_extra_session',
+        'club_of_ind_session', 'club_of_ind_template', 'club_of_match', 'club_of_order', 'club_of_tournament', 'club_of_points_ledger', 'club_of_user', 'club_of_audit',
+        -- 0367 (#1236 этап 3б): проверка «матч своего клуба» внутри функций матчей; только отказ 42501, данных не возвращает
+        'match_assert_club',
+        -- 0368 (#1236 этап 3в): проверка «сбор своего клуба» внутри функций сборов; только отказ 42501, данных не возвращает
+        'camp_assert_club',
+        -- 0376 (#1236 этап 3г): общая проверка «строка своего клуба» (экипировка и следующие пакеты); только отказ 42501
+        'assert_my_club',
         -- 0390: «Не придем»; предупреждает родитель с parent_access_ok, список дня видят администратор и тренер клуба (roster_access_ok внутри), без пользователя отказ 42501
         'training_absence_set', 'training_absence_days', 'group_absences_on_date',
         -- 0391: «Давно не были»; только администратор своего клуба (is_admin() и club_event_current_club внутри), только чтение

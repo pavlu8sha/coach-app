@@ -447,6 +447,18 @@ describe('первый вход: выбор роли и переход в гос
     expect(fullLogins()).toHaveLength(1);
   });
 
+  it.each([
+    ['no_club_invite', 'Откройте приглашение клуба'],
+    ['other_club', 'Аккаунт уже в другом клубе'],
+  ])('Э1/Э2: отказ входа %s — свой экран, без «Не получилось войти»', async (code, title) => {
+    fake.user = null;
+    vi.stubGlobal('Telegram', { WebApp: { initData: 'signed-init-data', initDataUnsafe: {}, ready: () => undefined, expand: () => undefined, themeParams: {} } });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: code }), { status: 403, headers: { 'Content-Type': 'application/json' } })));
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument();
+    expect(screen.queryByText('Не получилось войти')).toBeNull();
+  });
+
   it('строки профиля нет и восстановить вход нечем: ошибка профиля, а не первый вход', async () => {
     fake.db.users = [];
     render(<App />);

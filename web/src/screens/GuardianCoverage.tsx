@@ -3,6 +3,7 @@ import { tr } from '../i18n';
 import { sortGroups } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { BackNav } from '../ui/nav';
+import { useNavState } from '../nav';
 import { ListRow, Pill, SearchInput, Segmented } from '../ui/components';
 
 interface Group { id: string; name: string }
@@ -60,13 +61,15 @@ function TeamBlock({ team, visible, expanded }: { team: Team; visible: Player[];
 
 const standaloneScope = () => true;
 
-export default function GuardianCoverage({ back, isScopeActive = standaloneScope }: { back: () => void; isScopeActive?: () => boolean }) {
+export default function GuardianCoverage({ back, isScopeActive = standaloneScope, fromRequests = false }: { back: () => void; isScopeActive?: () => boolean; fromRequests?: boolean }) {
   const [teams, setTeams] = useState<Team[] | null>(null);
   const [error, setError] = useState(false);
   const [version, setVersion] = useState(0);
-  const [filter, setFilter] = useState<Filter>('all');
-  const [group, setGroup] = useState('');
-  const [search, setSearch] = useState('');
+  // State belongs to this one coverage navigation entry, not the Players list.
+  // No persistence: a child's search/name stays in memory only.
+  const [filter, setFilter] = useNavState<Filter>('coverage.filter', fromRequests ? 'missing' : 'all');
+  const [group, setGroup] = useNavState('coverage.group', '');
+  const [search, setSearch] = useNavState('coverage.search', '');
 
   useEffect(() => {
     let active = true;
@@ -83,7 +86,7 @@ export default function GuardianCoverage({ back, isScopeActive = standaloneScope
     }
     void load().catch(() => { if (active && isScopeActive()) setError(true); });
     return () => { active = false; };
-  }, [version, isScopeActive]);
+  }, [version, isScopeActive, setGroup]);
 
   const reload = () => {
     setTeams(null);
@@ -103,7 +106,7 @@ export default function GuardianCoverage({ back, isScopeActive = standaloneScope
   return (
     <main className="page guardian-coverage">
       <BackNav managed onBack={back} />
-      <h1>{tr('Привязки родителей')}</h1>
+      <h1>{fromRequests ? tr('Игроки · Привязки родителей') : tr('Привязки родителей')}</h1>
       {error ? <section className="ks-card">
         <p role="alert">{tr('Не удалось загрузить привязки родителей.')}</p>
         <button className="ks-btn" type="button" onClick={reload}>{tr('Повторить')}</button>

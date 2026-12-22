@@ -5,6 +5,7 @@ import { campSignupNotifyOn, useClubSettings } from '../lib/clubSettings';
 import { checkPdfFile, openCampDoc, uploadCampDoc } from '../lib/campDocs';
 import { supabase } from '../lib/supabase';
 import { telegramLink } from '../camp/publicCamp';
+import { useClub } from '../lib/clubProfile';
 import { EmptyState, ListRow, Pill, Segmented } from '../ui/components';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { Loading } from './Message';
@@ -168,6 +169,7 @@ function CopyLink({ url }: { url: string }) {
 }
 
 export function CampSettings({ camp, onPatched }: { camp: CampLite; onPatched: (p: Partial<CampLite>) => void }) {
+  const club = useClub();
   const [cap, setCap] = useState(camp.capacity === null ? '' : String(camp.capacity));
   const [slug, setSlug] = useState(camp.slug ?? '');
   const [seats, setSeats] = useState<number | null>(null);
@@ -198,6 +200,7 @@ export function CampSettings({ camp, onPatched }: { camp: CampLite; onPatched: (
   const capNum = cap.trim() === '' ? null : Number(cap);
   const capOk = capNum === null || (Number.isInteger(capNum) && capNum >= 1);
   const slugClean = slug.trim().toLowerCase();
+  const campLink = telegramLink(slugClean, club?.botUsername);
 
   const save = async () => {
     setBusy(true);
@@ -239,7 +242,9 @@ export function CampSettings({ camp, onPatched }: { camp: CampLite; onPatched: (
       {seats !== null && capNum !== null && <p className="muted" style={{ margin: '4px 0' }}>{tr('Свободно мест: {seats}', { seats })}</p>}
       <label className="field">{tr('Адрес публичной ссылки')}<input value={slug} maxLength={60} placeholder={tr('например, zima-2027')} onChange={e => setSlug(e.target.value)} /></label>
       <p className="muted" style={{ margin: '4px 0' }}>{tr('Короткое имя латиницей: оно становится концом ссылки ниже. Пусто: публичной ссылки нет.')}</p>
-      {slugClean && <CopyLink url={telegramLink(slugClean)} />}
+      {slugClean && (campLink
+        ? <CopyLink url={campLink} />
+        : <p className="muted" style={{ margin: '4px 0' }}>{tr('Ссылка появится, когда в «Настройки клуба» → «Паспорт клуба» указан бот Telegram.')}</p>)}
       {msg && <p className={msg.ok ? 'muted' : 'error'}>{msg.text}</p>}
       <button type="button" className="ks-btn" disabled={busy || !capOk} onClick={() => void save()}>{tr('Сохранить настройки')}</button>
 
