@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0395 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0397 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -464,6 +464,15 @@ with m(migration, applied) as (values
     and not has_function_privilege('anon', to_regprocedure('owner_private.cash_notify_event()'), 'execute')
     and exists (select 1 from pg_trigger where tgrelid = to_regclass('owner_private.cash_handovers') and tgname = 'cash_handover_notify_ins' and tgdeferrable and tginitdeferred)
     and exists (select 1 from pg_trigger where tgrelid = to_regclass('owner_private.cash_handovers') and tgname = 'cash_handover_notify_upd' and tgdeferrable and tginitdeferred)
+  ), false))
+,
+  ('0397_notify_switches_in_app', coalesce((
+    to_regprocedure('public.club_setting_history_key(text)') is not null
+    and (select position('equipment.notify_parent' in prosrc) > 0 and position('booking.notify' in prosrc) > 0 and position('schedule.notify' in prosrc) > 0
+                and position('equipment.digest' in prosrc) > 0 and position('equipment.notify_each' in prosrc) > 0 and position('camps.notify''' in prosrc) > 0
+                and position('cash.notify' in prosrc) > 0 and position('brand.color' in prosrc) > 0
+           from pg_proc where oid = to_regprocedure('public.club_setting_history_key(text)'))
+    and not has_function_privilege('authenticated', to_regprocedure('public.club_setting_history_key(text)'), 'execute')
   ), false))
 ,
   ('0326_cash_settlement', coalesce((
