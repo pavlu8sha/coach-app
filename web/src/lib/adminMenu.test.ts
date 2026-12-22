@@ -22,8 +22,8 @@ describe('нижняя панель администратора', () => {
     clubevents: 'События', ind: 'Индивид.', extra: 'Доп. занятия', content: 'Статьи', tlog: 'Учет трен.', points: 'Баллы', missed: 'Не были',
     payinfo: 'Реквизиты', club: 'Настройки', pstart: 'Старт баллов', pcheck: 'Сверка',
   };
-  it('короткие подписи: утвержденные 10 и «Не были» (0391), у остальных 14 разделов подписи нет', () => {
-    expect(SECTIONS).toHaveLength(25);
+  it('короткие подписи: утвержденные 10 и «Не были» (0391), у остальных 15 разделов подписи нет', () => {
+    expect(SECTIONS).toHaveLength(26);
     for (const s of SECTIONS) expect(s.shortLabel, s.id).toBe(SHORT[s.id]);
     expect(SECTIONS.filter(s => s.shortLabel)).toHaveLength(11);
   });
@@ -47,7 +47,7 @@ describe('нижняя панель администратора', () => {
   // Допустимые конфигурации панели: 24 выбираемых раздела («Меню» parseBar отбрасывает), от 1 до 4 пунктов, порядок не важен для набора
   it('все 12 950 допустимых наборов (1–4 из 24): панель = выбранные пункты + «Еще», подписи непустые и различаются, «Еще» последним', () => {
     const ids = SECTIONS.map(s => s.id).filter(id => id !== 'menu') as SectionId[];
-    expect(ids).toHaveLength(24);
+    expect(ids).toHaveLength(25);
     let total = 0;
     const check = (set: SectionId[]) => {
       total++;
@@ -67,6 +67,6 @@ describe('нижняя панель администратора', () => {
       for (let i = start; i < ids.length; i++) rec(i + 1, [...set, ids[i]]);
     };
     rec(0, []);
-    expect(total).toBe(12950);
+    expect(total).toBe(15275);
   });
 });

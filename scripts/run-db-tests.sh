@@ -63,7 +63,7 @@ DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0356_coach_today_club_match.sh || 
 # Пакет второго клуба (#1236: 0359-0363, 0367, 0368, 0376-0384, 0387) и зависящая от него 0388 пересоздают функции многих старых миграций.
 # Откат идёт от новых миграций к старым, поэтому откат старой миграции проверяется на базе без этого пакета;
 # откаты самого пакета проверяются ниже своими блоками.
-club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0388)_ ]]; }
+club_stack() { [[ "$1" =~ /(0359|036[01237]|0368|037[6-9]|038[0-4]|0387|0388|0421)_ ]]; }
 preflight_partial() {  # $1 метка, $2 шаблон пропускаемых файлов (egrep), остальные аргументы: ожидаемые NOT_APPLIED строки
   local label=$1 skip=$2; shift 2
   local pdb="${DB}_pre"
@@ -476,6 +476,7 @@ preflight_partial "без 0400" '0400_subscription_month_player_lock' 0400_subsc
 # 0368 добавляет проверку клуба в camp_broadcast_recipients из 0354, поэтому без 0354 пропускается вместе с ней.
 preflight_partial "без 0354" '0354_camp_broadcast_recipient_children|0368_club_isolation_camps' 0354_camp_broadcast_recipient_children
 preflight_partial "без 0355 и 0411" '0355_parents_roster_links|0411_coach_squad_read' 0355_parents_roster_links 0411_coach_squad_read
+preflight_partial "без 0421" '0421_club_owner_setup' 0421_club_owner_setup
 preflight_partial "без 0365" '0365_guardian_coverage' 0365_guardian_coverage
 # 0369 (#893, отмененные матчи вне сводки): на базе без нее строка 0369 дает NOT_APPLIED, preflight не падает.
 preflight_partial "без 0369" '0369_match_stats_not_cancelled' 0369_match_stats_not_cancelled
@@ -1391,6 +1392,8 @@ echo "== db/tests/concurrency_match_fee_set_started.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_match_fee_set_started.sh || fail=1
 echo "== db/tests/concurrency_match_fee_sync_pay_1352.sh"
 DB_NAME="$DB" PSQL="$PSQL" bash db/tests/concurrency_match_fee_sync_pay_1352.sh || fail=1
+echo "== db/tests/concurrency_club_owner_setup.sh"
+DB_NAME="$DB" PSQL="$PSQL" bash db/tests/concurrency_club_owner_setup.sh || fail=1
 echo "== db/tests/concurrency_payment_add.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_payment_add.sh || fail=1
 echo "== db/tests/concurrency_player_save.sh"
@@ -1484,6 +1487,20 @@ echo "== rollback 0359 (db/ops/rollback-0359-club-profile.sql)"
 st359() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0359_club_profile" {print $3}'; }
 st360() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0360_club_profile_short_logo" {print $3}'; }
 st362() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0362_club_invite_login" {print $3}'; }
+# Откат 0421 (группы и доступ из приложения): 0387 остается APPLIED; повторное применение и тест проходят. Затем 0421 снимается перед откатом 0387.
+st421() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0421_club_owner_setup" {print $3}'; }
+echo "== rollback 0421 (db/ops/rollback-0421-club-owner-setup.sql)"
+if [ "$(st421)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0421-club-owner-setup.sql >/dev/null 2>&1 \
+   && [ "$(st421)" = NOT_APPLIED ] \
+   && [ "$($PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' '$1 == "0387_second_club_launch" {print $3}')" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/migrations/0421_club_owner_setup.sql >/dev/null 2>&1 \
+   && [ "$(st421)" = APPLIED ] \
+   && out421=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/tests/rls_club_owner_setup_test.sql 2>&1) \
+   && ! printf '%s\n' "$out421" | grep -q '^not ok' && printf '%s\n' "$out421" | grep -q '^ok'; then
+  echo "ok - rollback 0421 вернул прежние функции, preflight NOT_APPLIED; повторное применение дает APPLIED и тест проходит"
+else echo "${out421:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0421 не отработал (0421=$(st421))"; fail=1; fi
+$PSQL -q -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/rollback-0421-club-owner-setup.sql >/dev/null 2>&1 || { echo "not ok - rollback 0421 перед откатом 0387"; fail=1; }
 # Откат 0388 (#828): гость не читает фото клуба, 0381 остается APPLIED; повторное применение снова APPLIED, тест проходит.
 # Затем 0388 снимается: ее политика держит колонку club_photos.club_id, которую убирает откат 0381.
 st388() { $PSQL -q -At -d "$DB" -f db/ops/preflight.sql | awk -F'|' -v m="$1" '$1 == m {print $3}'; }

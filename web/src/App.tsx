@@ -168,6 +168,13 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
     return [...all.filter(g => mine.has(g.id)), ...all.filter(g => !mine.has(g.id))];
   }, [available, assigned, adminReal, sortGroups]);
 
+  // «Группы» (0421): новая или измененная группа сразу видна в остальных разделах; сбой оставляет прежний список
+  const reloadGroups = useCallback(() => {
+    void Promise.resolve(supabase.from('groups').select('id, name').order('name')).then(r => {
+      if (actor.isCurrent(epoch) && !r.error) setAllGroups((r.data ?? []) as CoachGroup[]);
+    }, () => undefined);
+  }, [actor, epoch]);
+
   // в предпросмотре администратор «становится» выбранной ролью без детей и без групп
   const admin = adminReal && !preview;
   const hasKids = hasKidsReal && !preview;
@@ -486,8 +493,8 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
   }
   const screen =
     locAdmin && tab === 'cash' ? <LocationCash locations={locations} />
-    : admin && tab === 'more' ? <More groups={allGroups} mine={coachGroups} bar={bar} canOpenGuardianCoverage={Boolean(clubId)} onMenuChanged={() => setMenuKey(k => k + 1)} onPreview={startPreview} clubEventActor={{ id: uid, current: isTodayActorCurrent, signal: actor.signal() }} />
-    : admin && isSection(tab) ? <AdminSection key={tab} id={tab} groups={allGroups} mine={coachGroups} canOpenGuardianCoverage={Boolean(clubId)} onMenuChanged={() => setMenuKey(k => k + 1)} clubEventActor={{ id: uid, current: isTodayActorCurrent, signal: actor.signal() }} />
+    : admin && tab === 'more' ? <More groups={allGroups} mine={coachGroups} bar={bar} canOpenGuardianCoverage={Boolean(clubId)} onMenuChanged={() => setMenuKey(k => k + 1)} onGroupsChanged={reloadGroups} onPreview={startPreview} clubEventActor={{ id: uid, current: isTodayActorCurrent, signal: actor.signal() }} />
+    : admin && isSection(tab) ? <AdminSection key={tab} id={tab} groups={allGroups} mine={coachGroups} canOpenGuardianCoverage={Boolean(clubId)} onMenuChanged={() => setMenuKey(k => k + 1)} onGroupsChanged={reloadGroups} clubEventActor={{ id: uid, current: isTodayActorCurrent, signal: actor.signal() }} />
     : coach && tab === 'sessions' ? <CoachToday groups={coachGroups} journalGroups={allGroups.length ? allGroups : coachGroups} isActorCurrent={isTodayActorCurrent} actorId={uid} actorSignal={actor.signal()} />
     : admin && tab === 'sessions' ? <Sessions groups={allGroups.length ? allGroups : coachGroups} admin={admin} />
     : (admin || coach) && tab === 'cmatches' ? <CoachMatches groups={allGroups.length ? allGroups : coachGroups} admin={admin} allTeams={!admin} mine={coachGroups} />
