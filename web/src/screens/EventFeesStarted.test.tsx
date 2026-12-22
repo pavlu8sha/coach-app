@@ -114,7 +114,7 @@ describe('взнос матча с подтверждением после на�
     vi.spyOn(Date, 'now').mockImplementation(() => realNow() - 5 * 3600_000);
     fake.rpc.server_now = () => new Date(realNow()).toISOString();
     await open();
-    expect(screen.getByRole('button', { name: 'Назначить игравшим' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Назначить игравшим' })).toBeInTheDocument(); // ответ часов приходит после данных
     expect(fake.rpcCalls('server_now')).toHaveLength(1);
   });
 
