@@ -29,6 +29,8 @@ pgtool() { if [ -n "${PG_BIN:-}" ]; then echo "$PG_BIN/$1"; else echo "$1"; fi; 
 PG_DUMP="$(pgtool pg_dump)"; PSQL="$(pgtool psql)"; PG_RESTORE="$(pgtool pg_restore)"
 # shellcheck source=backup-waiver-common.sh
 . "$SCRIPT_DIR/backup-waiver-common.sh"
+# shellcheck source=backup-owner-grants-common.sh
+. "$SCRIPT_DIR/backup-owner-grants-common.sh"
 
 hash_file() {  # hash_file <путь>: печатает «<sha256>  <имя файла>»
   local d b; d="$(dirname "$1")"; b="$(basename "$1")"
@@ -88,7 +90,7 @@ weekly_lock=""
 weekly_base=""
 weekly_publishing=0
 weekly_committed=0
-parts=(waiver0351.age manifest.age dump.age)
+parts=(waiver0351.age ownergrants0240.age manifest.age dump.age)
 cleanup() {
   if [ -n "$snapshot_pid" ]; then exec 3>&-; wait "$snapshot_pid" 2>/dev/null || true; fi
   if [ -n "$work" ]; then rm -rf -- "$work"; fi
@@ -117,6 +119,7 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/kickstart-dump.XXXXXX")"
 chmod 700 "$work"
 plain="$work/$name.dump"
 waiver_dump="$work/$name.waiver0351"
+owner_dump="$work/$name.ownergrants0240"
 
 # Один read-only снимок для публичных флагов оплаты, приватных записей и manifest.
 # Экспортирующее соединение живет до конца всех читающих транзакций.
@@ -138,6 +141,25 @@ snapshot_sql() {
   "$PSQL" "$SUPABASE_DB_URL" -X -Atqw -v ON_ERROR_STOP=1 -v backup_snapshot="$snapshot" \
     -f "$work/import-snapshot.sql" -f "$1" -c commit
 }
+
+owner_state="$(snapshot_sql "$SCRIPT_DIR/backup-owner-grants-state.sql" 2>"$work/owner-state.log")" \
+  || die "не удалось проверить реестр прав 0240; копия не записана"
+owner_status=absent
+case "$owner_state" in
+  ABSENT) ;;
+  PRESENT\|*)
+    owner_rows="${owner_state#PRESENT|}"
+    valid_owner_rows "$owner_rows" || die "неверный формат контрольных сумм реестра 0240"
+    owner_status=present
+    "$PG_DUMP" "$SUPABASE_DB_URL" --snapshot="$snapshot" --format=custom --no-owner --compress=6 --lock-wait-timeout=15000 \
+      --strict-names --table=owner_private.grants -f "$owner_dump" \
+      || die "не удалось снять разрешенный реестр прав 0240; копия не записана"
+    owner_toc_ok "$owner_dump" || die "оглавление реестра 0240 не совпало с разрешенным составом"
+    owner_sha_line="$(hash_file "$owner_dump")"; owner_sha="${owner_sha_line%% *}"
+    owner_helper_sha_line="$(hash_file "$SCRIPT_DIR/backup-owner-grants-helpers.sql")"; owner_helper_sha="${owner_helper_sha_line%% *}"
+    ;;
+  *) die "реестр прав 0240 неполон или его права/состав изменены; копия не записана" ;;
+esac
 
 waiver_state="$(snapshot_sql "$SCRIPT_DIR/backup-waiver-state.sql")" \
   || die "не удалось проверить безопасный контур 0351; копия не записана"
@@ -168,6 +190,11 @@ echo "pg_dump: схемы public, auth, storage, cron, snap_* → $base.dump.age
 "$PG_RESTORE" -l "$plain" >"$work/main.toc" || die "pg_restore -l не читает дамп; копия не записана"
 [ -s "$plain" ] || die "дамп пустой"
 if waiver_main_private_schema "$work/main.toc"; then die "публичный дамп неожиданно содержит закрытую схему"; fi
+if owner_main_markers "$work/main.toc"; then
+  [ "$owner_status" = present ] || die "публичный дамп содержит 0240, но реестр прав отсутствует"
+else
+  [ "$owner_status" = absent ] || die "публичный дамп не содержит обязательный контур 0240"
+fi
 if waiver_main_markers "$work/main.toc"; then
   [ "$waiver_status" = present ] || die "в публичном дампе есть 0351, но закрытая часть отсутствует"
 else
@@ -184,6 +211,12 @@ sha="${sha_line%% *}"
   echo "# server_major: $server_major"
   echo "# dump: $name.dump"
   echo "# sha256: $sha"
+  echo "# ownergrants0240: $owner_status"
+  if [ "$owner_status" = present ]; then
+    echo "# ownergrants0240_sha256: $owner_sha"
+    echo "# ownergrants0240_rows: $owner_rows"
+    echo "# ownergrants0240_helpers_sha256: $owner_helper_sha"
+  fi
   echo "# waiver0351: $waiver_status"
   if [ "$waiver_status" = present ]; then
     echo "# waiver0351_sha256: $waiver_sha"
@@ -209,8 +242,14 @@ if [ "$waiver_status" = present ]; then
   age -r "$AGE_RECIPIENT" -o "$base.waiver0351.age.partial" "$waiver_dump" \
     || die "age не зашифровал разрешенные записи 0351; копия не записана"
   is_age "$base.waiver0351.age.partial" || die "компонент 0351 не в формате age; копия не записана"
-  mv "$base.waiver0351.age.partial" "$base.waiver0351.age"
 fi
+if [ "$owner_status" = present ]; then
+  age -r "$AGE_RECIPIENT" -o "$base.ownergrants0240.age.partial" "$owner_dump" \
+    || die "age не зашифровал реестр прав 0240; копия не записана"
+  is_age "$base.ownergrants0240.age.partial" || die "реестр 0240 не в формате age; копия не записана"
+fi
+if [ "$waiver_status" = present ]; then mv "$base.waiver0351.age.partial" "$base.waiver0351.age"; fi
+if [ "$owner_status" = present ]; then mv "$base.ownergrants0240.age.partial" "$base.ownergrants0240.age"; fi
 mv "$base.manifest.age.partial" "$base.manifest.age"
 mv "$base.dump.age.partial" "$base.dump.age"
 committed=1
@@ -222,7 +261,7 @@ rotate() {
   while IFS= read -r -d '' marker; do
     snap_base="${marker%.dump.age}"
     echo "$marker"
-    rm -f -- "$marker" "$snap_base.manifest.age" "$snap_base.waiver0351.age"
+    rm -f -- "$marker" "$snap_base.manifest.age" "$snap_base.waiver0351.age" "$snap_base.ownergrants0240.age"
   done < <(find "$dir" -maxdepth 1 -type f -name 'kickstart-*.dump.age' -mtime +"$days" -print0)
 }
 if [ "$BACKUP_KIND" = daily ]; then
@@ -243,6 +282,9 @@ if [ "$BACKUP_KIND" = daily ]; then
     done
     if [ "$waiver_status" = present ]; then
       [ -s "$base.waiver0351.age" ] || die "дневной компонент 0351 отсутствует, воскресный комплект не записан"
+    fi
+    if [ "$owner_status" = present ]; then
+      [ -s "$base.ownergrants0240.age" ] || die "дневной реестр 0240 отсутствует, воскресный комплект не записан"
     fi
     weekly_publishing=1
     for part in "${parts[@]}"; do
