@@ -45,6 +45,7 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         ('public.camp_diary_family(uuid)'), ('public.camp_diary_consent(uuid,boolean)'), ('public.camp_diary_pending(uuid)'),
         ('public.coach_workspace(boolean)'),
         ('public.coach_today(text)'),
+        ('public.coach_today_schedule(text)'),
         ('public.coach_squad(uuid,uuid)'),
         ('public.coach_history(date)'),
         -- 0385: только цвет клуба вошедшего, без остальных настроек.
@@ -93,6 +94,10 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         'points_consistency',
         -- 0120: занятие вне расписания (обычная и внеплановая); админ или тренер, проверка внутри
         'open_session_special',
+        -- 0422 (#1020): перенесённое и внеплановое занятие, кандидаты исходного дня; админ или тренер клуба группы, проверка внутри
+        'session_special_open', 'session_move_candidates',
+        -- 0422 доработка: перенос заранее, удаление и перепривязка; админ или тренер клуба группы, проверка внутри
+        'session_move_plan', 'session_special_delete', 'session_move_relink',
         -- 0041: название и тип турнира (без взносов); вызывается из match_tournaments() с правами пользователя
         'tournament_label',
         -- 0042: тренеры видят все группы; журнал тренировок без часов
