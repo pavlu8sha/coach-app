@@ -34,6 +34,7 @@ export interface SupabaseState {
   >;
   // tg-notify перед отправкой продлевает закрепление (renew_notifications, 0220)
   renewed: Array<{ id: string; token: string | null }>;
+  renewChats: Array<{ id: string; chat: number | null }>
   renewResults: boolean[];
   renewError: string | null;
   renewDelayMs: number;
@@ -76,6 +77,7 @@ function freshState(): SupabaseState {
     bookingError: null,
     finish: [],
     renewed: [],
+    renewChats: [],
     renewResults: [],
     renewError: null,
     renewDelayMs: 0,
@@ -192,11 +194,12 @@ export function createSupabaseFake() {
       return json(state.bookingResults[url.pathname.split("/").pop()!] ?? { ok: false, code: "error" });
     }
 
-    if (url.pathname === "/rest/v1/rpc/renew_notifications") {
+    if (url.pathname === "/rest/v1/rpc/renew_notifications_v2") {
       if (state.renewError) return postgrestError(state.renewError);
       if (state.renewDelayMs > 0) {
         await new Promise((resolve) => setTimeout(resolve, state.renewDelayMs));
       }
+      state.renewChats.push({ id: String(body?.i ?? ''), chat: (body?.expected_chat as number | null) ?? null });
       state.renewed.push({
         id: String(body?.i ?? ""),
         token: (body?.token as string | null) ?? null,

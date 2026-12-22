@@ -115,7 +115,21 @@ select camp_diary_consent(pg_temp.k(51),false);
 reset role;
 select is((select count(*) from diary.outbox),3::bigint,'one notification per publication and recipient');
 update notifications set claimed_at=now(),claim_token=pg_temp.k(87) where user_id=pg_temp.k(15) and kind='camp_diary';
-select is(renew_notifications((select notification from diary.outbox where recipient=pg_temp.k(15)),pg_temp.k(87)),false,'guest revoked before delivery');
+select is(renew_notifications((select notification from diary.outbox where recipient=pg_temp.k(15)),pg_temp.k(87)),false,'old worker cannot send diary');
+select is((select state from notifications where id=(select notification from diary.outbox where recipient=pg_temp.k(15))),'pending','old worker never changes diary state');
+select is(renew_notifications_v2((select notification from diary.outbox where recipient=pg_temp.k(15)),pg_temp.k(87),905015),false,'guest revoked before delivery');
+select is((select state from notifications where id=(select notification from diary.outbox where recipient=pg_temp.k(15))),'skipped','revoked guest diary terminally skipped');
+update notifications set claimed_at=now(),claim_token=pg_temp.k(87) where id in (select notification from diary.outbox where recipient=pg_temp.k(14));
+select is(renew_notifications_v2((select notification from diary.outbox where recipient=pg_temp.k(14) and version=1),pg_temp.k(89),905014),false,'wrong token cannot renew diary');
+select is(renew_notifications_v2((select notification from diary.outbox where recipient=pg_temp.k(14) and version=1),pg_temp.k(87),905014),true,'exact current claimed chat renews diary');
+update users set telegram_id=905114 where id=pg_temp.k(14);
+select is(renew_notifications_v2((select notification from diary.outbox where recipient=pg_temp.k(14) and version=2),pg_temp.k(87),905014),false,'changed Telegram chat refuses old claim');
+select is((select state from notifications where id=(select notification from diary.outbox where recipient=pg_temp.k(14) and version=2)),'skipped','changed chat terminally skipped');
+select is(renew_notifications_v2((select notification from diary.outbox where recipient=pg_temp.k(14) and version=2),pg_temp.k(87),905114),false,'changed chat not automatically retargeted');
+update users set telegram_id=905014 where id=pg_temp.k(14);
+select ok(not has_function_privilege('authenticated','public.renew_notifications_v2(uuid,uuid,bigint)','execute')
+ and not has_function_privilege('anon','public.renew_notifications_v2(uuid,uuid,bigint)','execute')
+ and has_function_privilege('service_role','public.renew_notifications_v2(uuid,uuid,bigint)','execute'),'v2 lease service-only');
 select is((select count(*) from diary.snapshots where participant=pg_temp.k(52)),0::bigint,'foreign participant never published');
 -- Inconsistent historical snapshot is not eligible even when the player id still matches.
 insert into diary.publications(camp,version,actor) values(pg_temp.k(20),99,pg_temp.k(11));
@@ -126,6 +140,8 @@ insert into public.notifications(id,user_id,kind,text,claimed_at,claim_token)
  values(pg_temp.k(88),pg_temp.k(14),'synthetic_other','Test only',now(),pg_temp.k(89));
 select is(public.renew_notifications(pg_temp.k(88),pg_temp.k(87)),false,'non-diary wrong token does not renew');
 select is(public.renew_notifications(pg_temp.k(88),pg_temp.k(89)),true,'non-diary correct token still renews');
+select is(public.renew_notifications_v2(pg_temp.k(88),pg_temp.k(87),null),false,'v2 ordinary wrong token remains false');
+select is(public.renew_notifications_v2(pg_temp.k(88),pg_temp.k(89),null),true,'v2 ordinary exact legacy semantics, no chat restriction');
 update player_guardians set consent_revoked_at=now() where user_id=pg_temp.k(14);
 set local role authenticated;
 select pg_temp.login(14);

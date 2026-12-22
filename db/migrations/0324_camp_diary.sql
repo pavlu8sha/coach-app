@@ -13,7 +13,7 @@ begin
  or pg_catalog.to_regclass('public.trainers') is null
  or pg_catalog.to_regclass('public.child_links') is null
  or not exists(select from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.renew_notifications(uuid,uuid)')
-   and p.prosecdef and pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10))=$old$
+   and p.prosecdef and p.proconfig=array['search_path=public'] and pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10))=$old$
 begin
   if i is null or token is null then return false; end if;
   update notifications set claimed_at = now()
@@ -256,22 +256,50 @@ begin
  from diary.outbox o where o.camp=c and o.version=v;
 end $$;
 
--- Перед отправкой бот продлевает аренду по токену. При отзыве не выдаем разрешение на отправку.
+-- 0220 generic lease remains unchanged for non-diary rows. The old worker
+-- cannot dispatch diary messages because it has no claimed-chat proof.
 create or replace function public.renew_notifications(i uuid,token uuid) returns boolean
-language plpgsql security definer set search_path='' as $$
+language plpgsql security definer set search_path=public as $$
 begin
  if i is null or token is null then return false; end if;
- update public.notifications n set state='skipped',last_error='diary access revoked'
- where n.id=i and n.kind='camp_diary' and n.state='pending' and n.claimed_at is not null and n.claim_token=token
- and not exists(select from diary.outbox o where o.notification=i and o.recipient=n.user_id
-     and diary.notify_allowed(o.camp,o.version,o.recipient));
- if found then return false; end if;
  update public.notifications set claimed_at=now()
- where id=i and state='pending' and claimed_at is not null and claim_token=token;
+ where id=i and state='pending' and claimed_at is not null and claim_token=token
+   and kind is distinct from 'camp_diary';
  return found;
 end $$;
 revoke all on function public.renew_notifications(uuid,uuid) from public,anon,authenticated,service_role;
 grant execute on function public.renew_notifications(uuid,uuid) to service_role;
+
+-- Server chooses the path using the queue row, never Edge's optional kind lookup.
+-- A diary send must target the exact current Telegram chat returned by claim;
+-- on mismatch or revoked access terminally skip that logical notification.
+create function public.renew_notifications_v2(i uuid,token uuid,expected_chat bigint) returns boolean
+language plpgsql security definer set search_path='' as $$
+declare v_recipient uuid;
+begin
+ if i is null or token is null then return false; end if;
+ if not exists(select from public.notifications n where n.id=i and n.kind='camp_diary') then
+   return public.renew_notifications(i,token);
+ end if;
+ select n.user_id into v_recipient from public.notifications n
+ where n.id=i and n.kind='camp_diary' and n.state='pending' and n.claimed_at is not null and n.claim_token=token
+ for update;
+ if not found then return false; end if;
+ if expected_chat is null or expected_chat<=0 or not exists(
+   select from public.users u where u.id=v_recipient and u.telegram_id=expected_chat
+ ) or not exists(
+   select from diary.outbox o where o.notification=i and o.recipient=v_recipient
+     and diary.notify_allowed(o.camp,o.version,o.recipient)
+ ) then
+   update public.notifications set state='skipped',last_error='diary access revoked or chat changed' where id=i;
+   return false;
+ end if;
+ update public.notifications set claimed_at=now()
+ where id=i and state='pending' and claimed_at is not null and claim_token=token;
+ return found;
+end $$;
+revoke all on function public.renew_notifications_v2(uuid,uuid,bigint) from public,anon,authenticated,service_role;
+grant execute on function public.renew_notifications_v2(uuid,uuid,bigint) to service_role;
 
 create function public.camp_diary_list() returns jsonb language sql stable security definer set search_path='' as $$
  select coalesce(jsonb_agg(jsonb_build_object('id',c.id,'name',c.name,'start',c.starts_on,'role',diary.role_for(c.id)) order by c.starts_on desc),'[]')

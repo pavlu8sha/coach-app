@@ -37,7 +37,13 @@ with m(migration, applied) as (values
     and exists(select from pg_proc where oid=to_regprocedure('diary.eligible(uuid,uuid)') and proconfig=array['search_path=""'])
     and exists(select from pg_proc where oid=to_regprocedure('diary.warning_summary(uuid)') and proconfig=array['search_path=""'])
     and exists(select from pg_proc p where p.oid=to_regprocedure('public.renew_notifications(uuid,uuid)')
-      and p.prosecdef and p.proconfig=array['search_path=""'] and p.prosrc like '%diary.notify_allowed%'
+      and p.prosecdef and p.proconfig=array['search_path=public']
+      and md5(replace(p.prosrc,chr(13)||chr(10),chr(10)))='735ac9600c10862d82cbe6fc4dac52af'
+      and has_function_privilege('service_role',p.oid,'execute') and not has_function_privilege('anon',p.oid,'execute')
+      and not has_function_privilege('authenticated',p.oid,'execute'))
+    and exists(select from pg_proc p where p.oid=to_regprocedure('public.renew_notifications_v2(uuid,uuid,bigint)')
+      and p.prosecdef and p.proconfig=array['search_path=""']
+      and md5(replace(p.prosrc,chr(13)||chr(10),chr(10)))='df3dd5e39bca5ad85d26636060582995'
       and has_function_privilege('service_role',p.oid,'execute') and not has_function_privilege('anon',p.oid,'execute')
       and not has_function_privilege('authenticated',p.oid,'execute'))
   ),false)),
@@ -1221,7 +1227,8 @@ overrides(migration, status) as (
     when coalesce((select applied from m where migration='0324_camp_diary'), false) then 'APPLIED'
     when to_regnamespace('diary') is not null
       or to_regprocedure('public.camp_diary_read(uuid)') is not null
-      or to_regprocedure('public.camp_diary_write(uuid,integer,uuid,text,jsonb)') is not null then 'UNKNOWN'
+      or to_regprocedure('public.camp_diary_write(uuid,integer,uuid,text,jsonb)') is not null
+      or to_regprocedure('public.renew_notifications_v2(uuid,uuid,bigint)') is not null then 'UNKNOWN'
     else 'NOT_APPLIED' end
   union all select '0364_player_transfer_group', case
     when coalesce((select applied from m where migration='0364_player_transfer_group'),false) then 'APPLIED'
