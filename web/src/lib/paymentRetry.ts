@@ -1,5 +1,6 @@
 import { supabase, SUPABASE_URL } from './supabase';
 import { tr } from '../i18n';
+import { CASH, TRANSFER, PAYMENT_CORRECTION } from './paymentMethods';
 
 const prefix = 'ks:retry:v1:';
 const settledTtl = 30 * 60 * 1000;
@@ -10,6 +11,10 @@ type Purpose = 'plain' | 'discount';
 export class RetryPurposeMismatch extends Error {
   constructor(readonly pending: Purpose) { super('pending retry uses a different purpose'); }
 }
+export class RetryLegacyMethodPending extends Error {
+  constructor() { super('pending retry uses a legacy payment method label'); }
+}
+export const legacyMethodPending = () => tr('Предыдущая попытка оплаты сохранена под другим названием способа. Новый платеж не отправлен. Сверьтесь с журналом; не повторяйте оплату до проверки.');
 export interface RetryTicket { key: string; actor: string; settle: () => boolean }
 export const discountPending = tr('Предыдущий платеж со скидкой не завершен. Вернитесь в «Прием оплат» и завершите скидку либо сверьтесь с журналом.');
 export const settledStorageWarning = tr('Запись подтверждена, но браузер не сохранил завершение попытки. Перед повтором сверьтесь с журналом.');
@@ -29,13 +34,15 @@ const newKey = (): string => {
 
 // Не сохраняем параметры, идентификаторы пользователя и игрока или комментарии.
 // Подтвержденный маркер можно удалить. Незавершенную операцию нельзя считать новой по возрасту.
+const validStamp = (stamp: string) => /^\d+$/.test(stamp) && Number.isSafeInteger(Number(stamp));
+const settledMarker = (value: string) => { const p = value.split(':'); return p.length === 3 && p[2] === 'settled' && validStamp(p[0]) && uuid.test(p[1]); };
 function prune(storage: Storage, now: number) {
   for (let i = storage.length - 1; i >= 0; i--) {
     const name = storage.key(i);
     if (!name?.startsWith(prefix)) continue;
     const value = storage.getItem(name);
     const parts = value?.split(':');
-    if (parts?.length === 3 && parts[2] === 'settled' && Number(parts[0]) <= now - settledTtl) storage.removeItem(name);
+    if (parts?.length === 3 && parts[2] === 'settled' && validStamp(parts[0]) && uuid.test(parts[1]) && Number(parts[0]) <= now - settledTtl) storage.removeItem(name);
   }
 }
 
@@ -48,8 +55,7 @@ function reserve(slot: string, actor: string, purpose: Purpose, existingOnly: bo
   prune(storage, now);
   let value = storage.getItem(slot);
   if (confirmed.has(slot) && confirmed.get(slot) !== value) confirmed.delete(slot);
-  const previous = value?.split(':');
-  if (confirmed.has(slot) || previous?.[2] === 'settled') {
+  if (confirmed.has(slot) || (value !== null && settledMarker(value))) {
     if (existingOnly) return null;
     value = null;
   }
@@ -61,7 +67,7 @@ function reserve(slot: string, actor: string, purpose: Purpose, existingOnly: bo
     confirmed.delete(slot);
   }
   const [stamp, key, savedPurpose = 'plain', extra] = value.split(':');
-  if (!Number.isSafeInteger(Number(stamp)) || !uuid.test(key) || (savedPurpose !== 'plain' && savedPurpose !== 'discount') || extra !== undefined) throw new Error('invalid retry key');
+  if (!validStamp(stamp) || !uuid.test(key) || (savedPurpose !== 'plain' && savedPurpose !== 'discount') || extra !== undefined) throw new Error('invalid retry key');
   if (existingOnly && savedPurpose !== purpose) return null;
   if (savedPurpose !== purpose) throw new RetryPurposeMismatch(savedPurpose);
   return { key, actor, settle: () => {
@@ -81,12 +87,35 @@ function reserve(slot: string, actor: string, purpose: Purpose, existingOnly: bo
 }
 
 export const plainPending = () => tr('Предыдущая попытка была обычным платежом. Повторите ее без скидки либо сверьтесь с журналом.');
-export const retryTicket = async (kind: 'payment_add' | 'camp_refund' | 'lead_submit_trial', fields: unknown[], purpose: Purpose = 'plain', existingOnly = false) => {
+type RetryKind = 'payment_add' | 'camp_refund' | 'lead_submit_trial';
+const slotFor = async (actor: string, kind: RetryKind, fields: unknown[]) => {
+  const bytes = new TextEncoder().encode(JSON.stringify([SUPABASE_URL, actor, kind, ...fields]));
+  const hash = await crypto.subtle.digest('SHA-256', bytes);
+  return prefix + Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('');
+};
+
+// The old English form used its translated labels as values. Only look up the exact alternate
+// fingerprint (both directions); never reuse its key with new parameters, clear it, or resend it.
+const legacyMethods = new Map<string, string>([[CASH, 'Cash'], ['Cash', CASH], [TRANSFER, 'Transfer'], ['Transfer', TRANSFER], [PAYMENT_CORRECTION, 'Correction'], ['Correction', PAYMENT_CORRECTION]]);
+const assertNoLegacyPending = (aliases: string[]) => {
+  for (const alias of aliases) {
+    const value = localStorage.getItem(alias);
+    if (value !== null && !settledMarker(value)) throw new RetryLegacyMethodPending();
+  }
+};
+export const retryTicket = async (kind: RetryKind, fields: unknown[], purpose: Purpose = 'plain', existingOnly = false) => {
   const { data, error } = await supabase.auth.getSession();
   const actor = data.session?.user.id;
   if (error || !actor) throw new Error('no session');
-  const bytes = new TextEncoder().encode(JSON.stringify([SUPABASE_URL, actor, kind, ...fields]));
-  const hash = await crypto.subtle.digest('SHA-256', bytes);
-  const slot = prefix + Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('');
-  return navigator.locks ? navigator.locks.request(slot, () => reserve(slot, actor, purpose, existingOnly)) : reserve(slot, actor, purpose, existingOnly);
+  const slot = await slotFor(actor, kind, fields);
+  const oldMethod = kind === 'payment_add' && typeof fields[3] === 'string' ? legacyMethods.get(fields[3]) : undefined;
+  const aliases = oldMethod ? [await slotFor(actor, kind, fields.map((field, i) => i === 3 ? oldMethod : field))] : [];
+  const reserveChecked = () => { assertNoLegacyPending(aliases); return reserve(slot, actor, purpose, existingOnly); };
+  if (!navigator.locks) return reserveChecked();
+  const lockSlots = [...new Set([slot, ...aliases])].sort();
+  const locks = navigator.locks;
+  const acquire = async (i: number): Promise<RetryTicket | null> => i === lockSlots.length
+    ? reserveChecked()
+    : locks.request(lockSlots[i], () => acquire(i + 1));
+  return acquire(0);
 };

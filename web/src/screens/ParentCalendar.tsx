@@ -7,6 +7,7 @@ import { loadMyChildren } from '../lib/myChildren';
 import { supabase } from '../lib/supabase';
 import { ChevronSvg, EmptyState } from '../ui/components';
 import { Failure, Loading } from './Message';
+import { AbsenceControl, absenceDate, useAbsenceDays } from './TrainingAbsence';
 import NoChildEmpty, { loadNoChildLink, type NoChildLink } from './NoChildEmpty';
 import { locale, tr } from '../i18n';
 
@@ -229,6 +230,14 @@ export default function ParentCalendar({ heading = true, onOpenCamp }: { heading
     return () => { cancelled = true; };
   }, [events]);
 
+  // «Не придем» (0390): только предстоящая групповая тренировка; дни и право менять считает сервер
+  const absence = useAbsenceDays(playerId, monthKey, keyOf(new Date(month.getFullYear(), month.getMonth() + 1, 0)));
+  const absenceOf = (event: CalendarEvent) => {
+    if (event.event_type !== 'training' || event.event_status !== 'upcoming' || !/^(schedule|session):/.test(event.event_id)) return null;
+    const day = absence.days.get(event.event_date);
+    return day && formatTime(day.starts_at) === formatTime(event.event_time) ? day : null;
+  };
+
   const eventTime = (event: CalendarEvent) => formatTime(event.event_time) ?? matchTimes.get(event.event_id.replace(/^match:/, '')) ?? null;
 
   const matchLabel = (eventId: string) => matchLabels.get(eventId.replace(/^match:/, '')) ?? tr('Матч');
@@ -339,6 +348,7 @@ export default function ParentCalendar({ heading = true, onOpenCamp }: { heading
               const id = camp?.[2] === selectedDate ? camp[1] : null;
               const open = id && onOpenCamp ? () => onOpenCamp(id, playerId, selectedDate) : undefined;
               const Card = open ? 'button' : 'article';
+              const away = absenceOf(event);
               return (
                 <Card key={event.event_id} {...(open ? { type: 'button' as const, onClick: open, 'aria-label': event.title } : {})}
                   className={open ? 'family-calendar-event family-calendar-open' : 'family-calendar-event'}>
@@ -351,12 +361,19 @@ export default function ParentCalendar({ heading = true, onOpenCamp }: { heading
                           (event.event_type === 'match' ? matchLabel(event.event_id) : tr('Тренировка'))}
                       </span>
                     </span>
-                    <span className="family-calendar-status">{statusLabel(event)}</span>
+                    <span className="family-calendar-status">{away?.absent ? tr('Не придем') : statusLabel(event)}</span>
                     {open && <span className="ks-chev family-calendar-arrow" aria-hidden="true" />}
                   </span>
+                  {away?.absent && away.until && away.until > away.day && <p className="muted" style={{ margin: '8px 0 0' }}>{tr('Не придем до {x} включительно', { x: absenceDate(away.until) })}</p>}
+                  {away && <AbsenceControl key={`${playerId}|${away.day}`} playerId={playerId} childName={children.find(c => c.id === playerId)?.name ?? tr('Ребенок')} day={away} onChanged={absence.reload} />}
                 </Card>
               );
             })}
+            {absence.failed && selectedEvents.some(e => e.event_type === 'training' && e.event_status === 'upcoming') && (
+              <p className="error" role="alert" style={{ margin: 0 }}>
+                {tr('Не удалось проверить предупреждения о пропуске.')} <button type="button" className="ks-link" onClick={absence.reload}>{tr('Повторить')}</button>
+              </p>
+            )}
           </div>
         ) : additions?.scope !== scope ? <Loading rows={1} /> : additions.error ? null : (
           <EmptyState icon="calendar" title={tr('На этот день событий нет')} text={tr('Выбери другую дату или перейди к следующему месяцу.')} />

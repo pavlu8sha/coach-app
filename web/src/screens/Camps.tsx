@@ -1,8 +1,11 @@
+import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
+import { SectionTabs } from '../ui/SectionTabs';
+import { useGroupOrder } from '../lib/groupOrder';
 import { retryUnavailable } from '../lib/paymentRetry';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { useEffect, useState } from 'react';
 import { useDirtyGuard, useDirtySignature } from '../nav';
-import { coachError, fmtDate, groupByGroupName, playerTeam, today } from '../lib/coach';
+import { coachError, fmtDate, playerTeam, today } from '../lib/coach';
 import { seasonStart } from '../lib/seasonStats';
 import { campAttention, netPaid } from '../lib/campAttention';
 import { firstRegistered, registeredLabel, registeredMs, sortByRegistered, type RegEvent, type RegOrder } from '../lib/campRegistered';
@@ -30,7 +33,6 @@ interface Part {
 
 const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
 const num = (s: string) => Number(s.replace(',', '.'));
-const METHODS = ['Наличные', 'Перевод']; // значения из базы, подпись через tr()
 const KIND: Record<Pay['kind'], string> = { booking: tr('Бронь'), payment: tr('Оплата'), refund: tr('Возврат') };
 const errText = (m: string) =>
   m.includes('camp full') ? tr('На сборе нет свободных мест.') : m.includes('capacity below registered') ? tr('Лимит не может быть меньше числа подтвержденных участников.') : m.includes('already registered') ? tr('Уже записан на этот сбор.') : m.includes('not a guest') ? tr('Имя и контакт правятся только у гостя.') : m.includes('already cancelled') ? tr('Этот платеж уже отменен.') : m.includes('not cancellable') ? tr('Этот платеж отменить нельзя.') : m.includes('paid below zero') ? tr('Отмена увела бы оплату ниже нуля.') :
@@ -132,6 +134,7 @@ function CampForm({ camp, onBack, onDone }: { camp: Camp | null; onBack: () => v
 type Tab = 'people' | 'apps' | 'tariffs' | 'settings' | 'docs' | 'broadcasts' | 'list' | 'budget';
 
 function CampView({ camp, campIndex, onBack, onEdit, onPatched }: { camp: Camp; campIndex: number; onBack: () => void; onEdit: () => void; onPatched: (p: Partial<Camp>) => void }) {
+  const { groupByGroupName } = useGroupOrder();
   const nav = useNav();
   const owner = useIsOwner(); // вкладка «Бюджет» (#269, шаг 4а): только если сервер подтвердил роль владельца
   const [tab, setTab] = useNavState<Tab>('camp.tab', 'people', { entry: campIndex, persist: { kind: 'enum', values: ['people', 'apps', 'tariffs', 'settings', 'docs', 'broadcasts', 'list', 'budget'] } });
@@ -177,13 +180,13 @@ function CampView({ camp, campIndex, onBack, onEdit, onPatched }: { camp: Camp; 
       <p className="muted">{fmtDate(camp.starts_on)} — {fmtDate(camp.ends_on)}{camp.location ? ` · ${camp.location}` : ''}{camp.booking_fee ? tr(' · бронь {x}', { x: gel(camp.booking_fee) }) : ''}</p>
       <button type="button" className="ks-btn secondary" onClick={onEdit}>{tr('Данные сбора')}</button>
       <div style={{ height: 10 }} />
-      <Segmented label={tr('Раздел')} value={tab} onChange={setTab} items={[{ value: 'people', label: tr('Участники') }, { value: 'apps', label: tr('Заявки') }, { value: 'tariffs', label: tr('Тарифы') }, { value: 'settings', label: tr('Настройки') }, { value: 'docs', label: tr('Документы') }, { value: 'broadcasts', label: tr('Рассылки') }, { value: 'list', label: tr('Список') }, ...(owner ? [{ value: 'budget' as Tab, label: tr('Бюджет') }] : [])]} />
+      <SectionTabs label={tr('Раздел')} value={tab} onChange={setTab} items={[{ value: 'people', label: tr('Участники') }, { value: 'apps', label: tr('Заявки') }, { value: 'tariffs', label: tr('Тарифы') }, { value: 'settings', label: tr('Настройки') }, { value: 'docs', label: tr('Документы') }, { value: 'broadcasts', label: tr('Рассылки') }, { value: 'list', label: tr('Список') }, ...(owner ? [{ value: 'budget' as Tab, label: tr('Бюджет') }] : [])]}>
       {tab === 'budget' && owner ? <OwnerBudget kind="camp" id={camp.id} /> : tab === 'apps' ? <CampApplications camp={camp} /> : tab === 'settings' ? <CampSettings camp={camp} onPatched={onPatched} /> : tab === 'docs' ? <CampDocuments camp={camp} /> : tab === 'broadcasts' ? <CampBroadcasts camp={camp} /> : tab === 'tariffs' ? <Tariffs camp={camp} tariffs={tariffs} onChanged={refresh} /> : !parts ? <Loading /> : tab === 'list' ? <ListText parts={reg} /> : (
         <>
           <p className="muted" style={{ margin: '10px 0' }}>{tr('Записано: {regN} · оплачено {x} из {x2}', { regN: reg.length, x: gel(paid), x2: gel(owed) })}</p>
           <button type="button" className="ks-btn" onClick={() => nav.push('camp.add')} disabled={tariffs.filter(t => t.active).length === 0}>{tariffs.some(t => t.active) ? tr('Записать игрока') : tr('Сначала добавьте тариф')}</button>
           <Attention camp={camp} parts={parts} onOpen={id => nav.push('camp.part', { id })} />
-          {parts.length > 1 && <Segmented label={tr('Порядок')} value={order} onChange={setOrder} items={[{ value: 'group', label: tr('По группам') }, { value: 'new', label: tr('Сначала новые') }, { value: 'old', label: tr('Сначала старые') }]} />}
+          {parts.length > 1 && <Segmented mode="filter" label={tr('Порядок')} value={order} wrap onChange={setOrder} items={[{ value: 'group', label: tr('По группам') }, { value: 'new', label: tr('Сначала новые') }, { value: 'old', label: tr('Сначала старые') }]} />}
           {parts.length === 0 ? <EmptyState icon="users" title={tr('Пока никого')} /> : order !== 'group' ? (
             <div className="ks-group ks-group-spaced">
               {sortByRegistered(parts, order, regMs, nameOf).map(p => (
@@ -202,6 +205,7 @@ function CampView({ camp, campIndex, onBack, onEdit, onPatched }: { camp: Camp; 
           ))}
         </>
       )}
+      </SectionTabs>
     </main>
   );
 }
@@ -343,7 +347,7 @@ function AddPart({ camp, tariffs, taken, onBack, onDone }: { camp: Camp; tariffs
     <main className="page">
       <BackNav onBack={onBack} managed />
       <h1>{tr('Записать на сбор')}</h1>
-      <Segmented label={tr('Кого записать')} value={who} onChange={setWho} items={[{ value: 'player', label: tr('Игрок клуба') }, { value: 'guest', label: tr('Гость') }]} />
+      <Segmented mode="filter" label={tr('Кого записать')} value={who} onChange={setWho} items={[{ value: 'player', label: tr('Игрок клуба') }, { value: 'guest', label: tr('Гость') }]} />
       {who === 'guest' ? (
         <>
           <p className="muted" style={{ margin: '10px 0' }}>{tr('Гость не заводится как игрок клуба: достаточно имени и контакта.')}</p>
@@ -485,7 +489,7 @@ function PartView({ part, camp, tariffs, others, onBack }: { part: Part; camp: C
             <label className="field">{tr('Сумма возврата, ₾')}<input inputMode="decimal" value={refundAmount} onChange={e => setRefundAmount(e.target.value)} /></label>
             <label className="field">{tr('Дата возврата')}<input type="date" value={refundDate} max={today()} onChange={e => setRefundDate(e.target.value)} /></label>
           </div>
-          <label className="field">{tr('Способ возврата')}<select value={refundMethod} onChange={e => setRefundMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option>{METHODS.map(m => <option key={m} value={m}>{tr(m)}</option>)}</select></label>
+          <label className="field">{tr('Способ возврата')}<select value={refundMethod} onChange={e => setRefundMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option><PaymentMethodOptions /></select></label>
           <label className="field">{tr('Комментарий к возврату')}<input value={refundNote} maxLength={120} onChange={e => setRefundNote(e.target.value)} /></label>
           <button type="button" className="ks-btn secondary" disabled={busy === 'refund' || !refundMethod || refundAmount.trim() === '' || Number.isNaN(num(refundAmount)) || num(refundAmount) <= 0 || !refundDate} onClick={() => void refund()}>{tr('Оформить возврат')}</button>
         </>
@@ -500,11 +504,11 @@ function PartView({ part, camp, tariffs, others, onBack }: { part: Part; camp: C
         </>
       )}
       <h3>{tr('Внести платеж')}</h3>
-      <Segmented label={tr('Вид')} value={kind} onChange={setKind} items={[{ value: 'booking', label: tr('Бронь') }, { value: 'payment', label: tr('Оплата') }]} />
+      <Segmented mode="filter" label={tr('Вид')} value={kind} onChange={setKind} items={[{ value: 'booking', label: tr('Бронь') }, { value: 'payment', label: tr('Оплата') }]} />
       <label className="field">{tr('Сумма, ₾')}<input inputMode="decimal" value={payAmount} onChange={e => setPayAmount(e.target.value)} /></label>
       <div className="two">
         <label className="field">{tr('Дата')}<input type="date" value={date} max={today()} onChange={e => setDate(e.target.value)} /></label>
-        <label className="field">{tr('Способ')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option>{METHODS.map(m => <option key={m} value={m}>{tr(m)}</option>)}</select></label>
+        <label className="field">{tr('Способ')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option><PaymentMethodOptions /></select></label>
       </div>
       <button type="button" className="ks-btn" disabled={busy === 'pay' || !method || payAmount.trim() === '' || Number.isNaN(num(payAmount)) || num(payAmount) <= 0} onClick={() => void recordPay()}>{tr('Записать платеж')}</button>
 

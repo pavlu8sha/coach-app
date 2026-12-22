@@ -3,6 +3,8 @@ import { supabase } from '../lib/supabase';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { errMsg } from '../lib/coach';
 import { tr } from '../i18n';
+import { splitCoaches, trainerLabel, useTrainerOptions, type TrainerOption } from '../lib/trainerOptions';
+import TrainerNamesError from '../ui/TrainerNamesError';
 
 export interface SlotForm { id?: string; weekday: number; starts_at: string; ends_at: string | null; location: string | null; kind: string; coaches: string | null }
 
@@ -13,6 +15,7 @@ const hm = (t: string | null) => (t ? t.slice(0, 5) : '');
 export default function SlotEdit({ groupId, initial, onDone, onCancel }: { groupId: string; initial: SlotForm; onDone: () => void; onCancel: () => void }) {
   const { ask, dialog: confirmDialog } = useConfirm();
   const [f, setF] = useState<SlotForm>({ ...initial, starts_at: hm(initial.starts_at), ends_at: hm(initial.ends_at) || null });
+  const names = useTrainerOptions();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -68,10 +71,15 @@ export default function SlotEdit({ groupId, initial, onDone, onCancel }: { group
         {tr('Тип')}
         <input value={f.kind} onChange={e => setF({ ...f, kind: e.target.value })} placeholder={tr('Групповая')} />
       </label>
-      <label className="field">
-        {tr('Тренеры')}
-        <input value={f.coaches ?? ''} onChange={e => setF({ ...f, coaches: e.target.value })} />
-      </label>
+      {names.error && <TrainerNamesError text={names.error} onRetry={names.retry} />}
+      {names.options === null ? (
+        <label className="field">
+          {tr('Тренеры')}
+          <input value={f.coaches ?? ''} onChange={e => setF({ ...f, coaches: e.target.value })} />
+        </label>
+      ) : (
+        <CoachPick value={f.coaches} groupId={groupId} options={names.options} onChange={coaches => setF({ ...f, coaches })} />
+      )}
       {error && <p className="error">{error}</p>}
       <div className="ks-btns">
         <button className="ks-btn" disabled={busy} onClick={save}>
@@ -87,6 +95,29 @@ export default function SlotEdit({ groupId, initial, onDone, onCancel }: { group
         )}
       </div>
       {confirmDialog}
+    </div>
+  );
+}
+
+// Тренеры группы стоят первыми, остальные доступны ниже. Имя, которого нет в списке (архив, старая запись), остается, пока его не снимут.
+function CoachPick({ value, groupId, options, onChange }: { value: string | null; groupId: string; options: TrainerOption[] | undefined; onChange: (v: string | null) => void }) {
+  const [kept] = useState(() => splitCoaches(value));
+  const picked = splitCoaches(value);
+  const own = (options ?? []).filter(o => o.groups.includes(groupId)).map(o => o.name);
+  const all = [...new Set([...own, ...kept, ...(options ?? []).map(o => o.name)])];
+  return (
+    <div role="group" aria-label={tr('Тренеры')} style={{ marginBottom: 12 }}>
+      <p className="ks-label">{tr('Тренеры')}</p>
+      <div className="ks-actions" style={{ flexWrap: 'wrap' }}>
+        {all.map(n => {
+          const on = picked.includes(n);
+          return (
+            <button type="button" key={n} className={on ? 'ks-btn sm' : 'ks-btn secondary sm'} aria-pressed={on}
+              onClick={() => onChange((on ? picked.filter(x => x !== n) : [...picked, n]).join(', ') || null)}>{trainerLabel(n, options)}</button>
+          );
+        })}
+      </div>
+      {options && all.length === 0 && <p className="muted">{tr('Тренеров пока нет. Добавьте карточку: Еще → Тренеры → Реестр.')}</p>}
     </div>
   );
 }

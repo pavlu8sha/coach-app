@@ -34,7 +34,7 @@ button.ks-row.selected { border-color: var(--ks-primary); box-shadow: 0 0 0 1px 
 .ks-pill.primary { background: var(--ks-primary-subtle); color: var(--ks-primary); }
 
 /* Кнопки */
-.ks-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 18px; border-radius: var(--ks-radius-card); border: 0; font: 700 15px var(--ks-font); background: var(--ks-primary); color: var(--ks-on-primary); cursor: pointer; width: 100%; }
+.ks-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 18px; border-radius: var(--ks-radius-card); border: 0; font: 700 15px var(--ks-font); background: var(--ks-fill); color: var(--ks-on-fill); cursor: pointer; width: 100%; }
 .ks-btn.secondary { background: var(--ks-surface); color: var(--ks-primary); border: 1px solid var(--ks-border); }
 .ks-btn:disabled { opacity: 0.55; cursor: default; }
 .ks-btn:focus-visible { outline: 3px solid var(--ks-primary); outline-offset: 1px; }
@@ -72,26 +72,26 @@ button.ks-row.selected { border-color: var(--ks-primary); box-shadow: 0 0 0 1px 
 .ks-row:has(.ks-more-menu), .ks-card:has(.ks-more-menu), .page > :has(.ks-more-menu) { position: relative; z-index: 50; }
 .ks-seg button:disabled { opacity: 0.5; cursor: not-allowed; }
 .ks-seg button:disabled:active { transform: none; filter: none; }
-.ks-seg button[aria-selected='true'], .ks-seg button[aria-pressed='true'] { background: var(--ks-primary); color: var(--ks-on-primary); }
+.ks-seg button[aria-selected='true'], .ks-seg button[aria-pressed='true'] { background: var(--ks-fill); color: var(--ks-on-fill); }
 
-.ks-seg button[aria-pressed]:focus-visible { outline: 2px solid var(--ks-primary); outline-offset: -3px; }
-.ks-seg button[aria-pressed='true']:focus-visible { outline-color: var(--ks-on-primary); }
+.ks-seg[role="group"] button:focus-visible { outline: 2px solid var(--ks-primary); outline-offset: -3px; }
+.ks-seg button[aria-pressed='true']:focus-visible { outline-color: var(--ks-on-fill); }
 
 /* Тумблер (role=switch) в строке с подписью */
 .ks-switch-row { cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: var(--ks-tap); padding: 0 14px; border: 1px solid var(--ks-border-strong); border-radius: var(--ks-radius); background: var(--ks-surface); font-weight: 700; font-size: 14px; }
 .ks-switch { position: relative; flex: none; width: 46px; height: 26px; padding: 0; border: 0; border-radius: 13px; background: var(--ks-neutral-fill); cursor: pointer; }
 .ks-switch span { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
 .ks-switch[aria-checked='true'] { background: var(--ks-primary); }
-.ks-switch[aria-checked='true'] span { transform: translateX(20px); }
+.ks-switch[aria-checked='true'] span { background: var(--ks-knob); transform: translateX(20px); }
 .ks-switch:focus-visible { outline: 3px solid var(--ks-primary); outline-offset: 2px; }
 
 /* Выбор одного режима как .ks-seg, но нативная радиогруппа (тема, #1291): кружок скрыт, фокус и выбор — на подписи */
 .ks-seg-radio label { display: flex; min-width: 0; position: relative; cursor: pointer; }
 .ks-seg-radio input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .ks-seg-radio span { flex: 1; display: flex; align-items: center; justify-content: center; min-height: var(--ks-tap); border-radius: 10px; color: var(--ks-text-muted); font: 700 14px var(--ks-font); padding: 6px 8px; white-space: nowrap; transition: background-color 0.2s ease; }
-.ks-seg-radio input:checked + span { background: var(--ks-primary); color: var(--ks-on-primary); }
+.ks-seg-radio input:checked + span { background: var(--ks-fill); color: var(--ks-on-fill); }
 .ks-seg-radio input:focus-visible + span { outline: 2px solid var(--ks-primary); outline-offset: -3px; }
-.ks-seg-radio input:checked:focus-visible + span { outline-color: var(--ks-on-primary); }
+.ks-seg-radio input:checked:focus-visible + span { outline-color: var(--ks-on-fill); }
 @media (prefers-reduced-motion: reduce) { .ks-seg-radio span { transition: none; } }
 
 /* Скелетон загрузки и пустое состояние */
@@ -124,6 +124,8 @@ button.ks-row.selected { border-color: var(--ks-primary); box-shadow: 0 0 0 1px 
 .ks-bottomnav button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 44px; min-height: 56px; padding: 6px 2px; border: 0; background: none; color: var(--ks-text-muted); font: 700 12px var(--ks-font); cursor: pointer; }
 .ks-bottomnav button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ks-bottomnav button[aria-current='page'] { color: var(--ks-primary); }
+/* #1328: на телефоне меню не перекрывает поле с открытой клавиатурой и не перехватывает касания у выделения. */
+@media (max-width: 767px) and (pointer: coarse) { .ks-bottomnav.is-typing { visibility: hidden; pointer-events: none; } }
 .ks-bottomnav button:focus-visible { outline: 3px solid var(--ks-primary); outline-offset: -3px; }
 
 /* Кнопка «Назад» */
@@ -181,7 +183,7 @@ button.ks-row.selected { border-color: var(--ks-primary); box-shadow: 0 0 0 1px 
 /* Чипы-фильтры и заголовок списка */
 .ks-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .ks-chip { min-height: var(--ks-tap); padding: 0 16px; border-radius: var(--ks-radius-pill); border: 1px solid var(--ks-border-strong); background: var(--ks-surface); color: var(--ks-text); font: 700 15px var(--ks-font); cursor: pointer; }
-.ks-chip[aria-pressed='true'] { background: var(--ks-primary); border-color: var(--ks-primary); color: var(--ks-on-primary); }
+.ks-chip[aria-pressed='true'] { background: var(--ks-fill); border-color: var(--ks-primary); color: var(--ks-on-fill); }
 .ks-chip:focus-visible { outline: 3px solid var(--ks-primary); outline-offset: 1px; }
 h2.ks-sub, h2.ks-list-head { font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .ks-sub { margin: 16px 0 8px; }
@@ -206,7 +208,7 @@ h2.ks-sub, h2.ks-list-head { font-size: 0.8rem; letter-spacing: 0.06em; text-tra
 /* Главная родителя: карточка ребенка с суммой баллов, согласие при привязке. Узкие экраны от 320 px. */
 .ks-kid-head { display: flex; align-items: center; gap: 12px; }
 .ks-kid-who { flex: 1; min-width: 0; }
-.ks-kid-who h2 { overflow-wrap: anywhere; }
+.ks-kid-who h1, .ks-kid-who h2 { overflow-wrap: anywhere; }
 .ks-kid h3 { margin-top: 14px; }
 .ks-kid .ks-empty { padding: 16px 8px 8px; }
 .ks-slot-main { overflow-wrap: anywhere; }
@@ -214,9 +216,25 @@ h2.ks-sub, h2.ks-list-head { font-size: 0.8rem; letter-spacing: 0.06em; text-tra
 .search .ks-btn.sm { min-height: 46px; }
 @media (max-width: 360px) { .ks-kid-head { gap: 10px; } }
 .ks-kid-stats { margin-top: 8px; font-size: 14px; }
+.ks-card h2.ks-home-kid-heading { margin: 0; }
+.ks-row.ks-home-kid-entry { padding: 0; margin: 0; border: 0; background: transparent; box-shadow: none; }
+.ks-home-kid-entry .ks-row-title { color: var(--ks-text); font-size: 1.125rem; }
+.ks-home-kid-entry .ks-row-sub { margin-top: 2px; overflow-wrap: anywhere; }
+.ks-home-kid-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--ks-border);
+  text-align: center;
+}
+.ks-home-kid-stats > div { min-width: 0; display: grid; gap: 2px; align-content: start; overflow-wrap: anywhere; }
+.ks-home-kid-stats dt { grid-row: 2; color: var(--ks-text-muted); font-size: 0.875rem; }
+.ks-home-kid-stats dd { grid-row: 1; margin: 0; color: var(--ks-text); font-size: 1.25rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 
 /* Онбординг: страница без входа и подключение ребенка */
-.ks-hero { text-align: center; padding: 28px 20px 22px; border-radius: 20px; color: var(--ks-on-primary); background: linear-gradient(160deg, var(--ks-primary), color-mix(in srgb, var(--ks-primary) 62%, #000)); margin-bottom: 16px; }
+.ks-hero { text-align: center; padding: 28px 20px 22px; border-radius: 20px; color: var(--ks-on-fill); background: linear-gradient(160deg, var(--ks-fill), var(--ks-fill-2)); margin-bottom: 16px; }
 .ks-hero img { display: block; margin: 0 auto 14px; border-radius: 20px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); }
 .ks-hero h1 { margin: 0 0 6px; font-size: 1.6rem; }
 .ks-hero p { margin: 0 0 18px; opacity: 0.88; text-wrap: balance; }
@@ -244,7 +262,7 @@ h2.ks-sub, h2.ks-list-head { font-size: 0.8rem; letter-spacing: 0.06em; text-tra
 .ks-steps .n { flex: none; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; background: var(--ks-neutral-fill); color: var(--ks-neutral-strong); }
 .ks-steps .tx { padding-top: 5px; }
 .ks-steps li[aria-current='step'] { color: var(--ks-text); font-weight: 600; }
-.ks-steps li[aria-current='step'] .n { background: var(--ks-primary); color: var(--ks-on-primary); }
+.ks-steps li[aria-current='step'] .n { background: var(--ks-fill); color: var(--ks-on-fill); }
 .ks-steps li.done .n { background: var(--ks-success-subtle); color: var(--ks-success); }
 .ks-state { text-align: center; padding: 8px 0 4px; }
 .ks-state .ks-ico { width: 64px; height: 64px; border-radius: 20px; margin: 0 auto 12px; }
@@ -412,6 +430,10 @@ a.ks-cover { text-decoration: none; display: block; }
 .ks-mark .mk.on.present { background: var(--ks-success-subtle); border-color: var(--ks-success); color: var(--ks-success); }
 .ks-mark .mk.on.absent { background: var(--ks-danger-subtle); border-color: var(--ks-danger); color: var(--ks-danger); }
 .ks-mark .mk.on.excused { background: var(--ks-warning-subtle); border-color: var(--ks-warning); color: var(--ks-warning); }
+/* «Не придем» (0390): подсказка тренеру под именем и кнопка родителя под тренировкой */
+.ks-absence { display: block; margin-top: 2px; font-weight: 600; font-size: 13px; color: var(--ks-warning); }
+.ks-absence-sum { margin: 0 0 8px; padding: 8px 12px; border-radius: var(--ks-radius); background: var(--ks-warning-subtle); color: var(--ks-warning); font-size: 14px; font-weight: 600; }
+.ks-absence-btn { margin-top: 10px; }
 @media (max-width: 380px) { .ks-mark { flex-wrap: wrap; } .ks-mark b { flex-basis: 100%; } .ks-mark .mk { flex: 1; } }
 /* Attendance rows: group marks (Sessions), ind./extra/goalkeeper marks (IndMarks) and the admin extra card (Extra, #1309).
    Wrap before name and actions become cramped at larger text sizes. */
@@ -599,7 +621,7 @@ ul.policy { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px
 .ks-head-wrap .ks-head-actions { flex-wrap: wrap; }
 .ks-more { position: relative; }
 .ks-more > .ks-btn { gap: 6px; font-size: 20px; line-height: 1; }
-.ks-more-dot { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--ks-primary); color: var(--ks-on-primary); font: 700 12px/20px var(--ks-font); text-align: center; }
+.ks-more-dot { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--ks-fill); color: var(--ks-on-fill); font: 700 12px/20px var(--ks-font); text-align: center; }
 .ks-more-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; width: max-content; min-width: 220px; max-width: min(320px, calc(100vw - 32px)); padding: 6px; border-radius: 14px; background: var(--ks-surface, #fff); border: 1px solid var(--ks-border-strong); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25); }
 .ks-more-menu button { display: block; white-space: normal; width: 100%; min-height: var(--ks-tap); padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--ks-text); font: 700 15px var(--ks-font); text-align: left; cursor: pointer; }
 .ks-more-menu button:hover, .ks-more-menu button:focus-visible { background: var(--ks-primary-subtle, rgba(127, 127, 127, 0.15)); outline: none; }
@@ -608,7 +630,21 @@ ul.policy { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px
 .ks-disclosure { list-style: none; position: relative; padding-right: 22px; cursor: pointer; }
 .ks-disclosure::-webkit-details-marker { display: none; }
 .ks-disclosure::after { content: ''; position: absolute; right: 4px; top: 50%; width: 8px; height: 8px; border-right: 2px solid var(--ks-text-muted); border-bottom: 2px solid var(--ks-text-muted); transform: translateY(-70%) rotate(45deg); }
-details[open] > .ks-disclosure::after { transform: translateY(-30%) rotate(-135deg); }
+.ks-history-toggle[aria-expanded=true]::after, details[open] > .ks-disclosure::after { transform: translateY(-30%) rotate(-135deg); }
+/* The payment history opens in the same child card, not on a separate screen. */
+.ks-history-toggle { appearance: none; width: 100%; min-height: var(--ks-tap); padding-left: 0; border: 0; border-top: 1px solid var(--ks-border); border-radius: 0; background: transparent; font: inherit; color: inherit; text-align: start; }
+.ks-history-panel, .ks-historical-marks { margin: 0 0 8px 3px; padding-inline-start: 12px; border-inline-start: 2px solid var(--ks-border); }
+.ks-history-category { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 2px 0 10px; font-size: 0.875rem; color: var(--ks-text-muted); }
+.ks-history-category .ks-input { margin: 0; min-height: var(--ks-tap); padding: 6px 8px; font-size: 1rem; }
+/* Use the card's full content width on narrow phones, including with larger text. */
+@media (max-width: 360px) {
+  .ks-history-panel { margin-inline-start: 0; padding-inline-start: 0; border-inline-start: 0; }
+}
+.ks-history-list { margin: 0; padding: 0; list-style: none; }
+.ks-history-panel > p { margin-bottom: 8px; }
+.ks-history-summary summary { min-height: var(--ks-tap); }
+.ks-history-toggle:focus-visible, .ks-history-summary summary:focus-visible { outline: 3px solid var(--ks-primary); outline-offset: -3px; border-radius: 4px; }
+
 
 /* «Мероприятия»: сводка в карточке и свернутое описание */
 .ks-ce-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
@@ -619,7 +655,7 @@ details[open] > .ks-disclosure::after { transform: translateY(-30%) rotate(-135d
 .ks-rsvp-filter { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 0 0 10px; }
 .ks-rsvp-filter button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 54px; padding: 6px 2px; border-radius: 12px; border: 1px solid var(--ks-border); background: var(--ks-surface); color: var(--ks-primary); font: 700 12px var(--ks-font); cursor: pointer; }
 .ks-rsvp-filter button b { font-size: 18px; line-height: 1.1; }
-.ks-rsvp-filter button[aria-pressed='true'] { background: var(--ks-primary); border-color: var(--ks-primary); color: var(--ks-on-primary); }
+.ks-rsvp-filter button[aria-pressed='true'] { background: var(--ks-fill); border-color: var(--ks-primary); color: var(--ks-on-fill); }
 .ks-rsvp-item { padding: 12px 0; border-top: 1px solid var(--ks-border); }
 .ks-rsvp-item:first-child { border-top: 0; padding-top: 0; }
 .ks-rsvp-item:last-child { padding-bottom: 0; }
@@ -683,6 +719,14 @@ main.page.ks-calm > :not(h1):not(.ks-group):not([aria-hidden]) { animation: none
 /* Личная карточка игрока (К1): картинка 5:7 (рисует renderCardPng), поля и кнопки. Узкие экраны от 320 px. */
 .ks-pcard { display: block; width: 100%; max-width: 340px; aspect-ratio: 5 / 7; margin: 0 auto 16px; border-radius: 24px; box-shadow: 0 8px 24px rgba(10, 29, 70, 0.35); }
 .ks-pcard-wait { display: flex; align-items: center; justify-content: center; text-align: center; padding: 16px; color: var(--ks-text-muted); background: var(--ks-primary-subtle); box-shadow: none; }
+.ks-month-pic { display: block; width: 100%; max-width: 420px; min-height: 240px; margin: 0 auto 16px; border-radius: 16px; }
+.ks-month-facts { display: flex; gap: 8px; margin-top: 12px; }
+.ks-month-facts > div { flex: 1 1 0; min-width: 0; padding: 12px 8px; border-radius: var(--ks-radius); background: var(--ks-primary-subtle); text-align: center; }
+.ks-month-facts b { display: block; font-size: 32px; line-height: 1.1; }
+.ks-month-facts span { font-size: 14px; color: var(--ks-text-muted); }
+.ks-month-note { margin: 12px 0 0; padding: 2px 0 2px 12px; border-left: 3px solid var(--ks-primary); overflow-wrap: anywhere; }
+.ks-month-note p { margin: 0; }
+.ks-month-note footer { margin-top: 6px; font-size: 13px; color: var(--ks-text-muted); }
 .ks-pcard-opt { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .ks-pcard-themes { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--ks-border); }
 .ks-pcard-actions { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
@@ -771,3 +815,18 @@ main.page.ks-calm > :not(h1):not(.ks-group):not([aria-hidden]) { animation: none
 .gv-skel { height: 84px; background: var(--ks-neutral-fill); border-color: transparent; cursor: default; }
 .gv-one > .ks-cover { width: 100%; min-height: 96px; }
 .gv-topic-txt b { display: block; }
+
+/* «Цвет клуба» в «Настройках клуба»: кружки (нативная радиогруппа), свой код и предпросмотр. Переменные темы предпросмотра заданы на самом блоке */
+.ks-colors { display: grid; grid-template-columns: repeat(6, minmax(44px, 1fr)); gap: 4px; justify-items: center; margin: 12px 0 0; padding: 0; border: 0; min-width: 0; }
+.ks-colors label { position: relative; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; cursor: pointer; }
+.ks-colors input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.ks-colors span { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--ks-border-strong); }
+.ks-colors input:checked + span { box-shadow: 0 0 0 2px var(--ks-surface), 0 0 0 5px var(--ks-text); }
+.ks-colors input:focus-visible + span { outline: 3px solid var(--ks-primary); outline-offset: 6px; }
+.ks-color-own { display: flex; align-items: flex-end; gap: 8px; }
+.ks-color-own .field { flex: 1; min-width: 0; }
+.ks-color-own input[type='color'] { flex: none; width: 56px; height: 46px; padding: 4px; border: 1px solid var(--ks-border-strong); border-radius: var(--ks-radius); background: var(--ks-surface); cursor: pointer; }
+.ks-color-preview { margin-top: 12px; padding: 12px; border: 1px solid var(--ks-border); border-radius: var(--ks-radius); background: var(--ks-bg); color: var(--ks-text); }
+.ks-color-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 3px; border: 1px solid var(--ks-border); border-radius: var(--ks-radius-card); background: var(--ks-surface); text-align: center; font: 700 14px/40px var(--ks-font); color: var(--ks-text-muted); }
+.ks-color-tabs b { border-radius: 10px; background: var(--ks-fill); color: var(--ks-on-fill); }
+.ks-color-pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }

@@ -96,7 +96,7 @@ describe('«Статистика»', () => {
     ];
     render(<Stats />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Матчи' }));
-    fireEvent.click(await screen.findByRole('tab', { name: 'Сезон' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Сезон' }));
     expect(await screen.findByText('Серия побед')).toBeInTheDocument();
     expect(screen.getByText('Серия побед').parentElement).toHaveTextContent('2');
     const d = addDays(today(), -3);
@@ -135,7 +135,7 @@ describe('«Статистика»', () => {
     expect(g.open).toBe(false);
     fireEvent.click(within(g).getByText('U9'));
     expect(g.open).toBe(true);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Прошлая неделя' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Прошлая неделя' }));
     await waitFor(() => expect(fake.rpcCalls('attendance_stats').length).toBeGreaterThan(1));
     const a = fake.rpcCalls('attendance_stats').at(-1);
     const mon = new Date(a.p_from + 'T12:00:00');
@@ -239,7 +239,7 @@ describe('«Статистика»', () => {
   it('период «Эта неделя»: с понедельника по сегодня', async () => {
     fake.rpc.attendance_stats = () => [{ group_id: 'g1', group_name: 'U9', player_id: 'p1', full_name: 'Аня', attended: 1, total: 1 }];
     render(<Stats />);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Эта неделя' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Эта неделя' }));
     await waitFor(() => expect(fake.rpcCalls('attendance_stats').length).toBeGreaterThan(1));
     const a = fake.rpcCalls('attendance_stats').at(-1);
     expect(new Date(a.p_from + 'T12:00:00').getDay()).toBe(1);
@@ -247,7 +247,7 @@ describe('«Статистика»', () => {
     expect(a.p_from <= a.p_to).toBe(true);
     expect(a.p_to < addDays(a.p_from, 7)).toBe(true);
     fireEvent.click(screen.getByRole('tab', { name: 'Матчи' }));
-    fireEvent.click(await screen.findByRole('tab', { name: 'Эта неделя' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Эта неделя' }));
     await waitFor(() => expect(fake.rpcCalls('match_stats').length).toBeGreaterThan(0));
     const m = fake.rpcCalls('match_stats').at(-1);
     expect(m.p_from).toBe(a.p_from);
@@ -257,7 +257,7 @@ describe('«Статистика»', () => {
   it('посещаемость: период «Сезон» с 1 сентября по сегодня', async () => {
     fake.rpc.attendance_stats = () => [{ group_id: 'g1', group_name: 'U9', player_id: 'p1', full_name: 'Аня', attended: 1, total: 1 }];
     render(<Stats />);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Сезон' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Сезон' }));
     await waitFor(() => expect(fake.rpcCalls('attendance_stats').length).toBeGreaterThan(1));
     const a = fake.rpcCalls('attendance_stats').at(-1);
     expect(a.p_from).toBe(seasonStart(today()));
