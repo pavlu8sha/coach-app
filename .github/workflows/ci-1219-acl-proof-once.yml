@@ -1,0 +1,29 @@
+name: Native ACL preflight 0180 isolated proof
+on:
+  push:
+    branches: [ci/1219-acl-prefix-proof-20261222]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 993f07d70fe55ef1969b843a09be6704d1bd0124
+          persist-credentials: false
+      - name: Exact synthetic PostgreSQL prefix
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "993f07d70fe55ef1969b843a09be6704d1bd0124"
+          bash -n db/tests/preflight_0180.sh scripts/run-db-tests.sh
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-contrib postgresql-*-pgtap
+          sudo systemctl start postgresql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create role runner superuser login"
+          unset PGHOST PGHOSTADDR PGPORT PGDATABASE PGUSER PGPASSWORD PGSERVICE PGSERVICEFILE
+          PSQL='psql -h /var/run/postgresql -U runner' db/tests/preflight_0180.sh | tee /tmp/preflight0180.log
+          test "$(grep -c '^ok - ' /tmp/preflight0180.log)" -eq 24
+          ! grep '^not ok -' /tmp/preflight0180.log
+          echo "PASS exact 993f07d70fe55ef1969b843a09be6704d1bd0124 24 ACL assertions"
