@@ -1,4 +1,5 @@
 import type { CoachGroup } from '../lib/coach';
+import type { TodayMutationActor } from '../lib/todayMutationScope';
 import type { SectionId } from '../lib/adminMenu';
 import AdminPhotos from './AdminPhotos';
 import AdminArticles from './AdminArticles';
@@ -35,13 +36,13 @@ import Stats from './Stats';
 import TrainerLog from './TrainerLog';
 
 // Экран раздела администратора: одинаков, лежит ли раздел на нижней панели или в «Еще»
-export default function AdminSection({ id, groups, mine, onMenuChanged, canOpenGuardianCoverage = false }: { id: SectionId | 'owner' | 'owner-expenses' | 'owner-salaries' | 'owner-pay-rates' | 'owner-report' | 'owner-directions' | 'owner-other-income' | 'cash-handover'; groups: CoachGroup[]; mine?: CoachGroup[]; onMenuChanged: () => void; canOpenGuardianCoverage?: boolean }) {
+export default function AdminSection({ id, groups, mine, onMenuChanged, canOpenGuardianCoverage = false, clubEventActor }: { id: SectionId | 'owner' | 'owner-expenses' | 'owner-salaries' | 'owner-pay-rates' | 'owner-report' | 'owner-directions' | 'owner-other-income' | 'cash-handover'; groups: CoachGroup[]; mine?: CoachGroup[]; onMenuChanged: () => void; canOpenGuardianCoverage?: boolean; clubEventActor?: TodayMutationActor }) {
   switch (id) {
     case 'sessions': return <Sessions groups={groups} admin />;
     case 'players': return <VerifiedPlayers />;
     case 'money': return <Money />;
     case 'cmatches': return <CoachMatches groups={groups} mine={mine} admin />;
-    case 'clubevents': return <ClubEvents />;
+    case 'clubevents': return <ClubEvents actor={clubEventActor} />;
     case 'requests': return <Admin canOpenGuardianCoverage={canOpenGuardianCoverage} />;
     case 'ind': return <Individual />;
     case 'extra': return <Extra />;
