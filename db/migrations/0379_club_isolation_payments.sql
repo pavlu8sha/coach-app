@@ -4,33 +4,8 @@
 -- Откат: db/ops/rollback-0379-club-isolation-payments.sql. Требует 0376 (assert_my_club).
 -- Тела не проверяются при создании: own_visit_set_paid объявляет тип из 0351, а проверка preflight на неполной базе
 -- применяет 0379 без 0351. На полной базе поведение то же.
+-- payment_set_method здесь не меняется: клуб в ней сверяет 0410 (чужой платёж «payment not found»), а 0410 принимает только известное тело.
 set check_function_bodies = off;
-
-CREATE OR REPLACE FUNCTION public.payment_set_method(pid uuid, new_method text, old_method text)
- RETURNS jsonb
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare p payments;
-begin
-  perform public.assert_my_club((select pl.club_id from public.payments x join public.players pl on pl.id = x.player_id where x.id = pid));  -- 0379: строка своего клуба
-  if not is_admin() then raise exception 'forbidden' using errcode = '42501'; end if;
-  if new_method is null or new_method not in ('Наличные', 'Перевод') or old_method is null or old_method not in ('Наличные', 'Перевод') then
-    raise exception 'bad method' using errcode = '22023';
-  end if;
-  if not exists (select 1 from pg_trigger where tgrelid = 'public.payments'::regclass and tgname = 'payments_history_audit' and tgenabled <> 'D') then
-    raise exception 'payment history audit not installed' using errcode = '55000';
-  end if;
-  select * into p from payments where id = pid for update;
-  if not found then raise exception 'payment not found' using errcode = 'P0002'; end if;
-  if p.amount <= 0 or p.cancels is not null then raise exception 'not a payment' using errcode = '22023'; end if;
-  if exists (select 1 from payments c where c.cancels = pid) then raise exception 'payment cancelled' using errcode = '22023'; end if;
-  if p.method is distinct from old_method then raise exception 'payment changed' using errcode = '40001'; end if;
-  if p.method = new_method then return jsonb_build_object('id', pid, 'changed', false); end if;
-  update payments set method = new_method where id = pid;
-  return jsonb_build_object('id', pid, 'changed', true);
-end $function$;
 
 CREATE OR REPLACE FUNCTION public.session_guest_add(s uuid, p uuid)
  RETURNS void

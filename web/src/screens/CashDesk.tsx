@@ -173,7 +173,9 @@ export default function CashDesk() {
       if (error) {
         // запись не сохранилась: не показываем отмену, которой нет в базе. Если платеж уже отменен (повтор или параллельный клик), обновляем список
         const already = (error as { code?: string }).code === '23505' || /cancels/.test(error.message);
-        setCancelErr(already ? tr('Этот платеж уже отменен.') : tr('Отмена не записана: {x}', { x: errText(error.message) }));
+        setCancelErr(already ? tr('Этот платеж уже отменен.')
+          : /payment changed/.test(error.message) ? tr('Отмена не записана: {x}', { x: tr('оплата уже изменена или отменена. Список обновлен.') })
+          : tr('Отмена не записана: {x}', { x: errText(error.message) }));
       }
     } catch (e) {
       // сбой связи: запись могла дойти до сервера, а ответ потеряться, поэтому список перечитываем для сверки
@@ -186,6 +188,7 @@ export default function CashDesk() {
   // Исправление способа оплаты абонемента через payment_set_method (0216): у authenticated нет права UPDATE на payments (0004), запись идет функцией и попадает в audit_log
   const methodError = (m: string) =>
     /payment changed|payment cancelled|not a payment|payment not found/.test(m) ? tr('оплата уже изменена или отменена. Список обновлен.')
+      : /payment cash handover|payment cash refund allocation|payment cash holder assigned/.test(m) ? tr('эта оплата связана с кассовыми операциями. Способ оплаты менять нельзя.')
       : /forbidden/.test(m) ? tr('нет прав на это действие.')
       : /audit not installed|PGRST202|Could not find the function|does not exist/.test(m) ? tr('правка способа еще не установлена в базе (нужны миграции 0179 и 0216).')
       : errText(m);
@@ -376,7 +379,7 @@ function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, playe
   const { askClosure, closureDialog } = useClosure();
   const [discOpen, setDiscOpen] = useState(false);
   const [discAmount, setDiscAmount] = useState('0');
-  const fixedAmount = due.kind === 'ind'; // индивидуальное занятие отмечается оплаченным целиком
+  const fixedAmount = due.kind === 'ind' || due.kind === 'extra' || due.kind === 'visit' || due.kind === 'own_visit'; // Эти RPC закрывают запись целиком, не принимают частичный платеж.
   const num = Number(amount.replace(',', '.'));
   const [recoverableDiscount, setRecoverableDiscount] = useState(false);
   useEffect(() => {
@@ -416,11 +419,11 @@ function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, playe
   };
   const save = async () => {
     if (!method) return setErr(sharedMethod !== undefined ? tr('Выберите способ оплаты вверху экрана: «Наличные» или «Перевод».') : tr('Выберите способ оплаты.'));
-    if (!fixedAmount && (!Number.isFinite(num) || num <= 0 || num > 100000)) return setErr(tr('Введите сумму больше нуля.'));
+    const sum = fixedAmount ? left : num;
+    if (!Number.isFinite(sum) || r2(sum) <= 0 || sum > 100000) return setErr(tr('Введите сумму больше нуля.'));
     if (date > today()) return setErr(tr('Дата платежа не может быть в будущем.'));
     const selected = due.kind === 'sub' ? await intake.resolve() : null;
     if (due.kind === 'sub' && !selected) return setErr(intake.problem);
-    const sum = fixedAmount ? left : num;
     const ok = await ask({
       title: fixedAmount ? tr('Отметить занятие оплаченным?') : tr('Записать платеж?'),
       lines: [[tr('Игрок'), who], [tr('За что'), due.title], [tr('Сумма'), gel(sum)], [tr('Способ'), tr(method)], [tr('Дата'), fmtDate(date)], ...(selected ? [selected.detail] : [])],
@@ -430,7 +433,7 @@ function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, playe
     if (!ok) return;
     setBusy(true);
     setErr(null);
-    const r = await due.pay(fixedAmount ? left : num, method, date, reqFor(`${fixedAmount ? left : num}|${method}|${date}`), undefined, selected?.branch);
+    const r = await due.pay(sum, method, date, reqFor(`${sum}|${method}|${date}`), undefined, selected?.branch);
     setBusy(false);
     if (r.error) return setErr(due.kind === 'sub' ? paymentError(r.error) : due.kind === 'camp' ? campPaymentError(r.error.message, errText) : due.kind === 'club_event' ? tr(clubEventErr(r.error.message)) : errText(r.error.message));
     reqRef.current = null;

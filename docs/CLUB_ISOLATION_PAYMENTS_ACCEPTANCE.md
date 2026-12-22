@@ -4,7 +4,7 @@
 
 ## Условия
 - О1. Абонементы и долги: `debtors`, `create_subscription_month`, `subscription_month_missing` работают только с игроками клуба администратора; без клуба `42501`.
-- О2. `payment_set_method` сверяет клуб игрока платежа; `payment_intake_receipt` находит повтор запроса только у игрока своего клуба.
+- О2. `payment_set_method` сверяет клуб игрока платежа (в 0410, чужой платёж «payment not found»); `payment_intake_receipt` находит повтор запроса только у игрока своего клуба.
 - О3. `payment_info_save` сохраняет реквизиты в клуб администратора (`my_club()`), не в первый клуб базы; без клуба `42501`.
 - О4. Касса: `cash_report`, `cash_day_service`, `cash_find_players` показывают только платежи и игроков своего клуба (по клубу игрока), в том числе администратору.
 - О5. Гостевые и платные посещения: `session_guest_add`, `session_guest_discount`, `session_guest_remove`, `session_guest_set_paid`, `own_visit_set_paid` сверяют клуб тренировки; `open_session`, `open_session_special` — клуб группы.

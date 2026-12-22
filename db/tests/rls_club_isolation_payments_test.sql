@@ -51,7 +51,6 @@ insert into matches(id,club_id,played_on,team) values (pg_temp.uid(81),pg_temp.u
 create temp table foreign_calls(label text, q text, coach boolean) on commit drop;
 grant all on foreign_calls to authenticated;
 insert into foreign_calls values
-  ('способ оплаты',            format('select public.payment_set_method(%L, %L, %L)', pg_temp.uid(71), 'Перевод', 'Наличные'), false),
   ('гость: добавить',          format('select public.session_guest_add(%L, %L)', pg_temp.uid(51), pg_temp.uid(31)), true),
   ('гость: скидка',            format('select public.session_guest_discount(%L, %L, 10, %L)', pg_temp.uid(51), pg_temp.uid(33), 'тест'), false),
   ('гость: убрать',            format('select public.session_guest_remove(%L, %L)', pg_temp.uid(51), pg_temp.uid(33)), true),
@@ -66,6 +65,7 @@ insert into foreign_calls values
 -- О2, О5–О7: администратор клуба Б.
 select pg_temp.login(12);
 select throws_ok(q, '42501', null, 'админ Б: '||label||' — клуб А закрыт') from foreign_calls order by label;
+select throws_ok(format('select public.payment_set_method(%L, %L, %L)', pg_temp.uid(71), 'Перевод', 'Наличные'), 'P0002', null, 'О2: способ оплаты чужого платежа не меняется (0410)');
 select is(public.payment_intake_receipt(pg_temp.uid(73), pg_temp.uid(31), 50, current_date, 'Перевод', null, null), null::uuid,
   'О2: повтор запроса находится только у игрока своего клуба');
 -- О1: абонементы и долги без игроков А.
