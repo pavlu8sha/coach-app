@@ -12,6 +12,7 @@ import { Failure, Loading } from './Message';
 import GuestVisits from './GuestVisits';
 import OwnVisits, { ATTENDANCE_SAVED } from './OwnVisits';
 import { isMissingColumn } from '../lib/payMode';
+import { absenceDate, isAbsenceMissing } from './TrainingAbsence';
 import DayChange, { DayChangeGate } from './DayChange';
 
 import { onRosterOn, type StatusLogPoint } from '../lib/playerStatus';
@@ -226,6 +227,27 @@ function Roster({ gid, date }: { gid: string; date: string }) {
     })();
   }, [gid, date, reload, isCurrent, updateDraft]);
 
+  // предупреждения родителей «Не придем» (0390): только подсказка, отметки они не ставят; сбой не мешает отмечать
+  const [away, setAway] = useState<Map<string, string>>(new Map());
+  const [awayFailed, setAwayFailed] = useState(false);
+  const [awayReload, setAwayReload] = useState(0);
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      let rows: { player_id: string; until: string }[] = [];
+      let failed = false;
+      try {
+        const r = await supabase.rpc('group_absences_on_date', { g: gid, d: date });
+        if (r.error) failed = !isAbsenceMissing(r.error);
+        else rows = (r.data ?? []) as typeof rows;
+      } catch { failed = true; }
+      if (!live || !isCurrent()) return;
+      setAway(new Map(rows.map(x => [x.player_id, x.until])));
+      setAwayFailed(failed);
+    })();
+    return () => { live = false; };
+  }, [gid, date, awayReload, isCurrent]);
+
   const set = (id: string, st: Exclude<Status, 'excused'>) => {
     if (!isCurrent() || saving.current) return;
     const previous = currentDraft.current;
@@ -265,6 +287,7 @@ function Roster({ gid, date }: { gid: string; date: string }) {
   if (error) return <Failure title={tr('Не удалось загрузить занятие')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   if (!players) return <Loading />;
 
+  const awayCount = players.filter(p => away.has(p.id)).length;
   const count = (st: Status) => players.filter(p => marks[p.id] === st).length;
   const was = count('present'), absent = count('absent'), excused = count('excused');
   const setAll = (st: Exclude<Status, 'excused'> | null) => {
@@ -301,9 +324,11 @@ function Roster({ gid, date }: { gid: string; date: string }) {
               </span>
             </div>
           </div>
+          {awayCount > 0 && <p className="ks-absence-sum">{tr('Ожидаем {n} из {total}. Предупредили о пропуске: {away}.', { n: String(players.length - awayCount), total: String(players.length), away: String(awayCount) })}</p>}
+          {awayFailed && <p className="error" role="alert">{tr('Не удалось проверить предупреждения о пропуске.')} <button type="button" className="ks-link" onClick={() => setAwayReload(n => n + 1)}>{tr('Повторить')}</button></p>}
           {players.map(p => (
             <div className="ks-mark ks-coach-attendance-mark" key={p.id} role="group" aria-label={tr('Посещаемость: {full_name}', { full_name: p.full_name })}>
-              <b>{p.full_name}</b>
+              <b>{p.full_name}{away.has(p.id) && <small className="ks-absence">{away.get(p.id)! > date ? tr('Не придет до {x}', { x: absenceDate(away.get(p.id)!) }) : tr('Не придет')}</small>}</b>
               {marks[p.id] === 'excused' ? <span>{tr('Уважительная причина')}</span> : (
                 <div className="ks-coach-attendance-actions">
                   {([['present', tr('Был')], ['absent', tr('Не был')]] as const).map(([st, label]) => (

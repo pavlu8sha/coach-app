@@ -231,7 +231,13 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         -- 0368 (#1236 этап 3в): проверка «сбор своего клуба» внутри функций сборов; только отказ 42501, данных не возвращает
         'camp_assert_club',
         -- 0376 (#1236 этап 3г): общая проверка «строка своего клуба» (экипировка и следующие пакеты); только отказ 42501
-        'assert_my_club');
+        'assert_my_club',
+        -- 0390: «Не придем»; предупреждает родитель с parent_access_ok, список дня видят администратор и тренер клуба (roster_access_ok внутри), без пользователя отказ 42501
+        'training_absence_set', 'training_absence_days', 'group_absences_on_date',
+        -- 0391: «Давно не были»; только администратор своего клуба (is_admin() и club_event_current_club внутри), только чтение
+        'missed_trainings_list',
+        -- 0392: «Месяц ребенка»; итоги только родителю (is_guardian_of внутри), слово пишут тренер этой группы и администратор клуба (month_note_access внутри)
+        'child_month_summary', 'month_notes_list', 'month_note_set');
 
 select is(
   (select coalesce(string_agg(proname, ', ' order by proname), '') from pg_temp.unexpected_authenticated_definers),
