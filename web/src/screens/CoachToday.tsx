@@ -1,3 +1,4 @@
+import Touchline from './Touchline';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { tr } from '../i18n';
 import { fmtDate, type CoachGroup } from '../lib/coach';
@@ -151,7 +152,7 @@ function Dashboard({ groups, anchor, isActorCurrent }: { groups: CoachGroup[]; a
       end={s.cancelled ? <Pill tone="danger">{tr('Отмена')}</Pill> :
         queue ? <Pill tone="warning">{review ? tr('Проверить') : tr('Осталось {x}', { x: s.missing ?? 0 })}</Pill> :
           filter === 'club' && s.mine ? <Pill tone="primary">{tr('Моя группа')}</Pill> : undefined}
-      onClick={action ? () => journal(opener, s) : undefined} /></div>;
+      onClick={action ? () => journal(opener, s) : undefined} />{action && !queue && s.total !== null && s.total > 0 && s.total <= 100 && <Touchline key={JSON.stringify([s.name,s.time,s.total])} slot={{name:s.name,day:s.day,time:s.time,total:s.total}} />}</div>;
   }
 
   return <main ref={main} className="page coach-today">
