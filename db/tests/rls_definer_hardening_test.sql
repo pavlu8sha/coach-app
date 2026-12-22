@@ -40,6 +40,7 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         ('public.coach_workspace(boolean)'),
         ('public.coach_today(text)'),
         ('public.coach_squad(uuid,uuid)'),
+        ('public.coach_today_week_matches(text)'),
         -- 0385: только цвет клуба вошедшего, без остальных настроек.
         ('public.club_brand_color()'),
         ('public.trainer_list(boolean)'), ('public.trainer_save(uuid,integer,text,uuid[])'),
