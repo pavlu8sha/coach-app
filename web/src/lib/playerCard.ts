@@ -1,6 +1,7 @@
 import qrcode from 'qrcode-generator';
 import { seasonStart } from './seasonStats';
 import { playerTeam } from './coach';
+import { clubPaint } from '../ui/clubTheme';
 
 // Личная карточка игрока (К1, docs/PLAYER_CARD_IMAGE_ACCEPTANCE.md, редизайн 11.12 по макетам Павла A.1–A.3).
 // Только лицевая сторона. Предпросмотр и PNG рисуются одним кодом renderCardPng.
@@ -25,7 +26,7 @@ export interface CardInput {
   jerseyTeam: string | null;
   jerseySeasonStart: string | null;
 }
-export interface CardModel { first: string; last: string | null; number: number | null; position: string | null; group: string | null; year: string | null; season: string; theme: CardTheme }
+export interface CardModel { first: string; last: string | null; number: number | null; position: string | null; group: string | null; year: string | null; season: string; theme: CardTheme; /** цвет клуба; нет — стандартный синий */ color?: string | null }
 
 const text = (s: string | null | undefined) => (s && s.trim() ? s.trim() : null);
 
@@ -120,10 +121,10 @@ function fitFont(ctx: CanvasRenderingContext2D, t: string, size: number, min: nu
 }
 
 /** Блики по диагонали: на «Динамике» ярче и шире. */
-function stripes(ctx: CanvasRenderingContext2D, bright: number) {
+function stripes(ctx: CanvasRenderingContext2D, bright: number, paint: (c: string) => string) {
   const bands: [number, number, number][] = [[-100, 420, 0.07], [180, 330, 0.05], [560, 260, 0.06], [820, 520, 0.04]];
   for (const [x, w, a] of bands) {
-    ctx.fillStyle = `rgba(120,170,255,${a * bright})`;
+    ctx.fillStyle = paint(`rgba(120,170,255,${a * bright})`);
     ctx.beginPath();
     ctx.moveTo(x + 420, 0);
     ctx.lineTo(x + 420 + w, 0);
@@ -147,26 +148,27 @@ export async function drawCard(m: CardModel, photoUrl: string | null = null): Pr
   const mark = await loadImage('/card-mark-white.png');
   const premium = m.theme === 'premium';
   const dynamic = m.theme === 'dynamic';
+  const paint = clubPaint(m.color);
 
   // карточка с закругленными углами (вне углов прозрачно)
   roundPath(ctx, 0, 0, W, H, 76);
   ctx.save();
   ctx.clip();
   const bg = ctx.createLinearGradient(0, 0, W * 0.4, H);
-  bg.addColorStop(0, '#12306a');
-  bg.addColorStop(0.55, '#0a1d46');
-  bg.addColorStop(1, '#050f2a');
+  bg.addColorStop(0, paint('#12306a'));
+  bg.addColorStop(0.55, paint('#0a1d46'));
+  bg.addColorStop(1, paint('#050f2a'));
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
   // свет прожекторов
   const glow = ctx.createRadialGradient(W * 0.8, 160, 20, W * 0.8, 160, 620);
-  glow.addColorStop(0, 'rgba(120,175,255,0.55)');
-  glow.addColorStop(1, 'rgba(120,175,255,0)');
+  glow.addColorStop(0, paint('rgba(120,175,255,0.55)'));
+  glow.addColorStop(1, paint('rgba(120,175,255,0)'));
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, W, H);
   const glow2 = ctx.createRadialGradient(W * 0.15, 420, 10, W * 0.15, 420, 420);
-  glow2.addColorStop(0, 'rgba(120,175,255,0.35)');
-  glow2.addColorStop(1, 'rgba(120,175,255,0)');
+  glow2.addColorStop(0, paint('rgba(120,175,255,0.35)'));
+  glow2.addColorStop(1, paint('rgba(120,175,255,0)'));
   ctx.fillStyle = glow2;
   ctx.fillRect(0, 0, W, H);
 
@@ -178,36 +180,36 @@ export async function drawCard(m: CardModel, photoUrl: string | null = null): Pr
     ctx.drawImage(photo, (W - pw) / 2, (H - ph) / 2, pw, ph);
   } else {
     // без фото: силуэт игрока, композиция остается законченной
-    ctx.fillStyle = 'rgba(8,22,58,0.85)';
+    ctx.fillStyle = paint('rgba(8,22,58,0.85)');
     ctx.beginPath();
     ctx.arc(W / 2, 560, 190, 0, Math.PI * 2);
     ctx.fill();
     ctx.beginPath();
     ctx.ellipse(W / 2, 1090, 400, 420, 0, Math.PI, 0);
     ctx.fill();
-    ctx.fillStyle = 'rgba(100,150,240,0.10)';
+    ctx.fillStyle = paint('rgba(100,150,240,0.10)');
     ctx.beginPath();
     ctx.arc(W / 2, 560, 190, 0, Math.PI * 2);
     ctx.fill();
   }
-  stripes(ctx, dynamic ? 2.2 : 1);
+  stripes(ctx, dynamic ? 2.2 : 1, paint);
   // затемнение снизу и сверху для читаемости текста
   const shade = ctx.createLinearGradient(0, H * 0.5, 0, H);
-  shade.addColorStop(0, 'rgba(4,12,34,0)');
-  shade.addColorStop(0.55, 'rgba(4,12,34,0.82)');
-  shade.addColorStop(1, 'rgba(4,12,34,0.97)');
+  shade.addColorStop(0, paint('rgba(4,12,34,0)'));
+  shade.addColorStop(0.55, paint('rgba(4,12,34,0.82)'));
+  shade.addColorStop(1, paint('rgba(4,12,34,0.97)'));
   ctx.fillStyle = shade;
   ctx.fillRect(0, H * 0.5, W, H * 0.5);
   const top = ctx.createLinearGradient(0, 0, 0, 300);
-  top.addColorStop(0, 'rgba(4,12,34,0.75)');
-  top.addColorStop(1, 'rgba(4,12,34,0)');
+  top.addColorStop(0, paint('rgba(4,12,34,0.75)'));
+  top.addColorStop(1, paint('rgba(4,12,34,0)'));
   ctx.fillStyle = top;
   ctx.fillRect(0, 0, W, 300);
   ctx.restore();
 
   // рамка
   const frame = ctx.createLinearGradient(0, 0, W, H);
-  if (premium) { frame.addColorStop(0, '#f0d9a0'); frame.addColorStop(0.5, '#b8924c'); frame.addColorStop(1, '#e6c887'); } else { frame.addColorStop(0, '#6aa0ff'); frame.addColorStop(0.5, 'rgba(90,140,240,0.35)'); frame.addColorStop(1, '#4f86f0'); }
+  if (premium) { frame.addColorStop(0, '#f0d9a0'); frame.addColorStop(0.5, '#b8924c'); frame.addColorStop(1, '#e6c887'); } else { frame.addColorStop(0, paint('#6aa0ff')); frame.addColorStop(0.5, paint('rgba(90,140,240,0.35)')); frame.addColorStop(1, paint('#4f86f0')); }
   ctx.strokeStyle = frame;
   ctx.lineWidth = premium ? 8 : 5;
   roundPath(ctx, 14, 14, W - 28, H - 28, 66);
@@ -255,20 +257,20 @@ export async function drawCard(m: CardModel, photoUrl: string | null = null): Pr
   const facts = cardFacts(m);
   if (facts) {
     ctx.textAlign = 'left';
-    ctx.fillStyle = 'rgba(205,220,250,0.92)';
+    ctx.fillStyle = paint('rgba(205,220,250,0.92)');
     ctx.font = `500 46px ${FONT}`;
     let f = facts;
     while (f.length > 8 && ctx.measureText(f).width > W - 168) f = f.slice(0, -2);
     ctx.fillText(f === facts ? f : `${f.trimEnd()}…`, 84, (lastY ?? baseY) + 78);
   }
   // линия и подпись клуба
-  ctx.strokeStyle = 'rgba(160,190,255,0.35)';
+  ctx.strokeStyle = paint('rgba(160,190,255,0.35)');
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(84, 1290);
   ctx.lineTo(W - 84, 1290);
   ctx.stroke();
-  ctx.fillStyle = premium ? '#e9cf94' : 'rgba(190,210,255,0.85)';
+  ctx.fillStyle = premium ? '#e9cf94' : paint('rgba(190,210,255,0.85)');
   ctx.font = `600 32px ${FONT}`;
   spaced(ctx, 'FC KICKSTART', W / 2, 1385, 14, 'center');
   return canvas;
@@ -289,7 +291,7 @@ export function qrMatrix(text: string): boolean[][] {
 }
 
 /** Оборот карточки: знак клуба, сезон, QR на адрес ссылки, подпись. Данных игрока на обороте нет (его отдают посторонним). */
-export async function drawCardBack(url: string, theme: CardTheme, season: string): Promise<HTMLCanvasElement> {
+export async function drawCardBack(url: string, theme: CardTheme, season: string, color: string | null = null): Promise<HTMLCanvasElement> {
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -298,26 +300,27 @@ export async function drawCardBack(url: string, theme: CardTheme, season: string
   const mark = await loadImage('/card-mark-white.png');
   const premium = theme === 'premium';
   const dynamic = theme === 'dynamic';
+  const paint = clubPaint(color);
 
   roundPath(ctx, 0, 0, W, H, 76);
   ctx.save();
   ctx.clip();
   const bg = ctx.createLinearGradient(0, 0, W * 0.4, H);
-  bg.addColorStop(0, '#12306a');
-  bg.addColorStop(0.55, '#0a1d46');
-  bg.addColorStop(1, '#050f2a');
+  bg.addColorStop(0, paint('#12306a'));
+  bg.addColorStop(0.55, paint('#0a1d46'));
+  bg.addColorStop(1, paint('#050f2a'));
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
   const glow = ctx.createRadialGradient(W * 0.8, 160, 20, W * 0.8, 160, 620);
-  glow.addColorStop(0, 'rgba(120,175,255,0.45)');
-  glow.addColorStop(1, 'rgba(120,175,255,0)');
+  glow.addColorStop(0, paint('rgba(120,175,255,0.45)'));
+  glow.addColorStop(1, paint('rgba(120,175,255,0)'));
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, W, H);
-  stripes(ctx, dynamic ? 2.2 : 1);
+  stripes(ctx, dynamic ? 2.2 : 1, paint);
   ctx.restore();
 
   const frame = ctx.createLinearGradient(0, 0, W, H);
-  if (premium) { frame.addColorStop(0, '#f0d9a0'); frame.addColorStop(0.5, '#b8924c'); frame.addColorStop(1, '#e6c887'); } else { frame.addColorStop(0, '#6aa0ff'); frame.addColorStop(0.5, 'rgba(90,140,240,0.35)'); frame.addColorStop(1, '#4f86f0'); }
+  if (premium) { frame.addColorStop(0, '#f0d9a0'); frame.addColorStop(0.5, '#b8924c'); frame.addColorStop(1, '#e6c887'); } else { frame.addColorStop(0, paint('#6aa0ff')); frame.addColorStop(0.5, paint('rgba(90,140,240,0.35)')); frame.addColorStop(1, paint('#4f86f0')); }
   ctx.strokeStyle = frame;
   ctx.lineWidth = premium ? 8 : 5;
   roundPath(ctx, 14, 14, W - 28, H - 28, 66);
@@ -350,24 +353,24 @@ export async function drawCardBack(url: string, theme: CardTheme, season: string
   ctx.fillStyle = '#ffffff';
   roundPath(ctx, x0, y0, side, side, 36);
   ctx.fill();
-  ctx.fillStyle = '#0a1d46';
+  ctx.fillStyle = paint('#0a1d46');
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (m[r][c]) ctx.fillRect(x0 + (c + quiet) * cell, y0 + (r + quiet) * cell, cell, cell);
 
   ctx.textAlign = 'center';
   ctx.fillStyle = '#ffffff';
   ctx.font = `700 54px ${FONT}`;
   ctx.fillText('Откройте карточку игрока', W / 2, y0 + side + 110);
-  ctx.fillStyle = 'rgba(205,220,250,0.85)';
+  ctx.fillStyle = paint('rgba(205,220,250,0.85)');
   ctx.font = `500 38px ${FONT}`;
   ctx.fillText('Наведите камеру телефона на код', W / 2, y0 + side + 172);
 
-  ctx.fillStyle = premium ? '#e9cf94' : 'rgba(190,210,255,0.85)';
+  ctx.fillStyle = premium ? '#e9cf94' : paint('rgba(190,210,255,0.85)');
   ctx.font = `600 32px ${FONT}`;
   spaced(ctx, 'FC KICKSTART', W / 2, 1385, 14, 'center');
   return canvas;
 }
 
-export async function renderCardBackPng(url: string, theme: CardTheme, season: string): Promise<Blob> {
-  const canvas = await drawCardBack(url, theme, season);
+export async function renderCardBackPng(url: string, theme: CardTheme, season: string, color: string | null = null): Promise<Blob> {
+  const canvas = await drawCardBack(url, theme, season, color);
   return new Promise((resolve, reject) => canvas.toBlob(b => (b ? resolve(b) : reject(new Error('blob'))), 'image/png'));
 }

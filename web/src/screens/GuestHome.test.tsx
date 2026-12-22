@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { setClubColor } from '../ui/telegram-theme';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import About from './About';
@@ -127,6 +128,22 @@ describe('#1258 гостевая «О клубе» V3', () => {
     await vi.waitFor(() => expect(document.querySelectorAll('.gv-spot .gv-art')).toHaveLength(2));
     expect(document.querySelector<HTMLElement>('.gv-hero')?.style.background).not.toContain('url(');
     expect(screen.getByRole('button', { name: 'Записаться на пробную' })).toBeInTheDocument();
+  });
+
+  it('Ц21: обложка и надпись на кнопке в цвете клуба; без цвета прежние', async () => {
+    // без фото: jsdom не разбирает фон с url(), вид с фото проверен снимком в Chromium
+    vi.stubGlobal('Image', class { onerror: (() => void) | null = null; set src(_: string) { queueMicrotask(() => this.onerror?.()); } });
+    const hero = () => document.querySelector<HTMLElement>('.gv-hero')!;
+    renderGuest();
+    await vi.waitFor(() => expect(hero().style.background).toContain('gradient'));
+    const before = hero().style.background;
+    expect(hero().style.getPropertyValue('--gv-ink')).toBe('');
+    act(() => setClubColor('#c8102e'));
+    expect(hero().style.background).not.toBe(before);
+    expect(hero().style.getPropertyValue('--gv-ink')).toMatch(/^#[0-9a-f]{6}$/);
+    act(() => setClubColor(null));
+    expect(hero().style.background).toBe(before);
+    expect(hero().style.getPropertyValue('--gv-ink')).toBe('');
   });
 
   it('Рг1: тренер без групп видит прежний главный экран', () => {

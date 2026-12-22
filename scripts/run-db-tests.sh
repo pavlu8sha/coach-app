@@ -419,6 +419,8 @@ preflight_partial "без 0349" '0349_group_has_subscription' 0349_group_has_sub
 preflight_partial "без 0354" '0354_camp_broadcast_recipient_children' 0354_camp_broadcast_recipient_children
 # 0385 (цвет клуба): на базе без нее строка 0385 дает NOT_APPLIED, preflight не падает.
 preflight_partial "без 0385" '0385_club_brand_color' 0385_club_brand_color
+# 0394 (цвет публичной карточки): на базе без нее строка 0394 дает NOT_APPLIED, preflight не падает.
+preflight_partial "без 0394" '0394_public_card_color' 0394_public_card_color
 # Откат 0289 (ревью #1101, P2): тела пяти функций и триггер очереди совпадают с базой без 0289, колонки и функций нет;
 # повторное применение возвращает APPLIED и тесты 0289 проходят.
 echo "== rollback 0289 (db/ops/rollback-0289-ind-session-capacity.sql)"
@@ -1349,6 +1351,19 @@ if [ "$(st385 0385_club_brand_color)" = APPLIED ] \
    && ! printf '%s\n' "$out385" | grep '^not ok' >/dev/null && printf '%s\n' "$out385" | grep '^ok' >/dev/null; then
   echo "ok - rollback 0385 убрал цвет и функцию, повторное применение дает APPLIED и тест проходит"
 else echo "${out385:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0385 не отработал"; fail=1; fi
+# Откат 0394 (цвет публичной карточки) на той же базе: функции нет, выдача карточки и цвет клуба (0385) на месте; применение повторяется.
+echo "== rollback 0394 (db/ops/rollback-0394-public-card-color.sql)"
+if [ "$(st385 0394_public_card_color)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb385" -f db/ops/rollback-0394-public-card-color.sql >/dev/null 2>&1 \
+   && [ "$(st385 0394_public_card_color)" = NOT_APPLIED ] && [ "$(st385 0385_club_brand_color)" = APPLIED ] \
+   && [ "$(st385 0283_player_card_link_theme)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb385" -f db/migrations/0394_public_card_color.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb385" -f db/migrations/0394_public_card_color.sql >/dev/null 2>&1 \
+   && [ "$(st385 0394_public_card_color)" = APPLIED ] \
+   && out394=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$rb385" -f db/tests/public_card_color_test.sql 2>&1) \
+   && ! printf '%s\n' "$out394" | grep '^not ok' >/dev/null && printf '%s\n' "$out394" | grep '^ok' >/dev/null; then
+  echo "ok - rollback 0394 убрал функцию, повторное применение дает APPLIED и тест проходит"
+else echo "${out394:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0394 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb385"
 $PSQL -q -d postgres -c "drop database if exists $DB"
 [ "$fail" = 0 ] && echo "Все тесты доступа прошли" || { echo "ЕСТЬ ПАДЕНИЯ"; exit 1; }

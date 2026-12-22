@@ -1,11 +1,12 @@
 // Личная карточка-изображение (К1.1, К1.5–К1.8; docs/PLAYER_CARD_IMAGE_ACCEPTANCE.md).
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { seasonStart } from '../lib/seasonStats';
 import type { CardInput } from '../lib/playerCard';
 import { fake } from '../test/fakeSupabase';
 import { backStack } from '../nav/backStack';
 import * as card from '../lib/playerCard';
+import { setClubColor } from '../ui/telegram-theme';
 import PlayerCardImage from './PlayerCardImage';
 
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tbilisi' }).format(new Date());
@@ -19,6 +20,7 @@ let toBlobImpl: (cb: (b: Blob | null) => void) => void;
 const clicks: { download: string }[] = [];
 const drawn: string[] = [];
 const styles: string[] = [];
+const colors: (string | null | undefined)[] = [];
 
 beforeEach(() => {
   fake.rpc.player_photo_get = () => ({ photo: null, can_edit: true });
@@ -32,8 +34,9 @@ beforeEach(() => {
   clicks.length = 0;
   drawn.length = 0;
   styles.length = 0;
+  colors.length = 0;
   const orig = card.renderCardPng;
-  vi.spyOn(card, 'renderCardPng').mockImplementation((m, p) => { styles.push(m.theme); return orig(m, p); });
+  vi.spyOn(card, 'renderCardPng').mockImplementation((m, p) => { styles.push(m.theme); colors.push(m.color); return orig(m, p); });
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { clicks.push({ download: this.download }); });
   Object.defineProperty(navigator, 'canShare', { value: undefined, configurable: true });
   Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
@@ -46,6 +49,17 @@ const saveBtn = async () => {
   return b;
 };
 const open = (i: CardInput = input, onBack = () => {}) => render(<PlayerCardImage playerId="p1" input={i} onBack={onBack} />);
+
+describe('цвет клуба (Ц20)', () => {
+  it('карточка рисуется в цвете клуба и перерисовывается, когда цвет сменился', async () => {
+    setClubColor('#c8102e');
+    open();
+    await cardImg();
+    expect(new Set(colors)).toEqual(new Set(['#c8102e']));
+    act(() => setClubColor(null));
+    await waitFor(() => expect(colors.at(-1)).toBeNull());
+  });
+});
 
 describe('предпросмотр карточки', () => {
   it('К1.14: пока картинка строится, место занято заглушкой, затем показана сама картинка', async () => {

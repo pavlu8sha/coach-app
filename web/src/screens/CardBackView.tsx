@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { BackNav } from '../ui/nav';
 import { renderCardBackPng, type CardTheme } from '../lib/playerCard';
+import { useClubColor } from '../ui/telegram-theme';
 import { inTelegram } from '../lib/telegram';
 import { tr } from '../i18n';
 
@@ -19,10 +20,11 @@ export default function CardBackView({ url, theme, season, onClose }: { url: str
   const [failed, setFailed] = useState(false);
   const blobRef = useRef<Blob | null>(null);
   const urlRef = useRef<string | null>(null);
+  const color = useClubColor();
 
   useEffect(() => {
     let alive = true;
-    void renderCardBackPng(url, theme, season).then(b => {
+    void renderCardBackPng(url, theme, season, color).then(b => {
       if (!alive) return;
       blobRef.current = b;
       const u = URL.createObjectURL(b);
@@ -34,7 +36,7 @@ export default function CardBackView({ url, theme, season, onClose }: { url: str
       if (urlRef.current) URL.revokeObjectURL(urlRef.current);
       urlRef.current = null;
     };
-  }, [url, theme, season]);
+  }, [url, theme, season, color]);
 
   const download = () => {
     if (!img) return;
