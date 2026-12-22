@@ -1591,6 +1591,15 @@ with m(migration, applied) as (values
     and exists (select from pg_catalog.pg_proc where oid = to_regprocedure('public.player_card_link_create(uuid,jsonb)') and prosrc like '%show_photo%')
     and exists (select from pg_catalog.pg_proc where oid = to_regprocedure('public.player_card_link_get(uuid)') and prosrc like '%show_photo%')
   )),
+  ('0388_club_photos_guest_read', (
+    to_regclass('public.club_photos') is not null
+    and exists (select from pg_catalog.pg_policies where schemaname='public' and tablename='club_photos'
+      and policyname='club_photos_guest_read' and cmd='SELECT' and roles=array['anon']::name[] and qual='true')
+    and pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'select')
+    and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'insert')
+    and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'update')
+    and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'delete')
+  )),
   ('0394_public_card_color', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.public_card_color(text)')
       and p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
@@ -1711,6 +1720,11 @@ overrides(migration, status) as (
   union all select '0389_player_card_link_photo', case
     when coalesce((select applied from m where migration='0389_player_card_link_photo'),false) then 'APPLIED'
     when exists (select from pg_catalog.pg_attribute where attrelid = to_regclass('public.player_card_links') and attname = 'show_photo' and not attisdropped) then 'UNKNOWN'
+    else 'NOT_APPLIED' end
+  union all select '0388_club_photos_guest_read', case
+    when coalesce((select applied from m where migration='0388_club_photos_guest_read'),false) then 'APPLIED'
+    when to_regclass('public.club_photos') is not null and (
+      exists (select from pg_catalog.pg_policies where schemaname='public' and tablename='club_photos' and policyname='club_photos_guest_read')) then 'UNKNOWN'
     else 'NOT_APPLIED' end
   union all select '0173_consent_access', case
     when not coalesce((select applied from m where migration = '0173_consent_access'), false) then 'NOT_APPLIED'
