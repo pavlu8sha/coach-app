@@ -78,6 +78,7 @@ describe('Перенос начала группы (0219)', () => {
   });
   it('П5: сбой чтения истории скрывает блок и не мешает сохранению', async () => {
     fake.rejects.player_group_history = 'network';
+    fake.db.players = [{ id: initial.id, group_id: initial.group_id }];
     const onDone = vi.fn();
     render(<PlayerEdit initial={initial} groups={groups} clubId="c1" onDone={onDone} onCancel={() => {}} />);
     await waitFor(() => expect(screen.queryByText(/Перенести начало/)).toBeNull());

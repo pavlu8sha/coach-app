@@ -222,3 +222,34 @@ it('stops the guest addition when the preparatory attendance request returns in 
   await act(async () => opened.release('synthetic-session'));
   expect(fake.rpcCalls('session_guest_add')).toEqual([]);
 });
+
+it('applies the same filter to sessions and match from the Today tab; an unrelated match is a summary only', async () => {
+  const other = {...lesson, name:'U12', gid:null, mine:false, missing:null, total:null};
+  fake.rpc.coach_today = ({p_block}) => report(p_block==='match' ? [match] : p_block==='day' ? [lesson, other] : []);
+  fake.rpc.coach_today_club_match = () => report([{team:'U12',opponent:'Соперник клуба',day,time:'16:00',venue:'Парк'}]);
+  render(<App />);
+  await screen.findByRole('button',{name:/Соперник А/});
+  expect(screen.queryByText(/U12/)).toBeNull();
+  fireEvent.click(screen.getByRole('tab',{name:'Весь клуб'}));
+  expect((await screen.findByText('U12 — Соперник клуба')).closest('button')).toBeNull();
+  expect(screen.getByText('15:00 · U12').closest('button')).toBeNull();
+  expect(screen.queryByText(/Соперник А/)).toBeNull();
+  fireEvent.click(screen.getByRole('tab',{name:'Мои'}));
+  await screen.findByRole('button',{name:/Соперник А/});
+  expect(screen.queryByText(/U12/)).toBeNull();
+  expect(fake.rpcCalls('match_tournaments')).toEqual([]);
+});
+
+it('never renders a delayed club summary into the incoming parent account', async () => {
+  const old = deferred<ReturnType<typeof report>>();
+  fake.rpc.coach_today_club_match = () => old.promise;
+  render(<App />);
+  await screen.findByRole('button',{name:/Соперник А/});
+  fireEvent.click(screen.getByRole('tab',{name:'Весь клуб'}));
+  await waitFor(() => expect(fake.rpcCalls('coach_today_club_match')).toHaveLength(1));
+  await auth.change('SIGNED_IN', parent);
+  await parentScreen();
+  await act(async () => old.release(report([{team:'U12',opponent:'Поздний матч клуба',day,time:'17:00'}])));
+  expect(screen.queryByText(/Поздний матч клуба/)).toBeNull();
+  await parentScreen();
+});
