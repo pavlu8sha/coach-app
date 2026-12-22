@@ -18,7 +18,9 @@ import { Failure, Loading } from './Message';
 import { campPaymentDuplicateNote, campPaymentError } from '../lib/campPay';
 import { useClubSettings } from '../lib/clubSettings';
 import { nextMonthDueFor } from '../lib/nextMonth';
-import { dayOf, loadDues, r2, SECTIONS, type Due, type Pl } from '../lib/cashDues';
+import { loadDues, r2, SECTIONS, type Due, type Pl } from '../lib/cashDues';
+import { loadCashDay } from '../lib/loadCashDay';
+import type { CashDay } from '../lib/cashDay';
 import { gel } from './MonthPayments';
 import { useNavState } from '../nav';
 import { tr } from '../i18n';
@@ -31,23 +33,6 @@ const JUMPS = [
 ];
 const errText = (m: string) => (m.includes('paid above total') ? tr('Оплата больше суммы заказа.') : m.includes('bad amount') ? tr('Сумма указана неверно.') : feePayError(m, coachError));
 
-// время записи платежа по Тбилиси, ЧЧ:ММ
-const timeOf = (iso: string) => new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tbilisi' }).format(new Date(iso));
-// время записи: если внесено в тот же день, что и оплата, только время; иначе «внесено 02.11 08:41», чтобы вчерашняя оплата не выглядела сегодняшней
-const whenOf = (iso: string, payDay: string) => dayOf(iso) === payDay ? timeOf(iso) : tr('внесено {x} {x2}', { x: fmtDate(dayOf(iso)), x2: timeOf(iso) });
-type TodayRow = { id: string; amount: number; method: string | null; recorded_at?: string | null; what: string; kind?: string; player_id?: string; pay_month?: string | null; cancels?: string | null; cancelled?: boolean; detail?: string; sub?: string; staff?: string; players: { full_name: string } | null };
-const monthShort = (iso: string) => `${iso.slice(5, 7)}.${iso.slice(2, 4)}`; // 2026-10-01 → 10.26
-const CAMP_KIND: Record<string, string> = { booking: tr('Бронь'), payment: tr('Оплата'), refund: tr('Возврат') };
-// «Абонемент 10.26, U7-A, Оплата, Перевод» · «Экипировка: Форма + Куртка, Наличные» · «Индивидуальное, U9-A, Оплата, Перевод»
-function payLine(x: TodayRow, group: string | undefined, detail: string | undefined): string {
-  const neg = Number(x.amount) < 0;
-  const kind = neg ? tr('Исправление') : x.what === 'Сбор' ? CAMP_KIND[x.kind ?? ''] ?? tr('Оплата') : tr('Оплата');
-  const method = x.method && x.method !== 'Исправление' ? tr(x.method) : null;
-  if (x.what === 'Экипировка') return [detail ? tr('Экипировка: {detail}', { detail }) : tr('Экипировка'), neg ? kind : null, method].filter(Boolean).join(', ');
-  const head = x.what === 'Абонемент' ? (detail ? tr('Абонемент {detail}', { detail }) : tr('Абонемент')) : x.what === 'Сбор' && detail ? tr('Сбор: {detail}', { detail }) : (x.what === 'Взнос матча' || x.what === 'Взнос события' || x.what === 'Мероприятие') && detail ? `${tr(x.what)}: ${detail}` : tr(x.what);
-  return [head, group, kind, method].filter(Boolean).join(', ');
-}
-
 // «Прием оплат»: найти игрока, увидеть все, что к оплате, и принять платеж одним шагом (миграции 0023, 0034–0037).
 export default function CashDesk() {
   // Выбранный игрок, поиск, день и способ оплаты возвращаются при смене вкладок. Введенные суммы (черновики) не сохраняются.
@@ -57,13 +42,15 @@ export default function CashDesk() {
   const [day, setDay] = useNavState('cd.day', today());
   const { current: cashCurrent, start: cashStart, capture: cashCapture } = useCashAuthorization(day);
   const [payMethod, setPayMethod] = useNavState('cd.method', '');
-  const [dayReport, setDayReport] = useState<{ day: string; rows: TodayRow[]; failed: string[] } | null>(null);
-  // Until the new read completes, the previous day's rows cannot be actionable.
-  const todayRows = dayReport?.day === day ? dayReport.rows : null;
-  const todayFailed = dayReport?.day === day ? dayReport.failed : []; // #691
+  const [reload, setReload] = useState(0);
+  const [dayReport, setDayReport] = useState<{ day: string; reload: number; player: Pl | null; owner: typeof cashCapture; report: CashDay } | null>(null);
+  // A report belongs to this actor, date, and read revision, even before passive cleanup.
+  const reportCurrent = dayReport?.day === day && dayReport.reload === reload && dayReport.player === player && dayReport.owner === cashCapture;
+  const cashDay = reportCurrent ? dayReport.report : null;
+  const todayRows = cashDay?.rows ?? null;
+  const todayFailed = cashDay?.failed ?? []; // #691
   const [cancelling, setCancelling] = useState<string | null>(null);
   const [cancelErr, setCancelErr] = useState<string | null>(null);
-  const [reload, setReload] = useState(0);
   const dayLoading = useRef(false); // загрузка дня идет: «Повторить» не запускает вторую (#691)
   const { ask, dialog } = useConfirm();
 
@@ -80,85 +67,31 @@ export default function CashDesk() {
     return () => clearTimeout(t);
   }, [q]);
 
-  // Платежи за выбранный день: абонемент (payments), сборы (camp_payments) и журнал экипировки и занятий (cash_day_service, 0086).
-  // Подпись как в старом приложении: что именно, месяц абонемента, группа, вид оплаты, способ. Только чтение, без миграций.
+  // Daily report combines the same three read-only sources as before.
   useEffect(() => {
     setDayReport(null);
-    // ответ устаревшей загрузки (дату сменили или нажали «Повторить») не применяется
     let alive = true;
+    const actorCurrent = cashCapture();
+    const current = () => alive && actorCurrent();
+    if (!current()) { dayLoading.current = false; return; }
     dayLoading.current = true;
-    void (async () => {
-      const failed: string[] = [];
-      const a = await supabase.from('payments').select('id, amount, method, player_id, pay_month, cancels, recorded_at, players(full_name)').eq('paid_on', day).limit(500);
-      const c = await supabase.from('camp_payments').select('id, amount, method, kind, player_id, recorded_at, players(full_name), camps(name), camp_participants(guest_name)').eq('paid_on', day).limit(500);
-      // отказ источника не подменяется пустым списком: он попадает в failed, экран показывает предупреждение и не показывает итог (#691)
-      if (a.error) failed.push(tr('оплаты абонементов'));
-      if (c.error) failed.push(tr('оплаты сборов'));
-      const rows = ((a.data ?? []) as unknown as { id: string; amount: number; method: string | null; player_id: string; pay_month?: string | null; cancels?: string | null; players: { full_name: string } | null }[]).map(x => ({ ...x, what: 'Абонемент' }));
-      // какие платежи уже отменены записью со ссылкой cancels (отмена может быть записана в другой день)
-      const cancelledIds = new Set<string>();
-      const payIds = rows.filter(x => Number(x.amount) > 0).map(x => x.id);
-      if (payIds.length) {
-        const cx = await supabase.from('payments').select('cancels').in('cancels', payIds).limit(1000);
-        if (cx.error) failed.push(tr('отметки об отменах оплат'));
-        for (const y of ((cx.data ?? []) as unknown as { cancels: string | null }[])) if (y.cancels) cancelledIds.add(y.cancels);
-      }
-      const camp = c.error ? [] : ((c.data ?? []) as unknown as { id: string; amount: number; method: string | null; kind: string; player_id?: string; players: { full_name: string } | null; camps?: { name: string } | null; camp_participants?: { guest_name: string | null } | null }[]).map(x => ({ ...x, players: x.players ?? (x.camp_participants?.guest_name ? { full_name: tr('{guest_name} (гость)', { guest_name: x.camp_participants.guest_name }) } : null), what: 'Сбор', detail: x.camps?.name }));
-      const svc = await supabase.rpc('cash_day_service', { p_day: day });
-      if (svc.error) failed.push(tr('оплаты экипировки и занятий'));
-      const service = svc.error ? [] : ((svc.data ?? []) as unknown as { id: string; amount: number; method: string | null; what: string; player_id: string; full_name: string; recorded_at?: string | null; detail?: string | null }[]).map(x => ({ id: x.id, amount: x.amount, method: x.method, what: x.what, recorded_at: x.recorded_at ?? null, player_id: x.player_id, players: { full_name: x.full_name }, ...(x.detail ? { detail: x.detail } : {}) }));
-      // все виды платежей одним списком: новые сверху по времени записи; платежи без времени (импорт) в конце
-      const byTime = (x: TodayRow, y: TodayRow) => (y.recorded_at ?? '').localeCompare(x.recorded_at ?? '') || String(x.id ?? '').localeCompare(String(y.id ?? ''));
-      const all: TodayRow[] = ([...rows, ...camp, ...service] as TodayRow[]).sort(byTime);
-      // группа: по абонементу месяца платежа, иначе текущая группа игрока
-      const ids = [...new Set(all.map(x => x.player_id).filter((v): v is string => !!v))];
-      const gById = new Map<string, string>();
-      const gBySub = new Map<string, string>();
-      const kits = new Map<string, string[]>();
-      if (ids.length) {
-        const pl = await supabase.from('players').select('id, groups(name)').in('id', ids).limit(1000);
-        for (const p of ((pl.data ?? []) as unknown as { id: string; groups: { name: string } | null }[])) if (p.groups?.name) gById.set(p.id, p.groups.name);
-        const sb = await supabase.from('subscriptions').select('player_id, month, groups(name)').in('player_id', ids).limit(5000);
-        for (const x of ((sb.data ?? []) as unknown as { player_id: string; month: string; groups: { name: string } | null }[])) if (x.groups?.name) gBySub.set(`${x.player_id}|${x.month}`, x.groups.name);
-        if (all.some(x => x.what === 'Экипировка')) {
-          const eq = await supabase.from('equipment_orders').select('player_id, equipment_order_lines(kit)').in('player_id', ids).limit(2000);
-          const per = new Map<string, string[][]>();
-          for (const o of ((eq.data ?? []) as unknown as { player_id: string; equipment_order_lines: { kit: string }[] | null }[])) per.set(o.player_id, [...(per.get(o.player_id) ?? []), (o.equipment_order_lines ?? []).map(l => l.kit)]);
-          // состав показываем только когда заказ у игрока один: иначе не угадать, за какой именно платеж
-          for (const [pid, list] of per) if (list.length === 1 && list[0].length) kits.set(pid, list[0]);
-        }
-      }
-      // кто внес оплату (сверка своих оплат): имя сотрудника берем из кассового отчета за этот же день (cash_report, 0078/0276), он уже знает автора записи по всем видам оплат.
-      // Это только подпись: сбой отчета не делает список неполным, строки остаются без имени.
-      const staffById = new Map<string, string>();
-      try {
-        const rep = await supabase.rpc('cash_report', { p_from: day, p_to: day, p_location: null, p_staff: null, p_method: null });
-        for (const x of (((rep.data as { rows?: { id: string; staff: string | null }[] } | null)?.rows) ?? [])) if (x.staff && x.staff !== 'не указан') staffById.set(String(x.id), x.staff);
-      } catch { /* без подписи автора */ }
-      if (!alive) return;
+    void loadCashDay(day, current).then(result => {
+      if (!current()) return;
       dayLoading.current = false;
-      setDayReport({ day, failed, rows: all.map(x => {
-        const pid = x.player_id;
-        const group = pid ? (x.what === 'Абонемент' && x.pay_month ? gBySub.get(`${pid}|${x.pay_month}`) : undefined) ?? gById.get(pid) : undefined;
-        const detail = x.what === 'Абонемент' ? (x.pay_month ? monthShort(x.pay_month) : undefined) : x.what === 'Экипировка' && pid && kits.has(pid) ? (kits.get(pid) as string[]).join(' + ') : x.detail;
-        const line = payLine(x, group, detail);
-        const staff = staffById.get(String(x.id));
-        return { ...x, staff, cancelled: x.what === 'Абонемент' && cancelledIds.has(x.id), sub: [x.recorded_at ? whenOf(x.recorded_at, day) : null, line, staff ? tr('внес {name}', { name: staff }) : null].filter(Boolean).join(' · ') };
-      }) });
-    })().catch(e => {
-      // непредвиденный сбой (например, обрыв связи): список не показываем как полный
-      if (!alive) return;
+      setDayReport({ day, reload, player, owner: cashCapture, report: result });
+    }).catch(e => {
+      if (!current()) return;
       dayLoading.current = false;
       console.error('касса за день', errMsg(e));
-      setDayReport({ day, failed: [tr('данные дня')], rows: [] });
+      setDayReport({ day, reload, player, owner: cashCapture, report: { rows: [], failed: [tr('данные дня')], totals: null } });
     });
     return () => { alive = false; };
-  }, [reload, player, day]);
+  }, [reload, player, day, cashCapture]);
 
   // Отмена оплаты абонемента — записью с минусом (журнал платежей только добавляется)
   // запись с минусом берет способ отменяемого платежа, чтобы итоги «Наличные» и «Перевод» за день сходились
   const cancelPay = async (x: { id: string; amount: number; player_id?: string; pay_month?: string | null; method?: string | null; players?: { full_name: string } | null }) => {
-    if (!x.player_id || cancelling || dayReport?.day !== day) return;
+    if (!x.player_id || cancelling || !reportCurrent) return;
     const actionCurrent = cashCapture();
     if (!actionCurrent()) return setCancelErr(cashActorChangedText());
     const ok = await ask({
@@ -199,7 +132,7 @@ export default function CashDesk() {
       : /audit not installed|PGRST202|Could not find the function|does not exist/.test(m) ? tr('правка способа еще не установлена в базе (нужны миграции 0179 и 0216).')
       : errText(m);
   const changeMethod = async (x: { id: string; amount: number; method?: string | null; players?: { full_name: string } | null }) => {
-    if (cancelling || dayReport?.day !== day) return;
+    if (cancelling || !reportCurrent) return;
     const actionCurrent = cashCapture();
     if (!actionCurrent()) return setCancelErr(cashActorChangedText());
     if (!isPaymentMethod(x.method)) return; // неизвестный способ не подменяем
@@ -228,14 +161,7 @@ export default function CashDesk() {
       if (cashCurrent()) { setCancelling(null); setReload(n => n + 1); }
     }
   };
-  const total = (todayRows ?? []).reduce((s, x) => s + Number(x.amount), 0);
-  // платеж отменен, если на него есть запись cancels (0097). Старые отмены без ссылки ищем по игроку и сумме за этот день (повторная отмена удвоила бы минус)
-  const isCancelled = (x: { id: string; amount: number; player_id?: string; what: string; cancelled?: boolean }) => {
-    if (x.cancelled) return true;
-    const neg = (todayRows ?? []).filter(y => y.what === x.what && y.player_id === x.player_id && !y.cancels && Number(y.amount) === -Number(x.amount)).length;
-    const same = (todayRows ?? []).filter(y => y.what === x.what && y.player_id === x.player_id && !y.cancelled && Number(y.amount) === Number(x.amount)).map(y => y.id);
-    return neg > 0 && same.indexOf(x.id) < neg;
-  };
+  const totals = cashDay?.totals ?? null;
   return (
     <main className="page">
       <h1>{tr('Прием оплат')}</h1>
@@ -266,7 +192,7 @@ export default function CashDesk() {
           )}
         </>
       )}
-      <h2 className="ks-list-head"><span>{day === today() ? tr('Внесено сегодня') : tr('Внесено {x}', { x: fmtDate(day) })}</span><span>{todayRows && todayFailed.length === 0 ? gel(total) : ''}</span></h2>
+      <h2 className="ks-list-head"><span>{day === today() ? tr('Внесено сегодня') : tr('Внесено {x}', { x: fmtDate(day) })}</span><span>{totals ? gel(totals.total) : ''}</span></h2>
       <div className="ks-quickdates" role="group" aria-label={tr('Быстрый выбор даты')}>
         <button type="button" className={day === today() ? 'ks-btn sm' : 'ks-btn sm secondary'} aria-pressed={day === today()} onClick={() => setDay(today())}>{tr('Сегодня')}</button>
         <button type="button" className={day === addDays(today(), -1) ? 'ks-btn sm' : 'ks-btn sm secondary'} aria-pressed={day === addDays(today(), -1)} onClick={() => setDay(addDays(today(), -1))}>{tr('Вчера')}</button>
@@ -280,17 +206,17 @@ export default function CashDesk() {
           <button type="button" className="ks-btn secondary" onClick={() => { if (dayLoading.current) return; dayLoading.current = true; setReload(n => n + 1); }}>{tr('Повторить')}</button>
         </div>
       )}
-      {todayRows && todayFailed.length === 0 && todayRows.length > 0 && (
+      {todayRows && totals && todayRows.length > 0 && (
         <div className="ks-tiles" style={{ marginBottom: 12, gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
           {PAYMENT_METHODS.map(method => (
-            <div key={method} className="ks-tile"><b>{tr(method)}</b>{gel(todayRows.filter(x => x.method === method).reduce((s, x) => s + Number(x.amount), 0))}</div>
+            <div key={method} className="ks-tile"><b>{tr(method)}</b>{gel(method === CASH ? totals.cash : totals.transfer)}</div>
           ))}
-          <div className="ks-tile"><b>{tr('Всего')}</b>{gel(total)}</div>
+          <div className="ks-tile"><b>{tr('Всего')}</b>{gel(totals.total)}</div>
         </div>
       )}
       {!todayRows ? <Loading /> : todayRows.length === 0 ? (todayFailed.length === 0 ? <p className="muted">{tr('В этот день платежей нет.')}</p> : null) : todayRows.map(x => {
         const name = x.players?.full_name ?? tr('Игрок');
-        const can = x.what === 'Абонемент' && Number(x.amount) > 0 && !isCancelled(x);
+        const can = x.canCorrect;
         const pill = <Pill tone={Number(x.amount) < 0 ? 'danger' : 'success'}>{gel(Number(x.amount))}</Pill>;
         // отмена оплаты абонемента — пункт меню «⋯» строки; окно подтверждения прежнее (cancelPay)
         const end = can ? (

@@ -1388,12 +1388,15 @@ describe('«Внесено за день»: сбой источников (#691)
       const q = real(t);
       if (t !== 'payments') return q;
       const sel = q.select.bind(q);
-      q.select = (cols: string) => (cols === 'cancels' ? { in: () => ({ limit: () => Promise.resolve({ data: null, error: { message: 'boom' } }) }) } : sel(cols));
+      q.select = (cols: string, options?: { count?: string }) => (cols === 'id, cancels'
+        ? { in: () => ({ order: () => ({ range: () => Promise.resolve({ data: null, error: { message: 'boom' } }) }) }) }
+        : sel(cols, options));
       return q;
     }) as any);
     render(<CashDesk />);
     expect((await regAlert()).textContent).toMatch(/Не удалось загрузить: отметки об отменах оплат\./);
     noTotals();
+    expect(screen.queryByRole('button', { name: /^Действия:/ })).toBeNull();
     spy.mockRestore();
   });
 
