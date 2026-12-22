@@ -1601,7 +1601,7 @@ with m(migration, applied) as (values
   ('0389_player_card_link_photo', (
     exists (select from pg_catalog.pg_attribute where attrelid = to_regclass('public.player_card_links') and attname = 'show_photo' and not attisdropped)
     and exists (select from pg_catalog.pg_proc where oid = to_regprocedure('public.public_card_photo(text)') and prosecdef and proconfig = array['search_path=""']
-      and prosrc like '%l.show_photo%' and prosrc like '%public.public_player_card(tok) is not null%'
+      and prosrc like '%l.show_photo%' and prosrc like '%parent_access_ok(l.photo_by%' and prosrc like '%public.public_player_card(tok) is not null%'
       and has_function_privilege('anon', oid, 'execute') and not has_function_privilege('service_role', oid, 'execute'))
     and exists (select from pg_catalog.pg_proc where oid = to_regprocedure('public.pcl_fields_ok(jsonb)') and prosrc like '%''photo''%')
     and exists (select from pg_catalog.pg_proc where oid = to_regprocedure('public.player_card_link_set(uuid,jsonb)') and prosrc like '%show_photo%')

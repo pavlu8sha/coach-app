@@ -57,5 +57,5 @@ begin
 end $$;
 
 drop function if exists public.public_card_photo(text);
-alter table player_card_links drop column if exists show_photo;
+alter table player_card_links drop column if exists show_photo, drop column if exists photo_by;
 commit;
