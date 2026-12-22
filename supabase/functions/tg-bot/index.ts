@@ -6,7 +6,8 @@ import { route, BEFORE_START } from './bot-logic.js';
 import { leadStep, withLeadButton } from './lead-logic.js';
 import { parseRsvp, rsvpCalls } from './rsvp-logic.js';
 import { parseWaitlist, waitlistCalls } from './waitlist-logic.js';
-import { parseBookingData, bookingFlow } from './booking-logic.js';
+import { parseBookingData, bookingFlow, bookingCommand } from './booking-logic.js';
+import { shortcut } from './shortcuts.js';
 
 const APP_URL = Deno.env.get('MINI_APP_URL') ?? 'https://coach-app-84b.pages.dev/';
 // Заявки «Хочу в KickStart» (lead-logic.js): включаются LEADS_ENABLED=1 и требуют миграцию 0039 и ключ службы Supabase
@@ -15,6 +16,12 @@ const SB_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const SB_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const sb = (path: string, init: RequestInit = {}) =>
   fetch(`${SB_URL}/rest/v1/${path}`, { ...init, headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, 'Content-Type': 'application/json', ...(init.headers ?? {}) } });
+
+const bookingRpc = async (fn: string, args: object) => {
+  const r = await sb(`rpc/${fn}`, { method: 'POST', body: JSON.stringify(args) });
+  if (!r.ok) { console.error(fn, r.status, (await r.text()).slice(0, 200)); return null; }
+  return await r.json();
+};
 
 // Сравнение за время, не зависящее от места первого расхождения
 const same = (a: string, b: string) => {
@@ -47,13 +54,11 @@ Deno.serve(async (req: Request) => {
         console.error('rsvp_answer_by_telegram', e instanceof Error ? e.message : String(e));
       }
       calls = rsvpCalls(update.callback_query, rsvp, result);
+    } else if (shortcut(update?.message) === 'booking' && SB_URL && SB_KEY) {
+      calls = await bookingCommand(update.message, bookingRpc);
     } else if (parseBookingData(update?.callback_query?.data) && SB_URL && SB_KEY) {
       // «Записаться на тренировку» (Issue #274, миграция 0158): списки и запись выполняет база тем же кодом, что и приложение
-      calls = await bookingFlow(update.callback_query, parseBookingData(update.callback_query.data), async (fn: string, args: object) => {
-        const r = await sb(`rpc/${fn}`, { method: 'POST', body: JSON.stringify(args) });
-        if (!r.ok) { console.error(fn, r.status, (await r.text()).slice(0, 200)); return null; }
-        return await r.json();
-      });
+      calls = await bookingFlow(update.callback_query, parseBookingData(update.callback_query.data), bookingRpc);
     } else if (parseWaitlist(update?.callback_query?.data) && typeof update?.callback_query?.from?.id === 'number' && SB_URL && SB_KEY) {
       // «Занять место» в сообщении об освободившемся месте: место занимает база (waitlist_claim_by_telegram), первому нажавшему
       const wl = parseWaitlist(update.callback_query.data)!;
@@ -72,7 +77,11 @@ Deno.serve(async (req: Request) => {
       if (typeof tg === 'number') {
         const got = await sb(`lead_drafts?telegram_id=eq.${tg}&select=*`);
         const draft = got.ok ? ((await got.json())[0] ?? null) : null;
-        const step = leadStep(update, draft);
+        const trialReadFailed = !got.ok && shortcut(update?.message) === 'trial';
+        const step = trialReadFailed ? null : leadStep(update, draft);
+        if (trialReadFailed) {
+          calls = [{ method: 'sendMessage', body: { chat_id: tg, text: 'Не получилось открыть заявку. Попробуйте позже.' } }];
+        }
         if (step) {
           calls = step.calls;
           if (step.submit) {
@@ -81,6 +90,8 @@ Deno.serve(async (req: Request) => {
               console.error('lead_submit', r.status, (await r.text()).slice(0, 200));
               calls = [{ method: 'sendMessage', body: { chat_id: update.callback_query.message.chat.id, text: 'Не получилось отправить заявку. Попробуйте ещё раз позже или напишите администратору клуба.' } }];
             }
+          } else if (step.keepDraft) {
+            // Повтор /trial не меняет уже начатую заявку.
           } else if (step.draft) {
             await sb('lead_drafts?on_conflict=telegram_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ ...step.draft, telegram_id: tg, updated_at: new Date().toISOString() }) });
           } else {
