@@ -28,7 +28,7 @@ describe('Шаблоны индивидуальных тренировок', () 
     fireEvent.change(screen.getByLabelText('День недели'), { target: { value: '7' } });
     fireEvent.change(screen.getByLabelText('Начало'), { target: { value: '10:00' } });
     fireEvent.change(screen.getByLabelText('Окончание (необязательно)'), { target: { value: '11:00' } });
-    fireEvent.click(screen.getByRole('tab', { name: 'Вратари' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Вратари' }));
     fireEvent.click(screen.getByRole('button', { name: 'Создать' }));
     await waitFor(() => expect(fake.writes('individual_templates', 'insert')).toEqual([{ club_id: 'c1', isodow: 7, start_time: '10:00', end_time: '11:00', goalkeepers: true, active: true }]));
     expect(await screen.findByText('Шаблон создан.')).toBeInTheDocument();
@@ -62,7 +62,7 @@ describe('Шаблоны индивидуальных тренировок', () 
     fireEvent.change(screen.getByLabelText('День недели'), { target: { value: '7' } });
     fireEvent.change(screen.getByLabelText('Начало'), { target: { value: '20:00' } });
     fireEvent.change(screen.getByLabelText('Окончание (необязательно)'), { target: { value: '21:00' } });
-    fireEvent.click(screen.getByRole('tab', { name: 'Вратари' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Вратари' }));
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
     await waitFor(() => expect(fake.writes('individual_templates', 'update')).toEqual([{ isodow: 7, start_time: '20:00', end_time: '21:00', goalkeepers: true, active: true }]));
     expect(await screen.findByText('Шаблон сохранен.')).toBeInTheDocument();

@@ -7,12 +7,12 @@ import { Segmented } from './components';
  * чтобы их узнал человек, который не читает текущий язык.
  */
 export default function LangSwitch({ open }: { open?: (url: string) => void }) {
-  // Вкладка меняется сразу, не дожидаясь перезагрузки страницы (Я15).
+  // Язык меняется сразу, не дожидаясь перезагрузки страницы (Я15).
   const [cur, setCur] = useState<Lang>(lang);
   return (
     <>
       <p className="ks-label">Язык / Language / ენა</p>
-      <Segmented
+      <Segmented mode="filter"
         label="Язык / Language / ენა"
         value={cur}
         onChange={(v: Lang) => { if (v !== cur) { setCur(v); setLang(v, open); } }}

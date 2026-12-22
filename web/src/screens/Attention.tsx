@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { isSection, type SectionId } from '../lib/adminMenu';
+import { loadMissed } from './MissedTrainings';
 import { ListRow, Pill } from '../ui/components';
 import { gel } from './MonthPayments';
 import { tr } from '../i18n';
@@ -11,11 +12,12 @@ import { tr } from '../i18n';
 // Счетчики заявок и отмен — запросы только числа (head). Итог долгов (0350) считается на сервере
 // из тех же обязательств, что и «Все долги» (club_dues), и кэшируется на 5 минут.
 // Недошедшие уведомления — функция notifications_failed_recent (0336): таблица уведомлений клиенту закрыта.
+// «Давно не были» — функция missed_trainings_list (0391), без тех, о ком родитель предупредил (0390).
 // Строка ведет в «Журнал уведомлений» (#712, PR #1189), как только этот раздел есть в меню; до того она без перехода.
 // Без прыжка при загрузке (18.12.2026): первое открытие — заглушка из строк геометрии ListRow вместо однострочного
 // текста; повторное — последний показанный набор строк сразу, с тихим обновлением (урок 2026-11-26 в CLAUDE.md).
 
-export type SignalId = 'leads' | 'cancel' | 'debts' | 'notify';
+export type SignalId = 'leads' | 'cancel' | 'debts' | 'notify' | 'missed';
 /** Куда ведет строка: раздел и состояние его экрана (вкладка), как если бы администратор открыл его сам. */
 export interface SignalTarget { section: SectionId; ui: { key: string; value: string; entry: 'list' | 'section' }[] }
 interface Signal { id: SignalId; title: string; count: number | null; sum?: number; error: string | null }
@@ -29,6 +31,7 @@ export const TARGETS: Partial<Record<SignalId, SignalTarget>> = {
   leads: { section: 'leads', ui: [] },
   cancel: { section: 'ind', ui: [{ key: 'ind.tab', value: 'cancel', entry: 'list' }] },
   debts: { section: 'money', ui: [{ key: 'sub', value: 'debtors', entry: 'list' }, { key: 'db.view', value: 'all', entry: 'section' }] },
+  missed: { section: 'missed', ui: [] },
   ...(notifyTarget() ? { notify: notifyTarget() } : {}),
 };
 
@@ -81,19 +84,26 @@ async function loadNotify(): Promise<{ count: number | null; error: string | nul
   return Number.isFinite(n) ? { count: n, error: null } : { count: null, error: tr('Нет данных') };
 }
 
+async function loadMissedCount(): Promise<{ count: number | null; error: string | null }> {
+  const { rows, error } = await loadMissed();
+  return { count: rows ? rows.filter(p => !p.away_until).length : null, error };
+}
+
 /** Загрузка всех сигналов: каждый источник независим, ошибка одного не скрывает остальные. */
 export async function loadSignals(force = false): Promise<Signal[]> {
-  const [leads, cancel, debts, notify] = await Promise.all([
+  const [leads, cancel, debts, notify, missed] = await Promise.all([
     countWhere('trials', 'status', 'new').catch(() => ({ count: null, error: tr('Не удалось загрузить') })),
     countWhere('booking_cancellations', 'status', 'awaiting').catch(() => ({ count: null, error: tr('Не удалось загрузить') })),
     loadDebts(force).catch(() => ({ count: null, error: tr('Не удалось загрузить') })),
     loadNotify().catch(() => ({ count: null, error: tr('Не удалось загрузить') })),
+    loadMissedCount(),
   ]);
   return [
     { id: 'leads', title: tr('Новые заявки'), ...leads },
     { id: 'cancel', title: tr('Отмены записей ждут решения'), ...cancel },
     { id: 'debts', title: tr('Долги игроков'), ...debts },
     { id: 'notify', title: tr('Уведомления не дошли'), ...notify },
+    { id: 'missed', title: tr('Давно не были'), ...missed },
   ];
 }
 
@@ -101,6 +111,7 @@ const subOf = (s: Signal): string => {
   if (s.error) return tr('Не удалось проверить: {x}. Нажмите, чтобы повторить', { x: s.error });
   if (s.id === 'leads') return tr('Ждут первого контакта');
   if (s.id === 'notify') return tr('За последние 7 дней: получатель не получил сообщение от бота');
+  if (s.id === 'missed') return tr('Три пропуска подряд или больше, родитель не предупредил');
   if (s.id === 'cancel') return tr('Решить, что делать с оплатой: перенести, вернуть или оставить');
   return tr('Игроков с долгом: {x}, всего {x2}', { x: String(s.count), x2: gel(s.sum ?? 0) });
 };
@@ -146,7 +157,7 @@ export default function Attention({ onOpen }: { onOpen: (t: SignalTarget) => voi
     <div className="ks-attention">
       <p className="ks-label">{tr('Требует внимания')}</p>
       {!signals ? <AttentionSkeleton />
-        : shown.length === 0 ? <p className="muted">{tr('Новых заявок, отмен без решения, долгов и недошедших уведомлений нет')}</p>
+        : shown.length === 0 ? <p className="muted">{tr('Новых заявок, отмен без решения, долгов, недошедших уведомлений и долгих пропусков нет')}</p>
         : shown.map(s => (
           <ListRow
             key={s.id}

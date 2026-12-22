@@ -88,12 +88,12 @@ describe('грузинский язык', () => {
   });
 
   it('Я26: переключатель предлагает три языка, выбор грузинского запоминается', async () => {
-    const { render, screen, fireEvent } = await import('@testing-library/react');
+    const { render, screen, fireEvent, within } = await import('@testing-library/react');
     const { default: LangSwitch } = await import('../ui/LangSwitch');
     const open = vi.fn();
     render(<LangSwitch open={open} />);
-    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Русский', 'English', 'ქართული']);
-    fireEvent.click(screen.getByRole('tab', { name: 'ქართული' }));
+    expect(within(screen.getByRole('group')).getAllByRole('button').map(t => t.textContent)).toEqual(['Русский', 'English', 'ქართული']);
+    fireEvent.click(screen.getByRole('button', { name: 'ქართული' }));
     expect(window.localStorage.getItem('ks.lang')).toBe('ka');
     expect(open).toHaveBeenCalledTimes(1);
   });
@@ -148,23 +148,23 @@ describe('экран на английском', () => {
     expect(plural(5)).toBe('баллов');
   });
   it('Я10: переключатель языка запоминает выбор на устройстве, перезапускает экран по адресу без ?lang', async () => {
-    const { render, screen, fireEvent } = await import('@testing-library/react');
+    const { render, screen, fireEvent, within } = await import('@testing-library/react');
     const { default: LangSwitch } = await import('../ui/LangSwitch');
     setLangForTests(null);
     window.localStorage.removeItem('ks.lang');
     window.history.replaceState(null, '', '/?lang=ru&x=1'); // адрес для теста; приложение историю здесь не трогает
     const open = vi.fn();
     const view = render(<LangSwitch open={open} />);
-    expect(screen.getByRole('tab', { name: 'Русский' })).toHaveAttribute('aria-selected', 'true');
-    fireEvent.click(screen.getByRole('tab', { name: 'English' }));
+    expect(screen.getByRole('button', { name: 'Русский' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'English' }));
     expect(window.localStorage.getItem('ks.lang')).toBe('en');
     expect(open).toHaveBeenCalledWith(`${window.location.origin}/?x=1`);
     window.history.replaceState(null, '', '/?x=1');
     expect(lang()).toBe('en');
     view.unmount();
     render(<LangSwitch open={open} />);
-    expect(screen.getByRole('tab', { name: 'English' })).toHaveAttribute('aria-selected', 'true');
-    fireEvent.click(screen.getByRole('tab', { name: 'English' }));
+    expect(screen.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'English' }));
     expect(open).toHaveBeenCalledTimes(1);
     window.localStorage.removeItem('ks.lang');
     window.history.replaceState(null, '', '/');
@@ -179,11 +179,11 @@ describe('экран на английском', () => {
     expect(replaceState).toHaveBeenCalledWith(null, '', same);
     expect(reload).toHaveBeenCalledTimes(1);
     expect(assign).not.toHaveBeenCalled(); // replace на тот же адрес с # страницу не перезагружает
-    const { render, screen, fireEvent } = await import('@testing-library/react');
+    const { render, screen, fireEvent, within } = await import('@testing-library/react');
     const { default: LangSwitch } = await import('../ui/LangSwitch');
     render(<LangSwitch open={vi.fn()} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'English' }));
-    expect(screen.getByRole('tab', { name: 'English' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'English' }));
+    expect(screen.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true');
   });
   it('Я16: карточка игрока у родителя (вид, фото, публичная ссылка, оборот) без русского текста вне tr()', async () => {
     const files = ['../screens/PlayerCardImage.tsx', '../screens/PlayerCardLink.tsx', '../screens/CardBackView.tsx', '../lib/photoPrepare.ts'];
@@ -217,7 +217,7 @@ describe('экран на английском', () => {
         .replace(/'(Наличные|Перевод)'|"(Наличные|Перевод)"/g, '');
       expect(rest.match(/[А-Яа-я][^\n]*/g) ?? [], f).toEqual([]);
     }
-    expect(SOURCES['../screens/OwnerBudget.tsx']).toContain('<option value="Наличные">{tr(\'Наличные\')}</option>');
+    expect(SOURCES['../screens/OwnerBudget.tsx']).toContain('<PaymentMethodOptions />');
     setLangForTests('en');
     expect(tr('Наличные')).toBe('Cash');
     expect(tr('Закрыть {month}', { month: 'December' })).toBe('Close December');
@@ -239,8 +239,9 @@ describe('экран на английском', () => {
         .replace(/\/гетр\|носк\/i/g, '');
       expect(rest.match(/[А-Яа-я][^\n]*/g) ?? [], f).toEqual([]);
     }
-    expect(SOURCES['../screens/Camps.tsx']).toContain("const METHODS = ['Наличные', 'Перевод'];");
-    expect(SOURCES['../screens/ClubEvents.tsx']).toContain("const METHODS = ['Наличные', 'Перевод'];");
+    expect(SOURCES['../screens/Camps.tsx']).toContain('<PaymentMethodOptions />');
+    expect(SOURCES['../screens/ClubEvents.tsx']).toContain('<PaymentMethodOptions />');
+    expect(SOURCES['../screens/useEquipmentPayments.tsx']).toContain('<PaymentMethodOptions />');
     expect(SOURCES['../screens/EquipmentCatalog.tsx']).toContain('{ oneSize: ONE_SIZE }');
     setLangForTests('en');
     expect(tr('Отправить {recipients} {x}', { recipients: 5, x: tr('получателям') })).toBe('Send to 5 recipients');
@@ -264,7 +265,7 @@ describe('экран на английском', () => {
       expect(rest.match(/[А-Яа-я][^\n]*/g) ?? [], f).toEqual([]);
     }
     expect(SOURCES['../lib/clubInfo.ts']).toContain("title: '1. Абонементы'");
-    expect(SOURCES['../screens/CashDesk.tsx']).toContain('{METHODS.map(m => <option key={m} value={m}>{tr(m)}</option>)}');
+    expect(SOURCES['../screens/CashDesk.tsx']).toContain('<PaymentMethodOptions />');
     setLangForTests('en');
     expect(tr('Записаться на пробную тренировку')).toBe('Sign up for a trial session');
     expect(tr('Не меньше {n}.', { n: 5 })).toBe('At least 5.');

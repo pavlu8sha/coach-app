@@ -1,5 +1,5 @@
+import { SectionTabs } from '../ui/SectionTabs';
 import { useNav, useNavState } from '../nav';
-import { Segmented } from '../ui/components';
 import Booking from './Booking';
 import ParentCalendar from './ParentCalendar';
 import ParentCamps from './ParentCamps';
@@ -23,11 +23,16 @@ export default function ParentSchedule() {
   const title = items.find(i => i.value === tab)?.label ?? tr('Расписание');
   return (
     <>
-      <header className="ks-ps-head">
-        <h1>{title}</h1>
-        <Segmented label={tr('Раздел расписания')} value={tab} onChange={setTab} items={items} />
-      </header>
+      <SectionTabs label={tr('Раздел расписания')} value={tab} onChange={setTab} items={items}
+        header={tabs => (
+          <header className="ks-ps-head">
+            <h1>{title}</h1>
+            {tabs}
+          </header>
+        )}
+      >
       {tab === 'calendar' ? <ParentCalendar heading={false} onOpenCamp={(id, player, day) => nav.push('ps.calendar-camp', { id, player, day })} /> : tab === 'groups' ? <Schedule heading={false} /> : <main className="page"><Booking /></main>}
+      </SectionTabs>
     </>
   );
 }

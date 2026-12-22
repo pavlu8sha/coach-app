@@ -1,7 +1,10 @@
+import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
+import { PAYMENT_METHODS } from '../lib/paymentMethods';
+import { SectionTabs } from '../ui/SectionTabs';
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { coachError, fmtDate, groupInOrder, today } from '../lib/coach';
 import { supabase } from '../lib/supabase';
-import { EmptyState, ListRow, Pill, SearchInput, Segmented, SkeletonRows } from '../ui/components';
+import { EmptyState, ListRow, Pill, SearchInput, SkeletonRows } from '../ui/components';
 import { BackNav } from '../ui/nav';
 import { useDirtyGuard, useNav, useNavState, useNavStore } from '../nav';
 import Message, { Failure, Loading } from './Message';
@@ -20,9 +23,6 @@ interface Session { id: string; starts_on: string; starts_time: string | null; e
 interface DebtRow { session_id: string; player_id: string; players: { full_name: string } | null; extra_sessions: { starts_on: string; amount: number; place: string | null } }
 
 const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
-// #1302: в запрос уходит каноническое значение справочника (как в service_method_ok), подпись переводится при показе.
-const METHODS = ['Наличные', 'Перевод'] as const;
-// Базовый SELECT участвует в старом контракте #1299; закрытия читаем отдельно через scoped RPC.
 const BOOKING_COLS = 'player_id, paid, attended, paid_amount, method, players(full_name)';
 type ReadError = { message: string; code?: string; status?: number };
 // Don't infer that a migration is missing from an unrelated error or stale relationship cache.
@@ -36,6 +36,25 @@ const errBase = (m: string) =>
 
 // Время занятия «ЧЧ:ММ–ЧЧ:ММ» (миграция 0070); пусто, если время не указано
 const timeSpan = (s: { starts_time: string | null; ends_time: string | null }) => (s.starts_time ? ` ${s.starts_time.slice(0, 5)}${s.ends_time ? `–${s.ends_time.slice(0, 5)}` : ''}` : '');
+
+function SessionRow({ session, breakdown, running, onOpen }: { session: Session; breakdown: string; running: boolean; onOpen: () => void }) {
+  const time = timeSpan(session).trim();
+  return (
+    <button type="button" className="ks-row extra-session-row" onClick={onOpen}>
+      <span className="visually-hidden">{`${fmtDate(session.starts_on)}${timeSpan(session)} · ${gel(Number(session.amount))}`}</span>
+      <span className="extra-session-line extra-session-title" aria-hidden="true">
+        {time && <span>{time}</span>}
+        <span>{time && <span>· </span>}{gel(Number(session.amount))}</span>
+      </span>
+      <span className="extra-session-line extra-session-meta">
+        <span className="extra-session-place">{session.place ?? tr('место не указано')}</span>
+        {session.cancelled_at ? <Pill tone="danger">{tr('Отменена')}</Pill> : running ? <Pill tone="success">{tr('Идет')}</Pill> : null}
+      </span>
+      <span className="extra-session-line extra-session-counts"><span>{breakdown}</span></span>
+      <span className="ks-chev" aria-hidden="true" />
+    </button>
+  );
+}
 
 type Tab = 'next' | 'past' | 'debt';
 
@@ -177,7 +196,7 @@ function ExtraBody() {
   return (
     <main className="page">
       <h1>{tr('Дополнительные')}</h1>
-      <Segmented label={tr('Раздел')} value={tab} onChange={v => { setListing(null); setDebts(null); setTab(v); }} items={[{ value: 'next', label: tr('Предстоящие') }, { value: 'past', label: tr('Прошедшие') }, { value: 'debt', label: tr('Долги') }]} />
+      <SectionTabs label={tr('Раздел')} value={tab} onChange={v => { setListing(null); setDebts(null); setTab(v); }} items={[{ value: 'next', label: tr('Предстоящие') }, { value: 'past', label: tr('Прошедшие') }, { value: 'debt', label: tr('Долги') }]}>
       <div style={{ height: 10 }} />
       {tab !== 'debt' && <button type="button" className="ks-btn" onClick={() => nav.push('new')}>{tr('Новая тренировка')}</button>}
       {tab === 'debt' ? (
@@ -191,7 +210,7 @@ function ExtraBody() {
                 <div key={d.session_id} style={{ marginTop: 8 }}>
                   <span>{fmtDate(d.extra_sessions.starts_on)} · {tr('Дополнительная')}{d.extra_sessions.place ? ` · ${d.extra_sessions.place}` : ''} · {gel(Number(d.extra_sessions.amount))}</span>
                   {paymentKnown(debtWaivers, d.session_id) ? <div className="ks-line" style={{ marginTop: 4 }}>
-                    {METHODS.map(m => (
+                    {PAYMENT_METHODS.map(m => (
                       <button type="button" key={m} className="ks-btn secondary sm" style={{ flex: 1 }} disabled={paying !== null} aria-label={`${tr(m)}: ${v.name}, ${fmtDate(d.extra_sessions.starts_on)}`} onClick={() => void payDebt(d, m)}>{tr(m)}</button>
                     ))}
                     {waiverManageable(debtWaivers, d.session_id) && <button type="button" className="ks-btn secondary sm" style={{ flex: 1 }} disabled={paying !== null} aria-label={`${tr('Без оплаты')}: ${v.name}, ${fmtDate(d.extra_sessions.starts_on)}`} onClick={() => void waiveDebt(d)}>{tr('Без оплаты')}</button>}
@@ -210,13 +229,14 @@ function ExtraBody() {
           <details className="ks-group" key={day}>
             <summary><div className="ks-line"><b>{fmtDate(day)}</b><span className="muted">{tr('{itemsN} тр.', { itemsN: items.length })}</span></div></summary>
             {items.map(s => (
-              <ListRow key={s.id} avatar="Д" title={`${fmtDate(s.starts_on)}${timeSpan(s)} · ${gel(Number(s.amount))}`} sub={[s.place ?? tr('место не указано'), paymentBreakdown(s)]} end={s.cancelled_at ? <Pill tone="danger">{tr('Отменена')}</Pill> : tab === 'next' && extraPhase(s) === 'running' ? <Pill tone="success">{tr('Идет')}</Pill> : undefined} onClick={() => nav.push('session', { id: s.id })} />
+              <SessionRow key={s.id} session={s} breakdown={paymentBreakdown(s)} running={tab === 'next' && extraPhase(s) === 'running'} onOpen={() => nav.push('session', { id: s.id })} />
             ))}
           </details>
         ))
       )}
       {confirmDialog}
       {waiveDialog}
+      </SectionTabs>
     </main>
   );
 }
@@ -508,15 +528,21 @@ function View({ session, work, onBack }: { session: Session; work: RosterWork; o
       {rosterState === 'ready' && !known && (waivers?.mode === 'error'
         ? <div role="alert" className="ks-callout">{tr('Статус оплаты недоступен')} <button type="button" className="ks-link" onClick={() => void refresh()}>{tr('Повторить')}</button></div>
         : <p className="muted" role="status">{tr('Проверяем статусы оплаты…')}</p>)}
-      {known && <label className="field">{tr('Способ оплаты')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option>{METHODS.map(m => <option key={m} value={m}>{tr(m)}</option>)}</select></label>}
+      {known && <label className="field">{tr('Способ оплаты')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option><PaymentMethodOptions /></select></label>}
       {sorted.length === 0 ? (rosterState === 'ready' && <p className="muted">{tr('Пока никого.')}</p>) : sorted.map(b => {
         const waived = waiverOf(waivers, session.id, b.player_id);
         const payment = paymentOf(waivers, session.id, b);
         return <div className="ks-card" key={b.player_id}>
-          <div className="ks-line">
-            <b style={{ overflowWrap: 'anywhere' }}>{b.players?.full_name ?? tr('Игрок')}</b>
-            {known && ineligible.includes(b.player_id) && <Pill tone="warning">{tr('Не из целевой группы')}</Pill>}
-            {payment && <Pill tone={payment.paid || waived ? 'success' : 'danger'} dot>{waived ? tr('Без оплаты') : payment.paid ? `${gel(Number(payment.paid_amount ?? session.amount))}${payment.method ? ` · ${tr(payment.method)}` : ''}` : tr('Не оплачено')}</Pill>}
+          <div className="extra-booking-head">
+            <b className="extra-booking-name">{b.players?.full_name ?? tr('Игрок')}</b>
+            {payment && <div className="extra-booking-payment">
+              <Pill tone={payment.paid || waived ? 'success' : 'danger'} dot>
+                {waived ? tr('Без оплаты') : payment.paid ? (
+                  <span><span className="extra-booking-amount">{gel(Number(payment.paid_amount ?? session.amount))}</span>{payment.method ? ` ·\u00a0${tr(payment.method)}` : ''}</span>
+                ) : tr('Не оплачено')}
+              </Pill>
+            </div>}
+            {known && ineligible.includes(b.player_id) && <div className="extra-booking-note"><Pill tone="warning">{tr('Не из целевой группы')}</Pill></div>}
           </div>
           {waived?.waived_reason && <p className="ks-muted" style={{ fontSize: 13, margin: '4px 0 0', overflowWrap: 'anywhere' }}>{waivedLine(waived)}</p>}
           {known && !cancelled && <div className="ks-mark ks-coach-attendance-mark ks-mark-inline" role="group" aria-label={tr('Посещение: {x}', { x: b.players?.full_name ?? '' })}>
