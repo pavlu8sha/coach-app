@@ -986,8 +986,8 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0277-owner-income-s
    && $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/migrations/0277_owner_income_services.sql >/dev/null 2>&1; then
   echo "ok - rollback 0277 убрал функцию, абонементы на месте, повторное применение проходит"
 else echo "not ok - rollback 0277 не отработал"; fail=1; fi
-# 0280 (изменение времени тренировки на день): на базе без неё строка 0280 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0280" '0280_schedule_day_change|0310_parent_calendar_cancelled_slot|0356_coach_today_club_match|0318_coach_today|0353_parent_calendar_invited_matches|0390_training_absences' 0280_schedule_day_change 0318_coach_today 0356_coach_today_club_match
+# 0280 (изменение времени тренировки на день): на базе без неё (и без зависящей от неё 0396) строки дают NOT_APPLIED и preflight не падает.
+preflight_partial "без 0280" '0280_schedule_day_change|0310_parent_calendar_cancelled_slot|0356_coach_today_club_match|0318_coach_today|0353_parent_calendar_invited_matches|0390_training_absences|0396_schedule_holiday' 0280_schedule_day_change 0318_coach_today 0356_coach_today_club_match 0396_schedule_holiday
 preflight_partial "без 0310" '0310_parent_calendar_cancelled_slot|0353_parent_calendar_invited_matches' 0310_parent_calendar_cancelled_slot
 # 0364 (перевод игрока в другую группу): на базе без неё строка 0364 даёт NOT_APPLIED, preflight не падает.
 preflight_partial "без 0364" '0364_player_transfer_group' 0364_player_transfer_group
