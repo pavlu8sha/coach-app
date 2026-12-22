@@ -1,3 +1,4 @@
+import { PAYMENT_METHODS, UNSPECIFIED_METHOD } from '../lib/paymentMethods';
 import { useEffect, useState } from 'react';
 import { coachError, fmtDate, today } from '../lib/coach';
 import { supabase } from '../lib/supabase';
@@ -16,7 +17,7 @@ interface Report { total: number; by_method: MethodSum[]; by_staff: StaffSum[]; 
 
 type Preset = 'today' | 'day' | 'month' | 'custom';
 const CAMP_KIND = tr('Сбор'); // вид операции из cash_report (0210)
-const METHOD_FILTERS = [{ value: '', label: tr('Все') }, { value: tr('Наличные'), label: tr('Наличные') }, { value: tr('Перевод'), label: tr('Перевод') }, { value: tr('не указан'), label: tr('Не указан') }];
+const methodFilters = () => [{ value: '', label: tr('Все') }, ...PAYMENT_METHODS.map(value => ({ value, label: tr(value) })), { value: UNSPECIFIED_METHOD, label: tr('Не указан') }];
 
 /** Оставляет операции, подходящие под условие: итоги, суммы по способам и по сотрудникам пересчитываются из показанных операций и сходятся с ними. */
 function subset(r: Report, keep: (x: Row) => boolean): Report {
@@ -136,7 +137,7 @@ export default function CashReport() {
       </div>
       {ambiguousStaff && <p role="status" className="ks-muted" style={{ margin: '0 0 8px' }}>{tr('Фильтр по виду недоступен: в отчете есть сотрудники с одинаковым именем, суммы по ним нельзя разделить.')}</p>}
       <div style={{ marginTop: 8 }}>
-        <Segmented mode="filter" label={tr('Способ оплаты')} value={method} onChange={setMethod} items={METHOD_FILTERS} />
+        <Segmented mode="filter" label={tr('Способ оплаты')} value={method} onChange={setMethod} items={methodFilters()} />
       </div>
 
       {to < from && <p role="alert" className="ks-muted">{tr('Конец периода раньше начала.')}</p>}
@@ -158,7 +159,7 @@ export default function CashReport() {
           {shown.rows.length === 0 && <EmptyState icon="box" title={tr('За период платежей нет')} />}
           {shown.rows.map(x => (
             <ListRow key={x.id} title={x.player}
-              sub={[[from !== to ? fmtDate(x.paid_on) : null, whenOf(x), x.kind, x.method, x.staff, x.location].filter(Boolean).join(' · ')]}
+              sub={[[from !== to ? fmtDate(x.paid_on) : null, whenOf(x), x.kind, x.method && tr(x.method), x.staff, x.location].filter(Boolean).join(' · ')]}
               end={<Pill tone={x.amount < 0 ? 'danger' : 'success'}>{gel(x.amount)}</Pill>} />
           ))}
         </>

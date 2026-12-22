@@ -3,6 +3,10 @@
  * Страж i18n.test.ts проверяет, что у каждой строки переведенных экранов есть перевод.
  */
 export const EN: Record<string, string> = {
+  'Пример сообщения для одной семьи': 'Example message for one family',
+  'Имя ребенка и его долг добавляются автоматически для каждой семьи. Ваш текст будет ниже, одинаковым для всех.': 'Each family’s reminder automatically includes their child’s name and outstanding balance. Your text appears below and is the same for everyone.',
+  'Добавить окончание': 'Add end time',
+  'Убрать окончание': 'Remove end time',
   'Напишите имя и фамилию ребенка латиницей, как в документе, если он есть.': "Write your child's first and last names in Latin letters, as shown on their ID if they have one.",
   'Цвет клуба': 'Club colour',
   'Стандартный': 'Standard',
@@ -1764,6 +1768,7 @@ export const EN: Record<string, string> = {
   'Завершить скидку без нового платежа?': 'Finish applying the discount without a new payment?',
   'Завершить скидку': 'Finish applying the discount',
   'Предыдущий платеж': 'Previous payment',
+  'Предыдущая попытка оплаты сохранена под другим названием способа. Новый платеж не отправлен. Сверьтесь с журналом; не повторяйте оплату до проверки.': 'A previous payment attempt used a different label for the same payment method. No new payment was sent. Check the transaction log; do not retry the payment before checking.',
   'Операция не отправлена. Проверьте доступ к хранилищу браузера и сверьте предыдущие попытки с журналом.': 'Operation not sent. Check browser storage access and review previous attempts in the transaction log.',
   'Проверьте дату вступления': 'Check the joining date',
   'С этой даты игрок может появиться в списках посещаемости за прошлые занятия.': 'The player may appear on attendance lists for past sessions from this date onward.',

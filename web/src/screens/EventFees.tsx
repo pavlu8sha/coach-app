@@ -1,3 +1,4 @@
+import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { useEffect, useRef, useState } from 'react';
 import { feeText, parseFee, rsvpError } from '../lib/matchRsvp';
 import { coachError, fmtDate, today, errMsg } from '../lib/coach';
@@ -13,7 +14,6 @@ interface FeeRow { player_id: string; full_name: string; group_name: string | nu
 interface DiscRow { player_id: string; old_amount: number; new_amount: number; reason: string; by_name: string | null; at: string }
 interface PayRow { id: string; player_id: string; full_name: string; amount: number; paid_on: string; method: string | null; comment: string | null; cancelled: boolean }
 
-const METHODS = ['Наличные', 'Перевод']; // значения для базы, на экране через tr()
 // неразрывный пробел: знак ₾ не переносится на новую строку отдельно от суммы
 const money = (n: number) => `${Number(n)}\u00A0₾`;
 
@@ -388,7 +388,7 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
       <label className="ks-label" htmlFor="ef-method">{tr('Способ')}</label>
       <select id="ef-method" className="ks-select" value={method} onChange={e => setMethod(e.target.value)}>
         <option value="">{tr('Выберите способ')}</option>
-        {METHODS.map(m => <option key={m} value={m}>{tr(m)}</option>)}
+        <PaymentMethodOptions />
       </select>
       <label className="ks-label" htmlFor="ef-date">{tr('Дата')}</label>
       <input id="ef-date" className="ks-input" type="date" value={date} onChange={e => setDate(e.target.value)} />
