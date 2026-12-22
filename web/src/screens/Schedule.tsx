@@ -1,5 +1,6 @@
+import { useGroupOrder } from '../lib/groupOrder';
 import { useEffect, useState } from 'react';
-import { sortGroups, errMsg } from '../lib/coach';
+import { errMsg } from '../lib/coach';
 import { canonicalLocation } from '../lib/branches';
 import { loadMyChildren } from '../lib/myChildren';
 import { supabase } from '../lib/supabase';
@@ -32,6 +33,7 @@ const nextDay = (weekday: number) => {
 // heading=false: заголовок рисует экран-обертка («Расписание» родителя с переключателем вкладок, #1044)
 // linkCta: оболочка родителя без привязанного ребенка (#730): пустое расписание ведет в поиск ребенка или показывает статус запроса
 export default function Schedule({ all = false, editable = all, results = true, heading = true, linkCta = false }: { all?: boolean; editable?: boolean; results?: boolean; heading?: boolean; linkCta?: boolean }) {
+  const { sortGroups } = useGroupOrder();
   const [groups, setGroups] = useState<GroupView[] | null>(null);
   const [ungrouped, setUngrouped] = useState<string[]>([]); // привязанные дети без группы (#733): не прячем и не выдаем за «связь не подтверждена»
   const [error, setError] = useState<string | null>(null);
@@ -48,7 +50,7 @@ export default function Schedule({ all = false, editable = all, results = true, 
         // администратор: расписание всех групп
         const gr = await supabase.from('groups').select('id, name').order('name');
         if (gr.error) return setError(errMsg(gr.error));
-        for (const x of sortGroups((gr.data ?? []) as { id: string; name: string }[])) byGroup.set(x.id, { id: x.id, name: x.name, kids: [], slots: [], upcoming: [], results: [] });
+        for (const x of (gr.data ?? []) as { id: string; name: string }[]) byGroup.set(x.id, { id: x.id, name: x.name, kids: [], slots: [], upcoming: [], results: [] });
       } else {
         const who = await currentUserId();
         if (who.error !== undefined) return setError(who.error);
@@ -112,7 +114,7 @@ export default function Schedule({ all = false, editable = all, results = true, 
   return (
     <main className="page">
       {heading && <h1>{tr('Расписание')}</h1>}
-      {groups.map(g => (
+      {(all ? sortGroups(groups) : groups).map(g => (
         <section className="ks-card" key={g.id}>
           <h2>{g.name}</h2>
           {g.kids.length > 0 && <p className="muted">{g.kids.join(', ')}</p>}
