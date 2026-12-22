@@ -1,0 +1,228 @@
+name: PostgREST #1184 read-only (изолированная проверка)
+on:
+  push:
+    branches: [ci/1184-postgrest-proof-20261222]
+permissions:
+  contents: read
+jobs:
+  postgrest-proof:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 37ea47194ce85bee638112b8b8e2490419aeae53
+          persist-credentials: false
+      - name: PostgreSQL local tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-contrib
+      - name: Isolated synthetic club debts read-only proof
+        env:
+          EXPECTED_SHA: 37ea47194ce85bee638112b8b8e2490419aeae53
+        shell: bash
+        run: |
+          #!/usr/bin/env bash
+          # Standalone, synthetic, disposable. Execute from exact checked-out candidate on
+          # free standard Ubuntu runner after postgresql, postgresql-contrib, python3, Docker.
+          # No project keys, no Supabase connection. Never run as root.
+          set -euo pipefail
+          umask 077
+          [ "$(id -u)" != 0 ] || { echo "refuse root"; exit 2; }
+          expected="${EXPECTED_SHA:-37ea47194ce85bee638112b8b8e2490419aeae53}"
+          [[ "$expected" =~ ^[0-9a-f]{40}$ ]] || exit 2
+          test "$(git rev-parse HEAD)" = "$expected"
+          git diff --quiet && git diff --cached --quiet
+          test "$(git hash-object db/migrations/0327_club_dues_home_branch.sql)" = 685aa1a36ee1ccf94186ad16da6c421b8f19b237
+          test "$(git hash-object db/tests/rls_club_dues_test.sql)" = 5c1441f6692b586f761d8a1e2983d8882c751ca7
+          for c in docker python3 pg_config; do command -v "$c" >/dev/null; done
+          bindir="$(pg_config --bindir)"
+          for exe in initdb pg_ctl psql; do test -x "$bindir/$exe"; done
+          # Pin the official Linux/amd64 image, not the mutable latest tag.
+          image='ghcr.io/postgrest/postgrest:v16.8-linux-amd64@sha256:5098cf05ce4a0fbbccff855f8d3c05238187db1698267e5d8af0281e24533337'
+          test "$(uname -m)" = x86_64
+          work="$(mktemp -d /tmp/dues-0327-api.XXXXXXXX)"
+          name="dues-0327-api-${work##*.}"
+          cleanup() {
+            docker rm -f "$name" >/dev/null 2>&1 || true
+            "$bindir/pg_ctl" -D "$work/db" -m immediate -w stop >/dev/null 2>&1 || true
+            rm -rf -- "$work"
+          }
+          trap cleanup EXIT
+          mkdir "$work/socket"
+          read -r pgport apiport < <(python3 - <<'PY'
+          import socket
+          with socket.socket() as a, socket.socket() as b:
+              a.bind(('127.0.0.1',0)); b.bind(('127.0.0.1',0))
+              print(a.getsockname()[1],b.getsockname()[1])
+          PY
+          )
+          python3 -c 'import secrets; print(secrets.token_hex(32))' > "$work/pw"
+          "$bindir/initdb" -D "$work/db" -U postgres --pwfile="$work/pw" --auth-host=scram-sha-256 --auth-local=trust --no-locale --encoding=UTF8 >/dev/null
+          "$bindir/pg_ctl" -D "$work/db" -l "$work/db.log" -o "-h 127.0.0.1 -k $work/socket -p $pgport" -w start >/dev/null
+          # Explicit socket/port/account, no ambient service URL or project credentials.
+          unset PGHOST PGHOSTADDR PGPORT PGDATABASE PGUSER PGPASSWORD PGSERVICE PGSERVICEFILE
+          psql=("$bindir/psql" -X -q -v ON_ERROR_STOP=1 -h "$work/socket" -p "$pgport" -U postgres -d postgres)
+          "${psql[@]}" -c "create database dues_proof"
+          psql=("$bindir/psql" -X -q -v ON_ERROR_STOP=1 -h "$work/socket" -p "$pgport" -U postgres -d dues_proof)
+          run() { "${psql[@]}" -f "$1" >"$work/migration.log" 2>&1 || { echo "FAIL loading $1"; tail -30 "$work/migration.log"; exit 1; }; }
+          run db/tests/setup_local.sql
+          while IFS= read -r f; do run "$f"; done < <(git ls-files "db/migrations/*.sql")
+          
+          # Reuse reviewed native synthetic fixture, with matching U11 tariff for transfer.
+          python3 - "$work/fixture.sql" <<'PY'
+          from pathlib import Path
+          import sys
+          s=Path('db/tests/rls_club_dues_test.sql').read_text()
+          initial=s[s.index('insert into clubs (id, name) values'):s.index('create or replace function as_user(uid uuid)')]
+          def section(marker):
+              start=s.index('\ninsert into ',s.index(marker))
+              stop=s.index('\nselect as_user(',start)
+              return s[start:stop]
+          two=section('-- два клуба: администратор видит только свой клуб')
+          roles=section('-- 0327: the old report is the exact source')
+          bulk=section('-- The full report is one JSON value')
+          price="\ninsert into prices (club_id,group_id,kind,amount,valid_from) values ('00000000-0000-0000-0000-00000000c001','00000000-0000-0000-0000-00000000f002','subscription',100,'2026-09-01');\n"
+          fixture='begin;\n'+initial+two+roles+bulk+price+'\ncommit;\n'
+          assert 'generate_series(1,1001)' in fixture
+          assert 'set local session_replication_role = origin' in fixture
+          assert 'select as_user(' not in fixture
+          Path(sys.argv[1]).write_text(fixture)
+          PY
+          run "$work/fixture.sql"
+          test "$("${psql[@]}" -At -c 'select count(*) from clubs')" = 2
+          test "$("${psql[@]}" -At -c "select count(*) from extra_bookings where session_id='00000000-0000-0000-0000-0000000005e9'")" = 1002
+          "${psql[@]}" -At -c 'select public.tbilisi_day(now())' > "$work/today"
+          # Authenticator has no privileges beyond switching to test roles; database
+          # password and JWT secret are newly generated for this private cluster only.
+          authpw="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+          secret="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+          "${psql[@]}" <<SQL
+          create role dues_api_authenticator login noinherit nosuperuser nocreatedb nocreaterole nobypassrls password '$authpw';
+          grant anon, authenticated, service_role to dues_api_authenticator;
+          grant connect on database dues_proof to dues_api_authenticator;
+          SQL
+          cat > "$work/env" <<ENV
+          PGRST_DB_URI=postgresql://dues_api_authenticator:$authpw@127.0.0.1:$pgport/dues_proof
+          PGRST_DB_SCHEMAS=public
+          PGRST_DB_ANON_ROLE=anon
+          PGRST_DB_MAX_ROWS=1000
+          PGRST_JWT_SECRET=$secret
+          PGRST_SERVER_HOST=127.0.0.1
+          PGRST_SERVER_PORT=$apiport
+          PGRST_LOG_LEVEL=warn
+          ENV
+          docker pull "$image" >/dev/null
+          docker run --rm -d --name "$name" --network host --env-file "$work/env" "$image" >/dev/null
+          
+          cat > "$work/check.py" <<'PY'
+          import base64,hashlib,hmac,json,sys,time,urllib.request,urllib.error,uuid
+          from pathlib import Path
+          from collections import Counter
+          from decimal import Decimal
+          work,port,phase=Path(sys.argv[1]),int(sys.argv[2]),sys.argv[3]
+          secret=dict(line.split('=',1) for line in (work/'env').read_text().splitlines())['PGRST_JWT_SECRET'].encode()
+          url=f'http://127.0.0.1:{port}/rpc/club_dues_home_branch'
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+          def enc(b): return base64.urlsafe_b64encode(b).rstrip(b'=').decode()
+          def uid(h): return str(uuid.UUID(int=int(h,16)))
+          def token(role,actor=None):
+              jwt={'role':role,'iat':int(time.time())-5,'exp':int(time.time())+300}
+              if actor is not None: jwt['sub']=uid(actor)
+              a=enc(b'{"alg":"HS256","typ":"JWT"}')+'.'+enc(json.dumps(jwt,separators=(',',':')).encode())
+              return a+'.'+enc(hmac.new(secret,a.encode(),hashlib.sha256).digest())
+          def req(jwt=None,body=None,raw=None,range_rows=False):
+              h={'Content-Type':'application/json','Accept':'application/json'}
+              if jwt is not None: h['Authorization']='Bearer '+jwt
+              if range_rows: h['Range-Unit']='items'; h['Range']='0-999'
+              data=raw if raw is not None else json.dumps(body if body is not None else {}).encode()
+              try:
+                  with opener.open(urllib.request.Request(url,data=data,headers=h,method='POST'),timeout=60) as r:
+                      return r.status,json.loads(r.read())
+              except urllib.error.HTTPError as e:
+                  try: p=json.loads(e.read())
+                  except (ValueError,UnicodeError): p={}
+                  return e.code,p
+          def deny(label,jwt=None,body=None,raw=None,codes=(401,403,404)):
+              status,p=req(jwt,body,raw)
+              assert status in codes and isinstance(p,dict) and not {'rows','count'}.intersection(p),(label,status,p)
+              print('PASS',label,status)
+          def canon(rows,omit=()):
+              return Counter(json.dumps({k:v for k,v in x.items() if k not in omit},sort_keys=True) for x in rows)
+          def total(rows): return sum((Decimal(str(x['debt'])) for x in rows),Decimal(0))
+          def report(actor,filename,label):
+              expected=json.loads((work/filename).read_text())
+              status,p=req(token('authenticated',actor),range_rows=True)
+              assert status in (200,206) and isinstance(p,dict) and set(p)=={'count','rows'},(label,status,type(p).__name__)
+              rows=p['rows']
+              assert isinstance(rows,list) and p['count']==len(rows)==len(expected),(label,p['count'],len(rows),len(expected))
+              assert all(isinstance(x,dict) and 'home_location' in x for x in rows)
+              assert canon(rows,('home_location',))==canon(expected),label+' canonical row mismatch'
+              assert total(rows)==total(expected),label+' canonical amount mismatch'
+              print('PASS',label,'rows=',len(rows),'total=',total(rows))
+              return rows
+          def b_report():
+              b=report('a2','expected-B.json','club B complete above REST row cap')
+              assert len(b)==1002 and total(b)==Decimal('30060') and len({x['player_id'] for x in b})==1002
+              assert all(x['kind']=='extra' and x['location']=='Другой зал' and x['home_location'] is None for x in b)
+              return b
+          def a_report(home):
+              a=report('a1','expected-A.json','club A canonical debt projection')
+              assert all(x['player_id'] in {uid('d001'),uid('d002')} for x in a)
+              assert all(x['home_location']==home for x in a if x['player_id']==uid('d001'))
+              eq=[x for x in a if x['kind']=='eq']; assert len(eq)==1 and eq[0]['player_id']==uid('d002') and eq[0]['player_status']=='inactive' and eq[0]['home_location']=='Isani' and eq[0]['location']=='Ortachala'
+              camp=[x for x in a if x['kind']=='camp']; assert len(camp)==1 and camp[0]['home_location']==home and camp[0]['location']=='Surami' and Decimal(str(camp[0]['debt']))==Decimal(200)
+              ind=[x for x in a if x['kind']=='ind']; assert len(ind)==1 and ind[0]['detail']=='gk' and ind[0]['location'] is None and ind[0]['home_location']==home
+              return a
+          if phase=='before':
+              for _ in range(40):
+                  try:
+                      code,_=req(token('authenticated','a1'))
+                      if code in (200,206): break
+                  except (OSError,ValueError): pass
+                  time.sleep(.5)
+              else: raise RuntimeError('PostgREST startup/exact RPC failed')
+              a=a_report('Isani'); b=b_report()
+              (work/'before-A.json').write_text(json.dumps(a)); (work/'before-B.json').write_text(json.dumps(b))
+              deny('anonymous'); deny('parent',token('authenticated','b1')); deny('unconfirmed club',token('authenticated','a3'))
+              deny('owner without admin',token('authenticated','a004')); deny('local admin',token('authenticated','a005')); deny('coach',token('authenticated','a006'))
+              deny('service role',token('service_role','a1')); deny('missing actor',token('authenticated'))
+              deny('tampered JWT',token('authenticated','a1')+'bogus',codes=(401,)); deny('malformed JSON',token('authenticated','a1'),raw=b'{',codes=(400,))
+              deny('injected actor',token('authenticated','a1'),{'actor_id':uid('a2')},codes=(400,404))
+          elif phase=='transfer':
+              a=a_report('Ortachala'); b=b_report()
+              olda=json.loads((work/'before-A.json').read_text()); oldb=json.loads((work/'before-B.json').read_text())
+              assert total(a)==total(olda), 'same-tariff transfer changed debt total'
+              assert canon([x for x in a if x['kind']!='sub'],('home_location','group_name'))==canon([x for x in olda if x['kind']!='sub'],('home_location','group_name')),'transfer changed service venue/date/amount'
+              assert canon(b)==canon(oldb),'transfer changed foreign club rows'
+              print('PASS group transfer changes current branch only; unchanged same-tariff total and service venues')
+          else: raise RuntimeError('unknown phase')
+          PY
+          canonical(){
+            local actor=$1 output=$2
+            "${psql[@]}" -At <<SQL > "$work/$output"
+          begin;
+          set local role authenticated;
+          set local request.jwt.claim.sub = '$actor';
+          select coalesce(jsonb_agg(to_jsonb(d)),'[]'::jsonb) from public.club_dues() d;
+          rollback;
+          SQL
+          }
+          canonical_both(){
+            canonical 00000000-0000-0000-0000-0000000000a1 expected-A.json
+            canonical 00000000-0000-0000-0000-0000000000a2 expected-B.json
+          }
+          state_fingerprint(){
+            local table
+            for table in public.players public.groups public.clubs public.users public.prices public.subscriptions public.payments public.equipment_orders public.equipment_order_lines public.individual_sessions public.individual_bookings public.extra_sessions public.extra_bookings public.camps public.camp_participants public.camp_payments public.matches public.match_fees public.match_payments public.tournaments public.tournament_fees public.tournament_payments public.club_events public.club_event_participants public.service_payments owner_private.grants public.coach_groups public.location_admins public.player_guardians; do
+              "${psql[@]}" -At -c "select md5(coalesce(string_agg(to_jsonb(t)::text,'|' order by to_jsonb(t)::text),'')) from $table t"
+            done
+          }
+          check(){ local digest; digest=$(state_fingerprint); canonical_both; python3 "$work/check.py" "$work" "$apiport" "$1"; test "$digest" = "$(state_fingerprint)"; }
+          check before
+          "${psql[@]}" -c "update players set group_id='00000000-0000-0000-0000-00000000f002' where id='00000000-0000-0000-0000-00000000d001'"
+          check transfer
+          test "$(cat "$work/today")" = "$("${psql[@]}" -At -c 'select public.tbilisi_day(now())')"
+          test "$("${psql[@]}" -At -c 'show session_replication_role')" = origin
+          printf 'PASS exact SHA=%s; isolated PostgREST v16.8; no real data or service calls.\n' "$expected"
