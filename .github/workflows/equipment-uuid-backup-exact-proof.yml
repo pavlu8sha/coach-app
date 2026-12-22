@@ -1,4 +1,4 @@
-name: Exact equipment UUID backup and restore
+name: Exact equipment UUID backup and restore R3
 on:
   push:
     branches: [ci/1329-equipment-backup-post-0347-proof]
@@ -11,14 +11,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 59f75d907fed69e9c162b08d311a0eb2515560ed
+          persist-credentials: false
+      - name: Preserve diagnostic file
+        run: cp .github/proofs/0405-r2-diagnostic.sql /tmp/0405-r2-diagnostic.sql
+      - uses: actions/checkout@v4
+        with:
+          ref: 8af8716e48a7f2c1d092dfcc26905216a7efced3
           fetch-depth: 0
           persist-credentials: false
       - name: Exact reviewed inputs
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 59f75d907fed69e9c162b08d311a0eb2515560ed
-          test "$(git rev-parse HEAD^{tree})" = cb3fa45eeb8595027a98c911f9143362d29ff06c
+          test "$(git rev-parse HEAD)" = 8af8716e48a7f2c1d092dfcc26905216a7efced3
+          test "$(git rev-parse HEAD^{tree})" = 08399862edaa40215b42ee806acc2d42f645bf88
           git merge-base --is-ancestor f783458ee065377086d12733ea83b067f528d334 HEAD
       - uses: actions/setup-node@v4
         with:
@@ -29,6 +34,20 @@ jobs:
           sudo apt-get install -y postgresql postgresql-contrib postgresql-*-pgtap age
           sudo systemctl start postgresql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create role runner superuser login password 'ci-only'"
+      - name: Identify original R2 guard failure on empty synthetic DB
+        env:
+          PGHOST: /var/run/postgresql
+          PGUSER: runner
+        run: |
+          set -euo pipefail
+          DB=backup0405_diagnostic_test
+          createdb "$DB"
+          trap 'dropdb --if-exists "$DB"' EXIT
+          q() { psql -XqAt -v ON_ERROR_STOP=1 -d "$DB" "$@"; }
+          q -f db/tests/setup_local.sql >/dev/null
+          for f in db/migrations/*.sql; do q -f "$f" >/tmp/0405-mig.log 2>&1 || { echo "Migration failed: $f"; cat /tmp/0405-mig.log; exit 1; }; done
+          q -f /tmp/0405-r2-diagnostic.sql
+          q -f db/ops/backup-equipment-identity-state.sql
       - name: Compare exact public schema (no changes)
         env:
           DB_CONTRACT_BASE_SHA: f783458ee065377086d12733ea83b067f528d334
