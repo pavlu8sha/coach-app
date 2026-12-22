@@ -33,6 +33,9 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
     where n.nspname = 'public' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')
       -- Для этих функций допускаются только точные сигнатуры, не любые перегрузки.
       and not exists (select 1 from (values
+        -- 0324 (#905): exact diary API signatures; guest admission wrapper stays dormant in stage A.
+        ('public.camp_diary_list()'), ('public.camp_diary_read(uuid)'), ('public.camp_diary_write(uuid,integer,uuid,text,jsonb)'),
+        ('public.camp_diary_family(uuid)'), ('public.camp_diary_consent(uuid,boolean)'), ('public.camp_diary_pending(uuid)'),
         ('public.coach_workspace(boolean)'),
         ('public.coach_today(text)'),
         -- 0385: только цвет клуба вошедшего, без остальных настроек.
