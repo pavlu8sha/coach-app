@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0392 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0403 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1100,6 +1100,36 @@ with m(migration, applied) as (values
       )
     )
   )),
+  ('0403_coach_today_week_matches', (
+    exists (
+      select from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.coach_today_week_start(timestamp with time zone)')
+        and p.prokind='f' and p.prolang=(select oid from pg_catalog.pg_language where lanname='sql')
+        and not p.prosecdef and p.provolatile='i' and p.proisstrict and not p.proretset
+        and p.proconfig=array['search_path=""'] and p.prorettype='pg_catalog.date'::pg_catalog.regtype
+        and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13),''),'UTF8')),'hex')='0f285870904ad159b2b46d92072a1a7de5cd5749159e4889775dfc6390f13a31'
+        and (select count(*) from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='coach_today_week_start')=1
+        and not pg_catalog.has_function_privilege('authenticated',p.oid,'execute')
+        and not pg_catalog.has_function_privilege('anon',p.oid,'execute')
+        and not pg_catalog.has_function_privilege('service_role',p.oid,'execute')
+        and not exists (
+          select from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+          where a.privilege_type='EXECUTE' and (a.grantor<>p.proowner or (a.grantee<>p.proowner)))
+    )
+    and exists (
+      select from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.coach_today_week_matches(text)')
+        and p.prokind='f' and p.prolang=(select oid from pg_catalog.pg_language where lanname='plpgsql')
+        and p.prosecdef and p.provolatile='s' and not p.proisstrict and not p.proretset
+        and p.proconfig=array['search_path=""'] and p.prorettype='pg_catalog.jsonb'::pg_catalog.regtype
+        and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13),''),'UTF8')),'hex')='8378fb116ad8f737f5e31e3e2ad7437daad6fb3fbbe039e0778810b7c986c9b2'
+        and (select count(*) from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='coach_today_week_matches')=1
+        and pg_catalog.has_function_privilege('authenticated',p.oid,'execute')
+        and not pg_catalog.has_function_privilege('anon',p.oid,'execute')
+        and not pg_catalog.has_function_privilege('service_role',p.oid,'execute')
+        and not exists (
+          select from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+          where a.privilege_type='EXECUTE' and (a.grantor<>p.proowner or (a.grantee<>p.proowner and (a.grantee is distinct from (select oid from pg_catalog.pg_roles where rolname='authenticated') or a.is_grantable))))
+    )
+  )),
   ('0356_coach_today_club_match', exists (
     select from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.coach_today_club_match()')
       and (select pg_catalog.count(*) from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='coach_today_club_match')=1
@@ -1187,6 +1217,14 @@ overrides(migration, status) as (
     when coalesce((select applied from m where migration='0364_player_transfer_group'),false) then 'APPLIED'
     when exists (select 1 from pg_catalog.pg_proc p where p.pronamespace='public'::pg_catalog.regnamespace
       and p.proname in ('player_transfer_group','player_save_group_checked')) then 'UNKNOWN'
+    else 'NOT_APPLIED' end
+  union all select '0403_coach_today_week_matches', case
+    when coalesce((select applied from m where migration='0403_coach_today_week_matches'),false)
+      and coalesce((select applied from m where migration='0317_coach_workspace'),false)
+      and coalesce((select applied from m where migration='0318_coach_today'),false)
+      and coalesce((select applied from m where migration='0356_coach_today_club_match'),false)
+      and exists (select from pg_catalog.pg_class where oid=pg_catalog.to_regclass('public.matches') and relrowsecurity) then 'APPLIED'
+    when exists (select from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname in ('coach_today_week_start','coach_today_week_matches')) then 'UNKNOWN'
     else 'NOT_APPLIED' end
   union all select '0356_coach_today_club_match', case
     when coalesce((select applied from m where migration='0356_coach_today_club_match'),false)
