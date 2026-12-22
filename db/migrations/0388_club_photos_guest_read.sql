@@ -6,7 +6,7 @@ begin;
 do $guard$
 begin
   if to_regclass('public.club_photos') is null then
-    raise exception '0374 requires club_photos (0046)' using errcode = '55000';
+    raise exception '0388 requires club_photos (0046)' using errcode = '55000';
   end if;
 end $guard$;
 

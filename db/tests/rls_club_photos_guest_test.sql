@@ -1,4 +1,4 @@
--- #828 (0374): гость (anon) читает фото клуба, но не меняет их.
+-- #828 (0388): гость (anon) читает фото клуба, но не меняет их.
 begin;
 create extension if not exists pgtap;
 select plan(6);
