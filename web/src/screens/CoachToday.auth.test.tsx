@@ -22,6 +22,7 @@ function deferred<T>() {
 let auth: ReturnType<typeof mockShellAuth>;
 let calls: string[];
 beforeEach(() => {
+  fake.rpc.coach_today_week_matches = () => ({ error: { code: 'PGRST202' } });
   fake.user = { id: coach };
   fake.db.users = [
     { id: coach, is_admin: false, chosen_role: 'coach' },
