@@ -168,7 +168,7 @@ function Attendance({ playerId }: { playerId: string }) {
   return (
     <>
       <div className="attendance-period">
-        <Segmented label={tr('Период')} value={mode} onChange={setMode} items={[{ value: 'cur', label: tr('Этот месяц') }, { value: 'prev', label: tr('Прошлый месяц') }, { value: 'month', label: tr('Другой месяц') }, { value: 'all', label: tr('Вся история') }]} />
+        <Segmented mode="filter" label={tr('Период')} value={mode} onChange={setMode} items={[{ value: 'cur', label: tr('Этот месяц') }, { value: 'prev', label: tr('Прошлый месяц') }, { value: 'month', label: tr('Другой месяц') }, { value: 'all', label: tr('Вся история') }]} />
       </div>
       {mode === 'month' && start.status === 'loading' && <Loading rows={1} />}
       {mode === 'month' && start.status === 'error' && (

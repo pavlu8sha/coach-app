@@ -1,13 +1,13 @@
 import { expect, it } from 'vitest';
 import { buildCashDay, type CashDayData } from './cashDay';
-import { loadCashDay } from './loadCashDay';
+import { loadCashDay, readCashDayPages } from './loadCashDay';
 import { fake } from '../test/fakeSupabase';
 
 const day = '2026-11-01';
 function source(): CashDayData {
   return {
     payments: [], services: [], camps: [], cancellations: [],
-    players: [], subscriptions: [], orders: [], staff: [],
+    players: [], subscriptions: [], orders: [], staff: [], paymentActionsReady: true, missingHistoricalPlayers: [],
   };
 }
 
@@ -52,7 +52,91 @@ it('отсутствие ответа по услугам не считаетс�
   expect(await loadCashDay(day)).toMatchObject({ totals: { total: 0 }, failed: [] });
 });
 
-it('не учитывает неизвестную сумму как нулевую', async () => {
+it('не учитывает неизвестную сумму как нулевую, оставляет другие источники', async () => {
+  fake.db.payments = [{ id: 'p', amount: 10, method: 'Наличные', paid_on: day }];
   fake.rpc.cash_day_service = () => [{ id: 'x', amount: null }];
-  await expect(loadCashDay(day)).rejects.toThrow('Invalid payment amount');
+  const report = await loadCashDay(day);
+  expect(report.totals).toBeNull();
+  expect(report.rows.map(x => x.id)).toEqual(['p']);
+  expect(report.failed).toContain('оплаты экипировки и занятий');
+});
+
+it('301/501/1001: exact count and adaptive pages preserve all visible rows', async () => {
+  const rows = Array.from({ length: 1001 }, (_, i) => ({ id: String(i).padStart(6, '0') }));
+  const offsets: number[] = [];
+  const result = await readCashDayPages(async (from, to) => {
+    offsets.push(from);
+    return { data: rows.slice(from, Math.min(to + 1, from + 301)), error: null, count: rows.length };
+  }, r => (r as { id: string }).id);
+  expect(result.complete).toBe(true);
+  expect(result.rows).toEqual(rows);
+  expect(offsets).toEqual([0, 301, 602, 903]);
+});
+
+it('count drift, duplicate/repeated page and premature empty cannot yield a complete report', async () => {
+  for (const next of [
+    { data: [{ id: 'b' }], error: null, count: 3 },
+    { data: [{ id: 'a' }], error: null, count: 2 },
+    { data: [], error: null, count: 2 },
+    { data: [{ id: 'b' }], error: null, count: null },
+  ]) {
+    const result = await readCashDayPages(async from => from === 0 ? { data: [{ id: 'a' }], error: null, count: 2 } : next,
+      r => (r as { id: string }).id);
+    expect(result.complete).toBe(false);
+    expect(result.rows).toEqual([{ id: 'a' }]);
+  }
+});
+
+it('stale loader stops issuing pages', async () => {
+  let active = true, calls = 0;
+  await expect(readCashDayPages(async () => { calls++; active = false; return { data: [{ id: 'a' }], error: null, count: 2 }; },
+    r => (r as { id: string }).id, undefined, () => active)).rejects.toThrow('superseded');
+  expect(calls).toBe(1);
+});
+
+it('501 subscription + 1001 camp receipts: no old 500-row cap, signed methods and full rows', async () => {
+  fake.db.payments = Array.from({ length: 501 }, (_, i) => ({ id: 'p' + String(i).padStart(5, '0'), player_id: 'p', amount: 1, method: 'Наличные', paid_on: day }));
+  fake.db.camp_payments = Array.from({ length: 1001 }, (_, i) => ({ id: 'c' + String(i).padStart(5, '0'), amount: i === 0 ? -1 : 1, method: 'Перевод', paid_on: day, kind: i === 0 ? 'refund' : 'payment' }));
+  fake.rpc.cash_day_service = () => [];
+  const report = await loadCashDay(day);
+  expect(report.rows).toHaveLength(1502);
+  expect(report.failed).toEqual([]);
+  expect(report.totals).toEqual({ cash: 501, transfer: 999, total: 1500 });
+});
+
+it('linked cancellation failure disables correction, preserves known rows; unrelated service failure does not disable safe payment', async () => {
+  fake.db.payments = [{ id: 'p', player_id: 'p1', amount: 10, method: 'Наличные', paid_on: day }];
+  fake.rpc.cash_day_service = () => [];
+  const first = fake.hold('payments'), second = fake.hold('payments');
+  const pending = loadCashDay(day);
+  first.release();
+  second.release({ error: { message: 'boom' } });
+  const bad = await pending;
+  expect(bad.totals).toBeNull();
+  expect(bad.rows[0].canCorrect).toBe(false);
+  expect(bad.failed).toContain('отметки об отменах оплат');
+  fake.rpc.cash_day_service = () => null;
+  const other = await loadCashDay(day);
+  expect(other.totals).toBeNull();
+  expect(other.rows[0].canCorrect).toBe(true);
+});
+
+it('typed author identity prevents cross-ledger UUID collisions, old unique author metadata still works', () => {
+  const data = source();
+  data.payments.push({ id: 'same', amount: 2, method: 'Наличные', players: null });
+  data.services.push({ id: 'same', amount: 3, method: 'Перевод', what: 'Мероприятие', full_name: 'A' });
+  data.staff.push({ id: 'same', kind: 'Абонемент', staff: 'Staff A' }, { id: 'same', kind: 'Мероприятие', staff: 'Staff B' });
+  const report = buildCashDay(day, data, []);
+  expect(report.rows.find(x => x.what === 'Абонемент')?.staff).toBe('Staff A');
+  expect(report.rows.find(x => x.what === 'Мероприятие')?.staff).toBe('Staff B');
+});
+
+it('failed historical-group metadata never relabels an old subscription as current group', async () => {
+  fake.db.payments = [{ id: 'p', player_id: 'p1', pay_month: '2026-10-01', paid_on: day, amount: 10, method: 'Наличные' }];
+  fake.db.players = [{ id: 'p1', groups: { name: 'Current group' } }];
+  fake.errors.subscriptions = 'offline';
+  fake.rpc.cash_day_service = () => [];
+  const report = await loadCashDay(day);
+  expect(report.totals?.total).toBe(10);
+  expect(report.rows[0].sub).not.toContain('Current group');
 });

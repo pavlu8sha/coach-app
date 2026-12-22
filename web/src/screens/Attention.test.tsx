@@ -20,24 +20,26 @@ const block = async () => {
 
 const due = (player_id: string, full_name: string, debt: number, kind = 'sub') => ({
   player_id, full_name, player_status: 'active', group_name: 'U9-A', kind, ref_id: kind + player_id + debt, detail: null, extra: null,
-  on_date: '2026-11-01', location: null, due: debt, paid: 0, debt,
+  on_date: '2026-11-01', location: null, home_location: null, due: debt, paid: 0, debt,
 });
 const summary = (count: number, total: number) => [{ debtor_count: count, debt_total: total }];
+const missed = (player_id: string, away_until: string | null) => ({ player_id, full_name: 'Пропал ' + player_id, group_name: 'U9-A', missed: 4, last_present: null, away_until, parents: [] });
 const DUES = [due('p1', 'Аня', 100), due('p1', 'Аня', 50.5, 'eq'), due('p2', 'Боря', 30), due('p3', 'Вера', 0)];
 
 beforeEach(() => {
   resetAttentionCache();
   fake.db.trials = [{ id: 't1', status: 'new' }, { id: 't2', status: 'new' }, { id: 't3', status: 'contacted' }];
   fake.db.booking_cancellations = [{ id: 'c1', status: 'awaiting' }, { id: 'c2', status: 'refunded' }];
-  fake.rpc.club_dues = () => DUES; // список по клику, не источник для итогового числа
+  fake.rpc.club_dues_home_branch = () => ({ count: 3, rows: DUES.filter(d => d.debt > 0) }); // список по клику, не источник для итогового числа
   fake.rpc.attention_debt_summary = () => summary(2, 180.5);
   fake.rpc.notifications_failed_recent = () => 3;
+  fake.rpc.missed_trainings_list = () => [missed('m1', null), missed('m2', '2027-01-10')];
 });
 
 describe('loadSignals: счет из уже хранимых данных', () => {
   it('новые заявки, отмены «ждет решения», игроки с долгом и сумма, недошедшие уведомления', async () => {
     const s = await loadSignals();
-    expect(s.map(x => [x.id, x.count, x.error])).toEqual([['leads', 2, null], ['cancel', 1, null], ['debts', 2, null], ['notify', 3, null]]);
+    expect(s.map(x => [x.id, x.count, x.error])).toEqual([['leads', 2, null], ['cancel', 1, null], ['debts', 2, null], ['notify', 3, null], ['missed', 1, null]]);
     expect(s[2].sum).toBe(180.5);
   });
 
@@ -46,6 +48,7 @@ describe('loadSignals: счет из уже хранимых данных', () =
     fake.rpc.attention_debt_summary = () => [{ debtor_count: '1001', debt_total: '1253.60' }];
     expect((await loadSignals())[2]).toMatchObject({ id: 'debts', count: 1001, sum: 1253.6, error: null });
     expect(fake.rpcCalls('club_dues')).toHaveLength(0);
+    expect(fake.rpcCalls('club_dues_home_branch')).toHaveLength(0);
   });
 
   it('до миграции 0350 явно показывает недоступную сводку без неполного HTTP-списка и нуля', async () => {
@@ -55,6 +58,7 @@ describe('loadSignals: счет из уже хранимых данных', () =
     expect(await within(b).findByText(/сводка долгов еще не установлена в базе \(миграция 0350\)/)).toBeInTheDocument();
     expect(within(b).getByText('Новые заявки')).toBeInTheDocument();
     expect(fake.rpcCalls('club_dues')).toHaveLength(0);
+    expect(fake.rpcCalls('club_dues_home_branch')).toHaveLength(0);
   });
 
   it.each([null, [], [{ debtor_count: 2, debt_total: null }], summary(0, 2)].map(response => [response] as const))('неверный ответ сводки %j не превращается в нулевой итог', async (response) => {
@@ -144,9 +148,10 @@ describe('блок в «Еще»', () => {
     fake.db.booking_cancellations = [];
     fake.rpc.attention_debt_summary = () => summary(0, 0);
     fake.rpc.notifications_failed_recent = () => 0;
+    fake.rpc.missed_trainings_list = () => [missed('m2', '2027-01-10')]; // предупредивший в число не входит (ДН-05)
     more();
     const b = await block();
-    expect(await within(b).findByText('Новых заявок, отмен без решения, долгов и недошедших уведомлений нет')).toBeInTheDocument();
+    expect(await within(b).findByText('Новых заявок, отмен без решения, долгов, недошедших уведомлений и долгих пропусков нет')).toBeInTheDocument();
   });
 
   it('ошибка источника видна, нажатие повторяет загрузку', async () => {
@@ -167,6 +172,23 @@ describe('блок в «Еще»', () => {
     expect(within(b).getByText('3')).toBeInTheDocument();
     fireEvent.click(row);
     expect(screen.getByRole('heading', { name: 'Еще' })).toBeInTheDocument();
+  });
+
+  it('ДН-08: «Давно не были» считает только непредупредивших и открывает раздел', async () => {
+    more();
+    const b = await block();
+    const row = (await within(b).findByText('Давно не были')).closest('button') as HTMLElement;
+    expect(within(row).getByText('1')).toBeInTheDocument();
+    fireEvent.click(row);
+    expect(await screen.findByText('Пропал m1')).toBeInTheDocument(); // сначала данные: заголовок загрузки заменяется заголовком экрана
+    expect(screen.getByRole('heading', { name: 'Давно не были' })).toBeInTheDocument();
+  });
+
+  it('ДН-08: нет миграции 0391 или неверный ответ: ошибка строки, а не ноль', async () => {
+    fake.rpc.missed_trainings_list = () => ({ error: { code: 'PGRST202', message: 'missing' } });
+    expect((await loadSignals())[4]).toMatchObject({ count: null, error: 'список пропусков еще не установлен в базе (миграция 0391)' });
+    fake.rpc.missed_trainings_list = () => null;
+    expect((await loadSignals())[4]).toMatchObject({ count: null, error: 'Нет данных' });
   });
 
   it('«Новые заявки» открывает раздел «Заявки»', async () => {

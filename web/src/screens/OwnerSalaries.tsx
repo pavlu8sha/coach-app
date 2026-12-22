@@ -1,3 +1,5 @@
+import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
+import { TRANSFER } from '../lib/paymentMethods';
 import { useEffect, useRef, useState } from 'react';
 import { fmtDate } from '../lib/coach';
 import { supabase } from '../lib/supabase';
@@ -33,7 +35,6 @@ const KINDS: [string, string][] = [
   ['bonus', tr('Премия')], ['compensation', tr('Компенсация за отмененное занятие')], ['correction', tr('Корректировка')],
 ];
 const kindName = (k: string) => KINDS.find(([v]) => v === k)?.[1] ?? k;
-const METHODS = ['Наличные', 'Перевод']; // значения из базы, подпись через tr()
 const ERR: [string, string][] = [
   ['bad staff', tr('Укажите имя сотрудника (до 80 символов).')],
   ['bad period', tr('Месяц указан неверно.')],
@@ -189,7 +190,7 @@ export default function OwnerSalaries() {
   };
   const openCalc = () => { resetClose(); setAcc(null); setPay(null); setVoidT(null); setFormErr(null); void loadCalc(null); };
   const openAcc = () => { setFormErr(null); setPay(null); setVoidT(null); setAcc({ staff: sel, period: m1, kind: 'fixed', amount: '', basis: '' }); };
-  const openPay = () => { setFormErr(null); setAcc(null); setVoidT(null); setPay({ staff: sel, paid_on: tbilisiToday(), amount: '', method: 'Перевод', period: m1, comment: '' }); };
+  const openPay = () => { setFormErr(null); setAcc(null); setVoidT(null); setPay({ staff: sel, paid_on: tbilisiToday(), amount: '', method: TRANSFER, period: m1, comment: '' }); };
   const saveAcc = () => {
     if (!acc || busy) return;
     const amount = num(acc.amount);
@@ -336,7 +337,7 @@ export default function OwnerSalaries() {
               </label>
               <label className="field">{tr('Способ')}
                 <select value={pay.method} onChange={e => setPay({ ...pay, method: e.target.value })}>
-                  {METHODS.map(m => <option key={m} value={m}>{tr(m)}</option>)}
+                  <PaymentMethodOptions />
                 </select>
               </label>
               <label className="field">{tr('За месяц')}

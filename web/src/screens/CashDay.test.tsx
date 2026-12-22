@@ -37,7 +37,7 @@ it('ссылочная отмена другого дня и старый мин
 });
 
 it('не приписывает оплате состав одного из двух заказов, сбой подписи не скрывает сумму', async () => {
-  fake.db.equipment_orders = ['Форма', 'Куртка'].map(kit => ({ player_id: 'p', equipment_order_lines: [{ kit }] }));
+  fake.db.equipment_orders = ['Форма', 'Куртка'].map((kit, i) => ({ id: 'o' + i, player_id: 'p', equipment_order_lines: [{ kit }] }));
   fake.rpc.cash_day_service = () => [{ id: 'eq', what: 'Экипировка', full_name: 'Игрок', player_id: 'p', amount: 35, method: 'Перевод' }];
   fake.rpc.cash_report = () => ({ error: { message: 'offline' } });
   render(<CashDesk />);
