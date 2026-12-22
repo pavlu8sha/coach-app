@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import Matches, { teamNames } from './Matches';
 
@@ -367,5 +367,99 @@ describe('«Матчи» родителя: «Ближайшие» только �
     fireEvent.click(within(await screen.findByRole('group', { name: 'Фильтр матчей' })).getByRole('button', { name: 'Предстоящие', pressed: false }));
     expect(await screen.findByText('Нет ближайших матчей')).toBeInTheDocument();
     expect(screen.queryByText('По приглашению', { exact: false })).toBeNull();
+  });
+});
+
+// #1347: день клуба (Asia/Tbilisi) и ребенок без группы с подтвержденным участием
+describe('«Матчи» родителя: день клуба и ребенок без группы (#1347)', () => {
+  afterEach(() => { vi.useRealTimers(); });
+  const at = (iso: string) => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(iso)); };
+  const ungroupedKid = () => {
+    fake.reset();
+    fake.user = { id: 'u1' } as any;
+    fake.db.player_guardians = [{ user_id: 'u1', consent_revoked_at: null, players: { id: 'p1', full_name: 'Тимофей Иванов', groups: null } }];
+    fake.db.match_players = [];
+    fake.db.matches = [];
+    fake.rpc.match_rsvp_my_matches = () => [];
+    fake.rpc.match_tournaments = () => [];
+    fake.rpc.my_tournaments = () => [];
+  };
+  const pressUpcoming = () => fireEvent.click(within(screen.getByRole('group', { name: 'Фильтр матчей' })).getByRole('button', { name: 'Предстоящие', pressed: false }));
+
+  it('условия 1-2: матч 21.12 без времени в 21:00 UTC (в Тбилиси уже 22.12) не в «Ближайших», а в «Результатах»', async () => {
+    at('2026-12-21T21:00:00Z');
+    seed();
+    fake.db.matches = [{ id: 'd1', team: 'U9', played_on: '2026-12-21', opponent: 'Граница суток', goals_for: null, goals_against: null }];
+    fake.db.match_players = [{ match_id: 'd1', player_id: 'p1', played: true, goals: 0 }];
+    render(<Matches />);
+    expect(await screen.findByText('Без счета')).toBeInTheDocument();
+    expect(screen.queryByText('Предстоит')).toBeNull();
+    pressUpcoming();
+    expect(await screen.findByText('Нет ближайших матчей')).toBeInTheDocument();
+    expect(screen.queryByText('Граница суток')).toBeNull();
+  });
+
+  it('условие 3: в Тбилиси еще 21.12 (19:59 UTC): матч 21.12 остается в «Ближайших»', async () => {
+    at('2026-12-21T19:59:00Z');
+    seed();
+    fake.db.matches = [{ id: 'd1', team: 'U9', played_on: '2026-12-21', opponent: 'Граница суток', goals_for: null, goals_against: null }];
+    fake.db.match_players = [{ match_id: 'd1', player_id: 'p1', played: true, goals: 0 }];
+    render(<Matches />);
+    expect(await screen.findByText('Граница суток')).toBeInTheDocument();
+    expect(screen.getByText('Предстоит')).toBeInTheDocument();
+  });
+
+  it('условие 1: турнир без матчей с датой 21.12 в 21:00 UTC уже не предстоящий', async () => {
+    at('2026-12-21T21:00:00Z');
+    seed();
+    fake.rpc.my_tournaments = () => [{ id: 't1', team: 'U9', kind: 'cup', name: 'Кубок границы', starts_on: '2026-12-21', games: 0, status: 'active' }];
+    render(<Matches />);
+    expect(await screen.findByText('Кубок границы')).toBeInTheDocument();
+    pressUpcoming();
+    await waitFor(() => expect(screen.queryByText('Кубок границы')).toBeNull());
+  });
+
+  it('условие 4: ребенок без группы с played = true видит будущий матч в «Ближайших» и прошедший в «Результатах»', async () => {
+    ungroupedKid();
+    fake.db.matches = [
+      { id: 'g1', team: 'U10', played_on: '2999-12-20', opponent: 'Будущий соперник', goals_for: null, goals_against: null },
+      { id: 'g2', team: 'U10', played_on: '2026-10-01', opponent: 'Прошлый соперник', goals_for: 2, goals_against: 1 },
+      { id: 'g3', team: 'U10', played_on: '2026-10-05', opponent: 'Чужой матч команды', goals_for: 0, goals_against: 0 },
+    ];
+    fake.db.match_players = [
+      { match_id: 'g1', player_id: 'p1', played: true, goals: 0 },
+      { match_id: 'g2', player_id: 'p1', played: true, goals: 1 },
+    ];
+    render(<Matches />);
+    expect(await screen.findByText('Будущий соперник')).toBeInTheDocument();
+    expect(screen.getByText('Предстоит')).toBeInTheDocument();
+    expect(screen.getAllByText('Прошлый соперник', { exact: false }).length).toBeGreaterThan(0);
+    // условие 5: без группы нет командных матчей без участия, турниров и итогов команды; заметка остается
+    expect(screen.queryByText('Чужой матч команды', { exact: false })).toBeNull();
+    expect(screen.queryByLabelText('Итоги команды')).toBeNull();
+    expect(screen.queryByText('Группа еще не назначена')).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('Матчи команды появятся после назначения группы');
+    expect(fake.rpcCalls('match_tournaments')).toHaveLength(0);
+    expect(fake.rpcCalls('my_tournaments')).toHaveLength(0);
+    pressUpcoming();
+    expect(await screen.findByText('Будущий соперник')).toBeInTheDocument();
+  });
+
+  it('условия 6-7: ребенок без группы только с played = false без приглашения: прежний экран «Группа еще не назначена»', async () => {
+    ungroupedKid();
+    fake.db.matches = [{ id: 'g1', team: 'U10', played_on: '2999-12-20', opponent: 'Не участвует', goals_for: null, goals_against: null }];
+    fake.db.match_players = [{ match_id: 'g1', player_id: 'p1', played: false, goals: 0 }];
+    render(<Matches />);
+    expect(await screen.findByText('Группа еще не назначена')).toBeInTheDocument();
+    expect(screen.queryByText('Не участвует')).toBeNull();
+  });
+
+  it('условие 8: ошибка загрузки матчей ребенка без группы показывается как ошибка с повтором', async () => {
+    ungroupedKid();
+    fake.db.match_players = [{ match_id: 'g1', player_id: 'p1', played: true, goals: 0 }];
+    fake.errors.matches = 'boom';
+    render(<Matches />);
+    expect(await screen.findByText('Не удалось загрузить матчи')).toBeInTheDocument();
+    expect(screen.queryByText('Группа еще не назначена')).toBeNull();
   });
 });

@@ -505,6 +505,37 @@ describe('первый вход: выбор роли и переход в гос
     await guestBar();
   });
 
+  // #1332: ошибочно выбравший «Родителя» не застревает на экранах ожидания
+  it.each([
+    ['pending', 'Запрос отправлен'],
+    ['approved', 'Ребенок пока не отображается'],
+  ] as const)('заявка %s: «Сменить роль» открывает выбор роли, «Назад» возвращает, на сервер ничего не уходит', async (status, title) => {
+    parentNoKids();
+    fake.db.player_guardians = [];
+    fake.db.link_requests = [{ id: 'r1', user_id: 'u', status, players: null }];
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Сменить роль' }));
+    expect(await screen.findByRole('heading', { name: 'Добро пожаловать в FC KickStart' })).toBeInTheDocument();
+    expect(fake.rpcCalls('set_my_role')).toEqual([]);
+    expect(fake.db.link_requests).toEqual([{ id: 'r1', user_id: 'u', status, players: null }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
+    expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument();
+  });
+
+  it('заявка ждет: выбор «Гость» в смене роли сохраняет роль и открывает «О клубе»', async () => {
+    parentNoKids();
+    fake.db.player_guardians = [];
+    fake.db.link_requests = [{ id: 'r1', user_id: 'u', status: 'pending', players: null }];
+    saves();
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Сменить роль' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Гость/ }));
+    await guestBar();
+    expect(fake.rpcCalls('set_my_role')).toEqual([{ r: 'guest' }]);
+    expect(fake.db.link_requests).toHaveLength(1);
+  });
+
   it('becomeGuest: двойное нажатие во время запроса не отправляет второй запрос', async () => {
     parentNoKids();
     let done!: () => void;

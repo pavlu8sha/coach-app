@@ -465,7 +465,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
     : !admin && !coach && tab === 'matches' ? <Matches />
     : !admin && !coach && tab === 'profile' ? <Profile />
     : !admin && !coach && tab === 'payments' ? <Payments />
-    : <Home isAdmin={admin} onGuest={admin || coach || preview ? undefined : becomeGuest} />;
+    : <Home isAdmin={admin} onGuest={admin || coach || preview ? undefined : becomeGuest} onChangeRole={admin || coach || locAdmin || hasKids || preview ? undefined : () => setChangingRole(true)} />;
   return (
     <>
       {canSwitch && (
