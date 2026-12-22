@@ -126,6 +126,8 @@ function TwoTabs({ children }: { children: React.ReactNode }) {
 describe('«Оплаты»: возврат на вкладку', () => {
   it('подраздел, месяц, поиск и фильтр «Только должники» сохраняются после ухода в другой раздел', async () => {
     seedPlayers();
+    fake.db.prices = [{ id: 'price1', group_id: null, amount: 165, valid_from: '2026-01-01', valid_to: null, kind: 'subscription' }];
+    fake.db.payments = [{ id: 'payment1', player_id: 'p1', amount: 165, paid_on: month, pay_month: month }];
     fake.db.club_settings = [];
     render(
       <NavProvider initial="money">
@@ -136,16 +138,19 @@ describe('«Оплаты»: возврат на вкладку', () => {
     );
     fireEvent.click(await screen.findByRole('tab', { name: 'По месяцам' }));
     fireEvent.change(await screen.findByLabelText('Поиск по ФИ'), { target: { value: 'andr' } });
-    fireEvent.click(screen.getByLabelText('Только должники'));
-    fireEvent.change(screen.getByLabelText('Месяц'), { target: { value: screen.getByLabelText('Месяц').querySelectorAll('option')[1].getAttribute('value') } });
-    const month = (screen.getByLabelText('Месяц') as HTMLSelectElement).value;
+    fireEvent.click(await screen.findByLabelText('Только должники'));
+    const monthSelect = screen.getByLabelText('Месяц') as HTMLSelectElement;
+    const otherMonth = Array.from(monthSelect.options).find(o => o.value !== monthSelect.value);
+    expect(otherMonth).toBeDefined();
+    fireEvent.change(monthSelect, { target: { value: otherMonth!.value } });
+    const selectedMonth = (screen.getByLabelText('Месяц') as HTMLSelectElement).value;
     fireEvent.click(screen.getByText('to-other'));
     expect(screen.getByText('other')).toBeInTheDocument();
     fireEvent.click(screen.getByText('to-money'));
     expect(await screen.findByRole('tab', { name: 'По месяцам' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByLabelText('Поиск по ФИ')).toHaveValue('andr');
-    expect(screen.getByLabelText('Только должники')).toBeChecked();
-    expect((screen.getByLabelText('Месяц') as HTMLSelectElement).value).toBe(month);
+    expect(await screen.findByLabelText('Только должники')).toBeChecked();
+    expect((screen.getByLabelText('Месяц') as HTMLSelectElement).value).toBe(selectedMonth);
   });
 });
 
@@ -214,11 +219,11 @@ describe('Матчи, группа, статистика, учет', () => {
       </NavProvider>,
     );
     fireEvent.click(await screen.findByRole('tab', { name: 'Матчи' }));
-    fireEvent.click(await screen.findByRole('tab', { name: 'Прошлый' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Прошлый' }));
     fireEvent.click(screen.getByText('to-other'));
     fireEvent.click(screen.getByText('to-money'));
     expect(await screen.findByRole('tab', { name: 'Матчи', selected: true })).toBeInTheDocument();
-    expect(screen.getAllByRole('tab', { name: 'Прошлый', selected: true }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: 'Прошлый', pressed: true }).length).toBeGreaterThan(0);
   });
 });
 
@@ -234,14 +239,14 @@ describe('Экипировка, сборы, дополнительные', () =>
     fake.db.equipment_catalog = [{ kit: 'Форма', price: 100, valid_from: '2026-08-01' }];
     fake.db.players = [];
     render(inApp('equip', <Equipment />));
-    fireEvent.click(await screen.findByRole('tab', { name: 'Не оплачены' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Не оплачены' }));
     fireEvent.click(await screen.findByText('Сидоров Ян'));
     fireEvent.click(await screen.findByRole('button', { name: 'Назад' }));
-    expect(await screen.findByRole('tab', { name: 'Не оплачены', selected: true })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Не оплачены', pressed: true })).toBeInTheDocument();
     expect(screen.queryByText('Иванов Петр')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Каталог' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Каталог' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Назад' }));
-    expect(await screen.findByRole('tab', { name: 'Не оплачены', selected: true })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Не оплачены', pressed: true })).toBeInTheDocument();
   });
 
   it('«Сборы»: «Назад» из участника возвращает к сбору, затем к списку', async () => {
@@ -281,10 +286,10 @@ describe('Разделы внутри «Еще»', () => {
     fake.db.players = [];
     render(inApp('more', <More groups={[]} bar={[]} onMenuChanged={() => {}} />));
     fireEvent.click(await screen.findByText('Экипировка'));
-    fireEvent.click(await screen.findByRole('tab', { name: 'Каталог' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Каталог' }));
     expect(screen.queryByRole('heading', { name: 'Еще' })).not.toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: 'Назад' }));
-    expect(await screen.findByRole('tab', { name: 'Все' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Все' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Еще' }));
     expect(await screen.findByRole('heading', { name: 'Еще' })).toBeInTheDocument();
   });
@@ -300,7 +305,7 @@ describe('«Еще»: прокрутка каталога', () => {
     Object.defineProperty(window, 'scrollY', { value: 640, configurable: true });
     render(inApp('more', <More groups={[]} bar={[]} onMenuChanged={() => {}} />));
     fireEvent.click(await screen.findByText('Экипировка'));
-    await screen.findByRole('tab', { name: 'Все' });
+    await screen.findByRole('button', { name: 'Все' });
     Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
     scrollTo.mockClear();
     fireEvent.click(screen.getByRole('button', { name: 'Еще' }));
@@ -339,11 +344,11 @@ describe('Разделы администратора: тренеры, заяв�
       </NavProvider>,
     );
     expect(screen.queryByText(/Старая Заявка/)).not.toBeInTheDocument();
-    fireEvent.click(await screen.findByRole('tab', { name: 'Все' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Все' }));
     expect(await screen.findByText(/Старая Заявка/)).toBeInTheDocument();
     fireEvent.click(screen.getByText('to-other'));
     fireEvent.click(screen.getByText('to-money'));
-    expect(await screen.findByRole('tab', { name: 'Все', selected: true })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Все', pressed: true })).toBeInTheDocument();
     expect(await screen.findByText(/Старая Заявка/)).toBeInTheDocument();
   });
 
@@ -367,7 +372,7 @@ describe('Родитель, ребенок, гость', () => {
     fake.db.club_articles = [art];
     const push = vi.spyOn(window.history, 'pushState');
     render(inApp('about', <About role="guest" onChangeRole={() => {}} />));
-    fireEvent.click(await screen.findByText('Новости клуба'));
+    fireEvent.click(await screen.findByText('Все новости'));
     fireEvent.click(await screen.findByText('Правила клуба'));
     expect(await screen.findByRole('heading', { name: 'Правила клуба' })).toBeInTheDocument();
     expect(push).toHaveBeenCalledTimes(2);
@@ -419,10 +424,10 @@ describe('Родитель, ребенок, гость', () => {
         </TwoTabs>
       </NavProvider>,
     );
-    fireEvent.click(await screen.findByRole('tab', { name: 'Результаты' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Результаты', pressed: false }));
     fireEvent.click(screen.getByText('to-other'));
     fireEvent.click(screen.getByText('to-money'));
-    expect(await screen.findByRole('tab', { name: 'Результаты', selected: true })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Результаты', pressed: true })).toBeInTheDocument();
   });
 });
 
@@ -449,7 +454,7 @@ describe('Предупреждение о несохраненном в форм
     expect(push).toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Уйти' }));
-    expect(await screen.findByText('Новости клуба')).toBeInTheDocument();
+    expect(await screen.findByText('Жизнь клуба')).toBeInTheDocument();
   });
 
   it('«Статьи клуба»: незаполненный редактор закрывается сразу, с правками — после подтверждения', async () => {

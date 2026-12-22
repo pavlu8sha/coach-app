@@ -162,12 +162,13 @@ describe('К3: отклоненный запрос (сбой сети) не ос
     expect(screen.queryByText('Пока пусто')).toBeNull();
   });
 
-  it('App: загрузка завершается, оболочка показана, вкладка «Ребенок» не открывается по ошибке', async () => {
+  it('App: загрузка завершается ошибкой с повтором (#1360), вкладка «Ребенок» не открывается по ошибке', async () => {
     fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'child' }];
     fake.rpc.my_children = down;
     render(<App />);
-    const nav = await screen.findByRole('navigation', { name: 'Разделы' });
-    expect(within(nav).queryByRole('button', { name: 'Ребенок' })).toBeNull();
+    expect(await screen.findByText('Профиль недоступен')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ребенок' })).toBeNull();
   });
 });
 
@@ -176,8 +177,9 @@ describe('К7: Мой ребенок, Расписание, Календарь �
   it('Мой ребенок: ребенок сервера с группой виден, ребенок только из таблицы нет', async () => {
     fake.rpc.my_children = () => [KID];
     render(<Home />);
-    expect(await screen.findByText('Аня Серверная')).toBeInTheDocument();
-    expect(screen.getByText('U9')).toBeInTheDocument();
+    const card = await screen.findByRole('region', { name: 'Аня Серверная' });
+    expect(within(card).getByRole('button', { name: 'Профиль игрока: Аня Серверная' })).toBeInTheDocument();
+    expect(within(card).getByText('U9')).toBeInTheDocument();
     expect(screen.queryByText('Только в таблице')).toBeNull();
     noTableReads();
   });
@@ -228,7 +230,7 @@ describe('К10: ошибка и сбой сети в Мой ребенок, Ра
     expect(container.textContent).not.toContain('Failed to fetch');
     fake.rpc.my_children = () => [KID];
     fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
-    expect(await screen.findByText('Аня Серверная')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Профиль игрока: Аня Серверная' })).toBeInTheDocument();
   });
 
   it('Мой ребенок: ответ с ошибкой без сырого текста', async () => {

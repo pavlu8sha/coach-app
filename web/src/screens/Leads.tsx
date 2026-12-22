@@ -18,6 +18,35 @@ const NEXT_STEP: Partial<Record<Status, string>> = {
 };
 const fmt = (iso: string) => new Date(iso).toLocaleDateString('ru', { day: '2-digit', month: '2-digit' });
 
+function LeadContacts({ username, phone }: Pick<Lead, 'username' | 'phone'>) {
+  const [notice, setNotice] = useState('');
+  const handle = username?.trim();
+  const number = phone?.trim();
+  const tel = number?.replace(/[^+\d]/g, '');
+  const values = [handle && '@' + handle, number].filter(Boolean).join('\n');
+  if (!values) return null;
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(values);
+      setNotice(tr('Скопировано.'));
+    } catch {
+      setNotice(tr('Не удалось скопировать: выделите текст вручную.'));
+    }
+  };
+  return <div className="lead-contacts">
+    <div className="lead-contacts-values">
+      {handle && <span>@{handle}</span>}
+      {number && <span>{number}</span>}
+      <button type="button" className="link-btn" aria-label={tr('Скопировать контакты')} onClick={() => void copy()}>{tr('Скопировать')}</button>
+    </div>
+    {notice && <small role="status">{notice}</small>}
+    {(handle || tel) && <div className="lead-contacts-actions">
+      {handle && <a className="ks-btn secondary" href={`https://t.me/${encodeURIComponent(handle)}`} target="_blank" rel="noreferrer">Telegram</a>}
+      {tel && <a className="ks-btn secondary" href={`tel:${tel}`}>{tr('Позвонить')}</a>}
+    </div>}
+  </div>;
+}
+
 // Заявки новых родителей из бота «Хочу в KickStart» (миграция 0039). Видит только администратор.
 export default function Leads() {
   const [filter, setFilter] = useNavState<'open' | 'all'>('ld.filter', 'open', { persist: { kind: 'enum', values: ['open', 'all'] } });
@@ -61,37 +90,35 @@ export default function Leads() {
     <main className="page">
       <h1>{tr('Заявки')}</h1>
       <button type="button" className="link-btn" disabled={!!busy || !rows} onClick={() => { setRows(null); setReload(n => n + 1); }}>{tr('Обновить')}</button>
-      <Segmented label={tr('Фильтр')} value={filter} onChange={setFilter} items={[{ value: 'open', label: tr('В работе') }, { value: 'all', label: tr('Все') }]} />
-      {msg && <p className="error">{msg}</p>}
+      <Segmented mode="filter" label={tr('Фильтр')} value={filter} onChange={setFilter} items={[{ value: 'open', label: tr('В работе') }, { value: 'all', label: tr('Все') }]} />
+      {msg && <p role="alert" className="error">{msg}</p>}
       {!rows ? <Loading /> : shown.length === 0 ? (
         <EmptyState icon="users" title={tr('Заявок нет')} text={tr('Здесь появятся родители, которые нажали «Хочу в KickStart» в боте.')} />
-      ) : shown.map(l => (
-        <div className="ks-card" key={l.id}>
+      ) : shown.map(l => {
+        const note = notes[l.id] ?? l.note ?? '';
+        const changed = note !== (l.note ?? '');
+        const initial = l.stage === 'initial';
+        const journey = !(initial && ['joined', 'declined'].includes(l.status));
+        return <article className="ks-card lead-card" key={l.id}>
           <div className="ks-line pin-end">
-            <b style={{ overflowWrap: 'anywhere' }}>{l.full_name}{l.birth_year ? tr(', {birth_year} г.р.', { birth_year: l.birth_year }) : ''}</b>
+            <b>{l.full_name}{l.birth_year ? tr(', {birth_year} г.р.', { birth_year: l.birth_year }) : ''}</b>
             <Pill tone={l.status === 'new' ? 'danger' : l.status === 'joined' ? 'success' : 'neutral'} dot>{LABEL[l.status] ?? l.status}</Pill>
           </div>
-          <div className="ks-muted" style={{ fontSize: 13, overflowWrap: 'anywhere' }}>
-            {fmt(l.created_at)} · {l.parent_name ?? tr('родитель')}
-            {l.username ? <> · <a href={`https://t.me/${encodeURIComponent(l.username)}`} target="_blank" rel="noreferrer">@{l.username}</a></> : null}
-            {l.phone ? <> · <a href={`tel:${l.phone.replace(/[^+\d]/g, '')}`}>{l.phone}</a></> : null}
-          </div>
-          {!(l.stage === 'initial' && ['joined','declined'].includes(l.status)) &&
-            <TrialJourney key={l.revision} row={{ ...l, group_name: l.groups?.name }} admin reload={() => { setRows(null); setReload(n => n + 1); }} />}
-          {l.stage === 'initial' && NEXT_STEP[l.status] && (l.status !== 'new' || l.phone?.trim() || l.username?.trim()) && (
-            <p className="ks-muted" style={{ margin: '8px 0 0', fontSize: 13 }}>{NEXT_STEP[l.status]}</p>
-          )}
-          <input className="ks-input" aria-label={tr('Заметка')} placeholder={tr('Заметка')} maxLength={300} style={{ marginTop: 8 }} value={notes[l.id] ?? l.note ?? ''} onChange={e => setNotes({ ...notes, [l.id]: e.target.value })} />
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
-            {l.status === 'new' && l.stage === 'initial' && (
-              <button type="button" className="ks-btn secondary" disabled={busy === l.id} onClick={() => void setStatus(l, 'contacted')}>{tr('Отметить контакт')}</button>
-            )}
-            {(notes[l.id] ?? l.note ?? '') !== (l.note ?? '') && (
-              <button type="button" className="ks-btn secondary" style={{ width: 'auto' }} disabled={busy === l.id} onClick={() => void setStatus(l, l.status)}>{tr('Сохранить заметку')}</button>
-            )}
-          </div>
-        </div>
-      ))}
+          <div className="ks-muted lead-meta">{l.parent_name ?? tr('родитель')} · {fmt(l.created_at)}</div>
+          <LeadContacts key={JSON.stringify([l.username, l.phone])} username={l.username} phone={l.phone} />
+          {initial && NEXT_STEP[l.status] && (l.status !== 'new' || l.phone?.trim() || l.username?.trim()) &&
+            <p className="ks-muted lead-meta">{NEXT_STEP[l.status]}</p>}
+          {journey && <TrialJourney key={l.revision} row={{ ...l, group_name: l.groups?.name }} admin compact
+            contactAction={l.status === 'new' && initial ? <button type="button" className="ks-btn" disabled={busy === l.id} onClick={() => void setStatus(l, 'contacted')}>{tr('Отметить контакт')}</button> : undefined}
+            reload={() => { setRows(null); setReload(n => n + 1); }} />}
+          <details>
+            <summary className="ks-disclosure">{changed ? tr('Заметка · черновик') : tr('Заметка')}{!changed && note && <span aria-hidden="true"> •</span>}</summary>
+            <input className="ks-input" aria-label={tr('Заметка')} placeholder={tr('Заметка')} maxLength={300} value={note}
+              onChange={e => { const value = e.target.value; setNotes(previous => ({ ...previous, [l.id]: value })); }} />
+            {changed && <button type="button" className="ks-btn secondary" disabled={busy === l.id} onClick={() => void setStatus(l, l.status)}>{tr('Сохранить заметку')}</button>}
+          </details>
+        </article>;
+      })}
     </main>
   );
 }

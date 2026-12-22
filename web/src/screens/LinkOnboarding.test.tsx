@@ -121,3 +121,49 @@ describe('родитель без привязанного ребенка', () =
     });
   });
 });
+
+describe('#1220 переход к своим заявкам', () => {
+  it('кнопка называется так же, как экран: «Мои заявки»', () => {
+    show([req('pending')]);
+    expect(screen.getByRole('button', { name: 'Мои заявки' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Пробные тренировки' })).toBeNull();
+  });
+});
+
+// #1332: на экранах ожидания доступен штатный путь смены роли, без действий с заявками
+describe('смена роли на экранах ожидания (#1332)', () => {
+  const view = (reqs: Req[], onChangeRole?: () => void) =>
+    render(<LinkOnboarding reqs={reqs} onApproved={() => {}} onOpenStatus={() => {}} onGuest={() => {}} onRetry={() => {}} onChangeRole={onChangeRole} />);
+
+  it.each([
+    ['запрос отправлен', [req('pending')], 'Запрос отправлен'],
+    ['ребенок не отображается', [req('approved')], 'Ребенок пока не отображается'],
+  ] as const)('%s: «Сменить роль» вызывает только обработчик смены роли', (_n, reqs, title) => {
+    const onChangeRole = vi.fn();
+    view([...reqs], onChangeRole);
+    expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Сменить роль' }));
+    expect(onChangeRole).toHaveBeenCalledTimes(1);
+    // экран и его остальные действия не меняются
+    expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Статус запросов/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Мои заявки' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['запрос отправлен', [req('pending')]],
+    ['ребенок не отображается', [req('approved')]],
+  ] as const)('%s: без обработчика кнопки нет', (_n, reqs) => {
+    view([...reqs]);
+    expect(screen.queryByRole('button', { name: 'Сменить роль' })).toBeNull();
+    expect(screen.queryByText('Выбрали роль по ошибке?')).toBeNull();
+  });
+
+  it('обычный экран не меняется: «Просто посмотреть клуб» без отдельной смены роли', () => {
+    view([], vi.fn());
+    expect(screen.getByRole('heading', { name: 'Подключите профиль ребенка' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Просто посмотреть клуб' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Сменить роль' })).toBeNull();
+  });
+});
+

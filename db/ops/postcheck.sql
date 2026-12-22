@@ -169,18 +169,30 @@ union all
 select '0277 поступления: занятия по месяцу занятия: SECURITY DEFINER, STABLE, search_path пусто; исполняет только authenticated', to_regprocedure('public.owner_income_services(date)') is not null, null, null,
        (to_regprocedure('public.owner_income_services(date)') is not null and (select p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""'] from pg_proc p where p.oid = to_regprocedure('public.owner_income_services(date)')) and not exists (select 1 from pg_proc p cross join unnest(array['anon', 'service_role']) r where p.oid = to_regprocedure('public.owner_income_services(date)') and has_function_privilege(r, p.oid, 'execute')) and has_function_privilege('authenticated', to_regprocedure('public.owner_income_services(date)'), 'execute') and not exists (select 1 from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where p.oid = to_regprocedure('public.owner_income_services(date)') and a.grantee = 0))
 union all
--- 0278 заменяет пять сигнатур выше. Старая перегрузка не должна остаться
--- рядом с новой и перехватывать вызовы без ключа повтора.
-select '0278 финансы Owner: только 5 актуальных сигнатур с p_request uuid по умолчанию, EXECUTE только у authenticated', true, null, null,
-       (select count(*) = 5 and count(distinct p.proname) = 5
-           and bool_and(p.proargnames[p.pronargs] is not distinct from 'p_request'
-             and p.pronargdefaults >= 1 and p.proargtypes[p.pronargs-1] = 'uuid'::regtype
-             and p.prosecdef and p.proconfig is not distinct from array['search_path=""']
-             and has_function_privilege('authenticated', p.oid, 'execute')
-             and not has_function_privilege('anon', p.oid, 'execute')
-             and not has_function_privilege('service_role', p.oid, 'execute')
-             and not has_function_privilege('public', p.oid, 'execute'))
-        from pg_proc p where p.pronamespace = 'public'::regnamespace
-          and p.proname in ('owner_expense_add', 'owner_expense_add_from_template',
-                            'owner_salary_accrual_add', 'owner_salary_payment_add', 'owner_other_income_add'))
+-- #1208: current 0278 signatures only. The previous five Owner checks keep their original security predicates.
+-- This metadata assertion rejects stale overloads, invalid request defaults or any unauthorized EXECUTE.
+select '0278 финансы Owner: пять точных RPC с p_request uuid default null; только authenticated', true, null, null,
+       ((select count(*)=5 from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid=p.pronamespace
+         where n.nspname='public' and p.proname in ('owner_expense_add','owner_expense_add_from_template','owner_salary_accrual_add','owner_salary_payment_add','owner_other_income_add'))
+        and (select count(*)=5 from (values
+        ('public.owner_expense_add(uuid,date,numeric,text,text,text,uuid)',array['p_category','p_spent_on','p_amount','p_location','p_method','p_comment','p_request']),
+        ('public.owner_expense_add_from_template(uuid,uuid,date,numeric,text,text,text,uuid)',array['p_template','p_category','p_spent_on','p_amount','p_location','p_method','p_comment','p_request']),
+        ('public.owner_salary_accrual_add(text,date,text,numeric,text,uuid)',array['p_staff','p_period','p_kind','p_amount','p_basis','p_request']),
+        ('public.owner_salary_payment_add(text,date,numeric,text,date,text,uuid)',array['p_staff','p_paid_on','p_amount','p_method','p_period','p_comment','p_request']),
+        ('public.owner_other_income_add(date,numeric,text,text,text,text,uuid,uuid,uuid)',array['p_received_on','p_amount','p_source','p_method','p_comment','p_kind','p_target','p_line','p_request'])
+        ) e(sig,args) join pg_catalog.pg_proc p on p.oid=pg_catalog.to_regprocedure(e.sig)
+        join pg_catalog.pg_language l on l.oid=p.prolang
+        where p.prokind='f' and l.lanname='plpgsql' and p.provolatile='v' and p.prosecdef
+          and not p.proisstrict and not p.proretset and p.prorettype='pg_catalog.jsonb'::pg_catalog.regtype
+          and p.proargmodes is null and p.proargnames=e.args and p.pronargdefaults=1
+          and pg_catalog.pg_get_expr(p.proargdefaults,0)='NULL::uuid'
+          and p.proconfig=array['search_path=""']
+          and pg_catalog.has_function_privilege('authenticated',p.oid,'execute')
+          and not pg_catalog.has_function_privilege('anon',p.oid,'execute')
+          and not pg_catalog.has_function_privilege('service_role',p.oid,'execute')
+          and not exists (select 1 from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+            where a.privilege_type='EXECUTE' and (a.grantor<>p.proowner or
+             (a.grantee<>p.proowner and (a.grantee is distinct from
+               (select r.oid from pg_catalog.pg_roles r where r.rolname='authenticated') or a.is_grantable)))))
+       )
 order by ok, 1;

@@ -1,48 +1,9 @@
-# #1208 · Проверка прав после миграций
+# #1208: diagnostics-only correction after migration 0278
 
-Воспроизведение на PostgreSQL 17, база исходного кода `6217ddeb`.
-В двух пустых локальных базах применены setup_local.sql и все миграции
-по 0323 включительно. Для второй базы перед первой миграцией выданы
-стандартные для тестов проекта права по умолчанию на функции и таблицы
-схемы public для anon, authenticated и service_role.
+Current base: 8d105449d5108329bd2e40114368be6f697ed6de. No production data queried, no migrations, no runtime function/ACL changes.
+Five historical Owner checks (0250, 0256, 0257, 0265, 0275) previously referenced the pre-0278 signatures. Only the five signatures are replaced with their current versions; all existing security predicates, including salary-period guard, remain. 0278 adds a metadata-only row checking exactly five current signatures, no extra overloads, exact request default and arguments, SECURITY DEFINER/search_path, and owner/authenticated-only EXECUTE (no grant option for authenticated). Later migration sources through current master do not define those five functions again. The output contains check names and booleans only, no function bodies, grants listings, identifiers of people, amounts or rows of financial tables.
 
-| Строка | Какое условие оказалось ложным |
-| --- | --- |
-| 0250 | Из 12 ожидаемых функций найдены 11. У owner_expense_add появился седьмой аргумент. |
-| 0256 | Из 7 найдены 6. У owner_expense_add_from_template появился восьмой аргумент. |
-| 0257 | Из 13 найдены 11. У owner_salary_accrual_add и owner_salary_payment_add появились шестой и седьмой аргументы соответственно. |
-| 0265 | Из 3 функций с проверкой salary_period_open найдены 2. Поиск начисления использовал старую сигнатуру owner_salary_accrual_add. |
-| 0275 | Из 3 найдены 2. У owner_other_income_add появился девятый аргумент. |
-| 0247 | Только во второй базе EXECUTE для anon получили 9 функций вместо 8. Дополнительная функция — public.can_see_team(uuid,text). |
+The existing full DB runner already invokes db/tests/postcheck_acl.sh. New focused synthetic controls validate all six Owner rows (missing/failed is a test failure), deliberately break signatures/metadata/ACL in transactions that roll back, and verify 0247 with an explicit fixture mode: plain must be green → synthetic anon grant red → rollback green; `POSTCHECK_ACL_MODE=supabase-default` must be red → disposable revoke green → rollback red. Six Owner rows must pass in either fixture. The test script rejects nonlocal DB connections. No daily CI workflow or new expensive migration replay is introduced; independently run in both ordinary and Supabase-default synthetic databases for proof.
 
-Миграция 0278 удаляет пять старых перегрузок и добавляет p_request uuid
-с умолчанием. Вызов с пропущенным аргументом допустим, но to_regprocedure
-ищет точную сигнатуру. У всех пяти новых функций SECURITY DEFINER, пустой
-search_path, EXECUTE у authenticated и отсутствие EXECUTE у PUBLIC, anon
-и service_role подтверждены в обеих базах. Проверка 0265 по-прежнему
-требует salary_period_open. Дополнительная строка 0278 отклоняет в том
-числе одновременное наличие старой и новой сигнатур.
-
-Для 0247 причина другая. В 0024 и 0048 REVOKE FROM PUBLIC оставляет прямой
-GRANT для anon. В 0247 CREATE OR REPLACE сохраняет ACL. В соответствии с
-[условием С2](security-951-batch1-2026-12-04.md) миграция 0341 отзывает
-только EXECUTE у anon. Доступ authenticated сохраняется. Право service_role
-зависит от исходных default privileges и не меняется. Локальная модель
-не доказывает наличие разрешения или утечки данных в production.
-
-## Повтор и откат
-
-На одноразовом локальном кластере выполните `db/tests/postcheck_full.sh`.
-Он строит обе базы с нуля и проверяет все строки, включая NULL. Затем
-семь отдельных изменений в транзакциях должны дать нужные отказы.
-Скрипт включен в DB CI через postcheck_acl.sh. Запустите также
-`db/tests/can_see_team_anon_test.sql` через psql на тестовой базе с миграциями.
-
-Состояние уже закрытой функции в preflight — APPLIED даже до выполнения
-0341. Если исходный доступ не соответствует ожиданиям, проверьте ACL
-и наследование ролей. При ошибке до фиксации выполните ROLLBACK.
-Восстановление прежней ACL откатом к точке сохранения проверяется в pgTAP.
-После фиксации не выдавайте anon право автоматически. Для отмены
-отзыва нужны подтверждение исходной прямой выдачи, отдельное решение
-владельца и повторная проверка 0247. Возвращать старые сигнатуры
-финансовых функций для отката диагностики не требуется.
+## Explicit remaining blocker (not waived)
+0247 still lists exactly eight authorized guest functions, and real additional direct anon EXECUTE on can_see_team under Supabase default ACL remains a red row. The diagnostic-only stage never changes or hides this finding. Do not claim all-row postcheck pass or close the whole issue merely because the five historical signatures now pass. The ACL remediation (old proposed 0341) requires independent access-risk review, collision check and separate owner decision/release; not part of this patch. No production snapshot created or requested. If a later stack changes 0278 contracts, re-evaluate this metadata check.

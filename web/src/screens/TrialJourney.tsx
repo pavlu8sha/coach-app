@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { lang, tr } from '../i18n';
 import { ADMIN_CHAT } from '../lib/clubInfo';
 import { CONSENT } from '../lib/consent';
 import { supabase } from '../lib/supabase';
 import { genericKnown, userError } from '../lib/userError';
-import { useNav, useSubEntry } from '../nav';
+import { useNav, useNavStore, useSubEntry } from '../nav';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { BackNav } from '../ui/nav';
 import Privacy from './Privacy';
@@ -40,7 +40,7 @@ const errorText = (e: unknown) => userError(e, m =>
 type Option = { id: string; name: string };
 const day = (d: Date) => d.toLocaleDateString('sv-SE', { timeZone: 'Asia/Tbilisi' });
 
-export function TrialJourney({ row, admin = false, reload }: { row: Trial; admin?: boolean; reload: () => void }) {
+export function TrialJourney({ row, admin = false, compact = false, contactAction, reload }: { row: Trial; admin?: boolean; compact?: boolean; contactAction?: ReactNode; reload: () => void }) {
   const nav = useNav();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -102,14 +102,11 @@ export function TrialJourney({ row, admin = false, reload }: { row: Trial; admin
     <button type="button" className={'ks-btn' + (secondary ? ' secondary' : '')} disabled={busy || disabled}
       onClick={() => void move(action, details)}>{label}</button>;
 
-  return <div className="trial-flow">
-    <strong>{stages[s]}</strong>
-    {start && s !== 'closed' && s !== 'reschedule' && <>
-      <div>{row.group_name ?? groups.find(g => g.id === row.trial_group)?.name} · {start.toLocaleString(lang(), { timeZone: 'Asia/Tbilisi', dateStyle: 'medium', timeStyle: 'short' })} ({tr('Тбилиси')})</div>
-      {['confirmed','offered'].includes(s) && <div>{row.instructions}</div>}
-    </>}
-    {manual && <p className="ks-muted">{tr('Свяжитесь с семьей вручную. Попросите взрослого войти в KicksApp и отправить новую заявку с согласием. Данные старой заявки не переносятся.')}</p>}
-    {canInvite && <button type="button" className="ks-btn secondary" disabled={busy} onClick={() => setEditing(!editing)}>
+  // Compact admin cards use the same guards and operations as the full journey.
+  // The family inbox never passes compact or renders these staff-only actions.
+  const deferInvite = compact && admin && (!!contactAction || s === 'offered' || s === 'confirmed');
+  const inviteControls = <>
+    {canInvite && <button type="button" className={'ks-btn' + (compact && !deferInvite ? '' : ' secondary')} disabled={busy} onClick={() => setEditing(!editing)}>
       {editing ? tr('Отмена') : s === 'initial' ? tr('Пригласить на пробную') : tr('Предложить другое время')}</button>}
     {editing && <div className="trial-flow">
       <label className="field">{tr('Группа')}<select value={group} onChange={e => setGroup(e.target.value)}>
@@ -121,12 +118,31 @@ export function TrialJourney({ row, admin = false, reload }: { row: Trial; admin
       <small>{tr('Проверьте наличие места. Новое приглашение заменит прежнее.')}</small>
       {button(tr('Отправить приглашение'), 'invite', { group, time, instructions }, !group || !time || !instructions.trim())}
     </div>}
+  </>;
+  const cancelAction = admin && (s === 'offered' || (s === 'confirmed' && future)) && button(tr('Отменить занятие'), 'cancel', {}, false, true);
+  const absentAction = admin && s === 'confirmed' && !future && button(tr('Пропуск'), 'absent', {}, false, true);
+  const correctAction = admin && s === 'ready' && button(tr('Вернуть анкету на исправление'), 'correct', {}, false, true);
+  const closeAction = s !== 'enrolled' && s !== 'closed' && (closing ? <>
+      {button(tr('Подтвердить закрытие заявки'), admin ? 'reject' : 'withdraw')}
+      <button type="button" className="link-btn" disabled={busy} onClick={() => setClosing(false)}>{tr('Отмена')}</button>
+    </> : <button type="button" className="link-btn" disabled={busy} onClick={() => setClosing(true)}>{admin ? tr('Отклонить заявку') : tr('Отозвать заявку')}</button>);
+  const hasExtras = (deferInvite && canInvite) || cancelAction || absentAction || correctAction || closeAction;
+
+  return <div className="trial-flow">
+    <strong>{stages[s]}</strong>
+    {start && s !== 'closed' && s !== 'reschedule' && <>
+      <div>{row.group_name ?? groups.find(g => g.id === row.trial_group)?.name} · {start.toLocaleString(lang(), { timeZone: 'Asia/Tbilisi', dateStyle: 'medium', timeStyle: 'short' })} ({tr('Тбилиси')})</div>
+      {['confirmed','offered'].includes(s) && <div>{row.instructions}</div>}
+    </>}
+    {manual && <p className="ks-muted">{tr('Свяжитесь с семьей вручную. Попросите взрослого войти в KicksApp и отправить новую заявку с согласием. Данные старой заявки не переносятся.')}</p>}
+    {admin && contactAction}
+    {!deferInvite && inviteControls}
     {!admin && s === 'offered' && (future ? button(tr('Подтвердить время'), 'confirm') : <p>{tr('Время приглашения истекло.')}</p>)}
     {!admin && (s === 'offered' || s === 'confirmed') && button(tr('Попросить другое время'), 'reschedule', {}, false, true)}
-    {admin && (s === 'offered' || (s === 'confirmed' && future)) && button(tr('Отменить занятие'), 'cancel', {}, false, true)}
+    {!compact && cancelAction}
     {admin && s === 'confirmed' && !future && <>
       {button(tr('Был на тренировке'), 'present')}
-      {button(tr('Пропуск'), 'absent', {}, false, true)}
+      {!compact && absentAction}
     </>}
     {admin && s === 'present' && button(tr('Берем!'), 'accept')}
     {!admin && s === 'accepted' && <>
@@ -149,7 +165,7 @@ export function TrialJourney({ row, admin = false, reload }: { row: Trial; admin
       {button(tr('Оформить в группу'), 'enroll', { player: player === 'new' ? '' : player, joined, verified: String(verified) },
         !players || !player || (player === 'new' ? !joined : !verified))}
 
-      {button(tr('Вернуть анкету на исправление'), 'correct', {}, false, true)}
+      {!compact && correctAction}
     </>}
     {!admin && s === 'enrolled' && (!row.link_state ? <>
       <label className="check agree"><input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} />
@@ -157,22 +173,38 @@ export function TrialJourney({ row, admin = false, reload }: { row: Trial; admin
       </label>
       {button(tr('Запросить доступ к профилю'), 'link', { consent: c.version }, !agreed)}
     </> : <span>{row.link_state === 'linked' ? tr('Профиль подключен') : row.link_state === 'pending' ? tr('Запрос отправлен') : tr('Проверьте статус запроса в кабинете родителя.')}</span>)}
-    {s !== 'enrolled' && s !== 'closed' && (closing ? <>
-      {button(tr('Подтвердить закрытие заявки'), admin ? 'reject' : 'withdraw')}
-      <button type="button" className="link-btn" disabled={busy} onClick={() => setClosing(false)}>{tr('Отмена')}</button>
-    </> : <button type="button" className="link-btn" disabled={busy} onClick={() => setClosing(true)}>{admin ? tr('Отклонить заявку') : tr('Отозвать заявку')}</button>)}
+    {admin && compact ? hasExtras && <details>
+      <summary className="ks-disclosure">{tr('Другие действия')}</summary>
+      <div className="trial-flow">
+        {deferInvite && inviteControls}
+        {cancelAction}
+        {absentAction}
+        {correctAction}
+        {closeAction}
+      </div>
+    </details> : closeAction}
     {error && <div role="alert">{error} <button type="button" className="link-btn" onClick={reload}>{tr('Обновить')}</button></div>}
   </div>;
 }
 
-export function TrialInbox() {
+export function TrialInbox({ allowNewTrial = true }: { allowNewTrial?: boolean } = {}) {
   const nav = useNav();
+  const store = useNavStore();
   const policy = Boolean(useSubEntry('policy'));
-  const form = useSubEntry('trial.new');
+  const formEntry = useSubEntry('trial.new');
+  // Режим задает экран, открывший список, а не параметры стека. Старый маршрут не может открыть форму.
+  const form = allowNewTrial ? formEntry : null;
   const [rows, setRows] = useState<Trial[] | null>(null);
   const [error, setError] = useState('');
   const [version, setVersion] = useState(0);
   const reload = () => setVersion(v => v + 1);
+  useEffect(() => {
+    if (allowNewTrial || !formEntry) return;
+    // StrictMode может запустить эффект повторно: удаляем только существующую запись и ее потомков.
+    const entries = store.entries(nav.root);
+    const index = entries.findIndex(entry => entry.id === formEntry.id);
+    for (let i = entries.length - 1; index > 0 && i >= index; i--) store.back(nav.root);
+  }, [allowNewTrial, formEntry, nav.root, store]);
   useEffect(() => {
     if (form) return;
     let active = true;
@@ -186,19 +218,20 @@ export function TrialInbox() {
     void load().catch(e => { if (active) setError(errorText(e)); });
     return () => { active = false; };
   }, [version, form]);
-  if (policy && !form) return <Privacy onBack={() => nav.back()} />;
+  if (policy && !formEntry) return <Privacy onBack={() => nav.back()} />;
   return <main className="page">
     <BackNav managed onBack={() => nav.back()} />
     {form ? <TrialForm startOpen journey restartFrom={form.params.restartFrom} /> : <>
-      <h1>{tr('Пробные тренировки')}</h1>
-      <button type="button" className="ks-btn" onClick={() => nav.push('trial.new')}>{tr('Записаться на пробную')}</button>
+      <h1>{tr('Мои заявки')}</h1>
+      {allowNewTrial && rows && !rows.length && <button type="button" className="ks-btn" onClick={() => nav.push('trial.new')}>{tr('Записаться на пробную')}</button>}
       <button type="button" className="link-btn" onClick={reload}>{tr('Обновить')}</button>
       {error ? <p role="alert">{error}</p> : !rows ? <p>{tr('Загрузка…')}</p> : !rows.length && <p>{tr('Заявок нет')}</p>}
       {rows?.map(row => <section key={row.id} className="ks-card">
         <h2>{row.full_name} · {row.birth_year}</h2>
         <TrialJourney row={row} reload={reload} />
-        {row.stage === 'closed' && <button type="button" className="ks-btn secondary" onClick={() => nav.push('trial.new', { restartFrom: row.id })}>{tr('Подать новую заявку')}</button>}
+        {allowNewTrial && row.stage === 'closed' && <button type="button" className="ks-btn secondary" onClick={() => nav.push('trial.new', { restartFrom: row.id })}>{tr('Подать новую заявку')}</button>}
       </section>)}
+      {allowNewTrial && !!rows?.length && <button type="button" className="ks-btn secondary" onClick={() => nav.push('trial.new')}>{tr('Записать еще одного ребенка')}</button>}
       <a className="ks-btn secondary" href={ADMIN_CHAT} target="_blank" rel="noreferrer">{tr('Написать администратору')}</a>
     </>}
   </main>;

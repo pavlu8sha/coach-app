@@ -1,4 +1,4 @@
-import { retryTicket, RetryPurposeMismatch, retryUnavailable, discountPending, plainPending, settledStorageWarning, type RetryTicket } from './paymentRetry';
+import { retryTicket, RetryPurposeMismatch, RetryLegacyMethodPending, legacyMethodPending, retryUnavailable, discountPending, plainPending, settledStorageWarning, type RetryTicket } from './paymentRetry';
 import { tr } from '../i18n';
 import { supabase } from './supabase';
 import { userError, genericKnown } from './userError';
@@ -19,7 +19,8 @@ export async function addPayment(p: PaymentInput, opts: { keep?: boolean; discou
   let ticket: RetryTicket;
   try { ticket = (await ticketFor(p, opts.discount))!; }
   catch (e) {
-    const message = e instanceof RetryPurposeMismatch
+    const message = e instanceof RetryLegacyMethodPending ? legacyMethodPending()
+      : e instanceof RetryPurposeMismatch
       ? (e.pending === 'discount' ? discountPending : plainPending())
       : retryUnavailable;
     return { error: { message }, duplicate: false };
@@ -44,7 +45,7 @@ const noDiscountPayment = () => tr('Не найден подтвержденны
 export async function recoverDiscountPayment(p: PaymentInput): Promise<PaymentResult> {
   let ticket;
   try { ticket = await ticketFor(p, true, true); }
-  catch { return { error: { message: retryUnavailable }, duplicate: false }; }
+  catch (e) { return { error: { message: e instanceof RetryLegacyMethodPending ? legacyMethodPending() : retryUnavailable }, duplicate: false }; }
   if (!ticket) return { error: { message: noDiscountPayment() }, duplicate: false };
   return verifyDiscountPayment(p, ticket);
 }
@@ -65,4 +66,4 @@ export const DUPLICATE_PAYMENT_NOTE = 'Этот платеж уже был за�
 
 /** Текст ошибки записи платежа: общие случаи и ключ, использованный с другими данными. */
 export const paymentError = (e: unknown): string =>
-  userError(e, m => [retryUnavailable, discountPending, plainPending(), noDiscountPayment()].includes(m) ? m : /request id reused/.test(m) ? 'Платеж с такими данными уже записан с другими параметрами. Проверьте список платежей игрока.' : genericKnown(m));
+  userError(e, m => [retryUnavailable, discountPending, plainPending(), noDiscountPayment(), legacyMethodPending()].includes(m) ? m : /request id reused/.test(m) ? tr('Платеж с такими данными уже записан с другими параметрами. Проверьте список платежей игрока.') : genericKnown(m));
