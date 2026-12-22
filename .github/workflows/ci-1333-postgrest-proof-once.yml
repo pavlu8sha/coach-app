@@ -1,0 +1,195 @@
+name: PostgREST #1333 (изолированная проверка)
+on:
+  push:
+    branches: [ci/1333-postgrest-proof-20261222]
+permissions:
+  contents: read
+jobs:
+  postgrest-proof:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 04a7760157e1b31d9be8b806cd50a6ae37f4bdf9
+          persist-credentials: false
+      - name: PostgreSQL local tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-contrib
+      - name: Isolated synthetic API proof
+        env:
+          EXPECTED_SHA: 04a7760157e1b31d9be8b806cd50a6ae37f4bdf9
+        shell: bash
+        run: |
+          #!/usr/bin/env bash
+          # Standalone, synthetic, disposable. Execute from exact checked-out candidate on
+          # free standard Ubuntu runner after postgresql, postgresql-contrib, python3, Docker.
+          # No project keys, no Supabase connection. Never run as root.
+          set -euo pipefail
+          umask 077
+          [ "$(id -u)" != 0 ] || { echo "refuse root"; exit 2; }
+          expected="${EXPECTED_SHA:-04a7760157e1b31d9be8b806cd50a6ae37f4bdf9}"
+          [[ "$expected" =~ ^[0-9a-f]{40}$ ]] || exit 2
+          test "$(git rev-parse HEAD)" = "$expected"
+          git diff --quiet && git diff --cached --quiet
+          test "$(git hash-object db/migrations/0355_parents_roster_links.sql)" = ff2c9b304887780e1d2daa71cf16fd938666e750
+          test "$(git hash-object db/tests/rls_parents_roster_links_test.sql)" = 038f0061baf6eed5b776acb497423aff41ed460c
+          for c in docker python3 pg_config; do command -v "$c" >/dev/null; done
+          bindir="$(pg_config --bindir)"
+          for exe in initdb pg_ctl psql; do test -x "$bindir/$exe"; done
+          # Pin the official Linux/amd64 image, not the mutable latest tag.
+          image='ghcr.io/postgrest/postgrest:v16.8-linux-amd64@sha256:5098cf05ce4a0fbbccff855f8d3c05238187db1698267e5d8af0281e24533337'
+          test "$(uname -m)" = x86_64
+          work="$(mktemp -d /tmp/roster-0355-api.XXXXXXXX)"
+          name="roster-0355-api-${work##*.}"
+          cleanup() {
+            docker rm -f "$name" >/dev/null 2>&1 || true
+            "$bindir/pg_ctl" -D "$work/db" -m immediate -w stop >/dev/null 2>&1 || true
+            rm -rf -- "$work"
+          }
+          trap cleanup EXIT
+          mkdir "$work/socket"
+          read -r pgport apiport < <(python3 - <<'PY'
+          import socket
+          with socket.socket() as a, socket.socket() as b:
+              a.bind(('127.0.0.1',0)); b.bind(('127.0.0.1',0))
+              print(a.getsockname()[1],b.getsockname()[1])
+          PY
+          )
+          python3 -c 'import secrets; print(secrets.token_hex(32))' > "$work/pw"
+          "$bindir/initdb" -D "$work/db" -U postgres --pwfile="$work/pw" --auth-host=scram-sha-256 --auth-local=trust --no-locale --encoding=UTF8 >/dev/null
+          "$bindir/pg_ctl" -D "$work/db" -l "$work/db.log" -o "-h 127.0.0.1 -k $work/socket -p $pgport" -w start >/dev/null
+          # Explicit socket/port/account, no ambient service URL or project credentials.
+          unset PGHOST PGHOSTADDR PGPORT PGDATABASE PGUSER PGPASSWORD PGSERVICE PGSERVICEFILE
+          psql=("$bindir/psql" -X -q -v ON_ERROR_STOP=1 -h "$work/socket" -p "$pgport" -U postgres -d postgres)
+          "${psql[@]}" -c "create database roster_proof"
+          psql=("$bindir/psql" -X -q -v ON_ERROR_STOP=1 -h "$work/socket" -p "$pgport" -U postgres -d roster_proof)
+          run() { "${psql[@]}" -f "$1" >"$work/migration.log" 2>&1 || { echo "FAIL loading $1"; tail -30 "$work/migration.log"; exit 1; }; }
+          run db/tests/setup_local.sql
+          while IFS= read -r f; do run "$f"; done < <(git ls-files "db/migrations/*.sql")
+          # Reuse the exact reviewed native synthetic fixture, omitting transaction, TAP
+          # checks and rollback. No user data can enter this disposable empty DB.
+          python3 - "$work/fixture.sql" <<'PY'
+          from pathlib import Path
+          import sys
+          s=Path('db/tests/rls_parents_roster_links_test.sql').read_text()
+          start='create function tx(n int)'
+          stop="select ok(has_function_privilege('authenticated'"
+          assert s.count(start)==s.count(stop)==1
+          data=s[s.index(start):s.index(stop)]
+          assert data.count("insert into clubs(id,name)")==1
+          assert "generate_series(1,1101)" in data
+          Path(sys.argv[1]).write_text(data)
+          PY
+          run "$work/fixture.sql"
+          test "$("${psql[@]}" -At -c 'select count(*) from clubs')" = 1
+          # Authenticator has no privileges beyond switching to test roles; database
+          # password and JWT secret are newly generated for this private cluster only.
+          authpw="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+          secret="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+          "${psql[@]}" <<SQL
+          create role roster_api_authenticator login noinherit nosuperuser nocreatedb nocreaterole nobypassrls password '$authpw';
+          grant anon, authenticated, service_role to roster_api_authenticator;
+          grant connect on database roster_proof to roster_api_authenticator;
+          SQL
+          cat > "$work/env" <<ENV
+          PGRST_DB_URI=postgresql://roster_api_authenticator:$authpw@127.0.0.1:$pgport/roster_proof
+          PGRST_DB_SCHEMAS=public
+          PGRST_DB_ANON_ROLE=anon
+          PGRST_DB_MAX_ROWS=1000
+          PGRST_JWT_SECRET=$secret
+          PGRST_SERVER_HOST=127.0.0.1
+          PGRST_SERVER_PORT=$apiport
+          PGRST_LOG_LEVEL=warn
+          ENV
+          docker pull "$image" >/dev/null
+          docker run --rm -d --name "$name" --network host --env-file "$work/env" "$image" >/dev/null
+          # Use stdin for test script with synthetic secret from file, never print it.
+          cat > "$work/check.py" <<'PY'
+          import base64, hashlib, hmac, json, os, subprocess, sys, time, urllib.request, urllib.error, uuid
+          from pathlib import Path
+          work, port, phase = Path(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
+          secret = dict(line.split('=',1) for line in (work/'env').read_text().splitlines())['PGRST_JWT_SECRET'].encode()
+          url=f'http://127.0.0.1:{port}/rpc/parents_roster_snapshot'
+          # No proxy, redirect, or remote destination.
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          opener=urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+          def enc(b): return base64.urlsafe_b64encode(b).rstrip(b'=').decode()
+          def uid(n): return str(uuid.UUID(int=n))
+          def token(role, actor=None):
+              jwt={'role':role,'iat':int(time.time())-5,'exp':int(time.time())+300}
+              if actor is not None: jwt['sub']=uid(actor)
+              a=enc(b'{"alg":"HS256","typ":"JWT"}')+'.'+enc(json.dumps(jwt,separators=(',',':')).encode())
+              return a+'.'+enc(hmac.new(secret,a.encode(),hashlib.sha256).digest())
+          def req(jwt=None, body=b'{}', range=False):
+              h={'Content-Type':'application/json','Accept':'application/json'}
+              if jwt is not None: h['Authorization']='Bearer '+jwt
+              if range: h['Range-Unit']='items'; h['Range']='0-999'
+              try:
+                  with opener.open(urllib.request.Request(url, data=body, headers=h, method='POST'),timeout=20) as r:
+                      return r.status,json.loads(r.read())
+              except urllib.error.HTTPError as e:
+                  try: payload=json.loads(e.read())
+                  except (ValueError, UnicodeError): payload={}
+                  return e.code,payload
+          def denial(label,jwt=None,body=b'{}',codes=(401,403,404)):
+              status,p=req(jwt,body)
+              assert status in codes, (label,status)
+              assert not isinstance(p,list) and not any(k in p for k in ('actor_id','users','guards','players','unknown_users','reqs','covered_players')),label
+              print('PASS',label,status)
+          def snapshot(label, count_guard, count_cover, expect_31):
+              status,p=req(token('authenticated',10),range=True)
+              assert status in (200,206) and isinstance(p,dict),(label,status,type(p).__name__)
+              assert set(p)=={'actor_id','club_id','users','unknown_users','guards','players','reqs','groups','covered_players'}, label
+              assert p['actor_id']==uid(10) and p['club_id']==uid(1)
+              assert len(p['users'])==1105 and len(p['players'])==1109
+              assert len(p['guards'])==count_guard and len(p['covered_players'])==count_cover
+              assert len(p['unknown_users'])==4 and len(p['reqs'])==1
+              assert (uid(31) in p['covered_players'])==expect_31
+              assert uid(32) not in p['covered_players'] and uid(36) not in p['covered_players']
+              assert uid(35) in p['covered_players'] and uid(37) in p['covered_players']
+              assert all(x['id'] not in {uid(26),uid(27),uid(28),uid(29)} for x in p['users'])
+              assert {x['id'] for x in p['unknown_users']}=={uid(26),uid(27),uid(28),uid(29)}
+              assert all(set(x)=={'id','display_name','telegram_id','chosen_role','is_admin','linked_count','pending_count'} for x in p['unknown_users'])
+              assert all(isinstance(x['telegram_id'], str) and not x['is_admin'] for x in p['users'])
+              assert all(set(x)=={'user_id','player_id'} for x in p['guards']+p['reqs'])
+              assert not any(x['user_id']==uid(22) for x in p['guards'])
+              print('PASS',label,'scalar JSON; users=1105, players=1109, guards=',count_guard,'covered=',count_cover)
+          if phase=='before':
+              for _ in range(40):
+                  try:
+                      code,_=req(token('authenticated',10))
+                      if code in (200,206): break
+                  except (OSError, ValueError): pass
+                  time.sleep(.5)
+              else: raise RuntimeError('PostgREST startup/exact RPC failed')
+              snapshot('native fixture above REST max-rows=1000',1103,1105,True)
+              denial('anonymous')
+              denial('ordinary parent',token('authenticated',21))
+              denial('unconfirmed global admin',token('authenticated',11))
+              denial('local administrator',token('authenticated',12))
+              denial('service role denied',token('service_role',10))
+              denial('valid signed JWT missing actor',token('authenticated'))
+              denial('tampered JWT',token('authenticated',10)+'bogus',codes=(401,))
+              denial('malformed JSON',token('authenticated',10),b'{',codes=(400,))
+              denial('caller cannot inject actor argument',token('authenticated',21),json.dumps({'actor_id':uid(10)}).encode(),codes=(400,404))
+          elif phase=='revoked':
+              snapshot('revoked guardian no longer active',1102,1104,False)
+          elif phase=='two':
+              denial('two clubs fail closed',token('authenticated',10))
+          elif phase=='restored':
+              snapshot('one club restored',1102,1104,False)
+          else: raise RuntimeError('unknown phase')
+          PY
+          python3 "$work/check.py" "$work" "$apiport" before
+          # Only synthetic fixture mutations; all state is discarded on exit.
+          "${psql[@]}" -c "update player_guardians set consent_revoked_at=now() where user_id=tx(21) and player_id=tx(31)"
+          python3 "$work/check.py" "$work" "$apiport" revoked
+          "${psql[@]}" -c "insert into clubs(id,name) values(tx(40),'Second synthetic club')"
+          python3 "$work/check.py" "$work" "$apiport" two
+          "${psql[@]}" -c "delete from clubs where id=tx(40)"
+          python3 "$work/check.py" "$work" "$apiport" restored
+          test "$("${psql[@]}" -At -c 'select count(*) from player_guardians')" = 1107
+          printf 'PASS exact SHA=%s; isolated PostgREST v16.8; no real data or service calls.\n' "$expected"
+          
