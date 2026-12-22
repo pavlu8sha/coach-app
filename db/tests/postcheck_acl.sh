@@ -138,7 +138,7 @@ done
 # The separate known can_see_team anon grant must still make 0247 fail in Supabase-default mode.
 # Never treat this focused test as a full green postcheck.
 owner_pc() {
-  { echo "begin;"; echo "$1"; cat db/ops/postcheck.sql; echo "rollback;"; } > "$T/owner.sql"
+  { echo "begin;"; printf '%s\n' "$1" ';'; cat db/ops/postcheck.sql; echo "rollback;"; } > "$T/owner.sql"
   $PSQL -Xq -At -v ON_ERROR_STOP=1 -d "$DB" -f "$T/owner.sql"
 }
 owner_baseline=$(owner_pc "select 1;")
