@@ -1596,6 +1596,24 @@ it('#727: касса подтверждает филиал абонемента 
   expect(fake.rpcCalls('payment_add_at_branch')[0]).toMatchObject({ pid: 'p1', branch: 'Ortachala', amt: 115 });
 });
 
+it('локальный админ с двумя филиалами: филиал игрока уже подставлен, платеж записывается без ручного выбора', async () => {
+  seed();
+  fake.rpc.payment_intake_branches = () => ['Isani', 'Ortachala'];
+  fake.rpc.player_location = () => 'Isani';
+  fake.rpc.payment_add_at_branch = () => ({ id: 'pmt', duplicate: false });
+  await openPlayer();
+  await screen.findByText(/Внесено 50 ₾ из 165 ₾/);
+  const sub = within(card(/Внесено 50 ₾ из 165 ₾/));
+  fireEvent.click(sub.getByRole('button', { name: 'Принять оплату' }));
+  expect(await sub.findByLabelText('Филиал приема')).toHaveValue('Isani');
+  fireEvent.click(sub.getByRole('button', { name: 'Записать платеж' }));
+  const dlg = await screen.findByRole('dialog');
+  expect(dlg).toHaveTextContent('Isani');
+  fireEvent.click(within(dlg).getByRole('button', { name: 'Записать' }));
+  await waitFor(() => expect(fake.rpcCalls('payment_add_at_branch')).toHaveLength(1));
+  expect(fake.rpcCalls('payment_add_at_branch')[0]).toMatchObject({ pid: 'p1', branch: 'Isani' });
+});
+
 describe('«Прием оплат»: признак абонемента у группы (#1008, этап 2)', () => {
   function seedFlag(groupName: string, flag: boolean | null) {
     seed();
