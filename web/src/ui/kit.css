@@ -72,7 +72,10 @@ button.ks-row.selected { border-color: var(--ks-primary); box-shadow: 0 0 0 1px 
 .ks-row:has(.ks-more-menu), .ks-card:has(.ks-more-menu), .page > :has(.ks-more-menu) { position: relative; z-index: 50; }
 .ks-seg button:disabled { opacity: 0.5; cursor: not-allowed; }
 .ks-seg button:disabled:active { transform: none; filter: none; }
-.ks-seg button[aria-selected='true'] { background: var(--ks-primary); color: var(--ks-on-primary); }
+.ks-seg button[aria-selected='true'], .ks-seg button[aria-pressed='true'] { background: var(--ks-primary); color: var(--ks-on-primary); }
+
+.ks-seg button[aria-pressed]:focus-visible { outline: 2px solid var(--ks-primary); outline-offset: -3px; }
+.ks-seg button[aria-pressed='true']:focus-visible { outline-color: var(--ks-on-primary); }
 
 /* Тумблер (role=switch) в строке с подписью */
 .ks-switch-row { cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: var(--ks-tap); padding: 0 14px; border: 1px solid var(--ks-border-strong); border-radius: var(--ks-radius); background: var(--ks-surface); font-weight: 700; font-size: 14px; }
@@ -121,6 +124,8 @@ button.ks-row.selected { border-color: var(--ks-primary); box-shadow: 0 0 0 1px 
 .ks-bottomnav button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 44px; min-height: 56px; padding: 6px 2px; border: 0; background: none; color: var(--ks-text-muted); font: 700 12px var(--ks-font); cursor: pointer; }
 .ks-bottomnav button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ks-bottomnav button[aria-current='page'] { color: var(--ks-primary); }
+/* #1328: на телефоне меню не перекрывает поле с открытой клавиатурой и не перехватывает касания у выделения. */
+@media (max-width: 767px) and (pointer: coarse) { .ks-bottomnav.is-typing { visibility: hidden; pointer-events: none; } }
 .ks-bottomnav button:focus-visible { outline: 3px solid var(--ks-primary); outline-offset: -3px; }
 
 /* Кнопка «Назад» */
@@ -410,7 +415,8 @@ a.ks-cover { text-decoration: none; display: block; }
 .ks-mark .mk.on.absent { background: var(--ks-danger-subtle); border-color: var(--ks-danger); color: var(--ks-danger); }
 .ks-mark .mk.on.excused { background: var(--ks-warning-subtle); border-color: var(--ks-warning); color: var(--ks-warning); }
 @media (max-width: 380px) { .ks-mark { flex-wrap: wrap; } .ks-mark b { flex-basis: 100%; } .ks-mark .mk { flex: 1; } }
-/* Group roster only: wrap before name and actions become cramped at larger text sizes. */
+/* Attendance rows: group marks (Sessions), ind./extra/goalkeeper marks (IndMarks) and the admin extra card (Extra, #1309).
+   Wrap before name and actions become cramped at larger text sizes. */
 .ks-coach-attendance-mark { flex-wrap: wrap; }
 .ks-coach-attendance-mark > b { flex: 1 1 7em; }
 .ks-coach-attendance-actions, .ks-coach-attendance-mark > span {
@@ -420,6 +426,9 @@ a.ks-cover { text-decoration: none; display: block; }
 .ks-coach-attendance-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .ks-coach-attendance-actions .mk { min-width: 0; padding: 4px 6px; overflow-wrap: anywhere; }
 .ks-coach-attendance-mark > span { overflow-wrap: anywhere; }
+/* Admin extra card: same buttons inside the booking card, without a second card frame (#1309). */
+.ks-mark.ks-mark-inline { margin: 8px 0 0; padding: 0; background: none; border: 0; border-radius: 0; }
+.ks-mark.ks-mark-inline .ks-link { min-height: 44px; }
 @media (max-width: 600px) {
   .ks-coach-attendance-summary { display: grid; grid-template-columns: minmax(0, 1fr); }
   .ks-coach-attendance-summary .ks-sumbtns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
@@ -427,6 +436,11 @@ a.ks-cover { text-decoration: none; display: block; }
 }
 @media (max-width: 380px) {
   .ks-coach-attendance-mark > b, .ks-coach-attendance-actions, .ks-coach-attendance-mark > span { flex-basis: 100%; }
+  /* #1345: the booking card has 14px side padding, the reference row 10px. */
+  .ks-mark.ks-mark-inline > .ks-coach-attendance-actions {
+    flex-basis: calc(100% + 8px);
+    margin-inline: -4px;
+  }
 }
 .ks-savebar { position: fixed; left: 0; right: 0; bottom: calc(58px + var(--ks-safe-b)); z-index: 5; display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--ks-surface); border-top: 1px solid var(--ks-border); }
 .ks-savebar span { flex: 1; color: var(--ks-text-muted); }
@@ -665,6 +679,8 @@ main.page.ks-still { animation: none; }
 main.page.ks-edit > *:not(h1) { animation: none; }
 /* карточка игрока и форма «Изменить данные»: без входа экрана и проявления содержимого, иначе при открытии формы и возврате на карточку экран моргает (запись 18.12.2026) */
 main.page.ks-calm, main.page.ks-calm > *:not(h1) { animation: none; }
+/* #1297: базовое проявление `.page > :not(h1):not(.ks-group):not([aria-hidden])` (вес 0,3,1) сильнее правила выше (0,2,2), и карточки с кнопками экрана все равно проявлялись за 180 мс; то же исключение с весом выше базового (0,4,2) */
+main.page.ks-calm > :not(h1):not(.ks-group):not([aria-hidden]) { animation: none; }
 
 /* Личная карточка игрока (К1): картинка 5:7 (рисует renderCardPng), поля и кнопки. Узкие экраны от 320 px. */
 .ks-pcard { display: block; width: 100%; max-width: 340px; aspect-ratio: 5 / 7; margin: 0 auto 16px; border-radius: 24px; box-shadow: 0 8px 24px rgba(10, 29, 70, 0.35); }

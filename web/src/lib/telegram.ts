@@ -3,6 +3,9 @@ import { applyTelegramTheme } from '../ui/telegram-theme';
 interface TgWebApp {
   initData: string;
   initDataUnsafe?: { user?: { language_code?: string; first_name?: string; last_name?: string; username?: string }; start_param?: string };
+  isVerticalSwipesEnabled?: boolean;
+  disableVerticalSwipes?(): void;
+  enableVerticalSwipes?(): void;
   ready(): void;
   expand(): void;
   themeParams: Record<string, string | undefined>;

@@ -9,6 +9,7 @@ import { AuthError, hasSession, signInWithTelegram, signInWithWidget } from './l
 import { syncTelegramUsername } from './lib/tgUsername';
 import { configured } from './lib/supabase';
 import { closeApp, initData, inTelegram, prepareTelegram } from './lib/telegram';
+import { createExtraRosterWork, ExtraRosterContext } from './screens/Extra';
 import AdminSection from './screens/AdminSection';
 import { DEFAULT_BAR, MENU_KEY, adminBarItems, isSection, parseBar, type SectionId } from './lib/adminMenu';
 import Home from './screens/Home';
@@ -98,6 +99,7 @@ export function Shell({ onReenter = closeApp }: { onReenter?: () => void } = {})
 }
 
 function AccountShell({ actor, epoch }: { actor: ShellActor; epoch: number }) {
+  const [rosterWork] = useState(createExtraRosterWork); // AccountShell is keyed by the authenticated actor epoch.
   const [preview, setPreview] = useState<Role | null>(null);
   return (
     <NavProvider initial="home">
@@ -107,7 +109,9 @@ function AccountShell({ actor, epoch }: { actor: ShellActor; epoch: number }) {
           <button type="button" className="ks-btn sm" style={{ width: 'auto' }} onClick={() => setPreview(null)}>{tr('Выйти')}</button>
         </div>
       )}
-      <ShellInner preview={preview} setPreview={setPreview} actor={actor} epoch={epoch} />
+      <ExtraRosterContext.Provider value={rosterWork}>
+        <ShellInner preview={preview} setPreview={setPreview} actor={actor} epoch={epoch} />
+      </ExtraRosterContext.Provider>
       <DirtyGuardHost />
     </NavProvider>
   );
@@ -192,6 +196,11 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
   useEffect(() => {
     let active = true;
     const current = () => active && actor.isCurrent(epoch);
+    const failSections = (what: string, e: unknown) => { // разделы неизвестны: ошибка с повтором, а не пустое состояние (#1360)
+      console.error(`профиль: ${what}`, e);
+      setProfileError(errMsg(e));
+      setLoaded(true);
+    };
     const authUnavailable = () => {
       if (!current()) return;
       setProfileError(PROFILE_ERR_AUTH);
@@ -244,11 +253,14 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
       // дети по серверному списку (my_children, 0215): тот же предикат доступа, что в RLS; ошибка не открывает вкладку «Ребенок»
       const mine = await loadMyChildren();
       if (!current()) return;
+      // #1360: ошибка чтения детей, групп тренера или локаций не равна «ничего нет»: иначе родитель или тренер молча попадает в чужой набор разделов
+      if (mine.error) return failSections('список детей', mine.error);
       const kidsCount = mine.kids?.length ?? 0;
       setHasKids(kidsCount > 0);
       // тренер — тот, кому администратор назначил группы (coach_groups); каждый видит только свои строки
       const cg = await supabase.from('coach_groups').select('groups(id, name)').eq('user_id', userId);
       if (!current()) return;
+      if (cg.error) return failSections('группы тренера', cg.error);
       const mineGroups = ((cg.data ?? []) as unknown as { groups: CoachGroup | null }[]).map(x => x.groups).filter((g): g is CoachGroup => Boolean(g)).sort((x, y) => compareGroups(x.name, y.name));
       setCoachGroups(mineGroups);
       if (isAdm || mineGroups.length) {
@@ -264,7 +276,8 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
       if (!isAdm) {
         const lr = await supabase.rpc('my_locations');
         if (!current()) return;
-        locs = lr.error ? [] : ((lr.data ?? []) as string[]);
+        if (lr.error) return failSections('локации', lr.error);
+        locs = (lr.data ?? []) as string[];
         setLocations(locs);
       }
       if (isAdm) setTab('sessions');

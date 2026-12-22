@@ -27,7 +27,7 @@ interface Line { played: boolean; goals: number; rating: number | null }
 const MATCH_COLS = 'id, club_id, team, played_on, opponent, goals_for, goals_against, technical, lifecycle_status, starts_at, series_id';
 
 type MatchCursor = Pick<Match, 'played_on' | 'id'>;
-type History = { scope: string; depth: number; next: MatchCursor | null; loading: boolean };
+type History = { scope: string; depth: number; preloaded: Set<string>; next: MatchCursor | null; loading: boolean };
 const matchNewestFirst = (a: Match, b: Match) => a.played_on === b.played_on
   ? (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
   : a.played_on < b.played_on ? 1 : -1;
@@ -98,6 +98,36 @@ async function matchPage(teams: string[] | null, count: number, cursor: MatchCur
   const rows = [...sameDay, ...older].slice(0, count);
   const last = rows.at(-1);
   return { rows, next: last && sameDay.length + older.length > count ? { played_on: last.played_on, id: last.id } : null };
+}
+
+async function matchTeamCatalog(active: () => boolean) {
+  const found = new Set<string>();
+  const size = 1000;
+  for (let from = 0; ; from += size) {
+    if (!active()) break;
+    const r = await supabase.from('matches').select('team').order('id').range(from, from + size - 1);
+    if (r.error) throw r.error;
+    const rows = (r.data ?? []) as { team: string }[];
+    for (const row of rows) found.add(row.team);
+    if (rows.length < size) break;
+  }
+  return [...found];
+}
+
+// Event matches already visible must not count toward either the page or its lookahead.
+// The loop skips at most the bounded event preload plus one real page.
+async function unseenMatchPage(teams: string[] | null, count: number, after: MatchCursor | null, preloaded: Set<string>) {
+  const rows: Match[] = [];
+  let cursor = after;
+  while (rows.length <= count) {
+    const page = await matchPage(teams, count + 1, cursor);
+    rows.push(...page.rows.filter(m => !preloaded.has(m.id)));
+    if (!page.next) break;
+    cursor = page.next;
+  }
+  const visible = rows.slice(0, count);
+  const last = visible.at(-1);
+  return { rows: visible, next: last && rows.length > count ? { played_on: last.played_on, id: last.id } : null };
 }
 
 function mergeMatches(first: Match[], second: Match[]) {
@@ -184,11 +214,26 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
   const fullDepth = useRef<{ scope: string; value: number } | null>(null);
   const pageSize = showAll ? 150 : 60;
   const teamFilter = JSON.stringify(showAll ? null : [...new Set(groups.flatMap(g => [g.name, matchTeam(g.name)]))].sort());
-  const scope = (admin ? 'admin:' : 'coach:') + teamFilter;
+  const accessScope = (admin ? 'admin:' : 'coach:') + teamFilter;
 
   // Вложенные экраны (матч, событие, создание матча с подтверждением) — записи стека раздела; список остается под ними
   const nav = useNav();
   const [team, setTeam] = useNavState('cm.team', '', { entry: 0 });
+  const selectedTeam = showAll ? team : '';
+  const scope = JSON.stringify([accessScope, selectedTeam]);
+  const pageTeams = selectedTeam ? [selectedTeam] : JSON.parse(teamFilter) as string[] | null;
+  const [catalog, setCatalog] = useState<{ scope: string; teams: string[]; failed: boolean }>();
+  const [catalogRetry, setCatalogRetry] = useState(0);
+  useEffect(() => {
+    if (!showAll) return;
+    let active = true;
+    void matchTeamCatalog(() => active).then(
+      teams => { if (active) setCatalog({ scope: accessScope, teams, failed: false }); },
+      () => { if (active) setCatalog({ scope: accessScope, teams: [], failed: true }); },
+    );
+    return () => { active = false; };
+  }, [showAll, accessScope, catalogRetry]);
+  const [eventMatchRows, setEventMatchRows] = useState<Match[]>([]);
   const [expanded, setExpanded] = useNavState<Record<string, boolean>>('cm.expanded', {}, { entry: 0 });
   const [tours, setTours] = useState<Map<string, Tour>>(new Map());
   const [events, setEvents] = useState<EventRow[]>([]);
@@ -201,18 +246,22 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
   // только что созданный матч с подтверждением: список перечитывается, затем открывается единый экран матча
   const [openAfter, setOpenAfter] = useState<{ id: string; rev: number } | null>(null); // rev: номер перечитывания списка, после которого матч уже в списке
   const [loadedRev, setLoadedRev] = useState(-1);
+  const [directMatch, setDirectMatch] = useState<{ scope: string; match: Match }>();
   const [createdNote, setCreatedNote] = useState<{ id: string; note: Note } | undefined>(undefined);
   const [seriesNote, setSeriesNote] = useState<string | null>(null); // итог создания серии матчей, показывается над списком
   useEffect(() => {
-    if (!openAfter || !matches || loadedRev < openAfter.rev) return;
-    if (matches.some(m => m.id === openAfter.id)) nav.push('form', { id: openAfter.id });
+    if (!openAfter && nav.top.screen !== 'form' && directMatch) setDirectMatch(undefined);
+  }, [openAfter, nav.top.screen, directMatch]);
+  useEffect(() => {
+    if (!openAfter || !matches || listScope !== scope || loadedRev < openAfter.rev) return;
+    if (matches.some(m => m.id === openAfter.id) || (directMatch?.scope === scope && directMatch.match.id === openAfter.id)) nav.push('form', { id: openAfter.id });
     setOpenAfter(null);
-  }, [openAfter, matches, loadedRev]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [openAfter, matches, loadedRev, directMatch, listScope, scope]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (fullDepth.current?.scope !== scope) fullDepth.current = { scope, value: 1 };
     const depth = fullDepth.current.value;
-    const state: History = { scope, depth, next: null, loading: true };
+    const state: History = { scope, depth, preloaded: new Set(), next: null, loading: true };
     history.current = state;
     setMoreError(null);
     setMoreBusy(false);
@@ -224,30 +273,50 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
         if (history.current !== state) return;
         const eventList = ev.error ? [] : ((ev.data ?? []) as EventRow[]);
         const teamScope = JSON.parse(teamFilter) as string[] | null;
-        let list: Match[] = [];
-        let next: MatchCursor | null = null;
-        for (let i = 0; i < depth; i++) {
-          const page = await matchPage(teamScope, pageSize, next);
-          if (history.current !== state) return;
-          list.push(...page.rows);
-          next = page.next;
-          if (!next) break;
-        }
-        // Сохраняем прежнюю подгрузку игр событий, но она не влияет на курсор основного списка.
+        let eventRows: Match[] = [];
         const evIds = eventList.filter(e => !teamScope || teamScope.includes(e.team)).map(e => e.id);
         if (evIds.length) {
           const er = await supabase.from('matches').select(MATCH_COLS).in('tournament_id', evIds)
             .order('played_on', { ascending: false }).order('id', { ascending: false }).limit(1000);
-          if (!er.error) list = mergeMatches(list, (er.data ?? []) as Match[]);
+          if (!er.error) eventRows = (er.data ?? []) as Match[];
         }
         if (history.current !== state) return;
-        const details = await matchDetails(list);
+        const preloaded = eventRows.filter(m => !selectedTeam || m.team === selectedTeam);
+        const created = openAfter?.rev === reload ? openAfter.id : undefined;
+        const detailId = nav.top.screen === 'form' ? nav.top.params.id : undefined;
+        const directId = created ?? detailId;
+        let direct: Match | undefined;
+        // Карточка может быть вне визуального фильтра, но не вне доступных тренеру команд.
+        if (directId && teamScope?.length !== 0 && !preloaded.some(m => m.id === directId)) {
+          const q = supabase.from('matches').select(MATCH_COLS).eq('id', directId);
+          const r = await (teamScope ? q.in('team', teamScope) : q).maybeSingle();
+          if (history.current !== state) return;
+          const row = r.data as Match | null;
+          if (!r.error && row?.id === directId && (!teamScope || teamScope.includes(row.team))) direct = row;
+        }
+        // A newly created archive row displayed immediately is already seen for lookahead.
+        // A row outside this filter is only available to its explicit auto-open, not the list.
+        const inInitialFilter = direct && created === direct.id && (!pageTeams || pageTeams.includes(direct.team)) ? direct : undefined;
+        let list = inInitialFilter ? mergeMatches(preloaded, [inInitialFilter]) : preloaded;
+        state.preloaded = new Set(list.map(m => m.id));
+        let next: MatchCursor | null = null;
+        for (let i = 0; i < depth; i++) {
+          const page = await unseenMatchPage(pageTeams, pageSize, next, state.preloaded);
+          if (history.current !== state) return;
+          list = mergeMatches(list, page.rows);
+          next = page.next;
+          if (!next) break;
+        }
+        const routeOnly = direct && !list.some(m => m.id === direct.id) ? direct : undefined;
+        const details = await matchDetails(mergeMatches(mergeMatches(list, eventRows), routeOnly ? [routeOnly] : []));
         if (history.current !== state) return;
         state.next = next;
         state.loading = false;
         setEvents(eventList);
+        setEventMatchRows(eventRows);
         setTours(details.tours);
         setPlayedBy(details.counts);
+        setDirectMatch(routeOnly ? { scope, match: routeOnly } : undefined);
         setMatches(list);
         setListScope(scope);
         setLoadedRev(reload);
@@ -260,7 +329,7 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
       }
     })();
     return () => { if (history.current === state) history.current = null; };
-  }, [scope, teamFilter, pageSize, reload]);
+  }, [scope, teamFilter, pageSize, reload]); // scope includes selected team and authorized team names
 
   const loadMore = async () => {
     const state = history.current;
@@ -269,7 +338,7 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
     setMoreBusy(true);
     setMoreError(null);
     try {
-      const page = await matchPage(JSON.parse(teamFilter) as string[] | null, pageSize, state.next);
+      const page = await unseenMatchPage(pageTeams, pageSize, state.next, state.preloaded);
       if (history.current !== state) return;
       const shownIds = new Set((matches ?? []).map(m => m.id));
       const details = await matchDetails(page.rows.filter(m => !shownIds.has(m.id)));
@@ -302,7 +371,7 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
   if (screen === 'rsvp.series' && openEvent) return <SeriesCreate event={openEvent} onBack={() => nav.back()} onDone={text => { nav.back(); setSeriesNote(text); }} />;
   // форму нового события открывает только администратор (миграция 0195); тренер ведет состав и игры уже созданных событий
   if (screen === 'event' && (openEvent || (!topId && admin))) {
-    if (openEvent) return <EventScreen event={openEvent} groups={groups} admin={admin} onBack={back} notice={seriesNote} seriesDrafts={seriesGroups(matches ?? [], tours, openEvent.id)} onPublishDrafts={async ids => { const r = await supabase.rpc('match_rsvp_publish_series', { p_ids: ids }); if (r.error) return rsvpError(r.error.message); setSeriesNote(tr('Серия опубликована: матчей {idsN}. Родители получили одно сообщение со всеми днями.', { idsN: ids.length })); setReload(n => n + 1); return null; }} onAddMatch={() => nav.push('rsvp.create', { tournament: openEvent.id })} onAddSeries={() => nav.push('rsvp.series', { id: openEvent.id })} />;
+    if (openEvent) return <EventScreen event={openEvent} groups={groups} admin={admin} onBack={back} notice={seriesNote} seriesDrafts={seriesGroups(mergeMatches(eventMatchRows, matches ?? []), tours, openEvent.id)} onPublishDrafts={async ids => { const r = await supabase.rpc('match_rsvp_publish_series', { p_ids: ids }); if (r.error) return rsvpError(r.error.message); setSeriesNote(tr('Серия опубликована: матчей {idsN}. Родители получили одно сообщение со всеми днями.', { idsN: ids.length })); setReload(n => n + 1); return null; }} onAddMatch={() => nav.push('rsvp.create', { tournament: openEvent.id })} onAddSeries={() => nav.push('rsvp.series', { id: openEvent.id })} />;
     const openCreated = async (id: string) => {
       const ev = await supabase.rpc('event_list');
       const list = ev.error ? [] : ((ev.data ?? []) as EventRow[]);
@@ -314,7 +383,7 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
     const allTeams2 = [...new Set([...groups.map(g => g.name), ...(matches ?? []).map(m => m.team), ...events.map(e => e.team)].filter(playsMatches).map(matchTeam))].sort(compareGroups);
     return <EventForm teams={allTeams2} events={events} admin={admin} onBack={back} onCreated={id => void openCreated(id)} />;
   }
-  const formMatch = screen === 'form' && listScope === scope ? (matches ?? []).find(m => m.id === topId) ?? null : null;
+  const formMatch = screen === 'form' && listScope === scope ? (matches ?? []).find(m => m.id === topId) ?? (directMatch?.scope === scope && directMatch.match.id === topId ? directMatch.match : null) : null;
   // матч с подтверждением: один экран с разделами «Состав и ответы» и «Результат»; форма результата та же, что у обычного матча
   if (screen === 'form' && formMatch && isRsvp(formMatch)) {
     const t = tours.get(formMatch.id);
@@ -324,8 +393,10 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
   if (screen === 'form' && (formMatch || !topId)) return <MatchForm groups={groups} match={formMatch} admin={admin} rosterOf={formMatch && !(!tours.get(formMatch.id)?.tournament_id || tours.get(formMatch.id)?.match_kind === 'friendly' || tours.get(formMatch.id)?.tournament_kind === 'cup') ? tours.get(formMatch.id)?.tournament_id ?? null : null} feeMode={!formMatch || !tours.get(formMatch.id)?.tournament_id || tours.get(formMatch.id)?.match_kind === 'friendly' || tours.get(formMatch.id)?.tournament_kind === 'cup'} presetTeam={addTeam} onBack={back} onSaved={() => setReload(n => n + 1)} />;
   if (!matches || listScope !== scope) return <Loading title={tr('Матчи')} />;
 
-  const teams = [...new Set(matches.map(m => m.team))].sort(compareGroups);
-  const shown = team ? matches.filter(m => m.team === team) : matches;
+  const scopedCatalog = catalog?.scope === accessScope ? catalog : undefined;
+  const teams = [...new Set([...(scopedCatalog?.teams ?? []), ...eventMatchRows.map(m => m.team),
+    ...matches.map(m => m.team), ...(selectedTeam ? [selectedTeam] : [])])].sort(compareGroups);
+  const shown = selectedTeam ? matches.filter(m => m.team === selectedTeam) : matches;
   // Соревнования привязаны к ID события; товарищеские и игры без соревнования идут отдельно.
   const evById = new Map(events.map(e => [e.id, e]));
   const blocks = new Map<string, MatchBlock>();
@@ -347,7 +418,7 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
   // события без игр тоже показываем (для своих команд), чтобы вести состав до первого матча
   for (const e of events) {
     const key = tourKey(e.team, e.id);
-    if (blocks.has(key) || (team && e.team !== team) || !(showAll || groups.some(g => g.name === e.team || matchTeam(g.name) === e.team))) continue;
+    if (blocks.has(key) || (selectedTeam && e.team !== selectedTeam) || !(showAll || groups.some(g => g.name === e.team || matchTeam(g.name) === e.team))) continue;
     blocks.set(key, { key, team: e.team, title: `${eventTitle(e)}${multi ? ' · ' + e.team : ''}`, items: [], event: e });
   }
   const byTeam = new Map<string, MatchBlock[]>();
@@ -359,7 +430,7 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
   // события, в которые можно добавить игру: только идущие, свои команды тренера (администратор и тренеры со всеми командами — все)
   const champEvents = events.filter(e => !isClosed(e) && (showAll || groups.some(g => g.name === e.team || matchTeam(g.name) === e.team)));
   // команды для «Добавить матч»: свои группы тренера; у администратора и тренера со всеми командами — все команды клуба
-  const addTeams = [...new Set((showAll ? [...groups.map(g => g.name), ...matches.map(m => m.team), ...events.map(e => e.team)] : groups.map(g => g.name)).filter(playsMatches).map(matchTeam))].sort(compareGroups);
+  const addTeams = [...new Set((showAll ? [...groups.map(g => g.name), ...teams, ...events.map(e => e.team)] : groups.map(g => g.name)).filter(playsMatches).map(matchTeam))].sort(compareGroups);
   const clubDay = toTbilisiLocal(new Date().toISOString()).slice(0, 10);
   const renderMatch = (m: Match, standalone: boolean, upcomingDay?: string, when?: string) => {
     const ungrouped = standalone ? tours.get(m.id) : undefined;
@@ -420,7 +491,11 @@ export default function CoachMatches({ groups, admin = false, allTeams = false }
         </div>
       )}
       <div style={{ height: 12 }} />
-      {showAll && teams.length > 1 && (
+      {showAll && scopedCatalog?.failed && <div className="ks-line" role="status">
+        <span>{tr('Все команды')}: {tr('Не удалось загрузить список')}</span>
+        <button type="button" className="ks-btn secondary sm" onClick={() => { setCatalog(undefined); setCatalogRetry(n => n + 1); }}>{tr('Повторить загрузку')}</button>
+      </div>}
+      {showAll && (teams.length > 1 || Boolean(selectedTeam)) && (
         <select className="ks-select" aria-label={tr('Команда')} value={team} onChange={e => setTeam(e.target.value)}>
           <option value="">{tr('Все команды')}</option>
           {teams.map(t => (

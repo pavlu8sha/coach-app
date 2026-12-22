@@ -64,12 +64,13 @@ export function ListRow(props: { title: string; sub?: ReactNode[]; avatar?: stri
   );
 }
 
-/** Сегментный переключатель (вкладки). */
-export function Segmented<T extends string>(props: { value: T; items: { value: T; label: string }[]; onChange: (v: T) => void; label: string; wrap?: boolean; row?: boolean; disabled?: boolean }) {
+/** Сегментный переключатель: legacy-вкладки или явно выбранная группа кнопок-фильтров. */
+export function Segmented<T extends string>(props: { value: T; items: { value: T; label: string }[]; onChange: (v: T) => void; label: string; mode?: 'tabs' | 'filter'; wrap?: boolean; row?: boolean; disabled?: boolean }) {
+  const filter = props.mode === 'filter';
   return (
-    <div className={props.row ? 'ks-seg row' : props.items.length > 4 || props.wrap ? 'ks-seg many' : props.items.length === 4 ? 'ks-seg quad' : props.items.length === 2 ? 'ks-seg pair' : 'ks-seg'} role="tablist" aria-label={props.label}>
+    <div className={props.row ? 'ks-seg row' : props.items.length > 4 || props.wrap ? 'ks-seg many' : props.items.length === 4 ? 'ks-seg quad' : props.items.length === 2 ? 'ks-seg pair' : 'ks-seg'} role={filter ? 'group' : 'tablist'} aria-label={props.label}>
       {props.items.map(it => (
-        <button key={it.value} type="button" role="tab" aria-selected={it.value === props.value} disabled={props.disabled} onClick={() => props.onChange(it.value)}>
+        <button key={it.value} type="button" role={filter ? undefined : 'tab'} aria-selected={filter ? undefined : it.value === props.value} aria-pressed={filter ? it.value === props.value : undefined} disabled={props.disabled} onClick={() => props.onChange(it.value)}>
           {it.label}
         </button>
       ))}
@@ -369,9 +370,10 @@ export function NavSvg(props: { icon: NavIcon; size?: number; className?: string
   );
 }
 
-export function BottomNav<T extends string>(props: { value: T; items: { value: T; label: string; icon: NavIcon; ariaLabel?: string }[]; onChange: (v: T) => void; onReselect?: () => void; label: string }) {
+export function BottomNav<T extends string>(props: { value: T; items: { value: T; label: string; icon: NavIcon; ariaLabel?: string }[]; onChange: (v: T) => void; onReselect?: () => void; label: string; typing?: boolean }) {
+  // #1328: пока в поле открыта клавиатура, на телефоне меню прячется (CSS), чтобы не закрывать поле и не ловить касания.
   return (
-    <nav className="ks-bottomnav" aria-label={props.label}>
+    <nav className={props.typing ? 'ks-bottomnav is-typing' : 'ks-bottomnav'} aria-label={props.label}>
       <div>
         {props.items.map(it => (
           <button key={it.value} type="button" aria-label={it.ariaLabel} aria-current={it.value === props.value ? 'page' : undefined} onClick={() => (it.value === props.value ? (props.onReselect ? props.onReselect() : props.onChange(it.value)) : dirtyGuard.leave(() => props.onChange(it.value)))}>
