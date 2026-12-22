@@ -40,7 +40,7 @@ if ! pf=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$DB" -f db/ops/preflight.sql 2>&1)
 else
   bad=$(printf '%s\n' "$pf" | awk -F'|' '$1 ~ /^[0-9]{4}_/ && $3 != "APPLIED" && $3 != "SUPERSEDED" && $1 != "0224_points_rules_match_rating" {print}')
   if [ -n "$bad" ]; then echo "$bad"; echo "not ok - preflight.sql: NOT_APPLIED/UNKNOWN на полной базе"; fail=1; fi
-  for m in 0047_ind_no_autobook 0052_ind_change_type 0081_match_stats_drop_old_overload 0091_event_list_players_count; do
+  for m in 0047_ind_no_autobook 0052_ind_change_type 0081_match_stats_drop_old_overload 0091_event_list_players_count 0392_child_month; do
     st=$(printf '%s\n' "$pf" | awk -F'|' -v m="$m" '$1 == m {print $3}')
     [ "$st" = "SUPERSEDED" ] || { echo "$pf" | grep "^$m|"; echo "not ok - $m: ожидался SUPERSEDED, получено '$st'"; fail=1; }
   done
@@ -965,7 +965,7 @@ if $PSQL -q -v ON_ERROR_STOP=1 -d "$rbdb" -f db/ops/rollback-0277-owner-income-s
   echo "ok - rollback 0277 убрал функцию, абонементы на месте, повторное применение проходит"
 else echo "not ok - rollback 0277 не отработал"; fail=1; fi
 # 0280 (изменение времени тренировки на день): на базе без неё строка 0280 даёт NOT_APPLIED и preflight не падает.
-preflight_partial "без 0280" '0280_schedule_day_change|0310_parent_calendar_cancelled_slot|0356_coach_today_club_match|0318_coach_today|0353_parent_calendar_invited_matches|0390_training_absences' 0280_schedule_day_change 0318_coach_today 0356_coach_today_club_match
+preflight_partial "без 0280" '0280_schedule_day_change|0310_parent_calendar_cancelled_slot|0356_coach_today_club_match|0318_coach_today|0353_parent_calendar_invited_matches|0390_training_absences|0397_quarter_summary' 0280_schedule_day_change 0318_coach_today 0356_coach_today_club_match
 preflight_partial "без 0310" '0310_parent_calendar_cancelled_slot|0353_parent_calendar_invited_matches' 0310_parent_calendar_cancelled_slot
 # 0364 (перевод игрока в другую группу): на базе без неё строка 0364 даёт NOT_APPLIED, preflight не падает.
 preflight_partial "без 0364" '0364_player_transfer_group' 0364_player_transfer_group
@@ -1351,7 +1351,7 @@ if [ "$(st385 0385_club_brand_color)" = APPLIED ] \
 else echo "${out385:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0385 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb385"
 # 0390 («Не придем»): на базе без неё строка NOT_APPLIED; откат убирает функции, но оставляет предупреждения; повторное применение дает APPLIED.
-preflight_partial "без 0390, 0391 и 0392" '0390_training_absences|0391_missed_trainings|0392_child_month' 0390_training_absences 0391_missed_trainings 0392_child_month
+preflight_partial "без 0390, 0391, 0392 и 0397" '0390_training_absences|0391_missed_trainings|0392_child_month|0397_quarter_summary' 0390_training_absences 0391_missed_trainings 0392_child_month 0397_quarter_summary
 echo "== rollback 0390 (db/ops/rollback-0390-training-absences.sql)"
 rb390="${DB}_rb390"
 $PSQL -q -d postgres -c "drop database if exists $rb390" -c "create database $rb390"
@@ -1359,6 +1359,20 @@ $PSQL -q -v ON_ERROR_STOP=1 -d "$rb390" -f db/tests/setup_local.sql
 for f in db/migrations/*.sql; do
   $PSQL -q -v ON_ERROR_STOP=1 -d "$rb390" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0390: миграция $f не применилась"; fail=1; }
 done
+# 0397 (итоги за 3 месяца): 0392 помечена SUPERSEDED; откат убирает функции периода, 0390 остается APPLIED; 0397 и 0392 применяются повторно.
+# После блока 0397 откачена, а 0392 применена заново: дальше проверяются откаты 0390–0392.
+st397() { $PSQL -q -At -d "$rb390" -f db/ops/preflight.sql | awk -F'|' -v m="$1" '$1 == m {print $3}'; }
+f397=db/migrations/0397_quarter_summary.sql
+if [ "$(st397 0397_quarter_summary)" = APPLIED ] && [ "$(st397 0392_child_month)" = SUPERSEDED ] && [ "$(st397 0390_training_absences)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb390" -f db/ops/rollback-0397-quarter-summary.sql >/dev/null 2>&1 \
+   && [ "$(st397 0397_quarter_summary)" = NOT_APPLIED ] && [ "$(st397 0392_child_month)" = NOT_APPLIED ] && [ "$(st397 0390_training_absences)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb390" -f "$f397" >/dev/null 2>&1 && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb390" -f "$f397" >/dev/null 2>&1 \
+   && [ "$(st397 0397_quarter_summary)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb390" -f db/ops/rollback-0397-quarter-summary.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb390" -f db/migrations/0392_child_month.sql >/dev/null 2>&1 \
+   && [ "$(st397 0392_child_month)" = APPLIED ] && [ "$(st397 0397_quarter_summary)" = NOT_APPLIED ]; then
+  echo "ok - rollback 0397 убрал функции периода, повторное применение дает APPLIED, 0392 возвращается"
+else echo "not ok - rollback 0397 не отработал ($(st397 0397_quarter_summary), 0392: $(st397 0392_child_month))"; fail=1; fi
 st390() { $PSQL -q -At -d "$rb390" -f db/ops/preflight.sql | awk -F'|' '$1 == "0390_training_absences" {print $3}'; }
 if [ "$(st390)" = APPLIED ] \
    && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb390" -c "insert into clubs (id, name) values ('00000000-0000-0000-0000-00000000c390', 'К'); insert into players (id, club_id, full_name, status) values ('00000000-0000-0000-0000-00000000d390', '00000000-0000-0000-0000-00000000c390', 'Т', 'active'); insert into training_absences (player_id, day) values ('00000000-0000-0000-0000-00000000d390', date '2027-01-01')" \

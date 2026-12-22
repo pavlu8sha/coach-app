@@ -10,7 +10,8 @@ import { GroupPicker } from '../ui/coach';
 import NotifyToggle from '../ui/NotifyToggle';
 import { BackNav } from '../ui/nav';
 import { Failure, Loading } from './Message';
-import MonthNotes from './MonthNotes';
+import QuarterNotes from './QuarterNotes';
+import { noteQuarters, todayTbilisi } from '../lib/quarter';
 import PointsLedger from './PointsLedger';
 import LangSwitch from '../ui/LangSwitch';
 import ThemePreference from '../ui/ThemePreference';
@@ -27,8 +28,8 @@ type GroupProps = { groups: CoachGroup[]; notify?: boolean };
 export default function Group(props: GroupProps) {
   const nav = useNav();
   if (props.notify && nav.top.screen === 'myGroups') return <CoachWorkspace back={() => nav.back()} />;
-  const noted = nav.top.screen === 'monthNotes' ? props.groups.find(g => g.id === nav.top.params.gid) : undefined;
-  if (noted) return <MonthNotes gid={noted.id} groupName={noted.name} onBack={() => nav.back()} />;
+  const noted = nav.top.screen === 'quarterNotes' ? props.groups.find(g => g.id === nav.top.params.gid) : undefined;
+  if (noted) return <QuarterNotes gid={noted.id} groupName={noted.name} onBack={() => nav.back()} />;
   return <GroupRoster {...props} />;
 }
 
@@ -76,7 +77,7 @@ function GroupRoster({ groups, notify = false }: GroupProps) {
       {notify && <ThemePreference />}
       {assignments}
       <GroupPicker groups={groups} value={gid} onChange={setGid} />
-      {players.length > 0 && <ListRow title={tr('Слово о месяце')} sub={[tr('Пара фраз родителю о каждом ребенке')]} onClick={() => nav.push('monthNotes', { gid })} />}
+      {players.length > 0 && noteQuarters(todayTbilisi()).length > 0 && <ListRow title={tr('Слово за 3 месяца')} sub={[tr('Пара фраз родителю о каждом ребенке')]} onClick={() => nav.push('quarterNotes', { gid })} />}
       {totalsError && (
         <p className="muted" role="alert">
           {tr('Не удалось загрузить баллы, поэтому баллов и мест нет. Список показан по алфавиту.')}{' '}

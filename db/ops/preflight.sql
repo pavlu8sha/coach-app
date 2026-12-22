@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0392 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0397 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1151,6 +1151,16 @@ with m(migration, applied) as (values
         and p.prosecdef and p.proconfig = array['search_path=""']
         and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 3
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.month_note_access(uuid)') and p.prosecdef and not has_function_privilege('authenticated', p.oid, 'execute'))
+  ), false)),
+  ('0397_quarter_summary', coalesce((
+    (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.quarter_notes_list(uuid,date)'),
+          to_regprocedure('public.quarter_note_set(uuid,date,text)'), to_regprocedure('public.child_quarter_summary(uuid,date)'), to_regprocedure('public.group_absences_on_date(uuid,date)'))
+        and p.prosecdef and p.proconfig = array['search_path=""']
+        and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 4
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.group_absences_on_date(uuid,date)') and 'marked_by' = any(p.proargnames))
+    and to_regprocedure('public.month_note_access(uuid)') is not null
+    and to_regprocedure('public.child_month_summary(uuid,date)') is null
+    and to_regprocedure('public.month_note_set(uuid,date,text)') is null and to_regprocedure('public.month_notes_list(uuid,date)') is null
   ), false))
 ),
 overrides(migration, status) as (
@@ -1176,6 +1186,11 @@ overrides(migration, status) as (
      and to_regprocedure('public.event_roster(uuid)') is not null
      and coalesce(pg_get_functiondef(to_regprocedure('public.event_roster(uuid)')) not like '%match_players%', false) then 'SUPERSEDED'
     when coalesce((select applied from m where migration = '0091_event_list_players_count'), false) then 'APPLIED'
+    else 'NOT_APPLIED'
+  end
+  union all select '0392_child_month', case
+    when coalesce((select applied from m where migration = '0392_child_month'), false) then 'APPLIED'
+    when coalesce((select applied from m where migration = '0397_quarter_summary'), false) then 'SUPERSEDED'
     else 'NOT_APPLIED'
   end
   union all select '0317_coach_workspace', case
