@@ -1294,7 +1294,7 @@ if [ "$(st354)" = APPLIED ] \
 else echo "${out354:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0354 не отработал (0354=$(st354))"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb354"
 # 0390 («Не придем»): на базе без неё строка NOT_APPLIED; откат убирает функции, но оставляет предупреждения; повторное применение дает APPLIED.
-preflight_partial "без 0390 и 0391" '0390_training_absences|0391_missed_trainings' 0390_training_absences 0391_missed_trainings
+preflight_partial "без 0390, 0391 и 0392" '0390_training_absences|0391_missed_trainings|0392_child_month' 0390_training_absences 0391_missed_trainings 0392_child_month
 echo "== rollback 0390 (db/ops/rollback-0390-training-absences.sql)"
 rb390="${DB}_rb390"
 $PSQL -q -d postgres -c "drop database if exists $rb390" -c "create database $rb390"
@@ -1321,6 +1321,16 @@ if [ "$(st391)" = APPLIED ] \
    && [ "$(st391)" = APPLIED ]; then
   echo "ok - rollback 0391 убрал функцию, повторное применение дает APPLIED"
 else echo "not ok - rollback 0391 не отработал ($(st391))"; fail=1; fi
+# 0392 («Месяц ребенка»): откат убирает функции и сохраняет слова тренеров.
+st392() { $PSQL -q -At -d "$rb390" -f db/ops/preflight.sql | awk -F'|' '$1 == "0392_child_month" {print $3}'; }
+if [ "$(st392)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb390" -c "insert into player_month_notes (player_id, month, note) values ('00000000-0000-0000-0000-00000000d390', date '2027-01-01', 'Слово')" \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb390" -f db/ops/rollback-0392-child-month.sql >/dev/null 2>&1 \
+   && [ "$(st392)" = NOT_APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb390" -f db/migrations/0392_child_month.sql >/dev/null 2>&1 \
+   && [ "$(st392)" = APPLIED ] && [ "$($PSQL -q -At -d "$rb390" -c "select count(*) from player_month_notes")" = 1 ]; then
+  echo "ok - rollback 0392 убрал функции и сохранил слова тренеров, повторное применение дает APPLIED"
+else echo "not ok - rollback 0392 не отработал ($(st392))"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb390"
 $PSQL -q -d postgres -c "drop database if exists $DB"
 [ "$fail" = 0 ] && echo "Все тесты доступа прошли" || { echo "ЕСТЬ ПАДЕНИЯ"; exit 1; }
