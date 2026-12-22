@@ -267,7 +267,7 @@ function CampDiaryPage({ cid, ownerOnly = false }: { cid: string; ownerOnly?: bo
         )
       ) : (
         <>
-          <Segmented row mode="filter" label={tr('Разделы')} value={tab} onChange={page} items={[
+          <Segmented row label={tr('Разделы')} value={tab} onChange={page} items={[
             { value: 'day', label: tr('День') }, { value: 'roster', label: tr('Состав') }, { value: 'totals', label: tr('Итоги') },
             ...(admin ? [{ value: 'settings' as const, label: tr('Настройки') }] : []),
           ]} />
