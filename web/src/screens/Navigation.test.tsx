@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import { today } from '../lib/coach';
+import { tbilisiToday } from '../lib/campAttention';
 import { DirtyGuardHost, NavProvider, NavRoot, useActiveRoot } from '../nav';
 import CashDesk from './CashDesk';
 import Camps from './Camps';
@@ -96,7 +97,7 @@ describe('«Игроки»: возврат из карточки и правки
 
 describe('«Занятия»: возврат из индивидуальной отметки', () => {
   it('вкладка «Индивидуальные» и дата сохраняются после «Назад»', async () => {
-    const t = today();
+    const t = tbilisiToday();
     fake.db.weekly_schedule = [1, 2, 3, 4, 5, 6, 7].map(w => ({ group_id: 'g1', weekday: w, starts_at: '18:00:00', location: 'Стадион', kind: 'Групповая' }));
     fake.db.players = [];
     fake.rpc.ind_roster_list = () => [{ session_id: 's1', starts_at: `${t}T19:00:00`, topic: 'Дриблинг', goalkeepers: true, player_id: 'p1', full_name: 'Иванов Петр', attended: null }];
