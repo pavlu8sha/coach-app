@@ -1737,6 +1737,8 @@ export const EN: Record<string, string> = {
   'Фильтры': 'Filters',
   'Не оплатили': 'Not paid',
   'Привязки родителей': 'Parent links',
+  'Дети без привязки': 'Children without parent links',
+  'Игроки · Привязки родителей': 'Players · Parent links',
   'Есть привязка': 'Linked',
   'Без привязки': 'Not linked',
   'Не удалось загрузить привязки родителей.': 'Could not load parent links.',
