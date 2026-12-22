@@ -228,9 +228,13 @@ describe('«Прием оплат»', () => {
     const c = card(title);
     await waitFor(() => expect(within(c).getByRole('button', { name: 'Принять оплату' })).toBeEnabled());
     fireEvent.click(within(c).getByRole('button', { name: 'Принять оплату' }));
-    fireEvent.click(within(c).getByRole('button', { name: 'Записать платеж' }));
+    expect(within(c).queryByLabelText(/Сумма, ₾ \(меньше остатка/)).toBeNull();
+    expect(fake.rpcCalls('session_guest_set_paid')).toHaveLength(0);
+    fireEvent.click(within(c).getByRole('button', { name: 'Отметить оплаченным (15 ₾)' }));
+    expect(fake.rpcCalls('session_guest_set_paid')).toHaveLength(0);
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Записать' }));
     await waitFor(() => expect(fake.rpcCalls('session_guest_set_paid')[0]).toMatchObject({ s: 's9', p: 'p1', is_paid: true, mth: 'Наличные', amt: 15 }));
+    expect(fake.rpcCalls('session_guest_set_paid')).toHaveLength(1);
   });
 
   it('доп. посещение: «Закрыть без оплаты» требует причину и вызывает session_guest_discount (0221)', async () => {
@@ -302,9 +306,13 @@ describe('«Прием оплат»', () => {
     const c = card(title);
     await waitFor(() => expect(within(c).getByRole('button', { name: 'Принять оплату' })).toBeEnabled());
     fireEvent.click(within(c).getByRole('button', { name: 'Принять оплату' }));
-    fireEvent.click(within(c).getByRole('button', { name: 'Записать платеж' }));
+    expect(within(c).queryByLabelText(/Сумма, ₾ \(меньше остатка/)).toBeNull();
+    expect(fake.rpcCalls('own_visit_set_paid')).toHaveLength(0);
+    fireEvent.click(within(c).getByRole('button', { name: 'Отметить оплаченным (20 ₾)' }));
+    expect(fake.rpcCalls('own_visit_set_paid')).toHaveLength(0);
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Записать' }));
     await waitFor(() => expect(fake.rpcCalls('own_visit_set_paid')[0]).toMatchObject({ s: 's9', p: 'p1', is_paid: true, mth: 'Наличные', amt: 20 }));
+    expect(fake.rpcCalls('own_visit_set_paid')).toHaveLength(1);
   });
 
   it('#471 Ф9: отмененный заказ экипировки к оплате не предлагается', async () => {
@@ -346,23 +354,78 @@ describe('«Прием оплат»', () => {
     fake.rpc.camp_pay = () => ({ id: 'fixture-paid', duplicate: false });
     await openPlayer();
     await screen.findByText(/к оплате:/);
-    const pay = async (title: string | RegExp, btn: string) => {
+    const pay = async (title: string | RegExp, btn: string, amount?: string) => {
       await screen.findByText(title);
       const c = card(title);
       // после предыдущей оплаты карточки заблокированы на время обновления списка
       await waitFor(() => expect(within(c).getByRole('button', { name: 'Принять оплату' })).toBeEnabled());
       fireEvent.click(within(c).getByRole('button', { name: 'Принять оплату' }));
+      if (amount !== undefined) fireEvent.change(within(c).getByLabelText(/Сумма/), { target: { value: amount } });
+      if (btn.startsWith('Отметить оплаченным')) expect(within(c).queryByLabelText(/Сумма, ₾ \(меньше остатка/)).toBeNull();
       fireEvent.click(within(c).getByRole('button', { name: btn }));
       fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Записать' }));
     };
-    await pay('Форма + Куртка', 'Записать платеж');
-    await waitFor(() => expect(fake.rpcCalls('eq_add_payment')[0]).toMatchObject({ o: 'o1', amt: 100, mth: 'Наличные' }));
+    await pay('Форма + Куртка', 'Записать платеж', '25,50');
+    await waitFor(() => expect(fake.rpcCalls('eq_add_payment')[0]).toMatchObject({ o: 'o1', amt: 25.5, mth: 'Наличные' }));
     await pay(/Вратари 10.01.2020/, 'Отметить оплаченным (50 ₾)');
     await waitFor(() => expect(fake.rpcCalls('ind_set_paid')[0]).toMatchObject({ s: 'i1', p: 'p1', is_paid: true, mth: 'Наличные' }));
-    await pay(/Доп. тренировка 01.02.2020/, 'Записать платеж');
+    expect(fake.rpcCalls('extra_set_paid')).toHaveLength(0);
+    await pay(/Доп. тренировка 01.02.2020/, 'Отметить оплаченным (20 ₾)');
     await waitFor(() => expect(fake.rpcCalls('extra_set_paid')[0]).toMatchObject({ s: 'e1', p: 'p1', is_paid: true, amt: 20 }));
-    await pay('Зимний лагерь', 'Записать платеж');
-    await waitFor(() => expect(fake.rpcCalls('camp_pay')[0]).toMatchObject({ pid: 'cp1', amt: 750, k: 'payment', req: expect.stringMatching(/^[0-9a-f-]{36}$/i) }));
+    expect(fake.rpcCalls('extra_set_paid')).toHaveLength(1);
+    await pay('Зимний лагерь', 'Записать платеж', '100');
+    await waitFor(() => expect(fake.rpcCalls('camp_pay')[0]).toMatchObject({ pid: 'cp1', amt: 100, k: 'payment', req: expect.stringMatching(/^[0-9a-f-]{36}$/i) }));
+  });
+
+  it.each(['0.001', 'oops'])('касса: недопустимая редактируемая сумма %s не отправляется', async (amount) => {
+    seed();
+    await openPlayer();
+    await screen.findByText('Форма + Куртка');
+    const c = card('Форма + Куртка');
+    fireEvent.click(within(c).getByRole('button', { name: 'Принять оплату' }));
+    fireEvent.change(within(c).getByLabelText(/Сумма/), { target: { value: amount } });
+    fireEvent.click(within(c).getByRole('button', { name: 'Записать платеж' }));
+    expect(await within(c).findByText('Введите сумму больше нуля.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(fake.rpcCalls('eq_add_payment')).toHaveLength(0);
+  });
+
+  it('разовая тренировка с суммой, округляющейся в ноль, не записывает оплату', async () => {
+    seed();
+    fake.db.extra_bookings = [{ session_id: 'e1', player_id: 'p1', paid: false, extra_sessions: { starts_on: '2020-02-01', amount: 0.001 } }];
+    await openPlayer();
+    const title = /Доп. тренировка 01.02.2020/;
+    await screen.findByText(title);
+    const c = card(title);
+    fireEvent.click(within(c).getByRole('button', { name: 'Принять оплату' }));
+    expect(within(c).queryByLabelText(/Сумма/)).toBeNull();
+    fireEvent.click(within(c).getByRole('button', { name: 'Отметить оплаченным (0 ₾)' }));
+    expect(await within(c).findByText('Введите сумму больше нуля.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(fake.rpcCalls('extra_set_paid')).toHaveLength(0);
+  });
+
+  it('extra session in English uses full amount, without an editable partial-payment field', async () => {
+    seed();
+    fake.rpc.extra_set_paid = () => null;
+    setLangForTests('en');
+    try {
+      render(<PlayerDues player={{ id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', groups: { name: 'U9-A' } }} sharedMethod="Наличные" embedded />);
+      const title = /Extra session 01.02.2020/;
+      await screen.findByText(title);
+      const c = card(title);
+      fireEvent.click(within(c).getByRole('button', { name: 'Accept payment' }));
+      expect(within(c).queryByLabelText(/Amount, ₾/)).toBeNull();
+      fireEvent.click(within(c).getByRole('button', { name: 'Mark as paid (20 ₾)' }));
+      const dlg = await screen.findByRole('dialog');
+      expect(within(dlg).getByText('Mark the session as paid?')).toBeInTheDocument();
+      expect(fake.rpcCalls('extra_set_paid')).toHaveLength(0);
+      fireEvent.click(within(dlg).getByRole('button', { name: 'Book' }));
+      await waitFor(() => expect(fake.rpcCalls('extra_set_paid')).toHaveLength(1));
+      expect(fake.rpcCalls('extra_set_paid')[0]).toMatchObject({ s: 'e1', p: 'p1', amt: 20, is_paid: true });
+    } finally {
+      setLangForTests(null);
+    }
   });
 
   it('списанный месяц и месяц со скидкой и оплатой в долги не попадают; ошибка базы показывается', async () => {
