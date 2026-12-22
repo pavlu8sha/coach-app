@@ -1,6 +1,6 @@
 import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { PAYMENT_METHODS, isPaymentMethod, CASH, TRANSFER } from '../lib/paymentMethods';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { addDays, coachError, fmtDate, today, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { CashActorChanged, cashActorChangedText, useCashAuthorization } from '../lib/cashMutationScope';
@@ -19,7 +19,7 @@ import { Failure, Loading } from './Message';
 import { campPaymentDuplicateNote, campPaymentError } from '../lib/campPay';
 import { useClubSettings } from '../lib/clubSettings';
 import { nextMonthDueFor } from '../lib/nextMonth';
-import { loadDues, r2, SECTIONS, type Due, type Pl } from '../lib/cashDues';
+import { loadDues, dueSubtotal, dayOf, r2, SECTIONS, type Due, type Pl } from '../lib/cashDues';
 import { loadCashDay } from '../lib/loadCashDay';
 import type { CashDay } from '../lib/cashDay';
 import { gel } from './MonthPayments';
@@ -235,26 +235,48 @@ export default function CashDesk() {
 }
 
 export function PlayerDues({ player, onBack, embedded = false, sharedMethod, jumps = false }: { player: Pl; onBack?: () => void; embedded?: boolean; sharedMethod?: string; jumps?: boolean }) {
-  const nextDue = nextMonthDueFor(useClubSettings().values); // с N-го числа (по умолчанию 22) следующий месяц — долг, не «вперед» (0230)
-  const [dues, setDues] = useState<Due[] | null>(null);
-  const [uncalc, setUncalc] = useState(false); // данные для расчета абонементного долга не загрузились: сумма не показывается (#701)
-  const [missing, setMissing] = useState<string[]>([]); // разделы, чьи данные не загрузились: список долгов неполный (#692)
-  const [error, setError] = useState<string | null>(null);
-  const [openKey, setOpenKey] = useState<string | null>(null);
+  // One Tbilisi civil day drives both the debt month and next-month threshold.
+  const settings = useClubSettings().values;
+  const snapshotNow = new Date();
+  const civilDay = dayOf(snapshotNow.toISOString());
+  const nextDue = nextMonthDueFor(settings, new Date(civilDay + 'T12:00:00'));
+  const playerKey = JSON.stringify([player.id, player.group_id, player.status, player.groups?.name, player.groups?.has_subscription]);
+  const { capture: ownerCapture } = useCashAuthorization(playerKey);
+  // Retry identity belongs to the verified actor/player, not a report revision or a mounted card.
+  const { capture: retryOwner } = useCashAuthorization(player.id);
+  const retryKeys = useMemo(() => new Map<string, { sig: string; key: string }>(), [retryOwner]);
   const [reload, setReload] = useState(0);
+  const { start: readStart, capture: readCapture } = useCashAuthorization(JSON.stringify([playerKey, reload, civilDay, nextDue]));
+  const [report, setReport] = useState<{ playerKey: string; owner: typeof ownerCapture; reload: number; civilDay: string; nextDue: boolean; dues: Due[]; missing: string[]; uncalc: boolean } | null>(null);
+  const ownReport = report?.playerKey === playerKey && report.owner === ownerCapture ? report : null;
+  const reportCurrent = ownReport?.reload === reload && ownReport.civilDay === civilDay && ownReport.nextDue === nextDue;
+  // Old same-player rows may hold layout during refresh, not show a total or permit payment.
+  const dues = ownReport?.dues ?? null;
+  const missing = ownReport?.missing ?? [];
+  const uncalc = ownReport?.uncalc ?? false;
+  const refreshing = !!ownReport && !reportCurrent;
+  const [failure, setFailure] = useState<{ playerKey: string; owner: typeof ownerCapture; reload: number; civilDay: string; nextDue: boolean; error: string } | null>(null);
+  const error = failure?.playerKey === playerKey && failure.owner === ownerCapture && failure.reload === reload && failure.civilDay === civilDay && failure.nextDue === nextDue ? failure.error : null;
+  const [openKey, setOpenKey] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
-  // после записи платежа список обновляется на месте: старый список остается на экране, чтобы страница не сжималась и не прыгала к началу
-  const [refreshing, setRefreshing] = useState(false);
+  const retry = () => { setOpenKey(null); setReload(n => n + 1); };
 
-  // ответ устаревшей загрузки (сменили игрока, нажали «Повторить», записали платеж) не применяется
   useEffect(() => {
     let alive = true;
-    void loadDues(player, nextDue).then(d => { if (!alive) return; setDues(d.dues); setMissing(d.missing); setUncalc(d.uncalc); setRefreshing(false); }).catch(e => { if (!alive) return; setError(errMsg(e)); setRefreshing(false); });
+    const current = readCapture();
+    if (!current()) return;
+    void readStart().then(auth => loadDues(player, nextDue, auth, snapshotNow)).then(d => {
+      if (!alive || !current()) return;
+      setReport({ playerKey, owner: ownerCapture, reload, civilDay, nextDue, ...d });
+    }).catch(e => {
+      if (!alive || !current()) return;
+      setFailure({ playerKey, owner: ownerCapture, reload, civilDay, nextDue, error: errMsg(e) });
+    });
     return () => { alive = false; };
-  }, [player, reload, nextDue]);
+  }, [playerKey, reload, civilDay, nextDue, ownerCapture, readCapture, readStart]);
 
-  if (error) return <Failure title={tr('Не удалось загрузить долги игрока')} text={coachError(error)} embedded={embedded} onRetry={() => { setError(null); setDues(null); setReload(n => n + 1); }} />;
-  const sum = (dues ?? []).filter(d => !d.advance).reduce((s, d) => s + (d.due - d.paid), 0);
+  if (error) return <Failure title={tr('Не удалось загрузить долги игрока')} text={coachError(error)} embedded={embedded} onRetry={retry} />;
+  const sum = reportCurrent && dues ? dueSubtotal(dues, uncalc, missing) : null;
   const Wrap = embedded ? 'div' : 'main';
   return (
     <Wrap className={embedded ? undefined : 'page'}>
@@ -270,12 +292,12 @@ export function PlayerDues({ player, onBack, embedded = false, sharedMethod, jum
           </div>
         </>
       )}
-      <p className="muted">{embedded ? '' : `${player.groups?.name ?? tr('без группы')}`}{dues ? `${embedded ? '' : ' · '}${tr('к оплате: {sum}', { sum: uncalc ? tr('не рассчитано') : gel(sum) })}${missing.length ? tr(' (неполно)') : ''}` : ''}</p>
+      <p className="muted">{embedded ? '' : `${player.groups?.name ?? tr('без группы')}`}{dues ? `${embedded ? '' : ' · '}${tr('к оплате: {sum}', { sum: sum === null ? tr('не рассчитано') : gel(sum) })}${missing.length ? tr(' (неполно)') : ''}` : ''}</p>
       {dues && uncalc && (
         <div className="ks-card" role="alert" style={{ marginBottom: 12 }}>
           <b>{tr('Абонемент: не рассчитано')}</b>
           <p className="muted" style={{ margin: '4px 0 8px' }}>{tr('Не удалось загрузить данные, необходимые для расчета задолженности. Сумма долга временно недоступна.')}</p>
-          <button type="button" className="ks-btn secondary" disabled={refreshing} onClick={() => { setRefreshing(true); setReload(n => n + 1); }}>{refreshing ? tr('Загружаю…') : tr('Повторить загрузку')}</button>
+          <button type="button" className="ks-btn secondary" disabled={refreshing} onClick={retry}>{refreshing ? tr('Загружаю…') : tr('Повторить загрузку')}</button>
         </div>
       )}
       {dues && missing.length > 0 && (
@@ -283,19 +305,19 @@ export function PlayerDues({ player, onBack, embedded = false, sharedMethod, jum
           <b>{tr('Список долгов неполный')}</b>
           <p className="muted" style={{ margin: '4px 0' }}>{tr('Не удалось загрузить: {list}.', { list: missing.join(', ') })}</p>
           <p className="muted" style={{ margin: '4px 0 8px' }}>{tr('Отсутствие раздела не значит, что долга нет.')}</p>
-          <button type="button" className="ks-btn secondary" disabled={refreshing} onClick={() => { setRefreshing(true); setReload(n => n + 1); }}>{refreshing ? tr('Загружаю…') : tr('Повторить')}</button>
+          <button type="button" className="ks-btn secondary" disabled={refreshing} onClick={retry}>{refreshing ? tr('Загружаю…') : tr('Повторить')}</button>
         </div>
       )}
       {msg && <p className="ks-ok">{msg}</p>}
-      {dues && missing.length === 0 && !uncalc && dues.length > 0 && !dues.some(d => !d.advance) && <p className="muted">{tr('Долгов нет. Ниже можно принять оплату вперед.')}</p>}
-      {!dues ? <Loading /> : dues.length === 0 ? (missing.length > 0 || uncalc ? null : (
+      {reportCurrent && dues && missing.length === 0 && !uncalc && dues.length > 0 && !dues.some(d => !d.advance) && <p className="muted">{tr('Долгов нет. Ниже можно принять оплату вперед.')}</p>}
+      {!dues ? <Loading /> : dues.length === 0 ? (!reportCurrent || missing.length > 0 || uncalc ? null : (
         <EmptyState icon="users" title={tr('Долгов нет')} text={tr('По абонементу, экипировке, занятиям, сборам, взносам матчей и событий и мероприятиям все оплачено.')} />
       )) : (
         SECTIONS.filter(s => dues.some(d => d.section === s)).map(s => (
           <section key={s} data-sec={s}>
             <h2 className="ks-sub">{tr(s)}</h2>
             {dues.filter(d => d.section === s).map(d => (
-              <DueCard key={d.key} due={d} who={player.full_name} playerId={player.id} sharedMethod={sharedMethod} open={openKey === d.key} onOpen={() => setOpenKey(openKey === d.key ? null : d.key)} locked={refreshing} onPaid={dup => { setOpenKey(null); setMsg(dup ? (d.kind === 'camp' ? campPaymentDuplicateNote() : d.kind === 'match' || d.kind === 'event' || d.kind === 'club_event' ? duplicateFeePayNote() : DUPLICATE_PAYMENT_NOTE) : tr('Платеж записан.')); setRefreshing(true); setReload(n => n + 1); }} onClosed={text => { setOpenKey(null); setMsg(text); setRefreshing(true); setReload(n => n + 1); }} />
+              <DueCard key={JSON.stringify([playerKey, d.key, d.due, d.paid, reload, civilDay, nextDue])} due={d} who={player.full_name} playerId={player.id} sharedMethod={sharedMethod} open={openKey === d.key} onOpen={() => setOpenKey(openKey === d.key ? null : d.key)} retryKeys={retryKeys} locked={!reportCurrent} revision={JSON.stringify([reload, civilDay, nextDue])} onPaid={dup => { setOpenKey(null); setMsg(dup ? (d.kind === 'camp' ? campPaymentDuplicateNote() : d.kind === 'match' || d.kind === 'event' || d.kind === 'club_event' ? duplicateFeePayNote() : DUPLICATE_PAYMENT_NOTE) : tr('Платеж записан.')); setReload(n => n + 1); }} onClosed={text => { setOpenKey(null); setMsg(text); setReload(n => n + 1); }} />
             ))}
           </section>
         ))
@@ -304,8 +326,8 @@ export function PlayerDues({ player, onBack, embedded = false, sharedMethod, jum
   );
 }
 
-function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, playerId, locked = false }: { due: Due; open: boolean; onOpen: () => void; onPaid: (duplicate?: boolean) => void; onClosed?: (text: string) => void; sharedMethod?: string; who: string; playerId: string; locked?: boolean }) {
-  const { current: cashCurrent, start: cashStart, capture: cashCapture } = useCashAuthorization(`${playerId}|${due.key}|${open}`);
+function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, playerId, retryKeys, locked = false, revision = '' }: { due: Due; open: boolean; onOpen: () => void; onPaid: (duplicate?: boolean) => void; onClosed?: (text: string) => void; sharedMethod?: string; who: string; playerId: string; retryKeys: Map<string, { sig: string; key: string }>; locked?: boolean; revision?: string }) {
+  const { current: cashCurrent, start: cashStart, capture: cashCapture } = useCashAuthorization(JSON.stringify([playerId, due.key, due.due, due.paid, open, locked, revision]));
   const left = r2(due.due - due.paid);
   const intake = usePaymentIntakeBranch(open && due.kind === 'sub' ? playerId : null);
   const [amount, setAmount] = useState(String(left));
@@ -315,7 +337,7 @@ function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, playe
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
   const run = async (submit: (actionCurrent: () => boolean) => Promise<void>) => {
-    if (pending.current) return;
+    if (pending.current || locked) return;
     const actionCurrent = cashCapture();
     if (!actionCurrent()) return setErr(cashActorChangedText());
     pending.current = true;
@@ -335,19 +357,21 @@ function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, playe
   const [recoverableDiscount, setRecoverableDiscount] = useState(false);
   useEffect(() => {
     setRecoverableDiscount(false);
-    if (!open || !due.hasDiscountPayment || !method || !date || date > today() || !Number.isFinite(num) || r2(num) < left || r2(num) > r2(due.paid)) return;
+    if (locked || !open || !due.hasDiscountPayment || !method || !date || date > today() || !Number.isFinite(num) || r2(num) < left || r2(num) > r2(due.paid)) return;
     let active = true;
     const actionCurrent = cashCapture();
     void cashStart().then(auth => due.hasDiscountPayment!(auth, { player_id: playerId, amount: num, paid_on: date, for_month: due.month, method }))
       .then(found => { if (active && actionCurrent()) setRecoverableDiscount(found); }, () => undefined);
     return () => { active = false; };
-  }, [open, due.hasDiscountPayment, method, date, num, left, due.paid, due.month, playerId, cashStart, cashCapture]);
+  }, [locked, open, due.hasDiscountPayment, method, date, num, left, due.paid, due.month, playerId, cashStart, cashCapture]);
   // Ключ запроса (#471, 0188): одно действие кассира = один ключ. Повтор после обрыва связи с теми же данными не создает вторую оплату;
   // другие данные получают новый ключ. После успешной записи ключ сбрасывается.
-  const reqRef = useRef<{ sig: string; key: string } | null>(null);
   const reqFor = (sig: string) => {
-    if (!reqRef.current || reqRef.current.sig !== sig) reqRef.current = { sig, key: newFeeKey() };
-    return reqRef.current.key;
+    const previous = retryKeys.get(due.key);
+    if (previous?.sig === sig) return previous.key;
+    const key = newFeeKey();
+    retryKeys.set(due.key, { sig, key });
+    return key;
   };
   // Скидка на доп. посещение: новая сумма к оплате, 0 закрывает посещение без оплаты; причина обязательна, автор и прежняя сумма пишутся в журнал (0221)
   const applyDiscount = async (actionCurrent: () => boolean) => {
@@ -391,7 +415,7 @@ function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, playe
     const r = await due.pay(auth, sum, method, date, reqFor(`${sum}|${method}|${date}`), undefined, selected?.branch);
     if (!actionCurrent()) return;
     if (r.error) return setErr(due.kind === 'sub' ? paymentError(r.error) : due.kind === 'camp' ? campPaymentError(r.error.message, errText) : due.kind === 'club_event' ? tr(clubEventErr(r.error.message)) : errText(r.error.message));
-    reqRef.current = null;
+    retryKeys.delete(due.key);
     if (r.warning && onClosed) return onClosed(r.warning);
     onPaid(r.duplicate);
   };
@@ -423,7 +447,7 @@ function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, playe
     // платеж уже записан: повторно его не отправляем, только сообщаем об ошибке скидки
     if (d.status === 'unknown') return setErr(tr('Платеж записан. Ответ по скидке не получен. Проверьте скидку в «Оплатах за месяц», платеж не повторяйте.'));
     if (d.status === 'failed') return setErr(tr('{x}, но скидку не применили ({x2}). Примените скидку в «Оплатах за месяц», платеж повторять не нужно.', { x: p.duplicate ? tr('Платеж уже был записан ранее, второй не создан') : tr('Платеж записан'), x2: errMsg(d.error) }));
-    reqRef.current = null;
+    retryKeys.delete(due.key);
     if (p.settle?.() === false && onClosed) return onClosed(settledStorageWarning);
     onPaid(p.duplicate);
   };
@@ -432,7 +456,7 @@ function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, playe
       <div className="ks-line"><b style={{ overflowWrap: 'anywhere' }}>{due.title}</b><span role="img" aria-label={tr('Осталось оплатить {x}', { x: gel(left) })}><Pill tone={due.advance ? 'neutral' : 'danger'} dot>{gel(left)}</Pill></span></div>
       <div className="ks-muted" style={{ fontSize: 13 }}>{due.paid > 0 ? tr('Внесено {paid} из {due}', { paid: gel(due.paid), due: gel(due.due) }) : tr('К оплате {due}', { due: gel(due.due) })}{due.sub ? ` · ${due.sub}` : ''}</div>
       <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={locked} onClick={onOpen}>{open ? tr('Свернуть') : tr('Принять оплату')}</button>
-      {open && (
+      {open && !locked && (
         <div style={{ marginTop: 8 }}>
           {!fixedAmount && <label className="field">{tr('Сумма, ₾ (меньше остатка — частичный платеж, останется долг)')}<input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} /></label>}
           {(() => {
