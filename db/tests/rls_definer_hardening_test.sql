@@ -33,6 +33,8 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
     where n.nspname = 'public' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')
       -- Для этих функций допускаются только точные сигнатуры, не любые перегрузки.
       and not exists (select 1 from (values
+        -- 0343: only the exact no-argument read-only preview.
+        ('public.booking_weekend_preview()'),
         ('public.parents_roster_snapshot()'),
         ('public.coach_workspace(boolean)'),
         ('public.coach_today(text)'),

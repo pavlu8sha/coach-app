@@ -3,6 +3,17 @@
  * Страж i18n.test.ts проверяет, что у каждой строки переведенных экранов есть перевод.
  */
 export const EN: Record<string, string> = {
+  'Свободные места на выходных': 'Weekend availability',
+  'Места на выходных': 'Weekend places',
+  'Предпросмотр индивидуальных и вратарских занятий. Сообщения не отправляются.': 'Preview individual and goalkeeper sessions. No messages are sent.',
+  'Проверить свободные места': 'Check available places',
+  'Нет мест для общей рассылки.': 'No places to include in a general notice.',
+  'Уведомления о записи выключены в клубе.': 'Booking notifications are disabled for this club.',
+  'Родителей с включенной настройкой: {n}': 'Parents with a saved enabled preference: {n}',
+  'Родителей без сохраненного выбора: {n}': 'Parents without a saved choice: {n}',
+  'Родитель учитывается один раз. Отсутствие выбора не означает подписку.': 'Each parent is counted once. No saved choice does not mean subscribed.',
+  'Свободных мест: {n}': 'Available places: {n}',
+  'Предпросмотр мест пока недоступен. Попробуйте позже.': 'Weekend availability is not ready yet. Try again later.',
   'Состав и посещаемость': 'Squad and attendance',
   'Посещаемость за 30 дней': 'Attendance over 30 days',
   'История отметок': 'Attendance history',
