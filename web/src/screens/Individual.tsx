@@ -10,6 +10,7 @@ import { useNav, useNavState } from '../nav';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { clashConfirmed } from './bookingClash';
 import FirstWave from './FirstWave';
+import WeekendPlacesPreview from './WeekendPlacesPreview';
 import WaitlistList from './WaitlistList';
 import { Failure, Loading } from './Message';
 import IndRegulars from './IndRegulars';
@@ -28,7 +29,7 @@ const timeOf = (ts: string) => hm(ts.slice(11, 16));
 const title = (s: { starts_at: string; ends_at?: string | null; goalkeepers: boolean }) => `${fmtDate(dayOf(s.starts_at))} ${timeOf(s.starts_at)}${s.ends_at ? `–${timeOf(s.ends_at)}` : ''} · ${s.goalkeepers ? tr('Вратари') : tr('Индивидуальные')}`;
 const nowLocal = () => `${today()}T${new Date().toTimeString().slice(0, 5)}`;
 
-type Tab = 'next' | 'past' | 'debt' | 'lists' | 'regular' | 'templates' | 'cancel' | 'wave';
+type Tab = 'next' | 'past' | 'debt' | 'lists' | 'regular' | 'templates' | 'cancel' | 'wave' | 'weekend';
 
 const PAGE = 60;
 
@@ -37,7 +38,7 @@ export default function Individual() {
   const { ask, dialog: confirmDialog } = useConfirm();
   // Новое занятие и занятие — записи стека; вкладка списка и «Показать еще» возвращаются при «Назад»
   const nav = useNav();
-  const [tab, setTab] = useNavState<Tab>('ind.tab', 'next', { entry: 0, persist: { kind: 'enum', values: ['next', 'past', 'debt', 'lists', 'regular', 'templates', 'cancel', 'wave'] } });
+  const [tab, setTab] = useNavState<Tab>('ind.tab', 'next', { entry: 0, persist: { kind: 'enum', values: ['next', 'past', 'debt', 'lists', 'regular', 'templates', 'cancel', 'wave', 'weekend'] } });
   const [list, setList] = useState<Session[] | null>(null);
   const [debts, setDebts] = useState<DebtRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -62,21 +63,25 @@ export default function Individual() {
   }, [reload]);
 
   useEffect(() => {
+    let active = true;
     void (async () => {
       const now = nowLocal();
-      if (tab === 'lists' || tab === 'regular' || tab === 'templates' || tab === 'cancel' || tab === 'wave') return;
+      if (tab === 'lists' || tab === 'regular' || tab === 'templates' || tab === 'cancel' || tab === 'wave' || tab === 'weekend') return;
       if (tab === 'debt') {
         const r = await supabase.from('individual_bookings').select('session_id, player_id, amount, players(full_name), individual_sessions!inner(starts_at, goalkeepers, topic)').eq('paid', false).lt('individual_sessions.starts_at', now).limit(1000);
+        if (!active) return;
         if (r.error) return setError(coachError(r.error.message));
         return setDebts((r.data ?? []) as unknown as DebtRow[]);
       }
       const q = supabase.from('individual_sessions').select('id, starts_at, ends_at, topic, goalkeepers, capacity, individual_bookings(player_id, paid, attended, amount, players(full_name))');
       const r = tab === 'next' ? await q.gte('starts_at', now).order('starts_at').limit(limit + 1) : await q.lt('starts_at', now).order('starts_at', { ascending: false }).limit(limit + 1);
+      if (!active) return;
       if (r.error) return setError(r.error.message.includes('goalkeepers') ? tr('Модуль еще не установлен в базе (миграция 0034).') : coachError(r.error.message));
       const rows = (r.data ?? []) as unknown as Session[];
       setList(rows.slice(0, limit));
       setHasMore(rows.length > limit);
     })();
+    return () => { active = false; };
   }, [tab, reload, limit]);
 
   const done = () => { setList(null); setDebts(null); setReload(n => n + 1); };
@@ -119,13 +124,14 @@ export default function Individual() {
   return (
     <main className="page">
       <h1>{tr('Индивидуальные')}</h1>
-      <SectionTabs wrap label={tr('Раздел')} value={tab} onChange={v => { setList(null); setDebts(null); setPayErr(null); setLimit(PAGE); setHasMore(false); setTab(v); }} items={[{ value: 'next', label: tr('Предстоящие') }, { value: 'past', label: tr('Прошедшие') }, { value: 'debt', label: tr('Долги') }, { value: 'lists', label: tr('Списки') }, { value: 'regular', label: tr('Постоянные') }, { value: 'templates', label: tr('Шаблоны') }, { value: 'cancel', label: tr('Отмены') }, { value: 'wave', label: tr('Первая волна') }]}>
+      <SectionTabs wrap label={tr('Раздел')} value={tab} onChange={v => { setList(null); setDebts(null); setPayErr(null); setLimit(PAGE); setHasMore(false); setTab(v); }} items={[{ value: 'next', label: tr('Предстоящие') }, { value: 'past', label: tr('Прошедшие') }, { value: 'debt', label: tr('Долги') }, { value: 'lists', label: tr('Списки') }, { value: 'regular', label: tr('Постоянные') }, { value: 'templates', label: tr('Шаблоны') }, { value: 'cancel', label: tr('Отмены') }, { value: 'wave', label: tr('Первая волна') }, { value: 'weekend', label: tr('Места на выходных') }]}>
         <div style={{ height: 10 }} />
         {tab === 'lists' && <IndSignupList />}
         {tab === 'regular' && <IndRegulars />}
         {tab === 'templates' && <IndTemplates />}
         {tab === 'cancel' && <BookingCancellations />}
         {tab === 'wave' && <FirstWave />}
+        {tab === 'weekend' && <WeekendPlacesPreview />}
         {tab === 'debt' && (
           <>
             <div className="two">
@@ -139,7 +145,7 @@ export default function Individual() {
           <ListRow title={tr('Должники')} sub={[tr('Игроков: {n}', { n: debtTotal.n })]} end={<Pill tone="danger" dot>{gel(debtTotal.sum)}</Pill>} onClick={() => { setList(null); setDebts(null); setLimit(PAGE); setHasMore(false); setTab('debt'); }} />
         )}
         {(tab === 'next' || tab === 'past') && <button type="button" className="ks-btn" onClick={() => nav.push('new')}>{tr('Новое занятие')}</button>}
-        {tab === 'lists' || tab === 'regular' || tab === 'templates' || tab === 'cancel' || tab === 'wave' ? null : tab === 'debt' ? (
+        {tab === 'lists' || tab === 'regular' || tab === 'templates' || tab === 'cancel' || tab === 'wave' || tab === 'weekend' ? null : tab === 'debt' ? (
           !debts ? <Loading /> : byPlayer.size === 0 ? (
             <EmptyState icon="users" title={tr('Долгов нет')} text={tr('Все записанные на прошедшие занятия оплатили.')} />
           ) : (
