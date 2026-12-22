@@ -172,14 +172,65 @@ describe('Оплата родителя: задолженности и исто�
     ];
     render(<Payments />);
     const marks = (await screen.findByText('Исторические отметки')).closest('details')!;
-    const summary = screen.getByText('Сводка начислений и оплат').closest('details')!;
+    const summary = screen.getByText('Сводка начислений').closest('details')!;
     expect(within(marks).getByText('30 ₾')).toBeInTheDocument();
     expect(within(marks).getByText('25 ₾')).toBeInTheDocument();
     expect(within(marks).queryByText('15 ₾')).toBeNull();
     expect(within(summary).getByText('15 ₾')).toBeInTheDocument();
-    expect(within(summary).queryByText('30 ₾')).toBeNull();
-    expect(within(summary).queryByText('25 ₾')).toBeNull();
+    expect(summary).toContainElement(marks);
+    expect(summary.open).toBe(false);
+    expect(within(marks).getByText(/а не платежи/)).not.toBeVisible();
     expect(screen.queryByText(/К оплате:/)).toBeNull();
+  });
+
+  it('#1231: сводка доступна даже если есть только исторические отметки, а в истории их нет', async () => {
+    fake.rpc.parent_dues_with_payment_status = () => [
+      { player_id: 'p1', kind: 'match', title: 'Матч: только старая отметка', on_date: null, due: 30, paid: 30, debt: 0, confirmed_paid: 0, historical_paid: 30 },
+    ];
+    fake.rpc.parent_payment_history = () => ({ snapshot: 'test', changed: false, rows: [] });
+    render(<Payments />);
+    const outer = await screen.findByText('Сводка начислений');
+    const marks = screen.getByText('Исторические отметки');
+    expect(outer.closest('details')?.open).toBe(false);
+    expect(marks).not.toBeVisible();
+    fireEvent.click(outer);
+    expect(marks).toBeVisible();
+    fireEvent.click(marks);
+    expect(screen.getByText(/а не платежи/)).toBeVisible();
+    fireEvent.click(screen.getByText('Взносы матчей'));
+    expect(screen.getByText('Матч: только старая отметка')).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: /^История платежей:/ }));
+    const history = within(screen.getByRole('region', { name: /^История платежей:/ }));
+    expect(await history.findByText('Нет записей о платежах.')).toBeVisible();
+    expect(history.queryByText('Матч: только старая отметка')).toBeNull();
+  });
+
+  it('#1231: закрытые без оплаты и исторические отметки не смешиваются с фактическими операциями', async () => {
+    fake.rpc.parent_dues_with_payment_status = () => [
+      { player_id: 'p1', kind: 'extra', title: 'Закрытое занятие', on_date: '2026-12-11', due: 30, paid: 0, debt: 0, confirmed_paid: 0, historical_paid: 0, waived: 30 },
+      { player_id: 'p1', kind: 'own_visit', title: 'Оплата за визит', on_date: '2026-12-12', due: 20, paid: 0, debt: 0, confirmed_paid: 0, historical_paid: 0, waived: 20 },
+      { player_id: 'p1', kind: 'match', title: 'Старая отметка', on_date: null, due: 10, paid: 10, debt: 0, confirmed_paid: 0, historical_paid: 10 },
+    ];
+    fake.rpc.parent_payment_history = () => ({ snapshot: 'journal', changed: false, rows: [
+      { kind: 'subscription', subscription_month: '2026-12-01', paid_on: '2026-11-27', amount: 150, method: 'Перевод' },
+    ] });
+    render(<Payments />);
+    const summary = await screen.findByText('Сводка начислений');
+    expect(screen.queryByText(/К оплате:/)).toBeNull();
+    fireEvent.click(summary);
+    expect(screen.getByText('Закрыто без оплаты: 30 ₾')).toBeVisible();
+    expect(screen.getByText(/начислено 20 ₾, закрыто без оплаты 20 ₾/)).toBeVisible();
+    const marks = screen.getByText('Исторические отметки').closest('details')!;
+    expect(marks.open).toBe(false);
+    expect(within(marks).getByText('Старая отметка')).not.toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: /^История платежей:/ }));
+    const journal = within(screen.getByRole('region', { name: /^История платежей:/ }));
+    fireEvent.change(journal.getByRole('combobox', { name: 'Категория' }), { target: { value: 'all' } });
+    expect(await journal.findByText('150 ₾')).toBeVisible();
+    expect(journal.getAllByRole('listitem')).toHaveLength(1);
+    expect(journal.queryByText('Старая отметка')).toBeNull();
+    expect(journal.queryByText(/Закрыто без оплаты/)).toBeNull();
   });
 
   it('#1205: категории отметок независимы, одинаковые строки сохранены, визиты остаются по месяцам', async () => {
@@ -191,6 +242,7 @@ describe('Оплата родителя: задолженности и исто�
       ...['2026-11-06', '2026-11-11'].map(date => ({ ...extra, kind: 'own_visit', title: 'Визит', on_date: date, paid: 20, due: 20, historical_paid: 20 })),
     ];
     render(<Payments />);
+    fireEvent.click(await screen.findByText('Сводка начислений'));
     const heading = await screen.findByText('Исторические отметки');
     const marks = heading.closest('details')!;
     expect(marks.open).toBe(false);

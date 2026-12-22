@@ -74,7 +74,7 @@ button.ks-row.selected { border-color: var(--ks-primary); box-shadow: 0 0 0 1px 
 .ks-seg button:disabled:active { transform: none; filter: none; }
 .ks-seg button[aria-selected='true'], .ks-seg button[aria-pressed='true'] { background: var(--ks-fill); color: var(--ks-on-fill); }
 
-.ks-seg button[aria-pressed]:focus-visible { outline: 2px solid var(--ks-primary); outline-offset: -3px; }
+.ks-seg[role="group"] button:focus-visible { outline: 2px solid var(--ks-primary); outline-offset: -3px; }
 .ks-seg button[aria-pressed='true']:focus-visible { outline-color: var(--ks-on-fill); }
 
 /* Тумблер (role=switch) в строке с подписью */
@@ -216,6 +216,22 @@ h2.ks-sub, h2.ks-list-head { font-size: 0.8rem; letter-spacing: 0.06em; text-tra
 .search .ks-btn.sm { min-height: 46px; }
 @media (max-width: 360px) { .ks-kid-head { gap: 10px; } }
 .ks-kid-stats { margin-top: 8px; font-size: 14px; }
+.ks-card h2.ks-home-kid-heading { margin: 0; }
+.ks-row.ks-home-kid-entry { padding: 0; margin: 0; border: 0; background: transparent; box-shadow: none; }
+.ks-home-kid-entry .ks-row-title { color: var(--ks-text); font-size: 1.125rem; }
+.ks-home-kid-entry .ks-row-sub { margin-top: 2px; overflow-wrap: anywhere; }
+.ks-home-kid-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--ks-border);
+  text-align: center;
+}
+.ks-home-kid-stats > div { min-width: 0; display: grid; gap: 2px; align-content: start; overflow-wrap: anywhere; }
+.ks-home-kid-stats dt { grid-row: 2; color: var(--ks-text-muted); font-size: 0.875rem; }
+.ks-home-kid-stats dd { grid-row: 1; margin: 0; color: var(--ks-text); font-size: 1.25rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 
 /* Онбординг: страница без входа и подключение ребенка */
 .ks-hero { text-align: center; padding: 28px 20px 22px; border-radius: 20px; color: var(--ks-on-fill); background: linear-gradient(160deg, var(--ks-fill), var(--ks-fill-2)); margin-bottom: 16px; }
@@ -610,7 +626,21 @@ ul.policy { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px
 .ks-disclosure { list-style: none; position: relative; padding-right: 22px; cursor: pointer; }
 .ks-disclosure::-webkit-details-marker { display: none; }
 .ks-disclosure::after { content: ''; position: absolute; right: 4px; top: 50%; width: 8px; height: 8px; border-right: 2px solid var(--ks-text-muted); border-bottom: 2px solid var(--ks-text-muted); transform: translateY(-70%) rotate(45deg); }
-details[open] > .ks-disclosure::after { transform: translateY(-30%) rotate(-135deg); }
+.ks-history-toggle[aria-expanded=true]::after, details[open] > .ks-disclosure::after { transform: translateY(-30%) rotate(-135deg); }
+/* The payment history opens in the same child card, not on a separate screen. */
+.ks-history-toggle { appearance: none; width: 100%; min-height: var(--ks-tap); padding-left: 0; border: 0; border-top: 1px solid var(--ks-border); border-radius: 0; background: transparent; font: inherit; color: inherit; text-align: start; }
+.ks-history-panel, .ks-historical-marks { margin: 0 0 8px 3px; padding-inline-start: 12px; border-inline-start: 2px solid var(--ks-border); }
+.ks-history-category { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 2px 0 10px; font-size: 0.875rem; color: var(--ks-text-muted); }
+.ks-history-category .ks-input { margin: 0; min-height: var(--ks-tap); padding: 6px 8px; font-size: 1rem; }
+/* Use the card's full content width on narrow phones, including with larger text. */
+@media (max-width: 360px) {
+  .ks-history-panel { margin-inline-start: 0; padding-inline-start: 0; border-inline-start: 0; }
+}
+.ks-history-list { margin: 0; padding: 0; list-style: none; }
+.ks-history-panel > p { margin-bottom: 8px; }
+.ks-history-summary summary { min-height: var(--ks-tap); }
+.ks-history-toggle:focus-visible, .ks-history-summary summary:focus-visible { outline: 3px solid var(--ks-primary); outline-offset: -3px; border-radius: 4px; }
+
 
 /* «Мероприятия»: сводка в карточке и свернутое описание */
 .ks-ce-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
