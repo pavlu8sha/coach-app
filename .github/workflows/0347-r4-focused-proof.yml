@@ -11,13 +11,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: a220a85f73cd19b72ce03028c452534da2a7e1ce
+          ref: b9216174d0adc745f074a0412adf9257740bd7d2
           fetch-depth: 0
           persist-credentials: false
       - name: Exact candidate
         run: |
-          test "$(git rev-parse HEAD)" = a220a85f73cd19b72ce03028c452534da2a7e1ce
-          test "$(git rev-parse HEAD^{tree})" = c7a598b4e6c74703656716f1d25893babdbc923f
+          test "$(git rev-parse HEAD)" = b9216174d0adc745f074a0412adf9257740bd7d2
+          test "$(git rev-parse HEAD^{tree})" = 66217d8da86ac75ed37c615af530f9e883896c09
           git merge-base --is-ancestor 7d8f726eeef667d16329e25bbf0b3e82ce5aadbd HEAD
       - uses: actions/setup-node@v4
         with:

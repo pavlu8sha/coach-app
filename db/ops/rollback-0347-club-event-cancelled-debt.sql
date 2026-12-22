@@ -136,12 +136,13 @@ end $body$)
       raise exception '0347 rollback requires exact installed: %',spec.signature using errcode='55000';
     end if;
     old_body:=pre_meta.body;
+    -- Restore the verified predecessor path inside this transaction before PL/pgSQL validates unqualified row types.
+    execute 'alter function ' || spec.signature || ' set search_path to public';
     ddl:=pg_catalog.replace(pg_catalog.pg_get_functiondef(f_oid),pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10));
     if length(ddl)-length(replace(ddl,old_body,''))<>length(old_body) then
       raise exception '0347 exact body occurrence drift: %',spec.signature using errcode='55000';
     end if;
     execute replace(ddl,old_body,spec.target_body);
-    execute 'alter function ' || spec.signature || ' set search_path to public';
     select p.proowner,p.proacl,pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13)||pg_catalog.chr(10),pg_catalog.chr(10)),'UTF8')),'hex') as digest
       into post_meta from pg_catalog.pg_proc p where p.oid=f_oid and p.prokind='f' and p.prolang=(select oid from pg_catalog.pg_language where lanname='plpgsql')
        and p.prosecdef and p.provolatile=spec.volatility::"char" and not p.proisstrict and not p.proretset
