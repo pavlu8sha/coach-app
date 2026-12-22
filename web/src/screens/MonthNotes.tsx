@@ -6,6 +6,7 @@ import { monthLabel, shiftMonth } from '../lib/pointsLedger';
 import { supabase } from '../lib/supabase';
 import { dirtyGuard, useDirtyGuard } from '../nav';
 import { EmptyState, ListRow, Segmented } from '../ui/components';
+import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { BackNav } from '../ui/nav';
 import { Failure, Loading } from './Message';
 
@@ -38,8 +39,8 @@ function Editor({ row, month, onSaved, onClose }: { row: Row; month: string; onS
   };
   return (
     <section className="ks-card" aria-label={row.full_name}>
-      <label htmlFor="month-note"><b style={{ overflowWrap: 'anywhere' }}>{row.full_name}</b></label>
-      <textarea id="month-note" className="ks-input" style={{ marginTop: 8 }} rows={4} maxLength={NOTE_MAX} value={text} disabled={busy} onChange={e => setText(e.target.value)} placeholder={tr('Что получилось и над чем работаем дальше')} />
+      <b aria-hidden="true" style={{ display: 'block', marginBottom: 8, overflowWrap: 'anywhere' }}>{row.full_name}</b>
+      <ExpandableTextarea label={row.full_name} hideLabel rows={4} maxLength={NOTE_MAX} value={text} readOnly={busy} onChange={setText} placeholder={tr('Что получилось и над чем работаем дальше')} />
       <div className="ks-muted">{text.length} / {NOTE_MAX}</div>
       {error && <p role="alert" className="error">{error}</p>}
       <button type="button" className="ks-btn" disabled={busy || !changed} onClick={() => void save()}>{tr('Сохранить')}</button>
