@@ -44,7 +44,8 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         ('public.trainer_link_user(uuid,integer,uuid)'),
         ('public.trainer_names()'), ('public.trainer_options()'), ('public.trainer_set_log_name(uuid,integer,text)'),
         -- 0351: только проверенная staff-проекция причин и платежей из одного снимка.
-        ('public.service_waive_state(text,uuid[],boolean,boolean)')) t(signature) where to_regprocedure(t.signature) = p.oid)
+        ('public.service_waive_state(text,uuid[],boolean,boolean)'),
+        ('public.guardian_coverage()')) t(signature) where to_regprocedure(t.signature) = p.oid)
       and p.proname not in (
         'award_bonus', 'booking_info_pending', 'booking_info_seen', 'first_wave_add', 'first_wave_friday', 'first_wave_list', 'first_wave_remove', 'booking_conflicts', 'waitlist_board', 'waitlist_claim', 'waitlist_join', 'waitlist_leave', 'waitlist_session', 'can_see_team', 'champ_guest_ids', 'cancel_link', 'child_linked', 'create_child_code', 'debtors', 'decide_link', 'delete_match',
         'erase_parent', 'export_my_data', 'group_parents', 'group_rating', 'is_admin', 'is_coach_of_group', 'is_coach_of_player',

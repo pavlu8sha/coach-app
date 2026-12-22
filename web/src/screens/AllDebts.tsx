@@ -9,11 +9,11 @@ import { gel, monthName } from './MonthPayments';
 import { useNavState } from '../nav';
 import { tr, trn } from '../i18n';
 
-/** Строка club_dues() (0286): одно открытое обязательство игрока. */
+/** Строка club_dues_home_branch() (0327): одно открытое обязательство игрока. */
 export interface DueRow {
   player_id: string; full_name: string; player_status: string; group_name: string | null;
   kind: string; ref_id: string; detail: string | null; extra: string | null; on_date: string | null; location: string | null;
-  due: number; paid: number; debt: number;
+  due: number; paid: number; debt: number; home_location: string | null;
 }
 
 /** Направления в порядке «Приема оплат». */
@@ -44,11 +44,8 @@ export function dueTitle(r: DueRow): string {
   }
 }
 
-// 0286 возвращает в location как филиалы, так и места занятий, сборов и мероприятий.
-const branchOfRow = (r: DueRow, names: readonly string[]) =>
-  (r.kind === 'sub' || r.kind === 'eq' || r.kind === 'extra' || r.kind === 'visit' || r.kind === 'own_visit')
-    ? names.find(b => b === canonicalLocation(r.location ?? '')) ?? NO_BRANCH
-    : NO_BRANCH;
+// location остается местом услуги; филиал определяется только по текущей группе, названия филиалов — из паспорта клуба.
+const branchOfRow = (r: DueRow, names: readonly string[]) => names.find(b => b === canonicalLocation(r.home_location ?? '')) ?? NO_BRANCH;
 const groupOfRow = (r: DueRow) => r.group_name ?? NO_GROUP;
 
 /** Итоги по направлениям: сумма остатка и число игроков. */
@@ -57,6 +54,29 @@ export function totalsByKind(rows: DueRow[]): { kind: string; debt: number; play
     const xs = rows.filter(r => r.kind === k);
     return { kind: k as string, debt: xs.reduce((s, r) => s + r.debt, 0), players: new Set(xs.map(r => r.player_id)).size };
   }).filter(x => x.debt > 0);
+}
+
+/** Проверяем полный снимок; отсутствие/частичный ответ не равны нулю долгов. */
+function readReport(value: unknown): DueRow[] {
+  if (!value || typeof value !== 'object') throw new Error('invalid report');
+  const { count, rows } = value as { count?: unknown; rows?: unknown };
+  if (!Array.isArray(rows) || typeof count !== 'number' || !Number.isSafeInteger(count) || count !== rows.length) throw new Error('incomplete report');
+  const keys = new Set<string>();
+  const identity = new Map<string, string>();
+  const nullableText = (x: unknown) => x === null || typeof x === 'string';
+  return rows.map(r => {
+    if (!r || typeof r.player_id !== 'string' || !r.player_id || typeof r.full_name !== 'string' || typeof r.player_status !== 'string' ||
+        typeof r.kind !== 'string' || !KINDS.some(k => k === r.kind) || typeof r.ref_id !== 'string' || !r.ref_id || !nullableText(r.group_name) || !nullableText(r.location) ||
+        !nullableText(r.home_location) || !nullableText(r.detail) || !nullableText(r.extra) || !nullableText(r.on_date) ||
+        ![r.due, r.paid, r.debt].every(n => (typeof n === 'number' || typeof n === 'string' && n.trim() !== '') && Number.isFinite(Number(n))) ||
+        Number(r.debt) <= 0) throw new Error('invalid report row');
+    const key = JSON.stringify([r.player_id, r.kind, r.ref_id]);
+    const player = JSON.stringify([r.full_name, r.player_status, r.group_name, r.home_location]);
+    if (keys.has(key) || identity.has(r.player_id) && identity.get(r.player_id) !== player) throw new Error('inconsistent report');
+    keys.add(key);
+    identity.set(r.player_id, player);
+    return { ...r, due: Number(r.due), paid: Number(r.paid), debt: Number(r.debt) };
+  });
 }
 
 // «Все долги»: все открытые долги клуба по всем направлениям в одном месте (#269, решение владельца 01.12.2026; docs/CLUB_DUES_ACCEPTANCE.md).
@@ -76,26 +96,31 @@ export default function AllDebts() {
   useEffect(() => {
     let live = true;
     void (async () => {
-      const r = await supabase.rpc('club_dues');
-      if (!live) return;
-      // ошибка загрузки — не «долгов нет»: показываем ошибку и повтор (#701)
-      if (r.error) return setError(r.error.message.includes('Could not find the function') ? tr('Сводка долгов еще не установлена в базе (миграция 0286).') : errMsg(r.error));
-      setRows(((r.data ?? []) as DueRow[]).map(x => ({ ...x, due: Number(x.due), paid: Number(x.paid), debt: Number(x.debt) })));
+      try {
+        const r = await supabase.rpc('club_dues_home_branch');
+        if (!live) return;
+        // Без 0327 не используем старый неполный ответ.
+        if (r.error) return setError(r.error.code === 'PGRST202' || r.error.message.includes('Could not find the function')
+          ? tr('Филиалы в сводке долгов еще не настроены (миграция 0327).') : errMsg(r.error));
+        setRows(readReport(r.data));
+      } catch (e) {
+        if (live) setError(errMsg(e));
+      }
     })();
     return () => { live = false; };
   }, [reload]);
 
   const shown = useMemo(() => (rows ?? []).filter(r => (!kind || r.kind === kind) && (!group || groupOfRow(r) === group) && (!branch || branchOfRow(r, branchNames) === branch)), [rows, kind, group, branch, branchNames]);
   const players = useMemo(() => {
-    const m = new Map<string, { id: string; name: string; status: string; group: string | null; debt: number; items: DueRow[] }>();
+    const m = new Map<string, { id: string; name: string; status: string; group: string | null; branch: string; debt: number; items: DueRow[] }>();
     shown.forEach(r => {
-      const p = m.get(r.player_id) ?? { id: r.player_id, name: r.full_name, status: r.player_status, group: r.group_name, debt: 0, items: [] };
+      const p = m.get(r.player_id) ?? { id: r.player_id, name: r.full_name, status: r.player_status, group: r.group_name, branch: branchOfRow(r, branchNames), debt: 0, items: [] };
       p.debt += r.debt;
       p.items.push(r);
       m.set(r.player_id, p);
     });
     return [...m.values()].sort((a, b) => b.debt - a.debt || a.name.localeCompare(b.name));
-  }, [shown]);
+  }, [shown, branchNames]);
 
   if (error) return <Failure embedded title={tr('Все долги')} text={error} onRetry={() => { setError(null); setRows(null); setReload(n => n + 1); }} />;
   if (!rows) return <Loading title={tr('Все долги')} bar />;
@@ -145,7 +170,7 @@ export default function AllDebts() {
                 <Pill tone="danger" dot>{gel(p.debt)}</Pill>
               </div>
               <div className="ks-muted" style={{ fontSize: 13 }}>
-                {[p.group ?? tr('Без группы'), tr('позиций: {n}', { n: p.items.length })].join(' · ')}
+                {[p.group ?? tr('Без группы'), p.branch === NO_BRANCH ? tr('Не определен') : p.branch, tr('позиций: {n}', { n: p.items.length })].join(' · ')}
                 {p.status !== 'active' && <> <Pill tone={statusTone(p.status)}>{statusLabel(p.status)}</Pill></>}
               </div>
               <button type="button" className="ks-btn secondary sm" style={{ marginTop: 8 }} aria-expanded={open === p.id} onClick={() => setOpen(open === p.id ? null : p.id)}>

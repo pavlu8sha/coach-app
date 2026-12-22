@@ -170,3 +170,21 @@ it('returns from the unavailable squad RPC to the existing coach group', async (
   expect(await screen.findByText('Synthetic roster player')).toBeInTheDocument();
   expect(fake.rpcCalls('coach_squad')).toEqual([{ g: 'a-group', p: null }]);
 });
+
+it('does not show an old admin debt report after changing account', async () => {
+  fake.db.users[0].is_admin = true;
+  fake.rpc.debtors = () => [];
+  let release!: (value: unknown) => void;
+  fake.rpc.club_dues_home_branch = () => new Promise(ok => { release = ok; });
+  render(<App />);
+  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Разделы' })).getByRole('button', { name: 'Оплаты' }));
+  fireEvent.click(await screen.findByRole('tab', { name: 'Должники' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Все долги' }));
+  await waitFor(() => expect(fake.rpcCalls('club_dues_home_branch')).toHaveLength(1));
+  await auth.change('SIGNED_IN', b);
+  await expectParent();
+  await act(async () => release({ count: 1, rows: [{ player_id: 'old-player', full_name: 'Synthetic debtor', player_status: 'active', group_name: 'U9', kind: 'camp', ref_id: 'old', detail: 'Synthetic camp', extra: null, on_date: '2026-12-20', location: 'Surami', due: 200, paid: 0, debt: 200, home_location: 'Isani' }] }));
+  expect(screen.queryByText('Synthetic debtor')).toBeNull();
+  expect(screen.queryByLabelText('Итого')).toBeNull();
+  expect(fake.calls.filter(c => c.kind !== 'rpc')).toHaveLength(0);
+});
