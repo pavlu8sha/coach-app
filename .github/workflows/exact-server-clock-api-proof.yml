@@ -1,0 +1,167 @@
+name: Exact server clock HTTP proof
+on:
+  push:
+    branches: [ci/887-server-clock-api-proof-20261222]
+permissions:
+  contents: read
+jobs:
+  exact-api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: b69cec63f3d9e731a118474c40ac8538504abb96
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Check exact candidate
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = b69cec63f3d9e731a118474c40ac8538504abb96
+          test "$(git rev-parse HEAD^{tree})" = febfe494397fae31ae6d7abd78ea741dae75f9d8
+      - name: Local disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-contrib postgresql-*-pgtap
+          sudo systemctl start postgresql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create role runner superuser login"
+      - name: Exact 0358 old-schema and PostgREST ACL
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PGHOST=/var/run/postgresql PGUSER=runner
+          DB="clock_api_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}"
+          NAME="clock-api-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          PORT=3108
+          IMAGE='ghcr.io/postgrest/postgrest:v16.8-linux-amd64@sha256:5098cf05ce4a0fbbccff855f8d3c05238187db1698267e5d8af0281e24533337'
+          JWT_SECRET='synthetic-ci-only-clock-proof-secret-0123456789'
+          export JWT_SECRET
+          BASE="http://127.0.0.1:$PORT"
+          tmp="$(mktemp -d)"
+          cleanup() {
+            docker rm -f "$NAME" >/dev/null 2>&1 || true
+            dropdb --if-exists "$DB" >/dev/null 2>&1 || true
+            rm -rf "$tmp"
+          }
+          trap cleanup EXIT
+          createdb "$DB"
+          sql() { psql -XqAt -v ON_ERROR_STOP=1 -d "$DB" "$@"; }
+          sql -f db/tests/setup_local.sql >/dev/null
+          for f in db/migrations/*.sql; do
+            if [[ "$f" != db/migrations/0358_server_now.sql ]]; then
+              sql -f "$f" >"$tmp/migrate" 2>&1 || { echo "Failed migration: $f"; cat "$tmp/migrate"; exit 1; }
+            fi
+          done
+          sql <<'SQL'
+          create role clock_api_authenticator login noinherit password 'synthetic-ci-clock-only';
+          grant anon, authenticated, service_role to clock_api_authenticator;
+          grant usage on schema public to service_role;
+          alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+          insert into public.clubs(id,name) values
+            ('00000000-0000-0000-0000-000000035801','Synthetic A'),
+            ('00000000-0000-0000-0000-000000035802','Synthetic B');
+          insert into public.users(id,telegram_id,display_name,is_admin,club_id,chosen_role) values
+            ('00000000-0000-0000-0000-000000035811',35811,'Synthetic A',false,'00000000-0000-0000-0000-000000035801','coach'),
+            ('00000000-0000-0000-0000-000000035812',35812,'Synthetic B',false,'00000000-0000-0000-0000-000000035802','parent');
+          SQL
+          test "$(sql -c "select to_regprocedure('public.server_now()') is null")" = t
+          preflight() { sql -f db/ops/preflight.sql | awk -F'|' '$1=="0358_server_now" { print $3 }'; }
+          test "$(preflight)" = NOT_APPLIED
+          membership() { sql -c "select jsonb_agg(jsonb_build_array(id,club_id,chosen_role) order by id) from public.users where id in ('00000000-0000-0000-0000-000000035811','00000000-0000-0000-0000-000000035812')"; }
+          memberships_before="$(membership)"
+          payments_before="$(sql -c 'select count(*) from public.service_payments')"
+          # Tokens are temporary synthetic credentials, never printed or uploaded.
+          token() {
+            ROLE="$1" SUBJECT="$2" python3 - <<'PY'
+          import base64, hashlib, hmac, json, os, time
+          def enc(b):
+              return base64.urlsafe_b64encode(b).decode().rstrip('=')
+          header=enc(json.dumps({'alg':'HS256','typ':'JWT'},separators=(',',':')).encode())
+          payload=enc(json.dumps({'role':os.environ['ROLE'],'sub':os.environ['SUBJECT'],'exp':int(time.time())+1200},separators=(',',':')).encode())
+          msg=(header+'.'+payload).encode()
+          print(msg.decode()+'.'+enc(hmac.new(os.environ['JWT_SECRET'].encode(),msg,hashlib.sha256).digest()))
+          PY
+          }
+          A="$(token authenticated 00000000-0000-0000-0000-000000035811)"
+          B="$(token authenticated 00000000-0000-0000-0000-000000035812)"
+          S="$(token service_role 00000000-0000-0000-0000-000000035813)"
+          start_api() {
+            docker run --rm --detach --name "$NAME" --network host \
+              -e PGRST_DB_URI="postgres://clock_api_authenticator:synthetic-ci-clock-only@127.0.0.1:5432/$DB" \
+              -e PGRST_DB_SCHEMAS=public -e PGRST_DB_ANON_ROLE=anon \
+              -e PGRST_JWT_SECRET="$JWT_SECRET" -e PGRST_SERVER_HOST=127.0.0.1 \
+              -e PGRST_SERVER_PORT="$PORT" "$IMAGE" >/dev/null
+            local ready=0
+            for _ in $(seq 1 60); do
+              if curl -fsS --connect-timeout 1 --max-time 2 "$BASE/" >/dev/null 2>&1; then ready=1; break; fi
+              sleep 1
+            done
+            if [[ "$ready" != 1 ]]; then docker logs "$NAME"; exit 1; fi
+          }
+          stop_api() { docker rm -f "$NAME" >/dev/null; }
+          rpc() {
+            local jwt=$1 name=$2
+            local args=()
+            [[ "$jwt" == "-" ]] || args=(-H "Authorization: Bearer $jwt")
+            curl -sS --connect-timeout 2 --max-time 10 -o "$tmp/$name.json" -w '%{http_code}' \
+              -X POST -H 'Content-Type: application/json' "${args[@]}" -d '{}' "$BASE/rpc/server_now"
+          }
+          expect_error() {
+            local jwt=$1 name=$2 code=$3
+            local http
+            http="$(rpc "$jwt" "$name")"
+            case "$code:$http" in PGRST202:404|42501:401|42501:403) ;; *) echo "Unexpected $name HTTP $http"; cat "$tmp/$name.json"; exit 1 ;; esac
+            python3 - "$tmp/$name.json" "$code" <<'PY'
+          import json,sys
+          obj=json.load(open(sys.argv[1]))
+          assert isinstance(obj,dict) and obj.get('code')==sys.argv[2],obj
+          PY
+            echo "$name: HTTP $http $code"
+          }
+          start_api
+          expect_error "$A" old_schema PGRST202
+          stop_api
+          # Install only the proposed migration, after broad default grants.
+          sql -f db/migrations/0358_server_now.sql >/dev/null
+          test "$(preflight)" = APPLIED
+          test "$(sql -c "select has_function_privilege('authenticated','public.server_now()','execute') and not has_function_privilege('anon','public.server_now()','execute') and not has_function_privilege('service_role','public.server_now()','execute')")" = t
+          start_api
+          expect_error - anon 42501
+          expect_error "$S" service 42501
+          test "$(rpc "$A" coach_clock)" = 200
+          sleep 0.2
+          test "$(rpc "$B" parent_clock)" = 200
+          sleep 0.2
+          test "$(rpc "$A" coach_clock_again)" = 200
+          python3 - "$tmp" <<'PY'
+          import datetime,json,pathlib,sys
+          root=pathlib.Path(sys.argv[1])
+          def instant(name):
+              value=json.loads((root/(name+'.json')).read_text())
+              assert isinstance(value,str) and 'T' in value,value
+              result=datetime.datetime.fromisoformat(value.replace('Z','+00:00'))
+              assert result.tzinfo is not None
+              assert abs((datetime.datetime.now(datetime.timezone.utc)-result).total_seconds()) < 10,result
+              return result
+          a,b,a2=map(instant,['coach_clock','parent_clock','coach_clock_again'])
+          assert a < b < a2,(a,b,a2)
+          print('Two distinct synthetic club actors receive only advancing scalar UTC instants.')
+          PY
+          test "$(membership)" = "$memberships_before"
+          test "$(sql -c 'select count(*) from public.service_payments')" = "$payments_before"
+          stop_api
+          sql -f db/ops/rollback-0358-server-now.sql >/dev/null
+          test "$(preflight)" = NOT_APPLIED
+          start_api
+          expect_error "$A" rollback_schema PGRST202
+          stop_api
+          sql -f db/migrations/0358_server_now.sql >/dev/null
+          test "$(preflight)" = APPLIED
+          start_api
+          test "$(rpc "$A" reapplied_clock)" = 200
+          expect_error - reapplied_anon 42501
+          expect_error "$S" reapplied_service 42501
+          test "$(membership)" = "$memberships_before"
+          test "$(sql -c 'select count(*) from public.service_payments')" = "$payments_before"
+          echo 'PASS exact 0358 PostgREST old schema, apply, ACL, rollback, reapply; no business-row mutation.'
