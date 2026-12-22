@@ -1,10 +1,10 @@
 {
   "contracts": {
-    "public.coach_today_week_matches(text)": {
+    "public.booking_weekend_preview()": {
       "roles": [
         "authenticated"
       ],
-      "test": "coach_today_week_matches_test.sql"
+      "test": "rls_booking_weekend_preview_test.sql"
     }
   },
   "exceptions": []
