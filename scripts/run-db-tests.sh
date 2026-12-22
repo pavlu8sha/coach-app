@@ -1779,6 +1779,19 @@ if [ "$(st385 0394_public_card_color)" = APPLIED ] \
    && ! printf '%s\n' "$out394" | grep '^not ok' >/dev/null && printf '%s\n' "$out394" | grep '^ok' >/dev/null; then
   echo "ok - rollback 0394 убрал функцию, повторное применение дает APPLIED и тест проходит"
 else echo "${out394:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0394 не отработал"; fail=1; fi
+# Откат 0389 (фото в публичной ссылке) на той же базе: колонки и функции нет, ссылка (0283) и цвет (0394) на месте; применение повторяется.
+echo "== rollback 0389 (db/ops/rollback-0389-player-card-link-photo.sql)"
+if [ "$(st385 0389_player_card_link_photo)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb385" -f db/ops/rollback-0389-player-card-link-photo.sql >/dev/null 2>&1 \
+   && [ "$(st385 0389_player_card_link_photo)" = NOT_APPLIED ] && [ "$(st385 0283_player_card_link_theme)" = APPLIED ] \
+   && [ "$(st385 0394_public_card_color)" = APPLIED ] \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb385" -f db/migrations/0389_player_card_link_photo.sql >/dev/null 2>&1 \
+   && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb385" -f db/migrations/0389_player_card_link_photo.sql >/dev/null 2>&1 \
+   && [ "$(st385 0389_player_card_link_photo)" = APPLIED ] \
+   && out389=$($PSQL -q -At -v ON_ERROR_STOP=1 -d "$rb385" -f db/tests/rls_player_card_link_photo_test.sql 2>&1) \
+   && ! printf '%s\n' "$out389" | grep '^not ok' >/dev/null && printf '%s\n' "$out389" | grep '^ok' >/dev/null; then
+  echo "ok - rollback 0389 убрал фото из ссылки, повторное применение дает APPLIED и тест проходит"
+else echo "${out389:-}" | grep -E '^not ok|ERROR' || true; echo "not ok - rollback 0389 не отработал"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb385"
 # 0390 («Не придем»): на базе без неё строка NOT_APPLIED; откат убирает функции, но оставляет предупреждения; повторное применение дает APPLIED.
 preflight_partial "без 0390, 0391 и 0392" '0390_training_absences|0391_missed_trainings|0392_child_month' 0390_training_absences 0391_missed_trainings 0392_child_month

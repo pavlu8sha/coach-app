@@ -91,7 +91,7 @@ describe('публичная ссылка: выпуск', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Создать' }));
     const addr = (await screen.findByTestId('card-link-url'));
     expect(addr.textContent).toBe(`${window.location.origin}/card#${TOK}`);
-    expect(fake.rpcCalls('player_card_link_create')).toEqual([{ p: 'p1', fields: { first_name: true, last_name: false, position: false, number: false, group: false, birth_year: false, photo: false } }]);
+    expect(fake.rpcCalls('player_card_link_create')).toEqual([{ p: 'p1', fields: { first_name: true, last_name: false, position: false, number: false, group: false, birth_year: false } }]);
     fireEvent.click(screen.getByRole('button', { name: 'Копировать' }));
     await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledWith(`${window.location.origin}/card#${TOK}`));
   });
@@ -186,7 +186,7 @@ describe('публичная ссылка: управление', () => {
     open();
     fireEvent.click(await screen.findByRole('checkbox', { name: 'В ссылке: Номер' }));
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить поля' }));
-    await waitFor(() => expect(fake.rpcCalls('player_card_link_set')).toEqual([{ p: 'p1', fields: { first_name: true, last_name: false, position: true, number: true, group: false, birth_year: false, photo: false } }]));
+    await waitFor(() => expect(fake.rpcCalls('player_card_link_set')).toEqual([{ p: 'p1', fields: { first_name: true, last_name: false, position: true, number: true, group: false, birth_year: false } }]));
     await waitFor(() => expect(screen.getByRole('checkbox', { name: 'В ссылке: Номер' })).not.toBeChecked()); // после сохранения поля перечитаны с сервера
     ['Имя', 'Позиция'].forEach(n => fireEvent.click(screen.getByRole('checkbox', { name: `В ссылке: ${n}` })));
     expect(screen.getByRole('button', { name: 'Сохранить поля' })).toBeDisabled();
@@ -259,6 +259,6 @@ describe('публичная ссылка: стиль и фамилия (0283)',
     expect((box as HTMLInputElement).checked).toBe(false);
     fireEvent.click(box);
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить поля' }));
-    await waitFor(() => expect(fake.rpcCalls('player_card_link_set')).toEqual([{ p: 'p1', fields: { first_name: true, last_name: true, position: false, number: false, group: false, birth_year: false, photo: false } }]));
+    await waitFor(() => expect(fake.rpcCalls('player_card_link_set')).toEqual([{ p: 'p1', fields: { first_name: true, last_name: true, position: false, number: false, group: false, birth_year: false } }]));
   });
 });

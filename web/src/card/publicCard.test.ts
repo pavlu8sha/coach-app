@@ -96,8 +96,8 @@ describe('публичная карточка', () => {
     expect(t).toContain('U10-A');
     expect(t).toContain('Номер 10');
     expect(t).toContain('Год рождения 2016');
-    // второй вызов отдает только цвет клуба (0394)
-    expect(calls.map(c => c.url)).toEqual(['http://fake.supabase/rest/v1/rpc/public_player_card', 'http://fake.supabase/rest/v1/rpc/public_card_color']);
+    // дополнения: только цвет клуба (0394) и фото, если родитель его включил (0389)
+    expect(calls.map(c => c.url)).toEqual(['http://fake.supabase/rest/v1/rpc/public_player_card', 'http://fake.supabase/rest/v1/rpc/public_card_color', 'http://fake.supabase/rest/v1/rpc/public_card_photo']);
     for (const c of calls) {
       expect(JSON.parse(String(c.init.body))).toEqual({ tok: TOK });
       expect(c.init.cache).toBe('no-store');
@@ -206,31 +206,25 @@ describe('публичная карточка: цвет клуба (0394, Ц22)'
 
 describe('публичная карточка: фото ребенка (0389)', () => {
   const JPEG = '/9j/4AAQSkZJRg==';
+  const drawn = async (answer: () => Promise<Response>, broken = false) => {
+    const urls: (string | null)[] = [];
+    vi.spyOn(card, 'drawCard').mockImplementation(async (_m, u) => { urls.push(u ?? null); if (u && broken) throw new Error('photo'); return document.createElement('canvas'); });
+    vi.stubGlobal('fetch', vi.fn((url: string) => (url.endsWith('/public_card_photo') ? answer() : Promise.resolve(new Response(url.endsWith('/public_card_color') ? 'null' : JSON.stringify({ first_name: 'Аня' }), { status: 200 })))));
+    const root = mount('/card', `#${TOK}`);
+    await waitFor(() => expect(root.querySelector('canvas.pcard')).not.toBeNull());
+    return urls;
+  };
+  const ok = (v: unknown) => async () => new Response(JSON.stringify(v), { status: 200 });
   it('фото с сервера рисуется на карточке', async () => {
-    const urls: (string | null)[] = [];
-    vi.spyOn(card, 'drawCard').mockImplementation(async (_m, u) => { urls.push(u ?? null); return document.createElement('canvas'); });
-    api({ first_name: 'Аня', photo: JPEG });
-    mount('/card', `#${TOK}`);
-    await waitFor(() => expect(urls).toEqual([`data:image/jpeg;base64,${JPEG}`]));
+    expect(await drawn(ok(JPEG))).toEqual([`data:image/jpeg;base64,${JPEG}`]);
   });
-  it('без фото в ответе карточка рисуется без фото', async () => {
-    const urls: (string | null)[] = [];
-    vi.spyOn(card, 'drawCard').mockImplementation(async (_m, u) => { urls.push(u ?? null); return document.createElement('canvas'); });
-    api({ first_name: 'Аня' });
-    mount('/card', `#${TOK}`);
-    await waitFor(() => expect(urls).toEqual([null]));
+  it('фото выключено, миграция не применена, сбой сети, не base64: карточка без фото', async () => {
+    expect(await drawn(ok(null))).toEqual([null]);
+    expect(await drawn(async () => new Response('{"code":"PGRST202"}', { status: 404 }))).toEqual([null]);
+    expect(await drawn(async () => { throw new Error('net'); })).toEqual([null]);
+    expect(await drawn(ok('javascript:alert(1)'))).toEqual([null]);
   });
   it('фото не открылось: карточка рисуется без фото', async () => {
-    const urls: (string | null)[] = [];
-    vi.spyOn(card, 'drawCard').mockImplementation(async (_m, u) => { urls.push(u ?? null); if (u) throw new Error('photo'); return document.createElement('canvas'); });
-    api({ first_name: 'Аня', photo: JPEG });
-    const root = mount('/card', `#${TOK}`);
-    await waitFor(() => expect(root.querySelector('canvas')).not.toBeNull());
-    expect(urls).toEqual([`data:image/jpeg;base64,${JPEG}`, null]);
-  });
-  it('фото не в виде base64 не принимается', async () => {
-    api({ first_name: 'Аня', photo: 'javascript:alert(1)' });
-    const root = mount('/card', `#${TOK}`);
-    await waitFor(() => expect(root.textContent).toContain('Ответ сервера не распознан'));
+    expect(await drawn(ok(JPEG), true)).toEqual([`data:image/jpeg;base64,${JPEG}`, null]);
   });
 });

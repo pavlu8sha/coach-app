@@ -1,7 +1,7 @@
 -- pgTAP: фото ребенка в публичной ссылке на карточку только по настройке родителя (миграция 0389).
 begin;
 create extension if not exists pgtap;
-select plan(10);
+select plan(17);
 
 create function tx(n int) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-' || lpad(to_hex(n), 12, '0'))::uuid $$;
 create function as_user(uid uuid) returns void language plpgsql as $$
@@ -27,13 +27,13 @@ select as_user(tx(21));
 select set_config('pc.tok', player_card_link_create(tx(31), '{"first_name": true}'), true);
 select is(player_card_link_get(tx(31)) -> 'fields' ->> 'photo', 'false', 'по умолчанию фото выключено');
 select as_anon();
-select is(public_player_card(current_setting('pc.tok')) ? 'photo', false, 'гость не видит фото, пока родитель не включил');
+select is(public_card_photo(current_setting('pc.tok')), null, 'гость не видит фото, пока родитель не включил');
 
 select as_user(tx(21));
 select lives_ok($$select player_card_link_set(tx(31), '{"first_name": true, "photo": true}')$$, 'родитель включает фото');
 select is(player_card_link_get(tx(31)) -> 'fields' ->> 'photo', 'true', 'родитель видит фото включенным');
 select as_anon();
-select is(public_player_card(current_setting('pc.tok')) ->> 'photo', '/9j/4AAQSkZJRg==', 'гость получает фото после включения');
+select is(public_card_photo(current_setting('pc.tok')), '/9j/4AAQSkZJRg==', 'гость получает фото после включения');
 select is(public_player_card(current_setting('pc.tok')) ->> 'first_name', 'Альфа', 'остальные поля на месте');
 select throws_ok($$select * from player_photos$$, '42501', null, 'таблица фото гостю по-прежнему закрыта');
 
@@ -41,8 +41,25 @@ select as_user(tx(21));
 select lives_ok($$select player_card_link_set(tx(31), '{"photo": true}')$$, 'одного фото достаточно для ссылки');
 select lives_ok($$select player_card_link_set(tx(31), '{"first_name": true, "photo": false}')$$, 'родитель выключает фото');
 select as_anon();
-select is(public_player_card(current_setting('pc.tok')) ? 'photo', false, 'после выключения гость фото не видит');
+select is(public_card_photo(current_setting('pc.tok')), null, 'после выключения гость фото не видит');
+select is(public_card_photo(v), null, 'неизвестная ссылка: фото нет') from unnest(array['', repeat('0', 64)]) v;
 
+-- Ссылка с включенным фото перестает отдавать его, когда сама карточка закрыта.
+select as_user(tx(21));
+select player_card_link_set(tx(31), '{"first_name": true, "photo": true}');
 reset role;
+update players set status = 'inactive' where id = tx(31);
+select as_anon();
+select is(public_card_photo(current_setting('pc.tok')), null, 'игрок не активен: фото нет');
+reset role;
+update players set status = 'active' where id = tx(31);
+update player_card_links set revoked_at = now() where player_id = tx(31);
+select as_anon();
+select is(public_card_photo(current_setting('pc.tok')), null, 'ссылка отключена: фото нет');
+reset role;
+select ok(has_function_privilege('anon', 'public.public_card_photo(text)', 'execute') and not has_function_privilege('service_role', 'public.public_card_photo(text)', 'execute'), 'права: гость читает, лишнее право снято');
+select ok((select prosecdef and proconfig = array['search_path=""'] from pg_proc where oid = to_regprocedure('public.public_card_photo(text)')), 'путь поиска закрыт');
+select ok(public_player_card is not null, 'public_player_card не пересоздается: название клуба из 0387 на месте') from (select prosrc like '%0387%' or null as public_player_card from pg_proc where oid = to_regprocedure('public.public_player_card(text)')) x;
+
 select * from finish();
 rollback;

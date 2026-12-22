@@ -56,29 +56,6 @@ begin
     'first_name', l.show_first_name, 'last_name', l.show_last_name, 'position', l.show_position, 'number', l.show_number, 'group', l.show_group, 'birth_year', l.show_birth_year));
 end $$;
 
-create or replace function public_player_card(tok text) returns jsonb
-language plpgsql stable security definer set search_path = public, pg_temp as $$
-declare l player_card_links; pl players; pr player_profiles; gname text; d date; res jsonb;
-begin
-  if tok is null or length(tok) < 24 or length(tok) > 200 then return null; end if;
-  select * into l from player_card_links where token_hash = sha256(convert_to(tok, 'UTF8')) and revoked_at is null;
-  if not found then return null; end if;
-  select * into pl from players where id = l.player_id and status = 'active';
-  if not found then return null; end if;
-  if not exists (select 1 from player_guardians g where g.player_id = pl.id and parent_access_ok(g.user_id, pl.id)) then return null; end if;
-  select * into pr from player_profiles where player_id = pl.id;
-  select g.name into gname from groups g where g.id = pl.group_id;
-  d := tbilisi_day(now());
-  res := jsonb_build_object('theme', l.theme);
-  if l.show_first_name and pr.first_name is not null then res := res || jsonb_build_object('first_name', pr.first_name); end if;
-  if l.show_last_name and pr.last_name is not null then res := res || jsonb_build_object('last_name', pr.last_name); end if;
-  if l.show_position and pr.primary_position is not null then res := res || jsonb_build_object('position', pr.primary_position); end if;
-  if l.show_number and pr.jersey_number is not null and pr.jersey_team is not distinct from player_team_of(pl.id)
-     and pr.jersey_season_start = current_season_start(d) then res := res || jsonb_build_object('number', pr.jersey_number); end if;
-  if l.show_group and gname is not null then res := res || jsonb_build_object('group', gname); end if;
-  if l.show_birth_year and pl.birth_date is not null then res := res || jsonb_build_object('birth_year', extract(year from pl.birth_date)::int); end if;
-  return res;
-end $$;
-
+drop function if exists public.public_card_photo(text);
 alter table player_card_links drop column if exists show_photo;
 commit;
