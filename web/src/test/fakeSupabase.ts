@@ -122,6 +122,8 @@ function query(table: string): any {
       return (held ? held.promise.then(r => { heldError = r?.error; return go(); }) : go()).then(res, rej);
     },
   };
+  q.setHeader = () => q;
+  q.abortSignal = () => q;
   q.select = (_columns?: string, options?: { count?: string }) => { exactCount = options?.count === 'exact'; if (op === 'insert' || op === 'update' || op === 'upsert') returning = true; return q; };
   q.insert = (p: any) => ((op = 'insert'), (payload = p), q);
   q.upsert = (p: any) => ((op = 'upsert'), (payload = p), q);

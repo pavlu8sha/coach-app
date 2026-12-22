@@ -1,4 +1,6 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { CashTestScope } from '../test/cashScope';
+import { act, cleanup, fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { resetDetachedNav } from '../nav';
 import { today } from '../lib/coach';
@@ -8,6 +10,8 @@ import { fake, supabase } from '../test/fakeSupabase';
 import { failNth } from '../test/failNth';
 import CashDesk, { PlayerDues } from './CashDesk';
 import { monthIso, nextMonth } from './MonthPayments';
+
+const render = (ui: ReactNode) => rtlRender(ui, { wrapper: CashTestScope });
 
 // Дата зафиксирована в середине месяца: в первый день месяца платеж «за месяц» совпадал с сегодняшним, и тесты падали (1 ноября).
 vi.useFakeTimers({ toFake: ['Date'] });
