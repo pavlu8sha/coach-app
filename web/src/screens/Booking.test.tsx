@@ -745,3 +745,25 @@ it('после смены аккаунта запоздалый ответ пр�
   fireEvent.click(screen.getByRole('button', { name: 'Записать: Боря' }));
   await waitFor(() => expect(fake.rpcCalls('booking_signup')).toEqual([{ k: 'individual', s: 's1', p: 'p2' }]));
 });
+
+
+it('сохраняет очередь после смены группы выбранного ребенка, разрешает только выход (#1264)', async () => {
+  fake.rpc.my_children = () => [{ player_id: 'p1', full_name: 'Аня' }, { player_id: 'p2', full_name: 'Боря' }];
+  const target = { ...board()[0], kind: 'extra', eligible: ['p1'] };
+  fake.rpc.booking_board = () => [target];
+  let waiting = true;
+  fake.rpc.waitlist_board = () => waiting ? [{ kind: 'extra', session_id: 's1', player_id: 'p2', pos: 1, total: 1, offer: true }] : [];
+  fake.rpc.waitlist_leave = () => { waiting = false; return null; };
+  render(<Booking />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Боря' }));
+  expect(screen.getByText('В очереди: 1 из 1')).toBeInTheDocument();
+  expect(screen.queryByText('Есть место')).toBeNull();
+  expect(screen.queryByRole('button', { name: /Занять место|Записать:|Встать в очередь/ })).toBeNull();
+  expect(screen.getByText(/Эта тренировка не для группы ребенка/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Выйти из очереди: Боря' }));
+  expect(await screen.findByText('Для этого ребенка пока нет доступных занятий.')).toBeInTheDocument();
+  expect(fake.rpcCalls('waitlist_leave')).toEqual([{ k: 'extra', s: 's1', p: 'p2' }]);
+  expect(fake.rpcCalls('waitlist_claim')).toEqual([]);
+  expect(fake.rpcCalls('booking_signup')).toEqual([]);
+  expect(fake.rpcCalls('waitlist_join')).toEqual([]);
+});

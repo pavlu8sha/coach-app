@@ -223,7 +223,8 @@ export default function Booking() {
   );
   const visibleKids = (kids ?? []).filter(k => !child || k.id === child);
   const rows = boardRows.filter(r => !kids || !child || !r.eligible || r.eligible.includes(child)
-    || r.mine.some(m => m.player_id === child));
+    || r.mine.some(m => m.player_id === child)
+    || waits?.some(w => w.kind === r.kind && w.session_id === r.session_id && w.player_id === child));
   const picked = rows.find(r => rowKey(r) === selected) ?? rows[0];
   return (
     <>
@@ -302,25 +303,28 @@ export default function Booking() {
             )}
             {visibleKids.map(k => {
               const mine = r.mine.find(m => m.player_id === k.id);
+              const eligible = !r.eligible || r.eligible.includes(k.id);
               return mine ? (
                 <div key={k.id} style={{ marginTop: 8 }}>
                   <div className="ks-line"><span>{k.name}</span>{mine.waived ? <Pill tone="success">{tr('Без оплаты')}</Pill> : mine.paid ? <Pill tone="success">{tr('Оплачено')}</Pill> : <Pill tone="warning">{tr('Не оплачено {x}', { x: gel(mine.amount) })}</Pill>}</div>
                   <button type="button" className="ks-btn secondary" style={{ marginTop: 6 }} disabled={busy !== null || loading} onClick={() => void act('booking_cancel', r, k)}>{tr('Отменить запись: {name}', { name: k.name })}</button>
                   {mine.paid && !mine.waived && <p className="ks-muted" style={{ fontSize: 13, margin: '4px 0 0' }}>{tr('Оплата сохранится: администратор решит, оставить ее клубу, перенести на другое занятие или вернуть.')}</p>}
                 </div>
-              ) : r.eligible && !r.eligible.includes(k.id) ? null : (() => {
+              ) : (() => {
                 if (waits === null) return null; // очередь неизвестна: не предполагаем, что ребенка в ней нет
                 const w = waits.find(x => x.kind === r.kind && x.session_id === r.session_id && x.player_id === k.id);
                 if (w) {
                   return (
                     <div key={k.id} style={{ marginTop: 8 }}>
-                      <div className="ks-line"><span>{k.name}</span><Pill tone={w.offer ? 'success' : 'neutral'}>{w.offer ? tr('Есть место') : tr('В очереди: {pos} из {total}', { pos: w.pos, total: w.total })}</Pill></div>
-                      {w.offer && <button type="button" className="ks-btn" style={{ marginTop: 6 }} disabled={busy !== null || loading} onClick={() => void act('waitlist_claim', r, k)}>{tr('Занять место: {name}', { name: k.name })}</button>}
+                      <div className="ks-line"><span>{k.name}</span><Pill tone={w.offer && eligible ? 'success' : 'neutral'}>{w.offer && eligible ? tr('Есть место') : tr('В очереди: {pos} из {total}', { pos: w.pos, total: w.total })}</Pill></div>
+                      {w.offer && eligible && <button type="button" className="ks-btn" style={{ marginTop: 6 }} disabled={busy !== null || loading} onClick={() => void act('waitlist_claim', r, k)}>{tr('Занять место: {name}', { name: k.name })}</button>}
                       <button type="button" className="ks-btn secondary" style={{ marginTop: 6 }} disabled={busy !== null || loading} onClick={() => void act('waitlist_leave', r, k)}>{tr('Выйти из очереди: {name}', { name: k.name })}</button>
-                      {!w.offer && <p className="ks-muted" style={{ fontSize: 13, margin: '4px 0 0' }}>{tr('Когда место освободится, уведомление получат все из очереди. Место достанется тому, кто подтвердит первым, до начала занятия.')}</p>}
+                      {!eligible && <p className="ks-muted" style={{ fontSize: 13, margin: '4px 0 0' }}>{tr('Эта тренировка не для группы ребенка. Если нужно записаться, напишите администратору.')}</p>}
+                      {eligible && !w.offer && <p className="ks-muted" style={{ fontSize: 13, margin: '4px 0 0' }}>{tr('Когда место освободится, уведомление получат все из очереди. Место достанется тому, кто подтвердит первым, до начала занятия.')}</p>}
                     </div>
                   );
                 }
+                if (!eligible) return null;
                 return left === 0
                   ? <button key={k.id} type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy !== null || loading} onClick={() => void act('waitlist_join', r, k)}>{tr('Встать в очередь: {name}', { name: k.name })}</button>
                   : clash?.key === actionKey(r, k) ? (
