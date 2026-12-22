@@ -1,9 +1,10 @@
+import { SectionTabs } from '../ui/SectionTabs';
 import { useEffect, useState } from 'react';
 import { locale, tr } from '../i18n';
 import { canonicalLocation } from '../lib/branches';
 import { supabase } from '../lib/supabase';
 import { useNavState } from '../nav';
-import { ChevronSvg, EmptyState, Pill, Segmented } from '../ui/components';
+import { ChevronSvg, EmptyState, Pill } from '../ui/components';
 import { Failure, Loading } from './Message';
 import Schedule from './Schedule';
 
@@ -119,11 +120,16 @@ export function ChildCalendar() {
 export default function ChildSchedule() {
   const [tab, setTab] = useNavState<'calendar' | 'groups'>('childcal.tab', 'calendar', { persist: { kind: 'enum', values: ['calendar', 'groups'] } });
   return <>
-    <header className="ks-ps-head">
-      <h1>{tab === 'calendar' ? tr('Мой календарь') : tr('Группы')}</h1>
-      <Segmented label={tr('Раздел расписания')} value={tab} onChange={setTab}
-        items={[{ value: 'calendar', label: tr('Календарь') }, { value: 'groups', label: tr('Группы') }]} />
-    </header>
-    {tab === 'calendar' ? <ChildCalendar /> : <Schedule all editable={false} heading={false} />}
+    <SectionTabs label={tr('Раздел расписания')} value={tab} onChange={setTab}
+      items={[{ value: 'calendar', label: tr('Календарь') }, { value: 'groups', label: tr('Группы') }]}
+        header={tabs => (
+        <header className="ks-ps-head">
+          <h1>{tab === 'calendar' ? tr('Мой календарь') : tr('Группы')}</h1>
+          {tabs}
+        </header>
+        )}
+      >
+      {tab === 'calendar' ? <ChildCalendar /> : <Schedule all editable={false} heading={false} />}
+    </SectionTabs>
   </>;
 }

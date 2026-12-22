@@ -156,3 +156,119 @@ test('генератор отказывает при отсутствующем 
     assert.match(garbage.stderr, /нет строк/);
   });
 });
+
+test('#914: BOM в начале файла миграции не попадает в середину пакета', { skip: !hasBash }, () => withStatusDir(dir => {
+  const withBom = migrations.filter(f => fs.readFileSync(path.join(ROOT, 'db/migrations', f)).subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf])));
+  assert.ok(withBom.length > 0, 'ожидалась хотя бы одна миграция с BOM (0119)');
+  const start = withBom[0].slice(0, 4);
+  const r = runBundle([start, writeStatusFile(dir, statusesFor(start))]);
+  assert.equal(r.status, 0, r.stderr);
+  const lines = r.stdout.split('\n');
+  assert.equal(lines.filter(l => l.startsWith('\ufeff')).length, 0, 'строка пакета начинается с BOM: PostgreSQL даст syntax error');
+}));
+
+for (const [format, prefix] of [['psql', '  '], ['Markdown', '  | ']]) {
+  test('#1207: ' + format + ' дает тот же SQL, что TSV', { skip: !hasBash }, () => {
+    withStatusDir(dir => {
+      const rows = statusesFor(from);
+      const file = writeStatusFile(dir, rows);
+      const reference = runBundle([from, file]);
+      assert.equal(reference.status, 0, reference.stderr);
+      const lines = [
+        prefix + 'migration | applied | status | note |',
+        format === 'psql' ? '----------+---------+--------+-----' : '|:---|:---:|---:|---|',
+        ...rows.map(([name, status]) => prefix + name.padEnd(60) + ' | ' +
+          (status === 'APPLIED' ? 'true ' : 'f    ') + ' | ' + status.padEnd(14) + ' | UNKNOWN |'),
+        '(' + rows.length + ' rows)',
+      ];
+      fs.writeFileSync(file, lines.join('\r\n'));
+      const result = runBundle([from, file]);
+      assert.equal(result.status, 0, result.stderr);
+      assert.ok(result.stdout === reference.stdout);
+    });
+  });
+
+  test('#1207: ' + format + ' не скрывает опасные статусы и не читает note вместо status', { skip: !hasBash }, () => {
+    withStatusDir(dir => {
+      const file = path.join(dir, 'table.txt');
+      const lines = statusesFor(from).map(([name, status]) => prefix + name + ' | f | ' + status + ' | |');
+      const name = migrations.at(-1);
+      for (const last of ['APPLIED', 'SUPERSEDED', 'UNKNOWN', '', 'NOT_APPLIED_EXTRA']) {
+        const row = prefix + name + ' | f | ' + last + ' | NOT_APPLIED |';
+        fs.writeFileSync(file, [...lines.slice(0, -1), row].join('\n'));
+        const result = runBundle([from, file]);
+        assert.notEqual(result.status, 0, last);
+        assert.equal(result.stdout, '');
+      }
+      fs.writeFileSync(file, [...lines, name + ',true,APPLIED,'].join('\n'));
+      const conflict = runBundle([from, file]);
+      assert.equal(conflict.status, 2);
+      assert.match(conflict.stderr, /Противоречивые/);
+      assert.equal(conflict.stdout, '');
+    });
+  });
+}
+
+test('#1207: поврежденная строка статуса блокирует пакет даже при корректном дубликате', { skip: !hasBash }, () => {
+  withStatusDir(dir => {
+    const name = migrations.at(-1);
+    const file = writeStatusFile(dir, statusesFor(from));
+    const good = fs.readFileSync(file, 'utf8');
+    for (const bad of [
+      `| ${name} | f | NOT_APPLIED_EXTRA | APPLIED |`,
+      `| ${name} | NOT_APPLIED | APPLIED | note |`,
+      `| ${name} | NOT_APPLIED |`,
+      `${name}|f||NOT_APPLIED`,
+      `${name}\tfalse\t\tNOT_APPLIED`,
+      `${name},false,,NOT_APPLIED`,
+    ]) {
+      fs.writeFileSync(file, good + bad); // без финального перевода строки
+      const rejected = runBundle([from, file]);
+      assert.equal(rejected.status, 2, bad);
+      assert.equal(rejected.stdout, '', bad);
+      assert.match(rejected.stderr, /Некорректная строка/);
+    }
+  });
+});
+
+test('#1207: разделитель определяется первой ячейкой, а не содержимым note', { skip: !hasBash }, () => {
+  withStatusDir(dir => {
+    const rows = statusesFor(from);
+    const file = writeStatusFile(dir, rows);
+    const reference = runBundle([from, file]);
+    assert.equal(reference.status, 0, reference.stderr);
+    for (const separator of [',', '\t', '|']) {
+      fs.writeFileSync(file, rows.map(([name, status]) => [
+        name, 'f', status, 'note | UNKNOWN, APPLIED\tSUPERSEDED'
+      ].join(separator)).join('\r\n'));
+      const result = runBundle([from, file]);
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.stdout, reference.stdout);
+    }
+  });
+});
+
+test('#1207: полный preflight частичной схемы с SUPERSEDED до FROM и обрезанный последний статус', { skip: !hasBash }, () => {
+  withStatusDir(dir => {
+    const first = migrations[0].slice(0, 4);
+    const rows = statusesFor(from, { [first]: 'SUPERSEDED' });
+    assert.ok(first < from);
+    const file = writeStatusFile(dir, rows);
+    const reference = runBundle([from, file]);
+    assert.equal(reference.status, 0, reference.stderr);
+    const name = migrations.at(-1);
+    for (const format of ['tsv', 'aligned', 'markdown', 'csv']) {
+      const separator = format === 'tsv' ? '\t' : format === 'csv' ? ',' : format === 'aligned' ? ' | ' : '|';
+      const tableRow = (cells) => format === 'markdown' ? '| ' + cells.join(' | ') + ' |' : cells.join(separator);
+      const full = [tableRow(['migration', 'applied', 'status', 'note']), ...rows.map(([m, status]) => tableRow([m, status === 'APPLIED' ? 't' : 'f', status, '']))];
+      fs.writeFileSync(file, full.join('\n'));
+      const actual = runBundle([from, file]);
+      assert.equal(actual.status, 0, actual.stderr);
+      assert.equal(actual.stdout, reference.stdout);
+      fs.writeFileSync(file, full.join('\n') + '\n' + tableRow([name, 'NOT_APPLIED']));
+      const malformed = runBundle([from, file]);
+      assert.equal(malformed.status, 2, format);
+      assert.equal(malformed.stdout, '');
+    }
+  });
+});

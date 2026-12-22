@@ -1,100 +1,104 @@
-import { useEffect, useState } from 'react';
+import CoachWorkspace from './CoachWorkspace';
+import CoachSquadRead from './CoachSquadRead';
+import { useEffect, useRef, useState } from 'react';
 import { coachError, fmtDate, plural, type CoachGroup, errMsg } from '../lib/coach';
 import { fetchLedgerTotals } from '../lib/pointsLedger';
 import { supabase } from '../lib/supabase';
 import { tgApp } from '../lib/telegram';
 import { useNav, useNavState } from '../nav';
-import { EmptyState, ListRow, Pill, Segmented } from '../ui/components';
+import { EmptyState, ListRow, Pill, Segmented, SkeletonRows } from '../ui/components';
 import { GroupPicker } from '../ui/coach';
 import NotifyToggle from '../ui/NotifyToggle';
 import { BackNav } from '../ui/nav';
-import { Failure, Loading } from './Message';
+import { Failure } from './Message';
+import MonthNotes from './MonthNotes';
 import PointsLedger from './PointsLedger';
 import LangSwitch from '../ui/LangSwitch';
-import Schedule from './Schedule';
-import { EmergencyContact } from './EmergencyContact';
+import ThemePreference from '../ui/ThemePreference';
 import { tr } from '../i18n';
 
-interface Player {
-  id: string; full_name: string; number?: number | null; present?: number; absent?: number;
-  history?: { day: string; status: 'present' | 'absent' }[];
-}
-function recordSummary(player: Player) {
-  const present = player.present ?? 0;
-  const absent = player.absent ?? 0;
-  const percent = present + absent ? Math.round(100 * present / (present + absent)) + '%' : '—';
-  return tr('Был {x} · Не был {y} · {z}', { x: present, y: absent, z: percent });
-}
-function label(player: Player) {
-  return (player.number == null ? '' : '№' + player.number + ' · ') + player.full_name;
-}
+interface Player { id: string; full_name: string }
 interface ManualRow { id: string; points: number; event_date: string; status: string; cancel_reason: string | null; components: { note?: string } | null }
 interface ManualStatus { active: boolean; remaining?: Record<string, number>; month_total?: number; month_cap?: number }
 interface Parent { player_id: string; parent_name: string | null; telegram_id: number }
 
 // «Группа»: игроки группы; карточка игрока с ручными баллами и контактами родителей.
-export default function Group({ groups, notify = false, scoped = false }: { groups: CoachGroup[]; notify?: boolean; scoped?: boolean }) {
+type GroupProps = { groups: CoachGroup[]; notify?: boolean };
+
+export default function Group(props: GroupProps) {
+  const nav = useNav();
+  if (props.notify && nav.top.screen === 'myGroups') return <CoachWorkspace back={() => nav.back()} />;
+  const squad = props.notify && nav.top.screen === 'coachSquad' ? props.groups.find(g => g.id === nav.top.params.gid) : undefined;
+  if (squad) return <CoachSquadRead key={squad.id} gid={squad.id} groupName={squad.name} back={() => nav.back()} />;
+  const noted = nav.top.screen === 'monthNotes' ? props.groups.find(g => g.id === nav.top.params.gid) : undefined;
+  if (noted) return <MonthNotes gid={noted.id} groupName={noted.name} onBack={() => nav.back()} />;
+  return <GroupRoster {...props} />;
+}
+
+function GroupRoster({ groups, notify = false }: GroupProps) {
   // Выбранная группа возвращается при «Назад» из карточки игрока; карточка — запись стека раздела
   const nav = useNav();
   const [gidPick, setGid] = useNavState('gid', groups[0]?.id ?? '', { entry: 0, persist: { kind: 'uuid' } });
   const gid = groups.some(g => g.id === gidPick) ? gidPick : groups[0]?.id ?? ''; // сохраненной группы может уже не быть
-  const [players, setPlayers] = useState<Player[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  type Roster = { gid: string; players: Player[]; totals: Record<string, number> | null };
+  const [roster, setRoster] = useState<Roster | null>(null);
+  const loadedGroup = useRef<string | null>(null);
+  const [error, setError] = useState<{ gid: string; text: string } | null>(null);
   const [reload, setReload] = useState(0);
-  const [totals, setTotals] = useState<Record<string, number> | null>(null);
-  const [totalsError, setTotalsError] = useState(false); // баллы не загрузились: список без баллов и мест, с предупреждением и повтором
-  const [ranked, setRanked] = useState(false); // баллы загружены (или не загрузились): до этого список не показываем, чтобы он не мелькал по алфавиту, а потом по баллам
+  const inPlayer = nav.top.screen === 'player';
 
-  const selected = nav.top.screen === 'player' ? nav.top.params.id : null;
   useEffect(() => {
-    if (nav.top.screen === 'clubSchedule') return;
-    let active = true;
-    setPlayers(null);
-    setTotals(null);
-    setRanked(false);
-    setTotalsError(false);
+    // Opening the player already verified in this group must not tear down and remount
+    // their card. Revalidate the ranking on return without discarding a same-group list.
+    if (inPlayer && loadedGroup.current === gid) return;
+    let current = true;
     void (async () => {
-      const p = scoped ? await supabase.rpc('coach_squad', { g: gid, p: selected })
-        : await supabase.from('players').select('id, full_name').eq('group_id', gid).eq('status', 'active').order('full_name');
-      if (!active) return;
-      if (p.error) return setError(scoped ? tr('Проверьте назначение группы у администратора и повторите загрузку.') : errMsg(p.error));
-      if (scoped && !Array.isArray(p.data)) throw new Error();
+      const p = await supabase.from('players').select('id, full_name').eq('group_id', gid).eq('status', 'active').order('full_name');
+      if (!current) return;
+      if (p.error) {
+        loadedGroup.current = null;
+        setRoster(null);
+        return setError({ gid, text: errMsg(p.error) });
+      }
       const list = (p.data ?? []) as Player[];
-      setPlayers(list);
-      // Рейтинг по баллам: если баллы не загрузились, список остается по алфавиту
-      const led = await fetchLedgerTotals(list.map(x => x.id)); // чтение по ключу, общий порядок с карточкой игрока
-      if (!active) return;
-      if (led.error) { setTotalsError(true); return setRanked(true); }
-      const sums = led.totals;
-      setTotals(sums);
-      setRanked(true);
-    })().catch(() => { if (active) setError(tr('Не удалось загрузить группу')); });
-    return () => { active = false; };
-  }, [gid, reload, nav.top.screen, scoped, selected]);
+      const led = await fetchLedgerTotals(list.map(x => x.id));
+      if (!current) return;
+      loadedGroup.current = gid;
+      setError(null);
+      setRoster({ gid, players: list, totals: led.error ? null : led.totals });
+    })();
+    return () => { current = false; };
+  }, [gid, reload, inPlayer]);
 
-  if (scoped && nav.top.screen === 'clubSchedule') return <>
-    <div style={{ padding: '8px 16px 0' }}><BackNav managed onBack={nav.back} /></div>
-    <Schedule all editable={false} results={false} />
-  </>;
-  if (error) return <Failure back={selected ? <BackNav onBack={() => { setError(null); nav.back(); }} managed /> : undefined} title={tr('Не удалось загрузить группу')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
-  const open = nav.top.screen === 'player' ? (players ?? []).find(p => p.id === nav.top.params.id) : undefined;
-  if (open) return <PlayerCard key={open.id} scoped={scoped} gid={gid} player={open} onBack={() => nav.back()} />;
-  if (!players || !ranked) return <Loading title={tr('Группа')} />;
+  const assignments = notify && <button type="button" className="ks-btn secondary" style={{ marginBottom: 12 }}
+    onClick={() => nav.push('myGroups')}>{tr('Мои группы')}</button>;
+  if (error?.gid === gid) return <Failure back={assignments} title={tr('Не удалось загрузить группу')} text={error.text} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
+  const current = roster?.gid === gid ? roster : null;
+  const players = current?.players;
+  const totals = current?.totals;
+  const open = inPlayer ? players?.find(p => p.id === nav.top.params.id) : undefined;
+  if (open) return <PlayerCard key={open.id} gid={gid} player={open} onBack={() => nav.back()} />;
+  if (inPlayer && !current) return <main className="page"><BackNav onBack={() => nav.back()} managed /><h1>{tr('Игрок')}</h1><div role="status" aria-label={tr('Загрузка')}><PointsFormSkeleton /></div></main>;
 
   return (
-    <main className="page">
+    <main className="page ks-group-roster">
       <h1>{tr('Группа')}</h1>
-      {scoped && <button className="ks-btn secondary" style={{ marginBottom: 12 }}
-        onClick={() => nav.push('clubSchedule')}>{tr('Расписание клуба')}</button>}
+      {notify && <ThemePreference />}
+      {assignments}
       <GroupPicker groups={groups} value={gid} onChange={setGid} />
-      {scoped && <p className="muted">{tr('Посещаемость за 30 дней')}</p>}
-      {totalsError && (
+      {notify && gid && <div><ListRow title={tr('Состав и посещаемость')} sub={[tr('Посещаемость за 30 дней')]} onClick={() => nav.push('coachSquad', { gid })} /></div>}
+      {(!players || players.length > 0) && <div className="ks-roster-note">
+        {!players ? <div className="ks-roster-note-loading" aria-hidden="true">
+          <ListRow title={tr('Слово о месяце')} sub={[tr('Пара фраз родителю о каждом ребенке')]} end={<span className="ks-chev" aria-hidden="true" />} />
+        </div> : <ListRow title={tr('Слово о месяце')} sub={[tr('Пара фраз родителю о каждом ребенке')]} onClick={() => nav.push('monthNotes', { gid })} />}
+      </div>}
+      {current && !totals && (
         <p className="muted" role="alert">
           {tr('Не удалось загрузить баллы, поэтому баллов и мест нет. Список показан по алфавиту.')}{' '}
           <button type="button" className="ks-back" onClick={() => setReload(n => n + 1)}>{tr('Повторить')}</button>
         </p>
       )}
-      {players.length === 0 ? (
+      {!players ? <div className="ks-roster-loading" role="status" aria-label={tr('Загрузка')}><SkeletonRows /></div> : players.length === 0 ? (
         <EmptyState icon="users" title={tr('В группе нет игроков')} />
       ) : (
         (() => {
@@ -104,8 +108,8 @@ export default function Group({ groups, notify = false, scoped = false }: { grou
             <ListRow
               key={p.id}
               avatar={p.full_name}
-              title={label(p)}
-              sub={[...(scoped ? [recordSummary(p)] : []), ...(totals ? [tr('Место {x} по баллам', { x: places[i] })] : [])]}
+              title={p.full_name}
+              sub={totals ? [tr('Место {x} по баллам', { x: places[i] })] : undefined}
               end={totals && <Pill tone="primary">{totals[p.id] ?? 0}</Pill>}
               onClick={() => nav.push('player', { id: p.id })}
             />
@@ -126,7 +130,14 @@ export function competitionPlaces(sortedDesc: number[]): number[] {
   return out;
 }
 
-function PlayerCard({ gid, player, onBack, scoped }: { scoped: boolean; gid: string; player: Player; onBack: () => void }) {
+// Reserve the shape of the score controls; the shells expose no made-up scores or actions.
+function PointsFormSkeleton() {
+  return <div className="ks-card ks-points-placeholder" aria-hidden="true">
+    <i className="choice" /><i className="allowance" /><i className="caption" /><i className="input" /><i className="save" />
+  </div>;
+}
+
+function PlayerCard({ gid, player, onBack }: { gid: string; player: Player; onBack: () => void }) {
   const [ledger, setLedger] = useState<{ total: number; count: number } | null>(null);
   const [parents, setParents] = useState<Parent[] | null | 'na'>(null);
   const [nicks, setNicks] = useState<Record<string, string>>({}); // telegram_id → ник (0218); пока функции нет или она отказала, ников нет
@@ -137,7 +148,7 @@ function PlayerCard({ gid, player, onBack, scoped }: { scoped: boolean; gid: str
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   // ручные баллы по правилам (миграция 0123); пока правила не действуют, начислять нельзя
-  const [manual, setManual] = useState<ManualStatus | null>(null);
+  const [manual, setManual] = useState<ManualStatus | null | undefined>(undefined);
   const [manualRows, setManualRows] = useState<ManualRow[]>([]);
   const [manualError, setManualError] = useState<string | null>(null); // ошибка чтения журнала ручных баллов: не выдается за «начислений нет»
   const [manualTry, setManualTry] = useState(0);
@@ -180,7 +191,6 @@ function PlayerCard({ gid, player, onBack, scoped }: { scoped: boolean; gid: str
   }, [player.id, reload]);
 
   useEffect(() => {
-    if (scoped) return;
     void (async () => {
       const r = await supabase.rpc('group_parents', { g: gid });
       if (r.error) return setParents('na'); // функции нет или нет прав: контакты просто не показываем
@@ -190,9 +200,10 @@ function PlayerCard({ gid, player, onBack, scoped }: { scoped: boolean; gid: str
       const rows = !u.error && Array.isArray(u.data) ? (u.data as { telegram_id: number; username: string | null }[]) : [];
       setNicks(Object.fromEntries(rows.filter(x => x.username).map(x => [String(x.telegram_id), x.username as string])));
     })();
-  }, [gid, player.id, scoped]);
+  }, [gid, player.id]);
 
   const award = async () => {
+    if (!ledger || busy) return;
     setBusy(true);
     setMsg(null);
     // новая система: заявка с постоянным req, повтор после обрыва связи не создает второе начисление
@@ -202,9 +213,11 @@ function PlayerCard({ gid, player, onBack, scoped }: { scoped: boolean; gid: str
     setReq(crypto.randomUUID());
     setNote('');
     setMsg({ ok: true, text: tr('Баллы начислены.') });
+    setLedger(null);
     setReload(n => n + 1);
   };
   const cancelManual = async (id: string) => {
+    if (!ledger || busy) return;
     setBusy(true);
     setMsg(null);
     const r = await supabase.rpc('points_manual_cancel', { entry: id, reason });
@@ -213,32 +226,21 @@ function PlayerCard({ gid, player, onBack, scoped }: { scoped: boolean; gid: str
     setCancelId(null);
     setReason('');
     setMsg({ ok: true, text: tr('Начисление отменено.') });
+    setLedger(null);
     setReload(n => n + 1);
   };
   if (error) return <Failure title={tr('Не удалось загрузить игрока')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={<BackNav onBack={onBack} managed />} />;
-  if (!ledger) return <Loading />;
-
-  const total = ledger.total;
+  const total = ledger?.total ?? 0;
   return (
     <main className="page">
       <BackNav onBack={onBack} managed />
-      <h1 style={{ overflowWrap: 'anywhere' }}>{label(player)}</h1>
-      {scoped && <>
-        <section className="ks-card">
-          <h2>{tr('Посещаемость за 30 дней')}</h2>
-          <p>{recordSummary(player)}</p>
-          {player.history?.length ? <details>
-            <summary style={{ paddingBlock: 10 }}>{tr('История отметок')}</summary>
-            {player.history.map((mark, i) => <ListRow key={i} title={fmtDate(mark.day)}
-              end={<Pill tone={mark.status === 'present' ? 'success' : 'neutral'}>{mark.status === 'present' ? tr('Был') : tr('Не был')}</Pill>} />)}
-          </details> : <p className="muted">{tr('За этот период нет отметок')}</p>}
-        </section>
-        <EmergencyContact group={gid} player={player.id} />
-      </>}
-      <p className="muted" style={{ marginBottom: 12 }}>{tr('Всего: {total} {word}', { total, word: plural(total) })}{ledger.count > 0 ? tr(' · начислений: {count}', { count: ledger.count }) : ''}</p>
+      <h1 style={{ overflowWrap: 'anywhere' }}>{player.full_name}</h1>
+      <p className="muted" style={{ marginBottom: 12 }}>{ledger
+        ? <>{tr('Всего: {total} {word}', { total, word: plural(total) })}{ledger.count > 0 ? tr(' · начислений: {count}', { count: ledger.count }) : ''}</>
+        : <span className="ks-points-line" role="status" aria-label={tr('Загрузка')} />}</p>
 
       <h2 className="ks-sub">{tr('Ручные баллы')}</h2>
-      {!manual ? (
+      {manual === undefined && !manualError ? <PointsFormSkeleton /> : !manual ? (
         manualError ? (
           <p className="muted" role="alert">
             {tr('Не удалось проверить, доступны ли ручные баллы: {err}', { err: manualError })}{' '}
@@ -249,7 +251,7 @@ function PlayerCard({ gid, player, onBack, scoped }: { scoped: boolean; gid: str
         )
       ) : (
       <div className="ks-card">
-        <Segmented
+        <Segmented mode="filter"
           label={tr('Сколько баллов')}
           value={pts}
           onChange={setPts}
@@ -264,13 +266,12 @@ function PlayerCard({ gid, player, onBack, scoped }: { scoped: boolean; gid: str
         <input id="b-note" className="ks-input" value={note} maxLength={200} onChange={e => { setNote(e.target.value); setMsg(null); }} placeholder={tr('Например: отлично играл в защите')} />
         {msg && <p className={msg.ok ? 'ks-ok' : 'error'}>{msg.text}</p>}
         <div style={{ height: 10 }} />
-        <button type="button" className="ks-btn" disabled={busy || note.trim() === ''} onClick={() => void award()}>
+        <button type="button" className="ks-btn" disabled={!ledger || busy || note.trim() === ''} onClick={() => void award()}>
           {tr('Начислить')}
         </button>
       </div>
       )}
 
-      {!scoped && <>
       <h2 className="ks-sub">{tr('Родители')}</h2>
       {parents === null ? (
         <p className="muted">{tr('Загрузка…')}</p>
@@ -294,7 +295,6 @@ function PlayerCard({ gid, player, onBack, scoped }: { scoped: boolean; gid: str
         ))
       )}
 
-      </>}
       {manual && (manualRows.length > 0 || manualError) && (
         <>
           <h2 className="ks-sub">{tr('Ручные начисления')}</h2>
@@ -312,7 +312,7 @@ function PlayerCard({ gid, player, onBack, scoped }: { scoped: boolean; gid: str
               </div>
               <div className="ks-muted" style={{ fontSize: 13 }}>{fmtDate(m.event_date)}{m.status === 'cancelled' ? tr(' · отменено: {x}', { x: m.cancel_reason ?? '' }) : ''}</div>
               {m.status === 'active' && cancelId !== m.id && (
-                <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={busy} onClick={() => { setCancelId(m.id); setReason(''); setMsg(null); }}>{tr('Отменить')}</button>
+                <button type="button" className="ks-btn secondary" style={{ marginTop: 8 }} disabled={!ledger || busy} onClick={() => { if (!ledger) return; setCancelId(m.id); setReason(''); setMsg(null); }}>{tr('Отменить')}</button>
               )}
               {cancelId === m.id && (
                 <div style={{ marginTop: 8 }}>
@@ -320,7 +320,7 @@ function PlayerCard({ gid, player, onBack, scoped }: { scoped: boolean; gid: str
                   <input id="b-reason" className="ks-input" value={reason} maxLength={200} onChange={e => setReason(e.target.value)} placeholder={tr('Например: начислил не тому ребенку')} />
                   <div className="ks-actions" style={{ marginTop: 8 }}>
                     <button type="button" className="ks-btn secondary" onClick={() => setCancelId(null)}>{tr('Не отменять')}</button>
-                    <button type="button" className="ks-btn" disabled={busy || reason.trim() === ''} onClick={() => void cancelManual(m.id)}>{tr('Подтвердить отмену')}</button>
+                    <button type="button" className="ks-btn" disabled={!ledger || busy || reason.trim() === ''} onClick={() => void cancelManual(m.id)}>{tr('Подтвердить отмену')}</button>
                   </div>
                 </div>
               )}
@@ -330,7 +330,7 @@ function PlayerCard({ gid, player, onBack, scoped }: { scoped: boolean; gid: str
       )}
 
       <h2 className="ks-sub">{tr('История баллов')}</h2>
-      {ledger.count === 0 ? <p className="muted">{tr('Начислений пока нет.')}</p> : <PointsLedger playerId={player.id} />}
+      {!ledger ? <div className="ks-card" aria-busy="true"><b>{tr('Баллы')}</b><span className="ks-points-line" /></div> : ledger.count === 0 ? <p className="muted">{tr('Начислений пока нет.')}</p> : <PointsLedger playerId={player.id} />}
     </main>
   );
 }

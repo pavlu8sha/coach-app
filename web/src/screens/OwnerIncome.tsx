@@ -137,7 +137,7 @@ function Breakdowns({ bd, branchNote }: { bd: Breakdown; branchNote: boolean }) 
       {loc.some(x => x.unknown) && !noBranchAtAll && (
         <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('«{NO_BRANCH}»: взносы за матчи и турниры, индивидуальные занятия и мероприятия филиала не имеют, к филиалу их никто не приписывает.', { NO_BRANCH })}</p>
       )}
-      {branchNote && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('Филиал берется по группе игрока, сбору, заказу или месту занятия, как в кассовом отчете; платежные записи его не хранят.')}</p>}
+      {branchNote && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('Здесь филиал абонемента определяется по текущей группе игрока. В кассовом отчете используется филиал на момент приема платежа.')}</p>}
       <h2 className="ks-list-head"><span>{tr('Группы')}</span></h2>
       {rows(grp)}
       <h2 className="ks-list-head"><span>{tr('Способ оплаты')}</span></h2>
@@ -200,11 +200,14 @@ function SubsBlock({ month }: { month: string }) {
   if (!info) return <Loading />;
   return (
     <>
-      <h2 className="ks-list-head"><span>{tr('Абонементы за {x}', { x: monthName(month).toLowerCase() })}</span><span>{`${info.count}`}</span></h2>
-      <div className="ks-tiles">
-        <div className="ks-tile"><b>{tr('Начислено')}</b>{gel(Number(info.due_sum))}</div>
-        <div className="ks-tile"><b>{tr('Оплачено')}</b>{gel(Number(info.paid_sum))}</div>
-      </div>
+      <section className="ks-card ks-income-basis" aria-labelledby="oi-subscription-basis">
+        <h2 id="oi-subscription-basis">{tr('За месяц абонемента')}</h2>
+        <p>{tr('Абонементы за {x}', { x: monthName(month).toLowerCase() })} · {info.count}</p>
+        <div className="ks-tiles">
+          <div className="ks-tile"><b>{tr('Начислено')}</b>{gel(Number(info.due_sum))}</div>
+          <div className="ks-tile"><b>{tr('Оплачено')}</b>{gel(Number(info.paid_sum))}</div>
+        </div>
+      </section>
       <ListRow title={tr('Оплачено полностью')} end={<Pill tone="success">{info.paid_count}</Pill>} />
       <ListRow title={tr('Оплачено частично')} end={<Pill tone="neutral">{info.partial_count}</Pill>} />
       <ListRow title={tr('Не оплачено')} end={<Pill tone={info.unpaid_count > 0 ? 'danger' : 'neutral'}>{info.unpaid_count}</Pill>} />
@@ -290,7 +293,9 @@ export default function OwnerIncome() {
       try {
         const prev = previousPeriod(preset, from, to);
         const [s, l, b] = await Promise.all([
-          supabase.rpc('owner_income_summary', { p_from: from, p_to: to }),
+          preset === 'month'
+            ? supabase.rpc('owner_income_month_summary', { p_month: from })
+            : supabase.rpc('owner_income_summary', { p_from: from, p_to: to }),
           supabase.rpc('owner_income_list', { p_from: from, p_to: to, p_direction: dir || null, p_limit: PAGE, p_offset: 0 }),
           // сбой разрезов (в том числе сетевой отказ) не должен прятать уже полученные сводку и операции
           Promise.resolve(supabase.rpc('owner_income_breakdown', { p_from: from, p_to: to, p_prev_from: prev.from, p_prev_to: prev.to })).catch(() => ({ data: null, error: { message: 'network' } })),
@@ -346,7 +351,7 @@ export default function OwnerIncome() {
   return (
     <main style={{ maxWidth: 560, margin: '0 auto', padding: '12px 16px calc(88px + var(--ks-safe-b))' }}>
       <h1>{tr('Поступления')}</h1>
-      <Segmented label={tr('Период')} value={preset} onChange={choose} items={[{ value: 'month', label: tr('Месяц') }, { value: 'custom', label: tr('Период') }]} />
+      <Segmented mode="filter" label={tr('Период')} value={preset} onChange={choose} items={[{ value: 'month', label: tr('Месяц') }, { value: 'custom', label: tr('Период') }]} />
       {preset === 'month' && (
         <div style={{ marginTop: 8 }}>
           <label className="field">{tr('Месяц')}
@@ -363,7 +368,7 @@ export default function OwnerIncome() {
         </div>
       )}
       <div style={{ marginTop: 8 }}>
-        <Segmented label={tr('Что показывать')} value={dir} onChange={setDir} wrap items={[{ value: '', label: tr('Все') }, { value: 'receipt', label: tr('Поступления') }, { value: 'reversal', label: tr('Отмены и возвраты') }]} />
+        <Segmented mode="filter" label={tr('Что показывать')} value={dir} onChange={setDir} wrap items={[{ value: '', label: tr('Все') }, { value: 'receipt', label: tr('Поступления') }, { value: 'reversal', label: tr('Отмены и возвраты') }]} />
       </div>
 
       {to < from && <p role="alert" className="ks-muted">{tr('Конец периода раньше начала.')}</p>}
@@ -378,6 +383,7 @@ export default function OwnerIncome() {
 
       {summary && page && !denied && (
         <>
+          {preset === 'month' && <p className="ks-muted" role="note">{tr('В сводке абонементы относятся к месяцу абонемента. Остальные поступления, разрезы и операции показаны по дате платежа.')}</p>}
           <h2 className="ks-list-head"><span>{from === to ? fmtDate(from) : `${fmtDate(from)} — ${fmtDate(to)}`}</span><span>{gel(round2(receipts + reversals))}</span></h2>
           <div className="ks-tiles">
             <div className="ks-tile"><b>{tr('Поступления')}</b>{gel(receipts)}</div>
@@ -395,7 +401,7 @@ export default function OwnerIncome() {
           <h2 className="ks-list-head"><span>{tr('Что учтено')}</span></h2>
           <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('Считаются только записи о деньгах: платеж, отмена, возврат.')}</p>
           {summary.currency_not_stored && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('Валюта в данных не хранится: суммы показаны в лари, как в остальном приложении.')}</p>}
-          {summary.branch_unknown && !bd && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('Филиал в платежах не хранится: разбивки по филиалам нет.')}</p>}
+          {summary.branch_unknown && !bd && <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('В сводке разбивки по филиалам нет.')}</p>}
           {flagsTotal > 0 && flags && (
             <>
               <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>
@@ -414,6 +420,10 @@ export default function OwnerIncome() {
             <p className="ks-muted" role="note" style={{ margin: '0 0 4px' }}>{tr('Старых записей без времени внесения: {legacy_without_recorded_at}.', { legacy_without_recorded_at: summary.legacy_without_recorded_at })}</p>
           )}
 
+          <section className="ks-card ks-income-basis" aria-labelledby="oi-payment-basis">
+            <h2 id="oi-payment-basis">{tr('По дате оплаты')}</h2>
+            <p>{tr('В разрезах и операциях учитывается дата платежа, а не месяц абонемента.')}</p>
+          </section>
           {bd && <Breakdowns bd={bd} branchNote={summary.branch_unknown} />}
           {bdFailed && !bd && <p className="ks-muted" role="note" style={{ margin: '8px 0 4px' }}>{tr('Разрезы сейчас недоступны, сводка и операции выше не затронуты.')}</p>}
 

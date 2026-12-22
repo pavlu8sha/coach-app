@@ -4,6 +4,7 @@ drop function if exists public.cash_handover_owner_overview(text);
 drop function if exists public.cash_handover_decide(uuid, boolean, jsonb, text, uuid);
 drop function if exists public.cash_handover_list(text);
 drop function if exists public.cash_handover_cancel(uuid);
+drop function if exists public.cash_handover_cancel(uuid, uuid);
 drop function if exists public.cash_handover_create(jsonb, text, uuid);
 drop function if exists public.cash_handover_my_balance();
 drop function if exists public.cash_handover_role();

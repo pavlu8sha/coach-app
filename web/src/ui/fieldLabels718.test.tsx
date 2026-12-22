@@ -53,7 +53,7 @@ describe('C2: подписи и заголовки', () => {
     expect(src('AdminPrices.tsx').match(/className="ks-field-label" htmlFor/g)).toHaveLength(4);
     expect(src('AdminPrices.tsx')).not.toContain('className="ks-label"');
     const titled: Record<string, number> = { 'ClubSettings.tsx': 2, 'IndTemplates.tsx': 2, 'Extra.tsx': 6, 'Individual.tsx': 3 };
-    for (const [f, n] of Object.entries(titled)) expect(src(f).match(/<h3 className="ks-section-title">/g), f).toHaveLength(n);
+    for (const [f, n] of Object.entries(titled)) expect(src(f).match(/<h3 className="ks-section-title"(?:\s[^>]*)?>/g), f).toHaveLength(n);
     expect(src('More.tsx')).not.toContain('ks-section-title');
     expect(src('PlayerPayMode.tsx')).toContain('className="ks-label" htmlFor="pm-date"');
   });
