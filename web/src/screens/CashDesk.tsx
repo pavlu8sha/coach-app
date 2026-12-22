@@ -376,7 +376,7 @@ function DueCard({ due, open, onOpen, onPaid, onClosed, sharedMethod, who, playe
   const { askClosure, closureDialog } = useClosure();
   const [discOpen, setDiscOpen] = useState(false);
   const [discAmount, setDiscAmount] = useState('0');
-  const fixedAmount = due.kind === 'ind' || due.kind === 'extra' || due.kind === 'visit' || due.kind === 'own_visit'; // Эти RPC закрывают запись целиком, не принимают частичный платёж.
+  const fixedAmount = due.kind === 'ind' || due.kind === 'extra' || due.kind === 'visit' || due.kind === 'own_visit'; // Эти RPC закрывают запись целиком, не принимают частичный платеж.
   const num = Number(amount.replace(',', '.'));
   const [recoverableDiscount, setRecoverableDiscount] = useState(false);
   useEffect(() => {
