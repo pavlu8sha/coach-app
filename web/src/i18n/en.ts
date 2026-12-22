@@ -3,6 +3,7 @@
  * Страж i18n.test.ts проверяет, что у каждой строки переведенных экранов есть перевод.
  */
 export const EN: Record<string, string> = {
+  'Напишите имя и фамилию ребенка латиницей, как в документе, если он есть.': "Write your child's first and last names in Latin letters, as shown on their ID if they have one.",
   'Цвет клуба': 'Club colour',
   'Стандартный': 'Standard',
   'Красный': 'Red',
