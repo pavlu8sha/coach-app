@@ -1151,6 +1151,15 @@ with m(migration, applied) as (values
         and p.prosecdef and p.proconfig = array['search_path=""']
         and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 3
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.month_note_access(uuid)') and p.prosecdef and not has_function_privilege('authenticated', p.oid, 'execute'))
+  ), false)),
+  ('0396_schedule_holiday', coalesce((
+    exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'schedule_day_changes' and column_name = 'holiday')
+    and to_regprocedure('public.schedule_holiday_preview(uuid[],date,date,text)') is not null
+    and to_regprocedure('public.schedule_holiday_set(uuid[],date,date,text,boolean)') is not null
+    and to_regprocedure('public.schedule_holiday_clear(uuid[],date,date,boolean)') is not null
+    and has_function_privilege('authenticated', to_regprocedure('public.schedule_holiday_set(uuid[],date,date,text,boolean)'), 'execute')
+    and not has_function_privilege('anon', to_regprocedure('public.schedule_holiday_set(uuid[],date,date,text,boolean)'), 'execute')
+    and not has_function_privilege('authenticated', to_regprocedure('public.sdc_holiday_slots(uuid[],date,date)'), 'execute')
   ), false))
 ),
 overrides(migration, status) as (
