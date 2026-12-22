@@ -1894,6 +1894,8 @@ export const EN: Record<string, string> = {
   'Абонемент за текущий месяц перейдет в {x}, платежей по нему нет.': 'The subscription for the current month moves to {x}; it has no payments.',
   'За текущий месяц уже внесено {x} ₾: месяц остается в {x2}, доплачивать его нужно там.': '{x} ₾ is already paid for the current month: the month stays in {x2} and any balance is paid there.',
   'Абонемента за текущий месяц нет.': 'There is no subscription for the current month.',
+  'Абонемент за следующий месяц перейдет в {x}, платежей по нему нет.': 'The subscription for next month moves to {x}; it has no payments.',
+  'За следующий месяц уже есть операции. Абонемент остается в {x}. Итог по платежам: {n} ₾.': 'There are already transactions for next month. The subscription stays with {x}. Net payments: {n} GEL.',
   'Игровой номер будет снят: у новой группы другая команда.': 'The jersey number will be removed: the new group is a different team.',
   'Начало занятий в группе': 'Start of training in the group',
   'В группе {x} с {x2}': 'In group {x} since {x2}',
