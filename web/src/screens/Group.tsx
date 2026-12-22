@@ -10,6 +10,7 @@ import { GroupPicker } from '../ui/coach';
 import NotifyToggle from '../ui/NotifyToggle';
 import { BackNav } from '../ui/nav';
 import { Failure, Loading } from './Message';
+import MonthNotes from './MonthNotes';
 import PointsLedger from './PointsLedger';
 import LangSwitch from '../ui/LangSwitch';
 import ThemePreference from '../ui/ThemePreference';
@@ -26,6 +27,8 @@ type GroupProps = { groups: CoachGroup[]; notify?: boolean };
 export default function Group(props: GroupProps) {
   const nav = useNav();
   if (props.notify && nav.top.screen === 'myGroups') return <CoachWorkspace back={() => nav.back()} />;
+  const noted = nav.top.screen === 'monthNotes' ? props.groups.find(g => g.id === nav.top.params.gid) : undefined;
+  if (noted) return <MonthNotes gid={noted.id} groupName={noted.name} onBack={() => nav.back()} />;
   return <GroupRoster {...props} />;
 }
 
@@ -73,6 +76,7 @@ function GroupRoster({ groups, notify = false }: GroupProps) {
       {notify && <ThemePreference />}
       {assignments}
       <GroupPicker groups={groups} value={gid} onChange={setGid} />
+      {players.length > 0 && <ListRow title={tr('Слово о месяце')} sub={[tr('Пара фраз родителю о каждом ребенке')]} onClick={() => nav.push('monthNotes', { gid })} />}
       {totalsError && (
         <p className="muted" role="alert">
           {tr('Не удалось загрузить баллы, поэтому баллов и мест нет. Список показан по алфавиту.')}{' '}
@@ -221,7 +225,7 @@ function PlayerCard({ gid, player, onBack }: { gid: string; player: Player; onBa
         )
       ) : (
       <div className="ks-card">
-        <Segmented
+        <Segmented mode="filter"
           label={tr('Сколько баллов')}
           value={pts}
           onChange={setPts}
