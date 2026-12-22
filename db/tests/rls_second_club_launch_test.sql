@@ -20,9 +20,9 @@ grant all on ids to authenticated;
 
 -- Клуб 1 = Kickstart; у прочих клубов базы (проверочная база) паспорт с посторонним ботом.
 insert into clubs(id,name) values (pg_temp.uid(1),'Kickstart 0387');
-update club_profile set bot_username = 'other_bot_385', invite_code = 'old-'||left(replace(club_id::text,'-',''),24);
+update club_profile set bot_username = 'other_bot_385', invite_code = 'old-'||md5(club_id::text);
 insert into club_profile(club_id,title,bot_username,invite_code)
-  select id, name, 'other_bot_385', 'old-'||left(replace(id::text,'-',''),24) from clubs c
+  select id, name, 'other_bot_385', 'old-'||md5(id::text) from clubs c
    where id <> pg_temp.uid(1) and not exists (select 1 from club_profile p where p.club_id = c.id);
 update users set club_id = pg_temp.uid(1) where club_id is null;
 insert into users(id,telegram_id,club_id,is_admin,display_name) values
