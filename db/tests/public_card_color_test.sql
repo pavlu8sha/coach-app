@@ -38,10 +38,11 @@ select set_config('cc.a',player_card_link_create(pg_temp.uid(21),'{"group":true}
 select pg_temp.login(12);
 select set_config('cc.b',player_card_link_create(pg_temp.uid(22),'{"group":true}'),true);
 select pg_temp.guest();
+-- Ц22: свой цвет клуба игрока; клуб без цвета даёт null, цвет чужого клуба не подставляется. Метки direct и cross-club: docs/DB_CONTRACTS.md.
 select isnt(public_player_card(current_setting('cc.a')),null,'ссылка A открывается');
-select is(public_card_color(current_setting('cc.a')),'#c8102e','Ц22: цвет клуба игрока');
+select is(public_card_color(current_setting('cc.a')),'#c8102e','[public.public_card_color(text)] direct');
 select isnt(public_player_card(current_setting('cc.b')),null,'ссылка B открывается');
-select is(public_card_color(current_setting('cc.b')),null,'Ц22: клуб без своего цвета, цвет чужого клуба не подставляется');
+select is(public_card_color(current_setting('cc.b')),null,'[public.public_card_color(text)] cross-club');
 select is(public_card_color(v),null,'неизвестная ссылка: null') from unnest(array['','abc',repeat('0',64),null]) v;
 select throws_ok($$select value from club_settings$$,'42501',null,'таблица настроек гостю закрыта');
 
