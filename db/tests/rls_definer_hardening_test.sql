@@ -42,6 +42,7 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
         ('public.coach_workspace(boolean)'),
         ('public.coach_today(text)'),
         ('public.coach_squad(uuid,uuid)'),
+        ('public.coach_history(date)'),
         -- 0385: только цвет клуба вошедшего, без остальных настроек.
         ('public.club_brand_color()'),
         -- 0394: код цвета клуба по действующему токену публичной карточки.
