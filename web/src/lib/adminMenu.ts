@@ -32,7 +32,7 @@ export const SECTIONS: Section[] = [
   { id: 'coaches', title: tr('Тренеры'), sub: tr('Назначение групп тренерам'), icon: 'user-round-cog', group: tr('Тренеры и игроки') },
   { id: 'prices', title: tr('Цены'), sub: tr('Абонемент и индивидуальные занятия по месяцам'), icon: 'tag', group: tr('Настройки') },
   { id: 'payinfo', title: tr('Реквизиты и правила оплаты'), shortLabel: tr('Реквизиты'), sub: tr('Что видит родитель на экране «Оплата»'), icon: 'wallet-cards', group: tr('Настройки') },
-  { id: 'club', title: tr('Настройки клуба'), shortLabel: tr('Настройки'), sub: tr('Порог посещаемости, день оплат, скидка на комплект'), icon: 'settings', group: tr('Настройки') },
+  { id: 'club', title: tr('Настройки клуба'), shortLabel: tr('Настройки'), sub: tr('Цвет клуба, порог посещаемости, день оплат, скидка на комплект'), icon: 'settings', group: tr('Настройки') },
   { id: 'pstart', title: tr('Старт подсчета баллов'), shortLabel: tr('Старт баллов'), sub: tr('С какой даты баллы видны родителям и тренерам'), icon: 'calendar-clock', group: tr('Настройки') },
   { id: 'pcheck', title: tr('Сверка баллов'), shortLabel: tr('Сверка'), sub: tr('Расхождения журнала с занятиями и матчами, исключения'), icon: 'list-check', group: tr('Настройки') },
   { id: 'menu', title: tr('Меню'), sub: tr('Что на нижней панели, а что в «Еще»'), icon: 'sliders-horizontal', group: tr('Настройки') },
