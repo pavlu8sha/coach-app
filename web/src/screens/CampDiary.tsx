@@ -4,6 +4,7 @@ import { tbilisiToday } from '../lib/campAttention';
 import { useNav } from '../nav';
 import { BackNav } from '../ui/nav';
 import { Segmented, SwitchRow } from '../ui/components';
+import { SectionTabs } from '../ui/SectionTabs';
 import { useConfirm } from '../ui/ConfirmSheet';
 import { tr } from '../i18n';
 import './CampDiary.css';
@@ -267,10 +268,10 @@ function CampDiaryPage({ cid, ownerOnly = false }: { cid: string; ownerOnly?: bo
         )
       ) : (
         <>
-          <Segmented row label={tr('Разделы')} value={tab} onChange={page} items={[
+          <SectionTabs label={tr('Разделы')} value={tab} onChange={page} panelProps={{ className: 'cd-panel' }} items={[
             { value: 'day', label: tr('День') }, { value: 'roster', label: tr('Состав') }, { value: 'totals', label: tr('Итоги') },
             ...(admin ? [{ value: 'settings' as const, label: tr('Настройки') }] : []),
-          ]} />
+          ]}>
           {(tab === 'day' || tab === 'roster') && <DiaryDays days={campDays(b.start, b.end)} value={day} today={tab === 'day' ? today : undefined} onPick={pick} />}
           {(tab === 'day' || tab === 'totals') && catPicker}
           {tab === 'day' && a && <Day key={day + a.id} book={b} day={day} today={today} category={a} edit={edit} admin={admin} mark={mark} team={team} setTeam={setTeam} />}
@@ -297,6 +298,7 @@ function CampDiaryPage({ cid, ownerOnly = false }: { cid: string; ownerOnly?: bo
               }} />}
             {tab === 'settings' && admin && <Settings book={b} save={save} edit={edit} />}
           </fieldset>
+          </SectionTabs>
         </>
       )}
     </main>
