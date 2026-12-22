@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0392 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0398 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1151,6 +1151,11 @@ with m(migration, applied) as (values
         and p.prosecdef and p.proconfig = array['search_path=""']
         and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 3
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.month_note_access(uuid)') and p.prosecdef and not has_function_privilege('authenticated', p.oid, 'execute'))
+  ), false)),
+  ('0398_subscription_month_player_lock', coalesce((
+    (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.create_subscription_month(date)'), to_regprocedure('public.subscription_month_auto(date)'))
+        and p.prosecdef and p.prosrc ~ 'into v_locked from \(select p\.id from public\.players p where p\.status = ''active'' order by p\.id for share\)'
+        and p.prosrc like '%pl.id = any(v_locked)%') = 2
   ), false))
 ),
 overrides(migration, status) as (
