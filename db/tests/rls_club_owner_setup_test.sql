@@ -140,7 +140,12 @@ select is((select count(*) from location_admins where user_id = pg_temp.uid(14))
 insert into clubs(id,name) values (pg_temp.uid(3),'Клуб В');
 insert into club_profile(club_id,title,bot_username,invite_code) values (pg_temp.uid(3),'Клуб В','bot_a_421','v-421');
 insert into users(id,telegram_id,club_id,display_name) values (pg_temp.uid(51),421051,pg_temp.uid(3),'Первый'),(pg_temp.uid(52),421052,pg_temp.uid(3),'Второй');
-select lives_ok($$select * from club_admin_grant('v-421',421051)$$,'Д8: первый администратор');
+set local role service_role;
+select throws_ok($$select * from club_admin_grant('v-421',421014)$$,'P0002','user not found in this club: open the invite link first','[public.club_admin_grant(text,bigint)] cross-club');
+select results_eq($$select user_id, club_title from club_admin_grant('v-421',421051)$$,$$values (pg_temp.uid(51),'Клуб В')$$,'[public.club_admin_grant(text,bigint)] direct');
+reset role;
+select is((select is_admin from users where id = pg_temp.uid(14)),false,'Д8: человек другого клуба прав не получил');
+select is((select display_name from club_admin_grant('v-421',421051)),'Первый','[public.club_admin_grant(text,bigint)] legacy');
 select lives_ok($$select * from club_admin_grant('v-421',421051)$$,'Д8: повтор');
 select lives_ok($$select * from club_admin_grant('v-421',421052)$$,'Д8: второй администратор');
 select is((select array_agg(user_id) from owner_private.grants where club_id = pg_temp.uid(3)),array[pg_temp.uid(51)],'Д8: владелец один, первый');
