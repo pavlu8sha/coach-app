@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0386 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0392 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1120,6 +1120,37 @@ with m(migration, applied) as (values
       and p.prosecdef and p.proconfig = array['search_path=""'] and 'children' = any(p.proargnames)
       and p.prosrc like '%public.player_guardians%'
       and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+  ), false)),
+  ('0385_club_brand_color', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_brand_color()')
+      and p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%brand.color%'
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.club_setting_history_key(text)') and p.prosrc like '%brand.color%')
+    and exists (select 1 from pg_constraint c where c.conrelid = to_regclass('public.club_settings') and c.conname = 'club_settings_brand_color')
+  ), false)),
+  ('0390_training_absences', coalesce((
+    to_regclass('public.training_absences') is not null
+    and exists (select 1 from pg_class c where c.oid = to_regclass('public.training_absences') and c.relrowsecurity
+      and not has_table_privilege('authenticated', c.oid, 'select') and not has_table_privilege('authenticated', c.oid, 'insert') and not has_table_privilege('anon', c.oid, 'select'))
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.training_absence_set(uuid,date,date,boolean)'),
+          to_regprocedure('public.training_absence_days(uuid,date,date)'), to_regprocedure('public.group_absences_on_date(uuid,date)'))
+        and p.prosecdef and p.proconfig = array['search_path=""']
+        and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 3
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.training_day_start(uuid,date)'), to_regprocedure('public.training_absence_until(uuid,date)'))
+        and p.prosecdef and p.proconfig = array['search_path=""'] and not has_function_privilege('authenticated', p.oid, 'execute')) = 2
+  ), false)),
+  ('0391_missed_trainings', coalesce((
+    exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.missed_trainings_list()') and p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
+  ), false)),
+  ('0392_child_month', coalesce((
+    exists (select 1 from pg_class c where c.oid = to_regclass('public.player_month_notes') and c.relrowsecurity
+      and not has_table_privilege('authenticated', c.oid, 'select') and not has_table_privilege('authenticated', c.oid, 'insert') and not has_table_privilege('anon', c.oid, 'select'))
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.month_notes_list(uuid,date)'),
+          to_regprocedure('public.month_note_set(uuid,date,text)'), to_regprocedure('public.child_month_summary(uuid,date)'))
+        and p.prosecdef and p.proconfig = array['search_path=""']
+        and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 3
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.month_note_access(uuid)') and p.prosecdef and not has_function_privilege('authenticated', p.oid, 'execute'))
   ), false))
 ),
 overrides(migration, status) as (
