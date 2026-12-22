@@ -52,6 +52,8 @@ echo "== db/tests/migration_0317_coach_workspace.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0317_coach_workspace.sh || fail=1
 echo "== db/tests/migration_0318_coach_today.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0318_coach_today.sh || fail=1
+echo "== db/tests/migration_0410_payment_method_cash_guard.sh"
+DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0410_payment_method_cash_guard.sh || fail=1
 echo "== db/tests/migration_0356_coach_today_club_match.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/migration_0356_coach_today_club_match.sh || fail=1
 # preflight.sql на базе БЕЗ новых миграций не должен падать: строка неприменённой миграции даёт NOT_APPLIED (урок 2026-11-16: ::regclass падал на отсутствующей таблице).
@@ -64,6 +66,9 @@ preflight_partial() {  # $1 метка, $2 шаблон пропускаемых
   for f in db/migrations/*.sql; do
     # 0351 validates its exact full predecessor; deliberately incomplete fixtures stop before it.
     [ "$f" = db/migrations/0351_service_waive.sql ] && continue
+    # 0410 intentionally refuses an incomplete cash/ACL predecessor.
+    if [ "$f" = db/migrations/0410_payment_method_cash_guard.sql ] &&
+       [[ "$skip" =~ (0202_club_events|0216_payment_set_method|0240_owner_foundation|0247_definer_batch1|0284_cash_handover|0313_payment_intake_snapshot|0325_cash_refund_issue|0326_cash_settlement) ]]; then continue; fi
     if echo "$f" | grep -Eq "$skip"; then continue; fi
     $PSQL -q -v ON_ERROR_STOP=1 -d "$pdb" -f "$f" >/dev/null 2>&1 || { echo "not ok - preflight ($label): миграция $f не применилась"; fail=1; }
   done
@@ -368,7 +373,7 @@ echo "== rollback 0325 (db/ops/rollback-0325-cash-refund-issue.sql)"
 rb86="${DB}_rb86"
 $PSQL -q -d postgres -c "drop database if exists $rb86" -c "create database $rb86"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rb86" -f db/tests/setup_local.sql
-for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rb86" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0325: миграция $f не применилась"; fail=1; }; done
+for f in db/migrations/*.sql; do [ "$f" = db/migrations/0410_payment_method_cash_guard.sql ] && continue; $PSQL -q -v ON_ERROR_STOP=1 -d "$rb86" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0325: миграция $f не применилась"; fail=1; }; done
 st86() { $PSQL -q -At -d "$rb86" -f db/ops/preflight.sql | awk -F'|' -v k="$1" '$1 == k {print $3}'; }
 if [ "$(st86 0325_cash_refund_issue)" = "APPLIED" ] && [ "$(st86 0284_cash_handover)" = "APPLIED" ] \
    && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb86" -f db/ops/rollback-0326-cash-settlement.sql >/dev/null 2>&1 \
@@ -381,13 +386,14 @@ if [ "$(st86 0325_cash_refund_issue)" = "APPLIED" ] && [ "$(st86 0284_cash_hando
 else echo "not ok - rollback 0325 не отработал (0325=$(st86 0325_cash_refund_issue), 0284=$(st86 0284_cash_handover))"; fail=1; fi
 $PSQL -q -d postgres -c "drop database if exists $rb86"
 # 0326 (#719, этап 2б, погашения): на базе без неё строка 0326 даёт NOT_APPLIED, 0325 остаётся APPLIED.
+preflight_partial "без 0410" '0410_payment_method_cash_guard' 0410_payment_method_cash_guard
 preflight_partial "без 0326" '0326_cash_settlement' 0326_cash_settlement
 # Откат 0326: функции погашений убраны, прежние cash_settlement_open и cash_refund_void возвращены; повторное применение даёт APPLIED.
 echo "== rollback 0326 (db/ops/rollback-0326-cash-settlement.sql)"
 rb87="${DB}_rb87"
 $PSQL -q -d postgres -c "drop database if exists $rb87" -c "create database $rb87"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rb87" -f db/tests/setup_local.sql
-for f in db/migrations/*.sql; do $PSQL -q -v ON_ERROR_STOP=1 -d "$rb87" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0326: миграция $f не применилась"; fail=1; }; done
+for f in db/migrations/*.sql; do [ "$f" = db/migrations/0410_payment_method_cash_guard.sql ] && continue; $PSQL -q -v ON_ERROR_STOP=1 -d "$rb87" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0326: миграция $f не применилась"; fail=1; }; done
 st87() { $PSQL -q -At -d "$rb87" -f db/ops/preflight.sql | awk -F'|' -v k="$1" '$1 == k {print $3}'; }
 if [ "$(st87 0326_cash_settlement)" = "APPLIED" ] && [ "$(st87 0325_cash_refund_issue)" = "APPLIED" ] \
    && $PSQL -q -v ON_ERROR_STOP=1 -d "$rb87" -f db/ops/rollback-0326-cash-settlement.sql >/dev/null 2>&1 \
@@ -1103,7 +1109,7 @@ n47="select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespac
 $PSQL -q -d postgres -c "drop database if exists $rb47" -c "create database $rb47"
 $PSQL -q -v ON_ERROR_STOP=1 -d "$rb47" -f db/tests/setup_local.sql
 for f in db/migrations/*.sql; do
-  case "$f" in *0247_definer_batch1.sql) continue;; esac
+  case "$f" in *0247_definer_batch1.sql|*0410_payment_method_cash_guard.sql) continue;; esac
   $PSQL -q -v ON_ERROR_STOP=1 -d "$rb47" -f "$f" >/dev/null 2>&1 || { echo "not ok - rollback 0247: миграция $f не применилась"; fail=1; }
 done
 before47=$($PSQL -q -At -d "$rb47" -c "$q47")
@@ -1236,6 +1242,8 @@ echo "== db/tests/concurrency_owner_budget_line.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_owner_budget_line.sh || fail=1
 echo "== db/tests/concurrency_owner_other_income.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_owner_other_income.sh || fail=1
+echo "== db/tests/concurrency_payment_method_cash_guard_0410.sh"
+DB_NAME="$DB" PSQL="$PSQL" bash db/tests/concurrency_payment_method_cash_guard_0410.sh || fail=1
 echo "== db/tests/concurrency_cash_handover.sh"
 DB_NAME="$DB" PSQL="$PSQL" db/tests/concurrency_cash_handover.sh || fail=1
 echo "== db/tests/concurrency_cash_refund.sh"

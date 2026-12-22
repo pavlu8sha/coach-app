@@ -2025,6 +2025,7 @@ export const EN: Record<string, string> = {
   'Сумма и дата не меняются. Правка запишется в журнал.': 'The amount and date don\'t change. The change will be written to the log.',
   'Изменить способ': 'Change method',
   'Способ не изменен: {x}': 'Method not changed: {x}',
+  'эта оплата связана с кассовыми операциями. Способ оплаты менять нельзя.': 'this payment is linked to cash operations. Its payment method cannot be changed.',
   'Способ не изменен: {x} Проверьте список: правка могла примениться.': 'Method not changed: {x} Check the list: the change may have gone through.',
   'Прием оплат': 'Taking payments',
   '{x} г.': '{x}',
