@@ -1,0 +1,239 @@
+name: Полный DB и PostgREST 0410 after 1333 (изолированная проверка)
+
+on:
+  push:
+    branches: [ci/0410-after-1333-proof-20261222]
+
+permissions:
+  contents: read
+
+jobs:
+  db-full-0410:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 683f9dcd32e9e0cf121af62928fce1db75e0838f
+          persist-credentials: false
+      - name: SHA полного прогона
+        env:
+          EXPECTED_SHA: 683f9dcd32e9e0cf121af62928fce1db75e0838f
+        run: |
+          set -euo pipefail
+          tested="$(git rev-parse HEAD)"
+          test "$tested" = "$EXPECTED_SHA"
+          if [[ -n "${EXPECTED_SHA:-}" && "${EXPECTED_SHA:-}" != "$tested" ]]; then
+            echo "Выбранная ветка/тег не совпадает с ожидаемым SHA." >&2
+            exit 1
+          fi
+          printf 'event=%s tested_sha=%s\n' "$GITHUB_EVENT_NAME" "$tested"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: PostgreSQL и pgTAP
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-contrib postgresql-*-pgtap
+          sudo systemctl start postgresql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create role runner superuser login"
+      - name: Миграции и pgTAP-тесты доступа (RLS)
+        run: PSQL="psql -h /var/run/postgresql -U runner" scripts/run-db-tests.sh
+      - name: Резервные копии (REL-01) на локальном PostgreSQL
+        run: |
+          sudo apt-get install -y age
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "alter role runner password 'ci-only'"
+          BACKUP_IT_PG_URL=postgresql://runner@localhost:5432 PGPASSWORD=ci-only node --test tests/ops/backup-integration.test.mjs
+  api-proof:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 683f9dcd32e9e0cf121af62928fce1db75e0838f
+          persist-credentials: false
+      - name: PostgreSQL tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-contrib
+      - name: Isolated synthetic 0410 cash method correction on future stack
+        env:
+          EXPECTED_SHA: 683f9dcd32e9e0cf121af62928fce1db75e0838f
+        shell: bash
+        run: |
+          #!/usr/bin/env bash
+          # Standalone, synthetic, disposable. Execute from exact checked-out candidate on
+          # free standard Ubuntu runner after postgresql, postgresql-contrib, python3, Docker.
+          # No project keys, no Supabase connection. Never run as root.
+          set -euo pipefail
+          umask 077
+          [ "$(id -u)" != 0 ] || { echo "refuse root"; exit 2; }
+          expected="${EXPECTED_SHA:?pin exact detached candidate SHA}"
+          [[ "$expected" =~ ^[0-9a-f]{40}$ ]] || exit 2
+          test "$(git rev-parse HEAD)" = "$expected"
+          test "$(git rev-parse HEAD^{tree})" = b43d7f114690501c0f92ad7b95520bc8c1d2949d
+          git diff --quiet && git diff --cached --quiet
+          test "$(git hash-object db/migrations/0410_payment_method_cash_guard.sql)" = 28fc25ac3173215d5e7d0c7f92fc5173c5229c08
+          test "$(git hash-object db/tests/rls_payment_method_cash_guard_test.sql)" = 1934e2567190b625d198912e0c2d0ec3e2874ac0
+          for c in docker python3 pg_config; do command -v "$c" >/dev/null; done
+          bindir="$(pg_config --bindir)"
+          for exe in initdb pg_ctl psql; do test -x "$bindir/$exe"; done
+          # Pin the official Linux/amd64 image, not the mutable latest tag.
+          image='ghcr.io/postgrest/postgrest:v16.8-linux-amd64@sha256:5098cf05ce4a0fbbccff855f8d3c05238187db1698267e5d8af0281e24533337'
+          test "$(uname -m)" = x86_64
+          work="$(mktemp -d /tmp/cash-0410-api.XXXXXXXX)"
+          name="cash-0410-api-${work##*.}"
+          cleanup() {
+            docker rm -f "$name" >/dev/null 2>&1 || true
+            "$bindir/pg_ctl" -D "$work/db" -m immediate -w stop >/dev/null 2>&1 || true
+            rm -rf -- "$work"
+          }
+          trap cleanup EXIT
+          mkdir "$work/socket"
+          read -r pgport apiport < <(python3 - <<'PY'
+          import socket
+          with socket.socket() as a, socket.socket() as b:
+              a.bind(('127.0.0.1',0)); b.bind(('127.0.0.1',0))
+              print(a.getsockname()[1],b.getsockname()[1])
+          PY
+          )
+          python3 -c 'import secrets; print(secrets.token_hex(32))' > "$work/pw"
+          "$bindir/initdb" -D "$work/db" -U postgres --pwfile="$work/pw" --auth-host=scram-sha-256 --auth-local=trust --no-locale --encoding=UTF8 >/dev/null
+          "$bindir/pg_ctl" -D "$work/db" -l "$work/db.log" -o "-h 127.0.0.1 -k $work/socket -p $pgport" -w start >/dev/null
+          # Explicit socket/port/account, no ambient service URL or project credentials.
+          unset PGHOST PGHOSTADDR PGPORT PGDATABASE PGUSER PGPASSWORD PGSERVICE PGSERVICEFILE
+          psql=("$bindir/psql" -X -q -v ON_ERROR_STOP=1 -h "$work/socket" -p "$pgport" -U postgres -d postgres)
+          "${psql[@]}" -c "create database cash_guard_proof"
+          psql=("$bindir/psql" -X -q -v ON_ERROR_STOP=1 -h "$work/socket" -p "$pgport" -U postgres -d cash_guard_proof)
+          run() { "${psql[@]}" -f "$1" >"$work/migration.log" 2>&1 || { echo "FAIL loading $1"; tail -30 "$work/migration.log"; exit 1; }; }
+          run db/tests/setup_local.sql
+          while IFS= read -r f; do run "$f"; done < <(git ls-files "db/migrations/*.sql")
+          # Independent synthetic fixture, no live IDs or credentials.
+          cat > "$work/fixture.sql" <<'SQL'
+          create function tx(n int) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-' || lpad(to_hex(n),12,'0'))::uuid $$;
+          insert into clubs(id,name) values(tx(1),'Synthetic club A'),(tx(2),'Synthetic club B');
+          insert into users(id,telegram_id,is_admin,club_id,chosen_role) values
+           (tx(10),402510,true,tx(1),null),(tx(11),402511,true,tx(1),null),(tx(12),402512,false,tx(1),'coach'),
+           (tx(13),402513,false,tx(1),null),(tx(14),402514,true,tx(2),null);
+          insert into owner_private.grants(id,user_id,role,club_id,note) values(tx(15),tx(13),'owner',tx(1),'synthetic');
+          insert into owner_private.cash_receivers(club_id,user_id) values(tx(1),tx(13));
+          insert into players(id,club_id,full_name) values(tx(20),tx(1),'Synthetic A'),(tx(21),tx(2),'Synthetic B');
+          set session_replication_role=replica;
+          insert into payments(id,player_id,amount,paid_on,for_month,method,recorded_by) values
+           (tx(30),tx(20),50,'2026-11-03','2026-11-01','Перевод',tx(10)),
+           (tx(31),tx(20),50,'2026-11-03','2026-11-01','Наличные',tx(10)),
+           (tx(32),tx(20),50,'2026-11-03','2026-11-01','Наличные',null),
+           (tx(33),tx(20),50,'2026-11-03','2026-11-01','Наличные',tx(10)),
+           (tx(34),tx(20),50,'2026-11-03','2026-11-01','Наличные',tx(11)),
+           (tx(35),tx(20),50,'2026-11-03','2026-11-01','Наличные',tx(11)),
+           (tx(36),tx(21),50,'2026-11-03','2026-11-01','Наличные',tx(14)),
+           (tx(37),tx(20),50,'2026-11-03','2026-11-01','Перевод',null);
+          set session_replication_role=origin;
+          SQL
+          run "$work/fixture.sql"
+          test "$("${psql[@]}" -At -c 'select count(*) from payments')" = 8
+          # Authenticator has no privileges beyond switching to test roles; database
+          # password and JWT secret are newly generated for this private cluster only.
+          authpw="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+          secret="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+          "${psql[@]}" <<SQL
+          create role cash_guard_authenticator login noinherit nosuperuser nocreatedb nocreaterole nobypassrls password '$authpw';
+          grant anon, authenticated, service_role to cash_guard_authenticator;
+          grant connect on database cash_guard_proof to cash_guard_authenticator;
+          SQL
+          cat > "$work/env" <<ENV
+          PGRST_DB_URI=postgresql://cash_guard_authenticator:$authpw@127.0.0.1:$pgport/cash_guard_proof
+          PGRST_DB_SCHEMAS=public
+          PGRST_DB_ANON_ROLE=anon
+          PGRST_DB_MAX_ROWS=1000
+          PGRST_JWT_SECRET=$secret
+          PGRST_SERVER_HOST=127.0.0.1
+          PGRST_SERVER_PORT=$apiport
+          PGRST_LOG_LEVEL=warn
+          ENV
+          docker pull "$image" >/dev/null
+          docker run --rm -d --name "$name" --network host --env-file "$work/env" "$image" >/dev/null
+          # Use stdin for test script with synthetic secret from file, never print it.
+          cat > "$work/check.py" <<'PY'
+          import base64, hashlib, hmac, json, sys, time, urllib.request, urllib.error, uuid
+          from pathlib import Path
+          work, port = Path(sys.argv[1]), int(sys.argv[2])
+          secret = dict(line.split('=',1) for line in (work/'env').read_text().splitlines())['PGRST_JWT_SECRET'].encode()
+          url=f'http://127.0.0.1:{port}'
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          opener=urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+          def enc(b): return base64.urlsafe_b64encode(b).rstrip(b'=').decode()
+          def uid(n): return str(uuid.UUID(int=n))
+          def token(role, actor=None):
+              jwt={'role':role,'iat':int(time.time())-5,'exp':int(time.time())+300}
+              if actor is not None: jwt['sub']=uid(actor)
+              a=enc(b'{"alg":"HS256","typ":"JWT"}')+'.'+enc(json.dumps(jwt,separators=(',',':')).encode())
+              return a+'.'+enc(hmac.new(secret,a.encode(),hashlib.sha256).digest())
+          def req(path,actor,body,method='POST',jwt=None):
+              h={'Content-Type':'application/json','Accept':'application/json'}
+              if not path.startswith('/rpc/'):h['Prefer']='return=minimal'
+              if actor is not None:h['Authorization']='Bearer '+token('authenticated',actor)
+              if jwt is not None:h['Authorization']='Bearer '+jwt
+              try:
+                  with opener.open(urllib.request.Request(url+path,data=json.dumps(body).encode(),headers=h,method=method),timeout=20) as r:
+                      raw=r.read();return r.status,json.loads(raw) if raw else None
+              except urllib.error.HTTPError as e:
+                  try:p=json.loads(e.read())
+                  except (ValueError,UnicodeError):p={}
+                  return e.code,p
+          def good(path,actor,body,label):
+              status,p=req(path,actor,body)
+              assert 200<=status<300,(label,status,p)
+              print('PASS',label,status)
+              return p
+          def denied(path,actor,body,code,label,jwt=None,method='POST'):
+              status,p=req(path,actor,body,jwt=jwt,method=method)
+              assert not 200<=status<300 and isinstance(p,dict),(label,status,p)
+              if code is not None:assert p.get('code')==code,(label,status,p.get('code'))
+              print('PASS',label,status,p.get('code'))
+          edit='/rpc/payment_set_method';cash='Наличные';transfer='Перевод'
+          def edit_body(n,new,old):return {'pid':uid(n),'new_method':new,'old_method':old}
+          def hand(n,key):return {'p_items':[{'type':'payments','id':uid(n),'amount':50}],'p_comment':None,'p_request':uid(key)}
+          def cancel_body(n,src,method):return {'id':uid(n),'player_id':uid(20),'amount':-50,'paid_on':'2026-11-04','method':method,'cancels':uid(src)}
+          for _ in range(40):
+              try:
+                  status,p=req(edit,10,edit_body(30,transfer,transfer))
+                  if status==200 and p.get('changed') is False:break
+              except (OSError,ValueError,AttributeError):pass
+              time.sleep(.5)
+          else:raise RuntimeError('PostgREST startup/old-signature exact RPC failed')
+          denied(edit,None,edit_body(30,cash,transfer),None,'anonymous')
+          denied(edit,None,edit_body(30,cash,transfer),None,'service_role',jwt=token('service_role',10))
+          denied(edit,12,edit_body(30,cash,transfer),'42501','coach')
+          denied(edit,13,edit_body(30,cash,transfer),'42501','owner-only')
+          denied(edit,10,edit_body(36,transfer,cash),'P0002','foreign club not revealed')
+          denied('/payments?id=eq.'+uid(30),10,{'method':cash},'42501','direct update denied',method='PATCH')
+          assert good(edit,10,edit_body(30,cash,transfer),'free correction via old RPC')['changed'] is True
+          assert good(edit,10,edit_body(30,cash,cash),'same-method no-op')['changed'] is False
+          denied(edit,10,edit_body(30,transfer,transfer),'40001','stale opposite method')
+          assert good(edit,10,edit_body(37,cash,transfer),'unknown legacy holder correction')['changed'] is True
+          assert good(edit,10,edit_body(37,transfer,cash),'unknown legacy holder reverse correction')['changed'] is True
+          h=good('/rpc/cash_handover_create',10,hand(31,101),'real synthetic pending handover')
+          denied(edit,10,edit_body(31,transfer,cash),'55000','pending cash handover blocks')
+          good('/rpc/cash_handover_cancel',10,{'p_id':h['id'],'p_request':uid(102)},'cancel handover')
+          denied(edit,10,edit_body(31,transfer,cash),'55000','cancelled handover history still blocks')
+          good('/rpc/cash_handover_assign',13,{'p_type':'payments','p_id':uid(32),'p_holder':uid(10),'p_reason':'synthetic'},'actual manual assignment')
+          denied(edit,10,edit_body(32,transfer,cash),'55000','manual holder blocks')
+          assert good(edit,10,edit_body(33,transfer,cash),'change cash before linked cancel')['changed'] is True
+          denied('/payments',10,cancel_body(40,33,cash),'40001','old client stale linked insert')
+          good('/payments',10,cancel_body(40,33,transfer),'fresh linked cancel succeeds')
+          denied(edit,10,edit_body(33,cash,transfer),'22023','linked cancel blocks future correction')
+          h=good('/rpc/cash_handover_create',11,hand(34,103),'origin handover')
+          good('/rpc/cash_handover_decide',13,{'p_id':h['id'],'p_confirm':True,'p_actuals':None,'p_comment':None,'p_request':uid(104)},'owner confirms')
+          good('/payments',11,cancel_body(41,34,cash),'linked refund origin cancellation')
+          f=good('/rpc/cash_refund_issue',11,{'p_type':'payments','p_id':uid(41),'p_amount':50,'p_comment':None,'p_request':uid(105)},'fund refund from other receipt')
+          denied(edit,11,edit_body(35,transfer,cash),'55000','funding allocation blocks')
+          good('/rpc/cash_refund_void',11,{'p_funding_id':f['id'],'p_reason':'synthetic void','p_request':uid(106)},'void funding')
+          denied(edit,11,edit_body(35,transfer,cash),'55000','voided allocation still blocks')
+          PY
+          python3 "$work/check.py" "$work" "$apiport"
+          test "$("${psql[@]}" -At -c "select count(*) from payments")" = 10
+          test "$("${psql[@]}" -At -c "select count(*) from audit_log where action='payment_correct'")" = 4
+          test "$("${psql[@]}" -At -c "select method from payments where id=tx(30)")" = 'Наличные'
+          test "$("${psql[@]}" -At -c "select method from payments where id=tx(40) and cancels=tx(33)")" = 'Перевод'
+          test "$("${psql[@]}" -At -c "select count(*) from owner_private.cash_refund_allocations where source_id=tx(35) and source_type='payments'")" = 1
+          printf 'PASS exact SHA=%s; isolated PostgREST v16.8; four genuine edits, two linked negatives, no real data or service calls.\n' "$expected"
