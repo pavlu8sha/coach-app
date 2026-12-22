@@ -1090,10 +1090,10 @@ with m(migration, applied) as (values
     to_regclass('public.club_photos') is not null
     and exists (select from pg_catalog.pg_policies where schemaname='public' and tablename='club_photos'
       and policyname='club_photos_guest_read' and cmd='SELECT' and roles=array['anon']::name[] and qual='true')
-    and pg_catalog.has_table_privilege('anon','public.club_photos','select')
-    and not pg_catalog.has_table_privilege('anon','public.club_photos','insert')
-    and not pg_catalog.has_table_privilege('anon','public.club_photos','update')
-    and not pg_catalog.has_table_privilege('anon','public.club_photos','delete')
+    and pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'select')
+    and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'insert')
+    and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'update')
+    and not pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'delete')
   )),
   ('0356_coach_today_club_match', exists (
     select from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.coach_today_club_match()')
@@ -1156,7 +1156,7 @@ overrides(migration, status) as (
     when coalesce((select applied from m where migration='0374_club_photos_guest_read'),false) then 'APPLIED'
     when to_regclass('public.club_photos') is not null and (
       exists (select from pg_catalog.pg_policies where schemaname='public' and tablename='club_photos' and policyname='club_photos_guest_read')
-      or pg_catalog.has_table_privilege('anon','public.club_photos','select')) then 'UNKNOWN'
+      or pg_catalog.has_table_privilege('anon',to_regclass('public.club_photos'),'select')) then 'UNKNOWN'
     else 'NOT_APPLIED' end
   union all select '0356_coach_today_club_match', case
     when coalesce((select applied from m where migration='0356_coach_today_club_match'),false)
