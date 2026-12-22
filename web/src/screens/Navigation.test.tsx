@@ -143,14 +143,14 @@ describe('«Оплаты»: возврат на вкладку', () => {
     const otherMonth = Array.from(monthSelect.options).find(o => o.value !== monthSelect.value);
     expect(otherMonth).toBeDefined();
     fireEvent.change(monthSelect, { target: { value: otherMonth!.value } });
-    const month = (screen.getByLabelText('Месяц') as HTMLSelectElement).value;
+    const selectedMonth = (screen.getByLabelText('Месяц') as HTMLSelectElement).value;
     fireEvent.click(screen.getByText('to-other'));
     expect(screen.getByText('other')).toBeInTheDocument();
     fireEvent.click(screen.getByText('to-money'));
     expect(await screen.findByRole('tab', { name: 'По месяцам' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByLabelText('Поиск по ФИ')).toHaveValue('andr');
     expect(await screen.findByLabelText('Только должники')).toBeChecked();
-    expect((screen.getByLabelText('Месяц') as HTMLSelectElement).value).toBe(month);
+    expect((screen.getByLabelText('Месяц') as HTMLSelectElement).value).toBe(selectedMonth);
   });
 });
 
