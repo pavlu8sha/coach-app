@@ -9,6 +9,7 @@ import { fake } from '../test/fakeSupabase';
 import Matches from './Matches';
 import MyKids from './MyKids';
 import Payments from './Payments';
+import { FALLBACK_PAYMENT_INFO } from '../lib/paymentInfo';
 
 const KID = { player_id: 'p1', full_name: 'Аня Серверная', group_id: 'g1', group_name: 'U9' };
 // строка связи, которую прежний клиентский фильтр скрыл бы (старое поле отзыва не пустое): сервер ее допускает; другая строка в таблице сервером не названа
@@ -22,10 +23,31 @@ beforeEach(() => {
   fake.db.match_players = [];
   fake.db.matches = [];
   fake.rpc.parent_debts = () => [];
-  fake.rpc.parent_dues = () => [];
+  fake.rpc.parent_dues_with_payment_status = () => [];
   fake.rpc.match_tournaments = () => [];
   fake.rpc.my_tournaments = () => [];
   fake.rpc.child_linked = () => false;
+});
+
+it('Оплата: ошибки реквизитов и списка детей восстанавливаются независимо', async () => {
+  fake.rpc.my_children = () => ({ data: null, error: { message: 'offline' } });
+  fake.errors.payment_info = 'offline';
+  render(<Payments />);
+  const retryChildren = await screen.findByRole('button', { name: 'Повторить' });
+  const retryDetails = await screen.findByRole('button', { name: 'Повторить загрузку реквизитов' });
+
+  delete fake.errors.payment_info;
+  fake.db.payment_info = [{ ...FALLBACK_PAYMENT_INFO, updated_at: FALLBACK_PAYMENT_INFO.updatedAt }];
+  fake.rpc.my_children = () => [KID];
+  fireEvent.click(retryChildren);
+  expect(await screen.findByText(KID.full_name)).toBeInTheDocument();
+  expect(screen.getByText('Не удалось загрузить актуальные реквизиты.')).toBeInTheDocument();
+  expect(fake.rpcCalls('my_children')).toHaveLength(2);
+
+  fireEvent.click(retryDetails);
+  expect(await screen.findByRole('heading', { name: 'Реквизиты для оплаты' })).toBeInTheDocument();
+  expect(screen.getByText(KID.full_name)).toBeInTheDocument();
+  expect(fake.rpcCalls('my_children')).toHaveLength(2);
 });
 
 describe('К1: список детей из my_children()', () => {
@@ -140,12 +162,13 @@ describe('К3: отклоненный запрос (сбой сети) не ос
     expect(screen.queryByText('Пока пусто')).toBeNull();
   });
 
-  it('App: загрузка завершается, оболочка показана, вкладка «Ребенок» не открывается по ошибке', async () => {
+  it('App: загрузка завершается ошибкой с повтором (#1360), вкладка «Ребенок» не открывается по ошибке', async () => {
     fake.db.users = [{ id: 'u', is_admin: false, chosen_role: 'child' }];
     fake.rpc.my_children = down;
     render(<App />);
-    const nav = await screen.findByRole('navigation', { name: 'Разделы' });
-    expect(within(nav).queryByRole('button', { name: 'Ребенок' })).toBeNull();
+    expect(await screen.findByText('Профиль недоступен')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ребенок' })).toBeNull();
   });
 });
 
@@ -154,8 +177,9 @@ describe('К7: Мой ребенок, Расписание, Календарь �
   it('Мой ребенок: ребенок сервера с группой виден, ребенок только из таблицы нет', async () => {
     fake.rpc.my_children = () => [KID];
     render(<Home />);
-    expect(await screen.findByText('Аня Серверная')).toBeInTheDocument();
-    expect(screen.getByText('U9')).toBeInTheDocument();
+    const card = await screen.findByRole('region', { name: 'Аня Серверная' });
+    expect(within(card).getByRole('button', { name: 'Профиль игрока: Аня Серверная' })).toBeInTheDocument();
+    expect(within(card).getByText('U9')).toBeInTheDocument();
     expect(screen.queryByText('Только в таблице')).toBeNull();
     noTableReads();
   });
@@ -206,7 +230,7 @@ describe('К10: ошибка и сбой сети в Мой ребенок, Ра
     expect(container.textContent).not.toContain('Failed to fetch');
     fake.rpc.my_children = () => [KID];
     fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
-    expect(await screen.findByText('Аня Серверная')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Профиль игрока: Аня Серверная' })).toBeInTheDocument();
   });
 
   it('Мой ребенок: ответ с ошибкой без сырого текста', async () => {

@@ -51,7 +51,7 @@ insert into link_requests(id,user_id,player_id,status,consent_version,consent_gi
 begin;
 select set_config('request.jwt.claims','{"sub":"$AD","role":"authenticated"}',true);
 set local role authenticated;
-select player_manual_telegram_contact('$PL','confirm','SyntheticOfflineParent',true);
+select player_manual_telegram_contact('$PL','confirm','SyntheticOfflineParent',true,player_manual_telegram_contact('$PL','status')->>'source_version');
 commit;
 SQL
 
@@ -76,7 +76,7 @@ begin;
 set local statement_timeout = '8s';
 select set_config('request.jwt.claims','{"sub":"$AD","role":"authenticated"}',true);
 set local role authenticated;
-select player_manual_telegram_contact('$PL','confirm','SyntheticOfflineParent',true)->>'state';
+select player_manual_telegram_contact('$PL','confirm','SyntheticOfflineParent',true,player_manual_telegram_contact('$PL','status')->>'source_version')->>'state';
 commit;
 SQL
 b=$!
@@ -94,3 +94,98 @@ grep -qx blocked "$work/confirmation"
 [[ "$(q -c "select status from link_requests where id='$RQ'")" = approved ]]
 [[ "$(q -c "select (username is null and revoked_at is not null and guardian_user_id='$GU') from player_manual_telegram where player_id='$PL'")" = t ]]
 echo 'ok - #699: approval and manual confirmation serialize; stale offline contact is not resurrected'
+
+# Use the actual linked account now; no Telegram request is made.
+actor_q() {
+  q <<SQL
+begin;
+set local statement_timeout='8s';
+select set_config('request.jwt.claims','{"sub":"$AD","role":"authenticated"}',true);
+set local role authenticated;
+$1
+commit;
+SQL
+}
+reconfirm() {
+  [[ "$(actor_q "select player_manual_telegram_contact('$PL','confirm','SyntheticLinkedParent',true,player_manual_telegram_contact('$PL','status')->>'source_version')->>'state';" | tail -n 1)" = ready ]]
+}
+# Exercise both lock orders with the real RPC, and prove the follower actually
+# waits on a lock rather than simply starting later.
+for first in revoke open; do
+  reconfirm
+  rm -f "$work/locked" "$work/proceed"
+  if [[ "$first" = revoke ]]; then
+    second=open
+    expected_first='revoked:'
+    expected_second='revoked:'
+  else
+    second=revoke
+    expected_first='ready:SyntheticLinkedParent'
+    expected_second='revoked:'
+  fi
+  PGAPPNAME=synthetic_699_first q > "$work/first" 2>&1 <<SQL &
+begin;
+set local statement_timeout='12s';
+select set_config('request.jwt.claims','{"sub":"$AD","role":"authenticated"}',true);
+set local role authenticated;
+select (r->>'state')||':'||coalesce(r->>'username','') from player_manual_telegram_contact('$PL','$first') r;
+\! touch "$work/locked"
+\! timeout 10 bash -c 'while [[ ! -f "$work/proceed" ]]; do sleep 0.05; done'
+commit;
+SQL
+  a=$!
+  for ((i=0;i<100;i++)); do [[ ! -f "$work/locked" ]] || break; sleep 0.05; done
+  [[ -f "$work/locked" ]] || { cat "$work/first"; exit 1; }
+  PGAPPNAME=synthetic_699_second actor_q "select (r->>'state')||':'||coalesce(r->>'username','') from player_manual_telegram_contact('$PL','$second') r;" > "$work/second" 2>&1 &
+  b=$!
+  waiting=f
+  for ((i=0;i<100;i++)); do
+    waiting="$(q -c "select exists(select 1 from pg_stat_activity where application_name='synthetic_699_second' and wait_event_type='Lock')")"
+    [[ "$waiting" != t ]] || break
+    sleep 0.05
+  done
+  [[ "$waiting" = t ]] || { cat "$work/first" "$work/second"; exit 1; }
+  touch "$work/proceed"
+  wait "$a" || { cat "$work/first" "$work/second"; exit 1; }; a=
+  wait "$b" || { cat "$work/first" "$work/second"; exit 1; }; b=
+  grep -qx "$expected_first" "$work/first"
+  grep -qx "$expected_second" "$work/second"
+  [[ "$(q -c "select username is null and revoked_at is not null from player_manual_telegram where player_id='$PL'")" = t ]]
+  echo "ok - #699: $first then $second wait and serialize without deadlock"
+done
+
+# Future document activation without any intervening mutation. All read/accept
+# steps are separate transactions, since canonical consent uses transaction time.
+DA=00000000-0000-0000-0000-006990000007
+DB_FUTURE=00000000-0000-0000-0000-006990000008
+q <<SQL
+insert into club_settings(club_id,key,scope,value) values ('$CL','consent.mode','','all');
+insert into consent_doc_versions(id,consent_type,version,effective_from,coach_contacts)
+ values ('$DA','data_processing','699-clock-current',clock_timestamp()-interval '1 second',true);
+begin;
+select set_config('request.jwt.claims','{"sub":"$GU","role":"authenticated"}',true);
+set local role authenticated;
+select accept_consent('$PL','data_processing','$DA');
+commit;
+SQL
+reconfirm
+ticket="$(actor_q "select player_manual_telegram_contact('$PL','status')->>'source_version';" | tail -n 1)"
+[[ "$ticket" =~ ^[0-9a-f]{64}$ ]]
+q -c "insert into consent_doc_versions(id,consent_type,version,effective_from,coach_contacts) values ('$DB_FUTURE','data_processing','699-clock-future',clock_timestamp()+interval '10 seconds',true)"
+[[ "$(actor_q "select player_manual_telegram_contact('$PL','open')->>'username';" | tail -n 1)" = SyntheticLinkedParent ]]
+[[ "$(q -c "select public.consent_current_version('data_processing')")" = "$DA" ]]
+q -c "select pg_sleep(greatest(0,extract(epoch from (effective_from-clock_timestamp())))+0.2) from consent_doc_versions where id='$DB_FUTURE'"
+[[ "$(q -c "select public.consent_current_version('data_processing')")" = "$DB_FUTURE" ]]
+[[ "$(actor_q "select (r->>'state')||':'||coalesce(r->>'username','') from player_manual_telegram_contact('$PL','open') r;" | tail -n 1)" = blocked: ]]
+q <<SQL
+begin;
+select set_config('request.jwt.claims','{"sub":"$GU","role":"authenticated"}',true);
+set local role authenticated;
+select accept_consent('$PL','data_processing','$DB_FUTURE');
+commit;
+SQL
+[[ "$(actor_q "select player_manual_telegram_contact('$PL','confirm','SyntheticLinkedParent',true,'$ticket')->>'state';" | tail -n 1)" = stale ]]
+[[ "$(actor_q "select coalesce(player_manual_telegram_contact('$PL','open')->>'username','NO_ADDRESS');" | tail -n 1)" = NO_ADDRESS ]]
+reconfirm
+[[ "$(actor_q "select player_manual_telegram_contact('$PL','open')->>'username';" | tail -n 1)" = SyntheticLinkedParent ]]
+echo 'ok - #699: future consent activation never reopens an old confirmation/ticket'

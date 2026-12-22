@@ -1,11 +1,22 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 // @ts-expect-error в проекте нет типов node; vitest читает файл напрямую (CSS через ?raw в тестах пустой)
 import { readFileSync } from 'node:fs';
 import ParentCalendar from './ParentCalendar';
 
 const tokens: string = readFileSync('src/ui/tokens.css', 'utf8');
+
+// At this instant Tbilisi is already on January 1, while UTC is on December 31.
+// Fixtures must use the stated civil date, not the Node runner's local date.
+const TBILISI_DAY = '2027-01-01';
+const TBILISI_MONTH_END = '2027-01-31';
+const fixtureCivilDate = new Date(2027, 0, 1);
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-31T21:30:00Z'));
+});
+afterEach(() => { vi.useRealTimers(); });
 
 describe('календарь родителя', () => {
   beforeEach(() => {
@@ -19,8 +30,7 @@ describe('календарь родителя', () => {
   });
 
   it('загружает календарь выбранного ребенка и показывает событие на текущую дату', async () => {
-    const today = new Date();
-    const eventDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    const eventDate = TBILISI_DAY;
     fake.rpc.parent_calendar = () => [{
       event_id: 'match:m1',
       event_date: eventDate,
@@ -37,33 +47,30 @@ describe('календарь родителя', () => {
     expect(await screen.findByText('Матч с Динамо')).toBeInTheDocument();
     await waitFor(() => expect(fake.rpcCalls('parent_calendar')).toEqual([{
       p_player: 'p1',
-      p_from: `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-01`,
-      p_to: `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate()}`,
+      p_from: TBILISI_DAY,
+      p_to: TBILISI_MONTH_END,
     }]));
   });
 
   it('скриншот 24.11: локация в одном написании, заголовки с заглавной только первой буквой', async () => {
-    const today = new Date();
-    const eventDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    const eventDate = TBILISI_DAY;
     fake.rpc.parent_calendar = () => [{
       event_id: 'training:t1', event_date: eventDate, event_time: '17:00:00', event_type: 'training',
       title: 'Тренировка по расписанию', location: 'Красный парк', event_status: 'upcoming', attendance_status: null,
     }];
     render(<ParentCalendar />);
     expect(await screen.findByText('17:00 · Red Garden')).toBeInTheDocument();
-    const month = today.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' });
+    const month = fixtureCivilDate.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' });
     expect(screen.getByRole('heading', { name: month.charAt(0).toUpperCase() + month.slice(1) })).toBeInTheDocument();
-    const day = today.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+    const day = fixtureCivilDate.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
     expect(screen.getByRole('heading', { name: day })).toBeInTheDocument();
     expect(screen.queryByText(/ Г\./)).toBeNull();
   });
 
   it('ДС-05, ДС-07: измененное время и отмена дня видны родителю подписью, а не обычным «По расписанию»', async () => {
-    const t = new Date();
-    const day = (n: number) => { const d = new Date(t.getFullYear(), t.getMonth(), n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
     fake.rpc.parent_calendar = (a: { p_from: string }) => [
-      { event_id: 'schedule:s1:a', event_date: day(t.getDate()), event_time: '18:30:00', event_type: 'training', title: 'Тренировка по расписанию, время изменено (обычно 17:00)', location: null, event_status: 'upcoming', attendance_status: null },
-      { event_id: 'schedule:s1:b', event_date: day(t.getDate()), event_time: '17:00:00', event_type: 'training', title: 'Тренировка отменена', location: null, event_status: 'cancelled', attendance_status: null },
+      { event_id: 'schedule:s1:a', event_date: TBILISI_DAY, event_time: '18:30:00', event_type: 'training', title: 'Тренировка по расписанию, время изменено (обычно 17:00)', location: null, event_status: 'upcoming', attendance_status: null },
+      { event_id: 'schedule:s1:b', event_date: TBILISI_DAY, event_time: '17:00:00', event_type: 'training', title: 'Тренировка отменена', location: null, event_status: 'cancelled', attendance_status: null },
     ].filter(() => !!a.p_from);
     render(<ParentCalendar />);
     expect(await screen.findByText('Тренировка по расписанию, время изменено (обычно 17:00)')).toBeInTheDocument();
@@ -74,8 +81,7 @@ describe('календарь родителя', () => {
   });
 
   it('изменено только место (в том числе у открытой сессии): подпись «Место изменено», не «Время изменено»', async () => {
-    const t = new Date();
-    const key = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+    const key = TBILISI_DAY;
     fake.rpc.parent_calendar = (a: { p_from: string }) => [
       { event_id: 'session:x1', event_date: key, event_time: '17:00:00', event_type: 'training', title: 'Групповая тренировка, место изменено', location: 'Арена', event_status: 'upcoming', attendance_status: null },
     ].filter(() => !!a.p_from);
@@ -83,6 +89,46 @@ describe('календарь родителя', () => {
     expect(await screen.findByText('Групповая тренировка, место изменено')).toBeInTheDocument();
     expect(screen.getByText('Место изменено')).toBeInTheDocument();
     expect(screen.queryByText('Время изменено')).toBeNull();
+  });
+
+  it('показывает мероприятие и сбор выбранного ребенка, а при ошибке дополнений оставляет тренировки', async () => {
+    const eventDate = TBILISI_DAY;
+    const event = { event_id: 'club_event:e1', event_date: eventDate, event_time: '14:00:00', event_type: 'club_event',
+      title: 'Праздник клуба', location: null, event_status: 'cancelled', attendance_status: null };
+    fake.db.player_guardians.push({ user_id: 'u', player_id: 'p2', consent_revoked_at: null,
+      players: { id: 'p2', full_name: 'Борис', groups: { name: 'U9' } } });
+    fake.rpc.parent_calendar = () => [{ ...event, event_id: 'training:t1', event_type: 'training', title: 'Тренировка ребенка', event_status: 'upcoming' }];
+    fake.rpc.parent_calendar_additions = ({ p_player }) => p_player === 'p1' ? [
+      event, { ...event, event_id: `camp:c1:${eventDate}`, event_type: 'camp', title: 'Зимний сбор', event_time: null, event_status: 'upcoming' },
+    ] : { data: null, error: { message: 'network' } };
+    render(<ParentCalendar />);
+    expect(await screen.findByText('Праздник клуба')).toBeInTheDocument();
+    expect(screen.getByText('Отменено')).toBeInTheDocument();
+    expect(screen.getByText('Зимний сбор')).toBeInTheDocument();
+    expect(screen.getByText('Сбор')).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Ребенок' }), { target: { value: 'p2' } });
+    expect(screen.queryByText('Праздник клуба')).toBeNull();
+    expect(await screen.findByText('Не удалось загрузить мероприятия и сборы')).toBeInTheDocument();
+    expect(await screen.findByText('Тренировка ребенка')).toBeInTheDocument();
+  });
+
+  it('различает историческую уважительную причину, отсутствие и отсутствие отметки', async () => {
+    const row = (id: string, title: string, attendance_status: string | null) => ({
+      event_id: 'training:' + id, event_date: TBILISI_DAY, event_time: null, event_type: 'training',
+      title, location: null, event_status: 'past', attendance_status,
+    });
+    fake.rpc.parent_calendar = () => [
+      row('excused', 'Историческая отметка', 'excused'),
+      row('absent', 'Обычный пропуск', 'absent'),
+      row('none', 'Без отметки', null),
+    ];
+    render(<ParentCalendar />);
+    const historical = (await screen.findByText('Историческая отметка')).closest('article')!;
+    const absent = screen.getByText('Обычный пропуск').closest('article')!;
+    const unmarked = screen.getByText('Без отметки').closest('article')!;
+    expect(within(historical).getByText('Уважительная причина')).toBeInTheDocument();
+    expect(within(absent).getByText('Не был')).toBeInTheDocument();
+    expect(within(unmarked).getByText('Прошло')).toBeInTheDocument();
   });
 
   it('не подменяет ошибку загрузки пустым календарем', async () => {
@@ -102,8 +148,7 @@ describe('календарь родителя', () => {
     expect(screen.getByRole('group', { name: /^Дни / })).toBeInTheDocument();
   });
   it('подпись матча по настоящему виду', async () => {
-    const today = new Date();
-    const eventDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    const eventDate = TBILISI_DAY;
     const ev = (id: string) => ({ event_id: `match:${id}`, event_date: eventDate, event_time: null, event_type: 'match', title: 'Матч', location: null, event_status: 'past', attendance_status: null });
     fake.rpc.parent_calendar = () => [ev('f1'), ev('c1'), ev('k1')];
     fake.rpc.match_tournaments = () => [
@@ -143,8 +188,7 @@ describe('календарь родителя', () => {
     expect(await earliestMonth()).toContain('сентябрь');
   });
   it('у матча показывает время начала из самого матча (Тбилиси)', async () => {
-    const today = new Date();
-    const eventDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    const eventDate = TBILISI_DAY;
     fake.db.matches = [{ id: 'm1', starts_at: `${eventDate}T14:30:00+04:00` }];
     fake.rpc.parent_calendar = () => [{
       event_id: 'match:m1', event_date: eventDate, event_time: null, event_type: 'match',
@@ -155,10 +199,9 @@ describe('календарь родителя', () => {
   });
 
   describe('маркеры событий: контраст и доступность (#734)', () => {
-    const today = new Date();
-    const key = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    const key = TBILISI_DAY;
     const ev = (id: string, type: 'match' | 'training') => ({ event_id: `${type}:${id}`, event_date: key, event_time: null, event_type: type, title: `Событие ${id}`, location: null, event_status: 'upcoming', attendance_status: null });
-    const dateLabel = today.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+    const dateLabel = fixtureCivilDate.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
     const dayName = () => new RegExp(`^${dateLabel.replace(/\./g, '\\.')}`);
     const day = async () => {
       render(<ParentCalendar />);
@@ -209,7 +252,9 @@ describe('календарь родителя', () => {
       fake.rpc.parent_calendar = () => [];
       await day();
       const legend = screen.getByText('Матчи').parentElement!;
-      expect(legend.textContent).toBe('МатчиТренировки');
+      expect(legend.textContent).toBe('МатчиТренировкиМероприятияСборы');
+      expect(legend.querySelector('[data-marker="club_event"]')).not.toBeNull();
+      expect(legend.querySelector('[data-marker="camp"]')).not.toBeNull();
       expect(legend.querySelector('[data-marker="match"]')).not.toBeNull();
       expect(legend.querySelector('[data-marker="training"]')).not.toBeNull();
       expect(document.body.textContent).not.toMatch(/🔵|🟢/);
@@ -236,4 +281,46 @@ describe('календарь родителя', () => {
       }
     });
   });
+});
+
+it('после обрыва связи повторяет загрузку, листает месяц и возвращает выбранный день Тбилиси (#1263)', async () => {
+  fake.rpc.my_children = () => [{ player_id: 'p', full_name: 'Анна' }];
+  let offline = true;
+  fake.rpc.parent_calendar = () => {
+    if (offline) return Promise.reject(new Error('offline'));
+    return [];
+  };
+  render(<ParentCalendar />);
+  await screen.findByText('События не загрузились');
+  offline = false;
+  fireEvent.click(screen.getByText('Повторить'));
+  await screen.findByText('На этот день событий нет');
+  const today = document.querySelector('[aria-current="date"]')!;
+  expect(today).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(screen.getByLabelText('Следующий месяц'));
+  expect(document.querySelector('[aria-current="date"]')).toBeNull();
+  fireEvent.click(screen.getByText('Сегодня'));
+  expect(document.querySelector('[aria-current="date"]')).toHaveAttribute('aria-label', today.getAttribute('aria-label'));
+  expect(document.querySelector('[aria-current="date"]')).toHaveAttribute('aria-pressed', 'true');
+});
+
+it('Сегодня пересчитывает месяц и день после полуночи Тбилиси, не полагаясь на локальный часовой пояс', async () => {
+  vi.setSystemTime(new Date('2026-12-31T19:59:59Z'));
+  fake.rpc.my_children = () => [{ player_id: 'p', full_name: 'Анна' }];
+  fake.rpc.parent_calendar = () => [];
+  render(<ParentCalendar />);
+  await screen.findByText('На этот день событий нет');
+  const december = screen.getByRole('button', { name: /^31 декабря 2026/ });
+  expect(december).toHaveAttribute('aria-current', 'date');
+  expect(december).toHaveAttribute('aria-pressed', 'true');
+  expect(fake.rpcCalls('parent_calendar').at(-1)).toEqual({ p_player: 'p', p_from: '2026-12-01', p_to: '2026-12-31' });
+
+  vi.setSystemTime(new Date('2026-12-31T20:00:01Z'));
+  fireEvent.click(screen.getByRole('button', { name: 'Сегодня' }));
+  const january = await screen.findByRole('button', { name: /^1 января 2027/ });
+  expect(january).toHaveAttribute('aria-current', 'date');
+  expect(january).toHaveAttribute('aria-pressed', 'true');
+  await waitFor(() => expect(fake.rpcCalls('parent_calendar').at(-1)).toEqual({
+    p_player: 'p', p_from: TBILISI_DAY, p_to: TBILISI_MONTH_END,
+  }));
 });

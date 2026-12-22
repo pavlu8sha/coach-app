@@ -1,3 +1,4 @@
+import { settingsClub, writeSetting } from '../lib/settingWrite';
 import { useEffect, useState } from 'react';
 import { DEFAULT_BAR, MAX_BAR, MENU_KEY, SECTIONS, parseBar, sectionById, type SectionId } from '../lib/adminMenu';
 import { supabase } from '../lib/supabase';
@@ -17,9 +18,8 @@ export default function MenuSettings({ onChanged }: { onChanged: () => void }) {
 
   useEffect(() => {
     void (async () => {
-      const c = await supabase.from('clubs').select('id').limit(1);
-      if (c.error) return setError(errMsg(c.error));
-      const cid = ((c.data ?? []) as { id: string }[])[0]?.id ?? null;
+      const { id: cid, error: clubError } = await settingsClub();
+      if (clubError) return setError(errMsg(clubError));
       setClubId(cid);
       if (!cid) return setError(tr('Клуб не найден'));
       const st = await supabase.from('club_settings').select('value').eq('club_id', cid).eq('key', MENU_KEY).maybeSingle();
@@ -42,7 +42,7 @@ export default function MenuSettings({ onChanged }: { onChanged: () => void }) {
   const save = async (value: SectionId[]) => {
     if (!clubId) return;
     setBusy(true);
-    const r = await supabase.from('club_settings').upsert({ club_id: clubId, key: MENU_KEY, scope: '', value: JSON.stringify({ bar: value }) }, { onConflict: 'club_id,key,scope' });
+    const r = await writeSetting(clubId, MENU_KEY, '', JSON.stringify({ bar: value }));
     setBusy(false);
     if (r.error) return setMsg({ ok: false, text: tr('Не удалось сохранить меню.') });
     setBar(value);

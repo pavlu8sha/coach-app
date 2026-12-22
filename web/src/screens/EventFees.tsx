@@ -1,7 +1,9 @@
+import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { useEffect, useRef, useState } from 'react';
-import { feeText } from '../lib/matchRsvp';
+import { feeText, parseFee, rsvpError } from '../lib/matchRsvp';
 import { coachError, fmtDate, today, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
+import { useTodayMutations } from '../lib/todayMutationScope';
 import { RequestKey, duplicateFeePayNote, feePayError, feePaySig, payFee, type FeePayInput } from '../lib/feePay';
 import { ListRow, Pill } from '../ui/components';
 import { useClosure } from '../ui/ClosureSheet';
@@ -12,7 +14,6 @@ interface FeeRow { player_id: string; full_name: string; group_name: string | nu
 interface DiscRow { player_id: string; old_amount: number; new_amount: number; reason: string; by_name: string | null; at: string }
 interface PayRow { id: string; player_id: string; full_name: string; amount: number; paid_on: string; method: string | null; comment: string | null; cancelled: boolean }
 
-const METHODS = ['Наличные', 'Перевод']; // значения для базы, на экране через tr()
 // неразрывный пробел: знак ₾ не переносится на новую строку отдельно от суммы
 const money = (n: number) => `${Number(n)}\u00A0₾`;
 
@@ -23,7 +24,8 @@ const API = {
 
 // Взносы события или матча (только администратор): сумма, оплата одному или нескольким со способом и датой, скидка, отмена оплаты.
 // Для матча участников взноса добавляют из состава (addable): сумма берется из поля «Взнос с игрока».
-export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event', addable = [], coach = false, rsvp = false, playedIds, cancelled = false }: { cancelled?: boolean; eventId: string; reloadKey: number; onChanged: () => void; mode?: 'event' | 'match'; coach?: boolean; rsvp?: boolean; playedIds?: string[]; addable?: { id: string; name: string }[] }) {
+export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event', addable = [], coach = false, rsvp = false, guest = false, playedIds, cancelled = false }: { cancelled?: boolean; eventId: string; reloadKey: number; onChanged: () => void; mode?: 'event' | 'match'; coach?: boolean; rsvp?: boolean; guest?: boolean; playedIds?: string[]; addable?: { id: string; name: string }[] }) {
+  const { isCurrent, mutate } = useTodayMutations();
   const api = API[mode];
   const [fees, setFees] = useState<FeeRow[] | null>(null);
   const [pays, setPays] = useState<PayRow[]>([]);
@@ -38,6 +40,11 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
   const [discount, setDiscount] = useState('');
   const [busy, setBusy] = useState(false);
   const payKey = useRef(new RequestKey());
+  const saving = useRef(false); // одна операция «Сохранить взнос» за раз: повторное нажатие во время запроса ничего не отправляет
+  // результат сохранения неизвестен и сверка не удалась (#1294): снимок на экране не подтвержден сервером,
+  // повторная запись с ним запрещена до успешной загрузки взносов
+  const [unverified, setUnverified] = useState(false);
+  const unverifiedRef = useRef(false);
   const { ask, dialog: confirmDialog } = useConfirm();
   const { askClosure, closureDialog } = useClosure();
   const [discs, setDiscs] = useState<Record<string, DiscRow>>({});
@@ -50,6 +57,22 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
   const [lateFee, setLateFee] = useState('');
   // чтение matches не удалось (или строки нет): статус «начался» неизвестен, это не «матч еще не начался»
   const [readFailed, setReadFailed] = useState(false);
+  const [guestStatus, setGuestStatus] = useState<{ id: string; amount: number | null; canAssign: boolean } | null>(null);
+  const [guestFailed, setGuestFailed] = useState(false);
+  useEffect(() => {
+    if (!guest) return;
+    let alive = true;
+    setGuestStatus(null);
+    setGuestFailed(false);
+    void Promise.resolve(supabase.rpc('match_guest_fee_status', { m: eventId })).then(r => {
+      if (!alive) return;
+      const row = r.data as { amount: number | null; can_assign: boolean } | null;
+      if (r.error || !row) setGuestFailed(true);
+      else setGuestStatus({ id: eventId, amount: row.amount, canAssign: row.can_assign });
+    }).catch(() => { if (alive) setGuestFailed(true); });
+    return () => { alive = false; };
+  }, [guest, eventId, reloadKey, n]);
+
 
   useEffect(() => {
     void (async () => {
@@ -64,20 +87,26 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
         setStarted(Boolean(row && !mf.error && row.lifecycle_status === 'published' && row.starts_at && new Date(row.starts_at).getTime() <= Date.now()));
       }
       setFees(((f.data ?? []) as FeeRow[]).map(x => ({ ...x, due: Number(x.due), paid: Number(x.paid) })));
+      if (unverifiedRef.current) { unverifiedRef.current = false; setUnverified(false); setMsg(null); }
       setPays(p.error ? [] : ((p.data ?? []) as PayRow[]).map(x => ({ ...x, amount: Number(x.amount) })));
       // причина и автор последней скидки (#422): только администратору; сбой не мешает экрану взносов
       if (!coach) {
         const d = await supabase.rpc('fee_discounts', { k: mode, ref: eventId });
         setDiscs(d.error ? {} : Object.fromEntries(((d.data ?? []) as DiscRow[]).map(x => [x.player_id, { ...x, old_amount: Number(x.old_amount), new_amount: Number(x.new_amount) }])));
       }
-    })();
+    })().catch(e => {
+      // повтор загрузки после неподтвержденного сохранения (#1294): обрыв оставляет экран и блокировку «Сохранить» как есть
+      if (!unverifiedRef.current) throw e;
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventId, reloadKey, n, mode]);
 
   const run = async <R extends { error: { message: string } | null }>(p: PromiseLike<R>, ok: string | ((r: R) => string), after?: () => void, err: (m: string) => string = coachError) => {
+    if (!isCurrent()) return;
     setBusy(true);
     setMsg(null);
     const r = await p;
+    if (!isCurrent()) return;
     setBusy(false);
     if (r.error) return setMsg({ ok: false, text: err(r.error.message) });
     setMsg({ ok: true, text: typeof ok === 'function' ? ok(r) : ok });
@@ -112,10 +141,12 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
   // когда игравшие отмечены, во взнос добавляются только они: неигравших кнопка не возвращает (0233)
   const missing = addable.filter(a => !fees.some(f => f.player_id === a.id) && (!played || played.has(a.id)));
   const addAll = async () => {
+    if (!isCurrent()) return;
     // у матча с подтверждением сумму берем заново: ее могли сменить в «Состав и ответы», пока этот блок открыт
     let cur = matchFee;
     if (locked) {
       const mf = await supabase.from('matches').select('fee').eq('id', eventId).maybeSingle();
+      if (!isCurrent()) return;
       const row = mf.data as { fee?: number | string | null } | null;
       if (!mf.error && row) { cur = row.fee == null ? null : Number(row.fee); setMatchFee(cur); }
     }
@@ -123,37 +154,72 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
     if (locked && !(cur && cur > 0)) return setMsg({ ok: false, top: true, text: FEE_HINT });
     const amount = locked ? Number(cur) : feeInput !== '' ? Number(feeInput) : fees.length ? fees[0].due : NaN;
     if (!(amount >= 0)) return setMsg({ ok: false, top: true, text: tr('Укажите взнос с игрока в поле выше.') });
-    void run(supabase.rpc('match_fee_add', { m: eventId, ids: missing.map(a => a.id), amt: amount }), tr('Игроки добавлены во взнос.'));
+    void run(mutate('match_fee_add', { m: eventId, ids: missing.map(a => a.id), amt: amount }),
+      r => Number(r.data ?? 0) === 0 ? tr('Новых взносов не назначено.') : tr('Игроки добавлены во взнос.'));
   };
   const saveFee = () => {
+    if (!isCurrent()) return;
     const amount = Number(feeInput);
     if (feeInput === '' || !(amount >= 0)) return setMsg({ ok: false, top: true, text: tr('Укажите взнос с игрока.') });
-    if (!api.add) return void run(supabase.rpc(api.setFee, { [api.key]: eventId, amt: amount }), tr('Взнос обновлен (у тех, кому не делали скидку и кто не платил).'));
-    // у матча взнос хранится у каждого игрока: сначала назначаем его тем, кого еще нет, затем обновляем остальных
+    if (!api.add) return void run(mutate(api.setFee, { [api.key]: eventId, amt: amount }), tr('Взнос обновлен (у тех, кому не делали скидку и кто не платил).'));
+    // у матча взнос хранится у каждого игрока: добавление новых и новая сумма остальным идут одной транзакцией (#700, 0337)
     if (fees.length === 0 && missing.length === 0) return setMsg({ ok: false, text: tr('В составе матча нет игроков: взнос назначается игрокам состава.') });
+    if (saving.current || unverifiedRef.current) return;
+    saving.current = true;
+    const ids = missing.map(a => a.id);
+    // снимок экрана: сервер сверяет его под блокировкой и не перезаписывает чужие свежие изменения (скидку, удаление)
+    const expected = Object.fromEntries(fees.map(f => [f.player_id, f.due]));
     void (async () => {
       setBusy(true);
       setMsg(null);
-      let r: { error: { message: string } | null } = { error: null };
-      if (missing.length) r = await supabase.rpc('match_fee_add', { m: eventId, ids: missing.map(a => a.id), amt: amount });
-      if (!r.error && fees.length) r = await supabase.rpc(api.setFee, { m: eventId, amt: amount });
-      setBusy(false);
-      if (r.error) return setMsg({ ok: false, text: coachError(r.error.message) });
-      setMsg({ ok: true, text: tr('Взнос сохранен.') });
-      setN(x => x + 1);
+      let outcome: 'ok' | 'conflict' | 'unknown' | { error: string } = 'unknown';
+      try {
+        const r = await mutate('match_fee_save', { m: eventId, ids, amt: amount, p_expected: expected });
+        outcome = !r.error ? 'ok' : r.error.code === '40001' ? 'conflict' : { error: coachError(r.error.message) };
+      } catch { /* ответ потерян: сервер мог сохранить. Сначала читаем, вслепую не повторяем */ }
+      try {
+        if (!isCurrent()) return;
+        // после любого исхода сначала фактическое состояние с сервера
+        const f = await supabase.rpc(api.fees, { [api.key]: eventId });
+        if (!isCurrent()) return;
+        if (f.error || !Array.isArray(f.data)) throw new Error('fees unavailable');
+        const rows = (f.data as FeeRow[]).map(x => ({ ...x, due: Number(x.due), paid: Number(x.paid) }));
+        const applied = ids.every(id => rows.some(x => x.player_id === id)) && rows.every(x => x.paid > 0 || x.due === amount);
+        setMsg(outcome === 'ok' ? { ok: true, text: tr('Взнос сохранен.') }
+          : outcome === 'conflict' ? { ok: false, text: tr('Взносы изменились. Загружены актуальные данные. Проверьте и сохраните снова.') }
+          : outcome !== 'unknown' ? { ok: false, text: outcome.error }
+          : applied ? { ok: true, text: tr('Взнос совпадает с сохраненным на сервере.') }
+          : { ok: false, text: tr('Сохранение не подтверждено. Взносы загружены с сервера, можно сохранить снова.') });
+        setFees(rows);
+        setN(x => x + 1);
+      } catch {
+        if (outcome === 'ok') setMsg({ ok: false, text: tr('Взнос сохранен, но список не обновился. Обновите экран.') });
+        else {
+          // состояние сервера не подтверждено: «Сохранить» недоступна, пока взносы не загрузятся заново (запись сама не повторяется)
+          unverifiedRef.current = true;
+          setUnverified(true);
+          setMsg({ ok: false, top: true, text: tr('Не удалось проверить сохранение. Обновите экран, прежде чем сохранять снова.') });
+        }
+      } finally {
+        saving.current = false;
+        setBusy(false);
+      }
     })();
   };
   const setLate = async () => {
-    const amount = Number(lateFee);
-    if (lateFee === '' || !(amount > 0)) return setMsg({ ok: false, top: true, text: tr('Укажите взнос с игрока больше нуля.') });
+    const parsed = parseFee(lateFee);
+    if ('error' in parsed) return setMsg({ ok: false, top: true, text: parsed.error });
+    const amount = parsed.value;
+    if (amount == null || amount <= 0) return setMsg({ ok: false, top: true, text: tr('Укажите взнос с игрока больше нуля.') });
     if (!(await ask({ title: tr('Назначить взнос игравшим?'), lines: [[tr('Взнос с игрока'), money(amount)]], note: tr('Взнос получат игроки, отмеченные «Играл». Остальные взнос не получат. Уже оплаченные и со скидкой не меняются.'), confirmLabel: tr('Назначить') }))) return;
     setBusy(true);
     setMsg(null);
-    const r = await supabase.rpc('match_fee_set_started', { m: eventId, p_fee: amount });
+    const r = await mutate('match_fee_set_started', { m: eventId, p_fee: amount });
+    if (!isCurrent()) return;
     setBusy(false);
     if (r.error) {
       const m = r.error.message;
-      return setMsg({ ok: false, top: true, text: /match_fee_set_started/.test(m) && /(does not exist|schema cache|not find)/i.test(m) ? tr('Миграция 0234 еще не применена.') : /match not started/.test(m) ? tr('Матч еще не начался: сумма меняется в «Состав и ответы».') : coachError(m) });
+      return setMsg({ ok: false, top: true, text: /match_fee_set_started/.test(m) && /(does not exist|schema cache|not find)/i.test(m) ? tr('Миграция 0234 еще не применена.') : /match not started/.test(m) ? tr('Матч еще не начался: сумма меняется в «Состав и ответы».') : /bad fee/.test(m) ? rsvpError(m) : coachError(m) });
     }
     const got = Number((r as { data?: unknown }).data ?? 0);
     setMsg({ ok: true, top: true, text: got > 0 ? tr('Взнос назначен игравшим: {got}.', { got }) : tr('Взнос сохранен. Новых игроков для взноса нет: отметьте «Играл» и повторите.') });
@@ -162,13 +228,14 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
     setN(x => x + 1);
   };
   const pay = () => {
+    if (!isCurrent()) return;
     if (sel.size === 0) return setMsg({ ok: false, text: tr('Отметьте игроков, которые платят.') });
     if (!method) return setMsg({ ok: false, text: tr('Выберите способ оплаты.') });
     if (amt !== '' && !(Number(amt) > 0)) return setMsg({ ok: false, text: tr('Сумма должна быть больше нуля.') });
     // Ключ запроса (#877, 0282): повтор того же действия после ошибки или обрыва связи уходит с тем же ключом, второй платеж не создается
     const input: FeePayInput = { kind: mode, target: eventId, ids: [...sel], amt: amt === '' ? null : Number(amt), d: date, mth: method, cmt: note };
     const req = payKey.current.for(feePaySig(input));
-    void run(payFee(input, req), r => r.duplicate ? duplicateFeePayNote() : tr('Оплата записана.'), () => { payKey.current.clear(); setSel(new Set()); setAmt(''); setNote(''); }, m => feePayError(m, coachError));
+    void run(payFee(input, req, mutate), r => r.duplicate ? duplicateFeePayNote() : tr('Оплата записана.'), () => { payKey.current.clear(); setSel(new Set()); setAmt(''); setNote(''); }, m => feePayError(m, coachError));
   };
 
   // Скидка: причина обязательна, прежняя сумма, автор и дата сохраняются в базе (#422)
@@ -182,7 +249,7 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
       note: tr('Прежняя сумма, причина и автор сохранятся. Оплаты и касса не меняются.'),
     });
     if (!a) return;
-    void run(supabase.rpc(api.discount, { [api.key]: eventId, pid: f.player_id, due: Number(discount), why: a.reason }), tr('Сумма к оплате изменена.'), () => setDiscountFor(null));
+    void run(mutate(api.discount, { [api.key]: eventId, pid: f.player_id, due: Number(discount), why: a.reason }), tr('Сумма к оплате изменена.'), () => setDiscountFor(null));
   };
 
   // Освободить от взноса турнира или чемпионата: игрок остается в заявке, к оплате 0 ₾; причина, прежняя сумма и автор в журнале скидок.
@@ -196,18 +263,18 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
       note: tr('Игрок остается в заявке без долга. Прежняя сумма, причина и автор сохранятся.'),
     });
     if (!a) return;
-    void run(supabase.rpc(api.discount, { [api.key]: eventId, pid: f.player_id, due: 0, why: a.reason }), tr('Игрок освобожден от взноса.'), () => setDiscountFor(null));
+    void run(mutate(api.discount, { [api.key]: eventId, pid: f.player_id, due: 0, why: a.reason }), tr('Игрок освобожден от взноса.'), () => setDiscountFor(null));
   };
 
   // Убрать из взноса матча неоплаченного игрока (например, не сыграл): только администратор, пока по игроку нет ни одной оплаты (match_fee_remove)
   const removeFee = async (f: FeeRow) => {
     if (!(await ask({ title: tr('Убрать из взноса?'), lines: [[tr('Игрок'), f.full_name], [tr('К оплате'), money(f.due)]], note: tr('Игрок больше не будет должен взнос за этот матч. Оплат по нему нет.'), confirmLabel: tr('Убрать'), danger: true }))) return;
-    void run(supabase.rpc('match_fee_remove', { m: eventId, pid: f.player_id }), tr('Игрок убран из взноса.'));
+    void run(mutate('match_fee_remove', { m: eventId, pid: f.player_id }), tr('Игрок убран из взноса.'));
   };
 
   const cancelPay = async (p: PayRow) => {
     if (!(await ask({ title: tr('Отменить оплату?'), lines: [[tr('Игрок'), p.full_name], [tr('Сумма'), money(p.amount)], [tr('Дата'), fmtDate(p.paid_on)]], note: tr('Оплата будет отменена. Запись останется в истории.'), confirmLabel: tr('Отменить оплату'), danger: true }))) return;
-    void run(supabase.rpc(api.cancel, { payid: p.id }), tr('Оплата отменена.'));
+    void run(mutate(api.cancel, { payid: p.id }), tr('Оплата отменена.'));
   };
 
   return (
@@ -219,7 +286,26 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
           {tr('Оплатили {a} из {b} игравших', { a: paidPlayed, b: playedTotal })}{notPlayedPaid.length > 0 ? tr('. Оплатили, но не играли: {notPlayedPaidN}', { notPlayedPaidN: notPlayedPaid.length }) : ''}
         </p>
       )}
-      {locked ? (
+      {guest ? (
+        <>
+          {guestStatus?.id === eventId && (
+            <p className="muted">{guestStatus.amount == null ? tr('Гостевой взнос не задан.') : tr('Гостевой взнос: {x}', { x: money(guestStatus.amount) })}</p>
+          )}
+          {guestFailed && <p role="alert">{tr('Не удалось загрузить гостевой взнос.')} <button type="button" className="ks-btn secondary" onClick={() => setN(x => x + 1)}>{tr('Повторить')}</button></p>}
+          {guestStatus?.id === eventId && guestStatus.canAssign && (
+            <>
+              <label className="ks-label" htmlFor="ef-fee">{tr('Гостевой взнос за матч, ₾')}</label>
+              <div className="ks-line">
+                <input id="ef-fee" className="ks-input" inputMode="decimal" value={feeInput} onChange={e => setFeeInput(e.target.value)} />
+                <button type="button" className="ks-btn secondary" disabled={busy || !/^\d+(?:[.,]\d{1,2})?$/.test(feeInput.trim()) || Number(feeInput.replace(',', '.')) <= 0}
+                  onClick={() => void run(mutate('match_guest_fee_assign', { m: eventId, p_guest_fee: Number(feeInput.replace(',', '.')) }),
+                    r => tr('Новых гостевых взносов: {n}.', { n: Number(r.data ?? 0) }), () => setFeeInput(''))}>{tr('Назначить')}</button>
+              </div>
+              <p className="muted">{tr('Действующие взносы не изменятся.')}</p>
+            </>
+          )}
+        </>
+      ) : locked ? (
         <p style={{ marginBottom: 8 }}>
           {matchFee && matchFee > 0 ? tr('Взнос с игрока: {x}', { x: feeText(matchFee) }) : tr('Взнос не задан.')}
           <span className="muted" style={{ display: 'block', fontSize: 13 }}>{!coach && started ? tr('Матч уже начался: сумму задает администратор ниже.') : matchFee && matchFee > 0 ? tr('Сумма меняется в разделе «Состав и ответы» → «Изменить данные матча».') : FEE_HINT}</span>
@@ -227,7 +313,7 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
             <>
               <label className="ks-label" htmlFor="ef-late-fee" style={{ marginTop: 8 }}>{matchFee && matchFee > 0 ? tr('Изменить взнос с игрока, ₾') : tr('Взнос с игрока, ₾')}</label>
               <span className="ks-line" style={{ display: 'flex' }}>
-                <input id="ef-late-fee" className="ks-input" inputMode="decimal" value={lateFee} onChange={e => setLateFee(e.target.value.replace(/[^\d.]/g, '').slice(0, 7))} placeholder={tr('Сумма')} />
+                <input id="ef-late-fee" className="ks-input" inputMode="decimal" value={lateFee} onChange={e => setLateFee(e.target.value)} placeholder={tr('Сумма')} />
                 <button type="button" className="ks-btn secondary" style={{ width: 'auto' }} disabled={busy || lateFee === ''} onClick={() => void setLate()}>{tr('Назначить игравшим')}</button>
               </span>
               <span className="muted" style={{ display: 'block', fontSize: 13 }}>{tr('Матч уже начался: взнос получают только игроки, отмеченные «Играл».')}</span>
@@ -240,7 +326,7 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
           <label className="ks-label" htmlFor="ef-fee">{tr('Взнос с игрока, ₾')}</label>
           <div className="ks-line">
             <input id="ef-fee" className="ks-input" inputMode="decimal" value={feeInput} onChange={e => setFeeInput(e.target.value.replace(/[^\d.]/g, '').slice(0, 7))} placeholder={tr('Сумма')} />
-            <button type="button" className="ks-btn secondary" style={{ width: 'auto' }} disabled={busy || feeInput === ''} onClick={saveFee}>{tr('Сохранить')}</button>
+            <button type="button" className="ks-btn secondary" style={{ width: 'auto' }} disabled={busy || unverified || feeInput === ''} onClick={saveFee}>{tr('Сохранить')}</button>
           </div>
         </>
       )}
@@ -250,11 +336,16 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
           <button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 36 }} disabled={busy} onClick={() => setN(x => x + 1)}>{tr('Повторить загрузку')}</button>
         </p>
       )}
-      {msg?.top && <p className={msg.ok ? 'ks-ok' : 'error'}>{msg.text}</p>}
-      {api.add && missing.length > 0 && (
+      {msg?.top && (
+        <p className={msg.ok ? 'ks-ok' : 'error'} role={unverified ? 'alert' : undefined}>
+          {msg.text}
+          {unverified && <>{' '}<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 36 }} disabled={busy} onClick={() => setN(x => x + 1)}>{tr('Повторить загрузку')}</button></>}
+        </p>
+      )}
+      {!guest && api.add && missing.length > 0 && (
         <button type="button" className="ks-btn secondary" style={{ marginBottom: 8 }} disabled={busy} onClick={() => void addAll()}>{tr('Добавить игроков состава во взнос, в том числе до игры ({n})', { n: missing.length })}</button>
       )}
-      {fees.length === 0 && api.add && <p className="muted">{locked ? tr('Взнос за этот матч пока никому не назначен. Игроки получат его при публикации или кнопкой выше, когда сумма задана в «Состав и ответы».') : tr('Взнос за этот матч пока никому не назначен. Укажите сумму и добавьте игроков состава.')}</p>}
+      {!guest && fees.length === 0 && api.add && <p className="muted">{locked ? tr('Взнос за этот матч пока никому не назначен. Игроки получат его при публикации или кнопкой выше, когда сумма задана в «Состав и ответы».') : tr('Взнос за этот матч пока никому не назначен. Укажите сумму и добавьте игроков состава.')}</p>}
       {fees.map(f => {
         const left = f.due - f.paid;
         return (
@@ -297,7 +388,7 @@ export default function EventFees({ eventId, reloadKey, onChanged, mode = 'event
       <label className="ks-label" htmlFor="ef-method">{tr('Способ')}</label>
       <select id="ef-method" className="ks-select" value={method} onChange={e => setMethod(e.target.value)}>
         <option value="">{tr('Выберите способ')}</option>
-        {METHODS.map(m => <option key={m} value={m}>{tr(m)}</option>)}
+        <PaymentMethodOptions />
       </select>
       <label className="ks-label" htmlFor="ef-date">{tr('Дата')}</label>
       <input id="ef-date" className="ks-input" type="date" value={date} onChange={e => setDate(e.target.value)} />

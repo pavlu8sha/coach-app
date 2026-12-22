@@ -1,6 +1,10 @@
+import { SectionTabs } from '../ui/SectionTabs';
+import CoachWorkspace from './CoachWorkspace';
+import { useGroupOrder } from '../lib/groupOrder';
 import { useEffect, useMemo, useState } from 'react';
-import { sortGroups, errMsg } from '../lib/coach';
-import { useNav, useNavState } from '../nav';
+import { errMsg } from '../lib/coach';
+import TrainerRegistry from './TrainerRegistry';
+import { dirtyGuard, useNav, useNavState } from '../nav';
 import { supabase } from '../lib/supabase';
 import { EmptyState, ListRow, Pill, SearchInput } from '../ui/components';
 import { BackNav } from '../ui/nav';
@@ -12,11 +16,28 @@ interface Group { id: string; name: string }
 
 const label = (u: User) => u.display_name ?? `Telegram ${u.telegram_id}`;
 
+export default function Coaches() {
+  const [tab, setTab] = useNavState<'access' | 'registry' | 'audit'>('co.tab', 'access', { entry: 0 });
+  const nav = useNav();
+  if (nav.top.screen === 'coach') return <CoachAccess />;
+  return (
+    <main className="page">
+      <h1>{tr('Тренеры')}</h1>
+      <SectionTabs label={tr('Тренеры')} value={tab} onChange={v => dirtyGuard.leave(() => setTab(v))}
+        items={[{ value: 'access', label: tr('Доступ') }, { value: 'registry', label: tr('Реестр') }, { value: 'audit', label: tr('Сверка') }]}>
+      {tab === 'registry' ? <TrainerRegistry /> : tab === 'audit' ? <CoachWorkspace audit /> : <CoachAccess />}
+      </SectionTabs>
+    </main>
+  );
+}
+
 // Для администратора: назначение групп тренерам. Тренером становится любой вошедший пользователь, которому назначена группа.
 // Права проверяет база (политика coach_groups_admin_write).
-export default function Coaches() {
+function CoachAccess() {
+  const { sortGroups } = useGroupOrder();
   const [users, setUsers] = useState<User[] | null>(null);
-  const [groups, setGroups] = useState<Group[]>([]);
+  const [rawGroups, setGroups] = useState<Group[]>([]);
+  const groups = useMemo(() => sortGroups(rawGroups), [rawGroups, sortGroups]);
   const [links, setLinks] = useState<Set<string>>(new Set()); // "userId|groupId"
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
@@ -37,7 +58,7 @@ export default function Coaches() {
       const c = await supabase.from('coach_groups').select('user_id, group_id');
       if (c.error) return setError(errMsg(c.error));
       setUsers((u.data ?? []) as User[]);
-      setGroups(sortGroups((g.data ?? []) as Group[]));
+      setGroups((g.data ?? []) as Group[]);
       setLinks(new Set(((c.data ?? []) as { user_id: string; group_id: string }[]).map(r => `${r.user_id}|${r.group_id}`)));
     })();
   }, [reload]);
@@ -61,7 +82,7 @@ export default function Coaches() {
     });
   };
 
-  if (error) return <Failure title={tr('Не удалось загрузить тренеров')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={openId ? <BackNav onBack={() => nav.back()} managed /> : undefined} />;
+  if (error) return <Failure embedded={!openId} title={tr('Не удалось загрузить тренеров')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={openId ? <BackNav onBack={() => nav.back()} managed /> : undefined} />;
   if (!users) return <Loading title={tr('Тренеры')} />;
 
   if (open) {
@@ -69,7 +90,7 @@ export default function Coaches() {
       <main className="page">
         <BackNav onBack={() => nav.back()} managed />
         <h1 style={{ overflowWrap: 'anywhere' }}>{label(open)}</h1>
-        <p className="muted" style={{ marginBottom: 12 }}>{tr('Отметьте группы, в которых человек тренер. Тренер сможет отмечать занятия, вносить матчи и начислять баллы только в этих группах. Платежи ему не видны.')}</p>
+        <p className="muted" style={{ marginBottom: 12 }}>{tr('Здесь меняются права аккаунта. Доступ к отметкам может распространяться на весь клуб. Группы в реестре назначаются отдельно.')}</p>
         {groups.map(g => {
           const key = `${open.id}|${g.id}`;
           return (
@@ -96,8 +117,7 @@ export default function Coaches() {
   );
 
   return (
-    <main className="page">
-      <h1>{tr('Тренеры')}</h1>
+    <div style={{ marginTop: 12 }}>
       <SearchInput label={tr('Найти пользователя')} placeholder={tr('Имя или Telegram ID')} value={q} onChange={setQ} />
       <div style={{ height: 12 }} />
       {coaches.length > 0 && <h3>{tr('Тренеры')}</h3>}
@@ -115,7 +135,7 @@ export default function Coaches() {
           {others.length === 0 ? <p className="muted">{tr('Никого не найдено. Человек должен хотя бы раз открыть приложение из Telegram.')}</p> : others.map(row)}
         </>
       )}
-      {!needle && coaches.length === 0 && applicants.length === 0 && <EmptyState icon="users" title={tr('Тренеров пока нет')} text={tr('Найдите человека по имени или Telegram ID: он должен хотя бы раз открыть приложение из Telegram.')} />}
-    </main>
+      {!needle && coaches.length === 0 && applicants.length === 0 && <EmptyState icon="users" title={tr('Нет аккаунтов с тренерским доступом')} text={tr('Найдите человека по имени или Telegram ID: он должен хотя бы раз открыть приложение из Telegram.')} />}
+    </div>
   );
 }

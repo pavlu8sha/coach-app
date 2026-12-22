@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { compareGroups, matchTeam, playsMatches, type CoachGroup, errMsg } from '../lib/coach';
+import { useGroupOrder } from '../lib/groupOrder';
+import { matchTeam, playsMatches, type CoachGroup, errMsg } from '../lib/coach';
 import { FILTER_LABEL, LIFECYCLE_LABEL, activityLine, feeAllowed, feeText, fmtWhen, parseFee, matchesFilter, fromTbilisiLocal, responseText, rsvpError, toTbilisiLocal, type Lifecycle, type RsvpResponse, type SummaryFilter } from '../lib/matchRsvp';
 import { supabase } from '../lib/supabase';
+import { useTodayMutations } from '../lib/todayMutationScope';
 import { Avatar, Pill } from '../ui/components';
 import { PlayerSearch } from '../ui/PlayerSearch';
 import { useNav } from '../nav';
@@ -67,6 +69,7 @@ function BlockError({ title, text, onRetry, label = tr('Повторить') }: 
  * Все правила (кто может, сроки, лимит напоминаний) проверяет база; здесь только вызовы.
  */
 export function RsvpCreate({ groups, all, preset, onBack, onCreated }: { groups: CoachGroup[]; all: boolean; preset?: string; onBack: () => void; onCreated: (id: string, note: Note) => void }) {
+  const { compareGroups } = useGroupOrder();
   // команда матча: «U13» (все группы возраста) или группа «U13-A», «U13-B» (как в «Добавить матч», миграция 0193)
   const names = groups.map(g => g.name).filter(playsMatches);
   const teams = [...new Set([...names.map(matchTeam), ...names.filter(n => /-[A-Z]$/.test(n))])].sort(compareGroups);
@@ -79,6 +82,7 @@ export function RsvpCreate({ groups, all, preset, onBack, onCreated }: { groups:
   const [notes, setNotes] = useState('');
   const [tour, setTour] = useState(preset ?? '');
   const [fee, setFee] = useState('');
+  const [guestFee, setGuestFee] = useState('');
   const [events, setEvents] = useState<EventRow[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -93,6 +97,7 @@ export function RsvpCreate({ groups, all, preset, onBack, onCreated }: { groups:
   const tours = events.filter(e => !isClosed(e) && (all || groups.some(g => g.name === e.team || matchTeam(g.name) === e.team)));
   const tourEvent = kind === 'game' ? events.find(e => e.id === tour) : undefined;
   const feeShown = feeAllowed(kind, tourEvent?.kind);
+  const guestFeeShown = tourEvent?.kind === 'championship' || tourEvent?.kind === 'festival';
   const matchTeamName = tourEvent ? tourEvent.team : team; // игра события получает команду события, как в event_add_game
   // у команды с буквой («U13-B») состав только ее группы, у команды без буквы («U13») все группы возраста
   const teamGroups = groups.filter(g => playsMatches(g.name) && (g.name === team || matchTeam(g.name) === team));
@@ -100,16 +105,20 @@ export function RsvpCreate({ groups, all, preset, onBack, onCreated }: { groups:
     if (!team || !when) return setError(tr('Выберите команду и укажите дату и время.'));
     const f = feeShown ? parseFee(fee) : { value: null };
     if ('error' in f) return setError(f.error);
+    const guest = guestFeeShown && guestFee.trim() !== '' ? parseFee(guestFee) : { value: null };
+    if ('error' in guest) return setError(guest.error);
+    if (guest.value != null && guest.value <= 0) return setError(tr('Укажите взнос с игрока больше нуля.'));
     setBusy(true);
     setError(null);
     const c = await supabase.from('clubs').select('id').limit(1);
     const club = ((c.data ?? []) as { id: string }[])[0]?.id;
     if (!club) { setBusy(false); return setError(tr('Клуб не найден')); }
-    const r = await supabase.rpc('match_rsvp_create_draft', {
+    const r = await supabase.rpc(guest.value != null ? 'match_rsvp_create_guest_draft' : 'match_rsvp_create_draft', {
       p_club: club, p_kind: kind, p_team: matchTeamName, p_opponent: opp, p_starts_at: fromTbilisiLocal(when),
       p_venue: venue, p_address: address, p_notes: notes, p_tournament: kind === 'game' && tour ? tour : null,
       // сумма передается, только если введена: так создание работает и до применения миграции 0226
       ...(f.value != null ? { p_fee: f.value } : {}),
+      ...(guest.value != null ? { p_guest_fee: guest.value } : {}),
     });
     if (r.error) { setBusy(false); return setError(rsvpError(r.error.message)); }
     // Состав добавляется сразу (ТЗ §1): у чемпионата — список события, иначе основная группа или все группы команды.
@@ -168,6 +177,13 @@ export function RsvpCreate({ groups, all, preset, onBack, onCreated }: { groups:
       <input id="rs-addr" className="ks-input" value={address} onChange={e => setAddress(e.target.value)} />
       <label className="ks-label" htmlFor="rs-notes">{tr('Заметка для родителей')}</label>
       <input id="rs-notes" className="ks-input" value={notes} onChange={e => setNotes(e.target.value)} />
+      {guestFeeShown && (
+        <>
+          <label className="ks-label" htmlFor="rs-guest-fee">{tr('Гостевой взнос за матч, ₾')}</label>
+          <input id="rs-guest-fee" className="ks-input" inputMode="decimal" value={guestFee} onChange={e => setGuestFee(e.target.value)} placeholder={tr('Без взноса')} />
+          <p className="muted">{tr('Только для игравших, которых нет в заявке этого соревнования.')}</p>
+        </>
+      )}
       {feeShown && (
         <>
           <label className="ks-label" htmlFor="rs-fee">{tr('Взнос за матч, ₾')}</label>
@@ -183,6 +199,7 @@ export function RsvpCreate({ groups, all, preset, onBack, onCreated }: { groups:
 
 // embedded: экран внутри единого экрана матча (раздел «Состав и ответы»): без своей кнопки «Назад» и заголовка; onLoaded сообщает актуальный матч
 export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoaded, admin = false, onOpenResult }: { id: string; groups: CoachGroup[]; onBack: () => void; note?: Note; embedded?: boolean; onLoaded?: (m: RsvpMatch) => void; admin?: boolean; onOpenResult?: () => void }) {
+  const { isCurrent, mutate } = useTodayMutations();
   const { ask: confirm, dialog } = useConfirm();
   const [m, setM] = useState<RsvpMatch | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -193,6 +210,7 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
   const [reason, setReason] = useState('');
   const [edit, setEdit] = useState<{ opponent: string; venue: string; address: string; notes: string; when: string; fee: string } | null>(null);
   const [fee, setFee] = useState<number | null>(null);
+  const [guestFeeDraft, setGuestFeeDraft] = useState('');
   const [tourKind, setTourKind] = useState<string | undefined>(undefined); // вид события игры: у кубка взнос задается в матче
   const [filter, setFilter] = useState<SummaryFilter>('all');
   const [showHistory, setShowHistory] = useState(false);
@@ -200,8 +218,9 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
     let alive = true;
     void (async () => {
       try {
+        if (!isCurrent()) return;
         const r = await supabase.from('matches').select(COLS).eq('id', id).maybeSingle();
-        if (!alive) return;
+        if (!alive || !isCurrent()) return;
         if (r.error) return setError(errMsg(r.error));
         setM((r.data ?? null) as RsvpMatch | null);
         if (r.data) onLoaded?.(r.data as RsvpMatch);
@@ -209,17 +228,24 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
         const rm = r.data as RsvpMatch | null;
         if (rm?.tournament_id && rm.kind !== 'friendly') {
           const ev = await supabase.rpc('event_list');
+          if (!alive || !isCurrent()) return;
           if (alive && !ev.error) setTourKind(((ev.data ?? []) as { id: string; kind: string }[]).find(e => e.id === rm.tournament_id)?.kind);
         }
+        if (!isCurrent()) return;
         const f = await supabase.from('matches').select('fee').eq('id', id).maybeSingle();
-        if (alive) setFee(f.error || (f.data as { fee?: number | string | null } | null)?.fee == null ? null : Number((f.data as { fee: number | string }).fee));
+        if (alive && isCurrent()) setFee(f.error || (f.data as { fee?: number | string | null } | null)?.fee == null ? null : Number((f.data as { fee: number | string }).fee));
       } catch (e) {
-        if (alive) setError(errMsg(e));
+        if (alive && isCurrent()) setError(errMsg(e));
       }
     })();
     return () => { alive = false; };
-  }, [id, reload]);
+  }, [id, reload, isCurrent]);
   // Сводка, состав, снимок отметок и история загружаются независимо друг от друга (#768)
+  const guestDraft = admin && m?.id === id && m.lifecycle_status === 'draft' && (tourKind === 'championship' || tourKind === 'festival');
+  const [guestL, retryGuest] = useLoad<{ amount: number | null; can_configure: boolean } | null>(id, reload, guestDraft, async () => {
+    const r = await supabase.rpc('match_guest_fee_status', { m: id });
+    return { data: r.data as { amount: number | null; can_configure: boolean } | null, error: r.error };
+  });
   const [sumL, retrySum] = useLoad<Summary | null>(id, reload, true, async () => {
     const r = await supabase.rpc('match_rsvp_summary', { m: id });
     return { data: ((r.data ?? []) as Summary[])[0] ?? null, error: r.error };
@@ -243,9 +269,11 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
 
   // Один вызов базы: показываем ошибку по-русски или обновляем экран
   const run = async (name: string, args: Record<string, unknown>, ok: (data: unknown) => string) => {
+    if (!isCurrent()) return;
     setBusy(true);
     setMsg(null);
-    const r = await supabase.rpc(name, args);
+    const r = await mutate(name, args);
+    if (!isCurrent()) return;
     setBusy(false);
     if (r.error) return setMsg({ ok: false, text: rsvpError(r.error.message) });
     setMsg({ ok: true, text: ok(r.data) });
@@ -280,9 +308,11 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
     await run('match_rsvp_restore_marks', { p_snapshot: snapshot }, () => tr('Отметки и счет возвращены'));
   };
   const del = async () => {
-    if (!(await confirm({ title: tr('Удалить черновик?'), note: tr('Черновик еще не виден родителям.'), confirmLabel: tr('Удалить'), danger: true }))) return;
+    if (!(await confirm({ title: tr('Удалить черновик?'), note: tr('Удалить можно только пустой черновик. Отменить удаление нельзя.'), confirmLabel: tr('Удалить'), danger: true }))) return;
+    if (!isCurrent()) return;
     setBusy(true);
-    const r = await supabase.rpc('match_rsvp_delete_draft', { m: id });
+    const r = await mutate('match_rsvp_delete_draft', { m: id });
+    if (!isCurrent()) return;
     setBusy(false);
     if (r.error) return setMsg({ ok: false, text: rsvpError(r.error.message) });
     onBack();
@@ -308,9 +338,11 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
     if (feeChanged) p.fee = nf.value;
     if (!Object.keys(p).length) return setEdit(null);
     if (feeChanged && st === 'published' && !(await confirm({ title: tr('Изменить сумму взноса?'), note: tr('Сумма изменится у неоплативших. У оплативших и со скидкой она останется прежней.'), confirmLabel: tr('Изменить сумму') }))) return;
+    if (!isCurrent()) return;
     setBusy(true);
     setMsg(null);
-    const r = await supabase.rpc('match_rsvp_update', { m: id, p });
+    const r = await mutate('match_rsvp_update', { m: id, p });
+    if (!isCurrent()) return;
     setBusy(false);
     if (r.error) return setMsg({ ok: false, text: rsvpError(r.error.message) });
     setEdit(null);
@@ -319,6 +351,7 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
   };
   // Состав: у события — список события, иначе игроки групп команды матча
   const fillRoster = async () => {
+    if (!isCurrent()) return;
     setBusy(true);
     setMsg(null);
     let added = 0;
@@ -326,7 +359,8 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
     const targets = m.tournament_id ? [null] : groups.filter(g => g.name === m.team || matchTeam(g.name) === m.team).map(g => g.id);
     if (!targets.length) { setBusy(false); return setMsg({ ok: false, text: tr('Группы этой команды не найдены. Добавьте игроков поиском ниже.') }); }
     for (const g of targets) {
-      const r = await supabase.rpc('match_rsvp_seed', g ? { m: id, p_group: g } : { m: id });
+      const r = await mutate('match_rsvp_seed', g ? { m: id, p_group: g } : { m: id });
+      if (!isCurrent()) return;
       if (r.error) { err = rsvpError(r.error.message); break; }
       added += Number(r.data ?? 0);
     }
@@ -352,6 +386,28 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
       <p><Pill tone={TONE[st]}>{LIFECYCLE_LABEL[st]}</Pill> {m.starts_at ? fmtWhen(m.starts_at) : ''}</p>
       {[m.venue, m.address, m.notes].filter(Boolean).map(t => <p key={t} className="muted">{t}</p>)}
       {fee != null && fee > 0 && <p>{tr('Взнос: {x}', { x: feeText(fee) })}</p>}
+      {guestDraft && guestL.status === 'error' && <BlockError title={tr('Не удалось загрузить гостевой взнос.')} text={guestL.text} onRetry={retryGuest} />}
+      {guestDraft && guestL.status === 'ok' && guestL.data && (
+        <>
+          <p>{guestL.data.amount == null ? tr('Гостевой взнос не задан.') : tr('Гостевой взнос: {x}', { x: feeText(guestL.data.amount) })}</p>
+          {guestL.data.can_configure && (
+            <>
+              <label className="ks-label" htmlFor="draft-guest-fee">{tr('Гостевой взнос за матч, ₾')}</label>
+              <div className="ks-line">
+                <input id="draft-guest-fee" className="ks-input" inputMode="decimal" value={guestFeeDraft} onChange={e => setGuestFeeDraft(e.target.value)} />
+                <button type="button" className="ks-btn secondary" disabled={busy || !guestFeeDraft.trim()} onClick={() => {
+                  const parsed = parseFee(guestFeeDraft);
+                  if ('error' in parsed || parsed.value == null || parsed.value <= 0) return setMsg({ ok: false, text: tr('Укажите взнос с игрока больше нуля.') });
+                  void run('match_guest_fee_assign', { m: id, p_guest_fee: parsed.value }, () => {
+                    setGuestFeeDraft('');
+                    return tr('Взнос сохранен.');
+                  });
+                }}>{tr('Сохранить')}</button>
+              </div>
+            </>
+          )}
+        </>
+      )}
       {sumL.status === 'error' && <BlockError title={tr('Не удалось загрузить сводку ответов')} text={sumL.text} onRetry={retrySum} />}
       {sum && (
         <div className="ks-card" aria-label={tr('Сводка ответов')}>
@@ -503,17 +559,22 @@ export function SeriesCreate({ event, onBack, onDone }: { event: EventRow; onBac
   const [address, setAddress] = useState('');
   const [notes, setNotes] = useState('');
   const [fee, setFee] = useState('');
+  const [guestFee, setGuestFee] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<{ ids: string[]; days: SeriesDay[] } | null>(null);
   const lock = useRef(false); // синхронная защита от двойного нажатия: состояние busy обновляется только после рендера
   const feeShown = feeAllowed('game', event.kind);
+  const guestFeeShown = event.kind === 'championship' || event.kind === 'festival';
   const setDay = (i: number, patch: Partial<SeriesDay>) => setDays(d => d.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const create = async () => {
     if (lock.current) return;
     if (days.some(d => !d.when)) return setError(tr('Укажите дату и время каждого матча.'));
     const f = feeShown ? parseFee(fee) : { value: null };
     if ('error' in f) return setError(f.error);
+    const guest = guestFeeShown && guestFee.trim() !== '' ? parseFee(guestFee) : { value: null };
+    if ('error' in guest) return setError(guest.error);
+    if (guest.value != null && guest.value <= 0) return setError(tr('Укажите взнос с игрока больше нуля.'));
     lock.current = true;
     try {
     setBusy(true);
@@ -522,7 +583,7 @@ export function SeriesCreate({ event, onBack, onDone }: { event: EventRow; onBac
     const club = ((c.data ?? []) as { id: string }[])[0]?.id;
     if (!club) { setBusy(false); return setError(tr('Клуб не найден')); }
     const items = days.map(d => ({ starts_at: fromTbilisiLocal(d.when), opponent: d.opp, venue, address, notes }));
-    const r = await supabase.rpc('match_rsvp_create_series', { p_club: club, p_tournament: event.id, p_items: items, ...(f.value != null ? { p_fee: f.value } : {}) });
+    const r = await supabase.rpc(guest.value != null ? 'match_rsvp_create_guest_series' : 'match_rsvp_create_series', { p_club: club, p_tournament: event.id, p_items: items, ...(f.value != null ? { p_fee: f.value } : {}), ...(guest.value != null ? { p_guest_fee: guest.value } : {}) });
     setBusy(false);
     if (r.error) return setError(rsvpError(r.error.message));
     // база возвращает id по порядку начала; подписи дней сортируем так же
@@ -578,6 +639,13 @@ export function SeriesCreate({ event, onBack, onDone }: { event: EventRow; onBac
       <input id="sr-addr" className="ks-input" value={address} onChange={e => setAddress(e.target.value)} />
       <label className="ks-label" htmlFor="sr-notes">{tr('Заметка для родителей')}</label>
       <input id="sr-notes" className="ks-input" value={notes} onChange={e => setNotes(e.target.value)} />
+      {guestFeeShown && (
+        <>
+          <label className="ks-label" htmlFor="sr-guest-fee">{tr('Гостевой взнос за каждый матч, ₾')}</label>
+          <input id="sr-guest-fee" className="ks-input" inputMode="decimal" value={guestFee} onChange={e => setGuestFee(e.target.value)} placeholder={tr('Без взноса')} />
+          <p className="muted">{tr('Только для игравших, которых нет в заявке этого соревнования.')}</p>
+        </>
+      )}
       {feeShown && (
         <>
           <label className="ks-label" htmlFor="sr-fee">{tr('Взнос за каждый матч, ₾')}</label>

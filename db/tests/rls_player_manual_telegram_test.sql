@@ -1,12 +1,52 @@
 begin;
 create extension if not exists pgtap;
-select plan(54);
+select plan(91);
 create function tx(n int) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-' || lpad(to_hex(n), 12, '0'))::uuid $$;
 create function acting(uid uuid) returns void language plpgsql as $$
 begin
+ set constraints public.player_manual_telegram_username_changed,
+      public.player_manual_telegram_legacy_revoked,
+      public.player_manual_telegram_link_changed,
+      public.player_manual_telegram_consent_revoked,
+      public.player_manual_telegram_consent_deleted,
+      public.player_manual_telegram_player_changed,
+      public.player_manual_telegram_mode_changed,
+      public.player_manual_telegram_test_parent_changed,
+      public.player_manual_telegram_legacy_version_changed,
+      public.player_manual_telegram_doc_changed immediate;
  perform set_config('role', 'authenticated', true);
  perform set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true);
 end $$;
+-- Assertions use one transaction; these triggers are deferred in normal app transactions.
+set constraints public.player_manual_telegram_username_changed,
+      public.player_manual_telegram_legacy_revoked,
+      public.player_manual_telegram_link_changed,
+      public.player_manual_telegram_consent_revoked,
+      public.player_manual_telegram_consent_deleted,
+      public.player_manual_telegram_player_changed,
+      public.player_manual_telegram_mode_changed,
+      public.player_manual_telegram_test_parent_changed,
+      public.player_manual_telegram_legacy_version_changed,
+      public.player_manual_telegram_doc_changed immediate;
+create function tx_confirm(p uuid, handle text) returns jsonb language plpgsql as $$
+declare v jsonb;
+begin
+  v:=public.player_manual_telegram_contact(p, 'confirm', handle, true,
+    public.player_manual_telegram_contact(p, 'status')->>'source_version');
+  set constraints public.player_manual_telegram_username_changed,
+      public.player_manual_telegram_legacy_revoked,
+      public.player_manual_telegram_link_changed,
+      public.player_manual_telegram_consent_revoked,
+      public.player_manual_telegram_consent_deleted,
+      public.player_manual_telegram_player_changed,
+      public.player_manual_telegram_mode_changed,
+      public.player_manual_telegram_test_parent_changed,
+      public.player_manual_telegram_legacy_version_changed,
+      public.player_manual_telegram_doc_changed immediate;
+  return v;
+end $$;
+create temp table confirmation_tickets (kind text primary key, version text);
+grant select, insert on confirmation_tickets to authenticated;
 insert into clubs (id,name) values (tx(1),'Synthetic A'),(tx(2),'Synthetic B');
 insert into groups (id,club_id,name) values(tx(3),tx(1),'Synthetic Group'),(tx(4),tx(2),'Other Club Group');
 insert into users(id,telegram_id,is_admin,club_id,telegram_username) values
@@ -20,9 +60,10 @@ select acting(tx(10));
 select is(player_manual_telegram_contact(tx(20),'open')->>'state','missing','no linked app user or contact');
 select throws_ok($$select player_manual_telegram_contact(tx(20),'confirm','SyntheticParent',false)$$,'22023',null,'no unchecked confirmation');
 select throws_ok($$select player_manual_telegram_contact(tx(20),'confirm','https://t.me/SyntheticParent',true)$$,'22023',null,'invalid handle');
-select is(player_manual_telegram_contact(tx(20),'confirm','@SyntheticParent',true)->>'state','ready','manual confirmation without app user');
+select is(tx_confirm(tx(20),'@SyntheticParent')->>'state','ready','manual confirmation without app user');
 select is(player_manual_telegram_contact(tx(20))->>'username',null,'no address in status');
 select is(player_manual_telegram_contact(tx(20),'open')->>'username','SyntheticParent','open returns fresh authorized address');
+insert into confirmation_tickets values ('before_club_transfer', player_manual_telegram_contact(tx(20),'status')->>'source_version');
 set local role postgres;
 update players set club_id=tx(2), group_id=tx(4) where id=tx(20);
 select acting(tx(11));
@@ -30,6 +71,9 @@ select is(player_manual_telegram_contact(tx(20),'open')->>'state','missing','new
 set local role postgres;
 update players set club_id=tx(1), group_id=tx(3) where id=tx(20);
 select acting(tx(10));
+select is(player_manual_telegram_contact(tx(20),'open')->>'username',null,'old club return cannot restore address');
+select is(player_manual_telegram_contact(tx(20),'confirm','SyntheticParent',true,(select version from confirmation_tickets where kind='before_club_transfer'))->>'state','stale','club ABA rejects old ticket');
+select is(tx_confirm(tx(20),'SyntheticParent')->>'state','ready','new explicit confirmation after club return');
 select throws_ok($$select player_manual_telegram_contact(tx(21),'open')$$,'42501','forbidden','no group');
 select acting(tx(11));
 select throws_ok($$select player_manual_telegram_contact(tx(20),'open')$$,'42501','forbidden','cross club admin rejected');
@@ -39,22 +83,32 @@ select throws_ok($$select username from public.player_manual_telegram$$,'42501',
 select acting(tx(13));
 select throws_ok($$select player_manual_telegram_contact(tx(20),'confirm','SyntheticParent',true)$$,'42501','forbidden','parent cannot write');
 set local role postgres;
-update player_manual_telegram set confirmed_at=now()-interval '90 days' where player_id=tx(20);
+update player_manual_telegram set confirmed_at=now()-interval '89 days' where player_id=tx(20);
+select acting(tx(10));
+select is(player_manual_telegram_contact(tx(20),'open')->>'username','SyntheticParent','valid before 90 days');
+set local role postgres;
+update player_manual_telegram set confirmed_at=statement_timestamp()-interval '90 days' where player_id=tx(20);
 select acting(tx(10));
 select is(player_manual_telegram_contact(tx(20),'open')->>'state','expired','90 days fails closed');
-select is(player_manual_telegram_contact(tx(20),'confirm','SyntheticParent',true)->>'state','ready','renewed with explicit confirmation');
+select is(tx_confirm(tx(20),'SyntheticParent')->>'state','ready','renewed with explicit confirmation');
 set local role postgres;
 insert into player_guardians(player_id,user_id,consent_version,consent_given_at)
  values(tx(20),tx(13),'699-coach-consent',now()-interval '2 days');
 select acting(tx(10));
 select is(player_manual_telegram_contact(tx(20),'open')->>'state','revoked','when a linked guardian appears the offline confirmation is scrubbed and must be renewed');
-select is(player_manual_telegram_contact(tx(20),'confirm','SyntheticParent',true)->>'state','ready','matching linked guardian with applicable consent permits reconfirmation');
+select is(tx_confirm(tx(20),'SyntheticParent')->>'state','ready','matching linked guardian with applicable consent permits reconfirmation');
+insert into confirmation_tickets values ('before_rename', player_manual_telegram_contact(tx(20),'status')->>'source_version');
 set local role postgres;
 update users set telegram_username='SyntheticRenamed' where id=tx(13);
 select acting(tx(10));
-select is(player_manual_telegram_contact(tx(20),'open')->>'state','blocked','contradictory cached handle fails closed, not used as target');
+select is(player_manual_telegram_contact(tx(20),'open')->>'state','revoked','known account rename invalidates the recorded handle');
 set local role postgres;
 update users set telegram_username='SyntheticParent' where id=tx(13);
+select acting(tx(10));
+select is(player_manual_telegram_contact(tx(20),'open')->>'username',null,'old handle is not restored after name returns');
+select is(player_manual_telegram_contact(tx(20),'confirm','SyntheticParent',true,(select version from confirmation_tickets where kind='before_rename'))->>'state','stale','previous form cannot confirm even after name returns');
+select is(tx_confirm(tx(20),'SyntheticParent')->>'state','ready','fresh confirmation after name return works');
+set local role postgres;
 insert into player_guardians(player_id,user_id,consent_version,consent_given_at)
  values(tx(20),tx(12),'699-coach-consent',now()-interval '2 days');
 select acting(tx(10));
@@ -69,7 +123,7 @@ select is(player_manual_telegram_contact(tx(20),'open')->>'state','blocked','exi
 select is(player_manual_telegram_contact(tx(20),'revoke')->>'state','revoked','manual revoke allowed even after linked denial');
 set local role postgres;
 select is((select username from player_manual_telegram where player_id=tx(20)),null,'revocation removes username');
-select is((select count(*)::int from audit_log where entity_id=tx(20) and action like 'parent_telegram.%' and actor_id=tx(10)),4,'confirm/renew/revoke audited separately');
+select is((select count(*)::int from audit_log where entity_id=tx(20) and action like 'parent_telegram.%' and actor_id=tx(10)),5,'confirm/renew/revoke audited separately');
 -- Modern consent is evaluated against its actual granted document, not the legacy link.
 select set_config('request.jwt.claims', '', true);
 insert into club_settings(club_id,key,scope,value) values (tx(1),'consent.mode','','all');
@@ -80,9 +134,10 @@ insert into consent_doc_versions(id,consent_type,version,effective_from,coach_co
 select acting(tx(13));
 select accept_consent(tx(20),'data_processing',tx(31));
 select acting(tx(10));
-select is(player_manual_telegram_contact(tx(20),'confirm','SyntheticParent',true)->>'state','ready','modern granted allow works with legacy flag false');
+select is(tx_confirm(tx(20),'SyntheticParent')->>'state','ready','modern granted allow works with legacy flag false');
 select is(player_manual_telegram_contact(tx(20),'open')->>'username','SyntheticParent','modern allow returns only manually confirmed address');
-select is(player_manual_telegram_contact(tx(22),'confirm','SyntheticNoApp',true)->>'state','ready','explicit manual permission without app user still works with modern club mode');
+insert into confirmation_tickets values ('before_modern_deny', player_manual_telegram_contact(tx(20),'status')->>'source_version');
+select is(tx_confirm(tx(22),'SyntheticNoApp')->>'state','ready','explicit manual permission without app user still works with modern club mode');
 select is(player_manual_telegram_contact(tx(22),'open')->>'username','SyntheticNoApp','no app account needed');
 set local role postgres;
 update player_guardians set consent_version='699-coach-consent', consent_revoked_at=null where player_id=tx(20) and user_id=tx(13);
@@ -92,16 +147,39 @@ select acting(tx(13));
 select accept_consent(tx(20),'data_processing',tx(32));
 select acting(tx(10));
 select is(player_manual_telegram_contact(tx(20),'open')->>'state','blocked','modern granted deny is not overridden by legacy flag true');
-select is(player_manual_telegram_contact(tx(20),'confirm','SyntheticParent',true)->>'state','blocked','manual re-confirmation cannot override a modern deny');
+select is(tx_confirm(tx(20),'SyntheticParent')->>'state','blocked','manual re-confirmation cannot override a modern deny');
 set local role postgres;
 insert into consent_doc_versions(id,consent_type,version,effective_from,coach_contacts)
  values(tx(33),'data_processing','699-modern-allow-again',now()-interval '1 second',true);
 select acting(tx(13));
 select accept_consent(tx(20),'data_processing',tx(33));
+select acting(tx(10));
+select is(player_manual_telegram_contact(tx(20),'open')->>'username',null,'modern granted deny then grant cannot restore old address');
+select is(player_manual_telegram_contact(tx(20),'confirm','SyntheticParent',true,(select version from confirmation_tickets where kind='before_modern_deny'))->>'state','stale','modern consent ABA rejects old form');
+select is(tx_confirm(tx(20),'SyntheticParent')->>'state','ready','fresh confirmation after modern permission return');
+insert into confirmation_tickets values ('before_mode_aba', player_manual_telegram_contact(tx(20),'status')->>'source_version');
+set local role postgres;
+select set_config('request.jwt.claims','',true);
+update club_settings set value='off' where club_id=tx(1) and key='consent.mode' and scope='';
+update club_settings set value='all' where club_id=tx(1) and key='consent.mode' and scope='';
+select acting(tx(10));
+select is(player_manual_telegram_contact(tx(20),'open')->>'username',null,'mode off/all ABA cannot revive address');
+select is(player_manual_telegram_contact(tx(20),'confirm','SyntheticParent',true,(select version from confirmation_tickets where kind='before_mode_aba'))->>'state','stale','mode ABA rejects old form');
+select is(tx_confirm(tx(20),'SyntheticParent')->>'state','ready','fresh confirmation after mode switch');
+insert into confirmation_tickets values ('before_revocation', player_manual_telegram_contact(tx(20),'status')->>'source_version');
+select acting(tx(13));
 select revoke_parent_consent(tx(20),'data_processing');
+set local role postgres;
+select is((select username from player_manual_telegram where player_id=tx(20)),null,'explicit withdrawal scrubs the recorded handle');
+
 select acting(tx(10));
 select is(player_manual_telegram_contact(tx(20),'open')->>'state','blocked','modern revoke blocks existing manual contact');
 select is(player_manual_telegram_contact(tx(20),'open')->>'username',null,'modern revoke returns no identity');
+select acting(tx(13));
+select accept_consent(tx(20),'data_processing',tx(33));
+select acting(tx(10));
+select is(player_manual_telegram_contact(tx(20),'confirm','SyntheticParent',true,(select version from confirmation_tickets where kind='before_revocation'))->>'state','stale','consent renewal invalidates the old confirmation form');
+
 
 -- A separate linked contact is irreversibly invalidated by unlink. No offline fallback.
 set local role postgres;
@@ -110,21 +188,21 @@ insert into player_guardians(player_id,user_id,consent_version,consent_given_at)
 select acting(tx(13));
 select accept_consent(tx(23),'data_processing',tx(33));
 select acting(tx(10));
-select is(player_manual_telegram_contact(tx(23),'confirm','SyntheticParent',true)->>'state','ready','linked contact explicitly bound before unlink');
+select is(tx_confirm(tx(23),'SyntheticParent')->>'state','ready','linked contact explicitly bound before unlink');
 set local role postgres;
 delete from player_guardians where player_id=tx(23) and user_id=tx(13);
 select is((select username from player_manual_telegram where player_id=tx(23)),null,'unlink scrubs address transactionally');
 select is((select guardian_user_id from player_manual_telegram where player_id=tx(23)),null,'unlink scrubs bound guardian identity');
 select acting(tx(10));
 select is(player_manual_telegram_contact(tx(23),'open')->>'state','blocked','unlink cannot fall back to manual offline');
-select is(player_manual_telegram_contact(tx(23),'confirm','SyntheticOther',true)->>'state','blocked','cannot reclassify an invalidated linked contact as never linked');
+select is(tx_confirm(tx(23),'SyntheticOther')->>'state','blocked','cannot reclassify an invalidated linked contact as never linked');
 set local role postgres;
 insert into player_guardians(player_id,user_id,consent_version,consent_given_at) values(tx(23),tx(13),'699-coach-consent',now());
 select acting(tx(13));
 select accept_consent(tx(23),'data_processing',tx(33));
 select acting(tx(10));
 select is(player_manual_telegram_contact(tx(23),'open')->>'username',null,'relink does not resurrect old contact even after fresh app consent');
-select is(player_manual_telegram_contact(tx(23),'confirm','SyntheticParent',true)->>'state','ready','linked reconfirmation with explicit fresh evidence works after relink');
+select is(tx_confirm(tx(23),'SyntheticParent')->>'state','ready','linked reconfirmation with explicit fresh evidence works after relink');
 set local role postgres;
 update players set group_id=null,status='inactive' where id=tx(22);
 select acting(tx(11));
@@ -142,7 +220,7 @@ select ok(not has_function_privilege('authenticated', 'public.player_manual_tele
 -- Even a link which is removed before any re-confirmation must erase the offline address.
 insert into players(id,club_id,group_id,full_name,status) values(tx(24),tx(1),tx(3),'Synthetic Short-Lived Link','active');
 select acting(tx(10));
-select is(player_manual_telegram_contact(tx(24),'confirm','SyntheticOldOffline',true)->>'state','ready','originally confirmed outside KicksApp');
+select is(tx_confirm(tx(24),'SyntheticOldOffline')->>'state','ready','originally confirmed outside KicksApp');
 set local role postgres;
 insert into player_guardians(player_id,user_id,consent_version,consent_given_at) values(tx(24),tx(13),'699-coach-consent',now());
 select is((select username from player_manual_telegram where player_id=tx(24)),null,'link insertion immediately scrubs the old offline address');
@@ -151,9 +229,130 @@ select is((select guardian_user_id from player_manual_telegram where player_id=t
 select acting(tx(10));
 select is(player_manual_telegram_contact(tx(24),'open')->>'state','blocked','short-lived link cannot re-enable the old offline contact');
 select is(player_manual_telegram_contact(tx(24),'open')->>'username',null,'no old offline address after unlink');
-select is(player_manual_telegram_contact(tx(24),'confirm','SyntheticOldOffline',true)->>'state','blocked','cannot recast old offline address as verified just by unlinking');
+select is(tx_confirm(tx(24),'SyntheticOldOffline')->>'state','blocked','cannot recast old offline address as verified just by unlinking');
 set local role postgres;
 select is((select count(*)::int from audit_log where entity_id=tx(24) and (before::text ilike '%SyntheticOldOffline%' or after::text ilike '%SyntheticOldOffline%')),0,'neither the original confirmation nor link transitions retain old address in audit');
 select ok(not has_function_privilege('authenticated', 'public.player_manual_telegram_guardian_added()', 'execute'),'guardian insertion trigger cannot be called by the app');
+-- First form, no stored address: source generation must still advance.
+set local role postgres;
+insert into players(id,club_id,group_id,full_name,status) values(tx(25),tx(1),tx(3),'Synthetic First Confirmation','active');
+insert into player_guardians(player_id,user_id,consent_version,consent_given_at)
+ values(tx(25),tx(13),'699-coach-consent',now());
+select acting(tx(13));
+select accept_consent(tx(25),'data_processing',tx(33));
+select acting(tx(10));
+insert into confirmation_tickets values ('first_form', player_manual_telegram_contact(tx(25),'status')->>'source_version');
+set local role postgres;
+update users set telegram_username='SyntheticNext' where id=tx(13);
+update users set telegram_username='SyntheticParent' where id=tx(13);
+select acting(tx(10));
+select is(player_manual_telegram_contact(tx(25),'confirm','SyntheticParent',true,(select version from confirmation_tickets where kind='first_form'))->>'state','stale','first pending form cannot outlive account name changes');
+select is(tx_confirm(tx(25),'SyntheticParent')->>'state','ready','fresh first form works');
+insert into confirmation_tickets values ('before_return', player_manual_telegram_contact(tx(25),'status')->>'source_version');
+set local role postgres;
+update players set status='inactive' where id=tx(25);
+update players set status='active' where id=tx(25);
+select acting(tx(10));
+select is(player_manual_telegram_contact(tx(25),'confirm','SyntheticParent',true,(select version from confirmation_tickets where kind='before_return'))->>'state','stale','reactivation must not accept the pre-deactivation form');
+select throws_ok($$select version from public.player_manual_telegram_source$$,'42501',null,'private source generation table has no API read');
+set local role postgres;
+
+-- Confirmed links invalidate even the very first form. Pending requests do not.
+set local role postgres;
+insert into players(id,club_id,group_id,full_name,status) values(tx(26),tx(1),tx(3),'Synthetic Rebound Link','active');
+select acting(tx(10));
+insert into confirmation_tickets values ('before_first_link', player_manual_telegram_contact(tx(26),'status')->>'source_version');
+set local role postgres;
+insert into link_requests(id,user_id,player_id,status,consent_version,consent_given_at)
+ values(tx(61),tx(13),tx(26),'pending','699-coach-consent',now());
+select acting(tx(10));
+select is(player_manual_telegram_contact(tx(26),'status')->>'source_version',
+ (select version from confirmation_tickets where kind='before_first_link'),'a pending request alone does not change the contact form');
+select decide_link(tx(61),true);
+select acting(tx(13));
+select accept_consent(tx(26),'data_processing',tx(33));
+select acting(tx(10));
+select isnt(player_manual_telegram_contact(tx(26),'status')->>'source_version',
+ (select version from confirmation_tickets where kind='before_first_link'),'first confirmed link changes the version without a stored address');
+insert into confirmation_tickets values ('before_link_removed', player_manual_telegram_contact(tx(26),'status')->>'source_version');
+set local role postgres;
+delete from player_guardians where player_id=tx(26) and user_id=tx(13);
+-- Reset just this synthetic approved request before a new legitimate approval.
+delete from link_requests where id=tx(61);
+select acting(tx(10));
+select isnt(player_manual_telegram_contact(tx(26),'status')->>'source_version',
+ (select version from confirmation_tickets where kind='before_link_removed'),'removing the confirmed link changes the version without a stored address');
+set local role postgres;
+insert into link_requests(id,user_id,player_id,status,consent_version,consent_given_at)
+ values(tx(62),tx(13),tx(26),'pending','699-coach-consent',now());
+select acting(tx(10));
+select decide_link(tx(62),true);
+select acting(tx(13));
+select accept_consent(tx(26),'data_processing',tx(33));
+select acting(tx(10));
+select is(player_manual_telegram_contact(tx(26),'confirm','SyntheticParent',true,(select version from confirmation_tickets where kind='before_link_removed'))->>'state',
+ 'stale','an old form cannot save a first address after a confirmed rebind');
+select is(player_manual_telegram_contact(tx(26),'open')->>'username',null,'re-binding did not create or restore any manual address');
+select is(tx_confirm(tx(26),'SyntheticParent')->>'state','ready','a new confirmation works with the rebound link and current consent');
+set local role postgres;
+
+-- Offline manual source must not allow competing stale forms or a group ABA.
+insert into players(id,club_id,group_id,full_name,status) values(tx(27),tx(1),tx(3),'Synthetic Manual ABA','active');
+select acting(tx(10));
+insert into confirmation_tickets values ('before_manual_confirm', player_manual_telegram_contact(tx(27),'status')->>'source_version');
+select is(tx_confirm(tx(27),'SyntheticNewHandle')->>'state','ready','fresh manual confirmation');
+select is(player_manual_telegram_contact(tx(27),'confirm','SyntheticOldHandle',true,(select version from confirmation_tickets where kind='before_manual_confirm'))->>'state','stale','competing old confirmation cannot overwrite newer address');
+select is(player_manual_telegram_contact(tx(27),'open')->>'username','SyntheticNewHandle','newer manual address survives stale form');
+insert into confirmation_tickets values ('before_group_aba', player_manual_telegram_contact(tx(27),'status')->>'source_version');
+set local role postgres;
+set constraints public.player_manual_telegram_username_changed,
+      public.player_manual_telegram_legacy_revoked,
+      public.player_manual_telegram_link_changed,
+      public.player_manual_telegram_consent_revoked,
+      public.player_manual_telegram_consent_deleted,
+      public.player_manual_telegram_player_changed,
+      public.player_manual_telegram_mode_changed,
+      public.player_manual_telegram_test_parent_changed,
+      public.player_manual_telegram_legacy_version_changed,
+      public.player_manual_telegram_doc_changed deferred;
+update players set group_id=null where id=tx(27);
+update players set group_id=tx(3) where id=tx(27);
+-- Deliberately bypass acting(): source events are still pending inside this transaction.
+set local role authenticated;
+select is(player_manual_telegram_contact(tx(27),'confirm','SyntheticOldHandle',true,(select version from confirmation_tickets where kind='before_group_aba'))->>'state','stale','same transaction deferred group ABA is flushed before confirmation');
+select is(player_manual_telegram_contact(tx(27),'open')->>'username',null,'group return does not reopen a prior address');
+select acting(tx(10));
+select is(tx_confirm(tx(27),'SyntheticNewHandle')->>'state','ready','new explicit confirmation after group return');
+
+-- Test cohort membership ABA in the actual test mode; no application setting writes.
+set local role postgres;
+select set_config('request.jwt.claims','',true);
+update club_settings set value='test' where club_id=tx(1) and key='consent.mode' and scope='';
+insert into consent_test_parents(parent_user_id) values(tx(13));
+select acting(tx(10));
+select is(tx_confirm(tx(26),'SyntheticParent')->>'state','ready','fresh modern contact in test cohort');
+insert into confirmation_tickets values ('before_cohort_aba', player_manual_telegram_contact(tx(26),'status')->>'source_version');
+set local role postgres;
+delete from consent_test_parents where parent_user_id=tx(13);
+insert into consent_test_parents(parent_user_id) values(tx(13));
+select acting(tx(10));
+select is(player_manual_telegram_contact(tx(26),'open')->>'username',null,'cohort ABA cannot restore address');
+select is(player_manual_telegram_contact(tx(26),'confirm','SyntheticParent',true,(select version from confirmation_tickets where kind='before_cohort_aba'))->>'state','stale','cohort ABA rejects old form');
+
+-- Legacy document permission is mutable by the DB operator, independent of the modern model.
+set local role postgres;
+select set_config('request.jwt.claims','',true);
+update club_settings set value='off' where club_id=tx(1) and key='consent.mode' and scope='';
+select acting(tx(10));
+select is(tx_confirm(tx(26),'SyntheticParent')->>'state','ready','fresh legacy contact after explicit mode change');
+insert into confirmation_tickets values ('before_legacy_flag', player_manual_telegram_contact(tx(26),'status')->>'source_version');
+set local role postgres;
+update consent_versions set coach_contacts=false where version='699-coach-consent';
+update consent_versions set coach_contacts=true where version='699-coach-consent';
+select acting(tx(10));
+select is(player_manual_telegram_contact(tx(26),'open')->>'username',null,'legacy permission ABA cannot restore address');
+select is(player_manual_telegram_contact(tx(26),'confirm','SyntheticParent',true,(select version from confirmation_tickets where kind='before_legacy_flag'))->>'state','stale','legacy permission ABA rejects old form');
+set local role postgres;
+
 select * from finish();
 rollback;

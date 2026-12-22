@@ -24,6 +24,11 @@ export const playsMatches = (groupName: string) => !/индивидуальн|в
 /** Есть ли у группы абонемент. У «Индивидуальные / Вратарские» его нет: платят за занятия. Регистр, пробелы и опечатка во второй половине названия не важны. */
 export const hasSubscription = (groupName: string | null | undefined) => !/^индивидуальн/i.test((groupName ?? '').trim());
 
+/** Есть ли абонемент у группы по признаку groups.has_subscription (#1008, 0349). Признак сильнее названия в обе стороны;
+ *  пока он не задан (null, или колонку не прочитали), действует прежнее правило по названию, как в функциях базы. */
+export const groupHasSubscription = (g: { name?: string | null; has_subscription?: boolean | null } | null | undefined) =>
+  typeof g?.has_subscription === 'boolean' ? g.has_subscription : hasSubscription(g?.name);
+
 export const DAYS = ['', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 export const fmtDate = (iso: string) => iso.split('-').reverse().join('.');
 export const fmtShort = (iso: string) => iso.split('-').reverse().slice(0, 2).join('.');
@@ -61,6 +66,7 @@ export function coachError(m: string): string {
     ['player not in group', tr('Игрок не из этой группы.')],
     ['roster incomplete', tr('Отметьте всех игроков группы, затем сохраните.')],
     ['player not in match', tr('Игрока уже нет в составе этого матча.')],
+    ['fee is managed in match details', tr('Укажите взнос в разделе «Состав и ответы» → «Изменить данные матча».')],
     ['match not found', tr('Матч не найден.')],
     ['player not in club', tr('Игрок не из этого клуба.')],
     ['only one best player', tr('Лучший игрок может быть только один.')],
@@ -69,6 +75,9 @@ export function coachError(m: string): string {
     ['ratings incomplete', tr('Выставьте оценку каждому, кто играл.')],
     ['best player required', tr('Выберите лучшего игрока матча.')],
     ['best player must have played', tr('Лучшим может быть только тот, кто играл.')],
+    ['only draft can be deleted', tr('Удалить можно только черновик')],
+    ['draft has related data', tr('У черновика уже есть связанные данные: удалить его нельзя.')],
+    ['published match cannot be deleted', tr('Опубликованный или отмененный матч удалить нельзя.')],
     ['match has fees', tr('У матча есть взносы: удалить его нельзя.')],
     ['group required', tr('Выберите группу для нового матча.')],
     ['match is not of this group', tr('Этот матч принадлежит другой группе.')],
@@ -116,25 +125,28 @@ function groupRank(name: string): [number, number, string] {
   return [3, 0, n.toLowerCase()];
 }
 // Свой порядок групп из настроек клуба («Порядок групп»): группы из списка идут первыми в заданном порядке, остальные после них в обычном.
-let customOrder: string[] = [];
-export function setGroupOrder(list: string): void {
-  customOrder = list.split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
-}
-const customRank = (name: string) => { const i = customOrder.indexOf(name.trim().toLowerCase()); return i < 0 ? Infinity : i; };
-export function compareGroups(a: string, b: string): number {
-  const ca = customRank(a), cb = customRank(b);
-  if (ca !== cb) return ca < cb ? -1 : 1; // оба вне списка: Infinity === Infinity, идем дальше
-  const x = groupRank(a), y = groupRank(b);
-  return x[0] - y[0] || x[1] - y[1] || x[2].localeCompare(y[2], 'ru', { numeric: true });
-}
-export function sortGroups<T extends { name: string }>(groups: T[]): T[] {
-  return [...groups].sort((p, q) => compareGroups(p.name, q.name));
+export function createGroupOrder(list = '') {
+  const customOrder = list.split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+  const customRank = (name: string) => { const i = customOrder.indexOf(name.trim().toLowerCase()); return i < 0 ? Infinity : i; };
+  function compareGroups(a: string, b: string): number {
+    const ca = customRank(a), cb = customRank(b);
+    if (ca !== cb) return ca < cb ? -1 : 1; // оба вне списка: Infinity === Infinity, идем дальше
+    const x = groupRank(a), y = groupRank(b);
+    return x[0] - y[0] || x[1] - y[1] || x[2].localeCompare(y[2], 'ru', { numeric: true });
+  }
+  function sortGroups<T extends { name: string }>(groups: T[]): T[] {
+    return [...groups].sort((p, q) => compareGroups(p.name, q.name));
+  }
+
+  // То же, что groupInOrder, но группы идут в едином порядке (compareGroups).
+  function groupByGroupName<T>(items: T[], key: (x: T) => string): [string, T[]][] {
+    return groupInOrder(items, key).sort((p, q) => compareGroups(p[0], q[0]));
+  }
+  return { compareGroups, sortGroups, groupByGroupName };
 }
 
-// То же, что groupInOrder, но группы идут в едином порядке (compareGroups).
-export function groupByGroupName<T>(items: T[], key: (x: T) => string): [string, T[]][] {
-  return groupInOrder(items, key).sort((p, q) => compareGroups(p[0], q[0]));
-}
+export const defaultGroupOrder = createGroupOrder();
+export const { compareGroups, sortGroups, groupByGroupName } = defaultGroupOrder;
 
 // Группирует по ключу, сохраняя порядок первого появления: для списков по дню или группе.
 export function groupInOrder<T>(items: T[], key: (x: T) => string): [string, T[]][] {

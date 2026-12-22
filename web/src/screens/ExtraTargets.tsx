@@ -105,8 +105,14 @@ export default function ExtraTargets({ sessionId, disabled, onIneligible }: { se
       {msg && <p className={msg.ok ? 'muted' : 'error'}>{msg.text}</p>}
       {(groups ?? []).map(g => <SwitchRow key={g.id} id={'tg-' + g.id} label={g.name} checked={selected.includes(g.id)} onChange={() => { if (!busy && !disabled) void toggleGroup(g); }} />)}
       {invited.map(p => <ListRow key={p.id} avatar={p.full_name} title={p.full_name} sub={[tr('Приглашен лично')]} end={<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} disabled={busy || disabled} onClick={() => void setPlayer(p, false)}>{tr('Убрать')}</button>} />)}
-      {!disabled && <SearchInput label={tr('Пригласить игрока')} placeholder={tr('Фамилия или имя (от 2 букв)')} value={q} onChange={setQ} suggestions={found.map(f => f.full_name)} />}
-      {!disabled && found.map(p => <ListRow key={p.id} avatar={p.full_name} title={p.full_name} end={<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} disabled={busy} onClick={() => void setPlayer(p, true)}>{tr('Пригласить')}</button>} />)}
+      {!disabled && (
+        <section aria-label={tr('Личное приглашение')}>
+          <h4 className="ks-section-title">{tr('Личное приглашение')}</h4>
+          <p className="ks-muted">{tr('Родители смогут записать игрока сами. Приглашение не занимает место.')}</p>
+          <SearchInput label={tr('Игрок для приглашения')} placeholder={tr('Пригласить: от 2 букв')} value={q} onChange={setQ} suggestions={found.map(f => f.full_name)} />
+          {found.map(p => <ListRow key={p.id} avatar={p.full_name} title={p.full_name} end={<button type="button" className="ks-btn secondary" style={{ width: 'auto', minHeight: 40 }} disabled={busy} onClick={() => void setPlayer(p, true)}>{tr('Пригласить')}</button>} />)}
+        </section>
+      )}
       {dialog}
     </>
   );

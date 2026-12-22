@@ -4,6 +4,8 @@ import { supabase } from '../lib/supabase';
 import { EmptyState, ListRow, Pill, SwitchRow } from '../ui/components';
 import { Failure, Loading } from './Message';
 import { tr } from '../i18n';
+import { trainerLabel, useTrainerOptions } from '../lib/trainerOptions';
+import TrainerNamesError from '../ui/TrainerNamesError';
 
 export interface Period { f: string; t: string }
 interface Staff { coach: string; role: 'Тренер' | 'Тренер на стажировке' | 'Оператор'; reg: boolean }
@@ -22,7 +24,9 @@ export function monthPeriod(ym: string): Period {
 // Игры периода со штатом (тренер, оператор). Администратор правит штат; тренер только смотрит (миграция 0043).
 export function StaffGames({ period, admin }: { period: Period; admin: boolean }) {
   const [rows, setRows] = useState<GameRow[] | null>(null);
-  const [names, setNames] = useState<string[]>([]);
+  const [logged, setLogged] = useState<string[]>([]);
+  const list = useTrainerOptions(admin);
+  const names = list.options ? list.options.map(o => o.name) : logged;
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [edit, setEdit] = useState<{ id: string; staff: Staff[] } | null>(null);
@@ -36,7 +40,7 @@ export function StaffGames({ period, admin }: { period: Period; admin: boolean }
       setRows((r.data ?? []) as GameRow[]);
       if (admin) {
         const k = await supabase.from('training_log').select('coach').order('held_on', { ascending: false }).limit(1000);
-        setNames([...new Set(((k.data ?? []) as { coach: string }[]).map(x => x.coach))].sort((a, b) => a.localeCompare(b, 'ru')));
+        setLogged([...new Set(((k.data ?? []) as { coach: string }[]).map(x => x.coach))].sort((a, b) => a.localeCompare(b, 'ru')));
       }
     })();
   }, [period.f, period.t, reload, admin]);
@@ -60,6 +64,7 @@ export function StaffGames({ period, admin }: { period: Period; admin: boolean }
   return (
     <>
       {msg && <p className="error" role="alert">{msg}</p>}
+      {list.error && <TrainerNamesError text={list.error} onRetry={list.retry} />}
       {rows.map(g => {
         const editing = edit?.id === g.match_id;
         return (
@@ -76,7 +81,7 @@ export function StaffGames({ period, admin }: { period: Period; admin: boolean }
                   <div key={i} style={{ marginTop: 8 }}>
                     <select className="ks-select" aria-label={tr('Сотрудник')} value={s.coach} onChange={e => patch(i, { coach: e.target.value })}>
                       <option value="">{tr('Сотрудник…')}</option>
-                      {[...new Set([...names, s.coach].filter(Boolean))].map(n => <option key={n}>{n}</option>)}
+                      {[...new Set([...names, s.coach].filter(Boolean))].map(n => <option key={n} value={n}>{trainerLabel(n, list.options)}</option>)}
                     </select>
                     <select className="ks-select" aria-label={tr('Роль')} value={s.role} onChange={e => patch(i, { role: e.target.value as Staff['role'] })}>
                       <option value="Тренер">{tr('Тренер')}</option>
@@ -163,16 +168,21 @@ function StaffRow({ s, period }: { s: StatRow; period: Period }) {
   return (
     <details className="ks-card" open={open}>
       <summary className="ks-disclosure" aria-expanded={open} onClick={e => { e.preventDefault(); setOpen(o => !o); }}>{head}</summary>
-      {err ? <p className="error">{err}</p> : !list ? <Loading /> : (
-        <ul style={{ listStyle: 'none', margin: '10px 0 0', padding: '4px 0 0', borderTop: '1px solid var(--ks-border)' }}>
-          {list.map(x => (
-            <li key={x.id} style={{ display: 'flex', alignItems: 'baseline', gap: 10, padding: '5px 0' }}>
-              <span style={{ flex: '1 1 0', minWidth: 0, overflowWrap: 'anywhere' }}>{fmtShort(x.held_on)} · {x.group_label}</span>
-              {s.hours !== null && x.hours ? <b style={{ flex: 'none', whiteSpace: 'nowrap' }}>{fmtHours(x.hours)}</b> : null}
+      {open && (err ? <p className="error">{err}</p> : (
+        <div className="ks-held-list" aria-busy={!list} role={!list ? 'status' : undefined} aria-label={!list ? tr('Загрузка') : undefined}>
+          {!list ? Array.from({ length: Math.min(s.trainings, 500) }, (_, i) => (
+            <div className="ks-held-row" aria-hidden="true" key={i}>
+              <span><i className="ks-held-line date" /></span>
+              {s.hours !== null && <b><i className="ks-held-line hrs" /></b>}
+            </div>
+          )) : <ul>{list.map(x => (
+            <li className="ks-held-row" key={x.id}>
+              <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{fmtShort(x.held_on)} · {x.group_label}</span>
+              {s.hours !== null && x.hours ? <b>{fmtHours(x.hours)}</b> : null}
             </li>
-          ))}
-        </ul>
-      )}
+          ))}</ul>}
+        </div>
+      ))}
     </details>
   );
 }

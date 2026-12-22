@@ -1,7 +1,9 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEBT_START } from '../lib/debtSeason';
-import { fake } from '../test/fakeSupabase';
+import { fake, supabase } from '../test/fakeSupabase';
+import { mockShellAuth } from '../test/shellAuth';
+import { createPlayerCardMemoScope } from '../lib/playerCardMemo';
 import PlayerCard from './PlayerCard';
 
 const player = { id: 'p1', full_name: 'Иванов Петр', first_name: null, last_name: null, primary_position: null, jersey_number: null, jersey_team: null, jersey_season_start: null, birth_date: '2017-03-10', group_id: 'g1', status: 'active' as const, external_id: 'KS-001', group_name: 'U9-A' };
@@ -325,17 +327,88 @@ describe('следующий месяц на карточке: красный т
   });
 });
 
+// docs/UI_PLAYER_CARD_BLINK_2026-12-18_ACCEPTANCE.md, п. 3-5
+describe('карточка игрока: повторное открытие без заглушки', () => {
+  it('первое открытие с заглушкой; возврат к тому же игроку показывает месяцы, тип оплаты и номер в первом кадре', async () => {
+    seed();
+    const scope = createPlayerCardMemoScope('u', 'fixture-club');
+    fake.db.players = [{ id: 'p1', created_at: '2026-09-01T00:00:00Z', ends_on: null, external_id: 'KS-0001', pay_mode: 'subscription', pay_mode_from: null }];
+    const first = render(<PlayerCard memoScope={scope} playerClubId="fixture-club" player={player} onBack={() => {}} onEdit={() => {}} />);
+    expect(screen.getByRole('status', { name: 'Загрузка' })).toBeInTheDocument();
+    expect(await screen.findByText(/Сентябрь 2026/)).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Сменить на «Платит за визит»' })).toBeInTheDocument();
+    expect(await screen.findByText('Номер: 7')).toBeInTheDocument();
+    first.unmount();
+
+    render(<PlayerCard memoScope={scope} playerClubId="fixture-club" player={player} onBack={() => {}} onEdit={() => {}} />);
+    // первый кадр, до ответа базы: заглушки нет, страница уже полной высоты
+    expect(screen.queryByRole('status', { name: 'Загрузка' })).toBeNull();
+    expect(screen.getByText(/Сентябрь 2026/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Сменить на «Платит за визит»' })).toBeInTheDocument();
+    expect(screen.getByText('Номер: 7')).toBeInTheDocument();
+    expect(document.querySelector('main.page')).toHaveClass('ks-calm');
+  });
+
+  it('свежие данные заменяют запомненные тихо', async () => {
+    seed();
+    const scope = createPlayerCardMemoScope('u', 'fixture-club');
+    const first = render(<PlayerCard memoScope={scope} playerClubId="fixture-club" player={player} onBack={() => {}} onEdit={() => {}} />);
+    expect(await screen.findByText(/Сентябрь 2026/)).toBeInTheDocument();
+    first.unmount();
+    fake.db.equipment_orders = [{ id: 'o2', player_id: 'p1', ordered_on: '2026-11-10', total: 160, paid: 160, installment: false, number: '9', equipment_order_lines: [], equipment_issues: [] }];
+    render(<PlayerCard memoScope={scope} playerClubId="fixture-club" player={player} onBack={() => {}} onEdit={() => {}} />);
+    expect(screen.getByText('Номер: 7')).toBeInTheDocument();
+    expect(await screen.findByText('Номер: 9')).toBeInTheDocument();
+  });
+
+  it('другой игрок не берет запомненное чужой карточки: заглушка', async () => {
+    seed();
+    const scope = createPlayerCardMemoScope('u', 'fixture-club');
+    const first = render(<PlayerCard memoScope={scope} playerClubId="fixture-club" player={player} onBack={() => {}} onEdit={() => {}} />);
+    expect(await screen.findByText(/Сентябрь 2026/)).toBeInTheDocument();
+    first.unmount();
+    render(<PlayerCard memoScope={scope} playerClubId="fixture-club" player={{ ...player, id: 'p2', full_name: 'Другой Игрок' }} onBack={() => {}} onEdit={() => {}} />);
+    expect(screen.getByRole('status', { name: 'Загрузка' })).toBeInTheDocument();
+    expect(screen.queryByText('Номер: 7')).toBeNull();
+  });
+
+  it('ошибка обновления при запомненных данных показывает экран ошибки с повтором, как раньше', async () => {
+    seed();
+    const scope = createPlayerCardMemoScope('u', 'fixture-club');
+    const first = render(<PlayerCard memoScope={scope} playerClubId="fixture-club" player={player} onBack={() => {}} onEdit={() => {}} />);
+    expect(await screen.findByText(/Сентябрь 2026/)).toBeInTheDocument();
+    first.unmount();
+    fake.db.players = [];
+    render(<PlayerCard memoScope={scope} playerClubId="fixture-club" player={player} onBack={() => {}} onEdit={() => {}} />);
+    expect(await screen.findByText('Не удалось загрузить игрока')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
+  });
+});
+
+it('не публикует карточку, если отложенная загрузка завершилась после ухода с экрана', async () => {
+  seed();
+  const scope = createPlayerCardMemoScope('u', 'fixture-club');
+  const write = vi.spyOn(scope, 'write');
+  const held = fake.hold('prices');
+  const first = render(<PlayerCard player={player} memoScope={scope} playerClubId="fixture-club" onBack={() => {}} onEdit={() => {}} />);
+  await waitFor(() => expect(fake.holds.prices).toHaveLength(0));
+  write.mockClear();
+  first.unmount();
+  await act(async () => { held.release(); });
+  expect(write).not.toHaveBeenCalled();
+});
+
 describe('ручной Telegram родителя в реестре (#699)', () => {
   it('создает ручной контакт после явного подтверждения; актуальный адрес запрашивает при открытии', async () => {
     seed();
     const telegramOpen = vi.fn();
     vi.stubGlobal('Telegram', { WebApp: { openTelegramLink: telegramOpen } });
     try {
-      fake.rpc.player_manual_telegram_contact = (a: { p_action: string }) => a.p_action === 'status' ? { state: 'missing' }
+      fake.rpc.player_manual_telegram_contact = (a: { p_action: string }) => a.p_action === 'status' ? { state: 'missing', source_version: '0'.repeat(64) }
         : a.p_action === 'confirm' ? { state: 'ready', canRevoke: true } : { state: 'ready', canRevoke: true, username: 'SyntheticParent' };
       render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
       fireEvent.click(await screen.findByRole('button', { name: 'Указать контакт' }));
-      fireEvent.change(screen.getByLabelText('Имя пользователя личного Telegram'), { target: { value: '@SyntheticParent' } });
+      fireEvent.change(await screen.findByLabelText('Имя пользователя личного Telegram'), { target: { value: '@SyntheticParent' } });
       const save = screen.getByRole('button', { name: 'Сохранить контакт' });
       expect(save).toBeDisabled();
       fireEvent.click(screen.getByRole('checkbox'));
@@ -344,7 +417,8 @@ describe('ручной Telegram родителя в реестре (#699)', () =
       await screen.findByText(/внесен администратором/);
       expect(fake.rpcCalls('player_manual_telegram_contact')).toEqual([
         { p_player: 'p1', p_action: 'status' },
-        { p_player: 'p1', p_action: 'confirm', p_username: '@SyntheticParent', p_confirmed: true },
+        { p_player: 'p1', p_action: 'status' },
+        { p_player: 'p1', p_action: 'confirm', p_username: '@SyntheticParent', p_confirmed: true, p_source_version: '0'.repeat(64) },
         { p_player: 'p1', p_action: 'open' },
       ]);
       expect(telegramOpen).toHaveBeenCalledExactlyOnceWith('https://t.me/SyntheticParent');
@@ -381,6 +455,26 @@ describe('ручной Telegram родителя в реестре (#699)', () =
     ]);
   });
 
+  it('при изменении источника сбрасывает старую форму и не открывает Telegram', async () => {
+    seed();
+    const telegramOpen = vi.fn();
+    vi.stubGlobal('Telegram', { WebApp: { openTelegramLink: telegramOpen } });
+    try {
+      fake.rpc.player_manual_telegram_contact = (a: { p_action: string }) => a.p_action === 'status'
+        ? { state: 'missing', source_version: '0'.repeat(64) } : { state: 'stale' };
+      render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Указать контакт' }));
+      fireEvent.change(await screen.findByLabelText('Имя пользователя личного Telegram'), { target: { value: 'SyntheticParent' } });
+      fireEvent.click(screen.getByRole('checkbox'));
+      fireEvent.click(screen.getByRole('button', { name: 'Сохранить контакт' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('Контакт или согласие изменились');
+      fireEvent.click(screen.getByRole('button', { name: 'Указать контакт' }));
+      expect(await screen.findByLabelText('Имя пользователя личного Telegram')).toHaveValue('');
+      expect(screen.getByRole('checkbox')).not.toBeChecked();
+      expect(telegramOpen).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it('при сетевой ошибке не использует адрес из предыдущего ответа', async () => {
     seed();
     const telegramOpen = vi.fn();
@@ -393,5 +487,57 @@ describe('ручной Telegram родителя в реестре (#699)', () =
       expect(await screen.findByText('Не удалось проверить или сохранить контакт родителя.')).toBeVisible();
       expect(telegramOpen).not.toHaveBeenCalled();
     } finally { vi.unstubAllGlobals(); }
+  });
+});
+
+describe('ручной Telegram: защита текущего аккаунта и адреса', () => {
+  it('не открывает зарезервированный Telegram путь даже при ошибочном ответе', async () => {
+    seed();
+    const openLink = vi.fn();
+    vi.stubGlobal('Telegram', { WebApp: { openTelegramLink: openLink } });
+    fake.rpc.player_manual_telegram_contact = (a: { p_action: string }) => a.p_action === 'status'
+      ? { state: 'ready', canRevoke: true, source_version: '0'.repeat(64) }
+      : { state: 'ready', canRevoke: true, username: 'share' };
+    render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Написать в Telegram' }));
+    expect(await screen.findByText('Не удалось проверить контакт родителя. Telegram не открыт.')).toBeVisible();
+    expect(openLink).not.toHaveBeenCalled();
+  });
+
+  it('не выполняет открытие с сессией другого аккаунта', async () => {
+    seed();
+    const openLink = vi.fn();
+    vi.stubGlobal('Telegram', { WebApp: { openTelegramLink: openLink } });
+    fake.rpc.player_manual_telegram_contact = (a: { p_action: string }) => a.p_action === 'status'
+      ? { state: 'ready', canRevoke: true, source_version: '0'.repeat(64) }
+      : { state: 'ready', username: 'SyntheticParent' };
+    render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+    const btn = await screen.findByRole('button', { name: 'Написать в Telegram' });
+    vi.spyOn(supabase.auth, 'getSession').mockResolvedValueOnce({ data: { session: { user: { id: 'other' }, access_token: 'other-token' } }, error: null });
+    fireEvent.click(btn);
+    expect(await screen.findByText('Не удалось проверить или сохранить контакт родителя.')).toBeVisible();
+    expect(fake.rpcCalls('player_manual_telegram_contact')).toEqual([{ p_player: 'p1', p_action: 'status' }]);
+    expect(openLink).not.toHaveBeenCalled();
+  });
+
+  it('не открывает отложенный адрес после смены аккаунта A → B → A', async () => {
+    seed();
+    const auth = mockShellAuth();
+    try {
+      const openLink = vi.fn();
+      vi.stubGlobal('Telegram', { WebApp: { openTelegramLink: openLink } });
+      let release!: (v: {state: string; username: string}) => void;
+      const pending = new Promise<{state: string; username: string}>(resolve => { release = resolve; });
+      fake.rpc.player_manual_telegram_contact = (a: { p_action: string }) => a.p_action === 'status'
+        ? { state: 'ready', canRevoke: true, source_version: '0'.repeat(64) } : pending;
+      render(<PlayerCard player={player} onBack={() => {}} onEdit={() => {}} />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Написать в Telegram' }));
+      await waitFor(() => expect(fake.rpcCalls('player_manual_telegram_contact')).toHaveLength(2));
+      await auth.change('SIGNED_IN', 'other');
+      await auth.change('SIGNED_IN', 'u');
+      await act(async () => release({ state: 'ready', username: 'SyntheticParent' }));
+      expect(openLink).not.toHaveBeenCalled();
+      expect(screen.queryByRole('button', { name: 'Написать в Telegram' })).not.toBeInTheDocument();
+    } finally { auth.restore(); }
   });
 });
