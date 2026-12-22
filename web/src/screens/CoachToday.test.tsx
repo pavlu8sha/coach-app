@@ -1,4 +1,4 @@
-import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import CoachToday from './CoachToday';
@@ -53,7 +53,7 @@ it('opens the exact journal day and group, retains the filter, and restores keyb
   fake.rpc.coach_today = ({ p_block }) => data(p_block === 'day' ? [row, {...row, name: 'U11', mine:false, gid:null}] : []);
   render(<CoachToday groups={groups} journalGroups={[...groups, {id:'b', name:'U11'}]} />);
   await screen.findByText(/U10/);
-  fireEvent.click(screen.getByRole('tab',{name:'Весь клуб'}));
+  fireEvent.click(screen.getByRole('button', { name: 'Весь клуб' }));
   const origin = screen.getByRole('button', { name: /U10/ });
   origin.focus();
   fireEvent.click(origin);
@@ -120,14 +120,14 @@ it('discards a late club response, never shows a stale actionable match, and ret
   fake.rpc.coach_today_club_match = () => late;
   render(<CoachToday groups={groups} />);
   await screen.findByRole('button', { name: /Test FC/ });
-  fireEvent.click(screen.getByRole('tab', { name: 'Весь клуб' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Весь клуб' }));
   expect(screen.queryByText(/Test FC/)).toBeNull();
-  fireEvent.click(screen.getByRole('tab', { name: 'Мои' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Мои' }));
   await screen.findByRole('button', { name: /Test FC/ });
   await act(async () => release(data([club])));
   expect(screen.queryByText(/Club first/)).toBeNull();
   fake.rpc.coach_today_club_match = () => ({ error: { code: 'PGRST202', message: 'not found' } });
-  fireEvent.click(screen.getByRole('tab', { name: 'Весь клуб' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Весь клуб' }));
   await screen.findByText('Просмотр матчей всего клуба пока недоступен');
   expect(screen.queryByText(/Test FC/)).toBeNull();
   expect(screen.queryByText('Нет предстоящих опубликованных матчей клуба')).toBeNull();
@@ -143,7 +143,7 @@ it('has different truthful empty states in both modes', async () => {
   fake.rpc.coach_today_club_match = () => data([]);
   render(<CoachToday groups={groups} />);
   await screen.findByText('Нет опубликованных матчей ваших групп');
-  fireEvent.click(screen.getByRole('tab', { name: 'Весь клуб' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Весь клуб' }));
   await screen.findByText('Нет предстоящих опубликованных матчей клуба');
   expect(screen.queryByText('Нет опубликованных матчей ваших групп')).toBeNull();
 });
@@ -154,11 +154,23 @@ it('preserves club mode and keyboard focus when the club match is also the actio
   fake.db.matches = [{...match, lifecycle_status:'published', played_on:'2099-03-04', starts_at:'2099-03-04T16:00:00Z'}];
   render(<CoachToday groups={groups} />);
   await screen.findByRole('button',{name:/Test FC/});
-  fireEvent.click(screen.getByRole('tab',{name:'Весь клуб'}));
+  fireEvent.click(screen.getByRole('button', { name: 'Весь клуб' }));
   fireEvent.click(await screen.findByRole('button',{name:/Test FC/}));
   await screen.findByRole('heading',{name:/Test FC/});
   expect(fake.rpcCalls('coach_today').filter(a => a.p_block === 'match')).toHaveLength(2);
   fireEvent.click(screen.getByRole('button',{name:'Назад'}));
-  expect(screen.getByRole('tab',{name:'Весь клуб'})).toHaveAttribute('aria-selected','true');
+  expect(screen.getByRole('button', { name: 'Весь клуб' })).toHaveAttribute('aria-pressed', 'true');
   await waitFor(() => expect(screen.getByRole('button',{name:/Test FC/})).toHaveFocus());
+});
+
+it('#1399: «Мои / Весь клуб» — группа кнопок-фильтров, а не вкладки без панели', async () => {
+  fake.rpc.coach_today = () => data([]);
+  fake.rpc.coach_today_club_match = () => data([]);
+  render(<CoachToday groups={groups} />);
+  const group = await screen.findByRole('group', { name: 'Тренировки и ближайший матч' });
+  const pressed = () => within(group).getAllByRole('button').map(b => b.getAttribute('aria-pressed'));
+  expect(screen.queryByRole('tablist')).toBeNull();
+  expect(pressed()).toEqual(['true', 'false']);
+  fireEvent.click(within(group).getByRole('button', { name: 'Весь клуб' }));
+  await waitFor(() => expect(pressed()).toEqual(['false', 'true']));
 });

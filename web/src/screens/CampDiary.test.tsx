@@ -261,6 +261,7 @@ it('does not dispatch guest parent consent when exact token verification settles
   fake.user = { id: 'parent-a' };
   const view = render(withScope(<DiaryFamily cid="camp" />, 'parent-a'));
   const checkbox = await screen.findByRole('checkbox', { name: 'Получать итоги сборов в Telegram' });
+  expect(checkbox.closest('label')).toHaveClass('ks-switch-row', 'diary-check');
   const pending = held<{ data: { user: { id: string } }; error: null }>();
   const find = vi.spyOn(supabase.auth, 'getUser');
   find.mockReturnValueOnce(pending.promise);
@@ -427,4 +428,71 @@ it('actual App parent camp route retires held guest consent on switching to anot
     expect(screen.getByText('Diary guest b')).toBeVisible();
     expect(screen.queryByText('Diary guest a')).toBeNull();
   } finally { auth.restore(); }
+});
+
+it('actual App diary settings uses full-row native switches and preserves staff/category/form values', async () => {
+  const auth = mockShellAuth();
+  try {
+    fake.user = { id: 'owner-a' };
+    fake.db.clubs = [{ id: 'club', name: 'Synthetic club' }];
+    fake.db.users = [{ id: 'owner-a', club_id: 'club', is_admin: true, chosen_role: 'parent' }];
+    fake.rpc.owner_me = () => ({ is_owner: true });
+    fake.rpc.camp_diary_list = () => [{ id: 'camp', name: 'Synthetic camp', role: 'owner' }];
+    let revision = 7;
+    let enabledStaff = false;
+    let enabledCategory = true;
+    fake.rpc.camp_diary_read = () => ({ ...book, revision, me: 'owner-a', role: 'owner',
+      staff: [{ id: 'trainer', name: 'Synthetic trainer', enabled: enabledStaff }],
+      categories: [{ ...book.categories[0], enabled: enabledCategory }] });
+    const write = vi.fn((args: unknown) => {
+      const request = args as { op: string; payload: { enabled?: boolean } };
+      if (request.op === 'staff') enabledStaff = Boolean(request.payload.enabled);
+      if (request.op === 'category' && 'enabled' in request.payload) enabledCategory = Boolean(request.payload.enabled);
+      return ++revision;
+    });
+    fake.rpc.camp_diary_write = write;
+    render(<App />);
+    fireEvent.click(within(await screen.findByRole('navigation', { name: 'Разделы' })).getByRole('button', { name: 'Еще' }));
+    await click('Дневник сборов');
+    await click('Дневник сборов · Synthetic camp');
+    await click('Настройки');
+    const staff = await screen.findByRole('checkbox', { name: 'Synthetic trainer' });
+    expect(staff.closest('label')).toHaveClass('ks-switch-row', 'diary-check');
+    expect(staff).not.toBeChecked();
+    fireEvent.click(screen.getByText('Synthetic trainer'));
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(1));
+    expect(write).toHaveBeenLastCalledWith(expect.objectContaining({ op: 'staff', payload: { id: 'trainer', enabled: true } }));
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Synthetic trainer' })).toBeChecked());
+    const category = screen.getByRole('checkbox', { name: 'Дисциплина' });
+    expect(category.closest('label')).toHaveClass('ks-switch-row', 'diary-check');
+    expect(category).toBeChecked();
+    fireEvent.click(category.closest('label')!);
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(2));
+    expect(write).toHaveBeenLastCalledWith(expect.objectContaining({ op: 'category', payload: { nomination: 'c', enabled: false } }));
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Дисциплина' })).not.toBeChecked());
+    const winner = screen.getByRole('checkbox', { name: 'Победитель дня вместо оценки' });
+    expect(winner.closest('label')).toHaveClass('ks-switch-row', 'diary-check');
+    fireEvent.click(screen.getByText('Победитель дня вместо оценки'));
+    expect(winner).toBeChecked();
+    expect(write).toHaveBeenCalledTimes(2);
+    fireEvent.change(screen.getByPlaceholderText('Название'), { target: { value: 'Synthetic winner' } });
+    await click('Добавить');
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(3));
+    expect(write).toHaveBeenLastCalledWith(expect.objectContaining({ op: 'category', payload: { name: 'Synthetic winner', winner: true, room: false, unit: null } }));
+  } finally { auth.restore(); }
+});
+
+it('published diary settings keep all switches disabled', async () => {
+  fake.rpc.camp_diary_read = () => ({ ...book, role: 'owner', phase: 'published',
+    staff: [{ id: 'trainer', name: 'Synthetic locked trainer', enabled: true }] });
+  const write = vi.fn(() => 8);
+  fake.rpc.camp_diary_write = write;
+  renderScoped(<CampDiary cid="camp" />);
+  await click('Настройки');
+  const staff = await screen.findByRole('checkbox', { name: 'Synthetic locked trainer' });
+  expect(staff).toBeDisabled();
+  expect(screen.getByRole('checkbox', { name: 'Победитель дня вместо оценки' })).toBeDisabled();
+  expect(screen.getByRole('checkbox', { name: 'Дисциплина' })).toBeDisabled();
+  fireEvent.click(screen.getByText('Synthetic locked trainer'));
+  expect(write).not.toHaveBeenCalled();
 });
