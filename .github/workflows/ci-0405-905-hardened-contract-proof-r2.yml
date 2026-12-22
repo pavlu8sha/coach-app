@@ -1,0 +1,102 @@
+name: Prospective 0405 and diary hardened contract proofs
+on:
+  push:
+    branches: [ci/0405-905-hardened-contract-proof-r2-20261222]
+permissions:
+  contents: read
+jobs:
+  equipment-contract-full:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: da876f648dc7eb6290edf9265f25037bc492baf9
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact prospective inputs
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "da876f648dc7eb6290edf9265f25037bc492baf9"
+          git merge-base --is-ancestor "a8e61a46c4e6fd8173416d9cc8117bd078ac2002" HEAD
+          echo "candidate=da876f648dc7eb6290edf9265f25037bc492baf9 base=a8e61a46c4e6fd8173416d9cc8117bd078ac2002"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Local PostgreSQL and pgTAP
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-contrib postgresql-*-pgtap
+          sudo systemctl start postgresql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create role runner superuser login"
+      - name: Exact public contract comparison
+        env:
+          DB_CONTRACT_BASE_SHA: a8e61a46c4e6fd8173416d9cc8117bd078ac2002
+          PGHOST: /var/run/postgresql
+          PGUSER: runner
+        run: scripts/check-db-contracts.sh
+      - name: Full migrations and pgTAP
+        run: PSQL="psql -h /var/run/postgresql -U runner" scripts/run-db-tests.sh
+      - name: Local encrypted backup
+        run: |
+          sudo apt-get install -y age
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "alter role runner password 'ci-only'"
+          BACKUP_IT_PG_URL=postgresql://runner@localhost:5432 PGPASSWORD=ci-only node --test tests/ops/backup-integration.test.mjs
+  diary-contract-diagnostic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fae980ae13cda1f338522d88b54ec41e89d6e621
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact prospective inputs
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "fae980ae13cda1f338522d88b54ec41e89d6e621"
+          git merge-base --is-ancestor "915a5eafb14cdd3bb62455977648abf804413307" HEAD
+          echo "candidate=fae980ae13cda1f338522d88b54ec41e89d6e621 base=915a5eafb14cdd3bb62455977648abf804413307"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Local PostgreSQL and pgTAP
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-contrib postgresql-*-pgtap
+          sudo systemctl start postgresql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create role runner superuser login"
+      - name: Exact public contract comparison
+        env:
+          DB_CONTRACT_BASE_SHA: 915a5eafb14cdd3bb62455977648abf804413307
+          PGHOST: /var/run/postgresql
+          PGUSER: runner
+        run: scripts/check-db-contracts.sh
+  diary-full-native-restore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fae980ae13cda1f338522d88b54ec41e89d6e621
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact prospective inputs
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "fae980ae13cda1f338522d88b54ec41e89d6e621"
+          git merge-base --is-ancestor "915a5eafb14cdd3bb62455977648abf804413307" HEAD
+          echo "candidate=fae980ae13cda1f338522d88b54ec41e89d6e621 base=915a5eafb14cdd3bb62455977648abf804413307"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Local PostgreSQL and pgTAP
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-contrib postgresql-*-pgtap
+          sudo systemctl start postgresql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create role runner superuser login"
+      - name: Full migrations and pgTAP
+        run: PSQL="psql -h /var/run/postgresql -U runner" scripts/run-db-tests.sh
+      - name: Local encrypted backup
+        run: |
+          sudo apt-get install -y age
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "alter role runner password 'ci-only'"
+          BACKUP_IT_PG_URL=postgresql://runner@localhost:5432 PGPASSWORD=ci-only node --test tests/ops/backup-integration.test.mjs
