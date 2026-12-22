@@ -336,17 +336,21 @@ async function freePort(): Promise<number> {
 
 export async function startFunction(name: string, env: Record<string, string>) {
   const port = await freePort();
+  // Never inherit the trial sweep opt-in from the machine running tests.
+  const inherited = Deno.env.toObject();
+  delete inherited.TRIAL_REMINDER_SWEEP_ENABLED;
   const child = new Deno.Command(Deno.execPath(), {
     args: [
       "run",
       "--allow-env",
-      "--allow-net",
+      name === "tg-notify" ? "--allow-net=127.0.0.1,localhost" : "--allow-net",
       "--allow-read",
       bootstrapPath(),
     ],
     cwd: Deno.realPathSync(ROOT),
+    clearEnv: true,
     env: {
-      ...Deno.env.toObject(),
+      ...inherited,
       ...env,
       EDGE_PORT: String(port),
       EDGE_FUNCTION: name,
