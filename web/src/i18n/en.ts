@@ -2172,6 +2172,7 @@ export const EN: Record<string, string> = {
   'В этот день платежей нет.': 'No payments on this day.',
   'Действия: {name}': 'Actions: {name}',
   'Изменить способ оплаты': 'Change payment method',
+  'В списке оплаты за день: абонементы, сборы, экипировка и занятия. Оплату абонемента можно отменить через «⋯»; остальные оплаты отменяются в своих разделах.': 'The list shows the day\'s payments: subscriptions, fees, equipment and sessions. A subscription payment can be cancelled via “⋯”; other payments are cancelled in their own sections.',
   'В списке оплаты за день: абонементы, сборы, экипировка и занятия. У оплаты абонемента через «⋯» можно изменить способ или отменить ее; остальные оплаты отменяются в своих разделах.': 'The list shows the day\'s payments: subscriptions, fees, equipment and sessions. For a subscription payment, “⋯” lets you change the method or cancel it; other payments are cancelled in their own sections.',
   'Не удалось загрузить долги игрока': 'Couldn\'t load the player\'s debts',
   'Перейти к оплате': 'Go to payment',

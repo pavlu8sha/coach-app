@@ -9,6 +9,7 @@ import { setLangForTests } from '../i18n';
 import { fake, supabase } from '../test/fakeSupabase';
 import { failNth } from '../test/failNth';
 import CashDesk, { PlayerDues } from './CashDesk';
+import LocationCash from './LocationCash';
 import { monthIso, nextMonth } from './MonthPayments';
 
 const render = (ui: ReactNode) => rtlRender(ui, { wrapper: CashTestScope });
@@ -106,6 +107,25 @@ describe('«Прием оплат»', () => {
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Записать' }));
     await waitFor(() => expect(fake.paymentAdds()).toHaveLength(1));
     expect(fake.paymentAdds()[0]).toMatchObject({ player_id: 'p1', amount: 60, method: 'Перевод', paid_on: today() });
+  });
+
+  it('локальный администратор: «Оплатить со скидкой» нет, частичный платеж записывается как обычный', async () => {
+    seed();
+    render(<LocationCash locations={['Isani', 'Ortachala']} />);
+    fireEvent.change(await screen.findByLabelText(/^Игрок/), { target: { value: 'Иванов' } });
+    fireEvent.click(await screen.findByRole('button', { name: /^Иванов Петр/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Наличные' }));
+    await screen.findByText(/Внесено 50 ₾ из 165 ₾/);
+    const sub = card(/Внесено 50 ₾ из 165 ₾/);
+    fireEvent.click(within(sub).getByRole('button', { name: 'Принять оплату' }));
+    fireEvent.change(within(sub).getByLabelText(/Сумма/), { target: { value: '60' } });
+    expect(within(sub).getByRole('button', { name: 'Записать платеж' })).toBeInTheDocument();
+    expect(within(sub).queryByRole('button', { name: /скидк/i })).toBeNull();
+    fireEvent.click(within(sub).getByRole('button', { name: 'Записать платеж' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Записать' }));
+    await waitFor(() => expect(fake.paymentAdds()).toHaveLength(1));
+    expect(fake.paymentAdds()[0]).toMatchObject({ player_id: 'p1', amount: 60 });
+    expect(fake.writes('subscriptions', 'upsert')).toHaveLength(0);
   });
 
   it('абонемент: «Оплатить со скидкой» записывает меньшую сумму и сразу ставит скидку месяца', async () => {
@@ -292,6 +312,22 @@ describe('«Прием оплат»', () => {
     fireEvent.click(within(dlg).getByRole('button', { name: 'Применить скидку' }));
     await waitFor(() => expect(fake.rpcCalls('session_guest_discount')[0]).toEqual({ s: 's9', p: 'p1', due: 10, why: 'скидка семье' }));
     expect(await within(c).findByText(/Нет прав/i)).toBeInTheDocument();
+  });
+
+  it('локальный администратор: «Скидка или закрыть без оплаты» у доп. посещения нет, оплату принять можно', async () => {
+    seed();
+    fake.db.session_guests = [{ session_id: 's9', player_id: 'p1', paid: false, amount: 15, sessions: { starts_at: '2020-02-03T15:00:00+04:00', groups: { name: 'U9-B' } } }];
+    render(<LocationCash locations={['Isani', 'Ortachala']} />);
+    fireEvent.change(await screen.findByLabelText(/^Игрок/), { target: { value: 'Иванов' } });
+    fireEvent.click(await screen.findByRole('button', { name: /^Иванов Петр/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Наличные' }));
+    await screen.findByText(/к оплате:/);
+    await screen.findByText(/Доп. посещение 03.02.2020 · U9-B/);
+    const c = card(/Доп. посещение 03.02.2020 · U9-B/);
+    await waitFor(() => expect(within(c).getByRole('button', { name: 'Принять оплату' })).toBeEnabled());
+    fireEvent.click(within(c).getByRole('button', { name: 'Принять оплату' }));
+    expect(within(c).getByRole('button', { name: /^Отметить оплаченным/ })).toBeInTheDocument();
+    expect(within(c).queryByRole('button', { name: /скидк|без оплаты/i })).toBeNull();
   });
 
   it('кнопки скидки на доп. посещение нет у оплаты за визит и других долгов', async () => {
@@ -653,6 +689,15 @@ describe('«Прием оплат»: платежи дня', () => {
       fireEvent.click(rowMenu());
       expect(screen.getByRole('menuitem', { name: 'Изменить способ оплаты' })).toBeInTheDocument();
       expect(screen.getByRole('menuitem', { name: 'Отменить оплату' })).toBeInTheDocument();
+    });
+    it('у локального администратора пункта нет, отмена остается, подсказка не обещает смену способа', async () => {
+      seed(); fake.db.payments = [pay()];
+      render(<LocationCash locations={['Isani', 'Ortachala']} />);
+      await screen.findByRole('heading', { name: /Внесено сегодня.*50 ₾/ });
+      fireEvent.click(rowMenu());
+      expect(screen.getAllByRole('menuitem').map(x => x.textContent)).toEqual(['Отменить оплату']);
+      expect(screen.queryByText(/можно изменить способ/)).toBeNull();
+      expect(screen.getByText(/Оплату абонемента можно отменить через/)).toBeInTheDocument();
     });
     it('подтверждение зовет payment_set_method (а не прямой UPDATE), итоги «Наличные»/«Перевод» пересчитываются', async () => {
       seed(); fake.db.payments = [pay()]; dbFn();
@@ -1746,6 +1791,24 @@ it('#727: касса подтверждает филиал абонемента 
   fireEvent.click(within(dlg).getByRole('button', { name: 'Записать' }));
   await waitFor(() => expect(fake.rpcCalls('payment_add_at_branch')).toHaveLength(1));
   expect(fake.rpcCalls('payment_add_at_branch')[0]).toMatchObject({ pid: 'p1', branch: 'Ortachala', amt: 115 });
+});
+
+it('локальный админ с двумя филиалами: филиал игрока уже подставлен, платеж записывается без ручного выбора', async () => {
+  seed();
+  fake.rpc.payment_intake_branches = () => ['Isani', 'Ortachala'];
+  fake.rpc.player_location = () => 'Isani';
+  fake.rpc.payment_add_at_branch = () => ({ id: 'pmt', duplicate: false });
+  await openPlayer();
+  await screen.findByText(/Внесено 50 ₾ из 165 ₾/);
+  const sub = within(card(/Внесено 50 ₾ из 165 ₾/));
+  fireEvent.click(sub.getByRole('button', { name: 'Принять оплату' }));
+  expect(await sub.findByLabelText('Филиал приема')).toHaveValue('Isani');
+  fireEvent.click(sub.getByRole('button', { name: 'Записать платеж' }));
+  const dlg = await screen.findByRole('dialog');
+  expect(dlg).toHaveTextContent('Isani');
+  fireEvent.click(within(dlg).getByRole('button', { name: 'Записать' }));
+  await waitFor(() => expect(fake.rpcCalls('payment_add_at_branch')).toHaveLength(1));
+  expect(fake.rpcCalls('payment_add_at_branch')[0]).toMatchObject({ pid: 'p1', branch: 'Isani' });
 });
 
 describe('«Прием оплат»: признак абонемента у группы (#1008, этап 2)', () => {

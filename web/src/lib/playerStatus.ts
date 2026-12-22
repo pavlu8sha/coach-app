@@ -76,6 +76,14 @@ export function playerAddedDay(createdAt: string | null | undefined, externalId:
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tbilisi', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 }
 
+/**
+ * Начало занятий из старого приложения (players.starts_on), если ему можно верить. 01.09.2026 стоит у большинства по умолчанию,
+ * а начало позже ухода противоречиво: такую дату не показываем и ничего по ней не считаем.
+ */
+export function importedStartDay(startsOn: string | null | undefined, endsOn?: string | null): string | null {
+  return startsOn && startsOn !== '2026-09-01' && !(endsOn && endsOn < startsOn) ? startsOn : null;
+}
+
 /** Может ли игрок быть в списке новых отметок за день: не раньше даты добавления, затем по журналу статусов. */
 export function onRosterOn(currentStatus: string | undefined, log: StatusLogPoint[], day: string, createdAt?: string | null, externalId?: string | null, joinedOn?: string | null): boolean {
   const added = playerAddedDay(createdAt, externalId, joinedOn);

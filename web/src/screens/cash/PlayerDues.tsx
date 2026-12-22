@@ -20,7 +20,7 @@ const JUMPS = [
   { label: 'Сборы', section: 'Сборы' }, { label: 'Матчи', section: 'Взносы матчей' }, { label: 'События', section: 'Взносы событий' }, { label: 'Мероприятия', section: 'Мероприятия' },
   { label: 'Доп. посещения', section: 'Доп. посещения' }, { label: 'За визит', section: 'Оплата за визит' },
 ];
-export function PlayerDues({ player, onBack, embedded = false, sharedMethod, jumps = false }: { player: Pl; onBack?: () => void; embedded?: boolean; sharedMethod?: string; jumps?: boolean }) {
+export function PlayerDues({ player, onBack, embedded = false, sharedMethod, jumps = false, discounts = true }: { player: Pl; onBack?: () => void; embedded?: boolean; sharedMethod?: string; jumps?: boolean; discounts?: boolean }) {
   // One Tbilisi civil day drives both the debt month and next-month threshold.
   const settings = useClubSettings().values;
   const snapshotNow = new Date();
@@ -103,7 +103,7 @@ export function PlayerDues({ player, onBack, embedded = false, sharedMethod, jum
           <section key={s} data-sec={s}>
             <h2 className="ks-sub">{tr(s)}</h2>
             {dues.filter(d => d.section === s).map(d => (
-              <DueCard key={JSON.stringify([playerKey, d.key, d.due, d.paid, reload, civilDay, nextDue])} due={d} who={player.full_name} playerId={player.id} sharedMethod={sharedMethod} open={openKey === d.key} onOpen={() => setOpenKey(openKey === d.key ? null : d.key)} retryKeys={retryKeys} locked={!reportCurrent} revision={JSON.stringify([reload, civilDay, nextDue])} onPaid={dup => { setOpenKey(null); setMsg(dup ? (d.kind === 'camp' ? campPaymentDuplicateNote() : d.kind === 'match' || d.kind === 'event' || d.kind === 'club_event' ? duplicateFeePayNote() : DUPLICATE_PAYMENT_NOTE) : tr('Платеж записан.')); setReload(n => n + 1); }} onClosed={text => { setOpenKey(null); setMsg(text); setReload(n => n + 1); }} />
+              <DueCard key={JSON.stringify([playerKey, d.key, d.due, d.paid, reload, civilDay, nextDue])} due={d} discounts={discounts} who={player.full_name} playerId={player.id} sharedMethod={sharedMethod} open={openKey === d.key} onOpen={() => setOpenKey(openKey === d.key ? null : d.key)} retryKeys={retryKeys} locked={!reportCurrent} revision={JSON.stringify([reload, civilDay, nextDue])} onPaid={dup => { setOpenKey(null); setMsg(dup ? (d.kind === 'camp' ? campPaymentDuplicateNote() : d.kind === 'match' || d.kind === 'event' || d.kind === 'club_event' ? duplicateFeePayNote() : DUPLICATE_PAYMENT_NOTE) : tr('Платеж записан.')); setReload(n => n + 1); }} onClosed={text => { setOpenKey(null); setMsg(text); setReload(n => n + 1); }} />
             ))}
           </section>
         ))
