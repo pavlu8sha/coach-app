@@ -310,6 +310,12 @@ const NAV_ICONS = {
       <path d="M2 21a7 7 0 0 1 14 0M19 8v6M16 11h6" />
     </>
   ),
+  'user-minus': (
+    <>
+      <circle cx="9" cy="8" r="4" />
+      <path d="M2 21a7 7 0 0 1 14 0M16 11h6" />
+    </>
+  ),
   star: <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z" />,
   'user-round-cog': (
     <>
