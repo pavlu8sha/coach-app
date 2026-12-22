@@ -1,0 +1,192 @@
+name: PostgREST 0366 and 0404 isolated proof
+on:
+  push:
+    branches: [ci/0366-0404-api-proof-20261222]
+permissions:
+  contents: read
+jobs:
+  api-proof:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4f091ba98ff8bec0d8735c830fd4faa901f44507
+          persist-credentials: false
+      - name: PostgreSQL tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-contrib
+      - name: Synthetic moved sessions and own calendar API
+        env:
+          EXPECTED_SHA: 4f091ba98ff8bec0d8735c830fd4faa901f44507
+        shell: bash
+        run: |
+          #!/usr/bin/env bash
+          # Standalone, synthetic, disposable. Execute from exact checked-out candidate on
+          # free standard Ubuntu runner after postgresql, postgresql-contrib, python3, Docker.
+          # No project keys, no Supabase connection. Never run as root.
+          set -euo pipefail
+          unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
+          umask 077
+          [ "$(id -u)" != 0 ] || { echo "refuse root"; exit 2; }
+          expected="${EXPECTED_SHA:?pin exact detached candidate SHA}"
+          [[ "$expected" =~ ^[0-9a-f]{40}$ ]] || exit 2
+          test "$(git rev-parse HEAD)" = "$expected"
+          test "$(git rev-parse HEAD^{tree})" = 5d0651092d80c0ccf45a7e40222874bc67fb3f62
+          git diff --quiet && git diff --cached --quiet
+          test "$(git hash-object db/migrations/0404_training_absence_special_sessions.sql)" = 0c1491dc8e9688623cef80b5154e923e9b7b8b27
+          test "$(git hash-object db/tests/rls_training_absence_special_sessions_test.sql)" = fb37274031c1243049f25f3d32ef9e32cd4c083f
+          for c in docker python3 pg_config; do command -v "$c" >/dev/null; done
+          bindir="$(pg_config --bindir)"
+          for exe in initdb pg_ctl psql; do test -x "$bindir/$exe"; done
+          # Pin the official Linux/amd64 image, not the mutable latest tag.
+          image='ghcr.io/postgrest/postgrest:v16.8-linux-amd64@sha256:5098cf05ce4a0fbbccff855f8d3c05238187db1698267e5d8af0281e24533337'
+          test "$(uname -m)" = x86_64
+          work="$(mktemp -d /tmp/move-0404-api.XXXXXXXX)"
+          name="move-0404-api-${work##*.}"
+          cleanup() {
+            docker rm -f "$name" >/dev/null 2>&1 || true
+            "$bindir/pg_ctl" -D "$work/db" -m immediate -w stop >/dev/null 2>&1 || true
+            rm -rf -- "$work"
+          }
+          trap cleanup EXIT
+          mkdir "$work/socket"
+          read -r pgport apiport < <(python3 - <<'PY'
+          import socket
+          with socket.socket() as a, socket.socket() as b:
+              a.bind(('127.0.0.1',0)); b.bind(('127.0.0.1',0))
+              print(a.getsockname()[1],b.getsockname()[1])
+          PY
+          )
+          python3 -c 'import secrets; print(secrets.token_hex(32))' > "$work/pw"
+          "$bindir/initdb" -D "$work/db" -U postgres --pwfile="$work/pw" --auth-host=scram-sha-256 --auth-local=trust --no-locale --encoding=UTF8 >/dev/null
+          "$bindir/pg_ctl" -D "$work/db" -l "$work/db.log" -o "-h 127.0.0.1 -k $work/socket -p $pgport" -w start >/dev/null
+          # Explicit socket/port/account, no ambient service URL or project credentials.
+          unset PGHOST PGHOSTADDR PGPORT PGDATABASE PGUSER PGPASSWORD PGSERVICE PGSERVICEFILE
+          psql=("$bindir/psql" -X -q -v ON_ERROR_STOP=1 -h "$work/socket" -p "$pgport" -U postgres -d postgres)
+          "${psql[@]}" -c "create database move_absence_proof"
+          psql=("$bindir/psql" -X -q -v ON_ERROR_STOP=1 -h "$work/socket" -p "$pgport" -U postgres -d move_absence_proof)
+          run() { "${psql[@]}" -f "$1" >"$work/migration.log" 2>&1 || { echo "FAIL loading $1"; tail -30 "$work/migration.log"; exit 1; }; }
+          run db/tests/setup_local.sql
+          while IFS= read -r f; do run "$f"; done < <(git ls-files "db/migrations/*.sql")
+          cat > "$work/fixture.sql" <<'SQL'
+          begin;
+          create function public.proof0404_id(n int) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-'||lpad(to_hex(n),12,'0'))::uuid $$;
+          create function public.proof0404_day(n int) returns date language sql stable as $$ select public.tbilisi_day(now())+n $$;
+          revoke all on function public.proof0404_id(int),public.proof0404_day(int) from public,anon,authenticated,service_role;
+          insert into clubs(id,name) values(proof0404_id(1),'Synthetic A'),(proof0404_id(2),'Synthetic B');
+          insert into users(id,telegram_id,display_name,is_admin,club_id) values
+           (proof0404_id(21),404021,'Admin',true,proof0404_id(1)),(proof0404_id(22),404022,'Parent',false,proof0404_id(1)),(proof0404_id(23),404023,'Foreign parent',false,proof0404_id(2)),(proof0404_id(24),404024,'Foreign coach',false,proof0404_id(2)),(proof0404_id(25),404025,'Own coach',false,proof0404_id(1)),(proof0404_id(26),404026,'Second parent',false,proof0404_id(1));
+          insert into groups(id,club_id,name) values(proof0404_id(11),proof0404_id(1),'U9'),(proof0404_id(12),proof0404_id(2),'U9');
+          insert into coach_groups(user_id,group_id) values(proof0404_id(24),proof0404_id(12)),(proof0404_id(25),proof0404_id(11));
+          insert into players(id,club_id,group_id,full_name,status,joined_on) values
+           (proof0404_id(41),proof0404_id(1),proof0404_id(11),'Synthetic player','active',proof0404_day(-31)),(proof0404_id(42),proof0404_id(2),proof0404_id(12),'Foreign player','active',proof0404_day(-31)),(proof0404_id(43),proof0404_id(1),proof0404_id(11),'Second player','active',proof0404_day(-31));
+          insert into player_guardians(player_id,user_id,consent_version,consent_given_at) values(proof0404_id(41),proof0404_id(22),'fixture',now()),(proof0404_id(42),proof0404_id(23),'fixture',now()),(proof0404_id(43),proof0404_id(26),'fixture',now());
+          insert into users(id,telegram_id,display_name,chosen_role) values(proof0404_id(27),404027,'Synthetic child','child'),(proof0404_id(28),404028,'Second child','child');
+          insert into child_links(user_id,player_id) values(proof0404_id(27),proof0404_id(41)),(proof0404_id(28),proof0404_id(43));
+          insert into weekly_schedule(id,group_id,weekday,starts_at,kind) values
+           (proof0404_id(51),proof0404_id(11),extract(isodow from proof0404_day(1))::int,'17:00','Групповая'),(proof0404_id(52),proof0404_id(11),extract(isodow from proof0404_day(3))::int,'17:00','Групповая'),(proof0404_id(53),proof0404_id(11),extract(isodow from proof0404_day(3))::int,'19:00','Групповая'),(proof0404_id(54),proof0404_id(11),extract(isodow from proof0404_day(4))::int,'18:00','Групповая'),(proof0404_id(55),proof0404_id(12),extract(isodow from proof0404_day(1))::int,'20:00','Групповая');
+          insert into schedule_day_changes(group_id,day,slot_id,new_starts) values(proof0404_id(11),proof0404_day(4),proof0404_id(54),'20:00');
+          insert into sessions(id,group_id,starts_at,kind,source_key,class) values(proof0404_id(61),proof0404_id(11),(proof0404_day(-18)+time '11:11') at time zone 'Asia/Tbilisi','training','ATT|'||proof0404_day(-18)||'|moved|1111','moved');
+          insert into matches(id,club_id,played_on,team,opponent,lifecycle_status,starts_at) values
+           (proof0404_id(71),proof0404_id(1),proof0404_day(1),'U9','Invited','published',(proof0404_day(1)+time '10:50') at time zone 'Asia/Tbilisi'),(proof0404_id(72),proof0404_id(1),proof0404_day(2),'U9','Not invited','published',(proof0404_day(2)+time '11:00') at time zone 'Asia/Tbilisi'),(proof0404_id(73),proof0404_id(1),proof0404_day(3),'U9','Removed','published',(proof0404_day(3)+time '11:00') at time zone 'Asia/Tbilisi'),(proof0404_id(74),proof0404_id(2),proof0404_day(1),'U9','Foreign match','published',(proof0404_day(1)+time '12:00') at time zone 'Asia/Tbilisi');
+          insert into matches(id,club_id,played_on,team,opponent) values(proof0404_id(75),proof0404_id(1),proof0404_day(-2),'U9','Played'),(proof0404_id(76),proof0404_id(1),proof0404_day(-1),'U9','Not played');
+          insert into match_invitations(match_id,club_id,player_id,status) values(proof0404_id(71),proof0404_id(1),proof0404_id(41),'invited'),(proof0404_id(72),proof0404_id(1),proof0404_id(43),'invited'),(proof0404_id(73),proof0404_id(1),proof0404_id(41),'removed');
+          insert into match_players(match_id,player_id,played,goals) values(proof0404_id(75),proof0404_id(41),true,0),(proof0404_id(76),proof0404_id(41),false,0);
+          commit;
+          SQL
+          run "$work/fixture.sql"
+          http_day="$("${psql[@]}" -At -c 'select public.tbilisi_day(now())')"
+          # Authenticator has no privileges beyond switching to test roles; database
+          # password and JWT secret are newly generated for this private cluster only.
+          authpw="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+          secret="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+          "${psql[@]}" <<SQL
+          create role move_absence_authenticator login noinherit nosuperuser nocreatedb nocreaterole nobypassrls password '$authpw';
+          grant anon, authenticated, service_role to move_absence_authenticator;
+          grant connect on database move_absence_proof to move_absence_authenticator;
+          SQL
+          cat > "$work/env" <<ENV
+          PGRST_DB_URI=postgresql://move_absence_authenticator:$authpw@127.0.0.1:$pgport/move_absence_proof
+          PGRST_DB_SCHEMAS=public
+          PGRST_DB_ANON_ROLE=anon
+          PGRST_DB_MAX_ROWS=1000
+          PGRST_JWT_SECRET=$secret
+          PGRST_SERVER_HOST=127.0.0.1
+          PGRST_SERVER_PORT=$apiport
+          PGRST_LOG_LEVEL=warn
+          ENV
+          docker pull "$image" >/dev/null
+          docker run --rm -d --name "$name" --network host --env-file "$work/env" "$image" >/dev/null
+          cat > "$work/check.py" <<'PYHTTP'
+          import os, json, base64, hmac, hashlib, time, urllib.request, urllib.error, shlex, subprocess
+          from datetime import date,timedelta
+          BASE=os.environ['HTTP_URL'].rstrip('/'); assert BASE.startswith('http://127.0.0.1:'); SECRET=os.environ['HTTP_JWT'].encode(); T=date.fromisoformat(os.environ['HTTP_DAY']); PS=shlex.split(os.environ['HTTP_PSQL'])
+          def uid(n): return f'00000000-0000-0000-0000-{n:012x}'
+          def d(n): return (T+timedelta(days=n)).isoformat()
+          def b64(v): return base64.urlsafe_b64encode(v).rstrip(b'=').decode()
+          def jwt(n,role='authenticated'):
+              body={'role':role,'exp':int(time.time())+600}
+              if n is not None: body['sub']=uid(n)
+              s=b64(b'{"alg":"HS256","typ":"JWT"}')+'.'+b64(json.dumps(body,separators=(',',':')).encode()); return s+'.'+b64(hmac.new(SECRET,s.encode(),hashlib.sha256).digest())
+          def rpc(name,args,n=None,role='authenticated',deny=None):
+              headers={'Content-Type':'application/json'}
+              if role!='anon': headers['Authorization']='Bearer '+jwt(n,role)
+              req=urllib.request.Request(BASE+'/rpc/'+name,data=json.dumps(args).encode(),headers=headers)
+              try:
+                  with urllib.request.urlopen(req,timeout=20) as r: code=r.status; data=r.read(); out=json.loads(data) if data else None
+              except urllib.error.HTTPError as e:
+                  code=e.code; out=json.loads(e.read())
+              if deny is not None:
+                  assert code in (400,401,403,404) and isinstance(out,dict) and out.get('code') in deny,(name,code,out,deny)
+                  return out
+              assert 200<=code<300,(name,code,out); return out
+          def q(s): return subprocess.check_output(PS+['-XqAt','-v','ON_ERROR_STOP=1','-c',s],text=True).strip()
+          def snap(): return q("select jsonb_build_object('legacy',(select to_jsonb(s) from sessions s where id='"+uid(61)+"'),'sessions',(select count(*) from sessions),'logs',(select count(*) from session_move_log))")
+          def legacy(n=25,at='11:11',day=-18,deny=None): return rpc('open_session_special',{'g':uid(11),'d':d(day),'t':at,'cls':'moved'},n,deny=deny)
+          def absence(n,day,p=41): return rpc('training_absence_days',{'p_player':uid(p),'p_from':d(day),'p_to':d(day)},n)
+          def plan(day,source,at): return rpc('session_move_plan',{'g':uid(11),'d':d(day),'t':at,'from_day':d(source),'notify':False},21)
+          def cal(n,p): return rpc('parent_calendar',{'p_player':uid(p),'p_from':d(-5),'p_to':d(10)},n)
+          def child(n): return rpc('child_calendar',{'p_from':d(-5),'p_to':d(10)},n)
+          def matches(rows): return {x['event_id'] for x in rows if x['event_type']=='match'}
+          assert q('select public.tbilisi_day(now())')==d(0)
+          before=snap(); assert legacy()==uid(61) and legacy()==uid(61)
+          assert legacy(at='11:11:01',deny={'22023'})['message']=='original day required'
+          assert legacy(day=-17,deny={'22023'})['message']=='original day required'
+          assert legacy(n=22,deny={'42501'})['message']=='forbidden'
+          assert legacy(n=24,deny={'42501'})['message']=='forbidden'
+          assert snap()==before,'legacy retry or denial mutated sessions/logs'; print('legacy exact retries and scope OK')
+          ordinary={'g':uid(11),'d':d(-6)}
+          old=rpc('open_session',ordinary,25); assert old==rpc('open_session',ordinary,25)
+          assert rpc('open_session',ordinary,24,deny={'42501'})['message']=='forbidden'
+          newold=rpc('open_session_special',{'g':uid(11),'d':d(-17),'t':'11:12','cls':'unscheduled'},25); assert newold==rpc('open_session_special',{'g':uid(11),'d':d(-17),'t':'11:12','cls':'unscheduled'},25)
+          assert absence(22,1)[0]['starts_at']=='17:00:00' and absence(22,2)==[]
+          rpc('training_absence_set',{'p_player':uid(41),'p_from':d(1),'p_to':d(1),'p_absent':True},22)
+          a=plan(2,1,'15:00'); b=plan(2,1,'15:00'); c=plan(4,3,'16:00'); assert a['created'] and a['queued']==0 and not b['created'] and b['id']==a['id'] and b['queued']==0 and c['queued']==0
+          assert absence(22,1)==[]
+          x=absence(22,2); assert len(x)==1 and x[0]['day']==d(2) and x[0]['starts_at']=='15:00:00' and not x[0]['absent'] and x[0]['can_change']
+          assert absence(22,3)[0]['starts_at']=='19:00:00'; assert absence(22,4)[0]['starts_at']=='16:00:00'; assert absence(23,1,42)[0]['starts_at']=='20:00:00'
+          assert q("select count(*) from training_absences where player_id='"+uid(41)+"' and day='"+d(1)+"'")=='1'
+          assert rpc('group_absences_on_date',{'g':uid(11),'d':d(1)},24,deny={'42501'})['message']=='forbidden'
+          assert rpc('training_absence_days',{'p_player':uid(41),'p_from':d(1),'p_to':d(2)},23,deny={'42501'})['message']=='forbidden'
+          for actor,role in [(22,'authenticated'),(None,'anon'),(None,'service_role')]: rpc('training_day_start',{'g':uid(11),'d':d(1)},actor,role,deny={'42501','PGRST202'})
+          rpc('session_move_plan',{'g':uid(11),'d':d(5),'t':'15:00','from_day':d(1),'notify':False},24,deny={'42501'})
+          rpc('session_special_open',{'g':uid(11),'d':d(-2),'t':'15:00','cls':'unscheduled','from_day':None},None,'anon',deny={'42501','PGRST202'})
+          cal1=cal(22,41); assert matches(cal1)=={'match:'+uid(71),'match:'+uid(75)},matches(cal1)
+          assert matches(cal(26,43))=={'match:'+uid(72)}; assert matches(child(27))=={'match:'+uid(71),'match:'+uid(75)}; assert matches(child(28))=={'match:'+uid(72)}
+          assert next(x for x in child(27) if x['event_id']=='match:'+uid(71))['event_time']=='10:50:00'
+          assert next(x for x in cal1 if x['event_id']=='match:'+uid(75))['attendance_status']=='played'
+          assert any(x['event_date']==d(1) and x['event_status']=='cancelled' and x['title'].startswith('Тренировка перенесена на ') for x in cal1),cal1
+          assert any(x['event_id']=='session:'+a['id'] and x['event_date']==d(2) and x['event_time']=='15:00:00' for x in cal1),cal1
+          rpc('parent_calendar',{'p_player':uid(41),'p_from':d(-5),'p_to':d(10)},23,deny={'42501'})
+          assert q("select count(*) from attendance")=='0'; assert q("select count(*) from own_visits")=='0'; assert q("select count(*) from notifications where kind='schedule_change'")=='0'
+          assert q("select count(*) from sessions where id='"+a['id']+"' and class='moved' and moved_from='"+d(1)+"' and starts_at=(date '"+d(2)+"'+time '15:00') at time zone 'Asia/Tbilisi'")=='1'
+          rpc('session_special_delete',{'s':a['id'],'notify':False},21)
+          assert absence(22,1)[0]['absent'] and absence(22,2)==[]
+          assert q('select public.tbilisi_day(now())')==d(0)
+          print('PASS 0404: actual PostgREST legacy/old ordinary, plan/idempotence, date-bound warnings, parent+child match isolation, ACL, Tbilisi, no attendance/visits/schedule messages')
+          PYHTTP
+          for i in $(seq 1 40); do if curl -fsS "http://127.0.0.1:$apiport/" >/dev/null 2>&1; then break; fi; sleep 1; done
+          curl -fsS "http://127.0.0.1:$apiport/" >/dev/null
+          HTTP_URL="http://127.0.0.1:$apiport" HTTP_JWT="$secret" HTTP_DAY="$http_day" HTTP_PSQL="$bindir/psql -h $work/socket -p $pgport -U postgres -d move_absence_proof" python3 "$work/check.py"
+          printf 'PASS exact SHA=%s synthetic move/absence/parent calendar PostgREST; no production.\n' "$expected"
