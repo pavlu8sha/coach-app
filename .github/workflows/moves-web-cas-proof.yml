@@ -1,0 +1,59 @@
+name: Exact session moves and weekly matches web proof
+on:
+  push:
+    branches: [ci/1020-1365-web-cas-proof-20261222]
+permissions:
+  contents: read
+jobs:
+  session-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: be2f9769012ecb01adb449dcf3d2779df24229cd
+          persist-credentials: false
+      - name: Exact candidate
+        run: |
+          test "$(git rev-parse HEAD)" = be2f9769012ecb01adb449dcf3d2779df24229cd
+          test "$(git rev-parse HEAD^{tree})" = f6aca5ff3787d28d6c7acfe78f4c9c69e94d3534
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+        working-directory: web
+      - name: Focused web regressions
+        working-directory: web
+        run: npm test -- --run Sessions.test.tsx Sessions.saveLock.test.tsx SessionPick.test.tsx Navigation.test.tsx CoachToday.auth.test.tsx todayMutationScope.test.tsx GuestVisits.test.tsx OwnVisits.test.tsx noYo.test.ts noRawErrors.test.ts
+      - name: Build
+        working-directory: web
+        env:
+          VITE_SUPABASE_URL: https://example.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_placeholder
+        run: npm run build
+  weekly-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ab164fe2659149aee706046f3b2183dc52a1c61a
+          persist-credentials: false
+      - name: Exact candidate
+        run: |
+          test "$(git rev-parse HEAD)" = ab164fe2659149aee706046f3b2183dc52a1c61a
+          test "$(git rev-parse HEAD^{tree})" = 801e1f0734a741cc6a192f25b44dbcc4490d0c91
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+        working-directory: web
+      - name: Focused web regressions
+        working-directory: web
+        run: npm test -- --run CoachToday.test.tsx CoachToday.auth.test.tsx CoachToday.week.app.test.tsx CoachMatches.test.tsx noYo.test.ts noRawErrors.test.ts
+      - name: Build
+        working-directory: web
+        env:
+          VITE_SUPABASE_URL: https://example.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_placeholder
+        run: npm run build
