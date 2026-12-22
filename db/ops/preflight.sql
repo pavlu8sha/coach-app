@@ -1100,6 +1100,22 @@ with m(migration, applied) as (values
       )
     )
   )),
+  ('0355_parents_roster_links', exists (
+    select from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.parents_roster_snapshot()')
+      and (select pg_catalog.count(*) from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='parents_roster_snapshot')=1
+      and pg_catalog.to_regprocedure('public.parents_roster_links()') is null
+      and p.prokind='f' and p.prolang=(select oid from pg_catalog.pg_language where lanname='plpgsql')
+      and p.prosecdef and p.provolatile='s' and not p.proretset and not p.proisstrict
+      and p.proconfig=array['search_path=""'] and p.prorettype='pg_catalog.jsonb'::pg_catalog.regtype
+      and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13),''),'UTF8')),'hex')='5910d9eedd880163329dabafe0b9900a913f8c7028e30b77809a6b320bb2b886'
+      and pg_catalog.has_function_privilege('authenticated',p.oid,'execute')
+      and not pg_catalog.has_function_privilege('anon',p.oid,'execute')
+      and not pg_catalog.has_function_privilege('service_role',p.oid,'execute')
+      and not exists (
+        select from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+        where a.privilege_type='EXECUTE' and (a.grantor<>p.proowner or (a.grantee<>p.proowner and
+          (a.grantee is distinct from (select oid from pg_catalog.pg_roles where rolname='authenticated') or a.is_grantable))))
+  )),
   ('0356_coach_today_club_match', exists (
     select from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.coach_today_club_match()')
       and (select pg_catalog.count(*) from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='coach_today_club_match')=1
