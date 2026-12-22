@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0410 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0411 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1194,6 +1194,22 @@ with m(migration, applied) as (values
         and p.prosecdef and p.proconfig = array['search_path=""']
         and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 3
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.month_note_access(uuid)') and p.prosecdef and not has_function_privilege('authenticated', p.oid, 'execute'))
+  ), false)),
+  ('0411_coach_squad_read', coalesce((
+    exists (select 1 from pg_catalog.pg_proc p where p.oid=pg_catalog.to_regprocedure('public.coach_squad(uuid,uuid)')
+      and (select pg_catalog.count(*) from pg_catalog.pg_proc where pronamespace='public'::pg_catalog.regnamespace and proname='coach_squad')=1
+      and p.prokind='f' and p.prolang=(select oid from pg_catalog.pg_language where lanname='plpgsql')
+      and p.prosecdef and p.provolatile='s' and not p.proretset and not p.proisstrict
+      and p.proconfig=array['search_path=""'] and p.prorettype='pg_catalog.jsonb'::pg_catalog.regtype
+      and p.proargnames=array['g','p'] and p.pronargdefaults=1
+      and pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(p.prosrc,pg_catalog.chr(13),''),'UTF8')),'hex')='a70038efefd80a5dff11e2589323b01edaf7090fd4534b429a8cc9f6bdb132be'
+      and pg_catalog.has_function_privilege('authenticated',p.oid,'execute')
+      and not pg_catalog.has_function_privilege('anon',p.oid,'execute')
+      and not pg_catalog.has_function_privilege('service_role',p.oid,'execute')
+      and not exists (
+        select from pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+        where a.privilege_type='EXECUTE' and (a.grantor<>p.proowner or (a.grantee<>p.proowner and
+          (a.grantee is distinct from (select oid from pg_catalog.pg_roles where rolname='authenticated') or a.is_grantable)))))
   ), false))
 ),
 overrides(migration, status) as (
