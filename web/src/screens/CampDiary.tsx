@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { supabase } from '../lib/supabase';
+import { diaryRequest, useDiaryAuthorization } from '../lib/diaryAuthorization';
 import { tbilisiToday } from '../lib/campAttention';
 import { useNav, useNavStore } from '../nav';
 import { BackNav } from '../ui/nav';
@@ -72,10 +73,20 @@ function useDiary<T>(rpc: string, cid?: string, enabled = true) {
   const key = JSON.stringify([scope, rpc, cid, enabled, tick]);
   const currentKey = useRef(key);
   currentKey.current = key;
+  const generation = useMemo(() => ({}), [key]);
+  const currentGeneration = useRef(generation);
+  currentGeneration.current = generation;
   const mounted = useRef(false);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  const [result, setResult] = useState<{ key: string; data?: T; failed?: boolean }>();
-  const isCurrent = () => mounted.current && enabled && !!actor && store.getScope() === scope && currentKey.current === key;
+  useLayoutEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const [result, setResult] = useState<{ key: string; generation: object; data?: T; failed?: boolean }>();
+  const viewCurrent = () => mounted.current && enabled && !!actor && store.getScope() === scope &&
+    currentKey.current === key && currentGeneration.current === generation;
+  const authorization = useDiaryAuthorization(actor, generation, viewCurrent);
+  const isCurrent = authorization.current;
+  const request = async (name: string, args: Body) => {
+    const pinned = await authorization.start();
+    return await diaryRequest(pinned, () => supabase.rpc(name, args));
+  };
   const reload = useCallback(() => {
     currentKey.current = '';
     bump(n => n + 1);
@@ -91,27 +102,27 @@ function useDiary<T>(rpc: string, cid?: string, enabled = true) {
     let live = true;
     void (async () => {
       try {
-        const before = await supabase.auth.getUser();
-        if (before.error || before.data.user?.id !== actor || !live || !isCurrent()) throw Error();
-        const r = await supabase.rpc(rpc, cid ? { cid } : {});
+        if (!live || !isCurrent()) throw Error();
+        const r = await request(rpc, cid ? { cid } : {});
+        if (!live || !isCurrent()) return;
         const after = await supabase.auth.getUser();
         if (after.error || after.data.user?.id !== actor || r.error || r.data == null) throw Error();
-        if (live && isCurrent()) setResult({ key, data: r.data as T });
+        if (live && isCurrent()) setResult({ key, generation, data: r.data as T });
       } catch {
-        if (live && isCurrent()) setResult({ key, failed: true });
+        if (live && isCurrent()) setResult({ key, generation, failed: true });
       }
     })();
     return () => { live = false; };
   }, [store, scope, actor, key, rpc, cid, enabled]);
-  const data = result?.key === key && enabled ? result.data : undefined;
-  const failed = result?.key === key && enabled && result.failed;
+  const data = result?.key === key && result.generation === generation && isCurrent() ? result.data : undefined;
+  const failed = result?.key === key && result.generation === generation && isCurrent() && result.failed;
   const status = failed ? (
     <div role="alert">
       {tr('Не удалось загрузить дневник')}
       <button className={btn} onClick={reload}>{tr('Повторить')}</button>
     </div>
   ) : <p role="status">{tr('Загрузка…')}</p>;
-  return { data, status, reload, refreshing: !data && !failed, isCurrent, actor };
+  return { data, status, reload, refreshing: !data && !failed, isCurrent, actor, request };
 }
 
 export function DiaryLinks({ ownerOnly = false, onOpen }: { ownerOnly?: boolean; onOpen?: (cid: string) => void }) {
@@ -156,7 +167,7 @@ export function CampDiary(props: { cid: string; ownerOnly?: boolean }) {
 }
 function CampDiaryPage({ cid, ownerOnly = false }: { cid: string; ownerOnly?: boolean }) {
   const { data: ownerCapability, status: ownerStatus } = useDiary<{ is_owner: boolean }>('owner_me', undefined, ownerOnly);
-  const { data, status, reload, refreshing, isCurrent, actor } = useDiary<Book>('camp_diary_read', cid, !ownerOnly || ownerCapability?.is_owner === true);
+  const { data, status, reload, refreshing, isCurrent, actor, request } = useDiary<Book>('camp_diary_read', cid, !ownerOnly || ownerCapability?.is_owner === true);
   const b = data?.me === actor && (!ownerOnly || data.role === 'owner') ? data : undefined;
   const [tab, page] = useState(0),
     [date, pick] = useState(''),
@@ -179,9 +190,7 @@ function CampDiaryPage({ cid, ownerOnly = false }: { cid: string; ownerOnly?: bo
     lock.current = true;
     wait(true);
     try {
-      const me = await supabase.auth.getUser();
-      if (me.error || me.data.user?.id !== actor || !isCurrent()) return;
-      const r = await supabase.rpc('camp_diary_write', { cid, ...action });
+      const r = await request('camp_diary_write', { cid, ...action });
       if (!isCurrent()) return;
       if (r.error?.code === '42501') { error(null); stale(false); reload(); return; }
       if (r.error) {
@@ -671,6 +680,8 @@ function Consent({ item, reload, isCurrent, actor }: { item: Choice; reload: () 
   const [busy, wait] = useState(false),
     [failed, fail] = useState(false);
   const lock = useRef(false);
+  const generation = useMemo(() => ({}), [item.id]);
+  const authorization = useDiaryAuthorization(actor, generation, isCurrent);
   return (
     <label>
       <input
@@ -678,18 +689,18 @@ function Consent({ item, reload, isCurrent, actor }: { item: Choice; reload: () 
         checked={item.notify}
         disabled={busy}
         onChange={async () => {
-          if (lock.current || !isCurrent()) return;
+          if (lock.current || !authorization.current()) return;
           lock.current = true;
           wait(true);
           try {
-            const me = await supabase.auth.getUser();
-            if (me.error || me.data.user?.id !== actor || !isCurrent()) return;
-            const r = await supabase.rpc('camp_diary_consent', { pid: item.id, enabled: !item.notify });
-            if (r.error?.code === '42501') { if (isCurrent()) reload(); return; }
+            const pinned = await authorization.start();
+            const r = await diaryRequest(pinned, () => supabase.rpc('camp_diary_consent', { pid: item.id, enabled: !item.notify }));
+            if (!authorization.current()) return;
+            if (r.error?.code === '42501') { reload(); return; }
             if (r.error) throw Error();
-            if (isCurrent()) reload();
+            reload();
           } catch {
-            if (isCurrent()) fail(true);
+            if (authorization.current()) fail(true);
           } finally {
             lock.current = false;
             wait(false);

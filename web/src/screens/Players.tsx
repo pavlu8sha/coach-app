@@ -11,6 +11,7 @@ import { createPlayerCardMemoScope, usePlayerMemoViewActive, type PlayerCardMemo
 import { useNav, useNavState } from '../nav';
 import { EmptyState, ListRow, Pill, SearchInput, type Tone } from '../ui/components';
 import { FilterSheet } from '../ui/FilterSheet';
+import { BackNav } from '../ui/nav';
 import { Failure, Loading } from './Message';
 import { tariffFor } from './MonthPayments';
 import PlayerCard, { type CardPlayer } from './PlayerCard';
@@ -46,7 +47,8 @@ function payState(got: number, tariff: number | null, sub?: Sub): { tone: Tone; 
 }
 
 // «Игроки» для администратора: поиск, фильтры, статус оплаты за текущий месяц. Права проверяет база (администратор читает все).
-export function VerifiedPlayers() {
+export function VerifiedPlayers({ coverageBack }: { coverageBack?: () => void } = {}) {
+  const coverageOnly = coverageBack !== undefined;
   const [attempt, setAttempt] = useState(0);
   const [access, setAccess] = useState<PlayerCardMemoScope | 'denied' | 'retry' | null>(null);
   useLayoutEffect(() => {
@@ -81,6 +83,9 @@ export function VerifiedPlayers() {
       if (!active()) return;
       if (staff.error) { setAccess('retry'); return; }
       if (!staff.data?.is_admin || staff.data.id !== verified) { retire(); return; }
+      // The coverage RPC requires an explicit club; never use the generic
+      // settings fallback for the shortcut from Requests.
+      if (coverageOnly && (typeof staff.data.club_id !== 'string' || !staff.data.club_id)) { retire(); return; }
       const club = staff.data.club_id || (await settingsClub()).id;
       if (!active()) return;
       scope = createPlayerCardMemoScope(verified, typeof club === 'string' && club.length > 0 ? club : null);
@@ -91,10 +96,14 @@ export function VerifiedPlayers() {
       scope?.revoke();
       sub?.data.subscription.unsubscribe();
     };
-  }, [attempt]);
-  if (access === 'denied') return <main className="page"><p role="alert">{tr('Нет прав на это действие.')}</p></main>;
-  if (access === 'retry') return <Failure title={tr('Не удалось загрузить игроков')} text={tr('Не удалось загрузить данные')} onRetry={() => setAttempt(n => n + 1)} />;
-  if (access?.active()) return <Players key={access.epoch} memoScope={access} />;
+  }, [attempt, coverageOnly]);
+  const coverageReturn = coverageBack && <BackNav managed onBack={coverageBack} />;
+  if (access === 'denied') return <main className="page">{coverageReturn}<p role="alert">{tr('Нет прав на это действие.')}</p></main>;
+  if (access === 'retry') return <Failure title={tr('Не удалось загрузить игроков')} text={tr('Не удалось загрузить данные')} onRetry={() => setAttempt(n => n + 1)} back={coverageReturn} />;
+  if (access?.active()) return coverageBack
+    ? <GuardianCoverage key={access.epoch} back={coverageBack} isScopeActive={access.active} fromRequests />
+    : <Players key={access.epoch} memoScope={access} />;
+  if (coverageBack) return <main className="page">{coverageReturn}<h1>{tr('Игроки · Привязки родителей')}</h1><p role="status">{tr('Загрузка…')}</p></main>;
   return <Loading title={tr('Игроки')} />;
 }
 

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { TodayMutationActor } from '../lib/todayMutationScope';
 import type { CoachGroup } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { SECTIONS, isSection, type SectionId } from '../lib/adminMenu';
@@ -15,7 +16,7 @@ import { tr } from '../i18n';
 
 // «Еще» у администратора: разделы, которых нет на нижней панели. Открытый подраздел хранится в стеке раздела «Еще» (src/nav):
 // «Назад» и системная кнопка возвращают в каталог на прежнее место, повторное нажатие «Еще» ничего не сбрасывает.
-export default function More({ groups, mine = [], bar, onMenuChanged, onPreview }: { groups: CoachGroup[]; mine?: CoachGroup[]; bar: SectionId[]; onMenuChanged: () => void; onPreview?: (r: 'guest' | 'parent' | 'child') => void }) {
+export default function More({ groups, mine = [], bar, onMenuChanged, onPreview, canOpenGuardianCoverage = false, clubEventActor }: { groups: CoachGroup[]; mine?: CoachGroup[]; bar: SectionId[]; onMenuChanged: () => void; onPreview?: (r: 'guest' | 'parent' | 'child') => void; canOpenGuardianCoverage?: boolean; clubEventActor?: TodayMutationActor }) {
   const nav = useNav();
   const store = useNavStore();
   // «Требует внимания» (#1004): раздел открывается в стеке «Еще», как из каталога, сразу на нужной вкладке
@@ -47,7 +48,7 @@ export default function More({ groups, mine = [], bar, onMenuChanged, onPreview 
             </button>
           </div>
         )}
-        <AdminSection id={sub} groups={groups} mine={mine} onMenuChanged={onMenuChanged} />
+        <AdminSection id={sub} groups={groups} mine={mine} onMenuChanged={onMenuChanged} canOpenGuardianCoverage={canOpenGuardianCoverage} clubEventActor={clubEventActor} />
       </NavEntry>
     );
   }

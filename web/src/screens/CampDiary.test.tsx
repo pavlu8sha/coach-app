@@ -1,12 +1,21 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { fake } from '../test/fakeSupabase';
+import { fake, supabase } from '../test/fakeSupabase';
+import { mockShellAuth } from '../test/shellAuth';
+import { createShellActor } from '../lib/shellActor';
+import { DiaryActorScope } from '../lib/diaryAuthorization';
+import App from '../App';
 import { CampDiary, DiaryFamily, OwnerDiaryEntry, DiaryLinks } from './CampDiary';
 import { NavProvider, useNavScope } from '../nav';
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 function Scoped({ children, actor = 'coach' }: { children: ReactNode; actor?: string }) {
   const ready = useNavScope(actor + ':real');
-  return ready ? <>{children}</> : null;
+  const scope = useMemo(() => {
+    const shell = createShellActor();
+    shell.confirm(actor, 0);
+    return { actor: shell, epoch: 0, enabled: true };
+  }, [actor]);
+  return ready ? <DiaryActorScope.Provider value={scope}>{children}</DiaryActorScope.Provider> : null;
 }
 function withScope(children: ReactNode, actor = 'coach') {
   return <NavProvider initial="home"><Scoped actor={actor}>{children}</Scoped></NavProvider>;
@@ -199,4 +208,174 @@ it('staff list renders only server returned camps and routes exact authorized id
   renderScoped(<DiaryLinks onOpen={open} />);
   await click('Дневник сборов · Assigned camp');
   expect(open).toHaveBeenCalledWith('assigned');
+});
+
+function held<T>() {
+  let release!: (value: T) => void;
+  const promise = new Promise<T>(resolve => { release = resolve; });
+  return { promise, release };
+}
+
+function captureDiaryBuilders() {
+  const rpc = supabase.rpc.bind(supabase);
+  const requests: { name: string; headers: string[][]; signal?: AbortSignal }[] = [];
+  vi.spyOn(supabase, 'rpc').mockImplementation((name: string, args: unknown) => {
+    const builder = rpc(name, args);
+    if (name !== 'owner_me' && !name.startsWith('camp_diary_')) return builder;
+    const entry: { name: string; headers: string[][]; signal?: AbortSignal } = { name, headers: [] };
+    requests.push(entry);
+    const header = builder.setHeader.bind(builder), signal = builder.abortSignal.bind(builder);
+    builder.setHeader = (key: string, value: string) => { entry.headers.push([key, value]); return header(key, value); };
+    builder.abortSignal = (value: AbortSignal) => { entry.signal = value; return signal(value); };
+    return builder;
+  });
+  return requests;
+}
+
+it('verifies exact session token and binds read and write to the same actor; unmount aborts the in-flight write', async () => {
+  fake.rpc.camp_diary_read = () => book;
+  const response = held<number>();
+  fake.rpc.camp_diary_write = () => response.promise;
+  const getUser = vi.spyOn(supabase.auth, 'getUser');
+  const builders = captureDiaryBuilders();
+  const view = renderScoped(<CampDiary cid="camp" />);
+  await screen.findByText('Test Player');
+  await click('5');
+  await waitFor(() => expect(fake.rpcCalls('camp_diary_write')).toHaveLength(1));
+  expect(getUser).toHaveBeenCalledWith('test-token');
+  const read = builders.find(x => x.name === 'camp_diary_read')!;
+  const write = builders.find(x => x.name === 'camp_diary_write')!;
+  expect(read.headers).toEqual([['Authorization', 'Bearer test-token']]);
+  expect(write.headers).toEqual([['Authorization', 'Bearer test-token']]);
+  expect(write.signal).toBe(read.signal);
+  expect(write.signal?.aborted).toBe(false);
+  view.unmount();
+  expect(write.signal?.aborted).toBe(true);
+  await act(async () => response.release(8));
+  expect(fake.rpcCalls('camp_diary_write')).toHaveLength(1);
+});
+
+it('does not dispatch guest parent consent when exact token verification settles after leaving the view', async () => {
+  fake.rpc.camp_diary_family = () => ({ started: true, version: 0, children: [{ id: 'guest', name: 'Guest child', guest: true, notify: false, results: null }] });
+  fake.rpc.camp_diary_consent = () => true;
+  fake.user = { id: 'parent-a' };
+  const view = render(withScope(<DiaryFamily cid="camp" />, 'parent-a'));
+  const checkbox = await screen.findByRole('checkbox', { name: 'Получать итоги сборов в Telegram' });
+  const pending = held<{ data: { user: { id: string } }; error: null }>();
+  const find = vi.spyOn(supabase.auth, 'getUser');
+  find.mockReturnValueOnce(pending.promise);
+  fireEvent.click(checkbox);
+  await waitFor(() => expect(find).toHaveBeenCalledWith('test-token'));
+  view.unmount();
+  await act(async () => pending.release({ data: { user: { id: 'parent-a' } }, error: null }));
+  expect(fake.rpcCalls('camp_diary_consent')).toHaveLength(0);
+});
+
+it('guest parent consent uses the verified exact token and its own abort signal', async () => {
+  fake.rpc.camp_diary_family = () => ({ started: true, version: 0, children: [{ id: 'guest', name: 'Guest child', guest: true, notify: false, results: null }] });
+  const response = held<boolean>();
+  fake.rpc.camp_diary_consent = () => response.promise;
+  const requests = captureDiaryBuilders();
+  fake.user = { id: 'parent-a' };
+  const view = render(withScope(<DiaryFamily cid="camp" />, 'parent-a'));
+  fireEvent.click(await screen.findByRole('checkbox', { name: 'Получать итоги сборов в Telegram' }));
+  await waitFor(() => expect(fake.rpcCalls('camp_diary_consent')).toHaveLength(1));
+  const consent = requests.find(x => x.name === 'camp_diary_consent')!;
+  expect(consent.headers).toEqual([['Authorization', 'Bearer test-token']]);
+  expect(consent.signal?.aborted).toBe(false);
+  view.unmount();
+  expect(consent.signal?.aborted).toBe(true);
+  await act(async () => response.release(true));
+  expect(fake.rpcCalls('camp_diary_consent')).toEqual([{ pid: 'guest', enabled: true }]);
+});
+
+it('rejects mismatching exact token before any new diary RPC', async () => {
+  const original = supabase.auth.getUser.bind(supabase);
+  vi.spyOn(supabase.auth, 'getUser').mockImplementation((token?: string) => token
+    ? Promise.resolve({ data: { user: { id: 'other' } }, error: null })
+    : original());
+  fake.rpc.camp_diary_read = () => book;
+  renderScoped(<CampDiary cid="camp" />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось загрузить дневник');
+  expect(fake.rpcCalls('camp_diary_read')).toHaveLength(0);
+});
+
+it('actual App owner route retires a held publish before dispatch across same-role A → B → A', async () => {
+  const auth = mockShellAuth();
+  try {
+    fake.user = { id: 'owner-a' };
+    fake.db.clubs = [{ id: 'club', name: 'Synthetic club' }];
+    fake.db.users = ['owner-a', 'owner-b'].map(id => ({ id, club_id: 'club', is_admin: true, chosen_role: 'parent' }));
+    fake.rpc.owner_me = () => ({ is_owner: true });
+    fake.rpc.camp_diary_list = () => [{ id: 'camp', name: 'Synthetic camp', role: 'owner' }];
+    fake.rpc.camp_diary_read = () => ({ ...book, me: fake.user?.id, role: 'owner', warnings: { missing_scores: 1, below_threshold: 0, unmarked_attendance: 0 } });
+    fake.rpc.camp_diary_write = () => 8;
+    render(<App />);
+    fireEvent.click(within(await screen.findByRole('navigation', { name: 'Разделы' })).getByRole('button', { name: 'Еще' }));
+    await click('Дневник сборов');
+    await click('Дневник сборов · Synthetic camp');
+    await screen.findByText('Test Player');
+    await click('Итоги');
+    await click('Опубликовать');
+    const pending = held<{ data: { user: { id: string } }; error: null }>();
+    const original = supabase.auth.getUser.bind(supabase);
+    let started = false;
+    vi.spyOn(supabase.auth, 'getUser').mockImplementation((token?: string) => {
+      if (token && !started) { started = true; return pending.promise; }
+      return original(token);
+    });
+    fireEvent.click(screen.getAllByText('Опубликовать').at(-1)!);
+    await waitFor(() => expect(started).toBe(true));
+    await auth.change('SIGNED_IN', 'owner-b');
+    expect(screen.queryByText('Test Player')).toBeNull();
+    await auth.change('SIGNED_IN', 'owner-a');
+    await act(async () => pending.release({ data: { user: { id: 'owner-a' } }, error: null }));
+    expect(fake.rpcCalls('camp_diary_write')).toHaveLength(0);
+  } finally { auth.restore(); }
+});
+
+it('a held diary read cannot refill the same view after actor A → B → A', async () => {
+  const pending = held<typeof book>();
+  fake.rpc.camp_diary_read = () => pending.promise;
+  const requests = captureDiaryBuilders();
+  const view = renderScoped(<CampDiary cid="camp" />);
+  await waitFor(() => expect(fake.rpcCalls('camp_diary_read')).toHaveLength(1));
+  const old = requests.find(x => x.name === 'camp_diary_read')!;
+  fake.user = { id: 'other' };
+  fake.rpc.camp_diary_read = () => ({ ...book, me: 'other', name: 'Other camp', people: [] });
+  view.rerender(withScope(<CampDiary cid="camp" />, 'other'));
+  await screen.findByText(/Other camp/);
+  expect(old.signal?.aborted).toBe(true);
+  fake.user = { id: 'coach' };
+  fake.rpc.camp_diary_read = () => ({ ...book, name: 'Fresh camp', people: [] });
+  view.rerender(withScope(<CampDiary cid="camp" />));
+  await screen.findByText(/Fresh camp/);
+  await act(async () => pending.release(book));
+  expect(screen.queryByText('Test Player')).toBeNull();
+  expect(screen.getByText(/Fresh camp/)).toBeVisible();
+});
+
+it('a held guest consent cannot cross parent actor A → B → A even when both have a guest in the same camp', async () => {
+  fake.rpc.camp_diary_family = () => ({ started: true, version: 0, children: [{ id: 'guest', name: 'Guest child', guest: true, notify: false, results: null }] });
+  fake.rpc.camp_diary_consent = () => true;
+  fake.user = { id: 'parent-a' };
+  const view = render(withScope(<DiaryFamily cid="camp" />, 'parent-a'));
+  const checkbox = await screen.findByRole('checkbox', { name: 'Получать итоги сборов в Telegram' });
+  const pending = held<{ data: { user: { id: string } }; error: null }>();
+  const original = supabase.auth.getUser.bind(supabase);
+  let started = false;
+  vi.spyOn(supabase.auth, 'getUser').mockImplementation((token?: string) => {
+    if (token && !started) { started = true; return pending.promise; }
+    return original(token);
+  });
+  fireEvent.click(checkbox);
+  await waitFor(() => expect(started).toBe(true));
+  fake.user = { id: 'parent-b' };
+  view.rerender(withScope(<DiaryFamily cid="camp" />, 'parent-b'));
+  await screen.findByRole('checkbox', { name: 'Получать итоги сборов в Telegram' });
+  fake.user = { id: 'parent-a' };
+  view.rerender(withScope(<DiaryFamily cid="camp" />, 'parent-a'));
+  await screen.findByRole('checkbox', { name: 'Получать итоги сборов в Telegram' });
+  await act(async () => pending.release({ data: { user: { id: 'parent-a' } }, error: null }));
+  expect(fake.rpcCalls('camp_diary_consent')).toHaveLength(0);
 });
