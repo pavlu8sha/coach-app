@@ -29,6 +29,20 @@ describe('Штат матча и статистика тренеров', () => {
     expect(screen.queryByRole('button', { name: 'Изменить' })).toBeNull();
   });
 
+  it('скелетон раскрытия использует число занятий из сводки и геометрию списка без карточек и аватаров', async () => {
+    const held = fake.hold('training_log');
+    fake.db.training_log = Array.from({ length: 12 }, (_, i) => ({ id: String(i), coach: 'Тренер А', held_on: '2026-10-01', group_label: 'U10', hours: 1, held: true }));
+    fake.rpc.trainer_stats = () => [{ coach: 'Тренер А', trainings: 12, hours: 12, as_coach: 0, as_operator: 0, parts: 0, reg_pct: null }];
+    render(<StaffStats period={period} />);
+    const summary = (await screen.findByText('Тренер А')).closest('summary')!;
+    fireEvent.click(summary);
+    const pending = screen.getByRole('status', { name: 'Загрузка' });
+    expect(pending.querySelectorAll('.ks-held-row')).toHaveLength(12);
+    expect(pending.querySelector('.page, .ks-card, .av')).toBeNull();
+    held.release();
+    await waitFor(() => expect(screen.queryByRole('status', { name: 'Загрузка' })).toBeNull());
+    expect(screen.getAllByRole('listitem')).toHaveLength(12);
+  });
   it('статистика: тренировки, игры как тренер и оператор, процент регламента', async () => {
     fake.rpc.trainer_stats = () => [{ coach: 'Павел', trainings: 5, hours: 4.8, as_coach: 2, as_operator: 1, parts: 3, reg_pct: 67 }];
     render(<StaffStats period={period} />);

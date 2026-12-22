@@ -3,6 +3,10 @@
  * Страж i18n.test.ts проверяет, что у каждой строки переведенных экранов есть перевод.
  */
 export const EN: Record<string, string> = {
+  'Пример сообщения для одной семьи': 'Example message for one family',
+  'Имя ребенка и его долг добавляются автоматически для каждой семьи. Ваш текст будет ниже, одинаковым для всех.': 'Each family’s reminder automatically includes their child’s name and outstanding balance. Your text appears below and is the same for everyone.',
+  'Добавить окончание': 'Add end time',
+  'Убрать окончание': 'Remove end time',
   'Напишите имя и фамилию ребенка латиницей, как в документе, если он есть.': "Write your child's first and last names in Latin letters, as shown on their ID if they have one.",
   'Цвет клуба': 'Club colour',
   'Стандартный': 'Standard',
