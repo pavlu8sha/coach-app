@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { supabase } from './lib/supabase';
 import { loadMyChildren } from './lib/myChildren';
 import { createShellActor, type ShellActor, type ShellSession } from './lib/shellActor';
+import { CashMutationScope } from './lib/cashMutationScope';
+import { DiaryActorScope } from './lib/diaryAuthorization';
 import { saveMyRole } from './lib/role';
 import { AuthError, hasSession, signInWithTelegram, signInWithWidget } from './lib/auth';
 import { syncTelegramUsername } from './lib/tgUsername';
@@ -20,12 +22,15 @@ import { parentEquipmentAuthEvent } from './screens/ParentEquipment';
 import { attentionAuthEvent } from './screens/Attention';
 import { clubColorAuthEvent, restoreClubColor, restoreTelegramColor } from './lib/clubColor';
 import { ownerRequestKeysAuthEvent } from './lib/ownerRequestKey';
+import { clubProfileAuthEvent } from './lib/clubProfile';
+import { photosAuthEvent } from './lib/photos';
 import Payments from './screens/Payments';
 import Players from './screens/Players';
 import Schedule from './screens/Schedule';
 import Matches from './screens/Matches';
 import LocationCash from './screens/LocationCash';
 import Profile from './screens/Profile';
+import { CampDiary, OwnerDiaryEntry, OwnerDiaryWorkspace } from './screens/CampDiary';
 import Message, { Failure, Splash } from './screens/Message';
 import BrowserLogin, { browserLoginEnabled } from './screens/BrowserLogin';
 import About from './screens/About';
@@ -66,7 +71,7 @@ function writeParentMode(on: boolean) {
   }
 }
 
-type State = { kind: 'loading' } | { kind: 'ready' } | { kind: 'outside' } | { kind: 'config' } | { kind: 'error'; text: string };
+type State = { kind: 'loading' } | { kind: 'ready' } | { kind: 'outside' } | { kind: 'config' } | { kind: 'error'; text: string; title?: string };
 
 type Tab = 'about' | 'home' | 'schedule' | 'matches' | 'payments' | 'profile' | 'more' | 'group' | 'attendance' | 'ledger' | 'cash' | SectionId;
 
@@ -82,6 +87,8 @@ export function Shell({ onReenter = closeApp }: { onReenter?: () => void } = {})
     const sub = supabase.auth.onAuthStateChange?.((ev: string, session: ShellSession) => {
       if (actor.observe(ev, session)) clearNavStorage();
       pointsAuthEvent(ev, session);
+      clubProfileAuthEvent(ev, session);
+      photosAuthEvent(ev, session);
       myKidsAuthEvent(ev, session);
       progressAuthEvent(ev, session);
       parentEquipmentAuthEvent(ev, session);
@@ -104,6 +111,7 @@ export function Shell({ onReenter = closeApp }: { onReenter?: () => void } = {})
 function AccountShell({ actor, epoch }: { actor: ShellActor; epoch: number }) {
   const [rosterWork] = useState(createExtraRosterWork); // AccountShell is keyed by the authenticated actor epoch.
   const [preview, setPreview] = useState<Role | null>(null);
+  const diaryActor = useMemo(() => ({ actor, epoch, enabled: preview === null }), [actor, epoch, preview]);
   return (
     <NavProvider initial="home">
       {preview && (
@@ -113,7 +121,9 @@ function AccountShell({ actor, epoch }: { actor: ShellActor; epoch: number }) {
         </div>
       )}
       <ExtraRosterContext.Provider value={rosterWork}>
-        <ShellInner preview={preview} setPreview={setPreview} actor={actor} epoch={epoch} />
+        <DiaryActorScope.Provider value={diaryActor}>
+          <ShellInner preview={preview} setPreview={setPreview} actor={actor} epoch={epoch} />
+        </DiaryActorScope.Provider>
       </ExtraRosterContext.Provider>
       <DirtyGuardHost />
     </NavProvider>
@@ -142,6 +152,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
   const [childKey, setChildKey] = useState(0);
   const [tabRaw, setTab] = useActiveRoot<Tab>('home'); // раздел и его стек живут в слое навигации (src/nav)
   const [uid, setUid] = useState<string | null>(null);
+  const cashScope = useMemo(() => ({ id: uid, current: () => actor.isCurrent(epoch) && actor.expected() === uid, signal: actor.signal() }), [actor, epoch, uid]);
   const [parentMode, setParentModeState] = useState<boolean>(() => readParentMode());
   // локальный администратор (#321): свои локации, только касса
   const [locations, setLocations] = useState<string[]>([]);
@@ -354,7 +365,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
     : ['home', 'schedule', 'matches', 'payments', 'profile'];
   const navScope = uid && loaded ? `${uid}:${preview ?? (asParent ? 'parent' : 'real')}` : null;
   const navReady = useNavScope(navScope, { allowRoot: r => allowedRoots.includes(r) });
-  // Ссылка t.me/kicksapp?startapp=camp_<имя> (условие 62): раз за запуск открываем «Профиль → О клубе → Winter Camp».
+  // Ссылка t.me/<бот клуба>?startapp=camp_<имя> (условие 62): раз за запуск открываем «Профиль → О клубе → Winter Camp».
   // Обрабатывается здесь, а не на вкладке «Ребенок»: после перезапуска открыта последняя вкладка, и ссылка иначе молча терялась (04.12.2026)
   const navStore = useNavStore();
   const isTodayActorCurrent = useCallback(() =>
@@ -393,17 +404,29 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
         action={{ label: tr('Повторить'), run: retryProfile }} />
     : <Failure title={tr('Профиль недоступен')} text={profileError} onRetry={retryProfile} />;
   if (!navReady) return <Splash />;
+  // Separate owner-only entry. Never grant the existing admin role or tabs.
+  const diaryTop = navStore.top(tabRaw);
+  const ownerDiaryMode = !preview && !asParent && role !== 'child';
+  const openOwnerDiary = () => navStore.push(tabRaw, { screen: 'diary.owner' });
+  const ownerEntry = ownerDiaryMode && <OwnerDiaryEntry onOpen={openOwnerDiary} />;
+  if (ownerDiaryMode && diaryTop.screen === 'diary.owner') {
+    return <OwnerDiaryWorkspace key={navScope ?? ''} onBack={() => navStore.back(tabRaw)}
+      onOpen={cid => navStore.push(tabRaw, { screen: 'diary.owner.camp', params: { id: cid } })} />;
+  }
+  if (ownerDiaryMode && diaryTop.screen === 'diary.owner.camp' && diaryTop.params.id) {
+    return <CampDiary ownerOnly cid={diaryTop.params.id} key={(navScope ?? '') + ':' + diaryTop.params.id} />;
+  }
   // Роль спрашиваем при первом входе. Администратора, тренера с группами и тех, у кого уже есть дети, не трогаем.
   if (!admin && !coach && !locAdmin && !hasKids && (role === null || changingRole)) {
     return (
-      <RoleSelect
+      <>{ownerEntry}<RoleSelect
         onDone={r => {
           setRole(r);
           setChangingRole(false);
           setTab(r === 'parent' || r === 'child' ? 'home' : 'about');
         }}
         onCancel={role ? () => setChangingRole(false) : undefined}
-      />
+      /></>
     );
   }
   // Ребенок: свои баллы и матчи после ввода кода от родителя, плюс расписание клуба
@@ -414,6 +437,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
     const cur = !linked && ct === 'matches' ? 'home' : ct;
     return (
       <>
+        {ownerEntry}
         <MobileTabs
           label={tr('Разделы')}
           value={cur}
@@ -445,6 +469,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
   if (!admin && !coach && !locAdmin && !hasKids && role !== 'parent') {
     return (
       <>
+        {ownerEntry}
         <MobileTabs
           label={tr('Разделы')}
           value={tab === 'schedule' ? 'schedule' : 'about'}
@@ -461,11 +486,11 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
   }
   const screen =
     locAdmin && tab === 'cash' ? <LocationCash locations={locations} />
-    : admin && tab === 'more' ? <More groups={allGroups} bar={bar} onMenuChanged={() => setMenuKey(k => k + 1)} onPreview={startPreview} />
-    : admin && isSection(tab) ? <AdminSection key={tab} id={tab} groups={allGroups} onMenuChanged={() => setMenuKey(k => k + 1)} />
+    : admin && tab === 'more' ? <More groups={allGroups} mine={coachGroups} bar={bar} canOpenGuardianCoverage={Boolean(clubId)} onMenuChanged={() => setMenuKey(k => k + 1)} onPreview={startPreview} clubEventActor={{ id: uid, current: isTodayActorCurrent, signal: actor.signal() }} />
+    : admin && isSection(tab) ? <AdminSection key={tab} id={tab} groups={allGroups} mine={coachGroups} canOpenGuardianCoverage={Boolean(clubId)} onMenuChanged={() => setMenuKey(k => k + 1)} clubEventActor={{ id: uid, current: isTodayActorCurrent, signal: actor.signal() }} />
     : coach && tab === 'sessions' ? <CoachToday groups={coachGroups} journalGroups={allGroups.length ? allGroups : coachGroups} isActorCurrent={isTodayActorCurrent} actorId={uid} actorSignal={actor.signal()} />
     : admin && tab === 'sessions' ? <Sessions groups={allGroups.length ? allGroups : coachGroups} admin={admin} />
-    : (admin || coach) && tab === 'cmatches' ? <CoachMatches groups={allGroups.length ? allGroups : coachGroups} admin={admin} allTeams={!admin} />
+    : (admin || coach) && tab === 'cmatches' ? <CoachMatches groups={allGroups.length ? allGroups : coachGroups} admin={admin} allTeams={!admin} mine={coachGroups} />
     : coach && tab === 'group' ? <Group groups={coachGroups} notify />
     : coach && tab === 'attendance' ? <Stats own />
     : coach && tab === 'ledger' ? <TrainerLog readOnly />
@@ -484,6 +509,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
           </button>
         </div>
       )}
+      {((admin && tab === 'more') || (coach && tab === 'group') || (!admin && !coach && tab === 'profile')) && ownerEntry}
       {guestError && <p className="error" role="alert" style={{ margin: '8px 16px' }}>{guestError}</p>}
       <MobileTabs
         label={tr('Разделы')}
@@ -504,7 +530,7 @@ function ShellInner({ preview, setPreview, actor, epoch }: {
                   { value: 'profile', label: tr('Профиль'), icon: 'user' },
                 ]
         }
-      ><GroupOrderContext.Provider value={source}>{screen}</GroupOrderContext.Provider></MobileTabs>
+      ><CashMutationScope.Provider value={cashScope}><GroupOrderContext.Provider value={source}>{screen}</GroupOrderContext.Provider></CashMutationScope.Provider></MobileTabs>
     </>
   );
 }
@@ -528,12 +554,12 @@ function OutsideGate({ onUser }: { onUser: (u: Record<string, unknown>) => void 
 }
 
 /** Текст ошибки входа: AuthError уже написан для пользователя (коды в detail идут в журнал), все остальное — по общим правилам. */
-const loginError = (e: unknown): string => {
+const loginError = (e: unknown): { kind: 'error'; text: string; title?: string } => {
   if (e instanceof AuthError) {
     console.error('вход', e.code, e.detail);
-    return e.text;
+    return { kind: 'error', text: e.text, title: e.title };
   }
-  return errMsg(e);
+  return { kind: 'error', text: errMsg(e) };
 };
 
 export default function App() {
@@ -556,7 +582,7 @@ export default function App() {
       await restoreClubColor();
       setState({ kind: 'ready' });
     } catch (e) {
-      setState({ kind: 'error', text: loginError(e) });
+      setState(loginError(e));
     }
   }, []);
 
@@ -576,13 +602,13 @@ export default function App() {
             setState({ kind: 'loading' });
             signInWithWidget(u).then(
               () => setState({ kind: 'ready' }),
-              e => setState({ kind: 'error', text: loginError(e) }),
+              e => setState(loginError(e)),
             );
           }}
         />
       );
     case 'error':
-      return <Message title={tr('Не получилось войти')} text={state.text} action={{ label: tr('Повторить'), run: () => void start() }} />;
+      return <Message title={state.title ?? tr('Не получилось войти')} text={state.text} action={{ label: tr('Повторить'), run: () => void start() }} />;
     case 'ready':
       return <Shell onReenter={() => {
         // A fresh Telegram opening uses the normal signed-entry path, not the old shell.

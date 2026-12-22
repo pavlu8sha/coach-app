@@ -59,10 +59,37 @@ describe('время сервера (#887, 0358)', () => {
 
   it('разница берется от середины запроса', async () => {
     let t = 1_000_000;
-    vi.spyOn(Date, 'now').mockImplementation(() => t);
+    vi.spyOn(performance, 'now').mockImplementation(() => t);
     fake.rpc.server_now = () => { t += 400; return iso(10_000_000); }; // ответ пришел через 400 мс
     await serverNow();
     expect(serverNowSync()).toBe(10_000_000 + 200);
+  });
+
+  it('changing device wall clock does not move a known server instant', async () => {
+    const m = performance.now();
+    vi.spyOn(performance, 'now').mockReturnValue(m);
+    fake.rpc.server_now = () => iso(10_000_000);
+    await serverNow();
+    vi.spyOn(Date, 'now').mockReturnValue(99_000_000);
+    vi.spyOn(performance, 'now').mockReturnValue(m + 250);
+    expect(serverNowSync()).toBe(10_000_250);
+    vi.spyOn(Date, 'now').mockReturnValue(0);
+    expect(serverNowSync()).toBe(10_000_250);
+  });
+
+  it('suspended screen refresh remains nonblocking and corrects state when fresh clock arrives', async () => {
+    const start = Date.now();
+    fake.rpc.server_now = () => iso(start);
+    render(<Probe at={iso(start + HOUR)} />);
+    await act(async () => {});
+    expect(screen.getByText('еще нет')).toBeInTheDocument();
+    let answer!: (v: string) => void;
+    fake.rpc.server_now = () => new Promise<string>(r => { answer = r; });
+    vi.spyOn(Date, 'now').mockReturnValue(start + 5 * HOUR);
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(screen.getByText('еще нет')).toBeInTheDocument();
+    await act(async () => { answer(iso(start + 2 * HOUR)); });
+    expect(await screen.findByText('наступило')).toBeInTheDocument();
   });
 
   it('сброс: разница снова неизвестна', async () => {
@@ -102,9 +129,11 @@ describe('useServerTimeReached (#887)', () => {
     render(<Probe at={iso(real() + 3 * HOUR)} />);
     await act(async () => {});
     expect(screen.getByText('еще нет')).toBeInTheDocument();
-    vi.spyOn(Date, 'now').mockImplementation(() => real() + 4 * HOUR);
+    // A sleeping monotonic clock may not advance; the server does.
+    fake.rpc.server_now = () => iso(real() + 4 * HOUR);
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
-    expect(screen.getByText('наступило')).toBeInTheDocument();
+    expect(await screen.findByText('наступило')).toBeInTheDocument();
+    expect(fake.rpcCalls('server_now')).toHaveLength(2);
   });
 
   it('пустая дата: не наступило', async () => {

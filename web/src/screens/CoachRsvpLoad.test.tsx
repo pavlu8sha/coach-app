@@ -410,7 +410,7 @@ describe('Карточка матча тренера: начало матча п
     fake.rpc.server_now = () => new Date(realNow()).toISOString();
     await open();
     expect(await screen.findByRole('button', { name: 'Сидоров Иван: Будет' })).toBeInTheDocument();
-    vi.spyOn(Date, 'now').mockImplementation(() => realNow() + 4 * 3600_000);
+    fake.rpc.server_now = () => new Date(realNow() + 4 * 3600_000).toISOString();
     document.dispatchEvent(new Event('visibilitychange'));
     expect(await screen.findByText(STARTED)).toBeInTheDocument();
   });

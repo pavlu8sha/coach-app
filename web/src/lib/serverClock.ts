@@ -1,91 +1,87 @@
 import { useEffect, useReducer } from 'react';
 import { supabase } from './supabase';
 
-// #887 (0358): «матч начался» сервер решает по своим часам (clock_timestamp() базы), а экран раньше брал часы
-// устройства. При неверных часах телефона администратор видел не ту форму. Разница часов узнается один раз за сеанс
-// через server_now(), в фоне: экраны не ждут ее и сразу показывают данные по часам устройства, а когда разница
-// придет, пересчитывают. Без функции (0358 не применена), при сбое, зависшем запросе или странном ответе остаются
-// часы устройства, как раньше; при следующем открытии экрана запрос повторяется.
-// Разница часов не зависит от пользователя, поэтому сброс при смене аккаунта не нужен; тесты сбрасывают ее в setup.ts.
+// #887: estimate DB time without blocking data loads. Before the first successful sample
+// (including missing 0358), use device time. Server mutations still enforce actual DB time.
+// Use elapsed monotonic time so manual wall-clock changes do not invalidate a known sample.
+// Refresh on visibility/focus (monotonic timers may pause in suspended browser processes).
 export const SERVER_CLOCK_TIMEOUT_MS = 5000;
-let offsetMs: number | null = null;
+let anchor: { serverMs: number; monotonicMs: number } | null = null;
 let pending: Promise<void> | null = null;
+let generation = 0;
 const listeners = new Set<() => void>();
 
 export function resetServerClock() {
-  offsetMs = null;
+  generation++;
+  anchor = null;
   pending = null;
   listeners.clear();
 }
 
-/** «Сейчас» по часам сервера, мс; пока разница неизвестна, по часам устройства. */
 export function serverNowSync(): number {
-  return Date.now() + (offsetMs ?? 0);
+  return anchor ? anchor.serverMs + Math.max(0, performance.now() - anchor.monotonicMs) : Date.now();
 }
 
-async function measure(): Promise<void> {
-  await Promise.resolve(); // pending присваивается до того, как запрос может завершиться
-  const t0 = Date.now();
+async function measure(epoch: number): Promise<void> {
+  await Promise.resolve();
+  const t0 = performance.now();
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
+    if (epoch !== generation) return;
     const timeout = new Promise<null>(res => { timer = setTimeout(() => res(null), SERVER_CLOCK_TIMEOUT_MS); });
     const r = await Promise.race([Promise.resolve(supabase.rpc('server_now')), timeout]);
-    const t1 = Date.now();
+    const t1 = performance.now();
     const s = r && !r.error && typeof r.data === 'string' ? Date.parse(r.data) : NaN;
-    if (!Number.isFinite(s)) return;
-    offsetMs = s - Math.round((t0 + t1) / 2); // середина запроса
+    if (epoch !== generation || !Number.isFinite(s) || t1 < t0) return;
+    anchor = { serverMs: s, monotonicMs: (t0 + t1) / 2 };
     listeners.forEach(l => l());
   } catch {
-    // сбой сети: остаются часы устройства
+    // Network failure: keep a previous sample if any, else device-time fallback.
   } finally {
     clearTimeout(timer);
-    pending = null;
+    if (epoch === generation) pending = null;
   }
 }
 
-/** Узнать разницу часов, если она еще неизвестна; никогда не отклоняется и ждет не дольше таймаута. */
-export function syncServerClock(): Promise<void> {
-  if (offsetMs !== null) return Promise.resolve();
-  pending ??= measure();
+export function syncServerClock(refresh = false): Promise<void> {
+  if (pending) return pending;
+  if (anchor && !refresh) return Promise.resolve();
+  pending = measure(generation);
   return pending;
 }
 
-/** «Сейчас» по часам сервера после попытки узнать разницу (не дольше таймаута). */
 export async function serverNow(): Promise<number> {
   await syncServerClock();
   return serverNowSync();
 }
 
-const MAX_TIMER_MS = 6 * 3600_000; // дальний старт: перепроверка не реже раза в 6 часов
+const MAX_TIMER_MS = 6 * 3600_000;
 
-/**
- * Наступил ли момент `at` (ISO) по часам сервера. Не ждет сервер: сразу считает по известной разнице часов,
- * пересчитывает, когда разница придет, в момент наступления и при возврате в приложение.
- */
 export function useServerTimeReached(at: string | null | undefined): boolean {
   const target = at ? new Date(at).getTime() : NaN;
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
+    if (!Number.isFinite(target)) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const schedule = () => {
       clearTimeout(timer);
       const left = target - serverNowSync();
-      if (Number.isFinite(left) && left > 0) timer = setTimeout(update, Math.min(left + 50, MAX_TIMER_MS));
+      if (left > 0) timer = setTimeout(refresh, Math.min(left + 50, MAX_TIMER_MS));
     };
     const update = () => { rerender(); schedule(); };
-    const onVisible = () => { if (document.visibilityState !== 'hidden') update(); };
+    const refresh = () => { update(); void syncServerClock(true); };
+    const onVisible = () => { if (document.visibilityState !== 'hidden') refresh(); };
     listeners.add(update);
     document.addEventListener('visibilitychange', onVisible);
-    window.addEventListener('focus', update);
+    window.addEventListener('focus', refresh);
     schedule();
     void syncServerClock();
     return () => {
       clearTimeout(timer);
       listeners.delete(update);
       document.removeEventListener('visibilitychange', onVisible);
-      window.removeEventListener('focus', update);
+      window.removeEventListener('focus', refresh);
     };
   }, [target]);
-  // считается при каждом показе, поэтому новый матч или пришедшая разница часов видны в том же кадре
   return Number.isFinite(target) && target <= serverNowSync();
 }

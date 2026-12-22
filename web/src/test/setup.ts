@@ -16,6 +16,9 @@ import { resetOwnerAccess } from '../lib/ownerAccess';
 import { resetOwnerRequestKeys } from '../lib/ownerRequestKey';
 import { resetThemeSession } from '../lib/theme';
 import { resetServerClock } from '../lib/serverClock';
+import { seedClubProfile } from '../lib/clubProfile';
+import { resetPhotoCache } from '../lib/photos';
+import { KICKSTART_PROFILE } from './clubProfileFixture';
 import { resetClubColor } from '../lib/clubColor';
 
 beforeEach(() => {
@@ -35,6 +38,8 @@ beforeEach(() => {
   resetOwnerRequestKeys();
   resetThemeSession();
   resetServerClock();
+  seedClubProfile(KICKSTART_PROFILE);
+  resetPhotoCache();
   resetClubColor();
   document.documentElement.removeAttribute('data-theme');
 });

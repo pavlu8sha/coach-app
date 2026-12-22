@@ -1,0 +1,10 @@
+{
+  "contracts": {
+    "public.server_now()": {
+      "roles": ["authenticated"],
+      "test": "rls_server_now_test.sql",
+      "concurrency": "concurrency_server_now.sh"
+    }
+  },
+  "exceptions": []
+}

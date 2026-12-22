@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import EventFees from './EventFees';
@@ -97,11 +97,16 @@ describe('взнос матча с подтверждением после на�
   // #887: часы устройства не решают, начался ли матч (docs/acceptance/match-887-server-start-time.md, п. 3, 5)
   it('часы устройства спешат: по серверу матч еще не начался, формы «Назначить игравшим» нет', async () => {
     seed({ fee: null, starts_at: future, lifecycle_status: 'published' });
-    fake.rpc.server_now = () => new Date(Date.now() - 5 * 3600_000).toISOString(); // сервер на 5 часов позади телефона
+    let release!: (v: string) => void;
+    fake.rpc.server_now = () => new Promise<string>(resolve => { release = resolve; });
     vi.spyOn(Date, 'now').mockImplementation(() => realNow() + 5 * 3600_000);
     await open();
-    expect(screen.queryByRole('button', { name: 'Назначить игравшим' })).toBeNull();
-    expect(screen.getByText(/Укажите взнос в разделе «Состав и ответы»/)).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Назначить игравшим' })).toBeDisabled(); // nonblocking fallback while the server clock is pending
+    await waitFor(() => expect(release).toBeDefined());
+    await act(async () => release(new Date(realNow()).toISOString()));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Назначить игравшим' })).toBeNull());
+    expect(await screen.findByText(/Укажите взнос в разделе «Состав и ответы»/)).toBeInTheDocument();
+    expect(fake.rpcCalls('server_now')).toHaveLength(1);
   });
 
   it('часы устройства отстают: по серверу матч начался, форма есть', async () => {

@@ -9,5 +9,5 @@ language sql volatile security invoker set search_path = '' as $$
   select pg_catalog.clock_timestamp();
 $$;
 
-revoke execute on function public.server_now() from public, anon;
+revoke execute on function public.server_now() from public, anon, authenticated, service_role;
 grant execute on function public.server_now() to authenticated;
