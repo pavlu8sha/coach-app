@@ -8,6 +8,7 @@ import { orderStatusLabel } from '../lib/equipment';
 import { Failure, Loading } from './Message';
 import ParentOrderForm, { ONE_SIZE, parentOrderError } from './ParentOrderForm';
 import { tr } from '../i18n';
+import { isFormerChild, loadMyChildren } from '../lib/myChildren';
 
 // Экран родителя «Экипировка» (#652, этап 7, AC-20; docs/acceptance/eq-652-stage7-parent-orders-history-2026-12-05.md, Р11–Р12).
 // Только читает безопасный вид eq_parent_orders (миграция 0254): права, состав ответа и признак can_edit решает база.
@@ -139,6 +140,8 @@ export default function ParentEquipment({ onBack }: { onBack: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [kids, setKids] = useState<{ id: string; name: string }[]>([]);
+  const [kidsState, setKidsState] = useState<'loading' | 'ok' | 'error'>('loading');
+  const [kidsReload, setKidsReload] = useState(0);
   const [mode, setMode] = useState<null | { type: 'create' } | { type: 'edit'; o: ParentOrder }>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const load = useCallback(async (): Promise<{ ok: true; v: Loaded } | { ok: false; e: string }> => {
@@ -158,13 +161,20 @@ export default function ParentEquipment({ onBack }: { onBack: () => void }) {
     return () => { alive = false; };
   }, [load, reload]);
 
+  // Список детей (#1360): ошибка и сбой сети отличаются от успешного пустого ответа. При ошибке кнопка заказа не исчезает молча:
+  // экран показывает, что оформить заказ сейчас нельзя, и дает «Повторить». Поздний ответ прежнего пользователя не используется.
   useEffect(() => {
     let alive = true;
-    void Promise.resolve(supabase.rpc('my_children')).then((r: any) => {
-      if (alive && !r.error) setKids(((r.data ?? []) as { player_id: string; full_name: string; status?: string | null }[]).filter(k => k.status !== 'inactive').map(k => ({ id: k.player_id, name: k.full_name }))); // бывшему новый заказ не оформляется (#707)
-    }).catch(() => {});
+    const gen = generation;
+    setKidsState('loading');
+    void loadMyChildren().then(r => {
+      if (!alive || gen !== generation) return;
+      if (r.error || !r.kids) { setKids([]); setKidsState('error'); return; }
+      setKids(r.kids.filter(k => !isFormerChild(k)).map(k => ({ id: k.player_id, name: k.full_name }))); // бывшему новый заказ не оформляется (#707)
+      setKidsState('ok');
+    });
     return () => { alive = false; };
-  }, []);
+  }, [kidsReload]);
 
   if (error && !data) return <Failure title={tr('Не удалось загрузить экипировку')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} back={<BackNav onBack={onBack} managed />} />;
   if (!data) return <Loading title={tr('Экипировка')} rows={3} card />;
@@ -182,6 +192,12 @@ export default function ParentEquipment({ onBack }: { onBack: () => void }) {
         <ParentOrderForm kids={kids} order={mode.type === 'edit' ? mode.o : undefined} onClose={() => setMode(null)} onDone={done} onStale={stale} />
       ) : (
         <>
+          {data.enabled && kidsState === 'error' && (
+            <div className="ks-card" role="alert" style={{ padding: 12, display: 'grid', gap: 8 }}>
+              <div>{tr('Не удалось загрузить список детей, поэтому оформить заказ сейчас нельзя.')}</div>
+              <button type="button" className="ks-btn secondary" onClick={() => setKidsReload(n => n + 1)}>{tr('Повторить')}</button>
+            </div>
+          )}
           {data.enabled && kids.length > 0 && <button type="button" className="ks-btn" onClick={() => { setNotice(null); setMode({ type: 'create' }); }}>{tr('Заказать экипировку')}</button>}
           {!data.enabled && <div className="ks-muted">{tr('Прием заказов сейчас закрыт. Историю уже оформленных заказов можно смотреть здесь.')}</div>}
           {data.orders.length === 0 && <EmptyState icon="box" title={tr('Заказов пока нет')} text={tr('Здесь появятся заказы экипировки ваших детей и их история.')} />}
