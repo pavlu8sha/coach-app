@@ -1,3 +1,4 @@
+import CoachWorkspace from './CoachWorkspace';
 import { useGroupOrder } from '../lib/groupOrder';
 import { useEffect, useMemo, useState } from 'react';
 import { errMsg } from '../lib/coach';
@@ -15,15 +16,15 @@ interface Group { id: string; name: string }
 const label = (u: User) => u.display_name ?? `Telegram ${u.telegram_id}`;
 
 export default function Coaches() {
-  const [tab, setTab] = useNavState<'access' | 'registry'>('co.tab', 'access', { entry: 0 });
+  const [tab, setTab] = useNavState<'access' | 'registry' | 'audit'>('co.tab', 'access', { entry: 0 });
   const nav = useNav();
   if (nav.top.screen === 'coach') return <CoachAccess />;
   return (
     <main className="page">
       <h1>{tr('Тренеры')}</h1>
       <Segmented label={tr('Тренеры')} value={tab} onChange={v => dirtyGuard.leave(() => setTab(v))}
-        items={[{ value: 'access', label: tr('Права доступа') }, { value: 'registry', label: tr('Реестр') }]} />
-      {tab === 'registry' ? <TrainerRegistry /> : <CoachAccess />}
+        items={[{ value: 'access', label: tr('Доступ') }, { value: 'registry', label: tr('Реестр') }, { value: 'audit', label: tr('Сверка') }]} />
+      {tab === 'registry' ? <TrainerRegistry /> : tab === 'audit' ? <CoachWorkspace audit /> : <CoachAccess />}
     </main>
   );
 }

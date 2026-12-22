@@ -163,8 +163,8 @@ describe('«Еще» у администратора в приложении', (
     const bar = (name: string | RegExp) => Array.from(nav.querySelectorAll('button')).find(b => (typeof name === 'string' ? b.textContent === name : name.test(b.textContent ?? '')))!;
     fireEvent.click(bar(/Еще/));
     expect(await screen.findByRole('heading', { name: 'Еще' })).toBeInTheDocument();
-    // открыть первый подраздел каталога
-    const firstRow = document.querySelector('.ks-menu button')!;
+    // открыть первый подраздел каталога (блок «Требует внимания» над каталогом — не подраздел, #1004)
+    const firstRow = document.querySelector('.ks-menu > div:not(.ks-attention) button')!;
     fireEvent.click(firstRow);
     await waitFor(() => expect(document.querySelector('.ks-back')).not.toBeNull()); // ссылка «Еще» вверху подраздела
     // повторное нажатие «Еще» не сбрасывает подраздел

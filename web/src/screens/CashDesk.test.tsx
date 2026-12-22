@@ -1578,3 +1578,69 @@ describe('«Прием оплат»: мероприятия и автор опл
     expect(screen.queryByText('Касса за день загружена не полностью')).not.toBeInTheDocument();
   });
 });
+
+it('#727: касса подтверждает филиал абонемента и передает его один раз', async () => {
+  seed();
+  fake.rpc.payment_intake_branches = () => ['Isani', 'Ortachala'];
+  fake.rpc.payment_add_at_branch = () => ({ id: 'pmt', duplicate: false });
+  await openPlayer();
+  await screen.findByText(/Внесено 50 ₾ из 165 ₾/);
+  const sub = within(card(/Внесено 50 ₾ из 165 ₾/));
+  fireEvent.click(sub.getByRole('button', { name: 'Принять оплату' }));
+  fireEvent.change(await sub.findByLabelText('Филиал приема'), { target: { value: 'Ortachala' } });
+  fireEvent.click(sub.getByRole('button', { name: 'Записать платеж' }));
+  const dlg = await screen.findByRole('dialog');
+  expect(dlg).toHaveTextContent('Ortachala');
+  fireEvent.click(within(dlg).getByRole('button', { name: 'Записать' }));
+  await waitFor(() => expect(fake.rpcCalls('payment_add_at_branch')).toHaveLength(1));
+  expect(fake.rpcCalls('payment_add_at_branch')[0]).toMatchObject({ pid: 'p1', branch: 'Ortachala', amt: 115 });
+});
+
+describe('«Прием оплат»: признак абонемента у группы (#1008, этап 2)', () => {
+  function seedFlag(groupName: string, flag: boolean | null) {
+    seed();
+    fake.db.individual_bookings = [];
+    fake.db.extra_bookings = [];
+    fake.db.camp_participants = [];
+    fake.db.player_status_log = [];
+    fake.db.players = [{ id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', groups: { name: groupName } }];
+    fake.db.groups = [{ id: 'g1', name: groupName, has_subscription: flag }];
+  }
+  async function open(groupName: string) {
+    render(<CashDesk />);
+    fireEvent.change(screen.getByLabelText(/^Игрок/), { target: { value: 'Иванов' } });
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^Иванов Петр.*${groupName.slice(0, 5)}`) }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Наличные' }));
+  }
+
+  it('признак не задан: обычная группа по названию с абонементом, как раньше', async () => {
+    seedFlag('U9-A', null);
+    await open('U9-A');
+    expect(await screen.findByText(/Внесено 50 ₾ из 165 ₾/)).toBeInTheDocument();
+  });
+
+  it('признак «без абонемента» у группы с обычным названием: абонемент не предлагается', async () => {
+    seedFlag('U9-A', false);
+    await open('U9-A');
+    expect(await screen.findByRole('heading', { name: 'Экипировка' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Абонемент' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Внесено 50 ₾ из 165 ₾/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/не рассчитано/i)).not.toBeInTheDocument();
+  });
+
+  it('признак «есть абонемент» у группы с названием индивидуальных: абонемент к оплате', async () => {
+    seedFlag('Индивидуальные / вратарские', true);
+    await open('Индивидуальные / вратарские');
+    expect(await screen.findByText(/Внесено 50 ₾ из 165 ₾/)).toBeInTheDocument();
+  });
+
+  it('сбой чтения признака: абонемент «не рассчитано», а не правило по названию; экипировка доступна', async () => {
+    seedFlag('Индивидуальные / вратарские', true);
+    fake.errors.groups = 'boom';
+    await open('Индивидуальные / вратарские');
+    expect(await screen.findByText(/к оплате: не рассчитано/)).toBeInTheDocument();
+    expect(screen.queryByText(/Внесено 50 ₾ из 165 ₾/)).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Экипировка' })).toBeInTheDocument();
+    expect(screen.queryByText(/boom/)).not.toBeInTheDocument();
+  });
+});

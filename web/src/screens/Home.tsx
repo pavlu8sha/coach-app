@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useNav, useSubEntry } from '../nav';
 import { loadMyChildren } from '../lib/myChildren';
 import { loadMyLinkRequests, loadPendingConsents, type PendingConsent } from '../lib/linkRequests';
@@ -26,24 +26,28 @@ interface Child {
 
 // Карточка ребенка: имя, группа, сыгранные матчи и вход в профиль (баллы — во вкладке «Баллы» профиля). Других детей здесь нет.
 function ChildCard({ c, onProfile }: { c: Child; onProfile: () => void }) {
+  const groupId = useId();
   return (
     <section className="ks-card ks-kid" aria-label={c.name}>
-      <div className="ks-kid-head">
-        <Avatar name={c.name} />
-        <div className="ks-kid-who">
-          <h2>{c.name}</h2>
-          {c.group && <p className="muted">{c.group}</p>}
-        </div>
-      </div>
-      <p className="muted ks-kid-stats">{tr('Матчей сыграно: {played} · голов: {goals}', { played: c.played, goals: c.goals })}</p>
-      <button type="button" className="ks-btn secondary" onClick={onProfile} aria-label={tr('Профиль игрока: {name}', { name: c.name })}>
-        {tr('Профиль игрока')}
-      </button>
+      <h2 className="ks-home-kid-heading">
+        <button type="button" className="ks-row ks-row-end-inline ks-home-kid-entry" onClick={onProfile} aria-label={tr('Профиль игрока: {name}', { name: c.name })} aria-describedby={c.group ? groupId : undefined}>
+          <Avatar name={c.name} />
+          <span className="ks-row-main">
+            <span className="ks-row-title">{c.name}</span>
+            {c.group && <span id={groupId} className="ks-row-sub">{c.group}</span>}
+          </span>
+          <span className="ks-chev" aria-hidden="true" />
+        </button>
+      </h2>
+      <dl className="ks-home-kid-stats">
+        <div><dt>{tr('Сыгранные матчи')}</dt><dd>{c.played}</dd></div>
+        <div><dt>{tr('Голы')}</dt><dd>{c.goals}</dd></div>
+      </dl>
     </section>
   );
 }
 
-export default function Home({ isAdmin = false, onGuest }: { isAdmin?: boolean; onGuest?: () => void }) {
+export default function Home({ isAdmin = false, onGuest, onChangeRole }: { isAdmin?: boolean; onGuest?: () => void; onChangeRole?: () => void }) {
   const [children, setChildren] = useState<Child[] | null>(null);
   const [reqs, setReqs] = useState<Req[]>([]);
   const [pendingConsents, setPendingConsents] = useState<PendingConsent[]>([]); // подтверждено, но не принято согласие (0217)
@@ -175,7 +179,7 @@ export default function Home({ isAdmin = false, onGuest }: { isAdmin?: boolean; 
       );
     }
     if (pendingConsents.length && !showLink) return <ConsentAccept items={pendingConsents} onDone={refresh} />;
-    return <LinkOnboarding reqs={reqs} onApproved={refresh} onOpenStatus={openStatus} onGuest={onGuest} onRetry={refresh} checking={syncing} checks={checks} />;
+    return <LinkOnboarding reqs={reqs} onApproved={refresh} onOpenStatus={openStatus} onGuest={onGuest} onChangeRole={onChangeRole} onRetry={refresh} checking={syncing} checks={checks} />;
   }
   return (
     <main className="page">

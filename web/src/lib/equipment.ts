@@ -5,11 +5,11 @@ import { tr } from '../i18n';
 // Статусы заказа экипировки (#240, миграция 0098; «Новый» и «Отменен» — #471, 0185): порядок задает допустимые шаги.
 // «Отменен» не шаг: его ставит и снимает только администратор отдельными действиями (eq_cancel_order / eq_restore_order).
 export const ORDER_STATUSES = [
-  { value: 'new', label: 'Новый' },
-  { value: 'accepted', label: 'Принят в заказ' },
-  { value: 'sewing', label: 'Начался пошив' },
-  { value: 'ready', label: 'Готов к выдаче' },
-  { value: 'issued', label: 'Выдан' },
+  { value: 'new', label: tr('Новый') },
+  { value: 'accepted', label: tr('Принят в заказ') },
+  { value: 'sewing', label: tr('Начался пошив') },
+  { value: 'ready', label: tr('Готов к выдаче') },
+  { value: 'issued', label: tr('Выдан') },
 ] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number]['value'] | 'cancelled';
 export const CANCELLED = 'cancelled';
@@ -69,7 +69,7 @@ export function issueUnits(lines: IssueLine[], issues: IssueRow[]) {
 
 export const issueStateLabel = (lines: IssueLine[], issues: IssueRow[]) => {
   const { total, issued, full } = issueUnits(lines, issues);
-  return total === 0 || issued === 0 ? 'Нет' : full ? 'Да' : 'Частично';
+  return total === 0 || issued === 0 ? tr('Нет') : full ? tr('Да') : tr('Частично');
 };
 
 /** Выдана ли вещь заказа: выдача хранится по комплекту (kit). */

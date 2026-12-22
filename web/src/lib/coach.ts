@@ -24,6 +24,11 @@ export const playsMatches = (groupName: string) => !/индивидуальн|в
 /** Есть ли у группы абонемент. У «Индивидуальные / Вратарские» его нет: платят за занятия. Регистр, пробелы и опечатка во второй половине названия не важны. */
 export const hasSubscription = (groupName: string | null | undefined) => !/^индивидуальн/i.test((groupName ?? '').trim());
 
+/** Есть ли абонемент у группы по признаку groups.has_subscription (#1008, 0349). Признак сильнее названия в обе стороны;
+ *  пока он не задан (null, или колонку не прочитали), действует прежнее правило по названию, как в функциях базы. */
+export const groupHasSubscription = (g: { name?: string | null; has_subscription?: boolean | null } | null | undefined) =>
+  typeof g?.has_subscription === 'boolean' ? g.has_subscription : hasSubscription(g?.name);
+
 export const DAYS = ['', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 export const fmtDate = (iso: string) => iso.split('-').reverse().join('.');
 export const fmtShort = (iso: string) => iso.split('-').reverse().slice(0, 2).join('.');

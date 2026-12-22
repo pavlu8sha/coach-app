@@ -1,11 +1,12 @@
-import { useGroupOrder } from '../lib/groupOrder';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { hasSubscription, today, errMsg } from '../lib/coach';
+import { useGroupOrder } from '../lib/groupOrder';
+import { groupHasSubscription, today, errMsg } from '../lib/coach';
 import { settingNumber, settingNumberError, useClubSettings } from '../lib/clubSettings';
 import { BAR_COLOR, payBarTone } from '../lib/seasonStats';
 import { isMissingColumn, perVisitMonth, type PayMode } from '../lib/payMode';
 import { DEBT_START } from '../lib/debtSeason';
 import { supabase } from '../lib/supabase';
+import { usePaymentIntakeBranch } from '../ui/PaymentIntakeBranch';
 import { addPayment, paymentError, DUPLICATE_PAYMENT_NOTE } from '../lib/paymentAdd';
 import { EmptyState, Pill, SearchInput, SwitchRow } from '../ui/components';
 import { CLOSURE_LABELS, closureFlags, useClosure, type ClosureKind } from '../ui/ClosureSheet';
@@ -13,7 +14,7 @@ import { Failure, Loading } from './Message';
 import { useNavState } from '../nav';
 import { tr } from '../i18n';
 
-interface Group { id: string; name: string }
+interface Group { id: string; name: string; has_subscription?: boolean | null }
 export interface Player { id: string; full_name: string }
 interface Price { group_id: string | null; amount: number; valid_from: string; valid_to: string | null }
 // Заглушка миграции 0100 для закрытий, сделанных до появления причины: настоящей причины нет, не показываем
@@ -88,11 +89,11 @@ export default function MonthPayments() {
 
   useEffect(() => {
     void (async () => {
-      const g = await supabase.from('groups').select('id, name').order('name');
+      const g = await supabase.from('groups').select('id, name, has_subscription').order('name');
       const p = await supabase.from('prices').select('group_id, amount, valid_from, valid_to').eq('kind', 'subscription');
       if (g.error || p.error) return setError(errMsg((g.error ?? p.error)!));
-      // игроки индивидуальных и вратарских платят за занятия, а не абонементом
-      const gs = ((g.data ?? []) as Group[]).filter(x => hasSubscription(x.name));
+      // группы без абонемента (признак has_subscription, а пока его нет — индивидуальные и вратарские по названию) платят за занятия
+      const gs = ((g.data ?? []) as Group[]).filter(groupHasSubscription);
       setGroups(gs);
       setPrices(((p.data ?? []) as Price[]).map(x => ({ ...x, amount: Number(x.amount) })));
     })();
@@ -175,7 +176,7 @@ export default function MonthPayments() {
         <SwitchRow id="md" label={tr('Только должники')} checked={onlyDebt} onChange={setOnlyDebt} />
       </div>
       <SearchInput value={q} onChange={setQ} placeholder={tr('Поиск по ФИ')} label={tr('Поиск по ФИ')} />
-      {note && <p className="ks-muted" role="status">{note}</p>}
+      {note && <p className="ks-muted" role="status">{tr(note)}</p>}
       {!players ? <Loading /> : (
         <>
           {noMode && (
@@ -223,6 +224,7 @@ export default function MonthPayments() {
 }
 
 export function Row({ player, title, month, tariff, got, sub, paidUp, uncalc = false, advance = false, open, onOpen, onSaved }: { player: Player; title?: string; month: string; tariff: number | null; got: number; sub?: Sub; paidUp: boolean; uncalc?: boolean; advance?: boolean; open: boolean; onOpen: () => void; onSaved: (note?: string) => void }) {
+  const intake = usePaymentIntakeBranch(open && !uncalc ? player.id : null);
   const [amount, setAmount] = useState(String(Math.max((tariff ?? 0) - got, 0) || ''));
   const [date, setDate] = useState(today());
   const [method, setMethod] = useState('');
@@ -244,9 +246,11 @@ export function Row({ player, title, month, tariff, got, sub, paidUp, uncalc = f
     if (!method) return setErr(tr('Выберите способ оплаты.'));
     if (!amount.trim() || !Number.isFinite(num) || num === 0 || Math.abs(num) > 100000) return setErr(tr('Введите сумму (не ноль).'));
     if (date > today()) return setErr(tr('Дата платежа не может быть в будущем.'));
+    const selected = await intake.resolve();
+    if (!selected) return setErr(intake.problem);
     setBusy(true);
     setErr(null);
-    const r = await addPayment({ player_id: player.id, amount: num, paid_on: date, for_month: month, method });
+    const r = await addPayment({ player_id: player.id, amount: num, paid_on: date, for_month: month, method }, { branch: selected.branch });
     setBusy(false);
     if (r.error) return setErr(paymentError(r.error));
     onSaved(r.warning ?? (r.duplicate ? DUPLICATE_PAYMENT_NOTE : undefined));
@@ -271,6 +275,7 @@ export function Row({ player, title, month, tariff, got, sub, paidUp, uncalc = f
             <label className="field">{tr('Дата')}<input type="date" value={date} max={today()} onChange={e => setDate(e.target.value)} /></label>
             <label className="field">{tr('Способ')}<select value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Выберите способ')}</option>{METHODS.map(m => <option key={m}>{m}</option>)}</select></label>
           </div>
+          {intake.field}
           {err && <p className="error">{err}</p>}
           <button type="button" className="ks-btn" disabled={busy} onClick={() => void save()}>{tr('Записать платеж')}</button>
           <p className="ks-muted" style={{ fontSize: 13, marginTop: 6 }}>{tr('Запись нельзя изменить или удалить: ошибку исправляют записью с минусом.')}</p>

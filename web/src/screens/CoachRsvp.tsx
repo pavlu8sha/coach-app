@@ -1,8 +1,9 @@
-import { useGroupOrder } from '../lib/groupOrder';
 import { useEffect, useRef, useState } from 'react';
+import { useGroupOrder } from '../lib/groupOrder';
 import { matchTeam, playsMatches, type CoachGroup, errMsg } from '../lib/coach';
 import { FILTER_LABEL, LIFECYCLE_LABEL, activityLine, feeAllowed, feeText, fmtWhen, parseFee, matchesFilter, fromTbilisiLocal, responseText, rsvpError, toTbilisiLocal, type Lifecycle, type RsvpResponse, type SummaryFilter } from '../lib/matchRsvp';
 import { supabase } from '../lib/supabase';
+import { useTodayMutations } from '../lib/todayMutationScope';
 import { Avatar, Pill } from '../ui/components';
 import { PlayerSearch } from '../ui/PlayerSearch';
 import { useNav } from '../nav';
@@ -198,6 +199,7 @@ export function RsvpCreate({ groups, all, preset, onBack, onCreated }: { groups:
 
 // embedded: экран внутри единого экрана матча (раздел «Состав и ответы»): без своей кнопки «Назад» и заголовка; onLoaded сообщает актуальный матч
 export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoaded, admin = false, onOpenResult }: { id: string; groups: CoachGroup[]; onBack: () => void; note?: Note; embedded?: boolean; onLoaded?: (m: RsvpMatch) => void; admin?: boolean; onOpenResult?: () => void }) {
+  const { isCurrent, mutate } = useTodayMutations();
   const { ask: confirm, dialog } = useConfirm();
   const [m, setM] = useState<RsvpMatch | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -216,8 +218,9 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
     let alive = true;
     void (async () => {
       try {
+        if (!isCurrent()) return;
         const r = await supabase.from('matches').select(COLS).eq('id', id).maybeSingle();
-        if (!alive) return;
+        if (!alive || !isCurrent()) return;
         if (r.error) return setError(errMsg(r.error));
         setM((r.data ?? null) as RsvpMatch | null);
         if (r.data) onLoaded?.(r.data as RsvpMatch);
@@ -225,16 +228,18 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
         const rm = r.data as RsvpMatch | null;
         if (rm?.tournament_id && rm.kind !== 'friendly') {
           const ev = await supabase.rpc('event_list');
+          if (!alive || !isCurrent()) return;
           if (alive && !ev.error) setTourKind(((ev.data ?? []) as { id: string; kind: string }[]).find(e => e.id === rm.tournament_id)?.kind);
         }
+        if (!isCurrent()) return;
         const f = await supabase.from('matches').select('fee').eq('id', id).maybeSingle();
-        if (alive) setFee(f.error || (f.data as { fee?: number | string | null } | null)?.fee == null ? null : Number((f.data as { fee: number | string }).fee));
+        if (alive && isCurrent()) setFee(f.error || (f.data as { fee?: number | string | null } | null)?.fee == null ? null : Number((f.data as { fee: number | string }).fee));
       } catch (e) {
-        if (alive) setError(errMsg(e));
+        if (alive && isCurrent()) setError(errMsg(e));
       }
     })();
     return () => { alive = false; };
-  }, [id, reload]);
+  }, [id, reload, isCurrent]);
   // Сводка, состав, снимок отметок и история загружаются независимо друг от друга (#768)
   const guestDraft = admin && m?.id === id && m.lifecycle_status === 'draft' && (tourKind === 'championship' || tourKind === 'festival');
   const [guestL, retryGuest] = useLoad<{ amount: number | null; can_configure: boolean } | null>(id, reload, guestDraft, async () => {
@@ -264,9 +269,11 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
 
   // Один вызов базы: показываем ошибку по-русски или обновляем экран
   const run = async (name: string, args: Record<string, unknown>, ok: (data: unknown) => string) => {
+    if (!isCurrent()) return;
     setBusy(true);
     setMsg(null);
-    const r = await supabase.rpc(name, args);
+    const r = await mutate(name, args);
+    if (!isCurrent()) return;
     setBusy(false);
     if (r.error) return setMsg({ ok: false, text: rsvpError(r.error.message) });
     setMsg({ ok: true, text: ok(r.data) });
@@ -302,8 +309,10 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
   };
   const del = async () => {
     if (!(await confirm({ title: tr('Удалить черновик?'), note: tr('Удалить можно только пустой черновик. Отменить удаление нельзя.'), confirmLabel: tr('Удалить'), danger: true }))) return;
+    if (!isCurrent()) return;
     setBusy(true);
-    const r = await supabase.rpc('match_rsvp_delete_draft', { m: id });
+    const r = await mutate('match_rsvp_delete_draft', { m: id });
+    if (!isCurrent()) return;
     setBusy(false);
     if (r.error) return setMsg({ ok: false, text: rsvpError(r.error.message) });
     onBack();
@@ -329,9 +338,11 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
     if (feeChanged) p.fee = nf.value;
     if (!Object.keys(p).length) return setEdit(null);
     if (feeChanged && st === 'published' && !(await confirm({ title: tr('Изменить сумму взноса?'), note: tr('Сумма изменится у неоплативших. У оплативших и со скидкой она останется прежней.'), confirmLabel: tr('Изменить сумму') }))) return;
+    if (!isCurrent()) return;
     setBusy(true);
     setMsg(null);
-    const r = await supabase.rpc('match_rsvp_update', { m: id, p });
+    const r = await mutate('match_rsvp_update', { m: id, p });
+    if (!isCurrent()) return;
     setBusy(false);
     if (r.error) return setMsg({ ok: false, text: rsvpError(r.error.message) });
     setEdit(null);
@@ -340,6 +351,7 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
   };
   // Состав: у события — список события, иначе игроки групп команды матча
   const fillRoster = async () => {
+    if (!isCurrent()) return;
     setBusy(true);
     setMsg(null);
     let added = 0;
@@ -347,7 +359,8 @@ export function RsvpDetail({ id, groups, onBack, note, embedded = false, onLoade
     const targets = m.tournament_id ? [null] : groups.filter(g => g.name === m.team || matchTeam(g.name) === m.team).map(g => g.id);
     if (!targets.length) { setBusy(false); return setMsg({ ok: false, text: tr('Группы этой команды не найдены. Добавьте игроков поиском ниже.') }); }
     for (const g of targets) {
-      const r = await supabase.rpc('match_rsvp_seed', g ? { m: id, p_group: g } : { m: id });
+      const r = await mutate('match_rsvp_seed', g ? { m: id, p_group: g } : { m: id });
+      if (!isCurrent()) return;
       if (r.error) { err = rsvpError(r.error.message); break; }
       added += Number(r.data ?? 0);
     }

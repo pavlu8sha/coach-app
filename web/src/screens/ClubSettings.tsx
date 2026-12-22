@@ -1,9 +1,12 @@
+import ClubColor from './ClubColor';
+import { BRAND_COLOR_KEY } from '../lib/clubColor';
+import { SettingHistory } from './SettingHistory';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
 import { useDirtyGuard } from '../nav';
 import { useEffect, useRef, useState } from 'react';
-import { useApplyGroupOrder } from '../lib/groupOrder';
-import { CHAMP_FEE_KEY, MATCH_DURATION_KEY, SETTINGS, campSignupNotifyOn, settingError, settingText, useClubSettings, type SettingDef, type SettingValues } from '../lib/clubSettings';
-import { supabase } from '../lib/supabase';
+import { useApplyGroupOrder, useRefreshGroupOrder } from '../lib/groupOrder';
+import { CAMPS_SIGNUP_NOTIFY_KEY, CHAMP_FEE_KEY, MATCH_DURATION_KEY, SETTINGS, campSignupNotifyOn, settingError, settingText, useClubSettings, type SettingDef, type SettingValues } from '../lib/clubSettings';
+import { writeSetting } from '../lib/settingWrite';
 import { Pill, SwitchRow } from '../ui/components';
 import { Loading } from './Message';
 import { tr } from '../i18n';
@@ -36,10 +39,10 @@ function Row({ def, scope = '', title, saved, clubId, resetLabel = tr('По ум
   const remove = async (okText: string) => {
     setBusy(true);
     setMsg(null);
-    const r = await supabase.from('club_settings').delete().eq('club_id', clubId).eq('key', def.key).eq('scope', scope);
+    const r = await writeSetting(clubId, def.key, scope, null);
     setBusy(false);
     if (r.error) return setMsg({ ok: false, text: tr('Не удалось вернуть значение по умолчанию.') });
-    if (def.key === 'groups.order') applyOrder(clubId, '');
+    if (def.key === 'groups.order' && !scope) applyOrder(clubId, '');
     setValue(def.def);
     setMsg({ ok: true, text: okText });
     onSaved();
@@ -51,10 +54,10 @@ function Row({ def, scope = '', title, saved, clubId, resetLabel = tr('По ум
     if (bad) return setMsg({ ok: false, text: bad });
     setBusy(true);
     setMsg(null);
-    const r = await supabase.from('club_settings').upsert({ club_id: clubId, key: def.key, scope, value: text, updated_at: new Date().toISOString() }, { onConflict: 'club_id,key,scope' });
+    const r = await writeSetting(clubId, def.key, scope, text);
     setBusy(false);
     if (r.error) return setMsg({ ok: false, text: tr('Не удалось сохранить. Проверьте, что вы вошли как администратор.') });
-    if (def.key === 'groups.order') applyOrder(clubId, text);
+    if (def.key === 'groups.order' && !scope) applyOrder(clubId, text);
     setValue(text);
     setMsg({ ok: true, text: tr('Сохранено.') });
     onSaved();
@@ -101,10 +104,7 @@ function FlagRow({ def, savedOn, inherited, clubId, onSaved }: { def: SettingDef
     setBusy(true);
     setMsg(null);
     try {
-      const r = await supabase.from('club_settings').upsert(
-        { club_id: clubId, key: def.key, scope: '', value: next ? 'on' : 'off', updated_at: new Date().toISOString() },
-        { onConflict: 'club_id,key,scope' },
-      );
+      const r = await writeSetting(clubId, def.key, '', next ? 'on' : 'off');
       if (r.error) return setMsg({ ok: false, text: failText });
       setChecked(next);
       setMsg({ ok: true, text: next ? tr('Включено.') : tr('Выключено.') });
@@ -150,7 +150,7 @@ function TeamValues({ settingKey, labels, clubId, teams, onSaved }: { settingKey
     if (bad || fee.trim() === '') return setMsg({ ok: false, text: bad ?? tr('Нужно число.') });
     setBusy(true);
     setMsg(null);
-    const r = await supabase.from('club_settings').upsert({ club_id: clubId, key: settingKey, scope: t, value: fee.trim(), updated_at: new Date().toISOString() }, { onConflict: 'club_id,key,scope' });
+    const r = await writeSetting(clubId, settingKey, t, fee.trim());
     setBusy(false);
     if (r.error) return setMsg({ ok: false, text: tr('Не удалось сохранить.') });
     setTeam('');
@@ -177,33 +177,44 @@ function TeamValues({ settingKey, labels, clubId, teams, onSaved }: { settingKey
 
 export default function ClubSettings() {
   const s = useClubSettings(undefined, true);
-  const order = s.values['groups.order'];
-  const applyOrder = useApplyGroupOrder();
-  useEffect(() => {
-    if (s.loaded && !s.error && s.clubId) applyOrder(s.clubId, order ?? '');
-  }, [s.loaded, s.error, s.clubId, order, applyOrder]);
+  const [historyVersion, setHistoryVersion] = useState(0);
+  const saved = () => {
+    setHistoryVersion(v => v + 1);
+    s.reload();
+  };
+  const refreshOrder = useRefreshGroupOrder();
+  useEffect(() => { refreshOrder(); }, [refreshOrder]);
   if (!s.loaded) return <Loading title={tr('Настройки клуба')} />;
   if (s.error) return (
     <main className="page">
       <p role="alert" className="error">{tr('Не удалось прочитать настройки клуба.')}</p>
-      <button type="button" className="ks-btn" onClick={s.reload}>{tr('Повторить')}</button>
+      <button type="button" className="ks-btn" onClick={() => { s.reload(); refreshOrder(); }}>{tr('Повторить')}</button>
     </main>
   );
   if (!s.clubId) return <main className="page"><p className="error">{tr('Клуб не найден.')}</p></main>;
-  const groups = [...new Set(SETTINGS.map(x => x.group))];
+  const general = SETTINGS.filter(d => d.key !== CAMPS_SIGNUP_NOTIFY_KEY);
+  const groups = [...new Set(general.map(x => x.group))];
+  const campSignup = SETTINGS.find(d => d.key === CAMPS_SIGNUP_NOTIFY_KEY)!;
   const values: SettingValues = s.values;
   return (
     <main className="page">
       <h1>{tr('Настройки клуба')}</h1>
       <p className="muted" style={{ marginBottom: 12 }}>{tr('Общие значения для всего приложения. Цены, расписание и реквизиты оплаты правятся в своих разделах.')}</p>
+      <SettingHistory club={s.clubId} version={historyVersion} />
+      <ClubColor clubId={s.clubId} saved={values[BRAND_COLOR_KEY]} onSaved={saved} />
+      <section aria-labelledby="club-notifications-title">
+        <h2 id="club-notifications-title" className="ks-section-title">{tr('Уведомления')}</h2>
+        <h3 className="muted">{tr('Кэмпы')}</h3>
+        <FlagRow def={campSignup} savedOn={campSignupNotifyOn(values)} inherited={values[campSignup.key] === undefined} clubId={s.clubId} onSaved={saved} />
+      </section>
       {groups.map(g => (
         <section key={g}>
           <h3 className="ks-section-title">{g}</h3>
-          {SETTINGS.filter(x => x.group === g).map(d => d.kind === 'flag'
-            ? <FlagRow key={d.key} def={d} savedOn={campSignupNotifyOn(values)} inherited={values[d.key] === undefined} clubId={s.clubId!} onSaved={s.reload} />
-            : <Row key={d.key} def={d} saved={values[d.key]} clubId={s.clubId!} onSaved={s.reload} />)}
-          {g === 'Матчи' && <TeamValues settingKey={CHAMP_FEE_KEY} labels={FEE_LABELS} clubId={s.clubId!} teams={s.scoped[CHAMP_FEE_KEY] ?? {}} onSaved={s.reload} />}
-          {g === 'Матчи' && <TeamValues settingKey={MATCH_DURATION_KEY} labels={DURATION_LABELS} clubId={s.clubId!} teams={s.scoped[MATCH_DURATION_KEY] ?? {}} onSaved={s.reload} />}
+          {general.filter(x => x.group === g).map(d => d.kind === 'flag'
+            ? <FlagRow key={d.key} def={d} savedOn={campSignupNotifyOn(values)} inherited={values[d.key] === undefined} clubId={s.clubId!} onSaved={saved} />
+            : <Row key={d.key} def={d} saved={values[d.key]} clubId={s.clubId!} onSaved={saved} />)}
+          {g === 'Матчи' && <TeamValues settingKey={CHAMP_FEE_KEY} labels={FEE_LABELS} clubId={s.clubId!} teams={s.scoped[CHAMP_FEE_KEY] ?? {}} onSaved={saved} />}
+          {g === 'Матчи' && <TeamValues settingKey={MATCH_DURATION_KEY} labels={DURATION_LABELS} clubId={s.clubId!} teams={s.scoped[MATCH_DURATION_KEY] ?? {}} onSaved={saved} />}
         </section>
       ))}
       <p className="muted">{tr('Сейчас в «Экипировке»:')} {(() => { const pct = settingText(values, 'equip.discPct'); return pct === '0' ? tr('скидки нет') : tr('скидка {pct}% на новый заказ, если набор собран по правилам выше', { pct }); })()}.</p>
