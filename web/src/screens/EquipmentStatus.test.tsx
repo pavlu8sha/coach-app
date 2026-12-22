@@ -73,13 +73,13 @@ describe('Экипировка: статусы заказов (#240)', () => {
     fake.db.clubs = [{ id: 'c1' }];
     fake.db.club_settings = [{ club_id: 'c1', key: 'equipment.required_text', scope: '', value: 'Старый текст' }];
     render(<Equipment />);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Текст' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Текст' }));
     const ta = await screen.findByLabelText('Требование к форме');
     await waitFor(() => expect(ta).toHaveValue('Старый текст'));
     fireEvent.change(ta, { target: { value: 'Новый текст' } });
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
-    await waitFor(() => expect(fake.writes('club_settings', 'upsert')).toEqual([
-      { club_id: 'c1', key: 'equipment.required_text', scope: '', value: 'Новый текст', updated_at: expect.any(String) },
+    await waitFor(() => expect(fake.rpcCalls('club_setting_write')).toEqual([
+      { expected_club: 'c1', setting_key: 'equipment.required_text', setting_scope: '', setting_value: 'Новый текст' },
     ]));
   });
 
@@ -87,7 +87,7 @@ describe('Экипировка: статусы заказов (#240)', () => {
     fake.db.clubs = [{ id: 'c1' }];
     fake.db.club_settings = [];
     render(<Equipment />);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Текст' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Текст' }));
     await waitFor(() => expect(screen.getByLabelText('Требование к форме')).toHaveValue(EQUIPMENT_REQUIRED_TEXT));
   });
 

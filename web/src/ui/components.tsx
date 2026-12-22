@@ -64,12 +64,27 @@ export function ListRow(props: { title: string; sub?: ReactNode[]; avatar?: stri
   );
 }
 
-/** Сегментный переключатель (вкладки). */
-export function Segmented<T extends string>(props: { value: T; items: { value: T; label: string }[]; onChange: (v: T) => void; label: string; wrap?: boolean; row?: boolean; disabled?: boolean }) {
+/** Сегментный переключатель: legacy-вкладки или явно выбранная группа кнопок-фильтров. */
+export function Segmented<T extends string>(props: {
+  value: T;
+  // Команда перехода в ряду фильтров не имеет состояния «нажато».
+  items: { value: T; label: string; action?: boolean }[];
+  onChange: (v: T) => void;
+  label: string;
+  mode?: 'tabs' | 'filter';
+  wrap?: boolean;
+  row?: boolean;
+  disabled?: boolean;
+}) {
+  const filter = props.mode === 'filter';
   return (
-    <div className={props.row ? 'ks-seg row' : props.items.length > 4 || props.wrap ? 'ks-seg many' : props.items.length === 4 ? 'ks-seg quad' : props.items.length === 2 ? 'ks-seg pair' : 'ks-seg'} role="tablist" aria-label={props.label}>
+    <div className={props.row ? 'ks-seg row' : props.items.length > 4 || props.wrap ? 'ks-seg many' : props.items.length === 4 ? 'ks-seg quad' : props.items.length === 2 ? 'ks-seg pair' : 'ks-seg'} role={filter ? 'group' : 'tablist'} aria-label={props.label}>
       {props.items.map(it => (
-        <button key={it.value} type="button" role="tab" aria-selected={it.value === props.value} disabled={props.disabled} onClick={() => props.onChange(it.value)}>
+        <button key={it.value} type="button"
+          role={filter ? undefined : 'tab'}
+          aria-selected={filter ? undefined : it.value === props.value}
+          aria-pressed={filter && !it.action ? it.value === props.value : undefined}
+          disabled={props.disabled} onClick={() => props.onChange(it.value)}>
           {it.label}
         </button>
       ))}
@@ -295,6 +310,12 @@ const NAV_ICONS = {
       <path d="M2 21a7 7 0 0 1 14 0M19 8v6M16 11h6" />
     </>
   ),
+  'user-minus': (
+    <>
+      <circle cx="9" cy="8" r="4" />
+      <path d="M2 21a7 7 0 0 1 14 0M16 11h6" />
+    </>
+  ),
   star: <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z" />,
   'user-round-cog': (
     <>
@@ -369,12 +390,13 @@ export function NavSvg(props: { icon: NavIcon; size?: number; className?: string
   );
 }
 
-export function BottomNav<T extends string>(props: { value: T; items: { value: T; label: string; icon: NavIcon; ariaLabel?: string }[]; onChange: (v: T) => void; label: string }) {
+export function BottomNav<T extends string>(props: { value: T; items: { value: T; label: string; icon: NavIcon; ariaLabel?: string }[]; onChange: (v: T) => void; onReselect?: () => void; label: string; typing?: boolean }) {
+  // #1328: пока в поле открыта клавиатура, на телефоне меню прячется (CSS), чтобы не закрывать поле и не ловить касания.
   return (
-    <nav className="ks-bottomnav" aria-label={props.label}>
+    <nav className={props.typing ? 'ks-bottomnav is-typing' : 'ks-bottomnav'} aria-label={props.label}>
       <div>
         {props.items.map(it => (
-          <button key={it.value} type="button" aria-label={it.ariaLabel} aria-current={it.value === props.value ? 'page' : undefined} onClick={() => (it.value === props.value ? props.onChange(it.value) : dirtyGuard.leave(() => props.onChange(it.value)))}>
+          <button key={it.value} type="button" aria-label={it.ariaLabel} aria-current={it.value === props.value ? 'page' : undefined} onClick={() => (it.value === props.value ? (props.onReselect ? props.onReselect() : props.onChange(it.value)) : dirtyGuard.leave(() => props.onChange(it.value)))}>
             <NavSvg icon={it.icon} />
             <span>{it.label}</span>
           </button>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CONSENT } from '../lib/consent';
-import { useNav, useSubEntry } from '../nav';
+import { useNav, useNavState, useSubEntry } from '../nav';
 import Privacy from './Privacy';
 import { supabase } from '../lib/supabase';
 import { userError } from '../lib/userError';
@@ -37,7 +37,7 @@ const linkError = (e: unknown) => userError(e, linkKnown);
 
 // Родитель ищет ребенка по имени, выбирает его, соглашается и отправляет запрос; связь создает администратор.
 export default function Link({ onApproved, onOpenStatus }: { onApproved?: () => void; onOpenStatus?: () => void }) {
-  const [q, setQ] = useState('');
+  const [localQuery, setLocalQuery] = useState('');
   const [found, setFound] = useState<Found[] | null>(null);
   const [reqs, setReqs] = useState<Req[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -45,6 +45,10 @@ export default function Link({ onApproved, onOpenStatus }: { onApproved?: () => 
   const [agreed, setAgreed] = useState(false);
   const [staleSent, setStaleSent] = useState(false); // запрос отправлен, а список статусов обновить не удалось (#761)
   const nav = useNav();
+  const linkIndex = nav.entries.findIndex(e => e.screen === 'hm.link');
+  // Только текст поиска и только в памяти существующей записи. Результат, выбор и согласие не переносим.
+  const [linkQuery, setLinkQuery] = useNavState('lk.query', '', { entry: linkIndex });
+  const [q, setQ] = linkIndex >= 0 ? [linkQuery, setLinkQuery] : [localQuery, setLocalQuery];
   const policy = Boolean(useSubEntry('policy')); // политика — запись стека: список и согласие остаются
   const [selected, setSelected] = useState<string | null>(null);
   const notified = useRef(false); // «подтверждено» сообщаем родителю экрана один раз, иначе обновление зацикливается

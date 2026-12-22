@@ -44,7 +44,7 @@ export function dueTitle(r: DueRow): string {
   }
 }
 
-// location остается местом услуги; домашний филиал определяется только по текущей группе.
+// location остается местом услуги; филиал определяется только по текущей группе.
 const branchOfRow = (r: DueRow) => branchOf(r.home_location) ?? NO_BRANCH;
 const groupOfRow = (r: DueRow) => r.group_name ?? NO_GROUP;
 
@@ -54,6 +54,29 @@ export function totalsByKind(rows: DueRow[]): { kind: string; debt: number; play
     const xs = rows.filter(r => r.kind === k);
     return { kind: k as string, debt: xs.reduce((s, r) => s + r.debt, 0), players: new Set(xs.map(r => r.player_id)).size };
   }).filter(x => x.debt > 0);
+}
+
+/** Проверяем полный снимок; отсутствие/частичный ответ не равны нулю долгов. */
+function readReport(value: unknown): DueRow[] {
+  if (!value || typeof value !== 'object') throw new Error('invalid report');
+  const { count, rows } = value as { count?: unknown; rows?: unknown };
+  if (!Array.isArray(rows) || typeof count !== 'number' || !Number.isSafeInteger(count) || count !== rows.length) throw new Error('incomplete report');
+  const keys = new Set<string>();
+  const identity = new Map<string, string>();
+  const nullableText = (x: unknown) => x === null || typeof x === 'string';
+  return rows.map(r => {
+    if (!r || typeof r.player_id !== 'string' || !r.player_id || typeof r.full_name !== 'string' || typeof r.player_status !== 'string' ||
+        typeof r.kind !== 'string' || !KINDS.some(k => k === r.kind) || typeof r.ref_id !== 'string' || !r.ref_id || !nullableText(r.group_name) || !nullableText(r.location) ||
+        !nullableText(r.home_location) || !nullableText(r.detail) || !nullableText(r.extra) || !nullableText(r.on_date) ||
+        ![r.due, r.paid, r.debt].every(n => (typeof n === 'number' || typeof n === 'string' && n.trim() !== '') && Number.isFinite(Number(n))) ||
+        Number(r.debt) <= 0) throw new Error('invalid report row');
+    const key = JSON.stringify([r.player_id, r.kind, r.ref_id]);
+    const player = JSON.stringify([r.full_name, r.player_status, r.group_name, r.home_location]);
+    if (keys.has(key) || identity.has(r.player_id) && identity.get(r.player_id) !== player) throw new Error('inconsistent report');
+    keys.add(key);
+    identity.set(r.player_id, player);
+    return { ...r, due: Number(r.due), paid: Number(r.paid), debt: Number(r.debt) };
+  });
 }
 
 // «Все долги»: все открытые долги клуба по всем направлениям в одном месте (#269, решение владельца 01.12.2026; docs/CLUB_DUES_ACCEPTANCE.md).
@@ -72,11 +95,16 @@ export default function AllDebts() {
   useEffect(() => {
     let live = true;
     void (async () => {
-      const r = await supabase.rpc('club_dues_home_branch');
-      if (!live) return;
-      // ошибка загрузки — не «долгов нет»: показываем ошибку и повтор (#701)
-      if (r.error) return setError(r.error.message.includes('Could not find the function') ? tr('Филиалы в сводке долгов еще не настроены (миграция 0327).') : errMsg(r.error));
-      setRows(((r.data ?? []) as DueRow[]).map(x => ({ ...x, due: Number(x.due), paid: Number(x.paid), debt: Number(x.debt) })));
+      try {
+        const r = await supabase.rpc('club_dues_home_branch');
+        if (!live) return;
+        // Без 0327 не используем старый неполный ответ.
+        if (r.error) return setError(r.error.code === 'PGRST202' || r.error.message.includes('Could not find the function')
+          ? tr('Филиалы в сводке долгов еще не настроены (миграция 0327).') : errMsg(r.error));
+        setRows(readReport(r.data));
+      } catch (e) {
+        if (live) setError(errMsg(e));
+      }
     })();
     return () => { live = false; };
   }, [reload]);
@@ -142,7 +170,7 @@ export default function AllDebts() {
               </div>
               <div className="ks-muted" style={{ fontSize: 13 }}>
                 {[p.group ?? tr('Без группы'), p.branch === NO_BRANCH ? tr('Не определен') : p.branch, tr('позиций: {n}', { n: p.items.length })].join(' · ')}
-                {p.status !== 'active' && <> <Pill tone={statusTone(p.status)}>{tr(statusLabel(p.status))}</Pill></>}
+                {p.status !== 'active' && <> <Pill tone={statusTone(p.status)}>{statusLabel(p.status)}</Pill></>}
               </div>
               <button type="button" className="ks-btn secondary sm" style={{ marginTop: 8 }} aria-expanded={open === p.id} onClick={() => setOpen(open === p.id ? null : p.id)}>
                 {open === p.id ? tr('Свернуть') : tr('Подробнее')}

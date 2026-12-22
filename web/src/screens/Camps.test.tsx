@@ -39,7 +39,7 @@ describe('«Сборы»', () => {
     render(<Camps />);
     fireEvent.click(await screen.findByText('Зимний лагерь'));
     fireEvent.click(await screen.findByRole('tab', { name: 'Список' }));
-    const text = (screen.getByLabelText('Список') as HTMLTextAreaElement).value;
+    const text = (screen.getByRole('textbox', { name: 'Список' }) as HTMLTextAreaElement).value;
     expect(text).toBe('U9\n1 — Иванов Петр — № —\n2 — Сидоров Ян — № —');
   });
 
@@ -49,7 +49,7 @@ describe('«Сборы»', () => {
       render(<Camps />);
       fireEvent.click(await screen.findByText('Зимний лагерь'));
       fireEvent.click(await screen.findByRole('tab', { name: 'Список' }));
-      return (screen.getByLabelText('Список') as HTMLTextAreaElement).value;
+      return (screen.getByRole('textbox', { name: 'Список' }) as HTMLTextAreaElement).value;
     };
 
     it('Н1.1-Н1.4: действующий номер выводится как №N, без номера и у гостя прочерк, порядковый номер отдельно', async () => {
@@ -58,6 +58,30 @@ describe('«Сборы»', () => {
       parts[0].players.player_profiles = { jersey_number: 7, jersey_team: playerTeam('U9-A'), jersey_season_start: season() };
       parts.push({ id: 'cp4', camp_id: 'c1', player_id: null, guest_name: 'Гость Алекс', tariff_id: 't1', amount: 850, tshirt_size: null, comment: null, status: 'registered', players: null, camp_tariffs: { name: 'Футболист' }, camp_payments: [] });
       expect(await openList()).toBe('Гости\n1 — Гость Алекс — № —\n\nU9\n1 — Иванов Петр — №7\n2 — Сидоров Ян — № —');
+    });
+
+    it('показывает актуальный номер рядом с именем участника в обоих порядках, не меняя сводку оплаты и список', async () => {
+      seed();
+      const parts = fake.db.camp_participants as Array<Record<string, any>>;
+      const longName = 'Иванов Петр Оченьдлиннаяфамилия';
+      parts[0].players.full_name = longName;
+      parts[0].players.player_profiles = { jersey_number: 7, jersey_team: playerTeam('U9-A'), jersey_season_start: season() };
+      parts[2].players.player_profiles = { jersey_number: 4, jersey_team: playerTeam('U11'), jersey_season_start: '2001-09-01' };
+      parts.push({ id: 'cp4', camp_id: 'c1', player_id: null, guest_name: 'Гость Алекс', tariff_id: 't1', amount: 850, status: 'registered', players: null, camp_tariffs: { name: 'Футболист' }, camp_payments: [] });
+
+      render(<Camps />);
+      fireEvent.click(await screen.findByText('Зимний лагерь'));
+      for (const order of ['По группам', 'Сначала новые', 'Сначала старые']) {
+        fireEvent.click(await screen.findByRole('button', { name: order }));
+        expect(await screen.findByText(longName + ' · №7')).toBeInTheDocument();
+        expect(screen.getByText('Сидоров Ян', { selector: '.ks-row-title' })).toBeInTheDocument();
+        expect(screen.getByText('Гость Алекс', { selector: '.ks-row-title' })).toBeInTheDocument();
+        expect(screen.queryByText(/№(?:0|4)\b/)).toBeNull();
+        expect(screen.getAllByText('100 ₾ из 850 ₾').length).toBeGreaterThan(0);
+      }
+      fireEvent.click(screen.getByRole('tab', { name: 'Список' }));
+      const text = (screen.getByRole('textbox', { name: 'Список' }) as HTMLTextAreaElement).value;
+      expect(text).toBe(`Гости\n1 — Гость Алекс — № —\n\nU9\n1 — ${longName} — №7\n2 — Сидоров Ян — № —`);
     });
 
     it('Н1.1: номер прошлого сезона или другой команды не показывается; пустое значение не 0', async () => {
@@ -93,7 +117,7 @@ describe('«Сборы»', () => {
     render(<Camps />);
     fireEvent.click(await screen.findByText('Зимний лагерь'));
     fireEvent.click(await screen.findByText('Сидоров Ян'));
-    fireEvent.click(await screen.findByRole('tab', { name: 'Оплата' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Оплата' }));
     fireEvent.change(screen.getAllByLabelText('Сумма, ₾')[0], { target: { value: '250,5' } });
     fireEvent.change(screen.getByLabelText(/^Способ/), { target: { value: 'Наличные' } });
     fireEvent.click(screen.getByRole('button', { name: 'Записать платеж' }));
@@ -112,7 +136,7 @@ describe('«Сборы»', () => {
     render(<Camps />);
     fireEvent.click(await screen.findByText('Зимний лагерь'));
     fireEvent.click(await screen.findByText('Сидоров Ян'));
-    fireEvent.click(await screen.findByRole('tab', { name: 'Оплата' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Оплата' }));
     const submit = async () => {
       fireEvent.change(screen.getAllByLabelText('Сумма, ₾')[0], { target: { value: '100' } });
       fireEvent.change(screen.getByLabelText(/^Способ/), { target: { value: 'Наличные' } });
@@ -140,7 +164,7 @@ describe('«Сборы»', () => {
     render(<Camps />);
     fireEvent.click(await screen.findByText('Зимний лагерь'));
     fireEvent.click(await screen.findByText('Сидоров Ян'));
-    fireEvent.click(await screen.findByRole('tab', { name: 'Оплата' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Оплата' }));
     fireEvent.change(screen.getAllByLabelText('Сумма, ₾')[0], { target: { value: '100' } });
     fireEvent.change(screen.getByLabelText(/^Способ/), { target: { value: 'Наличные' } });
     fireEvent.click(screen.getByRole('button', { name: 'Записать платеж' }));
@@ -328,7 +352,7 @@ describe('«Сборы»: требует внимания (условия 66-67)
     expect(within(box).getByText('внесено 0 ₾ из 100 ₾ · срок брони 01.01.2020')).toBeInTheDocument();
     expect(within(box).queryByText('Иванов Петр')).toBeNull();
     fireEvent.click(within(box).getByText('Сидоров Ян'));
-    expect(await screen.findByRole('tab', { name: 'Оплата' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Оплата' })).toBeInTheDocument();
   });
 
   it('срок брони не прошел и отмен с деньгами нет: блока нет', async () => {
@@ -377,12 +401,12 @@ describe('«Сборы»: дата записи участника (#989, Д1-Д
       await screen.findByText(/запись 05\.12\.2026 14:30/);
       const names = () => screen.getAllByText(/^(Иванов Петр|Сидоров Ян|Отказался)$/).map(e => e.textContent);
       expect(document.querySelector('details.ks-group')).not.toBeNull();
-      fireEvent.click(screen.getByRole('tab', { name: 'Сначала новые' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Сначала новые' }));
       expect(document.querySelector('details.ks-group')).toBeNull();
       expect(names()).toEqual(['Сидоров Ян', 'Иванов Петр', 'Отказался']);
-      fireEvent.click(screen.getByRole('tab', { name: 'Сначала старые' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Сначала старые' }));
       expect(names()).toEqual(['Иванов Петр', 'Сидоров Ян', 'Отказался']);
-      fireEvent.click(screen.getByRole('tab', { name: 'По группам' }));
+      fireEvent.click(screen.getByRole('button', { name: 'По группам' }));
       expect(document.querySelector('details.ks-group')).not.toBeNull();
     });
 

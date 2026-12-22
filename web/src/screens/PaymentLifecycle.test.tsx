@@ -1,9 +1,13 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { CashTestScope } from '../test/cashScope';
+import { fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { fake } from '../test/fakeSupabase';
 import { PlayerDues } from './CashDesk';
 import { gel } from './MonthPayments';
 import Payments from './Payments';
+
+const render = (ui: ReactNode) => rtlRender(ui, { wrapper: CashTestScope });
 
 // Регрессионные сценарии жизненного цикла платежа (задача #245). Только фиктивные данные и заглушка Supabase в памяти.
 // Что уже проверено в CashDesk / MonthPayments / AdminPayments / DebtorsActions / ParentDues, здесь не повторяется.

@@ -90,7 +90,7 @@ export default function ArticleEditor(props: {
       </label>
       <ExpandableTextarea label={tr('Текст')} rows={10} maxLength={20000} value={body} onChange={setBody} />
       <p className="ks-label">{tr('Аудитория')}</p>
-      <Segmented
+      <Segmented mode="filter"
         label={tr('Аудитория материала')}
         value={audience}
         onChange={setAudience}
@@ -101,7 +101,7 @@ export default function ArticleEditor(props: {
         ]}
       />
       <p className="ks-label">{tr('Статус')}</p>
-      <Segmented
+      <Segmented mode="filter"
         label={tr('Статус публикации')}
         value={status}
         onChange={setStatus}

@@ -12,7 +12,7 @@ afterEach(() => vi.setSystemTime(new Date(2026, 9, 15, 12, 0, 0)));
 
 const seed = () => {
   fake.db.groups = [{ id: 'g1', name: 'U9' }];
-  fake.db.prices = [{ group_id: null, kind: 'subscription', amount: 165, valid_from: '2026-09-01', valid_to: null }];
+  fake.db.prices = [{ id: 'price1', group_id: null, kind: 'subscription', amount: 165, valid_from: '2026-09-01', valid_to: null }];
   fake.db.players = [{ id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', status: 'active' }];
   fake.db.payments = [];
   fake.db.subscriptions = [];
@@ -125,4 +125,28 @@ describe('«Платежи игрока»: повтор после потери 
     expect(k1).toBe(k2);
     expect(await screen.findByText('Платеж записан.')).toBeInTheDocument();
   });
+});
+
+it('#727: месячная форма сохраняет прежний ключ даже при выборе другого филиала', async () => {
+  seed();
+  fake.rpc.payment_intake_branches = () => ['Isani', 'Ortachala'];
+  fake.rpc.payment_add_at_branch = () => ({ error: { message: 'Failed to fetch' } });
+  render(<MonthPayments />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Внести платеж' }));
+  fireEvent.change(screen.getByLabelText(/Сумма/), { target: { value: '65' } });
+  fireEvent.change(screen.getByLabelText(/^Способ/), { target: { value: 'Наличные' } });
+  const branch = await screen.findByLabelText('Филиал приема');
+  fireEvent.click(screen.getByRole('button', { name: 'Записать платеж' }));
+  expect(await screen.findByText('Выберите филиал приема платежа.', { selector: '.error' })).toBeInTheDocument();
+  expect(fake.rpcCalls('payment_add_at_branch')).toHaveLength(0);
+  fireEvent.change(branch, { target: { value: 'Isani' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Записать платеж' }));
+  expect(await screen.findByText(/Нет связи/)).toBeInTheDocument();
+  fireEvent.change(branch, { target: { value: 'Ortachala' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Записать платеж' }));
+  await waitFor(() => expect(fake.rpcCalls('payment_add_at_branch')).toHaveLength(2));
+  const [first, retry] = fake.rpcCalls('payment_add_at_branch');
+  expect(first.branch).toBe('Isani');
+  expect(retry.branch).toBe('Ortachala');
+  expect(retry.req).toBe(first.req);
 });

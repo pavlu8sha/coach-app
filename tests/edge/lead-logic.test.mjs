@@ -19,6 +19,8 @@ test('кнопка «Хочу в KickStart» добавляется только
 test('«Хочу»: сначала согласие, черновик на шаге consent с именем родителя', () => {
   const r = leadStep(cb('want'), null, Y);
   assert.equal(r.calls[1].body.text, CONSENT);
+  assert.match(CONSENT, /^Чтобы записать ребёнка в клуб, нам нужны: имя ребёнка, год его рождения и ваш телефон\./);
+  assert.deepEqual(r.calls[1].body.reply_markup.inline_keyboard.flat().map(x => x.callback_data), ['lead_yes', 'lead_cancel']);
   assert.equal(r.draft.step, 'consent');
   assert.equal(r.draft.parent_name, 'Анна Петрова');
   assert.equal(r.draft.username, 'anna');
@@ -29,6 +31,15 @@ test('без согласия данные не принимаются: текс
   const r = leadStep(msg('Иван Петров'), { step: 'consent' }, Y);
   assert.equal(r.draft.step, 'consent');
   assert.match(r.calls[0].body.text, /Отправить|Отмена/);
+});
+
+test('подсказка и повтор после неверного имени предлагают латиницу без запрета кириллицы', () => {
+  const initial = leadStep(cb('lead_yes'), { step: 'consent' }, Y);
+  assert.match(initial.calls[1].body.text, /имя и фамилию ребёнка латиницей.*Ivan Petrov/);
+  const retry = leadStep(msg('123'), initial.draft, Y);
+  assert.match(retry.calls[0].body.text, /имя и фамилию ребёнка латиницей.*Ivan Petrov/);
+  assert.equal(retry.calls[0].body.reply_markup.inline_keyboard[0][0].callback_data, 'lead_cancel');
+  assert.equal(leadStep(msg('Иван Петров'), initial.draft, Y).draft.child_name, 'Иван Петров');
 });
 
 test('полный путь: согласие → имя → год → телефон → подтверждение → заявка', () => {
@@ -75,4 +86,19 @@ test('кнопка отправки без подтверждённого чер
 test('группы и чужие кнопки не относятся к диалогу', () => {
   assert.equal(leadStep({ message: { chat: { id: 1, type: 'group' }, text: 'hi' } }, { step: 'child' }, Y), null);
   assert.equal(leadStep(cb('next'), null, Y), null);
+});
+
+test('/trial reuses want consent and leaves an in-progress application untouched', () => {
+  const command = leadStep(msg('/trial'), null, Y);
+  assert.deepEqual(command.calls, leadStep(cb('want'), null, Y).calls.slice(1));
+  assert.equal(command.draft.step, 'consent');
+  assert.equal(command.submit, undefined);
+  const pending = { step: 'phone', child_name: 'Ivan Petrov', birth_year: 2017 };
+  const repeat = leadStep(msg('/trial'), pending, Y);
+  assert.equal(repeat.keepDraft, true);
+  assert.equal(repeat.draft, pending);
+  assert.equal(repeat.submit, undefined);
+  assert.equal(leadStep(msg('/trial', { chat: { id: 99, type: 'private' } }), null, Y), null);
+  assert.equal(leadStep(msg('/trial@other_bot'), null, Y), null);
+  assert.equal(leadStep(msg('/trial', { chat: { id: 7, type: 'group' } }), null, Y), null);
 });
