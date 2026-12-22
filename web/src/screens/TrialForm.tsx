@@ -108,7 +108,7 @@ export default function TrialForm({ startOpen = false, journey = false, restartF
       if (r.error) return setError(err(r.error));
       if (ticket && r.data?.closed) {
         ticket.settle();
-        setError(tr('Эта заявка уже закрыта. Откройте «Пробные тренировки» и подайте новую заявку.'));
+        setError(tr('Эта заявка уже закрыта. Откройте «Мои заявки» и подайте новую заявку.'));
         return;
       }
       ticket?.settle();
@@ -134,8 +134,9 @@ export default function TrialForm({ startOpen = false, journey = false, restartF
           <p className="muted">{tr('Администратор подберет группу и предложит время. Отправка заявки не бронирует место.')}</p>
           <label className="field">{tr('Имя и фамилия ребенка')}
             <input value={child} onChange={e => setChild(e.target.value)} maxLength={80} autoComplete="off"
-              aria-invalid={!!child && !childOK} />
+              aria-invalid={!!child && !childOK} aria-describedby="trial-latin-name" />
           </label>
+          <small id="trial-latin-name" className="muted">{tr('Напишите имя и фамилию ребенка латиницей, как в документе, если он есть.')}</small>
           {child && !childOK && <small className="error">{tr('Укажите имя и фамилию ребенка.')}</small>}
           <label className="field">{tr('Год рождения ребенка')}
             <input value={year} onChange={e => setYear(e.target.value.replace(/\D/g, '').slice(0, 4))}

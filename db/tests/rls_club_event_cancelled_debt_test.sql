@@ -36,12 +36,16 @@ select is(pg_temp.fin(),'{"counted":240,"debt":150,"overpay":10}'::jsonb,'initia
 select pg_temp.actor('parent');
 select is((select debt from public.parent_dues() where kind='club_event'),50::numeric,'guardian sees real partial balance before cancellation');
 select is((select debt from public.parent_dues_with_payment_status() where kind='club_event'),50::numeric,'annotated parent balance agrees');
+select throws_ok($$select pg_temp.fin()$$,'42501','forbidden','parent cannot read staff finance totals');
+select throws_ok($$select pg_temp.part('partial')$$,'42501','forbidden','parent cannot read staff participant list');
+select throws_ok($$select public.club_event_pay(pg_temp.id('event'),pg_temp.id('partial'),1,'Перевод',null,pg_temp.id('parentpay'))$$,'42501','forbidden','parent cannot write a receipt');
 select pg_temp.actor('staff');
 select public.club_event_participant_cancel(pg_temp.id('reg'||k)) from unnest(array['partial','full','over']) k;
 select is((pg_temp.part('partial')->>'debt')::numeric,0::numeric,'partial charge no longer collectible on cancellation');
 select is((pg_temp.part('partial')->>'price')::numeric,80::numeric,'historical individual price survives');
 select is((pg_temp.part('partial')->>'counted')::numeric,30::numeric,'received money remains');
-select is(pg_temp.part('full')->>'pay_state','cancelled','full payment history is not a current bill');
+select is(pg_temp.part('full')->>'pay_state','paid','full receipt retains its historical state');
+select is((pg_temp.part('full')->>'obligation_cancelled')::boolean,true,'full payment history is not a current bill');
 select is((pg_temp.part('over')->>'overpay')::numeric,10::numeric,'original overpayment retained, not inflated by setting price to zero');
 select is(pg_temp.fin(),'{"counted":240,"debt":100,"overpay":10}'::jsonb,'only the active unpaid participant contributes to event debt');
 select is((select count(*)::int from public.club_dues() where kind='club_event'),1,'admin consolidated bill has only the active debtor');
@@ -59,7 +63,8 @@ select is((pg_temp.part('partial')->>'debt')::numeric,50::numeric,'restoring the
 select public.club_event_set_status(pg_temp.id('event'),'cancelled');
 select is(pg_temp.fin(),'{"counted":240,"debt":0,"overpay":10}'::jsonb,'whole event cancellation clears all balances but not receipts');
 select is((pg_temp.part('unpaid')->>'debt')::numeric,0::numeric,'unpaid active participant owes nothing after event cancellation');
-select is(pg_temp.part('unpaid')->>'pay_state','cancelled','unpaid is not paid');
+select is(pg_temp.part('unpaid')->>'pay_state','debt','historical unpaid state is not falsely paid');
+select is((pg_temp.part('unpaid')->>'obligation_cancelled')::boolean,true,'unpaid obligation is cancelled');
 select is((select count(*)::int from public.club_dues() where kind='club_event'),0,'no admin bill for cancelled event');
 select is((public.club_event_pay(pg_temp.id('event'),pg_temp.id('partial'),30,'Перевод',null,pg_temp.id('paypartial'))->>'debt')::numeric,
   0::numeric,'payment replay respects cancellation of entire event');
@@ -81,6 +86,7 @@ select public.club_event_participant_cancel(pg_temp.id('regunpaid'));
 select public.club_event_set_status(pg_temp.id('event'),'active');
 select is((pg_temp.part('unpaid')->>'debt')::numeric,0::numeric,'reactivating the event does not restore a cancelled participant');
 select is((pg_temp.part('partial')->>'debt')::numeric,50::numeric,'active partial registration regains only the unpaid remainder');
+select is((pg_temp.part('partial')->>'obligation_cancelled')::boolean,false,'reactivation restores collectibility only for active participant');
 select public.club_event_participant_restore(pg_temp.id('regunpaid'));
 select public.club_event_set_status(pg_temp.id('event'),'finished');
 select is(pg_temp.fin(),'{"counted":240,"debt":150,"overpay":10}'::jsonb,'finished is not cancelled');

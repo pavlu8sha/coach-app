@@ -1,7 +1,7 @@
 // «Мероприятия», этап 4 (Issue #677): тесты от условий UI1–UI19 из docs/CLUB_EVENTS_ACCEPTANCE.md.
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fake } from '../test/fakeSupabase';
+import { fake, supabase } from '../test/fakeSupabase';
 import { DEFAULT_BAR, SECTIONS, parseBar } from '../lib/adminMenu';
 import { restorableEntry } from '../nav/restore';
 import ClubEvents from './ClubEvents';
@@ -9,7 +9,7 @@ import ClubEvents from './ClubEvents';
 const ev = (o: Record<string, unknown>) => ({
   id: 'e1', name: 'Турнир Осень', description: null, starts_on: '2026-12-20', starts_time: null, place: 'Стадион', base_price: 100, signup_deadline: null,
   capacity: 10, status: 'active', active_count: 3, free_places: 7, over_limit: false, club_wide: true, group_ids: [], group_names: [],
-  finance: { counted: 290, debt: 100, overpay: 50 }, ...o,
+  finance: { counted: 290, debt: 160, overpay: 50 }, ...o,
 });
 const part = (o: Record<string, unknown>) => ({
   id: 'pt1', player_id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', group_name: 'U9-A', player_status: 'active', status: 'active', base_price: 100, individual_price: null,
@@ -28,7 +28,7 @@ const PARTS = [
   part({}),
   part({ id: 'pt2', player_id: 'p2', full_name: 'Петров Сергей', counted: 150, debt: 0, overpay: 50, pay_state: 'overpaid' }),
   part({ id: 'pt3', player_id: 'p3', full_name: 'Сидоров Ян', counted: 100, debt: 0, pay_state: 'paid', not_in_group: true }),
-  part({ id: 'pt4', player_id: 'p4', full_name: 'Отмененный Олег', status: 'cancelled', counted: 40, debt: 0, pay_state: 'cancelled' }),
+  part({ id: 'pt4', player_id: 'p4', full_name: 'Отмененный Олег', status: 'cancelled', counted: 40, debt: 60, pay_state: 'debt' }),
 ];
 const open = async (name = 'Турнир Осень') => { render(<ClubEvents />); fireEvent.click(await screen.findByText(name)); await screen.findByRole('tab', { name: 'Участники' }); };
 const menuBtn = () => screen.getByRole('button', { name: 'Действия с мероприятием' });
@@ -339,7 +339,10 @@ describe('карточка участника', () => {
 
   it('UI14: после платежа с переплатой показана строка «Переплата X ₾»', async () => {
     seed(ev({}), PARTS);
-    fake.rpc.club_event_pay = () => ({ applied: true, payment_id: 'x', price: 100, counted: 130, debt: 0, overpay: 30, overpay_added: 30 });
+    fake.rpc.club_event_pay = () => {
+      fake.rpc.club_event_participants_list = () => [part({ counted: 130, debt: 0, overpay: 30, pay_state: 'overpaid' }), ...PARTS.slice(1)];
+      return { applied: true, payment_id: 'x', price: 100, counted: 130, debt: 0, overpay: 30, overpay_added: 30 };
+    };
     await openPerson('Иванов Петр');
     fireEvent.change(screen.getByLabelText('Сумма, ₾'), { target: { value: '130' } });
     fireEvent.change(screen.getByLabelText('Способ'), { target: { value: 'Наличные' } });
@@ -670,7 +673,7 @@ describe('L1–L7: копирование списка записавшихся'
   it('L1–L4: вкладка «Список», группы объединены, отмененные и суммы не выводятся', async () => {
     clip();
     await openList(LIST);
-    const text = (screen.getByLabelText('Список') as HTMLTextAreaElement).value;
+    const text = (screen.getByRole('textbox', { name: 'Список' }) as HTMLTextAreaElement).value;
     expect(text).toBe('Без группы\n1 — Без Группы Игорь\n\nU9\n1 — Абрамов Иван\n2 — Петров Сергей\n3 — Яковлев Артем');
     expect(text).not.toMatch(/Отмененный|₾/);
     expect(screen.getByRole('tab', { name: 'Участники' })).toBeInTheDocument();
@@ -681,7 +684,7 @@ describe('L1–L7: копирование списка записавшихся'
     await openList(LIST);
     fireEvent.click(screen.getByRole('button', { name: 'Скопировать' }));
     expect(await screen.findByRole('button', { name: 'Скопировано' })).toBeInTheDocument();
-    expect(writes).toEqual([(screen.getByLabelText('Список') as HTMLTextAreaElement).value]);
+    expect(writes).toEqual([(screen.getByRole('textbox', { name: 'Список' }) as HTMLTextAreaElement).value]);
   });
   it('L6: буфер отклонил запись — надпись прежняя и сообщение', async () => {
     clip(() => Promise.reject(new Error('denied')));
@@ -699,7 +702,7 @@ describe('L1–L7: копирование списка записавшихся'
   it('L5: нет активных записей — «Пока никого», кнопка неактивна', async () => {
     clip();
     await openList([LIST[4]]);
-    expect((screen.getByLabelText('Список') as HTMLTextAreaElement).value).toBe('Пока никого');
+    expect((screen.getByRole('textbox', { name: 'Список' }) as HTMLTextAreaElement).value).toBe('Пока никого');
     expect(screen.getByRole('button', { name: 'Скопировать' })).toBeDisabled();
   });
   it('L7: «Участники» по-прежнему показывает подписи оплаты', async () => {
@@ -711,14 +714,116 @@ describe('L1–L7: копирование списка записавшихся'
   });
 });
 
-describe('отмена обычного мероприятия: карточка участника', () => {
-  it.each([['active', 'cancelled'], ['cancelled', 'active']])('мероприятие %s, запись %s: без долга вместо «Оплачено»', async (eventStatus, status) => {
-    seed(ev({ status: eventStatus, finance: { counted: 0, debt: 0, overpay: 0 } }),
-      [part({ status, counted: 0, debt: 0, pay_state: 'cancelled' })]);
+describe('отмена обычного мероприятия: старый и новый RPC', () => {
+  it.each([['active', 'cancelled', false], ['cancelled', 'active', false], ['active', 'cancelled', true], ['cancelled', 'active', true]])('мероприятие %s, запись %s, новая БД %s', async (eventStatus, status, newDb) => {
+    seed(ev({ status: eventStatus, finance: { counted: 30, debt: newDb ? 0 : 70, overpay: 0 } }),
+      [part({ status, counted: 30, debt: newDb ? 0 : 70, pay_state: 'debt', ...(newDb ? { obligation_cancelled: true } : {}) })]);
     await openPerson('Иванов Петр', status === 'cancelled');
     expect(await screen.findByText('Долга нет из-за отмены.')).toBeInTheDocument();
     expect(screen.queryByText('Оплачено')).not.toBeInTheDocument();
     expect(screen.queryByText('Оплачен')).not.toBeInTheDocument();
-    expect(screen.getByText('Засчитано: 0 ₾')).toBeInTheDocument();
+    expect(screen.queryByText('30 ₾ из 100 ₾')).not.toBeInTheDocument();
+    expect(screen.getByText(status === 'cancelled' ? 'Отмена' : 'Без долга')).toBeInTheDocument();
+    expect(screen.queryByText('Долг 70 ₾')).not.toBeInTheDocument();
+    expect(screen.getByText('Засчитано: 30 ₾')).toBeInTheDocument();
   });
+  it('старый RPC: неоплаченные записи отмененного мероприятия не входят в итоги', async () => {
+    seed(ev({ status: 'cancelled', finance: { counted: 290, debt: 160, overpay: 50 } }), PARTS);
+    await open();
+    expect(screen.getAllByText('Без долга').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Долг 100 ₾')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Финансы' }));
+    expect(await screen.findByText('Долг: 0 ₾')).toBeInTheDocument();
+    expect(screen.getByText('Принято: 290 ₾')).toBeInTheDocument();
+    expect(screen.getByText('Переплата: 50 ₾')).toBeInTheDocument();
+    expect(screen.queryByText('Долги по игрокам')).not.toBeInTheDocument();
+  });
+});
+
+describe('финансовый снимок и смена аккаунта', () => {
+  it('новый RPC: исторический paid не превращает отмененную запись в оплаченную', async () => {
+    seed(ev({ status: 'cancelled', finance: { counted: 30, debt: 0, overpay: 0 } }),
+      [part({ counted: 30, debt: 0, pay_state: 'paid', obligation_cancelled: true })]);
+    await openPerson('Иванов Петр');
+    expect(await screen.findByText('Долга нет из-за отмены.')).toBeVisible();
+    expect(screen.getByText('Без долга')).toBeVisible();
+    expect(screen.queryByText('Оплачен')).toBeNull();
+    expect(screen.getByRole('button',{name:'Проверить и записать'})).toBeDisabled();
+  });
+  it.each([{payload:null},{payload:[part({debt: undefined})]},{payload:[part({counted:'not money'})]}])('malformed participant snapshot never shows zero or paid', async ({payload}) => {
+    seed();
+    fake.rpc.club_event_participants_list=()=>payload;
+    render(<ClubEvents />);
+    fireEvent.click(await screen.findByText('Турнир Осень'));
+    expect(await screen.findByText('Не удалось загрузить мероприятие')).toBeVisible();
+    expect(screen.queryByText('Оплачен')).toBeNull();
+    expect(screen.queryByText('Долг: 0 ₾')).toBeNull();
+  });
+  it('new actor cannot see cached data or late previous account list', async () => {
+    seed(ev({name:'Private old club'}));
+    const a = new AbortController(), b = new AbortController();
+    fake.user = {id:'A'};
+    const view = render(<ClubEvents actor={{id:'A',current:()=>!a.signal.aborted,signal:a.signal}} />);
+    await screen.findByText('Private old club');
+    // Same-identity remount gets same cache while old refresh is pending.
+    view.unmount();
+    let release!: (v: unknown)=>void;
+    fake.rpc.club_event_list = ()=>new Promise(r=>{release=r;});
+    const second = render(<ClubEvents actor={{id:'A',current:()=>!a.signal.aborted,signal:a.signal}} />);
+    expect(screen.getByText('Private old club')).toBeVisible();
+    await waitFor(()=>expect(release).toBeDefined());
+    a.abort(); fake.user={id:'B'};
+    fake.rpc.club_event_list=()=>[ev({id:'e2',name:'New club'})];
+    second.rerender(<ClubEvents actor={{id:'B',current:()=>!b.signal.aborted,signal:b.signal}} />);
+    expect(screen.queryByText('Private old club')).toBeNull();
+    await screen.findByText('New club');
+    await act(async()=>release([ev({name:'Late old club'})]));
+    expect(screen.queryByText('Late old club')).toBeNull();
+    expect(screen.getByText('New club')).toBeVisible();
+  });
+  it('late old session confirmation never starts a payment under incoming credentials', async () => {
+    seed(ev({}), PARTS);
+    const a = new AbortController(), b = new AbortController();
+    fake.user={id:'A'};
+    const view=render(<ClubEvents actor={{id:'A',current:()=>!a.signal.aborted,signal:a.signal}} />);
+    fireEvent.click(await screen.findByText('Турнир Осень'));
+    fireEvent.click(await screen.findByText('Иванов Петр'));
+    fireEvent.change(screen.getByLabelText('Сумма, ₾'),{target:{value:'40'}});
+    fireEvent.change(screen.getByLabelText('Способ'),{target:{value:'Наличные'}});
+    fireEvent.click(screen.getByRole('button',{name:'Проверить и записать'}));
+    const confirm=within(await screen.findByRole('dialog')).getByRole('button',{name:'Записать'});
+    a.abort(); fake.user={id:'B'};
+    fake.rpc.club_event_get=()=>({error:{message:'forbidden'}});
+    fake.rpc.club_event_participants_list=()=>({error:{message:'forbidden'}});
+    view.rerender(<ClubEvents actor={{id:'B',current:()=>!b.signal.aborted,signal:b.signal}} />);
+    fireEvent.click(confirm);
+    expect(fake.rpcCalls('club_event_pay')).toEqual([]);
+    expect(screen.queryByText('Иванов Петр')).toBeNull();
+  });
+});
+
+it('actor changes while payment token is loading: no RPC under the incoming account', async () => {
+  seed(ev({}), PARTS);
+  const a = new AbortController(), b = new AbortController();
+  fake.user = {id:'A'};
+  const view = render(<ClubEvents actor={{id:'A',current:()=>!a.signal.aborted,signal:a.signal}} />);
+  fireEvent.click(await screen.findByText('Турнир Осень'));
+  fireEvent.click(await screen.findByText('Иванов Петр'));
+  fireEvent.change(screen.getByLabelText('Сумма, ₾'),{target:{value:'40'}});
+  fireEvent.change(screen.getByLabelText('Способ'),{target:{value:'Наличные'}});
+  fireEvent.click(screen.getByRole('button',{name:'Проверить и записать'}));
+  const confirm = within(await screen.findByRole('dialog')).getByRole('button',{name:'Записать'});
+  let release!: (v: any)=>void;
+  const auth = vi.spyOn(supabase.auth,'getSession').mockImplementationOnce(()=>new Promise(r=>{release=r;}));
+  try {
+    fireEvent.click(confirm);
+    await waitFor(()=>expect(release).toBeDefined());
+    a.abort(); fake.user = {id:'B'};
+    fake.rpc.club_event_get=()=>({error:{message:'forbidden'}});
+    fake.rpc.club_event_participants_list=()=>({error:{message:'forbidden'}});
+    view.rerender(<ClubEvents actor={{id:'B',current:()=>!b.signal.aborted,signal:b.signal}} />);
+    await act(async()=>release({data:{session:{user:{id:'B'},access_token:'incoming-token'}},error:null}));
+    expect(fake.rpcCalls('club_event_pay')).toEqual([]);
+    expect(screen.queryByText('Иванов Петр')).toBeNull();
+  } finally { auth.mockRestore(); }
 });

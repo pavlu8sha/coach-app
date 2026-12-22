@@ -1,3 +1,5 @@
+import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
+import { CASH, TRANSFER } from '../lib/paymentMethods';
 import { useEffect, useRef, useState } from 'react';
 import { fmtDate } from '../lib/coach';
 import { supabase } from '../lib/supabase';
@@ -70,7 +72,7 @@ export default function OwnerBudget({ kind, id }: { kind: Kind; id: string }) {
   const [cat, setCat] = useState('');
   const [spent, setSpent] = useState(tbilisiToday());
   const [amount, setAmount] = useState('');
-  const [method, setMethod] = useState('Наличные');
+  const [method, setMethod] = useState<string>(CASH);
   const [comment, setComment] = useState('');
   const [expLine, setExpLine] = useState('');
   const [incSource, setIncSource] = useState('');
@@ -104,14 +106,14 @@ export default function OwnerBudget({ kind, id }: { kind: Kind; id: string }) {
     setLineId(l?.id ?? null); setLineName(l?.name ?? ''); setLineType(l?.line_type ?? 'expense'); setLinePlan(l ? String(l.planned) : ''); setFormErr(null); setMode('line');
   };
   const openExpense = async () => {
-    setCat(''); setSpent(tbilisiToday()); setAmount(''); setMethod('Наличные'); setComment(''); setExpLine(''); setFormErr(null); setMode('expense');
+    setCat(''); setSpent(tbilisiToday()); setAmount(''); setMethod(CASH); setComment(''); setExpLine(''); setFormErr(null); setMode('expense');
     if (cats.length === 0) {
       const r = await supabase.rpc('owner_expense_categories');
       if (!r.error) setCats(((r.data ?? []) as Cat[]).filter(c => !c.archived_at));
     }
   };
   const openIncome = () => {
-    setSpent(tbilisiToday()); setAmount(''); setMethod('Перевод'); setComment(''); setIncSource(''); setIncLine(''); setFormErr(null); setMode('income');
+    setSpent(tbilisiToday()); setAmount(''); setMethod(TRANSFER); setComment(''); setIncSource(''); setIncLine(''); setFormErr(null); setMode('income');
   };
   const openLink = async () => {
     setCands(null); setExpLine(''); setFormErr(null); setMode('link');
@@ -177,7 +179,7 @@ export default function OwnerBudget({ kind, id }: { kind: Kind; id: string }) {
           <label className="field">{tr('Название строки')}
             <input value={lineName} maxLength={80} onChange={e => setLineName(e.target.value)} />
           </label>
-          {lineId === null && <Segmented label={tr('Тип строки')} value={lineType} onChange={setLineType} items={[{ value: 'expense', label: tr('Расход') }, { value: 'income', label: tr('Доход') }]} />}
+          {lineId === null && <Segmented mode="filter" label={tr('Тип строки')} value={lineType} onChange={setLineType} items={[{ value: 'expense', label: tr('Расход') }, { value: 'income', label: tr('Доход') }]} />}
           <label className="field">{tr('Плановая сумма, ₾')}
             <input inputMode="decimal" value={linePlan} onChange={e => setLinePlan(e.target.value)} />
           </label>
@@ -207,7 +209,7 @@ export default function OwnerBudget({ kind, id }: { kind: Kind; id: string }) {
           <label className="field">{tr('Дата')}<input type="date" value={spent} onChange={e => setSpent(e.target.value)} /></label>
           <label className="field">{tr('Сумма, ₾')}<input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} /></label>
           <label className="field">{tr('Способ оплаты')}
-            <select value={method} onChange={e => setMethod(e.target.value)}><option value="Наличные">{tr('Наличные')}</option><option value="Перевод">{tr('Перевод')}</option></select>
+            <select value={method} onChange={e => setMethod(e.target.value)}><PaymentMethodOptions /></select>
           </label>
           <label className="field">{tr('Комментарий')}<input value={comment} maxLength={500} onChange={e => setComment(e.target.value)} /></label>
           {formErr && <p role="alert" className="ks-muted">{formErr}</p>}
@@ -234,7 +236,7 @@ export default function OwnerBudget({ kind, id }: { kind: Kind; id: string }) {
           <label className="field">{tr('Дата')}<input type="date" value={spent} onChange={e => setSpent(e.target.value)} /></label>
           <label className="field">{tr('Сумма, ₾')}<input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} /></label>
           <label className="field">{tr('Способ')}
-            <select value={method} onChange={e => setMethod(e.target.value)}><option value="Наличные">{tr('Наличные')}</option><option value="Перевод">{tr('Перевод')}</option></select>
+            <select value={method} onChange={e => setMethod(e.target.value)}><PaymentMethodOptions /></select>
           </label>
           <label className="field">{tr('Комментарий')}<input value={comment} maxLength={500} onChange={e => setComment(e.target.value)} /></label>
           <p className="ks-muted" role="note">{tr('Платежи участников повторно не вносятся: они уже в доходах.')}</p>

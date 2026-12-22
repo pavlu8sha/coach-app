@@ -15,19 +15,23 @@ export interface ClubEvent {
 export interface Participant {
   id: string; player_id: string; full_name: string; group_id: string | null; group_name: string | null; player_status: string; status: 'active' | 'cancelled';
   base_price: number | string; individual_price: number | string | null; price: number | string; counted: number | string; debt: number | string; overpay: number | string;
-  pay_state: 'debt' | 'overpaid' | 'paid' | 'cancelled'; not_in_group: boolean;
+  pay_state: 'debt' | 'overpaid' | 'paid'; not_in_group: boolean; obligation_cancelled?: boolean;
 }
 
 // Статусы мероприятия по макету v3 (UI9, UI18): цвет всегда сопровождается текстом
-export const STATUS_LABEL: Record<EventStatus, string> = { draft: 'Черновик', active: 'Активное', finished: 'Завершенное', cancelled: 'Отмененное' };
+export const STATUS_LABEL: Record<EventStatus, string> = { draft: tr('Черновик'), active: tr('Активное'), finished: tr('Завершенное'), cancelled: tr('Отмененное') };
 export const STATUS_TONE: Record<EventStatus, Tone> = { draft: 'primary', active: 'success', finished: 'neutral', cancelled: 'danger' };
+/** Отмена закрывает только действующее обязательство; старый RPC еще может вернуть исторический долг. */
+export const obligationCancelled = (event: Pick<ClubEvent, 'status'>, p: Pick<Participant, 'status' | 'obligation_cancelled'>) =>
+  event.status === 'cancelled' || p.status === 'cancelled' || p.obligation_cancelled === true;
+
 /** Подпись записи по аналогии с экипировкой и сборами: «Оплачен» или «внесено из цены»; отмененная запись — «Отмена». */
-export function recordPill(p: Pick<Participant, 'status' | 'pay_state' | 'counted' | 'price'> & Partial<Pick<Participant, 'individual_price' | 'base_price'>>): { label: string; tone: Tone } {
-  if (p.status === 'cancelled') return { label: 'Отмена', tone: 'neutral' };
-  if (p.pay_state === 'cancelled') return { label: tr('Без долга'), tone: 'neutral' };
+export function recordPill(p: Pick<Participant, 'status' | 'pay_state' | 'counted' | 'price'> & Partial<Pick<Participant, 'individual_price' | 'base_price'>>, cancelledEvent = false): { label: string; tone: Tone } {
+  if (p.status === 'cancelled') return { label: tr('Отмена'), tone: 'neutral' };
+  if (cancelledEvent) return { label: tr('Без долга'), tone: 'neutral' };
   if (isExempt(p)) return { label: tr('Освобожден'), tone: 'primary' };
-  if (p.pay_state === 'debt') return { label: `${gel(p.counted)} из ${gel(p.price)}`, tone: 'danger' };
-  return { label: 'Оплачен', tone: 'success' };
+  if (p.pay_state === 'debt') return { label: tr('{x} из {x2}', { x: gel(p.counted), x2: gel(p.price) }), tone: 'danger' };
+  return { label: tr('Оплачен'), tone: 'success' };
 }
 
 /**
@@ -54,7 +58,7 @@ export interface RosterPlayer { id: string; full_name: string; group_id: string 
 export interface MissingResult { clubWide: boolean; groupIds: string[]; inScope: RosterPlayer[]; missing: RosterPlayer[] }
 /**
  * Кто не записался (Н3–Н5): охват — весь клуб, если хоть одно выбранное мероприятие на весь клуб, иначе объединение групп выбранных;
- * «не записан» — нет активной записи ни в одном выбранном мероприятии. players — игроки «Занимается»; registered — игроки с активной записью.
+ * «не записан» — нет активной записи ни в одном выбранном мероприятии. players — игроки «Активный»; registered — игроки с активной записью.
  */
 export function missingPlayers(events: Pick<ClubEvent, 'club_wide' | 'group_ids'>[], players: RosterPlayer[], registered: Set<string>): MissingResult {
   const clubWide = events.some(e => e.club_wide ?? (e.group_ids ?? []).length === 0);
@@ -75,30 +79,30 @@ export const whenText = (date: string, time: string | null | undefined) => (time
 export const deadlineText = (v: string) => `${ruDate(v)} ${v.slice(11, 16)}`.trim();
 
 /** Свободные места по данным списка: «Лимит: N», «Свободно: M» или «Без лимита». */
-export const seatsText = (e: Pick<ClubEvent, 'capacity' | 'free_places'>) => (e.capacity == null ? 'Без лимита' : `Лимит: ${e.capacity} · Свободно: ${e.free_places ?? 0}`);
+export const seatsText = (e: Pick<ClubEvent, 'capacity' | 'free_places'>) => (e.capacity == null ? tr('Без лимита') : tr('Лимит: {x} · Свободно: {x2}', { x: e.capacity, x2: e.free_places ?? 0 }));
 
 export function clubEventErr(m: string): string {
-  if (m.includes('event full')) return 'Нет свободных мест.';
-  if (m.includes('already participating')) return 'Игрок уже участвует (возможно, запись отменена: восстановите ее).';
-  if (m.includes('player not active')) return 'Игрок не в статусе «Занимается».';
-  if (m.includes('event not active')) return 'Запись возможна только в активном мероприятии.';
-  if (m.includes('deadline passed')) return 'Срок записи уже прошел.';
-  if (m.includes('event not open for payments')) return 'Оплаты принимаются только в активном или завершенном мероприятии.';
-  if (m.includes('participant cancelled')) return 'Запись отменена: платеж не принимается.';
-  if (m.includes('price below counted')) return 'Цена отмененной записи не может быть ниже уже оплаченного.';
-  if (m.includes('price change needs reason')) return 'Укажите причину изменения цены (не короче 3 символов).';
-  if (m.includes('only draft can be deleted')) return 'Удалить можно только черновик.';
-  if (m.includes('event has participants')) return 'У черновика есть участники: удалить его нельзя.';
-  if (m.includes('event deleted')) return 'Мероприятие уже удалено.';
-  if (m.includes('transition not allowed')) return 'Такой переход статуса недоступен.';
-  if (m.includes('request id reused')) return 'Этот запрос уже использован с другими данными. Откройте форму заново.';
-  if (m.includes('bad date')) return 'Дата платежа не может быть в будущем.';
-  if (m.includes('bad amount')) return 'Сумма указана неверно.';
-  if (m.includes('bad price')) return 'Цена указана неверно.';
-  if (m.includes('bad capacity')) return 'Лимит: целое число от 1 или пусто.';
-  if (m.includes('bad name')) return 'Введите название (до 200 символов).';
-  if (m.includes('date required')) return 'Укажите дату.';
-  if (m.includes('forbidden')) return 'Нет доступа.';
-  if (m.includes('Could not find the function') || m.includes('club_event')) return 'Раздел еще не установлен в базе (миграции 0202, 0204, 0210).';
+  if (m.includes('event full')) return tr('Нет свободных мест.');
+  if (m.includes('already participating')) return tr('Игрок уже участвует (возможно, запись отменена: восстановите ее).');
+  if (m.includes('player not active')) return tr('Игрок не в статусе «Активный».');
+  if (m.includes('event not active')) return tr('Запись возможна только в активном мероприятии.');
+  if (m.includes('deadline passed')) return tr('Срок записи уже прошел.');
+  if (m.includes('event not open for payments')) return tr('Оплаты принимаются только в активном или завершенном мероприятии.');
+  if (m.includes('participant cancelled')) return tr('Запись отменена: платеж не принимается.');
+  if (m.includes('price below counted')) return tr('Цена отмененной записи не может быть ниже уже оплаченного.');
+  if (m.includes('price change needs reason')) return tr('Укажите причину изменения цены (не короче 3 символов).');
+  if (m.includes('only draft can be deleted')) return tr('Удалить можно только черновик.');
+  if (m.includes('event has participants')) return tr('У черновика есть участники: удалить его нельзя.');
+  if (m.includes('event deleted')) return tr('Мероприятие уже удалено.');
+  if (m.includes('transition not allowed')) return tr('Такой переход статуса недоступен.');
+  if (m.includes('request id reused')) return tr('Этот запрос уже использован с другими данными. Откройте форму заново.');
+  if (m.includes('bad date')) return tr('Дата платежа не может быть в будущем.');
+  if (m.includes('bad amount')) return tr('Сумма указана неверно.');
+  if (m.includes('bad price')) return tr('Цена указана неверно.');
+  if (m.includes('bad capacity')) return tr('Лимит: целое число от 1 или пусто.');
+  if (m.includes('bad name')) return tr('Введите название (до 200 символов).');
+  if (m.includes('date required')) return tr('Укажите дату.');
+  if (m.includes('forbidden')) return tr('Нет доступа.');
+  if (m.includes('Could not find the function') || m.includes('club_event')) return tr('Раздел еще не установлен в базе (миграции 0202, 0204, 0210).');
   return fallbackError(m);
 }

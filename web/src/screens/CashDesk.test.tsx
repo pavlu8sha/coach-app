@@ -1512,24 +1512,6 @@ describe('«Прием оплат»: мероприятия и автор опл
     expect(screen.getByText(/к оплате: 1 075 ₾/)).toBeInTheDocument(); // 1 035 + 40
   });
 
-  it('после восстановления записи за 80 и возврата 10 из 30 снова к оплате 60; чужие и другие виды операций не входят', async () => {
-    seedEvents();
-    fake.db.club_event_participants[0].individual_price = 80;
-    fake.db.service_payments[0].amount = 30;
-    fake.db.service_payments.push(
-      { player_id: 'p1', kind: 'event', op: 'refund', ref_id: 'ev1', amount: -10 },
-      { player_id: 'p2', kind: 'event', op: 'refund', ref_id: 'ev1', amount: -5 },
-      { player_id: 'p1', kind: 'extra', op: 'refund', ref_id: 'ev1', amount: -7 },
-      { player_id: 'p1', kind: 'event', op: 'refund', ref_id: 'ev2', amount: -4 },
-    );
-    await openPlayer();
-    await screen.findByRole('heading', { name: 'Мероприятия' });
-    expect(within(card('Новогодний турнир')).getByText(/Внесено 20 ₾ из 80 ₾/)).toBeInTheDocument();
-    expect(screen.getByText(/к оплате: 1 095 ₾/)).toBeInTheDocument(); // прочие обязательства 1 035 + мероприятие 60
-    expect(screen.queryByText('Отмененная запись')).not.toBeInTheDocument();
-    expect(screen.queryByText('Отмененное мероприятие')).not.toBeInTheDocument();
-  });
-
   it('П2: платеж идет в club_event_pay с датой, способом и ключом', async () => {
     seedEvents();
     fake.rpc.club_event_pay = () => ({ applied: true, payment_id: 'sp1', price: 60, counted: 60, debt: 0, overpay: 0 });
@@ -1612,4 +1594,53 @@ it('#727: касса подтверждает филиал абонемента 
   fireEvent.click(within(dlg).getByRole('button', { name: 'Записать' }));
   await waitFor(() => expect(fake.rpcCalls('payment_add_at_branch')).toHaveLength(1));
   expect(fake.rpcCalls('payment_add_at_branch')[0]).toMatchObject({ pid: 'p1', branch: 'Ortachala', amt: 115 });
+});
+
+describe('«Прием оплат»: признак абонемента у группы (#1008, этап 2)', () => {
+  function seedFlag(groupName: string, flag: boolean | null) {
+    seed();
+    fake.db.individual_bookings = [];
+    fake.db.extra_bookings = [];
+    fake.db.camp_participants = [];
+    fake.db.player_status_log = [];
+    fake.db.players = [{ id: 'p1', full_name: 'Иванов Петр', group_id: 'g1', groups: { name: groupName } }];
+    fake.db.groups = [{ id: 'g1', name: groupName, has_subscription: flag }];
+  }
+  async function open(groupName: string) {
+    render(<CashDesk />);
+    fireEvent.change(screen.getByLabelText(/^Игрок/), { target: { value: 'Иванов' } });
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^Иванов Петр.*${groupName.slice(0, 5)}`) }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Наличные' }));
+  }
+
+  it('признак не задан: обычная группа по названию с абонементом, как раньше', async () => {
+    seedFlag('U9-A', null);
+    await open('U9-A');
+    expect(await screen.findByText(/Внесено 50 ₾ из 165 ₾/)).toBeInTheDocument();
+  });
+
+  it('признак «без абонемента» у группы с обычным названием: абонемент не предлагается', async () => {
+    seedFlag('U9-A', false);
+    await open('U9-A');
+    expect(await screen.findByRole('heading', { name: 'Экипировка' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Абонемент' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Внесено 50 ₾ из 165 ₾/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/не рассчитано/i)).not.toBeInTheDocument();
+  });
+
+  it('признак «есть абонемент» у группы с названием индивидуальных: абонемент к оплате', async () => {
+    seedFlag('Индивидуальные / вратарские', true);
+    await open('Индивидуальные / вратарские');
+    expect(await screen.findByText(/Внесено 50 ₾ из 165 ₾/)).toBeInTheDocument();
+  });
+
+  it('сбой чтения признака: абонемент «не рассчитано», а не правило по названию; экипировка доступна', async () => {
+    seedFlag('Индивидуальные / вратарские', true);
+    fake.errors.groups = 'boom';
+    await open('Индивидуальные / вратарские');
+    expect(await screen.findByText(/к оплате: не рассчитано/)).toBeInTheDocument();
+    expect(screen.queryByText(/Внесено 50 ₾ из 165 ₾/)).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Экипировка' })).toBeInTheDocument();
+    expect(screen.queryByText(/boom/)).not.toBeInTheDocument();
+  });
 });

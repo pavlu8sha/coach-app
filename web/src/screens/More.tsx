@@ -1,20 +1,30 @@
 import { useEffect, useState } from 'react';
+import type { TodayMutationActor } from '../lib/todayMutationScope';
 import type { CoachGroup } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { SECTIONS, isSection, type SectionId } from '../lib/adminMenu';
 import { useIsOwner } from '../lib/ownerAccess';
-import { NavEntry, dirtyGuard, useNav } from '../nav';
+import { NavEntry, dirtyGuard, useNav, useNavStore } from '../nav';
 import { ListRow } from '../ui/components';
 import HomeScreenPrompt from '../ui/HomeScreenPrompt';
 import NotifyToggle from '../ui/NotifyToggle';
 import LangSwitch from '../ui/LangSwitch';
+import ThemePreference from '../ui/ThemePreference';
 import AdminSection from './AdminSection';
+import Attention, { type SignalTarget } from './Attention';
 import { tr } from '../i18n';
 
 // «Еще» у администратора: разделы, которых нет на нижней панели. Открытый подраздел хранится в стеке раздела «Еще» (src/nav):
 // «Назад» и системная кнопка возвращают в каталог на прежнее место, повторное нажатие «Еще» ничего не сбрасывает.
-export default function More({ groups, bar, onMenuChanged, onPreview }: { groups: CoachGroup[]; bar: SectionId[]; onMenuChanged: () => void; onPreview?: (r: 'guest' | 'parent' | 'child') => void }) {
+export default function More({ groups, mine = [], bar, onMenuChanged, onPreview, clubEventActor }: { groups: CoachGroup[]; mine?: CoachGroup[]; bar: SectionId[]; onMenuChanged: () => void; onPreview?: (r: 'guest' | 'parent' | 'child') => void; clubEventActor?: TodayMutationActor }) {
   const nav = useNav();
+  const store = useNavStore();
+  // «Требует внимания» (#1004): раздел открывается в стеке «Еще», как из каталога, сразу на нужной вкладке
+  const openTarget = (t: SignalTarget) => {
+    t.ui.filter(u => u.entry === 'list').forEach(u => store.setUi(nav.root, 0, u.key, u.value));
+    nav.push('section', { id: t.section });
+    t.ui.filter(u => u.entry === 'section').forEach(u => store.setUi(nav.root, 1, u.key, u.value));
+  };
   const owner = useIsOwner(); // пункт «Поступления» (#269): только если сервер подтвердил роль владельца
   // «Прием наличных» только у назначенного получателя: тот же серверный признак, что выбирает вид экрана (cash_handover_role, #719)
   const [cashReceiver, setCashReceiver] = useState(false);
@@ -38,7 +48,7 @@ export default function More({ groups, bar, onMenuChanged, onPreview }: { groups
             </button>
           </div>
         )}
-        <AdminSection id={sub} groups={groups} onMenuChanged={onMenuChanged} />
+        <AdminSection id={sub} groups={groups} mine={mine} onMenuChanged={onMenuChanged} clubEventActor={clubEventActor} />
       </NavEntry>
     );
   }
@@ -47,6 +57,10 @@ export default function More({ groups, bar, onMenuChanged, onPreview }: { groups
   return (
     <main className="page ks-menu">
       <h1>{tr('Еще')}</h1>
+      <Attention onOpen={openTarget} />
+      <section aria-label={tr('Тема')}>
+        <ThemePreference />
+      </section>
       {groupsOrder.map(g => (
         <div key={g}>
           <p className="ks-label">{g}</p>

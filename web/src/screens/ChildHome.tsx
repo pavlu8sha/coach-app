@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react';
-import { useNav, useSubEntry } from '../nav';
 import { supabase } from '../lib/supabase';
 import { Failure, Loading } from './Message';
-import PlayerProfile from './PlayerProfile';
 import { errMsg } from '../lib/coach';
 import { tr } from '../i18n';
 
@@ -28,7 +26,7 @@ export function ChildCode({ onLinked }: { onLinked: () => void }) {
 
   return (
     <main className="page">
-      <h1>{tr('Мой профиль')}</h1>
+      <h1>{tr('Главная')}</h1>
       <section className="ks-card">
         <h2>{tr('Введите код')}</h2>
         <p className="muted">{tr('Код создает родитель в приложении: «Профиль», «Мои дети», «Код для ребенка». Он действует 3 дня.')}</p>
@@ -50,13 +48,11 @@ export function ChildCode({ onLinked }: { onLinked: () => void }) {
   );
 }
 
-// Главная ребенка: сыгранные матчи и вход в профиль; баллы — во вкладке «Баллы» профиля.
+// Главная ребенка: имя, группа и сыгранные матчи. Свой профиль игрока открывается из вкладки «Профиль» (ChildProfile).
 export default function ChildHome({ player }: { player: ChildPlayer }) {
   const [t, setT] = useState<Totals | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
-  const nav = useNav();
-  const profileOpen = Boolean(useSubEntry('ch.profile')); // свой профиль (#266, П1.2)
 
   useEffect(() => {
     void (async () => {
@@ -67,12 +63,11 @@ export default function ChildHome({ player }: { player: ChildPlayer }) {
     })();
   }, [player.id, reload]);
 
-  if (profileOpen) return <PlayerProfile playerId={player.id} onBack={() => nav.back()} />;
   if (error) return <Failure title={tr('Не удалось загрузить данные')} text={error} onRetry={() => { setError(null); setReload(n => n + 1); }} />;
   if (!t) return <Loading />;
   return (
     <main className="page">
-      <h1>{tr('Мой профиль')}</h1>
+      <h1>{tr('Главная')}</h1>
       <section className="ks-card">
         <div className="row">
           <div>
@@ -81,9 +76,6 @@ export default function ChildHome({ player }: { player: ChildPlayer }) {
           </div>
         </div>
         <p className="muted">{tr('Матчей сыграно: {played} · голов: {goals}', { played: t.played, goals: t.goals })}</p>
-        <button type="button" className="ks-btn secondary" onClick={() => nav.push('ch.profile')}>
-          {tr('Мой профиль')}
-        </button>
       </section>
     </main>
   );

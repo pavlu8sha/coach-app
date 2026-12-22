@@ -13,6 +13,7 @@ const initial: PlayerForm = {
 };
 const blank: PlayerForm = { full_name: '', first_name: null, last_name: null, primary_position: null, jersey_number: null, jersey_team: null, jersey_season_start: null, birth_date: null, group_id: 'g1', status: 'active' };
 const open = (onDone = vi.fn(), init = initial) => {
+  if (init.id && !(fake.db.players ?? []).some(r => r.id === init.id)) (fake.db.players ??= []).push({ id: init.id, group_id: init.group_id });
   render(<PlayerEdit initial={init} groups={groups} clubId="c1" onDone={onDone} onCancel={() => {}} />);
   return onDone;
 };
@@ -253,6 +254,7 @@ describe('Дата вступления (0251, #895)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Исправить дату' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Сохранить' })).toBeEnabled());
     expect(screen.getByLabelText('Дата вступления')).toHaveValue('2025-12-04');
+    expect(screen.getByLabelText('Дата вступления')).toHaveFocus();
     expect(fake.rpcCalls('player_save')).toHaveLength(0);
     expect(done).not.toHaveBeenCalled();
     changeDate('2025-12-05');
@@ -313,5 +315,22 @@ describe('Дата вступления (0251, #895)', () => {
   it('поля нет, если колонка joined_on не пришла с сервера', () => {
     open(vi.fn(), { ...initial, external_id: null });
     expect(screen.queryByLabelText('Дата вступления')).toBeNull();
+  });
+});
+
+describe('Статус в форме игрока (#707, С4)', () => {
+  it('у существующего игрока статус только показывается: выбора нет, в player_save уходит прежний статус', async () => {
+    const onDone = open(vi.fn(), { ...initial, status: 'paused' });
+    expect(screen.queryByRole('combobox', { name: 'Статус' })).not.toBeInTheDocument();
+    expect(screen.getByText('Пауза')).toBeInTheDocument();
+    expect(screen.getByText('Паузу, уход и возвращение ставьте в карточке игрока: там сохраняется история и причина.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(fake.rpcCalls('player_save')[0]).toMatchObject({ p_row: expect.objectContaining({ status: 'paused' }) });
+  });
+  it('новый игрок создается только активным, выбора статуса и слова «Ушел» в форме нет', async () => {
+    open(vi.fn(), blank);
+    expect(screen.queryByRole('combobox', { name: 'Статус' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Ушел')).not.toBeInTheDocument();
   });
 });
