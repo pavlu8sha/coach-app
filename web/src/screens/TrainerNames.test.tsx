@@ -46,6 +46,7 @@ describe('Списки выбора из реестра (Р8–Р11, Р21)', () 
   it('тренер без права правки список выбора не запрашивает', async () => {
     fake.db.weekly_schedule = [slot()];
     render(<TrainerLog readOnly />);
+    fireEvent.click(screen.getByRole('tab', { name: 'День' }));
     await screen.findByText('Не отмечена');
     expect(fake.rpcCalls('trainer_options')).toHaveLength(0);
   });

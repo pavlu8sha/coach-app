@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0386 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0393 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1073,6 +1073,14 @@ with m(migration, applied) as (values
       to_regprocedure('public.tl_confirm(date,text,text,time,time,text,text[])'))
       and p.prosecdef and p.prosrc like '%public.tl_event_lock%' and p.prosrc like '%public.tl_legacy_admin_club%'
       and not has_function_privilege('anon', p.oid, 'execute'))
+  ), false)),
+  ('0393_coach_history', coalesce((
+    select (select count(*) from pg_proc z where z.pronamespace = 'public'::regnamespace and z.proname = 'coach_history') = 1
+      and p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
+      and p.prosrc like '%public.club_event_current_club()%' and p.prosrc like '%public.coach_groups%' and p.prosrc like '%t.user_id = me%'
+      and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')
+      and not has_function_privilege('service_role', p.oid, 'execute')
+    from pg_proc p where p.oid = to_regprocedure('public.coach_history(date)')
   ), false)),
   ('0364_player_transfer_group', (
     (select count(*) from pg_catalog.pg_proc z where z.pronamespace='public'::pg_catalog.regnamespace

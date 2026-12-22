@@ -4285,4 +4285,13 @@ export const EN: Record<string, string> = {
   'Имя из учета': 'Name from the logs',
   'Выберите имя': 'Choose a name',
   'Или новое имя в учете': 'Or a new log name',
+  'Личная история пока недоступна': 'Personal history is not available yet',
+  'Раздел появится после обновления базы. Остальные вкладки работают как раньше.': 'It will appear after a database update. The other tabs work as before.',
+  'Проверьте связь и попробуйте еще раз.': 'Check your connection and try again.',
+  'Аккаунт не связан с карточкой тренера': 'Your account is not linked to a coach card',
+  'В карточке тренера нет имени в учете': 'The coach card has no log name',
+  'Попросите администратора проверить карточку: «Еще → Тренеры → Реестр». После этого здесь появятся ваши занятия и матчи.': 'Ask the administrator to check the card: “More → Coaches → Registry”. Your sessions and matches will then appear here.',
+  'Проведено занятий': 'Sessions held',
+  'За этот месяц записей нет': 'No records for this month',
+  'Здесь видны только проведенные занятия и сыгранные матчи, где вы записаны.': 'Only held sessions and played matches where you are listed are shown here.',
 };

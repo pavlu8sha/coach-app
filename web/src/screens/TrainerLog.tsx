@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { coachError, fmtShort, hm, isoDow, today } from '../lib/coach';
 import { supabase } from '../lib/supabase';
 import { EmptyState, Pill, Segmented } from '../ui/components';
+import CoachHistory from './CoachHistory';
 import { Failure, Loading } from './Message';
 import { monthPeriod, StaffGames, StaffStats } from './TrainerStaff';
 import { useNavState } from '../nav';
@@ -28,17 +29,40 @@ const EMPTY_HINT = tr(' Если тренировки были, а журнал 
 const slotLabel = (x: Slot) => x.source_key?.split('|')[2] || x.groups?.name || '';
 
 type Tab = 'day' | 'month' | 'games' | 'stats';
+type CoachTab = 'mine' | Tab;
 
 // Учет проведенных тренировок и часов тренеров (миграция 0038). Администратор правит; тренер (readOnly) только смотрит (миграция 0079).
+const TABS = (): { value: Tab; label: string }[] => [{ value: 'day', label: tr('День') }, { value: 'month', label: tr('Месяц') }, { value: 'games', label: tr('Игры') }, { value: 'stats', label: tr('Статистика') }];
+
 export default function TrainerLog({ readOnly = false }: { readOnly?: boolean }) {
+  return readOnly ? <CoachLog /> : <AdminLog />;
+}
+
+function AdminLog() {
   const [tab, setTab] = useNavState<Tab>('tl.tab', 'day', { persist: { kind: 'enum', values: ['day', 'month', 'games', 'stats'] } });
   return (
     <main className="page">
-      <h1>{readOnly ? tr('Учет') : tr('Учет тренеров')}</h1>
-      <Segmented label={tr('Раздел')} value={tab} onChange={setTab} items={[{ value: 'day', label: tr('День') }, { value: 'month', label: tr('Месяц') }, { value: 'games', label: tr('Игры') }, { value: 'stats', label: tr('Статистика') }]} />
-      {tab === 'day' ? <Day readOnly={readOnly} /> : tab === 'month' ? <Month readOnly={readOnly} /> : <StaffMonth tab={tab} readOnly={readOnly} />}
+      <h1>{tr('Учет тренеров')}</h1>
+      <Segmented label={tr('Раздел')} value={tab} onChange={setTab} items={TABS()} />
+      <LogTab tab={tab} readOnly={false} />
     </main>
   );
+}
+
+// Тренер: первой открывается своя история (#911), журнал клуба остается рядом только для просмотра
+function CoachLog() {
+  const [tab, setTab] = useNavState<CoachTab>('tl.coachTab', 'mine', { persist: { kind: 'enum', values: ['mine', 'day', 'month', 'games', 'stats'] } });
+  return (
+    <main className="page">
+      <h1>{tr('Учет')}</h1>
+      <Segmented label={tr('Раздел')} value={tab} onChange={setTab} items={[{ value: 'mine', label: tr('Мои') }, ...TABS()]} />
+      {tab === 'mine' ? <CoachHistory /> : <LogTab tab={tab} readOnly />}
+    </main>
+  );
+}
+
+function LogTab({ tab, readOnly }: { tab: Tab; readOnly: boolean }) {
+  return tab === 'day' ? <Day readOnly={readOnly} /> : tab === 'month' ? <Month readOnly={readOnly} /> : <StaffMonth tab={tab} readOnly={readOnly} />;
 }
 
 function Day({ readOnly }: { readOnly: boolean }) {

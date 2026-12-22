@@ -35,6 +35,7 @@ select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronames
       and not exists (select 1 from (values
         ('public.coach_workspace(boolean)'),
         ('public.coach_today(text)'),
+        ('public.coach_history(date)'),
         ('public.trainer_list(boolean)'), ('public.trainer_save(uuid,integer,text,uuid[])'),
         ('public.trainer_set_status(uuid,integer,text)'), ('public.trainer_account(text)'),
         ('public.trainer_link_user(uuid,integer,uuid)'),
