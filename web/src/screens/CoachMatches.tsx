@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useGroupOrder } from '../lib/groupOrder';
 import { coachError, fmtDate, matchTeam, playsMatches, today, type CoachGroup, errMsg } from '../lib/coach';
 import { supabase } from '../lib/supabase';
+import { authorizeWeekly, readCoachTodayMatches, verifyWeeklyClub, weeklyRequest, type WeeklyReadScope } from '../lib/coachTodayMatchFeed';
 import { useTodayMutations } from '../lib/todayMutationScope';
 import { useDirtySignature, useNav, useNavState } from '../nav';
 import { EmptyState, ListRow, Pill, Segmented } from '../ui/components';
@@ -157,8 +158,8 @@ async function matchDetails(list: Match[]) {
 
 // Из «Сегодня» открывается только подтвержденная сервером карточка;
 // эта загрузка не влияет на список, пагинацию и фильтры раздела «Матчи».
-export function CoachTodayMatch({ matchId, groups, back, isActorCurrent }: {
-  matchId: string; groups: CoachGroup[]; back: () => void; isActorCurrent: () => boolean;
+export function CoachTodayMatch({ matchId, groups, back, isActorCurrent, readScope }: {
+  matchId: string; groups: CoachGroup[]; back: () => void; isActorCurrent: () => boolean; readScope?: WeeklyReadScope;
 }) {
   const [result, setResult] = useState<{ match: Match; tournament?: Tour } | 'missing' | 'error' | null>(null);
   const [reload, setReload] = useState(0);
@@ -168,17 +169,32 @@ export function CoachTodayMatch({ matchId, groups, back, isActorCurrent }: {
     let active = true;
     void (async () => {
       try {
-        const allowed = await supabase.rpc('coach_today', { p_block: 'match' });
+        const current = () => active && isActorCurrent();
+        const auth = await authorizeWeekly(readScope, current);
+        if (!current()) return;
+        const allowed = await readCoachTodayMatches('mine', current, auth);
         if (!active || !isActorCurrent()) return;
         if (allowed.error || !Array.isArray(allowed.data?.items)) { setResult('error'); return; }
-        if (allowed.data.items[0]?.id !== matchId) { setResult('missing'); return; }
-        const result = await supabase.from('matches').select(MATCH_COLS).eq('id', matchId).eq('lifecycle_status', 'published').maybeSingle();
+        const listed = allowed.data.items.find((item: { id?: string }) => item?.id === matchId);
+        if (!listed) { setResult('missing'); return; }
+        const result = await weeklyRequest(auth, () => {
+          const query = supabase.from('matches').select(MATCH_COLS).eq('id', matchId).eq('lifecycle_status', 'published');
+          return auth?.scope.clubId ? query.eq('club_id', auth.scope.clubId) : query;
+        }).maybeSingle();
         if (!active || !isActorCurrent()) return;
         if (result.error) { setResult('error'); return; }
-        if (!result.data || result.data.id !== matchId || result.data.team !== allowed.data.items[0]?.team) { setResult('missing'); return; }
-        const labels = await supabase.rpc('match_tournaments', { p_match_ids: [matchId] });
+        if (!result.data || result.data.id !== matchId || result.data.team !== listed.team) { setResult('missing'); return; }
+        await verifyWeeklyClub(auth);
+        if (!current()) return;
+        const labels = await weeklyRequest(auth, () => supabase.rpc('match_tournaments', { p_match_ids: [matchId] }));
         if (!active || !isActorCurrent()) return;
         if (labels.error) { setResult('error'); return; }
+        await verifyWeeklyClub(auth);
+        if (!current()) return;
+        const finalAllowed = await readCoachTodayMatches('mine', current, auth);
+        if (!current()) return;
+        if (finalAllowed.error || !Array.isArray(finalAllowed.data?.items)) { setResult('error'); return; }
+        if (!finalAllowed.data.items.some((item: { id?: string; team?: string }) => item.id === matchId && item.team === listed.team)) { setResult('missing'); return; }
         const tournament = ((labels.data ?? []) as Tour[]).find(t => t.match_id === matchId);
         setResult({ match: result.data as Match, tournament });
       } catch {
@@ -186,7 +202,7 @@ export function CoachTodayMatch({ matchId, groups, back, isActorCurrent }: {
       }
     })();
     return () => { active = false; };
-  }, [matchId, reload, isActorCurrent]);
+  }, [matchId, reload, isActorCurrent, readScope]);
   const backButton = <BackNav onBack={back} managed />;
   if (!result) return <>{backButton}<Loading /></>;
   if (result === 'error') return <Failure back={backButton} title={tr('Не удалось загрузить матчи')}
