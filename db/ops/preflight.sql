@@ -1555,6 +1555,15 @@ with m(migration, applied) as (values
     and exists (select 1 from pg_trigger where tgrelid = to_regclass('owner_private.cash_handovers') and tgname = 'cash_handover_notify_upd' and tgdeferrable and tginitdeferred)
   ), false))
 ,
+  ('0402_notify_switches_in_app', coalesce((
+    to_regprocedure('public.club_setting_history_key(text)') is not null
+    and (select position('equipment.notify_parent' in prosrc) > 0 and position('booking.notify' in prosrc) > 0 and position('schedule.notify' in prosrc) > 0
+                and position('equipment.digest' in prosrc) > 0 and position('equipment.notify_each' in prosrc) > 0 and position('camps.notify''' in prosrc) > 0
+                and position('cash.notify' in prosrc) > 0 and position('brand.color' in prosrc) > 0
+           from pg_proc where oid = to_regprocedure('public.club_setting_history_key(text)'))
+    and not has_function_privilege('authenticated', to_regprocedure('public.club_setting_history_key(text)'), 'execute')
+  ), false))
+,
   ('0394_public_card_color', coalesce((
     exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.public_card_color(text)')
       and p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
