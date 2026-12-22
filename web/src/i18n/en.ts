@@ -3,6 +3,13 @@
  * Страж i18n.test.ts проверяет, что у каждой строки переведенных экранов есть перевод.
  */
 export const EN: Record<string, string> = {
+  'Состав и посещаемость': 'Squad and attendance',
+  'Посещаемость за 30 дней': 'Attendance over 30 days',
+  'История отметок': 'Attendance history',
+  'За этот период нет отметок': 'No attendance marks for this period',
+  'Был {x} · Не был {y} · {z}': 'Present {x} · Absent {y} · {z}',
+  'Проверьте назначение группы у администратора и повторите загрузку.': 'Check your group assignment with an administrator and retry.',
+  'Состав пока недоступен': 'Squad is not available yet',
   'Пример сообщения для одной семьи': 'Example message for one family',
   'Имя ребенка и его долг добавляются автоматически для каждой семьи. Ваш текст будет ниже, одинаковым для всех.': 'Each family’s reminder automatically includes their child’s name and outstanding balance. Your text appears below and is the same for everyone.',
   'Добавить окончание': 'Add end time',
