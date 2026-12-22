@@ -1,4 +1,4 @@
--- Состояние миграций 0001–0421 в текущей базе. Только чтение, ничего не меняет.
+-- Состояние миграций 0001–0422 в текущей базе. Только чтение, ничего не меняет.
 -- Статусы:
 --   APPLIED     — текущее состояние миграции подтверждено, применять не нужно.
 --   SUPERSEDED  — миграция заменена последующей, повторно применять не нужно.
@@ -1453,6 +1453,17 @@ with m(migration, applied) as (values
         and p.prosecdef and p.proconfig = array['search_path=""']
         and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 3
     and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.month_note_access(uuid)') and p.prosecdef and not has_function_privilege('authenticated', p.oid, 'execute'))
+  ), false)),
+  ('0422_club_currency', coalesce((
+    exists (select 1 from pg_attribute a where a.attrelid = to_regclass('public.club_profile') and a.attname = 'currency' and a.attnotnull and not a.attisdropped)
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.club_currency()'), to_regprocedure('public.club_currency_set(uuid,text)'))
+        and p.prosecdef and p.proconfig = array['search_path=""']
+        and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute')) = 2
+    and (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.club_currency_sign(uuid)'), to_regprocedure('public.club_money_started(uuid)'))
+        and p.prosecdef and not has_function_privilege('authenticated', p.oid, 'execute')) = 2
+    and not exists (select 1 from pg_proc p where p.oid in (to_regprocedure('public.camp_broadcast_audience(uuid,text,text)'), to_regprocedure('public.camp_notify_event()'),
+          to_regprocedure('public.owner_pay_rate_event_set(text,text,numeric,text)'), to_regprocedure('public.owner_salary_calc_apply(date)'), to_regprocedure('public.camp_public(text)'),
+          to_regprocedure('public.booking_options_by_telegram(bigint)')) and position('club_currency_sign' in p.prosrc) = 0)
   ), false)),
   ('0421_club_owner_setup', coalesce((
     (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.group_admin_list()'), to_regprocedure('public.group_save(uuid,text,text,boolean)'),

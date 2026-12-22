@@ -1,6 +1,7 @@
 import { settingsClub } from './settingWrite';
 import { useCallback, useEffect, useState } from 'react';
 import { BRAND_COLOR_KEY } from './clubColor';
+import { maxAmount } from './currency';
 import { supabase } from './supabase';
 import { tr } from '../i18n';
 
@@ -45,9 +46,11 @@ export const SETTINGS: SettingDef[] = [
   { key: 'equip.discNeedOwn', title: tr('Скидка: у игрока в итоге есть каждая из позиций, в этом заказе или в прошлых (через запятую; «или» — любая из)'), group: tr('Экипировка'), kind: 'list', def: 'Игровая форма или Вратарская форма, Тренировочная форма, Спортивный костюм, Дождевик' },
   { key: 'equip.discNeedAll', title: tr('Скидка: в этом заказе есть каждая из позиций (через запятую; «или» — любая из)'), group: tr('Экипировка'), kind: 'list', def: 'Игровая форма или Вратарская форма или Тренировочная форма или Спортивный костюм или Дождевик' },
   { key: 'equip.discPct', title: tr('Скидка на комплект, % (0 — без скидки)'), group: tr('Экипировка'), kind: 'number', def: '15', min: 0, max: 90 },
-  { key: 'equip.discRound', title: tr('Сумма со скидкой округляется до, ₾'), group: tr('Экипировка'), kind: 'number', def: '5', min: 1, max: 100, integer: true, hint: tr('До ближайшего значения, минимум 1 — как в старом приложении.') },
-  { key: CHAMP_FEE_KEY, title: tr('Взнос за чемпионат, ₾ — общий'), group: tr('Матчи'), kind: 'number', def: '', emptyLabel: tr('не задан'), min: 0, max: 100000, hint: tr('Подставляется в новый чемпионат, если у команды нет своего значения (ниже). Пусто — взнос вводится вручную.') },
-  { key: GUEST_FEE_KEY, title: tr('Разовый взнос гостя за матч чемпионата, ₾'), group: tr('Матчи'), kind: 'number', def: '25', min: 0, max: 100000, hint: tr('Игроку, отмеченному в матче чемпионата или фестиваля, но не входящему в заявку события, при сохранении матча назначается этот взнос. По умолчанию 25.') },
+  { key: 'equip.discRound', get title() { return tr('Сумма со скидкой округляется до, ₾'); }, group: tr('Экипировка'), kind: 'number', def: '5', min: 1, max: 100000, integer: true, hint: tr('До ближайшего значения, минимум 1 — как в старом приложении.') },
+  { key: CHAMP_FEE_KEY, get title() { return tr('Взнос за чемпионат, ₾ — общий'); }, group: tr('Матчи'), kind: 'number', def: '', emptyLabel: tr('не задан'), min: 0, get max() { return maxAmount(); }, hint: tr('Подставляется в новый чемпионат, если у команды нет своего значения (ниже). Пусто — взнос вводится вручную.') },
+  { key: GUEST_FEE_KEY, get title() { return tr('Разовый взнос гостя за матч чемпионата, ₾'); }, group: tr('Матчи'), kind: 'number', def: '25', min: 0, get max() { return maxAmount(); }, hint: tr('Игроку, отмеченному в матче чемпионата или фестиваля, но не входящему в заявку события, при сохранении матча назначается этот взнос. По умолчанию 25.') },
+  { key: 'visit.fee', get title() { return tr('Разовый визит гостя на тренировку, ₾'); }, group: tr('Занятия'), kind: 'number', def: '15', min: 0, get max() { return maxAmount(); }, hint: tr('Действует для новых визитов.') },
+  { key: 'own_visit.fee', get title() { return tr('Визит игрока без абонемента, ₾'); }, group: tr('Занятия'), kind: 'number', def: '20', min: 0, get max() { return maxAmount(); }, hint: tr('Действует для новых визитов.') },
   { key: MATCH_DURATION_KEY, title: tr('Длительность матча, минут — общая'), group: tr('Матчи'), kind: 'number', def: String(MATCH_DURATION_DEFAULT), min: 10, max: 600, integer: true, hint: tr('Столько минут после начала матч без счета показывается родителям как «Идет», потом как «Прошел, результат не внесен». Свои значения команд ниже.') },
   { key: CAMPS_SIGNUP_NOTIFY_KEY, title: tr('Уведомления о новых записях на кэмпы'), group: tr('Кэмпы'), kind: 'flag', def: 'off', hint: tr('При включении администраторы клуба получают сообщение в Telegram только о новой записи родителя. Отмены, гостевые заявки, документы и рассылки настраиваются отдельно.') },
 ];

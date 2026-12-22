@@ -1,3 +1,4 @@
+import { currencySign } from '../lib/currency';
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { errMsg } from '../lib/coach';
@@ -12,7 +13,7 @@ export interface PlanRow { user_id: string | null; parent_name: string; player_i
 interface LogRow { reminder_id: string; created_at: string; created_by: string; template: string; bot: number; delivered: number; failed: number; manual: number; recent: number }
 interface RecRow { user_id: string | null; parent_name: string; names: string; text: string; channel: PlanRow['channel']; reason: string | null; state: string | null }
 
-const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
+const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ${currencySign()}`;
 const when = (iso: string) => new Date(iso).toLocaleString('ru', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const failText = (e: { message: string }) =>
   e.message.includes('Could not find the function') ? tr('Напоминания еще не установлены в базе (миграция 0288).') : errMsg(e);

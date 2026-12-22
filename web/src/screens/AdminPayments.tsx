@@ -1,3 +1,4 @@
+import { currencySign, maxAmount } from '../lib/currency';
 import { PAYMENT_CORRECTION } from '../lib/paymentMethods';
 import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { useEffect, useState } from 'react';
@@ -13,7 +14,7 @@ import { tr } from '../i18n';
 interface Player { id: string; full_name: string; groups: { name: string } | null }
 interface Pay { id: string; amount: number; paid_on: string; method: string | null }
 
-const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
+const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ${currencySign()}`;
 const fmt = (iso: string) => iso.split('-').reverse().join('.');
 // ошибку исправляют записью с минусом («Исправление»). Расчет долга берет платежи по месяцу даты платежа.
 export default function AdminPayments() {
@@ -70,7 +71,7 @@ function PlayerPayments({ player, onBack }: { player: Player; onBack: () => void
   const num = Number(amount.replace(',', '.'));
   const problem = (): string | null => {
     if (!amount.trim() || !Number.isFinite(num) || num === 0) return tr('Введите сумму (не ноль).');
-    if (Math.abs(num) > 100000) return tr('Сумма слишком большая.');
+    if (Math.abs(num) > maxAmount()) return tr('Сумма слишком большая.');
     if (date > today()) return tr('Дата платежа не может быть в будущем.');
     if (!method) return tr('Выберите способ оплаты.');
     return null;

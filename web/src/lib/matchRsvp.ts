@@ -1,3 +1,4 @@
+import { currencySign } from './currency';
 import { fallbackError } from './userError';
 import { tr } from '../i18n';
 // Подтверждение участия в матчах (миграции 0134, 0136): типы ответов функций базы и общие подписи.
@@ -51,7 +52,7 @@ export function parseFee(input: string): { value: number | null } | { error: str
   return { value };
 }
 /** «30 ₾» с неразрывным пробелом (кошелек не переносится на следующую строку) */
-export const feeText = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)}\u00a0₾`;
+export const feeText = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)}\u00a0${currencySign()}`;
 /** Взнос допустим у товарищеского матча, игры без события и игры кубка; у чемпионата и фестиваля он на событие */
 export const feeAllowed = (kind: 'friendly' | 'game', eventKind: string | undefined) => kind === 'friendly' || !eventKind || eventKind === 'cup';
 

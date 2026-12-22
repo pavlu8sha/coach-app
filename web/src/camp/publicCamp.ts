@@ -8,7 +8,7 @@ import { botLink, isOwnContentBot } from '../lib/clubProfile';
 interface Tariff { name: string; price: number }
 interface Period { from: string | null; to: string | null; text: string }
 interface PublicCamp {
-  camp: { name: string; location: string | null; starts_on: string; ends_on: string; booking_fee: number | null; booking_deadline: string | null; full_payment_deadline: string | null; bot?: string | null };
+  camp: { name: string; location: string | null; starts_on: string; ends_on: string; booking_fee: number | null; booking_deadline: string | null; full_payment_deadline: string | null; bot?: string | null; currency?: string | null };
   tariffs: Tariff[];
   terms: Period[];
   seats_available: boolean;
@@ -28,7 +28,8 @@ export function campSlugFromPath(pathname: string): string | null {
 export const telegramLink = (slug: string, bot: string | null | undefined) => botLink(bot, `camp_${slug}`);
 
 const fmtDate = (iso: string) => iso.split('-').reverse().join('.');
-const money = (n: number) => `${Math.round(Number(n) * 100) / 100} ₾`;
+let sign = '₾'; // знак валюты клуба сбора приходит в ответе (0422)
+const money = (n: number) => `${Math.round(Number(n) * 100) / 100} ${sign}`;
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cls?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -77,6 +78,7 @@ function about(): HTMLElement[] {
 }
 
 function renderCamp(root: HTMLElement, slug: string, d: PublicCamp) {
+  sign = d.camp.currency || '₾';
   const c = d.camp;
   if (!isOwnContentBot(c.bot)) document.title = c.name;
   const main = el('main');

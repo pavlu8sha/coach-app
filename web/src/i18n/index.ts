@@ -12,6 +12,7 @@
  * профиле (у тренера — в «Группе», у администратора — в «Еще»): выбор
  * запоминается на устройстве.
  */
+import { currencySign } from '../lib/currency';
 import { tgApp } from '../lib/telegram';
 import { EN } from './en';
 
@@ -83,10 +84,13 @@ export function setLangForTests(l: Lang | null): void {
 const fill = (s: string, vars?: Vars) =>
   vars ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : s;
 
-/** Перевод строки. Ключ — русский текст, подстановки в фигурных скобках: tr('Осталось {n} мест', { n }). */
+/**
+ * Перевод строки. Ключ — русский текст, подстановки в фигурных скобках: tr('Осталось {n} мест', { n }).
+ * Знак ₾ в самом тексте («Сумма, ₾») заменяется знаком валюты клуба (0422); подстановки не меняются.
+ */
 export function tr(ru: string, vars?: Vars): string {
   const text = lang() === 'en' ? EN[ru] ?? ru : ru;
-  return fill(text, vars);
+  return fill(text.includes('₾') ? text.replaceAll('₾', () => currencySign()) : text, vars);
 }
 
 /**

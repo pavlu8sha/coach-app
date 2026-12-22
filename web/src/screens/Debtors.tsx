@@ -1,3 +1,4 @@
+import { currencySign, maxAmount } from '../lib/currency';
 import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { settingsClub, writeSetting } from '../lib/settingWrite';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -22,7 +23,7 @@ interface Row { group_name: string; player_id: string; full_name: string; tariff
 interface Disc { id: string; player_id: string; players: { full_name: string } | null }
 
 const DEFAULT_TPL = 'Добрый день\nУ вас не оплачен абонемент за {месяц}'; // текст родителям, остается русским
-const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
+const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ${currencySign()}`;
 const monthIso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
 const monthName = (iso: string) => {
   const [y, m] = iso.split('-').map(Number);
@@ -288,7 +289,7 @@ function PayInline({ playerId, month, debt, onSaved }: { playerId: string; month
   const nextMonth = () => { const [y, m] = month.split('-').map(Number); return monthIso(new Date(y, m, 1)); };
   const save = async () => {
     if (!method) return setErr(tr('Выберите способ оплаты.'));
-    if (!Number.isFinite(num) || num <= 0 || num > 100000) return setErr(tr('Введите сумму больше нуля.'));
+    if (!Number.isFinite(num) || num <= 0 || num > maxAmount()) return setErr(tr('Введите сумму больше нуля.'));
     if (date > today()) return setErr(tr('Дата платежа не может быть в будущем.'));
     const selected = await intake.resolve();
     if (!selected) return setErr(intake.problem);

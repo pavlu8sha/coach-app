@@ -1,3 +1,4 @@
+import { currencySign } from '../lib/currency';
 import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { useEffect, useRef, useState } from 'react';
 import { feeText, parseFee, rsvpError } from '../lib/matchRsvp';
@@ -15,7 +16,7 @@ interface DiscRow { player_id: string; old_amount: number; new_amount: number; r
 interface PayRow { id: string; player_id: string; full_name: string; amount: number; paid_on: string; method: string | null; comment: string | null; cancelled: boolean }
 
 // неразрывный пробел: знак ₾ не переносится на новую строку отдельно от суммы
-const money = (n: number) => `${Number(n)}\u00A0₾`;
+const money = (n: number) => `${Number(n)}\u00A0${currencySign()}`;
 
 const API = {
   event: { key: 't', fees: 'event_fees', pays: 'event_payments', discount: 'event_discount', cancel: 'event_cancel_payment', setFee: 'event_set_fee', add: null },

@@ -1,3 +1,4 @@
+import { maxAmount } from '../../lib/currency';
 import { useEffect, useRef, useState } from 'react';
 import { fmtDate, today, errMsg } from '../../lib/coach';
 import { CashActorChanged, cashActorChangedText, useCashAuthorization } from '../../lib/cashMutationScope';
@@ -88,7 +89,7 @@ export function useCashPayment({ due, open, onPaid, onClosed, sharedMethod, who,
   const save = async (actionCurrent: () => boolean) => {
     if (!method) return setErr(sharedMethod !== undefined ? tr('Выберите способ оплаты вверху экрана: «Наличные» или «Перевод».') : tr('Выберите способ оплаты.'));
     const sum = fixedAmount ? left : num;
-    if (!Number.isFinite(sum) || r2(sum) <= 0 || sum > 100000) return setErr(tr('Введите сумму больше нуля.'));
+    if (!Number.isFinite(sum) || r2(sum) <= 0 || sum > maxAmount()) return setErr(tr('Введите сумму больше нуля.'));
     if (date > today()) return setErr(tr('Дата платежа не может быть в будущем.'));
     const selected = due.kind === 'sub' ? await intake.resolve() : null;
     if (!actionCurrent()) return;

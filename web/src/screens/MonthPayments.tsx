@@ -1,3 +1,4 @@
+import { currencySign, maxAmount } from '../lib/currency';
 import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { monthPaymentPages } from '../lib/monthPaymentPages';
 import { tbilisiToday } from '../lib/campAttention';
@@ -27,7 +28,7 @@ export interface Sub { player_id: string; discount: boolean; written_off: boolea
 // Сумма с пробелом между тысячами: «23 038 ₾».
 export const gel = (n: number) => {
   const [whole, frac] = (Number.isInteger(n) ? String(n) : n.toFixed(2)).split('.');
-  return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0')}${frac ? `.${frac}` : ''} ₾`;
+  return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0')}${frac ? `.${frac}` : ''} ${currencySign()}`;
 };
 export const monthIso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
 export const monthName = (iso: string) => {
@@ -262,7 +263,7 @@ export function Row({ player, title, month, tariff, got, sub, paidUp, uncalc = f
   };
   const save = async () => {
     if (!method) return setErr(tr('Выберите способ оплаты.'));
-    if (!amount.trim() || !Number.isFinite(num) || num === 0 || Math.abs(num) > 100000) return setErr(tr('Введите сумму (не ноль).'));
+    if (!amount.trim() || !Number.isFinite(num) || num === 0 || Math.abs(num) > maxAmount()) return setErr(tr('Введите сумму (не ноль).'));
     if (date > today()) return setErr(tr('Дата платежа не может быть в будущем.'));
     const selected = await intake.resolve();
     if (!selected) return setErr(intake.problem);

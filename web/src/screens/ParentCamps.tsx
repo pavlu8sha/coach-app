@@ -1,3 +1,4 @@
+import { currencySign } from '../lib/currency';
 import { DiaryFamily } from './CampDiary';
 import { BackNav } from '../ui/nav';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
@@ -62,7 +63,7 @@ const STATUS: Record<Part['status'] | 'none', { label: string; tone: 'success' |
 };
 // Сбор с презентацией Surami: у него есть рекламные блоки из CAMP; у остальных сборов их нет (условия 92, 96)
 const SURAMI = 'surami-2027';
-const money = (n: number) => `${Math.round(n * 100) / 100} ₾`;
+const money = (n: number) => `${Math.round(n * 100) / 100} ${currencySign()}`;
 const paidOf = (p: Part) => (p.camp_payments ?? []).reduce((s, x) => s + Number(x.amount), 0);
 const tbilisiToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tbilisi' });
 const periodText = (p: Period) => {

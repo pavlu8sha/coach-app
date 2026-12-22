@@ -1,3 +1,4 @@
+import { maxAmount } from '../lib/currency';
 import { useEffect, useRef, useState } from 'react';
 import { fmtDate } from '../lib/coach';
 import { supabase } from '../lib/supabase';
@@ -60,7 +61,7 @@ export default function OwnerEventRates(props: { month: string; onChanged: (msg:
   };
 
   const shown = (list ?? []).filter(e => all || e.source === 'match' || e.event_rate);
-  const okAmount = (s: string) => { const n = num(s); return Number.isFinite(n) && n > 0 && n <= 100000; };
+  const okAmount = (s: string) => { const n = num(s); return Number.isFinite(n) && n > 0 && n <= maxAmount(); };
 
   return (
     <>

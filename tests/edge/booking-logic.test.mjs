@@ -244,3 +244,12 @@ test('/booking reuses the private menu without answering a fake callback or book
   }
   assert.equal(calls.length, 2);
 });
+
+test('0422: цена в валюте клуба, без поля валюты прежний знак', async () => {
+  const session = { id: S, label: 'Пт 19:00', free: true, price: 5000, children: [{ id8: P8, name: 'Аня' }] };
+  const cb = { id: 'q', from: { id: 7 }, message: { message_id: 1, chat: { id: 7, type: 'private' } } };
+  const run = async (data, extra) => (await bookingFlow(cb, parseBookingData(data), async () => ({ ok: true, sessions: [session], ...extra })))[1].body;
+  assert.equal((await run('bk', { currency: '֏' })).reply_markup.inline_keyboard[0][0].text, 'Пт 19:00 · 5000 ֏');
+  assert.match((await run(`bs:${S}`, { currency: '֏' })).text, /Стоимость: 5000 ֏\./);
+  assert.match((await run(`bs:${S}`, {})).text, /Стоимость: 5000 ₾\./);
+});

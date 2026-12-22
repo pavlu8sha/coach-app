@@ -1,3 +1,4 @@
+import { currencySign } from '../lib/currency';
 import { PAYMENT_METHODS } from '../lib/paymentMethods';
 import { useEffect, useState } from 'react';
 import { coachError, errMsg } from '../lib/coach';
@@ -15,7 +16,7 @@ interface Visit extends WaivePayment { player_id: string; amount: number; player
 // Приватные причины #723 читаются только через scoped RPC и только для администратора.
 const COLS = 'player_id, amount, paid, paid_amount, method, players(full_name)';
 
-const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
+const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ${currencySign()}`;
 const errText = (m: string): string => waiveError(m, errBase);
 const errBase = (m: string) =>
   m.includes('bad method') ? tr('Выберите способ оплаты: наличные или перевод.') :

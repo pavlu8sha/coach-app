@@ -1,3 +1,4 @@
+import { currencySign } from '../lib/currency';
 import { PaymentMethodOptions } from '../ui/PaymentMethodOptions';
 import { SectionTabs } from '../ui/SectionTabs';
 import { useEffect, useRef, useState } from 'react';
@@ -22,7 +23,7 @@ interface Booking { player_id: string; paid: boolean; attended: boolean | null; 
 interface Session { id: string; starts_at: string; ends_at?: string | null; topic: string | null; goalkeepers: boolean; capacity?: number | null; individual_bookings: Booking[] }
 interface DebtRow { session_id: string; player_id: string; amount: number; players: { full_name: string } | null; individual_sessions: { starts_at: string; goalkeepers: boolean; topic: string | null } }
 
-const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ₾`;
+const gel = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} ${currencySign()}`;
 const dayOf = (ts: string) => ts.slice(0, 10);
 const timeOf = (ts: string) => hm(ts.slice(11, 16));
 const title = (s: { starts_at: string; ends_at?: string | null; goalkeepers: boolean }) => `${fmtDate(dayOf(s.starts_at))} ${timeOf(s.starts_at)}${s.ends_at ? `–${timeOf(s.ends_at)}` : ''} · ${s.goalkeepers ? tr('Вратари') : tr('Индивидуальные')}`;

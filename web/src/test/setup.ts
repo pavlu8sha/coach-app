@@ -18,6 +18,7 @@ import { resetThemeSession } from '../lib/theme';
 import { seedClubProfile } from '../lib/clubProfile';
 import { resetPhotoCache } from '../lib/photos';
 import { KICKSTART_PROFILE } from './clubProfileFixture';
+import { resetClubCurrency } from '../lib/clubCurrency';
 import { resetClubColor } from '../lib/clubColor';
 
 beforeEach(() => {
@@ -39,6 +40,7 @@ beforeEach(() => {
   seedClubProfile(KICKSTART_PROFILE);
   resetPhotoCache();
   resetClubColor();
+  resetClubCurrency();
   document.documentElement.removeAttribute('data-theme');
 });
 afterEach(() => {

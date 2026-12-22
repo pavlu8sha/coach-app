@@ -1,5 +1,6 @@
 import ClubPassportEditor from './ClubPassportEditor';
 import ClubColor from './ClubColor';
+import ClubCurrency from './ClubCurrency';
 import { BRAND_COLOR_KEY } from '../lib/clubColor';
 import { SettingHistory } from './SettingHistory';
 import { ExpandableTextarea } from '../ui/ExpandableTextarea';
@@ -133,7 +134,7 @@ function FlagRow({ def, savedOn, inherited, clubId, onSaved }: { def: SettingDef
 }
 
 interface TeamLabels { heading: string; team: string; value: string; add: string; reset: string; placeholder: string }
-const FEE_LABELS: TeamLabels = { heading: tr('Свои значения команд'), team: tr('Команда'), value: tr('Взнос, ₾'), add: tr('Добавить'), reset: tr('Команда снова берет общий взнос.'), placeholder: tr('Например U13-A') };
+const FEE_LABELS: TeamLabels = { heading: tr('Свои значения команд'), team: tr('Команда'), get value() { return tr('Взнос, ₾'); }, add: tr('Добавить'), reset: tr('Команда снова берет общий взнос.'), placeholder: tr('Например U13-A') };
 const DURATION_LABELS: TeamLabels = { heading: tr('Своя длительность матча у команд'), team: tr('Команда (длительность матча)'), value: tr('Длительность, минут'), add: tr('Добавить длительность'), reset: tr('Команда снова берет общую длительность.'), placeholder: tr('Например U8') };
 
 // Свои значения настройки по командам (область = название команды): взнос за чемпионат (matches.champFee) и длительность матча (matches.durationMin).
@@ -203,6 +204,7 @@ export default function ClubSettings() {
       <p className="muted" style={{ marginBottom: 12 }}>{tr('Общие значения для всего приложения. Цены, расписание и реквизиты оплаты правятся в своих разделах.')}</p>
       <SettingHistory club={s.clubId} version={historyVersion} />
       <ClubPassportEditor clubId={s.clubId} />
+      <ClubCurrency clubId={s.clubId} onSaved={saved} />
       <ClubColor clubId={s.clubId} saved={values[BRAND_COLOR_KEY]} onSaved={saved} />
       <section aria-labelledby="club-notifications-title">
         <h2 id="club-notifications-title" className="ks-section-title">{tr('Уведомления')}</h2>

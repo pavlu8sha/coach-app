@@ -1,3 +1,4 @@
+import { currencySign } from '../lib/currency';
 import { useCallback, useEffect, useState } from 'react';
 import { BackNav } from '../ui/nav';
 import { EmptyState, Pill, type Tone } from '../ui/components';
@@ -25,7 +26,7 @@ export interface ParentOrder {
 }
 interface Loaded { enabled: boolean; orders: ParentOrder[] }
 
-const money = (n: number | string | null | undefined) => `${Math.round((Number(n) || 0) * 100) / 100}\u00a0₾`;
+const money = (n: number | string | null | undefined) => `${Math.round((Number(n) || 0) * 100) / 100}\u00a0${currencySign()}`;
 const TONE: Record<string, Tone> = { new: 'neutral', accepted: 'primary', sewing: 'primary', ready: 'warning', issued: 'success', cancelled: 'danger' };
 const tbilisiDay = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Tbilisi' });
 const when = (iso: string) => fmtDate(tbilisiDay(iso));
