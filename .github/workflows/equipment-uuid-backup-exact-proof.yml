@@ -1,0 +1,41 @@
+name: Exact equipment UUID backup and restore
+on:
+  push:
+    branches: [ci/1329-equipment-backup-post-0347-proof]
+permissions:
+  contents: read
+jobs:
+  exact-backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 59f75d907fed69e9c162b08d311a0eb2515560ed
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact reviewed inputs
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 59f75d907fed69e9c162b08d311a0eb2515560ed
+          test "$(git rev-parse HEAD^{tree})" = cb3fa45eeb8595027a98c911f9143362d29ff06c
+          git merge-base --is-ancestor f783458ee065377086d12733ea83b067f528d334 HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Local PostgreSQL, pgTAP and age
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql postgresql-contrib postgresql-*-pgtap age
+          sudo systemctl start postgresql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create role runner superuser login password 'ci-only'"
+      - name: Compare exact public schema (no changes)
+        env:
+          DB_CONTRACT_BASE_SHA: f783458ee065377086d12733ea83b067f528d334
+          PGHOST: /var/run/postgresql
+          PGUSER: runner
+        run: scripts/check-db-contracts.sh
+      - name: Script guard tests
+        run: node --test tests/ops/backup-scripts.test.mjs
+      - name: Exact local encrypted restore and anchor digest
+        run: BACKUP_IT_PG_URL=postgresql://runner@localhost:5432 PGPASSWORD=ci-only node --test tests/ops/backup-integration.test.mjs
